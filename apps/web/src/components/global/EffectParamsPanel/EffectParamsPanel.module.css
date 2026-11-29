@@ -76,7 +76,7 @@
 .compact {
   flex-wrap: nowrap;
   align-items: stretch;
-  gap: var(--sp-6);
+  gap: var(--sp-5);
 }
 
 .compact .fields {
@@ -95,7 +95,7 @@
 .compact .fieldsWithFaders {
   flex: 1;
   /* Tall enough that a band fader has real travel (the knob cells alone are ~60px). */
-  min-height: 108px;
+  min-height: 80px;
   align-items: stretch;
   gap: var(--sp-2);
 }

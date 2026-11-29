@@ -158,11 +158,10 @@ export function EffectParamsPanel({ blockId, block }: EffectParamsPanelProps) {
   return (
     <div className={`${styles.panel} ${kindKnobSize ? styles.compact : ''}`}>
       {sortFaderGroupsFirst(groupFields(schema)).map(([groupName, fields]) => {
-        // Model/character-style selectors (primary) get their own row above
-        // the knob cluster (and any non-primary selects like Drive's Diode),
-        // so the "which model is this?" choice reads first.
-        const selectors = fields.filter((f) => f.control === 'select' && f.primary)
-        const mainFields = fields.filter((f) => !(f.control === 'select' && f.primary))
+        // Selects always sit at the right end of the panel, after every knob/fader,
+        // never between knobs.
+        const selectors = fields.filter((f) => f.control === 'select')
+        const mainFields = fields.filter((f) => f.control !== 'select')
         return (
           <div key={groupName || '_'} className={styles.group}>
             {/*      {groupName && <span className={`label ${styles.groupLabel}`}>{groupName}</span>} */}
@@ -172,8 +171,8 @@ export function EffectParamsPanel({ blockId, block }: EffectParamsPanelProps) {
             <div
               className={`${styles.fields} ${fields.some((f) => f.control === 'knob' && f.fader) ? styles.fieldsWithFaders : ''}`}
             >
-              {selectors.map(renderField)}
               {mainFields.map(renderField)}
+              {selectors.map(renderField)}
             </div>
           </div>
         )
