@@ -102,7 +102,7 @@ export function Fader({
           aria-label={label}
         />
       </div>
-      {!hideLabel && <span className="label">{label}</span>}
+      {!hideLabel && <span className={styles.label}>{label}</span>}
       {formatValue && valueDisplay === 'label' && (
         <span className={styles.value}>{formatValue(value)}</span>
       )}
