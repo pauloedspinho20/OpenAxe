@@ -57,7 +57,7 @@ export const DEFAULT_KNOB_SIZE = 50
  * so many controls that the default size wraps onto a second line.
  */
 export const KNOB_SIZE_BY_KIND: Partial<Record<BlockKind, number>> = {
-  eq: 34,
+  eq: 40,
 }
 
 type SymbolRange = { min: number; max: number }
