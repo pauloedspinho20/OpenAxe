@@ -42,18 +42,18 @@ import type {
 // TSL node types are too dynamic for useful static typing here.
 type N = any
 
-const num = (v: unknown, fallback: number) =>
+export const num = (v: unknown, fallback: number) =>
   typeof v === 'number' && Number.isFinite(v) ? v : fallback
 
 /** '#rrggbb' -> display-space RGB 0..1. */
-function hexToRgb(hex: string): [number, number, number] {
+export function hexToRgb(hex: string): [number, number, number] {
   const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim())
   if (!m) return [0, 0, 0]
   const v = parseInt(m[1]!, 16)
   return [((v >> 16) & 255) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255]
 }
 
-function hsvToRgb(h: number, s: number, v: number): [number, number, number] {
+export function hsvToRgb(h: number, s: number, v: number): [number, number, number] {
   const i = Math.floor(h * 6)
   const f = h * 6 - i
   const p = v * (1 - s)
@@ -83,7 +83,7 @@ export function gridSize(res: number, aspect: number): [number, number] {
   return aspect > 1 ? [max, min] : [min, max]
 }
 
-function makeTarget(w: number, h: number): THREE.RenderTarget {
+export function makeTarget(w: number, h: number): THREE.RenderTarget {
   const rt = new THREE.RenderTarget(w, h, {
     type: THREE.HalfFloatType,
     format: THREE.RGBAFormat,
@@ -99,7 +99,7 @@ function makeTarget(w: number, h: number): THREE.RenderTarget {
 }
 
 /** A read/write pair for a field that is updated in place. */
-class Double {
+export class Double {
   read: THREE.RenderTarget
   write: THREE.RenderTarget
   readonly width: number
@@ -122,7 +122,7 @@ class Double {
 }
 
 /** A fullscreen pass: one material, its texture slots, and its uniforms. */
-class Pass {
+export class Pass {
   readonly material = new THREE.NodeMaterial()
   private readonly quad: THREE.QuadMesh
   constructor(fragment: () => N) {
@@ -165,7 +165,7 @@ const nbrs = (t: N, vUv: N, tx: N) => ({
  * gets its own pass (see `FluidSim.pass`). Uniforms are per pass instance and
  * are set right before each draw.
  */
-const makeSplat = (target: THREE.Texture) => {
+export const makeSplat = (target: THREE.Texture) => {
   const vUv = uv()
   const src = texture(target)
   const point = uniform(new THREE.Vector2(0.5, 0.5))
@@ -181,7 +181,11 @@ const makeSplat = (target: THREE.Texture) => {
   return { pass, point, color, aspect, radius }
 }
 
-const makeAdvect = (velocityTex: THREE.Texture, sourceTex: THREE.Texture, txv: THREE.Vector2) => {
+export const makeAdvect = (
+  velocityTex: THREE.Texture,
+  sourceTex: THREE.Texture,
+  txv: THREE.Vector2,
+) => {
   const vUv = uv()
   const velocity = texture(velocityTex)
   const source = texture(sourceTex)
@@ -195,7 +199,7 @@ const makeAdvect = (velocityTex: THREE.Texture, sourceTex: THREE.Texture, txv: T
   return { pass, dt, dissipation }
 }
 
-const makeDivergence = (velocityTex: THREE.Texture, txv: THREE.Vector2) => {
+export const makeDivergence = (velocityTex: THREE.Texture, txv: THREE.Vector2) => {
   const vUv = uv()
   const velocity = texture(velocityTex)
   const tx = uniform(txv)
@@ -211,7 +215,7 @@ const makeDivergence = (velocityTex: THREE.Texture, txv: THREE.Vector2) => {
   return { pass }
 }
 
-const makeCurl = (velocityTex: THREE.Texture, txv: THREE.Vector2) => {
+export const makeCurl = (velocityTex: THREE.Texture, txv: THREE.Vector2) => {
   const vUv = uv()
   const velocity = texture(velocityTex)
   const tx = uniform(txv)
@@ -222,7 +226,11 @@ const makeCurl = (velocityTex: THREE.Texture, txv: THREE.Vector2) => {
   return { pass }
 }
 
-const makeVorticity = (velocityTex: THREE.Texture, curlTex: THREE.Texture, txv: THREE.Vector2) => {
+export const makeVorticity = (
+  velocityTex: THREE.Texture,
+  curlTex: THREE.Texture,
+  txv: THREE.Vector2,
+) => {
   const vUv = uv()
   const velocity = texture(velocityTex)
   const curl = texture(curlTex)
@@ -243,7 +251,7 @@ const makeVorticity = (velocityTex: THREE.Texture, curlTex: THREE.Texture, txv: 
   return { pass, strength, dt }
 }
 
-const makePressure = (pTex: THREE.Texture, divTex: THREE.Texture, txv: THREE.Vector2) => {
+export const makePressure = (pTex: THREE.Texture, divTex: THREE.Texture, txv: THREE.Vector2) => {
   const vUv = uv()
   const p = texture(pTex)
   const div = texture(divTex)
@@ -256,7 +264,7 @@ const makePressure = (pTex: THREE.Texture, divTex: THREE.Texture, txv: THREE.Vec
   return { pass }
 }
 
-const makeClear = (srcTex: THREE.Texture) => {
+export const makeClear = (srcTex: THREE.Texture) => {
   const vUv = uv()
   const src = texture(srcTex)
   const value = uniform(0.8)
@@ -264,7 +272,11 @@ const makeClear = (srcTex: THREE.Texture) => {
   return { pass, value }
 }
 
-const makeGradient = (pTex: THREE.Texture, velocityTex: THREE.Texture, txv: THREE.Vector2) => {
+export const makeGradient = (
+  pTex: THREE.Texture,
+  velocityTex: THREE.Texture,
+  txv: THREE.Vector2,
+) => {
   const vUv = uv()
   const p = texture(pTex)
   const velocity = texture(velocityTex)
