@@ -15,6 +15,25 @@ export interface Recording {
   cancel(): void
 }
 
+export interface RecordOptions {
+  /**
+   * Effective frame rate used for bitrate and codec level sizing when `fps` is
+   * `0` (display rate). Defaults to `60` if unknown.
+   */
+  effectiveFps?: number
+}
+
+const MAX_VIDEO_BPS = 120_000_000
+const MIN_VIDEO_BPS = 4_000_000
+
+/** ~0.15 bits/pixel/frame: comfortably clean for fast-moving high-fps visuals. */
+export function computeVideoBitrate(width: number, height: number, fps: number): number {
+  const pixels = Math.max(1, width * height)
+  return Math.round(
+    Math.min(MAX_VIDEO_BPS, Math.max(MIN_VIDEO_BPS, pixels * Math.max(1, fps) * 0.15)),
+  )
+}
+
 export function recordingSupported(canvas: HTMLCanvasElement | null): boolean {
   return Boolean(canvas && typeof canvas.captureStream === 'function' && pickMime())
 }
@@ -23,17 +42,19 @@ export function startRecording(
   canvas: HTMLCanvasElement,
   fps: number,
   audio: MediaStream | null,
+  options: RecordOptions = {},
 ): Recording {
-  const format = pickMime()
+  const targetFps = fps > 0 ? fps : Math.max(1, options.effectiveFps ?? 60)
+  const format = pickMime({ width: canvas.width, height: canvas.height, fps: targetFps })
   if (!format) throw new Error('This browser cannot record video (no MediaRecorder container).')
-  const video = canvas.captureStream(fps)
+  // Passing 0 to captureStream(0) puts it in manual requestFrame() mode (0 frames);
+  // omit the argument for uncapped display-rate capture.
+  const video = fps > 0 ? canvas.captureStream(fps) : canvas.captureStream()
   const tracks = [...video.getVideoTracks(), ...(audio?.getAudioTracks() ?? [])]
   const stream = new MediaStream(tracks)
-  const pixels = canvas.width * canvas.height
   const recorder = new MediaRecorder(stream, {
     mimeType: format.mime,
-    // ~0.15 bits/pixel/frame: comfortably clean for fast-moving visuals.
-    videoBitsPerSecond: Math.round(Math.min(60_000_000, Math.max(4_000_000, pixels * fps * 0.15))),
+    videoBitsPerSecond: computeVideoBitrate(canvas.width, canvas.height, targetFps),
     audioBitsPerSecond: 256_000,
   })
   const chunks: Blob[] = []

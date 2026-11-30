@@ -16,6 +16,7 @@ import {
 } from '../audio/FeatureEngine'
 import type { AudioFeatures } from '../audio/features'
 import { Modulator } from '../modulation'
+import { DisplayRateTracker } from './displayRate'
 import type {
   Modulation,
   ParamValue,
@@ -48,6 +49,7 @@ export type EngineStatus =
 export interface EngineListener {
   status?: (status: EngineStatus) => void
   fps?: (fps: number) => void
+  displayFps?: (fps: number) => void
 }
 
 export interface FixedSize {
@@ -78,6 +80,8 @@ export class VisualsEngine {
   private fpsFrames = 0
   private fpsTime = 0
   private fpsCap = 60
+  private readonly displayRate = new DisplayRateTracker()
+  private detectedDisplayFps: number | null = null
   private resolution = 0.75
   private cssWidth = 1
   private cssHeight = 1
@@ -98,6 +102,10 @@ export class VisualsEngine {
 
   get backend() {
     return this.backendName
+  }
+
+  get displayFps(): number | null {
+    return this.detectedDisplayFps
   }
 
   /** Creates the renderer. Throws when neither WebGPU nor WebGL2 is usable. */
@@ -204,7 +212,10 @@ export class VisualsEngine {
   }
 
   setPerformance(resolution: number, fpsCap: number) {
-    this.fpsCap = fpsCap
+    if (fpsCap !== this.fpsCap) {
+      this.fpsCap = fpsCap
+      this.lastFrame = 0
+    }
     if (resolution !== this.resolution) {
       this.resolution = resolution
       this.applySize()
@@ -272,18 +283,28 @@ export class VisualsEngine {
     const loop = (now: number) => {
       if (this.disposed) return
       this.raf = requestAnimationFrame(loop)
+      const rate = this.displayRate.sample(now)
+      if (rate !== null && rate !== this.detectedDisplayFps) {
+        this.detectedDisplayFps = rate
+        this.listener.displayFps?.(rate)
+      }
       this.frame(now)
     }
+    this.displayRate.resetTiming()
     this.lastNow = performance.now()
-    this.lastFrame = this.lastNow
+    this.lastFrame = 0
     this.raf = requestAnimationFrame(loop)
   }
 
   private frame(now: number) {
     if (this.fpsCap > 0) {
       const interval = 1000 / this.fpsCap
-      if (now - this.lastFrame < interval * 0.95) return
-      this.lastFrame = Math.max(this.lastFrame + interval, now - interval)
+      if (this.lastFrame > 0) {
+        if (now - this.lastFrame < interval * 0.95) return
+        this.lastFrame = Math.max(this.lastFrame + interval, now - interval)
+      } else {
+        this.lastFrame = now
+      }
     }
     const dt = Math.min(Math.max((now - this.lastNow) / 1000, 1e-4), 0.1)
     this.lastNow = now

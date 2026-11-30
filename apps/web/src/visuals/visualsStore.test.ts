@@ -152,3 +152,15 @@ describe('presets', () => {
     expect(st.activePreset[SCENE]).toBeNull()
   })
 })
+
+describe('performance and recording fps preferences', () => {
+  it('stores high fps and display-rate (0) values for recording and performance cap', () => {
+    const s = useVisualsStore.getState()
+    s.setRecord({ fps: 120 })
+    expect(useVisualsStore.getState().record.fps).toBe(120)
+    s.setRecord({ fps: 0 })
+    expect(useVisualsStore.getState().record.fps).toBe(0)
+    s.setPerformance({ fpsCap: 0 })
+    expect(useVisualsStore.getState().performance.fpsCap).toBe(0)
+  })
+})
