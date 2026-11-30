@@ -2,10 +2,12 @@ import { cymatics } from './scenes/cymatics/definition'
 import { digitalCore } from './scenes/digitalCore/definition'
 import { distilledCube } from './scenes/distilledCube/definition'
 import { fluidSim } from './scenes/fluidSim/definition'
+import { ferrofluid } from './scenes/ferrofluid/definition'
 import { fractalStudio } from './scenes/fractalStudio/definition'
 import { holoGrid } from './scenes/holoGrid/definition'
 import { neonKaleidoscope } from './scenes/neonKaleidoscope/definition'
 import { neuralBrain } from './scenes/neuralBrain/definition'
+import { physarum } from './scenes/physarum/definition'
 import { plasmaGlobe } from './scenes/plasmaGlobe/definition'
 import { proceduralFire } from './scenes/proceduralFire/definition'
 import { quantumCore } from './scenes/quantumCore/definition'
@@ -29,6 +31,8 @@ export const SCENES: readonly SceneDefinition[] = [
   neonKaleidoscope,
   quantumCore,
   proceduralFire,
+  physarum,
+  ferrofluid,
 ]
 
 export function findScene(id: string | null | undefined): SceneDefinition {
