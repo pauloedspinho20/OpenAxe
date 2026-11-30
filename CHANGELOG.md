@@ -7,6 +7,25 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-11-30
+### Added
+- feat(visuals): undo/redo for the VISUALS view (844548a)
+- feat(web): put effect selects after knobs/faders, tweak compact panel and fader layout (5948456)
+- feat: graphic EQ mode, EQ/output spectrum analyser, global tempo + tempo sync (a0b4ea4)
+- feat(vst3): plugin editor on Linux (WebKitGTK), with real Linux VST3/CLAP bundles (22fb885)
+- feat(web): add Procedural Fire visual (ported from procedural-fire) (4e19754)
+
+### Fixed
+- fix(core): build NamAmp's resampler on MSVC (1ea75a4)
+- fix(core): resample NAM captures to their training rate; bump NAM core to d3189ed (92f9766)
+
+### Changed
+- test(vst3): update param-surface test and comments for the 32-entry slot stride (db47319)
+- chore(vst3): bump iPlug2 d54f690 -> 1527935 (2026-11-27 master) (f6d78d3)
+- chore(core): bump DSPark to v1.9.0, keeping shipped effects bit-for-bit (36eeade)
+
+
+
 ## [0.8.0] - 2026-11-27
 ### Added
 - feat(web): add Neon Kaleidoscope and Inside Quantum Core visuals (1923ef3)
