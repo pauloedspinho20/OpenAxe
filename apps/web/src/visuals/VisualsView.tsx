@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { HardwareButton, Select, Toggle, toast } from '@openaxe/ui'
 
+import { useRegisterViewHistory } from '../hooks/useRegisterViewHistory'
 import { VIDEO_SIZES } from '../media/videoFormats'
 import { FeatureMeters } from './ui/FeatureMeters'
 import { ModulationEditor } from './ui/ModulationEditor'
@@ -12,6 +13,7 @@ import { SCENES, findScene } from './registry'
 import type { AudioFeatures } from './audio/features'
 import type { SceneParam } from './types'
 import { useVisualsMidi } from './useVisualsMidi'
+import { redoVisuals, undoVisuals, useVisualsHistory } from './visualsHistory'
 import {
   resolveModulations,
   resolveParams,
@@ -55,6 +57,15 @@ export function VisualsView({
   outputAnalyser,
   inputAnalyser,
 }: VisualsViewProps) {
+  const canUndo = useVisualsHistory((s) => s.canUndo)
+  const canRedo = useVisualsHistory((s) => s.canRedo)
+  useRegisterViewHistory('visuals', {
+    label: 'visuals change',
+    canUndo,
+    canRedo,
+    undo: undoVisuals,
+    redo: redoVisuals,
+  })
   const stageRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const engineRef = useRef<VisualsEngine | null>(null)
