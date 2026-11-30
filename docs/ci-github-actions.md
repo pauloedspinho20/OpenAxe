@@ -26,7 +26,7 @@ _and_ macOS, so the saving disappeared — while the costs of the split stayed:
 | `plugin.yml`       | push + PR touching `packages/vst3`/core, and `v*` tags | VST3 / CLAP / AU across three OSes, plus validators.                                                                    |
 | `release.yml`      | `v*` tag, or `workflow_dispatch`                       | The release path — see below.                                                                                           |
 | `auto-release.yml` | push to `main`                                         | Bumps `VERSION`, writes `CHANGELOG`, commits `chore(release): X.Y.Z`, tags `vX.Y.Z`, back-merges `main` into `dev`.     |
-| `pages.yml`        | `apps/landing` changes                                 | Landing preview build.                                                                                                  |
+| `pages.yml`        | `apps/landing` changes                                 | Landing build check + PR preview artifact. No deploy: `release.yml` ships the live site to Cloudflare Pages.            |
 | `stale.yml`        | weekly                                                 | Marks inactive issues/PRs.                                                                                              |
 
 Every workflow runs the **full 3-OS matrix** on every event. The `full-ci`
@@ -70,8 +70,10 @@ pipelines were portable in the first place:
 - **Windows** now builds **x64** on a hosted runner. The old UTM agent produced
   **ARM64**, which was a consequence of the host Mac rather than a target
   choice — x64 is what nearly every Windows user needs.
-- **Linux** builds the plugin headless (no IGraphics backend, SDKs not
-  fetched), so it produces no GUI bundles. The `.deb` is the Linux artifact;
+- **Linux**: `plugin.yml` fetches the SDKs and builds real VST3/CLAP bundles
+  with the WebKitGTK editor (iPlug2 has supported Linux since the 1527935
+  pin). Releases don't ship them yet: `release.yml` still treats Linux as
+  headless, the `.deb` is the Linux artifact, and
   `collect-plugin-bundles.mjs --allow-empty` keeps that from failing the release.
 - **macOS** builds VST3 + AU + CLAP. AU and CLAP are `EXCLUDE_FROM_ALL`, so the
   workflow builds those targets explicitly.

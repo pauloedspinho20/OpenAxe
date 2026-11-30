@@ -95,6 +95,155 @@ class="at">` styled by the page's `@font-face` (`alphaTab` → Bravura), and
   optional peer, which pulled Vite into the redistributed licence list.
   `scripts/sync-licenses.mjs` excludes build-only optional peers.
 
+## three.js TSL / WebGPU (`three` 0.181)
+
+These came out of porting the VISUALS scenes from GLSL to TSL
+(`apps/web/src/visuals/scenes/`).
+
+### WGSL reserved words break `Fn().setLayout()` names
+
+- **Symptom:** a black canvas and `'type' is a reserved keyword` from the WGSL
+  parser. TSL writes layout input names and function names into the WGSL as
+  they are, and WGSL reserves many common words (`type`, `ptr`, `fn`, `let`,
+  `var`, `loop`, `target`, `sample`, `filter`, `meta`...).
+- **Workaround:** pick other names (`kind` in
+  `scenes/distilledCube/scene.ts`).
+
+### A layout function shared by several materials loses its uniforms
+
+- **Symptom:** `unresolved value 'NodeBuffer_…'` or `struct member nodeUniform0
+not found` when a scene compiles. A `Fn().setLayout()` function becomes one
+  WGSL function, generated once; materials built after the first don't
+  register the uniforms or uniform arrays it reads, so their shaders refer to
+  bindings that don't exist. A single material is fine (Distilled Cube,
+  Holographic Cube Grid); Digital Core has five sharing helpers.
+- **Workaround:** only pure functions (hashes, noise) keep `setLayout`; any
+  helper that reads a scene uniform is a plain `Fn` and inlines at each call
+  (`scenes/digitalCore/materials.ts`).
+
+### Shader errors don't throw
+
+- **Symptom:** a WGSL compile or pipeline error is only logged; `compileAsync`
+  resolves and the canvas stays black.
+- **Workaround:** `VisualsEngine.loadScene` wraps scene creation in a WebGPU
+  validation error scope and shows the first error over the stage.
+
+### `screenCoordinate` is top-left on both backends
+
+- **Symptom:** a ported fullscreen shader renders upside down.
+  `gl_FragCoord` is bottom-left in GLSL, but TSL's `screenCoordinate` follows
+  WebGPU (top-left) on WebGL2 too.
+- **Workaround:** flip it: `vec2(screenCoordinate.x, screenSize.y.sub(screenCoordinate.y))`.
+
+### Headless Chromium drops the device on heavy scenes
+
+- **Symptom:** `Instance dropped in popErrorScope` when capturing screenshots
+  in headless Playwright. Headless Chromium runs WebGPU on SwiftShader (on the
+  CPU), and the ray-marching scenes lose the device.
+- **Workaround:** `apps/landing/scripts/capture-screenshots.mjs` launches with
+  `--enable-gpu --ignore-gpu-blocklist --use-angle=metal` to use the real GPU
+  (`CAPTURE_HEADED=1` for a visible window).
+
+### `positionLocal` is already displaced when varyings are built
+
+- **Symptom:** normals computed by finite differences in the vertex stage
+  (sample the displacement at `p`, `p + dx`, `p + dz`, then `cross`) come out
+  tilted or flipped, and the surface shades wrong. A material copies its
+  `positionNode` into `positionLocal` before it builds varyings, so a varying
+  that reads `positionLocal` sees the displaced vertex and displaces it again.
+- **Workaround:** build displacement and its neighbour samples from
+  `positionGeometry` (the raw attribute), as `scenes/ferrofluid/scene.ts` does.
+
+### `Vector4` uniforms read in a compute loop can keep stale values
+
+- **Symptom:** in `scenes/ferrofluid`, twelve `uniform(new Vector4())` "poke"
+  slots read in the integrate kernel kept a non-zero value on the GPU after the
+  CPU had set them back to zero, pushing particles near the origin every step.
+  Writing every slot to a new value and back cleared it. The root cause wasn't
+  pinned down.
+- **Workaround:** pass per-step vector data through a small `instancedArray`
+  storage buffer written from the CPU (`attribute.array.set(...)`,
+  `needsUpdate = true`) before each `compute()`.
+
+### Vite hot reload doesn't refresh a loaded scene
+
+- **Symptom:** editing `scenes/*/scene.ts` changes nothing on screen. Scenes
+  are loaded with a dynamic `import()` and kept by the engine.
+- **Workaround:** reload the page after editing a scene.
+
+## Neural Amp Modeler core (`NeuralAmpModelerCore` 0.6)
+
+### Captures aren't resampled to the host rate
+
+- **Symptom:** a capture trained at 48 kHz sounded different when the audio
+  device ran at 44.1 or 96 kHz. `nam::DSP::Reset(rate, ...)` only records the
+  rate, and the model keeps treating each sample as 1/48000 s, so its whole
+  frequency response shifts (about +3 dB at 10 kHz for the example WaveNet at
+  44.1 kHz). Since 0.6, only `Linear` models adapt by themselves
+  (`SupportsArbitrarySampleRate()`).
+- **Workaround:** `NamAmp::Reset` runs any other model at its own rate behind
+  AudioDSPTools' `ResamplingContainer` (Lanczos, A=12), the same approach the
+  official NAM plugin takes (`packages/core/src/dsp/nam_amp.cpp`; tests in
+  `packages/core/tests/nam_amp_test.cpp`). Captures with no rate are taken to
+  be 48 kHz. The converter adds roughly 1 ms of latency.
+
+### AudioDSPTools' resampler headers need iPlug2 symbols
+
+- **Symptom:** `ResamplingContainer.h` / `LanczosResampler.h` don't compile on
+  their own. They use `iplug::PI` and `DEFAULT_BLOCK_SIZE`, which came from
+  iPlug2's `IPlugConstants.h` and are left for the includer to define. Their
+  shared kernel table is also filled without a lock on first construction.
+- **Workaround:** `nam_amp.cpp` defines both constants (internal linkage, so
+  they can't clash with iPlug2 in the plugin), and builds every converter
+  under a mutex.
+
+## iPlug2 on Linux (pinned `1527935`)
+
+### Closing the editor can abort the host with an X `BadWindow`
+
+- **Symptom:** the host process died when the plugin editor closed, with
+  `Gdk-WARNING ... X Window System error ... BadWindow (invalid Window
+parameter) ... request_code 12`. iPlug2's Linux webview is a GtkPlug inside
+  the host's X11 window. A host that destroys that parent first also destroys
+  our plug window, the requests GTK then makes against it fail, and GDK's
+  default X error handler aborts the process. It reproduced on every pluginval
+  Editor test, but is timing-dependent: `GDK_SYNCHRONIZE=1` hides it.
+- **Workaround:** the plugin's Linux `OpenWindow`/`CloseWindow` run inside a
+  GDK X-error trap that syncs and discards errors from requests made in it
+  (`packages/vst3/src/x11_error_trap.{h,cpp}`). It's a separate translation
+  unit because `<gdk/gdkx.h>` (Xlib) and iPlug2 both define `KeyCode`.
+  Upstream-worthy.
+
+### `IWebViewControl` doesn't exist on Linux
+
+- **Symptom:** the macOS/Windows editor (an IGraphics `IWebViewControl`)
+  can't be built on Linux. iPlug2 offers its Linux webview only as
+  `WebViewEditorDelegate`, and doesn't define `iPlug2::Extras::IWebViewControl`
+  there.
+- **Workaround:** on Linux the plugin itself is the webview
+  (`WEBVIEW_EDITOR_DELEGATE`). The page/bridge logic both shells need lives
+  in `packages/vst3/src/webview_session.{h,cpp}`.
+
+### Testing the Linux plugin under Docker on Apple Silicon
+
+Not product bugs, but each one cost time. The CI image (`openaxe-ci-linux`)
+is amd64, so it runs under Rosetta there:
+
+- X11 shared memory trips a Rosetta assertion (`VMAllocationTracker.cpp ...
+remove_shared_mem`, then `Trace/breakpoint trap`) as soon as GTK draws.
+  Start Xvfb with `-extension MIT-SHM`, and set
+  `WEBKIT_DISABLE_COMPOSITING_MODE=1 LIBGL_ALWAYS_SOFTWARE=1`.
+- `gdb` can't trace under Rosetta (`Couldn't get registers`); use logs
+  (`OPENAXE_DESKTOP_DEBUG=1` writes the plugin's) or an arm64 image.
+- With no sound card the standalone app stops on a modal "Please check the
+  audio settings". Run `pulseaudio -D --load=module-null-sink`, and dismiss the
+  dialog with `xdotool key Return`.
+- pluginval's Editor test closes the editor before WebKit finishes loading the
+  page under emulation; use the standalone app to check the page and bridge.
+- Building the VST3 SDK's own tools (validator, `editorhost`) needs VSTGUI's
+  xcb/cairo/pango/gtkmm-3.0 dev packages. `editorhost` couldn't create its X
+  window under Xvfb at all.
+
 ## Browsers
 
 ### `std::random_device` aborts inside an AudioWorklet (Emscripten / WASM)

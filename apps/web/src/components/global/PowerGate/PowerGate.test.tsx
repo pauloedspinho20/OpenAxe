@@ -4,6 +4,8 @@ import { render, screen, fireEvent, within } from '@testing-library/react'
 import { PowerGate } from './PowerGate'
 import { useTone3000Auth } from '@/tone3000/authStore'
 import { useIOStore } from '@/state/ioStore'
+import { useGraphStore } from '@/state/graphStore'
+import { clearStartMuted, isStartMuted } from '@/state/startMuted'
 import { getOpenAxe, getShellKind, shellOwnsAudioDevice } from '@/native/openaxe'
 import { useUpdateCheck } from '@/hooks/useUpdateCheck'
 
@@ -65,6 +67,18 @@ describe('PowerGate', () => {
     expect(onPowerOn).toHaveBeenCalledWith()
   })
 
+  it('starts muted, flagging the master mute first', () => {
+    const onPowerOn = vi.fn()
+    useGraphStore.getState().setMasterMuted(false)
+    render(<PowerGate {...baseProps} onPowerOn={onPowerOn} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Start muted' }))
+    expect(useGraphStore.getState().masterMuted).toBe(true)
+    // Armed so the boot preset restore can't overwrite the mute.
+    expect(isStartMuted()).toBe(true)
+    expect(onPowerOn).toHaveBeenCalledTimes(1)
+    clearStartMuted()
+  })
+
   it('shows the error text when in the error state', () => {
     render(<PowerGate {...baseProps} status="error" error="Boom" />)
     expect(screen.getByText('Boom')).toBeInTheDocument()
@@ -78,7 +92,8 @@ describe('PowerGate', () => {
   it('reports a latency change', () => {
     const onLatencyChange = vi.fn()
     render(<PowerGate {...baseProps} onLatencyChange={onLatencyChange} />)
-    fireEvent.change(screen.getByLabelText('Latency mode'), { target: { value: 'balanced' } })
+    fireEvent.click(screen.getByRole('combobox', { name: 'Latency mode' }))
+    fireEvent.click(screen.getByRole('option', { name: 'Balanced' }))
     expect(onLatencyChange).toHaveBeenCalledWith('balanced')
   })
 
@@ -111,7 +126,8 @@ describe('PowerGate', () => {
       outputDevices: [],
     })
     render(<PowerGate {...baseProps} />)
-    fireEvent.change(screen.getByLabelText('Input device'), { target: { value: 'd1' } })
+    fireEvent.click(screen.getByRole('combobox', { name: 'Input device' }))
+    fireEvent.click(screen.getByRole('option', { name: 'Mic' }))
     expect(setInputDevice).toHaveBeenCalledWith('d1')
   })
 

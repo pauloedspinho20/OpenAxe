@@ -7,6 +7,95 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-11-30
+### Added
+- feat(visuals): undo/redo for the VISUALS view (844548a)
+- feat(web): put effect selects after knobs/faders, tweak compact panel and fader layout (5948456)
+- feat: graphic EQ mode, EQ/output spectrum analyser, global tempo + tempo sync (a0b4ea4)
+- feat(vst3): plugin editor on Linux (WebKitGTK), with real Linux VST3/CLAP bundles (22fb885)
+- feat(web): add Procedural Fire visual (ported from procedural-fire) (4e19754)
+
+### Fixed
+- fix(core): build NamAmp's resampler on MSVC (1ea75a4)
+- fix(core): resample NAM captures to their training rate; bump NAM core to d3189ed (92f9766)
+
+### Changed
+- test(vst3): update param-surface test and comments for the 32-entry slot stride (db47319)
+- chore(vst3): bump iPlug2 d54f690 -> 1527935 (2026-11-27 master) (f6d78d3)
+- chore(core): bump DSPark to v1.9.0, keeping shipped effects bit-for-bit (36eeade)
+
+
+
+## [0.8.0] - 2026-11-27
+### Added
+- feat(web): add Neon Kaleidoscope and Inside Quantum Core visuals (1923ef3)
+- feat(web): add Fluid Simulation visual (ported from WebGL-Fluid-Simulation) (0a24c6d)
+- feat(power-gate): add a "Power on muted" button (f4ee1a0)
+
+### Fixed
+- fix(web): rename muted power button so e2e 'Power on' locators stay unique (fbb80c5)
+
+
+
+## [0.7.0] - 2026-11-27
+### Added
+- feat(web): add Fractal Studio visual (Julia, Mandelbrot, Mandelbulb) (2ea67df)
+- feat(visuals): add Neural Brain scene (d6d8c9e)
+- feat(visuals): add Reaction Diffusion and Plasma Globe scenes (353c805)
+- feat(visuals): add Cymatics scene (Chladni plate sand) (118e9d6)
+
+### Changed
+- chore(visuals): drop the Reaction Diffusion scene (784a2b5)
+
+
+
+## [0.6.0] - 2026-11-25
+### Added
+- feat(web): media center and icon updates (1cfd0e8)
+- feat(web): per-kind knob size, drop author line in block inspector (a367faf)
+- feat(web): preset save flow, shared block chips, drag fix, collapsible visuals list (378a651)
+
+### Fixed
+- fix(web): keep mobile add-menu working after placing a block (8a662fe)
+- fix(web): address review of the knob-drag lag fix (6eba463)
+- fix(web): stop knob drags re-rendering the app and snapshotting per tick (d167222)
+- fix(landing): keep the desktop nav inline (1fb0227)
+
+### Changed
+- test(web): make mobile stability e2e reliable (22c3084)
+- style(web): inspector and scene bar spacing, panel header tweaks (55bf4a3)
+- wip: carry over in-progress UI changes (402cfb9)
+
+
+
+## [0.5.1] - 2026-11-23
+### Changed
+- ci(landing): run the landing build on PRs that edit pages.yml (1153073)
+- ci(landing): stop deploying to GitHub Pages (4f0c91f)
+
+
+
+## [0.5.0] - 2026-11-23
+### Added
+- feat(web): VISUALS view with audio-reactive three.js WebGPU scenes (#463) (b57c272)
+- feat(media): score sections on waveform, smarter rhythm entry, and offline WebCodecs video export (#461) (b7a6601)
+- feat(media): Media Center — backing-track player + tab viewer/editor (#205, #206) (#457) (109c6d0)
+- feat(landing): redesign landing site, releases archive, and vendors ledger (#460) (8eee7b8)
+
+### Fixed
+- fix(release): push the release commit and tag in one atomic push (3ea96ed)
+- fix(landing): read the version from VERSION, not three hardcoded copies (#456) (dcf3dd4)
+- fix(release): deploy the landing to production, not a preview (#455) (4beb305)
+- fix(release): mirror files to the GitHub Release, not directories (#454) (3101f0a)
+
+
+
+## [0.4.2] - 2026-11-23
+### Changed
+- Dev to main (#462) (3c8e545)
+
+
+
 ## [0.4.1] - 2026-11-09
 ### Fixed
 - fix(ci): make the plugin assert work on macOS's bash 3.2 (edc172d)

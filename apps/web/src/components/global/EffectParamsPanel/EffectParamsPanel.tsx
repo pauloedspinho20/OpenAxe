@@ -1,7 +1,13 @@
 import { useState } from 'react'
-import { Knob, Select, type ContextMenuAnchor } from '@openaxe/ui'
+import { Fader, Knob, Select, type ContextMenuAnchor } from '@openaxe/ui'
 import type { Block } from '@/engine/blocks/Block'
-import { getMixerParamSchema, getParamSchema, type ParamFieldSchema } from '@/effects/paramSchema'
+import {
+  DEFAULT_KNOB_SIZE,
+  KNOB_SIZE_BY_KIND,
+  getMixerParamSchema,
+  getParamSchema,
+  type ParamFieldSchema,
+} from '@/effects/paramSchema'
 import { ParamMidiMenu } from '@/components/midi/ParamMidiMenu/ParamMidiMenu'
 import { actionKey } from '@/midi/actions'
 import { useMidiStore } from '@/state/midiStore'
@@ -41,10 +47,20 @@ function groupFields(schema: ParamFieldSchema[]): Array<[string, ParamFieldSchem
  * very next unrelated store change (adding some other block, say) would
  * silently revert it back to the store's stale copy.
  */
+/** Groups holding faders (the graphic EQ bands) lead; the rest keep their order. */
+function sortFaderGroupsFirst(
+  groups: Array<[string, ParamFieldSchema[]]>,
+): Array<[string, ParamFieldSchema[]]> {
+  const hasFader = (g: [string, ParamFieldSchema[]]) =>
+    g[1].some((f) => f.control === 'knob' && f.fader)
+  return [...groups].sort((a, b) => Number(hasFader(b)) - Number(hasFader(a)))
+}
+
 export function EffectParamsPanel({ blockId, block }: EffectParamsPanelProps) {
   // Shared with EffectDetailsDialog - see useBlockParamValues for why local
   // state, rather than block.getParams(), drives what is displayed.
   const { values, setParam } = useBlockParamValues(blockId, block)
+  const kindKnobSize = KNOB_SIZE_BY_KIND[block.kind]
   // The Mixer's knobs are labelled by (and enabled for) whatever is wired into
   // each input (issue #428), so its schema is resolved against the live graph.
   const blocks = useGraphStore((s) => s.blocks)
@@ -94,6 +110,36 @@ export function EffectParamsPanel({ blockId, block }: EffectParamsPanelProps) {
 
     const current =
       typeof values[field.key] === 'number' ? (values[field.key] as number) : field.defaultValue
+    if (field.fader) {
+      return (
+        <div
+          key={field.key}
+          className={styles.faderCell}
+          title={field.description}
+          onContextMenu={(e) => {
+            e.preventDefault()
+            setMidiMenu({
+              anchor: { x: e.clientX, y: e.clientY },
+              paramKey: field.key,
+              paramLabel: field.label,
+            })
+          }}
+        >
+          <Fader
+            label={field.label}
+            value={current}
+            min={field.min}
+            max={field.max}
+            step={field.step}
+            snapTo={field.defaultValue}
+            fill
+            valueDisplay="tooltip"
+            formatValue={field.formatValue}
+            onChange={(value) => setParam(field.key, value)}
+          />
+        </div>
+      )
+    }
     return (
       <Knob
         key={field.key}
@@ -104,7 +150,7 @@ export function EffectParamsPanel({ blockId, block }: EffectParamsPanelProps) {
         step={field.step}
         defaultValue={field.defaultValue}
         formatValue={field.formatValue}
-        size={50}
+        size={field.size ?? kindKnobSize ?? DEFAULT_KNOB_SIZE}
         description={field.description}
         {...(field.disabled !== undefined ? { disabled: field.disabled } : {})}
         onChange={(value) => setParam(field.key, value)}
@@ -125,22 +171,23 @@ export function EffectParamsPanel({ blockId, block }: EffectParamsPanelProps) {
     )
   }
   return (
-    <div className={styles.panel}>
-      {groupFields(schema).map(([groupName, fields]) => {
-        // Model/character-style selectors (primary) get their own row above
-        // the knob cluster (and any non-primary selects like Drive's Diode),
-        // so the "which model is this?" choice reads first.
-        const selectors = fields.filter((f) => f.control === 'select' && f.primary)
-        const mainFields = fields.filter((f) => !(f.control === 'select' && f.primary))
+    <div className={`${styles.panel} ${kindKnobSize ? styles.compact : ''}`}>
+      {sortFaderGroupsFirst(groupFields(schema)).map(([groupName, fields]) => {
+        // Selects always sit at the right end of the panel, after every knob/fader,
+        // never between knobs.
+        const selectors = fields.filter((f) => f.control === 'select')
+        const mainFields = fields.filter((f) => f.control !== 'select')
         return (
           <div key={groupName || '_'} className={styles.group}>
             {/*      {groupName && <span className={`label ${styles.groupLabel}`}>{groupName}</span>} */}
             {/*  {selectors.length > 0 && (
               <div className={styles.selectRow}>{selectors.map(renderField)}</div>
             )} */}
-            <div className={styles.fields}>
-              {selectors.map(renderField)}
+            <div
+              className={`${styles.fields} ${fields.some((f) => f.control === 'knob' && f.fader) ? styles.fieldsWithFaders : ''}`}
+            >
               {mainFields.map(renderField)}
+              {selectors.map(renderField)}
             </div>
           </div>
         )
