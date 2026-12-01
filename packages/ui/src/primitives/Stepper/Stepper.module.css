@@ -28,3 +28,9 @@ button.value:focus-visible {
     background: var(--panel-raised);
   }
 }
+
+@media (pointer: coarse) {
+  button.value {
+    min-block-size: var(--target-min);
+  }
+}

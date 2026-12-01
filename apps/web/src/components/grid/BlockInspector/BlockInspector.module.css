@@ -3,6 +3,8 @@
   flex-direction: column;
   gap: var(--sp-3);
   min-height: 64px;
+  width: 100%;
+  min-width: 0;
   padding: 0 var(--sp-2);
   justify-content: flex-end;
   z-index: 1;
@@ -81,11 +83,17 @@
 
 @media (max-width: var(--mw-sm)) {
   .meterAndParams {
+    display: flex;
+    flex-wrap: wrap;
     align-items: flex-end;
+    justify-content: space-between;
     gap: var(--sp-3);
-    display: grid;
-    grid-template-columns: 100% 1fr 1fr;
-    grid-template-rows: 100% 100%;
+  }
+
+  .buttons {
+    flex-direction: row;
+    height: auto;
+    justify-content: flex-end;
   }
 }
 
@@ -110,12 +118,6 @@
   align-items: center;
   justify-content: space-between;
   height: 100%;
-}
-
-@media (max-width: var(--mw-sm)) {
-  .buttons {
-    justify-content: flex-end;
-  }
 }
 
 .bypassBtn {

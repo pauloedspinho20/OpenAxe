@@ -14,6 +14,7 @@ import { FactorySetupDialog } from './components/global/FactorySetupDialog/Facto
 import { AboutDialog } from './components/global/AboutDialog/AboutDialog'
 import {
   ButtonGroup,
+  DotsHorizontalIcon,
   HardwareButton,
   LearnIcon,
   MidiIcon,
@@ -49,8 +50,13 @@ import { useMidiManager } from './state/midiManager'
 import { useMidiStore } from './state/midiStore'
 import { useEngineVersion } from './state/engineVersion'
 import { useTempoSync } from './hooks/useTempoSync'
+import { useMetronome } from './hooks/useMetronome'
+import { useIsMobile } from './hooks/useViewport'
+import { useTempoStore } from './state/tempoStore'
 import { useUpdateCheck } from './hooks/useUpdateCheck'
 import { LANDING_DOWNLOAD_URL } from './config/landing'
+import { MobileTabBar } from './components/global/MobileTabBar/MobileTabBar'
+import { MobileToolsSheet } from './components/global/MobileToolsSheet/MobileToolsSheet'
 
 import { getShellKind } from '@/native/openaxe'
 import { APP_VIEWS, type AppViewId } from './appViews'
@@ -59,7 +65,7 @@ import { MediaCenter } from './media/MediaCenter'
 import { MediaDock } from './media/MediaDock'
 import { useMediaShortcuts } from './media/useMediaShortcuts'
 import { useMediaTransport } from './media/useMediaTransport'
-import type { AnalyserLike } from './media/mediaStore'
+import { useMediaStore, type AnalyserLike } from './media/mediaStore'
 
 // three.js + the scenes load only once VISUALS is first opened.
 const VisualsView = lazy(() =>
@@ -99,6 +105,10 @@ function App() {
   // graphStore doesn't track that, see engineVersion.ts.
   const engineVersion = useEngineVersion((s) => s.version)
   useTempoSync()
+  useMetronome()
+  const isMobile = useIsMobile()
+  const metronomeOn = useTempoStore((s) => s.metronomeOn)
+  const [mobileToolsOpen, setMobileToolsOpen] = useState(false)
   const openMidiManager = useMidiManager((s) => s.openManager)
   const settingsOpen = useSettingsStore((s) => s.open)
   const openSettings = useSettingsStore((s) => s.openSettings)
@@ -216,81 +226,57 @@ function App() {
   }, [engine.rig, engine.context])
 
   const tone3000Target = useTone3000Target(engine.rig, browser.target, engineVersion)
+  const hasMobileTabBar = isMobile && availableViews.length > 1
+  const hasActiveMedia = useMediaStore(
+    (s) => s.activeId !== null && s.items.some((i) => i.id === s.activeId),
+  )
+  const mediaDockVisible = showMedia && activeView !== 'learn' && hasActiveMedia
+
+  useEffect(() => {
+    if (!isMobile) setMobileToolsOpen(false)
+  }, [isMobile])
+
+  useEffect(() => {
+    const root = document.documentElement
+    root.style.setProperty(
+      '--bottom-chrome-offset',
+      hasMobileTabBar ? 'calc(var(--mobile-tabbar-h) + env(safe-area-inset-bottom, 0px))' : '0px',
+    )
+    if (isMobile && mediaDockVisible) {
+      root.style.setProperty('--toast-bottom-offset', 'calc(var(--bottom-chrome-offset) + 54px)')
+    } else {
+      root.style.removeProperty('--toast-bottom-offset')
+    }
+    return () => {
+      root.style.setProperty('--bottom-chrome-offset', '0px')
+      root.style.removeProperty('--toast-bottom-offset')
+    }
+  }, [hasMobileTabBar, isMobile, mediaDockVisible])
+
+  const chassisClassName = [
+    styles.chassis,
+    isFullWidthView ? styles.chassisFull : '',
+    hasMobileTabBar ? styles.chassisWithTabBar : '',
+    isMobile && mediaDockVisible ? styles.chassisWithMediaDock : '',
+  ]
+    .filter(Boolean)
+    .join(' ')
 
   return (
-    <div className={`${styles.chassis} ${isFullWidthView ? styles.chassisFull : ''}`}>
-      <header className={styles.header}>
-        <button
-          type="button"
-          className={`${styles.headerGroup} ${styles.brand} ${styles.brandButton}`}
-          onClick={() => setAboutOpen(true)}
-          aria-label="About OpenAxe"
-          title="About OpenAxe — click for credits and info"
-        >
-          <Wordmark version={pkg.version} />
-        </button>
+    <div className={chassisClassName}>
+      {isMobile ? (
+        <header className={`${styles.header} ${styles.mobileHeader}`}>
+          <button
+            type="button"
+            className={`${styles.brand} ${styles.brandButton}`}
+            onClick={() => setAboutOpen(true)}
+            aria-label="About OpenAxe"
+            title="About OpenAxe — click for credits and info"
+          >
+            <Wordmark version={pkg.version} />
+          </button>
 
-        {availableViews.length > 1 && (
-          <ButtonGroup
-            mode="nav"
-            label="Views"
-            size="medium"
-            className={styles.viewNav}
-            value={activeView}
-            onChange={selectView}
-            items={availableViews.map((view) => {
-              const ViewIcon = VIEW_ICONS[view.id]
-              return {
-                value: view.id,
-                label: view.label,
-                icon: <ViewIcon size={15} />,
-                title: view.title,
-              }
-            })}
-          />
-        )}
-
-        <div className={`${styles.headerGroup} ${styles.tempoGroup}`}>
-          <TempoControl />
-        </div>
-
-        {/*  <div className={`${styles.headerGroup} ${styles.status}`}>
-          <Led on={isReady} color={engine.status === 'error' ? 'statusRed' : 'statusGreen'} />
-          <span className={styles.statusText}>
-            {STATUS_LABEL[engine.status]}
-            {isReady && engine.noSound
-              ? ' · no sound'
-              : isReady && !engine.micGranted
-                ? ' · no mic'
-                : ''}
-          </span>
-          {isReady && activeHeavyBlocks > HEAVY_BLOCK_SOFT_THRESHOLD && (
-            <span
-              className={styles.connectionBadge}
-              title="No hard limit, but this many simultaneous amp models/cab IRs may strain your CPU"
-            >
-              {activeHeavyBlocks} amps/cabs active
-            </span>
-          )}
-          {auth.status === 'connected' && (
-            <span className={styles.connectionBadge}>TONE3000 ✓</span>
-          )}
-        </div> */}
-
-        <div className={styles.headerGroupWrapper}>
-          <div className={styles.headerGroup}>
-            <HeaderPerfWidget context={engine.context} />
-          </div>
-
-          <div className={styles.headerGroup}>
-            <Toggle
-              label="Theme"
-              checked={theme === 'light'}
-              onChange={(checked) => setTheme(checked ? 'light' : 'dark')}
-            />
-          </div>
-
-          <div className={styles.headerGroup}>
+          <div className={styles.mobileHeaderActions}>
             <HardwareButton
               label="Undo"
               size="small"
@@ -309,39 +295,130 @@ function App() {
               iconOnly
               onClick={() => void activeHistory?.redo()}
             />
-          </div>
-
-          <div className={styles.headerGroup}>
-            <HardwareButton
-              label="Settings"
-              icon={<SettingsIcon size={16} />}
-              iconOnly
-              onClick={openSettings}
-              title="Open app settings"
-            />
-            <HardwareButton
-              label="MIDI"
-              icon={<MidiIcon size={16} />}
-              iconOnly
-              active={midiConnected}
-              onClick={openMidiManager}
-              title={midiStatusTitle}
-            />
-            {/* No power switch in a plugin: the DAW decides when the plugin runs,
-              and powering off here would only stop the UI's own view of a graph
-              that keeps processing — leaving no obvious way back. */}
             {isReady && !isPluginShell && (
               <HardwareButton
                 label="Power off"
+                size="small"
                 icon={<PowerIcon size={16} />}
                 iconOnly
                 active
                 onClick={() => void engine.powerOff()}
               />
             )}
+            <HardwareButton
+              label="Tools"
+              ariaLabel="Tools & settings"
+              size="small"
+              icon={<DotsHorizontalIcon size={16} />}
+              iconOnly
+              active={mobileToolsOpen || midiConnected || metronomeOn}
+              onClick={() => setMobileToolsOpen(true)}
+              title="Tempo, theme, settings, MIDI, and performance"
+            />
           </div>
-        </div>
-      </header>
+        </header>
+      ) : (
+        <header className={styles.header}>
+          <button
+            type="button"
+            className={`${styles.headerGroup} ${styles.brand} ${styles.brandButton}`}
+            onClick={() => setAboutOpen(true)}
+            aria-label="About OpenAxe"
+            title="About OpenAxe — click for credits and info"
+          >
+            <Wordmark version={pkg.version} />
+          </button>
+
+          {availableViews.length > 1 && (
+            <ButtonGroup
+              mode="nav"
+              label="Views"
+              size="medium"
+              className={styles.viewNav}
+              value={activeView}
+              onChange={selectView}
+              items={availableViews.map((view) => {
+                const ViewIcon = VIEW_ICONS[view.id]
+                return {
+                  value: view.id,
+                  label: view.label,
+                  icon: <ViewIcon size={15} />,
+                  title: view.title,
+                }
+              })}
+            />
+          )}
+
+          <div className={`${styles.headerGroup} ${styles.tempoGroup}`}>
+            <TempoControl />
+          </div>
+
+          <div className={styles.headerGroupWrapper}>
+            <div className={styles.headerGroup}>
+              <HeaderPerfWidget context={engine.context} />
+            </div>
+
+            <div className={styles.headerGroup}>
+              <Toggle
+                label="Theme"
+                checked={theme === 'light'}
+                onChange={(checked) => setTheme(checked ? 'light' : 'dark')}
+              />
+            </div>
+
+            <div className={styles.headerGroup}>
+              <HardwareButton
+                label="Undo"
+                size="small"
+                disabled={!canUndo}
+                title={undoTitle}
+                icon={<UndoIcon size={12} />}
+                iconOnly
+                onClick={() => void activeHistory?.undo()}
+              />
+              <HardwareButton
+                label="Redo"
+                size="small"
+                disabled={!canRedo}
+                title={redoTitle}
+                icon={<RedoIcon size={12} />}
+                iconOnly
+                onClick={() => void activeHistory?.redo()}
+              />
+            </div>
+
+            <div className={styles.headerGroup}>
+              <HardwareButton
+                label="Settings"
+                icon={<SettingsIcon size={16} />}
+                iconOnly
+                onClick={openSettings}
+                title="Open app settings"
+              />
+              <HardwareButton
+                label="MIDI"
+                icon={<MidiIcon size={16} />}
+                iconOnly
+                active={midiConnected}
+                onClick={openMidiManager}
+                title={midiStatusTitle}
+              />
+              {/* No power switch in a plugin: the DAW decides when the plugin runs,
+                and powering off here would only stop the UI's own view of a graph
+                that keeps processing — leaving no obvious way back. */}
+              {isReady && !isPluginShell && (
+                <HardwareButton
+                  label="Power off"
+                  icon={<PowerIcon size={16} />}
+                  iconOnly
+                  active
+                  onClick={() => void engine.powerOff()}
+                />
+              )}
+            </div>
+          </div>
+        </header>
+      )}
 
       {engine.error && <div className={styles.errorBanner}>{engine.error}</div>}
       {updateLatest && isReady && (
@@ -459,6 +536,35 @@ function App() {
       />
       <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} />
       {showMedia && activeView !== 'learn' && <MediaDock onOpen={() => selectView('learn')} />}
+      {hasMobileTabBar && (
+        <MobileTabBar
+          value={activeView}
+          onChange={selectView}
+          items={availableViews.map((view) => {
+            const ViewIcon = VIEW_ICONS[view.id]
+            return {
+              value: view.id,
+              label: view.label,
+              icon: <ViewIcon size={19} />,
+              title: view.title,
+            }
+          })}
+        />
+      )}
+      {isMobile && (
+        <MobileToolsSheet
+          open={mobileToolsOpen}
+          onClose={() => setMobileToolsOpen(false)}
+          theme={theme}
+          onThemeChange={setTheme}
+          context={engine.context}
+          midiConnected={midiConnected}
+          midiStatusTitle={midiStatusTitle}
+          onOpenSettings={openSettings}
+          onOpenMidi={openMidiManager}
+          onOpenAbout={() => setAboutOpen(true)}
+        />
+      )}
       <Toaster />
     </div>
   )

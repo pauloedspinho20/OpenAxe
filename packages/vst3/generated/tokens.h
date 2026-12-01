@@ -128,10 +128,16 @@ namespace spacing {
   inline constexpr float railMinWidth = 80.0f; // 80px
   inline constexpr float gridMinRow = 96.0f; // 96px
   inline constexpr float gridMinCol = 100.0f; // 100px
+  inline constexpr float targetMin = 28.0f; // 28px
+  inline constexpr float targetMinTouch = 44.0f; // 44px
+  inline constexpr float mobileTopbarH = 48.0f; // 48px
+  inline constexpr float mobileTabbarH = 56.0f; // 56px
+  inline constexpr float sheetRadius = 16.0f; // 16px
 } // namespace spacing
 
 // ── Container (max-width per breakpoint) ────────────────────────
 namespace container {
+  inline constexpr float mwXxs = 320.0f; // 320px
   inline constexpr float mwXs = 520.0f; // 520px
   inline constexpr float mwSm = 640.0f; // 640px
   inline constexpr float mwMd = 720.0f; // 720px

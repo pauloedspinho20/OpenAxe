@@ -60,7 +60,17 @@
   height: 100%;
 }
 
-@media (max-width: 720px) {
+.sheetHandle {
+  display: none;
+  width: 36px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--seam-strong);
+  margin: var(--sp-2) auto 0;
+  flex-shrink: 0;
+}
+
+@media (max-width: var(--mw-md)) {
   .overlayFullMobile {
     padding: 0;
   }
@@ -68,7 +78,8 @@
   .dialogFullMobile {
     width: 100vw;
     height: 100svh;
-    max-height: 100svh;
+    height: 100dvh;
+    max-height: 100dvh;
     border-radius: 0;
     border: none;
   }
@@ -83,5 +94,28 @@
     padding: 8px max(8px, env(safe-area-inset-right, 0px))
       max(8px, env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px));
     gap: var(--sp-2);
+  }
+
+  .overlaySheetMobile {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .dialogSheetMobile {
+    width: 100%;
+    max-width: 100%;
+    max-height: 90svh;
+    max-height: 90dvh;
+    border-radius: var(--sheet-radius) var(--sheet-radius) 0 0;
+    border-inline: none;
+    border-bottom: none;
+  }
+
+  .dialogSheetMobile .sheetHandle {
+    display: block;
+  }
+
+  .dialogSheetMobile .body {
+    padding-bottom: max(var(--sp-4), env(safe-area-inset-bottom, 0px));
   }
 }

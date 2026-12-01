@@ -96,3 +96,12 @@
     transform: translateY(0);
   }
 }
+
+@media (max-width: var(--mw-md)) {
+  .viewport {
+    left: var(--sp-3);
+    right: var(--sp-3);
+    bottom: calc(var(--toast-bottom-offset, var(--bottom-chrome-offset, 0px)) + var(--sp-3));
+    max-width: none;
+  }
+}

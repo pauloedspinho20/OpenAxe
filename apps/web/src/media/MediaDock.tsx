@@ -18,6 +18,9 @@ export function MediaDock({ onOpen }: { onOpen: () => void }) {
 
   return (
     <div className={styles.dock} role="region" aria-label="Media player">
+      <div className={styles.dockProgress} aria-hidden="true">
+        <div className={styles.dockProgressFill} style={{ width: `${pct}%` }} />
+      </div>
       <button
         type="button"
         className={styles.dockTitle}

@@ -186,11 +186,11 @@
 
 @media (pointer: coarse) {
   .trigger {
-    min-block-size: 36px;
+    min-block-size: var(--target-min);
   }
 
   .option {
-    min-block-size: 36px;
+    min-block-size: var(--target-min);
   }
 }
 

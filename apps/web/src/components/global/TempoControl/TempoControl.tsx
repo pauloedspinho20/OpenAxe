@@ -1,6 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { Fader, HardwareButton, Stepper } from '@openaxe/ui'
-import { Metronome } from '../../../audio/metronome'
 import { MAX_BPM, MIN_BPM, useTempoStore } from '../../../state/tempoStore'
 import styles from './TempoControl.module.css'
 
@@ -62,26 +61,6 @@ export function TempoControl() {
   const metronomeOn = useTempoStore((s) => s.metronomeOn)
   const volume = useTempoStore((s) => s.metronomeVolume)
   const { nudgeBpm, tap, setMetronomeOn, setMetronomeVolume } = useTempoStore.getState()
-
-  const metronomeRef = useRef<Metronome | null>(null)
-  useEffect(() => {
-    const metronome = new Metronome({
-      getBpm: () => useTempoStore.getState().bpm,
-      getVolume: () => useTempoStore.getState().metronomeVolume,
-    })
-    metronomeRef.current = metronome
-    return () => {
-      metronome.dispose()
-      metronomeRef.current = null
-    }
-  }, [])
-
-  useEffect(() => {
-    const metronome = metronomeRef.current
-    if (!metronome) return
-    if (metronomeOn) metronome.start()
-    else metronome.stop()
-  }, [metronomeOn])
 
   return (
     <div className={styles.tempo} role="group" aria-label="Tempo">

@@ -3,6 +3,7 @@
   flex-direction: column;
   width: 100%;
   min-height: 100svh;
+  min-height: 100dvh;
   background: var(--chassis);
 }
 
@@ -10,6 +11,33 @@
   height: 100svh;
   height: 100dvh;
   overflow: hidden;
+}
+
+.chassisWithTabBar {
+  padding-bottom: calc(var(--mobile-tabbar-h) + env(safe-area-inset-bottom, 0px));
+}
+
+.chassisWithMediaDock {
+  padding-bottom: calc(var(--mobile-tabbar-h) + 54px + env(safe-area-inset-bottom, 0px));
+}
+
+.header.mobileHeader {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  flex-wrap: nowrap;
+  min-height: calc(var(--mobile-topbar-h) + env(safe-area-inset-top, 0px));
+  padding: calc(var(--sp-1) + env(safe-area-inset-top, 0px))
+    max(var(--sp-3), env(safe-area-inset-right, 0px)) var(--sp-1)
+    max(var(--sp-3), env(safe-area-inset-left, 0px));
+  gap: var(--sp-2);
+}
+
+.mobileHeaderActions {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  flex-shrink: 0;
 }
 
 .header {
@@ -177,6 +205,22 @@
 
   .main {
     padding: var(--sp-4);
+  }
+}
+
+@media (max-width: var(--mw-md)) {
+  .rigPane {
+    padding-top: var(--sp-2);
+  }
+
+  .main {
+    padding: var(--sp-3);
+    gap: var(--sp-3);
+  }
+
+  .errorBanner,
+  .updateBanner {
+    margin: var(--sp-2) var(--sp-3) 0;
   }
 }
 

@@ -44,4 +44,16 @@
   --rail-min-width: 80px;
   --grid-min-row: 96px;
   --grid-min-col: 100px;
+
+  --target-min: 28px;
+  --target-min-touch: 44px;
+  --mobile-topbar-h: 48px;
+  --mobile-tabbar-h: 56px;
+  --sheet-radius: 16px;
+}
+
+@media (pointer: coarse) {
+  :root {
+    --target-min: var(--target-min-touch);
+  }
 }

@@ -706,17 +706,53 @@
   padding: 1px 6px;
 }
 
-@media (max-width: var(--mw-sm)) {
+.dockProgress {
+  display: none;
+}
+
+.dockProgressFill {
+  height: 100%;
+  background: var(--accent);
+}
+
+@media (max-width: var(--mw-md)) {
   .dock {
-    flex-wrap: wrap;
-    padding: var(--sp-2) var(--sp-3) max(var(--sp-2), env(safe-area-inset-bottom, 0px));
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: var(--bottom-chrome-offset, 0px);
+    z-index: 45;
+    flex-wrap: nowrap;
+    min-height: 52px;
+    padding: var(--sp-1) max(var(--sp-3), env(safe-area-inset-right, 0px)) var(--sp-1)
+      max(var(--sp-3), env(safe-area-inset-left, 0px));
+    gap: var(--sp-2);
   }
 
-  .dockSeek {
-    order: 10;
-    flex-basis: 100%;
+  .dockProgress {
+    display: block;
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: var(--seam);
+    pointer-events: none;
   }
 
+  .dockTitle {
+    flex: 1;
+    max-width: none;
+    min-width: 0;
+  }
+
+  .dockSeek,
+  .dockBadge {
+    display: none;
+  }
+}
+
+@media (max-width: var(--mw-sm)) {
   .time {
     min-width: 0;
     font-size: 11px;

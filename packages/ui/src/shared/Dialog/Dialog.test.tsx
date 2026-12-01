@@ -28,4 +28,28 @@ describe('Dialog', () => {
     fireEvent.click(screen.getByRole('dialog', { name: 'Shortcuts' }))
     expect(onClose).toHaveBeenCalledTimes(2)
   })
+
+  it('applies mobilePresentation classes without mutating body overflow', () => {
+    document.body.style.overflow = ''
+    const { rerender } = render(
+      <Dialog open onClose={vi.fn()} title="Sheet" mobilePresentation="sheet">
+        <p>Sheet body</p>
+      </Dialog>,
+    )
+
+    const overlay = screen.getByRole('dialog', { name: 'Sheet' })
+    expect(overlay.className).toMatch(/overlaySheetMobile/)
+    expect(overlay.firstElementChild?.className).toMatch(/dialogSheetMobile/)
+    expect(document.body.style.overflow).toBe('')
+
+    rerender(
+      <Dialog open onClose={vi.fn()} title="Full" mobilePresentation="fullscreen">
+        <p>Full body</p>
+      </Dialog>,
+    )
+    const fullOverlay = screen.getByRole('dialog', { name: 'Full' })
+    expect(fullOverlay.className).toMatch(/overlayFullMobile/)
+    expect(fullOverlay.firstElementChild?.className).toMatch(/dialogFullMobile/)
+    expect(document.body.style.overflow).toBe('')
+  })
 })

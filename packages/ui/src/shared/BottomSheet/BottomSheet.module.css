@@ -1,0 +1,126 @@
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--sheet-z, 110);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: var(--overlay-bg);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  overscroll-behavior: contain;
+}
+
+.dockedHost {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: var(--bottom-chrome-offset, 0px);
+  z-index: var(--sheet-z, 48);
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.dockedHost > .sheet {
+  pointer-events: auto;
+}
+
+.sheet {
+  width: 100%;
+  max-width: 560px;
+  max-height: min(88dvh, 720px);
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border-top: 1px solid var(--seam-strong);
+  border-radius: var(--sheet-radius) var(--sheet-radius) 0 0;
+  box-shadow: 0 -10px 32px var(--shadow-deep);
+  overflow: hidden;
+  will-change: transform;
+}
+
+.detentPeek {
+  max-height: 152px;
+}
+
+.detentHalf {
+  max-height: 52dvh;
+}
+
+.detentFull {
+  max-height: 90dvh;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sheetSettled {
+    transition:
+      transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1),
+      max-height 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+}
+
+.handleArea {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: var(--sp-2) 0 var(--sp-1);
+  background: none;
+  border: none;
+  cursor: grab;
+  touch-action: none;
+  width: 100%;
+  flex-shrink: 0;
+}
+
+.handleArea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.handlePill {
+  width: 36px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--seam-strong);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: 0 max(var(--sp-4), env(safe-area-inset-right, 0px)) var(--sp-2)
+    max(var(--sp-4), env(safe-area-inset-left, 0px));
+  border-bottom: 1px solid var(--seam);
+  flex-shrink: 0;
+  touch-action: none;
+}
+
+.title {
+  color: var(--ink-1) !important;
+  font-size: 13px !important;
+  font-weight: 600;
+}
+
+.headerExtra {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex: 1;
+  justify-content: center;
+  min-width: 0;
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-3) max(var(--sp-4), env(safe-area-inset-right, 0px))
+    max(var(--sp-4), env(safe-area-inset-bottom, 0px))
+    max(var(--sp-4), env(safe-area-inset-left, 0px));
+}
