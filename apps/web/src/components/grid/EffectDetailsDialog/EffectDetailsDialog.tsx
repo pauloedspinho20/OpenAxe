@@ -1,5 +1,5 @@
 import { useMemo, useState, type MouseEvent } from 'react'
-import { Dialog, HardwareButton, Knob, Select, type ContextMenuAnchor } from '@openaxe/ui'
+import { Dialog, HardwareButton, HardwareKnob, Select, type ContextMenuAnchor } from '@openaxe/ui'
 import type { GraphRig } from '../../../engine/GraphRig'
 import type { BlockKind } from '../../../engine/blocks/Block'
 import { graphicResponseDb } from '../../../effects/eqResponse'
@@ -165,7 +165,7 @@ export function EffectDetailsDialog({ open, onClose, kind, blockId, rig }: Props
     })
   }
 
-  // The knob armed for MIDI learn glows accent (see Knob's `highlighted`).
+  // The knob armed for MIDI learn glows accent (see HardwareKnob's `highlighted`).
   const learningKey = useMidiStore((s) => s.learning?.actionKey)
 
   const renderField = (field: ParamFieldSchema, size = 52, mappable = true) => {
@@ -195,7 +195,7 @@ export function EffectDetailsDialog({ open, onClose, kind, blockId, rig }: Props
       typeof values[field.key] === 'number' ? (values[field.key] as number) : field.defaultValue
     return (
       <div key={field.key} className={styles.fieldCard}>
-        <Knob
+        <HardwareKnob
           label={field.label}
           value={current}
           min={field.min}

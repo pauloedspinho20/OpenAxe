@@ -19,6 +19,17 @@ export { Fader } from './Fader/Fader'
 export type { FaderProps } from './Fader/Fader'
 export { Knob } from './Knob/Knob'
 export type { KnobProps } from './Knob/Knob'
+export { HardwareKnob } from './HardwareKnob/HardwareKnob'
+export type { HardwareKnobProps } from './HardwareKnob/HardwareKnob'
+export { HARDWARE_KNOB_SIZES, valueToAngle } from './HardwareKnob/geometry'
+export type { HardwareKnobSize } from './HardwareKnob/geometry'
+export { HARDWARE_KNOB_VARIANTS } from './HardwareKnob/variants'
+export type {
+  BuiltinHardwareKnobVariant,
+  HardwareKnobVariant,
+  HardwareKnobVariantRenderProps,
+  HardwareKnobVariantRenderer,
+} from './HardwareKnob/variants'
 export { ContextMenu } from './ContextMenu/ContextMenu'
 export type {
   ContextMenuProps,

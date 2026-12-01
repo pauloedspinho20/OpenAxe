@@ -16,7 +16,7 @@ import { getShellKind } from '../../../native/openaxe'
 import { JackDisconnect } from '../JackDisconnect/JackDisconnect'
 import { openCatalogForNewBlock } from '../openCatalogForNewBlock'
 import { jackElementId, parseJackElementId } from '../jackId'
-import { HardwareButton, Knob, toast } from '@openaxe/ui'
+import { HardwareButton, HardwareKnob, toast } from '@openaxe/ui'
 import { LiveMeter, LiveStereoMeter } from '@/components/global/LiveMeter/LiveMeter'
 import { BlockInspector } from '../BlockInspector/BlockInspector'
 import { TunerDialog } from '../TunerDialog/TunerDialog'
@@ -390,7 +390,7 @@ export function GridEditor({
               </div>
             </button>
 
-            <Knob
+            <HardwareKnob
               label="Trim"
               value={inputGain}
               min={0}
@@ -442,7 +442,7 @@ export function GridEditor({
               onClick={() => setMasterMuted(!masterMuted)}
             />
 
-            <Knob
+            <HardwareKnob
               label="Master"
               value={masterLevel}
               max={1.5}
