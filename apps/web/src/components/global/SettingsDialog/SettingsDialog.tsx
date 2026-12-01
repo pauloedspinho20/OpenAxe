@@ -18,7 +18,7 @@ import {
   readDataBundleFromFile,
   type DataBundle,
 } from '../../../settings/dataBundle'
-import { Dialog, HardwareButton, Knob, Select, Toggle } from '@openaxe/ui'
+import { Dialog, HardwareButton, HardwareKnob, Select, Toggle } from '@openaxe/ui'
 import styles from './SettingsDialog.module.css'
 import {
   importAccountTones,
@@ -517,7 +517,7 @@ export function SettingsDialog({
           the default for anything you load next.
         </p>
         <div className={styles.qualityRow}>
-          <Knob
+          <HardwareKnob
             label="Quality"
             value={namQuality}
             min={0.01}
