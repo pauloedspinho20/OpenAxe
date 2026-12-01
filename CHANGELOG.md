@@ -7,6 +7,14 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-01
+### Added
+- feat(visuals): support >60 fps and display-rate video export (fe49aba)
+- feat(visuals): add Physarum and Ferrofluid scenes (8765ed5)
+- feat(web): label mixer knobs by connected block, disable unconnected inputs (474c954)
+
+
+
 ## [0.9.0] - 2026-11-30
 ### Added
 - feat(visuals): undo/redo for the VISUALS view (844548a)
