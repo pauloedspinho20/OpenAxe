@@ -56,6 +56,7 @@ export function OnboardingModal({ open, onDismiss }: OnboardingModalProps) {
       title="Welcome to OpenAxe"
       width="min(520px, 90vw)"
       zIndex={120}
+      mobilePresentation="sheet"
     >
       <ol className={styles.steps}>
         {STEPS.map((step) => (

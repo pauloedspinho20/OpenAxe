@@ -87,3 +87,19 @@
 .resetBtn {
   align-self: flex-start;
 }
+
+@media (max-width: var(--mw-md)) {
+  .row {
+    flex-wrap: wrap;
+    gap: var(--sp-2);
+  }
+
+  .rowLabel {
+    flex-basis: 100%;
+  }
+
+  .numberInput {
+    font-size: 16px;
+    min-height: var(--target-min);
+  }
+}

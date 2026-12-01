@@ -8,3 +8,9 @@
   flex: 1;
   min-width: 0;
 }
+
+@media (max-width: var(--mw-md)) {
+  .row {
+    flex-wrap: wrap;
+  }
+}

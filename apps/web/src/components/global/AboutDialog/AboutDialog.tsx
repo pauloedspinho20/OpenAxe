@@ -10,7 +10,13 @@ export interface AboutDialogProps {
 
 export function AboutDialog({ open, onClose }: AboutDialogProps) {
   return (
-    <Dialog open={open} onClose={onClose} title="About OpenAxe" width="560px">
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title="About OpenAxe"
+      width="min(560px, 92vw)"
+      mobilePresentation="sheet"
+    >
       <div className={styles.body}>
         <div className={styles.hero}>
           <Wordmark version={pkg.version} />

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react'
 import { PresetManager } from './PresetManager'
 import { usePresetManager } from '../../../state/presetManager'
 import { useSceneStore } from '../../../state/sceneStore'
@@ -34,6 +34,8 @@ function makePreset(id: string, name: string, favorite = false): Preset {
 const fakeRig = { getBlock: () => null } as unknown as GraphRig
 
 describe('PresetManager', () => {
+  const originalMatchMedia = window.matchMedia
+
   beforeEach(async () => {
     await clearStore(STORE_PRESETS)
     applyPresetMock.mockReset()
@@ -50,6 +52,11 @@ describe('PresetManager', () => {
   })
 
   afterEach(async () => {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: originalMatchMedia,
+    })
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
     await clearStore(STORE_PRESETS)
@@ -251,5 +258,53 @@ describe('PresetManager', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: 'Assign Clean' }))
     expect(assignSpy).toHaveBeenCalledWith(1, 0, 7)
+  })
+
+  it('uses mobile filter bar and BottomSheet overflow actions on narrow screens', async () => {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: vi.fn((query: string) => ({
+        matches: query.includes('max-width: 720px'),
+        media: query,
+        onchange: null,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        dispatchEvent: () => true,
+      })),
+    })
+
+    await savePreset(makePreset('p1', 'Clean Crunch'))
+    usePresetBankStore.getState().setSlot(0, 'p1')
+    act(() => usePresetManager.setState({ open: true }))
+    render(<PresetManager rig={null} context={null} />)
+
+    await waitFor(() => expect(screen.getByText('Clean Crunch')).toBeInTheDocument(), {
+      timeout: 5000,
+    })
+
+    expect(screen.queryByRole('button', { name: 'Rename Clean Crunch' })).not.toBeInTheDocument()
+    const actionsBtn = screen.getByRole('button', { name: 'Actions for Clean Crunch' })
+    fireEvent.click(actionsBtn)
+
+    const sheet = screen.getByRole('dialog', { name: 'Clean Crunch' })
+    expect(sheet).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Rename' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Export JSON' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeInTheDocument()
+
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('dialog', { name: 'Clean Crunch' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'All slots' }))
+    expect(screen.queryAllByText('Empty')).toHaveLength(0)
+
+    const filterInput = screen.getByPlaceholderText('Filter presets…')
+    fireEvent.change(filterInput, { target: { value: 'crunch' } })
+    expect(screen.getByText('Clean Crunch')).toBeInTheDocument()
+    fireEvent.change(filterInput, { target: { value: 'nonexistent' } })
+    expect(screen.queryByText('Clean Crunch')).not.toBeInTheDocument()
   })
 })

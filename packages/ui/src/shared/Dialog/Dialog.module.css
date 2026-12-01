@@ -85,6 +85,7 @@
   }
 
   .dialogFullMobile .header {
+    flex-wrap: wrap;
     padding: max(8px, env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-right, 0px)) 8px
       max(12px, env(safe-area-inset-left, 0px));
     border-bottom: 1px solid var(--seam);
@@ -115,7 +116,34 @@
     display: block;
   }
 
+  .dialogSheetMobile .header {
+    flex-wrap: wrap;
+    padding: var(--sp-3) max(var(--sp-3), env(safe-area-inset-right, 0px)) var(--sp-2)
+      max(var(--sp-3), env(safe-area-inset-left, 0px));
+    border-bottom: 1px solid var(--seam);
+  }
+
+  .dialogFullMobile .title,
+  .dialogSheetMobile .title {
+    font-size: 14px !important;
+    line-height: 1.25;
+    min-width: 0;
+    flex: 1;
+    text-wrap: balance;
+  }
+
+  .dialogFullMobile .headerExtra,
+  .dialogSheetMobile .headerExtra {
+    flex-basis: 100%;
+    order: 3;
+    justify-content: flex-start;
+    min-width: 0;
+  }
+
   .dialogSheetMobile .body {
-    padding-bottom: max(var(--sp-4), env(safe-area-inset-bottom, 0px));
+    padding: var(--sp-3) max(var(--sp-3), env(safe-area-inset-right, 0px))
+      max(var(--sp-4), env(safe-area-inset-bottom, 0px))
+      max(var(--sp-3), env(safe-area-inset-left, 0px));
+    gap: var(--sp-3);
   }
 }

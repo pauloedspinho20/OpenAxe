@@ -190,3 +190,101 @@ test('RIG view uses horizontal pedalboard, 1-row SceneBar, and docked inspector 
   expect(dims.scrollWidth).toBeLessThanOrEqual(375)
   expect(dims.innerWidth).toBeLessThanOrEqual(375)
 })
+
+test('Phase 4 mobile modals and browsers fit cleanly on small phone (375x812)', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 })
+
+  const assertZeroOverflow = async () => {
+    const dims = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+    }))
+    expect(dims.scrollWidth).toBeLessThanOrEqual(375)
+    expect(dims.innerWidth).toBeLessThanOrEqual(375)
+  }
+
+  // PowerGate fits cleanly with zero overflow before powering on
+  await expect(page.getByRole('dialog', { name: 'Power on' })).toBeVisible()
+  await assertZeroOverflow()
+
+  await powerOn(page)
+
+  // TunerDialog opens as a bottom sheet on mobile
+  const toolbar = page.getByRole('toolbar', { name: 'Pedalboard actions' })
+  await toolbar.getByRole('button', { name: 'Tuner' }).click()
+  const tunerDialog = page.getByRole('dialog', { name: 'Tuner' })
+  await expect(tunerDialog).toBeVisible()
+  await assertZeroOverflow()
+  await tunerDialog.getByRole('button', { name: 'Close' }).click()
+  await expect(tunerDialog).not.toBeVisible()
+
+  // SettingsDialog fills mobile viewport cleanly
+  await page.getByRole('button', { name: 'Tools & settings' }).click()
+  await page
+    .getByRole('dialog', { name: 'Tools & settings' })
+    .getByRole('button', { name: 'Settings' })
+    .click()
+  const settingsDialog = page.getByRole('dialog', { name: 'Settings' })
+  await expect(settingsDialog).toBeVisible()
+  const settingsBox = await settingsDialog.boundingBox()
+  expect(settingsBox).not.toBeNull()
+  expect(settingsBox!.width).toBeGreaterThanOrEqual(370)
+  await assertZeroOverflow()
+  await settingsDialog.getByRole('button', { name: 'Close' }).click()
+  await expect(settingsDialog).not.toBeVisible()
+
+  // MidiManager fills mobile viewport cleanly
+  await page.getByRole('button', { name: 'Tools & settings' }).click()
+  await page
+    .getByRole('dialog', { name: 'Tools & settings' })
+    .getByRole('button', { name: 'MIDI' })
+    .click()
+  const midiDialog = page.getByRole('dialog', { name: 'MIDI CONTROL' })
+  await expect(midiDialog).toBeVisible()
+  await assertZeroOverflow()
+  await midiDialog.getByRole('button', { name: 'Close' }).click()
+  await expect(midiDialog).not.toBeVisible()
+
+  // AboutDialog opens as a sheet cleanly
+  await page.getByRole('button', { name: 'Tools & settings' }).click()
+  await page
+    .getByRole('dialog', { name: 'Tools & settings' })
+    .getByRole('button', { name: 'About OpenAxe' })
+    .click()
+  const aboutDialog = page.getByRole('dialog', { name: 'About OpenAxe' })
+  await expect(aboutDialog).toBeVisible()
+  await assertZeroOverflow()
+  await aboutDialog.getByRole('button', { name: 'Close' }).click()
+  await expect(aboutDialog).not.toBeVisible()
+
+  // PresetManager shows mobile filter bar cleanly
+  await page.getByRole('button', { name: 'PRESETS', exact: true }).click()
+  const presetsDialog = page.getByRole('dialog', { name: 'PRESETS' })
+  await expect(presetsDialog).toBeVisible()
+  await expect(presetsDialog.getByPlaceholder('Filter presets…')).toBeVisible()
+  await assertZeroOverflow()
+  await presetsDialog.getByRole('button', { name: 'Close' }).click()
+  await expect(presetsDialog).not.toBeVisible()
+
+  // SceneManager opens fullscreen cleanly
+  await page.getByRole('button', { name: /open scene list/ }).click()
+  const scenesDialog = page.getByRole('dialog', { name: 'SCENES' })
+  await expect(scenesDialog).toBeVisible()
+  await assertZeroOverflow()
+  await scenesDialog.getByRole('button', { name: 'Close' }).click()
+  await expect(scenesDialog).not.toBeVisible()
+
+  // Tone3000Browser opens fullscreen cleanly when adding a core block
+  await toolbar.getByRole('button', { name: '+ Add' }).click()
+  const addDialog = page.getByRole('dialog', { name: 'Add a block' })
+  await expect(addDialog).toBeVisible()
+  await addDialog.getByRole('menuitem', { name: 'Amp', exact: true }).click()
+  const t3kDialog = page.getByRole('dialog', { name: /TONE3000 CATALOG/ })
+  await expect(t3kDialog).toBeVisible()
+  await expect(t3kDialog.getByRole('button', { name: 'Filters' })).toBeVisible()
+  await assertZeroOverflow()
+  await t3kDialog.getByRole('button', { name: 'Close' }).click()
+  await expect(t3kDialog).not.toBeVisible()
+})

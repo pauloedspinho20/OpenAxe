@@ -66,7 +66,13 @@ export function InputDeviceDialog({ open, onClose, engine }: InputDeviceDialogPr
   }
 
   return (
-    <Dialog open={open} onClose={onClose} title="Input" width="min(360px, 90vw)">
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title="Input"
+      width="min(360px, 90vw)"
+      mobilePresentation="sheet"
+    >
       {!isPluginShell && (
         <Select
           label="Device"

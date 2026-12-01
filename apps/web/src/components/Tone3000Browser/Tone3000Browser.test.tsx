@@ -61,12 +61,19 @@ function setTarget() {
 }
 
 describe('components/Tone3000Browser', () => {
+  const originalMatchMedia = window.matchMedia
+
   beforeEach(() => {
     vi.clearAllMocks()
     setTarget()
   })
 
   afterEach(() => {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: originalMatchMedia,
+    })
     vi.clearAllMocks()
   })
 
@@ -89,5 +96,34 @@ describe('components/Tone3000Browser', () => {
     await waitFor(() => expect(client.apiSearchTones).toHaveBeenCalled())
     fireEvent.click(screen.getByRole('button', { name: 'FAVORITES' }))
     await waitFor(() => expect(client.apiListFavoritedTones).toHaveBeenCalled())
+  })
+
+  it('collapses browse filters behind a Filters toggle on mobile viewports', async () => {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: vi.fn((query: string) => ({
+        matches: query.includes('max-width: 720px'),
+        media: query,
+        onchange: null,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        dispatchEvent: () => true,
+      })),
+    })
+
+    render(<Tone3000Browser target={null} context={null} />)
+    expect(await screen.findByText('Test Tone')).toBeInTheDocument()
+
+    const toggleBtn = screen.getByRole('button', { name: 'Filters' })
+    expect(toggleBtn).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('combobox', { name: 'Format' })).not.toBeInTheDocument()
+
+    fireEvent.click(toggleBtn)
+    expect(toggleBtn).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('combobox', { name: 'Format' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Sort' })).toBeInTheDocument()
   })
 })
