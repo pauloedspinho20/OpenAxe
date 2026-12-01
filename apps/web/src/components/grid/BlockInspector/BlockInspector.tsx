@@ -1,5 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
-import { HardwareButton, MixerIcon, Panel, PowerIcon } from '@openaxe/ui'
+import {
+  BottomSheet,
+  HardwareButton,
+  MixerIcon,
+  Panel,
+  PowerIcon,
+  type BottomSheetDetent,
+} from '@openaxe/ui'
+import { useIsMobile } from '../../../hooks/useViewport'
 import { useGraphStore } from '../../../state/graphStore'
 import { useSelection } from '../../../state/selection'
 import { bumpAfterLoad, useEngineVersion } from '../../../state/engineVersion'
@@ -26,6 +34,8 @@ import { DynamicsMeter } from '@/components/global/DynamicsMeter/DynamicsMeter'
 export interface BlockInspectorProps {
   rig: GraphRig | null
   context: AudioContext | null
+  mobileOpen?: boolean
+  onMobileClose?: () => void
 }
 
 /** Anything with an optional bypass toggle - the 11 effect kinds and the 5 NAM model kinds have one. */
@@ -40,7 +50,12 @@ interface MaybeBypassable {
  * dot, a one-line status); this is where the detail actually lives, so
  * cards stay small and legible at grid scale.
  */
-export function BlockInspector({ rig, context }: BlockInspectorProps) {
+export function BlockInspector({
+  rig,
+  context,
+  mobileOpen = false,
+  onMobileClose,
+}: BlockInspectorProps) {
   // Re-render once async block creation finishes - see BlockCard for why.
   useEngineVersion((s) => s.version)
   useTone3000Library((s) => s.version)
@@ -52,6 +67,8 @@ export function BlockInspector({ rig, context }: BlockInspectorProps) {
   const [addOpen, setAddOpen] = useState(false)
   const [effectDetailsOpen, setEffectDetailsOpen] = useState(false)
   const openBrowser = useTone3000Browser((s) => s.openBrowser)
+  const isMobile = useIsMobile()
+  const [detent, setDetent] = useState<BottomSheetDetent>('half')
 
   const fileInputRef = useRef<HTMLInputElement>(null)
 
@@ -83,6 +100,7 @@ export function BlockInspector({ rig, context }: BlockInspectorProps) {
   }
 
   if (!instance) {
+    if (isMobile) return null
     return (
       <Panel>
         {!!selectedBlockId ? (
@@ -102,6 +120,10 @@ export function BlockInspector({ rig, context }: BlockInspectorProps) {
         )}
       </Panel>
     )
+  }
+
+  if (isMobile && !mobileOpen) {
+    return null
   }
 
   const block = rig?.getBlock(instance.id) ?? null
@@ -130,6 +152,156 @@ export function BlockInspector({ rig, context }: BlockInspectorProps) {
 
   const showDynamicsMeter =
     block != null && rig != null && (block.kind === 'compressor' || block.kind === 'noise-gate')
+
+  const modelDetailsNode = isAssetKind && (
+    <NamModelDetails
+      open={detailsOpen}
+      onClose={() => setDetailsOpen(false)}
+      kindLabel={label}
+      loadedName={loaded?.name ?? null}
+      entry={libraryEntry}
+      slot={isIr ? 'ir' : 'model'}
+      blockId={blockId}
+      block={block}
+      loadTarget={
+        block
+          ? {
+              loadModel: (json: string, info: { id: string; name: string }) =>
+                bumpAfterLoad(
+                  (
+                    block as unknown as {
+                      loadModel: (
+                        j: string,
+                        s: unknown,
+                        i: { id: string; name: string },
+                      ) => Promise<unknown>
+                    }
+                  ).loadModel(json, 1, info),
+                ),
+              loadIR: (buffer: AudioBuffer, info: { id: string; name: string }) =>
+                bumpAfterLoad(
+                  (
+                    block as unknown as {
+                      loadIR: (b: AudioBuffer, m: number, i: { id: string; name: string }) => void
+                    }
+                  ).loadIR(buffer, 1, info),
+                ),
+            }
+          : null
+      }
+      audioContext={context}
+    />
+  )
+
+  const effectDetailsNode = !isNamCore && isEffectBlock && (
+    <EffectDetailsDialog
+      open={effectDetailsOpen}
+      onClose={() => setEffectDetailsOpen(false)}
+      kind={instance.kind}
+      blockId={blockId}
+      rig={rig}
+    />
+  )
+
+  if (isMobile) {
+    const mobileHeaderControls = (
+      <div className={styles.mobileHeaderControls}>
+        {isAssetKind && (
+          <HardwareButton
+            size="small"
+            label={isIr ? 'IR Details' : 'Model Details'}
+            icon={<MixerIcon size={15} />}
+            onClick={() => setDetailsOpen(true)}
+            iconOnly
+          />
+        )}
+        {!isNamCore && isEffectBlock && (
+          <HardwareButton
+            size="small"
+            label="Effect Details"
+            icon={<MixerIcon size={15} />}
+            onClick={() => setEffectDetailsOpen(true)}
+            iconOnly
+          />
+        )}
+        {block && block.kind !== 'mixer' && (
+          <HardwareButton
+            size="small"
+            icon={<PowerIcon size={14} />}
+            active={!bypassed}
+            iconOnly
+            onClick={() => {
+              useGraphStore.getState().setBlockBypass(instance.id, !bypassed)
+              ;(block as MaybeBypassable | null)?.setBypass?.(!bypassed)
+            }}
+            label={bypassed ? 'Bypassed - click to enable' : 'Click to bypass'}
+            ariaLabel={bypassed ? `Enable ${label}` : `Bypass ${label}`}
+          />
+        )}
+      </div>
+    )
+
+    return (
+      <>
+        <BottomSheet
+          open
+          modal={false}
+          detent={detent}
+          detents={['peek', 'half', 'full']}
+          onDetentChange={setDetent}
+          onClose={() => onMobileClose?.()}
+          title={panelLabel ?? label}
+          ariaLabel={`${label} inspector`}
+          headerContent={mobileHeaderControls}
+        >
+          {isAssetKind && (
+            <div className={styles.mobileAssetRow}>
+              <HardwareButton
+                size="small"
+                fullWidth
+                onClick={() =>
+                  openBrowser({
+                    blockId,
+                    slot: isIr ? 'ir' : 'model',
+                    gear: instance.kind as Gear,
+                  })
+                }
+                label={loaded ? 'MODELS' : emptyText}
+              />
+              <HardwareButton
+                size="small"
+                fullWidth
+                onClick={() => fileInputRef.current?.click()}
+                label={`UPLOAD ${isIr ? 'IR' : 'NAM'}`}
+              />
+            </div>
+          )}
+
+          {!block && <p className={styles.empty}>Power on to edit this block.</p>}
+
+          {block && (analyser || inputAnalyser) && (
+            <div className={styles.mobileMeters}>
+              {showDynamicsMeter && <DynamicsMeter rig={rig} blockId={blockId} kind={block.kind} />}
+              <LiveMeter variant="medium" label="IN" analyser={inputAnalyser} />
+              <LiveMeter variant="medium" label="OUT" analyser={analyser} />
+            </div>
+          )}
+
+          {block && schema.length > 0 && (
+            <div className={styles.mobileParams}>
+              <EffectParamsPanel key={instance.id} blockId={instance.id} block={block} />
+            </div>
+          )}
+
+          {block && schema.length === 0 && !isAssetKind && (
+            <p className={styles.empty}>This block has no editable parameters.</p>
+          )}
+        </BottomSheet>
+        {modelDetailsNode}
+        {effectDetailsNode}
+      </>
+    )
+  }
 
   return (
     <Panel
@@ -215,58 +387,8 @@ export function BlockInspector({ rig, context }: BlockInspectorProps) {
           )}
         </div>
       </div>
-      {isAssetKind && (
-        <NamModelDetails
-          open={detailsOpen}
-          onClose={() => setDetailsOpen(false)}
-          kindLabel={label}
-          loadedName={loaded?.name ?? null}
-          entry={libraryEntry}
-          slot={isIr ? 'ir' : 'model'}
-          blockId={blockId}
-          block={block}
-          loadTarget={
-            block
-              ? {
-                  loadModel: (json: string, info: { id: string; name: string }) =>
-                    bumpAfterLoad(
-                      (
-                        block as unknown as {
-                          loadModel: (
-                            j: string,
-                            s: unknown,
-                            i: { id: string; name: string },
-                          ) => Promise<unknown>
-                        }
-                      ).loadModel(json, 1, info),
-                    ),
-                  loadIR: (buffer: AudioBuffer, info: { id: string; name: string }) =>
-                    bumpAfterLoad(
-                      (
-                        block as unknown as {
-                          loadIR: (
-                            b: AudioBuffer,
-                            m: number,
-                            i: { id: string; name: string },
-                          ) => void
-                        }
-                      ).loadIR(buffer, 1, info),
-                    ),
-                }
-              : null
-          }
-          audioContext={context}
-        />
-      )}
-      {!isNamCore && isEffectBlock && (
-        <EffectDetailsDialog
-          open={effectDetailsOpen}
-          onClose={() => setEffectDetailsOpen(false)}
-          kind={instance.kind}
-          blockId={blockId}
-          rig={rig}
-        />
-      )}
+      {modelDetailsNode}
+      {effectDetailsNode}
     </Panel>
   )
 }

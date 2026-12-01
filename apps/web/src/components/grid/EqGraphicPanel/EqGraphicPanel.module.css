@@ -49,3 +49,13 @@
   padding: var(--sp-1) var(--sp-3);
   cursor: pointer;
 }
+
+@media (max-width: var(--mw-md)) {
+  .faders {
+    overflow-x: auto;
+    justify-content: flex-start;
+    gap: var(--sp-3);
+    min-height: 140px;
+    padding: var(--sp-2) 0;
+  }
+}

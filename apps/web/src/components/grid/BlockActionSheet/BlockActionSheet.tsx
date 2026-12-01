@@ -110,7 +110,7 @@ export function BlockActionSheet({ open, label, blockId, onClose }: BlockActionS
   const groups = Array.from(new Set(BLOCK_OPTIONS.map((o) => o.group)))
 
   return (
-    <Dialog open={open} onClose={onClose} title={`${label} — actions`}>
+    <Dialog open={open} onClose={onClose} title={`${label} — actions`} mobilePresentation="sheet">
       <div className={styles.sheet}>
         {/* Change block type — same list as Add a block */}
         <div className={styles.section}>

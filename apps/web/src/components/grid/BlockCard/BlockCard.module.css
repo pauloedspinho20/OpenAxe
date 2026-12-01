@@ -293,27 +293,25 @@
   }
 }
 
-/* Mobile: give top/bottom transposed jacks vertical breathing room */
-@media (max-width: var(--mw-md)) {
+/* Touch devices: horizontal pedalboard scrolling + enlarged wire-mode jacks */
+@media (pointer: coarse) {
   .card {
-    padding: 6px 3px 7px;
+    touch-action: pan-x pan-y;
+    cursor: pointer;
   }
+}
 
-  /* Transposed vertical flow: inputs on top edge, outputs on bottom */
-  .jacks {
-    top: -6px;
-    bottom: -6px;
-    left: var(--sp-1);
-    right: var(--sp-1);
-    flex-direction: column;
-    justify-content: space-between;
-  }
+:global([data-wire-mode='true']) .jackWrap,
+:global([data-wire-mode='true']) .jack {
+  width: 18px;
+  height: 18px;
+}
 
-  .jacksIn,
-  .jacksOut {
-    flex-direction: row;
-    justify-content: space-around;
-    width: 100%;
-    height: auto;
-  }
+:global([data-wire-mode='true']) .jacks {
+  left: -9px;
+  right: -9px;
+}
+
+:global([data-wire-mode='true']) .jack {
+  border-color: var(--accent);
 }

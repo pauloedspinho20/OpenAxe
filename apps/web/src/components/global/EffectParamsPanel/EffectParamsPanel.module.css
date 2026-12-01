@@ -9,7 +9,7 @@
 
 @media (max-width: var(--mw-md)) {
   .panel {
-    gap: var(--sp-1);
+    gap: var(--sp-3);
   }
 }
 
@@ -39,7 +39,8 @@
 
 @media (max-width: var(--mw-md)) {
   .fields {
-    gap: var(--sp-1);
+    gap: var(--sp-3);
+    justify-content: flex-start;
   }
 }
 
@@ -115,4 +116,29 @@
 /* Knobs beside the band faders sit on the same baseline as every other knob in the strip. */
 .fieldsWithFaders > :not(.faderCell) {
   align-self: flex-end;
+}
+
+@media (max-width: var(--mw-md)) {
+  .compact {
+    flex-wrap: wrap;
+    gap: var(--sp-3);
+  }
+
+  .compact .fields {
+    flex-wrap: wrap;
+    gap: var(--sp-3);
+  }
+
+  .compact .fieldsWithFaders {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    min-height: 140px;
+    padding-bottom: var(--sp-2);
+    gap: var(--sp-3);
+  }
+
+  .faderCell {
+    width: 38px;
+    flex-shrink: 0;
+  }
 }

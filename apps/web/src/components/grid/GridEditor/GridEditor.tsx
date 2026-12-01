@@ -81,6 +81,8 @@ export function GridEditor({
   const [pendingJackId, setPendingJackId] = useState<string | null>(null)
   const [pendingTargetId, setPendingTargetId] = useState<string | null>(null)
   const [actionSheetBlockId, setActionSheetBlockId] = useState<string | null>(null)
+  const [wireMode, setWireMode] = useState(false)
+  const [inspectorOpen, setInspectorOpen] = useState(false)
 
   const outHasCable = edges.some((e) => e.to.blockId === OUT_RAIL)
 
@@ -219,6 +221,18 @@ export function GridEditor({
     setAddMenuCell({ row, col })
   }
 
+  const handleAddQuick = () => {
+    for (let col = 0; col < GRID_COLS; col++) {
+      for (let row = 0; row < GRID_ROWS; row++) {
+        if (!blocks.some((b) => b.row === row && b.col === col)) {
+          setAddMenuCell({ row, col })
+          return
+        }
+      }
+    }
+    toast.warning('Grid is full', { description: 'Remove a block to make room.' })
+  }
+
   const activeDrag = blockDrag ?? paletteDrag
 
   const cells = []
@@ -231,14 +245,11 @@ export function GridEditor({
           ? styles.addCellDragOver
           : styles.addCellDragOverInvalid
         : ''
-      // On mobile transpose, visual row/col are swapped so signal flows top→bottom
-      const visualRow = isMobile ? col + 1 : row + 1
-      const visualCol = isMobile ? row + 1 : col + 1
       cells.push(
         <div
           key={`${row}-${col}`}
           className={styles.cell}
-          style={{ gridRow: visualRow, gridColumn: visualCol }}
+          style={{ gridRow: row + 1, gridColumn: col + 1 }}
         >
           {block ? (
             <BlockCard
@@ -247,6 +258,9 @@ export function GridEditor({
               onDragChange={setBlockDrag}
               armedJackId={pendingJackId}
               onOpenMenu={() => setActionSheetBlockId(block.id)}
+              onSelectBlock={() => {
+                if (isMobile) setInspectorOpen(true)
+              }}
             />
           ) : (
             <button
@@ -277,9 +291,38 @@ export function GridEditor({
     }
   }
 
+  const selectedBlock = selectedBlockId
+    ? (blocks.find((b) => b.id === selectedBlockId) ?? null)
+    : null
+  const mobileInspectorOpen = isMobile && inspectorOpen && selectedBlock !== null
+
   return (
     <div className={styles.editor}>
-      <BlockInspector rig={rig} context={context} />
+      {!isMobile && <BlockInspector rig={rig} context={context} />}
+      {isMobile && (
+        <div className={styles.mobileToolbar} role="toolbar" aria-label="Pedalboard actions">
+          <HardwareButton size="small" label="+ Add" onClick={handleAddQuick} />
+          <HardwareButton
+            size="small"
+            label="Wire"
+            active={wireMode}
+            onClick={() => {
+              setWireMode((v) => !v)
+              clearPending()
+            }}
+            title="Toggle touch cabling mode"
+          />
+          <HardwareButton size="small" label="Tuner" onClick={() => setTunerOpen(true)} />
+          {selectedBlock && !inspectorOpen && (
+            <HardwareButton
+              size="small"
+              variant="accent"
+              label={`Edit ${BLOCK_KIND_LABELS[selectedBlock.kind]}`}
+              onClick={() => setInspectorOpen(true)}
+            />
+          )}
+        </div>
+      )}
       {(pendingJackId || pendingTargetId) && (
         <div className={styles.pendingBar} data-testid="pending-bar">
           <span className={styles.pendingText}>
@@ -299,132 +342,139 @@ export function GridEditor({
       )}
       <div
         className={styles.wrap}
+        data-wire-mode={isMobile && wireMode ? 'true' : 'false'}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onClick={handleWrapClick}
       >
-        <CableLayer
-          edges={edges}
-          recomputeKey={[blocks, blockDrag?.offset, blockDrag?.id, isMobile]}
-          dragPreview={dragPreview}
-          pendingConnection={
-            pendingJackId && pendingTargetId
-              ? { fromJackId: pendingJackId, toJackId: pendingTargetId }
-              : null
-          }
-          vertical={isMobile}
-          onDisconnect={(edgeId) => useGraphStore.getState().disconnect(edgeId)}
-        />
-
-        <div className={`${styles.rail} ${styles.railIn}`}>
-          <HardwareButton
-            fullWidth
-            size="small"
-            active={engine.diPlaying}
-            label={engine.diPlaying ? 'SAMPLE' : 'INPUT'}
-            onClick={() => setInputDialogOpen(true)}
-            title={
-              engine.diPlaying
-                ? 'Sample is playing — click to open DI audition'
-                : isPluginShell
-                  ? 'Input channel'
-                  : 'Input device and channel'
+        <div className={styles.boardInner}>
+          <CableLayer
+            edges={edges}
+            recomputeKey={[blocks, blockDrag?.offset, blockDrag?.id, isMobile]}
+            dragPreview={dragPreview}
+            pendingConnection={
+              pendingJackId && pendingTargetId
+                ? { fromJackId: pendingJackId, toJackId: pendingTargetId }
+                : null
             }
+            vertical={false}
+            onDisconnect={(edgeId) => useGraphStore.getState().disconnect(edgeId)}
           />
 
-          <button
-            type="button"
-            className={styles.tunerSection}
-            onClick={() => setTunerOpen(true)}
-            aria-label="Open tuner"
-            title="Open the full-size tuner (mutes output)"
-          >
-            <div className={styles.tunerLive}>
-              <Tuner analyser={tunerAnalyser} />
-            </div>
-          </button>
-
-          <Knob
-            label="Trim"
-            value={inputGain}
-            min={0}
-            max={2}
-            defaultValue={1}
-            onChange={setInputGain}
-            formatValue={(v) => `${Math.round(v * 100)}%`}
-            size={46}
-          />
-          {isStereoInput ? (
-            <LiveStereoMeter label="Input" analyserL={tunerAnalyserL} analyserR={tunerAnalyserR} />
-          ) : (
-            <LiveMeter label="Input" analyser={tunerAnalyser} />
-          )}
-          <span className={`${styles.railJackWrap} ${styles.railJackWrapRight}`}>
-            <span
-              className={`${styles.railJack} ${pendingJackId === jackElementId(IN_RAIL, 'out', 0) ? styles.railJackArmed : ''}`}
-              data-jack-id={jackElementId(IN_RAIL, 'out', 0)}
-              data-jack-side="out"
-              title="Output — tap then tap input, or drag"
-            />
-          </span>
-        </div>
-
-        <div className={styles.grid} data-grid-bounds data-transposed={isMobile ? 'true' : 'false'}>
-          {cells}
-        </div>
-
-        <div className={`${styles.rail} ${styles.railOut}`}>
-          <HardwareButton
-            fullWidth
-            size="small"
-            label="OUTPUT"
-            onClick={() => setOutputDialogOpen(true)}
-            disabled={isPluginShell}
-            title={
-              isPluginShell ? "The DAW takes this plugin's output" : 'Output device and channel'
-            }
-          />
-          <HardwareButton
-            fullWidth
-            size="small"
-            label="MUTE"
-            active={masterMuted}
-            onClick={() => setMasterMuted(!masterMuted)}
-          />
-
-          <Knob
-            label="Master"
-            value={masterLevel}
-            max={1.5}
-            defaultValue={1}
-            onChange={setMasterLevel}
-            formatValue={(v) => v.toFixed(2)}
-            size={46}
-          />
-
-          <LiveStereoMeter label="Output" analyserL={analyserL} analyserR={analyserR} />
-
-          <span className={`${styles.railJackWrap} ${styles.railJackWrapLeft}`}>
-            <span
-              className={`${styles.railJack} ${pendingTargetId === jackElementId(OUT_RAIL, 'in', 0) ? styles.railJackArmed : ''}`}
-              data-jack-id={jackElementId(OUT_RAIL, 'in', 0)}
-              data-jack-side="in"
+          <div className={`${styles.rail} ${styles.railIn}`}>
+            <HardwareButton
+              fullWidth
+              size="small"
+              active={engine.diPlaying}
+              label={engine.diPlaying ? 'SAMPLE' : 'INPUT'}
+              onClick={() => setInputDialogOpen(true)}
               title={
-                outHasCable
-                  ? 'Tap to rewire or click badge to disconnect — or drag'
-                  : 'Input — tap output then here, or drag'
+                engine.diPlaying
+                  ? 'Sample is playing — click to open DI audition'
+                  : isPluginShell
+                    ? 'Input channel'
+                    : 'Input device and channel'
               }
             />
-            {outHasCable && (
-              <JackDisconnect
-                label="Disconnect output from the grid"
-                onDisconnect={() =>
-                  useGraphStore.getState().disconnectConnections(jack(OUT_RAIL, 0), 'in')
+
+            <button
+              type="button"
+              className={styles.tunerSection}
+              onClick={() => setTunerOpen(true)}
+              aria-label="Open tuner"
+              title="Open the full-size tuner (mutes output)"
+            >
+              <div className={styles.tunerLive}>
+                <Tuner analyser={tunerAnalyser} />
+              </div>
+            </button>
+
+            <Knob
+              label="Trim"
+              value={inputGain}
+              min={0}
+              max={2}
+              defaultValue={1}
+              onChange={setInputGain}
+              formatValue={(v) => `${Math.round(v * 100)}%`}
+              size={46}
+            />
+            {isStereoInput ? (
+              <LiveStereoMeter
+                label="Input"
+                analyserL={tunerAnalyserL}
+                analyserR={tunerAnalyserR}
+              />
+            ) : (
+              <LiveMeter label="Input" analyser={tunerAnalyser} />
+            )}
+            <span className={`${styles.railJackWrap} ${styles.railJackWrapRight}`}>
+              <span
+                className={`${styles.railJack} ${pendingJackId === jackElementId(IN_RAIL, 'out', 0) ? styles.railJackArmed : ''}`}
+                data-jack-id={jackElementId(IN_RAIL, 'out', 0)}
+                data-jack-side="out"
+                title="Output — tap then tap input, or drag"
+              />
+            </span>
+          </div>
+
+          <div className={styles.grid} data-grid-bounds data-transposed="false">
+            {cells}
+          </div>
+
+          <div className={`${styles.rail} ${styles.railOut}`}>
+            <HardwareButton
+              fullWidth
+              size="small"
+              label="OUTPUT"
+              onClick={() => setOutputDialogOpen(true)}
+              disabled={isPluginShell}
+              title={
+                isPluginShell ? "The DAW takes this plugin's output" : 'Output device and channel'
+              }
+            />
+            <HardwareButton
+              fullWidth
+              size="small"
+              label="MUTE"
+              active={masterMuted}
+              onClick={() => setMasterMuted(!masterMuted)}
+            />
+
+            <Knob
+              label="Master"
+              value={masterLevel}
+              max={1.5}
+              defaultValue={1}
+              onChange={setMasterLevel}
+              formatValue={(v) => v.toFixed(2)}
+              size={46}
+            />
+
+            <LiveStereoMeter label="Output" analyserL={analyserL} analyserR={analyserR} />
+
+            <span className={`${styles.railJackWrap} ${styles.railJackWrapLeft}`}>
+              <span
+                className={`${styles.railJack} ${pendingTargetId === jackElementId(OUT_RAIL, 'in', 0) ? styles.railJackArmed : ''}`}
+                data-jack-id={jackElementId(OUT_RAIL, 'in', 0)}
+                data-jack-side="in"
+                title={
+                  outHasCable
+                    ? 'Tap to rewire or click badge to disconnect — or drag'
+                    : 'Input — tap output then here, or drag'
                 }
               />
-            )}
-          </span>
+              {outHasCable && (
+                <JackDisconnect
+                  label="Disconnect output from the grid"
+                  onDisconnect={() =>
+                    useGraphStore.getState().disconnectConnections(jack(OUT_RAIL, 0), 'in')
+                  }
+                />
+              )}
+            </span>
+          </div>
         </div>
       </div>
 
@@ -441,13 +491,23 @@ export function GridEditor({
               return
             }
             openCatalogForNewBlock(id, kind)
+            if (isMobile) setInspectorOpen(true)
             setAddMenuCell(null)
           }}
           onClose={() => setAddMenuCell(null)}
         />
       )}
 
-      <BlockPalette tunerAnalyser={tunerAnalyser} onDragChange={setPaletteDrag} />
+      {!isMobile && <BlockPalette tunerAnalyser={tunerAnalyser} onDragChange={setPaletteDrag} />}
+
+      {isMobile && (
+        <BlockInspector
+          rig={rig}
+          context={context}
+          mobileOpen={mobileInspectorOpen}
+          onMobileClose={() => setInspectorOpen(false)}
+        />
+      )}
 
       {actionSheetBlock && (
         <BlockActionSheet

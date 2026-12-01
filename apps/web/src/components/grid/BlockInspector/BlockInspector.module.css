@@ -153,3 +153,30 @@
   gap: var(--sp-2);
   height: 100%;
 }
+
+.mobileHeaderControls {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.mobileAssetRow {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.mobileMeters {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--sp-4);
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--panel-recessed);
+  border: 1px solid var(--seam);
+  border-radius: var(--r-md);
+}
+
+.mobileParams {
+  width: 100%;
+}

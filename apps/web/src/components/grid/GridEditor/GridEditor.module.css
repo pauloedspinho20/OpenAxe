@@ -28,13 +28,29 @@
   position: relative;
   display: flex;
   align-items: center;
-  gap: var(--sp-4);
   padding: var(--sp-2);
   background: var(--panel);
   border-radius: var(--r-lg);
   border: 1px solid var(--seam);
   overflow-x: auto;
   box-shadow: var(--shadow-panel);
+}
+
+.boardInner {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  width: max-content;
+  min-width: 100%;
+  height: 100%;
+}
+
+.mobileToolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
 }
 
 .rail {
@@ -73,62 +89,51 @@
 @media (max-width: var(--mw-xl)) {
   .wrap {
     height: 342px;
+  }
+
+  .boardInner {
     gap: var(--sp-2);
   }
 }
 
-/* === Mobile: vertical signal flow (IN top, grid, OUT bottom), no horizontal scroll === */
+/* === Mobile: horizontal pedalboard strip (IN left, 4x10 grid, OUT right) === */
 @media (max-width: var(--mw-md)) {
   .wrap {
-    height: initial;
-    flex-direction: column;
-    overflow: visible;
-    overflow-x: visible;
-    gap: var(--sp-3);
+    height: auto;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scroll-snap-type: x proximity;
     padding: var(--sp-2);
+  }
+
+  .boardInner {
+    gap: var(--sp-3);
+    align-items: stretch;
   }
 
   .rail {
-    flex-direction: row;
-    width: 100%;
-    min-width: 0;
-    min-height: auto;
-    padding: var(--sp-2);
+    min-width: 62px;
+    width: 62px;
+    padding: var(--sp-2) var(--sp-1);
     gap: var(--sp-2);
-    justify-content: space-between;
-    align-items: center;
   }
 
-  /* IN (top rail) jack centered on bottom edge, OUT (bottom rail) on top edge */
-  .railJackWrap {
-    width: 24px;
-    height: 24px;
-    transform: translateX(-50%);
+  .wrap[data-wire-mode='true'] .railJackWrap {
+    width: 22px;
+    height: 22px;
   }
 
-  .railIn .railJackWrap {
-    top: auto;
-    bottom: -7px;
-    left: 50%;
-    right: auto;
-    transform: translateX(-50%);
+  .wrap[data-wire-mode='true'] .railJackWrapRight {
+    right: -11px;
   }
 
-  .railOut .railJackWrap {
-    top: -7px;
-    bottom: auto;
-    left: 50%;
-    right: auto;
-    transform: translateX(-50%);
+  .wrap[data-wire-mode='true'] .railJackWrapLeft {
+    left: -11px;
   }
 
-  /* keep right/left helpers from desktop from interfering when scoped to mobile rails */
-  .railIn .railJackWrapRight,
-  .railIn .railJackWrapLeft,
-  .railOut .railJackWrapRight,
-  .railOut .railJackWrapLeft {
-    left: 50%;
-    right: auto;
+  .wrap[data-wire-mode='true'] .railJack {
+    border-color: var(--accent);
   }
 }
 
@@ -183,28 +188,19 @@
 
 @media (max-width: var(--mw-md)) {
   .grid {
-    --cell-size: 80px;
+    --cell-size: 68px;
     flex: none;
-    width: 100%;
-    grid-template-rows: repeat(10, var(--cell-size));
-    grid-template-columns: repeat(4, var(--cell-size));
-    grid-auto-columns: unset;
-    gap: var(--sp-4);
-    padding: 0;
-    overflow: visible;
-  }
-}
-
-@media (max-width: var(--mw-sm)) {
-  .grid {
-    --cell-size: 70px;
+    grid-template-rows: repeat(4, var(--cell-size));
+    grid-template-columns: repeat(10, var(--cell-size));
+    gap: 10px;
+    padding: 2px 0;
   }
 }
 
 @media (max-width: var(--mw-xs)) {
   .grid {
-    --cell-size: 65px;
-    gap: var(--sp-3);
+    --cell-size: 64px;
+    gap: 8px;
   }
 }
 

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BlockInspector } from './BlockInspector'
 import { useGraphStore, type BlockInstance } from '../../../state/graphStore'
@@ -18,6 +18,8 @@ function fakeEffectBlock(kind: BlockInstance['kind'], params: EffectParams): Blo
 }
 
 describe('BlockInspector', () => {
+  const originalMatchMedia = window.matchMedia
+
   beforeEach(() => {
     useSelection.getState().clear()
     useGraphStore.getState().loadGraph([], [], 1, false)
@@ -28,6 +30,11 @@ describe('BlockInspector', () => {
   })
 
   afterEach(() => {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: originalMatchMedia,
+    })
     vi.unstubAllGlobals()
   })
 
@@ -94,5 +101,45 @@ describe('BlockInspector', () => {
     render(<BlockInspector rig={rig} context={null} />)
     expect(screen.getByText('IN')).toBeInTheDocument()
     expect(screen.getByText('OUT')).toBeInTheDocument()
+  })
+
+  it('renders inside a docked BottomSheet on mobile when mobileOpen is true', () => {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: vi.fn((query: string) => ({
+        matches: query.includes('max-width: 720px'),
+        media: query,
+        onchange: null,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        dispatchEvent: () => true,
+      })),
+    })
+
+    const delayBlock: BlockInstance = { id: 'delay-1', kind: 'delay', row: 0, col: 0, params: {} }
+    useGraphStore.getState().loadGraph([delayBlock], [], 1, false)
+    const block = fakeEffectBlock('delay', { time: 0.4, feedback: 0.3, tone: 10000 })
+    const rig = {
+      getBlock: (id: string) => (id === 'delay-1' ? block : null),
+      getBlockAnalyser: () => null,
+    } as unknown as GraphRig
+
+    useSelection.getState().select('delay-1')
+    const onMobileClose = vi.fn()
+    const { rerender } = render(
+      <BlockInspector rig={rig} context={null} mobileOpen={false} onMobileClose={onMobileClose} />,
+    )
+    expect(screen.queryByRole('dialog', { name: 'Delay inspector' })).not.toBeInTheDocument()
+
+    rerender(<BlockInspector rig={rig} context={null} mobileOpen onMobileClose={onMobileClose} />)
+    const sheet = screen.getByRole('dialog', { name: 'Delay inspector' })
+    expect(sheet).toBeInTheDocument()
+    expect(screen.getByRole('slider', { name: 'Time' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(onMobileClose).toHaveBeenCalledTimes(1)
   })
 })

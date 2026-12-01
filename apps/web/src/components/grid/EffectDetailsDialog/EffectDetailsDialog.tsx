@@ -218,7 +218,13 @@ export function EffectDetailsDialog({ open, onClose, kind, blockId, rig }: Props
   }
 
   return (
-    <Dialog open={open} onClose={onClose} title={`${label} Details`} width="fit-content">
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={`${label} Details`}
+      width="fit-content"
+      mobilePresentation="sheet"
+    >
       <div className={styles.body}>
         <div className={styles.header}>
           <p>

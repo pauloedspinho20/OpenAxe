@@ -152,3 +152,41 @@ test('powers on without root overflow and syncs theme-color meta tag via Tools s
   await toolsDialog.getByRole('button', { name: 'Close' }).click()
   await expect(toolsDialog).not.toBeVisible()
 })
+
+test('RIG view uses horizontal pedalboard, 1-row SceneBar, and docked inspector sheet', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 })
+  await powerOn(page)
+
+  // Horizontal pedalboard (non-transposed) with mobile toolbar
+  const grid = page.locator('[data-grid-bounds]')
+  await expect(grid).toHaveAttribute('data-transposed', 'false')
+  await expect(page.getByRole('toolbar', { name: 'Pedalboard actions' })).toBeVisible()
+
+  // Tapping a block opens the docked bottom-sheet inspector
+  const compCard = page.getByRole('button', { name: /Comp block/ })
+  await compCard.tap()
+  const inspector = page.getByRole('dialog', { name: 'Comp inspector' })
+  await expect(inspector).toBeVisible()
+  await expect(inspector.getByRole('slider', { name: 'Threshold' })).toBeVisible()
+
+  await inspector.getByRole('button', { name: 'Close' }).click()
+  await expect(inspector).not.toBeVisible()
+
+  // Tapping active scene slot opens the slot actions BottomSheet
+  const activeSlot = page.getByRole('button', { name: /Slot 1.*tap for slot actions/ })
+  await activeSlot.tap()
+  const slotSheet = page.getByRole('dialog', { name: /Slot 1 —/ })
+  await expect(slotSheet).toBeVisible()
+  await expect(slotSheet.getByRole('button', { name: 'Pick preset…' })).toBeVisible()
+  await slotSheet.getByRole('button', { name: 'Close' }).click()
+  await expect(slotSheet).not.toBeVisible()
+
+  const dims = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    innerWidth: window.innerWidth,
+  }))
+  expect(dims.scrollWidth).toBeLessThanOrEqual(375)
+  expect(dims.innerWidth).toBeLessThanOrEqual(375)
+})

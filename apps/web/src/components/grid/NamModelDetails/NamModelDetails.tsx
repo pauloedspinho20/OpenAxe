@@ -226,7 +226,7 @@ export function NamModelDetails({
   }, [displayModels, showAllVariants])
 
   return (
-    <Dialog open={open} onClose={onClose} title="Model Details">
+    <Dialog open={open} onClose={onClose} title="Model Details" mobilePresentation="sheet">
       {open && block && blockId && (
         <div className={styles.controls}>
           <EffectParamsPanel key={blockId} blockId={blockId} block={block} />
