@@ -4,7 +4,7 @@ import {
   BlockIcon,
   Chip,
   HardwareButton,
-  Knob,
+  HardwareKnob,
   Led,
   MediumMeter,
   Meter,
@@ -162,7 +162,7 @@ export function SignalArchitecture() {
             {knobFields.length > 0 ? (
               <div className={styles.knobsRow}>
                 {knobFields.map((field) => (
-                  <Knob
+                  <HardwareKnob
                     key={`${activeDef.kind}:${field.key}`}
                     label={field.label}
                     value={Number(activeValues[field.key] ?? field.defaultValue)}
@@ -232,7 +232,7 @@ export function SignalArchitecture() {
             onClick={() => setInputTrim(1)}
             title="Click to reset Trim to unity"
           />
-          <Knob
+          <HardwareKnob
             label="Trim"
             value={inputTrim}
             min={0}
@@ -314,7 +314,7 @@ export function SignalArchitecture() {
             active={masterMuted}
             onClick={() => setMasterMuted((m) => !m)}
           />
-          <Knob
+          <HardwareKnob
             label="Master"
             value={masterLevel}
             min={0}

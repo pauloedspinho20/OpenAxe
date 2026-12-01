@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Fader, Knob, Select, type ContextMenuAnchor } from '@openaxe/ui'
+import { Fader, HardwareKnob, Select, type ContextMenuAnchor } from '@openaxe/ui'
 import type { Block } from '@/engine/blocks/Block'
 import {
   DEFAULT_KNOB_SIZE,
@@ -76,7 +76,7 @@ export function EffectParamsPanel({ blockId, block }: EffectParamsPanelProps) {
     paramKey: string
     paramLabel: string
   } | null>(null)
-  // The knob currently armed for MIDI learn glows accent (see Knob's
+  // The knob currently armed for MIDI learn glows accent (see HardwareKnob's
   // `highlighted`) - subscribing to just the key keeps every other knob
   // from re-rendering while learn is armed elsewhere.
   const learningKey = useMidiStore((s) => s.learning?.actionKey)
@@ -141,7 +141,7 @@ export function EffectParamsPanel({ blockId, block }: EffectParamsPanelProps) {
       )
     }
     return (
-      <Knob
+      <HardwareKnob
         key={field.key}
         label={field.label}
         value={current}
