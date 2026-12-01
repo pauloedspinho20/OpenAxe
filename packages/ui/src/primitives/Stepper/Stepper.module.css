@@ -1,6 +1,4 @@
 .value {
-  min-inline-size: 42px;
-  padding: 0 1px;
   border: none;
   border-radius: var(--r-sm);
   background: transparent;

@@ -222,4 +222,20 @@ describe('BottomSheet', () => {
 
     expect(screen.getByRole('dialog', { name: 'Tools' })).toBeInTheDocument()
   })
+
+  it('renders an optional titleIcon above the title', () => {
+    render(
+      <BottomSheet
+        open
+        onClose={vi.fn()}
+        title="Mixer"
+        titleIcon={<svg data-testid="sheet-icon" />}
+      >
+        <p>Body</p>
+      </BottomSheet>,
+    )
+    const icon = screen.getByTestId('sheet-icon')
+    const title = screen.getByText('Mixer')
+    expect(icon.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
 })

@@ -349,10 +349,6 @@ function App() {
             />
           )}
 
-          <div className={`${styles.headerGroup} ${styles.tempoGroup}`}>
-            <TempoControl />
-          </div>
-
           <div className={styles.headerGroupWrapper}>
             <div className={styles.headerGroup}>
               <HeaderPerfWidget context={engine.context} />
@@ -388,6 +384,7 @@ function App() {
             </div>
 
             <div className={styles.headerGroup}>
+              <TempoControl />
               <HardwareButton
                 label="Settings"
                 icon={<SettingsIcon size={18} />}

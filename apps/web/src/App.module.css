@@ -2,13 +2,11 @@
   display: flex;
   flex-direction: column;
   width: 100%;
-  min-height: 100svh;
   min-height: 100dvh;
   background: var(--chassis);
 }
 
 .chassisFull {
-  height: 100svh;
   height: 100dvh;
   overflow: hidden;
 }

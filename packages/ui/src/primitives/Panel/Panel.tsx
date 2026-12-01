@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import styles from './Panel.module.css'
 
 export interface PanelProps {
+  icon?: ReactNode | undefined
   label?: string | undefined
   url?: string | undefined
   labelUrl?: string | undefined
@@ -11,12 +12,17 @@ export interface PanelProps {
 }
 
 /** A rack-module container - the base unit every control group sits in. */
-export function Panel({ label, labelUrl, url, corner, children, className }: PanelProps) {
+export function Panel({ icon, label, labelUrl, url, corner, children, className }: PanelProps) {
   return (
     <section className={`${styles.panel} ${className ?? ''}`}>
-      {(label ?? corner) && (
-        <div className={styles.header}>
-          <div className={styles.labelContainer}>
+      {(icon || label || corner) && (
+        <div className={`${styles.header} ${icon ? styles.headerWithIcon : ''}`}>
+          <div className={`${styles.labelContainer} ${icon ? styles.labelContainerWithIcon : ''}`}>
+            {icon && (
+              <span className={styles.icon} aria-hidden="true">
+                {icon}
+              </span>
+            )}
             {label && <span className={styles.label}>{label}</span>}
             {url && labelUrl && (
               <span className="label">

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import {
+  BlockIcon,
   BottomSheet,
   HardwareButton,
   MixerIcon,
@@ -247,6 +248,7 @@ export function BlockInspector({
           onDetentChange={setDetent}
           onClose={() => onMobileClose?.()}
           title={panelLabel ?? label}
+          titleIcon={<BlockIcon kind={instance.kind} size={20} />}
           ariaLabel={`${label} inspector`}
           headerContent={mobileHeaderControls}
         >
@@ -302,6 +304,7 @@ export function BlockInspector({
   return (
     <Panel
       className={styles.panel}
+      icon={<BlockIcon kind={instance.kind} size={32} />}
       {...(panelLabel !== undefined && { label: panelLabel })}
       corner={
         isAssetKind && (

@@ -16,6 +16,7 @@ export interface BottomSheetProps {
   open: boolean
   onClose: () => void
   title: string
+  titleIcon?: ReactNode | undefined
   ariaLabel?: string | undefined
   headerContent?: ReactNode
   /** Modal renders a dimmed backdrop and aria-modal="true". Non-modal stays docked without blocking the background. */
@@ -37,6 +38,7 @@ export function BottomSheet({
   open,
   onClose,
   title,
+  titleIcon,
   ariaLabel,
   headerContent,
   modal = true,
@@ -195,7 +197,16 @@ export function BottomSheet({
         onPointerUp={finishDrag}
         onPointerCancel={finishDrag}
       >
-        <span className={`label ${styles.title}`}>{title}</span>
+        {titleIcon ? (
+          <div className={styles.titleStack}>
+            <span className={styles.titleIcon} aria-hidden="true">
+              {titleIcon}
+            </span>
+            <span className={`label ${styles.title}`}>{title}</span>
+          </div>
+        ) : (
+          <span className={`label ${styles.title}`}>{title}</span>
+        )}
         {headerContent && <div className={styles.headerExtra}>{headerContent}</div>}
         <HardwareButton
           size="small"

@@ -15,6 +15,8 @@ export function useMetronome(): void {
     const metronome = new Metronome({
       getBpm: () => useTempoStore.getState().bpm,
       getVolume: () => useTempoStore.getState().metronomeVolume,
+      getBeatsPerBar: () => useTempoStore.getState().timeSignatureNumerator,
+      getBeatUnit: () => useTempoStore.getState().timeSignatureDenominator,
     })
     metronomeRef.current = metronome
     return () => {

@@ -101,6 +101,10 @@ describe('BlockInspector', () => {
     render(<BlockInspector rig={rig} context={null} />)
     expect(screen.getByText('IN')).toBeInTheDocument()
     expect(screen.getByText('OUT')).toBeInTheDocument()
+    const label = screen.getByText('Delay')
+    const iconSvg = label.parentElement?.querySelector('svg')
+    expect(iconSvg).toBeInTheDocument()
+    expect(iconSvg!.compareDocumentPosition(label) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('renders inside a docked BottomSheet on mobile when mobileOpen is true', () => {
@@ -137,6 +141,12 @@ describe('BlockInspector', () => {
     rerender(<BlockInspector rig={rig} context={null} mobileOpen onMobileClose={onMobileClose} />)
     const sheet = screen.getByRole('dialog', { name: 'Delay inspector' })
     expect(sheet).toBeInTheDocument()
+    const sheetTitle = screen.getByText('Delay')
+    const sheetIconSvg = sheetTitle.parentElement?.querySelector('svg')
+    expect(sheetIconSvg).toBeInTheDocument()
+    expect(
+      sheetIconSvg!.compareDocumentPosition(sheetTitle) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
     expect(screen.getByRole('slider', { name: 'Time' })).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Close' }))
