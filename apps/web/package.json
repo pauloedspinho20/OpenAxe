@@ -64,7 +64,7 @@
     "playwright": "1.62.1",
     "prettier": "^3.9.6",
     "typescript": "~7.0.2",
-    "vite": "^8.2.2",
+    "vite": "^8.2.4",
     "vitest": "^4.1.10"
   }
 }
