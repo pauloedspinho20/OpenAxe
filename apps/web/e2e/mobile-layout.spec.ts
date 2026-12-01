@@ -337,3 +337,47 @@ test('Phase 5 LEARN view library, new song creation, and TabWorkspace fit cleanl
   await shortcutsDialog.getByRole('button', { name: 'Close' }).click()
   await expect(shortcutsDialog).not.toBeVisible()
 })
+
+test('Phase 6 VISUALS view uses full-bleed mobile stage, scene strip, and docked controls sheet (375x812)', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 })
+
+  const assertZeroOverflow = async () => {
+    const dims = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+    }))
+    expect(dims.scrollWidth).toBeLessThanOrEqual(375)
+    expect(dims.innerWidth).toBeLessThanOrEqual(375)
+  }
+
+  await powerOn(page)
+
+  const tabBar = page.getByTestId('mobile-tab-bar')
+  await tabBar.getByRole('button', { name: 'VISUALS' }).click()
+  await assertZeroOverflow()
+
+  // Canvas fills the mobile stage full-bleed
+  const canvasBox = await page.locator('canvas').boundingBox()
+  expect(canvasBox).not.toBeNull()
+  expect(canvasBox!.width).toBeGreaterThanOrEqual(370)
+  expect(canvasBox!.height).toBeGreaterThanOrEqual(500)
+
+  // Floating horizontal scene strip switches scenes
+  const sceneNav = page.getByRole('navigation', { name: 'Visuals' })
+  await expect(sceneNav).toBeVisible()
+  const secondSceneBtn = sceneNav.locator('button').nth(1)
+  await secondSceneBtn.click()
+  await expect(secondSceneBtn).toHaveAttribute('aria-current', 'page')
+
+  // Controls trigger opens the docked BottomSheet without overflowing
+  await page.getByRole('button', { name: 'Controls' }).click()
+  const controlsSheet = page.getByRole('dialog', { name: /controls$/ })
+  await expect(controlsSheet).toBeVisible()
+  await expect(controlsSheet.getByRole('button', { name: 'Reset scene params' })).toBeVisible()
+  await assertZeroOverflow()
+
+  await controlsSheet.getByRole('button', { name: 'Close' }).click()
+  await expect(controlsSheet).not.toBeVisible()
+})
