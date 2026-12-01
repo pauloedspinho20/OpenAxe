@@ -144,6 +144,27 @@ not found` when a scene compiles. A `Fn().setLayout()` function becomes one
   `--enable-gpu --ignore-gpu-blocklist --use-angle=metal` to use the real GPU
   (`CAPTURE_HEADED=1` for a visible window).
 
+### `positionLocal` is already displaced when varyings are built
+
+- **Symptom:** normals computed by finite differences in the vertex stage
+  (sample the displacement at `p`, `p + dx`, `p + dz`, then `cross`) come out
+  tilted or flipped, and the surface shades wrong. A material copies its
+  `positionNode` into `positionLocal` before it builds varyings, so a varying
+  that reads `positionLocal` sees the displaced vertex and displaces it again.
+- **Workaround:** build displacement and its neighbour samples from
+  `positionGeometry` (the raw attribute), as `scenes/ferrofluid/scene.ts` does.
+
+### `Vector4` uniforms read in a compute loop can keep stale values
+
+- **Symptom:** in `scenes/ferrofluid`, twelve `uniform(new Vector4())` "poke"
+  slots read in the integrate kernel kept a non-zero value on the GPU after the
+  CPU had set them back to zero, pushing particles near the origin every step.
+  Writing every slot to a new value and back cleared it. The root cause wasn't
+  pinned down.
+- **Workaround:** pass per-step vector data through a small `instancedArray`
+  storage buffer written from the CPU (`attribute.array.set(...)`,
+  `needsUpdate = true`) before each `compute()`.
+
 ### Vite hot reload doesn't refresh a loaded scene
 
 - **Symptom:** editing `scenes/*/scene.ts` changes nothing on screen. Scenes
