@@ -88,7 +88,7 @@
   align-self: flex-start;
 }
 
-@media (max-width: var(--mw-md)) {
+@media (max-width: var(--mw-lg)) {
   .row {
     flex-wrap: wrap;
     gap: var(--sp-2);

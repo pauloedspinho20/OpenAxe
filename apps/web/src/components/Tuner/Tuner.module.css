@@ -144,7 +144,7 @@
   padding: 2px 6px;
 }
 
-@media (max-width: var(--mw-md)) {
+@media (max-width: var(--mw-lg)) {
   .tunerFull {
     padding: var(--sp-4) var(--sp-3);
     gap: var(--sp-4);

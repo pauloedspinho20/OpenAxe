@@ -146,7 +146,7 @@ function TimeSignaturePartInput({
  * long-press opens the Metronome context menu containing the BPM stepper,
  * tap tempo button, metronome volume fader, and arbitrary time signature inputs.
  */
-export function TempoControl() {
+export function TempoControl({ isMobile = false }: { isMobile?: boolean }) {
   const bpm = useTempoStore((s) => s.bpm)
   const metronomeOn = useTempoStore((s) => s.metronomeOn)
   const volume = useTempoStore((s) => s.metronomeVolume)
@@ -170,7 +170,8 @@ export function TempoControl() {
     timer: ReturnType<typeof setTimeout> | null
     startX: number
     startY: number
-  }>({ timer: null, startX: 0, startY: 0 })
+    fired: boolean
+  }>({ timer: null, startX: 0, startY: 0, fired: false })
 
   const [menuAnchor, setMenuAnchor] = useState<ContextMenuAnchor | null>(null)
   const [menuPos, setMenuPos] = useState<ContextMenuAnchor | null>(null)
@@ -269,10 +270,12 @@ export function TempoControl() {
           onPointerDown={(e) => {
             if (e.pointerType !== 'touch') return
             clearLongPress()
+            longPressRef.current.fired = false
             longPressRef.current.startX = e.clientX
             longPressRef.current.startY = e.clientY
             longPressRef.current.timer = setTimeout(() => {
               longPressRef.current.timer = null
+              longPressRef.current.fired = true
               openMenuBelowTrigger()
             }, 500)
           }}
@@ -292,15 +295,22 @@ export function TempoControl() {
         >
           <HardwareButton
             label="Metro"
-            icon={<MetronomeIcon size={22} />}
+            icon={<MetronomeIcon size={isMobile ? 19 : 22} />}
             iconOnly
+            size={isMobile ? 'small' : 'medium'}
             active={metronomeOn}
             title={
               metronomeOn
                 ? 'Stop metronome (right-click for tempo, volume & time signature)'
                 : 'Start metronome (right-click for tempo, volume & time signature)'
             }
-            onClick={() => setMetronomeOn(!metronomeOn)}
+            onClick={() => {
+              if (longPressRef.current.fired) {
+                longPressRef.current.fired = false
+                return
+              }
+              setMetronomeOn(!metronomeOn)
+            }}
             onContextMenu={(e) => {
               e.preventDefault()
               openMenuAt({ x: e.clientX, y: e.clientY })

@@ -59,7 +59,7 @@ export const MobileSheet: Story = {
     mobilePresentation: 'sheet',
     children: (
       <div style={{ color: 'var(--ink-2)' }}>
-        Presents as a bottom sheet on viewports &lt;= 720px and a centered dialog on desktop.
+        Presents as a bottom sheet on viewports &lt;= 920px and a centered dialog on desktop.
       </div>
     ),
   },

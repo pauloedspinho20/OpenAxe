@@ -317,7 +317,7 @@
   color: var(--accent);
 }
 
-@media (max-width: var(--mw-md)) {
+@media (max-width: var(--mw-lg)) {
   .tabs {
     width: 100%;
     min-width: 0;

@@ -10,7 +10,7 @@ function stubMatchMedia(mobile: boolean) {
     configurable: true,
     writable: true,
     value: vi.fn((query: string) => ({
-      matches: mobile && (query.includes('max-width: 720px') || query.includes('max-width: 920px')),
+      matches: mobile && query.includes('max-width: 920px'),
       media: query,
       onchange: null,
       addEventListener: vi.fn(),

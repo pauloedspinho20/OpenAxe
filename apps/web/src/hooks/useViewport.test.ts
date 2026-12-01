@@ -71,7 +71,7 @@ describe('hooks/useViewport', () => {
 
   it('tracks media queries and updates reactively on change events', () => {
     const mock = createMatchMediaMock({
-      '(max-width: 720px)': false,
+      '(max-width: 920px)': false,
       '(pointer: coarse)': true,
     })
     Object.defineProperty(window, 'matchMedia', {
@@ -89,7 +89,7 @@ describe('hooks/useViewport', () => {
     expect(customHook.result.current).toBe(false)
 
     act(() => {
-      mock.setMatches('(max-width: 720px)', true)
+      mock.setMatches('(max-width: 920px)', true)
       mock.setMatches('(pointer: coarse)', false)
     })
 
@@ -100,7 +100,6 @@ describe('hooks/useViewport', () => {
   it('combines mobile, narrow, smallPhone, and coarse flags in useViewport', () => {
     const mock = createMatchMediaMock({
       '(max-width: 640px)': false,
-      '(max-width: 720px)': true,
       '(max-width: 920px)': true,
       '(pointer: coarse)': true,
     })

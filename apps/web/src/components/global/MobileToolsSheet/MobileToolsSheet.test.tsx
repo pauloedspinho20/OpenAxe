@@ -26,10 +26,10 @@ describe('MobileToolsSheet', () => {
     expect(screen.queryByRole('dialog', { name: 'Tools & settings' })).not.toBeInTheDocument()
   })
 
-  it('exposes theme, tempo, settings, MIDI, and about controls when open', () => {
+  it('exposes theme, settings, MIDI, and about controls when open without Tempo', () => {
     const { props } = renderSheet()
     expect(screen.getByRole('dialog', { name: 'Tools & settings' })).toBeInTheDocument()
-    expect(screen.getByRole('group', { name: 'Tempo' })).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Tempo' })).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('switch', { name: 'Theme' }))
     expect(props.onThemeChange).toHaveBeenCalledWith('light')

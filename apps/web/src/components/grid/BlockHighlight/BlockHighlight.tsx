@@ -90,6 +90,8 @@ export function BlockHighlight({ rig, analyser }: BlockHighlightProps) {
           entry={libraryEntry}
           slot={isIr ? 'ir' : 'model'}
           blockId={instance.id}
+          block={block}
+          rig={rig}
           loadTarget={
             block
               ? {

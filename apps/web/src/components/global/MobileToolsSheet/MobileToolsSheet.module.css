@@ -8,20 +8,6 @@
   color: var(--ink-2);
 }
 
-.tempoBox {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-3);
-  background: var(--panel-recessed);
-  border: 1px solid var(--seam);
-  border-radius: var(--r-md);
-}
-
-.tempoBox > * {
-  flex-wrap: wrap;
-}
-
 .row {
   display: flex;
   align-items: center;

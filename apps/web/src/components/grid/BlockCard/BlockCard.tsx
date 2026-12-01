@@ -221,6 +221,17 @@ function BlockCardImpl({
     setDragOffset(null)
   }
 
+  const handleCardPointerCancel = () => {
+    if (longPressTimer.current) {
+      window.clearTimeout(longPressTimer.current)
+      longPressTimer.current = null
+    }
+    longPressFired.current = false
+    dragState.current = null
+    setDragOffset(null)
+    onDragChange?.(null)
+  }
+
   const bypassed = instance.bypass ?? false
 
   /**
@@ -343,6 +354,7 @@ function BlockCardImpl({
       onPointerDown={handleCardPointerDown}
       onPointerMove={handleCardPointerMove}
       onPointerUp={handleCardPointerUp}
+      onPointerCancel={handleCardPointerCancel}
       onContextMenu={handleCardContextMenu}
       onKeyDown={handleKeyDown}
     >

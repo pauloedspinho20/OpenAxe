@@ -10,7 +10,7 @@
   z-index: 1;
 }
 
-@media (max-width: var(--mw-md)) {
+@media (max-width: var(--mw-lg)) {
   .content {
     padding: 0;
   }

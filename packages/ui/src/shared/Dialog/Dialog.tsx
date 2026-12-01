@@ -18,9 +18,9 @@ export interface DialogProps {
   zIndex?: number | undefined
   maxHeight?: string | undefined
   ariaLabel?: string | undefined
-  /** Fill the viewport edge-to-edge on narrow mobile screens (<=720px). */
+  /** Fill the viewport edge-to-edge on narrow mobile screens (<=920px). */
   fullScreenMobile?: boolean | undefined
-  /** How the dialog adapts on mobile screens (<=720px). Overrides `fullScreenMobile`. */
+  /** How the dialog adapts on mobile screens (<=920px). Overrides `fullScreenMobile`. */
   mobilePresentation?: DialogMobilePresentation | undefined
 }
 

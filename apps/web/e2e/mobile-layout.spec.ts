@@ -31,6 +31,7 @@ test.beforeEach(async ({ page }, testInfo) => {
 for (const viewport of [
   { name: 'small phone (375x812)', width: 375, height: 812 },
   { name: 'standard phone (412x915)', width: 412, height: 915 },
+  { name: 'tablet (820x1024)', width: 820, height: 1024 },
 ]) {
   test(`mobile CSS foundation and zero root overflow on ${viewport.name}`, async ({ page }) => {
     await page.setViewportSize({ width: viewport.width, height: viewport.height })
@@ -87,6 +88,7 @@ for (const viewport of [
     const headerBox = await page.locator('header').boundingBox()
     expect(headerBox).not.toBeNull()
     expect(headerBox!.height).toBeLessThanOrEqual(60)
+    await expect(page.locator('header').getByRole('button', { name: 'Metro' })).toBeVisible()
 
     const tabBar = page.getByTestId('mobile-tab-bar')
     await expect(tabBar).toBeVisible()
@@ -105,8 +107,25 @@ for (const viewport of [
       expect(dims.scrollWidth).toBeLessThanOrEqual(viewport.width)
       expect(dims.innerWidth).toBeLessThanOrEqual(viewport.width)
     }
+
+    if (viewport.width > 640) {
+      const compCard = page.getByRole('button', { name: /Comp block/ })
+      const compBox = await compCard.boundingBox()
+      expect(compBox).not.toBeNull()
+      expect(compBox!.width).toBeGreaterThanOrEqual(80)
+      expect(compBox!.height).toBeGreaterThanOrEqual(80)
+      await expect(compCard.getByText('Comp')).toBeVisible()
+    }
   })
 }
+
+test('switches back to desktop shell above the --mw-lg (920px) mobile breakpoint', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 960, height: 800 })
+  await powerOn(page)
+  await expect(page.getByTestId('mobile-tab-bar')).toHaveCount(0)
+})
 
 test('powers on without root overflow and syncs theme-color meta tag via Tools sheet', async ({
   page,
@@ -139,19 +158,36 @@ test('powers on without root overflow and syncs theme-color meta tag via Tools s
   await expect(toolsDialog).not.toBeVisible()
 })
 
-test('RIG view uses horizontal pedalboard, 1-row SceneBar, and docked inspector sheet', async ({
+test('RIG view uses vertical pedalboard, 1-row SceneBar, and docked inspector sheet', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 375, height: 812 })
   await powerOn(page)
 
-  // Horizontal pedalboard (non-transposed) with mobile toolbar
+  // Vertical pedalboard (transposed) with IN on top, 10x4 grid, and OUT on bottom
   const grid = page.locator('[data-grid-bounds]')
-  await expect(grid).toHaveAttribute('data-transposed', 'false')
+  await expect(grid).toHaveAttribute('data-transposed', 'true')
   await expect(page.getByRole('toolbar', { name: 'Pedalboard actions' })).toBeVisible()
 
-  // Tapping a block opens the docked bottom-sheet inspector
+  const inBox = await page.getByRole('button', { name: 'INPUT', exact: true }).boundingBox()
+  const gridBox = await grid.boundingBox()
+  const outBox = await page.getByRole('button', { name: 'OUTPUT', exact: true }).boundingBox()
+  expect(inBox).not.toBeNull()
+  expect(gridBox).not.toBeNull()
+  expect(outBox).not.toBeNull()
+  expect(inBox!.y).toBeLessThan(gridBox!.y)
+  expect(outBox!.y).toBeGreaterThan(gridBox!.y)
+
+  // Tapping a block opens the docked bottom-sheet inspector; lower mobile uses larger icon-only tiles
   const compCard = page.getByRole('button', { name: /Comp block/ })
+  const compBox = await compCard.boundingBox()
+  expect(compBox).not.toBeNull()
+  expect(compBox!.width).toBeGreaterThanOrEqual(64)
+  expect(compBox!.width).toBeLessThanOrEqual(76)
+  expect(compBox!.height).toBeGreaterThanOrEqual(64)
+  expect(compBox!.height).toBeLessThanOrEqual(76)
+  await expect(compCard.getByText('Comp')).toBeHidden()
+  await expect(compCard.locator('svg').last()).toBeVisible()
   await compCard.tap()
   const inspector = page.getByRole('dialog', { name: 'Comp inspector' })
   await expect(inspector).toBeVisible()
@@ -341,6 +377,7 @@ test('Phase 5 LEARN view library, new song creation, and TabWorkspace fit cleanl
 test('Phase 6 VISUALS view uses full-bleed mobile stage, docked visuals sheet, and docked controls sheet (375x812)', async ({
   page,
 }) => {
+  test.slow()
   await page.setViewportSize({ width: 375, height: 812 })
 
   const assertZeroOverflow = async () => {

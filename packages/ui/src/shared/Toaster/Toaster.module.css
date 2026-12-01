@@ -97,7 +97,7 @@
   }
 }
 
-@media (max-width: var(--mw-md)) {
+@media (max-width: var(--mw-lg)) {
   .viewport {
     left: var(--sp-3);
     right: var(--sp-3);

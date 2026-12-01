@@ -12,7 +12,7 @@
   margin: 0 var(--sp-4);
 }
 
-@media (max-width: var(--mw-md)) {
+@media (max-width: var(--mw-lg)) {
   .bar {
     grid-template-rows: auto auto;
     grid-template-columns: auto auto;

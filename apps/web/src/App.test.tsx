@@ -119,7 +119,7 @@ describe('App', () => {
       configurable: true,
       writable: true,
       value: vi.fn((query: string) => ({
-        matches: query.includes('max-width: 720px'),
+        matches: query.includes('max-width: 920px'),
         media: query,
         onchange: null,
         addEventListener: vi.fn(),
@@ -150,12 +150,18 @@ describe('App', () => {
     fireEvent.click(rigBtn)
     expect(rigBtn).toHaveAttribute('aria-current', 'page')
 
+    const header = screen.getByRole('banner')
+    const tempoGroup = screen.getByRole('group', { name: 'Tempo' })
+    const metroBtn = screen.getByRole('button', { name: 'Metro' })
+    expect(header).toContainElement(tempoGroup)
+    expect(header).toContainElement(metroBtn)
+
     fireEvent.click(screen.getByRole('button', { name: 'Tools & settings' }))
     const toolsSheet = screen.getByRole('dialog', { name: 'Tools & settings' })
     expect(toolsSheet).toBeInTheDocument()
     expect(toolsSheet).toContainElement(screen.getByRole('switch', { name: 'Theme' }))
     expect(toolsSheet).toContainElement(screen.getByRole('button', { name: 'Settings' }))
     expect(toolsSheet).toContainElement(screen.getByRole('button', { name: 'MIDI' }))
-    expect(toolsSheet).toContainElement(screen.getByRole('group', { name: 'Tempo' }))
+    expect(toolsSheet).not.toContainElement(tempoGroup)
   })
 })

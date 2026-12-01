@@ -308,7 +308,7 @@
   margin: 4px 0;
 }
 
-@media (max-width: var(--mw-md)) {
+@media (max-width: var(--mw-lg)) {
   .trackPill {
     display: none;
   }
@@ -364,7 +364,7 @@
   }
 }
 
-@media (max-width: var(--mw-md)) and (prefers-reduced-motion: no-preference) {
+@media (max-width: var(--mw-lg)) and (prefers-reduced-motion: no-preference) {
   .popSheetMobile {
     translate: 0 100%;
     transition-property: opacity, translate, display, overlay;
@@ -378,14 +378,14 @@
   }
 }
 
-@media (max-width: var(--mw-md)) and (prefers-reduced-motion: reduce) {
+@media (max-width: var(--mw-lg)) and (prefers-reduced-motion: reduce) {
   .popSheetMobile,
   .popSheetMobile::backdrop {
     transition-duration: 0.1s;
   }
 }
 
-@media (max-width: var(--mw-md)) {
+@media (max-width: var(--mw-lg)) {
   @starting-style {
     .popSheetMobile:is(:popover-open, .popFallback[data-open='true']) {
       opacity: 0;
@@ -397,7 +397,7 @@
   }
 }
 
-@media (max-width: var(--mw-md)) and (prefers-reduced-motion: no-preference) {
+@media (max-width: var(--mw-lg)) and (prefers-reduced-motion: no-preference) {
   @starting-style {
     .popSheetMobile:is(:popover-open, .popFallback[data-open='true']) {
       translate: 0 100%;
@@ -1137,7 +1137,7 @@
   outline: 1px solid color-mix(in srgb, var(--accent) 60%, transparent);
 }
 
-@media (max-width: var(--mw-md)) {
+@media (max-width: var(--mw-lg)) {
   .panel {
     width: 196px;
   }
@@ -1617,7 +1617,7 @@
   scroll-snap-type: x proximity;
 }
 
-@media (pointer: coarse), (max-width: var(--mw-md)) {
+@media (pointer: coarse), (max-width: var(--mw-lg)) {
   .fret {
     height: 38px;
   }
@@ -1647,7 +1647,7 @@
   }
 }
 
-@media (max-width: var(--mw-md)) {
+@media (max-width: var(--mw-lg)) {
   .topbar {
     gap: 4px 6px;
   }

@@ -265,7 +265,7 @@ describe('PresetManager', () => {
       configurable: true,
       writable: true,
       value: vi.fn((query: string) => ({
-        matches: query.includes('max-width: 720px'),
+        matches: query.includes('max-width: 920px'),
         media: query,
         onchange: null,
         addEventListener: vi.fn(),

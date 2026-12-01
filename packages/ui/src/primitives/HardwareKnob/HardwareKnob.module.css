@@ -6,7 +6,7 @@
   user-select: none;
 }
 
-@media (max-width: var(--mw-md)) {
+@media (max-width: var(--mw-lg)) {
   .wrap {
     scale: 90%;
   }

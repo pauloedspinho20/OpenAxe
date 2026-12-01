@@ -48,7 +48,7 @@
   flex-shrink: 0;
 }
 
-@media (max-width: var(--mw-md)) {
+@media (max-width: var(--mw-lg)) {
   .list {
     flex: 1;
     min-height: 0;

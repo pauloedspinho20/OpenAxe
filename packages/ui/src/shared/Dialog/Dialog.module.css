@@ -70,7 +70,7 @@
   flex-shrink: 0;
 }
 
-@media (max-width: var(--mw-md)) {
+@media (max-width: var(--mw-lg)) {
   .overlayFullMobile {
     padding: 0;
   }
@@ -160,7 +160,7 @@
   }
 }
 
-@media (max-width: var(--mw-md)) and (prefers-reduced-motion: no-preference) {
+@media (max-width: var(--mw-lg)) and (prefers-reduced-motion: no-preference) {
   .dialogSheetMobile {
     transition:
       translate 0.26s cubic-bezier(0.32, 0.72, 0, 1),
@@ -175,7 +175,7 @@
   }
 }
 
-@media (max-width: var(--mw-md)) and (prefers-reduced-motion: reduce) {
+@media (max-width: var(--mw-lg)) and (prefers-reduced-motion: reduce) {
   .overlaySheetMobile,
   .dialogSheetMobile {
     transition: opacity 0.1s ease-out;
@@ -186,7 +186,7 @@
   }
 }
 
-@media (max-width: var(--mw-md)) {
+@media (max-width: var(--mw-lg)) {
   @starting-style {
     .overlaySheetMobile {
       opacity: 0;
@@ -198,7 +198,7 @@
   }
 }
 
-@media (max-width: var(--mw-md)) and (prefers-reduced-motion: no-preference) {
+@media (max-width: var(--mw-lg)) and (prefers-reduced-motion: no-preference) {
   @starting-style {
     .dialogSheetMobile {
       translate: 0 100%;

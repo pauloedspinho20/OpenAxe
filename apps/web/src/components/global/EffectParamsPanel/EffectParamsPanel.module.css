@@ -7,7 +7,7 @@
   align-items: center;
 }
 
-@media (max-width: var(--mw-md)) {
+@media (max-width: var(--mw-lg)) {
   .panel {
     gap: var(--sp-3);
   }
@@ -37,7 +37,7 @@
   }
 }
 
-@media (max-width: var(--mw-md)) {
+@media (max-width: var(--mw-lg)) {
   .fields {
     gap: var(--sp-3);
     justify-content: flex-start;
@@ -75,7 +75,7 @@
 /* Kinds with a custom (smaller) knob size: one row, controls close together within a
    group, groups clearly apart. Groups stretch to the row height so faders can fill it. */
 .compact {
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: stretch;
   gap: var(--sp-5);
 }
@@ -118,7 +118,7 @@
   align-self: flex-end;
 }
 
-@media (max-width: var(--mw-md)) {
+@media (max-width: var(--mw-lg)) {
   .compact {
     flex-wrap: wrap;
     gap: var(--sp-3);

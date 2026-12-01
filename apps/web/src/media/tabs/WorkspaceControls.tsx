@@ -17,7 +17,7 @@ import {
 
 import { ChevronDownIcon, CloseIcon } from './tabIcons'
 import t from './TabWorkspace.module.css'
-import { BREAKPOINTS } from '../../hooks/useViewport'
+import { MOBILE_BREAKPOINT } from '../../hooks/useViewport'
 
 export function ToolbarSeparator({
   orientation = 'vertical',
@@ -144,7 +144,7 @@ export interface WorkspacePopoverProps {
   title?: string | undefined
   /** Preferred block placement on desktop; CSS anchor positioning flips automatically. */
   placement?: 'bottom-end' | 'bottom-start' | 'top-end' | 'top-start' | undefined
-  /** Render as a docked bottom sheet on <=640px mobile viewports. */
+  /** Render as a docked bottom sheet on <=920px mobile viewports. */
   sheetOnMobile?: boolean | undefined
   /** Width constraint for the popover surface. */
   width?: 'menu' | 'wide' | 'tone' | undefined
@@ -312,7 +312,7 @@ export function WorkspacePopover({
       panel.style.margin = ''
       return
     }
-    if (sheetOnMobile && typeof window !== 'undefined' && window.innerWidth <= BREAKPOINTS.md) {
+    if (sheetOnMobile && typeof window !== 'undefined' && window.innerWidth <= MOBILE_BREAKPOINT) {
       panel.style.top = ''
       panel.style.left = ''
       panel.style.position = ''

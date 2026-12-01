@@ -17,6 +17,7 @@ import { BlockSpectrum, blockSpectrumSource } from '../BlockSpectrum/BlockSpectr
 import { EqGraphicPanel } from '../EqGraphicPanel/EqGraphicPanel'
 import { ParamMidiMenu } from '../../midi/ParamMidiMenu/ParamMidiMenu'
 import { BLOCK_KIND_LABELS } from '../blockOptions'
+import { BlockMonitorControls } from '../BlockMonitorControls/BlockMonitorControls'
 import styles from './EffectDetailsDialog.module.css'
 
 interface Props {
@@ -226,11 +227,20 @@ export function EffectDetailsDialog({ open, onClose, kind, blockId, rig }: Props
       mobilePresentation="sheet"
     >
       <div className={styles.body}>
-        <div className={styles.header}>
-          <p>
-            All controls for this block, including expert / raw parameters. Hover a control for a
-            description.
-          </p>
+        <div className={styles.headerRow}>
+          <div className={styles.header}>
+            <p>
+              All controls for this block, including expert / raw parameters. Hover a control for a
+              description.
+            </p>
+          </div>
+          <BlockMonitorControls
+            active={open}
+            blockId={blockId}
+            block={block}
+            rig={rig}
+            label={label}
+          />
         </div>
 
         <div className={styles.visuals}>

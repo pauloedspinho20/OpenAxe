@@ -34,7 +34,7 @@
 .mobileHeaderActions {
   display: flex;
   align-items: center;
-  gap: var(--sp-1);
+  gap: var(--sp-2);
   flex-shrink: 0;
 }
 
@@ -201,12 +201,6 @@
     margin: 0;
   }
 
-  .main {
-    padding: var(--sp-4);
-  }
-}
-
-@media (max-width: var(--mw-md)) {
   .rigPane {
     padding-top: var(--sp-2);
   }

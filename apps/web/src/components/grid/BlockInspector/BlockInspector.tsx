@@ -160,6 +160,7 @@ export function BlockInspector({
       slot={isIr ? 'ir' : 'model'}
       blockId={blockId}
       block={block}
+      rig={rig}
       loadTarget={
         block
           ? {

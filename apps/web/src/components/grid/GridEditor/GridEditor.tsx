@@ -73,7 +73,7 @@ export function GridEditor({
   const isPluginShell = getShellKind() === 'plugin'
   const draggingJackRef = useRef<string | null>(null)
   const [tunerOpen, setTunerOpen] = useState(false)
-  const isMobile = useIsMobile(720)
+  const isMobile = useIsMobile()
   const selectedBlockId = useSelection((s) => s.selectedBlockId)
   const selectionSource = useSelection((s) => s.selectionSource)
 
@@ -245,11 +245,14 @@ export function GridEditor({
           ? styles.addCellDragOver
           : styles.addCellDragOverInvalid
         : ''
+      // On mobile transpose, visual row/col are swapped so signal flows top→bottom
+      const visualRow = isMobile ? col + 1 : row + 1
+      const visualCol = isMobile ? row + 1 : col + 1
       cells.push(
         <div
           key={`${row}-${col}`}
           className={styles.cell}
-          style={{ gridRow: row + 1, gridColumn: col + 1 }}
+          style={{ gridRow: visualRow, gridColumn: visualCol }}
         >
           {block ? (
             <BlockCard
@@ -372,13 +375,13 @@ export function GridEditor({
                 ? { fromJackId: pendingJackId, toJackId: pendingTargetId }
                 : null
             }
-            vertical={false}
+            vertical={isMobile}
             onDisconnect={(edgeId) => useGraphStore.getState().disconnect(edgeId)}
           />
 
           <div className={`${styles.rail} ${styles.railIn}`}>
             <HardwareButton
-              fullWidth
+              fullWidth={!isMobile}
               size="small"
               active={engine.diPlaying}
               label={engine.diPlaying ? 'SAMPLE' : 'INPUT'}
@@ -419,9 +422,14 @@ export function GridEditor({
                 label="Input"
                 analyserL={tunerAnalyserL}
                 analyserR={tunerAnalyserR}
+                variant={isMobile ? 'medium' : 'segments'}
               />
             ) : (
-              <LiveMeter label="Input" analyser={tunerAnalyser} />
+              <LiveMeter
+                label="Input"
+                analyser={tunerAnalyser}
+                variant={isMobile ? 'medium' : 'segments'}
+              />
             )}
             <span className={`${styles.railJackWrap} ${styles.railJackWrapRight}`}>
               <span
@@ -433,13 +441,17 @@ export function GridEditor({
             </span>
           </div>
 
-          <div className={styles.grid} data-grid-bounds data-transposed="false">
+          <div
+            className={styles.grid}
+            data-grid-bounds
+            data-transposed={isMobile ? 'true' : 'false'}
+          >
             {cells}
           </div>
 
           <div className={`${styles.rail} ${styles.railOut}`}>
             <HardwareButton
-              fullWidth
+              fullWidth={!isMobile}
               size="small"
               label="OUTPUT"
               onClick={() => setOutputDialogOpen(true)}
@@ -449,7 +461,7 @@ export function GridEditor({
               }
             />
             <HardwareButton
-              fullWidth
+              fullWidth={!isMobile}
               size="small"
               label="MUTE"
               active={masterMuted}
@@ -466,7 +478,12 @@ export function GridEditor({
               size={46}
             />
 
-            <LiveStereoMeter label="Output" analyserL={analyserL} analyserR={analyserR} />
+            <LiveStereoMeter
+              label="Output"
+              analyserL={analyserL}
+              analyserR={analyserR}
+              variant={isMobile ? 'medium' : 'segments'}
+            />
 
             <span className={`${styles.railJackWrap} ${styles.railJackWrapLeft}`}>
               <span

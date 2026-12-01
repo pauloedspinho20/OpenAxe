@@ -481,7 +481,7 @@
   gap: var(--sp-1);
 }
 
-@media (max-width: var(--mw-md)) {
+@media (max-width: var(--mw-lg)) {
   .root,
   .panelClosed,
   .listClosed,

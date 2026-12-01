@@ -307,10 +307,20 @@
   text-decoration: underline;
 }
 
+.controlsRow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: var(--sp-4);
+}
+
 /* The block's parameter knobs, in the same darker card the effect dialogs use. */
 .controls {
   display: flex;
   justify-content: center;
+  flex: 1 1 auto;
+  min-width: 0;
   padding: var(--sp-3) var(--sp-4);
   background: var(--panel-recessed);
   border-radius: var(--r-md);

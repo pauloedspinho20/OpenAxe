@@ -57,7 +57,7 @@
   width: 100%;
 }
 
-@media (max-width: var(--mw-md)) {
+@media (max-width: var(--mw-lg)) {
   .heroWrapper {
     gap: var(--sp-4);
   }

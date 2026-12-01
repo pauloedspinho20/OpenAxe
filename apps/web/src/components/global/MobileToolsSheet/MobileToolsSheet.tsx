@@ -1,7 +1,6 @@
 import { BottomSheet, HardwareButton, MidiIcon, SettingsIcon, Toggle } from '@openaxe/ui'
 import type { Theme } from '../../../hooks/useTheme'
 import { HeaderPerfWidget } from '../HeaderPerfWidget/HeaderPerfWidget'
-import { TempoControl } from '../TempoControl/TempoControl'
 import styles from './MobileToolsSheet.module.css'
 
 export interface MobileToolsSheetProps {
@@ -18,9 +17,8 @@ export interface MobileToolsSheetProps {
 }
 
 /**
- * Bottom sheet holding secondary global utilities (Tempo/Metronome, Theme,
- * Settings, MIDI, About, and Performance readout) so the mobile top bar stays
- * a slim single row.
+ * Bottom sheet holding secondary global utilities (Theme, Settings, MIDI, About,
+ * and Performance readout) so the mobile top bar stays a slim single row.
  */
 export function MobileToolsSheet({
   open,
@@ -36,13 +34,6 @@ export function MobileToolsSheet({
 }: MobileToolsSheetProps) {
   return (
     <BottomSheet open={open} onClose={onClose} title="TOOLS" ariaLabel="Tools & settings">
-      <section className={styles.section}>
-        <span className={`label ${styles.sectionLabel}`}>Tempo &amp; Metronome</span>
-        <div className={styles.tempoBox}>
-          <TempoControl />
-        </div>
-      </section>
-
       <section className={styles.section}>
         <span className={`label ${styles.sectionLabel}`}>Appearance</span>
         <div className={styles.row}>

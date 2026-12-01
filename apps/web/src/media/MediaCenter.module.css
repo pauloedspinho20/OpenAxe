@@ -34,7 +34,7 @@
   z-index: 5;
 }
 
-@media (max-width: var(--mw-md)) {
+@media (max-width: var(--mw-lg)) {
   .center {
     grid-template-columns: 1fr;
     min-height: 0;
@@ -55,7 +55,7 @@
   padding-right: var(--sp-4);
 }
 
-@media (max-width: var(--mw-md)) {
+@media (max-width: var(--mw-lg)) {
   .sidebar {
     border-right: none;
     padding-right: 0;
@@ -258,7 +258,7 @@
   opacity: 1;
 }
 
-@media (pointer: coarse), (max-width: var(--mw-md)) {
+@media (pointer: coarse), (max-width: var(--mw-lg)) {
   .itemMain,
   .itemStar {
     min-height: 44px;
@@ -744,7 +744,7 @@
   background: var(--accent);
 }
 
-@media (max-width: var(--mw-md)) {
+@media (max-width: var(--mw-lg)) {
   .dock {
     position: fixed;
     left: 0;
@@ -781,7 +781,7 @@
   }
 }
 
-@media (pointer: coarse), (max-width: var(--mw-md)) {
+@media (pointer: coarse), (max-width: var(--mw-lg)) {
   .tbtn {
     width: 38px;
     height: 38px;
@@ -799,7 +799,7 @@
   }
 }
 
-@media (max-width: var(--mw-md)) {
+@media (max-width: var(--mw-lg)) {
   .sideActions > button {
     flex: 1 1 auto;
   }
@@ -873,7 +873,7 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
-@media (max-width: var(--mw-md)) {
+@media (max-width: var(--mw-lg)) {
   .shell {
     padding: 6px;
   }

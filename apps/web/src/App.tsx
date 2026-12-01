@@ -52,7 +52,6 @@ import { useEngineVersion } from './state/engineVersion'
 import { useTempoSync } from './hooks/useTempoSync'
 import { useMetronome } from './hooks/useMetronome'
 import { useIsMobile } from './hooks/useViewport'
-import { useTempoStore } from './state/tempoStore'
 import { useUpdateCheck } from './hooks/useUpdateCheck'
 import { LANDING_DOWNLOAD_URL } from './config/landing'
 import { MobileTabBar } from './components/global/MobileTabBar/MobileTabBar'
@@ -107,7 +106,6 @@ function App() {
   useTempoSync()
   useMetronome()
   const isMobile = useIsMobile()
-  const metronomeOn = useTempoStore((s) => s.metronomeOn)
   const [mobileToolsOpen, setMobileToolsOpen] = useState(false)
   const openMidiManager = useMidiManager((s) => s.openManager)
   const settingsOpen = useSettingsStore((s) => s.open)
@@ -282,7 +280,7 @@ function App() {
               size="small"
               disabled={!canUndo}
               title={undoTitle}
-              icon={<UndoIcon size={12} />}
+              icon={<UndoIcon size={15} />}
               iconOnly
               onClick={() => void activeHistory?.undo()}
             />
@@ -291,10 +289,11 @@ function App() {
               size="small"
               disabled={!canRedo}
               title={redoTitle}
-              icon={<RedoIcon size={12} />}
+              icon={<RedoIcon size={15} />}
               iconOnly
               onClick={() => void activeHistory?.redo()}
             />
+            <TempoControl isMobile={isMobile} />
             {isReady && !isPluginShell && (
               <HardwareButton
                 label="Power off"
@@ -311,9 +310,9 @@ function App() {
               size="small"
               icon={<DotsHorizontalIcon size={16} />}
               iconOnly
-              active={mobileToolsOpen || midiConnected || metronomeOn}
+              active={mobileToolsOpen || midiConnected}
               onClick={() => setMobileToolsOpen(true)}
-              title="Tempo, theme, settings, MIDI, and performance"
+              title="Theme, settings, MIDI, and performance"
             />
           </div>
         </header>
@@ -384,7 +383,7 @@ function App() {
             </div>
 
             <div className={styles.headerGroup}>
-              <TempoControl />
+              <TempoControl isMobile={isMobile} />
               <HardwareButton
                 label="Settings"
                 icon={<SettingsIcon size={18} />}
