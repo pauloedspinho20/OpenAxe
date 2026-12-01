@@ -39,6 +39,9 @@ const SOURCE_LABEL: Record<AudioSourceMode, string> = {
   output: 'Output: what you hear',
 }
 
+const FPS_CAP_OPTIONS = [30, 45, 60, 90, 120, 144, 240] as const
+const RECORD_FPS_OPTIONS = [30, 60, 90, 120, 144, 240] as const
+
 const isWebAudio = (context: unknown): context is AudioContext =>
   typeof AudioContext !== 'undefined' && context instanceof AudioContext
 const isAudioNode = (node: unknown): node is AudioNode =>
@@ -72,6 +75,7 @@ export function VisualsView({
   const [engineReady, setEngineReady] = useState(false)
   const [status, setStatus] = useState<EngineStatus>({ kind: 'idle' })
   const [fps, setFps] = useState(0)
+  const [displayFps, setDisplayFps] = useState<number | null>(null)
   const [backend, setBackend] = useState<string | null>(null)
   const [fullscreen, setFullscreen] = useState(false)
   const [chromeVisible, setChromeVisible] = useState(true)
@@ -101,7 +105,11 @@ export function VisualsView({
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
-    const engine = new VisualsEngine(canvas, { status: setStatus, fps: setFps })
+    const engine = new VisualsEngine(canvas, {
+      status: setStatus,
+      fps: setFps,
+      displayFps: setDisplayFps,
+    })
     engineRef.current = engine
     let cancelled = false
     engine
@@ -125,6 +133,7 @@ export function VisualsView({
       cancelled = true
       engine.dispose()
       engineRef.current = null
+      setDisplayFps(null)
       setEngineReady(false)
     }
   }, [])
@@ -261,6 +270,8 @@ export function VisualsView({
 
   // ——— Recording ———
   const recordSize = VIDEO_SIZES.find((s) => s.id === store.record.sizeId) ?? VIDEO_SIZES[0]!
+  const displayRateLabel = displayFps ? `Display rate (${displayFps} fps)` : 'Display rate'
+  const recordFpsLabel = store.record.fps > 0 ? `${store.record.fps} fps` : displayRateLabel
   useEffect(() => {
     if (!recording) return
     const id = setInterval(() => setElapsed((performance.now() - recording.startedAt) / 1000), 250)
@@ -271,8 +282,16 @@ export function VisualsView({
     const engine = engineRef.current
     const canvas = canvasRef.current
     if (!engine || !canvas) return
+    const targetRecordFps = store.record.fps
+    const effectiveFps =
+      targetRecordFps > 0 ? targetRecordFps : (engine.displayFps ?? displayFps ?? 60)
+    const restorePerf = () => {
+      const perf = useVisualsStore.getState().performance
+      engine.setPerformance(perf.resolution, perf.fpsCap)
+    }
     engine.setFixedSize({ width: recordSize.width, height: recordSize.height })
-    // Let one frame render at the new size before capture starts.
+    engine.setPerformance(store.performance.resolution, targetRecordFps)
+    // Let one frame render at the new size and pacing before capture starts.
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
     let audio: MediaStream | null = null
     let disconnect = () => {}
@@ -290,7 +309,7 @@ export function VisualsView({
       }
     }
     try {
-      const rec = startRecording(canvas, store.record.fps, audio)
+      const rec = startRecording(canvas, targetRecordFps, audio, { effectiveFps })
       setElapsed(0)
       setRecording({
         rec,
@@ -298,12 +317,14 @@ export function VisualsView({
         cleanup: () => {
           disconnect()
           engine.setFixedSize(null)
+          restorePerf()
         },
       })
       if (!audio) toast('Recording without audio: no audio graph is available here.')
     } catch (error) {
       disconnect()
       engine.setFixedSize(null)
+      restorePerf()
       toast.error(error instanceof Error ? error.message : 'Could not start recording')
     }
   }
@@ -421,7 +442,7 @@ export function VisualsView({
                 disabled={!canRecord || status.kind !== 'running'}
                 title={
                   canRecord
-                    ? `Record ${recordSize.label}`
+                    ? `Record ${recordSize.label} (${recordFpsLabel})`
                     : 'Recording is not supported in this browser'
                 }
               />
@@ -600,10 +621,12 @@ export function VisualsView({
                 value={String(store.performance.fpsCap)}
                 onChange={(e) => store.setPerformance({ fpsCap: Number(e.target.value) })}
               >
-                <option value="30">30 fps</option>
-                <option value="45">45 fps</option>
-                <option value="60">60 fps</option>
-                <option value="0">Display rate</option>
+                {FPS_CAP_OPTIONS.map((rate) => (
+                  <option key={rate} value={String(rate)}>
+                    {rate} fps
+                  </option>
+                ))}
+                <option value="0">{displayRateLabel}</option>
               </Select>
               <p className={styles.hint}>
                 Renderer: {backend ?? '…'}
@@ -633,8 +656,12 @@ export function VisualsView({
                 onChange={(e) => store.setRecord({ fps: Number(e.target.value) })}
                 disabled={recording !== null}
               >
-                <option value="30">30 fps</option>
-                <option value="60">60 fps</option>
+                {RECORD_FPS_OPTIONS.map((rate) => (
+                  <option key={rate} value={String(rate)}>
+                    {rate} fps
+                  </option>
+                ))}
+                <option value="0">{displayRateLabel}</option>
               </Select>
               {recording ? (
                 <HardwareButton
@@ -656,6 +683,9 @@ export function VisualsView({
               <p className={styles.hint}>
                 Records live at the chosen size with what you hear (rig + backing track). The
                 preview keeps running, letterboxed to the recording shape.
+                {store.record.fps > 0 && displayFps !== null && store.record.fps > displayFps
+                  ? ` Live capture is capped by your display refresh rate (~${displayFps} fps).`
+                  : ''}
               </p>
             </div>
           </details>

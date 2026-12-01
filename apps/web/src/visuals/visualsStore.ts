@@ -50,6 +50,7 @@ export interface MidiBinding {
 
 export interface RecordPrefs {
   sizeId: string
+  /** Target capture frame rate; 0 = display rate (uncapped). */
   fps: number
 }
 
