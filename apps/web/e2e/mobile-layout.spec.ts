@@ -18,24 +18,10 @@ test.beforeEach(async ({ page }, testInfo) => {
     'Mobile layout checks run under chromium-mobile',
   )
 
-  await page.goto('/')
-  await page.evaluate(async () => {
-    localStorage.clear()
+  await page.addInitScript(() => {
     localStorage.setItem('openaxe:factory-setup-dismissed', '1')
-    const dbs = await indexedDB.databases()
-    await Promise.all(
-      dbs
-        .filter((db): db is { name: string } => !!db.name)
-        .map(
-          (db) =>
-            new Promise((resolve) => {
-              const req = indexedDB.deleteDatabase(db.name)
-              req.onsuccess = req.onerror = req.onblocked = () => resolve(undefined)
-            }),
-        ),
-    )
   })
-  await page.reload()
+  await page.goto('/')
   const onboardingClose = page.getByRole('button', { name: "Let's go" })
   if (await onboardingClose.isVisible().catch(() => false)) {
     await onboardingClose.click()
@@ -287,4 +273,67 @@ test('Phase 4 mobile modals and browsers fit cleanly on small phone (375x812)', 
   await assertZeroOverflow()
   await t3kDialog.getByRole('button', { name: 'Close' }).click()
   await expect(t3kDialog).not.toBeVisible()
+})
+
+test('Phase 5 LEARN view library, new song creation, and TabWorkspace fit cleanly on small phone (375x812)', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 })
+
+  const assertZeroOverflow = async () => {
+    const dims = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+    }))
+    expect(dims.scrollWidth).toBeLessThanOrEqual(375)
+    expect(dims.innerWidth).toBeLessThanOrEqual(375)
+  }
+
+  await powerOn(page)
+
+  const tabBar = page.getByTestId('mobile-tab-bar')
+  await tabBar.getByRole('button', { name: 'LEARN' }).click()
+  await assertZeroOverflow()
+
+  // Mobile library empty card replaces hidden desktop mainBrowse pane and omits Import folder
+  const libraryPanel = page.getByLabel('Library', { exact: true })
+  await expect(libraryPanel.getByRole('button', { name: 'Import folder' })).not.toBeVisible()
+  await expect(libraryPanel.getByRole('button', { name: 'Import files' })).toBeVisible()
+  const newTabSong = libraryPanel.getByRole('button', { name: 'New tab song' })
+  await expect(newTabSong).toBeVisible()
+
+  await newTabSong.click()
+  const newSongForm = page.getByRole('form', { name: 'New song' })
+  await expect(newSongForm).toBeVisible()
+  await assertZeroOverflow()
+
+  await newSongForm.getByRole('button', { name: 'Create' }).click()
+
+  // TabWorkspace toolbars and Play/Edit mode switch render cleanly without overflow
+  const wsToolbar = page.getByRole('toolbar', { name: 'Tab workspace controls' })
+  const transportToolbar = page.getByRole('toolbar', { name: 'Transport and practice controls' })
+  await expect(wsToolbar).toBeVisible({ timeout: 20000 })
+  await expect(transportToolbar).toBeVisible()
+  await expect(wsToolbar.getByRole('button', { name: 'Play', exact: true })).toBeVisible()
+  await expect(wsToolbar.getByRole('button', { name: 'Edit', exact: true })).toBeVisible()
+  await assertZeroOverflow()
+
+  // Practice popover opens as a bottom sheet on mobile
+  await wsToolbar.getByRole('button', { name: 'Practice controls' }).click()
+  const closePractice = page.getByRole('button', { name: 'Close Practice controls' })
+  await expect(closePractice).toBeVisible()
+  await assertZeroOverflow()
+  await closePractice.click()
+  await expect(closePractice).not.toBeVisible()
+
+  // File popover opens as a bottom sheet and opens Keyboard shortcuts sheet
+  await wsToolbar.getByRole('button', { name: 'File' }).click()
+  const shortcutsBtn = page.getByRole('button', { name: 'Keyboard shortcuts (?)' })
+  await expect(shortcutsBtn).toBeVisible()
+  await shortcutsBtn.click()
+  const shortcutsDialog = page.getByRole('dialog', { name: 'Keyboard shortcuts' })
+  await expect(shortcutsDialog).toBeVisible()
+  await assertZeroOverflow()
+  await shortcutsDialog.getByRole('button', { name: 'Close' }).click()
+  await expect(shortcutsDialog).not.toBeVisible()
 })

@@ -56,7 +56,8 @@
 /* Full screen: the workspace alone fills the display. */
 .wsFull {
   padding: 8px;
-  height: 100vh;
+  height: 100svh;
+  height: 100dvh;
 }
 
 .topbar,
@@ -311,9 +312,7 @@
   .trackPill {
     display: none;
   }
-}
 
-@media (max-width: var(--mw-sm)) {
   .popSheetMobile {
     position: fixed !important;
     position-area: none !important;
@@ -322,11 +321,18 @@
     inset: auto 0 0 0 !important;
     inline-size: 100vw !important;
     max-inline-size: 100vw !important;
-    max-block-size: 78svh;
-    border-radius: var(--r-lg) var(--r-lg) 0 0;
+    max-block-size: 82svh;
+    max-block-size: 82dvh;
+    overscroll-behavior: contain;
+    border-radius: var(--sheet-radius) var(--sheet-radius) 0 0;
     border-bottom: none;
     padding: 12px 12px max(14px, env(safe-area-inset-bottom, 0px));
     z-index: 95;
+  }
+
+  .popSheetMobile::backdrop {
+    background: var(--overlay-bg);
+    backdrop-filter: blur(4px);
   }
 
   .popSheetHead {
@@ -1582,7 +1588,7 @@
   }
 }
 
-@media (max-width: var(--mw-sm)) {
+@media (max-width: var(--mw-md)) {
   .topbar {
     gap: 4px 6px;
   }
@@ -1604,14 +1610,18 @@
 
   .footer {
     gap: 4px 6px;
-    padding-bottom: env(safe-area-inset-bottom, 0px);
     flex-wrap: nowrap;
     overflow-x: auto;
     scrollbar-width: none;
+    scroll-snap-type: x proximity;
   }
 
   .footer::-webkit-scrollbar {
     display: none;
+  }
+
+  .footer > * {
+    flex-shrink: 0;
   }
 
   .footer > button {
@@ -1624,6 +1634,30 @@
 
   .footer > :last-child {
     margin-left: auto;
+  }
+
+  .songPanel {
+    overflow-y: auto;
+  }
+
+  .songInfo {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .field input,
+  .cellInput {
+    font-size: 16px;
+    min-height: var(--target-min);
+  }
+
+  .tex {
+    font-size: 16px;
+    flex: 1;
+    min-height: 240px;
+  }
+
+  .printGrid {
+    grid-template-columns: 1fr;
   }
 
   .helpList > div {

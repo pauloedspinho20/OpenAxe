@@ -101,6 +101,33 @@
   line-height: 1.5;
 }
 
+.mobileEmptyCard {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: var(--sp-3);
+  padding: var(--sp-4) var(--sp-3);
+  border: 1px dashed var(--seam-strong);
+  border-radius: var(--r-md);
+  background: var(--panel-recessed);
+}
+
+.mobileEmptyCard p {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+.mobileEmptyActions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  width: 100%;
+}
+
 .item {
   display: flex;
   flex-direction: column;
@@ -249,18 +276,20 @@
     display: inline-grid;
     place-items: center;
   }
+
+  .slider {
+    min-height: 36px;
+  }
+
+  .check {
+    min-height: 36px;
+  }
 }
 
 @media (pointer: coarse) {
   .filter,
-  .search,
-  .tbtn {
-    min-height: 40px;
-  }
-
-  .tbtnPlay {
-    min-width: 44px;
-    min-height: 44px;
+  .search {
+    min-height: var(--target-min);
   }
 }
 
@@ -752,27 +781,70 @@
   }
 }
 
-@media (max-width: var(--mw-sm)) {
+@media (pointer: coarse), (max-width: var(--mw-md)) {
+  .tbtn {
+    width: 38px;
+    height: 38px;
+    min-width: 38px;
+    min-height: 38px;
+    flex-shrink: 0;
+  }
+
+  .tbtnPlay {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    flex-shrink: 0;
+  }
+}
+
+@media (max-width: var(--mw-md)) {
+  .sideActions > button {
+    flex: 1 1 auto;
+  }
+
+  .search,
+  .itemDetails input,
+  .setCreate input,
+  .setName,
+  .renameInput {
+    font-size: 16px;
+    min-height: var(--target-min);
+  }
+
+  .numInput {
+    width: 72px;
+    font-size: 16px;
+    min-height: var(--target-min);
+  }
+
+  .markers {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    max-width: 100%;
+  }
+
+  .markers::-webkit-scrollbar {
+    display: none;
+  }
+
   .time {
     min-width: 0;
-    font-size: 11px;
-    margin-left: 2px;
+    font-size: 12px;
+    margin-left: 4px;
     white-space: nowrap;
   }
 
   .transportRow,
   .transportButtons {
-    gap: 4px;
+    gap: 6px;
   }
 
-  .tbtn {
-    width: 30px;
-    height: 30px;
-  }
-
-  .tbtnPlay {
-    width: 36px;
-    height: 36px;
+  .setBar {
+    gap: var(--sp-2);
+    padding: var(--sp-2);
   }
 }
 

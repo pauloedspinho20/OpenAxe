@@ -66,6 +66,7 @@ export function PrintOptions({ tracks, shown, profile, onPrint, onClose }: Print
       title="Print / PDF"
       ariaLabel="Print options"
       width="min(720px, 94vw)"
+      mobilePresentation="sheet"
     >
       <span className={styles.dim}>
         Choose what goes on the page; “Save as PDF” is in the print dialog.
