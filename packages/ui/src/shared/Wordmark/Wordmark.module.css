@@ -55,7 +55,8 @@
   }
 }
 
-@media (max-width: var(--mw-sm)) {
+@media (max-width: var(--mw-xl)) {
+  .inline p,
   .version,
   .beta {
     display: none;

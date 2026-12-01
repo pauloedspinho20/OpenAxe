@@ -328,11 +328,29 @@
     border-bottom: none;
     padding: 12px 12px max(14px, env(safe-area-inset-bottom, 0px));
     z-index: 95;
+    opacity: 0;
+    transition-property: opacity, display, overlay;
+    transition-duration: 0.22s;
+    transition-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+    transition-behavior: allow-discrete;
+  }
+
+  .popSheetMobile:is(:popover-open, .popFallback[data-open='true']):not([data-closing='true']) {
+    opacity: 1;
   }
 
   .popSheetMobile::backdrop {
     background: var(--overlay-bg);
     backdrop-filter: blur(4px);
+    opacity: 0;
+    transition-property: opacity, display, overlay;
+    transition-duration: 0.2s;
+    transition-timing-function: ease-out;
+    transition-behavior: allow-discrete;
+  }
+
+  .popSheetMobile:popover-open:not([data-closing='true'])::backdrop {
+    opacity: 1;
   }
 
   .popSheetHead {
@@ -343,6 +361,47 @@
     margin-bottom: 8px;
     border-bottom: 1px solid var(--seam);
     font-size: 13px;
+  }
+}
+
+@media (max-width: var(--mw-md)) and (prefers-reduced-motion: no-preference) {
+  .popSheetMobile {
+    translate: 0 100%;
+    transition-property: opacity, translate, display, overlay;
+    transition-duration: 0.24s;
+    transition-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+    transition-behavior: allow-discrete;
+  }
+
+  .popSheetMobile:is(:popover-open, .popFallback[data-open='true']):not([data-closing='true']) {
+    translate: 0 0;
+  }
+}
+
+@media (max-width: var(--mw-md)) and (prefers-reduced-motion: reduce) {
+  .popSheetMobile,
+  .popSheetMobile::backdrop {
+    transition-duration: 0.1s;
+  }
+}
+
+@media (max-width: var(--mw-md)) {
+  @starting-style {
+    .popSheetMobile:is(:popover-open, .popFallback[data-open='true']) {
+      opacity: 0;
+    }
+
+    .popSheetMobile:popover-open::backdrop {
+      opacity: 0;
+    }
+  }
+}
+
+@media (max-width: var(--mw-md)) and (prefers-reduced-motion: no-preference) {
+  @starting-style {
+    .popSheetMobile:is(:popover-open, .popFallback[data-open='true']) {
+      translate: 0 100%;
+    }
   }
 }
 

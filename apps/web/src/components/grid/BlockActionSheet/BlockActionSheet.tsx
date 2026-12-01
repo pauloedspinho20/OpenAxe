@@ -1,5 +1,6 @@
+import { useState } from 'react'
 import { Dialog, HardwareButton, toast } from '@openaxe/ui'
-import { useGraphStore } from '../../../state/graphStore'
+import { useGraphStore, type BlockInstance } from '../../../state/graphStore'
 import { useSelection } from '../../../state/selection'
 import { BLOCK_KIND_LABELS } from '../blockOptions'
 import { BLOCK_OPTIONS } from '../blockOptions'
@@ -19,9 +20,14 @@ export interface BlockActionSheetProps {
 export function BlockActionSheet({ open, label, blockId, onClose }: BlockActionSheetProps) {
   const blocks = useGraphStore((s) => s.blocks)
   const edges = useGraphStore((s) => s.edges)
-  const instance = blockId ? blocks.find((b) => b.id === blockId) : null
+  const instance = blockId ? (blocks.find((b) => b.id === blockId) ?? null) : null
+  const [lastInstance, setLastInstance] = useState<BlockInstance | null>(null)
+  if (instance && instance !== lastInstance) {
+    setLastInstance(instance)
+  }
+  const displayInstance = instance ?? (lastInstance?.id === blockId ? lastInstance : null)
 
-  if (!blockId || !instance) return null
+  if (!blockId || !displayInstance) return null
 
   const incoming = edges.filter((e) => e.to.blockId === blockId)
   const outgoing = edges.filter((e) => e.from.blockId === blockId)
@@ -34,7 +40,7 @@ export function BlockActionSheet({ open, label, blockId, onClose }: BlockActionS
   }
 
   const handleBypass = () => {
-    useGraphStore.getState().setBlockBypass(blockId, !instance.bypass)
+    useGraphStore.getState().setBlockBypass(blockId, !displayInstance.bypass)
     useSelection.getState().clear()
     onClose()
   }
@@ -48,11 +54,11 @@ export function BlockActionSheet({ open, label, blockId, onClose }: BlockActionS
   }
 
   const handleChangeKind = (kind: BlockKind) => {
-    if (kind === instance.kind) {
+    if (kind === displayInstance.kind) {
       toast('Already is ' + BLOCK_KIND_LABELS[kind])
       return
     }
-    const { row, col } = instance
+    const { row, col } = displayInstance
     // Save cables to try to preserve them on the replacement when ports are compatible.
     const savedIncoming = [...incoming]
     const savedOutgoing = [...outgoing]
@@ -60,7 +66,7 @@ export function BlockActionSheet({ open, label, blockId, onClose }: BlockActionS
     const newId = useGraphStore.getState().addBlock(kind, row, col)
     if (newId === null) {
       // Restore old if add failed (e.g. Send/Return 1:1)
-      const restoreId = useGraphStore.getState().addBlock(instance.kind, row, col)
+      const restoreId = useGraphStore.getState().addBlock(displayInstance.kind, row, col)
       if (restoreId) {
         // Try to restore its previous cables best-effort.
         for (const e of savedIncoming) {
@@ -121,7 +127,7 @@ export function BlockActionSheet({ open, label, blockId, onClose }: BlockActionS
               <span className={`label ${styles.groupLabel}`}>{group}</span>
               <div className={styles.options}>
                 {BLOCK_OPTIONS.filter((o) => o.group === group).map((option) => {
-                  const isCurrent = option.kind === instance.kind
+                  const isCurrent = option.kind === displayInstance.kind
                   return (
                     <BlockChip
                       key={option.kind}
@@ -233,7 +239,7 @@ export function BlockActionSheet({ open, label, blockId, onClose }: BlockActionS
               />
             )}
             <HardwareButton
-              label={instance.bypass ? 'ENABLE BLOCK' : 'BYPASS BLOCK'}
+              label={displayInstance.bypass ? 'ENABLE BLOCK' : 'BYPASS BLOCK'}
               onClick={handleBypass}
               fullWidth
             />

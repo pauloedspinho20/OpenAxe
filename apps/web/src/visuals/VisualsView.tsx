@@ -86,7 +86,8 @@ export function VisualsView({
   const [displayFps, setDisplayFps] = useState<number | null>(null)
   const [backend, setBackend] = useState<string | null>(null)
   const isMobile = useIsMobile()
-  const [mobileControlsOpen, setMobileControlsOpen] = useState(false)
+  const [mobileSheet, setMobileSheet] = useState<'visuals' | 'controls' | null>(null)
+  const [mobileVisualsDetent, setMobileVisualsDetent] = useState<BottomSheetDetent>('half')
   const [mobileDetent, setMobileDetent] = useState<BottomSheetDetent>('half')
   const [fullscreen, setFullscreen] = useState(false)
   const [chromeVisible, setChromeVisible] = useState(true)
@@ -699,17 +700,30 @@ export function VisualsView({
               />
             )}
             {isMobile && !fullscreen && (
-              <HardwareButton
-                label="Controls"
-                size="small"
-                className={styles.stageButton}
-                active={mobileControlsOpen}
-                title={mobileControlsOpen ? 'Hide controls' : 'Show controls'}
-                onClick={() => {
-                  setMobileControlsOpen((v) => !v)
-                  setMobileDetent('half')
-                }}
-              />
+              <>
+                <HardwareButton
+                  label="Visuals"
+                  size="small"
+                  className={styles.stageButton}
+                  active={mobileSheet === 'visuals'}
+                  title={mobileSheet === 'visuals' ? 'Hide visuals' : 'Show visuals'}
+                  onClick={() => {
+                    setMobileSheet((v) => (v === 'visuals' ? null : 'visuals'))
+                    setMobileVisualsDetent('half')
+                  }}
+                />
+                <HardwareButton
+                  label="Controls"
+                  size="small"
+                  className={styles.stageButton}
+                  active={mobileSheet === 'controls'}
+                  title={mobileSheet === 'controls' ? 'Hide controls' : 'Show controls'}
+                  onClick={() => {
+                    setMobileSheet((v) => (v === 'controls' ? null : 'controls'))
+                    setMobileDetent('half')
+                  }}
+                />
+              </>
             )}
             <HardwareButton
               label={
@@ -728,20 +742,6 @@ export function VisualsView({
             />
           </div>
         </div>
-        {isMobile && !fullscreen && !mobileControlsOpen && (
-          <nav className={styles.mobileSceneStrip} aria-label="Visuals">
-            {SCENES.map((s) => (
-              <HardwareButton
-                key={s.id}
-                label={s.name}
-                size="small"
-                ariaCurrent={s.id === def.id ? 'page' : false}
-                title={s.description}
-                onClick={() => store.selectScene(s.id)}
-              />
-            ))}
-          </nav>
-        )}
       </div>
 
       {!isMobile && store.panelOpen && (
@@ -751,18 +751,44 @@ export function VisualsView({
       )}
 
       {isMobile && (
-        <BottomSheet
-          open={active && mobileControlsOpen && !fullscreen}
-          onClose={() => setMobileControlsOpen(false)}
-          title={def.name}
-          ariaLabel={`${def.name} controls`}
-          modal={false}
-          detent={mobileDetent}
-          onDetentChange={setMobileDetent}
-          detents={['peek', 'half', 'full']}
-        >
-          {panelBody}
-        </BottomSheet>
+        <>
+          <BottomSheet
+            open={active && mobileSheet === 'visuals' && !fullscreen}
+            onClose={() => setMobileSheet(null)}
+            title="Visuals"
+            ariaLabel="Visuals"
+            modal={false}
+            detent={mobileVisualsDetent}
+            onDetentChange={setMobileVisualsDetent}
+            detents={['peek', 'half', 'full']}
+          >
+            <nav className={styles.mobileSceneList} aria-label="Visuals">
+              {SCENES.map((s) => (
+                <HardwareButton
+                  key={s.id}
+                  label={s.name}
+                  fullWidth
+                  active={s.id === def.id}
+                  ariaCurrent={s.id === def.id ? 'page' : false}
+                  title={s.description}
+                  onClick={() => store.selectScene(s.id)}
+                />
+              ))}
+            </nav>
+          </BottomSheet>
+          <BottomSheet
+            open={active && mobileSheet === 'controls' && !fullscreen}
+            onClose={() => setMobileSheet(null)}
+            title={def.name}
+            ariaLabel={`${def.name} controls`}
+            modal={false}
+            detent={mobileDetent}
+            onDetentChange={setMobileDetent}
+            detents={['peek', 'half', 'full']}
+          >
+            {panelBody}
+          </BottomSheet>
+        </>
       )}
     </div>
   )

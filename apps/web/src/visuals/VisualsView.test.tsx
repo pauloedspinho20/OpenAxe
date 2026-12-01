@@ -83,7 +83,7 @@ describe('VisualsView', () => {
     }
   })
 
-  it('uses floating scene strip and docked controls BottomSheet on mobile', async () => {
+  it('uses docked Visuals and Controls BottomSheets on mobile', async () => {
     stubMatchMedia(true)
     const first = SCENES[0]!
     const second = SCENES[1]!
@@ -97,16 +97,23 @@ describe('VisualsView', () => {
     expect(screen.queryByRole('button', { name: 'List' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Panel' })).not.toBeInTheDocument()
     expect(screen.queryByRole('complementary')).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'Visuals' })).not.toBeInTheDocument()
     expect(screen.queryByRole('dialog', { name: `${first.name} controls` })).not.toBeInTheDocument()
+    expect(screen.queryByRole('navigation', { name: 'Visuals' })).not.toBeInTheDocument()
 
+    fireEvent.click(screen.getByRole('button', { name: 'Visuals' }))
+    const visualsSheet = screen.getByRole('dialog', { name: 'Visuals' })
+    expect(visualsSheet).toBeInTheDocument()
     const nav = screen.getByRole('navigation', { name: 'Visuals' })
-    expect(nav).toBeInTheDocument()
+    expect(visualsSheet).toContainElement(nav)
+
     fireEvent.click(screen.getByRole('button', { name: second.name }))
     expect(useVisualsStore.getState().sceneId).toBe(second.id)
 
     fireEvent.click(screen.getByRole('button', { name: 'Controls' }))
-    const sheet = screen.getByRole('dialog', { name: `${second.name} controls` })
-    expect(sheet).toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'Visuals' })).not.toBeInTheDocument()
+    const controlsSheet = screen.getByRole('dialog', { name: `${second.name} controls` })
+    expect(controlsSheet).toBeInTheDocument()
     expect(screen.getByText('Reset scene params')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Close' }))

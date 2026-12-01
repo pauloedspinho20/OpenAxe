@@ -342,7 +342,7 @@ function App() {
                 return {
                   value: view.id,
                   label: view.label,
-                  icon: <ViewIcon size={15} />,
+                  icon: <ViewIcon size={18} />,
                   title: view.title,
                 }
               })}
@@ -390,14 +390,14 @@ function App() {
             <div className={styles.headerGroup}>
               <HardwareButton
                 label="Settings"
-                icon={<SettingsIcon size={16} />}
+                icon={<SettingsIcon size={18} />}
                 iconOnly
                 onClick={openSettings}
                 title="Open app settings"
               />
               <HardwareButton
                 label="MIDI"
-                icon={<MidiIcon size={16} />}
+                icon={<MidiIcon size={20} />}
                 iconOnly
                 active={midiConnected}
                 onClick={openMidiManager}
@@ -409,7 +409,7 @@ function App() {
               {isReady && !isPluginShell && (
                 <HardwareButton
                   label="Power off"
-                  icon={<PowerIcon size={16} />}
+                  icon={<PowerIcon size={18} />}
                   iconOnly
                   active
                   onClick={() => void engine.powerOff()}

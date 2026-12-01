@@ -70,6 +70,11 @@ export function SceneBar({ rig }: SceneBarProps) {
   const wasPresetManagerOpen = useRef(false)
   const isMobile = useIsMobile()
   const [mobileSlotMenu, setMobileSlotMenu] = useState<number | null>(null)
+  const [lastMobileSlotMenu, setLastMobileSlotMenu] = useState<number | null>(null)
+  if (mobileSlotMenu !== null && mobileSlotMenu !== lastMobileSlotMenu) {
+    setLastMobileSlotMenu(mobileSlotMenu)
+  }
+  const displaySlotMenu = mobileSlotMenu ?? lastMobileSlotMenu
   const [mobileRenameSlot, setMobileRenameSlot] = useState<number | null>(null)
   const slotPressTimer = useRef<number | null>(null)
   const slotLongPressed = useRef(false)
@@ -236,7 +241,7 @@ export function SceneBar({ rig }: SceneBarProps) {
         ? 'Save changes to the current preset'
         : 'No changes to save'
 
-  const menuSlotBank = mobileSlotMenu !== null ? scene.slots[mobileSlotMenu] : null
+  const menuSlotBank = displaySlotMenu !== null ? scene.slots[displaySlotMenu] : null
   const menuPresetId = menuSlotBank != null ? (bankSlots[menuSlotBank] ?? null) : null
   const menuSlotName = menuPresetId ? (names.get(menuPresetId) ?? '…') : null
 
@@ -451,16 +456,16 @@ export function SceneBar({ rig }: SceneBarProps) {
         open={isMobile && mobileSlotMenu !== null}
         onClose={() => setMobileSlotMenu(null)}
         title={
-          mobileSlotMenu !== null ? `Slot ${mobileSlotMenu + 1} — ${menuSlotName ?? 'Empty'}` : ''
+          displaySlotMenu !== null ? `Slot ${displaySlotMenu + 1} — ${menuSlotName ?? 'Empty'}` : ''
         }
       >
-        {mobileSlotMenu !== null && (
+        {displaySlotMenu !== null && (
           <div className={styles.sheetActions}>
             <HardwareButton
               label="Pick preset…"
               fullWidth
               onClick={() => {
-                const target = mobileSlotMenu
+                const target = displaySlotMenu
                 setMobileSlotMenu(null)
                 guardUnsaved(() => openPicker({ scene: activeScene, slot: target }))
               }}
@@ -470,7 +475,7 @@ export function SceneBar({ rig }: SceneBarProps) {
               fullWidth
               disabled={!menuPresetId}
               onClick={() => {
-                const target = mobileSlotMenu
+                const target = displaySlotMenu
                 setMobileSlotMenu(null)
                 startRename(target)
                 setMobileRenameSlot(target)
@@ -482,7 +487,7 @@ export function SceneBar({ rig }: SceneBarProps) {
               fullWidth
               disabled={!menuPresetId}
               onClick={() => {
-                const target = mobileSlotMenu
+                const target = displaySlotMenu
                 setMobileSlotMenu(null)
                 handleClear(target)
               }}

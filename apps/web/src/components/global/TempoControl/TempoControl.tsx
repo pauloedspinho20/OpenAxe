@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Fader, HardwareButton, Stepper } from '@openaxe/ui'
+import { Fader, HardwareButton, MetronomeIcon, Stepper } from '@openaxe/ui'
 import { MAX_BPM, MIN_BPM, useTempoStore } from '../../../state/tempoStore'
 import styles from './TempoControl.module.css'
 
@@ -86,6 +86,8 @@ export function TempoControl() {
       />
       <HardwareButton
         label="Metro"
+        icon={<MetronomeIcon size={20} />}
+        iconOnly
         size="small"
         active={metronomeOn}
         title={metronomeOn ? 'Stop metronome' : 'Start metronome'}

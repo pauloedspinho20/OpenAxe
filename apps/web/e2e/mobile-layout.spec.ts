@@ -338,7 +338,7 @@ test('Phase 5 LEARN view library, new song creation, and TabWorkspace fit cleanl
   await expect(shortcutsDialog).not.toBeVisible()
 })
 
-test('Phase 6 VISUALS view uses full-bleed mobile stage, scene strip, and docked controls sheet (375x812)', async ({
+test('Phase 6 VISUALS view uses full-bleed mobile stage, docked visuals sheet, and docked controls sheet (375x812)', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 375, height: 812 })
@@ -364,15 +364,19 @@ test('Phase 6 VISUALS view uses full-bleed mobile stage, scene strip, and docked
   expect(canvasBox!.width).toBeGreaterThanOrEqual(370)
   expect(canvasBox!.height).toBeGreaterThanOrEqual(500)
 
-  // Floating horizontal scene strip switches scenes
-  const sceneNav = page.getByRole('navigation', { name: 'Visuals' })
-  await expect(sceneNav).toBeVisible()
+  // Visuals trigger opens the docked visuals BottomSheet and switches scenes
+  await page.locator('main').getByRole('button', { name: 'Visuals', exact: true }).click()
+  const visualsSheet = page.getByRole('dialog', { name: 'Visuals' })
+  await expect(visualsSheet).toBeVisible()
+  await assertZeroOverflow()
+  const sceneNav = visualsSheet.getByRole('navigation', { name: 'Visuals' })
   const secondSceneBtn = sceneNav.locator('button').nth(1)
   await secondSceneBtn.click()
   await expect(secondSceneBtn).toHaveAttribute('aria-current', 'page')
 
-  // Controls trigger opens the docked BottomSheet without overflowing
+  // Controls trigger swaps cleanly to the docked controls BottomSheet without overflowing
   await page.getByRole('button', { name: 'Controls' }).click()
+  await expect(visualsSheet).not.toBeVisible()
   const controlsSheet = page.getByRole('dialog', { name: /controls$/ })
   await expect(controlsSheet).toBeVisible()
   await expect(controlsSheet.getByRole('button', { name: 'Reset scene params' })).toBeVisible()
@@ -380,4 +384,70 @@ test('Phase 6 VISUALS view uses full-bleed mobile stage, scene strip, and docked
 
   await controlsSheet.getByRole('button', { name: 'Close' }).click()
   await expect(controlsSheet).not.toBeVisible()
+})
+
+test('mobile BottomSheet and Dialog sheet animate in and out cleanly (375x812)', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 })
+  await powerOn(page)
+
+  // 1. BottomSheet (Tools & settings): verify entry + exit transitions and clean unmount
+  await page.getByRole('button', { name: 'Tools & settings' }).click()
+  const toolsDialog = page.getByRole('dialog', { name: 'Tools & settings' })
+  await expect(toolsDialog).toBeVisible()
+
+  const toolsEntry = await toolsDialog.evaluate((el) => {
+    const style = getComputedStyle(el)
+    return {
+      hasTransition: style.transitionDuration !== '0s',
+      activeAnimations: el.getAnimations().length + (el.parentElement?.getAnimations().length ?? 0),
+    }
+  })
+  expect(toolsEntry.hasTransition).toBe(true)
+
+  // Wait for entry transition to settle before triggering close
+  await toolsDialog.evaluate(async (el) => {
+    const anims = [...el.getAnimations(), ...(el.parentElement?.getAnimations() ?? [])]
+    await Promise.allSettled(anims.map((a) => a.finished))
+  })
+
+  await toolsDialog.getByRole('button', { name: 'Close' }).click()
+  const toolsExit = await page.evaluate(() => {
+    const host = document.querySelector('[data-closing="true"]')
+    const sheet = host?.querySelector('[role="dialog"]')
+    return {
+      hasClosingAttr: host !== null,
+      activeAnimations: (host?.getAnimations().length ?? 0) + (sheet?.getAnimations().length ?? 0),
+    }
+  })
+  expect(toolsExit.hasClosingAttr).toBe(true)
+  expect(toolsExit.activeAnimations).toBeGreaterThan(0)
+  await expect(page.getByRole('dialog', { name: 'Tools & settings' })).toHaveCount(0)
+
+  // 2. Dialog mobilePresentation="sheet" (Tuner): verify entry + exit transitions and clean unmount
+  const toolbar = page.getByRole('toolbar', { name: 'Pedalboard actions' })
+  await toolbar.getByRole('button', { name: 'Tuner' }).click()
+  const tunerDialog = page.getByRole('dialog', { name: 'Tuner' })
+  await expect(tunerDialog).toBeVisible()
+
+  await tunerDialog.evaluate(async (el) => {
+    const panel = el.firstElementChild
+    const anims = [...el.getAnimations(), ...(panel?.getAnimations() ?? [])]
+    await Promise.allSettled(anims.map((a) => a.finished))
+  })
+
+  await tunerDialog.getByRole('button', { name: 'Close' }).click()
+  const tunerExit = await page.evaluate(() => {
+    const overlay = document.querySelector('[data-closing="true"]')
+    const panel = overlay?.firstElementChild
+    return {
+      hasClosingAttr: overlay !== null,
+      activeAnimations:
+        (overlay?.getAnimations().length ?? 0) + (panel?.getAnimations().length ?? 0),
+    }
+  })
+  expect(tunerExit.hasClosingAttr).toBe(true)
+  expect(tunerExit.activeAnimations).toBeGreaterThan(0)
+  await expect(page.getByRole('dialog', { name: 'Tuner' })).toHaveCount(0)
 })

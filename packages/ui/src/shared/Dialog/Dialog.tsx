@@ -2,6 +2,7 @@ import { useEffect, type CSSProperties, type ReactNode } from 'react'
 import styles from './Dialog.module.css'
 import { HardwareButton } from '../../primitives'
 import { CloseIcon } from '../../icons/GeneraIcons'
+import { useAnimatedPresence } from '../useAnimatedPresence'
 
 export type DialogMobilePresentation = 'centered' | 'sheet' | 'fullscreen'
 
@@ -38,6 +39,8 @@ export function Dialog({
   fullScreenMobile = false,
   mobilePresentation,
 }: DialogProps) {
+  const { hostRef, panelRef, rendered, closing } = useAnimatedPresence(open)
+
   useEffect(() => {
     if (!open || closeDisabled) return
     const onKeyDown = (e: KeyboardEvent) => {
@@ -52,7 +55,7 @@ export function Dialog({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [open, closeDisabled, onClose])
 
-  if (!open) return null
+  if (!rendered) return null
 
   const presentation: DialogMobilePresentation =
     mobilePresentation ?? (fullScreenMobile ? 'fullscreen' : 'centered')
@@ -65,6 +68,7 @@ export function Dialog({
 
   return (
     <div
+      ref={hostRef}
       className={[
         styles.overlay,
         presentation === 'fullscreen' ? styles.overlayFullMobile : '',
@@ -73,11 +77,14 @@ export function Dialog({
         .filter(Boolean)
         .join(' ')}
       style={style}
-      onClick={closeDisabled ? undefined : onClose}
+      data-closing={closing ? 'true' : undefined}
+      aria-hidden={closing || undefined}
+      onClick={closeDisabled || closing ? undefined : onClose}
       role="dialog"
       aria-label={ariaLabel ?? title}
     >
       <div
+        ref={panelRef}
         className={[
           styles.dialog,
           presentation === 'fullscreen' ? styles.dialogFullMobile : '',
@@ -95,8 +102,8 @@ export function Dialog({
           <HardwareButton
             size="small"
             icon={<CloseIcon size={12} />}
-            onClick={onClose}
-            disabled={closeDisabled}
+            onClick={closing ? undefined : onClose}
+            disabled={closeDisabled || closing}
             ariaLabel="Close"
             label="Close"
             iconOnly

@@ -1,10 +1,16 @@
-import { fireEvent, render, screen } from '@testing-library/react'
-import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { BottomSheet } from './BottomSheet'
+
+const originalGetAnimations = Element.prototype.getAnimations
 
 beforeAll(() => {
   Element.prototype.setPointerCapture = vi.fn()
   Element.prototype.releasePointerCapture = vi.fn()
+})
+
+afterEach(() => {
+  Element.prototype.getAnimations = originalGetAnimations
 })
 
 describe('BottomSheet', () => {
@@ -135,5 +141,85 @@ describe('BottomSheet', () => {
 
     fireEvent.click(closeBtn)
     expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('stays mounted with data-closing while exit animations run, ignores repeat close, and unmounts on settle', async () => {
+    let resolveExit!: () => void
+    const exitPromise = new Promise<void>((resolve) => {
+      resolveExit = resolve
+    })
+    Element.prototype.getAnimations = vi.fn(() => [
+      { finished: exitPromise } as unknown as Animation,
+    ])
+
+    const onClose = vi.fn()
+    const { rerender } = render(
+      <BottomSheet open onClose={onClose} title="Tools">
+        <p>Body</p>
+      </BottomSheet>,
+    )
+
+    rerender(
+      <BottomSheet open={false} onClose={onClose} title="Tools">
+        <p>Body</p>
+      </BottomSheet>,
+    )
+
+    const backdrop = screen.getByRole('presentation', { hidden: true })
+    expect(backdrop).toHaveAttribute('data-closing', 'true')
+    expect(backdrop).toHaveAttribute('aria-hidden', 'true')
+
+    fireEvent.click(backdrop)
+    fireEvent.click(screen.getByRole('button', { name: 'Close', hidden: true }))
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(onClose).not.toHaveBeenCalled()
+
+    await act(async () => {
+      resolveExit()
+      await exitPromise
+    })
+
+    expect(screen.queryByRole('presentation', { hidden: true })).not.toBeInTheDocument()
+  })
+
+  it('cancels exit and clears data-closing if reopened mid-animation', async () => {
+    let resolveExit!: () => void
+    const exitPromise = new Promise<void>((resolve) => {
+      resolveExit = resolve
+    })
+    Element.prototype.getAnimations = vi.fn(() => [
+      { finished: exitPromise } as unknown as Animation,
+    ])
+
+    const onClose = vi.fn()
+    const { rerender } = render(
+      <BottomSheet open onClose={onClose} title="Tools">
+        <p>Body</p>
+      </BottomSheet>,
+    )
+
+    rerender(
+      <BottomSheet open={false} onClose={onClose} title="Tools">
+        <p>Body</p>
+      </BottomSheet>,
+    )
+    expect(screen.getByRole('presentation', { hidden: true })).toHaveAttribute(
+      'data-closing',
+      'true',
+    )
+
+    rerender(
+      <BottomSheet open onClose={onClose} title="Tools">
+        <p>Body</p>
+      </BottomSheet>,
+    )
+    expect(screen.getByRole('presentation')).not.toHaveAttribute('data-closing')
+
+    await act(async () => {
+      resolveExit()
+      await exitPromise
+    })
+
+    expect(screen.getByRole('dialog', { name: 'Tools' })).toBeInTheDocument()
   })
 })

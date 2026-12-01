@@ -1,6 +1,12 @@
-import { fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Dialog } from './Dialog'
+
+const originalGetAnimations = Element.prototype.getAnimations
+
+afterEach(() => {
+  Element.prototype.getAnimations = originalGetAnimations
+})
 
 describe('Dialog', () => {
   it('closes on Escape and backdrop click unless closeDisabled is set', () => {
@@ -51,5 +57,83 @@ describe('Dialog', () => {
     expect(fullOverlay.className).toMatch(/overlayFullMobile/)
     expect(fullOverlay.firstElementChild?.className).toMatch(/dialogFullMobile/)
     expect(document.body.style.overflow).toBe('')
+  })
+
+  it('stays mounted with data-closing during sheet exit and unmounts when finished', async () => {
+    let resolveExit!: () => void
+    const exitPromise = new Promise<void>((resolve) => {
+      resolveExit = resolve
+    })
+    Element.prototype.getAnimations = vi.fn(() => [
+      { finished: exitPromise } as unknown as Animation,
+    ])
+
+    const onClose = vi.fn()
+    const { rerender } = render(
+      <Dialog open onClose={onClose} title="Sheet" mobilePresentation="sheet">
+        <p>Sheet body</p>
+      </Dialog>,
+    )
+
+    rerender(
+      <Dialog open={false} onClose={onClose} title="Sheet" mobilePresentation="sheet">
+        <p>Sheet body</p>
+      </Dialog>,
+    )
+
+    const overlay = screen.getByRole('dialog', { hidden: true })
+    expect(overlay).toHaveAttribute('aria-label', 'Sheet')
+    expect(overlay).toHaveAttribute('data-closing', 'true')
+    expect(overlay).toHaveAttribute('aria-hidden', 'true')
+
+    fireEvent.click(overlay)
+    fireEvent.click(screen.getByRole('button', { hidden: true }))
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(onClose).not.toHaveBeenCalled()
+
+    await act(async () => {
+      resolveExit()
+      await exitPromise
+    })
+
+    expect(screen.queryByRole('dialog', { hidden: true })).not.toBeInTheDocument()
+  })
+
+  it('clears data-closing and stays open if reopened mid-exit', async () => {
+    let resolveExit!: () => void
+    const exitPromise = new Promise<void>((resolve) => {
+      resolveExit = resolve
+    })
+    Element.prototype.getAnimations = vi.fn(() => [
+      { finished: exitPromise } as unknown as Animation,
+    ])
+
+    const onClose = vi.fn()
+    const { rerender } = render(
+      <Dialog open onClose={onClose} title="Sheet" mobilePresentation="sheet">
+        <p>Sheet body</p>
+      </Dialog>,
+    )
+
+    rerender(
+      <Dialog open={false} onClose={onClose} title="Sheet" mobilePresentation="sheet">
+        <p>Sheet body</p>
+      </Dialog>,
+    )
+    expect(screen.getByRole('dialog', { hidden: true })).toHaveAttribute('data-closing', 'true')
+
+    rerender(
+      <Dialog open onClose={onClose} title="Sheet" mobilePresentation="sheet">
+        <p>Sheet body</p>
+      </Dialog>,
+    )
+    expect(screen.getByRole('dialog', { name: 'Sheet' })).not.toHaveAttribute('data-closing')
+
+    await act(async () => {
+      resolveExit()
+      await exitPromise
+    })
+
+    expect(screen.getByRole('dialog', { name: 'Sheet' })).toBeInTheDocument()
   })
 })

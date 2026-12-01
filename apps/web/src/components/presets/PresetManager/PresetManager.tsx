@@ -47,6 +47,11 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
   const [savingSlot, setSavingSlot] = useState<number | null>(null)
   const [saveName, setSaveName] = useState('')
   const [confirm, setConfirm] = useState<ConfirmState | null>(null)
+  const [lastConfirm, setLastConfirm] = useState<ConfirmState | null>(null)
+  if (confirm !== null && confirm !== lastConfirm) {
+    setLastConfirm(confirm)
+  }
+  const displayConfirm = confirm ?? lastConfirm
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [missingAssetsNote, setMissingAssetsNote] = useState<string | null>(null)
@@ -56,6 +61,14 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
     slot: number | null
     preset: Preset
   } | null>(null)
+  const [lastActionSheet, setLastActionSheet] = useState<{
+    slot: number | null
+    preset: Preset
+  } | null>(null)
+  if (actionSheetTarget !== null && actionSheetTarget !== lastActionSheet) {
+    setLastActionSheet(actionSheetTarget)
+  }
+  const displayActionSheet = actionSheetTarget ?? lastActionSheet
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const refresh = async () => {
@@ -657,11 +670,11 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
         </div>
       </Dialog>
 
-      {actionSheetTarget && (
+      {displayActionSheet && (
         <BottomSheet
-          open={true}
+          open={actionSheetTarget !== null}
           onClose={() => setActionSheetTarget(null)}
-          title={actionSheetTarget.preset.name}
+          title={displayActionSheet.preset.name}
           zIndex={350}
         >
           <div className={styles.sheetActions}>
@@ -670,40 +683,40 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
               fullWidth
               disabled={busy}
               onClick={() => {
-                const targetPreset = actionSheetTarget.preset
+                const targetPreset = displayActionSheet.preset
                 setActionSheetTarget(null)
                 void handleLoad(targetPreset)
               }}
             />
-            {actionSheetTarget.slot !== null && rig && (
+            {displayActionSheet.slot !== null && rig && (
               <HardwareButton
                 label="Overwrite with current rig"
                 fullWidth
                 disabled={busy}
                 onClick={() => {
-                  const slot = actionSheetTarget.slot!
+                  const slot = displayActionSheet.slot!
                   setActionSheetTarget(null)
                   startSave(slot)
                 }}
               />
             )}
-            {actionSheetTarget.slot !== null && (
+            {displayActionSheet.slot !== null && (
               <HardwareButton
                 label="Rename"
                 fullWidth
                 onClick={() => {
-                  const slot = actionSheetTarget.slot!
+                  const slot = displayActionSheet.slot!
                   setActionSheetTarget(null)
                   startRename(slot)
                 }}
               />
             )}
-            {actionSheetTarget.slot === null && (
+            {displayActionSheet.slot === null && (
               <HardwareButton
                 label="Place in bank"
                 fullWidth
                 onClick={() => {
-                  const preset = actionSheetTarget.preset
+                  const preset = displayActionSheet.preset
                   setActionSheetTarget(null)
                   handlePlace(preset)
                 }}
@@ -711,12 +724,12 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
             )}
             <HardwareButton
               label={
-                actionSheetTarget.preset.favorite ? 'Remove from favorites' : 'Add to favorites'
+                displayActionSheet.preset.favorite ? 'Remove from favorites' : 'Add to favorites'
               }
-              active={!!actionSheetTarget.preset.favorite}
+              active={!!displayActionSheet.preset.favorite}
               fullWidth
               onClick={() => {
-                const preset = actionSheetTarget.preset
+                const preset = displayActionSheet.preset
                 setActionSheetTarget(null)
                 void handleToggleFavorite(preset)
               }}
@@ -725,7 +738,7 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
               label="Export JSON"
               fullWidth
               onClick={() => {
-                const preset = actionSheetTarget.preset
+                const preset = displayActionSheet.preset
                 setActionSheetTarget(null)
                 downloadPresetAsFile(preset)
               }}
@@ -736,7 +749,7 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
               fullWidth
               disabled={busy}
               onClick={() => {
-                const { slot, preset } = actionSheetTarget
+                const { slot, preset } = displayActionSheet
                 setActionSheetTarget(null)
                 requestDelete(slot, preset.id, preset.name)
               }}
@@ -745,28 +758,30 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
         </BottomSheet>
       )}
 
-      {confirm && (
+      {displayConfirm && (
         <Dialog
-          open
-          title={confirm.kind === 'delete' ? 'DELETE PRESET' : 'OVERWRITE PRESET'}
+          open={confirm !== null}
+          title={displayConfirm.kind === 'delete' ? 'DELETE PRESET' : 'OVERWRITE PRESET'}
           onClose={() => setConfirm(null)}
           width="min(380px, 90vw)"
           zIndex={400}
           mobilePresentation="sheet"
         >
           <p className={styles.hint}>
-            {confirm.kind === 'delete'
-              ? `Delete "${confirm.name}"` +
-                (confirm.slot != null ? ` from preset slot ${confirm.slot + 1}` : '') +
+            {displayConfirm.kind === 'delete'
+              ? `Delete "${displayConfirm.name}"` +
+                (displayConfirm.slot != null
+                  ? ` from preset slot ${displayConfirm.slot + 1}`
+                  : '') +
                 '? This cannot be undone.'
-              : `Preset slot ${confirm.slot + 1} already holds "${confirm.name}". Replace it with the current rig?`}
+              : `Preset slot ${displayConfirm.slot + 1} already holds "${displayConfirm.name}". Replace it with the current rig?`}
           </p>
           <div className={styles.confirmRow}>
             <OutlineButton onClick={() => setConfirm(null)} disabled={busy}>
               Cancel
             </OutlineButton>
             <HardwareButton
-              label={confirm.kind === 'delete' ? 'Delete' : 'Overwrite'}
+              label={displayConfirm.kind === 'delete' ? 'Delete' : 'Overwrite'}
               variant="danger"
               onClick={() => void handleConfirm()}
               disabled={busy}

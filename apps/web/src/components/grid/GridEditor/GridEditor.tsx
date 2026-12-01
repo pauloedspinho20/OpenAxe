@@ -280,6 +280,20 @@ export function GridEditor({
   const actionSheetBlock = actionSheetBlockId
     ? blocks.find((b) => b.id === actionSheetBlockId)
     : null
+  const [lastActionSheet, setLastActionSheet] = useState<{ id: string; label: string } | null>(null)
+  if (
+    actionSheetBlock &&
+    (lastActionSheet?.id !== actionSheetBlock.id ||
+      lastActionSheet.label !== BLOCK_KIND_LABELS[actionSheetBlock.kind])
+  ) {
+    setLastActionSheet({
+      id: actionSheetBlock.id,
+      label: BLOCK_KIND_LABELS[actionSheetBlock.kind],
+    })
+  }
+  const displayActionSheet = actionSheetBlock
+    ? { id: actionSheetBlock.id, label: BLOCK_KIND_LABELS[actionSheetBlock.kind] }
+    : lastActionSheet
 
   // Clear pending when clicking outside jacks
   const handleWrapClick = (e: React.MouseEvent) => {
@@ -478,25 +492,24 @@ export function GridEditor({
         </div>
       </div>
 
-      {addMenuCell && (
-        <AddBlockMenu
-          open={!!addMenuCell}
-          onPick={(kind: BlockKind) => {
-            const id = useGraphStore.getState().addBlock(kind, addMenuCell.row, addMenuCell.col)
-            if (id === null) {
-              toast.warning(`${BLOCK_KIND_LABELS[kind]} is already on the grid`, {
-                description: 'Send/Return blocks are strictly 1:1.',
-              })
-              setAddMenuCell(null)
-              return
-            }
-            openCatalogForNewBlock(id, kind)
-            if (isMobile) setInspectorOpen(true)
+      <AddBlockMenu
+        open={!!addMenuCell}
+        onPick={(kind: BlockKind) => {
+          if (!addMenuCell) return
+          const id = useGraphStore.getState().addBlock(kind, addMenuCell.row, addMenuCell.col)
+          if (id === null) {
+            toast.warning(`${BLOCK_KIND_LABELS[kind]} is already on the grid`, {
+              description: 'Send/Return blocks are strictly 1:1.',
+            })
             setAddMenuCell(null)
-          }}
-          onClose={() => setAddMenuCell(null)}
-        />
-      )}
+            return
+          }
+          openCatalogForNewBlock(id, kind)
+          if (isMobile) setInspectorOpen(true)
+          setAddMenuCell(null)
+        }}
+        onClose={() => setAddMenuCell(null)}
+      />
 
       {!isMobile && <BlockPalette tunerAnalyser={tunerAnalyser} onDragChange={setPaletteDrag} />}
 
@@ -509,11 +522,11 @@ export function GridEditor({
         />
       )}
 
-      {actionSheetBlock && (
+      {displayActionSheet && (
         <BlockActionSheet
           open={!!actionSheetBlock}
-          label={BLOCK_KIND_LABELS[actionSheetBlock.kind]}
-          blockId={actionSheetBlockId}
+          label={displayActionSheet.label}
+          blockId={displayActionSheet.id}
           onClose={() => setActionSheetBlockId(null)}
         />
       )}

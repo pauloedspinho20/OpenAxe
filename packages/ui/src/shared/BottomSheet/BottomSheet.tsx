@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { CloseIcon } from '../../icons/GeneraIcons'
 import { HardwareButton } from '../../primitives/HardwareButton/HardwareButton'
+import { useAnimatedPresence } from '../useAnimatedPresence'
 import styles from './BottomSheet.module.css'
 
 export type BottomSheetDetent = 'peek' | 'half' | 'full'
@@ -50,6 +51,7 @@ export function BottomSheet({
   const dragRef = useRef<{ startY: number; startTime: number } | null>(null)
   const [dragOffsetY, setDragOffsetY] = useState(0)
   const [dragging, setDragging] = useState(false)
+  const { hostRef, panelRef, rendered, closing } = useAnimatedPresence(open)
 
   useEffect(() => {
     if (!open || closeDisabled) return
@@ -65,7 +67,7 @@ export function BottomSheet({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [open, closeDisabled, onClose])
 
-  if (!open) return null
+  if (!rendered) return null
 
   const sortedDetents =
     detents && detents.length > 0
@@ -73,6 +75,7 @@ export function BottomSheet({
       : null
 
   const handlePointerDown = (e: React.PointerEvent<HTMLElement>) => {
+    if (closing) return
     const isHandle = e.currentTarget.dataset.testid === 'bottom-sheet-handle'
     if (
       !isHandle &&
@@ -159,10 +162,12 @@ export function BottomSheet({
     .join(' ')
 
   const hostStyle = zIndex ? ({ '--sheet-z': zIndex } as CSSProperties) : undefined
-  const sheetStyle = dragOffsetY !== 0 ? { transform: `translateY(${dragOffsetY}px)` } : undefined
+  const sheetStyle: CSSProperties | undefined =
+    dragOffsetY !== 0 ? { translate: `0 ${dragOffsetY}px` } : undefined
 
   const sheetNode = (
     <div
+      ref={panelRef}
       className={sheetCls}
       style={sheetStyle}
       role="dialog"
@@ -195,8 +200,8 @@ export function BottomSheet({
         <HardwareButton
           size="small"
           icon={<CloseIcon size={12} />}
-          onClick={onClose}
-          disabled={closeDisabled}
+          onClick={closing ? undefined : onClose}
+          disabled={closeDisabled || closing}
           ariaLabel="Close"
           label="Close"
           iconOnly
@@ -209,7 +214,13 @@ export function BottomSheet({
 
   if (!modal) {
     return (
-      <div className={styles.dockedHost} style={hostStyle}>
+      <div
+        ref={hostRef}
+        className={styles.dockedHost}
+        style={hostStyle}
+        data-closing={closing ? 'true' : undefined}
+        aria-hidden={closing || undefined}
+      >
         {sheetNode}
       </div>
     )
@@ -217,9 +228,12 @@ export function BottomSheet({
 
   return (
     <div
+      ref={hostRef}
       className={styles.backdrop}
       style={hostStyle}
-      onClick={closeDisabled ? undefined : onClose}
+      data-closing={closing ? 'true' : undefined}
+      aria-hidden={closing || undefined}
+      onClick={closeDisabled || closing ? undefined : onClose}
       role="presentation"
     >
       {sheetNode}

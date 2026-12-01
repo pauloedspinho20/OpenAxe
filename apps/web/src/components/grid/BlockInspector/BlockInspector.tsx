@@ -122,10 +122,6 @@ export function BlockInspector({
     )
   }
 
-  if (isMobile && !mobileOpen) {
-    return null
-  }
-
   const block = rig?.getBlock(instance.id) ?? null
   const blockId = instance.id
   const bypassed = instance.bypass ?? false
@@ -244,7 +240,7 @@ export function BlockInspector({
     return (
       <>
         <BottomSheet
-          open
+          open={mobileOpen}
           modal={false}
           detent={detent}
           detents={['peek', 'half', 'full']}
