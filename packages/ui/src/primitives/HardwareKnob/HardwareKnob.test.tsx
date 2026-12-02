@@ -28,24 +28,26 @@ describe('HardwareKnob', () => {
     expect(slider).toHaveAttribute('aria-valuenow', '0')
     expect(slider).toHaveAttribute('tabindex', '0')
     expect(container.querySelector('img')).toBeNull()
+    expect(container.querySelector('filter')).toBeNull()
 
-    const clipPath = container.querySelector('clipPath path')
-    const pointerLayer = Array.from(slider.children).find((el) =>
-      (el as HTMLElement).style.transform.includes('rotate'),
-    ) as HTMLElement
-    expect(clipPath).toHaveAttribute('transform', 'rotate(-135 64 64)')
+    const skirtLayer = screen.getByTestId('hardware-knob-skirt')
+    const pointerLayer = Array.from(slider.children)
+      .filter((el) => (el as HTMLElement).style.transform.includes('rotate'))
+      .at(-1) as HTMLElement
+    expect(skirtLayer.style.transform).toBe('rotate(-135deg)')
     expect(pointerLayer.style.transform).toBe('rotate(-135deg)')
 
     rerender(<HardwareKnob label="Drive" value={0.5} min={0} max={1} onChange={() => {}} />)
-    expect(clipPath).toHaveAttribute('transform', 'rotate(0 64 64)')
+    expect(skirtLayer.style.transform).toBe('rotate(0deg)')
     expect(pointerLayer.style.transform).toBe('rotate(0deg)')
 
     rerender(<HardwareKnob label="Drive" value={1} min={0} max={1} onChange={() => {}} />)
-    expect(clipPath).toHaveAttribute('transform', 'rotate(135 64 64)')
+    expect(skirtLayer.style.transform).toBe('rotate(135deg)')
     expect(pointerLayer.style.transform).toBe('rotate(135deg)')
 
     // Out-of-range value clamps to +135deg
     rerender(<HardwareKnob label="Drive" value={2.5} min={0} max={1} onChange={() => {}} />)
+    expect(skirtLayer.style.transform).toBe('rotate(135deg)')
     expect(pointerLayer.style.transform).toBe('rotate(135deg)')
   })
 
@@ -56,14 +58,14 @@ describe('HardwareKnob', () => {
     const slider = screen.getByRole('slider', { name: 'Gain' })
     expect(slider.style.width).toBe(`${HARDWARE_KNOB_SIZES.small}px`)
     expect(slider.style.height).toBe(`${HARDWARE_KNOB_SIZES.small}px`)
-    const defaultPathD = container.querySelector('clipPath path')?.getAttribute('d')
+    const defaultPathD = container.querySelector('svg path')?.getAttribute('d')
 
     rerender(
       <HardwareKnob label="Gain" value={0.5} size="big" variant="dark" onChange={() => {}} />,
     )
     expect(slider.style.width).toBe(`${HARDWARE_KNOB_SIZES.big}px`)
     expect(slider.style.height).toBe(`${HARDWARE_KNOB_SIZES.big}px`)
-    const darkPathD = container.querySelector('clipPath path')?.getAttribute('d')
+    const darkPathD = container.querySelector('svg path')?.getAttribute('d')
     expect(defaultPathD).toBeTruthy()
     expect(darkPathD).toBeTruthy()
     expect(darkPathD).not.toBe(defaultPathD)
@@ -244,5 +246,33 @@ describe('HardwareKnob', () => {
 
     fireEvent.blur(slider)
     expect(slider.getAttribute('class')).not.toMatch(/pointerFocus/)
+  })
+
+  it('deduplicates no-op drag ticks and ignores non-primary mouse buttons', () => {
+    const onChange = vi.fn()
+    render(
+      <HardwareKnob label="Level" value={0.5} min={0} max={1} step={0.1} onChange={onChange} />,
+    )
+    const slider = screen.getByRole('slider', { name: 'Level' })
+
+    // Right-click pointerDown must not initiate a drag
+    fireEvent.pointerDown(slider, { pointerType: 'mouse', button: 2, clientY: 100 })
+    fireEvent.pointerMove(slider, { clientY: 50 })
+    fireEvent.pointerUp(slider)
+    expect(onChange).not.toHaveBeenCalled()
+
+    // Horizontal/sub-step moves and repeated clamped moves do not emit duplicate values
+    fireEvent.pointerDown(slider, { pointerType: 'mouse', button: 0, clientY: 100 })
+    fireEvent.pointerMove(slider, { clientY: 100 })
+    fireEvent.pointerMove(slider, { clientY: 99 })
+    expect(onChange).not.toHaveBeenCalled()
+
+    // Drag past max emits 1 once, not on subsequent pegged moves
+    fireEvent.pointerMove(slider, { clientY: -200 })
+    fireEvent.pointerMove(slider, { clientY: -250 })
+    fireEvent.pointerMove(slider, { clientY: -300 })
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(onChange).toHaveBeenCalledWith(1)
+    fireEvent.pointerUp(slider)
   })
 })

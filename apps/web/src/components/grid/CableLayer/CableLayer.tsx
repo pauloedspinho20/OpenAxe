@@ -80,7 +80,15 @@ export function CableLayer({
       const to = pointFor(jackElementId(edge.to.blockId, 'in', edge.to.port))
       if (from && to) next.push({ id: edge.id, d: cablePath(from, to, vertical) })
     }
-    setPaths(next)
+    setPaths((prev) => {
+      if (
+        prev.length === next.length &&
+        prev.every((p, i) => p.id === next[i]!.id && p.d === next[i]!.d)
+      ) {
+        return prev
+      }
+      return next
+    })
   }, [edges, pointFor, vertical])
 
   useLayoutEffect(() => {

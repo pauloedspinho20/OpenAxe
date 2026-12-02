@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { GraphRig } from '../../../engine/GraphRig'
 import { SceneNavigator } from '../../../scenes/sceneNavigator'
 import { SLOTS_PER_SCENE } from '../../../scenes/types'
@@ -53,10 +53,6 @@ export function SceneBar({ rig }: SceneBarProps) {
   const openLibrary = usePresetManager((s) => s.openManager)
   const presetManagerOpen = usePresetManager((s) => s.open)
   const saved = useCurrentPresetStore((s) => s.saved)
-  const blocks = useGraphStore((s) => s.blocks)
-  const edges = useGraphStore((s) => s.edges)
-  const masterLevel = useGraphStore((s) => s.masterLevel)
-  const masterMuted = useGraphStore((s) => s.masterMuted)
 
   const [names, setNames] = useState<Map<string, string>>(new Map())
   const [renamingSlot, setRenamingSlot] = useState<number | null>(null)
@@ -94,16 +90,15 @@ export function SceneBar({ rig }: SceneBarProps) {
     wasPresetManagerOpen.current = presetManagerOpen
   }, [presetManagerOpen])
 
-  // Recomputed only when the live graph or the saved baseline actually change.
-  const isDirty = useMemo(() => {
+  // Recomputed in the selector so SceneBar only re-renders when dirty state flips.
+  const isDirty = useGraphStore((s) => {
     // Mid-switch the graph still holds the previous preset; not user edits.
     if (!rig || switching) return false
     // Empty slot: anything on the grid is unsaved work worth naming.
-    if (!saved) return blocks.length > 0
+    if (!saved) return s.blocks.length > 0
     const current = capturePreset(saved.id, saved.name, rig, useGraphStore, {})
     return !presetContentEquals(saved, current)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [saved, rig, switching, blocks, edges, masterLevel, masterMuted])
+  })
 
   const handleSaveNew = async (): Promise<boolean> => {
     if (!rig) return false

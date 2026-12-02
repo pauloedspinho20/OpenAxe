@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useIOStore } from './ioStore'
 
 const RESET = {
@@ -117,5 +117,17 @@ describe('ioStore', () => {
     expect(parsed.state.inputDevices).toBeUndefined()
     expect(parsed.state.outputDevices).toBeUndefined()
     expect(parsed.state.micError).toBeUndefined()
+  })
+
+  it('setInputGain skips notifying subscribers on unchanged value', () => {
+    useIOStore.getState().setInputGain(0.8)
+    const listener = vi.fn()
+    const unsub = useIOStore.subscribe(listener)
+    try {
+      useIOStore.getState().setInputGain(0.8)
+      expect(listener).not.toHaveBeenCalled()
+    } finally {
+      unsub()
+    }
   })
 })

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import {
   BlockIcon,
   BottomSheet,
@@ -62,8 +63,12 @@ export function BlockInspector({
   useTone3000Library((s) => s.version)
   const libraryEntries = useTone3000Library((s) => s.entries)
   const selectedBlockId = useSelection((s) => s.selectedBlockId)
-  const blocks = useGraphStore((s) => s.blocks)
-  const instance = blocks.find((b) => b.id === selectedBlockId) ?? null
+  const instance = useGraphStore(
+    useShallow((s) => {
+      const b = selectedBlockId ? s.blocks.find((x) => x.id === selectedBlockId) : undefined
+      return b ? { id: b.id, kind: b.kind, bypass: b.bypass } : null
+    }),
+  )
   const [detailsOpen, setDetailsOpen] = useState(false)
   const [addOpen, setAddOpen] = useState(false)
   const [effectDetailsOpen, setEffectDetailsOpen] = useState(false)
@@ -90,6 +95,7 @@ export function BlockInspector({
   /** Places the new block in the first free cell (row-major), i.e. the top-left of an empty grid. */
   const addToFirstCell = (kind: BlockKind) => {
     setAddOpen(false)
+    const blocks = useGraphStore.getState().blocks
     for (let row = 0; row < GRID_ROWS; row++) {
       for (let col = 0; col < GRID_COLS; col++) {
         if (blocks.some((b) => b.row === row && b.col === col)) continue

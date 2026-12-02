@@ -98,7 +98,9 @@ function App() {
   }, [isPluginShell, engineStatus, enginePowerOn])
   const [setupStatus, setSetupStatus] = useState<'boot' | 'pending' | 'done'>('boot')
   const browser = useTone3000Browser()
-  const io = useIOStore()
+  const micError = useIOStore((s) => s.micError)
+  const latencyHint = useIOStore((s) => s.latencyHint)
+  const setLatencyHint = useIOStore((s) => s.setLatencyHint)
   const { outputSelectionSupported } = useAudioIO()
   // Re-render when the engine's live block state changes (model/IR loads) -
   // graphStore doesn't track that, see engineVersion.ts.
@@ -433,11 +435,11 @@ function App() {
           </span>
         </div>
       )}
-      {io.micError && engine.status === 'ready' && !engine.micGranted && (
+      {micError && engine.status === 'ready' && !engine.micGranted && (
         <div className={styles.errorBanner}>
-          {io.micError.includes('NotAllowedError') || io.micError.includes('Permission')
+          {micError.includes('NotAllowedError') || micError.includes('Permission')
             ? 'Mic access denied — check browser permissions to enable audio input.'
-            : `Mic error: ${io.micError}`}
+            : `Mic error: ${micError}`}
         </div>
       )}
 
@@ -520,8 +522,8 @@ function App() {
       <PowerGate
         status={engine.status}
         error={engine.error}
-        latencyHint={io.latencyHint}
-        onLatencyChange={io.setLatencyHint}
+        latencyHint={latencyHint}
+        onLatencyChange={setLatencyHint}
         outputSelectionSupported={outputSelectionSupported}
         onPowerOn={(opts) => void engine.powerOn(opts)}
       />

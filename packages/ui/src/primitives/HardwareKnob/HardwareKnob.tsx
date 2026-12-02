@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { memo, useId } from 'react'
 import styles from './HardwareKnob.module.css'
 import { HARDWARE_KNOB_SIZES, valueToAngle, type HardwareKnobSize } from './geometry'
 import { useRotaryControl } from './useRotaryControl'
@@ -42,7 +42,7 @@ export interface HardwareKnobProps {
  * extensible hardware skins (`default` vintage scalloped brass, `dark`
  * anodized knurled, or custom entries via `variantMap`) with zero raster assets.
  */
-export function HardwareKnob({
+export const HardwareKnob = memo(function HardwareKnob({
   label,
   value,
   min = 0,
@@ -110,4 +110,4 @@ export function HardwareKnob({
       )}
     </div>
   )
-}
+})

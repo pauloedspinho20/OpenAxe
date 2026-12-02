@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 
 import type { AudioEngineActions, AudioEngineState } from '@/hooks/useAudioEngine'
 import { useGraphStore } from '../../../state/graphStore'
@@ -42,6 +42,42 @@ export interface GridEditorProps {
   engine: AudioEngineState & AudioEngineActions
 }
 
+const formatTrimValue = (v: number) => `${Math.round(v * 100)}%`
+const formatMasterValue = (v: number) => v.toFixed(2)
+
+function RailTrimKnob() {
+  const inputGain = useIOStore((s) => s.inputGain)
+  const setInputGain = useIOStore((s) => s.setInputGain)
+  return (
+    <HardwareKnob
+      label="Trim"
+      value={inputGain}
+      min={0}
+      max={2}
+      defaultValue={1}
+      onChange={setInputGain}
+      formatValue={formatTrimValue}
+      size={46}
+    />
+  )
+}
+
+function RailMasterKnob() {
+  const masterLevel = useGraphStore((s) => s.masterLevel)
+  const setMasterLevel = useGraphStore((s) => s.setMasterLevel)
+  return (
+    <HardwareKnob
+      label="Master"
+      value={masterLevel}
+      max={1.5}
+      defaultValue={1}
+      onChange={setMasterLevel}
+      formatValue={formatMasterValue}
+      size={46}
+    />
+  )
+}
+
 export function GridEditor({
   rig,
   tunerAnalyser,
@@ -53,14 +89,14 @@ export function GridEditor({
   context,
   engine,
 }: GridEditorProps) {
-  const blocks = useGraphStore((s) => s.blocks)
+  const blocksLayoutKey = useGraphStore((s) =>
+    s.blocks.map((b) => `${b.id}:${b.kind}:${b.row}:${b.col}:${b.bypass ? 1 : 0}`).join('|'),
+  )
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const blocks = useMemo(() => useGraphStore.getState().blocks, [blocksLayoutKey])
   const edges = useGraphStore((s) => s.edges)
-  const masterLevel = useGraphStore((s) => s.masterLevel)
-  const setMasterLevel = useGraphStore((s) => s.setMasterLevel)
   const masterMuted = useGraphStore((s) => s.masterMuted)
   const setMasterMuted = useGraphStore((s) => s.setMasterMuted)
-  const inputGain = useIOStore((s) => s.inputGain)
-  const setInputGain = useIOStore((s) => s.setInputGain)
   // The output rail is always stereo; the input rail only when a stereo
   // input channel feeds the rig (issue #385).
   const isStereoInput = useIOStore((s) => s.inputChannel) === 'stereo'
@@ -206,10 +242,11 @@ export function GridEditor({
   // must leave empty-cell taps opening the add menu, or placing blocks on
   // mobile becomes unreachable.
   const handleEmptyCellClick = (row: number, col: number) => {
+    const latestBlocks = useGraphStore.getState().blocks
     if (isMobile && selectedBlockId && selectionSource === 'user') {
-      const selected = blocks.find((b) => b.id === selectedBlockId)
+      const selected = latestBlocks.find((b) => b.id === selectedBlockId)
       if (selected && (selected.row !== row || selected.col !== col)) {
-        const occupied = blocks.some(
+        const occupied = latestBlocks.some(
           (b) => b.id !== selectedBlockId && b.row === row && b.col === col,
         )
         if (occupied) return setAddMenuCell({ row, col })
@@ -222,9 +259,10 @@ export function GridEditor({
   }
 
   const handleAddQuick = () => {
+    const latestBlocks = useGraphStore.getState().blocks
     for (let col = 0; col < GRID_COLS; col++) {
       for (let row = 0; row < GRID_ROWS; row++) {
-        if (!blocks.some((b) => b.row === row && b.col === col)) {
+        if (!latestBlocks.some((b) => b.row === row && b.col === col)) {
           setAddMenuCell({ row, col })
           return
         }
@@ -232,6 +270,16 @@ export function GridEditor({
     }
     toast.warning('Grid is full', { description: 'Remove a block to make room.' })
   }
+
+  const handleSelectBlock = useCallback(() => {
+    if (isMobile) setInspectorOpen(true)
+  }, [isMobile])
+
+  const handleDisconnect = useCallback((edgeId: string) => {
+    useGraphStore.getState().disconnect(edgeId)
+  }, [])
+
+  const cableRecomputeKey = `${blocksLayoutKey}|${blockDrag?.id ?? ''}|${blockDrag?.offset.x ?? ''},${blockDrag?.offset.y ?? ''}|${isMobile ? 1 : 0}`
 
   const activeDrag = blockDrag ?? paletteDrag
 
@@ -260,10 +308,8 @@ export function GridEditor({
               rig={rig}
               onDragChange={setBlockDrag}
               armedJackId={pendingJackId}
-              onOpenMenu={() => setActionSheetBlockId(block.id)}
-              onSelectBlock={() => {
-                if (isMobile) setInspectorOpen(true)
-              }}
+              onOpenMenu={setActionSheetBlockId}
+              onSelectBlock={handleSelectBlock}
             />
           ) : (
             <button
@@ -368,7 +414,7 @@ export function GridEditor({
         <div className={styles.boardInner}>
           <CableLayer
             edges={edges}
-            recomputeKey={[blocks, blockDrag?.offset, blockDrag?.id, isMobile]}
+            recomputeKey={cableRecomputeKey}
             dragPreview={dragPreview}
             pendingConnection={
               pendingJackId && pendingTargetId
@@ -376,7 +422,7 @@ export function GridEditor({
                 : null
             }
             vertical={isMobile}
-            onDisconnect={(edgeId) => useGraphStore.getState().disconnect(edgeId)}
+            onDisconnect={handleDisconnect}
           />
 
           <div className={`${styles.rail} ${styles.railIn}`}>
@@ -407,16 +453,7 @@ export function GridEditor({
               </div>
             </button>
 
-            <HardwareKnob
-              label="Trim"
-              value={inputGain}
-              min={0}
-              max={2}
-              defaultValue={1}
-              onChange={setInputGain}
-              formatValue={(v) => `${Math.round(v * 100)}%`}
-              size={46}
-            />
+            <RailTrimKnob />
             {isStereoInput ? (
               <LiveStereoMeter
                 label="Input"
@@ -468,15 +505,7 @@ export function GridEditor({
               onClick={() => setMasterMuted(!masterMuted)}
             />
 
-            <HardwareKnob
-              label="Master"
-              value={masterLevel}
-              max={1.5}
-              defaultValue={1}
-              onChange={setMasterLevel}
-              formatValue={(v) => v.toFixed(2)}
-              size={46}
-            />
+            <RailMasterKnob />
 
             <LiveStereoMeter
               label="Output"

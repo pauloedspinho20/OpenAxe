@@ -22,24 +22,33 @@ export function useRotaryControl({
   disabled,
   onChange,
 }: UseRotaryControlOptions) {
-  const dragState = useRef<{ startY: number; startValue: number } | null>(null)
+  const dragState = useRef<{ startY: number; startValue: number; lastValue: number } | null>(null)
   const [dragging, setDragging] = useState(false)
   const [pointerFocus, setPointerFocus] = useState(false)
 
+  const quantize = useCallback(
+    (next: number) => clamp(Math.round(next / step) * step, min, max),
+    [min, max, step],
+  )
+
   const commit = useCallback(
-    (next: number) => onChange(clamp(Math.round(next / step) * step, min, max)),
-    [onChange, min, max, step],
+    (next: number) => {
+      const quantized = quantize(next)
+      if (!Object.is(quantized, value)) onChange(quantized)
+    },
+    [quantize, value, onChange],
   )
 
   const handlePointerDown = (event: React.PointerEvent<HTMLElement>) => {
     if (disabled) return
+    if (event.pointerType === 'mouse' && event.button !== 0) return
     event.preventDefault()
     setPointerFocus(true)
-    event.currentTarget.focus()
+    event.currentTarget.focus({ preventScroll: true })
     try {
       event.currentTarget.setPointerCapture(event.pointerId)
     } catch {}
-    dragState.current = { startY: event.clientY, startValue: value }
+    dragState.current = { startY: event.clientY, startValue: value, lastValue: value }
     setDragging(true)
   }
 
@@ -49,7 +58,10 @@ export function useRotaryControl({
     const range = event.shiftKey ? DRAG_RANGE_PX * 4 : DRAG_RANGE_PX
     const deltaY = drag.startY - event.clientY
     const deltaValue = (deltaY / range) * (max - min)
-    commit(drag.startValue + deltaValue)
+    const next = quantize(drag.startValue + deltaValue)
+    if (Object.is(next, drag.lastValue)) return
+    drag.lastValue = next
+    onChange(next)
   }
 
   const endDrag = (event: React.PointerEvent<HTMLElement>) => {

@@ -35,7 +35,7 @@ export interface BlockCardProps {
   /** Armed jack id for mobile two-tap connection (pulse). */
   armedJackId?: string | null
   /** Open the mobile action sheet (⋯) for this block. */
-  onOpenMenu?: () => void
+  onOpenMenu?: (blockId: string) => void
   /** Invoked when the user taps/activates the card to inspect it. */
   onSelectBlock?: () => void
 }
@@ -114,7 +114,7 @@ function BlockCardImpl({
     if (longPressTimer.current) window.clearTimeout(longPressTimer.current)
     longPressTimer.current = window.setTimeout(() => {
       longPressFired.current = true
-      if (onOpenMenu) onOpenMenu()
+      if (onOpenMenu) onOpenMenu(instance.id)
       else useSelection.getState().select(instance.id)
       dragState.current = null
       setDragOffset(null)
@@ -282,7 +282,7 @@ function BlockCardImpl({
           {
             id: 'more',
             label: 'More actions…',
-            onSelect: () => onOpenMenu(),
+            onSelect: () => onOpenMenu(instance.id),
           } satisfies ContextMenuItem,
         ]
       : []),
@@ -383,7 +383,7 @@ function BlockCardImpl({
             className={styles.menuBtn}
             onClick={(e) => {
               e.stopPropagation()
-              if (onOpenMenu) onOpenMenu()
+              if (onOpenMenu) onOpenMenu(instance.id)
               else useSelection.getState().select(instance.id)
             }}
             aria-label={`Actions for ${label}`}
