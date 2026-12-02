@@ -185,6 +185,21 @@ struct RtCallbackState {
   std::array<std::vector<float>, 2> tap_out;  // [0]=L, [1]=R, post-graph
   unsigned int tap_write_pos = 0;             // ring write index
   unsigned int tap_count = 0;                 // min(total written, capacity)
+
+  // Hardware duplex capture (issue #503): pre-allocated by StartHardwareCapture
+  // while capture_active == false; real-time callback reads capture_send and
+  // writes capture_recorded with zero allocation or locks.
+  std::vector<float> capture_send;
+  std::vector<float> capture_recorded;
+  std::atomic<size_t> capture_pos{0};
+  std::atomic<size_t> capture_total_frames{0};
+  std::atomic<int> capture_send_channel{0};    // 0 = L, 1 = R, 2 = Both
+  std::atomic<int> capture_return_channel{0};  // 0 = L, 1 = R
+  std::atomic<float> capture_send_gain{1.0f};
+  std::atomic<float> capture_live_peak{0.0f};
+  std::atomic<uint32_t> capture_clip_count{0};
+  std::atomic<bool> capture_active{false};
+  std::atomic<bool> capture_done{false};
 };
 
 // A copy of the tap window, oldest-to-newest.
@@ -286,6 +301,24 @@ class AudioIO {
   void PlayDI(bool loop);
   void StopDI();
   bool IsDIPlaying() const;
+
+  // Hardware duplex capture / re-amping (issue #503).
+  struct HardwareCaptureStatus {
+    bool active = false;
+    bool done = false;
+    size_t pos = 0;
+    size_t total = 0;
+    float live_peak = 0.0f;
+    uint32_t clip_count = 0;
+    double sample_rate = 48000.0;
+  };
+  bool StartHardwareCapture(const std::vector<float>& reference, int send_channel,
+                            int return_channel, float send_gain);
+  void StopHardwareCapture();
+  HardwareCaptureStatus GetHardwareCaptureStatus() const;
+  bool TakeHardwareCaptureData(std::vector<float>& out_send,
+                               std::vector<float>& out_recorded,
+                               double& out_sample_rate);
 
   // Start/stop the stream. Start() arms the callback's graph pointer, so it
   // is not real-time safe; call it from the UI thread before audio flows.

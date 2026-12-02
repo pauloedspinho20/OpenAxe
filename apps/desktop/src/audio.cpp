@@ -233,6 +233,50 @@ int RtProcessCallback(void* output_buffer, void* input_buffer, unsigned int n_fr
   const float* in_ptrs[2] = {in_l, in_r};
   float* out_ptrs[2] = {out_l, out_r};
 
+  // Hardware duplex capture (issue #503): bypasses the rig graph to prevent
+  // feedback loops, sends the reference sweep on the chosen output channel(s),
+  // and records the raw return channel sample-locked in the same callback.
+  if (state->capture_active.load(std::memory_order_acquire)) {
+    if (out_l) std::memset(out_l, 0, static_cast<size_t>(n_frames) * sizeof(float));
+    if (out_r) std::memset(out_r, 0, static_cast<size_t>(n_frames) * sizeof(float));
+
+    const size_t pos = state->capture_pos.load(std::memory_order_relaxed);
+    const size_t total = state->capture_total_frames.load(std::memory_order_relaxed);
+    const int send_ch = state->capture_send_channel.load(std::memory_order_relaxed);
+    const int ret_ch = state->capture_return_channel.load(std::memory_order_relaxed);
+    const float send_gain = state->capture_send_gain.load(std::memory_order_relaxed);
+    const float* ret_src = (ret_ch == 1 && in_r) ? in_r : in_l;
+
+    const size_t avail = pos < total ? total - pos : 0;
+    const size_t n = std::min(static_cast<size_t>(n_frames), avail);
+    float peak = state->capture_live_peak.load(std::memory_order_relaxed);
+    uint32_t clips = 0;
+
+    for (size_t i = 0; i < n; ++i) {
+      const float send_s = state->capture_send[pos + i] * send_gain;
+      if (out_l && (send_ch == 0 || send_ch == 2)) out_l[i] = send_s;
+      if (out_r && (send_ch == 1 || send_ch == 2)) out_r[i] = send_s;
+      const float rec_s = ret_src ? ret_src[i] : 0.0f;
+      state->capture_recorded[pos + i] = rec_s;
+      const float abs_s = rec_s < 0.0f ? -rec_s : rec_s;
+      if (abs_s > peak) peak = abs_s;
+      if (abs_s >= 0.999f) ++clips;
+    }
+
+    state->capture_live_peak.store(peak, std::memory_order_relaxed);
+    if (clips > 0) state->capture_clip_count.fetch_add(clips, std::memory_order_relaxed);
+    const size_t next_pos = pos + n;
+    state->capture_pos.store(next_pos, std::memory_order_relaxed);
+    if (next_pos >= total) {
+      state->capture_active.store(false, std::memory_order_release);
+      state->capture_done.store(true, std::memory_order_release);
+    }
+
+    const float* raw_tap[2] = {in_l, in_r ? in_r : in_l};
+    CaptureTap(*state, raw_tap, out_ptrs, n_frames);
+    return 0;
+  }
+
   // Input channel routing (the web UI's ioStore.inputChannel, default Ch 1):
   // a guitar is one cable on a stereo pair, so reduce the live input to the
   // selected mono source here rather than running the rig on a half-silent
@@ -899,6 +943,69 @@ void AudioIO::StopDI() {
 
 bool AudioIO::IsDIPlaying() const {
   return state_.di_playing.load(std::memory_order_relaxed);
+}
+
+bool AudioIO::StartHardwareCapture(const std::vector<float>& reference, int send_channel,
+                                   int return_channel, float send_gain) {
+  std::lock_guard<std::mutex> lock(io_mutex_);
+  last_error_.clear();
+  if (!device_ || ma_device_is_started(device_.get()) != MA_TRUE) {
+    last_error_ = "audio device is not running";
+    return false;
+  }
+  if (reference.empty()) {
+    last_error_ = "reference buffer is empty";
+    return false;
+  }
+  if (state_.capture_active.load(std::memory_order_acquire)) {
+    last_error_ = "hardware capture is already active";
+    return false;
+  }
+
+  state_.capture_done.store(false, std::memory_order_release);
+  state_.capture_send = reference;
+  state_.capture_recorded.assign(reference.size(), 0.0f);
+  state_.capture_pos.store(0, std::memory_order_relaxed);
+  state_.capture_total_frames.store(reference.size(), std::memory_order_relaxed);
+  state_.capture_send_channel.store(std::clamp(send_channel, 0, 2), std::memory_order_relaxed);
+  state_.capture_return_channel.store(std::clamp(return_channel, 0, 1), std::memory_order_relaxed);
+  state_.capture_send_gain.store(std::clamp(send_gain, 0.0f, 1.0f), std::memory_order_relaxed);
+  state_.capture_live_peak.store(0.0f, std::memory_order_relaxed);
+  state_.capture_clip_count.store(0, std::memory_order_relaxed);
+  state_.capture_active.store(true, std::memory_order_release);
+  return true;
+}
+
+void AudioIO::StopHardwareCapture() {
+  state_.capture_active.store(false, std::memory_order_release);
+}
+
+AudioIO::HardwareCaptureStatus AudioIO::GetHardwareCaptureStatus() const {
+  std::lock_guard<std::mutex> lock(io_mutex_);
+  HardwareCaptureStatus s;
+  s.active = state_.capture_active.load(std::memory_order_acquire);
+  s.done = state_.capture_done.load(std::memory_order_acquire);
+  s.pos = state_.capture_pos.load(std::memory_order_relaxed);
+  s.total = state_.capture_total_frames.load(std::memory_order_relaxed);
+  s.live_peak = state_.capture_live_peak.load(std::memory_order_relaxed);
+  s.clip_count = state_.capture_clip_count.load(std::memory_order_relaxed);
+  s.sample_rate = sample_rate_;
+  return s;
+}
+
+bool AudioIO::TakeHardwareCaptureData(std::vector<float>& out_send,
+                                      std::vector<float>& out_recorded,
+                                      double& out_sample_rate) {
+  std::lock_guard<std::mutex> lock(io_mutex_);
+  if (state_.capture_active.load(std::memory_order_acquire) ||
+      !state_.capture_done.load(std::memory_order_acquire) ||
+      state_.capture_send.empty()) {
+    return false;
+  }
+  out_send = state_.capture_send;
+  out_recorded = state_.capture_recorded;
+  out_sample_rate = sample_rate_;
+  return true;
 }
 
 bool AudioIO::Start() {

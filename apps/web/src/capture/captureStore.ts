@@ -32,7 +32,7 @@ export interface CaptureState {
   preset: WaveNetPresetId
   epochs: number
   learningRate: number
-  backend: 'auto' | 'webgpu' | 'cpu'
+  backend: 'auto' | 'webgpu' | 'cpu' | 'cli'
   webGpuSupported: boolean | null
 
   trainingStatus: CaptureTrainingStatus
@@ -60,7 +60,7 @@ export interface CaptureState {
   setPreset: (preset: WaveNetPresetId) => void
   setEpochs: (epochs: number) => void
   setLearningRate: (lr: number) => void
-  setBackend: (backend: 'auto' | 'webgpu' | 'cpu') => void
+  setBackend: (backend: 'auto' | 'webgpu' | 'cpu' | 'cli') => void
   setWebGpuSupported: (supported: boolean) => void
 
   beginTraining: () => void
@@ -73,6 +73,16 @@ export interface CaptureState {
     validationInput: Float32Array
     validationTarget: Float32Array
     validationPred: Float32Array
+  }) => void
+  completeCliTraining: (payload: {
+    namJson: string
+    sampleRate: number
+    weights?: Float32Array
+    config?: WaveNetConfig
+    validationEsr?: number
+    validationInput?: Float32Array
+    validationTarget?: Float32Array
+    validationPred?: Float32Array
   }) => void
   failTraining: (message: string, aborted: boolean) => void
   updateMetadata: (patch: Partial<NamCaptureMetadata>) => void
@@ -199,6 +209,34 @@ export const useCaptureStore = create<CaptureState>((set, get) => ({
       validationInput,
       validationTarget,
       validationPred,
+      metadata: nextMeta,
+      namJson,
+      savedAssetId: null,
+    })
+  },
+
+  completeCliTraining: ({
+    namJson,
+    sampleRate,
+    weights,
+    config,
+    validationEsr,
+    validationInput,
+    validationTarget,
+    validationPred,
+  }) => {
+    const nextMeta: NamCaptureMetadata = {
+      ...get().metadata,
+      ...(validationEsr !== undefined ? { validationEsr } : {}),
+    }
+    set({
+      trainingStatus: 'done',
+      trainedWeights: weights ?? null,
+      trainedConfig: config ?? null,
+      trainedSampleRate: sampleRate,
+      validationInput: validationInput ?? null,
+      validationTarget: validationTarget ?? null,
+      validationPred: validationPred ?? null,
       metadata: nextMeta,
       namJson,
       savedAssetId: null,

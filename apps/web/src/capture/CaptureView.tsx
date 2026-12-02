@@ -1,11 +1,12 @@
-import { useCallback, useEffect } from 'react'
-import { Led, toast } from '@openaxe/ui'
+import { useCallback, useEffect, useState } from 'react'
+import { ButtonGroup, Led, toast } from '@openaxe/ui'
 
 import type { GraphRig } from '../engine/GraphRig'
 import { AlignmentPanel } from './AlignmentPanel'
 import { AuditionSavePanel } from './AuditionSavePanel'
 import { useCaptureStore } from './captureStore'
 import { analyzeCapturePair } from './captureWasm'
+import { HardwareCapturePanel } from './HardwareCapturePanel'
 import { isWebGpuAvailable } from './trainer/webgpuTrainer'
 import { TrainingPanel } from './TrainingPanel'
 import { WavDropPanel } from './WavDropPanel'
@@ -27,6 +28,7 @@ export function CaptureView({ active, rig, context, onSwitchToRig }: CaptureView
   const setAnalysis = useCaptureStore((s) => s.setAnalysis)
   const setAnalyzing = useCaptureStore((s) => s.setAnalyzing)
   const setWebGpuSupported = useCaptureStore((s) => s.setWebGpuSupported)
+  const [sourceMode, setSourceMode] = useState<'wav' | 'hardware'>('wav')
 
   useEffect(() => {
     if (!active && webGpuSupported !== null) return
@@ -111,7 +113,29 @@ export function CaptureView({ active, rig, context, onSwitchToRig }: CaptureView
       </div>
 
       <div className={styles.grid}>
-        <WavDropPanel onRunAnalysis={() => void runAnalysis()} />
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          <ButtonGroup
+            mode="radiogroup"
+            label="Capture Source Mode"
+            size="small"
+            value={sourceMode}
+            onChange={(v) => setSourceMode(v as 'wav' | 'hardware')}
+            items={[
+              { value: 'wav', label: 'Import WAV Pair' },
+              { value: 'hardware', label: 'Hardware Re-Amp' },
+            ]}
+          />
+          {sourceMode === 'wav' ? (
+            <WavDropPanel onRunAnalysis={() => void runAnalysis()} />
+          ) : (
+            <section className={styles.card} aria-label="Hardware Re-Amp">
+              <div className={styles.cardHeader}>
+                <h2 className={styles.cardTitle}>1. Hardware Re-Amp Capture</h2>
+              </div>
+              <HardwareCapturePanel onRunAnalysis={() => void runAnalysis()} />
+            </section>
+          )}
+        </div>
         <AlignmentPanel onRunAnalysis={() => void runAnalysis()} />
         <TrainingPanel />
         <AuditionSavePanel rig={rig} context={context} onSwitchToRig={onSwitchToRig} />
