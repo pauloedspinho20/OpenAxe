@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Fader, Knob, Select, type ContextMenuAnchor } from '@openaxe/ui'
+import { memo, useCallback, useMemo, useState } from 'react'
+import { Fader, HardwareKnob, Select, type ContextMenuAnchor } from '@openaxe/ui'
 import type { Block } from '@/engine/blocks/Block'
 import {
   DEFAULT_KNOB_SIZE,
@@ -56,27 +56,98 @@ function sortFaderGroupsFirst(
   return [...groups].sort((a, b) => Number(hasFader(b)) - Number(hasFader(a)))
 }
 
+type KnobField = Extract<ParamFieldSchema, { control: 'knob' }>
+
+interface ParamKnobFieldProps {
+  field: KnobField
+  value: number
+  size: number
+  highlighted: boolean
+  setParam: (key: string, value: number | string) => void
+  onOpenMidiMenu: (field: KnobField, anchor: ContextMenuAnchor) => void
+}
+
+const ParamKnobField = memo(function ParamKnobField({
+  field,
+  value,
+  size,
+  highlighted,
+  setParam,
+  onOpenMidiMenu,
+}: ParamKnobFieldProps) {
+  const handleChange = useCallback(
+    (next: number) => setParam(field.key, next),
+    [setParam, field.key],
+  )
+  const handleContextMenu = useCallback(
+    (e: React.MouseEvent<HTMLDivElement>) => {
+      e.preventDefault()
+      if (field.disabled) return
+      onOpenMidiMenu(field, { x: e.clientX, y: e.clientY })
+    },
+    [field, onOpenMidiMenu],
+  )
+
+  return (
+    <HardwareKnob
+      label={field.label}
+      value={value}
+      min={field.min}
+      max={field.max}
+      step={field.step}
+      defaultValue={field.defaultValue}
+      formatValue={field.formatValue}
+      size={size}
+      description={field.description}
+      {...(field.disabled !== undefined ? { disabled: field.disabled } : {})}
+      onChange={handleChange}
+      highlighted={highlighted}
+      onContextMenu={handleContextMenu}
+    />
+  )
+})
+
 export function EffectParamsPanel({ blockId, block }: EffectParamsPanelProps) {
   // Shared with EffectDetailsDialog - see useBlockParamValues for why local
   // state, rather than block.getParams(), drives what is displayed.
   const { values, setParam } = useBlockParamValues(blockId, block)
   const kindKnobSize = KNOB_SIZE_BY_KIND[block.kind]
   // The Mixer's knobs are labelled by (and enabled for) whatever is wired into
-  // each input (issue #428), so its schema is resolved against the live graph.
-  const blocks = useGraphStore((s) => s.blocks)
-  const edges = useGraphStore((s) => s.edges)
-  const schema = (
-    block.kind === 'mixer'
-      ? getMixerParamSchema(blockId, blocks, edges)
-      : getParamSchema(block.kind)
-  ).filter((f) => !f.visible || f.visible(values))
+  // each input (issue #428), so its schema is resolved against the live graph
+  // topology (without subscribing to param-only edits).
+  const isMixer = block.kind === 'mixer'
+  const mixerTopologyKey = useGraphStore((s) => {
+    if (!isMixer) return ''
+    return s.edges
+      .filter((e) => e.to.blockId === blockId)
+      .map((e) => {
+        const srcKind = s.blocks.find((b) => b.id === e.from.blockId)?.kind ?? ''
+        return `${e.to.port}:${e.from.blockId}:${srcKind}`
+      })
+      .sort()
+      .join('|')
+  })
+  const baseSchema = useMemo(() => {
+    if (!isMixer) return getParamSchema(block.kind)
+    const { blocks, edges } = useGraphStore.getState()
+    return getMixerParamSchema(blockId, blocks, edges)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isMixer, block.kind, blockId, mixerTopologyKey])
+  const schema = baseSchema.filter((f) => !f.visible || f.visible(values))
   // Right-click MIDI menu target - one menu per panel, retargeted per knob.
   const [midiMenu, setMidiMenu] = useState<{
     anchor: ContextMenuAnchor
     paramKey: string
     paramLabel: string
   } | null>(null)
-  // The knob currently armed for MIDI learn glows accent (see Knob's
+  const handleOpenMidiMenu = useCallback((field: KnobField, anchor: ContextMenuAnchor) => {
+    setMidiMenu({
+      anchor,
+      paramKey: field.key,
+      paramLabel: field.label,
+    })
+  }, [])
+  // The knob currently armed for MIDI learn glows accent (see HardwareKnob's
   // `highlighted`) - subscribing to just the key keeps every other knob
   // from re-rendering while learn is armed elsewhere.
   const learningKey = useMidiStore((s) => s.learning?.actionKey)
@@ -141,32 +212,17 @@ export function EffectParamsPanel({ blockId, block }: EffectParamsPanelProps) {
       )
     }
     return (
-      <Knob
+      <ParamKnobField
         key={field.key}
-        label={field.label}
+        field={field}
         value={current}
-        min={field.min}
-        max={field.max}
-        step={field.step}
-        defaultValue={field.defaultValue}
-        formatValue={field.formatValue}
         size={field.size ?? kindKnobSize ?? DEFAULT_KNOB_SIZE}
-        description={field.description}
-        {...(field.disabled !== undefined ? { disabled: field.disabled } : {})}
-        onChange={(value) => setParam(field.key, value)}
         highlighted={
           !field.disabled &&
           learningKey === actionKey({ kind: 'param', blockId, paramKey: field.key })
         }
-        onContextMenu={(e) => {
-          e.preventDefault()
-          if (field.disabled) return
-          setMidiMenu({
-            anchor: { x: e.clientX, y: e.clientY },
-            paramKey: field.key,
-            paramLabel: field.label,
-          })
-        }}
+        setParam={setParam}
+        onOpenMidiMenu={handleOpenMidiMenu}
       />
     )
   }

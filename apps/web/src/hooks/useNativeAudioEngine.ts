@@ -155,15 +155,20 @@ export function useNativeAudioEngine() {
   // applies it before the graph and before the monitor taps - so the input
   // meter and tuner read post-trim on both paths. Runs on power-on too (the
   // status transition), so the knob's current value is never left behind.
-  const inputGain = useIOStore((s) => s.inputGain)
   const inputDeviceId = useIOStore((s) => s.inputDeviceId)
   const inputChannel = useIOStore((s) => s.inputChannel)
   useEffect(() => {
     if (state.status !== 'ready') return
     const bridge = bridgeRef.current
     if (!bridge) return
-    void bridge.setInputGain({ gain: inputGain }).catch(() => {})
-  }, [inputGain, state.status])
+    const pushGain = (gain: number) => {
+      void bridge.setInputGain({ gain }).catch(() => {})
+    }
+    pushGain(useIOStore.getState().inputGain)
+    return useIOStore.subscribe((next, prev) => {
+      if (!Object.is(next.inputGain, prev.inputGain)) pushGain(next.inputGain)
+    })
+  }, [state.status])
 
   // ── DI audition (loops through the graph, muting live mic) ───────────────
   const diPlayingRef = useRef(false)

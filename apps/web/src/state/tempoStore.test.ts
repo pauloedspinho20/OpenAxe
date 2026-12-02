@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import {
   bpmFromTaps,
   clampBpm,
+  clampTimeSignaturePart,
   divisionToHz,
   divisionToMs,
   resetTapsForTest,
@@ -11,7 +12,13 @@ import {
 describe('tempoStore', () => {
   beforeEach(() => {
     resetTapsForTest()
-    useTempoStore.setState({ bpm: 120, metronomeOn: false, metronomeVolume: 0.5 })
+    useTempoStore.setState({
+      bpm: 120,
+      metronomeOn: false,
+      metronomeVolume: 0.5,
+      timeSignatureNumerator: 4,
+      timeSignatureDenominator: 4,
+    })
   })
 
   it('clamps and rounds bpm', () => {
@@ -51,5 +58,30 @@ describe('tempoStore', () => {
     expect(divisionToMs(120, '1/4')).toBe(500)
     expect(divisionToMs(120, '1/8d')).toBe(375)
     expect(divisionToHz(120, '1/4')).toBe(2)
+  })
+
+  it('supports arbitrary time signatures and clamps out-of-range parts', () => {
+    expect(clampTimeSignaturePart(0, 1, 64, 4)).toBe(1)
+    expect(clampTimeSignaturePart(99, 1, 64, 4)).toBe(64)
+    expect(clampTimeSignaturePart(Number.NaN, 1, 64, 4)).toBe(4)
+
+    const store = useTempoStore.getState()
+    store.setTimeSignatureNumerator(7)
+    store.setTimeSignatureDenominator(8)
+    expect(useTempoStore.getState().timeSignatureNumerator).toBe(7)
+    expect(useTempoStore.getState().timeSignatureDenominator).toBe(8)
+
+    store.setTimeSignature(11, 16)
+    expect(useTempoStore.getState().timeSignatureNumerator).toBe(11)
+    expect(useTempoStore.getState().timeSignatureDenominator).toBe(16)
+
+    // Non-power-of-two irrational denominators work too
+    store.setTimeSignature(5, 6)
+    expect(useTempoStore.getState().timeSignatureNumerator).toBe(5)
+    expect(useTempoStore.getState().timeSignatureDenominator).toBe(6)
+
+    store.setTimeSignature(0, 200)
+    expect(useTempoStore.getState().timeSignatureNumerator).toBe(1)
+    expect(useTempoStore.getState().timeSignatureDenominator).toBe(64)
   })
 })

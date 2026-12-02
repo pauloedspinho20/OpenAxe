@@ -12,7 +12,7 @@
   margin: 0 var(--sp-4);
 }
 
-@media (max-width: var(--mw-md)) {
+@media (max-width: var(--mw-lg)) {
   .bar {
     grid-template-rows: auto auto;
     grid-template-columns: auto auto;
@@ -246,4 +246,57 @@
   font-family: var(--font-display);
   font-size: 12px;
   color: var(--ink-1);
+}
+
+.mobileBar {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: var(--sp-2);
+  padding: var(--sp-1) var(--sp-2);
+  margin: 0 var(--sp-2);
+  background: var(--panel);
+  border: 1px solid var(--seam);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-panel);
+  max-width: calc(100% - var(--sp-4));
+}
+
+.mobileSceneBtn {
+  max-width: 112px;
+  flex-shrink: 0;
+}
+
+.mobileSlots {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch;
+}
+
+.mobileSlots::-webkit-scrollbar {
+  display: none;
+}
+
+.mobileSlot {
+  flex-shrink: 0;
+  scroll-snap-align: start;
+}
+
+.mobileActions {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  flex-shrink: 0;
+}
+
+.sheetActions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
 }

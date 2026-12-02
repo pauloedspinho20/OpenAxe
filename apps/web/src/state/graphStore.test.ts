@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useGraphStore, type BlockInstance, type EdgeInstance } from './graphStore'
 import { jack } from '../engine/gridConfig'
 
@@ -284,5 +284,21 @@ describe('graphStore', () => {
     expect(state.blocks).toEqual(blocks)
     expect(state.masterLevel).toBe(0.8)
     expect(state.masterMuted).toBe(true)
+  })
+
+  it('setBlockParams and setMasterLevel skip notifying subscribers on unchanged values', () => {
+    const id = addBlock('compressor', 0, 0)
+    useGraphStore.getState().setBlockParams(id, { drive: 0.5 })
+    useGraphStore.getState().setMasterLevel(0.75)
+
+    const listener = vi.fn()
+    const unsub = useGraphStore.subscribe(listener)
+    try {
+      useGraphStore.getState().setBlockParams(id, { drive: 0.5 })
+      useGraphStore.getState().setMasterLevel(0.75)
+      expect(listener).not.toHaveBeenCalled()
+    } finally {
+      unsub()
+    }
   })
 })

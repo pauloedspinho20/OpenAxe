@@ -474,3 +474,90 @@
   border-radius: 50%;
   background: var(--led-warn);
 }
+
+.mobileSceneList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+@media (max-width: var(--mw-lg)) {
+  .root,
+  .panelClosed,
+  .listClosed,
+  .listClosed.panelClosed {
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+    gap: 0;
+    overflow: hidden;
+  }
+
+  .stage {
+    flex: 1;
+    width: 100%;
+    border: none;
+    border-radius: 0;
+  }
+
+  .stageChrome {
+    inset: var(--sp-2) var(--sp-2) auto;
+    align-items: center;
+  }
+
+  .overlayMessage {
+    bottom: var(--sp-4);
+  }
+
+  .overlayError {
+    bottom: auto;
+  }
+
+  .panelHeader {
+    padding: 0 0 var(--sp-2);
+  }
+
+  .section > summary {
+    min-height: 40px;
+    display: flex;
+    align-items: center;
+  }
+
+  .paramRow {
+    grid-template-columns: minmax(84px, 108px) minmax(0, 1fr) auto;
+    min-height: 40px;
+  }
+
+  .slider {
+    min-height: 36px;
+  }
+
+  .colorInput {
+    width: 44px;
+    height: 36px;
+  }
+
+  .modHead {
+    flex-wrap: wrap;
+    padding: var(--sp-1) var(--sp-2);
+  }
+
+  .modSummary {
+    flex: 1 1 180px;
+  }
+
+  .amountSlider {
+    flex: 1 1 100px;
+    min-height: 36px;
+  }
+
+  .modField {
+    grid-template-columns: 64px minmax(0, 1fr) auto;
+    min-height: 36px;
+  }
+
+  .presetName {
+    font-size: 16px;
+    min-height: var(--target-min);
+  }
+}

@@ -179,7 +179,14 @@ export function FactorySetupDialog({ open, onDone }: FactorySetupDialogProps) {
   const failedCount = summary?.failed.length ?? 0
 
   return (
-    <Dialog open title="GET STARTED" onClose={() => {}} width="min(480px, 92vw)" zIndex={120}>
+    <Dialog
+      open
+      title="GET STARTED"
+      onClose={() => {}}
+      width="min(480px, 92vw)"
+      zIndex={120}
+      mobilePresentation="sheet"
+    >
       <div className={styles.content}>
         {/* <p className={styles.copy}>
           {packEmpty
@@ -235,7 +242,7 @@ export function FactorySetupDialog({ open, onDone }: FactorySetupDialogProps) {
               Or import your own Tone3000 account tones directly into the library — separate from
               the curated factory pack.
             </p>
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <div className={styles.accountRow}>
               <Select
                 value={accountScope}
                 onChange={(e) => setAccountScope(e.target.value as AccountImportScope)}

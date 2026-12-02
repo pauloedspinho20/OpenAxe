@@ -14,7 +14,7 @@
 }
 
 /* Larger tap target on touch devices */
-@media (pointer: coarse), (max-width: var(--mw-md)) {
+@media (pointer: coarse), (max-width: var(--mw-lg)) {
   .badge {
     width: 16px;
     height: 16px;
@@ -24,6 +24,17 @@
     content: '';
     position: absolute;
     inset: -14px;
+  }
+}
+
+@media (max-width: var(--mw-sm)) {
+  .badge {
+    width: 12px;
+    height: 12px;
+  }
+
+  .badge::before {
+    inset: -8px;
   }
 }
 

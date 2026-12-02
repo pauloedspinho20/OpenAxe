@@ -5,11 +5,18 @@ import App from './App'
 import { resetViewHistoryForTests, useViewHistoryStore } from './state/viewHistoryStore'
 
 describe('App', () => {
+  const originalMatchMedia = window.matchMedia
+
   beforeEach(() => {
     resetViewHistoryForTests()
   })
 
   afterEach(() => {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: originalMatchMedia,
+    })
     resetViewHistoryForTests()
   })
 
@@ -105,5 +112,56 @@ describe('App', () => {
     expect(undoBtn.getAttribute('title')).toMatch(/^Undo rig change \(/)
     fireEvent.click(undoBtn)
     expect(learnUndo).toHaveBeenCalledOnce()
+  })
+
+  it('renders mobile bottom tab bar and tools sheet on mobile viewports', () => {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: vi.fn((query: string) => ({
+        matches: query.includes('max-width: 920px'),
+        media: query,
+        onchange: null,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        dispatchEvent: () => true,
+      })),
+    })
+
+    render(<App />)
+
+    const nav = screen.getByRole('navigation', { name: 'Views' })
+    expect(nav).toHaveAttribute('data-testid', 'mobile-tab-bar')
+
+    const rigBtn = screen.getByRole('button', { name: 'RIG' })
+    const learnBtn = screen.getByRole('button', { name: 'LEARN' })
+    const visualsBtn = screen.getByRole('button', { name: 'VISUALS' })
+    expect(nav).toContainElement(rigBtn)
+    expect(nav).toContainElement(learnBtn)
+    expect(nav).toContainElement(visualsBtn)
+    expect(rigBtn).toHaveAttribute('aria-current', 'page')
+
+    fireEvent.click(learnBtn)
+    expect(learnBtn).toHaveAttribute('aria-current', 'page')
+    fireEvent.click(visualsBtn)
+    expect(visualsBtn).toHaveAttribute('aria-current', 'page')
+    fireEvent.click(rigBtn)
+    expect(rigBtn).toHaveAttribute('aria-current', 'page')
+
+    const header = screen.getByRole('banner')
+    const tempoGroup = screen.getByRole('group', { name: 'Tempo' })
+    const metroBtn = screen.getByRole('button', { name: 'Metro' })
+    expect(header).toContainElement(tempoGroup)
+    expect(header).toContainElement(metroBtn)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tools & settings' }))
+    const toolsSheet = screen.getByRole('dialog', { name: 'Tools & settings' })
+    expect(toolsSheet).toBeInTheDocument()
+    expect(toolsSheet).toContainElement(screen.getByRole('switch', { name: 'Theme' }))
+    expect(toolsSheet).toContainElement(screen.getByRole('button', { name: 'Settings' }))
+    expect(toolsSheet).toContainElement(screen.getByRole('button', { name: 'MIDI' }))
+    expect(toolsSheet).not.toContainElement(tempoGroup)
   })
 })

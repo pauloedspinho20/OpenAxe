@@ -8,6 +8,7 @@ export {
   PlayIcon,
   PauseIcon,
   PlusIcon,
+  MetronomeIcon,
 } from './GeneraIcons'
 export { BlockIcon, RedoIcon, UndoIcon, type BlockKind } from './BlockIcons'
 export {

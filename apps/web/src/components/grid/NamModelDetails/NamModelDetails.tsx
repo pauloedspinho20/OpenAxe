@@ -7,6 +7,8 @@ import type { Tone3000Model, Tone3000Slot } from '../../../tone3000/types'
 import { Dialog, HardwareButton, OutlineButton } from '@openaxe/ui'
 import { EffectParamsPanel } from '../../global/EffectParamsPanel/EffectParamsPanel'
 import type { Block } from '../../../engine/blocks/Block'
+import type { GraphRig } from '../../../engine/GraphRig'
+import { BlockMonitorControls } from '../BlockMonitorControls/BlockMonitorControls'
 import styles from './NamModelDetails.module.css'
 
 export interface NamModelDetailsProps {
@@ -19,6 +21,8 @@ export interface NamModelDetailsProps {
   blockId?: string | null
   /** The live block; when given, its parameter controls appear at the top of the dialog. */
   block?: Block | null
+  /** Optional rig used to wire live IN/OUT meters for the block. */
+  rig?: GraphRig | null
   loadTarget?: {
     loadModel: (json: string, info: { id: string; name: string }) => Promise<unknown>
     loadIR: (buffer: AudioBuffer, info: { id: string; name: string }) => void
@@ -59,6 +63,7 @@ export function NamModelDetails({
   slot,
   blockId,
   block,
+  rig,
   loadTarget,
   audioContext,
 }: NamModelDetailsProps) {
@@ -226,10 +231,19 @@ export function NamModelDetails({
   }, [displayModels, showAllVariants])
 
   return (
-    <Dialog open={open} onClose={onClose} title="Model Details">
+    <Dialog open={open} onClose={onClose} title="Model Details" mobilePresentation="sheet">
       {open && block && blockId && (
-        <div className={styles.controls}>
-          <EffectParamsPanel key={blockId} blockId={blockId} block={block} />
+        <div className={styles.controlsRow}>
+          <div className={styles.controls}>
+            <EffectParamsPanel key={blockId} blockId={blockId} block={block} />
+          </div>
+          <BlockMonitorControls
+            active={open}
+            blockId={blockId}
+            block={block}
+            rig={rig}
+            label={kindLabel}
+          />
         </div>
       )}
       <div className={styles.hero}>

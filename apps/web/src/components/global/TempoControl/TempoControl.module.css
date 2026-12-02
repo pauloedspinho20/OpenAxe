@@ -24,7 +24,151 @@
 
 /* Match the 28px height of the Tap / Metro buttons: drop the group tray's own
    2px padding + 1px border, which otherwise make the stepper 34px tall. */
-.tempo .bpmStepper {
+.metroMenu .bpmStepper {
   padding: 0;
   border: none;
+}
+
+.metroGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.metroButtonWrap {
+  display: inline-flex;
+}
+
+.metroMenu {
+  position: fixed;
+  z-index: 220;
+  width: min(208px, calc(100vw - 16px));
+  background: var(--panel);
+  border: 1px solid var(--seam-strong);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-panel);
+  padding: var(--sp-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.metroMenuHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding-bottom: var(--sp-2);
+  border-bottom: 1px solid var(--seam);
+}
+
+.metroMenuTitle {
+  color: var(--ink-1) !important;
+  font-size: 11px !important;
+  font-weight: 600;
+}
+
+.metroSignatureBadge {
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+
+.metroSection {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.controlHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.controlLabel {
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+
+.controlValue {
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+}
+
+.faderRow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bpmRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.sigRow {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--sp-2);
+}
+
+.sigField {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sigFieldLabel {
+  font-family: var(--font-display);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+.sigInput {
+  width: 100%;
+  min-block-size: var(--input-height);
+  padding: 4px var(--sp-2);
+  border: 1px solid var(--seam-strong);
+  border-radius: var(--r-sm);
+  background: var(--panel-recessed);
+  color: var(--ink-1);
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.sigInput:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.sigSlash {
+  font-family: var(--font-display);
+  font-size: 16px;
+  color: var(--ink-3);
+  line-height: var(--input-height);
+  padding-bottom: 2px;
+}
+
+@media (max-width: var(--mw-lg)) {
+  .sigInput {
+    font-size: 16px;
+    min-block-size: var(--target-min);
+  }
 }

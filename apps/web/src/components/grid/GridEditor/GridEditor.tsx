@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 
 import type { AudioEngineActions, AudioEngineState } from '@/hooks/useAudioEngine'
 import { useGraphStore } from '../../../state/graphStore'
@@ -16,7 +16,7 @@ import { getShellKind } from '../../../native/openaxe'
 import { JackDisconnect } from '../JackDisconnect/JackDisconnect'
 import { openCatalogForNewBlock } from '../openCatalogForNewBlock'
 import { jackElementId, parseJackElementId } from '../jackId'
-import { HardwareButton, Knob, toast } from '@openaxe/ui'
+import { HardwareButton, HardwareKnob, toast } from '@openaxe/ui'
 import { LiveMeter, LiveStereoMeter } from '@/components/global/LiveMeter/LiveMeter'
 import { BlockInspector } from '../BlockInspector/BlockInspector'
 import { TunerDialog } from '../TunerDialog/TunerDialog'
@@ -24,6 +24,7 @@ import { Tuner } from '@/components/Tuner/Tuner'
 import { BLOCK_KIND_LABELS } from '../blockOptions'
 import { BlockActionSheet } from '../BlockActionSheet/BlockActionSheet'
 import { useSelection } from '../../../state/selection'
+import { useIsMobile } from '../../../hooks/useViewport'
 
 import styles from './GridEditor.module.css'
 
@@ -41,17 +42,40 @@ export interface GridEditorProps {
   engine: AudioEngineState & AudioEngineActions
 }
 
-function useIsMobile(breakpoint = 720) {
-  const [isMobile, setIsMobile] = useState(false)
-  useEffect(() => {
-    if (typeof window.matchMedia !== 'function') return
-    const mql = window.matchMedia(`(max-width: ${breakpoint}px)`)
-    const onChange = () => setIsMobile(mql.matches)
-    onChange()
-    mql.addEventListener('change', onChange)
-    return () => mql.removeEventListener('change', onChange)
-  }, [breakpoint])
-  return isMobile
+const formatTrimValue = (v: number) => `${Math.round(v * 100)}%`
+const formatMasterValue = (v: number) => v.toFixed(2)
+
+function RailTrimKnob() {
+  const inputGain = useIOStore((s) => s.inputGain)
+  const setInputGain = useIOStore((s) => s.setInputGain)
+  return (
+    <HardwareKnob
+      label="Trim"
+      value={inputGain}
+      min={0}
+      max={2}
+      defaultValue={1}
+      onChange={setInputGain}
+      formatValue={formatTrimValue}
+      size={46}
+    />
+  )
+}
+
+function RailMasterKnob() {
+  const masterLevel = useGraphStore((s) => s.masterLevel)
+  const setMasterLevel = useGraphStore((s) => s.setMasterLevel)
+  return (
+    <HardwareKnob
+      label="Master"
+      value={masterLevel}
+      max={1.5}
+      defaultValue={1}
+      onChange={setMasterLevel}
+      formatValue={formatMasterValue}
+      size={46}
+    />
+  )
 }
 
 export function GridEditor({
@@ -65,14 +89,14 @@ export function GridEditor({
   context,
   engine,
 }: GridEditorProps) {
-  const blocks = useGraphStore((s) => s.blocks)
+  const blocksLayoutKey = useGraphStore((s) =>
+    s.blocks.map((b) => `${b.id}:${b.kind}:${b.row}:${b.col}:${b.bypass ? 1 : 0}`).join('|'),
+  )
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const blocks = useMemo(() => useGraphStore.getState().blocks, [blocksLayoutKey])
   const edges = useGraphStore((s) => s.edges)
-  const masterLevel = useGraphStore((s) => s.masterLevel)
-  const setMasterLevel = useGraphStore((s) => s.setMasterLevel)
   const masterMuted = useGraphStore((s) => s.masterMuted)
   const setMasterMuted = useGraphStore((s) => s.setMasterMuted)
-  const inputGain = useIOStore((s) => s.inputGain)
-  const setInputGain = useIOStore((s) => s.setInputGain)
   // The output rail is always stereo; the input rail only when a stereo
   // input channel feeds the rig (issue #385).
   const isStereoInput = useIOStore((s) => s.inputChannel) === 'stereo'
@@ -85,7 +109,7 @@ export function GridEditor({
   const isPluginShell = getShellKind() === 'plugin'
   const draggingJackRef = useRef<string | null>(null)
   const [tunerOpen, setTunerOpen] = useState(false)
-  const isMobile = useIsMobile(720)
+  const isMobile = useIsMobile()
   const selectedBlockId = useSelection((s) => s.selectedBlockId)
   const selectionSource = useSelection((s) => s.selectionSource)
 
@@ -93,6 +117,8 @@ export function GridEditor({
   const [pendingJackId, setPendingJackId] = useState<string | null>(null)
   const [pendingTargetId, setPendingTargetId] = useState<string | null>(null)
   const [actionSheetBlockId, setActionSheetBlockId] = useState<string | null>(null)
+  const [wireMode, setWireMode] = useState(false)
+  const [inspectorOpen, setInspectorOpen] = useState(false)
 
   const outHasCable = edges.some((e) => e.to.blockId === OUT_RAIL)
 
@@ -216,10 +242,11 @@ export function GridEditor({
   // must leave empty-cell taps opening the add menu, or placing blocks on
   // mobile becomes unreachable.
   const handleEmptyCellClick = (row: number, col: number) => {
+    const latestBlocks = useGraphStore.getState().blocks
     if (isMobile && selectedBlockId && selectionSource === 'user') {
-      const selected = blocks.find((b) => b.id === selectedBlockId)
+      const selected = latestBlocks.find((b) => b.id === selectedBlockId)
       if (selected && (selected.row !== row || selected.col !== col)) {
-        const occupied = blocks.some(
+        const occupied = latestBlocks.some(
           (b) => b.id !== selectedBlockId && b.row === row && b.col === col,
         )
         if (occupied) return setAddMenuCell({ row, col })
@@ -230,6 +257,29 @@ export function GridEditor({
     }
     setAddMenuCell({ row, col })
   }
+
+  const handleAddQuick = () => {
+    const latestBlocks = useGraphStore.getState().blocks
+    for (let col = 0; col < GRID_COLS; col++) {
+      for (let row = 0; row < GRID_ROWS; row++) {
+        if (!latestBlocks.some((b) => b.row === row && b.col === col)) {
+          setAddMenuCell({ row, col })
+          return
+        }
+      }
+    }
+    toast.warning('Grid is full', { description: 'Remove a block to make room.' })
+  }
+
+  const handleSelectBlock = useCallback(() => {
+    if (isMobile) setInspectorOpen(true)
+  }, [isMobile])
+
+  const handleDisconnect = useCallback((edgeId: string) => {
+    useGraphStore.getState().disconnect(edgeId)
+  }, [])
+
+  const cableRecomputeKey = `${blocksLayoutKey}|${blockDrag?.id ?? ''}|${blockDrag?.offset.x ?? ''},${blockDrag?.offset.y ?? ''}|${isMobile ? 1 : 0}`
 
   const activeDrag = blockDrag ?? paletteDrag
 
@@ -258,7 +308,8 @@ export function GridEditor({
               rig={rig}
               onDragChange={setBlockDrag}
               armedJackId={pendingJackId}
-              onOpenMenu={() => setActionSheetBlockId(block.id)}
+              onOpenMenu={setActionSheetBlockId}
+              onSelectBlock={handleSelectBlock}
             />
           ) : (
             <button
@@ -278,6 +329,20 @@ export function GridEditor({
   const actionSheetBlock = actionSheetBlockId
     ? blocks.find((b) => b.id === actionSheetBlockId)
     : null
+  const [lastActionSheet, setLastActionSheet] = useState<{ id: string; label: string } | null>(null)
+  if (
+    actionSheetBlock &&
+    (lastActionSheet?.id !== actionSheetBlock.id ||
+      lastActionSheet.label !== BLOCK_KIND_LABELS[actionSheetBlock.kind])
+  ) {
+    setLastActionSheet({
+      id: actionSheetBlock.id,
+      label: BLOCK_KIND_LABELS[actionSheetBlock.kind],
+    })
+  }
+  const displayActionSheet = actionSheetBlock
+    ? { id: actionSheetBlock.id, label: BLOCK_KIND_LABELS[actionSheetBlock.kind] }
+    : lastActionSheet
 
   // Clear pending when clicking outside jacks
   const handleWrapClick = (e: React.MouseEvent) => {
@@ -289,9 +354,38 @@ export function GridEditor({
     }
   }
 
+  const selectedBlock = selectedBlockId
+    ? (blocks.find((b) => b.id === selectedBlockId) ?? null)
+    : null
+  const mobileInspectorOpen = isMobile && inspectorOpen && selectedBlock !== null
+
   return (
     <div className={styles.editor}>
-      <BlockInspector rig={rig} context={context} />
+      {!isMobile && <BlockInspector rig={rig} context={context} />}
+      {isMobile && (
+        <div className={styles.mobileToolbar} role="toolbar" aria-label="Pedalboard actions">
+          <HardwareButton size="small" label="+ Add" onClick={handleAddQuick} />
+          <HardwareButton
+            size="small"
+            label="Wire"
+            active={wireMode}
+            onClick={() => {
+              setWireMode((v) => !v)
+              clearPending()
+            }}
+            title="Toggle touch cabling mode"
+          />
+          <HardwareButton size="small" label="Tuner" onClick={() => setTunerOpen(true)} />
+          {selectedBlock && !inspectorOpen && (
+            <HardwareButton
+              size="small"
+              variant="accent"
+              label={`Edit ${BLOCK_KIND_LABELS[selectedBlock.kind]}`}
+              onClick={() => setInspectorOpen(true)}
+            />
+          )}
+        </div>
+      )}
       {(pendingJackId || pendingTargetId) && (
         <div className={styles.pendingBar} data-testid="pending-bar">
           <span className={styles.pendingText}>
@@ -311,161 +405,174 @@ export function GridEditor({
       )}
       <div
         className={styles.wrap}
+        data-wire-mode={isMobile && wireMode ? 'true' : 'false'}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onClick={handleWrapClick}
       >
-        <CableLayer
-          edges={edges}
-          recomputeKey={[blocks, blockDrag?.offset, blockDrag?.id, isMobile]}
-          dragPreview={dragPreview}
-          pendingConnection={
-            pendingJackId && pendingTargetId
-              ? { fromJackId: pendingJackId, toJackId: pendingTargetId }
-              : null
-          }
-          vertical={isMobile}
-          onDisconnect={(edgeId) => useGraphStore.getState().disconnect(edgeId)}
-        />
-
-        <div className={`${styles.rail} ${styles.railIn}`}>
-          <HardwareButton
-            fullWidth
-            size="small"
-            active={engine.diPlaying}
-            label={engine.diPlaying ? 'SAMPLE' : 'INPUT'}
-            onClick={() => setInputDialogOpen(true)}
-            title={
-              engine.diPlaying
-                ? 'Sample is playing — click to open DI audition'
-                : isPluginShell
-                  ? 'Input channel'
-                  : 'Input device and channel'
+        <div className={styles.boardInner}>
+          <CableLayer
+            edges={edges}
+            recomputeKey={cableRecomputeKey}
+            dragPreview={dragPreview}
+            pendingConnection={
+              pendingJackId && pendingTargetId
+                ? { fromJackId: pendingJackId, toJackId: pendingTargetId }
+                : null
             }
+            vertical={isMobile}
+            onDisconnect={handleDisconnect}
           />
 
-          <button
-            type="button"
-            className={styles.tunerSection}
-            onClick={() => setTunerOpen(true)}
-            aria-label="Open tuner"
-            title="Open the full-size tuner (mutes output)"
-          >
-            <div className={styles.tunerLive}>
-              <Tuner analyser={tunerAnalyser} />
-            </div>
-          </button>
-
-          <Knob
-            label="Trim"
-            value={inputGain}
-            min={0}
-            max={2}
-            defaultValue={1}
-            onChange={setInputGain}
-            formatValue={(v) => `${Math.round(v * 100)}%`}
-            size={46}
-          />
-          {isStereoInput ? (
-            <LiveStereoMeter label="Input" analyserL={tunerAnalyserL} analyserR={tunerAnalyserR} />
-          ) : (
-            <LiveMeter label="Input" analyser={tunerAnalyser} />
-          )}
-          <span className={`${styles.railJackWrap} ${styles.railJackWrapRight}`}>
-            <span
-              className={`${styles.railJack} ${pendingJackId === jackElementId(IN_RAIL, 'out', 0) ? styles.railJackArmed : ''}`}
-              data-jack-id={jackElementId(IN_RAIL, 'out', 0)}
-              data-jack-side="out"
-              title="Output — tap then tap input, or drag"
-            />
-          </span>
-        </div>
-
-        <div className={styles.grid} data-grid-bounds data-transposed={isMobile ? 'true' : 'false'}>
-          {cells}
-        </div>
-
-        <div className={`${styles.rail} ${styles.railOut}`}>
-          <HardwareButton
-            fullWidth
-            size="small"
-            label="OUTPUT"
-            onClick={() => setOutputDialogOpen(true)}
-            disabled={isPluginShell}
-            title={
-              isPluginShell ? "The DAW takes this plugin's output" : 'Output device and channel'
-            }
-          />
-          <HardwareButton
-            fullWidth
-            size="small"
-            label="MUTE"
-            active={masterMuted}
-            onClick={() => setMasterMuted(!masterMuted)}
-          />
-
-          <Knob
-            label="Master"
-            value={masterLevel}
-            max={1.5}
-            defaultValue={1}
-            onChange={setMasterLevel}
-            formatValue={(v) => v.toFixed(2)}
-            size={46}
-          />
-
-          <LiveStereoMeter label="Output" analyserL={analyserL} analyserR={analyserR} />
-
-          <span className={`${styles.railJackWrap} ${styles.railJackWrapLeft}`}>
-            <span
-              className={`${styles.railJack} ${pendingTargetId === jackElementId(OUT_RAIL, 'in', 0) ? styles.railJackArmed : ''}`}
-              data-jack-id={jackElementId(OUT_RAIL, 'in', 0)}
-              data-jack-side="in"
+          <div className={`${styles.rail} ${styles.railIn}`}>
+            <HardwareButton
+              fullWidth={!isMobile}
+              size="small"
+              active={engine.diPlaying}
+              label={engine.diPlaying ? 'SAMPLE' : 'INPUT'}
+              onClick={() => setInputDialogOpen(true)}
               title={
-                outHasCable
-                  ? 'Tap to rewire or click badge to disconnect — or drag'
-                  : 'Input — tap output then here, or drag'
+                engine.diPlaying
+                  ? 'Sample is playing — click to open DI audition'
+                  : isPluginShell
+                    ? 'Input channel'
+                    : 'Input device and channel'
               }
             />
-            {outHasCable && (
-              <JackDisconnect
-                label="Disconnect output from the grid"
-                onDisconnect={() =>
-                  useGraphStore.getState().disconnectConnections(jack(OUT_RAIL, 0), 'in')
-                }
+
+            <button
+              type="button"
+              className={styles.tunerSection}
+              onClick={() => setTunerOpen(true)}
+              aria-label="Open tuner"
+              title="Open the full-size tuner (mutes output)"
+            >
+              <div className={styles.tunerLive}>
+                <Tuner analyser={tunerAnalyser} />
+              </div>
+            </button>
+
+            <RailTrimKnob />
+            {isStereoInput ? (
+              <LiveStereoMeter
+                label="Input"
+                analyserL={tunerAnalyserL}
+                analyserR={tunerAnalyserR}
+                variant={isMobile ? 'medium' : 'segments'}
+              />
+            ) : (
+              <LiveMeter
+                label="Input"
+                analyser={tunerAnalyser}
+                variant={isMobile ? 'medium' : 'segments'}
               />
             )}
-          </span>
+            <span className={`${styles.railJackWrap} ${styles.railJackWrapRight}`}>
+              <span
+                className={`${styles.railJack} ${pendingJackId === jackElementId(IN_RAIL, 'out', 0) ? styles.railJackArmed : ''}`}
+                data-jack-id={jackElementId(IN_RAIL, 'out', 0)}
+                data-jack-side="out"
+                title="Output — tap then tap input, or drag"
+              />
+            </span>
+          </div>
+
+          <div
+            className={styles.grid}
+            data-grid-bounds
+            data-transposed={isMobile ? 'true' : 'false'}
+          >
+            {cells}
+          </div>
+
+          <div className={`${styles.rail} ${styles.railOut}`}>
+            <HardwareButton
+              fullWidth={!isMobile}
+              size="small"
+              label="OUTPUT"
+              onClick={() => setOutputDialogOpen(true)}
+              disabled={isPluginShell}
+              title={
+                isPluginShell ? "The DAW takes this plugin's output" : 'Output device and channel'
+              }
+            />
+            <HardwareButton
+              fullWidth={!isMobile}
+              size="small"
+              label="MUTE"
+              active={masterMuted}
+              onClick={() => setMasterMuted(!masterMuted)}
+            />
+
+            <RailMasterKnob />
+
+            <LiveStereoMeter
+              label="Output"
+              analyserL={analyserL}
+              analyserR={analyserR}
+              variant={isMobile ? 'medium' : 'segments'}
+            />
+
+            <span className={`${styles.railJackWrap} ${styles.railJackWrapLeft}`}>
+              <span
+                className={`${styles.railJack} ${pendingTargetId === jackElementId(OUT_RAIL, 'in', 0) ? styles.railJackArmed : ''}`}
+                data-jack-id={jackElementId(OUT_RAIL, 'in', 0)}
+                data-jack-side="in"
+                title={
+                  outHasCable
+                    ? 'Tap to rewire or click badge to disconnect — or drag'
+                    : 'Input — tap output then here, or drag'
+                }
+              />
+              {outHasCable && (
+                <JackDisconnect
+                  label="Disconnect output from the grid"
+                  onDisconnect={() =>
+                    useGraphStore.getState().disconnectConnections(jack(OUT_RAIL, 0), 'in')
+                  }
+                />
+              )}
+            </span>
+          </div>
         </div>
       </div>
 
-      {addMenuCell && (
-        <AddBlockMenu
-          open={!!addMenuCell}
-          onPick={(kind: BlockKind) => {
-            const id = useGraphStore.getState().addBlock(kind, addMenuCell.row, addMenuCell.col)
-            if (id === null) {
-              toast.warning(`${BLOCK_KIND_LABELS[kind]} is already on the grid`, {
-                description: 'Send/Return blocks are strictly 1:1.',
-              })
-              setAddMenuCell(null)
-              return
-            }
-            openCatalogForNewBlock(id, kind)
+      <AddBlockMenu
+        open={!!addMenuCell}
+        onPick={(kind: BlockKind) => {
+          if (!addMenuCell) return
+          const id = useGraphStore.getState().addBlock(kind, addMenuCell.row, addMenuCell.col)
+          if (id === null) {
+            toast.warning(`${BLOCK_KIND_LABELS[kind]} is already on the grid`, {
+              description: 'Send/Return blocks are strictly 1:1.',
+            })
             setAddMenuCell(null)
-          }}
-          onClose={() => setAddMenuCell(null)}
+            return
+          }
+          openCatalogForNewBlock(id, kind)
+          if (isMobile) setInspectorOpen(true)
+          setAddMenuCell(null)
+        }}
+        onClose={() => setAddMenuCell(null)}
+      />
+
+      {!isMobile && <BlockPalette tunerAnalyser={tunerAnalyser} onDragChange={setPaletteDrag} />}
+
+      {isMobile && (
+        <BlockInspector
+          rig={rig}
+          context={context}
+          mobileOpen={mobileInspectorOpen}
+          onMobileClose={() => setInspectorOpen(false)}
         />
       )}
 
-      <BlockPalette tunerAnalyser={tunerAnalyser} onDragChange={setPaletteDrag} />
-
-      {actionSheetBlock && (
+      {displayActionSheet && (
         <BlockActionSheet
           open={!!actionSheetBlock}
-          label={BLOCK_KIND_LABELS[actionSheetBlock.kind]}
-          blockId={actionSheetBlockId}
+          label={displayActionSheet.label}
+          blockId={displayActionSheet.id}
           onClose={() => setActionSheetBlockId(null)}
         />
       )}

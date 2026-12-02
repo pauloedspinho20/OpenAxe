@@ -47,9 +47,20 @@
   gap: var(--sp-2);
 }
 
+.searchRow {
+  display: contents;
+}
+
 .filterRow {
   display: flex;
   gap: var(--sp-3);
+}
+
+.accountImportRow {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: center;
+  flex-wrap: wrap;
 }
 
 .input {
@@ -304,4 +315,80 @@
 
 .footerText a {
   color: var(--accent);
+}
+
+@media (max-width: var(--mw-lg)) {
+  .tabs {
+    width: 100%;
+    min-width: 0;
+    justify-content: space-between;
+  }
+
+  .tabs > :last-child {
+    flex-shrink: 0;
+  }
+
+  .filters {
+    grid-template-columns: 1fr;
+    gap: var(--sp-2);
+  }
+
+  .searchRow {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    width: 100%;
+    min-width: 0;
+  }
+
+  .searchRow .input {
+    flex: 1;
+  }
+
+  .filterRow {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--sp-2);
+  }
+
+  .input {
+    height: auto;
+    min-height: var(--target-min);
+    font-size: 16px;
+  }
+
+  .cardsGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--sp-2);
+  }
+
+  .card {
+    min-height: 0;
+  }
+
+  .cardVertical .cardImageContainer,
+  .cardVertical .cardImage {
+    height: 112px;
+  }
+
+  .cardTitle {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .cardActions {
+    padding: var(--sp-2);
+    flex-wrap: wrap;
+  }
+
+  .loadingWrapper {
+    min-height: 220px;
+  }
+
+  .accountImportRow {
+    flex-direction: column;
+    align-items: stretch;
+  }
 }

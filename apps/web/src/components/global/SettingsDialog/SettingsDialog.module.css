@@ -102,3 +102,35 @@
   align-items: center;
   gap: var(--sp-5);
 }
+
+@media (max-width: var(--mw-lg)) {
+  .section {
+    padding-bottom: var(--sp-4);
+    gap: var(--sp-2);
+  }
+
+  .row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--sp-3);
+  }
+
+  .field {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .qualityRow {
+    gap: var(--sp-3);
+    align-items: flex-start;
+  }
+
+  .diagGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--sp-2);
+  }
+
+  .actions > button {
+    flex: 1 1 auto;
+  }
+}

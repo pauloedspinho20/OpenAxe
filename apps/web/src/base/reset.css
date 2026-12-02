@@ -2,6 +2,10 @@
    Reset — box-sizing, margin resets, theme color schemes
    ================================================================ */
 
+:root {
+  --bottom-chrome-offset: 0px;
+}
+
 :root[data-theme='dark'] {
   color-scheme: dark;
 }
@@ -16,11 +20,15 @@
   box-sizing: border-box;
 }
 
+html {
+  scroll-padding-bottom: var(--bottom-chrome-offset, 0px);
+}
+
 html,
 body {
   margin: 0;
   min-height: 100%;
-  overscroll-behavior-x: none;
+  overscroll-behavior: none;
 }
 
 body {
@@ -52,6 +60,7 @@ img {
 
 #root {
   min-height: 100svh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
 }

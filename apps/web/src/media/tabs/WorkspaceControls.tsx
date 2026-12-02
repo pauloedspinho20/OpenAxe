@@ -17,6 +17,7 @@ import {
 
 import { ChevronDownIcon, CloseIcon } from './tabIcons'
 import t from './TabWorkspace.module.css'
+import { MOBILE_BREAKPOINT } from '../../hooks/useViewport'
 
 export function ToolbarSeparator({
   orientation = 'vertical',
@@ -143,7 +144,7 @@ export interface WorkspacePopoverProps {
   title?: string | undefined
   /** Preferred block placement on desktop; CSS anchor positioning flips automatically. */
   placement?: 'bottom-end' | 'bottom-start' | 'top-end' | 'top-start' | undefined
-  /** Render as a docked bottom sheet on <=640px mobile viewports. */
+  /** Render as a docked bottom sheet on <=920px mobile viewports. */
   sheetOnMobile?: boolean | undefined
   /** Width constraint for the popover surface. */
   width?: 'menu' | 'wide' | 'tone' | undefined
@@ -161,6 +162,34 @@ const supportsAnchorPositioning = () =>
   typeof CSS !== 'undefined' &&
   typeof CSS.supports === 'function' &&
   CSS.supports('position-area', 'block-end')
+
+let supportsDisplayTransition: boolean | undefined
+
+function canTransitionDisplay(): boolean {
+  if (supportsDisplayTransition !== undefined) return supportsDisplayTransition
+  if (
+    typeof window === 'undefined' ||
+    !window.CSS?.supports?.('transition-behavior', 'allow-discrete') ||
+    !document.body
+  ) {
+    return false
+  }
+  const probe = document.createElement('div')
+  probe.style.cssText = 'transition: display 1s allow-discrete !important; display: block;'
+  document.body.appendChild(probe)
+  void getComputedStyle(probe).display
+  probe.style.display = 'none'
+  supportsDisplayTransition = getComputedStyle(probe).display === 'block'
+  probe.remove()
+  return supportsDisplayTransition
+}
+
+function supportsTopLayerExit(): boolean {
+  return (
+    Boolean(typeof window !== 'undefined' && window.CSS?.supports?.('overlay', 'auto')) &&
+    canTransitionDisplay()
+  )
+}
 
 /**
  * Viewport-aware popover panel tethered to its trigger HardwareButton.
@@ -205,6 +234,26 @@ export function WorkspacePopover({
     const el = panelRef.current
     if (native && el && el.matches(':popover-open')) {
       try {
+        if (!supportsTopLayerExit()) {
+          el.setAttribute('data-closing', 'true')
+          if (typeof getComputedStyle === 'function') {
+            void getComputedStyle(el).opacity
+            void getComputedStyle(el).translate
+          }
+          const animations = typeof el.getAnimations === 'function' ? el.getAnimations() : []
+          if (animations.length > 0) {
+            void Promise.race([
+              Promise.allSettled(animations.map((a) => a.finished)),
+              new Promise((r) => setTimeout(r, 400)),
+            ]).then(() => {
+              if (el.getAttribute('data-closing') !== 'true') return
+              el.removeAttribute('data-closing')
+              if (el.matches(':popover-open')) el.hidePopover()
+            })
+            return
+          }
+          el.removeAttribute('data-closing')
+        }
         el.hidePopover()
       } catch {
         setOpenState(false)
@@ -218,15 +267,19 @@ export function WorkspacePopover({
     const el = panelRef.current
     if (native && el) {
       try {
-        if (el.matches(':popover-open')) el.hidePopover()
-        else el.showPopover()
+        if (el.matches(':popover-open')) {
+          closePanel()
+        } else {
+          el.removeAttribute('data-closing')
+          el.showPopover()
+        }
         return
       } catch {
         // Fall through to controlled React state if native popover fails.
       }
     }
     setOpenState(!open)
-  }, [native, open, setOpenState])
+  }, [native, open, setOpenState, closePanel])
 
   // Sync controlled `open` transitions with native top-layer popover when used.
   useEffect(() => {
@@ -236,18 +289,15 @@ export function WorkspacePopover({
     const isNativeOpen = el.matches(':popover-open')
     if (controlledOpen && !isNativeOpen) {
       try {
+        el.removeAttribute('data-closing')
         el.showPopover()
       } catch {
         // ignore if disconnected
       }
     } else if (!controlledOpen && isNativeOpen) {
-      try {
-        el.hidePopover()
-      } catch {
-        // ignore
-      }
+      closePanel()
     }
-  }, [native, isControlled, controlledOpen])
+  }, [native, isControlled, controlledOpen, closePanel])
 
   // Script fallback positioning when CSS Anchor Positioning isn't supported.
   const placeFallback = useCallback(() => {
@@ -262,7 +312,7 @@ export function WorkspacePopover({
       panel.style.margin = ''
       return
     }
-    if (sheetOnMobile && typeof window !== 'undefined' && window.innerWidth <= 640) {
+    if (sheetOnMobile && typeof window !== 'undefined' && window.innerWidth <= MOBILE_BREAKPOINT) {
       panel.style.top = ''
       panel.style.left = ''
       panel.style.position = ''

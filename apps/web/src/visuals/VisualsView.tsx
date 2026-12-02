@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { HardwareButton, Select, Toggle, toast } from '@openaxe/ui'
+import {
+  BottomSheet,
+  HardwareButton,
+  Select,
+  Toggle,
+  toast,
+  type BottomSheetDetent,
+} from '@openaxe/ui'
 
+import { useIsMobile } from '../hooks/useViewport'
 import { useRegisterViewHistory } from '../hooks/useRegisterViewHistory'
 import { VIDEO_SIZES } from '../media/videoFormats'
 import { FeatureMeters } from './ui/FeatureMeters'
@@ -77,6 +85,10 @@ export function VisualsView({
   const [fps, setFps] = useState(0)
   const [displayFps, setDisplayFps] = useState<number | null>(null)
   const [backend, setBackend] = useState<string | null>(null)
+  const isMobile = useIsMobile()
+  const [mobileSheet, setMobileSheet] = useState<'visuals' | 'controls' | null>(null)
+  const [mobileVisualsDetent, setMobileVisualsDetent] = useState<BottomSheetDetent>('half')
+  const [mobileDetent, setMobileDetent] = useState<BottomSheetDetent>('half')
   const [fullscreen, setFullscreen] = useState(false)
   const [chromeVisible, setChromeVisible] = useState(true)
   const [recording, setRecording] = useState<{
@@ -378,11 +390,231 @@ export function VisualsView({
       </div>
     ) : null
 
+  const panelBody = (
+    <>
+      <header className={styles.panelHeader}>
+        {!isMobile && <h2 className={styles.panelTitle}>{def.name}</h2>}
+        {def.description && <p className={styles.hint}>{def.description}</p>}
+        {def.credit && (
+          <p className={styles.credit}>
+            By{' '}
+            {def.credit.url ? (
+              <a href={def.credit.url} target="_blank" rel="noreferrer noopener">
+                {def.credit.author}
+              </a>
+            ) : (
+              def.credit.author
+            )}
+            {def.credit.license ? ` · ${def.credit.license}` : ''}
+            {def.credit.note ? <span className={styles.creditNote}>{def.credit.note}</span> : null}
+          </p>
+        )}
+        <PresetBar sceneId={def.id} sceneState={sceneState} />
+      </header>
+
+      <details className={styles.section} open>
+        <summary>Audio</summary>
+        <div className={styles.sectionBody}>
+          <Select
+            label="Listen to"
+            value={store.source}
+            onChange={(e) => store.setSource(e.target.value as AudioSourceMode)}
+          >
+            {(Object.keys(SOURCE_LABEL) as AudioSourceMode[]).map((k) => (
+              <option key={k} value={k}>
+                {SOURCE_LABEL[k]}
+              </option>
+            ))}
+          </Select>
+          <SliderRow
+            label="Responsiveness"
+            hint={
+              store.analysis.responsiveness < 0.34
+                ? 'smooth'
+                : store.analysis.responsiveness > 0.66
+                  ? 'punchy'
+                  : 'balanced'
+            }
+            min={0}
+            max={1}
+            step={0.01}
+            value={store.analysis.responsiveness}
+            onChange={(v) => store.setAnalysis({ responsiveness: v })}
+          />
+          <SliderRow
+            label="Sensitivity"
+            hint={`${store.analysis.sensitivity.toFixed(2)}×`}
+            min={-2}
+            max={2}
+            step={0.01}
+            value={Math.log2(store.analysis.sensitivity)}
+            onChange={(v) => store.setAnalysis({ sensitivity: 2 ** v })}
+          />
+          <SliderRow
+            label="Noise gate"
+            hint={`${store.analysis.gateDb} dB`}
+            min={-90}
+            max={-30}
+            step={1}
+            value={store.analysis.gateDb}
+            onChange={(v) => store.setAnalysis({ gateDb: v })}
+          />
+          <Toggle
+            label="Feature meters"
+            checked={store.showMeters}
+            onChange={store.setShowMeters}
+          />
+          {store.showMeters && <FeatureMeters features={features} />}
+        </div>
+      </details>
+
+      <details className={styles.section} open>
+        <summary>Audio routes</summary>
+        <div className={styles.sectionBody}>
+          <ModulationEditor
+            def={def}
+            mods={mods}
+            customized={sceneState?.modulations != null}
+            onChange={(next) => store.setModulations(def.id, next)}
+            onReset={() => store.resetModulations(def.id)}
+          />
+        </div>
+      </details>
+
+      {groups.map(([group, list]) => (
+        <details
+          key={group}
+          className={styles.section}
+          open={group !== 'Quality' && group !== 'Mouse'}
+        >
+          <summary>{group}</summary>
+          <div className={styles.sectionBody}>
+            {list.map((p) => {
+              const binding = store.midi.find((b) => b.sceneId === def.id && b.param === p.key)
+              const learning = store.learning?.sceneId === def.id && store.learning.param === p.key
+              return (
+                <ParamControl
+                  key={p.key}
+                  param={p}
+                  value={params[p.key]}
+                  onChange={(v) => store.setParam(def.id, p.key, v)}
+                  onAction={runAction}
+                  binding={binding}
+                  learning={learning}
+                  onLearn={() => store.startLearn(def.id, p.key)}
+                  onUnbind={() => {
+                    if (learning) store.cancelLearn()
+                    else store.removeBinding(def.id, p.key)
+                  }}
+                  modulated={modulatedKeys.has(p.key)}
+                />
+              )
+            })}
+          </div>
+        </details>
+      ))}
+
+      <details className={styles.section}>
+        <summary>Performance</summary>
+        <div className={styles.sectionBody}>
+          <SliderRow
+            label="Resolution"
+            hint={`${Math.round(store.performance.resolution * 100)}%`}
+            min={0.25}
+            max={1.5}
+            step={0.05}
+            value={store.performance.resolution}
+            onChange={(v) => store.setPerformance({ resolution: v })}
+          />
+          <Select
+            label="Frame rate cap"
+            value={String(store.performance.fpsCap)}
+            onChange={(e) => store.setPerformance({ fpsCap: Number(e.target.value) })}
+          >
+            {FPS_CAP_OPTIONS.map((rate) => (
+              <option key={rate} value={String(rate)}>
+                {rate} fps
+              </option>
+            ))}
+            <option value="0">{displayRateLabel}</option>
+          </Select>
+          <p className={styles.hint}>
+            Renderer: {backend ?? '…'}
+            {backend === 'WebGL2' ? ' (WebGPU unavailable, using the fallback)' : ''}.
+          </p>
+        </div>
+      </details>
+
+      <details className={styles.section}>
+        <summary>Record</summary>
+        <div className={styles.sectionBody}>
+          <Select
+            label="Size"
+            value={recordSize.id}
+            onChange={(e) => store.setRecord({ sizeId: e.target.value })}
+            disabled={recording !== null}
+          >
+            {VIDEO_SIZES.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.label}
+              </option>
+            ))}
+          </Select>
+          <Select
+            label="Frame rate"
+            value={String(store.record.fps)}
+            onChange={(e) => store.setRecord({ fps: Number(e.target.value) })}
+            disabled={recording !== null}
+          >
+            {RECORD_FPS_OPTIONS.map((rate) => (
+              <option key={rate} value={String(rate)}>
+                {rate} fps
+              </option>
+            ))}
+            <option value="0">{displayRateLabel}</option>
+          </Select>
+          {recording ? (
+            <HardwareButton
+              label={`Stop and save (${formatTime(elapsed)})`}
+              variant="danger"
+              active
+              fullWidth
+              onClick={() => void stopRec()}
+            />
+          ) : (
+            <HardwareButton
+              label="Start recording"
+              variant="accent"
+              fullWidth
+              onClick={() => void startRec()}
+              disabled={!canRecord || status.kind !== 'running'}
+            />
+          )}
+          <p className={styles.hint}>
+            Records live at the chosen size with what you hear (rig + backing track). The preview
+            keeps running, letterboxed to the recording shape.
+            {store.record.fps > 0 && displayFps !== null && store.record.fps > displayFps
+              ? ` Live capture is capped by your display refresh rate (~${displayFps} fps).`
+              : ''}
+          </p>
+        </div>
+      </details>
+
+      <div className={styles.rowActions}>
+        <HardwareButton
+          label="Reset scene params"
+          size="small"
+          onClick={() => store.resetParams(def.id)}
+        />
+      </div>
+    </>
+  )
+
   return (
     <div
       className={`${styles.root} ${store.panelOpen ? '' : styles.panelClosed} ${store.listOpen ? '' : styles.listClosed}`}
     >
-      {store.listOpen && (
+      {!isMobile && store.listOpen && (
         <nav className={styles.sceneList} aria-label="Visuals">
           <span className={styles.sectionLabel}>Visuals</span>
           {SCENES.map((s) => (
@@ -447,7 +679,7 @@ export function VisualsView({
                 }
               />
             )}
-            {!fullscreen && (
+            {!isMobile && !fullscreen && (
               <HardwareButton
                 label="List"
                 size="small"
@@ -457,7 +689,7 @@ export function VisualsView({
                 onClick={() => store.setListOpen(!store.listOpen)}
               />
             )}
-            {!fullscreen && (
+            {!isMobile && !fullscreen && (
               <HardwareButton
                 label="Panel"
                 size="small"
@@ -467,8 +699,43 @@ export function VisualsView({
                 onClick={() => store.setPanelOpen(!store.panelOpen)}
               />
             )}
+            {isMobile && !fullscreen && (
+              <>
+                <HardwareButton
+                  label="Visuals"
+                  size="small"
+                  className={styles.stageButton}
+                  active={mobileSheet === 'visuals'}
+                  title={mobileSheet === 'visuals' ? 'Hide visuals' : 'Show visuals'}
+                  onClick={() => {
+                    setMobileSheet((v) => (v === 'visuals' ? null : 'visuals'))
+                    setMobileVisualsDetent('half')
+                  }}
+                />
+                <HardwareButton
+                  label="Controls"
+                  size="small"
+                  className={styles.stageButton}
+                  active={mobileSheet === 'controls'}
+                  title={mobileSheet === 'controls' ? 'Hide controls' : 'Show controls'}
+                  onClick={() => {
+                    setMobileSheet((v) => (v === 'controls' ? null : 'controls'))
+                    setMobileDetent('half')
+                  }}
+                />
+              </>
+            )}
             <HardwareButton
-              label={fullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+              label={
+                isMobile
+                  ? fullscreen
+                    ? 'Exit'
+                    : 'Full'
+                  : fullscreen
+                    ? 'Exit fullscreen'
+                    : 'Fullscreen'
+              }
+              ariaLabel={fullscreen ? 'Exit fullscreen' : 'Fullscreen'}
               size="small"
               className={styles.stageButton}
               onClick={toggleFullscreen}
@@ -477,227 +744,51 @@ export function VisualsView({
         </div>
       </div>
 
-      {store.panelOpen && (
+      {!isMobile && store.panelOpen && (
         <aside className={styles.panel} aria-label={`${def.name} controls`}>
-          <header className={styles.panelHeader}>
-            <h2 className={styles.panelTitle}>{def.name}</h2>
-            {def.description && <p className={styles.hint}>{def.description}</p>}
-            {def.credit && (
-              <p className={styles.credit}>
-                By{' '}
-                {def.credit.url ? (
-                  <a href={def.credit.url} target="_blank" rel="noreferrer noopener">
-                    {def.credit.author}
-                  </a>
-                ) : (
-                  def.credit.author
-                )}
-                {def.credit.license ? ` · ${def.credit.license}` : ''}
-                {def.credit.note ? (
-                  <span className={styles.creditNote}>{def.credit.note}</span>
-                ) : null}
-              </p>
-            )}
-            <PresetBar sceneId={def.id} sceneState={sceneState} />
-          </header>
-
-          <details className={styles.section} open>
-            <summary>Audio</summary>
-            <div className={styles.sectionBody}>
-              <Select
-                label="Listen to"
-                value={store.source}
-                onChange={(e) => store.setSource(e.target.value as AudioSourceMode)}
-              >
-                {(Object.keys(SOURCE_LABEL) as AudioSourceMode[]).map((k) => (
-                  <option key={k} value={k}>
-                    {SOURCE_LABEL[k]}
-                  </option>
-                ))}
-              </Select>
-              <SliderRow
-                label="Responsiveness"
-                hint={
-                  store.analysis.responsiveness < 0.34
-                    ? 'smooth'
-                    : store.analysis.responsiveness > 0.66
-                      ? 'punchy'
-                      : 'balanced'
-                }
-                min={0}
-                max={1}
-                step={0.01}
-                value={store.analysis.responsiveness}
-                onChange={(v) => store.setAnalysis({ responsiveness: v })}
-              />
-              <SliderRow
-                label="Sensitivity"
-                hint={`${store.analysis.sensitivity.toFixed(2)}×`}
-                min={-2}
-                max={2}
-                step={0.01}
-                value={Math.log2(store.analysis.sensitivity)}
-                onChange={(v) => store.setAnalysis({ sensitivity: 2 ** v })}
-              />
-              <SliderRow
-                label="Noise gate"
-                hint={`${store.analysis.gateDb} dB`}
-                min={-90}
-                max={-30}
-                step={1}
-                value={store.analysis.gateDb}
-                onChange={(v) => store.setAnalysis({ gateDb: v })}
-              />
-              <Toggle
-                label="Feature meters"
-                checked={store.showMeters}
-                onChange={store.setShowMeters}
-              />
-              {store.showMeters && <FeatureMeters features={features} />}
-            </div>
-          </details>
-
-          <details className={styles.section} open>
-            <summary>Audio routes</summary>
-            <div className={styles.sectionBody}>
-              <ModulationEditor
-                def={def}
-                mods={mods}
-                customized={sceneState?.modulations != null}
-                onChange={(next) => store.setModulations(def.id, next)}
-                onReset={() => store.resetModulations(def.id)}
-              />
-            </div>
-          </details>
-
-          {groups.map(([group, list]) => (
-            <details
-              key={group}
-              className={styles.section}
-              open={group !== 'Quality' && group !== 'Mouse'}
-            >
-              <summary>{group}</summary>
-              <div className={styles.sectionBody}>
-                {list.map((p) => {
-                  const binding = store.midi.find((b) => b.sceneId === def.id && b.param === p.key)
-                  const learning =
-                    store.learning?.sceneId === def.id && store.learning.param === p.key
-                  return (
-                    <ParamControl
-                      key={p.key}
-                      param={p}
-                      value={params[p.key]}
-                      onChange={(v) => store.setParam(def.id, p.key, v)}
-                      onAction={runAction}
-                      binding={binding}
-                      learning={learning}
-                      onLearn={() => store.startLearn(def.id, p.key)}
-                      onUnbind={() => {
-                        if (learning) store.cancelLearn()
-                        else store.removeBinding(def.id, p.key)
-                      }}
-                      modulated={modulatedKeys.has(p.key)}
-                    />
-                  )
-                })}
-              </div>
-            </details>
-          ))}
-
-          <details className={styles.section}>
-            <summary>Performance</summary>
-            <div className={styles.sectionBody}>
-              <SliderRow
-                label="Resolution"
-                hint={`${Math.round(store.performance.resolution * 100)}%`}
-                min={0.25}
-                max={1.5}
-                step={0.05}
-                value={store.performance.resolution}
-                onChange={(v) => store.setPerformance({ resolution: v })}
-              />
-              <Select
-                label="Frame rate cap"
-                value={String(store.performance.fpsCap)}
-                onChange={(e) => store.setPerformance({ fpsCap: Number(e.target.value) })}
-              >
-                {FPS_CAP_OPTIONS.map((rate) => (
-                  <option key={rate} value={String(rate)}>
-                    {rate} fps
-                  </option>
-                ))}
-                <option value="0">{displayRateLabel}</option>
-              </Select>
-              <p className={styles.hint}>
-                Renderer: {backend ?? '…'}
-                {backend === 'WebGL2' ? ' (WebGPU unavailable, using the fallback)' : ''}.
-              </p>
-            </div>
-          </details>
-
-          <details className={styles.section}>
-            <summary>Record</summary>
-            <div className={styles.sectionBody}>
-              <Select
-                label="Size"
-                value={recordSize.id}
-                onChange={(e) => store.setRecord({ sizeId: e.target.value })}
-                disabled={recording !== null}
-              >
-                {VIDEO_SIZES.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.label}
-                  </option>
-                ))}
-              </Select>
-              <Select
-                label="Frame rate"
-                value={String(store.record.fps)}
-                onChange={(e) => store.setRecord({ fps: Number(e.target.value) })}
-                disabled={recording !== null}
-              >
-                {RECORD_FPS_OPTIONS.map((rate) => (
-                  <option key={rate} value={String(rate)}>
-                    {rate} fps
-                  </option>
-                ))}
-                <option value="0">{displayRateLabel}</option>
-              </Select>
-              {recording ? (
-                <HardwareButton
-                  label={`Stop and save (${formatTime(elapsed)})`}
-                  variant="danger"
-                  active
-                  fullWidth
-                  onClick={() => void stopRec()}
-                />
-              ) : (
-                <HardwareButton
-                  label="Start recording"
-                  variant="accent"
-                  fullWidth
-                  onClick={() => void startRec()}
-                  disabled={!canRecord || status.kind !== 'running'}
-                />
-              )}
-              <p className={styles.hint}>
-                Records live at the chosen size with what you hear (rig + backing track). The
-                preview keeps running, letterboxed to the recording shape.
-                {store.record.fps > 0 && displayFps !== null && store.record.fps > displayFps
-                  ? ` Live capture is capped by your display refresh rate (~${displayFps} fps).`
-                  : ''}
-              </p>
-            </div>
-          </details>
-
-          <div className={styles.rowActions}>
-            <HardwareButton
-              label="Reset scene params"
-              size="small"
-              onClick={() => store.resetParams(def.id)}
-            />
-          </div>
+          {panelBody}
         </aside>
+      )}
+
+      {isMobile && (
+        <>
+          <BottomSheet
+            open={active && mobileSheet === 'visuals' && !fullscreen}
+            onClose={() => setMobileSheet(null)}
+            title="Visuals"
+            ariaLabel="Visuals"
+            modal={false}
+            detent={mobileVisualsDetent}
+            onDetentChange={setMobileVisualsDetent}
+            detents={['peek', 'half', 'full']}
+          >
+            <nav className={styles.mobileSceneList} aria-label="Visuals">
+              {SCENES.map((s) => (
+                <HardwareButton
+                  key={s.id}
+                  label={s.name}
+                  fullWidth
+                  active={s.id === def.id}
+                  ariaCurrent={s.id === def.id ? 'page' : false}
+                  title={s.description}
+                  onClick={() => store.selectScene(s.id)}
+                />
+              ))}
+            </nav>
+          </BottomSheet>
+          <BottomSheet
+            open={active && mobileSheet === 'controls' && !fullscreen}
+            onClose={() => setMobileSheet(null)}
+            title={def.name}
+            ariaLabel={`${def.name} controls`}
+            modal={false}
+            detent={mobileDetent}
+            onDetentChange={setMobileDetent}
+            detents={['peek', 'half', 'full']}
+          >
+            {panelBody}
+          </BottomSheet>
+        </>
       )}
     </div>
   )

@@ -69,7 +69,8 @@ export const useIOStore = create<IOStore>()(
 
       setInputDevice: (inputDeviceId) => set({ inputDeviceId, micError: null }),
       setOutputDevice: (outputDeviceId) => set({ outputDeviceId }),
-      setInputGain: (inputGain) => set({ inputGain }),
+      setInputGain: (inputGain) =>
+        set((state) => (Object.is(state.inputGain, inputGain) ? state : { inputGain })),
       setInputChannel: (inputChannel) => set({ inputChannel }),
       setLatencyHint: (latencyHint) => set({ latencyHint }),
       setMicError: (micError) => set({ micError }),

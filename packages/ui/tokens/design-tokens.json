@@ -118,9 +118,15 @@
     "jackOffset": "-6px",
     "railMinWidth": "80px",
     "gridMinRow": "96px",
-    "gridMinCol": "100px"
+    "gridMinCol": "100px",
+    "targetMin": "28px",
+    "targetMinTouch": "44px",
+    "mobileTopbarH": "48px",
+    "mobileTabbarH": "56px",
+    "sheetRadius": "16px"
   },
   "container": {
+    "mwXxs": "320px",
     "mwXs": "520px",
     "mwSm": "640px",
     "mwMd": "720px",

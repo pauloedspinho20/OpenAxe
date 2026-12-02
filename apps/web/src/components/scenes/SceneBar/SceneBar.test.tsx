@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { render, screen, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GraphRig } from '../../../engine/GraphRig'
 import { useGraphStore } from '../../../state/graphStore'
 import { useSceneStore } from '../../../state/sceneStore'
@@ -63,6 +63,8 @@ function emptyPreset(overrides: Partial<Preset> = {}): Preset {
 }
 
 describe('SceneBar', () => {
+  const originalMatchMedia = window.matchMedia
+
   beforeEach(() => {
     goToSlotMock.mockClear()
     prevSceneMock.mockClear()
@@ -74,6 +76,14 @@ describe('SceneBar', () => {
     usePresetManager.getState().closeManager()
     useCurrentPresetStore.getState().setSaved(null)
     useGraphStore.setState({ blocks: [], edges: [], masterLevel: 1, masterMuted: false })
+  })
+
+  afterEach(() => {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: originalMatchMedia,
+    })
   })
 
   it('renders nothing until the scene store hydrates', () => {
@@ -156,5 +166,38 @@ describe('SceneBar', () => {
     render(<SceneBar rig={null} context={null} />)
 
     await waitFor(() => expect(screen.getByTitle('…')).toBeInTheDocument())
+  })
+
+  it('renders a compact 1-row bar on mobile and opens slot actions sheet on active slot tap', async () => {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: vi.fn((query: string) => ({
+        matches: query.includes('max-width: 920px'),
+        media: query,
+        onchange: null,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        dispatchEvent: () => true,
+      })),
+    })
+
+    hydrateStores()
+    useSceneStore.getState().setActive(0, 4)
+    render(<SceneBar rig={null} context={null} />)
+
+    await waitFor(() => expect(screen.getByText('5 · My Lead Tone')).toBeInTheDocument())
+
+    fireEvent.click(screen.getByRole('button', { name: /Slot 1/ }))
+    expect(goToSlotMock).toHaveBeenCalledWith(0, { source: 'ui' })
+
+    fireEvent.click(screen.getByRole('button', { name: /Slot 5.*tap for slot actions/ }))
+    const sheet = screen.getByRole('dialog', { name: 'Slot 5 — My Lead Tone' })
+    expect(sheet).toBeInTheDocument()
+    expect(sheet).toContainElement(screen.getByRole('button', { name: 'Pick preset…' }))
+    expect(sheet).toContainElement(screen.getByRole('button', { name: 'Rename' }))
+    expect(sheet).toContainElement(screen.getByRole('button', { name: 'Clear slot' }))
   })
 })

@@ -230,10 +230,18 @@
 
 @media (pointer: coarse) {
   .button.small {
-    min-block-size: 36px;
+    min-block-size: var(--target-min);
+  }
+
+  .button.small:not(.fullWidth) {
+    min-inline-size: var(--target-min);
   }
 
   .button.medium {
-    min-block-size: 40px;
+    min-block-size: var(--target-min);
+  }
+
+  .button.medium:not(.fullWidth) {
+    min-inline-size: var(--target-min);
   }
 }

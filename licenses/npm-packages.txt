@@ -13,7 +13,7 @@ SUMMARY
 @japont/unicode-range@1.0.0 — MIT
 @types/dom-webcodecs@0.1.19 — MIT
 @types/p5@1.7.7 — MIT
-@types/react@19.2.18 — MIT
+@types/react@19.3.3 — MIT
 @types/wicg-file-system-access@2020.9.8 — MIT
 acorn@8.18.0 — MIT
 acorn-walk@8.3.5 — MIT
@@ -546,7 +546,7 @@ https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/p5
     SOFTWARE
 
 -------------------------------------------------------------------------------
-@types/react@19.2.18 (MIT)
+@types/react@19.3.3 (MIT)
 https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/react
 -------------------------------------------------------------------------------
 

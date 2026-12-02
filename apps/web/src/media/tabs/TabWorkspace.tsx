@@ -28,6 +28,7 @@ import { ButtonGroup, Dialog, HardwareButton, Select, Stepper } from '@openaxe/u
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { useRegisterViewHistory } from '../../hooks/useRegisterViewHistory'
+import { useIsMobile } from '../../hooks/useViewport'
 import { LazyUndoStack } from '../../state/undoStack'
 import styles from '../MediaCenter.module.css'
 import { keyName } from '../library'
@@ -181,7 +182,7 @@ export default function TabWorkspace({
   const topbarRoving = useRovingToolbar(topbarRef, 'horizontal')
   const footerRoving = useRovingToolbar(footerRef, 'horizontal')
   const isNarrow = useNarrowViewport('(max-width: 920px)')
-  const isPhone = useNarrowViewport('(max-width: 640px)')
+  const isPhone = useIsMobile()
 
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [error, setError] = useState<string | null>(null)
@@ -2445,7 +2446,12 @@ export default function TabWorkspace({
             )}
           </WorkspacePopover>
 
-          <WorkspacePopover label="File" hideLabelBelow="md" icon={<I.FileIcon size={15} />}>
+          <WorkspacePopover
+            label="File"
+            hideLabelBelow="md"
+            icon={<I.FileIcon size={15} />}
+            sheetOnMobile
+          >
             {(close) => (
               <div className={tabStyles.popMenuList}>
                 <button
@@ -3162,6 +3168,7 @@ export default function TabWorkspace({
           onClose={() => setTexOpen(false)}
           title="AlphaTex"
           width="min(720px, 94vw)"
+          mobilePresentation="fullscreen"
           headerContent={
             <HardwareButton size="small" variant="accent" label="Apply" onClick={applyTex} />
           }
@@ -3203,7 +3210,13 @@ const SHORTCUTS: [string, string][] = [
 
 function Shortcuts({ active = true, onClose }: { active?: boolean; onClose: () => void }) {
   return (
-    <Dialog open={active} onClose={onClose} title="Keyboard shortcuts" width="min(560px, 92vw)">
+    <Dialog
+      open={active}
+      onClose={onClose}
+      title="Keyboard shortcuts"
+      width="min(560px, 92vw)"
+      mobilePresentation="sheet"
+    >
       <dl className={tabStyles.helpList}>
         {SHORTCUTS.map(([k, v]) => (
           <div key={k}>

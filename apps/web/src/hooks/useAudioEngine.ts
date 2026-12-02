@@ -111,15 +111,20 @@ export function useWebAudioEngine() {
   const diPlayingRef = useRef(false)
 
   // Sync input gain to the trim node when it changes while the engine is running.
-  const inputGain = useIOStore((s) => s.inputGain)
   useEffect(() => {
-    if (trimRef.current && contextRef.current) {
-      trimRef.current.gain.setTargetAtTime(inputGain, contextRef.current.currentTime, 0.01)
+    const applyGain = (gain: number) => {
+      if (trimRef.current && contextRef.current) {
+        trimRef.current.gain.setTargetAtTime(gain, contextRef.current.currentTime, 0.01)
+      }
+      if (diGainRef.current && contextRef.current) {
+        diGainRef.current.gain.setTargetAtTime(gain, contextRef.current.currentTime, 0.01)
+      }
     }
-    if (diGainRef.current && contextRef.current) {
-      diGainRef.current.gain.setTargetAtTime(inputGain, contextRef.current.currentTime, 0.01)
-    }
-  }, [inputGain])
+    applyGain(useIOStore.getState().inputGain)
+    return useIOStore.subscribe((state, prev) => {
+      if (!Object.is(state.inputGain, prev.inputGain)) applyGain(state.inputGain)
+    })
+  }, [])
 
   const inputDeviceId = useIOStore((s) => s.inputDeviceId)
   const inputChannel = useIOStore((s) => s.inputChannel)

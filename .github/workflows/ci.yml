@@ -40,7 +40,7 @@ jobs:
           submodules: recursive
 
       - name: Cache ccache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/ccache
           key: ccache-core-${{ runner.os }}-${{ hashFiles('packages/core/CMakeLists.txt', 'packages/core/src/**', 'packages/core/include/**', 'packages/core/tests/**') }}
@@ -169,14 +169,14 @@ jobs:
       - uses: ./.github/actions/setup-js
 
       - name: Download web dist (built once in checks)
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: web-dist
           path: apps/web/dist
 
       - name: Cache Playwright browsers
         id: playwright-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.event_name == 'pull_request' && 'chromium' || 'all' }}-1.62.1

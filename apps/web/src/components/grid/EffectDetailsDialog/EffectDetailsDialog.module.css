@@ -6,10 +6,20 @@
   min-width: 0;
 }
 
+.headerRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  flex-wrap: wrap;
+}
+
 .header {
   display: flex;
   flex-direction: column;
   gap: var(--sp-1);
+  flex: 1 1 220px;
+  min-width: 0;
 }
 
 .header p {

@@ -223,3 +223,41 @@
   background: var(--fader-track);
   opacity: 0.4;
 }
+
+@media (pointer: coarse) {
+  .track {
+    width: 38px;
+  }
+
+  .trackFill {
+    width: 100%;
+  }
+
+  .input::-webkit-slider-thumb {
+    width: 28px;
+    height: 16px;
+    margin-left: -12px;
+  }
+
+  .input::-moz-range-thumb {
+    width: 28px;
+    height: 16px;
+  }
+
+  .trackH {
+    width: auto;
+    height: var(--target-min);
+  }
+
+  .inputH::-webkit-slider-thumb {
+    width: 18px;
+    height: 28px;
+    margin-left: 0;
+    margin-top: -12px;
+  }
+
+  .inputH::-moz-range-thumb {
+    width: 18px;
+    height: 28px;
+  }
+}

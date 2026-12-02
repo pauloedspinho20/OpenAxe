@@ -183,4 +183,27 @@ describe('StereoMeter', () => {
       'Output level',
     )
   })
+
+  it('renders compact single-bar meters when variant="medium"', () => {
+    const { container } = render(
+      <StereoMeter
+        variant="medium"
+        levelL={0.5}
+        levelR={0.25}
+        valueLabelL="−6.0"
+        valueLabelR="−12.0"
+        label="Output"
+      />,
+    )
+    expect(container.querySelectorAll(`.${styles.slimSegment}`)).toHaveLength(0)
+    const bars = container.querySelectorAll(`.${styles.stereoMediumBar} .${styles.mediumFill}`)
+    expect(bars).toHaveLength(2)
+    expect((bars[0] as HTMLElement).style.clipPath).toBe('inset(50% 0 0 0)')
+    expect((bars[1] as HTMLElement).style.clipPath).toBe('inset(75% 0 0 0)')
+    expect(screen.getByText('L')).toBeInTheDocument()
+    expect(screen.getByText('R')).toBeInTheDocument()
+    expect(screen.getByText('−6.0')).toBeInTheDocument()
+    expect(screen.getByText('−12.0')).toBeInTheDocument()
+    expect(screen.getByText('Output')).toBeInTheDocument()
+  })
 })

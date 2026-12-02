@@ -50,3 +50,17 @@ export const Scrollable: Story = {
     )),
   },
 }
+
+export const MobileSheet: Story = {
+  args: {
+    open: true,
+    onClose: () => {},
+    title: 'BLOCK ACTIONS',
+    mobilePresentation: 'sheet',
+    children: (
+      <div style={{ color: 'var(--ink-2)' }}>
+        Presents as a bottom sheet on viewports &lt;= 920px and a centered dialog on desktop.
+      </div>
+    ),
+  },
+}
