@@ -7,6 +7,15 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-02
+### Added
+- feat(web): interactive onboarding and contextual help with Driver.js (21ce96c)
+
+### Fixed
+- fix(ui): keep HardwareKnob skirt gradient fixed in screen space (e3ef677)
+
+
+
 ## [0.11.0] - 2026-12-02
 ### Added
 - feat(mobile): update mobile breakpoint, vertical grid, compact meters, and details dialog controls (60f894f)
