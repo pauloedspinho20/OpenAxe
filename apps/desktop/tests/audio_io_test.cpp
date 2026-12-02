@@ -588,6 +588,72 @@ void TestAudioIOInputChannelMode() {
   CHECK(io.InputChannelModeName() == "stereo");
 }
 
+void TestCallbackHardwareCapture() {
+  constexpr double kRate = 48000.0;
+  constexpr int kFrames = 32;
+  constexpr int kBlock = 512;
+
+  OpenAxeGraph* graph = MakePassthroughGraph(kRate, kBlock);
+  openaxe_desktop::RtCallbackState state;
+  for (auto& ch : state.tap_in) ch.assign(openaxe_desktop::RtCallbackState::kTapCapacity, 0.0f);
+  for (auto& ch : state.tap_out) ch.assign(openaxe_desktop::RtCallbackState::kTapCapacity, 0.0f);
+  state.graph = graph;
+  state.graph_ready.store(true, std::memory_order_release);
+
+  // Prepare a 48-sample sweep (spans 2 callbacks of 32 frames, clamping tail cleanly).
+  state.capture_send.resize(48);
+  for (size_t i = 0; i < state.capture_send.size(); ++i) {
+    state.capture_send[i] = 0.5f * std::sin(static_cast<float>(i) * 0.2f);
+  }
+  state.capture_recorded.assign(48, 0.0f);
+  state.capture_pos.store(0);
+  state.capture_total_frames.store(48);
+  state.capture_send_channel.store(1);    // Right output only
+  state.capture_return_channel.store(0);  // Left input only
+  state.capture_send_gain.store(0.5f);
+  state.capture_live_peak.store(0.0f);
+  state.capture_clip_count.store(0);
+  state.capture_done.store(false);
+  state.capture_active.store(true, std::memory_order_release);
+
+  float in0[kFrames], in1[kFrames], out0[kFrames], out1[kFrames];
+  for (int i = 0; i < kFrames; ++i) {
+    in0[i] = (i == 5) ? 1.0f : 0.25f;  // 1 clipped sample on Left
+    in1[i] = -0.1f;
+    out0[i] = out1[i] = 99.0f;
+  }
+  float* in[2] = {in0, in1};
+  float* out[2] = {out0, out1};
+
+  // Callback 1: processes frames 0..31
+  openaxe_desktop::RtProcessCallback(out, in, kFrames, &state);
+  CHECK(state.capture_active.load() == true);
+  CHECK(state.capture_pos.load() == 32);
+  CHECK(state.capture_clip_count.load() == 1);
+  for (int i = 0; i < kFrames; ++i) {
+    CHECK(out0[i] == 0.0f);  // Left output muted for safety
+    CHECK(std::fabs(out1[i] - state.capture_send[i] * 0.5f) < 1e-6f);
+    CHECK(state.capture_recorded[i] == in0[i]);
+  }
+
+  // Callback 2: processes remaining 16 frames (32..47) and marks done
+  openaxe_desktop::RtProcessCallback(out, in, kFrames, &state);
+  CHECK(state.capture_active.load() == false);
+  CHECK(state.capture_done.load() == true);
+  CHECK(state.capture_pos.load() == 48);
+  for (int i = 0; i < 16; ++i) {
+    CHECK(out0[i] == 0.0f);
+    CHECK(std::fabs(out1[i] - state.capture_send[32 + i] * 0.5f) < 1e-6f);
+    CHECK(state.capture_recorded[32 + i] == in0[i]);
+  }
+  for (int i = 16; i < kFrames; ++i) {
+    CHECK(out0[i] == 0.0f);
+    CHECK(out1[i] == 0.0f);
+  }
+
+  openaxe_graph_destroy(graph);
+}
+
 }  // namespace
 
 int main() {
@@ -604,6 +670,7 @@ int main() {
   TestInputChannelModeFromName();
   TestCallbackInputChannelRouting();
   TestAudioIOInputChannelMode();
+  TestCallbackHardwareCapture();
 
   if (g_failures > 0) {
     std::fprintf(stderr, "%d failure(s)\n", g_failures);

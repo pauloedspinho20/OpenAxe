@@ -211,6 +211,23 @@ int main() {
   TestCommitWhileUnpickedIsBusy();
   TestSwitchActive();
 
+  {
+    openaxe_desktop::StudioBridge bridge;
+    const auto status = Parse(bridge.HandleCapture(R"([{"op":"status"}])"));
+    CHECK(status["ok"] == true);
+    CHECK(status["active"] == false);
+    const auto cli_info = Parse(bridge.HandleCapture(R"([{"op":"cliInfo"}])"));
+    CHECK(cli_info["ok"] == true);
+    CHECK(cli_info["available"].is_boolean());
+    const auto cli_status = Parse(bridge.HandleCapture(R"([{"op":"cliStatus"}])"));
+    CHECK(cli_status["ok"] == true);
+    CHECK(cli_status["running"] == false);
+    const auto collect_err = Parse(bridge.HandleCapture(R"([{"op":"collect"}])"));
+    CHECK(collect_err["ok"] == false);
+    const auto unknown = Parse(bridge.HandleCapture(R"([{"op":"bogus"}])"));
+    CHECK(unknown["ok"] == false);
+  }
+
   if (g_failures == 0) std::printf("bridge_stage_test: all passed\n");
   return g_failures == 0 ? 0 : 1;
 }

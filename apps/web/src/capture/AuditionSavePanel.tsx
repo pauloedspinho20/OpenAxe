@@ -357,6 +357,22 @@ export function AuditionSavePanel({ rig, context, onSwitchToRig }: AuditionSaveP
           onClick={handleDownloadNam}
         />
       </div>
+
+      {hasModel && (
+        <p className={styles.cardHint}>
+          Want to share this capture with the community? Download the `.nam` file above and upload
+          it on{' '}
+          <a
+            href="https://www.tone3000.com"
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{ color: 'var(--accent)' }}
+          >
+            Tone3000
+          </a>{' '}
+          (direct in-app publishing tracked in #84).
+        </p>
+      )}
     </section>
   )
 }

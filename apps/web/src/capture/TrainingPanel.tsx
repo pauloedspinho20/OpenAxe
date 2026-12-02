@@ -1,14 +1,20 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { HardwareButton, Select, toast } from '@openaxe/ui'
 
+import { getOpenAxe, shellOwnsAudioDevice } from '../native/openaxe'
+import { blobToBase64 } from '../storage/base64'
 import { useCaptureStore } from './captureStore'
 import { applyCaptureAlignment } from './captureWasm'
+import { computeEsrAndDcLoss, forwardWaveNetCpu } from './trainer/cpuTrainer'
+import { deserializeNamWeights } from './trainer/namSerializer'
 import { runTrainingJob } from './trainer/trainerClient'
 import {
   WAVENET_PRESETS,
   computeParameterCount,
+  computeReceptiveField,
   type WaveNetPresetId,
 } from './trainer/wavenetConfig'
+import { encodeWavF32 } from './wavCodec'
 import styles from './CaptureView.module.css'
 
 function formatDuration(ms: number): string {
@@ -47,10 +53,28 @@ export function TrainingPanel() {
   const beginTraining = useCaptureStore((s) => s.beginTraining)
   const pushProgress = useCaptureStore((s) => s.pushProgress)
   const completeTraining = useCaptureStore((s) => s.completeTraining)
+  const completeCliTraining = useCaptureStore((s) => s.completeCliTraining)
   const failTraining = useCaptureStore((s) => s.failTraining)
 
+  const [cliAvailable, setCliAvailable] = useState(false)
+  const [cliLogTail, setCliLogTail] = useState('')
   const abortRef = useRef<AbortController | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
+
+  useEffect(() => {
+    const bridge = getOpenAxe()
+    if (!bridge || !shellOwnsAudioDevice()) return
+    let cancelled = false
+    void bridge
+      .capture({ op: 'cliInfo' })
+      .then((res) => {
+        if (!cancelled && res.ok && res.available) setCliAvailable(true)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   useEffect(() => {
     return () => {
@@ -135,8 +159,75 @@ export function TrainingPanel() {
 
     const config = WAVENET_PRESETS[preset].config
     beginTraining()
+    setCliLogTail('')
 
     try {
+      if (backend === 'cli') {
+        const bridge = getOpenAxe()
+        if (!bridge) throw new Error('Desktop bridge unavailable for local CLI training')
+        const inB64 = await blobToBase64(encodeWavF32(aligned.input, inputWav.sampleRate))
+        const outB64 = await blobToBase64(encodeWavF32(aligned.output, outputWav.sampleRate))
+        const startRes = await bridge.capture({
+          op: 'cliTrain',
+          inputWavBase64: inB64,
+          outputWavBase64: outB64,
+          architecture: preset,
+          epochs,
+        })
+        if (!startRes.ok) throw new Error(startRes.error ?? 'Failed to start local nam CLI')
+
+        const namJson = await new Promise<string>((resolve, reject) => {
+          const poll = setInterval(() => {
+            if (controller.signal.aborted) {
+              clearInterval(poll)
+              void bridge.capture({ op: 'cliCancel' })
+              reject(new DOMException('Training cancelled', 'AbortError'))
+              return
+            }
+            void bridge
+              .capture({ op: 'cliStatus' })
+              .then((st) => {
+                if (st.logTail) setCliLogTail(st.logTail)
+                if (st.done && !st.running) {
+                  clearInterval(poll)
+                  if (st.namJson) resolve(st.namJson)
+                  else reject(new Error(st.error || 'Local nam CLI failed'))
+                }
+              })
+              .catch((e) => {
+                clearInterval(poll)
+                reject(e)
+              })
+          }, 500)
+        })
+
+        try {
+          const parsed = deserializeNamWeights(namJson)
+          const tailLen = Math.min(aligned.input.length, inputWav.sampleRate * 4)
+          const valIn = aligned.input.slice(aligned.input.length - tailLen)
+          const valTarget = aligned.output.slice(aligned.output.length - tailLen)
+          const valPred = forwardWaveNetCpu(parsed.config, parsed.flatWeights, valIn)
+          const rf = computeReceptiveField(parsed.config)
+          const startIdx = Math.min(rf, Math.floor(valIn.length / 3))
+          const { esr } = computeEsrAndDcLoss(valTarget, valPred, startIdx)
+          completeCliTraining({
+            namJson,
+            sampleRate: inputWav.sampleRate,
+            weights: parsed.flatWeights,
+            config: parsed.config,
+            validationEsr: esr,
+            validationInput: valIn.slice(startIdx),
+            validationTarget: valTarget.slice(startIdx),
+            validationPred: valPred.slice(startIdx),
+          })
+          toast.success(`CLI training complete — Validation ESR ${esr.toFixed(4)}`)
+        } catch {
+          completeCliTraining({ namJson, sampleRate: inputWav.sampleRate })
+          toast.success('Local NAM CLI training complete')
+        }
+        return
+      }
+
       const result = await runTrainingJob({
         config,
         input: aligned.input,
@@ -239,13 +330,14 @@ export function TrainingPanel() {
           label="Compute Backend"
           value={backend}
           disabled={isTraining}
-          onChange={(e) => setBackend(e.target.value as 'auto' | 'webgpu' | 'cpu')}
+          onChange={(e) => setBackend(e.target.value as 'auto' | 'webgpu' | 'cpu' | 'cli')}
         >
           <option value="auto">{webGpuSupported ? 'Auto (WebGPU)' : 'Auto (CPU Worker)'}</option>
           <option value="webgpu" disabled={webGpuSupported === false}>
             WebGPU (GPU)
           </option>
           <option value="cpu">CPU (Web Worker)</option>
+          {cliAvailable && <option value="cli">Local Python NAM CLI</option>}
         </Select>
       </div>
 
@@ -306,6 +398,22 @@ export function TrainingPanel() {
       )}
 
       {trainingError && <div className={styles.errorBox}>{trainingError}</div>}
+      {cliLogTail && (
+        <pre
+          style={{
+            margin: 0,
+            padding: '8px 10px',
+            borderRadius: '6px',
+            background: 'var(--screen-bg)',
+            color: 'var(--screen-text)',
+            fontSize: '11px',
+            maxHeight: '110px',
+            overflow: 'auto',
+          }}
+        >
+          {cliLogTail}
+        </pre>
+      )}
     </section>
   )
 }
