@@ -18,6 +18,10 @@ add_executable(wav_test wav_test.cpp)
 target_link_libraries(wav_test PRIVATE openaxe_core)
 add_test(NAME wav_test COMMAND wav_test)
 
+add_executable(capture_align_test capture_align_test.cpp)
+target_link_libraries(capture_align_test PRIVATE openaxe_core)
+add_test(NAME capture_align_test COMMAND capture_align_test)
+
 # Backing-track player (issue #205): transport, speed/pitch, loop, rate.
 add_executable(backing_player_test backing_player_test.cpp)
 target_link_libraries(backing_player_test PRIVATE openaxe_core)

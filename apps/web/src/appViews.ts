@@ -1,6 +1,6 @@
 import { mediaCenterAvailable } from './media/useMediaTransport'
 
-export type AppViewId = 'rig' | 'learn' | 'visuals'
+export type AppViewId = 'rig' | 'learn' | 'visuals' | 'capture'
 
 export interface AppViewDescriptor {
   readonly id: AppViewId
@@ -29,6 +29,13 @@ export const APP_VIEWS: readonly AppViewDescriptor[] = [
     id: 'visuals',
     label: 'VISUALS',
     title: 'Audio-reactive visuals',
+    fullWidth: true,
+    available: () => true,
+  },
+  {
+    id: 'capture',
+    label: 'CAPTURE',
+    title: 'Capture & train .nam models',
     fullWidth: true,
     available: () => true,
   },

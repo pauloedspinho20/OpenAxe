@@ -30,6 +30,7 @@ const VIEW_LABELS: Record<AppViewId, string> = {
   rig: 'RIG',
   learn: 'LEARN',
   visuals: 'VISUALS',
+  capture: 'CAPTURE',
 }
 
 interface HelpMenuBodyProps {
