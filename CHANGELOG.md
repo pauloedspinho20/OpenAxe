@@ -7,6 +7,30 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-02
+### Added
+- feat(mobile): update mobile breakpoint, vertical grid, compact meters, and details dialog controls (60f894f)
+- feat(ui): add inspector block icons and metronome context menu (d9407a0)
+- feat(mobile): animate sheets, move visuals selector to sheet, and refine header controls (a24efe8)
+- feat(mobile): add full-bleed VISUALS stage, scene strip, and controls sheet (48919d5)
+- feat(mobile): adapt LEARN view, transport, and tab workspace for mobile (7006498)
+- feat(mobile): adapt modals and browsers for mobile viewports (3530d75)
+- feat(mobile): redesign RIG view with horizontal pedalboard and bottom-sheet inspector (2cb7f78)
+- feat(mobile): add responsive foundation, mobile shell, and touch primitives (6df0fdf)
+- feat(visuals): add Singularity black hole scene (e62f947)
+- feat(ui): add vector HardwareKnob and adopt across web and landing (ec3ace7)
+
+### Fixed
+- fix(ui,e2e): fix SVG strokeWidth prop and mobile e2e failures (94f23b0)
+- fix(ui,web): eliminate HardwareKnob drag re-renders, reflows, and SVG filter repaints (4f8d842)
+
+### Changed
+- chore(licenses): sync npm-packages.txt after dependency updates (a259038)
+- chore(deps): update npm and GitHub Actions dependencies from open Dependabot PRs (ccfd4e6)
+- style(ui): refine HardwareKnob skirt shadow inset and spread (d1e5aaf)
+
+
+
 ## [0.10.0] - 2026-12-01
 ### Added
 - feat(visuals): support >60 fps and display-rate video export (fe49aba)
