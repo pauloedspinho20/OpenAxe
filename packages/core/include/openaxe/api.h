@@ -728,6 +728,45 @@ int32_t openaxe_player_is_counting(OpenAxePlayer* player);
 void openaxe_player_render(OpenAxePlayer* player, float* const* output, int32_t output_channels,
                            int32_t num_frames);
 
+// ── Capture / re-amping diagnostics & alignment (issue #503) ───────────
+// Pure control-thread helpers shared across Web (WASM), Desktop, and Plugin.
+typedef struct OpenAxeCaptureAnalysis {
+  int32_t delay_samples;
+  int32_t end_delay_samples;
+  int32_t clock_drift_samples;
+  int32_t input_clipped_samples;
+  int32_t output_clipped_samples;
+  int32_t aligned_length;
+  int32_t polarity_inverted;
+  int32_t valid;
+  float delay_ms;
+  float peak_correlation;
+  float input_peak_db;
+  float output_peak_db;
+  float noise_floor_db;
+  float snr_db;
+  float loudness_db;
+} OpenAxeCaptureAnalysis;
+
+// Analyzes a mono input/output capture pair. Returns 1 on valid analysis, 0 on
+// invalid arguments or failure. Not real-time safe (allocates FFT buffers).
+int32_t openaxe_capture_analyze(const float* input, int32_t input_len,
+                                const float* output, int32_t output_len,
+                                double sample_rate, int32_t max_lag_samples,
+                                OpenAxeCaptureAnalysis* out_analysis);
+
+// Generates a deterministic reference sweep/excitation signal. If out_samples
+// is NULL, returns the required sample count without writing. Otherwise writes
+// up to max_samples and returns the number of samples written.
+int32_t openaxe_capture_generate_reference(double sample_rate,
+                                           float duration_seconds,
+                                           float* out_samples,
+                                           int32_t max_samples);
+
+// Computes Error-to-Signal Ratio between target and prediction buffers.
+float openaxe_capture_compute_esr(const float* target, const float* prediction,
+                                    int32_t num_samples);
+
 #ifdef __cplusplus
 }
 #endif

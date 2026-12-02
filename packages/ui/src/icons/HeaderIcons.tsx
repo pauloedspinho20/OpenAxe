@@ -106,6 +106,15 @@ export function VisualsIcon(props: IconProps) {
   )
 }
 
+export function CaptureIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M6 12h2.2l1.6-3.8 2.4 7.6 2-4.8 1.3 1H18" />
+    </Icon>
+  )
+}
+
 export function HelpIcon(props: IconProps) {
   const { size = 12 } = props
   return (

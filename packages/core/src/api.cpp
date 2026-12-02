@@ -7,6 +7,7 @@
 #include <utility>
 #include <vector>
 
+#include "openaxe/dsp/capture_align.h"
 #include "openaxe/dsp/fingerprint.h"
 #include "openaxe/dsp/note_utils.h"
 #include "openaxe/dsp/pitch_detect.h"
@@ -857,6 +858,50 @@ int32_t openaxe_block_kind_from_name(const char* name, OpenAxeBlockKind* out_kin
     }
   }
   return 1;
+}
+
+int32_t openaxe_capture_analyze(const float* input, int32_t input_len,
+                                const float* output, int32_t output_len,
+                                double sample_rate, int32_t max_lag_samples,
+                                OpenAxeCaptureAnalysis* out_analysis) {
+  if (!out_analysis) return 0;
+  const auto res = openaxe::dsp::AnalyzeCapturePair(
+      input, input_len, output, output_len, sample_rate, max_lag_samples);
+  out_analysis->delay_samples = res.delay_samples;
+  out_analysis->end_delay_samples = res.end_delay_samples;
+  out_analysis->clock_drift_samples = res.clock_drift_samples;
+  out_analysis->input_clipped_samples = res.input_clipped_samples;
+  out_analysis->output_clipped_samples = res.output_clipped_samples;
+  out_analysis->aligned_length = res.aligned_length;
+  out_analysis->polarity_inverted = res.polarity_inverted ? 1 : 0;
+  out_analysis->valid = res.valid ? 1 : 0;
+  out_analysis->delay_ms = res.delay_ms;
+  out_analysis->peak_correlation = res.peak_correlation;
+  out_analysis->input_peak_db = res.input_peak_db;
+  out_analysis->output_peak_db = res.output_peak_db;
+  out_analysis->noise_floor_db = res.noise_floor_db;
+  out_analysis->snr_db = res.snr_db;
+  out_analysis->loudness_db = res.loudness_db;
+  return res.valid ? 1 : 0;
+}
+
+int32_t openaxe_capture_generate_reference(double sample_rate,
+                                           float duration_seconds,
+                                           float* out_samples,
+                                           int32_t max_samples) {
+  const auto ref = openaxe::dsp::GenerateReferenceSweep(
+      sample_rate, static_cast<double>(duration_seconds));
+  const int32_t total = static_cast<int32_t>(ref.size());
+  if (!out_samples) return total;
+  if (max_samples <= 0) return 0;
+  const int32_t count = std::min(total, max_samples);
+  std::memcpy(out_samples, ref.data(), static_cast<size_t>(count) * sizeof(float));
+  return count;
+}
+
+float openaxe_capture_compute_esr(const float* target, const float* prediction,
+                                    int32_t num_samples) {
+  return openaxe::dsp::ComputeEsr(target, prediction, num_samples);
 }
 
 }  // extern "C"

@@ -16,7 +16,12 @@ const VALID_TOUR_IDS: ReadonlySet<string> = new Set<TourId>([
   'settings',
 ])
 
-const VALID_VIEW_IDS: ReadonlySet<string> = new Set<AppViewId>(['rig', 'learn', 'visuals'])
+const VALID_VIEW_IDS: ReadonlySet<string> = new Set<AppViewId>([
+  'rig',
+  'learn',
+  'visuals',
+  'capture',
+])
 
 export function createEmptyOnboardingProgress(): OnboardingProgress {
   return {

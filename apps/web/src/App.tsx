@@ -16,6 +16,7 @@ import { FactorySetupDialog } from './components/global/FactorySetupDialog/Facto
 import { AboutDialog } from './components/global/AboutDialog/AboutDialog'
 import {
   ButtonGroup,
+  CaptureIcon,
   DotsHorizontalIcon,
   HardwareButton,
   LearnIcon,
@@ -73,11 +74,15 @@ import { useMediaStore, type AnalyserLike } from './media/mediaStore'
 const VisualsView = lazy(() =>
   import('./visuals/VisualsView').then((m) => ({ default: m.VisualsView })),
 )
+const CaptureView = lazy(() =>
+  import('./capture/CaptureView').then((m) => ({ default: m.CaptureView })),
+)
 
 const VIEW_ICONS: Record<AppViewId, typeof RigIcon> = {
   rig: RigIcon,
   learn: LearnIcon,
   visuals: VisualsIcon,
+  capture: CaptureIcon,
 }
 
 function App() {
@@ -154,6 +159,7 @@ function App() {
   const rigPaneRef = useRef<HTMLDivElement | null>(null)
   const learnPaneRef = useRef<HTMLDivElement | null>(null)
   const visualsPaneRef = useRef<HTMLDivElement | null>(null)
+  const capturePaneRef = useRef<HTMLDivElement | null>(null)
   const focusOnSwitchRef = useRef(false)
 
   const selectView = (id: AppViewId) => {
@@ -180,7 +186,9 @@ function App() {
         ? rigPaneRef.current
         : activeView === 'learn'
           ? learnPaneRef.current
-          : visualsPaneRef.current
+          : activeView === 'visuals'
+            ? visualsPaneRef.current
+            : capturePaneRef.current
     pane?.focus({ preventScroll: true })
   }, [activeView])
 
@@ -543,6 +551,27 @@ function App() {
                   rig={engine.rig as { outputNode?: unknown } | null}
                   outputAnalyser={engine.analyser}
                   inputAnalyser={engine.tunerAnalyser}
+                />
+              </Suspense>
+            </main>
+          </div>
+        )}
+
+        {mountedViews.has('capture') && (
+          <div
+            ref={capturePaneRef}
+            tabIndex={-1}
+            className={`${styles.viewPane} ${styles.learnPane} ${activeView !== 'capture' ? styles.viewPaneInactive : ''}`}
+            aria-hidden={activeView !== 'capture' || undefined}
+            inert={activeView !== 'capture' ? true : undefined}
+          >
+            <main className={styles.learnMain}>
+              <Suspense fallback={null}>
+                <CaptureView
+                  active={activeView === 'capture'}
+                  rig={engine.rig}
+                  context={engine.context}
+                  onSwitchToRig={() => selectView('rig')}
                 />
               </Suspense>
             </main>

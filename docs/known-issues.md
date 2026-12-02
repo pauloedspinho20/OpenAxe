@@ -314,3 +314,37 @@ remove_shared_mem`, then `Trace/breakpoint trap`) as soon as GTK draws.
 
 - `desktop.yml` on Linux occasionally fails in `apt-get` (mirror timeouts);
   re-run the failed jobs.
+
+## In-app `.nam` Capture & WebGPU Trainer (issue #503)
+
+### `navigator.gpu` inside Web Workers and Safari/WKWebView differences
+
+- **Symptom:** WebGPU availability inside a dedicated Web Worker varies across
+  browsers (Firefox Nightly / older WebKit builds), and macOS WKWebView or
+  headless Chromium may lack `navigator.gpu` or fail `requestAdapter()`.
+- **Workaround:** `apps/web/src/capture/trainer/trainerWorker.ts` probes
+  `navigator.gpu?.requestAdapter()` inside the worker and automatically falls
+  back to the `cpuTrainer.ts` Float32 WaveNet Adam trainer when WebGPU is
+  unavailable or the user selects CPU. Desktop users with Python + `nam`
+  installed can also delegate full PyTorch training via `openAxe.capture`
+  (`cliInfo` / `cliTrain`).
+
+### WebGPU `mapAsync` / `device.lost` and WGSL buffer sizing
+
+- **Symptom:** long WebGPU WaveNet passes or oversized subgroup dispatch
+  batches can trigger GPU watchdog timeouts or `device.lost` on integrated
+  GPUs.
+- **Workaround:** `webgpuTrainer.ts` caps per-step sequence windows and submits
+  compact WGSL compute passes per batch, reads loss asynchronously via staging
+  buffers, and surfaces clean abort / device-lost errors to `CaptureView` so
+  users can fall back to CPU or resume without crashing the audio engine.
+
+### Browser `AudioWorklet` duplex capture latency vs. Desktop `miniaudio`
+
+- **Symptom:** browser `getUserMedia` + `AudioContext` has OS-dependent input
+  buffering and sample-rate conversion (`latencyHint: 'interactive'`), whereas
+  Desktop uses a lock-free `miniaudio` full-duplex callback.
+- **Workaround:** both hardware capture paths record raw DI + wet return pairs
+  and run `openaxe_capture_analyze` (`packages/core/src/capture_align.cpp`) to
+  estimate exact sub-sample latency/polarity via normalized cross-correlation
+  with the built-in calibration chirps before training.
