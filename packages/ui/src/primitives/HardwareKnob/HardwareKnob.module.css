@@ -55,20 +55,20 @@
   opacity: 0.4;
 }
 
-.skirtShadow {
+.skirtShadow,
+.darkSkirtShadow {
   position: absolute;
-  inset: 10%;
+  inset: 16%;
   border-radius: 50%;
   pointer-events: none;
-  box-shadow: 2px 3px 5px rgba(0, 0, 0, 0.5);
+}
+
+.skirtShadow {
+  box-shadow: 2px 3px 6px 3px rgba(0, 0, 0, 0.35);
 }
 
 .darkSkirtShadow {
-  position: absolute;
-  inset: 10%;
-  border-radius: 50%;
-  pointer-events: none;
-  box-shadow: 2px 3px 5px rgba(0, 0, 0, 0.58);
+  box-shadow: 2px 3px 6px 3px rgba(0, 0, 0, 0.8);
 }
 
 .skirtLayer {
