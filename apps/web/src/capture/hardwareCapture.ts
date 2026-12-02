@@ -50,6 +50,42 @@ export interface WebHardwareCaptureResult {
   clipCount: number
 }
 
+/**
+ * Generate a 0.7 s multi-tone safety probe signal with lead/tail silence
+ * margins so round-trip hardware latencies up to ~200 ms are captured cleanly
+ * even though `GenerateReferenceSweep` requires >= 1.2 s for calibration bursts.
+ */
+export function generateProbeTone(sampleRate = 48000, durationSec = 0.7): Float32Array {
+  const total = Math.max(1, Math.round(sampleRate * durationSec))
+  const buf = new Float32Array(total)
+  const lead = Math.min(total, Math.round(sampleRate * 0.05))
+  const tail = Math.min(total - lead, Math.round(sampleRate * 0.2))
+  const active = total - lead - tail
+  if (active <= 16) return buf
+
+  const twoPi = 2 * Math.PI
+  let maxAbs = 0
+  for (let i = 0; i < active; i++) {
+    const t = i / sampleRate
+    const win = 0.5 * (1 - Math.cos((twoPi * i) / (active - 1)))
+    const raw =
+      win *
+      (0.45 * Math.sin(twoPi * 220 * t) +
+        0.35 * Math.sin(twoPi * 440 * t) +
+        0.2 * Math.sin(twoPi * 880 * t))
+    buf[lead + i] = raw
+    const a = Math.abs(raw)
+    if (a > maxAbs) maxAbs = a
+  }
+  if (maxAbs > 1e-6) {
+    const scale = 0.9 / maxAbs
+    for (let i = lead; i < lead + active; i++) {
+      buf[i] = buf[i]! * scale
+    }
+  }
+  return buf
+}
+
 const DUPLEX_WORKLET_CODE = /* js */ `
 class OpenAxeDuplexCaptureProcessor extends AudioWorkletProcessor {
   constructor(options) {

@@ -162,7 +162,7 @@ export function AlignmentPanel({ onRunAnalysis }: AlignmentPanelProps) {
             <div className={styles.metricBox}>
               <span className={styles.metricLabel}>Clock Drift</span>
               <span
-                className={`${styles.metricValue} ${driftAbs > 1 ? styles.metricWarn : styles.metricGood}`}
+                className={`${styles.metricValue} ${driftAbs > 4 ? styles.metricWarn : styles.metricGood}`}
               >
                 {analysis.clockDriftSamples} smp
               </span>
@@ -223,7 +223,7 @@ export function AlignmentPanel({ onRunAnalysis }: AlignmentPanelProps) {
               Reduce send/interface gain and re-record for best accuracy.
             </div>
           )}
-          {driftAbs > 1 && (
+          {driftAbs > 4 && (
             <div className={styles.noticeBox}>
               Head-to-tail clock drift of {analysis.clockDriftSamples} samples detected. Use the
               same audio interface for both playback and capture when possible.

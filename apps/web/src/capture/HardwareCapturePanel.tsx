@@ -9,6 +9,7 @@ import { generateReferenceSweep } from './captureWasm'
 import {
   type CaptureReturnChannel,
   type CaptureSendChannel,
+  generateProbeTone,
   runWebHardwareCapture,
 } from './hardwareCapture'
 import { decodeWavFile } from './wavCodec'
@@ -193,7 +194,9 @@ export function HardwareCapturePanel({ onRunAnalysis }: HardwareCapturePanelProp
   const runWebCapture = async (isProbe: boolean) => {
     const controller = new AbortController()
     abortRef.current = controller
-    const ref = await generateReferenceSweep(TARGET_RATE, isProbe ? 0.6 : durationSec)
+    const ref = isProbe
+      ? generateProbeTone(TARGET_RATE, 0.7)
+      : await generateReferenceSweep(TARGET_RATE, durationSec)
     const res = await runWebHardwareCapture({
       reference: ref,
       sampleRate: TARGET_RATE,
@@ -257,6 +260,7 @@ export function HardwareCapturePanel({ onRunAnalysis }: HardwareCapturePanelProp
     setProgress(0)
     setLivePeak(0)
     setClipCount(0)
+    setProbeSummary(null)
     try {
       if (isDesktop) await runDesktopCapture(false)
       else await runWebCapture(false)

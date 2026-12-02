@@ -7,6 +7,7 @@ import { Tone3000Library } from '../tone3000/library'
 import { CaptureView } from './CaptureView'
 import { useCaptureStore } from './captureStore'
 import { generateReferenceSweepFallback } from './captureWasm'
+import { generateProbeTone } from './hardwareCapture'
 import { initWaveNetWeights } from './trainer/cpuTrainer'
 import * as trainerClient from './trainer/trainerClient'
 import { WAVENET_PRESETS } from './trainer/wavenetConfig'
@@ -104,6 +105,20 @@ describe('CaptureView', () => {
     fireEvent.click(screen.getByRole('combobox', { name: 'Return Input' }))
     expect(screen.getByRole('option', { name: 'In Ch 3 (USB 3)' })).toBeInTheDocument()
     expect(screen.getByRole('option', { name: 'In Ch 4 (USB 4)' })).toBeInTheDocument()
+  })
+
+  it('generates a non-silent safety probe tone with lead and tail silence margins', () => {
+    const probe = generateProbeTone(48000, 0.7)
+    expect(probe.length).toBe(33600)
+    expect(probe[0]).toBe(0)
+    expect(probe[probe.length - 1]).toBe(0)
+    let peak = 0
+    for (let i = 0; i < probe.length; i++) {
+      const a = Math.abs(probe[i]!)
+      if (a > peak) peak = a
+    }
+    expect(peak).toBeGreaterThan(0.8)
+    expect(peak).toBeLessThanOrEqual(0.95)
   })
 
   it('switches to Hardware Re-Amp mode, shows plugin notice, and supports Desktop bridge probe & sweep', async () => {
