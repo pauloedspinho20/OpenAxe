@@ -275,4 +275,55 @@ describe('HardwareKnob', () => {
     expect(onChange).toHaveBeenCalledWith(1)
     fireEvent.pointerUp(slider)
   })
+
+  it.each(['default', 'dark'] as const)(
+    'counter-rotates %s skirt radialGradient in screen space across rotation sweep',
+    (variant) => {
+      const { container, rerender } = render(
+        <HardwareKnob
+          label="Drive"
+          value={0}
+          min={0}
+          max={1}
+          variant={variant}
+          onChange={() => {}}
+        />,
+      )
+
+      const grad = container.querySelector('radialGradient')
+      expect(grad).not.toBeNull()
+      expect(grad).toHaveAttribute('gradientUnits', 'userSpaceOnUse')
+      expect(grad).toHaveAttribute('gradientTransform', 'rotate(135 64 64)')
+
+      rerender(
+        <HardwareKnob
+          label="Drive"
+          value={0.5}
+          min={0}
+          max={1}
+          variant={variant}
+          onChange={() => {}}
+        />,
+      )
+      expect(container.querySelector('radialGradient')).toHaveAttribute(
+        'gradientTransform',
+        'rotate(0 64 64)',
+      )
+
+      rerender(
+        <HardwareKnob
+          label="Drive"
+          value={1}
+          min={0}
+          max={1}
+          variant={variant}
+          onChange={() => {}}
+        />,
+      )
+      expect(container.querySelector('radialGradient')).toHaveAttribute(
+        'gradientTransform',
+        'rotate(-135 64 64)',
+      )
+    },
+  )
 })

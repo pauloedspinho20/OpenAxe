@@ -12,18 +12,41 @@ export interface HardwareKnobVariantRenderProps {
 
 export type HardwareKnobVariantRenderer = (props: HardwareKnobVariantRenderProps) => ReactNode
 
-const SCALLOPED_SKIRT_PATH = buildScallopedSkirtPath(1)
-const SCALLOPED_RIDGE_PATH = buildScallopedSkirtPath(0.865)
+const SCALLOPED_SKIRT_PATH = buildScallopedSkirtPath(1.05)
+const SCALLOPED_RIDGE_PATH = buildScallopedSkirtPath(0.965)
 const KNURLED_SKIRT_PATH = buildKnurledSkirtPath(28, 52.5, 56.5)
+
+const SKIRT_CENTER = 64
+const SKIRT_LIGHT_CX = 47
+const SKIRT_LIGHT_CY = 42
+const SKIRT_LIGHT_R = 84
+
+function counterRotateGradient(angle: number): string {
+  const counterAngle = angle === 0 ? 0 : -angle
+  return `rotate(${counterAngle} ${SKIRT_CENTER} ${SKIRT_CENTER})`
+}
 
 const isDev = Boolean((import.meta as { env?: { DEV?: boolean } }).env?.DEV)
 const warnedVariants = new Set<string>()
 
-const VintageSkirtSvg = memo(function VintageSkirtSvg({ id }: { id: string }) {
+const VintageSkirtSvg = memo(function VintageSkirtSvg({
+  id,
+  angle,
+}: {
+  id: string
+  angle: number
+}) {
   return (
     <svg viewBox="0 0 128 128" className={styles.skirtSvg} aria-hidden="true">
       <defs>
-        <radialGradient id={`${id}-skirt-grad`} cx="36%" cy="32%" r="72%">
+        <radialGradient
+          id={`${id}-skirt-grad`}
+          gradientUnits="userSpaceOnUse"
+          cx={SKIRT_LIGHT_CX}
+          cy={SKIRT_LIGHT_CY}
+          r={SKIRT_LIGHT_R}
+          gradientTransform={counterRotateGradient(angle)}
+        >
           <stop offset="0%" stopColor="#3d3936" />
           <stop offset="55%" stopColor="#272321" />
           <stop offset="100%" stopColor="#161413" />
@@ -33,7 +56,7 @@ const VintageSkirtSvg = memo(function VintageSkirtSvg({ id }: { id: string }) {
         d={SCALLOPED_SKIRT_PATH}
         fill={`url(#${id}-skirt-grad)`}
         stroke="#0b0a09"
-        strokeWidth="1.2"
+        strokeWidth="2"
       />
       <path
         d={SCALLOPED_RIDGE_PATH}
@@ -46,11 +69,18 @@ const VintageSkirtSvg = memo(function VintageSkirtSvg({ id }: { id: string }) {
   )
 })
 
-const DarkSkirtSvg = memo(function DarkSkirtSvg({ id }: { id: string }) {
+const DarkSkirtSvg = memo(function DarkSkirtSvg({ id, angle }: { id: string; angle: number }) {
   return (
     <svg viewBox="0 0 128 128" className={styles.skirtSvg} aria-hidden="true">
       <defs>
-        <radialGradient id={`${id}-dark-grad`} cx="36%" cy="32%" r="72%">
+        <radialGradient
+          id={`${id}-dark-grad`}
+          gradientUnits="userSpaceOnUse"
+          cx={SKIRT_LIGHT_CX}
+          cy={SKIRT_LIGHT_CY}
+          r={SKIRT_LIGHT_R}
+          gradientTransform={counterRotateGradient(angle)}
+        >
           <stop offset="0%" stopColor="#3c414a" />
           <stop offset="55%" stopColor="#23262c" />
           <stop offset="100%" stopColor="#0e1014" />
@@ -84,7 +114,7 @@ function renderVintageDefault({ id, angle }: HardwareKnobVariantRenderProps): Re
         aria-hidden="true"
         style={{ transform: `rotate(${angle}deg)` }}
       >
-        <VintageSkirtSvg id={id} />
+        <VintageSkirtSvg id={id} angle={angle} />
       </div>
       <div className={styles.cap} aria-hidden="true" />
       <div
@@ -108,7 +138,7 @@ function renderDarkKnurled({ id, angle }: HardwareKnobVariantRenderProps): React
         aria-hidden="true"
         style={{ transform: `rotate(${angle}deg)` }}
       >
-        <DarkSkirtSvg id={id} />
+        <DarkSkirtSvg id={id} angle={angle} />
       </div>
       <div className={styles.darkCap} aria-hidden="true" />
       <div
