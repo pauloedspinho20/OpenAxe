@@ -1,0 +1,45 @@
+import type { ReactNode } from 'react'
+import type { AppViewId } from '../../../appViews'
+import styles from './MobileTabBar.module.css'
+
+export interface MobileTabBarItem {
+  value: AppViewId
+  label: string
+  icon: ReactNode
+  title?: string
+}
+
+export interface MobileTabBarProps {
+  items: MobileTabBarItem[]
+  value: AppViewId
+  onChange: (value: AppViewId) => void
+}
+
+/**
+ * Fixed bottom navigation bar shown on mobile viewports for switching
+ * between top-level app views (`RIG`, `LEARN`, `VISUALS`).
+ */
+export function MobileTabBar({ items, value, onChange }: MobileTabBarProps) {
+  return (
+    <nav className={styles.bar} aria-label="Views" data-testid="mobile-tab-bar">
+      {items.map((item) => {
+        const isActive = item.value === value
+        return (
+          <button
+            key={item.value}
+            type="button"
+            className={`${styles.tab} ${isActive ? styles.tabActive : ''}`}
+            aria-current={isActive ? 'page' : undefined}
+            title={item.title}
+            onClick={() => onChange(item.value)}
+          >
+            <span className={styles.icon} aria-hidden="true">
+              {item.icon}
+            </span>
+            <span className={styles.label}>{item.label}</span>
+          </button>
+        )
+      })}
+    </nav>
+  )
+}

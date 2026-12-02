@@ -104,6 +104,8 @@ export interface LiveStereoMeterProps {
   analyserL: MeterAnalyser | null
   /** Right-channel tap; null reads as silence. */
   analyserR: MeterAnalyser | null
+  /** 'segments' (default) renders slim 12-segment columns; 'medium' renders compact single-bar meters. */
+  variant?: 'segments' | 'medium'
 }
 
 /**
@@ -112,7 +114,12 @@ export interface LiveStereoMeterProps {
  * loop, with an independent rolling 1-second peak-hold readout per side.
  * A missing side renders as silence (same as `LiveMeter` with no analyser).
  */
-export function LiveStereoMeter({ label, analyserL, analyserR }: LiveStereoMeterProps) {
+export function LiveStereoMeter({
+  label,
+  analyserL,
+  analyserR,
+  variant = 'segments',
+}: LiveStereoMeterProps) {
   const [levelL, setLevelL] = useState(0)
   const [levelR, setLevelR] = useState(0)
   const [valueLabelL, setValueLabelL] = useState<string | undefined>(undefined)
@@ -170,6 +177,7 @@ export function LiveStereoMeter({ label, analyserL, analyserR }: LiveStereoMeter
     <StereoMeter
       levelL={levelL}
       levelR={levelR}
+      variant={variant}
       title={label}
       {...(label !== undefined ? { label } : {})}
       {...(valueLabelL !== undefined ? { valueLabelL } : {})}

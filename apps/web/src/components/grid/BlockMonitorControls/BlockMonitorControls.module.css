@@ -1,0 +1,16 @@
+.wrap {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  flex-shrink: 0;
+}
+
+.meters {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-end;
+  gap: var(--sp-4);
+  /* MediumMeter places peak readout at top: -12px and caption at bottom: -12px. */
+  padding: 14px var(--sp-2);
+  flex-shrink: 0;
+}

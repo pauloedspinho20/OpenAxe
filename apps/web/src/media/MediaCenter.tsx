@@ -11,6 +11,7 @@ import { PACK_EXTENSION } from './practicePack'
 import { SetBar, SetListsPanel } from './SetListsPanel'
 import { PracticeControls, TransportButtons } from './TransportBar'
 import { useNarrowViewport } from './useMediaQuery'
+import { useIsMobile } from '../hooks/useViewport'
 import { NewSongForm } from './tabs/NewSongForm'
 import { syncedScoreSections } from './tabs/sync'
 import { ToneLink, tonePresetNames, useToneFollower } from './ToneLink'
@@ -61,6 +62,7 @@ export function MediaCenter({ active: viewActive = true }: MediaCenterProps = {}
 
   const active = items.find((i) => i.id === activeId) ?? null
   const isNarrow = useNarrowViewport('(max-width: 920px)')
+  const isMobile = useIsMobile()
   const focusMode = active !== null
   const [libraryOpen, setLibraryOpen] = useState(true)
   const [lastActive, setLastActive] = useState<string | null>(null)
@@ -100,23 +102,24 @@ export function MediaCenter({ active: viewActive = true }: MediaCenterProps = {}
       <div className={styles.sideActions}>
         <HardwareButton
           size="small"
-
           label={busy ? 'Importing…' : 'Import'}
           disabled={busy}
           onClick={() => fileRef.current?.click()}
         />
-        <HardwareButton
-          size="small"
-          label="Import folder"
-          disabled={busy}
-          title="Import every audio and tab file in a folder (duplicates are skipped)"
-          onClick={() => folderRef.current?.click()}
-        />
+        {!isMobile && (
+          <HardwareButton
+            size="small"
+            label="Import folder"
+            disabled={busy}
+            title="Import every audio and tab file in a folder (duplicates are skipped)"
+            onClick={() => folderRef.current?.click()}
+          />
+        )}
         <HardwareButton
           size="small"
           label="New song"
           icon={<PlusIcon />}
-          iconOnly
+          iconOnly={!isMobile}
           active={newOpen}
           title="Start a new song from scratch"
           onClick={() => {
@@ -223,13 +226,39 @@ export function MediaCenter({ active: viewActive = true }: MediaCenterProps = {}
             aria-label="Search library"
           />
           <ul className={styles.list}>
-            {visible.length === 0 && (
-              <li className={styles.emptyList}>
-                {items.length === 0
-                  ? 'Drop audio files (mp3, wav, flac…) or Guitar Pro / MusicXML files here.'
-                  : 'Nothing matches.'}
-              </li>
-            )}
+            {visible.length === 0 &&
+              (items.length === 0 && isMobile ? (
+                <li className={styles.emptyList}>
+                  <div className={styles.mobileEmptyCard}>
+                    <p>
+                      Import backing tracks (mp3, wav, flac…) or tabs (Guitar Pro, MusicXML,
+                      AlphaTex, MIDI) to practice.
+                    </p>
+                    <div className={styles.mobileEmptyActions}>
+                      <HardwareButton
+                        variant="accent"
+                        fullWidth
+                        label="Import files"
+                        onClick={() => fileRef.current?.click()}
+                      />
+                      <HardwareButton
+                        fullWidth
+                        label="New tab song"
+                        onClick={() => {
+                          setNewOpen(true)
+                          if (focusMode) setLibraryOpen(false)
+                        }}
+                      />
+                    </div>
+                  </div>
+                </li>
+              ) : (
+                <li className={styles.emptyList}>
+                  {items.length === 0
+                    ? 'Drop audio files (mp3, wav, flac…) or Guitar Pro / MusicXML files here.'
+                    : 'Nothing matches.'}
+                </li>
+              ))}
             {visible.map((item) => (
               <LibraryRow
                 key={item.id}
@@ -287,7 +316,14 @@ export function MediaCenter({ active: viewActive = true }: MediaCenterProps = {}
             />
           </div>
         )}
-        {newOpen && <NewSongForm onDone={() => setNewOpen(false)} />}
+        {newOpen && (
+          <NewSongForm
+            onDone={(created) => {
+              setNewOpen(false)
+              if (created && isNarrow) setLibraryOpen(false)
+            }}
+          />
+        )}
         {!active && !newOpen && <EmptyState onImport={() => fileRef.current?.click()} />}
         {active?.kind === 'audio' && (
           <AudioView
@@ -516,7 +552,7 @@ function AudioView({
   const detail = useMediaStore((st) => st.detail)
   const playing = useMediaStore((st) => st.playing)
   const [practiceOpen, setPracticeOpen] = useState(false)
-  const isPhone = useNarrowViewport('(max-width: 640px)')
+  const isPhone = useIsMobile()
   const topbarRef = useRef<HTMLDivElement | null>(null)
   const footerRef = useRef<HTMLDivElement | null>(null)
   const topbarRoving = useRovingToolbar(topbarRef, 'horizontal')

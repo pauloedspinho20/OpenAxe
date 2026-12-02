@@ -21,6 +21,7 @@ import {
   type AccountImportScope,
 } from '../../tone3000/accountImport'
 import { NamModelDetails } from '../grid/NamModelDetails/NamModelDetails'
+import { useIsMobile } from '../../hooks/useViewport'
 import {
   ButtonGroup,
   Dialog,
@@ -68,11 +69,13 @@ function matchesQuery(text: string, query: string): boolean {
 }
 
 export function Tone3000Browser({ target, context }: Props) {
+  const isMobile = useIsMobile()
   const browser = useTone3000Browser()
   const auth = useTone3000Auth()
   const library = useTone3000Library((s) => s.entries)
   const [scope, setScope] = useState<Scope>('browse')
   const [viewMode, setViewMode] = useState<ViewMode>('cards')
+  const [filtersOpen, setFiltersOpen] = useState(false)
   const [search, setSearch] = useState<SearchState>(DEFAULT_SEARCH)
   const [debouncedQuery, setDebouncedQuery] = useState('')
   const [tones, setTones] = useState<Tone[]>([])
@@ -307,6 +310,7 @@ export function Tone3000Browser({ target, context }: Props) {
   const close = () => {
     browser.closeBrowser()
     setScope('browse')
+    setFiltersOpen(false)
     setSearch(DEFAULT_SEARCH)
     setDebouncedQuery('')
     setTones([])
@@ -339,6 +343,13 @@ export function Tone3000Browser({ target, context }: Props) {
     (page - 1) * LIBRARY_PAGE_SIZE,
     page * LIBRARY_PAGE_SIZE,
   )
+  const activeFilterCount =
+    (search.format ? 1 : 0) +
+    (search.sort !== 'trending' ? 1 : 0) +
+    (makesValue ? 1 : 0) +
+    (tagsValue ? 1 : 0)
+  const showBrowseFilters = scope === 'browse' && (!isMobile || filtersOpen)
+
   return (
     <Dialog
       open={true}
@@ -346,12 +357,14 @@ export function Tone3000Browser({ target, context }: Props) {
       title={`TONE3000 CATALOG · ${GEAR_LABELS[gear]}`}
       width="min(1040px, 96vw)"
       zIndex={40}
+      mobilePresentation="fullscreen"
       headerContent={
         <div className={styles.tabs}>
           <ButtonGroup
             label="Library scope"
             value={scope}
             onChange={setScope}
+            scrollable={isMobile}
             items={[
               { value: 'browse', label: 'ALL' },
               {
@@ -381,14 +394,25 @@ export function Tone3000Browser({ target, context }: Props) {
       {scope !== 'library' && (
         <div className={styles.content}>
           <div className={styles.filters}>
-            <input
-              type="text"
-              placeholder="Search tones…"
-              value={search.query}
-              onChange={(e) => setSearch((s) => ({ ...s, query: e.target.value }))}
-              className={styles.input}
-            />
-            {scope === 'browse' && (
+            <div className={styles.searchRow}>
+              <input
+                type="text"
+                placeholder="Search tones…"
+                value={search.query}
+                onChange={(e) => setSearch((s) => ({ ...s, query: e.target.value }))}
+                className={styles.input}
+              />
+              {isMobile && scope === 'browse' && (
+                <HardwareButton
+                  size="small"
+                  label={activeFilterCount > 0 ? `Filters (${activeFilterCount})` : 'Filters'}
+                  active={filtersOpen || activeFilterCount > 0}
+                  ariaExpanded={filtersOpen}
+                  onClick={() => setFiltersOpen((v) => !v)}
+                />
+              )}
+            </div>
+            {showBrowseFilters && (
               <div className={styles.filterRow}>
                 <Select
                   value={search.format}
@@ -417,7 +441,7 @@ export function Tone3000Browser({ target, context }: Props) {
               </div>
             )}
 
-            {scope === 'browse' && (
+            {showBrowseFilters && (
               <div className={styles.filterRow}>
                 <input
                   type="text"
@@ -563,7 +587,7 @@ export function Tone3000Browser({ target, context }: Props) {
 
       {scope === 'library' && (
         <div className={styles.content}>
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <div className={styles.accountImportRow}>
             <Select
               value={accountScope}
               onChange={(e) => setAccountScope(e.target.value as AccountImportScope)}
@@ -684,6 +708,7 @@ export function Tone3000Browser({ target, context }: Props) {
           title="Remove from library"
           width="min(420px, 90vw)"
           zIndex={60}
+          mobilePresentation="sheet"
         >
           <p className={styles.hint}>
             Are you sure you want to remove <strong>{confirmDeleteEntry.name}</strong> from your

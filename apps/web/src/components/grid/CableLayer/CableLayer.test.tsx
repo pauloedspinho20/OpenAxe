@@ -87,4 +87,19 @@ describe('components/CableLayer', () => {
     expect(paths.length).toBe(1)
     expect(paths[0]!.getAttribute('d')).toMatch(/^M /)
   })
+
+  it('does not re-measure jack rects when re-rendered with the same recomputeKey', () => {
+    const edges = [edge]
+    const spy = vi.spyOn(Element.prototype, 'getBoundingClientRect')
+    const { rerender } = render(
+      <CableLayer edges={edges} recomputeKey="k1" dragPreview={null} onDisconnect={vi.fn()} />,
+    )
+    const initialCalls = spy.mock.calls.length
+    expect(initialCalls).toBeGreaterThan(0)
+
+    rerender(
+      <CableLayer edges={edges} recomputeKey="k1" dragPreview={null} onDisconnect={vi.fn()} />,
+    )
+    expect(spy.mock.calls.length).toBe(initialCalls)
+  })
 })

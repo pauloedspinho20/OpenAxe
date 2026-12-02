@@ -60,7 +60,17 @@
   height: 100%;
 }
 
-@media (max-width: 720px) {
+.sheetHandle {
+  display: none;
+  width: 36px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--seam-strong);
+  margin: var(--sp-2) auto 0;
+  flex-shrink: 0;
+}
+
+@media (max-width: var(--mw-lg)) {
   .overlayFullMobile {
     padding: 0;
   }
@@ -68,12 +78,14 @@
   .dialogFullMobile {
     width: 100vw;
     height: 100svh;
-    max-height: 100svh;
+    height: 100dvh;
+    max-height: 100dvh;
     border-radius: 0;
     border: none;
   }
 
   .dialogFullMobile .header {
+    flex-wrap: wrap;
     padding: max(8px, env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-right, 0px)) 8px
       max(12px, env(safe-area-inset-left, 0px));
     border-bottom: 1px solid var(--seam);
@@ -83,5 +95,113 @@
     padding: 8px max(8px, env(safe-area-inset-right, 0px))
       max(8px, env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px));
     gap: var(--sp-2);
+  }
+
+  .overlaySheetMobile {
+    align-items: flex-end;
+    padding: 0;
+    opacity: 1;
+    transition: opacity 0.22s ease-out;
+  }
+
+  .overlaySheetMobile[data-closing='true'] {
+    opacity: 0;
+    pointer-events: none;
+    transition-duration: 0.18s;
+    transition-timing-function: ease-in;
+  }
+
+  .dialogSheetMobile {
+    width: 100%;
+    max-width: 100%;
+    max-height: 90svh;
+    max-height: 90dvh;
+    border-radius: var(--sheet-radius) var(--sheet-radius) 0 0;
+    border-inline: none;
+    border-bottom: none;
+    opacity: 1;
+    translate: 0 0;
+    will-change: transform, opacity;
+  }
+
+  .dialogSheetMobile .sheetHandle {
+    display: block;
+  }
+
+  .dialogSheetMobile .header {
+    flex-wrap: wrap;
+    padding: var(--sp-3) max(var(--sp-3), env(safe-area-inset-right, 0px)) var(--sp-2)
+      max(var(--sp-3), env(safe-area-inset-left, 0px));
+    border-bottom: 1px solid var(--seam);
+  }
+
+  .dialogFullMobile .title,
+  .dialogSheetMobile .title {
+    font-size: 14px !important;
+    line-height: 1.25;
+    min-width: 0;
+    flex: 1;
+    text-wrap: balance;
+  }
+
+  .dialogFullMobile .headerExtra,
+  .dialogSheetMobile .headerExtra {
+    flex-basis: 100%;
+    order: 3;
+    justify-content: flex-start;
+    min-width: 0;
+  }
+
+  .dialogSheetMobile .body {
+    padding: var(--sp-3) max(var(--sp-3), env(safe-area-inset-right, 0px))
+      max(var(--sp-4), env(safe-area-inset-bottom, 0px))
+      max(var(--sp-3), env(safe-area-inset-left, 0px));
+    gap: var(--sp-3);
+  }
+}
+
+@media (max-width: var(--mw-lg)) and (prefers-reduced-motion: no-preference) {
+  .dialogSheetMobile {
+    transition:
+      translate 0.26s cubic-bezier(0.32, 0.72, 0, 1),
+      opacity 0.2s ease-out;
+  }
+
+  .overlaySheetMobile[data-closing='true'] .dialogSheetMobile {
+    translate: 0 100%;
+    opacity: 0;
+    transition-duration: 0.2s, 0.18s;
+    transition-timing-function: cubic-bezier(0.4, 0, 1, 1), ease-in;
+  }
+}
+
+@media (max-width: var(--mw-lg)) and (prefers-reduced-motion: reduce) {
+  .overlaySheetMobile,
+  .dialogSheetMobile {
+    transition: opacity 0.1s ease-out;
+  }
+
+  .overlaySheetMobile[data-closing='true'] .dialogSheetMobile {
+    opacity: 0;
+  }
+}
+
+@media (max-width: var(--mw-lg)) {
+  @starting-style {
+    .overlaySheetMobile {
+      opacity: 0;
+    }
+
+    .dialogSheetMobile {
+      opacity: 0;
+    }
+  }
+}
+
+@media (max-width: var(--mw-lg)) and (prefers-reduced-motion: no-preference) {
+  @starting-style {
+    .dialogSheetMobile {
+      translate: 0 100%;
+    }
   }
 }

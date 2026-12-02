@@ -141,6 +141,7 @@ export function VideoExportDialog(p: VideoExportDialogProps) {
       closeDisabled={busy}
       title="Export video"
       width="min(760px, 94vw)"
+      mobilePresentation="fullscreen"
     >
       <span className={styles.dim}>
         {caps.offline

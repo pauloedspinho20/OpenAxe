@@ -293,13 +293,26 @@
   }
 }
 
-/* Mobile: give top/bottom transposed jacks vertical breathing room */
-@media (max-width: var(--mw-md)) {
+/* Touch devices: tap-to-inspect + enlarged wire-mode jacks */
+@media (pointer: coarse) {
+  .card {
+    touch-action: pan-x pan-y;
+    cursor: pointer;
+  }
+}
+
+@media (max-width: var(--mw-xl)) {
+  .jacks {
+    left: -5px;
+    right: -5px;
+  }
+}
+/* Mobile: transposed vertical flow — inputs on top edge, outputs on bottom */
+@media (max-width: var(--mw-lg)) {
   .card {
     padding: 6px 3px 7px;
   }
 
-  /* Transposed vertical flow: inputs on top edge, outputs on bottom */
   .jacks {
     top: -6px;
     bottom: -6px;
@@ -316,4 +329,52 @@
     width: 100%;
     height: auto;
   }
+}
+
+@media (max-width: var(--mw-sm)) {
+  .card {
+    grid-template-rows: auto minmax(0, 1fr);
+    padding: 6px 4px;
+  }
+
+  .blockLabel {
+    display: none;
+  }
+
+  .menuBtn {
+    display: none;
+  }
+
+  .bypassBtn {
+    pointer-events: none;
+  }
+
+  .blockIcon {
+    width: clamp(24px, min(54cqi, 54cqb), 36px);
+    height: clamp(24px, min(54cqi, 54cqb), 36px);
+  }
+}
+
+:global([data-wire-mode='true']) .jackWrap,
+:global([data-wire-mode='true']) .jack {
+  width: 18px;
+  height: 18px;
+}
+
+:global([data-wire-mode='true']) .jacks {
+  left: -9px;
+  right: -9px;
+}
+
+@media (max-width: var(--mw-lg)) {
+  :global([data-wire-mode='true']) .jacks {
+    top: -9px;
+    bottom: -9px;
+    left: var(--sp-1);
+    right: var(--sp-1);
+  }
+}
+
+:global([data-wire-mode='true']) .jack {
+  border-color: var(--accent);
 }

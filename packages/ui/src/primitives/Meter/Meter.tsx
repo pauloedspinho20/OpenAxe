@@ -101,6 +101,8 @@ export interface StereoMeterProps {
   valueLabelL?: string
   valueLabelR?: string
   title?: string | undefined
+  /** 'segments' (default) renders slim 12-segment columns; 'medium' renders compact single-bar meters. */
+  variant?: 'segments' | 'medium'
 }
 
 /**
@@ -116,7 +118,44 @@ export function StereoMeter({
   valueLabelL,
   valueLabelR,
   title,
+  variant = 'segments',
 }: StereoMeterProps) {
+  if (variant === 'medium') {
+    const clampedL = Math.min(1, Math.max(0, levelL))
+    const clampedR = Math.min(1, Math.max(0, levelR))
+    return (
+      <div className={styles.stereoWrap} title={title}>
+        {(valueLabelL !== undefined || valueLabelR !== undefined) && (
+          <div className={styles.peakLabels}>
+            {valueLabelL !== undefined && <span className={styles.peakLabel}>{valueLabelL}</span>}
+            {valueLabelR !== undefined && <span className={styles.peakLabel}>{valueLabelR}</span>}
+          </div>
+        )}
+        <div className={styles.stereoMediumPair}>
+          <div className={styles.slimCol}>
+            <span className={styles.stereoMediumBar}>
+              <span
+                className={`${styles.mediumFill} ${styles.gradient}`}
+                style={{ clipPath: `inset(${(1 - clampedL) * 100}% 0 0 0)` }}
+              />
+            </span>
+            <span className={styles.slimCaption}>L</span>
+          </div>
+          <div className={styles.slimCol}>
+            <span className={styles.stereoMediumBar}>
+              <span
+                className={`${styles.mediumFill} ${styles.gradient}`}
+                style={{ clipPath: `inset(${(1 - clampedR) * 100}% 0 0 0)` }}
+              />
+            </span>
+            <span className={styles.slimCaption}>R</span>
+          </div>
+        </div>
+        {label && <span className="label">{label}</span>}
+      </div>
+    )
+  }
+
   return (
     <div className={styles.stereoWrap} title={title}>
       <div className={styles.peakLabels}>

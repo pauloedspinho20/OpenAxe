@@ -35,7 +35,9 @@ export interface BlockCardProps {
   /** Armed jack id for mobile two-tap connection (pulse). */
   armedJackId?: string | null
   /** Open the mobile action sheet (⋯) for this block. */
-  onOpenMenu?: () => void
+  onOpenMenu?: (blockId: string) => void
+  /** Invoked when the user taps/activates the card to inspect it. */
+  onSelectBlock?: () => void
 }
 
 export interface BlockDragInfo {
@@ -73,8 +75,15 @@ interface MaybeBypassable {
  * asset load/browse controls live in BlockInspector instead - click the card
  * to select it there, rather than crowding every detail into a small tile.
  */
-function BlockCardImpl({ instance, rig, onDragChange, armedJackId, onOpenMenu }: BlockCardProps) {
-  const dragState = useRef<{ startX: number; startY: number } | null>(null)
+function BlockCardImpl({
+  instance,
+  rig,
+  onDragChange,
+  armedJackId,
+  onOpenMenu,
+  onSelectBlock,
+}: BlockCardProps) {
+  const dragState = useRef<{ startX: number; startY: number; isTouch: boolean } | null>(null)
   const longPressTimer = useRef<number | null>(null)
   const longPressFired = useRef(false)
   const [dragOffset, setDragOffset] = useState<{ x: number; y: number } | null>(null)
@@ -99,17 +108,20 @@ function BlockCardImpl({ instance, rig, onDragChange, armedJackId, onOpenMenu }:
     // arrive with button 0, so this only filters mouse buttons.)
     if (e.pointerType === 'mouse' && e.button !== 0) return
     if ((e.target as Element).closest('[data-jack-id], button, input, select')) return
+    const isTouch = e.pointerType === 'touch'
     // Long-press for mobile action sheet (500ms) — also accessible via ⋯ button.
     longPressFired.current = false
     if (longPressTimer.current) window.clearTimeout(longPressTimer.current)
     longPressTimer.current = window.setTimeout(() => {
       longPressFired.current = true
-      if (onOpenMenu) onOpenMenu()
+      if (onOpenMenu) onOpenMenu(instance.id)
       else useSelection.getState().select(instance.id)
       dragState.current = null
       setDragOffset(null)
       onDragChange?.(null)
     }, 500)
+    dragState.current = { startX: e.clientX, startY: e.clientY, isTouch }
+    if (isTouch) return
     try {
       e.currentTarget.setPointerCapture(e.pointerId)
     } catch {
@@ -117,26 +129,24 @@ function BlockCardImpl({ instance, rig, onDragChange, armedJackId, onOpenMenu }:
       // drag still works via direct pointermove/pointerup on this element,
       // it just won't keep tracking if the pointer leaves its bounds.
     }
-    dragState.current = { startX: e.clientX, startY: e.clientY }
     setDragOffset({ x: 0, y: 0 })
     onDragChange?.({ id: instance.id, cell: null, offset: { x: 0, y: 0 }, valid: false })
   }
 
   const handleCardPointerMove = (e: React.PointerEvent) => {
     if (!dragState.current) return
+    const dx = e.clientX - dragState.current.startX
+    const dy = e.clientY - dragState.current.startY
     // Cancel long-press if pointer moved
-    if (longPressTimer.current) {
-      const dx = e.clientX - dragState.current.startX
-      const dy = e.clientY - dragState.current.startY
-      if (Math.hypot(dx, dy) > 8) {
-        window.clearTimeout(longPressTimer.current)
-        longPressTimer.current = null
-      }
+    if (longPressTimer.current && Math.hypot(dx, dy) > 8) {
+      window.clearTimeout(longPressTimer.current)
+      longPressTimer.current = null
     }
-    const offset = {
-      x: e.clientX - dragState.current.startX,
-      y: e.clientY - dragState.current.startY,
+    if (dragState.current.isTouch) {
+      if (Math.hypot(dx, dy) > 8) dragState.current = null
+      return
     }
+    const offset = { x: dx, y: dy }
     setDragOffset(offset)
     const gridEl = (e.currentTarget as Element).closest('[data-grid-bounds]') as HTMLElement | null
     const cell = gridEl ? resolveGridCell(gridEl, e.clientX, e.clientY) : null
@@ -173,17 +183,21 @@ function BlockCardImpl({ instance, rig, onDragChange, armedJackId, onOpenMenu }:
       return
     }
     if (!dragState.current) return
-    try {
-      e.currentTarget.releasePointerCapture(e.pointerId)
-    } catch {
-      // Nothing to release - fine.
+    const { startX, startY, isTouch } = dragState.current
+    if (!isTouch) {
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId)
+      } catch {
+        // Nothing to release - fine.
+      }
     }
-    const { startX, startY } = dragState.current
     const distance = Math.hypot(e.clientX - startX, e.clientY - startY)
+    const tapThreshold = isTouch ? 8 : CLICK_VS_DRAG_THRESHOLD_PX
 
-    if (distance <= CLICK_VS_DRAG_THRESHOLD_PX) {
+    if (distance <= tapThreshold) {
       useSelection.getState().select(instance.id)
-    } else {
+      onSelectBlock?.()
+    } else if (!isTouch) {
       const gridEl = (e.currentTarget as Element).closest(
         '[data-grid-bounds]',
       ) as HTMLElement | null
@@ -205,6 +219,17 @@ function BlockCardImpl({ instance, rig, onDragChange, armedJackId, onOpenMenu }:
     onDragChange?.(null)
     dragState.current = null
     setDragOffset(null)
+  }
+
+  const handleCardPointerCancel = () => {
+    if (longPressTimer.current) {
+      window.clearTimeout(longPressTimer.current)
+      longPressTimer.current = null
+    }
+    longPressFired.current = false
+    dragState.current = null
+    setDragOffset(null)
+    onDragChange?.(null)
   }
 
   const bypassed = instance.bypass ?? false
@@ -257,7 +282,7 @@ function BlockCardImpl({ instance, rig, onDragChange, armedJackId, onOpenMenu }:
           {
             id: 'more',
             label: 'More actions…',
-            onSelect: () => onOpenMenu(),
+            onSelect: () => onOpenMenu(instance.id),
           } satisfies ContextMenuItem,
         ]
       : []),
@@ -276,6 +301,7 @@ function BlockCardImpl({ instance, rig, onDragChange, armedJackId, onOpenMenu }:
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault()
       useSelection.getState().select(instance.id)
+      onSelectBlock?.()
       return
     }
     let row = instance.row
@@ -328,6 +354,7 @@ function BlockCardImpl({ instance, rig, onDragChange, armedJackId, onOpenMenu }:
       onPointerDown={handleCardPointerDown}
       onPointerMove={handleCardPointerMove}
       onPointerUp={handleCardPointerUp}
+      onPointerCancel={handleCardPointerCancel}
       onContextMenu={handleCardContextMenu}
       onKeyDown={handleKeyDown}
     >
@@ -356,7 +383,7 @@ function BlockCardImpl({ instance, rig, onDragChange, armedJackId, onOpenMenu }:
             className={styles.menuBtn}
             onClick={(e) => {
               e.stopPropagation()
-              if (onOpenMenu) onOpenMenu()
+              if (onOpenMenu) onOpenMenu(instance.id)
               else useSelection.getState().select(instance.id)
             }}
             aria-label={`Actions for ${label}`}

@@ -109,6 +109,7 @@ function MidiManagerBody() {
       title="MIDI CONTROL"
       width="min(560px, 90vw)"
       zIndex={300}
+      mobilePresentation="fullscreen"
     >
       <div className={styles.section}>
         {!supported && (

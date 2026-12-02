@@ -10,7 +10,7 @@ import { useMediaStore } from '../mediaStore'
 import { INSTRUMENTS, newSongTex } from './scoreOps'
 import tabStyles from './TabWorkspace.module.css'
 
-export function NewSongForm({ onDone }: { onDone: () => void }) {
+export function NewSongForm({ onDone }: { onDone: (created?: boolean) => void }) {
   const [title, setTitle] = useState('Untitled')
   const [artist, setArtist] = useState('')
   const [tempo, setTempo] = useState(120)
@@ -37,7 +37,7 @@ export function NewSongForm({ onDone }: { onDone: () => void }) {
         .getState()
         .importFiles([new File([tex], name, { type: 'text/plain' })])
       if (added[0]) await useMediaStore.getState().open(added[0].id)
-      onDone()
+      onDone(true)
     } finally {
       setBusy(false)
     }
@@ -125,7 +125,7 @@ export function NewSongForm({ onDone }: { onDone: () => void }) {
           label={busy ? 'Creating…' : 'Create'}
           disabled={busy}
         />
-        <HardwareButton label="Cancel" onClick={onDone} />
+        <HardwareButton label="Cancel" onClick={() => onDone(false)} />
       </div>
     </form>
   )

@@ -11,12 +11,14 @@
 
 const LOOKAHEAD_S = 0.12
 const TICK_MS = 25
-/** Beats per bar; the first of each bar is accented. */
-const BEATS_PER_BAR = 4
+const DEFAULT_BEATS_PER_BAR = 4
+const DEFAULT_BEAT_UNIT = 4
 
 export interface MetronomeSource {
   getBpm: () => number
   getVolume: () => number
+  getBeatsPerBar?: () => number
+  getBeatUnit?: () => number
 }
 
 export class Metronome {
@@ -65,9 +67,14 @@ export class Metronome {
     const ctx = this.ctx
     if (!ctx) return
     while (this.nextTime < ctx.currentTime + LOOKAHEAD_S) {
-      this.click(this.nextTime, this.beat % BEATS_PER_BAR === 0)
-      this.nextTime += 60 / this.source.getBpm()
-      this.beat += 1
+      const beatsPerBar = Math.max(
+        1,
+        Math.round(this.source.getBeatsPerBar?.() ?? DEFAULT_BEATS_PER_BAR),
+      )
+      const beatUnit = Math.max(1, Math.round(this.source.getBeatUnit?.() ?? DEFAULT_BEAT_UNIT))
+      this.click(this.nextTime, this.beat % beatsPerBar === 0)
+      this.nextTime += Math.max(0.01, (60 / this.source.getBpm()) * (4 / beatUnit))
+      this.beat = (this.beat + 1) % beatsPerBar
     }
   }
 

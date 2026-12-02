@@ -7,9 +7,9 @@
   align-items: center;
 }
 
-@media (max-width: var(--mw-md)) {
+@media (max-width: var(--mw-lg)) {
   .panel {
-    gap: var(--sp-1);
+    gap: var(--sp-3);
   }
 }
 
@@ -37,9 +37,10 @@
   }
 }
 
-@media (max-width: var(--mw-md)) {
+@media (max-width: var(--mw-lg)) {
   .fields {
-    gap: var(--sp-1);
+    gap: var(--sp-3);
+    justify-content: flex-start;
   }
 }
 
@@ -74,7 +75,7 @@
 /* Kinds with a custom (smaller) knob size: one row, controls close together within a
    group, groups clearly apart. Groups stretch to the row height so faders can fill it. */
 .compact {
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: stretch;
   gap: var(--sp-5);
 }
@@ -115,4 +116,29 @@
 /* Knobs beside the band faders sit on the same baseline as every other knob in the strip. */
 .fieldsWithFaders > :not(.faderCell) {
   align-self: flex-end;
+}
+
+@media (max-width: var(--mw-lg)) {
+  .compact {
+    flex-wrap: wrap;
+    gap: var(--sp-3);
+  }
+
+  .compact .fields {
+    flex-wrap: wrap;
+    gap: var(--sp-3);
+  }
+
+  .compact .fieldsWithFaders {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    min-height: 140px;
+    padding-bottom: var(--sp-2);
+    gap: var(--sp-3);
+  }
+
+  .faderCell {
+    width: 38px;
+    flex-shrink: 0;
+  }
 }

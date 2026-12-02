@@ -40,7 +40,14 @@ export function SceneManager() {
   }
 
   return (
-    <Dialog open={open} onClose={closeManager} title="SCENES" width="min(560px, 90vw)" zIndex={300}>
+    <Dialog
+      open={open}
+      onClose={closeManager}
+      title="SCENES"
+      width="min(560px, 90vw)"
+      zIndex={300}
+      mobilePresentation="fullscreen"
+    >
       <div className={styles.list}>
         {scenes.map((scene) => {
           const filled = scene.slots.filter((s) => s != null).length
@@ -66,6 +73,7 @@ export function SceneManager() {
               <HardwareButton
                 size="small"
                 label="Jump"
+                className={styles.jumpBtn}
                 ariaLabel={`Jump to scene ${scene.index + 1}`}
                 onClick={() => {
                   void SceneNavigator.goToScene(scene.index, { source: 'ui' })

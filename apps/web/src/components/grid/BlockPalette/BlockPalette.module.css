@@ -118,7 +118,7 @@
   }
 }
 
-@media (max-width: var(--mw-md)) {
+@media (max-width: var(--mw-lg)) {
   .paletteRow {
     overflow-x: auto;
     scrollbar-width: none;

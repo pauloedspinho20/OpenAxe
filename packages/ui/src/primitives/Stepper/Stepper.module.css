@@ -1,12 +1,10 @@
 .value {
-  min-inline-size: 42px;
-  padding: 0 4px;
   border: none;
   border-radius: var(--r-sm);
   background: transparent;
   color: var(--ink-1);
   font-family: var(--font-display);
-  font-size: 11px;
+  font-size: 10px;
   font-variant-numeric: tabular-nums;
   text-align: center;
   line-height: 1.2;
@@ -26,5 +24,11 @@ button.value:focus-visible {
 @media (hover: hover) {
   button.value:hover {
     background: var(--panel-raised);
+  }
+}
+
+@media (pointer: coarse) {
+  button.value {
+    min-block-size: var(--target-min);
   }
 }

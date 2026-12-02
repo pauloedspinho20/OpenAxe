@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { GraphRig } from '../../../engine/GraphRig'
 import { SceneNavigator } from '../../../scenes/sceneNavigator'
 import { SLOTS_PER_SCENE } from '../../../scenes/types'
@@ -11,7 +11,8 @@ import { usePresetManager } from '../../../state/presetManager'
 import { capturePreset } from '../../../presets/capture'
 import { getPreset, listPresets, savePreset } from '../../../presets/presetStore'
 import type { Preset } from '../../../presets/types'
-import { Dialog, HardwareButton, toast } from '@openaxe/ui'
+import { BottomSheet, Dialog, HardwareButton, toast } from '@openaxe/ui'
+import { useIsMobile } from '../../../hooks/useViewport'
 import styles from './SceneBar.module.css'
 
 export interface SceneBarProps {
@@ -52,10 +53,6 @@ export function SceneBar({ rig }: SceneBarProps) {
   const openLibrary = usePresetManager((s) => s.openManager)
   const presetManagerOpen = usePresetManager((s) => s.open)
   const saved = useCurrentPresetStore((s) => s.saved)
-  const blocks = useGraphStore((s) => s.blocks)
-  const edges = useGraphStore((s) => s.edges)
-  const masterLevel = useGraphStore((s) => s.masterLevel)
-  const masterMuted = useGraphStore((s) => s.masterMuted)
 
   const [names, setNames] = useState<Map<string, string>>(new Map())
   const [renamingSlot, setRenamingSlot] = useState<number | null>(null)
@@ -67,6 +64,16 @@ export function SceneBar({ rig }: SceneBarProps) {
   const pendingRef = useRef<(() => void) | null>(null)
   const [newName, setNewName] = useState('')
   const wasPresetManagerOpen = useRef(false)
+  const isMobile = useIsMobile()
+  const [mobileSlotMenu, setMobileSlotMenu] = useState<number | null>(null)
+  const [lastMobileSlotMenu, setLastMobileSlotMenu] = useState<number | null>(null)
+  if (mobileSlotMenu !== null && mobileSlotMenu !== lastMobileSlotMenu) {
+    setLastMobileSlotMenu(mobileSlotMenu)
+  }
+  const displaySlotMenu = mobileSlotMenu ?? lastMobileSlotMenu
+  const [mobileRenameSlot, setMobileRenameSlot] = useState<number | null>(null)
+  const slotPressTimer = useRef<number | null>(null)
+  const slotLongPressed = useRef(false)
 
   const refreshNames = async () => {
     const all = await listPresets()
@@ -83,16 +90,15 @@ export function SceneBar({ rig }: SceneBarProps) {
     wasPresetManagerOpen.current = presetManagerOpen
   }, [presetManagerOpen])
 
-  // Recomputed only when the live graph or the saved baseline actually change.
-  const isDirty = useMemo(() => {
+  // Recomputed in the selector so SceneBar only re-renders when dirty state flips.
+  const isDirty = useGraphStore((s) => {
     // Mid-switch the graph still holds the previous preset; not user edits.
     if (!rig || switching) return false
     // Empty slot: anything on the grid is unsaved work worth naming.
-    if (!saved) return blocks.length > 0
+    if (!saved) return s.blocks.length > 0
     const current = capturePreset(saved.id, saved.name, rig, useGraphStore, {})
     return !presetContentEquals(saved, current)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [saved, rig, switching, blocks, edges, masterLevel, masterMuted])
+  })
 
   const handleSaveNew = async (): Promise<boolean> => {
     if (!rig) return false
@@ -230,32 +236,41 @@ export function SceneBar({ rig }: SceneBarProps) {
         ? 'Save changes to the current preset'
         : 'No changes to save'
 
+  const menuSlotBank = displaySlotMenu !== null ? scene.slots[displaySlotMenu] : null
+  const menuPresetId = menuSlotBank != null ? (bankSlots[menuSlotBank] ?? null) : null
+  const menuSlotName = menuPresetId ? (names.get(menuPresetId) ?? '…') : null
+
+  const clearSlotPress = () => {
+    if (slotPressTimer.current !== null) {
+      window.clearTimeout(slotPressTimer.current)
+      slotPressTimer.current = null
+    }
+  }
+
+  const startSlotPress = (slot: number) => {
+    clearSlotPress()
+    slotLongPressed.current = false
+    slotPressTimer.current = window.setTimeout(() => {
+      slotLongPressed.current = true
+      slotPressTimer.current = null
+      setMobileSlotMenu(slot)
+    }, 500)
+  }
+
   return (
-    <div className={styles.bar} role="group" aria-label="Scenes">
-      <div className={styles.group}>
-        <div className={styles.groupRow}>
+    <>
+      {isMobile ? (
+        <div className={styles.mobileBar} role="group" aria-label="Scenes">
           <HardwareButton
-            label={`SCENES`}
+            size="small"
+            className={styles.mobileSceneBtn}
+            label={`${String(activeScene + 1).padStart(2, '0')} ${sceneLabel}`}
             onClick={openSceneManager}
             title="Open scene list"
             ariaLabel={`${sceneLabel} — open scene list`}
           />
-          <span className={`label ${styles.groupLabel}`}>
-            {`${String(activeScene + 1).padStart(2, '0')} ${sceneLabel}`}
-          </span>
-        </div>
-      </div>
 
-      <div className={`${styles.group} ${styles.groupEnd}`}>
-        <div className={styles.groupRow}>
-          <span
-            className={`label ${styles.groupLabel}`}
-            title={saved?.name ?? 'No preset in this slot'}
-            aria-label={`Current preset: ${saved?.name ?? 'none'}${isDirty ? ' (unsaved changes)' : ''}`}
-          >
-            {saved?.name ?? 'Empty'}
-          </span>
-          <div className={styles.slots}>
+          <div className={styles.mobileSlots} role="list" aria-label="Scene slots">
             {Array.from({ length: SLOTS_PER_SCENE }, (_, i) => {
               const bankSlot = scene.slots[i]
               const presetId = bankSlot != null ? (bankSlots[bankSlot] ?? null) : null
@@ -264,78 +279,46 @@ export function SceneBar({ rig }: SceneBarProps) {
               return (
                 <div
                   key={i}
-                  className={`${styles.slot} ${switching && isActive ? styles.pending : ''}`}
+                  role="listitem"
+                  className={`${styles.mobileSlot} ${switching && isActive ? styles.pending : ''}`}
+                  onPointerDown={(e) => {
+                    if (e.pointerType === 'touch') startSlotPress(i)
+                  }}
+                  onPointerUp={clearSlotPress}
+                  onPointerCancel={clearSlotPress}
                 >
-                  {renamingSlot === i ? (
-                    <input
-                      autoFocus
-                      className={styles.renameInput}
-                      value={renameValue}
-                      onChange={(e) => setRenameValue(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') void commitRename(i)
-                        if (e.key === 'Escape') setRenamingSlot(null)
-                      }}
-                      onBlur={() => void commitRename(i)}
-                    />
-                  ) : (
-                    <HardwareButton
-                      fullWidth
-                      label={`${i + 1}`}
-                      active={isActive}
-                      onClick={() =>
-                        guardUnsaved(() => void SceneNavigator.goToSlot(i, { source: 'ui' }))
+                  <HardwareButton
+                    size="small"
+                    label={isActive && name ? `${i + 1} · ${name}` : `${i + 1}`}
+                    ariaLabel={`Slot ${i + 1}${name ? `: ${name}` : ' (Empty)'}${isActive ? ' — tap for slot actions' : ''}`}
+                    active={isActive}
+                    title={name ?? 'Empty'}
+                    onClick={() => {
+                      if (slotLongPressed.current) {
+                        slotLongPressed.current = false
+                        return
                       }
-                      title={name ?? 'Empty'}
-                    />
-                  )}
-                  <div className={styles.slotActions}>
-                    <div className={styles.slotActionLabel}>{name ?? 'Empty'}</div>
-                    <button
-                      type="button"
-                      className={styles.slotActionBtn}
-                      onClick={() =>
-                        guardUnsaved(() => openPicker({ scene: activeScene, slot: i }))
+                      if (isActive) {
+                        setMobileSlotMenu(i)
+                        return
                       }
-                      aria-label={`Pick a different preset for slot ${i + 1}`}
-                      title="Pick a saved preset"
-                    >
-                      Pick…
-                    </button>
-                    <button
-                      type="button"
-                      className={styles.slotActionBtn}
-                      onClick={() => startRename(i)}
-                      disabled={!presetId}
-                      aria-label={`Rename slot ${i + 1}`}
-                      title="Rename"
-                    >
-                      Rename
-                    </button>
-                    <button
-                      type="button"
-                      className={styles.slotActionBtn}
-                      onClick={() => handleClear(i)}
-                      disabled={!presetId}
-                      aria-label={`Clear slot ${i + 1}`}
-                      title="Clear slot"
-                    >
-                      Clear
-                    </button>
-                  </div>
+                      guardUnsaved(() => void SceneNavigator.goToSlot(i, { source: 'ui' }))
+                    }}
+                  />
                 </div>
               )
             })}
           </div>
 
-          <div className={styles.currentPreset}>
+          <div className={styles.mobileActions}>
             <HardwareButton
+              size="small"
               label="PRESETS"
               onClick={openLibrary}
               title="Browse, save-as-new, import, export, or delete presets"
             />
-
             <HardwareButton
+              size="small"
               label="SAVE"
               active={isDirty}
               disabled={!isDirty || saveBusy}
@@ -344,9 +327,216 @@ export function SceneBar({ rig }: SceneBarProps) {
             />
           </div>
         </div>
-      </div>
+      ) : (
+        <div className={styles.bar} role="group" aria-label="Scenes">
+          <div className={styles.group}>
+            <div className={styles.groupRow}>
+              <HardwareButton
+                label={`SCENES`}
+                onClick={openSceneManager}
+                title="Open scene list"
+                ariaLabel={`${sceneLabel} — open scene list`}
+              />
+              <span className={`label ${styles.groupLabel}`}>
+                {`${String(activeScene + 1).padStart(2, '0')} ${sceneLabel}`}
+              </span>
+            </div>
+          </div>
 
-      <Dialog open={confirmOpen} onClose={cancelPending} title="Unsaved changes">
+          <div className={`${styles.group} ${styles.groupEnd}`}>
+            <div className={styles.groupRow}>
+              <span
+                className={`label ${styles.groupLabel}`}
+                title={saved?.name ?? 'No preset in this slot'}
+                aria-label={`Current preset: ${saved?.name ?? 'none'}${isDirty ? ' (unsaved changes)' : ''}`}
+              >
+                {saved?.name ?? 'Empty'}
+              </span>
+              <div className={styles.slots}>
+                {Array.from({ length: SLOTS_PER_SCENE }, (_, i) => {
+                  const bankSlot = scene.slots[i]
+                  const presetId = bankSlot != null ? (bankSlots[bankSlot] ?? null) : null
+                  const name = presetId ? (names.get(presetId) ?? '…') : null
+                  const isActive = i === activeSlot
+                  return (
+                    <div
+                      key={i}
+                      className={`${styles.slot} ${switching && isActive ? styles.pending : ''}`}
+                    >
+                      {renamingSlot === i ? (
+                        <input
+                          autoFocus
+                          className={styles.renameInput}
+                          value={renameValue}
+                          onChange={(e) => setRenameValue(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') void commitRename(i)
+                            if (e.key === 'Escape') setRenamingSlot(null)
+                          }}
+                          onBlur={() => void commitRename(i)}
+                        />
+                      ) : (
+                        <HardwareButton
+                          fullWidth
+                          label={`${i + 1}`}
+                          active={isActive}
+                          onClick={() =>
+                            guardUnsaved(() => void SceneNavigator.goToSlot(i, { source: 'ui' }))
+                          }
+                          title={name ?? 'Empty'}
+                        />
+                      )}
+                      <div className={styles.slotActions}>
+                        <div className={styles.slotActionLabel}>{name ?? 'Empty'}</div>
+                        <button
+                          type="button"
+                          className={styles.slotActionBtn}
+                          onClick={() =>
+                            guardUnsaved(() => openPicker({ scene: activeScene, slot: i }))
+                          }
+                          aria-label={`Pick a different preset for slot ${i + 1}`}
+                          title="Pick a saved preset"
+                        >
+                          Pick…
+                        </button>
+                        <button
+                          type="button"
+                          className={styles.slotActionBtn}
+                          onClick={() => startRename(i)}
+                          disabled={!presetId}
+                          aria-label={`Rename slot ${i + 1}`}
+                          title="Rename"
+                        >
+                          Rename
+                        </button>
+                        <button
+                          type="button"
+                          className={styles.slotActionBtn}
+                          onClick={() => handleClear(i)}
+                          disabled={!presetId}
+                          aria-label={`Clear slot ${i + 1}`}
+                          title="Clear slot"
+                        >
+                          Clear
+                        </button>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+
+              <div className={styles.currentPreset}>
+                <HardwareButton
+                  label="PRESETS"
+                  onClick={openLibrary}
+                  title="Browse, save-as-new, import, export, or delete presets"
+                />
+
+                <HardwareButton
+                  label="SAVE"
+                  active={isDirty}
+                  disabled={!isDirty || saveBusy}
+                  onClick={() => void handleSaveCurrent()}
+                  title={saveTitle}
+                />
+              </div>
+            </div>
+          </div>
+
+          {!rig && <span className={`label ${styles.hint}`}>Power on to hear preset changes</span>}
+        </div>
+      )}
+
+      <BottomSheet
+        open={isMobile && mobileSlotMenu !== null}
+        onClose={() => setMobileSlotMenu(null)}
+        title={
+          displaySlotMenu !== null ? `Slot ${displaySlotMenu + 1} — ${menuSlotName ?? 'Empty'}` : ''
+        }
+      >
+        {displaySlotMenu !== null && (
+          <div className={styles.sheetActions}>
+            <HardwareButton
+              label="Pick preset…"
+              fullWidth
+              onClick={() => {
+                const target = displaySlotMenu
+                setMobileSlotMenu(null)
+                guardUnsaved(() => openPicker({ scene: activeScene, slot: target }))
+              }}
+            />
+            <HardwareButton
+              label="Rename"
+              fullWidth
+              disabled={!menuPresetId}
+              onClick={() => {
+                const target = displaySlotMenu
+                setMobileSlotMenu(null)
+                startRename(target)
+                setMobileRenameSlot(target)
+              }}
+            />
+            <HardwareButton
+              label="Clear slot"
+              variant="danger"
+              fullWidth
+              disabled={!menuPresetId}
+              onClick={() => {
+                const target = displaySlotMenu
+                setMobileSlotMenu(null)
+                handleClear(target)
+              }}
+            />
+          </div>
+        )}
+      </BottomSheet>
+
+      <Dialog
+        open={isMobile && mobileRenameSlot !== null}
+        onClose={() => {
+          setMobileRenameSlot(null)
+          setRenamingSlot(null)
+        }}
+        title={mobileRenameSlot !== null ? `Rename slot ${mobileRenameSlot + 1}` : 'Rename'}
+        mobilePresentation="sheet"
+      >
+        {mobileRenameSlot !== null && (
+          <form
+            className={styles.nameForm}
+            onSubmit={(e) => {
+              e.preventDefault()
+              const slot = mobileRenameSlot
+              setMobileRenameSlot(null)
+              void commitRename(slot)
+            }}
+          >
+            <input
+              autoFocus
+              type="text"
+              className={styles.renameInput}
+              placeholder="Preset name"
+              aria-label="Preset name"
+              value={renameValue}
+              onChange={(e) => setRenameValue(e.target.value)}
+            />
+            <HardwareButton
+              label="SAVE"
+              onClick={() => {
+                const slot = mobileRenameSlot
+                setMobileRenameSlot(null)
+                void commitRename(slot)
+              }}
+            />
+          </form>
+        )}
+      </Dialog>
+
+      <Dialog
+        open={confirmOpen}
+        onClose={cancelPending}
+        title="Unsaved changes"
+        mobilePresentation="sheet"
+      >
         <p>
           {saved
             ? `"${saved.name}" has changes that haven't been saved.`
@@ -381,6 +571,7 @@ export function SceneBar({ rig }: SceneBarProps) {
           pendingRef.current = null
         }}
         title="Save preset"
+        mobilePresentation="sheet"
       >
         <form
           className={styles.nameForm}
@@ -401,8 +592,6 @@ export function SceneBar({ rig }: SceneBarProps) {
           <HardwareButton label="SAVE" onClick={() => void handleSaveNew()} disabled={saveBusy} />
         </form>
       </Dialog>
-
-      {!rig && <span className={`label ${styles.hint}`}>Power on to hear preset changes</span>}
-    </div>
+    </>
   )
 }

@@ -330,7 +330,7 @@ export function SettingsDialog({
   }
 
   return (
-    <Dialog open={open} onClose={onClose} title="Settings">
+    <Dialog open={open} onClose={onClose} title="Settings" mobilePresentation="fullscreen">
       {/* In a plugin there is no device to pick - the DAW decides what feeds
           it and where the result goes - so the input device picker and the
           whole output section are gone. Which channel of the incoming bus the

@@ -4,6 +4,11 @@ export type Theme = 'dark' | 'light'
 
 const STORAGE_KEY = 'openaxe:theme'
 
+const THEME_COLORS: Record<Theme, string> = {
+  dark: '#101010',
+  light: '#e7e2d6',
+}
+
 function readStoredTheme(): Theme {
   if (typeof localStorage === 'undefined') return 'dark'
   const stored = localStorage.getItem(STORAGE_KEY)
@@ -23,6 +28,14 @@ export function useTheme() {
   useEffect(() => {
     document.documentElement.dataset.theme = theme
     localStorage.setItem(STORAGE_KEY, theme)
+
+    let meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
+    if (!meta && document.head) {
+      meta = document.createElement('meta')
+      meta.name = 'theme-color'
+      document.head.appendChild(meta)
+    }
+    if (meta) meta.content = THEME_COLORS[theme]
   }, [theme])
 
   const toggleTheme = useCallback(() => {

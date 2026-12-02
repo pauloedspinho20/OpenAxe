@@ -134,4 +134,55 @@ describe('components/GridEditor', () => {
       expect(screen.getAllByText('R')).toHaveLength(2)
     })
   })
+
+  describe('mobile transposed layout', () => {
+    it('sets data-transposed="true" and transposes cell coordinates on mobile viewports', () => {
+      const originalMatchMedia = window.matchMedia
+      Object.defineProperty(window, 'matchMedia', {
+        configurable: true,
+        writable: true,
+        value: vi.fn((query: string) => ({
+          matches: query.includes('max-width: 920px'),
+          media: query,
+          onchange: null,
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+          addListener: vi.fn(),
+          removeListener: vi.fn(),
+          dispatchEvent: () => true,
+        })),
+      })
+
+      try {
+        useGraphStore.setState({
+          blocks: [{ id: 'b1', kind: 'compressor', row: 1, col: 3, params: {} }],
+          edges: [],
+        })
+        const { container } = render(<GridEditor {...baseProps} />)
+        const grid = container.querySelector('[data-grid-bounds]') as HTMLElement
+        expect(grid).toHaveAttribute('data-transposed', 'true')
+
+        const card = screen.getByRole('button', { name: /Comp block/ })
+        const cell = card.parentElement as HTMLElement
+        expect(cell.style.gridRow).toBe('4')
+        expect(cell.style.gridColumn).toBe('2')
+
+        // Mobile rails use the compact medium meter variant rather than 12-segment bars
+        expect(container.querySelectorAll('[class*="slimSegment"]')).toHaveLength(0)
+        expect(container.querySelectorAll('[class*="segment"]')).toHaveLength(0)
+        expect(container.querySelectorAll('[class*="mediumWrap"]')).toHaveLength(1)
+        expect(container.querySelectorAll('[class*="stereoMediumBar"]')).toHaveLength(2)
+        expect(screen.getByText('Input')).toBeInTheDocument()
+        expect(screen.getByText('Output')).toBeInTheDocument()
+        expect(screen.getByText('L')).toBeInTheDocument()
+        expect(screen.getByText('R')).toBeInTheDocument()
+      } finally {
+        Object.defineProperty(window, 'matchMedia', {
+          configurable: true,
+          writable: true,
+          value: originalMatchMedia,
+        })
+      }
+    })
+  })
 })

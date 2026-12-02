@@ -17,6 +17,7 @@ import { BlockSpectrum, blockSpectrumSource } from '../BlockSpectrum/BlockSpectr
 import { EqGraphicPanel } from '../EqGraphicPanel/EqGraphicPanel'
 import { ParamMidiMenu } from '../../midi/ParamMidiMenu/ParamMidiMenu'
 import { BLOCK_KIND_LABELS } from '../blockOptions'
+import { BlockMonitorControls } from '../BlockMonitorControls/BlockMonitorControls'
 import styles from './EffectDetailsDialog.module.css'
 
 interface Props {
@@ -103,6 +104,35 @@ const RAW_DESCRIPTIONS: Readonly<Record<string, string>> = {
 
 export function EffectDetailsDialog({ open, onClose, kind, blockId, rig }: Props) {
   const label = BLOCK_KIND_LABELS[kind] ?? kind
+
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={`${label} Details`}
+      width="fit-content"
+      mobilePresentation="sheet"
+    >
+      <EffectDetailsDialogBody
+        open={open}
+        onClose={onClose}
+        kind={kind}
+        label={label}
+        blockId={blockId}
+        rig={rig}
+      />
+    </Dialog>
+  )
+}
+
+function EffectDetailsDialogBody({
+  open,
+  onClose,
+  kind,
+  label,
+  blockId,
+  rig,
+}: Props & { label: string }) {
   const isReverb = kind === 'reverb'
   const block = blockId && rig ? rig.getBlock(blockId) : null
   const { values, setParam } = useBlockParamValues(blockId, block)
@@ -218,13 +248,22 @@ export function EffectDetailsDialog({ open, onClose, kind, blockId, rig }: Props
   }
 
   return (
-    <Dialog open={open} onClose={onClose} title={`${label} Details`} width="fit-content">
+    <>
       <div className={styles.body}>
-        <div className={styles.header}>
-          <p>
-            All controls for this block, including expert / raw parameters. Hover a control for a
-            description.
-          </p>
+        <div className={styles.headerRow}>
+          <div className={styles.header}>
+            <p>
+              All controls for this block, including expert / raw parameters. Hover a control for a
+              description.
+            </p>
+          </div>
+          <BlockMonitorControls
+            active={open}
+            blockId={blockId}
+            block={block}
+            rig={rig}
+            label={label}
+          />
         </div>
 
         <div className={styles.visuals}>
@@ -303,6 +342,6 @@ export function EffectDetailsDialog({ open, onClose, kind, blockId, rig }: Props
         }
         onClose={() => setMidiMenu(null)}
       />
-    </Dialog>
+    </>
   )
 }

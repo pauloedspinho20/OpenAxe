@@ -48,6 +48,23 @@
   gap: var(--sp-1);
 }
 
+.stereoMediumPair {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  gap: var(--sp-1);
+}
+
+.stereoMediumBar {
+  display: inline-block;
+  width: 8px;
+  height: 52px;
+  border-radius: var(--r-sm);
+  background: var(--panel-recessed);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
 .slimCol {
   display: flex;
   flex-direction: column;
@@ -178,7 +195,7 @@
   white-space: nowrap;
 }
 
-@media (max-width: var(--mw-md)) {
+@media (max-width: var(--mw-lg)) {
   .segment {
     width: 18px;
     height: 4px;
@@ -186,5 +203,8 @@
   .slimSegment {
     width: 9px;
     height: 4px;
+  }
+  .mediumWrap {
+    height: 52px;
   }
 }

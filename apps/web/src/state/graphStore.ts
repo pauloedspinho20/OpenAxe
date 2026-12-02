@@ -247,11 +247,16 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
   },
 
   setBlockParams: (id, params) => {
-    set((state) => ({
-      blocks: state.blocks.map((b) =>
-        b.id === id ? { ...b, params: { ...b.params, ...params } } : b,
-      ),
-    }))
+    set((state) => {
+      const idx = state.blocks.findIndex((b) => b.id === id)
+      if (idx === -1) return state
+      const target = state.blocks[idx]!
+      const entries = Object.entries(params)
+      if (entries.every(([k, v]) => Object.is(target.params[k], v))) return state
+      const blocks = state.blocks.slice()
+      blocks[idx] = { ...target, params: { ...target.params, ...params } }
+      return { blocks }
+    })
   },
 
   setBlockBypass: (id, bypass) => {
@@ -280,7 +285,8 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
     }))
   },
 
-  setMasterLevel: (level) => set({ masterLevel: level }),
+  setMasterLevel: (level) =>
+    set((state) => (Object.is(state.masterLevel, level) ? state : { masterLevel: level })),
   setMasterMuted: (muted) => set({ masterMuted: muted }),
   setTunerMuted: (muted) => set({ tunerMuted: muted }),
 

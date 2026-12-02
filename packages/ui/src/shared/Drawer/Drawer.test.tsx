@@ -1,6 +1,11 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { Drawer } from './Drawer'
+
+beforeAll(() => {
+  Element.prototype.setPointerCapture = vi.fn()
+  Element.prototype.releasePointerCapture = vi.fn()
+})
 
 describe('Drawer', () => {
   it('renders nothing when closed', () => {
@@ -55,5 +60,33 @@ describe('Drawer', () => {
     )
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('dismisses when swiped toward its anchor edge', () => {
+    const onClose = vi.fn()
+    const { rerender } = render(
+      <Drawer open side="left" overlay title="Library" onClose={onClose}>
+        <p>Library body</p>
+      </Drawer>,
+    )
+
+    const leftAside = screen.getByRole('complementary', { name: 'Library' })
+    const leftHost = leftAside.parentElement!
+    fireEvent.pointerDown(leftHost, { clientX: 200, clientY: 100 })
+    fireEvent.pointerMove(leftHost, { clientX: 90, clientY: 102 })
+    fireEvent.pointerUp(leftHost, { clientX: 90, clientY: 102 })
+    expect(onClose).toHaveBeenCalledTimes(1)
+
+    rerender(
+      <Drawer open side="right" overlay title="Inspector" onClose={onClose}>
+        <p>Inspector body</p>
+      </Drawer>,
+    )
+    const rightAside = screen.getByRole('complementary', { name: 'Inspector' })
+    const rightHost = rightAside.parentElement!
+    fireEvent.pointerDown(rightHost, { clientX: 100, clientY: 100 })
+    fireEvent.pointerMove(rightHost, { clientX: 210, clientY: 102 })
+    fireEvent.pointerUp(rightHost, { clientX: 210, clientY: 102 })
+    expect(onClose).toHaveBeenCalledTimes(2)
   })
 })

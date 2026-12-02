@@ -43,7 +43,20 @@
   line-height: 1;
 }
 
-@media (max-width: var(--mw-sm)) {
+@media (max-width: var(--mw-lg)) {
+  .inline {
+    gap: var(--sp-2);
+    font-size: 14px;
+  }
+
+  .inline img {
+    width: 28px;
+    height: 28px;
+  }
+}
+
+@media (max-width: var(--mw-xl)) {
+  .inline p,
   .version,
   .beta {
     display: none;

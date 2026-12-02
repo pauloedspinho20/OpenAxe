@@ -10,6 +10,23 @@ export const MIN_BPM = 30
 export const MAX_BPM = 300
 export const DEFAULT_BPM = 120
 
+export const MIN_TIME_SIGNATURE_NUMERATOR = 1
+export const MAX_TIME_SIGNATURE_NUMERATOR = 64
+export const DEFAULT_TIME_SIGNATURE_NUMERATOR = 4
+export const MIN_TIME_SIGNATURE_DENOMINATOR = 1
+export const MAX_TIME_SIGNATURE_DENOMINATOR = 64
+export const DEFAULT_TIME_SIGNATURE_DENOMINATOR = 4
+
+export function clampTimeSignaturePart(
+  value: number,
+  min: number,
+  max: number,
+  fallback: number,
+): number {
+  if (!Number.isFinite(value)) return fallback
+  return Math.min(max, Math.max(min, Math.round(value)))
+}
+
 /** Taps further apart than this start a new tap sequence. */
 export const TAP_RESET_MS = 2000
 /** Only the most recent taps are averaged, so the tempo can follow a drift. */
@@ -38,12 +55,19 @@ export interface TempoState {
   metronomeOn: boolean
   /** Linear click gain, 0..1. */
   metronomeVolume: number
+  /** Beats per bar (numerator of time signature, 1..64). */
+  timeSignatureNumerator: number
+  /** Note value receiving one beat (denominator of time signature, 1..64). */
+  timeSignatureDenominator: number
   setBpm: (bpm: number) => void
   nudgeBpm: (delta: number) => void
   /** Register a tap at `now` (ms, performance.now()). */
   tap: (now: number) => void
   setMetronomeOn: (on: boolean) => void
   setMetronomeVolume: (volume: number) => void
+  setTimeSignatureNumerator: (numerator: number) => void
+  setTimeSignatureDenominator: (denominator: number) => void
+  setTimeSignature: (numerator: number, denominator: number) => void
 }
 
 // Tap timestamps are transient UI state, not worth persisting or re-rendering for.
@@ -55,6 +79,8 @@ export const useTempoStore = create<TempoState>()(
       bpm: DEFAULT_BPM,
       metronomeOn: false,
       metronomeVolume: 0.5,
+      timeSignatureNumerator: DEFAULT_TIME_SIGNATURE_NUMERATOR,
+      timeSignatureDenominator: DEFAULT_TIME_SIGNATURE_DENOMINATOR,
       setBpm: (bpm) => set({ bpm: clampBpm(bpm) }),
       nudgeBpm: (delta) => set({ bpm: clampBpm(get().bpm + delta) }),
       tap: (now) => {
@@ -67,11 +93,49 @@ export const useTempoStore = create<TempoState>()(
       setMetronomeOn: (on) => set({ metronomeOn: on }),
       setMetronomeVolume: (volume) =>
         set({ metronomeVolume: Math.min(1, Math.max(0, Number.isFinite(volume) ? volume : 0)) }),
+      setTimeSignatureNumerator: (numerator) =>
+        set({
+          timeSignatureNumerator: clampTimeSignaturePart(
+            numerator,
+            MIN_TIME_SIGNATURE_NUMERATOR,
+            MAX_TIME_SIGNATURE_NUMERATOR,
+            DEFAULT_TIME_SIGNATURE_NUMERATOR,
+          ),
+        }),
+      setTimeSignatureDenominator: (denominator) =>
+        set({
+          timeSignatureDenominator: clampTimeSignaturePart(
+            denominator,
+            MIN_TIME_SIGNATURE_DENOMINATOR,
+            MAX_TIME_SIGNATURE_DENOMINATOR,
+            DEFAULT_TIME_SIGNATURE_DENOMINATOR,
+          ),
+        }),
+      setTimeSignature: (numerator, denominator) =>
+        set({
+          timeSignatureNumerator: clampTimeSignaturePart(
+            numerator,
+            MIN_TIME_SIGNATURE_NUMERATOR,
+            MAX_TIME_SIGNATURE_NUMERATOR,
+            DEFAULT_TIME_SIGNATURE_NUMERATOR,
+          ),
+          timeSignatureDenominator: clampTimeSignaturePart(
+            denominator,
+            MIN_TIME_SIGNATURE_DENOMINATOR,
+            MAX_TIME_SIGNATURE_DENOMINATOR,
+            DEFAULT_TIME_SIGNATURE_DENOMINATOR,
+          ),
+        }),
     }),
     {
       name: 'openaxe:tempo',
       // The metronome always starts off: a click on launch is never wanted.
-      partialize: (s) => ({ bpm: s.bpm, metronomeVolume: s.metronomeVolume }),
+      partialize: (s) => ({
+        bpm: s.bpm,
+        metronomeVolume: s.metronomeVolume,
+        timeSignatureNumerator: s.timeSignatureNumerator,
+        timeSignatureDenominator: s.timeSignatureDenominator,
+      }),
     },
   ),
 )

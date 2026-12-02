@@ -5,6 +5,7 @@ export interface HardwareButtonProps {
   label: string
   active?: boolean | undefined
   onClick?: ((e: MouseEvent<HTMLButtonElement>) => void) | undefined
+  onContextMenu?: ((e: MouseEvent<HTMLButtonElement>) => void) | undefined
   type?: 'button' | 'submit' | 'reset' | undefined
   variant?: 'default' | 'accent' | 'danger' | undefined
   disabled?: boolean | undefined
@@ -36,6 +37,7 @@ export function HardwareButton({
   label,
   active,
   onClick,
+  onContextMenu,
   type = 'button',
   variant = 'default',
   disabled = false,
@@ -118,6 +120,7 @@ export function HardwareButton({
       type={type}
       className={cls}
       onClick={handleClick}
+      onContextMenu={onContextMenu}
       disabled={nativeDisabled}
       aria-disabled={isAriaDisabled ? 'true' : undefined}
       data-variant={variant}

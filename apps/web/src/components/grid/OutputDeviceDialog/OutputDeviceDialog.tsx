@@ -34,7 +34,13 @@ export function OutputDeviceDialog({ open, onClose, rig }: OutputDeviceDialogPro
   const source = useMemo(() => (open && rig ? masterSpectrumSource(rig) : null), [open, rig])
 
   return (
-    <Dialog open={open} onClose={onClose} title="Output" width="min(720px, 94vw)">
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title="Output"
+      width="min(720px, 94vw)"
+      mobilePresentation="sheet"
+    >
       <div className={styles.row}>
         <Select
           label="Device"

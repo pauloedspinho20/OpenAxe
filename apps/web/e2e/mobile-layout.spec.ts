@@ -1,0 +1,501 @@
+import { test, expect, type Page } from '@playwright/test'
+
+const POWER_ON_TIMEOUT = 30000
+
+async function powerOn(page: Page) {
+  await page
+    .getByRole('dialog', { name: 'Power on' })
+    .getByRole('button', { name: 'Power on' })
+    .click()
+  await expect(page.getByRole('button', { name: 'Power off' })).toBeVisible({
+    timeout: POWER_ON_TIMEOUT,
+  })
+}
+
+test.beforeEach(async ({ page }, testInfo) => {
+  test.skip(
+    testInfo.project.name !== 'chromium-mobile',
+    'Mobile layout checks run under chromium-mobile',
+  )
+
+  await page.addInitScript(() => {
+    localStorage.setItem('openaxe:factory-setup-dismissed', '1')
+    // mobile-layout checks responsive layout and docked sheets, not software
+    // WebGL2/WebGPU shader compilation (which can starve headless CI workers).
+    const origGetContext = HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.getContext = function (
+      this: HTMLCanvasElement,
+      type: string,
+      ...args: unknown[]
+    ) {
+      if (type === 'webgl2' || type === 'webgl' || type === 'webgpu') return null
+      return origGetContext.call(this, type, ...(args as [unknown]))
+    } as typeof origGetContext
+  })
+  await page.goto('/')
+  const onboardingClose = page.getByRole('button', { name: "Let's go" })
+  if (await onboardingClose.isVisible().catch(() => false)) {
+    await onboardingClose.click()
+  }
+})
+
+for (const viewport of [
+  { name: 'small phone (375x812)', width: 375, height: 812 },
+  { name: 'standard phone (412x915)', width: 412, height: 915 },
+  { name: 'tablet (820x1024)', width: 820, height: 1024 },
+]) {
+  test(`mobile CSS foundation and zero root overflow on ${viewport.name}`, async ({ page }) => {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height })
+
+    const gate = page.getByRole('dialog', { name: 'Power on' })
+    await expect(gate).toBeVisible()
+
+    const audit = await page.evaluate(() => {
+      const rootStyle = getComputedStyle(document.documentElement)
+      const tokens = {
+        mobileTopbarH: rootStyle.getPropertyValue('--mobile-topbar-h').trim(),
+        mobileTabbarH: rootStyle.getPropertyValue('--mobile-tabbar-h').trim(),
+        sheetRadius: rootStyle.getPropertyValue('--sheet-radius').trim(),
+        targetMin: rootStyle.getPropertyValue('--target-min').trim(),
+      }
+
+      let unresolvedMediaVarCount = 0
+      for (const sheet of Array.from(document.styleSheets)) {
+        try {
+          for (const rule of Array.from(sheet.cssRules)) {
+            if (rule.cssText.includes('@media') && rule.cssText.includes('var(--mw-')) {
+              unresolvedMediaVarCount++
+            }
+          }
+        } catch {
+          // Cross-origin stylesheet if any
+        }
+      }
+
+      return {
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+        tokens,
+        unresolvedMediaVarCount,
+      }
+    })
+
+    expect(audit.scrollWidth).toBeLessThanOrEqual(audit.innerWidth)
+    expect(audit.tokens).toEqual({
+      mobileTopbarH: '48px',
+      mobileTabbarH: '56px',
+      sheetRadius: '16px',
+      targetMin: '44px',
+    })
+    expect(audit.unresolvedMediaVarCount).toBe(0)
+  })
+
+  test(`mobile shell top bar and bottom tab bar work cleanly on ${viewport.name}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height })
+    await powerOn(page)
+
+    const headerBox = await page.locator('header').boundingBox()
+    expect(headerBox).not.toBeNull()
+    expect(headerBox!.height).toBeLessThanOrEqual(60)
+    await expect(page.locator('header').getByRole('button', { name: 'Metro' })).toBeVisible()
+
+    const tabBar = page.getByTestId('mobile-tab-bar')
+    await expect(tabBar).toBeVisible()
+    const tabBarBox = await tabBar.boundingBox()
+    expect(tabBarBox).not.toBeNull()
+    expect(Math.abs(tabBarBox!.y + tabBarBox!.height - viewport.height)).toBeLessThanOrEqual(2)
+
+    for (const label of ['LEARN', 'VISUALS', 'RIG'] as const) {
+      const tab = tabBar.getByRole('button', { name: label })
+      await tab.click()
+      await expect(tab).toHaveAttribute('aria-current', 'page')
+      const dims = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+      }))
+      expect(dims.scrollWidth).toBeLessThanOrEqual(viewport.width)
+      expect(dims.innerWidth).toBeLessThanOrEqual(viewport.width)
+    }
+
+    if (viewport.width > 640) {
+      const compCard = page.getByRole('button', { name: /Comp block/ })
+      const compBox = await compCard.boundingBox()
+      expect(compBox).not.toBeNull()
+      expect(compBox!.width).toBeGreaterThanOrEqual(80)
+      expect(compBox!.height).toBeGreaterThanOrEqual(80)
+      await expect(compCard.getByText('Comp')).toBeVisible()
+    }
+  })
+}
+
+test('switches back to desktop shell above the --mw-lg (920px) mobile breakpoint', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 960, height: 800 })
+  await powerOn(page)
+  await expect(page.getByTestId('mobile-tab-bar')).toHaveCount(0)
+})
+
+test('powers on without root overflow and syncs theme-color meta tag via Tools sheet', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 412, height: 915 })
+  await powerOn(page)
+
+  const overflowAfterPowerOn = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    innerWidth: window.innerWidth,
+  }))
+  expect(overflowAfterPowerOn.scrollWidth).toBeLessThanOrEqual(412)
+  expect(overflowAfterPowerOn.innerWidth).toBeLessThanOrEqual(412)
+
+  const themeMeta = page.locator('meta[name="theme-color"]')
+  await expect(themeMeta).toHaveAttribute('content', '#101010')
+
+  await page.getByRole('button', { name: 'Tools & settings' }).click()
+  const toolsDialog = page.getByRole('dialog', { name: 'Tools & settings' })
+  await expect(toolsDialog).toBeVisible()
+
+  const themeToggle = toolsDialog.getByRole('switch', { name: 'Theme' })
+  await themeToggle.click()
+  await expect(themeMeta).toHaveAttribute('content', '#e7e2d6')
+
+  await themeToggle.click()
+  await expect(themeMeta).toHaveAttribute('content', '#101010')
+
+  await toolsDialog.getByRole('button', { name: 'Close' }).click()
+  await expect(toolsDialog).not.toBeVisible()
+})
+
+test('RIG view uses vertical pedalboard, 1-row SceneBar, and docked inspector sheet', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 })
+  await powerOn(page)
+
+  // Vertical pedalboard (transposed) with IN on top, 10x4 grid, and OUT on bottom
+  const grid = page.locator('[data-grid-bounds]')
+  await expect(grid).toHaveAttribute('data-transposed', 'true')
+  await expect(page.getByRole('toolbar', { name: 'Pedalboard actions' })).toBeVisible()
+
+  const inBox = await page.getByRole('button', { name: 'INPUT', exact: true }).boundingBox()
+  const gridBox = await grid.boundingBox()
+  const outBox = await page.getByRole('button', { name: 'OUTPUT', exact: true }).boundingBox()
+  expect(inBox).not.toBeNull()
+  expect(gridBox).not.toBeNull()
+  expect(outBox).not.toBeNull()
+  expect(inBox!.y).toBeLessThan(gridBox!.y)
+  expect(outBox!.y).toBeGreaterThan(gridBox!.y)
+
+  // Tapping a block opens the docked bottom-sheet inspector; lower mobile uses larger icon-only tiles
+  const compCard = page.getByRole('button', { name: /Comp block/ })
+  const compBox = await compCard.boundingBox()
+  expect(compBox).not.toBeNull()
+  expect(compBox!.width).toBeGreaterThanOrEqual(64)
+  expect(compBox!.width).toBeLessThanOrEqual(76)
+  expect(compBox!.height).toBeGreaterThanOrEqual(64)
+  expect(compBox!.height).toBeLessThanOrEqual(76)
+  await expect(compCard.getByText('Comp')).toBeHidden()
+  await expect(compCard.locator('svg').last()).toBeVisible()
+  await compCard.tap()
+  const inspector = page.getByRole('dialog', { name: 'Comp inspector' })
+  await expect(inspector).toBeVisible()
+  await expect(inspector.getByRole('slider', { name: 'Threshold' })).toBeVisible()
+
+  await inspector.getByRole('button', { name: 'Close' }).click()
+  await expect(inspector).not.toBeVisible()
+
+  // Tapping active scene slot opens the slot actions BottomSheet
+  const activeSlot = page.getByRole('button', { name: /Slot 1.*tap for slot actions/ })
+  await activeSlot.tap()
+  const slotSheet = page.getByRole('dialog', { name: /Slot 1 —/ })
+  await expect(slotSheet).toBeVisible()
+  await expect(slotSheet.getByRole('button', { name: 'Pick preset…' })).toBeVisible()
+  await slotSheet.getByRole('button', { name: 'Close' }).click()
+  await expect(slotSheet).not.toBeVisible()
+
+  const dims = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    innerWidth: window.innerWidth,
+  }))
+  expect(dims.scrollWidth).toBeLessThanOrEqual(375)
+  expect(dims.innerWidth).toBeLessThanOrEqual(375)
+})
+
+test('Phase 4 mobile modals and browsers fit cleanly on small phone (375x812)', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 })
+
+  const assertZeroOverflow = async () => {
+    const dims = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+    }))
+    expect(dims.scrollWidth).toBeLessThanOrEqual(375)
+    expect(dims.innerWidth).toBeLessThanOrEqual(375)
+  }
+
+  // PowerGate fits cleanly with zero overflow before powering on
+  await expect(page.getByRole('dialog', { name: 'Power on' })).toBeVisible()
+  await assertZeroOverflow()
+
+  await powerOn(page)
+
+  // TunerDialog opens as a bottom sheet on mobile
+  const toolbar = page.getByRole('toolbar', { name: 'Pedalboard actions' })
+  await toolbar.getByRole('button', { name: 'Tuner' }).click()
+  const tunerDialog = page.getByRole('dialog', { name: 'Tuner' })
+  await expect(tunerDialog).toBeVisible()
+  await assertZeroOverflow()
+  await tunerDialog.getByRole('button', { name: 'Close' }).click()
+  await expect(tunerDialog).not.toBeVisible()
+
+  // SettingsDialog fills mobile viewport cleanly
+  await page.getByRole('button', { name: 'Tools & settings' }).click()
+  await page
+    .getByRole('dialog', { name: 'Tools & settings' })
+    .getByRole('button', { name: 'Settings' })
+    .click()
+  const settingsDialog = page.getByRole('dialog', { name: 'Settings' })
+  await expect(settingsDialog).toBeVisible()
+  const settingsBox = await settingsDialog.boundingBox()
+  expect(settingsBox).not.toBeNull()
+  expect(settingsBox!.width).toBeGreaterThanOrEqual(370)
+  await assertZeroOverflow()
+  await settingsDialog.getByRole('button', { name: 'Close' }).click()
+  await expect(settingsDialog).not.toBeVisible()
+
+  // MidiManager fills mobile viewport cleanly
+  await page.getByRole('button', { name: 'Tools & settings' }).click()
+  await page
+    .getByRole('dialog', { name: 'Tools & settings' })
+    .getByRole('button', { name: 'MIDI' })
+    .click()
+  const midiDialog = page.getByRole('dialog', { name: 'MIDI CONTROL' })
+  await expect(midiDialog).toBeVisible()
+  await assertZeroOverflow()
+  await midiDialog.getByRole('button', { name: 'Close' }).click()
+  await expect(midiDialog).not.toBeVisible()
+
+  // AboutDialog opens as a sheet cleanly
+  await page.getByRole('button', { name: 'Tools & settings' }).click()
+  await page
+    .getByRole('dialog', { name: 'Tools & settings' })
+    .getByRole('button', { name: 'About OpenAxe' })
+    .click()
+  const aboutDialog = page.getByRole('dialog', { name: 'About OpenAxe' })
+  await expect(aboutDialog).toBeVisible()
+  await assertZeroOverflow()
+  await aboutDialog.getByRole('button', { name: 'Close' }).click()
+  await expect(aboutDialog).not.toBeVisible()
+
+  // PresetManager shows mobile filter bar cleanly
+  await page.getByRole('button', { name: 'PRESETS', exact: true }).click()
+  const presetsDialog = page.getByRole('dialog', { name: 'PRESETS' })
+  await expect(presetsDialog).toBeVisible()
+  await expect(presetsDialog.getByPlaceholder('Filter presets…')).toBeVisible()
+  await assertZeroOverflow()
+  await presetsDialog.getByRole('button', { name: 'Close' }).click()
+  await expect(presetsDialog).not.toBeVisible()
+
+  // SceneManager opens fullscreen cleanly
+  await page.getByRole('button', { name: /open scene list/ }).click()
+  const scenesDialog = page.getByRole('dialog', { name: 'SCENES' })
+  await expect(scenesDialog).toBeVisible()
+  await assertZeroOverflow()
+  await scenesDialog.getByRole('button', { name: 'Close' }).click()
+  await expect(scenesDialog).not.toBeVisible()
+
+  // Tone3000Browser opens fullscreen cleanly when adding a core block
+  await toolbar.getByRole('button', { name: '+ Add' }).click()
+  const addDialog = page.getByRole('dialog', { name: 'Add a block' })
+  await expect(addDialog).toBeVisible()
+  await addDialog.getByRole('menuitem', { name: 'Amp', exact: true }).click()
+  const t3kDialog = page.getByRole('dialog', { name: /TONE3000 CATALOG/ })
+  await expect(t3kDialog).toBeVisible()
+  await expect(t3kDialog.getByRole('button', { name: 'Filters' })).toBeVisible()
+  await assertZeroOverflow()
+  await t3kDialog.getByRole('button', { name: 'Close' }).click()
+  await expect(t3kDialog).not.toBeVisible()
+})
+
+test('Phase 5 LEARN view library, new song creation, and TabWorkspace fit cleanly on small phone (375x812)', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 })
+
+  const assertZeroOverflow = async () => {
+    const dims = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+    }))
+    expect(dims.scrollWidth).toBeLessThanOrEqual(375)
+    expect(dims.innerWidth).toBeLessThanOrEqual(375)
+  }
+
+  await powerOn(page)
+
+  const tabBar = page.getByTestId('mobile-tab-bar')
+  await tabBar.getByRole('button', { name: 'LEARN' }).click()
+  await assertZeroOverflow()
+
+  // Mobile library empty card replaces hidden desktop mainBrowse pane and omits Import folder
+  const libraryPanel = page.getByLabel('Library', { exact: true })
+  await expect(libraryPanel.getByRole('button', { name: 'Import folder' })).not.toBeVisible()
+  await expect(libraryPanel.getByRole('button', { name: 'Import files' })).toBeVisible()
+  const newTabSong = libraryPanel.getByRole('button', { name: 'New tab song' })
+  await expect(newTabSong).toBeVisible()
+
+  await newTabSong.click()
+  const newSongForm = page.getByRole('form', { name: 'New song' })
+  await expect(newSongForm).toBeVisible()
+  await assertZeroOverflow()
+
+  await newSongForm.getByRole('button', { name: 'Create' }).click()
+
+  // TabWorkspace toolbars and Play/Edit mode switch render cleanly without overflow
+  const wsToolbar = page.getByRole('toolbar', { name: 'Tab workspace controls' })
+  const transportToolbar = page.getByRole('toolbar', { name: 'Transport and practice controls' })
+  await expect(wsToolbar).toBeVisible({ timeout: 20000 })
+  await expect(transportToolbar).toBeVisible()
+  await expect(wsToolbar.getByRole('button', { name: 'Play', exact: true })).toBeVisible()
+  await expect(wsToolbar.getByRole('button', { name: 'Edit', exact: true })).toBeVisible()
+  await assertZeroOverflow()
+
+  // Practice popover opens as a bottom sheet on mobile
+  await wsToolbar.getByRole('button', { name: 'Practice controls' }).click()
+  const closePractice = page.getByRole('button', { name: 'Close Practice controls' })
+  await expect(closePractice).toBeVisible()
+  await assertZeroOverflow()
+  await closePractice.click()
+  await expect(closePractice).not.toBeVisible()
+
+  // File popover opens as a bottom sheet and opens Keyboard shortcuts sheet
+  await wsToolbar.getByRole('button', { name: 'File' }).click()
+  const shortcutsBtn = page.getByRole('button', { name: 'Keyboard shortcuts (?)' })
+  await expect(shortcutsBtn).toBeVisible()
+  await shortcutsBtn.click()
+  const shortcutsDialog = page.getByRole('dialog', { name: 'Keyboard shortcuts' })
+  await expect(shortcutsDialog).toBeVisible()
+  await assertZeroOverflow()
+  await shortcutsDialog.getByRole('button', { name: 'Close' }).click()
+  await expect(shortcutsDialog).not.toBeVisible()
+})
+
+test('Phase 6 VISUALS view uses full-bleed mobile stage, docked visuals sheet, and docked controls sheet (375x812)', async ({
+  page,
+}) => {
+  test.slow()
+  await page.setViewportSize({ width: 375, height: 812 })
+
+  const assertZeroOverflow = async () => {
+    const dims = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+    }))
+    expect(dims.scrollWidth).toBeLessThanOrEqual(375)
+    expect(dims.innerWidth).toBeLessThanOrEqual(375)
+  }
+
+  await powerOn(page)
+
+  const tabBar = page.getByTestId('mobile-tab-bar')
+  await tabBar.getByRole('button', { name: 'VISUALS' }).click()
+  await assertZeroOverflow()
+
+  // Canvas fills the mobile stage full-bleed
+  const canvasBox = await page.locator('canvas').boundingBox()
+  expect(canvasBox).not.toBeNull()
+  expect(canvasBox!.width).toBeGreaterThanOrEqual(370)
+  expect(canvasBox!.height).toBeGreaterThanOrEqual(500)
+
+  // Visuals trigger opens the docked visuals BottomSheet and switches scenes
+  await page.locator('main').getByRole('button', { name: 'Visuals', exact: true }).click()
+  const visualsSheet = page.getByRole('dialog', { name: 'Visuals' })
+  await expect(visualsSheet).toBeVisible()
+  await assertZeroOverflow()
+  const sceneNav = visualsSheet.getByRole('navigation', { name: 'Visuals' })
+  const secondSceneBtn = sceneNav.locator('button').nth(1)
+  await secondSceneBtn.click()
+  await expect(secondSceneBtn).toHaveAttribute('aria-current', 'page')
+
+  // Controls trigger swaps cleanly to the docked controls BottomSheet without overflowing
+  await page.getByRole('button', { name: 'Controls' }).click()
+  await expect(visualsSheet).not.toBeVisible()
+  const controlsSheet = page.getByRole('dialog', { name: /controls$/ })
+  await expect(controlsSheet).toBeVisible()
+  await expect(controlsSheet.getByRole('button', { name: 'Reset scene params' })).toBeVisible()
+  await assertZeroOverflow()
+
+  await controlsSheet.getByRole('button', { name: 'Close' }).click()
+  await expect(controlsSheet).not.toBeVisible()
+})
+
+test('mobile BottomSheet and Dialog sheet animate in and out cleanly (375x812)', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 })
+  await powerOn(page)
+
+  // 1. BottomSheet (Tools & settings): verify entry + exit transitions and clean unmount
+  await page.getByRole('button', { name: 'Tools & settings' }).click()
+  const toolsDialog = page.getByRole('dialog', { name: 'Tools & settings' })
+  await expect(toolsDialog).toBeVisible()
+
+  const toolsEntry = await toolsDialog.evaluate((el) => {
+    const style = getComputedStyle(el)
+    return {
+      hasTransition: style.transitionDuration !== '0s',
+      activeAnimations: el.getAnimations().length + (el.parentElement?.getAnimations().length ?? 0),
+    }
+  })
+  expect(toolsEntry.hasTransition).toBe(true)
+
+  // Wait for entry transition to settle before triggering close
+  await toolsDialog.evaluate(async (el) => {
+    const anims = [...el.getAnimations(), ...(el.parentElement?.getAnimations() ?? [])]
+    await Promise.allSettled(anims.map((a) => a.finished))
+  })
+
+  await toolsDialog.getByRole('button', { name: 'Close' }).click()
+  const toolsExit = await page.evaluate(() => {
+    const host = document.querySelector('[data-closing="true"]')
+    const sheet = host?.querySelector('[role="dialog"]')
+    return {
+      hasClosingAttr: host !== null,
+      activeAnimations: (host?.getAnimations().length ?? 0) + (sheet?.getAnimations().length ?? 0),
+    }
+  })
+  expect(toolsExit.hasClosingAttr).toBe(true)
+  expect(toolsExit.activeAnimations).toBeGreaterThan(0)
+  await expect(page.getByRole('dialog', { name: 'Tools & settings' })).toHaveCount(0)
+
+  // 2. Dialog mobilePresentation="sheet" (Tuner): verify entry + exit transitions and clean unmount
+  const toolbar = page.getByRole('toolbar', { name: 'Pedalboard actions' })
+  await toolbar.getByRole('button', { name: 'Tuner' }).click()
+  const tunerDialog = page.getByRole('dialog', { name: 'Tuner' })
+  await expect(tunerDialog).toBeVisible()
+
+  await tunerDialog.evaluate(async (el) => {
+    const panel = el.firstElementChild
+    const anims = [...el.getAnimations(), ...(panel?.getAnimations() ?? [])]
+    await Promise.allSettled(anims.map((a) => a.finished))
+  })
+
+  await tunerDialog.getByRole('button', { name: 'Close' }).click()
+  const tunerExit = await page.evaluate(() => {
+    const overlay = document.querySelector('[data-closing="true"]')
+    const panel = overlay?.firstElementChild
+    return {
+      hasClosingAttr: overlay !== null,
+      activeAnimations:
+        (overlay?.getAnimations().length ?? 0) + (panel?.getAnimations().length ?? 0),
+    }
+  })
+  expect(tunerExit.hasClosingAttr).toBe(true)
+  expect(tunerExit.activeAnimations).toBeGreaterThan(0)
+  await expect(page.getByRole('dialog', { name: 'Tuner' })).toHaveCount(0)
+})
