@@ -89,7 +89,7 @@ jobs:
           submodules: recursive
 
       - name: Cache ccache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             ~/.cache/ccache
@@ -229,7 +229,7 @@ jobs:
         run: node scripts/r2-publish.mjs --tag="$RELEASE_TAG" --expect=macos,linux,windows
 
       - name: Download built artifacts
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           path: dist-release
           merge-multiple: true
