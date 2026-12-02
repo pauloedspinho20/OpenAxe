@@ -1324,6 +1324,17 @@ std::string StudioBridge::HandleSetInputChannel(const std::string& req) {
   }
 }
 
+std::string StudioBridge::HandleSetOutputChannel(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json& o = args.empty() ? json::object() : args[0];
+    audio_.SetOutputChannelMode(o.value("mode", ""));
+    return (json{{"ok", true}}).dump();
+  } catch (const std::exception& e) {
+    return JsonError(std::string("setOutputChannel: ") + e.what());
+  }
+}
+
 std::string StudioBridge::HandleSetMasterLevel(const std::string& req) {
   try {
     const json args = ParseArgs(req);

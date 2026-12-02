@@ -105,8 +105,8 @@ export function HardwareCapturePanel({ onRunAnalysis }: HardwareCapturePanelProp
     const startReply = await bridge.capture({
       op: isProbe ? 'probe' : 'start',
       durationSec,
-      sendChannel: sendChannel <= 2 ? (sendChannel as 0 | 1 | 2) : 0,
-      returnChannel: returnChannel <= 1 ? (returnChannel as 0 | 1) : 0,
+      sendChannel,
+      returnChannel,
       sendGain: isProbe ? 0.063 : 1.0,
     })
     if (!startReply.ok) {
@@ -314,9 +314,9 @@ export function HardwareCapturePanel({ onRunAnalysis }: HardwareCapturePanelProp
           <option value="0">Out L (Ch 1)</option>
           <option value="1">Out R (Ch 2)</option>
           <option value="2">Out L+R (Both)</option>
-          {!isDesktop && <option value="3">Out Ch 3 (Re-Amp / USB 3)</option>}
-          {!isDesktop && <option value="4">Out Ch 4 (USB 4)</option>}
-          {!isDesktop && <option value="5">Out Ch 3+4 (USB 3/4)</option>}
+          <option value="3">Out Ch 3 (Re-Amp / USB 3)</option>
+          <option value="4">Out Ch 4 (USB 4)</option>
+          <option value="5">Out Ch 3+4 (USB 3/4)</option>
         </Select>
 
         <Select
@@ -327,8 +327,8 @@ export function HardwareCapturePanel({ onRunAnalysis }: HardwareCapturePanelProp
         >
           <option value="0">In L (Ch 1)</option>
           <option value="1">In R (Ch 2)</option>
-          {!isDesktop && <option value="2">In Ch 3 (USB 3)</option>}
-          {!isDesktop && <option value="3">In Ch 4 (USB 4)</option>}
+          <option value="2">In Ch 3 (USB 3)</option>
+          <option value="3">In Ch 4 (USB 4)</option>
         </Select>
 
         <Select

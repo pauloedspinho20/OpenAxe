@@ -157,6 +157,7 @@ export function useNativeAudioEngine() {
   // status transition), so the knob's current value is never left behind.
   const inputDeviceId = useIOStore((s) => s.inputDeviceId)
   const inputChannel = useIOStore((s) => s.inputChannel)
+  const outputChannel = useIOStore((s) => s.outputChannel)
   useEffect(() => {
     if (state.status !== 'ready') return
     const bridge = bridgeRef.current
@@ -240,6 +241,13 @@ export function useNativeAudioEngine() {
     if (!bridge) return
     void bridge.setInputChannel({ mode: inputChannel }).catch(() => {})
   }, [inputChannel, state.status])
+
+  useEffect(() => {
+    if (state.status !== 'ready' || !shellOwnsAudioDevice()) return
+    const bridge = bridgeRef.current
+    if (!bridge) return
+    void bridge.setOutputChannel({ mode: outputChannel }).catch(() => {})
+  }, [outputChannel, state.status])
 
   // While the engine is running, keep the analysers fed from the latest native
   // taps and drive block meters from the core's real peaks. No-op in no-sound
