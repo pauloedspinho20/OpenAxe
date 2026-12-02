@@ -11,6 +11,7 @@ import { physarum } from './scenes/physarum/definition'
 import { plasmaGlobe } from './scenes/plasmaGlobe/definition'
 import { proceduralFire } from './scenes/proceduralFire/definition'
 import { quantumCore } from './scenes/quantumCore/definition'
+import { singularity } from './scenes/singularity/definition'
 import type { SceneDefinition } from './types'
 
 /**
@@ -33,6 +34,7 @@ export const SCENES: readonly SceneDefinition[] = [
   proceduralFire,
   physarum,
   ferrofluid,
+  singularity,
 ]
 
 export function findScene(id: string | null | undefined): SceneDefinition {
