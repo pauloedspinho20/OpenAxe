@@ -32,10 +32,61 @@ async function clickAddCell(page: Page, row: number, col: number) {
   await cell.evaluate((el) => (el as HTMLButtonElement).click())
 }
 
+async function removeBlock(page: Page, kind: string, isMobile: boolean) {
+  if (!isMobile) {
+    await page.getByRole('button', { name: `Actions for ${kind}` }).click()
+    await page.getByRole('button', { name: 'Remove block' }).click()
+    return
+  }
+  const card = page.getByRole('button', {
+    name: `${kind} block - click or Enter to edit, arrow keys to move`,
+    exact: true,
+  })
+  await card.evaluate((el) =>
+    el.dispatchEvent(
+      new MouseEvent('contextmenu', {
+        bubbles: true,
+        cancelable: true,
+        clientX: 100,
+        clientY: 100,
+      }),
+    ),
+  )
+  await page.getByRole('menuitem', { name: 'Remove block', exact: true }).click()
+}
+
+async function toggleBlockBypass(
+  page: Page,
+  kind: string,
+  action: 'Bypass' | 'Enable',
+  isMobile: boolean,
+) {
+  if (!isMobile) {
+    await page.getByRole('button', { name: `${action} ${kind}`, exact: true }).click()
+    return
+  }
+  const card = page.getByRole('button', {
+    name: `${kind} block - click or Enter to edit, arrow keys to move`,
+    exact: true,
+  })
+  await card.evaluate((el) =>
+    el.dispatchEvent(
+      new MouseEvent('contextmenu', {
+        bubbles: true,
+        cancelable: true,
+        clientX: 100,
+        clientY: 100,
+      }),
+    ),
+  )
+  await page.getByRole('menuitem', { name: `${action} block`, exact: true }).click()
+}
+
 test('builds a full FX chain, toggles every bypass, and tears it down without errors', async ({
   page,
   context,
-}) => {
+}, testInfo) => {
+  const isMobile = testInfo.project.name === 'chromium-mobile'
   // Heaviest test in the suite: it sequentially builds 10 WASM-backed effect
   // blocks, each of which compiles/instantiates an AudioWorklet + fetches the
   // core .wasm. Under the parallel 4-worker matrix that routinely exceeds the
@@ -127,16 +178,15 @@ test('builds a full FX chain, toggles every bypass, and tears it down without er
   // intermediate state to race against.
   const blocks = page.getByRole('button', { name: /block - click or Enter to edit/ })
   await expect(blocks).toHaveCount(3, { timeout: SCENE_LOAD_TIMEOUT })
-  await page.getByRole('button', { name: '8', exact: true }).click()
+  await page.getByRole('button', { name: /^(8|Slot 8\b)/ }).click()
   // The SceneBar now guards preset switches behind an "Unsaved changes" dialog
   // when the loaded preset reads as dirty; this test doesn't care about the edits.
   const discard = page.getByRole('button', { name: 'DISCARD' })
   if (await discard.isVisible({ timeout: 2000 }).catch(() => false)) await discard.click()
   await expect(blocks).toHaveCount(1, { timeout: SCENE_LOAD_TIMEOUT })
-  // Mixer removal now lives in the block's actions sheet (⋯ menu) — the direct
-  // Remove button was moved from BlockCard to BlockActionSheet for mobile.
-  await page.getByRole('button', { name: 'Actions for Mixer' }).click()
-  await page.getByRole('button', { name: 'Remove block' }).click()
+  // Mixer removal lives in the block's actions sheet (⋯ menu) on desktop and
+  // in the card's context menu on <=640px mobile where card buttons collapse.
+  await removeBlock(page, 'Mixer', isMobile)
   await expect(blocks).toHaveCount(0)
 
   // All 10 compiled effect kinds (effects.config.json #313): the four
@@ -171,15 +221,14 @@ test('builds a full FX chain, toggles every bypass, and tears it down without er
   await page.getByRole('menuitem', { name: 'Mixer', exact: true }).click()
 
   for (const kind of FX_KINDS) {
-    await page.getByRole('button', { name: `Bypass ${kind}`, exact: true }).click()
+    await toggleBlockBypass(page, kind, 'Bypass', isMobile)
   }
   for (const kind of FX_KINDS) {
-    await page.getByRole('button', { name: `Enable ${kind}`, exact: true }).click()
+    await toggleBlockBypass(page, kind, 'Enable', isMobile)
   }
 
   for (const kind of [...FX_KINDS, 'Mixer']) {
-    await page.getByRole('button', { name: `Actions for ${kind}` }).click()
-    await page.getByRole('button', { name: 'Remove block' }).click()
+    await removeBlock(page, kind, isMobile)
   }
 
   await expect(page.getByRole('button', { name: /block - click or Enter to edit/ })).toHaveCount(0)

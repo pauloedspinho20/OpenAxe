@@ -20,6 +20,17 @@ test.beforeEach(async ({ page }, testInfo) => {
 
   await page.addInitScript(() => {
     localStorage.setItem('openaxe:factory-setup-dismissed', '1')
+    // mobile-layout checks responsive layout and docked sheets, not software
+    // WebGL2/WebGPU shader compilation (which can starve headless CI workers).
+    const origGetContext = HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.getContext = function (
+      this: HTMLCanvasElement,
+      type: string,
+      ...args: unknown[]
+    ) {
+      if (type === 'webgl2' || type === 'webgl' || type === 'webgpu') return null
+      return origGetContext.call(this, type, ...(args as [unknown]))
+    } as typeof origGetContext
   })
   await page.goto('/')
   const onboardingClose = page.getByRole('button', { name: "Let's go" })

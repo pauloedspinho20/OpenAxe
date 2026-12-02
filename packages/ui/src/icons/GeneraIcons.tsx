@@ -77,7 +77,7 @@ export function PlayIcon(props: IconProps) {
     <svg
       stroke="currentColor"
       fill="currentColor"
-      stroke-width="0"
+      strokeWidth={0}
       viewBox="0 0 448 512"
       height={size}
       width={size}
@@ -94,7 +94,7 @@ export function PauseIcon(props: IconProps) {
     <svg
       stroke="currentColor"
       fill="currentColor"
-      stroke-width="0"
+      strokeWidth={0}
       viewBox="0 0 448 512"
       height={size}
       width={size}
@@ -133,7 +133,7 @@ export function PlusIcon(props: IconProps) {
     <svg
       stroke="currentColor"
       fill="currentColor"
-      stroke-width="0"
+      strokeWidth={0}
       viewBox="0 0 448 512"
       aria-hidden="true"
       height={size}
@@ -151,7 +151,7 @@ export function StarIcon(props: IconProps) {
     <svg
       stroke="currentColor"
       fill="currentColor"
-      stroke-width="0"
+      strokeWidth={0}
       viewBox="0 0 512 512"
       height={size}
       width={size}
@@ -168,7 +168,7 @@ export function StarOutlineIcon(props: IconProps) {
     <svg
       stroke="currentColor"
       fill="currentColor"
-      stroke-width="0"
+      strokeWidth={0}
       viewBox="0 0 512 512"
       height={size}
       width={size}
@@ -185,7 +185,7 @@ export function MetronomeIcon(props: IconProps) {
     <svg
       stroke="currentColor"
       fill="currentColor"
-      stroke-width="0"
+      strokeWidth={0}
       viewBox="0 0 256 256"
       height={size}
       width={size}
