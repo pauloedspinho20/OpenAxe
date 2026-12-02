@@ -35,6 +35,7 @@
     "build:all": "turbo run build",
     "package:desktop": "pnpm --filter @openaxe/desktop package",
     "release:preview": "node scripts/auto-bump.mjs --dry-run",
+    "release:pr-preview": "node scripts/release-pr-changelog.mjs",
     "release:publish": "bash scripts/release-local.sh release",
     "release:landing": "bash scripts/release-local.sh landing",
     "lint": "turbo run lint",
