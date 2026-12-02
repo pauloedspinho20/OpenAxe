@@ -1,4 +1,4 @@
-import { BottomSheet, HardwareButton, MidiIcon, SettingsIcon, Toggle } from '@openaxe/ui'
+import { BottomSheet, HardwareButton, HelpIcon, MidiIcon, SettingsIcon, Toggle } from '@openaxe/ui'
 import type { Theme } from '../../../hooks/useTheme'
 import { HeaderPerfWidget } from '../HeaderPerfWidget/HeaderPerfWidget'
 import styles from './MobileToolsSheet.module.css'
@@ -13,12 +13,13 @@ export interface MobileToolsSheetProps {
   midiStatusTitle: string
   onOpenSettings: () => void
   onOpenMidi: () => void
+  onOpenHelp: () => void
   onOpenAbout: () => void
 }
 
 /**
- * Bottom sheet holding secondary global utilities (Theme, Settings, MIDI, About,
- * and Performance readout) so the mobile top bar stays a slim single row.
+ * Bottom sheet holding secondary global utilities (Theme, Settings, MIDI, Help,
+ * About, and Performance readout) so the mobile top bar stays a slim single row.
  */
 export function MobileToolsSheet({
   open,
@@ -30,6 +31,7 @@ export function MobileToolsSheet({
   midiStatusTitle,
   onOpenSettings,
   onOpenMidi,
+  onOpenHelp,
   onOpenAbout,
 }: MobileToolsSheetProps) {
   return (
@@ -70,16 +72,24 @@ export function MobileToolsSheet({
             }}
             title={midiStatusTitle}
           />
-          <div className={styles.actionFull}>
-            <HardwareButton
-              label="About OpenAxe"
-              fullWidth
-              onClick={() => {
-                onClose()
-                onOpenAbout()
-              }}
-            />
-          </div>
+          <HardwareButton
+            label="Help & Tours"
+            icon={<HelpIcon size={16} />}
+            fullWidth
+            onClick={() => {
+              onClose()
+              onOpenHelp()
+            }}
+            title="Interactive tours & keyboard shortcuts"
+          />
+          <HardwareButton
+            label="About OpenAxe"
+            fullWidth
+            onClick={() => {
+              onClose()
+              onOpenAbout()
+            }}
+          />
         </div>
       </section>
 

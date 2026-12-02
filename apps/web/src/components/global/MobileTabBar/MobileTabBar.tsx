@@ -21,7 +21,12 @@ export interface MobileTabBarProps {
  */
 export function MobileTabBar({ items, value, onChange }: MobileTabBarProps) {
   return (
-    <nav className={styles.bar} aria-label="Views" data-testid="mobile-tab-bar">
+    <nav
+      className={styles.bar}
+      aria-label="Views"
+      data-testid="mobile-tab-bar"
+      data-tour="mobile-tabbar"
+    >
       {items.map((item) => {
         const isActive = item.value === value
         return (

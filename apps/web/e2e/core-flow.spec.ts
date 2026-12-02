@@ -37,9 +37,9 @@ test.beforeEach(async ({ page }) => {
   await page.evaluate(async () => {
     localStorage.clear()
     // Treat this as an established session so the first-run factory dialog
-    // never appears: the offline FX starters seed and hydrate (see
-    // src/factory/factorySetup.ts), which is exactly what these flows assume.
+    // and onboarding walkthrough never appear.
     localStorage.setItem('openaxe:factory-setup-dismissed', '1')
+    localStorage.setItem('openaxe:onboarding-dismissed', '1')
     const dbs = await indexedDB.databases()
     await Promise.all(
       dbs
@@ -54,11 +54,6 @@ test.beforeEach(async ({ page }) => {
     )
   })
   await page.reload()
-  // Dismiss the first-run walkthrough so it doesn't sit on top of everything else.
-  const onboardingClose = page.getByRole('button', { name: "Let's go" })
-  if (await onboardingClose.isVisible().catch(() => false)) {
-    await onboardingClose.click()
-  }
 })
 
 test('gates the app behind a power-on overlay until started', async ({ page }) => {
@@ -118,10 +113,6 @@ test('saves the current grid as a preset and reloads it', async ({ page }) => {
 
   // Reload to a clean grid, then bring the saved preset back.
   await page.reload()
-  const onboardingClose = page.getByRole('button', { name: "Let's go" })
-  if (await onboardingClose.isVisible().catch(() => false)) {
-    await onboardingClose.click()
-  }
   await powerOn(page)
 
   await page.getByRole('button', { name: 'PRESETS' }).click()

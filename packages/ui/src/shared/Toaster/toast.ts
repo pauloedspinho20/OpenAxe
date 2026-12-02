@@ -1,8 +1,15 @@
 export type ToastType = 'success' | 'error' | 'warning' | 'info'
 
+export interface ToastAction {
+  label: string
+  onClick: () => void
+}
+
 export interface ToastOptions {
   /** Secondary line shown under the title. */
   description?: string
+  /** Optional inline action button rendered inside the toast. */
+  action?: ToastAction
   /** Auto-dismiss after this many ms. Pass 0 to keep it until manually dismissed. Defaults to 4000. */
   duration?: number
 }
@@ -11,6 +18,7 @@ export interface ToastItem {
   id: number
   title: string
   description?: string
+  action?: ToastAction
   type: ToastType
   duration: number
 }
@@ -42,6 +50,7 @@ function push(title: string, type: ToastType, opts?: ToastOptions): number {
   const duration = opts?.duration ?? 4000
   const item: ToastItem = { id, title, type, duration }
   if (opts?.description !== undefined) item.description = opts.description
+  if (opts?.action !== undefined) item.action = opts.action
   toasts = [...toasts, item]
   emit()
   if (duration > 0) {

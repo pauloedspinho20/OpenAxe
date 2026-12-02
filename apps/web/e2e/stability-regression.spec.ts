@@ -146,12 +146,9 @@ test('builds a full FX chain, toggles every bypass, and tears it down without er
   await context.addInitScript(() => {
     localStorage.clear()
     localStorage.setItem('openaxe:factory-setup-dismissed', '1')
+    localStorage.setItem('openaxe:onboarding-dismissed', '1')
   })
   await page.goto('/')
-  const onboardingClose = page.getByRole('button', { name: "Let's go" })
-  if (await onboardingClose.isVisible().catch(() => false)) {
-    await onboardingClose.click()
-  }
 
   await page.getByRole('button', { name: 'Power on' }).click()
   await expect(page.getByRole('button', { name: 'Power off' })).toBeVisible({ timeout: 30000 })

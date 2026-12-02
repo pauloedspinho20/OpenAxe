@@ -18,7 +18,8 @@ import {
   readDataBundleFromFile,
   type DataBundle,
 } from '../../../settings/dataBundle'
-import { Dialog, HardwareButton, HardwareKnob, Select, Toggle } from '@openaxe/ui'
+import { Dialog, HardwareButton, HardwareKnob, HelpIcon, Select, Toggle } from '@openaxe/ui'
+import { startTour } from '../../../onboarding/tourRunner'
 import styles from './SettingsDialog.module.css'
 import {
   importAccountTones,
@@ -330,14 +331,29 @@ export function SettingsDialog({
   }
 
   return (
-    <Dialog open={open} onClose={onClose} title="Settings" mobilePresentation="fullscreen">
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title="Settings"
+      mobilePresentation="fullscreen"
+      headerContent={
+        <HardwareButton
+          size="small"
+          icon={<HelpIcon size={14} />}
+          iconOnly
+          label="Tour this dialog"
+          title="Tour Settings & Audio I/O"
+          onClick={() => void startTour('settings')}
+        />
+      }
+    >
       {/* In a plugin there is no device to pick - the DAW decides what feeds
           it and where the result goes - so the input device picker and the
           whole output section are gone. Which channel of the incoming bus the
           rig hears is still a real choice, though: a guitar is one cable on a
           stereo track. */}
       {isPluginShell ? (
-        <section className={styles.section}>
+        <section className={styles.section} data-tour="settings-audio">
           <span className={`label ${styles.sectionLabel}`}>Audio Input</span>
           <div className={styles.row}>
             <Select
@@ -363,7 +379,7 @@ export function SettingsDialog({
          * C++ core opens them as separate createDevice(output, input) names
          * (apps/desktop/src/audio.cpp), so two selectors drive them. */
         <>
-          <section className={styles.section}>
+          <section className={styles.section} data-tour="settings-audio">
             <span className={`label ${styles.sectionLabel}`}>Audio Input</span>
             <div className={styles.row}>
               <Select
@@ -408,7 +424,7 @@ export function SettingsDialog({
         <>
           {/* Audio input */}
 
-          <section className={styles.section}>
+          <section className={styles.section} data-tour="settings-audio">
             <span className={`label ${styles.sectionLabel}`}>Audio Input</span>
             <div className={styles.row}>
               <Select
@@ -509,7 +525,7 @@ export function SettingsDialog({
       )}
 
       {/* NAM quality */}
-      <section className={styles.section}>
+      <section className={styles.section} data-tour="settings-quality">
         <span className={`label ${styles.sectionLabel}`}>Neural Amp Modeler Quality</span>
         <p className={styles.sectionHint}>
           Lower quality uses a smaller neural network per model, reducing CPU load at some cost to
@@ -775,7 +791,7 @@ export function SettingsDialog({
       </section>
 
       {/* User data */}
-      <section className={styles.section}>
+      <section className={styles.section} data-tour="settings-backup">
         <span className={`label ${styles.sectionLabel}`}>User Data</span>
         <p className={styles.sectionHint}>
           Presets, scenes, MIDI mappings, your Tone3000 library, and cached model/IR files -

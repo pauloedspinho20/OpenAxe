@@ -3,7 +3,8 @@ import { useSceneManager } from '../../../state/sceneManager'
 import { useSceneStore } from '../../../state/sceneStore'
 import { SceneNavigator } from '../../../scenes/sceneNavigator'
 import { SLOTS_PER_SCENE } from '../../../scenes/types'
-import { Dialog, HardwareButton, toast } from '@openaxe/ui'
+import { Dialog, HardwareButton, HelpIcon, toast } from '@openaxe/ui'
+import { startTour } from '../../../onboarding/tourRunner'
 import styles from './SceneManager.module.css'
 
 export function SceneManager() {
@@ -47,8 +48,18 @@ export function SceneManager() {
       width="min(560px, 90vw)"
       zIndex={300}
       mobilePresentation="fullscreen"
+      headerContent={
+        <HardwareButton
+          size="small"
+          icon={<HelpIcon size={14} />}
+          iconOnly
+          label="Tour this dialog"
+          title="Tour scenes & presets"
+          onClick={() => void startTour('scenes-presets')}
+        />
+      }
     >
-      <div className={styles.list}>
+      <div className={styles.list} data-tour="scenes-list">
         {scenes.map((scene) => {
           const filled = scene.slots.filter((s) => s != null).length
           const isActive = scene.index === activeScene
