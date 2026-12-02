@@ -412,7 +412,7 @@ export function VisualsView({
         <PresetBar sceneId={def.id} sceneState={sceneState} />
       </header>
 
-      <details className={styles.section} open>
+      <details className={styles.section} open data-tour="visuals-audio-source">
         <summary>Audio</summary>
         <div className={styles.sectionBody}>
           <Select
@@ -468,7 +468,7 @@ export function VisualsView({
         </div>
       </details>
 
-      <details className={styles.section} open>
+      <details className={styles.section} open data-tour="visuals-modulation">
         <summary>Audio routes</summary>
         <div className={styles.sectionBody}>
           <ModulationEditor
@@ -481,11 +481,12 @@ export function VisualsView({
         </div>
       </details>
 
-      {groups.map(([group, list]) => (
+      {groups.map(([group, list], groupIdx) => (
         <details
           key={group}
           className={styles.section}
           open={group !== 'Quality' && group !== 'Mouse'}
+          data-tour={groupIdx === 0 ? 'visuals-params' : undefined}
         >
           <summary>{group}</summary>
           <div className={styles.sectionBody}>
@@ -545,7 +546,7 @@ export function VisualsView({
         </div>
       </details>
 
-      <details className={styles.section}>
+      <details className={styles.section} data-tour="visuals-record">
         <summary>Record</summary>
         <div className={styles.sectionBody}>
           <Select
@@ -615,7 +616,7 @@ export function VisualsView({
       className={`${styles.root} ${store.panelOpen ? '' : styles.panelClosed} ${store.listOpen ? '' : styles.listClosed}`}
     >
       {!isMobile && store.listOpen && (
-        <nav className={styles.sceneList} aria-label="Visuals">
+        <nav className={styles.sceneList} aria-label="Visuals" data-tour="visuals-scenes">
           <span className={styles.sectionLabel}>Visuals</span>
           {SCENES.map((s) => (
             <div key={s.id} className={styles.sceneItem}>
@@ -633,6 +634,7 @@ export function VisualsView({
 
       <div
         ref={stageRef}
+        data-tour="visuals-stage"
         className={`${styles.stage} ${fullscreen && !chromeVisible ? styles.stageIdle : ''}`}
         onPointerMove={fullscreen ? poke : undefined}
       >

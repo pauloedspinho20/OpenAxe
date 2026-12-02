@@ -149,7 +149,7 @@ export function BlockPalette({ tunerAnalyser, onDragChange }: BlockPaletteProps)
   }))
 
   return (
-    <div className={styles.paletteRow}>
+    <div className={styles.paletteRow} data-tour="block-palette">
       {groupedOptions.map(({ group, items }) => (
         <div
           key={group}

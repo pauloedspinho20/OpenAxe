@@ -5,8 +5,10 @@ import { PresetManager } from './components/presets/PresetManager/PresetManager'
 import { SceneBar } from './components/scenes/SceneBar/SceneBar'
 import { SceneManager } from './components/scenes/SceneManager/SceneManager'
 import { Tone3000Browser } from './components/Tone3000Browser/Tone3000Browser'
-/* import { OnboardingModal } from './components/global/OnboardingModal/OnboardingModal' */
 import { PowerGate } from './components/global/PowerGate/PowerGate'
+import { HelpMenu, HelpSheet } from './components/global/HelpMenu/HelpMenu'
+import { useOnboardingController } from './onboarding/useOnboardingController'
+import { useTourStore } from './onboarding/tourStore'
 import { SettingsDialog } from './components/global/SettingsDialog/SettingsDialog'
 import { TempoControl } from './components/global/TempoControl/TempoControl'
 import { HeaderPerfWidget } from './components/global/HeaderPerfWidget/HeaderPerfWidget'
@@ -52,6 +54,7 @@ import { useEngineVersion } from './state/engineVersion'
 import { useTempoSync } from './hooks/useTempoSync'
 import { useMetronome } from './hooks/useMetronome'
 import { useIsMobile } from './hooks/useViewport'
+import { isEditableTarget } from './hooks/useSceneHotkeys'
 import { useUpdateCheck } from './hooks/useUpdateCheck'
 import { LANDING_DOWNLOAD_URL } from './config/landing'
 import { MobileTabBar } from './components/global/MobileTabBar/MobileTabBar'
@@ -109,6 +112,9 @@ function App() {
   useMetronome()
   const isMobile = useIsMobile()
   const [mobileToolsOpen, setMobileToolsOpen] = useState(false)
+  const [mobileHelpOpen, setMobileHelpOpen] = useState(false)
+  const [desktopHelpOpen, setDesktopHelpOpen] = useState(false)
+  const isTourRunning = useTourStore((s) => s.isRunning)
   const openMidiManager = useMidiManager((s) => s.openManager)
   const settingsOpen = useSettingsStore((s) => s.open)
   const openSettings = useSettingsStore((s) => s.openSettings)
@@ -187,10 +193,33 @@ function App() {
     isReady,
     engine.tunerAnalyser as AnalyserLike | null,
   )
-  useMediaShortcuts(showMedia && activeView === 'learn')
-  useSceneHotkeys(activeView === 'rig')
-  useUndoRedoHotkeys()
+  useOnboardingController({
+    activeView,
+    selectView,
+    isReady,
+    setupStatus,
+    isMobile,
+    showMedia,
+  })
+  useMediaShortcuts(showMedia && activeView === 'learn' && !isTourRunning)
+  useSceneHotkeys(activeView === 'rig' && !isTourRunning)
+  useUndoRedoHotkeys(!isTourRunning)
   useMidiEngine()
+
+  useEffect(() => {
+    if (isMobile) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== '?' || e.metaKey || e.ctrlKey || e.altKey) return
+      if (e.repeat || e.isComposing || isTourRunning) return
+      if (isEditableTarget(e.target) || isEditableTarget(document.activeElement)) return
+      const targetEl = e.target as HTMLElement | null
+      if (targetEl?.closest?.('[data-tab-editor]')) return
+      e.preventDefault()
+      setDesktopHelpOpen((v) => !v)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [isMobile, isTourRunning])
 
   // Post-power-on update toast — PowerGate already shows the banner pre-power-on
   useEffect(() => {
@@ -234,6 +263,8 @@ function App() {
 
   useEffect(() => {
     if (!isMobile) setMobileToolsOpen(false)
+    if (!isMobile) setMobileHelpOpen(false)
+    else setDesktopHelpOpen(false)
   }, [isMobile])
 
   useEffect(() => {
@@ -306,16 +337,18 @@ function App() {
                 onClick={() => void engine.powerOff()}
               />
             )}
-            <HardwareButton
-              label="Tools"
-              ariaLabel="Tools & settings"
-              size="small"
-              icon={<DotsHorizontalIcon size={16} />}
-              iconOnly
-              active={mobileToolsOpen || midiConnected}
-              onClick={() => setMobileToolsOpen(true)}
-              title="Theme, settings, MIDI, and performance"
-            />
+            <span data-tour="mobile-header-tools" style={{ display: 'inline-flex' }}>
+              <HardwareButton
+                label="Tools"
+                ariaLabel="Tools & settings"
+                size="small"
+                icon={<DotsHorizontalIcon size={16} />}
+                iconOnly
+                active={mobileToolsOpen || midiConnected}
+                onClick={() => setMobileToolsOpen(true)}
+                title="Theme, settings, MIDI, help, and performance"
+              />
+            </span>
           </div>
         </header>
       ) : (
@@ -331,23 +364,25 @@ function App() {
           </button>
 
           {availableViews.length > 1 && (
-            <ButtonGroup
-              mode="nav"
-              label="Views"
-              size="medium"
-              className={styles.viewNav}
-              value={activeView}
-              onChange={selectView}
-              items={availableViews.map((view) => {
-                const ViewIcon = VIEW_ICONS[view.id]
-                return {
-                  value: view.id,
-                  label: view.label,
-                  icon: <ViewIcon size={18} />,
-                  title: view.title,
-                }
-              })}
-            />
+            <div data-tour="nav-views" style={{ display: 'inline-flex' }}>
+              <ButtonGroup
+                mode="nav"
+                label="Views"
+                size="medium"
+                className={styles.viewNav}
+                value={activeView}
+                onChange={selectView}
+                items={availableViews.map((view) => {
+                  const ViewIcon = VIEW_ICONS[view.id]
+                  return {
+                    value: view.id,
+                    label: view.label,
+                    icon: <ViewIcon size={18} />,
+                    title: view.title,
+                  }
+                })}
+              />
+            </div>
           )}
 
           <div className={styles.headerGroupWrapper}>
@@ -385,7 +420,9 @@ function App() {
             </div>
 
             <div className={styles.headerGroup}>
-              <TempoControl isMobile={isMobile} />
+              <span data-tour="header-tempo" style={{ display: 'inline-flex' }}>
+                <TempoControl isMobile={isMobile} />
+              </span>
               <HardwareButton
                 label="Settings"
                 icon={<SettingsIcon size={18} />}
@@ -400,6 +437,14 @@ function App() {
                 active={midiConnected}
                 onClick={openMidiManager}
                 title={midiStatusTitle}
+              />
+              <HelpMenu
+                activeView={activeView}
+                selectView={selectView}
+                isPluginShell={isPluginShell}
+                showMedia={showMedia}
+                open={desktopHelpOpen}
+                onOpenChange={setDesktopHelpOpen}
               />
               {/* No power switch in a plugin: the DAW decides when the plugin runs,
                 and powering off here would only stop the UI's own view of a graph
@@ -527,7 +572,6 @@ function App() {
         outputSelectionSupported={outputSelectionSupported}
         onPowerOn={(opts) => void engine.powerOn(opts)}
       />
-      {/*  <OnboardingModal open={onboarding.open} onDismiss={onboarding.dismiss} /> */}
       <FactorySetupDialog
         open={setupStatus === 'pending' && isReady}
         onDone={() => setSetupStatus('done')}
@@ -550,18 +594,29 @@ function App() {
         />
       )}
       {isMobile && (
-        <MobileToolsSheet
-          open={mobileToolsOpen}
-          onClose={() => setMobileToolsOpen(false)}
-          theme={theme}
-          onThemeChange={setTheme}
-          context={engine.context}
-          midiConnected={midiConnected}
-          midiStatusTitle={midiStatusTitle}
-          onOpenSettings={openSettings}
-          onOpenMidi={openMidiManager}
-          onOpenAbout={() => setAboutOpen(true)}
-        />
+        <>
+          <MobileToolsSheet
+            open={mobileToolsOpen}
+            onClose={() => setMobileToolsOpen(false)}
+            theme={theme}
+            onThemeChange={setTheme}
+            context={engine.context}
+            midiConnected={midiConnected}
+            midiStatusTitle={midiStatusTitle}
+            onOpenSettings={openSettings}
+            onOpenMidi={openMidiManager}
+            onOpenHelp={() => setMobileHelpOpen(true)}
+            onOpenAbout={() => setAboutOpen(true)}
+          />
+          <HelpSheet
+            open={mobileHelpOpen}
+            onClose={() => setMobileHelpOpen(false)}
+            activeView={activeView}
+            selectView={selectView}
+            isPluginShell={isPluginShell}
+            showMedia={showMedia}
+          />
+        </>
       )}
       <Toaster />
     </div>

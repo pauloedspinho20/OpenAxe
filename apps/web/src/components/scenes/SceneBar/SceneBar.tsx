@@ -260,7 +260,7 @@ export function SceneBar({ rig }: SceneBarProps) {
   return (
     <>
       {isMobile ? (
-        <div className={styles.mobileBar} role="group" aria-label="Scenes">
+        <div className={styles.mobileBar} role="group" aria-label="Scenes" data-tour="scene-bar">
           <HardwareButton
             size="small"
             className={styles.mobileSceneBtn}
@@ -270,7 +270,12 @@ export function SceneBar({ rig }: SceneBarProps) {
             ariaLabel={`${sceneLabel} — open scene list`}
           />
 
-          <div className={styles.mobileSlots} role="list" aria-label="Scene slots">
+          <div
+            className={styles.mobileSlots}
+            role="list"
+            aria-label="Scene slots"
+            data-tour="scene-slots"
+          >
             {Array.from({ length: SLOTS_PER_SCENE }, (_, i) => {
               const bankSlot = scene.slots[i]
               const presetId = bankSlot != null ? (bankSlots[bankSlot] ?? null) : null
@@ -310,7 +315,7 @@ export function SceneBar({ rig }: SceneBarProps) {
             })}
           </div>
 
-          <div className={styles.mobileActions}>
+          <div className={styles.mobileActions} data-tour="scene-save">
             <HardwareButton
               size="small"
               label="PRESETS"
@@ -328,7 +333,7 @@ export function SceneBar({ rig }: SceneBarProps) {
           </div>
         </div>
       ) : (
-        <div className={styles.bar} role="group" aria-label="Scenes">
+        <div className={styles.bar} role="group" aria-label="Scenes" data-tour="scene-bar">
           <div className={styles.group}>
             <div className={styles.groupRow}>
               <HardwareButton
@@ -352,7 +357,7 @@ export function SceneBar({ rig }: SceneBarProps) {
               >
                 {saved?.name ?? 'Empty'}
               </span>
-              <div className={styles.slots}>
+              <div className={styles.slots} data-tour="scene-slots">
                 {Array.from({ length: SLOTS_PER_SCENE }, (_, i) => {
                   const bankSlot = scene.slots[i]
                   const presetId = bankSlot != null ? (bankSlots[bankSlot] ?? null) : null
@@ -425,7 +430,7 @@ export function SceneBar({ rig }: SceneBarProps) {
                 })}
               </div>
 
-              <div className={styles.currentPreset}>
+              <div className={styles.currentPreset} data-tour="scene-save">
                 <HardwareButton
                   label="PRESETS"
                   onClick={openLibrary}

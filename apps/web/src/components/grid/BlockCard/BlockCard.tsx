@@ -334,6 +334,7 @@ function BlockCardImpl({
 
   return (
     <div
+      data-tour="block-card"
       className={`${styles.card} ${isSelected ? styles.cardSelected : ''} ${bypassed ? styles.bypassed : ''}`}
       style={
         {

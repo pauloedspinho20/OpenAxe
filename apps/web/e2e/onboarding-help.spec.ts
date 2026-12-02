@@ -1,0 +1,187 @@
+import { test, expect, type Page } from '@playwright/test'
+
+const POWER_ON_TIMEOUT = 30000
+
+async function powerOn(page: Page) {
+  await page
+    .getByRole('dialog', { name: 'Power on' })
+    .getByRole('button', { name: 'Power on' })
+    .click()
+  await expect(page.getByRole('button', { name: 'Power off' })).toBeVisible({
+    timeout: POWER_ON_TIMEOUT,
+  })
+}
+
+async function resetBrowserState(page: Page, opts?: { dismissOnboarding?: boolean }) {
+  await page.goto('/')
+  await page.evaluate(async (dismissOnboarding) => {
+    localStorage.clear()
+    localStorage.setItem('openaxe:factory-setup-dismissed', '1')
+    if (dismissOnboarding) {
+      localStorage.setItem('openaxe:onboarding-dismissed', '1')
+    }
+    const dbs = await indexedDB.databases()
+    await Promise.all(
+      dbs
+        .filter((db): db is { name: string } => !!db.name)
+        .map(
+          (db) =>
+            new Promise((resolve) => {
+              const req = indexedDB.deleteDatabase(db.name)
+              req.onsuccess = req.onerror = req.onblocked = () => resolve(undefined)
+            }),
+        ),
+    )
+  }, opts?.dismissOnboarding ?? false)
+  await page.reload()
+}
+
+test('auto-launches Driver.js welcome tour on first run and persists completion', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, 'Desktop first-run walkthrough step count')
+  await resetBrowserState(page, { dismissOnboarding: false })
+  await powerOn(page)
+
+  const popover = page.locator('.driver-popover.openaxe-driver-popover')
+  await expect(popover).toBeVisible({ timeout: 5000 })
+  await expect(popover.locator('.driver-popover-title')).toContainText('Welcome to OpenAxe')
+  await expect(popover.locator('.driver-popover-next-btn')).toHaveAttribute(
+    'data-variant',
+    'accent',
+  )
+  await expect(popover.locator('.driver-popover-close-btn button')).toHaveAttribute(
+    'data-variant',
+    'default',
+  )
+
+  // Step through to the end and click Done, waiting for each step transition.
+  for (let i = 0; i < 12; i++) {
+    const progressText = (
+      await popover.locator('.driver-popover-progress-text').textContent()
+    )?.trim()
+    const nextBtn = popover.locator('.driver-popover-next-btn')
+    const text = (await nextBtn.textContent())?.trim()
+    await nextBtn.click()
+    if (text === 'Done') break
+    if (progressText) {
+      await expect(popover.locator('.driver-popover-progress-text')).not.toHaveText(progressText)
+    }
+  }
+
+  await expect(popover).not.toBeVisible()
+
+  // Reloading should NOT auto-launch the tour again.
+  await page.reload()
+  await powerOn(page)
+  await page.waitForTimeout(450)
+  await expect(popover).not.toBeVisible()
+})
+
+test('opens Help menu, runs contextual RIG/LEARN/VISUALS tours, shortcuts, and reset', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, 'Desktop header Help menu')
+  // Avoid software WebGL2 shader compilation starving headless CI workers while
+  // still exercising VisualsView's stage, scene list, controls, and tour.
+  await page.addInitScript(() => {
+    const origGetContext = HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.getContext = function (
+      this: HTMLCanvasElement,
+      type: string,
+      ...args: unknown[]
+    ) {
+      if (type === 'webgl2' || type === 'webgl' || type === 'webgpu') return null
+      return origGetContext.call(this, type, ...(args as [unknown]))
+    } as typeof origGetContext
+  })
+  await resetBrowserState(page, { dismissOnboarding: true })
+  await powerOn(page)
+
+  const helpBtn = page.getByRole('button', { name: 'Help & interactive tours' })
+  await helpBtn.click()
+  await page.getByRole('menuitem', { name: /Tour RIG View/i }).click()
+
+  const popover = page.locator('.driver-popover.openaxe-driver-popover')
+  await expect(popover).toBeVisible()
+  await expect(popover.locator('.driver-popover-title')).toContainText('Scenes')
+  await popover.getByRole('button', { name: 'Close' }).click()
+  await expect(popover).not.toBeVisible()
+
+  // Switch to LEARN view -> Help menu defaults to LEARN tour
+  await page.getByRole('button', { name: 'LEARN' }).click()
+  await helpBtn.click()
+  await page.getByRole('menuitem', { name: /Tour LEARN View/i }).click()
+  await expect(popover).toBeVisible()
+  await expect(popover.locator('.driver-popover-title')).toContainText('Practice Library')
+  await popover.getByRole('button', { name: 'Close' }).click()
+  await expect(popover).not.toBeVisible()
+
+  // Switch to VISUALS view -> Help menu defaults to VISUALS tour
+  await page.getByRole('button', { name: 'VISUALS' }).click()
+  await helpBtn.click()
+  await page.getByRole('menuitem', { name: /Tour VISUALS View/i }).click()
+  await expect(popover).toBeVisible()
+  await expect(popover.locator('.driver-popover-title')).toContainText('3D Audio-Reactive Stage')
+  await popover.getByRole('button', { name: 'Close' }).click()
+  await expect(popover).not.toBeVisible()
+
+  // Keyboard shortcuts modal + reset progress
+  await helpBtn.click()
+  await page.getByRole('menuitem', { name: /Keyboard Shortcuts/i }).click()
+  const shortcuts = page.getByRole('dialog', { name: 'KEYBOARD SHORTCUTS' })
+  await expect(shortcuts).toBeVisible()
+  await shortcuts.getByRole('button', { name: 'Done', exact: true }).click()
+  await expect(shortcuts).not.toBeVisible()
+
+  await helpBtn.click()
+  await page.getByRole('menuitem', { name: /Reset tour progress/i }).click()
+  const stored = await page.evaluate(() => localStorage.getItem('openaxe:onboarding-progress'))
+  expect(stored).toBeNull()
+})
+
+test('launches in-dialog Settings tour and closes only the tour on Escape', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, 'Desktop dialog tour check')
+  await resetBrowserState(page, { dismissOnboarding: true })
+  await powerOn(page)
+
+  await page.getByRole('button', { name: 'Settings' }).click()
+  const settingsDialog = page.getByRole('dialog', { name: 'Settings' })
+  await expect(settingsDialog).toBeVisible()
+
+  await settingsDialog.getByRole('button', { name: 'Tour this dialog' }).click()
+  const popover = page.locator('.driver-popover.openaxe-driver-popover')
+  await expect(popover).toBeVisible()
+  await expect(popover.locator('.driver-popover-title')).toContainText('Audio I/O')
+
+  // Escape closes ONLY the Driver.js tour; Settings remains open.
+  await page.keyboard.press('Escape')
+  await expect(popover).not.toBeVisible()
+  await expect(settingsDialog).toBeVisible()
+})
+
+test('supports mobile Help & Tours via MobileToolsSheet', async ({ page }, testInfo) => {
+  test.skip(
+    testInfo.project.name !== 'chromium-mobile',
+    'Mobile Help sheet runs under chromium-mobile',
+  )
+  await resetBrowserState(page, { dismissOnboarding: true })
+  await powerOn(page)
+
+  await page.getByRole('button', { name: 'Tools & settings' }).click()
+  await page.getByRole('button', { name: 'Help & Tours' }).click()
+
+  const helpSheet = page.getByRole('dialog', { name: 'Help & Tours' })
+  await expect(helpSheet).toBeVisible()
+  await helpSheet.getByRole('button', { name: /Tour RIG View/i }).click()
+
+  const popover = page.locator('.driver-popover.openaxe-driver-popover')
+  await expect(popover).toBeVisible()
+  await popover.getByRole('button', { name: 'Close' }).click()
+  await expect(popover).not.toBeVisible()
+})

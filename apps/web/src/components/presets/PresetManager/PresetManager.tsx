@@ -12,7 +12,8 @@ import { PRESET_SLOT_COUNT } from '../../../presets/presetBank'
 import type { Preset } from '../../../presets/types'
 import type { GraphRig } from '../../../engine/GraphRig'
 import { useIsMobile } from '../../../hooks/useViewport'
-import { BottomSheet, Dialog, HardwareButton, OutlineButton, toast } from '@openaxe/ui'
+import { BottomSheet, Dialog, HardwareButton, HelpIcon, OutlineButton, toast } from '@openaxe/ui'
+import { startTour } from '../../../onboarding/tourRunner'
 import styles from './PresetManager.module.css'
 
 export interface PresetManagerProps {
@@ -604,9 +605,19 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
         maxHeight="min(80svh, 720px)"
         zIndex={300}
         mobilePresentation="fullscreen"
+        headerContent={
+          <HardwareButton
+            size="small"
+            icon={<HelpIcon size={14} />}
+            iconOnly
+            label="Tour this dialog"
+            title="Tour scenes & presets"
+            onClick={() => void startTour('scenes-presets')}
+          />
+        }
       >
         {!pickTarget && (
-          <div className={styles.saveRow}>
+          <div className={styles.saveRow} data-tour="presets-io">
             <input
               type="text"
               className={styles.nameInput}
@@ -640,7 +651,7 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
         )}
 
         {isMobile && (
-          <div className={styles.filterBar}>
+          <div className={styles.filterBar} data-tour="presets-search">
             <input
               type="search"
               className={styles.filterInput}
@@ -664,7 +675,7 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
         {error && <p className={styles.error}>{error}</p>}
         {missingAssetsNote && <p className={styles.hint}>{missingAssetsNote}</p>}
 
-        <div className={styles.list}>
+        <div className={styles.list} data-tour="presets-list">
           {visibleBankSlots.map((slot) => renderBankSlotRow(slot))}
           {renderUnplaced()}
         </div>

@@ -26,11 +26,13 @@ import {
   ButtonGroup,
   Dialog,
   HardwareButton,
+  HelpIcon,
   MixerIcon,
   OutlineButton,
   Pagination,
   Select,
 } from '@openaxe/ui'
+import { startTour } from '../../onboarding/tourRunner'
 import styles from './Tone3000Browser.module.css'
 import { CloseIcon } from '../../../../../packages/ui/src/icons/GeneraIcons'
 
@@ -144,7 +146,8 @@ export function Tone3000Browser({ target, context }: Props) {
   // from different endpoints, and Favorites/Created skip the free-text/
   // format/sort/makes/tags filters only the search endpoint supports.
   useEffect(() => {
-    if (scope === 'library' || !browser.target) return
+    const activeGear = browser.target?.gear ?? browser.previewGear
+    if (scope === 'library' || !browser.open || !activeGear) return
     let cancelled = false
     setLoading(true)
     setError(null)
@@ -153,13 +156,13 @@ export function Tone3000Browser({ target, context }: Props) {
         ? apiListFavoritedTones({
             page,
             pageSize: SEARCH_PAGE_SIZE,
-            gear: browser.target.gear,
+            gear: activeGear,
           })
         : scope === 'created'
           ? apiListCreatedTones({
               page,
               pageSize: SEARCH_PAGE_SIZE,
-              gear: browser.target.gear,
+              gear: activeGear,
             })
           : apiSearchTones({
               query: debouncedQuery,
@@ -167,7 +170,7 @@ export function Tone3000Browser({ target, context }: Props) {
               pageSize: SEARCH_PAGE_SIZE,
               sort: search.sort,
               architecture: 2,
-              gears: [browser.target.gear],
+              gears: [activeGear],
               ...(search.format ? { format: search.format } : {}),
               ...(makesValue ? { makes: [makesValue] } : {}),
               ...(tagsValue ? { tags: [tagsValue] } : {}),
@@ -201,7 +204,9 @@ export function Tone3000Browser({ target, context }: Props) {
     scope,
     debouncedQuery,
     page,
+    browser.open,
     browser.target,
+    browser.previewGear,
     search.format,
     search.sort,
     makesValue,
@@ -226,8 +231,9 @@ export function Tone3000Browser({ target, context }: Props) {
   const hasCachedForTone = (tone: Tone) => library.some((e) => e.sourceUrl === tone.url)
 
   const handleQuickDownloadAll = async (tone: Tone) => {
-    if (!browser.target) return
-    const { slot } = browser.target
+    const activeGear = browser.target?.gear ?? browser.previewGear
+    if (!activeGear) return
+    const slot: 'model' | 'ir' = browser.target?.slot ?? (activeGear === 'cab' ? 'ir' : 'model')
     setQuickDownloadingToneId(tone.id)
     setImportError(null)
     try {
@@ -324,9 +330,11 @@ export function Tone3000Browser({ target, context }: Props) {
     setAccountProgress(null)
   }
 
-  if (!browser.open || !browser.target) return null
+  if (!browser.open || (!browser.target && !browser.previewGear)) return null
 
-  const { slot, gear } = browser.target
+  const gear: Tone['gear'] = browser.target?.gear ?? browser.previewGear ?? 'amp'
+  const slot: 'model' | 'ir' = browser.target?.slot ?? (gear === 'cab' ? 'ir' : 'model')
+  const isBrowseOnly = browser.target === null
   const totalPages = Math.ceil(total / SEARCH_PAGE_SIZE)
   const listClass = viewMode === 'cards' ? styles.cardsGrid : styles.list
   const cardClass = `${styles.card} ${viewMode === 'cards' ? styles.cardVertical : ''}`
@@ -359,7 +367,7 @@ export function Tone3000Browser({ target, context }: Props) {
       zIndex={40}
       mobilePresentation="fullscreen"
       headerContent={
-        <div className={styles.tabs}>
+        <div className={styles.tabs} data-tour="t3k-scope">
           <ButtonGroup
             label="Library scope"
             value={scope}
@@ -384,6 +392,14 @@ export function Tone3000Browser({ target, context }: Props) {
               { value: 'list', label: '☰', ariaLabel: 'List view', title: 'List view' },
             ]}
           />
+          <HardwareButton
+            size="small"
+            icon={<HelpIcon size={14} />}
+            iconOnly
+            label="Tour this dialog"
+            title="Tour Tone3000 catalog"
+            onClick={() => void startTour('tone3000')}
+          />
         </div>
       }
     >
@@ -393,8 +409,8 @@ export function Tone3000Browser({ target, context }: Props) {
 
       {scope !== 'library' && (
         <div className={styles.content}>
-          <div className={styles.filters}>
-            <div className={styles.searchRow}>
+          <div className={styles.filters} data-tour="t3k-filters">
+            <div className={styles.searchRow} data-tour="t3k-search">
               <input
                 type="text"
                 placeholder="Search tones…"
@@ -505,7 +521,7 @@ export function Tone3000Browser({ target, context }: Props) {
                 <p className={styles.hint}>No tones match.</p>
               )}
 
-              <ul className={listClass}>
+              <ul className={listClass} data-tour="t3k-results">
                 {tones
                   .filter(
                     (tone) =>
@@ -560,7 +576,7 @@ export function Tone3000Browser({ target, context }: Props) {
                             <MixerIcon size={16} />
                           </OutlineButton>
                           <OutlineButton
-                            disabled={isDownloading}
+                            disabled={isDownloading || (hasCached && isBrowseOnly)}
                             onClick={(e) => {
                               e.stopPropagation()
                               if (hasCached) void handleQuickLoadFirst(tone)
@@ -568,7 +584,9 @@ export function Tone3000Browser({ target, context }: Props) {
                             }}
                             title={
                               hasCached
-                                ? 'Load first cached file into active block'
+                                ? isBrowseOnly
+                                  ? 'Place an Amp or Cab block to load models'
+                                  : 'Load first cached file into active block'
                                 : 'Download all files'
                             }
                           >

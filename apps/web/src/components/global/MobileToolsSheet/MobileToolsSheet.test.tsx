@@ -14,6 +14,7 @@ function renderSheet(overrides: Partial<React.ComponentProps<typeof MobileToolsS
     midiStatusTitle: 'MIDI not enabled',
     onOpenSettings: vi.fn(),
     onOpenMidi: vi.fn(),
+    onOpenHelp: vi.fn(),
     onOpenAbout: vi.fn(),
     ...overrides,
   }
@@ -42,8 +43,12 @@ describe('MobileToolsSheet', () => {
     expect(props.onClose).toHaveBeenCalledTimes(2)
     expect(props.onOpenMidi).toHaveBeenCalledTimes(1)
 
-    fireEvent.click(screen.getByRole('button', { name: 'About OpenAxe' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Help & Tours' }))
     expect(props.onClose).toHaveBeenCalledTimes(3)
+    expect(props.onOpenHelp).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(screen.getByRole('button', { name: 'About OpenAxe' }))
+    expect(props.onClose).toHaveBeenCalledTimes(4)
     expect(props.onOpenAbout).toHaveBeenCalledTimes(1)
   })
 

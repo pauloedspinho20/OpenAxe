@@ -18,9 +18,10 @@ test.beforeEach(async ({ page }) => {
   // Start from a clean slate (same rationale as core-flow.spec.ts).
   await page.evaluate(async () => {
     localStorage.clear()
-    // Established-session marker: keeps the first-run factory dialog from
-    // appearing and lets the offline FX starters seed + hydrate.
+    // Established-session markers: keep the first-run factory dialog and
+    // onboarding tour from appearing during this test.
     localStorage.setItem('openaxe:factory-setup-dismissed', '1')
+    localStorage.setItem('openaxe:onboarding-dismissed', '1')
     const dbs = await indexedDB.databases()
     await Promise.all(
       dbs
@@ -35,10 +36,6 @@ test.beforeEach(async ({ page }) => {
     )
   })
   await page.reload()
-  const onboardingClose = page.getByRole('button', { name: "Let's go" })
-  if (await onboardingClose.isVisible().catch(() => false)) {
-    await onboardingClose.click()
-  }
 })
 
 /**
