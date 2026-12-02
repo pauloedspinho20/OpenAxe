@@ -91,6 +91,21 @@ describe('CaptureView', () => {
     })
   })
 
+  it('exposes 4-channel USB send/return options in Web Hardware Re-Amp mode', () => {
+    render(<CaptureView active={true} rig={null} context={null} onSwitchToRig={() => {}} />)
+    fireEvent.click(screen.getByRole('radio', { name: 'Hardware Re-Amp' }))
+    expect(screen.getByText(/Web AudioWorklet duplex/i)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('combobox', { name: 'Send Output' }))
+    expect(screen.getByRole('option', { name: 'Out Ch 3 (Re-Amp / USB 3)' })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'Out Ch 3+4 (USB 3/4)' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('option', { name: 'Out Ch 3 (Re-Amp / USB 3)' }))
+
+    fireEvent.click(screen.getByRole('combobox', { name: 'Return Input' }))
+    expect(screen.getByRole('option', { name: 'In Ch 3 (USB 3)' })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'In Ch 4 (USB 4)' })).toBeInTheDocument()
+  })
+
   it('switches to Hardware Re-Amp mode, shows plugin notice, and supports Desktop bridge probe & sweep', async () => {
     const w = window as unknown as Record<string, unknown>
     w['openAxe.version'] = async () => '0.11.0'
@@ -171,5 +186,9 @@ describe('CaptureView', () => {
     await waitFor(() => {
       expect(screen.getByText('+64 smp (1.33 ms)')).toBeInTheDocument()
     })
+
+    delete w['openAxe.version']
+    delete w['openAxe.getConfig']
+    delete w['openAxe.capture']
   })
 })

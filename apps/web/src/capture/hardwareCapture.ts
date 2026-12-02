@@ -16,13 +16,28 @@ export interface HardwareCaptureProgress {
   clipCount: number
 }
 
+/**
+ * Output send routing:
+ * - 0: Out L (Ch 1)
+ * - 1: Out R (Ch 2)
+ * - 2: Out L+R (Ch 1+2)
+ * - 3: Out Ch 3 (Re-Amp / USB 3)
+ * - 4: Out Ch 4 (USB 4)
+ * - 5: Out Ch 3+4 (USB 3/4)
+ */
+export type CaptureSendChannel = 0 | 1 | 2 | 3 | 4 | 5
+
+/** Return input channel index (0-based: 0=In 1, 1=In 2, 2=In 3, 3=In 4). */
+export type CaptureReturnChannel = 0 | 1 | 2 | 3
+
 export interface WebHardwareCaptureOptions {
   reference: Float32Array
   sampleRate: number
-  sendChannel: 0 | 1 | 2
-  returnChannel: 0 | 1
+  sendChannel: CaptureSendChannel
+  returnChannel: CaptureReturnChannel
   sendGain: number
   deviceId?: string
+  outputDeviceId?: string
   signal?: AbortSignal
   onProgress?: (progress: HardwareCaptureProgress) => void
 }
@@ -56,15 +71,19 @@ class OpenAxeDuplexCaptureProcessor extends AudioWorkletProcessor {
     if (this.done) return false;
     const out = outputs[0];
     const inp = inputs[0];
-    const outL = out && out[0] ? out[0] : null;
-    const outR = out && out[1] ? out[1] : null;
-    const inL = inp && inp[0] ? inp[0] : null;
-    const inR = inp && inp[1] ? inp[1] : null;
-    const retSrc = this.returnChannel === 1 && inR ? inR : inL;
+    let retSrc = null;
+    if (inp && inp[this.returnChannel]) {
+      retSrc = inp[this.returnChannel];
+    } else if (this.returnChannel === 1 && inp && inp[0]) {
+      retSrc = inp[0];
+    }
 
-    const frames = outL ? outL.length : (retSrc ? retSrc.length : 128);
-    if (outL) outL.fill(0);
-    if (outR) outR.fill(0);
+    const frames = out && out[0] ? out[0].length : (retSrc ? retSrc.length : 128);
+    if (out) {
+      for (let c = 0; c < out.length; c++) {
+        if (out[c]) out[c].fill(0);
+      }
+    }
 
     const total = this.sendBuf.length;
     const avail = Math.max(0, total - this.pos);
@@ -72,8 +91,12 @@ class OpenAxeDuplexCaptureProcessor extends AudioWorkletProcessor {
 
     for (let i = 0; i < n; i++) {
       const s = this.sendBuf[this.pos + i] * this.sendGain;
-      if (outL && (this.sendChannel === 0 || this.sendChannel === 2)) outL[i] = s;
-      if (outR && (this.sendChannel === 1 || this.sendChannel === 2)) outR[i] = s;
+      if (out) {
+        if ((this.sendChannel === 0 || this.sendChannel === 2) && out[0]) out[0][i] = s;
+        if ((this.sendChannel === 1 || this.sendChannel === 2) && out[1]) out[1][i] = s;
+        if ((this.sendChannel === 3 || this.sendChannel === 5) && out[2]) out[2][i] = s;
+        if ((this.sendChannel === 4 || this.sendChannel === 5) && out[3]) out[3][i] = s;
+      }
       const r = retSrc ? retSrc[i] : 0;
       this.recorded[this.pos + i] = r;
       const a = Math.abs(r);
@@ -135,7 +158,7 @@ export async function runWebHardwareCapture(
     echoCancellation: false,
     noiseSuppression: false,
     autoGainControl: false,
-    channelCount: { ideal: 2 },
+    channelCount: { ideal: opts.returnChannel >= 2 ? 4 : 2 },
     ...(opts.deviceId ? { deviceId: { exact: opts.deviceId } } : {}),
   }
 
@@ -144,9 +167,33 @@ export async function runWebHardwareCapture(
   let blobUrl: string | null = null
 
   try {
+    if (
+      opts.outputDeviceId &&
+      opts.outputDeviceId !== 'default' &&
+      'setSinkId' in ctx &&
+      typeof (ctx as AudioContext & { setSinkId?: (id: string) => Promise<void> }).setSinkId ===
+        'function'
+    ) {
+      await (ctx as AudioContext & { setSinkId: (id: string) => Promise<void> }).setSinkId(
+        opts.outputDeviceId,
+      )
+    }
+
     if (ctx.state === 'suspended') {
       await ctx.resume()
     }
+
+    const neededOutChannels = opts.sendChannel >= 3 ? 4 : 2
+    const maxOut = Math.max(2, ctx.destination.maxChannelCount || 2)
+    if (opts.sendChannel >= 3 && maxOut < 4) {
+      throw new Error(
+        `Selected output device exposes only ${maxOut} channel(s) in this browser. Channels 3/4 require a 4+ channel interface selected in Settings (or system default output).`,
+      )
+    }
+    const outChannels = Math.min(maxOut, neededOutChannels)
+    ctx.destination.channelCount = outChannels
+    ctx.destination.channelCountMode = 'explicit'
+    ctx.destination.channelInterpretation = 'discrete'
 
     const ctxRate = ctx.sampleRate
     const sendBuf =
@@ -155,6 +202,7 @@ export async function runWebHardwareCapture(
         : new Float32Array(opts.reference)
 
     const sourceNode = ctx.createMediaStreamSource(stream)
+    sourceNode.channelInterpretation = 'discrete'
 
     if (ctx.audioWorklet && typeof AudioWorkletNode === 'function') {
       blobUrl = URL.createObjectURL(
@@ -165,7 +213,9 @@ export async function runWebHardwareCapture(
       const workletNode = new AudioWorkletNode(ctx, 'openaxe-duplex-capture', {
         numberOfInputs: 1,
         numberOfOutputs: 1,
-        outputChannelCount: [2],
+        outputChannelCount: [outChannels],
+        channelCountMode: 'explicit',
+        channelInterpretation: 'discrete',
         processorOptions: {
           sendBuf,
           sendChannel: opts.sendChannel,

@@ -2,10 +2,15 @@ import { useEffect, useRef, useState } from 'react'
 import { HardwareButton, Led, Select, toast } from '@openaxe/ui'
 
 import { getOpenAxe, getShellKind, shellOwnsAudioDevice } from '../native/openaxe'
+import { useIOStore } from '../state/ioStore'
 import { base64ToBlob } from '../storage/base64'
 import { useCaptureStore } from './captureStore'
 import { generateReferenceSweep } from './captureWasm'
-import { runWebHardwareCapture } from './hardwareCapture'
+import {
+  type CaptureReturnChannel,
+  type CaptureSendChannel,
+  runWebHardwareCapture,
+} from './hardwareCapture'
 import { decodeWavFile } from './wavCodec'
 import styles from './CaptureView.module.css'
 
@@ -29,9 +34,13 @@ export function HardwareCapturePanel({ onRunAnalysis }: HardwareCapturePanelProp
   const shellKind = getShellKind()
   const isPlugin = shellKind === 'plugin'
   const isDesktop = shellOwnsAudioDevice()
+  const inputDeviceId = useIOStore((s) => s.inputDeviceId)
+  const outputDeviceId = useIOStore((s) => s.outputDeviceId)
+  const inputDevices = useIOStore((s) => s.inputDevices)
+  const outputDevices = useIOStore((s) => s.outputDevices)
 
-  const [sendChannel, setSendChannel] = useState<0 | 1 | 2>(0)
-  const [returnChannel, setReturnChannel] = useState<0 | 1>(0)
+  const [sendChannel, setSendChannel] = useState<CaptureSendChannel>(0)
+  const [returnChannel, setReturnChannel] = useState<CaptureReturnChannel>(0)
   const [durationSec, setDurationSec] = useState<number>(18)
   const [capturing, setCapturing] = useState(false)
   const [probing, setProbing] = useState(false)
@@ -96,8 +105,8 @@ export function HardwareCapturePanel({ onRunAnalysis }: HardwareCapturePanelProp
     const startReply = await bridge.capture({
       op: isProbe ? 'probe' : 'start',
       durationSec,
-      sendChannel,
-      returnChannel,
+      sendChannel: sendChannel <= 2 ? (sendChannel as 0 | 1 | 2) : 0,
+      returnChannel: returnChannel <= 1 ? (returnChannel as 0 | 1) : 0,
       sendGain: isProbe ? 0.063 : 1.0,
     })
     if (!startReply.ok) {
@@ -191,6 +200,8 @@ export function HardwareCapturePanel({ onRunAnalysis }: HardwareCapturePanelProp
       sendChannel,
       returnChannel,
       sendGain: isProbe ? 0.063 : 1.0,
+      ...(inputDeviceId ? { deviceId: inputDeviceId } : {}),
+      ...(outputDeviceId ? { outputDeviceId } : {}),
       signal: controller.signal,
       onProgress: (p) => {
         setProgress(p.progress)
@@ -274,6 +285,10 @@ export function HardwareCapturePanel({ onRunAnalysis }: HardwareCapturePanelProp
   }
 
   const pct = Math.min(100, Math.round(progress * 100))
+  const activeInputLabel =
+    inputDevices.find((d) => d.deviceId === inputDeviceId)?.label || 'System Default'
+  const activeOutputLabel =
+    outputDevices.find((d) => d.deviceId === outputDeviceId)?.label || 'System Default'
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
@@ -282,27 +297,38 @@ export function HardwareCapturePanel({ onRunAnalysis }: HardwareCapturePanelProp
         sample-locked ({isDesktop ? 'Desktop miniaudio duplex' : 'Web AudioWorklet duplex'}).
         Monitor output is muted during capture to prevent feedback.
       </p>
+      {!isDesktop && (
+        <p className={styles.cardHint}>
+          Active I/O (Settings): In <strong>{activeInputLabel}</strong> · Out{' '}
+          <strong>{activeOutputLabel}</strong>
+        </p>
+      )}
 
       <div className={styles.controlsRow}>
         <Select
           label="Send Output"
           value={String(sendChannel)}
           disabled={isLocked}
-          onChange={(e) => setSendChannel(Number(e.target.value) as 0 | 1 | 2)}
+          onChange={(e) => setSendChannel(Number(e.target.value) as CaptureSendChannel)}
         >
           <option value="0">Out L (Ch 1)</option>
           <option value="1">Out R (Ch 2)</option>
           <option value="2">Out L+R (Both)</option>
+          {!isDesktop && <option value="3">Out Ch 3 (Re-Amp / USB 3)</option>}
+          {!isDesktop && <option value="4">Out Ch 4 (USB 4)</option>}
+          {!isDesktop && <option value="5">Out Ch 3+4 (USB 3/4)</option>}
         </Select>
 
         <Select
           label="Return Input"
           value={String(returnChannel)}
           disabled={isLocked}
-          onChange={(e) => setReturnChannel(Number(e.target.value) as 0 | 1)}
+          onChange={(e) => setReturnChannel(Number(e.target.value) as CaptureReturnChannel)}
         >
           <option value="0">In L (Ch 1)</option>
           <option value="1">In R (Ch 2)</option>
+          {!isDesktop && <option value="2">In Ch 3 (USB 3)</option>}
+          {!isDesktop && <option value="3">In Ch 4 (USB 4)</option>}
         </Select>
 
         <Select
