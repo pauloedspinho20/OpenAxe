@@ -12,6 +12,7 @@ export {
 } from './GeneraIcons'
 export { BlockIcon, RedoIcon, UndoIcon, type BlockKind } from './BlockIcons'
 export {
+  HelpIcon,
   InputIcon,
   LearnIcon,
   MidiIcon,

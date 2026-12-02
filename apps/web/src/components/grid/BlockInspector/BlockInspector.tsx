@@ -109,23 +109,25 @@ export function BlockInspector({
   if (!instance) {
     if (isMobile) return null
     return (
-      <Panel>
-        {!!selectedBlockId ? (
-          <p className={styles.empty}>
-            Select a block in the grid to see its parameters and options.
-          </p>
-        ) : (
-          <>
-            <p className={styles.empty}>Add a block to start</p>
-            <HardwareButton label="ADD BLOCK" onClick={() => setAddOpen(true)} fullWidth />
-            <AddBlockMenu
-              open={addOpen}
-              onPick={addToFirstCell}
-              onClose={() => setAddOpen(false)}
-            />
-          </>
-        )}
-      </Panel>
+      <div data-tour="block-inspector">
+        <Panel>
+          {!!selectedBlockId ? (
+            <p className={styles.empty}>
+              Select a block in the grid to see its parameters and options.
+            </p>
+          ) : (
+            <>
+              <p className={styles.empty}>Add a block to start</p>
+              <HardwareButton label="ADD BLOCK" onClick={() => setAddOpen(true)} fullWidth />
+              <AddBlockMenu
+                open={addOpen}
+                onPick={addToFirstCell}
+                onClose={() => setAddOpen(false)}
+              />
+            </>
+          )}
+        </Panel>
+      </div>
     )
   }
 
@@ -309,92 +311,94 @@ export function BlockInspector({
   }
 
   return (
-    <Panel
-      className={styles.panel}
-      icon={<BlockIcon kind={instance.kind} size={32} />}
-      {...(panelLabel !== undefined && { label: panelLabel })}
-      corner={
-        isAssetKind && (
-          <div className={styles.screenRow}>
-            <HardwareButton
-              onClick={() =>
-                openBrowser({ blockId, slot: isIr ? 'ir' : 'model', gear: instance.kind as Gear })
-              }
-              title={`Browse Tone3000 ${label.toLowerCase()}s - or drop a ${isIr ? 'cabinet IR' : '.nam model'} file here`}
-              label={loaded ? 'MODELS' : emptyText}
-            ></HardwareButton>
-            <HardwareButton
-              onClick={() => fileInputRef.current?.click()}
-              label={`UPLOAD ${isIr ? 'IR' : 'NAM'}`}
-            ></HardwareButton>
-          </div>
-        )
-      }
-    >
-      <div className={styles.inspectorLayout}>
-        <div className={styles.content}>
-          {!block && <p className={styles.empty}>Power on to edit this block.</p>}
+    <div data-tour="block-inspector">
+      <Panel
+        className={styles.panel}
+        icon={<BlockIcon kind={instance.kind} size={32} />}
+        {...(panelLabel !== undefined && { label: panelLabel })}
+        corner={
+          isAssetKind && (
+            <div className={styles.screenRow}>
+              <HardwareButton
+                onClick={() =>
+                  openBrowser({ blockId, slot: isIr ? 'ir' : 'model', gear: instance.kind as Gear })
+                }
+                title={`Browse Tone3000 ${label.toLowerCase()}s - or drop a ${isIr ? 'cabinet IR' : '.nam model'} file here`}
+                label={loaded ? 'MODELS' : emptyText}
+              ></HardwareButton>
+              <HardwareButton
+                onClick={() => fileInputRef.current?.click()}
+                label={`UPLOAD ${isIr ? 'IR' : 'NAM'}`}
+              ></HardwareButton>
+            </div>
+          )
+        }
+      >
+        <div className={styles.inspectorLayout}>
+          <div className={styles.content}>
+            {!block && <p className={styles.empty}>Power on to edit this block.</p>}
 
-          {block && schema.length > 0 && (
-            <div className={styles.meterAndParams}>
-              <EffectParamsPanel key={instance.id} blockId={instance.id} block={block} />
-              <div className={styles.buttons}>
-                {isAssetKind && (
-                  <HardwareButton
-                    label={isIr ? 'IR Details' : 'Model Details'}
-                    icon={<MixerIcon size={15} />}
-                    onClick={() => setDetailsOpen(true)}
-                    iconOnly
-                  ></HardwareButton>
-                )}
-                {!isNamCore && isEffectBlock && (
-                  <HardwareButton
-                    label="Effect Details"
-                    icon={<MixerIcon size={15} />}
-                    onClick={() => setEffectDetailsOpen(true)}
-                    iconOnly
-                  ></HardwareButton>
-                )}
-                {block.kind !== 'mixer' && (
-                  <HardwareButton
-                    icon={<PowerIcon size={14} />}
-                    active={!bypassed}
-                    iconOnly
-                    onClick={() => {
-                      useGraphStore.getState().setBlockBypass(instance.id, !bypassed)
-                      ;(block as MaybeBypassable | null)?.setBypass?.(!bypassed)
-                    }}
-                    label={bypassed ? 'Bypassed - click to enable' : 'Click to bypass'}
-                    aria-label={bypassed ? `Enable ${label}` : `Bypass ${label}`}
-                  ></HardwareButton>
+            {block && schema.length > 0 && (
+              <div className={styles.meterAndParams}>
+                <EffectParamsPanel key={instance.id} blockId={instance.id} block={block} />
+                <div className={styles.buttons}>
+                  {isAssetKind && (
+                    <HardwareButton
+                      label={isIr ? 'IR Details' : 'Model Details'}
+                      icon={<MixerIcon size={15} />}
+                      onClick={() => setDetailsOpen(true)}
+                      iconOnly
+                    ></HardwareButton>
+                  )}
+                  {!isNamCore && isEffectBlock && (
+                    <HardwareButton
+                      label="Effect Details"
+                      icon={<MixerIcon size={15} />}
+                      onClick={() => setEffectDetailsOpen(true)}
+                      iconOnly
+                    ></HardwareButton>
+                  )}
+                  {block.kind !== 'mixer' && (
+                    <HardwareButton
+                      icon={<PowerIcon size={14} />}
+                      active={!bypassed}
+                      iconOnly
+                      onClick={() => {
+                        useGraphStore.getState().setBlockBypass(instance.id, !bypassed)
+                        ;(block as MaybeBypassable | null)?.setBypass?.(!bypassed)
+                      }}
+                      label={bypassed ? 'Bypassed - click to enable' : 'Click to bypass'}
+                      aria-label={bypassed ? `Enable ${label}` : `Bypass ${label}`}
+                    ></HardwareButton>
+                  )}
+                </div>
+                {block && (analyser || inputAnalyser) && (
+                  <div className={styles.meters}>
+                    {showDynamicsMeter && (
+                      <DynamicsMeter rig={rig} blockId={blockId} kind={block.kind} />
+                    )}
+                    <LiveMeter variant="medium" label="IN" analyser={inputAnalyser} />
+                    <LiveMeter variant="medium" label="OUT" analyser={analyser} />
+                  </div>
                 )}
               </div>
-              {block && (analyser || inputAnalyser) && (
-                <div className={styles.meters}>
-                  {showDynamicsMeter && (
-                    <DynamicsMeter rig={rig} blockId={blockId} kind={block.kind} />
-                  )}
-                  <LiveMeter variant="medium" label="IN" analyser={inputAnalyser} />
-                  <LiveMeter variant="medium" label="OUT" analyser={analyser} />
-                </div>
-              )}
-            </div>
-          )}
-          {block && schema.length === 0 && !isAssetKind && (
-            <div className={styles.meterAndParams}>
-              <p className={styles.empty}>This block has no editable parameters.</p>
-              {(analyser || inputAnalyser) && (
-                <div className={styles.meters}>
-                  <LiveMeter variant="medium" label="IN" analyser={inputAnalyser} />
-                  <LiveMeter variant="medium" label="OUT" analyser={analyser} />
-                </div>
-              )}
-            </div>
-          )}
+            )}
+            {block && schema.length === 0 && !isAssetKind && (
+              <div className={styles.meterAndParams}>
+                <p className={styles.empty}>This block has no editable parameters.</p>
+                {(analyser || inputAnalyser) && (
+                  <div className={styles.meters}>
+                    <LiveMeter variant="medium" label="IN" analyser={inputAnalyser} />
+                    <LiveMeter variant="medium" label="OUT" analyser={analyser} />
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         </div>
-      </div>
-      {modelDetailsNode}
-      {effectDetailsNode}
-    </Panel>
+        {modelDetailsNode}
+        {effectDetailsNode}
+      </Panel>
+    </div>
   )
 }

@@ -275,6 +275,22 @@ describe('dataBundle', () => {
       await importDataBundle(bundle)
       expect(localStorage.getItem(ONBOARDING_KEY)).toBeNull()
     })
+
+    it('restores structured onboardingProgress and keeps onboardingDismissed in sync', async () => {
+      const bundle = minimalBundle()
+      bundle.onboardingProgress = {
+        version: 1,
+        welcomeCompleted: true,
+        completedTours: { welcome: 1000, rig: 2000 },
+        seenViewHints: { visuals: true },
+      }
+      localStorage.clear()
+      await importDataBundle(bundle)
+      expect(localStorage.getItem(ONBOARDING_KEY)).toBe('1')
+      expect(JSON.parse(localStorage.getItem('openaxe:onboarding-progress')!)).toEqual(
+        bundle.onboardingProgress,
+      )
+    })
   })
 
   describe('asset cache stats', () => {
@@ -299,12 +315,23 @@ describe('dataBundle', () => {
       await seed()
       localStorage.setItem('t3k_refresh_token', 'secret')
       localStorage.setItem('openaxe:factory-setup-dismissed', '1')
+      localStorage.setItem(
+        'openaxe:onboarding-progress',
+        JSON.stringify({
+          version: 1,
+          welcomeCompleted: true,
+          completedTours: { welcome: 123 },
+          seenViewHints: { learn: true },
+        }),
+      )
       await deleteAllData({ signOutTone3000: false })
 
       expect(await listPresets()).toEqual([])
       expect(await getAssetCacheStats()).toEqual({ count: 0, bytes: 0 })
       expect(await loadPresetBank()).toBeNull()
       expect(localStorage.getItem(THEME_KEY)).toBeNull()
+      expect(localStorage.getItem(ONBOARDING_KEY)).toBeNull()
+      expect(localStorage.getItem('openaxe:onboarding-progress')).toBeNull()
       expect(localStorage.getItem('openaxe:factory-setup-dismissed')).toBeNull()
       expect(localStorage.getItem('t3k_refresh_token')).toBe('secret') // not signed out
     })

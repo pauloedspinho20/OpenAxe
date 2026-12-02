@@ -20,6 +20,7 @@ test.beforeEach(async ({ page }, testInfo) => {
 
   await page.addInitScript(() => {
     localStorage.setItem('openaxe:factory-setup-dismissed', '1')
+    localStorage.setItem('openaxe:onboarding-dismissed', '1')
     // mobile-layout checks responsive layout and docked sheets, not software
     // WebGL2/WebGPU shader compilation (which can starve headless CI workers).
     const origGetContext = HTMLCanvasElement.prototype.getContext
@@ -33,10 +34,6 @@ test.beforeEach(async ({ page }, testInfo) => {
     } as typeof origGetContext
   })
   await page.goto('/')
-  const onboardingClose = page.getByRole('button', { name: "Let's go" })
-  if (await onboardingClose.isVisible().catch(() => false)) {
-    await onboardingClose.click()
-  }
 })
 
 for (const viewport of [

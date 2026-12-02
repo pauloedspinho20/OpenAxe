@@ -46,10 +46,19 @@ import type { Tone3000LibraryEntry } from '../tone3000/library'
 import { FACTORY_SETUP_KEY } from '../factory/factorySetup'
 import { useIOStore, type InputChannelMode, type LatencyHint } from '../state/ioStore'
 import { useSettingsStore } from '../state/settingsStore'
+import {
+  clearOnboardingProgress,
+  LEGACY_ONBOARDING_KEY,
+  normalizeOnboardingProgress,
+  ONBOARDING_PROGRESS_KEY,
+  readOnboardingProgress,
+  writeOnboardingProgress,
+} from '../onboarding/progress'
+import type { OnboardingProgress } from '../onboarding/types'
 
 const BUNDLE_VERSION = 1
 const THEME_KEY = 'openaxe:theme'
-const ONBOARDING_KEY = 'openaxe:onboarding-dismissed'
+const ONBOARDING_KEY = LEGACY_ONBOARDING_KEY
 
 export interface DataBundleAsset {
   id: string
@@ -69,6 +78,7 @@ export interface DataBundle {
   assets: DataBundleAsset[]
   theme: string | null
   onboardingDismissed: boolean
+  onboardingProgress?: OnboardingProgress | null
   io: { inputGain: number; inputChannel: InputChannelMode; latencyHint: LatencyHint } | null
   namQuality: number
 }
@@ -98,6 +108,8 @@ export async function buildDataBundle(): Promise<DataBundle> {
   }
 
   const io = useIOStore.getState()
+  const onboardingProgress = readOnboardingProgress()
+  const hasProgressStored = localStorage.getItem(ONBOARDING_PROGRESS_KEY) !== null
   return {
     version: BUNDLE_VERSION,
     exportedAt: Date.now(),
@@ -108,7 +120,9 @@ export async function buildDataBundle(): Promise<DataBundle> {
     library,
     assets,
     theme: localStorage.getItem(THEME_KEY),
-    onboardingDismissed: localStorage.getItem(ONBOARDING_KEY) === '1',
+    onboardingDismissed:
+      onboardingProgress.welcomeCompleted || localStorage.getItem(ONBOARDING_KEY) === '1',
+    ...(hasProgressStored ? { onboardingProgress } : {}),
     io: {
       inputGain: io.inputGain,
       inputChannel: io.inputChannel,
@@ -151,6 +165,9 @@ function validateBundle(value: unknown): DataBundle {
     assets: Array.isArray(v.assets) ? (v.assets as DataBundleAsset[]) : [],
     theme: typeof v.theme === 'string' ? v.theme : null,
     onboardingDismissed: Boolean(v.onboardingDismissed),
+    ...(v.onboardingProgress != null && typeof v.onboardingProgress === 'object'
+      ? { onboardingProgress: normalizeOnboardingProgress(v.onboardingProgress) }
+      : {}),
     io: (v.io as DataBundle['io']) ?? null,
     namQuality: typeof v.namQuality === 'number' ? v.namQuality : 1,
   }
@@ -198,7 +215,9 @@ export async function importDataBundle(bundle: DataBundle): Promise<void> {
   if (bundle.theme === 'dark' || bundle.theme === 'light') {
     localStorage.setItem(THEME_KEY, bundle.theme)
   }
-  if (bundle.onboardingDismissed) {
+  if (bundle.onboardingProgress) {
+    writeOnboardingProgress(bundle.onboardingProgress)
+  } else if (bundle.onboardingDismissed) {
     localStorage.setItem(ONBOARDING_KEY, '1')
   }
   if (bundle.io) {
@@ -240,7 +259,7 @@ export async function deleteAllData(options: { signOutTone3000: boolean }): Prom
   await kvClear(STORE_PRESET_BANK)
 
   localStorage.removeItem(THEME_KEY)
-  localStorage.removeItem(ONBOARDING_KEY)
+  clearOnboardingProgress()
   localStorage.removeItem(FACTORY_SETUP_KEY)
   localStorage.removeItem(IO_STORAGE_KEY)
   localStorage.removeItem(SETTINGS_STORAGE_KEY)

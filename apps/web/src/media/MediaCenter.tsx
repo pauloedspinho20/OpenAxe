@@ -99,7 +99,7 @@ export function MediaCenter({ active: viewActive = true }: MediaCenterProps = {}
       className={libraryAsDrawer ? undefined : styles.sidebar}
       onClose={() => setLibraryOpen(false)}
     >
-      <div className={styles.sideActions}>
+      <div className={styles.sideActions} data-tour="media-import">
         <HardwareButton
           size="small"
           label={busy ? 'Importing…' : 'Import'}
@@ -179,7 +179,7 @@ export function MediaCenter({ active: viewActive = true }: MediaCenterProps = {}
         <SetListsPanel />
       ) : (
         <>
-          <div className={styles.libFilters}>
+          <div className={styles.libFilters} data-tour="media-filters">
             <HardwareButton
               size="small"
               icon={favorites ? <StarIcon /> : <StarOutlineIcon />}
@@ -289,9 +289,16 @@ export function MediaCenter({ active: viewActive = true }: MediaCenterProps = {}
         void importFiles(e.dataTransfer.files)
       }}
     >
-      {showLibrary && sidebarNode}
+      {showLibrary && (
+        <div data-tour="media-library" style={{ display: 'contents' }}>
+          {sidebarNode}
+        </div>
+      )}
 
-      <section className={`${styles.main} ${!focusMode && !newOpen ? styles.mainBrowse : ''}`}>
+      <section
+        className={`${styles.main} ${!focusMode && !newOpen ? styles.mainBrowse : ''}`}
+        data-tour="media-stage"
+      >
         <SetBar />
         {!hasTransport && (
           <div className={styles.notice}>Power on the audio engine to play tracks and tabs.</div>
@@ -610,35 +617,39 @@ function AudioView({
           )}
         </div>
         <div className={tabStyles.topRight}>
-          <WorkspacePopover
-            label="Practice controls"
-            triggerText="Practice"
-            hideLabelBelow="sm"
-            icon={<I.TempoIcon size={15} />}
-            placement="bottom-end"
-            sheetOnMobile
-            width="wide"
-            open={practiceOpen}
-            onOpenChange={setPracticeOpen}
-            title="Speed presets, trainer, A-B loop, transpose & volume"
-          >
-            <PracticeControls />
-          </WorkspacePopover>
-          <WorkspacePopover
-            label="Tone"
-            triggerText={live.tone?.scene != null ? `Tone · S${live.tone.scene + 1}` : 'Tone'}
-            icon={<I.ToneIcon size={15} />}
-            active={live.tone?.scene != null}
-            width="tone"
-            sheetOnMobile
-            title="Rig tone for this song: a scene, and a slot per marker"
-          >
-            <ToneLink
-              tone={live.tone ?? null}
-              sections={toneSections}
-              onChange={(tone) => void useMediaStore.getState().updateItem(item.id, { tone })}
-            />
-          </WorkspacePopover>
+          <span data-tour="media-practice" style={{ display: 'inline-flex' }}>
+            <WorkspacePopover
+              label="Practice controls"
+              triggerText="Practice"
+              hideLabelBelow="sm"
+              icon={<I.TempoIcon size={15} />}
+              placement="bottom-end"
+              sheetOnMobile
+              width="wide"
+              open={practiceOpen}
+              onOpenChange={setPracticeOpen}
+              title="Speed presets, trainer, A-B loop, transpose & volume"
+            >
+              <PracticeControls />
+            </WorkspacePopover>
+          </span>
+          <span data-tour="media-tonelink" style={{ display: 'inline-flex' }}>
+            <WorkspacePopover
+              label="Tone"
+              triggerText={live.tone?.scene != null ? `Tone · S${live.tone.scene + 1}` : 'Tone'}
+              icon={<I.ToneIcon size={15} />}
+              active={live.tone?.scene != null}
+              width="tone"
+              sheetOnMobile
+              title="Rig tone for this song: a scene, and a slot per marker"
+            >
+              <ToneLink
+                tone={live.tone ?? null}
+                sections={toneSections}
+                onChange={(tone) => void useMediaStore.getState().updateItem(item.id, { tone })}
+              />
+            </WorkspacePopover>
+          </span>
           <div className={styles.markers}>
             <HardwareButton
               size="small"
@@ -738,6 +749,7 @@ function AudioView({
         className={tabStyles.footer}
         role="toolbar"
         aria-label="Backing track transport"
+        data-tour="media-transport"
         {...footerRoving}
       >
         <TransportButtons />

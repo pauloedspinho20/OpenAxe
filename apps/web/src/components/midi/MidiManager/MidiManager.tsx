@@ -8,7 +8,8 @@ import { SCENE_COUNT, SLOTS_PER_SCENE } from '../../../scenes/types'
 import { getParamSchema } from '../../../effects/paramSchema'
 import { useGraphStore, type BlockInstance } from '../../../state/graphStore'
 import { BLOCK_KIND_LABELS } from '../../grid/blockOptions'
-import { Dialog, HardwareButton, Select } from '@openaxe/ui'
+import { Dialog, HardwareButton, HelpIcon, Select } from '@openaxe/ui'
+import { startTour } from '../../../onboarding/tourRunner'
 import styles from './MidiManager.module.css'
 
 export function MidiManager() {
@@ -110,8 +111,18 @@ function MidiManagerBody() {
       width="min(560px, 90vw)"
       zIndex={300}
       mobilePresentation="fullscreen"
+      headerContent={
+        <HardwareButton
+          size="small"
+          icon={<HelpIcon size={14} />}
+          iconOnly
+          label="Tour this dialog"
+          title="Tour MIDI Control"
+          onClick={() => void startTour('midi')}
+        />
+      }
     >
-      <div className={styles.section}>
+      <div className={styles.section} data-tour="midi-status">
         {!supported && (
           <p className={styles.hint}>
             This browser doesn't support the Web MIDI API. Try Chrome or Edge.
@@ -150,7 +161,7 @@ function MidiManagerBody() {
 
       {connected && (
         <>
-          <div className={styles.section}>
+          <div className={styles.section} data-tour="midi-mappings">
             <span className={styles.sectionTitle}>Preset Slot Triggers</span>
             {Array.from({ length: SLOTS_PER_SCENE }, (_, i) => (
               <MappingRow key={i} action={{ kind: 'slot', slot: i }} />
@@ -163,7 +174,7 @@ function MidiManagerBody() {
             <MappingRow action={{ kind: 'prevScene' }} />
           </div>
 
-          <div className={styles.section}>
+          <div className={styles.section} data-tour="midi-learn">
             <span className={styles.sectionTitle}>Scene Jump Triggers</span>
             <div className={styles.addRow}>
               <input

@@ -425,7 +425,7 @@ export function GridEditor({
             onDisconnect={handleDisconnect}
           />
 
-          <div className={`${styles.rail} ${styles.railIn}`}>
+          <div className={`${styles.rail} ${styles.railIn}`} data-tour="rail-input">
             <HardwareButton
               fullWidth={!isMobile}
               size="small"
@@ -444,6 +444,7 @@ export function GridEditor({
             <button
               type="button"
               className={styles.tunerSection}
+              data-tour="tuner-trigger"
               onClick={() => setTunerOpen(true)}
               aria-label="Open tuner"
               title="Open the full-size tuner (mutes output)"
@@ -481,12 +482,13 @@ export function GridEditor({
           <div
             className={styles.grid}
             data-grid-bounds
+            data-tour="signal-grid"
             data-transposed={isMobile ? 'true' : 'false'}
           >
             {cells}
           </div>
 
-          <div className={`${styles.rail} ${styles.railOut}`}>
+          <div className={`${styles.rail} ${styles.railOut}`} data-tour="rail-output">
             <HardwareButton
               fullWidth={!isMobile}
               size="small"

@@ -45,6 +45,7 @@ describe('App', () => {
     expect(learnBtn).not.toHaveAttribute('aria-current')
     expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Redo' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Help & interactive tours' })).toBeInTheDocument()
 
     fireEvent.click(learnBtn)
 
@@ -65,6 +66,7 @@ describe('App', () => {
     expect(rigPane).not.toHaveAttribute('aria-hidden')
     expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Redo' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Help & interactive tours' })).toBeInTheDocument()
     const learnPane = screen
       .getByText('Practice with backing tracks and tabs', {
         selector: 'h3',
@@ -162,6 +164,7 @@ describe('App', () => {
     expect(toolsSheet).toContainElement(screen.getByRole('switch', { name: 'Theme' }))
     expect(toolsSheet).toContainElement(screen.getByRole('button', { name: 'Settings' }))
     expect(toolsSheet).toContainElement(screen.getByRole('button', { name: 'MIDI' }))
+    expect(toolsSheet).toContainElement(screen.getByRole('button', { name: 'Help & Tours' }))
     expect(toolsSheet).not.toContainElement(tempoGroup)
   })
 })
