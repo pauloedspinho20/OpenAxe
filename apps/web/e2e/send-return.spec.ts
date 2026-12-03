@@ -14,28 +14,20 @@ async function powerOn(page: Page) {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.goto('/')
-  // Start from a clean slate (same rationale as core-flow.spec.ts).
-  await page.evaluate(async () => {
+  // Each test runs in a fresh BrowserContext (empty IndexedDB + localStorage).
+  // Seed dismissal flags before first app boot instead of goto -> deleteDatabase
+  // -> reload, which wastes ~2-4s and can race IndexedDB's onblocked handler
+  // (see stability-regression.spec.ts).
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('__openaxe_e2e_init')) return
+    sessionStorage.setItem('__openaxe_e2e_init', '1')
     localStorage.clear()
     // Established-session markers: keep the first-run factory dialog and
     // onboarding tour from appearing during this test.
     localStorage.setItem('openaxe:factory-setup-dismissed', '1')
     localStorage.setItem('openaxe:onboarding-dismissed', '1')
-    const dbs = await indexedDB.databases()
-    await Promise.all(
-      dbs
-        .filter((db): db is { name: string } => !!db.name)
-        .map(
-          (db) =>
-            new Promise((resolve) => {
-              const req = indexedDB.deleteDatabase(db.name)
-              req.onsuccess = req.onerror = req.onblocked = () => resolve(undefined)
-            }),
-        ),
-    )
   })
-  await page.reload()
+  await page.goto('/')
 })
 
 /**
