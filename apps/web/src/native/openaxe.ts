@@ -286,7 +286,9 @@ export interface OpenAxeBridge {
   /** Route the host's input channels into the rig. Honored by the plugin
    * and desktop shells, a no-op elsewhere. Mirrors the web's channel modes
    * — see input_routing.h (plugin) and apps/desktop/src/audio.h (desktop). */
-  setInputChannel(args: { mode: 'stereo' | 'l' | 'r' | 'sum' }): Promise<OpenAxeOk>
+  setInputChannel(args: { mode: string }): Promise<OpenAxeOk>
+  /** Route the rig's stereo output onto physical device output channels (desktop only). */
+  setOutputChannel(args: { mode: string }): Promise<OpenAxeOk>
 
   secureDelete(args: { key: string }): Promise<OpenAxeOk>
 
@@ -538,8 +540,11 @@ class NativeBridge implements OpenAxeBridge {
   secureLoad(args: { key: string }) {
     return this.call<OpenAxeOk & { value: string | null }>('secureLoad', args)
   }
-  setInputChannel(args: { mode: 'stereo' | 'l' | 'r' | 'sum' }) {
+  setInputChannel(args: { mode: string }) {
     return this.call<OpenAxeOk>('setInputChannel', args)
+  }
+  setOutputChannel(args: { mode: string }) {
+    return this.call<OpenAxeOk>('setOutputChannel', args)
   }
   secureDelete(args: { key: string }) {
     return this.call<OpenAxeOk>('secureDelete', args)

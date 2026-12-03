@@ -86,6 +86,8 @@ const EXPECTED_ABSENT = {
   plugin: {
     capture:
       'desktop-only: hardware duplex re-amping and optional local nam CLI bridge; DAW owns I/O in plugins',
+    setOutputChannel:
+      'desktop-only: selects physical device output channels; DAW owns output bus routing in plugins',
   },
 }
 

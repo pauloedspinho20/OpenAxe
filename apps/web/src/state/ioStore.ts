@@ -14,16 +14,18 @@
  */
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import type { InputChannelMode, OutputChannelMode } from './channelRouting'
+
+export type { InputChannelMode, OutputChannelMode }
 
 export type LatencyHint = 'interactive' | 'balanced' | 'playback'
-
-/** How input channels are routed before hitting the rig. */
-export type InputChannelMode = 'l' | 'r' | 'stereo' | 'sum'
 
 export interface IODevice {
   deviceId: string
   label: string
   groupId: string
+  inputChannels?: number
+  outputChannels?: number
 }
 
 export interface IOState {
@@ -31,8 +33,12 @@ export interface IOState {
   outputDeviceId: string
   inputGain: number
   inputChannel: InputChannelMode
+  outputChannel: OutputChannelMode
   latencyHint: LatencyHint
   micError: string | null
+  /** Ephemeral (not persisted) — detected physical channel counts for the active I/O. */
+  maxInputChannels: number
+  maxOutputChannels: number
   /** Ephemeral (not persisted) — populated by useAudioIO on mount and on devicechange. */
   inputDevices: IODevice[]
   outputDevices: IODevice[]
@@ -43,6 +49,8 @@ export interface IOActions {
   setOutputDevice: (id: string) => void
   setInputGain: (gain: number) => void
   setInputChannel: (mode: InputChannelMode) => void
+  setOutputChannel: (mode: OutputChannelMode) => void
+  setChannelCounts: (inputChannels: number, outputChannels: number) => void
   setLatencyHint: (hint: LatencyHint) => void
   setMicError: (error: string | null) => void
   /** Populate the device lists from a MediaDevices.enumerateDevices() result. */
@@ -56,8 +64,11 @@ const IDLE: IOState = {
   outputDeviceId: '',
   inputGain: 1,
   inputChannel: 'l',
+  outputChannel: 'stereo',
   latencyHint: 'interactive',
   micError: null,
+  maxInputChannels: 2,
+  maxOutputChannels: 2,
   inputDevices: [],
   outputDevices: [],
 }
@@ -72,6 +83,15 @@ export const useIOStore = create<IOStore>()(
       setInputGain: (inputGain) =>
         set((state) => (Object.is(state.inputGain, inputGain) ? state : { inputGain })),
       setInputChannel: (inputChannel) => set({ inputChannel }),
+      setOutputChannel: (outputChannel) => set({ outputChannel }),
+      setChannelCounts: (inputChannels, outputChannels) =>
+        set((state) => {
+          const nextIn = Math.max(1, Math.floor(inputChannels || 2))
+          const nextOut = Math.max(1, Math.floor(outputChannels || 2))
+          return state.maxInputChannels === nextIn && state.maxOutputChannels === nextOut
+            ? state
+            : { maxInputChannels: nextIn, maxOutputChannels: nextOut }
+        }),
       setLatencyHint: (latencyHint) => set({ latencyHint }),
       setMicError: (micError) => set({ micError }),
       setDeviceLists: (inputDevices, outputDevices) => set({ inputDevices, outputDevices }),
@@ -83,6 +103,7 @@ export const useIOStore = create<IOStore>()(
         outputDeviceId: state.outputDeviceId,
         inputGain: state.inputGain,
         inputChannel: state.inputChannel,
+        outputChannel: state.outputChannel,
         latencyHint: state.latencyHint,
       }),
     },

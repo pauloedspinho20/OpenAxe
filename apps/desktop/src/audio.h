@@ -92,9 +92,17 @@ struct AudioDeviceInfo {
 // duplicates to both of its internal channels - centered stereo out.
 enum class InputChannelMode { kStereo = 0, kLeft = 1, kRight = 2, kSum = 3 };
 
-// Maps the UI's ioStore strings ('stereo' | 'l' | 'r' | 'sum') to a mode. An
-// unknown name degrades to kStereo: passthrough is the safe answer when the
-// two sides ever disagree about which modes exist.
+// Output channel routing across physical device channels:
+//   kStereo — route stereo rig (L, R) onto output_channel_l / output_channel_r.
+//   kMono   — sum stereo rig to mono onto output_channel_l (other channels muted).
+//   kSum    — sum stereo rig to mono onto both output_channel_l and output_channel_r.
+enum class OutputChannelMode { kStereo = 0, kMono = 1, kSum = 2 };
+
+// Maps the UI's ioStore strings ('stereo' | 'l' | 'r' | 'sum' | 'chN' | 'pairA-B') to a mode.
+// Legacy capture send codes (0=Out 1, 1=Out 2, 2=Out 1+2, 3=Out 3, 4=Out 4,
+// 5=Out 3+4) -> output channel bitmask. Returns 0 for an unknown code.
+uint32_t CaptureSendMaskFromLegacy(int code);
+
 InputChannelMode InputChannelModeFromName(const std::string& name);
 
 // The audio callback state + handler. A free function + plain struct so the
@@ -127,21 +135,30 @@ struct RtCallbackState {
   // is actually handing it. Cleared only by the next successful Open().
   std::atomic<bool> stream_error{false};
 
+  // Maximum physical channels deinterleaved per direction by AudioIO.
+  static constexpr int kMaxIoChannels = 16;
+
   // Actual channel counts of the open stream, set by AudioIO::Open before the
-  // stream starts. The callback reads exactly these many channel pointers (a
-  // mono input, e.g. a built-in mic, is 1 - reading a second pointer would be
-  // out of bounds).
+  // stream starts.
   int input_channels = 2;
   int output_channels = 2;
 
   // Input channel routing (the web UI's ioStore.inputChannel, default 'l').
-  // The callback reduces the live input to the selected mono source before
-  // the graph (see RtProcessCallback), so a guitar on channel 1 of a stereo
-  // interface comes out centered rather than left-only.
-  //
-  // Atomic because the UI thread writes it while the audio thread reads it;
-  // the callback never takes a lock for it - a lone relaxed load per block.
+  // Supports 'l', 'r', 'stereo', 'sum', plus arbitrary 'chN' / 'pairA-B' on
+  // multi-channel interfaces via atomic channel indices.
   std::atomic<int> input_channel_mode{static_cast<int>(InputChannelMode::kLeft)};
+  std::atomic<int> input_channel_l{0};
+  std::atomic<int> input_channel_r{1};
+
+  // Output channel routing (the web UI's ioStore.outputChannel, default 'stereo').
+  // Allows sending the stereo rig to specific output channels (e.g. Ch 3+4 or mono Ch 3).
+  std::atomic<int> output_channel_mode{static_cast<int>(OutputChannelMode::kStereo)};
+  std::atomic<int> output_channel_l{0};
+  std::atomic<int> output_channel_r{1};
+
+  // Scratch buffers used when output channel routing remaps the stereo rig
+  // onto higher channels or mono outputs without mutating driver buffers.
+  std::array<std::vector<float>, 2> out_scratch;
 
   // Input TRIM (the web UI's ioStore.inputGain), 1 = unity. The web engine
   // applies this with a GainNode between the input source and the rig; the
@@ -193,8 +210,11 @@ struct RtCallbackState {
   std::vector<float> capture_recorded;
   std::atomic<size_t> capture_pos{0};
   std::atomic<size_t> capture_total_frames{0};
-  std::atomic<int> capture_send_channel{0};    // 0 = L, 1 = R, 2 = Both
-  std::atomic<int> capture_return_channel{0};  // 0 = L, 1 = R
+  // Bitmask of 0-based output channels that receive the reference signal
+  // (bit 0 = Out 1, bit 1 = Out 2, ... up to kMaxIoChannels).
+  std::atomic<uint32_t> capture_send_mask{0x1};
+  // 0-based input channel recorded as the return.
+  std::atomic<int> capture_return_channel{0};
   std::atomic<float> capture_send_gain{1.0f};
   std::atomic<float> capture_live_peak{0.0f};
   std::atomic<uint32_t> capture_clip_count{0};
@@ -295,6 +315,11 @@ class AudioIO {
   // The active routing as an ioStore string, for diagnostics.
   std::string InputChannelModeName() const;
 
+  // Output channel routing: which of the device's output channels receive the
+  // rig output ('stereo' | 'l' | 'r' | 'sum' | 'chN' | 'pairA-B').
+  void SetOutputChannelMode(const std::string& mode);
+  std::string OutputChannelModeName() const;
+
   // DI audition (issue #273): replaces live input with a looping buffer
   // when active, still through input_gain and the graph.
   void SetDIBuffer(const std::vector<float>& samples);
@@ -312,7 +337,9 @@ class AudioIO {
     uint32_t clip_count = 0;
     double sample_rate = 48000.0;
   };
-  bool StartHardwareCapture(const std::vector<float>& reference, int send_channel,
+  // `send_mask`: bitmask of output channels to drive; `return_channel`: input
+  // channel to record. Both are validated against the open stream.
+  bool StartHardwareCapture(const std::vector<float>& reference, uint32_t send_mask,
                             int return_channel, float send_gain);
   void StopHardwareCapture();
   HardwareCaptureStatus GetHardwareCaptureStatus() const;
@@ -420,8 +447,8 @@ class AudioIO {
   // thread so the data callback never allocates; the callback processes in
   // chunks if a backend ever hands it more frames than the scratch holds.
   mutable std::unique_ptr<struct ma_device> device_;
-  mutable std::vector<float> ma_in_[2];
-  mutable std::vector<float> ma_out_[2];
+  mutable std::array<std::vector<float>, RtCallbackState::kMaxIoChannels> ma_in_;
+  mutable std::array<std::vector<float>, RtCallbackState::kMaxIoChannels> ma_out_;
 
   unsigned int input_device_id_ = 0;
   unsigned int output_device_id_ = 0;

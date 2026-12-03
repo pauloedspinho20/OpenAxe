@@ -147,20 +147,147 @@ InputChannelMode InputChannelModeFromName(const std::string& name) {
   if (name == "l") return InputChannelMode::kLeft;
   if (name == "r") return InputChannelMode::kRight;
   if (name == "sum") return InputChannelMode::kSum;
+  if (name.rfind("ch", 0) == 0 && name.size() > 2) return InputChannelMode::kLeft;
   return InputChannelMode::kStereo;
 }
 
 namespace {
-const char* InputChannelModeToName(InputChannelMode mode) {
+bool ParseChannelNumber(const char* p, size_t len, int* out_zero_based) {
+  if (len == 0) return false;
+  int val = 0;
+  for (size_t i = 0; i < len; ++i) {
+    if (p[i] < '0' || p[i] > '9') return false;
+    val = val * 10 + (p[i] - '0');
+    if (val > RtCallbackState::kMaxIoChannels) return false;
+  }
+  if (val < 1 || val > RtCallbackState::kMaxIoChannels) return false;
+  *out_zero_based = val - 1;
+  return true;
+}
+
+void ParseInputChannelRoute(const std::string& name, InputChannelMode* mode_out, int* ch_l,
+                            int* ch_r) {
+  *ch_l = 0;
+  *ch_r = 1;
+  if (name == "l") {
+    *mode_out = InputChannelMode::kLeft;
+    return;
+  }
+  if (name == "r") {
+    *mode_out = InputChannelMode::kRight;
+    *ch_l = 1;
+    return;
+  }
+  if (name == "sum") {
+    *mode_out = InputChannelMode::kSum;
+    return;
+  }
+  if (name == "stereo") {
+    *mode_out = InputChannelMode::kStereo;
+    return;
+  }
+  if (name.rfind("ch", 0) == 0 && name.size() > 2) {
+    int ch = 0;
+    if (ParseChannelNumber(name.c_str() + 2, name.size() - 2, &ch)) {
+      *mode_out = (ch == 1) ? InputChannelMode::kRight : InputChannelMode::kLeft;
+      *ch_l = ch;
+      return;
+    }
+  }
+  if (name.rfind("pair", 0) == 0 && name.size() > 4) {
+    const size_t dash = name.find('-', 4);
+    if (dash != std::string::npos) {
+      int a = 0;
+      int b = 0;
+      if (ParseChannelNumber(name.c_str() + 4, dash - 4, &a) &&
+          ParseChannelNumber(name.c_str() + dash + 1, name.size() - (dash + 1), &b)) {
+        *mode_out = InputChannelMode::kStereo;
+        *ch_l = a;
+        *ch_r = b;
+        return;
+      }
+    }
+  }
+  *mode_out = InputChannelMode::kStereo;
+}
+
+void ParseOutputChannelRoute(const std::string& name, OutputChannelMode* mode_out, int* ch_l,
+                             int* ch_r) {
+  *ch_l = 0;
+  *ch_r = 1;
+  if (name == "l") {
+    *mode_out = OutputChannelMode::kMono;
+    *ch_l = 0;
+    return;
+  }
+  if (name == "r") {
+    *mode_out = OutputChannelMode::kMono;
+    *ch_l = 1;
+    return;
+  }
+  if (name == "sum") {
+    *mode_out = OutputChannelMode::kSum;
+    return;
+  }
+  if (name == "stereo") {
+    *mode_out = OutputChannelMode::kStereo;
+    return;
+  }
+  if (name.rfind("ch", 0) == 0 && name.size() > 2) {
+    int ch = 0;
+    if (ParseChannelNumber(name.c_str() + 2, name.size() - 2, &ch)) {
+      *mode_out = OutputChannelMode::kMono;
+      *ch_l = ch;
+      return;
+    }
+  }
+  if (name.rfind("pair", 0) == 0 && name.size() > 4) {
+    const size_t dash = name.find('-', 4);
+    if (dash != std::string::npos) {
+      int a = 0;
+      int b = 0;
+      if (ParseChannelNumber(name.c_str() + 4, dash - 4, &a) &&
+          ParseChannelNumber(name.c_str() + dash + 1, name.size() - (dash + 1), &b)) {
+        *mode_out = OutputChannelMode::kStereo;
+        *ch_l = a;
+        *ch_r = b;
+        return;
+      }
+    }
+  }
+  *mode_out = OutputChannelMode::kStereo;
+}
+
+std::string FormatInputChannelRoute(InputChannelMode mode, int ch_l, int ch_r) {
   switch (mode) {
     case InputChannelMode::kLeft:
-      return "l";
+      return ch_l >= 2 ? ("ch" + std::to_string(ch_l + 1)) : "l";
     case InputChannelMode::kRight:
       return "r";
     case InputChannelMode::kSum:
       return "sum";
     case InputChannelMode::kStereo:
     default:
+      if (ch_l != 0 || ch_r != 1) {
+        return "pair" + std::to_string(ch_l + 1) + "-" + std::to_string(ch_r + 1);
+      }
+      return "stereo";
+  }
+}
+
+std::string FormatOutputChannelRoute(OutputChannelMode mode, int ch_l, int ch_r) {
+  switch (mode) {
+    case OutputChannelMode::kMono:
+      if (ch_l == 0) return "l";
+      if (ch_l == 1) return "r";
+      return "ch" + std::to_string(ch_l + 1);
+    case OutputChannelMode::kSum:
+      return "sum";
+    case OutputChannelMode::kStereo:
+    default:
+      if (ch_l != 0 || ch_r != 1) {
+        return "pair" + std::to_string(ch_l + 1) + "-" + std::to_string(ch_r + 1);
+      }
       return "stereo";
   }
 }
@@ -212,24 +339,23 @@ int RtProcessCallback(void* output_buffer, void* input_buffer, unsigned int n_fr
   if (state->stream_error.load(std::memory_order_acquire)) return 0;
 
   // Buffers are arrays of `input_channels`/`output_channels` deinterleaved
-  // pointers. Read exactly that many - a mono input (built-in mic) is a
-  // 1-element array, so a second read would be out of bounds.
-  const int in_ch = state->input_channels;
-  const int out_ch = state->output_channels;
-  const float* in_l = nullptr;
-  const float* in_r = nullptr;
-  float* out_l = nullptr;
-  float* out_r = nullptr;
+  // pointers, up to RtCallbackState::kMaxIoChannels.
+  const int in_ch = std::clamp(state->input_channels, 0, RtCallbackState::kMaxIoChannels);
+  const int out_ch = std::clamp(state->output_channels, 0, RtCallbackState::kMaxIoChannels);
+  const float* in_all[RtCallbackState::kMaxIoChannels]{};
+  float* out_all[RtCallbackState::kMaxIoChannels]{};
   if (input_buffer && in_ch >= 1) {
     auto** in = static_cast<float**>(input_buffer);
-    in_l = in[0];
-    if (in_ch >= 2) in_r = in[1];
+    for (int c = 0; c < in_ch; ++c) in_all[c] = in[c];
   }
   if (output_buffer && out_ch >= 1) {
     auto** out = static_cast<float**>(output_buffer);
-    out_l = out[0];
-    if (out_ch >= 2) out_r = out[1];
+    for (int c = 0; c < out_ch; ++c) out_all[c] = out[c];
   }
+  const float* in_l = in_all[0];
+  const float* in_r = in_ch >= 2 ? in_all[1] : nullptr;
+  float* out_l = out_all[0];
+  float* out_r = out_ch >= 2 ? out_all[1] : nullptr;
   const float* in_ptrs[2] = {in_l, in_r};
   float* out_ptrs[2] = {out_l, out_r};
 
@@ -237,15 +363,17 @@ int RtProcessCallback(void* output_buffer, void* input_buffer, unsigned int n_fr
   // feedback loops, sends the reference sweep on the chosen output channel(s),
   // and records the raw return channel sample-locked in the same callback.
   if (state->capture_active.load(std::memory_order_acquire)) {
-    if (out_l) std::memset(out_l, 0, static_cast<size_t>(n_frames) * sizeof(float));
-    if (out_r) std::memset(out_r, 0, static_cast<size_t>(n_frames) * sizeof(float));
+    for (int c = 0; c < out_ch; ++c) {
+      if (out_all[c]) std::memset(out_all[c], 0, static_cast<size_t>(n_frames) * sizeof(float));
+    }
 
     const size_t pos = state->capture_pos.load(std::memory_order_relaxed);
     const size_t total = state->capture_total_frames.load(std::memory_order_relaxed);
-    const int send_ch = state->capture_send_channel.load(std::memory_order_relaxed);
+    const uint32_t send_mask = state->capture_send_mask.load(std::memory_order_relaxed);
     const int ret_ch = state->capture_return_channel.load(std::memory_order_relaxed);
     const float send_gain = state->capture_send_gain.load(std::memory_order_relaxed);
-    const float* ret_src = (ret_ch == 1 && in_r) ? in_r : in_l;
+    const float* ret_src =
+        (ret_ch >= 0 && ret_ch < in_ch && in_all[ret_ch]) ? in_all[ret_ch] : in_l;
 
     const size_t avail = pos < total ? total - pos : 0;
     const size_t n = std::min(static_cast<size_t>(n_frames), avail);
@@ -254,8 +382,9 @@ int RtProcessCallback(void* output_buffer, void* input_buffer, unsigned int n_fr
 
     for (size_t i = 0; i < n; ++i) {
       const float send_s = state->capture_send[pos + i] * send_gain;
-      if (out_l && (send_ch == 0 || send_ch == 2)) out_l[i] = send_s;
-      if (out_r && (send_ch == 1 || send_ch == 2)) out_r[i] = send_s;
+      for (int c = 0; c < out_ch; ++c) {
+        if (((send_mask >> c) & 1u) && out_all[c]) out_all[c][i] = send_s;
+      }
       const float rec_s = ret_src ? ret_src[i] : 0.0f;
       state->capture_recorded[pos + i] = rec_s;
       const float abs_s = rec_s < 0.0f ? -rec_s : rec_s;
@@ -272,51 +401,59 @@ int RtProcessCallback(void* output_buffer, void* input_buffer, unsigned int n_fr
       state->capture_done.store(true, std::memory_order_release);
     }
 
-    const float* raw_tap[2] = {in_l, in_r ? in_r : in_l};
+    const float* raw_tap[2] = {ret_src ? ret_src : in_l, in_r ? in_r : in_l};
     CaptureTap(*state, raw_tap, out_ptrs, n_frames);
     return 0;
   }
 
-  // Input channel routing (the web UI's ioStore.inputChannel, default Ch 1):
-  // a guitar is one cable on a stereo pair, so reduce the live input to the
-  // selected mono source here rather than running the rig on a half-silent
-  // pair. The graph then runs with input_channels == 1, which the core
-  // duplicates to both internal channels - centered stereo out, exactly like
-  // the web's mono router node and the VST3's RouteInput. kStereo keeps the
-  // old untouched passthrough. Skipped for DI audition (already a mono
-  // buffer, handled below) and when the scratch isn't sized for this block -
-  // that falls back to passthrough rather than allocating on this thread.
-  int eff_in_ch = in_ch;
+  // Input channel routing (supports 'l', 'r', 'stereo', 'sum', 'chN', 'pairA-B').
+  int eff_in_ch = std::min(in_ch, 2);
   if (!state->di_playing.load(std::memory_order_relaxed) && in_l && in_ch >= 2) {
     const auto mode = static_cast<InputChannelMode>(
         state->input_channel_mode.load(std::memory_order_relaxed));
+    const int req_l = state->input_channel_l.load(std::memory_order_relaxed);
+    const int req_r = state->input_channel_r.load(std::memory_order_relaxed);
+    const int ch_l = (req_l >= 0 && req_l < in_ch) ? req_l : 0;
+    const int ch_r = (req_r >= 0 && req_r < in_ch) ? req_r : 1;
+
     if (mode != InputChannelMode::kStereo && state->in_scratch[0].size() >= n_frames) {
       float* mono = state->in_scratch[0].data();
       switch (mode) {
-        case InputChannelMode::kRight:
-          if (in_r) {
-            for (unsigned int i = 0; i < n_frames; ++i) mono[i] = in_r[i];
+        case InputChannelMode::kRight: {
+          const float* src = (in_ch >= 2 && in_all[1]) ? in_all[1] : nullptr;
+          if (src) {
+            for (unsigned int i = 0; i < n_frames; ++i) mono[i] = src[i];
           } else {
             for (unsigned int i = 0; i < n_frames; ++i) mono[i] = 0.0f;
           }
           break;
-        case InputChannelMode::kSum:
-          // Average, not add: summing two correlated sources gains +6dB into
-          // clipping, and both the web's mono down-mix and the plugin's
-          // RouteInput halve here too.
-          for (unsigned int i = 0; i < n_frames; ++i)
-            mono[i] = (in_l[i] + (in_r ? in_r[i] : 0.0f)) * 0.5f;
+        }
+        case InputChannelMode::kSum: {
+          const float* src_l = in_all[ch_l];
+          const float* src_r = in_all[ch_r];
+          for (unsigned int i = 0; i < n_frames; ++i) {
+            mono[i] = ((src_l ? src_l[i] : 0.0f) + (src_r ? src_r[i] : 0.0f)) * 0.5f;
+          }
           break;
+        }
         case InputChannelMode::kLeft:
-        default:
-          for (unsigned int i = 0; i < n_frames; ++i) mono[i] = in_l[i];
+        default: {
+          const float* src = in_all[ch_l] ? in_all[ch_l] : in_l;
+          for (unsigned int i = 0; i < n_frames; ++i) mono[i] = src[i];
           break;
+        }
       }
       in_ptrs[0] = mono;
       in_ptrs[1] = nullptr;
       in_l = mono;
       in_r = nullptr;
       eff_in_ch = 1;
+    } else if (mode == InputChannelMode::kStereo && (ch_l != 0 || ch_r != 1)) {
+      in_ptrs[0] = in_all[ch_l];
+      in_ptrs[1] = in_all[ch_r];
+      in_l = in_ptrs[0];
+      in_r = in_ptrs[1];
+      eff_in_ch = in_r ? 2 : 1;
     }
   }
 
@@ -385,32 +522,85 @@ int RtProcessCallback(void* output_buffer, void* input_buffer, unsigned int n_fr
   // control thread that this callback observed the pause.
   if (state->suspend.load(std::memory_order_acquire)) {
     state->suspended_callbacks.fetch_add(1, std::memory_order_release);
-    if (out_l) std::memset(out_l, 0, static_cast<size_t>(n_frames) * sizeof(float));
-    if (out_r) std::memset(out_r, 0, static_cast<size_t>(n_frames) * sizeof(float));
+    for (int c = 0; c < out_ch; ++c) {
+      if (out_all[c]) std::memset(out_all[c], 0, static_cast<size_t>(n_frames) * sizeof(float));
+    }
     CaptureTap(*state, tap_in, out_ptrs, n_frames);
     return 0;
   }
 
+  const auto out_mode = static_cast<OutputChannelMode>(
+      state->output_channel_mode.load(std::memory_order_relaxed));
+  const int req_out_l = state->output_channel_l.load(std::memory_order_relaxed);
+  const int req_out_r = state->output_channel_r.load(std::memory_order_relaxed);
+  const bool use_routed_output =
+      !(out_mode == OutputChannelMode::kStereo && req_out_l == 0 && req_out_r == 1 &&
+        out_ch <= 2) &&
+      state->out_scratch[0].size() >= n_frames && state->out_scratch[1].size() >= n_frames;
+
+  float* rig_out_ptrs[2] = {out_ptrs[0], out_ptrs[1]};
+  int rig_out_ch = std::min(out_ch, 2);
+  if (use_routed_output) {
+    rig_out_ptrs[0] = state->out_scratch[0].data();
+    rig_out_ptrs[1] = state->out_scratch[1].data();
+    rig_out_ch = 2;
+  }
+
   if (state->graph_ready.load(std::memory_order_acquire) && state->graph && n_frames > 0 &&
-      out_l) {
+      rig_out_ptrs[0]) {
     if (in_l) {
-      openaxe_process(state->graph, in_ptrs, eff_in_ch, out_ptrs, out_ch,
+      openaxe_process(state->graph, in_ptrs, eff_in_ch, rig_out_ptrs, rig_out_ch,
                          static_cast<int32_t>(n_frames));
     } else {
       // Output-only stream: feed silence into the graph.
-      openaxe_process(state->graph, nullptr, 0, out_ptrs, out_ch,
+      openaxe_process(state->graph, nullptr, 0, rig_out_ptrs, rig_out_ch,
                          static_cast<int32_t>(n_frames));
     }
     // Backing track (issue #205): added after the rig, before the output tap
     // so the output meters see what the user hears.
     if (state->player) {
-      openaxe_player_render(state->player, out_ptrs, out_ch, static_cast<int32_t>(n_frames));
+      openaxe_player_render(state->player, rig_out_ptrs, rig_out_ch,
+                            static_cast<int32_t>(n_frames));
     }
-  } else if (out_l) {
-    std::memset(out_l, 0, static_cast<size_t>(n_frames) * sizeof(float));
-    if (out_r) std::memset(out_r, 0, static_cast<size_t>(n_frames) * sizeof(float));
+  } else {
+    if (rig_out_ptrs[0])
+      std::memset(rig_out_ptrs[0], 0, static_cast<size_t>(n_frames) * sizeof(float));
+    if (rig_out_ptrs[1])
+      std::memset(rig_out_ptrs[1], 0, static_cast<size_t>(n_frames) * sizeof(float));
   }
-  CaptureTap(*state, tap_in, out_ptrs, n_frames);
+
+  if (use_routed_output) {
+    for (int c = 0; c < out_ch; ++c) {
+      if (out_all[c]) std::memset(out_all[c], 0, static_cast<size_t>(n_frames) * sizeof(float));
+    }
+    const int dst_l = (req_out_l >= 0 && req_out_l < out_ch) ? req_out_l : 0;
+    const int dst_r =
+        (req_out_r >= 0 && req_out_r < out_ch) ? req_out_r : (out_ch >= 2 ? 1 : 0);
+    if (out_mode == OutputChannelMode::kStereo) {
+      if (out_all[dst_l]) {
+        std::memcpy(out_all[dst_l], rig_out_ptrs[0], static_cast<size_t>(n_frames) * sizeof(float));
+      }
+      if (out_ch >= 2 && dst_r != dst_l && out_all[dst_r] && rig_out_ptrs[1]) {
+        std::memcpy(out_all[dst_r], rig_out_ptrs[1], static_cast<size_t>(n_frames) * sizeof(float));
+      }
+    } else {
+      for (unsigned int i = 0; i < n_frames; ++i) {
+        const float mono =
+            (rig_out_ptrs[0][i] + (rig_out_ptrs[1] ? rig_out_ptrs[1][i] : rig_out_ptrs[0][i])) *
+            0.5f;
+        if (out_all[dst_l]) out_all[dst_l][i] = mono;
+        if (out_mode == OutputChannelMode::kSum && dst_r != dst_l && out_all[dst_r]) {
+          out_all[dst_r][i] = mono;
+        }
+      }
+    }
+  } else {
+    for (int c = 2; c < out_ch; ++c) {
+      if (out_all[c]) std::memset(out_all[c], 0, static_cast<size_t>(n_frames) * sizeof(float));
+    }
+  }
+
+  CaptureTap(*state, tap_in, rig_out_ptrs, n_frames);
   return 0;
 }
 
@@ -425,8 +615,8 @@ void AudioIO::DataCallback(struct ma_device* p_device, void* p_output, const voi
   auto* self = static_cast<AudioIO*>(p_device->pUserData);
   if (!self) return;
   RtCallbackState& state = self->state_;
-  const int in_ch = state.input_channels;
-  const int out_ch = state.output_channels;
+  const int in_ch = std::clamp(state.input_channels, 0, RtCallbackState::kMaxIoChannels);
+  const int out_ch = std::clamp(state.output_channels, 0, RtCallbackState::kMaxIoChannels);
   const float* in_interleaved = static_cast<const float*>(p_input);
   float* out_interleaved = static_cast<float*>(p_output);
 
@@ -475,34 +665,40 @@ void AudioIO::DataCallback(struct ma_device* p_device, void* p_output, const voi
       continue;
     }
 
-    const float* chunk_in[2] = {nullptr, nullptr};
-    float* chunk_out[2] = {nullptr, nullptr};
+    const float* chunk_in[RtCallbackState::kMaxIoChannels]{};
+    float* chunk_out[RtCallbackState::kMaxIoChannels]{};
     if (in_interleaved && in_ch >= 1) {
-      for (unsigned int i = 0; i < n; ++i) {
-        self->ma_in_[0][i] = in_interleaved[(static_cast<size_t>(done) + i) * in_ch + 0];
-      }
-      chunk_in[0] = self->ma_in_[0].data();
-      if (in_ch >= 2) {
+      // Only de-interleave channels something reads this block: the first two
+      // (default routing), the routed L/R sources and the capture return.
+      uint32_t needed = 0x3u;
+      const int rl = state.input_channel_l.load(std::memory_order_relaxed);
+      const int rr = state.input_channel_r.load(std::memory_order_relaxed);
+      const int rc = state.capture_return_channel.load(std::memory_order_relaxed);
+      if (rl >= 0 && rl < 32) needed |= 1u << rl;
+      if (rr >= 0 && rr < 32) needed |= 1u << rr;
+      if (rc >= 0 && rc < 32) needed |= 1u << rc;
+      for (int c = 0; c < in_ch; ++c) {
+        if (!((needed >> c) & 1u)) continue;
         for (unsigned int i = 0; i < n; ++i) {
-          self->ma_in_[1][i] = in_interleaved[(static_cast<size_t>(done) + i) * in_ch + 1];
+          self->ma_in_[c][i] = in_interleaved[(static_cast<size_t>(done) + i) * in_ch + c];
         }
-        chunk_in[1] = self->ma_in_[1].data();
+        chunk_in[c] = self->ma_in_[c].data();
       }
     }
     if (out_ch >= 1) {
-      chunk_out[0] = self->ma_out_[0].data();
-      if (out_ch >= 2) chunk_out[1] = self->ma_out_[1].data();
+      for (int c = 0; c < out_ch; ++c) {
+        chunk_out[c] = self->ma_out_[c].data();
+      }
     }
 
-    float* in_ptrs[2] = {const_cast<float*>(chunk_in[0]), const_cast<float*>(chunk_in[1])};
-    float* out_ptrs[2] = {chunk_out[0], chunk_out[1]};
-    RtProcessCallback(out_ptrs, in_ptrs, n, &state);
+    float* in_ptrs[RtCallbackState::kMaxIoChannels]{};
+    for (int c = 0; c < in_ch; ++c) in_ptrs[c] = const_cast<float*>(chunk_in[c]);
+    RtProcessCallback(chunk_out, in_ptrs, n, &state);
 
     if (out_interleaved && out_ch >= 1) {
       for (unsigned int i = 0; i < n; ++i) {
-        out_interleaved[(static_cast<size_t>(done) + i) * out_ch + 0] = chunk_out[0][i];
-        if (out_ch >= 2) {
-          out_interleaved[(static_cast<size_t>(done) + i) * out_ch + 1] = chunk_out[1][i];
+        for (int c = 0; c < out_ch; ++c) {
+          out_interleaved[(static_cast<size_t>(done) + i) * out_ch + c] = chunk_out[c][i];
         }
       }
     }
@@ -680,11 +876,11 @@ std::vector<AudioDeviceInfo> AudioIO::ListDevices() const {
     }
     if (is_input) {
       it->second.is_input = true;
-      const int ch = std::min(2, MaxChannelsOf(info));
+      const int ch = std::min(RtCallbackState::kMaxIoChannels, MaxChannelsOf(info));
       it->second.input_channels = std::max(it->second.input_channels, ch);
     } else {
       it->second.is_output = true;
-      const int ch = std::min(2, MaxChannelsOf(info));
+      const int ch = std::min(RtCallbackState::kMaxIoChannels, MaxChannelsOf(info));
       it->second.output_channels = std::max(it->second.output_channels, ch);
     }
     if (info.isDefault) it->second.is_default = true;
@@ -786,24 +982,17 @@ bool AudioIO::Open(unsigned int input_device, unsigned int output_device, double
   ma_device_id in_id = in_info->id;
   ma_device_id out_id = out_info->id;
 
-  // Clamp channels to what the device actually provides: a mono built-in mic
-  // has 1 input channel, stereo speakers have 2 output channels. Never
-  // exceed 2 (the rig is stereo internally).
-  const int in_ch = std::min(2, MaxChannelsOf(*in_info));
-  const int out_ch = std::min(2, MaxChannelsOf(*out_info));
+  // Open the full physical channel count (up to kMaxIoChannels) so users on
+  // multi-channel interfaces (e.g. FM3 USB Ch 1-4) can select arbitrary
+  // input/output channels or pairs. Falls back to stereo if multi-channel init
+  // is refused by an OS/driver quirk.
+  int in_ch = std::min(RtCallbackState::kMaxIoChannels, MaxChannelsOf(*in_info));
+  int out_ch = std::min(RtCallbackState::kMaxIoChannels, MaxChannelsOf(*out_info));
   if (in_ch <= 0 || out_ch <= 0) {
     last_error_ = "input/output device has no usable channels";
     return false;
   }
-  state_.input_channels = in_ch;
-  state_.output_channels = out_ch;
 
-  // Prefer a rate the device actually runs at: opening at an unsupported rate
-  // either fails outright or makes the OS resample around us, which costs
-  // both latency and fidelity for no benefit. When the two sides disagree the
-  // output side wins and miniaudio resamples the capture side in-app - even
-  // when the input can't run at the chosen rate at all, the output's rate is
-  // kept rather than failing the open.
   const double rate = FallbackRate(sample_rate, *out_info);
 
   // buffer_frames == 0 means "as small as this device allows" - opt-in,
@@ -811,37 +1000,51 @@ bool AudioIO::Open(unsigned int input_device, unsigned int output_device, double
   const unsigned int frames =
       (buffer_frames == kLowestLatencyBuffer) ? kMinPeriodFrames : buffer_frames;
 
-  ma_device_config config = ma_device_config_init(ma_device_type_duplex);
-  config.sampleRate = static_cast<ma_uint32>(rate);
-  config.periodSizeInFrames = frames;
-  config.periods = 3;
-  config.performanceProfile = ma_performance_profile_low_latency;
-  config.dataCallback = DataCallback;
-  // audio.h can't name ma_device_notification (anonymous typedef, no tag to
-  // forward-declare), so adapt with a captureless lambda of the exact
-  // miniaudio signature. Defined here inside a member function, it can reach
-  // the private NotificationCallback.
-  config.notificationCallback = [](const ma_device_notification* p) {
-    AudioIO::NotificationCallback(p);
+  auto try_init = [&](int try_in, int try_out, std::unique_ptr<ma_device>* out_dev,
+                      ma_result* out_res) -> bool {
+    ma_device_config config = ma_device_config_init(ma_device_type_duplex);
+    config.sampleRate = static_cast<ma_uint32>(rate);
+    config.periodSizeInFrames = frames;
+    config.periods = 3;
+    config.performanceProfile = ma_performance_profile_low_latency;
+    config.dataCallback = DataCallback;
+    config.notificationCallback = [](const ma_device_notification* p) {
+      AudioIO::NotificationCallback(p);
+    };
+    config.pUserData = this;
+    config.playback.format = ma_format_f32;
+    config.playback.channels = static_cast<ma_uint32>(try_out);
+    config.playback.shareMode = ma_share_mode_shared;
+    config.capture.format = ma_format_f32;
+    config.capture.channels = static_cast<ma_uint32>(try_in);
+    config.capture.shareMode = ma_share_mode_shared;
+    ma_device_id* p_in_id = (input_device == kDefaultDevice) ? nullptr : &in_id;
+    ma_device_id* p_out_id = (output_device == kDefaultDevice) ? nullptr : &out_id;
+    config.capture.pDeviceID = p_in_id;
+    config.playback.pDeviceID = p_out_id;
+    state_.input_channels = try_in;
+    state_.output_channels = try_out;
+    auto dev = std::make_unique<ma_device>();
+    const ma_result r = ma_device_init(context_.get(), &config, dev.get());
+    *out_res = r;
+    if (r == MA_SUCCESS) {
+      *out_dev = std::move(dev);
+      return true;
+    }
+    return false;
   };
-  config.pUserData = this;
-  config.playback.format = ma_format_f32;
-  config.playback.channels = static_cast<ma_uint32>(out_ch);
-  config.playback.shareMode = ma_share_mode_shared;
-  config.capture.format = ma_format_f32;
-  config.capture.channels = static_cast<ma_uint32>(in_ch);
-  config.capture.shareMode = ma_share_mode_shared;
-  // Default endpoints: NULL selects the platform default. Explicit endpoints
-  // use the enumerated IDs (copies above stay alive for the init call, which
-  // copies them into the device).
-  ma_device_id* p_in_id = (input_device == kDefaultDevice) ? nullptr : &in_id;
-  ma_device_id* p_out_id = (output_device == kDefaultDevice) ? nullptr : &out_id;
-  config.capture.pDeviceID = p_in_id;
-  config.playback.pDeviceID = p_out_id;
 
-  auto dev = std::make_unique<ma_device>();
-  const ma_result res = ma_device_init(context_.get(), &config, dev.get());
-  if (res != MA_SUCCESS) {
+  std::unique_ptr<ma_device> dev;
+  ma_result res = MA_ERROR;
+  if (!try_init(in_ch, out_ch, &dev, &res) && (in_ch > 2 || out_ch > 2)) {
+    const int fb_in = std::min(2, in_ch);
+    const int fb_out = std::min(2, out_ch);
+    if (try_init(fb_in, fb_out, &dev, &res)) {
+      in_ch = fb_in;
+      out_ch = fb_out;
+    }
+  }
+  if (!dev) {
     last_error_ = std::string("failed to open audio device: ") + ma_result_description(res);
     return false;
   }
@@ -854,8 +1057,12 @@ bool AudioIO::Open(unsigned int input_device, unsigned int output_device, double
   // Conversion scratch: sized here (non-audio thread) so the callback never
   // allocates. Generous headroom over the requested period.
   const unsigned int scratch = std::max(frames * 2u, kMaScratchCap);
-  for (auto& v : ma_in_) v.assign(scratch, 0.0f);
-  for (auto& v : ma_out_) v.assign(scratch, 0.0f);
+  for (int c = 0; c < RtCallbackState::kMaxIoChannels; ++c) {
+    if (c < in_ch) ma_in_[c].assign(scratch, 0.0f);
+    else ma_in_[c].clear();
+    if (c < out_ch) ma_out_[c].assign(scratch, 0.0f);
+    else ma_out_[c].clear();
+  }
   return true;
 }
 
@@ -889,6 +1096,7 @@ void AudioIO::SetGraph(OpenAxeGraph* graph, double sample_rate, unsigned int max
   // out left-heavy instead of centered).
   const unsigned int scratch = std::max(std::max(max_block_size, 1u) * 2, kMaScratchCap);
   for (auto& ch : state_.in_scratch) ch.assign(scratch, 0.0f);
+  for (auto& ch : state_.out_scratch) ch.assign(scratch, 0.0f);
   // openaxe_reset is documented not real-time safe - this must be called
   // from a non-audio thread before Start(). Rebuild the graph while the
   // stream is stopped (or before it starts), then publish the pointer via
@@ -911,15 +1119,37 @@ void AudioIO::SetInputGain(float gain) {
 float AudioIO::InputGain() const { return state_.input_gain.load(std::memory_order_relaxed); }
 
 void AudioIO::SetInputChannelMode(const std::string& mode) {
-  // Like the input gain above: a lone atomic the audio callback reads, so
-  // this is safe to call while the stream is running, no suspend needed.
-  state_.input_channel_mode.store(static_cast<int>(InputChannelModeFromName(mode)),
-                                  std::memory_order_relaxed);
+  InputChannelMode parsed = InputChannelMode::kStereo;
+  int ch_l = 0;
+  int ch_r = 1;
+  ParseInputChannelRoute(mode, &parsed, &ch_l, &ch_r);
+  state_.input_channel_l.store(ch_l, std::memory_order_relaxed);
+  state_.input_channel_r.store(ch_r, std::memory_order_relaxed);
+  state_.input_channel_mode.store(static_cast<int>(parsed), std::memory_order_relaxed);
 }
 
 std::string AudioIO::InputChannelModeName() const {
-  return InputChannelModeToName(static_cast<InputChannelMode>(
-      state_.input_channel_mode.load(std::memory_order_relaxed)));
+  return FormatInputChannelRoute(
+      static_cast<InputChannelMode>(state_.input_channel_mode.load(std::memory_order_relaxed)),
+      state_.input_channel_l.load(std::memory_order_relaxed),
+      state_.input_channel_r.load(std::memory_order_relaxed));
+}
+
+void AudioIO::SetOutputChannelMode(const std::string& mode) {
+  OutputChannelMode parsed = OutputChannelMode::kStereo;
+  int ch_l = 0;
+  int ch_r = 1;
+  ParseOutputChannelRoute(mode, &parsed, &ch_l, &ch_r);
+  state_.output_channel_l.store(ch_l, std::memory_order_relaxed);
+  state_.output_channel_r.store(ch_r, std::memory_order_relaxed);
+  state_.output_channel_mode.store(static_cast<int>(parsed), std::memory_order_relaxed);
+}
+
+std::string AudioIO::OutputChannelModeName() const {
+  return FormatOutputChannelRoute(
+      static_cast<OutputChannelMode>(state_.output_channel_mode.load(std::memory_order_relaxed)),
+      state_.output_channel_l.load(std::memory_order_relaxed),
+      state_.output_channel_r.load(std::memory_order_relaxed));
 }
 
 void AudioIO::SetDIBuffer(const std::vector<float>& samples) {
@@ -945,7 +1175,19 @@ bool AudioIO::IsDIPlaying() const {
   return state_.di_playing.load(std::memory_order_relaxed);
 }
 
-bool AudioIO::StartHardwareCapture(const std::vector<float>& reference, int send_channel,
+uint32_t CaptureSendMaskFromLegacy(int code) {
+  switch (code) {
+    case 0: return 0x1;
+    case 1: return 0x2;
+    case 2: return 0x3;
+    case 3: return 0x4;
+    case 4: return 0x8;
+    case 5: return 0xC;
+    default: return 0;
+  }
+}
+
+bool AudioIO::StartHardwareCapture(const std::vector<float>& reference, uint32_t send_mask,
                                    int return_channel, float send_gain) {
   std::lock_guard<std::mutex> lock(io_mutex_);
   last_error_.clear();
@@ -962,13 +1204,36 @@ bool AudioIO::StartHardwareCapture(const std::vector<float>& reference, int send
     return false;
   }
 
+  constexpr uint32_t kValidBits = (1u << RtCallbackState::kMaxIoChannels) - 1u;
+  if (send_mask == 0 || (send_mask & ~kValidBits) != 0) {
+    last_error_ = "invalid send channel";
+    return false;
+  }
+  if (return_channel < 0 || return_channel >= RtCallbackState::kMaxIoChannels) {
+    last_error_ = "invalid return channel";
+    return false;
+  }
+  int highest_send = 0;
+  for (int c = 0; c < RtCallbackState::kMaxIoChannels; ++c) {
+    if ((send_mask >> c) & 1u) highest_send = c;
+  }
+  if (highest_send >= state_.output_channels) {
+    last_error_ = "selected output device has only " + std::to_string(state_.output_channels) +
+                  " channel(s)";
+    return false;
+  }
+  if (return_channel >= state_.input_channels) {
+    last_error_ = "selected input device does not expose that return channel";
+    return false;
+  }
+
   state_.capture_done.store(false, std::memory_order_release);
   state_.capture_send = reference;
   state_.capture_recorded.assign(reference.size(), 0.0f);
   state_.capture_pos.store(0, std::memory_order_relaxed);
   state_.capture_total_frames.store(reference.size(), std::memory_order_relaxed);
-  state_.capture_send_channel.store(std::clamp(send_channel, 0, 2), std::memory_order_relaxed);
-  state_.capture_return_channel.store(std::clamp(return_channel, 0, 1), std::memory_order_relaxed);
+  state_.capture_send_mask.store(send_mask, std::memory_order_relaxed);
+  state_.capture_return_channel.store(return_channel, std::memory_order_relaxed);
   state_.capture_send_gain.store(std::clamp(send_gain, 0.0f, 1.0f), std::memory_order_relaxed);
   state_.capture_live_peak.store(0.0f, std::memory_order_relaxed);
   state_.capture_clip_count.store(0, std::memory_order_relaxed);

@@ -109,6 +109,9 @@ jobs:
       - name: Grid dimensions drift check
         run: node scripts/check-grid-dims.mjs
 
+      - name: Channel-mode drift check
+        run: node scripts/check-channel-modes.mjs
+
       - name: WASM exports drift check
         run: node scripts/check-wasm-exports.mjs
 

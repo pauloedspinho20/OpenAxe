@@ -430,3 +430,36 @@ float ComputeEsr(const float* target, const float* prediction, int32_t num_sampl
 }
 
 }  // namespace openaxe::dsp
+
+namespace openaxe::dsp {
+
+std::vector<float> GenerateProbeTone(double sample_rate, double duration_seconds) {
+  if (sample_rate <= 0.0 || duration_seconds <= 0.0) return {};
+  const size_t total = std::max<size_t>(
+      1, static_cast<size_t>(std::llround(sample_rate * duration_seconds)));
+  std::vector<float> buf(total, 0.0f);
+  const size_t lead = std::min(total, static_cast<size_t>(std::llround(sample_rate * 0.05)));
+  const size_t tail =
+      std::min(total - lead, static_cast<size_t>(std::llround(sample_rate * 0.2)));
+  const size_t active = total - lead - tail;
+  if (active <= 16) return buf;
+  constexpr double kTwoPi = 6.28318530717958647692;
+  float max_abs = 0.0f;
+  for (size_t i = 0; i < active; ++i) {
+    const double t = static_cast<double>(i) / sample_rate;
+    const double win =
+        0.5 * (1.0 - std::cos(kTwoPi * static_cast<double>(i) / static_cast<double>(active - 1)));
+    const float raw = static_cast<float>(
+        win * (0.45 * std::sin(kTwoPi * 220.0 * t) + 0.35 * std::sin(kTwoPi * 440.0 * t) +
+               0.20 * std::sin(kTwoPi * 880.0 * t)));
+    buf[lead + i] = raw;
+    max_abs = std::max(max_abs, std::fabs(raw));
+  }
+  if (max_abs > 1e-6f) {
+    const float scale = 0.9f / max_abs;
+    for (size_t i = lead; i < lead + active; ++i) buf[i] *= scale;
+  }
+  return buf;
+}
+
+}  // namespace openaxe::dsp
