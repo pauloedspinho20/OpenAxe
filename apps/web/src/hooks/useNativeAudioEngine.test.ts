@@ -38,6 +38,7 @@ describe('useNativeAudioEngine stereo analyser aliases', () => {
     vi.doMock('../native/openaxe', async (importOriginal) => ({
       ...(await importOriginal<typeof import('../native/openaxe')>()),
       getOpenAxe: () => bridge,
+      shellOwnsAudioDevice: () => true,
     }))
     const { useNativeAudioEngine } = await import('./useNativeAudioEngine')
     const utils = renderHook(() => useNativeAudioEngine())
@@ -64,10 +65,11 @@ describe('useNativeAudioEngine stereo analyser aliases', () => {
     }
   })
 
-  it('pushes the persisted input-channel mode to the native bridge', async () => {
+  it('pushes the persisted input-channel and output-channel modes to the native bridge', async () => {
     const { result, calls, unmount } = await renderReadyHook()
     try {
       await waitFor(() => expect(calls['setInputChannel']?.length ?? 0).toBeGreaterThan(0))
+      await waitFor(() => expect(calls['setOutputChannel']?.length ?? 0).toBeGreaterThan(0))
       expect(result.current.analyserL).not.toBeNull()
     } finally {
       unmount()

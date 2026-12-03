@@ -59,6 +59,12 @@ void ApplyCaptureAlignment(const float* input, int32_t input_len,
 std::vector<float> GenerateReferenceSweep(double sample_rate,
                                           double duration_seconds);
 
+// Short multi-tone (220/440/880 Hz) safety probe with 50 ms lead and 200 ms
+// tail silence, Hann-windowed and peak-normalised to 0.9. Unlike the sweep it
+// has no 1.2 s minimum, so a hardware-level check can stay under a second.
+// Single source of truth for desktop and web (via openaxe_capture_generate_probe).
+std::vector<float> GenerateProbeTone(double sample_rate, double duration_seconds);
+
 // Compute Error-to-Signal Ratio: sum((target - pred)^2) / (sum(target^2) + 1e-5).
 float ComputeEsr(const float* target, const float* prediction,
                  int32_t num_samples);

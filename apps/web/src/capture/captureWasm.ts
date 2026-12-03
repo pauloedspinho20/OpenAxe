@@ -3,6 +3,8 @@
  * and signal diagnostics (issue #503), with pure-TS fallbacks for headless tests.
  */
 
+import { generateProbeTone } from './hardwareCapture'
+
 export interface CaptureAnalysisResult {
   delaySamples: number
   endDelaySamples: number
@@ -32,6 +34,12 @@ interface CaptureWasmModule {
     outAnalysisPtr: number,
   ) => number
   _openaxe_capture_generate_reference: (
+    sampleRate: number,
+    durationSeconds: number,
+    outPtr: number,
+    maxSamples: number,
+  ) => number
+  _openaxe_capture_generate_probe: (
     sampleRate: number,
     durationSeconds: number,
     outPtr: number,
@@ -456,6 +464,28 @@ export async function generateReferenceSweep(
       ptr,
       needed,
     )
+    return new Float32Array(mod.HEAPF32.buffer, ptr, written).slice()
+  } finally {
+    mod._free(ptr)
+  }
+}
+
+/**
+ * Short hardware-check probe tone from the core (single source of truth with
+ * the desktop shell); falls back to the TS port when the WASM is unavailable
+ * or predates `openaxe_capture_generate_probe`.
+ */
+export async function generateProbeSignal(sampleRate = 48000, durationSeconds = 0.7) {
+  const mod = await ensureCaptureWasm()
+  if (!mod || typeof mod._openaxe_capture_generate_probe !== 'function') {
+    return generateProbeTone(sampleRate, durationSeconds)
+  }
+  const needed = mod._openaxe_capture_generate_probe(sampleRate, durationSeconds, 0, 0)
+  if (needed <= 0) return new Float32Array(0)
+  const ptr = mod._malloc(needed * 4)
+  if (!ptr) return generateProbeTone(sampleRate, durationSeconds)
+  try {
+    const written = mod._openaxe_capture_generate_probe(sampleRate, durationSeconds, ptr, needed)
     return new Float32Array(mod.HEAPF32.buffer, ptr, written).slice()
   } finally {
     mod._free(ptr)

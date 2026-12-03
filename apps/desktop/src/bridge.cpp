@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cctype>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -1324,6 +1325,17 @@ std::string StudioBridge::HandleSetInputChannel(const std::string& req) {
   }
 }
 
+std::string StudioBridge::HandleSetOutputChannel(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json& o = args.empty() ? json::object() : args[0];
+    audio_.SetOutputChannelMode(o.value("mode", ""));
+    return (json{{"ok", true}}).dump();
+  } catch (const std::exception& e) {
+    return JsonError(std::string("setOutputChannel: ") + e.what());
+  }
+}
+
 std::string StudioBridge::HandleSetMasterLevel(const std::string& req) {
   try {
     const json args = ParseArgs(req);
@@ -1627,14 +1639,23 @@ std::string StudioBridge::HandleCapture(const std::string& req) {
     if (op == "probe" || op == "start") {
       const bool is_probe = (op == "probe");
       const double duration_sec =
-          is_probe ? 0.6 : std::clamp(o.value("durationSec", 18.0), 1.0, 180.0);
-      const int send_ch = std::clamp(o.value("sendChannel", 0), 0, 2);
-      const int ret_ch = std::clamp(o.value("returnChannel", 0), 0, 1);
+          is_probe ? 0.7 : std::clamp(o.value("durationSec", 18.0), 1.0, 180.0);
+      // `sendMask` (bitmask of output channels) is the general form; the legacy
+      // `sendChannel` code (0..5) is still accepted.
+      uint32_t send_mask = 0;
+      if (o.contains("sendMask")) {
+        send_mask = static_cast<uint32_t>(std::clamp(o.value("sendMask", 1), 0, 0xFFFF));
+      } else {
+        send_mask = openaxe_desktop::CaptureSendMaskFromLegacy(o.value("sendChannel", 0));
+      }
+      const int ret_ch = std::clamp(o.value("returnChannel", 0), 0, 15);
       const float send_gain =
           is_probe ? 0.063f : std::clamp(o.value("sendGain", 1.0f), 0.01f, 1.0f);
       const double rate = audio_.SampleRate() > 0.0 ? audio_.SampleRate() : 48000.0;
-      const auto ref = openaxe::dsp::GenerateReferenceSweep(rate, duration_sec);
-      if (!audio_.StartHardwareCapture(ref, send_ch, ret_ch, send_gain)) {
+      const std::vector<float> ref =
+          is_probe ? openaxe::dsp::GenerateProbeTone(rate, duration_sec)
+                   : openaxe::dsp::GenerateReferenceSweep(rate, duration_sec);
+      if (!audio_.StartHardwareCapture(ref, send_mask, ret_ch, send_gain)) {
         return JsonError("capture: " + audio_.LastError());
       }
       return (json{{"ok", true},
