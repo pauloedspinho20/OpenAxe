@@ -184,6 +184,19 @@
   white-space: nowrap;
 }
 
+.subtitle {
+  font-size: 10px;
+  font-family: var(--font-display);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  line-height: 1.2;
+  color: var(--ink-2);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .headerExtra {
   display: flex;
   align-items: center;

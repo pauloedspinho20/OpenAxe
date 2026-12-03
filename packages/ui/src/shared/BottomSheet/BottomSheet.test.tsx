@@ -238,4 +238,15 @@ describe('BottomSheet', () => {
     const title = screen.getByText('Mixer')
     expect(icon.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
+
+  it('renders an optional subtitle after the title', () => {
+    render(
+      <BottomSheet open onClose={vi.fn()} title="Amp" subtitle="MRSH SL68">
+        <p>Body</p>
+      </BottomSheet>,
+    )
+    const title = screen.getByText('Amp')
+    const subtitle = screen.getByText('MRSH SL68')
+    expect(title.compareDocumentPosition(subtitle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
 })

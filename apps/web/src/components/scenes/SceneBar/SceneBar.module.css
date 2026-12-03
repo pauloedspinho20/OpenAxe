@@ -251,7 +251,7 @@
 .mobileBar {
   display: flex;
   align-items: center;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   gap: var(--sp-2);
   padding: var(--sp-1) var(--sp-2);
   margin: 0 var(--sp-2);
@@ -268,15 +268,10 @@
 }
 
 .mobileSlots {
-  flex: 1;
-  min-width: 0;
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: var(--sp-1);
-  overflow-x: auto;
-  scrollbar-width: none;
-  scroll-snap-type: x proximity;
-  -webkit-overflow-scrolling: touch;
 }
 
 .mobileSlots::-webkit-scrollbar {
@@ -291,7 +286,7 @@
 .mobileActions {
   display: flex;
   align-items: center;
-  gap: var(--sp-1);
+  gap: var(--sp-3);
   flex-shrink: 0;
 }
 

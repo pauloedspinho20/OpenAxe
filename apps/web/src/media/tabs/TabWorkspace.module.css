@@ -73,7 +73,7 @@
 
 .topbar {
   justify-content: space-between;
-  padding-bottom: 2px;
+  padding-bottom: var(--sp-3);
   border-bottom: 1px solid var(--seam);
 }
 
