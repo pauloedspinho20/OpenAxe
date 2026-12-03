@@ -139,4 +139,34 @@ describe('EffectDetailsDialog', () => {
     expect(screen.getByText('IN')).toBeInTheDocument()
     expect(screen.getByText('OUT')).toBeInTheDocument()
   })
+
+  it('places selectboxes after the knobs for delay', () => {
+    const instance: BlockInstance = {
+      id: 'delay-1',
+      kind: 'delay',
+      row: 0,
+      col: 0,
+      params: {},
+    }
+    useGraphStore.getState().loadGraph([instance], [], 1, false)
+    const block = fakeBlock('delay')
+    const rig = createRig('delay-1', block)
+
+    render(<EffectDetailsDialog open onClose={vi.fn()} kind="delay" blockId="delay-1" rig={rig} />)
+
+    const levelKnob = screen.getByRole('slider', { name: 'Level' })
+    const modelSelect = screen.getByRole('combobox', { name: 'Model' })
+    const modeSelect = screen.getByRole('combobox', { name: 'Mode' })
+    const syncSelect = screen.getByRole('combobox', { name: 'Sync' })
+
+    expect(
+      levelKnob.compareDocumentPosition(modelSelect) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(
+      modelSelect.compareDocumentPosition(modeSelect) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(
+      modeSelect.compareDocumentPosition(syncSelect) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  })
 })

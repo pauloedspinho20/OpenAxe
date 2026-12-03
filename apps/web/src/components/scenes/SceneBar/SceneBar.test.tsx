@@ -188,7 +188,7 @@ describe('SceneBar', () => {
     useSceneStore.getState().setActive(0, 4)
     render(<SceneBar rig={null} context={null} />)
 
-    await waitFor(() => expect(screen.getByText('5 · My Lead Tone')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByTitle('My Lead Tone')).toHaveTextContent('5'))
 
     fireEvent.click(screen.getByRole('button', { name: /Slot 1/ }))
     expect(goToSlotMock).toHaveBeenCalledWith(0, { source: 'ui' })

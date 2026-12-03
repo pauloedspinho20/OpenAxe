@@ -39,7 +39,7 @@
 }
 
 .headerWithIcon {
-  align-items: center;
+  align-items: flex-start;
 }
 
 .labelContainer {
@@ -69,6 +69,20 @@
   text-transform: uppercase;
   font-weight: 700;
   color: var(--accent);
+}
+
+.sublabel {
+  margin-top: calc(var(--sp-1) * -1);
+  font-size: 11px;
+  font-family: var(--font-display);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  line-height: 1.2;
+  color: var(--ink-2);
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .body {
