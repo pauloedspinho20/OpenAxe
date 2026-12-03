@@ -94,6 +94,7 @@ will catch it:
   the plugin automation-slot layout `packages/vst3/generated/automation_param_map.h`
   (`--target=automation-map`; issue #121)
 - `node scripts/check-grid-dims.mjs` — grid row/col constants, TS vs. C++ (issue #61)
+- `node scripts/check-channel-modes.mjs` — channel-routing mode strings + 16-channel cap + capture send-mask table, TS vs. desktop C++
 - `node scripts/check-wasm-exports.mjs` — every `_openaxe_*` symbol the web
   app calls is actually in `packages/core/CMakeLists.txt`'s
   `EXPORTED_FUNCTIONS` (issue #70)

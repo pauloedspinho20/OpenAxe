@@ -763,6 +763,13 @@ int32_t openaxe_capture_generate_reference(double sample_rate,
                                            float* out_samples,
                                            int32_t max_samples);
 
+// Generates the short hardware-check probe tone (see GenerateProbeTone). Same
+// NULL-size-query / write semantics as openaxe_capture_generate_reference.
+int32_t openaxe_capture_generate_probe(double sample_rate,
+                                       float duration_seconds,
+                                       float* out_samples,
+                                       int32_t max_samples);
+
 // Computes Error-to-Signal Ratio between target and prediction buffers.
 float openaxe_capture_compute_esr(const float* target, const float* prediction,
                                     int32_t num_samples);

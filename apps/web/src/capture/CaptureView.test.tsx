@@ -7,6 +7,7 @@ import { Tone3000Library } from '../tone3000/library'
 import { CaptureView } from './CaptureView'
 import { useCaptureStore } from './captureStore'
 import { generateReferenceSweepFallback } from './captureWasm'
+import { useIOStore } from '../state/ioStore'
 import { generateProbeTone } from './hardwareCapture'
 import { initWaveNetWeights } from './trainer/cpuTrainer'
 import * as trainerClient from './trainer/trainerClient'
@@ -92,19 +93,20 @@ describe('CaptureView', () => {
     })
   })
 
-  it('exposes 4-channel USB send/return options in Web Hardware Re-Amp mode', () => {
+  it('exposes per-channel send/return options sized to the detected interface', () => {
+    useIOStore.getState().setChannelCounts(4, 4)
     render(<CaptureView active={true} rig={null} context={null} onSwitchToRig={() => {}} />)
     fireEvent.click(screen.getByRole('radio', { name: 'Hardware Re-Amp' }))
     expect(screen.getByText(/Web AudioWorklet duplex/i)).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('combobox', { name: 'Send Output' }))
-    expect(screen.getByRole('option', { name: 'Out Ch 3 (Re-Amp / USB 3)' })).toBeInTheDocument()
-    expect(screen.getByRole('option', { name: 'Out Ch 3+4 (USB 3/4)' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('option', { name: 'Out Ch 3 (Re-Amp / USB 3)' }))
+    expect(screen.getByRole('option', { name: 'Out Ch 3' })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'Out Ch 3+4' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('option', { name: 'Out Ch 3' }))
 
     fireEvent.click(screen.getByRole('combobox', { name: 'Return Input' }))
-    expect(screen.getByRole('option', { name: 'In Ch 3 (USB 3)' })).toBeInTheDocument()
-    expect(screen.getByRole('option', { name: 'In Ch 4 (USB 4)' })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'In Ch 3' })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'In Ch 4' })).toBeInTheDocument()
   })
 
   it('generates a non-silent safety probe tone with lead and tail silence margins', () => {

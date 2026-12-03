@@ -21,6 +21,14 @@ export interface AlignmentPanelProps {
   onRunAnalysis: () => void
 }
 
+/**
+ * Head-to-tail clock drift (samples) above which we warn. Two free-running
+ * converters (or a browser resampler) routinely show 2-4 samples over an
+ * 18 s sweep, which is harmless for NAM training; >4 starts smearing the
+ * alignment.
+ */
+const CLOCK_DRIFT_WARN_SAMPLES = 4
+
 export function AlignmentPanel({ onRunAnalysis }: AlignmentPanelProps) {
   const inputWav = useCaptureStore((s) => s.inputWav)
   const outputWav = useCaptureStore((s) => s.outputWav)
@@ -162,7 +170,7 @@ export function AlignmentPanel({ onRunAnalysis }: AlignmentPanelProps) {
             <div className={styles.metricBox}>
               <span className={styles.metricLabel}>Clock Drift</span>
               <span
-                className={`${styles.metricValue} ${driftAbs > 4 ? styles.metricWarn : styles.metricGood}`}
+                className={`${styles.metricValue} ${driftAbs > CLOCK_DRIFT_WARN_SAMPLES ? styles.metricWarn : styles.metricGood}`}
               >
                 {analysis.clockDriftSamples} smp
               </span>
@@ -223,7 +231,7 @@ export function AlignmentPanel({ onRunAnalysis }: AlignmentPanelProps) {
               Reduce send/interface gain and re-record for best accuracy.
             </div>
           )}
-          {driftAbs > 4 && (
+          {driftAbs > CLOCK_DRIFT_WARN_SAMPLES && (
             <div className={styles.noticeBox}>
               Head-to-tail clock drift of {analysis.clockDriftSamples} samples detected. Use the
               same audio interface for both playback and capture when possible.

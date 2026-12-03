@@ -7,6 +7,7 @@
  */
 
 import { resampleMono } from './wavCodec'
+import { highestMaskChannel } from '../state/channelRouting'
 
 export interface HardwareCaptureProgress {
   pos: number
@@ -16,24 +17,16 @@ export interface HardwareCaptureProgress {
   clipCount: number
 }
 
-/**
- * Output send routing:
- * - 0: Out L (Ch 1)
- * - 1: Out R (Ch 2)
- * - 2: Out L+R (Ch 1+2)
- * - 3: Out Ch 3 (Re-Amp / USB 3)
- * - 4: Out Ch 4 (USB 4)
- * - 5: Out Ch 3+4 (USB 3/4)
- */
-export type CaptureSendChannel = 0 | 1 | 2 | 3 | 4 | 5
+/** Bitmask of 0-based output channels that receive the reference (bit 0 = Out 1). */
+export type CaptureSendMask = number
 
-/** Return input channel index (0-based: 0=In 1, 1=In 2, 2=In 3, 3=In 4). */
-export type CaptureReturnChannel = 0 | 1 | 2 | 3
+/** 0-based return input channel (0 = In 1 ... 15 = In 16). */
+export type CaptureReturnChannel = number
 
 export interface WebHardwareCaptureOptions {
   reference: Float32Array
   sampleRate: number
-  sendChannel: CaptureSendChannel
+  sendMask: CaptureSendMask
   returnChannel: CaptureReturnChannel
   sendGain: number
   deviceId?: string
@@ -92,7 +85,7 @@ class OpenAxeDuplexCaptureProcessor extends AudioWorkletProcessor {
     super();
     const opts = (options && options.processorOptions) || {};
     this.sendBuf = opts.sendBuf || new Float32Array(0);
-    this.sendChannel = opts.sendChannel || 0;
+    this.sendMask = opts.sendMask || 1;
     this.returnChannel = opts.returnChannel || 0;
     this.sendGain = typeof opts.sendGain === 'number' ? opts.sendGain : 1.0;
     this.recorded = new Float32Array(this.sendBuf.length);
@@ -128,10 +121,9 @@ class OpenAxeDuplexCaptureProcessor extends AudioWorkletProcessor {
     for (let i = 0; i < n; i++) {
       const s = this.sendBuf[this.pos + i] * this.sendGain;
       if (out) {
-        if ((this.sendChannel === 0 || this.sendChannel === 2) && out[0]) out[0][i] = s;
-        if ((this.sendChannel === 1 || this.sendChannel === 2) && out[1]) out[1][i] = s;
-        if ((this.sendChannel === 3 || this.sendChannel === 5) && out[2]) out[2][i] = s;
-        if ((this.sendChannel === 4 || this.sendChannel === 5) && out[3]) out[3][i] = s;
+        for (let c = 0; c < out.length; c++) {
+          if (((this.sendMask >> c) & 1) && out[c]) out[c][i] = s;
+        }
       }
       const r = retSrc ? retSrc[i] : 0;
       this.recorded[this.pos + i] = r;
@@ -194,7 +186,7 @@ export async function runWebHardwareCapture(
     echoCancellation: false,
     noiseSuppression: false,
     autoGainControl: false,
-    channelCount: { ideal: opts.returnChannel >= 2 ? 4 : 2 },
+    channelCount: { ideal: Math.max(2, opts.returnChannel + 1) },
     ...(opts.deviceId ? { deviceId: { exact: opts.deviceId } } : {}),
   }
 
@@ -219,11 +211,11 @@ export async function runWebHardwareCapture(
       await ctx.resume()
     }
 
-    const neededOutChannels = opts.sendChannel >= 3 ? 4 : 2
+    const neededOutChannels = Math.max(2, highestMaskChannel(opts.sendMask) + 1)
     const maxOut = Math.max(2, ctx.destination.maxChannelCount || 2)
-    if (opts.sendChannel >= 3 && maxOut < 4) {
+    if (neededOutChannels > maxOut) {
       throw new Error(
-        `Selected output device exposes only ${maxOut} channel(s) in this browser. Channels 3/4 require a 4+ channel interface selected in Settings (or system default output).`,
+        `Selected output device exposes only ${maxOut} channel(s) in this browser. Output channel ${neededOutChannels} requires a larger interface selected in Settings (or system default output).`,
       )
     }
     const outChannels = Math.min(maxOut, neededOutChannels)
@@ -254,7 +246,7 @@ export async function runWebHardwareCapture(
         channelInterpretation: 'discrete',
         processorOptions: {
           sendBuf,
-          sendChannel: opts.sendChannel,
+          sendMask: opts.sendMask,
           returnChannel: opts.returnChannel,
           sendGain: opts.sendGain,
         },

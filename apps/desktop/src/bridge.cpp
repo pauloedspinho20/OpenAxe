@@ -1640,40 +1640,22 @@ std::string StudioBridge::HandleCapture(const std::string& req) {
       const bool is_probe = (op == "probe");
       const double duration_sec =
           is_probe ? 0.7 : std::clamp(o.value("durationSec", 18.0), 1.0, 180.0);
-      const int send_ch = std::clamp(o.value("sendChannel", 0), 0, 5);
-      const int ret_ch = std::clamp(o.value("returnChannel", 0), 0, 3);
+      // `sendMask` (bitmask of output channels) is the general form; the legacy
+      // `sendChannel` code (0..5) is still accepted.
+      uint32_t send_mask = 0;
+      if (o.contains("sendMask")) {
+        send_mask = static_cast<uint32_t>(std::clamp(o.value("sendMask", 1), 0, 0xFFFF));
+      } else {
+        send_mask = openaxe_desktop::CaptureSendMaskFromLegacy(o.value("sendChannel", 0));
+      }
+      const int ret_ch = std::clamp(o.value("returnChannel", 0), 0, 15);
       const float send_gain =
           is_probe ? 0.063f : std::clamp(o.value("sendGain", 1.0f), 0.01f, 1.0f);
       const double rate = audio_.SampleRate() > 0.0 ? audio_.SampleRate() : 48000.0;
-      std::vector<float> ref;
-      if (is_probe) {
-        const size_t total = std::max<size_t>(1, static_cast<size_t>(std::llround(rate * duration_sec)));
-        ref.assign(total, 0.0f);
-        const size_t lead = std::min(total, static_cast<size_t>(std::llround(rate * 0.05)));
-        const size_t tail = std::min(total - lead, static_cast<size_t>(std::llround(rate * 0.2)));
-        const size_t active = total - lead - tail;
-        if (active > 16) {
-          constexpr double kTwoPi = 6.28318530717958647692;
-          float max_abs = 0.0f;
-          for (size_t i = 0; i < active; ++i) {
-            const double t = static_cast<double>(i) / rate;
-            const double win = 0.5 * (1.0 - std::cos(kTwoPi * static_cast<double>(i) /
-                                                     static_cast<double>(active - 1)));
-            const float raw = static_cast<float>(
-                win * (0.45 * std::sin(kTwoPi * 220.0 * t) + 0.35 * std::sin(kTwoPi * 440.0 * t) +
-                       0.20 * std::sin(kTwoPi * 880.0 * t)));
-            ref[lead + i] = raw;
-            max_abs = std::max(max_abs, std::fabs(raw));
-          }
-          if (max_abs > 1e-6f) {
-            const float scale = 0.9f / max_abs;
-            for (size_t i = lead; i < lead + active; ++i) ref[i] *= scale;
-          }
-        }
-      } else {
-        ref = openaxe::dsp::GenerateReferenceSweep(rate, duration_sec);
-      }
-      if (!audio_.StartHardwareCapture(ref, send_ch, ret_ch, send_gain)) {
+      const std::vector<float> ref =
+          is_probe ? openaxe::dsp::GenerateProbeTone(rate, duration_sec)
+                   : openaxe::dsp::GenerateReferenceSweep(rate, duration_sec);
+      if (!audio_.StartHardwareCapture(ref, send_mask, ret_ch, send_gain)) {
         return JsonError("capture: " + audio_.LastError());
       }
       return (json{{"ok", true},

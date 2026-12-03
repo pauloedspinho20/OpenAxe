@@ -608,7 +608,7 @@ void TestCallbackHardwareCapture() {
   state.capture_recorded.assign(48, 0.0f);
   state.capture_pos.store(0);
   state.capture_total_frames.store(48);
-  state.capture_send_channel.store(1);    // Right output only
+  state.capture_send_mask.store(0x2);     // Right output only
   state.capture_return_channel.store(0);  // Left input only
   state.capture_send_gain.store(0.5f);
   state.capture_live_peak.store(0.0f);
@@ -726,7 +726,7 @@ void TestMultiChannelRoutingAndCapture() {
   state.capture_recorded.assign(kFrames, 0.0f);
   state.capture_pos.store(0);
   state.capture_total_frames.store(kFrames);
-  state.capture_send_channel.store(3);
+  state.capture_send_mask.store(0x4);  // Out 3 only
   state.capture_return_channel.store(2);
   state.capture_send_gain.store(0.5f);
   state.capture_live_peak.store(0.0f);
@@ -743,6 +743,27 @@ void TestMultiChannelRoutingAndCapture() {
     CHECK(out3[i] == 0.0f);
     CHECK(std::fabs(state.capture_recorded[i] - 0.6f) < 1e-6f);
   }
+
+  // Arbitrary channel send beyond the old 4-channel limit: mask Out 1 + Out 4.
+  state.capture_send.assign(kFrames, 0.4f);
+  state.capture_recorded.assign(kFrames, 0.0f);
+  state.capture_pos.store(0);
+  state.capture_total_frames.store(kFrames);
+  state.capture_send_mask.store(0x9);
+  state.capture_return_channel.store(3);
+  state.capture_done.store(false);
+  state.capture_active.store(true, std::memory_order_release);
+  openaxe_desktop::RtProcessCallback(out, in, kFrames, &state);
+  for (int i = 0; i < kFrames; ++i) {
+    CHECK(std::fabs(out0[i] - 0.2f) < 1e-6f);
+    CHECK(out1[i] == 0.0f);
+    CHECK(out2[i] == 0.0f);
+    CHECK(std::fabs(out3[i] - 0.2f) < 1e-6f);
+  }
+
+  CHECK(openaxe_desktop::CaptureSendMaskFromLegacy(2) == 0x3);
+  CHECK(openaxe_desktop::CaptureSendMaskFromLegacy(5) == 0xC);
+  CHECK(openaxe_desktop::CaptureSendMaskFromLegacy(9) == 0);
 
   openaxe_graph_destroy(graph);
 }

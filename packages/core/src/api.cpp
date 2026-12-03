@@ -899,6 +899,20 @@ int32_t openaxe_capture_generate_reference(double sample_rate,
   return count;
 }
 
+int32_t openaxe_capture_generate_probe(double sample_rate,
+                                       float duration_seconds,
+                                       float* out_samples,
+                                       int32_t max_samples) {
+  const auto ref = openaxe::dsp::GenerateProbeTone(sample_rate,
+                                                   static_cast<double>(duration_seconds));
+  const int32_t total = static_cast<int32_t>(ref.size());
+  if (!out_samples) return total;
+  if (max_samples <= 0) return 0;
+  const int32_t count = std::min(total, max_samples);
+  std::memcpy(out_samples, ref.data(), static_cast<size_t>(count) * sizeof(float));
+  return count;
+}
+
 float openaxe_capture_compute_esr(const float* target, const float* prediction,
                                     int32_t num_samples) {
   return openaxe::dsp::ComputeEsr(target, prediction, num_samples);

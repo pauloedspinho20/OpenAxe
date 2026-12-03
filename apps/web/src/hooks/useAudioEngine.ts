@@ -5,6 +5,7 @@ import { bindGraphRig } from '../engine/bindGraphRig'
 import { useGraphStore } from '../state/graphStore'
 import { useIOStore } from '../state/ioStore'
 import {
+  clampChannelMode,
   minRequiredChannels,
   parseChannelSelection,
   type InputChannelMode,
@@ -153,6 +154,13 @@ export function useWebAudioEngine() {
             useIOStore.getState().outputChannel,
             outputRouterRef,
           )
+          const st = useIOStore.getState()
+          const fixed = clampChannelMode<OutputChannelMode>(
+            st.outputChannel,
+            st.maxOutputChannels,
+            'stereo',
+          )
+          if (fixed !== st.outputChannel) st.setOutputChannel(fixed)
         }
       })
       .catch((err: unknown) => {
@@ -221,7 +229,9 @@ export function useWebAudioEngine() {
     try {
       const io = useIOStore.getState()
       const audioConstraints: MediaTrackConstraints = {
-        channelCount: { ideal: Math.max(2, minRequiredChannels(io.inputChannel)) },
+        // Ask for more than 2 so multi-channel interfaces expose Ch 3+; browsers
+        // clamp `ideal` to what the device actually has.
+        channelCount: { ideal: Math.max(8, minRequiredChannels(io.inputChannel)) },
         echoCancellation: false,
         noiseSuppression: false,
         autoGainControl: false,
@@ -240,6 +250,11 @@ export function useWebAudioEngine() {
       useIOStore
         .getState()
         .setChannelCounts(actualChannels, useIOStore.getState().maxOutputChannels)
+      {
+        const st = useIOStore.getState()
+        const fixed = clampChannelMode<InputChannelMode>(st.inputChannel, actualChannels, 'l')
+        if (fixed !== st.inputChannel) st.setInputChannel(fixed)
+      }
       const routerOut = buildChannelRouter(
         ctx,
         source,
@@ -648,7 +663,7 @@ export const useAudioEngine: () => AudioEngineState & AudioEngineActions = isNat
  * Returns the output node that should connect to the trim.
  * Collected nodes are pushed into `nodes` for later disconnect.
  */
-function buildChannelRouter(
+export function buildChannelRouter(
   context: BaseAudioContext,
   source: MediaStreamAudioSourceNode,
   mode: InputChannelMode,
@@ -656,7 +671,7 @@ function buildChannelRouter(
   nodes: AudioNode[],
 ): AudioNode {
   const parsed = parseChannelSelection(mode)
-  if (mode === 'stereo' && channelCount >= 2) return source
+  if (mode === 'stereo' && channelCount === 2) return source
 
   const needed = Math.max(channelCount, 2)
   const splitter = new ChannelSplitterNode(context, { numberOfOutputs: needed })
@@ -698,16 +713,25 @@ function buildChannelRouter(
  * Route the stereo analyser output onto the chosen physical output channels of
  * `ctx.destination` (supporting stereo pairs `Ch 1+2`, `Ch 3+4`, ... and mono channels).
  */
-function applyWebOutputRouting(
+export function applyWebOutputRouting(
   ctx: AudioContext,
   source: AnalyserNode,
   mode: OutputChannelMode,
   routerRef: { current: AudioNode[] },
 ): void {
+  // Only drop the analyser's output-routing edges, never its other taps.
   try {
-    source.disconnect()
+    source.disconnect(ctx.destination)
   } catch {
-    // ignore if already disconnected
+    // ignore if not connected
+  }
+  const oldSplitter = routerRef.current[0]
+  if (oldSplitter) {
+    try {
+      source.disconnect(oldSplitter)
+    } catch {
+      // ignore
+    }
   }
   for (const node of routerRef.current) {
     try {

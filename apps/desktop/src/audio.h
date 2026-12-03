@@ -99,6 +99,10 @@ enum class InputChannelMode { kStereo = 0, kLeft = 1, kRight = 2, kSum = 3 };
 enum class OutputChannelMode { kStereo = 0, kMono = 1, kSum = 2 };
 
 // Maps the UI's ioStore strings ('stereo' | 'l' | 'r' | 'sum' | 'chN' | 'pairA-B') to a mode.
+// Legacy capture send codes (0=Out 1, 1=Out 2, 2=Out 1+2, 3=Out 3, 4=Out 4,
+// 5=Out 3+4) -> output channel bitmask. Returns 0 for an unknown code.
+uint32_t CaptureSendMaskFromLegacy(int code);
+
 InputChannelMode InputChannelModeFromName(const std::string& name);
 
 // The audio callback state + handler. A free function + plain struct so the
@@ -206,8 +210,11 @@ struct RtCallbackState {
   std::vector<float> capture_recorded;
   std::atomic<size_t> capture_pos{0};
   std::atomic<size_t> capture_total_frames{0};
-  std::atomic<int> capture_send_channel{0};    // 0 = L, 1 = R, 2 = Both
-  std::atomic<int> capture_return_channel{0};  // 0 = L, 1 = R
+  // Bitmask of 0-based output channels that receive the reference signal
+  // (bit 0 = Out 1, bit 1 = Out 2, ... up to kMaxIoChannels).
+  std::atomic<uint32_t> capture_send_mask{0x1};
+  // 0-based input channel recorded as the return.
+  std::atomic<int> capture_return_channel{0};
   std::atomic<float> capture_send_gain{1.0f};
   std::atomic<float> capture_live_peak{0.0f};
   std::atomic<uint32_t> capture_clip_count{0};
@@ -330,7 +337,9 @@ class AudioIO {
     uint32_t clip_count = 0;
     double sample_rate = 48000.0;
   };
-  bool StartHardwareCapture(const std::vector<float>& reference, int send_channel,
+  // `send_mask`: bitmask of output channels to drive; `return_channel`: input
+  // channel to record. Both are validated against the open stream.
+  bool StartHardwareCapture(const std::vector<float>& reference, uint32_t send_mask,
                             int return_channel, float send_gain);
   void StopHardwareCapture();
   HardwareCaptureStatus GetHardwareCaptureStatus() const;

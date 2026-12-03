@@ -103,3 +103,45 @@ export function buildOutputChannelOptions(
   }
   return options
 }
+
+/**
+ * Return `mode` if it fits a device exposing `channelCount` channels, else
+ * `fallback`. Used so a persisted `chN` / `pairA-B` selection never silently
+ * aliases onto channel 1 after switching to a narrower device.
+ */
+export function clampChannelMode<T extends string>(mode: T, channelCount: number, fallback: T): T {
+  return minRequiredChannels(mode) <= Math.max(2, Math.floor(channelCount)) ? mode : fallback
+}
+
+/** Highest 0-based channel set in a send bitmask (-1 for an empty mask). */
+export function highestMaskChannel(mask: number): number {
+  let hi = -1
+  for (let c = 0; c < MAX_EXPOSED_CHANNELS; c++) if ((mask >> c) & 1) hi = c
+  return hi
+}
+
+/** Legacy capture send codes (0..5) -> output channel bitmask. */
+export function legacySendMask(code: number): number {
+  return [0x1, 0x2, 0x3, 0x4, 0x8, 0xc][code] ?? 0x1
+}
+
+/**
+ * Hardware-capture send options for a device with `channelCount` outputs:
+ * each channel on its own, plus every adjacent odd/even pair (Ch 1+2, 3+4...).
+ * `value` is the output-channel bitmask.
+ */
+export function buildCaptureSendOptions(channelCount: number): ChannelOption[] {
+  const n = Math.min(Math.max(2, Math.floor(channelCount)), MAX_EXPOSED_CHANNELS)
+  const options: ChannelOption[] = []
+  for (let c = 1; c <= n; c++) options.push({ value: String(1 << (c - 1)), label: `Out Ch ${c}` })
+  for (let a = 1; a + 1 <= n; a += 2) {
+    options.push({ value: String(0x3 << (a - 1)), label: `Out Ch ${a}+${a + 1}` })
+  }
+  return options
+}
+
+/** Hardware-capture return options; `value` is the 0-based input channel. */
+export function buildCaptureReturnOptions(channelCount: number): ChannelOption[] {
+  const n = Math.min(Math.max(2, Math.floor(channelCount)), MAX_EXPOSED_CHANNELS)
+  return Array.from({ length: n }, (_, i) => ({ value: String(i), label: `In Ch ${i + 1}` }))
+}

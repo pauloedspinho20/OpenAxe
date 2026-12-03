@@ -5,6 +5,7 @@ import { useIOStore, type InputChannelMode, type LatencyHint } from '../../../st
 import {
   buildInputChannelOptions,
   buildOutputChannelOptions,
+  clampChannelMode,
   minRequiredChannels,
   type OutputChannelMode,
 } from '../../../state/channelRouting'
@@ -116,6 +117,22 @@ export function SettingsDialog({
       : io.maxOutputChannels,
     minRequiredChannels(io.outputChannel),
   )
+  // Native shells know the real device channel counts up front: reset a stale
+  // chN/pair selection that the newly selected device cannot provide.
+  const nativeIn = selectedInputDevice?.inputChannels
+  const nativeOut = selectedOutputDevice?.outputChannels
+  const { setInputChannel: fixInput, setOutputChannel: fixOutput } = io
+  useEffect(() => {
+    if (!ownsAudioDevice) return
+    if (nativeIn) {
+      const fixed = clampChannelMode<InputChannelMode>(io.inputChannel, nativeIn, 'l')
+      if (fixed !== io.inputChannel) fixInput(fixed)
+    }
+    if (nativeOut) {
+      const fixed = clampChannelMode<OutputChannelMode>(io.outputChannel, nativeOut, 'stereo')
+      if (fixed !== io.outputChannel) fixOutput(fixed)
+    }
+  }, [ownsAudioDevice, nativeIn, nativeOut, io.inputChannel, io.outputChannel, fixInput, fixOutput])
   const inputChannelOptions = buildInputChannelOptions(activeInputChannels)
   const outputChannelOptions = buildOutputChannelOptions(activeOutputChannels)
 

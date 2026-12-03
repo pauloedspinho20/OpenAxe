@@ -123,6 +123,21 @@ void TestDiagnosticsAndEsr() {
   OPENAXE_EXPECT(std::fabs(zero_esr - 1.0f) < 1e-3f);
 }
 
+void TestProbeTone() {
+  constexpr double kRate = 48000.0;
+  const int32_t needed = openaxe_capture_generate_probe(kRate, 0.7f, nullptr, 0);
+  OPENAXE_EXPECT(needed == 33600);
+  std::vector<float> p(static_cast<size_t>(needed));
+  OPENAXE_EXPECT(openaxe_capture_generate_probe(kRate, 0.7f, p.data(), needed) == needed);
+  float peak = 0.0f;
+  for (float v : p) peak = std::max(peak, std::fabs(v));
+  OPENAXE_EXPECT(std::fabs(peak - 0.9f) < 1e-4f);
+  // 50 ms lead and 200 ms tail are silent.
+  for (int i = 0; i < 2400; ++i) OPENAXE_EXPECT(p[static_cast<size_t>(i)] == 0.0f);
+  for (size_t i = p.size() - 9600; i < p.size(); ++i) OPENAXE_EXPECT(p[i] == 0.0f);
+  OPENAXE_EXPECT(openaxe::dsp::GenerateProbeTone(0.0, 1.0).empty());
+}
+
 void TestCAbi() {
   constexpr double kRate = 48000.0;
   const int32_t needed = openaxe_capture_generate_reference(kRate, 2.0f, nullptr, 0);
@@ -150,6 +165,7 @@ int main() {
   TestDelayRecoveryAndPolarity();
   TestClockDriftDetection();
   TestDiagnosticsAndEsr();
+  TestProbeTone();
   TestCAbi();
   return ::openaxe::test::g_failures == 0 ? 0 : 1;
 }

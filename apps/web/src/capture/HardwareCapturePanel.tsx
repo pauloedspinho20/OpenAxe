@@ -3,13 +3,13 @@ import { HardwareButton, Led, Select, toast } from '@openaxe/ui'
 
 import { getOpenAxe, getShellKind, shellOwnsAudioDevice } from '../native/openaxe'
 import { useIOStore } from '../state/ioStore'
+import { buildCaptureReturnOptions, buildCaptureSendOptions } from '../state/channelRouting'
 import { base64ToBlob } from '../storage/base64'
 import { useCaptureStore } from './captureStore'
-import { generateReferenceSweep } from './captureWasm'
+import { generateProbeSignal, generateReferenceSweep } from './captureWasm'
 import {
   type CaptureReturnChannel,
-  type CaptureSendChannel,
-  generateProbeTone,
+  type CaptureSendMask,
   runWebHardwareCapture,
 } from './hardwareCapture'
 import { decodeWavFile } from './wavCodec'
@@ -40,7 +40,20 @@ export function HardwareCapturePanel({ onRunAnalysis }: HardwareCapturePanelProp
   const inputDevices = useIOStore((s) => s.inputDevices)
   const outputDevices = useIOStore((s) => s.outputDevices)
 
-  const [sendChannel, setSendChannel] = useState<CaptureSendChannel>(0)
+  const maxIn = useIOStore((s) => s.maxInputChannels)
+  const maxOut = useIOStore((s) => s.maxOutputChannels)
+  const selIn = inputDeviceId
+    ? inputDevices.find((d) => d.deviceId === inputDeviceId)
+    : inputDevices[0]
+  const selOut = outputDeviceId
+    ? outputDevices.find((d) => d.deviceId === outputDeviceId)
+    : outputDevices[0]
+  const inCount = Math.max(isDesktop ? (selIn?.inputChannels ?? 2) : maxIn, 2)
+  const outCount = Math.max(isDesktop ? (selOut?.outputChannels ?? 2) : maxOut, 2)
+  const sendOptions = buildCaptureSendOptions(outCount)
+  const returnOptions = buildCaptureReturnOptions(inCount)
+
+  const [sendMask, setSendMask] = useState<CaptureSendMask>(1)
   const [returnChannel, setReturnChannel] = useState<CaptureReturnChannel>(0)
   const [durationSec, setDurationSec] = useState<number>(18)
   const [capturing, setCapturing] = useState(false)
@@ -106,7 +119,7 @@ export function HardwareCapturePanel({ onRunAnalysis }: HardwareCapturePanelProp
     const startReply = await bridge.capture({
       op: isProbe ? 'probe' : 'start',
       durationSec,
-      sendChannel,
+      sendMask,
       returnChannel,
       sendGain: isProbe ? 0.063 : 1.0,
     })
@@ -195,12 +208,12 @@ export function HardwareCapturePanel({ onRunAnalysis }: HardwareCapturePanelProp
     const controller = new AbortController()
     abortRef.current = controller
     const ref = isProbe
-      ? generateProbeTone(TARGET_RATE, 0.7)
+      ? await generateProbeSignal(TARGET_RATE, 0.7)
       : await generateReferenceSweep(TARGET_RATE, durationSec)
     const res = await runWebHardwareCapture({
       reference: ref,
       sampleRate: TARGET_RATE,
-      sendChannel,
+      sendMask,
       returnChannel,
       sendGain: isProbe ? 0.063 : 1.0,
       ...(inputDeviceId ? { deviceId: inputDeviceId } : {}),
@@ -311,28 +324,28 @@ export function HardwareCapturePanel({ onRunAnalysis }: HardwareCapturePanelProp
       <div className={styles.controlsRow}>
         <Select
           label="Send Output"
-          value={String(sendChannel)}
+          value={String(sendMask)}
           disabled={isLocked}
-          onChange={(e) => setSendChannel(Number(e.target.value) as CaptureSendChannel)}
+          onChange={(e) => setSendMask(Number(e.target.value))}
         >
-          <option value="0">Out L (Ch 1)</option>
-          <option value="1">Out R (Ch 2)</option>
-          <option value="2">Out L+R (Both)</option>
-          <option value="3">Out Ch 3 (Re-Amp / USB 3)</option>
-          <option value="4">Out Ch 4 (USB 4)</option>
-          <option value="5">Out Ch 3+4 (USB 3/4)</option>
+          {sendOptions.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
         </Select>
 
         <Select
           label="Return Input"
           value={String(returnChannel)}
           disabled={isLocked}
-          onChange={(e) => setReturnChannel(Number(e.target.value) as CaptureReturnChannel)}
+          onChange={(e) => setReturnChannel(Number(e.target.value))}
         >
-          <option value="0">In L (Ch 1)</option>
-          <option value="1">In R (Ch 2)</option>
-          <option value="2">In Ch 3 (USB 3)</option>
-          <option value="3">In Ch 4 (USB 4)</option>
+          {returnOptions.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
         </Select>
 
         <Select

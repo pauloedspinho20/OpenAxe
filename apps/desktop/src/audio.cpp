@@ -369,7 +369,7 @@ int RtProcessCallback(void* output_buffer, void* input_buffer, unsigned int n_fr
 
     const size_t pos = state->capture_pos.load(std::memory_order_relaxed);
     const size_t total = state->capture_total_frames.load(std::memory_order_relaxed);
-    const int send_ch = state->capture_send_channel.load(std::memory_order_relaxed);
+    const uint32_t send_mask = state->capture_send_mask.load(std::memory_order_relaxed);
     const int ret_ch = state->capture_return_channel.load(std::memory_order_relaxed);
     const float send_gain = state->capture_send_gain.load(std::memory_order_relaxed);
     const float* ret_src =
@@ -382,10 +382,9 @@ int RtProcessCallback(void* output_buffer, void* input_buffer, unsigned int n_fr
 
     for (size_t i = 0; i < n; ++i) {
       const float send_s = state->capture_send[pos + i] * send_gain;
-      if ((send_ch == 0 || send_ch == 2) && out_all[0]) out_all[0][i] = send_s;
-      if ((send_ch == 1 || send_ch == 2) && out_ch >= 2 && out_all[1]) out_all[1][i] = send_s;
-      if ((send_ch == 3 || send_ch == 5) && out_ch >= 3 && out_all[2]) out_all[2][i] = send_s;
-      if ((send_ch == 4 || send_ch == 5) && out_ch >= 4 && out_all[3]) out_all[3][i] = send_s;
+      for (int c = 0; c < out_ch; ++c) {
+        if (((send_mask >> c) & 1u) && out_all[c]) out_all[c][i] = send_s;
+      }
       const float rec_s = ret_src ? ret_src[i] : 0.0f;
       state->capture_recorded[pos + i] = rec_s;
       const float abs_s = rec_s < 0.0f ? -rec_s : rec_s;
@@ -669,7 +668,17 @@ void AudioIO::DataCallback(struct ma_device* p_device, void* p_output, const voi
     const float* chunk_in[RtCallbackState::kMaxIoChannels]{};
     float* chunk_out[RtCallbackState::kMaxIoChannels]{};
     if (in_interleaved && in_ch >= 1) {
+      // Only de-interleave channels something reads this block: the first two
+      // (default routing), the routed L/R sources and the capture return.
+      uint32_t needed = 0x3u;
+      const int rl = state.input_channel_l.load(std::memory_order_relaxed);
+      const int rr = state.input_channel_r.load(std::memory_order_relaxed);
+      const int rc = state.capture_return_channel.load(std::memory_order_relaxed);
+      if (rl >= 0 && rl < 32) needed |= 1u << rl;
+      if (rr >= 0 && rr < 32) needed |= 1u << rr;
+      if (rc >= 0 && rc < 32) needed |= 1u << rc;
       for (int c = 0; c < in_ch; ++c) {
+        if (!((needed >> c) & 1u)) continue;
         for (unsigned int i = 0; i < n; ++i) {
           self->ma_in_[c][i] = in_interleaved[(static_cast<size_t>(done) + i) * in_ch + c];
         }
@@ -1166,7 +1175,19 @@ bool AudioIO::IsDIPlaying() const {
   return state_.di_playing.load(std::memory_order_relaxed);
 }
 
-bool AudioIO::StartHardwareCapture(const std::vector<float>& reference, int send_channel,
+uint32_t CaptureSendMaskFromLegacy(int code) {
+  switch (code) {
+    case 0: return 0x1;
+    case 1: return 0x2;
+    case 2: return 0x3;
+    case 3: return 0x4;
+    case 4: return 0x8;
+    case 5: return 0xC;
+    default: return 0;
+  }
+}
+
+bool AudioIO::StartHardwareCapture(const std::vector<float>& reference, uint32_t send_mask,
                                    int return_channel, float send_gain) {
   std::lock_guard<std::mutex> lock(io_mutex_);
   last_error_.clear();
@@ -1183,19 +1204,25 @@ bool AudioIO::StartHardwareCapture(const std::vector<float>& reference, int send
     return false;
   }
 
-  if (send_channel < 0 || send_channel > 5) {
+  constexpr uint32_t kValidBits = (1u << RtCallbackState::kMaxIoChannels) - 1u;
+  if (send_mask == 0 || (send_mask & ~kValidBits) != 0) {
     last_error_ = "invalid send channel";
     return false;
   }
-  if (return_channel < 0 || return_channel > 3) {
+  if (return_channel < 0 || return_channel >= RtCallbackState::kMaxIoChannels) {
     last_error_ = "invalid return channel";
     return false;
   }
-  if (send_channel >= 3 && state_.output_channels < 4) {
-    last_error_ = "selected output device has fewer than 4 channels";
+  int highest_send = 0;
+  for (int c = 0; c < RtCallbackState::kMaxIoChannels; ++c) {
+    if ((send_mask >> c) & 1u) highest_send = c;
+  }
+  if (highest_send >= state_.output_channels) {
+    last_error_ = "selected output device has only " + std::to_string(state_.output_channels) +
+                  " channel(s)";
     return false;
   }
-  if (return_channel >= 2 && state_.input_channels <= return_channel) {
+  if (return_channel >= state_.input_channels) {
     last_error_ = "selected input device does not expose that return channel";
     return false;
   }
@@ -1205,7 +1232,7 @@ bool AudioIO::StartHardwareCapture(const std::vector<float>& reference, int send
   state_.capture_recorded.assign(reference.size(), 0.0f);
   state_.capture_pos.store(0, std::memory_order_relaxed);
   state_.capture_total_frames.store(reference.size(), std::memory_order_relaxed);
-  state_.capture_send_channel.store(send_channel, std::memory_order_relaxed);
+  state_.capture_send_mask.store(send_mask, std::memory_order_relaxed);
   state_.capture_return_channel.store(return_channel, std::memory_order_relaxed);
   state_.capture_send_gain.store(std::clamp(send_gain, 0.0f, 1.0f), std::memory_order_relaxed);
   state_.capture_live_peak.store(0.0f, std::memory_order_relaxed);
