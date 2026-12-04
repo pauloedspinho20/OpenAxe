@@ -104,6 +104,7 @@ export function useWebAudioEngine() {
   const sourceRef = useRef<MediaStreamAudioSourceNode | null>(null)
   const channelRouterRef = useRef<AudioNode[]>([])
   const outputRouterRef = useRef<AudioNode[]>([])
+  const appliedOutputRouteRef = useRef<{ ctx: AudioContext; mode: OutputChannelMode } | null>(null)
   const analyserRef = useRef<AnalyserNode | null>(null)
   const trimRef = useRef<GainNode | null>(null)
   const tunerAnalyserRef = useRef<AnalyserNode | null>(null)
@@ -148,12 +149,9 @@ export function useWebAudioEngine() {
       .setSinkId(outputDeviceId)
       .then(() => {
         if (contextRef.current === ctx && analyserRef.current) {
-          applyWebOutputRouting(
-            ctx,
-            analyserRef.current,
-            useIOStore.getState().outputChannel,
-            outputRouterRef,
-          )
+          const mode = useIOStore.getState().outputChannel
+          applyWebOutputRouting(ctx, analyserRef.current, mode, outputRouterRef)
+          appliedOutputRouteRef.current = { ctx, mode }
           const st = useIOStore.getState()
           const fixed = clampChannelMode<OutputChannelMode>(
             st.outputChannel,
@@ -177,7 +175,14 @@ export function useWebAudioEngine() {
     const ctx = contextRef.current
     const analyser = analyserRef.current
     if (state.status !== 'ready' || !ctx || !analyser) return
+    if (
+      appliedOutputRouteRef.current?.ctx === ctx &&
+      appliedOutputRouteRef.current?.mode === outputChannel
+    ) {
+      return
+    }
     applyWebOutputRouting(ctx, analyser, outputChannel, outputRouterRef)
+    appliedOutputRouteRef.current = { ctx, mode: outputChannel }
   }, [outputChannel, state.status])
 
   // Recover a suspended AudioContext: browsers/OSes can interrupt playback
@@ -521,7 +526,8 @@ export function useWebAudioEngine() {
         const analyser = new AnalyserNode(context, { fftSize: 256, smoothingTimeConstant: 0.6 })
         analyserRef.current = analyser
         rig.outputNode.connect(analyser)
-        applyWebOutputRouting(context, analyser, io.outputChannel, outputRouterRef)
+        applyWebOutputRouting(context, analyser, io.outputChannel, outputRouterRef, true)
+        appliedOutputRouteRef.current = { ctx: context, mode: io.outputChannel }
 
         // Per-channel output taps for the stereo rail meter (issue #385): a
         // parallel fan-out beside the mono analyser above, so each side reads
@@ -603,6 +609,7 @@ export function useWebAudioEngine() {
     teardownMic()
     for (const node of outputRouterRef.current) node.disconnect()
     outputRouterRef.current = []
+    appliedOutputRouteRef.current = null
     analyserRef.current = null
     state.analyser?.disconnect()
     state.analyserL?.disconnect()
@@ -718,38 +725,51 @@ export function applyWebOutputRouting(
   source: AnalyserNode,
   mode: OutputChannelMode,
   routerRef: { current: AudioNode[] },
+  initial = false,
 ): void {
-  // Only drop the analyser's output-routing edges, never its other taps.
-  try {
-    source.disconnect(ctx.destination)
-  } catch {
-    // ignore if not connected
-  }
-  const oldSplitter = routerRef.current[0]
-  if (oldSplitter) {
+  if (!initial) {
+    // Only drop the analyser's output-routing edges, never its other taps.
     try {
-      source.disconnect(oldSplitter)
+      source.disconnect(ctx.destination)
     } catch {
-      // ignore
+      // ignore if not connected
     }
-  }
-  for (const node of routerRef.current) {
-    try {
-      node.disconnect()
-    } catch {
-      // ignore
+    const oldSplitter = routerRef.current[0]
+    if (oldSplitter) {
+      try {
+        source.disconnect(oldSplitter)
+      } catch {
+        // ignore
+      }
     }
+    for (const node of routerRef.current) {
+      try {
+        node.disconnect()
+      } catch {
+        // ignore
+      }
+    }
+    routerRef.current = []
   }
-  routerRef.current = []
 
   const maxOut = Math.max(1, ctx.destination.maxChannelCount || 2)
   useIOStore.getState().setChannelCounts(useIOStore.getState().maxInputChannels, maxOut)
 
   const parsed = parseChannelSelection(mode)
   if (mode === 'stereo') {
+    const targetStereo = Math.min(maxOut, 2)
     try {
-      ctx.destination.channelCount = Math.min(maxOut, 2)
-      ctx.destination.channelInterpretation = 'speakers'
+      // Only touch AudioDestinationNode properties when restoring from a >2ch
+      // or discrete routing mode. Unconditionally assigning `channelCount` on
+      // WebKitGTK triggers a synchronous AudioDestinationGStreamer pipeline
+      // restart that can deadlock the main thread during AudioContext startup
+      // (see docs/known-issues.md).
+      if (ctx.destination.channelCount > 2 && ctx.destination.channelCount !== targetStereo) {
+        ctx.destination.channelCount = targetStereo
+      }
+      if (ctx.destination.channelInterpretation !== 'speakers') {
+        ctx.destination.channelInterpretation = 'speakers'
+      }
     } catch {
       // some environments fix destination channelCount
     }
@@ -759,9 +779,15 @@ export function applyWebOutputRouting(
 
   const targetCh = Math.min(maxOut, Math.max(2, minRequiredChannels(mode)))
   try {
-    ctx.destination.channelCount = targetCh
-    ctx.destination.channelCountMode = 'explicit'
-    ctx.destination.channelInterpretation = 'discrete'
+    if (ctx.destination.channelCount !== targetCh) {
+      ctx.destination.channelCount = targetCh
+    }
+    if (ctx.destination.channelCountMode !== 'explicit') {
+      ctx.destination.channelCountMode = 'explicit'
+    }
+    if (ctx.destination.channelInterpretation !== 'discrete') {
+      ctx.destination.channelInterpretation = 'discrete'
+    }
   } catch {
     // fall back gracefully if destination rejects explicit channel count
   }

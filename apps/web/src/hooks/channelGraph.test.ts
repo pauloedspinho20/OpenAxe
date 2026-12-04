@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { applyWebOutputRouting, buildChannelRouter } from './useAudioEngine'
 
 /** Minimal Web Audio fakes that record connect/disconnect calls. */
@@ -84,5 +84,53 @@ describe('web channel graph', () => {
     applyWebOutputRouting(ctx, analyser as never, 'stereo', ref)
     expect(analyser.edges.some((e) => e.to === tap)).toBe(true)
     expect(analyser.edges.some((e) => e.to === dest)).toBe(true)
+  })
+
+  it('does not touch destination properties or disconnect on initial stereo startup, and restores stereo from >2ch', () => {
+    const analyser = new FakeNode('analyser')
+    const disconnectSpy = vi.spyOn(analyser, 'disconnect')
+    const dest = new FakeNode('destination') as FakeNode & { maxChannelCount: number }
+    dest.maxChannelCount = 2
+    let currentChannelCount = 2
+    let currentInterpretation = 'speakers'
+    const channelCountSet = vi.fn((v: number) => {
+      currentChannelCount = v
+    })
+    const interpretationSet = vi.fn((v: string) => {
+      currentInterpretation = v
+    })
+    Object.defineProperty(dest, 'channelCount', {
+      configurable: true,
+      get: () => currentChannelCount,
+      set: channelCountSet,
+    })
+    Object.defineProperty(dest, 'channelInterpretation', {
+      configurable: true,
+      get: () => currentInterpretation,
+      set: interpretationSet,
+    })
+
+    const ctx = { destination: dest } as unknown as AudioContext
+    const ref = { current: [] as AudioNode[] }
+
+    applyWebOutputRouting(ctx, analyser as never, 'stereo', ref, true)
+    expect(channelCountSet).not.toHaveBeenCalled()
+    expect(interpretationSet).not.toHaveBeenCalled()
+    expect(disconnectSpy).not.toHaveBeenCalled()
+    expect(analyser.edges.some((e) => e.to === dest)).toBe(true)
+
+    // Restoring stereo after a >2ch discrete route resets channelCount and channelInterpretation.
+    dest.maxChannelCount = 4
+    applyWebOutputRouting(ctx, analyser as never, 'pair3-4', ref)
+    expect(currentChannelCount).toBe(4)
+    expect(currentInterpretation).toBe('discrete')
+
+    channelCountSet.mockClear()
+    interpretationSet.mockClear()
+    applyWebOutputRouting(ctx, analyser as never, 'stereo', ref)
+    expect(channelCountSet).toHaveBeenCalledWith(2)
+    expect(interpretationSet).toHaveBeenCalledWith('speakers')
+    expect(currentChannelCount).toBe(2)
+    expect(currentInterpretation).toBe('speakers')
   })
 })
