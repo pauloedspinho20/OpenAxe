@@ -277,6 +277,19 @@ remove_shared_mem`, then `Trace/breakpoint trap`) as soon as GTK draws.
   unit-tested (`waitMode.test.ts`, `practiceScore.test.ts`,
   `stepEntry.test.ts`).
 
+### Assigning `destination.channelCount` during startup can deadlock WebKitGTK
+
+- **Symptom:** Unconditionally assigning `audioContext.destination.channelCount`
+  (especially twice during `powerOn()`) freezes WebKitGTK's renderer main thread
+  during `AudioContext` / `AudioWorklet` startup on headless Linux (GStreamer's
+  `AudioDestinationGStreamer` pipeline restart locking against the render thread).
+- **Workaround:** `applyWebOutputRouting` in
+  `apps/web/src/hooks/useAudioEngine.ts` only writes
+  `destination.channelCount`, `destination.channelInterpretation`, and
+  `destination.channelCountMode` when the value actually needs to change
+  (never touching a fresh default stereo destination), and `useWebAudioEngine`
+  deduplicates the post-`powerOn` routing effect via `appliedOutputRouteRef`.
+
 ## Tooling
 
 ### Vite's SPA fallback answers missing assets with `index.html`

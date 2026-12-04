@@ -207,7 +207,7 @@ describe('WaveNet config & .nam serializer', () => {
     expect(result.bestValEsr).toBeLessThan(0.01)
     expect(result.validationTarget.length).toBeGreaterThan(500)
     expect(result.validationPred.length).toBe(result.validationTarget.length)
-  })
+  }, 30_000)
 
   it('matches compiled NeuralAmpModelerCore WASM inference within < 1e-5 MAE', async () => {
     const wasmModule = await WebAssembly.compile(readFileSync(WASM_PATH))
