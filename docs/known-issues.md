@@ -290,6 +290,17 @@ remove_shared_mem`, then `Trace/breakpoint trap`) as soon as GTK draws.
   (never touching a fresh default stereo destination), and `useWebAudioEngine`
   deduplicates the post-`powerOn` routing effect via `appliedOutputRouteRef`.
 
+### `WebAssembly.compileStreaming(response.clone())` can stall in WebKit
+
+- **Symptom:** Calling `response.clone()` before `WebAssembly.compileStreaming()`
+  tees the >1 MiB `openaxe_core.wasm` stream while leaving the original branch
+  unconsumed, stalling `powerOn()` indefinitely at `Starting…` in WebKit.
+- **Workaround:** `fetchWasmModule` in
+  `apps/web/src/engine/RigWorkletNode.ts` passes
+  `fetch('/wasm-core/openaxe_core.wasm')` directly to
+  `WebAssembly.compileStreaming()` and only re-fetches for
+  `WebAssembly.compile(await response.arrayBuffer())` on catch.
+
 ## Tooling
 
 ### Vite's SPA fallback answers missing assets with `index.html`

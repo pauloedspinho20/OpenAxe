@@ -135,23 +135,25 @@ function ensureWorkletRegistered(context: AudioContext): Promise<void> {
  * here; the compiled `WebAssembly.Module` (structured-cloneable) is what gets
  * handed to the worklet, which skips its own compile.
  *
- * `compileStreaming` rejects when the host doesn't send `application/wasm`, so
- * the same response is buffered as a fallback - a MIME gap costs only the
- * streaming overlap, not correctness. `response.clone()` lets the fallback
- * reuse the already in-flight download rather than fetching twice.
+ * Pass the `fetch()` promise directly to `WebAssembly.compileStreaming` without
+ * calling `response.clone()`. Cloning tees the >1 MiB `ReadableStream` while
+ * leaving the original branch unread and uncancelled, which stalls WebKit's
+ * streaming compiler once the tee buffer fills (see `docs/known-issues.md`).
+ * When `compileStreaming` rejects (e.g. a host not serving `application/wasm`),
+ * fall back to a fresh `fetch()` + `arrayBuffer()` + `WebAssembly.compile`.
  */
 function fetchWasmModule(context: AudioContext): Promise<WebAssembly.Module> {
   let promise = wasmModuleByContext.get(context)
   if (!promise) {
     promise = (async () => {
-      const response = await fetch('/wasm-core/openaxe_core.wasm')
       if (typeof WebAssembly.compileStreaming === 'function') {
         try {
-          return await WebAssembly.compileStreaming(response.clone())
+          return await WebAssembly.compileStreaming(fetch('/wasm-core/openaxe_core.wasm'))
         } catch {
           // Fall through to the buffered path below.
         }
       }
+      const response = await fetch('/wasm-core/openaxe_core.wasm')
       return WebAssembly.compile(await response.arrayBuffer())
     })()
     wasmModuleByContext.set(context, promise)
@@ -184,10 +186,27 @@ export class RigWorkletNode {
   }
 
   static async create(context: AudioContext): Promise<RigWorkletNode> {
-    const [, wasmModule] = await Promise.all([
-      ensureWorkletRegistered(context),
-      fetchWasmModule(context),
-    ])
+    let workletDone = false
+    let wasmDone = false
+    const slowTimer = setTimeout(() => {
+      console.warn(
+        `[RigWorkletNode] startup still pending after 10s (addModule=${workletDone ? 'done' : 'pending'}, wasm=${wasmDone ? 'done' : 'pending'}, ctx=${context.state})`,
+      )
+    }, 10_000)
+    let wasmModule: WebAssembly.Module
+    try {
+      ;[, wasmModule] = await Promise.all([
+        ensureWorkletRegistered(context).then(() => {
+          workletDone = true
+        }),
+        fetchWasmModule(context).then((mod) => {
+          wasmDone = true
+          return mod
+        }),
+      ])
+    } finally {
+      clearTimeout(slowTimer)
+    }
     const node = new AudioWorkletNode(context, PROCESSOR_NAME, {
       numberOfInputs: 1,
       numberOfOutputs: 1,

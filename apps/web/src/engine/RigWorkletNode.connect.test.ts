@@ -89,4 +89,53 @@ describe('RigWorkletNode.connect', () => {
     expect(connectMsg!.fromId).toBe('b1')
     expect(connectMsg!.toId).toBe('OUT')
   })
+
+  it('passes fetch directly to compileStreaming without response.clone() and falls back to WebAssembly.compile', async () => {
+    const fakeNode = new FakeNode()
+    const fakeAudioWorkletNode = fakeNode as unknown as AudioWorkletNode
+    vi.stubGlobal(
+      'AudioWorkletNode',
+      class {
+        readonly port = fakeNode.port
+        constructor() {
+          return fakeAudioWorkletNode as unknown as this
+        }
+      } as unknown as typeof AudioWorkletNode,
+    )
+
+    const cloneSpy = vi.fn(() => {
+      throw new Error('response.clone() must not be called')
+    })
+    const buf = new ArrayBuffer(8)
+    const fetchMock = vi.fn().mockImplementation(async () => ({
+      clone: cloneSpy,
+      arrayBuffer: async () => buf,
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const compileStreamingSpy = vi
+      .spyOn(WebAssembly, 'compileStreaming')
+      .mockResolvedValueOnce({} as WebAssembly.Module)
+    const compileSpy = vi.spyOn(WebAssembly, 'compile').mockResolvedValue({} as WebAssembly.Module)
+
+    const ctx1 = {
+      audioWorklet: { addModule: vi.fn().mockResolvedValue(undefined) },
+      sampleRate: 48000,
+    } as unknown as AudioContext
+    await RigWorkletNode.create(ctx1)
+    expect(cloneSpy).not.toHaveBeenCalled()
+    expect(compileStreamingSpy).toHaveBeenCalledTimes(1)
+    expect(compileSpy).not.toHaveBeenCalled()
+
+    // When compileStreaming rejects (e.g. non-wasm MIME), it re-fetches and calls WebAssembly.compile.
+    compileStreamingSpy.mockRejectedValueOnce(new TypeError('wrong MIME type'))
+    const ctx2 = {
+      audioWorklet: { addModule: vi.fn().mockResolvedValue(undefined) },
+      sampleRate: 48000,
+    } as unknown as AudioContext
+    await RigWorkletNode.create(ctx2)
+    expect(cloneSpy).not.toHaveBeenCalled()
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+    expect(compileSpy).toHaveBeenCalledWith(buf)
+  })
 })
