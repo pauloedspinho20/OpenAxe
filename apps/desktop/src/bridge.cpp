@@ -5,18 +5,31 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
+#include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <optional>
 #include <string>
 #include <system_error>
+#include <thread>
 #include <utility>
 #include <vector>
+
+#if !defined(_WIN32)
+#include <fcntl.h>
+#include <signal.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
 
 #include "debug_log.h"
 #include "openaxe/api.h"
 #include "openaxe/core.h"
+#include "openaxe/dsp/capture_align.h"
 #include "openaxe/dsp/wav.h"
 #include "openaxe/secure_storage.h"
 #include "openaxe/ui_url.h"
@@ -91,6 +104,14 @@ StudioBridge::StudioBridge() {
 }
 
 StudioBridge::~StudioBridge() {
+  cli_cancel_.store(true, std::memory_order_release);
+#if !defined(_WIN32)
+  const int pid = cli_pid_.load(std::memory_order_acquire);
+  if (pid > 0) ::kill(static_cast<pid_t>(pid), SIGTERM);
+#endif
+  if (cli_thread_.joinable()) cli_thread_.join();
+  audio_.StopHardwareCapture();
+
   {
     std::lock_guard<std::mutex> lock(queue_mutex_);
     control_stop_.store(true, std::memory_order_release);
@@ -1081,6 +1102,24 @@ std::vector<uint8_t> DecodeBase64(const std::string& text) {
   return out;
 }
 
+std::string EncodeBase64(const uint8_t* data, size_t size) {
+  static constexpr char kAlphabet[] =
+      "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  std::string out;
+  out.reserve(((size + 2) / 3) * 4);
+  for (size_t i = 0; i < size; i += 3) {
+    const uint32_t b0 = data[i];
+    const uint32_t b1 = (i + 1 < size) ? data[i + 1] : 0;
+    const uint32_t b2 = (i + 2 < size) ? data[i + 2] : 0;
+    const uint32_t triple = (b0 << 16) | (b1 << 8) | b2;
+    out.push_back(kAlphabet[(triple >> 18) & 0x3F]);
+    out.push_back(kAlphabet[(triple >> 12) & 0x3F]);
+    out.push_back((i + 1 < size) ? kAlphabet[(triple >> 6) & 0x3F] : '=');
+    out.push_back((i + 2 < size) ? kAlphabet[triple & 0x3F] : '=');
+  }
+  return out;
+}
+
 // { blockId, wavBase64 } - install a cab IR from the bytes of a WAV file. The
 // core decodes and resamples it (openaxe_load_ir_wav), so this handler only
 // has to get the bytes across and serialize the mutation like any other.
@@ -1283,6 +1322,17 @@ std::string StudioBridge::HandleSetInputChannel(const std::string& req) {
     return (json{{"ok", true}}).dump();
   } catch (const std::exception& e) {
     return JsonError(std::string("setInputChannel: ") + e.what());
+  }
+}
+
+std::string StudioBridge::HandleSetOutputChannel(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json& o = args.empty() ? json::object() : args[0];
+    audio_.SetOutputChannelMode(o.value("mode", ""));
+    return (json{{"ok", true}}).dump();
+  } catch (const std::exception& e) {
+    return JsonError(std::string("setOutputChannel: ") + e.what());
   }
 }
 
@@ -1524,6 +1574,403 @@ std::string StudioBridge::HandleSecureDelete(const std::string& req) {
     return (json{{"ok", true}}).dump();
   } catch (const std::exception& e) {
     return JsonError(std::string("secureDelete: ") + e.what());
+  }
+}
+
+namespace {
+
+std::optional<std::string> FindNamCliCommand() {
+  const char* path_env = std::getenv("PATH");
+  if (!path_env) return std::nullopt;
+#if defined(_WIN32)
+  constexpr char kSep = ';';
+  const char* candidates[] = {"nam-full.exe", "nam.exe"};
+#else
+  constexpr char kSep = ':';
+  const char* candidates[] = {"nam-full", "nam"};
+#endif
+  std::string path_str(path_env);
+  size_t start = 0;
+  while (start <= path_str.size()) {
+    const size_t end = path_str.find(kSep, start);
+    const std::string dir =
+        (end == std::string::npos) ? path_str.substr(start) : path_str.substr(start, end - start);
+    if (!dir.empty()) {
+      for (const char* name : candidates) {
+        std::error_code ec;
+        const auto full = std::filesystem::path(dir) / name;
+        if (std::filesystem::is_regular_file(full, ec)) {
+#if defined(_WIN32)
+          return full.string();
+#else
+          if (::access(full.c_str(), X_OK) == 0) return full.string();
+#endif
+        }
+      }
+    }
+    if (end == std::string::npos) break;
+    start = end + 1;
+  }
+  return std::nullopt;
+}
+
+std::string FindFirstNamFile(const std::filesystem::path& dir) {
+  std::error_code ec;
+  for (const auto& entry : std::filesystem::recursive_directory_iterator(dir, ec)) {
+    if (entry.is_regular_file(ec) && entry.path().extension() == ".nam") {
+      std::ifstream ifs(entry.path(), std::ios::binary);
+      if (ifs.good()) {
+        return std::string((std::istreambuf_iterator<char>(ifs)),
+                           std::istreambuf_iterator<char>());
+      }
+    }
+  }
+  return {};
+}
+
+}  // namespace
+
+std::string StudioBridge::HandleCapture(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json& o = args.empty() ? json::object() : args[0];
+    const std::string op = o.value("op", "");
+
+    if (op == "probe" || op == "start") {
+      const bool is_probe = (op == "probe");
+      const double duration_sec =
+          is_probe ? 0.7 : std::clamp(o.value("durationSec", 18.0), 1.0, 180.0);
+      // `sendMask` (bitmask of output channels) is the general form; the legacy
+      // `sendChannel` code (0..5) is still accepted.
+      uint32_t send_mask = 0;
+      if (o.contains("sendMask")) {
+        send_mask = static_cast<uint32_t>(std::clamp(o.value("sendMask", 1), 0, 0xFFFF));
+      } else {
+        send_mask = openaxe_desktop::CaptureSendMaskFromLegacy(o.value("sendChannel", 0));
+      }
+      const int ret_ch = std::clamp(o.value("returnChannel", 0), 0, 15);
+      const float send_gain =
+          is_probe ? 0.063f : std::clamp(o.value("sendGain", 1.0f), 0.01f, 1.0f);
+      const double rate = audio_.SampleRate() > 0.0 ? audio_.SampleRate() : 48000.0;
+      const std::vector<float> ref =
+          is_probe ? openaxe::dsp::GenerateProbeTone(rate, duration_sec)
+                   : openaxe::dsp::GenerateReferenceSweep(rate, duration_sec);
+      if (!audio_.StartHardwareCapture(ref, send_mask, ret_ch, send_gain)) {
+        return JsonError("capture: " + audio_.LastError());
+      }
+      return (json{{"ok", true},
+                   {"total", static_cast<int>(ref.size())},
+                   {"sampleRate", rate}})
+          .dump();
+    }
+
+    if (op == "stop") {
+      audio_.StopHardwareCapture();
+      return (json{{"ok", true}}).dump();
+    }
+
+    if (op == "status") {
+      const auto s = audio_.GetHardwareCaptureStatus();
+      const double progress =
+          s.total > 0 ? static_cast<double>(s.pos) / static_cast<double>(s.total) : 0.0;
+      return (json{{"ok", true},
+                   {"active", s.active},
+                   {"done", s.done},
+                   {"pos", static_cast<int>(s.pos)},
+                   {"total", static_cast<int>(s.total)},
+                   {"progress", progress},
+                   {"livePeak", s.live_peak},
+                   {"clipCount", s.clip_count},
+                   {"sampleRate", s.sample_rate}})
+          .dump();
+    }
+
+    if (op == "collect") {
+      std::vector<float> send_buf;
+      std::vector<float> rec_buf;
+      double rate = 48000.0;
+      if (!audio_.TakeHardwareCaptureData(send_buf, rec_buf, rate)) {
+        return JsonError("capture: no completed hardware capture data");
+      }
+      constexpr double kTargetRate = 48000.0;
+      if (rate > 0.0 && std::abs(rate - kTargetRate) >= 0.5) {
+        send_buf = openaxe::dsp::ResampleMono(send_buf, rate, kTargetRate);
+        rec_buf = openaxe::dsp::ResampleMono(rec_buf, rate, kTargetRate);
+      }
+      const auto analysis = openaxe::dsp::AnalyzeCapturePair(
+          send_buf.data(), static_cast<int32_t>(send_buf.size()),
+          rec_buf.data(), static_cast<int32_t>(rec_buf.size()), kTargetRate);
+      const auto in_wav = openaxe::dsp::EncodeWavF32(send_buf, kTargetRate);
+      const auto out_wav = openaxe::dsp::EncodeWavF32(rec_buf, kTargetRate);
+      return (json{
+                  {"ok", true},
+                  {"sampleRate", kTargetRate},
+                  {"frames", static_cast<int>(send_buf.size())},
+                  {"inputWavBase64", EncodeBase64(in_wav.data(), in_wav.size())},
+                  {"outputWavBase64", EncodeBase64(out_wav.data(), out_wav.size())},
+                  {"analysis",
+                   {{"delaySamples", analysis.delay_samples},
+                    {"endDelaySamples", analysis.end_delay_samples},
+                    {"clockDriftSamples", analysis.clock_drift_samples},
+                    {"inputClippedSamples", analysis.input_clipped_samples},
+                    {"outputClippedSamples", analysis.output_clipped_samples},
+                    {"alignedLength", analysis.aligned_length},
+                    {"polarityInverted", analysis.polarity_inverted},
+                    {"valid", analysis.valid},
+                    {"delayMs", analysis.delay_ms},
+                    {"peakCorrelation", analysis.peak_correlation},
+                    {"inputPeakDb", analysis.input_peak_db},
+                    {"outputPeakDb", analysis.output_peak_db},
+                    {"noiseFloorDb", analysis.noise_floor_db},
+                    {"snrDb", analysis.snr_db},
+                    {"loudnessDb", analysis.loudness_db}}},
+              })
+          .dump();
+    }
+
+    if (op == "cliInfo") {
+      const auto cmd = FindNamCliCommand();
+      return (json{{"ok", true},
+                   {"available", cmd.has_value()},
+                   {"command", cmd.value_or("")}})
+          .dump();
+    }
+
+    if (op == "cliStatus") {
+      std::lock_guard<std::mutex> lock(cli_mutex_);
+      return (json{{"ok", true},
+                   {"running", cli_running_.load(std::memory_order_acquire)},
+                   {"done", cli_done_},
+                   {"exitCode", cli_exit_code_},
+                   {"logTail", cli_log_},
+                   {"namJson", cli_nam_json_},
+                   {"error", cli_error_}})
+          .dump();
+    }
+
+    if (op == "cliCancel") {
+      cli_cancel_.store(true, std::memory_order_release);
+#if !defined(_WIN32)
+      const int pid = cli_pid_.load(std::memory_order_acquire);
+      if (pid > 0) ::kill(static_cast<pid_t>(pid), SIGTERM);
+#endif
+      return (json{{"ok", true}}).dump();
+    }
+
+    if (op == "cliTrain") {
+      if (cli_running_.load(std::memory_order_acquire)) {
+        return JsonError("cliTrain: training is already running");
+      }
+      const auto cmd = FindNamCliCommand();
+      if (!cmd) return JsonError("cliTrain: `nam-full` / `nam` CLI was not found on PATH");
+
+      const std::vector<uint8_t> in_bytes = DecodeBase64(o.value("inputWavBase64", ""));
+      const std::vector<uint8_t> out_bytes = DecodeBase64(o.value("outputWavBase64", ""));
+      if (in_bytes.empty() || out_bytes.empty()) {
+        return JsonError("cliTrain: missing input or output WAV payload");
+      }
+
+      const std::string arch = o.value("architecture", "standard");
+      const std::string safe_arch =
+          (arch == "nano" || arch == "feather" || arch == "lite" || arch == "standard" ||
+           arch == "lstm")
+              ? arch
+              : "standard";
+      const int epochs = std::clamp(o.value("epochs", 100), 1, 1000);
+
+      if (cli_thread_.joinable()) cli_thread_.join();
+
+      const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                          std::chrono::system_clock::now().time_since_epoch())
+                          .count();
+      const auto session_dir =
+          std::filesystem::temp_directory_path() / ("openaxe-nam-cli-" + std::to_string(ms));
+      const auto out_dir = session_dir / "out";
+      std::error_code ec;
+      std::filesystem::create_directories(out_dir, ec);
+      if (ec) return JsonError("cliTrain: failed to create temp directory: " + ec.message());
+
+      const auto in_path = session_dir / "input.wav";
+      const auto out_path = session_dir / "output.wav";
+      {
+        std::ofstream f_in(in_path, std::ios::binary);
+        f_in.write(reinterpret_cast<const char*>(in_bytes.data()),
+                   static_cast<std::streamsize>(in_bytes.size()));
+        std::ofstream f_out(out_path, std::ios::binary);
+        f_out.write(reinterpret_cast<const char*>(out_bytes.data()),
+                    static_cast<std::streamsize>(out_bytes.size()));
+      }
+
+      // Write standard NAM trainer JSON configs inside session_dir.
+      const json data_cfg = {
+          {"train", {{"ny", 8192}, {"start", 0}, {"stop", -432000}}},
+          {"validation", {{"ny", 8192}, {"start", -432000}, {"stop", nullptr}}},
+          {"common",
+           {{"x_path", in_path.string()},
+            {"y_path", out_path.string()},
+            {"delay", 0}}},
+      };
+      json model_cfg;
+      if (safe_arch == "lstm") {
+        model_cfg = {
+            {"net",
+             {{"name", "LSTM"},
+              {"config",
+               {{"num_layers", 1}, {"input_size", 1}, {"hidden_size", 20}}}}},
+            {"optimizer", {{"lr", 0.005}}},
+            {"lr_scheduler", {{"class", "ExponentialLR"}, {"gamma", 0.995}}},
+        };
+      } else {
+        const int c0 = (safe_arch == "nano")      ? 4
+                       : (safe_arch == "feather") ? 8
+                       : (safe_arch == "lite")    ? 12
+                                                  : 16;
+        const int c1 = (safe_arch == "nano") ? 4 : c0 / 2;
+        model_cfg = {
+            {"net",
+             {{"name", "WaveNet"},
+              {"config",
+               {{"layers_configs",
+                 {{{"input_size", 1},
+                   {"condition_size", 1},
+                   {"head_size", c1},
+                   {"channels", c0},
+                   {"kernel_size", 3},
+                   {"dilations", {1, 2, 4, 8, 16, 32, 64, 128, 256, 512}},
+                   {"activation", "Tanh"},
+                   {"gated", false},
+                   {"head_bias", false}},
+                  {{"input_size", c0},
+                   {"condition_size", 1},
+                   {"head_size", 1},
+                   {"channels", c1},
+                   {"kernel_size", 3},
+                   {"dilations", {1, 2, 4, 8, 16, 32, 64, 128, 256, 512}},
+                   {"activation", "Tanh"},
+                   {"gated", false},
+                   {"head_bias", true}}}},
+                {"head_scale", 0.02}}}}},
+            {"optimizer", {{"lr", 0.004}}},
+            {"lr_scheduler", {{"class", "ExponentialLR"}, {"gamma", 0.993}}},
+        };
+      }
+      const json learning_cfg = {
+          {"train_dataloader",
+           {{"batch_size", 16}, {"shuffle", true}, {"pin_memory", false}, {"drop_last", true}}},
+          {"trainer", {{"max_epochs", epochs}}},
+          {"trainer_fit_kwargs", json::object()},
+      };
+
+      const auto data_cfg_path = session_dir / "data_config.json";
+      const auto model_cfg_path = session_dir / "model_config.json";
+      const auto learning_cfg_path = session_dir / "learning_config.json";
+      {
+        std::ofstream(data_cfg_path) << data_cfg.dump(2);
+        std::ofstream(model_cfg_path) << model_cfg.dump(2);
+        std::ofstream(learning_cfg_path) << learning_cfg.dump(2);
+      }
+
+      {
+        std::lock_guard<std::mutex> lock(cli_mutex_);
+        cli_done_ = false;
+        cli_exit_code_ = -1;
+        cli_log_.clear();
+        cli_nam_json_.clear();
+        cli_error_.clear();
+      }
+      cli_cancel_.store(false, std::memory_order_release);
+      cli_running_.store(true, std::memory_order_release);
+
+      const std::string cmd_str = *cmd;
+      cli_thread_ = std::thread([this, cmd_str, session_dir, out_dir, data_cfg_path, model_cfg_path,
+                                 learning_cfg_path]() {
+        int exit_code = -1;
+        std::string err_msg;
+        std::string nam_json;
+#if !defined(_WIN32)
+        int pipefd[2];
+        if (::pipe(pipefd) == 0) {
+          const pid_t pid = ::fork();
+          if (pid == 0) {
+            ::close(pipefd[0]);
+            ::dup2(pipefd[1], STDOUT_FILENO);
+            ::dup2(pipefd[1], STDERR_FILENO);
+            ::close(pipefd[1]);
+            const char* argv[] = {cmd_str.c_str(),
+                                  data_cfg_path.c_str(),
+                                  model_cfg_path.c_str(),
+                                  learning_cfg_path.c_str(),
+                                  out_dir.c_str(),
+                                  nullptr};
+            ::execvp(cmd_str.c_str(), const_cast<char* const*>(argv));
+            ::_exit(127);
+          } else if (pid > 0) {
+            ::close(pipefd[1]);
+            cli_pid_.store(static_cast<int>(pid), std::memory_order_release);
+            const int flags = ::fcntl(pipefd[0], F_GETFL, 0);
+            ::fcntl(pipefd[0], F_SETFL, flags | O_NONBLOCK);
+            char buf[1024];
+            int status = 0;
+            bool reaped = false;
+            while (!reaped) {
+              if (cli_cancel_.load(std::memory_order_acquire)) {
+                ::kill(pid, SIGTERM);
+              }
+              ssize_t r = 0;
+              while ((r = ::read(pipefd[0], buf, sizeof(buf))) > 0) {
+                std::lock_guard<std::mutex> lock(cli_mutex_);
+                cli_log_.append(buf, static_cast<size_t>(r));
+                if (cli_log_.size() > 16384) {
+                  cli_log_.erase(0, cli_log_.size() - 16384);
+                }
+              }
+              const pid_t w = ::waitpid(pid, &status, WNOHANG);
+              if (w == pid) {
+                reaped = true;
+                if (WIFEXITED(status)) exit_code = WEXITSTATUS(status);
+              } else {
+                std::this_thread::sleep_for(std::chrono::milliseconds(50));
+              }
+            }
+            ::close(pipefd[0]);
+            cli_pid_.store(-1, std::memory_order_release);
+          } else {
+            ::close(pipefd[0]);
+            ::close(pipefd[1]);
+            err_msg = "failed to spawn local nam CLI process";
+          }
+        }
+#else
+        err_msg = "local nam CLI runner is currently only supported on POSIX systems";
+#endif
+        if (exit_code == 0 && !cli_cancel_.load(std::memory_order_acquire)) {
+          nam_json = FindFirstNamFile(out_dir);
+          if (nam_json.empty()) {
+            err_msg = "CLI exited 0 but produced no .nam file";
+          }
+        } else if (err_msg.empty() && !cli_cancel_.load(std::memory_order_acquire)) {
+          err_msg = "CLI exited with code " + std::to_string(exit_code);
+        }
+
+        std::error_code rm_ec;
+        std::filesystem::remove_all(session_dir, rm_ec);
+
+        {
+          std::lock_guard<std::mutex> lock(cli_mutex_);
+          cli_exit_code_ = exit_code;
+          cli_nam_json_ = std::move(nam_json);
+          cli_error_ = std::move(err_msg);
+          cli_done_ = true;
+        }
+        cli_running_.store(false, std::memory_order_release);
+      });
+
+      return (json{{"ok", true}, {"command", cmd_str}}).dump();
+    }
+
+    return JsonError("capture: unknown op \"" + op + "\"");
+  } catch (const std::exception& e) {
+    return JsonError(std::string("capture: ") + e.what());
   }
 }
 

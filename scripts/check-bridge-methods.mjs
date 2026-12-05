@@ -83,7 +83,12 @@ const EXPECTED_ABSENT = {
       '!shellOwnsAudioDevice(), so the desktop shell never reaches it — there ' +
       'the browser store, not the core graph, is the source of truth',
   },
-  plugin: {},
+  plugin: {
+    capture:
+      'desktop-only: hardware duplex re-amping and optional local nam CLI bridge; DAW owns I/O in plugins',
+    setOutputChannel:
+      'desktop-only: selects physical device output channels; DAW owns output bus routing in plugins',
+  },
 }
 
 const problems = []

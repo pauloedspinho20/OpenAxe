@@ -30,30 +30,21 @@ async function powerOn(page: Page) {
  * only layer that does.
  */
 test.beforeEach(async ({ page }) => {
-  await page.goto('/')
-  // Start from a clean slate: the grid/presets persist to IndexedDB (see
-  // src/storage/db.ts), so a prior test's saved blocks/presets would
-  // otherwise still be there on the next test's first load.
-  await page.evaluate(async () => {
+  // Each test runs in a fresh BrowserContext (empty IndexedDB + localStorage).
+  // Seed dismissal flags before first app boot instead of goto -> deleteDatabase
+  // -> reload, which wastes ~2-4s and can race IndexedDB's onblocked handler
+  // (see stability-regression.spec.ts). Guard with sessionStorage so a later
+  // page.reload() inside the preset-reload test keeps persisted localStorage.
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('__openaxe_e2e_init')) return
+    sessionStorage.setItem('__openaxe_e2e_init', '1')
     localStorage.clear()
     // Treat this as an established session so the first-run factory dialog
     // and onboarding walkthrough never appear.
     localStorage.setItem('openaxe:factory-setup-dismissed', '1')
     localStorage.setItem('openaxe:onboarding-dismissed', '1')
-    const dbs = await indexedDB.databases()
-    await Promise.all(
-      dbs
-        .filter((db): db is { name: string } => !!db.name)
-        .map(
-          (db) =>
-            new Promise((resolve) => {
-              const req = indexedDB.deleteDatabase(db.name)
-              req.onsuccess = req.onerror = req.onblocked = () => resolve(undefined)
-            }),
-        ),
-    )
   })
-  await page.reload()
+  await page.goto('/')
 })
 
 test('gates the app behind a power-on overlay until started', async ({ page }) => {

@@ -259,6 +259,8 @@ export interface OpenAxeBridge {
   /** Backing-track player (issue #205), dispatched on `op` - see
    * StudioBridge::HandlePlayer. Desktop only; the plugin doesn't bind it. */
   player(args: { op: string } & Record<string, unknown>): Promise<OpenAxePlayerReply>
+  /** Hardware duplex capture & optional local `nam` CLI bridge (issue #503). Desktop only. */
+  capture(args: { op: string } & Record<string, unknown>): Promise<OpenAxeCaptureReply>
 
   meters(): Promise<Array<{ id: string; value: number; input?: number }>>
   cpuLoad(): Promise<number>
@@ -284,7 +286,9 @@ export interface OpenAxeBridge {
   /** Route the host's input channels into the rig. Honored by the plugin
    * and desktop shells, a no-op elsewhere. Mirrors the web's channel modes
    * — see input_routing.h (plugin) and apps/desktop/src/audio.h (desktop). */
-  setInputChannel(args: { mode: 'stereo' | 'l' | 'r' | 'sum' }): Promise<OpenAxeOk>
+  setInputChannel(args: { mode: string }): Promise<OpenAxeOk>
+  /** Route the rig's stereo output onto physical device output channels (desktop only). */
+  setOutputChannel(args: { mode: string }): Promise<OpenAxeOk>
 
   secureDelete(args: { key: string }): Promise<OpenAxeOk>
 
@@ -327,6 +331,45 @@ export interface OpenAxePlayerReply {
   meter?: number
   counting?: boolean
   written?: number
+}
+
+export interface OpenAxeCaptureReply {
+  ok: boolean
+  error?: string
+  active?: boolean
+  done?: boolean
+  pos?: number
+  total?: number
+  progress?: number
+  livePeak?: number
+  clipCount?: number
+  sampleRate?: number
+  frames?: number
+  inputWavBase64?: string
+  outputWavBase64?: string
+  analysis?: {
+    delaySamples: number
+    endDelaySamples: number
+    clockDriftSamples: number
+    inputClippedSamples: number
+    outputClippedSamples: number
+    alignedLength: number
+    polarityInverted: boolean
+    valid: boolean
+    delayMs: number
+    peakCorrelation: number
+    inputPeakDb: number
+    outputPeakDb: number
+    noiseFloorDb: number
+    snrDb: number
+    loudnessDb: number
+  }
+  available?: boolean
+  command?: string
+  running?: boolean
+  exitCode?: number
+  logTail?: string
+  namJson?: string
 }
 
 class NativeBridge implements OpenAxeBridge {
@@ -470,6 +513,9 @@ class NativeBridge implements OpenAxeBridge {
   player(args: { op: string } & Record<string, unknown>) {
     return this.call<OpenAxePlayerReply>('player', args)
   }
+  capture(args: { op: string } & Record<string, unknown>) {
+    return this.call<OpenAxeCaptureReply>('capture', args)
+  }
   meters() {
     return this.call<Array<{ id: string; value: number }>>('meters')
   }
@@ -494,8 +540,11 @@ class NativeBridge implements OpenAxeBridge {
   secureLoad(args: { key: string }) {
     return this.call<OpenAxeOk & { value: string | null }>('secureLoad', args)
   }
-  setInputChannel(args: { mode: 'stereo' | 'l' | 'r' | 'sum' }) {
+  setInputChannel(args: { mode: string }) {
     return this.call<OpenAxeOk>('setInputChannel', args)
+  }
+  setOutputChannel(args: { mode: string }) {
+    return this.call<OpenAxeOk>('setOutputChannel', args)
   }
   secureDelete(args: { key: string }) {
     return this.call<OpenAxeOk>('secureDelete', args)

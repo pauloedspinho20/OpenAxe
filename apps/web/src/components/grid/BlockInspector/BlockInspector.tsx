@@ -153,7 +153,7 @@ export function BlockInspector({
   const libraryEntry = loaded ? (libraryEntries.find((e) => e.id === loaded.id) ?? null) : null
   const emptyText = isIr ? 'NO IR LOADED' : 'NO MODEL LOADED'
 
-  const panelLabel = isAssetKind ? loaded?.name : label
+  const assetSublabel = isAssetKind ? (loaded?.name ?? undefined) : undefined
 
   const showDynamicsMeter =
     block != null && rig != null && (block.kind === 'compressor' || block.kind === 'noise-gate')
@@ -256,7 +256,8 @@ export function BlockInspector({
           detents={['peek', 'half', 'full']}
           onDetentChange={setDetent}
           onClose={() => onMobileClose?.()}
-          title={panelLabel ?? label}
+          title={label}
+          {...(assetSublabel !== undefined && { subtitle: assetSublabel })}
           titleIcon={<BlockIcon kind={instance.kind} size={20} />}
           ariaLabel={`${label} inspector`}
           headerContent={mobileHeaderControls}
@@ -310,37 +311,43 @@ export function BlockInspector({
     )
   }
 
+  const desktopAssetButtons = isAssetKind && (
+    <div className={styles.screenRow}>
+      <HardwareButton
+        onClick={() =>
+          openBrowser({ blockId, slot: isIr ? 'ir' : 'model', gear: instance.kind as Gear })
+        }
+        title={`Browse Tone3000 ${label.toLowerCase()}s - or drop a ${isIr ? 'cabinet IR' : '.nam model'} file here`}
+        label={loaded ? 'MODELS' : emptyText}
+      />
+      <HardwareButton
+        onClick={() => fileInputRef.current?.click()}
+        label={`UPLOAD ${isIr ? 'IR' : 'NAM'}`}
+      />
+    </div>
+  )
+
   return (
     <div data-tour="block-inspector">
       <Panel
         className={styles.panel}
         icon={<BlockIcon kind={instance.kind} size={32} />}
-        {...(panelLabel !== undefined && { label: panelLabel })}
-        corner={
-          isAssetKind && (
-            <div className={styles.screenRow}>
-              <HardwareButton
-                onClick={() =>
-                  openBrowser({ blockId, slot: isIr ? 'ir' : 'model', gear: instance.kind as Gear })
-                }
-                title={`Browse Tone3000 ${label.toLowerCase()}s - or drop a ${isIr ? 'cabinet IR' : '.nam model'} file here`}
-                label={loaded ? 'MODELS' : emptyText}
-              ></HardwareButton>
-              <HardwareButton
-                onClick={() => fileInputRef.current?.click()}
-                label={`UPLOAD ${isIr ? 'IR' : 'NAM'}`}
-              ></HardwareButton>
-            </div>
-          )
-        }
+        label={label}
+        {...(assetSublabel !== undefined && { sublabel: assetSublabel })}
       >
         <div className={styles.inspectorLayout}>
           <div className={styles.content}>
-            {!block && <p className={styles.empty}>Power on to edit this block.</p>}
+            {!block && (
+              <div className={styles.meterAndParams}>
+                <p className={styles.empty}>Power on to edit this block.</p>
+                {desktopAssetButtons}
+              </div>
+            )}
 
             {block && schema.length > 0 && (
               <div className={styles.meterAndParams}>
                 <EffectParamsPanel key={instance.id} blockId={instance.id} block={block} />
+                {desktopAssetButtons}
                 <div className={styles.buttons}>
                   {isAssetKind && (
                     <HardwareButton

@@ -257,13 +257,6 @@ function EffectDetailsDialogBody({
               description.
             </p>
           </div>
-          <BlockMonitorControls
-            active={open}
-            blockId={blockId}
-            block={block}
-            rig={rig}
-            label={label}
-          />
         </div>
 
         <div className={styles.visuals}>
@@ -298,13 +291,23 @@ function EffectDetailsDialogBody({
                         <span className={styles.groupTitle}>{g}</span>
                       )}
                       <div className={styles.fields}>
-                        {/* Selectors (mode / model / algorithm) lead, then the knobs. */}
+                        {/* Knobs first, then selectors (mode / model / algorithm) to match BlockInspector. */}
                         {[...fields]
-                          .sort((a, b) => Number(isSelect(b)) - Number(isSelect(a)))
+                          .sort((a, b) => Number(isSelect(a)) - Number(isSelect(b)))
                           .map((f) => renderField(f))}
                       </div>
                     </div>
                   ))}
+
+                  <div className={styles.group}>
+                    <BlockMonitorControls
+                      active={open}
+                      blockId={blockId}
+                      block={block}
+                      rig={rig}
+                      label={label}
+                    />
+                  </div>
                 </div>
               </div>
             )}

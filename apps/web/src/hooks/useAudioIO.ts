@@ -21,6 +21,8 @@ function mapNativeDevice(device: OpenAxeDevice) {
     deviceId: String(device.id),
     label: device.name || 'Default',
     groupId: device.api,
+    inputChannels: device.inputChannels,
+    outputChannels: device.outputChannels,
   }
 }
 

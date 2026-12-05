@@ -4,7 +4,15 @@ import { GraphRig } from '../engine/GraphRig'
 import { bindGraphRig } from '../engine/bindGraphRig'
 import { useGraphStore } from '../state/graphStore'
 import { useIOStore } from '../state/ioStore'
+import {
+  clampChannelMode,
+  minRequiredChannels,
+  parseChannelSelection,
+  type InputChannelMode,
+  type OutputChannelMode,
+} from '../state/channelRouting'
 import { getOpenAxe } from '../native/openaxe'
+import { readMaxOutputChannels } from './destinationChannels'
 import { useNativeAudioEngine } from './useNativeAudioEngine'
 import { getDISample } from '../diSamples'
 
@@ -96,6 +104,9 @@ export function useWebAudioEngine() {
   const streamRef = useRef<MediaStream | null>(null)
   const sourceRef = useRef<MediaStreamAudioSourceNode | null>(null)
   const channelRouterRef = useRef<AudioNode[]>([])
+  const outputRouterRef = useRef<AudioNode[]>([])
+  const appliedOutputRouteRef = useRef<{ ctx: AudioContext; mode: OutputChannelMode } | null>(null)
+  const analyserRef = useRef<AnalyserNode | null>(null)
   const trimRef = useRef<GainNode | null>(null)
   const tunerAnalyserRef = useRef<AnalyserNode | null>(null)
   // Stereo meter taps (issue #385): fixed splitters fanning the trimmed input
@@ -128,6 +139,7 @@ export function useWebAudioEngine() {
 
   const inputDeviceId = useIOStore((s) => s.inputDeviceId)
   const inputChannel = useIOStore((s) => s.inputChannel)
+  const outputChannel = useIOStore((s) => s.outputChannel)
 
   // Re-route to the selected output device live, without recreating the context.
   const outputDeviceId = useIOStore((s) => s.outputDeviceId)
@@ -136,6 +148,20 @@ export function useWebAudioEngine() {
     if (state.status !== 'ready' || !ctx || !('setSinkId' in AudioContext.prototype)) return
     void (ctx as AudioContext & { setSinkId(id: string): Promise<void> })
       .setSinkId(outputDeviceId)
+      .then(() => {
+        if (contextRef.current === ctx && analyserRef.current) {
+          const mode = useIOStore.getState().outputChannel
+          applyWebOutputRouting(ctx, analyserRef.current, mode, outputRouterRef)
+          appliedOutputRouteRef.current = { ctx, mode }
+          const st = useIOStore.getState()
+          const fixed = clampChannelMode<OutputChannelMode>(
+            st.outputChannel,
+            st.maxOutputChannels,
+            'stereo',
+          )
+          if (fixed !== st.outputChannel) st.setOutputChannel(fixed)
+        }
+      })
       .catch((err: unknown) => {
         // setSinkId fails if the device disappeared — keep playing on whatever
         // output the context already has, but say so instead of going silent.
@@ -145,6 +171,20 @@ export function useWebAudioEngine() {
         })
       })
   }, [outputDeviceId, state.status])
+
+  useEffect(() => {
+    const ctx = contextRef.current
+    const analyser = analyserRef.current
+    if (state.status !== 'ready' || !ctx || !analyser) return
+    if (
+      appliedOutputRouteRef.current?.ctx === ctx &&
+      appliedOutputRouteRef.current?.mode === outputChannel
+    ) {
+      return
+    }
+    applyWebOutputRouting(ctx, analyser, outputChannel, outputRouterRef)
+    appliedOutputRouteRef.current = { ctx, mode: outputChannel }
+  }, [outputChannel, state.status])
 
   // Recover a suspended AudioContext: browsers/OSes can interrupt playback
   // (a phone call, another app taking exclusive audio, a screen lock) without
@@ -195,7 +235,9 @@ export function useWebAudioEngine() {
     try {
       const io = useIOStore.getState()
       const audioConstraints: MediaTrackConstraints = {
-        channelCount: { ideal: 2 },
+        // Ask for more than 2 so multi-channel interfaces expose Ch 3+; browsers
+        // clamp `ideal` to what the device actually has.
+        channelCount: { ideal: Math.max(8, minRequiredChannels(io.inputChannel)) },
         echoCancellation: false,
         noiseSuppression: false,
         autoGainControl: false,
@@ -205,10 +247,20 @@ export function useWebAudioEngine() {
 
       streamRef.current = stream
       const source = ctx.createMediaStreamSource(stream)
+      source.channelInterpretation = 'discrete'
       sourceRef.current = source
 
       const routerNodes: AudioNode[] = []
-      const actualChannels = source.channelCount
+      const trackChannels = stream.getAudioTracks()[0]?.getSettings?.().channelCount ?? 0
+      const actualChannels = Math.max(source.channelCount, trackChannels)
+      useIOStore
+        .getState()
+        .setChannelCounts(actualChannels, useIOStore.getState().maxOutputChannels)
+      {
+        const st = useIOStore.getState()
+        const fixed = clampChannelMode<InputChannelMode>(st.inputChannel, actualChannels, 'l')
+        if (fixed !== st.inputChannel) st.setInputChannel(fixed)
+      }
       const routerOut = buildChannelRouter(
         ctx,
         source,
@@ -451,6 +503,19 @@ export function useWebAudioEngine() {
       try {
         const io = useIOStore.getState()
         const context = new AudioContext({ latencyHint: io.latencyHint })
+        if (
+          io.outputDeviceId &&
+          io.outputDeviceId !== 'default' &&
+          'setSinkId' in AudioContext.prototype
+        ) {
+          try {
+            await (context as AudioContext & { setSinkId(id: string): Promise<void> }).setSinkId(
+              io.outputDeviceId,
+            )
+          } catch (err) {
+            console.warn('[useAudioEngine] initial output device unavailable:', err)
+          }
+        }
         // No NAM engine to attach any more: amp blocks run packages/core's own
         // inference in their own worklet (see NamAmpNode), same as every effect.
         const rig = await GraphRig.create(context)
@@ -460,8 +525,15 @@ export function useWebAudioEngine() {
         unbindRef.current = bindGraphRig(useGraphStore, rig)
 
         const analyser = new AnalyserNode(context, { fftSize: 256, smoothingTimeConstant: 0.6 })
+        analyserRef.current = analyser
         rig.outputNode.connect(analyser)
-        analyser.connect(context.destination)
+        // Always start in plain stereo, which touches nothing on the
+        // destination. A saved non-stereo mode is applied by the output-routing
+        // effect once the engine is 'ready' (it sees the mode differs from
+        // what's recorded here), so no destination property is read or written
+        // inside powerOn() itself (WebKitGTK startup hang, docs/known-issues.md).
+        applyWebOutputRouting(context, analyser, 'stereo', outputRouterRef, true)
+        appliedOutputRouteRef.current = { ctx: context, mode: 'stereo' }
 
         // Per-channel output taps for the stereo rail meter (issue #385): a
         // parallel fan-out beside the mono analyser above, so each side reads
@@ -515,6 +587,26 @@ export function useWebAudioEngine() {
           diError: null,
         }))
 
+        // Publish the destination's channel count once the context is
+        // running, then re-clamp the saved output mode to it. On WebKit this
+        // reports plain stereo without reading maxChannelCount at all: the
+        // read itself freezes the page there, even after startup
+        // (readMaxOutputChannels, docs/known-issues.md).
+        const refreshWhenRunning = () => {
+          if (contextRef.current !== context || context.state !== 'running') return
+          context.removeEventListener('statechange', refreshWhenRunning)
+          refreshOutputChannelCount(context)
+          const st = useIOStore.getState()
+          const fixed = clampChannelMode<OutputChannelMode>(
+            st.outputChannel,
+            st.maxOutputChannels,
+            'stereo',
+          )
+          if (fixed !== st.outputChannel) st.setOutputChannel(fixed)
+        }
+        context.addEventListener('statechange', refreshWhenRunning)
+        setTimeout(refreshWhenRunning, 0)
+
         if (noSound) {
           skipNextAutoConnectRef.current = true
         } else {
@@ -541,6 +633,10 @@ export function useWebAudioEngine() {
     unbindRef.current?.()
     unbindRef.current = null
     teardownMic()
+    for (const node of outputRouterRef.current) node.disconnect()
+    outputRouterRef.current = []
+    appliedOutputRouteRef.current = null
+    analyserRef.current = null
     state.analyser?.disconnect()
     state.analyserL?.disconnect()
     state.analyserR?.disconnect()
@@ -596,43 +692,190 @@ export const useAudioEngine: () => AudioEngineState & AudioEngineActions = isNat
 
 /**
  * Build a channel router that maps the source's input channels to the
- * desired mode. Returns the output node that should connect to the trim.
+ * desired mode (supports Ch 1..16 mono, Ch 1+2 / paired stereo, or Ch 1+2 sum).
+ * Returns the output node that should connect to the trim.
  * Collected nodes are pushed into `nodes` for later disconnect.
  */
-function buildChannelRouter(
+export function buildChannelRouter(
   context: BaseAudioContext,
   source: MediaStreamAudioSourceNode,
-  mode: 'l' | 'r' | 'stereo' | 'sum',
+  mode: InputChannelMode,
   channelCount: number,
   nodes: AudioNode[],
 ): AudioNode {
-  if (mode === 'stereo' && channelCount >= 2) return source
+  const parsed = parseChannelSelection(mode)
+  if (mode === 'stereo' && channelCount === 2) return source
 
-  const splitter = new ChannelSplitterNode(context, { numberOfOutputs: Math.max(channelCount, 2) })
+  const needed = Math.max(channelCount, 2)
+  const splitter = new ChannelSplitterNode(context, { numberOfOutputs: needed })
   source.connect(splitter)
   nodes.push(splitter)
 
-  if (mode === 'l') {
+  if (parsed.kind === 'mono') {
+    const ch = parsed.ch < channelCount ? parsed.ch : 0
     const g = new GainNode(context, { channelCount: 1, channelCountMode: 'explicit' })
-    splitter.connect(g, 0, 0)
+    splitter.connect(g, ch, 0)
     nodes.push(g)
     return g
   }
 
-  if (mode === 'r' && channelCount >= 2) {
-    const g = new GainNode(context, { channelCount: 1, channelCountMode: 'explicit' })
-    splitter.connect(g, 1, 0)
-    nodes.push(g)
-    return g
+  if (parsed.kind === 'stereo') {
+    const chL = parsed.chL < channelCount ? parsed.chL : 0
+    const chR = parsed.chR < channelCount ? parsed.chR : channelCount >= 2 ? 1 : 0
+    const merger = new ChannelMergerNode(context, { numberOfInputs: 2 })
+    splitter.connect(merger, chL, 0)
+    splitter.connect(merger, chR, 1)
+    nodes.push(merger)
+    return merger
   }
 
-  // Sum both available channels to mono.
+  // Sum paired channels to mono.
+  const chL = parsed.chL < channelCount ? parsed.chL : 0
+  const chR = parsed.chR < channelCount ? parsed.chR : channelCount >= 2 ? 1 : 0
   const merger = new ChannelMergerNode(context, { numberOfInputs: 2 })
-  splitter.connect(merger, 0, 0)
-  if (channelCount >= 2) splitter.connect(merger, 1, 1)
+  splitter.connect(merger, chL, 0)
+  if (channelCount >= 2) splitter.connect(merger, chR, 1)
   nodes.push(merger)
   const g = new GainNode(context, { channelCount: 1, channelCountMode: 'explicit' })
   merger.connect(g)
   nodes.push(g)
   return g
+}
+
+/** Publish the destination's channel count to the IO store (deferred out of power-on). */
+export function refreshOutputChannelCount(ctx: AudioContext): void {
+  const maxOut = readMaxOutputChannels(ctx)
+  useIOStore.getState().setChannelCounts(useIOStore.getState().maxInputChannels, maxOut)
+}
+
+/**
+ * Route the stereo analyser output onto the chosen physical output channels of
+ * `ctx.destination` (supporting stereo pairs `Ch 1+2`, `Ch 3+4`, ... and mono channels).
+ * `initial` (power-on only) must be paired with `'stereo'`: that path touches no
+ * destination property at all.
+ */
+export function applyWebOutputRouting(
+  ctx: AudioContext,
+  source: AnalyserNode,
+  mode: OutputChannelMode,
+  routerRef: { current: AudioNode[] },
+  initial = false,
+): void {
+  if (!initial) {
+    // Only drop the analyser's output-routing edges, never its other taps.
+    try {
+      source.disconnect(ctx.destination)
+    } catch {
+      // ignore if not connected
+    }
+    const oldSplitter = routerRef.current[0]
+    if (oldSplitter) {
+      try {
+        source.disconnect(oldSplitter)
+      } catch {
+        // ignore
+      }
+    }
+    for (const node of routerRef.current) {
+      try {
+        node.disconnect()
+      } catch {
+        // ignore
+      }
+    }
+    routerRef.current = []
+  }
+
+  // First start in plain stereo: the destination is already a fresh stereo
+  // node, so touch nothing on it. #511 added destination.maxChannelCount /
+  // channelCount / channelInterpretation reads here and push CI's WebKitGTK
+  // power-on has hung ever since (docs/known-issues.md); the channel count is
+  // read right after the engine is ready instead (refreshOutputChannelCount).
+  if (initial && mode === 'stereo') {
+    source.connect(ctx.destination)
+    return
+  }
+
+  const maxOut = readMaxOutputChannels(ctx)
+  useIOStore.getState().setChannelCounts(useIOStore.getState().maxInputChannels, maxOut)
+
+  const parsed = parseChannelSelection(mode)
+  if (mode === 'stereo') {
+    const targetStereo = Math.min(maxOut, 2)
+    try {
+      // Only touch AudioDestinationNode properties when restoring from a >2ch
+      // or discrete routing mode. Unconditionally assigning `channelCount` on
+      // WebKitGTK triggers a synchronous AudioDestinationGStreamer pipeline
+      // restart that can deadlock the main thread during AudioContext startup
+      // (see docs/known-issues.md).
+      if (ctx.destination.channelCount > 2 && ctx.destination.channelCount !== targetStereo) {
+        ctx.destination.channelCount = targetStereo
+      }
+      if (ctx.destination.channelInterpretation !== 'speakers') {
+        ctx.destination.channelInterpretation = 'speakers'
+      }
+    } catch {
+      // some environments fix destination channelCount
+    }
+    source.connect(ctx.destination)
+    return
+  }
+
+  const targetCh = Math.min(maxOut, Math.max(2, minRequiredChannels(mode)))
+  try {
+    if (ctx.destination.channelCount !== targetCh) {
+      ctx.destination.channelCount = targetCh
+    }
+    if (ctx.destination.channelCountMode !== 'explicit') {
+      ctx.destination.channelCountMode = 'explicit'
+    }
+    if (ctx.destination.channelInterpretation !== 'discrete') {
+      ctx.destination.channelInterpretation = 'discrete'
+    }
+  } catch {
+    // fall back gracefully if destination rejects explicit channel count
+  }
+
+  const nodes: AudioNode[] = []
+  const splitter = new ChannelSplitterNode(ctx, { numberOfOutputs: 2 })
+  const merger = new ChannelMergerNode(ctx, { numberOfInputs: targetCh })
+  merger.channelInterpretation = 'discrete'
+  source.connect(splitter)
+  merger.connect(ctx.destination)
+  nodes.push(splitter, merger)
+
+  const dstL =
+    parsed.kind === 'mono'
+      ? parsed.ch < targetCh
+        ? parsed.ch
+        : 0
+      : parsed.chL < targetCh
+        ? parsed.chL
+        : 0
+  const dstR =
+    parsed.kind === 'mono' ? dstL : parsed.chR < targetCh ? parsed.chR : targetCh > 1 ? 1 : 0
+
+  if (parsed.kind === 'stereo') {
+    splitter.connect(merger, 0, dstL)
+    if (targetCh > 1 && dstR !== dstL) {
+      splitter.connect(merger, 1, dstR)
+    } else if (dstR === dstL) {
+      splitter.connect(merger, 1, dstL)
+    }
+  } else {
+    const monoGain = new GainNode(ctx, {
+      gain: 0.5,
+      channelCount: 1,
+      channelCountMode: 'explicit',
+    })
+    splitter.connect(monoGain, 0, 0)
+    splitter.connect(monoGain, 1, 0)
+    monoGain.connect(merger, 0, dstL)
+    if (parsed.kind === 'sum' && dstR !== dstL) {
+      monoGain.connect(merger, 0, dstR)
+    }
+    nodes.push(monoGain)
+  }
+
+  routerRef.current = nodes
 }

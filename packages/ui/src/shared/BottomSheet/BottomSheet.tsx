@@ -16,6 +16,7 @@ export interface BottomSheetProps {
   open: boolean
   onClose: () => void
   title: string
+  subtitle?: string | undefined
   titleIcon?: ReactNode | undefined
   ariaLabel?: string | undefined
   headerContent?: ReactNode
@@ -38,6 +39,7 @@ export function BottomSheet({
   open,
   onClose,
   title,
+  subtitle,
   titleIcon,
   ariaLabel,
   headerContent,
@@ -197,12 +199,19 @@ export function BottomSheet({
         onPointerUp={finishDrag}
         onPointerCancel={finishDrag}
       >
-        {titleIcon ? (
+        {titleIcon || subtitle ? (
           <div className={styles.titleStack}>
-            <span className={styles.titleIcon} aria-hidden="true">
-              {titleIcon}
-            </span>
+            {titleIcon && (
+              <span className={styles.titleIcon} aria-hidden="true">
+                {titleIcon}
+              </span>
+            )}
             <span className={`label ${styles.title}`}>{title}</span>
+            {subtitle && (
+              <span className={styles.subtitle} title={subtitle}>
+                {subtitle}
+              </span>
+            )}
           </div>
         ) : (
           <span className={`label ${styles.title}`}>{title}</span>

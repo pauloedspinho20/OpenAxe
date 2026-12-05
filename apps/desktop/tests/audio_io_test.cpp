@@ -588,6 +588,186 @@ void TestAudioIOInputChannelMode() {
   CHECK(io.InputChannelModeName() == "stereo");
 }
 
+void TestCallbackHardwareCapture() {
+  constexpr double kRate = 48000.0;
+  constexpr int kFrames = 32;
+  constexpr int kBlock = 512;
+
+  OpenAxeGraph* graph = MakePassthroughGraph(kRate, kBlock);
+  openaxe_desktop::RtCallbackState state;
+  for (auto& ch : state.tap_in) ch.assign(openaxe_desktop::RtCallbackState::kTapCapacity, 0.0f);
+  for (auto& ch : state.tap_out) ch.assign(openaxe_desktop::RtCallbackState::kTapCapacity, 0.0f);
+  state.graph = graph;
+  state.graph_ready.store(true, std::memory_order_release);
+
+  // Prepare a 48-sample sweep (spans 2 callbacks of 32 frames, clamping tail cleanly).
+  state.capture_send.resize(48);
+  for (size_t i = 0; i < state.capture_send.size(); ++i) {
+    state.capture_send[i] = 0.5f * std::sin(static_cast<float>(i) * 0.2f);
+  }
+  state.capture_recorded.assign(48, 0.0f);
+  state.capture_pos.store(0);
+  state.capture_total_frames.store(48);
+  state.capture_send_mask.store(0x2);     // Right output only
+  state.capture_return_channel.store(0);  // Left input only
+  state.capture_send_gain.store(0.5f);
+  state.capture_live_peak.store(0.0f);
+  state.capture_clip_count.store(0);
+  state.capture_done.store(false);
+  state.capture_active.store(true, std::memory_order_release);
+
+  float in0[kFrames], in1[kFrames], out0[kFrames], out1[kFrames];
+  for (int i = 0; i < kFrames; ++i) {
+    in0[i] = (i == 5) ? 1.0f : 0.25f;  // 1 clipped sample on Left
+    in1[i] = -0.1f;
+    out0[i] = out1[i] = 99.0f;
+  }
+  float* in[2] = {in0, in1};
+  float* out[2] = {out0, out1};
+
+  // Callback 1: processes frames 0..31
+  openaxe_desktop::RtProcessCallback(out, in, kFrames, &state);
+  CHECK(state.capture_active.load() == true);
+  CHECK(state.capture_pos.load() == 32);
+  CHECK(state.capture_clip_count.load() == 1);
+  for (int i = 0; i < kFrames; ++i) {
+    CHECK(out0[i] == 0.0f);  // Left output muted for safety
+    CHECK(std::fabs(out1[i] - state.capture_send[i] * 0.5f) < 1e-6f);
+    CHECK(state.capture_recorded[i] == in0[i]);
+  }
+
+  // Callback 2: processes remaining 16 frames (32..47) and marks done
+  openaxe_desktop::RtProcessCallback(out, in, kFrames, &state);
+  CHECK(state.capture_active.load() == false);
+  CHECK(state.capture_done.load() == true);
+  CHECK(state.capture_pos.load() == 48);
+  for (int i = 0; i < 16; ++i) {
+    CHECK(out0[i] == 0.0f);
+    CHECK(std::fabs(out1[i] - state.capture_send[32 + i] * 0.5f) < 1e-6f);
+    CHECK(state.capture_recorded[32 + i] == in0[i]);
+  }
+  for (int i = 16; i < kFrames; ++i) {
+    CHECK(out0[i] == 0.0f);
+    CHECK(out1[i] == 0.0f);
+  }
+
+  openaxe_graph_destroy(graph);
+}
+
+void TestMultiChannelRoutingAndCapture() {
+  constexpr double kRate = 48000.0;
+  constexpr int kFrames = 16;
+  constexpr int kBlock = 512;
+
+  OpenAxeGraph* graph = MakePassthroughGraph(kRate, kBlock);
+  openaxe_desktop::RtCallbackState state;
+  for (auto& ch : state.in_scratch) ch.assign(kBlock, 0.0f);
+  for (auto& ch : state.out_scratch) ch.assign(kBlock, 0.0f);
+  for (auto& ch : state.tap_in) ch.assign(openaxe_desktop::RtCallbackState::kTapCapacity, 0.0f);
+  for (auto& ch : state.tap_out) ch.assign(openaxe_desktop::RtCallbackState::kTapCapacity, 0.0f);
+  state.graph = graph;
+  state.graph_ready.store(true, std::memory_order_release);
+  state.input_channels = 4;
+  state.output_channels = 4;
+
+  // Input ch3 (index 2) + Output pair3-4 (indices 2, 3)
+  state.input_channel_mode.store(static_cast<int>(openaxe_desktop::InputChannelMode::kLeft));
+  state.input_channel_l.store(2);
+  state.input_channel_r.store(3);
+  state.output_channel_mode.store(static_cast<int>(openaxe_desktop::OutputChannelMode::kStereo));
+  state.output_channel_l.store(2);
+  state.output_channel_r.store(3);
+
+  float in0[kFrames], in1[kFrames], in2[kFrames], in3[kFrames];
+  float out0[kFrames], out1[kFrames], out2[kFrames], out3[kFrames];
+  for (int i = 0; i < kFrames; ++i) {
+    in0[i] = 0.0f;
+    in1[i] = 0.0f;
+    in2[i] = 0.6f;
+    in3[i] = -0.2f;
+    out0[i] = out1[i] = out2[i] = out3[i] = 0.0f;
+  }
+  float* in[4] = {in0, in1, in2, in3};
+  float* out[4] = {out0, out1, out2, out3};
+  openaxe_desktop::RtProcessCallback(out, in, kFrames, &state);
+  for (int i = 0; i < kFrames; ++i) {
+    CHECK(out0[i] == 0.0f);
+    CHECK(out1[i] == 0.0f);
+    CHECK(std::fabs(out2[i] - 0.6f) < 1e-6f);
+    CHECK(std::fabs(out3[i] - 0.6f) < 1e-6f);
+  }
+
+  // Mono output to ch3 (index 2) with stereo Ch3+4 input
+  state.input_channel_mode.store(static_cast<int>(openaxe_desktop::InputChannelMode::kStereo));
+  state.output_channel_mode.store(static_cast<int>(openaxe_desktop::OutputChannelMode::kMono));
+  state.output_channel_l.store(2);
+  openaxe_desktop::RtProcessCallback(out, in, kFrames, &state);
+  for (int i = 0; i < kFrames; ++i) {
+    CHECK(out0[i] == 0.0f);
+    CHECK(out1[i] == 0.0f);
+    CHECK(std::fabs(out2[i] - 0.2f) < 1e-6f);
+    CHECK(out3[i] == 0.0f);
+  }
+
+  // AudioIO SetOutputChannelMode round-trip
+  openaxe_desktop::AudioIO io;
+  CHECK(io.OutputChannelModeName() == "stereo");
+  io.SetOutputChannelMode("pair3-4");
+  CHECK(io.OutputChannelModeName() == "pair3-4");
+  io.SetOutputChannelMode("ch3");
+  CHECK(io.OutputChannelModeName() == "ch3");
+  io.SetInputChannelMode("ch4");
+  CHECK(io.InputChannelModeName() == "ch4");
+  io.SetInputChannelMode("pair3-4");
+  CHECK(io.InputChannelModeName() == "pair3-4");
+
+  // 4-channel hardware capture: send Ch 3 (3) and return In 3 (2)
+  state.capture_send.assign(kFrames, 0.4f);
+  state.capture_recorded.assign(kFrames, 0.0f);
+  state.capture_pos.store(0);
+  state.capture_total_frames.store(kFrames);
+  state.capture_send_mask.store(0x4);  // Out 3 only
+  state.capture_return_channel.store(2);
+  state.capture_send_gain.store(0.5f);
+  state.capture_live_peak.store(0.0f);
+  state.capture_clip_count.store(0);
+  state.capture_done.store(false);
+  state.capture_active.store(true, std::memory_order_release);
+
+  openaxe_desktop::RtProcessCallback(out, in, kFrames, &state);
+  CHECK(state.capture_done.load() == true);
+  for (int i = 0; i < kFrames; ++i) {
+    CHECK(out0[i] == 0.0f);
+    CHECK(out1[i] == 0.0f);
+    CHECK(std::fabs(out2[i] - 0.2f) < 1e-6f);
+    CHECK(out3[i] == 0.0f);
+    CHECK(std::fabs(state.capture_recorded[i] - 0.6f) < 1e-6f);
+  }
+
+  // Arbitrary channel send beyond the old 4-channel limit: mask Out 1 + Out 4.
+  state.capture_send.assign(kFrames, 0.4f);
+  state.capture_recorded.assign(kFrames, 0.0f);
+  state.capture_pos.store(0);
+  state.capture_total_frames.store(kFrames);
+  state.capture_send_mask.store(0x9);
+  state.capture_return_channel.store(3);
+  state.capture_done.store(false);
+  state.capture_active.store(true, std::memory_order_release);
+  openaxe_desktop::RtProcessCallback(out, in, kFrames, &state);
+  for (int i = 0; i < kFrames; ++i) {
+    CHECK(std::fabs(out0[i] - 0.2f) < 1e-6f);
+    CHECK(out1[i] == 0.0f);
+    CHECK(out2[i] == 0.0f);
+    CHECK(std::fabs(out3[i] - 0.2f) < 1e-6f);
+  }
+
+  CHECK(openaxe_desktop::CaptureSendMaskFromLegacy(2) == 0x3);
+  CHECK(openaxe_desktop::CaptureSendMaskFromLegacy(5) == 0xC);
+  CHECK(openaxe_desktop::CaptureSendMaskFromLegacy(9) == 0);
+
+  openaxe_graph_destroy(graph);
+}
+
 }  // namespace
 
 int main() {
@@ -604,6 +784,8 @@ int main() {
   TestInputChannelModeFromName();
   TestCallbackInputChannelRouting();
   TestAudioIOInputChannelMode();
+  TestCallbackHardwareCapture();
+  TestMultiChannelRoutingAndCapture();
 
   if (g_failures > 0) {
     std::fprintf(stderr, "%d failure(s)\n", g_failures);

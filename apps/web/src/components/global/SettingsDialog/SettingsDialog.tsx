@@ -2,6 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import type { GraphRig } from '../../../engine/GraphRig'
 import type { EngineStatus } from '../../../hooks/useAudioEngine'
 import { useIOStore, type InputChannelMode, type LatencyHint } from '../../../state/ioStore'
+import {
+  buildInputChannelOptions,
+  buildOutputChannelOptions,
+  clampChannelMode,
+  minRequiredChannels,
+  type OutputChannelMode,
+} from '../../../state/channelRouting'
 import { getOpenAxe, getShellKind, shellOwnsAudioDevice } from '../../../native/openaxe'
 import { useSettingsStore } from '../../../state/settingsStore'
 import { useTone3000Auth } from '../../../tone3000/authStore'
@@ -91,6 +98,43 @@ export function SettingsDialog({
   const namQuality = useSettingsStore((s) => s.namQuality)
   const setNamQuality = useSettingsStore((s) => s.setNamQuality)
   const auth = useTone3000Auth()
+
+  const selectedInputDevice = io.inputDeviceId
+    ? io.inputDevices.find((d) => d.deviceId === io.inputDeviceId)
+    : io.inputDevices[0]
+  const selectedOutputDevice = io.outputDeviceId
+    ? io.outputDevices.find((d) => d.deviceId === io.outputDeviceId)
+    : io.outputDevices[0]
+  const activeInputChannels = Math.max(
+    ownsAudioDevice
+      ? Math.max(io.maxInputChannels, selectedInputDevice?.inputChannels ?? 2)
+      : io.maxInputChannels,
+    minRequiredChannels(io.inputChannel),
+  )
+  const activeOutputChannels = Math.max(
+    ownsAudioDevice
+      ? Math.max(io.maxOutputChannels, selectedOutputDevice?.outputChannels ?? 2)
+      : io.maxOutputChannels,
+    minRequiredChannels(io.outputChannel),
+  )
+  // Native shells know the real device channel counts up front: reset a stale
+  // chN/pair selection that the newly selected device cannot provide.
+  const nativeIn = selectedInputDevice?.inputChannels
+  const nativeOut = selectedOutputDevice?.outputChannels
+  const { setInputChannel: fixInput, setOutputChannel: fixOutput } = io
+  useEffect(() => {
+    if (!ownsAudioDevice) return
+    if (nativeIn) {
+      const fixed = clampChannelMode<InputChannelMode>(io.inputChannel, nativeIn, 'l')
+      if (fixed !== io.inputChannel) fixInput(fixed)
+    }
+    if (nativeOut) {
+      const fixed = clampChannelMode<OutputChannelMode>(io.outputChannel, nativeOut, 'stereo')
+      if (fixed !== io.outputChannel) fixOutput(fixed)
+    }
+  }, [ownsAudioDevice, nativeIn, nativeOut, io.inputChannel, io.outputChannel, fixInput, fixOutput])
+  const inputChannelOptions = buildInputChannelOptions(activeInputChannels)
+  const outputChannelOptions = buildOutputChannelOptions(activeOutputChannels)
 
   const [busy, setBusy] = useState<string | null>(null)
   const [statusMessage, setStatusMessage] = useState<string | null>(null)
@@ -396,6 +440,19 @@ export function SettingsDialog({
                   </option>
                 ))}
               </Select>
+              <Select
+                label="Channel"
+                value={io.inputChannel}
+                onChange={(e) => io.setInputChannel(e.target.value as InputChannelMode)}
+                aria-label="Input channel"
+                className={styles.field}
+              >
+                {inputChannelOptions.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </Select>
             </div>
             {io.micError && <p className={styles.errorText}>{io.micError}</p>}
           </section>
@@ -414,6 +471,19 @@ export function SettingsDialog({
                 {io.outputDevices.map((d) => (
                   <option key={d.deviceId} value={d.deviceId}>
                     {d.label}
+                  </option>
+                ))}
+              </Select>
+              <Select
+                label="Channel"
+                value={io.outputChannel}
+                onChange={(e) => io.setOutputChannel(e.target.value as OutputChannelMode)}
+                aria-label="Output channel"
+                className={styles.field}
+              >
+                {outputChannelOptions.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
                   </option>
                 ))}
               </Select>
@@ -448,10 +518,11 @@ export function SettingsDialog({
                 aria-label="Input channel"
                 className={styles.field}
               >
-                <option value="l">Ch 1</option>
-                <option value="r">Ch 2</option>
-                <option value="stereo">Stereo</option>
-                <option value="sum">Ch 1+2</option>
+                {inputChannelOptions.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
               </Select>
             </div>
             {io.micError && <p className={styles.errorText}>{io.micError}</p>}
@@ -476,11 +547,41 @@ export function SettingsDialog({
                     </option>
                   ))}
                 </Select>
+                <Select
+                  label="Channel"
+                  value={io.outputChannel}
+                  onChange={(e) => io.setOutputChannel(e.target.value as OutputChannelMode)}
+                  aria-label="Output channel"
+                  className={styles.field}
+                >
+                  {outputChannelOptions.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </Select>
               </div>
             ) : (
-              <p className={styles.sectionHint}>
-                Output device selection isn't supported in this browser.
-              </p>
+              <>
+                <p className={styles.sectionHint}>
+                  Output device selection isn't supported in this browser.
+                </p>
+                <div className={styles.row}>
+                  <Select
+                    label="Channel"
+                    value={io.outputChannel}
+                    onChange={(e) => io.setOutputChannel(e.target.value as OutputChannelMode)}
+                    aria-label="Output channel"
+                    className={styles.field}
+                  >
+                    {outputChannelOptions.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+              </>
             )}
           </section>
         </>

@@ -152,4 +152,61 @@ describe('BlockInspector', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close' }))
     expect(onMobileClose).toHaveBeenCalledTimes(1)
   })
+
+  it('places MODELS and UPLOAD NAM after the knobs and before the details and bypass buttons on desktop', () => {
+    const ampBlock: BlockInstance = { id: 'amp-1', kind: 'amp', row: 0, col: 0, params: {} }
+    useGraphStore.getState().loadGraph([ampBlock], [], 1, false)
+
+    const block = {
+      ...fakeEffectBlock('amp', {
+        bass: 0,
+        mid: 0,
+        treble: 0,
+        presence: 0,
+        input_gain: 0,
+        output_gain: 0,
+      }),
+      getLoadedModel: () => ({ id: 'm1', name: 'MRSH SL68' }),
+    } as unknown as Block
+
+    const rig = {
+      getBlock: (id: string) => (id === 'amp-1' ? block : null),
+      getBlockAnalyser: () => null,
+    } as unknown as GraphRig
+
+    useSelection.getState().select('amp-1')
+    render(<BlockInspector rig={rig} context={null} />)
+
+    const blockLabel = screen.getByText('Amp')
+    const iconSvg = blockLabel.parentElement?.querySelector('svg')
+    const modelSublabel = screen.getByText('MRSH SL68')
+    const outputKnob = screen.getByRole('slider', { name: 'Output' })
+    const modelsButton = screen.getByRole('button', { name: 'MODELS' })
+    const uploadButton = screen.getByRole('button', { name: 'UPLOAD NAM' })
+    const detailsButton = screen.getByRole('button', { name: 'Model Details' })
+    const bypassButton = screen.getByRole('button', { name: 'Click to bypass' })
+
+    expect(iconSvg).toBeInTheDocument()
+    expect(
+      iconSvg!.compareDocumentPosition(blockLabel) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(
+      blockLabel.compareDocumentPosition(modelSublabel) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(
+      modelSublabel.compareDocumentPosition(outputKnob) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(
+      outputKnob.compareDocumentPosition(modelsButton) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(
+      modelsButton.compareDocumentPosition(uploadButton) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(
+      uploadButton.compareDocumentPosition(detailsButton) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(
+      detailsButton.compareDocumentPosition(bypassButton) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  })
 })

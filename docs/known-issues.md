@@ -277,6 +277,29 @@ remove_shared_mem`, then `Trace/breakpoint trap`) as soon as GTK draws.
   unit-tested (`waitMode.test.ts`, `practiceScore.test.ts`,
   `stepEntry.test.ts`).
 
+### Assigning `destination.channelCount` during startup can deadlock WebKitGTK
+
+- **Symptom:** Unconditionally assigning `audioContext.destination.channelCount`
+  (especially twice during `powerOn()`) freezes WebKitGTK's renderer main thread
+  during `AudioContext` / `AudioWorklet` startup on headless Linux (GStreamer's
+  `AudioDestinationGStreamer` pipeline restart locking against the render thread).
+- **Workaround:** `applyWebOutputRouting` in
+  `apps/web/src/hooks/useAudioEngine.ts` only writes
+  `destination.channelCount`, `destination.channelInterpretation`, and
+  `destination.channelCountMode` when the value actually needs to change
+  (never touching a fresh default stereo destination), and `useWebAudioEngine`
+  deduplicates the post-`powerOn` routing effect via `appliedOutputRouteRef`.
+- **Also (push-CI WebKit hang, post-#511): reading `maxChannelCount` freezes
+  WebKit.** With every destination write gone, push CI's WebKitGTK run still
+  reached `ready` and then stopped responding (or reported `Target crashed`)
+  at the deferred `ctx.destination.maxChannelCount` read; waiting for the
+  context to be `running` did not help. Workaround: `readMaxOutputChannels`
+  (`apps/web/src/hooks/destinationChannels.ts`) never reads the property on
+  WebKit (Safari, iOS browsers, WebKitGTK) and reports plain stereo, so WebKit
+  users can't route above `Ch 1+2`. Power-on also always routes plain stereo
+  first; a saved non-stereo mode is applied by the routing effect after
+  `ready`. Pull-request CI runs Chromium only, so this shows only on push runs.
+
 ## Tooling
 
 ### Vite's SPA fallback answers missing assets with `index.html`
@@ -314,3 +337,37 @@ remove_shared_mem`, then `Trace/breakpoint trap`) as soon as GTK draws.
 
 - `desktop.yml` on Linux occasionally fails in `apt-get` (mirror timeouts);
   re-run the failed jobs.
+
+## In-app `.nam` Capture & WebGPU Trainer (issue #503)
+
+### `navigator.gpu` inside Web Workers and Safari/WKWebView differences
+
+- **Symptom:** WebGPU availability inside a dedicated Web Worker varies across
+  browsers (Firefox Nightly / older WebKit builds), and macOS WKWebView or
+  headless Chromium may lack `navigator.gpu` or fail `requestAdapter()`.
+- **Workaround:** `apps/web/src/capture/trainer/trainerWorker.ts` probes
+  `navigator.gpu?.requestAdapter()` inside the worker and automatically falls
+  back to the `cpuTrainer.ts` Float32 WaveNet Adam trainer when WebGPU is
+  unavailable or the user selects CPU. Desktop users with Python + `nam`
+  installed can also delegate full PyTorch training via `openAxe.capture`
+  (`cliInfo` / `cliTrain`).
+
+### WebGPU `mapAsync` / `device.lost` and WGSL buffer sizing
+
+- **Symptom:** long WebGPU WaveNet passes or oversized subgroup dispatch
+  batches can trigger GPU watchdog timeouts or `device.lost` on integrated
+  GPUs.
+- **Workaround:** `webgpuTrainer.ts` caps per-step sequence windows and submits
+  compact WGSL compute passes per batch, reads loss asynchronously via staging
+  buffers, and surfaces clean abort / device-lost errors to `CaptureView` so
+  users can fall back to CPU or resume without crashing the audio engine.
+
+### Browser `AudioWorklet` duplex capture latency vs. Desktop `miniaudio`
+
+- **Symptom:** browser `getUserMedia` + `AudioContext` has OS-dependent input
+  buffering and sample-rate conversion (`latencyHint: 'interactive'`), whereas
+  Desktop uses a lock-free `miniaudio` full-duplex callback.
+- **Workaround:** both hardware capture paths record raw DI + wet return pairs
+  and run `openaxe_capture_analyze` (`packages/core/src/capture_align.cpp`) to
+  estimate exact sub-sample latency/polarity via normalized cross-correlation
+  with the built-in calibration chirps before training.

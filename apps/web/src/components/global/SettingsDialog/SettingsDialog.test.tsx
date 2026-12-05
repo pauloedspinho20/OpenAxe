@@ -91,17 +91,49 @@ describe('components/SettingsDialog', () => {
   })
 
   describe('audio device sections', () => {
-    it('offers an input device picker on the web', () => {
+    it('offers an input device picker and channel pickers on the web', () => {
       const { container } = renderDialog()
       expect(container.textContent).toContain('Audio Input')
       expect(screen.getByLabelText('Input device')).toBeInTheDocument()
+      expect(screen.getByLabelText('Input channel')).toBeInTheDocument()
+      expect(screen.getByLabelText('Output channel')).toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole('combobox', { name: 'Output channel' }))
+      fireEvent.click(screen.getByRole('option', { name: 'Ch 1 (Mono)' }))
+      expect(useIOStore.getState().outputChannel).toBe('l')
     })
 
-    it('offers input and output pickers on the desktop, which owns the device', () => {
+    it('offers input and output pickers and multi-channel options on the desktop', () => {
       vi.mocked(shellOwnsAudioDevice).mockReturnValue(true)
+      useIOStore.setState({
+        inputDevices: [{ deviceId: '1', label: 'FM3', groupId: 'CoreAudio', inputChannels: 4 }],
+        outputDevices: [{ deviceId: '1', label: 'FM3', groupId: 'CoreAudio', outputChannels: 4 }],
+        inputDeviceId: '1',
+        outputDeviceId: '1',
+        inputChannel: 'l',
+        outputChannel: 'stereo',
+      })
       renderDialog()
       expect(screen.getByLabelText('Input device')).toBeInTheDocument()
       expect(screen.getByLabelText('Output device')).toBeInTheDocument()
+      expect(screen.getByLabelText('Input channel')).toBeInTheDocument()
+      expect(screen.getByLabelText('Output channel')).toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole('combobox', { name: 'Output channel' }))
+      expect(screen.getByRole('option', { name: 'Stereo (Ch 3+4)' })).toBeInTheDocument()
+      expect(screen.getByRole('option', { name: 'Ch 3 (Mono)' })).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('option', { name: 'Stereo (Ch 3+4)' }))
+      expect(useIOStore.getState().outputChannel).toBe('pair3-4')
+
+      // Reset shared store state for subsequent tests
+      useIOStore.setState({
+        inputDevices: [],
+        outputDevices: [],
+        inputDeviceId: '',
+        outputDeviceId: '',
+        inputChannel: 'l',
+        outputChannel: 'stereo',
+      })
     })
 
     it('offers no device pickers in a plugin, but keeps the channel choice', () => {

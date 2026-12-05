@@ -294,7 +294,7 @@ export function SceneBar({ rig }: SceneBarProps) {
                 >
                   <HardwareButton
                     size="small"
-                    label={isActive && name ? `${i + 1} · ${name}` : `${i + 1}`}
+                    label={`${i + 1}`}
                     ariaLabel={`Slot ${i + 1}${name ? `: ${name}` : ' (Empty)'}${isActive ? ' — tap for slot actions' : ''}`}
                     active={isActive}
                     title={name ?? 'Empty'}

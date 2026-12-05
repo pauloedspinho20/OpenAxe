@@ -13,27 +13,21 @@ async function powerOn(page: Page) {
 }
 
 async function resetBrowserState(page: Page, opts?: { dismissOnboarding?: boolean }) {
-  await page.goto('/')
-  await page.evaluate(async (dismissOnboarding) => {
+  // Each test runs in a fresh BrowserContext (empty IndexedDB + localStorage).
+  // Seed dismissal flags before first app boot instead of goto -> deleteDatabase
+  // -> reload, which wastes ~2-4s and can race IndexedDB's onblocked handler
+  // (see stability-regression.spec.ts). Guard with sessionStorage so a later
+  // page.reload() inside the same test keeps persisted localStorage state.
+  await page.addInitScript((dismissOnboarding) => {
+    if (sessionStorage.getItem('__openaxe_e2e_init')) return
+    sessionStorage.setItem('__openaxe_e2e_init', '1')
     localStorage.clear()
     localStorage.setItem('openaxe:factory-setup-dismissed', '1')
     if (dismissOnboarding) {
       localStorage.setItem('openaxe:onboarding-dismissed', '1')
     }
-    const dbs = await indexedDB.databases()
-    await Promise.all(
-      dbs
-        .filter((db): db is { name: string } => !!db.name)
-        .map(
-          (db) =>
-            new Promise((resolve) => {
-              const req = indexedDB.deleteDatabase(db.name)
-              req.onsuccess = req.onerror = req.onblocked = () => resolve(undefined)
-            }),
-        ),
-    )
   }, opts?.dismissOnboarding ?? false)
-  await page.reload()
+  await page.goto('/')
 }
 
 test('auto-launches Driver.js welcome tour on first run and persists completion', async ({
@@ -84,6 +78,10 @@ test('opens Help menu, runs contextual RIG/LEARN/VISUALS tours, shortcuts, and r
   isMobile,
 }) => {
   test.skip(isMobile, 'Desktop header Help menu')
+  // Sequentially mounts RIG, LEARN (alphaTab), and VISUALS (three_webgpu) on
+  // one page; under headless Firefox/WebKit CI load this can exceed 30s even
+  // with WebGL/WebGPU stubbed out.
+  test.setTimeout(90_000)
   // Avoid software WebGL2 shader compilation starving headless CI workers while
   // still exercising VisualsView's stage, scene list, controls, and tour.
   await page.addInitScript(() => {

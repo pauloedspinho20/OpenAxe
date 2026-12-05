@@ -134,6 +134,7 @@ class StudioBridge {
   std::string HandleUnloadIr(const std::string& req);
   std::string HandleSetInputGain(const std::string& req);
   std::string HandleSetInputChannel(const std::string& req);
+  std::string HandleSetOutputChannel(const std::string& req);
   std::string HandleSetMasterLevel(const std::string& req);
   std::string HandleSetMasterMuted(const std::string& req);
   std::string HandleSetTunerMuted(const std::string& req);
@@ -148,6 +149,9 @@ class StudioBridge {
   // seek {frame} / setSpeed {value} / setSemitones {value} / setVolume
   // {value} / setLoop {start, end, enabled} / status.
   std::string HandlePlayer(const std::string& req);
+
+  // Hardware duplex capture & optional local `nam` CLI bridge (issue #503).
+  std::string HandleCapture(const std::string& req);
 
   // Gapless staged switching (issue #367) - see MutationTarget above.
   std::string HandleStageBegin(const std::string& req);
@@ -230,6 +234,18 @@ class StudioBridge {
 
   double graph_sample_rate_ = 48000.0;
   int32_t graph_block_ = 512;
+
+  // Optional local `nam` CLI training worker state (issue #503 Phase 5).
+  std::mutex cli_mutex_;
+  std::thread cli_thread_;
+  std::atomic<bool> cli_running_{false};
+  std::atomic<bool> cli_cancel_{false};
+  std::atomic<int> cli_pid_{-1};
+  bool cli_done_ = false;
+  int cli_exit_code_ = -1;
+  std::string cli_log_;
+  std::string cli_nam_json_;
+  std::string cli_error_;
 };
 
 }  // namespace openaxe_desktop
