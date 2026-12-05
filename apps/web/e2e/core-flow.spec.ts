@@ -147,4 +147,10 @@ test('LEARN: generates a scale in Theory and opens it in Tabs (issue #519)', asy
   await expect(page.getByRole('toolbar', { name: 'Tab workspace controls' })).toBeVisible({
     timeout: 20000,
   })
+
+  // Back in Theory, the generated exercise can be tracked as learning.
+  await views.getByRole('tab', { name: 'Theory' }).click()
+  await expect(
+    page.getByRole('combobox', { name: 'Learning status of this exercise' }),
+  ).toBeVisible()
 })

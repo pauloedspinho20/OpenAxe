@@ -6,6 +6,8 @@
 import { ButtonGroup, HardwareButton, Select, Stepper } from '@openaxe/ui'
 import { useMemo, useState } from 'react'
 
+import { STATUSES } from '../library'
+import type { LearnStatus } from '../mediaDb'
 import { useMediaStore } from '../mediaStore'
 import { ChordDiagram } from '../tabs/ChordLibrary'
 import { QUALITIES, voicings } from '../tabs/chords'
@@ -112,29 +114,52 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
     program: instrument.program,
   })
 
-  const study = async () => {
+  /** What "Study in tabs" would write: the song title and a settings-specific file name. */
+  const plan = (() => {
+    const bits: string[] = [`${tempo}bpm`]
+    if (capo > 0) bits.push(`capo ${capo}`)
+    if (tuningKey) bits.push(tuningKey.replace(/\s+/g, ''))
     let title = ''
+    if (mode === 'scales') {
+      if (!(chosenBox ?? boxes[0])) return null
+      title = `${root} ${scale.label.replace(/ \(.*\)/, '').toLowerCase()} · ${chosenBox ? `position ${position}` : 'all positions'}`
+      bits.unshift(`${rhythm === 4 ? '4ths' : rhythm === 8 ? '8ths' : '16ths'} ${direction}`)
+    } else if (mode === 'chords') {
+      if (!voicing) return null
+      title = `${chordLabel} chord · ${voicing.shape}`
+      bits.unshift(style)
+    } else if (mode === 'progressions') {
+      title = `${root} ${progression.label.replace(/ \(.*\)/, '')}`
+      bits.unshift(style)
+    } else return null
+    return { title, fileName: `${title} · ${bits.join(' ')}.atex` }
+  })()
+  const items = useMediaStore((st) => st.items)
+  const existing = plan ? items.find((i) => i.fileName === plan.fileName) : undefined
+
+  const study = async () => {
+    if (!plan) return
+    const { title, fileName: name } = plan
     let tex = ''
     if (mode === 'scales') {
-      const run = chosenBox ? [chosenBox] : boxes
-      if (!run.length) return
-      title = `${root} ${scale.label.replace(/ \(.*\)/, '').toLowerCase()} · ${chosenBox ? `position ${position}` : 'all positions'}`
-      tex = scaleExerciseTex({ ...header(title), boxes: run, rhythm, direction })
+      tex = scaleExerciseTex({
+        ...header(title),
+        boxes: chosenBox ? [chosenBox] : boxes,
+        rhythm,
+        direction,
+      })
     } else if (mode === 'chords') {
-      if (!voicing) return
-      title = `${chordLabel} chord · ${voicing.shape}`
       tex = chordSheetTex({
         ...header(title),
         chords: Array.from({ length: 4 }, () => ({
           root: rootNumber,
           quality,
-          voicing,
+          voicing: voicing!,
           name: chordLabel,
         })),
         style,
       })
     } else {
-      title = `${root} ${progression.label.replace(/ \(.*\)/, '')}`
       tex = chordSheetTex({
         ...header(title),
         chords: progChords.map((c) => ({ root: c.root, quality: c.quality, name: c.name })),
@@ -144,7 +169,6 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
     setBusy(true)
     try {
       const s = useMediaStore.getState()
-      const name = `${title}.atex`
       const added = await s.importFiles([new File([tex], name, { type: 'text/plain' })])
       const item = added[0] ?? useMediaStore.getState().items.find((i) => i.fileName === name)
       if (!item) return
@@ -423,6 +447,25 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
               decrementLabel="Slower"
               incrementLabel="Faster"
             />
+            {existing && (
+              <Select
+                value={existing.status ?? ''}
+                onChange={(e) =>
+                  void useMediaStore.getState().updateItem(existing.id, {
+                    status: (e.target.value || null) as LearnStatus | null,
+                  })
+                }
+                aria-label="Learning status of this exercise"
+                title="Track how well you know this exercise (also filters the library)"
+              >
+                <option value="">Not tracked</option>
+                {STATUSES.map((st) => (
+                  <option key={st.id} value={st.id}>
+                    {st.label}
+                  </option>
+                ))}
+              </Select>
+            )}
             <HardwareButton
               variant="accent"
               label={busy ? 'Creating…' : 'Study in tabs'}
