@@ -128,3 +128,23 @@ test('saves the current grid as a preset and reloads it', async ({ page }) => {
 // OAuth connection this suite can't automate, so "hear sound" in the
 // original ask is covered as far as "reaches a running, block-populated
 // engine" rather than actual audio-output assertions.
+
+test('LEARN: generates a scale in Theory and opens it in Tabs (issue #519)', async ({ page }) => {
+  await powerOn(page)
+  await page.getByRole('button', { name: 'LEARN' }).first().click()
+
+  const views = page.getByRole('tablist', { name: 'Learn view' })
+  await expect(views).toBeVisible()
+  await views.getByRole('tab', { name: 'Theory' }).click()
+  await expect(page.getByText('A Minor pentatonic')).toBeVisible()
+
+  await page.getByRole('radio', { name: 'Chords' }).click()
+  await expect(page.getByRole('list', { name: 'Am7 voicings' })).toBeVisible()
+  await page.getByRole('radio', { name: 'Scales' }).click()
+
+  await page.getByRole('button', { name: 'Study in tabs' }).click()
+  await expect(views.getByRole('tab', { name: 'Tabs' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('toolbar', { name: 'Tab workspace controls' })).toBeVisible({
+    timeout: 20000,
+  })
+})

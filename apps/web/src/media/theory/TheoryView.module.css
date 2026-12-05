@@ -8,6 +8,10 @@
   overflow: auto;
 }
 
+.theory > * {
+  flex-shrink: 0;
+}
+
 .bar {
   display: flex;
   flex-wrap: wrap;

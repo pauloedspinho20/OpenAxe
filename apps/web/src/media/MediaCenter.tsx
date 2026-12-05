@@ -138,6 +138,16 @@ export function MediaCenter({ active: viewActive = true }: MediaCenterProps = {}
       className={libraryAsDrawer ? undefined : styles.sidebar}
       onClose={() => setLibraryOpen(false)}
     >
+      <div className={styles.subviews} data-tour="learn-subviews">
+        <ButtonGroup
+          mode="tablist"
+          label="Learn view"
+          stretch
+          value={subview}
+          onChange={setSubview}
+          items={[...LEARN_SUBVIEWS]}
+        />
+      </div>
       <div className={styles.sideActions} data-tour="media-import">
         <HardwareButton
           size="small"
@@ -343,15 +353,6 @@ export function MediaCenter({ active: viewActive = true }: MediaCenterProps = {}
         className={`${styles.main} ${!focusMode && !newOpen ? styles.mainBrowse : ''}`}
         data-tour="media-stage"
       >
-        <div className={styles.subviews} data-tour="learn-subviews">
-          <ButtonGroup
-            mode="tablist"
-            label="Learn view"
-            value={subview}
-            onChange={setSubview}
-            items={[...LEARN_SUBVIEWS]}
-          />
-        </div>
         <SetBar />
         {!hasTransport && (
           <div className={styles.notice}>Power on the audio engine to play tracks and tabs.</div>

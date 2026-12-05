@@ -1108,9 +1108,10 @@
   flex: 1;
 }
 
-/* LEARN sub-view switcher (issue #519). */
+/* LEARN sub-view switcher, top of the library sidebar (issue #519). */
 .subviews {
   display: flex;
-  justify-content: center;
-  padding: 6px 8px 0;
+}
+.subviews > * {
+  flex: 1;
 }
