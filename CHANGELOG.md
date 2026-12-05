@@ -7,6 +7,31 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-05
+### Added
+- feat(ui): add Panel sublabel and BottomSheet subtitle for block names (dd626c1)
+- feat(audio): add multi-channel output and input channel selectors across web and desktop (777fb28)
+- feat(capture): add hardware duplex re-amping and optional desktop CLI bridge (e3885cc)
+- feat(capture): implement core alignment, WebGPU WaveNet trainer, and Capture view (7c6f197)
+
+### Fixed
+- fix(web): never read destination.maxChannelCount on WebKit (2445668)
+- fix(web): route stereo first and read channel count only once running (a6ba9b9)
+- fix(web): skip destination reads on first stereo power-on (WebKit push-CI hang) (77b989a)
+- fix(web): avoid redundant destination.channelCount writes on power-on (WebKitGTK deadlock) (bf7e1f0)
+- fix(e2e): run CI Playwright with one worker and two retries (32347c6)
+- fix(e2e): raise cross-browser test timeouts and remove racy reload setup (8ca4b9e)
+- fix(ui): prevent SceneBar mobileSlots horizontal overflow on touch viewports (6e3b69a)
+- fix(audio): multi-channel capture routing, shared probe tone, and channel-selection fixes (90baadb)
+- fix(capture): generate non-silent safety probe, clear stale banner, and fix desktop channel clamp (f140f81)
+- fix(capture): make capture view scrollable and support 4-channel Web re-amp routing (4ebe73d)
+
+### Changed
+- test(capture): raise timeout on CPU WaveNet convergence test (5c6661f)
+- ci(release): auto-populate dev -> main PR title and changelog (3780c23)
+
+
+
 ## [0.12.0] - 2026-12-02
 ### Added
 - feat(web): interactive onboarding and contextual help with Driver.js (21ce96c)
