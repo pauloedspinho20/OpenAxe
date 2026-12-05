@@ -2225,3 +2225,21 @@ fieldset.printGrid {
   border-color: var(--accent);
   box-shadow: 0 0 0 1px var(--accent);
 }
+
+/* Roomy fretboard for the THEORY view on desktop (issue #519). */
+.neckLarge .fret {
+  height: 38px;
+}
+
+.neckLarge .fret .fretDot.fretDotScale,
+.neckLarge .fret .fretDot.fretDotRoot,
+.neckLarge .fret .fretDot {
+  min-width: 28px;
+  height: 28px;
+  font-size: 13px;
+}
+
+.neckLarge .fretNumber,
+.neckLarge .fretOpenName {
+  font-size: 12px;
+}
