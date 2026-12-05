@@ -8,6 +8,7 @@
 
 import { resampleMono } from './wavCodec'
 import { highestMaskChannel } from '../state/channelRouting'
+import { readMaxOutputChannels } from '../hooks/destinationChannels'
 
 export interface HardwareCaptureProgress {
   pos: number
@@ -212,7 +213,7 @@ export async function runWebHardwareCapture(
     }
 
     const neededOutChannels = Math.max(2, highestMaskChannel(opts.sendMask) + 1)
-    const maxOut = Math.max(2, ctx.destination.maxChannelCount || 2)
+    const maxOut = Math.max(2, readMaxOutputChannels(ctx))
     if (neededOutChannels > maxOut) {
       throw new Error(
         `Selected output device exposes only ${maxOut} channel(s) in this browser. Output channel ${neededOutChannels} requires a larger interface selected in Settings (or system default output).`,
