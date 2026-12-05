@@ -22,6 +22,8 @@ import {
   type Rhythm,
   type Strum,
 } from './generate'
+import { backingTex, COMP_INSTRUMENTS, STYLES, type CompInstrument, type StyleId } from './backing'
+import { chartText, parseChart } from './chart'
 import { QuizPanel } from './QuizPanel'
 import {
   diatonicChords,
@@ -35,7 +37,7 @@ import { parseRoot, pc, ROOT_NAMES } from './pitch'
 import { formulaSteps, scaleById, scaleNotes, SCALES } from './scales'
 import styles from './TheoryView.module.css'
 
-type Mode = 'scales' | 'chords' | 'progressions' | 'quiz'
+type Mode = 'scales' | 'chords' | 'progressions' | 'backing' | 'quiz'
 
 const INTERVAL_LABEL = ['R', '♭2', '2', '♭3', '3', '4', '♭5', '5', '♯5', '6', '♭7', '7']
 const GUITARS = INSTRUMENTS.filter((i) => i.tunings.length > 0)
@@ -62,6 +64,10 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
   const [style, setStyle] = useState<Strum>('strum')
   const [tempo, setTempo] = useState(90)
   const [busy, setBusy] = useState(false)
+  const [chart, setChart] = useState('Am7 | D7 | Gmaj7 | Cmaj7 | F#m7b5 | B7 | Em7 | Em7')
+  const [backStyle, setBackStyle] = useState<StyleId>('swing')
+  const [comp, setComp] = useState<CompInstrument>('piano')
+  const [choruses, setChoruses] = useState(4)
 
   // Frets are written from the capo, so fold it into the tuning for the maths.
   const sounding = useMemo(() => tunings.map((p) => p + capo), [tunings, capo])
@@ -113,6 +119,8 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
 
   const progression = PROGRESSIONS.find((p) => p.id === progressionId)!
   const progChords = useMemo(() => progressionChords(root, progression), [root, progression])
+  const parsed = useMemo(() => parseChart(chart), [chart])
+  const backStyleDef = STYLES.find((x) => x.id === backStyle)!
 
   const highlight: NeckHighlight[] = useMemo(() => {
     if (mode === 'scales') return chosenBox ?? allNotes(sounding, set, FRETS)
@@ -150,6 +158,16 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
     } else if (mode === 'progressions') {
       title = `${root} ${progression.label.replace(/ \(.*\)/, '')}`
       bits.unshift(style)
+    } else if (mode === 'backing') {
+      if (!parsed.bars.length) return null
+      const first = parsed.bars
+        .slice(0, 3)
+        .map((b) => b.chords[0]!.symbol)
+        .join(' ')
+      title = `${backStyleDef.label.replace(/ \(.*\)/, '')} backing · ${first}`
+      let h = 0
+      for (const ch of `${chart}|${comp}`) h = (h * 31 + ch.charCodeAt(0)) >>> 0
+      bits.unshift(`${choruses}x`, comp, h.toString(36))
     } else return null
     return { title, fileName: `${title} · ${bits.join(' ')}.atex` }
   })()
@@ -178,6 +196,15 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
         })),
         style,
       })
+    } else if (mode === 'backing') {
+      tex = backingTex({
+        title,
+        tempo,
+        style: backStyle,
+        bars: parsed.bars,
+        choruses,
+        comp,
+      })
     } else {
       tex = chordSheetTex({
         ...header(title),
@@ -192,7 +219,9 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
       const item = added[0] ?? useMediaStore.getState().items.find((i) => i.fileName === name)
       if (!item) return
       if (!(item.tags ?? []).includes(THEORY_TAG))
-        await s.updateItem(item.id, { tags: [...(item.tags ?? []), THEORY_TAG] })
+        await s.updateItem(item.id, {
+          tags: [...(item.tags ?? []), THEORY_TAG, ...(mode === 'backing' ? ['backing'] : [])],
+        })
       await s.open(item.id)
       onStudy(item.id)
     } finally {
@@ -209,11 +238,15 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
               mode="radiogroup"
               label="Theory mode"
               value={mode}
-              onChange={setMode}
+              onChange={(m) => {
+                if (m === 'backing' && mode !== 'backing') setTempo(backStyleDef.tempo)
+                setMode(m)
+              }}
               items={[
                 { value: 'scales', label: 'Scales' },
                 { value: 'chords', label: 'Chords' },
                 { value: 'progressions', label: 'Progressions' },
+                { value: 'backing', label: 'Backing' },
                 { value: 'quiz', label: 'Quiz' },
               ]}
             />
@@ -271,51 +304,111 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
                 ))}
               </Select>
             )}
-            <Select
-              value={instrumentId}
-              onChange={(e) => {
-                setInstrumentId(e.target.value)
-                setTuningKey('')
-                setPosition(0)
-                setVoicingKey('')
-              }}
-              aria-label="Instrument"
-            >
-              {GUITARS.map((i) => (
-                <option key={i.id} value={i.id}>
-                  {i.label}
-                </option>
-              ))}
-            </Select>
-            <Select
-              value={tuningKey || tuningLabel(instrument.tunings)}
-              onChange={(e) => {
-                setTuningKey(e.target.value)
-                setPosition(0)
-                setVoicingKey('')
-              }}
-              aria-label="Tuning"
-            >
-              {presets.map((p) => (
-                <option key={p.name + p.tunings.join()} value={tuningLabel(p.tunings)}>
-                  {p.name} ({tuningLabel(p.tunings)})
-                </option>
-              ))}
-            </Select>
-            <Stepper
-              label="Capo"
-              value={capo === 0 ? 'No capo' : `Capo ${capo}`}
-              onDecrement={() => setCapo((c) => Math.max(0, c - 1))}
-              onIncrement={() => setCapo((c) => Math.min(9, c + 1))}
-              decrementLabel="Capo down"
-              incrementLabel="Capo up"
-              decrementDisabled={capo === 0}
-              incrementDisabled={capo === 9}
-            />
+            {mode === 'backing' && (
+              <Select
+                value=""
+                onChange={(e) => {
+                  const p = PROGRESSIONS.find((x) => x.id === e.target.value)
+                  if (p) setChart(chartText(progressionChords(root, p).map((c) => c.name)))
+                }}
+                aria-label="Load progression"
+              >
+                <option value="">Load progression…</option>
+                {PROGRESSIONS.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.label}
+                  </option>
+                ))}
+              </Select>
+            )}
+            {mode !== 'backing' && (
+              <>
+                <Select
+                  value={instrumentId}
+                  onChange={(e) => {
+                    setInstrumentId(e.target.value)
+                    setTuningKey('')
+                    setPosition(0)
+                    setVoicingKey('')
+                  }}
+                  aria-label="Instrument"
+                >
+                  {GUITARS.map((i) => (
+                    <option key={i.id} value={i.id}>
+                      {i.label}
+                    </option>
+                  ))}
+                </Select>
+                <Select
+                  value={tuningKey || tuningLabel(instrument.tunings)}
+                  onChange={(e) => {
+                    setTuningKey(e.target.value)
+                    setPosition(0)
+                    setVoicingKey('')
+                  }}
+                  aria-label="Tuning"
+                >
+                  {presets.map((p) => (
+                    <option key={p.name + p.tunings.join()} value={tuningLabel(p.tunings)}>
+                      {p.name} ({tuningLabel(p.tunings)})
+                    </option>
+                  ))}
+                </Select>
+                <Stepper
+                  label="Capo"
+                  value={capo === 0 ? 'No capo' : `Capo ${capo}`}
+                  onDecrement={() => setCapo((c) => Math.max(0, c - 1))}
+                  onIncrement={() => setCapo((c) => Math.min(9, c + 1))}
+                  decrementLabel="Capo down"
+                  incrementLabel="Capo up"
+                  decrementDisabled={capo === 0}
+                  incrementDisabled={capo === 9}
+                />
+              </>
+            )}
           </div>
           {mode !== 'quiz' && (
             <div className={styles.controlCol}>
-              {mode === 'scales' ? (
+              {mode === 'backing' ? (
+                <>
+                  <Select
+                    value={backStyle}
+                    onChange={(e) => {
+                      const id = e.target.value as StyleId
+                      setBackStyle(id)
+                      setTempo(STYLES.find((x) => x.id === id)!.tempo)
+                    }}
+                    aria-label="Style"
+                  >
+                    {STYLES.map((x) => (
+                      <option key={x.id} value={x.id}>
+                        {x.label}
+                      </option>
+                    ))}
+                  </Select>
+                  <Select
+                    value={comp}
+                    onChange={(e) => setComp(e.target.value as CompInstrument)}
+                    aria-label="Chords instrument"
+                  >
+                    {COMP_INSTRUMENTS.map((x) => (
+                      <option key={x.id} value={x.id}>
+                        {x.label}
+                      </option>
+                    ))}
+                  </Select>
+                  <Stepper
+                    label="Choruses"
+                    value={`${choruses}×`}
+                    onDecrement={() => setChoruses((c) => Math.max(1, c - 1))}
+                    onIncrement={() => setChoruses((c) => Math.min(16, c + 1))}
+                    decrementLabel="Fewer choruses"
+                    incrementLabel="More choruses"
+                    decrementDisabled={choruses === 1}
+                    incrementDisabled={choruses === 16}
+                  />
+                </>
+              ) : mode === 'scales' ? (
                 <>
                   <Select
                     value={String(rhythm)}
@@ -376,9 +469,18 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
               )}
               <HardwareButton
                 variant="accent"
-                label={busy ? 'Creating…' : 'Study in tabs'}
+                label={
+                  busy
+                    ? 'Creating…'
+                    : mode === 'backing'
+                      ? 'Generate backing track'
+                      : 'Study in tabs'
+                }
                 disabled={
-                  busy || (mode === 'chords' && !voicing) || (mode === 'scales' && !boxes.length)
+                  busy ||
+                  !plan ||
+                  (mode === 'chords' && !voicing) ||
+                  (mode === 'scales' && !boxes.length)
                 }
                 title="Write this as a tab, open it in the Tabs view to play, loop and practise"
                 onClick={() => void study()}
@@ -414,6 +516,14 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
                     </span>
                   </>
                 )}
+                {mode === 'backing' && (
+                  <>
+                    <strong>Backing track</strong>
+                    <span>
+                      {parsed.bars.length} bars × {choruses} · {tempo} bpm
+                    </span>
+                  </>
+                )}
                 {mode === 'progressions' && (
                   <>
                     <strong>
@@ -438,7 +548,39 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
                 />
               )}
 
-              {mode !== 'progressions' && (
+              {mode === 'backing' && (
+                <div className={styles.backing}>
+                  <textarea
+                    className={styles.chart}
+                    value={chart}
+                    onChange={(e) => setChart(e.target.value)}
+                    aria-label="Chord chart"
+                    spellCheck={false}
+                    rows={5}
+                  />
+                  <p className={tab.hint}>
+                    One bar between bars (|), up to 4 chords per bar, % repeats the last bar.{' '}
+                    {backStyleDef.hint}.
+                  </p>
+                  {parsed.errors.length > 0 && (
+                    <ul className={styles.errors} aria-label="Chart problems">
+                      {parsed.errors.map((er) => (
+                        <li key={er}>{er}</li>
+                      ))}
+                    </ul>
+                  )}
+                  <ol className={styles.bars} aria-label="Bars">
+                    {parsed.bars.map((b, i) => (
+                      <li key={i}>
+                        <span className={styles.roman}>{i + 1}</span>
+                        <strong>{b.chords.map((c) => c.symbol).join('  ')}</strong>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              )}
+
+              {mode !== 'progressions' && mode !== 'backing' && (
                 <FretNeck tunings={sounding} capo={0} frets={FRETS} highlight={highlight} large />
               )}
 
