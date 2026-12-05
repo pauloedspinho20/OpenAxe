@@ -1,7 +1,13 @@
 import { importer, Settings } from '@coderline/alphatab'
 import { describe, expect, it } from 'vitest'
 
-import { chordSheetTex, pianoChordTex, pianoScaleTex, scaleExerciseTex } from './generate'
+import {
+  chordSheetTex,
+  pianoChordTex,
+  pianoScaleTex,
+  practiceOrder,
+  scaleExerciseTex,
+} from './generate'
 import { allNotes, pitchSet, positionBoxes } from './neck'
 import { parseRoot } from './pitch'
 import { scaleById, scaleNotes } from './scales'
@@ -112,5 +118,32 @@ describe('piano AlphaTex', () => {
       )
       expect([...pcs].sort((a, b) => a - b)).toEqual([0, 4, 7, 11])
     }
+  })
+})
+
+describe('practice patterns', () => {
+  const run = [1, 2, 3, 4, 5]
+  it('plays straight runs and turns around without repeating the top', () => {
+    expect(practiceOrder(run, 'up')).toEqual([1, 2, 3, 4, 5])
+    expect(practiceOrder(run, 'updown')).toEqual([1, 2, 3, 4, 5, 4, 3, 2, 1])
+  })
+  it('plays in 3rds and in groups', () => {
+    expect(practiceOrder(run, 'up', 'thirds')).toEqual([1, 3, 2, 4, 3, 5, 5])
+    expect(practiceOrder(run, 'up', 'groups3')).toEqual([1, 2, 3, 2, 3, 4, 3, 4, 5])
+    expect(practiceOrder(run, 'down', 'groups4')).toEqual([5, 4, 3, 2, 4, 3, 2, 1])
+  })
+  it('a patterned piano scale over two octaves parses', () => {
+    const tex = pianoScaleTex({
+      title: 'C major',
+      tempo: 100,
+      program: 0,
+      rootPc: 0,
+      semitones: [2, 4, 5, 7, 9, 11],
+      rhythm: 16,
+      direction: 'updown',
+      pattern: 'groups4',
+      octaves: 2,
+    })
+    expect(parse(tex).tracks[0]!.staves[0]!.bars.length).toBeGreaterThan(2)
   })
 })

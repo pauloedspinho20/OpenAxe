@@ -42,12 +42,49 @@ const texString = (modelString: number, strings: number) => strings - modelStrin
 
 export type Rhythm = 4 | 8 | 16
 export type Direction = 'up' | 'down' | 'updown'
+/** Practice sequence over the scale: straight, in 3rds, or groups of 3 or 4 notes. */
+export type Pattern = 'straight' | 'thirds' | 'groups3' | 'groups4'
+
+export const PATTERNS: readonly { id: Pattern; label: string }[] = [
+  { id: 'straight', label: 'Straight' },
+  { id: 'thirds', label: 'In 3rds' },
+  { id: 'groups3', label: 'Groups of 3' },
+  { id: 'groups4', label: 'Groups of 4' },
+]
+
+function sequence<T>(run: readonly T[], pattern: Pattern): T[] {
+  if (pattern === 'straight' || run.length < 3) return [...run]
+  const out: T[] = []
+  if (pattern === 'thirds') {
+    for (let i = 0; i + 2 < run.length; i++) out.push(run[i]!, run[i + 2]!)
+    out.push(run.at(-1)!)
+    return out
+  }
+  const size = pattern === 'groups3' ? 3 : 4
+  for (let i = 0; i + size <= run.length; i++) out.push(...run.slice(i, i + size))
+  return out
+}
+
+/** The note order a scale exercise plays: `up` is the run from low to high. */
+export function practiceOrder<T>(
+  up: readonly T[],
+  direction: Direction,
+  pattern: Pattern = 'straight',
+): T[] {
+  const down = [...up].reverse()
+  if (direction === 'up') return sequence(up, pattern)
+  if (direction === 'down') return sequence(down, pattern)
+  const rise = sequence(up, pattern)
+  const fall = sequence(down, pattern)
+  return [...rise, ...(fall[0] === rise.at(-1) ? fall.slice(1) : fall)]
+}
 
 export interface ScaleExercise extends TexHeader {
   /** Boxes to play, in order (one box = one position). */
   boxes: readonly (readonly NeckNote[])[]
   rhythm: Rhythm
   direction: Direction
+  pattern?: Pattern
 }
 
 const byPitch = (open: number[]) => (a: NeckNote, b: NeckNote) =>
@@ -62,10 +99,7 @@ export function scaleExerciseTex(o: ScaleExercise): string {
   const seq: string[] = []
   for (const box of o.boxes) {
     const up = [...box].sort(byPitch(open))
-    const down = [...up].reverse()
-    if (o.direction === 'up') seq.push(...up.map(cell))
-    else if (o.direction === 'down') seq.push(...down.map(cell))
-    else seq.push(...up.map(cell), ...down.slice(1).map(cell))
+    seq.push(...practiceOrder(up, o.direction, o.pattern).map(cell))
   }
   const bars: string[] = []
   for (let i = 0; i < seq.length; i += perBar) {
@@ -149,15 +183,19 @@ export interface PianoScale {
   semitones: readonly number[]
   rhythm: Rhythm
   direction: Direction
+  pattern?: Pattern
+  /** 1 or 2 octaves. */
+  octaves?: number
 }
 
-/** A one-octave scale run on a keyboard staff, packed into 4/4 bars. */
+/** A scale run on a keyboard staff, packed into 4/4 bars. */
 export function pianoScaleTex(o: PianoScale): string {
   const r = rootMidi(o.rootPc)
-  const up = [r, ...o.semitones.map((x) => r + x), r + 12]
-  const down = [...up].reverse()
-  const seq = o.direction === 'up' ? up : o.direction === 'down' ? down : [...up, ...down.slice(1)]
-  const cells = seq.map(texPitch)
+  const octaves = Math.max(1, Math.min(2, Math.round(o.octaves ?? 1)))
+  const up: number[] = []
+  for (let k = 0; k < octaves; k++) up.push(r + 12 * k, ...o.semitones.map((x) => r + 12 * k + x))
+  up.push(r + 12 * octaves)
+  const cells = practiceOrder(up, o.direction, o.pattern).map(texPitch)
   const bars: string[] = []
   for (let i = 0; i < cells.length; i += o.rhythm) {
     const chunk = cells.slice(i, i + o.rhythm)

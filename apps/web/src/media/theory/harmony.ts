@@ -52,6 +52,8 @@ export interface Progression {
   degrees: readonly number[]
   mode: 'major' | 'minor'
   sevenths: boolean
+  /** Per-bar chord quality overriding the diatonic one (blues, borrowed V7...). */
+  qualities?: readonly string[]
 }
 
 export const PROGRESSIONS: readonly Progression[] = [
@@ -85,17 +87,86 @@ export const PROGRESSIONS: readonly Progression[] = [
     degrees: [0, 0, 0, 0, 3, 3, 0, 0, 4, 3, 0, 4],
     mode: 'major',
     sevenths: true,
+    qualities: Array(12).fill('7'),
+  },
+  {
+    id: 'quick-blues',
+    label: '12-bar blues (quick change)',
+    degrees: [0, 3, 0, 0, 3, 3, 0, 0, 4, 3, 0, 4],
+    mode: 'major',
+    sevenths: true,
+    qualities: Array(12).fill('7'),
+  },
+  {
+    id: 'jazz-blues',
+    label: 'Jazz blues',
+    degrees: [0, 3, 0, 0, 3, 3, 0, 5, 1, 4, 0, 4],
+    mode: 'major',
+    sevenths: true,
+    qualities: ['7', '7', '7', '7', '7', '7', '7', '7', 'm7', '7', '7', '7'],
+  },
+  {
+    id: 'minor-blues',
+    label: 'Minor blues',
+    degrees: [0, 0, 0, 0, 3, 3, 0, 0, 5, 4, 0, 4],
+    mode: 'minor',
+    sevenths: true,
+    qualities: ['m7', 'm7', 'm7', 'm7', 'm7', 'm7', 'm7', 'm7', '7', '7', 'm7', '7'],
+  },
+  {
+    id: 'ii-V-i',
+    label: 'ii – V – i (minor)',
+    degrees: [1, 4, 0, 0],
+    mode: 'minor',
+    sevenths: true,
+    qualities: ['m7♭5', '7', 'm7', 'm7'],
+  },
+  {
+    id: 'I-vi-ii-V',
+    label: 'I – vi – ii – V (turnaround)',
+    degrees: [0, 5, 1, 4],
+    mode: 'major',
+    sevenths: true,
+  },
+  {
+    id: 'andalusian',
+    label: 'Andalusian cadence (i – VII – VI – V)',
+    degrees: [0, 6, 5, 4],
+    mode: 'minor',
+    sevenths: false,
+    qualities: ['m', '', '', ''],
+  },
+  {
+    id: 'canon',
+    label: 'Canon (I – V – vi – iii – IV – I – IV – V)',
+    degrees: [0, 4, 5, 2, 3, 0, 3, 4],
+    mode: 'major',
+    sevenths: false,
+  },
+  {
+    id: 'aeolian-rock',
+    label: 'i – ♭VII – ♭VI – ♭VII',
+    degrees: [0, 6, 5, 6],
+    mode: 'minor',
+    sevenths: false,
   },
 ]
 
-/** A progression's chords in a key. The 12-bar blues uses dominant 7ths throughout. */
+/** A progression's chords in a key, with any per-bar quality overrides applied. */
 export function progressionChords(rootName: string, p: Progression): KeyChord[] {
   const chords = diatonicChords(rootName, p.mode, p.sevenths)
-  return p.degrees.map((d) => {
+  return p.degrees.map((d, i) => {
     const c = chords[d]!
-    if (p.id !== '12-bar') return c
-    const base = c.name.replace(/maj7$|m7$|7$/, '')
-    return { ...c, name: `${base}7`, quality: '7' }
+    const q = p.qualities?.[i]
+    if (q === undefined || q === c.quality) return c
+    const base = c.name.slice(0, c.name.length - c.quality.length)
+    const numeral = ROMAN[d]!
+    const minorish = q.startsWith('m') && !q.startsWith('maj')
+    const roman =
+      (minorish || q.startsWith('dim') ? numeral.toLowerCase() : numeral) +
+      (q === 'm7♭5' ? 'ø' : q.startsWith('dim') ? '°' : '') +
+      (q.includes('7') ? '7' : '')
+    return { ...c, name: `${base}${q}`, quality: q, roman }
   })
 }
 

@@ -6,7 +6,7 @@
  *   Am7 | D7 | Gmaj7 | Cmaj7 | F#m7b5 B7 | Em7 | Am7 D7 | Gmaj7
  */
 import { QUALITIES } from '../tabs/chords'
-import { parseRoot, ROOT_NAMES } from './pitch'
+import { parseRoot, pc, ROOT_NAMES } from './pitch'
 
 export interface ChartChord {
   /** As written, e.g. "Am7/G". */
@@ -76,6 +76,22 @@ const SUFFIX: Record<string, string> = {
   '+': 'aug',
   '7#9': '7♯9',
   '13': '13',
+  '69': '6/9',
+  '6/9': '6/9',
+  mMaj7: 'mMaj7',
+  'm(maj7)': 'mMaj7',
+  mM7: 'mMaj7',
+  '-maj7': 'mMaj7',
+  '7b9': '7♭9',
+  '7#5': '7♯5',
+  '7+': '7♯5',
+  '+7': '7♯5',
+  aug7: '7♯5',
+  '7b5': '7♭5',
+  'maj7#11': 'maj7♯11',
+  'M7#11': 'maj7♯11',
+  m11: 'm11',
+  '-11': 'm11',
 }
 
 /** Splits a bar's chord count into beat lengths that sum to 4 (each 1, 2 or 4). */
@@ -141,3 +157,28 @@ export function chartText(names: readonly string[]): string {
 }
 
 export const CHART_ROOTS = ROOT_NAMES
+
+const ascii = (s: string) => s.replace(/♭/g, 'b').replace(/♯/g, '#')
+
+/**
+ * The chart moved by `semitones`, keeping its layout (bar lines, repeats,
+ * line breaks). Roots and slash basses take the usual key spellings (B♭, not A♯).
+ */
+export function transposeChart(text: string, semitones: number): string {
+  const move = (name: string) => {
+    const r = parseRoot(name)
+    return r ? ascii(ROOT_NAMES[pc(r.pc + semitones)]!) : name
+  }
+  return text
+    .split(/([\s|[\]{}:]+)/)
+    .map((tok) => {
+      const m = TOKEN.exec(tok)
+      if (!tok || !m || typeof parseChord(tok) === 'string') return tok
+      return `${move(m[1]!)}${m[2]}${m[3] ? `/${move(m[3])}` : ''}`
+    })
+    .join('')
+}
+
+/** Rough length of the arrangement in seconds (4/4). */
+export const chartSeconds = (bars: number, choruses: number, tempo: number) =>
+  Math.round((bars * Math.max(1, choruses) * 4 * 60) / Math.max(1, tempo))

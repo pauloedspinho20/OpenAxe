@@ -1,17 +1,33 @@
 # theory/
 
 Chords, scales and harmony for the LEARN view's **THEORY** sub-view (issue #519).
+Four modes: **Scales**, **Chords**, **Progressions** (iReal-style backing
+tracks) and **Sheet** (one printable page per family). The Instrument select
+picks the neck (guitar, bass) or keyboard (piano) for every mode.
 
 - `pitch.ts`: key-aware spelling (D♭ major spells with flats).
 - `scales.ts`: scale catalog, notes, interval formula.
+- `chordTones.ts`: chord-symbol degree labels (9, ♯11, 13), spelled tones,
+  extensions voiced above the octave, keyboard inversions.
 - `neck.ts`: where a pitch set sits on any tuning, plus position boxes (3 notes
   per string for 7-note scales, 2 for pentatonics).
-- `harmony.ts`: diatonic triads/sevenths and common progressions.
-- `generate.ts`: AlphaTex for a scale exercise, chord sheet or progression.
+- `harmony.ts`: diatonic triads/sevenths and common progressions (blues,
+  jazz blues, minor ii–V–i, Andalusian...), with per-bar quality overrides.
+- `generate.ts`: AlphaTex for scale exercises (straight, in 3rds, groups of
+  3 or 4) and chord sheets, as tab or as a piano staff.
+- `chart.ts` + `backing.ts`: chord-chart parser, transposition, and the
+  Drums / Bass / Chords backing-track arrangement.
+- `sheet.ts`: the Sheet page as standalone HTML (inline CSS and SVG), shared by
+  the preview, print and download. Whole family in one key, or one chord or
+  scale in all 12 keys.
+- `audition.ts` + `useAudition.ts`: instant Web Audio preview (Play, click a
+  fret or key), separate from the song transport, lighting notes as they sound.
+- `PianoKeys.tsx`: the clickable keyboard.
 - `TheoryView.tsx`: the UI; "Study in tabs" imports the generated `.atex`
-  (tagged `theory`) and opens it in the tabs engine, which does the playback,
-  loop, speed, wait mode and scoring.
+  (tagged `theory`, plus `backing` for progressions) and opens it in the tabs
+  engine, which does the playback, loop, speed, wait mode and scoring.
 
-Everything but `TheoryView.tsx` is pure and unit-tested. Chord voicings live in
-`../tabs/chords.ts` (`generateVoicings` covers any tuning). Frets are written
-frets: pass `tunings + capo` to the neck maths, and the capo itself to AlphaTex.
+Everything but the `.tsx` files and `audition.ts` is pure and unit-tested.
+Chord voicings live in `../tabs/chords.ts` (`generateVoicings` covers any
+tuning). Frets are written frets: pass `tunings + capo` to the neck maths, and
+the capo itself to AlphaTex.

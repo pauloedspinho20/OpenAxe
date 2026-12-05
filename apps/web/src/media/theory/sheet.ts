@@ -7,8 +7,9 @@
  */
 import { QUALITIES, voicings } from '../tabs/chords'
 import { openPitches } from '../tabs/fretboard'
-import { parseDegree, parseRoot, pc, spell } from './pitch'
-import { formulaSteps, scaleById, scaleNotes } from './scales'
+import { chordToneLabels, chordToneNames } from './chordTones'
+import { parseRoot, pc, ROOT_NAMES } from './pitch'
+import { formulaSteps, scaleById, scaleNotes, SCALES } from './scales'
 
 export interface SheetFamily {
   id: string
@@ -29,13 +30,19 @@ export const SHEET_FAMILIES: readonly SheetFamily[] = [
     id: 'sevenths',
     kind: 'chords',
     label: 'Chords: seventh chords',
-    members: ['maj7', '7', 'm7', 'm7♭5', 'dim7', '7sus4', '6', 'm6'],
+    members: ['maj7', '7', 'm7', 'm7♭5', 'dim7', 'mMaj7', '7sus4', '6', 'm6'],
   },
   {
     id: 'extended',
     kind: 'chords',
     label: 'Chords: extensions',
-    members: ['add9', '9', 'maj9', 'm9', '7♯9', '13'],
+    members: ['add9', '6/9', '9', 'maj9', 'm9', 'm11', '13', 'maj7♯11'],
+  },
+  {
+    id: 'altered',
+    kind: 'chords',
+    label: 'Chords: altered dominants',
+    members: ['7♭9', '7♯9', '7♭5', '7♯5'],
   },
   { id: 'all-chords', kind: 'chords', label: 'Chords: all', members: QUALITIES.map((q) => q.id) },
   {
@@ -57,6 +64,12 @@ export const SHEET_FAMILIES: readonly SheetFamily[] = [
     members: ['minor', 'harmonic-minor', 'melodic-minor', 'dorian', 'phrygian'],
   },
   {
+    id: 'all-scales',
+    kind: 'scales',
+    label: 'Scales: all scales',
+    members: SCALES.map((x) => x.id),
+  },
+  {
     id: 'symmetric',
     kind: 'scales',
     label: 'Scales: symmetric',
@@ -66,7 +79,8 @@ export const SHEET_FAMILIES: readonly SheetFamily[] = [
 
 export const familyById = (id: string) => SHEET_FAMILIES.find((f) => f.id === id)
 
-const INTERVAL_DEGREE = ['1', 'b2', '2', 'b3', '3', '4', 'b5', '5', '#5', '6', 'b7', '7']
+/** Keys in circle-of-fifths order, the usual order for an all-keys sheet. */
+const SHEET_ROOTS = [0, 7, 2, 9, 4, 11, 6, 1, 8, 3, 10, 5].map((p) => ROOT_NAMES[p]!)
 
 const esc = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -197,50 +211,73 @@ export interface SheetOptions {
   tuningLabel: string
   /** Which instrument to draw. */
   display: 'guitar' | 'piano'
+  /** One member (quality or scale id) in all 12 keys instead of the whole family in `root`. */
+  member?: string | undefined
+}
+
+type Instrument = Pick<SheetOptions, 'tunings' | 'capo' | 'display'>
+
+function chordCell(rootName: string, id: string, o: Instrument): SheetCell | null {
+  const q = QUALITIES.find((x) => x.id === id)
+  const root = parseRoot(rootName)
+  if (!q || !root) return null
+  // `tunings` are sounding (capo folded in); fingerings are written from the capo.
+  const frets = voicings(
+    o.tunings.map((p) => p - o.capo),
+    pc(root.pc - o.capo),
+    id,
+  )[0]?.frets
+  return {
+    name: `${rootName}${id}`,
+    notes: chordToneNames(rootName, q.intervals).join(' '),
+    detail: chordToneLabels(q.intervals).join(' '),
+    svg:
+      o.display === 'piano'
+        ? keysSvg(new Set(q.intervals.map((i) => pc(root.pc + i))), root.pc)
+        : frets
+          ? chordSvg(frets)
+          : '',
+  }
+}
+
+function scaleCell(rootName: string, id: string, o: Instrument): SheetCell | null {
+  const s = scaleById(id)
+  const root = parseRoot(rootName)
+  if (!s || !root) return null
+  const notes = scaleNotes(rootName, s)
+  const tones = new Set(notes.map((n) => n.pc))
+  return {
+    name: `${rootName} ${s.label}`,
+    notes: notes.map((n) => n.name).join(' '),
+    detail: `${s.degrees.join(' ')} · ${formulaSteps(s)}`,
+    svg: o.display === 'piano' ? keysSvg(tones, root.pc) : neckSvg(o.tunings, tones, root.pc),
+  }
+}
+
+/** Display name of a family member (a chord quality or a scale). */
+export function memberLabel(kind: SheetFamily['kind'], id: string): string {
+  if (kind === 'chords') return QUALITIES.find((q) => q.id === id)?.label ?? id
+  return scaleById(id)?.label ?? id
 }
 
 export function buildSheet(o: SheetOptions): Sheet | null {
   const family = familyById(o.familyId)
-  const root = parseRoot(o.root)
-  if (!family || !root) return null
-  const cells: SheetCell[] = []
-  if (family.kind === 'chords') {
-    for (const id of family.members) {
-      const q = QUALITIES.find((x) => x.id === id)
-      if (!q) continue
-      const frets = voicings(o.tunings, pc(root.pc - o.capo), id)[0]?.frets
-      cells.push({
-        name: `${o.root}${id}`,
-        notes: q.intervals.map((i) => spell(root, parseDegree(INTERVAL_DEGREE[i % 12]!))).join(' '),
-        detail: q.intervals.map((i) => INTERVAL_DEGREE[i % 12]).join(' '),
-        svg:
-          o.display === 'piano'
-            ? keysSvg(new Set(q.intervals.map((i) => pc(root.pc + i))), root.pc)
-            : frets
-              ? chordSvg(frets)
-              : '',
-      })
-    }
-  } else {
-    for (const id of family.members) {
-      const s = scaleById(id)
-      if (!s) continue
-      const tones = new Set(scaleNotes(o.root, s).map((n) => n.pc))
-      cells.push({
-        name: `${o.root} ${s.label}`,
-        notes: scaleNotes(o.root, s)
-          .map((n) => n.name)
-          .join(' '),
-        detail: `${s.degrees.join(' ')} · ${formulaSteps(s)}`,
-        svg: o.display === 'piano' ? keysSvg(tones, root.pc) : neckSvg(o.tunings, tones, root.pc),
-      })
-    }
-  }
+  if (!family || !parseRoot(o.root)) return null
+  const cell = family.kind === 'chords' ? chordCell : scaleCell
+  const allKeys = o.member !== undefined && family.members.includes(o.member)
+  const cells = (
+    allKeys
+      ? SHEET_ROOTS.map((r) => cell(r, o.member!, o))
+      : family.members.map((id) => cell(o.root, id, o))
+  ).filter((c): c is SheetCell => c !== null)
   if (!cells.length) return null
   const bits = o.display === 'guitar' ? [o.tuningLabel] : ['Piano']
   if (o.display === 'guitar' && o.capo > 0) bits.push(`capo ${o.capo}`)
+  const what = allKeys
+    ? `${memberLabel(family.kind, o.member!)} in all 12 keys`
+    : `${o.root} · ${family.label.replace(/^\w+: /, '')}`
   return {
-    title: `${o.root} · ${family.label.replace(/^\w+: /, '')}`,
+    title: what,
     subtitle: [family.kind === 'chords' ? 'Chords' : 'Scales', ...bits].join(' · '),
     cells,
   }

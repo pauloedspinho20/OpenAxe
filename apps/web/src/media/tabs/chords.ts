@@ -30,6 +30,13 @@ export const QUALITIES: { id: string; label: string; intervals: number[] }[] = [
   { id: '7sus4', label: '7sus4', intervals: [0, 5, 7, 10] },
   { id: '7♯9', label: '7♯9', intervals: [0, 3, 4, 7, 10] },
   { id: '13', label: '13', intervals: [0, 2, 4, 7, 9, 10] },
+  { id: '6/9', label: '6/9', intervals: [0, 2, 4, 7, 9] },
+  { id: 'mMaj7', label: 'm(maj7)', intervals: [0, 3, 7, 11] },
+  { id: '7♭9', label: '7♭9', intervals: [0, 1, 4, 7, 10] },
+  { id: '7♯5', label: '7♯5 (aug7)', intervals: [0, 4, 8, 10] },
+  { id: '7♭5', label: '7♭5', intervals: [0, 4, 6, 10] },
+  { id: 'maj7♯11', label: 'maj7♯11', intervals: [0, 4, 6, 7, 11] },
+  { id: 'm11', label: 'm11', intervals: [0, 3, 5, 7, 10] },
 ]
 
 /** A voicing: frets from the lowest string up (-1 = muted), as written on the tab. */

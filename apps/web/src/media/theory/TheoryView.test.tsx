@@ -54,11 +54,56 @@ describe('TheoryView keyboard instrument (issue #519)', () => {
     render(<TheoryView onStudy={() => {}} />)
     fireEvent.click(screen.getByRole('combobox', { name: 'Instrument' }))
     fireEvent.click(screen.getByRole('option', { name: 'Piano' }))
-    expect(screen.getByRole('img', { name: /on piano/ })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: /on piano/ })).toBeInTheDocument()
     expect(screen.queryByRole('combobox', { name: 'Tuning' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('radio', { name: 'Sheet' }))
     const frame = screen.getByTitle('Reference sheet preview') as HTMLIFrameElement
     expect(frame.getAttribute('srcdoc')).toContain('<rect')
     expect(screen.queryByRole('combobox', { name: 'Show on' })).not.toBeInTheDocument()
+  })
+})
+
+describe('TheoryView study tools (issue #519)', () => {
+  it('switches neck labels between degrees and note names', () => {
+    const { container } = render(<TheoryView onStudy={() => {}} />)
+    const degrees = () =>
+      [...container.querySelectorAll('[data-degree]')].map((e) => e.getAttribute('data-degree'))
+    expect(degrees()).toContain('b3')
+    fireEvent.click(screen.getByRole('radio', { name: 'Notes' }))
+    expect(degrees()).toContain('C')
+    expect(degrees()).not.toContain('b3')
+  })
+
+  it('transposes the chart a semitone at a time', () => {
+    render(<TheoryView onStudy={() => {}} />)
+    fireEvent.click(screen.getByRole('radio', { name: 'Progressions' }))
+    const chart = screen.getByRole('textbox', { name: 'Chord chart' }) as HTMLTextAreaElement
+    fireEvent.change(chart, { target: { value: 'C | G7' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Transpose up a semitone' }))
+    expect(chart.value).toBe('Db | Ab7')
+    fireEvent.click(screen.getByRole('button', { name: 'Transpose down a semitone' }))
+    expect(chart.value).toBe('C | G7')
+  })
+
+  it('lays one chord out in all 12 keys on the sheet', () => {
+    render(<TheoryView onStudy={() => {}} />)
+    fireEvent.click(screen.getByRole('radio', { name: 'Sheet' }))
+    fireEvent.click(screen.getByRole('combobox', { name: 'Layout' }))
+    fireEvent.click(screen.getByRole('option', { name: /all 12 keys/ }))
+    const frame = screen.getByTitle('Reference sheet preview') as HTMLIFrameElement
+    const doc = frame.getAttribute('srcdoc') ?? ''
+    expect(doc.match(/class="cell"/g)).toHaveLength(12)
+    expect(doc).toContain('in all 12 keys')
+    expect(screen.queryByRole('combobox', { name: 'Root note' })).not.toBeInTheDocument()
+  })
+
+  it('offers inversions for a keyboard chord and names the bass', () => {
+    render(<TheoryView onStudy={() => {}} />)
+    fireEvent.click(screen.getByRole('combobox', { name: 'Instrument' }))
+    fireEvent.click(screen.getByRole('option', { name: 'Piano' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Chords' }))
+    fireEvent.click(screen.getByRole('combobox', { name: 'Inversion' }))
+    fireEvent.click(screen.getByRole('option', { name: '1st inversion' }))
+    expect(screen.getByText(/C in the bass/)).toBeInTheDocument()
   })
 })
