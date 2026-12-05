@@ -526,8 +526,13 @@ export function useWebAudioEngine() {
         const analyser = new AnalyserNode(context, { fftSize: 256, smoothingTimeConstant: 0.6 })
         analyserRef.current = analyser
         rig.outputNode.connect(analyser)
-        applyWebOutputRouting(context, analyser, io.outputChannel, outputRouterRef, true)
-        appliedOutputRouteRef.current = { ctx: context, mode: io.outputChannel }
+        // Always start in plain stereo, which touches nothing on the
+        // destination. A saved non-stereo mode is applied by the output-routing
+        // effect once the engine is 'ready' (it sees the mode differs from
+        // what's recorded here), so no destination property is read or written
+        // inside powerOn() itself (WebKitGTK startup hang, docs/known-issues.md).
+        applyWebOutputRouting(context, analyser, 'stereo', outputRouterRef, true)
+        appliedOutputRouteRef.current = { ctx: context, mode: 'stereo' }
 
         // Per-channel output taps for the stereo rail meter (issue #385): a
         // parallel fan-out beside the mono analyser above, so each side reads
@@ -581,11 +586,25 @@ export function useWebAudioEngine() {
           diError: null,
         }))
 
-        // After 'ready' has rendered, so a slow destination query can never
-        // hold up the power-on itself.
-        setTimeout(() => {
-          if (contextRef.current === context) refreshOutputChannelCount(context)
-        }, 0)
+        // Read the destination's channel count only once the context is
+        // actually running, outside AudioContext startup (the window where
+        // WebKitGTK's GStreamer destination can deadlock). Deferring alone
+        // wouldn't help: a synchronous deadlock freezes the page whenever it
+        // runs. Until then the store keeps its previous/default count.
+        const refreshWhenRunning = () => {
+          if (contextRef.current !== context || context.state !== 'running') return
+          context.removeEventListener('statechange', refreshWhenRunning)
+          refreshOutputChannelCount(context)
+          const st = useIOStore.getState()
+          const fixed = clampChannelMode<OutputChannelMode>(
+            st.outputChannel,
+            st.maxOutputChannels,
+            'stereo',
+          )
+          if (fixed !== st.outputChannel) st.setOutputChannel(fixed)
+        }
+        context.addEventListener('statechange', refreshWhenRunning)
+        setTimeout(refreshWhenRunning, 0)
 
         if (noSound) {
           skipNextAutoConnectRef.current = true
@@ -722,16 +741,18 @@ export function buildChannelRouter(
   return g
 }
 
-/**
- * Route the stereo analyser output onto the chosen physical output channels of
- * `ctx.destination` (supporting stereo pairs `Ch 1+2`, `Ch 3+4`, ... and mono channels).
- */
 /** Publish the destination's channel count to the IO store (deferred out of power-on). */
 export function refreshOutputChannelCount(ctx: AudioContext): void {
   const maxOut = Math.max(1, ctx.destination.maxChannelCount || 2)
   useIOStore.getState().setChannelCounts(useIOStore.getState().maxInputChannels, maxOut)
 }
 
+/**
+ * Route the stereo analyser output onto the chosen physical output channels of
+ * `ctx.destination` (supporting stereo pairs `Ch 1+2`, `Ch 3+4`, ... and mono channels).
+ * `initial` (power-on only) must be paired with `'stereo'`: that path touches no
+ * destination property at all.
+ */
 export function applyWebOutputRouting(
   ctx: AudioContext,
   source: AnalyserNode,

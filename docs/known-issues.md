@@ -289,10 +289,12 @@ remove_shared_mem`, then `Trace/breakpoint trap`) as soon as GTK draws.
   `destination.channelCountMode` when the value actually needs to change
   (never touching a fresh default stereo destination), and `useWebAudioEngine`
   deduplicates the post-`powerOn` routing effect via `appliedOutputRouteRef`.
-- **Also (push-CI WebKit hang, post-#511):** the first stereo routing at power-on
-  now touches nothing on `ctx.destination` (not even `maxChannelCount` reads);
-  `refreshOutputChannelCount` publishes the channel count in a `setTimeout`
-  after the engine is `ready`. Pull-request CI runs Chromium only, so this only
+- **Also (push-CI WebKit hang, post-#511):** power-on always routes plain
+  stereo first and touches nothing on `ctx.destination` (not even
+  `maxChannelCount` reads); a saved non-stereo output mode is applied by the
+  routing effect after `ready`. `refreshOutputChannelCount` publishes the
+  channel count only once the context's `state` is `running` (deferring alone
+  wouldn't help if the read itself deadlocks). Pull-request CI runs Chromium only, so this only
   shows on push runs. Not reproduced locally (arm64 Linux container passes);
   confirm on the next `dev` push run.
 
