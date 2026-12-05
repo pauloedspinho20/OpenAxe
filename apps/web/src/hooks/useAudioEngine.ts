@@ -581,6 +581,12 @@ export function useWebAudioEngine() {
           diError: null,
         }))
 
+        // After 'ready' has rendered, so a slow destination query can never
+        // hold up the power-on itself.
+        setTimeout(() => {
+          if (contextRef.current === context) refreshOutputChannelCount(context)
+        }, 0)
+
         if (noSound) {
           skipNextAutoConnectRef.current = true
         } else {
@@ -720,6 +726,12 @@ export function buildChannelRouter(
  * Route the stereo analyser output onto the chosen physical output channels of
  * `ctx.destination` (supporting stereo pairs `Ch 1+2`, `Ch 3+4`, ... and mono channels).
  */
+/** Publish the destination's channel count to the IO store (deferred out of power-on). */
+export function refreshOutputChannelCount(ctx: AudioContext): void {
+  const maxOut = Math.max(1, ctx.destination.maxChannelCount || 2)
+  useIOStore.getState().setChannelCounts(useIOStore.getState().maxInputChannels, maxOut)
+}
+
 export function applyWebOutputRouting(
   ctx: AudioContext,
   source: AnalyserNode,
@@ -750,6 +762,16 @@ export function applyWebOutputRouting(
       }
     }
     routerRef.current = []
+  }
+
+  // First start in plain stereo: the destination is already a fresh stereo
+  // node, so touch nothing on it. #511 added destination.maxChannelCount /
+  // channelCount / channelInterpretation reads here and push CI's WebKitGTK
+  // power-on has hung ever since (docs/known-issues.md); the channel count is
+  // read right after the engine is ready instead (refreshOutputChannelCount).
+  if (initial && mode === 'stereo') {
+    source.connect(ctx.destination)
+    return
   }
 
   const maxOut = Math.max(1, ctx.destination.maxChannelCount || 2)
