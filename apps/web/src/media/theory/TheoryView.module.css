@@ -53,3 +53,24 @@
   font-size: 11px;
   opacity: 0.65;
 }
+
+.quiz {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.quiz > * {
+  flex-shrink: 0;
+}
+
+.question {
+  margin: 0;
+  font-size: 18px;
+}
+
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
