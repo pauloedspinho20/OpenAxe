@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { useIOStore } from '../state/ioStore'
 import {
   applyWebOutputRouting,
@@ -50,6 +50,17 @@ function installFakes() {
 
 describe('web channel graph', () => {
   installFakes()
+  // jsdom's UA ("AppleWebKit ... jsdom") reads as WebKit, where
+  // readMaxOutputChannels always reports stereo; these tests cover the
+  // multi-channel path, so pretend to be Chrome.
+  beforeAll(() => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(
+      'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+    )
+  })
+  afterAll(() => {
+    vi.restoreAllMocks()
+  })
 
   it('routes a 4-channel source through a splitter in stereo mode', () => {
     const src = new FakeNode('source')

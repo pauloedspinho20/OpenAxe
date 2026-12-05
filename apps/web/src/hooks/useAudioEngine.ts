@@ -12,6 +12,7 @@ import {
   type OutputChannelMode,
 } from '../state/channelRouting'
 import { getOpenAxe } from '../native/openaxe'
+import { readMaxOutputChannels } from './destinationChannels'
 import { useNativeAudioEngine } from './useNativeAudioEngine'
 import { getDISample } from '../diSamples'
 
@@ -586,11 +587,11 @@ export function useWebAudioEngine() {
           diError: null,
         }))
 
-        // Read the destination's channel count only once the context is
-        // actually running, outside AudioContext startup (the window where
-        // WebKitGTK's GStreamer destination can deadlock). Deferring alone
-        // wouldn't help: a synchronous deadlock freezes the page whenever it
-        // runs. Until then the store keeps its previous/default count.
+        // Publish the destination's channel count once the context is
+        // running, then re-clamp the saved output mode to it. On WebKit this
+        // reports plain stereo without reading maxChannelCount at all: the
+        // read itself freezes the page there, even after startup
+        // (readMaxOutputChannels, docs/known-issues.md).
         const refreshWhenRunning = () => {
           if (contextRef.current !== context || context.state !== 'running') return
           context.removeEventListener('statechange', refreshWhenRunning)
@@ -743,7 +744,7 @@ export function buildChannelRouter(
 
 /** Publish the destination's channel count to the IO store (deferred out of power-on). */
 export function refreshOutputChannelCount(ctx: AudioContext): void {
-  const maxOut = Math.max(1, ctx.destination.maxChannelCount || 2)
+  const maxOut = readMaxOutputChannels(ctx)
   useIOStore.getState().setChannelCounts(useIOStore.getState().maxInputChannels, maxOut)
 }
 
@@ -795,7 +796,7 @@ export function applyWebOutputRouting(
     return
   }
 
-  const maxOut = Math.max(1, ctx.destination.maxChannelCount || 2)
+  const maxOut = readMaxOutputChannels(ctx)
   useIOStore.getState().setChannelCounts(useIOStore.getState().maxInputChannels, maxOut)
 
   const parsed = parseChannelSelection(mode)
