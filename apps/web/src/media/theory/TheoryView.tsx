@@ -25,7 +25,6 @@ import {
 import { backingTex, COMP_INSTRUMENTS, STYLES, type CompInstrument, type StyleId } from './backing'
 import { chartText, parseChart } from './chart'
 import { buildSheet, familyById, SHEET_FAMILIES, sheetFileName, sheetHtml } from './sheet'
-import { QuizPanel } from './QuizPanel'
 import {
   diatonicChords,
   PROGRESSIONS,
@@ -38,7 +37,7 @@ import { parseRoot, pc, ROOT_NAMES } from './pitch'
 import { formulaSteps, scaleById, scaleNotes, SCALES } from './scales'
 import styles from './TheoryView.module.css'
 
-type Mode = 'scales' | 'chords' | 'progressions' | 'backing' | 'sheet' | 'quiz'
+type Mode = 'scales' | 'chords' | 'progressions' | 'sheet'
 
 const INTERVAL_LABEL = ['R', '♭2', '2', '♭3', '3', '4', '♭5', '5', '♯5', '6', '♭7', '7']
 const GUITARS = INSTRUMENTS.filter((i) => i.tunings.length > 0)
@@ -61,7 +60,6 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
   const [direction, setDirection] = useState<Direction>('updown')
   const [quality, setQuality] = useState('m7')
   const [voicingKey, setVoicingKey] = useState('')
-  const [progressionId, setProgressionId] = useState(PROGRESSIONS[0]!.id)
   const [style, setStyle] = useState<Strum>('strum')
   const [tempo, setTempo] = useState(90)
   const [busy, setBusy] = useState(false)
@@ -70,6 +68,7 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
   const [comp, setComp] = useState<CompInstrument>('piano')
   const [choruses, setChoruses] = useState(4)
   const [familyId, setFamilyId] = useState('sevenths')
+  const [display, setDisplay] = useState<'guitar' | 'piano'>('guitar')
   const sheetFrame = useRef<HTMLIFrameElement>(null)
 
   // Frets are written from the capo, so fold it into the tuning for the maths.
@@ -120,8 +119,6 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
 
   const fitScales = useMemo(() => scalesForChord(root, chordIntervals), [root, chordIntervals])
 
-  const progression = PROGRESSIONS.find((p) => p.id === progressionId)!
-  const progChords = useMemo(() => progressionChords(root, progression), [root, progression])
   const parsed = useMemo(() => parseChart(chart), [chart])
   const backStyleDef = STYLES.find((x) => x.id === backStyle)!
   const sheet = useMemo(
@@ -133,9 +130,10 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
             tunings: sounding,
             capo,
             tuningLabel: tuningLabel(tunings),
+            display,
           })
         : null,
-    [mode, familyId, root, sounding, capo, tunings],
+    [mode, familyId, root, sounding, capo, tunings, display],
   )
   const sheetDoc = useMemo(() => (sheet ? sheetHtml(sheet) : ''), [sheet])
   const printSheet = () => {
@@ -187,9 +185,6 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
       title = `${chordLabel} chord · ${voicing.shape}`
       bits.unshift(style)
     } else if (mode === 'progressions') {
-      title = `${root} ${progression.label.replace(/ \(.*\)/, '')}`
-      bits.unshift(style)
-    } else if (mode === 'backing') {
       if (!parsed.bars.length) return null
       const first = parsed.bars
         .slice(0, 3)
@@ -227,7 +222,7 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
         })),
         style,
       })
-    } else if (mode === 'backing') {
+    } else if (mode === 'progressions') {
       tex = backingTex({
         title,
         tempo,
@@ -235,12 +230,6 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
         bars: parsed.bars,
         choruses,
         comp,
-      })
-    } else {
-      tex = chordSheetTex({
-        ...header(title),
-        chords: progChords.map((c) => ({ root: c.root, quality: c.quality, name: c.name })),
-        style,
       })
     }
     setBusy(true)
@@ -251,7 +240,7 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
       if (!item) return
       if (!(item.tags ?? []).includes(THEORY_TAG))
         await s.updateItem(item.id, {
-          tags: [...(item.tags ?? []), THEORY_TAG, ...(mode === 'backing' ? ['backing'] : [])],
+          tags: [...(item.tags ?? []), THEORY_TAG, ...(mode === 'progressions' ? ['backing'] : [])],
         })
       await s.open(item.id)
       onStudy(item.id)
@@ -270,19 +259,17 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
               label="Theory mode"
               value={mode}
               onChange={(m) => {
-                if (m === 'backing' && mode !== 'backing') setTempo(backStyleDef.tempo)
+                if (m === 'progressions' && mode !== 'progressions') setTempo(backStyleDef.tempo)
                 setMode(m)
               }}
               items={[
                 { value: 'scales', label: 'Scales' },
                 { value: 'chords', label: 'Chords' },
                 { value: 'progressions', label: 'Progressions' },
-                { value: 'backing', label: 'Backing' },
                 { value: 'sheet', label: 'Sheet' },
-                { value: 'quiz', label: 'Quiz' },
               ]}
             />
-            {mode !== 'quiz' && (
+            {
               <Select value={root} onChange={(e) => setRoot(e.target.value)} aria-label="Root note">
                 {ROOT_NAMES.map((r) => (
                   <option key={r} value={r}>
@@ -290,7 +277,7 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
                   </option>
                 ))}
               </Select>
-            )}
+            }
             {mode === 'scales' && (
               <Select
                 value={scaleId}
@@ -323,17 +310,14 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
                 ))}
               </Select>
             )}
-            {mode === 'progressions' && (
+            {mode === 'sheet' && (
               <Select
-                value={progressionId}
-                onChange={(e) => setProgressionId(e.target.value)}
-                aria-label="Progression"
+                value={display}
+                onChange={(e) => setDisplay(e.target.value as 'guitar' | 'piano')}
+                aria-label="Show on"
               >
-                {PROGRESSIONS.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.label}
-                  </option>
-                ))}
+                <option value="guitar">Guitar</option>
+                <option value="piano">Piano</option>
               </Select>
             )}
             {mode === 'sheet' && (
@@ -349,7 +333,7 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
                 ))}
               </Select>
             )}
-            {mode === 'backing' && (
+            {mode === 'progressions' && (
               <Select
                 value=""
                 onChange={(e) => {
@@ -366,7 +350,7 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
                 ))}
               </Select>
             )}
-            {mode !== 'backing' && (
+            {mode !== 'progressions' && (
               <>
                 <Select
                   value={instrumentId}
@@ -429,9 +413,9 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
               />
             </div>
           )}
-          {mode !== 'quiz' && mode !== 'sheet' && (
+          {mode !== 'sheet' && (
             <div className={styles.controlCol}>
-              {mode === 'backing' ? (
+              {mode === 'progressions' ? (
                 <>
                   <Select
                     value={backStyle}
@@ -534,7 +518,7 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
                 label={
                   busy
                     ? 'Creating…'
-                    : mode === 'backing'
+                    : mode === 'progressions'
                       ? 'Generate backing track'
                       : 'Study in tabs'
                 }
@@ -551,9 +535,7 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
           )}
         </aside>
         <section className={styles.stage}>
-          {mode === 'quiz' ? (
-            <QuizPanel tunings={sounding} />
-          ) : (
+          {
             <>
               <div className={styles.summary} aria-live="polite">
                 {mode === 'scales' && (
@@ -587,21 +569,12 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
                     </span>
                   </>
                 )}
-                {mode === 'backing' && (
+                {mode === 'progressions' && (
                   <>
-                    <strong>Backing track</strong>
+                    <strong>Progression backing track</strong>
                     <span>
                       {parsed.bars.length} bars × {choruses} · {tempo} bpm
                     </span>
-                  </>
-                )}
-                {mode === 'progressions' && (
-                  <>
-                    <strong>
-                      {root} {progression.mode}
-                    </strong>
-                    <span>{progChords.map((c) => c.name).join(' | ')}</span>
-                    <span className={styles.dim}>{progression.label}</span>
                   </>
                 )}
               </div>
@@ -628,7 +601,7 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
                 />
               )}
 
-              {mode === 'backing' && (
+              {mode === 'progressions' && (
                 <div className={styles.backing}>
                   <textarea
                     className={styles.chart}
@@ -660,7 +633,7 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
                 </div>
               )}
 
-              {mode !== 'progressions' && mode !== 'backing' && mode !== 'sheet' && (
+              {mode !== 'progressions' && mode !== 'sheet' && (
                 <FretNeck tunings={sounding} capo={0} frets={FRETS} highlight={highlight} large />
               )}
 
@@ -742,28 +715,10 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
                     })}
                   </div>
                 ))}
-
-              {mode === 'progressions' && (
-                <ol className={styles.progression} aria-label="Progression bars">
-                  {progression.degrees.map((_, i) => (
-                    <li key={i}>
-                      <span className={styles.roman}>
-                        {progChords[i] ? progressionRoman(progression, i) : ''}
-                      </span>
-                      <strong>{progChords[i]?.name}</strong>
-                    </li>
-                  ))}
-                </ol>
-              )}
             </>
-          )}
+          }
         </section>
       </div>
     </div>
   )
-}
-
-function progressionRoman(p: (typeof PROGRESSIONS)[number], i: number): string {
-  const chords = progressionChords('C', p)
-  return chords[i]?.roman ?? ''
 }

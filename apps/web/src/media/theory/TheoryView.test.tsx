@@ -6,10 +6,10 @@ import { TheoryView } from './TheoryView'
 
 const openBacking = () => {
   render(<TheoryView onStudy={() => {}} />)
-  fireEvent.click(screen.getByRole('radio', { name: 'Backing' }) as HTMLElement)
+  fireEvent.click(screen.getByRole('radio', { name: 'Progressions' }) as HTMLElement)
 }
 
-describe('TheoryView backing mode (issue #519)', () => {
+describe('TheoryView progressions mode (issue #519)', () => {
   it('shows the chart as bars and enables generation', () => {
     openBacking()
     const chart = screen.getByRole('textbox', { name: 'Chord chart' })

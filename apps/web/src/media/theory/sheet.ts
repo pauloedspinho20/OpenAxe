@@ -6,6 +6,7 @@
  * Pure.
  */
 import { QUALITIES, voicings } from '../tabs/chords'
+import { openPitches } from '../tabs/fretboard'
 import { parseDegree, parseRoot, pc, spell } from './pitch'
 import { formulaSteps, scaleById, scaleNotes } from './scales'
 
@@ -99,6 +100,80 @@ export function chordSvg(frets: readonly number[]): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="84" height="${(84 * H) / W}" stroke="#111" stroke-width="0.8" fill="none">${p.join('')}</svg>`
 }
 
+const FRET_SPAN = 12
+const WHITE = [0, 2, 4, 5, 7, 9, 11]
+const BLACK_AT: Record<number, number> = { 1: 0, 3: 1, 6: 3, 8: 4, 10: 5 }
+
+/**
+ * A neck diagram of pitch classes: `tones` maps pitch class to degree label,
+ * the root is drawn filled. `tunings` highest string first, capo folded in.
+ */
+export function neckSvg(tunings: readonly number[], tones: ReadonlySet<number>, rootPc: number) {
+  const open = openPitches(tunings) // index 1 = lowest string
+  const strings = open.length - 1
+  const x0 = 16
+  const fw = 17
+  const W = x0 + FRET_SPAN * fw + 6
+  const gap = 10
+  const H = 10 + (strings - 1) * gap + 16
+  const row = (s: number) => 6 + (strings - s) * gap // lowest string at the bottom
+  const p: string[] = []
+  for (let s = 1; s <= strings; s++)
+    p.push(`<line x1="${x0}" x2="${x0 + FRET_SPAN * fw}" y1="${row(s)}" y2="${row(s)}"/>`)
+  for (let f = 0; f <= FRET_SPAN; f++)
+    p.push(
+      `<line x1="${x0 + f * fw}" x2="${x0 + f * fw}" y1="${row(strings)}" y2="${row(1)}" stroke-width="${f === 0 ? 2.4 : 0.8}"/>`,
+    )
+  for (const f of [3, 5, 7, 9, 12])
+    p.push(
+      `<text x="${x0 + (f - 0.5) * fw}" y="${H - 3}" text-anchor="middle" font-size="7" stroke="none" fill="#777">${f}</text>`,
+    )
+  for (let s = 1; s <= strings; s++)
+    for (let f = 0; f <= FRET_SPAN; f++) {
+      const pitch = pc(open[s]! + f)
+      if (!tones.has(pitch)) continue
+      const cx = f === 0 ? x0 - 7 : x0 + (f - 0.5) * fw
+      p.push(
+        pitch === rootPc
+          ? `<circle cx="${cx}" cy="${row(s)}" r="4" fill="#111"/>`
+          : `<circle cx="${cx}" cy="${row(s)}" r="3.2" fill="#fff"/>`,
+      )
+    }
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W * 1.15}" height="${H * 1.15}" stroke="#111" stroke-width="0.8" fill="none">${p.join('')}</svg>`
+}
+
+/** Two octaves of piano keys from C with the given pitch classes marked. */
+export function keysSvg(tones: ReadonlySet<number>, rootPc: number) {
+  const kw = 12
+  const octaves = 2
+  const W = WHITE.length * octaves * kw + 2
+  const H = 46
+  const p: string[] = []
+  const dot = (cx: number, cy: number, pitch: number, onBlack: boolean) => {
+    if (!tones.has(pitch)) return
+    const r = pitch === rootPc ? 3.8 : 2.8
+    const fill = onBlack ? '#fff' : pitch === rootPc ? '#111' : '#888'
+    p.push(`<circle cx="${cx}" cy="${cy}" r="${r}" fill="${fill}" stroke="none"/>`)
+  }
+  for (let o = 0; o < octaves; o++)
+    WHITE.forEach((_w, i) =>
+      p.push(
+        `<rect x="${1 + (o * 7 + i) * kw}" y="1" width="${kw}" height="${H - 2}" fill="#fff"/>`,
+      ),
+    )
+  for (let o = 0; o < octaves; o++)
+    for (const after of Object.values(BLACK_AT))
+      p.push(
+        `<rect x="${1 + (o * 7 + after + 1) * kw - 3.5}" y="1" width="7" height="${H * 0.6}" fill="#222"/>`,
+      )
+  for (let o = 0; o < octaves; o++) {
+    WHITE.forEach((w, i) => dot(1 + (o * 7 + i + 0.5) * kw, H - 7, w, false))
+    for (const [semi, after] of Object.entries(BLACK_AT))
+      dot(1 + (o * 7 + after + 1) * kw, H * 0.6 - 7, Number(semi), true)
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W * 1.3}" height="${H * 1.3}" stroke="#111" stroke-width="0.8" fill="none">${p.join('')}</svg>`
+}
+
 export interface SheetCell {
   name: string
   notes: string
@@ -120,6 +195,8 @@ export interface SheetOptions {
   tunings: readonly number[]
   capo: number
   tuningLabel: string
+  /** Which instrument to draw. */
+  display: 'guitar' | 'piano'
 }
 
 export function buildSheet(o: SheetOptions): Sheet | null {
@@ -136,26 +213,32 @@ export function buildSheet(o: SheetOptions): Sheet | null {
         name: `${o.root}${id}`,
         notes: q.intervals.map((i) => spell(root, parseDegree(INTERVAL_DEGREE[i % 12]!))).join(' '),
         detail: q.intervals.map((i) => INTERVAL_DEGREE[i % 12]).join(' '),
-        svg: frets ? chordSvg(frets) : '',
+        svg:
+          o.display === 'piano'
+            ? keysSvg(new Set(q.intervals.map((i) => pc(root.pc + i))), root.pc)
+            : frets
+              ? chordSvg(frets)
+              : '',
       })
     }
   } else {
     for (const id of family.members) {
       const s = scaleById(id)
       if (!s) continue
+      const tones = new Set(scaleNotes(o.root, s).map((n) => n.pc))
       cells.push({
         name: `${o.root} ${s.label}`,
         notes: scaleNotes(o.root, s)
           .map((n) => n.name)
           .join(' '),
         detail: `${s.degrees.join(' ')} · ${formulaSteps(s)}`,
-        svg: '',
+        svg: o.display === 'piano' ? keysSvg(tones, root.pc) : neckSvg(o.tunings, tones, root.pc),
       })
     }
   }
   if (!cells.length) return null
-  const bits = family.kind === 'chords' ? [o.tuningLabel] : []
-  if (family.kind === 'chords' && o.capo > 0) bits.push(`capo ${o.capo}`)
+  const bits = o.display === 'guitar' ? [o.tuningLabel] : ['Piano']
+  if (o.display === 'guitar' && o.capo > 0) bits.push(`capo ${o.capo}`)
   return {
     title: `${o.root} · ${family.label.replace(/^\w+: /, '')}`,
     subtitle: [family.kind === 'chords' ? 'Chords' : 'Scales', ...bits].join(' · '),
@@ -168,7 +251,7 @@ const CSS = `
 body{margin:0;padding:24px;font:14px/1.4 system-ui,sans-serif;color:#111;background:#fff}
 h1{margin:0;font-size:24px}
 p.sub{margin:2px 0 16px;color:#555}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
 .cell{border:1px solid #bbb;border-radius:6px;padding:8px 10px;break-inside:avoid;display:flex;flex-direction:column;gap:3px}
 .cell h2{margin:0;font-size:15px}
 .cell .notes{font-weight:600;letter-spacing:.02em}

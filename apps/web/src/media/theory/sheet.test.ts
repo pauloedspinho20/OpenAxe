@@ -3,7 +3,13 @@ import { describe, expect, it } from 'vitest'
 import { buildSheet, SHEET_FAMILIES, sheetFileName, sheetHtml } from './sheet'
 
 const STD = [64, 59, 55, 50, 45, 40]
-const base = { root: 'A', tunings: STD, capo: 0, tuningLabel: 'E A D G B E' }
+const base = {
+  root: 'A',
+  tunings: STD,
+  capo: 0,
+  tuningLabel: 'E A D G B E',
+  display: 'guitar' as const,
+}
 
 describe('reference sheet', () => {
   it('builds every family for every root without gaps', () => {
@@ -30,6 +36,17 @@ describe('reference sheet', () => {
     expect(html.startsWith('<!doctype html>')).toBe(true)
     expect(html).toContain('B♭ Major pentatonic')
     expect(sheetFileName(s)).toMatch(/\.html$/)
+  })
+
+  it('draws scales on a neck or on piano keys', () => {
+    const neck = buildSheet({ ...base, familyId: 'pentatonic' })!
+    expect(neck.cells[0]!.svg).toContain('<svg')
+    expect(neck.subtitle).toContain('E A D G B E')
+    const keys = buildSheet({ ...base, familyId: 'pentatonic', display: 'piano' })!
+    expect(keys.cells[0]!.svg).toContain('<rect')
+    expect(keys.subtitle).toContain('Piano')
+    const chordKeys = buildSheet({ ...base, familyId: 'triads', display: 'piano' })!
+    expect(chordKeys.cells.every((c) => c.svg.includes('<rect'))).toBe(true)
   })
 
   it('rejects unknown families', () => {
