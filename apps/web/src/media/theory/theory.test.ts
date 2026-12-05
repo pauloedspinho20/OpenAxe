@@ -1,0 +1,132 @@
+import { describe, expect, it } from 'vitest'
+
+import { generateVoicings, QUALITIES, voicings } from '../tabs/chords'
+import { diatonicChords, PROGRESSIONS, progressionChords, relativeKey } from './harmony'
+import { allNotes, pitchSet, positionBoxes } from './neck'
+import { parseRoot } from './pitch'
+import { formulaSteps, scaleById, scaleNotes, SCALES } from './scales'
+
+const STANDARD = [64, 59, 55, 50, 45, 40]
+const names = (root: string, id: string) => scaleNotes(root, scaleById(id)!).map((n) => n.name)
+
+describe('spelling', () => {
+  it('spells flat keys with flats and sharp keys with sharps', () => {
+    expect(names('D♭', 'major')).toEqual(['D♭', 'E♭', 'F', 'G♭', 'A♭', 'B♭', 'C'])
+    expect(names('F♯', 'major')).toEqual([
+      'F♯',
+      'G♯',
+      'A♯',
+      'B',
+      'C♯',
+      'D♯',
+      'F'.replace('F', 'E♯'),
+    ])
+    expect(names('A', 'minor')).toEqual(['A', 'B', 'C', 'D', 'E', 'F', 'G'])
+    expect(names('E♭', 'minor-pentatonic')).toEqual(['E♭', 'G♭', 'A♭', 'B♭', 'D♭'])
+  })
+  it('parses ASCII and glyph names', () => {
+    expect(parseRoot('Bb')!.pc).toBe(10)
+    expect(parseRoot('F#')!.name).toBe('F♯')
+    expect(parseRoot('H')).toBeNull()
+  })
+  it('every catalog scale has distinct pitch classes and a formula', () => {
+    for (const s of SCALES) {
+      const pcs = scaleNotes('C', s).map((n) => n.pc)
+      expect(new Set(pcs).size).toBe(pcs.length)
+      expect(formulaSteps(s).split(' ')).toHaveLength(s.degrees.length)
+    }
+    expect(formulaSteps(scaleById('major')!)).toBe('W W H W W W H')
+  })
+})
+
+describe('neck', () => {
+  const setFor = (root: string, id: string) => {
+    const notes = scaleNotes(root, scaleById(id)!)
+    return pitchSet(
+      parseRoot(root)!.pc,
+      notes.map((n) => ({ pc: n.pc, label: n.degree.label })),
+    )
+  }
+  it('finds every scale note and marks roots', () => {
+    const all = allNotes(STANDARD, setFor('C', 'major'), 12)
+    expect(all.filter((n) => n.root).every((n) => n.degree === 'R')).toBe(true)
+    // Open high E and low E are scale notes of C major.
+    expect(all.some((n) => n.string === 6 && n.fret === 0)).toBe(true)
+  })
+  it('builds one box per degree, with the right notes per string', () => {
+    const major = positionBoxes(STANDARD, setFor('C', 'major'), 3, 15)
+    expect(major.length).toBeGreaterThanOrEqual(6)
+    for (const box of major) {
+      for (let s = 1; s <= 6; s++) expect(box.filter((n) => n.string === s)).toHaveLength(3)
+      const frets = box.map((n) => n.fret)
+      expect(Math.max(...frets) - Math.min(...frets)).toBeLessThanOrEqual(7)
+    }
+    const pent = positionBoxes(STANDARD, setFor('A', 'minor-pentatonic'), 2, 15)
+    expect(pent.length).toBeGreaterThanOrEqual(4)
+    for (const box of pent) expect(box).toHaveLength(12)
+  })
+  it('works on bass (4 strings)', () => {
+    const boxes = positionBoxes([43, 38, 33, 28], setFor('E', 'minor-pentatonic'), 2, 15)
+    expect(boxes.length).toBeGreaterThan(0)
+    expect(boxes[0]).toHaveLength(8)
+  })
+})
+
+describe('harmony', () => {
+  it('builds the diatonic triads and sevenths of C major', () => {
+    expect(diatonicChords('C', 'major').map((c) => c.name)).toEqual([
+      'C',
+      'Dm',
+      'Em',
+      'F',
+      'G',
+      'Am',
+      'Bdim',
+    ])
+    expect(diatonicChords('C', 'major').map((c) => c.roman)).toEqual([
+      'I',
+      'ii',
+      'iii',
+      'IV',
+      'V',
+      'vi',
+      'vii°',
+    ])
+    expect(diatonicChords('C', 'major', true).map((c) => c.name)).toEqual([
+      'Cmaj7',
+      'Dm7',
+      'Em7',
+      'Fmaj7',
+      'G7',
+      'Am7',
+      'Bm7♭5',
+    ])
+  })
+  it('resolves progressions and relative keys', () => {
+    const p = (id: string) => PROGRESSIONS.find((x) => x.id === id)!
+    expect(progressionChords('G', p('I-V-vi-IV')).map((c) => c.name)).toEqual(['G', 'D', 'Em', 'C'])
+    expect(progressionChords('A', p('12-bar'))).toHaveLength(12)
+    expect(progressionChords('A', p('12-bar')).every((c) => c.name.endsWith('7'))).toBe(true)
+    expect(relativeKey('C', false)).toBe('A')
+    expect(relativeKey('A', true)).toBe('C')
+  })
+})
+
+describe('voicing generator', () => {
+  const lowestPc = (tunings: number[], frets: number[]) => {
+    const open = [...tunings].reverse()
+    return Math.min(...frets.flatMap((f, i) => (f < 0 ? [] : [open[i]! + f]))) % 12
+  }
+  it('finds root-position voicings in drop D and on 7 strings', () => {
+    const dropD = [64, 59, 55, 50, 45, 38]
+    const q = QUALITIES.find((x) => x.id === 'm7')!
+    const vs = generateVoicings(dropD, 9, q.intervals)
+    expect(vs.length).toBeGreaterThan(0)
+    for (const v of vs) expect(lowestPc(dropD, v.frets)).toBe(9)
+    expect(voicings([64, 59, 55, 50, 45, 40, 35], 4, '').length).toBeGreaterThan(0)
+  })
+  it('fills in qualities the tables lack (maj9, 13)', () => {
+    expect(voicings(STANDARD, 0, 'maj9').length).toBeGreaterThan(0)
+    expect(voicings(STANDARD, 7, '13').length).toBeGreaterThan(0)
+  })
+})

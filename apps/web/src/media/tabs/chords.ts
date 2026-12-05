@@ -25,6 +25,11 @@ export const QUALITIES: { id: string; label: string; intervals: number[] }[] = [
   { id: 'm7♭5', label: 'm7♭5', intervals: [0, 3, 6, 10] },
   { id: 'dim7', label: 'dim7', intervals: [0, 3, 6, 9] },
   { id: 'aug', label: 'aug', intervals: [0, 4, 8] },
+  { id: 'maj9', label: 'maj9', intervals: [0, 2, 4, 7, 11] },
+  { id: 'm9', label: 'm9', intervals: [0, 2, 3, 7, 10] },
+  { id: '7sus4', label: '7sus4', intervals: [0, 5, 7, 10] },
+  { id: '7♯9', label: '7♯9', intervals: [0, 3, 4, 7, 10] },
+  { id: '13', label: '13', intervals: [0, 2, 4, 7, 9, 10] },
 ]
 
 /** A voicing: frets from the lowest string up (-1 = muted), as written on the tab. */
@@ -118,7 +123,8 @@ const pc = (n: number) => ((n % 12) + 12) % 12
  */
 export function voicings(tunings: readonly number[], root: number, q: string): Voicing[] {
   const shift = standardShift(tunings)
-  if (shift === null) return []
+  const intervals = QUALITIES.find((x) => x.id === q)?.intervals
+  if (shift === null) return intervals ? generateVoicings(tunings, root, intervals) : []
   const out: Voicing[] = []
   // Sounding root -> the root to finger in standard tuning.
   const fingerRoot = pc(root - shift)
@@ -138,6 +144,11 @@ export function voicings(tunings: readonly number[], root: number, q: string): V
   }
   movable(E_SHAPE, 0, 'E')
   movable(A_SHAPE, 1, 'A')
+  if (out.length === 0 && intervals) out.push(...generateVoicings(tunings, root, intervals, 4))
+  return finish(out)
+}
+
+function finish(out: Voicing[]): Voicing[] {
   const seen = new Set<string>()
   return out
     .filter((v) => {
@@ -147,6 +158,69 @@ export function voicings(tunings: readonly number[], root: number, q: string): V
       return true
     })
     .sort((a, b) => lowestFret(a.frets) - lowestFret(b.frets))
+}
+
+/**
+ * Voicings for any tuning (7-string, bass, drop D...): every fingering inside a
+ * four-fret window that sounds all the chord tones (the fifth may go in
+ * chords of four or more notes) with the root lowest, no muted string between
+ * sounding ones. Best first: fewer muted strings, lower on the neck, tighter.
+ * `tunings` is alphaTab's list (highest string first); `intervals` is a
+ * quality's semitones above the root.
+ */
+export function generateVoicings(
+  tunings: readonly number[],
+  root: number,
+  intervals: readonly number[],
+  limit = 8,
+): Voicing[] {
+  const open = openPitches(tunings).slice(1)
+  const n = open.length
+  const tones = new Set(intervals.map((i) => pc(root + i)))
+  const fifth = pc(root + 7)
+  const need = [...tones].filter((t) => !(intervals.length >= 4 && t === fifth))
+  const minSounding = Math.min(3, tones.size)
+  const found = new Map<string, { frets: number[]; score: number }>()
+  for (let f0 = 0; f0 <= 12; f0++) {
+    const lo = Math.max(1, f0)
+    const choices = open.map((o) => {
+      const c: number[] = [-1]
+      if (tones.has(pc(o))) c.push(0)
+      for (let f = lo; f < lo + 4; f++) if (tones.has(pc(o + f))) c.push(f)
+      return c
+    })
+    const frets: number[] = []
+    const walk = (i: number) => {
+      if (i === n) {
+        const played = frets.map((f, s) => ({ f, p: open[s]! + f })).filter((x) => x.f >= 0)
+        if (played.length < minSounding) return
+        if (pc(Math.min(...played.map((x) => x.p))) !== root) return
+        const got = new Set(played.map((x) => pc(x.p)))
+        if (!need.every((t) => got.has(t))) return
+        const first = frets.findIndex((f) => f >= 0)
+        const lastIdx = frets.length - 1 - [...frets].reverse().findIndex((f) => f >= 0)
+        if (frets.slice(first, lastIdx + 1).some((f) => f < 0)) return
+        const fretted = frets.filter((f) => f > 0)
+        const span = fretted.length ? Math.max(...fretted) - Math.min(...fretted) : 0
+        if (fretted.length && span > 3) return
+        const muted = frets.filter((f) => f < 0).length
+        const score = muted * 3 + (fretted.length ? Math.min(...fretted) : 0) * 0.5 + span
+        const key = frets.join(',')
+        if (!found.has(key)) found.set(key, { frets: [...frets], score })
+        return
+      }
+      for (const c of choices[i]!) {
+        frets[i] = c
+        walk(i + 1)
+      }
+      frets.length = i
+    }
+    walk(0)
+  }
+  return [...found.values()]
+    .sort((a, b) => a.score - b.score)
+    .slice(0, limit)
+    .map((v) => ({ frets: v.frets, shape: 'shape' }))
 }
 
 const lowestFret = (frets: number[]) => {

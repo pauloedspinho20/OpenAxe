@@ -2201,3 +2201,27 @@ fieldset.printGrid {
   min-width: 120px;
   accent-color: var(--accent);
 }
+
+/* Read-only scale / chord marks on the neck (issue #519). */
+.fretDot.fretDotScale,
+.fretDot.fretDotRoot {
+  min-width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  pointer-events: none;
+}
+
+.fretDot.fretDotScale {
+  background: var(--accent-dim);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.fretDot.fretDotRoot {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.chordCard[aria-pressed='true'] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}

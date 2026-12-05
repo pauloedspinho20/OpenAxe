@@ -1107,3 +1107,10 @@
 .setBarSpacer {
   flex: 1;
 }
+
+/* LEARN sub-view switcher (issue #519). */
+.subviews {
+  display: flex;
+  justify-content: center;
+  padding: 6px 8px 0;
+}

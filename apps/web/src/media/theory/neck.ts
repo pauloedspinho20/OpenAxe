@@ -1,0 +1,96 @@
+/**
+ * Where a scale or chord sits on the neck (issue #519). Pure. `tunings` is
+ * alphaTab's list (highest string first); fold a capo in by adding it to each
+ * tuning, so frets come out as written on the tab.
+ */
+import { openPitches } from '../tabs/fretboard'
+import { pc } from './pitch'
+
+/** A note to highlight. `string` is alphaTab's numbering: 1 = lowest. */
+export interface NeckNote {
+  string: number
+  fret: number
+  /** Degree label, e.g. "b3" or "R". */
+  degree: string
+  root: boolean
+}
+
+export interface PitchSet {
+  /** Pitch class -> degree label ("1" is the root). */
+  degrees: ReadonlyMap<number, string>
+  rootPc: number
+}
+
+export function pitchSet(
+  rootPc: number,
+  degrees: readonly { pc: number; label: string }[],
+): PitchSet {
+  const m = new Map<number, string>()
+  for (const d of degrees) if (!m.has(d.pc)) m.set(d.pc, d.label)
+  return { degrees: m, rootPc }
+}
+
+const mark = (set: PitchSet, string: number, fret: number, pitch: number): NeckNote | null => {
+  const label = set.degrees.get(pc(pitch))
+  if (label === undefined) return null
+  const root = pc(pitch) === set.rootPc
+  return { string, fret, degree: root ? 'R' : label, root }
+}
+
+/** Every note of the set on the whole neck, 0..maxFret. */
+export function allNotes(tunings: readonly number[], set: PitchSet, maxFret: number): NeckNote[] {
+  const open = openPitches(tunings)
+  const out: NeckNote[] = []
+  for (let s = 1; s < open.length; s++)
+    for (let f = 0; f <= maxFret; f++) {
+      const n = mark(set, s, f, open[s]! + f)
+      if (n) out.push(n)
+    }
+  return out
+}
+
+/**
+ * Position boxes: the neck split into `scalePitches.length` playable shapes,
+ * each with `perString` consecutive scale notes on every string (3 for
+ * seven-note scales, 2 for pentatonics). Box k starts on the k-th scale note
+ * above the lowest open string. Boxes can reach past `maxFret`; those are
+ * dropped an octave when they fit.
+ */
+export function positionBoxes(
+  tunings: readonly number[],
+  set: PitchSet,
+  perString: number,
+  maxFret: number,
+): NeckNote[][] {
+  const open = openPitches(tunings)
+  const strings = open.length - 1
+  if (strings < 1 || set.degrees.size === 0) return []
+  // Scale pitches ascending over a generous range above the lowest string.
+  const lowest = open[1]!
+  const pitches: number[] = []
+  for (let p = lowest; p <= lowest + 12 * 6; p++) if (set.degrees.has(pc(p))) pitches.push(p)
+  const boxes: NeckNote[][] = []
+  const count = set.degrees.size
+  for (let k = 0; k < count; k++) {
+    let at = k
+    const box: NeckNote[] = []
+    let last = -1
+    for (let s = 1; s <= strings; s++) {
+      // First scale pitch playable on this string and above the previous note.
+      while (pitches[at]! < Math.max(open[s]!, last + 1)) at++
+      for (let i = 0; i < perString; i++) {
+        const p = pitches[at + i]
+        if (p === undefined) break
+        const n = mark(set, s, p - open[s]!, p)
+        if (n) box.push(n)
+        last = p
+      }
+      at += perString
+    }
+    const min = Math.min(...box.map((n) => n.fret))
+    const shift = min >= 12 ? 12 : 0
+    const shifted = box.map((n) => ({ ...n, fret: n.fret - shift }))
+    if (shifted.every((n) => n.fret <= maxFret)) boxes.push(shifted)
+  }
+  return boxes
+}

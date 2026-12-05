@@ -1,0 +1,409 @@
+/**
+ * THEORY sub-view (issue #519): pick a scale, chord or progression, see it on
+ * the neck, and send it to the tabs engine as a generated AlphaTex song to
+ * play, loop and practise.
+ */
+import { ButtonGroup, HardwareButton, Select, Stepper } from '@openaxe/ui'
+import { useMemo, useState } from 'react'
+
+import { useMediaStore } from '../mediaStore'
+import { ChordDiagram } from '../tabs/ChordLibrary'
+import { QUALITIES, voicings } from '../tabs/chords'
+import { FretNeck, type NeckHighlight } from '../tabs/FretboardPanel'
+import { INSTRUMENTS, tuningLabel, tuningPresets } from '../tabs/scoreOps'
+import tab from '../tabs/TabWorkspace.module.css'
+import { THEORY_TAG } from '../learnSubviews'
+import {
+  chordSheetTex,
+  scaleExerciseTex,
+  type Direction,
+  type Rhythm,
+  type Strum,
+} from './generate'
+import { PROGRESSIONS, progressionChords, relativeKey } from './harmony'
+import { allNotes, pitchSet, positionBoxes } from './neck'
+import { parseRoot, pc, ROOT_NAMES } from './pitch'
+import { formulaSteps, scaleById, scaleNotes, SCALES } from './scales'
+import styles from './TheoryView.module.css'
+
+type Mode = 'scales' | 'chords' | 'progressions'
+
+const INTERVAL_LABEL = ['R', '♭2', '2', '♭3', '3', '4', '♭5', '5', '♯5', '6', '♭7', '7']
+const GUITARS = INSTRUMENTS.filter((i) => i.tunings.length > 0)
+const FRETS = 22
+const rootPc = (name: string) => parseRoot(name)?.pc ?? 0
+
+export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
+  const [mode, setMode] = useState<Mode>('scales')
+  const [instrumentId, setInstrumentId] = useState(GUITARS[0]!.id)
+  const instrument = GUITARS.find((i) => i.id === instrumentId)!
+  const presets = useMemo(() => tuningPresets(instrument.tunings.length), [instrument])
+  const [tuningKey, setTuningKey] = useState('')
+  const tunings =
+    presets.find((p) => tuningLabel(p.tunings) === tuningKey)?.tunings ?? instrument.tunings
+  const [capo, setCapo] = useState(0)
+  const [root, setRoot] = useState('A')
+  const [scaleId, setScaleId] = useState('minor-pentatonic')
+  const [position, setPosition] = useState(0) // 0 = all notes, n = box n
+  const [rhythm, setRhythm] = useState<Rhythm>(8)
+  const [direction, setDirection] = useState<Direction>('updown')
+  const [quality, setQuality] = useState('m7')
+  const [voicingKey, setVoicingKey] = useState('')
+  const [progressionId, setProgressionId] = useState(PROGRESSIONS[0]!.id)
+  const [style, setStyle] = useState<Strum>('strum')
+  const [tempo, setTempo] = useState(90)
+  const [busy, setBusy] = useState(false)
+
+  // Frets are written from the capo, so fold it into the tuning for the maths.
+  const sounding = useMemo(() => tunings.map((p) => p + capo), [tunings, capo])
+  const scale = useMemo(() => scaleById(scaleId)!, [scaleId])
+  const rootNumber = rootPc(root)
+  const minorKey = scale.id === 'minor' || scale.id.includes('minor')
+
+  const notes = useMemo(() => scaleNotes(root, scale), [root, scale])
+  const set = useMemo(
+    () =>
+      pitchSet(
+        rootNumber,
+        notes.map((n) => ({ pc: n.pc, label: n.degree.label })),
+      ),
+    [notes, rootNumber],
+  )
+  const perString = scale.degrees.length <= 6 ? 2 : 3
+  const boxes = useMemo(
+    () => positionBoxes(sounding, set, perString, FRETS),
+    [sounding, set, perString],
+  )
+  const chosenBox = position > 0 ? boxes[position - 1] : undefined
+
+  const list = useMemo(
+    () => voicings(tunings, pc(rootNumber - capo), quality),
+    [tunings, rootNumber, capo, quality],
+  )
+  const voicing = list.find((v) => v.frets.join(',') === voicingKey) ?? list[0]
+  const chordLabel = `${root}${quality}`
+  const chordIntervals = QUALITIES.find((q) => q.id === quality)?.intervals ?? []
+
+  const progression = PROGRESSIONS.find((p) => p.id === progressionId)!
+  const progChords = useMemo(() => progressionChords(root, progression), [root, progression])
+
+  const highlight: NeckHighlight[] = useMemo(() => {
+    if (mode === 'scales') return chosenBox ?? allNotes(sounding, set, FRETS)
+    if (mode === 'chords' && voicing)
+      return voicing.frets.flatMap((f, i) => {
+        if (f < 0) return []
+        const semis = pc(sounding[sounding.length - 1 - i]! + f - rootNumber)
+        return [{ string: i + 1, fret: f, degree: INTERVAL_LABEL[semis]!, root: semis === 0 }]
+      })
+    return []
+  }, [mode, chosenBox, sounding, set, voicing, rootNumber])
+
+  const header = (title: string) => ({
+    title,
+    tempo,
+    tunings,
+    capo,
+    program: instrument.program,
+  })
+
+  const study = async () => {
+    let title = ''
+    let tex = ''
+    if (mode === 'scales') {
+      const run = chosenBox ? [chosenBox] : boxes
+      if (!run.length) return
+      title = `${root} ${scale.label.replace(/ \(.*\)/, '').toLowerCase()} · ${chosenBox ? `position ${position}` : 'all positions'}`
+      tex = scaleExerciseTex({ ...header(title), boxes: run, rhythm, direction })
+    } else if (mode === 'chords') {
+      if (!voicing) return
+      title = `${chordLabel} chord · ${voicing.shape}`
+      tex = chordSheetTex({
+        ...header(title),
+        chords: Array.from({ length: 4 }, () => ({
+          root: rootNumber,
+          quality,
+          voicing,
+          name: chordLabel,
+        })),
+        style,
+      })
+    } else {
+      title = `${root} ${progression.label.replace(/ \(.*\)/, '')}`
+      tex = chordSheetTex({
+        ...header(title),
+        chords: progChords.map((c) => ({ root: c.root, quality: c.quality, name: c.name })),
+        style,
+      })
+    }
+    setBusy(true)
+    try {
+      const s = useMediaStore.getState()
+      const name = `${title}.atex`
+      const added = await s.importFiles([new File([tex], name, { type: 'text/plain' })])
+      const item = added[0] ?? useMediaStore.getState().items.find((i) => i.fileName === name)
+      if (!item) return
+      if (!(item.tags ?? []).includes(THEORY_TAG))
+        await s.updateItem(item.id, { tags: [...(item.tags ?? []), THEORY_TAG] })
+      await s.open(item.id)
+      onStudy(item.id)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className={styles.theory} data-tour="theory-view">
+      <div className={styles.bar}>
+        <ButtonGroup
+          mode="radiogroup"
+          label="Theory mode"
+          value={mode}
+          onChange={setMode}
+          items={[
+            { value: 'scales', label: 'Scales' },
+            { value: 'chords', label: 'Chords' },
+            { value: 'progressions', label: 'Progressions' },
+          ]}
+        />
+        <Select value={root} onChange={(e) => setRoot(e.target.value)} aria-label="Root note">
+          {ROOT_NAMES.map((r) => (
+            <option key={r} value={r}>
+              {r}
+            </option>
+          ))}
+        </Select>
+        {mode === 'scales' && (
+          <Select
+            value={scaleId}
+            onChange={(e) => {
+              setScaleId(e.target.value)
+              setPosition(0)
+            }}
+            aria-label="Scale"
+          >
+            {SCALES.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.label}
+              </option>
+            ))}
+          </Select>
+        )}
+        {mode === 'chords' && (
+          <Select
+            value={quality}
+            onChange={(e) => {
+              setQuality(e.target.value)
+              setVoicingKey('')
+            }}
+            aria-label="Chord quality"
+          >
+            {QUALITIES.map((q) => (
+              <option key={q.id} value={q.id}>
+                {q.label}
+              </option>
+            ))}
+          </Select>
+        )}
+        {mode === 'progressions' && (
+          <Select
+            value={progressionId}
+            onChange={(e) => setProgressionId(e.target.value)}
+            aria-label="Progression"
+          >
+            {PROGRESSIONS.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.label}
+              </option>
+            ))}
+          </Select>
+        )}
+        <Select
+          value={instrumentId}
+          onChange={(e) => {
+            setInstrumentId(e.target.value)
+            setTuningKey('')
+            setPosition(0)
+            setVoicingKey('')
+          }}
+          aria-label="Instrument"
+        >
+          {GUITARS.map((i) => (
+            <option key={i.id} value={i.id}>
+              {i.label}
+            </option>
+          ))}
+        </Select>
+        <Select
+          value={tuningKey || tuningLabel(instrument.tunings)}
+          onChange={(e) => {
+            setTuningKey(e.target.value)
+            setPosition(0)
+            setVoicingKey('')
+          }}
+          aria-label="Tuning"
+        >
+          {presets.map((p) => (
+            <option key={p.name + p.tunings.join()} value={tuningLabel(p.tunings)}>
+              {p.name} ({tuningLabel(p.tunings)})
+            </option>
+          ))}
+        </Select>
+        <Stepper
+          label="Capo"
+          value={capo === 0 ? 'No capo' : `Capo ${capo}`}
+          onDecrement={() => setCapo((c) => Math.max(0, c - 1))}
+          onIncrement={() => setCapo((c) => Math.min(9, c + 1))}
+          decrementLabel="Capo down"
+          incrementLabel="Capo up"
+          decrementDisabled={capo === 0}
+          incrementDisabled={capo === 9}
+        />
+      </div>
+
+      <div className={styles.summary} aria-live="polite">
+        {mode === 'scales' && (
+          <>
+            <strong>
+              {root} {scale.label}
+            </strong>
+            <span>{notes.map((n) => n.name).join(' ')}</span>
+            <span className={styles.dim}>
+              {scale.degrees.join(' ')} · {formulaSteps(scale)}
+              {scale.degrees.length === 7 &&
+                (scale.id === 'major' || scale.id === 'minor') &&
+                ` · relative ${relativeKey(root, minorKey)}${minorKey ? '' : ' minor'}`}
+            </span>
+          </>
+        )}
+        {mode === 'chords' && (
+          <>
+            <strong>{chordLabel}</strong>
+            <span className={styles.dim}>
+              {chordIntervals.map((i) => INTERVAL_LABEL[i % 12]).join(' ')}
+            </span>
+          </>
+        )}
+        {mode === 'progressions' && (
+          <>
+            <strong>
+              {root} {progression.mode}
+            </strong>
+            <span>{progChords.map((c) => c.name).join(' | ')}</span>
+            <span className={styles.dim}>{progression.label}</span>
+          </>
+        )}
+      </div>
+
+      {mode === 'scales' && (
+        <ButtonGroup
+          mode="radiogroup"
+          label="Position"
+          value={String(position)}
+          onChange={(v) => setPosition(Number(v))}
+          items={[
+            { value: '0', label: 'All notes' },
+            ...boxes.map((_, i) => ({ value: String(i + 1), label: `Position ${i + 1}` })),
+          ]}
+        />
+      )}
+
+      {mode !== 'progressions' && (
+        <FretNeck tunings={sounding} capo={0} frets={FRETS} highlight={highlight} />
+      )}
+
+      {mode === 'chords' &&
+        (list.length === 0 ? (
+          <p className={tab.hint}>No fingerings found for this chord in this tuning.</p>
+        ) : (
+          <div className={tab.chordGrid} role="list" aria-label={`${chordLabel} voicings`}>
+            {list.map((v) => {
+              const key = v.frets.join(',')
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  role="listitem"
+                  className={tab.chordCard}
+                  aria-pressed={v === voicing}
+                  title={`Show ${chordLabel} (${v.shape}) on the neck`}
+                  aria-label={`${chordLabel}, ${v.shape}: ${v.frets.map((f) => (f < 0 ? 'x' : f)).join(' ')}`}
+                  onClick={() => setVoicingKey(key)}
+                >
+                  <ChordDiagram frets={v.frets} />
+                  <span>{v.shape}</span>
+                </button>
+              )
+            })}
+          </div>
+        ))}
+
+      {mode === 'progressions' && (
+        <ol className={styles.progression} aria-label="Progression bars">
+          {progression.degrees.map((_, i) => (
+            <li key={i}>
+              <span className={styles.roman}>
+                {progChords[i] ? progressionRoman(progression, i) : ''}
+              </span>
+              <strong>{progChords[i]?.name}</strong>
+            </li>
+          ))}
+        </ol>
+      )}
+
+      <div className={styles.bar}>
+        {mode === 'scales' ? (
+          <>
+            <Select
+              value={String(rhythm)}
+              onChange={(e) => setRhythm(Number(e.target.value) as Rhythm)}
+              aria-label="Note length"
+            >
+              <option value="4">Quarter notes</option>
+              <option value="8">Eighth notes</option>
+              <option value="16">Sixteenth notes</option>
+            </Select>
+            <Select
+              value={direction}
+              onChange={(e) => setDirection(e.target.value as Direction)}
+              aria-label="Direction"
+            >
+              <option value="up">Ascending</option>
+              <option value="down">Descending</option>
+              <option value="updown">Up and down</option>
+            </Select>
+          </>
+        ) : (
+          <Select
+            value={style}
+            onChange={(e) => setStyle(e.target.value as Strum)}
+            aria-label="Playing style"
+          >
+            <option value="strum">Strummed</option>
+            <option value="arpeggio">Arpeggiated</option>
+            <option value="whole">Sustained</option>
+          </Select>
+        )}
+        <Stepper
+          label="Tempo"
+          value={`${tempo} bpm`}
+          onDecrement={() => setTempo((t) => Math.max(40, t - 5))}
+          onIncrement={() => setTempo((t) => Math.min(240, t + 5))}
+          decrementLabel="Slower"
+          incrementLabel="Faster"
+        />
+        <HardwareButton
+          variant="accent"
+          label={busy ? 'Creating…' : 'Study in tabs'}
+          disabled={busy || (mode === 'chords' && !voicing) || (mode === 'scales' && !boxes.length)}
+          title="Write this as a tab, open it in the Tabs view to play, loop and practise"
+          onClick={() => void study()}
+        />
+      </div>
+    </div>
+  )
+}
+
+function progressionRoman(p: (typeof PROGRESSIONS)[number], i: number): string {
+  const chords = progressionChords('C', p)
+  return chords[i]?.roman ?? ''
+}
