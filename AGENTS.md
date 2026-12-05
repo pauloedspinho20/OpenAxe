@@ -122,7 +122,9 @@ rebuild, CMake reconfigure, etc.) to take effect.
 - **The app has three views (RIG, LEARN, VISUALS)** registered in
   `apps/web/src/appViews.ts`. LEARN lives in `apps/web/src/media/`; VISUALS
   in `apps/web/src/visuals/`, where a new scene is one folder under
-  `scenes/` plus a line in `registry.ts` (see `visuals/README.md`). Scenes
+  `scenes/` plus a line in `registry.ts` (see `visuals/README.md`). LEARN has
+  three sub-views (TABS, PLAYER, THEORY; `media/learnSubviews.ts`); THEORY
+  (`media/theory/`, see its README) generates AlphaTex that the tabs engine plays. Scenes
   are three.js TSL, so check the "three.js TSL / WebGPU" section of
   `docs/known-issues.md` before writing shader code, and verify a scene in a
   real browser: shader errors only show up at compile time there.

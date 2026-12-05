@@ -1107,3 +1107,11 @@
 .setBarSpacer {
   flex: 1;
 }
+
+/* LEARN sub-view switcher, top of the library sidebar (issue #519). */
+.subviews {
+  display: flex;
+}
+.subviews > * {
+  flex: 1;
+}
