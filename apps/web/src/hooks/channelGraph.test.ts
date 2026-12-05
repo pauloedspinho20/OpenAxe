@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
-import { applyWebOutputRouting, buildChannelRouter } from './useAudioEngine'
+import { useIOStore } from '../state/ioStore'
+import {
+  applyWebOutputRouting,
+  buildChannelRouter,
+  refreshOutputChannelCount,
+} from './useAudioEngine'
 
 /** Minimal Web Audio fakes that record connect/disconnect calls. */
 class FakeNode {
@@ -132,5 +137,45 @@ describe('web channel graph', () => {
     expect(interpretationSet).toHaveBeenCalledWith('speakers')
     expect(currentChannelCount).toBe(2)
     expect(currentInterpretation).toBe('speakers')
+  })
+
+  it('reads no destination property at all on initial stereo power-on', () => {
+    const analyser = new FakeNode('analyser')
+    const dest = new FakeNode('destination')
+    const accessed: string[] = []
+    for (const prop of [
+      'maxChannelCount',
+      'channelCount',
+      'channelCountMode',
+      'channelInterpretation',
+    ]) {
+      Object.defineProperty(dest, prop, {
+        configurable: true,
+        get: () => {
+          accessed.push(`get ${prop}`)
+          return prop === 'maxChannelCount' || prop === 'channelCount' ? 2 : 'speakers'
+        },
+        set: () => {
+          accessed.push(`set ${prop}`)
+        },
+      })
+    }
+    const ctx = { destination: dest } as unknown as AudioContext
+    const ref = { current: [] as AudioNode[] }
+
+    applyWebOutputRouting(ctx, analyser as never, 'stereo', ref, true)
+    expect(accessed).toEqual([])
+    expect(analyser.edges.some((e) => e.to === dest)).toBe(true)
+  })
+
+  it('refreshOutputChannelCount publishes the destination channel count', () => {
+    useIOStore.getState().setChannelCounts(2, 2)
+    const ctx = { destination: { maxChannelCount: 8 } } as unknown as AudioContext
+    refreshOutputChannelCount(ctx)
+    expect(useIOStore.getState().maxOutputChannels).toBe(8)
+
+    const zero = { destination: { maxChannelCount: 0 } } as unknown as AudioContext
+    refreshOutputChannelCount(zero)
+    expect(useIOStore.getState().maxOutputChannels).toBe(2)
   })
 })
