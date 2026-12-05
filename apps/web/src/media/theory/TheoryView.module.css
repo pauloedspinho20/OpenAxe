@@ -171,3 +171,17 @@
   border: 1px solid var(--border, currentColor);
   border-radius: 8px;
 }
+
+.keyboard {
+  width: 100%;
+  max-width: 900px;
+  padding: 16px;
+  background: #fff;
+  border-radius: 8px;
+}
+
+.keyboard svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}

@@ -48,3 +48,17 @@ describe('TheoryView sheet mode (issue #519)', () => {
     expect(frame.getAttribute('srcdoc')).toContain('Dorian')
   })
 })
+
+describe('TheoryView keyboard instrument (issue #519)', () => {
+  it('draws piano keys for scales and in the sheet when Piano is the instrument', () => {
+    render(<TheoryView onStudy={() => {}} />)
+    fireEvent.click(screen.getByRole('combobox', { name: 'Instrument' }))
+    fireEvent.click(screen.getByRole('option', { name: 'Piano' }))
+    expect(screen.getByRole('img', { name: /on piano/ })).toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: 'Tuning' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('radio', { name: 'Sheet' }))
+    const frame = screen.getByTitle('Reference sheet preview') as HTMLIFrameElement
+    expect(frame.getAttribute('srcdoc')).toContain('<rect')
+    expect(screen.queryByRole('combobox', { name: 'Show on' })).not.toBeInTheDocument()
+  })
+})

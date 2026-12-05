@@ -8,6 +8,7 @@ import { model } from '@coderline/alphatab'
 
 import { QUALITIES, ROOTS, voicings, type Voicing } from '../tabs/chords'
 import { openPitches } from '../tabs/fretboard'
+import { texPitch } from './backing'
 import type { NeckNote } from './neck'
 
 const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
@@ -125,3 +126,72 @@ export function chordSheetTex(o: ChordSheet): string {
 
 /** Quality ids, for pickers. */
 export const CHORD_QUALITIES = QUALITIES
+
+/** MIDI note for the root, kept near middle C. */
+const rootMidi = (rootPc: number) => 60 + (rootPc > 6 ? rootPc - 12 : rootPc)
+
+function pianoHeader(title: string, tempo: number, program: number): string[] {
+  return [
+    `\\title "${esc(title)}"`,
+    `\\tempo ${Math.round(Math.min(400, Math.max(20, tempo)))}`,
+    `\\track "${esc(title)}" { instrument ${program} }`,
+    '\\staff {score}',
+    '\\ts (4 4)',
+  ]
+}
+
+export interface PianoScale {
+  title: string
+  tempo: number
+  program: number
+  rootPc: number
+  /** Scale pitch classes above the root, in order (semitones 1..11). */
+  semitones: readonly number[]
+  rhythm: Rhythm
+  direction: Direction
+}
+
+/** A one-octave scale run on a keyboard staff, packed into 4/4 bars. */
+export function pianoScaleTex(o: PianoScale): string {
+  const r = rootMidi(o.rootPc)
+  const up = [r, ...o.semitones.map((x) => r + x), r + 12]
+  const down = [...up].reverse()
+  const seq = o.direction === 'up' ? up : o.direction === 'down' ? down : [...up, ...down.slice(1)]
+  const cells = seq.map(texPitch)
+  const bars: string[] = []
+  for (let i = 0; i < cells.length; i += o.rhythm) {
+    const chunk = cells.slice(i, i + o.rhythm)
+    while (chunk.length < o.rhythm) chunk.push('r')
+    bars.push(chunk.join(' '))
+  }
+  return [...pianoHeader(o.title, o.tempo, o.program), `:${o.rhythm}`, bars.join(' |\n')].join('\n')
+}
+
+export interface PianoChord {
+  rootPc: number
+  intervals: readonly number[]
+  name: string
+}
+
+/** Chords on a keyboard staff: four per bar when strummed, spread when arpeggiated, or whole notes. */
+export function pianoChordTex(o: {
+  title: string
+  tempo: number
+  program: number
+  chords: readonly PianoChord[]
+  style: Strum
+}): string {
+  const bars = o.chords.map((c) => {
+    const r = rootMidi(c.rootPc)
+    const notes = c.intervals.map((i) => texPitch(r + i))
+    const label = ` {ch "${esc(ascii(c.name))}"}`
+    if (o.style === 'whole') return `:1 (${notes.join(' ')})${label}`
+    if (o.style === 'arpeggio') {
+      const run = [...notes, ...notes.slice(1, -1).reverse()]
+      const cells = Array.from({ length: 8 }, (_, i) => run[i % run.length]!)
+      return `:8 ${cells.join(' ')}`.replace(/^(:8 \S+)/, `$1${label}`)
+    }
+    return `:4 ${Array.from({ length: 4 }, (_, i) => `(${notes.join(' ')})${i === 0 ? label : ''}`).join(' ')}`
+  })
+  return [...pianoHeader(o.title, o.tempo, o.program), bars.join(' |\n')].join('\n')
+}

@@ -17,6 +17,8 @@ import tab from '../tabs/TabWorkspace.module.css'
 import { THEORY_TAG } from '../learnSubviews'
 import {
   chordSheetTex,
+  pianoChordTex,
+  pianoScaleTex,
   scaleExerciseTex,
   type Direction,
   type Rhythm,
@@ -24,7 +26,7 @@ import {
 } from './generate'
 import { backingTex, COMP_INSTRUMENTS, STYLES, type CompInstrument, type StyleId } from './backing'
 import { chartText, parseChart } from './chart'
-import { buildSheet, familyById, SHEET_FAMILIES, sheetFileName, sheetHtml } from './sheet'
+import { buildSheet, familyById, keysSvg, SHEET_FAMILIES, sheetFileName, sheetHtml } from './sheet'
 import {
   diatonicChords,
   PROGRESSIONS,
@@ -41,17 +43,21 @@ type Mode = 'scales' | 'chords' | 'progressions' | 'sheet'
 
 const INTERVAL_LABEL = ['R', '♭2', '2', '♭3', '3', '4', '♭5', '5', '♯5', '6', '♭7', '7']
 const GUITARS = INSTRUMENTS.filter((i) => i.tunings.length > 0)
+/** Everything the theory tools can show: fretted instruments and keyboards. */
+const CHOICES = INSTRUMENTS.filter((i) => !i.percussion)
 const FRETS = 22
 const rootPc = (name: string) => parseRoot(name)?.pc ?? 0
 
 export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
   const [mode, setMode] = useState<Mode>('scales')
   const [instrumentId, setInstrumentId] = useState(GUITARS[0]!.id)
-  const instrument = GUITARS.find((i) => i.id === instrumentId)!
-  const presets = useMemo(() => tuningPresets(instrument.tunings.length), [instrument])
+  const instrument = CHOICES.find((i) => i.id === instrumentId)!
+  const keys = instrument.tunings.length === 0
+  // A keyboard has no strings; the guitar maths below keeps a standard neck so hooks stay valid.
+  const baseTunings = keys ? GUITARS[0]!.tunings : instrument.tunings
+  const presets = useMemo(() => tuningPresets(baseTunings.length), [baseTunings])
   const [tuningKey, setTuningKey] = useState('')
-  const tunings =
-    presets.find((p) => tuningLabel(p.tunings) === tuningKey)?.tunings ?? instrument.tunings
+  const tunings = presets.find((p) => tuningLabel(p.tunings) === tuningKey)?.tunings ?? baseTunings
   const [capo, setCapo] = useState(0)
   const [root, setRoot] = useState('A')
   const [scaleId, setScaleId] = useState('minor-pentatonic')
@@ -68,7 +74,6 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
   const [comp, setComp] = useState<CompInstrument>('piano')
   const [choruses, setChoruses] = useState(4)
   const [familyId, setFamilyId] = useState('sevenths')
-  const [display, setDisplay] = useState<'guitar' | 'piano'>('guitar')
   const sheetFrame = useRef<HTMLIFrameElement>(null)
 
   // Frets are written from the capo, so fold it into the tuning for the maths.
@@ -130,10 +135,10 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
             tunings: sounding,
             capo,
             tuningLabel: tuningLabel(tunings),
-            display,
+            display: keys ? 'piano' : 'guitar',
           })
         : null,
-    [mode, familyId, root, sounding, capo, tunings, display],
+    [mode, familyId, root, sounding, capo, tunings, keys],
   )
   const sheetDoc = useMemo(() => (sheet ? sheetHtml(sheet) : ''), [sheet])
   const printSheet = () => {
@@ -177,12 +182,12 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
     if (tuningKey) bits.push(tuningKey.replace(/\s+/g, ''))
     let title = ''
     if (mode === 'scales') {
-      if (!(chosenBox ?? boxes[0])) return null
-      title = `${root} ${scale.label.replace(/ \(.*\)/, '').toLowerCase()} · ${chosenBox ? `position ${position}` : 'all positions'}`
+      if (!keys && !(chosenBox ?? boxes[0])) return null
+      title = `${root} ${scale.label.replace(/ \(.*\)/, '').toLowerCase()} · ${keys ? 'piano' : chosenBox ? `position ${position}` : 'all positions'}`
       bits.unshift(`${rhythm === 4 ? '4ths' : rhythm === 8 ? '8ths' : '16ths'} ${direction}`)
     } else if (mode === 'chords') {
-      if (!voicing) return null
-      title = `${chordLabel} chord · ${voicing.shape}`
+      if (!keys && !voicing) return null
+      title = `${chordLabel} chord · ${keys ? 'piano' : voicing!.shape}`
       bits.unshift(style)
     } else if (mode === 'progressions') {
       if (!parsed.bars.length) return null
@@ -204,7 +209,29 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
     if (!plan) return
     const { title, fileName: name } = plan
     let tex = ''
-    if (mode === 'scales') {
+    if (keys && mode === 'scales') {
+      tex = pianoScaleTex({
+        title,
+        tempo,
+        program: instrument.program,
+        rootPc: rootNumber,
+        semitones: notes.slice(1).map((n) => pc(n.pc - rootNumber)),
+        rhythm,
+        direction,
+      })
+    } else if (keys && mode === 'chords') {
+      tex = pianoChordTex({
+        title,
+        tempo,
+        program: instrument.program,
+        chords: Array.from({ length: 4 }, () => ({
+          rootPc: rootNumber,
+          intervals: chordIntervals,
+          name: chordLabel,
+        })),
+        style,
+      })
+    } else if (mode === 'scales') {
       tex = scaleExerciseTex({
         ...header(title),
         boxes: chosenBox ? [chosenBox] : boxes,
@@ -312,16 +339,6 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
             )}
             {mode === 'sheet' && (
               <Select
-                value={display}
-                onChange={(e) => setDisplay(e.target.value as 'guitar' | 'piano')}
-                aria-label="Show on"
-              >
-                <option value="guitar">Guitar</option>
-                <option value="piano">Piano</option>
-              </Select>
-            )}
-            {mode === 'sheet' && (
-              <Select
                 value={familyId}
                 onChange={(e) => setFamilyId(e.target.value)}
                 aria-label="Family"
@@ -362,37 +379,41 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
                   }}
                   aria-label="Instrument"
                 >
-                  {GUITARS.map((i) => (
+                  {CHOICES.map((i) => (
                     <option key={i.id} value={i.id}>
                       {i.label}
                     </option>
                   ))}
                 </Select>
-                <Select
-                  value={tuningKey || tuningLabel(instrument.tunings)}
-                  onChange={(e) => {
-                    setTuningKey(e.target.value)
-                    setPosition(0)
-                    setVoicingKey('')
-                  }}
-                  aria-label="Tuning"
-                >
-                  {presets.map((p) => (
-                    <option key={p.name + p.tunings.join()} value={tuningLabel(p.tunings)}>
-                      {p.name} ({tuningLabel(p.tunings)})
-                    </option>
-                  ))}
-                </Select>
-                <Stepper
-                  label="Capo"
-                  value={capo === 0 ? 'No capo' : `Capo ${capo}`}
-                  onDecrement={() => setCapo((c) => Math.max(0, c - 1))}
-                  onIncrement={() => setCapo((c) => Math.min(9, c + 1))}
-                  decrementLabel="Capo down"
-                  incrementLabel="Capo up"
-                  decrementDisabled={capo === 0}
-                  incrementDisabled={capo === 9}
-                />
+                {!keys && (
+                  <>
+                    <Select
+                      value={tuningKey || tuningLabel(baseTunings)}
+                      onChange={(e) => {
+                        setTuningKey(e.target.value)
+                        setPosition(0)
+                        setVoicingKey('')
+                      }}
+                      aria-label="Tuning"
+                    >
+                      {presets.map((p) => (
+                        <option key={p.name + p.tunings.join()} value={tuningLabel(p.tunings)}>
+                          {p.name} ({tuningLabel(p.tunings)})
+                        </option>
+                      ))}
+                    </Select>
+                    <Stepper
+                      label="Capo"
+                      value={capo === 0 ? 'No capo' : `Capo ${capo}`}
+                      onDecrement={() => setCapo((c) => Math.max(0, c - 1))}
+                      onIncrement={() => setCapo((c) => Math.min(9, c + 1))}
+                      decrementLabel="Capo down"
+                      incrementLabel="Capo up"
+                      decrementDisabled={capo === 0}
+                      incrementDisabled={capo === 9}
+                    />
+                  </>
+                )}
               </>
             )}
           </div>
@@ -525,8 +546,8 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
                 disabled={
                   busy ||
                   !plan ||
-                  (mode === 'chords' && !voicing) ||
-                  (mode === 'scales' && !boxes.length)
+                  (!keys && mode === 'chords' && !voicing) ||
+                  (!keys && mode === 'scales' && !boxes.length)
                 }
                 title="Write this as a tab, open it in the Tabs view to play, loop and practise"
                 onClick={() => void study()}
@@ -579,7 +600,7 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
                 )}
               </div>
 
-              {mode === 'scales' && (
+              {mode === 'scales' && !keys && (
                 <ButtonGroup
                   mode="radiogroup"
                   label="Position"
@@ -633,8 +654,26 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
                 </div>
               )}
 
-              {mode !== 'progressions' && mode !== 'sheet' && (
+              {mode !== 'progressions' && mode !== 'sheet' && !keys && (
                 <FretNeck tunings={sounding} capo={0} frets={FRETS} highlight={highlight} large />
+              )}
+
+              {keys && (mode === 'scales' || mode === 'chords') && (
+                <div
+                  className={styles.keyboard}
+                  role="img"
+                  aria-label={`${mode === 'scales' ? `${root} ${scale.label}` : chordLabel} on piano`}
+                  dangerouslySetInnerHTML={{
+                    __html: keysSvg(
+                      new Set(
+                        mode === 'scales'
+                          ? notes.map((n) => n.pc)
+                          : chordIntervals.map((i) => pc(rootNumber + i)),
+                      ),
+                      rootNumber,
+                    ),
+                  }}
+                />
               )}
 
               {mode === 'scales' && keyChords.length > 0 && (
@@ -649,7 +688,7 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
                         type="button"
                         role="listitem"
                         className={`${tab.chordCard} ${styles.voicingCard}`}
-                        disabled={!c.playable}
+                        disabled={!keys && !c.playable}
                         title={`Open ${c.name} in Chords`}
                         onClick={() => {
                           setRoot(c.rootName)
@@ -659,7 +698,7 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
                         }}
                       >
                         <span className={styles.roman}>{c.roman}</span>
-                        {c.frets ? <ChordDiagram frets={c.frets} width={96} /> : null}
+                        {c.frets && !keys ? <ChordDiagram frets={c.frets} width={96} /> : null}
                         <strong>{c.name}</strong>
                       </button>
                     ))}
@@ -687,6 +726,7 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
               )}
 
               {mode === 'chords' &&
+                !keys &&
                 (list.length === 0 ? (
                   <p className={tab.hint}>No fingerings found for this chord in this tuning.</p>
                 ) : (

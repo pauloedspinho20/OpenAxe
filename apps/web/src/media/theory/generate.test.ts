@@ -1,7 +1,7 @@
 import { importer, Settings } from '@coderline/alphatab'
 import { describe, expect, it } from 'vitest'
 
-import { chordSheetTex, scaleExerciseTex } from './generate'
+import { chordSheetTex, pianoChordTex, pianoScaleTex, scaleExerciseTex } from './generate'
 import { allNotes, pitchSet, positionBoxes } from './neck'
 import { parseRoot } from './pitch'
 import { scaleById, scaleNotes } from './scales'
@@ -70,5 +70,47 @@ describe('generate (AlphaTex round trip)', () => {
     expect(score.tracks[0]!.staves[0]!.stringTuning.tunings).toHaveLength(7)
     expect(score.tracks[0]!.staves[0]!.capo).toBe(2)
     expect(allNotes(seven, pitchSet(0, [{ pc: 0, label: '1' }]), 12).length).toBeGreaterThan(0)
+  })
+})
+
+describe('piano AlphaTex', () => {
+  const midis = (tex: string) =>
+    parse(tex)
+      .tracks[0]!.staves[0]!.bars.flatMap((b) => b.voices[0]!.beats)
+      .filter((b) => !b.isEmpty && b.notes.length)
+      .map((b) => b.notes.map((n) => n.realValue))
+
+  it('a scale run climbs an octave from the root', () => {
+    const tex = pianoScaleTex({
+      title: 'A minor',
+      tempo: 90,
+      program: 0,
+      rootPc: 9,
+      semitones: [2, 3, 5, 7, 8, 10],
+      rhythm: 8,
+      direction: 'up',
+    })
+    const run = midis(tex).map((n) => n[0]!)
+    expect(run[0]! % 12).toBe(9)
+    expect(run.at(-1)! - run[0]!).toBe(12)
+    expect(run).toHaveLength(8)
+  })
+
+  it('chords write their tones in every style', () => {
+    for (const style of ['strum', 'arpeggio', 'whole'] as const) {
+      const tex = pianoChordTex({
+        title: 'Cmaj7',
+        tempo: 80,
+        program: 0,
+        chords: [{ rootPc: 0, intervals: [0, 4, 7, 11], name: 'Cmaj7' }],
+        style,
+      })
+      const pcs = new Set(
+        midis(tex)
+          .flat()
+          .map((n) => n % 12),
+      )
+      expect([...pcs].sort((a, b) => a - b)).toEqual([0, 4, 7, 11])
+    }
   })
 })
