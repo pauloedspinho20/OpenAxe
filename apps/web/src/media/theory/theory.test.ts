@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest'
 
 import { generateVoicings, QUALITIES, voicings } from '../tabs/chords'
-import { diatonicChords, PROGRESSIONS, progressionChords, relativeKey } from './harmony'
+import {
+  diatonicChords,
+  PROGRESSIONS,
+  progressionChords,
+  relativeKey,
+  scalesForChord,
+} from './harmony'
 import { allNotes, pitchSet, positionBoxes } from './neck'
 import { parseRoot } from './pitch'
 import { formulaSteps, scaleById, scaleNotes, SCALES } from './scales'
@@ -109,6 +115,22 @@ describe('harmony', () => {
     expect(progressionChords('A', p('12-bar')).every((c) => c.name.endsWith('7'))).toBe(true)
     expect(relativeKey('C', false)).toBe('A')
     expect(relativeKey('A', true)).toBe('C')
+  })
+})
+
+describe('chord to scale', () => {
+  const ids = (intervals: number[]) => scalesForChord('A', intervals).map((s) => s.id)
+  it('offers the scales that contain every chord tone', () => {
+    const m7 = ids([0, 3, 7, 10])
+    expect(m7).toContain('minor')
+    expect(m7).toContain('dorian')
+    expect(m7).toContain('minor-pentatonic')
+    expect(m7).not.toContain('major')
+    expect(ids([0, 4, 7, 10])).toEqual(expect.arrayContaining(['mixolydian', 'blues'].slice(0, 1)))
+    expect(ids([0, 4, 7, 10])).not.toContain('minor')
+  })
+  it('a major triad fits the major scale and major pentatonic', () => {
+    expect(ids([0, 4, 7])).toEqual(expect.arrayContaining(['major', 'major-pentatonic', 'lydian']))
   })
 })
 

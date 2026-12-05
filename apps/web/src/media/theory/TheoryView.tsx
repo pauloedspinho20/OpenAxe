@@ -21,7 +21,7 @@ import {
   type Strum,
 } from './generate'
 import { QuizPanel } from './QuizPanel'
-import { PROGRESSIONS, progressionChords, relativeKey } from './harmony'
+import { PROGRESSIONS, progressionChords, relativeKey, scalesForChord } from './harmony'
 import { allNotes, pitchSet, positionBoxes } from './neck'
 import { parseRoot, pc, ROOT_NAMES } from './pitch'
 import { formulaSteps, scaleById, scaleNotes, SCALES } from './scales'
@@ -83,7 +83,12 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
   )
   const voicing = list.find((v) => v.frets.join(',') === voicingKey) ?? list[0]
   const chordLabel = `${root}${quality}`
-  const chordIntervals = QUALITIES.find((q) => q.id === quality)?.intervals ?? []
+  const chordIntervals = useMemo(
+    () => QUALITIES.find((q) => q.id === quality)?.intervals ?? [],
+    [quality],
+  )
+
+  const fitScales = useMemo(() => scalesForChord(root, chordIntervals), [root, chordIntervals])
 
   const progression = PROGRESSIONS.find((p) => p.id === progressionId)!
   const progChords = useMemo(() => progressionChords(root, progression), [root, progression])
@@ -317,6 +322,25 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
 
           {mode !== 'progressions' && (
             <FretNeck tunings={sounding} capo={0} frets={FRETS} highlight={highlight} />
+          )}
+
+          {mode === 'chords' && fitScales.length > 0 && (
+            <div className={styles.bar} role="group" aria-label="Scales that fit this chord">
+              <span className={styles.dim}>Plays over</span>
+              {fitScales.map((s) => (
+                <HardwareButton
+                  key={s.id}
+                  size="small"
+                  label={`${root} ${s.label.replace(/ \(.*\)/, '')}`}
+                  title={`Show ${root} ${s.label} on the neck`}
+                  onClick={() => {
+                    setScaleId(s.id)
+                    setPosition(0)
+                    setMode('scales')
+                  }}
+                />
+              ))}
+            </div>
           )}
 
           {mode === 'chords' &&

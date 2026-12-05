@@ -1,6 +1,6 @@
 /** Diatonic harmony and common progressions (issue #519). Pure. */
 import { parseRoot, pc, spell, parseDegree } from './pitch'
-import { scaleById } from './scales'
+import { scaleById, SCALES } from './scales'
 
 export interface KeyChord {
   /** Roman numeral, e.g. "ii" or "vii°". */
@@ -104,4 +104,19 @@ export function relativeKey(rootName: string, minor: boolean): string | null {
   const root = parseRoot(rootName)
   if (!root) return null
   return spell(root, parseDegree(minor ? 'b3' : '6'))
+}
+
+/**
+ * Scales rooted on the chord's root that contain every chord tone, in catalog
+ * order (so the common ones come first). `intervals` are a quality's
+ * semitones above the root, as in tabs/chords QUALITIES.
+ */
+export function scalesForChord(rootName: string, intervals: readonly number[]) {
+  const root = parseRoot(rootName)
+  if (!root) return []
+  const tones = intervals.map((i) => pc(i))
+  return SCALES.filter((s) => {
+    const have = new Set(s.degrees.map((d) => pc(parseDegree(d).semis)))
+    return tones.every((t) => have.has(t))
+  })
 }
