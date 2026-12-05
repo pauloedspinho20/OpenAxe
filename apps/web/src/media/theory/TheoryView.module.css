@@ -191,3 +191,12 @@
   border: 1px solid var(--accent-dim);
   border-radius: 8px;
 }
+
+.sheetFrame {
+  width: 100%;
+  min-height: 70vh;
+  flex: 1;
+  background: #fff;
+  border: 1px solid var(--border, currentColor);
+  border-radius: 8px;
+}

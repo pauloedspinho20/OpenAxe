@@ -4,7 +4,7 @@
  * play, loop and practise.
  */
 import { ButtonGroup, HardwareButton, Select, Stepper } from '@openaxe/ui'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 
 import { STATUSES } from '../library'
 import type { LearnStatus } from '../mediaDb'
@@ -24,6 +24,7 @@ import {
 } from './generate'
 import { backingTex, COMP_INSTRUMENTS, STYLES, type CompInstrument, type StyleId } from './backing'
 import { chartText, parseChart } from './chart'
+import { buildSheet, familyById, SHEET_FAMILIES, sheetFileName, sheetHtml } from './sheet'
 import { QuizPanel } from './QuizPanel'
 import {
   diatonicChords,
@@ -37,7 +38,7 @@ import { parseRoot, pc, ROOT_NAMES } from './pitch'
 import { formulaSteps, scaleById, scaleNotes, SCALES } from './scales'
 import styles from './TheoryView.module.css'
 
-type Mode = 'scales' | 'chords' | 'progressions' | 'backing' | 'quiz'
+type Mode = 'scales' | 'chords' | 'progressions' | 'backing' | 'sheet' | 'quiz'
 
 const INTERVAL_LABEL = ['R', '♭2', '2', '♭3', '3', '4', '♭5', '5', '♯5', '6', '♭7', '7']
 const GUITARS = INSTRUMENTS.filter((i) => i.tunings.length > 0)
@@ -68,6 +69,8 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
   const [backStyle, setBackStyle] = useState<StyleId>('swing')
   const [comp, setComp] = useState<CompInstrument>('piano')
   const [choruses, setChoruses] = useState(4)
+  const [familyId, setFamilyId] = useState('sevenths')
+  const sheetFrame = useRef<HTMLIFrameElement>(null)
 
   // Frets are written from the capo, so fold it into the tuning for the maths.
   const sounding = useMemo(() => tunings.map((p) => p + capo), [tunings, capo])
@@ -121,6 +124,34 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
   const progChords = useMemo(() => progressionChords(root, progression), [root, progression])
   const parsed = useMemo(() => parseChart(chart), [chart])
   const backStyleDef = STYLES.find((x) => x.id === backStyle)!
+  const sheet = useMemo(
+    () =>
+      mode === 'sheet'
+        ? buildSheet({
+            familyId,
+            root,
+            tunings: sounding,
+            capo,
+            tuningLabel: tuningLabel(tunings),
+          })
+        : null,
+    [mode, familyId, root, sounding, capo, tunings],
+  )
+  const sheetDoc = useMemo(() => (sheet ? sheetHtml(sheet) : ''), [sheet])
+  const printSheet = () => {
+    const w = sheetFrame.current?.contentWindow
+    w?.focus()
+    w?.print()
+  }
+  const downloadSheet = () => {
+    if (!sheet) return
+    const url = URL.createObjectURL(new Blob([sheetDoc], { type: 'text/html' }))
+    const a = document.createElement('a')
+    a.href = url
+    a.download = sheetFileName(sheet)
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
 
   const highlight: NeckHighlight[] = useMemo(() => {
     if (mode === 'scales') return chosenBox ?? allNotes(sounding, set, FRETS)
@@ -247,6 +278,7 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
                 { value: 'chords', label: 'Chords' },
                 { value: 'progressions', label: 'Progressions' },
                 { value: 'backing', label: 'Backing' },
+                { value: 'sheet', label: 'Sheet' },
                 { value: 'quiz', label: 'Quiz' },
               ]}
             />
@@ -300,6 +332,19 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
                 {PROGRESSIONS.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.label}
+                  </option>
+                ))}
+              </Select>
+            )}
+            {mode === 'sheet' && (
+              <Select
+                value={familyId}
+                onChange={(e) => setFamilyId(e.target.value)}
+                aria-label="Family"
+              >
+                {SHEET_FAMILIES.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.label}
                   </option>
                 ))}
               </Select>
@@ -367,7 +412,24 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
               </>
             )}
           </div>
-          {mode !== 'quiz' && (
+          {mode === 'sheet' && (
+            <div className={styles.controlCol}>
+              <HardwareButton
+                variant="accent"
+                label="Print"
+                disabled={!sheet}
+                title="Print this page, or save it as PDF from the print dialog"
+                onClick={printSheet}
+              />
+              <HardwareButton
+                label="Download"
+                disabled={!sheet}
+                title="Save this page as a standalone HTML file"
+                onClick={downloadSheet}
+              />
+            </div>
+          )}
+          {mode !== 'quiz' && mode !== 'sheet' && (
             <div className={styles.controlCol}>
               {mode === 'backing' ? (
                 <>
@@ -516,6 +578,15 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
                     </span>
                   </>
                 )}
+                {mode === 'sheet' && sheet && (
+                  <>
+                    <strong>{sheet.title}</strong>
+                    <span className={styles.dim}>
+                      {sheet.cells.length}{' '}
+                      {familyById(familyId)?.kind === 'chords' ? 'chords' : 'scales'}
+                    </span>
+                  </>
+                )}
                 {mode === 'backing' && (
                   <>
                     <strong>Backing track</strong>
@@ -545,6 +616,15 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
                     { value: '0', label: 'All notes' },
                     ...boxes.map((_, i) => ({ value: String(i + 1), label: `Position ${i + 1}` })),
                   ]}
+                />
+              )}
+
+              {mode === 'sheet' && (
+                <iframe
+                  ref={sheetFrame}
+                  className={styles.sheetFrame}
+                  title="Reference sheet preview"
+                  srcDoc={sheetDoc}
                 />
               )}
 
@@ -580,7 +660,7 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
                 </div>
               )}
 
-              {mode !== 'progressions' && mode !== 'backing' && (
+              {mode !== 'progressions' && mode !== 'backing' && mode !== 'sheet' && (
                 <FretNeck tunings={sounding} capo={0} frets={FRETS} highlight={highlight} large />
               )}
 

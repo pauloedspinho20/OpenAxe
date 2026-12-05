@@ -34,3 +34,17 @@ describe('TheoryView backing mode (issue #519)', () => {
     expect(screen.getByRole('list', { name: 'Bars' }).children.length).toBeGreaterThan(0)
   })
 })
+
+describe('TheoryView sheet mode (issue #519)', () => {
+  it('previews a reference page with print and download', () => {
+    render(<TheoryView onStudy={() => {}} />)
+    fireEvent.click(screen.getByRole('radio', { name: 'Sheet' }))
+    const frame = screen.getByTitle('Reference sheet preview') as HTMLIFrameElement
+    expect(frame.getAttribute('srcdoc')).toContain('maj7')
+    expect(screen.getByRole('button', { name: 'Print' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Download' })).toBeEnabled()
+    fireEvent.click(screen.getByRole('combobox', { name: 'Family' }))
+    fireEvent.click(screen.getByRole('option', { name: /seven modes/ }))
+    expect(frame.getAttribute('srcdoc')).toContain('Dorian')
+  })
+})
