@@ -191,3 +191,23 @@ export function scalesForChord(rootName: string, intervals: readonly number[]) {
     return tones.every((t) => have.has(t))
   })
 }
+
+/**
+ * "Jam over this" (issue #522): a backing progression and groove that suit a
+ * scale, so Scales can hand off to Progressions in one click.
+ */
+export function jamFor(
+  scaleId: string,
+  minor: boolean,
+): { progression: string; style: 'rock' | 'ballad' | 'blues' | 'swing' | 'bossa' } {
+  if (scaleId === 'blues' || scaleId === 'major-pentatonic' || scaleId === 'mixolydian')
+    return { progression: '12-bar', style: 'blues' }
+  if (scaleId === 'minor-pentatonic') return { progression: 'minor-blues', style: 'blues' }
+  if (scaleId === 'dorian') return { progression: 'i-iv-v', style: 'rock' }
+  if (scaleId === 'harmonic-minor' || scaleId === 'phrygian-dominant')
+    return { progression: 'andalusian', style: 'ballad' }
+  if (scaleId.startsWith('bebop'))
+    return { progression: minor ? 'ii-V-i' : 'ii-V-I', style: 'swing' }
+  if (minor) return { progression: 'aeolian-rock', style: 'rock' }
+  return { progression: 'I-V-vi-IV', style: 'rock' }
+}

@@ -35,6 +35,7 @@ import {
 } from './generate'
 import {
   diatonicChords,
+  jamFor,
   PROGRESSIONS,
   progressionChords,
   relativeKey,
@@ -513,6 +514,16 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
       onClick={togglePlay}
     />
   )
+  /** Scales → Progressions: a backing in this key that suits the scale. */
+  const jam = () => {
+    const pick = jamFor(scale.id, minorKey)
+    const p = PROGRESSIONS.find((x) => x.id === pick.progression)
+    if (!p) return
+    setChart(chartText(progressionChords(root, p).map((c) => c.name)))
+    setBackStyle(pick.style)
+    setBackTempo(STYLES.find((x) => x.id === pick.style)!.tempo)
+    switchMode('progressions')
+  }
   const labelsToggle = (
     <ButtonGroup
       mode="radiogroup"
@@ -988,6 +999,14 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
           {(mode === 'scales' || mode === 'chords' || mode === 'progressions') && (
             <div className={styles.toolbar}>
               {playButton}
+              {mode === 'scales' && (
+                <HardwareButton
+                  size="small"
+                  label="Jam over this"
+                  title={`Make a backing track in ${root} that suits this scale`}
+                  onClick={jam}
+                />
+              )}
               {mode !== 'progressions' && labelsToggle}
             </div>
           )}

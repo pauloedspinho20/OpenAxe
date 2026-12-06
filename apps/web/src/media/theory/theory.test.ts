@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { generateVoicings, QUALITIES, voicings } from '../tabs/chords'
 import {
   diatonicChords,
+  jamFor,
   PROGRESSIONS,
   progressionChords,
   relativeKey,
@@ -162,5 +163,21 @@ describe('scale catalog', () => {
         const notes = scaleNotes(r, s)
         expect(new Set(notes.map((n) => n.pc)).size, `${r} ${s.id}`).toBe(s.degrees.length)
       }
+  })
+})
+
+describe('jamFor (issue #522)', () => {
+  it('picks a backing that suits the scale', () => {
+    expect(jamFor('minor-pentatonic', true)).toEqual({ progression: 'minor-blues', style: 'blues' })
+    expect(jamFor('mixolydian', false).progression).toBe('12-bar')
+    expect(jamFor('aeolian', true).progression).toBe('aeolian-rock')
+    expect(jamFor('ionian', false).progression).toBe('I-V-vi-IV')
+  })
+
+  it('only names progressions and styles that exist', () => {
+    for (const s of SCALES) {
+      const j = jamFor(s.id, s.id.includes('minor'))
+      expect(PROGRESSIONS.some((p) => p.id === j.progression)).toBe(true)
+    }
   })
 })

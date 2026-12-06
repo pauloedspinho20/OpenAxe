@@ -180,3 +180,15 @@ describe('TheoryView chord namer (issue #522)', () => {
     expect(namer).toHaveTextContent('Click frets to name a chord.')
   })
 })
+
+describe('TheoryView jam over this (issue #522)', () => {
+  it('turns the scale into a backing chart in the same key', () => {
+    render(<TheoryView onStudy={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Jam over this' }))
+    expect(screen.getByRole('radio', { name: 'Progressions' })).toBeChecked()
+    // A minor pentatonic → minor blues in A.
+    expect(
+      (screen.getByRole('textbox', { name: 'Chord chart' }) as HTMLTextAreaElement).value,
+    ).toMatch(/^Am/)
+  })
+})
