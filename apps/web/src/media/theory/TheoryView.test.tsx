@@ -157,3 +157,26 @@ describe('TheoryView settings (issue #519)', () => {
     expect(screen.getByRole('combobox', { name: 'Scale' })).toHaveTextContent('Minor pentatonic')
   })
 })
+
+describe('TheoryView chord namer (issue #522)', () => {
+  it('names the chord from clicked frets, one note per string', () => {
+    render(<TheoryView onStudy={() => {}} />)
+    const namer = screen.getByRole('status', { name: 'Chord namer' })
+    expect(namer).toHaveTextContent('Click frets to name a chord.')
+    // Open A minor: A (string 5 open), E (4/2), A (3/2), C (2/1), E (1 open).
+    for (const [s, f] of [
+      [5, 0],
+      [4, 2],
+      [3, 2],
+      [2, 1],
+      [1, 0],
+    ] as const)
+      fireEvent.click(screen.getByRole('gridcell', { name: new RegExp(`^String ${s} fret ${f} `) }))
+    expect(namer).toHaveTextContent('Am')
+    // Clicking another fret on the same string replaces the note there (C → C♯: A major).
+    fireEvent.click(screen.getByRole('gridcell', { name: /^String 2 fret 2 / }))
+    expect(within(namer).getByText('A')).toBeInTheDocument()
+    fireEvent.click(within(namer).getByRole('button', { name: 'Clear' }))
+    expect(namer).toHaveTextContent('Click frets to name a chord.')
+  })
+})

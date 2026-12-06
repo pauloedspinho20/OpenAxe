@@ -11,7 +11,7 @@ import { STATUSES } from '../library'
 import type { LearnStatus } from '../mediaDb'
 import { useMediaStore } from '../mediaStore'
 import { ChordDiagram } from '../tabs/ChordLibrary'
-import { QUALITIES, voicings } from '../tabs/chords'
+import { nameChord, QUALITIES, voicings } from '../tabs/chords'
 import { FretNeck, type NeckHighlight } from '../tabs/FretboardPanel'
 import { openPitches, type FretPos } from '../tabs/fretboard'
 import { INSTRUMENTS, tuningLabel, tuningPresets } from '../tabs/scoreOps'
@@ -269,6 +269,20 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
       }),
     [lit],
   )
+  // Name a chord: the notes clicked on the neck ("string:fret") or keys (MIDI).
+  const [picked, setPicked] = useState<string[]>([])
+  const pickedPositions = picked.flatMap((id) => {
+    const m = /^(\d+):(\d+)$/.exec(id)
+    return !keys && m ? [{ string: Number(m[1]), fret: Number(m[2]) }] : []
+  })
+  const pickedPitches = keys
+    ? picked.filter((id) => /^\d+$/.test(id)).map(Number)
+    : pickedPositions.map((p) => open[p.string]! + p.fret)
+  const pickedName = nameChord(pickedPitches)
+  const pickedNotes = [...pickedPitches]
+    .sort((a, b) => a - b)
+    .map((m) => ROOT_NAMES[pc(m)])
+    .join(' ')
   const litKeys = useMemo(
     () => new Set([...lit].flatMap((id) => (/^\d+$/.test(id) ? [Number(id)] : []))),
     [lit],
@@ -338,10 +352,21 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
     const p = preview()
     if (p) play(p.steps, p.timbre)
   }
-  const hearFret = (pos: FretPos) =>
+  const hearFret = (pos: FretPos) => {
     play([{ notes: [open[pos.string]! + pos.fret], at: 0, length: 1.2, ids: [posId(pos)] }])
-  const hearKey = (midi: number) =>
+    // One note per string, like a real chord shape; clicking it again lifts it.
+    const id = posId(pos)
+    setPicked((ids) =>
+      ids.includes(id)
+        ? ids.filter((x) => x !== id)
+        : [...ids.filter((x) => !x.startsWith(`${pos.string}:`)), id],
+    )
+  }
+  const hearKey = (midi: number) => {
     play([{ notes: [midi], at: 0, length: 1.2, ids: [String(midi)] }], 'keys')
+    const id = String(midi)
+    setPicked((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]))
+  }
 
   const switchMode = (m: Mode) => {
     stop()
@@ -1034,6 +1059,8 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
                 frets={FRETS}
                 highlight={highlight}
                 playingNotes={litPositions}
+                cursorNotes={pickedPositions}
+                cursorString={-1}
                 onFret={hearFret}
                 fit
               />
@@ -1063,10 +1090,43 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
               tones={mode === 'scales' ? scaleText : chordText}
               pitches={mode === 'chords' ? new Set(keyVoicing) : undefined}
               rootPc={rootNumber}
-              active={litKeys}
+              active={new Set([...litKeys, ...pickedPitches])}
               onKey={hearKey}
               label={`${mode === 'scales' ? `${root} ${scale.label}` : chordLabel} on piano`}
             />
+          )}
+
+          {(mode === 'scales' || mode === 'chords') && (
+            <div className={styles.namer} role="status" aria-label="Chord namer">
+              {pickedPitches.length === 0 ? (
+                <span className={styles.hint}>
+                  Click {keys ? 'keys' : 'frets'} to name a chord.
+                </span>
+              ) : (
+                <>
+                  <span>{pickedNotes}</span>
+                  <strong>{pickedName ?? (pickedPitches.length < 2 ? '…' : 'No chord')}</strong>
+                  <HardwareButton
+                    size="small"
+                    label="Strum"
+                    onClick={() =>
+                      play(
+                        [
+                          {
+                            notes: pickedPitches,
+                            at: 0,
+                            length: 1.6,
+                            ids: keys ? pickedPitches.map(String) : picked,
+                          },
+                        ],
+                        keys ? 'keys' : 'pluck',
+                      )
+                    }
+                  />
+                  <HardwareButton size="small" label="Clear" onClick={() => setPicked([])} />
+                </>
+              )}
+            </div>
           )}
 
           {mode === 'scales' && keyChords.length > 0 && (

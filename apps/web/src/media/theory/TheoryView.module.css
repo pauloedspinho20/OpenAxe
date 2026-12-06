@@ -266,3 +266,24 @@
   width: 100%;
   max-width: 1240px;
 }
+
+/* Name a chord: the notes clicked on the neck or keys, and what they spell. */
+.namer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+  min-height: 32px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.namer strong {
+  font-family: var(--font-display);
+  font-size: 18px;
+  color: var(--ink-1);
+}
+
+.hint {
+  color: var(--ink-3);
+}
