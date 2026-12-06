@@ -11,7 +11,7 @@ import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
 
 export const THEORY_STORAGE_KEY = 'openaxe:theory'
 
-function readAll(): Record<string, unknown> {
+export function readAll(): Record<string, unknown> {
   try {
     const raw =
       typeof localStorage === 'undefined' ? null : localStorage.getItem(THEORY_STORAGE_KEY)

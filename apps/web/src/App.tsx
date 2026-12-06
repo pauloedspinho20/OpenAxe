@@ -69,6 +69,7 @@ import { MediaDock } from './media/MediaDock'
 import { useMediaShortcuts } from './media/useMediaShortcuts'
 import { useMediaTransport } from './media/useMediaTransport'
 import { useMediaStore, type AnalyserLike } from './media/mediaStore'
+import { takeSharedTheory } from './media/theory/shareLink'
 
 // three.js + the scenes load only once VISUALS is first opened.
 const VisualsView = lazy(() =>
@@ -154,8 +155,13 @@ function App() {
   // Views (RIG | LEARN): shared header, independent view containers.
   const availableViews = APP_VIEWS.filter((v) => v.available())
   const showMedia = availableViews.some((v) => v.id === 'learn')
-  const [activeView, setActiveView] = useState<AppViewId>('rig')
-  const [mountedViews, setMountedViews] = useState<Set<AppViewId>>(() => new Set(['rig']))
+  // A shared THEORY link (#theory=...) opens straight on LEARN.
+  const [activeView, setActiveView] = useState<AppViewId>(() =>
+    showMedia && takeSharedTheory() ? 'learn' : 'rig',
+  )
+  const [mountedViews, setMountedViews] = useState<Set<AppViewId>>(
+    () => new Set(['rig', activeView]),
+  )
   const rigPaneRef = useRef<HTMLDivElement | null>(null)
   const learnPaneRef = useRef<HTMLDivElement | null>(null)
   const visualsPaneRef = useRef<HTMLDivElement | null>(null)

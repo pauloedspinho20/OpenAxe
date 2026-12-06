@@ -56,6 +56,7 @@ import {
 import styles from './TheoryView.module.css'
 import { groupTunings } from './tunings'
 import { useAudition, type LitStep } from './useAudition'
+import { theoryLink } from './shareLink'
 import { useStored } from './useStored'
 
 type Mode = 'scales' | 'chords' | 'progressions' | 'sheet'
@@ -132,6 +133,7 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
   const sheetFrame = useRef<HTMLIFrameElement>(null)
 
   const [busy, setBusy] = useState(false)
+  const [copied, setCopied] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const { play, stop, lit, playing } = useAudition()
 
@@ -1007,6 +1009,20 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
                   onClick={jam}
                 />
               )}
+              <HardwareButton
+                size="small"
+                label={copied ? 'Link copied' : 'Copy link'}
+                title="Copy a link that opens THEORY with these settings"
+                onClick={() => {
+                  void navigator.clipboard
+                    ?.writeText(theoryLink())
+                    .then(() => {
+                      setCopied(true)
+                      window.setTimeout(() => setCopied(false), 1500)
+                    })
+                    .catch(() => setError('Could not copy the link'))
+                }}
+              />
               {mode !== 'progressions' && labelsToggle}
             </div>
           )}
