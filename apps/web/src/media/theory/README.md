@@ -22,6 +22,11 @@ picks the neck (guitar, bass) or keyboard (piano) for every mode.
   scale in all 12 keys.
 - `audition.ts` + `useAudition.ts`: instant Web Audio preview (Play, click a
   fret or key), separate from the song transport, lighting notes as they sound.
+  It follows the LEARN volume and, on the web, the output device picked in the
+  audio settings. The desktop webview plays on the system default device,
+  because the engine's device ids mean nothing to the webview.
+- `useStored.ts`: settings that survive leaving THEORY (one `openaxe:theory`
+  localStorage record; stale values fall back to the defaults).
 - `PianoKeys.tsx`: the clickable keyboard.
 - `TheoryView.tsx`: the UI; "Study in tabs" imports the generated `.atex`
   (tagged `theory`, plus `backing` for progressions) and opens it in the tabs

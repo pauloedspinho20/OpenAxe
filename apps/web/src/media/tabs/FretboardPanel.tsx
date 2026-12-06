@@ -210,6 +210,8 @@ export interface FretNeckProps {
   scrollRef?: RefObject<HTMLDivElement | null>
   /** Taller frets and bigger marks, for roomy layouts (THEORY on desktop). */
   large?: boolean
+  /** Shrink the frets to the width instead of scrolling: every fret always shows (THEORY). */
+  fit?: boolean
 }
 
 /** The interactive fretboard grid, shared by the tab editor and the THEORY view. */
@@ -224,6 +226,7 @@ export function FretNeck({
   onFret,
   scrollRef,
   large = false,
+  fit = false,
 }: FretNeckProps) {
   const open = useMemo(() => openPitches(tunings), [tunings])
   const strings = tunings.length
@@ -235,14 +238,21 @@ export function FretNeck({
   return (
     <div
       ref={scrollRef}
-      className={`${t.neckScroll} ${large ? t.neckLarge : ''}`}
+      className={`${t.neckScroll} ${large ? t.neckLarge : ''} ${fit ? t.neckFit : ''}`}
+      style={fit ? ({ '--neck-frets': frets + 1 } as CSSProperties) : undefined}
       tabIndex={0}
       role="region"
       aria-label="Fretboard"
     >
       <div
         className={t.neck}
-        style={{ '--neck-cols': `36px repeat(${frets}, minmax(30px, 1fr))` } as CSSProperties}
+        style={
+          {
+            '--neck-cols': fit
+              ? `minmax(0, 1fr) repeat(${frets}, minmax(0, 1fr))`
+              : `36px repeat(${frets}, minmax(30px, 1fr))`,
+          } as CSSProperties
+        }
         role="grid"
         aria-label="Fretboard grid"
       >

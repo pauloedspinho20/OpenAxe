@@ -5,12 +5,37 @@
  * song. Silently does nothing where Web Audio is unavailable (tests, old
  * browsers).
  */
+import { useIOStore } from '../../state/ioStore'
+import { useMediaStore } from '../mediaStore'
 
 export type Timbre = 'pluck' | 'keys'
 
 let ctx: AudioContext | null = null
 let out: GainNode | null = null
+let sink = ''
 let voices: { osc: OscillatorNode; gain: GainNode }[] = []
+
+/** Preview level at the LEARN volume of 1 (the player's 100 %). */
+const LEVEL = 0.22
+
+/**
+ * Follow the app's output: the device picked in the audio settings (web only:
+ * the desktop engine's device ids mean nothing to the webview, so a failed
+ * switch keeps the default) and the LEARN volume the songs play at.
+ */
+function followOutput(c: AudioContext, gain: GainNode) {
+  gain.gain.value = LEVEL * useMediaStore.getState().practice.volume
+  const device = useIOStore.getState().outputDeviceId
+  const target = device === 'default' ? '' : device
+  if (target === sink) return
+  sink = target
+  const withSink = c as AudioContext & { setSinkId?: (id: string) => Promise<void> }
+  if (typeof withSink.setSinkId === 'function') {
+    withSink.setSinkId(target).catch(() => {
+      // Unknown or vanished device: keep playing where we are.
+    })
+  }
+}
 
 function context(): AudioContext | null {
   const Ctor =
@@ -22,9 +47,9 @@ function context(): AudioContext | null {
   if (!ctx) {
     ctx = new Ctor()
     out = ctx.createGain()
-    out.gain.value = 0.22
     out.connect(ctx.destination)
   }
+  followOutput(ctx, out!)
   if (ctx.state === 'suspended') void ctx.resume()
   return ctx
 }

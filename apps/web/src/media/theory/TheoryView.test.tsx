@@ -1,8 +1,11 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen, within } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 
 import { TheoryView } from './TheoryView'
+
+// Settings persist across mounts; every test starts from the defaults.
+beforeEach(() => localStorage.clear())
 
 const openBacking = () => {
   render(<TheoryView onStudy={() => {}} />)
@@ -128,5 +131,29 @@ describe('TheoryView pickers (issue #519)', () => {
     fireEvent.click(screen.getByRole('option', { name: 'Phrygian dominant' }))
     fireEvent.click(screen.getByRole('combobox', { name: 'Tuning' }))
     expect(screen.getByRole('group', { name: 'Guitar · open' })).toBeInTheDocument()
+  })
+})
+
+describe('TheoryView settings (issue #519)', () => {
+  it('keeps the root, mode and typed chart after leaving the view', () => {
+    const first = render(<TheoryView onStudy={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: 'E♭' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Progressions' }) as HTMLElement)
+    fireEvent.change(screen.getByRole('textbox', { name: 'Chord chart' }), {
+      target: { value: 'C | F | G7 | C' },
+    })
+    first.unmount()
+
+    render(<TheoryView onStudy={() => {}} />)
+    expect(screen.getByRole('radio', { name: 'Progressions' })).toBeChecked()
+    expect(screen.getByRole('textbox', { name: 'Chord chart' })).toHaveValue('C | F | G7 | C')
+    expect(screen.getByRole('button', { name: 'E♭' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('ignores stored values that no longer exist', () => {
+    localStorage.setItem('openaxe:theory', JSON.stringify({ scale: 'gone', mode: 42 }))
+    render(<TheoryView onStudy={() => {}} />)
+    expect(screen.getByRole('radio', { name: 'Scales' })).toBeChecked()
+    expect(screen.getByRole('combobox', { name: 'Scale' })).toHaveTextContent('Minor pentatonic')
   })
 })

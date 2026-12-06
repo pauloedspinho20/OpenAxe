@@ -153,4 +153,19 @@ test('LEARN: generates a scale in Theory and opens it in Tabs (issue #519)', asy
   await expect(
     page.getByRole('combobox', { name: 'Learning status of this exercise' }),
   ).toBeVisible()
+
+  // Study a chord too, so Tabs remembers the chord as its last item; then a
+  // click on the scale in the library must open the scale, not resume the chord.
+  const workspace = page.getByRole('toolbar', { name: 'Tab workspace controls' })
+  await page.getByRole('radio', { name: 'Chords' }).click()
+  await page.getByRole('button', { name: 'Study in tabs' }).click()
+  await expect(workspace.getByText(/^Am7 chord/)).toBeVisible({ timeout: 20000 })
+  await views.getByRole('tab', { name: 'Theory' }).click()
+  await page
+    .getByRole('button', { name: /^A minor pentatonic/ })
+    .first()
+    .click()
+  // (On a phone the library, and the sub-view tabs with it, closes on open.)
+  await expect(workspace.getByText(/^A minor pentatonic/)).toBeVisible({ timeout: 20000 })
+  await expect(workspace.getByText(/^Am7 chord/)).toHaveCount(0)
 })

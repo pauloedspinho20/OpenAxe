@@ -2243,3 +2243,38 @@ fieldset.printGrid {
 .neckLarge .fretOpenName {
   font-size: 12px;
 }
+
+/*
+ * Fit mode (THEORY): the neck shrinks to its container instead of scrolling,
+ * so every fret is always on screen. Sizes follow one fret column's width
+ * (--col), capped at the roomy "large" sizes.
+ */
+.neckFit {
+  container-type: inline-size;
+  overflow-x: visible;
+  --col: calc(100cqi / var(--neck-frets, 23));
+}
+
+.neckFit .neck {
+  min-width: 0;
+}
+
+.neckFit .fret {
+  height: clamp(20px, calc(var(--col) * 0.95), 38px);
+  border-right-width: clamp(1px, calc(var(--col) * 0.05), 2px);
+}
+
+.neckFit .fret .fretDot,
+.neckFit .fret .fretDot.fretDotScale,
+.neckFit .fret .fretDot.fretDotRoot {
+  min-width: clamp(12px, calc(var(--col) * 0.78), 28px);
+  height: clamp(12px, calc(var(--col) * 0.78), 28px);
+  padding: 0 1px;
+  border-radius: 999px;
+  font-size: clamp(7px, calc(var(--col) * 0.34), 13px);
+}
+
+.neckFit .fretNumber,
+.neckFit .fretOpenName {
+  font-size: clamp(8px, calc(var(--col) * 0.36), 12px);
+}

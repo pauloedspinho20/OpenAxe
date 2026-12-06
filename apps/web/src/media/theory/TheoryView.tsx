@@ -55,8 +55,10 @@ import {
 import styles from './TheoryView.module.css'
 import { groupTunings } from './tunings'
 import { useAudition, type LitStep } from './useAudition'
+import { useStored } from './useStored'
 
 type Mode = 'scales' | 'chords' | 'progressions' | 'sheet'
+const MODES: readonly Mode[] = ['scales', 'chords', 'progressions', 'sheet']
 type Labels = 'degrees' | 'notes'
 
 const GUITARS = INSTRUMENTS.filter((i) => i.tunings.length > 0)
@@ -71,8 +73,10 @@ const plain = (label: string) => label.replace(/ \(.*\)/, '')
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 
 export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
-  const [mode, setMode] = useState<Mode>('scales')
-  const [instrumentId, setInstrumentId] = useState(GUITARS[0]!.id)
+  const [mode, setMode] = useStored<Mode>('mode', 'scales', (v) => MODES.includes(v))
+  const [instrumentId, setInstrumentId] = useStored('instrument', GUITARS[0]!.id, (v) =>
+    CHOICES.some((i) => i.id === v),
+  )
   const instrument = CHOICES.find((i) => i.id === instrumentId)!
   const keys = instrument.tunings.length === 0
   // A keyboard has no strings; the guitar maths below keeps a standard neck so hooks stay valid.
@@ -82,36 +86,47 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
     () => groupTunings(presets, /bass/i.test(instrument.label) ? 'Bass' : 'Guitar'),
     [presets, instrument.label],
   )
-  const [tuningKey, setTuningKey] = useState('')
+  const [tuningKey, setTuningKey] = useStored('tuning', '')
   // Presets are keyed by name: two can share notes (Standard and Nashville).
   const tunings = presets.find((p) => p.name === tuningKey)?.tunings ?? baseTunings
   const defaultPreset =
     presets.find((p) => p.tunings.join() === baseTunings.join())?.name ?? presets[0]?.name ?? ''
-  const [capo, setCapo] = useState(0)
-  const [root, setRoot] = useState('A')
-  const [labels, setLabels] = useState<Labels>('degrees')
+  const [capo, setCapo] = useStored('capo', 0)
+  const [root, setRoot] = useStored('root', 'A', (v) =>
+    (ROOT_NAMES as readonly string[]).includes(v),
+  )
+  const [labels, setLabels] = useStored<Labels>('labels', 'degrees')
   // Scales
-  const [scaleId, setScaleId] = useState('minor-pentatonic')
+  const [scaleId, setScaleId] = useStored('scale', 'minor-pentatonic', (v) => !!scaleById(v))
   const [position, setPosition] = useState(0) // 0 = all notes, n = box n
-  const [rhythm, setRhythm] = useState<Rhythm>(8)
-  const [direction, setDirection] = useState<Direction>('updown')
-  const [pattern, setPattern] = useState<Pattern>('straight')
-  const [octaves, setOctaves] = useState(1)
+  const [rhythm, setRhythm] = useStored<Rhythm>('rhythm', 8)
+  const [direction, setDirection] = useStored<Direction>('direction', 'updown')
+  const [pattern, setPattern] = useStored<Pattern>('pattern', 'straight', (v) =>
+    PATTERNS.some((x) => x.id === v),
+  )
+  const [octaves, setOctaves] = useStored('octaves', 1)
   // Chords
-  const [quality, setQuality] = useState('m7')
+  const [quality, setQuality] = useStored('quality', 'm7', (v) => QUALITIES.some((q) => q.id === v))
   const [voicingKey, setVoicingKey] = useState('')
-  const [inversion, setInversion] = useState(0)
-  const [style, setStyle] = useState<Strum>('strum')
-  const [tempo, setTempo] = useState(90)
+  const [inversion, setInversion] = useStored('inversion', 0)
+  const [style, setStyle] = useStored<Strum>('strum', 'strum')
+  const [tempo, setTempo] = useStored('tempo', 90)
   // Progressions
-  const [chart, setChart] = useState('Am7 | D7 | Gmaj7 | Cmaj7 | F#m7b5 | B7 | Em7 | Em7')
-  const [backStyle, setBackStyle] = useState<StyleId>('swing')
-  const [comp, setComp] = useState<CompInstrument>('piano')
-  const [choruses, setChoruses] = useState(4)
-  const [backTempo, setBackTempo] = useState(STYLES.find((s) => s.id === 'swing')!.tempo)
+  const [chart, setChart] = useStored('chart', 'Am7 | D7 | Gmaj7 | Cmaj7 | F#m7b5 | B7 | Em7 | Em7')
+  const [backStyle, setBackStyle] = useStored<StyleId>('backStyle', 'swing', (v) =>
+    STYLES.some((x) => x.id === v),
+  )
+  const [comp, setComp] = useStored<CompInstrument>('comp', 'piano', (v) =>
+    COMP_INSTRUMENTS.some((x) => x.id === v),
+  )
+  const [choruses, setChoruses] = useStored('choruses', 4)
+  const [backTempo, setBackTempo] = useStored(
+    'backTempo',
+    STYLES.find((s) => s.id === 'swing')!.tempo,
+  )
   // Sheet
-  const [familyId, setFamilyId] = useState('sevenths')
-  const [sheetLayout, setSheetLayout] = useState<'family' | 'keys'>('family')
+  const [familyId, setFamilyId] = useStored('family', 'sevenths', (v) => !!familyById(v))
+  const [sheetLayout, setSheetLayout] = useStored<'family' | 'keys'>('sheetLayout', 'family')
   const [sheetMember, setSheetMember] = useState('')
   const sheetFrame = useRef<HTMLIFrameElement>(null)
 
@@ -1020,7 +1035,7 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
                 highlight={highlight}
                 playingNotes={litPositions}
                 onFret={hearFret}
-                large
+                fit
               />
             </div>
           )}

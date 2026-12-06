@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { ButtonGroup, Drawer, HardwareButton, PlusIcon, Select, Stepper } from '@openaxe/ui'
 
 import { AUDIO_ACCEPT, formatTime } from './decode'
@@ -86,7 +86,6 @@ export function MediaCenter({ active: viewActive = true }: MediaCenterProps = {}
     // One shared transport: never leave audio playing under the wrong view.
     if (s.playing) void s.pause()
     if (activeId) lastItems.current[subview] = activeId
-    saveSubview(next)
     setSubviewState(next)
     setSetsOpen(false)
     const resume = next === 'theory' ? undefined : lastItems.current[next]
@@ -95,11 +94,10 @@ export function MediaCenter({ active: viewActive = true }: MediaCenterProps = {}
   }
   // An item opened from elsewhere (a set, the dock) follows its own sub-view.
   if (active && subview !== 'theory' && kindForSubview(subview) !== active.kind) {
-    const follow = subviewForKind(active.kind)
-    saveSubview(follow)
-    setSubviewState(follow)
+    setSubviewState(subviewForKind(active.kind))
     setSetsOpen(false)
   }
+  useEffect(() => saveSubview(subview), [subview])
   const isNarrow = useNarrowViewport('(max-width: 920px)')
   const isMobile = useIsMobile()
   const focusMode = active !== null
@@ -315,8 +313,14 @@ export function MediaCenter({ active: viewActive = true }: MediaCenterProps = {}
                 key={item.id}
                 item={item}
                 active={item.id === activeId}
-                onOpened={() => {
-                  if (subview === 'theory') setSubview('tabs')
+                onOpen={() => {
+                  if (subview === 'theory') {
+                    // Switching resumes the sub-view's last item: make it this one,
+                    // or the resume races the click and opens the previous song.
+                    const target = subviewForKind(item.kind)
+                    lastItems.current[target] = item.id
+                    setSubview(target)
+                  } else void useMediaStore.getState().open(item.id)
                   if (isNarrow) setLibraryOpen(false)
                 }}
               />
@@ -329,7 +333,7 @@ export function MediaCenter({ active: viewActive = true }: MediaCenterProps = {}
 
   return (
     <div
-      className={`${styles.shell} ${styles.center} ${focusMode ? styles.centerScore : ''} ${showLibrary && !libraryAsDrawer ? '' : styles.centerNoLib} ${dragOver ? styles.dragOver : ''}`}
+      className={`${styles.shell} ${styles.center} ${focusMode ? styles.centerScore : ''} ${showLibrary && !libraryAsDrawer ? '' : styles.centerNoLib} ${dragOver ? styles.dragOver : ''} ${subview === 'theory' ? styles.centerTheory : ''}`}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes('Files')) {
           e.preventDefault()
@@ -422,11 +426,11 @@ export function MediaCenter({ active: viewActive = true }: MediaCenterProps = {}
 function LibraryRow({
   item,
   active,
-  onOpened,
+  onOpen,
 }: {
   item: MediaItem
   active: boolean
-  onOpened?: (() => void) | undefined
+  onOpen: () => void
 }) {
   const [editing, setEditing] = useState(false)
   const [details, setDetails] = useState(false)
@@ -453,8 +457,7 @@ function LibraryRow({
           type="button"
           className={styles.itemMain}
           onClick={() => {
-            void s.open(item.id)
-            onOpened?.()
+            onOpen()
           }}
           onDoubleClick={() => setEditing(true)}
           title={item.fileName}
