@@ -152,3 +152,15 @@ describe('voicing generator', () => {
     expect(voicings(STANDARD, 7, '13').length).toBeGreaterThan(0)
   })
 })
+
+describe('scale catalog', () => {
+  it('every scale spells distinct pitch classes in every key', async () => {
+    const { SCALES, scaleNotes } = await import('./scales')
+    const { ROOT_NAMES } = await import('./pitch')
+    for (const s of SCALES)
+      for (const r of ROOT_NAMES) {
+        const notes = scaleNotes(r, s)
+        expect(new Set(notes.map((n) => n.pc)).size, `${r} ${s.id}`).toBe(s.degrees.length)
+      }
+  })
+})

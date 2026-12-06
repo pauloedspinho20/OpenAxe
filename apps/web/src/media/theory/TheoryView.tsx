@@ -43,7 +43,7 @@ import {
 import { allNotes, pitchSet, positionBoxes } from './neck'
 import { PianoKeys } from './PianoKeys'
 import { parseRoot, pc, ROOT_NAMES } from './pitch'
-import { formulaSteps, scaleById, scaleNotes, SCALES } from './scales'
+import { formulaSteps, scaleById, scaleNotes, SCALES_BY_GROUP } from './scales'
 import {
   buildSheet,
   familyById,
@@ -53,6 +53,7 @@ import {
   sheetHtml,
 } from './sheet'
 import styles from './TheoryView.module.css'
+import { groupTunings } from './tunings'
 import { useAudition, type LitStep } from './useAudition'
 
 type Mode = 'scales' | 'chords' | 'progressions' | 'sheet'
@@ -77,8 +78,15 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
   // A keyboard has no strings; the guitar maths below keeps a standard neck so hooks stay valid.
   const baseTunings = keys ? GUITARS[0]!.tunings : instrument.tunings
   const presets = useMemo(() => tuningPresets(baseTunings.length), [baseTunings])
+  const tuningGroups = useMemo(
+    () => groupTunings(presets, /bass/i.test(instrument.label) ? 'Bass' : 'Guitar'),
+    [presets, instrument.label],
+  )
   const [tuningKey, setTuningKey] = useState('')
-  const tunings = presets.find((p) => tuningLabel(p.tunings) === tuningKey)?.tunings ?? baseTunings
+  // Presets are keyed by name: two can share notes (Standard and Nashville).
+  const tunings = presets.find((p) => p.name === tuningKey)?.tunings ?? baseTunings
+  const defaultPreset =
+    presets.find((p) => p.tunings.join() === baseTunings.join())?.name ?? presets[0]?.name ?? ''
   const [capo, setCapo] = useState(0)
   const [root, setRoot] = useState('A')
   const [labels, setLabels] = useState<Labels>('degrees')
@@ -330,7 +338,8 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
   const plan = (() => {
     const bits: string[] = [`${mode === 'progressions' ? backTempo : tempo}bpm`]
     if (!keys && capo > 0) bits.push(`capo ${capo}`)
-    if (!keys && tuningKey) bits.push(tuningKey.replace(/\s+/g, ''))
+    if (!keys && tuningKey && tuningKey !== defaultPreset)
+      bits.push(tuningKey.replace(/^(Guitar|Bass) | Tuning$/g, '').replace(/\s+/g, ''))
     let title = ''
     if (mode === 'scales') {
       if (!keys && !(chosenBox ?? boxes[0])) return null
@@ -454,7 +463,7 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
     <HardwareButton
       size="small"
       label={playing ? 'Stop' : mode === 'progressions' ? 'Preview chords' : 'Play'}
-      aria-pressed={playing}
+      active={playing}
       disabled={!canPlay}
       title={
         mode === 'progressions'
@@ -496,20 +505,26 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
               ]}
             />
             {!(mode === 'sheet' && sheetLayout === 'keys') && (
-              <Select
-                value={root}
-                onChange={(e) => {
-                  setRoot(e.target.value)
-                  setVoicingKey('')
-                }}
+              <div
+                className={styles.roots}
+                role="group"
                 aria-label={mode === 'progressions' ? 'Key' : 'Root note'}
               >
                 {ROOT_NAMES.map((r) => (
-                  <option key={r} value={r}>
-                    {mode === 'progressions' ? `Key of ${r}` : r}
-                  </option>
+                  <HardwareButton
+                    key={r}
+                    size="small"
+                    label={r}
+                    active={r === root}
+                    title={mode === 'progressions' ? `Key of ${r}` : `Root ${r}`}
+                    onClick={() => {
+                      stop()
+                      setRoot(r)
+                      setVoicingKey('')
+                    }}
+                  />
                 ))}
-              </Select>
+              </div>
             )}
             {mode === 'scales' && (
               <Select
@@ -520,10 +535,14 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
                 }}
                 aria-label="Scale"
               >
-                {SCALES.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.label}
-                  </option>
+                {SCALES_BY_GROUP.map((g) => (
+                  <optgroup key={g.id} label={g.label}>
+                    {g.scales.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.label}
+                      </option>
+                    ))}
+                  </optgroup>
                 ))}
               </Select>
             )}
@@ -559,10 +578,14 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
                   onChange={(e) => setFamilyId(e.target.value)}
                   aria-label="Family"
                 >
-                  {SHEET_FAMILIES.map((f) => (
-                    <option key={f.id} value={f.id}>
-                      {f.label}
-                    </option>
+                  {(['chords', 'scales'] as const).map((kind) => (
+                    <optgroup key={kind} label={kind === 'chords' ? 'Chords' : 'Scales'}>
+                      {SHEET_FAMILIES.filter((f) => f.kind === kind).map((f) => (
+                        <option key={f.id} value={f.id}>
+                          {f.label.replace(/^\w+: /, '').replace(/^./, (c) => c.toUpperCase())}
+                        </option>
+                      ))}
+                    </optgroup>
                   ))}
                 </Select>
                 {sheetLayout === 'keys' && (
@@ -631,7 +654,7 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
                 {!keys && (
                   <>
                     <Select
-                      value={tuningKey || tuningLabel(baseTunings)}
+                      value={tuningKey || defaultPreset}
                       onChange={(e) => {
                         setTuningKey(e.target.value)
                         setPosition(0)
@@ -639,10 +662,14 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
                       }}
                       aria-label="Tuning"
                     >
-                      {presets.map((p) => (
-                        <option key={p.name + p.tunings.join()} value={tuningLabel(p.tunings)}>
-                          {p.name} ({tuningLabel(p.tunings)})
-                        </option>
+                      {tuningGroups.map((g) => (
+                        <optgroup key={g.label} label={g.label}>
+                          {g.options.map((o) => (
+                            <option key={o.preset.name} value={o.preset.name}>
+                              {o.label} ({tuningLabel(o.preset.tunings)})
+                            </option>
+                          ))}
+                        </optgroup>
                       ))}
                     </Select>
                     <Stepper
@@ -985,15 +1012,17 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
           )}
 
           {(mode === 'scales' || mode === 'chords') && !keys && (
-            <FretNeck
-              tunings={sounding}
-              capo={0}
-              frets={FRETS}
-              highlight={highlight}
-              playingNotes={litPositions}
-              onFret={hearFret}
-              large
-            />
+            <div className={styles.neckFrame}>
+              <FretNeck
+                tunings={sounding}
+                capo={0}
+                frets={FRETS}
+                highlight={highlight}
+                playingNotes={litPositions}
+                onFret={hearFret}
+                large
+              />
+            </div>
           )}
 
           {(mode === 'scales' || mode === 'chords') && keys && (
@@ -1059,7 +1088,7 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
           {mode === 'chords' && fitScales.length > 0 && (
             <div className={styles.bar} role="group" aria-label="Scales that fit this chord">
               <span className={styles.dim}>Plays over</span>
-              {fitScales.map((s) => (
+              {fitScales.slice(0, 8).map((s) => (
                 <HardwareButton
                   key={s.id}
                   size="small"

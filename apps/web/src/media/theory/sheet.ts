@@ -9,7 +9,7 @@ import { QUALITIES, voicings } from '../tabs/chords'
 import { openPitches } from '../tabs/fretboard'
 import { chordToneLabels, chordToneNames } from './chordTones'
 import { parseRoot, pc, ROOT_NAMES } from './pitch'
-import { formulaSteps, scaleById, scaleNotes, SCALES } from './scales'
+import { formulaSteps, scaleById, scaleNotes, SCALES, SCALES_BY_GROUP } from './scales'
 
 export interface SheetFamily {
   id: string
@@ -45,18 +45,12 @@ export const SHEET_FAMILIES: readonly SheetFamily[] = [
     members: ['7♭9', '7♯9', '7♭5', '7♯5'],
   },
   { id: 'all-chords', kind: 'chords', label: 'Chords: all', members: QUALITIES.map((q) => q.id) },
-  {
-    id: 'modes',
+  ...SCALES_BY_GROUP.map((g): SheetFamily => ({
+    id: g.id,
     kind: 'scales',
-    label: 'Scales: the seven modes',
-    members: ['major', 'dorian', 'phrygian', 'lydian', 'mixolydian', 'minor', 'locrian'],
-  },
-  {
-    id: 'pentatonic',
-    kind: 'scales',
-    label: 'Scales: pentatonic and blues',
-    members: ['major-pentatonic', 'minor-pentatonic', 'blues'],
-  },
+    label: `Scales: ${g.label.toLowerCase()}`,
+    members: g.scales.map((x) => x.id),
+  })),
   {
     id: 'minors',
     kind: 'scales',
@@ -68,12 +62,6 @@ export const SHEET_FAMILIES: readonly SheetFamily[] = [
     kind: 'scales',
     label: 'Scales: all scales',
     members: SCALES.map((x) => x.id),
-  },
-  {
-    id: 'symmetric',
-    kind: 'scales',
-    label: 'Scales: symmetric',
-    members: ['whole-tone', 'dim-wh', 'dim-hw'],
   },
 ]
 

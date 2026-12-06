@@ -126,6 +126,7 @@
   }
 
   .controlCol > :first-child,
+  .controlCol > .roots,
   .controlCol > [role='alert'],
   .controlCol > :last-child:nth-child(odd) {
     grid-column: 1 / -1;
@@ -247,4 +248,21 @@
   max-width: 100%;
   overflow-x: auto;
   scrollbar-width: thin;
+}
+
+.roots {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.roots > * {
+  min-width: 0;
+  padding-inline: 0;
+}
+
+/* Keep the neck close to a real guitar's proportions on wide screens. */
+.neckFrame {
+  width: 100%;
+  max-width: 1240px;
 }

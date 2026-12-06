@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
 import { TheoryView } from './TheoryView'
@@ -44,7 +44,7 @@ describe('TheoryView sheet mode (issue #519)', () => {
     expect(screen.getByRole('button', { name: 'Print' })).toBeEnabled()
     expect(screen.getByRole('button', { name: 'Download' })).toBeEnabled()
     fireEvent.click(screen.getByRole('combobox', { name: 'Family' }))
-    fireEvent.click(screen.getByRole('option', { name: /seven modes/ }))
+    fireEvent.click(screen.getByRole('option', { name: 'Major modes' }))
     expect(frame.getAttribute('srcdoc')).toContain('Dorian')
   })
 })
@@ -94,7 +94,7 @@ describe('TheoryView study tools (issue #519)', () => {
     const doc = frame.getAttribute('srcdoc') ?? ''
     expect(doc.match(/class="cell"/g)).toHaveLength(12)
     expect(doc).toContain('in all 12 keys')
-    expect(screen.queryByRole('combobox', { name: 'Root note' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Root note' })).not.toBeInTheDocument()
   })
 
   it('offers inversions for a keyboard chord and names the bass', () => {
@@ -105,5 +105,28 @@ describe('TheoryView study tools (issue #519)', () => {
     fireEvent.click(screen.getByRole('combobox', { name: 'Inversion' }))
     fireEvent.click(screen.getByRole('option', { name: '1st inversion' }))
     expect(screen.getByText(/C in the bass/)).toBeInTheDocument()
+  })
+})
+
+describe('TheoryView pickers (issue #519)', () => {
+  it('picks the root with toggle buttons', () => {
+    render(<TheoryView onStudy={() => {}} />)
+    const roots = screen.getByRole('group', { name: 'Root note' })
+    expect(within(roots).getAllByRole('button')).toHaveLength(12)
+    fireEvent.click(within(roots).getByRole('button', { name: 'E♭' }))
+    expect(within(roots).getByRole('button', { name: 'E♭' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    expect(screen.getByText('E♭ Minor pentatonic')).toBeInTheDocument()
+  })
+
+  it('lists scales and tunings in groups', () => {
+    render(<TheoryView onStudy={() => {}} />)
+    fireEvent.click(screen.getByRole('combobox', { name: 'Scale' }))
+    expect(screen.getByRole('group', { name: 'Modes of melodic minor' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('option', { name: 'Phrygian dominant' }))
+    fireEvent.click(screen.getByRole('combobox', { name: 'Tuning' }))
+    expect(screen.getByRole('group', { name: 'Guitar · open' })).toBeInTheDocument()
   })
 })
