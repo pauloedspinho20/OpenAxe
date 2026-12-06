@@ -2201,3 +2201,80 @@ fieldset.printGrid {
   min-width: 120px;
   accent-color: var(--accent);
 }
+
+/* Read-only scale / chord marks on the neck (issue #519). */
+.fretDot.fretDotScale,
+.fretDot.fretDotRoot {
+  min-width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  pointer-events: none;
+}
+
+.fretDot.fretDotScale {
+  background: var(--accent-dim);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.fretDot.fretDotRoot {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.chordCard[aria-pressed='true'] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+/* Roomy fretboard for the THEORY view on desktop (issue #519). */
+.neckLarge .fret {
+  height: 38px;
+}
+
+.neckLarge .fret .fretDot.fretDotScale,
+.neckLarge .fret .fretDot.fretDotRoot,
+.neckLarge .fret .fretDot {
+  min-width: 28px;
+  height: 28px;
+  font-size: 13px;
+}
+
+.neckLarge .fretNumber,
+.neckLarge .fretOpenName {
+  font-size: 12px;
+}
+
+/*
+ * Fit mode (THEORY): the neck shrinks to its container instead of scrolling,
+ * so every fret is always on screen. Sizes follow one fret column's width
+ * (--col), capped at the roomy "large" sizes.
+ */
+.neckFit {
+  container-type: inline-size;
+  overflow-x: visible;
+  --col: calc(100cqi / var(--neck-frets, 23));
+}
+
+.neckFit .neck {
+  min-width: 0;
+}
+
+.neckFit .fret {
+  height: clamp(20px, calc(var(--col) * 0.95), 38px);
+  border-right-width: clamp(1px, calc(var(--col) * 0.05), 2px);
+}
+
+.neckFit .fret .fretDot,
+.neckFit .fret .fretDot.fretDotScale,
+.neckFit .fret .fretDot.fretDotRoot {
+  min-width: clamp(12px, calc(var(--col) * 0.78), 28px);
+  height: clamp(12px, calc(var(--col) * 0.78), 28px);
+  padding: 0 1px;
+  border-radius: 999px;
+  font-size: clamp(7px, calc(var(--col) * 0.34), 13px);
+}
+
+.neckFit .fretNumber,
+.neckFit .fretOpenName {
+  font-size: clamp(8px, calc(var(--col) * 0.36), 12px);
+}

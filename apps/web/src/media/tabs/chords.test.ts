@@ -18,7 +18,10 @@ describe('chord library', () => {
     expect(standardShift(STD)).toBe(0)
     expect(standardShift(EB)).toBe(-1)
     expect(standardShift(DROP_D)).toBeNull()
-    expect(voicings(DROP_D, 0, '')).toEqual([])
+    // Non-standard tunings get generated shapes (issue #519), root lowest.
+    const drop = voicings(DROP_D, 0, '')
+    expect(drop.length).toBeGreaterThan(0)
+    for (const v of drop) expect(Math.min(...sound(DROP_D, v.frets)) % 12).toBe(0)
   })
 
   it('every voicing spells its chord, for every root and quality', () => {

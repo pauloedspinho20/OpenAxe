@@ -68,6 +68,27 @@
   }
 }
 
+/*
+ * THEORY on a phone: the library and the theory tools stack. Without its own
+ * row the library collapsed to zero height under the tall tools, so the
+ * generated exercises could not be tapped.
+ */
+@media (max-width: var(--mw-lg)) {
+  .centerTheory {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .centerTheory .sidebar {
+    flex: none;
+  }
+
+  .centerTheory .list {
+    flex: none;
+    min-height: 96px;
+    max-height: 30vh;
+  }
+}
+
 .sideActions {
   display: flex;
   flex-wrap: wrap;
@@ -1105,5 +1126,13 @@
 }
 
 .setBarSpacer {
+  flex: 1;
+}
+
+/* LEARN sub-view switcher, top of the library sidebar (issue #519). */
+.subviews {
+  display: flex;
+}
+.subviews > * {
   flex: 1;
 }

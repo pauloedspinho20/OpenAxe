@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { ButtonGroup, Drawer, HardwareButton, PlusIcon, Select, Stepper } from '@openaxe/ui'
 
 import { AUDIO_ACCEPT, formatTime } from './decode'
@@ -7,6 +7,15 @@ import { allTags, isImportable, matches, parseTags, sortItems, STATUSES } from '
 import styles from './MediaCenter.module.css'
 import { newMediaId, SCORE_EXTENSIONS, type LearnStatus, type MediaItem } from './mediaDb'
 import { useMediaStore } from './mediaStore'
+import {
+  kindForSubview,
+  LEARN_SUBVIEWS,
+  loadSubview,
+  saveSubview,
+  subviewForKind,
+  THEORY_TAG,
+  type LearnSubview,
+} from './learnSubviews'
 import { PACK_EXTENSION } from './practicePack'
 import { SetBar, SetListsPanel } from './SetListsPanel'
 import { PracticeControls, TransportButtons } from './TransportBar'
@@ -20,12 +29,11 @@ import { WorkspacePopover, useRovingToolbar } from './tabs/WorkspaceControls'
 import * as I from './tabs/tabIcons'
 import tabStyles from './tabs/TabWorkspace.module.css'
 import { Waveform } from './Waveform'
+import { TheoryView } from './theory/TheoryView'
 import { StarIcon, StarOutlineIcon } from '../../../../packages/ui/src/icons/GeneraIcons'
 
 // alphaTab is large; only load it when a score is opened.
 const TabWorkspace = lazy(() => import('./tabs/TabWorkspace'))
-
-type Filter = 'all' | 'audio' | 'score' | 'sets'
 
 interface MediaCenterProps {
   /** Whether the Media Center view is currently active in the shell. */
@@ -37,7 +45,10 @@ export function MediaCenter({ active: viewActive = true }: MediaCenterProps = {}
   const activeId = useMediaStore((s) => s.activeId)
   const error = useMediaStore((s) => s.error)
   const hasTransport = useMediaStore((s) => s.transport !== null)
-  const [filter, setFilter] = useState<Filter>('all')
+  const [subview, setSubviewState] = useState<LearnSubview>(loadSubview)
+  const [setsOpen, setSetsOpen] = useState(false)
+  // Last item opened in each sub-view, so switching back resumes it.
+  const lastItems = useRef<Partial<Record<LearnSubview, string>>>({})
   const [query, setQuery] = useState('')
   const [favorites, setFavorites] = useState(false)
   const [status, setStatus] = useState<LearnStatus | null>(null)
@@ -51,16 +62,42 @@ export function MediaCenter({ active: viewActive = true }: MediaCenterProps = {}
 
   const visible = useMemo(
     () =>
-      filter === 'sets'
+      setsOpen && subview !== 'theory'
         ? []
         : sortItems(
-            items.filter((i) => matches(i, { kind: filter, favorites, status, tag, query })),
+            items.filter((i) =>
+              matches(i, {
+                kind: kindForSubview(subview),
+                favorites,
+                status,
+                tag: subview === 'theory' ? THEORY_TAG : tag,
+                query,
+              }),
+            ),
           ),
-    [items, filter, query, favorites, status, tag],
+    [items, subview, setsOpen, query, favorites, status, tag],
   )
   const tags = useMemo(() => allTags(items), [items])
 
   const active = items.find((i) => i.id === activeId) ?? null
+  const setSubview = (next: LearnSubview) => {
+    if (next === subview) return
+    const s = useMediaStore.getState()
+    // One shared transport: never leave audio playing under the wrong view.
+    if (s.playing) void s.pause()
+    if (activeId) lastItems.current[subview] = activeId
+    setSubviewState(next)
+    setSetsOpen(false)
+    const resume = next === 'theory' ? undefined : lastItems.current[next]
+    if (resume && items.some((i) => i.id === resume)) void s.open(resume)
+    else if (activeId) void s.close()
+  }
+  // An item opened from elsewhere (a set, the dock) follows its own sub-view.
+  if (active && subview !== 'theory' && kindForSubview(subview) !== active.kind) {
+    setSubviewState(subviewForKind(active.kind))
+    setSetsOpen(false)
+  }
+  useEffect(() => saveSubview(subview), [subview])
   const isNarrow = useNarrowViewport('(max-width: 920px)')
   const isMobile = useIsMobile()
   const focusMode = active !== null
@@ -99,6 +136,16 @@ export function MediaCenter({ active: viewActive = true }: MediaCenterProps = {}
       className={libraryAsDrawer ? undefined : styles.sidebar}
       onClose={() => setLibraryOpen(false)}
     >
+      <div className={styles.subviews} data-tour="learn-subviews">
+        <ButtonGroup
+          mode="tablist"
+          label="Learn view"
+          stretch
+          value={subview}
+          onChange={setSubview}
+          items={[...LEARN_SUBVIEWS]}
+        />
+      </div>
       <div className={styles.sideActions} data-tour="media-import">
         <HardwareButton
           size="small"
@@ -166,16 +213,18 @@ export function MediaCenter({ active: viewActive = true }: MediaCenterProps = {}
         mode="tablist"
         label="Library filter"
         stretch
-        value={filter}
-        onChange={setFilter}
-        items={[
-          { value: 'all', label: 'All' },
-          { value: 'audio', label: 'Backing' },
-          { value: 'score', label: 'Tabs' },
-          { value: 'sets', label: 'Sets' },
-        ]}
+        value={setsOpen && subview !== 'theory' ? 'sets' : 'songs'}
+        onChange={(v) => setSetsOpen(v === 'sets')}
+        items={
+          subview === 'theory'
+            ? [{ value: 'songs', label: 'Generated' }]
+            : [
+                { value: 'songs', label: subview === 'player' ? 'Backing' : 'Tabs' },
+                { value: 'sets', label: 'Sets' },
+              ]
+        }
       />
-      {filter === 'sets' ? (
+      {setsOpen && subview !== 'theory' ? (
         <SetListsPanel />
       ) : (
         <>
@@ -264,7 +313,16 @@ export function MediaCenter({ active: viewActive = true }: MediaCenterProps = {}
                 key={item.id}
                 item={item}
                 active={item.id === activeId}
-                onOpened={isNarrow ? () => setLibraryOpen(false) : undefined}
+                onOpen={() => {
+                  if (subview === 'theory') {
+                    // Switching resumes the sub-view's last item: make it this one,
+                    // or the resume races the click and opens the previous song.
+                    const target = subviewForKind(item.kind)
+                    lastItems.current[target] = item.id
+                    setSubview(target)
+                  } else void useMediaStore.getState().open(item.id)
+                  if (isNarrow) setLibraryOpen(false)
+                }}
               />
             ))}
           </ul>
@@ -275,7 +333,7 @@ export function MediaCenter({ active: viewActive = true }: MediaCenterProps = {}
 
   return (
     <div
-      className={`${styles.shell} ${styles.center} ${focusMode ? styles.centerScore : ''} ${showLibrary && !libraryAsDrawer ? '' : styles.centerNoLib} ${dragOver ? styles.dragOver : ''}`}
+      className={`${styles.shell} ${styles.center} ${focusMode ? styles.centerScore : ''} ${showLibrary && !libraryAsDrawer ? '' : styles.centerNoLib} ${dragOver ? styles.dragOver : ''} ${subview === 'theory' ? styles.centerTheory : ''}`}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes('Files')) {
           e.preventDefault()
@@ -331,15 +389,25 @@ export function MediaCenter({ active: viewActive = true }: MediaCenterProps = {}
             }}
           />
         )}
-        {!active && !newOpen && <EmptyState onImport={() => fileRef.current?.click()} />}
-        {active?.kind === 'audio' && (
+        {subview === 'theory' && !newOpen && (
+          <TheoryView
+            onStudy={(id) => {
+              lastItems.current.tabs = id
+              setSubview('tabs')
+            }}
+          />
+        )}
+        {subview !== 'theory' && !active && !newOpen && (
+          <EmptyState onImport={() => fileRef.current?.click()} />
+        )}
+        {subview === 'player' && active?.kind === 'audio' && (
           <AudioView
             item={active}
             libraryOpen={libraryOpen}
             onToggleLibrary={() => setLibraryOpen((v) => !v)}
           />
         )}
-        {active?.kind === 'score' && (
+        {subview === 'tabs' && active?.kind === 'score' && (
           <Suspense fallback={<div className={styles.loading}>Loading tab editor…</div>}>
             <TabWorkspace
               key={active.id}
@@ -358,11 +426,11 @@ export function MediaCenter({ active: viewActive = true }: MediaCenterProps = {}
 function LibraryRow({
   item,
   active,
-  onOpened,
+  onOpen,
 }: {
   item: MediaItem
   active: boolean
-  onOpened?: (() => void) | undefined
+  onOpen: () => void
 }) {
   const [editing, setEditing] = useState(false)
   const [details, setDetails] = useState(false)
@@ -389,8 +457,7 @@ function LibraryRow({
           type="button"
           className={styles.itemMain}
           onClick={() => {
-            void s.open(item.id)
-            onOpened?.()
+            onOpen()
           }}
           onDoubleClick={() => setEditing(true)}
           title={item.fileName}

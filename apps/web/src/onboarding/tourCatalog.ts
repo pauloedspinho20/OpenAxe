@@ -399,6 +399,16 @@ function buildLearnSteps(): TourStepSpec[] {
       beforeEnter: (h) => h.ensureView('learn'),
     },
     {
+      element: T('learn-subviews'),
+      fallbackElement: T('media-stage'),
+      title: 'Tabs, Player & Theory',
+      description:
+        'Switch between your tabs, your backing-track player, and Theory: pick any scale, chord or progression, see it on the neck, and send it to Tabs as a song to practise.',
+      side: 'right',
+      waitForSelector: T('media-stage'),
+      beforeEnter: (h) => h.ensureView('learn'),
+    },
+    {
       element: T('media-import'),
       fallbackElement: T('media-stage'),
       title: 'Import Tracks & Tabs — or Write New',
@@ -413,7 +423,7 @@ function buildLearnSteps(): TourStepSpec[] {
       fallbackElement: T('media-stage'),
       title: 'Filter by Type, Status & Tags',
       description:
-        'Filter by Backing tracks, Tabs, or Setlists, and search by title, BPM, or musical key.',
+        'Filter by status or tag, switch to Setlists, and search by title, BPM, or musical key. The list follows the Tabs / Player sub-view.',
       side: 'right',
       waitForSelector: T('media-stage'),
       beforeEnter: (h) => h.ensureView('learn'),
