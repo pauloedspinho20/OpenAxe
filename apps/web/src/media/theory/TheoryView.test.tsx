@@ -205,3 +205,36 @@ describe('TheoryView arpeggios (issue #522)', () => {
     expect(screen.getByRole('button', { name: 'Play' })).toBeEnabled()
   })
 })
+
+describe('TheoryView scale finder (issue #522)', () => {
+  it('lists scales with the clicked notes and opens one', () => {
+    render(<TheoryView onStudy={() => {}} />)
+    for (const [s, f] of [
+      [5, 0],
+      [4, 2],
+      [3, 2],
+    ] as const)
+      fireEvent.click(screen.getByRole('gridcell', { name: new RegExp(`^String ${s} fret ${f} `) }))
+    const fits = screen.getByRole('group', { name: 'Scales with these notes' })
+    const first = within(fits).getAllByRole('button')[0]!
+    expect(first).toHaveTextContent(/^A /)
+    fireEvent.click(within(fits).getByRole('button', { name: 'A Major pentatonic' }))
+    expect(screen.getByRole('combobox', { name: 'Scale' })).toHaveTextContent('Major pentatonic')
+    expect(screen.getByRole('button', { name: 'A' })).toHaveAttribute('aria-pressed', 'true')
+  })
+})
+
+describe('TheoryView ear training (issue #522)', () => {
+  it('asks, takes an answer and keeps score', () => {
+    render(<TheoryView onStudy={() => {}} />)
+    fireEvent.click(screen.getByRole('radio', { name: 'Ear' }) as HTMLElement)
+    const ear = screen.getByRole('region', { name: 'Ear training' })
+    fireEvent.click(within(ear).getByRole('button', { name: 'Start' }))
+    const answers = within(ear).getByRole('group', { name: 'Answers' })
+    expect(within(answers).getAllByRole('button')).toHaveLength(12)
+    fireEvent.click(within(answers).getByRole('button', { name: 'P5' }))
+    expect(within(ear).getByRole('status')).toHaveTextContent(/Right|Not quite/)
+    expect(within(ear).getByLabelText('Score')).toHaveTextContent(/^[01] \/ 1$/)
+    expect(within(ear).getByRole('button', { name: 'Next' })).toBeInTheDocument()
+  })
+})

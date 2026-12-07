@@ -11,7 +11,7 @@ import {
 } from './harmony'
 import { allNotes, arpeggioPath, pitchSet, positionBoxes } from './neck'
 import { parseRoot } from './pitch'
-import { formulaSteps, scaleById, scaleNotes, SCALES } from './scales'
+import { formulaSteps, scaleById, scaleNotes, SCALES, scalesContaining } from './scales'
 
 const STANDARD = [64, 59, 55, 50, 45, 40]
 const names = (root: string, id: string) => scaleNotes(root, scaleById(id)!).map((n) => n.name)
@@ -204,5 +204,21 @@ describe('arpeggioPath (issue #522)', () => {
 
   it('is empty without chord tones', () => {
     expect(arpeggioPath(STANDARD, new Set(), 0)).toEqual([])
+  })
+})
+
+describe('scalesContaining (issue #522)', () => {
+  it('finds the scales that hold the notes, smallest and preferred root first', () => {
+    // A C E G: A minor pentatonic is the smallest fit rooted on A.
+    const hits = scalesContaining([9, 0, 4, 7], 9)
+    expect(hits[0]).toMatchObject({ root: 'A', scale: { id: 'minor-pentatonic' } })
+    for (const h of hits) {
+      const has = new Set(scaleNotes(h.root, h.scale).map((n) => n.pc))
+      for (const p of [9, 0, 4, 7]) expect(has.has(p)).toBe(true)
+    }
+  })
+
+  it('needs at least two distinct notes', () => {
+    expect(scalesContaining([0, 12])).toEqual([])
   })
 })

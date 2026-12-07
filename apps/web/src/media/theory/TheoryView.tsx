@@ -44,7 +44,7 @@ import {
 import { allNotes, arpeggioPath, pitchSet, positionBoxes } from './neck'
 import { PianoKeys } from './PianoKeys'
 import { parseRoot, pc, ROOT_NAMES } from './pitch'
-import { formulaSteps, scaleById, scaleNotes, SCALES_BY_GROUP } from './scales'
+import { formulaSteps, scaleById, scaleNotes, SCALES_BY_GROUP, scalesContaining } from './scales'
 import {
   buildSheet,
   familyById,
@@ -58,9 +58,10 @@ import { groupTunings } from './tunings'
 import { useAudition, type LitStep } from './useAudition'
 import { theoryLink } from './shareLink'
 import { useStored } from './useStored'
+import { EarTrainer } from './EarTrainer'
 
-type Mode = 'scales' | 'chords' | 'progressions' | 'sheet'
-const MODES: readonly Mode[] = ['scales', 'chords', 'progressions', 'sheet']
+type Mode = 'scales' | 'chords' | 'progressions' | 'sheet' | 'ear'
+const MODES: readonly Mode[] = ['scales', 'chords', 'progressions', 'sheet', 'ear']
 type Labels = 'degrees' | 'notes'
 
 const GUITARS = INSTRUMENTS.filter((i) => i.tunings.length > 0)
@@ -290,6 +291,10 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
     ? picked.filter((id) => /^\d+$/.test(id)).map(Number)
     : pickedPositions.map((p) => open[p.string]! + p.fret)
   const pickedName = nameChord(pickedPitches)
+  const pickedScales =
+    pickedPitches.length > 1
+      ? scalesContaining(pickedPitches, pc(pickedPitches[0]!)).slice(0, 6)
+      : []
   const pickedNotes = [...pickedPitches]
     .sort((a, b) => a - b)
     .map((m) => ROOT_NAMES[pc(m)])
@@ -559,23 +564,40 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
     />
   )
 
+  const modeTabs = (
+    <ButtonGroup
+      mode="radiogroup"
+      label="Theory mode"
+      value={mode}
+      onChange={switchMode}
+      items={[
+        { value: 'scales', label: 'Scales' },
+        { value: 'chords', label: 'Chords' },
+        { value: 'progressions', label: 'Progressions' },
+        { value: 'sheet', label: 'Sheet' },
+        { value: 'ear', label: 'Ear' },
+      ]}
+    />
+  )
+
+  if (mode === 'ear')
+    return (
+      <div className={styles.theory} data-tour="theory-view">
+        <div className={styles.layout}>
+          <aside className={styles.controls} aria-label="Theory controls">
+            <div className={styles.controlCol}>{modeTabs}</div>
+          </aside>
+          <EarTrainer />
+        </div>
+      </div>
+    )
+
   return (
     <div className={styles.theory} data-tour="theory-view">
       <div className={styles.layout}>
         <aside className={styles.controls} aria-label="Theory controls">
           <div className={styles.controlCol}>
-            <ButtonGroup
-              mode="radiogroup"
-              label="Theory mode"
-              value={mode}
-              onChange={switchMode}
-              items={[
-                { value: 'scales', label: 'Scales' },
-                { value: 'chords', label: 'Chords' },
-                { value: 'progressions', label: 'Progressions' },
-                { value: 'sheet', label: 'Sheet' },
-              ]}
-            />
+            {modeTabs}
             {!(mode === 'sheet' && sheetLayout === 'keys') && (
               <div
                 className={styles.roots}
@@ -1191,6 +1213,25 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
                     }
                   />
                   <HardwareButton size="small" label="Clear" onClick={() => setPicked([])} />
+                  {pickedScales.length > 0 && (
+                    <div className={styles.fits} role="group" aria-label="Scales with these notes">
+                      <span className={styles.hint}>In:</span>
+                      {pickedScales.map(({ root: r, scale: sc }) => (
+                        <HardwareButton
+                          key={`${r} ${sc.id}`}
+                          size="small"
+                          label={`${r} ${plain(sc.label)}`}
+                          title={`Show ${r} ${sc.label}`}
+                          onClick={() => {
+                            setRoot(r)
+                            setScaleId(sc.id)
+                            setPosition(0)
+                            if (mode !== 'scales') switchMode('scales')
+                          }}
+                        />
+                      ))}
+                    </div>
+                  )}
                 </>
               )}
             </div>
