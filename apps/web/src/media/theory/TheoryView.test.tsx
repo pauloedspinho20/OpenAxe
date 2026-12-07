@@ -223,3 +223,18 @@ describe('TheoryView scale finder (issue #522)', () => {
     expect(screen.getByRole('button', { name: 'A' })).toHaveAttribute('aria-pressed', 'true')
   })
 })
+
+describe('TheoryView ear training (issue #522)', () => {
+  it('asks, takes an answer and keeps score', () => {
+    render(<TheoryView onStudy={() => {}} />)
+    fireEvent.click(screen.getByRole('radio', { name: 'Ear' }) as HTMLElement)
+    const ear = screen.getByRole('region', { name: 'Ear training' })
+    fireEvent.click(within(ear).getByRole('button', { name: 'Start' }))
+    const answers = within(ear).getByRole('group', { name: 'Answers' })
+    expect(within(answers).getAllByRole('button')).toHaveLength(12)
+    fireEvent.click(within(answers).getByRole('button', { name: 'P5' }))
+    expect(within(ear).getByRole('status')).toHaveTextContent(/Right|Not quite/)
+    expect(within(ear).getByLabelText('Score')).toHaveTextContent(/^[01] \/ 1$/)
+    expect(within(ear).getByRole('button', { name: 'Next' })).toBeInTheDocument()
+  })
+})

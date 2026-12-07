@@ -58,9 +58,10 @@ import { groupTunings } from './tunings'
 import { useAudition, type LitStep } from './useAudition'
 import { theoryLink } from './shareLink'
 import { useStored } from './useStored'
+import { EarTrainer } from './EarTrainer'
 
-type Mode = 'scales' | 'chords' | 'progressions' | 'sheet'
-const MODES: readonly Mode[] = ['scales', 'chords', 'progressions', 'sheet']
+type Mode = 'scales' | 'chords' | 'progressions' | 'sheet' | 'ear'
+const MODES: readonly Mode[] = ['scales', 'chords', 'progressions', 'sheet', 'ear']
 type Labels = 'degrees' | 'notes'
 
 const GUITARS = INSTRUMENTS.filter((i) => i.tunings.length > 0)
@@ -563,23 +564,40 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
     />
   )
 
+  const modeTabs = (
+    <ButtonGroup
+      mode="radiogroup"
+      label="Theory mode"
+      value={mode}
+      onChange={switchMode}
+      items={[
+        { value: 'scales', label: 'Scales' },
+        { value: 'chords', label: 'Chords' },
+        { value: 'progressions', label: 'Progressions' },
+        { value: 'sheet', label: 'Sheet' },
+        { value: 'ear', label: 'Ear' },
+      ]}
+    />
+  )
+
+  if (mode === 'ear')
+    return (
+      <div className={styles.theory} data-tour="theory-view">
+        <div className={styles.layout}>
+          <aside className={styles.controls} aria-label="Theory controls">
+            <div className={styles.controlCol}>{modeTabs}</div>
+          </aside>
+          <EarTrainer />
+        </div>
+      </div>
+    )
+
   return (
     <div className={styles.theory} data-tour="theory-view">
       <div className={styles.layout}>
         <aside className={styles.controls} aria-label="Theory controls">
           <div className={styles.controlCol}>
-            <ButtonGroup
-              mode="radiogroup"
-              label="Theory mode"
-              value={mode}
-              onChange={switchMode}
-              items={[
-                { value: 'scales', label: 'Scales' },
-                { value: 'chords', label: 'Chords' },
-                { value: 'progressions', label: 'Progressions' },
-                { value: 'sheet', label: 'Sheet' },
-              ]}
-            />
+            {modeTabs}
             {!(mode === 'sheet' && sheetLayout === 'keys') && (
               <div
                 className={styles.roots}
