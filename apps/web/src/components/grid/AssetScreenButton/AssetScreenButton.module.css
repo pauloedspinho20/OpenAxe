@@ -42,8 +42,8 @@
 }
 
 .localFileBtn:hover {
-  color: var(--accent);
-  border-color: var(--accent);
+  color: var(--ink-1);
+  border-color: var(--btn-hover-border);
 }
 
 .screenImage {
@@ -54,7 +54,7 @@
   height: 100%;
   object-fit: cover;
   border-radius: var(--r-md);
-  border: 2px solid var(--accent);
+  border: 2px solid var(--seam-strong);
   background: var(--panel);
 }
 

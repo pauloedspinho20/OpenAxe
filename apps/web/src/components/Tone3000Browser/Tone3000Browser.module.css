@@ -30,7 +30,7 @@
   width: 32px;
   height: 32px;
   border: 3px solid var(--seam-strong);
-  border-top-color: var(--accent);
+  border-top-color: var(--ink-1);
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
 }
@@ -95,7 +95,7 @@
   align-items: flex-start;
   gap: var(--sp-3);
   padding: var(--sp-3);
-  border: 1px dashed var(--accent);
+  border: 1px dashed var(--seam-strong);
   border-radius: var(--r-md);
 }
 
@@ -223,8 +223,8 @@
   position: absolute;
   top: var(--sp-2);
   right: var(--sp-2);
-  color: var(--accent-ink);
-  background-color: var(--accent);
+  color: var(--state-on-ink);
+  background-color: var(--state-on);
   border-radius: var(--r-sm);
   padding: 2px 6px;
   box-shadow: var(--shadow-control);
@@ -264,7 +264,7 @@
 
 .iconBtn:hover {
   color: var(--ink-1);
-  border-color: var(--accent);
+  border-color: var(--btn-hover-border);
 }
 
 .libraryRow {

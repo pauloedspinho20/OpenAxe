@@ -228,8 +228,8 @@
 }
 
 .variantSelected {
-  border-color: var(--accent);
-  background: var(--accent-dim);
+  border-color: var(--state-selected-border);
+  background: var(--state-selected);
 }
 
 .variantActions {

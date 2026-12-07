@@ -507,6 +507,7 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
       size="small"
       label={playing ? 'Stop' : mode === 'progressions' ? 'Preview chords' : 'Play'}
       active={playing}
+      tone="on"
       disabled={!canPlay}
       title={
         mode === 'progressions'

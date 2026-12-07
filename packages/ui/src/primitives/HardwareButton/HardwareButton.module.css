@@ -66,11 +66,19 @@
   .button:not([data-disabled='true']):hover {
     color: var(--ink-1);
     border-color: var(--btn-hover-border);
+    background: var(--state-hover);
   }
 
   .accent:not([data-disabled='true']):hover {
-    color: var(--led-hot);
-    border-color: var(--led-hot);
+    color: var(--accent);
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 24%, transparent);
+  }
+
+  .danger:not([data-disabled='true']):hover {
+    color: var(--state-danger);
+    border-color: var(--state-danger);
+    background: var(--danger-bg-dim);
   }
 
   .default.active:not([data-disabled='true']):hover,
@@ -78,8 +86,19 @@
   .default[aria-checked='true']:not([data-disabled='true']):hover,
   .default[aria-selected='true']:not([data-disabled='true']):hover,
   .default[aria-current='page']:not([data-disabled='true']):hover {
-    color: var(--led-hot);
-    border-color: var(--led-hot);
+    color: var(--ink-1);
+    border-color: var(--state-selected-border);
+    background: var(--state-selected);
+  }
+
+  .default[data-tone='on'].active:not([data-disabled='true']):hover,
+  .default[data-tone='on'][aria-pressed='true']:not([data-disabled='true']):hover,
+  .default[data-tone='on'][aria-checked='true']:not([data-disabled='true']):hover,
+  .default[data-tone='on'][aria-selected='true']:not([data-disabled='true']):hover,
+  .default[data-tone='on'][aria-current='page']:not([data-disabled='true']):hover {
+    color: var(--accent);
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 24%, transparent);
   }
 }
 
@@ -113,6 +132,19 @@
 .default[aria-checked='true'],
 .default[aria-selected='true'],
 .default[aria-current='page'] {
+  color: var(--ink-1);
+  border-color: var(--state-selected-border);
+  background: var(--state-selected);
+  box-shadow:
+    var(--shadow-control),
+    inset 0 1px 1px var(--btn-active-highlight);
+}
+
+.default[data-tone='on'].active,
+.default[data-tone='on'][aria-pressed='true'],
+.default[data-tone='on'][aria-checked='true'],
+.default[data-tone='on'][aria-selected='true'],
+.default[data-tone='on'][aria-current='page'] {
   color: var(--accent);
   border-color: var(--accent);
   background: var(--accent-dim);
@@ -126,8 +158,8 @@
 .danger[aria-checked='true'],
 .danger[aria-selected='true'],
 .danger[aria-current='page'] {
-  color: var(--led-hot);
-  border-color: var(--led-hot);
+  color: var(--state-danger);
+  border-color: var(--state-danger);
   background: var(--danger-bg-dim);
   box-shadow:
     0 0 8px var(--danger-glow-dim),
@@ -166,21 +198,31 @@
   justify-content: center;
   padding: 1px 4px;
   border-radius: 999px;
-  background: var(--accent);
-  color: var(--accent-ink);
+  background: var(--seam-strong);
+  color: var(--ink-1);
   font-size: 9px;
   font-weight: 700;
   line-height: 1.1;
   letter-spacing: 0;
 }
 
-.default.active .badge,
-.default[aria-pressed='true'] .badge,
-.default[aria-selected='true'] .badge,
-.default[aria-current='page'] .badge,
+.default[data-tone='on'].active .badge,
+.default[data-tone='on'][aria-pressed='true'] .badge,
+.default[data-tone='on'][aria-checked='true'] .badge,
+.default[data-tone='on'][aria-selected='true'] .badge,
+.default[data-tone='on'][aria-current='page'] .badge {
+  background: color-mix(in srgb, var(--accent) 22%, var(--panel));
+  color: var(--accent);
+}
+
 .accent .badge {
   background: color-mix(in srgb, var(--accent) 22%, var(--panel));
   color: var(--accent);
+}
+
+.danger .badge {
+  background: var(--danger-bg-dim);
+  color: var(--state-danger);
 }
 
 .visuallyHidden {

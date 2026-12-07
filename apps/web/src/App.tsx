@@ -348,6 +348,7 @@ function App() {
                 icon={<PowerIcon size={16} />}
                 iconOnly
                 active
+                tone="on"
                 onClick={() => void engine.powerOff()}
               />
             )}
@@ -359,6 +360,7 @@ function App() {
                 icon={<DotsHorizontalIcon size={16} />}
                 iconOnly
                 active={mobileToolsOpen || midiConnected}
+                tone={midiConnected ? 'on' : 'selected'}
                 onClick={() => setMobileToolsOpen(true)}
                 title="Theme, settings, MIDI, help, and performance"
               />
@@ -449,6 +451,7 @@ function App() {
                 icon={<MidiIcon size={20} />}
                 iconOnly
                 active={midiConnected}
+                tone="on"
                 onClick={openMidiManager}
                 title={midiStatusTitle}
               />
@@ -469,6 +472,7 @@ function App() {
                   icon={<PowerIcon size={18} />}
                   iconOnly
                   active
+                  tone="on"
                   onClick={() => void engine.powerOff()}
                 />
               )}

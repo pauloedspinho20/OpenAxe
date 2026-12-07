@@ -260,8 +260,8 @@
 }
 
 .addCell:hover {
-  border-color: var(--accent);
-  color: var(--accent);
+  border-color: var(--btn-hover-border);
+  color: var(--ink-1);
 }
 
 /* Valid drop target while dragging a block over an empty cell. */
@@ -297,7 +297,7 @@
 }
 
 .tunerSection:hover {
-  border-color: var(--accent);
+  border-color: var(--btn-hover-border);
 }
 
 .tunerLive {

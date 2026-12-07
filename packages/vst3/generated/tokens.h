@@ -26,6 +26,9 @@ namespace dark {
   inline constexpr IColor shadowAmbient = IColor(128, 0, 0, 0);
   inline constexpr IColor shadowDeep = IColor(179, 0, 0, 0);
   inline constexpr IColor shadowSoft = IColor(230, 0, 0, 0);
+  inline constexpr IColor stateSelected = IColor(255, 42, 42, 40);
+  inline constexpr IColor stateSelectedBorder = IColor(71, 255, 255, 255);
+  inline constexpr IColor stateHover = IColor(255, 41, 41, 39);
 } // namespace dark
 namespace light {
   inline constexpr IColor chassis = IColor(255, 231, 226, 214);
@@ -44,6 +47,9 @@ namespace light {
   inline constexpr IColor shadowAmbient = IColor(41, 0, 0, 0);
   inline constexpr IColor shadowDeep = IColor(77, 0, 0, 0);
   inline constexpr IColor shadowSoft = IColor(56, 0, 0, 0);
+  inline constexpr IColor stateSelected = IColor(255, 255, 255, 255);
+  inline constexpr IColor stateSelectedBorder = IColor(82, 0, 0, 0);
+  inline constexpr IColor stateHover = IColor(255, 250, 247, 240);
 } // namespace light
 namespace shared {
   inline constexpr IColor screenBg = IColor(255, 6, 7, 10);
@@ -62,6 +68,12 @@ namespace shared {
   inline constexpr IColor ledHot = IColor(255, 255, 59, 48);
   inline constexpr IColor ledHotBright = IColor(255, 255, 106, 87);
   inline constexpr IColor ledOff = IColor(255, 42, 42, 40);
+  inline constexpr IColor stateOn = IColor(255, 95, 220, 122);
+  inline constexpr IColor stateOnDim = IColor(41, 95, 220, 122);
+  inline constexpr IColor stateOnBorder = IColor(115, 95, 220, 122);
+  inline constexpr IColor stateOnInk = IColor(255, 7, 26, 12);
+  inline constexpr IColor stateDanger = IColor(255, 255, 59, 48);
+  inline constexpr IColor stateDangerInk = IColor(255, 255, 255, 255);
   inline constexpr IColor meterOff = IColor(255, 32, 31, 29);
   inline constexpr IColor meterGlowGreen = IColor(128, 95, 220, 122);
   inline constexpr IColor meterGlowAmber = IColor(128, 255, 176, 32);

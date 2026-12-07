@@ -14,6 +14,7 @@ export interface ButtonGroupItem<T extends string = string> {
   title?: string | undefined
   disabled?: boolean | undefined
   variant?: HardwareButtonProps['variant']
+  tone?: HardwareButtonProps['tone']
   hideLabelBelow?: HardwareButtonProps['hideLabelBelow']
   iconOnly?: boolean | undefined
   active?: boolean | undefined
@@ -149,6 +150,7 @@ export function ButtonGroup<T extends string = string>({
             disabled={item.disabled}
             focusableWhenDisabled={focusableWhenDisabled}
             variant={item.variant}
+            tone={item.tone}
             hideLabelBelow={item.hideLabelBelow}
             iconOnly={item.iconOnly}
             role={buttonRole}

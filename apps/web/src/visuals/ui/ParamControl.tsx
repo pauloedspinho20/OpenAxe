@@ -56,6 +56,7 @@ export function ParamControl({
           label={learning ? '…' : binding ? `CC${binding.match.number}` : 'MIDI'}
           ariaLabel={`MIDI learn ${param.label}`}
           active={Boolean(binding) || learning}
+          tone={binding && !learning ? 'on' : 'selected'}
           variant={learning ? 'accent' : 'default'}
           className={styles.midiButton}
           onClick={learning ? onUnbind : onLearn}

@@ -17,15 +17,19 @@
 }
 
 .rowActive {
-  border-color: var(--accent);
+  border-color: var(--state-on-border);
 }
 
 .sceneIndex {
   font-family: var(--font-display);
   font-size: 10px;
-  color: var(--accent);
+  color: var(--ink-2);
   flex-shrink: 0;
   width: 20px;
+}
+
+.rowActive .sceneIndex {
+  color: var(--state-on);
 }
 
 .nameInput {

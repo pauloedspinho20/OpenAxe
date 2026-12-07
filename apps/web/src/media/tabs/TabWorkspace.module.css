@@ -751,8 +751,8 @@
 }
 
 .touchStringOn {
-  border-color: var(--accent);
-  background: var(--accent-dim);
+  border-color: var(--state-selected-border);
+  background: var(--state-selected);
   color: var(--ink-1);
 }
 
@@ -809,9 +809,9 @@
 }
 
 .touchKeyOn {
-  background: var(--accent);
-  border-color: transparent;
-  color: var(--accent-ink);
+  background: var(--state-selected);
+  border-color: var(--state-selected-border);
+  color: var(--ink-1);
 }
 
 .touchKey:disabled {
@@ -1086,7 +1086,7 @@
 }
 
 .trackRowOn td:first-child {
-  box-shadow: inset 2px 0 0 var(--accent);
+  box-shadow: inset 2px 0 0 var(--state-selected-border);
 }
 
 /* ── Drum lane ─────────────────────────────────────────────────────── */
@@ -1129,8 +1129,8 @@
 }
 
 .drumOn {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--state-on);
+  border-color: var(--state-on);
 }
 
 .drumCursor {
@@ -1155,7 +1155,7 @@
 }
 
 .trackCardOn {
-  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  border-color: var(--state-selected-border);
 }
 
 .trackCardHead {
@@ -1257,8 +1257,8 @@
 }
 
 .trackRowActive {
-  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
-  box-shadow: inset 3px 0 0 var(--accent);
+  border-color: var(--state-selected-border);
+  box-shadow: inset 3px 0 0 var(--state-selected-border);
 }
 
 .trackRowSilent .trackRowName {
@@ -1289,9 +1289,9 @@
 }
 
 .eyeOn {
-  color: var(--accent);
-  border-color: color-mix(in srgb, var(--accent) 50%, transparent);
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--state-on);
+  border-color: var(--state-on-border);
+  background: var(--state-on-dim);
 }
 
 .trackRowName {
@@ -1359,7 +1359,7 @@
   flex: 1;
   min-width: 0;
   width: 100%;
-  accent-color: var(--accent);
+  accent-color: var(--ink-2);
   height: 14px;
 }
 
@@ -1386,7 +1386,7 @@
   color: var(--ink-1);
   padding: 1px 6px;
   border-radius: var(--r-sm);
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  background: var(--state-selected);
 }
 
 .waitHit {
@@ -1807,7 +1807,7 @@
 }
 
 .fretRowOn {
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  background: color-mix(in srgb, var(--ink-1) 8%, transparent);
 }
 
 .fretCapo {
@@ -1853,13 +1853,15 @@
 }
 
 .fretDotPlay {
-  background: #3a9a5b;
-  box-shadow: 0 0 0 2px rgb(58 154 91 / 35%);
+  background: var(--state-on);
+  color: var(--state-on-ink);
+  box-shadow: 0 0 0 2px var(--state-on-dim);
 }
 
 .fretDot.fretDotCursor.fretDotPlay {
   background: var(--accent);
-  box-shadow: 0 0 0 2px #3a9a5b;
+  color: var(--accent-ink);
+  box-shadow: 0 0 0 2px var(--state-on);
 }
 
 .fretNumber {
@@ -1918,7 +1920,8 @@
 
 .keyWhite.keyPlay,
 .keyBlack.keyPlay {
-  background: #3a9a5b;
+  background: var(--state-on);
+  color: var(--state-on-ink);
 }
 
 .keyWhite.keyCursor,
@@ -1956,9 +1959,14 @@
   cursor: pointer;
 }
 
-.chordCard:hover,
+.chordCard:hover {
+  border-color: var(--btn-hover-border);
+  color: var(--ink-1);
+}
+
 .chordCard:focus-visible {
-  border-color: var(--accent);
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
   color: var(--ink-1);
 }
 
@@ -2199,7 +2207,7 @@ fieldset.printGrid {
 .videoProgress {
   flex: 1;
   min-width: 120px;
-  accent-color: var(--accent);
+  accent-color: var(--state-on);
 }
 
 /* Read-only scale / chord marks on the neck (issue #519). */
@@ -2212,8 +2220,9 @@ fieldset.printGrid {
 }
 
 .fretDot.fretDotScale {
-  background: var(--accent-dim);
-  box-shadow: inset 0 0 0 1px var(--accent);
+  background: var(--state-selected);
+  color: var(--ink-1);
+  box-shadow: inset 0 0 0 1px var(--state-selected-border);
 }
 
 .fretDot.fretDotRoot {
@@ -2222,8 +2231,9 @@ fieldset.printGrid {
 }
 
 .chordCard[aria-pressed='true'] {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
+  border-color: var(--state-selected-border);
+  background: var(--state-selected);
+  box-shadow: 0 0 0 1px var(--state-selected-border);
 }
 
 /* Roomy fretboard for the THEORY view on desktop (issue #519). */

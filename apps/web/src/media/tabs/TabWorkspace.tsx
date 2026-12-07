@@ -2294,6 +2294,7 @@ export default function TabWorkspace({
               icon={<I.TempoIcon size={15} />}
               badge={!isPhone && trainerEnabled ? 'ON' : undefined}
               active={practiceOpen || trainerEnabled}
+              tone={trainerEnabled ? 'on' : 'selected'}
               placement="bottom-end"
               sheetOnMobile
               width="wide"
@@ -2903,6 +2904,7 @@ export default function TabWorkspace({
             label={loopOn ? 'Loop on (L)' : 'Loop off (L)'}
             icon={<I.LoopIcon size={15} />}
             active={loopOn}
+            tone="on"
             onClick={() => ms.toggleLoop()}
           />
         ) : (
@@ -2914,6 +2916,7 @@ export default function TabWorkspace({
               ariaLabel={loopOn ? 'Loop on (L)' : 'Loop off (L)'}
               icon={<I.LoopIcon size={15} />}
               active={loopOn}
+              tone="on"
               onClick={() => ms.toggleLoop()}
             />
             <HardwareButton
@@ -2992,6 +2995,7 @@ export default function TabWorkspace({
               hideLabelBelow="sm"
               icon={<I.EarIcon size={15} />}
               active={listenOn}
+              tone="on"
               onClick={() => {
                 if (!listenOn) setWaitOn(false)
                 setListenOn((v) => !v)
@@ -3009,6 +3013,7 @@ export default function TabWorkspace({
               hideLabelBelow="sm"
               icon={<I.WaitIcon size={15} />}
               active={waitOn}
+              tone="on"
               onClick={() => {
                 if (!waitOn) {
                   void useMediaStore.getState().pause()
@@ -3031,6 +3036,7 @@ export default function TabWorkspace({
                 badge={countInBars || undefined}
                 icon={<I.CountInIcon size={15} />}
                 active={countInBars > 0}
+                tone="on"
                 onClick={() =>
                   useMediaStore
                     .getState()
@@ -3062,6 +3068,7 @@ export default function TabWorkspace({
               focusableWhenDisabled
               label="Keep rhythm"
               active={keepRhythm}
+              tone="on"
               title="Split/merge rests to keep bar length when changing durations or pasting"
               onClick={() => setKeepRhythm((v) => !v)}
             />
@@ -3093,6 +3100,7 @@ export default function TabWorkspace({
           ariaLabel={metronome ? 'Metronome on' : 'Metronome off'}
           icon={<I.MetronomeIcon size={15} />}
           active={metronome}
+          tone="on"
           onClick={() => setMetronome((m) => !m)}
         />
 
@@ -3121,6 +3129,7 @@ export default function TabWorkspace({
               icon={<I.TempoIcon size={15} />}
               badge={!isPhone && trainerEnabled ? 'ON' : undefined}
               active={practiceOpen || trainerEnabled}
+              tone={trainerEnabled ? 'on' : 'selected'}
               placement="top-end"
               sheetOnMobile
               width="wide"

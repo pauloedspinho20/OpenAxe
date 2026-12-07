@@ -39,7 +39,7 @@
 }
 
 .tabActive {
-  color: var(--accent);
+  color: var(--ink-1);
 }
 
 .tabActive::before {
@@ -50,7 +50,7 @@
   right: 22%;
   height: 2px;
   border-radius: 0 0 2px 2px;
-  background: var(--accent);
+  background: var(--ink-1);
 }
 
 .icon {

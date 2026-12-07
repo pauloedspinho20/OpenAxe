@@ -7,6 +7,7 @@ import { TransportButtons } from './TransportBar'
 /** Compact transport bar that stays on screen while the Media Center is closed. */
 export function MediaDock({ onOpen }: { onOpen: () => void }) {
   const activeId = useMediaStore((s) => s.activeId)
+  const playing = useMediaStore((s) => s.playing)
   const item = useMediaStore((s) => s.items.find((i) => i.id === s.activeId))
   const position = useMediaStore((s) => s.position)
   const duration = useMediaStore((s) => s.duration)
@@ -17,7 +18,12 @@ export function MediaDock({ onOpen }: { onOpen: () => void }) {
   const pct = duration > 0 ? (position / duration) * 100 : 0
 
   return (
-    <div className={styles.dock} role="region" aria-label="Media player">
+    <div
+      className={styles.dock}
+      data-playing={playing ? 'true' : undefined}
+      role="region"
+      aria-label="Media player"
+    >
       <div className={styles.dockProgress} aria-hidden="true">
         <div className={styles.dockProgressFill} style={{ width: `${pct}%` }} />
       </div>
@@ -58,6 +64,7 @@ export function MediaDock({ onOpen }: { onOpen: () => void }) {
         title="A-B loop"
         icon={<LoopGlyph size={14} />}
         active={loopOn}
+        tone="on"
         onClick={() => useMediaStore.getState().toggleLoop()}
       />
     </div>

@@ -170,13 +170,13 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--accent);
+  color: var(--ink-1);
   line-height: 0;
   flex-shrink: 0;
 }
 
 .titleStack .title {
-  color: var(--accent) !important;
+  color: var(--ink-1) !important;
   font-size: 12px !important;
   max-width: 100%;
   overflow: hidden;

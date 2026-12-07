@@ -237,6 +237,7 @@ export function TouchFretPad({
             label="Auto ▶"
             ariaLabel="Auto advance to next beat after entering a fret"
             active={autoAdvance}
+            tone="on"
             onClick={() => onAutoAdvance(!autoAdvance)}
           />
         </ButtonGroup>

@@ -71,13 +71,13 @@
 }
 
 .readout:hover {
-  border-color: var(--accent);
+  border-color: var(--btn-hover-border);
 }
 
 .sceneIndex {
   font-family: var(--font-display);
   font-size: 11px;
-  color: var(--accent);
+  color: var(--state-on);
 }
 
 .sceneName {
@@ -177,8 +177,13 @@
 }
 
 .slotActionBtn:hover:not(:disabled) {
-  color: var(--accent);
+  color: var(--ink-1);
   background: var(--panel-recessed);
+}
+
+.slotActionDanger:hover:not(:disabled) {
+  color: var(--state-danger);
+  background: var(--danger-bg-dim);
 }
 
 .slotActionBtn:disabled {

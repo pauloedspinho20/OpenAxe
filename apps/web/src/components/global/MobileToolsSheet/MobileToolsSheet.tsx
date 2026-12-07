@@ -65,6 +65,7 @@ export function MobileToolsSheet({
             label="MIDI"
             icon={<MidiIcon size={16} />}
             active={midiConnected}
+            tone="on"
             fullWidth
             onClick={() => {
               onClose()

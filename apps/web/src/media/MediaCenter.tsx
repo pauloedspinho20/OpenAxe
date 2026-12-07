@@ -43,6 +43,7 @@ interface MediaCenterProps {
 export function MediaCenter({ active: viewActive = true }: MediaCenterProps = {}) {
   const items = useMediaStore((s) => s.items)
   const activeId = useMediaStore((s) => s.activeId)
+  const playing = useMediaStore((s) => s.playing)
   const error = useMediaStore((s) => s.error)
   const hasTransport = useMediaStore((s) => s.transport !== null)
   const [subview, setSubviewState] = useState<LearnSubview>(loadSubview)
@@ -313,6 +314,7 @@ export function MediaCenter({ active: viewActive = true }: MediaCenterProps = {}
                 key={item.id}
                 item={item}
                 active={item.id === activeId}
+                playing={playing && item.id === activeId}
                 onOpen={() => {
                   if (subview === 'theory') {
                     // Switching resumes the sub-view's last item: make it this one,
@@ -426,10 +428,12 @@ export function MediaCenter({ active: viewActive = true }: MediaCenterProps = {}
 function LibraryRow({
   item,
   active,
+  playing,
   onOpen,
 }: {
   item: MediaItem
   active: boolean
+  playing: boolean
   onOpen: () => void
 }) {
   const [editing, setEditing] = useState(false)
@@ -440,7 +444,7 @@ function LibraryRow({
   const statusLabel = STATUSES.find((x) => x.id === item.status)?.label
   return (
     <li
-      className={`${styles.item} ${active ? styles.itemActive : ''} ${details ? styles.itemOpen : ''}`}
+      className={`${styles.item} ${active && playing ? styles.itemPlaying : active ? styles.itemActive : ''} ${details ? styles.itemOpen : ''}`}
     >
       <div className={styles.itemRow}>
         <button
@@ -511,7 +515,7 @@ function LibraryRow({
         </button>
         <button
           type="button"
-          className={styles.itemDelete}
+          className={styles.itemMore}
           aria-label={`Status and tags for ${item.name}`}
           aria-expanded={details}
           title="Status and tags"
@@ -706,6 +710,7 @@ function AudioView({
               triggerText={live.tone?.scene != null ? `Tone · S${live.tone.scene + 1}` : 'Tone'}
               icon={<I.ToneIcon size={15} />}
               active={live.tone?.scene != null}
+              tone="on"
               width="tone"
               sheetOnMobile
               title="Rig tone for this song: a scene, and a slot per marker"
@@ -828,6 +833,7 @@ function AudioView({
             label={loopOn ? 'Loop on (L)' : 'Loop off (L)'}
             icon={<I.LoopIcon size={15} />}
             active={loopOn}
+            tone="on"
             onClick={() => s.toggleLoop()}
           />
         ) : (
@@ -839,6 +845,7 @@ function AudioView({
               ariaLabel={loopOn ? 'Loop on (L)' : 'Loop off (L)'}
               icon={<I.LoopIcon size={15} />}
               active={loopOn}
+              tone="on"
               onClick={() => s.toggleLoop()}
             />
             <HardwareButton
@@ -899,6 +906,7 @@ function AudioView({
               badge={countInBars || undefined}
               icon={<I.CountInIcon size={15} />}
               active={countInBars > 0}
+              tone="on"
               onClick={() =>
                 useMediaStore
                   .getState()

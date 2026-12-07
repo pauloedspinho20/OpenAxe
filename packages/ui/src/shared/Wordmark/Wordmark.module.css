@@ -68,9 +68,9 @@
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--accent);
-  background: var(--accent-dim);
-  border: 1px solid var(--accent);
+  color: var(--ink-2);
+  background: var(--panel-raised);
+  border: 1px solid var(--seam-strong);
   border-radius: 999px;
   padding: 1px 6px;
   line-height: 1;

@@ -64,6 +64,7 @@ export function BlockMonitorControls({
           size="small"
           icon={<PowerIcon size={14} />}
           active={!bypassed}
+          tone="on"
           iconOnly
           onClick={() => {
             if (!blockId) return

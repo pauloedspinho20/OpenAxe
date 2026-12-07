@@ -650,7 +650,12 @@ export function VisualsView({
         <div className={`${styles.stageChrome} ${chromeVisible ? '' : styles.stageChromeHidden}`}>
           <div className={styles.stageBadges}>
             {backend && <span className={styles.badge}>{backend}</span>}
-            {status.kind === 'running' && <span className={styles.badge}>{fps} fps</span>}
+            {status.kind === 'running' && (
+              <span className={styles.badge}>
+                <span className={styles.liveDot} aria-hidden="true" />
+                {fps} fps
+              </span>
+            )}
             {recording && (
               <span className={`${styles.badge} ${styles.badgeRec}`}>
                 ● REC {formatTime(elapsed)} · {recordSize.width}×{recordSize.height}

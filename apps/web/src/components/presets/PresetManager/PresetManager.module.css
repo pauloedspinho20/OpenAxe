@@ -51,7 +51,7 @@
 .slotIndex {
   font-family: var(--font-display);
   font-size: 10px;
-  color: var(--accent);
+  color: var(--ink-2);
   flex-shrink: 0;
   width: 26px;
 }
