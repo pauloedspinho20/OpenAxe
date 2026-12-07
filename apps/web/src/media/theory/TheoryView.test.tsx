@@ -205,3 +205,21 @@ describe('TheoryView arpeggios (issue #522)', () => {
     expect(screen.getByRole('button', { name: 'Play' })).toBeEnabled()
   })
 })
+
+describe('TheoryView scale finder (issue #522)', () => {
+  it('lists scales with the clicked notes and opens one', () => {
+    render(<TheoryView onStudy={() => {}} />)
+    for (const [s, f] of [
+      [5, 0],
+      [4, 2],
+      [3, 2],
+    ] as const)
+      fireEvent.click(screen.getByRole('gridcell', { name: new RegExp(`^String ${s} fret ${f} `) }))
+    const fits = screen.getByRole('group', { name: 'Scales with these notes' })
+    const first = within(fits).getAllByRole('button')[0]!
+    expect(first).toHaveTextContent(/^A /)
+    fireEvent.click(within(fits).getByRole('button', { name: 'A Major pentatonic' }))
+    expect(screen.getByRole('combobox', { name: 'Scale' })).toHaveTextContent('Major pentatonic')
+    expect(screen.getByRole('button', { name: 'A' })).toHaveAttribute('aria-pressed', 'true')
+  })
+})

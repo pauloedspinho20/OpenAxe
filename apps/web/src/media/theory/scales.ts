@@ -1,5 +1,5 @@
 /** Scale catalog and spelling (issue #519). Pure. */
-import { parseDegree, parseRoot, pc, spell, type Degree, type Root } from './pitch'
+import { parseDegree, parseRoot, pc, ROOT_NAMES, spell, type Degree, type Root } from './pitch'
 
 export interface ScaleDef {
   id: string
@@ -195,3 +195,32 @@ export function formulaSteps(scale: ScaleDef): string {
 }
 
 export type { Root }
+
+/**
+ * Scale finder (issue #522): every root and scale whose notes include all of
+ * `pcs`, smallest scales first (a pentatonic says more than a bebop scale),
+ * then in catalog order. A root in `pcs` (the first note picked, when given)
+ * ranks first, since that is usually the tonal centre the player means.
+ */
+export function scalesContaining(
+  pcs: readonly number[],
+  prefer?: number,
+): { root: string; scale: ScaleDef }[] {
+  const want = [...new Set(pcs.map(pc))]
+  if (want.length < 2) return []
+  const hits: { root: string; scale: ScaleDef; rank: number }[] = []
+  SCALES.forEach((scale, order) => {
+    const semis = scale.degrees.map((d) => parseDegree(d).semis)
+    for (let r = 0; r < 12; r++) {
+      const has = new Set(semis.map((x) => (r + x) % 12))
+      if (!want.every((p) => has.has(p))) continue
+      const rootBonus = r === prefer ? 0 : want.includes(r) ? 1 : 2
+      hits.push({
+        root: ROOT_NAMES[r]!,
+        scale,
+        rank: (rootBonus * 20 + semis.length) * 1000 + order,
+      })
+    }
+  })
+  return hits.sort((a, b) => a.rank - b.rank).map(({ root, scale }) => ({ root, scale }))
+}

@@ -284,6 +284,15 @@
   color: var(--ink-1);
 }
 
+/* Scale finder: the scales that hold the clicked notes, as shortcuts. */
+.fits {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-basis: 100%;
+}
+
 .hint {
   color: var(--ink-3);
 }

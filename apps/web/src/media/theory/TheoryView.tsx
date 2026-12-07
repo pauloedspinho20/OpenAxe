@@ -44,7 +44,7 @@ import {
 import { allNotes, arpeggioPath, pitchSet, positionBoxes } from './neck'
 import { PianoKeys } from './PianoKeys'
 import { parseRoot, pc, ROOT_NAMES } from './pitch'
-import { formulaSteps, scaleById, scaleNotes, SCALES_BY_GROUP } from './scales'
+import { formulaSteps, scaleById, scaleNotes, SCALES_BY_GROUP, scalesContaining } from './scales'
 import {
   buildSheet,
   familyById,
@@ -290,6 +290,10 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
     ? picked.filter((id) => /^\d+$/.test(id)).map(Number)
     : pickedPositions.map((p) => open[p.string]! + p.fret)
   const pickedName = nameChord(pickedPitches)
+  const pickedScales =
+    pickedPitches.length > 1
+      ? scalesContaining(pickedPitches, pc(pickedPitches[0]!)).slice(0, 6)
+      : []
   const pickedNotes = [...pickedPitches]
     .sort((a, b) => a - b)
     .map((m) => ROOT_NAMES[pc(m)])
@@ -1191,6 +1195,25 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
                     }
                   />
                   <HardwareButton size="small" label="Clear" onClick={() => setPicked([])} />
+                  {pickedScales.length > 0 && (
+                    <div className={styles.fits} role="group" aria-label="Scales with these notes">
+                      <span className={styles.hint}>In:</span>
+                      {pickedScales.map(({ root: r, scale: sc }) => (
+                        <HardwareButton
+                          key={`${r} ${sc.id}`}
+                          size="small"
+                          label={`${r} ${plain(sc.label)}`}
+                          title={`Show ${r} ${sc.label}`}
+                          onClick={() => {
+                            setRoot(r)
+                            setScaleId(sc.id)
+                            setPosition(0)
+                            if (mode !== 'scales') switchMode('scales')
+                          }}
+                        />
+                      ))}
+                    </div>
+                  )}
                 </>
               )}
             </div>
