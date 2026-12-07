@@ -296,3 +296,11 @@
 .hint {
   color: var(--ink-3);
 }
+
+/* Ear training (#522). */
+.ear {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-width: 0;
+}
