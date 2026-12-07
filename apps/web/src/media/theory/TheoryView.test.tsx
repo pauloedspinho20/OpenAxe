@@ -192,3 +192,16 @@ describe('TheoryView jam over this (issue #522)', () => {
     ).toMatch(/^Am/)
   })
 })
+
+describe('TheoryView arpeggios (issue #522)', () => {
+  it('shows the chord tones across the neck in Arpeggio view', () => {
+    render(<TheoryView onStudy={() => {}} />)
+    fireEvent.click(screen.getByRole('radio', { name: 'Chords' }) as HTMLElement)
+    const shapeMarks = document.querySelectorAll('[data-degree]').length
+    fireEvent.click(screen.getByRole('radio', { name: 'Arpeggio' }) as HTMLElement)
+    const marks = [...document.querySelectorAll('[data-degree]')].map((m) => m.textContent)
+    expect(marks.length).toBeGreaterThan(shapeMarks * 3)
+    expect(new Set(marks)).toEqual(new Set(['R', '♭3', '5', '♭7']))
+    expect(screen.getByRole('button', { name: 'Play' })).toBeEnabled()
+  })
+})

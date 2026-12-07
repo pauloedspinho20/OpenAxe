@@ -41,7 +41,7 @@ import {
   relativeKey,
   scalesForChord,
 } from './harmony'
-import { allNotes, pitchSet, positionBoxes } from './neck'
+import { allNotes, arpeggioPath, pitchSet, positionBoxes } from './neck'
 import { PianoKeys } from './PianoKeys'
 import { parseRoot, pc, ROOT_NAMES } from './pitch'
 import { formulaSteps, scaleById, scaleNotes, SCALES_BY_GROUP } from './scales'
@@ -111,6 +111,7 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
   const [quality, setQuality] = useStored('quality', 'm7', (v) => QUALITIES.some((q) => q.id === v))
   const [voicingKey, setVoicingKey] = useState('')
   const [inversion, setInversion] = useStored('inversion', 0)
+  const [chordView, setChordView] = useStored<'shape' | 'arpeggio'>('chordView', 'shape')
   const [style, setStyle] = useStored<Strum>('strum', 'strum')
   const [tempo, setTempo] = useStored('tempo', 90)
   // Progressions
@@ -254,6 +255,13 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
         degree: scaleText.get(pc(open[m.string]! + m.fret)) ?? m.degree,
       }))
     }
+    if (mode === 'chords' && chordView === 'arpeggio') {
+      const tones = pitchSet(
+        rootNumber,
+        [...chordText].map(([p, label]) => ({ pc: p, label })),
+      )
+      return allNotes(sounding, tones, FRETS)
+    }
     if (mode === 'chords' && voicing)
       return voicing.frets.flatMap((f, i) => {
         if (f < 0) return []
@@ -262,7 +270,7 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
         return [{ string, fret: f, degree: chordText.get(p) ?? '?', root: p === rootNumber }]
       })
     return []
-  }, [mode, chosenBox, sounding, set, voicing, rootNumber, open, scaleText, chordText])
+  }, [mode, chosenBox, sounding, set, voicing, rootNumber, open, scaleText, chordText, chordView])
 
   const litPositions = useMemo(
     () =>
@@ -323,6 +331,17 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
       if (keys) {
         const steps = chordSteps(keyVoicing, 0).map((s) => ({ ...s, ids: s.notes.map(String) }))
         return { steps, timbre: 'keys' }
+      }
+      if (chordView === 'arpeggio') {
+        const gap = Math.max(0.12, 60 / tempo / 2)
+        const path = arpeggioPath(sounding, new Set(chordText.keys()), rootNumber)
+        const steps = path.map((p, i) => ({
+          notes: [open[p.string]! + p.fret],
+          at: i * gap,
+          length: gap * 1.6,
+          ids: [posId(p)],
+        }))
+        return steps.length ? { steps, timbre: 'pluck' } : null
       }
       if (!voicing) return null
       const pos = voicing.frets.flatMap((f, i) => (f < 0 ? [] : [{ string: i + 1, fret: f }]))
@@ -500,7 +519,7 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
 
   const canPlay =
     (mode === 'scales' && (keys || boxes.length > 0)) ||
-    (mode === 'chords' && (keys || !!voicing)) ||
+    (mode === 'chords' && (keys || !!voicing || chordView === 'arpeggio')) ||
     (mode === 'progressions' && parsed.bars.length > 0)
   const playButton = (
     <HardwareButton
@@ -1023,6 +1042,19 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
                     .catch(() => setError('Could not copy the link'))
                 }}
               />
+              {mode === 'chords' && !keys && (
+                <ButtonGroup
+                  mode="radiogroup"
+                  label="Chord view"
+                  size="small"
+                  value={chordView}
+                  onChange={setChordView}
+                  items={[
+                    { value: 'shape', label: 'Shape' },
+                    { value: 'arpeggio', label: 'Arpeggio' },
+                  ]}
+                />
+              )}
               {mode !== 'progressions' && labelsToggle}
             </div>
           )}
