@@ -41,10 +41,10 @@ import {
   relativeKey,
   scalesForChord,
 } from './harmony'
-import { allNotes, pitchSet, positionBoxes } from './neck'
+import { allNotes, arpeggioPath, pitchSet, positionBoxes } from './neck'
 import { PianoKeys } from './PianoKeys'
 import { parseRoot, pc, ROOT_NAMES } from './pitch'
-import { formulaSteps, scaleById, scaleNotes, SCALES_BY_GROUP } from './scales'
+import { formulaSteps, scaleById, scaleNotes, SCALES_BY_GROUP, scalesContaining } from './scales'
 import {
   buildSheet,
   familyById,
@@ -58,9 +58,10 @@ import { groupTunings } from './tunings'
 import { useAudition, type LitStep } from './useAudition'
 import { theoryLink } from './shareLink'
 import { useStored } from './useStored'
+import { EarTrainer } from './EarTrainer'
 
-type Mode = 'scales' | 'chords' | 'progressions' | 'sheet'
-const MODES: readonly Mode[] = ['scales', 'chords', 'progressions', 'sheet']
+type Mode = 'scales' | 'chords' | 'progressions' | 'sheet' | 'ear'
+const MODES: readonly Mode[] = ['scales', 'chords', 'progressions', 'sheet', 'ear']
 type Labels = 'degrees' | 'notes'
 
 const GUITARS = INSTRUMENTS.filter((i) => i.tunings.length > 0)
@@ -111,6 +112,7 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
   const [quality, setQuality] = useStored('quality', 'm7', (v) => QUALITIES.some((q) => q.id === v))
   const [voicingKey, setVoicingKey] = useState('')
   const [inversion, setInversion] = useStored('inversion', 0)
+  const [chordView, setChordView] = useStored<'shape' | 'arpeggio'>('chordView', 'shape')
   const [style, setStyle] = useStored<Strum>('strum', 'strum')
   const [tempo, setTempo] = useStored('tempo', 90)
   // Progressions
@@ -254,6 +256,13 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
         degree: scaleText.get(pc(open[m.string]! + m.fret)) ?? m.degree,
       }))
     }
+    if (mode === 'chords' && chordView === 'arpeggio') {
+      const tones = pitchSet(
+        rootNumber,
+        [...chordText].map(([p, label]) => ({ pc: p, label })),
+      )
+      return allNotes(sounding, tones, FRETS)
+    }
     if (mode === 'chords' && voicing)
       return voicing.frets.flatMap((f, i) => {
         if (f < 0) return []
@@ -262,7 +271,7 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
         return [{ string, fret: f, degree: chordText.get(p) ?? '?', root: p === rootNumber }]
       })
     return []
-  }, [mode, chosenBox, sounding, set, voicing, rootNumber, open, scaleText, chordText])
+  }, [mode, chosenBox, sounding, set, voicing, rootNumber, open, scaleText, chordText, chordView])
 
   const litPositions = useMemo(
     () =>
@@ -282,6 +291,10 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
     ? picked.filter((id) => /^\d+$/.test(id)).map(Number)
     : pickedPositions.map((p) => open[p.string]! + p.fret)
   const pickedName = nameChord(pickedPitches)
+  const pickedScales =
+    pickedPitches.length > 1
+      ? scalesContaining(pickedPitches, pc(pickedPitches[0]!)).slice(0, 6)
+      : []
   const pickedNotes = [...pickedPitches]
     .sort((a, b) => a - b)
     .map((m) => ROOT_NAMES[pc(m)])
@@ -323,6 +336,17 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
       if (keys) {
         const steps = chordSteps(keyVoicing, 0).map((s) => ({ ...s, ids: s.notes.map(String) }))
         return { steps, timbre: 'keys' }
+      }
+      if (chordView === 'arpeggio') {
+        const gap = Math.max(0.12, 60 / tempo / 2)
+        const path = arpeggioPath(sounding, new Set(chordText.keys()), rootNumber)
+        const steps = path.map((p, i) => ({
+          notes: [open[p.string]! + p.fret],
+          at: i * gap,
+          length: gap * 1.6,
+          ids: [posId(p)],
+        }))
+        return steps.length ? { steps, timbre: 'pluck' } : null
       }
       if (!voicing) return null
       const pos = voicing.frets.flatMap((f, i) => (f < 0 ? [] : [{ string: i + 1, fret: f }]))
@@ -500,7 +524,7 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
 
   const canPlay =
     (mode === 'scales' && (keys || boxes.length > 0)) ||
-    (mode === 'chords' && (keys || !!voicing)) ||
+    (mode === 'chords' && (keys || !!voicing || chordView === 'arpeggio')) ||
     (mode === 'progressions' && parsed.bars.length > 0)
   const playButton = (
     <HardwareButton
@@ -540,23 +564,40 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
     />
   )
 
+  const modeTabs = (
+    <ButtonGroup
+      mode="radiogroup"
+      label="Theory mode"
+      value={mode}
+      onChange={switchMode}
+      items={[
+        { value: 'scales', label: 'Scales' },
+        { value: 'chords', label: 'Chords' },
+        { value: 'progressions', label: 'Progressions' },
+        { value: 'sheet', label: 'Sheet' },
+        { value: 'ear', label: 'Ear' },
+      ]}
+    />
+  )
+
+  if (mode === 'ear')
+    return (
+      <div className={styles.theory} data-tour="theory-view">
+        <div className={styles.layout}>
+          <aside className={styles.controls} aria-label="Theory controls">
+            <div className={styles.controlCol}>{modeTabs}</div>
+          </aside>
+          <EarTrainer />
+        </div>
+      </div>
+    )
+
   return (
     <div className={styles.theory} data-tour="theory-view">
       <div className={styles.layout}>
         <aside className={styles.controls} aria-label="Theory controls">
           <div className={styles.controlCol}>
-            <ButtonGroup
-              mode="radiogroup"
-              label="Theory mode"
-              value={mode}
-              onChange={switchMode}
-              items={[
-                { value: 'scales', label: 'Scales' },
-                { value: 'chords', label: 'Chords' },
-                { value: 'progressions', label: 'Progressions' },
-                { value: 'sheet', label: 'Sheet' },
-              ]}
-            />
+            {modeTabs}
             {!(mode === 'sheet' && sheetLayout === 'keys') && (
               <div
                 className={styles.roots}
@@ -1023,6 +1064,19 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
                     .catch(() => setError('Could not copy the link'))
                 }}
               />
+              {mode === 'chords' && !keys && (
+                <ButtonGroup
+                  mode="radiogroup"
+                  label="Chord view"
+                  size="small"
+                  value={chordView}
+                  onChange={setChordView}
+                  items={[
+                    { value: 'shape', label: 'Shape' },
+                    { value: 'arpeggio', label: 'Arpeggio' },
+                  ]}
+                />
+              )}
               {mode !== 'progressions' && labelsToggle}
             </div>
           )}
@@ -1159,6 +1213,25 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
                     }
                   />
                   <HardwareButton size="small" label="Clear" onClick={() => setPicked([])} />
+                  {pickedScales.length > 0 && (
+                    <div className={styles.fits} role="group" aria-label="Scales with these notes">
+                      <span className={styles.hint}>In:</span>
+                      {pickedScales.map(({ root: r, scale: sc }) => (
+                        <HardwareButton
+                          key={`${r} ${sc.id}`}
+                          size="small"
+                          label={`${r} ${plain(sc.label)}`}
+                          title={`Show ${r} ${sc.label}`}
+                          onClick={() => {
+                            setRoot(r)
+                            setScaleId(sc.id)
+                            setPosition(0)
+                            if (mode !== 'scales') switchMode('scales')
+                          }}
+                        />
+                      ))}
+                    </div>
+                  )}
                 </>
               )}
             </div>

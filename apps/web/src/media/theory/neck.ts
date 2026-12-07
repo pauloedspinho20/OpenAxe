@@ -3,7 +3,7 @@
  * alphaTab's list (highest string first); fold a capo in by adding it to each
  * tuning, so frets come out as written on the tab.
  */
-import { openPitches } from '../tabs/fretboard'
+import { openPitches, type FretPos } from '../tabs/fretboard'
 import { pc } from './pitch'
 
 /** A note to highlight. `string` is alphaTab's numbering: 1 = lowest. */
@@ -93,4 +93,37 @@ export function positionBoxes(
     if (shifted.every((n) => n.fret <= maxFret)) boxes.push(shifted)
   }
   return boxes
+}
+
+/**
+ * An arpeggio to play (issue #522): the chord tones climbing two octaves
+ * from the root on the lowest string, each on the lowest string that reaches
+ * it inside the 5-fret window around that root (one hand position, like a
+ * scale box), then back down. Notes the window can't reach are skipped.
+ */
+export function arpeggioPath(
+  tunings: readonly number[],
+  pcs: ReadonlySet<number>,
+  rootPc: number,
+  octaves = 2,
+): FretPos[] {
+  const open = openPitches(tunings)
+  const strings = open.length - 1 // index 1 = lowest string
+  if (strings < 1 || pcs.size === 0) return []
+  const start = pc(rootPc - open[1]!)
+  const lo = Math.max(0, start - 1)
+  const hi = start + 4
+  const from = open[1]! + start
+  const up: FretPos[] = []
+  for (let p = from; p <= from + 12 * octaves; p++) {
+    if (!pcs.has(pc(p))) continue
+    for (let s = 1; s <= strings; s++) {
+      const f = p - open[s]!
+      if (f >= lo && f <= hi) {
+        up.push({ string: s, fret: f })
+        break
+      }
+    }
+  }
+  return [...up, ...up.slice(0, -1).reverse()]
 }
