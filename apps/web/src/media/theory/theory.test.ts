@@ -9,9 +9,9 @@ import {
   relativeKey,
   scalesForChord,
 } from './harmony'
-import { allNotes, pitchSet, positionBoxes } from './neck'
+import { allNotes, arpeggioPath, pitchSet, positionBoxes } from './neck'
 import { parseRoot } from './pitch'
-import { formulaSteps, scaleById, scaleNotes, SCALES } from './scales'
+import { formulaSteps, scaleById, scaleNotes, SCALES, scalesContaining } from './scales'
 
 const STANDARD = [64, 59, 55, 50, 45, 40]
 const names = (root: string, id: string) => scaleNotes(root, scaleById(id)!).map((n) => n.name)
@@ -179,5 +179,46 @@ describe('jamFor (issue #522)', () => {
       const j = jamFor(s.id, s.id.includes('minor'))
       expect(PROGRESSIONS.some((p) => p.id === j.progression)).toBe(true)
     }
+  })
+})
+
+describe('arpeggioPath (issue #522)', () => {
+  const STANDARD = [64, 59, 55, 50, 45, 40] // high E … low E, as tunings are listed
+
+  it('climbs the chord tones in one position and comes back down', () => {
+    const path = arpeggioPath(STANDARD, new Set([9, 0, 4]), 9) // A minor, root A at fret 5
+    const open = [0, 40, 45, 50, 55, 59, 64]
+    const pitches = path.map((p) => open[p.string]! + p.fret)
+    expect(pitches[0]).toBe(45) // A on the low E string, fret 5
+    expect(path[0]).toEqual({ string: 1, fret: 5 })
+    for (const p of path) expect(p.fret).toBeGreaterThanOrEqual(4)
+    for (const p of path) expect(p.fret).toBeLessThanOrEqual(9)
+    const top = Math.max(...pitches)
+    expect(top).toBe(69) // two octaves up: A4
+    expect(pitches).toEqual([
+      ...pitches.slice(0, pitches.indexOf(top) + 1),
+      ...pitches.slice(0, pitches.indexOf(top)).reverse(),
+    ])
+    for (const p of pitches) expect([9, 0, 4]).toContain(p % 12)
+  })
+
+  it('is empty without chord tones', () => {
+    expect(arpeggioPath(STANDARD, new Set(), 0)).toEqual([])
+  })
+})
+
+describe('scalesContaining (issue #522)', () => {
+  it('finds the scales that hold the notes, smallest and preferred root first', () => {
+    // A C E G: A minor pentatonic is the smallest fit rooted on A.
+    const hits = scalesContaining([9, 0, 4, 7], 9)
+    expect(hits[0]).toMatchObject({ root: 'A', scale: { id: 'minor-pentatonic' } })
+    for (const h of hits) {
+      const has = new Set(scaleNotes(h.root, h.scale).map((n) => n.pc))
+      for (const p of [9, 0, 4, 7]) expect(has.has(p)).toBe(true)
+    }
+  })
+
+  it('needs at least two distinct notes', () => {
+    expect(scalesContaining([0, 12])).toEqual([])
   })
 })
