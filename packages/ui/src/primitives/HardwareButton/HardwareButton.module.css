@@ -190,6 +190,7 @@
 .label {
   overflow: hidden;
   text-overflow: ellipsis;
+  font-weight: 700;
 }
 
 .badge {
