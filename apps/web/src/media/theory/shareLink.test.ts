@@ -28,7 +28,6 @@ describe('THEORY share links (issue #522)', () => {
     window.history.replaceState(null, '', `/#theory=${encodeTheory({ scale: 'dorian' })}`)
     expect(takeSharedTheory()).toBe(true)
     expect(JSON.parse(localStorage.getItem(THEORY_STORAGE_KEY)!)).toMatchObject({ scale: 'dorian' })
-    expect(localStorage.getItem('openaxe:learn:subview')).toBe('theory')
     expect(window.location.hash).toBe('')
     expect(takeSharedTheory()).toBe(false)
   })

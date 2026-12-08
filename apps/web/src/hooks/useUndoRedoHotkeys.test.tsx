@@ -111,31 +111,31 @@ describe('useUndoRedoHotkeys', () => {
   })
 
   it('routes shortcuts to the active view controller without calling inactive views', () => {
-    const learnUndo = vi.fn()
-    const learnRedo = vi.fn()
+    const tabsUndo = vi.fn()
+    const tabsRedo = vi.fn()
     const store = useViewHistoryStore.getState()
-    store.register('learn', {
-      id: Symbol('learn'),
+    store.register('tabs', {
+      id: Symbol('tabs'),
       label: 'tab edit',
       canUndo: true,
       canRedo: true,
-      undo: learnUndo,
-      redo: learnRedo,
+      undo: tabsUndo,
+      redo: tabsRedo,
     })
-    store.setActiveView('learn')
+    store.setActiveView('tabs')
 
     renderHook(() => useUndoRedoHotkeys())
     fireEvent.keyDown(window, { key: 'z', ctrlKey: true })
     fireEvent.keyDown(window, { key: 'y', ctrlKey: true })
 
-    expect(learnUndo).toHaveBeenCalledOnce()
-    expect(learnRedo).toHaveBeenCalledOnce()
+    expect(tabsUndo).toHaveBeenCalledOnce()
+    expect(tabsRedo).toHaveBeenCalledOnce()
     expect(undoMock).not.toHaveBeenCalled()
     expect(redoMock).not.toHaveBeenCalled()
   })
 
   it('is a no-op when the active view has no registered controller', () => {
-    useViewHistoryStore.getState().setActiveView('learn')
+    useViewHistoryStore.getState().setActiveView('tabs')
 
     renderHook(() => useUndoRedoHotkeys())
     fireEvent.keyDown(window, { key: 'z', ctrlKey: true })

@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 
 import { MediaCenter } from './MediaCenter'
+import { DEFAULT_PRACTICE } from './mediaDb'
 import { useMediaStore } from './mediaStore'
 
 function stubMatchMedia(mobile: boolean) {
@@ -55,55 +56,132 @@ describe('MediaCenter', () => {
 
   it('renders mobile empty card, hides Import folder, and opens New song form on narrow viewports', () => {
     stubMatchMedia(true)
-    render(<MediaCenter />)
+    render(<MediaCenter view="tabs" />)
 
     expect(screen.queryByRole('button', { name: 'Import folder' })).not.toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: 'Import files' }).length).toBeGreaterThanOrEqual(1)
 
-    const newSongBtn = screen.getByRole('button', { name: 'New tab song' })
-    expect(newSongBtn).toBeInTheDocument()
-    fireEvent.click(newSongBtn)
+    const newSongBtns = screen.getAllByRole('button', { name: 'New tab song' })
+    expect(newSongBtns.length).toBeGreaterThanOrEqual(1)
+    fireEvent.click(newSongBtns[0]!)
 
     expect(screen.getByRole('form', { name: 'New song' })).toBeInTheDocument()
   })
 
-  it('renders Import folder and desktop empty state on desktop viewports', () => {
+  it('renders Import folder and desktop empty state for Tabs and Player on desktop viewports', () => {
     stubMatchMedia(false)
-    render(<MediaCenter />)
+    const { rerender } = render(<MediaCenter view="tabs" />)
 
     expect(screen.getByRole('button', { name: 'Import folder' })).toBeInTheDocument()
-    expect(screen.getByText('Practice with backing tracks and tabs')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'New tab song' })).not.toBeInTheDocument()
+    expect(screen.getByText('Practice with interactive tabs')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'New song' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Tabs' })).toBeInTheDocument()
+    expect(screen.queryByRole('tablist', { name: 'Learn view' })).not.toBeInTheDocument()
+
+    rerender(<MediaCenter view="player" />)
+    expect(screen.getByText('Practice with backing tracks')).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Backing' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'New song' })).not.toBeInTheDocument()
   })
 
-  it('switches between Tabs, Player and Theory and remembers the choice (issue #519)', () => {
+  it('renders Theory view directly without a sub-view tablist and switches to Tabs on Study', () => {
     stubMatchMedia(false)
-    localStorage.removeItem('openaxe:learn:subview')
-    const { unmount } = render(<MediaCenter />)
+    const onSelectView = vi.fn()
+    render(<MediaCenter view="theory" onSelectView={onSelectView} />)
 
-    const tab = (name: string) =>
-      within(screen.getByRole('tablist', { name: 'Learn view' })).getByRole('tab', { name })
-    expect(tab('Tabs')).toHaveAttribute('aria-selected', 'true')
-    expect(screen.queryByRole('radiogroup', { name: 'Theory mode' })).not.toBeInTheDocument()
-
-    fireEvent.click(tab('Theory'))
+    expect(screen.queryByRole('tablist', { name: 'Learn view' })).not.toBeInTheDocument()
     expect(screen.getByRole('radiogroup', { name: 'Theory mode' })).toBeInTheDocument()
     expect(screen.getByText('A Minor pentatonic')).toBeInTheDocument()
-    expect(localStorage.getItem('openaxe:learn:subview')).toBe('theory')
+    expect(screen.getByRole('tab', { name: 'Generated' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Import' })).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('radio', { name: 'Chords' }))
     expect(screen.getByRole('list', { name: 'Am7 voicings' })).toBeInTheDocument()
+  })
 
-    fireEvent.click(tab('Player'))
-    expect(screen.queryByRole('radiogroup', { name: 'Theory mode' })).not.toBeInTheDocument()
-    expect(screen.getByRole('tab', { name: 'Backing' })).toBeInTheDocument()
+  it('adds a YouTube URL in Player view and renders its iframe, speed stepper, and pitch notice', async () => {
+    stubMatchMedia(false)
+    render(<MediaCenter view="player" />)
 
-    unmount()
-    render(<MediaCenter />)
+    fireEvent.click(screen.getByRole('button', { name: 'Add URL' }))
+    expect(screen.getByRole('form', { name: 'Add URL' })).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText(/YouTube or Spotify URL/i), {
+      target: { value: 'https://youtu.be/dQw4w9WgXcQ' },
+    })
+    fireEvent.change(screen.getByLabelText('Title (optional)'), {
+      target: { value: 'Am Jam Track' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Add to library' }))
+
+    const iframe = await screen.findByTitle('Am Jam Track')
+    expect(iframe.tagName).toBe('IFRAME')
+    expect(iframe.getAttribute('src')).toContain('https://www.youtube.com/embed/dQw4w9WgXcQ')
+    expect(screen.getByRole('group', { name: 'Speed (pitch preserved)' })).toBeInTheDocument()
+    expect(screen.getByText('Pitch: N/A (YouTube iframe)')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Slower' }))
+    expect(useMediaStore.getState().practice.speed).toBe(0.75)
+  })
+
+  it('adds a Spotify URL in Player view and renders its iframe with capability notice', async () => {
+    stubMatchMedia(false)
+    render(<MediaCenter view="player" />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add URL' }))
+    fireEvent.change(screen.getByLabelText(/YouTube or Spotify URL/i), {
+      target: { value: 'https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC' },
+    })
+    fireEvent.change(screen.getByLabelText('Title (optional)'), {
+      target: { value: 'Funk Groove' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Add to library' }))
+
+    const iframe = await screen.findByTitle('Funk Groove')
+    expect(iframe.tagName).toBe('IFRAME')
+    expect(iframe.getAttribute('src')).toContain(
+      'https://open.spotify.com/embed/track/4uLU6hMCjMI75M1A2tKUQC',
+    )
     expect(
-      within(screen.getByRole('tablist', { name: 'Learn view' })).getByRole('tab', {
-        name: 'Player',
-      }),
-    ).toHaveAttribute('aria-selected', 'true')
+      screen.getByText(/Speed and pitch shifting are unavailable for Spotify embeds/i),
+    ).toBeInTheDocument()
+  })
+
+  it('renders the turntable visualizer (2D fallback in jsdom) above the compact waveform for local audio', () => {
+    stubMatchMedia(false)
+    useMediaStore.setState({
+      items: [
+        {
+          id: 'track-1',
+          kind: 'audio',
+          name: 'Midnight Groove',
+          artist: 'Studio Band',
+          fileName: 'midnight.wav',
+          mime: 'audio/wav',
+          size: 1024,
+          addedAt: 1,
+          duration: 120,
+          peaks: [0.2, -0.2, 0.5, -0.5],
+          practice: { ...DEFAULT_PRACTICE, speed: 0.8, semitones: -2 },
+          markers: [],
+        },
+      ],
+      activeId: 'track-1',
+      playing: true,
+      position: 30,
+      duration: 120,
+      practice: { ...DEFAULT_PRACTICE, speed: 0.8, semitones: -2 },
+    })
+
+    render(<MediaCenter view="player" />)
+
+    expect(
+      screen.getByRole('img', { name: 'Turntable visualizer for Midnight Groove' }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Playing · 80% · -2 st')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '3D' })).toBeInTheDocument()
+    const credit = screen.getByRole('link', { name: /Guillermo Rauch/i })
+    expect(credit).toHaveAttribute('href', 'https://github.com/rauchg/vinyl')
+    expect(screen.getByRole('group', { name: 'Waveform zoom' })).toBeInTheDocument()
   })
 })

@@ -104,7 +104,7 @@ for (const viewport of [
     expect(tabBarBox).not.toBeNull()
     expect(Math.abs(tabBarBox!.y + tabBarBox!.height - viewport.height)).toBeLessThanOrEqual(2)
 
-    for (const label of ['LEARN', 'VISUALS', 'RIG'] as const) {
+    for (const label of ['THEORY', 'TABS', 'PLAYER', 'VISUALS', 'RIG'] as const) {
       const tab = tabBar.getByRole('button', { name: label })
       await tab.click()
       await expect(tab).toHaveAttribute('aria-current', 'page')
@@ -319,7 +319,7 @@ test('Phase 4 mobile modals and browsers fit cleanly on small phone (375x812)', 
   await expect(t3kDialog).not.toBeVisible()
 })
 
-test('Phase 5 LEARN view library, new song creation, and TabWorkspace fit cleanly on small phone (375x812)', async ({
+test('Phase 5 TABS view library, new song creation, and TabWorkspace fit cleanly on small phone (375x812)', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 375, height: 812 })
@@ -336,7 +336,7 @@ test('Phase 5 LEARN view library, new song creation, and TabWorkspace fit cleanl
   await powerOn(page)
 
   const tabBar = page.getByTestId('mobile-tab-bar')
-  await tabBar.getByRole('button', { name: 'LEARN' }).click()
+  await tabBar.getByRole('button', { name: 'TABS' }).click()
   await assertZeroOverflow()
 
   // Mobile library empty card replaces hidden desktop mainBrowse pane and omits Import folder

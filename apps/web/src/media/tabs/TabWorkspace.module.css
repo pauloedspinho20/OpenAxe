@@ -73,8 +73,7 @@
 
 .topbar {
   justify-content: space-between;
-  padding-bottom: var(--sp-3);
-  border-bottom: 1px solid var(--seam);
+  padding-bottom: var(--sp-1);
 }
 
 .topLeft,

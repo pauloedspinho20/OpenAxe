@@ -24,12 +24,13 @@
   justify-content: center;
   gap: 3px;
   min-block-size: var(--target-min);
-  padding: var(--sp-1) var(--sp-2);
+  padding: var(--sp-1) 2px;
   background: none;
   border: none;
   color: var(--ink-2);
   cursor: pointer;
   font-family: var(--font-display);
+  min-width: 0;
 }
 
 .tab:focus-visible {
@@ -61,9 +62,13 @@
 }
 
 .label {
-  font-size: 10px;
+  font-size: 9px;
   font-weight: 600;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.04em;
   line-height: 1;
   text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
 }

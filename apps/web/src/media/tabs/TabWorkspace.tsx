@@ -786,7 +786,7 @@ export default function TabWorkspace({
   }, [historyStack, restore])
 
   useRegisterViewHistory(
-    'learn',
+    'tabs',
     score
       ? {
           label: 'tab edit',

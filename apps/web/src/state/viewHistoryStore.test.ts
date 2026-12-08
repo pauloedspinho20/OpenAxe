@@ -19,8 +19,8 @@ describe('viewHistoryStore', () => {
   it('keeps controllers isolated per view and switches cleanly with activeView', () => {
     const rigUndo = vi.fn()
     const rigRedo = vi.fn()
-    const learnUndo = vi.fn()
-    const learnRedo = vi.fn()
+    const tabsUndo = vi.fn()
+    const tabsRedo = vi.fn()
 
     const store = useViewHistoryStore.getState()
     store.register('rig', {
@@ -31,24 +31,24 @@ describe('viewHistoryStore', () => {
       undo: rigUndo,
       redo: rigRedo,
     })
-    store.register('learn', {
-      id: Symbol('learn'),
+    store.register('tabs', {
+      id: Symbol('tabs'),
       label: 'tab edit',
       canUndo: false,
       canRedo: true,
-      undo: learnUndo,
-      redo: learnRedo,
+      undo: tabsUndo,
+      redo: tabsRedo,
     })
 
     expect(getActiveViewHistory()?.label).toBe('rig change')
     void getActiveViewHistory()?.undo()
     expect(rigUndo).toHaveBeenCalledOnce()
-    expect(learnUndo).not.toHaveBeenCalled()
+    expect(tabsUndo).not.toHaveBeenCalled()
 
-    store.setActiveView('learn')
+    store.setActiveView('tabs')
     expect(getActiveViewHistory()?.label).toBe('tab edit')
     void getActiveViewHistory()?.redo()
-    expect(learnRedo).toHaveBeenCalledOnce()
+    expect(tabsRedo).toHaveBeenCalledOnce()
     expect(rigRedo).not.toHaveBeenCalled()
   })
 
@@ -57,7 +57,7 @@ describe('viewHistoryStore', () => {
     const newOwner = Symbol('new')
     const store = useViewHistoryStore.getState()
 
-    store.register('learn', {
+    store.register('tabs', {
       id: oldOwner,
       label: 'old tab',
       canUndo: true,
@@ -65,7 +65,7 @@ describe('viewHistoryStore', () => {
       undo: vi.fn(),
       redo: vi.fn(),
     })
-    store.register('learn', {
+    store.register('tabs', {
       id: newOwner,
       label: 'new tab',
       canUndo: false,
@@ -74,12 +74,12 @@ describe('viewHistoryStore', () => {
       redo: vi.fn(),
     })
 
-    store.unregister('learn', oldOwner)
-    store.setActiveView('learn')
+    store.unregister('tabs', oldOwner)
+    store.setActiveView('tabs')
     expect(getActiveViewHistory()?.label).toBe('new tab')
     expect(getActiveViewHistory()?.id).toBe(newOwner)
 
-    store.unregister('learn', newOwner)
+    store.unregister('tabs', newOwner)
     expect(getActiveViewHistory()).toBeNull()
   })
 })
@@ -90,13 +90,13 @@ describe('useRegisterViewHistory', () => {
   })
 
   it('registers, updates reactively, unregisters on null and unmount, and protects replacement owners', () => {
-    useViewHistoryStore.getState().setActiveView('learn')
+    useViewHistoryStore.getState().setActiveView('tabs')
     const undo = vi.fn()
     const redo = vi.fn()
 
     const first = renderHook(
       ({ input }: { input: RegisterViewHistoryInput | null }) =>
-        useRegisterViewHistory('learn', input),
+        useRegisterViewHistory('tabs', input),
       {
         initialProps: {
           input: { label: 'tab edit', canUndo: false, canRedo: false, undo, redo },
@@ -117,7 +117,7 @@ describe('useRegisterViewHistory', () => {
     first.rerender({ input: { label: 'first tab', canUndo: true, canRedo: false, undo, redo } })
     const secondUndo = vi.fn()
     const second = renderHook(() =>
-      useRegisterViewHistory('learn', {
+      useRegisterViewHistory('tabs', {
         label: 'second tab',
         canUndo: false,
         canRedo: true,

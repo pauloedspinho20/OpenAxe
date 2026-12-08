@@ -16,10 +16,22 @@ export interface UseOnboardingControllerOptions {
 
 const FIRST_RUN_DELAY_MS = 250
 
-const VIEW_HINT_COPY: Record<'learn' | 'visuals', { title: string; description: string }> = {
-  learn: {
-    title: 'Welcome to LEARN',
-    description: 'Practice with backing tracks, tabs, A-B loops, and ToneLink presets.',
+const VIEW_HINT_COPY: Record<
+  'theory' | 'tabs' | 'player' | 'visuals',
+  { title: string; description: string }
+> = {
+  theory: {
+    title: 'Welcome to THEORY',
+    description:
+      'Explore scales, chords, progressions, and ear training, and send exercises straight to Tabs.',
+  },
+  tabs: {
+    title: 'Welcome to TABS',
+    description: 'Practice Guitar Pro, MusicXML, AlphaTex, and MIDI tabs with synced ToneLink.',
+  },
+  player: {
+    title: 'Welcome to PLAYER',
+    description: 'Practice backing tracks with pitch-preserving speed, transpose, and A-B loops.',
   },
   visuals: {
     title: 'Welcome to VISUALS',
@@ -31,7 +43,7 @@ const VIEW_HINT_COPY: Record<'learn' | 'visuals', { title: string; description: 
  * Coordinates Driver.js tours with app lifecycle:
  *  - registers the live view-switching & viewport context for tourRunner,
  *  - auto-starts the welcome walkthrough once on first run (web & desktop only),
- *  - surfaces a one-time, non-blocking toast offering a tour on first visit to LEARN or VISUALS.
+ *  - surfaces a one-time, non-blocking toast offering a tour on first visit to THEORY, TABS, PLAYER, or VISUALS.
  */
 export function useOnboardingController({
   activeView,
@@ -82,10 +94,16 @@ export function useOnboardingController({
     return () => window.clearTimeout(timer)
   }, [isReady, setupStatus, isPluginShell, welcomeCompleted])
 
-  // Offer a non-blocking contextual tour toast on the first visit to LEARN or VISUALS.
+  // Offer a non-blocking contextual tour toast on the first visit to THEORY, TABS, PLAYER, or VISUALS.
   useEffect(() => {
     if (!isReady || setupStatus !== 'done' || isPluginShell || isRunning) return
-    if (activeView !== 'learn' && activeView !== 'visuals') return
+    if (
+      activeView !== 'theory' &&
+      activeView !== 'tabs' &&
+      activeView !== 'player' &&
+      activeView !== 'visuals'
+    )
+      return
     if (sessionHintedRef.current.has(activeView)) return
     sessionHintedRef.current.add(activeView)
 

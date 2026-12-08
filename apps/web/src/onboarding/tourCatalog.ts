@@ -17,7 +17,7 @@ function buildWelcomeSteps(ctx: TourRuntimeContext): TourStepSpec[] {
       element: T('mobile-tabbar'),
       title: 'Switch Views',
       description: ctx.showMedia
-        ? 'Jump between RIG (signal chain), LEARN (backing tracks & tabs), and VISUALS (3D audio-reactive scenes).'
+        ? 'Jump between RIG (signal chain), THEORY, TABS, PLAYER, and VISUALS (3D audio-reactive scenes).'
         : 'Jump between RIG (signal chain) and VISUALS (3D audio-reactive scenes).',
       side: 'top',
     })
@@ -26,7 +26,7 @@ function buildWelcomeSteps(ctx: TourRuntimeContext): TourStepSpec[] {
       element: T('nav-views'),
       title: 'Switch Views',
       description: ctx.showMedia
-        ? 'Switch between RIG (your tone & pedalboard), LEARN (backing tracks & tabs), and VISUALS (audio-reactive 3D scenes).'
+        ? 'Switch between RIG (your tone & pedalboard), THEORY, TABS, PLAYER, and VISUALS (audio-reactive 3D scenes).'
         : 'Switch between RIG (your tone & pedalboard) and VISUALS (audio-reactive 3D scenes).',
       side: 'bottom',
     })
@@ -386,56 +386,132 @@ function buildMidiSteps(): TourStepSpec[] {
   ]
 }
 
-function buildLearnSteps(): TourStepSpec[] {
+function buildTheorySteps(): TourStepSpec[] {
+  return [
+    {
+      element: T('media-stage'),
+      title: 'Scales, Chords, Progressions & Ear Training',
+      description:
+        'Pick any scale, chord, or progression, inspect voicings on the neck or keyboard, hear them live, and send exercises to Tabs with Study in tabs.',
+      side: 'left',
+      waitForSelector: T('media-stage'),
+      beforeEnter: (h) => h.ensureView('theory'),
+    },
+    {
+      element: T('media-library'),
+      fallbackElement: T('media-stage'),
+      title: 'Generated Exercises Library',
+      description:
+        'Every exercise you send from Theory is saved here with tags and learning status so you can reopen it in Tabs anytime.',
+      side: 'right',
+      waitForSelector: T('media-stage'),
+      beforeEnter: (h) => h.ensureView('theory'),
+    },
+  ]
+}
+
+function buildTabsSteps(): TourStepSpec[] {
   return [
     {
       element: T('media-library'),
       fallbackElement: T('media-stage'),
-      title: 'Practice Library',
+      title: 'Tab Library',
       description:
-        'Organize backing tracks and Guitar Pro / MusicXML / AlphaTex / MIDI tabs in one local library with tags, favorites, and setlists.',
+        'Organize Guitar Pro, MusicXML, AlphaTex, and MIDI tabs in one local library with tags, favorites, and setlists.',
       side: 'right',
       waitForSelector: T('media-stage'),
-      beforeEnter: (h) => h.ensureView('learn'),
-    },
-    {
-      element: T('learn-subviews'),
-      fallbackElement: T('media-stage'),
-      title: 'Tabs, Player & Theory',
-      description:
-        'Switch between your tabs, your backing-track player, and Theory: pick any scale, chord or progression, see it on the neck, and send it to Tabs as a song to practise.',
-      side: 'right',
-      waitForSelector: T('media-stage'),
-      beforeEnter: (h) => h.ensureView('learn'),
+      beforeEnter: (h) => h.ensureView('tabs'),
     },
     {
       element: T('media-import'),
       fallbackElement: T('media-stage'),
-      title: 'Import Tracks & Tabs — or Write New',
+      title: 'Import Tabs — or Write New',
       description:
-        'Import individual files, scan an entire folder, or create a brand-new tab song from scratch.',
+        'Import individual tab files, scan an entire folder, or create a brand-new tab song from scratch.',
       side: 'right',
       waitForSelector: T('media-stage'),
-      beforeEnter: (h) => h.ensureView('learn'),
+      beforeEnter: (h) => h.ensureView('tabs'),
     },
     {
       element: T('media-filters'),
       fallbackElement: T('media-stage'),
-      title: 'Filter by Type, Status & Tags',
+      title: 'Filter by Status & Tags',
       description:
-        'Filter by status or tag, switch to Setlists, and search by title, BPM, or musical key. The list follows the Tabs / Player sub-view.',
+        'Filter by status or tag, switch to Setlists, and search by title, BPM, or musical key.',
       side: 'right',
       waitForSelector: T('media-stage'),
-      beforeEnter: (h) => h.ensureView('learn'),
+      beforeEnter: (h) => h.ensureView('tabs'),
     },
     {
       element: T('media-stage'),
-      title: 'Interactive Waveform & Tab Stage',
+      title: 'Interactive Tab Workspace',
       description:
-        'Open a backing track for a zoomable waveform with section markers, or open a tab for synced notation and Wait Mode.',
+        'Open a score for synced notation, fretboard and chord diagrams, Wait Mode, and built-in AlphaTex editing.',
       side: 'left',
       waitForSelector: T('media-stage'),
-      beforeEnter: (h) => h.ensureView('learn'),
+      beforeEnter: (h) => h.ensureView('tabs'),
+    },
+    {
+      element: T('media-transport'),
+      fallbackElement: T('media-stage'),
+      title: 'Practice Transport',
+      description:
+        'Slow down difficult bars, set tight A-B loops, and add count-ins — all rendered cleanly with your guitar rig.',
+      side: 'top',
+      beforeEnter: (h) => h.ensureView('tabs'),
+    },
+    {
+      element: T('media-tonelink'),
+      fallbackElement: T('media-stage'),
+      title: 'ToneLink Auto-Switching',
+      description:
+        'Link a scene and per-section preset slots to a tab so OpenAxe switches from clean to lead automatically as it plays.',
+      side: 'bottom',
+      skipIfMissing: true,
+      beforeEnter: (h) => h.ensureView('tabs'),
+    },
+  ]
+}
+
+function buildPlayerSteps(): TourStepSpec[] {
+  return [
+    {
+      element: T('media-library'),
+      fallbackElement: T('media-stage'),
+      title: 'Backing Track Library',
+      description:
+        'Organize audio backing tracks (mp3, wav, flac, ogg, m4a) in one local library with tags, favorites, and setlists.',
+      side: 'right',
+      waitForSelector: T('media-stage'),
+      beforeEnter: (h) => h.ensureView('player'),
+    },
+    {
+      element: T('media-import'),
+      fallbackElement: T('media-stage'),
+      title: 'Import Backing Tracks',
+      description: 'Import individual audio files or scan an entire folder into your library.',
+      side: 'right',
+      waitForSelector: T('media-stage'),
+      beforeEnter: (h) => h.ensureView('player'),
+    },
+    {
+      element: T('media-filters'),
+      fallbackElement: T('media-stage'),
+      title: 'Filter by Status & Tags',
+      description:
+        'Filter by status or tag, switch to Setlists, and search by title, BPM, or musical key.',
+      side: 'right',
+      waitForSelector: T('media-stage'),
+      beforeEnter: (h) => h.ensureView('player'),
+    },
+    {
+      element: T('media-stage'),
+      title: 'Interactive Waveform Stage',
+      description:
+        'Zoom into the waveform, drop section markers at the playhead, and loop sections with a single click.',
+      side: 'left',
+      waitForSelector: T('media-stage'),
+      beforeEnter: (h) => h.ensureView('player'),
     },
     {
       element: T('media-transport'),
@@ -444,17 +520,17 @@ function buildLearnSteps(): TourStepSpec[] {
       description:
         'Slow down difficult passages, transpose semitones, set tight A-B loops, and add count-ins — all rendered cleanly after your guitar rig.',
       side: 'top',
-      beforeEnter: (h) => h.ensureView('learn'),
+      beforeEnter: (h) => h.ensureView('player'),
     },
     {
       element: T('media-tonelink'),
       fallbackElement: T('media-stage'),
       title: 'ToneLink Auto-Switching',
       description:
-        'Link a scene and per-section preset slots to a song so OpenAxe switches from clean to lead automatically as the track plays.',
+        'Link a scene and per-marker preset slots to a track so OpenAxe switches from clean to lead automatically as it plays.',
       side: 'bottom',
       skipIfMissing: true,
-      beforeEnter: (h) => h.ensureView('learn'),
+      beforeEnter: (h) => h.ensureView('player'),
     },
   ]
 }
@@ -589,13 +665,31 @@ export const TOUR_CATALOG: readonly TourDefinition[] = [
     buildSteps: buildRigSteps,
   },
   {
-    id: 'learn',
-    title: 'LEARN View',
-    description: 'Backing tracks, Guitar Pro tabs, A-B loops, and ToneLink',
+    id: 'theory',
+    title: 'THEORY View',
+    description: 'Scales, chords, progressions, ear training, and study exercises',
     category: 'view',
-    viewId: 'learn',
+    viewId: 'theory',
     available: (ctx) => ctx.showMedia,
-    buildSteps: buildLearnSteps,
+    buildSteps: buildTheorySteps,
+  },
+  {
+    id: 'tabs',
+    title: 'TABS View',
+    description: 'Guitar Pro tabs, synced notation, Wait Mode, and ToneLink',
+    category: 'view',
+    viewId: 'tabs',
+    available: (ctx) => ctx.showMedia,
+    buildSteps: buildTabsSteps,
+  },
+  {
+    id: 'player',
+    title: 'PLAYER View',
+    description: 'Backing tracks, waveform markers, A-B loops, and ToneLink',
+    category: 'view',
+    viewId: 'player',
+    available: (ctx) => ctx.showMedia,
+    buildSteps: buildPlayerSteps,
   },
   {
     id: 'visuals',

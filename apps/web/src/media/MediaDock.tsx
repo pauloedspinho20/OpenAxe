@@ -1,11 +1,12 @@
 import { HardwareButton } from '@openaxe/ui'
-import { LoopGlyph, MediaGlyph } from './icons'
+import { LoopGlyph, MediaGlyph, SpotifyGlyph, YouTubeGlyph } from './icons'
 import styles from './MediaCenter.module.css'
+import type { MediaKind } from './mediaDb'
 import { useMediaStore } from './mediaStore'
 import { TransportButtons } from './TransportBar'
 
-/** Compact transport bar that stays on screen while the Media Center is closed. */
-export function MediaDock({ onOpen }: { onOpen: () => void }) {
+/** Compact transport bar that stays on screen while Tabs and Player are closed. */
+export function MediaDock({ onOpen }: { onOpen: (kind: MediaKind) => void }) {
   const activeId = useMediaStore((s) => s.activeId)
   const playing = useMediaStore((s) => s.playing)
   const item = useMediaStore((s) => s.items.find((i) => i.id === s.activeId))
@@ -15,6 +16,30 @@ export function MediaDock({ onOpen }: { onOpen: () => void }) {
   const semitones = useMediaStore((s) => s.practice.semitones)
   const loopOn = useMediaStore((s) => s.practice.loopEnabled && s.practice.loopStart !== null)
   if (!activeId || !item) return null
+
+  if (item.embed) {
+    const providerLabel = item.embed.provider === 'youtube' ? 'YouTube' : 'Spotify'
+    return (
+      <div className={styles.dock} role="region" aria-label="Media player">
+        <button
+          type="button"
+          className={styles.dockTitle}
+          onClick={() => onOpen(item.kind)}
+          title="Open in Player"
+        >
+          {item.embed.provider === 'youtube' ? (
+            <YouTubeGlyph size={16} />
+          ) : (
+            <SpotifyGlyph size={16} />
+          )}
+          <span className={styles.dockName}>{item.name}</span>
+        </button>
+        <span className={styles.dockBadge}>{providerLabel}</span>
+        <HardwareButton size="small" label="Open in Player" onClick={() => onOpen(item.kind)} />
+      </div>
+    )
+  }
+
   const pct = duration > 0 ? (position / duration) * 100 : 0
 
   return (
@@ -30,8 +55,8 @@ export function MediaDock({ onOpen }: { onOpen: () => void }) {
       <button
         type="button"
         className={styles.dockTitle}
-        onClick={onOpen}
-        title="Open the Media Center"
+        onClick={() => onOpen(item.kind)}
+        title={item.kind === 'audio' ? 'Open in Player' : 'Open in Tabs'}
       >
         <MediaGlyph size={16} />
         <span className={styles.dockName}>{item.name}</span>
