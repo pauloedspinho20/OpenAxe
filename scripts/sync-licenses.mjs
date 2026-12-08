@@ -65,6 +65,12 @@ const SOURCES = [
     file: 'Signalsmith-Linear.txt',
     from: 'packages/core/third_party/signalsmith-linear/LICENSE.txt',
   },
+  // C++ studio MIDI SoundFont2 synth (packages/core/src/midi_synth.cpp).
+  {
+    name: 'TinySoundFont',
+    file: 'TinySoundFont.txt',
+    from: 'packages/core/third_party/tinysoundfont/LICENSE',
+  },
   // Assets alphaTab's Vite plugin copies into the web build (tab viewer,
   // issue #205): the Bravura music font and the Sonivox GM SoundFont. Their
   // licenses differ from alphaTab's own MPL-2.0, which npm-packages.txt covers.

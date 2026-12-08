@@ -27,6 +27,13 @@ add_executable(backing_player_test backing_player_test.cpp)
 target_link_libraries(backing_player_test PRIVATE openaxe_core)
 add_test(NAME backing_player_test COMMAND backing_player_test)
 
+# C++ SoundFont2 MIDI synth: SF2 load, real-time mute/solo, speed, loop, FX.
+add_executable(midi_synth_test midi_synth_test.cpp)
+target_link_libraries(midi_synth_test PRIVATE openaxe_core)
+target_compile_definitions(midi_synth_test PRIVATE
+  OPENAXE_TEST_SF2_PATH="${CMAKE_CURRENT_SOURCE_DIR}/../../../apps/web/public/soundfont/sonivox.sf2")
+add_test(NAME midi_synth_test COMMAND midi_synth_test)
+
 add_executable(convolver_test convolver_test.cpp)
 target_link_libraries(convolver_test PRIVATE openaxe_core)
 add_test(NAME convolver_test COMMAND convolver_test)

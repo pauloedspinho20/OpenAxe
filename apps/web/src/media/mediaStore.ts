@@ -30,6 +30,7 @@ import {
   type MediaItem,
   type PracticeSettings,
 } from './mediaDb'
+import type { CoreSynthSong } from './tabs/scoreMidi'
 import type { BackingTransport, DecodedTrack, PlayerStatus } from './transport'
 
 export type LoadState = 'idle' | 'loading' | 'ready' | 'error'
@@ -48,6 +49,28 @@ export interface LoadedSource {
   revision: number
 }
 
+/** Options for loading already-decoded audio (used for seamless live mix hot-swaps). */
+export interface LoadDecodedOptions {
+  seekTo?: number | undefined
+  resumePlaying?: boolean | undefined
+}
+
+export interface SynthInitialState {
+  metronomeEnabled?: boolean | undefined
+  metronomeVolume?: number | undefined
+  reverbMix?: number | undefined
+  chorusMix?: number | undefined
+  trackMutes?: boolean[] | undefined
+  trackSolos?: boolean[] | undefined
+  trackVolumes?: number[] | undefined
+  trackPans?: number[] | undefined
+  trackPrograms?: number[] | undefined
+}
+
+export interface LoadSynthOptions extends LoadDecodedOptions {
+  initialState?: SynthInitialState | undefined
+}
+
 interface MediaState {
   items: MediaItem[]
   /** Set lists, newest first, and the one playing (with the song it's on). */
@@ -55,6 +78,8 @@ interface MediaState {
   activeSet: { id: string; index: number } | null
   libraryLoaded: boolean
   transport: BackingTransport | null
+  /** Which core engine is active for the currently loaded item. */
+  playbackBackend: 'player' | 'synth'
   /** Preferred decode rate (the engine's), so the core can skip rate conversion. */
   engineRate: number
 
@@ -147,7 +172,20 @@ interface MediaActions {
   /** Select a library item; audio items load into the player immediately. */
   open(id: string): Promise<void>
   /** Load already-decoded audio (a rendered score) as `itemId`'s audio. */
-  loadDecoded(itemId: string, track: DecodedTrack, revision: number): Promise<void>
+  loadDecoded(
+    itemId: string,
+    track: DecodedTrack,
+    revision: number,
+    opts?: LoadDecodedOptions,
+  ): Promise<void>
+  /** Load extracted MIDI + SoundFont2 into OpenAxeMidiSynth as `itemId`'s score playback. */
+  loadSynthSong(
+    itemId: string,
+    song: CoreSynthSong,
+    revision: number,
+    soundFont: { id: string; bytes: Uint8Array },
+    opts?: LoadSynthOptions,
+  ): Promise<void>
   close(): Promise<void>
 
   play(): Promise<void>
@@ -214,21 +252,19 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
   }
 
   const pushLoop = () => {
-    const { transport, practice, loadState } = get()
+    const { transport, practice, loadState, playbackBackend } = get()
     if (!transport || loadState !== 'ready') return
     const { loopStart, loopEnd, loopEnabled } = practice
     const on = loopEnabled && loopStart !== null && loopEnd !== null && loopEnd > loopStart
+    if (playbackBackend === 'synth') {
+      if (transport.synth) {
+        void transport.synth.setLoop(loopStart ?? 0, loopEnd ?? 0, on).catch(report)
+      }
+      return
+    }
     void transport
       .setLoop((loopStart ?? 0) * trackRate, (loopEnd ?? 0) * trackRate, on)
       .catch(report)
-  }
-
-  const applyPractice = async (transport: BackingTransport) => {
-    const { practice } = get()
-    await transport.setSpeed(practice.speed)
-    await transport.setSemitones(practice.semitones)
-    await transport.setVolume(practice.volume)
-    pushLoop()
   }
 
   // 20 Hz while playing (smooth playhead), ~4 Hz while paused (catch end of
@@ -237,13 +273,11 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
   const startPolling = () => {
     if (pollTimer) return
     pollTimer = setInterval(() => {
-      const { transport, loadState, playing } = get()
+      const { transport, loadState, playing, playbackBackend } = get()
       if (!transport || loadState !== 'ready') return
       if (!playing && ++pollSkip % 5 !== 0) return
-      transport
-        .status()
-        .then((s) => get().applyStatus(s))
-        .catch(() => {})
+      const req = playbackBackend === 'synth' ? transport.synth?.status() : transport.status()
+      req?.then((s) => get().applyStatus(s)).catch(() => {})
     }, 50)
   }
 
@@ -252,25 +286,55 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
     pollTimer = null
   }
 
-  const loadIntoPlayer = async (itemId: string, track: DecodedTrack, revision: number) => {
+  const loadIntoPlayer = async (
+    itemId: string,
+    track: DecodedTrack,
+    revision: number,
+    opts?: LoadDecodedOptions,
+  ) => {
     const transport = get().transport
     if (!transport) throw new Error('Power on the audio engine to play tracks')
     const token = ++loadToken
-    set({ loadState: 'loading', loadProgress: 0, error: null, playing: false })
+    const isHotSwap = !!opts?.resumePlaying
+    if (get().playbackBackend === 'synth' && transport.synth) {
+      await transport.synth.pause().catch(() => {})
+    }
+    set({
+      loadState: 'loading',
+      loadProgress: 0,
+      error: null,
+      ...(isHotSwap ? {} : { playing: false }),
+    })
     const status = await transport.load(track, (p) => {
       if (token === loadToken) set({ loadProgress: p })
     })
     if (token !== loadToken) return
     trackRate = track.sampleRate
+    const duration = track.frames / track.sampleRate
+    const targetSec = opts?.seekTo !== undefined ? clamp(opts.seekTo, 0, duration) : 0
+    // Apply speed, pitch, volume, and loop before seeking/playing so frame 0 renders with them.
+    const { practice } = get()
+    await transport.setSpeed(practice.speed)
+    await transport.setSemitones(practice.semitones)
+    await transport.setVolume(practice.volume)
+    const { loopStart, loopEnd, loopEnabled } = practice
+    const loopOn = loopEnabled && loopStart !== null && loopEnd !== null && loopEnd > loopStart
+    await transport.setLoop((loopStart ?? 0) * trackRate, (loopEnd ?? 0) * trackRate, loopOn)
+    let finalStatus = status
+    if (targetSec > 0) finalStatus = await transport.seek(targetSec * trackRate)
+    if (opts?.resumePlaying) {
+      await transport.setCountIn(0, 0.5, 4)
+      finalStatus = await transport.play()
+    }
     set({
+      playbackBackend: 'player',
       loaded: { itemId, revision },
       loadState: 'ready',
       loadProgress: 1,
-      duration: track.frames / track.sampleRate,
-      position: 0,
+      duration,
+      position: targetSec,
     })
-    get().applyStatus(status)
-    await applyPractice(transport)
+    get().applyStatus(finalStatus)
     startPolling()
   }
 
@@ -280,6 +344,7 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
     activeSet: null,
     libraryLoaded: false,
     transport: null,
+    playbackBackend: 'player',
     engineRate: 48_000,
     activeId: null,
     loaded: null,
@@ -544,6 +609,7 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
       // A new transport is a new (empty) core player: whatever was loaded is gone.
       set({
         transport,
+        playbackBackend: 'player',
         ...(engineRate ? { engineRate } : {}),
         loaded: null,
         loadState: 'idle',
@@ -564,7 +630,10 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
         // Scores load once rendered (tabs/useScorePlayback).
         if (get().loaded?.itemId !== id) {
           set({ position: 0, duration: 0, playing: false, loadState: 'idle' })
-          if (get().transport && get().loaded) void get().transport!.pause()
+          if (get().transport && get().loaded) {
+            const t = get().transport!
+            void (get().playbackBackend === 'synth' ? t.synth?.pause() : t.pause())
+          }
         }
         return
       }
@@ -586,12 +655,89 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
       }
     },
 
-    async loadDecoded(itemId, track, revision) {
+    async loadDecoded(itemId, track, revision, opts) {
       try {
-        await loadIntoPlayer(itemId, track, revision)
+        await loadIntoPlayer(itemId, track, revision, opts)
       } catch (err) {
-        set({ loadState: 'error' })
+        set({ loadState: 'error', playing: false })
         report(err)
+      }
+    },
+
+    async loadSynthSong(itemId, song, revision, soundFont, opts) {
+      const transport = get().transport
+      const synth = transport?.synth
+      if (!transport || !synth) {
+        report(new Error('Power on the audio engine to play tabs'))
+        set({ loadState: 'error', playing: false })
+        return
+      }
+      const token = ++loadToken
+      const isHotSwap = !!opts?.resumePlaying
+      if (get().playbackBackend === 'player' && get().loaded) {
+        await transport.pause().catch(() => {})
+      }
+      set({
+        loadState: 'loading',
+        loadProgress: 0,
+        error: null,
+        ...(isHotSwap ? {} : { playing: false }),
+      })
+      try {
+        await synth.loadSoundFont(soundFont.id, soundFont.bytes, (p) => {
+          if (token === loadToken) set({ loadProgress: p * 0.7 })
+        })
+        if (token !== loadToken) return
+        const status = await synth.loadSong(song)
+        if (token !== loadToken) return
+        trackRate = 48_000
+        const init = opts?.initialState
+        if (init) {
+          const ops: Promise<unknown>[] = []
+          init.trackMutes?.forEach((muted, i) => ops.push(synth.setTrackMute(i, muted)))
+          init.trackSolos?.forEach((solo, i) => ops.push(synth.setTrackSolo(i, solo)))
+          init.trackVolumes?.forEach((vol, i) => ops.push(synth.setTrackVolume(i, vol)))
+          init.trackPans?.forEach((pan, i) => ops.push(synth.setTrackPan(i, pan)))
+          init.trackPrograms?.forEach((prog, i) => ops.push(synth.setTrackProgram(i, prog)))
+          if (init.metronomeEnabled !== undefined || init.metronomeVolume !== undefined) {
+            ops.push(
+              synth.setMetronome(init.metronomeEnabled ?? false, init.metronomeVolume ?? 0.7),
+            )
+          }
+          if (init.reverbMix !== undefined) ops.push(synth.setReverbMix(init.reverbMix))
+          if (init.chorusMix !== undefined) ops.push(synth.setChorusMix(init.chorusMix))
+          await Promise.all(ops)
+        }
+        const { practice } = get()
+        await synth.setSpeed(practice.speed)
+        await synth.setSemitones(practice.semitones)
+        await synth.setVolume(practice.volume)
+        const { loopStart, loopEnd, loopEnabled } = practice
+        const loopOn = loopEnabled && loopStart !== null && loopEnd !== null && loopEnd > loopStart
+        await synth.setLoop(loopStart ?? 0, loopEnd ?? 0, loopOn)
+        const duration = song.durationSeconds
+        const targetSec = opts?.seekTo !== undefined ? clamp(opts.seekTo, 0, duration) : 0
+        let finalStatus = status
+        if (targetSec > 0) finalStatus = await synth.seek(targetSec)
+        if (opts?.resumePlaying) {
+          await synth.setCountIn(0, 0.5, 4)
+          finalStatus = await synth.play()
+        }
+        set({
+          playbackBackend: 'synth',
+          loaded: { itemId, revision },
+          loadState: 'ready',
+          loadProgress: 1,
+          duration,
+          position: targetSec,
+        })
+        get().applyStatus(finalStatus)
+        startPolling()
+      } catch (err) {
+        if (token === loadToken) {
+          set({ loadState: 'error', playing: false })
+          report(err)
+        }
       }
     },
 
@@ -603,19 +749,23 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
         detail: null,
         activeId: null,
         loaded: null,
+        playbackBackend: 'player',
         loadState: 'idle',
         playing: false,
         position: 0,
         duration: 0,
       })
-      if (transport) await transport.unload().catch(() => {})
+      if (transport) {
+        await transport.unload().catch(() => {})
+        await transport.synth?.unloadSong().catch(() => {})
+      }
     },
 
     async play() {
       if (!get().transport) return report(new Error('Power on the audio engine to play tracks'))
       const prepare = get().prepare
       if (prepare && !(await prepare())) return
-      const { transport, loadState, activeId, loaded } = get()
+      const { transport, loadState, activeId, loaded, playbackBackend } = get()
       if (!transport) return
       if (loadState !== 'ready') {
         // Lost on an engine restart: reload, then play.
@@ -628,6 +778,19 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
         } else return
       }
       const { practice, tempoHint } = get()
+      if (playbackBackend === 'synth') {
+        const synth = transport.synth
+        if (!synth) return report(new Error('Native C++ synth unavailable in this build'))
+        if (practice.countInBars > 0) {
+          const bpm = tempoHint?.bpm ?? practice.bpm
+          const beats = tempoHint?.beatsPerBar ?? practice.beatsPerBar
+          await synth.setCountIn(practice.countInBars * beats, 60 / (bpm * practice.speed), beats)
+        } else {
+          await synth.setCountIn(0, 0.5, 4)
+        }
+        get().applyStatus(await synth.play())
+        return
+      }
       if (practice.countInBars > 0) {
         const bpm = tempoHint?.bpm ?? practice.bpm
         const beats = tempoHint?.beatsPerBar ?? practice.beatsPerBar
@@ -640,9 +803,13 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
     },
 
     async pause() {
-      const { transport } = get()
+      const { transport, playbackBackend } = get()
       if (!transport || get().loadState !== 'ready') return
-      get().applyStatus(await transport.pause())
+      if (playbackBackend === 'synth' && transport.synth) {
+        get().applyStatus(await transport.synth.pause())
+      } else {
+        get().applyStatus(await transport.pause())
+      }
       rememberPosition()
     },
 
@@ -652,11 +819,15 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
     },
 
     async seek(seconds) {
-      const { transport, duration } = get()
+      const { transport, duration, playbackBackend } = get()
       const t = clamp(seconds, 0, duration || 0)
       set({ position: t })
       if (!transport || get().loadState !== 'ready') return
-      get().applyStatus(await transport.seek(t * trackRate))
+      if (playbackBackend === 'synth' && transport.synth) {
+        get().applyStatus(await transport.synth.seek(t))
+      } else {
+        get().applyStatus(await transport.seek(t * trackRate))
+      }
     },
 
     async skip(delta) {
@@ -666,24 +837,40 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
     setSpeed(speed) {
       const value = clamp(Math.round(speed * 100) / 100, SPEED_MIN, SPEED_MAX)
       set({ practice: { ...get().practice, speed: value } })
-      const { transport, loadState } = get()
-      if (transport && loadState === 'ready') void transport.setSpeed(value).catch(report)
+      const { transport, loadState, playbackBackend } = get()
+      if (transport && loadState === 'ready') {
+        const req =
+          playbackBackend === 'synth' ? transport.synth?.setSpeed(value) : transport.setSpeed(value)
+        void req?.catch(report)
+      }
       persistPractice()
     },
 
     setSemitones(semitones) {
       const value = clamp(Math.round(semitones), -12, 12)
       set({ practice: { ...get().practice, semitones: value } })
-      const { transport, loadState } = get()
-      if (transport && loadState === 'ready') void transport.setSemitones(value).catch(report)
+      const { transport, loadState, playbackBackend } = get()
+      if (transport && loadState === 'ready') {
+        const req =
+          playbackBackend === 'synth'
+            ? transport.synth?.setSemitones(value)
+            : transport.setSemitones(value)
+        void req?.catch(report)
+      }
       persistPractice()
     },
 
     setVolume(volume) {
       const value = clamp(volume, 0, 2)
       set({ practice: { ...get().practice, volume: value } })
-      const { transport, loadState } = get()
-      if (transport && loadState === 'ready') void transport.setVolume(value).catch(report)
+      const { transport, loadState, playbackBackend } = get()
+      if (transport && loadState === 'ready') {
+        const req =
+          playbackBackend === 'synth'
+            ? transport.synth?.setVolume(value)
+            : transport.setVolume(value)
+        void req?.catch(report)
+      }
       persistPractice()
     },
 

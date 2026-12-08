@@ -9,27 +9,77 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 
+export type MidiEngineId = 'builtin' | 'soundfont' | 'core'
+
+export interface StoredSoundFont {
+  id: string
+  name: string
+  fileName: string
+  format: 'sf2' | 'sf3'
+  sizeBytes: number
+  source: 'preset' | 'custom'
+  addedAt: number
+}
+
 export interface SettingsState {
   open: boolean
   /** Slim-size fraction in [0.01, 1] - 1 is full quality/fidelity. */
   namQuality: number
+  midiEngine: MidiEngineId
+  activeSoundFontId: string | null
+  soundFonts: StoredSoundFont[]
+  coreSynthReverb: number
+  coreSynthChorus: number
   openSettings: () => void
   closeSettings: () => void
   setNamQuality: (quality: number) => void
+  setMidiEngine: (engine: MidiEngineId) => void
+  setActiveSoundFontId: (id: string | null) => void
+  addSoundFont: (sf: StoredSoundFont) => void
+  removeSoundFont: (id: string) => void
+  setCoreSynthReverb: (mix: number) => void
+  setCoreSynthChorus: (mix: number) => void
 }
+
+const clamp01 = (v: number) => Math.min(1, Math.max(0, Number.isFinite(v) ? v : 0))
 
 export const useSettingsStore = create<SettingsState>()(
   persist(
     (set) => ({
       open: false,
       namQuality: 1,
+      midiEngine: 'builtin',
+      activeSoundFontId: null,
+      soundFonts: [],
+      coreSynthReverb: 0.22,
+      coreSynthChorus: 0.1,
       openSettings: () => set({ open: true }),
       closeSettings: () => set({ open: false }),
       setNamQuality: (quality) => set({ namQuality: Math.min(1, Math.max(0.01, quality)) }),
+      setMidiEngine: (midiEngine) => set({ midiEngine }),
+      setActiveSoundFontId: (activeSoundFontId) => set({ activeSoundFontId }),
+      addSoundFont: (sf) =>
+        set((state) => ({
+          soundFonts: [sf, ...state.soundFonts.filter((x) => x.id !== sf.id)],
+        })),
+      removeSoundFont: (id) =>
+        set((state) => ({
+          soundFonts: state.soundFonts.filter((x) => x.id !== id),
+          activeSoundFontId: state.activeSoundFontId === id ? null : state.activeSoundFontId,
+        })),
+      setCoreSynthReverb: (mix) => set({ coreSynthReverb: clamp01(mix) }),
+      setCoreSynthChorus: (mix) => set({ coreSynthChorus: clamp01(mix) }),
     }),
     {
       name: 'openaxe-settings',
-      partialize: (state) => ({ namQuality: state.namQuality }),
+      partialize: (state) => ({
+        namQuality: state.namQuality,
+        midiEngine: state.midiEngine,
+        activeSoundFontId: state.activeSoundFontId,
+        soundFonts: state.soundFonts,
+        coreSynthReverb: state.coreSynthReverb,
+        coreSynthChorus: state.coreSynthChorus,
+      }),
     },
   ),
 )
