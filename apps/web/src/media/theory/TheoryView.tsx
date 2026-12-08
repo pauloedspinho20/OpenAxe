@@ -993,7 +993,7 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
                     </span>
                   ))}
                 </span>
-                <span className={styles.dim}>
+                <span className="label">
                   {formulaSteps(scale)}
                   {scale.hint ? ` · ${scale.hint}` : ''}
                   {scale.degrees.length === 7 &&

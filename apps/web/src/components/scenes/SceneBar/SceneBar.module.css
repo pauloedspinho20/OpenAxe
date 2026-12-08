@@ -229,8 +229,9 @@
 }
 
 .groupLabel {
-  color: var(--ink-2);
+  color: var(--ink-1);
   white-space: nowrap;
+  text-transform: none !important;
 }
 
 .groupRow {

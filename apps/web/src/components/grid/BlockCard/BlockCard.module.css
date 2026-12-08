@@ -72,7 +72,7 @@
 .cardSelected:not(.bypassed):hover .blockIcon,
 .cardSelected:not(.bypassed) .blockLabel,
 .cardSelected:not(.bypassed):hover .blockLabel {
-  color: var(--ink-1);
+  color: var(--accent);
 }
 
 .header {
