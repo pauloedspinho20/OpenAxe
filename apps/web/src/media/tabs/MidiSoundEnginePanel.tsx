@@ -1,5 +1,5 @@
 import { HardwareButton } from '@openaxe/ui'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { type MidiEngineId, useSettingsStore } from '../../state/settingsStore'
 import styles from './MidiSoundEnginePanel.module.css'
@@ -7,6 +7,7 @@ import {
   deleteStoredSoundFont,
   downloadSoundFontPreset,
   importSoundFontFile,
+  isSoundFontDownloading,
   SOUNDFONT_PRESETS,
 } from './soundfonts'
 
@@ -61,7 +62,11 @@ export function MidiSoundEnginePanel({ compact = false }: MidiSoundEnginePanelPr
       ? 'No custom SoundFont downloaded yet — using Built-in Sonivox until you download a preset or import a .sf2/.sf3 file.'
       : null
 
+  // Closing the panel (or the tab) must not leave a 14-38 MB download running.
+  useEffect(() => () => abortRef.current?.abort(), [])
+
   const handleDownloadPreset = async (presetId: string) => {
+    if (isSoundFontDownloading(presetId)) return
     abortRef.current?.abort()
     const ctrl = new AbortController()
     abortRef.current = ctrl

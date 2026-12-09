@@ -302,6 +302,14 @@ describe('dataBundle', () => {
       expect(stats.bytes).toBe(7)
     })
 
+    it('clearAssetCache keeps SoundFonts, which settings still list as installed', async () => {
+      await putCachedAsset('soundfont:custom-1', new Blob([new Uint8Array([1, 2])]))
+      await putCachedAsset('model-1', new Blob([new Uint8Array([1])]))
+      await clearAssetCache()
+      const stats = await getAssetCacheStats()
+      expect(stats.count).toBe(1)
+    })
+
     it('clearAssetCache empties only the asset store', async () => {
       await putCachedAsset('a', new Blob([new Uint8Array([1])]))
       await clearAssetCache()

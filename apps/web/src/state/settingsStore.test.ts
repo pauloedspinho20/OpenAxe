@@ -68,6 +68,26 @@ describe('settingsStore', () => {
     expect(useSettingsStore.getState().coreSynthChorus).toBe(0)
   })
 
+  it('falls back to another installed SoundFont when the active one is removed', () => {
+    const s = useSettingsStore.getState()
+    const sf = (id: string) => ({
+      id,
+      name: id,
+      fileName: `${id}.sf2`,
+      format: 'sf2' as const,
+      sizeBytes: 1,
+      source: 'custom' as const,
+      addedAt: 1,
+    })
+    s.addSoundFont(sf('a'))
+    s.addSoundFont(sf('b'))
+    s.setActiveSoundFontId('a')
+    s.removeSoundFont('a')
+    expect(useSettingsStore.getState().activeSoundFontId).toBe('b')
+    s.removeSoundFont('b')
+    expect(useSettingsStore.getState().activeSoundFontId).toBeNull()
+  })
+
   it('persists settings fields (partialize) without transient open state', () => {
     useSettingsStore.getState().setNamQuality(0.42)
     useSettingsStore.getState().setMidiEngine('soundfont')

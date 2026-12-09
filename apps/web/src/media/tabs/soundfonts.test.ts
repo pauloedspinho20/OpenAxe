@@ -25,8 +25,11 @@ import {
   __clearSoundFontMemoryCacheForTests,
   deleteStoredSoundFont,
   importSoundFontFile,
+  downloadSoundFontPreset,
+  isSoundFontDownloading,
   isValidSoundFontHeader,
   resolveSoundFont,
+  SOUNDFONT_PRESETS,
 } from './soundfonts'
 
 function makeSfHeader(riff: string, sfbk: string, len = 16): Uint8Array {
@@ -140,5 +143,24 @@ describe('soundfonts', () => {
     await deleteStoredSoundFont(added.id)
     expect(cachedBlobs.has(`soundfont:${added.id}`)).toBe(false)
     expect(useSettingsStore.getState().soundFonts).toHaveLength(0)
+  })
+
+  it('joins a second download of the same preset instead of starting a duplicate', async () => {
+    const preset = SOUNDFONT_PRESETS[0]!
+    const fetchMock = vi.fn(async () => {
+      await new Promise((r) => setTimeout(r, 5))
+      return new Response(makeSfHeader('RIFF', 'sfbk', 64) as BodyInit, { status: 200 })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    try {
+      const first = downloadSoundFontPreset(preset.id)
+      const second = downloadSoundFontPreset(preset.id)
+      expect(isSoundFontDownloading(preset.id)).toBe(true)
+      await Promise.all([first, second])
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      expect(isSoundFontDownloading(preset.id)).toBe(false)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })

@@ -65,6 +65,11 @@ export function soundFontAssetKey(id: string): string {
   return `${ASSET_PREFIX}${id}`
 }
 
+/** Cached-asset ids that hold SoundFonts (the user's own imports are not re-downloadable). */
+export function isSoundFontAssetId(id: string): boolean {
+  return id.startsWith(ASSET_PREFIX)
+}
+
 /** Verify RIFF / sfbk header shared by both .sf2 and .sf3 SoundFont containers. */
 export function isValidSoundFontHeader(bytes: Uint8Array): boolean {
   if (bytes.length < 12) return false
@@ -133,7 +138,45 @@ export async function importSoundFontFile(file: File): Promise<StoredSoundFont> 
   return entry
 }
 
-export async function downloadSoundFontPreset(
+const inflightDownloads = new Map<
+  string,
+  {
+    promise: Promise<StoredSoundFont>
+    listeners: Set<(fraction: number | null) => void>
+  }
+>()
+
+/** Whether a preset is being downloaded right now (by any panel). */
+export function isSoundFontDownloading(presetId: string): boolean {
+  return inflightDownloads.has(presetId)
+}
+
+/**
+ * Download a preset. A second call for the same preset while one is running joins
+ * it (and its progress) instead of starting a duplicate 14-38 MB download.
+ */
+export function downloadSoundFontPreset(
+  presetId: string,
+  onProgress?: (fraction: number | null) => void,
+  signal?: AbortSignal,
+): Promise<StoredSoundFont> {
+  const existing = inflightDownloads.get(presetId)
+  if (existing) {
+    if (onProgress) existing.listeners.add(onProgress)
+    return existing.promise
+  }
+  const listeners = new Set<(fraction: number | null) => void>()
+  if (onProgress) listeners.add(onProgress)
+  const promise = fetchSoundFontPreset(
+    presetId,
+    (f) => listeners.forEach((l) => l(f)),
+    signal,
+  ).finally(() => inflightDownloads.delete(presetId))
+  inflightDownloads.set(presetId, { promise, listeners })
+  return promise
+}
+
+async function fetchSoundFontPreset(
   presetId: string,
   onProgress?: (fraction: number | null) => void,
   signal?: AbortSignal,

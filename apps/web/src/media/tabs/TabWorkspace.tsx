@@ -166,6 +166,30 @@ export interface TabWorkspaceProps {
 }
 
 /**
+ * How long a bar plays and the tempo it ends on. A bar can change tempo part-way
+ * (`ratioPosition`) more than once, exactly as `renderScoreAudio` renders it.
+ */
+function barMillis(
+  lk: { start: number; end: number; masterBar: { tempoAutomations: readonly TempoAuto[] } },
+  tempo: number,
+): { ms: number; tempo: number } {
+  const ticks = lk.end - lk.start
+  const autos = [...lk.masterBar.tempoAutomations].sort((a, b) => a.ratioPosition - b.ratioPosition)
+  let pos = 0
+  let cur = tempo
+  let ms = 0
+  for (const a of autos) {
+    const at = Math.min(1, Math.max(0, a.ratioPosition))
+    ms += ((at - pos) * ticks * 60_000) / (cur * 960)
+    pos = at
+    cur = a.value
+  }
+  ms += ((1 - pos) * ticks * 60_000) / (cur * 960)
+  return { ms, tempo: cur }
+}
+type TempoAuto = { ratioPosition: number; value: number }
+
+/**
  * alphaTab turns a drag selection into a player playback range, which then
  * stops and rewinds playback at its end. Looping is owned by the media store,
  * so the player's own range must stay empty.
@@ -709,6 +733,11 @@ export default function TabWorkspace({
     [tracks.length],
   )
 
+  /** Tell the user when a chosen SoundFont couldn't load and Sonivox is playing instead. */
+  const noteSoundFontFallback = (resolved: { fallbackReason?: string | undefined }) => {
+    if (resolved.fallbackReason) useMediaStore.setState({ notice: resolved.fallbackReason })
+  }
+
   const takePlayIntent = () => {
     const v = playIntentRef.current
     playIntentRef.current = false
@@ -762,6 +791,9 @@ export default function TabWorkspace({
                 soundFonts: sfs,
               } = soundSettingsRef.current
               const resolved = await resolveSoundFont(eng, sfId, sfs)
+              noteSoundFontFallback(resolved)
+              noteSoundFontFallback(resolved)
+              noteSoundFontFallback(resolved)
               if (ac.signal.aborted || renderAbortRef.current !== ac) return false
               const synthPart = await renderScoreAudio(api, {
                 sampleRate: audio.sampleRate,
@@ -1755,9 +1787,8 @@ export default function TabWorkspace({
     let ms = 0
     let tempo = score.tempo || 120
     for (const lk of lookups) {
-      const t = lk.masterBar.tempoAutomations[0]
-      if (t) tempo = t.value
-      const dur = ((lk.end - lk.start) * 60_000) / (tempo * 960)
+      const { ms: dur, tempo: endTempo } = barMillis(lk, tempo)
+      tempo = endTempo
       if (lk.masterBar.index === index) return { start: ms / 1000, end: (ms + dur) / 1000 }
       ms += dur
     }
@@ -1773,9 +1804,8 @@ export default function TabWorkspace({
     let ms = 0
     let tempo = score.tempo || 120
     for (const lk of lookups) {
-      const t = lk.masterBar.tempoAutomations[0]
-      if (t) tempo = t.value
-      const dur = ((lk.end - lk.start) * 60_000) / (tempo * 960)
+      const { ms: dur, tempo: endTempo } = barMillis(lk, tempo)
+      tempo = endTempo
       out.push({ start: ms / 1000, end: (ms + dur) / 1000, tickStart: lk.start, tickEnd: lk.end })
       ms += dur
     }
@@ -1791,9 +1821,8 @@ export default function TabWorkspace({
     let ms = 0
     let tempo = sc.tempo || 120
     for (const lk of lookups) {
-      const t = lk.masterBar.tempoAutomations[0]
-      if (t) tempo = t.value
-      const dur = ((lk.end - lk.start) * 60_000) / (tempo * 960)
+      const { ms: dur, tempo: endTempo } = barMillis(lk, tempo)
+      tempo = endTempo
       if (sec * 1000 < ms + dur) return lk.masterBar.index
       ms += dur
     }
@@ -1958,11 +1987,12 @@ export default function TabWorkspace({
       const rec = await decodeAudio(await blob.arrayBuffer(), rate)
       const points = sync.points
       const length = rec.frames / rec.sampleRate
-      const a0 = ch.range === 'song' ? 0 : Math.max(0, scoreToAudio(points, s0))
+      const a0 = ch.range === 'song' ? 0 : Math.min(length, Math.max(0, scoreToAudio(points, s0)))
       const a1 =
         ch.range === 'song'
           ? Math.min(length, scoreToAudio(points, scoreLength) + 1.5)
           : Math.min(length, scoreToAudio(points, s1))
+      if (!(a1 > a0)) throw new Error('That part of the song lies past the end of the recording')
       audio = sliceAudio(rec, a0, a1)
       toScore = (sec) => audioToScore(points, a0 + sec)
       duration = a1 - a0
@@ -1987,58 +2017,65 @@ export default function TabWorkspace({
       staff?.capo ? `capo ${staff.capo}` : '',
       `♩ = ${score.tempo}`,
     ].filter(Boolean)
-    const { blob, ext } = await recordVideo(
-      {
-        score,
-        tracks: ch.tracks.map((i) => score.tracks[i]!).filter(Boolean),
-        tickCache: api.tickCache,
-        segments,
-        audio,
-        toScore,
-        duration,
-      },
-      {
-        width: size.width,
-        height: size.height,
-        fps: ch.fps,
-        background: ch.background,
-        paper: ch.paper,
-        dark: ch.dark,
-        accent: ch.accent,
-        // The zoom is relative to a 720-pixel frame, so every size looks alike.
-        scale: (ch.scale * Math.min(size.width, size.height)) / 720,
-        layout: ch.layout,
-        profile: PROFILE[ch.profile],
-        titleCard: ch.titleCard,
-        title: title.title || item.name,
-        subtitle: bits.join(' · '),
-        titleSeconds: 3,
-        backgroundImage: ch.backgroundImage ? await createImageBitmap(ch.backgroundImage) : null,
-        paperOpacity: ch.paperOpacity,
-        format: ch.format,
-        fretboard: (() => {
-          if (!ch.fretboard) return null
-          const ti = ch.tracks.find((i) => {
-            const st = score.tracks[i]?.staves[0]
-            return st && !st.isPercussion && st.stringTuning.tunings.length > 0
-          })
-          const st = ti === undefined ? null : score.tracks[ti]!.staves[0]!
-          if (ti === undefined || !st) return null
-          let top = 0
-          for (const bar of st.bars)
-            for (const v of bar.voices)
-              for (const b of v.beats) for (const n of b.notes) top = Math.max(top, n.fret)
-          return {
-            track: ti,
-            tunings: [...st.stringTuning.tunings],
-            capo: st.capo,
-            maxFret: top > 15 ? 24 : 15,
-          }
-        })(),
-      },
-      onProgress,
-      signal,
-    )
+    const bitmap = ch.backgroundImage ? await createImageBitmap(ch.backgroundImage) : null
+    let recorded: Awaited<ReturnType<typeof recordVideo>>
+    try {
+      recorded = await recordVideo(
+        {
+          score,
+          tracks: ch.tracks.map((i) => score.tracks[i]!).filter(Boolean),
+          tickCache: api.tickCache,
+          segments,
+          audio,
+          toScore,
+          duration,
+        },
+        {
+          width: size.width,
+          height: size.height,
+          fps: ch.fps,
+          background: ch.background,
+          paper: ch.paper,
+          dark: ch.dark,
+          accent: ch.accent,
+          // The zoom is relative to a 720-pixel frame, so every size looks alike.
+          scale: (ch.scale * Math.min(size.width, size.height)) / 720,
+          layout: ch.layout,
+          profile: PROFILE[ch.profile],
+          titleCard: ch.titleCard,
+          title: title.title || item.name,
+          subtitle: bits.join(' · '),
+          titleSeconds: 3,
+          backgroundImage: bitmap,
+          paperOpacity: ch.paperOpacity,
+          format: ch.format,
+          fretboard: (() => {
+            if (!ch.fretboard) return null
+            const ti = ch.tracks.find((i) => {
+              const st = score.tracks[i]?.staves[0]
+              return st && !st.isPercussion && st.stringTuning.tunings.length > 0
+            })
+            const st = ti === undefined ? null : score.tracks[ti]!.staves[0]!
+            if (ti === undefined || !st) return null
+            let top = 0
+            for (const bar of st.bars)
+              for (const v of bar.voices)
+                for (const b of v.beats) for (const n of b.notes) top = Math.max(top, n.fret)
+            return {
+              track: ti,
+              tunings: [...st.stringTuning.tunings],
+              capo: st.capo,
+              maxFret: top > 15 ? 24 : 15,
+            }
+          })(),
+        },
+        onProgress,
+        signal,
+      )
+    } finally {
+      bitmap?.close()
+    }
+    const { blob, ext } = recorded
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
