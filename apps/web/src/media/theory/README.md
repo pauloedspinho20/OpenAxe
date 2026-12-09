@@ -42,6 +42,10 @@ picks the neck (guitar, bass) or keyboard (piano) for every mode.
   flats (B♭) everywhere instead; `respell` renames notes and chord symbols
   for display, so the stored key and generated file names don't change.
   The Sheet and Ear modes still spell by key.
+- Neck view: "Frets shown" picks the window the Scales / Chords neck draws
+  (whole neck, 0–12, 5–17, 12–22) and "Left-handed" mirrors it (nut on the
+  right). Both are `FretNeck` props (`fromFret`, `leftHanded`), so the tab
+  editor can use them too. Positions are still worked out on the whole neck.
 - `cleanup.ts` + `GeneratedCleanup.tsx`: the library's "Clean up…" in
   THEORY. Keeps the newest 10 or 25 generated exercises, or deletes them all,
   but never one that is starred, has a learning status or has practice runs.

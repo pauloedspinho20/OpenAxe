@@ -14,7 +14,7 @@ import { tuningLabel } from '../tabs/scoreOps'
 import { ROOT_NAMES, SPELLINGS } from './pitch'
 import { theoryLink } from './shareLink'
 import { useTheory } from './theoryContext'
-import { CHOICES, type Mode, type StudyPlan } from './theoryShared'
+import { CHOICES, NECK_RANGES, type Mode, type NeckRangeId, type StudyPlan } from './theoryShared'
 import styles from './TheoryView.module.css'
 
 export function ModeTabs() {
@@ -104,6 +104,29 @@ export function InstrumentControls() {
             decrementDisabled={t.capo === 0}
             incrementDisabled={t.capo === 9}
           />
+          {(t.mode === 'scales' || t.mode === 'chords') && (
+            <>
+              <Select
+                value={t.neckRange}
+                onChange={(e) => t.setNeckRange(e.target.value as NeckRangeId)}
+                label="Frets shown"
+              >
+                {NECK_RANGES.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.label}
+                  </option>
+                ))}
+              </Select>
+              <HardwareButton
+                size="small"
+                label="Left-handed"
+                active={t.leftHanded}
+                ariaLabel="Left-handed neck"
+                title="Mirror the neck: the nut on the right"
+                onClick={() => t.setLeftHanded((v) => !v)}
+              />
+            </>
+          )}
         </>
       )}
     </>

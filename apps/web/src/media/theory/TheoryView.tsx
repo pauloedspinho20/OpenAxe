@@ -26,9 +26,11 @@ import {
   CHOICES,
   GUITARS,
   MODES,
+  NECK_RANGES,
   rootPc,
   type Labels,
   type Mode,
+  type NeckRangeId,
   type StudyPlan,
 } from './theoryShared'
 import styles from './TheoryView.module.css'
@@ -56,6 +58,10 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
   const defaultPreset =
     presets.find((p) => p.tunings.join() === baseTunings.join())?.name ?? presets[0]?.name ?? ''
   const [capo, setCapo] = useStored('capo', 0)
+  const [neckRange, setNeckRange] = useStored<NeckRangeId>('neckRange', 'full', (v) =>
+    NECK_RANGES.some((r) => r.id === v),
+  )
+  const [leftHanded, setLeftHanded] = useStored<boolean>('leftHanded', false)
   const [root, setRoot] = useStored('root', 'A', (v) =>
     (ROOT_NAMES as readonly string[]).includes(v),
   )
@@ -135,6 +141,10 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
     tuningGroups,
     capo,
     setCapo,
+    neckRange,
+    setNeckRange,
+    leftHanded,
+    setLeftHanded,
     sounding,
     open,
     audition,

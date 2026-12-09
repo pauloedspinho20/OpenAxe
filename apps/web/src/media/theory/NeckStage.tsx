@@ -18,7 +18,7 @@ import { pc, ROOT_NAMES } from './pitch'
 import { scalesContaining } from './scales'
 import { CopyLinkButton, LabelsToggle, PlayButton } from './TheoryFrame'
 import { useTheory } from './theoryContext'
-import { FRETS, parsePos, plain, posId } from './theoryShared'
+import { NECK_RANGES, parsePos, plain, posId } from './theoryShared'
 import styles from './TheoryView.module.css'
 import type { LitStep } from './useAudition'
 import { useListen } from './useListen'
@@ -68,7 +68,8 @@ export function NeckStage({
   onPickScale,
   children,
 }: Props) {
-  const { keys, sounding, open, audition, rootNumber, say } = useTheory()
+  const { keys, sounding, open, audition, rootNumber, say, neckRange, leftHanded } = useTheory()
+  const range = NECK_RANGES.find((r) => r.id === neckRange) ?? NECK_RANGES[0]
   const { play, stop, lit } = audition
 
   const litPositions = useMemo(() => [...lit].flatMap((id) => parsePos(id) ?? []), [lit])
@@ -241,7 +242,9 @@ export function NeckStage({
           <FretNeck
             tunings={sounding}
             capo={0}
-            frets={FRETS}
+            frets={range.to}
+            fromFret={range.from}
+            leftHanded={leftHanded}
             highlight={highlight}
             playingNotes={[...litPositions, ...heardPositions]}
             cursorNotes={[...pickedPositions, ...nextPositions]}

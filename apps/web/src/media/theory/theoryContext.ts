@@ -9,7 +9,7 @@ import type { Spelling } from './pitch'
 import type { INSTRUMENTS } from '../tabs/scoreOps'
 import type { TuningGroup, TuningPreset } from './tunings'
 import type { useAudition } from './useAudition'
-import type { Labels, Mode, StudyPlan } from './theoryShared'
+import type { Labels, Mode, StudyPlan, NeckRangeId } from './theoryShared'
 
 type Setter<T> = Dispatch<SetStateAction<T>>
 
@@ -41,6 +41,11 @@ export interface Theory {
   defaultPreset: string
   tuningGroups: readonly TuningGroup[]
   capo: number
+  /** Part of the neck drawn, and a mirrored (left-handed) neck. */
+  neckRange: NeckRangeId
+  setNeckRange: Setter<NeckRangeId>
+  leftHanded: boolean
+  setLeftHanded: Setter<boolean>
   setCapo: Setter<number>
   /** Tuning with the capo folded in (what the neck maths uses). */
   sounding: readonly number[]

@@ -12,6 +12,15 @@ export const GUITARS = INSTRUMENTS.filter((i) => i.tunings.length > 0)
 export const CHOICES = INSTRUMENTS.filter((i) => !i.percussion)
 export const FRETS = 22
 
+/** Which part of the neck the Scales / Chords stage draws (issue #522). */
+export const NECK_RANGES = [
+  { id: 'full', label: `Whole neck (0–${FRETS})`, from: 0, to: FRETS },
+  { id: 'open', label: 'Open position (0–12)', from: 0, to: 12 },
+  { id: 'middle', label: 'Middle (5–17)', from: 5, to: 17 },
+  { id: 'high', label: `Up high (12–${FRETS})`, from: 12, to: FRETS },
+] as const
+export type NeckRangeId = (typeof NECK_RANGES)[number]['id']
+
 export const rootPc = (name: string) => parseRoot(name)?.pc ?? 0
 /** Keyboard root near middle C, as the piano exercises write it. */
 export const keysRoot = (p: number) => 60 + (p > 6 ? p - 12 : p)

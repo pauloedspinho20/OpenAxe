@@ -212,6 +212,10 @@ export interface FretNeckProps {
   large?: boolean
   /** Shrink the frets to the width instead of scrolling: every fret always shows (THEORY). */
   fit?: boolean
+  /** First fret shown (default 0, the nut); `frets` is the last. */
+  fromFret?: number
+  /** Mirror the neck for a left-handed player: the nut on the right. */
+  leftHanded?: boolean
 }
 
 /** The interactive fretboard grid, shared by the tab editor and the THEORY view. */
@@ -227,7 +231,12 @@ export function FretNeck({
   scrollRef,
   large = false,
   fit = false,
+  fromFret = 0,
+  leftHanded = false,
 }: FretNeckProps) {
+  const from = Math.max(0, Math.min(fromFret, frets))
+  const shown = Array.from({ length: frets - from + 1 }, (_, i) => from + i)
+  const span = frets - from
   const open = useMemo(() => openPitches(tunings), [tunings])
   const strings = tunings.length
   const rows = Array.from({ length: strings }, (_, i) => strings - i)
@@ -239,31 +248,34 @@ export function FretNeck({
     <div
       ref={scrollRef}
       className={`${t.neckScroll} ${large ? t.neckLarge : ''} ${fit ? t.neckFit : ''}`}
-      style={fit ? ({ '--neck-frets': frets + 1 } as CSSProperties) : undefined}
+      style={fit ? ({ '--neck-frets': span + 1 } as CSSProperties) : undefined}
       tabIndex={0}
       role="region"
       aria-label="Fretboard"
     >
       <div
         className={t.neck}
+        // A grid in rtl lays its columns right to left: the whole neck mirrors.
+        dir={leftHanded ? 'rtl' : undefined}
+        data-left-handed={leftHanded || undefined}
         style={
           {
             '--neck-cols': fit
-              ? `minmax(0, 1fr) repeat(${frets}, minmax(0, 1fr))`
-              : `36px repeat(${frets}, minmax(30px, 1fr))`,
+              ? `minmax(0, 1fr) repeat(${span}, minmax(0, 1fr))`
+              : `36px repeat(${span}, minmax(30px, 1fr))`,
           } as CSSProperties
         }
         role="grid"
         aria-label="Fretboard grid"
       >
         <div className={t.neckInlays} style={{ gridRow: `1 / ${strings + 1}` }} aria-hidden="true">
-          {INLAYS.filter((f) => f <= frets).map((f) => {
+          {INLAYS.filter((f) => f >= from && f <= frets).map((f) => {
             const double = f % 12 === 0
             return (
               <span
                 key={f}
                 className={`${t.neckInlaySlot} ${double ? t.neckInlayDouble : ''}`}
-                style={{ gridColumn: f + 1 }}
+                style={{ gridColumn: f - from + 1 }}
                 data-inlay-fret={f}
                 data-inlay={double ? 'double' : 'single'}
               >
@@ -275,7 +287,7 @@ export function FretNeck({
         </div>
         {rows.map((s, rowIdx) => (
           <div key={s} className={t.neckRow} style={{ gridRow: rowIdx + 1 }} role="row">
-            {Array.from({ length: frets + 1 }, (_, f) => {
+            {shown.map((f) => {
               const cur = has(cursorNotes, s, f)
               const play = has(playingNotes, s, f)
               const mark = marks.get(`${s}:${f}`)
@@ -316,7 +328,7 @@ export function FretNeck({
           </div>
         ))}
         <div className={t.neckRow} style={{ gridRow: strings + 1 }} aria-hidden="true">
-          {Array.from({ length: frets + 1 }, (_, f) => (
+          {shown.map((f) => (
             <span
               key={f}
               className={`${t.fretNumber} ${INLAYS.includes(f) ? t.fretNumberMarked : ''}`}
