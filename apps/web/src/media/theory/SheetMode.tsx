@@ -14,6 +14,7 @@ import {
   sheetFileName,
   sheetHtml,
 } from './sheet'
+import { printFrame, canSaveOrPrint, saveFile } from './saveFile'
 import { TheoryFrame } from './TheoryFrame'
 import { useTheory } from './theoryContext'
 import styles from './TheoryView.module.css'
@@ -25,6 +26,7 @@ export function SheetMode() {
   const [sheetLayout, setSheetLayout] = useStored<'family' | 'keys'>('sheetLayout', 'family')
   const [sheetMember, setSheetMember] = useState('')
   const sheetFrame = useRef<HTMLIFrameElement>(null)
+  const [note, setNote] = useState<string | null>(null)
 
   const family = familyById(familyId)!
   const member = family.members.includes(sheetMember) ? sheetMember : family.members[0]!
@@ -39,19 +41,16 @@ export function SheetMode() {
   })
   const sheetDoc = sheet ? sheetHtml(sheet) : ''
 
+  const native = !canSaveOrPrint()
   const printSheet = () => {
-    const w = sheetFrame.current?.contentWindow
-    w?.focus()
-    w?.print()
+    if (!printFrame(sheetFrame.current))
+      setNote('The browser refused to print. Download the page and print it from there.')
   }
-  const downloadSheet = () => {
+  const downloadSheet = async () => {
     if (!sheet) return
-    const url = URL.createObjectURL(new Blob([sheetDoc], { type: 'text/html' }))
-    const a = document.createElement('a')
-    a.href = url
-    a.download = sheetFileName(sheet)
-    a.click()
-    setTimeout(() => URL.revokeObjectURL(url), 1000)
+    const blob = new Blob([sheetDoc], { type: 'text/html' })
+    const r = await saveFile(blob, sheetFileName(sheet))
+    setNote(r === 'started' ? 'Download started.' : null)
   }
 
   return (
@@ -98,15 +97,15 @@ export function SheetMode() {
           <HardwareButton
             variant="accent"
             label="Print"
-            disabled={!sheet}
             title="Print this page, or save it as PDF from the print dialog"
             onClick={printSheet}
+            disabled={!sheet || native}
           />
           <HardwareButton
             label="Download"
-            disabled={!sheet}
             title="Save this page as a standalone HTML file"
-            onClick={downloadSheet}
+            onClick={() => void downloadSheet()}
+            disabled={!sheet || native}
           />
         </>
       }
@@ -122,6 +121,17 @@ export function SheetMode() {
           </>
         )}
       </div>
+      {native && (
+        <p className={styles.dim}>
+          Printing and saving are not available in the desktop app yet. Open OpenAxe in a browser to
+          print this page or save it as PDF.
+        </p>
+      )}
+      {note && (
+        <p className={styles.dim} role="status">
+          {note}
+        </p>
+      )}
       <iframe
         ref={sheetFrame}
         className={styles.sheetFrame}

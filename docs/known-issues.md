@@ -70,6 +70,18 @@ class="at">` styled by the page's `@font-face` (`alphaTab` → Bravura), and
   asks the user to allow pop-ups. On the desktop webview, check that printing
   works before relying on it.
 
+### Downloads and printing from a generated page (THEORY Sheet)
+
+- **Symptom:** Safari ignores an `<a download>` that is not in the document
+  and fails when the blob URL is revoked right after `click()`. The desktop
+  webview (WKWebView / WebKitGTK through `webview.h`) has no download or
+  print handler, so both silently do nothing there.
+- **Workaround:** `media/theory/saveFile.ts` uses `showSaveFilePicker` where
+  it exists, otherwise attaches the link and keeps the URL for a minute;
+  `printFrame` catches a refused `print()`. On the desktop shell the Sheet
+  disables Print and Download and says to open the page in a browser. A
+  native save/print bridge call would lift that.
+
 ### Print and video copy the current colours
 
 - **Note:** `api.print()` copies the live `settings` (via
