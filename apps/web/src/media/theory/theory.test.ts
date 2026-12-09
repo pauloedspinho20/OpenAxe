@@ -74,6 +74,13 @@ describe('neck', () => {
     expect(pent.length).toBeGreaterThanOrEqual(4)
     for (const box of pent) expect(box).toHaveLength(12)
   })
+  it('starts position 1 on the root on the lowest string, and each next position on the next degree', () => {
+    const boxes = positionBoxes(STANDARD, setFor('F', 'major'), 3, 22)
+    const first = (box: (typeof boxes)[number]) => box.find((n) => n.string === 1)!
+
+    expect(first(boxes[0]!)).toMatchObject({ string: 1, fret: 1, degree: 'R' })
+    expect(boxes.map((box) => first(box).fret)).toEqual([1, 3, 5, 6, 8, 10, 0])
+  })
   it('works on bass (4 strings)', () => {
     const boxes = positionBoxes([43, 38, 33, 28], setFor('E', 'minor-pentatonic'), 2, 15)
     expect(boxes.length).toBeGreaterThan(0)

@@ -52,9 +52,9 @@ export function allNotes(tunings: readonly number[], set: PitchSet, maxFret: num
 /**
  * Position boxes: the neck split into `scalePitches.length` playable shapes,
  * each with `perString` consecutive scale notes on every string (3 for
- * seven-note scales, 2 for pentatonics). Box k starts on the k-th scale note
- * above the lowest open string. Boxes can reach past `maxFret`; those are
- * dropped an octave when they fit.
+ * seven-note scales, 2 for pentatonics). Box 1 starts on the root on the
+ * lowest string and box k on the k-th degree above it. Boxes can reach past
+ * `maxFret`; those are dropped an octave when they fit.
  */
 export function positionBoxes(
   tunings: readonly number[],
@@ -69,10 +69,15 @@ export function positionBoxes(
   const lowest = open[1]!
   const pitches: number[] = []
   for (let p = lowest; p <= lowest + 12 * 6; p++) if (set.degrees.has(pc(p))) pitches.push(p)
+  const rootAt = Math.max(
+    0,
+    pitches.findIndex((p) => pc(p) === set.rootPc),
+  )
+
   const boxes: NeckNote[][] = []
   const count = set.degrees.size
   for (let k = 0; k < count; k++) {
-    let at = k
+    let at = rootAt + k
     const box: NeckNote[] = []
     let last = -1
     for (let s = 1; s <= strings; s++) {
