@@ -43,7 +43,7 @@ export const PICKS: Record<Gear, GearPicks> = {
   amp: {
     creators: creators('2dor', 'slamminmofo', 'deathblossomaudio', 'ampspedalspickups', 'arthm'),
     tones: [88689, 6298, 1071, 31267],
-    brands: ['Marshall', 'Mesa Boogie', 'Fender', 'Vox', 'Peavey', 'Friedman', 'Dumble'],
+    brands: ['Marshall', 'Mesa Boogie', 'Fender', 'Vox', 'Peavey'],
   },
   'amp-cab': {
     creators: creators(
@@ -55,7 +55,7 @@ export const PICKS: Record<Gear, GearPicks> = {
       'madhatteramplab',
     ),
     tones: [88775, 87735, 32868, 51649],
-    brands: ['Marshall', 'Fender', 'Mesa Boogie', 'Peavey', 'Vox', 'Orange'],
+    brands: ['Marshall', 'Fender', 'Mesa Boogie', 'Peavey', 'Vox'],
   },
   pedal: {
     creators: creators(

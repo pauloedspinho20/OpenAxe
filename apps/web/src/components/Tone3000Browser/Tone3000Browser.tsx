@@ -6,9 +6,7 @@ import type { Tone3000LibraryEntry } from '../../tone3000/library'
 import {
   apiListCreatedTones,
   apiListFavoritedTones,
-  apiListMakes,
   apiListModels,
-  apiListTags,
   apiSearchTones,
 } from '../../tone3000/client'
 import type { BlockLoadTarget } from '../../tone3000/importService'
@@ -34,7 +32,7 @@ import {
 } from '@openaxe/ui'
 import { startTour } from '../../onboarding/tourRunner'
 import tone3000Logo from '../../assets/tone3000/tone3000-logo.svg'
-import { PicksShelves } from './PicksShelves'
+import { PicksShelves, PicksToolbar } from './PicksShelves'
 import styles from './Tone3000Browser.module.css'
 import { CloseIcon } from '../../../../../packages/ui/src/icons/GeneraIcons'
 
@@ -89,10 +87,6 @@ export function Tone3000Browser({ target, context }: Props) {
   const [error, setError] = useState<string | null>(null)
   const [needsConnect, setNeedsConnect] = useState(false)
   const [importError, setImportError] = useState<string | null>(null)
-  const [makes, setMakes] = useState<string[]>([])
-  const [tags, setTags] = useState<string[]>([])
-  const [makesValue, setMakesValue] = useState('')
-  const [tagsValue, setTagsValue] = useState('')
   /** Lowercase catalog username set by a picks shelf's "See all" (#535). */
   const [creatorFilter, setCreatorFilter] = useState('')
   /** User chose "Browse full catalog" over the curated picks (#535). */
@@ -117,31 +111,6 @@ export function Tone3000Browser({ target, context }: Props) {
     return () => clearTimeout(t)
   }, [search.query])
 
-  // Deliverable taxonomies (makes/tags) for the autocomplete datalists - browse only.
-  useEffect(() => {
-    if (scope !== 'browse') return
-    const t = setTimeout(
-      () =>
-        void apiListMakes(makesValue)
-          .then((r) => setMakes(r.data.map((m) => m.name)))
-          .catch(() => setMakes([])),
-      300,
-    )
-    return () => clearTimeout(t)
-  }, [scope, makesValue])
-
-  useEffect(() => {
-    if (scope !== 'browse') return
-    const t = setTimeout(
-      () =>
-        void apiListTags(tagsValue)
-          .then((r) => setTags(r.data.map((t) => t.name)))
-          .catch(() => setTags([])),
-      300,
-    )
-    return () => clearTimeout(t)
-  }, [scope, tagsValue])
-
   useEffect(() => {
     setPage(1)
   }, [scope])
@@ -155,8 +124,6 @@ export function Tone3000Browser({ target, context }: Props) {
     !debouncedQuery &&
     !search.format &&
     search.sort === 'trending' &&
-    !makesValue &&
-    !tagsValue &&
     !creatorFilter
 
   // After connecting, let the shelves remount and fetch again.
@@ -201,8 +168,6 @@ export function Tone3000Browser({ target, context }: Props) {
               architecture: 2,
               gears: [activeGear],
               ...(search.format ? { format: search.format } : {}),
-              ...(makesValue ? { makes: [makesValue] } : {}),
-              ...(tagsValue ? { tags: [tagsValue] } : {}),
               ...(creatorFilter ? { creators: [creatorFilter] } : {}),
             })
     request
@@ -239,8 +204,6 @@ export function Tone3000Browser({ target, context }: Props) {
     browser.previewGear,
     search.format,
     search.sort,
-    makesValue,
-    tagsValue,
     creatorFilter,
     isPicksView,
     search.query,
@@ -387,18 +350,12 @@ export function Tone3000Browser({ target, context }: Props) {
     page * LIBRARY_PAGE_SIZE,
   )
   const activeFilterCount =
-    (search.format ? 1 : 0) +
-    (search.sort !== 'trending' ? 1 : 0) +
-    (makesValue ? 1 : 0) +
-    (tagsValue ? 1 : 0) +
-    (creatorFilter ? 1 : 0)
+    (search.format ? 1 : 0) + (search.sort !== 'trending' ? 1 : 0) + (creatorFilter ? 1 : 0)
   const backToPicks = () => {
     setShowAll(false)
     setCreatorFilter('')
     setSearch(DEFAULT_SEARCH)
     setDebouncedQuery('')
-    setMakesValue('')
-    setTagsValue('')
     setPage(1)
   }
   const showBrowseFilters = scope === 'browse' && (!isMobile || filtersOpen)
@@ -478,6 +435,7 @@ export function Tone3000Browser({ target, context }: Props) {
       width="min(1040px, 96vw)"
       zIndex={300}
       mobilePresentation="fullscreen"
+      className={styles.dialog}
       headerContent={
         <div className={styles.tabs} data-tour="t3k-scope">
           <ButtonGroup
@@ -538,7 +496,7 @@ export function Tone3000Browser({ target, context }: Props) {
                 placeholder="Search tones…"
                 value={search.query}
                 onChange={(e) => setSearch((s) => ({ ...s, query: e.target.value }))}
-                className={styles.input}
+                className={`${styles.input} ${styles.searchInput}`}
               />
               {isMobile && scope === 'browse' && (
                 <HardwareButton
@@ -579,35 +537,12 @@ export function Tone3000Browser({ target, context }: Props) {
               </div>
             )}
 
-            {showBrowseFilters && (
-              <div className={styles.filterRow}>
-                <input
-                  type="text"
-                  list="t3k-makes"
-                  placeholder="Makes…"
-                  value={makesValue}
-                  onChange={(e) => setMakesValue(e.target.value)}
-                  className={styles.input}
-                />
-                <datalist id="t3k-makes">
-                  {makes.map((m) => (
-                    <option key={m} value={m} />
-                  ))}
-                </datalist>
-                <input
-                  type="text"
-                  list="t3k-tags"
-                  placeholder="Tags…"
-                  value={tagsValue}
-                  onChange={(e) => setTagsValue(e.target.value)}
-                  className={styles.input}
-                />
-                <datalist id="t3k-tags">
-                  {tags.map((t) => (
-                    <option key={t} value={t} />
-                  ))}
-                </datalist>
-              </div>
+            {isPicksView && (
+              <PicksToolbar
+                gear={gear}
+                onBrand={(brand) => setSearch((x) => ({ ...x, query: brand }))}
+                onBrowseAll={() => setShowAll(true)}
+              />
             )}
           </div>
 
@@ -663,8 +598,6 @@ export function Tone3000Browser({ target, context }: Props) {
                   setCreatorFilter(username)
                   setPage(1)
                 }}
-                onBrand={(brand) => setSearch((s) => ({ ...s, query: brand }))}
-                onBrowseAll={() => setShowAll(true)}
                 onNeedsConnect={() => setNeedsConnect(true)}
               />
             )

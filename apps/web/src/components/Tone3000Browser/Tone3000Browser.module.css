@@ -53,8 +53,9 @@
 }
 
 .filters {
-  display: grid;
-  grid-template-columns: 2fr 1fr 1fr 1fr;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: var(--sp-2);
 }
 
@@ -62,9 +63,13 @@
   display: contents;
 }
 
+.searchInput {
+  flex: 0 1 180px;
+  min-width: 140px;
+}
+
 .filterRow {
-  display: flex;
-  gap: var(--sp-3);
+  display: contents;
 }
 
 .accountImportRow {
@@ -535,9 +540,12 @@
   color: var(--ink-1);
 }
 
-/* Keep the dialog from collapsing to a small box on empty tabs (desktop). */
+/* Same full height on every tab (matches the tall ALL tab) instead of
+   collapsing to the content on empty Library/Favorites/My Models. The panel's
+   own max-height already caps it to the viewport; literal px: var() is
+   invalid in @media. */
 @media (min-width: 921px) {
-  .content {
-    min-height: 460px;
+  .dialog {
+    height: calc(100svh - var(--sp-7));
   }
 }

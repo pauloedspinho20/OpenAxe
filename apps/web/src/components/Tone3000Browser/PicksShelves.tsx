@@ -12,10 +12,6 @@ interface Props {
   renderCard: (tone: Tone) => ReactNode
   /** Opens the creator's full list in the normal results view. */
   onSeeAll: (username: string) => void
-  /** Runs a plain text query for a brand chip. */
-  onBrand: (brand: string) => void
-  /** Leaves the shelf view for the full, filterable catalog. */
-  onBrowseAll: () => void
   /** A shelf request failed because the user hasn't connected Tone3000. */
   onNeedsConnect: () => void
 }
@@ -29,14 +25,7 @@ const NOT_AUTHENTICATED = 'Not authenticated'
  * (issue #535). Titles, images and creators are fetched live and only kept in
  * memory (see tone3000/picksLoader.ts) - the picks file holds IDs only.
  */
-export function PicksShelves({
-  gear,
-  renderCard,
-  onSeeAll,
-  onBrand,
-  onBrowseAll,
-  onNeedsConnect,
-}: Props) {
+export function PicksShelves({ gear, renderCard, onSeeAll, onNeedsConnect }: Props) {
   const picks = PICKS[gear]
   const [pinned, setPinned] = useState<ShelfState>('loading')
   const [byCreator, setByCreator] = useState<Record<string, ShelfState>>({})
@@ -107,27 +96,9 @@ export function PicksShelves({
 
   return (
     <div className={styles.picks} data-tour="t3k-picks">
-      <div className={styles.picksHead}>
-        <span className={`label ${styles.picksLabel}`}>
-          Picked by OpenAxe<span className={styles.picksSub}> · popular starting points</span>
-        </span>
-        <OutlineButton onClick={onBrowseAll}>Browse full catalog</OutlineButton>
-      </div>
-
-      {picks.brands.length > 0 && (
-        <div className={styles.chips} role="group" aria-label="Search by brand">
-          {picks.brands.map((brand) => (
-            <button
-              key={brand}
-              type="button"
-              className={styles.chip}
-              onClick={() => onBrand(brand)}
-            >
-              {brand}
-            </button>
-          ))}
-        </div>
-      )}
+      <span className={`label ${styles.picksLabel}`}>
+        Picked by OpenAxe<span className={styles.picksSub}> · popular starting points</span>
+      </span>
 
       {picks.tones.length > 0 && shelf('pinned', 'Pinned', pinned, undefined, true)}
       {picks.creators.map((c) => {
@@ -136,6 +107,34 @@ export function PicksShelves({
         const deduped = Array.isArray(state) ? state.filter((t) => !pinnedIds.has(t.id)) : state
         return shelf(c.username, c.username, deduped, () => onSeeAll(c.username))
       })}
+    </div>
+  )
+}
+
+interface ToolbarProps {
+  gear: Gear
+  /** Runs a plain text query for a brand chip. */
+  onBrand: (brand: string) => void
+  /** Leaves the shelf view for the full, filterable catalog. */
+  onBrowseAll: () => void
+}
+
+/**
+ * Brand chips + "Browse full catalog", rendered inside the dialog's filter row
+ * (desktop: same line as search/format/sort; phones: its own wrapped row).
+ */
+export function PicksToolbar({ gear, onBrand, onBrowseAll }: ToolbarProps) {
+  const { brands } = PICKS[gear]
+  return (
+    <div className={styles.toolbar} role="group" aria-label="Search by brand">
+      {brands.map((brand) => (
+        <button key={brand} type="button" className={styles.chip} onClick={() => onBrand(brand)}>
+          {brand}
+        </button>
+      ))}
+      <span className={styles.browseAll}>
+        <OutlineButton onClick={onBrowseAll}>Browse full catalog</OutlineButton>
+      </span>
     </div>
   )
 }

@@ -146,3 +146,29 @@
     display: none;
   }
 }
+
+/* Brand chips + Browse button live in the dialog's filter row. On desktop the
+   wrapper vanishes (display: contents) so they flow on the same line as the
+   search/format/sort controls; on tablets/phones it is its own wrapped row. */
+.toolbar {
+  display: contents;
+}
+
+.browseAll {
+  margin-left: auto;
+}
+
+@media (max-width: 920px) {
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-2);
+  }
+
+  .browseAll {
+    order: -1;
+    margin-left: 0;
+    width: 100%;
+  }
+}
