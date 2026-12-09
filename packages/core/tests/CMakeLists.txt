@@ -260,6 +260,14 @@ if(OPENAXE_BLOCK_REVERB)
   add_test(NAME spring_reverb_test COMMAND spring_reverb_test)
 endif()
 
+# Cloud (adapted Cloud Seed 2, third_party/cloudseed) builds with the
+# algorithmic reverb group, so it follows the same gate.
+if(OPENAXE_REVERB_ALGOS_ENABLED)
+  add_executable(cloud_reverb_test cloud_reverb_test.cpp)
+  target_link_libraries(cloud_reverb_test PRIVATE openaxe_core)
+  add_test(NAME cloud_reverb_test COMMAND cloud_reverb_test)
+endif()
+
 if(OPENAXE_HAS_DSPARK)
   if(OPENAXE_BLOCK_COMPRESSOR)
     add_executable(compressor_test compressor_test.cpp)

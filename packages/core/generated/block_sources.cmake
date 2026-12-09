@@ -20,9 +20,9 @@ set(OPENAXE_BLOCK_SOURCES
   src/dsp/rotary.cpp
 )
 
-# The four algorithmic reverbs (hall/room/plate/early-reflections, issue #372)
-# compile straight into openaxe_core (plain C++20 sources, no third-party
-# dependency), so the reverb kind gates the whole group.
+# The algorithmic reverbs (hall/room/plate/early-reflections, issue #372, and
+# Cloud, an adapted header-only CloudSeedCore copy) compile straight into
+# openaxe_core as plain C++20 sources, so the reverb kind gates the whole group.
 set(OPENAXE_REVERB_ALGOS_ENABLED ON)
 
 # One flag per kind, mirroring enabled_blocks.h's macros - tests/CMakeLists.txt

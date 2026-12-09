@@ -94,6 +94,8 @@ openaxe::engine::ReverbAlgorithm ToReverbAlgorithm(OpenAxeReverbAlgorithm algori
       return ReverbAlgorithm::kEarlyReflections;
     case OPENAXE_REVERB_SPRING:
       return ReverbAlgorithm::kSpring;
+    case OPENAXE_REVERB_CLOUD:
+      return ReverbAlgorithm::kCloud;
   }
   return ReverbAlgorithm::kHall;  // unreachable for a valid enum value
 }

@@ -948,6 +948,7 @@ std::string StudioBridge::HandleSetReverbAlgorithm(const std::string& req) {
         {"plate", OPENAXE_REVERB_PLATE},
         {"earlyReflections", OPENAXE_REVERB_EARLY_REFLECTIONS},
         {"spring", OPENAXE_REVERB_SPRING},
+        {"cloud", OPENAXE_REVERB_CLOUD},
         // The web UI sends the kebab-case option value verbatim
         // (paramSchema.ts -> NativeBlock::setParams), so this spelling is the
         // one that actually arrives. Only "earlyReflections" was accepted, which

@@ -54,6 +54,12 @@ const SOURCES = [
   },
   { name: 'DSPark', file: 'DSPark.txt', from: 'packages/core/third_party/dspark/LICENSE' },
   { name: 'DaisySP', file: 'DaisySP.txt', from: 'packages/core/third_party/daisysp/LICENSE' },
+  // Cloud reverb algorithm (adapted in-tree copy, see its README.md).
+  {
+    name: 'CloudSeedCore',
+    file: 'CloudSeedCore.txt',
+    from: 'packages/core/third_party/cloudseed/LICENSE',
+  },
   // Backing-track player time-stretch (issue #205).
   {
     name: 'Signalsmith Stretch',

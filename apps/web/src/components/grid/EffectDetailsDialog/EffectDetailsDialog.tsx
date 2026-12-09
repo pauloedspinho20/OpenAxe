@@ -100,6 +100,25 @@ const RAW_DESCRIPTIONS: Readonly<Record<string, string>> = {
   // Spring tank (ReverbAlgorithm::kSpring) - the only spring-specific symbol
   // the abstraction has no home for.
   drive: 'Input transducer drive. Higher = more spring "crunch" before the tank.',
+  // Cloud (ReverbAlgorithm::kCloud, adapted Cloud Seed 2).
+  diffusion: 'Allpass diffusion, early and in the tail. Higher = smoother, smeared attacks.',
+  mod_depth: 'Modulation depth of the tail. Higher = more chorused, shimmering wash.',
+  lines: 'Parallel delay lines in the tail. Fewer = sparser and grainier, more = denser.',
+  low_shelf_freq: 'Corner of the tail low shelf.',
+  low_shelf_gain: 'Low shelf cut inside the tail. Lower = bass dies away faster. 0 dB = off.',
+  high_shelf_freq: 'Corner of the tail high shelf.',
+  high_shelf_gain: 'High shelf cut inside the tail. Lower = treble dies away faster. 0 dB = off.',
+}
+
+/**
+ * Per-algorithm overrides for symbols whose meaning differs between
+ * algorithms: Cloud's `size` is a delay-line length in milliseconds, not the
+ * Hall/Room "virtual size in metres" that RAW_DESCRIPTIONS describes.
+ */
+const RAW_DESCRIPTIONS_BY_ALGORITHM: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  cloud: {
+    size: 'Base length of the tail delay lines. Larger = sparser, bigger-sounding space.',
+  },
 }
 
 export function EffectDetailsDialog({ open, onClose, kind, blockId, rig }: Props) {
@@ -199,7 +218,10 @@ function EffectDetailsDialogBody({
   const learningKey = useMidiStore((s) => s.learning?.actionKey)
 
   const renderField = (field: ParamFieldSchema, size = 52, mappable = true) => {
-    const description = field.description ?? RAW_DESCRIPTIONS[field.key]
+    const description =
+      field.description ??
+      (isReverb ? RAW_DESCRIPTIONS_BY_ALGORITHM[reverbAlgorithm]?.[field.key] : undefined) ??
+      RAW_DESCRIPTIONS[field.key]
     if (field.control === 'select') {
       const current =
         typeof values[field.key] === 'string' ? (values[field.key] as string) : field.defaultValue

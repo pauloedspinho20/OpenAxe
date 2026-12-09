@@ -103,6 +103,8 @@ endif()
 # presets and automation map see zero API change. They compile as plain
 # C++20 sources straight into openaxe_core (the spring tank already arrives
 # via OPENAXE_BLOCK_SOURCES); no C++14 override, no vendor targets, no DPF.
+# Cloud joins the group below: its DSP is an adapted, header-only copy of
+# CloudSeedCore (MIT) in third_party/cloudseed.
 if(NOT OPENAXE_REVERB_ALGOS_ENABLED)
   # effects.config.json has reverb compiled:false - skip the four algorithm
   # sources. engine.cpp's OPENAXE_BLOCK_REVERB guards drop the call sites.
@@ -114,7 +116,12 @@ else()
     src/dsp/dragonfly_room_reverb.cpp
     src/dsp/dragonfly_plate_reverb.cpp
     src/dsp/dragonfly_early_reflections.cpp
+    # Cloud: Cloud Seed 2's algorithm (MIT), via the adapted header-only copy
+    # in third_party/cloudseed - no upstream source is compiled, see its README.
+    src/dsp/cloud_reverb.cpp
   )
+  target_include_directories(openaxe_core PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/third_party/cloudseed")
   set(OPENAXE_HAS_REVERB_ALGOS TRUE)
 endif()
 

@@ -77,6 +77,7 @@ const REVERB_ALGORITHM = {
   plate: 2,
   'early-reflections': 3,
   spring: 4,
+  cloud: 5,
 }
 
 const BYTES_PER_FLOAT = 4

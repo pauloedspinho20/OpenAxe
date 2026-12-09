@@ -18,6 +18,7 @@ This directory is that payload. Packaging copies it into every artifact, and
 | `Eigen.txt`                 | via NeuralAmpModelerCore                          | MPL-2.0 (plus BSD/Apache/MINPACK files — see its own `COPYING.README`, reproduced at the top) |
 | `DSPark.txt`                | effects DSP                                       | MIT                                                                                           |
 | `DaisySP.txt`               | Chorus                                            | MIT                                                                                           |
+| `CloudSeedCore.txt`         | Cloud reverb (adapted)                            | MIT                                                                                           |
 | `miniaudio.txt`             | desktop audio I/O                                 | Public domain _or_ MIT-0 (your choice)                                                        |
 | `webview.txt`               | desktop + plugin webview                          | MIT                                                                                           |
 | `nlohmann-json.txt`         | JSON                                              | MIT                                                                                           |

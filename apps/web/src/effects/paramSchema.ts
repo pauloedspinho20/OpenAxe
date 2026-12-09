@@ -1148,8 +1148,9 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       description: 'Lock to the global tempo (header BPM). Off = free-running.',
     },
   ],
-  // Four permissive reverb algorithms (packages/core, issue #372): Hall, Room, Plate,
-  // Early Reflections. Each algorithm exposes a different subset of the
+  // Permissive reverb algorithms (packages/core): Hall, Room, Plate, Early
+  // Reflections and Spring (issue #372), plus Cloud (an adapted Cloud Seed 2,
+  // MIT - third_party/cloudseed). Each algorithm exposes a different subset of the
   // 7 user-facing knobs — roomSize/damping (Freeverb-compatible) and width
   // are universal; predelay/spin/wander/earlySend vary by algorithm. Per-
   // field `visible` predicates hide knobs the current algorithm doesn't
@@ -1221,7 +1222,8 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       visible: (v) =>
         v.reverbAlgorithm === 'hall' ||
         v.reverbAlgorithm === 'room' ||
-        v.reverbAlgorithm === 'spring',
+        v.reverbAlgorithm === 'spring' ||
+        v.reverbAlgorithm === 'cloud',
       description: 'Spin modulation in late field. More = animated diffusion.',
     },
     {
@@ -1248,7 +1250,10 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       step: 1,
       defaultValue: 20,
       formatValue: percentRaw,
-      visible: (v) => v.reverbAlgorithm === 'hall' || v.reverbAlgorithm === 'room',
+      visible: (v) =>
+        v.reverbAlgorithm === 'hall' ||
+        v.reverbAlgorithm === 'room' ||
+        v.reverbAlgorithm === 'cloud',
       description: 'Send from early reflections into late field. Controls build-up.',
     },
     {
@@ -1272,10 +1277,11 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
         { value: 'plate', label: 'Plate' },
         { value: 'early-reflections', label: 'Early Reflections' },
         { value: 'spring', label: 'Spring' },
+        { value: 'cloud', label: 'Cloud' },
       ],
       defaultValue: 'hall',
       description:
-        'Reverb character: Hall=large diffuse, Room=tighter, Plate=dense, Early=reflections only, Spring=boingy tank.',
+        'Reverb character: Hall=large diffuse, Room=tighter, Plate=dense, Early=reflections only, Spring=boingy tank, Cloud=lush modulated ambient wash.',
     },
   ],
 }

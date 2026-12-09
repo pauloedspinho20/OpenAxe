@@ -101,6 +101,7 @@ enum class ReverbAlgorithm {
   kPlate,
   kEarlyReflections,
   kSpring,
+  kCloud,
 };
 
 // The user-facing reverb controls, as a UI presents them - deliberately not a
@@ -114,7 +115,8 @@ enum class ReverbAlgorithm {
 // desktop bridge, a future VST3 editor - drives the same mapping instead of
 // each reimplementing it. Controls an algorithm doesn't have are no-ops.
 enum class ReverbControl {
-  kRoomSize,   // 0..0.97, mapped onto the algorithm's decay time (0.1..10s)
+  kRoomSize,   // 0..0.97, mapped onto the algorithm's decay time: linear 0.1..10s,
+               // or exponential over the whole range when decay goes past 10s (Cloud)
   kDamping,    // 0..1, mapped onto the algorithm's high cut (16000..1000Hz)
   kWidth,      // percent
   kPredelay,   // ms
