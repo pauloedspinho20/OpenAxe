@@ -116,22 +116,27 @@ export function ChordLibrary({ score, c, apply }: ChordLibraryProps) {
   )
 }
 
-/** A small chord box: strings low to high left to right, 4 frets shown. */
+/**
+ * A small chord box turned a quarter turn left so it reads like the neck:
+ * nut on the left, frets running right, the lowest string at the bottom.
+ */
 export function ChordDiagram({
   frets,
   width,
 }: {
   frets: readonly number[]
-  /** Rendered width in px (the box scales); defaults to the compact 56. */
+  /** Rendered width in px (the box scales); defaults to the compact 64. */
   width?: number
 }) {
   const played = frets.filter((f) => f > 0)
   const top = played.length && Math.max(...played) > 4 ? Math.min(...played) : 1
-  const W = 56
-  const H = 64
+  const W = 64
+  const H = 58
   const n = frets.length
-  const x = (i: number) => 13 + (i * (W - 19)) / (n - 1)
-  const y = (f: number) => 14 + (f - top + 0.5) * 11
+  // Along the neck (fret axis) and across it (string axis, low string at the bottom).
+  const fx = (k: number) => 14 + k * 11
+  const sy = (i: number) => 43 - (i * 37) / (n - 1)
+  const x = (f: number) => fx(f - top + 0.5)
   return (
     <svg
       width={width ?? W}
@@ -141,27 +146,27 @@ export function ChordDiagram({
       className={t.chordSvg}
     >
       {top === 1 ? (
-        <line x1={x(0)} x2={x(n - 1)} y1={14} y2={14} strokeWidth={3} />
+        <line y1={sy(0)} y2={sy(n - 1)} x1={14} x2={14} strokeWidth={3} />
       ) : (
-        <text x={1} y={22} textAnchor="start" fontSize={8}>
+        <text x={x(top)} y={55} textAnchor="middle" fontSize={8}>
           {top}
         </text>
       )}
       {Array.from({ length: 5 }, (_, i) => (
-        <line key={`f${i}`} x1={x(0)} x2={x(n - 1)} y1={14 + i * 11} y2={14 + i * 11} />
+        <line key={`f${i}`} y1={sy(0)} y2={sy(n - 1)} x1={fx(i)} x2={fx(i)} />
       ))}
       {Array.from({ length: n }, (_, i) => (
-        <line key={`s${i}`} x1={x(i)} x2={x(i)} y1={14} y2={58} />
+        <line key={`s${i}`} y1={sy(i)} y2={sy(i)} x1={14} x2={58} />
       ))}
       {frets.map((f, i) =>
         f < 0 ? (
-          <text key={i} x={x(i)} y={10} textAnchor="middle" fontSize={8}>
+          <text key={i} x={8} y={sy(i) + 3} textAnchor="middle" fontSize={8}>
             ×
           </text>
         ) : f === 0 ? (
-          <circle key={i} cx={x(i)} cy={7} r={2.5} fill="none" />
+          <circle key={i} cy={sy(i)} cx={8} r={2.5} fill="none" />
         ) : (
-          <circle key={i} cx={x(i)} cy={y(f)} r={3.6} className={t.chordDot} />
+          <circle key={i} cy={sy(i)} cx={x(f)} r={3.6} className={t.chordDot} />
         ),
       )}
     </svg>
