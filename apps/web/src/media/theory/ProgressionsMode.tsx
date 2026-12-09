@@ -2,28 +2,27 @@
  * THEORY → Progressions: an iReal-style chord chart (typed, loaded or built
  * by clicking) turned into a drums / bass / chords backing track.
  */
-import { Select, Stepper } from '@openaxe/ui'
+import { HardwareButton, Select, Stepper } from '@openaxe/ui'
 import { useMemo } from 'react'
 
 import tab from '../tabs/TabWorkspace.module.css'
 import { THEORY_TAG } from '../mediaViews'
 import {
   backingTex,
+  barLengths,
+  barQuarters,
+  chorusTempo,
   COMP_INSTRUMENTS,
   KEY_STEPS,
+  MIX_LEVELS,
   STYLES,
+  TEMPO_STEPS,
   type CompInstrument,
+  type MixTrack,
   type StyleId,
 } from './backing'
 import { ChartBuilder } from './ChartBuilder'
-import {
-  chartSeconds,
-  chartText,
-  chordBeats,
-  parseChart,
-  parseChord,
-  transposeChart,
-} from './chart'
+import { chartText, parseChart, parseChord, transposeChart } from './chart'
 import { PROGRESSIONS, progressionChords } from './harmony'
 import { CopyLinkButton, PlayButton, StudyActions, TempoStepper, TheoryFrame } from './TheoryFrame'
 import { useTheory } from './theoryContext'
@@ -44,6 +43,24 @@ export function ProgressionsMode() {
   )
   const [choruses, setChoruses] = useStored('choruses', 4)
   const [keyStep, setKeyStep] = useStored('keyStep', 0, (v) => KEY_STEPS.some((k) => k.semis === v))
+  const [tempoStep, setTempoStep] = useStored('tempoStep', 0, (v) =>
+    TEMPO_STEPS.some((x) => x.bpm === v),
+  )
+  const [countIn, setCountIn] = useStored<boolean>('countIn', false)
+  const level = (v: number) => MIX_LEVELS.some((l) => l.value === v)
+  const [drumsLevel, setDrumsLevel] = useStored('mixDrums', 15, level)
+  const [bassLevel, setBassLevel] = useStored('mixBass', 15, level)
+  const [chordsLevel, setChordsLevel] = useStored('mixChords', 15, level)
+  const mixLevels: Record<MixTrack, number> = {
+    drums: drumsLevel,
+    bass: bassLevel,
+    chords: chordsLevel,
+  }
+  const setLevel: Record<MixTrack, (v: number) => void> = {
+    drums: setDrumsLevel,
+    bass: setBassLevel,
+    chords: setChordsLevel,
+  }
   const [backTempo, setBackTempo] = useStored(
     'backTempo',
     STYLES.find((s) => s.id === 'swing')!.tempo,
@@ -51,15 +68,27 @@ export function ProgressionsMode() {
 
   const parsed = useMemo(() => parseChart(chart), [chart])
   const backStyleDef = STYLES.find((x) => x.id === backStyle)!
+  const barQ = barQuarters(backStyle)
+  /** Only the levels moved off Full, so a default mix writes the same file as before. */
+  const mix = Object.fromEntries(Object.entries(mixLevels).filter(([, v]) => v !== 15)) as Partial<
+    Record<MixTrack, number>
+  >
+  const mixed = Object.keys(mix).length > 0
+  const seconds =
+    (countIn ? (barQ * 60) / backTempo : 0) +
+    Array.from({ length: choruses }, (_, c) => {
+      const bpm = chorusTempo(backTempo, tempoStep, c)
+      return (parsed.bars.length * barQ * 60) / bpm
+    }).reduce((a, b) => a + b, 0)
 
   /** One pass of the chart as block chords. */
   const preview = () => {
     const beat = 60 / backTempo
     const steps: LitStep[] = []
     parsed.bars.forEach((bar, b) => {
-      let at = b * 4 * beat
-      const beats = chordBeats(bar.chords.length)
-      bar.chords.forEach((c, k) => {
+      let at = b * barQ * beat
+      const beats = barLengths(bar.chords.length, backStyle)
+      bar.chords.slice(0, beats.length).forEach((c, k) => {
         const r = 48 + c.root
         const notesOf = c.intervals.map((i) => r + i)
         if (c.bass !== null) notesOf.unshift(36 + c.bass)
@@ -82,6 +111,14 @@ export function ProgressionsMode() {
     for (const ch of `${chart}|${comp}`) h = (h * 31 + ch.charCodeAt(0)) >>> 0
     bits.unshift(`${choruses}x`, comp, h.toString(36))
     if (keyStep && choruses > 1) bits.unshift(`key ${keyStep > 0 ? '+' : ''}${keyStep} each`)
+    if (tempoStep && choruses > 1) bits.unshift(`+${tempoStep}bpm each`)
+    if (countIn) bits.unshift('count-in')
+    if (mixed)
+      bits.unshift(
+        `mix ${Object.entries(mix)
+          .map(([k, v]) => `${k[0]}${v}`)
+          .join('')}`,
+      )
     return { title, fileName: `${title} · ${bits.join(' ')}.atex` }
   })()
 
@@ -94,6 +131,9 @@ export function ProgressionsMode() {
       choruses,
       comp,
       keyStep,
+      tempoStep,
+      countIn,
+      ...(mixed ? { mix } : {}),
     })
 
   return (
@@ -135,8 +175,10 @@ export function ProgressionsMode() {
             value={backStyle}
             onChange={(e) => {
               const id = e.target.value as StyleId
+              const def = STYLES.find((x) => x.id === id)!
               setBackStyle(id)
-              setBackTempo(STYLES.find((x) => x.id === id)!.tempo)
+              setBackTempo(def.tempo)
+              if (def.comp) setComp(def.comp)
             }}
             label="Style"
           >
@@ -181,6 +223,42 @@ export function ProgressionsMode() {
             ))}
           </Select>
           <TempoStepper tempo={backTempo} setTempo={setBackTempo} max={300} />
+          <Select
+            value={String(tempoStep)}
+            onChange={(e) => setTempoStep(Number(e.target.value))}
+            label="Speed up"
+            title="Raise the tempo at every new chorus, to work a tune up to speed"
+            disabled={choruses < 2}
+          >
+            {TEMPO_STEPS.map((x) => (
+              <option key={x.bpm} value={x.bpm}>
+                {x.label}
+              </option>
+            ))}
+          </Select>
+          <div className={styles.mix} role="group" aria-label="Mix">
+            {(['drums', 'bass', 'chords'] as const).map((k) => (
+              <Select
+                key={k}
+                value={String(mixLevels[k])}
+                onChange={(e) => setLevel[k](Number(e.target.value))}
+                label={`${k[0]!.toUpperCase()}${k.slice(1)} level`}
+              >
+                {MIX_LEVELS.map((l) => (
+                  <option key={l.value} value={l.value}>
+                    {l.label}
+                  </option>
+                ))}
+              </Select>
+            ))}
+          </div>
+          <HardwareButton
+            size="small"
+            label="Count-in bar"
+            active={countIn}
+            title="Start with one bar of drum sticks before the first chorus"
+            onClick={() => setCountIn((v) => !v)}
+          />
           <StudyActions
             plan={plan}
             tex={tex}
@@ -193,8 +271,12 @@ export function ProgressionsMode() {
       <div className={styles.summary} aria-live="polite">
         <strong>Backing track</strong>
         <span>
-          {parsed.bars.length} bars × {choruses} · {backTempo} bpm ·{' '}
-          {mmss(chartSeconds(parsed.bars.length, choruses, backTempo))}
+          {parsed.bars.length} bars of {backStyleDef.meter?.join('/') ?? '4/4'} × {choruses} ·{' '}
+          {backTempo}
+          {tempoStep && choruses > 1
+            ? `–${chorusTempo(backTempo, tempoStep, choruses - 1)}`
+            : ''}{' '}
+          bpm · {mmss(Math.round(seconds))}
         </span>
       </div>
 

@@ -58,6 +58,12 @@ picks the neck (guitar, bass) or keyboard (piano) for every mode.
   signature, the closest keys (relative, V, IV, parallel), a cadence to hear
   and hand-offs to Scales and Progressions. F♯ major and E♭ minor share the
   bottom slot; each is spelled from its own side.
+- Backing styles (`backing.ts`): rock, ballad, blues shuffle, jazz swing,
+  bossa, funk, reggae one drop, metal (power chords), jazz waltz (3/4) and a
+  6/8 ballad, each with its own meter (`meterOf`, `barLengths`). Options: a
+  count-in bar of sticks, a tempo step per chorus (written as `\tempo` at
+  each chorus), and per-track levels (track `volume`, `mute` at Off), only
+  written when moved off Full so default files are unchanged.
 - `cleanup.ts` + `GeneratedCleanup.tsx`: the library's "Clean up…" in
   THEORY. Keeps the newest 10 or 25 generated exercises, or deletes them all,
   but never one that is starred, has a learning status or has practice runs.

@@ -480,3 +480,10 @@
   font-size: 14px;
   text-anchor: middle;
 }
+
+/* Backing mix: one level per track, side by side (issue #522). */
+.mix {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-2);
+}
