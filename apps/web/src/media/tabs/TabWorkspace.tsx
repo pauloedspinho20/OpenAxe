@@ -405,6 +405,8 @@ export default function TabWorkspace({
   const highlightingRef = useRef(false)
   const mirroringPlayerRef = useRef(false)
   const tapBusyRef = useRef(false)
+  const saveDirtyRef = useRef(false)
+  const saveNowRef = useRef<(() => void) | null>(null)
   /** A play() render was superseded by a mix change: the new render must start playback. */
   const playIntentRef = useRef(false)
   const renderIsLiveRef = useRef(false)
@@ -554,6 +556,8 @@ export default function TabWorkspace({
     })()
 
     return () => {
+      // Edits inside the autosave debounce would otherwise be dropped with the api.
+      saveNowRef.current?.()
       disposed = true
       renderAbortRef.current?.abort()
       api.destroy()
@@ -951,41 +955,59 @@ export default function TabWorkspace({
     )
   }, [historyStack])
 
-  const scheduleSave = useCallback(() => {
+  /** Export the open score to the library now (autosave body, also run on unmount). */
+  const saveNow = useCallback(() => {
     if (saveTimer.current) clearTimeout(saveTimer.current)
-    saveTimer.current = setTimeout(() => {
-      const api = apiRef.current
-      const score = scoreRef.current
-      if (!api || !score) return
-      const currentItem = liveItemRef.current
-      try {
-        const bytes = new exporter.Gp7Exporter().export(score, api.settings)
-        const fileName = currentItem.fileName.replace(/\.[^.]+$/, '') + '.gp'
-        void saveMediaFile(
-          currentItem.id,
-          new Blob([bytes as BlobPart], { type: 'application/octet-stream' }),
-        )
-          .then(() => {
-            const latest =
-              useMediaStore.getState().items.find((i) => i.id === currentItem.id) ?? currentItem
-            const next = {
-              ...latest,
-              fileName,
-              mime: 'application/octet-stream',
-              size: bytes.length,
-            }
-            useMediaStore.setState({
-              items: useMediaStore
-                .getState()
-                .items.map((i) => (i.id === currentItem.id ? next : i)),
-            })
-            return saveMedia(next)
+    saveTimer.current = null
+    if (!saveDirtyRef.current) return
+    const api = apiRef.current
+    const score = scoreRef.current
+    if (!api || !score) return
+    saveDirtyRef.current = false
+    const currentItem = liveItemRef.current
+    try {
+      const bytes = new exporter.Gp7Exporter().export(score, api.settings)
+      const fileName = currentItem.fileName.replace(/\.[^.]+$/, '') + '.gp'
+      void saveMediaFile(
+        currentItem.id,
+        new Blob([bytes as BlobPart], { type: 'application/octet-stream' }),
+      )
+        .then(() => {
+          const latest =
+            useMediaStore.getState().items.find((i) => i.id === currentItem.id) ?? currentItem
+          const next = {
+            ...latest,
+            fileName,
+            mime: 'application/octet-stream',
+            size: bytes.length,
+          }
+          useMediaStore.setState({
+            items: useMediaStore.getState().items.map((i) => (i.id === currentItem.id ? next : i)),
           })
-          .then(() => setSavedAt(Date.now()))
-      } catch (err) {
-        setError(`Autosave failed: ${err instanceof Error ? err.message : String(err)}`)
-      }
-    }, 1200)
+          return saveMedia(next)
+        })
+        .then(() => {
+          // Newer edits made while this write was in flight are not saved yet.
+          if (!saveDirtyRef.current) setSavedAt(Date.now())
+        })
+        .catch((err) => {
+          saveDirtyRef.current = true
+          setSavedAt(null)
+          setError(`Autosave failed: ${err instanceof Error ? err.message : String(err)}`)
+        })
+    } catch (err) {
+      saveDirtyRef.current = true
+      setSavedAt(null)
+      setError(`Autosave failed: ${err instanceof Error ? err.message : String(err)}`)
+    }
+  }, [])
+  saveNowRef.current = saveNow
+
+  const scheduleSave = useCallback(() => {
+    saveDirtyRef.current = true
+    setSavedAt(null)
+    if (saveTimer.current) clearTimeout(saveTimer.current)
+    saveTimer.current = setTimeout(() => saveNowRef.current?.(), 1200)
   }, [])
 
   /** Run an edit: snapshot for undo, mutate, re-render, autosave. */
@@ -1029,11 +1051,33 @@ export default function TabWorkspace({
         )
       }
       if (next) setCursor(edit.clampCursor(score, next))
+      setAnchor((a) => (a && a.bar < score.masterBars.length ? a : null))
       setTick((x) => x + 1)
       scheduleSave()
     },
     [historyStack, syncHistory, trackIndex, scheduleSave, renderViewTracked, isLiveCoreSynth],
   )
+
+  /** Drop mute/solo/shown/anchor state that points past the end of a (shorter) score. */
+  const pruneTrackState = useCallback((score: Score) => {
+    const max = score.tracks.length - 1
+    const keep = (set: Set<number>) => new Set([...set].filter((i) => i >= 0 && i <= max))
+    const nextMuted = keep(mutedRef.current)
+    const nextSolo = keep(soloRef.current)
+    mutedRef.current = nextMuted
+    soloRef.current = nextSolo
+    setMuted(nextMuted)
+    setSolo(nextSolo)
+    setAnchor(null)
+    const active = Math.min(trackIndexRef.current, Math.max(0, max))
+    setTrackIndex(active)
+    setShown((prev) => {
+      const next = keep(prev)
+      next.add(active)
+      return next
+    })
+    return active
+  }, [])
 
   const restore = useCallback(
     (json: string) => {
@@ -1047,13 +1091,12 @@ export default function TabWorkspace({
       bumpRevision()
       syncHistory()
       setTracks(trackList(score))
-      setAnchor(null)
-      api.renderScore(score, [Math.min(trackIndex, score.tracks.length - 1)])
-      setShown(new Set([Math.min(trackIndex, score.tracks.length - 1)]))
+      const active = pruneTrackState(score)
+      api.renderScore(score, [active])
       setCursor((c) => edit.clampCursor(score, c))
       scheduleSave()
     },
-    [syncHistory, trackIndex, scheduleSave],
+    [syncHistory, scheduleSave, pruneTrackState],
   )
 
   const undo = useCallback(() => {
@@ -1186,9 +1229,7 @@ export default function TabWorkspace({
     setScore(next)
     setTracks(trackList(next))
     setTitle({ title: next.title, artist: next.artist })
-    const nextTrack = Math.min(trackIndex, Math.max(0, next.tracks.length - 1))
-    setTrackIndex(nextTrack)
-    setShown(new Set([nextTrack]))
+    const nextTrack = pruneTrackState(next)
     setCursor(edit.startCursor(nextTrack))
     bumpRevision()
     lastRenderedViewRef.current = null
@@ -2003,6 +2044,9 @@ export default function TabWorkspace({
       const imp = new importer.AlphaTexImporter()
       imp.initFromString(texText, api.settings)
       const next = imp.readScore()
+      if (!next.tracks.length || !next.masterBars.length || !next.tracks[0]!.staves.length) {
+        throw new Error('The AlphaTex needs at least one track with one bar')
+      }
       historyStack.recordBefore(snapshot(score))
       scoreRef.current = next
       lastRenderedViewRef.current = null
@@ -2010,7 +2054,9 @@ export default function TabWorkspace({
       setScore(next)
       bumpRevision()
       syncHistory()
-      api.renderScore(next, [Math.min(trackIndex, next.tracks.length - 1)])
+      const active = pruneTrackState(next)
+      setCursor((c) => edit.clampCursor(next, c))
+      api.renderScore(next, [active])
       setTexError(null)
       scheduleSave()
     } catch (err) {

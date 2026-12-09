@@ -126,6 +126,14 @@ function AutoFingering({
       const beats = edit.voiceAt(score, c)?.beats.length ?? 0
       refs = Array.from({ length: beats }, (_, beat) => ({ bar: c.bar, beat }))
     }
+    const hasNotes = refs.some((r) => {
+      const beat = edit.voiceAt(score, { ...c, bar: r.bar })?.beats[r.beat]
+      return !!beat && !beat.isRest && beat.notes.length > 0
+    })
+    if (!hasNotes) {
+      setResult(`${label}: no notes to finger here`)
+      return
+    }
     apply((sc, s) => {
       const moved = ops.autoFingerRange(sc, c, refs, options, s)
       setResult(`${label}: ${moved} note${moved === 1 ? '' : 's'} moved`)

@@ -184,3 +184,21 @@ describe('rhythm: tuplet editor & bar quantize', () => {
     expect(sig(tripScore, 0).slice(0, 3)).toEqual(['1:3.8(3:2)', '1:5.8(3:2)', '1:7.8(3:2)'])
   })
 })
+
+describe('rhythm regressions (#541)', () => {
+  it('changing a duration in an untouched 3/4 bar never overflows the bar', () => {
+    const { score, settings } = load('\\ts 3 4\nr.1')
+    const c = startCursor()
+    setDurationKeepRhythm(score, c, model.Duration.Quarter, settings)
+    const beats = score.tracks[0]!.staves[0]!.bars[0]!.voices[0]!.beats
+    const total = beats.reduce((sum, b) => sum + b.playbackDuration, 0)
+    expect(total).toBe(2880)
+  })
+
+  it('quantizing a bar shorter than the grid step never yields a negative start', () => {
+    const { score, settings } = load('\\ts 1 8\n3.6.8')
+    quantizeBars(score, startCursor(), 0, 0, '1/4', settings)
+    const beats = score.tracks[0]!.staves[0]!.bars[0]!.voices[0]!.beats
+    expect(beats.every((b) => b.playbackStart >= 0)).toBe(true)
+  })
+})

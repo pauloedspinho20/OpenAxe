@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest'
 import { exporter, importer, midi, model, Settings } from '@coderline/alphatab'
 
-import { startCursor } from './scoreEdit'
+import { clampCursor, startCursor, toggleNoteEffect, insertBar } from './scoreEdit'
+import { autoFinger } from './fingering'
 import {
   addGraceNote,
   addTrack,
@@ -411,8 +412,8 @@ describe('scoreOps: find & replace', () => {
     expect(findNotes(score, c, { fret: 3, string: 1 }).length).toBe(3)
     const pm = findNotes(score, c, { technique: 'palmMute' })
     expect(pm).toEqual([
-      { bar: 0, voice: 0, beat: 0, string: 1 },
-      { bar: 0, voice: 0, beat: 3, string: 1 },
+      { bar: 0, voice: 0, beat: 0, string: 1, note: 0 },
+      { bar: 0, voice: 0, beat: 3, string: 1, note: 0 },
     ])
     expect(findNotes(score, c, { duration: model.Duration.Eighth }).length).toBe(2)
     expect(replaceNotes(score, c, pm, { clear: 'palmMute', shift: 2 }, settings)).toBe(2)
@@ -454,5 +455,62 @@ describe('scoreOps: auto-fingering', () => {
     )
     expect(Math.max(...allFrets)).toBeLessThanOrEqual(7)
     expect(pitch(roundTrip(score, settings))).toEqual(before)
+  })
+})
+
+describe('score editing regressions (#541)', () => {
+  it('turning Tie, Let Ring, Hammer and Slide OFF clears the derived links', () => {
+    const { score, settings } = load(GTR + '5.6{h}.4 7.6.4 3.6{lr}.4 3.6{sl}.4 5.6.4')
+    const at = (beat: number) => ({ ...startCursor(), beat })
+    const note = (beat: number) =>
+      score.tracks[0]!.staves[0]!.bars[0]!.voices[0]!.beats[beat]!.notes[0]!
+
+    expect(toggleNoteEffect(score, at(0), 'hammer', settings)).toBe(false)
+    expect(note(0).hammerPullDestination).toBeNull()
+    expect(note(1).hammerPullOrigin).toBeNull()
+
+    expect(toggleNoteEffect(score, at(2), 'letRing', settings)).toBe(false)
+    expect(note(2).beat.isLetRing).toBe(false)
+
+    expect(toggleNoteEffect(score, at(3), 'slide', settings)).toBe(false)
+    expect(note(3).slideTarget).toBeNull()
+
+    // Tie on then off: the destination keeps its own fret and is no longer linked.
+    expect(toggleNoteEffect(score, at(1), 'tie', settings)).toBe(true)
+    expect(toggleNoteEffect(score, at(1), 'tie', settings)).toBe(false)
+    expect(note(1).tieOrigin).toBeNull()
+    expect(note(0).tieDestination).toBeNull()
+  })
+
+  it('autoFinger returns nothing for an empty selection', () => {
+    expect(autoFinger([64, 59, 55, 50, 45, 40], [])).toEqual([])
+    const { score, settings } = load(GTR + 'r.1')
+    expect(autoFingerRange(score, startCursor(), [{ bar: 0, beat: 0 }], {}, settings)).toBe(0)
+  })
+
+  it('keeps Beat.noteStringLookup consistent when moving notes across strings', () => {
+    const { score, settings } = load(GTR + '(7.6 7.5).4')
+    const c = startCursor()
+    moveRangeString(score, c, [{ bar: 0, beat: 0 }], 1, settings)
+    const beat = score.tracks[0]!.staves[0]!.bars[0]!.voices[0]!.beats[0]!
+    expect(beat.notes.map((n) => n.string).sort()).toEqual([2, 3])
+    expect(beat.hasNoteOnString(2)).toBe(true)
+    expect(beat.hasNoteOnString(3)).toBe(true)
+    expect(beat.hasNoteOnString(1)).toBe(false)
+  })
+
+  it('clamps the cursor after the drum grid shrinks and on empty scores', () => {
+    const { score, settings } = load(GTR + '1.1.4 1.1.4 1.1.4 1.1.4')
+    const c = { ...startCursor(), beat: 3 }
+    const next = setBarGrid(score, c, model.Duration.Quarter, settings)
+    expect(next.beat).toBeLessThan(score.tracks[0]!.staves[0]!.bars[0]!.voices[0]!.beats.length)
+    expect(clampCursor(new model.Score(), startCursor())).toEqual(startCursor())
+  })
+
+  it('new bars match the busiest bar voice count', () => {
+    const { score, settings } = load(GTR + '1.1.1 | 1.1.1')
+    ensureVoice(score, startCursor(), 1, settings)
+    insertBar(score, 1, settings)
+    expect(score.tracks[0]!.staves[0]!.bars[2]!.voices.length).toBeGreaterThanOrEqual(2)
   })
 })

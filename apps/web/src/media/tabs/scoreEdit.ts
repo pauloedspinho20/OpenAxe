@@ -8,6 +8,8 @@
  */
 import { model, type Settings } from '@coderline/alphatab'
 
+import { refreshBeatLetRing, unlinkHammerPull, unlinkSlide, unlinkTie } from './noteLinks'
+
 type Score = model.Score
 type Beat = model.Beat
 type Voice = model.Voice
@@ -66,12 +68,17 @@ export function noteAt(score: Score, c: EditCursor): Note | null {
 
 /** Clamp a cursor onto the score (after deletions, track switches, reloads). */
 export function clampCursor(score: Score, c: EditCursor): EditCursor {
+  // An empty/header-only score has nothing to point at: leave the cursor alone.
+  if (!score.tracks.length) return c
   const track = Math.min(Math.max(0, c.track), score.tracks.length - 1)
   const staves = score.tracks[track]!.staves
+  if (!staves.length) return c
   const staff = Math.min(Math.max(0, c.staff), staves.length - 1)
   const bars = staves[staff]!.bars
+  if (!bars.length) return c
   const bar = Math.min(Math.max(0, c.bar), bars.length - 1)
   const voices = bars[bar]!.voices
+  if (!voices.length) return c
   const voice = Math.min(Math.max(0, c.voice), voices.length - 1)
   const beats = voices[voice]!.beats
   const beat = Math.min(Math.max(0, c.beat), Math.max(0, beats.length - 1))
@@ -137,7 +144,8 @@ export function insertBar(score: Score, afterIndex: number, settings: Settings):
   score.masterBars.splice(at, 0, mb)
   for (const track of score.tracks) {
     for (const staff of track.staves) {
-      const voices = staff.bars[0]?.voices.length ?? 1
+      // Match the busiest bar so a voice-2 paste always has its voice.
+      const voices = Math.max(1, ...staff.bars.map((b) => b.voices.length))
       const bar = emptyBarFor(staff, voices)
       staff.bars.splice(staff.bars.length - 1, 1)
       staff.bars.splice(at, 0, bar)
@@ -206,6 +214,9 @@ const NOTE_FIELDS = [
   'rightHandFinger',
   'dynamics',
   'percussionArticulation',
+  'slideInType',
+  'trillValue',
+  'trillSpeed',
 ] as const
 const BEAT_FIELDS = [
   'duration',
@@ -223,6 +234,9 @@ const BEAT_FIELDS = [
   'dynamics',
   'brushType',
   'graceType',
+  'chordId',
+  'whammyBarType',
+  'rasgueado',
 ] as const
 
 /**
@@ -234,12 +248,29 @@ export function copyBeat(src: Beat): Beat {
   const b = beat as unknown as Record<string, unknown>
   const s = src as unknown as Record<string, unknown>
   for (const f of BEAT_FIELDS) b[f] = s[f]
+  if (src.lyrics) beat.lyrics = [...src.lyrics]
+  if (src.tremoloPicking) {
+    const t = new model.TremoloPickingEffect()
+    t.marks = src.tremoloPicking.marks
+    beat.tremoloPicking = t
+  }
+  if (src.whammyBarPoints?.length) {
+    for (const p of src.whammyBarPoints)
+      beat.addWhammyBarPoint(new model.BendPoint(p.offset, p.value))
+  }
+  const srcTrack = src.voice?.bar?.staff?.track
   for (const n of src.notes) {
     const note = new model.Note()
     const t = note as unknown as Record<string, unknown>
     const o = n as unknown as Record<string, unknown>
     for (const f of NOTE_FIELDS) t[f] = o[f]
     for (const p of n.bendPoints ?? []) note.addBendPoint(new model.BendPoint(p.offset, p.value))
+    // Drum hits hold an index into their own track's articulation table: remember
+    // the stable id so a paste into another track/song can re-register it.
+    const carried = (n as unknown as { drumId?: number }).drumId
+    const table = srcTrack?.percussionArticulations
+    const drumId = carried ?? (table?.length ? table[n.percussionArticulation]?.id : undefined)
+    if (drumId !== undefined) (note as unknown as { drumId?: number }).drumId = drumId
     beat.addNote(note)
   }
   return beat
@@ -433,13 +464,16 @@ export function toggleNoteEffect(
       break
     case 'letRing':
       on = note.isLetRing = !note.isLetRing
+      refreshBeatLetRing(note.beat)
       break
     case 'hammer':
       on = note.isHammerPullOrigin = !note.isHammerPullOrigin
+      if (!on) unlinkHammerPull(note)
       break
     case 'slide':
       on = note.slideOutType === model.SlideOutType.None
       note.slideOutType = on ? model.SlideOutType.Legato : model.SlideOutType.None
+      if (!on) unlinkSlide(note)
       break
     case 'vibrato':
       on = note.vibrato === model.VibratoType.None
@@ -477,6 +511,7 @@ export function toggleNoteEffect(
       break
     case 'tie':
       on = note.isTieDestination = !note.isTieDestination
+      if (!on) unlinkTie(note)
       break
   }
   refresh(score, settings)
@@ -602,7 +637,8 @@ export function moveRight(
   if (!voice) return c
   if (c.beat < voice.beats.length - 1) return { ...c, beat: c.beat + 1 }
   if (!extend) {
-    if (c.bar < score.masterBars.length - 1) return { ...c, bar: c.bar + 1, beat: 0 }
+    if (c.bar < score.masterBars.length - 1)
+      return clampCursor(score, { ...c, bar: c.bar + 1, beat: 0 })
     return c
   }
   const current = voice.beats[c.beat]!
@@ -616,7 +652,11 @@ export function moveLeft(score: Score, c: EditCursor): EditCursor {
   if (c.beat > 0) return { ...c, beat: c.beat - 1 }
   if (c.bar === 0) return c
   const prevVoice = voiceAt(score, { ...c, bar: c.bar - 1 })
-  return { ...c, bar: c.bar - 1, beat: Math.max(0, (prevVoice?.beats.length ?? 1) - 1) }
+  return clampCursor(score, {
+    ...c,
+    bar: c.bar - 1,
+    beat: Math.max(0, (prevVoice?.beats.length ?? 1) - 1),
+  })
 }
 
 /** Up = toward the highest string (larger number). */
