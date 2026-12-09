@@ -1,6 +1,6 @@
 import { mediaCenterAvailable } from './media/useMediaTransport'
 
-export type AppViewId = 'rig' | 'learn' | 'visuals' | 'capture'
+export type AppViewId = 'rig' | 'theory' | 'tabs' | 'player' | 'visuals' | 'capture'
 
 export interface AppViewDescriptor {
   readonly id: AppViewId
@@ -19,9 +19,23 @@ export const APP_VIEWS: readonly AppViewDescriptor[] = [
     available: () => true,
   },
   {
-    id: 'learn',
-    label: 'LEARN',
-    title: 'Media Center — backing tracks and tabs',
+    id: 'theory',
+    label: 'THEORY',
+    title: 'Theory — scales, chords, progressions, and ear training',
+    fullWidth: true,
+    available: mediaCenterAvailable,
+  },
+  {
+    id: 'tabs',
+    label: 'TABS',
+    title: 'Tabs — Guitar Pro, MusicXML, AlphaTex, and MIDI',
+    fullWidth: true,
+    available: mediaCenterAvailable,
+  },
+  {
+    id: 'player',
+    label: 'PLAYER',
+    title: 'Player — backing tracks, speed, pitch, and A-B loops',
     fullWidth: true,
     available: mediaCenterAvailable,
   },

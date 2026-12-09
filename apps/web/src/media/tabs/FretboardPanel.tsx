@@ -5,7 +5,7 @@
  * light up live, and MIDI / guitar step entry remain directly accessible.
  */
 import { ButtonGroup } from '@openaxe/ui'
-import { type CSSProperties, useMemo, useRef, useState } from 'react'
+import { type CSSProperties, type RefObject, useMemo, useRef, useState } from 'react'
 
 import styles from '../MediaCenter.module.css'
 import { type FretPos, INLAYS, isBlackKey, noteName, openPitches, pitchAt } from './fretboard'
@@ -65,9 +65,6 @@ export function FretboardPanel({
   const [mode, setMode] = useState<InputMode>(touchPadProps ? defaultMode : 'neck')
   const neckScrollRef = useRef<HTMLDivElement | null>(null)
   const open = useMemo(() => openPitches(tunings), [tunings])
-  const strings = tunings.length
-  // Top row = highest string, as on the tab.
-  const rows = Array.from({ length: strings }, (_, i) => strings - i)
 
   const jumpFret = (fret: number) => {
     const el = neckScrollRef.current
@@ -169,85 +166,16 @@ export function FretboardPanel({
           {...touchPadProps}
         />
       ) : mode === 'neck' ? (
-        <div
-          ref={neckScrollRef}
-          className={t.neckScroll}
-          tabIndex={0}
-          role="region"
-          aria-label="Fretboard"
-        >
-          <div
-            className={t.neck}
-            style={{ '--neck-cols': `36px repeat(${frets}, minmax(30px, 1fr))` } as CSSProperties}
-            role="grid"
-            aria-label="Fretboard grid"
-          >
-            <div
-              className={t.neckInlays}
-              style={{ gridRow: `1 / ${strings + 1}` }}
-              aria-hidden="true"
-            >
-              {INLAYS.filter((f) => f <= frets).map((f) => {
-                const double = f % 12 === 0
-                return (
-                  <span
-                    key={f}
-                    className={`${t.neckInlaySlot} ${double ? t.neckInlayDouble : ''}`}
-                    style={{ gridColumn: f + 1 }}
-                    data-inlay-fret={f}
-                    data-inlay={double ? 'double' : 'single'}
-                  >
-                    <span className={t.neckInlayDot} />
-                    {double && <span className={t.neckInlayDot} />}
-                  </span>
-                )
-              })}
-            </div>
-            {rows.map((s, rowIdx) => (
-              <div key={s} className={t.neckRow} style={{ gridRow: rowIdx + 1 }} role="row">
-                {Array.from({ length: frets + 1 }, (_, f) => {
-                  const cur = has(cursorNotes, s, f)
-                  const play = has(playingNotes, s, f)
-                  const pitch = open[s]! + f
-                  return (
-                    <button
-                      key={f}
-                      type="button"
-                      role="gridcell"
-                      className={`${t.fret} ${f === 0 ? t.fretOpen : ''} ${s === cursorString ? t.fretRowOn : ''} ${f > 0 && f <= capo ? t.fretCapo : ''}`}
-                      title={`${noteName(pitch)} — string ${strings - s + 1}, fret ${f}`}
-                      aria-label={`String ${strings - s + 1} fret ${f} (${noteName(pitch)})${cur ? ', in the beat' : ''}`}
-                      aria-pressed={cur}
-                      onClick={() => onFret({ string: s, fret: f })}
-                    >
-                      <span className={t.fretString} style={{ height: 1 + (strings - s) * 0.35 }} />
-                      {(cur || play) && (
-                        <span
-                          className={`${t.fretDot} ${play ? t.fretDotPlay : ''} ${cur ? t.fretDotCursor : ''}`}
-                        >
-                          {f}
-                        </span>
-                      )}
-                      {f === 0 && !cur && !play && (
-                        <span className={t.fretOpenName}>{noteName(open[s]!, false)}</span>
-                      )}
-                    </button>
-                  )
-                })}
-              </div>
-            ))}
-            <div className={t.neckRow} style={{ gridRow: strings + 1 }} aria-hidden="true">
-              {Array.from({ length: frets + 1 }, (_, f) => (
-                <span
-                  key={f}
-                  className={`${t.fretNumber} ${INLAYS.includes(f) ? t.fretNumberMarked : ''}`}
-                >
-                  {f === 0 ? '' : f}
-                </span>
-              ))}
-            </div>
-          </div>
-        </div>
+        <FretNeck
+          tunings={tunings}
+          capo={capo}
+          frets={frets}
+          cursorString={cursorString}
+          cursorNotes={cursorNotes}
+          playingNotes={playingNotes}
+          onFret={onFret}
+          scrollRef={neckScrollRef}
+        />
       ) : (
         <Piano
           low={Math.min(...open.slice(1))}
@@ -257,6 +185,147 @@ export function FretboardPanel({
           onPitch={onPitch}
         />
       )}
+    </div>
+  )
+}
+
+/** A neck note to mark, e.g. a scale degree (issue #519). `string`: 1 = lowest. */
+export interface NeckHighlight {
+  string: number
+  fret: number
+  degree: string
+  root: boolean
+}
+
+export interface FretNeckProps {
+  tunings: readonly number[]
+  capo: number
+  frets?: number
+  cursorString?: number
+  cursorNotes?: FretPos[]
+  playingNotes?: FretPos[]
+  /** Read-only marks (scale or chord tones); the cursor and playing dots win. */
+  highlight?: readonly NeckHighlight[]
+  onFret?: (pos: FretPos) => void
+  scrollRef?: RefObject<HTMLDivElement | null>
+  /** Taller frets and bigger marks, for roomy layouts (THEORY on desktop). */
+  large?: boolean
+  /** Shrink the frets to the width instead of scrolling: every fret always shows (THEORY). */
+  fit?: boolean
+}
+
+/** The interactive fretboard grid, shared by the tab editor and the THEORY view. */
+export function FretNeck({
+  tunings,
+  capo,
+  frets = 24,
+  cursorString = 0,
+  cursorNotes = [],
+  playingNotes = [],
+  highlight = [],
+  onFret,
+  scrollRef,
+  large = false,
+  fit = false,
+}: FretNeckProps) {
+  const open = useMemo(() => openPitches(tunings), [tunings])
+  const strings = tunings.length
+  const rows = Array.from({ length: strings }, (_, i) => strings - i)
+  const marks = useMemo(
+    () => new Map(highlight.map((h) => [`${h.string}:${h.fret}`, h])),
+    [highlight],
+  )
+  return (
+    <div
+      ref={scrollRef}
+      className={`${t.neckScroll} ${large ? t.neckLarge : ''} ${fit ? t.neckFit : ''}`}
+      style={fit ? ({ '--neck-frets': frets + 1 } as CSSProperties) : undefined}
+      tabIndex={0}
+      role="region"
+      aria-label="Fretboard"
+    >
+      <div
+        className={t.neck}
+        style={
+          {
+            '--neck-cols': fit
+              ? `minmax(0, 1fr) repeat(${frets}, minmax(0, 1fr))`
+              : `36px repeat(${frets}, minmax(30px, 1fr))`,
+          } as CSSProperties
+        }
+        role="grid"
+        aria-label="Fretboard grid"
+      >
+        <div className={t.neckInlays} style={{ gridRow: `1 / ${strings + 1}` }} aria-hidden="true">
+          {INLAYS.filter((f) => f <= frets).map((f) => {
+            const double = f % 12 === 0
+            return (
+              <span
+                key={f}
+                className={`${t.neckInlaySlot} ${double ? t.neckInlayDouble : ''}`}
+                style={{ gridColumn: f + 1 }}
+                data-inlay-fret={f}
+                data-inlay={double ? 'double' : 'single'}
+              >
+                <span className={t.neckInlayDot} />
+                {double && <span className={t.neckInlayDot} />}
+              </span>
+            )
+          })}
+        </div>
+        {rows.map((s, rowIdx) => (
+          <div key={s} className={t.neckRow} style={{ gridRow: rowIdx + 1 }} role="row">
+            {Array.from({ length: frets + 1 }, (_, f) => {
+              const cur = has(cursorNotes, s, f)
+              const play = has(playingNotes, s, f)
+              const mark = marks.get(`${s}:${f}`)
+              const pitch = open[s]! + f
+              return (
+                <button
+                  key={f}
+                  type="button"
+                  role="gridcell"
+                  className={`${t.fret} ${f === 0 ? t.fretOpen : ''} ${s === cursorString ? t.fretRowOn : ''} ${f > 0 && f <= capo ? t.fretCapo : ''}`}
+                  title={`${noteName(pitch)} — string ${strings - s + 1}, fret ${f}`}
+                  aria-label={`String ${strings - s + 1} fret ${f} (${noteName(pitch)})${cur ? ', in the beat' : ''}`}
+                  aria-pressed={cur}
+                  onClick={() => onFret?.({ string: s, fret: f })}
+                >
+                  <span className={t.fretString} style={{ height: 1 + (strings - s) * 0.35 }} />
+                  {(cur || play) && (
+                    <span
+                      className={`${t.fretDot} ${play ? t.fretDotPlay : ''} ${cur ? t.fretDotCursor : ''}`}
+                    >
+                      {f}
+                    </span>
+                  )}
+                  {!cur && !play && mark && (
+                    <span
+                      className={`${t.fretDot} ${mark.root ? t.fretDotRoot : t.fretDotScale}`}
+                      data-degree={mark.degree}
+                    >
+                      {mark.degree}
+                    </span>
+                  )}
+                  {f === 0 && !cur && !play && !mark && (
+                    <span className={t.fretOpenName}>{noteName(open[s]!, false)}</span>
+                  )}
+                </button>
+              )
+            })}
+          </div>
+        ))}
+        <div className={t.neckRow} style={{ gridRow: strings + 1 }} aria-hidden="true">
+          {Array.from({ length: frets + 1 }, (_, f) => (
+            <span
+              key={f}
+              className={`${t.fretNumber} ${INLAYS.includes(f) ? t.fretNumberMarked : ''}`}
+            >
+              {f === 0 ? '' : f}
+            </span>
+          ))}
+        </div>
+      </div>
     </div>
   )
 }

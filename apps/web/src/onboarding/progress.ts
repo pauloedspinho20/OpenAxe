@@ -11,14 +11,18 @@ const VALID_TOUR_IDS: ReadonlySet<string> = new Set<TourId>([
   'scenes-presets',
   'tone3000',
   'midi',
-  'learn',
+  'theory',
+  'tabs',
+  'player',
   'visuals',
   'settings',
 ])
 
 const VALID_VIEW_IDS: ReadonlySet<string> = new Set<AppViewId>([
   'rig',
-  'learn',
+  'theory',
+  'tabs',
+  'player',
   'visuals',
   'capture',
 ])

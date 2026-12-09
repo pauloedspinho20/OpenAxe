@@ -16,7 +16,7 @@ describe('HelpMenu & HelpSheet', () => {
     const startSpy = vi.spyOn(tourRunner, 'startTour').mockResolvedValue(true)
 
     render(
-      <HelpMenu activeView="learn" selectView={vi.fn()} isPluginShell={false} showMedia={true} />,
+      <HelpMenu activeView="tabs" selectView={vi.fn()} isPluginShell={false} showMedia={true} />,
     )
 
     const trigger = screen.getByRole('button', { name: 'Help & interactive tours' })
@@ -25,14 +25,14 @@ describe('HelpMenu & HelpSheet', () => {
     const menu = screen.getByRole('menu')
     expect(menu).toBeInTheDocument()
 
-    const primary = screen.getByRole('menuitem', { name: /Tour LEARN View/i })
+    const primary = screen.getByRole('menuitem', { name: /Tour TABS View/i })
     fireEvent.click(primary)
 
-    expect(startSpy).toHaveBeenCalledWith('learn')
+    expect(startSpy).toHaveBeenCalledWith('tabs')
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
   })
 
-  it('omits LEARN View tour in plugin shell and supports resetting progress', () => {
+  it('omits media view tours in plugin shell and supports resetting progress', () => {
     useTourStore.getState().markTourCompleted('rig')
 
     render(
@@ -40,7 +40,9 @@ describe('HelpMenu & HelpSheet', () => {
     )
 
     fireEvent.click(screen.getByRole('button', { name: 'Help & interactive tours' }))
-    expect(screen.queryByRole('menuitem', { name: /LEARN View/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: /THEORY View/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: /TABS View/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: /PLAYER View/i })).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('menuitem', { name: /Reset tour progress/i }))
     expect(useTourStore.getState().progress.completedTours.rig).toBeUndefined()

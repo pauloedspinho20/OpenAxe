@@ -89,7 +89,7 @@ export function KeyboardShortcutsDialog({
 
         {showMedia && (
           <section className={styles.group}>
-            <h3 className={`label ${styles.groupTitle}`}>LEARN View (Media Center)</h3>
+            <h3 className={`label ${styles.groupTitle}`}>TABS &amp; PLAYER Views</h3>
             <dl className={styles.list}>
               {mediaRows.map((row) => (
                 <div key={row.description} className={styles.row}>

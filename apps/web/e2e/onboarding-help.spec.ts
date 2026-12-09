@@ -73,12 +73,12 @@ test('auto-launches Driver.js welcome tour on first run and persists completion'
   await expect(popover).not.toBeVisible()
 })
 
-test('opens Help menu, runs contextual RIG/LEARN/VISUALS tours, shortcuts, and reset', async ({
+test('opens Help menu, runs contextual RIG/TABS/VISUALS tours, shortcuts, and reset', async ({
   page,
   isMobile,
 }) => {
   test.skip(isMobile, 'Desktop header Help menu')
-  // Sequentially mounts RIG, LEARN (alphaTab), and VISUALS (three_webgpu) on
+  // Sequentially mounts RIG, TABS (alphaTab), and VISUALS (three_webgpu) on
   // one page; under headless Firefox/WebKit CI load this can exceed 30s even
   // with WebGL/WebGPU stubbed out.
   test.setTimeout(90_000)
@@ -108,12 +108,12 @@ test('opens Help menu, runs contextual RIG/LEARN/VISUALS tours, shortcuts, and r
   await popover.getByRole('button', { name: 'Close' }).click()
   await expect(popover).not.toBeVisible()
 
-  // Switch to LEARN view -> Help menu defaults to LEARN tour
-  await page.getByRole('button', { name: 'LEARN' }).click()
+  // Switch to TABS view -> Help menu defaults to TABS tour
+  await page.getByRole('button', { name: 'TABS' }).click()
   await helpBtn.click()
-  await page.getByRole('menuitem', { name: /Tour LEARN View/i }).click()
+  await page.getByRole('menuitem', { name: /Tour TABS View/i }).click()
   await expect(popover).toBeVisible()
-  await expect(popover.locator('.driver-popover-title')).toContainText('Practice Library')
+  await expect(popover.locator('.driver-popover-title')).toContainText('Tab Library')
   await popover.getByRole('button', { name: 'Close' }).click()
   await expect(popover).not.toBeVisible()
 

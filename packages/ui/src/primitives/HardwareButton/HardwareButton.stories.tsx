@@ -17,7 +17,9 @@ export const Default: Story = { args: { label: 'POWER' } }
 
 export const Accent: Story = { args: { label: 'IMPORT', variant: 'accent' } }
 
-export const Active: Story = { args: { label: 'POWER', active: true } }
+export const Active: Story = { args: { label: 'SELECTED', active: true } }
+
+export const ActiveOn: Story = { args: { label: 'POWER', active: true, tone: 'on' } }
 
 export const Disabled: Story = { args: { label: 'SAVE', disabled: true } }
 
@@ -50,6 +52,17 @@ export const IconOnlyActive: Story = {
     icon: <MidiIcon size={16} />,
     iconOnly: true,
     active: true,
+    onClick: () => {},
+  },
+}
+
+export const IconOnlyOn: Story = {
+  args: {
+    label: 'MIDI',
+    icon: <MidiIcon size={16} />,
+    iconOnly: true,
+    active: true,
+    tone: 'on',
     onClick: () => {},
   },
 }

@@ -114,7 +114,14 @@ export function ChordLibrary({ score, c, apply }: ChordLibraryProps) {
 }
 
 /** A small chord box: strings low to high left to right, 4 frets shown. */
-export function ChordDiagram({ frets }: { frets: readonly number[] }) {
+export function ChordDiagram({
+  frets,
+  width,
+}: {
+  frets: readonly number[]
+  /** Rendered width in px (the box scales); defaults to the compact 56. */
+  width?: number
+}) {
   const played = frets.filter((f) => f > 0)
   const top = played.length && Math.max(...played) > 4 ? Math.min(...played) : 1
   const W = 56
@@ -123,7 +130,13 @@ export function ChordDiagram({ frets }: { frets: readonly number[] }) {
   const x = (i: number) => 13 + (i * (W - 19)) / (n - 1)
   const y = (f: number) => 14 + (f - top + 0.5) * 11
   return (
-    <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden className={t.chordSvg}>
+    <svg
+      width={width ?? W}
+      height={((width ?? W) * H) / W}
+      viewBox={`0 0 ${W} ${H}`}
+      aria-hidden
+      className={t.chordSvg}
+    >
       {top === 1 ? (
         <line x1={x(0)} x2={x(n - 1)} y1={14} y2={14} strokeWidth={3} />
       ) : (

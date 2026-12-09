@@ -7,7 +7,9 @@ export type TourId =
   | 'scenes-presets'
   | 'tone3000'
   | 'midi'
-  | 'learn'
+  | 'theory'
+  | 'tabs'
+  | 'player'
   | 'visuals'
   | 'settings'
 

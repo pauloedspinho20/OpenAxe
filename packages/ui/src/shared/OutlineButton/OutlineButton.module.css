@@ -17,8 +17,13 @@
 }
 
 .btn:hover {
-  color: var(--accent);
-  border-color: var(--accent);
+  color: var(--ink-1);
+  border-color: var(--btn-hover-border);
+}
+
+.btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .danger {
@@ -26,6 +31,6 @@
 }
 
 .danger:hover {
-  color: var(--led-hot);
-  border-color: var(--led-hot);
+  color: var(--state-danger);
+  border-color: var(--state-danger);
 }

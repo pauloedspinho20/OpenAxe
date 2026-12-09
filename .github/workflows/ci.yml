@@ -121,6 +121,9 @@ jobs:
       - name: Design tokens drift check
         run: node packages/ui/scripts/generate-tokens.mjs --check
 
+      - name: Accent semantics drift check
+        run: node scripts/check-accent-usage.mjs
+
       - name: Lint
         run: pnpm lint
 

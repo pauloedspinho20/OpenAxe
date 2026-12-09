@@ -104,7 +104,7 @@ for (const viewport of [
     expect(tabBarBox).not.toBeNull()
     expect(Math.abs(tabBarBox!.y + tabBarBox!.height - viewport.height)).toBeLessThanOrEqual(2)
 
-    for (const label of ['LEARN', 'VISUALS', 'RIG'] as const) {
+    for (const label of ['THEORY', 'TABS', 'PLAYER', 'VISUALS', 'RIG'] as const) {
       const tab = tabBar.getByRole('button', { name: label })
       await tab.click()
       await expect(tab).toHaveAttribute('aria-current', 'page')
@@ -306,7 +306,99 @@ test('Phase 4 mobile modals and browsers fit cleanly on small phone (375x812)', 
   await scenesDialog.getByRole('button', { name: 'Close' }).click()
   await expect(scenesDialog).not.toBeVisible()
 
-  // Tone3000Browser opens fullscreen cleanly when adding a core block
+  // Tone3000Browser opens fullscreen above the docked inspector & tab bar with legible mobile cards
+  await page.route('**/api/v1/**', async (route) => {
+    const url = route.request().url()
+    if (url.includes('/tones/search')) {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          data: [
+            {
+              id: 101,
+              title: 'Gibson GA-9 (1957), orig Jensen, Vol2',
+              description:
+                'Vintage tweed combo capture https://example.com/very-long-unbroken-reference-url-for-mobile-wrapping-check',
+              gear: 'amp',
+              format: 'nam',
+              license: 'CC0',
+              images: [
+                'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="%238a5a32"/></svg>',
+              ],
+              sizes: ['standard'],
+              makes: ['Gibson'],
+              tags: ['vintage'],
+              downloads_count: 782,
+              favorites_count: 42,
+              models_count: 2,
+              user: {
+                id: '1',
+                username: 'JOEBOR1776',
+                avatar_url: null,
+                url: 'https://www.tone3000.com/JOEBOR1776',
+              },
+              created_at: '2026-01-01T00:00:00Z',
+              url: 'https://www.tone3000.com/tones/101',
+            },
+          ],
+          total: 1,
+          page: 1,
+          page_size: 25,
+        }),
+      })
+    }
+    if (url.includes('/models')) {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          data: [
+            {
+              id: 501,
+              name: 'GA9_Vol2_Bright_Jensen_Capture_UnbrokenLongVariantName',
+              size: 'standard',
+              architecture_version: '2',
+              model_url: 'https://www.tone3000.com/api/v1/models/501/download',
+              created_at: '2026-01-01T00:00:00Z',
+              updated_at: '2026-01-01T00:00:00Z',
+              user_id: '1',
+              tone_id: 101,
+            },
+            {
+              id: 502,
+              name: 'GA9_Vol4_Driven',
+              size: 'nano',
+              architecture_version: '2',
+              model_url: 'https://www.tone3000.com/api/v1/models/502/download',
+              created_at: '2026-01-01T00:00:00Z',
+              updated_at: '2026-01-01T00:00:00Z',
+              user_id: '1',
+              tone_id: 101,
+            },
+          ],
+          total: 2,
+          page: 1,
+          page_size: 50,
+        }),
+      })
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ data: [], total: 0, page: 1, page_size: 25 }),
+    })
+  })
+  await page.evaluate(() => {
+    sessionStorage.setItem(
+      't3k_tokens',
+      JSON.stringify({
+        access_token: 'e2e-token',
+        refresh_token: 'e2e-refresh',
+        expires_at: Date.now() + 3600_000,
+      }),
+    )
+  })
   await toolbar.getByRole('button', { name: '+ Add' }).click()
   const addDialog = page.getByRole('dialog', { name: 'Add a block' })
   await expect(addDialog).toBeVisible()
@@ -314,12 +406,58 @@ test('Phase 4 mobile modals and browsers fit cleanly on small phone (375x812)', 
   const t3kDialog = page.getByRole('dialog', { name: /TONE3000 CATALOG/ })
   await expect(t3kDialog).toBeVisible()
   await expect(t3kDialog.getByRole('button', { name: 'Filters' })).toBeVisible()
+  await expect(t3kDialog.getByRole('button', { name: 'ALL', exact: true })).toBeVisible()
+  await expect(t3kDialog.getByRole('button', { name: 'FAVORITES' })).toBeVisible()
+  await expect(t3kDialog.getByRole('button', { name: /MY MODELS/ })).toBeVisible()
+  const t3kZ = await t3kDialog.evaluate((el) => Number(getComputedStyle(el).zIndex))
+  const tabBarZ = await page
+    .getByTestId('mobile-tab-bar')
+    .evaluate((el) => Number(getComputedStyle(el).zIndex))
+  expect(t3kZ).toBeGreaterThan(tabBarZ)
+
+  const cardItem = t3kDialog.locator('ul > li').first()
+  await expect(cardItem.getByText('Gibson GA-9 (1957), orig Jensen, Vol2')).toBeVisible()
+  await expect(cardItem.getByText(/Captured by JOEBOR1776/i)).toBeVisible()
+  await expect(cardItem.getByRole('button', { name: /Download/i })).toBeVisible()
+  const cardBox = await cardItem.boundingBox()
+  expect(cardBox).not.toBeNull()
+  expect(cardBox!.height).toBeGreaterThanOrEqual(240)
+  const cardImgBox = await cardItem.locator('img').boundingBox()
+  expect(cardImgBox).not.toBeNull()
+  expect(cardImgBox!.height).toBeGreaterThanOrEqual(150)
+
+  // Opening Model Details from a catalog card renders a cleanly stacked mobile sheet
+  await cardItem
+    .getByRole('button', { name: /View details for/i })
+    .first()
+    .click()
+  const detailsDialog = page.getByRole('dialog', { name: 'Model Details' })
+  await expect(detailsDialog).toBeVisible()
+  const detailsZ = await detailsDialog.evaluate((el) => Number(getComputedStyle(el).zIndex))
+  expect(detailsZ).toBeGreaterThan(t3kZ)
+
+  await expect(
+    detailsDialog.getByText('GA9_Vol2_Bright_Jensen_Capture_UnbrokenLongVariantName'),
+  ).toBeVisible()
+  await expect(detailsDialog.getByText('standard · A2')).toBeVisible()
+  await expect(detailsDialog.getByText(/Vintage tweed combo capture/)).toBeVisible()
+  const heroImgBox = await detailsDialog.locator('img').first().boundingBox()
+  const variantListBox = await detailsDialog.locator('ul').first().boundingBox()
+  expect(heroImgBox).not.toBeNull()
+  expect(variantListBox).not.toBeNull()
+  expect(variantListBox!.y).toBeGreaterThan(heroImgBox!.y + heroImgBox!.height - 1)
+  await assertZeroOverflow()
+
+  await detailsDialog.getByRole('button', { name: 'Close' }).click()
+  await expect(detailsDialog).not.toBeVisible()
+  await expect(t3kDialog).toBeVisible()
+
   await assertZeroOverflow()
   await t3kDialog.getByRole('button', { name: 'Close' }).click()
   await expect(t3kDialog).not.toBeVisible()
 })
 
-test('Phase 5 LEARN view library, new song creation, and TabWorkspace fit cleanly on small phone (375x812)', async ({
+test('Phase 5 TABS view library, new song creation, and TabWorkspace fit cleanly on small phone (375x812)', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 375, height: 812 })
@@ -336,7 +474,7 @@ test('Phase 5 LEARN view library, new song creation, and TabWorkspace fit cleanl
   await powerOn(page)
 
   const tabBar = page.getByTestId('mobile-tab-bar')
-  await tabBar.getByRole('button', { name: 'LEARN' }).click()
+  await tabBar.getByRole('button', { name: 'TABS' }).click()
   await assertZeroOverflow()
 
   // Mobile library empty card replaces hidden desktop mainBrowse pane and omits Import folder

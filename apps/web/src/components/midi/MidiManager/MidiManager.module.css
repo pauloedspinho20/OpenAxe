@@ -42,7 +42,7 @@
 }
 
 .rowFlash {
-  border-color: var(--accent);
+  border-color: var(--state-on);
 }
 
 .rowLabel {
@@ -55,7 +55,7 @@
 .binding {
   font-family: var(--font-display);
   font-size: 11px;
-  color: var(--accent);
+  color: var(--state-on);
   flex-shrink: 0;
 }
 

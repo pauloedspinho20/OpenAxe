@@ -254,12 +254,14 @@ export function BlockSpectrum({ source, overlay }: Props) {
           label="Freeze"
           size="small"
           active={frozen}
+          tone="on"
           onClick={() => setFrozen((f) => !f)}
         />
         <HardwareButton
           label="Tilt"
           size="small"
           active={tilt}
+          tone="on"
           title="Apply a 4.5 dB/octave tilt so guitar spectra read flatter"
           onClick={() => setTilt((t) => !t)}
         />

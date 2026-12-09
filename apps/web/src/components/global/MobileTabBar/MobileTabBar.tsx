@@ -17,7 +17,7 @@ export interface MobileTabBarProps {
 
 /**
  * Fixed bottom navigation bar shown on mobile viewports for switching
- * between top-level app views (`RIG`, `LEARN`, `VISUALS`).
+ * between top-level app views (`RIG`, `THEORY`, `TABS`, `PLAYER`, `VISUALS`, `CAPTURE`).
  */
 export function MobileTabBar({ items, value, onChange }: MobileTabBarProps) {
   return (

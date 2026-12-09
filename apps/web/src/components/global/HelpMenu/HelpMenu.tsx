@@ -28,7 +28,9 @@ export interface HelpMenuProps {
 
 const VIEW_LABELS: Record<AppViewId, string> = {
   rig: 'RIG',
-  learn: 'LEARN',
+  theory: 'THEORY',
+  tabs: 'TABS',
+  player: 'PLAYER',
   visuals: 'VISUALS',
   capture: 'CAPTURE',
 }

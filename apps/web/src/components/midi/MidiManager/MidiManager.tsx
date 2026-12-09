@@ -63,6 +63,7 @@ function MappingRow({ action, label }: { action: MidiAction; label?: string }) {
       <HardwareButton
         label={isLearning ? 'Listening…' : 'Learn'}
         active={isLearning}
+        tone="on"
         onClick={() => (isLearning ? useMidiStore.getState().cancelLearn(key) : armLearn(action))}
       />
       <HardwareButton

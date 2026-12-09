@@ -394,7 +394,10 @@ export function HardwareCapturePanel({ onRunAnalysis }: HardwareCapturePanelProp
             aria-valuemin={0}
             aria-valuemax={100}
           >
-            <div className={styles.progressFill} style={{ width: `${pct}%` }} />
+            <div
+              className={`${styles.progressFill} ${capturing ? styles.progressFillRec : ''}`}
+              style={{ width: `${pct}%` }}
+            />
           </div>
           <div className={styles.metricsGrid}>
             <div className={styles.metricBox}>
