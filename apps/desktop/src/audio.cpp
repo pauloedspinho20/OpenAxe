@@ -562,6 +562,10 @@ int RtProcessCallback(void* output_buffer, void* input_buffer, unsigned int n_fr
       openaxe_player_render(state->player, rig_out_ptrs, rig_out_ch,
                             static_cast<int32_t>(n_frames));
     }
+    if (state->synth) {
+      openaxe_synth_render(state->synth, rig_out_ptrs, rig_out_ch,
+                           static_cast<int32_t>(n_frames));
+    }
   } else {
     if (rig_out_ptrs[0])
       std::memset(rig_out_ptrs[0], 0, static_cast<size_t>(n_frames) * sizeof(float));
@@ -751,6 +755,7 @@ AudioIO::AudioIO() {
   for (auto& v : ma_in_) v.assign(kMaScratchCap, 0.0f);
   for (auto& v : ma_out_) v.assign(kMaScratchCap, 0.0f);
   state_.player = openaxe_player_create();
+  state_.synth = openaxe_synth_create();
 }
 
 AudioIO::~AudioIO() {
@@ -765,6 +770,8 @@ AudioIO::~AudioIO() {
   context_ok_ = false;
   openaxe_player_destroy(state_.player);
   state_.player = nullptr;
+  openaxe_synth_destroy(state_.synth);
+  state_.synth = nullptr;
 }
 
 void AudioIO::HandleStreamError(const std::string& text) {
@@ -1107,6 +1114,10 @@ void AudioIO::SetGraph(OpenAxeGraph* graph, double sample_rate, unsigned int max
   if (state_.player && sample_rate > 0) {
     openaxe_player_reset(state_.player, sample_rate,
                          static_cast<int32_t>(std::max(max_block_size, kMaScratchCap)));
+  }
+  if (state_.synth && sample_rate > 0) {
+    openaxe_synth_reset(state_.synth, sample_rate,
+                        static_cast<int32_t>(std::max(max_block_size, kMaScratchCap)));
   }
   state_.graph = graph;
   state_.graph_ready.store(graph != nullptr, std::memory_order_release);

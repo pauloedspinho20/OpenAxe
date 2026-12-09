@@ -176,4 +176,16 @@ describe('midiImport', () => {
     const smpte = buildSmf(0, 0xe728, [[]])
     expect(() => parseMidiFile(smpte)).toThrow(/SMPTE/)
   })
+
+  it('keeps channel 8 and channel 10 distinct across multi-track MIDI imports', () => {
+    const metaTrack = [0x00, 0xff, 0x58, 0x04, 4, 2, 24, 8]
+    const ch8Track = [0x00, 0xc8, 25, ...noteEvents(8, [{ start: 0, dur: 480, pitch: 52 }])]
+    const ch10Track = [0x00, 0xca, 33, ...noteEvents(10, [{ start: 0, dur: 480, pitch: 36 }])]
+    const bytes = buildSmf(1, 480, [metaTrack, ch8Track, ch10Track])
+    const score = importMidiToScore(bytes, new Settings(), { grid: '1/16', title: 'Channels' })
+    expect(score.tracks[0]!.playbackInfo.primaryChannel).toBe(8)
+    expect(score.tracks[0]!.playbackInfo.secondaryChannel).toBe(8)
+    expect(score.tracks[1]!.playbackInfo.primaryChannel).toBe(10)
+    expect(score.tracks[1]!.playbackInfo.secondaryChannel).toBe(10)
+  })
 })

@@ -11,6 +11,7 @@ import {
 } from '../../../state/channelRouting'
 import { getOpenAxe, getShellKind, shellOwnsAudioDevice } from '../../../native/openaxe'
 import { useSettingsStore } from '../../../state/settingsStore'
+import { MidiSoundEnginePanel } from '../../../media/tabs/MidiSoundEnginePanel'
 import { useTone3000Auth } from '../../../tone3000/authStore'
 import { downloadFactoryPack, type FactoryDownloadSummary } from '../../../factory/factoryDownload'
 import { FACTORY_PACK } from '../../../factory/factoryPack'
@@ -892,6 +893,16 @@ export function SettingsDialog({
           />
         </div>
       </section>
+
+      {!isPluginShell && (
+        <section className={styles.section}>
+          <span className={`label ${styles.sectionLabel}`}>Tab MIDI Sound Engine</span>
+          <p className={styles.sectionHint}>
+            Choose the synthesizer and SoundFont bank used for guitar tab playback.
+          </p>
+          <MidiSoundEnginePanel />
+        </section>
+      )}
 
       {/* User data */}
       <section className={styles.section} data-tour="settings-backup">

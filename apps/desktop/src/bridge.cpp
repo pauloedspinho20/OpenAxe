@@ -1417,6 +1417,109 @@ std::string StudioBridge::HandlePlayer(const std::string& req) {
     const json args = ParseArgs(req);
     const json& o = args.empty() ? json::object() : args[0];
     const std::string op = o.value("op", "");
+    if (op.rfind("synth", 0) == 0) {
+      OpenAxeMidiSynth* synth = audio_.Synth();
+      if (synth == nullptr) return JsonError("synth: unavailable");
+      if (op == "synthSf2LoadBegin") {
+        const int total_bytes = o.value("totalBytes", 0);
+        int ok = 0;
+        Mutate([&] { ok = openaxe_synth_sf2_load_begin(synth, total_bytes); }, false);
+        if (!ok) return JsonError("synth: SoundFont is empty or exceeds size limit");
+        return (json{{"ok", true}}).dump();
+      }
+      if (op == "synthSf2LoadWrite") {
+        const int offset = o.value("offset", 0);
+        const std::vector<uint8_t> bytes = DecodeBase64(o.value("sf2Base64", ""));
+        const int32_t count = static_cast<int32_t>(bytes.size());
+        const int32_t written =
+            count > 0 ? openaxe_synth_sf2_load_write(synth, offset, bytes.data(), count) : 0;
+        return (json{{"ok", written == count}, {"written", written}}).dump();
+      }
+      if (op == "synthSf2LoadEnd") {
+        int ok = 0;
+        Mutate([&] { ok = openaxe_synth_sf2_load_end(synth); }, false);
+        if (ok != 1) return JsonError("synth: invalid or corrupt SF2 SoundFont");
+      } else if (op == "synthSf2Unload") {
+        Mutate([&] { openaxe_synth_sf2_unload(synth); }, false);
+      } else if (op == "synthLoadSong") {
+        const double duration_sec = o.value("durationSec", 0.0);
+        const auto track_is_perc = o.value("trackIsPercussion", std::vector<int32_t>{});
+        const auto event_times = o.value("eventTimes", std::vector<double>{});
+        const auto event_data = o.value("eventData", std::vector<int32_t>{});
+        const auto click_times = o.value("clickTimes", std::vector<double>{});
+        const auto click_accents = o.value("clickAccents", std::vector<int32_t>{});
+        if (event_data.size() < event_times.size() * 5 ||
+            click_accents.size() < click_times.size()) {
+          return JsonError("synth: malformed song event payload");
+        }
+        int ok = 0;
+        Mutate(
+            [&] {
+              ok = openaxe_synth_load_song(
+                  synth, duration_sec, static_cast<int32_t>(track_is_perc.size()),
+                  track_is_perc.empty() ? nullptr : track_is_perc.data(),
+                  event_times.empty() ? nullptr : event_times.data(),
+                  event_data.empty() ? nullptr : event_data.data(),
+                  static_cast<int32_t>(event_times.size()),
+                  click_times.empty() ? nullptr : click_times.data(),
+                  click_accents.empty() ? nullptr : click_accents.data(),
+                  static_cast<int32_t>(click_times.size()));
+            },
+            false);
+        if (ok != 1) return JsonError("synth: failed to load song");
+      } else if (op == "synthUnloadSong") {
+        Mutate([&] { openaxe_synth_unload_song(synth); }, false);
+      } else if (op == "synthPlay") {
+        openaxe_synth_play(synth);
+      } else if (op == "synthPause") {
+        openaxe_synth_pause(synth);
+      } else if (op == "synthSeek") {
+        openaxe_synth_seek(synth, o.value("seconds", 0.0));
+      } else if (op == "synthSetSpeed") {
+        openaxe_synth_set_speed(synth, o.value("value", 1.0f));
+      } else if (op == "synthSetSemitones") {
+        openaxe_synth_set_semitones(synth, o.value("value", 0));
+      } else if (op == "synthSetVolume") {
+        openaxe_synth_set_volume(synth, o.value("value", 1.0f));
+      } else if (op == "synthSetLoop") {
+        openaxe_synth_set_loop(synth, o.value("startSec", 0.0), o.value("endSec", 0.0),
+                               o.value("enabled", false) ? 1 : 0);
+      } else if (op == "synthSetCountIn") {
+        openaxe_synth_set_count_in(synth, o.value("clicks", 0), o.value("interval", 0.5f),
+                                   o.value("accent", 4));
+      } else if (op == "synthSetMetronome") {
+        openaxe_synth_set_metronome(synth, o.value("enabled", false) ? 1 : 0,
+                                    o.value("volume", 0.7f));
+      } else if (op == "synthSetTrackMute") {
+        openaxe_synth_set_track_mute(synth, o.value("track", 0), o.value("muted", false) ? 1 : 0);
+      } else if (op == "synthSetTrackSolo") {
+        openaxe_synth_set_track_solo(synth, o.value("track", 0), o.value("solo", false) ? 1 : 0);
+      } else if (op == "synthSetTrackVolume") {
+        openaxe_synth_set_track_volume(synth, o.value("track", 0), o.value("volume", 1.0f));
+      } else if (op == "synthSetTrackPan") {
+        openaxe_synth_set_track_pan(synth, o.value("track", 0), o.value("pan", 0.0f));
+      } else if (op == "synthSetTrackProgram") {
+        openaxe_synth_set_track_program(synth, o.value("track", 0), o.value("program", 0));
+      } else if (op == "synthSetReverbMix") {
+        openaxe_synth_set_reverb_mix(synth, o.value("mix", 0.0f));
+      } else if (op == "synthSetChorusMix") {
+        openaxe_synth_set_chorus_mix(synth, o.value("mix", 0.0f));
+      } else if (op != "synthStatus") {
+        return JsonError("synth: unknown op \"" + op + "\"");
+      }
+      constexpr double kSynthRate = 48000.0;
+      const bool has_song = openaxe_synth_has_song(synth) == 1;
+      return (json{{"ok", true},
+                   {"position",
+                    static_cast<int64_t>(std::llround(openaxe_synth_position(synth) * kSynthRate))},
+                   {"length",
+                    static_cast<int64_t>(std::llround(openaxe_synth_duration(synth) * kSynthRate))},
+                   {"sampleRate", has_song ? static_cast<int>(kSynthRate) : 0},
+                   {"playing", openaxe_synth_is_playing(synth) == 1},
+                   {"meter", openaxe_synth_get_meter(synth)},
+                   {"counting", openaxe_synth_is_counting(synth) == 1}})
+          .dump();
+    }
     OpenAxePlayer* player = audio_.Player();
     if (player == nullptr) return JsonError("player: unavailable");
     if (op == "loadBegin") {

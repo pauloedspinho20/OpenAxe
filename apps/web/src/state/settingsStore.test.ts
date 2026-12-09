@@ -5,12 +5,23 @@ import { useSettingsStore } from './settingsStore'
 describe('settingsStore', () => {
   beforeEach(() => {
     localStorage.clear()
-    useSettingsStore.setState({ open: false, namQuality: 1 })
+    useSettingsStore.setState({
+      open: false,
+      namQuality: 1,
+      midiEngine: 'builtin',
+      activeSoundFontId: null,
+      soundFonts: [],
+      coreSynthReverb: 0.22,
+      coreSynthChorus: 0.1,
+    })
   })
 
   it('starts with sensible defaults', () => {
     expect(useSettingsStore.getState().open).toBe(false)
     expect(useSettingsStore.getState().namQuality).toBe(1)
+    expect(useSettingsStore.getState().midiEngine).toBe('builtin')
+    expect(useSettingsStore.getState().coreSynthReverb).toBeCloseTo(0.22)
+    expect(useSettingsStore.getState().coreSynthChorus).toBeCloseTo(0.1)
   })
 
   it('toggles the settings dialog open/closed', () => {
@@ -29,12 +40,48 @@ describe('settingsStore', () => {
     expect(useSettingsStore.getState().namQuality).toBe(0.5)
   })
 
-  it('persists only namQuality (partialize) to localStorage', () => {
+  it('manages midiEngine, soundFonts, and clamped synth FX mixes', () => {
+    const s = useSettingsStore.getState()
+    s.setMidiEngine('core')
+    expect(useSettingsStore.getState().midiEngine).toBe('core')
+
+    s.addSoundFont({
+      id: 'gs',
+      name: 'GeneralUser GS',
+      fileName: 'GeneralUser-GS.sf2',
+      format: 'sf2',
+      sizeBytes: 31_000_000,
+      source: 'preset',
+      addedAt: 100,
+    })
+    s.setActiveSoundFontId('gs')
+    expect(useSettingsStore.getState().soundFonts).toHaveLength(1)
+    expect(useSettingsStore.getState().activeSoundFontId).toBe('gs')
+
+    s.removeSoundFont('gs')
+    expect(useSettingsStore.getState().soundFonts).toHaveLength(0)
+    expect(useSettingsStore.getState().activeSoundFontId).toBeNull()
+
+    s.setCoreSynthReverb(2.5)
+    s.setCoreSynthChorus(-0.4)
+    expect(useSettingsStore.getState().coreSynthReverb).toBe(1)
+    expect(useSettingsStore.getState().coreSynthChorus).toBe(0)
+  })
+
+  it('persists settings fields (partialize) without transient open state', () => {
     useSettingsStore.getState().setNamQuality(0.42)
+    useSettingsStore.getState().setMidiEngine('soundfont')
     const raw = localStorage.getItem('openaxe-settings')
     expect(raw).not.toBeNull()
     const parsed = JSON.parse(raw!)
-    expect(parsed.state).toEqual({ namQuality: 0.42 })
+    expect(parsed.state).toEqual({
+      namQuality: 0.42,
+      midiEngine: 'soundfont',
+      activeSoundFontId: null,
+      soundFonts: [],
+      coreSynthReverb: 0.22,
+      coreSynthChorus: 0.1,
+    })
     expect(parsed.state.open).toBeUndefined()
   })
 })

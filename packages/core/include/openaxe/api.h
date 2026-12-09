@@ -728,6 +728,66 @@ int32_t openaxe_player_is_counting(OpenAxePlayer* player);
 void openaxe_player_render(OpenAxePlayer* player, float* const* output, int32_t output_channels,
                            int32_t num_frames);
 
+// ── Native C++ SoundFont2 MIDI synthesizer (tab playback) ──────────────────
+// Real-time C++20 SoundFont2 synth with dedicated per-track channels,
+// zero-rerender live mute/solo/volume/pan/program/metronome, and built-in
+// room reverb + stereo chorus. Front ends call openaxe_synth_render right
+// after openaxe_player_render on the same output buffers.
+//
+// Tier 2 (not concurrently with openaxe_synth_render): create/destroy, reset,
+// sf2_load_begin/sf2_load_end/sf2_unload, load_song, unload_song.
+// sf2_load_write writes into an unpublished staging buffer between begin/end.
+// Everything else is Tier 1 (lock-free atomics).
+typedef struct OpenAxeMidiSynth OpenAxeMidiSynth;
+
+OpenAxeMidiSynth* openaxe_synth_create(void);
+void openaxe_synth_destroy(OpenAxeMidiSynth* synth);
+void openaxe_synth_reset(OpenAxeMidiSynth* synth, double sample_rate, int32_t max_block_size);
+
+int32_t openaxe_synth_sf2_load_begin(OpenAxeMidiSynth* synth, int32_t total_bytes);
+int32_t openaxe_synth_sf2_load_write(OpenAxeMidiSynth* synth, int32_t offset,
+                                     const uint8_t* data, int32_t count);
+int32_t openaxe_synth_sf2_load_end(OpenAxeMidiSynth* synth);
+void openaxe_synth_sf2_unload(OpenAxeMidiSynth* synth);
+int32_t openaxe_synth_has_sf2(OpenAxeMidiSynth* synth);
+
+int32_t openaxe_synth_load_song(OpenAxeMidiSynth* synth, double duration_sec, int32_t track_count,
+                                const int32_t* track_is_percussion, const double* event_times,
+                                const int32_t* event_data, int32_t event_count,
+                                const double* click_times, const int32_t* click_accents,
+                                int32_t click_count);
+void openaxe_synth_unload_song(OpenAxeMidiSynth* synth);
+int32_t openaxe_synth_has_song(OpenAxeMidiSynth* synth);
+double openaxe_synth_duration(OpenAxeMidiSynth* synth);
+
+void openaxe_synth_play(OpenAxeMidiSynth* synth);
+void openaxe_synth_pause(OpenAxeMidiSynth* synth);
+int32_t openaxe_synth_is_playing(OpenAxeMidiSynth* synth);
+void openaxe_synth_seek(OpenAxeMidiSynth* synth, double seconds);
+double openaxe_synth_position(OpenAxeMidiSynth* synth);
+void openaxe_synth_set_speed(OpenAxeMidiSynth* synth, float speed);
+void openaxe_synth_set_semitones(OpenAxeMidiSynth* synth, int32_t semitones);
+void openaxe_synth_set_volume(OpenAxeMidiSynth* synth, float volume);
+void openaxe_synth_set_loop(OpenAxeMidiSynth* synth, double start_sec, double end_sec,
+                            int32_t enabled);
+void openaxe_synth_set_count_in(OpenAxeMidiSynth* synth, int32_t clicks, float interval_seconds,
+                                int32_t accent_every);
+int32_t openaxe_synth_is_counting(OpenAxeMidiSynth* synth);
+void openaxe_synth_set_metronome(OpenAxeMidiSynth* synth, int32_t enabled, float volume);
+
+void openaxe_synth_set_track_mute(OpenAxeMidiSynth* synth, int32_t track, int32_t muted);
+void openaxe_synth_set_track_solo(OpenAxeMidiSynth* synth, int32_t track, int32_t solo);
+void openaxe_synth_set_track_volume(OpenAxeMidiSynth* synth, int32_t track, float volume);
+void openaxe_synth_set_track_pan(OpenAxeMidiSynth* synth, int32_t track, float pan);
+void openaxe_synth_set_track_program(OpenAxeMidiSynth* synth, int32_t track, int32_t program);
+
+void openaxe_synth_set_reverb_mix(OpenAxeMidiSynth* synth, float mix);
+void openaxe_synth_set_chorus_mix(OpenAxeMidiSynth* synth, float mix);
+float openaxe_synth_get_meter(OpenAxeMidiSynth* synth);
+
+void openaxe_synth_render(OpenAxeMidiSynth* synth, float* const* output, int32_t output_channels,
+                          int32_t num_frames);
+
 // ── Capture / re-amping diagnostics & alignment (issue #503) ───────────
 // Pure control-thread helpers shared across Web (WASM), Desktop, and Plugin.
 typedef struct OpenAxeCaptureAnalysis {

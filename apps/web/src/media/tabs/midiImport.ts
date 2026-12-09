@@ -458,7 +458,7 @@ export function importMidiToScore(
       while (ch === 9 || usedChannels.has(ch)) ch++
       usedChannels.add(ch)
       track.playbackInfo.primaryChannel = ch
-      track.playbackInfo.secondaryChannel = ch + 1 === 9 ? 10 : ch
+      track.playbackInfo.secondaryChannel = ch
     }
     score.addTrack(track)
     track.ensureStaveCount(1)
