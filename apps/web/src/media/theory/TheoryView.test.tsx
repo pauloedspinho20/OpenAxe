@@ -276,3 +276,33 @@ describe('TheoryView circle mode (issue #522)', () => {
     )
   })
 })
+
+describe('TheoryView toolbar and controls sidebar (issue #522)', () => {
+  it('holds the library toggle, modes, note names and the shared selects', () => {
+    let toggled = 0
+    render(<TheoryView onStudy={() => {}} libraryOpen onToggleLibrary={() => toggled++} />)
+    const bar = screen.getByRole('toolbar', { name: 'Theory toolbar' })
+    fireEvent.click(within(bar).getByRole('button', { name: 'Hide library' }))
+    expect(toggled).toBe(1)
+    expect(within(bar).getByRole('radiogroup', { name: 'Theory mode' })).toBeTruthy()
+    expect(within(bar).getByRole('radiogroup', { name: 'Note names' })).toBeTruthy()
+    expect(within(bar).getByRole('combobox', { name: 'Instrument' })).toBeTruthy()
+    expect(within(bar).getByRole('combobox', { name: 'Tuning' })).toBeTruthy()
+  })
+
+  it('shows and hides the controls sidebar, and remembers it', () => {
+    render(<TheoryView onStudy={() => {}} />)
+    expect(screen.getByRole('complementary', { name: 'Theory controls' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Hide theory controls' }))
+    expect(screen.queryByRole('complementary', { name: 'Theory controls' })).toBeNull()
+    expect(JSON.parse(localStorage.getItem('openaxe:theory')!).controlsOpen).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: 'Show theory controls' }))
+    expect(screen.getByRole('combobox', { name: 'Scale' })).toBeTruthy()
+  })
+
+  it('has no controls toggle in Ear, which has no settings', () => {
+    render(<TheoryView onStudy={() => {}} />)
+    fireEvent.click(screen.getByRole('radio', { name: 'Ear' }))
+    expect(screen.queryByRole('button', { name: /theory controls/ })).toBeNull()
+  })
+})

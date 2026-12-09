@@ -81,10 +81,15 @@ picks the neck (guitar, bass) or keyboard (piano) for every mode.
   A mode that hands off to another (a key chord opened in Chords, "Jam over
   this") writes the target's settings with `writeStored` and switches; the
   new mode reads them when it mounts.
-- `TheoryFrame.tsx`: the shared layout (mode tabs, key, instrument / tuning /
-  capo, actions column) and reused controls (Play, Copy link, labels toggle,
-  tempo, Study actions). `NeckStage.tsx`: the Scales/Chords stage (toolbar,
-  Listen, neck or keyboard, chord namer).
+- `TheoryFrame.tsx`: the shared layout. A toolbar (Library toggle, the mode
+  switcher, Note names, the selects several modes share: Instrument, Tuning,
+  Frets shown, then the Controls toggle), the stage, and the controls
+  sidebar on the right (key, the mode's own settings, capo, its actions):
+  docked and remembered on wide screens, a right-hand drawer on narrow ones,
+  where the toolbar packs into two rows that scroll sideways. Plus reused
+  controls (Play, Copy link, labels toggle, tempo, Study actions).
+  `NeckStage.tsx`: the Scales/Chords stage (toolbar, Listen, neck or
+  keyboard, chord namer).
 
 Everything but the `.tsx` files and `audition.ts` is pure and unit-tested.
 Chord voicings live in `../tabs/chords.ts` (`generateVoicings` covers any

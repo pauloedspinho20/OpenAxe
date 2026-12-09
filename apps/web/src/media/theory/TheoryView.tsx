@@ -21,7 +21,7 @@ import { respell, ROOT_NAMES, SPELLINGS, type Spelling } from './pitch'
 import { ProgressionsMode } from './ProgressionsMode'
 import { ScalesMode } from './ScalesMode'
 import { SheetMode } from './SheetMode'
-import { ModeTabs } from './TheoryFrame'
+import { TheoryFrame } from './TheoryFrame'
 import { TheoryContext, type Theory } from './theoryContext'
 import {
   CHOICES,
@@ -34,12 +34,19 @@ import {
   type NeckRangeId,
   type StudyPlan,
 } from './theoryShared'
-import styles from './TheoryView.module.css'
 import { groupTunings } from './tunings'
 import { useAudition } from './useAudition'
 import { useStored, writeStored } from './useStored'
 
-export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
+export function TheoryView({
+  onStudy,
+  libraryOpen,
+  onToggleLibrary,
+}: {
+  onStudy: (itemId: string) => void
+  libraryOpen?: boolean
+  onToggleLibrary?: () => void
+}) {
   const [mode, setMode] = useStored<Mode>('mode', 'scales', (v) => MODES.includes(v))
   const [instrumentId, setInstrumentId] = useStored('instrument', GUITARS[0]!.id, (v) =>
     CHOICES.some((i) => i.id === v),
@@ -114,6 +121,8 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
 
   const theory: Theory = {
     mode,
+    libraryOpen,
+    toggleLibrary: onToggleLibrary,
     switchMode,
     go: (m, patch) => {
       if (patch) writeStored(patch)
@@ -170,16 +179,9 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
       {mode === 'progressions' && <ProgressionsMode />}
       {mode === 'sheet' && <SheetMode />}
       {mode === 'ear' && (
-        <div className={styles.theory} data-tour="theory-view">
-          <div className={styles.layout}>
-            <aside className={styles.controls} aria-label="Theory controls">
-              <div className={styles.controlCol}>
-                <ModeTabs />
-              </div>
-            </aside>
-            <EarTrainer />
-          </div>
-        </div>
+        <TheoryFrame noRoots instrument={false}>
+          <EarTrainer />
+        </TheoryFrame>
       )}
     </TheoryContext.Provider>
   )

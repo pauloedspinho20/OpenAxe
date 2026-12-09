@@ -1,28 +1,158 @@
-/* THEORY sub-view (issue #519). */
+/* THEORY sub-view (issues #519, #522): toolbar, stage, controls sidebar on the right. */
 .theory {
   container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
   min-height: 0;
+  height: 100%;
   overflow: auto;
 }
 
-.layout {
+/* ── Toolbar ─────────────────────────────────────────────────────────── */
+.topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--seam);
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.toolLead,
+.toolTail,
+.toolExtras {
+  display: flex;
+  align-items: center;
+  gap: 8px 10px;
+  min-width: 0;
+}
+
+/* Note names and the shared selects sit right, before the Controls toggle. */
+.toolExtras {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-left: auto;
+}
+
+.toolLead:empty {
+  display: none;
+}
+
+/* Six modes: scroll sideways rather than squash. */
+.modeScroll {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.modeScroll::-webkit-scrollbar,
+.toolExtras::-webkit-scrollbar {
+  display: none;
+}
+
+.toolSelect {
+  width: auto;
+  min-width: 132px;
+  max-width: 230px;
+}
+
+/* Narrow: two compact rows. Library, modes and Controls; then note names and the selects. */
+@container (max-width: 640px) {
+  .topbar {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'lead modes tail'
+      'extras extras extras';
+  }
+
+  .toolLead {
+    grid-area: lead;
+  }
+
+  .modeScroll {
+    grid-area: modes;
+  }
+
+  .toolTail {
+    grid-area: tail;
+  }
+
+  .toolExtras {
+    grid-area: extras;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    margin-left: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .toolExtras > * {
+    flex-shrink: 0;
+  }
+
+  /* One scroll on a phone, not a box scrolling inside a box: the toolbar stays pinned. */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--panel);
+  }
+}
+
+/* Wide: the toolbar stays put and the stage scrolls beside the docked controls. */
+@container (min-width: 641px) {
+  .body {
+    overflow: auto;
+  }
+}
+
+/* The sidebar icon draws its rail on the left; the controls live on the right. */
+.flipIcon {
+  display: inline-flex;
+  transform: scaleX(-1);
+}
+
+/* ── Body: stage, then the docked sidebar ─────────────────────────────── */
+.body {
+  flex: 1;
+  min-height: 0;
   display: grid;
-  grid-template-columns: minmax(250px, 350px) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 24px;
   align-items: start;
-  padding: 0;
+}
+
+.bodyDocked {
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 330px);
+}
+
+.dock {
+  position: sticky;
+  top: 0;
+  max-height: 100%;
+  overflow: auto;
 }
 
 .controls {
-  position: sticky;
-  top: 0;
   display: flex;
   flex-direction: column;
-  gap: 32px;
+  gap: 28px;
   padding: 14px;
   border: 1px solid var(--seam);
   border-radius: var(--r-md, 10px);
   background: var(--panel-raised);
+}
+
+/* In the narrow drawer the drawer is the panel already. */
+.controlsInDrawer {
+  border: 0;
+  background: none;
+  padding: 0;
 }
 
 .controlCol {
@@ -34,6 +164,17 @@
 .controlCol > *,
 .controls > * {
   width: 100%;
+}
+
+.sideRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+}
+
+.sideRow > :first-child {
+  flex: 1 1 140px;
 }
 
 .stage {
@@ -107,33 +248,6 @@
 
 /* Stack when the Theory area itself is narrow (the library takes width too). */
 @container (max-width: 880px) {
-  .layout {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 12px;
-    padding: 12px;
-  }
-
-  .controls {
-    position: static;
-  }
-
-  /* Two controls a row so the neck or keyboard is on screen sooner. */
-  .controlCol {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    /* Selects carry a label above the box: line steppers up with the boxes, not the labels. */
-    align-items: end;
-  }
-
-  .controlCol > :first-child,
-  .controlCol > .roots,
-  .controlCol > [role='alert'],
-  .controlCol > :last-child:nth-child(odd) {
-    grid-column: 1 / -1;
-  }
-
   .summary {
     font-size: 16px;
   }

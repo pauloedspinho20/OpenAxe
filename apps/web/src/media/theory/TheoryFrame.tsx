@@ -1,21 +1,28 @@
 /**
- * The THEORY layout every mode shares (issue #522 split): the side panel
- * (mode tabs, key, the mode's own settings, instrument / tuning / capo, then
- * its actions) and the stage. Plus the pieces several modes reuse: Play,
+ * The THEORY layout every mode shares (issue #522): a toolbar (library
+ * toggle, mode, note names, the selects modes share, the controls toggle),
+ * the stage, and the controls sidebar on the right (key, the mode's own
+ * settings, capo, then its actions), docked when wide and a drawer when narrow. Plus the pieces several modes reuse: Play,
  * Copy link, the Degrees/Notes toggle and the Study-in-tabs actions.
  */
-import { ButtonGroup, HardwareButton, Select, Stepper } from '@openaxe/ui'
+import { ButtonGroup, Drawer, HardwareButton, Select, Stepper } from '@openaxe/ui'
 import { useState, type ReactNode } from 'react'
 
 import { STATUSES } from '../library'
 import type { LearnStatus } from '../mediaDb'
 import { useMediaStore } from '../mediaStore'
 import { tuningLabel } from '../tabs/scoreOps'
+import { LibraryIcon, SidebarIcon } from '../tabs/tabIcons'
+import { useNarrowViewport } from '../useMediaQuery'
 import { ROOT_NAMES, SPELLINGS } from './pitch'
 import { theoryLink } from './shareLink'
 import { useTheory } from './theoryContext'
 import { CHOICES, NECK_RANGES, type Mode, type NeckRangeId, type StudyPlan } from './theoryShared'
 import styles from './TheoryView.module.css'
+import { useStored } from './useStored'
+
+/** Same breakpoint the media workspace uses to turn the library into a drawer. */
+const NARROW = '(max-width: 920px)'
 
 export function ModeTabs() {
   const { mode, switchMode } = useTheory()
@@ -23,6 +30,7 @@ export function ModeTabs() {
     <ButtonGroup
       mode="radiogroup"
       label="Theory mode"
+      size="small"
       value={mode}
       onChange={(m: Mode) => switchMode(m)}
       items={[
@@ -59,18 +67,29 @@ export function RootPicker({ asKey = false }: { asKey?: boolean }) {
   )
 }
 
-/** Instrument, and for a fretted one its tuning and capo. */
-export function InstrumentControls() {
+/** Modes whose note names follow the Note names preference. */
+const SPELLED: readonly Mode[] = ['scales', 'chords', 'circle', 'progressions']
+
+/**
+ * The selects several modes share, for the toolbar: instrument, its tuning,
+ * and (for the neck modes) which frets are drawn. Compact, no visible label:
+ * the chosen option says what it is, and the accessible name says the rest.
+ */
+export function SharedSelects({ instrument }: { instrument: boolean }) {
   const t = useTheory()
+  if (!instrument) return null
+  const neck = !t.keys && (t.mode === 'scales' || t.mode === 'chords')
   return (
     <>
       <Select
+        className={styles.toolSelect}
         value={t.instrumentId}
         onChange={(e) => {
           t.audition.stop()
           t.chooseInstrument(e.target.value)
         }}
-        label="Instrument"
+        aria-label="Instrument"
+        title="Instrument"
       >
         {CHOICES.map((i) => (
           <option key={i.id} value={i.id}>
@@ -79,58 +98,70 @@ export function InstrumentControls() {
         ))}
       </Select>
       {!t.keys && (
-        <>
-          <Select
-            value={t.tuningKey || t.defaultPreset}
-            onChange={(e) => t.setTuningKey(e.target.value)}
-            label="Tuning"
-          >
-            {t.tuningGroups.map((g) => (
-              <optgroup key={g.label} label={g.label}>
-                {g.options.map((o) => (
-                  <option key={o.preset.name} value={o.preset.name}>
-                    {o.label} ({tuningLabel(o.preset.tunings)})
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-          </Select>
-          <Stepper
-            label="Capo"
-            value={t.capo === 0 ? 'No capo' : `Capo ${t.capo}`}
-            onDecrement={() => t.setCapo((c) => Math.max(0, c - 1))}
-            onIncrement={() => t.setCapo((c) => Math.min(9, c + 1))}
-            decrementLabel="Capo down"
-            incrementLabel="Capo up"
-            decrementDisabled={t.capo === 0}
-            incrementDisabled={t.capo === 9}
-          />
-          {(t.mode === 'scales' || t.mode === 'chords') && (
-            <>
-              <Select
-                value={t.neckRange}
-                onChange={(e) => t.setNeckRange(e.target.value as NeckRangeId)}
-                label="Frets shown"
-              >
-                {NECK_RANGES.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.label}
-                  </option>
-                ))}
-              </Select>
-              <HardwareButton
-                size="small"
-                label="Left-handed"
-                active={t.leftHanded}
-                ariaLabel="Left-handed neck"
-                title="Mirror the neck: the nut on the right"
-                onClick={() => t.setLeftHanded((v) => !v)}
-              />
-            </>
-          )}
-        </>
+        <Select
+          className={styles.toolSelect}
+          value={t.tuningKey || t.defaultPreset}
+          onChange={(e) => t.setTuningKey(e.target.value)}
+          aria-label="Tuning"
+          title="Tuning"
+        >
+          {t.tuningGroups.map((g) => (
+            <optgroup key={g.label} label={g.label}>
+              {g.options.map((o) => (
+                <option key={o.preset.name} value={o.preset.name}>
+                  {o.label} ({tuningLabel(o.preset.tunings)})
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </Select>
+      )}
+      {neck && (
+        <Select
+          className={styles.toolSelect}
+          value={t.neckRange}
+          onChange={(e) => t.setNeckRange(e.target.value as NeckRangeId)}
+          aria-label="Frets shown"
+          title="Frets shown"
+        >
+          {NECK_RANGES.map((r) => (
+            <option key={r.id} value={r.id}>
+              {r.label}
+            </option>
+          ))}
+        </Select>
       )}
     </>
+  )
+}
+
+/** The rest of a fretted instrument's setup, in the sidebar: capo and a mirrored neck. */
+export function NeckControls({ instrument }: { instrument: boolean }) {
+  const t = useTheory()
+  if (!instrument || t.keys) return null
+  return (
+    <div className={styles.sideRow}>
+      <Stepper
+        label="Capo"
+        value={t.capo === 0 ? 'No capo' : `Capo ${t.capo}`}
+        onDecrement={() => t.setCapo((c) => Math.max(0, c - 1))}
+        onIncrement={() => t.setCapo((c) => Math.min(9, c + 1))}
+        decrementLabel="Capo down"
+        incrementLabel="Capo up"
+        decrementDisabled={t.capo === 0}
+        incrementDisabled={t.capo === 9}
+      />
+      {(t.mode === 'scales' || t.mode === 'chords') && (
+        <HardwareButton
+          size="small"
+          label="Left-handed"
+          active={t.leftHanded}
+          ariaLabel="Left-handed neck"
+          title="Mirror the neck: the nut on the right"
+          onClick={() => t.setLeftHanded((v) => !v)}
+        />
+      )}
+    </div>
   )
 }
 
@@ -157,20 +188,92 @@ export function TheoryFrame({
   actions,
   children,
 }: FrameProps) {
+  const t = useTheory()
+  const narrow = useNarrowViewport(NARROW)
+  // Docked on wide screens (remembered); a drawer on narrow ones, closed until asked for.
+  const [dockOpen, setDockOpen] = useStored<boolean>('controlsOpen', true)
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const open = narrow ? drawerOpen : dockOpen
+  const setOpen = narrow ? setDrawerOpen : setDockOpen
+  const hasSide = !noRoots || !!controls || !!actions || (instrument && !t.keys)
+  const docked = hasSide && open && !narrow
+
   return (
     <div className={styles.theory} data-tour="theory-view">
-      <div className={styles.layout}>
-        <aside className={styles.controls} aria-label="Theory controls">
-          <div className={styles.controlCol}>
-            <ModeTabs />
-            {!noRoots && <RootPicker asKey={asKey} />}
-            {!noRoots && <SpellingToggle />}
-            {controls}
-            {instrument && <InstrumentControls />}
-          </div>
-          {actions && <div className={styles.controlCol}>{actions}</div>}
-        </aside>
-        <section className={styles.stage}>{children}</section>
+      <header className={styles.topbar} role="toolbar" aria-label="Theory toolbar">
+        <div className={styles.toolLead}>
+          {t.toggleLibrary && (
+            <HardwareButton
+              size="small"
+              label="Library"
+              ariaLabel={t.libraryOpen ? 'Hide library' : 'Show library'}
+              title={t.libraryOpen ? 'Hide the library' : 'Show the library'}
+              hideLabelBelow="md"
+              icon={<LibraryIcon size={15} />}
+              active={t.libraryOpen}
+              onClick={t.toggleLibrary}
+            />
+          )}
+        </div>
+        <div className={styles.modeScroll}>
+          <ModeTabs />
+        </div>
+        <div className={styles.toolExtras}>
+          {SPELLED.includes(t.mode) && <SpellingToggle />}
+          <SharedSelects instrument={instrument} />
+        </div>
+        <div className={styles.toolTail}>
+          {hasSide && (
+            <HardwareButton
+              size="small"
+              label="Controls"
+              ariaLabel={open ? 'Hide theory controls' : 'Show theory controls'}
+              title={open ? 'Hide the controls' : 'Show the controls'}
+              hideLabelBelow="md"
+              icon={
+                <span className={styles.flipIcon}>
+                  <SidebarIcon size={15} />
+                </span>
+              }
+              active={open}
+              ariaControls="theory-controls"
+              ariaExpanded={open}
+              onClick={() => setOpen((v) => !v)}
+            />
+          )}
+        </div>
+      </header>
+      <div className={`${styles.body} ${docked ? styles.bodyDocked : ''}`}>
+        <section className={styles.stage} aria-label="Theory">
+          {children}
+        </section>
+        {hasSide && open && (
+          <Drawer
+            open
+            side="right"
+            overlay={narrow}
+            showHeader={narrow}
+            title="Theory controls"
+            icon={<SidebarIcon size={15} />}
+            width="min(340px, 90vw)"
+            className={narrow ? undefined : styles.dock}
+            onClose={() => setOpen(false)}
+          >
+            <div
+              id="theory-controls"
+              className={`${styles.controls} ${narrow ? styles.controlsInDrawer : ''}`}
+            >
+              {(!noRoots || controls || instrument) && (
+                <div className={styles.controlCol}>
+                  {!noRoots && <RootPicker asKey={asKey} />}
+                  {controls}
+                  <NeckControls instrument={instrument} />
+                </div>
+              )}
+              {actions && <div className={styles.controlCol}>{actions}</div>}
+            </div>
+          </Drawer>
+        )}
       </div>
     </div>
   )

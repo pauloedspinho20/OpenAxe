@@ -15,6 +15,9 @@ type Setter<T> = Dispatch<SetStateAction<T>>
 
 export interface Theory {
   mode: Mode
+  /** The media library beside Theory, when the host offers a toggle for it. */
+  libraryOpen?: boolean | undefined
+  toggleLibrary?: (() => void) | undefined
   switchMode: (m: Mode) => void
   /** Switch mode with some of the target's settings (written to storage first). */
   go: (m: Mode, patch?: Record<string, string | number | boolean>) => void
