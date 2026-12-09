@@ -323,6 +323,24 @@ export function mergeRestsInVoice(
   return 0
 }
 
+/**
+ * A bar that was never edited holds one whole-note rest (3840 ticks) whatever its
+ * meter. In 3/4, 6/8, 2/4 ... that overflows, so give it the bar's real rests first.
+ */
+function fitEmptyBarToCapacity(voice: Voice, mb: MasterBar): void {
+  const capacity = mb.calculateDuration(false)
+  const only = voice.beats.length === 1 ? voice.beats[0]! : null
+  if (!only || !isPlainRest(only) || beatTicks(only) <= capacity) return
+  const rests = decomposeRests(capacity, 0, capacity, barBeatUnit(mb)).map((p) => {
+    const rb = makeRestBeat(p)
+    rb.voice = voice
+    return rb
+  })
+  if (!rests.length) return
+  voice.beats.length = 0
+  for (const rb of rests) voice.addBeat(rb)
+}
+
 /** Pad an underfilled voice with metric rests and merge adjacent rests. */
 export function normalizeBarRests(score: Score, c: EditCursor, settings: Settings): EditCursor {
   const voice = voiceAt(score, c)
@@ -390,8 +408,9 @@ export function changeDurationKeepRhythm(
   settings: Settings,
 ): EditCursor {
   const voice = voiceAt(score, c)
-  const beat = beatAt(score, c)
   const mb = score.masterBars[c.bar]
+  if (voice && mb) fitEmptyBarToCapacity(voice, mb)
+  const beat = beatAt(score, c)
   if (!voice || !beat || !mb) return c
 
   const capacity = mb.calculateDuration(false)
@@ -483,6 +502,7 @@ export function pasteKeepRhythm(
   const voice = voiceAt(score, c)
   const mb = score.masterBars[c.bar]
   if (!voice || !mb || !clip.beats.length) return c
+  fitEmptyBarToCapacity(voice, mb)
 
   const capacity = mb.calculateDuration(false)
   const beatUnit = barBeatUnit(mb)
@@ -533,9 +553,16 @@ export function pasteKeepRhythm(
     }
   }
   mergeRestsInVoice(voice, mb, startTick)
+  // Merging can collapse leading rests: find the beat after the pasted span by time.
+  let after = 0
+  let acc = 0
+  for (; after < voice.beats.length; after++) {
+    if (acc >= startTick + clipTicks) break
+    acc += beatTicks(voice.beats[after]!)
+  }
   relink(score)
   refresh(score, settings)
-  return clampCursor(score, { ...c, beat: c.beat + copies.length })
+  return clampCursor(score, { ...c, beat: after })
 }
 
 // ── Tuplet editor ────────────────────────────────────────────────────────
@@ -831,8 +858,15 @@ function buildTripletGridBar(
   const byStart = new Map<number, QuantizedEvent>()
   for (const ev of events) byStart.set(ev.start, ev)
 
+  // A note held past its own cell: later cells/steps it covers are skipped or tied on.
+  let skipUntil = 0
+  let held: { ev: QuantizedEvent; until: number } | null = null
+  const nextEventStart = (after: number) =>
+    events.reduce((min, ev) => (ev.start > after && ev.start < min ? ev.start : min), capacity)
+
   // Process the bar in quarter-note cells (960 ticks = 3 or 6 triplet steps).
   for (let cellStart = 0; cellStart < capacity; cellStart += TICKS_PER_QUARTER) {
+    if (cellStart < skipUntil) continue
     const cellEnd = Math.min(capacity, cellStart + TICKS_PER_QUARTER)
     const cellSpan = cellEnd - cellStart
     const cellEvents = events.filter((ev) => ev.start >= cellStart && ev.start < cellEnd)
@@ -844,7 +878,12 @@ function buildTripletGridBar(
         const atMid = byStart.get(cellStart + 480)
         if (!atMid) {
           if (at0) {
-            emitEventBeats(out, cellStart, cellSpan, at0.notes, capacity, beatUnit, at0.template)
+            // Keep a held half/whole note whole when nothing else starts under it.
+            const heldTicks = Math.min(at0.duration, nextEventStart(cellStart) - cellStart)
+            const heldCells = Math.floor(heldTicks / TICKS_PER_QUARTER)
+            const span = Math.max(cellSpan, heldCells * TICKS_PER_QUARTER)
+            emitEventBeats(out, cellStart, span, at0.notes, capacity, beatUnit, at0.template)
+            skipUntil = cellStart + span
           } else {
             for (const p of decomposeRests(cellSpan, cellStart, capacity, beatUnit)) {
               out.push(makeRestBeat(p))
@@ -883,12 +922,25 @@ function buildTripletGridBar(
     for (let t = cellStart; t + step <= cellEnd; t += step) {
       const ev = byStart.get(t)
       if (ev) {
+        held = ev.duration > step ? { ev, until: ev.start + ev.duration } : null
+      }
+      if (ev) {
         out.push(
           makeBeatFromNotes(
             { duration: dur, dots: 0, tupletNum: tNum, tupletDen: tDen },
             ev.notes,
             false,
             ev.template,
+          ),
+        )
+      } else if (held && t < held.until) {
+        // Still sounding: tie the held note across the empty triplet step.
+        out.push(
+          makeBeatFromNotes(
+            { duration: dur, dots: 0, tupletNum: tNum, tupletDen: tDen },
+            held.ev.notes,
+            true,
+            held.ev.template,
           ),
         )
       } else {
@@ -925,7 +977,10 @@ export function populateQuantizedBar(
   // Snap & merge collisions on the same quantized grid tick.
   const merged = new Map<number, QuantizedEvent>()
   for (const ev of rawEvents) {
-    const snapped = Math.min(Math.max(0, Math.round(ev.start / step) * step), capacity - step)
+    const snapped = Math.min(
+      Math.max(0, Math.round(ev.start / step) * step),
+      Math.max(0, capacity - step),
+    )
     const existing = merged.get(snapped)
     if (!existing) {
       merged.set(snapped, {

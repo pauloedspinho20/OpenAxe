@@ -1,5 +1,5 @@
 import { HardwareButton } from '@openaxe/ui'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { type MidiEngineId, useSettingsStore } from '../../state/settingsStore'
 import styles from './MidiSoundEnginePanel.module.css'
@@ -61,7 +61,13 @@ export function MidiSoundEnginePanel({ compact = false }: MidiSoundEnginePanelPr
       ? 'No custom SoundFont downloaded yet — using Built-in Sonivox until you download a preset or import a .sf2/.sf3 file.'
       : null
 
+  // Closing the panel (or the tab) must not leave a 14-38 MB download running.
+  useEffect(() => () => abortRef.current?.abort(), [])
+
   const handleDownloadPreset = async (presetId: string) => {
+    // Already waiting on this one here: a second click must not restart it. A download
+    // started by another panel is joined below, so its progress shows here too.
+    if (abortRef.current && downloadingId === presetId) return
     abortRef.current?.abort()
     const ctrl = new AbortController()
     abortRef.current = ctrl
@@ -75,9 +81,12 @@ export function MidiSoundEnginePanel({ compact = false }: MidiSoundEnginePanelPr
         setError(err instanceof Error ? err.message : String(err))
       }
     } finally {
-      setDownloadingId(null)
-      setDownloadProgress(null)
-      abortRef.current = null
+      // A newer download (another preset) may already own the panel's state.
+      if (abortRef.current === ctrl) {
+        setDownloadingId(null)
+        setDownloadProgress(null)
+        abortRef.current = null
+      }
     }
   }
 

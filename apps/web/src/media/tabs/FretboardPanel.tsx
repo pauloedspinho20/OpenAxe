@@ -178,10 +178,10 @@ export function FretboardPanel({
         />
       ) : (
         <Piano
-          low={Math.min(...open.slice(1))}
-          high={Math.max(...open.slice(1)) + frets}
-          cursor={cursorNotes.map((p) => pitchAt(tunings, p))}
-          playing={playingNotes.map((p) => pitchAt(tunings, p))}
+          low={Math.min(...open.slice(1)) + capo}
+          high={Math.max(...open.slice(1)) + capo + frets}
+          cursor={cursorNotes.map((p) => pitchAt(tunings, p) + capo)}
+          playing={playingNotes.map((p) => pitchAt(tunings, p) + capo)}
           onPitch={onPitch}
         />
       )}
@@ -291,13 +291,13 @@ export function FretNeck({
               const cur = has(cursorNotes, s, f)
               const play = has(playingNotes, s, f)
               const mark = marks.get(`${s}:${f}`)
-              const pitch = open[s]! + f
+              const pitch = open[s]! + capo + f
               return (
                 <button
                   key={f}
                   type="button"
                   role="gridcell"
-                  className={`${t.fret} ${f === 0 ? t.fretOpen : ''} ${s === cursorString ? t.fretRowOn : ''} ${f > 0 && f <= capo ? t.fretCapo : ''}`}
+                  className={`${t.fret} ${f === 0 ? t.fretOpen : ''} ${s === cursorString ? t.fretRowOn : ''} ${f === 0 && capo > 0 ? t.fretCapo : ''}`}
                   title={`${noteName(pitch)} — string ${strings - s + 1}, fret ${f}`}
                   aria-label={`String ${strings - s + 1} fret ${f} (${noteName(pitch)})${cur ? ', in the beat' : ''}`}
                   aria-pressed={cur}
@@ -320,7 +320,7 @@ export function FretNeck({
                     </span>
                   )}
                   {f === 0 && !cur && !play && !mark && (
-                    <span className={t.fretOpenName}>{noteName(open[s]!, false)}</span>
+                    <span className={t.fretOpenName}>{noteName(open[s]! + capo, false)}</span>
                   )}
                 </button>
               )
@@ -360,8 +360,7 @@ function Piano({
   const to = isBlackKey(high) ? high + 1 : high
   const keys = Array.from({ length: to - from + 1 }, (_, i) => from + i)
   const whites = keys.filter((k) => !isBlackKey(k))
-  const W = 28
-  const key = (p: number, black: boolean, left?: number) => {
+  const key = (p: number, black: boolean, whiteIdx?: number) => {
     const cur = cursor.includes(p)
     const play = playing.includes(p)
     return (
@@ -369,7 +368,7 @@ function Piano({
         key={p}
         type="button"
         className={`${black ? t.keyBlack : t.keyWhite} ${cur ? t.keyCursor : ''} ${play ? t.keyPlay : ''}`}
-        style={black ? { left } : undefined}
+        style={black ? ({ '--white-idx': whiteIdx } as CSSProperties) : undefined}
         title={noteName(p)}
         aria-label={`${noteName(p)}${cur ? ', in the beat' : ''}`}
         aria-pressed={cur}
@@ -381,9 +380,13 @@ function Piano({
   }
   return (
     <div className={t.neckScroll} tabIndex={0} role="region" aria-label="Piano keyboard">
-      <div className={t.piano} style={{ width: whites.length * W }} aria-label="Piano">
+      <div
+        className={t.piano}
+        style={{ '--whites': whites.length } as CSSProperties}
+        aria-label="Piano"
+      >
         {whites.map((p) => key(p, false))}
-        {keys.filter(isBlackKey).map((p) => key(p, true, whites.indexOf(p - 1) * W + W - 9))}
+        {keys.filter(isBlackKey).map((p) => key(p, true, whites.indexOf(p - 1)))}
       </div>
     </div>
   )
