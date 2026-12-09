@@ -136,11 +136,21 @@ export function MediaCenter({
   const focusMode = view !== 'theory' && active !== null && active.kind === kindForMediaView(view)
   const [libraryOpen, setLibraryOpen] = useState(true)
   const [lastActive, setLastActive] = useState<string | null>(null)
-  if (activeId !== lastActive) {
-    setLastActive(activeId)
-    // Selecting a song must not collapse the library; it only re-opens when
-    // no song is active (the library is the whole screen then).
-    if (!focusMode) setLibraryOpen(true)
+  const [lastFocusMode, setLastFocusMode] = useState(focusMode)
+  if (focusMode !== lastFocusMode || activeId !== lastActive) {
+    if (focusMode !== lastFocusMode) {
+      setLastFocusMode(focusMode)
+      // Opening or resuming an item on a narrow screen should land directly on the workspace
+      // instead of leaving the mobile library overlay drawer covering the view and tab bar.
+      if (focusMode && isNarrow) setLibraryOpen(false)
+      else if (!focusMode) setLibraryOpen(true)
+    }
+    if (activeId !== lastActive) {
+      setLastActive(activeId)
+      // Selecting a song must not collapse the desktop library; only re-open when
+      // leaving focusMode (the library is the whole screen then).
+      if (!focusMode) setLibraryOpen(true)
+    }
   }
   const showLibrary =
     view === 'theory' ? true : focusMode ? libraryOpen : !(isNarrow && (newOpen || addUrlOpen))
@@ -155,6 +165,7 @@ export function MediaCenter({
         const target = mediaViewForKind(added[0].kind)
         lastItems.current[target] = added[0].id
         void useMediaStore.getState().open(added[0].id)
+        if (isNarrow) setLibraryOpen(false)
         if (target !== view) onSelectView?.(target)
       }
     } finally {
@@ -481,6 +492,7 @@ export function MediaCenter({
           <TheoryView
             onStudy={(id) => {
               lastItems.current.tabs = id
+              if (isNarrow) setLibraryOpen(false)
               onSelectView?.('tabs')
             }}
           />

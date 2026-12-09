@@ -4,6 +4,17 @@
   gap: var(--sp-2);
 }
 
+.scopeTabs {
+  min-width: 0;
+}
+
+.tabsActions {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-shrink: 0;
+}
+
 .content {
   display: flex;
   flex-direction: column;
@@ -120,7 +131,6 @@
   display: flex;
   flex-direction: column;
   gap: var(--sp-2);
-  height: 100%;
 }
 
 .cardsGrid {
@@ -129,8 +139,8 @@
   padding: 0;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  align-content: start;
   gap: var(--sp-3);
-  height: 100%;
 }
 
 .card {
@@ -142,11 +152,15 @@
   justify-content: space-between;
   overflow: hidden;
   box-shadow: var(--shadow-control);
+}
+
+.cardVertical {
   min-height: 330px;
 }
 
 .cardHeader {
   width: 100%;
+  flex: 1;
   display: flex;
   align-items: center;
   gap: var(--sp-3);
@@ -196,6 +210,7 @@
   height: 160px;
   overflow: hidden;
   position: relative;
+  flex-shrink: 0;
 }
 
 .cardInfo {
@@ -245,6 +260,7 @@
   justify-content: space-between;
   gap: var(--sp-2);
   padding: var(--sp-2) var(--sp-3);
+  flex-shrink: 0;
 }
 
 .iconBtn {
@@ -321,11 +337,22 @@
   .tabs {
     width: 100%;
     min-width: 0;
+    flex-wrap: wrap;
     justify-content: space-between;
+    gap: var(--sp-2);
   }
 
-  .tabs > :last-child {
-    flex-shrink: 0;
+  .scopeTabs {
+    flex: 1 1 100%;
+    max-width: 100%;
+  }
+
+  .scopeTabs > button {
+    flex: 1 0 auto;
+  }
+
+  .tabsActions {
+    margin-left: auto;
   }
 
   .filters {
@@ -359,16 +386,16 @@
 
   .cardsGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--sp-2);
+    gap: var(--sp-3);
   }
 
-  .card {
+  .cardVertical {
     min-height: 0;
   }
 
   .cardVertical .cardImageContainer,
   .cardVertical .cardImage {
-    height: 112px;
+    height: 150px;
   }
 
   .cardTitle {
@@ -379,8 +406,14 @@
   }
 
   .cardActions {
-    padding: var(--sp-2);
+    padding: var(--sp-2) var(--sp-3);
+    border-top: 1px solid var(--seam);
     flex-wrap: wrap;
+  }
+
+  .footerWrapper {
+    flex-shrink: 0;
+    padding: var(--sp-2) 0 0;
   }
 
   .loadingWrapper {
@@ -390,5 +423,26 @@
   .accountImportRow {
     flex-direction: column;
     align-items: stretch;
+  }
+}
+
+@media (max-width: var(--mw-sm)) {
+  .cardsGrid {
+    grid-template-columns: 1fr;
+    gap: var(--sp-3);
+  }
+
+  .cardVertical .cardImageContainer,
+  .cardVertical .cardImage {
+    height: 180px;
+  }
+
+  .cardVertical .cardTitle {
+    font-size: 13px;
+  }
+
+  .card:not(.cardVertical) .cardImage {
+    width: 56px;
+    height: 56px;
   }
 }

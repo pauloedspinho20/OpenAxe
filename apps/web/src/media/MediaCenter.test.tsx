@@ -184,4 +184,35 @@ describe('MediaCenter', () => {
     expect(credit).toHaveAttribute('href', 'https://github.com/rauchg/vinyl')
     expect(screen.getByRole('group', { name: 'Waveform zoom' })).toBeInTheDocument()
   })
+
+  it('closes mobile library overlay drawer when opening a tab from Theory on narrow viewports', () => {
+    stubMatchMedia(true)
+    const { rerender } = render(<MediaCenter view="theory" />)
+
+    // Inline library starts open in Theory; transitioning into Tabs focusMode with
+    // an open score on mobile must not pop open the full-screen overlay drawer.
+    useMediaStore.setState({
+      items: [
+        {
+          id: 'score-1',
+          kind: 'score',
+          name: 'A minor pentatonic',
+          artist: '',
+          fileName: 'a-minor-pentatonic.atex',
+          mime: 'text/plain',
+          size: 64,
+          addedAt: 1,
+          duration: 0,
+          peaks: [],
+          practice: { ...DEFAULT_PRACTICE },
+          markers: [],
+          tags: ['theory'],
+        },
+      ],
+      activeId: 'score-1',
+    })
+    rerender(<MediaCenter view="tabs" />)
+
+    expect(screen.queryByRole('button', { name: 'Close Library' })).not.toBeInTheDocument()
+  })
 })

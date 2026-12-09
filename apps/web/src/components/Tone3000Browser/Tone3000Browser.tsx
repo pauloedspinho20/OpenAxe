@@ -364,12 +364,13 @@ export function Tone3000Browser({ target, context }: Props) {
       onClose={close}
       title={`TONE3000 CATALOG · ${GEAR_LABELS[gear]}`}
       width="min(1040px, 96vw)"
-      zIndex={40}
+      zIndex={300}
       mobilePresentation="fullscreen"
       headerContent={
         <div className={styles.tabs} data-tour="t3k-scope">
           <ButtonGroup
             label="Library scope"
+            className={styles.scopeTabs}
             value={scope}
             onChange={setScope}
             scrollable={isMobile}
@@ -383,23 +384,25 @@ export function Tone3000Browser({ target, context }: Props) {
               { value: 'created', label: 'MY MODELS' },
             ]}
           />
-          <ButtonGroup
-            label="View mode"
-            value={viewMode}
-            onChange={setViewMode}
-            items={[
-              { value: 'cards', label: '▦', ariaLabel: 'Card view', title: 'Card view' },
-              { value: 'list', label: '☰', ariaLabel: 'List view', title: 'List view' },
-            ]}
-          />
-          <HardwareButton
-            size="small"
-            icon={<HelpIcon size={14} />}
-            iconOnly
-            label="Tour this dialog"
-            title="Tour Tone3000 catalog"
-            onClick={() => void startTour('tone3000')}
-          />
+          <div className={styles.tabsActions}>
+            <ButtonGroup
+              label="View mode"
+              value={viewMode}
+              onChange={setViewMode}
+              items={[
+                { value: 'cards', label: '▦', ariaLabel: 'Card view', title: 'Card view' },
+                { value: 'list', label: '☰', ariaLabel: 'List view', title: 'List view' },
+              ]}
+            />
+            <HardwareButton
+              size="small"
+              icon={<HelpIcon size={14} />}
+              iconOnly
+              label="Tour this dialog"
+              title="Tour Tone3000 catalog"
+              onClick={() => void startTour('tone3000')}
+            />
+          </div>
         </div>
       }
     >
@@ -553,8 +556,8 @@ export function Tone3000Browser({ target, context }: Props) {
                             </div>
                           ) : (
                             <div className={styles.cardImageContainer}>
-                              <div className={styles.cardImage}></div>
-                              <span className={styles.inLibraryBadge}>LIBRARY</span>
+                              <div className={styles.cardImage} />
+                              {inLibrary && <span className={styles.inLibraryBadge}>LIBRARY</span>}
                             </div>
                           )}
                           <span className={styles.cardInfo}>
@@ -725,7 +728,7 @@ export function Tone3000Browser({ target, context }: Props) {
           onClose={() => setConfirmDeleteEntry(null)}
           title="Remove from library"
           width="min(420px, 90vw)"
-          zIndex={60}
+          zIndex={350}
           mobilePresentation="sheet"
         >
           <p className={styles.hint}>
@@ -753,6 +756,7 @@ export function Tone3000Browser({ target, context }: Props) {
         <NamModelDetails
           open={!!detailTone}
           onClose={() => setDetailTone(null)}
+          zIndex={340}
           kindLabel={GEAR_LABELS[gear] ?? gear}
           loadedName={null}
           entry={
