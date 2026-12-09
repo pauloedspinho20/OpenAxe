@@ -162,6 +162,29 @@ describe('components/Tone3000Browser', () => {
     expect(await screen.findByRole('button', { name: 'Connect Tone3000' })).toBeInTheDocument()
   })
 
+  it('shows the official TONE3000 logo linking to tone3000.com in the footer', () => {
+    render(<Tone3000Browser target={null} context={null} />)
+    const link = screen.getByRole('link', { name: /TONE3000/ })
+    expect(link).toHaveAttribute('href', 'https://www.tone3000.com')
+    expect(link.querySelector('img')).toHaveAttribute('alt', 'TONE3000')
+  })
+
+  it('an empty library explains itself and links back to the picks', async () => {
+    render(<Tone3000Browser target={null} context={null} />)
+    fireEvent.click(screen.getByRole('button', { name: /^LIBRARY/ }))
+    expect(screen.getByText('Your library is empty')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Browse Picked by OpenAxe' }))
+    expect(await screen.findByText(/Picked by OpenAxe/)).toBeInTheDocument()
+  })
+
+  it('does not show the view-mode toggle on the picks view, only on results', async () => {
+    render(<Tone3000Browser target={null} context={null} />)
+    await screen.findByText('Test Tone')
+    expect(screen.queryByRole('button', { name: 'Card view' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Browse full catalog' }))
+    expect(await screen.findByRole('button', { name: 'Card view' })).toBeInTheDocument()
+  })
+
   it('fetches favorited tones when the FAVORITES tab is selected', async () => {
     render(<Tone3000Browser target={null} context={null} />)
     await screen.findByText('Test Tone')

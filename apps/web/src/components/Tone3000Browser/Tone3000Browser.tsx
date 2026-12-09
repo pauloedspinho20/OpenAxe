@@ -33,6 +33,7 @@ import {
   Select,
 } from '@openaxe/ui'
 import { startTour } from '../../onboarding/tourRunner'
+import tone3000Logo from '../../assets/tone3000/tone3000-logo.svg'
 import { PicksShelves } from './PicksShelves'
 import styles from './Tone3000Browser.module.css'
 import { CloseIcon } from '../../../../../packages/ui/src/icons/GeneraIcons'
@@ -495,25 +496,32 @@ export function Tone3000Browser({ target, context }: Props) {
               { value: 'created', label: 'MY MODELS' },
             ]}
           />
-          <div className={styles.tabsActions}>
-            <ButtonGroup
-              label="View mode"
-              value={viewMode}
-              onChange={setViewMode}
-              items={[
-                { value: 'cards', label: '▦', ariaLabel: 'Card view', title: 'Card view' },
-                { value: 'list', label: '☰', ariaLabel: 'List view', title: 'List view' },
-              ]}
-            />
-            <HardwareButton
-              size="small"
-              icon={<HelpIcon size={14} />}
-              iconOnly
-              label="Tour this dialog"
-              title="Tour Tone3000 catalog"
-              onClick={() => void startTour('tone3000')}
-            />
-          </div>
+          {(!isPicksView || !isMobile) && (
+            <div className={styles.tabsActions}>
+              {!isPicksView && (
+                <ButtonGroup
+                  label="View mode"
+                  value={viewMode}
+                  onChange={setViewMode}
+                  items={[
+                    { value: 'cards', label: '▦', ariaLabel: 'Card view', title: 'Card view' },
+                    { value: 'list', label: '☰', ariaLabel: 'List view', title: 'List view' },
+                  ]}
+                />
+              )}
+              {/* On phones the app's Help menu already lists every tour; skip it here to save a row. */}
+              {!isMobile && (
+                <HardwareButton
+                  size="small"
+                  icon={<HelpIcon size={14} />}
+                  iconOnly
+                  label="Tour this dialog"
+                  title="Tour Tone3000 catalog"
+                  onClick={() => void startTour('tone3000')}
+                />
+              )}
+            </div>
+          )}
         </div>
       }
     >
@@ -667,7 +675,29 @@ export function Tone3000Browser({ target, context }: Props) {
           ) : (
             <>
               {!needsConnect && tones.length === 0 && !error && (
-                <p className={styles.hint}>No tones match.</p>
+                <div className={styles.empty} role="status">
+                  <p className={styles.emptyTitle}>
+                    {scope === 'favorites'
+                      ? 'No favorites yet'
+                      : scope === 'created'
+                        ? 'No uploaded tones yet'
+                        : 'No tones match'}
+                  </p>
+                  <p className={styles.hint}>
+                    {scope === 'favorites'
+                      ? `Favorite ${GEAR_LABELS[gear].toLowerCase()}s on tone3000.com and they will show up here.`
+                      : scope === 'created'
+                        ? `Tones you upload to tone3000.com appear here for ${GEAR_LABELS[gear].toLowerCase()}s.`
+                        : 'Try different words or fewer filters.'}
+                  </p>
+                  {scope === 'browse' ? (
+                    <OutlineButton onClick={backToPicks}>Back to Picks</OutlineButton>
+                  ) : (
+                    <OutlineButton onClick={() => setScope('browse')}>
+                      Browse the catalog
+                    </OutlineButton>
+                  )}
+                </div>
               )}
 
               <ul className={listClass} data-tour="t3k-results">
@@ -731,7 +761,22 @@ export function Tone3000Browser({ target, context }: Props) {
               className={styles.input}
             />
           </div>
-          {library.length === 0 && <p className={styles.hint}>Nothing imported yet.</p>}
+          {library.length === 0 && (
+            <div className={styles.empty} role="status">
+              <p className={styles.emptyTitle}>Your library is empty</p>
+              <p className={styles.hint}>
+                Models you download are saved on this device and load into a block with one click,
+                even offline.
+              </p>
+              <HardwareButton
+                label="Browse Picked by OpenAxe"
+                onClick={() => {
+                  backToPicks()
+                  setScope('browse')
+                }}
+              />
+            </div>
+          )}
           {library.length > 0 && filteredLibrary.length === 0 && (
             <p className={styles.hint}>No library items match.</p>
           )}
@@ -893,11 +938,17 @@ export function Tone3000Browser({ target, context }: Props) {
       <footer className={styles.footerWrapper}>
         <div className={styles.footer}>
           <span className={`label ${styles.footerText}`}>
-            Neural Amp Modeler Models &amp; IRs · Powered by{' '}
-            <a href="https://www.tone3000.com" target="_blank" rel="noreferrer">
-              TONE3000
-            </a>
+            Neural Amp Modeler Models &amp; IRs · Powered by
           </span>
+          <a
+            href="https://www.tone3000.com"
+            target="_blank"
+            rel="noreferrer"
+            className={styles.footerBrand}
+            aria-label="TONE3000 (opens tone3000.com)"
+          >
+            <img src={tone3000Logo} alt="TONE3000" className={styles.footerLogo} height={16} />
+          </a>
         </div>
       </footer>
     </Dialog>

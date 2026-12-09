@@ -70,11 +70,14 @@ export function PicksShelves({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gear])
 
+  const pinnedIds = new Set(Array.isArray(pinned) ? pinned.map((t) => t.id) : [])
+
   const shelf = (
     key: string,
     title: string,
     state: ShelfState,
     onSeeAllClick?: () => void,
+    uncapped = false,
   ): ReactNode => {
     if (state === 'failed' || (Array.isArray(state) && state.length === 0)) return null
     return (
@@ -94,7 +97,9 @@ export function PicksShelves({
             ))}
           </div>
         ) : (
-          <ul className={styles.shelfRow}>{state.map((tone) => renderCard(tone))}</ul>
+          <ul className={`${styles.shelfRow} ${uncapped ? styles.uncapped : ''}`}>
+            {state.map((tone) => renderCard(tone))}
+          </ul>
         )}
       </section>
     )
@@ -104,7 +109,7 @@ export function PicksShelves({
     <div className={styles.picks} data-tour="t3k-picks">
       <div className={styles.picksHead}>
         <span className={`label ${styles.picksLabel}`}>
-          Picked by OpenAxe · popular starting points
+          Picked by OpenAxe<span className={styles.picksSub}> · popular starting points</span>
         </span>
         <OutlineButton onClick={onBrowseAll}>Browse full catalog</OutlineButton>
       </div>
@@ -124,12 +129,13 @@ export function PicksShelves({
         </div>
       )}
 
-      {picks.tones.length > 0 && shelf('pinned', 'Pinned', pinned)}
-      {picks.creators.map((c) =>
-        shelf(c.username, c.username, byCreator[c.username] ?? 'loading', () =>
-          onSeeAll(c.username),
-        ),
-      )}
+      {picks.tones.length > 0 && shelf('pinned', 'Pinned', pinned, undefined, true)}
+      {picks.creators.map((c) => {
+        const state = byCreator[c.username] ?? 'loading'
+        // A pinned tone already has its own card above; don't repeat it.
+        const deduped = Array.isArray(state) ? state.filter((t) => !pinnedIds.has(t.id)) : state
+        return shelf(c.username, c.username, deduped, () => onSeeAll(c.username))
+      })}
     </div>
   )
 }
