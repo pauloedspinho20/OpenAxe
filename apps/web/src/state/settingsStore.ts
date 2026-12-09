@@ -11,6 +11,13 @@ import { persist } from 'zustand/middleware'
 
 export type MidiEngineId = 'builtin' | 'soundfont' | 'core'
 
+/** The Settings dialog's tabs, in display order. */
+export const SETTINGS_TABS = ['audio', 'sound', 'tone3000', 'storage'] as const
+export type SettingsTab = (typeof SETTINGS_TABS)[number]
+
+const isSettingsTab = (v: unknown): v is SettingsTab =>
+  typeof v === 'string' && (SETTINGS_TABS as readonly string[]).includes(v)
+
 export interface StoredSoundFont {
   id: string
   name: string
@@ -23,6 +30,8 @@ export interface StoredSoundFont {
 
 export interface SettingsState {
   open: boolean
+  /** The Settings tab on show; persisted so the dialog reopens where it was left. */
+  settingsTab: SettingsTab
   /** Slim-size fraction in [0.01, 1] - 1 is full quality/fidelity. */
   namQuality: number
   midiEngine: MidiEngineId
@@ -32,6 +41,7 @@ export interface SettingsState {
   coreSynthChorus: number
   openSettings: () => void
   closeSettings: () => void
+  setSettingsTab: (tab: SettingsTab) => void
   setNamQuality: (quality: number) => void
   setMidiEngine: (engine: MidiEngineId) => void
   setActiveSoundFontId: (id: string | null) => void
@@ -47,6 +57,7 @@ export const useSettingsStore = create<SettingsState>()(
   persist(
     (set) => ({
       open: false,
+      settingsTab: 'audio',
       namQuality: 1,
       midiEngine: 'builtin',
       activeSoundFontId: null,
@@ -55,6 +66,7 @@ export const useSettingsStore = create<SettingsState>()(
       coreSynthChorus: 0.1,
       openSettings: () => set({ open: true }),
       closeSettings: () => set({ open: false }),
+      setSettingsTab: (settingsTab) => set({ settingsTab }),
       setNamQuality: (quality) => set({ namQuality: Math.min(1, Math.max(0.01, quality)) }),
       setMidiEngine: (midiEngine) => set({ midiEngine }),
       setActiveSoundFontId: (activeSoundFontId) => set({ activeSoundFontId }),
@@ -81,6 +93,7 @@ export const useSettingsStore = create<SettingsState>()(
     {
       name: 'openaxe-settings',
       partialize: (state) => ({
+        settingsTab: state.settingsTab,
         namQuality: state.namQuality,
         midiEngine: state.midiEngine,
         activeSoundFontId: state.activeSoundFontId,
@@ -93,6 +106,8 @@ export const useSettingsStore = create<SettingsState>()(
         return {
           ...current,
           ...p,
+          // A tab that no longer exists (renamed or removed) falls back to Audio.
+          settingsTab: isSettingsTab(p?.settingsTab) ? p.settingsTab : current.settingsTab,
           midiEngine:
             p?.midiEngine === 'core' ? 'soundfont' : (p?.midiEngine ?? current.midiEngine),
         }

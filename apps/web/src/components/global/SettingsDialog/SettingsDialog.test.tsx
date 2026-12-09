@@ -5,8 +5,10 @@ import { SettingsDialog } from './SettingsDialog'
 import { getShellKind, shellOwnsAudioDevice } from '../../../native/openaxe'
 import { useIOStore } from '../../../state/ioStore'
 import { useTone3000Auth } from '../../../tone3000/authStore'
+import { useSettingsStore } from '../../../state/settingsStore'
 import { downloadFactoryPack } from '../../../factory/factoryDownload'
 import { refreshBanks, setFactorySetupDone } from '../../../factory/factorySetup'
+import { clearAssetCache, getAssetCacheStats } from '../../../settings/dataBundle'
 
 vi.mock('../../../native/openaxe', () => ({
   getOpenAxe: vi.fn(() => null),
@@ -57,8 +59,50 @@ describe('components/SettingsDialog', () => {
     // next one and quietly changes which branch renders.
     vi.mocked(getShellKind).mockReturnValue('web')
     vi.mocked(shellOwnsAudioDevice).mockReturnValue(false)
+    useSettingsStore.setState({ settingsTab: 'audio' })
   })
   afterEach(() => vi.restoreAllMocks())
+
+  describe('tabs', () => {
+    it('shows one tab at a time, Audio first', () => {
+      renderDialog()
+      expect(screen.getByRole('tab', { name: 'Audio' })).toHaveAttribute('aria-selected', 'true')
+      expect(screen.getByRole('tabpanel', { name: 'Audio' })).toBeVisible()
+      // Hidden tabs are out of the accessibility tree.
+      expect(screen.queryByRole('tabpanel', { name: 'Sound' })).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Clear Cache' })).toBeNull()
+    })
+
+    it('switches tab on click and remembers it for next time', () => {
+      renderDialog()
+      fireEvent.click(screen.getByRole('tab', { name: 'Storage & Backup' }))
+      expect(screen.getByRole('tab', { name: 'Storage & Backup' })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      )
+      expect(screen.getByRole('button', { name: 'Clear Cache' })).toBeInTheDocument()
+      expect(screen.queryByLabelText('Input device')).not.toBeVisible()
+      expect(useSettingsStore.getState().settingsTab).toBe('storage')
+    })
+
+    it('moves between tabs with the arrow keys', () => {
+      renderDialog()
+      const audio = screen.getByRole('tab', { name: 'Audio' })
+      audio.focus()
+      fireEvent.keyDown(audio, { key: 'ArrowRight' })
+      expect(useSettingsStore.getState().settingsTab).toBe('sound')
+      expect(screen.getByRole('tabpanel', { name: 'Sound' })).toBeVisible()
+    })
+
+    it('keeps a half-finished confirmation when the user looks at another tab', () => {
+      useSettingsStore.setState({ settingsTab: 'storage' })
+      renderDialog()
+      fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+      fireEvent.click(screen.getByRole('tab', { name: 'Audio' }))
+      fireEvent.click(screen.getByRole('tab', { name: 'Storage & Backup' }))
+      expect(screen.getByRole('button', { name: 'Yes, Delete Everything' })).toBeInTheDocument()
+    })
+  })
 
   it('renders the panel when open', () => {
     const { container } = renderDialog()
@@ -170,6 +214,10 @@ describe('components/SettingsDialog', () => {
   describe('the factory pack', () => {
     const connect = () => useTone3000Auth.setState({ status: 'connected' })
 
+    beforeEach(() => {
+      useSettingsStore.setState({ settingsTab: 'tone3000' })
+    })
+
     afterEach(() => {
       useTone3000Auth.setState({ status: 'anonymous' })
     })
@@ -255,6 +303,69 @@ describe('components/SettingsDialog', () => {
       })
 
       expect(container.textContent).toContain('needs a Tone3000 account connection')
+    })
+
+    it('keeps showing a download in progress after the dialog is closed and reopened', async () => {
+      // The download keeps running when Settings closes. Reopening must show
+      // its progress and keep the button disabled, not offer a second one.
+      connect()
+      let finish: (v: Awaited<ReturnType<typeof downloadFactoryPack>>) => void = () => {}
+      vi.mocked(downloadFactoryPack).mockImplementation((onProgress) => {
+        onProgress?.({ done: 2, total: 9 } as Parameters<NonNullable<typeof onProgress>>[0])
+        return new Promise((resolve) => (finish = resolve))
+      })
+      const { rerender, onClose, onPowerOff, onPowerOn } = renderDialog()
+      const props = {
+        onClose,
+        onPowerOff,
+        onPowerOn,
+        rig: null,
+        context: null,
+        status: 'ready' as const,
+        outputSelectionSupported: false,
+      }
+
+      fireEvent.click(screen.getByRole('button', { name: 'Download Factory Pack' }))
+      const buttons = screen.getAllByRole('button', { name: 'Download Factory Pack' })
+      await act(async () => {
+        fireEvent.click(buttons[buttons.length - 1]!)
+      })
+
+      rerender(<SettingsDialog {...props} open={false} />)
+      rerender(<SettingsDialog {...props} open />)
+      expect(screen.getByRole('button', { name: 'Downloading 2/9…' })).toBeDisabled()
+
+      await act(async () => {
+        finish({ downloaded: 9, skipped: 0, failed: [], placedPresets: 3 })
+      })
+      expect(screen.getByRole('button', { name: 'Download Factory Pack' })).toBeEnabled()
+    })
+  })
+
+  describe('result messages', () => {
+    it('reports an engine restart in the buffer section, not under User Data', async () => {
+      vi.mocked(shellOwnsAudioDevice).mockReturnValue(true)
+      renderDialog()
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Restart Audio Engine' }))
+      })
+      const message = screen.getByText('Audio engine restarted.')
+      expect(message.closest('section')?.textContent).toContain('Buffer Size / Latency')
+    })
+
+    it('reports a cache clear in the cache section and recounts the files', async () => {
+      useSettingsStore.setState({ settingsTab: 'storage' })
+      vi.mocked(getAssetCacheStats)
+        .mockResolvedValueOnce({ count: 3, bytes: 1024 })
+        .mockResolvedValueOnce({ count: 0, bytes: 0 })
+      renderDialog()
+      const clear = await screen.findByRole('button', { name: 'Clear Cache' })
+      await act(async () => {
+        fireEvent.click(clear)
+      })
+      expect(clearAssetCache).toHaveBeenCalled()
+      const message = screen.getByText('Cache cleared.')
+      expect(message.closest('section')?.textContent).toContain('0 file(s)')
     })
   })
 })

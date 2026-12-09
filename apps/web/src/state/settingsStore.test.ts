@@ -7,6 +7,7 @@ describe('settingsStore', () => {
     localStorage.clear()
     useSettingsStore.setState({
       open: false,
+      settingsTab: 'audio',
       namQuality: 1,
       midiEngine: 'builtin',
       activeSoundFontId: null,
@@ -95,6 +96,7 @@ describe('settingsStore', () => {
     expect(raw).not.toBeNull()
     const parsed = JSON.parse(raw!)
     expect(parsed.state).toEqual({
+      settingsTab: 'audio',
       namQuality: 0.42,
       midiEngine: 'soundfont',
       activeSoundFontId: null,
@@ -103,5 +105,27 @@ describe('settingsStore', () => {
       coreSynthChorus: 0.1,
     })
     expect(parsed.state.open).toBeUndefined()
+  })
+
+  it('remembers the open Settings tab across reloads', async () => {
+    useSettingsStore.getState().setSettingsTab('storage')
+    expect(JSON.parse(localStorage.getItem('openaxe-settings')!).state.settingsTab).toBe('storage')
+
+    useSettingsStore.setState({ settingsTab: 'audio' })
+    localStorage.setItem(
+      'openaxe-settings',
+      JSON.stringify({ state: { settingsTab: 'tone3000' }, version: 0 }),
+    )
+    await useSettingsStore.persist.rehydrate()
+    expect(useSettingsStore.getState().settingsTab).toBe('tone3000')
+  })
+
+  it('falls back to the Audio tab when the stored tab no longer exists', async () => {
+    localStorage.setItem(
+      'openaxe-settings',
+      JSON.stringify({ state: { settingsTab: 'general-old' }, version: 0 }),
+    )
+    await useSettingsStore.persist.rehydrate()
+    expect(useSettingsStore.getState().settingsTab).toBe('audio')
   })
 })

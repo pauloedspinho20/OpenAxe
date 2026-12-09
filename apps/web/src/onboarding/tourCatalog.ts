@@ -1,5 +1,6 @@
 import type { AppViewId } from '../appViews'
-import type { TourDefinition, TourId, TourRuntimeContext, TourStepSpec } from './types'
+import { useSettingsStore, type SettingsTab } from '../state/settingsStore'
+import type { TourDefinition, TourHelpers, TourId, TourRuntimeContext, TourStepSpec } from './types'
 
 const T = (id: string) => `[data-tour="${id}"]`
 
@@ -626,16 +627,23 @@ function buildVisualsSteps(ctx: TourRuntimeContext): TourStepSpec[] {
   return steps
 }
 
+/** Settings sections live on tabs: open the dialog on the tab a step points at. */
+function showSettingsTab(h: TourHelpers, tab: SettingsTab): Promise<void> {
+  // Switch first, so a dialog the tour opens mounts with the right tab showing.
+  useSettingsStore.getState().setSettingsTab(tab)
+  return h.ensureDialog('settings')
+}
+
 function buildSettingsSteps(): TourStepSpec[] {
   return [
     {
       element: T('settings-audio'),
       title: 'Audio I/O & Latency',
       description:
-        'Choose input/output devices and buffer latency here. Smaller buffers feel tighter; larger buffers prevent dropouts.',
+        'Choose input/output devices and buffer latency on the Audio tab. Smaller buffers feel tighter; larger buffers prevent dropouts.',
       side: 'bottom',
       waitForSelector: T('settings-audio'),
-      beforeEnter: (h) => h.ensureDialog('settings'),
+      beforeEnter: (h) => showSettingsTab(h, 'audio'),
     },
     {
       element: T('settings-quality'),
@@ -644,7 +652,7 @@ function buildSettingsSteps(): TourStepSpec[] {
         'Scale neural network slim-size on slimmable captures to trade subtle detail for lower CPU usage across all loaded models.',
       side: 'top',
       waitForSelector: T('settings-quality'),
-      beforeEnter: (h) => h.ensureDialog('settings'),
+      beforeEnter: (h) => showSettingsTab(h, 'sound'),
     },
     {
       element: T('settings-backup'),
@@ -653,7 +661,7 @@ function buildSettingsSteps(): TourStepSpec[] {
         'Export a single JSON backup of presets, scenes, MIDI bindings, library metadata, and cached models — or clear local cache anytime.',
       side: 'top',
       waitForSelector: T('settings-backup'),
-      beforeEnter: (h) => h.ensureDialog('settings'),
+      beforeEnter: (h) => showSettingsTab(h, 'storage'),
     },
   ]
 }
@@ -740,7 +748,7 @@ export const TOUR_CATALOG: readonly TourDefinition[] = [
   {
     id: 'settings',
     title: 'Settings & Audio I/O',
-    description: 'Devices, buffer latency, NAM quality, cache, and full-app backup',
+    description: 'Audio devices and latency, NAM quality, Tone3000, cache, and full-app backup',
     category: 'dialog',
     buildSteps: buildSettingsSteps,
   },

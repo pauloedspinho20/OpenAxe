@@ -6,7 +6,8 @@ import {
   getTourDefinition,
   TOUR_CATALOG,
 } from './tourCatalog'
-import type { TourRuntimeContext } from './types'
+import type { TourHelpers, TourRuntimeContext } from './types'
+import { useSettingsStore } from '../state/settingsStore'
 
 function makeCtx(overrides: Partial<TourRuntimeContext> = {}): TourRuntimeContext {
   return {
@@ -71,5 +72,22 @@ describe('onboarding/tourCatalog', () => {
         expect(step.description.trim().length).toBeGreaterThan(0)
       }
     }
+  })
+
+  it('opens Settings on the tab each Settings tour step points at', async () => {
+    const steps = getTourDefinition('settings')!.buildSteps(makeCtx())
+    const helpers: TourHelpers = {
+      ensureView: vi.fn().mockResolvedValue(undefined),
+      ensureDialog: vi.fn().mockResolvedValue(undefined),
+      waitForElement: vi.fn().mockResolvedValue(null),
+    } as unknown as TourHelpers
+    const tabs: string[] = []
+    for (const step of steps) {
+      useSettingsStore.setState({ settingsTab: 'tone3000' })
+      await step.beforeEnter?.(helpers, makeCtx())
+      tabs.push(useSettingsStore.getState().settingsTab)
+    }
+    expect(tabs).toEqual(['audio', 'sound', 'storage'])
+    expect(helpers.ensureDialog).toHaveBeenCalledWith('settings')
   })
 })
