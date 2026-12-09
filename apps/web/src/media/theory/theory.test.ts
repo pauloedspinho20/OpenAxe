@@ -4,11 +4,13 @@ import { generateVoicings, QUALITIES, voicings } from '../tabs/chords'
 import {
   diatonicChords,
   jamFor,
+  paletteChords,
   PROGRESSIONS,
   progressionChords,
   relativeKey,
   scalesForChord,
 } from './harmony'
+import { addChord, parseChart } from './chart'
 import { allNotes, arpeggioPath, pitchSet, positionBoxes } from './neck'
 import { parseRoot } from './pitch'
 import { formulaSteps, scaleById, scaleNotes, SCALES, scalesContaining } from './scales'
@@ -220,5 +222,54 @@ describe('scalesContaining (issue #522)', () => {
 
   it('needs at least two distinct notes', () => {
     expect(scalesContaining([0, 12])).toEqual([])
+  })
+})
+
+describe('chart builder palette (issue #522)', () => {
+  it('major key: diatonic sevenths then borrowed chords, all valid chart symbols', () => {
+    const p = paletteChords('C', false, true)
+    expect(p.map((c) => c.name)).toEqual([
+      'Cmaj7',
+      'Dm7',
+      'Em7',
+      'Fmaj7',
+      'G7',
+      'Am7',
+      'Bm7♭5',
+      'B♭7',
+      'Fm7',
+      'D7',
+    ])
+    expect(p.map((c) => c.roman).slice(-3)).toEqual(['♭VII7', 'iv7', 'V7/V'])
+  })
+
+  it('minor key triads add the harmonic V7', () => {
+    const p = paletteChords('A', true, false)
+    expect(p.map((c) => c.name)).toEqual(['Am', 'Bdim', 'C', 'Dm', 'Em', 'F', 'G', 'E7', 'D'])
+  })
+
+  it('every palette chord parses in every key', () => {
+    for (const k of ['C', 'E♭', 'F♯', 'B♭', 'D♭'])
+      for (const minor of [false, true])
+        for (const sev of [false, true])
+          for (const c of paletteChords(k, minor, sev)) {
+            const parsed = parseChart(addChord('', c.name))
+            expect(parsed.errors, `${k} ${c.name}`).toEqual([])
+            expect(parsed.bars[0]!.chords[0]!.root).toBe(c.root)
+          }
+  })
+})
+
+describe('diatonic Roman numerals', () => {
+  it('maj7 chords keep an upper-case numeral, half-diminished takes ø', () => {
+    expect(diatonicChords('C', 'major', true).map((c) => c.roman)).toEqual([
+      'I',
+      'ii',
+      'iii',
+      'IV',
+      'V',
+      'vi',
+      'viiø',
+    ])
   })
 })

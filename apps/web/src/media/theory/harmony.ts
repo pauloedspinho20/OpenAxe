@@ -1,5 +1,5 @@
 /** Diatonic harmony and common progressions (issue #519). Pure. */
-import { parseRoot, pc, spell, parseDegree } from './pitch'
+import { parseRoot, pc, spell, parseDegree, ROOT_NAMES } from './pitch'
 import { scaleById, SCALES } from './scales'
 
 export interface KeyChord {
@@ -37,10 +37,13 @@ export function diatonicChords(rootName: string, scaleId: string, sevenths = fal
     const quality = (sevenths ? SEVENTHS : TRIADS)[stack.join(',')] ?? '?'
     const rootDeg = scale.degrees[i]!
     const base = spell(root, parseDegree(rootDeg))
-    const minorish = quality.startsWith('m') || quality.startsWith('dim')
+    // "maj7" starts with "m" too: only minor and diminished chords take a lower-case numeral.
+    const minorish =
+      (quality.startsWith('m') && !quality.startsWith('maj')) || quality.startsWith('dim')
     const numeral = ROMAN[i]!
     const roman =
-      (minorish ? numeral.toLowerCase() : numeral) + (quality.startsWith('dim') ? '°' : '')
+      (minorish ? numeral.toLowerCase() : numeral) +
+      (quality === 'm7♭5' ? 'ø' : quality.startsWith('dim') ? '°' : '')
     return { roman, name: `${base}${quality}`, root: pc(root.pc + semis[i]!), quality }
   })
 }
@@ -210,4 +213,35 @@ export function jamFor(
     return { progression: minor ? 'ii-V-i' : 'ii-V-I', style: 'swing' }
   if (minor) return { progression: 'aeolian-rock', style: 'rock' }
   return { progression: 'I-V-vi-IV', style: 'rock' }
+}
+
+/**
+ * Chords to click when building a chart (issue #522): the key's diatonic
+ * chords, then a few common outside ones (borrowed ♭VII and iv, the V of V in
+ * major; the harmonic-minor V7 and the Dorian IV in minor).
+ */
+export function paletteChords(rootName: string, minor: boolean, sevenths: boolean): KeyChord[] {
+  const root = parseRoot(rootName)
+  if (!root) return []
+  const diatonic = diatonicChords(rootName, minor ? 'minor' : 'major', sevenths)
+  const extra = (degree: string, quality: string, roman: string): KeyChord => {
+    const base = spell(root, parseDegree(degree))
+    return {
+      roman,
+      name: `${base}${quality}`,
+      root: pc(root.pc + parseDegree(degree).semis),
+      quality,
+    }
+  }
+  const extras = minor
+    ? [extra('5', '7', 'V7'), extra('4', sevenths ? '7' : '', sevenths ? 'IV7' : 'IV')]
+    : [
+        extra('b7', sevenths ? '7' : '', sevenths ? '♭VII7' : '♭VII'),
+        extra('4', sevenths ? 'm7' : 'm', sevenths ? 'iv7' : 'iv'),
+        extra('2', '7', 'V7/V'),
+      ]
+  // Theoretical keys (D♭ minor) spell double flats, which a chart can't hold.
+  return [...diatonic, ...extras].map((c) =>
+    /^[A-G](𝄫|𝄪|♭♭|♯♯|bb|##)/u.test(c.name) ? { ...c, name: ROOT_NAMES[c.root]! + c.quality } : c,
+  )
 }

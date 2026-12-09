@@ -8,7 +8,7 @@
 import { model } from '@coderline/alphatab'
 
 import { openPitches, placePitch } from '../tabs/fretboard'
-import { chordBeats, type ChartBar, type ChartChord } from './chart'
+import { chordBeats, transposeChart, type ChartBar, type ChartChord } from './chart'
 
 export type StyleId = 'rock' | 'ballad' | 'blues' | 'swing' | 'bossa'
 
@@ -337,7 +337,32 @@ export interface BackingOptions {
   comp: CompInstrument
   /** Bass tuning, highest string first (alphaTab order). */
   bassTunings?: readonly number[]
+  /** Semitones the key moves at each new chorus (iReal's "change key every chorus"). */
+  keyStep?: number
 }
+
+/** Key changes offered per chorus, in semitones. */
+export const KEY_STEPS: readonly { semis: number; label: string }[] = [
+  { semis: 0, label: 'Same key every chorus' },
+  { semis: 1, label: 'Up a half step each chorus' },
+  { semis: 2, label: 'Up a whole step each chorus' },
+  { semis: 5, label: 'Up a 4th each chorus (cycle of 4ths)' },
+  { semis: 7, label: 'Up a 5th each chorus' },
+  { semis: -1, label: 'Down a half step each chorus' },
+]
+
+/** A chord moved by `semis`, symbol included. */
+function shiftChord(c: ChartChord, semis: number): ChartChord {
+  if (pcOf(semis) === 0) return c
+  return {
+    ...c,
+    root: pcOf(c.root + semis),
+    bass: c.bass === null ? null : pcOf(c.bass + semis),
+    symbol: transposeChart(c.symbol, semis),
+  }
+}
+
+const signed = (n: number) => (n > 0 ? `+${n}` : String(n))
 
 const BASS_TUNINGS = [43, 38, 33, 28]
 
@@ -347,7 +372,12 @@ export function backingTex(o: BackingOptions): string {
   const chart = o.bars
   if (!chart.length) return ''
   const total = chart.length * choruses
-  const flat: ChartBar[] = Array.from({ length: total }, (_, i) => chart[i % chart.length]!)
+  const keyStep = Math.round(o.keyStep ?? 0)
+  const flat: ChartBar[] = Array.from({ length: total }, (_, i) => {
+    const bar = chart[i % chart.length]!
+    const semis = Math.floor(i / chart.length) * keyStep
+    return semis ? { ...bar, chords: bar.chords.map((c) => shiftChord(c, semis)) } : bar
+  })
   // Segments over the whole song, to look ahead for approach notes.
   interface Seg {
     bar: number
@@ -423,8 +453,17 @@ export function backingTex(o: BackingOptions): string {
     }
   })
 
+  // "Chorus 2 (key +5) · A": the chorus, its key move, and the chart's own sections.
   const sections = new Map<number, string>()
-  for (let c = 0; c < choruses; c++) sections.set(c * chart.length, `Chorus ${c + 1}`)
+  flat.forEach((bar, i) => {
+    const c = Math.floor(i / chart.length)
+    const start = i % chart.length === 0
+    const head = start
+      ? `Chorus ${c + 1}${keyStep && c > 0 ? ` (key ${signed(pcOf(c * keyStep + 6) - 6)})` : ''}`
+      : ''
+    const parts = [head, bar.section ?? ''].filter(Boolean)
+    if (parts.length) sections.set(i, parts.join(' · '))
+  })
 
   const comp = COMP_INSTRUMENTS.find((c) => c.id === o.comp) ?? COMP_INSTRUMENTS[0]!
   const bassNames = bassTunings.map((p) => model.Tuning.getTextForTuning(p, true))

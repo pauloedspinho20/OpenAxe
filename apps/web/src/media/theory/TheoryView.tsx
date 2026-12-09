@@ -18,8 +18,23 @@ import { INSTRUMENTS, tuningLabel, tuningPresets } from '../tabs/scoreOps'
 import tab from '../tabs/TabWorkspace.module.css'
 import { THEORY_TAG } from '../mediaViews'
 import { chordSteps, runSteps } from './audition'
-import { backingTex, COMP_INSTRUMENTS, STYLES, type CompInstrument, type StyleId } from './backing'
-import { chartSeconds, chartText, chordBeats, parseChart, transposeChart } from './chart'
+import {
+  backingTex,
+  COMP_INSTRUMENTS,
+  KEY_STEPS,
+  STYLES,
+  type CompInstrument,
+  type StyleId,
+} from './backing'
+import { ChartBuilder } from './ChartBuilder'
+import {
+  chartSeconds,
+  chartText,
+  chordBeats,
+  parseChart,
+  parseChord,
+  transposeChart,
+} from './chart'
 import { chordToneLabels, chordToneNames, invert, INVERSION_NAMES } from './chordTones'
 import {
   chordSheetTex,
@@ -124,6 +139,7 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
     COMP_INSTRUMENTS.some((x) => x.id === v),
   )
   const [choruses, setChoruses] = useStored('choruses', 4)
+  const [keyStep, setKeyStep] = useStored('keyStep', 0, (v) => KEY_STEPS.some((k) => k.semis === v))
   const [backTempo, setBackTempo] = useStored(
     'backTempo',
     STYLES.find((s) => s.id === 'swing')!.tempo,
@@ -435,6 +451,7 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
       let h = 0
       for (const ch of `${chart}|${comp}`) h = (h * 31 + ch.charCodeAt(0)) >>> 0
       bits.unshift(`${choruses}x`, comp, h.toString(36))
+      if (keyStep && choruses > 1) bits.unshift(`key ${keyStep > 0 ? '+' : ''}${keyStep} each`)
     } else return null
     return { title, fileName: `${title} · ${bits.join(' ')}.atex` }
   })()
@@ -451,6 +468,7 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
         bars: parsed.bars,
         choruses,
         comp,
+        keyStep,
       })
     if (mode === 'scales')
       return keys
@@ -838,6 +856,19 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
                     decrementDisabled={choruses === 1}
                     incrementDisabled={choruses === 16}
                   />
+                  <Select
+                    value={String(keyStep)}
+                    onChange={(e) => setKeyStep(Number(e.target.value))}
+                    aria-label="Key change"
+                    title="Move the key at every new chorus, as iReal Pro does"
+                    disabled={choruses < 2}
+                  >
+                    {KEY_STEPS.map((k) => (
+                      <option key={k.semis} value={k.semis}>
+                        {k.label}
+                      </option>
+                    ))}
+                  </Select>
                 </>
               )}
               {mode === 'scales' && (
@@ -1111,6 +1142,20 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
 
           {mode === 'progressions' && (
             <div className={styles.backing}>
+              <ChartBuilder
+                rootName={root}
+                chart={chart}
+                onChange={setChart}
+                onHear={(c) => {
+                  const r = 48 + c.root
+                  const q = parseChord(c.name.replace(/♭/g, 'b').replace(/♯/g, '#'))
+                  if (typeof q === 'string') return
+                  play(
+                    [{ notes: q.intervals.map((i) => r + i), at: 0, length: 1.2, ids: [] }],
+                    'keys',
+                  )
+                }}
+              />
               <textarea
                 className={styles.chart}
                 value={chart}
@@ -1121,7 +1166,8 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
               />
               <p className={tab.hint}>
                 Separate bars with |, up to 4 chords per bar; % repeats the last bar. Slash chords
-                (C/E) set the bass. {backStyleDef.hint}.
+                (C/E) set the bass. *A marks a section, {'{ }'} repeats the bars inside, N1 and N2
+                start the first and second endings. {backStyleDef.hint}.
               </p>
               {parsed.errors.length > 0 && (
                 <ul className={styles.errors} aria-label="Chart problems">
@@ -1133,7 +1179,11 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
               <ol className={styles.bars} aria-label="Bars">
                 {parsed.bars.map((b, i) => (
                   <li key={i} className={lit.has(`bar:${i}`) ? styles.barOn : undefined}>
-                    <span className={styles.roman}>{i + 1}</span>
+                    <span className={styles.roman}>
+                      {i + 1}
+                      {b.ending ? ` · ending ${b.ending}` : ''}
+                    </span>
+                    {b.section && <span className={styles.section}>{b.section}</span>}
                     <strong>{b.chords.map((c) => c.symbol).join('  ')}</strong>
                   </li>
                 ))}

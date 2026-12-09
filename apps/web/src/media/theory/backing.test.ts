@@ -126,3 +126,40 @@ describe('backing tracks (AlphaTex round trip)', () => {
     ).toBe('')
   })
 })
+
+describe('form and key changes (issue #522)', () => {
+  const sectionsOf = (tex: string) =>
+    parse(tex)
+      .masterBars.map((m, i) => (m.section ? `${i}:${m.section.text}` : ''))
+      .filter(Boolean)
+
+  it('moves the key at every chorus', () => {
+    const tex = backingTex({
+      title: 'Cycle',
+      tempo: 120,
+      style: 'rock',
+      bars: parseChart('C | G7').bars,
+      choruses: 3,
+      comp: 'piano',
+      keyStep: 5,
+    })
+    const score = parse(tex)
+    const labels = score.tracks[2]!.staves[0]!.bars.flatMap((b) =>
+      b.voices[0]!.beats.filter((x) => x.chordId).map((x) => x.chord?.name),
+    )
+    expect(labels).toEqual(['C', 'G7', 'F', 'C7', 'Bb', 'F7'])
+    expect(sectionsOf(tex)).toEqual(['0:Chorus 1', '2:Chorus 2 (key +5)', '4:Chorus 3 (key -2)'])
+  })
+
+  it('labels the chart sections inside each chorus', () => {
+    const tex = backingTex({
+      title: 'Form',
+      tempo: 120,
+      style: 'swing',
+      bars: parseChart('*A C | F | *B G | C').bars,
+      choruses: 2,
+      comp: 'piano',
+    })
+    expect(sectionsOf(tex)).toEqual(['0:Chorus 1 · A', '2:B', '4:Chorus 2 · A', '6:B'])
+  })
+})

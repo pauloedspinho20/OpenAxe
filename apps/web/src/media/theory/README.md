@@ -15,8 +15,13 @@ picks the neck (guitar, bass) or keyboard (piano) for every mode.
   jazz blues, minor ii–V–i, Andalusian...), with per-bar quality overrides.
 - `generate.ts`: AlphaTex for scale exercises (straight, in 3rds, groups of
   3 or 4) and chord sheets, as tab or as a piano staff.
-- `chart.ts` + `backing.ts`: chord-chart parser, transposition, and the
-  Drums / Bass / Chords backing-track arrangement.
+- `chart.ts` + `backing.ts`: chord-chart parser (sections `*A`, repeats
+  `{ }`, endings `N1`/`N2`, played out in order), transposition, the
+  click-to-build edits, and the Drums / Bass / Chords backing-track
+  arrangement, with an optional key change every chorus.
+- `ChartBuilder.tsx`: Progressions' palette (the key's chords as Roman
+  numerals, plus form marks). Each click edits the chart text, so typing and
+  clicking stay interchangeable.
 - `sheet.ts`: the Sheet page as standalone HTML (inline CSS and SVG), shared by
   the preview, print and download. Whole family in one key, or one chord or
   scale in all 12 keys.
