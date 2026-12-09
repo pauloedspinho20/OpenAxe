@@ -3,6 +3,7 @@ import { toast } from '@openaxe/ui'
 import { bindGraphRig } from '../engine/bindGraphRig'
 import { useGraphStore } from '../state/graphStore'
 import { useIOStore } from '../state/ioStore'
+import { liveInputGain } from '../audio/micFeedbackGuard'
 import type { EngineStatus } from '../hooks/useAudioEngine'
 import { NativeGraphRig } from '../native/NativeGraphRig'
 import { NativeAnalyser } from '../native/NativeAnalyser'
@@ -158,18 +159,27 @@ export function useNativeAudioEngine() {
   const inputDeviceId = useIOStore((s) => s.inputDeviceId)
   const inputChannel = useIOStore((s) => s.inputChannel)
   const outputChannel = useIOStore((s) => s.outputChannel)
+  //
+  // Built-in mic + speakers guard (issue #422): the trim drops to zero while
+  // the guard holds the live mic. The C++ callback runs DI audition through
+  // this same trim, but DI replaces the live input entirely, so a playing DI
+  // take gets the real gain - only the mic is muted, never the DI.
+  const diPlaying = state.diPlaying
   useEffect(() => {
     if (state.status !== 'ready') return
     const bridge = bridgeRef.current
     if (!bridge) return
+    const gainFor = (io: Parameters<typeof liveInputGain>[0]) =>
+      diPlaying ? io.inputGain : liveInputGain(io)
     const pushGain = (gain: number) => {
       void bridge.setInputGain({ gain }).catch(() => {})
     }
-    pushGain(useIOStore.getState().inputGain)
+    pushGain(gainFor(useIOStore.getState()))
     return useIOStore.subscribe((next, prev) => {
-      if (!Object.is(next.inputGain, prev.inputGain)) pushGain(next.inputGain)
+      const gain = gainFor(next)
+      if (!Object.is(gain, gainFor(prev))) pushGain(gain)
     })
-  }, [state.status])
+  }, [state.status, diPlaying])
 
   // ── DI audition (loops through the graph, muting live mic) ───────────────
   const diPlayingRef = useRef(false)

@@ -4,6 +4,7 @@ import type { AudioEnginePowerOnOptions, EngineStatus } from '@/hooks/useAudioEn
 import { useIOStore, type LatencyHint } from '@/state/ioStore'
 import { useGraphStore } from '@/state/graphStore'
 import { armStartMuted, clearStartMuted } from '@/state/startMuted'
+import { MicFeedbackNotice } from '@/components/global/MicFeedbackNotice/MicFeedbackNotice'
 import { getShellKind, shellOwnsAudioDevice } from '@/native/openaxe'
 import { useTone3000Auth } from '@/tone3000/authStore'
 import { useUpdateCheck } from '@/hooks/useUpdateCheck'
@@ -194,6 +195,8 @@ export function PowerGate({
             </Select>
           </div>
         )}
+
+        {!hostOwnsTransport && <MicFeedbackNotice variant="gate" />}
 
         {isPluginShell ? (
           <HardwareButton
