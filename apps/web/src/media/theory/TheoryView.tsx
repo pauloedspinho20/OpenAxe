@@ -59,6 +59,10 @@ import { useAudition, type LitStep } from './useAudition'
 import { theoryLink } from './shareLink'
 import { useStored } from './useStored'
 import { EarTrainer } from './EarTrainer'
+import type { ListenStep } from './listen'
+import { useListen } from './useListen'
+import { isMidiSupported, requestMidiAccess } from '../../midi/midiAccess'
+import { useMidiStore } from '../../state/midiStore'
 
 type Mode = 'scales' | 'chords' | 'progressions' | 'sheet' | 'ear'
 const MODES: readonly Mode[] = ['scales', 'chords', 'progressions', 'sheet', 'ear']
@@ -526,6 +530,111 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
     (mode === 'scales' && (keys || boxes.length > 0)) ||
     (mode === 'chords' && (keys || !!voicing || chordView === 'arpeggio')) ||
     (mode === 'progressions' && parsed.bars.length > 0)
+  // ── Listen: play it yourself, each note lit and checked (issue #522) ──
+  const listenSteps: ListenStep[] | null = (() => {
+    if (mode !== 'scales' && mode !== 'chords') return null
+    const p = preview()
+    if (!p) return null
+    // A chord shape is one step: every tone, in any order (one string at a time is fine).
+    if (mode === 'chords' && (keys || chordView !== 'arpeggio'))
+      return [{ notes: p.steps.flatMap((x) => x.notes), ids: p.steps.flatMap((x) => x.ids) }]
+    return p.steps.map((x) => ({ notes: x.notes, ids: x.ids }))
+  })()
+  const listenKey = (listenSteps ?? [])
+    .map((x) => `${x.notes.join('.')}:${x.ids.join('.')}`)
+    .join('|')
+  const listen = useListen(listenSteps, listenKey)
+  const listening = listen.on && !!listenSteps
+  const checker = listening ? listen.check : null
+  const idPitch = (id: string) => {
+    const m = /^(\d+):(\d+)$/.exec(id)
+    return m ? open[Number(m[1])]! + Number(m[2]) : Number(id)
+  }
+  // What to play next: the current step's notes not heard yet.
+  const nextIds = checker?.current
+    ? checker.current.ids.filter((id) => checker.missing.includes(pc(idPitch(id))))
+    : []
+  const nextPositions = keys
+    ? []
+    : nextIds.flatMap((id) => {
+        const m = /^(\d+):(\d+)$/.exec(id)
+        return m ? [{ string: Number(m[1]), fret: Number(m[2]) }] : []
+      })
+  // The note just heard, where it sits: in its step, else anywhere it is marked.
+  const heardPositions = (() => {
+    const h = listening ? listen.heard : null
+    if (!h || keys) return []
+    const id =
+      h.stepIds.find((x) => pc(idPitch(x)) === pc(h.pitch)) ??
+      highlight.map(posId).find((x) => idPitch(x) === h.pitch)
+    const m = id ? /^(\d+):(\d+)$/.exec(id) : null
+    return m ? [{ string: Number(m[1]), fret: Number(m[2]) }] : []
+  })()
+  const heardKeys = listening && listen.heard && keys ? [listen.heard.pitch] : []
+  const listenButton = (mode === 'scales' || mode === 'chords') && (
+    <HardwareButton
+      size="small"
+      label={listening ? 'Stop listening' : 'Listen'}
+      active={listening}
+      tone="on"
+      disabled={!listenSteps}
+      title="Play it yourself on a MIDI keyboard or your guitar: each note lights up and is checked"
+      onClick={() => {
+        if (!listening) {
+          stop()
+          if (isMidiSupported() && useMidiStore.getState().permission !== 'granted')
+            void requestMidiAccess()
+        }
+        listen.toggle()
+      }}
+    />
+  )
+  const listenPanel = checker && (
+    <div className={styles.listen} role="status" aria-label="Listen mode">
+      {listen.sources.length === 0 ? (
+        <span className={styles.warn}>
+          Nothing to hear yet: connect a MIDI keyboard, or power on with your guitar&apos;s input
+          device.
+        </span>
+      ) : (
+        <span className={styles.dim}>
+          Hearing{' '}
+          {listen.sources.map((x) => (x === 'midi' ? 'MIDI keyboard' : 'guitar')).join(' + ')}
+        </span>
+      )}
+      {checker.done ? (
+        <>
+          <strong>{checker.misses === 0 ? 'Clean run!' : 'Done'}</strong>
+          <span>
+            {checker.steps.length} {checker.steps.length === 1 ? 'chord' : 'notes'} ·{' '}
+            {checker.misses} {checker.misses === 1 ? 'miss' : 'misses'} · {checker.accuracy}%
+            {checker.seconds !== null && ` · ${checker.seconds.toFixed(1)} s`}
+          </span>
+          <HardwareButton size="small" label="Again" onClick={listen.again} />
+        </>
+      ) : (
+        <>
+          {checker.steps.length > 1 && (
+            <span>
+              {checker.index + 1} / {checker.steps.length}
+            </span>
+          )}
+          <strong>Play {checker.missing.map((p) => ROOT_NAMES[p]).join(' ')}</strong>
+          {checker.misses > 0 && (
+            <span>
+              {checker.misses} {checker.misses === 1 ? 'miss' : 'misses'}
+            </span>
+          )}
+          {listen.heard?.event === 'miss' && (
+            <span className={styles.warn}>
+              {ROOT_NAMES[pc(listen.heard.pitch)]} isn&apos;t next
+            </span>
+          )}
+        </>
+      )}
+    </div>
+  )
+
   const playButton = (
     <HardwareButton
       size="small"
@@ -628,7 +737,7 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
                   setScaleId(e.target.value)
                   setPosition(0)
                 }}
-                aria-label="Scale"
+                label="Scale"
               >
                 {SCALES_BY_GROUP.map((g) => (
                   <optgroup key={g.id} label={g.label}>
@@ -649,7 +758,7 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
                   setVoicingKey('')
                   setInversion(0)
                 }}
-                aria-label="Chord quality"
+                label="Chord"
               >
                 {QUALITIES.map((q) => (
                   <option key={q.id} value={q.id}>
@@ -663,7 +772,7 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
                 <Select
                   value={sheetLayout}
                   onChange={(e) => setSheetLayout(e.target.value as 'family' | 'keys')}
-                  aria-label="Layout"
+                  label="Layout"
                 >
                   <option value="family">Whole family in one key</option>
                   <option value="keys">One chord or scale in all 12 keys</option>
@@ -671,7 +780,7 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
                 <Select
                   value={familyId}
                   onChange={(e) => setFamilyId(e.target.value)}
-                  aria-label="Family"
+                  label="Family"
                 >
                   {(['chords', 'scales'] as const).map((kind) => (
                     <optgroup key={kind} label={kind === 'chords' ? 'Chords' : 'Scales'}>
@@ -687,7 +796,7 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
                   <Select
                     value={member}
                     onChange={(e) => setSheetMember(e.target.value)}
-                    aria-label={family.kind === 'chords' ? 'Chord' : 'Scale'}
+                    label={family.kind === 'chords' ? 'Chord' : 'Scale'}
                   >
                     {family.members.map((m) => (
                       <option key={m} value={m}>
@@ -706,7 +815,7 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
                     const p = PROGRESSIONS.find((x) => x.id === e.target.value)
                     if (p) setChart(chartText(progressionChords(root, p).map((c) => c.name)))
                   }}
-                  aria-label="Load progression"
+                  label="Progression"
                 >
                   <option value="">Load progression…</option>
                   {PROGRESSIONS.map((p) => (
@@ -738,7 +847,7 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
                     setPosition(0)
                     setVoicingKey('')
                   }}
-                  aria-label="Instrument"
+                  label="Instrument"
                 >
                   {CHOICES.map((i) => (
                     <option key={i.id} value={i.id}>
@@ -755,7 +864,7 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
                         setPosition(0)
                         setVoicingKey('')
                       }}
-                      aria-label="Tuning"
+                      label="Tuning"
                     >
                       {tuningGroups.map((g) => (
                         <optgroup key={g.label} label={g.label}>
@@ -809,7 +918,7 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
                       setBackStyle(id)
                       setBackTempo(STYLES.find((x) => x.id === id)!.tempo)
                     }}
-                    aria-label="Style"
+                    label="Style"
                   >
                     {STYLES.map((x) => (
                       <option key={x.id} value={x.id}>
@@ -820,7 +929,7 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
                   <Select
                     value={comp}
                     onChange={(e) => setComp(e.target.value as CompInstrument)}
-                    aria-label="Chords instrument"
+                    label="Chords instrument"
                   >
                     {COMP_INSTRUMENTS.map((x) => (
                       <option key={x.id} value={x.id}>
@@ -845,7 +954,7 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
                   <Select
                     value={String(rhythm)}
                     onChange={(e) => setRhythm(Number(e.target.value) as Rhythm)}
-                    aria-label="Note length"
+                    label="Note length"
                   >
                     <option value="4">Quarter notes</option>
                     <option value="8">Eighth notes</option>
@@ -854,7 +963,7 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
                   <Select
                     value={direction}
                     onChange={(e) => setDirection(e.target.value as Direction)}
-                    aria-label="Direction"
+                    label="Direction"
                   >
                     <option value="up">Ascending</option>
                     <option value="down">Descending</option>
@@ -863,7 +972,7 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
                   <Select
                     value={pattern}
                     onChange={(e) => setPattern(e.target.value as Pattern)}
-                    aria-label="Pattern"
+                    label="Pattern"
                   >
                     {PATTERNS.map((p) => (
                       <option key={p.id} value={p.id}>
@@ -875,7 +984,7 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
                     <Select
                       value={String(octaves)}
                       onChange={(e) => setOctaves(Number(e.target.value))}
-                      aria-label="Octaves"
+                      label="Octaves"
                     >
                       <option value="1">One octave</option>
                       <option value="2">Two octaves</option>
@@ -889,7 +998,7 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
                     <Select
                       value={String(inversion)}
                       onChange={(e) => setInversion(Number(e.target.value))}
-                      aria-label="Inversion"
+                      label="Inversion"
                     >
                       {INVERSION_NAMES.slice(0, Math.min(4, chordIntervals.length)).map((n, i) => (
                         <option key={n} value={i}>
@@ -901,7 +1010,7 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
                   <Select
                     value={style}
                     onChange={(e) => setStyle(e.target.value as Strum)}
-                    aria-label="Playing style"
+                    label="Playing style"
                   >
                     <option value="strum">Strummed</option>
                     <option value="arpeggio">Arpeggiated</option>
@@ -940,7 +1049,7 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
                       status: (e.target.value || null) as LearnStatus | null,
                     })
                   }
-                  aria-label="Learning status of this exercise"
+                  label="Learning status"
                   title="Track how well you know this exercise (also filters the library)"
                 >
                   <option value="">Not tracked</option>
@@ -1043,6 +1152,7 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
           {(mode === 'scales' || mode === 'chords' || mode === 'progressions') && (
             <div className={styles.toolbar}>
               {playButton}
+              {listenButton}
               {mode === 'scales' && (
                 <HardwareButton
                   size="small"
@@ -1141,6 +1251,8 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
             </div>
           )}
 
+          {listenPanel}
+
           {(mode === 'scales' || mode === 'chords') && !keys && (
             <div className={styles.neckFrame}>
               <FretNeck
@@ -1148,8 +1260,8 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
                 capo={0}
                 frets={FRETS}
                 highlight={highlight}
-                playingNotes={litPositions}
-                cursorNotes={pickedPositions}
+                playingNotes={[...litPositions, ...heardPositions]}
+                cursorNotes={[...pickedPositions, ...nextPositions]}
                 cursorString={-1}
                 onFret={hearFret}
                 fit
@@ -1180,7 +1292,7 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
               tones={mode === 'scales' ? scaleText : chordText}
               pitches={mode === 'chords' ? new Set(keyVoicing) : undefined}
               rootPc={rootNumber}
-              active={new Set([...litKeys, ...pickedPitches])}
+              active={new Set([...litKeys, ...pickedPitches, ...heardKeys])}
               onKey={hearKey}
               label={`${mode === 'scales' ? `${root} ${scale.label}` : chordLabel} on piano`}
             />

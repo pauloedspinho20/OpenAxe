@@ -150,9 +150,7 @@ test('THEORY & TABS: generates a scale in Theory and opens it in Tabs (issue #51
 
   // Back in Theory, the generated exercise can be tracked as learning.
   await nav.getByRole('button', { name: 'THEORY' }).click()
-  await expect(
-    page.getByRole('combobox', { name: 'Learning status of this exercise' }),
-  ).toBeVisible()
+  await expect(page.getByRole('combobox', { name: 'Learning status' })).toBeVisible()
 
   // Study a chord too, so Tabs remembers the chord as its last item; then a
   // click on the scale in the library must open the scale, not resume the chord.

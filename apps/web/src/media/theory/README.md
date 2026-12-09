@@ -25,6 +25,13 @@ picks the neck (guitar, bass) or keyboard (piano) for every mode.
   It follows the LEARN volume and, on the web, the output device picked in the
   audio settings. The desktop webview plays on the system default device,
   because the engine's device ids mean nothing to the webview.
+- `listen.ts` + `useListen.ts` + `useListenInput.ts`: **Listen** mode for
+  Scales and Chords. Play the run or chord yourself on a MIDI keyboard or the
+  guitar (the tuner's pitch detection on the input analyser the tabs' Listen
+  mode uses): each note lights on the neck or keys, the next one is marked,
+  wrong notes count as misses, and a finished run shows accuracy and time.
+  Notes match by pitch class, since detection often lands an octave off. It
+  checks at your own pace; scoring against the beat stays in TABS.
 - `useStored.ts`: settings that survive leaving THEORY (one `openaxe:theory`
   localStorage record; stale values fall back to the defaults).
 - `PianoKeys.tsx`: the clickable keyboard.

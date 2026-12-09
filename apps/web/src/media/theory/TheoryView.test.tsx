@@ -32,7 +32,7 @@ describe('TheoryView progressions mode (issue #519)', () => {
 
   it('loads a progression into the chart', () => {
     openBacking()
-    fireEvent.click(screen.getByRole('combobox', { name: 'Load progression' }))
+    fireEvent.click(screen.getByRole('combobox', { name: 'Progression' }))
     fireEvent.click(screen.getAllByRole('option')[1]!)
     expect(screen.getByRole('list', { name: 'Bars' }).children.length).toBeGreaterThan(0)
   })
