@@ -7,10 +7,10 @@ namespace openaxe::dsp {
 // Cloud reverb: Ghost Note Audio's Cloud Seed 2 algorithm (CloudSeedCore, MIT -
 // adapted copy in third_party/cloudseed, see its README.md). A long, lush,
 // modulated algorithmic reverb built from a pre-delay, a cascade of seeded,
-// modulated allpasses (the early diffusion), and eight parallel recirculating
-// delay lines, each with its own modulated delay, allpass diffuser and damping
-// lowpass in the loop. Where Hall/Room/Plate aim at real spaces, Cloud aims at
-// ambient washes: decays up to 10 s that stay smooth instead of metallic.
+// modulated allpasses (the early diffusion), and 1-12 (default 8) parallel
+// recirculating delay lines, each with its own modulated delay, allpass
+// diffuser, shelving EQ and damping lowpass in the loop. Where Hall/Room/Plate
+// aim at real spaces, Cloud aims at ambient washes: decays up to 60 s that stay smooth instead of metallic.
 //
 // Parameter surface mirrors the engine's ReverbControl abstraction where it can
 // (dry_level/decay/high_cut/width/predelay/spin/early_send), so the UI's
@@ -20,13 +20,17 @@ namespace openaxe::dsp {
 //   diffusion  - early and late allpass feedback (%); smears transients
 //   mod_depth  - line + diffuser modulation depth (ms); the chorused shimmer
 //   low_cut    - input high-pass (Hz); keeps low end out of the wash
+//   lines      - parallel late lines (1-12); fewer = sparser, grainier
+//   low_shelf_freq/low_shelf_gain, high_shelf_freq/high_shelf_gain
+//              - shelving cuts inside the feedback loop (0 dB = off), so the
+//                bass or treble dies away faster than the rest of the tail
 //
 // Stereo; the two channels run separately seeded tanks (that is what makes a
 // mono source wide) and `width` is mid/side scaling of the wet signal.
 //
 // Real-time safe after Reset(): Process/SetParam/Mute never allocate. Reset is
 // the only allocating method and sizes every delay buffer for the sample rate
-// (about 3.5 MB at 48 kHz).
+// (about 4 MB at 48 kHz).
 class CloudReverb {
  public:
   struct ParamInfo {

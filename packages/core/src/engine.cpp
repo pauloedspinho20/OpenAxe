@@ -2704,20 +2704,30 @@ void AudioEngine::SetReverbControl(BlockId id, ReverbControl control, float valu
   if (!state || state->kind != graph::BlockKind::kReverb) return;
   if (static_cast<int>(control) < 0 || static_cast<int>(control) >= kReverbControlCount) return;
 
-  float scaled = value;
-  if (control == ReverbControl::kRoomSize) {
-    const float t = std::clamp(value, 0.0f, kRoomSizeMax) / kRoomSizeMax;
-    scaled = kDecayMinSeconds + t * (kDecayMaxSeconds - kDecayMinSeconds);
-  } else if (control == ReverbControl::kDamping) {
-    const float t = std::clamp(value, 0.0f, 1.0f);
-    scaled = kHighCutMaxHz - t * (kHighCutMaxHz - kHighCutMinHz);
-  }
-
   const auto& slot = state->reverb_control_slots[static_cast<size_t>(control)];
   const int index = slot.index.load(std::memory_order_relaxed);
   if (index < 0) return;  // this algorithm doesn't expose the control
   const float min = slot.min.load(std::memory_order_relaxed);
   const float max = slot.max.load(std::memory_order_relaxed);
+
+  float scaled = value;
+  if (control == ReverbControl::kRoomSize) {
+    const float t = std::clamp(value, 0.0f, kRoomSizeMax) / kRoomSizeMax;
+    if (max > kDecayMaxSeconds) {
+      // An algorithm whose decay outruns the shared 10 s (Cloud: 60 s) gets
+      // the whole range, exponentially: linear over 0.1..60 s would spend
+      // five sixths of the knob above 10 s. Algorithms capped at 10 s keep
+      // the linear map, so their presets sound exactly as before.
+      const float lo = std::max(min, kDecayMinSeconds);
+      scaled = lo * std::pow(max / lo, t);
+    } else {
+      scaled = kDecayMinSeconds + t * (kDecayMaxSeconds - kDecayMinSeconds);
+    }
+  } else if (control == ReverbControl::kDamping) {
+    const float t = std::clamp(value, 0.0f, 1.0f);
+    scaled = kHighCutMaxHz - t * (kHighCutMaxHz - kHighCutMinHz);
+  }
+
   SetParam(id, index, std::clamp(scaled, min, max));
 }
 

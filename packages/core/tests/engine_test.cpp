@@ -115,6 +115,16 @@ void TestReverbDefaultsToHallThenSwitchesAlgorithm() {
   OPENAXE_EXPECT(engine.ParamCount(reverb) == openaxe::dsp::CloudReverb::ParamCount());
   const auto cloud_size = engine.ParamInfo(reverb, 7);
   OPENAXE_EXPECT(cloud_size.has_value() && cloud_size->symbol == std::string("size"));
+
+  // Cloud's decay runs to 60 s, so the shared Size knob maps onto it
+  // exponentially (0 -> 0.1 s, max -> 60 s, halfway -> sqrt(0.1 * 60)).
+  const auto cloud_decay = [&]() { return engine.GetParam(reverb, 1); };
+  engine.SetReverbControl(reverb, ReverbControl::kRoomSize, 0.0f);
+  OPENAXE_EXPECT(std::fabs(cloud_decay() - 0.1f) < 1e-3f);
+  engine.SetReverbControl(reverb, ReverbControl::kRoomSize, 0.97f);
+  OPENAXE_EXPECT(std::fabs(cloud_decay() - 60.0f) < 1e-2f);
+  engine.SetReverbControl(reverb, ReverbControl::kRoomSize, 0.485f);
+  OPENAXE_EXPECT(std::fabs(cloud_decay() - std::sqrt(0.1f * 60.0f)) < 1e-2f);
 }
 
 // Issue #392: every reverb algorithm must read back what was written -

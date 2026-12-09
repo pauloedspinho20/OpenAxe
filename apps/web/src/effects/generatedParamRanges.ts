@@ -205,7 +205,7 @@ export const PARAM_RANGES = Object.freeze({
     }),
     cloud: Object.freeze({
       dry_level: { min: 0, max: 100 },
-      decay: { min: 0.1, max: 10 },
+      decay: { min: 0.1, max: 60 },
       high_cut: { min: 1000, max: 16000 },
       width: { min: 50, max: 150 },
       predelay: { min: 0, max: 500 },
@@ -215,6 +215,11 @@ export const PARAM_RANGES = Object.freeze({
       diffusion: { min: 0, max: 100 },
       mod_depth: { min: 0, max: 2.5 },
       low_cut: { min: 20, max: 1000 },
+      lines: { min: 1, max: 12 },
+      low_shelf_freq: { min: 20, max: 1000 },
+      low_shelf_gain: { min: -20, max: 0 },
+      high_shelf_freq: { min: 400, max: 16000 },
+      high_shelf_gain: { min: -20, max: 0 },
     }),
   }),
   cab: Object.freeze({

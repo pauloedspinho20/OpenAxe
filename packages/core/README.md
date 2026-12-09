@@ -33,8 +33,9 @@ APIs (web via Emscripten/WASM, desktop, VST3/CLAP/AU/AAX, iOS, Android).
     discrete early-reflection cluster). Stereo. The file/class names keep
     their `dragonfly_*` spelling for param-schema/preset stability, but no
     Dragonfly/DPF/freeverb3 code remains — the Pro link set contains no
-    GPL/LGPL translation unit. A sixth algorithm, `CloudReverb` (11 params:
-    the ReverbControl set plus size/diffusion/mod_depth/low_cut), is Ghost
+    GPL/LGPL translation unit. A sixth algorithm, `CloudReverb` (16 params:
+    the ReverbControl set plus size/diffusion/mod_depth/low_cut/lines and two
+    in-loop tail shelves; decay to 60 s), is Ghost
     Note Audio's Cloud Seed 2 algorithm (MIT), adapted in
     `third_party/cloudseed` so its buffers are sized at `Reset()` and no
     setter allocates.

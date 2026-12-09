@@ -103,6 +103,11 @@ const RAW_DESCRIPTIONS: Readonly<Record<string, string>> = {
   // Cloud (ReverbAlgorithm::kCloud, adapted Cloud Seed 2).
   diffusion: 'Allpass diffusion, early and in the tail. Higher = smoother, smeared attacks.',
   mod_depth: 'Modulation depth of the tail. Higher = more chorused, shimmering wash.',
+  lines: 'Parallel delay lines in the tail. Fewer = sparser and grainier, more = denser.',
+  low_shelf_freq: 'Corner of the tail low shelf.',
+  low_shelf_gain: 'Low shelf cut inside the tail. Lower = bass dies away faster. 0 dB = off.',
+  high_shelf_freq: 'Corner of the tail high shelf.',
+  high_shelf_gain: 'High shelf cut inside the tail. Lower = treble dies away faster. 0 dB = off.',
 }
 
 /**

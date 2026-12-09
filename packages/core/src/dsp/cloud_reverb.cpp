@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 
 #include "cloudseed.h"
@@ -12,7 +13,8 @@ namespace {
 
 // Param indices, in the order generated from param_schema.json. The first
 // seven symbols match the engine's ReverbControl abstraction (see
-// ReverbControlSymbols in engine.cpp); the last four are Cloud-specific.
+// ReverbControlSymbols in engine.cpp); the rest are Cloud-specific. New params
+// are appended, never inserted, so automation slots keep their meaning.
 constexpr int kDryLevelParam = 0;
 constexpr int kDecayParam = 1;
 constexpr int kHighCutParam = 2;
@@ -24,7 +26,12 @@ constexpr int kSizeParam = 7;
 constexpr int kDiffusionParam = 8;
 constexpr int kModDepthParam = 9;
 constexpr int kLowCutParam = 10;
-constexpr int kParamCount = 11;
+constexpr int kLinesParam = 11;
+constexpr int kLowShelfFreqParam = 12;
+constexpr int kLowShelfGainParam = 13;
+constexpr int kHighShelfFreqParam = 14;
+constexpr int kHighShelfGainParam = 15;
+constexpr int kParamCount = 16;
 
 const CloudReverb::ParamInfo kParamInfo[kParamCount] = {
 #include "generated/cloud_reverb_params.inc"
@@ -43,11 +50,16 @@ constexpr std::array<float, kParamCount> kDefaults = {
     85.0f,    // diffusion %
     0.6f,     // mod_depth ms
     60.0f,    // low_cut Hz
+    8.0f,     // lines
+    200.0f,   // low_shelf_freq Hz
+    0.0f,     // low_shelf_gain dB (0 = off)
+    4000.0f,  // high_shelf_freq Hz
+    0.0f,     // high_shelf_gain dB (0 = off)
 };
 
 // Fixed voicing, taken from Cloud Seed 2's "Dark Plate" factory program where
 // the knob surface above does not cover it.
-constexpr int kLineCount = 8;
+constexpr int kMaxLines = cloudseed::ReverbChannel::kMaxLines;  // storage for `lines` at max
 constexpr int kEarlyStages = 4;
 constexpr float kEarlyDelayMs = 37.6f;
 constexpr float kEarlyModMs = 0.36f;
@@ -90,13 +102,15 @@ struct CloudReverb::Impl {
   bool lines_dirty = true;
   bool diffusion_dirty = true;
   bool filters_dirty = true;
+  bool line_count_dirty = true;
+  bool tail_eq_dirty = true;
 
   float P(int index) const { return params[static_cast<size_t>(index)]; }
 
   void Prepare(float sample_rate) {
     sr = sample_rate;
     cloudseed::ReverbChannel::Limits limits;
-    limits.line_count = kLineCount;
+    limits.line_count = kMaxLines;
     limits.max_predelay_ms = kParamInfo[kPredelayParam].max_value;
     limits.max_line_size_ms = kParamInfo[kSizeParam].max_value;
     limits.max_line_mod_ms = kParamInfo[kModDepthParam].max_value;
@@ -110,10 +124,8 @@ struct CloudReverb::Impl {
       auto& c = channels[ch];
       c.SetSeeds(kDelaySeed, kDiffusionSeed, kPostDiffusionSeed, kCrossSeed);
       c.Prepare(sample_rate, limits, ch == 1);
-      // After Prepare: the count is clamped to the lines that have storage.
-      c.SetLineCount(kLineCount);
     }
-    lines_dirty = diffusion_dirty = filters_dirty = true;
+    lines_dirty = diffusion_dirty = filters_dirty = line_count_dirty = tail_eq_dirty = true;
     Apply();
   }
 
@@ -136,6 +148,19 @@ struct CloudReverb::Impl {
                    spin * kLateModRateRatio);
       }
       lines_dirty = false;
+    }
+    if (line_count_dirty) {
+      // The knob is continuous (automation, MIDI); the line count is not.
+      const int lines = static_cast<int>(std::lround(P(kLinesParam)));
+      for (auto& c : channels) c.SetLineCount(lines);
+      line_count_dirty = false;
+    }
+    if (tail_eq_dirty) {
+      for (auto& c : channels) {
+        c.SetTailEq(P(kLowShelfFreqParam), P(kLowShelfGainParam), P(kHighShelfFreqParam),
+                    P(kHighShelfGainParam));
+      }
+      tail_eq_dirty = false;
     }
     if (filters_dirty) {
       for (auto& c : channels) {
@@ -232,6 +257,11 @@ void CloudReverb::SetParam(int index, float value) {
     case kHighCutParam:
     case kPredelayParam:
     case kLowCutParam: impl_->filters_dirty = true; break;
+    case kLinesParam: impl_->line_count_dirty = true; break;
+    case kLowShelfFreqParam:
+    case kLowShelfGainParam:
+    case kHighShelfFreqParam:
+    case kHighShelfGainParam: impl_->tail_eq_dirty = true; break;
     default: break;  // dry/width/early are read directly by Process()
   }
 }

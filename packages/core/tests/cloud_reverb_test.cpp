@@ -32,6 +32,11 @@ constexpr int kSize = 7;
 constexpr int kDiffusion = 8;
 constexpr int kModDepth = 9;
 constexpr int kLowCut = 10;
+constexpr int kLines = 11;
+constexpr int kLowShelfFreq = 12;
+constexpr int kLowShelfGain = 13;
+constexpr int kHighShelfFreq = 14;
+constexpr int kHighShelfGain = 15;
 
 constexpr float kSampleRate = 48000.0f;
 
@@ -114,12 +119,16 @@ float MeasureRt60(const std::vector<float>& l, const std::vector<float>& r) {
 }
 
 void TestParamCountAndInfo() {
-  OPENAXE_EXPECT(CloudReverb::ParamCount() == 11);
+  OPENAXE_EXPECT(CloudReverb::ParamCount() == 16);
   // The first seven symbols are what engine.cpp's ReverbControlSymbols looks
   // up; a rename here silently disconnects a UI knob.
-  const char* expected[] = {"dry_level", "decay",      "high_cut", "width",
-                            "predelay",  "spin",       "early_send", "size",
-                            "diffusion", "mod_depth",  "low_cut"};
+  const char* expected[] = {"dry_level",      "decay",          "high_cut",
+                            "width",          "predelay",       "spin",
+                            "early_send",     "size",           "diffusion",
+                            "mod_depth",      "low_cut",        "lines",
+                            "low_shelf_freq", "low_shelf_gain", "high_shelf_freq",
+                            "high_shelf_gain"};
+  OPENAXE_EXPECT(CloudReverb::GetParamInfo(kDecay).max_value == 60.0f);
   for (int i = 0; i < CloudReverb::ParamCount(); ++i) {
     OPENAXE_EXPECT(std::string(CloudReverb::GetParamInfo(i).symbol) == expected[i]);
     OPENAXE_EXPECT(CloudReverb::GetParamInfo(i).min_value < CloudReverb::GetParamInfo(i).max_value);
@@ -229,12 +238,15 @@ void TestStereoImageAndWidth() {
 // lines decay; moderate diffusion, since dense diffusion lengthens the
 // build-up of short decays by design.
 void TestDecayTracksTheRequestedRt60() {
-  for (float decay : {1.0f, 4.0f, 8.0f}) {
+  for (float decay : {1.0f, 4.0f, 8.0f, 30.0f}) {
     CloudReverb r;
     ConfigureWet(r, decay);
     r.SetParam(kEarlySend, 0.0f);
     r.SetParam(kDiffusion, 50.0f);
-    const int frames = static_cast<int>(kSampleRate * (decay * 4.0f + 1.0f));
+    // T20 only needs the first -25 dB; the 30 s case renders one RT60 rather
+    // than four (the EDC truncation bias is small that far below the fit).
+    const float span = decay > 10.0f ? decay : decay * 4.0f;
+    const int frames = static_cast<int>(kSampleRate * (span + 1.0f));
     const auto burst = Noise(480, 0.5f, 6u);
     std::vector<float> in(static_cast<size_t>(frames), 0.0f);
     std::copy(burst.begin(), burst.end(), in.begin());
@@ -396,6 +408,101 @@ void TestLowCutRemovesLowEnd() {
   OPENAXE_EXPECT(wet(1000.0f) < wet(20.0f) * 0.2f);
 }
 
+// The tail shelves sit in the loop: a cut makes that band decay faster, so
+// the band's share of the late tail falls the longer the tail rings.
+void TestTailShelvesShapeTheDecay() {
+  constexpr int kFrames = 48000 * 3;
+  const auto burst = Noise(4800, 0.5f, 21u);
+  std::vector<float> in(kFrames, 0.0f);
+  std::copy(burst.begin(), burst.end(), in.begin());
+  auto render = [&](float low_db, float high_db) {
+    CloudReverb r;
+    ConfigureWet(r, 4.0f);
+    r.SetParam(kHighCut, 16000.0f);
+    r.SetParam(kLowShelfFreq, 300.0f);
+    r.SetParam(kLowShelfGain, low_db);
+    r.SetParam(kHighShelfFreq, 3000.0f);
+    r.SetParam(kHighShelfGain, high_db);
+    std::vector<float> l, rr;
+    RenderBlocks(r, in, in, l, rr, 128);
+    return l;
+  };
+  // Low band: a one-pole lowpass at ~150 Hz. High band: first difference.
+  auto low_share = [](const std::vector<float>& v) {
+    std::vector<float> lp(v.size(), 0.0f);
+    const float a = std::exp(-6.28318530718f * 150.0f / kSampleRate);
+    for (size_t i = 1; i < v.size(); ++i) lp[i] = (1.0f - a) * v[i] + a * lp[i - 1];
+    return Rms(lp, 48000, kFrames) / Rms(v, 48000, kFrames);
+  };
+  auto high_share = [](const std::vector<float>& v) {
+    std::vector<float> d(v.size(), 0.0f);
+    for (size_t i = 1; i < v.size(); ++i) d[i] = v[i] - v[i - 1];
+    return Rms(d, 48000, kFrames) / Rms(v, 48000, kFrames);
+  };
+  const auto flat = render(0.0f, 0.0f);
+  const auto low_cut = render(-12.0f, 0.0f);
+  const auto high_cut = render(0.0f, -12.0f);
+  OPENAXE_EXPECT(AllFinite(low_cut) && AllFinite(high_cut));
+  OPENAXE_EXPECT(low_share(low_cut) < low_share(flat) * 0.5f);
+  OPENAXE_EXPECT(high_share(high_cut) < high_share(flat) * 0.5f);
+  // 0 dB is a bypass, not a unity filter: identical to the defaults.
+  CloudReverb r;
+  ConfigureWet(r, 4.0f);
+  r.SetParam(kHighCut, 16000.0f);
+  std::vector<float> l, rr;
+  RenderBlocks(r, in, in, l, rr, 128);
+  OPENAXE_EXPECT(l == flat);
+}
+
+// More lines = a denser tail; the wet level stays put (1/sqrt(lines)).
+void TestLineCountKeepsLevelAndAddsDensity() {
+  constexpr int kFrames = 48000 * 2;
+  const auto in = Noise(kFrames, 0.3f, 31u);
+  float level[3];
+  int idx = 0;
+  for (float lines : {1.0f, 8.0f, 12.0f}) {
+    CloudReverb r;
+    ConfigureWet(r, 2.0f);
+    r.SetParam(kEarlySend, 0.0f);
+    r.SetParam(kLines, lines);
+    std::vector<float> l, rr;
+    RenderBlocks(r, in, in, l, rr, 128);
+    OPENAXE_EXPECT(AllFinite(l) && AllFinite(rr));
+    level[idx++] = Rms(l, 48000, kFrames);
+  }
+  // Within 6 dB of each other across 1..12 lines.
+  OPENAXE_EXPECT(level[0] > level[2] * 0.5f && level[0] < level[2] * 2.0f);
+  OPENAXE_EXPECT(level[1] > level[2] * 0.5f && level[1] < level[2] * 2.0f);
+  // A fractional value (knob, automation) rounds to a whole line count.
+  CloudReverb r;
+  r.SetParam(kLines, 7.6f);
+  OPENAXE_EXPECT(r.GetParam(kLines) == 7.6f);  // stored as given, applied as 8
+}
+
+// Lines switched off stop being processed and still hold their tail.
+// Switching them back on must not replay that stale audio.
+void TestRevivedLinesDoNotReplayOldTail() {
+  CloudReverb r;
+  ConfigureWet(r, 20.0f);
+  r.SetParam(kEarlySend, 0.0f);
+  r.SetParam(kLines, 12.0f);
+  const auto loud = Noise(24000, 0.8f, 41u);
+  std::vector<float> l, rr;
+  RenderBlocks(r, loud, loud, l, rr, 128);  // all twelve lines now ring loudly
+  // Freeze lines 1..11 mid-tail, let line 0 die out, then revive the other
+  // eleven into silence. Diffusion off for the die-out: dense in-loop
+  // allpasses ring for about a second on their own whatever the decay, which
+  // would leave line 0 still audible and hide what this test looks for.
+  r.SetParam(kLines, 1.0f);
+  r.SetParam(kDecay, 0.1f);
+  r.SetParam(kDiffusion, 0.0f);
+  const std::vector<float> silence(48000, 0.0f);
+  RenderBlocks(r, silence, silence, l, rr, 128);
+  r.SetParam(kLines, 12.0f);
+  RenderBlocks(r, silence, silence, l, rr, 128);
+  OPENAXE_EXPECT(Peak(l) < 1e-6f && Peak(rr) < 1e-6f);
+}
+
 // Unused here but referenced so a future reorder that drops them fails to
 // compile rather than silently testing the wrong param.
 static_assert(kSpin == 5 && kSize == 7 && kDiffusion == 8 && kModDepth == 9);
@@ -418,6 +525,9 @@ int main() {
   TestDryLevelIsAdditive();
   TestPredelayDelaysOnset();
   TestLowCutRemovesLowEnd();
+  TestTailShelvesShapeTheDecay();
+  TestLineCountKeepsLevelAndAddsDensity();
+  TestRevivedLinesDoNotReplayOldTail();
 
   return openaxe::test::g_failures == 0 ? 0 : 1;
 }

@@ -156,6 +156,89 @@ class Hp1 {
   float lp_out_ = 0.0f;
 };
 
+// Low/high shelf biquad (upstream Biquad, LowShelf/HighShelf types only;
+// coefficients from https://www.earlevel.com/main/2011/01/02/biquad-formulas/
+// with upstream's boost/cut branch swap kept as is).
+class ShelfBiquad {
+ public:
+  enum class Type { kLowShelf, kHighShelf };
+
+  explicit ShelfBiquad(Type type = Type::kLowShelf) : type_(type) {}
+
+  void SetSamplerate(float fs) {
+    fs_ = fs;
+    Update();
+  }
+  void Set(float frequency_hz, float gain_db) {
+    frequency_ = frequency_hz;
+    gain_db_ = std::clamp(gain_db, -60.0f, 60.0f);
+    Update();
+  }
+  void ClearBuffers() { x1_ = x2_ = y1_ = y2_ = 0.0f; }
+
+  void Process(const float* input, float* output, int len) {
+    for (int i = 0; i < len; ++i) {
+      const float x = input[i];
+      const float y = b0_ * x + b1_ * x1_ + b2_ * x2_ - a1_ * y1_ - a2_ * y2_;
+      x2_ = x1_;
+      x1_ = x;
+      y2_ = y1_;
+      y1_ = y;
+      output[i] = y;
+    }
+  }
+
+ private:
+  void Update() {
+    const float fc = std::min(frequency_, fs_ * 0.49f);
+    const float v = std::pow(10.0f, std::fabs(gain_db_) / 20.0f);
+    const float k = std::tan(static_cast<float>(kPi) * fc / fs_);
+    const float s2 = std::sqrt(2.0f);
+    const float s2v = std::sqrt(2.0f * v);
+    float norm = 1.0f;
+    if (type_ == Type::kLowShelf) {
+      if (gain_db_ >= 0.0f) {
+        norm = 1.0f / (1.0f + s2 * k + k * k);
+        b0_ = (1.0f + s2v * k + v * k * k) * norm;
+        b1_ = 2.0f * (v * k * k - 1.0f) * norm;
+        b2_ = (1.0f - s2v * k + v * k * k) * norm;
+        a1_ = 2.0f * (k * k - 1.0f) * norm;
+        a2_ = (1.0f - s2 * k + k * k) * norm;
+      } else {
+        norm = 1.0f / (1.0f + s2v * k + v * k * k);
+        b0_ = (1.0f + s2 * k + k * k) * norm;
+        b1_ = 2.0f * (k * k - 1.0f) * norm;
+        b2_ = (1.0f - s2 * k + k * k) * norm;
+        a1_ = 2.0f * (v * k * k - 1.0f) * norm;
+        a2_ = (1.0f - s2v * k + v * k * k) * norm;
+      }
+    } else {
+      if (gain_db_ >= 0.0f) {
+        norm = 1.0f / (1.0f + s2 * k + k * k);
+        b0_ = (v + s2v * k + k * k) * norm;
+        b1_ = 2.0f * (k * k - v) * norm;
+        b2_ = (v - s2v * k + k * k) * norm;
+        a1_ = 2.0f * (k * k - 1.0f) * norm;
+        a2_ = (1.0f - s2 * k + k * k) * norm;
+      } else {
+        norm = 1.0f / (v + s2v * k + k * k);
+        b0_ = (1.0f + s2 * k + k * k) * norm;
+        b1_ = 2.0f * (k * k - 1.0f) * norm;
+        b2_ = (1.0f - s2 * k + k * k) * norm;
+        a1_ = 2.0f * (k * k - v) * norm;
+        a2_ = (v - s2v * k + k * k) * norm;
+      }
+    }
+  }
+
+  Type type_;
+  float fs_ = 48000.0f;
+  float frequency_ = 1000.0f;
+  float gain_db_ = 0.0f;
+  float b0_ = 1.0f, b1_ = 0.0f, b2_ = 0.0f, a1_ = 0.0f, a2_ = 0.0f;
+  float x1_ = 0.0f, x2_ = 0.0f, y1_ = 0.0f, y2_ = 0.0f;
+};
+
 // Sinusoidally modulated, linearly interpolated delay (upstream
 // ModulatedDelay). The modulation is recomputed every kModUpdateRate samples.
 class ModulatedDelay {
@@ -474,11 +557,13 @@ class FeedbackFifo {
 };
 
 // One recirculating late-reverb line: modulated delay -> optional diffuser ->
-// optional lowpass, fed back on itself (upstream DelayLine, minus the
-// low/high shelf biquads OpenAxe does not expose).
+// optional low shelf -> optional high shelf -> optional lowpass, fed back on
+// itself (upstream DelayLine).
 class DelayLine {
  public:
   bool DiffuserEnabled = true;
+  bool LowShelfEnabled = false;
+  bool HighShelfEnabled = false;
   bool CutoffEnabled = true;
   bool TapPostDiffuser = true;
 
@@ -492,7 +577,20 @@ class DelayLine {
     diffuser_.Allocate(diffuser_stages, max_diffuser_delay_samples, max_diffuser_mod_samples,
                        phase_seed * 7919ull + 13ull);
     low_pass_.SetSamplerate(fs);
+    low_shelf_.SetSamplerate(fs);
+    high_shelf_.SetSamplerate(fs);
     feedback_fifo_.Reset();
+  }
+
+  void SetLowShelf(float frequency_hz, float gain_db) { low_shelf_.Set(frequency_hz, gain_db); }
+  void SetHighShelf(float frequency_hz, float gain_db) { high_shelf_.Set(frequency_hz, gain_db); }
+  // A shelf switched back on restarts from silence, not from the filter state
+  // it held when it was switched off.
+  void SetShelvesEnabled(bool low_on, bool high_on) {
+    if (low_on && !LowShelfEnabled) low_shelf_.ClearBuffers();
+    if (high_on && !HighShelfEnabled) high_shelf_.ClearBuffers();
+    LowShelfEnabled = low_on;
+    HighShelfEnabled = high_on;
   }
 
   void SetDiffuserSeed(int seed, float cross_seed) {
@@ -522,6 +620,8 @@ class DelayLine {
     delay_.Process(temp, temp, len);
     if (!TapPostDiffuser) std::copy(temp, temp + len, output);
     if (DiffuserEnabled) diffuser_.Process(temp, temp, len);
+    if (LowShelfEnabled) low_shelf_.Process(temp, temp, len);
+    if (HighShelfEnabled) high_shelf_.Process(temp, temp, len);
     if (CutoffEnabled) low_pass_.Process(temp, temp, len);
     feedback_fifo_.Push(temp, len);
     if (TapPostDiffuser) std::copy(temp, temp + len, output);
@@ -531,12 +631,16 @@ class DelayLine {
     delay_.ClearBuffers();
     diffuser_.ClearBuffers();
     low_pass_.ClearBuffers();
+    low_shelf_.ClearBuffers();
+    high_shelf_.ClearBuffers();
     feedback_fifo_.Reset();
   }
 
  private:
   ModulatedDelay delay_;
   AllpassDiffuser diffuser_;
+  ShelfBiquad low_shelf_{ShelfBiquad::Type::kLowShelf};
+  ShelfBiquad high_shelf_{ShelfBiquad::Type::kHighShelf};
   Lp1 low_pass_;
   FeedbackFifo feedback_fifo_;
   float feedback_ = 0.0f;
@@ -554,7 +658,7 @@ class ReverbChannel {
   static constexpr int kMaxLines = 12;
 
   struct Limits {
-    int line_count = 8;              // lines that get storage (<= kMaxLines)
+    int line_count = kMaxLines;      // lines that get storage (<= kMaxLines)
     float max_predelay_ms = 500.0f;  // pre-delay line capacity
     float max_line_size_ms = 500.0f;
     float max_line_mod_ms = 2.5f;
@@ -614,7 +718,27 @@ class ReverbChannel {
     }
     UpdateLines();  // the loop time includes the diffuser's delay
   }
-  void SetLineCount(int count) { line_count_ = std::clamp(count, 1, line_count_alloc_); }
+  // Lines switched back on are cleared first: they stopped being processed
+  // when the count dropped, so they still hold that old tail. RT-safe (no
+  // allocation), but zeroes each revived line's buffers.
+  void SetLineCount(int count) {
+    const int next = std::clamp(count, 1, line_count_alloc_);
+    for (int i = line_count_; i < next; ++i) lines_[static_cast<size_t>(i)].ClearBuffers();
+    line_count_ = next;
+  }
+  // In-loop tail EQ (upstream EqLowShelf/EqHighShelf). Gains are cuts
+  // (<= 0 dB), which also keeps the loop gain below unity; a shelf at 0 dB is
+  // bypassed rather than run as a unity filter.
+  void SetTailEq(float low_hz, float low_db, float high_hz, float high_db) {
+    const bool low_on = low_db < -0.01f;
+    const bool high_on = high_db < -0.01f;
+    for (int i = 0; i < kMaxLines; ++i) {
+      auto& line = lines_[static_cast<size_t>(i)];
+      line.SetLowShelf(low_hz, low_db);
+      line.SetHighShelf(high_hz, high_db);
+      line.SetShelvesEnabled(low_on, high_on);
+    }
+  }
   void SetLines(float size_ms, float decay_s, float mod_ms, float mod_hz, float late_mod_ms,
                 float late_mod_hz) {
     line_size_ms_ = size_ms;

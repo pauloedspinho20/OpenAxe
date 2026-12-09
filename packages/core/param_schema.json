@@ -1830,7 +1830,7 @@
         },
         "cloud": {
           "cppFile": "cloud_reverb.cpp",
-          "comment": "Cloud Seed 2 (CloudSeedCore, MIT - adapted copy in third_party/cloudseed, src/dsp/cloud_reverb.cpp). The first seven symbols back the ReverbControl abstraction; size/diffusion/mod_depth/low_cut are Cloud-specific raw symbols. Structural params (size, decay, modulation, diffusion, filters) snap: the wrapper recomputes its line table once per block, and a ramp would only re-trigger that every block. The pure gains (dry_level, width, early_send) carry engine-side exponential smoothing.",
+          "comment": "Cloud Seed 2 (CloudSeedCore, MIT - adapted copy in third_party/cloudseed, src/dsp/cloud_reverb.cpp). The first seven symbols back the ReverbControl abstraction; size/diffusion/mod_depth/low_cut/lines and the two tail shelves are Cloud-specific raw symbols, appended in that order (never insert: automation slots are positional). decay runs to 60 s; the engine maps the shared Size knob onto it exponentially (see SetReverbControl). Structural params (size, decay, modulation, diffusion, line count, filters, shelves) snap: the wrapper recomputes its line table once per block, and a ramp would only re-trigger that every block. The pure gains (dry_level, width, early_send) carry engine-side exponential smoothing.",
           "params": [
             {
               "symbol": "dry_level",
@@ -1847,7 +1847,7 @@
               "symbol": "decay",
               "label": "Decay",
               "min": 0.1,
-              "max": 10,
+              "max": 60,
               "unit": "s",
               "smoothing": {
                 "mode": "none",
@@ -1948,6 +1948,61 @@
               "min": 20,
               "max": 1000,
               "unit": "Hz",
+              "smoothing": {
+                "mode": "none",
+                "timeConstant": 0
+              }
+            },
+            {
+              "symbol": "lines",
+              "label": "Lines",
+              "min": 1,
+              "max": 12,
+              "unit": "",
+              "smoothing": {
+                "mode": "none",
+                "timeConstant": 0
+              }
+            },
+            {
+              "symbol": "low_shelf_freq",
+              "label": "Low Shelf Freq",
+              "min": 20,
+              "max": 1000,
+              "unit": "Hz",
+              "smoothing": {
+                "mode": "none",
+                "timeConstant": 0
+              }
+            },
+            {
+              "symbol": "low_shelf_gain",
+              "label": "Low Shelf Gain",
+              "min": -20,
+              "max": 0,
+              "unit": "dB",
+              "smoothing": {
+                "mode": "none",
+                "timeConstant": 0
+              }
+            },
+            {
+              "symbol": "high_shelf_freq",
+              "label": "High Shelf Freq",
+              "min": 400,
+              "max": 16000,
+              "unit": "Hz",
+              "smoothing": {
+                "mode": "none",
+                "timeConstant": 0
+              }
+            },
+            {
+              "symbol": "high_shelf_gain",
+              "label": "High Shelf Gain",
+              "min": -20,
+              "max": 0,
+              "unit": "dB",
               "smoothing": {
                 "mode": "none",
                 "timeConstant": 0

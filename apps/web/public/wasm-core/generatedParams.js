@@ -200,6 +200,11 @@ export const REVERB_PARAMS = Object.freeze({
     diffusion: 8,
     mod_depth: 9,
     low_cut: 10,
+    lines: 11,
+    low_shelf_freq: 12,
+    low_shelf_gain: 13,
+    high_shelf_freq: 14,
+    high_shelf_gain: 15,
   }),
 })
 
