@@ -446,3 +446,45 @@
     height: 56px;
   }
 }
+
+/* Back-to-picks bar + active creator chip (#535). */
+.picksBar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+}
+
+.creatorChip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  height: 28px;
+  padding: 0 var(--sp-2) 0 var(--sp-3);
+  color: var(--ink-1);
+  background: var(--panel-raised);
+  border: 1px solid var(--seam-strong);
+  border-radius: var(--r-sm);
+}
+
+.creatorChipClear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  color: var(--ink-3);
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.creatorChipClear:hover {
+  color: var(--ink-1);
+}
+
+.creatorChipClear:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}

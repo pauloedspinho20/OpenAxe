@@ -1,0 +1,135 @@
+import { useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
+import { OutlineButton } from '@openaxe/ui'
+import { PICKS } from '../../tone3000/picks'
+import { loadCreatorShelf, loadPinnedShelf } from '../../tone3000/picksLoader'
+import type { Gear, Tone } from '../../tone3000/types'
+import styles from './PicksShelves.module.css'
+
+interface Props {
+  gear: Gear
+  /** Renders one tone as the dialog's regular result card (an `<li>`). */
+  renderCard: (tone: Tone) => ReactNode
+  /** Opens the creator's full list in the normal results view. */
+  onSeeAll: (username: string) => void
+  /** Runs a plain text query for a brand chip. */
+  onBrand: (brand: string) => void
+  /** Leaves the shelf view for the full, filterable catalog. */
+  onBrowseAll: () => void
+  /** A shelf request failed because the user hasn't connected Tone3000. */
+  onNeedsConnect: () => void
+}
+
+type ShelfState = Tone[] | 'loading' | 'failed'
+
+const NOT_AUTHENTICATED = 'Not authenticated'
+
+/**
+ * Editor-curated "Picked by OpenAxe" startup view for the catalog's ALL tab
+ * (issue #535). Titles, images and creators are fetched live and only kept in
+ * memory (see tone3000/picksLoader.ts) - the picks file holds IDs only.
+ */
+export function PicksShelves({
+  gear,
+  renderCard,
+  onSeeAll,
+  onBrand,
+  onBrowseAll,
+  onNeedsConnect,
+}: Props) {
+  const picks = PICKS[gear]
+  const [pinned, setPinned] = useState<ShelfState>('loading')
+  const [byCreator, setByCreator] = useState<Record<string, ShelfState>>({})
+
+  useEffect(() => {
+    let cancelled = false
+    const fail = (err: unknown) => {
+      if (cancelled) return false
+      if (err instanceof Error && err.message === NOT_AUTHENTICATED) onNeedsConnect()
+      return true
+    }
+    setPinned(picks.tones.length ? 'loading' : [])
+    setByCreator(Object.fromEntries(picks.creators.map((c) => [c.username, 'loading' as const])))
+    // The loader serializes requests, so firing them all is rate-limit safe.
+    if (picks.tones.length) {
+      loadPinnedShelf(gear).then(
+        (tones) => !cancelled && setPinned(tones),
+        (err) => fail(err) && setPinned('failed'),
+      )
+    }
+    for (const { username } of picks.creators) {
+      loadCreatorShelf(username, gear).then(
+        (tones) => !cancelled && setByCreator((s) => ({ ...s, [username]: tones })),
+        (err) => fail(err) && setByCreator((s) => ({ ...s, [username]: 'failed' })),
+      )
+    }
+    return () => {
+      cancelled = true
+    }
+    // onNeedsConnect is a stable setter wrapper in the parent.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gear])
+
+  const shelf = (
+    key: string,
+    title: string,
+    state: ShelfState,
+    onSeeAllClick?: () => void,
+  ): ReactNode => {
+    if (state === 'failed' || (Array.isArray(state) && state.length === 0)) return null
+    return (
+      <section key={key} className={styles.shelf} aria-label={title}>
+        <div className={styles.shelfHead}>
+          <h3 className={`label ${styles.shelfTitle}`}>{title}</h3>
+          {onSeeAllClick && Array.isArray(state) && (
+            <OutlineButton onClick={onSeeAllClick} aria-label={`See all tones from ${title}`}>
+              See all
+            </OutlineButton>
+          )}
+        </div>
+        {state === 'loading' ? (
+          <div className={styles.skeletonRow} aria-busy="true" aria-label={`Loading ${title}`}>
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className={styles.skeleton} />
+            ))}
+          </div>
+        ) : (
+          <ul className={styles.shelfRow}>{state.map((tone) => renderCard(tone))}</ul>
+        )}
+      </section>
+    )
+  }
+
+  return (
+    <div className={styles.picks} data-tour="t3k-picks">
+      <div className={styles.picksHead}>
+        <span className={`label ${styles.picksLabel}`}>
+          Picked by OpenAxe · popular starting points
+        </span>
+        <OutlineButton onClick={onBrowseAll}>Browse full catalog</OutlineButton>
+      </div>
+
+      {picks.brands.length > 0 && (
+        <div className={styles.chips} role="group" aria-label="Search by brand">
+          {picks.brands.map((brand) => (
+            <button
+              key={brand}
+              type="button"
+              className={styles.chip}
+              onClick={() => onBrand(brand)}
+            >
+              {brand}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {picks.tones.length > 0 && shelf('pinned', 'Pinned', pinned)}
+      {picks.creators.map((c) =>
+        shelf(c.username, c.username, byCreator[c.username] ?? 'loading', () =>
+          onSeeAll(c.username),
+        ),
+      )}
+    </div>
+  )
+}

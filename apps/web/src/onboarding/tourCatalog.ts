@@ -331,6 +331,16 @@ function buildTone3000Steps(): TourStepSpec[] {
       beforeEnter: (h) => h.ensureDialog('tone3000'),
     },
     {
+      element: T('t3k-picks'),
+      fallbackElement: T('t3k-filters'),
+      title: 'Picked by OpenAxe',
+      description:
+        'Popular creators and pinned captures for this block type to start from. Search or filter anytime, or use Browse full catalog.',
+      side: 'top',
+      waitForSelector: T('t3k-filters'),
+      beforeEnter: (h) => h.ensureDialog('tone3000'),
+    },
+    {
       element: T('t3k-search'),
       title: 'Search & Filter Gear',
       description:

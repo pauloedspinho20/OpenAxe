@@ -33,6 +33,7 @@ import {
   Select,
 } from '@openaxe/ui'
 import { startTour } from '../../onboarding/tourRunner'
+import { PicksShelves } from './PicksShelves'
 import styles from './Tone3000Browser.module.css'
 import { CloseIcon } from '../../../../../packages/ui/src/icons/GeneraIcons'
 
@@ -91,6 +92,10 @@ export function Tone3000Browser({ target, context }: Props) {
   const [tags, setTags] = useState<string[]>([])
   const [makesValue, setMakesValue] = useState('')
   const [tagsValue, setTagsValue] = useState('')
+  /** Lowercase catalog username set by a picks shelf's "See all" (#535). */
+  const [creatorFilter, setCreatorFilter] = useState('')
+  /** User chose "Browse full catalog" over the curated picks (#535). */
+  const [showAll, setShowAll] = useState(false)
   const [detailTone, setDetailTone] = useState<Tone | Tone3000ToneSnapshot | null>(null)
   const [quickDownloadingToneId, setQuickDownloadingToneId] = useState<number | null>(null)
   const [accountScope, setAccountScope] = useState<AccountImportScope>('all')
@@ -140,6 +145,24 @@ export function Tone3000Browser({ target, context }: Props) {
     setPage(1)
   }, [scope])
 
+  // Curated startup view (#535): ALL tab with no query and no filters. Any
+  // typed query or filter leaves it immediately, so nothing is ever blocked.
+  const isPicksView =
+    scope === 'browse' &&
+    !showAll &&
+    !search.query &&
+    !debouncedQuery &&
+    !search.format &&
+    search.sort === 'trending' &&
+    !makesValue &&
+    !tagsValue &&
+    !creatorFilter
+
+  // After connecting, let the shelves remount and fetch again.
+  useEffect(() => {
+    if (auth.status === 'connected') setNeedsConnect(false)
+  }, [auth.status])
+
   // The search itself, keyed on the settled filters. Re-runs after connect
   // (auth.status in deps) for the lazy-auth flow. Browse, Favorites, and
   // Created share this effect - all three are paginated Tone lists, just
@@ -148,6 +171,11 @@ export function Tone3000Browser({ target, context }: Props) {
   useEffect(() => {
     const activeGear = browser.target?.gear ?? browser.previewGear
     if (scope === 'library' || !browser.open || !activeGear) return
+    // The picks view loads its own shelves; skip the trending search entirely.
+    if (isPicksView) return
+    // A typed query is still inside its debounce window: wait for it to settle
+    // instead of firing a stale-query request first (#535 brand chips/typing).
+    if (search.query !== debouncedQuery) return
     let cancelled = false
     setLoading(true)
     setError(null)
@@ -174,6 +202,7 @@ export function Tone3000Browser({ target, context }: Props) {
               ...(search.format ? { format: search.format } : {}),
               ...(makesValue ? { makes: [makesValue] } : {}),
               ...(tagsValue ? { tags: [tagsValue] } : {}),
+              ...(creatorFilter ? { creators: [creatorFilter] } : {}),
             })
     request
       .then((res) => {
@@ -211,6 +240,9 @@ export function Tone3000Browser({ target, context }: Props) {
     search.sort,
     makesValue,
     tagsValue,
+    creatorFilter,
+    isPicksView,
+    search.query,
     auth.status,
   ])
 
@@ -319,6 +351,8 @@ export function Tone3000Browser({ target, context }: Props) {
     setFiltersOpen(false)
     setSearch(DEFAULT_SEARCH)
     setDebouncedQuery('')
+    setCreatorFilter('')
+    setShowAll(false)
     setTones([])
     setTotal(0)
     setPage(1)
@@ -355,8 +389,85 @@ export function Tone3000Browser({ target, context }: Props) {
     (search.format ? 1 : 0) +
     (search.sort !== 'trending' ? 1 : 0) +
     (makesValue ? 1 : 0) +
-    (tagsValue ? 1 : 0)
+    (tagsValue ? 1 : 0) +
+    (creatorFilter ? 1 : 0)
+  const backToPicks = () => {
+    setShowAll(false)
+    setCreatorFilter('')
+    setSearch(DEFAULT_SEARCH)
+    setDebouncedQuery('')
+    setMakesValue('')
+    setTagsValue('')
+    setPage(1)
+  }
   const showBrowseFilters = scope === 'browse' && (!isMobile || filtersOpen)
+
+  const renderToneCard = (tone: Tone, className: string) => {
+    const inLibrary = library.some((e) => e.sourceUrl === tone.url)
+    const hasCached = hasCachedForTone(tone)
+    const isDownloading = quickDownloadingToneId === tone.id
+    return (
+      <li key={tone.id} className={className}>
+        <button
+          type="button"
+          className={styles.cardHeader}
+          onClick={() => setDetailTone(tone)}
+          aria-label={`View details for ${tone.title}`}
+        >
+          {tone.images?.[0] ? (
+            <div className={styles.cardImageContainer}>
+              <img
+                src={tone.images[0]}
+                alt=""
+                className={styles.cardImage}
+                loading="lazy"
+                draggable={false}
+              />
+              {inLibrary && <span className={styles.inLibraryBadge}>LIBRARY</span>}
+            </div>
+          ) : (
+            <div className={styles.cardImageContainer}>
+              <div className={styles.cardImage} />
+              {inLibrary && <span className={styles.inLibraryBadge}>LIBRARY</span>}
+            </div>
+          )}
+          <span className={styles.cardInfo}>
+            <span className={styles.cardTitle}>{tone.title}</span>
+            <span className={`label ${styles.cardMeta}`}>
+              {tone.gear} · {tone.format.toUpperCase()} · {tone.downloads_count} DL
+            </span>
+            <span className={`label ${styles.cardCredit}`}>Captured by {tone.user.username}</span>
+          </span>
+        </button>
+        <div className={styles.cardActions}>
+          <OutlineButton
+            title="Model Details"
+            onClick={() => setDetailTone(tone)}
+            aria-label={`View details for ${tone.title}`}
+          >
+            <MixerIcon size={16} />
+          </OutlineButton>
+          <OutlineButton
+            disabled={isDownloading || (hasCached && isBrowseOnly)}
+            onClick={(e) => {
+              e.stopPropagation()
+              if (hasCached) void handleQuickLoadFirst(tone)
+              else void handleQuickDownloadAll(tone)
+            }}
+            title={
+              hasCached
+                ? isBrowseOnly
+                  ? 'Place an Amp or Cab block to load models'
+                  : 'Load first cached file into active block'
+                : 'Download all files'
+            }
+          >
+            {isDownloading ? '…' : hasCached ? 'LOAD' : '⬇ Download'}
+          </OutlineButton>
+        </div>
+      </li>
+    )
+  }
 
   return (
     <Dialog
@@ -514,7 +625,42 @@ export function Tone3000Browser({ target, context }: Props) {
             </div>
           )}
 
-          {loading ? (
+          {scope === 'browse' && !isPicksView && (
+            <div className={styles.picksBar}>
+              <OutlineButton onClick={backToPicks} title="Back to Picked by OpenAxe">
+                ← Picks
+              </OutlineButton>
+              {creatorFilter && (
+                <span className={`label ${styles.creatorChip}`}>
+                  Creator: {creatorFilter}
+                  <button
+                    type="button"
+                    className={styles.creatorChipClear}
+                    onClick={() => setCreatorFilter('')}
+                    aria-label={`Clear creator filter ${creatorFilter}`}
+                  >
+                    <CloseIcon size={12} />
+                  </button>
+                </span>
+              )}
+            </div>
+          )}
+
+          {isPicksView ? (
+            !needsConnect && (
+              <PicksShelves
+                gear={gear}
+                renderCard={(tone) => renderToneCard(tone, `${styles.card} ${styles.cardVertical}`)}
+                onSeeAll={(username) => {
+                  setCreatorFilter(username)
+                  setPage(1)
+                }}
+                onBrand={(brand) => setSearch((s) => ({ ...s, query: brand }))}
+                onBrowseAll={() => setShowAll(true)}
+                onNeedsConnect={() => setNeedsConnect(true)}
+              />
+            )
+          ) : loading ? (
             <div className={styles.loadingWrapper} aria-busy="true" aria-live="polite">
               <div className={styles.spinner} role="status" aria-label="Loading" />
             </div>
@@ -531,74 +677,7 @@ export function Tone3000Browser({ target, context }: Props) {
                       (scope !== 'favorites' && scope !== 'created') ||
                       matchesQuery(tone.title, search.query),
                   )
-                  .map((tone) => {
-                    const inLibrary = library.some((e) => e.sourceUrl === tone.url)
-                    const hasCached = hasCachedForTone(tone)
-                    const isDownloading = quickDownloadingToneId === tone.id
-                    return (
-                      <li key={tone.id} className={cardClass}>
-                        <button
-                          type="button"
-                          className={styles.cardHeader}
-                          onClick={() => setDetailTone(tone)}
-                          aria-label={`View details for ${tone.title}`}
-                        >
-                          {tone.images?.[0] ? (
-                            <div className={styles.cardImageContainer}>
-                              <img
-                                src={tone.images[0]}
-                                alt=""
-                                className={styles.cardImage}
-                                loading="lazy"
-                                draggable={false}
-                              />
-                              {inLibrary && <span className={styles.inLibraryBadge}>LIBRARY</span>}
-                            </div>
-                          ) : (
-                            <div className={styles.cardImageContainer}>
-                              <div className={styles.cardImage} />
-                              {inLibrary && <span className={styles.inLibraryBadge}>LIBRARY</span>}
-                            </div>
-                          )}
-                          <span className={styles.cardInfo}>
-                            <span className={styles.cardTitle}>{tone.title}</span>
-                            <span className={`label ${styles.cardMeta}`}>
-                              {tone.gear} · {tone.format.toUpperCase()} · {tone.downloads_count} DL
-                            </span>
-                            <span className={`label ${styles.cardCredit}`}>
-                              Captured by {tone.user.username}
-                            </span>
-                          </span>
-                        </button>
-                        <div className={styles.cardActions}>
-                          <OutlineButton
-                            title="Model Details"
-                            onClick={() => setDetailTone(tone)}
-                            aria-label={`View details for ${tone.title}`}
-                          >
-                            <MixerIcon size={16} />
-                          </OutlineButton>
-                          <OutlineButton
-                            disabled={isDownloading || (hasCached && isBrowseOnly)}
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              if (hasCached) void handleQuickLoadFirst(tone)
-                              else void handleQuickDownloadAll(tone)
-                            }}
-                            title={
-                              hasCached
-                                ? isBrowseOnly
-                                  ? 'Place an Amp or Cab block to load models'
-                                  : 'Load first cached file into active block'
-                                : 'Download all files'
-                            }
-                          >
-                            {isDownloading ? '…' : hasCached ? 'LOAD' : '⬇ Download'}
-                          </OutlineButton>
-                        </div>
-                      </li>
-                    )
-                  })}
+                  .map((tone) => renderToneCard(tone, cardClass))}
               </ul>
               <Pagination page={page} totalPages={totalPages} onPageChange={setPage} />
             </>
@@ -814,7 +893,7 @@ export function Tone3000Browser({ target, context }: Props) {
       <footer className={styles.footerWrapper}>
         <div className={styles.footer}>
           <span className={`label ${styles.footerText}`}>
-            Neural Amp Modeler Models &amp; IRs via{' '}
+            Neural Amp Modeler Models &amp; IRs · Powered by{' '}
             <a href="https://www.tone3000.com" target="_blank" rel="noreferrer">
               TONE3000
             </a>

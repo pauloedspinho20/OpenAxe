@@ -1,0 +1,90 @@
+.picks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+
+.picksHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+}
+
+.picksLabel {
+  color: var(--ink-2);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.chip {
+  font-family: var(--font-display);
+  font-size: 11px;
+  color: var(--ink-2);
+  background: var(--panel-raised);
+  border: 1px solid var(--seam-strong);
+  border-radius: var(--r-sm);
+  height: 28px;
+  padding: 0 var(--sp-3);
+  cursor: pointer;
+}
+
+.chip:hover {
+  color: var(--ink-1);
+  border-color: var(--ink-3);
+}
+
+.chip:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.shelf {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.shelfHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+
+.shelfTitle {
+  margin: 0;
+  color: var(--ink-1);
+}
+
+/* Horizontal scroller; cards keep the dialog's vertical card size. */
+.shelfRow,
+.skeletonRow {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 var(--sp-2);
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 180px;
+  gap: var(--sp-3);
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+}
+
+.shelfRow > li {
+  scroll-snap-align: start;
+}
+
+.skeleton {
+  min-height: 330px;
+  background: var(--panel-raised);
+  border: 1px solid var(--seam);
+  border-radius: var(--r-md);
+  opacity: 0.5;
+}
