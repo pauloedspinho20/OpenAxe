@@ -257,6 +257,15 @@ remove_shared_mem`, then `Trace/breakpoint trap`) as soon as GTK draws.
   calls in try/catch so a player failure can't take the rig down
   (`apps/web/public/wasm-core/openAxeRigWorklet.js`).
 
+### WebKit refuses to store a Blob/File in IndexedDB
+
+- **Symptom:** "Error preparing Blob/File data to be stored in object store".
+  Seen on Linux WebKit (Playwright `webkit-desktop` push runs) and Safari
+  private mode. Theory's "Study in tabs" failed with "The library did not
+  accept the generated file."
+- **Workaround:** `putCachedAsset` (`apps/web/src/engine/assetCache.ts`) falls
+  back to storing `{ bytes, type }` and `getCachedAsset` rebuilds the Blob.
+
 ### MediaRecorder records in real time, and formats vary
 
 - **Symptom:** a video export takes as long as the song. Chrome and Safari
