@@ -325,14 +325,27 @@
   width: 100%;
 }
 
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-3);
+  width: 100%;
+}
+
 .footerText {
   color: var(--ink-3);
+  line-height: 1.3;
+  text-align: right;
 }
 
 .footerBrand {
   display: inline-flex;
   align-items: center;
+  align-self: center;
   flex-shrink: 0;
+  line-height: 0;
   border-radius: var(--r-sm);
 }
 
