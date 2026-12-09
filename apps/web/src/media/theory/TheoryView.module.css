@@ -7,10 +7,10 @@
 
 .layout {
   display: grid;
-  grid-template-columns: minmax(250px, 310px) minmax(0, 1fr);
+  grid-template-columns: minmax(250px, 350px) minmax(0, 1fr);
   gap: 24px;
   align-items: start;
-  padding: 20px 24px;
+  padding: 0;
 }
 
 .controls {
@@ -18,7 +18,7 @@
   top: 0;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 32px;
   padding: 14px;
   border: 1px solid var(--seam);
   border-radius: var(--r-md, 10px);
@@ -28,7 +28,7 @@
 .controlCol {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 16px;
 }
 
 .controlCol > *,
@@ -71,7 +71,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 4px 14px;
+  gap: 12px;
 }
 
 .dim {
@@ -177,7 +177,7 @@
   gap: 2px;
   padding: 8px 10px;
   min-width: 0;
-  border: 1px solid var(--accent-dim);
+  border: 1px solid var(--seam-strong);
   border-radius: 8px;
 }
 

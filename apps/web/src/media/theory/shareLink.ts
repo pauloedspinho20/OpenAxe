@@ -4,11 +4,10 @@
  * teacher can send a student the exact scale, chord, chart or sheet.
  *
  * Opening such a link copies the settings into storage before the app
- * mounts, opens LEARN on THEORY, and clears the hash. Only plain strings,
+ * mounts, opens THEORY, and clears the hash. Only plain strings,
  * numbers and booleans are kept; `useStored` still checks each value's type
  * and validity when it reads it, so a hand-made link can't break the view.
  */
-import { saveSubview } from '../learnSubviews'
 import { readAll, THEORY_STORAGE_KEY } from './useStored'
 
 const PREFIX = '#theory='
@@ -57,8 +56,8 @@ export function theoryLink(href: string = window.location.href): string {
 }
 
 /**
- * If the page was opened from a THEORY link, load its settings and point
- * LEARN at THEORY. Returns true when it did (the app then opens LEARN).
+ * If the page was opened from a THEORY link, load its settings. Returns true
+ * when it did (the app then opens THEORY).
  */
 export function takeSharedTheory(): boolean {
   if (typeof window === 'undefined') return false
@@ -72,6 +71,5 @@ export function takeSharedTheory(): boolean {
   } catch {
     return false
   }
-  saveSubview('theory')
   return true
 }

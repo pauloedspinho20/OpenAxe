@@ -69,6 +69,7 @@ export function SetListsPanel() {
 function SetEditor({ list, onBack }: { list: SetList; onBack: () => void }) {
   const items = useMediaStore((s) => s.items)
   const activeSet = useMediaStore((s) => s.activeSet)
+  const playing = useMediaStore((s) => s.playing)
   const [pick, setPick] = useState('')
   const [name, setName] = useState(list.name)
   const s = useMediaStore.getState()
@@ -115,7 +116,10 @@ function SetEditor({ list, onBack }: { list: SetList; onBack: () => void }) {
             live[activeSet.index]?.itemId === e.itemId &&
             live.indexOf(e) === activeSet.index
           return (
-            <li key={`${e.itemId}-${i}`} className={playingHere ? styles.setEntryOn : ''}>
+            <li
+              key={`${e.itemId}-${i}`}
+              className={playingHere ? (playing ? styles.setEntryPlaying : styles.setEntryOn) : ''}
+            >
               <span className={styles.setEntryName} title={item?.name ?? 'Missing song'}>
                 {item ? item.name : <em>(removed from the library)</em>}
               </span>

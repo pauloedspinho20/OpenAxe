@@ -178,6 +178,7 @@ function TrackRow(p: TrackSidebarProps & { index: number }) {
           label="S"
           title="Solo in playback"
           active={p.solo.has(i)}
+          tone="on"
           onClick={() => p.onSolo(i)}
         />
         <button

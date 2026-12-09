@@ -177,6 +177,7 @@ export function PracticePanel({
               label="Heat map"
               title="Colour bars by accuracy on the sheet"
               active={heatOn}
+              tone="on"
               onClick={() => onHeat(!heatOn)}
             />
           </div>

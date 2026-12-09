@@ -8,6 +8,12 @@ export interface HardwareButtonProps {
   onContextMenu?: ((e: MouseEvent<HTMLButtonElement>) => void) | undefined
   type?: 'button' | 'submit' | 'reset' | undefined
   variant?: 'default' | 'accent' | 'danger' | undefined
+  /**
+   * Semantic tone for pressed/active `default` buttons:
+   * - `'selected'` (default): neutral raised (selected segment, tab, chosen option)
+   * - `'on'`: orange active toggle state (`--accent`)
+   */
+  tone?: 'selected' | 'on' | undefined
   disabled?: boolean | undefined
   /** Keep the button in roving-toolbar arrow navigation with `aria-disabled` instead of `disabled`. */
   focusableWhenDisabled?: boolean | undefined
@@ -32,7 +38,11 @@ export interface HardwareButtonProps {
   ref?: Ref<HTMLButtonElement> | undefined
 }
 
-/** A tactile rack button. Pass `active` for toggles (`aria-pressed`); omit it on one-shot actions. */
+/**
+ * A tactile rack button. Pass `active` for toggles (`aria-pressed`); omit it on one-shot actions.
+ * Use `tone="on"` for active hardware/practice toggles (orange); leave default `tone="selected"`
+ * (neutral raised) for selected tabs, segments, and chosen options.
+ */
 export function HardwareButton({
   label,
   active,
@@ -40,6 +50,7 @@ export function HardwareButton({
   onContextMenu,
   type = 'button',
   variant = 'default',
+  tone = 'selected',
   disabled = false,
   focusableWhenDisabled = false,
   title,
@@ -124,6 +135,7 @@ export function HardwareButton({
       disabled={nativeDisabled}
       aria-disabled={isAriaDisabled ? 'true' : undefined}
       data-variant={variant}
+      data-tone={tone}
       data-disabled={disabled ? 'true' : undefined}
       {...roleProp}
       {...ariaStateProps}

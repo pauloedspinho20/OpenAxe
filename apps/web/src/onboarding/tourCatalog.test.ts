@@ -20,11 +20,13 @@ function makeCtx(overrides: Partial<TourRuntimeContext> = {}): TourRuntimeContex
 }
 
 describe('onboarding/tourCatalog', () => {
-  it('defines all 9 tours and resolves contextual view ids', () => {
+  it('defines all 11 tours and resolves contextual view ids', () => {
     expect(TOUR_CATALOG.map((t) => t.id)).toEqual([
       'welcome',
       'rig',
-      'learn',
+      'theory',
+      'tabs',
+      'player',
       'visuals',
       'grid-routing',
       'scenes-presets',
@@ -33,13 +35,17 @@ describe('onboarding/tourCatalog', () => {
       'settings',
     ])
     expect(getContextualTourForView('rig')).toBe('rig')
-    expect(getContextualTourForView('learn')).toBe('learn')
+    expect(getContextualTourForView('theory')).toBe('theory')
+    expect(getContextualTourForView('tabs')).toBe('tabs')
+    expect(getContextualTourForView('player')).toBe('player')
     expect(getContextualTourForView('visuals')).toBe('visuals')
   })
 
-  it('omits LEARN tour when media center is unavailable (plugin shell)', () => {
+  it('omits media tours when media center is unavailable (plugin shell)', () => {
     const tours = getAvailableTours(makeCtx({ isPluginShell: true, showMedia: false }))
-    expect(tours.some((t) => t.id === 'learn')).toBe(false)
+    expect(tours.some((t) => t.id === 'theory')).toBe(false)
+    expect(tours.some((t) => t.id === 'tabs')).toBe(false)
+    expect(tours.some((t) => t.id === 'player')).toBe(false)
     expect(tours.some((t) => t.id === 'rig')).toBe(true)
     expect(tours.some((t) => t.id === 'visuals')).toBe(true)
   })

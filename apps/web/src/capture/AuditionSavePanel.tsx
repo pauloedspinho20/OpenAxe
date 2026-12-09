@@ -256,6 +256,7 @@ export function AuditionSavePanel({ rig, context, onSwitchToRig }: AuditionSaveP
             label={playing ? 'Stop A/B' : 'Play A/B'}
             size="small"
             active={playing}
+            tone="on"
             disabled={!hasModel}
             onClick={() => void handleTogglePlay()}
           />
@@ -347,6 +348,7 @@ export function AuditionSavePanel({ rig, context, onSwitchToRig }: AuditionSaveP
           label={busySave ? 'Saving…' : savedAssetId ? 'Saved to Library' : 'Save to Library'}
           size="medium"
           active={Boolean(savedAssetId)}
+          tone="on"
           disabled={!hasModel || busySave}
           onClick={() => void handleSaveToLibrary()}
         />

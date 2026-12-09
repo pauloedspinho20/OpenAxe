@@ -38,7 +38,7 @@ describe('onboarding/progress', () => {
     state.welcomeCompleted = true
     state.completedTours.welcome = 1000
     state.completedTours.rig = 2000
-    state.seenViewHints.learn = true
+    state.seenViewHints.tabs = true
 
     writeOnboardingProgress(state)
 
@@ -58,13 +58,13 @@ describe('onboarding/progress', () => {
       version: 99,
       welcomeCompleted: false,
       completedTours: { rig: 1234, bogus: 999, midi: 'bad' },
-      seenViewHints: { learn: true, fake: true, visuals: 'yes' },
+      seenViewHints: { tabs: true, fake: true, visuals: 'yes' },
     })
     expect(normalized).toEqual({
       version: 1,
       welcomeCompleted: false,
       completedTours: { rig: 1234 },
-      seenViewHints: { learn: true },
+      seenViewHints: { tabs: true },
     })
   })
 

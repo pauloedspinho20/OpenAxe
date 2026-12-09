@@ -183,4 +183,43 @@ describe('media store', () => {
     })
     expect(useMediaStore.getState().practice.speed).toBeCloseTo(0.8)
   })
+
+  it('adds YouTube and Spotify embeds, deduplicates, rejects invalid URLs, and opens without audio blob', async () => {
+    useMediaStore.setState({ items: [], activeId: null, error: null, notice: null })
+
+    await expect(
+      useMediaStore.getState().addEmbed({ url: 'https://example.com/not-supported' }),
+    ).rejects.toThrow('Enter a valid YouTube or Spotify URL.')
+
+    const yt = await useMediaStore.getState().addEmbed({
+      url: 'https://youtu.be/dQw4w9WgXcQ',
+      name: 'Backing in A minor',
+      artist: 'Jam Channel',
+    })
+    expect(yt.kind).toBe('audio')
+    expect(yt.embed).toEqual({
+      provider: 'youtube',
+      url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+      embedUrl: 'https://www.youtube.com/embed/dQw4w9WgXcQ?enablejsapi=1&rel=0',
+      externalId: 'dQw4w9WgXcQ',
+    })
+
+    const dup = await useMediaStore.getState().addEmbed({
+      url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+    })
+    expect(dup.id).toBe(yt.id)
+    expect(useMediaStore.getState().notice).toContain('already in the library')
+
+    const sp = await useMediaStore.getState().addEmbed({
+      url: 'https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC',
+      name: 'Clean Funk Backing',
+    })
+    expect(sp.embed?.provider).toBe('spotify')
+
+    // Opening an embed succeeds without a backing transport or local blob.
+    await useMediaStore.getState().open(yt.id)
+    expect(useMediaStore.getState().activeId).toBe(yt.id)
+    expect(useMediaStore.getState().loadState).toBe('idle')
+    expect(useMediaStore.getState().error).toBeNull()
+  })
 })

@@ -57,6 +57,7 @@ export function OutputDeviceDialog({ open, onClose, rig }: OutputDeviceDialogPro
         <HardwareButton
           label="MUTE"
           active={masterMuted}
+          tone="on"
           title="Mute the output (the spectrum below keeps showing the signal)"
           onClick={() => setMasterMuted(!masterMuted)}
         />

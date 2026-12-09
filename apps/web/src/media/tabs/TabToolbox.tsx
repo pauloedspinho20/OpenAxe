@@ -390,6 +390,7 @@ export function TabToolbox(p: ToolboxProps) {
               focusableWhenDisabled
               label="Keep rhythm"
               active={p.keepRhythm}
+              tone="on"
               title="Split/merge rests to keep bar length when changing durations or pasting"
               onClick={() => p.onKeepRhythm(!p.keepRhythm)}
             />

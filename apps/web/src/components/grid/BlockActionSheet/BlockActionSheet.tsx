@@ -154,8 +154,8 @@ export function BlockActionSheet({ open, label, blockId, onClose }: BlockActionS
                       style={
                         isCurrent
                           ? ({
-                              borderColor: 'var(--accent)',
-                              color: 'var(--accent)',
+                              borderColor: 'var(--state-selected-border)',
+                              color: 'var(--ink-1)',
                             } as React.CSSProperties)
                           : undefined
                       }

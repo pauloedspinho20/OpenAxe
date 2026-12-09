@@ -309,6 +309,7 @@ export function Waveform({
     <div
       ref={wrapRef}
       className={styles.waveform}
+      data-playing={playing ? 'true' : undefined}
       style={fill ? { flex: 1, minHeight: 0 } : { height }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
@@ -425,6 +426,7 @@ export function Waveform({
       {zoom > 1 && (
         <div
           className={styles.minimap}
+          data-playing={playing ? 'true' : undefined}
           onPointerDown={onMiniDown}
           onPointerMove={onMiniMove}
           onPointerUp={onMiniUp}

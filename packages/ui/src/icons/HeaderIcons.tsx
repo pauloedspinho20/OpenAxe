@@ -97,6 +97,32 @@ export function LearnIcon(props: IconProps) {
   )
 }
 
+export function TheoryIcon(props: IconProps) {
+  return <LearnIcon {...props} />
+}
+
+export function TabsIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <line x1="3.5" y1="6" x2="20.5" y2="6" />
+      <line x1="3.5" y1="10" x2="20.5" y2="10" />
+      <line x1="3.5" y1="14" x2="20.5" y2="14" />
+      <line x1="3.5" y1="18" x2="20.5" y2="18" />
+      <Dot cx="8.5" cy="10" />
+      <Dot cx="15.5" cy="14" />
+    </Icon>
+  )
+}
+
+export function PlayerIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <rect x="3" y="4.5" width="18" height="15" rx="2.5" />
+      <path d="M10 9v6l5.5-3z" />
+    </Icon>
+  )
+}
+
 export function VisualsIcon(props: IconProps) {
   return (
     <Icon {...props}>

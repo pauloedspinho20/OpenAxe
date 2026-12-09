@@ -28,14 +28,27 @@
   margin: 0;
   display: flex;
   gap: 0.14em;
+  font-weight: 700;
 }
 .hero p span,
 .inline p span {
   color: var(--led-hot);
 }
 
+.appName {
+  display: flex;
+  flex-direction: column;
+}
+
+.appVersion {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+}
+
 .version {
-  font-size: 11px;
+  font-size: 9px;
   font-weight: 600;
   color: var(--ink-2);
   font-variant-numeric: tabular-nums;
@@ -68,9 +81,9 @@
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--accent);
-  background: var(--accent-dim);
-  border: 1px solid var(--accent);
+  color: var(--ink-2);
+  background: var(--panel-raised);
+  border: 1px solid var(--seam-strong);
   border-radius: 999px;
   padding: 1px 6px;
   line-height: 1;

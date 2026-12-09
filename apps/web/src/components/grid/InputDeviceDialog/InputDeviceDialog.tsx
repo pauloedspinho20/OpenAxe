@@ -130,6 +130,7 @@ export function InputDeviceDialog({ open, onClose, engine }: InputDeviceDialogPr
         onClick={handlePlayPause}
         disabled={!canPlay}
         active={diPlaying}
+        tone="on"
         aria-pressed={diPlaying}
         aria-label={diPlaying ? 'Pause DI sample' : 'Play DI sample'}
         title={

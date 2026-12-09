@@ -19,11 +19,13 @@ import {
   CaptureIcon,
   DotsHorizontalIcon,
   HardwareButton,
-  LearnIcon,
   MidiIcon,
+  PlayerIcon,
   PowerIcon,
   RedoIcon,
   RigIcon,
+  TabsIcon,
+  TheoryIcon,
   VisualsIcon,
   SettingsIcon,
   Toggle,
@@ -69,6 +71,7 @@ import { MediaDock } from './media/MediaDock'
 import { useMediaShortcuts } from './media/useMediaShortcuts'
 import { useMediaTransport } from './media/useMediaTransport'
 import { useMediaStore, type AnalyserLike } from './media/mediaStore'
+import { isMediaView, mediaViewForKind, type MediaViewId } from './media/mediaViews'
 import { takeSharedTheory } from './media/theory/shareLink'
 
 // three.js + the scenes load only once VISUALS is first opened.
@@ -81,7 +84,9 @@ const CaptureView = lazy(() =>
 
 const VIEW_ICONS: Record<AppViewId, typeof RigIcon> = {
   rig: RigIcon,
-  learn: LearnIcon,
+  theory: TheoryIcon,
+  tabs: TabsIcon,
+  player: PlayerIcon,
   visuals: VisualsIcon,
   capture: CaptureIcon,
 }
@@ -152,18 +157,21 @@ function App() {
   }, [])
 
   useSceneEngine(engine.rig, engine.context, engine.status)
-  // Views (RIG | LEARN): shared header, independent view containers.
+  // Views (RIG | THEORY | TABS | PLAYER | VISUALS | CAPTURE): shared header, independent view containers.
   const availableViews = APP_VIEWS.filter((v) => v.available())
-  const showMedia = availableViews.some((v) => v.id === 'learn')
-  // A shared THEORY link (#theory=...) opens straight on LEARN.
+  const showMedia = availableViews.some((v) => isMediaView(v.id))
+  // A shared THEORY link (#theory=...) opens straight on THEORY.
   const [activeView, setActiveView] = useState<AppViewId>(() =>
-    showMedia && takeSharedTheory() ? 'learn' : 'rig',
+    showMedia && takeSharedTheory() ? 'theory' : 'rig',
+  )
+  const [mediaView, setMediaView] = useState<MediaViewId>(() =>
+    isMediaView(activeView) ? activeView : 'theory',
   )
   const [mountedViews, setMountedViews] = useState<Set<AppViewId>>(
     () => new Set(['rig', activeView]),
   )
   const rigPaneRef = useRef<HTMLDivElement | null>(null)
-  const learnPaneRef = useRef<HTMLDivElement | null>(null)
+  const mediaPaneRef = useRef<HTMLDivElement | null>(null)
   const visualsPaneRef = useRef<HTMLDivElement | null>(null)
   const capturePaneRef = useRef<HTMLDivElement | null>(null)
   const focusOnSwitchRef = useRef(false)
@@ -171,6 +179,7 @@ function App() {
   const selectView = (id: AppViewId) => {
     focusOnSwitchRef.current = true
     useViewHistoryStore.getState().setActiveView(id)
+    if (isMediaView(id)) setMediaView(id)
     setActiveView(id)
     setMountedViews((prev) => {
       if (prev.has(id)) return prev
@@ -190,8 +199,8 @@ function App() {
     const pane =
       activeView === 'rig'
         ? rigPaneRef.current
-        : activeView === 'learn'
-          ? learnPaneRef.current
+        : isMediaView(activeView)
+          ? mediaPaneRef.current
           : activeView === 'visuals'
             ? visualsPaneRef.current
             : capturePaneRef.current
@@ -215,7 +224,9 @@ function App() {
     isMobile,
     showMedia,
   })
-  useMediaShortcuts(showMedia && activeView === 'learn' && !isTourRunning)
+  useMediaShortcuts(
+    showMedia && (activeView === 'tabs' || activeView === 'player') && !isTourRunning,
+  )
   useSceneHotkeys(activeView === 'rig' && !isTourRunning)
   useUndoRedoHotkeys(!isTourRunning)
   useMidiEngine()
@@ -273,7 +284,10 @@ function App() {
   const hasActiveMedia = useMediaStore(
     (s) => s.activeId !== null && s.items.some((i) => i.id === s.activeId),
   )
-  const mediaDockVisible = showMedia && activeView !== 'learn' && hasActiveMedia
+  const mediaDockVisible =
+    showMedia && activeView !== 'tabs' && activeView !== 'player' && hasActiveMedia
+  const mediaMounted =
+    mountedViews.has('theory') || mountedViews.has('tabs') || mountedViews.has('player')
 
   useEffect(() => {
     if (!isMobile) setMobileToolsOpen(false)
@@ -348,6 +362,7 @@ function App() {
                 icon={<PowerIcon size={16} />}
                 iconOnly
                 active
+                tone="on"
                 onClick={() => void engine.powerOff()}
               />
             )}
@@ -359,6 +374,7 @@ function App() {
                 icon={<DotsHorizontalIcon size={16} />}
                 iconOnly
                 active={mobileToolsOpen || midiConnected}
+                tone={midiConnected ? 'on' : 'selected'}
                 onClick={() => setMobileToolsOpen(true)}
                 title="Theme, settings, MIDI, help, and performance"
               />
@@ -449,6 +465,7 @@ function App() {
                 icon={<MidiIcon size={20} />}
                 iconOnly
                 active={midiConnected}
+                tone="on"
                 onClick={openMidiManager}
                 title={midiStatusTitle}
               />
@@ -469,6 +486,7 @@ function App() {
                   icon={<PowerIcon size={18} />}
                   iconOnly
                   active
+                  tone="on"
                   onClick={() => void engine.powerOff()}
                 />
               )}
@@ -527,16 +545,20 @@ function App() {
           </main>
         </div>
 
-        {showMedia && mountedViews.has('learn') && (
+        {showMedia && mediaMounted && (
           <div
-            ref={learnPaneRef}
+            ref={mediaPaneRef}
             tabIndex={-1}
-            className={`${styles.viewPane} ${styles.learnPane} ${activeView !== 'learn' ? styles.viewPaneInactive : ''}`}
-            aria-hidden={activeView !== 'learn' || undefined}
-            inert={activeView !== 'learn' ? true : undefined}
+            className={`${styles.viewPane} ${styles.learnPane} ${!isMediaView(activeView) ? styles.viewPaneInactive : ''}`}
+            aria-hidden={!isMediaView(activeView) || undefined}
+            inert={!isMediaView(activeView) ? true : undefined}
           >
             <main className={styles.learnMain}>
-              <MediaCenter active={activeView === 'learn'} />
+              <MediaCenter
+                view={mediaView}
+                active={isMediaView(activeView)}
+                onSelectView={selectView}
+              />
             </main>
           </div>
         )}
@@ -612,7 +634,9 @@ function App() {
         onDone={() => setSetupStatus('done')}
       />
       <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} />
-      {showMedia && activeView !== 'learn' && <MediaDock onOpen={() => selectView('learn')} />}
+      {showMedia && activeView !== 'tabs' && activeView !== 'player' && (
+        <MediaDock onOpen={(kind) => selectView(mediaViewForKind(kind))} />
+      )}
       {hasMobileTabBar && (
         <MobileTabBar
           value={activeView}

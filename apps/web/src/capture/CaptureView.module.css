@@ -73,9 +73,9 @@
 }
 
 .stepPillActive {
-  border-color: var(--accent);
+  border-color: var(--state-selected-border);
   color: var(--ink-1);
-  background: var(--accent-dim);
+  background: var(--state-selected);
 }
 
 .stepPillDone {
@@ -170,7 +170,11 @@
     background-color 140ms ease;
 }
 
-.dropZone:hover,
+.dropZone:hover {
+  border-color: var(--btn-hover-border);
+  background: var(--panel-raised);
+}
+
 .dropZoneActive {
   border-color: var(--accent);
   background: var(--panel-raised);
@@ -316,8 +320,12 @@
 
 .progressFill {
   height: 100%;
-  background: var(--accent);
+  background: var(--state-on);
   transition: width 120ms linear;
+}
+
+.progressFillRec {
+  background: var(--state-danger);
 }
 
 .formGrid {

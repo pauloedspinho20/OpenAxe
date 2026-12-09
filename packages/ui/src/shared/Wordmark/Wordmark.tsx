@@ -88,27 +88,29 @@ export function Wordmark({
     return (
       <div className={styles.hero} style={style}>
         <AppLogo size={200} />
-        <p>
-          OPEN<span>AXE</span>
-        </p>
-        {(version || showBeta) && (
-          <div
-            className={styles.metaRow}
-            role="group"
-            aria-label={version ? `version ${version} ${showBeta ? 'beta' : ''}`.trim() : 'beta'}
-          >
-            {version && (
-              <span className={styles.version} aria-label={`version ${version}`}>
-                {version}
-              </span>
-            )}
-            {showBeta && (
-              <span className={styles.beta} aria-label="beta">
-                BETA
-              </span>
-            )}
-          </div>
-        )}
+        <div className={styles.appName}>
+          <p>
+            OPEN<span>AXE</span>
+          </p>
+          {(version || showBeta) && (
+            <div
+              className={styles.metaRow}
+              role="group"
+              aria-label={version ? `version ${version} ${showBeta ? 'beta' : ''}`.trim() : 'beta'}
+            >
+              {version && (
+                <span className={styles.version} aria-label={`version ${version}`}>
+                  {version}
+                </span>
+              )}
+              {showBeta && (
+                <span className={styles.beta} aria-label="beta">
+                  BETA
+                </span>
+              )}
+            </div>
+          )}
+        </div>
 
         <nav className={styles.links} aria-label="Downloads">
           <a href={downloadUrl} target="_blank" rel="noopener">
@@ -122,20 +124,23 @@ export function Wordmark({
   return (
     <div className={styles.inline} style={style}>
       <MainLogo size={40} />
-
-      <p>
-        OPEN<span>AXE</span>
-      </p>
-      {version && (
-        <span className={styles.version} aria-label={`version ${version}`}>
-          {version}
-        </span>
-      )}
-      {showBeta && (
-        <span className={styles.beta} aria-label="beta">
-          BETA
-        </span>
-      )}
+      <div className={styles.appName}>
+        <p>
+          OPEN<span>AXE</span>
+        </p>
+        <div className={styles.appVersion}>
+          {version && (
+            <span className={styles.version} aria-label={`version ${version}`}>
+              {version}
+            </span>
+          )}
+          {showBeta && (
+            <span className={styles.beta} aria-label="beta">
+              BETA
+            </span>
+          )}
+        </div>
+      </div>
     </div>
   )
 }

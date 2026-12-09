@@ -126,4 +126,39 @@ describe('components/Tone3000Browser', () => {
     expect(screen.getByRole('combobox', { name: 'Format' })).toBeInTheDocument()
     expect(screen.getByRole('combobox', { name: 'Sort' })).toBeInTheDocument()
   })
+
+  it('layers the fullscreen catalog above mobile bottom chrome and avoids spurious LIBRARY badges', async () => {
+    vi.mocked(client.apiSearchTones).mockResolvedValueOnce({
+      data: [
+        {
+          id: 2,
+          title: 'Imageless Amp',
+          url: 'https://example.com/2',
+          images: [],
+          downloads_count: 12,
+          format: 'nam',
+          gear: 'amp-cab',
+          user: { id: 1, username: 'Builder', name: 'Builder' },
+          description: '',
+          license: 'CC0',
+          sizes: [],
+          makes: [],
+          tags: [],
+          favorites_count: 0,
+          models_count: 1,
+          created_at: null,
+        },
+      ],
+      total: 1,
+      page: 1,
+      pageSize: 25,
+    } as never)
+
+    render(<Tone3000Browser target={null} context={null} />)
+    expect(await screen.findByText('Imageless Amp')).toBeInTheDocument()
+    expect(screen.queryByText('LIBRARY')).not.toBeInTheDocument()
+
+    const dialog = screen.getByRole('dialog', { name: /TONE3000 CATALOG/ })
+    expect(Number(dialog.style.getPropertyValue('--dialog-z'))).toBeGreaterThanOrEqual(300)
+  })
 })

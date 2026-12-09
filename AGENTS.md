@@ -101,6 +101,7 @@ will catch it:
 - `node scripts/sync-version.mjs --check` — every `package.json`'s
   `"version"` matches the root `VERSION` file (issue #54)
 - `node packages/ui/scripts/generate-tokens.mjs --check` — `packages/ui/tokens/design-tokens.json` → `packages/ui/tokens/{colors,spacing,typography,shadows}.css` and optionally `packages/vst3/generated/tokens.h` (`--target=cpp`; issue #131)
+- `node scripts/check-accent-usage.mjs` — prevents `--accent` inside pressed/selected CSS selectors and `--led-hot`/`--state-danger` on non-danger `:hover` rules in `packages/ui` (issue #520)
 - `node scripts/sync-licenses.mjs --check` — `licenses/` matches the dependencies' own license files. That directory is redistributed inside every binary (GPLv3 §4 plus the permissive deps' own notice requirements), so a dependency bump must not change a license silently. See `THIRD_PARTY_NOTICES.md`.
 
 Each has a `--fix`/write mode (`sync-version.mjs`'s is the no-flag default,
@@ -119,12 +120,12 @@ rebuild, CMake reconfigure, etc.) to take effect.
 
 ## Key decisions worth knowing before you edit
 
-- **The app has three views (RIG, LEARN, VISUALS)** registered in
-  `apps/web/src/appViews.ts`. LEARN lives in `apps/web/src/media/`; VISUALS
-  in `apps/web/src/visuals/`, where a new scene is one folder under
-  `scenes/` plus a line in `registry.ts` (see `visuals/README.md`). LEARN has
-  three sub-views (TABS, PLAYER, THEORY; `media/learnSubviews.ts`); THEORY
-  (`media/theory/`, see its README) generates AlphaTex that the tabs engine plays. Scenes
+- **The app has six top-level views (RIG, THEORY, TABS, PLAYER, VISUALS, CAPTURE)** registered in
+  `apps/web/src/appViews.ts`. THEORY, TABS, and PLAYER share the media workspace
+  in `apps/web/src/media/` (`mediaViews.ts`, `MediaCenter.tsx`); THEORY
+  (`media/theory/`, see its README) generates AlphaTex that the tabs engine plays. VISUALS
+  lives in `apps/web/src/visuals/`, where a new scene is one folder under
+  `scenes/` plus a line in `registry.ts` (see `visuals/README.md`). Scenes
   are three.js TSL, so check the "three.js TSL / WebGPU" section of
   `docs/known-issues.md` before writing shader code, and verify a scene in a
   real browser: shader errors only show up at compile time there.
