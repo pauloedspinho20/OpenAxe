@@ -46,6 +46,11 @@ picks the neck (guitar, bass) or keyboard (piano) for every mode.
   (whole neck, 0–12, 5–17, 12–22) and "Left-handed" mirrors it (nut on the
   right). Both are `FretNeck` props (`fromFret`, `leftHanded`), so the tab
   editor can use them too. Positions are still worked out on the whole neck.
+- Colours follow the plan in #520 (`docs/plans/accent-vs-led-colors.md`):
+  orange is the one primary action per mode (Study in tabs / Generate,
+  Print, Ear's Start/Next) and the root dot; green is playing or good
+  (sounding notes, the playing bar, a right answer); red is a wrong answer
+  or an error; chosen options stay neutral. Right and wrong also carry ✓ / ✗.
 - `cleanup.ts` + `GeneratedCleanup.tsx`: the library's "Clean up…" in
   THEORY. Keeps the newest 10 or 25 generated exercises, or deletes them all,
   but never one that is starred, has a learning status or has practice runs.
