@@ -2568,11 +2568,11 @@ export default function TabWorkspace({
             label="Sound"
             hideLabelBelow="sm"
             icon={<I.VolumeIcon size={15} />}
-            badge={midiEngine === 'core' ? 'C++' : midiEngine === 'soundfont' ? 'HD' : undefined}
+            badge={midiEngine !== 'builtin' ? 'HD' : undefined}
             placement="bottom-end"
             sheetOnMobile
             width="wide"
-            title="MIDI sound engine, SoundFonts & studio synth effects"
+            title="MIDI sound engine & SoundFonts"
           >
             <MidiSoundEnginePanel compact />
           </WorkspacePopover>

@@ -80,6 +80,15 @@ export const useSettingsStore = create<SettingsState>()(
         coreSynthReverb: state.coreSynthReverb,
         coreSynthChorus: state.coreSynthChorus,
       }),
+      merge: (persisted, current) => {
+        const p = persisted as Partial<SettingsState> | undefined
+        return {
+          ...current,
+          ...p,
+          midiEngine:
+            p?.midiEngine === 'core' ? 'soundfont' : (p?.midiEngine ?? current.midiEngine),
+        }
+      },
     },
   ),
 )

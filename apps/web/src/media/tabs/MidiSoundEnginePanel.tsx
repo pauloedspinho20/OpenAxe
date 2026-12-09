@@ -2,7 +2,6 @@ import { HardwareButton } from '@openaxe/ui'
 import { useRef, useState } from 'react'
 
 import { type MidiEngineId, useSettingsStore } from '../../state/settingsStore'
-import { useMediaStore } from '../mediaStore'
 import styles from './MidiSoundEnginePanel.module.css'
 import {
   deleteStoredSoundFont,
@@ -31,12 +30,6 @@ const ENGINE_OPTIONS: readonly EngineOption[] = [
     badge: 'SF2 / SF3',
     desc: 'alphaTab renderer with studio-grade .sf2 or compressed .sf3 banks.',
   },
-  {
-    id: 'core',
-    name: 'C++ Studio Synth',
-    badge: '0 ms Live',
-    desc: 'Native C++20 SoundFont2 engine with instant mute/solo + Reverb/Chorus.',
-  },
 ]
 
 function formatMb(bytes: number): string {
@@ -51,12 +44,10 @@ export function MidiSoundEnginePanel({ compact = false }: MidiSoundEnginePanelPr
   const midiEngine = useSettingsStore((s) => s.midiEngine)
   const activeSoundFontId = useSettingsStore((s) => s.activeSoundFontId)
   const soundFonts = useSettingsStore((s) => s.soundFonts)
-  const coreSynthReverb = useSettingsStore((s) => s.coreSynthReverb)
-  const coreSynthChorus = useSettingsStore((s) => s.coreSynthChorus)
   const setMidiEngine = useSettingsStore((s) => s.setMidiEngine)
   const setActiveSoundFontId = useSettingsStore((s) => s.setActiveSoundFontId)
-  const setCoreSynthReverb = useSettingsStore((s) => s.setCoreSynthReverb)
-  const setCoreSynthChorus = useSettingsStore((s) => s.setCoreSynthChorus)
+
+  const effectiveEngine = midiEngine === 'core' ? 'soundfont' : midiEngine
 
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const abortRef = useRef<AbortController | null>(null)
@@ -65,16 +56,10 @@ export function MidiSoundEnginePanel({ compact = false }: MidiSoundEnginePanelPr
   const [importing, setImporting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const activeSf = activeSoundFontId
-    ? soundFonts.find((s) => s.id === activeSoundFontId)
-    : undefined
-
-  const sf3OnCoreNotice =
-    midiEngine === 'core' && activeSf?.format === 'sf3'
-      ? `C++ Studio Synth reads uncompressed .sf2 SoundFonts (and falls back to .sf2 / Built-in Sonivox when "${activeSf.name}" is active).`
-      : midiEngine === 'soundfont' && soundFonts.length === 0
-        ? 'No custom SoundFont downloaded yet — using Built-in Sonivox until you download a preset or import a .sf2/.sf3 file.'
-        : null
+  const notice =
+    effectiveEngine === 'soundfont' && soundFonts.length === 0
+      ? 'No custom SoundFont downloaded yet — using Built-in Sonivox until you download a preset or import a .sf2/.sf3 file.'
+      : null
 
   const handleDownloadPreset = async (presetId: string) => {
     abortRef.current?.abort()
@@ -108,29 +93,13 @@ export function MidiSoundEnginePanel({ compact = false }: MidiSoundEnginePanelPr
     setImporting(true)
     try {
       await importSoundFontFile(file)
-      if (midiEngine === 'builtin') {
-        setMidiEngine(file.name.toLowerCase().endsWith('.sf3') ? 'soundfont' : 'core')
+      if (effectiveEngine === 'builtin') {
+        setMidiEngine('soundfont')
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
       setImporting(false)
-    }
-  }
-
-  const handleReverbChange = (mix: number) => {
-    setCoreSynthReverb(mix)
-    const { transport, playbackBackend } = useMediaStore.getState()
-    if (playbackBackend === 'synth' && transport?.synth) {
-      void transport.synth.setReverbMix(mix).catch(() => {})
-    }
-  }
-
-  const handleChorusChange = (mix: number) => {
-    setCoreSynthChorus(mix)
-    const { transport, playbackBackend } = useMediaStore.getState()
-    if (playbackBackend === 'synth' && transport?.synth) {
-      void transport.synth.setChorusMix(mix).catch(() => {})
     }
   }
 
@@ -144,7 +113,7 @@ export function MidiSoundEnginePanel({ compact = false }: MidiSoundEnginePanelPr
 
       <div className={styles.engineGrid} role="radiogroup" aria-label="Tab MIDI sound engine">
         {ENGINE_OPTIONS.map((opt) => {
-          const selected = midiEngine === opt.id
+          const selected = effectiveEngine === opt.id
           return (
             <button
               key={opt.id}
@@ -164,50 +133,10 @@ export function MidiSoundEnginePanel({ compact = false }: MidiSoundEnginePanelPr
         })}
       </div>
 
-      {sf3OnCoreNotice && <div className={styles.notice}>{sf3OnCoreNotice}</div>}
+      {notice && <div className={styles.notice}>{notice}</div>}
       {error && <div className={styles.error}>{error}</div>}
 
-      {midiEngine === 'core' && (
-        <div className={styles.subSection}>
-          <span className={styles.subLabel}>Studio Synth Effects</span>
-          <div className={styles.fxGrid}>
-            <label className={styles.fxRow}>
-              <span className={styles.fxLabelRow}>
-                <span>Room Reverb</span>
-                <span>{Math.round(coreSynthReverb * 100)}%</span>
-              </span>
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.01}
-                value={coreSynthReverb}
-                onChange={(e) => handleReverbChange(Number(e.target.value))}
-                className={styles.slider}
-                aria-label="Room Reverb mix"
-              />
-            </label>
-            <label className={styles.fxRow}>
-              <span className={styles.fxLabelRow}>
-                <span>Stereo Chorus</span>
-                <span>{Math.round(coreSynthChorus * 100)}%</span>
-              </span>
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.01}
-                value={coreSynthChorus}
-                onChange={(e) => handleChorusChange(Number(e.target.value))}
-                className={styles.slider}
-                aria-label="Stereo Chorus mix"
-              />
-            </label>
-          </div>
-        </div>
-      )}
-
-      {midiEngine !== 'builtin' && (
+      {effectiveEngine !== 'builtin' && (
         <div className={styles.subSection}>
           <div className={styles.subHeader}>
             <span className={styles.subLabel}>SoundFont Library</span>
@@ -231,14 +160,12 @@ export function MidiSoundEnginePanel({ compact = false }: MidiSoundEnginePanelPr
               const stored = soundFonts.find((s) => s.id === preset.id)
               const isActive = stored && activeSoundFontId === preset.id
               const isDownloading = downloadingId === preset.id
-              const compatibilityWarn = midiEngine === 'core' && preset.format === 'sf3'
               return (
                 <div key={preset.id} className={styles.presetRow}>
                   <div className={styles.presetInfo}>
                     <div className={styles.presetName}>
                       <span>{preset.name}</span>
                       <span className={styles.formatTag}>.{preset.format}</span>
-                      {compatibilityWarn && <span className={styles.formatTag}>alphaTab only</span>}
                     </div>
                     <span className={styles.presetMeta}>
                       {stored ? formatMb(stored.sizeBytes) : `~${preset.approxSizeMb} MB`} —{' '}

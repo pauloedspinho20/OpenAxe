@@ -30,7 +30,7 @@ export const SOUNDFONT_PRESETS: readonly SoundFontPreset[] = [
     format: 'sf2',
     approxSizeMb: 31,
     license: 'GeneralUser GS License',
-    description: 'Balanced GM/GS bank — works in HD SoundFont & C++ Studio Synth.',
+    description: 'Balanced GM/GS bank (SF2, HD SoundFont).',
     url: 'https://raw.githubusercontent.com/mrbumpy409/GeneralUser-GS/main/GeneralUser-GS.sf2',
     compatibleEngines: ['soundfont', 'core'],
   },
