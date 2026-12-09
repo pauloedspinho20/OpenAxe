@@ -1470,6 +1470,23 @@
   background: rgba(220, 60, 50, 0.24);
 }
 
+/* Multiply can only darken: on the dark sheet the tints would vanish, so lay them over. */
+.sheetDark .heat {
+  mix-blend-mode: normal;
+}
+
+.sheetDark .heatGood {
+  background: rgba(60, 200, 110, 0.38);
+}
+
+.sheetDark .heatOk {
+  background: rgba(240, 180, 40, 0.42);
+}
+
+.sheetDark .heatBad {
+  background: rgba(240, 80, 70, 0.45);
+}
+
 .reportRow {
   display: flex;
   align-items: baseline;
@@ -1616,36 +1633,6 @@
   scroll-snap-type: x proximity;
 }
 
-@media (pointer: coarse), (max-width: var(--mw-lg)) {
-  .fret {
-    height: 38px;
-  }
-
-  .neck {
-    min-width: 1100px;
-  }
-
-  .fretDot {
-    min-width: 24px;
-    height: 24px;
-    border-radius: 12px;
-    font-size: 12px;
-  }
-
-  .keyWhite {
-    flex: 0 0 36px;
-  }
-
-  .keyBlack {
-    width: 22px;
-    height: 62px;
-  }
-
-  .piano {
-    height: 108px;
-  }
-}
-
 @media (max-width: var(--mw-lg)) {
   .topbar {
     gap: 4px 6px;
@@ -1712,10 +1699,6 @@
     font-size: 16px;
     flex: 1;
     min-height: 240px;
-  }
-
-  .printGrid {
-    grid-template-columns: 1fr;
   }
 
   .helpList > div {
@@ -1879,14 +1862,17 @@
 }
 
 .piano {
+  --key-w: 28px;
+  --key-bw: 18px;
   position: relative;
   display: flex;
+  width: calc(var(--whites, 1) * var(--key-w));
   height: 92px;
 }
 
 .keyWhite {
   position: relative;
-  flex: 0 0 28px;
+  flex: 0 0 var(--key-w, 28px);
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -1903,7 +1889,9 @@
   position: absolute;
   top: 0;
   z-index: 1;
-  width: 18px;
+  /* Centred on the line between its white neighbours, at any key width. */
+  left: calc((var(--white-idx, 0) + 1) * var(--key-w, 28px) - var(--key-bw, 18px) / 2);
+  width: var(--key-bw, 18px);
   height: 56px;
   padding: 0;
   border: 1px solid #000;
@@ -2087,13 +2075,23 @@
 
 /* ── Chord chart / lead sheet ──────────────────────────────────────── */
 
+/* Holds the sheet and the lead sheet that can cover it. */
+.stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
 .lead {
   position: absolute;
-  /* Over the sheet, leaving the status bar below visible. */
-  inset: 0 0 31px;
+  /* Over the sheet only: the stage excludes the drum lane and the status bar. */
+  inset: 0;
   z-index: 4;
   overflow: auto;
-  padding: 10px 16px 24px;
+  padding: 0 16px 24px;
   background: var(--sheet-bg);
   color: var(--sheet-ink);
   border-radius: var(--r-md) var(--r-md) 0 0;
@@ -2101,13 +2099,14 @@
 
 .leadBar {
   position: sticky;
-  top: -10px;
+  /* Sticky offsets are measured from the scrollport's padding edge: 0 keeps it fully visible. */
+  top: 0;
   z-index: 1;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  margin: -10px -16px 10px;
+  margin: 0 -16px 10px;
   padding: 8px 16px;
   font-size: 13px;
   background: var(--panel);
@@ -2286,4 +2285,44 @@ fieldset.printGrid {
 .neckFit .fretNumber,
 .neckFit .fretOpenName {
   font-size: clamp(8px, calc(var(--col) * 0.36), 12px);
+}
+
+/*
+ * Touch / narrow-viewport sizing. These live after the base rules they override:
+ * an equal-specificity rule declared later wins regardless of media queries, so an
+ * earlier block was silently ignored.
+ */
+@media (pointer: coarse), (max-width: var(--mw-lg)) {
+  .fret {
+    height: 38px;
+  }
+
+  .neck {
+    min-width: 1100px;
+  }
+
+  .fretDot,
+  .fretDot.fretDotScale,
+  .fretDot.fretDotRoot {
+    min-width: 24px;
+    height: 24px;
+    border-radius: 12px;
+    font-size: 12px;
+  }
+
+  .piano {
+    --key-w: 36px;
+    --key-bw: 22px;
+    height: 108px;
+  }
+
+  .keyBlack {
+    height: 62px;
+  }
+}
+
+@media (max-width: var(--mw-lg)) {
+  .printGrid {
+    grid-template-columns: 1fr;
+  }
 }

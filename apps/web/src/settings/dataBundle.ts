@@ -31,6 +31,7 @@ import {
   putCachedAsset,
 } from '../engine/assetCache'
 import { isMediaAssetId } from '../media/mediaDb'
+import { isSoundFontAssetId } from '../media/tabs/soundfonts'
 import { base64ToBlob, blobToBase64 } from '../storage/base64'
 import { kvClear, kvPut } from '../storage/kv'
 import { listPresets, savePreset } from '../presets/presetStore'
@@ -239,7 +240,9 @@ export async function getAssetCacheStats(): Promise<{ count: number; bytes: numb
 export async function clearAssetCache(): Promise<void> {
   // The media library's files are the user's own, not a re-downloadable cache.
   for (const id of await listCachedAssetIds()) {
-    if (!isMediaAssetId(id)) await deleteCachedAsset(id)
+    // SoundFonts are listed in the settings store (and imports can't be re-downloaded):
+    // wiping their bytes would leave them shown as installed but unloadable.
+    if (!isMediaAssetId(id) && !isSoundFontAssetId(id)) await deleteCachedAsset(id)
   }
 }
 

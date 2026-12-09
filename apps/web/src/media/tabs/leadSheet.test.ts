@@ -39,3 +39,19 @@ describe('lead sheet', () => {
     expect(sheet[1]!.bars[0]!.chords[0]!.name).toBe('D')
   })
 })
+
+describe('lead sheet (#543)', () => {
+  it('reads chords and lyrics from a second voice and a second lyric line', () => {
+    const imp = new importer.AlphaTexImporter()
+    imp.initFromString(
+      '\\track "G"\n\\staff {tabs}\n\\tuning (E4 B3 G3 D3 A2 E2)\n' +
+        '\\voice 0.5.1 | \\voice 3.6.2 {ch "Em"} 3.6.2 {lyrics "la"}',
+      new Settings(),
+    )
+    const score = imp.readScore()
+    const sheet = buildLeadSheet(score)
+    const bars = sheet.flatMap((x) => x.bars)
+    expect(bars.flatMap((b) => b.chords.map((c) => c.name))).toContain('Em')
+    expect(bars.map((b) => b.lyrics).join(' ')).toContain('la')
+  })
+})

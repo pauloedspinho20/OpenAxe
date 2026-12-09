@@ -105,6 +105,51 @@ export function Tool({
   )
 }
 
+/**
+ * A number field that keeps what's being typed as a draft and only commits (clamped)
+ * on Enter or blur: committing per keystroke snaps "1" to the minimum before "140"
+ * can be typed, and pushes an undo step for every digit.
+ */
+function DraftNumberInput({
+  value,
+  min,
+  max,
+  onCommit,
+  ariaLabel,
+}: {
+  value: number
+  min: number
+  max: number
+  onCommit: (n: number) => void
+  ariaLabel: string
+}) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const commit = () => {
+    if (draft === null) return
+    setDraft(null)
+    const n = Math.round(Number(draft))
+    if (draft.trim() === '' || !Number.isFinite(n)) return
+    const clamped = Math.min(max, Math.max(min, n))
+    if (clamped !== value) onCommit(clamped)
+  }
+  return (
+    <input
+      type="number"
+      min={min}
+      max={max}
+      value={draft ?? String(value)}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        e.stopPropagation()
+        if (e.key === 'Enter') commit()
+        else if (e.key === 'Escape') setDraft(null)
+      }}
+      aria-label={ariaLabel}
+    />
+  )
+}
+
 /** Re-pick strings/frets for the selection (or the cursor's bar). */
 function AutoFingering({
   score,
@@ -125,6 +170,14 @@ function AutoFingering({
     if (refs.length < 2) {
       const beats = edit.voiceAt(score, c)?.beats.length ?? 0
       refs = Array.from({ length: beats }, (_, beat) => ({ bar: c.bar, beat }))
+    }
+    const hasNotes = refs.some((r) => {
+      const beat = edit.voiceAt(score, { ...c, bar: r.bar })?.beats[r.beat]
+      return !!beat && !beat.isRest && beat.notes.length > 0
+    })
+    if (!hasNotes) {
+      setResult(`${label}: no notes to finger here`)
+      return
     }
     apply((sc, s) => {
       const moved = ops.autoFingerRange(sc, c, refs, options, s)
@@ -781,24 +834,16 @@ export function TabToolbox(p: ToolboxProps) {
               title="Time signature from this bar on (until the next change)"
             >
               <I.TimeSigIcon size={16} />
-              <input
-                type="number"
+              <DraftNumberInput
                 min={1}
                 max={32}
                 value={mb.timeSignatureNumerator}
-                onChange={(e) =>
+                onCommit={(n) =>
                   apply((sc, s) =>
-                    ops.setTimeSignatureFrom(
-                      sc,
-                      c.bar,
-                      Number(e.target.value),
-                      mb.timeSignatureDenominator,
-                      s,
-                    ),
+                    ops.setTimeSignatureFrom(sc, c.bar, n, mb.timeSignatureDenominator, s),
                   )
                 }
-                onKeyDown={(e) => e.stopPropagation()}
-                aria-label="Beats per bar"
+                ariaLabel="Beats per bar"
               />
               /
               <Select
@@ -825,16 +870,12 @@ export function TabToolbox(p: ToolboxProps) {
             </label>
             <label className={t.textField} title="Tempo (BPM) from this bar">
               <I.TempoIcon size={16} />
-              <input
-                type="number"
+              <DraftNumberInput
                 min={20}
                 max={400}
                 value={edit.tempoAt(score, c.bar)}
-                onChange={(e) =>
-                  apply((sc, s) => edit.setTempo(sc, c.bar, Number(e.target.value), s))
-                }
-                onKeyDown={(e) => e.stopPropagation()}
-                aria-label="Tempo"
+                onCommit={(n) => apply((sc, s) => edit.setTempo(sc, c.bar, n, s))}
+                ariaLabel="Tempo"
               />
             </label>
           </Section>

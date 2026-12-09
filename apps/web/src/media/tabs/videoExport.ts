@@ -599,7 +599,9 @@ function createFrameRenderer(
     g.restore()
     if (fb && fbTrack) {
       const beat = input.tickCache.findBeat(fbTrack, tick)?.beat
-      const notes = (beat?.notes ?? []).map((n) => ({ string: n.string, fret: n.fret }))
+      const notes = (beat?.notes ?? [])
+        .filter((n) => n.string > 0 && n.fret >= 0)
+        .map((n) => ({ string: n.string, fret: n.fret }))
       drawFretboard(g, 0, musicH, width, height - musicH, fb, notes, o.accent)
     }
     drawAttribution()
@@ -716,7 +718,14 @@ export async function runOfflineEncode(
     }
 
     videoEncoder = new VideoEncoder({
-      output: (chunk, meta) => addVideo(chunk, meta),
+      output: (chunk, meta) => {
+        // A muxer throw inside this callback would escape the surrounding try/catch.
+        try {
+          addVideo(chunk, meta)
+        } catch (e) {
+          onError(e)
+        }
+      },
       error: onError,
     })
     videoEncoder.configure(target.videoConfig)
@@ -724,7 +733,13 @@ export async function runOfflineEncode(
     const audioWeight = p.audio && audioCfg ? 0.1 : 0
     if (p.audio && audioCfg) {
       audioEncoder = new AudioEncoder({
-        output: (chunk, meta) => addAudio(chunk, meta),
+        output: (chunk, meta) => {
+          try {
+            addAudio(chunk, meta)
+          } catch (e) {
+            onError(e)
+          }
+        },
         error: onError,
       })
       audioEncoder.configure(audioCfg)
@@ -811,9 +826,15 @@ async function recordRealtime(
 
   try {
     drawFrame(0)
-    const done = new Promise<Blob>((resolve) => {
+    const done = new Promise<Blob>((resolve, reject) => {
       recorder.onstop = () =>
         resolve(new Blob(chunks, { type: format.mime.split(';')[0] ?? format.mime }))
+      recorder.onerror = (e) =>
+        reject(
+          (e as ErrorEvent).error instanceof Error
+            ? (e as ErrorEvent).error
+            : new Error('The browser failed while recording the video'),
+        )
     })
     await audioCtx.resume()
     recorder.start(1000)
@@ -878,7 +899,7 @@ export async function recordVideo(
     channels: input.audio?.channels.length ?? 2,
     format: o.format ?? 'auto',
   })
-  const fallback = target ? null : pickMime()
+  const fallback = target ? null : pickMime({ width, height, fps: o.fps })
   if (!target && !fallback) {
     throw new Error(
       'This browser cannot export video (WebCodecs and MediaRecorder are unavailable).',
@@ -1047,7 +1068,7 @@ function drawFretboard(
   g.font = `700 ${Math.round(dot * 1.1)}px sans-serif`
   g.textBaseline = 'middle'
   for (const n of notes) {
-    if (n.string < 1 || n.string > strings || n.fret > frets) continue
+    if (n.string < 1 || n.string > strings || n.fret < 0 || n.fret > frets) continue
     const cx = n.fret === 0 ? left - padX * 0.7 : (fretX(n.fret - 1) + fretX(n.fret)) / 2
     const cy = stringY(n.string)
     g.beginPath()

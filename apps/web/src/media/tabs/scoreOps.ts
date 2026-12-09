@@ -7,6 +7,7 @@
 import { exporter, importer, model, type Settings } from '@coderline/alphatab'
 
 import { autoFinger, type FingeringOptions } from './fingering'
+import { refreshBeatLetRing, unlinkHammerPull, unlinkSlide, unlinkTie } from './noteLinks'
 import {
   beatAt,
   clampCursor,
@@ -102,6 +103,22 @@ export function deleteRange(
 
 const isEmptyBar = (voice: model.Voice) => voice.beats.length === 1 && voice.beats[0]!.isRest
 
+/** Re-register pasted drum hits in the destination track by their stable articulation id. */
+function remapDrumHits(
+  score: Score,
+  c: EditCursor,
+  beats: readonly Beat[],
+  settings: Settings,
+): void {
+  const track = score.tracks[c.track]
+  if (!track?.staves[c.staff]?.isPercussion) return
+  for (const b of beats)
+    for (const n of b.notes) {
+      const id = (n as unknown as { drumId?: number }).drumId
+      if (id !== undefined) n.percussionArticulation = drumIndex(track, id, settings)
+    }
+}
+
 /**
  * Paste at the cursor. Bars insert as new bars after the cursor's bar (every
  * track gets the bar; this track gets the content). Beats insert before the
@@ -120,6 +137,7 @@ export function paste(
       const voice = voiceAt(score, { ...c, bar: at })!
       voice.beats.length = 0
       for (const b of bar) voice.addBeat(copyBeat(b))
+      remapDrumHits(score, c, voice.beats, settings)
     }
     relink(score)
     refresh(score, settings)
@@ -128,6 +146,7 @@ export function paste(
   const voice = voiceAt(score, c)
   if (!voice) return c
   const copies = clip.beats.map(copyBeat)
+  remapDrumHits(score, c, copies, settings)
   if (isEmptyBar(voice)) voice.beats.splice(0, 1, ...copies)
   else voice.beats.splice(c.beat, 0, ...copies)
   for (const b of copies) b.voice = voice
@@ -197,8 +216,11 @@ export function moveRangeString(
       if (target < 1 || target > n || beat.hasNoteOnString(target)) continue
       const fret = note.fret + pitchOf(note.string) - pitchOf(target)
       if (fret < 0 || fret > 30) continue
+      // Beat.noteStringLookup is only kept by addNote/removeNote: go through them.
+      beat.removeNote(note)
       note.string = target
       note.fret = fret
+      beat.addNote(note)
     }
   }
   refresh(score, settings)
@@ -604,6 +626,7 @@ export function setSlide(score: Score, c: EditCursor, kind: SlideKind, settings:
   if (kind === 'none') {
     note.slideOutType = model.SlideOutType.None
     note.slideInType = model.SlideInType.None
+    unlinkSlide(note)
   } else if (kind === 'inBelow') note.slideInType = model.SlideInType.IntoFromBelow
   else if (kind === 'inAbove') note.slideInType = model.SlideInType.IntoFromAbove
   else note.slideOutType = out[kind]!
@@ -828,9 +851,39 @@ function defaultArticulations(settings: Settings): model.InstrumentArticulation[
   voice.addBeat(beat)
   score.finish(settings)
   const bytes = new exporter.Gp7Exporter().export(score, settings)
-  defaultKit = importer.ScoreLoader.loadScoreFromBytes(bytes, settings).tracks[0]!
-    .percussionArticulations
+  // Loading resets alphaTab's global Bar/Voice/Beat/Note id counters, which a
+  // live score keeps allocating from: restore them or new bars/beats/notes get
+  // duplicate ids that collide in the .gp export and the lookups.
+  const ids = captureGlobalIds()
+  try {
+    defaultKit = importer.ScoreLoader.loadScoreFromBytes(bytes, settings).tracks[0]!
+      .percussionArticulations
+  } finally {
+    restoreGlobalIds(ids)
+  }
   return defaultKit
+}
+
+type IdCounters = Record<'Bar' | 'Voice' | 'Beat' | 'Note', Record<string, number>>
+const ID_COUNTER_KEYS = {
+  Bar: '_globalBarId',
+  Voice: '_globalVoiceId',
+  Beat: '_globalBeatId',
+  Note: 'globalNoteId',
+} as const
+
+function captureGlobalIds(): Record<string, number> {
+  const out: Record<string, number> = {}
+  for (const [cls, key] of Object.entries(ID_COUNTER_KEYS)) {
+    out[cls] = ((model as unknown as IdCounters)[cls as keyof IdCounters] as never)[key] ?? 0
+  }
+  return out
+}
+
+function restoreGlobalIds(ids: Record<string, number>): void {
+  for (const [cls, key] of Object.entries(ID_COUNTER_KEYS)) {
+    ;((model as unknown as IdCounters)[cls as keyof IdCounters] as never)[key] = ids[cls] as never
+  }
 }
 
 /**
@@ -896,6 +949,7 @@ export function toggleDrumHit(
     const note = new model.Note()
     note.percussionArticulation = drumIndex(track, id, settings)
     beat.addNote(note)
+    beat.isEmpty = false
   }
   refresh(score, settings)
   return !existing
@@ -911,10 +965,10 @@ export function setBarGrid(
   c: EditCursor,
   duration: model.Duration,
   settings: Settings,
-): void {
+): EditCursor {
   const voice = voiceAt(score, c)
   const mb = score.masterBars[c.bar]
-  if (!voice || !mb) return
+  if (!voice || !mb) return c
   const step = 3840 / duration // ticks: a whole note is 3840
   const steps = Math.max(1, Math.round(mb.calculateDuration(false) / step))
   const hits = new Map<number, model.Note[]>()
@@ -936,6 +990,8 @@ export function setBarGrid(
   }
   relink(score)
   refresh(score, settings)
+  // The grid can shrink the bar: keep the cursor on a beat that exists.
+  return clampCursor(score, c)
 }
 
 // ── Multi-bar operations (issue #459) ────────────────────────────────────
@@ -1277,13 +1333,16 @@ function clearTechnique(n: model.Note, t: Technique): void {
       break
     case 'letRing':
       n.isLetRing = false
+      refreshBeatLetRing(n.beat)
       break
     case 'hammer':
       n.isHammerPullOrigin = false
+      unlinkHammerPull(n)
       break
     case 'slide':
       n.slideOutType = model.SlideOutType.None
       n.slideInType = model.SlideInType.None
+      unlinkSlide(n)
       break
     case 'bend':
       n.bendType = model.BendType.None
@@ -1303,7 +1362,7 @@ function clearTechnique(n: model.Note, t: Technique): void {
       n.isGhost = false
       break
     case 'tie':
-      n.isTieDestination = false
+      unlinkTie(n)
       break
     case 'staccato':
       n.isStaccato = false
@@ -1328,6 +1387,8 @@ export interface NoteRef {
   voice: number
   beat: number
   string: number
+  /** Index in `beat.notes`: the only handle on non-stringed (piano) notes. */
+  note: number
 }
 
 /** Every note on the cursor's track/staff matching the query, in song order. */
@@ -1340,12 +1401,12 @@ export function findNotes(score: Score, c: EditCursor, q: FindQuery): NoteRef[] 
       voice.beats.forEach((beat, ei) => {
         if (beat.isEmpty || beat.isRest) return
         if (q.duration != null && beat.duration !== q.duration) return
-        for (const n of beat.notes) {
-          if (q.fret != null && n.fret !== q.fret) continue
-          if (q.string != null && n.string !== q.string) continue
-          if (q.technique && !hasTechnique(n, q.technique)) continue
-          out.push({ bar: bi, voice: vi, beat: ei, string: n.string })
-        }
+        beat.notes.forEach((n, ni) => {
+          if (q.fret != null && n.fret !== q.fret) return
+          if (q.string != null && n.string !== q.string) return
+          if (q.technique && !hasTechnique(n, q.technique)) return
+          out.push({ bar: bi, voice: vi, beat: ei, string: n.string, note: ni })
+        })
       }),
     ),
   )
@@ -1374,7 +1435,7 @@ export function replaceNotes(
   const beats = new Set<model.Beat>()
   for (const m of matches) {
     const beat = staff.bars[m.bar]?.voices[m.voice]?.beats[m.beat]
-    const note = beat?.getNoteOnString(m.string)
+    const note = beat && (m.string >= 0 ? beat.getNoteOnString(m.string) : beat.notes[m.note])
     if (!beat || !note) continue
     if (action.fret != null) note.fret = Math.min(30, Math.max(0, Math.round(action.fret)))
     if (action.shift) note.fret = Math.min(30, Math.max(0, note.fret + action.shift))
@@ -1405,6 +1466,7 @@ export function autoFingerRange(
   const beats = refs
     .map((r) => voiceAt(score, { ...c, bar: r.bar })?.beats[r.beat])
     .filter((b): b is Beat => !!b && !b.isRest && b.notes.length > 0)
+  if (!beats.length) return 0
   const current = beats.map((b) => b.notes.map((n) => ({ string: n.string, fret: n.fret })))
   const next = autoFinger(staff.stringTuning.tunings, current, options)
   let moved = 0

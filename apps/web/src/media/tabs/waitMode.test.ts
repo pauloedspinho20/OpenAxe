@@ -45,3 +45,12 @@ describe('wait mode', () => {
     expect(nextTarget(score, { ...c, bar: 1, beat: 0 })).toBeNull()
   })
 })
+
+describe('wait mode on non-stringed tracks (#543)', () => {
+  it('names piano notes without a string/fret', () => {
+    const piano = load('\\track "Piano"\n\\staff {score}\nC4.4 E4.4 G4.4 C5.4')
+    const t = targetFor(piano, startCursor())!
+    expect(t.label).not.toMatch(/NaN|string|fret/)
+    expect(t.label).toBe(midiName(t.midi[0]!))
+  })
+})

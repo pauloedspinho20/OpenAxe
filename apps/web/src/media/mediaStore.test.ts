@@ -370,4 +370,60 @@ describe('media store', () => {
     await useMediaStore.getState().close()
     expect(synth.unloadSong).toHaveBeenCalled()
   })
+
+  it('scales the count-in to the written beat in compound and cut meters', async () => {
+    const t = fakeTransport()
+    useMediaStore.getState().setTransport(t)
+    await useMediaStore.getState().loadDecoded('x', track, 1)
+    useMediaStore.getState().setCountIn({ countInBars: 1 })
+    // 6/8 at 120 BPM: six eighth-note clicks, 0.25 s apart.
+    useMediaStore.setState({ tempoHint: { bpm: 120, beatsPerBar: 6, beatUnit: 8 } })
+    await useMediaStore.getState().play()
+    expect(t.setCountIn).toHaveBeenLastCalledWith(6, 0.25, 6)
+    await useMediaStore.getState().pause()
+    // 2/2: half-note clicks twice as slow.
+    useMediaStore.setState({ tempoHint: { bpm: 120, beatsPerBar: 2, beatUnit: 2 } })
+    await useMediaStore.getState().play()
+    expect(t.setCountIn).toHaveBeenLastCalledWith(2, 1, 2)
+  })
+
+  it('persists practice from fresh state and never resurrects a closed item', async () => {
+    vi.useFakeTimers()
+    try {
+      const t = fakeTransport()
+      useMediaStore.getState().setTransport(t)
+      const base = {
+        id: 'x',
+        kind: 'audio' as const,
+        name: 'x',
+        fileName: 'x.wav',
+        practice: useMediaStore.getState().practice,
+      }
+      useMediaStore.setState({
+        items: [base] as never,
+        activeId: 'x',
+      })
+      useMediaStore.getState().setSpeed(0.8)
+      // A newer item update lands inside the debounce window.
+      useMediaStore.setState({
+        items: useMediaStore.getState().items.map((i) => ({ ...i, favorite: true })) as never,
+      })
+      await vi.advanceTimersByTimeAsync(500)
+      const item = useMediaStore.getState().items[0] as unknown as {
+        favorite?: boolean
+        practice: { speed: number }
+      }
+      expect(item.favorite).toBe(true)
+      expect(item.practice.speed).toBe(0.8)
+
+      // Closing inside the window cancels the pending write.
+      useMediaStore.getState().setSpeed(0.6)
+      await useMediaStore.getState().close()
+      useMediaStore.setState({ items: [] })
+      await vi.advanceTimersByTimeAsync(500)
+      expect(useMediaStore.getState().items).toHaveLength(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

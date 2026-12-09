@@ -34,6 +34,11 @@ describe('chord library', () => {
             for (const p of pcs)
               expect(want.has(p), `${root}${q.id} ${v.shape} ${v.frets}`).toBe(true)
             expect(pcs.has(root), `${root}${q.id} ${v.shape} root`).toBe(true)
+            // A diminished 7th must actually sound its 7th, not just a triad.
+            if (q.id === 'dim7') {
+              for (const i of q.intervals)
+                expect(pcs.has((root + i) % 12), `${root}dim7 ${v.shape} interval ${i}`).toBe(true)
+            }
             // Lowest sounding note is the root.
             const low = Math.min(...sound(tunings, v.frets))
             expect(((low % 12) + 12) % 12, `${root}${q.id} ${v.shape} bass`).toBe(root)

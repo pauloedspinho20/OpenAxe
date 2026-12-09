@@ -58,13 +58,25 @@ export function useRovingToolbar(
           (el.offsetParent !== null || el.getClientRects().length > 0),
       )
 
-    const items = getItems()
-    if (items.length) {
-      const hasZero = items.some((el) => el.getAttribute('tabindex') === '0')
+    // Keep exactly one enabled item as the Tab stop: if the one holding it gets
+    // disabled/unmounted the whole toolbar would otherwise be unreachable.
+    const ensureTabStop = () => {
+      const items = getItems()
+      if (!items.length) return
+      if (items.some((el) => el.getAttribute('tabindex') === '0')) return
       items.forEach((el, idx) => {
-        if (!hasZero) el.tabIndex = idx === 0 ? 0 : -1
+        el.tabIndex = idx === 0 ? 0 : -1
       })
     }
+    ensureTabStop()
+    const observer =
+      typeof MutationObserver === 'undefined' ? null : new MutationObserver(ensureTabStop)
+    observer?.observe(bar, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['disabled', 'hidden'],
+    })
 
     const onFocusIn = (e: FocusEvent) => {
       const target = e.target as HTMLElement | null
@@ -124,6 +136,7 @@ export function useRovingToolbar(
     return () => {
       bar.removeEventListener('focusin', onFocusIn)
       bar.removeEventListener('keydown', onKeyDown)
+      observer?.disconnect()
     }
   }, [ref, orientation])
 
@@ -218,6 +231,8 @@ export function WorkspacePopover({
   const anchorName = `--pop-${id.replace(/[^a-zA-Z0-9_-]/g, '')}`
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const panelRef = useRef<HTMLDivElement | null>(null)
+  /** Bumped whenever the panel (re)opens, so a close still waiting on its animation lapses. */
+  const closeSeq = useRef(0)
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false)
   const isControlled = controlledOpen !== undefined
   const open = isControlled ? controlledOpen : uncontrolledOpen
@@ -238,6 +253,7 @@ export function WorkspacePopover({
       try {
         if (!supportsTopLayerExit()) {
           el.setAttribute('data-closing', 'true')
+          const closeId = ++closeSeq.current
           if (typeof getComputedStyle === 'function') {
             void getComputedStyle(el).opacity
             void getComputedStyle(el).translate
@@ -248,6 +264,8 @@ export function WorkspacePopover({
               Promise.allSettled(animations.map((a) => a.finished)),
               new Promise((r) => setTimeout(r, 400)),
             ]).then(() => {
+              // Reopened while the exit animation was running: leave it open.
+              if (closeSeq.current !== closeId) return
               if (el.getAttribute('data-closing') !== 'true') return
               el.removeAttribute('data-closing')
               if (el.matches(':popover-open')) el.hidePopover()
@@ -349,6 +367,11 @@ export function WorkspacePopover({
     const onToggle = (e: Event) => {
       const ev = e as ToggleEvent
       const nextOpen = ev.newState === 'open'
+      if (nextOpen) {
+        // Native popovertarget bypasses toggle(): clear any half-finished close here.
+        closeSeq.current++
+        el.removeAttribute('data-closing')
+      }
       setOpenState(nextOpen)
       if (nextOpen) placeFallback()
     }

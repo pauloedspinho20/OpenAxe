@@ -95,3 +95,16 @@ describe('practice scoring', () => {
     ])
   })
 })
+
+describe('practice scoring (#543)', () => {
+  it('lets a routine section with only 1-2 scorable notes finish a run', () => {
+    const s = new RunScorer('listen', 0.7)
+    s.hit(0)
+    s.hit(0)
+    expect(s.finish(1000)).toBeNull()
+    const r = s.finish(1000, 1)!
+    expect(r.notes).toBe(2)
+    expect(r.hits).toBe(2)
+    expect(new RunScorer('listen', 1).finish(1000, 1)).toBeNull()
+  })
+})

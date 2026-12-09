@@ -111,6 +111,9 @@ export function VideoExportDialog(p: VideoExportDialogProps) {
       cancelled = true
     }
   }, [])
+  // Closing the dialog mid-export cancels it instead of leaving encoders running.
+  useEffect(() => () => abort.current?.abort(), [])
+  const imageInput = useRef<HTMLInputElement | null>(null)
   const canExport = caps.offline || !!caps.realtime
   const busy = progress !== null
 
@@ -302,6 +305,7 @@ export function VideoExportDialog(p: VideoExportDialogProps) {
           <label>
             <span className={styles.dim}>background image</span>
             <input
+              ref={imageInput}
               type="file"
               accept="image/*"
               onChange={(e) => set('backgroundImage', e.target.files?.[0] ?? null)}
@@ -312,7 +316,11 @@ export function VideoExportDialog(p: VideoExportDialogProps) {
             <HardwareButton
               size="small"
               label="Remove image"
-              onClick={() => set('backgroundImage', null)}
+              onClick={() => {
+                set('backgroundImage', null)
+                // Otherwise picking the same file again never fires onChange.
+                if (imageInput.current) imageInput.current.value = ''
+              }}
             />
           )}
           <label>
