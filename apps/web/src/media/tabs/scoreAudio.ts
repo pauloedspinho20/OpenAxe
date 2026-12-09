@@ -109,6 +109,15 @@ export function isolateMutedTrackChannels(
   }
 }
 
+let mutationLock: Promise<void> = Promise.resolve()
+async function acquireScoreMutationLock(): Promise<() => void> {
+  const prev = mutationLock
+  let release!: () => void
+  mutationLock = new Promise<void>((r) => (release = r))
+  await prev
+  return release
+}
+
 export async function renderScoreAudio(
   api: AlphaTabApi,
   opts: RenderOptions,
@@ -122,33 +131,47 @@ export async function renderScoreAudio(
   if (opts.trackVolume) options.trackVolume = opts.trackVolume
   const scale = opts.tempoScale ?? 1
   const score = api.score
+  // The score is mutated in place while exportAudio sets up: serialise so two
+  // overlapping renders never capture each other's temporary channels/tempos.
+  const release = await acquireScoreMutationLock()
+  if (opts.signal?.aborted) {
+    release()
+    throw new DOMException('Render cancelled', 'AbortError')
+  }
+  let released = false
+  let exporter!: Awaited<ReturnType<AlphaTabApi['exportAudio']>>
   const restore: (() => void)[] = []
-  if (score && opts.trackVolume) {
-    restore.push(isolateMutedTrackChannels(score.tracks, opts.trackVolume))
-  }
-  if (score && scale !== 1) {
-    // score.tempo is read-only (alphaTab derives it); a song without a tempo
-    // change on bar 1 gets one for the render.
-    const first = score.masterBars[0]
-    if (first && !first.tempoAutomations.some((x) => x.ratioPosition === 0)) {
-      const added = model.Automation.buildTempoAutomation(false, 0, score.tempo, 0)
-      first.tempoAutomations.unshift(added)
-      restore.push(() => {
-        first.tempoAutomations.splice(first.tempoAutomations.indexOf(added), 1)
-      })
-    }
-    for (const mb of score.masterBars)
-      for (const a of mb.tempoAutomations) {
-        const v = a.value
-        a.value = v * scale
-        restore.push(() => (a.value = v))
-      }
-  }
-  let exporter: Awaited<ReturnType<AlphaTabApi['exportAudio']>>
   try {
-    exporter = await api.exportAudio(options)
+    if (score && opts.trackVolume) {
+      restore.push(isolateMutedTrackChannels(score.tracks, opts.trackVolume))
+    }
+    if (score && scale !== 1) {
+      // score.tempo is read-only (alphaTab derives it); a song without a tempo
+      // change on bar 1 gets one for the render.
+      const first = score.masterBars[0]
+      if (first && !first.tempoAutomations.some((x) => x.ratioPosition === 0)) {
+        const added = model.Automation.buildTempoAutomation(false, 0, score.tempo, 0)
+        first.tempoAutomations.unshift(added)
+        restore.push(() => {
+          first.tempoAutomations.splice(first.tempoAutomations.indexOf(added), 1)
+        })
+      }
+      for (const mb of score.masterBars)
+        for (const a of mb.tempoAutomations) {
+          const v = a.value
+          a.value = v * scale
+          restore.push(() => (a.value = v))
+        }
+    }
+    try {
+      exporter = await api.exportAudio(options)
+    } finally {
+      for (const r of restore.reverse()) r()
+    }
+    release()
+    released = true
   } finally {
-    for (const r of restore.reverse()) r()
+    if (!released) release()
   }
   const chunks: Float32Array[] = []
   let frames = 0

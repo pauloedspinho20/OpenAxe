@@ -112,7 +112,7 @@ interface MediaState {
   /** A count-in is sounding. */
   counting: boolean
   /** Tempo/meter at the play position, set by the tab workspace (overrides the item's). */
-  tempoHint: { bpm: number; beatsPerBar: number } | null
+  tempoHint: { bpm: number; beatsPerBar: number; beatUnit?: number } | null
   /** The guitar input (the tuner's analyser), for wait mode. */
   inputAnalyser: AnalyserLike | null
   /**
@@ -222,6 +222,8 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 let persistTimer: ReturnType<typeof setTimeout> | null = null
 let pollTimer: ReturnType<typeof setInterval> | null = null
 let loadToken = 0
+/** The user pressed Pause while a hot-swap was still loading: don't resume afterwards. */
+let pauseIntent = false
 
 export const useMediaStore = create<MediaStore>()((set, get) => {
   /** Frames <-> seconds use the loaded track's own rate. */
@@ -245,10 +247,15 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
   }
 
   const persistPractice = () => {
-    const { activeId, practice, items } = get()
+    const { activeId } = get()
     if (!activeId) return
     if (persistTimer) clearTimeout(persistTimer)
     persistTimer = setTimeout(() => {
+      persistTimer = null
+      // Read fresh state: newer item updates (markers, favourites, ...) must not be
+      // overwritten by a snapshot taken when the timer was armed.
+      const { activeId: nowActive, practice, items } = get()
+      if (nowActive !== activeId) return
       const item = items.find((i) => i.id === activeId)
       if (!item) return
       const next = { ...item, practice }
@@ -301,7 +308,10 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
     const transport = get().transport
     if (!transport) throw new Error('Power on the audio engine to play tracks')
     const token = ++loadToken
+    pauseIntent = false
     const isHotSwap = !!opts?.resumePlaying
+    const stale = () =>
+      token !== loadToken || (get().activeId !== null && get().activeId !== itemId)
     if (get().playbackBackend === 'synth' && transport.synth) {
       await transport.synth.pause().catch(() => {})
     }
@@ -314,7 +324,7 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
     const status = await transport.load(track, (p) => {
       if (token === loadToken) set({ loadProgress: p })
     })
-    if (token !== loadToken) return
+    if (stale()) return
     trackRate = track.sampleRate
     const duration = track.frames / track.sampleRate
     const targetSec = opts?.seekTo !== undefined ? clamp(opts.seekTo, 0, duration) : 0
@@ -326,11 +336,14 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
     const { loopStart, loopEnd, loopEnabled } = practice
     const loopOn = loopEnabled && loopStart !== null && loopEnd !== null && loopEnd > loopStart
     await transport.setLoop((loopStart ?? 0) * trackRate, (loopEnd ?? 0) * trackRate, loopOn)
+    if (stale()) return
     let finalStatus = status
     if (targetSec > 0) finalStatus = await transport.seek(targetSec * trackRate)
-    if (opts?.resumePlaying) {
+    if (stale()) return
+    if (opts?.resumePlaying && !pauseIntent) {
       await transport.setCountIn(0, 0.5, 4)
       finalStatus = await transport.play()
+      if (stale()) return
     }
     set({
       playbackBackend: 'player',
@@ -339,6 +352,7 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
       loadProgress: 1,
       duration,
       position: targetSec,
+      ...(pauseIntent ? { playing: false } : {}),
     })
     get().applyStatus(finalStatus)
     startPolling()
@@ -654,6 +668,7 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
         return
       }
       // A new transport is a new (empty) core player: whatever was loaded is gone.
+      loadToken++
       set({
         transport,
         playbackBackend: 'player',
@@ -671,6 +686,8 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
       if (!item) return
       if (get().activeId !== id) rememberPosition()
       if (persistTimer) clearTimeout(persistTimer)
+      persistTimer = null
+      loadToken++
       set({ activeId: id, practice: { ...item.practice }, error: null })
       if (item.kind !== 'audio') {
         set({ detail: null })
@@ -737,7 +754,10 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
         return
       }
       const token = ++loadToken
+      pauseIntent = false
       const isHotSwap = !!opts?.resumePlaying
+      const stale = () =>
+        token !== loadToken || (get().activeId !== null && get().activeId !== itemId)
       if (get().playbackBackend === 'player' && get().loaded) {
         await transport.pause().catch(() => {})
       }
@@ -751,9 +771,9 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
         await synth.loadSoundFont(soundFont.id, soundFont.bytes, (p) => {
           if (token === loadToken) set({ loadProgress: p * 0.7 })
         })
-        if (token !== loadToken) return
+        if (stale()) return
         const status = await synth.loadSong(song)
-        if (token !== loadToken) return
+        if (stale()) return
         trackRate = 48_000
         const init = opts?.initialState
         if (init) {
@@ -771,6 +791,7 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
           if (init.reverbMix !== undefined) ops.push(synth.setReverbMix(init.reverbMix))
           if (init.chorusMix !== undefined) ops.push(synth.setChorusMix(init.chorusMix))
           await Promise.all(ops)
+          if (stale()) return
         }
         const { practice } = get()
         await synth.setSpeed(practice.speed)
@@ -779,13 +800,16 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
         const { loopStart, loopEnd, loopEnabled } = practice
         const loopOn = loopEnabled && loopStart !== null && loopEnd !== null && loopEnd > loopStart
         await synth.setLoop(loopStart ?? 0, loopEnd ?? 0, loopOn)
+        if (stale()) return
         const duration = song.durationSeconds
         const targetSec = opts?.seekTo !== undefined ? clamp(opts.seekTo, 0, duration) : 0
         let finalStatus = status
         if (targetSec > 0) finalStatus = await synth.seek(targetSec)
-        if (opts?.resumePlaying) {
+        if (stale()) return
+        if (opts?.resumePlaying && !pauseIntent) {
           await synth.setCountIn(0, 0.5, 4)
           finalStatus = await synth.play()
+          if (stale()) return
         }
         set({
           playbackBackend: 'synth',
@@ -794,11 +818,12 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
           loadProgress: 1,
           duration,
           position: targetSec,
+          ...(pauseIntent ? { playing: false } : {}),
         })
         get().applyStatus(finalStatus)
         startPolling()
       } catch (err) {
-        if (token === loadToken) {
+        if (!stale()) {
           set({ loadState: 'error', playing: false })
           report(err)
         }
@@ -809,6 +834,9 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
       rememberPosition()
       const { transport } = get()
       stopPolling()
+      if (persistTimer) clearTimeout(persistTimer)
+      persistTimer = null
+      loadToken++
       set({
         detail: null,
         activeId: null,
@@ -850,7 +878,12 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
         if (practice.countInBars > 0) {
           const bpm = tempoHint?.bpm ?? practice.bpm
           const beats = tempoHint?.beatsPerBar ?? practice.beatsPerBar
-          await synth.setCountIn(practice.countInBars * beats, 60 / (bpm * practice.speed), beats)
+          const unit = 4 / (tempoHint?.beatUnit ?? 4)
+          await synth.setCountIn(
+            practice.countInBars * beats,
+            (60 / (bpm * practice.speed)) * unit,
+            beats,
+          )
         } else {
           await synth.setCountIn(0, 0.5, 4)
         }
@@ -861,7 +894,12 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
         const bpm = tempoHint?.bpm ?? practice.bpm
         const beats = tempoHint?.beatsPerBar ?? practice.beatsPerBar
         // Interval in output time: the count-in follows the practice speed.
-        await transport.setCountIn(practice.countInBars * beats, 60 / (bpm * practice.speed), beats)
+        const unit = 4 / (tempoHint?.beatUnit ?? 4)
+        await transport.setCountIn(
+          practice.countInBars * beats,
+          (60 / (bpm * practice.speed)) * unit,
+          beats,
+        )
       } else {
         await transport.setCountIn(0, 0.5, 4)
       }
@@ -872,6 +910,12 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
       const current = get().items.find((i) => i.id === get().activeId)
       if (current?.embed) return
       const { transport, playbackBackend } = get()
+      if (transport && get().loadState === 'loading' && get().playing) {
+        // Hot-swap in flight: remember the intent so the load doesn't resume playback.
+        pauseIntent = true
+        set({ playing: false })
+        return
+      }
       if (!transport || get().loadState !== 'ready') return
       if (playbackBackend === 'synth' && transport.synth) {
         get().applyStatus(await transport.synth.pause())

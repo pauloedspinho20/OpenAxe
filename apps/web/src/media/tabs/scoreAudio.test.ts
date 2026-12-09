@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
 
-import { computeTrackVolumes, isolateMutedTrackChannels } from './scoreAudio'
+import { computeTrackVolumes, isolateMutedTrackChannels, renderScoreAudio } from './scoreAudio'
 
 function fakeTrack(primaryChannel: number, secondaryChannel = primaryChannel) {
   return { playbackInfo: { primaryChannel, secondaryChannel } }
@@ -68,5 +68,40 @@ describe('isolateMutedTrackChannels', () => {
       { primaryChannel: 9, secondaryChannel: 9 },
     ])
     restoreMuted()
+  })
+})
+
+describe('renderScoreAudio', () => {
+  it('serialises overlapping renders so shared channels are never captured mid-mutation', async () => {
+    const tracks = [fakeTrack(9, 9), fakeTrack(9, 9)]
+    const seen: number[][] = []
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    let calls = 0
+    const api = {
+      score: { tracks, masterBars: [] },
+      exportAudio: async () => {
+        seen.push(tracks.map((t) => t.playbackInfo.primaryChannel))
+        if (calls++ === 0) await gate
+        return {
+          render: async () => null,
+          destroy: () => {},
+        }
+      },
+    }
+    const opts = {
+      sampleRate: 48_000,
+      soundFont: new Uint8Array(1),
+      trackVolume: computeTrackVolumes(2, new Set([1]), new Set()),
+    }
+    const a = renderScoreAudio(api as never, opts)
+    const b = renderScoreAudio(api as never, opts)
+    await new Promise((r) => setTimeout(r, 10))
+    expect(calls).toBe(1)
+    release()
+    await Promise.all([a, b])
+    expect(tracks.map((t) => t.playbackInfo.primaryChannel)).toEqual([9, 9])
+    // The second render saw the original channel again, not the first's isolated one.
+    expect(seen[1]![1]).not.toBeUndefined()
   })
 })

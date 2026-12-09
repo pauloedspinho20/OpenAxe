@@ -165,6 +165,16 @@ export interface TabWorkspaceProps {
   viewActive?: boolean | undefined
 }
 
+/**
+ * alphaTab turns a drag selection into a player playback range, which then
+ * stops and rewinds playback at its end. Looping is owned by the media store,
+ * so the player's own range must stay empty.
+ */
+function clearAlphaTabRange(api: AlphaTabApi) {
+  const player = api.player as { playbackRange: unknown } | null
+  if (player?.playbackRange) player.playbackRange = null
+}
+
 export default function TabWorkspace({
   item,
   libraryOpen,
@@ -262,7 +272,9 @@ export default function TabWorkspace({
   // Step entry: notes played on a MIDI controller or the guitar are written at the cursor.
   const [stepInput, setStepInput] = useState<StepInput>('off')
   const [stepAdvance, setStepAdvance] = useState(true)
-  const [cursor, setCursor] = useState<edit.EditCursor>(edit.startCursor())
+  const [cursor, setCursor] = useState<edit.EditCursor>(
+    edit.startCursor(item.view?.trackIndex ?? 0),
+  )
   const [box, setBox] = useState<CursorBox | null>(null)
   const [tick, setTick] = useState(0) // re-render after in-place model edits
   // The live score (alphaTab mutates it in place; `tick` re-renders after edits).
@@ -326,13 +338,27 @@ export default function TabWorkspace({
   recRef.current.on = useRec
   recRef.current.points = sync?.points ?? []
   /** Score seconds -> the player's timeline (identity for the synth). */
+  /**
+   * Whether the player's timeline is the recording's. Right after a source switch
+   * `recRef` already says recording while the player still holds the synth (or the
+   * reverse), and mapping through the wrong one skews every position.
+   */
+  const playerIsRecording = () => {
+    if (!recRef.current.on) return false
+    const l = useMediaStore.getState().loaded
+    return !l || l.itemId !== item.id || l.revision < 0
+  }
   const toPlayer = (sec: number) =>
-    recRef.current.on ? scoreToAudio(recRef.current.points, sec) : sec
+    playerIsRecording() ? scoreToAudio(recRef.current.points, sec) : sec
   /** The player's timeline -> score seconds. */
   const fromPlayer = (sec: number) =>
-    recRef.current.on ? audioToScore(recRef.current.points, sec) : sec
+    playerIsRecording() ? audioToScore(recRef.current.points, sec) : sec
   /** What `loaded.revision` must be for the player to hold the right audio. */
-  const expectedRevision = () => (recRef.current.on ? -recRef.current.key : revisionRef.current)
+  const expectedRevision = () =>
+    recRef.current.on
+      ? // The guide mixes the score's synth in, so edits/mix/SoundFont changes matter too.
+        -(recRef.current.key * 1_000_000 + (recRef.current.guide > 0 ? revisionRef.current : 0))
+      : revisionRef.current
   /** Score time playback is at (or was left at - restored from the library item). */
   const lastScorePos = useRef(item.resume ?? 0)
   const [tapBar, setTapBar] = useState(0)
@@ -377,6 +403,11 @@ export default function TabWorkspace({
   const wsRef = useRef<HTMLDivElement | null>(null)
   const [hasClip, setHasClip] = useState(clipboard !== null)
   const highlightingRef = useRef(false)
+  const mirroringPlayerRef = useRef(false)
+  const tapBusyRef = useRef(false)
+  /** A play() render was superseded by a mix change: the new render must start playback. */
+  const playIntentRef = useRef(false)
+  const renderIsLiveRef = useRef(false)
 
   const position = useMediaStore((s) => s.position)
   const loaded = useMediaStore((s) => s.loaded)
@@ -406,6 +437,7 @@ export default function TabWorkspace({
     apiRef.current = api
 
     api.scoreLoaded.on((score) => {
+      if (disposed) return
       scoreRef.current = score
       lastRenderedViewRef.current = null
       lastCoalesceRef.current = null
@@ -450,6 +482,7 @@ export default function TabWorkspace({
       setTick((t) => t + 1)
     })
     api.error.on((e) => {
+      if (disposed) return
       setError(describeError(e))
       setStatus('error')
     })
@@ -461,6 +494,9 @@ export default function TabWorkspace({
       setCursor((c) => edit.cursorForBeat(beat, c.string))
     })
     // alphaTab's own drag-to-select becomes the edit selection.
+    api.beatMouseUp.on(() => {
+      clearAlphaTabRange(api)
+    })
     api.playbackRangeHighlightChanged.on((e) => {
       if (highlightingRef.current) return
       if (!e.startBeat || !e.endBeat) {
@@ -483,17 +519,20 @@ export default function TabWorkspace({
     void (async () => {
       try {
         const blob = await loadMediaFile(item.id)
+        if (disposed) return
         if (!blob) throw new Error('The file for this tab is missing')
         const lower = liveItemRef.current.fileName.toLowerCase()
         if (lower.endsWith('.atex') || lower.endsWith('.tex')) {
           midiBytesRef.current = null
           setIsMidiSource(false)
           const text = await blob.text()
+          if (disposed) return
           const imp = new importer.AlphaTexImporter()
           imp.initFromString(text, api.settings)
           api.renderScore(imp.readScore())
         } else if (lower.endsWith('.mid') || lower.endsWith('.midi')) {
           const bytes = new Uint8Array(await blob.arrayBuffer())
+          if (disposed) return
           midiBytesRef.current = bytes
           setIsMidiSource(true)
           setMidiGrid('1/16')
@@ -503,9 +542,12 @@ export default function TabWorkspace({
         } else {
           midiBytesRef.current = null
           setIsMidiSource(false)
-          api.load(new Uint8Array(await blob.arrayBuffer()))
+          const buf = new Uint8Array(await blob.arrayBuffer())
+          if (disposed) return
+          api.load(buf)
         }
       } catch (err) {
+        if (disposed) return
         setError(describeError(err))
         setStatus('error')
       }
@@ -540,18 +582,44 @@ export default function TabWorkspace({
         else output.updatePosition(ms)
       },
       play() {
-        void useMediaStore.getState().play()
+        if (!mirroringPlayerRef.current) void useMediaStore.getState().play()
       },
       pause() {
-        void useMediaStore.getState().pause()
+        if (!mirroringPlayerRef.current) void useMediaStore.getState().pause()
       },
     }
   }, [item.id, status])
+
+  // alphaTab only scrolls, animates the beat cursor and highlights active notes
+  // while its own player state is Playing: mirror the store's transport onto it.
+  useEffect(() => {
+    const api = apiRef.current
+    const player = api?.player
+    if (!api || !player) return
+    const isMine = loaded?.itemId === item.id
+    const wantPlaying = playing && isMine
+    const isPlaying = player.state === 1
+    if (wantPlaying === isPlaying) return
+    mirroringPlayerRef.current = true
+    try {
+      if (wantPlaying) api.play()
+      else api.pause()
+    } finally {
+      mirroringPlayerRef.current = false
+    }
+  }, [playing, loaded, item.id, status])
 
   useEffect(() => {
     const output = apiRef.current?.player?.output as synth.IExternalMediaSynthOutput | undefined
     if (output && loaded?.itemId === item.id) {
       lastScorePos.current = fromPlayer(position)
+      // A paired recording can outlast the score (outro): alphaTab would treat
+      // the overshoot as the end of the song and stop + rewind.
+      if (recRef.current.on) {
+        const bars = playbackBars()
+        const end = bars.length ? bars[bars.length - 1]!.end : Infinity
+        if (lastScorePos.current >= end) return
+      }
       output.updatePosition(lastScorePos.current * 1000)
     }
   }, [position, loaded, item.id])
@@ -632,6 +700,12 @@ export default function TabWorkspace({
     [tracks.length],
   )
 
+  const takePlayIntent = () => {
+    const v = playIntentRef.current
+    playIntentRef.current = false
+    return v
+  }
+
   const prepare = useCallback(
     async (opts?: { liveSwap?: boolean }): Promise<boolean> => {
       const api = apiRef.current
@@ -649,9 +723,11 @@ export default function TabWorkspace({
         return renderPromiseRef.current.promise
       }
       // Supersede any older in-flight render immediately so rapid mute/solo clicks don't stack.
+      if (renderAbortRef.current && !renderIsLiveRef.current) playIntentRef.current = true
       renderAbortRef.current?.abort()
       const ac = new AbortController()
       renderAbortRef.current = ac
+      renderIsLiveRef.current = !!opts?.liveSwap
 
       // Resume at the same place in the song, whichever audio was loaded before.
       const atScore = lastScorePos.current
@@ -729,7 +805,8 @@ export default function TabWorkspace({
             const song = extractCoreSynthSong(currentScore, api.settings)
             const nowStore = useMediaStore.getState()
             const liveLoaded = opts?.liveSwap && nowStore.loaded?.itemId === item.id
-            const wasPlaying = !!(liveLoaded && nowStore.playing)
+            const wasPlaying =
+              !!(liveLoaded && nowStore.playing) || (!!opts?.liveSwap && takePlayIntent())
             const targetPos = Math.min(
               liveLoaded ? nowStore.position : lastScorePos.current,
               song.durationSeconds,
@@ -781,7 +858,8 @@ export default function TabWorkspace({
           }
           const nowStore = useMediaStore.getState()
           const liveLoaded = opts?.liveSwap && nowStore.loaded?.itemId === item.id
-          const wasPlaying = !!(liveLoaded && nowStore.playing)
+          const wasPlaying =
+            !!(liveLoaded && nowStore.playing) || (!!opts?.liveSwap && takePlayIntent())
           const targetPos = Math.min(
             liveLoaded ? nowStore.position : lastScorePos.current,
             track.frames / track.sampleRate,
@@ -857,8 +935,7 @@ export default function TabWorkspace({
   }, [item.id])
 
   // A stale render keeps playing until the user presses play again; flag it.
-  const stale =
-    loaded?.itemId === item.id && loaded.revision !== (useRec ? -recRef.current.key : revision)
+  const stale = loaded?.itemId === item.id && loaded.revision !== expectedRevision()
 
   // ── Editing ───────────────────────────────────────────────────────────
   const snapshot = (score: Score) => model.JsonConverter.scoreToJson(score)
@@ -1066,6 +1143,7 @@ export default function TabWorkspace({
         if (first && last) api.highlightPlaybackRange(first, last)
       } else {
         api.clearPlaybackRangeHighlight()
+        clearAlphaTabRange(api)
       }
     } finally {
       highlightingRef.current = false
@@ -1619,9 +1697,18 @@ export default function TabWorkspace({
     if (!score) return
     const mb = score.masterBars[Math.min(hintBar, score.masterBars.length - 1)]
     if (!mb) return
-    const next = { bpm: edit.tempoAt(score, hintBar), beatsPerBar: mb.timeSignatureNumerator }
+    const next = {
+      bpm: edit.tempoAt(score, hintBar),
+      beatsPerBar: mb.timeSignatureNumerator,
+      beatUnit: mb.timeSignatureDenominator,
+    }
     const cur = useMediaStore.getState().tempoHint
-    if (!cur || cur.bpm !== next.bpm || cur.beatsPerBar !== next.beatsPerBar)
+    if (
+      !cur ||
+      cur.bpm !== next.bpm ||
+      cur.beatsPerBar !== next.beatsPerBar ||
+      cur.beatUnit !== next.beatUnit
+    )
       useMediaStore.setState({ tempoHint: next })
   }, [score, hintBar, revision])
   useEffect(() => () => useMediaStore.setState({ tempoHint: null }), [])
@@ -2115,7 +2202,7 @@ export default function TabWorkspace({
   }, [readingWindow])
 
   // ── Recording sync ────────────────────────────────────────────────────
-  const recordings = useMediaStore((st) => st.items).filter((i) => i.kind === 'audio')
+  const recordings = useMediaStore((st) => st.items).filter((i) => i.kind === 'audio' && !i.embed)
   const saveSync = (next: typeof sync) =>
     void useMediaStore.getState().updateItem(item.id, { sync: next })
 
@@ -2128,21 +2215,31 @@ export default function TabWorkspace({
 
   const tapSync = async () => {
     const st = useMediaStore.getState()
-    if (!sync || !useRec || !st.transport || st.loadState !== 'ready') return
-    const bar = barTimes(tapBar)
-    if (!bar) return
-    // Ask the player now rather than using the last poll (up to 50 ms old).
-    const status = await st.transport.status()
-    const audio = status.position / (status.sampleRate || 48_000)
-    const points = upsertPoint(sync.points, bar.start, audio)
-    if (points === sync.points) {
-      setError(
-        "That tap is earlier than a later bar's sync point - clear or re-tap from the start.",
-      )
-      return
+    if (!useRec || !st.transport || st.loadState !== 'ready') return
+    // The player must actually hold the recording, not the synth we just left.
+    if (st.loaded?.itemId !== item.id || st.loaded.revision >= 0) return
+    if (tapBusyRef.current) return
+    tapBusyRef.current = true
+    try {
+      const bar = barTimes(tapBar)
+      if (!bar) return
+      // Ask the player now rather than using the last poll (up to 50 ms old).
+      const status = await st.transport.status()
+      const latest = useMediaStore.getState().items.find((i) => i.id === item.id)?.sync
+      if (!latest) return
+      const audio = status.position / (status.sampleRate || 48_000)
+      const points = upsertPoint(latest.points, bar.start, audio)
+      if (points === latest.points) {
+        setError(
+          "That tap is earlier than a later bar's sync point - clear or re-tap from the start.",
+        )
+        return
+      }
+      saveSync({ ...latest, points })
+      setTapBar((b) => Math.min(b + 1, (scoreRef.current?.masterBars.length ?? 1) - 1))
+    } finally {
+      tapBusyRef.current = false
     }
-    saveSync({ ...sync, points })
-    setTapBar((b) => Math.min(b + 1, (scoreRef.current?.masterBars.length ?? 1) - 1))
   }
 
   // ── Remembered workspace ──────────────────────────────────────────────
