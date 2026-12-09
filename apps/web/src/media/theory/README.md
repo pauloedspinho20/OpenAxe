@@ -64,6 +64,16 @@ picks the neck (guitar, bass) or keyboard (piano) for every mode.
   count-in bar of sticks, a tempo step per chorus (written as `\tempo` at
   each chorus), and per-track levels (track `volume`, `mute` at Off), only
   written when moved off Full so default files are unchanged.
+- `voicings.ts`: Chords' Voicings families besides the common shapes:
+  drop 2 and drop 3 (four-note chords, every inversion on each string set),
+  shells (R–7–3 from the 6th string, R–3–7 from the 5th) and triads in every
+  inversion on each set of three strings. One search (`place`) puts a
+  pitch-class pattern on a string set, ascending, within a four-fret span
+  (open strings included).
+- CAGED (`cagedBoxes` in `neck.ts`): Scales can switch between N notes per
+  string and the five CAGED shapes, named after the parent major key's open
+  chord forms (A minor pentatonic uses C's), on standard-shaped six-string
+  tunings.
 - `cleanup.ts` + `GeneratedCleanup.tsx`: the library's "Clean up…" in
   THEORY. Keeps the newest 10 or 25 generated exercises, or deletes them all,
   but never one that is starred, has a learning status or has practice runs.

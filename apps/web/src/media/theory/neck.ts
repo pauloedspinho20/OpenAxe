@@ -127,3 +127,54 @@ export function arpeggioPath(
   }
   return [...up, ...up.slice(0, -1).reverse()]
 }
+
+/**
+ * CAGED shapes (issue #522): the five positions named after the open chord
+ * forms of the major key (C, A, G, E, D, up the neck). Each is a five-fret
+ * window placed from where the major tonic sits on the lowest string; in C:
+ * C 0–4, A 2–6, G 5–9, E 7–11, D 10–14. A note that fits on two strings is
+ * kept on the higher one (the stretch is dropped), as the shapes are played.
+ * `majorPc` is the major key's tonic (the relative major for a minor scale).
+ * Standard-shaped six-string tunings only: elsewhere the names mean nothing.
+ */
+const CAGED: readonly [string, number][] = [
+  ['C', 4],
+  ['A', 6],
+  ['G', 9],
+  ['E', 11],
+  ['D', 14],
+]
+
+export function cagedBoxes(
+  tunings: readonly number[],
+  set: PitchSet,
+  majorPc: number,
+  maxFret: number,
+): { shape: string; notes: NeckNote[] }[] {
+  const open = openPitches(tunings)
+  if (open.length - 1 !== 6) return []
+  const r = pc(majorPc - open[1]!)
+  const out: { shape: string; notes: NeckNote[]; start: number }[] = []
+  for (const [shape, offset] of CAGED) {
+    let start = (r + offset) % 12
+    if (start + 4 > maxFret) start -= 12
+    if (start < 0) continue
+    const notes: NeckNote[] = []
+    const seen = new Map<number, number>()
+    for (let s = 1; s < open.length; s++)
+      for (let f = start; f <= start + 4; f++) {
+        const p = open[s]! + f
+        const n = mark(set, s, f, p)
+        if (!n) continue
+        // Same pitch already on the string below: keep this one, drop the stretch there.
+        const prev = seen.get(p)
+        if (prev !== undefined) notes.splice(prev, 1)
+        seen.clear()
+        notes.forEach((x, i) => seen.set(open[x.string]! + x.fret, i))
+        seen.set(p, notes.length)
+        notes.push(n)
+      }
+    out.push({ shape, notes, start })
+  }
+  return out.sort((a, b) => a.start - b.start).map(({ shape, notes }) => ({ shape, notes }))
+}

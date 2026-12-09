@@ -15,6 +15,7 @@ import { chordToneLabels, chordToneNames, invert, INVERSION_NAMES } from './chor
 import { chordSheetTex, pianoChordTex, type Strum } from './generate'
 import { scalesForChord } from './harmony'
 import { allNotes, arpeggioPath, pitchSet } from './neck'
+import { familiesFor, familyVoicings, VOICING_FAMILIES, type VoicingFamily } from './voicings'
 import { NeckStage, type Preview } from './NeckStage'
 import { pc } from './pitch'
 import { StudyActions, TempoStepper, TheoryFrame } from './TheoryFrame'
@@ -31,21 +32,30 @@ export function ChordsMode() {
   const [chordView, setChordView] = useStored<'shape' | 'arpeggio'>('chordView', 'shape')
   const [style, setStyle] = useStored<Strum>('strum', 'strum')
   const [tempo, setTempo] = useStored('tempo', 90)
-  // The fingering picked, for this chord on this neck (a new chord starts on the first one).
-  const chordKey = `${root}|${quality}|${tunings.join()}|${capo}`
-  const [picked, setPicked] = useState({ key: chordKey, frets: '' })
-  const voicingKey = picked.key === chordKey ? picked.frets : ''
-
-  const list = useMemo(
-    () => voicings(tunings, pc(rootNumber - capo), quality),
-    [tunings, rootNumber, capo, quality],
+  const [familyPick, setFamily] = useStored<VoicingFamily>('voicingFamily', 'common', (v) =>
+    VOICING_FAMILIES.some((f) => f.id === v),
   )
-  const voicing = list.find((v) => v.frets.join(',') === voicingKey) ?? list[0]
-  const chordLabel = `${say(root)}${quality}`
+  // The fingering picked, for this chord on this neck (a new chord starts on the first one).
   const chordIntervals = useMemo(
     () => QUALITIES.find((q) => q.id === quality)?.intervals ?? [],
     [quality],
   )
+  const families = familiesFor(chordIntervals)
+  const family = families.includes(familyPick) ? familyPick : 'common'
+  const familyDef = VOICING_FAMILIES.find((f) => f.id === family)!
+  const chordKey = `${root}|${quality}|${tunings.join()}|${capo}|${family}`
+  const [picked, setPicked] = useState({ key: chordKey, frets: '' })
+  const voicingKey = picked.key === chordKey ? picked.frets : ''
+
+  const list = useMemo(
+    () =>
+      family === 'common'
+        ? voicings(tunings, pc(rootNumber - capo), quality)
+        : familyVoicings(family, tunings, pc(rootNumber - capo), chordIntervals),
+    [family, tunings, rootNumber, capo, quality, chordIntervals],
+  )
+  const voicing = list.find((v) => v.frets.join(',') === voicingKey) ?? list[0]
+  const chordLabel = `${say(root)}${quality}`
   const toneLabels = useMemo(() => chordToneLabels(chordIntervals), [chordIntervals])
   const toneNames = useMemo(
     () => chordToneNames(root, chordIntervals).map(say),
@@ -154,20 +164,39 @@ export function ChordsMode() {
   return (
     <TheoryFrame
       controls={
-        <Select
-          value={quality}
-          onChange={(e) => {
-            setQuality(e.target.value)
-            setInversion(0)
-          }}
-          label="Chord"
-        >
-          {QUALITIES.map((q) => (
-            <option key={q.id} value={q.id}>
-              {q.label}
-            </option>
-          ))}
-        </Select>
+        <>
+          <Select
+            value={quality}
+            onChange={(e) => {
+              setQuality(e.target.value)
+              setInversion(0)
+            }}
+            label="Chord"
+          >
+            {QUALITIES.map((q) => (
+              <option key={q.id} value={q.id}>
+                {q.label}
+              </option>
+            ))}
+          </Select>
+          {!keys && (
+            <Select
+              value={family}
+              onChange={(e) => {
+                t.audition.stop()
+                setFamily(e.target.value as VoicingFamily)
+              }}
+              label="Voicings"
+              title={familyDef.hint}
+            >
+              {VOICING_FAMILIES.filter((f) => families.includes(f.id)).map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.label}
+                </option>
+              ))}
+            </Select>
+          )}
+        </>
       }
       actions={
         <>
@@ -266,29 +295,32 @@ export function ChordsMode() {
           (list.length === 0 ? (
             <p className={tab.hint}>No fingerings found for this chord in this tuning.</p>
           ) : (
-            <div className={styles.voicings} role="list" aria-label={`${chordLabel} voicings`}>
-              {list.map((v) => {
-                const key = v.frets.join(',')
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    role="listitem"
-                    className={`${tab.chordCard} ${styles.voicingCard}`}
-                    aria-pressed={v === voicing}
-                    title={`Show ${chordLabel} (${v.shape}) on the neck`}
-                    aria-label={`${chordLabel}, ${v.shape}: ${v.frets.map((f) => (f < 0 ? 'x' : f)).join(' ')}`}
-                    onClick={() => {
-                      t.audition.stop()
-                      setPicked({ key: chordKey, frets: key })
-                    }}
-                  >
-                    <ChordDiagram frets={v.frets} width={120} />
-                    <span>{v.shape}</span>
-                  </button>
-                )
-              })}
-            </div>
+            <>
+              {family !== 'common' && <p className={tab.hint}>{familyDef.hint}.</p>}
+              <div className={styles.voicings} role="list" aria-label={`${chordLabel} voicings`}>
+                {list.map((v) => {
+                  const key = v.frets.join(',')
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      role="listitem"
+                      className={`${tab.chordCard} ${styles.voicingCard}`}
+                      aria-pressed={v === voicing}
+                      title={`Show ${chordLabel} (${v.shape}) on the neck`}
+                      aria-label={`${chordLabel}, ${v.shape}: ${v.frets.map((f) => (f < 0 ? 'x' : f)).join(' ')}`}
+                      onClick={() => {
+                        t.audition.stop()
+                        setPicked({ key: chordKey, frets: key })
+                      }}
+                    >
+                      <ChordDiagram frets={v.frets} width={120} />
+                      <span>{v.shape}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            </>
           ))}
       </NeckStage>
     </TheoryFrame>

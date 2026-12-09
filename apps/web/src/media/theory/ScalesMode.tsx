@@ -6,7 +6,7 @@ import { ButtonGroup, HardwareButton, Select } from '@openaxe/ui'
 import { useMemo, useState } from 'react'
 
 import { ChordDiagram } from '../tabs/ChordLibrary'
-import { QUALITIES, voicings } from '../tabs/chords'
+import { QUALITIES, standardShift, voicings } from '../tabs/chords'
 import type { NeckHighlight } from '../tabs/FretboardPanel'
 import tab from '../tabs/TabWorkspace.module.css'
 import { THEORY_TAG } from '../mediaViews'
@@ -23,7 +23,7 @@ import {
   type Rhythm,
 } from './generate'
 import { diatonicChords, jamFor, PROGRESSIONS, progressionChords, relativeKey } from './harmony'
-import { allNotes, pitchSet, positionBoxes } from './neck'
+import { allNotes, cagedBoxes, pitchSet, positionBoxes } from './neck'
 import { NeckStage, type Preview } from './NeckStage'
 import { parseRoot, pc, ROOT_NAMES } from './pitch'
 import { formulaSteps, scaleById, scaleNotes, SCALES_BY_GROUP } from './scales'
@@ -32,6 +32,18 @@ import { useTheory } from './theoryContext'
 import { FRETS, keysRoot, plain, posId, type StudyPlan } from './theoryShared'
 import styles from './TheoryView.module.css'
 import { useStored } from './useStored'
+
+/**
+ * The major key a scale belongs to, for naming CAGED shapes: the key itself
+ * when the scale fits it, else its relative major (A minor gives C, D Dorian
+ * gives C), else a minor third up for minor-sounding scales.
+ */
+function parentMajor(root: number, pcs: readonly number[]): number {
+  const fits = (t: number) => pcs.every((p) => [0, 2, 4, 5, 7, 9, 11].includes(pc(p - t)))
+  for (const t of [root, root + 3]) if (fits(t)) return pc(t)
+  for (let t = 0; t < 12; t++) if (fits(t)) return t
+  return pcs.some((p) => pc(p - root) === 3) ? pc(root + 3) : pc(root)
+}
 
 export function ScalesMode() {
   const t = useTheory()
@@ -57,12 +69,30 @@ export function ScalesMode() {
     [notes, rootNumber],
   )
   const perString = scale.degrees.length <= 6 ? 2 : 3
-  const boxes = useMemo(
-    () => positionBoxes(sounding, set, perString, FRETS),
-    [sounding, set, perString],
+  const [system, setSystem] = useStored<'nps' | 'caged'>('posSystem', 'nps')
+  const caged = useMemo(
+    () =>
+      standardShift(sounding) === null
+        ? []
+        : cagedBoxes(
+            sounding,
+            set,
+            parentMajor(
+              rootNumber,
+              notes.map((n) => n.pc),
+            ),
+            FRETS,
+          ),
+    [sounding, set, rootNumber, notes],
   )
+  const useCaged = system === 'caged' && caged.length > 0
+  const boxes = useMemo(
+    () => (useCaged ? caged.map((b) => b.notes) : positionBoxes(sounding, set, perString, FRETS)),
+    [useCaged, caged, sounding, set, perString],
+  )
+  const boxName = (i: number) => (useCaged ? `${caged[i]!.shape} shape` : `Position ${i + 1}`)
   // A position belongs to one scale on one neck: a new scale or tuning starts on "All notes".
-  const boxKey = `${scaleId}|${sounding.join()}`
+  const boxKey = `${scaleId}|${sounding.join()}|${useCaged}`
   const [pos, setPos] = useState({ key: boxKey, n: 0 })
   const position = pos.key === boxKey && pos.n <= boxes.length ? pos.n : 0
   const setPosition = (n: number) => setPos({ key: boxKey, n })
@@ -134,7 +164,7 @@ export function ScalesMode() {
     const where = keys
       ? `piano${octaves > 1 ? ' 2 octaves' : ''}`
       : chosenBox
-        ? `position ${position}`
+        ? boxName(position - 1).toLowerCase()
         : 'all positions'
     const title = `${say(root)} ${plain(scale.label).toLowerCase()} · ${where}`
     const p = pattern === 'straight' ? '' : ` ${PATTERNS.find((x) => x.id === pattern)!.label}`
@@ -290,6 +320,29 @@ export function ScalesMode() {
         beforeNeck={
           !keys && (
             <div className={styles.scrollRow}>
+              {caged.length > 0 && (
+                <ButtonGroup
+                  mode="radiogroup"
+                  label="Position system"
+                  value={useCaged ? 'caged' : 'nps'}
+                  onChange={(v: 'nps' | 'caged') => {
+                    t.audition.stop()
+                    setSystem(v)
+                  }}
+                  items={[
+                    {
+                      value: 'nps',
+                      label: `${perString} per string`,
+                      title: `${perString} notes on every string, one shape per scale note`,
+                    },
+                    {
+                      value: 'caged',
+                      label: 'CAGED',
+                      title: 'Five shapes named after the open C, A, G, E and D chords',
+                    },
+                  ]}
+                />
+              )}
               <ButtonGroup
                 mode="radiogroup"
                 label="Position"
@@ -300,7 +353,7 @@ export function ScalesMode() {
                 }}
                 items={[
                   { value: '0', label: 'All notes' },
-                  ...boxes.map((_, i) => ({ value: String(i + 1), label: `Position ${i + 1}` })),
+                  ...boxes.map((_, i) => ({ value: String(i + 1), label: boxName(i) })),
                 ]}
               />
             </div>
