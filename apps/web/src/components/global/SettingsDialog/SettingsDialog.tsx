@@ -14,6 +14,7 @@ import { useSettingsStore } from '../../../state/settingsStore'
 import { useTone3000Auth } from '../../../tone3000/authStore'
 import { downloadFactoryPack, type FactoryDownloadSummary } from '../../../factory/factoryDownload'
 import { FACTORY_PACK } from '../../../factory/factoryPack'
+import { FactoryPackDisclosure } from '../FactorySetupDialog/FactoryPackDisclosure'
 import { refreshBanks, setFactorySetupDone } from '../../../factory/factorySetup'
 import {
   buildDataBundle,
@@ -753,9 +754,9 @@ export function SettingsDialog({
       <section className={styles.section}>
         <span className={`label ${styles.sectionLabel}`}>Factory Pack</span>
         <p className={styles.sectionHint}>
-          Downloads the {FACTORY_PACK.models.length} curated amp/cab captures from Tone3000 and
-          builds the starter presets from them. Models already in your library are skipped, so
-          re-running this only fetches what is missing.
+          Downloads the {FACTORY_PACK.models.length} curated captures (amps, pedals and cab IRs)
+          from Tone3000 and builds the starter presets from them. Models already in your library are
+          skipped, so re-running this only fetches what is missing.
         </p>
         <div className={styles.actions}>
           <HardwareButton
@@ -777,6 +778,7 @@ export function SettingsDialog({
         )}
         {factoryConfirming && (
           <div className={styles.confirmBox}>
+            <FactoryPackDisclosure />
             <p className={styles.confirmText}>
               This writes the pack&rsquo;s presets into their preset-bank slots, replacing whatever
               is in those slots now. Your other slots, scenes and saved presets are left alone, and

@@ -62,7 +62,9 @@ function model(id: number): Tone3000Model {
 }
 
 const pack: FactoryPack = {
-  models: [{ toneId: 1, slot: 'model', name: 'Deluxe' }],
+  models: [
+    { toneId: 1, slot: 'model', name: 'Deluxe', creator: 'maker', gear: 'amp', license: 't3k' },
+  ],
   presets: [
     {
       id: 'factory-deluxe',
@@ -71,7 +73,7 @@ const pack: FactoryPack = {
       blocks: [{ modelRef: 0, kind: 'amp' }],
     },
   ],
-  scene0Slots: [0, 1, 2, 3, 4, 5, 6, 7],
+  scenes: [{ name: 'Default', slots: [0, 1, 2, 3, 4, 5, 6, 7] }],
 }
 
 beforeEach(async () => {
@@ -112,6 +114,34 @@ describe('downloadFactoryPack', () => {
 
     expect((await loadPresetBank())?.slots[0]).toBe('factory-deluxe')
     expect((await loadSceneBank())?.scenes[0]?.slots[0]).toBe(0)
+  })
+
+  it('wires every scene of the pack, naming empty scenes', async () => {
+    apiGetToneMock.mockResolvedValue(tone(1))
+    apiListModelsMock.mockResolvedValue({
+      data: [model(1)],
+      page: 1,
+      page_size: 50,
+      total: 1,
+      total_pages: 1,
+    })
+    const twoScenes: FactoryPack = {
+      ...pack,
+      presets: [
+        ...pack.presets,
+        { id: 'factory-b', name: 'B', bankSlot: 4, blocks: [{ modelRef: 0, kind: 'amp' }] },
+      ],
+      scenes: [
+        { name: 'First', slots: [0] },
+        { name: 'Second', slots: [4] },
+      ],
+    }
+    await downloadFactoryPack(undefined, twoScenes)
+    const bank = await loadSceneBank()
+    expect(bank?.scenes[0]?.name).toBe('First')
+    expect(bank?.scenes[0]?.slots[0]).toBe(0)
+    expect(bank?.scenes[1]?.name).toBe('Second')
+    expect(bank?.scenes[1]?.slots[0]).toBe(4)
   })
 
   it('skips models already cached', async () => {

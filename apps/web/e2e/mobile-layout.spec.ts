@@ -406,7 +406,7 @@ test('Phase 4 mobile modals and browsers fit cleanly on small phone (375x812)', 
   const t3kDialog = page.getByRole('dialog', { name: /TONE3000 CATALOG/ })
   await expect(t3kDialog).toBeVisible()
   await expect(t3kDialog.getByRole('button', { name: 'Filters' })).toBeVisible()
-  await expect(t3kDialog.getByRole('button', { name: 'ALL' })).toBeVisible()
+  await expect(t3kDialog.getByRole('button', { name: 'ALL', exact: true })).toBeVisible()
   await expect(t3kDialog.getByRole('button', { name: 'FAVORITES' })).toBeVisible()
   await expect(t3kDialog.getByRole('button', { name: /MY MODELS/ })).toBeVisible()
   const t3kZ = await t3kDialog.evaluate((el) => Number(getComputedStyle(el).zIndex))

@@ -1,0 +1,174 @@
+.picks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+
+.picksHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+}
+
+.picksLabel {
+  color: var(--ink-2);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.chip {
+  font-family: var(--font-display);
+  font-size: 11px;
+  color: var(--ink-2);
+  background: var(--panel-raised);
+  border: 1px solid var(--seam-strong);
+  border-radius: var(--r-sm);
+  height: 28px;
+  padding: 0 var(--sp-3);
+  cursor: pointer;
+}
+
+.chip:hover {
+  color: var(--ink-1);
+  border-color: var(--ink-3);
+}
+
+.chip:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.shelf {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.shelfHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+
+.shelfTitle {
+  margin: 0;
+  color: var(--ink-1);
+}
+
+/*
+ * One row of cards per shelf, no horizontal scrolling: the column count steps
+ * 4 -> 3 -> 2 with the viewport and extra cards are hidden (display:none
+ * also removes them from the tab order). "See all" opens the rest in the
+ * normal results view. The Pinned shelf (.uncapped) shows every card. Literal px: var() is invalid in @media.
+ */
+.shelfRow,
+.skeletonRow {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--sp-3);
+}
+
+.shelfRow:not(.uncapped) > li:nth-child(n + 5),
+.skeletonRow > .skeleton:nth-child(n + 5) {
+  display: none;
+}
+
+@media (max-width: 720px) {
+  .shelfRow,
+  .skeletonRow {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .shelfRow:not(.uncapped) > li:nth-child(n + 4),
+  .skeletonRow > .skeleton:nth-child(n + 4) {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .shelfRow,
+  .skeletonRow {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--sp-2);
+  }
+
+  .shelfRow:not(.uncapped) > li:nth-child(n + 3),
+  .skeletonRow > .skeleton:nth-child(n + 3) {
+    display: none;
+  }
+}
+
+.skeleton {
+  min-height: 330px;
+  background: var(--panel-raised);
+  border: 1px solid var(--seam);
+  border-radius: var(--r-md);
+  opacity: 0.5;
+}
+
+.uncapped {
+  /* Pinned: all cards wrap onto as many rows as needed. */
+  grid-auto-rows: auto;
+}
+
+/* Touch-sized chips on tablets/phones (literal px: var() is invalid in @media). */
+@media (max-width: 920px) {
+  .chip {
+    height: auto;
+    min-height: 36px;
+  }
+}
+
+/* Phones: keep the chrome short so the first cards show above the fold. */
+@media (max-width: 640px) {
+  .picksSub {
+    display: none;
+  }
+
+  .chip:nth-child(n + 6) {
+    display: none;
+  }
+}
+
+@media (max-width: 420px) {
+  .chip:nth-child(n + 4) {
+    display: none;
+  }
+}
+
+/* Brand chips + Browse button live in the dialog's filter row. On desktop the
+   wrapper vanishes (display: contents) so they flow on the same line as the
+   search/format/sort controls; on tablets/phones it is its own wrapped row. */
+.toolbar {
+  display: contents;
+}
+
+.browseAll {
+  margin-left: auto;
+}
+
+@media (max-width: 920px) {
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-2);
+  }
+
+  .browseAll {
+    order: -1;
+    margin-left: 0;
+    width: 100%;
+  }
+}

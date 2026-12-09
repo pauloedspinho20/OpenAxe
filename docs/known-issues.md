@@ -300,6 +300,38 @@ remove_shared_mem`, then `Trace/breakpoint trap`) as soon as GTK draws.
   first; a saved non-stereo mode is applied by the routing effect after
   `ready`. Pull-request CI runs Chromium only, so this shows only on push runs.
 
+## TONE3000 catalog
+
+### Curated picks can only hold IDs and usernames (no cached catalog)
+
+- **Rule:** TONE3000's API terms say "do not bulk download, scrape, mirror, or
+  cache the TONE3000 catalog" and forbid bundling or preloading catalog content
+  without written permission.
+- **Consequence:** the "Picked by OpenAxe" shelves
+  (`apps/web/src/tone3000/picks.ts`, issue #535) store only lowercase creator
+  usernames and tone IDs. Titles, images and counts are fetched live and kept in
+  a module-level in-memory map for the session only
+  (`apps/web/src/tone3000/picksLoader.ts`), never in IndexedDB/localStorage.
+  Requests are serialized with a short gap (limit: 100 requests/minute).
+- **Don't** list the `tone3000` account or word the shelves as "recommended by
+  TONE3000": the terms forbid implying endorsement or an official partnership
+  without written approval.
+
+### Gear makes are free text, so they can't be curated
+
+- **Symptom:** searching makes for "Marshall" returns things like
+  `1968 Marshall Superlead` (1 tone each); "Boss" and "Orange" return pasted
+  100+ character gear lists. Only a few clean names exist (`Friedman`, `Bogner`).
+- **Workaround:** the picks use creators and pinned tone IDs, and brand chips
+  run a plain text query instead of the `makes` filter.
+
+### The `creators` filter is case-sensitive
+
+- **Symptom:** `creators=AmalgamAudio` returns 0 results; `creators=amalgamaudio`
+  (the `user.username` slug) returns the creator's tones. The leaderboard shows
+  display names with capitals, so copying from the website breaks the shelf.
+- **Workaround:** `picks.ts` is tested to hold lowercase usernames only.
+
 ## Tooling
 
 ### Vite's SPA fallback answers missing assets with `index.html`
