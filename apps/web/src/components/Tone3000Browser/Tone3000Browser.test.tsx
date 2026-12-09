@@ -177,6 +177,17 @@ describe('components/Tone3000Browser', () => {
     expect(await screen.findByText(/Picked by OpenAxe/)).toBeInTheDocument()
   })
 
+  it('has no format filter: the block type decides what is searched', async () => {
+    render(<Tone3000Browser target={null} context={null} />)
+    await screen.findByText('Test Tone')
+    expect(screen.queryByRole('combobox', { name: 'Format' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Browse full catalog' }))
+    await waitFor(() => expect(client.apiSearchTones).toHaveBeenCalled())
+    const params = vi.mocked(client.apiSearchTones).mock.calls.at(-1)?.[0]
+    expect(params).toMatchObject({ gears: ['amp'] })
+    expect(params).not.toHaveProperty('format')
+  })
+
   it('does not show the view-mode toggle on the picks view, only on results', async () => {
     render(<Tone3000Browser target={null} context={null} />)
     await screen.findByText('Test Tone')
@@ -214,11 +225,10 @@ describe('components/Tone3000Browser', () => {
 
     const toggleBtn = screen.getByRole('button', { name: 'Filters' })
     expect(toggleBtn).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.queryByRole('combobox', { name: 'Format' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: 'Sort' })).not.toBeInTheDocument()
 
     fireEvent.click(toggleBtn)
     expect(toggleBtn).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.getByRole('combobox', { name: 'Format' })).toBeInTheDocument()
     expect(screen.getByRole('combobox', { name: 'Sort' })).toBeInTheDocument()
   })
 

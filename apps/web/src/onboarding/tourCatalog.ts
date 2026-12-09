@@ -344,7 +344,7 @@ function buildTone3000Steps(): TourStepSpec[] {
       element: T('t3k-search'),
       title: 'Search & Filter Gear',
       description:
-        'Search amps, pedals, outboard gear, or cabinet IRs by keyword, format (NAM / IR), make, or tag.',
+        'Search the gear for this block by keyword, or sort by trending, newest or most downloaded.',
       side: 'bottom',
       waitForSelector: T('t3k-search'),
       beforeEnter: (h) => h.ensureDialog('tone3000'),

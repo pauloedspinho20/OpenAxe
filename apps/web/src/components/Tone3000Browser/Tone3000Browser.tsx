@@ -50,11 +50,10 @@ type ViewMode = 'list' | 'cards'
 
 interface SearchState {
   query: string
-  format: '' | Tone['format']
   sort: 'trending' | 'newest' | 'oldest' | 'downloads-all-time' | 'best-match'
 }
 
-const DEFAULT_SEARCH: SearchState = { query: '', format: '', sort: 'trending' }
+const DEFAULT_SEARCH: SearchState = { query: '', sort: 'trending' }
 const NOT_AUTHENTICATED = 'Not authenticated'
 
 const GEAR_LABELS: Record<Tone['gear'], string> = {
@@ -122,7 +121,6 @@ export function Tone3000Browser({ target, context }: Props) {
     !showAll &&
     !search.query &&
     !debouncedQuery &&
-    !search.format &&
     search.sort === 'trending' &&
     !creatorFilter
 
@@ -134,8 +132,8 @@ export function Tone3000Browser({ target, context }: Props) {
   // The search itself, keyed on the settled filters. Re-runs after connect
   // (auth.status in deps) for the lazy-auth flow. Browse, Favorites, and
   // Created share this effect - all three are paginated Tone lists, just
-  // from different endpoints, and Favorites/Created skip the free-text/
-  // format/sort/makes/tags filters only the search endpoint supports.
+  // from different endpoints, and Favorites/Created skip the free-text and
+  // sort filters, which only the search endpoint supports.
   useEffect(() => {
     const activeGear = browser.target?.gear ?? browser.previewGear
     if (scope === 'library' || !browser.open || !activeGear) return
@@ -167,7 +165,6 @@ export function Tone3000Browser({ target, context }: Props) {
               sort: search.sort,
               architecture: 2,
               gears: [activeGear],
-              ...(search.format ? { format: search.format } : {}),
               ...(creatorFilter ? { creators: [creatorFilter] } : {}),
             })
     request
@@ -202,7 +199,6 @@ export function Tone3000Browser({ target, context }: Props) {
     browser.open,
     browser.target,
     browser.previewGear,
-    search.format,
     search.sort,
     creatorFilter,
     isPicksView,
@@ -349,8 +345,7 @@ export function Tone3000Browser({ target, context }: Props) {
     (page - 1) * LIBRARY_PAGE_SIZE,
     page * LIBRARY_PAGE_SIZE,
   )
-  const activeFilterCount =
-    (search.format ? 1 : 0) + (search.sort !== 'trending' ? 1 : 0) + (creatorFilter ? 1 : 0)
+  const activeFilterCount = (search.sort !== 'trending' ? 1 : 0) + (creatorFilter ? 1 : 0)
   const backToPicks = () => {
     setShowAll(false)
     setCreatorFilter('')
@@ -510,17 +505,6 @@ export function Tone3000Browser({ target, context }: Props) {
             </div>
             {showBrowseFilters && (
               <div className={styles.filterRow}>
-                <Select
-                  value={search.format}
-                  onChange={(e) =>
-                    setSearch((s) => ({ ...s, format: e.target.value as Tone['format'] }))
-                  }
-                  aria-label="Format"
-                >
-                  <option value="">All formats</option>
-                  <option value="nam">NAM</option>
-                  <option value="ir">IR</option>
-                </Select>
                 <Select
                   value={search.sort}
                   onChange={(e) =>
