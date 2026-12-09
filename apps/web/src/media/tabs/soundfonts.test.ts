@@ -164,3 +164,37 @@ describe('soundfonts', () => {
     }
   })
 })
+
+describe('soundfont downloads shared between panels (PR #556 review)', () => {
+  it('keeps a joined download running when only one caller aborts', async () => {
+    __clearSoundFontMemoryCacheForTests()
+    const preset = SOUNDFONT_PRESETS[0]!
+    let fetchSignal: AbortSignal | undefined
+    const fetchMock = vi.fn(async (_url: unknown, init?: RequestInit) => {
+      fetchSignal = init?.signal ?? undefined
+      await new Promise((r) => setTimeout(r, 10))
+      if (fetchSignal?.aborted) throw new DOMException('aborted', 'AbortError')
+      return new Response(makeSfHeader('RIFF', 'sfbk', 64) as BodyInit, { status: 200 })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    try {
+      const a = new AbortController()
+      const first = downloadSoundFontPreset(preset.id, undefined, a.signal)
+      const second = downloadSoundFontPreset(preset.id, undefined, new AbortController().signal)
+      a.abort()
+      await expect(first).rejects.toMatchObject({ name: 'AbortError' })
+      await expect(second).resolves.toBeTruthy()
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      expect(fetchSignal?.aborted).toBe(false)
+
+      // When every caller gives up, the download itself stops.
+      const only = new AbortController()
+      const lone = downloadSoundFontPreset(SOUNDFONT_PRESETS[1]!.id, undefined, only.signal)
+      only.abort()
+      await expect(lone).rejects.toMatchObject({ name: 'AbortError' })
+      expect(isSoundFontDownloading(SOUNDFONT_PRESETS[1]!.id)).toBe(false)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+})

@@ -101,7 +101,42 @@ export function cursorForBeat(beat: Beat, string?: number): EditCursor {
 }
 
 export function refresh(score: Score, settings: Settings): void {
+  adoptCarriedChords(score)
   score.finish(settings)
+}
+
+type CarriedChord = { carriedChord?: model.Chord | null }
+
+/**
+ * A beat's `chordId` points into its own staff's chord table. A beat pasted from
+ * another staff/song brings its chord along (`copyBeat`): register it here, or drop
+ * the reference, since alphaTab reads `beat.chord.name` without a null check.
+ */
+function adoptCarriedChords(score: Score): void {
+  for (const track of score.tracks)
+    for (const staff of track.staves)
+      for (const bar of staff.bars)
+        for (const voice of bar.voices)
+          for (const beat of voice.beats) {
+            const carried = (beat as unknown as CarriedChord).carriedChord
+            if (carried !== undefined) delete (beat as unknown as CarriedChord).carriedChord
+            const id = beat.chordId
+            if (!id || staff.hasChord(id)) continue
+            if (carried) staff.addChord(id, cloneChord(carried))
+            else beat.chordId = null
+          }
+}
+
+function cloneChord(src: model.Chord): model.Chord {
+  const c = new model.Chord()
+  c.name = src.name
+  c.firstFret = src.firstFret
+  c.strings = [...src.strings]
+  c.barreFrets = [...src.barreFrets]
+  c.showName = src.showName
+  c.showDiagram = src.showDiagram
+  c.showFingering = src.showFingering
+  return c
 }
 
 // ── Bars ─────────────────────────────────────────────────────────────────
@@ -257,6 +292,12 @@ export function copyBeat(src: Beat): Beat {
   if (src.whammyBarPoints?.length) {
     for (const p of src.whammyBarPoints)
       beat.addWhammyBarPoint(new model.BendPoint(p.offset, p.value))
+  }
+  if (src.chordId) {
+    // The chord lives in the source staff's table: carry it so a paste elsewhere can register it.
+    const carried = (src as unknown as CarriedChord).carriedChord
+    const chord = carried ?? src.voice?.bar?.staff?.getChord(src.chordId) ?? null
+    ;(beat as unknown as CarriedChord).carriedChord = chord
   }
   const srcTrack = src.voice?.bar?.staff?.track
   for (const n of src.notes) {

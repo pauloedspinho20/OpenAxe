@@ -434,7 +434,8 @@ export default function TabWorkspace({
   const saveNowRef = useRef<(() => void) | null>(null)
   /** A play() render was superseded by a mix change: the new render must start playback. */
   const playIntentRef = useRef(false)
-  const renderIsLiveRef = useRef(false)
+  /** The in-flight render was started by Play (directly, or a live swap carrying its intent). */
+  const renderForPlayRef = useRef(false)
 
   const position = useMediaStore((s) => s.position)
   const loaded = useMediaStore((s) => s.loaded)
@@ -745,7 +746,7 @@ export default function TabWorkspace({
   }
 
   const prepare = useCallback(
-    async (opts?: { liveSwap?: boolean }): Promise<boolean> => {
+    async (opts?: { liveSwap?: boolean; forPlay?: boolean }): Promise<boolean> => {
       const api = apiRef.current
       if (!api?.score) return false
       const s = useMediaStore.getState()
@@ -758,14 +759,22 @@ export default function TabWorkspace({
         return true
       }
       if (renderPromiseRef.current?.revision === revision) {
+        if (opts?.forPlay) renderForPlayRef.current = true
         return renderPromiseRef.current.promise
       }
+      // A live swap (mute/solo/mix) that cancels a render Play is waiting on must start
+      // playback itself: Play's own prepare() resolves false. Any other render (seek, bar
+      // click) carries no intent, and a newer non-live render drops a pending one.
+      if (opts?.liveSwap) {
+        if (renderAbortRef.current && renderForPlayRef.current) playIntentRef.current = true
+      } else {
+        playIntentRef.current = false
+      }
       // Supersede any older in-flight render immediately so rapid mute/solo clicks don't stack.
-      if (renderAbortRef.current && !renderIsLiveRef.current) playIntentRef.current = true
       renderAbortRef.current?.abort()
       const ac = new AbortController()
       renderAbortRef.current = ac
-      renderIsLiveRef.current = !!opts?.liveSwap
+      renderForPlayRef.current = !!opts?.forPlay || (!!opts?.liveSwap && playIntentRef.current)
 
       // Resume at the same place in the song, whichever audio was loaded before.
       const atScore = lastScorePos.current
@@ -791,8 +800,6 @@ export default function TabWorkspace({
                 soundFonts: sfs,
               } = soundSettingsRef.current
               const resolved = await resolveSoundFont(eng, sfId, sfs)
-              noteSoundFontFallback(resolved)
-              noteSoundFontFallback(resolved)
               noteSoundFontFallback(resolved)
               if (ac.signal.aborted || renderAbortRef.current !== ac) return false
               const synthPart = await renderScoreAudio(api, {
@@ -840,6 +847,7 @@ export default function TabWorkspace({
           ) {
             return false
           }
+          noteSoundFontFallback(resolved)
           if (eng === 'core' && useMediaStore.getState().transport?.synth) {
             const currentScore = api.score
             if (!currentScore) return false
@@ -921,6 +929,9 @@ export default function TabWorkspace({
             setRenderProgress(null)
             renderAbortRef.current = null
             renderPromiseRef.current = null
+            renderForPlayRef.current = false
+            // Nothing newer took over: an intent this render didn't consume has lapsed.
+            playIntentRef.current = false
           }
         }
       })()
@@ -1972,6 +1983,7 @@ export default function TabWorkspace({
     if (ch.audio === 'synth') {
       const { midiEngine: eng, activeSoundFontId: sfId, soundFonts: sfs } = soundSettingsRef.current
       const resolved = await resolveSoundFont(eng, sfId, sfs)
+      noteSoundFontFallback(resolved)
       const full = await renderScoreAudio(api, {
         sampleRate: rate,
         trackVolume: renderVolumes(),

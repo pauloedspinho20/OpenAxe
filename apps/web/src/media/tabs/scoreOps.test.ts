@@ -529,3 +529,17 @@ describe('cursor navigation (#542)', () => {
     expect(moveRightMutates(score, { ...startCursor(), bar: 1, beat: 0 })).toBe(true)
   })
 })
+
+describe('paste carries chord names across songs (PR #556 review)', () => {
+  it('registers the copied chord in the destination staff', () => {
+    const a = load(GTR + '0.6{ch "Em"}.4 0.6.4 0.6.4 0.6.4')
+    const clip = copyRange(a.score, startCursor(), [{ bar: 0, beat: 0 }])!
+    const b = load(GTR + '3.6.4 3.6.4 3.6.4 3.6.4')
+    paste(b.score, startCursor(), clip, b.settings)
+    const staff = b.score.tracks[0]!.staves[0]!
+    const beat = staff.bars[0]!.voices[0]!.beats[0]!
+    expect(beat.chordId).not.toBeNull()
+    expect(staff.hasChord(beat.chordId!)).toBe(true)
+    expect(beat.chord?.name).toBe('Em')
+  })
+})

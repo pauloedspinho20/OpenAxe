@@ -119,7 +119,7 @@ interface MediaState {
    * Set by the tab workspace: makes sure the open score's current revision
    * is rendered and loaded before play. Resolves false to abort playing.
    */
-  prepare: (() => Promise<boolean>) | null
+  prepare: ((opts?: { forPlay?: boolean }) => Promise<boolean>) | null
 }
 
 export interface SpeedTrainer {
@@ -859,7 +859,7 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
       if (current?.embed) return
       if (!get().transport) return report(new Error('Power on the audio engine to play tracks'))
       const prepare = get().prepare
-      if (prepare && !(await prepare())) return
+      if (prepare && !(await prepare({ forPlay: true }))) return
       const { transport, loadState, activeId, loaded, playbackBackend } = get()
       if (!transport) return
       if (loadState !== 'ready') {

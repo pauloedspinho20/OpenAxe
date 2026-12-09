@@ -354,11 +354,14 @@ function pickInstrument(mt: MidiTrackData): {
   return {
     percussion: false,
     tunings:
-      minPitch >= 33 && minPitch < 38
-        ? GUITAR_7
-        : minPitch >= 38 && minPitch < 40
+      minPitch >= 40
+        ? GUITAR_6
+        : minPitch >= 38
           ? DROP_D
-          : GUITAR_6,
+          : minPitch >= 35
+            ? GUITAR_7
+            : // Lower still (a guitar program tuned down): drop the 7th string to the lowest note.
+              [...GUITAR_7.slice(0, 6), Math.max(28, minPitch)],
     program: mt.program,
   }
 }

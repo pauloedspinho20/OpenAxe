@@ -262,3 +262,16 @@ describe('midiImport regressions (#544)', () => {
     }
   })
 })
+
+describe('midiImport tunings (PR #556 review)', () => {
+  it('gives a low guitar part a tuning whose lowest string reaches its lowest note', () => {
+    const settings = new Settings()
+    for (const low of [33, 35, 38, 40]) {
+      const bytes = buildSmf(1, 480, [
+        [0x00, 0xc0, 29, ...noteEvents(0, [{ start: 0, dur: 480, pitch: low }])],
+      ])
+      const tunings = importMidiToScore(bytes, settings).tracks[0]!.staves[0]!.stringTuning.tunings
+      expect(Math.min(...tunings), `lowest note ${low}`).toBeLessThanOrEqual(low)
+    }
+  })
+})
