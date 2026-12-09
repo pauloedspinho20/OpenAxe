@@ -34,7 +34,10 @@ export function ChordLibrary({ score, c, apply }: ChordLibraryProps) {
   const open = openPitches(tunings)
   const beat = edit.beatAt(score, c)
   // Sounding pitches of the beat (the capo raises every string).
-  const sounding = (beat?.notes ?? []).map((n) => open[n.string]! + n.fret + capo)
+  // Piano notes have no string/fret: use the note's own pitch there.
+  const sounding = (beat?.notes ?? []).map((n) =>
+    n.isStringed && n.string > 0 ? open[n.string]! + n.fret + capo : n.realValue,
+  )
   const detected = nameChord(sounding)
   const shapeName = capo ? nameChord(sounding.map((p) => p - capo)) : null
   const name = `${ROOTS[root]}${quality}`

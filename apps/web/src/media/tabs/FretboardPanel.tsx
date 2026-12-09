@@ -178,10 +178,10 @@ export function FretboardPanel({
         />
       ) : (
         <Piano
-          low={Math.min(...open.slice(1))}
-          high={Math.max(...open.slice(1)) + frets}
-          cursor={cursorNotes.map((p) => pitchAt(tunings, p))}
-          playing={playingNotes.map((p) => pitchAt(tunings, p))}
+          low={Math.min(...open.slice(1)) + capo}
+          high={Math.max(...open.slice(1)) + capo + frets}
+          cursor={cursorNotes.map((p) => pitchAt(tunings, p) + capo)}
+          playing={playingNotes.map((p) => pitchAt(tunings, p) + capo)}
           onPitch={onPitch}
         />
       )}
@@ -291,13 +291,13 @@ export function FretNeck({
               const cur = has(cursorNotes, s, f)
               const play = has(playingNotes, s, f)
               const mark = marks.get(`${s}:${f}`)
-              const pitch = open[s]! + f
+              const pitch = open[s]! + capo + f
               return (
                 <button
                   key={f}
                   type="button"
                   role="gridcell"
-                  className={`${t.fret} ${f === 0 ? t.fretOpen : ''} ${s === cursorString ? t.fretRowOn : ''} ${f > 0 && f <= capo ? t.fretCapo : ''}`}
+                  className={`${t.fret} ${f === 0 ? t.fretOpen : ''} ${s === cursorString ? t.fretRowOn : ''} ${f === 0 && capo > 0 ? t.fretCapo : ''}`}
                   title={`${noteName(pitch)} — string ${strings - s + 1}, fret ${f}`}
                   aria-label={`String ${strings - s + 1} fret ${f} (${noteName(pitch)})${cur ? ', in the beat' : ''}`}
                   aria-pressed={cur}
@@ -320,7 +320,7 @@ export function FretNeck({
                     </span>
                   )}
                   {f === 0 && !cur && !play && !mark && (
-                    <span className={t.fretOpenName}>{noteName(open[s]!, false)}</span>
+                    <span className={t.fretOpenName}>{noteName(open[s]! + capo, false)}</span>
                   )}
                 </button>
               )

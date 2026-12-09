@@ -194,7 +194,8 @@ interface MediaActions {
   ): Promise<void>
   close(): Promise<void>
 
-  play(): Promise<void>
+  /** `countIn: false` skips the practice count-in for this start only (wait mode). */
+  play(opts?: { countIn?: boolean }): Promise<void>
   pause(): Promise<void>
   toggle(): Promise<void>
   seek(seconds: number): Promise<void>
@@ -853,7 +854,7 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
       }
     },
 
-    async play() {
+    async play(opts) {
       const current = get().items.find((i) => i.id === get().activeId)
       if (current?.embed) return
       if (!get().transport) return report(new Error('Power on the audio engine to play tracks'))
@@ -871,7 +872,9 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
           } else return
         } else return
       }
-      const { practice, tempoHint } = get()
+      const { practice: storedPractice, tempoHint } = get()
+      const practice =
+        opts?.countIn === false ? { ...storedPractice, countInBars: 0 } : storedPractice
       if (playbackBackend === 'synth') {
         const synth = transport.synth
         if (!synth) return report(new Error('Native C++ synth unavailable in this build'))

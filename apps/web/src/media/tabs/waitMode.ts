@@ -34,9 +34,11 @@ export function targetFor(score: model.Score, c: EditCursor): WaitTarget | null 
   const label = notes
     .slice()
     .sort((a, b) => a.realValue - b.realValue)
-    .map(
-      (n) =>
-        `${midiName(n.realValue)} (${ordinal(strings - n.string + 1)} string, ${n.fret === 0 ? 'open' : `fret ${n.fret}`})`,
+    .map((n) =>
+      // Piano and other non-stringed notes have no string/fret to point at.
+      !n.isStringed || !Number.isFinite(n.string) || n.string < 1
+        ? midiName(n.realValue)
+        : `${midiName(n.realValue)} (${ordinal(strings - n.string + 1)} string, ${n.fret === 0 ? 'open' : `fret ${n.fret}`})`,
     )
     .join(' + ')
   return { midi, label }

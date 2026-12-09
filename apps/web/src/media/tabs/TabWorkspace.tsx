@@ -405,6 +405,7 @@ export default function TabWorkspace({
   const highlightingRef = useRef(false)
   const mirroringPlayerRef = useRef(false)
   const tapBusyRef = useRef(false)
+  const routineActiveRef = useRef(false)
   const saveDirtyRef = useRef(false)
   const saveNowRef = useRef<(() => void) | null>(null)
   /** A play() render was superseded by a mix change: the new render must start playback. */
@@ -1282,6 +1283,7 @@ export default function TabWorkspace({
       return
     }
     let at = nextTarget(sc, cursorRef.current, true)
+    let cancelled = false
     let busy = false
     let stable = 0
     let wrong = 0
@@ -1352,28 +1354,40 @@ export default function TabWorkspace({
       if (flashTimer) clearTimeout(flashTimer)
       flashTimer = setTimeout(() => show(false), 400)
       void (async () => {
-        const store = useMediaStore.getState()
-        const transport = store.transport
-        if (transport && t0 !== null && t1 !== null && (await prepare())) {
-          await store.seek(toPlayer(t0))
-          await transport.setCountIn(0, 0.5, 4)
-          store.applyStatus(await transport.play())
-          const ms =
-            (Math.max(0.05, toPlayer(t1) - toPlayer(t0)) /
-              useMediaStore.getState().practice.speed) *
-            1000
-          pauseTimer = setTimeout(() => {
-            void useMediaStore.getState().pause()
+        try {
+          const store = useMediaStore.getState()
+          const transport = store.transport
+          if (transport && t0 !== null && t1 !== null && (await prepare())) {
+            if (cancelled) return
+            await store.seek(toPlayer(t0))
+            if (cancelled) return
+            // Through the store so the synth/player backend and count-in are respected.
+            await store.play({ countIn: false })
+            if (cancelled) {
+              void useMediaStore.getState().pause()
+              return
+            }
+            const ms =
+              (Math.max(0.05, toPlayer(t1) - toPlayer(t0)) /
+                useMediaStore.getState().practice.speed) *
+              1000
+            pauseTimer = setTimeout(() => {
+              void useMediaStore.getState().pause()
+              busy = false
+            }, ms)
+          } else {
             busy = false
-          }, ms)
-        } else {
+          }
+          if (next && !cancelled) setCursor(next)
+        } catch (err) {
           busy = false
+          if (!cancelled) setError(describeError(err))
         }
-        if (next) setCursor(next)
       })()
     }, 40)
 
     return () => {
+      cancelled = true
       clearInterval(timer)
       if (flashTimer) clearTimeout(flashTimer)
       if (pauseTimer) clearTimeout(pauseTimer)
@@ -1401,15 +1415,24 @@ export default function TabWorkspace({
     let scorer: RunScorer | null = null
     let tracker: ListenTracker | null = null
     let lastPos = -1
+    let lastBounds = ''
     // A pass ends on pause, at the end, or when a loop wraps / the user seeks back.
-    const finish = () => {
+    // `completed` is true only for a real wrap: pausing must not count as a finished pass.
+    const finish = (completed = false) => {
       if (!scorer || !tracker) return
       tracker.flush(performance.now())
-      const run = scorer.finish()
+      const inRoutine = routineActiveRef.current
+      const run = scorer.finish(Date.now(), inRoutine ? 1 : 3)
+      const noScorable = scorer.noteCount === 0
       scorer = null
       tracker = null
       targets.clear()
       if (run) useMediaStore.getState().reportPass(saveRun(run), run.speed)
+      // A routine section with nothing to score (percussion, rests) is skipped rather
+      // than looping forever.
+      else if (inRoutine && completed && noScorable) {
+        useMediaStore.getState().reportPass(1)
+      }
     }
     const timer = setInterval(() => {
       const st = useMediaStore.getState()
@@ -1420,10 +1443,21 @@ export default function TabWorkspace({
         lastPos = -1
         return
       }
-      if (lastPos >= 0 && st.position < lastPos - 0.25) finish()
+      // A new loop (e.g. the next routine section) invalidates the pass in progress.
+      const bounds = `${st.practice.loopStart}:${st.practice.loopEnd}`
+      if (bounds !== lastBounds) {
+        if (lastBounds !== '') {
+          scorer = null
+          tracker = null
+          targets.clear()
+        }
+        lastBounds = bounds
+      }
+      if (lastPos >= 0 && st.position < lastPos - 0.25) finish(true)
       lastPos = st.position
       if (!scorer) {
-        scorer = new RunScorer('listen', st.practice.speed)
+        // Re-read the speed: finish() may just have stepped it up (speed trainer).
+        scorer = new RunScorer('listen', useMediaStore.getState().practice.speed)
         tracker = new ListenTracker(scorer)
       }
       const found = api.tickCache?.findBeat(new Set([trackIndexRef.current]), api.tickPosition)
@@ -1807,6 +1841,7 @@ export default function TabWorkspace({
     target: number
   } | null>(null)
   const [routineDone, setRoutineDone] = useState(false)
+  routineActiveRef.current = !!routine
   const passCount = useMediaStore((st) => st.passCount)
 
   const playSection = (sec: RoutineSection) => {
@@ -1820,6 +1855,14 @@ export default function TabWorkspace({
     if (!sc) return
     const sections = routineSections(sc)
     const st = useMediaStore.getState()
+    // Listen mode scores the guitar: without an input signal source it switches itself
+    // off and the routine would loop section 1 forever with nothing scoring.
+    if (!st.inputAnalyser) {
+      setError(
+        'Section practice listens to your guitar: power on with an input device (the tuner must see a signal).',
+      )
+      return
+    }
     st.setTrainer({ enabled: true, clean: true, step: 0.05, every: 1, target })
     st.setSpeed(start)
     setWaitOn(false)
@@ -2465,9 +2508,10 @@ export default function TabWorkspace({
         const c = cursorRef.current
         const staff = sc.tracks[c.track]?.staves[c.staff]
         if (!staff || staff.isPercussion) return
+        // Frets are written relative to the capo; the played pitches are sounding ones.
         const placed = placeChord(
           staff.stringTuning.tunings,
-          pitches,
+          pitches.map((p) => p - staff.capo),
           c.string,
           24,
           handFretRef.current,
@@ -2532,11 +2576,13 @@ export default function TabWorkspace({
 
   const enterPitch = (pitch: number) => {
     const tunings = staffTunings
-    const existing = cursorNotes.find((n) => tunings.length && pitchOf(tunings, n) === pitch)
+    // The keyboard shows sounding pitches; a capo'd neck's frets are relative to the capo.
+    const written = pitch - fretCapo
+    const existing = cursorNotes.find((n) => tunings.length && pitchOf(tunings, n) === written)
     if (existing) return enterFret(existing)
     const pos = placePitch(
       tunings,
-      pitch,
+      written,
       cursor.string,
       24,
       cursorNotes.map((n) => n.string),
