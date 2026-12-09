@@ -11,7 +11,7 @@ import { STATUSES } from '../library'
 import type { LearnStatus } from '../mediaDb'
 import { useMediaStore } from '../mediaStore'
 import { tuningLabel } from '../tabs/scoreOps'
-import { ROOT_NAMES } from './pitch'
+import { ROOT_NAMES, SPELLINGS } from './pitch'
 import { theoryLink } from './shareLink'
 import { useTheory } from './theoryContext'
 import { CHOICES, type Mode, type StudyPlan } from './theoryShared'
@@ -38,16 +38,16 @@ export function ModeTabs() {
 
 /** The twelve keys. `asKey` names them as keys (Progressions) rather than roots. */
 export function RootPicker({ asKey = false }: { asKey?: boolean }) {
-  const { root, setRoot, audition } = useTheory()
+  const { root, setRoot, audition, say } = useTheory()
   return (
     <div className={styles.roots} role="group" aria-label={asKey ? 'Key' : 'Root note'}>
       {ROOT_NAMES.map((r) => (
         <HardwareButton
           key={r}
           size="small"
-          label={r}
+          label={say(r)}
           active={r === root}
-          title={asKey ? `Key of ${r}` : `Root ${r}`}
+          title={asKey ? `Key of ${say(r)}` : `Root ${say(r)}`}
           onClick={() => {
             audition.stop()
             setRoot(r)
@@ -140,6 +140,7 @@ export function TheoryFrame({
           <div className={styles.controlCol}>
             <ModeTabs />
             {!noRoots && <RootPicker asKey={asKey} />}
+            {!noRoots && <SpellingToggle />}
             {controls}
             {instrument && <InstrumentControls />}
           </div>
@@ -193,6 +194,26 @@ export function CopyLinkButton() {
           })
           .catch(() => setError('Could not copy the link'))
       }}
+    />
+  )
+}
+
+/** Spell notes by key, or always with sharps or flats. */
+export function SpellingToggle() {
+  const { spelling, setSpelling } = useTheory()
+  return (
+    <ButtonGroup
+      mode="radiogroup"
+      label="Note names"
+      size="small"
+      value={spelling}
+      onChange={setSpelling}
+      items={SPELLINGS.map((s) => ({
+        value: s.id,
+        label: s.label,
+        title: s.title,
+        ariaLabel: s.name,
+      }))}
     />
   )
 }

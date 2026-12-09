@@ -16,7 +16,7 @@ import { openPitches } from '../tabs/fretboard'
 import { tuningPresets } from '../tabs/scoreOps'
 import { ChordsMode } from './ChordsMode'
 import { EarTrainer } from './EarTrainer'
-import { ROOT_NAMES } from './pitch'
+import { respell, ROOT_NAMES, SPELLINGS, type Spelling } from './pitch'
 import { ProgressionsMode } from './ProgressionsMode'
 import { ScalesMode } from './ScalesMode'
 import { SheetMode } from './SheetMode'
@@ -60,6 +60,9 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
     (ROOT_NAMES as readonly string[]).includes(v),
   )
   const [labels, setLabels] = useStored<Labels>('labels', 'degrees')
+  const [spelling, setSpelling] = useStored<Spelling>('spelling', 'key', (v) =>
+    SPELLINGS.some((x) => x.id === v),
+  )
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const audition = useAudition()
@@ -114,6 +117,9 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
     rootNumber: rootPc(root),
     labels,
     setLabels,
+    spelling,
+    setSpelling,
+    say: (n) => respell(n, spelling),
     instrument,
     instrumentId,
     chooseInstrument: (id) => {

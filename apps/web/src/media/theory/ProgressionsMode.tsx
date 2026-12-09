@@ -34,7 +34,7 @@ import { useStored } from './useStored'
 
 export function ProgressionsMode() {
   const t = useTheory()
-  const { root, audition } = t
+  const { root, audition, say } = t
   const [chart, setChart] = useStored('chart', 'Am7 | D7 | Gmaj7 | Cmaj7 | F#m7b5 | B7 | Em7 | Em7')
   const [backStyle, setBackStyle] = useStored<StyleId>('backStyle', 'swing', (v) =>
     STYLES.some((x) => x.id === v),
@@ -106,7 +106,7 @@ export function ProgressionsMode() {
             value=""
             onChange={(e) => {
               const p = PROGRESSIONS.find((x) => x.id === e.target.value)
-              if (p) setChart(chartText(progressionChords(root, p).map((c) => c.name)))
+              if (p) setChart(chartText(progressionChords(root, p).map((c) => say(c.name))))
             }}
             label="Progression"
           >
@@ -211,6 +211,7 @@ export function ProgressionsMode() {
       <div className={styles.backing}>
         <ChartBuilder
           rootName={root}
+          say={say}
           chart={chart}
           onChange={setChart}
           onHear={(c) => {

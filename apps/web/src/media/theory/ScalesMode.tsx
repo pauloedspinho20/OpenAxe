@@ -35,7 +35,7 @@ import { useStored } from './useStored'
 
 export function ScalesMode() {
   const t = useTheory()
-  const { root, rootNumber, keys, sounding, open, tunings, capo, instrument, labels } = t
+  const { root, rootNumber, keys, sounding, open, tunings, capo, instrument, labels, say } = t
   const [scaleId, setScaleId] = useStored('scale', 'minor-pentatonic', (v) => !!scaleById(v))
   const [rhythm, setRhythm] = useStored<Rhythm>('rhythm', 8)
   const [direction, setDirection] = useStored<Direction>('direction', 'updown')
@@ -74,10 +74,10 @@ export function ScalesMode() {
       new Map(
         notes.map((n) => [
           n.pc,
-          labels === 'notes' ? n.name : n.degree.label === '1' ? 'R' : n.degree.label,
+          labels === 'notes' ? say(n.name) : n.degree.label === '1' ? 'R' : n.degree.label,
         ]),
       ),
-    [notes, labels],
+    [notes, labels, say],
   )
 
   // Triads built on each degree of a seven-note scale, with a first fingering each.
@@ -136,7 +136,7 @@ export function ScalesMode() {
       : chosenBox
         ? `position ${position}`
         : 'all positions'
-    const title = `${root} ${plain(scale.label).toLowerCase()} · ${where}`
+    const title = `${say(root)} ${plain(scale.label).toLowerCase()} · ${where}`
     const p = pattern === 'straight' ? '' : ` ${PATTERNS.find((x) => x.id === pattern)!.label}`
     bits.unshift(`${rhythm === 4 ? '4ths' : rhythm === 8 ? '8ths' : '16ths'} ${direction}${p}`)
     return { title, fileName: `${title} · ${bits.join(' ')}.atex` }
@@ -173,7 +173,7 @@ export function ScalesMode() {
     const p = PROGRESSIONS.find((x) => x.id === pick.progression)
     if (!p) return
     t.go('progressions', {
-      chart: chartText(progressionChords(root, p).map((c) => c.name)),
+      chart: chartText(progressionChords(root, p).map((c) => say(c.name))),
       backStyle: pick.style,
       backTempo: STYLES.find((x) => x.id === pick.style)!.tempo,
     })
@@ -249,12 +249,12 @@ export function ScalesMode() {
     >
       <div className={styles.summary} aria-live="polite">
         <strong>
-          {root} {scale.label}
+          {say(root)} {scale.label}
         </strong>
         <span className={styles.tones}>
           {notes.map((n) => (
             <span key={n.name} className={styles.tone}>
-              <b>{n.name}</b>
+              <b>{say(n.name)}</b>
               <small>{n.degree.label === '1' ? 'R' : n.degree.label}</small>
             </span>
           ))}
@@ -264,7 +264,7 @@ export function ScalesMode() {
           {scale.hint ? ` · ${scale.hint}` : ''}
           {scale.degrees.length === 7 &&
             (scale.id === 'major' || scale.id === 'minor') &&
-            ` · relative ${relativeKey(root, minorKey)}${minorKey ? '' : ' minor'}`}
+            ` · relative ${say(relativeKey(root, minorKey) ?? '')}${minorKey ? '' : ' minor'}`}
         </span>
       </div>
 
@@ -277,13 +277,13 @@ export function ScalesMode() {
           low: 12 * Math.floor(keysRoot(rootNumber) / 12),
           octaves: octaves + 1,
           tones: scaleText,
-          label: `${root} ${scale.label} on piano`,
+          label: `${say(root)} ${scale.label} on piano`,
         }}
         tools={
           <HardwareButton
             size="small"
             label="Jam over this"
-            title={`Make a backing track in ${root} that suits this scale`}
+            title={`Make a backing track in ${say(root)} that suits this scale`}
             onClick={jam}
           />
         }
@@ -315,7 +315,7 @@ export function ScalesMode() {
         {keyChords.length > 0 && (
           <div className={styles.keyChords}>
             <h3 className={styles.heading}>
-              Chords in {root} {plain(scale.label)}
+              Chords in {say(root)} {plain(scale.label)}
             </h3>
             <div className={styles.voicings} role="list" aria-label="Chords in this key">
               {keyChords.map((c) => (
@@ -325,7 +325,7 @@ export function ScalesMode() {
                   role="listitem"
                   className={`${tab.chordCard} ${styles.voicingCard}`}
                   disabled={!c.playable}
-                  title={`Open ${c.name} in Chords`}
+                  title={`Open ${say(c.name)} in Chords`}
                   onClick={() => {
                     t.setRoot(c.rootName)
                     t.go('chords', { quality: c.quality, inversion: 0 })
@@ -333,7 +333,7 @@ export function ScalesMode() {
                 >
                   <span className={styles.roman}>{c.roman}</span>
                   {c.frets && !keys ? <ChordDiagram frets={c.frets} width={96} /> : null}
-                  <strong>{c.name}</strong>
+                  <strong>{say(c.name)}</strong>
                 </button>
               ))}
             </div>

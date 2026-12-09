@@ -37,6 +37,11 @@ picks the neck (guitar, bass) or keyboard (piano) for every mode.
   wrong notes count as misses, and a finished run shows accuracy and time.
   Notes match by pitch class, since detection often lands an octave off. It
   checks at your own pace; scoring against the beat stays in TABS.
+- Note names: `pitch.ts` spells by key by default (D♭ major reads D♭ E♭ F…).
+  The "Note names" toggle under the key buttons can force sharps (A♯) or
+  flats (B♭) everywhere instead; `respell` renames notes and chord symbols
+  for display, so the stored key and generated file names don't change.
+  The Sheet and Ear modes still spell by key.
 - `cleanup.ts` + `GeneratedCleanup.tsx`: the library's "Clean up…" in
   THEORY. Keeps the newest 10 or 25 generated exercises, or deletes them all,
   but never one that is starred, has a learning status or has practice runs.

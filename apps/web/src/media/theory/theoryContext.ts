@@ -4,6 +4,7 @@
  * `TheoryView` builds it; each mode reads it with `useTheory()`.
  */
 import { createContext, useContext, type Dispatch, type SetStateAction } from 'react'
+import type { Spelling } from './pitch'
 
 import type { INSTRUMENTS } from '../tabs/scoreOps'
 import type { TuningGroup, TuningPreset } from './tunings'
@@ -21,6 +22,10 @@ export interface Theory {
   setRoot: Setter<string>
   rootNumber: number
   labels: Labels
+  /** Note-name preference; `say` applies it to a note or chord name for display. */
+  spelling: Spelling
+  setSpelling: Setter<Spelling>
+  say: (noteOrChord: string) => string
   setLabels: Setter<Labels>
   instrument: (typeof INSTRUMENTS)[number]
   instrumentId: string

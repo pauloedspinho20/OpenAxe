@@ -68,7 +68,7 @@ export function NeckStage({
   onPickScale,
   children,
 }: Props) {
-  const { keys, sounding, open, audition, rootNumber } = useTheory()
+  const { keys, sounding, open, audition, rootNumber, say } = useTheory()
   const { play, stop, lit } = audition
 
   const litPositions = useMemo(() => [...lit].flatMap((id) => parsePos(id) ?? []), [lit])
@@ -83,14 +83,15 @@ export function NeckStage({
   const pickedPitches = keys
     ? picked.filter((id) => /^\d+$/.test(id)).map(Number)
     : pickedPositions.map((p) => open[p.string]! + p.fret)
-  const pickedName = nameChord(pickedPitches)
+  const named = nameChord(pickedPitches)
+  const pickedName = named && say(named)
   const pickedScales =
     pickedPitches.length > 1
       ? scalesContaining(pickedPitches, pc(pickedPitches[0]!)).slice(0, 6)
       : []
   const pickedNotes = [...pickedPitches]
     .sort((a, b) => a - b)
-    .map((m) => ROOT_NAMES[pc(m)])
+    .map((m) => say(ROOT_NAMES[pc(m)]!))
     .join(' ')
 
   const hearFret = (pos: FretPos) => {
@@ -208,7 +209,7 @@ export function NeckStage({
                   {checker.index + 1} / {checker.steps.length}
                 </span>
               )}
-              <strong>Play {checker.missing.map((p) => ROOT_NAMES[p]).join(' ')}</strong>
+              <strong>Play {checker.missing.map((p) => say(ROOT_NAMES[p]!)).join(' ')}</strong>
               {checker.misses > 0 && (
                 <span>
                   {checker.misses} {checker.misses === 1 ? 'miss' : 'misses'}
@@ -216,7 +217,7 @@ export function NeckStage({
               )}
               {listen.heard?.event === 'miss' && (
                 <span className={styles.warn}>
-                  {ROOT_NAMES[pc(listen.heard.pitch)]} isn&apos;t next
+                  {say(ROOT_NAMES[pc(listen.heard.pitch)]!)} isn&apos;t next
                 </span>
               )}
             </>
@@ -283,8 +284,8 @@ export function NeckStage({
                   <HardwareButton
                     key={`${r} ${sc.id}`}
                     size="small"
-                    label={`${r} ${plain(sc.label)}`}
-                    title={`Show ${r} ${sc.label}`}
+                    label={`${say(r)} ${plain(sc.label)}`}
+                    title={`Show ${say(r)} ${sc.label}`}
                     onClick={() => onPickScale(r, sc.id)}
                   />
                 ))}

@@ -15,13 +15,15 @@ import { useStored } from './useStored'
 interface Props {
   /** The Key picked in the side bar. */
   rootName: string
+  /** Display spelling (sharps / flats preference); identity when absent. */
+  say?: (name: string) => string
   chart: string
   onChange: (next: string) => void
   /** Sound a chord when it is clicked. */
   onHear: (chord: KeyChord) => void
 }
 
-export function ChartBuilder({ rootName, chart, onChange, onHear }: Props) {
+export function ChartBuilder({ rootName, say = (n) => n, chart, onChange, onHear }: Props) {
   const [minor, setMinor] = useStored<boolean>('builderMinor', false)
   const [sevenths, setSevenths] = useStored<boolean>('builderSevenths', true)
   const [sameBar, setSameBar] = useState(false)
@@ -30,7 +32,7 @@ export function ChartBuilder({ rootName, chart, onChange, onHear }: Props) {
     [rootName, minor, sevenths],
   )
   const mark = (m: ChartMark) => onChange(addMark(chart, m))
-  const keyName = `${rootName} ${minor ? 'minor' : 'major'}`
+  const keyName = `${say(rootName)} ${minor ? 'minor' : 'major'}`
 
   return (
     <div className={styles.builder} role="group" aria-label="Build the chart by clicking">
@@ -70,15 +72,15 @@ export function ChartBuilder({ rootName, chart, onChange, onHear }: Props) {
             type="button"
             role="listitem"
             className={`${tab.chordCard} ${styles.paletteChord}`}
-            title={`Add ${c.name} (${c.roman} in ${keyName})`}
-            aria-label={`Add ${c.name}, ${c.roman}`}
+            title={`Add ${say(c.name)} (${c.roman} in ${keyName})`}
+            aria-label={`Add ${say(c.name)}, ${c.roman}`}
             onClick={() => {
-              onChange(addChord(chart, c.name, sameBar))
+              onChange(addChord(chart, say(c.name), sameBar))
               onHear(c)
             }}
           >
             <span className={styles.roman}>{c.roman}</span>
-            <strong>{c.name}</strong>
+            <strong>{say(c.name)}</strong>
           </button>
         ))}
       </div>

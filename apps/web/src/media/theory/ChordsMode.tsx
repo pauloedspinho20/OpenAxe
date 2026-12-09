@@ -25,7 +25,7 @@ import { useStored } from './useStored'
 
 export function ChordsMode() {
   const t = useTheory()
-  const { root, rootNumber, keys, sounding, open, tunings, capo, instrument, labels } = t
+  const { root, rootNumber, keys, sounding, open, tunings, capo, instrument, labels, say } = t
   const [quality, setQuality] = useStored('quality', 'm7', (v) => QUALITIES.some((q) => q.id === v))
   const [inversion, setInversion] = useStored('inversion', 0)
   const [chordView, setChordView] = useStored<'shape' | 'arpeggio'>('chordView', 'shape')
@@ -41,13 +41,16 @@ export function ChordsMode() {
     [tunings, rootNumber, capo, quality],
   )
   const voicing = list.find((v) => v.frets.join(',') === voicingKey) ?? list[0]
-  const chordLabel = `${root}${quality}`
+  const chordLabel = `${say(root)}${quality}`
   const chordIntervals = useMemo(
     () => QUALITIES.find((q) => q.id === quality)?.intervals ?? [],
     [quality],
   )
   const toneLabels = useMemo(() => chordToneLabels(chordIntervals), [chordIntervals])
-  const toneNames = useMemo(() => chordToneNames(root, chordIntervals), [root, chordIntervals])
+  const toneNames = useMemo(
+    () => chordToneNames(root, chordIntervals).map(say),
+    [root, chordIntervals, say],
+  )
   const keyVoicing = useMemo(
     () => invert(chordIntervals, inversion).map((i) => keysRoot(rootNumber) + i),
     [chordIntervals, inversion, rootNumber],
@@ -251,8 +254,8 @@ export function ChordsMode() {
               <HardwareButton
                 key={s.id}
                 size="small"
-                label={`${root} ${plain(s.label)}`}
-                title={`Show ${root} ${s.label}`}
+                label={`${say(root)} ${plain(s.label)}`}
+                title={`Show ${say(root)} ${s.label}`}
                 onClick={() => t.go('scales', { scale: s.id })}
               />
             ))}
