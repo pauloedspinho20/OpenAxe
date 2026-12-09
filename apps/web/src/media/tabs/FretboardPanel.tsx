@@ -360,8 +360,7 @@ function Piano({
   const to = isBlackKey(high) ? high + 1 : high
   const keys = Array.from({ length: to - from + 1 }, (_, i) => from + i)
   const whites = keys.filter((k) => !isBlackKey(k))
-  const W = 28
-  const key = (p: number, black: boolean, left?: number) => {
+  const key = (p: number, black: boolean, whiteIdx?: number) => {
     const cur = cursor.includes(p)
     const play = playing.includes(p)
     return (
@@ -369,7 +368,7 @@ function Piano({
         key={p}
         type="button"
         className={`${black ? t.keyBlack : t.keyWhite} ${cur ? t.keyCursor : ''} ${play ? t.keyPlay : ''}`}
-        style={black ? { left } : undefined}
+        style={black ? ({ '--white-idx': whiteIdx } as CSSProperties) : undefined}
         title={noteName(p)}
         aria-label={`${noteName(p)}${cur ? ', in the beat' : ''}`}
         aria-pressed={cur}
@@ -381,9 +380,13 @@ function Piano({
   }
   return (
     <div className={t.neckScroll} tabIndex={0} role="region" aria-label="Piano keyboard">
-      <div className={t.piano} style={{ width: whites.length * W }} aria-label="Piano">
+      <div
+        className={t.piano}
+        style={{ '--whites': whites.length } as CSSProperties}
+        aria-label="Piano"
+      >
         {whites.map((p) => key(p, false))}
-        {keys.filter(isBlackKey).map((p) => key(p, true, whites.indexOf(p - 1) * W + W - 9))}
+        {keys.filter(isBlackKey).map((p) => key(p, true, whites.indexOf(p - 1)))}
       </div>
     </div>
   )

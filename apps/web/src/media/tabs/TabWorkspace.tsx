@@ -3158,90 +3158,95 @@ export default function TabWorkspace({
         )}
 
         <div className={tabStyles.main}>
-          {chart && score && !reading && (
-            <LeadSheetView
-              title={title.title || item.name}
-              sections={leadSheet}
-              currentBar={readingBar}
-              transpose={chartTranspose}
-              onTranspose={setChartTranspose}
-              size={chartSize}
-              onSize={setChartSize}
-              onBar={(bar) => {
-                setCursor((c) => edit.clampCursor(score, { ...c, bar, beat: 0 }))
-                const at = barTimes(bar)
-                if (at)
-                  void prepare().then(async (ok) => {
-                    if (ok) await useMediaStore.getState().seek(toPlayer(at.start))
-                  })
-              }}
-            />
-          )}
-          <div
-            ref={viewportRef}
-            className={`${tabStyles.viewport} ${editing ? tabStyles.editing : ''}`}
-            // Under the chord chart: hidden, but laid out so alphaTab keeps its width.
-            style={chart && !reading ? { visibility: 'hidden' } : undefined}
-            tabIndex={0}
-            onKeyDown={onKeyDown}
-            data-tab-editor={editing ? '' : undefined}
-            aria-label={editing ? 'Tab editor: digits enter frets, arrows move' : 'Tab'}
-          >
-            {status === 'loading' && !error && <div className={tabStyles.sheetMsg}>Rendering…</div>}
-            <div className={tabStyles.sheet}>
-              <div ref={hostRef} className={tabStyles.host} />
-              {readingWindow && (
-                <>
-                  <div
-                    className={tabStyles.readingVeil}
-                    style={{
-                      top: readingWindow.first,
-                      height: Math.max(0, readingWindow.top - 8 - readingWindow.first),
-                    }}
-                  />
-                  <div
-                    className={tabStyles.readingVeil}
-                    style={{ top: readingWindow.bottom + 8, bottom: 0 }}
-                  />
-                </>
+          {/* The lead sheet overlays only the sheet area, never the drum lane or status bar. */}
+          <div className={tabStyles.stage}>
+            {chart && score && !reading && (
+              <LeadSheetView
+                title={title.title || item.name}
+                sections={leadSheet}
+                currentBar={readingBar}
+                transpose={chartTranspose}
+                onTranspose={setChartTranspose}
+                size={chartSize}
+                onSize={setChartSize}
+                onBar={(bar) => {
+                  setCursor((c) => edit.clampCursor(score, { ...c, bar, beat: 0 }))
+                  const at = barTimes(bar)
+                  if (at)
+                    void prepare().then(async (ok) => {
+                      if (ok) await useMediaStore.getState().seek(toPlayer(at.start))
+                    })
+                }}
+              />
+            )}
+            <div
+              ref={viewportRef}
+              className={`${tabStyles.viewport} ${editing ? tabStyles.editing : ''}`}
+              // Under the chord chart: hidden, but laid out so alphaTab keeps its width.
+              style={chart && !reading ? { visibility: 'hidden' } : undefined}
+              tabIndex={0}
+              onKeyDown={onKeyDown}
+              data-tab-editor={editing ? '' : undefined}
+              aria-label={editing ? 'Tab editor: digits enter frets, arrows move' : 'Tab'}
+            >
+              {status === 'loading' && !error && (
+                <div className={tabStyles.sheetMsg}>Rendering…</div>
               )}
-              {notePins.map((n) => (
-                <button
-                  key={n.bar}
-                  type="button"
-                  className={tabStyles.notePin}
-                  style={{ left: n.x, top: n.y }}
-                  title={`Bar ${n.bar + 1}: ${n.text}`}
-                  aria-label={`Practice note on bar ${n.bar + 1}: ${n.text}`}
-                  onClick={() =>
-                    setCursor((c) => edit.clampCursor(score!, { ...c, bar: n.bar, beat: 0 }))
-                  }
-                >
-                  <I.EditIcon size={11} />
-                </button>
-              ))}
-              {heatBoxes.map((b, i) => (
-                <div
-                  key={i}
-                  className={`${tabStyles.heat} ${b.acc >= 0.9 ? tabStyles.heatGood : b.acc >= 0.7 ? tabStyles.heatOk : tabStyles.heatBad}`}
-                  style={{ left: b.x, top: b.y, width: b.w, height: b.h }}
-                  title={`${Math.round(b.acc * 100)}% in recent runs`}
-                />
-              ))}
-              {box && (
-                <>
-                  <div
-                    className={tabStyles.beatBox}
-                    style={{ left: box.x, top: box.y, width: box.w, height: box.h }}
-                  />
-                  {!current?.percussion && (
+              <div className={tabStyles.sheet}>
+                <div ref={hostRef} className={tabStyles.host} />
+                {readingWindow && (
+                  <>
                     <div
-                      className={tabStyles.stringMark}
-                      style={{ left: box.x, top: box.stringY - 7, width: box.w }}
+                      className={tabStyles.readingVeil}
+                      style={{
+                        top: readingWindow.first,
+                        height: Math.max(0, readingWindow.top - 8 - readingWindow.first),
+                      }}
                     />
-                  )}
-                </>
-              )}
+                    <div
+                      className={tabStyles.readingVeil}
+                      style={{ top: readingWindow.bottom + 8, bottom: 0 }}
+                    />
+                  </>
+                )}
+                {notePins.map((n) => (
+                  <button
+                    key={n.bar}
+                    type="button"
+                    className={tabStyles.notePin}
+                    style={{ left: n.x, top: n.y }}
+                    title={`Bar ${n.bar + 1}: ${n.text}`}
+                    aria-label={`Practice note on bar ${n.bar + 1}: ${n.text}`}
+                    onClick={() =>
+                      setCursor((c) => edit.clampCursor(score!, { ...c, bar: n.bar, beat: 0 }))
+                    }
+                  >
+                    <I.EditIcon size={11} />
+                  </button>
+                ))}
+                {heatBoxes.map((b, i) => (
+                  <div
+                    key={i}
+                    className={`${tabStyles.heat} ${b.acc >= 0.9 ? tabStyles.heatGood : b.acc >= 0.7 ? tabStyles.heatOk : tabStyles.heatBad}`}
+                    style={{ left: b.x, top: b.y, width: b.w, height: b.h }}
+                    title={`${Math.round(b.acc * 100)}% in recent runs`}
+                  />
+                ))}
+                {box && (
+                  <>
+                    <div
+                      className={tabStyles.beatBox}
+                      style={{ left: box.x, top: box.y, width: box.w, height: box.h }}
+                    />
+                    {!current?.percussion && (
+                      <div
+                        className={tabStyles.stringMark}
+                        style={{ left: box.x, top: box.stringY - 7, width: box.w }}
+                      />
+                    )}
+                  </>
+                )}
+              </div>
             </div>
           </div>
 
