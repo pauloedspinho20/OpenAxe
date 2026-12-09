@@ -37,6 +37,9 @@ picks the neck (guitar, bass) or keyboard (piano) for every mode.
   wrong notes count as misses, and a finished run shows accuracy and time.
   Notes match by pitch class, since detection often lands an octave off. It
   checks at your own pace; scoring against the beat stays in TABS.
+- `cleanup.ts` + `GeneratedCleanup.tsx`: the library's "Clean up…" in
+  THEORY. Keeps the newest 10 or 25 generated exercises, or deletes them all,
+  but never one that is starred, has a learning status or has practice runs.
 - `useStored.ts`: settings that survive leaving THEORY (one `openaxe:theory`
   localStorage record; stale values fall back to the defaults).
 - `PianoKeys.tsx`: the clickable keyboard.

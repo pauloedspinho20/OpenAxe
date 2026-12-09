@@ -24,6 +24,7 @@ import * as I from './tabs/tabIcons'
 import tabStyles from './tabs/TabWorkspace.module.css'
 import { Waveform } from './Waveform'
 import { PlayerVisualStage } from './turntable/PlayerVisualStage'
+import { GeneratedCleanup } from './theory/GeneratedCleanup'
 import { TheoryView } from './theory/TheoryView'
 import { StarIcon, StarOutlineIcon } from '../../../../packages/ui/src/icons/GeneraIcons'
 
@@ -323,7 +324,8 @@ export function MediaCenter({
                 </option>
               ))}
             </Select>
-            {tags.length > 0 && (
+            {view === 'theory' && <GeneratedCleanup />}
+            {tags.length > 0 && view !== 'theory' && (
               <Select
                 value={tag ?? ''}
                 onChange={(e) => setTag(e.target.value || null)}
