@@ -237,7 +237,8 @@ function main() {
       run('node', ['scripts/check-grid-dims.mjs']) &&
       run('node', ['scripts/check-wasm-exports.mjs']) &&
       run('node', ['scripts/sync-version.mjs', '--check']) &&
-      run('node', ['packages/ui/scripts/generate-tokens.mjs', '--check']),
+      run('node', ['packages/ui/scripts/generate-tokens.mjs', '--check']) &&
+      run('node', ['scripts/check-accent-usage.mjs']),
 
     lint: () => run('pnpm', ['lint']) && run('pnpm', ['format:check']),
 

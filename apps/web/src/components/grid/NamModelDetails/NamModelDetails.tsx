@@ -28,6 +28,7 @@ export interface NamModelDetailsProps {
     loadIR: (buffer: AudioBuffer, info: { id: string; name: string }) => void
   } | null
   audioContext?: AudioContext | null
+  zIndex?: number | undefined
 }
 
 const GEAR_LABELS: Record<string, string> = {
@@ -66,6 +67,7 @@ export function NamModelDetails({
   rig,
   loadTarget,
   audioContext,
+  zIndex = 320,
 }: NamModelDetailsProps) {
   const tone = entry?.tone ?? null
   const model = entry?.model ?? null
@@ -230,8 +232,19 @@ export function NamModelDetails({
     return showAllVariants ? displayModels : displayModels.slice(0, VARIANT_LIMIT)
   }, [displayModels, showAllVariants])
 
+  const showVariantsSection = Boolean(
+    modelsLoading || modelsError || (displayModels && displayModels.length > 0),
+  )
+  const heroSingle = !(heroImage && showVariantsSection)
+
   return (
-    <Dialog open={open} onClose={onClose} title="Model Details" mobilePresentation="sheet">
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title="Model Details"
+      mobilePresentation="sheet"
+      zIndex={zIndex}
+    >
       {open && block && blockId && (
         <div className={styles.controlsRow}>
           <div className={styles.controls}>
@@ -246,68 +259,74 @@ export function NamModelDetails({
           />
         </div>
       )}
-      <div className={styles.hero}>
-        {heroImage && <img src={heroImage} alt="" className={styles.heroImage} loading="lazy" />}
+      {(heroImage || showVariantsSection) && (
+        <div className={`${styles.hero} ${heroSingle ? styles.heroSingle : ''}`}>
+          {heroImage && <img src={heroImage} alt="" className={styles.heroImage} loading="lazy" />}
 
-        {displayModels && displayModels.length > 0 && (
-          <div className={styles.section}>
-            <div className={styles.sectionHeader}>
-              <span className={`label ${styles.sectionLabel}`}>
-                Tone Variants ({displayModels.length})
-              </span>
-              {missingCount > 0 && (
+          {showVariantsSection && (
+            <div className={styles.section}>
+              <div className={styles.sectionHeader}>
+                <span className={`label ${styles.sectionLabel}`}>
+                  {displayModels ? `Tone Variants (${displayModels.length})` : 'Tone Variants'}
+                </span>
+                {missingCount > 0 && (
+                  <OutlineButton
+                    disabled={bulkDownloading}
+                    onClick={() => void handleDownloadMissing()}
+                  >
+                    {bulkDownloading ? 'Downloading…' : `Download all (${missingCount})`}
+                  </OutlineButton>
+                )}
+              </div>
+              {bulkSummary && <p className={`label ${styles.bulkSummary}`}>{bulkSummary}</p>}
+              {modelsLoading && <p className={styles.note}>Loading variants…</p>}
+              {modelsError && <p className={styles.error}>{modelsError}</p>}
+              {visibleModels && visibleModels.length > 0 && (
+                <ul className={styles.variantList}>
+                  {visibleModels.map((m) => {
+                    const cached = isCached(m.id)
+                    return (
+                      <li key={m.id} className={styles.variantRow}>
+                        <span className={styles.modelInfo}>
+                          <span className={styles.modelName}>{m.name}</span>
+                          <span className={`label ${styles.modelMeta}`}>
+                            {m.size} · A{m.architecture_version}
+                          </span>
+                        </span>
+                        <span className={styles.variantActions}>
+                          {!cached ? (
+                            <HardwareButton
+                              size="small"
+                              label={downloadingId === String(m.id) ? 'Downloading…' : 'Download'}
+                              disabled={downloadingId === String(m.id) || !m.model_url}
+                              onClick={() => void handleDownloadOne(m)}
+                            ></HardwareButton>
+                          ) : (
+                            <HardwareButton
+                              size="small"
+                              label="Load"
+                              disabled={!blockId || !loadTarget}
+                              onClick={() => void handleLoad(m)}
+                            ></HardwareButton>
+                          )}
+                        </span>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+              {displayModels && displayModels.length > VARIANT_LIMIT && (
                 <OutlineButton
-                  disabled={bulkDownloading}
-                  onClick={() => void handleDownloadMissing()}
+                  onClick={() => setShowAllVariants((v) => !v)}
+                  aria-expanded={showAllVariants}
                 >
-                  {bulkDownloading ? 'Downloading…' : `Download all (${missingCount})`}
+                  {showAllVariants ? 'Show less' : `Show all (${displayModels.length})`}
                 </OutlineButton>
               )}
             </div>
-            {bulkSummary && <p className={`label ${styles.bulkSummary}`}>{bulkSummary}</p>}
-            {modelsLoading && <p className={styles.note}>Loading variants…</p>}
-            {modelsError && <p className={styles.error}>{modelsError}</p>}
-            <ul className={styles.variantList}>
-              {visibleModels!.map((m) => {
-                const cached = isCached(m.id)
-                return (
-                  <li key={m.id} className={styles.variantRow}>
-                    <span className={styles.modelName}>
-                      {m.name}
-                      <span className={`label ${styles.modelMeta}`}>
-                        {m.size} · A{m.architecture_version} ·{' '}
-                      </span>
-                    </span>
-                    <span className={styles.variantActions}>
-                      {!cached ? (
-                        <HardwareButton
-                          label={downloadingId === String(m.id) ? 'Downloading…' : 'Download'}
-                          disabled={downloadingId === String(m.id) || !m.model_url}
-                          onClick={() => void handleDownloadOne(m)}
-                        ></HardwareButton>
-                      ) : (
-                        <HardwareButton
-                          label="Load"
-                          disabled={!blockId || !loadTarget}
-                          onClick={() => void handleLoad(m)}
-                        ></HardwareButton>
-                      )}
-                    </span>
-                  </li>
-                )
-              })}
-            </ul>
-            {displayModels.length > VARIANT_LIMIT && (
-              <OutlineButton
-                onClick={() => setShowAllVariants((v) => !v)}
-                aria-expanded={showAllVariants}
-              >
-                {showAllVariants ? 'Show less' : `Show all (${displayModels.length})`}
-              </OutlineButton>
-            )}
-          </div>
-        )}
-      </div>
+          )}
+        </div>
+      )}
 
       <div>
         <div className={styles.toneTitle}>{title}</div>

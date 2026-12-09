@@ -43,8 +43,8 @@ export async function getCachedAsset(id: string): Promise<Blob | null> {
     if (!result.base64) return null
     return base64ToBlob(result.base64, result.type ?? 'application/octet-stream')
   }
-  const result = await kvGet<Blob>(STORE_ASSETS, id)
-  return result ?? null
+  const result = await kvGet<Blob | BytesFallback>(STORE_ASSETS, id)
+  return result ? fromStored(result) : null
 }
 
 /** True when the asset is cached, without reading its bytes. */
@@ -54,7 +54,7 @@ export async function hasCachedAsset(id: string): Promise<boolean> {
     const result = await native.assetHas({ key: id })
     return result.present
   }
-  return (await kvGet<Blob>(STORE_ASSETS, id)) !== undefined
+  return (await kvGet<Blob | BytesFallback>(STORE_ASSETS, id)) !== undefined
 }
 
 /** Store (or overwrite) an asset blob under id. */
@@ -68,7 +68,28 @@ export async function putCachedAsset(id: string, blob: Blob): Promise<void> {
     })
     return
   }
-  await kvPut(STORE_ASSETS, blob, id)
+  try {
+    await kvPut(STORE_ASSETS, blob, id)
+  } catch {
+    // WebKit can refuse to store a Blob/File ("Error preparing Blob/File data
+    // to be stored in object store", e.g. Safari private mode and Linux
+    // WebKit). Raw bytes are always storable. See docs/known-issues.md.
+    const fallback: BytesFallback = {
+      bytes: await blob.arrayBuffer(),
+      type: blob.type || 'application/octet-stream',
+    }
+    await kvPut(STORE_ASSETS, fallback, id)
+  }
+}
+
+/** A blob stored as raw bytes because the browser refused the Blob itself. */
+interface BytesFallback {
+  bytes: ArrayBuffer
+  type: string
+}
+
+function fromStored(value: Blob | BytesFallback): Blob {
+  return value instanceof Blob ? value : new Blob([value.bytes], { type: value.type })
 }
 
 /** Remove a cached asset. */

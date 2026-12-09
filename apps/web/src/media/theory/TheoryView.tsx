@@ -16,7 +16,7 @@ import { FretNeck, type NeckHighlight } from '../tabs/FretboardPanel'
 import { openPitches, type FretPos } from '../tabs/fretboard'
 import { INSTRUMENTS, tuningLabel, tuningPresets } from '../tabs/scoreOps'
 import tab from '../tabs/TabWorkspace.module.css'
-import { THEORY_TAG } from '../learnSubviews'
+import { THEORY_TAG } from '../mediaViews'
 import { chordSteps, runSteps } from './audition'
 import { backingTex, COMP_INSTRUMENTS, STYLES, type CompInstrument, type StyleId } from './backing'
 import { chartSeconds, chartText, chordBeats, parseChart, transposeChart } from './chart'
@@ -531,6 +531,7 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
       size="small"
       label={playing ? 'Stop' : mode === 'progressions' ? 'Preview chords' : 'Play'}
       active={playing}
+      tone="on"
       disabled={!canPlay}
       title={
         mode === 'progressions'
@@ -992,7 +993,7 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
                     </span>
                   ))}
                 </span>
-                <span className={styles.dim}>
+                <span className="label">
                   {formulaSteps(scale)}
                   {scale.hint ? ` · ${scale.hint}` : ''}
                   {scale.degrees.length === 7 &&

@@ -30,6 +30,11 @@
   --shadow-ambient: rgb(0 0 0 / 50%);
   --shadow-deep: rgb(0 0 0 / 70%);
   --shadow-soft: rgb(0 0 0 / 90%);
+
+  /* Semantic state surfaces */
+  --state-selected: #2a2a28;
+  --state-selected-border: rgb(255 255 255 / 28%);
+  --state-hover: #292927;
 }
 
 /* Aluminum (light) */
@@ -53,6 +58,11 @@
   --shadow-ambient: rgb(0 0 0 / 16%);
   --shadow-deep: rgb(0 0 0 / 30%);
   --shadow-soft: rgb(0 0 0 / 22%);
+
+  /* Semantic state surfaces */
+  --state-selected: #ffffff;
+  --state-selected-border: rgb(0 0 0 / 32%);
+  --state-hover: #faf7f0;
 }
 
 :root {
@@ -62,7 +72,11 @@
   --screen-dim: #3a3f38;
   --screen-white: #eeece6;
 
-  /* Accent — signature hardware orange, used sparingly for active state only */
+  /* Semantic state colours — one colour, one meaning (issue #520):
+     Orange  (--accent)         : Do / go here — primary action (max 1/view) & focus ring
+     Green   (--state-on)       : On / live / playing / enabled (aliases --led-on)
+     Red     (--state-danger)   : Danger / recording / clipping / destroy (aliases --led-hot)
+     Neutral (--state-selected) : Selected but inert (tabs, segments, chosen options) */
   --accent: #ff5a1f;
   --accent-dim: rgb(255 90 31 / 16%);
   --accent-ink: #1a0900;
@@ -81,6 +95,14 @@
   --led-hot: #ff3b30;
   --led-hot-bright: #ff6a57;
   --led-off: #2a2a28;
+
+  /* Semantic state aliases */
+  --state-on: var(--led-on);
+  --state-on-dim: rgb(95 220 122 / 16%);
+  --state-on-border: rgb(95 220 122 / 45%);
+  --state-on-ink: #071a0c;
+  --state-danger: var(--led-hot);
+  --state-danger-ink: #ffffff;
 
   /* Meter */
   --meter-off: #201f1d;

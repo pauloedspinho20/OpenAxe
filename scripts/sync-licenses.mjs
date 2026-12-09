@@ -128,6 +128,12 @@ const SOURCES = [
     file: 'iPlug2-WebView.txt',
     from: 'packages/vst3/build/_deps/iplug2-src/IPlug/Extras/WebView/LICENSE.txt',
   },
+  // Player 3D vinyl turntable WebGL2 renderer.
+  {
+    name: 'vinyl (Guillermo Rauch)',
+    file: 'vinyl.txt',
+    from: 'apps/web/src/media/turntable/vinyl/LICENSE',
+  },
 ]
 
 const first = (candidates) =>

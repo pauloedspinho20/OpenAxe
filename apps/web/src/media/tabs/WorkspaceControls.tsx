@@ -2,7 +2,7 @@
  * Shared toolbar separator, roving focusgroup, and viewport-aware popover
  * primitives for the Media Center & Tabs workspace (issue #459).
  */
-import { HardwareButton } from '@openaxe/ui'
+import { HardwareButton, type HardwareButtonProps } from '@openaxe/ui'
 import {
   useCallback,
   useEffect,
@@ -141,6 +141,7 @@ export interface WorkspacePopoverProps {
   icon?: ReactNode
   badge?: string | number | undefined
   active?: boolean | undefined
+  tone?: HardwareButtonProps['tone']
   title?: string | undefined
   /** Preferred block placement on desktop; CSS anchor positioning flips automatically. */
   placement?: 'bottom-end' | 'bottom-start' | 'top-end' | 'top-start' | undefined
@@ -204,6 +205,7 @@ export function WorkspacePopover({
   icon,
   badge,
   active,
+  tone,
   title,
   placement = 'bottom-end',
   sheetOnMobile = false,
@@ -409,6 +411,7 @@ export function WorkspacePopover({
         ariaExpanded={open}
         ariaControls={id}
         active={active}
+        tone={tone}
         icon={icon}
         trailingIcon={<ChevronDownIcon size={12} className={t.popCaret} />}
         badge={badge}

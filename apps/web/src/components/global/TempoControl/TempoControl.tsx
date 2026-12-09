@@ -299,6 +299,7 @@ export function TempoControl({ isMobile = false }: { isMobile?: boolean }) {
             iconOnly
             size={isMobile ? 'small' : 'medium'}
             active={metronomeOn}
+            tone="on"
             title={
               metronomeOn
                 ? 'Stop metronome (right-click for tempo, volume & time signature)'

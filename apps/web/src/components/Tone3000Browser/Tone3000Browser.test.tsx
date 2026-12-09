@@ -51,7 +51,13 @@ vi.mock('../../tone3000/client', () => ({
   apiFetch: vi.fn(),
 }))
 
+vi.mock('../../tone3000/picksLoader', () => ({
+  loadPinnedShelf: vi.fn().mockResolvedValue([]),
+  loadCreatorShelf: vi.fn(),
+}))
+
 import * as client from '../../tone3000/client'
+import * as picksLoader from '../../tone3000/picksLoader'
 
 function setTarget() {
   useTone3000Browser.setState({
@@ -65,6 +71,14 @@ describe('components/Tone3000Browser', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    // One curated amp shelf (2dor) returns a tone; the others are empty/hidden.
+    vi.mocked(picksLoader.loadPinnedShelf).mockResolvedValue([])
+    vi.mocked(picksLoader.loadCreatorShelf).mockImplementation(async (username) =>
+      username === '2dor'
+        ? (((await client.apiSearchTones()) as { data: unknown[] }).data as never)
+        : [],
+    )
+    vi.mocked(client.apiSearchTones).mockClear()
     setTarget()
   })
 
@@ -85,15 +99,106 @@ describe('components/Tone3000Browser', () => {
     expect(screen.getByRole('button', { name: /MY MODELS/ })).toBeInTheDocument()
   })
 
-  it('searches Tone3000 and shows the returned tone in the ALL scope', async () => {
+  it('opens on the curated Picked by OpenAxe shelves without a trending search', async () => {
     render(<Tone3000Browser target={null} context={null} />)
     expect(await screen.findByText('Test Tone')).toBeInTheDocument()
-    expect(client.apiSearchTones).toHaveBeenCalled()
+    expect(screen.getByText(/Picked by OpenAxe/)).toBeInTheDocument()
+    expect(picksLoader.loadCreatorShelf).toHaveBeenCalledWith('2dor', 'amp')
+    expect(screen.getByRole('button', { name: 'Browse full catalog' })).toBeInTheDocument()
+  })
+
+  it('"Browse full catalog" leaves the shelves for the normal search results', async () => {
+    render(<Tone3000Browser target={null} context={null} />)
+    await screen.findByText('Test Tone')
+    vi.mocked(client.apiSearchTones).mockClear()
+    fireEvent.click(screen.getByRole('button', { name: 'Browse full catalog' }))
+    await waitFor(() => expect(client.apiSearchTones).toHaveBeenCalled())
+    expect(await screen.findByText('Test Tone')).toBeInTheDocument()
+    expect(screen.queryByText(/Picked by OpenAxe/)).not.toBeInTheDocument()
+  })
+
+  it('typing a query leaves the shelves immediately and searches', async () => {
+    render(<Tone3000Browser target={null} context={null} />)
+    await screen.findByText('Test Tone')
+    vi.mocked(client.apiSearchTones).mockClear()
+    fireEvent.change(screen.getByPlaceholderText('Search tones…'), { target: { value: 'plexi' } })
+    expect(screen.queryByText(/Picked by OpenAxe/)).not.toBeInTheDocument()
+    await waitFor(() =>
+      expect(client.apiSearchTones).toHaveBeenCalledWith(
+        expect.objectContaining({ query: 'plexi' }),
+      ),
+    )
+  })
+
+  it('a brand chip runs a text query, not a makes filter', async () => {
+    render(<Tone3000Browser target={null} context={null} />)
+    await screen.findByText('Test Tone')
+    vi.mocked(client.apiSearchTones).mockClear()
+    fireEvent.click(screen.getByRole('button', { name: 'Marshall' }))
+    await waitFor(() => expect(client.apiSearchTones).toHaveBeenCalled())
+    const params = vi.mocked(client.apiSearchTones).mock.calls.at(-1)?.[0]
+    expect(params).toMatchObject({ query: 'Marshall' })
+    expect(params).not.toHaveProperty('makes')
+  })
+
+  it('"See all" filters by that creator and ← Picks returns to the shelves', async () => {
+    render(<Tone3000Browser target={null} context={null} />)
+    await screen.findByText('Test Tone')
+    vi.mocked(client.apiSearchTones).mockClear()
+    fireEvent.click(screen.getByRole('button', { name: /See all tones from 2dor/ }))
+    await waitFor(() =>
+      expect(client.apiSearchTones).toHaveBeenCalledWith(
+        expect.objectContaining({ creators: ['2dor'] }),
+      ),
+    )
+    expect(screen.getByText(/Creator: 2dor/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /← Picks/ }))
+    expect(await screen.findByText(/Picked by OpenAxe/)).toBeInTheDocument()
+  })
+
+  it('shows the connect prompt when a shelf reports Not authenticated', async () => {
+    vi.mocked(picksLoader.loadCreatorShelf).mockRejectedValue(new Error('Not authenticated'))
+    render(<Tone3000Browser target={null} context={null} />)
+    expect(await screen.findByRole('button', { name: 'Connect Tone3000' })).toBeInTheDocument()
+  })
+
+  it('shows the official TONE3000 logo linking to tone3000.com in the footer', () => {
+    render(<Tone3000Browser target={null} context={null} />)
+    const link = screen.getByRole('link', { name: /TONE3000/ })
+    expect(link).toHaveAttribute('href', 'https://www.tone3000.com')
+    expect(link.querySelector('img')).toHaveAttribute('alt', 'TONE3000')
+  })
+
+  it('an empty library explains itself and links back to the picks', async () => {
+    render(<Tone3000Browser target={null} context={null} />)
+    fireEvent.click(screen.getByRole('button', { name: /^LIBRARY/ }))
+    expect(screen.getByText('Your library is empty')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Browse Picked by OpenAxe' }))
+    expect(await screen.findByText(/Picked by OpenAxe/)).toBeInTheDocument()
+  })
+
+  it('has no format filter: the block type decides what is searched', async () => {
+    render(<Tone3000Browser target={null} context={null} />)
+    await screen.findByText('Test Tone')
+    expect(screen.queryByRole('combobox', { name: 'Format' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Browse full catalog' }))
+    await waitFor(() => expect(client.apiSearchTones).toHaveBeenCalled())
+    const params = vi.mocked(client.apiSearchTones).mock.calls.at(-1)?.[0]
+    expect(params).toMatchObject({ gears: ['amp'] })
+    expect(params).not.toHaveProperty('format')
+  })
+
+  it('does not show the view-mode toggle on the picks view, only on results', async () => {
+    render(<Tone3000Browser target={null} context={null} />)
+    await screen.findByText('Test Tone')
+    expect(screen.queryByRole('button', { name: 'Card view' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Browse full catalog' }))
+    expect(await screen.findByRole('button', { name: 'Card view' })).toBeInTheDocument()
   })
 
   it('fetches favorited tones when the FAVORITES tab is selected', async () => {
     render(<Tone3000Browser target={null} context={null} />)
-    await waitFor(() => expect(client.apiSearchTones).toHaveBeenCalled())
+    await screen.findByText('Test Tone')
     fireEvent.click(screen.getByRole('button', { name: 'FAVORITES' }))
     await waitFor(() => expect(client.apiListFavoritedTones).toHaveBeenCalled())
   })
@@ -115,15 +220,50 @@ describe('components/Tone3000Browser', () => {
     })
 
     render(<Tone3000Browser target={null} context={null} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Browse full catalog' }))
     expect(await screen.findByText('Test Tone')).toBeInTheDocument()
 
     const toggleBtn = screen.getByRole('button', { name: 'Filters' })
     expect(toggleBtn).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.queryByRole('combobox', { name: 'Format' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: 'Sort' })).not.toBeInTheDocument()
 
     fireEvent.click(toggleBtn)
     expect(toggleBtn).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.getByRole('combobox', { name: 'Format' })).toBeInTheDocument()
     expect(screen.getByRole('combobox', { name: 'Sort' })).toBeInTheDocument()
+  })
+
+  it('layers the fullscreen catalog above mobile bottom chrome and avoids spurious LIBRARY badges', async () => {
+    vi.mocked(client.apiSearchTones).mockResolvedValueOnce({
+      data: [
+        {
+          id: 2,
+          title: 'Imageless Amp',
+          url: 'https://example.com/2',
+          images: [],
+          downloads_count: 12,
+          format: 'nam',
+          gear: 'amp-cab',
+          user: { id: 1, username: 'Builder', name: 'Builder' },
+          description: '',
+          license: 'CC0',
+          sizes: [],
+          makes: [],
+          tags: [],
+          favorites_count: 0,
+          models_count: 1,
+          created_at: null,
+        },
+      ],
+      total: 1,
+      page: 1,
+      pageSize: 25,
+    } as never)
+
+    render(<Tone3000Browser target={null} context={null} />)
+    expect(await screen.findByText('Imageless Amp')).toBeInTheDocument()
+    expect(screen.queryByText('LIBRARY')).not.toBeInTheDocument()
+
+    const dialog = screen.getByRole('dialog', { name: /TONE3000 CATALOG/ })
+    expect(Number(dialog.style.getPropertyValue('--dialog-z'))).toBeGreaterThanOrEqual(300)
   })
 })

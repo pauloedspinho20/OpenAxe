@@ -430,6 +430,7 @@ export function GridEditor({
               fullWidth={!isMobile}
               size="small"
               active={engine.diPlaying}
+              tone="on"
               label={engine.diPlaying ? 'SAMPLE' : 'INPUT'}
               onClick={() => setInputDialogOpen(true)}
               title={
@@ -504,6 +505,7 @@ export function GridEditor({
               size="small"
               label="MUTE"
               active={masterMuted}
+              tone="on"
               onClick={() => setMasterMuted(!masterMuted)}
             />
 

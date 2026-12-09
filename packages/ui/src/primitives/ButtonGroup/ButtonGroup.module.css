@@ -43,7 +43,7 @@
   scroll-snap-align: start;
 }
 
-/* Flatten inactive button shadows inside a recessed tray; active buttons keep their glow. */
+/* Flatten inactive button shadows inside a recessed tray; selected/active buttons keep their raised surface. */
 .group
   > button[data-variant='default']:not([aria-pressed='true']):not([aria-checked='true']):not(
     [aria-selected='true']

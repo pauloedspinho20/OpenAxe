@@ -325,7 +325,7 @@ export function SceneBar({ rig }: SceneBarProps) {
             <HardwareButton
               size="small"
               label="SAVE"
-              active={isDirty}
+              variant={isDirty ? 'accent' : 'default'}
               disabled={!isDirty || saveBusy}
               onClick={() => void handleSaveCurrent()}
               title={saveTitle}
@@ -343,7 +343,10 @@ export function SceneBar({ rig }: SceneBarProps) {
                 ariaLabel={`${sceneLabel} — open scene list`}
               />
               <span className={`label ${styles.groupLabel}`}>
-                {`${String(activeScene + 1).padStart(2, '0')} ${sceneLabel}`}
+                <span className={styles.sceneIndex}>
+                  {String(activeScene + 1).padStart(2, '0')}
+                </span>{' '}
+                {sceneLabel}
               </span>
             </div>
           </div>
@@ -416,7 +419,7 @@ export function SceneBar({ rig }: SceneBarProps) {
                         </button>
                         <button
                           type="button"
-                          className={styles.slotActionBtn}
+                          className={`${styles.slotActionBtn} ${styles.slotActionDanger}`}
                           onClick={() => handleClear(i)}
                           disabled={!presetId}
                           aria-label={`Clear slot ${i + 1}`}
@@ -439,7 +442,7 @@ export function SceneBar({ rig }: SceneBarProps) {
 
                 <HardwareButton
                   label="SAVE"
-                  active={isDirty}
+                  variant={isDirty ? 'accent' : 'default'}
                   disabled={!isDirty || saveBusy}
                   onClick={() => void handleSaveCurrent()}
                   title={saveTitle}

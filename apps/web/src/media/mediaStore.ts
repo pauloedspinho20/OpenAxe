@@ -8,6 +8,7 @@
 import { create } from 'zustand'
 
 import { findDuplicate, hashFile } from './library'
+import { defaultEmbedTitle, fetchEmbedMetadata, parseEmbedUrl } from './embeds'
 import { buildPack, packItem, parsePack, type PackItem, PACK_EXTENSION } from './practicePack'
 import { deleteSetList, listSetLists, liveEntries, saveSetList, type SetList } from './setlists'
 import {
@@ -144,6 +145,11 @@ interface MediaActions {
   stepSet(delta: 1 | -1): Promise<void>
   stopSet(): void
   importFiles(files: FileList | File[]): Promise<MediaItem[]>
+  addEmbed(input: {
+    url: string
+    name?: string | undefined
+    artist?: string | undefined
+  }): Promise<MediaItem>
   removeItem(id: string): Promise<void>
   updateItem(
     id: string,
@@ -230,7 +236,7 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
   const rememberPosition = () => {
     const { activeId, items, position, loaded } = get()
     const item = items.find((i) => i.id === activeId)
-    if (!item || item.kind !== 'audio' || loaded?.itemId !== item.id) return
+    if (!item || item.kind !== 'audio' || item.embed || loaded?.itemId !== item.id) return
     const resume = Math.round(position * 10) / 10
     if (resume === (item.resume ?? 0)) return
     const next = { ...item, resume }
@@ -409,6 +415,9 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
     async exportPack(id, toneNames) {
       const item = get().items.find((i) => i.id === id)
       if (!item) throw new Error('That song is not in the library')
+      if (item.embed) {
+        throw new Error('External YouTube and Spotify links cannot be exported as practice packs.')
+      }
       const main = await loadMediaFile(id)
       if (!main) throw new Error('The file for this song is missing')
       const files: { key: 'main' | 'recording'; item: PackItem; blob: Blob }[] = [
@@ -586,6 +595,44 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
       return [...added, ...fromPacks]
     },
 
+    async addEmbed(input) {
+      const embed = parseEmbedUrl(input.url)
+      if (!embed) throw new Error('Enter a valid YouTube or Spotify URL.')
+
+      const existing = get().items.find(
+        (i) => i.embed?.provider === embed.provider && i.embed.externalId === embed.externalId,
+      )
+      if (existing) {
+        set({ notice: `"${existing.name}" is already in the library.` })
+        return existing
+      }
+
+      const customName = input.name?.trim() ?? ''
+      const customArtist = input.artist?.trim() ?? ''
+      const meta = !customName ? await fetchEmbedMetadata(embed).catch(() => null) : null
+      const name = customName || meta?.name || defaultEmbedTitle(embed)
+      const artist = customArtist || meta?.artist || ''
+
+      const item: MediaItem = {
+        id: newMediaId(),
+        kind: 'audio',
+        name,
+        artist,
+        fileName: embed.url,
+        mime: '',
+        size: 0,
+        addedAt: Date.now(),
+        duration: 0,
+        peaks: [],
+        practice: { ...DEFAULT_PRACTICE },
+        markers: [],
+        embed,
+      }
+      await saveMedia(item)
+      set({ items: [item, ...get().items], notice: null, error: null })
+      return item
+    },
+
     async removeItem(id) {
       if (get().activeId === id) await get().close()
       await deleteMedia(id)
@@ -635,6 +682,23 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
             void (get().playbackBackend === 'synth' ? t.synth?.pause() : t.pause())
           }
         }
+        return
+      }
+      if (item.embed) {
+        stopPolling()
+        if (get().transport && get().loaded) {
+          const t = get().transport!
+          void (get().playbackBackend === 'synth' ? t.synth?.pause() : t.pause())
+        }
+        set({
+          detail: null,
+          loaded: null,
+          loadState: 'idle',
+          position: 0,
+          duration: 0,
+          playing: false,
+          error: null,
+        })
         return
       }
       if (get().loaded?.itemId === id && get().loadState === 'ready') return
@@ -762,6 +826,8 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
     },
 
     async play() {
+      const current = get().items.find((i) => i.id === get().activeId)
+      if (current?.embed) return
       if (!get().transport) return report(new Error('Power on the audio engine to play tracks'))
       const prepare = get().prepare
       if (prepare && !(await prepare())) return
@@ -803,6 +869,8 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
     },
 
     async pause() {
+      const current = get().items.find((i) => i.id === get().activeId)
+      if (current?.embed) return
       const { transport, playbackBackend } = get()
       if (!transport || get().loadState !== 'ready') return
       if (playbackBackend === 'synth' && transport.synth) {
@@ -819,6 +887,8 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
     },
 
     async seek(seconds) {
+      const current = get().items.find((i) => i.id === get().activeId)
+      if (current?.embed) return
       const { transport, duration, playbackBackend } = get()
       const t = clamp(seconds, 0, duration || 0)
       set({ position: t })

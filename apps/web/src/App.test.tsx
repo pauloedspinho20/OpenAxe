@@ -34,27 +34,41 @@ describe('App', () => {
     expect(screen.getByText('OUTPUT')).toBeInTheDocument()
   })
 
-  it('switches between RIG and LEARN views via the shared header without a dialog wrapper', () => {
+  it('switches between RIG and TABS/THEORY/PLAYER views via the shared header without a dialog wrapper', () => {
     render(<App />)
     const nav = screen.getByRole('navigation', { name: 'Views' })
     const rigBtn = screen.getByRole('button', { name: 'RIG' })
-    const learnBtn = screen.getByRole('button', { name: 'LEARN' })
+    const theoryBtn = screen.getByRole('button', { name: 'THEORY' })
+    const tabsBtn = screen.getByRole('button', { name: 'TABS' })
+    const playerBtn = screen.getByRole('button', { name: 'PLAYER' })
     expect(nav).toContainElement(rigBtn)
-    expect(nav).toContainElement(learnBtn)
+    expect(nav).toContainElement(theoryBtn)
+    expect(nav).toContainElement(tabsBtn)
+    expect(nav).toContainElement(playerBtn)
     expect(rigBtn).toHaveAttribute('aria-current', 'page')
-    expect(learnBtn).not.toHaveAttribute('aria-current')
+    expect(tabsBtn).not.toHaveAttribute('aria-current')
     expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Redo' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Help & interactive tours' })).toBeInTheDocument()
 
-    fireEvent.click(learnBtn)
+    fireEvent.click(tabsBtn)
 
-    expect(learnBtn).toHaveAttribute('aria-current', 'page')
+    expect(tabsBtn).toHaveAttribute('aria-current', 'page')
     expect(rigBtn).not.toHaveAttribute('aria-current')
-    expect(screen.getByText('Practice with backing tracks and tabs')).toBeInTheDocument()
+    expect(screen.getByText('Practice with interactive tabs')).toBeInTheDocument()
     expect(screen.queryByRole('dialog', { name: 'Media Center' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Redo' })).toBeDisabled()
+
+    fireEvent.click(playerBtn)
+    expect(playerBtn).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByText('Practice with backing tracks')).toBeInTheDocument()
+
+    fireEvent.click(theoryBtn)
+    expect(theoryBtn).toHaveAttribute('aria-current', 'page')
+    const theoryGroup = screen.getByRole('radiogroup', { name: 'Theory mode' })
+    expect(theoryGroup).toBeInTheDocument()
+    const mediaPane = theoryGroup.closest('[tabindex="-1"]')
 
     const rigGridInput = screen.getByText('INPUT')
     const rigPane = rigGridInput.closest('[tabindex="-1"]')
@@ -67,38 +81,33 @@ describe('App', () => {
     expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Redo' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Help & interactive tours' })).toBeInTheDocument()
-    const learnPane = screen
-      .getByText('Practice with backing tracks and tabs', {
-        selector: 'h3',
-      })
-      .closest('[tabindex="-1"]')
-    expect(learnPane).toHaveAttribute('aria-hidden', 'true')
+    expect(mediaPane).toHaveAttribute('aria-hidden', 'true')
   })
 
   it('routes shared header Undo/Redo buttons to the active view history controller', () => {
     render(<App />)
     const rigBtn = screen.getByRole('button', { name: 'RIG' })
-    const learnBtn = screen.getByRole('button', { name: 'LEARN' })
+    const tabsBtn = screen.getByRole('button', { name: 'TABS' })
     const undoBtn = screen.getByRole('button', { name: 'Undo' })
     const redoBtn = screen.getByRole('button', { name: 'Redo' })
 
     expect(undoBtn.getAttribute('title')).toMatch(/^Undo rig change \(/)
     expect(redoBtn.getAttribute('title')).toMatch(/^Redo rig change \(/)
 
-    const learnUndo = vi.fn()
-    const learnRedo = vi.fn()
+    const tabsUndo = vi.fn()
+    const tabsRedo = vi.fn()
     act(() => {
-      useViewHistoryStore.getState().register('learn', {
-        id: Symbol('learn-test'),
+      useViewHistoryStore.getState().register('tabs', {
+        id: Symbol('tabs-test'),
         label: 'tab edit',
         canUndo: true,
         canRedo: true,
-        undo: learnUndo,
-        redo: learnRedo,
+        undo: tabsUndo,
+        redo: tabsRedo,
       })
     })
 
-    fireEvent.click(learnBtn)
+    fireEvent.click(tabsBtn)
 
     expect(undoBtn).toBeEnabled()
     expect(redoBtn).toBeEnabled()
@@ -107,13 +116,13 @@ describe('App', () => {
 
     fireEvent.click(undoBtn)
     fireEvent.click(redoBtn)
-    expect(learnUndo).toHaveBeenCalledOnce()
-    expect(learnRedo).toHaveBeenCalledOnce()
+    expect(tabsUndo).toHaveBeenCalledOnce()
+    expect(tabsRedo).toHaveBeenCalledOnce()
 
     fireEvent.click(rigBtn)
     expect(undoBtn.getAttribute('title')).toMatch(/^Undo rig change \(/)
     fireEvent.click(undoBtn)
-    expect(learnUndo).toHaveBeenCalledOnce()
+    expect(tabsUndo).toHaveBeenCalledOnce()
   })
 
   it('renders mobile bottom tab bar and tools sheet on mobile viewports', () => {
@@ -138,15 +147,23 @@ describe('App', () => {
     expect(nav).toHaveAttribute('data-testid', 'mobile-tab-bar')
 
     const rigBtn = screen.getByRole('button', { name: 'RIG' })
-    const learnBtn = screen.getByRole('button', { name: 'LEARN' })
+    const theoryBtn = screen.getByRole('button', { name: 'THEORY' })
+    const tabsBtn = screen.getByRole('button', { name: 'TABS' })
+    const playerBtn = screen.getByRole('button', { name: 'PLAYER' })
     const visualsBtn = screen.getByRole('button', { name: 'VISUALS' })
     expect(nav).toContainElement(rigBtn)
-    expect(nav).toContainElement(learnBtn)
+    expect(nav).toContainElement(theoryBtn)
+    expect(nav).toContainElement(tabsBtn)
+    expect(nav).toContainElement(playerBtn)
     expect(nav).toContainElement(visualsBtn)
     expect(rigBtn).toHaveAttribute('aria-current', 'page')
 
-    fireEvent.click(learnBtn)
-    expect(learnBtn).toHaveAttribute('aria-current', 'page')
+    fireEvent.click(theoryBtn)
+    expect(theoryBtn).toHaveAttribute('aria-current', 'page')
+    fireEvent.click(tabsBtn)
+    expect(tabsBtn).toHaveAttribute('aria-current', 'page')
+    fireEvent.click(playerBtn)
+    expect(playerBtn).toHaveAttribute('aria-current', 'page')
     fireEvent.click(visualsBtn)
     expect(visualsBtn).toHaveAttribute('aria-current', 'page')
     fireEvent.click(rigBtn)

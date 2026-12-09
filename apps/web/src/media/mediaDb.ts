@@ -8,6 +8,7 @@ import { deleteCachedAsset, getCachedAsset, putCachedAsset } from '../engine/ass
 import { STORE_MEDIA } from '../storage/db'
 import { kvDelete, kvGetAll, kvPut } from '../storage/kv'
 import type { RecordingSync } from './tabs/sync'
+import type { MediaEmbed } from './embeds'
 
 export type MediaKind = 'audio' | 'score'
 
@@ -82,6 +83,8 @@ export interface MediaItem {
   info?: { tempo?: number; key?: string } | null
   /** SHA-256 of the file's bytes (hex), to spot duplicates on import. */
   hash?: string
+  /** External YouTube or Spotify iframe embed metadata (no local audio blob). */
+  embed?: MediaEmbed | null
 }
 
 export type LearnStatus = 'wishlist' | 'learning' | 'learned'
@@ -160,6 +163,25 @@ export function mediaAssetId(id: string): string {
   return ASSET_PREFIX + id
 }
 
+function normalizeEmbed(raw: unknown): MediaEmbed | null {
+  if (!raw || typeof raw !== 'object') return null
+  const e = raw as Record<string, unknown>
+  if (
+    (e.provider === 'youtube' || e.provider === 'spotify') &&
+    typeof e.url === 'string' &&
+    typeof e.embedUrl === 'string' &&
+    typeof e.externalId === 'string'
+  ) {
+    return {
+      provider: e.provider,
+      url: e.url,
+      embedUrl: e.embedUrl,
+      externalId: e.externalId,
+    }
+  }
+  return null
+}
+
 function normalize(row: Partial<MediaItem> & { id: string }): MediaItem {
   const sections = Array.isArray(row.sections)
     ? row.sections.filter(
@@ -200,6 +222,7 @@ function normalize(row: Partial<MediaItem> & { id: string }): MediaItem {
     tags: Array.isArray(row.tags) ? row.tags.filter((t) => typeof t === 'string') : [],
     info: row.info && typeof row.info === 'object' ? row.info : null,
     ...(typeof row.hash === 'string' ? { hash: row.hash } : {}),
+    ...(normalizeEmbed(row.embed) ? { embed: normalizeEmbed(row.embed) } : {}),
   }
 }
 

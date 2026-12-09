@@ -150,6 +150,17 @@
   border-radius: var(--r-sm);
 }
 
+.liveDot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--state-on);
+  box-shadow: 0 0 6px var(--state-on);
+  margin-right: 5px;
+  vertical-align: middle;
+}
+
 .badgeRec {
   color: #fff;
   background: rgb(200 30 30 / 85%);
@@ -279,7 +290,7 @@
 .slider {
   flex: 1;
   min-width: 0;
-  accent-color: var(--accent);
+  accent-color: var(--ink-2);
 }
 
 .amountSlider {

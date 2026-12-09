@@ -59,7 +59,7 @@
   font-weight: 700;
   color: #fff;
   background: #2a2a28;
-  border: 1px solid var(--accent);
+  border: 1px solid var(--state-selected-border);
   border-radius: 13px;
 }
 
@@ -75,5 +75,12 @@
 }
 
 .active {
-  background: var(--led-on) !important;
+  background: var(--state-on) !important;
+  color: var(--state-on-ink);
+}
+
+.active .mark {
+  color: var(--state-on-ink);
+  background: transparent;
+  border-color: var(--state-on-ink);
 }

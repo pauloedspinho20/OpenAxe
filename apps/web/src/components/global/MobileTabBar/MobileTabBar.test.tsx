@@ -5,7 +5,7 @@ import { MobileTabBar, type MobileTabBarItem } from './MobileTabBar'
 
 const ITEMS: MobileTabBarItem[] = [
   { value: 'rig', label: 'RIG', icon: <span>R</span>, title: 'Signal rig and scenes' },
-  { value: 'learn', label: 'LEARN', icon: <span>L</span>, title: 'Media Center' },
+  { value: 'tabs', label: 'TABS', icon: <span>T</span>, title: 'Tabs' },
   { value: 'visuals', label: 'VISUALS', icon: <span>V</span>, title: 'Audio-reactive visuals' },
 ]
 
@@ -17,11 +17,11 @@ describe('MobileTabBar', () => {
     expect(nav).toHaveAttribute('data-testid', 'mobile-tab-bar')
 
     const rigBtn = screen.getByRole('button', { name: 'RIG' })
-    const learnBtn = screen.getByRole('button', { name: 'LEARN' })
+    const tabsBtn = screen.getByRole('button', { name: 'TABS' })
     const visualsBtn = screen.getByRole('button', { name: 'VISUALS' })
 
     expect(rigBtn).toHaveAttribute('aria-current', 'page')
-    expect(learnBtn).not.toHaveAttribute('aria-current')
+    expect(tabsBtn).not.toHaveAttribute('aria-current')
     expect(visualsBtn).not.toHaveAttribute('aria-current')
   })
 
@@ -29,8 +29,8 @@ describe('MobileTabBar', () => {
     const onChange = vi.fn()
     render(<MobileTabBar items={ITEMS} value="rig" onChange={onChange} />)
 
-    fireEvent.click(screen.getByRole('button', { name: 'LEARN' }))
-    expect(onChange).toHaveBeenCalledWith('learn')
+    fireEvent.click(screen.getByRole('button', { name: 'TABS' }))
+    expect(onChange).toHaveBeenCalledWith('tabs')
 
     fireEvent.click(screen.getByRole('button', { name: 'VISUALS' }))
     expect(onChange).toHaveBeenCalledWith('visuals')

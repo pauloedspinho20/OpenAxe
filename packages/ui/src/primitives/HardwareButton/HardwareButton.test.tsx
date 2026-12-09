@@ -97,6 +97,15 @@ describe('HardwareButton', () => {
     expect(screen.getByTestId('caret')).toBeInTheDocument()
   })
 
+  it('defaults data-tone to "selected" and supports tone="on"', () => {
+    const { rerender } = render(<HardwareButton label="MIDI" active onClick={() => {}} />)
+    const button = screen.getByRole('button', { name: 'MIDI' })
+    expect(button).toHaveAttribute('data-tone', 'selected')
+
+    rerender(<HardwareButton label="MIDI" active tone="on" onClick={() => {}} />)
+    expect(button).toHaveAttribute('data-tone', 'on')
+  })
+
   it('supports submit buttons without onClick, accent variant, ariaExpanded, and className', () => {
     render(
       <HardwareButton

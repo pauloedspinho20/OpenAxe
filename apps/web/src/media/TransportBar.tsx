@@ -47,7 +47,7 @@ export function TransportButtons({ compact = false }: { compact?: boolean }) {
       </button>
       <button
         type="button"
-        className={`${styles.tbtn} ${styles.tbtnPlay}`}
+        className={`${styles.tbtn} ${styles.tbtnPlay} ${playing ? styles.tbtnPlaying : ''}`}
         disabled={!ready}
         onClick={() => void toggle()}
         title={playing ? 'Pause (Space)' : 'Play (Space)'}
@@ -235,6 +235,7 @@ export function PracticeControls() {
             label="Loop"
             icon={<LoopGlyph size={12} />}
             active={practice.loopEnabled && hasRegion}
+            tone="on"
             disabled={!hasRegion}
             title="Loop on/off (L)"
             onClick={() => s.toggleLoop()}

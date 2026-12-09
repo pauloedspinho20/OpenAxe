@@ -18,8 +18,11 @@ export {
   LearnIcon,
   MidiIcon,
   OutputIcon,
+  PlayerIcon,
   PowerIcon,
   RigIcon,
   SettingsIcon,
+  TabsIcon,
+  TheoryIcon,
   VisualsIcon,
 } from './HeaderIcons'

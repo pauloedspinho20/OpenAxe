@@ -1,6 +1,6 @@
 # Plan: accent (orange) vs `--led-on` (green) vs `--led-hot` (red)
 
-Status: proposal, nothing implemented. Needs sign-off before rollout.
+Status: implemented in issue #520 (PR targeting `dev`).
 
 ## Problem
 
@@ -106,11 +106,10 @@ focus?_ → orange. _Is it a choice I already made?_ → neutral.
 Rollout in two PRs: (a) tokens + primitives (visible everywhere, easy to
 revert), (b) per-surface adjustments.
 
-## Open questions for you
+## Resolved design decisions (issue #520)
 
-1. Selected segments/tabs: neutral raised (recommended) or neutral + green
-   underline?
-2. Should "playing" in the transport be green, or keep orange for the
-   playhead as the brand moment?
-3. OK to change `HardwareButton` hover from red to neutral (red reserved for
-   `danger`)?
+1. **Selected segments/tabs:** Neutral raised only (`--state-selected` + `--state-selected-border` + `--ink-1`), no green underline.
+2. **Active toggle `HardwareButton`s (`tone="on"`) & `Toggle` switches:** Keep orange (`--accent`) rather than green, while selected choices/tabs/segments (`tone="selected"`, default) use neutral raised.
+3. **Grid wires (`CableLayer`):** Keep cables neutral (`--ink-1`).
+4. **LEARN transport while playing:** All playing indicators switch to green (`--state-on`): play button, playhead, progress fill, played waveform, minimap playhead, active library row, and active setlist row; paused returns to neutral.
+5. **`HardwareButton` hover:** Neutral lighten (`--state-hover`) for default/selected buttons and orange hover for `accent`/`on`; red (`--state-danger` / `--led-hot`) is reserved strictly for `danger` variant and destructive actions.

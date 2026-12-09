@@ -79,3 +79,52 @@ export const MediaGlyph = ({ size = 16 }: P) => (
     <path d="M10 9v6l5-3z" fill="currentColor" />
   </svg>
 )
+export const LinkGlyph = ({ size = 16 }: P) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.7"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M10 13a5 5 0 0 0 7.07 0l2.83-2.83a5 5 0 0 0-7.07-7.07L11 4.9" />
+    <path d="M14 11a5 5 0 0 0-7.07 0L4.1 13.83a5 5 0 0 0 7.07 7.07L13 19.1" />
+  </svg>
+)
+export const YouTubeGlyph = ({ size = 16 }: P) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.6"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <rect x="2.5" y="5" width="19" height="14" rx="4" />
+    <path d="M10 9.2v5.6l5-2.8z" fill="currentColor" stroke="none" />
+  </svg>
+)
+export const SpotifyGlyph = ({ size = 16 }: P) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.7"
+    strokeLinecap="round"
+    aria-hidden="true"
+  >
+    <circle cx="12" cy="12" r="9.5" />
+    <path d="M7.5 9.8c3.2-1 6.7-.7 9.5.8" />
+    <path d="M8.3 13c2.6-.7 5.4-.5 7.7.7" />
+    <path d="M9.2 16c1.9-.5 4-.3 5.7.5" />
+  </svg>
+)

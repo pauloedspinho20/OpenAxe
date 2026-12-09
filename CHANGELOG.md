@@ -7,14 +7,59 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 
 ## [Unreleased]
 
-## [0.13.0] - 2026-12-05
+## [0.14.0] - 2026-12-09
 ### Added
+- feat(web): remove the format filter from the TONE3000 catalog dialog (44cd89e)
+- feat(web): single-row catalog filters and constant dialog height (287cadf)
+- feat(web): TONE3000 logo footer and responsive polish for the catalog dialog (2bfdf1b)
+- feat(web): guided first-run onboarding with starter rig and model disclosure (01fd559)
+- feat(web): curated 'Picked by OpenAxe' shelves in the TONE3000 catalog dialog (be02787)
+- feat(web): promote Theory/Tabs/Player views, add YouTube/Spotify embeds, and port rauchg/vinyl turntable (52ff6ba)
+- feat(ui): separate accent, on/playing, danger, and neutral selected states (#520) (64b7fbd)
+- feat(learn): ear training in Theory (7634922)
+- feat(learn): scale finder from the clicked notes in Theory (6868e4e)
+- feat(learn): arpeggio view for chords in Theory (1690cfb)
+- feat(learn): shareable THEORY links (5db6aa3)
+- feat(learn): "Jam over this" turns a scale into a backing chart (d7df892)
+- feat(learn): name the chord from clicked frets or keys in Theory (ded250b)
+- feat(learn): root toggles, grouped scale catalog and tunings, proportioned neck (9354482)
+- feat(learn): Theory review fixes and study tools (420c7b6)
+- feat(learn): keyboard instruments in THEORY: instrument picker drives piano or fretboard views (37aad6c)
+- feat(learn): remove quiz, fold backing into progressions, piano/guitar diagrams in sheet (605dcb7)
+- feat(learn): printable reference sheet of a chord or scale family in THEORY (280fe37)
+- feat(learn): iReal-style backing track generator in THEORY; accent vs LED colour plan (0bbbea0)
+- feat(learn): roomy desktop layout for THEORY (c7397ed)
+- feat(learn): track generated exercises' learning status; settings-specific file names (fc1d1c0)
+- feat(learn): chord-to-scale hints in THEORY (f3e2c40)
+- feat(learn): THEORY quiz (find the note, spell the degree) (789e594)
+- feat(learn): sub-view selector in the library sidebar, tour step and e2e (e121d0e)
+- feat(learn): TABS / PLAYER / THEORY sub-views with chord and scale study (4cdd1a8)
+
+### Fixed
+- fix(web): fall back to raw bytes when WebKit refuses to store a Blob in IndexedDB (64418a1)
+- fix(web): fix mobile library drawer, Tone3000 catalog layout, and model details sheet (5289286)
+- fix(learn): Theory review bugs and a neck that always fits (ae9731f)
+
+### Changed
+- test(web): match the catalog ALL tab by exact name in the mobile e2e (f43b64e)
+- style(web): align the TONE3000 footer logo with its text and right-align the footer (a4d12fd)
+- style(ui): refine Panel, Wordmark, BlockCard, SceneBar, and TheoryView styling (df3fd56)
+- style(ui): bold HardwareButton label text (28a8714)
+- chore(deps-dev): bump @chromatic-com/storybook from 5.3.0 to 5.6.1 (43e894c)
+
+
+
+## [0.13.0] - 2026-12-05
+
+### Added
+
 - feat(ui): add Panel sublabel and BottomSheet subtitle for block names (dd626c1)
 - feat(audio): add multi-channel output and input channel selectors across web and desktop (777fb28)
 - feat(capture): add hardware duplex re-amping and optional desktop CLI bridge (e3885cc)
 - feat(capture): implement core alignment, WebGPU WaveNet trainer, and Capture view (7c6f197)
 
 ### Fixed
+
 - fix(web): never read destination.maxChannelCount on WebKit (2445668)
 - fix(web): route stereo first and read channel count only once running (a6ba9b9)
 - fix(web): skip destination reads on first stereo power-on (WebKit push-CI hang) (77b989a)
@@ -27,22 +72,24 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 - fix(capture): make capture view scrollable and support 4-channel Web re-amp routing (4ebe73d)
 
 ### Changed
+
 - test(capture): raise timeout on CPU WaveNet convergence test (5c6661f)
 - ci(release): auto-populate dev -> main PR title and changelog (3780c23)
 
-
-
 ## [0.12.0] - 2026-12-02
+
 ### Added
+
 - feat(web): interactive onboarding and contextual help with Driver.js (21ce96c)
 
 ### Fixed
+
 - fix(ui): keep HardwareKnob skirt gradient fixed in screen space (e3ef677)
 
-
-
 ## [0.11.0] - 2026-12-02
+
 ### Added
+
 - feat(mobile): update mobile breakpoint, vertical grid, compact meters, and details dialog controls (60f894f)
 - feat(ui): add inspector block icons and metronome context menu (d9407a0)
 - feat(mobile): animate sheets, move visuals selector to sheet, and refine header controls (a24efe8)
@@ -55,26 +102,28 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 - feat(ui): add vector HardwareKnob and adopt across web and landing (ec3ace7)
 
 ### Fixed
+
 - fix(ui,e2e): fix SVG strokeWidth prop and mobile e2e failures (94f23b0)
 - fix(ui,web): eliminate HardwareKnob drag re-renders, reflows, and SVG filter repaints (4f8d842)
 
 ### Changed
+
 - chore(licenses): sync npm-packages.txt after dependency updates (a259038)
 - chore(deps): update npm and GitHub Actions dependencies from open Dependabot PRs (ccfd4e6)
 - style(ui): refine HardwareKnob skirt shadow inset and spread (d1e5aaf)
 
-
-
 ## [0.10.0] - 2026-12-01
+
 ### Added
+
 - feat(visuals): support >60 fps and display-rate video export (fe49aba)
 - feat(visuals): add Physarum and Ferrofluid scenes (8765ed5)
 - feat(web): label mixer knobs by connected block, disable unconnected inputs (474c954)
 
-
-
 ## [0.9.0] - 2026-11-30
+
 ### Added
+
 - feat(visuals): undo/redo for the VISUALS view (844548a)
 - feat(web): put effect selects after knobs/faders, tweak compact panel and fader layout (5948456)
 - feat: graphic EQ mode, EQ/output spectrum analyser, global tempo + tempo sync (a0b4ea4)
@@ -82,99 +131,107 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 - feat(web): add Procedural Fire visual (ported from procedural-fire) (4e19754)
 
 ### Fixed
+
 - fix(core): build NamAmp's resampler on MSVC (1ea75a4)
 - fix(core): resample NAM captures to their training rate; bump NAM core to d3189ed (92f9766)
 
 ### Changed
+
 - test(vst3): update param-surface test and comments for the 32-entry slot stride (db47319)
 - chore(vst3): bump iPlug2 d54f690 -> 1527935 (2026-11-27 master) (f6d78d3)
 - chore(core): bump DSPark to v1.9.0, keeping shipped effects bit-for-bit (36eeade)
 
-
-
 ## [0.8.0] - 2026-11-27
+
 ### Added
+
 - feat(web): add Neon Kaleidoscope and Inside Quantum Core visuals (1923ef3)
 - feat(web): add Fluid Simulation visual (ported from WebGL-Fluid-Simulation) (0a24c6d)
 - feat(power-gate): add a "Power on muted" button (f4ee1a0)
 
 ### Fixed
+
 - fix(web): rename muted power button so e2e 'Power on' locators stay unique (fbb80c5)
 
-
-
 ## [0.7.0] - 2026-11-27
+
 ### Added
+
 - feat(web): add Fractal Studio visual (Julia, Mandelbrot, Mandelbulb) (2ea67df)
 - feat(visuals): add Neural Brain scene (d6d8c9e)
 - feat(visuals): add Reaction Diffusion and Plasma Globe scenes (353c805)
 - feat(visuals): add Cymatics scene (Chladni plate sand) (118e9d6)
 
 ### Changed
+
 - chore(visuals): drop the Reaction Diffusion scene (784a2b5)
 
-
-
 ## [0.6.0] - 2026-11-25
+
 ### Added
+
 - feat(web): media center and icon updates (1cfd0e8)
 - feat(web): per-kind knob size, drop author line in block inspector (a367faf)
 - feat(web): preset save flow, shared block chips, drag fix, collapsible visuals list (378a651)
 
 ### Fixed
+
 - fix(web): keep mobile add-menu working after placing a block (8a662fe)
 - fix(web): address review of the knob-drag lag fix (6eba463)
 - fix(web): stop knob drags re-rendering the app and snapshotting per tick (d167222)
 - fix(landing): keep the desktop nav inline (1fb0227)
 
 ### Changed
+
 - test(web): make mobile stability e2e reliable (22c3084)
 - style(web): inspector and scene bar spacing, panel header tweaks (55bf4a3)
 - wip: carry over in-progress UI changes (402cfb9)
 
-
-
 ## [0.5.1] - 2026-11-23
+
 ### Changed
+
 - ci(landing): run the landing build on PRs that edit pages.yml (1153073)
 - ci(landing): stop deploying to GitHub Pages (4f0c91f)
 
-
-
 ## [0.5.0] - 2026-11-23
+
 ### Added
+
 - feat(web): VISUALS view with audio-reactive three.js WebGPU scenes (#463) (b57c272)
 - feat(media): score sections on waveform, smarter rhythm entry, and offline WebCodecs video export (#461) (b7a6601)
 - feat(media): Media Center — backing-track player + tab viewer/editor (#205, #206) (#457) (109c6d0)
 - feat(landing): redesign landing site, releases archive, and vendors ledger (#460) (8eee7b8)
 
 ### Fixed
+
 - fix(release): push the release commit and tag in one atomic push (3ea96ed)
 - fix(landing): read the version from VERSION, not three hardcoded copies (#456) (dcf3dd4)
 - fix(release): deploy the landing to production, not a preview (#455) (4beb305)
 - fix(release): mirror files to the GitHub Release, not directories (#454) (3101f0a)
 
-
-
 ## [0.4.2] - 2026-11-23
+
 ### Changed
+
 - Dev to main (#462) (3c8e545)
 
-
-
 ## [0.4.1] - 2026-11-09
+
 ### Fixed
+
 - fix(ci): make the plugin assert work on macOS's bash 3.2 (edc172d)
 - fix(ci): do not fetch iPlug2 SDKs on Linux — iPlug2 has no Linux support (1e706ad)
 - fix(plugin): align the MSVC runtime, and make CI actually build the plugin (335365d)
 
 ### Changed
+
 - chore(ci): wire up the PR labeler, which was dead config (dd9780e)
 
-
-
 ## [0.4.0] - 2026-11-08
+
 ### Added
+
 - feat(landing): update copy — remove GitHub/open-source refs, keep features + block names (393bc41)
 - feat(ui): unify landing on design system + remove dead CSS (#425) (#426) (62b1aac)
 - feat(ci): self-hosted Woodpecker CI on local Mac (#427) (#430) (263f3e2)
@@ -207,6 +264,7 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 - feat(blocks): hybrid dry/wet, slim_size, reverb expert, audit fixes (#263) (#265) (a4cbaad)
 
 ### Fixed
+
 - fix(plugin): drop GIT_SHALLOW from the pinned iPlug2 fetch (#449) (17346f6)
 - fix(vst3): register host-automation params (#390) + ship VST3/AU/CLAP Woodpecker bundles (#438) (c63ad49)
 - fix(desktop): port path-traversal + Host validation fixes from the plugin's http server (#435) (b957aee)
@@ -235,6 +293,7 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 - fix(docs): render ARCHITECTURE Mermaid flowcharts on GitHub (#264) (7e5ad28)
 
 ### Changed
+
 - ci: move the macOS leg off the retired macos-14 runner (#450) (a4621bd)
 - chore(legal): ship third-party license texts and correct the notices (#447) (32c2e6f)
 - ci!: retire self-hosted Woodpecker, run everything on GitHub Actions (#446) (d9c23f6)
@@ -270,13 +329,11 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 - build(deps): bump softprops/action-gh-release from 2 to 3 (#248) (e283cd5)
 - build(deps): bump actions/cache from 4 to 6 (#249) (867f6a3)
 
-
-
 ## [0.3.0] - 2026-09-16
+
 ### Changed
+
 - Dev to main (#443) (3d2ceea)
-
-
 
 ## [0.2.9] - 2026-09-16
 
