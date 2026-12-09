@@ -3,7 +3,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
-#include <fstream>
+#include <cstring>
 #include <vector>
 
 #include "openaxe/api.h"
@@ -15,15 +15,155 @@ namespace {
 constexpr int kBlock = 128;
 constexpr double kRate = 48000.0;
 
-std::vector<uint8_t> LoadFileBytes(const char* path) {
-  std::ifstream f(path, std::ios::binary | std::ios::ate);
-  if (!f) return {};
-  const auto size = f.tellg();
-  if (size <= 0) return {};
-  std::vector<uint8_t> bytes(static_cast<size_t>(size));
-  f.seekg(0);
-  f.read(reinterpret_cast<char*>(bytes.data()), size);
-  return bytes;
+void AppendU8(std::vector<uint8_t>& out, uint8_t v) { out.push_back(v); }
+
+void AppendU16(std::vector<uint8_t>& out, uint16_t v) {
+  out.push_back(static_cast<uint8_t>(v & 0xFF));
+  out.push_back(static_cast<uint8_t>((v >> 8) & 0xFF));
+}
+
+void AppendU32(std::vector<uint8_t>& out, uint32_t v) {
+  out.push_back(static_cast<uint8_t>(v & 0xFF));
+  out.push_back(static_cast<uint8_t>((v >> 8) & 0xFF));
+  out.push_back(static_cast<uint8_t>((v >> 16) & 0xFF));
+  out.push_back(static_cast<uint8_t>((v >> 24) & 0xFF));
+}
+
+void AppendFourCC(std::vector<uint8_t>& out, const char tag[4]) {
+  out.insert(out.end(), tag, tag + 4);
+}
+
+void AppendFixedStr(std::vector<uint8_t>& out, const char* str, size_t len) {
+  const size_t start = out.size();
+  out.resize(start + len, 0);
+  const size_t n = std::min(len, std::strlen(str));
+  std::memcpy(out.data() + start, str, n);
+}
+
+void AppendChunk(std::vector<uint8_t>& out, const char tag[4], const std::vector<uint8_t>& body) {
+  AppendFourCC(out, tag);
+  AppendU32(out, static_cast<uint32_t>(body.size()));
+  out.insert(out.end(), body.begin(), body.end());
+}
+
+void AppendPhdr(std::vector<uint8_t>& out, const char* name, uint16_t preset, uint16_t bank,
+                uint16_t bag_ndx) {
+  AppendFixedStr(out, name, 20);
+  AppendU16(out, preset);
+  AppendU16(out, bank);
+  AppendU16(out, bag_ndx);
+  AppendU32(out, 0);  // library
+  AppendU32(out, 0);  // genre
+  AppendU32(out, 0);  // morphology
+}
+
+void AppendShdr(std::vector<uint8_t>& out, const char* name, uint32_t start, uint32_t end,
+                uint32_t start_loop, uint32_t end_loop, uint32_t sample_rate,
+                uint8_t original_pitch, uint16_t sample_type) {
+  AppendFixedStr(out, name, 20);
+  AppendU32(out, start);
+  AppendU32(out, end);
+  AppendU32(out, start_loop);
+  AppendU32(out, end_loop);
+  AppendU32(out, sample_rate);
+  AppendU8(out, original_pitch);
+  AppendU8(out, 0);  // pitchCorrection
+  AppendU16(out, 0);  // sampleLink
+  AppendU16(out, sample_type);
+}
+
+// Builds a self-contained SF2 bank in memory (melodic bank 0 + percussion bank 128)
+// so core C++ tests never depend on gitignored web soundfont assets.
+std::vector<uint8_t> BuildMinimalTestSf2() {
+  constexpr uint32_t kLoopSamples = 400;  // 4 cycles of 441 Hz at 44100 Hz
+  constexpr uint32_t kTotalSamples = kLoopSamples + 46;
+  constexpr double kTwoPi = 6.28318530717958647692;
+
+  std::vector<uint8_t> smpl;
+  smpl.reserve(kTotalSamples * 2);
+  for (uint32_t i = 0; i < kTotalSamples; ++i) {
+    int16_t sample = 0;
+    if (i < kLoopSamples) {
+      const double phase = kTwoPi * 441.0 * static_cast<double>(i) / 44100.0;
+      sample = static_cast<int16_t>(std::lrint(24000.0 * std::sin(phase)));
+    }
+    AppendU16(smpl, static_cast<uint16_t>(sample));
+  }
+
+  std::vector<uint8_t> sdta_body;
+  AppendFourCC(sdta_body, "sdta");
+  AppendChunk(sdta_body, "smpl", smpl);
+
+  std::vector<uint8_t> phdr;
+  AppendPhdr(phdr, "TestPiano", 0, 0, 0);
+  AppendPhdr(phdr, "TestDrums", 0, 128, 1);
+  AppendPhdr(phdr, "EOP", 0, 0, 2);
+
+  std::vector<uint8_t> pbag;
+  AppendU16(pbag, 0);
+  AppendU16(pbag, 0);
+  AppendU16(pbag, 1);
+  AppendU16(pbag, 0);
+  AppendU16(pbag, 2);
+  AppendU16(pbag, 0);
+
+  std::vector<uint8_t> pmod(10, 0);
+
+  std::vector<uint8_t> pgen;
+  AppendU16(pgen, 41);  // GenInstrument
+  AppendU16(pgen, 0);
+  AppendU16(pgen, 41);  // GenInstrument
+  AppendU16(pgen, 0);
+  AppendU16(pgen, 0);
+  AppendU16(pgen, 0);
+
+  std::vector<uint8_t> inst;
+  AppendFixedStr(inst, "TestInst", 20);
+  AppendU16(inst, 0);
+  AppendFixedStr(inst, "EOI", 20);
+  AppendU16(inst, 1);
+
+  std::vector<uint8_t> ibag;
+  AppendU16(ibag, 0);
+  AppendU16(ibag, 0);
+  AppendU16(ibag, 2);
+  AppendU16(ibag, 0);
+
+  std::vector<uint8_t> imod(10, 0);
+
+  std::vector<uint8_t> igen;
+  AppendU16(igen, 54);  // GenSampleModes
+  AppendU16(igen, 1);   // TSF_LOOPMODE_CONTINUOUS
+  AppendU16(igen, 53);  // GenSampleID (must be last generator in zone)
+  AppendU16(igen, 0);
+  AppendU16(igen, 0);
+  AppendU16(igen, 0);
+
+  std::vector<uint8_t> shdr;
+  AppendShdr(shdr, "Sine441", 0, kLoopSamples, 0, kLoopSamples, 44100, 69, 1);
+  AppendShdr(shdr, "EOS", 0, 0, 0, 0, 0, 0, 0);
+
+  std::vector<uint8_t> pdta_body;
+  AppendFourCC(pdta_body, "pdta");
+  AppendChunk(pdta_body, "phdr", phdr);
+  AppendChunk(pdta_body, "pbag", pbag);
+  AppendChunk(pdta_body, "pmod", pmod);
+  AppendChunk(pdta_body, "pgen", pgen);
+  AppendChunk(pdta_body, "inst", inst);
+  AppendChunk(pdta_body, "ibag", ibag);
+  AppendChunk(pdta_body, "imod", imod);
+  AppendChunk(pdta_body, "igen", igen);
+  AppendChunk(pdta_body, "shdr", shdr);
+
+  std::vector<uint8_t> sfbk_body;
+  AppendFourCC(sfbk_body, "sfbk");
+  AppendChunk(sfbk_body, "LIST", sdta_body);
+  AppendChunk(sfbk_body, "LIST", pdta_body);
+
+  std::vector<uint8_t> out;
+  out.reserve(8 + sfbk_body.size());
+  AppendChunk(out, "RIFF", sfbk_body);
+  return out;
 }
 
 OpenAxeMidiSynth* CreateWithTestSf2(const std::vector<uint8_t>& sf2) {
@@ -175,7 +315,7 @@ void TestSpeedLoopSeekAndReverb(const std::vector<uint8_t>& sf2) {
 }  // namespace
 
 int main() {
-  const std::vector<uint8_t> sf2 = LoadFileBytes(OPENAXE_TEST_SF2_PATH);
+  const std::vector<uint8_t> sf2 = BuildMinimalTestSf2();
   OPENAXE_EXPECT(!sf2.empty());
   if (!sf2.empty()) {
     TestSf2LoadRejectsBadInput(sf2);
