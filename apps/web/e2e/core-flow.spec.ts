@@ -129,6 +129,18 @@ test('saves the current grid as a preset and reloads it', async ({ page }) => {
 // original ask is covered as far as "reaches a running, block-populated
 // engine" rather than actual audio-output assertions.
 
+/** Theory's mode controls: a drawer on narrow screens (issue #522), open it first. */
+async function theoryControls(page: Page) {
+  const show = page.getByRole('button', { name: 'Show theory controls' })
+  if (await show.isVisible()) await show.click()
+  return page.locator('#theory-controls')
+}
+
+async function closeTheoryControls(page: Page) {
+  const close = page.getByRole('button', { name: 'Close Theory controls' })
+  if (await close.isVisible()) await close.click()
+}
+
 test('THEORY & TABS: generates a scale in Theory and opens it in Tabs (issue #519)', async ({
   page,
 }) => {
@@ -142,7 +154,7 @@ test('THEORY & TABS: generates a scale in Theory and opens it in Tabs (issue #51
   await expect(page.getByRole('list', { name: 'Am7 voicings' })).toBeVisible()
   await page.getByRole('radio', { name: 'Scales' }).click()
 
-  await page.getByRole('button', { name: 'Study in tabs' }).click()
+  await (await theoryControls(page)).getByRole('button', { name: 'Study in tabs' }).click()
   await expect(nav.getByRole('button', { name: 'TABS' })).toHaveAttribute('aria-current', 'page')
   await expect(page.getByRole('toolbar', { name: 'Tab workspace controls' })).toBeVisible({
     timeout: 20000,
@@ -150,15 +162,22 @@ test('THEORY & TABS: generates a scale in Theory and opens it in Tabs (issue #51
 
   // Back in Theory, the generated exercise can be tracked as learning.
   await nav.getByRole('button', { name: 'THEORY' }).click()
-  await expect(page.getByRole('combobox', { name: 'Learning status' })).toBeVisible()
+  await expect(
+    (await theoryControls(page)).getByRole('combobox', { name: 'Learning status' }),
+  ).toBeVisible()
+  await closeTheoryControls(page)
 
   // Study a chord too, so Tabs remembers the chord as its last item; then a
   // click on the scale in the library must open the scale, not resume the chord.
   const workspace = page.getByRole('toolbar', { name: 'Tab workspace controls' })
   await page.getByRole('radio', { name: 'Chords' }).click()
-  await page.getByRole('button', { name: 'Study in tabs' }).click()
+  await (await theoryControls(page)).getByRole('button', { name: 'Study in tabs' }).click()
   await expect(workspace.getByText(/^Am7 chord/)).toBeVisible({ timeout: 20000 })
   await nav.getByRole('button', { name: 'THEORY' }).click()
+  await closeTheoryControls(page)
+  // (On a phone Theory's library starts hidden.)
+  const showLibrary = page.getByRole('button', { name: 'Show library' })
+  if (await showLibrary.isVisible()) await showLibrary.click()
   await page
     .getByRole('button', { name: /^A minor pentatonic/ })
     .first()
