@@ -7,6 +7,48 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-09
+### Added
+- feat(web): remove the format filter from the TONE3000 catalog dialog (44cd89e)
+- feat(web): single-row catalog filters and constant dialog height (287cadf)
+- feat(web): TONE3000 logo footer and responsive polish for the catalog dialog (2bfdf1b)
+- feat(web): guided first-run onboarding with starter rig and model disclosure (01fd559)
+- feat(web): curated 'Picked by OpenAxe' shelves in the TONE3000 catalog dialog (be02787)
+- feat(web): promote Theory/Tabs/Player views, add YouTube/Spotify embeds, and port rauchg/vinyl turntable (52ff6ba)
+- feat(ui): separate accent, on/playing, danger, and neutral selected states (#520) (64b7fbd)
+- feat(learn): ear training in Theory (7634922)
+- feat(learn): scale finder from the clicked notes in Theory (6868e4e)
+- feat(learn): arpeggio view for chords in Theory (1690cfb)
+- feat(learn): shareable THEORY links (5db6aa3)
+- feat(learn): "Jam over this" turns a scale into a backing chart (d7df892)
+- feat(learn): name the chord from clicked frets or keys in Theory (ded250b)
+- feat(learn): root toggles, grouped scale catalog and tunings, proportioned neck (9354482)
+- feat(learn): Theory review fixes and study tools (420c7b6)
+- feat(learn): keyboard instruments in THEORY: instrument picker drives piano or fretboard views (37aad6c)
+- feat(learn): remove quiz, fold backing into progressions, piano/guitar diagrams in sheet (605dcb7)
+- feat(learn): printable reference sheet of a chord or scale family in THEORY (280fe37)
+- feat(learn): iReal-style backing track generator in THEORY; accent vs LED colour plan (0bbbea0)
+- feat(learn): roomy desktop layout for THEORY (c7397ed)
+- feat(learn): track generated exercises' learning status; settings-specific file names (fc1d1c0)
+- feat(learn): chord-to-scale hints in THEORY (f3e2c40)
+- feat(learn): THEORY quiz (find the note, spell the degree) (789e594)
+- feat(learn): sub-view selector in the library sidebar, tour step and e2e (e121d0e)
+- feat(learn): TABS / PLAYER / THEORY sub-views with chord and scale study (4cdd1a8)
+
+### Fixed
+- fix(web): fall back to raw bytes when WebKit refuses to store a Blob in IndexedDB (64418a1)
+- fix(web): fix mobile library drawer, Tone3000 catalog layout, and model details sheet (5289286)
+- fix(learn): Theory review bugs and a neck that always fits (ae9731f)
+
+### Changed
+- test(web): match the catalog ALL tab by exact name in the mobile e2e (f43b64e)
+- style(web): align the TONE3000 footer logo with its text and right-align the footer (a4d12fd)
+- style(ui): refine Panel, Wordmark, BlockCard, SceneBar, and TheoryView styling (df3fd56)
+- style(ui): bold HardwareButton label text (28a8714)
+- chore(deps-dev): bump @chromatic-com/storybook from 5.3.0 to 5.6.1 (43e894c)
+
+
+
 ## [0.13.0] - 2026-12-05
 
 ### Added
