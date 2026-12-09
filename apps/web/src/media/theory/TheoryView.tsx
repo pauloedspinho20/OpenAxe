@@ -15,6 +15,7 @@ import { useMediaStore } from '../mediaStore'
 import { openPitches } from '../tabs/fretboard'
 import { tuningPresets } from '../tabs/scoreOps'
 import { ChordsMode } from './ChordsMode'
+import { CircleMode } from './CircleMode'
 import { EarTrainer } from './EarTrainer'
 import { respell, ROOT_NAMES, SPELLINGS, type Spelling } from './pitch'
 import { ProgressionsMode } from './ProgressionsMode'
@@ -165,6 +166,7 @@ export function TheoryView({ onStudy }: { onStudy: (itemId: string) => void }) {
     <TheoryContext.Provider value={theory}>
       {mode === 'scales' && <ScalesMode />}
       {mode === 'chords' && <ChordsMode />}
+      {mode === 'circle' && <CircleMode />}
       {mode === 'progressions' && <ProgressionsMode />}
       {mode === 'sheet' && <SheetMode />}
       {mode === 'ear' && (

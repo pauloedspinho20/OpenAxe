@@ -51,6 +51,13 @@ picks the neck (guitar, bass) or keyboard (piano) for every mode.
   Print, Ear's Start/Next) and the root dot; green is playing or good
   (sounding notes, the playing bar, a right answer); red is a wrong answer
   or an error; chosen options stay neutral. Right and wrong also carry ✓ / ✗.
+- `circle.ts` + `CircleMode.tsx`: the Circle mode. Majors on the outer
+  ring, relative minors inside; click (or arrow-key) a key to choose it. Its
+  seven triads light up in one wedge with their numerals (the diminished
+  chord takes the slot of the minor chord on its root), with the key
+  signature, the closest keys (relative, V, IV, parallel), a cadence to hear
+  and hand-offs to Scales and Progressions. F♯ major and E♭ minor share the
+  bottom slot; each is spelled from its own side.
 - `cleanup.ts` + `GeneratedCleanup.tsx`: the library's "Clean up…" in
   THEORY. Keeps the newest 10 or 25 generated exercises, or deletes them all,
   but never one that is starred, has a learning status or has practice runs.

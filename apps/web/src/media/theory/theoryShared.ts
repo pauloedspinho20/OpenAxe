@@ -3,8 +3,8 @@ import type { FretPos } from '../tabs/fretboard'
 import { INSTRUMENTS } from '../tabs/scoreOps'
 import { parseRoot } from './pitch'
 
-export type Mode = 'scales' | 'chords' | 'progressions' | 'sheet' | 'ear'
-export const MODES: readonly Mode[] = ['scales', 'chords', 'progressions', 'sheet', 'ear']
+export type Mode = 'scales' | 'chords' | 'circle' | 'progressions' | 'sheet' | 'ear'
+export const MODES: readonly Mode[] = ['scales', 'chords', 'circle', 'progressions', 'sheet', 'ear']
 export type Labels = 'degrees' | 'notes'
 
 export const GUITARS = INSTRUMENTS.filter((i) => i.tunings.length > 0)

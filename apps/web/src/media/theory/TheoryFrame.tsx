@@ -28,6 +28,7 @@ export function ModeTabs() {
       items={[
         { value: 'scales', label: 'Scales' },
         { value: 'chords', label: 'Chords' },
+        { value: 'circle', label: 'Circle' },
         { value: 'progressions', label: 'Progressions' },
         { value: 'sheet', label: 'Sheet' },
         { value: 'ear', label: 'Ear' },

@@ -238,3 +238,41 @@ describe('TheoryView ear training (issue #522)', () => {
     expect(within(ear).getByRole('button', { name: 'Next' })).toBeInTheDocument()
   })
 })
+
+describe('TheoryView circle mode (issue #522)', () => {
+  const openCircle = () => {
+    render(<TheoryView onStudy={() => {}} />)
+    fireEvent.click(screen.getByRole('radio', { name: 'Circle' }))
+    return screen.getByRole('radiogroup', { name: 'Circle of fifths' })
+  }
+
+  it('chooses a key by clicking it and lists its chords and neighbours', () => {
+    const circle = openCircle()
+    fireEvent.click(within(circle).getByRole('radio', { name: /^E♭ major/ }))
+    expect(screen.getByText('3 flats · relative Cm')).toBeInTheDocument()
+    const chords = screen.getByRole('group', { name: 'Chords in this key' })
+    expect(
+      within(chords)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['I · E♭', 'ii · Fm', 'iii · Gm', 'IV · A♭', 'V · B♭', 'vi · Cm', 'vii° · Ddim'])
+    expect(within(circle).getByRole('radio', { name: 'A♭ major, IV in E♭ major' })).toBeTruthy()
+  })
+
+  it('moves to a related key and around the circle with the arrows', () => {
+    const circle = openCircle()
+    fireEvent.click(within(circle).getByRole('radio', { name: /^C major/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Relative minor: Am' }))
+    expect(within(circle).getByRole('radio', { name: /^A minor/ })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    )
+    fireEvent.keyDown(within(circle).getByRole('radio', { name: /^A minor/ }), {
+      key: 'ArrowRight',
+    })
+    expect(within(circle).getByRole('radio', { name: /^E minor/ })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    )
+  })
+})
