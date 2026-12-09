@@ -46,7 +46,8 @@ export interface IOState {
   outputDevices: IODevice[]
   /**
    * Built-in mic + speakers pairs the user chose to unmute anyway (issue #422),
-   * keyed by `feedbackPairKey`. Persisted: the guard asks once per pair, ever.
+   * keyed by `feedbackPairKey`. Session only (never persisted): after a reload
+   * the input starts muted and the notice shows again while the pair is selected.
    */
   micFeedbackAckedPairs: string[]
 }
@@ -62,7 +63,7 @@ export interface IOActions {
   setMicError: (error: string | null) => void
   /** Populate the device lists from a MediaDevices.enumerateDevices() result. */
   setDeviceLists: (inputs: IODevice[], outputs: IODevice[]) => void
-  /** Unmute a built-in mic + speakers pair for good (see micFeedbackGuard). */
+  /** Unmute a built-in mic + speakers pair until the next reload (see micFeedbackGuard). */
   acknowledgeMicFeedbackPair: (pairKey: string) => void
 }
 
@@ -121,7 +122,13 @@ export const useIOStore = create<IOStore>()(
         inputChannel: state.inputChannel,
         outputChannel: state.outputChannel,
         latencyHint: state.latencyHint,
-        micFeedbackAckedPairs: state.micFeedbackAckedPairs,
+      }),
+      // The unmuted pairs are session-only. An early build of issue #422
+      // persisted them, so drop any stored copy instead of restoring it.
+      merge: (persisted, current) => ({
+        ...current,
+        ...(persisted as Partial<IOStore>),
+        micFeedbackAckedPairs: [],
       }),
     },
   ),

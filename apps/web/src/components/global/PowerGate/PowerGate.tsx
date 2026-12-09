@@ -5,6 +5,7 @@ import { useIOStore, type LatencyHint } from '@/state/ioStore'
 import { useGraphStore } from '@/state/graphStore'
 import { armStartMuted, clearStartMuted } from '@/state/startMuted'
 import { MicFeedbackNotice } from '@/components/global/MicFeedbackNotice/MicFeedbackNotice'
+import { builtinFeedbackPair } from '@/audio/micFeedbackGuard'
 import { getShellKind, shellOwnsAudioDevice } from '@/native/openaxe'
 import { useTone3000Auth } from '@/tone3000/authStore'
 import { useUpdateCheck } from '@/hooks/useUpdateCheck'
@@ -74,6 +75,10 @@ export function PowerGate({
   if (isPluginShell && status !== 'error') return null
 
   const starting = status === 'starting'
+  // Built-in mic + speakers pair not yet unmuted this session (issue #422).
+  const rawFeedbackPair = hostOwnsTransport ? null : builtinFeedbackPair(io)
+  const feedbackPair =
+    rawFeedbackPair && !io.micFeedbackAckedPairs.includes(rawFeedbackPair) ? rawFeedbackPair : null
 
   const tone3000Text =
     auth.status === 'connected'
@@ -213,10 +218,15 @@ export function PowerGate({
               icon={<PowerIcon />}
               onClick={() => {
                 clearStartMuted()
+                // With the built-in mic + speakers selected, POWER ON is the
+                // "unmute anyway" (issue #422): the notice above warned, and
+                // Start muted is the way to keep it quiet.
+                if (feedbackPair) io.acknowledgeMicFeedbackPair(feedbackPair)
                 onPowerOn()
               }}
               disabled={starting}
               size="large"
+              {...(feedbackPair ? { title: 'Power on with the built-in mic live' } : {})}
             />
             <HardwareButton
               size="small"
@@ -227,6 +237,10 @@ export function PowerGate({
                 // overwrite the mute with the preset's saved value.
                 armStartMuted()
                 useGraphStore.getState().setMasterMuted(true)
+                // The master mute covers the built-in mic too, and the output
+                // rail's MUTE button lifts it, so the mic guard steps aside
+                // rather than leaving a second, hidden mute behind (#422).
+                if (feedbackPair) io.acknowledgeMicFeedbackPair(feedbackPair)
                 onPowerOn()
               }}
               disabled={starting}

@@ -130,8 +130,12 @@ computer's own mic and the output is its own speakers, the rig would howl.
 must look built in; hidden pre-permission names never match), and both engines
 then hold the _live input_ at zero gain (`liveInputGain`) while DI takes and
 playback keep sounding. `MicFeedbackNotice` explains it on the power gate, the
-Input dialog and Settings, with one **Unmute anyway** button that persists the
-pair in `ioStore.micFeedbackAckedPairs`, so each pair is asked about once. The
+Input dialog and Settings. On the power gate it is text only: **POWER ON** itself
+unmutes the pair, and **Start muted** hands it to the master mute instead (one
+mute, lifted by the output rail's MUTE button, with no hidden mic hold left). The dialogs have an
+**Unmute anyway** button. Either way the unmute covers the
+pair for the session only (`ioStore.micFeedbackAckedPairs` is never persisted),
+so after every reload the input starts muted and the notice shows again. The
 web engine re-reads device names right after mic permission is granted
 (`refreshAudioDevices`) so the guard can see them. Known limit: Linux and older
 Macs name the jack and the speakers as one device, so headphones plugged into

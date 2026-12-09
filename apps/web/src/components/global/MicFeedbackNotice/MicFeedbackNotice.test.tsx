@@ -20,7 +20,7 @@ describe('MicFeedbackNotice', () => {
     })
   })
 
-  it('explains the mute and unmutes the pair for good', () => {
+  it('explains the mute and unmutes the pair for the session', () => {
     render(<MicFeedbackNotice />)
     expect(screen.getByText(/Live input muted/)).toBeInTheDocument()
     expect(isMicFeedbackMuted(useIOStore.getState())).toBe(true)
@@ -31,9 +31,12 @@ describe('MicFeedbackNotice', () => {
     expect(useIOStore.getState().micFeedbackAckedPairs).toHaveLength(1)
   })
 
-  it('talks about starting muted on the power gate', () => {
+  it('is text only on the power gate, where POWER ON is the unmute', () => {
     render(<MicFeedbackNotice variant="gate" />)
-    expect(screen.getByText(/will start muted/)).toBeInTheDocument()
+    expect(
+      screen.getByText(/press Start muted and unmute from the output MUTE button/),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Unmute anyway' })).toBeNull()
   })
 
   it('stays hidden when the output is not the built-in speakers', () => {

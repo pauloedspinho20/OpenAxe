@@ -119,6 +119,24 @@ describe('ioStore', () => {
     expect(parsed.state.micError).toBeUndefined()
   })
 
+  it('keeps "Unmute anyway" pairs for the session only (issue #422)', async () => {
+    useIOStore.getState().setInputDevice('some-mic')
+    useIOStore.getState().acknowledgeMicFeedbackPair('mic -> speakers')
+    expect(useIOStore.getState().micFeedbackAckedPairs).toEqual(['mic -> speakers'])
+
+    // Never written to storage...
+    const parsed = JSON.parse(localStorage.getItem('openaxe-io')!)
+    expect(parsed.state.micFeedbackAckedPairs).toBeUndefined()
+
+    // ...and a stored copy from an earlier build is dropped on reload, while
+    // the real preferences still come back.
+    parsed.state.micFeedbackAckedPairs = ['mic -> speakers']
+    localStorage.setItem('openaxe-io', JSON.stringify(parsed))
+    await useIOStore.persist.rehydrate()
+    expect(useIOStore.getState().micFeedbackAckedPairs).toEqual([])
+    expect(useIOStore.getState().inputDeviceId).toBe('some-mic')
+  })
+
   it('setInputGain skips notifying subscribers on unchanged value', () => {
     useIOStore.getState().setInputGain(0.8)
     const listener = vi.fn()

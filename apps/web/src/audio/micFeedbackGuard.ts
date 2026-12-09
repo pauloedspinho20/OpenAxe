@@ -20,8 +20,8 @@
  *
  * The guard only mutes the *live input* (see `liveInputGain`); DI takes,
  * backing tracks and everything else keep playing. One "Unmute anyway" click
- * stores the pair in `ioStore.micFeedbackAckedPairs`, so it is never asked
- * again for that pair.
+ * adds the pair to `ioStore.micFeedbackAckedPairs` for the rest of the
+ * session; after a reload the input starts muted and the notice shows again.
  */
 import type { IODevice } from '../state/ioStore'
 
