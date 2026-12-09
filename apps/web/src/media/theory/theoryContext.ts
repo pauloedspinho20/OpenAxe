@@ -1,0 +1,60 @@
+/**
+ * What every THEORY mode shares (issue #522 split): the key, instrument,
+ * tuning, capo and labels, the audio preview, and the "Study in tabs" flow.
+ * `TheoryView` builds it; each mode reads it with `useTheory()`.
+ */
+import { createContext, useContext, type Dispatch, type SetStateAction } from 'react'
+
+import type { INSTRUMENTS } from '../tabs/scoreOps'
+import type { TuningGroup, TuningPreset } from './tunings'
+import type { useAudition } from './useAudition'
+import type { Labels, Mode, StudyPlan } from './theoryShared'
+
+type Setter<T> = Dispatch<SetStateAction<T>>
+
+export interface Theory {
+  mode: Mode
+  switchMode: (m: Mode) => void
+  /** Switch mode with some of the target's settings (written to storage first). */
+  go: (m: Mode, patch?: Record<string, string | number | boolean>) => void
+  root: string
+  setRoot: Setter<string>
+  rootNumber: number
+  labels: Labels
+  setLabels: Setter<Labels>
+  instrument: (typeof INSTRUMENTS)[number]
+  instrumentId: string
+  /** Picks an instrument, back on its default tuning. */
+  chooseInstrument: (id: string) => void
+  /** A keyboard (no strings). */
+  keys: boolean
+  /** Written tuning, highest string first. */
+  tunings: readonly number[]
+  tuningKey: string
+  setTuningKey: Setter<string>
+  presets: readonly TuningPreset[]
+  defaultPreset: string
+  tuningGroups: readonly TuningGroup[]
+  capo: number
+  setCapo: Setter<number>
+  /** Tuning with the capo folded in (what the neck maths uses). */
+  sounding: readonly number[]
+  /** Open-string pitch by string number. */
+  open: readonly number[]
+  audition: ReturnType<typeof useAudition>
+  error: string | null
+  setError: Setter<string | null>
+  busy: boolean
+  /** Import the generated file into the library and open it in Tabs. */
+  study: (plan: StudyPlan, tex: (title: string) => string, tags?: readonly string[]) => void
+  /** The file-name bits every mode shares: tempo, capo, a non-default tuning. */
+  fileBits: (tempo: number) => string[]
+}
+
+export const TheoryContext = createContext<Theory | null>(null)
+
+export function useTheory(): Theory {
+  const t = useContext(TheoryContext)
+  if (!t) throw new Error('useTheory() outside TheoryView')
+  return t
+}

@@ -40,9 +40,21 @@ picks the neck (guitar, bass) or keyboard (piano) for every mode.
 - `useStored.ts`: settings that survive leaving THEORY (one `openaxe:theory`
   localStorage record; stale values fall back to the defaults).
 - `PianoKeys.tsx`: the clickable keyboard.
-- `TheoryView.tsx`: the UI; "Study in tabs" imports the generated `.atex`
-  (tagged `theory`, plus `backing` for progressions) and opens it in the tabs
-  engine, which does the playback, loop, speed, wait mode and scoring.
+- `TheoryView.tsx`: the shell. It holds what every mode shares (key,
+  instrument, tuning, capo, labels, the audio preview, the Study-in-tabs flow)
+  and hands it to the mode through `theoryContext.ts`. "Study in tabs" imports
+  the generated `.atex` (tagged `theory`, plus `backing` for progressions) and
+  opens it in the tabs engine, which does the playback, loop, speed, wait mode
+  and scoring.
+- `ScalesMode.tsx`, `ChordsMode.tsx`, `ProgressionsMode.tsx`, `SheetMode.tsx`
+  (and `EarTrainer.tsx`): one component per mode, each owning its settings.
+  A mode that hands off to another (a key chord opened in Chords, "Jam over
+  this") writes the target's settings with `writeStored` and switches; the
+  new mode reads them when it mounts.
+- `TheoryFrame.tsx`: the shared layout (mode tabs, key, instrument / tuning /
+  capo, actions column) and reused controls (Play, Copy link, labels toggle,
+  tempo, Study actions). `NeckStage.tsx`: the Scales/Chords stage (toolbar,
+  Listen, neck or keyboard, chord namer).
 
 Everything but the `.tsx` files and `audition.ts` is pure and unit-tested.
 Chord voicings live in `../tabs/chords.ts` (`generateVoicings` covers any
