@@ -27,7 +27,7 @@ const accidental = (n: number) =>
 
 /** Parses "C", "F#", "Bb", "E♭". Null when it is not a note name. */
 export function parseRoot(name: string): Root | null {
-  const m = /^([A-Ga-g])([#♯b♭]*)$/.exec(name.trim())
+  const m = /^([A-Ga-g])([#♯b♭]*)$/.exec(name.trim().replace('𝄪', '##'))
   if (!m) return null
   const letter = LETTERS.indexOf(m[1]!.toUpperCase() as (typeof LETTERS)[number])
   const acc = [...m[2]!].reduce((a, ch) => a + (ch === '#' || ch === '♯' ? 1 : -1), 0)
@@ -61,4 +61,47 @@ export function spell(root: Root, degree: Degree): string {
   if (diff > 6) diff -= 12
   if (diff < -6) diff += 12
   return `${LETTERS[letter]}${accidental(diff)}`
+}
+
+/**
+ * Note-name preference (issue #522): spell by key (the default above), or
+ * always with sharps (A♯) or always with flats (B♭), whatever the key.
+ */
+export type Spelling = 'key' | 'sharps' | 'flats'
+
+export const SPELLINGS: readonly { id: Spelling; label: string; name: string; title: string }[] = [
+  {
+    id: 'key',
+    label: 'By key',
+    name: 'By key',
+    title: 'Spell notes the way the key does (B♭ in F, A♯ in B)',
+  },
+  { id: 'sharps', label: '♯', name: 'Sharps', title: 'Always sharps: C♯ D♯ F♯ G♯ A♯' },
+  { id: 'flats', label: '♭', name: 'Flats', title: 'Always flats: D♭ E♭ G♭ A♭ B♭' },
+]
+
+const SHARP_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B']
+const FLAT_NAMES = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'G♭', 'G', 'A♭', 'A', 'B♭', 'B']
+
+/** The name of pitch class `p` with sharps or flats only. */
+export const pcName = (p: number, sp: 'sharps' | 'flats') =>
+  (sp === 'sharps' ? SHARP_NAMES : FLAT_NAMES)[pc(p)]!
+
+/**
+ * Respells the note names in a note ("B♭", "E𝄪"), a chord symbol ("B♭m7",
+ * "Bb7") or a slash chord ("C/E"). With `key` (or text that does not start
+ * with a note) it comes back unchanged; with sharps or flats every note is
+ * renamed by pitch, so E♯ reads F and C♭ reads B.
+ */
+export function respell(text: string, sp: Spelling): string {
+  if (sp === 'key') return text
+  const note = (n: string) => {
+    const r = parseRoot(n)
+    return r ? pcName(r.pc, sp) : n
+  }
+  const m = /^([A-G][#♯b♭𝄪]*)(.*)$/u.exec(text)
+  if (!m) return text
+  // "Bb7": the b is a flat. "Bbm" too. The suffix never starts with b.
+  const tail = m[2]!.replace(/\/([A-G][#♯b♭𝄪]*)$/u, (_, bass: string) => `/${note(bass)}`)
+  return note(m[1]!.replace('𝄪', '##')) + tail
 }

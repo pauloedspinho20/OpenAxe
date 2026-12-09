@@ -24,6 +24,7 @@ import * as I from './tabs/tabIcons'
 import tabStyles from './tabs/TabWorkspace.module.css'
 import { Waveform } from './Waveform'
 import { PlayerVisualStage } from './turntable/PlayerVisualStage'
+import { GeneratedCleanup } from './theory/GeneratedCleanup'
 import { TheoryView } from './theory/TheoryView'
 import { StarIcon, StarOutlineIcon } from '../../../../packages/ui/src/icons/GeneraIcons'
 
@@ -135,6 +136,8 @@ export function MediaCenter({
   const isMobile = useIsMobile()
   const focusMode = view !== 'theory' && active !== null && active.kind === kindForMediaView(view)
   const [libraryOpen, setLibraryOpen] = useState(true)
+  // THEORY's own library toggle: docked beside it when wide, a drawer (closed at first) when narrow.
+  const [theoryLibrary, setTheoryLibrary] = useState(() => !isNarrow)
   const [lastActive, setLastActive] = useState<string | null>(null)
   const [lastFocusMode, setLastFocusMode] = useState(focusMode)
   if (focusMode !== lastFocusMode || activeId !== lastActive) {
@@ -153,8 +156,13 @@ export function MediaCenter({
     }
   }
   const showLibrary =
-    view === 'theory' ? true : focusMode ? libraryOpen : !(isNarrow && (newOpen || addUrlOpen))
-  const libraryAsDrawer = view !== 'theory' && focusMode && isNarrow && showLibrary
+    view === 'theory'
+      ? theoryLibrary
+      : focusMode
+        ? libraryOpen
+        : !(isNarrow && (newOpen || addUrlOpen))
+  const libraryAsDrawer = (view === 'theory' || focusMode) && isNarrow && showLibrary
+  const closeLibrary = () => (view === 'theory' ? setTheoryLibrary(false) : setLibraryOpen(false))
 
   const importFiles = async (files: FileList | File[]) => {
     if (!files.length) return
@@ -195,7 +203,7 @@ export function MediaCenter({
       icon={<I.LibraryIcon size={15} />}
       width="min(320px, 88vw)"
       className={libraryAsDrawer ? undefined : styles.sidebar}
-      onClose={() => setLibraryOpen(false)}
+      onClose={closeLibrary}
     >
       {view !== 'theory' && (
         <div className={styles.sideActions} data-tour="media-import">
@@ -323,7 +331,8 @@ export function MediaCenter({
                 </option>
               ))}
             </Select>
-            {tags.length > 0 && (
+            {view === 'theory' && <GeneratedCleanup />}
+            {tags.length > 0 && view !== 'theory' && (
               <Select
                 value={tag ?? ''}
                 onChange={(e) => setTag(e.target.value || null)}
@@ -412,7 +421,7 @@ export function MediaCenter({
                     setAddUrlOpen(false)
                     void useMediaStore.getState().open(item.id)
                   }
-                  if (isNarrow) setLibraryOpen(false)
+                  if (isNarrow) closeLibrary()
                 }}
               />
             ))}
@@ -490,6 +499,8 @@ export function MediaCenter({
         )}
         {view === 'theory' && (
           <TheoryView
+            libraryOpen={theoryLibrary}
+            onToggleLibrary={() => setTheoryLibrary((v) => !v)}
             onStudy={(id) => {
               lastItems.current.tabs = id
               if (isNarrow) setLibraryOpen(false)
