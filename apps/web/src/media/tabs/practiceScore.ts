@@ -42,9 +42,12 @@ export class RunScorer {
     return this.notes ? this.hits / this.notes : 0
   }
 
-  /** The finished run, or null when too short to mean anything (< 3 notes). */
-  finish(now = Date.now()): PracticeRun | null {
-    if (this.notes < 3) return null
+  /**
+   * The finished run, or null when too short to mean anything (< `minNotes`,
+   * 3 by default). A section routine passes 1: a two-note intro still has to count.
+   */
+  finish(now = Date.now(), minNotes = 3): PracticeRun | null {
+    if (this.notes < Math.max(1, minNotes)) return null
     return {
       at: now,
       mode: this.mode,

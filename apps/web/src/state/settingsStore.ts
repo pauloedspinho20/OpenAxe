@@ -63,10 +63,18 @@ export const useSettingsStore = create<SettingsState>()(
           soundFonts: [sf, ...state.soundFonts.filter((x) => x.id !== sf.id)],
         })),
       removeSoundFont: (id) =>
-        set((state) => ({
-          soundFonts: state.soundFonts.filter((x) => x.id !== id),
-          activeSoundFontId: state.activeSoundFontId === id ? null : state.activeSoundFontId,
-        })),
+        set((state) => {
+          const soundFonts = state.soundFonts.filter((x) => x.id !== id)
+          return {
+            soundFonts,
+            // Removing the active one falls back to another installed SoundFont, not silently
+            // to Sonivox while the UI still says "HD SoundFont".
+            activeSoundFontId:
+              state.activeSoundFontId === id
+                ? (soundFonts[0]?.id ?? null)
+                : state.activeSoundFontId,
+          }
+        }),
       setCoreSynthReverb: (mix) => set({ coreSynthReverb: clamp01(mix) }),
       setCoreSynthChorus: (mix) => set({ coreSynthChorus: clamp01(mix) }),
     }),

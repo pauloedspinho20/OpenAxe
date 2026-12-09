@@ -189,3 +189,89 @@ describe('midiImport', () => {
     expect(score.tracks[1]!.playbackInfo.secondaryChannel).toBe(10)
   })
 })
+
+describe('midiImport regressions (#544)', () => {
+  const tempoEv = (bpm: number) => {
+    const us = Math.round(60_000_000 / bpm)
+    return [0x00, 0xff, 0x51, 0x03, (us >> 16) & 0xff, (us >> 8) & 0xff, us & 0xff]
+  }
+  const program = (channel: number, p: number) => [0x00, 0xc0 | channel, p]
+
+  it('uses the last tick-0 tempo and defaults to 120 BPM before a later first tempo', () => {
+    const settings = new Settings()
+    const withDefault = buildSmf(1, 480, [
+      [...tempoEv(120), ...tempoEv(95), ...noteEvents(0, [{ start: 0, dur: 480, pitch: 64 }])],
+    ])
+    expect(importMidiToScore(withDefault, settings).tempo).toBe(95)
+
+    const noTempo = buildSmf(1, 480, [
+      noteEvents(0, [
+        { start: 0, dur: 480, pitch: 64 },
+        { start: 1920, dur: 480, pitch: 64 },
+      ]),
+    ])
+    // No tempo event at all: SMF says 120 BPM.
+    expect(importMidiToScore(noTempo, settings).tempo).toBe(120)
+  })
+
+  it('keeps an explicit GM guitar program a guitar even when it plays low (drop D)', () => {
+    const settings = new Settings()
+    const bytes = buildSmf(1, 480, [
+      [
+        ...program(0, 29),
+        ...noteEvents(0, [
+          { start: 0, dur: 480, pitch: 38 },
+          { start: 480, dur: 480, pitch: 50 },
+        ]),
+      ],
+    ])
+    const score = importMidiToScore(bytes, settings)
+    const staff = score.tracks[0]!.staves[0]!
+    expect(staff.stringTuning.tunings.length).toBe(6)
+    expect(score.tracks[0]!.playbackInfo.program).toBe(29)
+  })
+
+  it('never assigns the metronome channel (16) to a melodic track', () => {
+    const settings = new Settings()
+    const tracks = Array.from({ length: 17 }, (_, i) =>
+      noteEvents(i % 16, [{ start: 0, dur: 480, pitch: 60 + (i % 5) }]),
+    )
+    const score = importMidiToScore(buildSmf(1, 480, tracks), settings)
+    for (const t of score.tracks) expect(t.playbackInfo.primaryChannel).toBeLessThan(16)
+  })
+
+  it('does not leave a tie on a note the previous bar no longer holds', () => {
+    const settings = new Settings()
+    // A long note crossing the barline, cut short by a second note inside bar one.
+    const bytes = buildSmf(1, 480, [
+      noteEvents(0, [
+        { start: 0, dur: 3840, pitch: 64 },
+        { start: 960, dur: 480, pitch: 67 },
+      ]),
+    ])
+    const score = importMidiToScore(bytes, settings)
+    const bars = score.tracks[0]!.staves[0]!.bars
+    for (let bi = 1; bi < bars.length; bi++) {
+      const first = bars[bi]!.voices[0]!.beats[0]!
+      for (const n of first.notes) {
+        if (!n.isTieDestination) continue
+        const prev = bars[bi - 1]!.voices[0]!.beats
+        const last = prev[prev.length - 1]!
+        expect(last.notes.some((p) => p.string === n.string && p.fret === n.fret)).toBe(true)
+      }
+    }
+  })
+})
+
+describe('midiImport tunings (PR #556 review)', () => {
+  it('gives a low guitar part a tuning whose lowest string reaches its lowest note', () => {
+    const settings = new Settings()
+    for (const low of [33, 35, 38, 40]) {
+      const bytes = buildSmf(1, 480, [
+        [0x00, 0xc0, 29, ...noteEvents(0, [{ start: 0, dur: 480, pitch: low }])],
+      ])
+      const tunings = importMidiToScore(bytes, settings).tracks[0]!.staves[0]!.stringTuning.tunings
+      expect(Math.min(...tunings), `lowest note ${low}`).toBeLessThanOrEqual(low)
+    }
+  })
+})

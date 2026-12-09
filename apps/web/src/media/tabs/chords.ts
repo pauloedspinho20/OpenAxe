@@ -93,21 +93,25 @@ const E_SHAPE: Record<string, number[]> = {
   '5': [0, 2, 2, -1, -1, -1],
   sus4: [0, 2, 2, 2, 0, 0],
 }
+/** A muted string in A_SHAPE (its frets are offsets, so -1 means one fret below the root's). */
+const X = -99
+/** One fret below the root's fret (a negative offset is real here). */
+const DOWN1 = -1
 const A_SHAPE: Record<string, number[]> = {
-  '': [-1, 0, 2, 2, 2, 0],
-  m: [-1, 0, 2, 2, 1, 0],
-  '7': [-1, 0, 2, 0, 2, 0],
-  m7: [-1, 0, 2, 0, 1, 0],
-  maj7: [-1, 0, 2, 1, 2, 0],
-  '5': [-1, 0, 2, 2, -1, -1],
-  sus4: [-1, 0, 2, 2, 3, 0],
-  sus2: [-1, 0, 2, 2, 0, 0],
-  '6': [-1, 0, 2, 2, 2, 2],
-  m6: [-1, 0, 2, -1, 1, 2],
-  dim: [-1, 0, 1, 2, 1, -1],
-  'm7♭5': [-1, 0, 1, 0, 1, -1],
-  dim7: [-1, 0, 1, -1, 1, -1],
-  aug: [-1, 0, 3, 2, 2, -1],
+  '': [X, 0, 2, 2, 2, 0],
+  m: [X, 0, 2, 2, 1, 0],
+  '7': [X, 0, 2, 0, 2, 0],
+  m7: [X, 0, 2, 0, 1, 0],
+  maj7: [X, 0, 2, 1, 2, 0],
+  '5': [X, 0, 2, 2, X, X],
+  sus4: [X, 0, 2, 2, 3, 0],
+  sus2: [X, 0, 2, 2, 0, 0],
+  '6': [X, 0, 2, 2, 2, 2],
+  m6: [X, 0, 2, X, 1, 2],
+  dim: [X, 0, 1, 2, 1, X],
+  'm7♭5': [X, 0, 1, 0, 1, X],
+  dim7: [X, 0, 1, DOWN1, 1, X],
+  aug: [X, 0, 3, 2, 2, X],
 }
 
 /**
@@ -140,17 +144,25 @@ export function voicings(tunings: readonly number[], root: number, q: string): V
     (k) => normalise(k) === normalise(name) || normalise(k) === normalise(enharmonic(name)),
   )
   if (openKey) out.push({ frets: OPEN[openKey]!, shape: 'open' })
-  const movable = (shape: Record<string, number[]>, rootString: number, label: string) => {
+  const movable = (
+    shape: Record<string, number[]>,
+    rootString: number,
+    label: string,
+    offsets = false,
+  ) => {
     const rel = shape[q]
     if (!rel) return
     const base = pc(fingerRoot - pc(STANDARD[rootString]!))
     for (const f0 of [base, base + 12]) {
       if (f0 === 0 || f0 > 14) continue
-      out.push({ frets: rel.map((r) => (r < 0 ? -1 : r + f0)), shape: `${label} shape` })
+      out.push({
+        frets: rel.map((r) => (offsets ? (r === X ? -1 : r + f0) : r < 0 ? -1 : r + f0)),
+        shape: `${label} shape`,
+      })
     }
   }
   movable(E_SHAPE, 0, 'E')
-  movable(A_SHAPE, 1, 'A')
+  movable(A_SHAPE, 1, 'A', true)
   if (out.length === 0 && intervals) out.push(...generateVoicings(tunings, root, intervals, 4))
   return finish(out)
 }

@@ -65,6 +65,11 @@ export function soundFontAssetKey(id: string): string {
   return `${ASSET_PREFIX}${id}`
 }
 
+/** Cached-asset ids that hold SoundFonts (the user's own imports are not re-downloadable). */
+export function isSoundFontAssetId(id: string): boolean {
+  return id.startsWith(ASSET_PREFIX)
+}
+
 /** Verify RIFF / sfbk header shared by both .sf2 and .sf3 SoundFont containers. */
 export function isValidSoundFontHeader(bytes: Uint8Array): boolean {
   if (bytes.length < 12) return false
@@ -133,7 +138,92 @@ export async function importSoundFontFile(file: File): Promise<StoredSoundFont> 
   return entry
 }
 
-export async function downloadSoundFontPreset(
+interface InflightDownload {
+  promise: Promise<StoredSoundFont>
+  listeners: Set<(fraction: number | null) => void>
+  /** Aborts the shared fetch: only once every caller waiting on it has given up. */
+  ctrl: AbortController
+  waiting: number
+}
+
+const inflightDownloads = new Map<string, InflightDownload>()
+
+/** Whether a preset is being downloaded right now (by any panel). */
+export function isSoundFontDownloading(presetId: string): boolean {
+  return inflightDownloads.has(presetId)
+}
+
+/**
+ * Download a preset. A second call for the same preset while one is running joins
+ * it (and its progress) instead of starting a duplicate 14-38 MB download. Each
+ * caller's `signal` only withdraws that caller; the download itself stops when the
+ * last one waiting on it aborts.
+ */
+export function downloadSoundFontPreset(
+  presetId: string,
+  onProgress?: (fraction: number | null) => void,
+  signal?: AbortSignal,
+): Promise<StoredSoundFont> {
+  const aborted = () => new DOMException('SoundFont download cancelled', 'AbortError')
+  if (signal?.aborted) return Promise.reject(aborted())
+  let entry = inflightDownloads.get(presetId)
+  if (!entry) {
+    const ctrl = new AbortController()
+    const listeners = new Set<(fraction: number | null) => void>()
+    const created: InflightDownload = {
+      ctrl,
+      listeners,
+      waiting: 0,
+      promise: fetchSoundFontPreset(
+        presetId,
+        (f) => listeners.forEach((l) => l(f)),
+        ctrl.signal,
+      ).finally(() => {
+        if (inflightDownloads.get(presetId) === created) inflightDownloads.delete(presetId)
+      }),
+    }
+    // Every caller gets its own promise below: keep this one from reporting unhandled.
+    created.promise.catch(() => {})
+    inflightDownloads.set(presetId, created)
+    entry = created
+  }
+  const e = entry
+  e.waiting++
+  if (onProgress) e.listeners.add(onProgress)
+  let left = false
+  const leave = () => {
+    if (left) return
+    left = true
+    e.waiting--
+    if (onProgress) e.listeners.delete(onProgress)
+  }
+  return new Promise<StoredSoundFont>((resolve, reject) => {
+    const onAbort = () => {
+      leave()
+      if (e.waiting === 0) {
+        // Forget it now so a new request starts afresh instead of joining a dead one.
+        if (inflightDownloads.get(presetId) === e) inflightDownloads.delete(presetId)
+        e.ctrl.abort()
+      }
+      reject(aborted())
+    }
+    signal?.addEventListener('abort', onAbort, { once: true })
+    e.promise.then(
+      (v) => {
+        signal?.removeEventListener('abort', onAbort)
+        leave()
+        resolve(v)
+      },
+      (err) => {
+        signal?.removeEventListener('abort', onAbort)
+        leave()
+        reject(err)
+      },
+    )
+  })
+}
+
+async function fetchSoundFontPreset(
   presetId: string,
   onProgress?: (fraction: number | null) => void,
   signal?: AbortSignal,

@@ -86,6 +86,7 @@ export function autoFinger(
     maxFret: options.maxFret ?? 24,
     position: options.position ?? null,
   }
+  if (!beats.length) return []
   const open = openPitches(tunings)
   const pitchOf = (x: FretPos) => open[x.string]! + x.fret
   const layers = beats.map((cur) => {

@@ -165,6 +165,40 @@ export interface TabWorkspaceProps {
   viewActive?: boolean | undefined
 }
 
+/**
+ * How long a bar plays and the tempo it ends on. A bar can change tempo part-way
+ * (`ratioPosition`) more than once, exactly as `renderScoreAudio` renders it.
+ */
+function barMillis(
+  lk: { start: number; end: number; masterBar: { tempoAutomations: readonly TempoAuto[] } },
+  tempo: number,
+): { ms: number; tempo: number } {
+  const ticks = lk.end - lk.start
+  const autos = [...lk.masterBar.tempoAutomations].sort((a, b) => a.ratioPosition - b.ratioPosition)
+  let pos = 0
+  let cur = tempo
+  let ms = 0
+  for (const a of autos) {
+    const at = Math.min(1, Math.max(0, a.ratioPosition))
+    ms += ((at - pos) * ticks * 60_000) / (cur * 960)
+    pos = at
+    cur = a.value
+  }
+  ms += ((1 - pos) * ticks * 60_000) / (cur * 960)
+  return { ms, tempo: cur }
+}
+type TempoAuto = { ratioPosition: number; value: number }
+
+/**
+ * alphaTab turns a drag selection into a player playback range, which then
+ * stops and rewinds playback at its end. Looping is owned by the media store,
+ * so the player's own range must stay empty.
+ */
+function clearAlphaTabRange(api: AlphaTabApi) {
+  const player = api.player as { playbackRange: unknown } | null
+  if (player?.playbackRange) player.playbackRange = null
+}
+
 export default function TabWorkspace({
   item,
   libraryOpen,
@@ -262,7 +296,9 @@ export default function TabWorkspace({
   // Step entry: notes played on a MIDI controller or the guitar are written at the cursor.
   const [stepInput, setStepInput] = useState<StepInput>('off')
   const [stepAdvance, setStepAdvance] = useState(true)
-  const [cursor, setCursor] = useState<edit.EditCursor>(edit.startCursor())
+  const [cursor, setCursor] = useState<edit.EditCursor>(
+    edit.startCursor(item.view?.trackIndex ?? 0),
+  )
   const [box, setBox] = useState<CursorBox | null>(null)
   const [tick, setTick] = useState(0) // re-render after in-place model edits
   // The live score (alphaTab mutates it in place; `tick` re-renders after edits).
@@ -326,13 +362,27 @@ export default function TabWorkspace({
   recRef.current.on = useRec
   recRef.current.points = sync?.points ?? []
   /** Score seconds -> the player's timeline (identity for the synth). */
+  /**
+   * Whether the player's timeline is the recording's. Right after a source switch
+   * `recRef` already says recording while the player still holds the synth (or the
+   * reverse), and mapping through the wrong one skews every position.
+   */
+  const playerIsRecording = () => {
+    if (!recRef.current.on) return false
+    const l = useMediaStore.getState().loaded
+    return !l || l.itemId !== item.id || l.revision < 0
+  }
   const toPlayer = (sec: number) =>
-    recRef.current.on ? scoreToAudio(recRef.current.points, sec) : sec
+    playerIsRecording() ? scoreToAudio(recRef.current.points, sec) : sec
   /** The player's timeline -> score seconds. */
   const fromPlayer = (sec: number) =>
-    recRef.current.on ? audioToScore(recRef.current.points, sec) : sec
+    playerIsRecording() ? audioToScore(recRef.current.points, sec) : sec
   /** What `loaded.revision` must be for the player to hold the right audio. */
-  const expectedRevision = () => (recRef.current.on ? -recRef.current.key : revisionRef.current)
+  const expectedRevision = () =>
+    recRef.current.on
+      ? // The guide mixes the score's synth in, so edits/mix/SoundFont changes matter too.
+        -(recRef.current.key * 1_000_000 + (recRef.current.guide > 0 ? revisionRef.current : 0))
+      : revisionRef.current
   /** Score time playback is at (or was left at - restored from the library item). */
   const lastScorePos = useRef(item.resume ?? 0)
   const [tapBar, setTapBar] = useState(0)
@@ -377,6 +427,15 @@ export default function TabWorkspace({
   const wsRef = useRef<HTMLDivElement | null>(null)
   const [hasClip, setHasClip] = useState(clipboard !== null)
   const highlightingRef = useRef(false)
+  const mirroringPlayerRef = useRef(false)
+  const tapBusyRef = useRef(false)
+  const routineActiveRef = useRef(false)
+  const saveDirtyRef = useRef(false)
+  const saveNowRef = useRef<(() => void) | null>(null)
+  /** A play() render was superseded by a mix change: the new render must start playback. */
+  const playIntentRef = useRef(false)
+  /** The in-flight render was started by Play (directly, or a live swap carrying its intent). */
+  const renderForPlayRef = useRef(false)
 
   const position = useMediaStore((s) => s.position)
   const loaded = useMediaStore((s) => s.loaded)
@@ -392,7 +451,7 @@ export default function TabWorkspace({
     let disposed = false
     initialMixLoadedRef.current = false
     const api = new AlphaTabApi(host, {
-      core: { fontDirectory: '/font/', useWorkers: true },
+      core: { fontDirectory: '/font/', useWorkers: true, includeNoteBounds: true },
       display: { layoutMode: LayoutMode.Page, staveProfile: PROFILE.both, scale: 1 },
       player: {
         playerMode: PlayerMode.EnabledExternalMedia,
@@ -406,6 +465,7 @@ export default function TabWorkspace({
     apiRef.current = api
 
     api.scoreLoaded.on((score) => {
+      if (disposed) return
       scoreRef.current = score
       lastRenderedViewRef.current = null
       lastCoalesceRef.current = null
@@ -450,17 +510,25 @@ export default function TabWorkspace({
       setTick((t) => t + 1)
     })
     api.error.on((e) => {
+      if (disposed) return
       setError(describeError(e))
       setStatus('error')
     })
     // Clicking a note/beat moves the edit cursor there (and the playhead).
+    // alphaTab preventDefault()s canvas mousedown, so focus has to be moved by hand or
+    // the next keystroke goes to whatever toolbar button was last clicked.
     api.noteMouseDown.on((note) => {
       setCursor(edit.cursorForBeat(note.beat, note.string))
+      viewport.focus({ preventScroll: true })
     })
     api.beatMouseDown.on((beat) => {
       setCursor((c) => edit.cursorForBeat(beat, c.string))
+      viewport.focus({ preventScroll: true })
     })
     // alphaTab's own drag-to-select becomes the edit selection.
+    api.beatMouseUp.on(() => {
+      clearAlphaTabRange(api)
+    })
     api.playbackRangeHighlightChanged.on((e) => {
       if (highlightingRef.current) return
       if (!e.startBeat || !e.endBeat) {
@@ -483,17 +551,20 @@ export default function TabWorkspace({
     void (async () => {
       try {
         const blob = await loadMediaFile(item.id)
+        if (disposed) return
         if (!blob) throw new Error('The file for this tab is missing')
         const lower = liveItemRef.current.fileName.toLowerCase()
         if (lower.endsWith('.atex') || lower.endsWith('.tex')) {
           midiBytesRef.current = null
           setIsMidiSource(false)
           const text = await blob.text()
+          if (disposed) return
           const imp = new importer.AlphaTexImporter()
           imp.initFromString(text, api.settings)
           api.renderScore(imp.readScore())
         } else if (lower.endsWith('.mid') || lower.endsWith('.midi')) {
           const bytes = new Uint8Array(await blob.arrayBuffer())
+          if (disposed) return
           midiBytesRef.current = bytes
           setIsMidiSource(true)
           setMidiGrid('1/16')
@@ -503,15 +574,20 @@ export default function TabWorkspace({
         } else {
           midiBytesRef.current = null
           setIsMidiSource(false)
-          api.load(new Uint8Array(await blob.arrayBuffer()))
+          const buf = new Uint8Array(await blob.arrayBuffer())
+          if (disposed) return
+          api.load(buf)
         }
       } catch (err) {
+        if (disposed) return
         setError(describeError(err))
         setStatus('error')
       }
     })()
 
     return () => {
+      // Edits inside the autosave debounce would otherwise be dropped with the api.
+      saveNowRef.current?.()
       disposed = true
       renderAbortRef.current?.abort()
       api.destroy()
@@ -540,18 +616,44 @@ export default function TabWorkspace({
         else output.updatePosition(ms)
       },
       play() {
-        void useMediaStore.getState().play()
+        if (!mirroringPlayerRef.current) void useMediaStore.getState().play()
       },
       pause() {
-        void useMediaStore.getState().pause()
+        if (!mirroringPlayerRef.current) void useMediaStore.getState().pause()
       },
     }
   }, [item.id, status])
+
+  // alphaTab only scrolls, animates the beat cursor and highlights active notes
+  // while its own player state is Playing: mirror the store's transport onto it.
+  useEffect(() => {
+    const api = apiRef.current
+    const player = api?.player
+    if (!api || !player) return
+    const isMine = loaded?.itemId === item.id
+    const wantPlaying = playing && isMine
+    const isPlaying = player.state === 1
+    if (wantPlaying === isPlaying) return
+    mirroringPlayerRef.current = true
+    try {
+      if (wantPlaying) api.play()
+      else api.pause()
+    } finally {
+      mirroringPlayerRef.current = false
+    }
+  }, [playing, loaded, item.id, status])
 
   useEffect(() => {
     const output = apiRef.current?.player?.output as synth.IExternalMediaSynthOutput | undefined
     if (output && loaded?.itemId === item.id) {
       lastScorePos.current = fromPlayer(position)
+      // A paired recording can outlast the score (outro): alphaTab would treat
+      // the overshoot as the end of the song and stop + rewind.
+      if (recRef.current.on) {
+        const bars = playbackBars()
+        const end = bars.length ? bars[bars.length - 1]!.end : Infinity
+        if (lastScorePos.current >= end) return
+      }
       output.updatePosition(lastScorePos.current * 1000)
     }
   }, [position, loaded, item.id])
@@ -632,8 +734,19 @@ export default function TabWorkspace({
     [tracks.length],
   )
 
+  /** Tell the user when a chosen SoundFont couldn't load and Sonivox is playing instead. */
+  const noteSoundFontFallback = (resolved: { fallbackReason?: string | undefined }) => {
+    if (resolved.fallbackReason) useMediaStore.setState({ notice: resolved.fallbackReason })
+  }
+
+  const takePlayIntent = () => {
+    const v = playIntentRef.current
+    playIntentRef.current = false
+    return v
+  }
+
   const prepare = useCallback(
-    async (opts?: { liveSwap?: boolean }): Promise<boolean> => {
+    async (opts?: { liveSwap?: boolean; forPlay?: boolean }): Promise<boolean> => {
       const api = apiRef.current
       if (!api?.score) return false
       const s = useMediaStore.getState()
@@ -646,12 +759,22 @@ export default function TabWorkspace({
         return true
       }
       if (renderPromiseRef.current?.revision === revision) {
+        if (opts?.forPlay) renderForPlayRef.current = true
         return renderPromiseRef.current.promise
+      }
+      // A live swap (mute/solo/mix) that cancels a render Play is waiting on must start
+      // playback itself: Play's own prepare() resolves false. Any other render (seek, bar
+      // click) carries no intent, and a newer non-live render drops a pending one.
+      if (opts?.liveSwap) {
+        if (renderAbortRef.current && renderForPlayRef.current) playIntentRef.current = true
+      } else {
+        playIntentRef.current = false
       }
       // Supersede any older in-flight render immediately so rapid mute/solo clicks don't stack.
       renderAbortRef.current?.abort()
       const ac = new AbortController()
       renderAbortRef.current = ac
+      renderForPlayRef.current = !!opts?.forPlay || (!!opts?.liveSwap && playIntentRef.current)
 
       // Resume at the same place in the song, whichever audio was loaded before.
       const atScore = lastScorePos.current
@@ -677,6 +800,7 @@ export default function TabWorkspace({
                 soundFonts: sfs,
               } = soundSettingsRef.current
               const resolved = await resolveSoundFont(eng, sfId, sfs)
+              noteSoundFontFallback(resolved)
               if (ac.signal.aborted || renderAbortRef.current !== ac) return false
               const synthPart = await renderScoreAudio(api, {
                 sampleRate: audio.sampleRate,
@@ -723,13 +847,15 @@ export default function TabWorkspace({
           ) {
             return false
           }
+          noteSoundFontFallback(resolved)
           if (eng === 'core' && useMediaStore.getState().transport?.synth) {
             const currentScore = api.score
             if (!currentScore) return false
             const song = extractCoreSynthSong(currentScore, api.settings)
             const nowStore = useMediaStore.getState()
             const liveLoaded = opts?.liveSwap && nowStore.loaded?.itemId === item.id
-            const wasPlaying = !!(liveLoaded && nowStore.playing)
+            const wasPlaying =
+              !!(liveLoaded && nowStore.playing) || (!!opts?.liveSwap && takePlayIntent())
             const targetPos = Math.min(
               liveLoaded ? nowStore.position : lastScorePos.current,
               song.durationSeconds,
@@ -781,7 +907,8 @@ export default function TabWorkspace({
           }
           const nowStore = useMediaStore.getState()
           const liveLoaded = opts?.liveSwap && nowStore.loaded?.itemId === item.id
-          const wasPlaying = !!(liveLoaded && nowStore.playing)
+          const wasPlaying =
+            !!(liveLoaded && nowStore.playing) || (!!opts?.liveSwap && takePlayIntent())
           const targetPos = Math.min(
             liveLoaded ? nowStore.position : lastScorePos.current,
             track.frames / track.sampleRate,
@@ -802,6 +929,9 @@ export default function TabWorkspace({
             setRenderProgress(null)
             renderAbortRef.current = null
             renderPromiseRef.current = null
+            renderForPlayRef.current = false
+            // Nothing newer took over: an intent this render didn't consume has lapsed.
+            playIntentRef.current = false
           }
         }
       })()
@@ -857,8 +987,7 @@ export default function TabWorkspace({
   }, [item.id])
 
   // A stale render keeps playing until the user presses play again; flag it.
-  const stale =
-    loaded?.itemId === item.id && loaded.revision !== (useRec ? -recRef.current.key : revision)
+  const stale = loaded?.itemId === item.id && loaded.revision !== expectedRevision()
 
   // ── Editing ───────────────────────────────────────────────────────────
   const snapshot = (score: Score) => model.JsonConverter.scoreToJson(score)
@@ -874,41 +1003,59 @@ export default function TabWorkspace({
     )
   }, [historyStack])
 
-  const scheduleSave = useCallback(() => {
+  /** Export the open score to the library now (autosave body, also run on unmount). */
+  const saveNow = useCallback(() => {
     if (saveTimer.current) clearTimeout(saveTimer.current)
-    saveTimer.current = setTimeout(() => {
-      const api = apiRef.current
-      const score = scoreRef.current
-      if (!api || !score) return
-      const currentItem = liveItemRef.current
-      try {
-        const bytes = new exporter.Gp7Exporter().export(score, api.settings)
-        const fileName = currentItem.fileName.replace(/\.[^.]+$/, '') + '.gp'
-        void saveMediaFile(
-          currentItem.id,
-          new Blob([bytes as BlobPart], { type: 'application/octet-stream' }),
-        )
-          .then(() => {
-            const latest =
-              useMediaStore.getState().items.find((i) => i.id === currentItem.id) ?? currentItem
-            const next = {
-              ...latest,
-              fileName,
-              mime: 'application/octet-stream',
-              size: bytes.length,
-            }
-            useMediaStore.setState({
-              items: useMediaStore
-                .getState()
-                .items.map((i) => (i.id === currentItem.id ? next : i)),
-            })
-            return saveMedia(next)
+    saveTimer.current = null
+    if (!saveDirtyRef.current) return
+    const api = apiRef.current
+    const score = scoreRef.current
+    if (!api || !score) return
+    saveDirtyRef.current = false
+    const currentItem = liveItemRef.current
+    try {
+      const bytes = new exporter.Gp7Exporter().export(score, api.settings)
+      const fileName = currentItem.fileName.replace(/\.[^.]+$/, '') + '.gp'
+      void saveMediaFile(
+        currentItem.id,
+        new Blob([bytes as BlobPart], { type: 'application/octet-stream' }),
+      )
+        .then(() => {
+          const latest =
+            useMediaStore.getState().items.find((i) => i.id === currentItem.id) ?? currentItem
+          const next = {
+            ...latest,
+            fileName,
+            mime: 'application/octet-stream',
+            size: bytes.length,
+          }
+          useMediaStore.setState({
+            items: useMediaStore.getState().items.map((i) => (i.id === currentItem.id ? next : i)),
           })
-          .then(() => setSavedAt(Date.now()))
-      } catch (err) {
-        setError(`Autosave failed: ${err instanceof Error ? err.message : String(err)}`)
-      }
-    }, 1200)
+          return saveMedia(next)
+        })
+        .then(() => {
+          // Newer edits made while this write was in flight are not saved yet.
+          if (!saveDirtyRef.current) setSavedAt(Date.now())
+        })
+        .catch((err) => {
+          saveDirtyRef.current = true
+          setSavedAt(null)
+          setError(`Autosave failed: ${err instanceof Error ? err.message : String(err)}`)
+        })
+    } catch (err) {
+      saveDirtyRef.current = true
+      setSavedAt(null)
+      setError(`Autosave failed: ${err instanceof Error ? err.message : String(err)}`)
+    }
+  }, [])
+  saveNowRef.current = saveNow
+
+  const scheduleSave = useCallback(() => {
+    saveDirtyRef.current = true
+    setSavedAt(null)
+    if (saveTimer.current) clearTimeout(saveTimer.current)
+    saveTimer.current = setTimeout(() => saveNowRef.current?.(), 1200)
   }, [])
 
   /** Run an edit: snapshot for undo, mutate, re-render, autosave. */
@@ -952,11 +1099,33 @@ export default function TabWorkspace({
         )
       }
       if (next) setCursor(edit.clampCursor(score, next))
+      setAnchor((a) => (a && a.bar < score.masterBars.length ? a : null))
       setTick((x) => x + 1)
       scheduleSave()
     },
     [historyStack, syncHistory, trackIndex, scheduleSave, renderViewTracked, isLiveCoreSynth],
   )
+
+  /** Drop mute/solo/shown/anchor state that points past the end of a (shorter) score. */
+  const pruneTrackState = useCallback((score: Score) => {
+    const max = score.tracks.length - 1
+    const keep = (set: Set<number>) => new Set([...set].filter((i) => i >= 0 && i <= max))
+    const nextMuted = keep(mutedRef.current)
+    const nextSolo = keep(soloRef.current)
+    mutedRef.current = nextMuted
+    soloRef.current = nextSolo
+    setMuted(nextMuted)
+    setSolo(nextSolo)
+    setAnchor(null)
+    const active = Math.min(trackIndexRef.current, Math.max(0, max))
+    setTrackIndex(active)
+    setShown((prev) => {
+      const next = keep(prev)
+      next.add(active)
+      return next
+    })
+    return active
+  }, [])
 
   const restore = useCallback(
     (json: string) => {
@@ -970,13 +1139,12 @@ export default function TabWorkspace({
       bumpRevision()
       syncHistory()
       setTracks(trackList(score))
-      setAnchor(null)
-      api.renderScore(score, [Math.min(trackIndex, score.tracks.length - 1)])
-      setShown(new Set([Math.min(trackIndex, score.tracks.length - 1)]))
+      const active = pruneTrackState(score)
+      api.renderScore(score, [active])
       setCursor((c) => edit.clampCursor(score, c))
       scheduleSave()
     },
-    [syncHistory, trackIndex, scheduleSave],
+    [syncHistory, scheduleSave, pruneTrackState],
   )
 
   const undo = useCallback(() => {
@@ -1043,7 +1211,20 @@ export default function TabWorkspace({
       h: bar.h,
       stringY,
     })
-  }, [cursor, editing, waitOn, status, viewZoom, profile, horizontal, score, revision])
+  }, [
+    cursor,
+    editing,
+    waitOn,
+    status,
+    viewZoom,
+    profile,
+    horizontal,
+    score,
+    revision,
+    tick,
+    shown,
+    tabRhythm,
+  ])
 
   // ── Selection ─────────────────────────────────────────────────────────
   const selection = useMemo(
@@ -1066,6 +1247,7 @@ export default function TabWorkspace({
         if (first && last) api.highlightPlaybackRange(first, last)
       } else {
         api.clearPlaybackRangeHighlight()
+        clearAlphaTabRange(api)
       }
     } finally {
       highlightingRef.current = false
@@ -1108,9 +1290,7 @@ export default function TabWorkspace({
     setScore(next)
     setTracks(trackList(next))
     setTitle({ title: next.title, artist: next.artist })
-    const nextTrack = Math.min(trackIndex, Math.max(0, next.tracks.length - 1))
-    setTrackIndex(nextTrack)
-    setShown(new Set([nextTrack]))
+    const nextTrack = pruneTrackState(next)
     setCursor(edit.startCursor(nextTrack))
     bumpRevision()
     lastRenderedViewRef.current = null
@@ -1146,6 +1326,7 @@ export default function TabWorkspace({
       return
     }
     let at = nextTarget(sc, cursorRef.current, true)
+    let cancelled = false
     let busy = false
     let stable = 0
     let wrong = 0
@@ -1216,28 +1397,40 @@ export default function TabWorkspace({
       if (flashTimer) clearTimeout(flashTimer)
       flashTimer = setTimeout(() => show(false), 400)
       void (async () => {
-        const store = useMediaStore.getState()
-        const transport = store.transport
-        if (transport && t0 !== null && t1 !== null && (await prepare())) {
-          await store.seek(toPlayer(t0))
-          await transport.setCountIn(0, 0.5, 4)
-          store.applyStatus(await transport.play())
-          const ms =
-            (Math.max(0.05, toPlayer(t1) - toPlayer(t0)) /
-              useMediaStore.getState().practice.speed) *
-            1000
-          pauseTimer = setTimeout(() => {
-            void useMediaStore.getState().pause()
+        try {
+          const store = useMediaStore.getState()
+          const transport = store.transport
+          if (transport && t0 !== null && t1 !== null && (await prepare())) {
+            if (cancelled) return
+            await store.seek(toPlayer(t0))
+            if (cancelled) return
+            // Through the store so the synth/player backend and count-in are respected.
+            await store.play({ countIn: false })
+            if (cancelled) {
+              void useMediaStore.getState().pause()
+              return
+            }
+            const ms =
+              (Math.max(0.05, toPlayer(t1) - toPlayer(t0)) /
+                useMediaStore.getState().practice.speed) *
+              1000
+            pauseTimer = setTimeout(() => {
+              void useMediaStore.getState().pause()
+              busy = false
+            }, ms)
+          } else {
             busy = false
-          }, ms)
-        } else {
+          }
+          if (next && !cancelled) setCursor(next)
+        } catch (err) {
           busy = false
+          if (!cancelled) setError(describeError(err))
         }
-        if (next) setCursor(next)
       })()
     }, 40)
 
     return () => {
+      cancelled = true
       clearInterval(timer)
       if (flashTimer) clearTimeout(flashTimer)
       if (pauseTimer) clearTimeout(pauseTimer)
@@ -1265,15 +1458,24 @@ export default function TabWorkspace({
     let scorer: RunScorer | null = null
     let tracker: ListenTracker | null = null
     let lastPos = -1
+    let lastBounds = ''
     // A pass ends on pause, at the end, or when a loop wraps / the user seeks back.
-    const finish = () => {
+    // `completed` is true only for a real wrap: pausing must not count as a finished pass.
+    const finish = (completed = false) => {
       if (!scorer || !tracker) return
       tracker.flush(performance.now())
-      const run = scorer.finish()
+      const inRoutine = routineActiveRef.current
+      const run = scorer.finish(Date.now(), inRoutine ? 1 : 3)
+      const noScorable = scorer.noteCount === 0
       scorer = null
       tracker = null
       targets.clear()
       if (run) useMediaStore.getState().reportPass(saveRun(run), run.speed)
+      // A routine section with nothing to score (percussion, rests) is skipped rather
+      // than looping forever.
+      else if (inRoutine && completed && noScorable) {
+        useMediaStore.getState().reportPass(1)
+      }
     }
     const timer = setInterval(() => {
       const st = useMediaStore.getState()
@@ -1284,10 +1486,21 @@ export default function TabWorkspace({
         lastPos = -1
         return
       }
-      if (lastPos >= 0 && st.position < lastPos - 0.25) finish()
+      // A new loop (e.g. the next routine section) invalidates the pass in progress.
+      const bounds = `${st.practice.loopStart}:${st.practice.loopEnd}`
+      if (bounds !== lastBounds) {
+        if (lastBounds !== '') {
+          scorer = null
+          tracker = null
+          targets.clear()
+        }
+        lastBounds = bounds
+      }
+      if (lastPos >= 0 && st.position < lastPos - 0.25) finish(true)
       lastPos = st.position
       if (!scorer) {
-        scorer = new RunScorer('listen', st.practice.speed)
+        // Re-read the speed: finish() may just have stepped it up (speed trainer).
+        scorer = new RunScorer('listen', useMediaStore.getState().practice.speed)
         tracker = new ListenTracker(scorer)
       }
       const found = api.tickCache?.findBeat(new Set([trackIndexRef.current]), api.tickPosition)
@@ -1379,6 +1592,20 @@ export default function TabWorkspace({
     })
   }
 
+  /** Step to the next beat: only a real edit (new beat/bar) goes through apply(). */
+  const stepRight = (c: edit.EditCursor, s: Settings) => {
+    const sc = scoreRef.current
+    if (!sc) return
+    if (edit.moveRightMutates(sc, c)) apply((x) => edit.moveRight(x, c, s))
+    else setCursor(edit.moveRight(sc, c, s))
+  }
+  /** Toggle a note effect; resting beats have no note, so nothing is recorded. */
+  const noteEffect = (c: edit.EditCursor, effect: Parameters<typeof edit.toggleNoteEffect>[2]) => {
+    const sc = scoreRef.current
+    if (!sc || !edit.noteAt(sc, c)) return
+    apply((x, s) => void edit.toggleNoteEffect(x, c, effect, s))
+  }
+
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const score = scoreRef.current
     if (!score) return
@@ -1447,6 +1674,9 @@ export default function TabWorkspace({
       setAnchor(null)
       return
     }
+    // Browser/OS shortcuts (reload, save, print, find...) must not edit the score;
+    // Mod+Arrow (bar navigation) is the one editor chord that remains.
+    if ((mod || e.altKey) && !(mod && !e.altKey && e.key.startsWith('Arrow'))) return
     if (anchor && e.key.startsWith('Arrow')) setAnchor(null)
     if (ops.isPercussion(score, c) && /^\d$/.test(e.key)) return
     let handled = true
@@ -1463,7 +1693,7 @@ export default function TabWorkspace({
       switch (e.key) {
         case 'ArrowRight':
           if (mod) setCursor(edit.moveBar(score, c, 1))
-          else apply((sc) => edit.moveRight(sc, c, s))
+          else stepRight(c, s)
           break
         case 'ArrowLeft':
           setCursor(mod ? edit.moveBar(score, c, -1) : edit.moveLeft(score, c))
@@ -1511,35 +1741,35 @@ export default function TabWorkspace({
           break
         case 'p':
         case 'P':
-          apply((sc) => void edit.toggleNoteEffect(sc, c, 'palmMute', s))
+          noteEffect(c, 'palmMute')
           break
         case 'h':
         case 'H':
-          apply((sc) => void edit.toggleNoteEffect(sc, c, 'hammer', s))
+          noteEffect(c, 'hammer')
           break
         case 's':
         case 'S':
-          apply((sc) => void edit.toggleNoteEffect(sc, c, 'slide', s))
+          noteEffect(c, 'slide')
           break
         case 'v':
         case 'V':
-          apply((sc) => void edit.toggleNoteEffect(sc, c, 'vibrato', s))
+          noteEffect(c, 'vibrato')
           break
         case 'b':
         case 'B':
-          apply((sc) => void edit.toggleNoteEffect(sc, c, 'bend', s))
+          noteEffect(c, 'bend')
           break
         case 'x':
         case 'X':
-          apply((sc) => void edit.toggleNoteEffect(sc, c, 'dead', s))
+          noteEffect(c, 'dead')
           break
         case 'l':
         case 'L':
-          apply((sc) => void edit.toggleNoteEffect(sc, c, 'letRing', s))
+          noteEffect(c, 'letRing')
           break
         case 't':
         case 'T':
-          apply((sc) => void edit.toggleNoteEffect(sc, c, 'tie', s))
+          noteEffect(c, 'tie')
           break
         case 'Home':
           setCursor({ ...c, beat: 0 })
@@ -1568,9 +1798,8 @@ export default function TabWorkspace({
     let ms = 0
     let tempo = score.tempo || 120
     for (const lk of lookups) {
-      const t = lk.masterBar.tempoAutomations[0]
-      if (t) tempo = t.value
-      const dur = ((lk.end - lk.start) * 60_000) / (tempo * 960)
+      const { ms: dur, tempo: endTempo } = barMillis(lk, tempo)
+      tempo = endTempo
       if (lk.masterBar.index === index) return { start: ms / 1000, end: (ms + dur) / 1000 }
       ms += dur
     }
@@ -1586,9 +1815,8 @@ export default function TabWorkspace({
     let ms = 0
     let tempo = score.tempo || 120
     for (const lk of lookups) {
-      const t = lk.masterBar.tempoAutomations[0]
-      if (t) tempo = t.value
-      const dur = ((lk.end - lk.start) * 60_000) / (tempo * 960)
+      const { ms: dur, tempo: endTempo } = barMillis(lk, tempo)
+      tempo = endTempo
       out.push({ start: ms / 1000, end: (ms + dur) / 1000, tickStart: lk.start, tickEnd: lk.end })
       ms += dur
     }
@@ -1604,9 +1832,8 @@ export default function TabWorkspace({
     let ms = 0
     let tempo = sc.tempo || 120
     for (const lk of lookups) {
-      const t = lk.masterBar.tempoAutomations[0]
-      if (t) tempo = t.value
-      const dur = ((lk.end - lk.start) * 60_000) / (tempo * 960)
+      const { ms: dur, tempo: endTempo } = barMillis(lk, tempo)
+      tempo = endTempo
       if (sec * 1000 < ms + dur) return lk.masterBar.index
       ms += dur
     }
@@ -1619,9 +1846,18 @@ export default function TabWorkspace({
     if (!score) return
     const mb = score.masterBars[Math.min(hintBar, score.masterBars.length - 1)]
     if (!mb) return
-    const next = { bpm: edit.tempoAt(score, hintBar), beatsPerBar: mb.timeSignatureNumerator }
+    const next = {
+      bpm: edit.tempoAt(score, hintBar),
+      beatsPerBar: mb.timeSignatureNumerator,
+      beatUnit: mb.timeSignatureDenominator,
+    }
     const cur = useMediaStore.getState().tempoHint
-    if (!cur || cur.bpm !== next.bpm || cur.beatsPerBar !== next.beatsPerBar)
+    if (
+      !cur ||
+      cur.bpm !== next.bpm ||
+      cur.beatsPerBar !== next.beatsPerBar ||
+      cur.beatUnit !== next.beatUnit
+    )
       useMediaStore.setState({ tempoHint: next })
   }, [score, hintBar, revision])
   useEffect(() => () => useMediaStore.setState({ tempoHint: null }), [])
@@ -1645,6 +1881,7 @@ export default function TabWorkspace({
     target: number
   } | null>(null)
   const [routineDone, setRoutineDone] = useState(false)
+  routineActiveRef.current = !!routine
   const passCount = useMediaStore((st) => st.passCount)
 
   const playSection = (sec: RoutineSection) => {
@@ -1658,6 +1895,14 @@ export default function TabWorkspace({
     if (!sc) return
     const sections = routineSections(sc)
     const st = useMediaStore.getState()
+    // Listen mode scores the guitar: without an input signal source it switches itself
+    // off and the routine would loop section 1 forever with nothing scoring.
+    if (!st.inputAnalyser) {
+      setError(
+        'Section practice listens to your guitar: power on with an input device (the tuner must see a signal).',
+      )
+      return
+    }
     st.setTrainer({ enabled: true, clean: true, step: 0.05, every: 1, target })
     st.setSpeed(start)
     setWaitOn(false)
@@ -1738,6 +1983,7 @@ export default function TabWorkspace({
     if (ch.audio === 'synth') {
       const { midiEngine: eng, activeSoundFontId: sfId, soundFonts: sfs } = soundSettingsRef.current
       const resolved = await resolveSoundFont(eng, sfId, sfs)
+      noteSoundFontFallback(resolved)
       const full = await renderScoreAudio(api, {
         sampleRate: rate,
         trackVolume: renderVolumes(),
@@ -1753,11 +1999,12 @@ export default function TabWorkspace({
       const rec = await decodeAudio(await blob.arrayBuffer(), rate)
       const points = sync.points
       const length = rec.frames / rec.sampleRate
-      const a0 = ch.range === 'song' ? 0 : Math.max(0, scoreToAudio(points, s0))
+      const a0 = ch.range === 'song' ? 0 : Math.min(length, Math.max(0, scoreToAudio(points, s0)))
       const a1 =
         ch.range === 'song'
           ? Math.min(length, scoreToAudio(points, scoreLength) + 1.5)
           : Math.min(length, scoreToAudio(points, s1))
+      if (!(a1 > a0)) throw new Error('That part of the song lies past the end of the recording')
       audio = sliceAudio(rec, a0, a1)
       toScore = (sec) => audioToScore(points, a0 + sec)
       duration = a1 - a0
@@ -1782,58 +2029,65 @@ export default function TabWorkspace({
       staff?.capo ? `capo ${staff.capo}` : '',
       `♩ = ${score.tempo}`,
     ].filter(Boolean)
-    const { blob, ext } = await recordVideo(
-      {
-        score,
-        tracks: ch.tracks.map((i) => score.tracks[i]!).filter(Boolean),
-        tickCache: api.tickCache,
-        segments,
-        audio,
-        toScore,
-        duration,
-      },
-      {
-        width: size.width,
-        height: size.height,
-        fps: ch.fps,
-        background: ch.background,
-        paper: ch.paper,
-        dark: ch.dark,
-        accent: ch.accent,
-        // The zoom is relative to a 720-pixel frame, so every size looks alike.
-        scale: (ch.scale * Math.min(size.width, size.height)) / 720,
-        layout: ch.layout,
-        profile: PROFILE[ch.profile],
-        titleCard: ch.titleCard,
-        title: title.title || item.name,
-        subtitle: bits.join(' · '),
-        titleSeconds: 3,
-        backgroundImage: ch.backgroundImage ? await createImageBitmap(ch.backgroundImage) : null,
-        paperOpacity: ch.paperOpacity,
-        format: ch.format,
-        fretboard: (() => {
-          if (!ch.fretboard) return null
-          const ti = ch.tracks.find((i) => {
-            const st = score.tracks[i]?.staves[0]
-            return st && !st.isPercussion && st.stringTuning.tunings.length > 0
-          })
-          const st = ti === undefined ? null : score.tracks[ti]!.staves[0]!
-          if (ti === undefined || !st) return null
-          let top = 0
-          for (const bar of st.bars)
-            for (const v of bar.voices)
-              for (const b of v.beats) for (const n of b.notes) top = Math.max(top, n.fret)
-          return {
-            track: ti,
-            tunings: [...st.stringTuning.tunings],
-            capo: st.capo,
-            maxFret: top > 15 ? 24 : 15,
-          }
-        })(),
-      },
-      onProgress,
-      signal,
-    )
+    const bitmap = ch.backgroundImage ? await createImageBitmap(ch.backgroundImage) : null
+    let recorded: Awaited<ReturnType<typeof recordVideo>>
+    try {
+      recorded = await recordVideo(
+        {
+          score,
+          tracks: ch.tracks.map((i) => score.tracks[i]!).filter(Boolean),
+          tickCache: api.tickCache,
+          segments,
+          audio,
+          toScore,
+          duration,
+        },
+        {
+          width: size.width,
+          height: size.height,
+          fps: ch.fps,
+          background: ch.background,
+          paper: ch.paper,
+          dark: ch.dark,
+          accent: ch.accent,
+          // The zoom is relative to a 720-pixel frame, so every size looks alike.
+          scale: (ch.scale * Math.min(size.width, size.height)) / 720,
+          layout: ch.layout,
+          profile: PROFILE[ch.profile],
+          titleCard: ch.titleCard,
+          title: title.title || item.name,
+          subtitle: bits.join(' · '),
+          titleSeconds: 3,
+          backgroundImage: bitmap,
+          paperOpacity: ch.paperOpacity,
+          format: ch.format,
+          fretboard: (() => {
+            if (!ch.fretboard) return null
+            const ti = ch.tracks.find((i) => {
+              const st = score.tracks[i]?.staves[0]
+              return st && !st.isPercussion && st.stringTuning.tunings.length > 0
+            })
+            const st = ti === undefined ? null : score.tracks[ti]!.staves[0]!
+            if (ti === undefined || !st) return null
+            let top = 0
+            for (const bar of st.bars)
+              for (const v of bar.voices)
+                for (const b of v.beats) for (const n of b.notes) top = Math.max(top, n.fret)
+            return {
+              track: ti,
+              tunings: [...st.stringTuning.tunings],
+              capo: st.capo,
+              maxFret: top > 15 ? 24 : 15,
+            }
+          })(),
+        },
+        onProgress,
+        signal,
+      )
+    } finally {
+      bitmap?.close()
+    }
+    const { blob, ext } = recorded
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
@@ -1916,6 +2170,9 @@ export default function TabWorkspace({
       const imp = new importer.AlphaTexImporter()
       imp.initFromString(texText, api.settings)
       const next = imp.readScore()
+      if (!next.tracks.length || !next.masterBars.length || !next.tracks[0]!.staves.length) {
+        throw new Error('The AlphaTex needs at least one track with one bar')
+      }
       historyStack.recordBefore(snapshot(score))
       scoreRef.current = next
       lastRenderedViewRef.current = null
@@ -1923,7 +2180,9 @@ export default function TabWorkspace({
       setScore(next)
       bumpRevision()
       syncHistory()
-      api.renderScore(next, [Math.min(trackIndex, next.tracks.length - 1)])
+      const active = pruneTrackState(next)
+      setCursor((c) => edit.clampCursor(next, c))
+      api.renderScore(next, [active])
       setTexError(null)
       scheduleSave()
     } catch (err) {
@@ -2115,7 +2374,7 @@ export default function TabWorkspace({
   }, [readingWindow])
 
   // ── Recording sync ────────────────────────────────────────────────────
-  const recordings = useMediaStore((st) => st.items).filter((i) => i.kind === 'audio')
+  const recordings = useMediaStore((st) => st.items).filter((i) => i.kind === 'audio' && !i.embed)
   const saveSync = (next: typeof sync) =>
     void useMediaStore.getState().updateItem(item.id, { sync: next })
 
@@ -2128,21 +2387,31 @@ export default function TabWorkspace({
 
   const tapSync = async () => {
     const st = useMediaStore.getState()
-    if (!sync || !useRec || !st.transport || st.loadState !== 'ready') return
-    const bar = barTimes(tapBar)
-    if (!bar) return
-    // Ask the player now rather than using the last poll (up to 50 ms old).
-    const status = await st.transport.status()
-    const audio = status.position / (status.sampleRate || 48_000)
-    const points = upsertPoint(sync.points, bar.start, audio)
-    if (points === sync.points) {
-      setError(
-        "That tap is earlier than a later bar's sync point - clear or re-tap from the start.",
-      )
-      return
+    if (!useRec || !st.transport || st.loadState !== 'ready') return
+    // The player must actually hold the recording, not the synth we just left.
+    if (st.loaded?.itemId !== item.id || st.loaded.revision >= 0) return
+    if (tapBusyRef.current) return
+    tapBusyRef.current = true
+    try {
+      const bar = barTimes(tapBar)
+      if (!bar) return
+      // Ask the player now rather than using the last poll (up to 50 ms old).
+      const status = await st.transport.status()
+      const latest = useMediaStore.getState().items.find((i) => i.id === item.id)?.sync
+      if (!latest) return
+      const audio = status.position / (status.sampleRate || 48_000)
+      const points = upsertPoint(latest.points, bar.start, audio)
+      if (points === latest.points) {
+        setError(
+          "That tap is earlier than a later bar's sync point - clear or re-tap from the start.",
+        )
+        return
+      }
+      saveSync({ ...latest, points })
+      setTapBar((b) => Math.min(b + 1, (scoreRef.current?.masterBars.length ?? 1) - 1))
+    } finally {
+      tapBusyRef.current = false
     }
-    saveSync({ ...sync, points })
-    setTapBar((b) => Math.min(b + 1, (scoreRef.current?.masterBars.length ?? 1) - 1))
   }
 
   // ── Remembered workspace ──────────────────────────────────────────────
@@ -2288,9 +2557,10 @@ export default function TabWorkspace({
         const c = cursorRef.current
         const staff = sc.tracks[c.track]?.staves[c.staff]
         if (!staff || staff.isPercussion) return
+        // Frets are written relative to the capo; the played pitches are sounding ones.
         const placed = placeChord(
           staff.stringTuning.tunings,
-          pitches,
+          pitches.map((p) => p - staff.capo),
           c.string,
           24,
           handFretRef.current,
@@ -2318,8 +2588,10 @@ export default function TabWorkspace({
     }
     setStepInput(mode)
   }
+  // On narrow viewports in Edit mode the input panel lives in the bottom dock, not behind `fretOpen`.
+  const inputPanelVisible = isNarrow && editing ? toolGroup === 'entry' && !dockCollapsed : fretOpen
   useEffect(() => {
-    if (stepInput !== 'midi' || !fretOpen) return
+    if (stepInput !== 'midi' || !inputPanelVisible) return
     const chords = new ChordCollector()
     const off = onMidiNote((note) => {
       chords.add(note, performance.now())
@@ -2333,9 +2605,9 @@ export default function TabWorkspace({
       off()
       clearInterval(timer)
     }
-  }, [stepInput, fretOpen, writePlayed])
+  }, [stepInput, inputPanelVisible, writePlayed])
   useEffect(() => {
-    if (stepInput !== 'guitar' || !fretOpen) return
+    if (stepInput !== 'guitar' || !inputPanelVisible) return
     const analyser = useMediaStore.getState().inputAnalyser
     if (!analyser) return
     const detector = new StepDetector()
@@ -2349,15 +2621,17 @@ export default function TabWorkspace({
       if (played !== null) writePlayed([played])
     }, 30)
     return () => clearInterval(timer)
-  }, [stepInput, fretOpen, writePlayed])
+  }, [stepInput, inputPanelVisible, writePlayed])
 
   const enterPitch = (pitch: number) => {
     const tunings = staffTunings
-    const existing = cursorNotes.find((n) => tunings.length && pitchOf(tunings, n) === pitch)
+    // The keyboard shows sounding pitches; a capo'd neck's frets are relative to the capo.
+    const written = pitch - fretCapo
+    const existing = cursorNotes.find((n) => tunings.length && pitchOf(tunings, n) === written)
     if (existing) return enterFret(existing)
     const pos = placePitch(
       tunings,
-      pitch,
+      written,
       cursor.string,
       24,
       cursorNotes.map((n) => n.string),
@@ -2474,7 +2748,7 @@ export default function TabWorkspace({
         onMoveBeat: (dir: -1 | 1) => {
           const s = settings()
           if (dir < 0) setCursor((c) => edit.moveLeft(score, c))
-          else apply((sc) => edit.moveRight(sc, cursor, s))
+          else stepRight(cursor, s)
         },
         onMoveBar: (dir: -1 | 1) => setCursor((c) => edit.moveBar(score, c, dir)),
         onDuration: (d: model.Duration) =>
@@ -2896,90 +3170,95 @@ export default function TabWorkspace({
         )}
 
         <div className={tabStyles.main}>
-          {chart && score && !reading && (
-            <LeadSheetView
-              title={title.title || item.name}
-              sections={leadSheet}
-              currentBar={readingBar}
-              transpose={chartTranspose}
-              onTranspose={setChartTranspose}
-              size={chartSize}
-              onSize={setChartSize}
-              onBar={(bar) => {
-                setCursor((c) => edit.clampCursor(score, { ...c, bar, beat: 0 }))
-                const at = barTimes(bar)
-                if (at)
-                  void prepare().then(async (ok) => {
-                    if (ok) await useMediaStore.getState().seek(toPlayer(at.start))
-                  })
-              }}
-            />
-          )}
-          <div
-            ref={viewportRef}
-            className={`${tabStyles.viewport} ${editing ? tabStyles.editing : ''}`}
-            // Under the chord chart: hidden, but laid out so alphaTab keeps its width.
-            style={chart && !reading ? { visibility: 'hidden' } : undefined}
-            tabIndex={0}
-            onKeyDown={onKeyDown}
-            data-tab-editor={editing ? '' : undefined}
-            aria-label={editing ? 'Tab editor: digits enter frets, arrows move' : 'Tab'}
-          >
-            {status === 'loading' && !error && <div className={tabStyles.sheetMsg}>Rendering…</div>}
-            <div className={tabStyles.sheet}>
-              <div ref={hostRef} className={tabStyles.host} />
-              {readingWindow && (
-                <>
-                  <div
-                    className={tabStyles.readingVeil}
-                    style={{
-                      top: readingWindow.first,
-                      height: Math.max(0, readingWindow.top - 8 - readingWindow.first),
-                    }}
-                  />
-                  <div
-                    className={tabStyles.readingVeil}
-                    style={{ top: readingWindow.bottom + 8, bottom: 0 }}
-                  />
-                </>
+          {/* The lead sheet overlays only the sheet area, never the drum lane or status bar. */}
+          <div className={tabStyles.stage}>
+            {chart && score && !reading && (
+              <LeadSheetView
+                title={title.title || item.name}
+                sections={leadSheet}
+                currentBar={readingBar}
+                transpose={chartTranspose}
+                onTranspose={setChartTranspose}
+                size={chartSize}
+                onSize={setChartSize}
+                onBar={(bar) => {
+                  setCursor((c) => edit.clampCursor(score, { ...c, bar, beat: 0 }))
+                  const at = barTimes(bar)
+                  if (at)
+                    void prepare().then(async (ok) => {
+                      if (ok) await useMediaStore.getState().seek(toPlayer(at.start))
+                    })
+                }}
+              />
+            )}
+            <div
+              ref={viewportRef}
+              className={`${tabStyles.viewport} ${editing ? tabStyles.editing : ''}`}
+              // Under the chord chart: hidden, but laid out so alphaTab keeps its width.
+              style={chart && !reading ? { visibility: 'hidden' } : undefined}
+              tabIndex={0}
+              onKeyDown={onKeyDown}
+              data-tab-editor={editing ? '' : undefined}
+              aria-label={editing ? 'Tab editor: digits enter frets, arrows move' : 'Tab'}
+            >
+              {status === 'loading' && !error && (
+                <div className={tabStyles.sheetMsg}>Rendering…</div>
               )}
-              {notePins.map((n) => (
-                <button
-                  key={n.bar}
-                  type="button"
-                  className={tabStyles.notePin}
-                  style={{ left: n.x, top: n.y }}
-                  title={`Bar ${n.bar + 1}: ${n.text}`}
-                  aria-label={`Practice note on bar ${n.bar + 1}: ${n.text}`}
-                  onClick={() =>
-                    setCursor((c) => edit.clampCursor(score!, { ...c, bar: n.bar, beat: 0 }))
-                  }
-                >
-                  <I.EditIcon size={11} />
-                </button>
-              ))}
-              {heatBoxes.map((b, i) => (
-                <div
-                  key={i}
-                  className={`${tabStyles.heat} ${b.acc >= 0.9 ? tabStyles.heatGood : b.acc >= 0.7 ? tabStyles.heatOk : tabStyles.heatBad}`}
-                  style={{ left: b.x, top: b.y, width: b.w, height: b.h }}
-                  title={`${Math.round(b.acc * 100)}% in recent runs`}
-                />
-              ))}
-              {box && (
-                <>
-                  <div
-                    className={tabStyles.beatBox}
-                    style={{ left: box.x, top: box.y, width: box.w, height: box.h }}
-                  />
-                  {!current?.percussion && (
+              <div className={tabStyles.sheet}>
+                <div ref={hostRef} className={tabStyles.host} />
+                {readingWindow && (
+                  <>
                     <div
-                      className={tabStyles.stringMark}
-                      style={{ left: box.x, top: box.stringY - 7, width: box.w }}
+                      className={tabStyles.readingVeil}
+                      style={{
+                        top: readingWindow.first,
+                        height: Math.max(0, readingWindow.top - 8 - readingWindow.first),
+                      }}
                     />
-                  )}
-                </>
-              )}
+                    <div
+                      className={tabStyles.readingVeil}
+                      style={{ top: readingWindow.bottom + 8, bottom: 0 }}
+                    />
+                  </>
+                )}
+                {notePins.map((n) => (
+                  <button
+                    key={n.bar}
+                    type="button"
+                    className={tabStyles.notePin}
+                    style={{ left: n.x, top: n.y }}
+                    title={`Bar ${n.bar + 1}: ${n.text}`}
+                    aria-label={`Practice note on bar ${n.bar + 1}: ${n.text}`}
+                    onClick={() =>
+                      setCursor((c) => edit.clampCursor(score!, { ...c, bar: n.bar, beat: 0 }))
+                    }
+                  >
+                    <I.EditIcon size={11} />
+                  </button>
+                ))}
+                {heatBoxes.map((b, i) => (
+                  <div
+                    key={i}
+                    className={`${tabStyles.heat} ${b.acc >= 0.9 ? tabStyles.heatGood : b.acc >= 0.7 ? tabStyles.heatOk : tabStyles.heatBad}`}
+                    style={{ left: b.x, top: b.y, width: b.w, height: b.h }}
+                    title={`${Math.round(b.acc * 100)}% in recent runs`}
+                  />
+                ))}
+                {box && (
+                  <>
+                    <div
+                      className={tabStyles.beatBox}
+                      style={{ left: box.x, top: box.y, width: box.w, height: box.h }}
+                    />
+                    {!current?.percussion && (
+                      <div
+                        className={tabStyles.stringMark}
+                        style={{ left: box.x, top: box.stringY - 7, width: box.w }}
+                      />
+                    )}
+                  </>
+                )}
+              </div>
             </div>
           </div>
 

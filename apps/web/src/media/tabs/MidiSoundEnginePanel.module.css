@@ -6,9 +6,9 @@
 }
 
 .compact {
-  width: min(360px, 86vw);
-  max-height: 75vh;
-  overflow-y: auto;
+  /* Lives inside a popover / bottom sheet that already sizes and scrolls it. */
+  width: 100%;
+  min-width: 0;
   padding: 2px;
 }
 
@@ -143,6 +143,7 @@
 
 .presetRow {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--sp-2);
@@ -157,6 +158,7 @@
   flex-direction: column;
   gap: 2px;
   min-width: 0;
+  flex: 1 1 10em;
 }
 
 .presetName {
@@ -165,6 +167,15 @@
   display: flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
+}
+
+/* A long imported filename truncates instead of pushing Use/Remove off the edge. */
+.presetName > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .formatTag {
@@ -181,6 +192,7 @@
   color: var(--ink-3);
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .presetActions {
