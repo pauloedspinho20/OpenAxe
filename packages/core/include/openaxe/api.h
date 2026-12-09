@@ -88,14 +88,16 @@ typedef enum OpenAxeBlockKind {
 } OpenAxeBlockKind;
 
 // Only meaningful for OPENAXE_BLOCK_REVERB blocks - selects which of the
-// 4 permissive reverb algorithms (plus the spring tank, issue #372)
-// backs the block. New reverb blocks default to Hall.
+// 4 permissive reverb algorithms (plus the spring tank, issue #372, and
+// Cloud, the adapted Cloud Seed 2 algorithm) backs the block. New reverb
+// blocks default to Hall. Values are wire format: only ever append.
 typedef enum OpenAxeReverbAlgorithm {
   OPENAXE_REVERB_HALL,
   OPENAXE_REVERB_ROOM,
   OPENAXE_REVERB_PLATE,
   OPENAXE_REVERB_EARLY_REFLECTIONS,
   OPENAXE_REVERB_SPRING,
+  OPENAXE_REVERB_CLOUD,
 } OpenAxeReverbAlgorithm;
 
 // Only meaningful for OPENAXE_BLOCK_DELAY blocks - selects which delay

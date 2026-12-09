@@ -41,6 +41,7 @@
 #if OPENAXE_BLOCK_REVERB_COMPILED
 #include "openaxe/dsp/dragonfly_room_reverb.h"
 #include "openaxe/dsp/spring_reverb.h"
+#include "openaxe/dsp/cloud_reverb.h"
 #endif
 #if OPENAXE_BLOCK_EQ_COMPILED
 #include "openaxe/dsp/equalizer.h"
@@ -351,7 +352,7 @@ using DspVariant = std::variant<std::monostate, dsp::NamAmp
 #if OPENAXE_BLOCK_REVERB_COMPILED
                                 , dsp::DragonflyHallReverb, dsp::DragonflyRoomReverb
                                 , dsp::DragonflyPlateReverb, dsp::DragonflyEarlyReflections
-                                , dsp::SpringReverb
+                                , dsp::SpringReverb, dsp::CloudReverb
 #endif
 #if OPENAXE_BLOCK_NOISE_GATE_COMPILED
                                 , dsp::NoiseGate
@@ -479,6 +480,11 @@ constexpr dsp::ParamSmoothing kDragonflyEarlyReflectionsSmoothing[] = {
 // see param_schema.json's reverb/spring variant.
 constexpr dsp::ParamSmoothing kSpringReverbSmoothing[] = {
 #include "dsp/generated/spring_reverb_smoothing.inc"
+};
+// Cloud snaps its structural params (the wrapper rebuilds its line table once
+// per block) and ramps only its gains - see param_schema.json's reverb/cloud.
+constexpr dsp::ParamSmoothing kCloudReverbSmoothing[] = {
+#include "dsp/generated/cloud_reverb_smoothing.inc"
 };
 #endif
 #if OPENAXE_BLOCK_RING_MOD_COMPILED
@@ -813,6 +819,8 @@ void AudioEngine::SeedSmoothing(BlockState& state) {
         table = kDragonflyPlateReverbSmoothing;
       } else if (std::holds_alternative<dsp::DragonflyEarlyReflections>(state.dsp)) {
         table = kDragonflyEarlyReflectionsSmoothing;
+      } else if (std::holds_alternative<dsp::CloudReverb>(state.dsp)) {
+        table = kCloudReverbSmoothing;
       } else {
         table = kSpringReverbSmoothing;
       }
@@ -2750,6 +2758,10 @@ void AudioEngine::SetReverbAlgorithm(BlockId id, ReverbAlgorithm algorithm) {
       state->dsp.emplace<dsp::SpringReverb>();
       state->param_count.store(dsp::SpringReverb::ParamCount(), std::memory_order_relaxed);
       break;
+    case ReverbAlgorithm::kCloud:
+      state->dsp.emplace<dsp::CloudReverb>();
+      state->param_count.store(dsp::CloudReverb::ParamCount(), std::memory_order_relaxed);
+      break;
   }
 
   if (max_block_size_ > 0) {
@@ -2845,6 +2857,9 @@ ReverbAlgorithm AudioEngine::GetReverbAlgorithm(BlockId id) const {
   }
   if (std::holds_alternative<dsp::SpringReverb>(state->dsp)) {
     return ReverbAlgorithm::kSpring;
+  }
+  if (std::holds_alternative<dsp::CloudReverb>(state->dsp)) {
+    return ReverbAlgorithm::kCloud;
   }
   return ReverbAlgorithm::kHall;  // includes the kHall case above
 }

@@ -471,7 +471,7 @@ export const SIGNAL_BLOCKS: readonly SignalBlockDef[] = [
     vendorUrl: 'https://github.com/pauloedspinho20/OpenAxe/tree/main/packages/core',
     bypassable: true,
     summary:
-      'Clean-room algorithmic Hall, Room, Plate, Early Reflections, and dual-allpass Spring Tank reverbs.',
+      'Clean-room algorithmic Hall, Room, Plate, Early Reflections and dual-allpass Spring Tank reverbs, plus Cloud, an ambient reverb adapted from Cloud Seed 2.',
     params: [
       {
         key: 'algorithm',
@@ -483,9 +483,10 @@ export const SIGNAL_BLOCKS: readonly SignalBlockDef[] = [
           { value: 'plate', label: 'Plate' },
           { value: 'early-reflections', label: 'Early Refl' },
           { value: 'spring', label: 'Spring' },
+          { value: 'cloud', label: 'Cloud' },
         ],
         defaultValue: 'hall',
-        description: 'Select acoustic space or mechanical spring tank.',
+        description: 'Select acoustic space, mechanical spring tank or ambient Cloud.',
       },
       {
         key: 'size',

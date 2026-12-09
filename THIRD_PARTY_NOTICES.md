@@ -22,6 +22,7 @@ require their notices to be **distributed with the binaries** — see
 | DaisySP              | `packages/core/third_party/daisysp` (submodule)              | MIT²     | https://github.com/electro-smith/DaisySP                 |
 | Signalsmith Stretch  | `packages/core/third_party/signalsmith-stretch` (submodule)  | MIT      | https://github.com/Signalsmith-Audio/signalsmith-stretch |
 | Signalsmith Linear   | `packages/core/third_party/signalsmith-linear` (submodule)   | MIT      | https://github.com/Signalsmith-Audio/linear              |
+| CloudSeedCore        | `packages/core/third_party/cloudseed` (adapted copy)⁶        | MIT      | https://github.com/GhostNoteAudio/CloudSeedCore          |
 
 ¹ Eigen is _primarily_ MPL-2.0; some files are BSD, Apache or MINPACK-licensed.
 Its own `COPYING.README` is reproduced at the top of `licenses/Eigen.txt`. All
@@ -35,6 +36,12 @@ are GPL-compatible, and Eigen ships unmodified.
 modified from iPlug2 and WDL and carry iPlug2's zlib-style notice in their
 headers, so every binary, not only the plugin, ships `licenses/iPlug2.txt`.
 They ship unmodified.
+
+⁶ The Cloud reverb algorithm is CloudSeedCore's DSP, **modified**: an in-tree
+single-header adaptation rather than a submodule, because upstream reserves
+~67 MB of fixed 192 kHz buffers per instance and allocates on parameter
+changes. Upstream's copyright and MIT notice are kept at the top of
+`cloudseed.h`; the changes are listed in that directory's `README.md`.
 
 ## Desktop shell
 

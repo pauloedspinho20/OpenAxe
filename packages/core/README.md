@@ -33,7 +33,11 @@ APIs (web via Emscripten/WASM, desktop, VST3/CLAP/AU/AAX, iOS, Android).
     discrete early-reflection cluster). Stereo. The file/class names keep
     their `dragonfly_*` spelling for param-schema/preset stability, but no
     Dragonfly/DPF/freeverb3 code remains — the Pro link set contains no
-    GPL/LGPL translation unit.
+    GPL/LGPL translation unit. A sixth algorithm, `CloudReverb` (11 params:
+    the ReverbControl set plus size/diffusion/mod_depth/low_cut), is Ghost
+    Note Audio's Cloud Seed 2 algorithm (MIT), adapted in
+    `third_party/cloudseed` so its buffers are sized at `Reset()` and no
+    setter allocates.
 - **Real-time audio engine + full `extern "C"` API** (issue #14's follow-up
   PR): `include/openaxe/engine.h` + `src/engine.cpp` add
   `openaxe::engine::AudioEngine`, a layer on top of `GraphRig` that gives
@@ -200,7 +204,7 @@ Field notes:
 - **`bypass`** appears only for kinds with a bypass concept (everything except
   cab/mixer), mirroring types.ts. **`inputTrim`/`outputTrim`**
   (core extensions, always written) are the per-block I/O staging gains.
-- **`reverbAlgorithm`** (`hall|room|plate|early-reflections`) rides on reverb
+- **`reverbAlgorithm`** (`hall|room|plate|early-reflections|spring|cloud`) rides on reverb
   blocks and **`delayModel`** (`digital|analog|tape`) on delay blocks - both
   choose which DSP object backs the block rather than being params, so they
   are applied BEFORE params on load (both calls re-seed the param table).
@@ -333,14 +337,16 @@ binding documents.
 All added as git submodules under `third_party/`, and all wired into the
 build — every one backs a real effect kind:
 
-| Path       | Upstream                                                                                | License | Wired into the build?                                              |
-| ---------- | --------------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------ |
-| `nam-core` | [`sdatkinson/NeuralAmpModelerCore`](https://github.com/sdatkinson/NeuralAmpModelerCore) | MIT     | **Yes** — see `nam_amp.cpp` above                                  |
-| `dspark`   | [`CristianMoresi/DSPark`](https://github.com/CristianMoresi/DSPark)                     | MIT     | **Yes** — Compressor/Equalizer/NoiseGate/Tremolo/Phaser, see above |
-| `daisysp`  | [`electro-smith/DaisySP`](https://github.com/electro-smith/DaisySP)                     | MIT     | **Yes** — Chorus (its `Source/Effects/chorus.{h,cpp}`), see above  |
+| Path        | Upstream                                                                                                                  | License | Wired into the build?                                                                                |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------- | ------- | ---------------------------------------------------------------------------------------------------- |
+| `nam-core`  | [`sdatkinson/NeuralAmpModelerCore`](https://github.com/sdatkinson/NeuralAmpModelerCore)                                   | MIT     | **Yes** — see `nam_amp.cpp` above                                                                    |
+| `dspark`    | [`CristianMoresi/DSPark`](https://github.com/CristianMoresi/DSPark)                                                       | MIT     | **Yes** — Compressor/Equalizer/NoiseGate/Tremolo/Phaser, see above                                   |
+| `daisysp`   | [`electro-smith/DaisySP`](https://github.com/electro-smith/DaisySP)                                                       | MIT     | **Yes** — Chorus (its `Source/Effects/chorus.{h,cpp}`), see above                                    |
+| `cloudseed` | [`GhostNoteAudio/CloudSeedCore`](https://github.com/GhostNoteAudio/CloudSeedCore) (adapted in-tree copy, not a submodule) | MIT     | **Yes** — the Cloud reverb (`cloud_reverb.cpp`); changes listed in `third_party/cloudseed/README.md` |
 
-The reverb algorithms (hall/room/plate/early-reflections/spring) are
-hand-written and vendor nothing (issue #372 removed the former
+The reverb algorithms hall/room/plate/early-reflections/spring are
+hand-written and vendor nothing; the sixth, Cloud, is CloudSeedCore's
+algorithm (MIT, adapted copy in `third_party/cloudseed`) (issue #372 removed the former
 `dragonfly-reverb` GPLv3 submodule and its nested `dpf`, so the Pro link
 set contains no GPL/LGPL translation unit).
 

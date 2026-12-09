@@ -24,6 +24,7 @@
 #include "openaxe/dsp/dragonfly_hall_reverb.h"
 #include "openaxe/dsp/dragonfly_plate_reverb.h"
 #include "openaxe/dsp/spring_reverb.h"
+#include "openaxe/dsp/cloud_reverb.h"
 #include "openaxe/dsp/equalizer.h"
 #include "openaxe/dsp/filter.h"
 #include "openaxe/dsp/flanger.h"
@@ -108,6 +109,12 @@ void TestReverbDefaultsToHallThenSwitchesAlgorithm() {
   OPENAXE_EXPECT(engine.ParamCount(reverb) == openaxe::dsp::SpringReverb::ParamCount());
   const auto spring_decay = engine.ParamInfo(reverb, 1);
   OPENAXE_EXPECT(spring_decay.has_value() && spring_decay->symbol == std::string("decay"));
+
+  // Cloud (adapted Cloud Seed 2) is the sixth, again with its own surface.
+  engine.SetReverbAlgorithm(reverb, ReverbAlgorithm::kCloud);
+  OPENAXE_EXPECT(engine.ParamCount(reverb) == openaxe::dsp::CloudReverb::ParamCount());
+  const auto cloud_size = engine.ParamInfo(reverb, 7);
+  OPENAXE_EXPECT(cloud_size.has_value() && cloud_size->symbol == std::string("size"));
 }
 
 // Issue #392: every reverb algorithm must read back what was written -
@@ -120,7 +127,7 @@ void TestReverbAlgorithmGetRoundTripsAllFive() {
   for (ReverbAlgorithm algo : {ReverbAlgorithm::kHall, ReverbAlgorithm::kRoom,
                                ReverbAlgorithm::kPlate,
                                ReverbAlgorithm::kEarlyReflections,
-                               ReverbAlgorithm::kSpring}) {
+                               ReverbAlgorithm::kSpring, ReverbAlgorithm::kCloud}) {
     engine.SetReverbAlgorithm(reverb, algo);
     OPENAXE_EXPECT(engine.GetReverbAlgorithm(reverb) == algo);
   }

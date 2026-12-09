@@ -188,6 +188,19 @@ export const REVERB_PARAMS = Object.freeze({
     wander: 6,
     drive: 7,
   }),
+  cloud: Object.freeze({
+    dry_level: 0,
+    decay: 1,
+    high_cut: 2,
+    width: 3,
+    predelay: 4,
+    spin: 5,
+    early_send: 6,
+    size: 7,
+    diffusion: 8,
+    mod_depth: 9,
+    low_cut: 10,
+  }),
 })
 
 export const CAB_PARAMS = Object.freeze({ ir_mix: 0, low_cut: 1, high_cut: 2 })

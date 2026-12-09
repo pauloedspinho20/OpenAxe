@@ -49,7 +49,7 @@
       "inPalette": true,
       "cppFile": "delay.cpp"
     },
-    "$comment_reverb": "The four algorithmic reverbs (hall/room/plate/early-reflections, issue #372) are hand-written permissive DSP with no third-party dependency, compiled straight into openaxe_core (see CMakeLists.txt) - so this one entry gates the whole REVERB_ALGOS group rather than a single source file. cppFile adds the spring tank (spring_reverb.cpp) to the main core sources; the four algorithmic wrappers stay gated by the cmakeGroup below.",
+    "$comment_reverb": "The algorithmic reverbs (hall/room/plate/early-reflections, issue #372, hand-written permissive DSP; plus Cloud, an adapted MIT copy of CloudSeedCore in third_party/cloudseed) compile straight into openaxe_core (see CMakeLists.txt) - so this one entry gates the whole REVERB_ALGOS group rather than a single source file. cppFile adds the spring tank (spring_reverb.cpp) to the main core sources; the algorithmic wrappers stay gated by the cmakeGroup below.",
     "reverb": {
       "enumName": "kReverb",
       "compiled": true,

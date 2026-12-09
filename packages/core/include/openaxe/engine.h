@@ -101,6 +101,7 @@ enum class ReverbAlgorithm {
   kPlate,
   kEarlyReflections,
   kSpring,
+  kCloud,
 };
 
 // The user-facing reverb controls, as a UI presents them - deliberately not a

@@ -87,6 +87,17 @@ export const VENDORS: readonly VendorEntry[] = [
     featured: true,
   },
   {
+    name: 'CloudSeedCore',
+    category: 'dsp',
+    version: 'deb21de',
+    license: 'MIT',
+    usedFor:
+      'Cloud Seed 2 algorithmic reverb, adapted in-tree as the Cloud reverb algorithm in packages/core.',
+    icon: 'cplusplus',
+    officialUrl: 'https://github.com/GhostNoteAudio/CloudSeedCore',
+    repoUrl: 'https://github.com/GhostNoteAudio/CloudSeedCore',
+  },
+  {
     name: 'nlohmann/json',
     category: 'dsp',
     version: '3.11.3',
