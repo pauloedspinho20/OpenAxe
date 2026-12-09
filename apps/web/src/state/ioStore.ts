@@ -24,6 +24,8 @@ export interface IODevice {
   deviceId: string
   label: string
   groupId: string
+  /** The OS default device (native shell only; browsers list it first or as `default`). */
+  isDefault?: boolean
   inputChannels?: number
   outputChannels?: number
 }
@@ -42,6 +44,12 @@ export interface IOState {
   /** Ephemeral (not persisted) — populated by useAudioIO on mount and on devicechange. */
   inputDevices: IODevice[]
   outputDevices: IODevice[]
+  /**
+   * Built-in mic + speakers pairs the user chose to unmute anyway (issue #422),
+   * keyed by `feedbackPairKey`. Session only (never persisted): after a reload
+   * the input starts muted and the notice shows again while the pair is selected.
+   */
+  micFeedbackAckedPairs: string[]
 }
 
 export interface IOActions {
@@ -55,6 +63,8 @@ export interface IOActions {
   setMicError: (error: string | null) => void
   /** Populate the device lists from a MediaDevices.enumerateDevices() result. */
   setDeviceLists: (inputs: IODevice[], outputs: IODevice[]) => void
+  /** Unmute a built-in mic + speakers pair until the next reload (see micFeedbackGuard). */
+  acknowledgeMicFeedbackPair: (pairKey: string) => void
 }
 
 type IOStore = IOState & IOActions
@@ -71,6 +81,7 @@ const IDLE: IOState = {
   maxOutputChannels: 2,
   inputDevices: [],
   outputDevices: [],
+  micFeedbackAckedPairs: [],
 }
 
 export const useIOStore = create<IOStore>()(
@@ -95,6 +106,12 @@ export const useIOStore = create<IOStore>()(
       setLatencyHint: (latencyHint) => set({ latencyHint }),
       setMicError: (micError) => set({ micError }),
       setDeviceLists: (inputDevices, outputDevices) => set({ inputDevices, outputDevices }),
+      acknowledgeMicFeedbackPair: (pairKey) =>
+        set((state) =>
+          state.micFeedbackAckedPairs.includes(pairKey)
+            ? state
+            : { micFeedbackAckedPairs: [...state.micFeedbackAckedPairs, pairKey] },
+        ),
     }),
     {
       name: 'openaxe-io',
@@ -105,6 +122,13 @@ export const useIOStore = create<IOStore>()(
         inputChannel: state.inputChannel,
         outputChannel: state.outputChannel,
         latencyHint: state.latencyHint,
+      }),
+      // The unmuted pairs are session-only. An early build of issue #422
+      // persisted them, so drop any stored copy instead of restoring it.
+      merge: (persisted, current) => ({
+        ...current,
+        ...(persisted as Partial<IOStore>),
+        micFeedbackAckedPairs: [],
       }),
     },
   ),

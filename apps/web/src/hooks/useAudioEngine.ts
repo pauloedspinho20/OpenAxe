@@ -4,6 +4,8 @@ import { GraphRig } from '../engine/GraphRig'
 import { bindGraphRig } from '../engine/bindGraphRig'
 import { useGraphStore } from '../state/graphStore'
 import { useIOStore } from '../state/ioStore'
+import { liveInputGain } from '../audio/micFeedbackGuard'
+import { refreshAudioDevices } from './useAudioIO'
 import {
   clampChannelMode,
   minRequiredChannels,
@@ -122,18 +124,24 @@ export function useWebAudioEngine() {
   const diPlayingRef = useRef(false)
 
   // Sync input gain to the trim node when it changes while the engine is running.
+  // The live trim follows liveInputGain: zero while the built-in mic + speakers
+  // guard holds the mic (issue #422). DI has its own gain node and never mutes.
   useEffect(() => {
-    const applyGain = (gain: number) => {
+    const applyGain = (live: number, di: number) => {
       if (trimRef.current && contextRef.current) {
-        trimRef.current.gain.setTargetAtTime(gain, contextRef.current.currentTime, 0.01)
+        trimRef.current.gain.setTargetAtTime(live, contextRef.current.currentTime, 0.01)
       }
       if (diGainRef.current && contextRef.current) {
-        diGainRef.current.gain.setTargetAtTime(gain, contextRef.current.currentTime, 0.01)
+        diGainRef.current.gain.setTargetAtTime(di, contextRef.current.currentTime, 0.01)
       }
     }
-    applyGain(useIOStore.getState().inputGain)
+    const initial = useIOStore.getState()
+    applyGain(liveInputGain(initial), initial.inputGain)
     return useIOStore.subscribe((state, prev) => {
-      if (!Object.is(state.inputGain, prev.inputGain)) applyGain(state.inputGain)
+      const live = liveInputGain(state)
+      if (!Object.is(state.inputGain, prev.inputGain) || !Object.is(live, liveInputGain(prev))) {
+        applyGain(live, state.inputGain)
+      }
     })
   }, [])
 
@@ -270,7 +278,7 @@ export function useWebAudioEngine() {
       )
       channelRouterRef.current = routerNodes
 
-      const trim = new GainNode(ctx, { gain: io.inputGain })
+      const trim = new GainNode(ctx, { gain: liveInputGain(useIOStore.getState()) })
       trimRef.current = trim
       routerOut.connect(trim)
       rig.connectInput(trim)
@@ -287,6 +295,9 @@ export function useWebAudioEngine() {
       // manual device change, or the auto-recovery watcher below finding a
       // device on its own.
       setState((s) => (s.context === ctx ? { ...s, micGranted, noSound: false } : s))
+      // Permission is granted now, so the browser will tell us the real device
+      // names - the built-in mic guard needs them to recognise the laptop mic.
+      void refreshAudioDevices()
     } catch (micError: unknown) {
       const msg = micError instanceof Error ? micError.message : String(micError)
       useIOStore.getState().setMicError(msg)

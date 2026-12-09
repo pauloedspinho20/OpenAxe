@@ -13,6 +13,7 @@ import { getOpenAxe, getShellKind, shellOwnsAudioDevice } from '../../../native/
 import { useSettingsStore } from '../../../state/settingsStore'
 import { MidiSoundEnginePanel } from '../../../media/tabs/MidiSoundEnginePanel'
 import { useTone3000Auth } from '../../../tone3000/authStore'
+import { MicFeedbackNotice } from '../MicFeedbackNotice/MicFeedbackNotice'
 import { downloadFactoryPack, type FactoryDownloadSummary } from '../../../factory/factoryDownload'
 import { FACTORY_PACK } from '../../../factory/factoryPack'
 import { FactoryPackDisclosure } from '../FactorySetupDialog/FactoryPackDisclosure'
@@ -456,6 +457,7 @@ export function SettingsDialog({
                 ))}
               </Select>
             </div>
+            <MicFeedbackNotice />
             {io.micError && <p className={styles.errorText}>{io.micError}</p>}
           </section>
 
@@ -527,6 +529,7 @@ export function SettingsDialog({
                 ))}
               </Select>
             </div>
+            <MicFeedbackNotice />
             {io.micError && <p className={styles.errorText}>{io.micError}</p>}
           </section>
 
