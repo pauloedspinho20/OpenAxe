@@ -2,7 +2,13 @@
 import { describe, expect, it } from 'vitest'
 import { exporter, importer, midi, model, Settings } from '@coderline/alphatab'
 
-import { clampCursor, startCursor, toggleNoteEffect, insertBar } from './scoreEdit'
+import {
+  clampCursor,
+  insertBar,
+  moveRightMutates,
+  startCursor,
+  toggleNoteEffect,
+} from './scoreEdit'
 import { autoFinger } from './fingering'
 import {
   addGraceNote,
@@ -512,5 +518,14 @@ describe('score editing regressions (#541)', () => {
     ensureVoice(score, startCursor(), 1, settings)
     insertBar(score, 1, settings)
     expect(score.tracks[0]!.staves[0]!.bars[2]!.voices.length).toBeGreaterThanOrEqual(2)
+  })
+})
+
+describe('cursor navigation (#542)', () => {
+  it('stepping onto an existing beat is not a score edit', () => {
+    const { score } = load(GTR + '3.6.4 5.6.4 r.2 | 3.6.1')
+    expect(moveRightMutates(score, startCursor())).toBe(false)
+    // Last beat of the last bar is full, so stepping on would append a bar.
+    expect(moveRightMutates(score, { ...startCursor(), bar: 1, beat: 0 })).toBe(true)
   })
 })

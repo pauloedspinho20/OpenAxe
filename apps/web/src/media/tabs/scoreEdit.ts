@@ -648,6 +648,20 @@ export function moveRight(
   return clampCursor(score, { ...c, bar: c.bar + 1, beat: 0 })
 }
 
+/**
+ * Whether stepping right from `c` would add a beat or bar (a score edit), as
+ * opposed to just landing on one that exists.
+ */
+export function moveRightMutates(score: Score, c: EditCursor): boolean {
+  const voice = voiceAt(score, c)
+  if (!voice) return false
+  if (c.beat < voice.beats.length - 1) return false
+  const current = voice.beats[c.beat]!
+  const { used, capacity } = barFill(score, c)
+  if (!current.isRest && used < capacity) return true
+  return c.bar >= score.masterBars.length - 1
+}
+
 export function moveLeft(score: Score, c: EditCursor): EditCursor {
   if (c.beat > 0) return { ...c, beat: c.beat - 1 }
   if (c.bar === 0) return c

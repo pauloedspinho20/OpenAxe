@@ -425,7 +425,7 @@ export default function TabWorkspace({
     let disposed = false
     initialMixLoadedRef.current = false
     const api = new AlphaTabApi(host, {
-      core: { fontDirectory: '/font/', useWorkers: true },
+      core: { fontDirectory: '/font/', useWorkers: true, includeNoteBounds: true },
       display: { layoutMode: LayoutMode.Page, staveProfile: PROFILE.both, scale: 1 },
       player: {
         playerMode: PlayerMode.EnabledExternalMedia,
@@ -489,11 +489,15 @@ export default function TabWorkspace({
       setStatus('error')
     })
     // Clicking a note/beat moves the edit cursor there (and the playhead).
+    // alphaTab preventDefault()s canvas mousedown, so focus has to be moved by hand or
+    // the next keystroke goes to whatever toolbar button was last clicked.
     api.noteMouseDown.on((note) => {
       setCursor(edit.cursorForBeat(note.beat, note.string))
+      viewport.focus({ preventScroll: true })
     })
     api.beatMouseDown.on((beat) => {
       setCursor((c) => edit.cursorForBeat(beat, c.string))
+      viewport.focus({ preventScroll: true })
     })
     // alphaTab's own drag-to-select becomes the edit selection.
     api.beatMouseUp.on(() => {
@@ -1163,7 +1167,20 @@ export default function TabWorkspace({
       h: bar.h,
       stringY,
     })
-  }, [cursor, editing, waitOn, status, viewZoom, profile, horizontal, score, revision])
+  }, [
+    cursor,
+    editing,
+    waitOn,
+    status,
+    viewZoom,
+    profile,
+    horizontal,
+    score,
+    revision,
+    tick,
+    shown,
+    tabRhythm,
+  ])
 
   // ── Selection ─────────────────────────────────────────────────────────
   const selection = useMemo(
@@ -1498,6 +1515,20 @@ export default function TabWorkspace({
     })
   }
 
+  /** Step to the next beat: only a real edit (new beat/bar) goes through apply(). */
+  const stepRight = (c: edit.EditCursor, s: Settings) => {
+    const sc = scoreRef.current
+    if (!sc) return
+    if (edit.moveRightMutates(sc, c)) apply((x) => edit.moveRight(x, c, s))
+    else setCursor(edit.moveRight(sc, c, s))
+  }
+  /** Toggle a note effect; resting beats have no note, so nothing is recorded. */
+  const noteEffect = (c: edit.EditCursor, effect: Parameters<typeof edit.toggleNoteEffect>[2]) => {
+    const sc = scoreRef.current
+    if (!sc || !edit.noteAt(sc, c)) return
+    apply((x, s) => void edit.toggleNoteEffect(x, c, effect, s))
+  }
+
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const score = scoreRef.current
     if (!score) return
@@ -1566,6 +1597,9 @@ export default function TabWorkspace({
       setAnchor(null)
       return
     }
+    // Browser/OS shortcuts (reload, save, print, find...) must not edit the score;
+    // Mod+Arrow (bar navigation) is the one editor chord that remains.
+    if ((mod || e.altKey) && !(mod && !e.altKey && e.key.startsWith('Arrow'))) return
     if (anchor && e.key.startsWith('Arrow')) setAnchor(null)
     if (ops.isPercussion(score, c) && /^\d$/.test(e.key)) return
     let handled = true
@@ -1582,7 +1616,7 @@ export default function TabWorkspace({
       switch (e.key) {
         case 'ArrowRight':
           if (mod) setCursor(edit.moveBar(score, c, 1))
-          else apply((sc) => edit.moveRight(sc, c, s))
+          else stepRight(c, s)
           break
         case 'ArrowLeft':
           setCursor(mod ? edit.moveBar(score, c, -1) : edit.moveLeft(score, c))
@@ -1630,35 +1664,35 @@ export default function TabWorkspace({
           break
         case 'p':
         case 'P':
-          apply((sc) => void edit.toggleNoteEffect(sc, c, 'palmMute', s))
+          noteEffect(c, 'palmMute')
           break
         case 'h':
         case 'H':
-          apply((sc) => void edit.toggleNoteEffect(sc, c, 'hammer', s))
+          noteEffect(c, 'hammer')
           break
         case 's':
         case 'S':
-          apply((sc) => void edit.toggleNoteEffect(sc, c, 'slide', s))
+          noteEffect(c, 'slide')
           break
         case 'v':
         case 'V':
-          apply((sc) => void edit.toggleNoteEffect(sc, c, 'vibrato', s))
+          noteEffect(c, 'vibrato')
           break
         case 'b':
         case 'B':
-          apply((sc) => void edit.toggleNoteEffect(sc, c, 'bend', s))
+          noteEffect(c, 'bend')
           break
         case 'x':
         case 'X':
-          apply((sc) => void edit.toggleNoteEffect(sc, c, 'dead', s))
+          noteEffect(c, 'dead')
           break
         case 'l':
         case 'L':
-          apply((sc) => void edit.toggleNoteEffect(sc, c, 'letRing', s))
+          noteEffect(c, 'letRing')
           break
         case 't':
         case 'T':
-          apply((sc) => void edit.toggleNoteEffect(sc, c, 'tie', s))
+          noteEffect(c, 'tie')
           break
         case 'Home':
           setCursor({ ...c, beat: 0 })
@@ -2461,8 +2495,10 @@ export default function TabWorkspace({
     }
     setStepInput(mode)
   }
+  // On narrow viewports in Edit mode the input panel lives in the bottom dock, not behind `fretOpen`.
+  const inputPanelVisible = isNarrow && editing ? toolGroup === 'entry' && !dockCollapsed : fretOpen
   useEffect(() => {
-    if (stepInput !== 'midi' || !fretOpen) return
+    if (stepInput !== 'midi' || !inputPanelVisible) return
     const chords = new ChordCollector()
     const off = onMidiNote((note) => {
       chords.add(note, performance.now())
@@ -2476,9 +2512,9 @@ export default function TabWorkspace({
       off()
       clearInterval(timer)
     }
-  }, [stepInput, fretOpen, writePlayed])
+  }, [stepInput, inputPanelVisible, writePlayed])
   useEffect(() => {
-    if (stepInput !== 'guitar' || !fretOpen) return
+    if (stepInput !== 'guitar' || !inputPanelVisible) return
     const analyser = useMediaStore.getState().inputAnalyser
     if (!analyser) return
     const detector = new StepDetector()
@@ -2492,7 +2528,7 @@ export default function TabWorkspace({
       if (played !== null) writePlayed([played])
     }, 30)
     return () => clearInterval(timer)
-  }, [stepInput, fretOpen, writePlayed])
+  }, [stepInput, inputPanelVisible, writePlayed])
 
   const enterPitch = (pitch: number) => {
     const tunings = staffTunings
@@ -2617,7 +2653,7 @@ export default function TabWorkspace({
         onMoveBeat: (dir: -1 | 1) => {
           const s = settings()
           if (dir < 0) setCursor((c) => edit.moveLeft(score, c))
-          else apply((sc) => edit.moveRight(sc, cursor, s))
+          else stepRight(cursor, s)
         },
         onMoveBar: (dir: -1 | 1) => setCursor((c) => edit.moveBar(score, c, dir)),
         onDuration: (d: model.Duration) =>
