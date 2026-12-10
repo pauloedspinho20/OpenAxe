@@ -7,6 +7,32 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-10
+### Added
+- feat(capture): train NAM A2 models, with MRSTFT loss, stop and resume (0102335)
+- feat(capture): offer 200 and 400 training epochs (8f8b65f)
+
+### Fixed
+- fix(web): allow assets.tone3000.com in connect-src for model downloads (3804e83)
+- fix(web): allow landing manifest and Tone3000 assets in CSP (9170057)
+- fix(web): make inspector UPLOAD NAM/IR work and persist the file (4fa06c1)
+- fix(capture): stop NaN training on Apple GPUs, keep latency on non-reference pairs, step-by-step UI (891bef9)
+- fix(capture): stop diverged training, correct clock drift, match NAM presets and metadata (9864393)
+- fix(capture): read .nam v0.7 files from current nam-full (052aa06)
+- fix(capture): make the local NAM CLI backend run current nam-full (1368138)
+- fix(capture): hold out real validation audio, without silence or calibration clicks (f7c0c9a)
+- fix(capture): make the WebGPU trainer train; fix loss window, loss scaling and probe level (72445d2)
+
+### Changed
+- test(capture): give the NAM loudness check room on slow CI runners (d50e546)
+- docs(agents): add CAPTURE, shared/landing packages, new guards and env vars (4b4bb9d)
+- docs(architecture): bring the ABI, status table and diagrams up to date (0b2aef6)
+- docs(readme): describe all six views and what changed since (459205c)
+- docs(capture): document recording, alignment, training and export (22db279)
+- test(desktop): update bridge_test's per-kind param round-trip to the current blocks (0e638f1)
+
+
+
 ## [0.15.0] - 2026-12-10
 ### Added
 - feat(web): fit a hardware Return's controls into the inspector row (#566) (05dbb78)
