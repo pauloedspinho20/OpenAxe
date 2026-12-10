@@ -317,9 +317,12 @@ export function AuditionSavePanel({ rig, context, onSwitchToRig }: AuditionSaveP
           onChange={(e) => updateMetadata({ gearType: e.target.value as NamGearType })}
         >
           <option value="amp">Amp (Head / Direct)</option>
-          <option value="amp-cab">Amp + Cab</option>
+          <option value="amp_cab">Amp + Cab</option>
           <option value="pedal">Pedal</option>
-          <option value="outboard">Outboard</option>
+          <option value="pedal_amp">Pedal + Amp</option>
+          <option value="amp_pedal_cab">Amp + Pedal + Cab</option>
+          <option value="preamp">Preamp</option>
+          <option value="studio">Studio / Outboard</option>
         </Select>
 
         <Select
@@ -330,10 +333,22 @@ export function AuditionSavePanel({ rig, context, onSwitchToRig }: AuditionSaveP
           <option value="clean">Clean</option>
           <option value="crunch">Crunch</option>
           <option value="overdrive">Overdrive</option>
-          <option value="high-gain">High Gain</option>
+          <option value="hi_gain">High Gain</option>
           <option value="fuzz">Fuzz</option>
-          <option value="bass">Bass</option>
         </Select>
+
+        <DbuField
+          label="Send Level (dBu)"
+          title="The level of the reamp send (the DI going into the gear) that reaches 0 dBFS. Players use it to calibrate input gain; leave empty if unknown."
+          value={metadata.inputLevelDbu ?? null}
+          onChange={(v) => updateMetadata({ inputLevelDbu: v })}
+        />
+        <DbuField
+          label="Return Level (dBu)"
+          title="The level at the gear's output (into your interface) that reads 0 dBFS. Leave empty if unknown."
+          value={metadata.outputLevelDbu ?? null}
+          onChange={(v) => updateMetadata({ outputLevelDbu: v })}
+        />
       </div>
 
       <div className={styles.actionsRow}>
@@ -376,5 +391,51 @@ export function AuditionSavePanel({ rig, context, onSwitchToRig }: AuditionSaveP
         </p>
       )}
     </section>
+  )
+}
+
+/**
+ * An optional dBu calibration figure (NAM metadata `input_level_dbu` /
+ * `output_level_dbu`): empty means unknown. Keeps its own text so a partial
+ * entry such as "-" or "12." can be typed.
+ */
+function DbuField({
+  label,
+  title,
+  value,
+  onChange,
+}: {
+  label: string
+  title: string
+  value: number | null
+  onChange: (value: number | null) => void
+}) {
+  const [text, setText] = useState(value == null ? '' : String(value))
+  const parsed = text.trim() === '' ? null : Number(text)
+  // Follow outside changes (a reset, a new capture) without clobbering what is
+  // being typed: adjust state during render, as React recommends over an effect.
+  const [seen, setSeen] = useState(value)
+  if (seen !== value) {
+    setSeen(value)
+    if (parsed !== value) setText(value == null ? '' : String(value))
+  }
+  const invalid = parsed != null && !Number.isFinite(parsed)
+  return (
+    <label className={styles.field} title={title}>
+      <span className={styles.fieldLabel}>{label}</span>
+      <input
+        type="text"
+        inputMode="decimal"
+        placeholder="e.g. 12.2"
+        aria-invalid={invalid || undefined}
+        className={styles.textInput}
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value)
+          const next = e.target.value.trim() === '' ? null : Number(e.target.value)
+          if (next == null || Number.isFinite(next)) onChange(next)
+        }}
+      />
+    </label>
   )
 }

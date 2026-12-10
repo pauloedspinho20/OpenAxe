@@ -67,8 +67,14 @@ if (
 describe('WaveNet config & .nam serializer', () => {
   it('computes expected receptive fields and parameter counts for all presets', () => {
     expect(computeReceptiveField(WAVENET_PRESETS.standard.config)).toBe(4093)
-    expect(computeParameterCount(WAVENET_PRESETS.nano.config)).toBe(1562)
+    // Weight counts of NAM's own presets (neural-amp-modeler WaveNet exports).
+    expect(computeParameterCount(WAVENET_PRESETS.nano.config)).toBe(842)
+    expect(computeParameterCount(WAVENET_PRESETS.feather.config)).toBe(3026)
+    expect(computeParameterCount(WAVENET_PRESETS.lite.config)).toBe(6554)
     expect(computeParameterCount(WAVENET_PRESETS.standard.config)).toBe(13802)
+    for (const p of Object.values(WAVENET_PRESETS)) {
+      expect(computeReceptiveField(p.config)).toBe(4093)
+    }
   })
 
   it('round-trips .nam v0.5.4 JSON cleanly', () => {

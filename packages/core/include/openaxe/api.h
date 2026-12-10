@@ -882,6 +882,10 @@ typedef struct OpenAxeCaptureAnalysis {
   float noise_floor_db;
   float snr_db;
   float loudness_db;
+  // Appended (keeps earlier offsets): see CaptureAnalysis in capture_align.h.
+  int32_t drift_anchor_samples;
+  int32_t drift_span_samples;
+  int32_t reference_detected;
 } OpenAxeCaptureAnalysis;
 
 // Analyzes a mono input/output capture pair. Returns 1 on valid analysis, 0 on

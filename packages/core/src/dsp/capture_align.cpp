@@ -217,6 +217,87 @@ void WriteCalibrationBursts(std::vector<float>& buf, int32_t start_idx, double s
   }
 }
 
+// Where GenerateReferenceSweep puts its two calibration burst trains, as
+// offsets of the first burst's centre. Shared by the generator and by drift
+// measurement so the two can't disagree.
+constexpr double kRefLeadSilenceSec = 0.2;
+// Tail silence: long enough for the largest round-trip delay
+// AnalyzeCapturePair searches (0.5 s) plus 0.2 s of decay, so a take
+// recorded for exactly the sweep's length still holds the end bursts and the
+// gear's tail after the last note. Sweeps under 3 s keep the old 0.2 s so
+// they still have room for content.
+constexpr double kRefTailSilenceSec = 0.7;
+constexpr double kRefShortTailSilenceSec = 0.2;
+constexpr double kRefLongTailMinSec = 3.0;
+
+int32_t RefTailSilence(double sample_rate, int32_t total) {
+  const bool long_tail = total >= static_cast<int32_t>(sample_rate * kRefLongTailMinSec);
+  return static_cast<int32_t>(sample_rate *
+                              (long_tail ? kRefTailSilenceSec : kRefShortTailSilenceSec));
+}
+constexpr double kRefBurstSpanSec = 0.4;
+constexpr double kRefHeadBurstOffsetSec = 0.05;  // after the lead silence
+constexpr double kRefTailBurstOffsetSec = 0.35;  // before the tail silence
+
+struct BurstWindows {
+  int32_t head_start = 0;
+  int32_t tail_start = 0;
+  int32_t len = 0;
+};
+
+// The input windows that hold the start and end burst trains (three bursts
+// 150 ms apart plus margin), if `input` is our reference sweep: each window
+// must match a regenerated burst train almost exactly. Both trains are
+// identical, so the delay measured on each sees the same filtering, and
+// their difference is pure clock drift. Comparing the head with a later,
+// spectrally different passage instead (low plucks vs. broadband bursts)
+// reads a filter's phase delay as drift.
+bool FindReferenceBurstWindows(const float* input, int32_t input_len, double sample_rate,
+                               BurstWindows& out) {
+  const int32_t lead = static_cast<int32_t>(sample_rate * kRefLeadSilenceSec);
+  const int32_t tail = RefTailSilence(sample_rate, input_len);
+  const int32_t span = static_cast<int32_t>(sample_rate * kRefBurstSpanSec);
+  if (input_len <= lead + tail + span * 2) return false;
+
+  const int32_t margin = static_cast<int32_t>(sample_rate * 0.02);
+  const int32_t len = static_cast<int32_t>(sample_rate * 0.30) + 2 * margin;
+  const int32_t head_first = lead + static_cast<int32_t>(sample_rate * kRefHeadBurstOffsetSec);
+  const int32_t tail_first =
+      input_len - tail - static_cast<int32_t>(sample_rate * kRefTailBurstOffsetSec);
+  out.head_start = head_first - margin;
+  out.tail_start = tail_first - margin;
+  out.len = len;
+  if (out.head_start < 0 || out.tail_start + len > input_len) return false;
+
+  std::vector<float> burst(static_cast<size_t>(len), 0.0f);
+  WriteCalibrationBursts(burst, margin, sample_rate);
+  const auto matches = [&](int32_t start) {
+    double dot = 0.0, ee = 0.0, eb = 0.0;
+    for (int32_t i = 0; i < len; ++i) {
+      const double x = input[start + i];
+      const double b = burst[static_cast<size_t>(i)];
+      dot += x * b;
+      ee += x * x;
+      eb += b * b;
+    }
+    return ee > 1e-9 && dot / std::sqrt(ee * eb) > 0.98;
+  };
+  return matches(out.head_start) && matches(out.tail_start);
+}
+
+// Lag of output against input[x_start, x_start + len) within
+// [center - radius, center + radius]. False when the output is too short
+// to cover the search.
+bool LocalLag(const float* input, int32_t x_start, int32_t len, const float* output,
+              int32_t output_len, int32_t center, int32_t radius, int32_t& lag_out) {
+  const int32_t y_base = x_start + center - radius;
+  const int32_t y_len = len + 2 * radius;
+  if (y_base < 0 || y_base + y_len > output_len) return false;
+  const CorrelationPeak p = FindBestLag(input + x_start, len, output + y_base, y_len, 0, 2 * radius);
+  lag_out = center - radius + p.lag;
+  return true;
+}
+
 }  // namespace
 
 CaptureAnalysis AnalyzeCapturePair(const float* input, int32_t input_len,
@@ -246,10 +327,34 @@ CaptureAnalysis AnalyzeCapturePair(const float* input, int32_t input_len,
   result.peak_correlation = std::fabs(head_peak.signed_corr);
   result.delay_ms = static_cast<float>(static_cast<double>(result.delay_samples) * 1000.0 / sample_rate);
 
-  // Tail-window drift check when recording is long enough (>= 65536 samples).
+  // Clock drift. On our reference sweep, compare the delay of the start and
+  // end calibration bursts (same content, so filtering cancels out).
   constexpr int32_t kDriftSearchRadius = 256;
+  BurstWindows bursts;
+  int32_t head_burst_lag = 0;
+  int32_t tail_burst_lag = 0;
+  const bool is_reference = FindReferenceBurstWindows(input, input_len, sample_rate, bursts);
+  result.reference_detected = is_reference ? 1 : 0;
+  const bool used_bursts =
+      is_reference &&
+      LocalLag(input, bursts.head_start, bursts.len, output, output_len, head_peak.lag,
+               kDriftSearchRadius, head_burst_lag) &&
+      LocalLag(input, bursts.tail_start, bursts.len, output, output_len, head_burst_lag,
+               kDriftSearchRadius, tail_burst_lag);
+  if (used_bursts) {
+    result.clock_drift_samples = tail_burst_lag - head_burst_lag;
+    result.end_delay_samples = result.delay_samples + result.clock_drift_samples;
+    result.drift_anchor_samples = bursts.head_start + bursts.len / 2;
+    result.drift_span_samples = bursts.tail_start - bursts.head_start;
+  }
+
+  // Otherwise (any other signal), a tail-window check when the recording is
+  // long enough (>= 65536 samples). Approximate: a filter whose phase delay
+  // differs between the head and tail content reads as a few samples. Both
+  // windows must correlate strongly: through distortion the peaks wander by
+  // tens of samples (a DI/amp song pair at 36% read -92 with no drift).
   const int32_t tail_len = std::min<int32_t>(min_len / 4, 131072);
-  if (min_len >= 65536 && tail_len >= 4096) {
+  if (!used_bursts && min_len >= 65536 && tail_len >= 4096) {
     const int32_t max_x_for_y = output_len - tail_len - head_peak.lag - kDriftSearchRadius;
     const int32_t bounded_x_start = std::min(input_len - tail_len, max_x_for_y);
     const int32_t y_base = bounded_x_start + head_peak.lag - kDriftSearchRadius;
@@ -259,9 +364,16 @@ CaptureAnalysis AnalyzeCapturePair(const float* input, int32_t input_len,
           input + bounded_x_start, tail_len,
           output + y_base, y_window_len,
           0, 2 * kDriftSearchRadius);
-      // Global coordinate frame: output[bounded_x_start + t + end_delay] ~ input[bounded_x_start + t]
-      result.end_delay_samples = head_peak.lag - kDriftSearchRadius + tail_peak.lag;
-      result.clock_drift_samples = result.end_delay_samples - result.delay_samples;
+      constexpr float kMinDriftCorrelation = 0.9f;
+      if (std::fabs(head_peak.signed_corr) >= kMinDriftCorrelation &&
+          std::fabs(tail_peak.signed_corr) >= kMinDriftCorrelation) {
+        // Global coordinate frame: output[bounded_x_start + t + end_delay] ~ input[bounded_x_start + t]
+        result.end_delay_samples = head_peak.lag - kDriftSearchRadius + tail_peak.lag;
+        result.clock_drift_samples = result.end_delay_samples - result.delay_samples;
+        // Each lag is an average over its window; take the window centres.
+        result.drift_anchor_samples = head_len / 2;
+        result.drift_span_samples = bounded_x_start + tail_len / 2 - head_len / 2;
+      }
     }
   }
 
@@ -344,14 +456,17 @@ std::vector<float> GenerateReferenceSweep(double sample_rate,
       static_cast<int32_t>(std::llround(sample_rate * duration_seconds)));
   std::vector<float> buf(static_cast<size_t>(total), 0.0f);
 
-  const int32_t lead_silence = static_cast<int32_t>(sample_rate * 0.2);
-  const int32_t tail_silence = static_cast<int32_t>(sample_rate * 0.2);
-  const int32_t burst_span = static_cast<int32_t>(sample_rate * 0.4);
+  const int32_t lead_silence = static_cast<int32_t>(sample_rate * kRefLeadSilenceSec);
+  const int32_t tail_silence = RefTailSilence(sample_rate, total);
+  const int32_t burst_span = static_cast<int32_t>(sample_rate * kRefBurstSpanSec);
 
   if (total > lead_silence + tail_silence + burst_span * 2) {
-    WriteCalibrationBursts(buf, lead_silence + static_cast<int32_t>(sample_rate * 0.05), sample_rate);
     WriteCalibrationBursts(
-        buf, total - tail_silence - static_cast<int32_t>(sample_rate * 0.35), sample_rate);
+        buf, lead_silence + static_cast<int32_t>(sample_rate * kRefHeadBurstOffsetSec),
+        sample_rate);
+    WriteCalibrationBursts(
+        buf, total - tail_silence - static_cast<int32_t>(sample_rate * kRefTailBurstOffsetSec),
+        sample_rate);
   }
 
   const int32_t body_start = std::min(total, lead_silence + burst_span);

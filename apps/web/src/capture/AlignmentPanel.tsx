@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { HardwareButton, Toggle, toast } from '@openaxe/ui'
 
 import { useCaptureStore } from './captureStore'
-import { applyCaptureAlignment } from './captureWasm'
+import { applyCaptureAlignment, autoDelaySamples, driftCorrectionFor } from './captureWasm'
 import { encodeWavF32 } from './wavCodec'
 import styles from './CaptureView.module.css'
 
@@ -38,6 +38,8 @@ export function AlignmentPanel({ onRunAnalysis }: AlignmentPanelProps) {
   const invertPolarity = useCaptureStore((s) => s.invertPolarity)
   const setManualDelaySamples = useCaptureStore((s) => s.setManualDelaySamples)
   const setInvertPolarity = useCaptureStore((s) => s.setInvertPolarity)
+  const correctClockDrift = useCaptureStore((s) => s.correctClockDrift)
+  const setCorrectClockDrift = useCaptureStore((s) => s.setCorrectClockDrift)
   const trainingStatus = useCaptureStore((s) => s.trainingStatus)
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -68,6 +70,7 @@ export function AlignmentPanel({ onRunAnalysis }: AlignmentPanelProps) {
       outputWav.samples,
       manualDelay,
       invertPolarity,
+      correctClockDrift ? driftCorrectionFor(analysis) : null,
     )
     const len = aligned.input.length
     if (len === 0) return
@@ -97,7 +100,7 @@ export function AlignmentPanel({ onRunAnalysis }: AlignmentPanelProps) {
 
     drawWave(aligned.input, 'rgba(95, 220, 122, 0.55)')
     drawWave(aligned.output, 'rgba(255, 90, 31, 0.8)')
-  }, [inputWav, outputWav, manualDelay, invertPolarity])
+  }, [inputWav, outputWav, manualDelay, invertPolarity, correctClockDrift, analysis])
 
   const handleExportAligned = () => {
     if (!inputWav || !outputWav) return
@@ -106,6 +109,7 @@ export function AlignmentPanel({ onRunAnalysis }: AlignmentPanelProps) {
       outputWav.samples,
       manualDelay,
       invertPolarity,
+      correctClockDrift ? driftCorrectionFor(analysis) : null,
     )
     if (aligned.input.length === 0) {
       toast.error('Aligned overlap is empty')
@@ -208,8 +212,8 @@ export function AlignmentPanel({ onRunAnalysis }: AlignmentPanelProps) {
               <HardwareButton
                 label="Auto"
                 size="small"
-                disabled={isLocked || manualDelay === analysis.delaySamples}
-                onClick={() => setManualDelaySamples(analysis.delaySamples)}
+                disabled={isLocked || manualDelay === autoDelaySamples(analysis)}
+                onClick={() => setManualDelaySamples(autoDelaySamples(analysis))}
               />
             </div>
 
@@ -223,6 +227,14 @@ export function AlignmentPanel({ onRunAnalysis }: AlignmentPanelProps) {
               disabled={isLocked}
               onChange={setInvertPolarity}
             />
+            {driftCorrectionFor(analysis) && (
+              <Toggle
+                label={`Correct Clock Drift (${analysis.clockDriftSamples} smp)`}
+                checked={correctClockDrift}
+                disabled={isLocked}
+                onChange={setCorrectClockDrift}
+              />
+            )}
           </div>
 
           {clippedTotal > 0 && (
@@ -231,10 +243,22 @@ export function AlignmentPanel({ onRunAnalysis }: AlignmentPanelProps) {
               Reduce send/interface gain and re-record for best accuracy.
             </div>
           )}
+          {!analysis.referenceDetected && (
+            <div className={styles.noticeBox}>
+              This pair wasn't recorded with the reference WAV, so the latency is left in and the
+              model learns it. Cross-correlation suggests {analysis.delaySamples >= 0 ? '+' : ''}
+              {analysis.delaySamples} smp, but through distortion or a cab that lands after the
+              sound starts, and removing it can make the model predict ahead of its input. Only dial
+              it in if the recording has a large known interface delay.
+            </div>
+          )}
           {driftAbs > CLOCK_DRIFT_WARN_SAMPLES && (
             <div className={styles.noticeBox}>
-              Head-to-tail clock drift of {analysis.clockDriftSamples} samples detected. Use the
-              same audio interface for both playback and capture when possible.
+              Head-to-tail clock drift of {analysis.clockDriftSamples} samples detected.{' '}
+              {correctClockDrift
+                ? 'The output is stretched to cancel it before training.'
+                : 'Turn on Correct Clock Drift, or the model trains on a sliding alignment.'}{' '}
+              Using one audio interface for both playback and capture avoids it.
             </div>
           )}
         </>

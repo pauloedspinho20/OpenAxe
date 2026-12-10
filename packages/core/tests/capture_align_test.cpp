@@ -98,6 +98,53 @@ void TestClockDriftDetection() {
   OPENAXE_EXPECT(std::abs(a.clock_drift_samples) >= 4);
 }
 
+// A filtering "amp" with a fixed delay and no drift: the head of the sweep
+// is broadband bursts + chirp, the tail low plucks, so a filter's phase
+// delay differs between them. Drift must still read ~0 (the demo pair
+// used to report -6 here).
+void TestNoFalseDriftThroughFilteringAmp() {
+  constexpr double kRate = 48000.0;
+  const auto ref = GenerateReferenceSweep(kRate, 18.0);
+  std::vector<float> wet(ref.size(), 0.0f);
+  double lp = 0.0, hp_in = 0.0, hp_out = 0.0;
+  for (size_t i = 0; i < ref.size(); ++i) {
+    const double x = ref[i];
+    const double hp = 0.995 * (hp_out + x - hp_in);
+    hp_in = x;
+    hp_out = hp;
+    const double driven = 0.68 * std::tanh(2.4 * hp + 0.08) - 0.68 * std::tanh(0.08);
+    lp = 0.72 * lp + 0.28 * driven;
+    wet[i] = static_cast<float>(lp);
+  }
+  const auto out = ShiftSignal(wet, 96);
+  const auto a = AnalyzeCapturePair(ref.data(), static_cast<int32_t>(ref.size()), out.data(),
+                                    static_cast<int32_t>(out.size()), kRate);
+  OPENAXE_EXPECT(a.valid);
+  OPENAXE_EXPECT(a.delay_samples >= 96 && a.delay_samples <= 98);
+  OPENAXE_EXPECT(std::abs(a.clock_drift_samples) <= 1);
+  OPENAXE_EXPECT(a.end_delay_samples == a.delay_samples + a.clock_drift_samples);
+}
+
+// A take recorded for exactly the sweep's length, through 0.45 s of latency:
+// the end bursts must still be in the recording so drift is measured on them.
+void TestEndBurstsSurviveLongLatency() {
+  constexpr double kRate = 48000.0;
+  const auto ref = GenerateReferenceSweep(kRate, 6.0);
+  const int32_t lag = static_cast<int32_t>(0.45 * kRate);
+  const auto out = ShiftSignal(ref, lag);  // same length: the tail is cut off
+  const int32_t n = static_cast<int32_t>(ref.size());
+  const auto a = AnalyzeCapturePair(ref.data(), n, out.data(), n, kRate);
+  OPENAXE_EXPECT(a.delay_samples == lag);
+  OPENAXE_EXPECT(a.clock_drift_samples == 0);
+  // Measured between the burst trains (the span is most of the sweep).
+  OPENAXE_EXPECT(a.drift_span_samples > n / 2);
+  int32_t last_content = 0;
+  for (int32_t i = 0; i < n; ++i) {
+    if (ref[static_cast<size_t>(i)] != 0.0f) last_content = i;
+  }
+  OPENAXE_EXPECT(last_content + lag < n);
+}
+
 void TestDiagnosticsAndEsr() {
   constexpr double kRate = 48000.0;
   const auto ref = GenerateReferenceSweep(kRate, 1.5);
@@ -154,16 +201,59 @@ void TestCAbi() {
   OPENAXE_EXPECT(c_res.valid == 1);
   OPENAXE_EXPECT(c_res.delay_samples == 85);
   OPENAXE_EXPECT(c_res.polarity_inverted == 0);
+  OPENAXE_EXPECT(c_res.reference_detected == 1);
 
   const float esr = openaxe_capture_compute_esr(buf.data(), buf.data(), needed);
   OPENAXE_EXPECT(esr < 1e-7f);
 }
 
+// A song-like DI through heavy distortion plus a long, dense "cab", with no
+// drift: the correlation is low, so the tail check must not report drift,
+// and the input is not our reference.
+void TestNoDriftClaimOnLowCorrelationSong() {
+  constexpr double kRate = 48000.0;
+  const int32_t n = static_cast<int32_t>(kRate * 20.0);
+  std::vector<float> di(static_cast<size_t>(n), 0.0f);
+  uint32_t seed = 12345u;
+  double env = 0.0;
+  for (int32_t i = 0; i < n; ++i) {
+    if (i % 12000 == 0) env = 1.0;  // a new pick attack every 0.25 s
+    env *= 0.99985;
+    seed = seed * 1664525u + 1013904223u;
+    const double noise = (static_cast<double>(seed >> 8) / 16777216.0) - 0.5;
+    const double tone = std::sin(2.0 * 3.141592653589793 * (82.4 * (1 + (i / 48000) % 5)) * i / kRate);
+    di[static_cast<size_t>(i)] = static_cast<float>(0.15 * env * (tone + 0.3 * noise));
+  }
+  std::vector<float> dist(di.size());
+  for (size_t i = 0; i < di.size(); ++i) dist[i] = std::tanh(40.0f * di[i]);
+  // Dense pseudo-random decaying IR, 30 ms long.
+  std::vector<float> ir(1440);
+  for (size_t k = 0; k < ir.size(); ++k) {
+    seed = seed * 1664525u + 1013904223u;
+    ir[k] = static_cast<float>(((seed >> 8) / 16777216.0 - 0.5) * std::exp(-double(k) / 300.0));
+  }
+  std::vector<float> wet(di.size(), 0.0f);
+  for (size_t i = 0; i < wet.size(); ++i) {
+    double acc = 0.0;
+    for (size_t k = 0; k < ir.size() && k <= i; ++k) acc += ir[k] * dist[i - k];
+    wet[i] = static_cast<float>(0.1 * acc);
+  }
+  const auto a = AnalyzeCapturePair(di.data(), n, wet.data(), n, kRate);
+  OPENAXE_EXPECT(a.valid);
+  OPENAXE_EXPECT(a.peak_correlation < 0.9f);
+  OPENAXE_EXPECT(a.reference_detected == 0);
+  OPENAXE_EXPECT(a.clock_drift_samples == 0);
+  OPENAXE_EXPECT(a.drift_span_samples == 0);
+}
+
 }  // namespace
 
 int main() {
+  TestNoDriftClaimOnLowCorrelationSong();
   TestDelayRecoveryAndPolarity();
   TestClockDriftDetection();
+  TestNoFalseDriftThroughFilteringAmp();
+  TestEndBurstsSurviveLongLatency();
   TestDiagnosticsAndEsr();
   TestProbeTone();
   TestCAbi();

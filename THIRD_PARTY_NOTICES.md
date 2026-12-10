@@ -85,6 +85,12 @@ under its own license: the **Bravura** music font (SIL OFL 1.1,
 General MIDI SoundFont used to synthesize tab playback (Apache-2.0,
 [`licenses/Sonivox-SoundFont.txt`](./licenses/Sonivox-SoundFont.txt)).
 
+The capture trainer ships NAM's standardized loudness input,
+`apps/web/public/nam-trainer/loudness_input.wav`, taken unmodified from
+[neural-amp-modeler](https://github.com/sdatkinson/neural-amp-modeler) v0.13.0
+(MIT, [`licenses/NeuralAmpModeler-trainer.txt`](./licenses/NeuralAmpModeler-trainer.txt)),
+so a trained capture's `loudness`/`gain` metadata is computed as NAM computes it.
+
 > **`p5@2.3.2` is LGPL-2.1, and is conveyed here under GPL-3.0 via LGPL-2.1 §3.**
 > It is a direct, genuinely imported production dependency, so it ships in every
 > binary. It carries no "or any later version" grant — but §3 lets any LGPL-2.1
