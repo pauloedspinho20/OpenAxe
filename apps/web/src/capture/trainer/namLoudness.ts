@@ -7,7 +7,7 @@
  * as any other NAM model; the K-weighted loudness of the recording does not.
  */
 
-import { forwardWaveNetCpu } from './cpuTrainer'
+import { forwardWaveNetCpu, type TrainResult } from './cpuTrainer'
 import { computeReceptiveField, type WaveNetConfig } from './wavenetConfig'
 
 export const NAM_LOUDNESS_INPUT_URL = '/nam-trainer/loudness_input.wav'
@@ -49,6 +49,20 @@ export function computeNamLoudnessMetadata(
   const sum = levels.reduce((a, b) => a + b, 0)
   const gain = Math.min(1, Math.max(0, (sum - minGain) / (maxGain - minGain)))
   return { loudness, gain }
+}
+
+/** Sets `namLoudness` on a training result and each of its companions. */
+export function addNamLoudness(
+  result: TrainResult,
+  config: WaveNetConfig,
+  companions: WaveNetConfig[],
+  standardInput: Float32Array,
+): void {
+  result.namLoudness = computeNamLoudnessMetadata(config, result.weights, standardInput)
+  result.companions?.forEach((c, i) => {
+    const cfg = companions[i]
+    if (cfg) c.namLoudness = computeNamLoudnessMetadata(cfg, c.weights, standardInput)
+  })
 }
 
 let cachedInput: Promise<Float32Array | null> | null = null

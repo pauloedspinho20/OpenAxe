@@ -1,5 +1,10 @@
+import type { NamLoudnessMetadata } from './namLoudness'
 import {
+  LEAKY_RELU_SLOPE,
   computeWaveNetWeightLayout,
+  headKernelSize,
+  layerKernelSize,
+  needsV07Schema,
   type WaveNetConfig,
   type WaveNetLayerArrayConfig,
 } from './wavenetConfig'
@@ -27,16 +32,116 @@ export interface NamCaptureMetadata {
 
 export interface NamDocument {
   version: string
-  architecture: 'WaveNet'
+  architecture: 'WaveNet' | 'SlimmableContainer'
   sample_rate: number
   metadata: Record<string, unknown>
-  config: WaveNetConfig
+  config: unknown
   weights: number[]
 }
 
+function namDate(now: Date) {
+  return {
+    year: now.getUTCFullYear(),
+    month: now.getUTCMonth() + 1,
+    day: now.getUTCDate(),
+    hour: now.getUTCHours(),
+    minute: now.getUTCMinutes(),
+    second: now.getUTCSeconds(),
+  }
+}
+
+const INACTIVE_FILM = { active: false, shift: true, groups: 1 }
+const FILM_KEYS = [
+  'conv_pre_film',
+  'conv_post_film',
+  'input_mixin_pre_film',
+  'input_mixin_post_film',
+  'activation_pre_film',
+  'activation_post_film',
+  'layer1x1_post_film',
+  'head1x1_post_film',
+] as const
+
 /**
- * Serializes trained WaveNet weights into a `.nam` v0.5.4 JSON string
- * accepted by `NeuralAmpModelerCore` (`openaxe_load_nam_model_json`) and Tone3000.
+ * One layer array in the v0.7 schema (neural-amp-modeler 0.13 /
+ * NeuralAmpModelerCore 0.6+), written key for key the way NAM exports A2, so
+ * NAM Core's A2 fast path (`is_a2_shape`) recognises our A2 models too.
+ */
+function layerArrayToV07(arr: WaveNetLayerArrayConfig): Record<string, unknown> {
+  const n = arr.dilations.length
+  const activation =
+    arr.activation === 'LeakyReLU'
+      ? { type: 'LeakyReLU', negative_slope: LEAKY_RELU_SLOPE }
+      : { type: 'Tanh' }
+  const out: Record<string, unknown> = {
+    input_size: arr.input_size,
+    condition_size: arr.condition_size,
+    head: { out_channels: arr.head_size, kernel_size: headKernelSize(arr), bias: arr.head_bias },
+    channels: arr.channels,
+    kernel_sizes: arr.dilations.map((_, l) => layerKernelSize(arr, l)),
+    dilations: [...arr.dilations],
+    activation: Array.from({ length: n }, () => ({ ...activation })),
+    bottleneck: arr.channels,
+    head1x1: { active: false, out_channels: arr.head_size, groups: 1 },
+    layer1x1: { active: true, groups: 1 },
+    groups_input: 1,
+    groups_input_mixin: 1,
+  }
+  for (const k of FILM_KEYS) out[k] = { ...INACTIVE_FILM }
+  out.gating_mode = Array.from({ length: n }, () => 'none')
+  out.secondary_activation = Array.from({ length: n }, () => null)
+  out.slimmable = null
+  return out
+}
+
+/** The `config` object of a WaveNet `.nam`: v0.5.4 for A1, v0.7 for A2-style networks. */
+function waveNetConfigJson(config: WaveNetConfig): { version: string; config: unknown } {
+  if (!needsV07Schema(config)) {
+    return {
+      version: '0.5.4',
+      config: {
+        layers: config.layers.map((arr) => ({
+          input_size: arr.input_size,
+          condition_size: arr.condition_size,
+          head_size: arr.head_size,
+          channels: arr.channels,
+          kernel_size: arr.kernel_size,
+          dilations: [...arr.dilations],
+          activation: arr.activation,
+          gated: arr.gated,
+          head_bias: arr.head_bias,
+        })),
+        head: null,
+        head_scale: config.head_scale,
+      },
+    }
+  }
+  return {
+    version: '0.7.0',
+    config: {
+      layers: config.layers.map(layerArrayToV07),
+      head: null,
+      head_scale: config.head_scale,
+    },
+  }
+}
+
+function weightsArray(config: WaveNetConfig, flatWeights: Float32Array): number[] {
+  const layout = computeWaveNetWeightLayout(config)
+  if (flatWeights.length !== layout.totalParams) {
+    throw new Error(
+      `Weight length mismatch: expected ${layout.totalParams}, got ${flatWeights.length}`,
+    )
+  }
+  const weights = Array.from(flatWeights)
+  weights[layout.headScaleOffset] = config.head_scale
+  return weights
+}
+
+/**
+ * Serializes trained WaveNet weights into a `.nam` JSON string accepted by
+ * `NeuralAmpModelerCore` (`openaxe_load_nam_model_json`) and Tone3000:
+ * version 0.5.4 for A1 networks, 0.7.0 for A2-style ones.
  */
 export function serializeWaveNetToNamJson(
   config: WaveNetConfig,
@@ -44,14 +149,77 @@ export function serializeWaveNetToNamJson(
   sampleRate: number,
   metadata: NamCaptureMetadata,
 ): string {
-  const layout = computeWaveNetWeightLayout(config)
-  if (flatWeights.length !== layout.totalParams) {
-    throw new Error(
-      `Weight length mismatch: expected ${layout.totalParams}, got ${flatWeights.length}`,
-    )
+  const weights = weightsArray(config, flatWeights)
+  const { version, config: configJson } = waveNetConfigJson(config)
+  const doc: NamDocument = {
+    version,
+    architecture: 'WaveNet',
+    sample_rate: Math.round(sampleRate),
+    metadata: buildMetadata(metadata, new Date()),
+    config: configJson,
+    weights,
   }
+  return JSON.stringify(doc)
+}
 
+export interface ContainerSubmodel {
+  config: WaveNetConfig
+  weights: Float32Array
+  /** This size plays while the player's slim-size setting is below `maxValue`. */
+  maxValue: number
+  /** NAM loudness/gain of this submodel; omitted when unknown. */
+  loudness?: NamLoudnessMetadata | null
+}
+
+/**
+ * Serializes several trained sizes as one NAM `SlimmableContainer` (v0.7),
+ * laid out like neural-amp-modeler 0.13 / Tone3000's A2 exports: submodels in
+ * ascending `max_value`, the last covering 1.0, each a complete WaveNet `.nam`
+ * with its own loudness/gain; the container's metadata describes the largest.
+ */
+export function serializeContainerToNamJson(
+  submodels: ContainerSubmodel[],
+  sampleRate: number,
+  metadata: NamCaptureMetadata,
+): string {
+  if (submodels.length === 0) throw new Error('A container needs at least one submodel')
+  const sorted = [...submodels].sort((a, b) => a.maxValue - b.maxValue)
+  if (sorted[sorted.length - 1]!.maxValue < 1) {
+    throw new Error('The last submodel of a container must cover max_value 1')
+  }
   const now = new Date()
+  const sr = Math.round(sampleRate)
+  const entries = sorted.map((sm) => {
+    const { version, config } = waveNetConfigJson(sm.config)
+    const subMeta: Record<string, unknown> = { date: namDate(now) }
+    if (sm.loudness) {
+      subMeta.loudness = sm.loudness.loudness
+      if (sm.loudness.gain != null) subMeta.gain = sm.loudness.gain
+    }
+    return {
+      max_value: sm.maxValue,
+      model: {
+        version,
+        metadata: subMeta,
+        architecture: 'WaveNet',
+        config,
+        weights: weightsArray(sm.config, sm.weights),
+        sample_rate: sr,
+      },
+    }
+  })
+  const doc: NamDocument = {
+    version: '0.7.0',
+    architecture: 'SlimmableContainer',
+    sample_rate: sr,
+    metadata: buildMetadata(metadata, now),
+    config: { submodels: entries },
+    weights: [],
+  }
+  return JSON.stringify(doc)
+}
+
+function buildMetadata(metadata: NamCaptureMetadata, now: Date): Record<string, unknown> {
   const metaObj: Record<string, unknown> = {
     name: metadata.name.trim() || 'OpenAxe Capture',
     modeled_by: metadata.modeledBy.trim() || 'OpenAxe User',
@@ -59,14 +227,7 @@ export function serializeWaveNetToNamJson(
     gear_make: metadata.gearMake.trim(),
     gear_model: metadata.gearModel.trim(),
     tone_type: metadata.toneType,
-    date: {
-      year: now.getUTCFullYear(),
-      month: now.getUTCMonth() + 1,
-      day: now.getUTCDate(),
-      hour: now.getUTCHours(),
-      minute: now.getUTCMinutes(),
-      second: now.getUTCSeconds(),
-    },
+    date: namDate(now),
     loudness: Number.isFinite(metadata.loudnessDb) ? metadata.loudnessDb : -18.0,
     validation_esr: metadata.validationEsr,
   }
@@ -79,27 +240,7 @@ export function serializeWaveNetToNamJson(
   if (metadata.outputLevelDbu != null && Number.isFinite(metadata.outputLevelDbu)) {
     metaObj.output_level_dbu = metadata.outputLevelDbu
   }
-
-  const weights = new Array<number>(flatWeights.length)
-  for (let i = 0; i < flatWeights.length; i++) {
-    weights[i] = flatWeights[i]!
-  }
-  weights[layout.headScaleOffset] = config.head_scale
-
-  const doc: NamDocument = {
-    version: '0.5.4',
-    architecture: 'WaveNet',
-    sample_rate: Math.round(sampleRate),
-    metadata: metaObj,
-    config: {
-      layers: config.layers.map((arr) => ({ ...arr, dilations: [...arr.dilations] })),
-      head: null,
-      head_scale: config.head_scale,
-    },
-    weights,
-  }
-
-  return JSON.stringify(doc)
+  return metaObj
 }
 
 export function deserializeNamWeights(json: string): {
@@ -107,7 +248,16 @@ export function deserializeNamWeights(json: string): {
   flatWeights: Float32Array
   sampleRate: number
 } {
-  const parsed = JSON.parse(json) as Partial<NamDocument>
+  let parsed = JSON.parse(json) as Partial<NamDocument>
+  // A slimmable container: score its largest (last) submodel.
+  if (parsed.architecture === 'SlimmableContainer') {
+    const subs = (parsed.config as { submodels?: { model?: Partial<NamDocument> }[] } | undefined)
+      ?.submodels
+    const last = subs?.[subs.length - 1]?.model
+    if (!last) throw new Error('SlimmableContainer has no submodels')
+    const sampleRate = last.sample_rate ?? parsed.sample_rate
+    parsed = { ...last, ...(sampleRate !== undefined ? { sample_rate: sampleRate } : {}) }
+  }
   if (parsed.architecture !== 'WaveNet' || !parsed.config || !Array.isArray(parsed.weights)) {
     throw new Error('Not a valid WaveNet .nam file')
   }
@@ -156,17 +306,31 @@ export function normalizeWaveNetConfig(raw: Record<string, unknown>): WaveNetCon
     const head = l.head as
       { out_channels?: number; kernel_size?: number; bias?: boolean } | undefined
     if (!head || typeof head.out_channels !== 'number') throw unsupported('a missing head')
-    if ((head.kernel_size ?? 1) !== 1) throw unsupported('a head kernel larger than 1')
+    if (
+      (head as { head_dilation?: number }).head_dilation != null &&
+      (head as { head_dilation?: number }).head_dilation !== 1
+    ) {
+      throw unsupported('a dilated head')
+    }
 
     const kernels = Array.isArray(l.kernel_sizes)
       ? (l.kernel_sizes as number[])
-      : [l.kernel_size as number]
-    if (kernels.some((k) => k !== kernels[0])) throw unsupported('mixed kernel sizes')
-    const acts = (Array.isArray(l.activation) ? l.activation : [l.activation]).map((a) =>
-      typeof a === 'string' ? a : (a as { type?: string } | null)?.type,
+      : dilations.map(() => l.kernel_size as number)
+    const actList = Array.isArray(l.activation) ? l.activation : [l.activation]
+    const acts = actList.map((a) =>
+      typeof a === 'string'
+        ? { type: a, slope: LEAKY_RELU_SLOPE }
+        : {
+            type: (a as { type?: string } | null)?.type,
+            slope: (a as { negative_slope?: number } | null)?.negative_slope ?? LEAKY_RELU_SLOPE,
+          },
     )
-    if (acts.some((a) => a !== 'Tanh'))
-      throw unsupported(`activation ${acts.find((a) => a !== 'Tanh')}`)
+    const kind = acts[0]?.type
+    if (kind !== 'Tanh' && kind !== 'LeakyReLU') throw unsupported(`activation ${kind}`)
+    if (acts.some((a) => a.type !== kind)) throw unsupported('mixed activations')
+    if (kind === 'LeakyReLU' && acts.some((a) => Math.abs(a.slope - LEAKY_RELU_SLOPE) > 1e-6)) {
+      throw unsupported(`a LeakyReLU slope other than ${LEAKY_RELU_SLOPE}`)
+    }
     const gating = Array.isArray(l.gating_mode) ? (l.gating_mode as unknown[]) : []
     if (gating.some((g) => g !== 'none' && g != null) || l.gated === true)
       throw unsupported('gating')
@@ -189,16 +353,20 @@ export function normalizeWaveNetConfig(raw: Record<string, unknown>): WaveNetCon
     }
     if (l.slimmable != null) throw unsupported('a slimmable layer')
 
+    const mixedKernels = kernels.some((k) => k !== kernels[0])
+    const headK = head.kernel_size ?? 1
     return {
       input_size: l.input_size as number,
       condition_size: l.condition_size as number,
       head_size: head.out_channels,
       channels,
       kernel_size: kernels[0]!,
+      ...(mixedKernels ? { kernel_sizes: [...kernels] } : {}),
       dilations: [...dilations],
-      activation: 'Tanh',
+      activation: kind,
       gated: false,
       head_bias: head.bias ?? true,
+      ...(headK !== 1 ? { head_kernel_size: headK } : {}),
     }
   })
   return { layers: out, head: null, head_scale: (raw.head_scale as number) ?? 1 }

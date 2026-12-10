@@ -139,8 +139,10 @@ Code: `apps/web/src/capture/` and the alignment in
    interface (a probe checks the loop and levels first; desktop and web).
 2. **Alignment:** latency, polarity, clock drift (corrected by resampling),
    clipping and SNR, measured by the C++ core.
-3. **Train:** NAM's Nano / Feather / Lite / Standard WaveNets on WebGPU or
-   the CPU in a Web Worker, or the local `nam-full` CLI on desktop.
+3. **Train:** NAM's A1 WaveNets (Nano / Feather / Lite / Standard) or A2
+   (Lite + Full as one slimmable file, or either alone) on WebGPU or the CPU
+   in a Web Worker, with NAM's MRSTFT spectral loss, Stop & Keep Best, and
+   resume after any epoch; or the local `nam-full` CLI on desktop (A1).
 4. **Audition & save:** A/B against the hardware, NAM-compatible metadata
    (loudness and gain computed as NAM does), then load into the rig, save to
    the library or download the `.nam`.

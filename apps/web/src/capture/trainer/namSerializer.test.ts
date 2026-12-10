@@ -79,11 +79,32 @@ describe('normalizeWaveNetConfig', () => {
       'activation ReLU',
       (l: Record<string, unknown>) => (l.activation = Array(7).fill({ type: 'ReLU' })),
     ],
-    ['mixed kernel sizes', (l: Record<string, unknown>) => ((l.kernel_sizes as number[])[3] = 5)],
+    [
+      'mixed activations',
+      (l: Record<string, unknown>) =>
+        (l.activation = [{ type: 'LeakyReLU', negative_slope: 0.01 }, ...Array(6).fill('Tanh')]),
+    ],
+    [
+      'a LeakyReLU slope other than',
+      (l: Record<string, unknown>) =>
+        (l.activation = Array(7).fill({ type: 'LeakyReLU', negative_slope: 0.2 })),
+    ],
   ])('rejects %s by name', (what, mutate) => {
     const cfg = v07Feather()
     mutate(cfg.layers[0] as unknown as Record<string, unknown>)
     expect(() => normalizeWaveNetConfig(cfg)).toThrow(what)
+  })
+
+  it('reads mixed kernel sizes, LeakyReLU and a multi-tap head (A2 features)', () => {
+    const cfg = v07Feather()
+    const l = cfg.layers[0] as unknown as Record<string, unknown>
+    ;(l.kernel_sizes as number[])[3] = 5
+    l.activation = Array(7).fill({ type: 'LeakyReLU', negative_slope: 0.01 })
+    l.head = { out_channels: 4, kernel_size: 16, bias: false }
+    const out = normalizeWaveNetConfig(cfg).layers[0]!
+    expect(out.kernel_sizes?.[3]).toBe(5)
+    expect(out.activation).toBe('LeakyReLU')
+    expect(out.head_kernel_size).toBe(16)
   })
 
   it('deserializes a v0.7 document', () => {

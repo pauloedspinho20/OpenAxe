@@ -3,7 +3,12 @@ import { create } from 'zustand'
 import { autoDelaySamples, type CaptureAnalysisResult } from './captureWasm'
 import type { TrainProgress } from './trainer/cpuTrainer'
 import type { NamLoudnessMetadata } from './trainer/namLoudness'
-import { serializeWaveNetToNamJson, type NamCaptureMetadata } from './trainer/namSerializer'
+import {
+  serializeContainerToNamJson,
+  serializeWaveNetToNamJson,
+  type ContainerSubmodel,
+  type NamCaptureMetadata,
+} from './trainer/namSerializer'
 import type { WaveNetConfig, WaveNetPresetId } from './trainer/wavenetConfig'
 
 export interface LoadedCaptureWav {
@@ -20,6 +25,8 @@ export interface CaptureHistoryPoint {
   epoch: number
   trainEsr: number
   valEsr: number
+  /** Validation ESR of each companion network (e.g. A2-Lite), when training several. */
+  companionValEsr?: number[]
 }
 
 export interface CaptureState {
@@ -35,6 +42,8 @@ export interface CaptureState {
   preset: WaveNetPresetId
   epochs: number
   learningRate: number
+  /** Add NAM's multi-resolution STFT term (mrstft_weight 0.0005) to the loss. */
+  spectralLoss: boolean
   backend: 'auto' | 'webgpu' | 'cpu' | 'cli'
   webGpuSupported: boolean | null
 
@@ -45,6 +54,11 @@ export interface CaptureState {
 
   trainedWeights: Float32Array | null
   trainedConfig: WaveNetConfig | null
+  /**
+   * Every size of a slimmable (A2) run, primary included; the `.nam` is then a
+   * SlimmableContainer. Null for a single network.
+   */
+  trainedSubmodels: ContainerSubmodel[] | null
   trainedSampleRate: number
   validationInput: Float32Array | null
   validationTarget: Float32Array | null
@@ -66,10 +80,12 @@ export interface CaptureState {
   setPreset: (preset: WaveNetPresetId) => void
   setEpochs: (epochs: number) => void
   setLearningRate: (lr: number) => void
+  setSpectralLoss: (on: boolean) => void
   setBackend: (backend: 'auto' | 'webgpu' | 'cpu' | 'cli') => void
   setWebGpuSupported: (supported: boolean) => void
 
-  beginTraining: () => void
+  /** Starts a run; a resumed one passes the chart history it continues. */
+  beginTraining: (history?: CaptureHistoryPoint[]) => void
   pushProgress: (progress: TrainProgress) => void
   completeTraining: (payload: {
     weights: Float32Array
@@ -82,6 +98,8 @@ export interface CaptureState {
     validationOverlapsTraining?: boolean
     /** NAM-style loudness/gain of the trained model; replaces the recording's loudness. */
     namLoudness?: NamLoudnessMetadata | null
+    /** All sizes (primary included) to export as one SlimmableContainer. */
+    submodels?: ContainerSubmodel[] | null
   }) => void
   completeCliTraining: (payload: {
     namJson: string
@@ -113,6 +131,18 @@ const DEFAULT_METADATA: NamCaptureMetadata = {
   validationEsr: 0,
 }
 
+function buildNamJson(
+  config: WaveNetConfig,
+  weights: Float32Array,
+  submodels: ContainerSubmodel[] | null,
+  sampleRate: number,
+  metadata: NamCaptureMetadata,
+): string {
+  return submodels && submodels.length > 0
+    ? serializeContainerToNamJson(submodels, sampleRate, metadata)
+    : serializeWaveNetToNamJson(config, weights, sampleRate, metadata)
+}
+
 export const useCaptureStore = create<CaptureState>((set, get) => ({
   inputWav: null,
   outputWav: null,
@@ -125,6 +155,7 @@ export const useCaptureStore = create<CaptureState>((set, get) => ({
   preset: 'feather',
   epochs: 80,
   learningRate: 0.004,
+  spectralLoss: true,
   backend: 'auto',
   webGpuSupported: null,
 
@@ -135,6 +166,7 @@ export const useCaptureStore = create<CaptureState>((set, get) => ({
 
   trainedWeights: null,
   trainedConfig: null,
+  trainedSubmodels: null,
   trainedSampleRate: 48000,
   validationInput: null,
   validationTarget: null,
@@ -179,14 +211,15 @@ export const useCaptureStore = create<CaptureState>((set, get) => ({
   setPreset: (preset) => set({ preset }),
   setEpochs: (epochs) => set({ epochs }),
   setLearningRate: (learningRate) => set({ learningRate }),
+  setSpectralLoss: (spectralLoss) => set({ spectralLoss }),
   setBackend: (backend) => set({ backend }),
   setWebGpuSupported: (webGpuSupported) => set({ webGpuSupported }),
 
-  beginTraining: () =>
+  beginTraining: (history = []) =>
     set({
       trainingStatus: 'training',
       progress: null,
-      history: [],
+      history: [...history],
       trainingError: null,
       validationOverlapsTraining: false,
       namJson: null,
@@ -198,7 +231,14 @@ export const useCaptureStore = create<CaptureState>((set, get) => ({
       progress,
       history: [
         ...s.history,
-        { epoch: progress.epoch, trainEsr: progress.trainEsr, valEsr: progress.valEsr },
+        {
+          epoch: progress.epoch,
+          trainEsr: progress.trainEsr,
+          valEsr: progress.valEsr,
+          ...(progress.companions
+            ? { companionValEsr: progress.companions.map((c) => c.valEsr) }
+            : {}),
+        },
       ],
     })),
 
@@ -212,6 +252,7 @@ export const useCaptureStore = create<CaptureState>((set, get) => ({
     validationPred,
     validationOverlapsTraining = false,
     namLoudness = null,
+    submodels = null,
   }) => {
     const nextMeta: NamCaptureMetadata = {
       ...get().metadata,
@@ -222,11 +263,12 @@ export const useCaptureStore = create<CaptureState>((set, get) => ({
         ? { loudnessDb: namLoudness.loudness, gain: namLoudness.gain }
         : { gain: null }),
     }
-    const namJson = serializeWaveNetToNamJson(config, weights, sampleRate, nextMeta)
+    const namJson = buildNamJson(config, weights, submodels, sampleRate, nextMeta)
     set({
       trainingStatus: 'done',
       trainedWeights: weights,
       trainedConfig: config,
+      trainedSubmodels: submodels,
       trainedSampleRate: sampleRate,
       validationInput,
       validationTarget,
@@ -257,6 +299,7 @@ export const useCaptureStore = create<CaptureState>((set, get) => ({
       trainingStatus: 'done',
       trainedWeights: weights ?? null,
       trainedConfig: config ?? null,
+      trainedSubmodels: null,
       trainedSampleRate: sampleRate,
       validationInput: validationInput ?? null,
       validationTarget: validationTarget ?? null,
@@ -279,9 +322,10 @@ export const useCaptureStore = create<CaptureState>((set, get) => ({
       const metadata = { ...s.metadata, ...patch }
       let namJson = s.namJson
       if (s.trainedWeights && s.trainedConfig) {
-        namJson = serializeWaveNetToNamJson(
+        namJson = buildNamJson(
           s.trainedConfig,
           s.trainedWeights,
+          s.trainedSubmodels,
           s.trainedSampleRate,
           metadata,
         )
@@ -306,6 +350,7 @@ export const useCaptureStore = create<CaptureState>((set, get) => ({
       trainingError: null,
       trainedWeights: null,
       trainedConfig: null,
+      trainedSubmodels: null,
       validationInput: null,
       validationTarget: null,
       validationPred: null,
