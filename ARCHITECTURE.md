@@ -49,6 +49,16 @@ speed, transposition and an A-B loop (Signalsmith Stretch). It has no routing
 path into the rig: shells render it right after `openaxe_process` into the same
 output buffers, so it reaches the user's device and survives staged rig
 switches. Decoding stays in the UI (`decodeAudioData`), which every webview has.
+A third handle, `OpenAxeMidiSynth` (`midi_synth.h`, TinySoundFont), plays a
+tab's score from a SoundFont with per-track mute/solo/volume/pan, metronome
+and count-in, rendered the same way.
+
+The rest of the surface: Send/Return relays (`openaxe_set_relay_*`, bus
+links, interface channels, mute, delay compensation and a round-trip ping,
+issue #566), and capture (`openaxe_capture_*`): the reference and probe
+signals, dry/wet alignment (latency, polarity, clock drift, clipping, SNR)
+and ESR, used by the CAPTURE view on every shell (see
+[docs/capture-training.md](./docs/capture-training.md)).
 
 ### What a front end is still allowed to own
 
@@ -62,35 +72,40 @@ switches. Decoding stays in the UI (`decodeAudioData`), which every webview has.
 - Rendering, layout, interaction, theming — `packages/ui` and the design
   tokens.
 - Network services with no audio meaning (the Tone3000 model library client).
+- Training `.nam` models: the CAPTURE view's WaveNet trainer runs on WebGPU
+  or a CPU worker in the UI (or the local NAM CLI on desktop). Training is
+  offline work on recorded files, not part of the rig; the analysis it
+  depends on is core's.
 - Visualisation: the VISUALS view's scenes and the audio features that drive
   them read analyser taps on the UI thread and never touch the signal path,
   so they stay in the front end.
 
 ## Per-target status
 
-| Concern                      | Web                                                                             | Desktop                                                                                        | VST3/CLAP/AU                                       | Owner it should have                                         |
-| ---------------------------- | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------- | ------------------------------------------------------------ |
-| DSP effects                  | core via the rig worklet                                                        | core, in-process                                                                               | core, in-process                                   | core ✅                                                      |
-| Amp (NAM inference)          | core's `NamAmp` via the rig worklet                                             | core's `NamAmp`                                                                                | core's `NamAmp`                                    | core ✅                                                      |
-| Amp tone stack               | core (`tone_stack.cpp`) via the rig worklet                                     | core                                                                                           | core                                               | core ✅                                                      |
-| Signal graph + routing rules | core `graph_rig` (single rig worklet)                                           | core `graph_rig`                                                                               | core `graph_rig`                                   | core ✅                                                      |
-| Reverb control mapping       | core (`set_reverb_control`)                                                     | core                                                                                           | core                                               | core ✅                                                      |
-| Block I/O trims              | core trims via the rig worklet                                                  | core trims                                                                                     | core trims                                         | core ✅                                                      |
-| Bypass / master bus          | core via the rig worklet                                                        | core                                                                                           | core                                               | core ✅                                                      |
-| Cab / IR convolution         | core (`convolver.cpp`) via the rig worklet                                      | core, IR decoded by `wav.cpp`                                                                  | core, via `loadIrWav`                              | core ✅                                                      |
-| Tuner pitch detection        | core via WASM, TS fallback kept for tests                                       | core (`openaxe_detect_pitch`)                                                                  | core, fed by the monitor tap                       | core ✅                                                      |
-| Metering                     | core peak (`get_meter`) via the rig worklet                                     | core peak + a synthesized waveform                                                             | core peak + `MonitorTap` (seqlock ring)            | core ✅                                                      |
-| Param ranges                 | hand-written in `paramSchema.ts`, guarded by a test                             | core table                                                                                     | core table + generated automation map              | **generated from core** ⚠️                                   |
-| Input channel routing        | Web Audio splitter/merger                                                       | not offered (device layer)                                                                     | host bus → `input_routing.cpp`, in the state chunk | front end ✅                                                 |
-| Host automation              | n/a                                                                             | n/a                                                                                            | generated slot map, params reported to host        | core ✅                                                      |
-| MIDI mapping                 | TS Web MIDI → core mapping model                                                | core mapping model                                                                             | host MIDI bus → core, sample-accurate              | core ✅                                                      |
-| Rig state (save/restore)     | browser store                                                                   | browser store                                                                                  | core state doc in the host chunk (authoritative)   | core ✅                                                      |
-| Presets / scenes / bank      | TS model + IndexedDB                                                            | TS model + shared on-disk store                                                                | TS model + the same shared store                   | **core model**, front-end storage ❌                         |
-| Library, prefs, asset cache  | IndexedDB + localStorage                                                        | shared on-disk store                                                                           | the same shared store                              | front end ✅                                                 |
-| Backing-track player         | core `BackingPlayer` rendered after the rig in the worklet                      | core, rendered after the graph in the miniaudio callback                                       | not offered (the DAW is the transport)             | core ✅                                                      |
-| Tab viewer/editor            | alphaTab (render/edit) → synthesized audio → core player                        | same UI in the webview, same core player                                                       | not offered                                        | front end (alphaTab) + core player ✅                        |
-| Audio-reactive visuals       | three.js WebGPU (WebGL2 fallback), features from analyser taps                  | same UI in the webview; 256-point output tap, recordings without audio                         | same UI in the webview                             | front end ✅ (rendering only)                                |
-| Capture & `.nam` training    | `openaxe_capture_*` WASM (align/ESR) + WebGPU/CPU WaveNet & AudioWorklet duplex | same UI + WASM/WebGPU + miniaudio duplex & optional local `nam` CLI bridge (`openAxe.capture`) | not offered                                        | core ✅ (DSP/alignment) + front end ✅ (WebGPU trainer / UI) |
+| Concern                      | Web                                                                                                                        | Desktop                                                                               | VST3/CLAP/AU                                       | Owner it should have                            |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | -------------------------------------------------- | ----------------------------------------------- |
+| DSP effects                  | core via the rig worklet                                                                                                   | core, in-process                                                                      | core, in-process                                   | core ✅                                         |
+| Amp (NAM inference)          | core's `NamAmp` via the rig worklet                                                                                        | core's `NamAmp`                                                                       | core's `NamAmp`                                    | core ✅                                         |
+| Amp tone stack               | core (`tone_stack.cpp`) via the rig worklet                                                                                | core                                                                                  | core                                               | core ✅                                         |
+| Signal graph + routing rules | core `graph_rig` (single rig worklet)                                                                                      | core `graph_rig`                                                                      | core `graph_rig`                                   | core ✅                                         |
+| Reverb control mapping       | core (`set_reverb_control`)                                                                                                | core                                                                                  | core                                               | core ✅                                         |
+| Block I/O trims              | core trims via the rig worklet                                                                                             | core trims                                                                            | core trims                                         | core ✅                                         |
+| Send/Return relays           | core relays; interface channels via the worklet's I/O                                                                      | core relays + miniaudio channels                                                      | core relays                                        | core ✅                                         |
+| Bypass / master bus          | core via the rig worklet                                                                                                   | core                                                                                  | core                                               | core ✅                                         |
+| Cab / IR convolution         | core (`convolver.cpp`) via the rig worklet                                                                                 | core, IR decoded by `wav.cpp`                                                         | core, via `loadIrWav`                              | core ✅                                         |
+| Tuner pitch detection        | core via WASM, TS fallback kept for tests                                                                                  | core (`openaxe_detect_pitch`)                                                         | core, fed by the monitor tap                       | core ✅                                         |
+| Metering                     | core peak (`get_meter`) via the rig worklet                                                                                | core peak + a synthesized waveform                                                    | core peak + `MonitorTap` (seqlock ring)            | core ✅                                         |
+| Param ranges                 | generated from core (`generatedParamRanges.ts`); step/format/labels hand-written                                           | core table                                                                            | core table + generated automation map              | core ✅                                         |
+| Input channel routing        | Web Audio splitter/merger                                                                                                  | device layer (`audio.cpp`), same mode strings                                         | host bus → `input_routing.cpp`, in the state chunk | front end ✅                                    |
+| Host automation              | n/a                                                                                                                        | n/a                                                                                   | generated slot map, params reported to host        | core ✅                                         |
+| MIDI mapping                 | TS Web MIDI → core mapping model                                                                                           | core mapping model                                                                    | host MIDI bus → core, sample-accurate              | core ✅                                         |
+| Rig state (save/restore)     | browser store                                                                                                              | browser store                                                                         | core state doc in the host chunk (authoritative)   | core ✅                                         |
+| Presets / scenes / bank      | TS model + IndexedDB                                                                                                       | TS model + shared on-disk store                                                       | TS model + the same shared store                   | **core model**, front-end storage ❌            |
+| Library, prefs, asset cache  | IndexedDB + localStorage                                                                                                   | shared on-disk store                                                                  | the same shared store                              | front end ✅                                    |
+| Backing-track player         | core `BackingPlayer` rendered after the rig in the worklet                                                                 | core, rendered after the graph in the miniaudio callback                              | not offered (the DAW is the transport)             | core ✅                                         |
+| Tab viewer/editor            | alphaTab (render/edit) → core `MidiSynth` (SoundFont) in the worklet                                                       | same UI in the webview, core `MidiSynth` in the miniaudio callback                    | not offered                                        | front end (alphaTab) + core synth ✅            |
+| Audio-reactive visuals       | three.js WebGPU (WebGL2 fallback), features from analyser taps                                                             | same UI in the webview; 256-point output tap, recordings without audio                | same UI in the webview                             | front end ✅ (rendering only)                   |
+| Capture & `.nam` training    | core `openaxe_capture_*` via WASM (reference, align, drift, ESR) + WebGPU/CPU WaveNet trainer + AudioWorklet duplex re-amp | same UI, core called natively; miniaudio duplex re-amp; optional local `nam-full` CLI | Import WAV Pair only (the DAW does the recording)  | core ✅ (analysis) + front end ✅ (trainer, UI) |
 
 ✅ done · ⚠️ core owns it, a front end still duplicates part · ❌ not in core yet
 
@@ -107,7 +122,8 @@ Each step is useful on its own and unblocks the plugin target.
    rig worklet (`wasm-core/openAxeRigWorklet.js`) that owns one `openaxe_core`
    module and one `openaxe_graph` for the whole rig, replacing the per-effect
    worklets and the TS Web Audio node graph. The trims, bypass, master bus,
-   mixer per-input level/pan, splitter per-output level, routing validation and
+   mixer per-input level/pan, splitter per-output level (the splitter has since
+   been removed: any block's output can feed several blocks), routing validation and
    metering all collapsed into the engine in one move - `GraphRig.ts` is now a
    thin driver (mirroring `NativeGraphRig`), `graphValidation.ts` is a UI
    pre-check kept in lock-step with `graph_validation.cpp` by mirrored tests, and
@@ -131,9 +147,11 @@ Each step is useful on its own and unblocks the plugin target.
    host chunk and what makes the core graph authoritative in a DAW. The
    preset bank, scene bank and their slot semantics are still the TS model in
    `apps/web/src/presets` and `apps/web/src/scenes`.
-6. **Generate the UI's param ranges** from `packages/core/param_schema.json`
-   instead of hand-maintaining them in `paramSchema.ts`
-   (`paramSchema.coreDrift.test.ts` guards the gap until then).
+6. ~~**Generate the UI's param ranges.**~~ Done (issue #72): every
+   symbol-mapped knob's min/max comes from `generatedParamRanges.ts`, which
+   `scripts/gen-param-schema.mjs` writes from `packages/core/param_schema.json`.
+   Step, default, formatting and grouping are presentation and stay in
+   `paramSchema.ts`; `paramSchema.coreDrift.test.ts` still guards the rest.
 7. ~~**MIDI mapping in core.**~~ Done (issue #124): the mapping model, learn
    and dedupe live in core, bindings ride the rig state document (so they
    survive a DAW session), and the plugin declares a MIDI input bus and
@@ -161,9 +179,9 @@ Rules that keep it that way:
   suspended. Each core function's comment states which side it belongs on.
 - **Don't resample if you can avoid it.** Desktop falls back to the device's
   preferred rate rather than forcing 48kHz through the OS resampler.
-- **Ask for real-time scheduling.** The desktop stream sets
-  `RTAUDIO_SCHEDULE_REALTIME` with an explicit high priority for the backends
-  that schedule their own callback thread.
+- **Ask for low latency.** The desktop stream requests miniaudio's
+  `ma_performance_profile_low_latency`; the callback runs on the backend's
+  own audio thread (CoreAudio's, WASAPI's, ALSA/Pulse's worker).
 
 ## Persistence
 
@@ -205,7 +223,8 @@ What lives where:
 | Presets, scene bank, preset bank, MIDI map | IndexedDB                               | shared store, one record per key      |
 | Tone3000 library metadata                  | IndexedDB                               | shared store                          |
 | Cached `.nam` / IR blobs                   | IndexedDB                               | shared store, fetched via `/__asset/` |
-| Media library (backing tracks, tabs)       | IndexedDB `media` + assets `media:<id>` | shared store (same keys)              |
+| Trained captures (CAPTURE → Save)          | IndexedDB asset cache                   | shared store                          |
+| Media library (tracks, tabs, theory)       | IndexedDB `media` + assets `media:<id>` | shared store (same keys)              |
 | Theme, onboarding, factory-setup flag, I/O | localStorage                            | localStorage, mirrored to the store   |
 | Tone3000 refresh token                     | localStorage                            | OS keychain (never the shared store)  |
 | The rig itself, in a plugin                | n/a                                     | core state doc in the host chunk      |
@@ -272,7 +291,8 @@ flowchart TB
     subgraph core["packages/core (the one engine)"]
         GR["graph_rig<br/>topology + routing rules"]
         ENG["engine<br/>live DSP + meters"]
-        DSP["dsp/*<br/>NamAmp · convolver · effects"]
+        DSP["dsp/*<br/>NamAmp · convolver · effects · capture_align"]
+        MEDIA["BackingPlayer · MidiSynth<br/>rendered after the rig"]
         VAL["graph_validation"]
     end
 
@@ -281,6 +301,7 @@ flowchart TB
     VST -- "in-process calls" --> ABI
     MOBILE --> ABI
     ABI --> GR --> ENG --> DSP
+    ABI --> MEDIA
     GR --> VAL
 ```
 
@@ -366,13 +387,17 @@ flowchart LR
 
 ```mermaid
 flowchart TB
-    DT["packages/ui/tokens/design-tokens.json<br/>(transcribed source of truth)"]
-    CSS["CSS custom properties<br/>(packages/ui/*.css, live runtime source)"]
-    UI["packages/ui components<br/>primitives: Knob · Fader · Led · Meter ·<br/>Toggle · HardwareButton · Panel"]
+    DT["packages/ui/tokens/design-tokens.json<br/>(source of truth)"]
+    GEN["packages/ui/scripts/generate-tokens.mjs<br/>(--check in CI, issue #131)"]
+    CSS["packages/ui/tokens/*.css<br/>CSS custom properties"]
+    CPP["packages/vst3/generated/tokens.h<br/>C++ colours + sizes"]
+    UI["packages/ui components<br/>primitives: Knob · Fader · Led · Meter · Toggle ·<br/>HardwareButton · ButtonGroup · Stepper · Panel"]
     SB[".storybook<br/>(component workbench)"]
-    FUT["future generators:<br/>C++ (VST3) · Kotlin (Android) · Swift (iOS)"]
+    FUT["future generators:<br/>Kotlin (Android) · Swift (iOS)"]
 
-    DT -- "transcription (generator =<br/>future work, issue #13/#21)" --> CSS
+    DT --> GEN
+    GEN --> CSS
+    GEN -- "--target=cpp" --> CPP
     CSS --> UI --> SB
     DT -.-> FUT
 ```
