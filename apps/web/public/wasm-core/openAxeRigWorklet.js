@@ -80,6 +80,9 @@ const REVERB_ALGORITHM = {
 }
 
 const BYTES_PER_FLOAT = 4
+// Audio-interface channels the hardware input/output carry (issue #566);
+// matches RigWorkletNode.HARDWARE_CHANNELS and the core's 16-channel cap.
+const HW_CHANNELS = 16
 
 // The single render-quantum scratch: one pair of stereo in/out buffers shared
 // across the whole graph, sized for FRAMES. The graph's internal stereo pair is
@@ -149,6 +152,18 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
       this.outPtrs = module._malloc(8)
       module.HEAPU32.set([this.inL, this.inR], this.inPtrs >> 2)
       module.HEAPU32.set([this.outL, this.outR], this.outPtrs >> 2)
+      // Audio-interface channels for hardware Send/Return relays (issue #566).
+      this.hwIn = []
+      this.hwOut = []
+      this.hwInPtrs = module._malloc(HW_CHANNELS * 4)
+      this.hwOutPtrs = module._malloc(HW_CHANNELS * 4)
+      for (let c = 0; c < HW_CHANNELS; c++) {
+        this.hwIn.push(module._malloc(FRAMES * BYTES_PER_FLOAT))
+        this.hwOut.push(module._malloc(FRAMES * BYTES_PER_FLOAT))
+      }
+      module.HEAPU32.set(this.hwIn, this.hwInPtrs >> 2)
+      module.HEAPU32.set(this.hwOut, this.hwOutPtrs >> 2)
+      this.hasProcessIo = typeof module._openaxe_process_io === 'function'
       this.silence = new Float32Array(FRAMES)
       // Backing-track player (issue #205): a separate core handle rendered
       // after the rig into the same output buffers. Optional so an older
@@ -405,6 +420,24 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
           let ok = false
           if (coreBlock !== null && coreBlock >= 0) {
             ok = module._openaxe_set_relay_link(ctx.graph, coreBlock, message.link | 0) === 1
+          }
+          if (reply) reply.ok = ok
+          break
+        }
+        case 'setRelayHardware': {
+          // A relay's audio-interface channel (issue #566): 0 = none, 1..16 a
+          // mono channel, 100 + N the pair N/N+1. process() hands the
+          // interface's channels to the core through openaxe_process_io.
+          const ctx = this.graphContext(message, reply)
+          if (!ctx) break
+          const coreBlock = this.toCoreBlock(message.block, ctx.blocks)
+          let ok = false
+          if (
+            coreBlock !== null &&
+            coreBlock >= 0 &&
+            typeof module._openaxe_set_relay_hardware === 'function'
+          ) {
+            ok = module._openaxe_set_relay_hardware(ctx.graph, coreBlock, message.code | 0) === 1
           }
           if (reply) reply.ok = ok
           break
@@ -1140,7 +1173,33 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
     const input = inputs[0] ?? []
     module.HEAPF32.set(input[0] ?? this.silence, this.inL >> 2)
     module.HEAPF32.set(input[1] ?? input[0] ?? this.silence, this.inR >> 2)
-    module._openaxe_process(this.graph, this.inPtrs, 2, this.outPtrs, 2, FRAMES)
+    // Hardware relays (issue #566): input/output 1 are the interface's raw
+    // channels. Disconnected, input 1 arrives with no channels and the core
+    // sees none; output 1 is overwritten every quantum either way.
+    const hwInput = inputs[1] ?? []
+    const hwOutput = outputs[1] ?? []
+    if (this.hasProcessIo) {
+      const hwInCh = Math.min(hwInput.length, HW_CHANNELS)
+      for (let c = 0; c < hwInCh; c++) module.HEAPF32.set(hwInput[c], this.hwIn[c] >> 2)
+      const hwOutCh = Math.min(hwOutput.length, HW_CHANNELS)
+      module._openaxe_process_io(
+        this.graph,
+        this.inPtrs,
+        2,
+        this.outPtrs,
+        2,
+        this.hwInPtrs,
+        hwInCh,
+        this.hwOutPtrs,
+        hwOutCh,
+        FRAMES,
+      )
+      for (let c = 0; c < hwOutCh; c++) {
+        hwOutput[c].set(module.HEAPF32.subarray(this.hwOut[c] >> 2, (this.hwOut[c] >> 2) + FRAMES))
+      }
+    } else {
+      module._openaxe_process(this.graph, this.inPtrs, 2, this.outPtrs, 2, FRAMES)
+    }
     if (this.player) {
       try {
         module._openaxe_player_render(this.player, this.outPtrs, 2, FRAMES)

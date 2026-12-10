@@ -66,6 +66,8 @@ export interface OpenAxeCoreState {
     params?: Record<string, number>
     /** Send/Return relays only (issue #566): a Send's bus, the bus a Return reads. */
     relayLink?: number
+    /** A relay's interface channel code, when it has one (issue #566). */
+    relayHardware?: number
   }[]
   edges: {
     id: string
@@ -219,6 +221,8 @@ export interface OpenAxeBridge {
   setDelayModel(args: { blockId: string; model: string; stage?: boolean }): Promise<OpenAxeOk>
   /** Send/Return relay link (issue #566): a Send's bus, or the bus a Return reads (0 = unlinked). */
   setRelayLink(args: { blockId: string; link: number; stage?: boolean }): Promise<OpenAxeOk>
+  /** Hardware I/O of a relay (issue #566): 0 = none, 1..16 mono channel, 100 + N pair N/N+1. */
+  setRelayHardware(args: { blockId: string; code: number; stage?: boolean }): Promise<OpenAxeOk>
 
   setBypass(args: { blockId: string; bypassed: boolean; stage?: boolean }): Promise<OpenAxeOk>
   /** Per-block Input/Output trim (1 = unity). Omitted keys are left alone.
@@ -471,6 +475,9 @@ class NativeBridge implements OpenAxeBridge {
   }
   setRelayLink(args: { blockId: string; link: number; stage?: boolean }) {
     return this.call<OpenAxeOk>('setRelayLink', args)
+  }
+  setRelayHardware(args: { blockId: string; code: number; stage?: boolean }) {
+    return this.call<OpenAxeOk>('setRelayHardware', args)
   }
   setBypass(args: { blockId: string; bypassed: boolean; stage?: boolean }) {
     return this.call<OpenAxeOk>('setBypass', args)

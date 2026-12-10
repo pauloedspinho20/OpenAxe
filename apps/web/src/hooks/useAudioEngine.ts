@@ -3,6 +3,7 @@ import { toast } from '@openaxe/ui'
 import { GraphRig } from '../engine/GraphRig'
 import { bindGraphRig } from '../engine/bindGraphRig'
 import { useGraphStore } from '../state/graphStore'
+import { usesRelayHardware } from '../engine/blocks/relays'
 import { useIOStore } from '../state/ioStore'
 import { liveInputGain } from '../audio/micFeedbackGuard'
 import { refreshAudioDevices } from './useAudioIO'
@@ -107,7 +108,14 @@ export function useWebAudioEngine() {
   const sourceRef = useRef<MediaStreamAudioSourceNode | null>(null)
   const channelRouterRef = useRef<AudioNode[]>([])
   const outputRouterRef = useRef<AudioNode[]>([])
-  const appliedOutputRouteRef = useRef<{ ctx: AudioContext; mode: OutputChannelMode } | null>(null)
+  const appliedOutputRouteRef = useRef<{
+    ctx: AudioContext
+    mode: OutputChannelMode
+    /** Whether hardware Send outputs (issue #566) are connected. */
+    hardware: boolean
+  } | null>(null)
+  // Mirrors whether a hardware Return is placed, for connectMic (issue #566).
+  const hardwareInRef = useRef(false)
   const analyserRef = useRef<AnalyserNode | null>(null)
   const trimRef = useRef<GainNode | null>(null)
   const tunerAnalyserRef = useRef<AnalyserNode | null>(null)
@@ -160,7 +168,9 @@ export function useWebAudioEngine() {
         if (contextRef.current === ctx && analyserRef.current) {
           const mode = useIOStore.getState().outputChannel
           applyWebOutputRouting(ctx, analyserRef.current, mode, outputRouterRef)
-          appliedOutputRouteRef.current = { ctx, mode }
+          const hardware = appliedOutputRouteRef.current?.hardware ?? false
+          if (rigRef.current) applyHardwareOutputRouting(ctx, rigRef.current, hardware)
+          appliedOutputRouteRef.current = { ctx, mode, hardware }
           const st = useIOStore.getState()
           const fixed = clampChannelMode<OutputChannelMode>(
             st.outputChannel,
@@ -180,19 +190,35 @@ export function useWebAudioEngine() {
       })
   }, [outputDeviceId, state.status])
 
+  // Hardware Send/Return relays (issue #566): the interface's raw channels
+  // reach the rig only while one is on the grid, so a plain rig never touches
+  // the destination's channel layout (see the WebKitGTK note on
+  // applyWebOutputRouting).
+  const hardwareIn = useGraphStore((s) => usesRelayHardware(s.blocks, 'in'))
+  const hardwareOut = useGraphStore((s) => usesRelayHardware(s.blocks, 'out'))
+  hardwareInRef.current = hardwareIn
+
   useEffect(() => {
     const ctx = contextRef.current
     const analyser = analyserRef.current
     if (state.status !== 'ready' || !ctx || !analyser) return
+    const applied = appliedOutputRouteRef.current
     if (
-      appliedOutputRouteRef.current?.ctx === ctx &&
-      appliedOutputRouteRef.current?.mode === outputChannel
+      applied?.ctx === ctx &&
+      applied.mode === outputChannel &&
+      applied.hardware === hardwareOut
     ) {
       return
     }
     applyWebOutputRouting(ctx, analyser, outputChannel, outputRouterRef)
-    appliedOutputRouteRef.current = { ctx, mode: outputChannel }
-  }, [outputChannel, state.status])
+    if (rigRef.current) applyHardwareOutputRouting(ctx, rigRef.current, hardwareOut)
+    appliedOutputRouteRef.current = { ctx, mode: outputChannel, hardware: hardwareOut }
+  }, [outputChannel, hardwareOut, state.status])
+
+  useEffect(() => {
+    if (state.status !== 'ready') return
+    rigRef.current?.connectHardwareInput(hardwareIn ? sourceRef.current : null)
+  }, [hardwareIn, state.status])
 
   // Recover a suspended AudioContext: browsers/OSes can interrupt playback
   // (a phone call, another app taking exclusive audio, a screen lock) without
@@ -282,6 +308,9 @@ export function useWebAudioEngine() {
       trimRef.current = trim
       routerOut.connect(trim)
       rig.connectInput(trim)
+      // Hardware Returns (issue #566) read the raw interface, before the
+      // channel router and trim.
+      rig.connectHardwareInput(hardwareInRef.current ? source : null)
       // Tap the same trimmed signal for the tuner - a second fan-out from
       // `trim`, entirely separate from the graph it feeds into, so tuning
       // never touches (or is touched by) whatever's on the grid.
@@ -544,7 +573,7 @@ export function useWebAudioEngine() {
         // what's recorded here), so no destination property is read or written
         // inside powerOn() itself (WebKitGTK startup hang, docs/known-issues.md).
         applyWebOutputRouting(context, analyser, 'stereo', outputRouterRef, true)
-        appliedOutputRouteRef.current = { ctx: context, mode: 'stereo' }
+        appliedOutputRouteRef.current = { ctx: context, mode: 'stereo', hardware: false }
 
         // Per-channel output taps for the stereo rail meter (issue #385): a
         // parallel fan-out beside the mono analyser above, so each side reads
@@ -765,6 +794,38 @@ export function refreshOutputChannelCount(ctx: AudioContext): void {
  * `initial` (power-on only) must be paired with `'stereo'`: that path touches no
  * destination property at all.
  */
+/**
+ * Hardware Send outputs (issue #566): open the destination up to every
+ * interface output, discrete, and play the rig's second (16-channel) output
+ * into it - channel N there is interface output N. The main routing above
+ * lands on its own channels of the same destination. Inactive, the
+ * connection is dropped; the caller has just re-applied the main routing,
+ * which restores the destination's layout.
+ */
+export function applyHardwareOutputRouting(
+  ctx: AudioContext,
+  rig: Pick<GraphRig, 'connectHardwareOutput'>,
+  active: boolean,
+): void {
+  if (!active) {
+    rig.connectHardwareOutput(null)
+    return
+  }
+  const maxOut = readMaxOutputChannels(ctx)
+  try {
+    if (ctx.destination.channelCount !== maxOut) ctx.destination.channelCount = maxOut
+    if (ctx.destination.channelCountMode !== 'explicit') {
+      ctx.destination.channelCountMode = 'explicit'
+    }
+    if (ctx.destination.channelInterpretation !== 'discrete') {
+      ctx.destination.channelInterpretation = 'discrete'
+    }
+  } catch {
+    // A destination that refuses the layout still gets what fits.
+  }
+  rig.connectHardwareOutput(ctx.destination)
+}
+
 export function applyWebOutputRouting(
   ctx: AudioContext,
   source: AnalyserNode,

@@ -1,4 +1,5 @@
 import type { BlockKind, EffectParams } from './Block'
+import { parseChannelSelection } from '../../state/channelRouting'
 
 /**
  * Send/Return relays (issue #274, generalized in #566).
@@ -16,6 +17,14 @@ import type { BlockKind, EffectParams } from './Block'
 export const RELAY_LINK_KEY = 'relayLink'
 /** UI-only display number of a Return; the facades never forward it to the core. */
 export const RELAY_INDEX_KEY = 'relayIndex'
+/**
+ * A relay's audio-interface channel (issue #566), the core's code: 0 = none,
+ * 1..16 = one mono channel, {@link RELAY_HW_PAIR_BASE} + N = the pair N, N+1
+ * (all 1-based). A Send plays out of it; a Return reads it instead of a bus.
+ */
+export const RELAY_HARDWARE_KEY = 'relayHardware'
+export const RELAY_HW_PAIR_BASE = 100
+export const RELAY_HW_MAX_CHANNELS = 16
 
 /** The kinds rigs saved before #566 used, with the pair number they carried. */
 const LEGACY_RELAY_KINDS: Record<string, { kind: 'send' | 'return'; link: number }> = {
@@ -44,6 +53,44 @@ function intParam(params: EffectParams, key: string): number {
 /** A Send's bus, the bus a Return reads (0 = unlinked), 0 for any other kind. */
 export function relayLinkOf(block: RelayBlock): number {
   return isRelayKind(block.kind) ? intParam(block.params, RELAY_LINK_KEY) : 0
+}
+
+/** 0-based interface channels of a relay hardware code, or null for none/invalid. */
+export function decodeRelayHardware(code: number): { left: number; right: number } | null {
+  if (!Number.isInteger(code)) return null
+  if (code >= 1 && code <= RELAY_HW_MAX_CHANNELS) return { left: code - 1, right: code - 1 }
+  const first = code - RELAY_HW_PAIR_BASE
+  if (first >= 1 && first < RELAY_HW_MAX_CHANNELS) return { left: first - 1, right: first }
+  return null
+}
+
+/** A relay's valid hardware code, 0 for none (or any other kind). */
+export function relayHardwareOf(block: RelayBlock): number {
+  if (!isRelayKind(block.kind)) return 0
+  const code = block.params[RELAY_HARDWARE_KEY]
+  return typeof code === 'number' && decodeRelayHardware(code) ? code : 0
+}
+
+/** `Interface out 3`, `Interface in 3+4` - the select's label for a code. */
+export function relayHardwareLabel(code: number, kind: BlockKind): string {
+  const ch = decodeRelayHardware(code)
+  const side = isSendKind(kind) ? 'out' : 'in'
+  if (!ch) return `Interface ${side}`
+  const span = ch.left === ch.right ? `${ch.left + 1}` : `${ch.left + 1}+${ch.right + 1}`
+  return `Interface ${side} ${span}`
+}
+
+/** 0-based channels the main input or output routing mode occupies. */
+export function channelsUsedBy(mode: string): Set<number> {
+  const route = parseChannelSelection(mode)
+  return route.kind === 'mono' ? new Set([route.ch]) : new Set([route.chL, route.chR])
+}
+
+/** Whether any relay on the grid reads (`'in'`) or drives (`'out'`) the interface. */
+export function usesRelayHardware(blocks: readonly RelayBlock[], side: 'in' | 'out'): boolean {
+  return blocks.some(
+    (b) => (side === 'out' ? isSendKind(b.kind) : isReturnKind(b.kind)) && relayHardwareOf(b) !== 0,
+  )
 }
 
 /** The bus a newly placed Send takes: one past the highest in use. */
@@ -83,7 +130,8 @@ export function returnsReading<T extends RelayBlock>(blocks: readonly T[], send:
 export function autoLinkBus(blocks: readonly RelayBlock[]): number {
   let best = 0
   for (const b of blocks) {
-    if (!isSendKind(b.kind)) continue
+    // A Send already playing out of the interface is spoken for too.
+    if (!isSendKind(b.kind) || relayHardwareOf(b) !== 0) continue
     const bus = relayLinkOf(b)
     if (bus > best && returnsReading(blocks, b).length === 0) best = bus
   }
@@ -188,43 +236,103 @@ export const RELAY_NONE = ''
 /** Value shown when several Returns read one Send (fan-out); not pickable. */
 export const RELAY_MULTIPLE = '__multiple__'
 
+/** The audio interface a relay select can offer (issue #566). */
+export interface RelayHardwareContext {
+  /** Channels the device has on this relay's side (outputs for a Send, inputs for a Return). */
+  channels: number
+  /** 0-based channels the main input/output routing already uses; shown disabled. */
+  used: ReadonlySet<number>
+}
+
+const HW_VALUE_PREFIX = 'hw:'
+/** Select value of a hardware code. */
+export const relayHardwareValue = (code: number): string => `${HW_VALUE_PREFIX}${code}`
+/** The hardware code a select value names, or null for a block id / none. */
+export function parseRelayHardwareValue(value: string): number | null {
+  if (!value.startsWith(HW_VALUE_PREFIX)) return null
+  const code = Number(value.slice(HW_VALUE_PREFIX.length))
+  return decodeRelayHardware(code) ? code : null
+}
+
+/**
+ * Interface channels a relay can use: every mono channel, then the odd-first
+ * pairs (1+2, 3+4, ...). Listed only for an interface with more than two
+ * channels on that side. Channels the main routing uses show disabled. A
+ * current code the device can't provide is kept, disabled, so the select
+ * still shows what the rig asks for.
+ */
+function hardwareOptions(
+  block: RelayBlock,
+  hardware: RelayHardwareContext | undefined,
+): RelayLinkOption[] {
+  const current = relayHardwareOf(block)
+  const options: RelayLinkOption[] = []
+  const channels = Math.min(hardware?.channels ?? 0, RELAY_HW_MAX_CHANNELS)
+  if (hardware && channels > 2) {
+    const option = (code: number): RelayLinkOption => {
+      const ch = decodeRelayHardware(code)!
+      const busy = hardware.used.has(ch.left) || hardware.used.has(ch.right)
+      const label = relayHardwareLabel(code, block.kind)
+      return busy
+        ? { value: relayHardwareValue(code), label: `${label} (main)`, disabled: true }
+        : { value: relayHardwareValue(code), label }
+    }
+    for (let ch = 1; ch <= channels; ch++) options.push(option(ch))
+    for (let ch = 1; ch + 1 <= channels; ch += 2) options.push(option(RELAY_HW_PAIR_BASE + ch))
+  }
+  if (current !== 0 && !options.some((o) => o.value === relayHardwareValue(current))) {
+    options.push({
+      value: relayHardwareValue(current),
+      label: `${relayHardwareLabel(current, block.kind)} (unavailable)`,
+      disabled: true,
+    })
+  }
+  return options
+}
+
 /**
  * The link select for one relay (issue #566). A Send lists the Returns it can
- * feed; a Return lists the Sends it can read. Values are block ids, or
- * {@link RELAY_NONE} for unlinked. A Send several Returns read shows a
- * disabled summary entry, since one select can't hold a fan-out.
+ * feed; a Return lists the Sends it can read. Values are block ids,
+ * {@link RELAY_NONE} for unlinked, or an interface channel
+ * ({@link relayHardwareValue}) when `hardware` describes a multichannel
+ * interface. A Send feeding several destinations shows a disabled summary
+ * entry, since one select can't hold a fan-out.
  */
 export function relayLinkChoices(
   block: RelayBlock,
   blocks: readonly RelayBlock[],
+  hardware?: RelayHardwareContext,
 ): { value: string; options: RelayLinkOption[] } {
   const none: RelayLinkOption = { value: RELAY_NONE, label: 'None' }
   const byNumber = (a: RelayBlock, b: RelayBlock) => relayNumber(a) - relayNumber(b)
+  const hw = relayHardwareOf(block)
+  const hwOptions = hardwareOptions(block, hardware)
   if (isSendKind(block.kind)) {
     const returns = blocks.filter((b) => isReturnKind(b.kind)).sort(byNumber)
     const readers = returnsReading(blocks, block)
     const options: RelayLinkOption[] = [
       none,
       ...returns.map((r) => ({ value: r.id, label: relayLabel(r, blocks) ?? 'Return' })),
+      ...hwOptions,
     ]
-    if (readers.length > 1) {
-      options.push({
-        value: RELAY_MULTIPLE,
-        label: readers.map((r) => relayLabel(r, blocks)).join(', '),
-        disabled: true,
-      })
+    const destinations = readers.map((r) => relayLabel(r, blocks) ?? 'Return')
+    if (hw !== 0) destinations.push(relayHardwareLabel(hw, block.kind))
+    if (destinations.length > 1) {
+      options.push({ value: RELAY_MULTIPLE, label: destinations.join(', '), disabled: true })
       return { value: RELAY_MULTIPLE, options }
     }
-    return { value: readers[0]?.id ?? RELAY_NONE, options }
+    const value = hw !== 0 ? relayHardwareValue(hw) : (readers[0]?.id ?? RELAY_NONE)
+    return { value, options }
   }
   if (isReturnKind(block.kind)) {
     const sends = blocks.filter((b) => isSendKind(b.kind)).sort(byNumber)
     const source = sendForBus(blocks, relayLinkOf(block))
     return {
-      value: source?.id ?? RELAY_NONE,
+      value: hw !== 0 ? relayHardwareValue(hw) : (source?.id ?? RELAY_NONE),
       options: [
         none,
         ...sends.map((s) => ({ value: s.id, label: relayLabel(s, blocks) ?? 'Send' })),
+        ...hwOptions,
       ],
     }
   }

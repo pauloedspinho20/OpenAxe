@@ -1,6 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import type { BlockKind, EffectParams } from './Block'
-import { RELAY_MULTIPLE, RELAY_NONE, normalizeRelays, relayLinkChoices } from './relays'
+import {
+  RELAY_MULTIPLE,
+  RELAY_NONE,
+  autoLinkBus,
+  channelsUsedBy,
+  decodeRelayHardware,
+  normalizeRelays,
+  parseRelayHardwareValue,
+  relayHardwareLabel,
+  relayHardwareValue,
+  relayLinkChoices,
+  usesRelayHardware,
+} from './relays'
 
 const b = (id: string, kind: string, params: EffectParams = {}) => ({
   id,
@@ -68,5 +80,82 @@ describe('relayLinkChoices', () => {
       label: 'Return 1, Return 2',
       disabled: true,
     })
+  })
+})
+
+describe('relay hardware I/O (#566)', () => {
+  it('decodes mono channels and pairs like the core', () => {
+    expect(decodeRelayHardware(0)).toBeNull()
+    expect(decodeRelayHardware(3)).toEqual({ left: 2, right: 2 })
+    expect(decodeRelayHardware(16)).toEqual({ left: 15, right: 15 })
+    expect(decodeRelayHardware(17)).toBeNull()
+    expect(decodeRelayHardware(103)).toEqual({ left: 2, right: 3 })
+    expect(decodeRelayHardware(115)).toEqual({ left: 14, right: 15 })
+    for (const bad of [100, 116, -1, 2.5]) expect(decodeRelayHardware(bad)).toBeNull()
+  })
+
+  it('labels a code per side and round-trips select values', () => {
+    expect(relayHardwareLabel(3, 'send')).toBe('Interface out 3')
+    expect(relayHardwareLabel(103, 'return')).toBe('Interface in 3+4')
+    expect(parseRelayHardwareValue(relayHardwareValue(105))).toBe(105)
+    expect(parseRelayHardwareValue('s1')).toBeNull()
+    expect(parseRelayHardwareValue('hw:999')).toBeNull()
+  })
+
+  it('knows which channels the main routing uses', () => {
+    expect([...channelsUsedBy('stereo')]).toEqual([0, 1])
+    expect([...channelsUsedBy('ch3')]).toEqual([2])
+    expect([...channelsUsedBy('pair5-6')]).toEqual([4, 5])
+  })
+
+  const s1 = b('s1', 'send', { relayLink: 1 })
+  const r1 = b('r1', 'return', { relayLink: 1, relayIndex: 1 })
+  const four = { channels: 4, used: new Set([0, 1]) }
+
+  it('lists interface channels only for a device with more than two', () => {
+    expect(
+      relayLinkChoices(s1, [s1, r1], { channels: 2, used: new Set([0, 1]) }).options,
+    ).toHaveLength(2)
+    const { options } = relayLinkChoices(s1, [s1, r1], four)
+    expect(options.map((o) => o.label)).toEqual([
+      'None',
+      'Return',
+      'Interface out 1 (main)',
+      'Interface out 2 (main)',
+      'Interface out 3',
+      'Interface out 4',
+      'Interface out 1+2 (main)',
+      'Interface out 3+4',
+    ])
+    expect(options.filter((o) => o.disabled).length).toBe(3)
+    // No interface in the plugin: no entries.
+    expect(relayLinkChoices(s1, [s1, r1]).options).toHaveLength(2)
+  })
+
+  it("shows a relay's interface channel, and a fan-out to Returns plus the interface", () => {
+    const hwReturn = b('r1', 'return', { relayLink: 0, relayIndex: 1, relayHardware: 103 })
+    expect(relayLinkChoices(hwReturn, [s1, hwReturn], four).value).toBe('hw:103')
+    const both = b('s1', 'send', { relayLink: 1, relayHardware: 3 })
+    expect(relayLinkChoices(both, [both, r1], four).value).toBe(RELAY_MULTIPLE)
+    const only = b('s1', 'send', { relayLink: 1, relayHardware: 3 })
+    expect(relayLinkChoices(only, [only], four).value).toBe('hw:3')
+  })
+
+  it('keeps a code the device lacks, disabled', () => {
+    const far = b('s1', 'send', { relayLink: 1, relayHardware: 9 })
+    const { value, options } = relayLinkChoices(far, [far], four)
+    expect(value).toBe('hw:9')
+    expect(options.at(-1)).toEqual({
+      value: 'hw:9',
+      label: 'Interface out 9 (unavailable)',
+      disabled: true,
+    })
+  })
+
+  it('never auto-links a new Return to a Send on the interface', () => {
+    const hw = b('s1', 'send', { relayLink: 1, relayHardware: 3 })
+    expect(autoLinkBus([hw])).toBe(0)
+    expect(usesRelayHardware([hw], 'out')).toBe(true)
+    expect(usesRelayHardware([hw], 'in')).toBe(false)
   })
 })

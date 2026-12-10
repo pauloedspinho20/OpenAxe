@@ -1,17 +1,49 @@
 import { Select } from '@openaxe/ui'
+import { useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import {
   RELAY_MULTIPLE,
   RELAY_NONE,
+  channelsUsedBy,
   isRelayKind,
   isSendKind,
+  parseRelayHardwareValue,
   relayLinkChoices,
+  type RelayHardwareContext,
 } from '../../../engine/blocks/relays'
+import { getShellKind } from '../../../native/openaxe'
 import { useGraphStore } from '../../../state/graphStore'
+import { useIOStore } from '../../../state/ioStore'
+
+/**
+ * The interface channels a relay select may offer (issue #566): device
+ * outputs for a Send, inputs for a Return, with the channels the main
+ * routing uses marked. None in a plugin - the host owns the interface there.
+ */
+function useRelayHardware(send: boolean): RelayHardwareContext | undefined {
+  const shell = getShellKind()
+  const channels = useIOStore((s) => {
+    const known = send ? s.maxOutputChannels : s.maxInputChannels
+    if (shell !== 'desktop') return known
+    // Desktop knows the open device's real channel counts up front.
+    const id = send ? s.outputDeviceId : s.inputDeviceId
+    const list = send ? s.outputDevices : s.inputDevices
+    const device = id ? list.find((d) => d.deviceId === id) : list[0]
+    const reported = send ? device?.outputChannels : device?.inputChannels
+    return Math.max(known, reported ?? 0)
+  })
+  const mode = useIOStore((s) => (send ? s.outputChannel : s.inputChannel))
+  return useMemo(
+    () => (shell === 'plugin' ? undefined : { channels, used: channelsUsedBy(mode) }),
+    [shell, channels, mode],
+  )
+}
 
 /**
  * The Send/Return link picker shown in a relay's param panel (issue #566).
- * A Send picks the Return it feeds; a Return picks the Send it reads.
+ * A Send picks the Return it feeds; a Return picks the Send it reads. On a
+ * multichannel interface either can pick an interface channel instead, to
+ * patch in outboard gear.
  */
 export function RelayLinkSelect({ blockId }: { blockId: string }) {
   // Only relay blocks feed this, and the store replaces just the block that
@@ -19,9 +51,10 @@ export function RelayLinkSelect({ blockId }: { blockId: string }) {
   // re-render the select.
   const relays = useGraphStore(useShallow((s) => s.blocks.filter((b) => isRelayKind(b.kind))))
   const block = relays.find((b) => b.id === blockId)
+  const send = block ? isSendKind(block.kind) : false
+  const hardware = useRelayHardware(send)
   if (!block) return null
-  const { value, options } = relayLinkChoices(block, relays)
-  const send = isSendKind(block.kind)
+  const { value, options } = relayLinkChoices(block, relays, hardware)
 
   return (
     <Select
@@ -30,8 +63,13 @@ export function RelayLinkSelect({ blockId }: { blockId: string }) {
       onChange={(e) => {
         const picked = e.target.value
         if (picked === RELAY_MULTIPLE) return
-        const target = picked === RELAY_NONE ? null : picked
         const store = useGraphStore.getState()
+        const code = parseRelayHardwareValue(picked)
+        if (code !== null) {
+          store.setRelayHardware(blockId, code)
+          return
+        }
+        const target = picked === RELAY_NONE ? null : picked
         if (send) store.setSendDestination(blockId, target)
         else store.setReturnSource(blockId, target)
       }}

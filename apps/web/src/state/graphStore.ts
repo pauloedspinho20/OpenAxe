@@ -3,11 +3,15 @@ import { useEngineVersion } from './engineVersion'
 import type { BlockKind, EffectParams } from '../engine/blocks/Block'
 import { SEND_RETURN_KINDS } from '../engine/blocks/blockRegistry'
 import {
+  RELAY_HARDWARE_KEY,
   RELAY_LINK_KEY,
+  decodeRelayHardware,
   initialRelayParams,
+  isRelayKind,
   isReturnKind,
   isSendKind,
   normalizeRelays,
+  relayHardwareOf,
   relayLinkOf,
   returnsReading,
 } from '../engine/blocks/relays'
@@ -58,6 +62,12 @@ export interface GraphState {
   setSendDestination: (sendId: string, returnId: string | null) => void
   /** Point a Return at a Send, or `null` to unlink it. */
   setReturnSource: (returnId: string, sendId: string | null) => void
+  /**
+   * Put a relay on an audio-interface channel (a RELAY_HARDWARE_KEY code, 0 =
+   * none) - issue #566. One destination per select: a Send's Returns are
+   * unlinked, a Return stops reading its bus.
+   */
+  setRelayHardware: (relayId: string, code: number) => void
   connect: (from: Jack, to: Jack) => GraphConnectResult
   disconnect: (edgeId: string) => void
   disconnectConnections: (jack: Jack, side: 'in' | 'out') => void
@@ -297,11 +307,19 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
       if (bus <= 0) return state
       let changed = false
       const blocks = state.blocks.map((b) => {
+        if (b.id === sendId) {
+          // Picking a Return (or None) takes the Send off the interface.
+          if (relayHardwareOf(b) === 0) return b
+          changed = true
+          return { ...b, params: { ...b.params, [RELAY_HARDWARE_KEY]: 0 } }
+        }
         if (!isReturnKind(b.kind)) return b
         const wanted = b.id === returnId ? bus : relayLinkOf(b) === bus ? 0 : relayLinkOf(b)
-        if (b.params[RELAY_LINK_KEY] === wanted) return b
+        // The Return it now feeds stops reading the interface.
+        const hw = b.id === returnId ? 0 : relayHardwareOf(b)
+        if (b.params[RELAY_LINK_KEY] === wanted && relayHardwareOf(b) === hw) return b
         changed = true
-        return { ...b, params: { ...b.params, [RELAY_LINK_KEY]: wanted } }
+        return { ...b, params: { ...b.params, [RELAY_LINK_KEY]: wanted, [RELAY_HARDWARE_KEY]: hw } }
       })
       return changed ? { blocks } : state
     })
@@ -313,7 +331,38 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
     if (!ret || !isReturnKind(ret.kind)) return
     const send = sendId === null ? undefined : state.blocks.find((b) => b.id === sendId)
     if (sendId !== null && (!send || !isSendKind(send.kind))) return
-    get().setBlockParams(returnId, { [RELAY_LINK_KEY]: send ? relayLinkOf(send) : 0 })
+    get().setBlockParams(returnId, {
+      [RELAY_LINK_KEY]: send ? relayLinkOf(send) : 0,
+      [RELAY_HARDWARE_KEY]: 0,
+    })
+  },
+
+  setRelayHardware: (relayId, code) => {
+    if (code !== 0 && !decodeRelayHardware(code)) return
+    set((state) => {
+      const relay = state.blocks.find((b) => b.id === relayId)
+      if (!relay || !isRelayKind(relay.kind)) return state
+      const bus = relayLinkOf(relay)
+      const blocks = state.blocks.map((b) => {
+        if (b.id === relayId) {
+          const params: EffectParams = { ...b.params, [RELAY_HARDWARE_KEY]: code }
+          // A Return reads the interface or a bus, never both (the core agrees).
+          if (isReturnKind(b.kind) && code !== 0) params[RELAY_LINK_KEY] = 0
+          return { ...b, params }
+        }
+        // A Send moving to the interface stops feeding its Returns.
+        if (
+          code !== 0 &&
+          isSendKind(relay.kind) &&
+          isReturnKind(b.kind) &&
+          relayLinkOf(b) === bus
+        ) {
+          return { ...b, params: { ...b.params, [RELAY_LINK_KEY]: 0 } }
+        }
+        return b
+      })
+      return { blocks }
+    })
   },
 
   connect: (from, to) => {

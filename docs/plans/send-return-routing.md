@@ -1,6 +1,6 @@
 # Plan: one Send, one Return, selectable links, and hardware inserts
 
-Status: Phases 1-2 implemented on `feat/566-send-return-routing` (issue #566); Phases 3-5 (hardware I/O) not started. File references were read on
+Status: Phases 1-4 implemented on `feat/566-send-return-routing` (issue #566); Phase 5 (latency ping, delay compensation, muted-by-default hardware Return, meters) not started. File references were read on
 branch `feat/settings-dialog-panels`.
 
 ## Goal
@@ -114,6 +114,13 @@ Each phase is one PR to `dev`, mergeable and green on its own.
 
 ### Phase 3 - Core: auxiliary hardware buses
 
+As built: a relay carries a hardware code (`relayHardware`): 0 = none, 1..16 a
+mono channel, 100 + N the pair N/N+1 (`OPENAXE_RELAY_HW_PAIR_BASE`). A Send
+may feed Returns and the interface at once; a Return reads one or the other
+(setting one clears the other). `openaxe_process_io` overwrites `hw_out` (zero,
+then sum the Sends). During a staged switch only the incoming rig sees the
+interface. Only odd-first pairs (1+2, 3+4, ...) are offered in the UI.
+
 - New ABI: `openaxe_process_io(graph, in, in_ch, out, out_ch, aux_in, aux_in_ch,
 aux_out, aux_out_ch, frames)`; `openaxe_process` stays as the 2-channel case.
   Add to `EXPORTED_FUNCTIONS`, `check-wasm-exports.mjs`, `api.h` docs.
@@ -127,6 +134,14 @@ aux_out, aux_out_ch, frames)`; `openaxe_process` stays as the 2-channel case.
   Process (existing realtime-safety harness).
 
 ### Phase 4 - Shells: hardware channels in the selects
+
+As built: desktop passes every raw device channel (before input routing and
+TRIM) and adds the hardware outputs on top of the main output. The web rig
+worklet has a second input (the raw `getUserMedia` source) and a second,
+16-channel output, both connected only while a hardware relay is placed. The
+plugin refuses `setRelayHardware` and the UI hides the entries.
+`check-channel-modes.mjs` guards the code constants. Not done: the "browser
+reports fewer channels than the device" hint, and a faked multichannel e2e.
 
 - **Desktop** (`apps/desktop/src/audio.cpp`, `bridge.cpp`): pass every opened
   device channel as aux in/out (already deinterleaved up to 16); mix `aux_out`

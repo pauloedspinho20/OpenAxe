@@ -143,6 +143,11 @@ export class NativeBlock implements PresetBlock {
           void this.bridge.setRelayLink({ blockId: this.id, link: value })
         continue
       }
+      if (key === 'relayHardware') {
+        if (typeof value === 'number')
+          void this.bridge.setRelayHardware({ blockId: this.id, code: value })
+        continue
+      }
       if (key === 'reverbAlgorithm' && typeof value === 'string') {
         void this.bridge.setReverbAlgorithm({ blockId: this.id, algorithm: value })
         continue

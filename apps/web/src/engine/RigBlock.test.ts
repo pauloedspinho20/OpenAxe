@@ -9,6 +9,7 @@ function makeWorklet() {
     setParam: vi.fn(),
     setReverbAlgorithm: vi.fn(),
     setRelayLink: vi.fn(),
+    setRelayHardware: vi.fn(),
     setBypass: vi.fn(),
     loadModel: vi.fn().mockResolvedValue({ status: 'ok' as const }),
     unloadModel: vi.fn().mockResolvedValue(undefined),
@@ -61,6 +62,12 @@ describe('engine/RigBlock', () => {
   it('routes relayLink to setRelayLink and never forwards relayIndex (#566)', () => {
     block.setParams({ relayLink: 3, relayIndex: 2 })
     expect(worklet.setRelayLink).toHaveBeenCalledWith('b1', 3)
+    expect(worklet.setParam).not.toHaveBeenCalled()
+  })
+
+  it('routes relayHardware to setRelayHardware (#566)', () => {
+    block.setParams({ relayHardware: 103 })
+    expect(worklet.setRelayHardware).toHaveBeenCalledWith('b1', 103)
     expect(worklet.setParam).not.toHaveBeenCalled()
   })
 

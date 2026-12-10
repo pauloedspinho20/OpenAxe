@@ -126,6 +126,24 @@ describe('graphStore', () => {
     expect(relay(s2).relayLink).toBe(2)
   })
 
+  it('setRelayHardware gives a relay one destination: the interface (#566)', () => {
+    const s = addBlock('send', 0, 1)
+    const r = addBlock('return', 0, 4) // auto-linked to s
+    const store = () => useGraphStore.getState()
+    store().setRelayHardware(s, 103)
+    expect(relay(s).relayHardware).toBe(103)
+    expect(relay(r).relayLink).toBe(0) // the Send left its Return
+    store().setSendDestination(s, r) // back to the Return
+    expect(relay(s).relayHardware).toBe(0)
+    expect(relay(r).relayLink).toBe(1)
+    store().setRelayHardware(r, 4)
+    expect(relay(r)).toMatchObject({ relayLink: 0, relayHardware: 4 })
+    store().setReturnSource(r, s)
+    expect(relay(r)).toMatchObject({ relayLink: 1, relayHardware: 0 })
+    store().setRelayHardware(r, 999) // invalid code: ignored
+    expect(relay(r).relayHardware).toBe(0)
+  })
+
   it('migrates legacy send-1..return-2 kinds on loadGraph', () => {
     loadGraph(
       [

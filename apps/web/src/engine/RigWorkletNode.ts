@@ -80,6 +80,8 @@ export interface RigBlockPort {
   setReverbAlgorithm(blockId: string, algorithm: string): void
   /** A Send's bus, or the bus a Return reads (0 = unlinked) - issue #566. */
   setRelayLink(blockId: string, link: number): void
+  /** A relay's audio-interface channel code (0 = none) - issue #566. */
+  setRelayHardware(blockId: string, code: number): void
   setTrim(blockId: string, input?: number, output?: number): void
   loadModel(blockId: string, json: string, slimSize?: number): Promise<RigModelInfo>
   unloadModel(blockId: string): Promise<void>
@@ -160,6 +162,9 @@ function fetchWasmModule(context: AudioContext): Promise<WebAssembly.Module> {
   return promise
 }
 
+/** Interface channels the worklet's hardware input/output carry (issue #566). */
+export const HARDWARE_CHANNELS = 16
+
 export class RigWorkletNode {
   /** The worklet itself - connect audio to and from this. */
   readonly node: AudioWorkletNode
@@ -190,9 +195,12 @@ export class RigWorkletNode {
       fetchWasmModule(context),
     ])
     const node = new AudioWorkletNode(context, PROCESSOR_NAME, {
-      numberOfInputs: 1,
-      numberOfOutputs: 1,
-      outputChannelCount: [2],
+      // Input/output 1 carry the audio interface's raw channels for hardware
+      // Send/Return relays (issue #566). They stay unconnected - and cost a
+      // few silent copies per quantum - until a hardware relay is placed.
+      numberOfInputs: 2,
+      numberOfOutputs: 2,
+      outputChannelCount: [2, HARDWARE_CHANNELS],
       // reverbKind: the worklet needs to recognise reverb blocks to route the
       // ReverbControl abstraction, and used to carry its own copy of the
       // ordinal. That copy went stale in #330 (9 vs 8) and silently swallowed
@@ -373,6 +381,10 @@ export class RigWorkletNode {
     this.send({ type: 'setRelayLink', block: blockId, link })
   }
 
+  setRelayHardware(blockId: string, code: number): void {
+    this.send({ type: 'setRelayHardware', block: blockId, code })
+  }
+
   setTrim(blockId: string, input?: number, output?: number): void {
     this.send({ type: 'setTrim', block: blockId, input, output })
   }
@@ -504,6 +516,10 @@ export class RigWorkletNode {
 
   setRelayLinkStaged(blockId: string, link: number): void {
     this.send({ type: 'setRelayLink', block: blockId, link, stage: true })
+  }
+
+  setRelayHardwareStaged(blockId: string, code: number): void {
+    this.send({ type: 'setRelayHardware', block: blockId, code, stage: true })
   }
 
   setTrimStaged(blockId: string, input?: number, output?: number): void {

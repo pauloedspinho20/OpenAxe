@@ -79,6 +79,10 @@ export class RigBlock implements PresetBlock {
         if (typeof value === 'number') this.worklet.setRelayLink(this.id, value)
         continue
       }
+      if (key === 'relayHardware') {
+        if (typeof value === 'number') this.worklet.setRelayHardware(this.id, value)
+        continue
+      }
       if (key === 'reverbAlgorithm' && typeof value === 'string') {
         this.worklet.setReverbAlgorithm(this.id, value)
         continue

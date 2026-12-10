@@ -2,10 +2,17 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { useGraphStore } from '../../../state/graphStore'
+import { useIOStore } from '../../../state/ioStore'
 import { RelayLinkSelect } from './RelayLinkSelect'
 
 describe('RelayLinkSelect', () => {
   beforeEach(() => {
+    useIOStore.setState({
+      maxInputChannels: 2,
+      maxOutputChannels: 2,
+      inputChannel: 'stereo',
+      outputChannel: 'stereo',
+    })
     useGraphStore.setState({
       edges: [],
       blocks: [
@@ -40,5 +47,21 @@ describe('RelayLinkSelect', () => {
     expect(combo).toHaveTextContent('None')
     pick(combo, 'Return')
     expect(params('r').relayLink).toBe(2)
+  })
+
+  it('offers interface outputs on a multichannel device and patches a Send to one (#566)', () => {
+    useIOStore.setState({ maxOutputChannels: 4 })
+    render(<RelayLinkSelect blockId="s1" />)
+    const combo = screen.getByLabelText('Sends to')
+    pick(combo, 'Interface out 3+4')
+    expect(params('s1').relayHardware).toBe(103)
+    expect(params('r').relayLink).toBe(0)
+    expect(combo).toHaveTextContent('Interface out 3+4')
+  })
+
+  it('lists no interface channels on a stereo device', () => {
+    render(<RelayLinkSelect blockId="r" />)
+    fireEvent.click(screen.getByLabelText('Receives from'))
+    expect(screen.queryByRole('option', { name: /Interface/ })).toBeNull()
   })
 })
