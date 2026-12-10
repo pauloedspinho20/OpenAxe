@@ -207,8 +207,9 @@ export function TrainingPanel() {
           const valIn = aligned.input.slice(aligned.input.length - tailLen)
           const valTarget = aligned.output.slice(aligned.output.length - tailLen)
           const valPred = forwardWaveNetCpu(parsed.config, parsed.flatWeights, valIn)
+          // Score only outputs with a full receptive field, as the trainers do.
           const rf = computeReceptiveField(parsed.config)
-          const startIdx = Math.min(rf, Math.floor(valIn.length / 3))
+          const startIdx = Math.min(rf - 1, valIn.length - 1)
           const { esr } = computeEsrAndDcLoss(valTarget, valPred, startIdx)
           completeCliTraining({
             namJson,

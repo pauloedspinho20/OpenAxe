@@ -80,6 +80,76 @@ export function generateProbeTone(sampleRate = 48000, durationSec = 0.7): Float3
   return buf
 }
 
+/** Send gain of the first, quiet probe pass (-24 dBFS): catches feedback loops safely. */
+export const SAFETY_PROBE_GAIN = 0.063
+
+/** Return peak (linear) at the capture send level above which we call it hot: -1 dBFS. */
+const LEVEL_PROBE_HOT_PEAK = 0.891
+/** Return peak (linear) at the capture send level below which we suggest more gain: -30 dBFS. */
+const LEVEL_PROBE_LOW_PEAK = 0.0316
+
+export type ProbeStatus = 'safe' | 'silent' | 'hot' | 'low'
+
+export interface ProbeVerdict {
+  status: ProbeStatus
+  message: string
+}
+
+export function sendDbToGain(db: number): number {
+  return Math.pow(10, db / 20)
+}
+
+function peakToDbLabel(amp: number): string {
+  if (amp <= 1e-5) return '-100.0 dBFS'
+  return `${(20 * Math.log10(amp)).toFixed(1)} dBFS`
+}
+
+/**
+ * Judges the quiet (-24 dBFS) safety pass. Returns a verdict that should stop
+ * the probe (feedback or no signal), or null when it is safe to play the
+ * second pass at the real capture level.
+ */
+export function evaluateSafetyProbe(peak: number, clips: number): ProbeVerdict | null {
+  if (clips > 0 || peak >= 0.7) {
+    return {
+      status: 'hot',
+      message: `Return is already hot at -24 dBFS send (${peakToDbLabel(peak)}). Check for an acoustic/routing feedback loop before recording.`,
+    }
+  }
+  if (peak < 0.001) {
+    return {
+      status: 'silent',
+      message: `Very low return (${peakToDbLabel(peak)}). Verify cable routing from send output to amp/pedal and back to the return input, and that the return channel exists on this interface.`,
+    }
+  }
+  return null
+}
+
+/**
+ * Judges the second probe pass, played at the same send level the sweep will
+ * use, so the verdict predicts the real recording (an amp's response to a
+ * -24 dB probe says little about its peak at full send).
+ */
+export function evaluateLevelProbe(peak: number, clips: number, sendDb: number): ProbeVerdict {
+  const at = `at ${sendDb} dB send`
+  if (clips > 0 || peak >= LEVEL_PROBE_HOT_PEAK) {
+    return {
+      status: 'hot',
+      message: `Return peaks at ${peakToDbLabel(peak)} ${at}${clips > 0 ? ` with ${clips} clipped samples` : ''}. Lower the send level or the interface input gain, then probe again.`,
+    }
+  }
+  if (peak < LEVEL_PROBE_LOW_PEAK) {
+    return {
+      status: 'low',
+      message: `Return only reaches ${peakToDbLabel(peak)} ${at}. Raise the interface input gain for a cleaner capture (the sweep will still record).`,
+    }
+  }
+  return {
+    status: 'safe',
+    message: `Loop verified: return peaks at ${peakToDbLabel(peak)} ${at}, with headroom. Ready to record the sweep.`,
+  }
+}
+
 const DUPLEX_WORKLET_CODE = /* js */ `
 class OpenAxeDuplexCaptureProcessor extends AudioWorkletProcessor {
   constructor(options) {

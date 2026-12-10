@@ -218,6 +218,7 @@ export function computeEsrAndDcLoss(
   pred: Float32Array,
   startIdx: number,
   dcWeight = 0.001,
+  lossDenom?: number,
 ): { esr: number; dcLoss: number; totalLoss: number } {
   const T = target.length
   const s = Math.max(0, Math.min(startIdx, T))
@@ -231,11 +232,11 @@ export function computeEsrAndDcLoss(
     targetSq += target[t]! * target[t]!
     errSum += diff
   }
-  const denom = targetSq + 1e-5
-  const esr = errSq / denom
+  const esr = errSq / (targetSq + 1e-5)
+  const lossTerm = lossDenom !== undefined ? errSq / lossDenom : esr
   const meanErr = errSum / n
   const dcLoss = meanErr * meanErr
-  return { esr, dcLoss, totalLoss: esr + dcWeight * dcLoss }
+  return { esr, dcLoss, totalLoss: lossTerm + dcWeight * dcLoss }
 }
 
 interface ArrayCache {
@@ -255,7 +256,13 @@ export function forwardAndBackwardCpu(
   target: Float32Array,
   startIdx: number,
   dcWeight = 0.001,
-): { loss: number; esr: number; grads: Float32Array } {
+  /**
+   * Fixed loss denominator. When given, the error term is `errSq / lossDenom`
+   * (a normalised MSE) instead of this window's own ESR, so quiet windows do
+   * not get outsized gradients. See `computeLossDenominator`.
+   */
+  lossDenom?: number,
+): { loss: number; esr: number; errSq: number; targetSq: number; grads: Float32Array } {
   const T = input.length
   const layout = computeWaveNetWeightLayout(config)
   const grads = new Float32Array(layout.totalParams)
@@ -383,11 +390,11 @@ export function forwardAndBackwardCpu(
     targetSq += target[t]! * target[t]!
     errSum += diff
   }
-  const denom = targetSq + 1e-5
-  const esr = errSq / denom
+  const esr = errSq / (targetSq + 1e-5)
+  const denom = lossDenom ?? targetSq + 1e-5
   const meanErr = errSum / n
   const dcLoss = meanErr * meanErr
-  const loss = esr + dcWeight * dcLoss
+  const loss = errSq / denom + dcWeight * dcLoss
 
   let dHeadOut = new Float32Array(T)
   const invDenom2 = 2.0 / denom
@@ -534,10 +541,13 @@ export function forwardAndBackwardCpu(
     }
   }
 
-  return { loss, esr, grads }
+  return { loss, esr, errSq, targetSq, grads }
 }
 
-function splitTrainVal(input: Float32Array, target: Float32Array, rf: number) {
+/** Number of training windows averaged into one optimiser step by default. */
+export const DEFAULT_BATCH_CHUNKS = 4
+
+export function splitTrainVal(input: Float32Array, target: Float32Array, rf: number) {
   const N = Math.min(input.length, target.length)
   const valLen = Math.min(Math.floor(N * 0.15), 48000 * 6)
   const minVal = Math.min(N, rf + 1024)
@@ -559,6 +569,76 @@ function splitTrainVal(input: Float32Array, target: Float32Array, rf: number) {
   }
 }
 
+export interface TrainingWindowPlan {
+  /** Samples of history before the first output with a complete receptive field. */
+  warmup: number
+  /** Scored samples per window (also the stride between windows). */
+  effectiveChunk: number
+  /** Total samples per window: `warmup + effectiveChunk`. */
+  windowTotal: number
+  /** First scored index inside a window; always `warmup`. */
+  evalStart: number
+}
+
+/**
+ * Sizes the training windows so the loss only scores outputs whose whole
+ * receptive field lies inside the window — the only outputs the model ever
+ * produces at inference. Throws when the audio is too short for that.
+ */
+export function planTrainingWindows(
+  config: WaveNetConfig,
+  trainLen: number,
+  chunkSize: number,
+): TrainingWindowPlan {
+  const warmup = computeReceptiveField(config) - 1
+  const minChunk = 512
+  if (trainLen < warmup + minChunk) {
+    throw new Error(
+      `Aligned audio is too short to train this architecture: the training split needs at least ${warmup + minChunk} samples (receptive field ${warmup + 1} + ${minChunk}), got ${trainLen}. Record a longer capture or pick a smaller architecture.`,
+    )
+  }
+  const effectiveChunk = Math.max(minChunk, Math.min(chunkSize, trainLen - warmup))
+  return { warmup, effectiveChunk, windowTotal: effectiveChunk + warmup, evalStart: warmup }
+}
+
+/**
+ * Window start positions for one epoch: a grid with stride `stride`, shifted by
+ * a random offset so successive epochs see different window boundaries, then
+ * shuffled.
+ */
+export function epochWindowStarts(
+  trainLen: number,
+  windowTotal: number,
+  stride: number,
+  rand: () => number,
+): number[] {
+  const slack = Math.max(0, trainLen - windowTotal)
+  const offset = Math.floor(rand() * Math.min(stride, slack + 1))
+  const starts: number[] = []
+  for (let pos = offset; pos + windowTotal <= trainLen; pos += stride) starts.push(pos)
+  if (starts.length === 0) starts.push(0)
+  for (let i = starts.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1))
+    const tmp = starts[i]!
+    starts[i] = starts[j]!
+    starts[j] = tmp
+  }
+  return starts
+}
+
+/**
+ * Loss denominator shared by every window: the scored length times the mean
+ * power of the whole training target. The error term `errSq / denom` is then
+ * an MSE normalised to the capture's level (≈ ESR on average) instead of each
+ * window's own ESR, which blows up on silent or decaying windows.
+ */
+export function computeLossDenominator(trainTarget: Float32Array, scoredLen: number): number {
+  let sq = 0
+  for (let i = 0; i < trainTarget.length; i++) sq += trainTarget[i]! * trainTarget[i]!
+  const meanSq = trainTarget.length > 0 ? sq / trainTarget.length : 0
+  return Math.max(1, scoredLen) * Math.max(meanSq, 1e-8)
+}
+
 export async function trainWaveNetCpu(options: TrainOptions): Promise<TrainResult> {
   const {
     config,
@@ -568,29 +648,28 @@ export async function trainWaveNetCpu(options: TrainOptions): Promise<TrainResul
     learningRate = 0.004,
     dcLossWeight = 0.001,
     chunkSize = 4096,
+    batchChunksPerStep = DEFAULT_BATCH_CHUNKS,
     signal,
     onProgress,
   } = options
 
   const rf = computeReceptiveField(config)
-  const warmup = rf - 1
   const { trainIn, trainOut, valIn, valOut } = splitTrainVal(input, target, rf)
+  const trainLen = trainIn.length
+  const { warmup, effectiveChunk, windowTotal, evalStart } = planTrainingWindows(
+    config,
+    trainLen,
+    chunkSize,
+  )
+  const lossDenom = computeLossDenominator(trainOut, windowTotal - evalStart)
+  const batchSize = Math.max(1, Math.floor(batchChunksPerStep))
 
   const weights = initWaveNetWeights(config, 42)
   const bestWeights = new Float32Array(weights)
   const layout = computeWaveNetWeightLayout(config)
   const m = new Float32Array(weights.length)
   const v = new Float32Array(weights.length)
-
-  const trainLen = trainIn.length
-  const effectiveChunk = Math.max(512, Math.min(chunkSize, Math.max(512, trainLen - warmup)))
-  const windowTotal = Math.min(trainLen, effectiveChunk + warmup)
-
-  const starts: number[] = []
-  for (let pos = 0; pos + windowTotal <= trainLen; pos += effectiveChunk) {
-    starts.push(pos)
-  }
-  if (starts.length === 0) starts.push(0)
+  const batchGrads = new Float32Array(weights.length)
 
   const rand = createMulberry32(1337)
   const beta1 = 0.9
@@ -606,43 +685,41 @@ export async function trainWaveNetCpu(options: TrainOptions): Promise<TrainResul
       throw new DOMException('Training cancelled', 'AbortError')
     }
 
-    // Shuffle chunk order each epoch
-    const order = [...starts]
-    for (let i = order.length - 1; i > 0; i--) {
-      const j = Math.floor(rand() * (i + 1))
-      const tmp = order[i]!
-      order[i] = order[j]!
-      order[j] = tmp
-    }
-
+    const order = epochWindowStarts(trainLen, windowTotal, effectiveChunk, rand)
     const lr = learningRate * Math.pow(0.993, epoch - 1)
-    let epochEsrSum = 0
+    let epochErrSq = 0
+    let epochTargetSq = 0
 
-    for (let c = 0; c < order.length; c++) {
+    for (let b = 0; b < order.length; b += batchSize) {
       if (signal?.aborted) {
         throw new DOMException('Training cancelled', 'AbortError')
       }
-      const start = order[c]!
-      const end = Math.min(trainLen, start + windowTotal)
-      const chunkIn = trainIn.subarray(start, end)
-      const chunkOut = trainOut.subarray(start, end)
-      const evalStart = Math.min(warmup, Math.floor(chunkIn.length / 3))
+      const batch = order.slice(b, b + batchSize)
+      batchGrads.fill(0)
+      for (const start of batch) {
+        const chunkIn = trainIn.subarray(start, start + windowTotal)
+        const chunkOut = trainOut.subarray(start, start + windowTotal)
+        const { errSq, targetSq, grads } = forwardAndBackwardCpu(
+          config,
+          weights,
+          chunkIn,
+          chunkOut,
+          evalStart,
+          dcLossWeight,
+          lossDenom,
+        )
+        epochErrSq += errSq
+        epochTargetSq += targetSq
+        for (let i = 0; i < grads.length; i++) batchGrads[i]! += grads[i]!
+      }
 
-      const { esr, grads } = forwardAndBackwardCpu(
-        config,
-        weights,
-        chunkIn,
-        chunkOut,
-        evalStart,
-        dcLossWeight,
-      )
-      epochEsrSum += esr
-
-      // Global gradient norm clip to 1.0 (keeping head_scale frozen)
-      grads[layout.headScaleOffset] = 0
+      // Mean over the batch, then global gradient norm clip to 1.0 (head_scale frozen)
+      const invBatch = 1 / batch.length
+      batchGrads[layout.headScaleOffset] = 0
       let normSq = 0
-      for (let i = 0; i < grads.length; i++) {
-        normSq += grads[i]! * grads[i]!
+      for (let i = 0; i < batchGrads.length; i++) {
+        batchGrads[i]! *= invBatch
+        normSq += batchGrads[i]! * batchGrads[i]!
       }
       const norm = Math.sqrt(normSq)
       const clipScale = norm > 1.0 ? 1.0 / norm : 1.0
@@ -653,7 +730,7 @@ export async function trainWaveNetCpu(options: TrainOptions): Promise<TrainResul
 
       for (let i = 0; i < weights.length; i++) {
         if (i === layout.headScaleOffset) continue
-        const g = grads[i]! * clipScale
+        const g = batchGrads[i]! * clipScale
         const mNew = beta1 * m[i]! + (1 - beta1) * g
         const vNew = beta2 * v[i]! + (1 - beta2) * g * g
         m[i] = mNew
@@ -663,16 +740,13 @@ export async function trainWaveNetCpu(options: TrainOptions): Promise<TrainResul
         weights[i]! -= (lr * mHat) / (Math.sqrt(vHat) + eps)
       }
 
-      if (c % 2 === 1) {
-        await new Promise((r) => setTimeout(r, 0))
-      }
+      await new Promise((r) => setTimeout(r, 0))
     }
 
-    finalTrainEsr = epochEsrSum / order.length
+    finalTrainEsr = epochErrSq / (epochTargetSq + 1e-5)
 
     const valPred = forwardWaveNetCpu(config, weights, valIn)
-    const valStart = Math.min(warmup, Math.floor(valIn.length / 3))
-    const valMetrics = computeEsrAndDcLoss(valOut, valPred, valStart, dcLossWeight)
+    const valMetrics = computeEsrAndDcLoss(valOut, valPred, warmup, dcLossWeight)
     const valEsr = valMetrics.esr
 
     if (valEsr < bestValEsr) {
@@ -694,14 +768,13 @@ export async function trainWaveNetCpu(options: TrainOptions): Promise<TrainResul
   }
 
   const bestValPred = forwardWaveNetCpu(config, bestWeights, valIn)
-  const valStart = Math.min(warmup, Math.floor(valIn.length / 3))
   return {
     weights: bestWeights,
     bestValEsr,
     finalTrainEsr,
-    validationInput: valIn.slice(valStart),
-    validationTarget: valOut.slice(valStart),
-    validationPred: bestValPred.slice(valStart),
+    validationInput: valIn.slice(warmup),
+    validationTarget: valOut.slice(warmup),
+    validationPred: bestValPred.slice(warmup),
     backend: 'cpu',
   }
 }

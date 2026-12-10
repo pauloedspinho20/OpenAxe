@@ -142,8 +142,12 @@ describe('CaptureView', () => {
     const inBuf = await encodeWavF32(ref, 48000).arrayBuffer()
     const inB64 = Buffer.from(inBuf).toString('base64')
 
-    w['openAxe.capture'] = async (args: { op: string }) => {
+    const probeGains: number[] = []
+    let sweepGain: number | null = null
+    w['openAxe.capture'] = async (args: { op: string; sendGain?: number }) => {
       if (args.op === 'cliInfo') return { ok: true, available: false }
+      if (args.op === 'probe') probeGains.push(args.sendGain ?? -1)
+      if (args.op === 'start') sweepGain = args.sendGain ?? -1
       if (args.op === 'probe' || args.op === 'start') {
         return { ok: true, total: ref.length, sampleRate: 48000 }
       }
@@ -194,15 +198,18 @@ describe('CaptureView', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Hardware Re-Amp' }))
     expect(screen.getByText(/Desktop miniaudio duplex/i)).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Safety Probe (-24 dBFS)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Safety Probe' }))
     await waitFor(() => {
       expect(screen.getByText(/Loop verified/i)).toBeInTheDocument()
     })
+    // Quiet feedback check first, then a pass at the sweep's own send level.
+    expect(probeGains).toEqual([0.063, 1])
 
     fireEvent.click(screen.getByRole('button', { name: 'Record Hardware Sweep' }))
     await waitFor(() => {
       expect(screen.getByText('+64 smp (1.33 ms)')).toBeInTheDocument()
     })
+    expect(sweepGain).toBe(1)
 
     delete w['openAxe.version']
     delete w['openAxe.getConfig']

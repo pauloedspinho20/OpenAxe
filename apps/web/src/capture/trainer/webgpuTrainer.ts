@@ -1,7 +1,12 @@
 import {
+  DEFAULT_BATCH_CHUNKS,
   computeEsrAndDcLoss,
+  computeLossDenominator,
+  epochWindowStarts,
   forwardWaveNetCpu,
   initWaveNetWeights,
+  planTrainingWindows,
+  splitTrainVal,
   type TrainOptions,
   type TrainResult,
 } from './cpuTrainer'
@@ -52,28 +57,6 @@ function makeU32Uniform(values: number[]): Uint32Array {
   return new Uint32Array(values)
 }
 
-function splitTrainVal(input: Float32Array, target: Float32Array, rf: number) {
-  const N = Math.min(input.length, target.length)
-  const valLen = Math.min(Math.floor(N * 0.15), 48000 * 6)
-  const minVal = Math.min(N, rf + 1024)
-  if (N <= minVal * 2) {
-    return {
-      trainIn: input.subarray(0, N),
-      trainOut: target.subarray(0, N),
-      valIn: input.subarray(0, N),
-      valOut: target.subarray(0, N),
-    }
-  }
-  const actualVal = Math.max(valLen, minVal)
-  const trainLen = N - actualVal
-  return {
-    trainIn: input.subarray(0, trainLen),
-    trainOut: target.subarray(0, trainLen),
-    valIn: input.subarray(trainLen, N),
-    valOut: target.subarray(trainLen, N),
-  }
-}
-
 function createMulberry32(seed: number) {
   let a = seed >>> 0
   return () => {
@@ -110,12 +93,12 @@ export async function trainWaveNetWebGpu(options: TrainOptions): Promise<TrainRe
       learningRate = 0.004,
       dcLossWeight = 0.001,
       chunkSize = 4096,
+      batchChunksPerStep = DEFAULT_BATCH_CHUNKS,
       signal,
       onProgress,
     } = options
 
     const rf = computeReceptiveField(config)
-    const warmup = rf - 1
     const { trainIn, trainOut, valIn, valOut } = splitTrainVal(input, target, rf)
 
     const initW = initWaveNetWeights(config, 42)
@@ -123,16 +106,15 @@ export async function trainWaveNetWebGpu(options: TrainOptions): Promise<TrainRe
     const layout = computeWaveNetWeightLayout(config)
 
     const trainLen = trainIn.length
-    const effectiveChunk = Math.max(512, Math.min(chunkSize, Math.max(512, trainLen - warmup)))
-    const T = Math.min(trainLen, effectiveChunk + warmup)
-    const evalStart = Math.min(warmup, Math.floor(T / 3))
+    const {
+      warmup,
+      effectiveChunk,
+      windowTotal: T,
+      evalStart,
+    } = planTrainingWindows(config, trainLen, chunkSize)
     const N_eval = Math.max(1, T - evalStart)
-
-    const starts: number[] = []
-    for (let pos = 0; pos + T <= trainLen; pos += effectiveChunk) {
-      starts.push(pos)
-    }
-    if (starts.length === 0) starts.push(0)
+    const lossDenom = computeLossDenominator(trainOut, N_eval)
+    const batchSize = Math.max(1, Math.floor(batchChunksPerStep))
 
     // ── Compile compute pipelines ────────────────────────────────────────
     const mkPipeline = (code: string) =>
@@ -144,6 +126,11 @@ export async function trainWaveNetWebGpu(options: TrainOptions): Promise<TrainRe
         },
       })
 
+    // A WGSL error does not throw: it only invalidates the pipeline, and every
+    // dispatch on it is then silently skipped. Catch it here so a broken shader
+    // fails the job (and `auto` falls back to the CPU trainer) instead of
+    // "training" for every epoch without changing a weight.
+    device.pushErrorScope('validation')
     const conv1x1FwdPipe = mkPipeline(CONV1X1_FWD_WGSL)
     const layerFwdPipe = mkPipeline(WAVENET_LAYER_FWD_WGSL)
     const lossStage1Pipe = mkPipeline(LOSS_REDUCE_STAGE1_WGSL)
@@ -157,6 +144,10 @@ export async function trainWaveNetWebGpu(options: TrainOptions): Promise<TrainRe
     const gradNormStage1Pipe = mkPipeline(GRAD_NORM_STAGE1_WGSL)
     const gradNormStage2Pipe = mkPipeline(GRAD_NORM_STAGE2_WGSL)
     const adamStepPipe = mkPipeline(ADAM_STEP_WGSL)
+    const pipelineError = await device.popErrorScope()
+    if (pipelineError) {
+      throw new Error(`WebGPU trainer shaders failed to compile: ${pipelineError.message}`)
+    }
 
     // ── Persistent GPU parameter & state buffers ─────────────────────────
     const paramBytes = layout.totalParams * 4
@@ -224,10 +215,11 @@ export async function trainWaveNetWebGpu(options: TrainOptions): Promise<TrainRe
         usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
       }),
     )
+    // Copied into the next array's dHead between backward passes: needs COPY_SRC.
     const dHeadAccBuf = track(
       device.createBuffer({
         size: maxCh * T * 4,
-        usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+        usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC,
       }),
     )
     const dXBufA = track(
@@ -266,6 +258,13 @@ export async function trainWaveNetWebGpu(options: TrainOptions): Promise<TrainRe
       device.createBuffer({
         size: 16,
         usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
+      }),
+    )
+    // Epoch sums [errSq, targetSq] accumulated by the loss reduction.
+    const epochAccBuf = track(
+      device.createBuffer({
+        size: 16,
+        usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST,
       }),
     )
     const lossReadbackBuf = track(
@@ -485,15 +484,17 @@ export async function trainWaveNetWebGpu(options: TrainOptions): Promise<TrainRe
     new Float32Array(lossU1Buf, 8, 2).set([config.head_scale, dcLossWeight])
     const lossU1 = track(createUniformBuffer(device, new Uint32Array(lossU1Buf)))
 
-    const lossU2Buf = new ArrayBuffer(16)
+    const lossU2Buf = new ArrayBuffer(32)
     new Uint32Array(lossU2Buf, 0, 2).set([lossNumGroups, N_eval])
-    new Float32Array(lossU2Buf, 8, 2).set([config.head_scale, dcLossWeight])
+    new Float32Array(lossU2Buf, 8, 3).set([config.head_scale, dcLossWeight, lossDenom])
     const lossU2 = track(createUniformBuffer(device, new Uint32Array(lossU2Buf)))
 
     const lossU3Buf = new ArrayBuffer(32)
     new Uint32Array(lossU3Buf, 0, 2).set([T, evalStart])
     new Float32Array(lossU3Buf, 8, 2).set([config.head_scale, dcLossWeight])
     new Uint32Array(lossU3Buf, 16, 4).set([N_eval, 0, 0, 0])
+    // gradScale is set per batch (1 / windows in that batch) in the training loop.
+    new Float32Array(lossU3Buf, 20, 1).set([1 / batchSize])
     const lossU3 = track(createUniformBuffer(device, new Uint32Array(lossU3Buf)))
 
     const lossOps: DispatchOp[] = [
@@ -504,7 +505,7 @@ export async function trainWaveNetWebGpu(options: TrainOptions): Promise<TrainRe
       },
       {
         pipeline: lossStage2Pipe,
-        bindGroup: mkBg(lossStage2Pipe, [lossU2, lossPartialBuf, lossScalarsBuf]),
+        bindGroup: mkBg(lossStage2Pipe, [lossU2, lossPartialBuf, lossScalarsBuf, epochAccBuf]),
         workgroups: 1,
       },
       {
@@ -800,15 +801,17 @@ export async function trainWaveNetWebGpu(options: TrainOptions): Promise<TrainRe
         throw new DOMException('Training cancelled', 'AbortError')
       }
 
-      const order = [...starts]
-      for (let i = order.length - 1; i > 0; i--) {
-        const j = Math.floor(rand() * (i + 1))
-        const tmp = order[i]!
-        order[i] = order[j]!
-        order[j] = tmp
-      }
-
+      const order = epochWindowStarts(trainLen, T, effectiveChunk, rand)
       const lr = learningRate * Math.pow(0.993, epoch - 1)
+      // Like shader errors, an invalid command buffer is dropped without
+      // throwing; check the first epoch so such a failure is reported.
+      if (epoch === 1) device.pushErrorScope('validation')
+
+      {
+        const encoder = device.createCommandEncoder()
+        encoder.clearBuffer(epochAccBuf)
+        device.queue.submit([encoder.finish()])
+      }
 
       for (let c = 0; c < order.length; c++) {
         if (signal?.aborted) {
@@ -817,22 +820,34 @@ export async function trainWaveNetWebGpu(options: TrainOptions): Promise<TrainRe
         const start = order[c]!
         const chunkIn = trainIn.subarray(start, start + T)
         const chunkOut = trainOut.subarray(start, start + T)
+        const batchIdx = c % batchSize
+        const isBatchStart = batchIdx === 0
+        const isBatchEnd = batchIdx === batchSize - 1 || c === order.length - 1
 
+        // Each window is its own submit: queue.writeBuffer is ordered against
+        // submits, so batching windows in one encoder would see only the last.
         device.queue.writeBuffer(inputBuf, 0, chunkIn.buffer, chunkIn.byteOffset, T * 4)
         device.queue.writeBuffer(targetBuf, 0, chunkOut.buffer, chunkOut.byteOffset, T * 4)
 
-        step += 1
-        const invB1Corr = 1 / (1 - Math.pow(beta1, step))
-        const invB2Corr = 1 / (1 - Math.pow(beta2, step))
+        if (isBatchStart) {
+          const thisBatch = Math.min(batchSize, order.length - c)
+          device.queue.writeBuffer(lossU3, 20, new Float32Array([1 / thisBatch]))
+        }
 
-        const adamData = new ArrayBuffer(32)
-        new Uint32Array(adamData, 0, 2).set([layout.totalParams, layout.headScaleOffset])
-        new Float32Array(adamData, 8, 6).set([lr, beta1, beta2, eps, invB1Corr, invB2Corr])
-        device.queue.writeBuffer(adamUniformBuf, 0, adamData)
+        if (isBatchEnd) {
+          step += 1
+          const invB1Corr = 1 / (1 - Math.pow(beta1, step))
+          const invB2Corr = 1 / (1 - Math.pow(beta2, step))
+          const adamData = new ArrayBuffer(32)
+          new Uint32Array(adamData, 0, 2).set([layout.totalParams, layout.headScaleOffset])
+          new Float32Array(adamData, 8, 6).set([lr, beta1, beta2, eps, invB1Corr, invB2Corr])
+          device.queue.writeBuffer(adamUniformBuf, 0, adamData)
+        }
 
         const encoder = device.createCommandEncoder()
         encoder.clearBuffer(dXBufA)
-        encoder.clearBuffer(gradsBuf)
+        // Gradients accumulate across the windows of a batch.
+        if (isBatchStart) encoder.clearBuffer(gradsBuf)
         encoder.clearBuffer(arrayGpu[0]!.headAcc)
 
         // Forward pass (with inter-array headAcc copies)
@@ -892,8 +907,7 @@ export async function trainWaveNetWebGpu(options: TrainOptions): Promise<TrainRe
           }
         }
 
-        // Norm + Adam step
-        {
+        if (isBatchEnd) {
           const pass = encoder.beginComputePass()
           for (const op of [normOp1, normOp2, adamOp]) {
             pass.setPipeline(op.pipeline)
@@ -905,7 +919,7 @@ export async function trainWaveNetWebGpu(options: TrainOptions): Promise<TrainRe
 
         const isLastChunk = c === order.length - 1
         if (isLastChunk) {
-          encoder.copyBufferToBuffer(lossScalarsBuf, 0, lossReadbackBuf, 0, 16)
+          encoder.copyBufferToBuffer(epochAccBuf, 0, lossReadbackBuf, 0, 16)
           encoder.copyBufferToBuffer(weightsBuf, 0, weightsReadbackBuf, 0, paramBytes)
         }
 
@@ -917,19 +931,25 @@ export async function trainWaveNetWebGpu(options: TrainOptions): Promise<TrainRe
         }
       }
 
-      // Read epoch loss + weights once per epoch
+      // Read epoch loss sums + weights once per epoch
       await lossReadbackBuf.mapAsync(GPUMapMode.READ)
       const lossView = new Float32Array(lossReadbackBuf.getMappedRange())
-      finalTrainEsr = lossView[0]!
+      finalTrainEsr = lossView[0]! / (lossView[1]! + 1e-5)
       lossReadbackBuf.unmap()
 
       await weightsReadbackBuf.mapAsync(GPUMapMode.READ)
       latestWeights.set(new Float32Array(weightsReadbackBuf.getMappedRange()))
       weightsReadbackBuf.unmap()
 
+      if (epoch === 1) {
+        const stepError = await device.popErrorScope()
+        if (stepError) {
+          throw new Error(`WebGPU training step failed validation: ${stepError.message}`)
+        }
+      }
+
       const valPred = forwardWaveNetCpu(config, latestWeights, valIn)
-      const valStart = Math.min(warmup, Math.floor(valIn.length / 3))
-      const valMetrics = computeEsrAndDcLoss(valOut, valPred, valStart, dcLossWeight)
+      const valMetrics = computeEsrAndDcLoss(valOut, valPred, warmup, dcLossWeight)
       const valEsr = valMetrics.esr
 
       if (valEsr < bestValEsr) {
@@ -949,7 +969,7 @@ export async function trainWaveNetWebGpu(options: TrainOptions): Promise<TrainRe
     }
 
     const bestValPred = forwardWaveNetCpu(config, bestWeights, valIn)
-    const valStart = Math.min(warmup, Math.floor(valIn.length / 3))
+    const valStart = warmup
     return {
       weights: bestWeights,
       bestValEsr,

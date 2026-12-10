@@ -1900,8 +1900,10 @@ std::string StudioBridge::HandleCapture(const std::string& req) {
         send_mask = openaxe_desktop::CaptureSendMaskFromLegacy(o.value("sendChannel", 0));
       }
       const int ret_ch = std::clamp(o.value("returnChannel", 0), 0, 15);
+      // The web UI probes twice: at -24 dBFS for feedback, then at the capture's
+      // own send level for headroom, so a probe honours `sendGain` too.
       const float send_gain =
-          is_probe ? 0.063f : std::clamp(o.value("sendGain", 1.0f), 0.01f, 1.0f);
+          std::clamp(o.value("sendGain", is_probe ? 0.063f : 1.0f), 0.01f, 1.0f);
       const double rate = audio_.SampleRate() > 0.0 ? audio_.SampleRate() : 48000.0;
       const std::vector<float> ref =
           is_probe ? openaxe::dsp::GenerateProbeTone(rate, duration_sec)

@@ -104,7 +104,7 @@ struct Params {
 
 @group(0) @binding(0) var<uniform> p: Params;
 @group(0) @binding(1) var<storage, read> headOut: array<f32>;
-@group(0) @binding(2) var<storage, read> target: array<f32>;
+@group(0) @binding(2) var<storage, read> targetSamples: array<f32>;
 @group(0) @binding(3) var<storage, read_write> partial: array<vec4<f32>>;
 
 var<workgroup> sdata: array<vec3<f32>, 256>;
@@ -121,7 +121,7 @@ fn main(
   var acc = vec3<f32>(0.0, 0.0, 0.0);
   if (t < p.T) {
     let pred = p.headScale * headOut[t];
-    let targ = target[t];
+    let targ = targetSamples[t];
     let diff = pred - targ;
     acc = vec3<f32>(diff * diff, targ * targ, diff);
   }
@@ -149,11 +149,18 @@ struct Params {
   N: u32,
   headScale: f32,
   dcWeight: f32,
+  // Fixed loss denominator shared by every window (see computeLossDenominator).
+  lossDenom: f32,
+  _pad0: u32,
+  _pad1: u32,
+  _pad2: u32,
 }
 
 @group(0) @binding(0) var<uniform> p: Params;
 @group(0) @binding(1) var<storage, read> partial: array<vec4<f32>>;
 @group(0) @binding(2) var<storage, read_write> scalars: array<f32>;
+// Running epoch sums [errSq, targetSq] for the reported train ESR.
+@group(0) @binding(3) var<storage, read_write> epochAcc: array<f32>;
 
 var<workgroup> sdata: array<vec3<f32>, 256>;
 
@@ -182,15 +189,17 @@ fn main(@builtin(local_invocation_id) lid: vec3<u32>) {
     let errSq = sdata[0].x;
     let targSq = sdata[0].y;
     let errSum = sdata[0].z;
-    let denom = targSq + 1e-5;
-    let esr = errSq / denom;
+    let denom = p.lossDenom;
+    let esr = errSq / (targSq + 1e-5);
     let n = f32(max(1u, p.N));
     let meanErr = errSum / n;
     let dcLoss = meanErr * meanErr;
     scalars[0] = esr;
-    scalars[1] = esr + p.dcWeight * dcLoss;
+    scalars[1] = errSq / denom + p.dcWeight * dcLoss;
     scalars[2] = denom;
     scalars[3] = meanErr;
+    epochAcc[0] = epochAcc[0] + errSq;
+    epochAcc[1] = epochAcc[1] + targSq;
   }
 }
 `
@@ -202,14 +211,15 @@ struct Params {
   headScale: f32,
   dcWeight: f32,
   N: u32,
-  _pad0: u32,
+  // 1 / batch size: each window's gradient is averaged into the batch.
+  gradScale: f32,
   _pad1: u32,
   _pad2: u32,
 }
 
 @group(0) @binding(0) var<uniform> p: Params;
 @group(0) @binding(1) var<storage, read> headOut: array<f32>;
-@group(0) @binding(2) var<storage, read> target: array<f32>;
+@group(0) @binding(2) var<storage, read> targetSamples: array<f32>;
 @group(0) @binding(3) var<storage, read> scalars: array<f32>;
 @group(0) @binding(4) var<storage, read_write> dHeadOut: array<f32>;
 
@@ -224,10 +234,10 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let denom = scalars[2];
   let meanErr = scalars[3];
   let n = f32(max(1u, p.N));
-  let diff = p.headScale * headOut[t] - target[t];
+  let diff = p.headScale * headOut[t] - targetSamples[t];
   let invDenom2 = 2.0 / denom;
   let dcScale2 = p.dcWeight * (2.0 / n) * meanErr;
-  dHeadOut[t] = p.headScale * (invDenom2 * diff + dcScale2);
+  dHeadOut[t] = p.gradScale * p.headScale * (invDenom2 * diff + dcScale2);
 }
 `
 

@@ -433,6 +433,21 @@ remove_shared_mem`, then `Trace/breakpoint trap`) as soon as GTK draws.
   installed can also delegate full PyTorch training via `openAxe.capture`
   (`cliInfo` / `cliTrain`).
 
+### WebGPU validation errors don't throw
+
+- **Symptom:** a WGSL compile error, or a command buffer that fails validation
+  (for example `copyBufferToBuffer` from a buffer without `COPY_SRC`), raises
+  no exception. The pipeline or command buffer is just marked invalid, every
+  dispatch on it is skipped, and the job carries on. The trainer used to "train"
+  every epoch this way, returning the untouched initial weights (validation ESR
+  1.0). The cause was two loss shaders naming a binding `target`, a reserved
+  WGSL word, plus a missing `COPY_SRC` on `dHeadAccBuf`.
+- **Workaround:** `webgpuTrainer.ts` wraps pipeline creation and the first
+  epoch in `pushErrorScope('validation')` / `popErrorScope()` and throws, so
+  `auto` falls back to the CPU trainer. `wgslShaders.test.ts` rejects reserved
+  words used as identifiers. Check any new shader in a real browser:
+  Node/jsdom tests never compile WGSL.
+
 ### WebGPU `mapAsync` / `device.lost` and WGSL buffer sizing
 
 - **Symptom:** long WebGPU WaveNet passes or oversized subgroup dispatch
