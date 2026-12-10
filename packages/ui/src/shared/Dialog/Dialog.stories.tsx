@@ -1,5 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react'
 import { Dialog } from './Dialog'
+import { HardwareButton } from '../../primitives'
+import { HelpIcon } from '../../icons/HeaderIcons'
 
 const meta = {
   title: 'Shared/Dialog',
@@ -30,6 +32,25 @@ export const Medium: Story = {
     onClose: () => {},
     title: 'SETTINGS',
     width: 'min(520px, 90vw)',
+    children: <div style={{ color: 'var(--ink-3)' }}>Settings content.</div>,
+  },
+}
+
+/** A help button in `headerActions` sits just left of the close button. */
+export const WithHeaderActions: Story = {
+  args: {
+    open: true,
+    onClose: () => {},
+    title: 'SETTINGS',
+    width: 'min(520px, 90vw)',
+    headerActions: (
+      <HardwareButton
+        size="small"
+        icon={<HelpIcon size={14} />}
+        iconOnly
+        label="Tour this dialog"
+      />
+    ),
     children: <div style={{ color: 'var(--ink-3)' }}>Settings content.</div>,
   },
 }
