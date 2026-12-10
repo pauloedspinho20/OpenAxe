@@ -7,6 +7,7 @@ import { useCaptureStore } from './captureStore'
 import { applyCaptureAlignment } from './captureWasm'
 import { computeEsrAndDcLoss, forwardWaveNetCpu } from './trainer/cpuTrainer'
 import { splitTrainVal } from './trainer/dataSplit'
+import { buildNamCliTrainArgs } from './trainer/namCliConfig'
 import { deserializeNamWeights } from './trainer/namSerializer'
 import { runTrainingJob } from './trainer/trainerClient'
 import {
@@ -59,6 +60,7 @@ export function TrainingPanel() {
   const failTraining = useCaptureStore((s) => s.failTraining)
 
   const [cliAvailable, setCliAvailable] = useState(false)
+  const [cliUnavailableReason, setCliUnavailableReason] = useState<string | null>(null)
   const [cliLogTail, setCliLogTail] = useState('')
   const abortRef = useRef<AbortController | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -70,7 +72,9 @@ export function TrainingPanel() {
     void bridge
       .capture({ op: 'cliInfo' })
       .then((res) => {
-        if (!cancelled && res.ok && res.available) setCliAvailable(true)
+        if (cancelled || !res.ok) return
+        if (res.available) setCliAvailable(true)
+        else if (res.reason) setCliUnavailableReason(res.reason)
       })
       .catch(() => {})
     return () => {
@@ -169,12 +173,19 @@ export function TrainingPanel() {
         if (!bridge) throw new Error('Desktop bridge unavailable for local CLI training')
         const inB64 = await blobToBase64(encodeWavF32(aligned.input, inputWav.sampleRate))
         const outB64 = await blobToBase64(encodeWavF32(aligned.output, outputWav.sampleRate))
+        // Same network and held-out stretch as the in-app trainers.
+        const split = splitTrainVal(aligned.input, aligned.output, computeReceptiveField(config))
+        const cliArgs = buildNamCliTrainArgs(
+          config,
+          split,
+          epochs,
+          useCaptureStore.getState().learningRate,
+        )
         const startRes = await bridge.capture({
           op: 'cliTrain',
           inputWavBase64: inB64,
           outputWavBase64: outB64,
-          architecture: preset,
-          epochs,
+          ...cliArgs,
         })
         if (!startRes.ok) throw new Error(startRes.error ?? 'Failed to start local nam CLI')
 
@@ -403,6 +414,9 @@ export function TrainingPanel() {
         </div>
       )}
 
+      {cliUnavailableReason && !isTraining && (
+        <p className={styles.cardHint}>Local Python NAM CLI unavailable: {cliUnavailableReason}</p>
+      )}
       {trainingError && <div className={styles.errorBox}>{trainingError}</div>}
       {validationOverlapsTraining && trainingStatus === 'done' && (
         <div className={styles.noticeBox}>

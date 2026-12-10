@@ -76,6 +76,13 @@ export interface TrainValSplit {
   valOut: Float32Array
   /** True when the capture was too short to hold anything out: validation re-uses training audio. */
   validationOverlapsTraining: boolean
+  /**
+   * The same split as sample indices into the input, for trainers that take
+   * ranges (the NAM CLI): train is [0, trainStop); validation input is
+   * [valStart, valStop), scored from valStart + warmup, exactly as NAM's
+   * Dataset scores from start + receptive_field - 1.
+   */
+  ranges: { trainStop: number; valStart: number; valStop: number }
 }
 
 /**
@@ -113,6 +120,7 @@ export function splitTrainVal(
       valIn: input.subarray(valStart - warmup, end),
       valOut: target.subarray(valStart - warmup, end),
       validationOverlapsTraining: false,
+      ranges: { trainStop: trainLen, valStart: valStart - warmup, valStop: end },
     }
   }
 
@@ -130,5 +138,6 @@ export function splitTrainVal(
     valIn,
     valOut,
     validationOverlapsTraining: true,
+    ranges: { trainStop: N, valStart: histStart, valStop: end },
   }
 }

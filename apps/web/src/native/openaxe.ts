@@ -391,6 +391,8 @@ export interface OpenAxeCaptureReply {
     loudnessDb: number
   }
   available?: boolean
+  /** Why the NAM CLI is unavailable (cliInfo), e.g. unsupported OS or not installed. */
+  reason?: string
   command?: string
   running?: boolean
   exitCode?: number

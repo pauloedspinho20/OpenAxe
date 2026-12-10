@@ -24,6 +24,8 @@
 #include <signal.h>
 #include <sys/wait.h>
 #include <unistd.h>
+
+extern char** environ;
 #endif
 
 #include "debug_log.h"
@@ -1830,40 +1832,137 @@ std::string StudioBridge::HandleSecureDelete(const std::string& req) {
 
 namespace {
 
-std::optional<std::string> FindNamCliCommand() {
-  const char* path_env = std::getenv("PATH");
-  if (!path_env) return std::nullopt;
+struct NamCliLookup {
+  std::optional<std::string> command;
+  // Why `command` is empty, for the UI.
+  std::string reason;
+};
+
+// Locates `nam-full`, the NAM trainer's config-driven CLI. (`nam` is the GUI
+// trainer and does not take config files, so it is never used.)
+NamCliLookup FindNamCli() {
 #if defined(_WIN32)
-  constexpr char kSep = ';';
-  const char* candidates[] = {"nam-full.exe", "nam.exe"};
+  return {std::nullopt, "the local NAM CLI runner is not supported on Windows yet"};
 #else
-  constexpr char kSep = ':';
-  const char* candidates[] = {"nam-full", "nam"};
-#endif
-  std::string path_str(path_env);
-  size_t start = 0;
-  while (start <= path_str.size()) {
-    const size_t end = path_str.find(kSep, start);
-    const std::string dir =
-        (end == std::string::npos) ? path_str.substr(start) : path_str.substr(start, end - start);
-    if (!dir.empty()) {
-      for (const char* name : candidates) {
-        std::error_code ec;
-        const auto full = std::filesystem::path(dir) / name;
-        if (std::filesystem::is_regular_file(full, ec)) {
-#if defined(_WIN32)
-          return full.string();
-#else
-          if (::access(full.c_str(), X_OK) == 0) return full.string();
-#endif
-        }
-      }
-    }
-    if (end == std::string::npos) break;
-    start = end + 1;
+  namespace fs = std::filesystem;
+  const auto is_exec = [](const fs::path& p) {
+    std::error_code ec;
+    return fs::is_regular_file(p, ec) && ::access(p.c_str(), X_OK) == 0;
+  };
+
+  if (const char* explicit_path = std::getenv("OPENAXE_NAM_CLI");
+      explicit_path != nullptr && *explicit_path != '\0') {
+    if (is_exec(explicit_path)) return {std::string(explicit_path), {}};
+    return {std::nullopt, std::string("OPENAXE_NAM_CLI is set to '") + explicit_path +
+                              "', which is not an executable file"};
   }
-  return std::nullopt;
+
+  std::vector<fs::path> dirs;
+  if (const char* path_env = std::getenv("PATH")) {
+    const std::string path_str(path_env);
+    size_t start = 0;
+    while (start <= path_str.size()) {
+      const size_t end = path_str.find(':', start);
+      const std::string dir = path_str.substr(start, end == std::string::npos ? end : end - start);
+      if (!dir.empty()) dirs.emplace_back(dir);
+      if (end == std::string::npos) break;
+      start = end + 1;
+    }
+  }
+  // An app launched from Finder/the dock gets a minimal PATH, so also look
+  // where pip, conda, pyenv and Homebrew put console scripts.
+  if (const char* home = std::getenv("HOME"); home != nullptr && *home != '\0') {
+    const fs::path h(home);
+    for (const char* rel : {".local/bin", "miniconda3/bin", "miniforge3/bin", "mambaforge/bin",
+                            "anaconda3/bin", ".pyenv/shims"}) {
+      dirs.push_back(h / rel);
+    }
+    std::error_code ec;
+    for (const auto& entry : fs::directory_iterator(h / "Library/Python", ec)) {
+      dirs.push_back(entry.path() / "bin");
+    }
+  }
+  for (const char* dir : {"/opt/homebrew/bin", "/usr/local/bin", "/opt/miniconda3/bin",
+                          "/opt/anaconda3/bin", "/opt/conda/bin"}) {
+    dirs.emplace_back(dir);
+  }
+
+  for (const auto& dir : dirs) {
+    const auto full = dir / "nam-full";
+    if (is_exec(full)) return {full.string(), {}};
+  }
+  return {std::nullopt,
+          "nam-full was not found on PATH or in the usual pip/conda/Homebrew locations. "
+          "Install it with `pip install neural-amp-modeler`, or set OPENAXE_NAM_CLI to its full "
+          "path"};
+#endif
 }
+
+#if !defined(_WIN32)
+// Runs `argv` with `envp`, appending its combined stdout/stderr to `log`
+// (keeping the last 16 KiB). Polls `cancel` and SIGTERMs the child when set.
+// Returns the exit code, or -1 if it could not be spawned or did not exit.
+int RunLoggedProcess(const std::vector<std::string>& argv, const std::vector<std::string>& envp,
+                     std::atomic<bool>& cancel, std::atomic<int>& pid_out, std::mutex& log_mutex,
+                     std::string& log) {
+  // Everything the child touches is built before fork(): only
+  // async-signal-safe calls happen between fork() and execve().
+  std::vector<char*> argv_c;
+  for (const auto& a : argv) argv_c.push_back(const_cast<char*>(a.c_str()));
+  argv_c.push_back(nullptr);
+  std::vector<char*> envp_c;
+  for (const auto& e : envp) envp_c.push_back(const_cast<char*>(e.c_str()));
+  envp_c.push_back(nullptr);
+
+  int pipefd[2];
+  if (::pipe(pipefd) != 0) return -1;
+  const pid_t pid = ::fork();
+  if (pid == 0) {
+    ::close(pipefd[0]);
+    const int devnull = ::open("/dev/null", O_RDONLY);
+    if (devnull >= 0) ::dup2(devnull, STDIN_FILENO);
+    ::dup2(pipefd[1], STDOUT_FILENO);
+    ::dup2(pipefd[1], STDERR_FILENO);
+    ::close(pipefd[1]);
+    ::execve(argv_c[0], argv_c.data(), envp_c.data());
+    ::_exit(127);
+  }
+  if (pid < 0) {
+    ::close(pipefd[0]);
+    ::close(pipefd[1]);
+    return -1;
+  }
+
+  ::close(pipefd[1]);
+  pid_out.store(static_cast<int>(pid), std::memory_order_release);
+  const int flags = ::fcntl(pipefd[0], F_GETFL, 0);
+  ::fcntl(pipefd[0], F_SETFL, flags | O_NONBLOCK);
+  char buf[1024];
+  int status = 0;
+  int exit_code = -1;
+  bool sent_term = false;
+  for (;;) {
+    if (!sent_term && cancel.load(std::memory_order_acquire)) {
+      ::kill(pid, SIGTERM);
+      sent_term = true;
+    }
+    ssize_t r = 0;
+    while ((r = ::read(pipefd[0], buf, sizeof(buf))) > 0) {
+      std::lock_guard<std::mutex> lock(log_mutex);
+      log.append(buf, static_cast<size_t>(r));
+      if (log.size() > 16384) log.erase(0, log.size() - 16384);
+    }
+    if (::waitpid(pid, &status, WNOHANG) == pid) {
+      if (WIFEXITED(status)) exit_code = WEXITSTATUS(status);
+      break;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  }
+  ::close(pipefd[0]);
+  pid_out.store(-1, std::memory_order_release);
+  return exit_code;
+}
+#endif
 
 std::string FindFirstNamFile(const std::filesystem::path& dir) {
   std::error_code ec;
@@ -1982,10 +2081,11 @@ std::string StudioBridge::HandleCapture(const std::string& req) {
     }
 
     if (op == "cliInfo") {
-      const auto cmd = FindNamCliCommand();
+      const auto cli = FindNamCli();
       return (json{{"ok", true},
-                   {"available", cmd.has_value()},
-                   {"command", cmd.value_or("")}})
+                   {"available", cli.command.has_value()},
+                   {"command", cli.command.value_or("")},
+                   {"reason", cli.reason}})
           .dump();
     }
 
@@ -2014,8 +2114,8 @@ std::string StudioBridge::HandleCapture(const std::string& req) {
       if (cli_running_.load(std::memory_order_acquire)) {
         return JsonError("cliTrain: training is already running");
       }
-      const auto cmd = FindNamCliCommand();
-      if (!cmd) return JsonError("cliTrain: `nam-full` / `nam` CLI was not found on PATH");
+      const auto cli = FindNamCli();
+      if (!cli.command) return JsonError("cliTrain: " + cli.reason);
 
       const std::vector<uint8_t> in_bytes = DecodeBase64(o.value("inputWavBase64", ""));
       const std::vector<uint8_t> out_bytes = DecodeBase64(o.value("outputWavBase64", ""));
@@ -2023,12 +2123,22 @@ std::string StudioBridge::HandleCapture(const std::string& req) {
         return JsonError("cliTrain: missing input or output WAV payload");
       }
 
-      const std::string arch = o.value("architecture", "standard");
-      const std::string safe_arch =
-          (arch == "nano" || arch == "feather" || arch == "lite" || arch == "standard" ||
-           arch == "lstm")
-              ? arch
-              : "standard";
+      // The web UI builds the network from the same preset the in-app trainers
+      // use (current NAM layer schema + a legacy fallback, see namCliConfig.ts)
+      // and the same held-out split, as sample ranges into the WAVs.
+      const json model_cfg = o.value("modelConfig", json());
+      const json legacy_model_cfg = o.value("legacyModelConfig", json());
+      if (!model_cfg.is_object() || !model_cfg.contains("net")) {
+        return JsonError("cliTrain: missing modelConfig");
+      }
+      const int64_t train_stop = o.value("trainStop", int64_t{0});
+      const int64_t train_ny = o.value("trainNy", int64_t{8192});
+      const int64_t batch_size = std::clamp<int64_t>(o.value("batchSize", int64_t{16}), 1, 64);
+      const int64_t val_start = o.value("valStart", int64_t{-1});
+      const int64_t val_stop = o.value("valStop", int64_t{-1});
+      if (train_stop <= 0 || train_ny <= 0 || val_start < 0 || val_stop <= val_start) {
+        return JsonError("cliTrain: invalid train/validation ranges");
+      }
       const int epochs = std::clamp(o.value("epochs", 100), 1, 1000);
 
       if (cli_thread_.joinable()) cli_thread_.join();
@@ -2054,74 +2164,43 @@ std::string StudioBridge::HandleCapture(const std::string& req) {
                     static_cast<std::streamsize>(out_bytes.size()));
       }
 
-      // Write standard NAM trainer JSON configs inside session_dir.
+      // `start`/`stop` (sample indices) are read by every NAM release; newer
+      // ones also offer `start_samples`. NAM scores each split from
+      // start + receptive_field - 1, so validation input starts a receptive
+      // field before the held-out audio. The 0.4 s "silence before start"
+      // check is meant for NAM's own v3 input file and would reject a split in
+      // the middle of a sweep, so it is disabled.
       const json data_cfg = {
-          {"train", {{"ny", 8192}, {"start", 0}, {"stop", -432000}}},
-          {"validation", {{"ny", 8192}, {"start", -432000}, {"stop", nullptr}}},
+          {"train", {{"start", 0}, {"stop", train_stop}, {"ny", train_ny}}},
+          {"validation", {{"start", val_start}, {"stop", val_stop}, {"ny", nullptr}}},
           {"common",
            {{"x_path", in_path.string()},
             {"y_path", out_path.string()},
-            {"delay", 0}}},
+            {"delay", 0},
+            {"require_input_pre_silence", nullptr}}},
       };
-      json model_cfg;
-      if (safe_arch == "lstm") {
-        model_cfg = {
-            {"net",
-             {{"name", "LSTM"},
-              {"config",
-               {{"num_layers", 1}, {"input_size", 1}, {"hidden_size", 20}}}}},
-            {"optimizer", {{"lr", 0.005}}},
-            {"lr_scheduler", {{"class", "ExponentialLR"}, {"gamma", 0.995}}},
-        };
-      } else {
-        const int c0 = (safe_arch == "nano")      ? 4
-                       : (safe_arch == "feather") ? 8
-                       : (safe_arch == "lite")    ? 12
-                                                  : 16;
-        const int c1 = (safe_arch == "nano") ? 4 : c0 / 2;
-        model_cfg = {
-            {"net",
-             {{"name", "WaveNet"},
-              {"config",
-               {{"layers_configs",
-                 {{{"input_size", 1},
-                   {"condition_size", 1},
-                   {"head_size", c1},
-                   {"channels", c0},
-                   {"kernel_size", 3},
-                   {"dilations", {1, 2, 4, 8, 16, 32, 64, 128, 256, 512}},
-                   {"activation", "Tanh"},
-                   {"gated", false},
-                   {"head_bias", false}},
-                  {{"input_size", c0},
-                   {"condition_size", 1},
-                   {"head_size", 1},
-                   {"channels", c1},
-                   {"kernel_size", 3},
-                   {"dilations", {1, 2, 4, 8, 16, 32, 64, 128, 256, 512}},
-                   {"activation", "Tanh"},
-                   {"gated", false},
-                   {"head_bias", true}}}},
-                {"head_scale", 0.02}}}}},
-            {"optimizer", {{"lr", 0.004}}},
-            {"lr_scheduler", {{"class", "ExponentialLR"}, {"gamma", 0.993}}},
-        };
-      }
       const json learning_cfg = {
           {"train_dataloader",
-           {{"batch_size", 16}, {"shuffle", true}, {"pin_memory", false}, {"drop_last", true}}},
+           {{"batch_size", batch_size}, {"shuffle", true}, {"pin_memory", false},
+            {"drop_last", true}}},
+          {"val_dataloader", json::object()},
           {"trainer", {{"max_epochs", epochs}}},
           {"trainer_fit_kwargs", json::object()},
       };
 
       const auto data_cfg_path = session_dir / "data_config.json";
       const auto model_cfg_path = session_dir / "model_config.json";
+      const auto legacy_model_cfg_path = session_dir / "model_config_legacy.json";
       const auto learning_cfg_path = session_dir / "learning_config.json";
       {
         std::ofstream(data_cfg_path) << data_cfg.dump(2);
         std::ofstream(model_cfg_path) << model_cfg.dump(2);
+        if (legacy_model_cfg.is_object()) {
+          std::ofstream(legacy_model_cfg_path) << legacy_model_cfg.dump(2);
+        }
         std::ofstream(learning_cfg_path) << learning_cfg.dump(2);
       }
+      const bool has_legacy = legacy_model_cfg.is_object();
 
       {
         std::lock_guard<std::mutex> lock(cli_mutex_);
@@ -2134,75 +2213,68 @@ std::string StudioBridge::HandleCapture(const std::string& req) {
       cli_cancel_.store(false, std::memory_order_release);
       cli_running_.store(true, std::memory_order_release);
 
-      const std::string cmd_str = *cmd;
-      cli_thread_ = std::thread([this, cmd_str, session_dir, out_dir, data_cfg_path, model_cfg_path,
-                                 learning_cfg_path]() {
+      const std::string cmd_str = *cli.command;
+      cli_thread_ = std::thread([this, cmd_str, session_dir, out_dir, data_cfg_path,
+                                 model_cfg_path, legacy_model_cfg_path, learning_cfg_path,
+                                 has_legacy]() {
         int exit_code = -1;
         std::string err_msg;
         std::string nam_json;
 #if !defined(_WIN32)
-        int pipefd[2];
-        if (::pipe(pipefd) == 0) {
-          const pid_t pid = ::fork();
-          if (pid == 0) {
-            ::close(pipefd[0]);
-            ::dup2(pipefd[1], STDOUT_FILENO);
-            ::dup2(pipefd[1], STDERR_FILENO);
-            ::close(pipefd[1]);
-            const char* argv[] = {cmd_str.c_str(),
-                                  data_cfg_path.c_str(),
-                                  model_cfg_path.c_str(),
-                                  learning_cfg_path.c_str(),
-                                  out_dir.c_str(),
-                                  nullptr};
-            ::execvp(cmd_str.c_str(), const_cast<char* const*>(argv));
-            ::_exit(127);
-          } else if (pid > 0) {
-            ::close(pipefd[1]);
-            cli_pid_.store(static_cast<int>(pid), std::memory_order_release);
-            const int flags = ::fcntl(pipefd[0], F_GETFL, 0);
-            ::fcntl(pipefd[0], F_SETFL, flags | O_NONBLOCK);
-            char buf[1024];
-            int status = 0;
-            bool reaped = false;
-            while (!reaped) {
-              if (cli_cancel_.load(std::memory_order_acquire)) {
-                ::kill(pid, SIGTERM);
-              }
-              ssize_t r = 0;
-              while ((r = ::read(pipefd[0], buf, sizeof(buf))) > 0) {
-                std::lock_guard<std::mutex> lock(cli_mutex_);
-                cli_log_.append(buf, static_cast<size_t>(r));
-                if (cli_log_.size() > 16384) {
-                  cli_log_.erase(0, cli_log_.size() - 16384);
-                }
-              }
-              const pid_t w = ::waitpid(pid, &status, WNOHANG);
-              if (w == pid) {
-                reaped = true;
-                if (WIFEXITED(status)) exit_code = WEXITSTATUS(status);
-              } else {
-                std::this_thread::sleep_for(std::chrono::milliseconds(50));
-              }
-            }
-            ::close(pipefd[0]);
-            cli_pid_.store(-1, std::memory_order_release);
-          } else {
-            ::close(pipefd[0]);
-            ::close(pipefd[1]);
-            err_msg = "failed to spawn local nam CLI process";
+        // Child environment: ours, with the CLI's own directory first on PATH
+        // (conda/venv scripts expect their bin dir there) and a headless
+        // matplotlib backend so `nam-full`'s plots never open a window.
+        std::vector<std::string> envp;
+        std::string path_value = std::filesystem::path(cmd_str).parent_path().string();
+        if (const char* p = std::getenv("PATH")) path_value += std::string(":") + p;
+        for (char** e = environ; e != nullptr && *e != nullptr; ++e) {
+          const std::string kv(*e);
+          if (kv.rfind("PATH=", 0) == 0 || kv.rfind("MPLBACKEND=", 0) == 0) continue;
+          envp.push_back(kv);
+        }
+        envp.push_back("PATH=" + path_value);
+        envp.push_back("MPLBACKEND=Agg");
+
+        const auto run = [&](const std::filesystem::path& model_path) {
+          const std::vector<std::string> argv = {
+              cmd_str,           data_cfg_path.string(), model_path.string(),
+              learning_cfg_path.string(), out_dir.string(),       "--no-show"};
+          return RunLoggedProcess(argv, envp, cli_cancel_, cli_pid_, cli_mutex_, cli_log_);
+        };
+
+        exit_code = run(model_cfg_path);
+        bool legacy_retry = false;
+        if (exit_code != 0 && has_legacy && !cli_cancel_.load(std::memory_order_acquire)) {
+          std::lock_guard<std::mutex> lock(cli_mutex_);
+          // NAM v0.10-era trainers take layer arrays as keyword arguments and
+          // reject the newer `head` object.
+          legacy_retry = cli_log_.find("unexpected keyword argument 'head'") != std::string::npos;
+          if (legacy_retry) {
+            cli_log_ += "\n[openaxe] Older nam-full detected; retrying with the legacy WaveNet "
+                        "config format.\n";
           }
         }
+        if (legacy_retry) {
+          std::error_code rm_ec;
+          std::filesystem::remove_all(out_dir, rm_ec);
+          std::filesystem::create_directories(out_dir, rm_ec);
+          exit_code = run(legacy_model_cfg_path);
+        }
+        if (exit_code == -1 && !cli_cancel_.load(std::memory_order_acquire)) {
+          err_msg = "failed to run nam-full (" + cmd_str + ")";
+        }
 #else
-        err_msg = "local nam CLI runner is currently only supported on POSIX systems";
+        err_msg = "the local NAM CLI runner is not supported on Windows yet";
 #endif
-        if (exit_code == 0 && !cli_cancel_.load(std::memory_order_acquire)) {
+        const bool cancelled = cli_cancel_.load(std::memory_order_acquire);
+        if (exit_code == 0 && !cancelled) {
           nam_json = FindFirstNamFile(out_dir);
           if (nam_json.empty()) {
-            err_msg = "CLI exited 0 but produced no .nam file";
+            err_msg = "nam-full exited 0 but produced no .nam file";
           }
-        } else if (err_msg.empty() && !cli_cancel_.load(std::memory_order_acquire)) {
-          err_msg = "CLI exited with code " + std::to_string(exit_code);
+        } else if (err_msg.empty() && !cancelled) {
+          err_msg = "nam-full exited with code " + std::to_string(exit_code) +
+                    " (see the log above)";
         }
 
         std::error_code rm_ec;
