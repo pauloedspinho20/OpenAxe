@@ -338,3 +338,11 @@ add_test(NAME mono_synth_test COMMAND mono_synth_test)
 add_executable(pitch_tracker_test pitch_tracker_test.cpp)
 target_link_libraries(pitch_tracker_test PRIVATE openaxe_core)
 add_test(NAME pitch_tracker_test COMMAND pitch_tracker_test)
+
+# Mono Synth block wrapper (issue #592): params, config, MIDI and tracked
+# note sources, realtime safety.
+if(OPENAXE_BLOCK_SYNTH)
+  add_executable(synth_block_test synth_block_test.cpp)
+  target_link_libraries(synth_block_test PRIVATE openaxe_core)
+  add_test(NAME synth_block_test COMMAND synth_block_test)
+endif()

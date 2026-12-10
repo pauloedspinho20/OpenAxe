@@ -46,9 +46,12 @@ export const KIND_TO_CORE: Record<BlockKind, number> = {
   'pitch-shifter': 18,
   'granular-delay': 19,
   rotary: 20,
-  // 21/22 were send-1/return-1; 23/24 (send-2/return-2) are retired (#566).
+  // 21/22 were send-1/return-1; 23/24 (send-2/return-2) were retired (#566).
   send: 21,
   return: 22,
+  // Reuses send-2's old ordinal: kinds are saved by name, never by ordinal,
+  // and this map ships with its own WASM build.
+  synth: 23,
 }
 
 /** What the core reports about a loaded capture (`openaxe_block_model_info`). */

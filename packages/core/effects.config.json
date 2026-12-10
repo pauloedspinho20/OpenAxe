@@ -134,6 +134,13 @@
       "enumName": "kReturn",
       "compiled": true,
       "inPalette": true
+    },
+    "$comment_synth": "The Mono Synth (epic #588): compiled but hidden until the UI lands (#595). synth_block.cpp is the block wrapper; the voice (mono_synth.cpp) and the audio-to-MIDI tracker (pitch_tracker.cpp) stay plain core sources, since their own tests link them and the tracker is not specific to this block.",
+    "synth": {
+      "enumName": "kSynth",
+      "compiled": true,
+      "inPalette": false,
+      "cppFile": "synth_block.cpp"
     }
   }
 }

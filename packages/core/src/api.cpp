@@ -11,6 +11,7 @@
 #include "openaxe/dsp/fingerprint.h"
 #include "openaxe/dsp/note_utils.h"
 #include "openaxe/dsp/pitch_detect.h"
+#include "openaxe/dsp/synth_block.h"
 #include "openaxe/engine.h"
 #include "openaxe/generated/enabled_blocks.h"
 #include "openaxe/midi.h"
@@ -70,6 +71,8 @@ openaxe::graph::BlockKind ToBlockKind(OpenAxeBlockKind kind) {
       return BlockKind::kSend;
     case OPENAXE_BLOCK_RETURN:
       return BlockKind::kReturn;
+    case OPENAXE_BLOCK_SYNTH:
+      return BlockKind::kSynth;
   }
   return BlockKind::kCab;  // unreachable for a valid enum value
 }
@@ -432,6 +435,31 @@ void openaxe_set_delay_model(OpenAxeGraph* graph, int32_t block_id,
     case OPENAXE_DELAY_TAPE:    m = Delay::Model::kTape; break;
   }
   LiveEngine(graph)->SetDelayModel(block_id, m);
+}
+
+static_assert(OPENAXE_SYNTH_CONFIG_FIELD_COUNT == openaxe::dsp::kSynthConfigFieldCount);
+static_assert(OPENAXE_SYNTH_HEX_CHANNEL1 ==
+              static_cast<int>(openaxe::dsp::SynthConfigField::kHexChannel1));
+static_assert(OPENAXE_SYNTH_INPUT_MODE == static_cast<int>(openaxe::dsp::SynthConfigField::kInputMode));
+
+void openaxe_set_synth_block_config(OpenAxeGraph* graph, int32_t block_id, int32_t field,
+                                    int32_t value) {
+  LiveEngine(graph)->SetSynthConfigField(block_id, field, value);
+}
+
+int32_t openaxe_get_synth_block_config(OpenAxeGraph* graph, int32_t block_id, int32_t field) {
+  return LiveEngine(graph)->GetSynthConfigField(block_id, field);
+}
+
+int32_t openaxe_get_synth_block_tracking(OpenAxeGraph* graph, int32_t block_id, float* out_hz,
+                                         float* out_confidence, int32_t* out_gate) {
+  float hz = 0.0f, confidence = 0.0f;
+  bool gate = false;
+  if (!LiveEngine(graph)->GetSynthTracking(block_id, &hz, &confidence, &gate)) return 0;
+  if (out_hz) *out_hz = hz;
+  if (out_confidence) *out_confidence = confidence;
+  if (out_gate) *out_gate = gate ? 1 : 0;
+  return 1;
 }
 
 // Metadata of the block's loaded capture; every out-param is optional. See
@@ -867,7 +895,7 @@ const char* openaxe_state_unsupported_block(OpenAxeGraph* graph, int32_t index) 
 // Graph-free: it answers a property of the build, not of a rig, so a front end
 // can ask before it has created one.
 int32_t openaxe_block_kind_compiled(OpenAxeBlockKind kind) {
-  if (kind < 0 || kind > OPENAXE_BLOCK_RETURN) return 0;
+  if (kind < 0 || kind > OPENAXE_BLOCK_SYNTH) return 0;
   return openaxe::blocks::IsCompiled(ToBlockKind(kind)) ? 1 : 0;
 }
 
@@ -903,6 +931,7 @@ constexpr BlockKindName kBlockKindNames[] = {
     {"mixer", OPENAXE_BLOCK_MIXER},
     {"send", OPENAXE_BLOCK_SEND},
     {"return", OPENAXE_BLOCK_RETURN},
+    {"synth", OPENAXE_BLOCK_SYNTH},
 };
 }  // namespace
 
