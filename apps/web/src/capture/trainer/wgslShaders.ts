@@ -6,6 +6,9 @@
  * indexed as `c * T + t`. Uniform structs are 16-byte aligned.
  */
 
+// A causal conv with K taps and dilation 1 (K = 0 or 1: a 1x1 conv). Used for
+// the rechannel, layer1x1 and head convs; only A2's head has K > 1. Weights are
+// NAM's order: out, in, tap, with tap K - 1 on the current sample.
 export const CONV1X1_FWD_WGSL = /* wgsl */ `
 struct Params {
   inCh: u32,
@@ -15,7 +18,7 @@ struct Params {
   wOff: u32,
   bOff: u32,
   addResidual: u32,
-  _pad: u32,
+  K: u32,
 }
 
 @group(0) @binding(0) var<uniform> p: Params;
@@ -32,13 +35,19 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let o = idx / p.T;
   let t = idx - o * p.T;
 
+  let K = max(p.K, 1u);
   var sum: f32 = 0.0;
   if (p.hasBias != 0u) {
     sum = weights[p.bOff + o];
   }
-  let wRow = p.wOff + o * p.inCh;
   for (var i: u32 = 0u; i < p.inCh; i = i + 1u) {
-    sum = sum + weights[wRow + i] * input[i * p.T + t];
+    let wBase = p.wOff + (o * p.inCh + i) * K;
+    for (var k: u32 = 0u; k < K; k = k + 1u) {
+      let shift = K - 1u - k;
+      if (t >= shift) {
+        sum = sum + weights[wBase + k] * input[i * p.T + (t - shift)];
+      }
+    }
   }
   if (p.addResidual != 0u) {
     sum = sum + residual[idx];
@@ -56,7 +65,8 @@ struct Params {
   convWOff: u32,
   convBOff: u32,
   mixWOff: u32,
-  _pad: u32,
+  // 0 = tanh (A1), 1 = LeakyReLU(0.01) (A2)
+  activation: u32,
 }
 
 @group(0) @binding(0) var<uniform> p: Params;
@@ -91,7 +101,12 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   // WGSL tanh() is NaN for |z| >= ~45 on Apple GPUs (Metal), which poisons
   // every weight within a step. tanh(15) is already 1.0 in f32, and the
   // backward pass uses 1 - a*a, so clamping changes nothing else.
-  let a = tanh(clamp(z, -15.0, 15.0));
+  var a: f32;
+  if (p.activation == 1u) {
+    a = select(0.01 * z, z, z > 0.0);
+  } else {
+    a = tanh(clamp(z, -15.0, 15.0));
+  }
   actOut[idx] = a;
   headAcc[idx] = headAcc[idx] + a;
 }
@@ -251,7 +266,8 @@ struct Params {
   T: u32,
   wOff: u32,
   addExisting: u32,
-  _pad0: u32,
+  // Taps of the conv (0 or 1: a 1x1), dilation 1.
+  K: u32,
   _pad1: u32,
   _pad2: u32,
 }
@@ -270,12 +286,19 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let i = idx / p.T;
   let t = idx - i * p.T;
 
+  let K = max(p.K, 1u);
   var sum: f32 = 0.0;
   if (p.addExisting != 0u) {
     sum = existing[idx];
   }
   for (var o: u32 = 0u; o < p.outCh; o = o + 1u) {
-    sum = sum + weights[p.wOff + o * p.inCh + i] * dOut[o * p.T + t];
+    let wBase = p.wOff + (o * p.inCh + i) * K;
+    for (var k: u32 = 0u; k < K; k = k + 1u) {
+      let tOut = t + (K - 1u - k);
+      if (tOut < p.T) {
+        sum = sum + weights[wBase + k] * dOut[o * p.T + tOut];
+      }
+    }
   }
   dIn[idx] = sum;
 }
@@ -289,7 +312,8 @@ struct Params {
   hasBias: u32,
   wGradOff: u32,
   bGradOff: u32,
-  _pad0: u32,
+  // Taps of the conv (0 or 1: a 1x1), dilation 1.
+  K: u32,
   _pad1: u32,
 }
 
@@ -307,17 +331,21 @@ fn main(
 ) {
   let tid = lid.x;
   let paramIdx = wid.x;
-  let numW = p.outCh * p.inCh;
+  let K = max(p.K, 1u);
+  let numW = p.outCh * p.inCh * K;
 
   var acc: f32 = 0.0;
   if (paramIdx < numW) {
-    let o = paramIdx / p.inCh;
-    let i = paramIdx - o * p.inCh;
+    let o = paramIdx / (p.inCh * K);
+    let rem = paramIdx - o * (p.inCh * K);
+    let i = rem / K;
+    let k = rem - i * K;
+    let shift = K - 1u - k;
     let dRow = o * p.T;
     let xRow = i * p.T;
-    var t = tid;
+    var t = shift + tid;
     while (t < p.T) {
-      acc = acc + dOut[dRow + t] * xIn[xRow + t];
+      acc = acc + dOut[dRow + t] * xIn[xRow + (t - shift)];
       t = t + 256u;
     }
   } else if (p.hasBias != 0u && paramIdx < numW + p.outCh) {
@@ -357,7 +385,8 @@ fn main(
 export const WAVENET_LAYER_DZ_WGSL = /* wgsl */ `
 struct Params {
   total: u32,
-  _pad0: u32,
+  // 0 = tanh, 1 = LeakyReLU(0.01); its output has the sign of its input.
+  activation: u32,
   _pad1: u32,
   _pad2: u32,
 }
@@ -372,7 +401,13 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let idx = gid.x;
   if (idx >= p.total) { return; }
   let a = act[idx];
-  dZ[idx] = dAct[idx] * (1.0 - a * a);
+  var g: f32;
+  if (p.activation == 1u) {
+    g = select(0.01, 1.0, a > 0.0);
+  } else {
+    g = 1.0 - a * a;
+  }
+  dZ[idx] = dAct[idx] * g;
 }
 `
 
@@ -628,5 +663,27 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let vHat = vNew * p.invB2Corr;
   weights[idx] = weights[idx] - (p.lr * mHat) / (sqrt(vHat) + p.eps);
   grads[idx] = 0.0;
+}
+`
+
+// dst[t] += src[t]: adds a gradient computed on the CPU (the MRSTFT term) to
+// the loss gradient before the backward pass.
+export const ADD_INTO_WGSL = /* wgsl */ `
+struct Params {
+  T: u32,
+  _pad0: u32,
+  _pad1: u32,
+  _pad2: u32,
+}
+
+@group(0) @binding(0) var<uniform> p: Params;
+@group(0) @binding(1) var<storage, read> src: array<f32>;
+@group(0) @binding(2) var<storage, read_write> dst: array<f32>;
+
+@compute @workgroup_size(256)
+fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
+  let t = gid.x;
+  if (t >= p.T) { return; }
+  dst[t] = dst[t] + src[t];
 }
 `
