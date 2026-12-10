@@ -142,9 +142,8 @@ jobs:
 
       # Built once here, downloaded by e2e below instead of a second
       # `pnpm build` (issue #379, plan option C). Artifacts can't cross
-      # workflows, so the native workflows still build the UI once each on
-      # their own runners — the macOS ×10 saving there comes from the
-      # Linux-only PR legs (desktop.yml / plugin.yml), not from sharing.
+      # workflows, so the native workflows (desktop.yml / plugin.yml) still
+      # build the UI once each on their own runners.
       - name: Upload web dist (shared with e2e)
         uses: actions/upload-artifact@v7
         with:
@@ -235,36 +234,7 @@ jobs:
           path: apps/web/playwright-report/
           retention-days: 7
 
-  # Cloudflare Pages preview — https://openaxe.pages.dev
-  # NOTE: Deploys via cloudflare/pages-action@v1 are handled by Cloudflare's
-  # GitHub integration for PR previews. The direct-push deploy below is
-  # disabled on feature branches to avoid 0s-parse failures on forks and to
-  # keep CI focused on build/test — re-enable after validating workflow syntax
-  # on main/dev (see 5b1a87e / 0d88546).
-  # deploy:
-  #   if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
-  #   needs: build-and-test
-  #   runs-on: ubuntu-latest
-  #   permissions:
-  #     contents: read
-  #     deployments: write
-  #   steps:
-  #     - uses: actions/checkout@v7
-  #     - uses: pnpm/action-setup@v6
-  #     - uses: actions/setup-node@v7
-  #       with:
-  #         node-version: 22
-  #         cache: pnpm
-  #     - name: Install dependencies
-  #       run: pnpm install --frozen-lockfile
-  #     - name: Build web
-  #       run: pnpm build
-  #     - name: Deploy to Cloudflare Pages
-  #       if: secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != ''
-  #       uses: cloudflare/pages-action@v1
-  #       with:
-  #         apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-  #         accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-  #         projectName: openaxe
-  #         directory: apps/web/dist
-  #         gitHubToken: ${{ secrets.GITHUB_TOKEN }}
+  # Deploys: the web app (https://openaxe.pages.dev) is built and deployed by
+  # Cloudflare Pages' own Git integration, for PR previews and branches alike
+  # (the `Cloudflare Pages: openaxe` check). release.yml deploys only the
+  # landing site (openaxe-site).
