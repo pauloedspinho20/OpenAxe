@@ -313,3 +313,10 @@ if(OPENAXE_HAS_DAISYSP)
 else()
   message(WARNING "Skipping chorus_test - packages/core/third_party/daisysp not initialized")
 endif()
+
+# Mono Synth voice (issue #590): plain C++ over DSPark's oscillator, ladder,
+# envelopes and oversampler, compiled into openaxe_core unconditionally until
+# it becomes a grid block (#592).
+add_executable(mono_synth_test mono_synth_test.cpp)
+target_link_libraries(mono_synth_test PRIVATE openaxe_core)
+add_test(NAME mono_synth_test COMMAND mono_synth_test)
