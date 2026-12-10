@@ -11,9 +11,20 @@ import {
   relayLinkChoices,
   type RelayHardwareContext,
 } from '../../../engine/blocks/relays'
+import { isWebKitEngine } from '../../../hooks/destinationChannels'
 import { getShellKind } from '../../../native/openaxe'
 import { useGraphStore } from '../../../state/graphStore'
 import { useIOStore } from '../../../state/ioStore'
+import styles from './RelayLinkSelect.module.css'
+import { browserChannelHint } from './browserChannelHint'
+
+function useBrowserChannelHint(send: boolean): string | null {
+  const shell = getShellKind()
+  const delivered = useIOStore((s) => (send ? s.maxOutputChannels : s.maxInputChannels))
+  const deviceChannels = useIOStore((s) => s.deviceInputChannels)
+  if (shell !== 'web') return null
+  return browserChannelHint(send ? 'out' : 'in', delivered, deviceChannels, isWebKitEngine())
+}
 
 /**
  * The interface channels a relay select may offer (issue #566): device
@@ -53,32 +64,36 @@ export function RelayLinkSelect({ blockId }: { blockId: string }) {
   const block = relays.find((b) => b.id === blockId)
   const send = block ? isSendKind(block.kind) : false
   const hardware = useRelayHardware(send)
+  const hint = useBrowserChannelHint(send)
   if (!block) return null
   const { value, options } = relayLinkChoices(block, relays, hardware)
 
   return (
-    <Select
-      label={send ? 'Sends to' : 'Receives from'}
-      value={value}
-      onChange={(e) => {
-        const picked = e.target.value
-        if (picked === RELAY_MULTIPLE) return
-        const store = useGraphStore.getState()
-        const code = parseRelayHardwareValue(picked)
-        if (code !== null) {
-          store.setRelayHardware(blockId, code)
-          return
-        }
-        const target = picked === RELAY_NONE ? null : picked
-        if (send) store.setSendDestination(blockId, target)
-        else store.setReturnSource(blockId, target)
-      }}
-    >
-      {options.map((o) => (
-        <option key={o.value} value={o.value} disabled={o.disabled}>
-          {o.label}
-        </option>
-      ))}
-    </Select>
+    <div className={styles.root}>
+      <Select
+        label={send ? 'Sends to' : 'Receives from'}
+        value={value}
+        onChange={(e) => {
+          const picked = e.target.value
+          if (picked === RELAY_MULTIPLE) return
+          const store = useGraphStore.getState()
+          const code = parseRelayHardwareValue(picked)
+          if (code !== null) {
+            store.setRelayHardware(blockId, code)
+            return
+          }
+          const target = picked === RELAY_NONE ? null : picked
+          if (send) store.setSendDestination(blockId, target)
+          else store.setReturnSource(blockId, target)
+        }}
+      >
+        {options.map((o) => (
+          <option key={o.value} value={o.value} disabled={o.disabled}>
+            {o.label}
+          </option>
+        ))}
+      </Select>
+      {hint && <p className={styles.hint}>{hint}</p>}
+    </div>
   )
 }

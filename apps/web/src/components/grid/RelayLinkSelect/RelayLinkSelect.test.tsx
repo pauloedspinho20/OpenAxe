@@ -4,10 +4,12 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { useGraphStore } from '../../../state/graphStore'
 import { useIOStore } from '../../../state/ioStore'
 import { RelayLinkSelect } from './RelayLinkSelect'
+import { browserChannelHint } from './browserChannelHint'
 
 describe('RelayLinkSelect', () => {
   beforeEach(() => {
     useIOStore.setState({
+      deviceInputChannels: 0,
       maxInputChannels: 2,
       maxOutputChannels: 2,
       inputChannel: 'stereo',
@@ -63,5 +65,26 @@ describe('RelayLinkSelect', () => {
     render(<RelayLinkSelect blockId="r" />)
     fireEvent.click(screen.getByLabelText('Receives from'))
     expect(screen.queryByRole('option', { name: /Interface/ })).toBeNull()
+  })
+
+  it('explains a browser that holds interface channels back (#566)', () => {
+    // The device says it has 8 inputs; the browser delivers 2.
+    expect(browserChannelHint('in', 2, 8, false)).toMatch(
+      /Your interface has 8 inputs, but this browser passes only 2/,
+    )
+    // A plain stereo device on Chromium/Firefox: nothing to explain.
+    expect(browserChannelHint('in', 2, 2, false)).toBeNull()
+    expect(browserChannelHint('out', 2, 0, false)).toBeNull()
+    // WebKit never reports more than stereo out, nor what an input supports.
+    expect(browserChannelHint('out', 2, 0, true)).toMatch(/only stereo outputs/)
+    expect(browserChannelHint('in', 2, 0, true)).toMatch(/no interface inputs are listed/)
+    // Channels listed: no hint.
+    expect(browserChannelHint('in', 8, 8, true)).toBeNull()
+  })
+
+  it('shows the hint under the select on the web', () => {
+    useIOStore.setState({ maxInputChannels: 2, deviceInputChannels: 4 })
+    render(<RelayLinkSelect blockId="r" />)
+    expect(screen.getByText(/Your interface has 4 inputs/)).toBeInTheDocument()
   })
 })

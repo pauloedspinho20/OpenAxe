@@ -285,7 +285,15 @@ export function useWebAudioEngine() {
       sourceRef.current = source
 
       const routerNodes: AudioNode[] = []
-      const trackChannels = stream.getAudioTracks()[0]?.getSettings?.().channelCount ?? 0
+      const track = stream.getAudioTracks()[0]
+      const trackChannels = track?.getSettings?.().channelCount ?? 0
+      // What the device supports, when the browser says (issue #566): more than
+      // it delivers means the browser holds channels back, which the relay
+      // select explains.
+      const capability = (
+        track?.getCapabilities?.() as { channelCount?: { max?: number } } | undefined
+      )?.channelCount?.max
+      useIOStore.getState().setDeviceInputChannels(capability ?? 0)
       const actualChannels = Math.max(source.channelCount, trackChannels)
       useIOStore
         .getState()

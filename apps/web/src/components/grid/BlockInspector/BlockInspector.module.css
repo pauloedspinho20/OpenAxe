@@ -184,12 +184,19 @@
   width: 100%;
 }
 
-/* Send/Return link select and outboard-loop controls (issue #566). */
+/* Send/Return link select and outboard-loop controls (issue #566): a column
+   left of the Level/Trim knob on desktop, stacked above it on mobile. */
 .relayControls {
   display: flex;
   flex-direction: column;
   gap: var(--sp-3);
-  width: 100%;
-  max-width: 420px;
+  flex: 0 1 320px;
+  min-width: 220px;
+}
+
+.relayControlsStacked {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
   margin-bottom: var(--sp-3);
 }

@@ -306,7 +306,7 @@ export function BlockInspector({
           )}
 
           {block && isRelay && (
-            <div className={`${styles.mobileParams} ${styles.relayControls}`}>
+            <div className={`${styles.mobileParams} ${styles.relayControlsStacked}`}>
               <RelayLinkSelect blockId={instance.id} />
               <RelayHardwareControls blockId={instance.id} rig={rig} />
             </div>
@@ -361,14 +361,15 @@ export function BlockInspector({
               </div>
             )}
 
-            {block && isRelay && (
-              <div className={styles.relayControls}>
-                <RelayLinkSelect blockId={instance.id} />
-                <RelayHardwareControls blockId={instance.id} rig={rig} />
-              </div>
-            )}
             {block && schema.length > 0 && (
               <div className={styles.meterAndParams}>
+                {isRelay && (
+                  // Left of the Level/Trim knob, in the same row (issue #566).
+                  <div className={styles.relayControls}>
+                    <RelayLinkSelect blockId={instance.id} />
+                    <RelayHardwareControls blockId={instance.id} rig={rig} />
+                  </div>
+                )}
                 <EffectParamsPanel key={instance.id} blockId={instance.id} block={block} />
                 {desktopAssetButtons}
                 <div className={styles.buttons}>
