@@ -238,8 +238,14 @@ High-gain amps with a cab, recorded from real playing, often land between
 0.1 and 0.2 and still sound right; clean and low-gain gear should go well
 below 0.03. Compare by ear in step 4 before judging by the number.
 
-Epoch presets: 20 (quick preview), 50, 80 (default), 150 (deep fit). More
-epochs keep helping on long, varied captures.
+Epoch presets: 20 (quick preview), 50, 80 (default), 150 (deep fit), 200
+(Tone3000's default) and 400 (Tone3000's maximum). More epochs keep helping
+on long, varied captures, and since the best validation epoch is kept, a
+longer run never ends worse than a shorter one. They cost time on your own
+GPU: Standard on 2 minutes of audio takes about 20 s an epoch on an
+M-series Mac, so 400 epochs is over two hours with the tab kept visible.
+By then the learning rate has decayed to about 6% of its start
+(0.993^400), so late epochs are fine adjustments.
 
 ### Safety checks
 

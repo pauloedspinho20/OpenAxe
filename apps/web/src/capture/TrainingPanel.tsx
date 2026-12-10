@@ -358,6 +358,8 @@ export function TrainingPanel() {
           <option value="50">50 (Balanced)</option>
           <option value="80">80 (Standard)</option>
           <option value="150">150 (Deep fit)</option>
+          <option value="200">200 (Tone3000 default)</option>
+          <option value="400">400 (Max, slow)</option>
         </Select>
 
         <Select
