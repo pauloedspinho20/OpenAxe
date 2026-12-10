@@ -237,34 +237,6 @@ jobs:
 
   # Cloudflare Pages preview — https://openaxe.pages.dev
   # NOTE: Deploys via cloudflare/pages-action@v1 are handled by Cloudflare's
-  # GitHub integration for PR previews. The direct-push deploy below is
-  # disabled on feature branches to avoid 0s-parse failures on forks and to
-  # keep CI focused on build/test — re-enable after validating workflow syntax
-  # on main/dev (see 5b1a87e / 0d88546).
-  # deploy:
-  #   if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
-  #   needs: build-and-test
-  #   runs-on: ubuntu-latest
-  #   permissions:
-  #     contents: read
-  #     deployments: write
-  #   steps:
-  #     - uses: actions/checkout@v7
-  #     - uses: pnpm/action-setup@v6
-  #     - uses: actions/setup-node@v7
-  #       with:
-  #         node-version: 22
-  #         cache: pnpm
-  #     - name: Install dependencies
-  #       run: pnpm install --frozen-lockfile
-  #     - name: Build web
-  #       run: pnpm build
-  #     - name: Deploy to Cloudflare Pages
-  #       if: secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != ''
-  #       uses: cloudflare/pages-action@v1
-  #       with:
-  #         apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-  #         accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-  #         projectName: openaxe
-  #         directory: apps/web/dist
-  #         gitHubToken: ${{ secrets.GITHUB_TOKEN }}
+
+  # Deploys: Cloudflare Pages' own GitHub integration builds the PR previews and
+  # main/dev (the `Cloudflare Pages: *` checks); a release deploys via release.yml.

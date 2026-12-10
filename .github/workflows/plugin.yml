@@ -31,7 +31,12 @@ permissions:
 jobs:
   plugin:
     # Drafts aren't ready for review and can't merge, so don't run on them.
-    if: github.event.pull_request.draft != true
+    # PRs into dev get the Linux leg only (fast signal); the macOS and Windows
+    # legs run for PRs into main, tags and dispatches, where they gate a release.
+    if: >-
+      github.event.pull_request.draft != true &&
+      (matrix.os == 'ubuntu-24.04' || github.event_name != 'pull_request' ||
+       github.base_ref == 'main')
     strategy:
       fail-fast: ${{ github.event_name == 'pull_request' }}
       matrix:
