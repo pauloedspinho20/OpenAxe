@@ -4,6 +4,7 @@ import { OutlineButton } from '@openaxe/ui'
 import { PICKS } from '../../tone3000/picks'
 import { loadCreatorShelf, loadPinnedShelf } from '../../tone3000/picksLoader'
 import type { Gear, Tone } from '../../tone3000/types'
+import { CardSkeleton } from './CardSkeleton'
 import styles from './PicksShelves.module.css'
 
 interface Props {
@@ -89,13 +90,13 @@ export function PicksShelves({ gear, renderCard, onSeeAll, onNeedsConnect }: Pro
           <ul className={`${styles.shelfRow} ${uncapped ? styles.uncapped : ''}`} aria-busy="true">
             {soFar.map((tone) => renderCard(tone))}
             {Array.from({ length: Math.max(0, expected - soFar.length) }, (_, i) => (
-              <li key={`skeleton-${i}`} className={styles.skeleton} aria-hidden="true" />
+              <CardSkeleton key={`skeleton-${i}`} as="li" />
             ))}
           </ul>
         ) : state === 'loading' ? (
           <div className={styles.skeletonRow} aria-busy="true" aria-label={`Loading ${title}`}>
             {[0, 1, 2, 3].map((i) => (
-              <div key={i} className={styles.skeleton} />
+              <CardSkeleton key={i} />
             ))}
           </div>
         ) : (

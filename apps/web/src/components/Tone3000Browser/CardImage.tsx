@@ -1,8 +1,9 @@
 import { useState } from 'react'
+import { ImageSkeleton } from './CardSkeleton'
 import styles from './Tone3000Browser.module.css'
 
 /**
- * A catalog card's cover image: a spinner shows until this card's own image
+ * A catalog card's cover image: a skeleton shows until this card's own image
  * has loaded (or failed), then the image fades in. Each card reveals itself
  * independently instead of a whole row popping in together.
  */
@@ -25,11 +26,7 @@ export function CardImage({ src }: { src: string }) {
         onLoad={() => setSettled(true)}
         onError={() => setSettled(true)}
       />
-      {!settled && (
-        <span className={styles.cardImageSpinner} role="status" aria-label="Loading image">
-          <span className={styles.spinner} />
-        </span>
-      )}
+      {!settled && <ImageSkeleton />}
     </>
   )
 }
