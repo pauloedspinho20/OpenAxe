@@ -237,9 +237,12 @@ export function TrainingPanel() {
             validationOverlapsTraining: split.validationOverlapsTraining,
           })
           toast.success(`CLI training complete — Validation ESR ${esr.toFixed(4)}`)
-        } catch {
+        } catch (e) {
+          // The model still plays (the native engine loads any .nam up to
+          // v0.7); only the in-app validation score and preview are missing.
           completeCliTraining({ namJson, sampleRate: inputWav.sampleRate })
-          toast.success('Local NAM CLI training complete')
+          const why = e instanceof Error ? e.message : String(e)
+          toast.warning(`Local NAM CLI training complete, but it can't be scored in-app: ${why}`)
         }
         return
       }
