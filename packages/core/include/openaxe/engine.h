@@ -14,6 +14,7 @@
 #include "openaxe/block.h"
 #include "openaxe/dsp/delay.h"
 #include "openaxe/dsp/nam_amp.h"
+#include "openaxe/dsp/synth_midi_queue.h"
 #include "openaxe/graph_rig.h"
 #include "openaxe/midi.h"
 
@@ -232,8 +233,9 @@ struct IrAssetSource {
 //   Process(): the generic param get/set (SetParam/GetParam/ParamCount/
 //   ParamInfo - the param mirror is std::atomic), SetReverbControl (resolves
 //   through cached per-block atomics, see ReverbControlSlot), bypass, I/O
-//   trims, master level/mutes, meters, cpu load. These take no locks and
-//   never touch the DSP objects.
+//   trims, master level/mutes, meters, cpu load, the synth block's config
+//   fields and tracking readout (per-block atomics, see SetSynthConfigField).
+//   These take no locks and never touch the DSP objects.
 //
 //   Tier 2 - structural / DSP-swapping: AddBlock/RemoveBlock/MoveBlock/
 //   Connect/Disconnect, Reset, ClearTopology, LoadNamModel/LoadNamModelJson/
@@ -442,6 +444,34 @@ class AudioEngine {
   // AddBlock seeds new blocks.
   ReverbAlgorithm GetReverbAlgorithm(BlockId id) const;
   dsp::Delay::Model GetDelayModel(BlockId id) const;
+
+  // Mono Synth block config (#592): one field of dsp::SynthConfig at a time,
+  // by dsp::SynthConfigField ordinal. Tier 1: the config lives in per-block
+  // atomics that the audio thread applies at the start of its next block, so
+  // these may be called from any thread while Process() runs. The value is
+  // sanitized (clamped; a hex input mode falls back to rig for now). No-op /
+  // 0 for other kinds, unknown ids and unknown fields.
+  void SetSynthConfigField(BlockId id, int field, int32_t value);
+  int32_t GetSynthConfigField(BlockId id, int field) const;
+  // The tracker's view of a synth block's input, as of the last processed
+  // block: frequency (0 if nothing confident), confidence 0..1 and whether a
+  // tracked note is sounding. Tier 1. False for other kinds/unknown ids.
+  bool GetSynthTracking(BlockId id, float* hz, float* confidence, bool* gate) const;
+
+  // MIDI into synth blocks (#593). Raw bytes (one message, several or a
+  // fragment; running status, SysEx skipped), stamped `sample_offset` frames
+  // from the start of the next Process() call - an offset past that call's
+  // length carries into the following ones, so a host that splits its block
+  // or a front end that schedules ahead stays sample-accurate (capped at
+  // 2 s ahead). Process() drains them and hands each to every synth block,
+  // which filters by its own MIDI channel. Tier 1, lock-free and
+  // allocation-free, from ONE producer thread at a time; a full queue drops
+  // the oldest message (SynthMidiDropped counts them).
+  void PushSynthMidi(const uint8_t* data, int size, int sample_offset);
+  // Releases every synth block's notes at the start of the next Process()
+  // (transport stop, panic). Tier 1, same producer rule.
+  void SynthAllNotesOff();
+  uint64_t SynthMidiDropped() const;
 
   // Whether an amp-family block's input/output-level param currently holds a
   // value worth serializing: true when the loaded model itself defined the
@@ -806,6 +836,19 @@ class AudioEngine {
   std::vector<std::vector<RoutingEdge>> incoming_;
   std::vector<float> ext_in_l_;
   std::vector<float> ext_in_r_;
+
+  // Synth MIDI (#593): the producer-side queue, and the audio thread's
+  // offset-sorted list of drained events not yet past (offsets relative to
+  // the current Process() call; rebased at the start of each call).
+  static constexpr int kMaxPendingSynthMidi = 1024;
+  std::unique_ptr<dsp::SynthMidiQueue> synth_midi_ = std::make_unique<dsp::SynthMidiQueue>();
+  std::array<dsp::SynthMidiQueue::Event, kMaxPendingSynthMidi> synth_pending_{};
+  int synth_pending_count_ = 0;
+  int synth_last_frames_ = 0;
+  uint64_t synth_pending_dropped_ = 0;  // audio thread; folded into SynthMidiDropped
+  std::atomic<uint64_t> synth_pending_dropped_pub_{0};
+  void PrepareSynthMidi(int num_frames);
+  void DeliverSynthMidi(BlockState& state, int start, int end);
 
   // Hardware latency ping (issue #566). Start allocates and arms (Tier 2);
   // Process() plays/records while ping_state_ is kRunning and flips it to

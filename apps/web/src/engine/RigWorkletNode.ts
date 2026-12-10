@@ -46,9 +46,12 @@ export const KIND_TO_CORE: Record<BlockKind, number> = {
   'pitch-shifter': 18,
   'granular-delay': 19,
   rotary: 20,
-  // 21/22 were send-1/return-1; 23/24 (send-2/return-2) are retired (#566).
+  // 21/22 were send-1/return-1; 23/24 (send-2/return-2) were retired (#566).
   send: 21,
   return: 22,
+  // Reuses send-2's old ordinal: kinds are saved by name, never by ordinal,
+  // and this map ships with its own WASM build.
+  synth: 23,
 }
 
 /** What the core reports about a loaded capture (`openaxe_block_model_info`). */
@@ -377,6 +380,25 @@ export class RigWorkletNode {
 
   setBypass(blockId: string, bypassed: boolean): void {
     this.send({ type: 'setBypass', block: blockId, bypassed })
+  }
+
+  /**
+   * One field of a synth block's structured config (#592) - field/value as
+   * openaxe/api.h's OpenAxeSynthConfigField documents them (e.g. field 8 =
+   * note source: 0 MIDI, 1 input pitch, 2 both). The panel (#595) builds on
+   * this.
+   */
+  setSynthConfig(blockId: string, field: number, value: number): void {
+    this.send({ type: 'setSynthConfig', block: blockId, field, value })
+  }
+
+  /**
+   * One MIDI message for the core's synth blocks (#593), to play `offset`
+   * frames into the worklet's next render quantum (see midi/synthMidi.ts).
+   * Fire-and-forget: no id, so no reply round-trip per note.
+   */
+  synthMidi(bytes: Uint8Array, offset: number): void {
+    this.node.port.postMessage({ type: 'synthMidi', bytes: Array.from(bytes), offset })
   }
 
   /** Set a reverb block's algorithm (hall/room/plate/early-reflections). */

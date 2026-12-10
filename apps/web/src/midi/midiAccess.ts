@@ -8,6 +8,7 @@
 import { actionKey } from './actions'
 import { executeMidiAction, executeMidiParamAction } from './dispatch'
 import { isTriggerEdge, messageMatches, parseMidiMessage } from './message'
+import { forwardSynthMidi } from './synthMidi'
 import { useMidiManager } from '../state/midiManager'
 import { useMidiStore } from '../state/midiStore'
 import type { MidiAction } from './actions'
@@ -123,6 +124,9 @@ export function onMidiCc(listener: CcListener): () => void {
 }
 
 function handleMessage(event: MIDIMessageEvent): void {
+  // The note path into synth blocks (#593) sees every message, whatever the
+  // mapping logic below does with it (learn, listeners, the mapping modal).
+  if (event.data) forwardSynthMidi(event.data, event.timeStamp)
   const message = parseMidiMessage(event.data)
   if (!message) return
   useMidiStore.getState().setLastMessage(message)

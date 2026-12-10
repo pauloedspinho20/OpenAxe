@@ -13,12 +13,13 @@ vi.mock('./dispatch', () => ({
 const { useMidiStore } = await import('../state/midiStore')
 const { useMidiManager } = await import('../state/midiManager')
 const { requestMidiAccess, disconnectMidi, isMidiSupported } = await import('./midiAccess')
+const { setSynthMidiSink } = await import('./synthMidi')
 
 class FakeInput {
   id: string
   name: string
   manufacturer = ''
-  onmidimessage: ((event: { data: Uint8Array }) => void) | null = null
+  onmidimessage: ((event: { data: Uint8Array; timeStamp?: number }) => void) | null = null
   constructor(id: string, name: string) {
     this.id = id
     this.name = name
@@ -61,6 +62,26 @@ describe('midiAccess', () => {
   afterEach(() => {
     disconnectMidi()
     vi.unstubAllGlobals()
+  })
+
+  it('forwards every synth-relevant message to the synth sink, even while learning (#593)', () => {
+    const sink = vi.fn()
+    const unregister = setSynthMidiSink(sink)
+    useMidiStore.setState({
+      learning: { action: { kind: 'nextScene' }, startedAt: 0 } as never,
+    })
+    const input = fakeInputs[0]
+    if (!input) throw new Error('no fake input')
+    input.onmidimessage?.({ data: new Uint8Array([0x90, 60, 100]), timeStamp: 1234 })
+    fireMessage(input, 0x80, 60, 0)
+    fireMessage(input, 0xf8) // clock: not forwarded
+    expect(sink).toHaveBeenCalledTimes(2)
+    const [bytes, timeStamp] = sink.mock.calls[0] ?? []
+    expect(Array.from(bytes as Uint8Array)).toEqual([0x90, 60, 100])
+    expect(timeStamp).toBe(1234)
+    unregister()
+    fireMessage(input, 0x90, 62, 100)
+    expect(sink).toHaveBeenCalledTimes(2)
   })
 
   it('connects and enumerates the fake input', () => {
