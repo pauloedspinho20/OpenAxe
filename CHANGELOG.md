@@ -7,6 +7,67 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-10
+### Added
+- feat(web): fit a hardware Return's controls into the inspector row (#566) (05dbb78)
+- feat(web): relay select beside the knob; browser channel hint (#566) (ae4e98f)
+- feat(web): Align dry toggle for hardware Returns (#566) (bfddb5a)
+- feat(desktop,vst3): setRelayCompensation bridge method (#566) (599ae4d)
+- feat(core): delay compensation for hardware Returns (#566) (3c71678)
+- feat(vst3): relay mute; refuse the latency ping (#566) (daf7fb6)
+- feat(web): outboard loop controls for hardware Returns (#566) (b91288f)
+- feat(desktop): relay mute and latency ping bridge methods (#566) (5b21d22)
+- feat(core): relay mute and hardware latency ping (#566) (5b8c1d6)
+- feat(web): interface channels in the Send/Return select (#566) (cb9cb8e)
+- feat(desktop,vst3): hardware Send/Return I/O; fix plugin relay dispatch (#566) (95a1122)
+- feat(core): hardware Send/Return relays via openaxe_process_io (#566) (018e597)
+- feat(web): one Send/Return in the palette, numbered, linked by a select (#566) (fe0a73f)
+- feat(core): single Send/Return kinds linked by bus number (#566) (a0cd6ee)
+- feat(settings): theme, power on muted, update checks, tour reset, fuller backups (ec9b62d)
+- feat(settings): open Settings on a tab, tour the tab strip, guard Load and tab close (9ad5df1)
+- feat(settings): let the user turn off the unsaved-preset warning (bc50284)
+- feat(settings): split the Settings dialog into tabs (9847d8f)
+- feat(audio): session-only unmute, and let the power buttons answer the mic guard (9a2e02e)
+- feat(audio): mute the live input when the built-in mic meets the built-in speakers (5d37b12)
+- feat(theory): rotate chord diagrams to match the fretboard orientation (4c37b7e)
+- feat(learn): drop-2/drop-3, shell and string-set voicings; CAGED shapes (9af4ecb)
+- feat(learn): Theory toolbar and controls sidebar on the right (fcacab2)
+- feat(learn): more backing styles, count-in, speed-up and mix (4d8edda)
+- feat(learn): interactive circle of fifths in Theory (5cc9eb6)
+- feat(learn): left-handed neck and fret range in Theory (a6e0c8c)
+- feat(learn): sharps or flats preference for note names (e216fce)
+- feat(learn): clean up generated Theory exercises (0badebe)
+- feat(learn): Listen button in Theory, and labels on every select (0b113ba)
+- feat(learn): Listen mode in Theory (59fb73c)
+- feat(learn): build progressions by clicking in Theory (f481c9c)
+- feat(tabs): remove C++ Studio Synth from tab sound selector (46a429b)
+- feat(tabs): fix live tab mix bugs and add selectable MIDI sound engines (08e4c5e)
+
+### Fixed
+- fix(web): SceneBar skips a preset lookup that ends after unmount (87c6bbc)
+- fix(core): a Send taking a used bus swaps with its owner (#566) (5af3717)
+- fix(presets): stop a freshly loaded factory scene counting as unsaved (8124b02)
+- fix(ui): put dialog help buttons beside the close button (1a12ad5)
+- fix(tabs): address PR #556 review (4f9c5b3)
+- fix(tabs): mobile CSS cascade, lead sheet layout, dark-sheet heatmap and Sound popover (#545) (ba79691)
+- fix(tabs): SoundFont lifecycle, MIDI import accuracy and video export robustness (#544) (08345fb)
+- fix(tabs): practice routine/wait-mode, capo math, dim7 voicing, sidebar, lead sheet and popover a11y (#543) (0034fa7)
+- fix(tabs): shortcut collisions, destructive Mod+key edits, cursor focus and inputs (#542) (a59c266)
+- fix(tabs): score-editing crashes, stuck note effects, autosave flush and rhythm corruption (#541) (610236e)
+- fix(tabs): playback sync, stuck playbackRange, channel races and transport races (#540) (02ab066)
+- fix(learn): start scale Position 1 on the root on the lowest string (f5caf02)
+- fix(learn): dependable Print and Download on the Theory sheet (7154549)
+
+### Changed
+- test(web): read the THEORY sheet iframe without frameLocator (a62b83c)
+- test(settings): wait for Clear Cache to enable before clicking it (e9ad92d)
+- test(learn): e2e for backing tracks, the sheet in 12 keys and the library (37f6977)
+- style(learn): pilot the #520 colour plan in Theory (c06085f)
+- refactor(learn): split TheoryView into one component per mode (556b1ce)
+- test(core): build synthetic SF2 fixture in midi_synth_test (61c679e)
+
+
+
 ## [0.14.0] - 2026-12-09
 ### Added
 - feat(web): remove the format filter from the TONE3000 catalog dialog (44cd89e)
