@@ -405,6 +405,17 @@ class AudioEngine {
   // id or a non-relay kind. Lock-free (an atomic flag).
   bool SetRelayMuted(BlockId id, bool muted);
   bool GetRelayMuted(BlockId id) const;
+  // Delay compensation (issue #566): a Return on an interface input reports
+  // `ms` (its measured round trip, clamped to 0..kMaxRelayCompensationMs) as
+  // its latency, and every other path meeting it downstream - a Mixer's other
+  // inputs - is delayed by the difference, so dry and outboard line up.
+  // 0 = off. Only a hardware Return has latency; the value is kept but
+  // ignored otherwise. Tier 2 (rebuilds the edge delay lines).
+  bool SetRelayCompensation(BlockId id, float ms);
+  float GetRelayCompensation(BlockId id) const;
+  // Latency of a block's output, in samples, as compensation sees it.
+  int BlockLatencySamples(BlockId id) const;
+  static constexpr float kMaxRelayCompensationMs = 500.0f;
 
   // ── Hardware latency ping (issue #566) ────────────────────────────────
   // Round-trip measurement through outboard gear: a short probe tone plays
@@ -658,7 +669,25 @@ class AudioEngine {
     BlockId to;
     int to_port;
     bool implicit = false;
+    // Delay compensation (issue #566): samples this edge is held back so it
+    // meets the destination's slowest input in time, and its line in
+    // edge_lines_ (-1 = undelayed). Set by RecomputeRouting.
+    int delay = 0;
+    int line = -1;
   };
+
+  // A per-edge delay line for latency compensation: write-then-read ring of
+  // delay + 1 samples per channel.
+  struct EdgeDelayLine {
+    std::vector<float> l;
+    std::vector<float> r;
+    size_t pos = 0;
+  };
+  // Give every incoming edge the delay that aligns it with its block's
+  // slowest input (latency = hardware Return compensation, accumulated along
+  // the topological order). Part of RecomputeRouting.
+  void ComputeLatencyCompensation();
+  std::vector<EdgeDelayLine> edge_lines_;
 
   // Unguarded: only for Process()'s routing loop (the audio thread), which
   // relies on the suspend handshake around AddBlock/RemoveBlock (not this

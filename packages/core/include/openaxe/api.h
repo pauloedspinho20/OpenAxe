@@ -325,6 +325,17 @@ int32_t openaxe_get_relay_hardware(OpenAxeGraph* graph, int32_t block_id);
 int32_t openaxe_set_relay_muted(OpenAxeGraph* graph, int32_t block_id, int32_t muted);
 int32_t openaxe_get_relay_muted(OpenAxeGraph* graph, int32_t block_id);
 
+// Delay compensation (issue #566): a Return on an interface input reports
+// `ms` (normally its measured round trip; 0 = off, clamped to 500) as its
+// latency, and every other path that meets it downstream - a Mixer's other
+// inputs - is delayed to match, so a dry path stays aligned with the outboard
+// one. Ignored while the Return reads a bus. Returns 1 on success, 0 for an
+// unknown block, a non-Return or a negative value. Tier 2.
+int32_t openaxe_set_relay_compensation(OpenAxeGraph* graph, int32_t block_id, float ms);
+float openaxe_get_relay_compensation(OpenAxeGraph* graph, int32_t block_id);
+// A block's output latency in samples as compensation sees it (0 for none).
+int32_t openaxe_get_block_latency(OpenAxeGraph* graph, int32_t block_id);
+
 // Hardware latency ping (issue #566): plays a short probe tone out of
 // interface output `out_code` and records interface input `in_code` (both
 // relay hardware codes) through openaxe_process_io, then measures the round

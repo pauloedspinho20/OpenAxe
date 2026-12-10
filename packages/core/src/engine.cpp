@@ -625,6 +625,10 @@ struct AudioEngine::BlockState {
   // under the Tier-2 protocol; Process() reads it (relaxed) every buffer.
   std::atomic<int> relay_hw{0};
   std::atomic<bool> relay_muted{false};
+  // Delay compensation (#566), ms; see SetRelayCompensation.
+  std::atomic<float> relay_comp_ms{0.0f};
+  // Output latency in samples, as of the last RecomputeRouting.
+  std::atomic<int> latency{0};
 
   // input_l/input_r[port][frame]; most kinds use only port 0. kMixer uses
   // kMixerInputCount independent ports, summed together into port 0 right
@@ -978,6 +982,40 @@ void AudioEngine::RecomputeRouting() {
   for (const RoutingEdge& edge : routing_) {
     const auto it = index_of.find(edge.to);
     if (it != index_of.end()) incoming_[it->second].push_back(edge);
+  }
+  ComputeLatencyCompensation();
+}
+
+void AudioEngine::ComputeLatencyCompensation() {
+  edge_lines_.clear();
+  const auto latency_of = [&](BlockId id) {
+    if (id == kInRailId) return 0;
+    const BlockState* source = FindBlock(id);
+    return source ? source->latency.load(std::memory_order_relaxed) : 0;
+  };
+  // exec_order_ is topological, so every source's latency is final before
+  // its destinations read it.
+  for (size_t bi = 0; bi < exec_order_.size(); ++bi) {
+    BlockState& state = *block_states_.at(exec_order_[bi]);
+    int slowest = 0;
+    for (const RoutingEdge& edge : incoming_[bi]) slowest = std::max(slowest, latency_of(edge.from));
+    for (RoutingEdge& edge : incoming_[bi]) {
+      edge.delay = slowest - latency_of(edge.from);
+      edge.line = -1;
+      if (edge.delay > 0) {
+        edge.line = static_cast<int>(edge_lines_.size());
+        EdgeDelayLine line;
+        line.l.assign(static_cast<size_t>(edge.delay) + 1, 0.0f);
+        line.r.assign(static_cast<size_t>(edge.delay) + 1, 0.0f);
+        edge_lines_.push_back(std::move(line));
+      }
+    }
+    int own = 0;
+    if (graph::IsReturnKind(state.kind) && state.relay_hw.load(std::memory_order_relaxed) != 0) {
+      own = static_cast<int>(std::lround(
+          state.relay_comp_ms.load(std::memory_order_relaxed) * sample_rate_ / 1000.0));
+    }
+    state.latency.store(slowest + own, std::memory_order_relaxed);
   }
 }
 
@@ -1340,6 +1378,25 @@ bool AudioEngine::SetRelayLink(BlockId id, int link) {
   return true;
 }
 
+bool AudioEngine::SetRelayCompensation(BlockId id, float ms) {
+  BlockState* state = FindBlock(id);
+  if (!state || !graph::IsReturnKind(state->kind) || !(ms >= 0.0f)) return false;
+  state->relay_comp_ms.store(std::min(ms, kMaxRelayCompensationMs), std::memory_order_relaxed);
+  RecomputeRouting();
+  return true;
+}
+
+float AudioEngine::GetRelayCompensation(BlockId id) const {
+  const BlockState* state = FindBlockThreadSafe(id);
+  if (!state || !graph::IsReturnKind(state->kind)) return 0.0f;
+  return state->relay_comp_ms.load(std::memory_order_relaxed);
+}
+
+int AudioEngine::BlockLatencySamples(BlockId id) const {
+  const BlockState* state = FindBlockThreadSafe(id);
+  return state ? state->latency.load(std::memory_order_relaxed) : 0;
+}
+
 bool AudioEngine::SetRelayMuted(BlockId id, bool muted) {
   BlockState* state = FindBlockThreadSafe(id);
   if (!state || !graph::IsRelayKind(state->kind)) return false;
@@ -1437,8 +1494,10 @@ bool AudioEngine::SetRelayHardware(BlockId id, int code) {
   if (code != 0 && graph::IsReturnKind(state->kind) &&
       state->relay_link.load(std::memory_order_relaxed) != 0) {
     state->relay_link.store(0, std::memory_order_relaxed);
-    RecomputeRouting();
   }
+  // Rebuild routing: a Return's link may have dropped, and its compensation
+  // latency only counts while it reads the interface.
+  RecomputeRouting();
   return true;
 }
 
@@ -1827,9 +1886,25 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
         src_r = source->output_r.data();
       }
       const int port = std::clamp(edge.to_port, 0, ports - 1);
-      for (int i = 0; i < num_frames; ++i) {
-        state.input_l[static_cast<size_t>(port)][static_cast<size_t>(i)] += src_l[i];
-        state.input_r[static_cast<size_t>(port)][static_cast<size_t>(i)] += src_r[i];
+      if (edge.line >= 0) {
+        // Delay compensation (#566): hold this path back to meet the
+        // block's slowest input (a hardware Return's round trip).
+        EdgeDelayLine& line = edge_lines_[static_cast<size_t>(edge.line)];
+        const size_t cap = line.l.size();
+        const size_t delay = static_cast<size_t>(edge.delay);
+        for (int i = 0; i < num_frames; ++i) {
+          line.l[line.pos] = src_l[i];
+          line.r[line.pos] = src_r[i];
+          const size_t read = (line.pos + cap - delay) % cap;
+          state.input_l[static_cast<size_t>(port)][static_cast<size_t>(i)] += line.l[read];
+          state.input_r[static_cast<size_t>(port)][static_cast<size_t>(i)] += line.r[read];
+          line.pos = line.pos + 1 == cap ? 0 : line.pos + 1;
+        }
+      } else {
+        for (int i = 0; i < num_frames; ++i) {
+          state.input_l[static_cast<size_t>(port)][static_cast<size_t>(i)] += src_l[i];
+          state.input_r[static_cast<size_t>(port)][static_cast<size_t>(i)] += src_r[i];
+        }
       }
     }
 

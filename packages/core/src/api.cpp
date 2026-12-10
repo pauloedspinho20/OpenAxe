@@ -349,6 +349,18 @@ int32_t openaxe_get_relay_muted(OpenAxeGraph* graph, int32_t block_id) {
   return LiveEngine(graph)->GetRelayMuted(block_id) ? 1 : 0;
 }
 
+int32_t openaxe_set_relay_compensation(OpenAxeGraph* graph, int32_t block_id, float ms) {
+  return LiveEngine(graph)->SetRelayCompensation(block_id, ms) ? 1 : 0;
+}
+
+float openaxe_get_relay_compensation(OpenAxeGraph* graph, int32_t block_id) {
+  return LiveEngine(graph)->GetRelayCompensation(block_id);
+}
+
+int32_t openaxe_get_block_latency(OpenAxeGraph* graph, int32_t block_id) {
+  return LiveEngine(graph)->BlockLatencySamples(block_id);
+}
+
 int32_t openaxe_relay_ping_start(OpenAxeGraph* graph, int32_t out_code, int32_t in_code) {
   return LiveEngine(graph)->StartRelayPing(out_code, in_code) ? 1 : 0;
 }

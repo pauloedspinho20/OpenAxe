@@ -1422,6 +1422,46 @@ void TestRelayPingMeasuresRoundTrip() {
   }
   OPENAXE_EXPECT(engine.PollRelayPing().state == openaxe::engine::RelayPingResult::State::kFailed);
 }
+
+// Delay compensation (#566): IN -> Mixer port 0 (dry) and a hardware Return
+// -> Mixer port 1 (wet). With the Return reporting 1 ms, the dry impulse
+// leaves the Mixer 48 samples late, lined up with the outboard path.
+void TestRelayCompensationDelaysTheDryPath() {
+  AudioEngine engine;
+  const BlockId ret = engine.AddBlock(BlockKind::kReturn, 0, 1);
+  const BlockId mixer = engine.AddBlock(BlockKind::kMixer, 0, 4);
+  OPENAXE_EXPECT(engine.Connect(kInRailId, 0, mixer, 0).ok);
+  OPENAXE_EXPECT(engine.Connect(ret, 0, mixer, 1).ok);
+  OPENAXE_EXPECT(engine.Connect(mixer, 0, kOutRailId, 0).ok);
+  engine.Reset(48000.0, kFrames);
+  OPENAXE_EXPECT(engine.SetRelayCompensation(ret, 1.0f));
+  OPENAXE_EXPECT(engine.BlockLatencySamples(ret) == 0);  // reads a bus: no latency
+  OPENAXE_EXPECT(engine.SetRelayHardware(ret, 2));
+  OPENAXE_EXPECT(engine.BlockLatencySamples(ret) == 48);
+  OPENAXE_EXPECT(engine.BlockLatencySamples(mixer) == 48);
+  OPENAXE_EXPECT(!engine.SetRelayCompensation(ret, -1.0f));
+  OPENAXE_EXPECT(!engine.SetRelayCompensation(mixer, 1.0f));
+
+  // Silent interface; impulse at sample 0 of the dry input.
+  std::array<std::vector<float>, 2> hw{std::vector<float>(kFrames, 0.0f),
+                                       std::vector<float>(kFrames, 0.0f)};
+  const float* hw_in[2] = {hw[0].data(), hw[1].data()};
+  std::vector<float> in(kFrames, 0.0f), out_l(kFrames, 0.0f), out_r(kFrames, 0.0f);
+  in[0] = 1.0f;
+  const float* in_ptrs[1] = {in.data()};
+  float* out_ptrs[2] = {out_l.data(), out_r.data()};
+  engine.Process(in_ptrs, 1, out_ptrs, 2, kFrames, {hw_in, 2, nullptr, 0});
+  for (int i = 0; i < kFrames; ++i) {
+    const float expected = i == 48 ? 1.0f : 0.0f;
+    OPENAXE_EXPECT(std::fabs(out_l[static_cast<size_t>(i)] - expected) < 1e-5f);
+  }
+
+  // Off again: the dry path is immediate.
+  OPENAXE_EXPECT(engine.SetRelayCompensation(ret, 0.0f));
+  OPENAXE_EXPECT(engine.BlockLatencySamples(mixer) == 0);
+  engine.Process(in_ptrs, 1, out_ptrs, 2, kFrames, {hw_in, 2, nullptr, 0});
+  OPENAXE_EXPECT(std::fabs(out_l[0] - 1.0f) < 1e-5f);
+}
 }  // namespace
 
 int main() {
@@ -1459,6 +1499,7 @@ int main() {
   TestRelayHardwareRules();
   TestMutedReturnKeepsItsInputMeter();
   TestRelayPingMeasuresRoundTrip();
+  TestRelayCompensationDelaysTheDryPath();
   TestInputMeterTracksPostTrimInput();
 
   return openaxe::test::g_failures == 0 ? 0 : 1;

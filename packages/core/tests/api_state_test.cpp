@@ -654,6 +654,7 @@ int main() {
     OPENAXE_EXPECT(openaxe_set_relay_hardware(g, ret, 2) == 1);
     OPENAXE_EXPECT(openaxe_set_relay_hardware(g, ret, 17) == 0);
     OPENAXE_EXPECT(openaxe_set_relay_muted(g, ret, 1) == 1);
+    OPENAXE_EXPECT(openaxe_set_relay_compensation(g, ret, 4.5f) == 1);
     OPENAXE_EXPECT(openaxe_connect(g, ret, 0, kOutRail, 0) >= 0);
 
     const int32_t needed = openaxe_serialize_state(g, nullptr, 0);
@@ -667,6 +668,8 @@ int main() {
     OPENAXE_EXPECT(openaxe_get_relay_hardware(r, 1) == 2);
     OPENAXE_EXPECT(openaxe_get_relay_muted(r, 1) == 1);
     OPENAXE_EXPECT(openaxe_get_relay_muted(r, 0) == 0);
+    OPENAXE_EXPECT(std::fabs(openaxe_get_relay_compensation(r, 1) - 4.5f) < 1e-6f);
+    openaxe_set_relay_compensation(r, 1, 0.0f);
     openaxe_set_relay_muted(r, 1, 0);
 
     // The ABI entry point carries the interface: In 2 reaches the output.
