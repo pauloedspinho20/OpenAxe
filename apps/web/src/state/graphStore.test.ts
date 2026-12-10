@@ -66,19 +66,90 @@ describe('graphStore', () => {
 
   // ── Send/Return relays (issue #274) ─────────────────────────────────────
 
-  it('refuses a second Send/Return block of the same kind (strictly 1:1)', () => {
-    const first = addBlock('send-1', 0, 1)
-    const dup = useGraphStore.getState().addBlock('send-1', 1, 2)
-    expect(dup).toBeNull()
-    expect(useGraphStore.getState().blocks.map((b) => b.id)).toEqual([first])
-    // The other half of the pair is still placeable.
-    expect(addBlock('return-1', 0, 4)).toBeTruthy()
+  const relay = (id: string) => useGraphStore.getState().blocks.find((b) => b.id === id)!.params
+
+  it('places any number of Sends, each on the next bus (#566)', () => {
+    const a = addBlock('send', 0, 1)
+    const b = addBlock('send', 1, 1)
+    expect(relay(a)).toEqual({ relayLink: 1 })
+    expect(relay(b)).toEqual({ relayLink: 2 })
+  })
+
+  it('links a new Return to the newest Send no Return reads yet', () => {
+    const a = addBlock('send', 0, 1)
+    const b = addBlock('send', 1, 1)
+    const r1 = addBlock('return', 0, 4)
+    const r2 = addBlock('return', 1, 4)
+    const r3 = addBlock('return', 2, 4)
+    expect(relay(r1)).toEqual({ relayLink: 2, relayIndex: 1 })
+    expect(relay(r2)).toEqual({ relayLink: 1, relayIndex: 2 })
+    // Every Send is taken: the third starts unlinked.
+    expect(relay(r3)).toEqual({ relayLink: 0, relayIndex: 3 })
+    expect([a, b]).toHaveLength(2)
+  })
+
+  it('keeps relay numbers stable when one is deleted, and unlinks orphaned Returns', () => {
+    const a = addBlock('send', 0, 1)
+    const b = addBlock('send', 1, 1)
+    const r = addBlock('return', 0, 4) // reads b (bus 2)
+    useGraphStore.getState().removeBlock(b)
+    expect(relay(a)).toEqual({ relayLink: 1 })
+    expect(relay(r)).toEqual({ relayLink: 0, relayIndex: 1 })
+    // The next Send takes bus 2 again but does not re-attach the old Return.
+    const c = addBlock('send', 2, 1)
+    expect(relay(c)).toEqual({ relayLink: 2 })
+    expect(relay(r).relayLink).toBe(0)
+  })
+
+  it('setSendDestination points one Return at the Send and unlinks the others', () => {
+    const s = addBlock('send', 0, 1)
+    const r1 = addBlock('return', 0, 4) // auto-linked to s
+    const r2 = addBlock('return', 1, 4)
+    useGraphStore.getState().setReturnSource(r2, s) // fan-out
+    expect(relay(r1).relayLink).toBe(1)
+    expect(relay(r2).relayLink).toBe(1)
+    useGraphStore.getState().setSendDestination(s, r2)
+    expect(relay(r1).relayLink).toBe(0)
+    expect(relay(r2).relayLink).toBe(1)
+    useGraphStore.getState().setSendDestination(s, null)
+    expect(relay(r2).relayLink).toBe(0)
+  })
+
+  it('setReturnSource links or unlinks a Return', () => {
+    const s1 = addBlock('send', 0, 1)
+    const s2 = addBlock('send', 1, 1)
+    const r = addBlock('return', 0, 4)
+    useGraphStore.getState().setReturnSource(r, s1)
+    expect(relay(r).relayLink).toBe(1)
+    useGraphStore.getState().setReturnSource(r, null)
+    expect(relay(r).relayLink).toBe(0)
+    expect(relay(s2).relayLink).toBe(2)
+  })
+
+  it('migrates legacy send-1..return-2 kinds on loadGraph', () => {
+    loadGraph(
+      [
+        block('s2', 'send-2' as never, 0, 1),
+        block('s1', 'send-1' as never, 1, 1),
+        block('r1', 'return-1' as never, 1, 4),
+        block('r2', 'return-2' as never, 0, 4),
+      ],
+      [],
+    )
+    const blocks = useGraphStore.getState().blocks
+    expect(blocks.map((b) => [b.id, b.kind, b.params.relayLink])).toEqual([
+      ['s2', 'send', 2],
+      ['s1', 'send', 1],
+      ['r1', 'return', 1],
+      ['r2', 'return', 2],
+    ])
+    expect(blocks.map((b) => b.params.relayIndex)).toEqual([undefined, undefined, 1, 2])
   })
 
   it('does not auto-wire a Send/Return block - its single jack is placed by hand', () => {
-    addBlock('send-1', 0, 1)
+    addBlock('send', 0, 1)
     expect(useGraphStore.getState().edges).toEqual([])
-    addBlock('return-1', 0, 3)
+    addBlock('return', 0, 3)
     expect(useGraphStore.getState().edges).toEqual([])
   })
 

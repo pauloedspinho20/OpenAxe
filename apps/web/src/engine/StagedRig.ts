@@ -41,6 +41,10 @@ class StagedWorkletPort implements RigBlockPort {
     this.worklet.setReverbAlgorithmStaged(blockId, algorithm)
   }
 
+  setRelayLink(blockId: string, link: number): void {
+    this.worklet.setRelayLinkStaged(blockId, link)
+  }
+
   setTrim(blockId: string, input?: number, output?: number): void {
     this.worklet.setTrimStaged(blockId, input, output)
   }

@@ -2,6 +2,15 @@ import { create } from 'zustand'
 import { useEngineVersion } from './engineVersion'
 import type { BlockKind, EffectParams } from '../engine/blocks/Block'
 import { SEND_RETURN_KINDS } from '../engine/blocks/blockRegistry'
+import {
+  RELAY_LINK_KEY,
+  initialRelayParams,
+  isReturnKind,
+  isSendKind,
+  normalizeRelays,
+  relayLinkOf,
+  returnsReading,
+} from '../engine/blocks/relays'
 import { GRID_COLS, IN_RAIL, OUT_RAIL, jack, jackKey, type Jack } from '../engine/gridConfig'
 import {
   canConnect,
@@ -36,11 +45,19 @@ export interface GraphState {
   /** Programmatic output silence while the tuner dialog is open - separate from the user's saved mute. */
   tunerMuted: boolean
 
-  addBlock: (kind: BlockKind, row: number, col: number) => string | null
+  addBlock: (kind: BlockKind, row: number, col: number) => string
   removeBlock: (id: string) => void
   moveBlock: (id: string, row: number, col: number) => ConnectResult
   setBlockParams: (id: string, params: EffectParams) => void
   setBlockBypass: (id: string, bypass: boolean) => void
+  /**
+   * Point a Send at one Return (issue #566): that Return reads this Send and
+   * any other Return that read it is unlinked. `null` unlinks every Return
+   * reading the Send.
+   */
+  setSendDestination: (sendId: string, returnId: string | null) => void
+  /** Point a Return at a Send, or `null` to unlink it. */
+  setReturnSource: (returnId: string, sendId: string | null) => void
   connect: (from: Jack, to: Jack) => GraphConnectResult
   disconnect: (edgeId: string) => void
   disconnectConnections: (jack: Jack, side: 'in' | 'out') => void
@@ -187,14 +204,16 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
 
   addBlock: (kind, row, col) => {
     const state = get()
-    // Send/Return pairs are strictly 1:1 (issue #274) - at most one of each
-    // kind. A duplicate is refused rather than silently placing a second relay
-    // whose implicit link would be ambiguous.
-    if (SEND_RETURN_KINDS.has(kind) && state.blocks.some((b) => b.kind === kind)) {
-      return null
-    }
     const id = crypto.randomUUID()
-    const block: BlockInstance = { id, kind, row, col, params: {} }
+    // A new Send takes the next bus; a new Return links to the newest Send no
+    // Return reads yet (issue #566). Every other kind starts with no params.
+    const block: BlockInstance = {
+      id,
+      kind,
+      row,
+      col,
+      params: initialRelayParams(kind, state.blocks),
+    }
     const blocks = [...state.blocks, block]
     // Send/Return relays skip semi-auto wiring: a Send has no output jack and
     // a Return has no input jack, so the generic IN->block->OUT/anchor/splice
@@ -219,7 +238,14 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
     // cables (chain end, Send/Return half-jack) splices nothing.
     const incoming = state.edges.filter((e) => e.to.blockId === id)
     const outgoing = state.edges.filter((e) => e.from.blockId === id)
-    const blocks = state.blocks.filter((b) => b.id !== id)
+    // Removing a Send unlinks the Returns that read it, so a later Send that
+    // takes the same bus never silently re-attaches them (the core does the
+    // same on its side - issue #566).
+    const removed = state.blocks.find((b) => b.id === id)!
+    const orphans = new Set(returnsReading(state.blocks, removed).map((b) => b.id))
+    const blocks = state.blocks
+      .filter((b) => b.id !== id)
+      .map((b) => (orphans.has(b.id) ? { ...b, params: { ...b.params, [RELAY_LINK_KEY]: 0 } } : b))
     const remaining = state.edges.filter((e) => e.from.blockId !== id && e.to.blockId !== id)
     const validatable = toValidatable(blocks)
     const next: EdgeInstance[] = [...remaining]
@@ -263,6 +289,33 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
     set((state) => ({ blocks: state.blocks.map((b) => (b.id === id ? { ...b, bypass } : b)) }))
   },
 
+  setSendDestination: (sendId, returnId) => {
+    set((state) => {
+      const send = state.blocks.find((b) => b.id === sendId)
+      if (!send || !isSendKind(send.kind)) return state
+      const bus = relayLinkOf(send)
+      if (bus <= 0) return state
+      let changed = false
+      const blocks = state.blocks.map((b) => {
+        if (!isReturnKind(b.kind)) return b
+        const wanted = b.id === returnId ? bus : relayLinkOf(b) === bus ? 0 : relayLinkOf(b)
+        if (b.params[RELAY_LINK_KEY] === wanted) return b
+        changed = true
+        return { ...b, params: { ...b.params, [RELAY_LINK_KEY]: wanted } }
+      })
+      return changed ? { blocks } : state
+    })
+  },
+
+  setReturnSource: (returnId, sendId) => {
+    const state = get()
+    const ret = state.blocks.find((b) => b.id === returnId)
+    if (!ret || !isReturnKind(ret.kind)) return
+    const send = sendId === null ? undefined : state.blocks.find((b) => b.id === sendId)
+    if (sendId !== null && (!send || !isSendKind(send.kind))) return
+    get().setBlockParams(returnId, { [RELAY_LINK_KEY]: send ? relayLinkOf(send) : 0 })
+  },
+
   connect: (from, to) => {
     const state = get()
     const result = canConnect(toValidatable(state.blocks), state.edges, from, to)
@@ -291,7 +344,9 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
   setTunerMuted: (muted) => set({ tunerMuted: muted }),
 
   loadGraph: (blocks, edges, masterLevel, masterMuted) => {
-    set({ blocks, edges, masterLevel, masterMuted })
+    // Legacy send-1..return-2 kinds migrate here, and relay numbering is
+    // repaired, so every caller (presets, scenes, undo snapshots) gets it.
+    set({ blocks: normalizeRelays(blocks), edges, masterLevel, masterMuted })
     // Reconcile no longer bumps on param-only passes, but a loaded graph can
     // reuse live block ids while their models/IRs changed underneath.
     useEngineVersion.getState().bump()

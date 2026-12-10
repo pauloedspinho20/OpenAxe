@@ -27,7 +27,9 @@ import { AddBlockMenu } from '../AddBlockMenu/AddBlockMenu'
 import { openCatalogForNewBlock } from '../openCatalogForNewBlock'
 import type { BlockKind } from '../../../engine/blocks/Block'
 import { GRID_COLS, GRID_ROWS } from '../../../engine/gridConfig'
-import { BLOCK_KIND_LABELS } from '../blockOptions'
+import { blockInstanceLabel } from '../blockOptions'
+import { RelayLinkSelect } from '../RelayLinkSelect/RelayLinkSelect'
+import { isRelayKind } from '../../../engine/blocks/relays'
 import styles from './BlockInspector.module.css'
 import { useTone3000Browser } from '@/tone3000/browserStore'
 import type { Gear } from '@/tone3000/types'
@@ -69,6 +71,11 @@ export function BlockInspector({
       return b ? { id: b.id, kind: b.kind, bypass: b.bypass } : null
     }),
   )
+  // A string selector so knob drags elsewhere never re-render the inspector.
+  const instanceLabel = useGraphStore((s) => {
+    const b = selectedBlockId ? s.blocks.find((x) => x.id === selectedBlockId) : undefined
+    return b ? blockInstanceLabel(b, s.blocks) : ''
+  })
   const [detailsOpen, setDetailsOpen] = useState(false)
   const [addOpen, setAddOpen] = useState(false)
   const [effectDetailsOpen, setEffectDetailsOpen] = useState(false)
@@ -100,7 +107,7 @@ export function BlockInspector({
       for (let col = 0; col < GRID_COLS; col++) {
         if (blocks.some((b) => b.row === row && b.col === col)) continue
         const id = useGraphStore.getState().addBlock(kind, row, col)
-        if (id !== null) openCatalogForNewBlock(id, kind)
+        openCatalogForNewBlock(id, kind)
         return
       }
     }
@@ -136,7 +143,8 @@ export function BlockInspector({
   const bypassed = instance.bypass ?? false
   const isIr = instance.kind === 'cab'
   const schema = getParamSchema(instance.kind)
-  const label = BLOCK_KIND_LABELS[instance.kind]
+  const isRelay = isRelayKind(instance.kind)
+  const label = instanceLabel
   const isAssetKind = NAM_MODEL_KINDS.has(instance.kind) || instance.kind === 'cab'
   const analyser = rig?.getBlockAnalyser(instance.id) ?? null
   // Post-input-trim tap for the IN meter - the same facade shape as the
@@ -302,7 +310,13 @@ export function BlockInspector({
             </div>
           )}
 
-          {block && schema.length === 0 && !isAssetKind && (
+          {block && isRelay && (
+            <div className={styles.mobileParams}>
+              <RelayLinkSelect blockId={instance.id} />
+            </div>
+          )}
+
+          {block && schema.length === 0 && !isAssetKind && !isRelay && (
             <p className={styles.empty}>This block has no editable parameters.</p>
           )}
         </BottomSheet>
@@ -394,7 +408,11 @@ export function BlockInspector({
             )}
             {block && schema.length === 0 && !isAssetKind && (
               <div className={styles.meterAndParams}>
-                <p className={styles.empty}>This block has no editable parameters.</p>
+                {isRelay ? (
+                  <RelayLinkSelect blockId={instance.id} />
+                ) : (
+                  <p className={styles.empty}>This block has no editable parameters.</p>
+                )}
                 {(analyser || inputAnalyser) && (
                   <div className={styles.meters}>
                     <LiveMeter variant="medium" label="IN" analyser={inputAnalyser} />

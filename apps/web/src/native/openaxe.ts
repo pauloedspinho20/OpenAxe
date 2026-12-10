@@ -64,6 +64,8 @@ export interface OpenAxeCoreState {
     inputTrim?: number
     outputTrim?: number
     params?: Record<string, number>
+    /** Send/Return relays only (issue #566): a Send's bus, the bus a Return reads. */
+    relayLink?: number
   }[]
   edges: {
     id: string
@@ -215,6 +217,8 @@ export interface OpenAxeBridge {
     stage?: boolean
   }): Promise<OpenAxeOk>
   setDelayModel(args: { blockId: string; model: string; stage?: boolean }): Promise<OpenAxeOk>
+  /** Send/Return relay link (issue #566): a Send's bus, or the bus a Return reads (0 = unlinked). */
+  setRelayLink(args: { blockId: string; link: number; stage?: boolean }): Promise<OpenAxeOk>
 
   setBypass(args: { blockId: string; bypassed: boolean; stage?: boolean }): Promise<OpenAxeOk>
   /** Per-block Input/Output trim (1 = unity). Omitted keys are left alone.
@@ -464,6 +468,9 @@ class NativeBridge implements OpenAxeBridge {
   }
   setDelayModel(args: { blockId: string; model: string; stage?: boolean }) {
     return this.call<OpenAxeOk>('setDelayModel', args)
+  }
+  setRelayLink(args: { blockId: string; link: number; stage?: boolean }) {
+    return this.call<OpenAxeOk>('setRelayLink', args)
   }
   setBypass(args: { blockId: string; bypassed: boolean; stage?: boolean }) {
     return this.call<OpenAxeOk>('setBypass', args)

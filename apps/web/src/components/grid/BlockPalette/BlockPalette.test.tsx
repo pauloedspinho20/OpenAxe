@@ -111,20 +111,20 @@ describe('BlockPalette', () => {
     expect(onDragChange).toHaveBeenLastCalledWith(null)
   })
 
-  it('reports invalid target when dragging a duplicate Send 1 onto an empty cell', () => {
+  it('allows a second Send onto an empty cell (any number may be placed, #566)', () => {
     useGraphStore.setState({
-      blocks: [{ id: 's1', kind: 'send-1', row: 1, col: 2, params: {} }],
+      blocks: [{ id: 's1', kind: 'send', row: 1, col: 2, params: { relayLink: 1 } }],
     })
     const onDragChange = vi.fn()
     render(<BlockPalette tunerAnalyser={null} onDragChange={onDragChange} />)
-    const sendChip = screen.getByRole('button', { name: 'Drag Send 1 onto the grid' })
+    const sendChip = screen.getByRole('button', { name: 'Drag Send onto the grid' })
 
     fireEvent.pointerDown(sendChip, { clientX: 5, clientY: 5, pointerId: 1, bubbles: true })
     fireEvent.pointerMove(sendChip, { clientX: 10, clientY: 10, pointerId: 1, bubbles: true })
     expect(onDragChange).toHaveBeenLastCalledWith({
-      kind: 'send-1',
+      kind: 'send',
       cell: { row: 0, col: 0 },
-      valid: false,
+      valid: true,
     })
   })
 

@@ -395,6 +395,20 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
           if (reply) reply.ok = true
           break
         }
+        case 'setRelayLink': {
+          // Send/Return relay link (issue #566): a Send's bus number, or the
+          // bus a Return reads (0 = unlinked). The core refuses a bus another
+          // Send owns; the store never asks for one.
+          const ctx = this.graphContext(message, reply)
+          if (!ctx) break
+          const coreBlock = this.toCoreBlock(message.block, ctx.blocks)
+          let ok = false
+          if (coreBlock !== null && coreBlock >= 0) {
+            ok = module._openaxe_set_relay_link(ctx.graph, coreBlock, message.link | 0) === 1
+          }
+          if (reply) reply.ok = ok
+          break
+        }
         case 'setBypass': {
           const ctx = this.graphContext(message, reply)
           if (!ctx) break

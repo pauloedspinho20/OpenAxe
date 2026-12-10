@@ -45,10 +45,9 @@ export const KIND_TO_CORE: Record<BlockKind, number> = {
   'pitch-shifter': 18,
   'granular-delay': 19,
   rotary: 20,
-  'send-1': 21,
-  'return-1': 22,
-  'send-2': 23,
-  'return-2': 24,
+  // 21/22 were send-1/return-1; 23/24 (send-2/return-2) are retired (#566).
+  send: 21,
+  return: 22,
 }
 
 /** What the core reports about a loaded capture (`openaxe_block_model_info`). */
@@ -79,6 +78,8 @@ export interface RigBlockPort {
   setParam(blockId: string, key: string, value: number): void
   setBypass(blockId: string, bypassed: boolean): void
   setReverbAlgorithm(blockId: string, algorithm: string): void
+  /** A Send's bus, or the bus a Return reads (0 = unlinked) - issue #566. */
+  setRelayLink(blockId: string, link: number): void
   setTrim(blockId: string, input?: number, output?: number): void
   loadModel(blockId: string, json: string, slimSize?: number): Promise<RigModelInfo>
   unloadModel(blockId: string): Promise<void>
@@ -368,6 +369,10 @@ export class RigWorkletNode {
     this.send({ type: 'setReverbAlgorithm', block: blockId, algorithm })
   }
 
+  setRelayLink(blockId: string, link: number): void {
+    this.send({ type: 'setRelayLink', block: blockId, link })
+  }
+
   setTrim(blockId: string, input?: number, output?: number): void {
     this.send({ type: 'setTrim', block: blockId, input, output })
   }
@@ -495,6 +500,10 @@ export class RigWorkletNode {
 
   setReverbAlgorithmStaged(blockId: string, algorithm: string): void {
     this.send({ type: 'setReverbAlgorithm', block: blockId, algorithm, stage: true })
+  }
+
+  setRelayLinkStaged(blockId: string, link: number): void {
+    this.send({ type: 'setRelayLink', block: blockId, link, stage: true })
   }
 
   setTrimStaged(blockId: string, input?: number, output?: number): void {

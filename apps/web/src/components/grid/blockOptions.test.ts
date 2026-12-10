@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BLOCK_OPTIONS, BLOCK_KIND_LABELS } from './blockOptions'
+import { BLOCK_OPTIONS, BLOCK_KIND_LABELS, blockInstanceLabel } from './blockOptions'
 
 describe('blockOptions grouping (issue #274)', () => {
   it('moves the Neural Amp Modeler kinds into their own group, including Cab', () => {
@@ -14,13 +14,23 @@ describe('blockOptions grouping (issue #274)', () => {
   it('keeps Mixer and the Send/Return relays in Core', () => {
     const core = BLOCK_OPTIONS.filter((o) => o.group === 'Core').map((o) => o.kind)
     // EQ was moved from Effects → Core in this branch (see blockOptions.ts).
-    expect(core).toEqual(['mixer', 'send-1', 'send-2', 'return-1', 'return-2', 'eq'])
+    expect(core).toEqual(['mixer', 'send', 'return', 'eq'])
   })
 
-  it('labels every Send/Return kind for the palette and inspector', () => {
-    expect(BLOCK_KIND_LABELS['send-1']).toBe('Send 1')
-    expect(BLOCK_KIND_LABELS['send-2']).toBe('Send 2')
-    expect(BLOCK_KIND_LABELS['return-1']).toBe('Return 1')
-    expect(BLOCK_KIND_LABELS['return-2']).toBe('Return 2')
+  it('labels the Send/Return kinds for the palette', () => {
+    expect(BLOCK_KIND_LABELS['send']).toBe('Send')
+    expect(BLOCK_KIND_LABELS['return']).toBe('Return')
+  })
+
+  it('numbers placed relays only once two or more of a kind exist (#566)', () => {
+    const s1 = { id: 'a', kind: 'send' as const, params: { relayLink: 1 } }
+    const s2 = { id: 'b', kind: 'send' as const, params: { relayLink: 2 } }
+    const r1 = { id: 'c', kind: 'return' as const, params: { relayLink: 1, relayIndex: 1 } }
+    const eq = { id: 'd', kind: 'eq' as const, params: {} }
+    expect(blockInstanceLabel(s1, [s1, r1])).toBe('Send')
+    expect(blockInstanceLabel(r1, [s1, r1])).toBe('Return')
+    expect(blockInstanceLabel(s2, [s1, s2, r1])).toBe('Send 2')
+    expect(blockInstanceLabel(r1, [s1, s2, r1])).toBe('Return')
+    expect(blockInstanceLabel(eq, [eq])).toBe('EQ')
   })
 })

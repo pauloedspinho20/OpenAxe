@@ -56,12 +56,14 @@ describe('getMixerParamSchema', () => {
     })
   })
 
-  it('labels a Send/Return relay by its pair, not its return kind', () => {
+  it('labels a Return input by the Send it reads, not by the Return (#566)', () => {
     const mixer = mixerBlock('m')
-    const ret = sourceBlock('r', 'return-1')
-    const schema = getMixerParamSchema('m', [mixer, ret], [edge('e1', 'r', 'm', 0)])
-    expect(schema.find((f) => f.key === 'in0_level')).toMatchObject({ label: 'Send 1 Volume' })
-    expect(schema.find((f) => f.key === 'in0_pan')).toMatchObject({ label: 'Send 1 Pan' })
+    const send1 = { ...sourceBlock('s1', 'send'), params: { relayLink: 1 } }
+    const send2 = { ...sourceBlock('s2', 'send'), params: { relayLink: 2 } }
+    const ret = { ...sourceBlock('r', 'return'), params: { relayLink: 2, relayIndex: 1 } }
+    const schema = getMixerParamSchema('m', [mixer, send1, send2, ret], [edge('e1', 'r', 'm', 0)])
+    expect(schema.find((f) => f.key === 'in0_level')).toMatchObject({ label: 'Send 2 Volume' })
+    expect(schema.find((f) => f.key === 'in0_pan')).toMatchObject({ label: 'Send 2 Pan' })
   })
 
   it('disables an input with no connected block but keeps its numbered label', () => {

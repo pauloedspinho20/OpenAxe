@@ -5,8 +5,8 @@ import { MIXER_INPUT_COUNT } from '../engine/blocks/MixerBlock'
 import { PARAM_RANGES } from './generatedParamRanges'
 import { TEMPO_SYNC_KEY, TEMPO_SYNC_OPTIONS, isTempoSynced } from './tempoSync'
 import type { BlockInstance, EdgeInstance } from '../state/graphStore'
-import { BLOCK_KIND_LABELS } from '../components/grid/blockOptions'
-import { sendReturnPairOf } from '../engine/blocks/blockRegistry'
+import { blockInstanceLabel } from '../components/grid/blockOptions'
+import { isReturnKind, relayLinkOf, sendForBus } from '../engine/blocks/relays'
 
 interface KnobField {
   key: string
@@ -1529,8 +1529,10 @@ export function getMixerParamSchema(
     if (!edge) return { ...field, disabled: true }
     const source = blocks.find((b) => b.id === edge.from.blockId)
     if (!source) return { ...field, disabled: false }
-    const labelKind = sendReturnPairOf(source.kind) ?? source.kind
-    const sourceLabel = BLOCK_KIND_LABELS[labelKind]
+    // A Return is labelled by the Send it reads - that is where the signal
+    // really comes from (issue #274, #566).
+    const origin = isReturnKind(source.kind) ? sendForBus(blocks, relayLinkOf(source)) : undefined
+    const sourceLabel = blockInstanceLabel(origin ?? source, blocks)
     const noun = match[2] === 'level' ? 'Volume' : 'Pan'
     return { ...field, label: `${sourceLabel} ${noun}`, disabled: false }
   })

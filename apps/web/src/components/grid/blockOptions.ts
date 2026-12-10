@@ -1,5 +1,6 @@
 import { PALETTE_BLOCK_KINDS } from '../../effects/generatedBlockConfig'
 import type { BlockKind } from '../../engine/blocks/Block'
+import { relayLabel, type RelayBlock } from '../../engine/blocks/relays'
 
 export interface BlockOption {
   kind: BlockKind
@@ -79,30 +80,8 @@ const ALL_BLOCK_OPTIONS: BlockOption[] = [
     vendorUrl: 'https://github.com/sdatkinson/neural-amp-modeler',
   },
   { kind: 'mixer', label: 'Mixer', group: 'Core', vendor: 'Native routing (no DSP)' },
-  {
-    kind: 'send-1',
-    label: 'Send 1',
-    group: 'Core',
-    vendor: 'Native routing (no DSP)',
-  },
-  {
-    kind: 'send-2',
-    label: 'Send 2',
-    group: 'Core',
-    vendor: 'Native routing (no DSP)',
-  },
-  {
-    kind: 'return-1',
-    label: 'Return 1',
-    group: 'Core',
-    vendor: 'Native routing (no DSP)',
-  },
-  {
-    kind: 'return-2',
-    label: 'Return 2',
-    group: 'Core',
-    vendor: 'Native routing (no DSP)',
-  },
+  { kind: 'send', label: 'Send', group: 'Core', vendor: 'Native routing (no DSP)' },
+  { kind: 'return', label: 'Return', group: 'Core', vendor: 'Native routing (no DSP)' },
   {
     kind: 'delay',
     label: 'Delay',
@@ -230,6 +209,14 @@ export const BLOCK_OPTIONS: BlockOption[] = ALL_BLOCK_OPTIONS.filter((o) =>
 export const BLOCK_KIND_LABELS: Record<BlockKind, string> = Object.fromEntries(
   ALL_BLOCK_OPTIONS.map((o) => [o.kind, o.label]),
 ) as Record<BlockKind, string>
+
+/**
+ * The name of one placed block: its kind's label, except Send/Return, which
+ * are numbered once two or more of that kind are on the grid (issue #566).
+ */
+export function blockInstanceLabel(block: RelayBlock, blocks: readonly RelayBlock[]): string {
+  return relayLabel(block, blocks) ?? BLOCK_KIND_LABELS[block.kind] ?? block.kind
+}
 
 export const BLOCK_KIND_VENDORS: Record<BlockKind, string> = Object.fromEntries(
   ALL_BLOCK_OPTIONS.map((o) => [o.kind, o.vendor]),

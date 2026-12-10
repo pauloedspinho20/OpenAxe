@@ -33,13 +33,9 @@ function paletteGroupForKind(kind: BlockKind): PaletteGroup {
       return 'filter'
     case 'mixer':
       return 'utility'
-    case 'send-1':
+    case 'send':
       return 'utility'
-    case 'send-2':
-      return 'utility'
-    case 'return-1':
-      return 'utility'
-    case 'return-2':
+    case 'return':
       return 'utility'
     case 'delay':
       return 'delay'

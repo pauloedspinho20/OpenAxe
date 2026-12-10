@@ -1,8 +1,8 @@
 import { useRef, useState } from 'react'
-import { BlockIcon, toast } from '@openaxe/ui'
+import { BlockIcon } from '@openaxe/ui'
 import type { BlockKind } from '../../../engine/blocks/Block'
 import { useGraphStore } from '../../../state/graphStore'
-import { BLOCK_OPTIONS, BLOCK_KIND_LABELS } from '../blockOptions'
+import { BLOCK_OPTIONS } from '../blockOptions'
 import { findGridElement, isPointOverGrid, resolveGridCell } from '../gridGeometry'
 import { blockColorVar } from '../blockColors'
 import { TunerDialog } from '../TunerDialog/TunerDialog'
@@ -10,13 +10,10 @@ import { openCatalogForNewBlock } from '../openCatalogForNewBlock'
 import { BlockChip } from './BlockChip'
 import styles from './BlockPalette.module.css'
 
-const SEND_RETURN_KINDS = new Set<BlockKind>(['send-1', 'send-2', 'return-1', 'return-2'])
-
-function canPlaceKindAt(kind: BlockKind, row: number, col: number): boolean {
+// Any number of Sends/Returns may be placed (issue #566) - only the cell matters.
+function canPlaceKindAt(_kind: BlockKind, row: number, col: number): boolean {
   const { blocks } = useGraphStore.getState()
-  if (blocks.some((b) => b.row === row && b.col === col)) return false
-  if (SEND_RETURN_KINDS.has(kind) && blocks.some((b) => b.kind === kind)) return false
-  return true
+  return !blocks.some((b) => b.row === row && b.col === col)
 }
 
 function measureGridCellSize(gridEl: HTMLElement | null): number {
@@ -133,12 +130,6 @@ export function BlockPalette({ tunerAnalyser, onDragChange }: BlockPaletteProps)
     const store = useGraphStore.getState()
     if (store.blocks.some((b) => b.row === row && b.col === col)) return
     const id = store.addBlock(current.kind, row, col)
-    if (id === null) {
-      toast.warning(`${BLOCK_KIND_LABELS[current.kind]} is already on the grid`, {
-        description: 'Send/Return blocks are strictly 1:1.',
-      })
-      return
-    }
     openCatalogForNewBlock(id, current.kind)
   }
 

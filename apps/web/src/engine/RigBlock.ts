@@ -72,6 +72,13 @@ export class RigBlock implements PresetBlock {
       // mapping on setParam, so they stay generic.
       // UI-only; effects/tempoSync.ts turns it into the block's time/rate.
       if (key === 'tempoSync') continue
+      // Send/Return relay link (#566) - routing, not a DSP param. The
+      // Return's display index is UI-only.
+      if (key === 'relayIndex') continue
+      if (key === 'relayLink') {
+        if (typeof value === 'number') this.worklet.setRelayLink(this.id, value)
+        continue
+      }
       if (key === 'reverbAlgorithm' && typeof value === 'string') {
         this.worklet.setReverbAlgorithm(this.id, value)
         continue

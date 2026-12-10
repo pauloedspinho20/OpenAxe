@@ -26,10 +26,8 @@ export const COMPILED_BLOCK_KINDS: ReadonlySet<BlockKind> = new Set<BlockKind>([
   'space',
   'cab',
   'mixer',
-  'send-1',
-  'return-1',
-  'send-2',
-  'return-2',
+  'send',
+  'return',
 ])
 
 /** Kinds the block palette offers. Always a subset of COMPILED_BLOCK_KINDS. */
@@ -50,8 +48,6 @@ export const PALETTE_BLOCK_KINDS: ReadonlySet<BlockKind> = new Set<BlockKind>([
   'space',
   'cab',
   'mixer',
-  'send-1',
-  'return-1',
-  'send-2',
-  'return-2',
+  'send',
+  'return',
 ])

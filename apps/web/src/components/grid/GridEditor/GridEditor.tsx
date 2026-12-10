@@ -21,7 +21,7 @@ import { LiveMeter, LiveStereoMeter } from '@/components/global/LiveMeter/LiveMe
 import { BlockInspector } from '../BlockInspector/BlockInspector'
 import { TunerDialog } from '../TunerDialog/TunerDialog'
 import { Tuner } from '@/components/Tuner/Tuner'
-import { BLOCK_KIND_LABELS } from '../blockOptions'
+import { blockInstanceLabel } from '../blockOptions'
 import { BlockActionSheet } from '../BlockActionSheet/BlockActionSheet'
 import { useSelection } from '../../../state/selection'
 import { useIsMobile } from '../../../hooks/useViewport'
@@ -333,15 +333,15 @@ export function GridEditor({
   if (
     actionSheetBlock &&
     (lastActionSheet?.id !== actionSheetBlock.id ||
-      lastActionSheet.label !== BLOCK_KIND_LABELS[actionSheetBlock.kind])
+      lastActionSheet.label !== blockInstanceLabel(actionSheetBlock, blocks))
   ) {
     setLastActionSheet({
       id: actionSheetBlock.id,
-      label: BLOCK_KIND_LABELS[actionSheetBlock.kind],
+      label: blockInstanceLabel(actionSheetBlock, blocks),
     })
   }
   const displayActionSheet = actionSheetBlock
-    ? { id: actionSheetBlock.id, label: BLOCK_KIND_LABELS[actionSheetBlock.kind] }
+    ? { id: actionSheetBlock.id, label: blockInstanceLabel(actionSheetBlock, blocks) }
     : lastActionSheet
 
   // Clear pending when clicking outside jacks
@@ -380,7 +380,7 @@ export function GridEditor({
             <HardwareButton
               size="small"
               variant="accent"
-              label={`Edit ${BLOCK_KIND_LABELS[selectedBlock.kind]}`}
+              label={`Edit ${blockInstanceLabel(selectedBlock, blocks)}`}
               onClick={() => setInspectorOpen(true)}
             />
           )}
@@ -547,13 +547,6 @@ export function GridEditor({
         onPick={(kind: BlockKind) => {
           if (!addMenuCell) return
           const id = useGraphStore.getState().addBlock(kind, addMenuCell.row, addMenuCell.col)
-          if (id === null) {
-            toast.warning(`${BLOCK_KIND_LABELS[kind]} is already on the grid`, {
-              description: 'Send/Return blocks are strictly 1:1.',
-            })
-            setAddMenuCell(null)
-            return
-          }
           openCatalogForNewBlock(id, kind)
           if (isMobile) setInspectorOpen(true)
           setAddMenuCell(null)

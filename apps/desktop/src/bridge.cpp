@@ -1015,6 +1015,35 @@ std::string StudioBridge::HandleSetDelayModel(const std::string& req) {
   }
 }
 
+// Send/Return relay link (issue #566): a Send's bus, or the bus a Return
+// reads (0 = unlinked). No last-applied memo like the reverb/delay selectors:
+// the core may change a block's link on its own (a bus swap, or a removed
+// Send unlinking its Returns), and NativeBlock already forwards only values
+// that changed, so the mutation runs only on a real edit.
+std::string StudioBridge::HandleSetRelayLink(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json& o = args.empty() ? json::object() : args[0];
+    const std::string js_id = o.value("blockId", "");
+    const int32_t link = o.value("link", 0);
+    const bool stage = o.value("stage", false);
+    bool ok = false;
+    Call([&] {
+      MutationTarget target;
+      if (!ResolveTarget(stage, &target).empty()) return;
+      const auto it = target.blocks->find(js_id);
+      if (it == target.blocks->end()) return;
+      MutateOn(target,
+               [&] { ok = openaxe_set_relay_link(target.graph, it->second.core_id, link) == 1; },
+               /*reset_after=*/false);
+    });
+    if (!ok) return JsonError("setRelayLink: refused");
+    return (json{{"ok", true}}).dump();
+  } catch (const std::exception& e) {
+    return JsonError(std::string("setRelayLink: ") + e.what());
+  }
+}
+
 std::string StudioBridge::HandleSetBypass(const std::string& req) {
   try {
     const json args = ParseArgs(req);

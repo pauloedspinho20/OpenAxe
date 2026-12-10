@@ -12,6 +12,7 @@ import type { StagedBlockSnapshot, StagedEdgeSnapshot } from '../presets/types'
 import { NativeAnalyser, peakSineSource } from './NativeAnalyser'
 import { NativeBlock } from './NativeBlock'
 import { type OpenAxeBridge, stagedBridgeView } from './openaxe'
+import { RELAY_LINK_KEY } from '../engine/blocks/relays'
 import { STAGE_COMMIT_DRAIN_MS, STAGE_COMMIT_FADE_MS } from '../engine/StagedRig'
 
 export type ConnectResult = { ok: true; id: string } | { ok: false; reason: string }
@@ -126,7 +127,11 @@ export class NativeGraphRig implements GraphRigControls, PresetRig, StageCapable
         row: b.row,
         col: b.col,
         ...(b.bypass === undefined ? {} : { bypass: b.bypass }),
-        params: (b.params ?? {}) as EffectParams,
+        // A relay's link rides as a block field in the core document; the
+        // store keeps it as the `relayLink` param (issue #566).
+        params: (b.relayLink === undefined
+          ? (b.params ?? {})
+          : { ...b.params, [RELAY_LINK_KEY]: b.relayLink }) as EffectParams,
       }
     })
 
