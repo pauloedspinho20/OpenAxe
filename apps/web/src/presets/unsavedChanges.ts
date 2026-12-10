@@ -9,14 +9,60 @@ import { useCurrentPresetStore } from '../state/currentPresetStore'
 import { useSceneStore } from '../state/sceneStore'
 import { useSettingsStore } from '../state/settingsStore'
 import { capturePreset } from './capture'
-import type { Preset } from './types'
+import { getParamSchema } from '../effects/paramSchema'
+import type { Preset, PresetBlockData } from './types'
 
-/** Content-only comparison - ignores id/name/tags/favorite/timestamps, which aren't "unsaved changes." */
+/**
+ * Numbers read back from Web Audio params are 32-bit floats, so a saved 0.7
+ * comes back as 0.699999988. Anything this close is the same setting.
+ */
+function sameValue(a: unknown, b: unknown): boolean {
+  if (typeof a === 'number' && typeof b === 'number') {
+    return Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(a), Math.abs(b))
+  }
+  return a === b
+}
+
+/**
+ * A block's params with every schema field present: a preset may store only
+ * some of them (the factory scenes store a Mixer as `{}`), while the live
+ * rig reports all of them. A missing field means its default.
+ */
+function paramsWithDefaults(block: PresetBlockData): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  for (const field of getParamSchema(block.kind)) out[field.key] = field.defaultValue
+  return { ...out, ...block.params }
+}
+
+function sameBlock(a: PresetBlockData, b: PresetBlockData): boolean {
+  if (
+    a.id !== b.id ||
+    a.kind !== b.kind ||
+    a.row !== b.row ||
+    a.col !== b.col ||
+    (a.bypass ?? false) !== (b.bypass ?? false) ||
+    (a.modelId ?? null) !== (b.modelId ?? null) ||
+    (a.irId ?? null) !== (b.irId ?? null)
+  ) {
+    return false
+  }
+  const pa = paramsWithDefaults(a)
+  const pb = paramsWithDefaults(b)
+  const keys = new Set([...Object.keys(pa), ...Object.keys(pb)])
+  for (const key of keys) if (!sameValue(pa[key], pb[key])) return false
+  return true
+}
+
+/**
+ * Content-only comparison - ignores id/name/tags/favorite/timestamps, which
+ * aren't "unsaved changes", and model/IR display names (the ids decide).
+ */
 export function presetContentEquals(a: Preset, b: Preset): boolean {
   return (
-    JSON.stringify(a.blocks) === JSON.stringify(b.blocks) &&
+    a.blocks.length === b.blocks.length &&
+    a.blocks.every((block, i) => sameBlock(block, b.blocks[i]!)) &&
     JSON.stringify(a.edges) === JSON.stringify(b.edges) &&
-    a.masterLevel === b.masterLevel &&
+    sameValue(a.masterLevel, b.masterLevel) &&
     a.masterMuted === b.masterMuted
   )
 }

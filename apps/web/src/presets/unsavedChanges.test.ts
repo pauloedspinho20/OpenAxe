@@ -6,7 +6,9 @@ import { useCurrentPresetStore } from '../state/currentPresetStore'
 import { useSceneStore } from '../state/sceneStore'
 import { useSettingsStore } from '../state/settingsStore'
 import type { Preset } from './types'
+import { MIXER_INPUT_COUNT } from '../engine/blocks/MixerBlock'
 import {
+  presetContentEquals,
   currentRigHasUnsavedChanges,
   hasUnsavedChanges,
   shouldWarnBeforeDiscarding,
@@ -59,5 +61,47 @@ describe('presets/unsavedChanges', () => {
     expect(shouldWarnBeforeDiscarding(fakeRig)).toBe(true)
     useSettingsStore.setState({ warnUnsavedPreset: false })
     expect(shouldWarnBeforeDiscarding(fakeRig)).toBe(false)
+  })
+
+  describe('presetContentEquals', () => {
+    const withMixer = (params: Record<string, number>): Preset => ({
+      ...emptyPreset(),
+      blocks: [{ id: 'm', kind: 'mixer', row: 0, col: 2, params }],
+    })
+
+    it('treats a field the preset leaves out as its default', () => {
+      // The factory scenes store a Mixer as {}; the live rig reports every input.
+      const live: Record<string, number> = {}
+      for (let i = 0; i < MIXER_INPUT_COUNT; i++) {
+        live[`in${i}_level`] = 1
+        live[`in${i}_pan`] = 0
+      }
+      expect(presetContentEquals(withMixer({}), withMixer(live))).toBe(true)
+      expect(presetContentEquals(withMixer({}), withMixer({ ...live, in0_level: 0.5 }))).toBe(false)
+    })
+
+    it('ignores float32 rounding from Web Audio params', () => {
+      expect(
+        presetContentEquals(
+          withMixer({ in0_level: 0.7 }),
+          withMixer({ in0_level: Math.fround(0.7) }),
+        ),
+      ).toBe(true)
+      expect(
+        presetContentEquals(withMixer({ in0_level: 0.7 }), withMixer({ in0_level: 0.71 })),
+      ).toBe(false)
+    })
+
+    it('treats a missing bypass as not bypassed', () => {
+      const a: Preset = {
+        ...emptyPreset(),
+        blocks: [{ id: 'c', kind: 'compressor', row: 0, col: 0, params: {} }],
+      }
+      const b: Preset = { ...a, blocks: [{ ...a.blocks[0]!, bypass: false }] }
+      expect(presetContentEquals(a, b)).toBe(true)
+      expect(presetContentEquals(a, { ...a, blocks: [{ ...a.blocks[0]!, bypass: true }] })).toBe(
+        false,
+      )
+    })
   })
 })
