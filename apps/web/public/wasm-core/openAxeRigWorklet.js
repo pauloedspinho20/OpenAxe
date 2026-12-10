@@ -517,6 +517,22 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
           if (reply) reply.ok = true
           break
         }
+        case 'setSynthConfig': {
+          // A synth block's config field (#592), as OpenAxeSynthConfigField.
+          const ctx = this.graphContext(message, reply)
+          if (!ctx) break
+          const coreBlock = this.toCoreBlock(message.block, ctx.blocks)
+          if (coreBlock !== null && coreBlock >= 0) {
+            module._openaxe_set_synth_block_config(
+              ctx.graph,
+              coreBlock,
+              message.field | 0,
+              message.value | 0,
+            )
+          }
+          if (reply) reply.ok = true
+          break
+        }
         case 'synthMidi': {
           // The note path into synth blocks (#593). `offset` is frames from
           // the start of the next render quantum (main thread computed it

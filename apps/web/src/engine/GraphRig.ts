@@ -151,6 +151,12 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig {
     return blockId
   }
 
+  /** A synth block's config field (#592; see RigWorkletNode.setSynthConfig). */
+  setSynthConfig(id: string, field: number, value: number): void {
+    if (this.blocks.get(id)?.block.kind !== 'synth') return
+    this.worklet.setSynthConfig(id, field, value)
+  }
+
   async removeBlock(id: string): Promise<void> {
     const entry = this.blocks.get(id)
     if (!entry) return
