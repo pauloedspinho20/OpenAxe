@@ -7,6 +7,17 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-10
+### Added
+- feat(tone3000): one Library card per model, like the ALL tab (637c7a8)
+
+### Fixed
+- fix(tone3000): card skeletons instead of loading spinners (ef8077d)
+- fix(tone3000): show successful downloads/imports in green (be1fbf8)
+- fix(tone3000): per-card image spinner and streamed pinned shelf (99fd11b)
+
+
+
 ## [0.16.1] - 2026-12-10
 ### Fixed
 - fix(web): allow files.tone3000.com in connect-src for model downloads (ef607e0)
