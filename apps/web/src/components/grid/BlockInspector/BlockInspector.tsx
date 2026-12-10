@@ -365,10 +365,12 @@ export function BlockInspector({
               <div className={styles.meterAndParams}>
                 {isRelay && (
                   // Left of the Level/Trim knob, in the same row (issue #566).
-                  <div className={styles.relayControls}>
-                    <RelayLinkSelect blockId={instance.id} />
+                  <>
+                    <div className={styles.relayControls}>
+                      <RelayLinkSelect blockId={instance.id} />
+                    </div>
                     <RelayHardwareControls blockId={instance.id} rig={rig} />
-                  </div>
+                  </>
                 )}
                 <EffectParamsPanel key={instance.id} blockId={instance.id} block={block} />
                 {desktopAssetButtons}

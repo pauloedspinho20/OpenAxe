@@ -27,7 +27,7 @@ describe('RelayHardwareControls (#566)', () => {
 
   it('starts muted and unmutes on request', () => {
     render(<RelayHardwareControls blockId="r" rig={null} />)
-    expect(screen.getByText(/Muted: an outboard loop can feed back/)).toBeInTheDocument()
+    expect(screen.getByText(/Muted to avoid feedback/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Unmute' }))
     expect(params('r').relayMuted).toBe(0)
   })
@@ -44,7 +44,7 @@ describe('RelayHardwareControls (#566)', () => {
     }
     render(<RelayHardwareControls blockId="r" rig={rig} />)
     fireEvent.click(screen.getByRole('button', { name: 'Measure latency' }))
-    await waitFor(() => expect(screen.getByText('Round trip: 6.12 ms')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Round trip 6.12 ms')).toBeInTheDocument())
     expect(rig.startRelayPing).toHaveBeenCalledWith(103, 3)
     expect(params('r').relayLatencyMs).toBe(6.12)
   })
@@ -57,7 +57,7 @@ describe('RelayHardwareControls (#566)', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Align dry' })).toBeEnabled())
     fireEvent.click(screen.getByRole('button', { name: 'Align dry' }))
     expect(params('r').relayCompensationMs).toBe(5.25)
-    expect(screen.getByText(/delayed 5.25 ms to line up/)).toBeInTheDocument()
+    expect(screen.getByText(/Round trip 5.25 ms, dry delayed 5.25 ms/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Align dry' }))
     expect(params('r').relayCompensationMs).toBe(0)
   })

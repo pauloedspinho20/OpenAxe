@@ -69,61 +69,44 @@ export function RelayHardwareControls({
     }
   }
 
+  // One short status line; the long explanations live in the tooltips, so
+  // the controls fit the inspector row beside the select and the knob.
+  const status = pinging
+    ? 'Measuring…'
+    : failed
+      ? 'No echo came back: check the cables and the gear’s levels.'
+      : !source
+        ? 'Put a Send on an interface output to measure latency.'
+        : typeof latency === 'number'
+          ? `Round trip ${latency.toFixed(2)} ms${aligned ? `, dry delayed ${compensation.toFixed(2)} ms` : ''}`
+          : 'Round trip not measured yet.'
+
   return (
     <div className={styles.root}>
-      <div className={styles.row}>
-        <p className={muted ? styles.warning : styles.note} role="status">
-          {muted
-            ? 'Muted: an outboard loop can feed back. Check the IN meter and the gear’s level, then unmute.'
-            : 'Live: the interface input reaches the rig.'}
-        </p>
+      <div className={styles.buttons}>
         <HardwareButton
           size="small"
           label={muted ? 'Unmute' : 'Mute'}
           variant={muted ? 'default' : 'danger'}
+          title={
+            muted
+              ? 'Muted because an outboard loop can feed back. Check the IN meter and the gear’s level, then unmute.'
+              : 'Silence what comes back from the interface'
+          }
           onClick={() => store.setRelayMuted(blockId, !muted)}
         />
-      </div>
-
-      {hardwareSends.length > 1 && (
-        <Select
-          label="Ping from"
-          value={source?.id ?? ''}
-          onChange={(e) => setPingFrom(e.target.value)}
-        >
-          {hardwareSends.map((s) => (
-            <option key={s.id} value={s.id}>
-              {sendName(s)}
-            </option>
-          ))}
-        </Select>
-      )}
-      <div className={styles.row}>
-        <p className={styles.note} role="status">
-          {!source
-            ? 'Put a Send on an interface output to measure the round trip.'
-            : pinging
-              ? 'Measuring…'
-              : failed
-                ? 'No echo came back. Check the cables and the gear’s levels.'
-                : typeof latency === 'number'
-                  ? `Round trip: ${latency.toFixed(2)} ms`
-                  : `Round trip not measured (from ${sendName(source)}).`}
-        </p>
         <HardwareButton
           size="small"
-          label="Measure latency"
+          label="Measure"
+          ariaLabel="Measure latency"
           disabled={!rig || !source || pinging}
-          title="Plays a short tone at -12 dBFS out of the Send's output and listens on this input"
+          title={
+            source
+              ? `Plays a short tone at -12 dBFS out of ${sendName(source)} and listens on this input`
+              : 'Put a Send on an interface output first'
+          }
           onClick={() => void measure()}
         />
-      </div>
-      <div className={styles.row}>
-        <p className={styles.note} role="status">
-          {aligned
-            ? `Other paths meeting this Return are delayed ${compensation.toFixed(2)} ms to line up.`
-            : 'Delay compensation off: a dry path mixed with this Return arrives early.'}
-        </p>
         <HardwareButton
           size="small"
           label="Align dry"
@@ -138,6 +121,27 @@ export function RelayHardwareControls({
           onClick={() => store.setRelayCompensation(blockId, !aligned)}
         />
       </div>
+      {hardwareSends.length > 1 && (
+        <Select
+          aria-label="Ping from"
+          value={source?.id ?? ''}
+          onChange={(e) => setPingFrom(e.target.value)}
+        >
+          {hardwareSends.map((s) => (
+            <option key={s.id} value={s.id}>
+              {`Ping from ${sendName(s)}`}
+            </option>
+          ))}
+        </Select>
+      )}
+      {muted && (
+        <p className={styles.warning} role="status">
+          Muted to avoid feedback. Check IN, then unmute.
+        </p>
+      )}
+      <p className={styles.note} role="status">
+        {status}
+      </p>
     </div>
   )
 }
