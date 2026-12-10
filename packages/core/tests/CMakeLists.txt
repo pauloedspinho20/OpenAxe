@@ -320,3 +320,10 @@ endif()
 add_executable(mono_synth_test mono_synth_test.cpp)
 target_link_libraries(mono_synth_test PRIVATE openaxe_core)
 add_test(NAME mono_synth_test COMMAND mono_synth_test)
+
+# Audio-to-MIDI tracker (issue #591). pitch_tracker_test scores it on a
+# generated plucked-string corpus (always runs); the eval header is shared
+# with the recorded-corpus evaluation.
+add_executable(pitch_tracker_test pitch_tracker_test.cpp)
+target_link_libraries(pitch_tracker_test PRIVATE openaxe_core)
+add_test(NAME pitch_tracker_test COMMAND pitch_tracker_test)

@@ -51,6 +51,8 @@ add_library(openaxe_core STATIC
   # Mono Synth voice (#590). Moves to effects.config.json's cppFile when the
   # synth becomes a grid block (#592).
   src/dsp/mono_synth.cpp
+  # Audio-to-MIDI tracker (#591), the Mono Synth's note source.
+  src/dsp/pitch_tracker.cpp
   src/dsp/note_utils.cpp
   src/dsp/fingerprint.cpp
   src/dsp/capture_align.cpp
