@@ -8,24 +8,46 @@
 import { actionKey } from './actions'
 import { executeMidiAction, executeMidiParamAction } from './dispatch'
 import { isTriggerEdge, messageMatches, parseMidiMessage } from './message'
+import { openNativeMidi } from './nativeMidi'
 import { forwardSynthMidi } from './synthMidi'
+import { getOpenAxe, getShellKind } from '../native/openaxe'
 import { useMidiManager } from '../state/midiManager'
 import { useMidiStore } from '../state/midiStore'
 import type { MidiAction } from './actions'
+import type {
+  MidiAccessLike,
+  MidiInputLike,
+  MidiMessageLike,
+  NativeMidiSession,
+} from './nativeMidi'
 import type { MidiMessage } from './types'
 
 const LEARN_TIMEOUT_MS = 15000
 
-let access: MIDIAccess | null = null
-const boundInputs = new Set<MIDIInput>()
+// Web MIDI's MIDIAccess in a browser; the desktop shell's bridge-backed
+// look-alike there (nativeMidi.ts, issue #594) - both drive the same code below.
+let access: MidiAccessLike | null = null
+let nativeSession: NativeMidiSession | null = null
+const boundInputs = new Set<MidiInputLike>()
 const learnTimeouts = new Map<string, ReturnType<typeof setTimeout>>()
 
+/** The desktop shell reads MIDI natively (its webview has no Web MIDI). The
+ * plugin doesn't: its MIDI arrives on the host's event bus instead. */
+function usesNativeMidi(): boolean {
+  return getShellKind() === 'desktop'
+}
+
 export function isMidiSupported(): boolean {
+  if (usesNativeMidi()) return true
   return typeof navigator !== 'undefined' && 'requestMIDIAccess' in navigator
 }
 
 /** Call from a user gesture (a button click) - browsers require one for the permission prompt. */
 export async function requestMidiAccess(): Promise<void> {
+  if (usesNativeMidi()) {
+    await connectNativeMidi()
+    return
+  }
   if (!isMidiSupported()) {
     useMidiStore
       .getState()
@@ -34,7 +56,10 @@ export async function requestMidiAccess(): Promise<void> {
   }
   try {
     // Never request sysex - it triggers a scarier permission prompt and nothing here needs it.
-    access = await navigator.requestMIDIAccess({ sysex: false })
+    const webAccess = await navigator.requestMIDIAccess({ sysex: false })
+    // The DOM types declare onmidimessage's argument as the full
+    // MIDIMessageEvent; handleMessage only reads its data and timeStamp.
+    access = webAccess as unknown as MidiAccessLike
     access.onstatechange = refreshInputs
     refreshInputs()
     useMidiStore.getState().setPermission('granted')
@@ -52,6 +77,11 @@ export async function requestMidiAccess(): Promise<void> {
  * since Firefox/Safari/jsdom don't support querying this permission name.
  */
 export async function autoConnectIfPermitted(): Promise<void> {
+  // No permission prompt on desktop: connect straight away.
+  if (usesNativeMidi()) {
+    await connectNativeMidi()
+    return
+  }
   if (!isMidiSupported()) return
   try {
     const status = await navigator.permissions?.query({ name: 'midi' as PermissionName })
@@ -61,11 +91,32 @@ export async function autoConnectIfPermitted(): Promise<void> {
   }
 }
 
+async function connectNativeMidi(): Promise<void> {
+  const bridge = getOpenAxe()
+  if (!bridge) return
+  if (nativeSession) return
+  try {
+    nativeSession = await openNativeMidi(bridge)
+    access = nativeSession.access
+    access.onstatechange = refreshInputs
+    refreshInputs()
+    useMidiStore.getState().setPermission('granted')
+  } catch (err) {
+    nativeSession = null
+    access = null
+    useMidiStore
+      .getState()
+      .setPermission('denied', err instanceof Error ? err.message : String(err))
+  }
+}
+
 export function disconnectMidi(): void {
   for (const input of boundInputs) input.onmidimessage = null
   boundInputs.clear()
   if (access) access.onstatechange = null
   access = null
+  nativeSession?.close()
+  nativeSession = null
 }
 
 function refreshInputs(): void {
@@ -85,6 +136,8 @@ function bindInputs(): void {
   boundInputs.clear()
 
   const selectedId = useMidiStore.getState().selectedInputId
+  // The shell feeds the synth natively, so it needs the same choice.
+  nativeSession?.select(selectedId)
   for (const input of access.inputs.values()) {
     if (selectedId !== null && input.id !== selectedId) continue
     input.onmidimessage = handleMessage
@@ -123,9 +176,11 @@ export function onMidiCc(listener: CcListener): () => void {
   return () => ccListeners.delete(listener)
 }
 
-function handleMessage(event: MIDIMessageEvent): void {
+function handleMessage(event: MidiMessageLike): void {
   // The note path into synth blocks (#593) sees every message, whatever the
   // mapping logic below does with it (learn, listeners, the mapping modal).
+  // On desktop no sink is registered (the shell already fed the synth), so
+  // this is a no-op there rather than a second copy of each note.
   if (event.data) forwardSynthMidi(event.data, event.timeStamp)
   const message = parseMidiMessage(event.data)
   if (!message) return

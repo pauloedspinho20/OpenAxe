@@ -125,6 +125,13 @@ struct RtCallbackState {
   std::atomic<unsigned int> suspended_callbacks{0};
   std::atomic<unsigned int> callbacks{0};
   std::atomic<unsigned int> frames_processed{0};
+  // The device callback's clock (issue #594): steady_clock ns at the top of
+  // the latest device callback, its frame count and the device rate. The
+  // MIDI input thread schedules synth notes against it (ScheduleMidiOffset in
+  // midi_input.h). clock_start_ns == 0 until the first callback.
+  std::atomic<int64_t> clock_start_ns{0};
+  std::atomic<uint32_t> clock_frames{0};
+  std::atomic<uint32_t> clock_rate{0};
 
   // Set by AudioIO's device error callback (a different thread - see
   // AudioIO::HandleStreamError) when the stream hits a runtime error after
@@ -372,6 +379,9 @@ class AudioIO {
   void EndSuspend();
 
   double SampleRate() const;
+  // The device callback's clock (see RtCallbackState::clock_start_ns).
+  // Lock-free; callable from any thread.
+  void CallbackClock(int64_t* start_ns, uint32_t* frames, uint32_t* rate) const;
   unsigned int BufferFrames() const;
   std::string LastError() const;
 

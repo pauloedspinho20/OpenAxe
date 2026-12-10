@@ -83,3 +83,13 @@ if(WIN32)
   target_link_libraries(http_server_test PRIVATE ws2_32)
 endif()
 add_test(NAME http_server COMMAND http_server_test)
+
+# Native MIDI input (issue #594): the router a libremidi port feeds, a fake
+# port's notes through the core synth, hot-plug add/remove, and the bridge's
+# midiInputs/midiSelectInput/midiPoll. No MIDI hardware needed.
+add_executable(midi_input_test midi_input_test.cpp)
+target_include_directories(midi_input_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+target_link_libraries(midi_input_test PRIVATE
+  openaxe_desktop_lib
+)
+add_test(NAME midi_input COMMAND midi_input_test)

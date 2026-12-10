@@ -639,6 +639,15 @@ void AudioIO::DataCallback(struct ma_device* p_device, void* p_output, const voi
   auto* self = static_cast<AudioIO*>(p_device->pUserData);
   if (!self) return;
   RtCallbackState& state = self->state_;
+  // Stamp before anything else, so the MIDI thread measures from where this
+  // period's audio starts. steady_clock::now() is a vDSO/commpage read, no
+  // syscall or lock.
+  state.clock_frames.store(frame_count, std::memory_order_relaxed);
+  state.clock_rate.store(p_device->sampleRate, std::memory_order_relaxed);
+  state.clock_start_ns.store(std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                 std::chrono::steady_clock::now().time_since_epoch())
+                                 .count(),
+                             std::memory_order_release);
   const int in_ch = std::clamp(state.input_channels, 0, RtCallbackState::kMaxIoChannels);
   const int out_ch = std::clamp(state.output_channels, 0, RtCallbackState::kMaxIoChannels);
   const float* in_interleaved = static_cast<const float*>(p_input);
@@ -1332,6 +1341,12 @@ bool AudioIO::Stop() {
 double AudioIO::SampleRate() const {
   std::lock_guard<std::mutex> lock(io_mutex_);
   return sample_rate_;
+}
+
+void AudioIO::CallbackClock(int64_t* start_ns, uint32_t* frames, uint32_t* rate) const {
+  if (start_ns) *start_ns = state_.clock_start_ns.load(std::memory_order_acquire);
+  if (frames) *frames = state_.clock_frames.load(std::memory_order_relaxed);
+  if (rate) *rate = state_.clock_rate.load(std::memory_order_relaxed);
 }
 
 unsigned int AudioIO::BufferFrames() const {

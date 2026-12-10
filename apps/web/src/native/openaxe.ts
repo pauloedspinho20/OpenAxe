@@ -297,6 +297,17 @@ export interface OpenAxeBridge {
   takeStreamError(): Promise<{ error: string | null }>
   getState(): Promise<OpenAxeOk & { state?: OpenAxeCoreState }>
 
+  /** Native MIDI input (issue #594, desktop only - the plugin's MIDI comes
+   * from the host's bus). Starts the OS MIDI backend on first call and lists
+   * its ports; `available` is false when the host has no MIDI stack.
+   * `version` changes whenever a port is plugged in or removed. */
+  midiInputs(): Promise<OpenAxeMidiInputs>
+  /** The one input that feeds the synth and the UI; null = every input. */
+  midiSelectInput(args: { id: string | null }): Promise<OpenAxeOk>
+  /** Messages received since the last poll, oldest first. Notes have already
+   * reached the synth blocks natively; these are for the UI's mappings. */
+  midiPoll(): Promise<OpenAxeMidiPoll>
+
   /** Small secret store (issue #146) backed by the OS keychain (macOS/
    * Windows) or a permission-restricted file (Linux, until Secret Service
    * is wired up) - see apps/desktop/src/secure_storage.h. Used to persist
@@ -346,6 +357,22 @@ export interface OpenAxeBridge {
 }
 
 type Args = Record<string, unknown> | undefined
+
+export interface OpenAxeMidiInputs extends OpenAxeOk {
+  available: boolean
+  /** libremidi's backend name ("core" for CoreMIDI, "alsa_seq", "winmm"), "" when none. */
+  backend: string
+  inputs: Array<{ id: string; name: string }>
+  version: number
+  selected: string | null
+}
+
+export interface OpenAxeMidiPoll extends OpenAxeOk {
+  version: number
+  events: Array<{ input: string; bytes: number[]; ageMs: number }>
+  /** Messages lost because the UI fell behind (cumulative). */
+  dropped: number
+}
 
 export interface OpenAxePlayerReply {
   ok: boolean
@@ -582,6 +609,15 @@ class NativeBridge implements OpenAxeBridge {
   }
   takeStreamError() {
     return this.call<{ error: string | null }>('takeStreamError')
+  }
+  midiInputs() {
+    return this.call<OpenAxeMidiInputs>('midiInputs')
+  }
+  midiSelectInput(args: { id: string | null }) {
+    return this.call<OpenAxeOk>('midiSelectInput', args)
+  }
+  midiPoll() {
+    return this.call<OpenAxeMidiPoll>('midiPoll')
   }
   /** The core's current rig. Only the plugin implements this today — the
    * desktop shell's own state lives in the same graph but the app there

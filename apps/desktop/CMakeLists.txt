@@ -90,6 +90,29 @@ FetchContent_Declare(
 set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
 FetchContent_MakeAvailable(nlohmann_json portable_file_dialogs)
 
+# ── MIDI input (libremidi v5.4.3, BSD-2-Clause + MIT for its RtMidi parts) ──
+# The system webviews have no Web MIDI, so the shell reads MIDI ports itself
+# (issue #594; see src/midi_input.h). Chosen over RtMidi for hot-plug
+# observers, stable port metadata and monotonic timestamps. Only the native
+# backends are built: CoreMIDI, the ALSA sequencer, WinMM. Off: JACK and
+# PipeWire (extra runtime deps), network/keyboard (not hardware), Windows MIDI
+# Services and UWP (their configure step downloads NuGet packages), udev
+# (libudev only improves ALSA device names) and Boost.
+foreach(_opt NO_JACK NO_PIPEWIRE NO_NETWORK NO_KEYBOARD NO_WINUWP NO_WINMIDI NO_UDEV NO_BOOST
+             NO_EXPORTS)
+  set(LIBREMIDI_${_opt} ON CACHE BOOL "" FORCE)
+endforeach()
+foreach(_opt DOWNLOAD_CPPWINRT EXAMPLES TESTS HEADER_ONLY)
+  set(LIBREMIDI_${_opt} OFF CACHE BOOL "" FORCE)
+endforeach()
+FetchContent_Declare(
+  libremidi
+  GIT_REPOSITORY https://github.com/celtera/libremidi
+  GIT_TAG v5.4.3
+  GIT_SHALLOW TRUE
+)
+FetchContent_MakeAvailable(libremidi)
+
 # ── The desktop app ──────────────────────────────────────────────────────
 # openaxe_desktop_lib: the app logic (audio I/O now; the JS bridge in M2), built
 # independently of the webview so the C++ tests can link it without pulling
@@ -99,6 +122,7 @@ add_library(openaxe_desktop_lib STATIC
   src/bridge.cpp
   src/latency.cpp
   src/debug_log.cpp
+  src/midi_input.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/../../packages/shared/src/secure_storage.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/../../packages/shared/src/app_storage.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/../../packages/shared/src/storage_bridge.cpp
@@ -124,6 +148,7 @@ target_link_libraries(openaxe_desktop_lib PUBLIC
   $<LINK_LIBRARY:WHOLE_ARCHIVE,openaxe_core>
   nlohmann_json::nlohmann_json
   portable_file_dialogs
+  libremidi
 )
 # miniaudio is vendored (third_party/miniaudio/miniaudio.h, header-only with
 # MINIAUDIO_IMPLEMENTATION in src/audio.cpp) - only its include dir is needed.
