@@ -78,13 +78,14 @@ typedef enum OpenAxeBlockKind {
   OPENAXE_BLOCK_PITCH_SHIFTER,
   OPENAXE_BLOCK_GRANULAR_DELAY,
   OPENAXE_BLOCK_ROTARY,
-  // Send/Return pairs (issue #274) - appended (never re-ordered) so the web
-  // worklet's ordinal KIND_TO_CORE map and any persisted kind ordinals keep
-  // their meaning. Send N routes implicitly into Return N.
-  OPENAXE_BLOCK_SEND_1,
-  OPENAXE_BLOCK_RETURN_1,
-  OPENAXE_BLOCK_SEND_2,
-  OPENAXE_BLOCK_RETURN_2,
+  // Send/Return relays (issue #274; generalized in #566) - appended (never
+  // re-ordered) so the web worklet's ordinal KIND_TO_CORE map keeps its
+  // meaning. They keep the ordinals of the old SEND_1/RETURN_1 kinds; the old
+  // SEND_2/RETURN_2 ordinals are retired (a saved rig names kinds by string,
+  // and the state loader migrates "send-2"/"return-2"). Which Return a Send
+  // feeds is a per-block relay link - see openaxe_set_relay_link.
+  OPENAXE_BLOCK_SEND,
+  OPENAXE_BLOCK_RETURN,
 } OpenAxeBlockKind;
 
 // Only meaningful for OPENAXE_BLOCK_REVERB blocks - selects which of the
@@ -276,6 +277,21 @@ int32_t openaxe_block_model_slim_breakpoints(OpenAxeGraph* graph, int32_t block_
 // with openaxe_process; suspend audio around it.
 void openaxe_set_reverb_algorithm(OpenAxeGraph* graph, int32_t block_id,
                                       OpenAxeReverbAlgorithm algorithm);
+
+// ── Send/Return relay links (issue #566) ────────────────────────────────
+
+// Every Send owns a bus number (>= 1, unique among Sends; AddBlock assigns
+// the next free one). A Return reads the bus it names, 0 meaning unlinked
+// (silent). Several Returns may read one Send. Setting a Send's bus to a
+// number another Send owns is refused (returns 0); a Send's bus cannot be 0.
+// Removing a Send unlinks every Return that read it. Returns 1 on success, 0
+// for an unknown block, a block that is neither relay, or a refused value.
+// Tier 2 - it rebuilds the routing tables, so it must not run concurrently
+// with openaxe_process; suspend audio around it like any topology change.
+int32_t openaxe_set_relay_link(OpenAxeGraph* graph, int32_t block_id, int32_t link);
+// The block's relay link (a Send's bus, a Return's source bus), 0 for an
+// unlinked Return, an unknown block or any other kind.
+int32_t openaxe_get_relay_link(OpenAxeGraph* graph, int32_t block_id);
 
 // ── Delay model choice ──────────────────────────────────────────────────
 

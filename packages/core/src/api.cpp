@@ -66,14 +66,10 @@ openaxe::graph::BlockKind ToBlockKind(OpenAxeBlockKind kind) {
       return BlockKind::kGranularDelay;
     case OPENAXE_BLOCK_ROTARY:
       return BlockKind::kRotary;
-    case OPENAXE_BLOCK_SEND_1:
-      return BlockKind::kSend1;
-    case OPENAXE_BLOCK_RETURN_1:
-      return BlockKind::kReturn1;
-    case OPENAXE_BLOCK_SEND_2:
-      return BlockKind::kSend2;
-    case OPENAXE_BLOCK_RETURN_2:
-      return BlockKind::kReturn2;
+    case OPENAXE_BLOCK_SEND:
+      return BlockKind::kSend;
+    case OPENAXE_BLOCK_RETURN:
+      return BlockKind::kReturn;
   }
   return BlockKind::kCab;  // unreachable for a valid enum value
 }
@@ -311,6 +307,14 @@ void openaxe_unload_nam_model(OpenAxeGraph* graph, int32_t block_id) {
 // 1 if an amp-family block currently has a capture loaded, else 0.
 int32_t openaxe_block_has_model(OpenAxeGraph* graph, int32_t block_id) {
   return LiveEngine(graph)->BlockHasModel(block_id) ? 1 : 0;
+}
+
+int32_t openaxe_set_relay_link(OpenAxeGraph* graph, int32_t block_id, int32_t link) {
+  return LiveEngine(graph)->SetRelayLink(block_id, link) ? 1 : 0;
+}
+
+int32_t openaxe_get_relay_link(OpenAxeGraph* graph, int32_t block_id) {
+  return LiveEngine(graph)->GetRelayLink(block_id);
 }
 
 void openaxe_set_reverb_algorithm(OpenAxeGraph* graph, int32_t block_id,
@@ -801,7 +805,7 @@ const char* openaxe_state_unsupported_block(OpenAxeGraph* graph, int32_t index) 
 // Graph-free: it answers a property of the build, not of a rig, so a front end
 // can ask before it has created one.
 int32_t openaxe_block_kind_compiled(OpenAxeBlockKind kind) {
-  if (kind < 0 || kind > OPENAXE_BLOCK_RETURN_2) return 0;
+  if (kind < 0 || kind > OPENAXE_BLOCK_RETURN) return 0;
   return openaxe::blocks::IsCompiled(ToBlockKind(kind)) ? 1 : 0;
 }
 
@@ -835,10 +839,8 @@ constexpr BlockKindName kBlockKindNames[] = {
     {"space", OPENAXE_BLOCK_SPACE},
     {"cab", OPENAXE_BLOCK_CAB},
     {"mixer", OPENAXE_BLOCK_MIXER},
-    {"send-1", OPENAXE_BLOCK_SEND_1},
-    {"return-1", OPENAXE_BLOCK_RETURN_1},
-    {"send-2", OPENAXE_BLOCK_SEND_2},
-    {"return-2", OPENAXE_BLOCK_RETURN_2},
+    {"send", OPENAXE_BLOCK_SEND},
+    {"return", OPENAXE_BLOCK_RETURN},
 };
 }  // namespace
 

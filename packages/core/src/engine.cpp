@@ -318,26 +318,11 @@ int PortCountFor(graph::BlockKind kind) {
   return kind == graph::BlockKind::kMixer ? graph::kMixerInputCount : 1;
 }
 
-// Send/Return pairs (issue #274). A Send N relays its single input straight
-// through into the implicit link; a Return N relays that link's signal out to
-// cables. Neither has DSP, params or bypass - both are std::monostate
-// passthrough blocks whose only quirk is that the routing layer links the pair.
-bool IsSendKind(graph::BlockKind kind) {
-  return kind == graph::BlockKind::kSend1 || kind == graph::BlockKind::kSend2;
-}
-bool IsReturnKind(graph::BlockKind kind) {
-  return kind == graph::BlockKind::kReturn1 || kind == graph::BlockKind::kReturn2;
-}
-// The other half of a send/return pair, or nullopt for any other kind.
-std::optional<graph::BlockKind> SendReturnPairOf(graph::BlockKind kind) {
-  switch (kind) {
-    case graph::BlockKind::kSend1: return graph::BlockKind::kReturn1;
-    case graph::BlockKind::kReturn1: return graph::BlockKind::kSend1;
-    case graph::BlockKind::kSend2: return graph::BlockKind::kReturn2;
-    case graph::BlockKind::kReturn2: return graph::BlockKind::kSend2;
-    default: return std::nullopt;
-  }
-}
+// Send/Return relays (issue #274, #566). A Send relays its single input
+// straight through into the implicit link; a Return relays that link's signal
+// out to cables. Neither has DSP, params or bypass - both are std::monostate
+// passthrough blocks whose only quirk is that the routing layer links them by
+// BlockState::relay_link. graph::IsSendKind / IsReturnKind come from block.h.
 
 // The closed set of DSP objects a block can hold. std::monostate is a block
 // with no DSP at all (cab/mixer, or an amp with no model loaded yet),
@@ -629,6 +614,12 @@ struct AudioEngine::BlockState {
   std::string model_path;              // amp family: source path, empty for JSON loads
   std::string ir_name;                 // cab
   std::string ir_path;                 // cab
+
+  // Send/Return relays (issue #566): a Send's bus number, or the bus a Return
+  // reads (0 = unlinked). Written on the control thread under the Tier-2
+  // protocol (always followed by RecomputeRouting); atomic only so
+  // GetRelayLink may read it from any thread. Process() never reads it.
+  std::atomic<int> relay_link{0};
 
   // input_l/input_r[port][frame]; most kinds use only port 0. kMixer uses
   // kMixerInputCount independent ports, summed together into port 0 right
@@ -950,17 +941,20 @@ void AudioEngine::RecomputeRouting() {
                                     ParseGraphId(edge->to.block_id), edge->to.port});
   }
 
-  // Synthesize the implicit Send -> Return links (issue #274): every Send N
-  // block routes into every Return N block, with no cable between them. The
-  // pair is column-order-exempt, so the execution order must be a topological
-  // sort (RebuildExecOrder), not a plain column sort. An unpaired block simply
-  // goes nowhere - a Send with no Return drops its signal at the Send, a
-  // Return with no Send stays silent, exactly like an unplugged bus.
+  // Synthesize the implicit Send -> Return links (issue #274, #566): every
+  // Send routes into every Return whose relay_link names its bus, with no
+  // cable between them. The link is column-order-exempt, so the execution
+  // order must be a topological sort (RebuildExecOrder), not a plain column
+  // sort. An unlinked block simply goes nowhere - a Send no Return reads drops
+  // its signal at the Send, an unlinked Return stays silent, exactly like an
+  // unplugged bus.
   for (const auto& [send_id, send] : block_states_) {
     if (!IsSendKind(send->kind)) continue;
-    const auto pair = SendReturnPairOf(send->kind);
     for (const auto& [ret_id, ret] : block_states_) {
-      if (ret->kind == pair) routing_.push_back(RoutingEdge{send_id, 0, ret_id, 0, true});
+      if (IsReturnKind(ret->kind) && ret->relay_link.load(std::memory_order_relaxed) ==
+                                           send->relay_link.load(std::memory_order_relaxed)) {
+        routing_.push_back(RoutingEdge{send_id, 0, ret_id, 0, true});
+      }
     }
   }
 
@@ -1092,6 +1086,16 @@ BlockId AudioEngine::AddBlock(graph::BlockKind kind, int row, int col) {
 
   auto state = std::make_unique<BlockState>();
   state->kind = kind;
+  // A new Send takes the next bus number (one past the highest in use), so
+  // Sends are uniquely numbered by construction. A new Return starts unlinked;
+  // the front end picks its source (issue #566).
+  if (graph::IsSendKind(kind)) {
+    int highest = 0;
+    for (const auto& [other_id, other] : block_states_) {
+      if (graph::IsSendKind(other->kind)) highest = std::max(highest, other->relay_link.load(std::memory_order_relaxed));
+    }
+    state->relay_link.store(highest + 1, std::memory_order_relaxed);
+  }
   if (IsAmpFamily(kind)) {
     state->dsp.emplace<dsp::NamAmp>();
     state->param_count.store(kAmpParamCount, std::memory_order_relaxed);
@@ -1285,11 +1289,49 @@ void AudioEngine::RemoveBlock(BlockId id) {
       slot.block = -1;
     }
   }
+  // Removing a Send unlinks every Return that read its bus, so a later Send
+  // that reuses the number never silently re-attaches an old Return (#566).
+  if (const BlockState* removed = FindBlock(id); removed && graph::IsSendKind(removed->kind)) {
+    for (auto& [other_id, other] : block_states_) {
+      if (graph::IsReturnKind(other->kind) && other->relay_link.load(std::memory_order_relaxed) ==
+                                                 removed->relay_link.load(std::memory_order_relaxed)) {
+        other->relay_link.store(0, std::memory_order_relaxed);
+      }
+    }
+  }
   {
     std::unique_lock lock(block_states_mutex_);
     block_states_.erase(id);
   }
   RecomputeRouting();
+}
+
+bool AudioEngine::SetRelayLink(BlockId id, int link) {
+  BlockState* state = FindBlock(id);
+  if (!state) return false;
+  if (graph::IsSendKind(state->kind)) {
+    if (link <= 0) return false;
+    if (link == state->relay_link.load(std::memory_order_relaxed)) return true;
+    for (const auto& [other_id, other] : block_states_) {
+      if (other_id != id && graph::IsSendKind(other->kind) && other->relay_link.load(std::memory_order_relaxed) == link) {
+        return false;
+      }
+    }
+  } else if (graph::IsReturnKind(state->kind)) {
+    if (link < 0) return false;
+    if (link == state->relay_link.load(std::memory_order_relaxed)) return true;
+  } else {
+    return false;
+  }
+  state->relay_link.store(link, std::memory_order_relaxed);
+  RecomputeRouting();
+  return true;
+}
+
+int AudioEngine::GetRelayLink(BlockId id) const {
+  const BlockState* state = FindBlockThreadSafe(id);
+  if (!state || !graph::IsRelayKind(state->kind)) return 0;
+  return state->relay_link.load(std::memory_order_relaxed);
 }
 
 // Move a block on the grid. Column changes are what make this more than

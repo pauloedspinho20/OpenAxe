@@ -337,6 +337,16 @@ class AudioEngine {
   // index write would.
   void SetReverbControl(BlockId id, ReverbControl control, float value);
 
+  // Send/Return relay links (issue #566). A Send's link is its bus number
+  // (>= 1, unique among Sends - AddBlock assigns max+1); a Return's is the bus
+  // it reads, 0 = unlinked. Several Returns may read one Send. Returns false
+  // for an unknown id, a non-relay kind, a Send bus <= 0 or one another Send
+  // already owns, or a negative Return link. Tier 2: it rebuilds the routing
+  // tables, so it must not run concurrently with Process().
+  bool SetRelayLink(BlockId id, int link);
+  // 0 for an unknown id, an unlinked Return, or a non-relay kind.
+  int GetRelayLink(BlockId id) const;
+
   // Only meaningful for kDelay blocks; no-op otherwise. Tier 2: it rewrites
   // param_count and re-seeds the smoothing policy / ramp state (issue #211),
   // so it must not run concurrently with Process().

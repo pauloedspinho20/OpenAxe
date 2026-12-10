@@ -593,17 +593,24 @@ int main() {
     openaxe_graph_destroy(g);
   }
 
-  // ── Send/Return (issue #274) serialize and restore ──────────────────────
-  // The routing kinds carry no params and no bypass, so their document is
-  // just their kind string + position. The implicit Send->Return link is not
-  // a cable, so it is not serialized - it re-derives from block presence on
-  // load, and the reloaded pair must route signal exactly like the original.
+  // ── Send/Return (issue #274, #566) serialize and restore ────────────────
+  // The relays carry no params and no bypass; their document is their kind,
+  // position and relay link. The implicit Send->Return hop is not a cable, so
+  // it is not serialized - it re-derives from the links on load, and the
+  // reloaded rig must route exactly like the original. Bus numbers survive
+  // even when they are out of creation order.
   {
     OpenAxeGraph* g = openaxe_graph_create();
     const int32_t src = openaxe_add_block(g, OPENAXE_BLOCK_CAB, 0, 0);
-    const int32_t send = openaxe_add_block(g, OPENAXE_BLOCK_SEND_1, 0, 1);
-    const int32_t ret = openaxe_add_block(g, OPENAXE_BLOCK_RETURN_1, 0, 4);
+    const int32_t decoy = openaxe_add_block(g, OPENAXE_BLOCK_SEND, 1, 1);  // bus 1
+    const int32_t send = openaxe_add_block(g, OPENAXE_BLOCK_SEND, 0, 1);   // bus 2
+    const int32_t ret = openaxe_add_block(g, OPENAXE_BLOCK_RETURN, 0, 4);
     const int32_t sink = openaxe_add_block(g, OPENAXE_BLOCK_CAB, 0, 5);
+    // Swap the buses so the saved numbers are not creation order.
+    OPENAXE_EXPECT(openaxe_set_relay_link(g, decoy, 9) == 1);
+    OPENAXE_EXPECT(openaxe_set_relay_link(g, send, 1) == 1);
+    OPENAXE_EXPECT(openaxe_set_relay_link(g, decoy, 2) == 1);
+    OPENAXE_EXPECT(openaxe_set_relay_link(g, ret, 1) == 1);
     OPENAXE_EXPECT(openaxe_connect(g, kInRail, 0, src, 0) >= 0);
     OPENAXE_EXPECT(openaxe_connect(g, src, 0, send, 0) >= 0);
     OPENAXE_EXPECT(openaxe_connect(g, ret, 0, sink, 0) >= 0);
@@ -615,13 +622,17 @@ int main() {
     const int32_t needed = openaxe_serialize_state(g, nullptr, 0);
     std::vector<char> buf(static_cast<size_t>(needed));
     openaxe_serialize_state(g, buf.data(), needed);
-    OPENAXE_EXPECT(std::strstr(buf.data(), "\"send-1\"") != nullptr);
-    OPENAXE_EXPECT(std::strstr(buf.data(), "\"return-1\"") != nullptr);
+    OPENAXE_EXPECT(std::strstr(buf.data(), "\"send\"") != nullptr);
+    OPENAXE_EXPECT(std::strstr(buf.data(), "\"return\"") != nullptr);
+    OPENAXE_EXPECT(std::strstr(buf.data(), "\"relayLink\"") != nullptr);
 
     OpenAxeGraph* r = openaxe_graph_create();
     OPENAXE_EXPECT(openaxe_load_state(r, buf.data()) == OPENAXE_LOAD_STATE_OK);
-    // Restored pair still routes: a send into the reloaded graph travels the
-    // implicit hop to the return. 0.5 in -> 0.5 out through the cab relays.
+    // Blocks reload in id order: cab, decoy, send, ret, cab.
+    OPENAXE_EXPECT(openaxe_get_relay_link(r, 1) == 2);
+    OPENAXE_EXPECT(openaxe_get_relay_link(r, 2) == 1);
+    OPENAXE_EXPECT(openaxe_get_relay_link(r, 3) == 1);
+    // Restored link still routes: 0.5 in -> 0.5 out through the cab relays.
     const int32_t frames = 64;
     std::vector<float> input(static_cast<size_t>(frames), 0.5f);
     std::vector<float> output(static_cast<size_t>(frames), 0.0f);
@@ -632,6 +643,37 @@ int main() {
     for (float sample : output) OPENAXE_EXPECT(std::fabs(sample - 0.5f) < 1e-6f);
     openaxe_graph_destroy(r);
     openaxe_graph_destroy(g);
+  }
+
+  // ── Legacy fixed-pair relays migrate (issue #566) ──────────────────────
+  // Rigs saved before #566 name "send-1".."return-2". The pair number becomes
+  // the relay link, so pair 2 still routes into Return 2 - here Send 2 is the
+  // only one wired to the input, and only Return 2 is wired to the output.
+  {
+    const char* doc = R"({"schemaVersion": 1, "blocks": [
+        {"id": "a", "kind": "send-2", "row": 0, "col": 1, "params": {}},
+        {"id": "b", "kind": "send-1", "row": 1, "col": 1, "params": {}},
+        {"id": "c", "kind": "return-1", "row": 1, "col": 4, "params": {}},
+        {"id": "d", "kind": "return-2", "row": 0, "col": 4, "params": {}}],
+      "edges": [
+        {"id": "e1", "from": {"blockId": "-1", "port": 0}, "to": {"blockId": "a", "port": 0}},
+        {"id": "e2", "from": {"blockId": "d", "port": 0}, "to": {"blockId": "-2", "port": 0}}]})";
+    OpenAxeGraph* r = openaxe_graph_create();
+    OPENAXE_EXPECT(openaxe_load_state(r, doc) == OPENAXE_LOAD_STATE_OK);
+    OPENAXE_EXPECT(openaxe_state_unsupported_block_count(r) == 0);
+    OPENAXE_EXPECT(openaxe_get_relay_link(r, 0) == 2);
+    OPENAXE_EXPECT(openaxe_get_relay_link(r, 1) == 1);
+    OPENAXE_EXPECT(openaxe_get_relay_link(r, 2) == 1);
+    OPENAXE_EXPECT(openaxe_get_relay_link(r, 3) == 2);
+    const int32_t frames = 64;
+    std::vector<float> input(static_cast<size_t>(frames), 0.5f);
+    std::vector<float> output(static_cast<size_t>(frames), 0.0f);
+    const float* in_ptrs[1] = {input.data()};
+    float* out_ptrs[1] = {output.data()};
+    openaxe_reset(r, 48000.0, frames);
+    openaxe_process(r, in_ptrs, 1, out_ptrs, 1, frames);
+    for (float sample : output) OPENAXE_EXPECT(std::fabs(sample - 0.5f) < 1e-6f);
+    openaxe_graph_destroy(r);
   }
 
   // ── Spring reverb survives save/load round-trips (issue #392) ─────────
