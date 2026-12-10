@@ -78,10 +78,19 @@ export type RigConnectResult = { ok: true } | { ok: false; reason: string }
  * and sharing the buffer would collide live/staged writes for the same
  * block id.
  */
+/** What a synth block's pitch tracker hears (#595): Hz (0 = nothing confident), 0..1, note on. */
+export interface SynthTracking {
+  hz: number
+  confidence: number
+  gate: boolean
+}
+
 export interface RigBlockPort {
   setParam(blockId: string, key: string, value: number): void
   setBypass(blockId: string, bypassed: boolean): void
   setReverbAlgorithm(blockId: string, algorithm: string): void
+  /** One synth config field (#592/#595; codes from effects/synthConfig.ts). */
+  setSynthConfig(blockId: string, field: number, value: number): void
   /** A Send's bus, or the bus a Return reads (0 = unlinked) - issue #566. */
   setRelayLink(blockId: string, link: number): void
   /** A relay's audio-interface channel code (0 = none) - issue #566. */
@@ -106,6 +115,7 @@ interface WorkletReply {
   meters?: Record<string, number>
   inputMeters?: Record<string, number>
   gainReductions?: Record<string, number>
+  synthTracking?: SynthTracking
   /** Latest analyser-tap samples (mono), or absent while the tap is filling / off. */
   samples?: { in?: Float32Array; out: Float32Array }
   gateGains?: Record<string, number>
@@ -570,6 +580,16 @@ export class RigWorkletNode {
 
   setReverbAlgorithmStaged(blockId: string, algorithm: string): void {
     this.send({ type: 'setReverbAlgorithm', block: blockId, algorithm, stage: true })
+  }
+
+  /** The synth block's live tracking readout, or null for any other block. */
+  async synthTracking(blockId: string): Promise<SynthTracking | null> {
+    const reply = await this.request({ type: 'synthTracking', block: blockId })
+    return reply.ok && reply.synthTracking ? reply.synthTracking : null
+  }
+
+  setSynthConfigStaged(blockId: string, field: number, value: number): void {
+    this.send({ type: 'setSynthConfig', block: blockId, field, value, stage: true })
   }
 
   setRelayLinkStaged(blockId: string, link: number): void {

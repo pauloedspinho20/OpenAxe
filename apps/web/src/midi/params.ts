@@ -1,3 +1,4 @@
+import { knobMapping } from '../effects/knobTaper'
 import { getParamSchema } from '../effects/paramSchema'
 import { useGraphStore } from '../state/graphStore'
 
@@ -25,8 +26,14 @@ export function midiValueToParam(
   if (!block) return null
   const field = getParamSchema(block.kind).find((f) => f.key === paramKey)
   if (!field || field.control !== 'knob') return null
-  const { min, max, step } = field
   const clamped = Math.min(127, Math.max(0, midiValue)) / 127
+  // A tapered or detented knob (#595) sweeps its position, not its unit, so a
+  // CC on a cutoff or an envelope time feels like turning the knob.
+  if (field.taper || field.detents) {
+    const m = knobMapping(field)
+    return m.fromKnob(m.min + clamped * (m.max - m.min))
+  }
+  const { min, max, step } = field
   const raw = min + clamped * (max - min)
   return Math.min(max, Math.max(min, Math.round(raw / step) * step))
 }

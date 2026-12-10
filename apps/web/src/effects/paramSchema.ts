@@ -7,6 +7,8 @@ import { TEMPO_SYNC_KEY, TEMPO_SYNC_OPTIONS, isTempoSynced } from './tempoSync'
 import type { BlockInstance, EdgeInstance } from '../state/graphStore'
 import { blockInstanceLabel } from '../components/grid/blockOptions'
 import { isReturnKind, relayLinkOf, sendForBus } from '../engine/blocks/relays'
+import type { KnobTaper } from './knobTaper'
+import { SYNTH_CONFIG_FIELDS } from './synthConfig'
 
 interface KnobField {
   key: string
@@ -29,6 +31,12 @@ interface KnobField {
   description?: string
   /** If set, the knob renders disabled - used by the Mixer for inputs with no block connected (issue #428). */
   disabled?: boolean
+  /** Non-linear knob travel (see effects/knobTaper.ts); the stored value stays in the param's unit. */
+  taper?: KnobTaper
+  /** The knob steps through exactly these values instead of sweeping min..max. */
+  detents?: readonly number[]
+  /** Shown only in the block's details dialog, not on the main panel (blocks with many controls). */
+  detailsOnly?: boolean
 }
 
 interface SelectField {
@@ -49,6 +57,8 @@ interface SelectField {
   primary?: boolean
   /** Human-readable help shown in select tooltip and Effect Details dialog. */
   description?: string
+  /** Shown only in the block's details dialog, not on the main panel (blocks with many controls). */
+  detailsOnly?: boolean
 }
 
 export type ParamFieldSchema = KnobField | SelectField
@@ -1379,7 +1389,391 @@ const IN_OUT_LEVEL_FIELDS: KnobField[] = [
  */
 const AMP_CONTROLS: ParamFieldSchema[] = [...AMP_TONE_STACK, ...IN_OUT_LEVEL_FIELDS]
 
+// ── Mono Synth (#595) ─────────────────────────────────────────────────────
+// 31 knobs and 16 selectors: the main panel keeps only what you reach for
+// while playing (Play From, Cutoff, Emphasis, Contour, Glide, Blend, Level);
+// everything else is `detailsOnly` and lives in the details dialog's
+// SynthPanel, grouped by section. Knob defaults mirror kDefaults in
+// packages/core/src/dsp/synth_block.cpp; selector fields come from
+// synthConfig.ts and reach the core through its config call, not setParam.
+
+const semis = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)}st`
+const cents = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(Math.round(v))}¢`
+const msOrS = (v: number) =>
+  v >= 1000 ? `${(v / 1000).toFixed(v >= 10000 ? 0 : 1)}s` : `${Math.round(v)}ms`
+const seconds = (v: number) => (v < 1 ? `${Math.round(v * 1000)}ms` : `${v.toFixed(2)}s`)
+const onOffFmt = (v: number) => (v >= 0.5 ? 'On' : 'Off')
+const kbdFmt = (v: number) => ['Off', '1/3', '2/3', 'Full'][Math.round(v * 3)] ?? percent(v)
+const semisWhole = (v: number) => `${Math.round(v)}st`
+const dbFmt = (v: number) => `${v > 0 ? '+' : ''}${v.toFixed(1)}dB`
+const modMixFmt = (v: number) =>
+  v <= 0.01 ? 'Osc 3' : v >= 0.99 ? 'Noise' : `${Math.round((1 - v) * 100)}/${Math.round(v * 100)}`
+
+type SynthKnob = Omit<KnobField, 'control' | 'min' | 'max'> & { key: string }
+const synthKnob = (f: SynthKnob, main = false): KnobField => ({
+  control: 'knob',
+  ...range('synth', f.key),
+  ...f,
+  ...(main ? {} : { detailsOnly: true }),
+})
+
+function synthSelect(key: string, group: string, main = false): SelectField {
+  const def = SYNTH_CONFIG_FIELDS[key]
+  if (!def) throw new Error(`paramSchema: no synth config field ${key}`)
+  return {
+    key,
+    label: def.label,
+    control: 'select',
+    options: def.options.map(({ value, label }) => ({ value, label })),
+    defaultValue: def.defaultValue,
+    group,
+    description: def.description,
+    ...(main ? { primary: true } : { detailsOnly: true }),
+  }
+}
+
+const SYNTH_FIELDS: ParamFieldSchema[] = [
+  // Play - what drives the synth.
+  synthSelect('source', 'Play', true),
+  synthSelect('midiChannel', 'Play'),
+  synthSelect('trackProfile', 'Play'),
+  synthSelect('pitchMode', 'Play'),
+  synthSelect('octave', 'Play'),
+  synthSelect('keyPriority', 'Play'),
+  synthSelect('trigger', 'Play'),
+  synthSelect('ampSource', 'Play'),
+  synthKnob({
+    key: 'tracking_sens',
+    label: 'Sensitivity',
+    group: 'Play',
+    step: 0.01,
+    defaultValue: 0.5,
+    formatValue: percent,
+    description:
+      'How quiet a note the pitch tracker still follows. Higher picks up softer playing, and more noise.',
+  }),
+  synthKnob({
+    key: 'velocity',
+    label: 'Velocity',
+    group: 'Play',
+    step: 0.01,
+    defaultValue: 0.5,
+    formatValue: percent,
+    description: 'How much MIDI velocity, or picking strength, changes each note.',
+  }),
+  synthKnob({
+    key: 'bend_range',
+    label: 'Bend Range',
+    group: 'Play',
+    step: 1,
+    defaultValue: 2,
+    formatValue: semisWhole,
+    description: 'Semitones a full MIDI pitch-bend moves the note.',
+  }),
+  // Oscillators
+  synthSelect('osc1Range', 'Oscillators'),
+  synthSelect('osc1Wave', 'Oscillators'),
+  synthSelect('osc2Range', 'Oscillators'),
+  synthSelect('osc2Wave', 'Oscillators'),
+  synthKnob({
+    key: 'osc2_detune',
+    label: 'Osc 2 Detune',
+    group: 'Oscillators',
+    step: 0.01,
+    defaultValue: 0.07,
+    taper: 'cubic-bipolar',
+    formatValue: semis,
+    description:
+      'Oscillator 2 against oscillator 1. A few hundredths of a semitone thicken the sound; whole semitones make intervals.',
+  }),
+  synthSelect('osc3Range', 'Oscillators'),
+  synthSelect('osc3Wave', 'Oscillators'),
+  synthKnob({
+    key: 'osc3_detune',
+    label: 'Osc 3 Detune',
+    group: 'Oscillators',
+    step: 0.01,
+    defaultValue: 0,
+    taper: 'cubic-bipolar',
+    formatValue: semis,
+    description: 'Oscillator 3 against oscillator 1.',
+  }),
+  synthSelect('osc3KeyTrack', 'Oscillators'),
+  synthKnob({
+    key: 'tune',
+    label: 'Tune',
+    group: 'Oscillators',
+    step: 1,
+    defaultValue: 0,
+    formatValue: cents,
+    description: 'Fine tuning of the whole synth, in cents.',
+  }),
+  // Mixer
+  synthKnob({
+    key: 'osc1_level',
+    label: 'Osc 1',
+    group: 'Mixer',
+    step: 0.01,
+    defaultValue: 1,
+    formatValue: percent,
+    description: 'Level of oscillator 1 into the filter.',
+  }),
+  synthKnob({
+    key: 'osc2_level',
+    label: 'Osc 2',
+    group: 'Mixer',
+    step: 0.01,
+    defaultValue: 0.8,
+    formatValue: percent,
+    description: 'Level of oscillator 2 into the filter.',
+  }),
+  synthKnob({
+    key: 'osc3_level',
+    label: 'Osc 3',
+    group: 'Mixer',
+    step: 0.01,
+    defaultValue: 0,
+    formatValue: percent,
+    description: 'Level of oscillator 3 into the filter.',
+  }),
+  synthKnob({
+    key: 'noise_level',
+    label: 'Noise',
+    group: 'Mixer',
+    step: 0.01,
+    defaultValue: 0,
+    formatValue: percent,
+    description: 'Level of the noise source into the filter.',
+  }),
+  synthSelect('noiseColor', 'Mixer'),
+  synthKnob({
+    key: 'ext_level',
+    label: 'External',
+    group: 'Mixer',
+    step: 0.01,
+    defaultValue: 0,
+    formatValue: percent,
+    description:
+      'Your guitar or bass itself, through the synth filter and contours. Push it to drive the filter.',
+  }),
+  // Filter
+  synthKnob(
+    {
+      key: 'cutoff',
+      label: 'Cutoff',
+      group: 'Filter',
+      step: 1,
+      defaultValue: 1200,
+      taper: 'log',
+      formatValue: hz,
+      description: 'Filter cutoff frequency.',
+    },
+    true,
+  ),
+  synthKnob(
+    {
+      key: 'emphasis',
+      label: 'Emphasis',
+      group: 'Filter',
+      step: 0.01,
+      defaultValue: 0.3,
+      formatValue: percent,
+      description: 'Resonance at the cutoff. Near the top the filter sings on its own.',
+    },
+    true,
+  ),
+  synthKnob(
+    {
+      key: 'contour_amount',
+      label: 'Contour',
+      group: 'Filter',
+      step: 0.01,
+      defaultValue: 0.5,
+      formatValue: percent,
+      description: 'How far the filter contour sweeps the cutoff on each note.',
+    },
+    true,
+  ),
+  synthKnob({
+    key: 'kbd_track',
+    label: 'Kbd Track',
+    group: 'Filter',
+    step: 1 / 3,
+    defaultValue: 1 / 3,
+    detents: [0, 1 / 3, 2 / 3, 1],
+    formatValue: kbdFmt,
+    description: 'How much the cutoff follows the note: off, one third, two thirds or fully.',
+  }),
+  synthKnob({
+    key: 'character',
+    label: 'Character',
+    group: 'Filter',
+    step: 0.01,
+    defaultValue: 0.2,
+    formatValue: percent,
+    description: 'Drive into the filter. Low is clean, high is thick and saturated.',
+  }),
+  // Contours
+  synthKnob({
+    key: 'f_attack',
+    label: 'Filter Attack',
+    group: 'Contours',
+    step: 1,
+    defaultValue: 5,
+    taper: 'log',
+    formatValue: msOrS,
+    description: 'Filter contour: time to reach full sweep.',
+  }),
+  synthKnob({
+    key: 'f_decay',
+    label: 'Filter Decay',
+    group: 'Contours',
+    step: 1,
+    defaultValue: 300,
+    taper: 'log',
+    formatValue: msOrS,
+    description: 'Filter contour: time to fall to the sustain level.',
+  }),
+  synthKnob({
+    key: 'f_sustain',
+    label: 'Filter Sustain',
+    group: 'Contours',
+    step: 0.01,
+    defaultValue: 0.3,
+    formatValue: percent,
+    description: 'Filter contour: level held while the note sounds.',
+  }),
+  synthKnob({
+    key: 'a_attack',
+    label: 'Attack',
+    group: 'Contours',
+    step: 1,
+    defaultValue: 2,
+    taper: 'log',
+    formatValue: msOrS,
+    description: 'Loudness contour: time to reach full level.',
+  }),
+  synthKnob({
+    key: 'a_decay',
+    label: 'Decay',
+    group: 'Contours',
+    step: 1,
+    defaultValue: 400,
+    taper: 'log',
+    formatValue: msOrS,
+    description: 'Loudness contour: time to fall to the sustain level.',
+  }),
+  synthKnob({
+    key: 'a_sustain',
+    label: 'Sustain',
+    group: 'Contours',
+    step: 0.01,
+    defaultValue: 0.8,
+    formatValue: percent,
+    description: 'Loudness contour: level held while the note sounds.',
+  }),
+  synthKnob({
+    key: 'release',
+    label: 'Release',
+    group: 'Contours',
+    step: 1,
+    defaultValue: 1,
+    detents: [0, 1],
+    formatValue: onOffFmt,
+    description:
+      'On: when the note ends, the contours fade out over their decay times. Off: a short fixed release.',
+  }),
+  synthKnob(
+    {
+      key: 'glide',
+      label: 'Glide',
+      group: 'Contours',
+      step: 0.001,
+      defaultValue: 0,
+      taper: 'cubic',
+      formatValue: seconds,
+      description: 'Time to slide from one note to the next.',
+    },
+    true,
+  ),
+  // Modulation
+  synthKnob({
+    key: 'mod_mix',
+    label: 'Mod Mix',
+    group: 'Modulation',
+    step: 0.01,
+    defaultValue: 0,
+    formatValue: modMixFmt,
+    description: 'Modulation source: oscillator 3, noise, or a blend.',
+  }),
+  synthKnob({
+    key: 'mod_amount',
+    label: 'Mod Amount',
+    group: 'Modulation',
+    step: 0.01,
+    defaultValue: 0,
+    formatValue: percent,
+    description: 'Modulation depth. A MIDI mod wheel takes over from this knob once you move it.',
+  }),
+  synthKnob({
+    key: 'mod_osc',
+    label: 'To Pitch',
+    group: 'Modulation',
+    step: 1,
+    defaultValue: 0,
+    detents: [0, 1],
+    formatValue: onOffFmt,
+    description: 'Send modulation to the oscillators’ pitch (vibrato, trills).',
+  }),
+  synthKnob({
+    key: 'mod_filter',
+    label: 'To Filter',
+    group: 'Modulation',
+    step: 1,
+    defaultValue: 0,
+    detents: [0, 1],
+    formatValue: onOffFmt,
+    description: 'Send modulation to the filter cutoff (wah, growl).',
+  }),
+  synthKnob({
+    key: 'lfo_rate',
+    label: 'LFO Rate',
+    group: 'Modulation',
+    step: 0.01,
+    defaultValue: 5,
+    taper: 'log',
+    formatValue: hzPrecise,
+    description: 'Speed of any oscillator set to the Lo range, which then works as an LFO.',
+  }),
+  // Output
+  synthKnob(
+    {
+      key: 'blend',
+      label: 'Blend',
+      group: 'Output',
+      step: 0.01,
+      defaultValue: 1,
+      formatValue: percent,
+      description: 'Synth against your dry signal. 100% is synth only.',
+    },
+    true,
+  ),
+  synthKnob(
+    {
+      key: 'level',
+      label: 'Level',
+      group: 'Output',
+      step: 0.1,
+      defaultValue: 0,
+      formatValue: dbFmt,
+      description: 'Output level of the synth.',
+    },
+    true,
+  ),
+]
+
 export const BLOCK_PARAM_SCHEMAS: Partial<Record<BlockKind, ParamFieldSchema[]>> = {
+  synth: SYNTH_FIELDS,
   // Send/Return relays (issue #566): their only knobs are the block I/O
   // trims - a Send's level into its Returns / the interface, a Return's trim
   // on what comes back.

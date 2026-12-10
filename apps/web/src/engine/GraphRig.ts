@@ -7,7 +7,7 @@ import {
   type ValidatableBlock,
 } from './graphValidation'
 import type { GraphRigControls } from './bindGraphRig'
-import { RigWorkletNode } from './RigWorkletNode'
+import { RigWorkletNode, type SynthTracking } from './RigWorkletNode'
 import { messageAgeMs, scheduleOffsetFrames, setSynthMidiSink } from '../midi/synthMidi'
 import { RigBlock } from './RigBlock'
 import { StagedRig } from './StagedRig'
@@ -149,6 +149,12 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig {
     await this.worklet.addBlock(blockId, kind, row, col)
     this.blocks.set(blockId, { block: new RigBlock(this.worklet, blockId, kind), row, col })
     return blockId
+  }
+
+  /** A synth block's pitch-tracking readout (#595), polled by its panel while open. */
+  getSynthTracking(id: string): Promise<SynthTracking | null> {
+    if (this.blocks.get(id)?.block.kind !== 'synth') return Promise.resolve(null)
+    return this.worklet.synthTracking(id)
   }
 
   /** A synth block's config field (#592; see RigWorkletNode.setSynthConfig). */

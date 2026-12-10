@@ -17,8 +17,8 @@ export type { EffectParams } from '../../effects/Effect'
  * Return linked to it, which is output-only. They carry no DSP params, bypass
  * or asset - only the `relayLink` param (see engine/blocks/relays.ts).
  *
- * 'synth' is the Mono Synth (epic #588): core-only until its UI lands (#595),
- * so it is compiled but kept out of the palette.
+ * 'synth' is the Mono Synth (epic #588): played from MIDI or from the input's
+ * pitch. Its UI is effects/synthConfig.ts plus the details dialog's SynthPanel.
  */
 export type BlockKind = EffectKind | Gear | 'mixer' | 'send' | 'return' | 'synth'
 

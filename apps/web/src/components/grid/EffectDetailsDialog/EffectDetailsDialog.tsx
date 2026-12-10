@@ -15,6 +15,8 @@ import { useMidiStore } from '../../../state/midiStore'
 import { useGraphStore } from '../../../state/graphStore'
 import { BlockSpectrum, blockSpectrumSource } from '../BlockSpectrum/BlockSpectrum'
 import { EqGraphicPanel } from '../EqGraphicPanel/EqGraphicPanel'
+import { SynthPanel } from '../SynthPanel/SynthPanel'
+import { knobMapping } from '../../../effects/knobTaper'
 import { ParamMidiMenu } from '../../midi/ParamMidiMenu/ParamMidiMenu'
 import { BLOCK_KIND_LABELS } from '../blockOptions'
 import { BlockMonitorControls } from '../BlockMonitorControls/BlockMonitorControls'
@@ -223,19 +225,22 @@ function EffectDetailsDialogBody({
     }
     const current =
       typeof values[field.key] === 'number' ? (values[field.key] as number) : field.defaultValue
+    // Tapered / detented knobs (the synth's times, cutoff, detune) travel over
+    // a position; the store keeps the param's own unit.
+    const m = knobMapping(field)
     return (
       <div key={field.key} className={styles.fieldCard}>
         <HardwareKnob
           label={field.label}
-          value={current}
-          min={field.min}
-          max={field.max}
-          step={field.step}
-          defaultValue={field.defaultValue}
-          formatValue={field.formatValue}
+          value={m.toKnob(current)}
+          min={m.min}
+          max={m.max}
+          step={m.step}
+          defaultValue={m.defaultValue}
+          formatValue={m.formatValue}
           size={size}
           description={description}
-          onChange={(v) => setParam(field.key, v)}
+          onChange={(v) => setParam(field.key, m.fromKnob(v))}
           highlighted={
             mappable &&
             blockId !== null &&
@@ -265,6 +270,13 @@ function EffectDetailsDialogBody({
             <div className={styles.section}>
               <span className={styles.sectionTitle}>Real-time spectrum</span>
               <BlockSpectrum source={spectrumSource} overlay={eqOverlay} />
+            </div>
+          )}
+
+          {kind === 'synth' && rig && blockId && (
+            <div className={styles.section}>
+              <span className={styles.sectionTitle}>Pitch tracking</span>
+              <SynthPanel active={open} blockId={blockId} rig={rig} />
             </div>
           )}
 

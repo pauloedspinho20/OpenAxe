@@ -8,6 +8,7 @@ function makeWorklet() {
     setTrim: vi.fn(),
     setParam: vi.fn(),
     setReverbAlgorithm: vi.fn(),
+    setSynthConfig: vi.fn(),
     setRelayLink: vi.fn(),
     setRelayHardware: vi.fn(),
     setRelayMuted: vi.fn(),
@@ -145,5 +146,26 @@ describe('engine/RigBlock', () => {
     block.clearIR()
     expect(block.getLoadedIr()).toBeNull()
     expect(worklet.unloadIr).toHaveBeenCalledWith('b1')
+  })
+})
+
+describe('RigBlock synth config (#595)', () => {
+  it('sends the synth selectors to setSynthConfig, not setParam', () => {
+    const worklet = makeWorklet()
+    const synth = new RigBlock(worklet as unknown as RigWorkletNode, 's1', 'synth')
+    synth.setParams({ source: 'midi', osc3Wave: 'reverse-saw', octave: '-1', cutoff: 800 })
+    expect(worklet.setSynthConfig).toHaveBeenCalledWith('s1', 8, 0)
+    expect(worklet.setSynthConfig).toHaveBeenCalledWith('s1', 5, 6)
+    expect(worklet.setSynthConfig).toHaveBeenCalledWith('s1', 15, -1)
+    expect(worklet.setParam).toHaveBeenCalledWith('s1', 'cutoff', 800)
+    expect(worklet.setParam).toHaveBeenCalledTimes(1)
+  })
+
+  it('drops an unknown config value rather than sending a wrong code', () => {
+    const worklet = makeWorklet()
+    const synth = new RigBlock(worklet as unknown as RigWorkletNode, 's1', 'synth')
+    synth.setParams({ osc1Wave: 'reverse-saw' })
+    expect(worklet.setSynthConfig).not.toHaveBeenCalled()
+    expect(worklet.setParam).not.toHaveBeenCalled()
   })
 })

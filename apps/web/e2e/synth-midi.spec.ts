@@ -5,9 +5,9 @@ import { test, expect } from '@playwright/test'
  * a mocked Web MIDI input -> midiAccess -> the GraphRig's synth sink -> the
  * rig worklet -> the WASM core's synth block -> audible output.
  *
- * The synth block has no palette entry until its panel lands (#595), so the
- * rig is built in the page from the app's own modules (Vite serves them)
- * rather than through the grid UI.
+ * The rig is built in the page from the app's own modules (Vite serves them)
+ * rather than through the grid UI, so the audio can be measured directly;
+ * synth-panel.spec.ts covers the palette and panel.
  */
 
 declare global {

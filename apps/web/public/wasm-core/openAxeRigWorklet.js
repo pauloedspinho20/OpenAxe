@@ -155,6 +155,8 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
       this.outPtrs = module._malloc(8)
       // Synth MIDI (#593): one message at a time, copied into this buffer.
       this.midiBytes = module._malloc(MIDI_BYTES)
+      // Out-params of openaxe_get_synth_block_tracking (#595): hz, confidence, gate.
+      this.trackingPtr = module._malloc(12)
       module.HEAPU32.set([this.inL, this.inR], this.inPtrs >> 2)
       module.HEAPU32.set([this.outL, this.outR], this.outPtrs >> 2)
       // Audio-interface channels for hardware Send/Return relays (issue #566).
@@ -515,6 +517,27 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
             module._free(scratch)
           }
           if (reply) reply.ok = true
+          break
+        }
+        case 'synthTracking': {
+          // What a synth block's pitch tracker hears (#595), for the panel's
+          // readout. Live graph only: a staged rig isn't playing yet.
+          if (!reply) break
+          const coreBlock = this.blockByJs.get(message.block)
+          const p = this.trackingPtr
+          if (
+            coreBlock !== undefined &&
+            module._openaxe_get_synth_block_tracking(this.graph, coreBlock, p, p + 4, p + 8)
+          ) {
+            reply.synthTracking = {
+              hz: module.HEAPF32[p >> 2],
+              confidence: module.HEAPF32[(p + 4) >> 2],
+              gate: module.HEAP32[(p + 8) >> 2] !== 0,
+            }
+            reply.ok = true
+          } else {
+            reply.error = 'not a synth block'
+          }
           break
         }
         case 'setSynthConfig': {
