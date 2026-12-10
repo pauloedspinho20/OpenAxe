@@ -105,6 +105,14 @@
   border-left: 2px solid var(--led-hot);
 }
 
+.notice {
+  font-family: var(--font-display);
+  font-size: 11px;
+  color: var(--state-on);
+  padding: var(--sp-2) var(--sp-4);
+  border-left: 2px solid var(--state-on);
+}
+
 .connect {
   display: flex;
   flex-direction: column;
@@ -197,7 +205,9 @@
 .cardVertical .cardImage {
   width: 100%;
   height: 160px;
-  transition: scale 0.2s;
+  transition:
+    opacity 0.25s ease,
+    scale 0.2s;
   border-radius: 0;
 }
 
@@ -216,6 +226,20 @@
   overflow: hidden;
   position: relative;
   flex-shrink: 0;
+}
+
+/* Hidden until this card's own image has loaded, then faded in (CardImage). */
+.cardImage {
+  transition: opacity 0.25s ease;
+}
+
+.cardImagePending {
+  opacity: 0;
+}
+
+/* List view: the 44px thumbnail container needs to anchor the spinner too. */
+.cardImageContainer {
+  position: relative;
 }
 
 .cardInfo {

@@ -117,6 +117,23 @@ export function NamModelDetails({
 
   const displayModels: Tone3000Model[] | null = useMemo(() => {
     if (liveModels) return liveModels
+    // Offline / not connected: every file of this tone already in the library.
+    const cached = tone
+      ? libraryEntries.filter((e) => e.tone?.id === tone.id && e.model && e.kind === resolvedSlot)
+      : []
+    if (tone && cached.length > 0) {
+      return cached.map((e) => ({
+        id: e.model!.id,
+        name: e.model!.name,
+        size: e.model!.size,
+        architecture_version: e.model!.architecture_version,
+        model_url: '',
+        created_at: '',
+        updated_at: '',
+        user_id: tone.user.id,
+        tone_id: tone.id,
+      }))
+    }
     if (tone && model) {
       return [
         {
@@ -133,7 +150,7 @@ export function NamModelDetails({
       ]
     }
     return null
-  }, [liveModels, tone, model])
+  }, [liveModels, tone, model, libraryEntries, resolvedSlot])
 
   const isCached = (modelId: number) => {
     const id = `tone3000:${resolvedSlot}:${modelId}`

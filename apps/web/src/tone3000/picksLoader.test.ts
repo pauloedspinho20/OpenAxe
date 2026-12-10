@@ -89,3 +89,14 @@ describe('loadPinnedShelf', () => {
     await expect(loadPinnedShelf('amp')).rejects.toThrow('Not authenticated')
   })
 })
+
+describe('loadPinnedShelf progress', () => {
+  it('reports each tone as it arrives, in order', async () => {
+    const ids = PICKS.amp.tones
+    vi.mocked(client.apiGetTone).mockImplementation(async (id) => tone(id, 'amp'))
+    const seen: number[] = []
+    const res = await loadPinnedShelf('amp', (tones) => seen.push(tones.length))
+    expect(seen).toEqual(ids.map((_, i) => i + 1))
+    expect(res.map((t) => t.id)).toEqual(ids)
+  })
+})
