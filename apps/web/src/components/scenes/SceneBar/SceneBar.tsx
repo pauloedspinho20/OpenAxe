@@ -68,8 +68,19 @@ export function SceneBar({ rig }: SceneBarProps) {
   const slotPressTimer = useRef<number | null>(null)
   const slotLongPressed = useRef(false)
 
+  // The preset lookup is async: skip the update if the bar unmounted while it
+  // ran (a late setState after teardown is an unhandled error in tests).
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+
   const refreshNames = async () => {
     const all = await listPresets()
+    if (!mounted.current) return
     setNames(new Map(all.map((p) => [p.id, p.name])))
   }
 
