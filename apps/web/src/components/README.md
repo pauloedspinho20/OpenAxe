@@ -124,6 +124,23 @@ real bug caught during manual testing, not a hypothetical: the first version awa
 environment) never answers left the whole engine stuck at `'starting'` forever with no feedback.
 Now the rig is usable immediately regardless of what the mic prompt does.
 
+**Built-in mic + speakers guard (issue #422).** When the selected input is the
+computer's own mic and the output is its own speakers, the rig would howl.
+`src/audio/micFeedbackGuard.ts` spots that pair from device names (both ends
+must look built in; hidden pre-permission names never match), and both engines
+then hold the _live input_ at zero gain (`liveInputGain`) while DI takes and
+playback keep sounding. `MicFeedbackNotice` explains it on the power gate, the
+Input dialog and Settings. On the power gate it is text only: **POWER ON** itself
+unmutes the pair, and **Start muted** hands it to the master mute instead (one
+mute, lifted by the output rail's MUTE button, with no hidden mic hold left). The dialogs have an
+**Unmute anyway** button. Either way the unmute covers the
+pair for the session only (`ioStore.micFeedbackAckedPairs` is never persisted),
+so after every reload the input starts muted and the notice shows again. The
+web engine re-reads device names right after mic permission is granted
+(`refreshAudioDevices`) so the guard can see them. Known limit: Linux and older
+Macs name the jack and the speakers as one device, so headphones plugged into
+the jack still count as the speakers there (one click to unmute).
+
 ## Verified manually
 
 Full power-on flow traced end-to-end in a live browser session: `AudioContext` → `NamEngine.attach`

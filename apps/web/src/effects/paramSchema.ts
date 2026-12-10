@@ -5,8 +5,8 @@ import { MIXER_INPUT_COUNT } from '../engine/blocks/MixerBlock'
 import { PARAM_RANGES } from './generatedParamRanges'
 import { TEMPO_SYNC_KEY, TEMPO_SYNC_OPTIONS, isTempoSynced } from './tempoSync'
 import type { BlockInstance, EdgeInstance } from '../state/graphStore'
-import { BLOCK_KIND_LABELS } from '../components/grid/blockOptions'
-import { sendReturnPairOf } from '../engine/blocks/blockRegistry'
+import { blockInstanceLabel } from '../components/grid/blockOptions'
+import { isReturnKind, relayLinkOf, sendForBus } from '../engine/blocks/relays'
 
 interface KnobField {
   key: string
@@ -1380,6 +1380,23 @@ const IN_OUT_LEVEL_FIELDS: KnobField[] = [
 const AMP_CONTROLS: ParamFieldSchema[] = [...AMP_TONE_STACK, ...IN_OUT_LEVEL_FIELDS]
 
 export const BLOCK_PARAM_SCHEMAS: Partial<Record<BlockKind, ParamFieldSchema[]>> = {
+  // Send/Return relays (issue #566): their only knobs are the block I/O
+  // trims - a Send's level into its Returns / the interface, a Return's trim
+  // on what comes back.
+  send: [
+    {
+      ...IN_OUT_LEVEL_FIELDS[1]!,
+      label: 'Level',
+      description: 'Send level into its Returns or the interface output.',
+    },
+  ],
+  return: [
+    {
+      ...IN_OUT_LEVEL_FIELDS[0]!,
+      label: 'Trim',
+      description: 'Trim on what the Return receives, before it rejoins the rig.',
+    },
+  ],
   amp: AMP_CONTROLS,
   'amp-cab': AMP_CONTROLS,
   pedal: AMP_CONTROLS,
@@ -1529,8 +1546,10 @@ export function getMixerParamSchema(
     if (!edge) return { ...field, disabled: true }
     const source = blocks.find((b) => b.id === edge.from.blockId)
     if (!source) return { ...field, disabled: false }
-    const labelKind = sendReturnPairOf(source.kind) ?? source.kind
-    const sourceLabel = BLOCK_KIND_LABELS[labelKind]
+    // A Return is labelled by the Send it reads - that is where the signal
+    // really comes from (issue #274, #566).
+    const origin = isReturnKind(source.kind) ? sendForBus(blocks, relayLinkOf(source)) : undefined
+    const sourceLabel = blockInstanceLabel(origin ?? source, blocks)
     const noun = match[2] === 'level' ? 'Volume' : 'Pan'
     return { ...field, label: `${sourceLabel} ${noun}`, disabled: false }
   })

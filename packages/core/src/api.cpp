@@ -66,14 +66,10 @@ openaxe::graph::BlockKind ToBlockKind(OpenAxeBlockKind kind) {
       return BlockKind::kGranularDelay;
     case OPENAXE_BLOCK_ROTARY:
       return BlockKind::kRotary;
-    case OPENAXE_BLOCK_SEND_1:
-      return BlockKind::kSend1;
-    case OPENAXE_BLOCK_RETURN_1:
-      return BlockKind::kReturn1;
-    case OPENAXE_BLOCK_SEND_2:
-      return BlockKind::kSend2;
-    case OPENAXE_BLOCK_RETURN_2:
-      return BlockKind::kReturn2;
+    case OPENAXE_BLOCK_SEND:
+      return BlockKind::kSend;
+    case OPENAXE_BLOCK_RETURN:
+      return BlockKind::kReturn;
   }
   return BlockKind::kCab;  // unreachable for a valid enum value
 }
@@ -219,6 +215,20 @@ void openaxe_process(OpenAxeGraph* graph, const float* const* input, int32_t inp
   }
 }
 
+void openaxe_process_io(OpenAxeGraph* graph, const float* const* input, int32_t input_channels,
+                        float* const* output, int32_t output_channels,
+                        const float* const* hw_in, int32_t hw_in_channels,
+                        float* const* hw_out, int32_t hw_out_channels, int32_t num_frames) {
+  const openaxe::engine::HardwareIo hardware{hw_in, hw_in ? hw_in_channels : 0, hw_out,
+                                             hw_out ? hw_out_channels : 0};
+  if (graph->switch_) {
+    graph->switch_->Process(input, input_channels, output, output_channels, num_frames, hardware);
+  } else {
+    LiveEngine(graph)->Process(input, input_channels, output, output_channels, num_frames,
+                               hardware);
+  }
+}
+
 // ── Gapless staged switching (issue #367) ───────────────────────────────
 // See api.h for the contract. The staged build reuses every existing entry
 // point above (add/remove/connect, params, model/IR loads, reset,
@@ -311,6 +321,62 @@ void openaxe_unload_nam_model(OpenAxeGraph* graph, int32_t block_id) {
 // 1 if an amp-family block currently has a capture loaded, else 0.
 int32_t openaxe_block_has_model(OpenAxeGraph* graph, int32_t block_id) {
   return LiveEngine(graph)->BlockHasModel(block_id) ? 1 : 0;
+}
+
+int32_t openaxe_set_relay_link(OpenAxeGraph* graph, int32_t block_id, int32_t link) {
+  return LiveEngine(graph)->SetRelayLink(block_id, link) ? 1 : 0;
+}
+
+int32_t openaxe_get_relay_link(OpenAxeGraph* graph, int32_t block_id) {
+  return LiveEngine(graph)->GetRelayLink(block_id);
+}
+
+static_assert(OPENAXE_RELAY_HW_PAIR_BASE == openaxe::engine::kRelayHwPairBase);
+
+int32_t openaxe_set_relay_hardware(OpenAxeGraph* graph, int32_t block_id, int32_t code) {
+  return LiveEngine(graph)->SetRelayHardware(block_id, code) ? 1 : 0;
+}
+
+int32_t openaxe_get_relay_hardware(OpenAxeGraph* graph, int32_t block_id) {
+  return LiveEngine(graph)->GetRelayHardware(block_id);
+}
+
+int32_t openaxe_set_relay_muted(OpenAxeGraph* graph, int32_t block_id, int32_t muted) {
+  return LiveEngine(graph)->SetRelayMuted(block_id, muted != 0) ? 1 : 0;
+}
+
+int32_t openaxe_get_relay_muted(OpenAxeGraph* graph, int32_t block_id) {
+  return LiveEngine(graph)->GetRelayMuted(block_id) ? 1 : 0;
+}
+
+int32_t openaxe_set_relay_compensation(OpenAxeGraph* graph, int32_t block_id, float ms) {
+  return LiveEngine(graph)->SetRelayCompensation(block_id, ms) ? 1 : 0;
+}
+
+float openaxe_get_relay_compensation(OpenAxeGraph* graph, int32_t block_id) {
+  return LiveEngine(graph)->GetRelayCompensation(block_id);
+}
+
+int32_t openaxe_get_block_latency(OpenAxeGraph* graph, int32_t block_id) {
+  return LiveEngine(graph)->BlockLatencySamples(block_id);
+}
+
+int32_t openaxe_relay_ping_start(OpenAxeGraph* graph, int32_t out_code, int32_t in_code) {
+  return LiveEngine(graph)->StartRelayPing(out_code, in_code) ? 1 : 0;
+}
+
+int32_t openaxe_relay_ping_poll(OpenAxeGraph* graph, int32_t* out_latency_samples,
+                                double* out_latency_ms, float* out_correlation) {
+  using State = openaxe::engine::RelayPingResult::State;
+  const openaxe::engine::RelayPingResult result = LiveEngine(graph)->PollRelayPing();
+  static_assert(static_cast<int>(State::kMeasured) == OPENAXE_RELAY_PING_MEASURED);
+  static_assert(static_cast<int>(State::kFailed) == OPENAXE_RELAY_PING_FAILED);
+  if (out_correlation) *out_correlation = result.correlation;
+  if (result.state == State::kMeasured) {
+    if (out_latency_samples) *out_latency_samples = result.latency_samples;
+    if (out_latency_ms) *out_latency_ms = result.latency_ms;
+  }
+  return static_cast<int32_t>(result.state);
 }
 
 void openaxe_set_reverb_algorithm(OpenAxeGraph* graph, int32_t block_id,
@@ -801,7 +867,7 @@ const char* openaxe_state_unsupported_block(OpenAxeGraph* graph, int32_t index) 
 // Graph-free: it answers a property of the build, not of a rig, so a front end
 // can ask before it has created one.
 int32_t openaxe_block_kind_compiled(OpenAxeBlockKind kind) {
-  if (kind < 0 || kind > OPENAXE_BLOCK_RETURN_2) return 0;
+  if (kind < 0 || kind > OPENAXE_BLOCK_RETURN) return 0;
   return openaxe::blocks::IsCompiled(ToBlockKind(kind)) ? 1 : 0;
 }
 
@@ -835,10 +901,8 @@ constexpr BlockKindName kBlockKindNames[] = {
     {"space", OPENAXE_BLOCK_SPACE},
     {"cab", OPENAXE_BLOCK_CAB},
     {"mixer", OPENAXE_BLOCK_MIXER},
-    {"send-1", OPENAXE_BLOCK_SEND_1},
-    {"return-1", OPENAXE_BLOCK_RETURN_1},
-    {"send-2", OPENAXE_BLOCK_SEND_2},
-    {"return-2", OPENAXE_BLOCK_RETURN_2},
+    {"send", OPENAXE_BLOCK_SEND},
+    {"return", OPENAXE_BLOCK_RETURN},
 };
 }  // namespace
 

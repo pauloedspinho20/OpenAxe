@@ -12,6 +12,7 @@ import { RigBlock } from './RigBlock'
 import { StagedRig } from './StagedRig'
 import { NativeAnalyser, peakSineSource } from '../native/NativeAnalyser'
 import type { PresetRig, StageCapableRig, StagedPresetRig } from '../presets/types'
+import type { RelayPingStatus } from './relayPing'
 
 export { GRID_ROWS, GRID_COLS, IN_RAIL, OUT_RAIL, jack, type Jack } from './gridConfig'
 
@@ -60,6 +61,8 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig {
   private readonly gainReductions = new Map<string, number>()
   private readonly gateGains = new Map<string, number>()
   private inputSource: AudioNode | null = null
+  private hardwareInput: AudioNode | null = null
+  private hardwareOutput: AudioNode | null = null
   private disposed = false
   private nextId = 0
   private pollTimer: ReturnType<typeof setInterval> | null = null
@@ -354,6 +357,52 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig {
     this.inputSource = null
   }
 
+  // ── Audio interface (hardware Send/Return relays, issue #566) ──────────
+
+  /**
+   * Feed the interface's raw channels (an unrouted, untrimmed multichannel
+   * source) to hardware Returns, or `null` to stop. The worklet's second input
+   * takes them, channel for channel.
+   */
+  connectHardwareInput(source: AudioNode | null): void {
+    if (source === this.hardwareInput) return
+    if (this.hardwareInput) {
+      try {
+        this.hardwareInput.disconnect(this.worklet.node, 0, 1)
+      } catch {
+        // Already disconnected - fine.
+      }
+    }
+    this.hardwareInput = source
+    source?.connect(this.worklet.node, 0, 1)
+  }
+
+  /**
+   * Play hardware Sends into `destination` (channel N of the worklet's
+   * 16-channel second output is interface output N), or `null` to stop.
+   */
+  connectHardwareOutput(destination: AudioNode | null): void {
+    if (destination === this.hardwareOutput) return
+    if (this.hardwareOutput) {
+      try {
+        this.worklet.node.disconnect(this.hardwareOutput, 1)
+      } catch {
+        // Already disconnected - fine.
+      }
+    }
+    this.hardwareOutput = destination
+    if (destination) this.worklet.node.connect(destination, 1)
+  }
+
+  /** Hardware latency ping (issue #566) - see engine/relayPing.ts. */
+  startRelayPing(outCode: number, inCode: number): Promise<boolean> {
+    return this.worklet.startRelayPing(outCode, inCode)
+  }
+
+  pollRelayPing(): Promise<RelayPingStatus> {
+    return this.worklet.pollRelayPing()
+  }
+
   // ── Master bus (forwarded to the core through the worklet) ──────────────
 
   setMasterLevel(level: number): void {
@@ -420,6 +469,8 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig {
     if (this.pollTimer !== null) clearInterval(this.pollTimer)
     this.pollTimer = null
     this.disconnectInput()
+    this.connectHardwareInput(null)
+    this.connectHardwareOutput(null)
     this.edges.clear()
     this.blocks.clear()
     this.analysers.clear()

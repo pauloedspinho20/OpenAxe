@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import pkg from '../../package.json'
 import { RELEASES_MANIFEST_URL } from '../config/landing'
+import { useSettingsStore } from '../state/settingsStore'
 
 // The release source of truth is the landing's build-time manifest
 // (apps/landing/scripts/fetch-releases.mjs → releases-data.json, published
@@ -110,6 +111,30 @@ export function dismissUpdate(tag: string): void {
   }
 }
 
+export type UpdateCheckOutcome =
+  { status: 'available'; release: ReleaseInfo } | { status: 'current' } | { status: 'failed' }
+
+/**
+ * One check the user asked for (Settings → General → "Check now"). Runs even
+ * when automatic checks are off, and reports a newer release even if its
+ * banner was dismissed - the user asked. Refreshes the cache the automatic
+ * check reads.
+ */
+export async function checkForUpdatesNow(
+  currentVersion: string = pkg.version,
+): Promise<UpdateCheckOutcome> {
+  try {
+    const info = await fetchLatest()
+    if (!info) return { status: 'failed' }
+    writeCache({ ...info, fetchedAt: Date.now() })
+    return isNewer(info.tag, currentVersion)
+      ? { status: 'available', release: info }
+      : { status: 'current' }
+  } catch {
+    return { status: 'failed' }
+  }
+}
+
 // ---------------------------------------------------------------------------
 // hook
 // ---------------------------------------------------------------------------
@@ -122,8 +147,15 @@ export interface UseUpdateCheckResult {
   refresh: () => Promise<void>
 }
 
+/**
+ * The automatic update check behind the PowerGate and header banners. With
+ * "Check for updates" off (Settings → General) it sends no request at all,
+ * on start or later, and shows nothing - not even a cached result.
+ */
 export function useUpdateCheck(currentVersion: string = pkg.version): UseUpdateCheckResult {
-  const [latest, setLatest] = useState<ReleaseInfo | null>(null)
+  const enabled = useSettingsStore((s) => s.checkForUpdates)
+  const [found, setLatest] = useState<ReleaseInfo | null>(null)
+  const latest = enabled ? found : null
   const [checking, setChecking] = useState(false)
   const checkingRef = useRef(false)
 
@@ -178,6 +210,7 @@ export function useUpdateCheck(currentVersion: string = pkg.version): UseUpdateC
 
   // initial load — use fresh cache if available, otherwise fetch
   useEffect(() => {
+    if (!enabled) return
     const cached = readCache()
     const fresh = cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS
     if (fresh && cached && isNewer(cached.tag, currentVersion) && !isDismissed(cached.tag)) {
@@ -187,10 +220,11 @@ export function useUpdateCheck(currentVersion: string = pkg.version): UseUpdateC
     } else {
       void refresh()
     }
-  }, [currentVersion, refresh])
+  }, [currentVersion, refresh, enabled])
 
   // poll + visibility
   useEffect(() => {
+    if (!enabled) return
     const id = window.setInterval(() => {
       void refresh()
     }, POLL_INTERVAL_MS)
@@ -202,7 +236,7 @@ export function useUpdateCheck(currentVersion: string = pkg.version): UseUpdateC
       clearInterval(id)
       document.removeEventListener('visibilitychange', onVisible)
     }
-  }, [refresh])
+  }, [refresh, enabled])
 
   const dismiss = useCallback(() => {
     if (!latest) return

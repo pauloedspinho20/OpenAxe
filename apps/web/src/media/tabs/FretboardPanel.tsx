@@ -178,10 +178,10 @@ export function FretboardPanel({
         />
       ) : (
         <Piano
-          low={Math.min(...open.slice(1))}
-          high={Math.max(...open.slice(1)) + frets}
-          cursor={cursorNotes.map((p) => pitchAt(tunings, p))}
-          playing={playingNotes.map((p) => pitchAt(tunings, p))}
+          low={Math.min(...open.slice(1)) + capo}
+          high={Math.max(...open.slice(1)) + capo + frets}
+          cursor={cursorNotes.map((p) => pitchAt(tunings, p) + capo)}
+          playing={playingNotes.map((p) => pitchAt(tunings, p) + capo)}
           onPitch={onPitch}
         />
       )}
@@ -212,6 +212,10 @@ export interface FretNeckProps {
   large?: boolean
   /** Shrink the frets to the width instead of scrolling: every fret always shows (THEORY). */
   fit?: boolean
+  /** First fret shown (default 0, the nut); `frets` is the last. */
+  fromFret?: number
+  /** Mirror the neck for a left-handed player: the nut on the right. */
+  leftHanded?: boolean
 }
 
 /** The interactive fretboard grid, shared by the tab editor and the THEORY view. */
@@ -227,7 +231,12 @@ export function FretNeck({
   scrollRef,
   large = false,
   fit = false,
+  fromFret = 0,
+  leftHanded = false,
 }: FretNeckProps) {
+  const from = Math.max(0, Math.min(fromFret, frets))
+  const shown = Array.from({ length: frets - from + 1 }, (_, i) => from + i)
+  const span = frets - from
   const open = useMemo(() => openPitches(tunings), [tunings])
   const strings = tunings.length
   const rows = Array.from({ length: strings }, (_, i) => strings - i)
@@ -239,31 +248,34 @@ export function FretNeck({
     <div
       ref={scrollRef}
       className={`${t.neckScroll} ${large ? t.neckLarge : ''} ${fit ? t.neckFit : ''}`}
-      style={fit ? ({ '--neck-frets': frets + 1 } as CSSProperties) : undefined}
+      style={fit ? ({ '--neck-frets': span + 1 } as CSSProperties) : undefined}
       tabIndex={0}
       role="region"
       aria-label="Fretboard"
     >
       <div
         className={t.neck}
+        // A grid in rtl lays its columns right to left: the whole neck mirrors.
+        dir={leftHanded ? 'rtl' : undefined}
+        data-left-handed={leftHanded || undefined}
         style={
           {
             '--neck-cols': fit
-              ? `minmax(0, 1fr) repeat(${frets}, minmax(0, 1fr))`
-              : `36px repeat(${frets}, minmax(30px, 1fr))`,
+              ? `minmax(0, 1fr) repeat(${span}, minmax(0, 1fr))`
+              : `36px repeat(${span}, minmax(30px, 1fr))`,
           } as CSSProperties
         }
         role="grid"
         aria-label="Fretboard grid"
       >
         <div className={t.neckInlays} style={{ gridRow: `1 / ${strings + 1}` }} aria-hidden="true">
-          {INLAYS.filter((f) => f <= frets).map((f) => {
+          {INLAYS.filter((f) => f >= from && f <= frets).map((f) => {
             const double = f % 12 === 0
             return (
               <span
                 key={f}
                 className={`${t.neckInlaySlot} ${double ? t.neckInlayDouble : ''}`}
-                style={{ gridColumn: f + 1 }}
+                style={{ gridColumn: f - from + 1 }}
                 data-inlay-fret={f}
                 data-inlay={double ? 'double' : 'single'}
               >
@@ -275,17 +287,17 @@ export function FretNeck({
         </div>
         {rows.map((s, rowIdx) => (
           <div key={s} className={t.neckRow} style={{ gridRow: rowIdx + 1 }} role="row">
-            {Array.from({ length: frets + 1 }, (_, f) => {
+            {shown.map((f) => {
               const cur = has(cursorNotes, s, f)
               const play = has(playingNotes, s, f)
               const mark = marks.get(`${s}:${f}`)
-              const pitch = open[s]! + f
+              const pitch = open[s]! + capo + f
               return (
                 <button
                   key={f}
                   type="button"
                   role="gridcell"
-                  className={`${t.fret} ${f === 0 ? t.fretOpen : ''} ${s === cursorString ? t.fretRowOn : ''} ${f > 0 && f <= capo ? t.fretCapo : ''}`}
+                  className={`${t.fret} ${f === 0 ? t.fretOpen : ''} ${s === cursorString ? t.fretRowOn : ''} ${f === 0 && capo > 0 ? t.fretCapo : ''}`}
                   title={`${noteName(pitch)} — string ${strings - s + 1}, fret ${f}`}
                   aria-label={`String ${strings - s + 1} fret ${f} (${noteName(pitch)})${cur ? ', in the beat' : ''}`}
                   aria-pressed={cur}
@@ -308,7 +320,7 @@ export function FretNeck({
                     </span>
                   )}
                   {f === 0 && !cur && !play && !mark && (
-                    <span className={t.fretOpenName}>{noteName(open[s]!, false)}</span>
+                    <span className={t.fretOpenName}>{noteName(open[s]! + capo, false)}</span>
                   )}
                 </button>
               )
@@ -316,7 +328,7 @@ export function FretNeck({
           </div>
         ))}
         <div className={t.neckRow} style={{ gridRow: strings + 1 }} aria-hidden="true">
-          {Array.from({ length: frets + 1 }, (_, f) => (
+          {shown.map((f) => (
             <span
               key={f}
               className={`${t.fretNumber} ${INLAYS.includes(f) ? t.fretNumberMarked : ''}`}
@@ -348,8 +360,7 @@ function Piano({
   const to = isBlackKey(high) ? high + 1 : high
   const keys = Array.from({ length: to - from + 1 }, (_, i) => from + i)
   const whites = keys.filter((k) => !isBlackKey(k))
-  const W = 28
-  const key = (p: number, black: boolean, left?: number) => {
+  const key = (p: number, black: boolean, whiteIdx?: number) => {
     const cur = cursor.includes(p)
     const play = playing.includes(p)
     return (
@@ -357,7 +368,7 @@ function Piano({
         key={p}
         type="button"
         className={`${black ? t.keyBlack : t.keyWhite} ${cur ? t.keyCursor : ''} ${play ? t.keyPlay : ''}`}
-        style={black ? { left } : undefined}
+        style={black ? ({ '--white-idx': whiteIdx } as CSSProperties) : undefined}
         title={noteName(p)}
         aria-label={`${noteName(p)}${cur ? ', in the beat' : ''}`}
         aria-pressed={cur}
@@ -369,9 +380,13 @@ function Piano({
   }
   return (
     <div className={t.neckScroll} tabIndex={0} role="region" aria-label="Piano keyboard">
-      <div className={t.piano} style={{ width: whites.length * W }} aria-label="Piano">
+      <div
+        className={t.piano}
+        style={{ '--whites': whites.length } as CSSProperties}
+        aria-label="Piano"
+      >
         {whites.map((p) => key(p, false))}
-        {keys.filter(isBlackKey).map((p) => key(p, true, whites.indexOf(p - 1) * W + W - 9))}
+        {keys.filter(isBlackKey).map((p) => key(p, true, whites.indexOf(p - 1)))}
       </div>
     </div>
   )

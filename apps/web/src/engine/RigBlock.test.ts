@@ -8,6 +8,10 @@ function makeWorklet() {
     setTrim: vi.fn(),
     setParam: vi.fn(),
     setReverbAlgorithm: vi.fn(),
+    setRelayLink: vi.fn(),
+    setRelayHardware: vi.fn(),
+    setRelayMuted: vi.fn(),
+    setRelayCompensation: vi.fn(),
     setBypass: vi.fn(),
     loadModel: vi.fn().mockResolvedValue({ status: 'ok' as const }),
     unloadModel: vi.fn().mockResolvedValue(undefined),
@@ -55,6 +59,26 @@ describe('engine/RigBlock', () => {
     block.setParams({ reverbAlgorithm: 'plate', mix: 0.5 })
     expect(worklet.setReverbAlgorithm).toHaveBeenCalledWith('b1', 'plate')
     expect(worklet.setParam).toHaveBeenCalledWith('b1', 'mix', 0.5)
+  })
+
+  it('routes relayLink to setRelayLink and never forwards relayIndex (#566)', () => {
+    block.setParams({ relayLink: 3, relayIndex: 2 })
+    expect(worklet.setRelayLink).toHaveBeenCalledWith('b1', 3)
+    expect(worklet.setParam).not.toHaveBeenCalled()
+  })
+
+  it('routes relayHardware to setRelayHardware (#566)', () => {
+    block.setParams({ relayHardware: 103 })
+    expect(worklet.setRelayHardware).toHaveBeenCalledWith('b1', 103)
+    expect(worklet.setParam).not.toHaveBeenCalled()
+  })
+
+  it('routes relayMuted to setRelayMuted and keeps relayLatencyMs UI-only (#566)', () => {
+    block.setParams({ relayMuted: 1, relayLatencyMs: 3.5 })
+    expect(worklet.setRelayMuted).toHaveBeenCalledWith('b1', true)
+    block.setParams({ relayCompensationMs: 4.5 })
+    expect(worklet.setRelayCompensation).toHaveBeenCalledWith('b1', 4.5)
+    expect(worklet.setParam).not.toHaveBeenCalled()
   })
 
   it('coerces string and boolean params to numbers for setParam', () => {

@@ -130,6 +130,14 @@ std::string VstBridge::HandleMessage(const std::string& jsonStr) {
   else if (method == "openAxe.loadModelJson") result = HandleLoadModelJson(args.dump());
   else if (method == "openAxe.unloadModel") result = HandleUnloadModel(args.dump());
   else if (method == "openAxe.setReverbAlgorithm") result = HandleSetReverbAlgorithm(args.dump());
+  else if (method == "openAxe.setRelayLink") result = HandleSetRelayLink(args.dump());
+  else if (method == "openAxe.setRelayHardware") result = HandleSetRelayHardware(args.dump());
+  else if (method == "openAxe.setRelayMuted") result = HandleSetRelayMuted(args.dump());
+  else if (method == "openAxe.setRelayCompensation")
+    result = HandleSetRelayCompensation(args.dump());
+  // No interface in a plugin, so nothing to ping (issue #566).
+  else if (method == "openAxe.relayPingStart" || method == "openAxe.relayPingPoll")
+    result = JsonError("relay latency ping is not available in the plugin");
   else if (method == "openAxe.setDelayModel") result = HandleSetDelayModel(args.dump());
   else if (method == "openAxe.loadIrWav") result = HandleLoadIrWav(args.dump());
   else if (method == "openAxe.unloadIr") result = HandleUnloadIr(args.dump());
@@ -411,6 +419,90 @@ std::string VstBridge::HandleCpuLoad(const std::string&){ float v=graph_? openax
 std::string VstBridge::HandleLoadModel(const std::string&){ return (json{{"ok", false}, {"canceled", true}}).dump(); }
 std::string VstBridge::HandleLoadModelJson(const std::string& req){ try{ json args=ParseArgs(req); json o=args.empty()?json::object():args[0]; std::string jsId=o.value("blockId",""); std::string content=o.value("json",""); int32_t coreId=-1; { std::lock_guard<std::mutex> lock(mutex_); auto it=blockIds_.find(jsId); if(it==blockIds_.end()) return JsonError("unknown block"); coreId=it->second; } int r=-1; if(plugin_) plugin_->WithSuspend([&]{ r=openaxe_load_nam_model_json(graph_, coreId, content.c_str()); }); else r=openaxe_load_nam_model_json(graph_, coreId, content.c_str()); return (json{{"ok", r==0}, {"result", r}}).dump(); }catch(std::exception& e){ return JsonError(e.what()); } }
 std::string VstBridge::HandleUnloadModel(const std::string& req){ try{ json args=ParseArgs(req); json o=args.empty()?json::object():args[0]; std::string jsId=o.value("blockId",""); int32_t coreId=-1; { std::lock_guard<std::mutex> lock(mutex_); auto it=blockIds_.find(jsId); if(it==blockIds_.end()) return JsonError("unknown block"); coreId=it->second; } if(plugin_) plugin_->WithSuspend([&]{ openaxe_unload_nam_model(graph_, coreId); }); else openaxe_unload_nam_model(graph_, coreId); return (json{{"ok", true}}).dump(); }catch(...){ return JsonError("unloadModel failed"); } }
+// Hardware Send/Return I/O (issue #566) is a standalone-app feature: in a
+// plugin the host owns the audio interface, and the plugin's process call
+// carries no device channels. The UI hides the hardware entries here; this
+// refuses any that arrive anyway.
+std::string VstBridge::HandleSetRelayHardware(const std::string&) {
+  return JsonError("setRelayHardware: hardware I/O is not available in the plugin");
+}
+
+// Send/Return relay link (issue #566). See StudioBridge::HandleSetRelayLink.
+std::string VstBridge::HandleSetRelayLink(const std::string& req) {
+  try {
+    json args = ParseArgs(req);
+    json o = args.empty() ? json::object() : args[0];
+    const std::string jsId = o.value("blockId", "");
+    const int32_t link = o.value("link", 0);
+    int32_t coreId = -1;
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      auto it = blockIds_.find(jsId);
+      if (it == blockIds_.end()) return JsonError("unknown block");
+      coreId = it->second;
+    }
+    int32_t ok = 0;
+    if (plugin_) plugin_->WithSuspend([&] { ok = openaxe_set_relay_link(graph_, coreId, link); });
+    else ok = openaxe_set_relay_link(graph_, coreId, link);
+    if (ok != 1) return JsonError("setRelayLink: refused");
+    return (json{{"ok", true}}).dump();
+  } catch (...) {
+    return JsonError("setRelayLink failed");
+  }
+}
+
+// Delay compensation (issue #566). Harmless in the plugin - no Return can
+// read an interface there, so it adds no latency - but accepted so a rig
+// saved on desktop loads cleanly. Rebuilds delay lines: suspend around it.
+std::string VstBridge::HandleSetRelayCompensation(const std::string& req) {
+  try {
+    json args = ParseArgs(req);
+    json o = args.empty() ? json::object() : args[0];
+    const std::string jsId = o.value("blockId", "");
+    const float ms = o.value("ms", 0.0f);
+    int32_t coreId = -1;
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      auto it = blockIds_.find(jsId);
+      if (it == blockIds_.end()) return JsonError("unknown block");
+      coreId = it->second;
+    }
+    int32_t ok = 0;
+    if (plugin_) {
+      plugin_->WithSuspend([&] { ok = openaxe_set_relay_compensation(graph_, coreId, ms); });
+    } else {
+      ok = openaxe_set_relay_compensation(graph_, coreId, ms);
+    }
+    if (ok != 1) return JsonError("setRelayCompensation: refused");
+    return (json{{"ok", true}}).dump();
+  } catch (...) {
+    return JsonError("setRelayCompensation failed");
+  }
+}
+
+// Mute a relay's output (issue #566). Lock-free in the core; no suspend needed.
+std::string VstBridge::HandleSetRelayMuted(const std::string& req) {
+  try {
+    json args = ParseArgs(req);
+    json o = args.empty() ? json::object() : args[0];
+    const std::string jsId = o.value("blockId", "");
+    const bool muted = o.value("muted", false);
+    int32_t coreId = -1;
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      auto it = blockIds_.find(jsId);
+      if (it == blockIds_.end()) return JsonError("unknown block");
+      coreId = it->second;
+    }
+    if (openaxe_set_relay_muted(graph_, coreId, muted ? 1 : 0) != 1) {
+      return JsonError("setRelayMuted: refused");
+    }
+    return (json{{"ok", true}}).dump();
+  } catch (...) {
+    return JsonError("setRelayMuted failed");
+  }
+}
+
 std::string VstBridge::HandleSetReverbAlgorithm(const std::string& req){ try{ json args=ParseArgs(req); json o=args.empty()?json::object():args[0]; std::string jsId=o.value("blockId",""); std::string alg=o.value("algorithm",""); OpenAxeReverbAlgorithm a=OPENAXE_REVERB_HALL; if(alg=="hall") a=OPENAXE_REVERB_HALL; else if(alg=="room") a=OPENAXE_REVERB_ROOM; else if(alg=="plate") a=OPENAXE_REVERB_PLATE; else if(alg=="earlyReflections"||alg=="early-reflections") a=OPENAXE_REVERB_EARLY_REFLECTIONS; else if(alg=="spring") a=OPENAXE_REVERB_SPRING; else return JsonError("unknown alg"); int32_t coreId=-1; { std::lock_guard<std::mutex> lock(mutex_); auto it=blockIds_.find(jsId); if(it==blockIds_.end()) return JsonError("unknown block"); coreId=it->second; } if(plugin_) plugin_->WithSuspend([&]{ openaxe_set_reverb_algorithm(graph_, coreId, a); }); else openaxe_set_reverb_algorithm(graph_, coreId, a); return (json{{"ok", true}}).dump(); }catch(...){ return JsonError("setReverbAlgorithm failed"); } }
 std::string VstBridge::HandleSetDelayModel(const std::string& req){ try{ json args=ParseArgs(req); json o=args.empty()?json::object():args[0]; std::string jsId=o.value("blockId",""); std::string m=o.value("model",""); OpenAxeDelayModel dm=OPENAXE_DELAY_DIGITAL; if(m=="digital") dm=OPENAXE_DELAY_DIGITAL; else if(m=="analog") dm=OPENAXE_DELAY_ANALOG; else if(m=="tape") dm=OPENAXE_DELAY_TAPE; else return JsonError("unknown model"); int32_t coreId=-1; { std::lock_guard<std::mutex> lock(mutex_); auto it=blockIds_.find(jsId); if(it==blockIds_.end()) return JsonError("unknown block"); coreId=it->second; } if(plugin_) plugin_->WithSuspend([&]{ openaxe_set_delay_model(graph_, coreId, dm); }); else openaxe_set_delay_model(graph_, coreId, dm); return (json{{"ok", true}}).dump(); }catch(...){ return JsonError("setDelayModel failed"); } }
 std::string VstBridge::HandleLoadIrWav(const std::string& req) {

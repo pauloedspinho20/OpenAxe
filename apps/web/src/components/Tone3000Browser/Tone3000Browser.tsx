@@ -449,33 +449,33 @@ export function Tone3000Browser({ target, context }: Props) {
               { value: 'created', label: 'MY MODELS' },
             ]}
           />
-          {(!isPicksView || !isMobile) && (
+          {!isPicksView && (
             <div className={styles.tabsActions}>
-              {!isPicksView && (
-                <ButtonGroup
-                  label="View mode"
-                  value={viewMode}
-                  onChange={setViewMode}
-                  items={[
-                    { value: 'cards', label: '▦', ariaLabel: 'Card view', title: 'Card view' },
-                    { value: 'list', label: '☰', ariaLabel: 'List view', title: 'List view' },
-                  ]}
-                />
-              )}
-              {/* On phones the app's Help menu already lists every tour; skip it here to save a row. */}
-              {!isMobile && (
-                <HardwareButton
-                  size="small"
-                  icon={<HelpIcon size={14} />}
-                  iconOnly
-                  label="Tour this dialog"
-                  title="Tour Tone3000 catalog"
-                  onClick={() => void startTour('tone3000')}
-                />
-              )}
+              <ButtonGroup
+                label="View mode"
+                value={viewMode}
+                onChange={setViewMode}
+                items={[
+                  { value: 'cards', label: '▦', ariaLabel: 'Card view', title: 'Card view' },
+                  { value: 'list', label: '☰', ariaLabel: 'List view', title: 'List view' },
+                ]}
+              />
             </div>
           )}
         </div>
+      }
+      headerActions={
+        // On phones the app's Help menu already lists every tour; skip it here to save a row.
+        isMobile ? undefined : (
+          <HardwareButton
+            size="small"
+            icon={<HelpIcon size={14} />}
+            iconOnly
+            label="Tour this dialog"
+            title="Tour Tone3000 catalog"
+            onClick={() => void startTour('tone3000')}
+          />
+        )
       }
     >
       {auth.error && <p className={styles.error}>{auth.error}</p>}

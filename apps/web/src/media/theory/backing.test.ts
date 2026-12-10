@@ -1,7 +1,17 @@
 import { importer, model, Settings } from '@coderline/alphatab'
 import { describe, expect, it } from 'vitest'
 
-import { backingTex, compVoicing, STYLES, texPitch, type StyleId } from './backing'
+import {
+  backingTex,
+  barLengths,
+  barQuarters,
+  chorusTempo,
+  compVoicing,
+  powerChord,
+  STYLES,
+  texPitch,
+  type StyleId,
+} from './backing'
 import { chordBeats, parseChart, parseChord } from './chart'
 
 function parse(tex: string): model.Score {
@@ -124,5 +134,112 @@ describe('backing tracks (AlphaTex round trip)', () => {
     expect(
       backingTex({ title: 'x', tempo: 90, style: 'rock', bars: [], choruses: 1, comp: 'piano' }),
     ).toBe('')
+  })
+})
+
+describe('form and key changes (issue #522)', () => {
+  const sectionsOf = (tex: string) =>
+    parse(tex)
+      .masterBars.map((m, i) => (m.section ? `${i}:${m.section.text}` : ''))
+      .filter(Boolean)
+
+  it('moves the key at every chorus', () => {
+    const tex = backingTex({
+      title: 'Cycle',
+      tempo: 120,
+      style: 'rock',
+      bars: parseChart('C | G7').bars,
+      choruses: 3,
+      comp: 'piano',
+      keyStep: 5,
+    })
+    const score = parse(tex)
+    const labels = score.tracks[2]!.staves[0]!.bars.flatMap((b) =>
+      b.voices[0]!.beats.filter((x) => x.chordId).map((x) => x.chord?.name),
+    )
+    expect(labels).toEqual(['C', 'G7', 'F', 'C7', 'Bb', 'F7'])
+    expect(sectionsOf(tex)).toEqual(['0:Chorus 1', '2:Chorus 2 (key +5)', '4:Chorus 3 (key -2)'])
+  })
+
+  it('labels the chart sections inside each chorus', () => {
+    const tex = backingTex({
+      title: 'Form',
+      tempo: 120,
+      style: 'swing',
+      bars: parseChart('*A C | F | *B G | C').bars,
+      choruses: 2,
+      comp: 'piano',
+    })
+    expect(sectionsOf(tex)).toEqual(['0:Chorus 1 · A', '2:B', '4:Chorus 2 · A', '6:B'])
+  })
+})
+
+describe('backing styles and controls (issue #522)', () => {
+  const chart = parseChart('C | Am | F G | C').bars
+  const make = (extra: Partial<Parameters<typeof backingTex>[0]> = {}) =>
+    parse(
+      backingTex({
+        title: 'T',
+        tempo: 100,
+        style: 'rock',
+        bars: chart,
+        choruses: 3,
+        comp: 'piano',
+        ...extra,
+      }),
+    )
+
+  it('writes each style in its own meter', () => {
+    const ts = (style: StyleId) => {
+      const m = make({ style }).masterBars[0]!
+      return `${m.timeSignatureNumerator}/${m.timeSignatureDenominator}`
+    }
+    expect(ts('funk')).toBe('4/4')
+    expect(ts('waltz')).toBe('3/4')
+    expect(ts('six8')).toBe('6/8')
+    expect(barQuarters('six8')).toBe(3)
+    expect(barLengths(2, 'six8')).toEqual([1.5, 1.5])
+    expect(barLengths(2, 'waltz')).toEqual([2, 1])
+  })
+
+  it('adds a count-in bar of sticks before chorus 1', () => {
+    const score = make({ countIn: true })
+    expect(score.masterBars).toHaveLength(13)
+    expect(score.masterBars[0]!.section?.text).toBe('Count-in')
+    expect(score.masterBars[1]!.section?.text).toBe('Chorus 1')
+    const sticks = score.tracks[0]!.staves[0]!.bars[0]!.voices[0]!.beats
+    expect(sticks).toHaveLength(4)
+    // Bass and chords rest; the first chord label moves to bar 2.
+    expect(score.tracks[1]!.staves[0]!.bars[0]!.voices[0]!.beats.every((b) => b.isRest)).toBe(true)
+    expect(score.tracks[2]!.staves[0]!.bars[1]!.voices[0]!.beats[0]!.chord?.name).toBe('C')
+  })
+
+  it('speeds up at every chorus', () => {
+    const score = make({ tempoStep: 10 })
+    const tempo = (bar: number) => score.masterBars[bar]!.tempoAutomations[0]?.value
+    expect([tempo(0), tempo(4), tempo(8)]).toEqual([100, 110, 120])
+    expect(score.masterBars[4]!.section?.text).toBe('Chorus 2 (110 bpm)')
+    expect(chorusTempo(290, 20, 3)).toBe(300)
+  })
+
+  it('sets track levels, muting a track at 0', () => {
+    const score = make({ mix: { drums: 6, bass: 0 } })
+    expect(score.tracks[0]!.playbackInfo.volume).toBe(6)
+    expect(score.tracks[1]!.playbackInfo.isMute).toBe(true)
+    expect(score.tracks[2]!.playbackInfo.isMute).toBe(false)
+  })
+
+  it('metal comps with power chords', () => {
+    expect(powerChord(9)).toEqual([45, 52, 57])
+    const notes = make({ style: 'metal' }).tracks[2]!.staves[0]!.bars[1]!.voices[0]!.beats[0]!.notes
+    expect(notes.map((n) => n.realValue)).toEqual([45, 52, 57])
+  })
+
+  it('writes dotted values instead of a note and a rest', () => {
+    const beats = make({ style: 'six8' }).tracks[1]!.staves[0]!.bars[0]!.voices[0]!.beats
+    expect(beats.map((b) => [b.duration, b.dots])).toEqual([
+      [4, 1],
+      [4, 1],
+    ])
   })
 })

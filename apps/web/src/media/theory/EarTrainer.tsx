@@ -48,6 +48,8 @@ export function EarTrainer({ rand = Math.random }: { rand?: (() => number) | und
         />
         <HardwareButton
           size="small"
+          // The one primary action in Ear (colour plan #520): Start / Next. Replay is secondary.
+          variant={question && !guess ? 'default' : 'accent'}
           label={question && !guess ? 'Replay' : question ? 'Next' : 'Start'}
           onClick={() => (question && !guess ? audition(question.steps, 'keys') : ask())}
         />
@@ -63,20 +65,29 @@ export function EarTrainer({ rand = Math.random }: { rand?: (() => number) | und
               : 'Up the chord, then together. Which chord?'}
           </p>
           <div className={styles.fits} role="group" aria-label="Answers">
-            {question.choices.map((c) => (
-              <HardwareButton
-                key={c}
-                size="small"
-                label={c}
-                active={guess !== null && c === question.answer}
-                disabled={guess !== null && c !== question.answer && c !== guess}
-                onClick={() => answer(c)}
-              />
-            ))}
+            {question.choices.map((c) => {
+              const right = guess !== null && c === question.answer
+              const wrong = guess !== null && c === guess && c !== question.answer
+              return (
+                <HardwareButton
+                  key={c}
+                  size="small"
+                  label={right ? `✓ ${c}` : wrong ? `✗ ${c}` : c}
+                  ariaLabel={right ? `${c}, the answer` : wrong ? `${c}, your answer` : undefined}
+                  active={right}
+                  className={right ? styles.rightAnswer : wrong ? styles.wrongAnswer : undefined}
+                  disabled={guess !== null && !right && !wrong}
+                  onClick={() => answer(c)}
+                />
+              )
+            })}
           </div>
           {guess && (
-            <p role="status">
-              {guess === question.answer ? 'Right: ' : `Not quite (${guess}). It was `}
+            <p
+              role="status"
+              className={guess === question.answer ? styles.verdictRight : styles.verdictWrong}
+            >
+              {guess === question.answer ? '✓ Right: ' : `✗ Not quite (${guess}). It was `}
               <strong>{question.answer}</strong>.
             </p>
           )}

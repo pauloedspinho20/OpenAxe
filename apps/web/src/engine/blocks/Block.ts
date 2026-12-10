@@ -12,11 +12,12 @@ export type { EffectParams } from '../../effects/Effect'
  * different asset type (an IR, convolved); the other 5 are all NAM model
  * captures, structurally identical - see AmpBlock's doc comment.
  *
- * The four Send/Return kinds (issue #274) are routing relays, not effects:
- * a Send N is input-only and hops its signal implicitly (no cable) to the
- * Return N, which is output-only. They carry no params, bypass or asset.
+ * The Send/Return kinds (issue #274, #566) are routing relays, not effects:
+ * a Send is input-only and hops its signal implicitly (no cable) to every
+ * Return linked to it, which is output-only. They carry no DSP params, bypass
+ * or asset - only the `relayLink` param (see engine/blocks/relays.ts).
  */
-export type BlockKind = EffectKind | Gear | 'mixer' | 'send-1' | 'return-1' | 'send-2' | 'return-2'
+export type BlockKind = EffectKind | Gear | 'mixer' | 'send' | 'return'
 
 /**
  * The minimal shape the graph engine needs from any block - a strict subset

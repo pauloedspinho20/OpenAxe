@@ -1,0 +1,108 @@
+/**
+ * "Does the live rig have edits that are not in its saved preset?" - one
+ * answer shared by everything that can throw those edits away: the preset
+ * bar's slot switches, Preset Manager → Load, and closing the browser tab.
+ */
+import type { GraphRig } from '../engine/GraphRig'
+import { useGraphStore } from '../state/graphStore'
+import { useCurrentPresetStore } from '../state/currentPresetStore'
+import { useSceneStore } from '../state/sceneStore'
+import { useSettingsStore } from '../state/settingsStore'
+import { capturePreset } from './capture'
+import { getParamSchema } from '../effects/paramSchema'
+import type { Preset, PresetBlockData } from './types'
+
+/**
+ * Numbers read back from Web Audio params are 32-bit floats, so a saved 0.7
+ * comes back as 0.699999988. Anything this close is the same setting.
+ */
+function sameValue(a: unknown, b: unknown): boolean {
+  if (typeof a === 'number' && typeof b === 'number') {
+    return Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(a), Math.abs(b))
+  }
+  return a === b
+}
+
+/**
+ * A block's params with every schema field present: a preset may store only
+ * some of them (the factory scenes store a Mixer as `{}`), while the live
+ * rig reports all of them. A missing field means its default.
+ */
+function paramsWithDefaults(block: PresetBlockData): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  for (const field of getParamSchema(block.kind)) out[field.key] = field.defaultValue
+  return { ...out, ...block.params }
+}
+
+function sameBlock(a: PresetBlockData, b: PresetBlockData): boolean {
+  if (
+    a.id !== b.id ||
+    a.kind !== b.kind ||
+    a.row !== b.row ||
+    a.col !== b.col ||
+    (a.bypass ?? false) !== (b.bypass ?? false) ||
+    (a.modelId ?? null) !== (b.modelId ?? null) ||
+    (a.irId ?? null) !== (b.irId ?? null)
+  ) {
+    return false
+  }
+  const pa = paramsWithDefaults(a)
+  const pb = paramsWithDefaults(b)
+  const keys = new Set([...Object.keys(pa), ...Object.keys(pb)])
+  for (const key of keys) if (!sameValue(pa[key], pb[key])) return false
+  return true
+}
+
+/**
+ * Content-only comparison - ignores id/name/tags/favorite/timestamps, which
+ * aren't "unsaved changes", and model/IR display names (the ids decide).
+ *
+ * The master MUTE is ignored too. It is the output rail's safety switch, not
+ * part of the tone: "Start muted" and Settings → General → "Power on muted"
+ * press it on every start, and counting that as an edit lit SAVE and made
+ * every preset switch ask about changes nobody made. A save still records it.
+ */
+export function presetContentEquals(a: Preset, b: Preset): boolean {
+  return (
+    a.blocks.length === b.blocks.length &&
+    a.blocks.every((block, i) => sameBlock(block, b.blocks[i]!)) &&
+    JSON.stringify(a.edges) === JSON.stringify(b.edges) &&
+    sameValue(a.masterLevel, b.masterLevel)
+  )
+}
+
+/**
+ * True when the live rig differs from the preset it was loaded from - or,
+ * for a slot with no saved preset, when anything is on the grid at all.
+ * Always false while powered off (nothing to capture) and mid-switch (the
+ * graph still holds the previous preset, which is not a user edit).
+ */
+export function hasUnsavedChanges(
+  rig: GraphRig | null,
+  saved: Preset | null,
+  switching: boolean,
+  blockCount: number,
+): boolean {
+  if (!rig || switching) return false
+  if (!saved) return blockCount > 0
+  const current = capturePreset(saved.id, saved.name, rig, useGraphStore, {})
+  return !presetContentEquals(saved, current)
+}
+
+/** {@link hasUnsavedChanges}, read from the stores as they are right now. */
+export function currentRigHasUnsavedChanges(rig: GraphRig | null): boolean {
+  return hasUnsavedChanges(
+    rig,
+    useCurrentPresetStore.getState().saved,
+    useSceneStore.getState().switching,
+    useGraphStore.getState().blocks.length,
+  )
+}
+
+/**
+ * Whether replacing the rig right now should ask first: there are unsaved
+ * changes and the user has not turned the warning off (Settings → General).
+ */
+export function shouldWarnBeforeDiscarding(rig: GraphRig | null): boolean {
+  return useSettingsStore.getState().warnUnsavedPreset && currentRigHasUnsavedChanges(rig)
+}

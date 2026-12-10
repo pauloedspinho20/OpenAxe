@@ -7,7 +7,7 @@ import { NAM_MODEL_KINDS } from '../../../engine/blocks/blockRegistry'
 import type { GraphRig } from '../../../engine/GraphRig'
 import type { AmpBlock } from '../../../engine/blocks/AmpBlock'
 import type { CabBlock } from '../../../engine/blocks/CabBlock'
-import { BLOCK_KIND_LABELS } from '../blockOptions'
+import { blockInstanceLabel } from '../blockOptions'
 import { AudioReactiveArt } from '../audioArt/AudioReactiveArt'
 import { toArtVariant } from '../audioArt/sketches'
 import { NamModelDetails } from '../NamModelDetails/NamModelDetails'
@@ -47,7 +47,7 @@ export function BlockHighlight({ rig, analyser }: BlockHighlightProps) {
     ? NAM_MODEL_KINDS.has(instance.kind) || instance.kind === 'cab'
     : false
   const block = instance ? (rig?.getBlock(instance.id) ?? null) : null
-  const kindLabel = instance ? BLOCK_KIND_LABELS[instance.kind] : 'Master Output'
+  const kindLabel = instance ? blockInstanceLabel(instance, blocks) : 'Master Output'
 
   if (instance && isAssetKind) {
     const loaded = isIr

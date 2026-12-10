@@ -161,7 +161,9 @@ function TrackRow(p: TrackSidebarProps & { index: number }) {
             <span>
               {staff.isPercussion
                 ? 'Drums'
-                : `${strings} str · ${ops.tuningLabel(staff.stringTuning.tunings)}${staff.capo ? ` · capo ${staff.capo}` : ''}`}
+                : strings > 0
+                  ? `${strings} str · ${ops.tuningLabel(staff.stringTuning.tunings)}${staff.capo ? ` · capo ${staff.capo}` : ''}`
+                  : ''}
             </span>
           </button>
         )}
@@ -261,7 +263,7 @@ function TrackRow(p: TrackSidebarProps & { index: number }) {
               </Select>
             </label>
           )}
-          {strings > 0 && (
+          {strings > 0 && !staff.isPercussion && (
             <>
               <label className={t.textField} title="Tuning">
                 <I.TuningIcon size={14} />

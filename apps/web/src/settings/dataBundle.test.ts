@@ -21,7 +21,8 @@ import type { SceneBank } from '../scenes/types'
 import { DEFAULT_MIDI_CONFIG, loadMidiConfig, saveMidiConfig } from '../midi/midiConfigStore'
 import type { MidiConfig } from '../midi/midiConfigStore'
 import { useIOStore } from '../state/ioStore'
-import { useSettingsStore } from '../state/settingsStore'
+import { useSettingsStore, type StoredSoundFont } from '../state/settingsStore'
+import { useTempoStore } from '../state/tempoStore'
 import {
   buildDataBundle,
   clearAssetCache,
@@ -34,6 +35,16 @@ import {
 } from './dataBundle'
 
 const THEME_KEY = 'openaxe:theme'
+
+const SOUNDFONT: StoredSoundFont = {
+  id: 'soundfont:abc',
+  name: 'Grand',
+  fileName: 'grand.sf2',
+  format: 'sf2',
+  sizeBytes: 1024,
+  source: 'custom',
+  addedAt: 5,
+}
 const ONBOARDING_KEY = 'openaxe:onboarding-dismissed'
 
 function makePreset(id = 'p1', name = 'Clean'): Preset {
@@ -95,7 +106,22 @@ describe('dataBundle', () => {
     useTone3000Library.setState({ entries: [] })
     localStorage.clear()
     useIOStore.setState({ inputGain: 1, inputChannel: 'l', latencyHint: 'interactive' })
-    useSettingsStore.setState({ namQuality: 1 })
+    useSettingsStore.setState({
+      namQuality: 1,
+      warnUnsavedPreset: true,
+      powerOnMuted: false,
+      checkForUpdates: true,
+      midiEngine: 'builtin',
+      activeSoundFontId: null,
+      soundFonts: [],
+    })
+    useIOStore.setState({ outputChannel: 'stereo' })
+    useTempoStore.setState({
+      bpm: 120,
+      metronomeVolume: 0.5,
+      timeSignatureNumerator: 4,
+      timeSignatureDenominator: 4,
+    })
     // Tone3000Library.importAsset downloads the model blob via fetch.
     vi.stubGlobal(
       'fetch',
@@ -137,6 +163,7 @@ describe('dataBundle', () => {
         inputGain: 0.5,
         inputChannel: 'stereo',
         latencyHint: 'balanced',
+        outputChannel: 'stereo',
       })
       expect(bundle.namQuality).toBe(0.75)
     })
@@ -185,6 +212,45 @@ describe('dataBundle', () => {
       expect(parsed.onboardingDismissed).toBe(false)
       expect(parsed.io).toBeNull()
       expect(parsed.namQuality).toBe(1)
+      // Backups from before the option existed restore the warning as on.
+      expect(parsed.warnUnsavedPreset).toBe(true)
+      expect(parsed.powerOnMuted).toBe(false)
+      expect(parsed.checkForUpdates).toBe(true)
+      // Sections an older backup never had stay absent, so a restore leaves them alone.
+      expect(parsed.sound).toBeUndefined()
+      expect(parsed.tempo).toBeUndefined()
+      expect(parsed.visuals).toBeUndefined()
+    })
+
+    it('drops malformed optional sections and unknown SoundFont entries', async () => {
+      const file = new File(
+        [
+          JSON.stringify({
+            version: 1,
+            sound: {
+              midiEngine: 'core',
+              activeSoundFontId: 'gone',
+              soundFonts: [SOUNDFONT, { id: 'broken' }],
+              coreSynthReverb: 0.5,
+              coreSynthChorus: 0.2,
+            },
+            tempo: { bpm: 'fast' },
+            visuals: { version: 1, state: 'nope' },
+          }),
+        ],
+        'odd.json',
+      )
+      const parsed = await readDataBundleFromFile(file)
+      // 'core' is the SoundFont engine's old name; a missing active font falls back to an installed one.
+      expect(parsed.sound).toEqual({
+        midiEngine: 'soundfont',
+        activeSoundFontId: SOUNDFONT.id,
+        soundFonts: [SOUNDFONT],
+        coreSynthReverb: 0.5,
+        coreSynthChorus: 0.2,
+      })
+      expect(parsed.tempo).toBeUndefined()
+      expect(parsed.visuals).toBeUndefined()
     })
 
     it('coerces onboardingDismissed to a boolean and preserves a string theme', async () => {
@@ -260,6 +326,89 @@ describe('dataBundle', () => {
       expect(useSettingsStore.getState().namQuality).toBe(0.75)
     })
 
+    it('round-trips the General tab, sound engine, output channel, tempo and VISUALS', async () => {
+      useSettingsStore.setState({
+        powerOnMuted: true,
+        checkForUpdates: false,
+        midiEngine: 'soundfont',
+        soundFonts: [SOUNDFONT],
+        activeSoundFontId: SOUNDFONT.id,
+        coreSynthReverb: 0.4,
+        coreSynthChorus: 0.3,
+      })
+      useIOStore.setState({ outputChannel: 'pair3-4' })
+      useTempoStore.setState({
+        bpm: 96,
+        metronomeVolume: 0.8,
+        timeSignatureNumerator: 7,
+        timeSignatureDenominator: 8,
+      })
+      const visuals = { version: 1, state: { activeSceneId: 'tunnel' } }
+      localStorage.setItem('openaxe-visuals', JSON.stringify(visuals))
+
+      const bundle = await buildDataBundle()
+      // Restore over a different state, through the file round trip.
+      useSettingsStore.setState({
+        powerOnMuted: false,
+        checkForUpdates: true,
+        midiEngine: 'builtin',
+        soundFonts: [],
+        activeSoundFontId: null,
+        coreSynthReverb: 0.22,
+        coreSynthChorus: 0.1,
+      })
+      useIOStore.setState({ outputChannel: 'stereo' })
+      useTempoStore.setState({ bpm: 120, timeSignatureNumerator: 4, timeSignatureDenominator: 4 })
+      localStorage.removeItem('openaxe-visuals')
+      const file = new File([JSON.stringify(bundle)], 'backup.json')
+      await importDataBundle(await readDataBundleFromFile(file))
+
+      const settings = useSettingsStore.getState()
+      expect(settings.powerOnMuted).toBe(true)
+      expect(settings.checkForUpdates).toBe(false)
+      expect(settings.midiEngine).toBe('soundfont')
+      expect(settings.soundFonts).toEqual([SOUNDFONT])
+      expect(settings.activeSoundFontId).toBe(SOUNDFONT.id)
+      expect(settings.coreSynthReverb).toBe(0.4)
+      expect(settings.coreSynthChorus).toBe(0.3)
+      expect(useIOStore.getState().outputChannel).toBe('pair3-4')
+      const tempo = useTempoStore.getState()
+      expect([tempo.bpm, tempo.metronomeVolume]).toEqual([96, 0.8])
+      expect([tempo.timeSignatureNumerator, tempo.timeSignatureDenominator]).toEqual([7, 8])
+      expect(JSON.parse(localStorage.getItem('openaxe-visuals')!)).toEqual(visuals)
+    })
+
+    it('leaves sections an older backup lacks alone', async () => {
+      useTempoStore.setState({ bpm: 96 })
+      useIOStore.setState({ outputChannel: 'pair3-4' })
+      // As an older backup: no tempo section, and io without an output channel.
+      const { tempo: _tempo, ...older } = await buildDataBundle()
+      await importDataBundle({
+        ...older,
+        io: { inputGain: 1, inputChannel: 'l', latencyHint: 'interactive' },
+      })
+      expect(useTempoStore.getState().bpm).toBe(96)
+      expect(useIOStore.getState().outputChannel).toBe('pair3-4')
+    })
+
+    it('ignores an output channel that is not a channel mode', async () => {
+      const bundle = await buildDataBundle()
+      await importDataBundle({
+        ...bundle,
+        io: { ...bundle.io!, outputChannel: 'everything' as never },
+      })
+      expect(useIOStore.getState().outputChannel).toBe('stereo')
+    })
+
+    it('round-trips the unsaved-preset warning setting', async () => {
+      useSettingsStore.setState({ warnUnsavedPreset: false })
+      const bundle = await buildDataBundle()
+      expect(bundle.warnUnsavedPreset).toBe(false)
+      useSettingsStore.setState({ warnUnsavedPreset: true })
+      await importDataBundle(bundle)
+      expect(useSettingsStore.getState().warnUnsavedPreset).toBe(false)
+    })
+
     it('does not write a theme that is neither dark nor light', async () => {
       const bundle = minimalBundle()
       bundle.theme = 'system'
@@ -300,6 +449,14 @@ describe('dataBundle', () => {
       const stats = await getAssetCacheStats()
       expect(stats.count).toBe(2)
       expect(stats.bytes).toBe(7)
+    })
+
+    it('clearAssetCache keeps SoundFonts, which settings still list as installed', async () => {
+      await putCachedAsset('soundfont:custom-1', new Blob([new Uint8Array([1, 2])]))
+      await putCachedAsset('model-1', new Blob([new Uint8Array([1])]))
+      await clearAssetCache()
+      const stats = await getAssetCacheStats()
+      expect(stats.count).toBe(1)
     })
 
     it('clearAssetCache empties only the asset store', async () => {

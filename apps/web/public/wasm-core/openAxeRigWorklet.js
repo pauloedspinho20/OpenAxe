@@ -80,6 +80,9 @@ const REVERB_ALGORITHM = {
 }
 
 const BYTES_PER_FLOAT = 4
+// Audio-interface channels the hardware input/output carry (issue #566);
+// matches RigWorkletNode.HARDWARE_CHANNELS and the core's 16-channel cap.
+const HW_CHANNELS = 16
 
 // The single render-quantum scratch: one pair of stereo in/out buffers shared
 // across the whole graph, sized for FRAMES. The graph's internal stereo pair is
@@ -149,6 +152,18 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
       this.outPtrs = module._malloc(8)
       module.HEAPU32.set([this.inL, this.inR], this.inPtrs >> 2)
       module.HEAPU32.set([this.outL, this.outR], this.outPtrs >> 2)
+      // Audio-interface channels for hardware Send/Return relays (issue #566).
+      this.hwIn = []
+      this.hwOut = []
+      this.hwInPtrs = module._malloc(HW_CHANNELS * 4)
+      this.hwOutPtrs = module._malloc(HW_CHANNELS * 4)
+      for (let c = 0; c < HW_CHANNELS; c++) {
+        this.hwIn.push(module._malloc(FRAMES * BYTES_PER_FLOAT))
+        this.hwOut.push(module._malloc(FRAMES * BYTES_PER_FLOAT))
+      }
+      module.HEAPU32.set(this.hwIn, this.hwInPtrs >> 2)
+      module.HEAPU32.set(this.hwOut, this.hwOutPtrs >> 2)
+      this.hasProcessIo = typeof module._openaxe_process_io === 'function'
       this.silence = new Float32Array(FRAMES)
       // Backing-track player (issue #205): a separate core handle rendered
       // after the rig into the same output buffers. Optional so an older
@@ -162,6 +177,19 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
         } catch (error) {
           this.player = null
           console.error('[rig] backing-track player unavailable:', error)
+        }
+      }
+
+      // Built-in C++20 SoundFont2 tab synth (OpenAxeMidiSynth): renders alongside
+      // the backing player on the same audio thread.
+      this.synth = null
+      if (typeof module._openaxe_synth_create === 'function') {
+        try {
+          this.synth = module._openaxe_synth_create()
+          module._openaxe_synth_reset(this.synth, sampleRate, FRAMES)
+        } catch (error) {
+          this.synth = null
+          console.error('[rig] midi synth unavailable:', error)
         }
       }
     })
@@ -378,6 +406,108 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
             if (algo !== undefined && ctx.kinds.get(message.block) === this.reverbKind) {
               module._openaxe_set_reverb_algorithm(ctx.graph, coreBlock, algo)
             }
+          }
+          if (reply) reply.ok = true
+          break
+        }
+        case 'setRelayLink': {
+          // Send/Return relay link (issue #566): a Send's bus number, or the
+          // bus a Return reads (0 = unlinked). The core refuses a bus another
+          // Send owns; the store never asks for one.
+          const ctx = this.graphContext(message, reply)
+          if (!ctx) break
+          const coreBlock = this.toCoreBlock(message.block, ctx.blocks)
+          let ok = false
+          if (coreBlock !== null && coreBlock >= 0) {
+            ok = module._openaxe_set_relay_link(ctx.graph, coreBlock, message.link | 0) === 1
+          }
+          if (reply) reply.ok = ok
+          break
+        }
+        case 'setRelayHardware': {
+          // A relay's audio-interface channel (issue #566): 0 = none, 1..16 a
+          // mono channel, 100 + N the pair N/N+1. process() hands the
+          // interface's channels to the core through openaxe_process_io.
+          const ctx = this.graphContext(message, reply)
+          if (!ctx) break
+          const coreBlock = this.toCoreBlock(message.block, ctx.blocks)
+          let ok = false
+          if (
+            coreBlock !== null &&
+            coreBlock >= 0 &&
+            typeof module._openaxe_set_relay_hardware === 'function'
+          ) {
+            ok = module._openaxe_set_relay_hardware(ctx.graph, coreBlock, message.code | 0) === 1
+          }
+          if (reply) reply.ok = ok
+          break
+        }
+        case 'setRelayMuted': {
+          // Mute a relay's output (issue #566); its IN meter keeps reading.
+          const ctx = this.graphContext(message, reply)
+          if (!ctx) break
+          const coreBlock = this.toCoreBlock(message.block, ctx.blocks)
+          let ok = false
+          if (
+            coreBlock !== null &&
+            coreBlock >= 0 &&
+            typeof module._openaxe_set_relay_muted === 'function'
+          ) {
+            ok = module._openaxe_set_relay_muted(ctx.graph, coreBlock, message.muted ? 1 : 0) === 1
+          }
+          if (reply) reply.ok = ok
+          break
+        }
+        case 'setRelayCompensation': {
+          // Delay compensation (issue #566): a hardware Return's latency in ms.
+          const ctx = this.graphContext(message, reply)
+          if (!ctx) break
+          const coreBlock = this.toCoreBlock(message.block, ctx.blocks)
+          let ok = false
+          if (
+            coreBlock !== null &&
+            coreBlock >= 0 &&
+            typeof module._openaxe_set_relay_compensation === 'function'
+          ) {
+            ok =
+              module._openaxe_set_relay_compensation(ctx.graph, coreBlock, +message.ms || 0) === 1
+          }
+          if (reply) reply.ok = ok
+          break
+        }
+        case 'relayPingStart': {
+          // Hardware latency ping (issue #566): probe out of `out`, record `in`.
+          const ok =
+            typeof module._openaxe_relay_ping_start === 'function' &&
+            module._openaxe_relay_ping_start(this.graph, message.out | 0, message.in | 0) === 1
+          if (reply) reply.ok = ok
+          break
+        }
+        case 'relayPingPoll': {
+          if (typeof module._openaxe_relay_ping_poll !== 'function') {
+            if (reply) reply.ping = { state: 3, latencySamples: 0, latencyMs: 0, correlation: 0 }
+            break
+          }
+          // The first poll after the recording runs the analysis (a few ms of
+          // FFT work on this thread, while the ping keeps the interface quiet).
+          const scratch = module._malloc(16)
+          try {
+            const state = module._openaxe_relay_ping_poll(
+              this.graph,
+              scratch,
+              scratch + 8,
+              scratch + 4,
+            )
+            if (reply) {
+              reply.ping = {
+                state,
+                latencySamples: module.HEAP32[scratch >> 2],
+                latencyMs: module.HEAPF64[(scratch + 8) >> 3],
+                correlation: module.HEAPF32[(scratch + 4) >> 2],
+              }
+            }
+          } finally {
+            module._free(scratch)
           }
           if (reply) reply.ok = true
           break
@@ -702,6 +832,10 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
             module._openaxe_player_destroy(this.player)
             this.player = null
           }
+          if (this.synth) {
+            module._openaxe_synth_destroy(this.synth)
+            this.synth = null
+          }
           module._openaxe_graph_destroy(this.graph)
           if (this.staged !== null) {
             module._openaxe_graph_destroy(this.staged)
@@ -729,6 +863,10 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
    * race a render.
    */
   handlePlayer(module, message, reply) {
+    if (typeof message.op === 'string' && message.op.startsWith('synth')) {
+      this.handleSynth(module, message, reply)
+      return
+    }
     const player = this.player
     if (!player) {
       if (reply) reply.error = 'this build has no backing-track player'
@@ -829,6 +967,201 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
   }
 
   /**
+   * OpenAxeMidiSynth ops (native SoundFont2 tab synthesizer), multiplexed over
+   * the same request-reply channel as `player` (`synth*` op prefix).
+   */
+  handleSynth(module, message, reply) {
+    const synth = this.synth
+    if (!synth) {
+      if (reply) reply.error = 'this build has no midi synth'
+      return
+    }
+    switch (message.op) {
+      case 'synthSf2LoadBegin':
+        if (!module._openaxe_synth_sf2_load_begin(synth, message.totalBytes | 0)) {
+          if (reply) reply.error = 'SoundFont is empty or exceeds size limit'
+          return
+        }
+        break
+      case 'synthSf2LoadWrite': {
+        const data =
+          message.data instanceof Uint8Array ? message.data : new Uint8Array(message.data)
+        if (data.length > 0) {
+          const ptr = module._malloc(data.length)
+          try {
+            module.HEAPU8.set(data, ptr)
+            const written = module._openaxe_synth_sf2_load_write(
+              synth,
+              message.offset | 0,
+              ptr,
+              data.length,
+            )
+            if (written !== data.length) {
+              if (reply) reply.error = 'SoundFont chunk write failed'
+              return
+            }
+          } finally {
+            module._free(ptr)
+          }
+        }
+        break
+      }
+      case 'synthSf2LoadEnd':
+        if (!module._openaxe_synth_sf2_load_end(synth)) {
+          if (reply) reply.error = 'invalid or corrupt SF2 SoundFont'
+          return
+        }
+        break
+      case 'synthSf2Unload':
+        module._openaxe_synth_sf2_unload(synth)
+        break
+      case 'synthLoadSong': {
+        const trackIsPercussion =
+          message.trackIsPercussion instanceof Int32Array
+            ? message.trackIsPercussion
+            : new Int32Array(message.trackIsPercussion ?? [])
+        const eventTimes =
+          message.eventTimes instanceof Float64Array
+            ? message.eventTimes
+            : new Float64Array(message.eventTimes ?? [])
+        const eventData =
+          message.eventData instanceof Int32Array
+            ? message.eventData
+            : new Int32Array(message.eventData ?? [])
+        const clickTimes =
+          message.clickTimes instanceof Float64Array
+            ? message.clickTimes
+            : new Float64Array(message.clickTimes ?? [])
+        const clickAccents =
+          message.clickAccents instanceof Int32Array
+            ? message.clickAccents
+            : new Int32Array(message.clickAccents ?? [])
+
+        const trackCount = trackIsPercussion.length
+        const eventCount = eventTimes.length
+        const clickCount = clickTimes.length
+        const trackPtr = trackCount > 0 ? module._malloc(trackCount * 4) : 0
+        const evTimesPtr = eventCount > 0 ? module._malloc(eventCount * 8) : 0
+        const evDataPtr = eventData.length > 0 ? module._malloc(eventData.length * 4) : 0
+        const clickTimesPtr = clickCount > 0 ? module._malloc(clickCount * 8) : 0
+        const clickAccentsPtr =
+          clickAccents.length > 0 ? module._malloc(clickAccents.length * 4) : 0
+
+        try {
+          if (trackPtr) module.HEAP32.set(trackIsPercussion, trackPtr >> 2)
+          if (evTimesPtr) module.HEAPF64.set(eventTimes, evTimesPtr >> 3)
+          if (evDataPtr) module.HEAP32.set(eventData, evDataPtr >> 2)
+          if (clickTimesPtr) module.HEAPF64.set(clickTimes, clickTimesPtr >> 3)
+          if (clickAccentsPtr) module.HEAP32.set(clickAccents, clickAccentsPtr >> 2)
+
+          const ok = module._openaxe_synth_load_song(
+            synth,
+            message.durationSec,
+            trackCount,
+            trackPtr,
+            evTimesPtr,
+            evDataPtr,
+            eventCount,
+            clickTimesPtr,
+            clickAccentsPtr,
+            clickCount,
+          )
+          if (!ok) {
+            if (reply) reply.error = 'failed to load synth song'
+            return
+          }
+        } finally {
+          if (trackPtr) module._free(trackPtr)
+          if (evTimesPtr) module._free(evTimesPtr)
+          if (evDataPtr) module._free(evDataPtr)
+          if (clickTimesPtr) module._free(clickTimesPtr)
+          if (clickAccentsPtr) module._free(clickAccentsPtr)
+        }
+        break
+      }
+      case 'synthUnloadSong':
+        module._openaxe_synth_unload_song(synth)
+        break
+      case 'synthPlay':
+        module._openaxe_synth_play(synth)
+        break
+      case 'synthPause':
+        module._openaxe_synth_pause(synth)
+        break
+      case 'synthSeek':
+        module._openaxe_synth_seek(synth, message.seconds)
+        break
+      case 'synthSetSpeed':
+        module._openaxe_synth_set_speed(synth, message.value)
+        break
+      case 'synthSetSemitones':
+        module._openaxe_synth_set_semitones(synth, message.value | 0)
+        break
+      case 'synthSetVolume':
+        module._openaxe_synth_set_volume(synth, message.value)
+        break
+      case 'synthSetLoop':
+        module._openaxe_synth_set_loop(
+          synth,
+          message.startSec,
+          message.endSec,
+          message.enabled ? 1 : 0,
+        )
+        break
+      case 'synthSetCountIn':
+        module._openaxe_synth_set_count_in(
+          synth,
+          message.clicks | 0,
+          message.interval,
+          message.accent | 0 || 4,
+        )
+        break
+      case 'synthSetMetronome':
+        module._openaxe_synth_set_metronome(synth, message.enabled ? 1 : 0, message.volume)
+        break
+      case 'synthSetTrackMute':
+        module._openaxe_synth_set_track_mute(synth, message.track | 0, message.muted ? 1 : 0)
+        break
+      case 'synthSetTrackSolo':
+        module._openaxe_synth_set_track_solo(synth, message.track | 0, message.solo ? 1 : 0)
+        break
+      case 'synthSetTrackVolume':
+        module._openaxe_synth_set_track_volume(synth, message.track | 0, message.volume)
+        break
+      case 'synthSetTrackPan':
+        module._openaxe_synth_set_track_pan(synth, message.track | 0, message.pan)
+        break
+      case 'synthSetTrackProgram':
+        module._openaxe_synth_set_track_program(synth, message.track | 0, message.program | 0)
+        break
+      case 'synthSetReverbMix':
+        module._openaxe_synth_set_reverb_mix(synth, message.mix)
+        break
+      case 'synthSetChorusMix':
+        module._openaxe_synth_set_chorus_mix(synth, message.mix)
+        break
+      case 'synthStatus':
+        break
+      default:
+        if (reply) reply.error = `unknown synth op "${message.op}"`
+        return
+    }
+    if (reply) {
+      const SYNTH_RATE = 48000
+      const hasSong = module._openaxe_synth_has_song(synth) === 1
+      reply.ok = true
+      reply.player = {
+        position: Math.round(module._openaxe_synth_position(synth) * SYNTH_RATE),
+        length: Math.round(module._openaxe_synth_duration(synth) * SYNTH_RATE),
+        sampleRate: hasSong ? SYNTH_RATE : 0,
+        playing: module._openaxe_synth_is_playing(synth) === 1,
+        meter: module._openaxe_synth_get_meter(synth),
+        counting: module._openaxe_synth_is_counting(synth) === 1,
+      }
+    }
+  }
+
+  /**
    * Copy already-UTF-8-encoded .nam JSON into WASM memory, NUL-terminate it, and
    * hand it to the core. The main thread does the encoding (see RigWorkletNode):
    * AudioWorkletGlobalScope has no TextEncoder, and this keeps that pass off the
@@ -910,13 +1243,47 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
     const input = inputs[0] ?? []
     module.HEAPF32.set(input[0] ?? this.silence, this.inL >> 2)
     module.HEAPF32.set(input[1] ?? input[0] ?? this.silence, this.inR >> 2)
-    module._openaxe_process(this.graph, this.inPtrs, 2, this.outPtrs, 2, FRAMES)
+    // Hardware relays (issue #566): input/output 1 are the interface's raw
+    // channels. Disconnected, input 1 arrives with no channels and the core
+    // sees none; output 1 is overwritten every quantum either way.
+    const hwInput = inputs[1] ?? []
+    const hwOutput = outputs[1] ?? []
+    if (this.hasProcessIo) {
+      const hwInCh = Math.min(hwInput.length, HW_CHANNELS)
+      for (let c = 0; c < hwInCh; c++) module.HEAPF32.set(hwInput[c], this.hwIn[c] >> 2)
+      const hwOutCh = Math.min(hwOutput.length, HW_CHANNELS)
+      module._openaxe_process_io(
+        this.graph,
+        this.inPtrs,
+        2,
+        this.outPtrs,
+        2,
+        this.hwInPtrs,
+        hwInCh,
+        this.hwOutPtrs,
+        hwOutCh,
+        FRAMES,
+      )
+      for (let c = 0; c < hwOutCh; c++) {
+        hwOutput[c].set(module.HEAPF32.subarray(this.hwOut[c] >> 2, (this.hwOut[c] >> 2) + FRAMES))
+      }
+    } else {
+      module._openaxe_process(this.graph, this.inPtrs, 2, this.outPtrs, 2, FRAMES)
+    }
     if (this.player) {
       try {
         module._openaxe_player_render(this.player, this.outPtrs, 2, FRAMES)
       } catch (error) {
         console.error('[rig] backing-track player render failed:', error)
         this.player = null
+      }
+    }
+    if (this.synth) {
+      try {
+        module._openaxe_synth_render(this.synth, this.outPtrs, 2, FRAMES)
+      } catch (error) {
+        console.error('[rig] midi synth render failed:', error)
+        this.synth = null
       }
     }
 

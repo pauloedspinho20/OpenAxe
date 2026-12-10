@@ -53,23 +53,41 @@ export function buildLeadSheet(score: model.Score, prefer = 0): ChartSection[] {
       sections.push(current)
     }
     const chords: ChartChord[] = []
-    const staff = ct?.staves[0]
-    const bar = staff?.bars[i]
     const length = Math.max(1, mb.calculateDuration())
-    for (const beat of bar?.voices[0]?.beats ?? []) {
-      if (!beat.chordId) continue
-      const name = staff!.getChord(beat.chordId)?.name
-      if (name) chords.push({ name, at: Math.min(1, beat.playbackStart / length) })
+    // Chords and lyrics can sit on any staff (grand staff), voice or lyric line.
+    const seen = new Set<string>()
+    for (const staff of ct?.staves ?? []) {
+      for (const voice of staff.bars[i]?.voices ?? []) {
+        for (const beat of voice.beats) {
+          if (!beat.chordId) continue
+          const name = staff.getChord(beat.chordId)?.name
+          if (!name) continue
+          const at = Math.min(1, beat.playbackStart / length)
+          const key = `${name}@${at}`
+          if (seen.has(key)) continue
+          seen.add(key)
+          chords.push({ name, at })
+        }
+      }
     }
-    const words: string[] = []
-    for (const beat of lt?.staves[0]?.bars[i]?.voices[0]?.beats ?? []) {
-      const syl = beat.lyrics?.[0]
-      if (syl) words.push(syl)
+    chords.sort((a, b) => a.at - b.at)
+    const lines: string[][] = []
+    for (const staff of lt?.staves ?? []) {
+      for (const voice of staff.bars[i]?.voices ?? []) {
+        for (const beat of voice.beats) {
+          beat.lyrics?.forEach((syl, line) => {
+            if (syl) (lines[line] ??= []).push(syl)
+          })
+        }
+      }
     }
     current!.bars.push({
       index: i,
       chords,
-      lyrics: joinSyllables(words),
+      lyrics: lines
+        .map((words) => joinSyllables(words ?? []))
+        .filter(Boolean)
+        .join(' / '),
       repeatStart: mb.isRepeatStart,
       repeatEnd: mb.repeatCount > 1 ? mb.repeatCount : 0,
     })

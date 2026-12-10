@@ -18,6 +18,7 @@
 // that into the OPENAXE_BLOCK_* macros guarding every call site below, and
 // generated/block_sources.cmake decides what reaches the compiler at all.
 #include "openaxe/generated/enabled_blocks.h"
+#include "openaxe/dsp/capture_align.h"
 #if OPENAXE_BLOCK_CHORUS_COMPILED
 #include "openaxe/dsp/chorus.h"
 #endif
@@ -318,26 +319,11 @@ int PortCountFor(graph::BlockKind kind) {
   return kind == graph::BlockKind::kMixer ? graph::kMixerInputCount : 1;
 }
 
-// Send/Return pairs (issue #274). A Send N relays its single input straight
-// through into the implicit link; a Return N relays that link's signal out to
-// cables. Neither has DSP, params or bypass - both are std::monostate
-// passthrough blocks whose only quirk is that the routing layer links the pair.
-bool IsSendKind(graph::BlockKind kind) {
-  return kind == graph::BlockKind::kSend1 || kind == graph::BlockKind::kSend2;
-}
-bool IsReturnKind(graph::BlockKind kind) {
-  return kind == graph::BlockKind::kReturn1 || kind == graph::BlockKind::kReturn2;
-}
-// The other half of a send/return pair, or nullopt for any other kind.
-std::optional<graph::BlockKind> SendReturnPairOf(graph::BlockKind kind) {
-  switch (kind) {
-    case graph::BlockKind::kSend1: return graph::BlockKind::kReturn1;
-    case graph::BlockKind::kReturn1: return graph::BlockKind::kSend1;
-    case graph::BlockKind::kSend2: return graph::BlockKind::kReturn2;
-    case graph::BlockKind::kReturn2: return graph::BlockKind::kSend2;
-    default: return std::nullopt;
-  }
-}
+// Send/Return relays (issue #274, #566). A Send relays its single input
+// straight through into the implicit link; a Return relays that link's signal
+// out to cables. Neither has DSP, params or bypass - both are std::monostate
+// passthrough blocks whose only quirk is that the routing layer links them by
+// BlockState::relay_link. graph::IsSendKind / IsReturnKind come from block.h.
 
 // The closed set of DSP objects a block can hold. std::monostate is a block
 // with no DSP at all (cab/mixer, or an amp with no model loaded yet),
@@ -629,6 +615,20 @@ struct AudioEngine::BlockState {
   std::string model_path;              // amp family: source path, empty for JSON loads
   std::string ir_name;                 // cab
   std::string ir_path;                 // cab
+
+  // Send/Return relays (issue #566): a Send's bus number, or the bus a Return
+  // reads (0 = unlinked). Written on the control thread under the Tier-2
+  // protocol (always followed by RecomputeRouting); atomic only so
+  // GetRelayLink may read it from any thread. Process() never reads it.
+  std::atomic<int> relay_link{0};
+  // Hardware I/O of a relay (#566): a RelayHardware code, 0 = none. Written
+  // under the Tier-2 protocol; Process() reads it (relaxed) every buffer.
+  std::atomic<int> relay_hw{0};
+  std::atomic<bool> relay_muted{false};
+  // Delay compensation (#566), ms; see SetRelayCompensation.
+  std::atomic<float> relay_comp_ms{0.0f};
+  // Output latency in samples, as of the last RecomputeRouting.
+  std::atomic<int> latency{0};
 
   // input_l/input_r[port][frame]; most kinds use only port 0. kMixer uses
   // kMixerInputCount independent ports, summed together into port 0 right
@@ -950,17 +950,20 @@ void AudioEngine::RecomputeRouting() {
                                     ParseGraphId(edge->to.block_id), edge->to.port});
   }
 
-  // Synthesize the implicit Send -> Return links (issue #274): every Send N
-  // block routes into every Return N block, with no cable between them. The
-  // pair is column-order-exempt, so the execution order must be a topological
-  // sort (RebuildExecOrder), not a plain column sort. An unpaired block simply
-  // goes nowhere - a Send with no Return drops its signal at the Send, a
-  // Return with no Send stays silent, exactly like an unplugged bus.
+  // Synthesize the implicit Send -> Return links (issue #274, #566): every
+  // Send routes into every Return whose relay_link names its bus, with no
+  // cable between them. The link is column-order-exempt, so the execution
+  // order must be a topological sort (RebuildExecOrder), not a plain column
+  // sort. An unlinked block simply goes nowhere - a Send no Return reads drops
+  // its signal at the Send, an unlinked Return stays silent, exactly like an
+  // unplugged bus.
   for (const auto& [send_id, send] : block_states_) {
     if (!IsSendKind(send->kind)) continue;
-    const auto pair = SendReturnPairOf(send->kind);
     for (const auto& [ret_id, ret] : block_states_) {
-      if (ret->kind == pair) routing_.push_back(RoutingEdge{send_id, 0, ret_id, 0, true});
+      if (IsReturnKind(ret->kind) && ret->relay_link.load(std::memory_order_relaxed) ==
+                                           send->relay_link.load(std::memory_order_relaxed)) {
+        routing_.push_back(RoutingEdge{send_id, 0, ret_id, 0, true});
+      }
     }
   }
 
@@ -979,6 +982,40 @@ void AudioEngine::RecomputeRouting() {
   for (const RoutingEdge& edge : routing_) {
     const auto it = index_of.find(edge.to);
     if (it != index_of.end()) incoming_[it->second].push_back(edge);
+  }
+  ComputeLatencyCompensation();
+}
+
+void AudioEngine::ComputeLatencyCompensation() {
+  edge_lines_.clear();
+  const auto latency_of = [&](BlockId id) {
+    if (id == kInRailId) return 0;
+    const BlockState* source = FindBlock(id);
+    return source ? source->latency.load(std::memory_order_relaxed) : 0;
+  };
+  // exec_order_ is topological, so every source's latency is final before
+  // its destinations read it.
+  for (size_t bi = 0; bi < exec_order_.size(); ++bi) {
+    BlockState& state = *block_states_.at(exec_order_[bi]);
+    int slowest = 0;
+    for (const RoutingEdge& edge : incoming_[bi]) slowest = std::max(slowest, latency_of(edge.from));
+    for (RoutingEdge& edge : incoming_[bi]) {
+      edge.delay = slowest - latency_of(edge.from);
+      edge.line = -1;
+      if (edge.delay > 0) {
+        edge.line = static_cast<int>(edge_lines_.size());
+        EdgeDelayLine line;
+        line.l.assign(static_cast<size_t>(edge.delay) + 1, 0.0f);
+        line.r.assign(static_cast<size_t>(edge.delay) + 1, 0.0f);
+        edge_lines_.push_back(std::move(line));
+      }
+    }
+    int own = 0;
+    if (graph::IsReturnKind(state.kind) && state.relay_hw.load(std::memory_order_relaxed) != 0) {
+      own = static_cast<int>(std::lround(
+          state.relay_comp_ms.load(std::memory_order_relaxed) * sample_rate_ / 1000.0));
+    }
+    state.latency.store(slowest + own, std::memory_order_relaxed);
   }
 }
 
@@ -1092,6 +1129,16 @@ BlockId AudioEngine::AddBlock(graph::BlockKind kind, int row, int col) {
 
   auto state = std::make_unique<BlockState>();
   state->kind = kind;
+  // A new Send takes the next bus number (one past the highest in use), so
+  // Sends are uniquely numbered by construction. A new Return starts unlinked;
+  // the front end picks its source (issue #566).
+  if (graph::IsSendKind(kind)) {
+    int highest = 0;
+    for (const auto& [other_id, other] : block_states_) {
+      if (graph::IsSendKind(other->kind)) highest = std::max(highest, other->relay_link.load(std::memory_order_relaxed));
+    }
+    state->relay_link.store(highest + 1, std::memory_order_relaxed);
+  }
   if (IsAmpFamily(kind)) {
     state->dsp.emplace<dsp::NamAmp>();
     state->param_count.store(kAmpParamCount, std::memory_order_relaxed);
@@ -1285,11 +1332,185 @@ void AudioEngine::RemoveBlock(BlockId id) {
       slot.block = -1;
     }
   }
+  // Removing a Send unlinks every Return that read its bus, so a later Send
+  // that reuses the number never silently re-attaches an old Return (#566).
+  if (const BlockState* removed = FindBlock(id); removed && graph::IsSendKind(removed->kind)) {
+    for (auto& [other_id, other] : block_states_) {
+      if (graph::IsReturnKind(other->kind) && other->relay_link.load(std::memory_order_relaxed) ==
+                                                 removed->relay_link.load(std::memory_order_relaxed)) {
+        other->relay_link.store(0, std::memory_order_relaxed);
+      }
+    }
+  }
   {
     std::unique_lock lock(block_states_mutex_);
     block_states_.erase(id);
   }
   RecomputeRouting();
+}
+
+bool AudioEngine::SetRelayLink(BlockId id, int link) {
+  BlockState* state = FindBlock(id);
+  if (!state) return false;
+  if (graph::IsSendKind(state->kind)) {
+    if (link <= 0) return false;
+    const int previous = state->relay_link.load(std::memory_order_relaxed);
+    if (link == previous) return true;
+    // Taking a bus another Send owns swaps the two: Sends stay unique, and a
+    // front end that adds every block before applying their links (each new
+    // Send auto-numbered max+1) still lands on its own numbering.
+    for (const auto& [other_id, other] : block_states_) {
+      if (other_id != id && graph::IsSendKind(other->kind) &&
+          other->relay_link.load(std::memory_order_relaxed) == link) {
+        other->relay_link.store(previous, std::memory_order_relaxed);
+      }
+    }
+  } else if (graph::IsReturnKind(state->kind)) {
+    if (link < 0) return false;
+    if (link == state->relay_link.load(std::memory_order_relaxed)) return true;
+    // A Return reads a bus or the hardware, never both.
+    if (link > 0) state->relay_hw.store(0, std::memory_order_relaxed);
+  } else {
+    return false;
+  }
+  state->relay_link.store(link, std::memory_order_relaxed);
+  RecomputeRouting();
+  return true;
+}
+
+bool AudioEngine::SetRelayCompensation(BlockId id, float ms) {
+  BlockState* state = FindBlock(id);
+  if (!state || !graph::IsReturnKind(state->kind) || !(ms >= 0.0f)) return false;
+  state->relay_comp_ms.store(std::min(ms, kMaxRelayCompensationMs), std::memory_order_relaxed);
+  RecomputeRouting();
+  return true;
+}
+
+float AudioEngine::GetRelayCompensation(BlockId id) const {
+  const BlockState* state = FindBlockThreadSafe(id);
+  if (!state || !graph::IsReturnKind(state->kind)) return 0.0f;
+  return state->relay_comp_ms.load(std::memory_order_relaxed);
+}
+
+int AudioEngine::BlockLatencySamples(BlockId id) const {
+  const BlockState* state = FindBlockThreadSafe(id);
+  return state ? state->latency.load(std::memory_order_relaxed) : 0;
+}
+
+bool AudioEngine::SetRelayMuted(BlockId id, bool muted) {
+  BlockState* state = FindBlockThreadSafe(id);
+  if (!state || !graph::IsRelayKind(state->kind)) return false;
+  state->relay_muted.store(muted, std::memory_order_relaxed);
+  return true;
+}
+
+bool AudioEngine::GetRelayMuted(BlockId id) const {
+  const BlockState* state = FindBlockThreadSafe(id);
+  return state && graph::IsRelayKind(state->kind) &&
+         state->relay_muted.load(std::memory_order_relaxed);
+}
+
+// ── Hardware latency ping (issue #566) ──────────────────────────────────
+
+namespace {
+constexpr double kPingProbeSeconds = 0.7;     // GenerateProbeTone: 50 ms lead, 200 ms tail
+constexpr double kPingMaxLatencySeconds = 0.5;  // longest round trip searched
+constexpr float kPingProbeGain = 0.25f;       // about -12 dBFS into the gear
+constexpr float kPingMinCorrelation = 0.3f;
+}  // namespace
+
+bool AudioEngine::StartRelayPing(int out_code, int in_code) {
+  int out_l = 0;
+  int out_r = 0;
+  int in_l = 0;
+  int in_r = 0;
+  if (!DecodeRelayHardware(out_code, out_l, out_r) || !DecodeRelayHardware(in_code, in_l, in_r)) {
+    return false;
+  }
+  if (sample_rate_ <= 0.0 || max_block_size_ <= 0) return false;
+  ping_probe_ = dsp::GenerateProbeTone(sample_rate_, kPingProbeSeconds);
+  for (float& sample : ping_probe_) sample *= kPingProbeGain;
+  ping_recorded_.assign(ping_probe_.size() +
+                            static_cast<size_t>(kPingMaxLatencySeconds * sample_rate_),
+                        0.0f);
+  ping_out_l_ = out_l;
+  ping_out_r_ = out_r;
+  ping_in_ = in_l;  // a pair is measured on its first channel
+  ping_pos_ = 0;
+  ping_result_ = RelayPingResult{};
+  ping_result_.state = RelayPingResult::State::kRunning;
+  ping_state_.store(kPingRunning, std::memory_order_release);
+  return true;
+}
+
+void AudioEngine::RunRelayPing(const HardwareIo& hardware, int hw_in_channels,
+                               int hw_out_channels, int num_frames) {
+  const int total = static_cast<int>(ping_recorded_.size());
+  const int probe_len = static_cast<int>(ping_probe_.size());
+  const int n = std::min(num_frames, total - ping_pos_);
+  float* out_l = ping_out_l_ < hw_out_channels ? hardware.out[ping_out_l_] : nullptr;
+  float* out_r = ping_out_r_ < hw_out_channels ? hardware.out[ping_out_r_] : nullptr;
+  const float* in = ping_in_ < hw_in_channels ? hardware.in[ping_in_] : nullptr;
+  for (int i = 0; i < n; ++i) {
+    const int t = ping_pos_ + i;
+    const float probe = t < probe_len ? ping_probe_[static_cast<size_t>(t)] : 0.0f;
+    if (out_l) out_l[i] = probe;
+    if (out_r && out_r != out_l) out_r[i] = probe;
+    ping_recorded_[static_cast<size_t>(t)] = in ? in[i] : 0.0f;
+  }
+  ping_pos_ += n;
+  if (ping_pos_ >= total) ping_state_.store(kPingRecorded, std::memory_order_release);
+}
+
+RelayPingResult AudioEngine::PollRelayPing() {
+  int expected = kPingRecorded;
+  if (ping_state_.compare_exchange_strong(expected, kPingAnalysed, std::memory_order_acq_rel)) {
+    const dsp::CaptureAnalysis analysis = dsp::AnalyzeCapturePair(
+        ping_probe_.data(), static_cast<int32_t>(ping_probe_.size()), ping_recorded_.data(),
+        static_cast<int32_t>(ping_recorded_.size()), sample_rate_,
+        static_cast<int32_t>(kPingMaxLatencySeconds * sample_rate_));
+    RelayPingResult result;
+    result.correlation = analysis.peak_correlation;
+    if (analysis.valid && analysis.peak_correlation >= kPingMinCorrelation &&
+        analysis.delay_samples >= 0) {
+      result.state = RelayPingResult::State::kMeasured;
+      result.latency_samples = analysis.delay_samples;
+      result.latency_ms = 1000.0 * analysis.delay_samples / sample_rate_;
+    } else {
+      result.state = RelayPingResult::State::kFailed;
+    }
+    ping_result_ = result;
+  }
+  return ping_result_;
+}
+
+bool AudioEngine::SetRelayHardware(BlockId id, int code) {
+  BlockState* state = FindBlock(id);
+  if (!state || !graph::IsRelayKind(state->kind)) return false;
+  int left = 0;
+  int right = 0;
+  if (code != 0 && !DecodeRelayHardware(code, left, right)) return false;
+  state->relay_hw.store(code, std::memory_order_relaxed);
+  if (code != 0 && graph::IsReturnKind(state->kind) &&
+      state->relay_link.load(std::memory_order_relaxed) != 0) {
+    state->relay_link.store(0, std::memory_order_relaxed);
+  }
+  // Rebuild routing: a Return's link may have dropped, and its compensation
+  // latency only counts while it reads the interface.
+  RecomputeRouting();
+  return true;
+}
+
+int AudioEngine::GetRelayHardware(BlockId id) const {
+  const BlockState* state = FindBlockThreadSafe(id);
+  if (!state || !graph::IsRelayKind(state->kind)) return 0;
+  return state->relay_hw.load(std::memory_order_relaxed);
+}
+
+int AudioEngine::GetRelayLink(BlockId id) const {
+  const BlockState* state = FindBlockThreadSafe(id);
+  if (!state || !graph::IsRelayKind(state->kind)) return 0;
+  return state->relay_link.load(std::memory_order_relaxed);
 }
 
 // Move a block on the grid. Column changes are what make this more than
@@ -1612,7 +1833,7 @@ void AudioEngine::RunDsp(BlockState& state, int start, int num_frames) {
 // buffer was sized for that maximum, and a host handing us a larger block must
 // not become an out-of-bounds write.
 void AudioEngine::Process(const float* const* input, int input_channels, float* const* output,
-                           int output_channels, int num_frames) {
+                           int output_channels, int num_frames, const HardwareIo& hardware) {
   const auto start = std::chrono::steady_clock::now();
   if (num_frames > max_block_size_) num_frames = max_block_size_;  // defensive clamp, no OOB writes
   if (num_frames < 0) num_frames = 0;
@@ -1628,6 +1849,16 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
     ext_in_l_[static_cast<size_t>(i)] = l;
     ext_in_r_[static_cast<size_t>(i)] = r;
   }
+
+  // Hardware Sends sum into hardware.out below, so start it silent.
+  const int hw_in_channels = hardware.in ? std::min(hardware.in_channels, kMaxHardwareChannels) : 0;
+  const int hw_out_channels =
+      hardware.out ? std::min(hardware.out_channels, kMaxHardwareChannels) : 0;
+  for (int c = 0; c < hw_out_channels; ++c) {
+    if (hardware.out[c]) std::fill_n(hardware.out[c], num_frames, 0.0f);
+  }
+  // A latency ping owns the interface while it runs (see StartRelayPing).
+  const bool pinging = ping_state_.load(std::memory_order_acquire) == kPingRunning;
 
   for (size_t bi = 0; bi < exec_order_.size(); ++bi) {
     const BlockId id = exec_order_[bi];
@@ -1655,9 +1886,42 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
         src_r = source->output_r.data();
       }
       const int port = std::clamp(edge.to_port, 0, ports - 1);
-      for (int i = 0; i < num_frames; ++i) {
-        state.input_l[static_cast<size_t>(port)][static_cast<size_t>(i)] += src_l[i];
-        state.input_r[static_cast<size_t>(port)][static_cast<size_t>(i)] += src_r[i];
+      if (edge.line >= 0) {
+        // Delay compensation (#566): hold this path back to meet the
+        // block's slowest input (a hardware Return's round trip).
+        EdgeDelayLine& line = edge_lines_[static_cast<size_t>(edge.line)];
+        const size_t cap = line.l.size();
+        const size_t delay = static_cast<size_t>(edge.delay);
+        for (int i = 0; i < num_frames; ++i) {
+          line.l[line.pos] = src_l[i];
+          line.r[line.pos] = src_r[i];
+          const size_t read = (line.pos + cap - delay) % cap;
+          state.input_l[static_cast<size_t>(port)][static_cast<size_t>(i)] += line.l[read];
+          state.input_r[static_cast<size_t>(port)][static_cast<size_t>(i)] += line.r[read];
+          line.pos = line.pos + 1 == cap ? 0 : line.pos + 1;
+        }
+      } else {
+        for (int i = 0; i < num_frames; ++i) {
+          state.input_l[static_cast<size_t>(port)][static_cast<size_t>(i)] += src_l[i];
+          state.input_r[static_cast<size_t>(port)][static_cast<size_t>(i)] += src_r[i];
+        }
+      }
+    }
+
+    // A Return reading the interface (#566): the hardware input arrives at
+    // its (otherwise cable-less) input jack. It is not linked to any Send in
+    // the graph - whatever the interface delivers this buffer is what the
+    // outboard gear sent back from earlier buffers.
+    if (hw_in_channels > 0 && !pinging && graph::IsReturnKind(state.kind)) {
+      int left = 0;
+      int right = 0;
+      if (DecodeRelayHardware(state.relay_hw.load(std::memory_order_relaxed), left, right)) {
+        const float* src_l = left < hw_in_channels ? hardware.in[left] : nullptr;
+        const float* src_r = right < hw_in_channels ? hardware.in[right] : nullptr;
+        for (int i = 0; i < num_frames; ++i) {
+          state.input_l[0][static_cast<size_t>(i)] += src_l ? src_l[i] : 0.0f;
+          state.input_r[0][static_cast<size_t>(i)] += src_r ? src_r[i] : 0.0f;
+        }
       }
     }
 
@@ -1836,6 +2100,12 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
         state.output_r[static_cast<size_t>(i)] *= out_trim;
       }
     }
+    // A muted relay (#566) outputs silence; its IN meter, measured above,
+    // still shows what arrives.
+    if (graph::IsRelayKind(state.kind) && state.relay_muted.load(std::memory_order_relaxed)) {
+      std::fill_n(state.output_l.begin(), num_frames, 0.0f);
+      std::fill_n(state.output_r.begin(), num_frames, 0.0f);
+    }
 
     float peak = 0.0f;
     for (int i = 0; i < num_frames; ++i) {
@@ -1843,6 +2113,27 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
                         std::fabs(state.output_r[static_cast<size_t>(i)])});
     }
     state.meter.store(peak, std::memory_order_relaxed);
+
+    // A Send driving the interface (#566): a mono channel gets the stereo
+    // pair averaged down; a pair gets L/R. Several Sends on one channel sum.
+    if (hw_out_channels > 0 && !pinging && graph::IsSendKind(state.kind)) {
+      int left = 0;
+      int right = 0;
+      if (DecodeRelayHardware(state.relay_hw.load(std::memory_order_relaxed), left, right)) {
+        float* dst_l = left < hw_out_channels ? hardware.out[left] : nullptr;
+        float* dst_r = right < hw_out_channels ? hardware.out[right] : nullptr;
+        for (int i = 0; i < num_frames; ++i) {
+          const float l = state.output_l[static_cast<size_t>(i)];
+          const float r = state.output_r[static_cast<size_t>(i)];
+          if (left == right) {
+            if (dst_l) dst_l[i] += 0.5f * (l + r);
+          } else {
+            if (dst_l) dst_l[i] += l;
+            if (dst_r) dst_r[i] += r;
+          }
+        }
+      }
+    }
     if (tap) {
       for (int i = 0; i < num_frames; ++i) {
         state.tap_out[(tap_start + static_cast<uint32_t>(i)) & (kBlockTapSize - 1)] =
@@ -1851,6 +2142,8 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
       state.tap_pos.store(tap_start + static_cast<uint32_t>(num_frames), std::memory_order_release);
     }
   }
+
+  if (pinging) RunRelayPing(hardware, hw_in_channels, hw_out_channels, num_frames);
 
   const float* final_l = nullptr;
   const float* final_r = nullptr;

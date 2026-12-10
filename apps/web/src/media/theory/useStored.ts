@@ -23,8 +23,17 @@ export function readAll(): Record<string, unknown> {
 }
 
 function writeOne(name: string, value: unknown): void {
+  writeStored({ [name]: value })
+}
+
+/**
+ * Several settings at once. A mode that hands off to another one (Scales →
+ * Chords with a chord picked) writes the target's settings first, then
+ * switches: the new mode reads them when it mounts.
+ */
+export function writeStored(patch: Record<string, unknown>): void {
   try {
-    localStorage.setItem(THEORY_STORAGE_KEY, JSON.stringify({ ...readAll(), [name]: value }))
+    localStorage.setItem(THEORY_STORAGE_KEY, JSON.stringify({ ...readAll(), ...patch }))
   } catch {
     // Private mode / quota: the setting just doesn't persist.
   }

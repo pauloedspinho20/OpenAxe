@@ -8,6 +8,7 @@ import { useGraphStore } from '@/state/graphStore'
 import { clearStartMuted, isStartMuted } from '@/state/startMuted'
 import { getOpenAxe, getShellKind, shellOwnsAudioDevice } from '@/native/openaxe'
 import { useUpdateCheck } from '@/hooks/useUpdateCheck'
+import { useSettingsStore } from '@/state/settingsStore'
 
 vi.mock('@/native/openaxe', () => ({
   getOpenAxe: vi.fn(() => null),
@@ -48,7 +49,9 @@ describe('PowerGate', () => {
       outputDeviceId: '',
       inputDevices: [],
       outputDevices: [],
+      micFeedbackAckedPairs: [],
     })
+    useSettingsStore.setState({ powerOnMuted: false })
   })
 
   afterEach(() => {
@@ -77,6 +80,45 @@ describe('PowerGate', () => {
     expect(isStartMuted()).toBe(true)
     expect(onPowerOn).toHaveBeenCalledTimes(1)
     clearStartMuted()
+  })
+
+  describe('built-in mic + speakers (issue #422)', () => {
+    const builtIn = () =>
+      useIOStore.setState({
+        inputDevices: [{ deviceId: 'mic', label: 'MacBook Pro Microphone', groupId: 'g' }],
+        outputDevices: [{ deviceId: 'spk', label: 'MacBook Pro Speakers', groupId: 'g' }],
+      })
+
+    it('warns, and POWER ON unmutes the pair for the session', () => {
+      builtIn()
+      const onPowerOn = vi.fn()
+      render(<PowerGate {...baseProps} onPowerOn={onPowerOn} />)
+      expect(screen.getByText(/built-in mic will pick up the speakers/)).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Unmute anyway' })).toBeNull()
+
+      fireEvent.click(screen.getByRole('button', { name: 'POWER ON' }))
+      expect(onPowerOn).toHaveBeenCalledWith()
+      expect(useIOStore.getState().micFeedbackAckedPairs).toHaveLength(1)
+    })
+
+    it('Start muted hands the mute to the output rail', () => {
+      builtIn()
+      useGraphStore.getState().setMasterMuted(false)
+      render(<PowerGate {...baseProps} />)
+      fireEvent.click(screen.getByRole('button', { name: 'Start muted' }))
+      // One mute, lifted by the output MUTE button - no hidden mic hold left.
+      expect(useGraphStore.getState().masterMuted).toBe(true)
+      expect(useIOStore.getState().micFeedbackAckedPairs).toHaveLength(1)
+      clearStartMuted()
+      useGraphStore.getState().setMasterMuted(false)
+    })
+
+    it('stays quiet and acknowledges nothing for other devices', () => {
+      render(<PowerGate {...baseProps} />)
+      expect(screen.queryByText(/built-in mic will pick up/)).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: 'POWER ON' }))
+      expect(useIOStore.getState().micFeedbackAckedPairs).toEqual([])
+    })
   })
 
   it('shows the error text when in the error state', () => {
@@ -213,5 +255,31 @@ describe('PowerGate', () => {
     render(<PowerGate {...baseProps} />)
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss update notification' }))
     expect(dismiss).toHaveBeenCalled()
+  })
+
+  describe('with Power on muted set (Settings → General)', () => {
+    beforeEach(() => useSettingsStore.setState({ powerOnMuted: true }))
+
+    it('POWER ON starts muted', () => {
+      const onPowerOn = vi.fn()
+      useGraphStore.getState().setMasterMuted(false)
+      render(<PowerGate {...baseProps} onPowerOn={onPowerOn} />)
+      fireEvent.click(screen.getByRole('button', { name: 'POWER ON' }))
+      expect(useGraphStore.getState().masterMuted).toBe(true)
+      expect(isStartMuted()).toBe(true)
+      expect(onPowerOn).toHaveBeenCalledTimes(1)
+      clearStartMuted()
+    })
+
+    it('offers Start live in place of Start muted', () => {
+      const onPowerOn = vi.fn()
+      useGraphStore.getState().setMasterMuted(false)
+      render(<PowerGate {...baseProps} onPowerOn={onPowerOn} />)
+      expect(screen.queryByRole('button', { name: 'Start muted' })).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: 'Start live' }))
+      expect(useGraphStore.getState().masterMuted).toBe(false)
+      expect(isStartMuted()).toBe(false)
+      expect(onPowerOn).toHaveBeenCalledTimes(1)
+    })
   })
 })

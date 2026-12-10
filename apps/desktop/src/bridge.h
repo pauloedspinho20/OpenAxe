@@ -118,6 +118,12 @@ class StudioBridge {
   std::string HandleUnloadModel(const std::string& req);
   std::string HandleSetReverbAlgorithm(const std::string& req);
   std::string HandleSetDelayModel(const std::string& req);
+  std::string HandleSetRelayLink(const std::string& req);
+  std::string HandleSetRelayHardware(const std::string& req);
+  std::string HandleSetRelayMuted(const std::string& req);
+  std::string HandleSetRelayCompensation(const std::string& req);
+  std::string HandleRelayPingStart(const std::string& req);
+  std::string HandleRelayPingPoll(const std::string& req);
   std::string HandleMeters(const std::string& req);
   std::string HandleCpuLoad(const std::string& req);
   std::string HandleGetTap(const std::string& req);

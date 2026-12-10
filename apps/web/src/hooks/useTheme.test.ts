@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
-import { useTheme } from './useTheme'
+import { reloadThemeForTest, useTheme } from './useTheme'
 
 describe('hooks/useTheme', () => {
   beforeEach(() => {
     localStorage.clear()
     delete document.documentElement.dataset.theme
     document.querySelector('meta[name="theme-color"]')?.remove()
+    reloadThemeForTest()
   })
 
   it('defaults to the dark theme', () => {
@@ -17,6 +18,7 @@ describe('hooks/useTheme', () => {
 
   it('restores a stored light theme', () => {
     localStorage.setItem('openaxe:theme', 'light')
+    reloadThemeForTest()
     const { result } = renderHook(() => useTheme())
     expect(result.current.theme).toBe('light')
   })
@@ -47,5 +49,13 @@ describe('hooks/useTheme', () => {
     expect(document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.content).toBe(
       '#101010',
     )
+  })
+
+  it('is one theme for every component that uses it', () => {
+    const header = renderHook(() => useTheme())
+    const settings = renderHook(() => useTheme())
+    act(() => settings.result.current.setTheme('light'))
+    expect(header.result.current.theme).toBe('light')
+    expect(document.documentElement.dataset.theme).toBe('light')
   })
 })

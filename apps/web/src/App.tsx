@@ -39,6 +39,7 @@ import { useAudioIO } from './hooks/useAudioIO'
 import { useMidiEngine } from './hooks/useMidiEngine'
 import { useSceneEngine } from './hooks/useSceneEngine'
 import { useSceneHotkeys } from './hooks/useSceneHotkeys'
+import { useUnsavedChangesUnloadGuard } from './hooks/useUnsavedChangesUnloadGuard'
 import { useUndoRedoHotkeys } from './hooks/useUndoRedoHotkeys'
 import { useRegisterViewHistory } from './hooks/useRegisterViewHistory'
 import { useTheme } from './hooks/useTheme'
@@ -229,6 +230,7 @@ function App() {
   )
   useSceneHotkeys(activeView === 'rig' && !isTourRunning)
   useUndoRedoHotkeys(!isTourRunning)
+  useUnsavedChangesUnloadGuard(engine.rig)
   useMidiEngine()
 
   useEffect(() => {
@@ -457,7 +459,7 @@ function App() {
                 label="Settings"
                 icon={<SettingsIcon size={18} />}
                 iconOnly
-                onClick={openSettings}
+                onClick={() => openSettings()}
                 title="Open app settings"
               />
               <HardwareButton
@@ -662,7 +664,7 @@ function App() {
             context={engine.context}
             midiConnected={midiConnected}
             midiStatusTitle={midiStatusTitle}
-            onOpenSettings={openSettings}
+            onOpenSettings={() => openSettings()}
             onOpenMidi={openMidiManager}
             onOpenHelp={() => setMobileHelpOpen(true)}
             onOpenAbout={() => setAboutOpen(true)}

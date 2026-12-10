@@ -3,7 +3,7 @@
  * events (devicechange). Populates the ioStore with device lists and
  * auto-resets input selection to default if the chosen device disappears.
  */
-import { useCallback, useEffect, useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import { getOpenAxe, shellOwnsAudioDevice } from '../native/openaxe'
 import type { OpenAxeDevice } from '../native/openaxe'
 import { useIOStore } from '../state/ioStore'
@@ -21,6 +21,7 @@ function mapNativeDevice(device: OpenAxeDevice) {
     deviceId: String(device.id),
     label: device.name || 'Default',
     groupId: device.api,
+    isDefault: device.isDefault,
     inputChannels: device.inputChannels,
     outputChannels: device.outputChannels,
   }
@@ -53,34 +54,42 @@ async function enumerateNative(): Promise<boolean> {
   }
 }
 
+/**
+ * Re-read the device lists. Exported so the web engine can call it right after
+ * mic permission is granted: browsers hide device names until then and don't
+ * always fire `devicechange` when they reveal them, and the built-in mic
+ * feedback guard (issue #422) needs the real names.
+ */
+export async function refreshAudioDevices(): Promise<void> {
+  // In the desktop shell the device list comes from RtAudio (window.openAxe),
+  // not the browser's MediaDevices.
+  if (await enumerateNative()) return
+  try {
+    const all = await navigator.mediaDevices.enumerateDevices()
+    const inputs = all.filter((d) => d.kind === 'audioinput').map(mapDevice)
+    const outputs = all.filter((d) => d.kind === 'audiooutput').map(mapDevice)
+    const io = useIOStore.getState()
+
+    // If the selected device disappeared, fall back to default.
+    const inputStillExists =
+      io.inputDeviceId === '' || inputs.some((d) => d.deviceId === io.inputDeviceId)
+    if (!inputStillExists) {
+      io.setInputDevice('')
+      io.setMicError('Selected input device disconnected — switched to default.')
+    }
+
+    io.setDeviceLists(inputs, outputs)
+  } catch (err) {
+    // enumerateDevices may fail in insecure contexts — that's fine, the
+    // input selector will just show "Default" with no label.
+    console.warn('[useAudioIO] enumerateDevices failed:', err)
+  }
+}
+
 export function useAudioIO() {
   const enumeratedRef = useRef(false)
 
-  const enumerate = useCallback(async () => {
-    // In the desktop shell the device list comes from RtAudio (window.openAxe),
-    // not the browser's MediaDevices.
-    if (await enumerateNative()) return
-    try {
-      const all = await navigator.mediaDevices.enumerateDevices()
-      const inputs = all.filter((d) => d.kind === 'audioinput').map(mapDevice)
-      const outputs = all.filter((d) => d.kind === 'audiooutput').map(mapDevice)
-      const io = useIOStore.getState()
-
-      // If the selected device disappeared, fall back to default.
-      const inputStillExists =
-        io.inputDeviceId === '' || inputs.some((d) => d.deviceId === io.inputDeviceId)
-      if (!inputStillExists) {
-        io.setInputDevice('')
-        io.setMicError('Selected input device disconnected — switched to default.')
-      }
-
-      io.setDeviceLists(inputs, outputs)
-    } catch (err) {
-      // enumerateDevices may fail in insecure contexts — that's fine, the
-      // input selector will just show "Default" with no label.
-      console.warn('[useAudioIO] enumerateDevices failed:', err)
-    }
-  }, [])
+  const enumerate = refreshAudioDevices
 
   useEffect(() => {
     // Populate the device list once on mount in every mode. In the desktop

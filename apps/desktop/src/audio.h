@@ -113,6 +113,8 @@ struct RtCallbackState {
   // Backing-track player (issue #205), owned by AudioIO. Rendered after the
   // graph into the same output buffers; null in unit tests that don't set it.
   OpenAxePlayer* player = nullptr;
+  // Built-in C++20 SoundFont2 tab synth, rendered right after player.
+  OpenAxeMidiSynth* synth = nullptr;
   std::atomic<bool> graph_ready{false};
   // Pause flag set by the control thread while it mutates the graph (topology
   // edits, NAM model loads, algorithm swaps). The audio callback, on observing
@@ -159,6 +161,11 @@ struct RtCallbackState {
   // Scratch buffers used when output channel routing remaps the stereo rig
   // onto higher channels or mono outputs without mutating driver buffers.
   std::array<std::vector<float>, 2> out_scratch;
+
+  // Hardware Send outputs (issue #566): openaxe_process_io overwrites one
+  // buffer per device output channel, which the callback then mixes into
+  // the device output on top of the rig's main pair.
+  std::array<std::vector<float>, kMaxIoChannels> hw_out_scratch;
 
   // Input TRIM (the web UI's ioStore.inputGain), 1 = unity. The web engine
   // applies this with a GainNode between the input source and the rig; the
@@ -296,6 +303,8 @@ class AudioIO {
   // Tier-2 calls (load_begin/unload) need the same suspend handshake as
   // graph mutations - see StudioBridge::HandlePlayer.
   OpenAxePlayer* Player() const { return state_.player; }
+  // Built-in C++20 SoundFont2 tab synth. Same lifecycle/suspend contract as Player().
+  OpenAxeMidiSynth* Synth() const { return state_.synth; }
 
   // Input TRIM applied to the incoming signal before the graph and before the
   // monitor tap (see RtCallbackState::input_gain). 1 = unity. Safe to call

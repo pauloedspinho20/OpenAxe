@@ -29,10 +29,8 @@
 #define OPENAXE_BLOCK_SPACE_COMPILED 1
 #define OPENAXE_BLOCK_CAB_COMPILED 1
 #define OPENAXE_BLOCK_MIXER_COMPILED 1
-#define OPENAXE_BLOCK_SEND_1_COMPILED 1
-#define OPENAXE_BLOCK_RETURN_1_COMPILED 1
-#define OPENAXE_BLOCK_SEND_2_COMPILED 1
-#define OPENAXE_BLOCK_RETURN_2_COMPILED 1
+#define OPENAXE_BLOCK_SEND_COMPILED 1
+#define OPENAXE_BLOCK_RETURN_COMPILED 1
 
 namespace openaxe::blocks {
 
@@ -62,10 +60,8 @@ inline constexpr bool IsCompiled(graph::BlockKind kind) {
     case graph::BlockKind::kSpace: return true;
     case graph::BlockKind::kCab: return true;
     case graph::BlockKind::kMixer: return true;
-    case graph::BlockKind::kSend1: return true;
-    case graph::BlockKind::kReturn1: return true;
-    case graph::BlockKind::kSend2: return true;
-    case graph::BlockKind::kReturn2: return true;
+    case graph::BlockKind::kSend: return true;
+    case graph::BlockKind::kReturn: return true;
   }
   return false;
 }
@@ -96,10 +92,8 @@ inline constexpr bool IsInPalette(graph::BlockKind kind) {
     case graph::BlockKind::kSpace: return true;
     case graph::BlockKind::kCab: return true;
     case graph::BlockKind::kMixer: return true;
-    case graph::BlockKind::kSend1: return true;
-    case graph::BlockKind::kReturn1: return true;
-    case graph::BlockKind::kSend2: return true;
-    case graph::BlockKind::kReturn2: return true;
+    case graph::BlockKind::kSend: return true;
+    case graph::BlockKind::kReturn: return true;
   }
   return false;
 }

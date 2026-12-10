@@ -281,7 +281,8 @@ p.sub{margin:2px 0 16px;color:#555}
 .cell h2{margin:0;font-size:15px}
 .cell .notes{font-weight:600;letter-spacing:.02em}
 .cell .detail{font-size:11px;color:#555}
-@media print{body{padding:0}@page{margin:12mm}}
+@media print{body{padding:0}.cell{break-inside:avoid;page-break-inside:avoid}h1,.sub{break-after:avoid}@page{margin:12mm}}
+*{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 `
 
 /** The whole sheet as a standalone HTML document. */

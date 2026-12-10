@@ -57,7 +57,7 @@ describe('BlockCard', () => {
   })
 
   it('renders no output jack for a send', () => {
-    const { container } = render(<BlockCard instance={inst({ kind: 'send-1' })} rig={null} />)
+    const { container } = render(<BlockCard instance={inst({ kind: 'send' })} rig={null} />)
     expect(container.querySelectorAll('[data-jack-side="out"]')).toHaveLength(0)
   })
 

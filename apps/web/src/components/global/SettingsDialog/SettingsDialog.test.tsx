@@ -1,17 +1,26 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, fireEvent, act } from '@testing-library/react'
+import { render, screen, fireEvent, act, waitFor } from '@testing-library/react'
 import { SettingsDialog } from './SettingsDialog'
 import { getShellKind, shellOwnsAudioDevice } from '../../../native/openaxe'
 import { useIOStore } from '../../../state/ioStore'
 import { useTone3000Auth } from '../../../tone3000/authStore'
+import { useSettingsStore } from '../../../state/settingsStore'
 import { downloadFactoryPack } from '../../../factory/factoryDownload'
 import { refreshBanks, setFactorySetupDone } from '../../../factory/factorySetup'
+import { clearAssetCache, getAssetCacheStats } from '../../../settings/dataBundle'
+import { checkForUpdatesNow } from '../../../hooks/useUpdateCheck'
+import { useTourStore } from '../../../onboarding/tourStore'
+import { reloadThemeForTest } from '../../../hooks/useTheme'
 
 vi.mock('../../../native/openaxe', () => ({
   getOpenAxe: vi.fn(() => null),
   getShellKind: vi.fn(() => 'web'),
   shellOwnsAudioDevice: vi.fn(() => false),
+}))
+vi.mock('../../../hooks/useUpdateCheck', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../hooks/useUpdateCheck')>()),
+  checkForUpdatesNow: vi.fn(),
 }))
 vi.mock('../../../factory/factoryDownload', () => ({
   downloadFactoryPack: vi.fn(),
@@ -57,8 +66,47 @@ describe('components/SettingsDialog', () => {
     // next one and quietly changes which branch renders.
     vi.mocked(getShellKind).mockReturnValue('web')
     vi.mocked(shellOwnsAudioDevice).mockReturnValue(false)
+    useSettingsStore.setState({ settingsTab: 'audio' })
   })
   afterEach(() => vi.restoreAllMocks())
+
+  describe('tabs', () => {
+    it('shows one tab at a time, Audio first', () => {
+      renderDialog()
+      expect(screen.getByRole('tab', { name: 'Audio' })).toHaveAttribute('aria-selected', 'true')
+      expect(screen.getByRole('tabpanel', { name: 'Audio' })).toBeVisible()
+      // Hidden tabs are out of the accessibility tree.
+      expect(screen.queryByRole('tabpanel', { name: 'Sound' })).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Clear Cache' })).toBeNull()
+    })
+
+    it('switches tab on click and remembers it for next time', () => {
+      renderDialog()
+      fireEvent.click(screen.getByRole('tab', { name: 'Storage' }))
+      expect(screen.getByRole('tab', { name: 'Storage' })).toHaveAttribute('aria-selected', 'true')
+      expect(screen.getByRole('button', { name: 'Clear Cache' })).toBeInTheDocument()
+      expect(screen.queryByLabelText('Input device')).not.toBeVisible()
+      expect(useSettingsStore.getState().settingsTab).toBe('storage')
+    })
+
+    it('moves between tabs with the arrow keys', () => {
+      renderDialog()
+      const audio = screen.getByRole('tab', { name: 'Audio' })
+      audio.focus()
+      fireEvent.keyDown(audio, { key: 'ArrowRight' })
+      expect(useSettingsStore.getState().settingsTab).toBe('sound')
+      expect(screen.getByRole('tabpanel', { name: 'Sound' })).toBeVisible()
+    })
+
+    it('keeps a half-finished confirmation when the user looks at another tab', () => {
+      useSettingsStore.setState({ settingsTab: 'storage' })
+      renderDialog()
+      fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+      fireEvent.click(screen.getByRole('tab', { name: 'Audio' }))
+      fireEvent.click(screen.getByRole('tab', { name: 'Storage' }))
+      expect(screen.getByRole('button', { name: 'Yes, Delete Everything' })).toBeInTheDocument()
+    })
+  })
 
   it('renders the panel when open', () => {
     const { container } = renderDialog()
@@ -170,6 +218,10 @@ describe('components/SettingsDialog', () => {
   describe('the factory pack', () => {
     const connect = () => useTone3000Auth.setState({ status: 'connected' })
 
+    beforeEach(() => {
+      useSettingsStore.setState({ settingsTab: 'tone3000' })
+    })
+
     afterEach(() => {
       useTone3000Auth.setState({ status: 'anonymous' })
     })
@@ -255,6 +307,156 @@ describe('components/SettingsDialog', () => {
       })
 
       expect(container.textContent).toContain('needs a Tone3000 account connection')
+    })
+
+    it('keeps showing a download in progress after the dialog is closed and reopened', async () => {
+      // The download keeps running when Settings closes. Reopening must show
+      // its progress and keep the button disabled, not offer a second one.
+      connect()
+      let finish: (v: Awaited<ReturnType<typeof downloadFactoryPack>>) => void = () => {}
+      vi.mocked(downloadFactoryPack).mockImplementation((onProgress) => {
+        onProgress?.({ done: 2, total: 9 } as Parameters<NonNullable<typeof onProgress>>[0])
+        return new Promise((resolve) => (finish = resolve))
+      })
+      const { rerender, onClose, onPowerOff, onPowerOn } = renderDialog()
+      const props = {
+        onClose,
+        onPowerOff,
+        onPowerOn,
+        rig: null,
+        context: null,
+        status: 'ready' as const,
+        outputSelectionSupported: false,
+      }
+
+      fireEvent.click(screen.getByRole('button', { name: 'Download Factory Pack' }))
+      const buttons = screen.getAllByRole('button', { name: 'Download Factory Pack' })
+      await act(async () => {
+        fireEvent.click(buttons[buttons.length - 1]!)
+      })
+
+      rerender(<SettingsDialog {...props} open={false} />)
+      rerender(<SettingsDialog {...props} open />)
+      expect(screen.getByRole('button', { name: 'Downloading 2/9…' })).toBeDisabled()
+
+      await act(async () => {
+        finish({ downloaded: 9, skipped: 0, failed: [], placedPresets: 3 })
+      })
+      expect(screen.getByRole('button', { name: 'Download Factory Pack' })).toBeEnabled()
+    })
+  })
+
+  describe('result messages', () => {
+    it('reports an engine restart in the buffer section, not under User Data', async () => {
+      vi.mocked(shellOwnsAudioDevice).mockReturnValue(true)
+      renderDialog()
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Restart Audio Engine' }))
+      })
+      const message = screen.getByText('Audio engine restarted.')
+      expect(message.closest('section')?.textContent).toContain('Buffer Size / Latency')
+    })
+
+    it('reports a cache clear in the cache section and recounts the files', async () => {
+      useSettingsStore.setState({ settingsTab: 'storage' })
+      vi.mocked(getAssetCacheStats)
+        .mockResolvedValueOnce({ count: 3, bytes: 1024 })
+        .mockResolvedValueOnce({ count: 0, bytes: 0 })
+      renderDialog()
+      const clear = await screen.findByRole('button', { name: 'Clear Cache' })
+      // The button stays disabled until the cache count has loaded; clicking
+      // it any earlier does nothing (this raced, and lost, on CI).
+      await waitFor(() => expect(clear).toBeEnabled())
+      await act(async () => {
+        fireEvent.click(clear)
+      })
+      expect(clearAssetCache).toHaveBeenCalled()
+      const message = screen.getByText('Cache cleared.')
+      expect(message.closest('section')?.textContent).toContain('0 file(s)')
+    })
+  })
+
+  describe('the General tab', () => {
+    it('turns the unsaved-preset warning off and back on', () => {
+      useSettingsStore.setState({ settingsTab: 'general', warnUnsavedPreset: true })
+      renderDialog()
+      const toggle = screen.getByRole('switch', { name: 'Warn about unsaved changes' })
+      expect(toggle).toHaveAttribute('aria-checked', 'true')
+      fireEvent.click(toggle)
+      expect(useSettingsStore.getState().warnUnsavedPreset).toBe(false)
+      expect(screen.getByText(/discards unsaved changes without asking/)).toBeInTheDocument()
+      fireEvent.click(toggle)
+      expect(useSettingsStore.getState().warnUnsavedPreset).toBe(true)
+    })
+
+    function openGeneral() {
+      useSettingsStore.setState({ settingsTab: 'general' })
+      renderDialog()
+    }
+
+    it('switches the finish, the same theme the header uses', () => {
+      localStorage.setItem('openaxe:theme', 'dark')
+      reloadThemeForTest()
+      openGeneral()
+      const finish = screen.getByRole('combobox', { name: 'Finish' })
+      expect(finish).toHaveTextContent('Carbon (dark)')
+      fireEvent.click(finish)
+      fireEvent.click(screen.getByRole('option', { name: 'Aluminum (light)' }))
+      expect(document.documentElement.dataset.theme).toBe('light')
+      expect(localStorage.getItem('openaxe:theme')).toBe('light')
+    })
+
+    it('sets Power on muted, which a plugin does not offer', () => {
+      useSettingsStore.setState({ powerOnMuted: false })
+      openGeneral()
+      fireEvent.click(screen.getByRole('switch', { name: 'Power on muted' }))
+      expect(useSettingsStore.getState().powerOnMuted).toBe(true)
+      expect(screen.getByText(/POWER ON starts with the output muted/)).toBeInTheDocument()
+    })
+
+    it('has no Power on muted in a plugin', () => {
+      vi.mocked(getShellKind).mockReturnValue('plugin')
+      openGeneral()
+      expect(screen.queryByRole('switch', { name: 'Power on muted' })).toBeNull()
+    })
+
+    it('turns update checks off', () => {
+      useSettingsStore.setState({ checkForUpdates: true })
+      openGeneral()
+      fireEvent.click(screen.getByRole('switch', { name: 'Check for updates' }))
+      expect(useSettingsStore.getState().checkForUpdates).toBe(false)
+      expect(screen.getByText(/never asks for updates on its own/)).toBeInTheDocument()
+    })
+
+    it('Check now reports a newer version with a download link', async () => {
+      vi.mocked(checkForUpdatesNow).mockResolvedValue({
+        status: 'available',
+        release: { tag: 'v99.0.0', htmlUrl: 'x', publishedAt: null },
+      })
+      openGeneral()
+      fireEvent.click(screen.getByRole('button', { name: 'Check now' }))
+      expect(await screen.findByText(/Version v99.0.0 is available/)).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Download' })).toHaveAttribute('target', '_blank')
+    })
+
+    it('Check now reports being up to date, or a failure', async () => {
+      vi.mocked(checkForUpdatesNow).mockResolvedValueOnce({ status: 'current' })
+      openGeneral()
+      fireEvent.click(screen.getByRole('button', { name: 'Check now' }))
+      expect(await screen.findByText(/You have the latest version/)).toBeInTheDocument()
+
+      vi.mocked(checkForUpdatesNow).mockResolvedValueOnce({ status: 'failed' })
+      fireEvent.click(screen.getByRole('button', { name: 'Check now' }))
+      expect(await screen.findByText(/Could not reach the update server/)).toBeInTheDocument()
+      expect(screen.queryByText(/You have the latest version/)).toBeNull()
+    })
+
+    it('resets the guided tours', () => {
+      const reset = vi.spyOn(useTourStore.getState(), 'resetProgress')
+      openGeneral()
+      fireEvent.click(screen.getByRole('button', { name: 'Reset guided tours' }))
+      expect(reset).toHaveBeenCalledTimes(1)
+      expect(screen.getByText(/Guided tours reset/)).toBeInTheDocument()
     })
   })
 })

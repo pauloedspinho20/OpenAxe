@@ -70,6 +70,18 @@ class="at">` styled by the page's `@font-face` (`alphaTab` → Bravura), and
   asks the user to allow pop-ups. On the desktop webview, check that printing
   works before relying on it.
 
+### Downloads and printing from a generated page (THEORY Sheet)
+
+- **Symptom:** Safari ignores an `<a download>` that is not in the document
+  and fails when the blob URL is revoked right after `click()`. The desktop
+  webview (WKWebView / WebKitGTK through `webview.h`) has no download or
+  print handler, so both silently do nothing there.
+- **Workaround:** `media/theory/saveFile.ts` uses `showSaveFilePicker` where
+  it exists, otherwise attaches the link and keeps the URL for a minute;
+  `printFrame` catches a refused `print()`. On the desktop shell the Sheet
+  disables Print and Download and says to open the page in a browser. A
+  native save/print bridge call would lift that.
+
 ### Print and video copy the current colours
 
 - **Note:** `api.print()` copies the live `settings` (via
@@ -309,6 +321,22 @@ remove_shared_mem`, then `Trace/breakpoint trap`) as soon as GTK draws.
   first; a saved non-stereo mode is applied by the routing effect after
   `ready`. Pull-request CI runs Chromium only, so this shows only on push runs.
 
+### Hardware Send/Return needs a browser that exposes the interface's channels
+
+- **Symptom:** On the web, a Send/Return's select lists no `Interface in/out`
+  entries even though the audio interface has more than two channels.
+- **Cause:** The select lists the channels the browser reports. Safari and
+  other WebKit browsers report stereo by design (the `maxChannelCount` read
+  above is skipped), Firefox's `getUserMedia` commonly delivers at most two
+  input channels, and Chromium only delivers more inputs when the device
+  driver exposes them to the OS.
+- **Workaround:** Use Chromium, or the desktop app, which opens the device
+  itself with up to 16 channels per direction. A hardware relay also puts the
+  destination into `explicit` / `discrete` at its full channel count while one
+  is placed (`applyHardwareOutputRouting` in `useAudioEngine.ts`); a plain rig
+  never touches it, so the WebKitGTK hang above can't come from this path.
+  The plugin has no hardware entries at all: the host owns the interface.
+
 ## TONE3000 catalog
 
 ### Curated picks can only hold IDs and usernames (no cached catalog)
@@ -373,6 +401,18 @@ remove_shared_mem`, then `Trace/breakpoint trap`) as soon as GTK draws.
   before React has re-rendered, so commit-on-blur fields (`TextField` in the
   tab toolbox) don't save. Use real typing (Playwright `fill`/`type`) for
   those fields.
+
+### Playwright Firefox loses a `srcdoc` iframe that keeps re-navigating
+
+- **Symptom:** in `e2e/theory.spec.ts`, stepping the THEORY Sheet through all
+  12 keys (each click replaces the preview iframe's `srcdoc`) made a
+  `frameLocator` expect hang on Firefox at a random key. It ran until the
+  60s test timeout and never hit its own expect timeout. It happens on every
+  CI retry, and locally about 2 runs in 3 when it enters the frame after many
+  reloads. Chromium is fine.
+- **Workaround:** the test reads the rendered sheet through the iframe's
+  same-origin `contentDocument` with `locator.evaluate` from the parent page,
+  so Playwright never has to track the frame itself.
 
 ### CI flakes
 

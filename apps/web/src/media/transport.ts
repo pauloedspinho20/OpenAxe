@@ -15,6 +15,7 @@
  */
 import type { PlayerStatus } from '../engine/RigWorkletNode'
 import type { OpenAxeBridge, OpenAxePlayerReply } from '../native/openaxe'
+import type { CoreSynthSong } from './tabs/scoreMidi'
 
 export type { PlayerStatus }
 
@@ -23,6 +24,35 @@ export interface DecodedTrack {
   channels: Float32Array[]
   sampleRate: number
   frames: number
+}
+
+export interface CoreSynthTransport {
+  /** Uploads a SoundFont2 binary if its id is not already loaded on the core. */
+  loadSoundFont(
+    id: string,
+    bytes: Uint8Array,
+    onProgress?: (fraction: number) => void,
+  ): Promise<PlayerStatus>
+  unloadSoundFont(): Promise<void>
+  loadSong(song: CoreSynthSong): Promise<PlayerStatus>
+  unloadSong(): Promise<void>
+  play(): Promise<PlayerStatus>
+  pause(): Promise<PlayerStatus>
+  seek(seconds: number): Promise<PlayerStatus>
+  setSpeed(speed: number): Promise<PlayerStatus>
+  setSemitones(semitones: number): Promise<PlayerStatus>
+  setVolume(volume: number): Promise<PlayerStatus>
+  setLoop(startSec: number, endSec: number, enabled: boolean): Promise<PlayerStatus>
+  setCountIn(clicks: number, intervalSeconds: number, accentEvery: number): Promise<PlayerStatus>
+  setMetronome(enabled: boolean, volume: number): Promise<PlayerStatus>
+  setTrackMute(track: number, muted: boolean): Promise<PlayerStatus>
+  setTrackSolo(track: number, solo: boolean): Promise<PlayerStatus>
+  setTrackVolume(track: number, volume: number): Promise<PlayerStatus>
+  setTrackPan(track: number, pan: number): Promise<PlayerStatus>
+  setTrackProgram(track: number, program: number): Promise<PlayerStatus>
+  setReverbMix(mix: number): Promise<PlayerStatus>
+  setChorusMix(mix: number): Promise<PlayerStatus>
+  status(): Promise<PlayerStatus>
 }
 
 export interface BackingTransport {
@@ -39,6 +69,8 @@ export interface BackingTransport {
   /** Clicks before the next play; intervalSeconds is in output time (tempo and speed folded in). */
   setCountIn(clicks: number, intervalSeconds: number, accentEvery: number): Promise<PlayerStatus>
   status(): Promise<PlayerStatus>
+  /** Real-time C++20 SoundFont2 synth attached alongside the backing player. */
+  synth?: CoreSynthTransport
 }
 
 /** Frames per streamed chunk: ~1 s, small enough to never stall a render. */
@@ -69,6 +101,113 @@ export function pcm16Base64(interleaved: Float32Array): string {
     binary += String.fromCharCode(...bytes.subarray(i, i + STEP))
   }
   return btoa(binary)
+}
+
+function uint8Base64(bytes: Uint8Array): string {
+  let binary = ''
+  const STEP = 0x8000
+  for (let i = 0; i < bytes.length; i += STEP) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + STEP))
+  }
+  return btoa(binary)
+}
+
+const WORKLET_SF2_CHUNK_BYTES = 512 * 1024
+const BRIDGE_SF2_CHUNK_BYTES = 256 * 1024
+
+function makeSynthTransport(
+  call: PlayerOp,
+  chunkBytes: number,
+  wireChunk: (chunk: Uint8Array) => Record<string, unknown>,
+  jsonArrays: boolean,
+  transfer: boolean,
+): CoreSynthTransport {
+  let loadedSf2Id: string | null = null
+  return {
+    async loadSoundFont(id, bytes, onProgress) {
+      if (loadedSf2Id === id) {
+        onProgress?.(1)
+        return call('synthStatus')
+      }
+      loadedSf2Id = null
+      await call('synthSf2LoadBegin', { totalBytes: bytes.byteLength })
+      for (let offset = 0; offset < bytes.byteLength; offset += chunkBytes) {
+        const end = Math.min(bytes.byteLength, offset + chunkBytes)
+        // Always slice() so worklet transfer never detaches the caller's cached Uint8Array.
+        const chunk = bytes.slice(offset, end)
+        await call(
+          'synthSf2LoadWrite',
+          { offset, ...wireChunk(chunk) },
+          transfer ? [chunk.buffer] : undefined,
+        )
+        onProgress?.(Math.min(1, end / bytes.byteLength))
+      }
+      const status = await call('synthSf2LoadEnd')
+      loadedSf2Id = id
+      return status
+    },
+    async unloadSoundFont() {
+      loadedSf2Id = null
+      await call('synthSf2Unload')
+    },
+    async loadSong(song) {
+      if (jsonArrays) {
+        return call('synthLoadSong', {
+          durationSec: song.durationSeconds,
+          trackIsPercussion: Array.from(song.trackIsPercussion),
+          eventTimes: Array.from(song.eventTimes),
+          eventData: Array.from(song.eventData),
+          clickTimes: Array.from(song.clickTimes),
+          clickAccents: Array.from(song.clickAccents),
+        })
+      }
+      const trackIsPercussion = song.trackIsPercussion.slice()
+      const eventTimes = song.eventTimes.slice()
+      const eventData = song.eventData.slice()
+      const clickTimes = song.clickTimes.slice()
+      const clickAccents = song.clickAccents.slice()
+      return call(
+        'synthLoadSong',
+        {
+          durationSec: song.durationSeconds,
+          trackIsPercussion,
+          eventTimes,
+          eventData,
+          clickTimes,
+          clickAccents,
+        },
+        transfer
+          ? [
+              trackIsPercussion.buffer,
+              eventTimes.buffer,
+              eventData.buffer,
+              clickTimes.buffer,
+              clickAccents.buffer,
+            ]
+          : undefined,
+      )
+    },
+    async unloadSong() {
+      await call('synthUnloadSong')
+    },
+    play: () => call('synthPlay'),
+    pause: () => call('synthPause'),
+    seek: (seconds) => call('synthSeek', { seconds: Math.max(0, seconds) }),
+    setSpeed: (value) => call('synthSetSpeed', { value }),
+    setSemitones: (value) => call('synthSetSemitones', { value: Math.round(value) }),
+    setVolume: (value) => call('synthSetVolume', { value }),
+    setLoop: (startSec, endSec, enabled) => call('synthSetLoop', { startSec, endSec, enabled }),
+    setCountIn: (clicks, interval, accent) => call('synthSetCountIn', { clicks, interval, accent }),
+    setMetronome: (enabled, volume) => call('synthSetMetronome', { enabled, volume }),
+    setTrackMute: (track, muted) => call('synthSetTrackMute', { track, muted }),
+    setTrackSolo: (track, solo) => call('synthSetTrackSolo', { track, solo }),
+    setTrackVolume: (track, volume) => call('synthSetTrackVolume', { track, volume }),
+    setTrackPan: (track, pan) => call('synthSetTrackPan', { track, pan }),
+    setTrackProgram: (track, program) => call('synthSetTrackProgram', { track, program }),
+    setReverbMix: (mix) => call('synthSetReverbMix', { mix }),
+    setChorusMix: (mix) => call('synthSetChorusMix', { mix }),
+    status: () => call('synthStatus'),
+  }
 }
 
 type PlayerOp = (
@@ -122,11 +261,11 @@ export function createWorkletTransport(port: {
     transfer?: Transferable[],
   ): Promise<PlayerStatus>
 }): BackingTransport {
-  return makeTransport(
-    (op, args, transfer) => port.player(op, args, transfer),
-    (data) => ({ data }),
-    true,
-  )
+  const call: PlayerOp = (op, args, transfer) => port.player(op, args, transfer)
+  return {
+    ...makeTransport(call, (data) => ({ data }), true),
+    synth: makeSynthTransport(call, WORKLET_SF2_CHUNK_BYTES, (data) => ({ data }), false, true),
+  }
 }
 
 function toStatus(reply: OpenAxePlayerReply, op: string): PlayerStatus {
@@ -143,17 +282,23 @@ function toStatus(reply: OpenAxePlayerReply, op: string): PlayerStatus {
 
 /** Desktop: the `openAxe.player` bridge handler. */
 export function createBridgeTransport(bridge: Pick<OpenAxeBridge, 'player'>): BackingTransport {
-  return makeTransport(
-    async (op, args) => {
-      const reply = await bridge.player({ op, ...(args ?? {}) })
-      // loadWrite replies without a status; normalize so every op resolves alike.
-      if (op === 'loadWrite') {
-        if (!reply.ok) throw new Error(reply.error ?? 'player loadWrite failed')
-        return { position: 0, length: 0, sampleRate: 0, playing: false, meter: 0 }
-      }
-      return toStatus(reply, op)
-    },
-    (chunk) => ({ pcm16Base64: pcm16Base64(chunk) }),
-    false,
-  )
+  const call: PlayerOp = async (op, args) => {
+    const reply = await bridge.player({ op, ...(args ?? {}) })
+    // Chunk write replies do not carry a full status payload; normalize so every op resolves alike.
+    if (op === 'loadWrite' || op === 'synthSf2LoadWrite') {
+      if (!reply.ok) throw new Error(reply.error ?? `${op} failed`)
+      return { position: 0, length: 0, sampleRate: 0, playing: false, meter: 0 }
+    }
+    return toStatus(reply, op)
+  }
+  return {
+    ...makeTransport(call, (chunk) => ({ pcm16Base64: pcm16Base64(chunk) }), false),
+    synth: makeSynthTransport(
+      call,
+      BRIDGE_SF2_CHUNK_BYTES,
+      (chunk) => ({ sf2Base64: uint8Base64(chunk) }),
+      true,
+      false,
+    ),
+  }
 }

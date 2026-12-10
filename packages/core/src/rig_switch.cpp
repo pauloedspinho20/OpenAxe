@@ -202,12 +202,13 @@ bool RigSwitch::Commit(std::unique_ptr<engine::AudioEngine>& staged, double samp
 }
 
 void RigSwitch::Process(const float* const* input, int input_channels,
-                        float* const* output, int output_channels, int num_frames) {
+                        float* const* output, int output_channels, int num_frames,
+                        const engine::HardwareIo& hardware) {
   Impl& s = *impl_;
 
   engine::AudioEngine* staged = s.pending_.load(std::memory_order_acquire);
   if (staged == nullptr && !s.active_.load(std::memory_order_acquire)) {
-    s.live_->Process(input, input_channels, output, output_channels, num_frames);
+    s.live_->Process(input, input_channels, output, output_channels, num_frames, hardware);
     return;
   }
   if (staged != nullptr) {
@@ -215,7 +216,7 @@ void RigSwitch::Process(const float* const* input, int input_channels,
     if (staged != nullptr) s.BeginSwitch(staged);
   }
   if (!s.active_.load(std::memory_order_relaxed)) {
-    s.live_->Process(input, input_channels, output, output_channels, num_frames);
+    s.live_->Process(input, input_channels, output, output_channels, num_frames, hardware);
     return;
   }
 
@@ -234,7 +235,7 @@ void RigSwitch::Process(const float* const* input, int input_channels,
     // outputs crossfade equal-power old -> new. t clamps at 1 so a fade that
     // completes mid-buffer renders pure new for its tail samples - identical
     // to handling the phase change mid-buffer, without the bookkeeping.
-    s.live_->Process(input, input_channels, output, output_channels, n);
+    s.live_->Process(input, input_channels, output, output_channels, n, hardware);
     const float inv_fade = 1.0f / static_cast<float>(s.fade_total_);
     for (int i = 0; i < n; ++i) {
       const float t = std::min((s.fade_pos_ + i) * inv_fade, 1.0f);
@@ -272,7 +273,7 @@ void RigSwitch::Process(const float* const* input, int input_channels,
   // tails mixed back under it with the drain envelope. Same clamping trick
   // at the drain end: post-drain samples render pure new.
   if (s.drain_pos_ < s.drain_total_) {
-    s.live_->Process(input, input_channels, output, output_channels, n);
+    s.live_->Process(input, input_channels, output, output_channels, n, hardware);
     const float* silence[2] = {s.zeros_.data(), s.zeros_.data()};
     float* old_out[2] = {s.old_l_.data(), s.old_r_.data()};
     s.old_->Process(silence, 2, old_out, 2, n);
@@ -298,7 +299,7 @@ void RigSwitch::Process(const float* const* input, int input_channels,
   }
 
   // Unreachable (transitions retire eagerly above); stay safe.
-  s.live_->Process(input, input_channels, output, output_channels, n);
+  s.live_->Process(input, input_channels, output, output_channels, n, hardware);
 }
 
 bool RigSwitch::Active() const { return impl_->active_.load(std::memory_order_acquire); }

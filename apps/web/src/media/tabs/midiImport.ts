@@ -54,6 +54,7 @@ export interface ParsedMidi {
 
 const GUITAR_6 = [64, 59, 55, 50, 45, 40]
 const GUITAR_7 = [64, 59, 55, 50, 45, 40, 35]
+const DROP_D = [64, 59, 55, 50, 45, 38]
 const BASS_4 = [43, 38, 33, 28]
 const BASS_5 = [43, 38, 33, 28, 23]
 
@@ -338,7 +339,11 @@ function pickInstrument(mt: MidiTrackData): {
   const pitches = mt.notes.map((n) => n.pitch)
   const minPitch = Math.min(...pitches)
   const maxPitch = Math.max(...pitches)
-  const looksBass = (mt.program >= 32 && mt.program <= 39) || (maxPitch <= 67 && minPitch < 40)
+  // An explicit GM guitar program (24-31) is a guitar, however low it is tuned
+  // (drop D, 7-string): only an unlabelled low-range track is guessed to be bass.
+  const isGuitarProgram = mt.program >= 24 && mt.program <= 31
+  const looksBass =
+    (mt.program >= 32 && mt.program <= 39) || (!isGuitarProgram && maxPitch <= 67 && minPitch < 40)
   if (looksBass) {
     return {
       percussion: false,
@@ -348,7 +353,15 @@ function pickInstrument(mt: MidiTrackData): {
   }
   return {
     percussion: false,
-    tunings: minPitch >= 35 && minPitch < 40 ? GUITAR_7 : GUITAR_6,
+    tunings:
+      minPitch >= 40
+        ? GUITAR_6
+        : minPitch >= 38
+          ? DROP_D
+          : minPitch >= 35
+            ? GUITAR_7
+            : // Lower still (a guitar program tuned down): drop the 7th string to the lowest note.
+              [...GUITAR_7.slice(0, 6), Math.max(28, minPitch)],
     program: mt.program,
   }
 }
@@ -390,23 +403,29 @@ export function importMidiToScore(
   // because its internal GP7 round-trip resets global Bar/Voice/Beat IDs.
   if (tracks.some((t) => t.channel === 9)) ensureDrumKit(settings)
 
-  const quantizedTracks = tracks.map((mt) =>
-    mt.notes.map((n, id) => {
-      const start = Math.max(0, Math.round((n.startTick * scale) / step) * step)
-      const dur = Math.max(step, Math.round((n.durationTicks * scale) / step) * step)
-      return { id, start, dur, pitch: n.pitch }
-    }),
+  // Raw (scaled) positions: snapping happens relative to each note's own bar below, so
+  // odd meters (3/8, 5/8, 7/8) don't have their downbeats pushed off the grid.
+  const rawTracks = tracks.map((mt) =>
+    mt.notes.map((n, id) => ({
+      id,
+      rawStart: Math.max(0, Math.round(n.startTick * scale)),
+      rawDur: Math.max(1, Math.round(n.durationTicks * scale)),
+      pitch: n.pitch,
+    })),
   )
 
   let maxEndTick = 0
-  for (const list of quantizedTracks) {
-    for (const n of list) maxEndTick = Math.max(maxEndTick, n.start + n.dur)
+  for (const list of rawTracks) {
+    for (const n of list) maxEndTick = Math.max(maxEndTick, n.rawStart + n.rawDur)
   }
 
   // Build master bars covering the entire piece.
   const score = new model.Score()
   score.title = options.title || parsed.tracks[0]?.name || 'MIDI Import'
-  const initialTempo = tempos[0]?.bpm ?? 120
+  // SMF: 120 BPM until the first tempo event. DAWs often write a default tempo and then
+  // the song's tempo at tick 0 too: the last one at tick 0 wins.
+  const zeroTempos = tempos.filter((t) => t.tick === 0)
+  const initialTempo = zeroTempos.length ? zeroTempos[zeroTempos.length - 1]!.bpm : 120
 
   const barBounds: { start: number; end: number; capacity: number }[] = []
   let barTick = 0
@@ -426,9 +445,8 @@ export function importMidiToScore(
     mb.timeSignatureDenominator = curDen
     const cap = Math.round((3840 * curNum) / curDen)
     if (barBounds.length === 0) {
-      const bpm = tempos[0]?.tick === 0 ? tempos[0].bpm : initialTempo
-      mb.tempoAutomations.push(model.Automation.buildTempoAutomation(false, 0, bpm, 0))
-      if (tempos[0]?.tick === 0) tmIdx = 1
+      mb.tempoAutomations.push(model.Automation.buildTempoAutomation(false, 0, initialTempo, 0))
+      tmIdx = zeroTempos.length
     }
     while (tmIdx < tempos.length && tempos[tmIdx]!.tick < barTick + cap) {
       const tm = tempos[tmIdx++]!
@@ -442,6 +460,34 @@ export function importMidiToScore(
     barTick += cap
   }
 
+  // Snap each note relative to the start of the bar it begins in.
+  const barStartAt = (tick: number): number => {
+    let lo = 0
+    let hi = barBounds.length - 1
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1
+      if (barBounds[mid]!.start <= tick) lo = mid
+      else hi = mid - 1
+    }
+    return lo
+  }
+  const quantizedTracks = rawTracks.map((list) =>
+    list.map((n) => {
+      let bi = barStartAt(n.rawStart)
+      let local = Math.round((n.rawStart - barBounds[bi]!.start) / step) * step
+      if (local >= barBounds[bi]!.capacity) {
+        // Snapped onto the next bar's downbeat.
+        if (bi + 1 < barBounds.length) {
+          bi++
+          local = 0
+        } else local = Math.max(0, barBounds[bi]!.capacity - step)
+      }
+      const start = barBounds[bi]!.start + local
+      const dur = Math.max(step, Math.round(n.rawDur / step) * step)
+      return { id: n.id, start, dur, pitch: n.pitch }
+    }),
+  )
+
   // Build each track + staff + bars.
   const usedChannels = new Set<number>()
   tracks.forEach((mt, tIndex) => {
@@ -454,11 +500,15 @@ export function importMidiToScore(
       track.playbackInfo.primaryChannel = 9
       track.playbackInfo.secondaryChannel = 9
     } else {
-      let ch = mt.channel !== 9 && !usedChannels.has(mt.channel) ? mt.channel : 0
-      while (ch === 9 || usedChannels.has(ch)) ch++
+      // Channels 0-15 minus percussion (9); 16 is alphaTab's metronome. Past 15 melodic
+      // tracks the channels are shared rather than running into it.
+      const free = (c: number) => c !== 9 && c < 16 && !usedChannels.has(c)
+      let ch = mt.channel !== 9 && mt.channel < 16 && free(mt.channel) ? mt.channel : 0
+      while (ch < 16 && !free(ch)) ch++
+      if (ch >= 16) ch = mt.channel !== 9 && mt.channel < 16 ? mt.channel : 0
       usedChannels.add(ch)
       track.playbackInfo.primaryChannel = ch
-      track.playbackInfo.secondaryChannel = ch + 1 === 9 ? 10 : ch
+      track.playbackInfo.secondaryChannel = ch
     }
     score.addTrack(track)
     track.ensureStaveCount(1)
@@ -580,6 +630,24 @@ export function importMidiToScore(
         notes: ev.notes,
       }))
       populateQuantizedBar(voice, mb, events, grid, inst.percussion)
+    }
+
+    // A tie may only continue a note that really reaches the barline: later events in the
+    // first bar can have cut the origin short.
+    if (!inst.percussion) {
+      for (let bi = 1; bi < staff.bars.length; bi++) {
+        const first = staff.bars[bi]!.voices[0]?.beats[0]
+        const prevBeats = staff.bars[bi - 1]!.voices[0]?.beats ?? []
+        const last = prevBeats[prevBeats.length - 1]
+        for (const n of first?.notes ?? []) {
+          if (!n.isTieDestination) continue
+          const held =
+            !!last &&
+            !last.isRest &&
+            last.notes.some((p) => p.string === n.string && p.fret === n.fret)
+          if (!held) n.isTieDestination = false
+        }
+      }
     }
   })
 

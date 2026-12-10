@@ -7,7 +7,7 @@ import { formatMidiMatch, messageMatches } from '../../../midi/message'
 import { SCENE_COUNT, SLOTS_PER_SCENE } from '../../../scenes/types'
 import { getParamSchema } from '../../../effects/paramSchema'
 import { useGraphStore, type BlockInstance } from '../../../state/graphStore'
-import { BLOCK_KIND_LABELS } from '../../grid/blockOptions'
+import { blockInstanceLabel } from '../../grid/blockOptions'
 import { Dialog, HardwareButton, HelpIcon, Select } from '@openaxe/ui'
 import { startTour } from '../../../onboarding/tourRunner'
 import styles from './MidiManager.module.css'
@@ -29,7 +29,7 @@ function paramRowLabel(
 ): string {
   const block = blocks.find((b) => b.id === action.blockId)
   if (!block) return `Removed block · ${action.paramKey}`
-  const blockLabel = BLOCK_KIND_LABELS[block.kind] ?? block.kind
+  const blockLabel = blockInstanceLabel(block, blocks)
   let fieldLabel: string | undefined
   try {
     fieldLabel = getParamSchema(block.kind).find((f) => f.key === action.paramKey)?.label
@@ -112,7 +112,7 @@ function MidiManagerBody() {
       width="min(560px, 90vw)"
       zIndex={300}
       mobilePresentation="fullscreen"
-      headerContent={
+      headerActions={
         <HardwareButton
           size="small"
           icon={<HelpIcon size={14} />}

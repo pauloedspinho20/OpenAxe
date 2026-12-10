@@ -7,11 +7,17 @@ export function useMediaShortcuts(enabled: boolean) {
   useEffect(() => {
     if (!enabled) return
     const onKey = (e: KeyboardEvent) => {
+      // A control (toolbar roving focus, a dialog...) already handled this key.
+      if (e.defaultPrevented) return
       const t = e.target as HTMLElement | null
       if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return
       // The tab editor owns the keyboard while it has focus (see TabWorkspace).
       if (t?.closest?.('[data-tab-editor]')) return
       if (e.metaKey || e.ctrlKey || e.altKey) return
+      // Behind an open modal (video export, print, shortcuts, settings) nothing should move.
+      if (document.querySelector('dialog[open], [role="dialog"], [aria-modal="true"]')) return
+      // Holding a toggle key must not flip it on every repeat.
+      if (e.repeat && /^( |Home|\[|\]|l|L)$/.test(e.key)) return
       const s = useMediaStore.getState()
       switch (e.key) {
         case ' ':

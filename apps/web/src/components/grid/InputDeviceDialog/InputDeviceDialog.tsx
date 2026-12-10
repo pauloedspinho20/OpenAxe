@@ -4,6 +4,7 @@ import { useDIAuditionStore } from '../../../state/diAuditionStore'
 import { DI_SAMPLES } from '../../../diSamples'
 import type { AudioEngineState, AudioEngineActions } from '../../../hooks/useAudioEngine'
 import { getShellKind } from '../../../native/openaxe'
+import { MicFeedbackNotice } from '../../global/MicFeedbackNotice/MicFeedbackNotice'
 import { Dialog, Select, ErrorText, Hint, HardwareButton } from '@openaxe/ui'
 import { PauseIcon, PlayIcon } from '../../../../../../packages/ui/src/icons/GeneraIcons'
 
@@ -87,6 +88,7 @@ export function InputDeviceDialog({ open, onClose, engine }: InputDeviceDialogPr
           ))}
         </Select>
       )}
+      {!isPluginShell && <MicFeedbackNotice />}
 
       <Select
         label="Channel"

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Dialog, HardwareButton, toast } from '@openaxe/ui'
 import { useGraphStore, type BlockInstance } from '../../../state/graphStore'
 import { useSelection } from '../../../state/selection'
-import { BLOCK_KIND_LABELS } from '../blockOptions'
+import { BLOCK_KIND_LABELS, blockInstanceLabel } from '../blockOptions'
 import { BLOCK_OPTIONS } from '../blockOptions'
 import { BlockChip } from '../BlockPalette/BlockChip'
 import { jack } from '../../../engine/gridConfig'
@@ -64,24 +64,6 @@ export function BlockActionSheet({ open, label, blockId, onClose }: BlockActionS
     const savedOutgoing = [...outgoing]
     useGraphStore.getState().removeBlock(blockId)
     const newId = useGraphStore.getState().addBlock(kind, row, col)
-    if (newId === null) {
-      // Restore old if add failed (e.g. Send/Return 1:1)
-      const restoreId = useGraphStore.getState().addBlock(displayInstance.kind, row, col)
-      if (restoreId) {
-        // Try to restore its previous cables best-effort.
-        for (const e of savedIncoming) {
-          useGraphStore.getState().connect(e.from, { blockId: restoreId, port: e.to.port })
-        }
-        for (const e of savedOutgoing) {
-          useGraphStore.getState().connect({ blockId: restoreId, port: e.from.port }, e.to)
-        }
-        useSelection.getState().select(restoreId)
-      }
-      toast.warning(`${BLOCK_KIND_LABELS[kind]} is already on the grid`, {
-        description: 'Send/Return blocks are strictly 1:1.',
-      })
-      return
-    }
     // addBlock auto-wires a fresh IN→new→OUT / splice. For a replacement we want to
     // keep the previous routing instead, so drop whatever it just auto-wired.
     const afterEdges = useGraphStore.getState().edges
@@ -194,7 +176,7 @@ export function BlockActionSheet({ open, label, blockId, onClose }: BlockActionS
                   e.from.blockId === 'IN'
                     ? 'IN'
                     : src
-                      ? BLOCK_KIND_LABELS[src.kind]
+                      ? blockInstanceLabel(src, blocks)
                       : e.from.blockId.slice(0, 4)
                 return (
                   <div key={e.id} className={styles.connectionRow}>
@@ -214,7 +196,7 @@ export function BlockActionSheet({ open, label, blockId, onClose }: BlockActionS
                   e.to.blockId === 'OUT'
                     ? 'OUT'
                     : dst
-                      ? BLOCK_KIND_LABELS[dst.kind]
+                      ? blockInstanceLabel(dst, blocks)
                       : e.to.blockId.slice(0, 4)
                 return (
                   <div key={e.id} className={styles.connectionRow}>

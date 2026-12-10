@@ -32,7 +32,7 @@ describe('TheoryView progressions mode (issue #519)', () => {
 
   it('loads a progression into the chart', () => {
     openBacking()
-    fireEvent.click(screen.getByRole('combobox', { name: 'Load progression' }))
+    fireEvent.click(screen.getByRole('combobox', { name: 'Progression' }))
     fireEvent.click(screen.getAllByRole('option')[1]!)
     expect(screen.getByRole('list', { name: 'Bars' }).children.length).toBeGreaterThan(0)
   })
@@ -236,5 +236,73 @@ describe('TheoryView ear training (issue #522)', () => {
     expect(within(ear).getByRole('status')).toHaveTextContent(/Right|Not quite/)
     expect(within(ear).getByLabelText('Score')).toHaveTextContent(/^[01] \/ 1$/)
     expect(within(ear).getByRole('button', { name: 'Next' })).toBeInTheDocument()
+  })
+})
+
+describe('TheoryView circle mode (issue #522)', () => {
+  const openCircle = () => {
+    render(<TheoryView onStudy={() => {}} />)
+    fireEvent.click(screen.getByRole('radio', { name: 'Circle' }))
+    return screen.getByRole('radiogroup', { name: 'Circle of fifths' })
+  }
+
+  it('chooses a key by clicking it and lists its chords and neighbours', () => {
+    const circle = openCircle()
+    fireEvent.click(within(circle).getByRole('radio', { name: /^E♭ major/ }))
+    expect(screen.getByText('3 flats · relative Cm')).toBeInTheDocument()
+    const chords = screen.getByRole('group', { name: 'Chords in this key' })
+    expect(
+      within(chords)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['I · E♭', 'ii · Fm', 'iii · Gm', 'IV · A♭', 'V · B♭', 'vi · Cm', 'vii° · Ddim'])
+    expect(within(circle).getByRole('radio', { name: 'A♭ major, IV in E♭ major' })).toBeTruthy()
+  })
+
+  it('moves to a related key and around the circle with the arrows', () => {
+    const circle = openCircle()
+    fireEvent.click(within(circle).getByRole('radio', { name: /^C major/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Relative minor: Am' }))
+    expect(within(circle).getByRole('radio', { name: /^A minor/ })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    )
+    fireEvent.keyDown(within(circle).getByRole('radio', { name: /^A minor/ }), {
+      key: 'ArrowRight',
+    })
+    expect(within(circle).getByRole('radio', { name: /^E minor/ })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    )
+  })
+})
+
+describe('TheoryView toolbar and controls sidebar (issue #522)', () => {
+  it('holds the library toggle, modes, note names and the shared selects', () => {
+    let toggled = 0
+    render(<TheoryView onStudy={() => {}} libraryOpen onToggleLibrary={() => toggled++} />)
+    const bar = screen.getByRole('toolbar', { name: 'Theory toolbar' })
+    fireEvent.click(within(bar).getByRole('button', { name: 'Hide library' }))
+    expect(toggled).toBe(1)
+    expect(within(bar).getByRole('radiogroup', { name: 'Theory mode' })).toBeTruthy()
+    expect(within(bar).getByRole('radiogroup', { name: 'Note names' })).toBeTruthy()
+    expect(within(bar).getByRole('combobox', { name: 'Instrument' })).toBeTruthy()
+    expect(within(bar).getByRole('combobox', { name: 'Tuning' })).toBeTruthy()
+  })
+
+  it('shows and hides the controls sidebar, and remembers it', () => {
+    render(<TheoryView onStudy={() => {}} />)
+    expect(screen.getByRole('complementary', { name: 'Theory controls' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Hide theory controls' }))
+    expect(screen.queryByRole('complementary', { name: 'Theory controls' })).toBeNull()
+    expect(JSON.parse(localStorage.getItem('openaxe:theory')!).controlsOpen).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: 'Show theory controls' }))
+    expect(screen.getByRole('combobox', { name: 'Scale' })).toBeTruthy()
+  })
+
+  it('has no controls toggle in Ear, which has no settings', () => {
+    render(<TheoryView onStudy={() => {}} />)
+    fireEvent.click(screen.getByRole('radio', { name: 'Ear' }))
+    expect(screen.queryByRole('button', { name: /theory controls/ })).toBeNull()
   })
 })

@@ -1,5 +1,6 @@
 #include "rig_state.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -9,6 +10,7 @@
 #include <string>
 #include <system_error>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "base64.h"
@@ -56,10 +58,8 @@ const char* BlockKindToString(graph::BlockKind kind) {
     case graph::BlockKind::kPitchShifter: return "pitch-shifter";
     case graph::BlockKind::kGranularDelay: return "granular-delay";
     case graph::BlockKind::kRotary: return "rotary";
-    case graph::BlockKind::kSend1: return "send-1";
-    case graph::BlockKind::kReturn1: return "return-1";
-    case graph::BlockKind::kSend2: return "send-2";
-    case graph::BlockKind::kReturn2: return "return-2";
+    case graph::BlockKind::kSend: return "send";
+    case graph::BlockKind::kReturn: return "return";
   }
   return nullptr;  // unreachable for a valid enum value
 }
@@ -87,15 +87,37 @@ bool StringToBlockKind(const std::string& text, graph::BlockKind& out) {
       {"pitch-shifter", graph::BlockKind::kPitchShifter},
       {"granular-delay", graph::BlockKind::kGranularDelay},
       {"rotary", graph::BlockKind::kRotary},
-      {"send-1", graph::BlockKind::kSend1},
-      {"return-1", graph::BlockKind::kReturn1},
-      {"send-2", graph::BlockKind::kSend2},
-      {"return-2", graph::BlockKind::kReturn2},
+      {"send", graph::BlockKind::kSend},
+      {"return", graph::BlockKind::kReturn},
   };
   const auto it = kMap.find(text);
   if (it == kMap.end()) return false;
   out = it->second;
   return true;
+}
+
+// The fixed-pair relay kinds before issue #566 ("send-1".."return-2"). The
+// pair number becomes the relay link, so an old rig keeps its routing.
+bool LegacyRelayKind(const std::string& text, graph::BlockKind& out, int& link) {
+  struct Legacy {
+    const char* name;
+    graph::BlockKind kind;
+    int link;
+  };
+  static constexpr Legacy kLegacy[] = {
+      {"send-1", graph::BlockKind::kSend, 1},
+      {"return-1", graph::BlockKind::kReturn, 1},
+      {"send-2", graph::BlockKind::kSend, 2},
+      {"return-2", graph::BlockKind::kReturn, 2},
+  };
+  for (const Legacy& entry : kLegacy) {
+    if (text == entry.name) {
+      out = entry.kind;
+      link = entry.link;
+      return true;
+    }
+  }
+  return false;
 }
 
 // Record a kind the document wanted and this build cannot place, de-duped:
@@ -163,9 +185,7 @@ bool StringToDelayModel(const std::string& text, dsp::Delay::Model& out) {
 // bypass field.
 bool KindHasBypass(graph::BlockKind kind) {
   return kind != graph::BlockKind::kCab && kind != graph::BlockKind::kMixer &&
-         kind != graph::BlockKind::kSend1 &&
-         kind != graph::BlockKind::kReturn1 && kind != graph::BlockKind::kSend2 &&
-         kind != graph::BlockKind::kReturn2;
+         !graph::IsRelayKind(kind);
 }
 
 // Filename without directory or extension - the display name a path-loaded
@@ -264,6 +284,17 @@ std::string SerializeState(const AudioEngine& engine, bool embed_assets) {
     }
     if (snap.kind == graph::BlockKind::kDelay) {
       block.Set("delayModel", Value::String(DelayModelToString(engine.GetDelayModel(snap.id))));
+    }
+    // Send/Return relay link (#566): a Send's bus, the bus a Return reads.
+    if (graph::IsRelayKind(snap.kind)) {
+      block.Set("relayLink", Value::Number(engine.GetRelayLink(snap.id)));
+      if (const int hw = engine.GetRelayHardware(snap.id); hw != 0) {
+        block.Set("relayHardware", Value::Number(hw));
+      }
+      if (engine.GetRelayMuted(snap.id)) block.Set("relayMuted", Value::Bool(true));
+      if (const float comp = engine.GetRelayCompensation(snap.id); comp > 0.0f) {
+        block.Set("relayCompensationMs", Value::Number(comp));
+      }
     }
 
     // Asset references / payloads (#120). Amp-family blocks carry their loaded
@@ -663,6 +694,7 @@ LoadOutcome LoadState(AudioEngine& engine, const char* json_text) {
     const Value* entry;
     BlockId new_id;
     graph::BlockKind kind;
+    int relay_link;  // relay kinds only: the document's link, -1 if absent
   };
   std::vector<DocBlock> placed;
   placed.reserve(blocks_doc->items().size());
@@ -680,8 +712,9 @@ LoadOutcome LoadState(AudioEngine& engine, const char* json_text) {
       continue;
     }
     graph::BlockKind kind;
+    int relay_link = -1;
     const std::string& kind_text = *kind_field->AsString();
-    if (!StringToBlockKind(kind_text, kind)) {
+    if (!StringToBlockKind(kind_text, kind) && !LegacyRelayKind(kind_text, kind, relay_link)) {
       // A kind this build has no name for - most likely a document written by
       // a newer OpenAxe. Skip it, don't abort, and tell the caller which one.
       ++outcome.stats.blocks_skipped;
@@ -703,9 +736,59 @@ LoadOutcome LoadState(AudioEngine& engine, const char* json_text) {
     }
     const BlockId new_id = engine.AddBlock(kind, static_cast<int>(row_field->AsNumber()),
                                            static_cast<int>(col_field->AsNumber()));
+    if (graph::IsRelayKind(kind) && relay_link < 0) {
+      if (const Value* link = entry.Find("relayLink"); link != nullptr && link->IsNumber()) {
+        relay_link = static_cast<int>(link->AsNumber());
+      }
+    }
     block_ids.emplace(doc_id, new_id);
-    placed.push_back(DocBlock{&entry, new_id, kind});
+    placed.push_back(DocBlock{&entry, new_id, kind, relay_link});
     ++outcome.stats.blocks_restored;
+  }
+
+  // Pass 1.5 - relay links (#566). AddBlock numbered the Sends max+1 in
+  // document order; give each its saved bus instead (the engine swaps buses
+  // on a clash, and the targets are unique, so applying them in order lands
+  // every Send on its own). A missing, invalid or duplicate bus gets a fresh
+  // number above every saved one. Returns keep their saved link when some
+  // Send owns it, else start unlinked.
+  {
+    std::vector<std::pair<BlockId, int>> sends;
+    std::unordered_set<int> taken;
+    int highest = 0;
+    for (const DocBlock& doc_block : placed) {
+      if (!graph::IsSendKind(doc_block.kind)) continue;
+      const int wanted = doc_block.relay_link > 0 && !taken.contains(doc_block.relay_link)
+                             ? doc_block.relay_link
+                             : 0;
+      if (wanted > 0) taken.insert(wanted);
+      highest = std::max(highest, wanted);
+      sends.emplace_back(doc_block.new_id, wanted);
+    }
+    for (auto& [id, bus] : sends) {
+      if (bus == 0) bus = ++highest;
+    }
+    for (const auto& [id, bus] : sends) engine.SetRelayLink(id, bus);
+    for (const DocBlock& doc_block : placed) {
+      if (!graph::IsReturnKind(doc_block.kind)) continue;
+      const int link = doc_block.relay_link;
+      engine.SetRelayLink(doc_block.new_id, link > 0 && taken.contains(link) ? link : 0);
+    }
+    // Hardware I/O (#566) after the links: on a Return it replaces the bus.
+    // An invalid code is ignored (the relay keeps no hardware).
+    for (const DocBlock& doc_block : placed) {
+      if (!graph::IsRelayKind(doc_block.kind)) continue;
+      if (const Value* hw = doc_block.entry->Find("relayHardware"); hw != nullptr && hw->IsNumber()) {
+        engine.SetRelayHardware(doc_block.new_id, static_cast<int>(hw->AsNumber()));
+      }
+      if (const Value* muted = doc_block.entry->Find("relayMuted"); muted != nullptr && muted->IsBool()) {
+        engine.SetRelayMuted(doc_block.new_id, muted->AsBool(false));
+      }
+      if (const Value* comp = doc_block.entry->Find("relayCompensationMs");
+          comp != nullptr && comp->IsNumber()) {
+        engine.SetRelayCompensation(doc_block.new_id, static_cast<float>(comp->AsNumber()));
+      }
+    }
   }
 
   // Pass 2 - reverb algorithm / delay model choices BEFORE params: both calls

@@ -27,12 +27,7 @@ int ColumnOf(const BlockMap& blocks, const std::string& block_id) {
 // output-only (-1 input: its signal arrives via the implicit link). The
 // implicit links themselves are synthesized by the engine's RecomputeRouting,
 // never drawn as cables, so CanConnect simply refuses the missing side.
-bool IsSendKind(BlockKind kind) {
-  return kind == BlockKind::kSend1 || kind == BlockKind::kSend2;
-}
-bool IsReturnKind(BlockKind kind) {
-  return kind == BlockKind::kReturn1 || kind == BlockKind::kReturn2;
-}
+// IsSendKind / IsReturnKind live in block.h, shared with the engine.
 
 int MaxPortFor(const BlockMap& blocks, const std::string& block_id, Side side) {
   if (side == Side::kTo) {

@@ -32,18 +32,25 @@ enum class BlockKind {
   kPitchShifter,
   kGranularDelay,
   kRotary,
-  // Send/Return pairs (issue #274): Send N is an input-only relay whose signal
-  // hops implicitly (no cable) to its Return N - an output-only relay - so a
-  // rig can jump across the grid without long cables. The pair is the one
-  // exception to the left-to-right column rule (AudioEngine's exec order
-  // schedules Send before its Return regardless of columns). No DSP, no params.
-  kSend1,
-  kReturn1,
-  kSend2,
-  kReturn2,
+  // Send/Return relays (issue #274, generalized in #566): a Send is an
+  // input-only relay whose signal hops implicitly (no cable) to every Return
+  // linked to it - a Return is an output-only relay - so a rig can jump across
+  // the grid without long cables. The link is not the kind: each Send owns a
+  // bus number and each Return names the bus it reads (AudioEngine's relay
+  // link). The link is the one exception to the left-to-right column rule
+  // (the exec order schedules a Send before its Returns regardless of
+  // columns). No DSP, no params.
+  kSend,
+  kReturn,
 };
 
 inline constexpr int kMixerInputCount = 4;
+
+// The two relay kinds (issue #566). Shared by graph validation (a Send has no
+// output jack, a Return no input jack) and the engine's routing.
+constexpr bool IsSendKind(BlockKind kind) { return kind == BlockKind::kSend; }
+constexpr bool IsReturnKind(BlockKind kind) { return kind == BlockKind::kReturn; }
+constexpr bool IsRelayKind(BlockKind kind) { return IsSendKind(kind) || IsReturnKind(kind); }
 
 // The minimal per-block state the topology layer needs - kind (for port
 // counting) plus row/col (grid position; row is pure UI/layout data, never
