@@ -946,6 +946,8 @@ int32_t openaxe_capture_analyze(const float* input, int32_t input_len,
   out_analysis->noise_floor_db = res.noise_floor_db;
   out_analysis->snr_db = res.snr_db;
   out_analysis->loudness_db = res.loudness_db;
+  out_analysis->drift_anchor_samples = res.drift_anchor_samples;
+  out_analysis->drift_span_samples = res.drift_span_samples;
   return res.valid ? 1 : 0;
 }
 

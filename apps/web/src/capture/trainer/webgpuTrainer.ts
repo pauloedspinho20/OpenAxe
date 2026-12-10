@@ -1,5 +1,7 @@
 import {
   DEFAULT_BATCH_CHUNKS,
+  assertFiniteAudio,
+  checkEpochFinite,
   computeEsrAndDcLoss,
   computeLossDenominator,
   epochWindowStarts,
@@ -116,6 +118,7 @@ export async function trainWaveNetWebGpu(options: TrainOptions): Promise<TrainRe
       windowTotal: T,
       evalStart,
     } = planTrainingWindows(config, trainLen, chunkSize)
+    assertFiniteAudio(input, target)
     const N_eval = Math.max(1, T - evalStart)
     const lossDenom = computeLossDenominator(trainOut, N_eval)
     const batchSize = Math.max(1, Math.floor(batchChunksPerStep))
@@ -797,6 +800,7 @@ export async function trainWaveNetWebGpu(options: TrainOptions): Promise<TrainRe
     let step = 0
     let bestValEsr = Infinity
     let finalTrainEsr = 1.0
+    let divergedAtEpoch: number | null = null
     const t0 = performance.now()
     const latestWeights = new Float32Array(initW)
 
@@ -955,6 +959,10 @@ export async function trainWaveNetWebGpu(options: TrainOptions): Promise<TrainRe
       const valPred = forwardWaveNetCpu(config, latestWeights, valIn)
       const valMetrics = computeEsrAndDcLoss(valOut, valPred, warmup, dcLossWeight)
       const valEsr = valMetrics.esr
+      if (checkEpochFinite(epoch, finalTrainEsr, valEsr, bestValEsr) === 'stop') {
+        divergedAtEpoch = epoch
+        break
+      }
 
       if (valEsr < bestValEsr) {
         bestValEsr = valEsr
@@ -982,6 +990,7 @@ export async function trainWaveNetWebGpu(options: TrainOptions): Promise<TrainRe
       validationTarget: valOut.slice(valStart),
       validationPred: bestValPred.slice(valStart),
       validationOverlapsTraining,
+      divergedAtEpoch,
       backend: 'webgpu',
     }
   } finally {

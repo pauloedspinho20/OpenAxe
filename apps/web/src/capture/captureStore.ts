@@ -2,6 +2,7 @@ import { create } from 'zustand'
 
 import type { CaptureAnalysisResult } from './captureWasm'
 import type { TrainProgress } from './trainer/cpuTrainer'
+import type { NamLoudnessMetadata } from './trainer/namLoudness'
 import { serializeWaveNetToNamJson, type NamCaptureMetadata } from './trainer/namSerializer'
 import type { WaveNetConfig, WaveNetPresetId } from './trainer/wavenetConfig'
 
@@ -27,6 +28,8 @@ export interface CaptureState {
   analysis: CaptureAnalysisResult | null
   manualDelaySamples: number
   invertPolarity: boolean
+  /** Stretch the output to undo measured clock drift (see applyCaptureAlignment). */
+  correctClockDrift: boolean
   analyzing: boolean
 
   preset: WaveNetPresetId
@@ -59,6 +62,7 @@ export interface CaptureState {
   setAnalyzing: (analyzing: boolean) => void
   setManualDelaySamples: (delay: number) => void
   setInvertPolarity: (invert: boolean) => void
+  setCorrectClockDrift: (correct: boolean) => void
   setPreset: (preset: WaveNetPresetId) => void
   setEpochs: (epochs: number) => void
   setLearningRate: (lr: number) => void
@@ -76,6 +80,8 @@ export interface CaptureState {
     validationTarget: Float32Array
     validationPred: Float32Array
     validationOverlapsTraining?: boolean
+    /** NAM-style loudness/gain of the trained model; replaces the recording's loudness. */
+    namLoudness?: NamLoudnessMetadata | null
   }) => void
   completeCliTraining: (payload: {
     namJson: string
@@ -113,6 +119,7 @@ export const useCaptureStore = create<CaptureState>((set, get) => ({
   analysis: null,
   manualDelaySamples: 0,
   invertPolarity: false,
+  correctClockDrift: true,
   analyzing: false,
 
   preset: 'feather',
@@ -161,12 +168,14 @@ export const useCaptureStore = create<CaptureState>((set, get) => ({
       analysis,
       manualDelaySamples: analysis ? analysis.delaySamples : 0,
       invertPolarity: analysis ? analysis.polarityInverted : false,
+      correctClockDrift: true,
       metadata: analysis ? { ...s.metadata, loudnessDb: analysis.loudnessDb } : s.metadata,
     })),
 
   setAnalyzing: (analyzing) => set({ analyzing }),
   setManualDelaySamples: (manualDelaySamples) => set({ manualDelaySamples }),
   setInvertPolarity: (invertPolarity) => set({ invertPolarity }),
+  setCorrectClockDrift: (correctClockDrift) => set({ correctClockDrift }),
   setPreset: (preset) => set({ preset }),
   setEpochs: (epochs) => set({ epochs }),
   setLearningRate: (learningRate) => set({ learningRate }),
@@ -202,10 +211,16 @@ export const useCaptureStore = create<CaptureState>((set, get) => ({
     validationTarget,
     validationPred,
     validationOverlapsTraining = false,
+    namLoudness = null,
   }) => {
     const nextMeta: NamCaptureMetadata = {
       ...get().metadata,
       validationEsr: bestValEsr,
+      // Without NAM's standard input, keep the recording's loudness as an
+      // approximation and drop any gain left from an earlier model.
+      ...(namLoudness
+        ? { loudnessDb: namLoudness.loudness, gain: namLoudness.gain }
+        : { gain: null }),
     }
     const namJson = serializeWaveNetToNamJson(config, weights, sampleRate, nextMeta)
     set({
@@ -283,6 +298,7 @@ export const useCaptureStore = create<CaptureState>((set, get) => ({
       analysis: null,
       manualDelaySamples: 0,
       invertPolarity: false,
+      correctClockDrift: true,
       analyzing: false,
       trainingStatus: 'idle',
       progress: null,

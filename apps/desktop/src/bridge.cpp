@@ -2064,6 +2064,8 @@ std::string StudioBridge::HandleCapture(const std::string& req) {
                    {{"delaySamples", analysis.delay_samples},
                     {"endDelaySamples", analysis.end_delay_samples},
                     {"clockDriftSamples", analysis.clock_drift_samples},
+                    {"driftAnchorSamples", analysis.drift_anchor_samples},
+                    {"driftSpanSamples", analysis.drift_span_samples},
                     {"inputClippedSamples", analysis.input_clipped_samples},
                     {"outputClippedSamples", analysis.output_clipped_samples},
                     {"alignedLength", analysis.aligned_length},

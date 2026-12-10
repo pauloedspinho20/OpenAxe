@@ -317,9 +317,12 @@ export function AuditionSavePanel({ rig, context, onSwitchToRig }: AuditionSaveP
           onChange={(e) => updateMetadata({ gearType: e.target.value as NamGearType })}
         >
           <option value="amp">Amp (Head / Direct)</option>
-          <option value="amp-cab">Amp + Cab</option>
+          <option value="amp_cab">Amp + Cab</option>
           <option value="pedal">Pedal</option>
-          <option value="outboard">Outboard</option>
+          <option value="pedal_amp">Pedal + Amp</option>
+          <option value="amp_pedal_cab">Amp + Pedal + Cab</option>
+          <option value="preamp">Preamp</option>
+          <option value="studio">Studio / Outboard</option>
         </Select>
 
         <Select
@@ -330,9 +333,8 @@ export function AuditionSavePanel({ rig, context, onSwitchToRig }: AuditionSaveP
           <option value="clean">Clean</option>
           <option value="crunch">Crunch</option>
           <option value="overdrive">Overdrive</option>
-          <option value="high-gain">High Gain</option>
+          <option value="hi_gain">High Gain</option>
           <option value="fuzz">Fuzz</option>
-          <option value="bass">Bass</option>
         </Select>
       </div>
 

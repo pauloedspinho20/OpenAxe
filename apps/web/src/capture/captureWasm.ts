@@ -9,6 +9,13 @@ export interface CaptureAnalysisResult {
   delaySamples: number
   endDelaySamples: number
   clockDriftSamples: number
+  /**
+   * Where the drift was measured: the lag grew by clockDriftSamples between
+   * input index driftAnchorSamples and driftAnchorSamples + driftSpanSamples.
+   * A span of 0 means drift wasn't measured.
+   */
+  driftAnchorSamples: number
+  driftSpanSamples: number
   inputClippedSamples: number
   outputClippedSamples: number
   alignedLength: number
@@ -55,6 +62,52 @@ interface CaptureWasmModule {
 let modulePromise: Promise<CaptureWasmModule | null> | null = null
 let cachedModule: CaptureWasmModule | null = null
 
+/** Past this, a load that hasn't settled is treated as failed (TS fallback). */
+export const CAPTURE_WASM_LOAD_TIMEOUT_MS = 20000
+
+type EmscriptenFactory<M> = (opts: Record<string, unknown>) => Promise<M>
+
+/**
+ * Runs an Emscripten module factory with our own wasm bytes. The factory's
+ * promise never settles if instantiation fails (the failure only reaches the
+ * instantiateWasm callback), so this rejects on that failure, or after
+ * `timeoutMs`, instead of leaving every caller waiting forever.
+ */
+export async function instantiateGuarded<M>(
+  factory: EmscriptenFactory<M>,
+  wasmBytes: ArrayBuffer,
+  timeoutMs: number,
+): Promise<M> {
+  let failInstantiate: (e: unknown) => void = () => {}
+  const instantiateFailed = new Promise<never>((_, reject) => {
+    failInstantiate = reject
+  })
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timedOut = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('capture WASM load timed out')), timeoutMs)
+  })
+  try {
+    return await Promise.race([
+      factory({
+        instantiateWasm(
+          imports: WebAssembly.Imports,
+          success: (instance: WebAssembly.Instance) => void,
+        ) {
+          WebAssembly.instantiate(wasmBytes, imports).then(
+            (r) => success(r.instance),
+            (e) => failInstantiate(e),
+          )
+          return {}
+        },
+      }),
+      instantiateFailed,
+      timedOut,
+    ])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 async function loadCaptureWasmModule(): Promise<CaptureWasmModule | null> {
   if (typeof window === 'undefined' || typeof fetch !== 'function') return null
   try {
@@ -67,20 +120,7 @@ async function loadCaptureWasmModule(): Promise<CaptureWasmModule | null> {
     const glue: GlueModule = await (import.meta.env.DEV
       ? Function('u', 'return import(u)')(wasmJsUrl)
       : import(/* @vite-ignore */ wasmJsUrl))
-    const mod = await glue.default({
-      instantiateWasm(
-        imports: WebAssembly.Imports,
-        success: (instance: WebAssembly.Instance) => void,
-      ) {
-        WebAssembly.instantiate(wasmBytes, imports).then(
-          (r) => success(r.instance),
-          (e) => {
-            console.warn('[captureWasm] instantiate failed', e)
-          },
-        )
-        return {}
-      },
-    })
+    const mod = await instantiateGuarded(glue.default, wasmBytes, CAPTURE_WASM_LOAD_TIMEOUT_MS)
     return typeof mod._openaxe_capture_analyze === 'function' ? mod : null
   } catch (e) {
     console.warn('[captureWasm] load failed, using TS fallback', e)
@@ -130,7 +170,9 @@ export function generateReferenceSweepFallback(
   }
 
   const leadSilence = Math.floor(sampleRate * 0.2)
-  const tailSilence = Math.floor(sampleRate * 0.2)
+  // Mirrors RefTailSilence in capture_align.cpp: 0.7 s (max searched delay
+  // + decay) from 3 s up, 0.2 s for shorter sweeps.
+  const tailSilence = Math.floor(sampleRate * (total >= Math.floor(sampleRate * 3) ? 0.7 : 0.2))
   const burstSpan = Math.floor(sampleRate * 0.4)
   if (total > leadSilence + burstSpan) {
     writeBursts(leadSilence + Math.floor(sampleRate * 0.05))
@@ -254,6 +296,8 @@ export function analyzeCapturePairFallback(
     delaySamples: 0,
     endDelaySamples: 0,
     clockDriftSamples: 0,
+    driftAnchorSamples: 0,
+    driftSpanSamples: 0,
     inputClippedSamples: 0,
     outputClippedSamples: 0,
     alignedLength: 0,
@@ -371,6 +415,8 @@ export function analyzeCapturePairFallback(
     delaySamples: bestLag,
     endDelaySamples: bestLag,
     clockDriftSamples: 0,
+    driftAnchorSamples: 0,
+    driftSpanSamples: 0,
     inputClippedSamples: inClip,
     outputClippedSamples: outClip,
     alignedLength,
@@ -399,7 +445,7 @@ export async function analyzeCapturePair(
 
   const inPtr = mod._malloc(input.length * 4)
   const outPtr = mod._malloc(output.length * 4)
-  const resPtr = mod._malloc(64)
+  const resPtr = mod._malloc(128)
   if (!inPtr || !outPtr || !resPtr) {
     if (inPtr) mod._free(inPtr)
     if (outPtr) mod._free(outPtr)
@@ -437,6 +483,8 @@ export async function analyzeCapturePair(
       noiseFloorDb: mod.HEAPF32[f32 + 12]!,
       snrDb: mod.HEAPF32[f32 + 13]!,
       loudnessDb: mod.HEAPF32[f32 + 14]!,
+      driftAnchorSamples: mod.HEAP32[i32 + 15]!,
+      driftSpanSamples: mod.HEAP32[i32 + 16]!,
     }
   } finally {
     mod._free(inPtr)
@@ -492,25 +540,105 @@ export async function generateProbeSignal(sampleRate = 48000, durationSeconds = 
   }
 }
 
+/** Linear clock drift to undo: see CaptureAnalysisResult.driftAnchorSamples. */
+export interface ClockDriftCorrection {
+  driftSamples: number
+  anchorSamples: number
+  spanSamples: number
+}
+
+/** Below this much drift over the measured span, correction isn't worth resampling. */
+export const MIN_CORRECTABLE_DRIFT_SAMPLES = 1
+
+const SINC_HALF_TAPS = 16
+
+/** Band-limited read of `buf` at fractional position `pos` (Blackman-windowed sinc). */
+function readFractional(buf: Float32Array, pos: number): number {
+  const base = Math.floor(pos)
+  const frac = pos - base
+  if (frac < 1e-9) return buf[base] ?? 0
+  let acc = 0
+  let norm = 0
+  for (let k = -SINC_HALF_TAPS + 1; k <= SINC_HALF_TAPS; k++) {
+    const idx = base + k
+    const x = k - frac
+    const sinc = Math.sin(Math.PI * x) / (Math.PI * x)
+    const w = (x + SINC_HALF_TAPS) / (2 * SINC_HALF_TAPS)
+    const win = 0.42 - 0.5 * Math.cos(2 * Math.PI * w) + 0.08 * Math.cos(4 * Math.PI * w)
+    const c = sinc * win
+    norm += c
+    if (idx >= 0 && idx < buf.length) acc += buf[idx]! * c
+  }
+  return acc / norm
+}
+
+/**
+ * Pairs input[i] with output[i] for training: shifts by `delaySamples`,
+ * optionally flips polarity, and, given a measured clock drift, stretches
+ * the output so the lag stays constant across the whole take (an interface
+ * whose DAC and ADC clocks differ slowly slides out of alignment; NAM can't
+ * learn a moving delay).
+ */
 export function applyCaptureAlignment(
   input: Float32Array,
   output: Float32Array,
   delaySamples: number,
   invertPolarity: boolean,
+  drift?: ClockDriftCorrection | null,
 ): { input: Float32Array; output: Float32Array } {
   const inStart = delaySamples < 0 ? -delaySamples : 0
   const outStart = delaySamples >= 0 ? delaySamples : 0
   if (inStart >= input.length || outStart >= output.length) {
     return { input: new Float32Array(0), output: new Float32Array(0) }
   }
-  const len = Math.min(input.length - inStart, output.length - outStart)
-  const alignedIn = input.slice(inStart, inStart + len)
-  const alignedOut = new Float32Array(len)
   const sign = invertPolarity ? -1 : 1
-  for (let i = 0; i < len; i++) {
-    alignedOut[i] = sign * output[outStart + i]!
+  const rate =
+    drift && drift.spanSamples > 0 && Math.abs(drift.driftSamples) >= MIN_CORRECTABLE_DRIFT_SAMPLES
+      ? drift.driftSamples / drift.spanSamples
+      : 0
+
+  if (rate === 0) {
+    const len = Math.min(input.length - inStart, output.length - outStart)
+    const alignedIn = input.slice(inStart, inStart + len)
+    const alignedOut = new Float32Array(len)
+    for (let i = 0; i < len; i++) alignedOut[i] = sign * output[outStart + i]!
+    return { input: alignedIn, output: alignedOut }
+  }
+
+  // Output position for input index j: j + delay + rate * (j - anchor).
+  const anchor = drift!.anchorSamples
+  const outPos = (j: number) => j + delaySamples + rate * (j - anchor)
+  let len = input.length - inStart
+  while (len > 0 && outPos(inStart + len - 1) > output.length - 1) len--
+  let first = 0
+  while (first < len && outPos(inStart + first) < 0) first++
+  const alignedIn = input.slice(inStart + first, inStart + len)
+  const alignedOut = new Float32Array(alignedIn.length)
+  for (let i = 0; i < alignedOut.length; i++) {
+    alignedOut[i] = sign * readFractional(output, outPos(inStart + first + i))
   }
   return { input: alignedIn, output: alignedOut }
+}
+
+/** The drift correction an analysis asks for, or null when there's none to apply. */
+export function driftCorrectionFor(
+  analysis: Pick<
+    CaptureAnalysisResult,
+    'clockDriftSamples' | 'driftAnchorSamples' | 'driftSpanSamples'
+  > | null,
+): ClockDriftCorrection | null {
+  if (
+    !analysis ||
+    analysis.driftSpanSamples <= 0 ||
+    Math.abs(analysis.clockDriftSamples) < MIN_CORRECTABLE_DRIFT_SAMPLES
+  ) {
+    return null
+  }
+  return {
+    driftSamples: analysis.clockDriftSamples,
+    anchorSamples: analysis.driftAnchorSamples,
+    spanSamples: analysis.driftSpanSamples,
+  }
 }
 
 /**

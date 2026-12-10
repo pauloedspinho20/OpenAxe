@@ -71,6 +71,13 @@ const SOURCES = [
     file: 'TinySoundFont.txt',
     from: 'packages/core/third_party/tinysoundfont/LICENSE',
   },
+  // NAM trainer's standard loudness input, vendored into the web build so
+  // trained captures get NAM-compatible loudness/gain metadata.
+  {
+    name: 'neural-amp-modeler (NAM trainer) loudness input',
+    file: 'NeuralAmpModeler-trainer.txt',
+    from: 'apps/web/public/nam-trainer/LICENSE',
+  },
   // Assets alphaTab's Vite plugin copies into the web build (tab viewer,
   // issue #205): the Bravura music font and the Sonivox GM SoundFont. Their
   // licenses differ from alphaTab's own MPL-2.0, which npm-packages.txt covers.

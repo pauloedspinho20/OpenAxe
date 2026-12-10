@@ -7,15 +7,21 @@ import { WAVENET_PRESETS, computeParameterCount } from './wavenetConfig'
 const off = { active: false, shift: true, groups: 1 }
 
 /** A layer array exactly as `nam-full` 0.13 (.nam v0.7.0) exports it with NAM's defaults. */
-function v07Layer(inputSize: number, channels: number, headSize: number, headBias: boolean) {
-  const n = 10
+function v07Layer(
+  inputSize: number,
+  channels: number,
+  headSize: number,
+  headBias: boolean,
+  dilations: number[],
+) {
+  const n = dilations.length
   return {
     input_size: inputSize,
     condition_size: 1,
     head: { out_channels: headSize, kernel_size: 1, bias: headBias },
     channels,
     kernel_sizes: Array(n).fill(3),
-    dilations: [1, 2, 4, 8, 16, 32, 64, 128, 256, 512],
+    dilations,
     activation: Array(n).fill({ type: 'Tanh' }),
     bottleneck: channels,
     head1x1: { active: false, out_channels: 1, groups: 1 },
@@ -37,7 +43,10 @@ function v07Layer(inputSize: number, channels: number, headSize: number, headBia
 }
 
 const v07Feather = () => ({
-  layers: [v07Layer(1, 8, 4, false), v07Layer(8, 4, 1, true)],
+  layers: [
+    v07Layer(1, 8, 4, false, [1, 2, 4, 8, 16, 32, 64]),
+    v07Layer(8, 4, 1, true, [128, 256, 512, 1, 2, 4, 8, 16, 32, 64, 128, 256, 512]),
+  ],
   head: null,
   head_scale: 0.02,
 })
@@ -46,8 +55,8 @@ describe('normalizeWaveNetConfig', () => {
   it('maps a default v0.7 config onto the classic layout one-to-one', () => {
     const cfg = normalizeWaveNetConfig(v07Feather())
     expect(cfg).toEqual(WAVENET_PRESETS.feather.config)
-    // nam-full 0.13 wrote 3638 weights for this network.
-    expect(computeParameterCount(cfg)).toBe(3638)
+    // NAM's own Feather has 3026 weights.
+    expect(computeParameterCount(cfg)).toBe(3026)
   })
 
   it('passes classic configs through unchanged', () => {
@@ -56,7 +65,7 @@ describe('normalizeWaveNetConfig', () => {
   })
 
   it.each([
-    ['gating', (l: Record<string, unknown>) => (l.gating_mode = Array(10).fill('gated'))],
+    ['gating', (l: Record<string, unknown>) => (l.gating_mode = Array(7).fill('gated'))],
     ['a bottleneck', (l: Record<string, unknown>) => (l.bottleneck = 2)],
     [
       'a head 1x1',
@@ -68,7 +77,7 @@ describe('normalizeWaveNetConfig', () => {
     ],
     [
       'activation ReLU',
-      (l: Record<string, unknown>) => (l.activation = Array(10).fill({ type: 'ReLU' })),
+      (l: Record<string, unknown>) => (l.activation = Array(7).fill({ type: 'ReLU' })),
     ],
     ['mixed kernel sizes', (l: Record<string, unknown>) => ((l.kernel_sizes as number[])[3] = 5)],
   ])('rejects %s by name', (what, mutate) => {
@@ -83,10 +92,10 @@ describe('normalizeWaveNetConfig', () => {
       architecture: 'WaveNet',
       sample_rate: 48000,
       config: v07Feather(),
-      weights: Array(3638).fill(0.01),
+      weights: Array(3026).fill(0.01),
     }
     const parsed = deserializeNamWeights(JSON.stringify(doc))
     expect(parsed.config.layers[0]!.head_size).toBe(4)
-    expect(parsed.flatWeights).toHaveLength(3638)
+    expect(parsed.flatWeights).toHaveLength(3026)
   })
 })

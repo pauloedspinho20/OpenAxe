@@ -26,8 +26,23 @@ export interface WaveNetPresetInfo {
 }
 
 const STANDARD_DILATIONS = [1, 2, 4, 8, 16, 32, 64, 128, 256, 512]
+/** NAM's "lite" split: the first array stops at 64, the second picks up at 128. */
+const LITE_DILATIONS_1 = [1, 2, 4, 8, 16, 32, 64]
+const LITE_DILATIONS_2 = [128, 256, 512, 1, 2, 4, 8, 16, 32, 64, 128, 256, 512]
 
-function makeTwoArrayConfig(c0: number, c1: number): WaveNetConfig {
+/**
+ * The two-array WaveNet of NAM's trainer presets (neural-amp-modeler
+ * v0.10-v0.12 `get_wavenet_config`): array 1 has `c0` channels and a head of
+ * `c1`, array 2 has `c1` channels and a 1-wide biased head. The models in
+ * circulation (Tone3000 included) mostly use these, so "Lite" here is the
+ * same network, receptive field and CPU cost as NAM's Lite.
+ */
+function makeTwoArrayConfig(
+  c0: number,
+  c1: number,
+  dilations1: number[],
+  dilations2: number[],
+): WaveNetConfig {
   return {
     layers: [
       {
@@ -36,7 +51,7 @@ function makeTwoArrayConfig(c0: number, c1: number): WaveNetConfig {
         head_size: c1,
         channels: c0,
         kernel_size: 3,
-        dilations: [...STANDARD_DILATIONS],
+        dilations: [...dilations1],
         activation: 'Tanh',
         gated: false,
         head_bias: false,
@@ -47,7 +62,7 @@ function makeTwoArrayConfig(c0: number, c1: number): WaveNetConfig {
         head_size: 1,
         channels: c1,
         kernel_size: 3,
-        dilations: [...STANDARD_DILATIONS],
+        dilations: [...dilations2],
         activation: 'Tanh',
         gated: false,
         head_bias: true,
@@ -62,26 +77,26 @@ export const WAVENET_PRESETS: Record<WaveNetPresetId, WaveNetPresetInfo> = {
   nano: {
     id: 'nano',
     label: 'Nano',
-    description: 'Ultra-lightweight (4/4 ch) — fast training & low CPU',
-    config: makeTwoArrayConfig(4, 4),
+    description: 'Ultra-lightweight (4/2 ch) — fast training & low CPU',
+    config: makeTwoArrayConfig(4, 2, LITE_DILATIONS_1, LITE_DILATIONS_2),
   },
   feather: {
     id: 'feather',
     label: 'Feather',
     description: 'Compact (8/4 ch) — great balance for pedals & clean/crunch amps',
-    config: makeTwoArrayConfig(8, 4),
+    config: makeTwoArrayConfig(8, 4, LITE_DILATIONS_1, LITE_DILATIONS_2),
   },
   lite: {
     id: 'lite',
     label: 'Lite',
     description: 'Medium (12/6 ch) — detailed high-gain response',
-    config: makeTwoArrayConfig(12, 6),
+    config: makeTwoArrayConfig(12, 6, LITE_DILATIONS_1, LITE_DILATIONS_2),
   },
   standard: {
     id: 'standard',
     label: 'Standard',
     description: 'Full (16/8 ch) — studio-grade NAM WaveNet architecture',
-    config: makeTwoArrayConfig(16, 8),
+    config: makeTwoArrayConfig(16, 8, STANDARD_DILATIONS, STANDARD_DILATIONS),
   },
 }
 

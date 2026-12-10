@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ButtonGroup, Led, toast } from '@openaxe/ui'
 
 import type { GraphRig } from '../engine/GraphRig'
@@ -41,24 +41,32 @@ export function CaptureView({ active, rig, context, onSwitchToRig }: CaptureView
     }
   }, [active, webGpuSupported, setWebGpuSupported])
 
+  const analysisRunRef = useRef(0)
   const runAnalysis = useCallback(async () => {
     const state = useCaptureStore.getState()
-    if (!state.inputWav || !state.outputWav) return
+    const { inputWav: inWav, outputWav: outWav } = state
+    if (!inWav || !outWav) return
+    // Only the latest run for the pair still loaded may write its result: a
+    // slower earlier run (or one whose files were replaced meanwhile) would
+    // otherwise overwrite a newer analysis with a stale one.
+    const run = ++analysisRunRef.current
+    const isCurrent = () => {
+      const now = useCaptureStore.getState()
+      return run === analysisRunRef.current && now.inputWav === inWav && now.outputWav === outWav
+    }
     setAnalyzing(true)
     try {
-      const res = await analyzeCapturePair(
-        state.inputWav.samples,
-        state.outputWav.samples,
-        state.inputWav.sampleRate,
-      )
+      const res = await analyzeCapturePair(inWav.samples, outWav.samples, inWav.sampleRate)
+      if (!isCurrent()) return
       setAnalysis(res)
       if (!res.valid) {
         toast.error('Could not align the audio pair — check that both files match')
       }
     } catch (err) {
+      if (!isCurrent()) return
       toast.error(err instanceof Error ? err.message : 'Alignment analysis failed')
     } finally {
-      setAnalyzing(false)
+      if (run === analysisRunRef.current) setAnalyzing(false)
     }
   }, [setAnalysis, setAnalyzing])
 

@@ -4,8 +4,10 @@ import {
   type WaveNetLayerArrayConfig,
 } from './wavenetConfig'
 
-export type NamGearType = 'amp' | 'amp-cab' | 'pedal' | 'outboard'
-export type NamToneType = 'clean' | 'crunch' | 'overdrive' | 'high-gain' | 'fuzz' | 'bass'
+/** NAM's own `GearType` / `ToneType` values (nam/models/metadata.py); other strings fail NAM's validation. */
+export type NamGearType =
+  'amp' | 'pedal' | 'pedal_amp' | 'amp_cab' | 'amp_pedal_cab' | 'preamp' | 'studio'
+export type NamToneType = 'clean' | 'overdrive' | 'crunch' | 'hi_gain' | 'fuzz'
 
 export interface NamCaptureMetadata {
   name: string
@@ -14,7 +16,10 @@ export interface NamCaptureMetadata {
   gearMake: string
   gearModel: string
   toneType: NamToneType
+  /** NAM `loudness`: dB RMS of the model's output on NAM's standard input (namLoudness.ts). */
   loudnessDb: number
+  /** NAM `gain`, 0..1; omitted when unknown. */
+  gain?: number | null
   inputLevelDbu?: number | null
   outputLevelDbu?: number | null
   validationEsr: number
@@ -64,6 +69,9 @@ export function serializeWaveNetToNamJson(
     },
     loudness: Number.isFinite(metadata.loudnessDb) ? metadata.loudnessDb : -18.0,
     validation_esr: metadata.validationEsr,
+  }
+  if (metadata.gain != null && Number.isFinite(metadata.gain)) {
+    metaObj.gain = metadata.gain
   }
   if (metadata.inputLevelDbu != null && Number.isFinite(metadata.inputLevelDbu)) {
     metaObj.input_level_dbu = metadata.inputLevelDbu

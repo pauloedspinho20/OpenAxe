@@ -11,11 +11,12 @@ describe('findActiveRange', () => {
   it('trims the reference sweep lead/tail silence and calibration bursts', () => {
     const ref = generateReferenceSweepFallback(SR, 18)
     const { start, end } = findActiveRange(ref)
-    // Body runs from 0.6 s to total - 0.6 s; bursts sit in the 0.4 s before/after it.
+    // Body runs from 0.6 s to total - 1.1 s (0.7 s tail silence + 0.4 s of
+    // end bursts); the bursts sit in the 0.4 s before/after it.
     expect(start).toBeGreaterThanOrEqual(Math.floor(0.55 * SR))
     expect(start).toBeLessThanOrEqual(Math.ceil(0.65 * SR))
-    expect(end).toBeGreaterThanOrEqual(ref.length - Math.ceil(0.65 * SR))
-    expect(end).toBeLessThanOrEqual(ref.length - Math.floor(0.55 * SR))
+    expect(end).toBeGreaterThanOrEqual(ref.length - Math.ceil(1.15 * SR))
+    expect(end).toBeLessThanOrEqual(ref.length - Math.floor(1.05 * SR))
   })
 
   it('keeps the whole buffer when there is no sustained material', () => {

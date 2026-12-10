@@ -1,4 +1,5 @@
 import { splitTrainVal } from './dataSplit'
+import type { NamLoudnessMetadata } from './namLoudness'
 import {
   computeReceptiveField,
   computeWaveNetWeightLayout,
@@ -37,6 +38,17 @@ export interface TrainResult {
   validationPred: Float32Array
   /** True when the capture was too short for held-out validation (see dataSplit.ts). */
   validationOverlapsTraining: boolean
+  /**
+   * The epoch at which the loss stopped being finite, when training was cut
+   * short; `weights` are then the best epoch before it. Null on a full run.
+   */
+  divergedAtEpoch: number | null
+  /**
+   * NAM-style `loudness`/`gain` metadata of the returned weights (see
+   * namLoudness.ts); set by the training job when it was given NAM's
+   * standard input, else absent.
+   */
+  namLoudness?: NamLoudnessMetadata | null
   backend: 'webgpu' | 'cpu'
 }
 
@@ -550,6 +562,52 @@ export function forwardAndBackwardCpu(
 /** Number of training windows averaged into one optimiser step by default. */
 export const DEFAULT_BATCH_CHUNKS = 4
 
+/**
+ * Rejects audio with NaN/Inf samples before training: one such sample makes
+ * every gradient that touches it NaN, and Adam then spreads it to all weights.
+ */
+export function assertFiniteAudio(input: Float32Array, target: Float32Array): void {
+  for (const [name, buf] of [
+    ['input', input],
+    ['output', target],
+  ] as const) {
+    for (let i = 0; i < buf.length; i++) {
+      if (!Number.isFinite(buf[i]!)) {
+        throw new Error(
+          `The captured ${name} audio has an invalid (NaN or infinite) sample at ${i}; re-record or re-import it.`,
+        )
+      }
+    }
+  }
+}
+
+export class TrainingDivergedError extends Error {
+  constructor(epoch: number) {
+    super(
+      `Training diverged at epoch ${epoch} (the loss is no longer a finite number) before any ` +
+        'epoch produced a usable model. Lower the learning rate and try again.',
+    )
+    this.name = 'TrainingDivergedError'
+  }
+}
+
+/**
+ * Called after each epoch. Once the loss is non-finite the weights are
+ * garbage and every later epoch would be too, so training stops: with an
+ * earlier good epoch it returns 'stop' (keep the best weights), otherwise it
+ * throws TrainingDivergedError.
+ */
+export function checkEpochFinite(
+  epoch: number,
+  trainEsr: number,
+  valEsr: number,
+  bestValEsr: number,
+): 'ok' | 'stop' {
+  if (Number.isFinite(trainEsr) && Number.isFinite(valEsr)) return 'ok'
+  if (Number.isFinite(bestValEsr)) return 'stop'
+  throw new TrainingDivergedError(epoch)
+}
+
 export interface TrainingWindowPlan {
   /** Samples of history before the first output with a complete receptive field. */
   warmup: number
@@ -646,8 +704,10 @@ export async function trainWaveNetCpu(options: TrainOptions): Promise<TrainResul
     trainLen,
     chunkSize,
   )
+  assertFiniteAudio(input, target)
   const lossDenom = computeLossDenominator(trainOut, windowTotal - evalStart)
   const batchSize = Math.max(1, Math.floor(batchChunksPerStep))
+  let divergedAtEpoch: number | null = null
 
   const weights = initWaveNetWeights(config, 42)
   const bestWeights = new Float32Array(weights)
@@ -733,6 +793,10 @@ export async function trainWaveNetCpu(options: TrainOptions): Promise<TrainResul
     const valPred = forwardWaveNetCpu(config, weights, valIn)
     const valMetrics = computeEsrAndDcLoss(valOut, valPred, warmup, dcLossWeight)
     const valEsr = valMetrics.esr
+    if (checkEpochFinite(epoch, finalTrainEsr, valEsr, bestValEsr) === 'stop') {
+      divergedAtEpoch = epoch
+      break
+    }
 
     if (valEsr < bestValEsr) {
       bestValEsr = valEsr
@@ -761,6 +825,7 @@ export async function trainWaveNetCpu(options: TrainOptions): Promise<TrainResul
     validationTarget: valOut.slice(warmup),
     validationPred: bestValPred.slice(warmup),
     validationOverlapsTraining,
+    divergedAtEpoch,
     backend: 'cpu',
   }
 }

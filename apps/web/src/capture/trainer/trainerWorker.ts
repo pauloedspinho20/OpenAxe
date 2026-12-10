@@ -1,4 +1,5 @@
 import { trainWaveNetCpu, type TrainProgress, type TrainResult } from './cpuTrainer'
+import { computeNamLoudnessMetadata } from './namLoudness'
 import type { WaveNetConfig } from './wavenetConfig'
 import { isWebGpuAvailable, trainWaveNetWebGpu } from './webgpuTrainer'
 
@@ -10,6 +11,8 @@ export interface WorkerStartMessage {
   epochs: number
   learningRate: number
   backend: 'auto' | 'webgpu' | 'cpu'
+  /** NAM's standard loudness input; when set, the result carries `namLoudness`. */
+  loudnessInput: Float32Array | null
 }
 
 export interface WorkerCancelMessage {
@@ -82,6 +85,9 @@ self.onmessage = async (event: MessageEvent<WorkerStartMessage | WorkerCancelMes
       })
     }
 
+    if (msg.loudnessInput) {
+      result.namLoudness = computeNamLoudnessMetadata(msg.config, result.weights, msg.loudnessInput)
+    }
     const out: WorkerOutboundMessage = { type: 'complete', result }
     self.postMessage(out, {
       transfer: [

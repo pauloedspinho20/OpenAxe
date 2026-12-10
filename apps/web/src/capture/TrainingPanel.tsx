@@ -4,10 +4,11 @@ import { HardwareButton, Select, toast } from '@openaxe/ui'
 import { getOpenAxe, shellOwnsAudioDevice } from '../native/openaxe'
 import { blobToBase64 } from '../storage/base64'
 import { useCaptureStore } from './captureStore'
-import { applyCaptureAlignment } from './captureWasm'
+import { applyCaptureAlignment, driftCorrectionFor } from './captureWasm'
 import { computeEsrAndDcLoss, forwardWaveNetCpu } from './trainer/cpuTrainer'
 import { splitTrainVal } from './trainer/dataSplit'
 import { buildNamCliTrainArgs } from './trainer/namCliConfig'
+import { loadNamLoudnessInput } from './trainer/namLoudness'
 import { deserializeNamWeights } from './trainer/namSerializer'
 import { runTrainingJob } from './trainer/trainerClient'
 import {
@@ -16,7 +17,7 @@ import {
   computeReceptiveField,
   type WaveNetPresetId,
 } from './trainer/wavenetConfig'
-import { encodeWavF32 } from './wavCodec'
+import { decodeWavFile, encodeWavF32 } from './wavCodec'
 import styles from './CaptureView.module.css'
 
 function formatDuration(ms: number): string {
@@ -39,6 +40,7 @@ export function TrainingPanel() {
   const analysis = useCaptureStore((s) => s.analysis)
   const manualDelay = useCaptureStore((s) => s.manualDelaySamples)
   const invertPolarity = useCaptureStore((s) => s.invertPolarity)
+  const correctClockDrift = useCaptureStore((s) => s.correctClockDrift)
 
   const preset = useCaptureStore((s) => s.preset)
   const epochs = useCaptureStore((s) => s.epochs)
@@ -153,6 +155,7 @@ export function TrainingPanel() {
       outputWav.samples,
       manualDelay,
       invertPolarity,
+      correctClockDrift ? driftCorrectionFor(analysis) : null,
     )
     if (aligned.input.length < 2048) {
       toast.error('Aligned audio is too short to train (need at least 2048 samples)')
@@ -247,10 +250,13 @@ export function TrainingPanel() {
         return
       }
 
+      // NAM's standard input, to give the model NAM-compatible loudness/gain.
+      const loudnessInput = await loadNamLoudnessInput((buf) => decodeWavFile(buf).samples)
       const result = await runTrainingJob({
         config,
         input: aligned.input,
         target: aligned.output,
+        loudnessInput,
         epochs,
         learningRate: useCaptureStore.getState().learningRate,
         backend,
@@ -266,8 +272,15 @@ export function TrainingPanel() {
         validationTarget: result.validationTarget,
         validationPred: result.validationPred,
         validationOverlapsTraining: result.validationOverlapsTraining,
+        namLoudness: result.namLoudness ?? null,
       })
-      toast.success(`Training complete — Validation ESR ${result.bestValEsr.toFixed(4)}`)
+      if (result.divergedAtEpoch != null) {
+        toast.warning(
+          `Training diverged at epoch ${result.divergedAtEpoch} and stopped; kept the best earlier epoch (Validation ESR ${result.bestValEsr.toFixed(4)}). A lower learning rate may train further.`,
+        )
+      } else {
+        toast.success(`Training complete — Validation ESR ${result.bestValEsr.toFixed(4)}`)
+      }
     } catch (err) {
       const aborted =
         controller.signal.aborted || (err instanceof DOMException && err.name === 'AbortError')
@@ -328,10 +341,11 @@ export function TrainingPanel() {
           disabled={isTraining}
           onChange={(e) => setPreset(e.target.value as WaveNetPresetId)}
         >
-          <option value="nano">Nano (1.5k params)</option>
-          <option value="feather">Feather (4.1k params)</option>
-          <option value="lite">Lite (8.3k params)</option>
-          <option value="standard">Standard (13.8k params)</option>
+          {Object.values(WAVENET_PRESETS).map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.label} ({(computeParameterCount(p.config) / 1000).toFixed(1)}k params)
+            </option>
+          ))}
         </Select>
 
         <Select

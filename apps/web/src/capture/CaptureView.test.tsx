@@ -47,6 +47,7 @@ describe('CaptureView', () => {
         validationTarget: new Float32Array(256),
         validationPred: new Float32Array(256),
         validationOverlapsTraining: true,
+        divergedAtEpoch: null,
         backend: 'cpu',
       }
     })
@@ -178,6 +179,8 @@ describe('CaptureView', () => {
             delaySamples: 64,
             endDelaySamples: 64,
             clockDriftSamples: 0,
+            driftAnchorSamples: 0,
+            driftSpanSamples: 0,
             inputClippedSamples: 0,
             outputClippedSamples: 0,
             alignedLength: ref.length - 64,

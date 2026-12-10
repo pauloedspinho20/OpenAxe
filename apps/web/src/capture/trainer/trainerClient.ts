@@ -1,4 +1,5 @@
 import { trainWaveNetCpu, type TrainProgress, type TrainResult } from './cpuTrainer'
+import { computeNamLoudnessMetadata } from './namLoudness'
 import type { WaveNetConfig } from './wavenetConfig'
 import { isWebGpuAvailable, trainWaveNetWebGpu } from './webgpuTrainer'
 import type { WorkerOutboundMessage, WorkerStartMessage } from './trainerWorker'
@@ -10,6 +11,8 @@ export interface StartTrainingRequest {
   epochs: number
   learningRate: number
   backend: 'auto' | 'webgpu' | 'cpu'
+  /** NAM's standard loudness input (namLoudness.ts); when set, the result carries `namLoudness`. */
+  loudnessInput?: Float32Array | null
   signal?: AbortSignal
   onProgress?: (progress: TrainProgress) => void
 }
@@ -75,6 +78,7 @@ export async function runTrainingJob(req: StartTrainingRequest): Promise<TrainRe
         epochs: req.epochs,
         learningRate: req.learningRate,
         backend: req.backend,
+        loudnessInput: req.loudnessInput ?? null,
       }
       worker.postMessage(startMsg, [inputCopy.buffer, targetCopy.buffer])
     })
@@ -93,14 +97,20 @@ export async function runTrainingJob(req: StartTrainingRequest): Promise<TrainRe
     ...(req.onProgress ? { onProgress: req.onProgress } : {}),
   }
 
+  const withLoudness = (result: TrainResult): TrainResult => {
+    if (req.loudnessInput) {
+      result.namLoudness = computeNamLoudnessMetadata(req.config, result.weights, req.loudnessInput)
+    }
+    return result
+  }
   if (useWebGpu) {
     try {
-      return await trainWaveNetWebGpu(cpuOpts)
+      return withLoudness(await trainWaveNetWebGpu(cpuOpts))
     } catch (gpuErr) {
       if (req.backend === 'webgpu' || req.signal?.aborted) {
         throw gpuErr
       }
     }
   }
-  return await trainWaveNetCpu(cpuOpts)
+  return withLoudness(await trainWaveNetCpu(cpuOpts))
 }

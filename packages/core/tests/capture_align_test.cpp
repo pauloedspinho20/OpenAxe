@@ -98,6 +98,53 @@ void TestClockDriftDetection() {
   OPENAXE_EXPECT(std::abs(a.clock_drift_samples) >= 4);
 }
 
+// A filtering "amp" with a fixed delay and no drift: the head of the sweep
+// is broadband bursts + chirp, the tail low plucks, so a filter's phase
+// delay differs between them. Drift must still read ~0 (the demo pair
+// used to report -6 here).
+void TestNoFalseDriftThroughFilteringAmp() {
+  constexpr double kRate = 48000.0;
+  const auto ref = GenerateReferenceSweep(kRate, 18.0);
+  std::vector<float> wet(ref.size(), 0.0f);
+  double lp = 0.0, hp_in = 0.0, hp_out = 0.0;
+  for (size_t i = 0; i < ref.size(); ++i) {
+    const double x = ref[i];
+    const double hp = 0.995 * (hp_out + x - hp_in);
+    hp_in = x;
+    hp_out = hp;
+    const double driven = 0.68 * std::tanh(2.4 * hp + 0.08) - 0.68 * std::tanh(0.08);
+    lp = 0.72 * lp + 0.28 * driven;
+    wet[i] = static_cast<float>(lp);
+  }
+  const auto out = ShiftSignal(wet, 96);
+  const auto a = AnalyzeCapturePair(ref.data(), static_cast<int32_t>(ref.size()), out.data(),
+                                    static_cast<int32_t>(out.size()), kRate);
+  OPENAXE_EXPECT(a.valid);
+  OPENAXE_EXPECT(a.delay_samples >= 96 && a.delay_samples <= 98);
+  OPENAXE_EXPECT(std::abs(a.clock_drift_samples) <= 1);
+  OPENAXE_EXPECT(a.end_delay_samples == a.delay_samples + a.clock_drift_samples);
+}
+
+// A take recorded for exactly the sweep's length, through 0.45 s of latency:
+// the end bursts must still be in the recording so drift is measured on them.
+void TestEndBurstsSurviveLongLatency() {
+  constexpr double kRate = 48000.0;
+  const auto ref = GenerateReferenceSweep(kRate, 6.0);
+  const int32_t lag = static_cast<int32_t>(0.45 * kRate);
+  const auto out = ShiftSignal(ref, lag);  // same length: the tail is cut off
+  const int32_t n = static_cast<int32_t>(ref.size());
+  const auto a = AnalyzeCapturePair(ref.data(), n, out.data(), n, kRate);
+  OPENAXE_EXPECT(a.delay_samples == lag);
+  OPENAXE_EXPECT(a.clock_drift_samples == 0);
+  // Measured between the burst trains (the span is most of the sweep).
+  OPENAXE_EXPECT(a.drift_span_samples > n / 2);
+  int32_t last_content = 0;
+  for (int32_t i = 0; i < n; ++i) {
+    if (ref[static_cast<size_t>(i)] != 0.0f) last_content = i;
+  }
+  OPENAXE_EXPECT(last_content + lag < n);
+}
+
 void TestDiagnosticsAndEsr() {
   constexpr double kRate = 48000.0;
   const auto ref = GenerateReferenceSweep(kRate, 1.5);
@@ -164,6 +211,8 @@ void TestCAbi() {
 int main() {
   TestDelayRecoveryAndPolarity();
   TestClockDriftDetection();
+  TestNoFalseDriftThroughFilteringAmp();
+  TestEndBurstsSurviveLongLatency();
   TestDiagnosticsAndEsr();
   TestProbeTone();
   TestCAbi();

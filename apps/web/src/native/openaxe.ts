@@ -377,6 +377,8 @@ export interface OpenAxeCaptureReply {
     delaySamples: number
     endDelaySamples: number
     clockDriftSamples: number
+    driftAnchorSamples: number
+    driftSpanSamples: number
     inputClippedSamples: number
     outputClippedSamples: number
     alignedLength: number
