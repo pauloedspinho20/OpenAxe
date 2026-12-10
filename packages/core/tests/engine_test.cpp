@@ -1193,9 +1193,9 @@ void TestRelinkingReturnReroutes() {
   for (float sample : RunMono(engine, 0.5f)) OPENAXE_EXPECT(sample == 0.0f);
 }
 
-// Bus numbers (#566): Sends are numbered max+1 at creation and stay unique;
-// a Send's bus can't be 0 or a number another Send owns; other kinds have no
-// link; removing a Send unlinks the Returns that read it.
+// Bus numbers (#566): Sends are numbered max+1 at creation and stay unique -
+// taking another Send's bus swaps the two; a Send's bus can't be 0; other
+// kinds have no link; removing a Send unlinks the Returns that read it.
 void TestRelayLinkRules() {
   AudioEngine engine;
   const BlockId send_a = engine.AddBlock(BlockKind::kSend, 0, 1);
@@ -1205,7 +1205,10 @@ void TestRelayLinkRules() {
   OPENAXE_EXPECT(engine.GetRelayLink(send_a) == 1);
   OPENAXE_EXPECT(engine.GetRelayLink(send_b) == 2);
   OPENAXE_EXPECT(engine.GetRelayLink(ret) == 0);
-  OPENAXE_EXPECT(!engine.SetRelayLink(send_b, 1));
+  OPENAXE_EXPECT(engine.SetRelayLink(send_b, 1));
+  OPENAXE_EXPECT(engine.GetRelayLink(send_b) == 1);
+  OPENAXE_EXPECT(engine.GetRelayLink(send_a) == 2);
+  OPENAXE_EXPECT(engine.SetRelayLink(send_a, 1));  // swap back
   OPENAXE_EXPECT(!engine.SetRelayLink(send_b, 0));
   OPENAXE_EXPECT(!engine.SetRelayLink(ret, -1));
   OPENAXE_EXPECT(!engine.SetRelayLink(cab, 1));

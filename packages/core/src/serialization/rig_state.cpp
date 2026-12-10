@@ -740,11 +740,11 @@ LoadOutcome LoadState(AudioEngine& engine, const char* json_text) {
   }
 
   // Pass 1.5 - relay links (#566). AddBlock numbered the Sends max+1 in
-  // document order; give each its saved bus instead. A missing, invalid or
-  // duplicate bus gets a fresh number above every saved one. Sends first move
-  // to temporary numbers so two swapped buses can't collide midway (the
-  // engine refuses a bus another Send owns). Returns keep their saved link
-  // when some Send owns it, else start unlinked.
+  // document order; give each its saved bus instead (the engine swaps buses
+  // on a clash, and the targets are unique, so applying them in order lands
+  // every Send on its own). A missing, invalid or duplicate bus gets a fresh
+  // number above every saved one. Returns keep their saved link when some
+  // Send owns it, else start unlinked.
   {
     std::vector<std::pair<BlockId, int>> sends;
     std::unordered_set<int> taken;
@@ -761,8 +761,6 @@ LoadOutcome LoadState(AudioEngine& engine, const char* json_text) {
     for (auto& [id, bus] : sends) {
       if (bus == 0) bus = ++highest;
     }
-    int temporary = highest;
-    for (const auto& [id, bus] : sends) engine.SetRelayLink(id, ++temporary);
     for (const auto& [id, bus] : sends) engine.SetRelayLink(id, bus);
     for (const DocBlock& doc_block : placed) {
       if (!graph::IsReturnKind(doc_block.kind)) continue;

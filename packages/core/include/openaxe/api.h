@@ -283,7 +283,8 @@ void openaxe_set_reverb_algorithm(OpenAxeGraph* graph, int32_t block_id,
 // Every Send owns a bus number (>= 1, unique among Sends; AddBlock assigns
 // the next free one). A Return reads the bus it names, 0 meaning unlinked
 // (silent). Several Returns may read one Send. Setting a Send's bus to a
-// number another Send owns is refused (returns 0); a Send's bus cannot be 0.
+// number another Send owns swaps the two Sends' buses; a Send's bus cannot be
+// 0.
 // Removing a Send unlinks every Return that read it. Returns 1 on success, 0
 // for an unknown block, a block that is neither relay, or a refused value.
 // Tier 2 - it rebuilds the routing tables, so it must not run concurrently

@@ -339,9 +339,9 @@ class AudioEngine {
 
   // Send/Return relay links (issue #566). A Send's link is its bus number
   // (>= 1, unique among Sends - AddBlock assigns max+1); a Return's is the bus
-  // it reads, 0 = unlinked. Several Returns may read one Send. Returns false
-  // for an unknown id, a non-relay kind, a Send bus <= 0 or one another Send
-  // already owns, or a negative Return link. Tier 2: it rebuilds the routing
+  // it reads, 0 = unlinked. Several Returns may read one Send. A Send taking a
+  // bus another Send owns swaps buses with it. Returns false for an unknown
+  // id, a non-relay kind, a Send bus <= 0 or a negative Return link. Tier 2: it rebuilds the routing
   // tables, so it must not run concurrently with Process().
   bool SetRelayLink(BlockId id, int link);
   // 0 for an unknown id, an unlinked Return, or a non-relay kind.

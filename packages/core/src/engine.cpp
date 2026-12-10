@@ -1311,10 +1311,15 @@ bool AudioEngine::SetRelayLink(BlockId id, int link) {
   if (!state) return false;
   if (graph::IsSendKind(state->kind)) {
     if (link <= 0) return false;
-    if (link == state->relay_link.load(std::memory_order_relaxed)) return true;
+    const int previous = state->relay_link.load(std::memory_order_relaxed);
+    if (link == previous) return true;
+    // Taking a bus another Send owns swaps the two: Sends stay unique, and a
+    // front end that adds every block before applying their links (each new
+    // Send auto-numbered max+1) still lands on its own numbering.
     for (const auto& [other_id, other] : block_states_) {
-      if (other_id != id && graph::IsSendKind(other->kind) && other->relay_link.load(std::memory_order_relaxed) == link) {
-        return false;
+      if (other_id != id && graph::IsSendKind(other->kind) &&
+          other->relay_link.load(std::memory_order_relaxed) == link) {
+        other->relay_link.store(previous, std::memory_order_relaxed);
       }
     }
   } else if (graph::IsReturnKind(state->kind)) {
