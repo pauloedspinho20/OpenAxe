@@ -51,4 +51,5 @@ export const PALETTE_BLOCK_KINDS: ReadonlySet<BlockKind> = new Set<BlockKind>([
   'mixer',
   'send',
   'return',
+  'synth',
 ])

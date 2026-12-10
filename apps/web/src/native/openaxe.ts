@@ -223,6 +223,15 @@ export interface OpenAxeBridge {
     stage?: boolean
   }): Promise<OpenAxeOk>
   setDelayModel(args: { blockId: string; model: string; stage?: boolean }): Promise<OpenAxeOk>
+  /** One Mono Synth config field (#595): ordinal and value from effects/synthConfig.ts. */
+  setSynthConfig(args: {
+    blockId: string
+    field: number
+    value: number
+    stage?: boolean
+  }): Promise<OpenAxeOk>
+  /** The synth's pitch-tracking readout (#595); live graph only. */
+  synthTracking(args: { blockId: string }): Promise<OpenAxeSynthTracking>
   /** Send/Return relay link (issue #566): a Send's bus, or the bus a Return reads (0 = unlinked). */
   setRelayLink(args: { blockId: string; link: number; stage?: boolean }): Promise<OpenAxeOk>
   /** Hardware I/O of a relay (issue #566): 0 = none, 1..16 mono channel, 100 + N pair N/N+1. */
@@ -365,6 +374,14 @@ export interface OpenAxeMidiInputs extends OpenAxeOk {
   inputs: Array<{ id: string; name: string }>
   version: number
   selected: string | null
+}
+
+/** openAxe.synthTracking (#595): Hz (0 = nothing confident), confidence 0..1, note on. */
+export interface OpenAxeSynthTracking {
+  ok: true
+  hz: number
+  confidence: number
+  gate: boolean
 }
 
 export interface OpenAxeMidiPoll extends OpenAxeOk {
@@ -522,6 +539,12 @@ class NativeBridge implements OpenAxeBridge {
   }
   setDelayModel(args: { blockId: string; model: string; stage?: boolean }) {
     return this.call<OpenAxeOk>('setDelayModel', args)
+  }
+  setSynthConfig(args: { blockId: string; field: number; value: number; stage?: boolean }) {
+    return this.call<OpenAxeOk>('setSynthConfig', args)
+  }
+  synthTracking(args: { blockId: string }) {
+    return this.call<OpenAxeSynthTracking>('synthTracking', args)
   }
   setRelayLink(args: { blockId: string; link: number; stage?: boolean }) {
     return this.call<OpenAxeOk>('setRelayLink', args)

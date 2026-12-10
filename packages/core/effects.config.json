@@ -139,7 +139,7 @@
     "synth": {
       "enumName": "kSynth",
       "compiled": true,
-      "inPalette": false,
+      "inPalette": true,
       "cppFile": "synth_block.cpp"
     }
   }

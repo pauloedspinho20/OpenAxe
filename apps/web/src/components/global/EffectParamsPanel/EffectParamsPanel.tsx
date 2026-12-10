@@ -13,6 +13,7 @@ import { actionKey } from '@/midi/actions'
 import { useMidiStore } from '@/state/midiStore'
 import { useGraphStore } from '@/state/graphStore'
 import { useBlockParamValues } from '@/effects/useBlockParamValues'
+import { knobMapping } from '@/effects/knobTaper'
 import styles from './EffectParamsPanel.module.css'
 
 export interface EffectParamsPanelProps {
@@ -75,9 +76,11 @@ const ParamKnobField = memo(function ParamKnobField({
   setParam,
   onOpenMidiMenu,
 }: ParamKnobFieldProps) {
+  // Tapered / detented knobs travel over a position, not the param's unit.
+  const mapping = useMemo(() => knobMapping(field), [field])
   const handleChange = useCallback(
-    (next: number) => setParam(field.key, next),
-    [setParam, field.key],
+    (next: number) => setParam(field.key, mapping.fromKnob(next)),
+    [setParam, field.key, mapping],
   )
   const handleContextMenu = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
@@ -91,12 +94,12 @@ const ParamKnobField = memo(function ParamKnobField({
   return (
     <HardwareKnob
       label={field.label}
-      value={value}
-      min={field.min}
-      max={field.max}
-      step={field.step}
-      defaultValue={field.defaultValue}
-      formatValue={field.formatValue}
+      value={mapping.toKnob(value)}
+      min={mapping.min}
+      max={mapping.max}
+      step={mapping.step}
+      defaultValue={mapping.defaultValue}
+      formatValue={mapping.formatValue}
       size={size}
       description={field.description}
       {...(field.disabled !== undefined ? { disabled: field.disabled } : {})}
@@ -133,7 +136,8 @@ export function EffectParamsPanel({ blockId, block }: EffectParamsPanelProps) {
     return getMixerParamSchema(blockId, blocks, edges)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isMixer, block.kind, blockId, mixerTopologyKey])
-  const schema = baseSchema.filter((f) => !f.visible || f.visible(values))
+  // Fields marked detailsOnly live in the block's details dialog instead.
+  const schema = baseSchema.filter((f) => !f.detailsOnly && (!f.visible || f.visible(values)))
   // Right-click MIDI menu target - one menu per panel, retargeted per knob.
   const [midiMenu, setMidiMenu] = useState<{
     anchor: ContextMenuAnchor

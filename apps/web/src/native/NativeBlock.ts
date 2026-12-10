@@ -1,5 +1,6 @@
 import type { EffectParams } from '../effects/Effect'
 import { mapStringParam } from '../effects/stringParamMaps'
+import { isSynthConfigKey, synthConfigCode } from '../effects/synthConfig'
 import type { BlockKind } from '../engine/blocks/Block'
 import type { PresetBlock } from '../presets/types'
 import { isNativeAudioBuffer } from './NativeAudioContext'
@@ -161,6 +162,17 @@ export class NativeBlock implements PresetBlock {
       if (key === 'relayLatencyMs') continue
       if (key === 'reverbAlgorithm' && typeof value === 'string') {
         void this.bridge.setReverbAlgorithm({ blockId: this.id, algorithm: value })
+        continue
+      }
+      // The synth's selectors are its structured config (#595, synthConfig.ts).
+      if (this.kind === 'synth' && isSynthConfigKey(key)) {
+        const mapped = synthConfigCode(key, value)
+        if (mapped)
+          void this.bridge.setSynthConfig({
+            blockId: this.id,
+            field: mapped.field,
+            value: mapped.code,
+          })
         continue
       }
       if (key === 'model' && typeof value === 'string') {

@@ -162,7 +162,9 @@ export function BlockInspector({
   // call: rig mocks in tests may only stub the output tap.
   const inputAnalyser = rig?.getBlockInputAnalyser?.(instance.id) ?? null
   const isNamCore = NAM_MODEL_KINDS.has(instance.kind)
-  const isEffectBlock = instance.kind in EFFECT_PARAM_SCHEMAS
+  // The Mono Synth's schema lives with the block kinds, but it has a details
+  // dialog like any effect (#595): most of its controls live only there.
+  const isEffectBlock = instance.kind in EFFECT_PARAM_SCHEMAS || instance.kind === 'synth'
   const loaded = isNamCore
     ? ((block as AmpBlock | null)?.getLoadedModel?.() ?? null)
     : isIr

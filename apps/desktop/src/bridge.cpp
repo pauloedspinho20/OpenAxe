@@ -952,6 +952,57 @@ std::string StudioBridge::HandleUnloadModel(const std::string& req) {
   }
 }
 
+std::string StudioBridge::HandleSetSynthConfig(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json& o = args.empty() ? json::object() : args[0];
+    const std::string js_id = o.value("blockId", "");
+    const int32_t field = o.value("field", -1);
+    const int32_t value = o.value("value", 0);
+    const bool stage = o.value("stage", false);
+    std::string error;
+    Call([&] {
+      MutationTarget target;
+      error = ResolveTarget(stage, &target);
+      if (!error.empty()) return;
+      const auto it = target.blocks->find(js_id);
+      if (it == target.blocks->end()) {
+        error = "unknown block: " + js_id;
+        return;
+      }
+      // Real-time safe in the core (applied at the next buffer), so no
+      // suspend handshake - unlike the reverb algorithm swap above.
+      openaxe_set_synth_block_config(target.graph, it->second.core_id, field, value);
+    });
+    if (!error.empty()) return JsonError("setSynthConfig: " + error);
+    return (json{{"ok", true}}).dump();
+  } catch (const std::exception& e) {
+    return JsonError(std::string("setSynthConfig: ") + e.what());
+  }
+}
+
+std::string StudioBridge::HandleSynthTracking(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json& o = args.empty() ? json::object() : args[0];
+    const std::string js_id = o.value("blockId", "");
+    int32_t core_id = -1;
+    Call([&] {
+      const auto it = blocks_.find(js_id);
+      if (it != blocks_.end()) core_id = it->second.core_id;
+    });
+    float hz = 0.0f;
+    float confidence = 0.0f;
+    int32_t gate = 0;
+    if (core_id < 0 || !openaxe_get_synth_block_tracking(graph_, core_id, &hz, &confidence, &gate)) {
+      return JsonError("synthTracking: not a synth block: " + js_id);
+    }
+    return (json{{"ok", true}, {"hz", hz}, {"confidence", confidence}, {"gate", gate != 0}}).dump();
+  } catch (const std::exception& e) {
+    return JsonError(std::string("synthTracking: ") + e.what());
+  }
+}
+
 std::string StudioBridge::HandleSetReverbAlgorithm(const std::string& req) {
   try {
     const json args = ParseArgs(req);

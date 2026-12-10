@@ -75,3 +75,28 @@ describe('NativeBlock.setParams diffing', () => {
     expect(calls['setParam']).toHaveLength(1)
   })
 })
+
+describe('NativeBlock synth config (#595)', () => {
+  it('sends the synth selectors over setSynthConfig', () => {
+    const calls: Record<string, unknown[]> = {}
+    const bridge = new Proxy(
+      {},
+      {
+        get: (_target, prop) => {
+          if (prop === 'then') return undefined
+          return (args: unknown) => {
+            ;(calls[String(prop)] ??= []).push(args)
+            return Promise.resolve({ ok: true })
+          }
+        },
+      },
+    ) as unknown as OpenAxeBridge
+    const block = new NativeBlock(bridge, 's1', 'synth')
+    block.setParams({ trackProfile: 'bass', midiChannel: '10', glide: 0.2 })
+    expect(calls['setSynthConfig']).toEqual([
+      { blockId: 's1', field: 12, value: 2 },
+      { blockId: 's1', field: 9, value: 10 },
+    ])
+    expect(calls['setParam']).toHaveLength(1)
+  })
+})

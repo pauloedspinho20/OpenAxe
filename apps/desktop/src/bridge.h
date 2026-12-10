@@ -118,6 +118,10 @@ class StudioBridge {
   std::string HandleLoadModelJson(const std::string& req);
   std::string HandleUnloadModel(const std::string& req);
   std::string HandleSetReverbAlgorithm(const std::string& req);
+  // Mono Synth (#595): one structured config field (Tier 1, no suspend;
+  // stage-capable) and the pitch tracker's live readout for its panel.
+  std::string HandleSetSynthConfig(const std::string& req);
+  std::string HandleSynthTracking(const std::string& req);
   std::string HandleSetDelayModel(const std::string& req);
   std::string HandleSetRelayLink(const std::string& req);
   std::string HandleSetRelayHardware(const std::string& req);
