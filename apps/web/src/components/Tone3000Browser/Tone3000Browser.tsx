@@ -33,6 +33,7 @@ import {
 import { startTour } from '../../onboarding/tourRunner'
 import tone3000Logo from '../../assets/tone3000/tone3000-logo.svg'
 import { PicksShelves, PicksToolbar } from './PicksShelves'
+import { CardImage } from './CardImage'
 import styles from './Tone3000Browser.module.css'
 import { CloseIcon } from '../../../../../packages/ui/src/icons/GeneraIcons'
 
@@ -369,13 +370,7 @@ export function Tone3000Browser({ target, context }: Props) {
         >
           {tone.images?.[0] ? (
             <div className={styles.cardImageContainer}>
-              <img
-                src={tone.images[0]}
-                alt=""
-                className={styles.cardImage}
-                loading="lazy"
-                draggable={false}
-              />
+              <CardImage key={tone.images[0]} src={tone.images[0]} />
               {inLibrary && <span className={styles.inLibraryBadge}>LIBRARY</span>}
             </div>
           ) : (
@@ -711,13 +706,7 @@ export function Tone3000Browser({ target, context }: Props) {
                 >
                   {entry.imageUrl && (
                     <div className={styles.cardImageContainer}>
-                      <img
-                        src={entry.imageUrl}
-                        alt=""
-                        className={styles.cardImage}
-                        loading="lazy"
-                        draggable={false}
-                      />
+                      <CardImage key={entry.imageUrl} src={entry.imageUrl} />
                     </div>
                   )}
                   <span className={styles.cardInfo}>
