@@ -1353,6 +1353,75 @@ void TestRelayHardwareRules() {
   OPENAXE_EXPECT(engine.SetRelayHardware(send, 0));
   OPENAXE_EXPECT(engine.GetRelayHardware(send) == 0);
 }
+
+// A muted relay outputs silence but its input meter still reads (#566).
+void TestMutedReturnKeepsItsInputMeter() {
+  AudioEngine engine;
+  const BlockId ret = engine.AddBlock(BlockKind::kReturn, 0, 4);
+  OPENAXE_EXPECT(engine.Connect(ret, 0, kOutRailId, 0).ok);
+  OPENAXE_EXPECT(engine.SetRelayHardware(ret, 2));
+  OPENAXE_EXPECT(engine.SetRelayMuted(ret, true));
+  OPENAXE_EXPECT(engine.GetRelayMuted(ret));
+  engine.Reset(48000.0, kFrames);
+  FakeInterface io;
+  for (float sample : RunWithInterface(engine, io, 0.0f, 0.0f)) OPENAXE_EXPECT(sample == 0.0f);
+  OPENAXE_EXPECT(std::fabs(engine.GetInputMeter(ret) - 0.2f) < 1e-6f);
+  OPENAXE_EXPECT(engine.SetRelayMuted(ret, false));
+  for (float sample : RunWithInterface(engine, io, 0.0f, 0.0f)) {
+    OPENAXE_EXPECT(std::fabs(sample - 0.2f) < 1e-6f);
+  }
+  const BlockId cab = engine.AddBlock(BlockKind::kCab, 1, 1);
+  OPENAXE_EXPECT(!engine.SetRelayMuted(cab, true));
+}
+
+// The ping finds a known round trip: a loop that delays Out 1 into In 2 by
+// exactly `kLoop` samples, emulated buffer by buffer around Process().
+void TestRelayPingMeasuresRoundTrip() {
+  constexpr int kLoop = 517;
+  constexpr double kRate = 48000.0;
+  AudioEngine engine;
+  engine.Reset(kRate, kFrames);
+  OPENAXE_EXPECT(!engine.StartRelayPing(0, 2));
+  OPENAXE_EXPECT(!engine.StartRelayPing(1, 17));
+  OPENAXE_EXPECT(engine.PollRelayPing().state == openaxe::engine::RelayPingResult::State::kIdle);
+  OPENAXE_EXPECT(engine.StartRelayPing(1, 2));
+
+  std::vector<float> line(kLoop + kFrames, 0.0f);  // the "outboard gear"
+  std::array<std::vector<float>, 2> hw_in{std::vector<float>(kFrames, 0.0f),
+                                          std::vector<float>(kFrames, 0.0f)};
+  std::array<std::vector<float>, 2> hw_out{std::vector<float>(kFrames, 0.0f),
+                                           std::vector<float>(kFrames, 0.0f)};
+  const float* in_ptrs[2] = {hw_in[0].data(), hw_in[1].data()};
+  float* out_ptrs[2] = {hw_out[0].data(), hw_out[1].data()};
+  std::vector<float> zeros(kFrames, 0.0f), out_l(kFrames), out_r(kFrames);
+  const float* main_in[1] = {zeros.data()};
+  float* main_out[2] = {out_l.data(), out_r.data()};
+  std::vector<float> history;  // everything sent to Out 1
+  for (int buffer = 0; buffer < 1000; ++buffer) {
+    // In 2 hears Out 1 from kLoop samples ago.
+    for (int i = 0; i < kFrames; ++i) {
+      const int t = static_cast<int>(history.size()) + i - kLoop;
+      hw_in[1][static_cast<size_t>(i)] = t >= 0 ? 0.5f * history[static_cast<size_t>(t)] : 0.0f;
+    }
+    engine.Process(main_in, 1, main_out, 2, kFrames, {in_ptrs, 2, out_ptrs, 2});
+    history.insert(history.end(), hw_out[0].begin(), hw_out[0].end());
+    if (engine.PollRelayPing().state != openaxe::engine::RelayPingResult::State::kRunning) break;
+  }
+  const auto result = engine.PollRelayPing();
+  OPENAXE_EXPECT(result.state == openaxe::engine::RelayPingResult::State::kMeasured);
+  OPENAXE_EXPECT(result.latency_samples == kLoop);
+  OPENAXE_EXPECT(std::fabs(result.latency_ms - 1000.0 * kLoop / kRate) < 1e-6);
+  OPENAXE_EXPECT(result.correlation > 0.9f);
+
+  // Nothing comes back: the ping fails instead of inventing a number.
+  OPENAXE_EXPECT(engine.StartRelayPing(1, 2));
+  std::fill(hw_in[1].begin(), hw_in[1].end(), 0.0f);
+  for (int buffer = 0; buffer < 1000; ++buffer) {
+    engine.Process(main_in, 1, main_out, 2, kFrames, {in_ptrs, 2, out_ptrs, 2});
+    if (engine.PollRelayPing().state != openaxe::engine::RelayPingResult::State::kRunning) break;
+  }
+  OPENAXE_EXPECT(engine.PollRelayPing().state == openaxe::engine::RelayPingResult::State::kFailed);
+}
 }  // namespace
 
 int main() {
@@ -1388,6 +1457,8 @@ int main() {
   TestHardwareReturnReadsInterfaceInput();
   TestHardwareLoopIsNotAGraphLink();
   TestRelayHardwareRules();
+  TestMutedReturnKeepsItsInputMeter();
+  TestRelayPingMeasuresRoundTrip();
   TestInputMeterTracksPostTrimInput();
 
   return openaxe::test::g_failures == 0 ? 0 : 1;

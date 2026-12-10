@@ -341,6 +341,32 @@ int32_t openaxe_get_relay_hardware(OpenAxeGraph* graph, int32_t block_id) {
   return LiveEngine(graph)->GetRelayHardware(block_id);
 }
 
+int32_t openaxe_set_relay_muted(OpenAxeGraph* graph, int32_t block_id, int32_t muted) {
+  return LiveEngine(graph)->SetRelayMuted(block_id, muted != 0) ? 1 : 0;
+}
+
+int32_t openaxe_get_relay_muted(OpenAxeGraph* graph, int32_t block_id) {
+  return LiveEngine(graph)->GetRelayMuted(block_id) ? 1 : 0;
+}
+
+int32_t openaxe_relay_ping_start(OpenAxeGraph* graph, int32_t out_code, int32_t in_code) {
+  return LiveEngine(graph)->StartRelayPing(out_code, in_code) ? 1 : 0;
+}
+
+int32_t openaxe_relay_ping_poll(OpenAxeGraph* graph, int32_t* out_latency_samples,
+                                double* out_latency_ms, float* out_correlation) {
+  using State = openaxe::engine::RelayPingResult::State;
+  const openaxe::engine::RelayPingResult result = LiveEngine(graph)->PollRelayPing();
+  static_assert(static_cast<int>(State::kMeasured) == OPENAXE_RELAY_PING_MEASURED);
+  static_assert(static_cast<int>(State::kFailed) == OPENAXE_RELAY_PING_FAILED);
+  if (out_correlation) *out_correlation = result.correlation;
+  if (result.state == State::kMeasured) {
+    if (out_latency_samples) *out_latency_samples = result.latency_samples;
+    if (out_latency_ms) *out_latency_ms = result.latency_ms;
+  }
+  return static_cast<int32_t>(result.state);
+}
+
 void openaxe_set_reverb_algorithm(OpenAxeGraph* graph, int32_t block_id,
                                       OpenAxeReverbAlgorithm algorithm) {
   LiveEngine(graph)->SetReverbAlgorithm(block_id, ToReverbAlgorithm(algorithm));

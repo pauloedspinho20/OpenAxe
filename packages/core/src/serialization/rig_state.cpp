@@ -291,6 +291,7 @@ std::string SerializeState(const AudioEngine& engine, bool embed_assets) {
       if (const int hw = engine.GetRelayHardware(snap.id); hw != 0) {
         block.Set("relayHardware", Value::Number(hw));
       }
+      if (engine.GetRelayMuted(snap.id)) block.Set("relayMuted", Value::Bool(true));
     }
 
     // Asset references / payloads (#120). Amp-family blocks carry their loaded
@@ -776,6 +777,9 @@ LoadOutcome LoadState(AudioEngine& engine, const char* json_text) {
       if (!graph::IsRelayKind(doc_block.kind)) continue;
       if (const Value* hw = doc_block.entry->Find("relayHardware"); hw != nullptr && hw->IsNumber()) {
         engine.SetRelayHardware(doc_block.new_id, static_cast<int>(hw->AsNumber()));
+      }
+      if (const Value* muted = doc_block.entry->Find("relayMuted"); muted != nullptr && muted->IsBool()) {
+        engine.SetRelayMuted(doc_block.new_id, muted->AsBool(false));
       }
     }
   }

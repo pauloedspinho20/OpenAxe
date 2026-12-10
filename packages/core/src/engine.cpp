@@ -18,6 +18,7 @@
 // that into the OPENAXE_BLOCK_* macros guarding every call site below, and
 // generated/block_sources.cmake decides what reaches the compiler at all.
 #include "openaxe/generated/enabled_blocks.h"
+#include "openaxe/dsp/capture_align.h"
 #if OPENAXE_BLOCK_CHORUS_COMPILED
 #include "openaxe/dsp/chorus.h"
 #endif
@@ -623,6 +624,7 @@ struct AudioEngine::BlockState {
   // Hardware I/O of a relay (#566): a RelayHardware code, 0 = none. Written
   // under the Tier-2 protocol; Process() reads it (relaxed) every buffer.
   std::atomic<int> relay_hw{0};
+  std::atomic<bool> relay_muted{false};
 
   // input_l/input_r[port][frame]; most kinds use only port 0. kMixer uses
   // kMixerInputCount independent ports, summed together into port 0 right
@@ -1338,6 +1340,93 @@ bool AudioEngine::SetRelayLink(BlockId id, int link) {
   return true;
 }
 
+bool AudioEngine::SetRelayMuted(BlockId id, bool muted) {
+  BlockState* state = FindBlockThreadSafe(id);
+  if (!state || !graph::IsRelayKind(state->kind)) return false;
+  state->relay_muted.store(muted, std::memory_order_relaxed);
+  return true;
+}
+
+bool AudioEngine::GetRelayMuted(BlockId id) const {
+  const BlockState* state = FindBlockThreadSafe(id);
+  return state && graph::IsRelayKind(state->kind) &&
+         state->relay_muted.load(std::memory_order_relaxed);
+}
+
+// ── Hardware latency ping (issue #566) ──────────────────────────────────
+
+namespace {
+constexpr double kPingProbeSeconds = 0.7;     // GenerateProbeTone: 50 ms lead, 200 ms tail
+constexpr double kPingMaxLatencySeconds = 0.5;  // longest round trip searched
+constexpr float kPingProbeGain = 0.25f;       // about -12 dBFS into the gear
+constexpr float kPingMinCorrelation = 0.3f;
+}  // namespace
+
+bool AudioEngine::StartRelayPing(int out_code, int in_code) {
+  int out_l = 0;
+  int out_r = 0;
+  int in_l = 0;
+  int in_r = 0;
+  if (!DecodeRelayHardware(out_code, out_l, out_r) || !DecodeRelayHardware(in_code, in_l, in_r)) {
+    return false;
+  }
+  if (sample_rate_ <= 0.0 || max_block_size_ <= 0) return false;
+  ping_probe_ = dsp::GenerateProbeTone(sample_rate_, kPingProbeSeconds);
+  for (float& sample : ping_probe_) sample *= kPingProbeGain;
+  ping_recorded_.assign(ping_probe_.size() +
+                            static_cast<size_t>(kPingMaxLatencySeconds * sample_rate_),
+                        0.0f);
+  ping_out_l_ = out_l;
+  ping_out_r_ = out_r;
+  ping_in_ = in_l;  // a pair is measured on its first channel
+  ping_pos_ = 0;
+  ping_result_ = RelayPingResult{};
+  ping_result_.state = RelayPingResult::State::kRunning;
+  ping_state_.store(kPingRunning, std::memory_order_release);
+  return true;
+}
+
+void AudioEngine::RunRelayPing(const HardwareIo& hardware, int hw_in_channels,
+                               int hw_out_channels, int num_frames) {
+  const int total = static_cast<int>(ping_recorded_.size());
+  const int probe_len = static_cast<int>(ping_probe_.size());
+  const int n = std::min(num_frames, total - ping_pos_);
+  float* out_l = ping_out_l_ < hw_out_channels ? hardware.out[ping_out_l_] : nullptr;
+  float* out_r = ping_out_r_ < hw_out_channels ? hardware.out[ping_out_r_] : nullptr;
+  const float* in = ping_in_ < hw_in_channels ? hardware.in[ping_in_] : nullptr;
+  for (int i = 0; i < n; ++i) {
+    const int t = ping_pos_ + i;
+    const float probe = t < probe_len ? ping_probe_[static_cast<size_t>(t)] : 0.0f;
+    if (out_l) out_l[i] = probe;
+    if (out_r && out_r != out_l) out_r[i] = probe;
+    ping_recorded_[static_cast<size_t>(t)] = in ? in[i] : 0.0f;
+  }
+  ping_pos_ += n;
+  if (ping_pos_ >= total) ping_state_.store(kPingRecorded, std::memory_order_release);
+}
+
+RelayPingResult AudioEngine::PollRelayPing() {
+  int expected = kPingRecorded;
+  if (ping_state_.compare_exchange_strong(expected, kPingAnalysed, std::memory_order_acq_rel)) {
+    const dsp::CaptureAnalysis analysis = dsp::AnalyzeCapturePair(
+        ping_probe_.data(), static_cast<int32_t>(ping_probe_.size()), ping_recorded_.data(),
+        static_cast<int32_t>(ping_recorded_.size()), sample_rate_,
+        static_cast<int32_t>(kPingMaxLatencySeconds * sample_rate_));
+    RelayPingResult result;
+    result.correlation = analysis.peak_correlation;
+    if (analysis.valid && analysis.peak_correlation >= kPingMinCorrelation &&
+        analysis.delay_samples >= 0) {
+      result.state = RelayPingResult::State::kMeasured;
+      result.latency_samples = analysis.delay_samples;
+      result.latency_ms = 1000.0 * analysis.delay_samples / sample_rate_;
+    } else {
+      result.state = RelayPingResult::State::kFailed;
+    }
+    ping_result_ = result;
+  }
+  return ping_result_;
+}
+
 bool AudioEngine::SetRelayHardware(BlockId id, int code) {
   BlockState* state = FindBlock(id);
   if (!state || !graph::IsRelayKind(state->kind)) return false;
@@ -1709,6 +1798,8 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
   for (int c = 0; c < hw_out_channels; ++c) {
     if (hardware.out[c]) std::fill_n(hardware.out[c], num_frames, 0.0f);
   }
+  // A latency ping owns the interface while it runs (see StartRelayPing).
+  const bool pinging = ping_state_.load(std::memory_order_acquire) == kPingRunning;
 
   for (size_t bi = 0; bi < exec_order_.size(); ++bi) {
     const BlockId id = exec_order_[bi];
@@ -1746,7 +1837,7 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
     // its (otherwise cable-less) input jack. It is not linked to any Send in
     // the graph - whatever the interface delivers this buffer is what the
     // outboard gear sent back from earlier buffers.
-    if (hw_in_channels > 0 && graph::IsReturnKind(state.kind)) {
+    if (hw_in_channels > 0 && !pinging && graph::IsReturnKind(state.kind)) {
       int left = 0;
       int right = 0;
       if (DecodeRelayHardware(state.relay_hw.load(std::memory_order_relaxed), left, right)) {
@@ -1934,6 +2025,12 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
         state.output_r[static_cast<size_t>(i)] *= out_trim;
       }
     }
+    // A muted relay (#566) outputs silence; its IN meter, measured above,
+    // still shows what arrives.
+    if (graph::IsRelayKind(state.kind) && state.relay_muted.load(std::memory_order_relaxed)) {
+      std::fill_n(state.output_l.begin(), num_frames, 0.0f);
+      std::fill_n(state.output_r.begin(), num_frames, 0.0f);
+    }
 
     float peak = 0.0f;
     for (int i = 0; i < num_frames; ++i) {
@@ -1944,7 +2041,7 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
 
     // A Send driving the interface (#566): a mono channel gets the stereo
     // pair averaged down; a pair gets L/R. Several Sends on one channel sum.
-    if (hw_out_channels > 0 && graph::IsSendKind(state.kind)) {
+    if (hw_out_channels > 0 && !pinging && graph::IsSendKind(state.kind)) {
       int left = 0;
       int right = 0;
       if (DecodeRelayHardware(state.relay_hw.load(std::memory_order_relaxed), left, right)) {
@@ -1970,6 +2067,8 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
       state.tap_pos.store(tap_start + static_cast<uint32_t>(num_frames), std::memory_order_release);
     }
   }
+
+  if (pinging) RunRelayPing(hardware, hw_in_channels, hw_out_channels, num_frames);
 
   const float* final_l = nullptr;
   const float* final_r = nullptr;

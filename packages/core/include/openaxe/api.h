@@ -318,6 +318,30 @@ int32_t openaxe_get_relay_link(OpenAxeGraph* graph, int32_t block_id);
 int32_t openaxe_set_relay_hardware(OpenAxeGraph* graph, int32_t block_id, int32_t code);
 int32_t openaxe_get_relay_hardware(OpenAxeGraph* graph, int32_t block_id);
 
+// Mute a relay's output (issue #566). A hardware Return starts muted in the
+// UI until the user confirms the outboard loop; its input meter keeps
+// showing what arrives. Returns 1 on success, 0 for an unknown block or a
+// non-relay kind. Lock-free.
+int32_t openaxe_set_relay_muted(OpenAxeGraph* graph, int32_t block_id, int32_t muted);
+int32_t openaxe_get_relay_muted(OpenAxeGraph* graph, int32_t block_id);
+
+// Hardware latency ping (issue #566): plays a short probe tone out of
+// interface output `out_code` and records interface input `in_code` (both
+// relay hardware codes) through openaxe_process_io, then measures the round
+// trip by cross-correlation. Hardware Sends/Returns go silent while it runs
+// (about 1.2 s). Start returns 1 when armed, 0 for an invalid code or before
+// openaxe_reset. Tier 2 (allocates).
+int32_t openaxe_relay_ping_start(OpenAxeGraph* graph, int32_t out_code, int32_t in_code);
+// The ping's state: 0 idle, 1 running, 2 measured, 3 failed (no clear echo).
+// When measured, writes the round trip to the non-null out-params. Not
+// real-time safe: the first poll after the recording runs the analysis.
+#define OPENAXE_RELAY_PING_IDLE 0
+#define OPENAXE_RELAY_PING_RUNNING 1
+#define OPENAXE_RELAY_PING_MEASURED 2
+#define OPENAXE_RELAY_PING_FAILED 3
+int32_t openaxe_relay_ping_poll(OpenAxeGraph* graph, int32_t* out_latency_samples,
+                                double* out_latency_ms, float* out_correlation);
+
 // ── Delay model choice ──────────────────────────────────────────────────
 
 // No-op if block_id is unknown or not a OPENAXE_BLOCK_DELAY block. Tier 2

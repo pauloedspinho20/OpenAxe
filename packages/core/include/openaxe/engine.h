@@ -151,6 +151,17 @@ struct HardwareIo {
   int out_channels = 0;
 };
 
+// Outcome of a hardware latency ping (issue #566).
+struct RelayPingResult {
+  enum class State { kIdle = 0, kRunning = 1, kMeasured = 2, kFailed = 3 };
+  State state = State::kIdle;
+  int latency_samples = 0;
+  double latency_ms = 0.0;
+  // Peak normalised cross-correlation in [0, 1]; below kMinCorrelation the
+  // ping fails (nothing came back, or only noise).
+  float correlation = 0.0f;
+};
+
 // Relay hardware codes (issue #566), shared with the ABI
 // (OPENAXE_RELAY_HW_*): 0 = none, 1..kMaxHardwareChannels = one mono channel
 // (1-based), kRelayHwPairBase + N = the stereo pair N, N+1 (1-based).
@@ -388,6 +399,23 @@ class AudioEngine {
   // invalid code. Tier 2 like SetRelayLink.
   bool SetRelayHardware(BlockId id, int code);
   int GetRelayHardware(BlockId id) const;
+  // Mute a relay's output (issue #566): a muted Return outputs silence while
+  // its IN meter still shows what arrives, so an outboard loop can be checked
+  // before it reaches the rig. Muted Sends feed nothing. False for an unknown
+  // id or a non-relay kind. Lock-free (an atomic flag).
+  bool SetRelayMuted(BlockId id, bool muted);
+  bool GetRelayMuted(BlockId id) const;
+
+  // ── Hardware latency ping (issue #566) ────────────────────────────────
+  // Round-trip measurement through outboard gear: a short probe tone plays
+  // out of interface output `out_code` (a RelayHardware code) while
+  // interface input `in_code` is recorded; PollRelayPing cross-correlates
+  // the two. While it runs every hardware Send is silenced and every
+  // hardware Return reads silence, so the probe never reaches the rig.
+  // Tier 2 (allocates). False for an invalid code or before Reset().
+  bool StartRelayPing(int out_code, int in_code);
+  // Not real-time safe (runs the analysis once the recording is complete).
+  RelayPingResult PollRelayPing();
   // 0 for an unknown id, an unlinked Return, or a non-relay kind.
   int GetRelayLink(BlockId id) const;
 
@@ -749,6 +777,25 @@ class AudioEngine {
   std::vector<std::vector<RoutingEdge>> incoming_;
   std::vector<float> ext_in_l_;
   std::vector<float> ext_in_r_;
+
+  // Hardware latency ping (issue #566). Start allocates and arms (Tier 2);
+  // Process() plays/records while ping_state_ is kRunning and flips it to
+  // kRecorded when done; PollRelayPing() analyses on the control thread.
+  static constexpr int kPingIdle = 0;
+  static constexpr int kPingRunning = 1;
+  static constexpr int kPingRecorded = 2;
+  static constexpr int kPingAnalysed = 3;
+  // Process()'s share of a running ping: play the probe, record the input.
+  void RunRelayPing(const HardwareIo& hardware, int hw_in_channels, int hw_out_channels,
+                    int num_frames);
+  std::vector<float> ping_probe_;
+  std::vector<float> ping_recorded_;
+  int ping_out_l_ = 0;
+  int ping_out_r_ = 0;
+  int ping_in_ = 0;
+  int ping_pos_ = 0;
+  std::atomic<int> ping_state_{0};
+  RelayPingResult ping_result_;
 
   // The automation slot pool (issue #121), index == slot number. Slot 0 is
   // the master bus and stays permanently unbound - its entries resolve
