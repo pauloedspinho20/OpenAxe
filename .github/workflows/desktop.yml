@@ -42,13 +42,7 @@ jobs:
   desktop:
     # Drafts aren't ready for review and can't merge, so don't run on them.
     # On non-PR events github.event.pull_request is null, and null != true.
-    # The release PR (same-repo dev -> main) re-builds commits whose push to dev
-    # already ran this exact matrix, so skip that one pull_request leg.
-    if: >-
-      github.event.pull_request.draft != true &&
-      !(github.event_name == 'pull_request' && github.base_ref == 'main' &&
-        github.head_ref == 'dev' &&
-        github.event.pull_request.head.repo.full_name == github.repository)
+    if: github.event.pull_request.draft != true
     strategy:
       # Fail fast on PRs (quick signal); completeness matters for the runs
       # that feed releases.
