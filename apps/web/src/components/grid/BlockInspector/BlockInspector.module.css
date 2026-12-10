@@ -200,3 +200,10 @@
   gap: var(--sp-3);
   margin-bottom: var(--sp-3);
 }
+
+.loadError {
+  font-family: var(--font-display);
+  font-size: 10px;
+  color: var(--led-hot);
+  margin: 0;
+}

@@ -1,7 +1,12 @@
 #include <nlohmann/json.hpp>
 
+#include <chrono>
 #include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <string>
+#include <thread>
 
 #include "bridge.h"
 
@@ -203,6 +208,93 @@ static void TestSwitchActive() {
   CHECK(r["ok"] == true && r["active"] == false);
 }
 
+#if !defined(_WIN32)
+// Local NAM CLI training against a fake `nam-full` (OPENAXE_NAM_CLI): checks
+// the configs and invocation the bridge produces, and the retry with the
+// legacy WaveNet schema when an older trainer rejects the `head` object.
+static nlohmann::json RunFakeCliTrain(openaxe_desktop::StudioBridge& bridge) {
+  const auto model = [](const char* head_key, const nlohmann::json& head) {
+    nlohmann::json layer = {{"channels", 4}};
+    layer[head_key] = head;
+    nlohmann::json net = {{"name", "WaveNet"}};
+    net["config"] = {{"layers_configs", nlohmann::json::array({layer})}};
+    return nlohmann::json{{"net", net}};
+  };
+  nlohmann::json args = {{"op", "cliTrain"},
+                         {"inputWavBase64", "UklGRg=="},
+                         {"outputWavBase64", "UklGRg=="},
+                         {"trainStop", 100000},
+                         {"trainNy", 8192},
+                         {"batchSize", 8},
+                         {"valStart", 95000},
+                         {"valStop", 120000},
+                         {"epochs", 2}};
+  args["modelConfig"] = model("head", {{"out_channels", 2}});
+  args["legacyModelConfig"] = model("head_size", 2);
+  const nlohmann::json req = nlohmann::json::array({args});
+  const auto start = Parse(bridge.HandleCapture(req.dump()));
+  CHECK(start["ok"] == true);
+  nlohmann::json st;
+  for (int i = 0; i < 200; ++i) {
+    st = Parse(bridge.HandleCapture(R"([{"op":"cliStatus"}])"));
+    if (st["done"] == true && st["running"] == false) break;
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  }
+  return st;
+}
+
+static void TestCliTrainWithFakeNamFull() {
+  namespace fs = std::filesystem;
+  const fs::path dir = fs::temp_directory_path() / "openaxe-fake-nam-cli-test";
+  fs::remove_all(dir);
+  fs::create_directories(dir);
+  const fs::path script = dir / "nam-full";
+  {
+    std::ofstream f(script);
+    f << R"(#!/bin/sh
+[ "$5" = "--no-show" ] || { echo "missing --no-show"; exit 3; }
+[ "$MPLBACKEND" = "Agg" ] || { echo "MPLBACKEND not Agg"; exit 4; }
+grep -q '"require_input_pre_silence": null' "$1" || { echo "pre-silence check on"; exit 5; }
+grep -q '"stop": 100000' "$1" || { echo "bad train stop"; exit 5; }
+grep -q '"start": 95000' "$1" || { echo "bad val start"; exit 5; }
+grep -q '"val_dataloader"' "$3" || { echo "no val_dataloader"; exit 6; }
+grep -q '"batch_size": 8' "$3" || { echo "bad batch"; exit 6; }
+if [ -n "$FAKE_NAM_LEGACY" ] && grep -q '"head":' "$2"; then
+  echo "TypeError: __init__() got an unexpected keyword argument 'head'"; exit 1
+fi
+mkdir -p "$4/stamp" && echo '{"fake":true}' > "$4/stamp/model.nam"
+)";
+  }
+  fs::permissions(script, fs::perms::owner_all);
+  ::setenv("OPENAXE_NAM_CLI", script.c_str(), 1);
+
+  openaxe_desktop::StudioBridge bridge;
+  const auto info = Parse(bridge.HandleCapture(R"([{"op":"cliInfo"}])"));
+  CHECK(info["available"] == true);
+  CHECK(info["command"] == script.string());
+
+  const auto st = RunFakeCliTrain(bridge);
+  CHECK(st["done"] == true);
+  CHECK(st["exitCode"] == 0);
+  CHECK(st["namJson"].get<std::string>().find("fake") != std::string::npos);
+  if (st["exitCode"] != 0) std::fprintf(stderr, "log: %s\n", st["logTail"].dump().c_str());
+
+  ::setenv("FAKE_NAM_LEGACY", "1", 1);
+  const auto legacy = RunFakeCliTrain(bridge);
+  CHECK(legacy["exitCode"] == 0);
+  CHECK(legacy["logTail"].get<std::string>().find("legacy WaveNet config") != std::string::npos);
+  CHECK(legacy["namJson"].get<std::string>().find("fake") != std::string::npos);
+  ::unsetenv("FAKE_NAM_LEGACY");
+
+  ::setenv("OPENAXE_NAM_CLI", (dir / "missing").c_str(), 1);
+  const auto missing = Parse(bridge.HandleCapture(R"([{"op":"cliInfo"}])"));
+  CHECK(missing["available"] == false);
+  CHECK(!missing["reason"].get<std::string>().empty());
+  ::unsetenv("OPENAXE_NAM_CLI");
+  fs::remove_all(dir);
+}
+#endif
+
 int main() {
   TestStageLifecycleAdoptsBookkeeping();
   TestStagedConnectCommitsEdges();
@@ -227,6 +319,10 @@ int main() {
     const auto unknown = Parse(bridge.HandleCapture(R"([{"op":"bogus"}])"));
     CHECK(unknown["ok"] == false);
   }
+
+#if !defined(_WIN32)
+  TestCliTrainWithFakeNamFull();
+#endif
 
   if (g_failures == 0) std::printf("bridge_stage_test: all passed\n");
   return g_failures == 0 ? 0 : 1;

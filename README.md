@@ -44,48 +44,64 @@ per-target status of that split, the migration order, and the latency budget).
 
 ### What every platform shares
 
-- **C++ DSP core** (`packages/core/`) — NAM inference, 15 effects, audio graph logic. Exposed via `extern "C"` API for maximum portability. Wraps best-in-class C++ libraries.
+- **C++ DSP core** (`packages/core/`) — NAM inference, 14 effects, audio graph logic, capture alignment. Exposed via `extern "C"` API for maximum portability. Wraps best-in-class C++ libraries.
 - **Design tokens** — Single source of truth (`packages/ui/tokens/design-tokens.json`) generating CSS custom properties (web/desktop) and `packages/vst3/generated/tokens.h` (C++ `IColor`/`constexpr float`) via `node packages/ui/scripts/generate-tokens.mjs [--target=css|cpp]`.
 - **React components** — Shared between web, desktop _and_ VST3 plugin (all via webview). Mobile reimplements primitives natively (Compose/SwiftUI) consuming the same design tokens.
 
 ## App views
 
-The app has three views, switched from the header (`apps/web/src/appViews.ts`).
+The app has six views, switched from the header (`apps/web/src/appViews.ts`).
 They share the engine, so the rig keeps running whichever one is open.
 
-| View        | What it is                                                                      | Where           |
-| ----------- | ------------------------------------------------------------------------------- | --------------- |
-| **RIG**     | The 4×10 block grid, scenes, presets, tuner and MIDI                            | every front end |
-| **LEARN**   | Media Center: backing tracks, tabs and practice tools, played through the rig   | web, desktop    |
-| **VISUALS** | Audio-reactive WebGPU scenes driven by your playing, with presets and recording | every front end |
+| View        | What it is                                                                                               | Where           |
+| ----------- | -------------------------------------------------------------------------------------------------------- | --------------- |
+| **RIG**     | The 4×10 block grid, scenes, presets, tuner, metronome, MIDI and the Tone3000 model library              | every front end |
+| **THEORY**  | Scales, chords, circle of fifths, chord progressions with backing tracks, printable sheets, ear training | web, desktop    |
+| **TABS**    | Guitar Pro / MusicXML / MIDI / AlphaTex viewer and editor with practice tools, played through the rig    | web, desktop    |
+| **PLAYER**  | Backing tracks with speed, pitch and A-B loops, YouTube/Spotify embeds and a 3D turntable                | web, desktop    |
+| **VISUALS** | Audio-reactive WebGPU scenes driven by your playing, with presets and recording                          | every front end |
+| **CAPTURE** | Record your own amp, pedal or outboard gear and train a `.nam` model locally                             | every front end |
 
-### LEARN (Media Center)
+THEORY, TABS and PLAYER are the Media Center: one library and transport,
+three views. The plugin doesn't offer them: in a DAW, the host is the
+transport. Guided tours (Help) walk through each view.
 
-Code: `apps/web/src/media/` (library, transport, waveform) and
-`apps/web/src/media/tabs/` (the tab workspace). Audio goes through the core
-`BackingPlayer` (`openaxe_player_*`), rendered after the rig into the same
-output, so a backing track plays on the rig's device. Issues #205, #206, #459.
+### Media Center: THEORY, TABS and PLAYER
+
+Code: `apps/web/src/media/` (library, transport, waveform, embeds,
+turntable), `apps/web/src/media/tabs/` (the tab workspace) and
+`apps/web/src/media/theory/` (see its [README](./apps/web/src/media/theory/README.md)).
+Audio goes through the core `BackingPlayer` (`openaxe_player_*`), rendered
+after the rig into the same output, so a backing track plays on the rig's
+device. Issues #205, #206, #459, #519.
 
 - **Library:** import audio, Guitar Pro (GP3–8, GPX), MusicXML, MIDI or
-  AlphaTex by picker or drag-and-drop. Stored in the shared kv/asset stores
-  (IndexedDB on the web, the on-disk store on desktop). Set lists and
-  `.oapack` practice packs (song + recording + sync points + loops) for sharing.
-- **Backing tracks:** pitch-preserving speed 0.25–2× (Signalsmith Stretch),
-  ±12 semitone transpose, waveform with drag-to-loop, markers and score
-  sections, speed trainer, keyboard shortcuts and a dock that keeps the
-  transport on screen in other views.
-- **Tabs:** alphaTab 1.9 viewer and a keyboard-first Guitar Pro–style editor
+  AlphaTex by picker or drag-and-drop, or add a YouTube or Spotify link.
+  Stored in the shared kv/asset stores (IndexedDB on the web, the on-disk
+  store on desktop). Set lists and `.oapack` practice packs (song +
+  recording + sync points + loops) for sharing.
+- **THEORY:** six modes. **Scales** and **Chords** on a guitar or bass neck
+  or a piano, with key-aware spelling, position boxes and a **Listen** mode
+  that checks what you play (MIDI or guitar). **Circle** of fifths with each
+  key's chords. **Progressions**: type or click a chord chart and get a
+  drums / bass / chords backing track. **Sheet**: one printable page per
+  scale or chord family. **Ear** training. Exercises open in TABS as
+  AlphaTex.
+- **TABS:** alphaTab 1.9 viewer and a keyboard-first Guitar Pro–style editor
   (durations, techniques, repeats, chord library, auto-fingering, find &
   replace, drum lane, fretboard/piano/touch keypad input, MIDI and guitar
-  step entry, lead-sheet view). Playback synthesizes the score and plays it
-  through the core player, with per-track mute/solo and a metronome.
-- **Practice:** wait mode, count-in, scored runs with a bar heat-map and a
-  progress chart, recordings paired to the tab by tapping bar starts, and
-  song-to-scene tone switching that changes the rig section by section.
-- **Export:** `.gp`/`.atex`/`.mid`, print (PDF via the browser) and video of
-  the scrolling tab (`tabs/videoExport.ts`).
-
-The plugin doesn't offer LEARN: in a DAW, the host is the transport.
+  step entry, lead-sheet view). Playback synthesizes the score (selectable
+  SoundFonts) through the core player, with per-track mute/solo and a
+  metronome. Practice: wait mode, count-in, scored runs with a bar heat-map
+  and a progress chart, recordings paired to the tab by tapping bar starts,
+  and song-to-scene tone switching that changes the rig section by section.
+  Export: `.gp`/`.atex`/`.mid`, print (PDF via the browser) and video of the
+  scrolling tab (`tabs/videoExport.ts`).
+- **PLAYER:** pitch-preserving speed 0.25–2× (Signalsmith Stretch), ±12
+  semitone transpose, waveform with drag-to-loop, markers and score
+  sections, speed trainer, keyboard shortcuts, a 3D vinyl turntable (ported
+  from [rauchg/vinyl](https://github.com/rauchg/vinyl)) and a dock that
+  keeps the transport on screen in other views.
 
 ### VISUALS
 
@@ -106,8 +122,33 @@ when the view is opened, and each scene is its own chunk.
 - **Control panel:** editable routes, live feature meters, per-scene saved
   presets, MIDI CC learn, fullscreen, and live recording at preset sizes with
   the monitor mix (MediaRecorder).
-- **Scenes shipped:** Distilled Cube, Holographic Cube Grid and Digital Core,
-  all by [Sabo Sugi](https://codepen.io/sabosugi), ported from GLSL to TSL.
+- **Scenes shipped (14):** Digital Core, Distilled Cube, Holographic Cube
+  Grid, Inside Quantum Core, Neon Kaleidoscope and Neural Brain by
+  [Sabo Sugi](https://codepen.io/sabosugi); Cymatics (Sidmaz666);
+  Ferrofluid (Robert Leitl); Fluid Simulation (Pavel Dobryakov); Fractal
+  Studio (Bianca Dogareci); Physarum (Domenicobrz); Plasma Globe (Adam
+  Chernick); Procedural Fire (Leon Lin); Singularity (MisterPrada). Each is
+  ported to TSL and credited in its `definition.ts`.
+
+### CAPTURE (`.nam` training)
+
+Code: `apps/web/src/capture/` and the alignment in
+`packages/core/src/dsp/capture_align.cpp`. Four steps, shown one at a time:
+
+1. **Audio pair:** drop a dry/wet WAV pair, or re-amp through your audio
+   interface (a probe checks the loop and levels first; desktop and web).
+2. **Alignment:** latency, polarity, clock drift (corrected by resampling),
+   clipping and SNR, measured by the C++ core.
+3. **Train:** NAM's A1 WaveNets (Nano / Feather / Lite / Standard) or A2
+   (Lite + Full as one slimmable file, or either alone) on WebGPU or the CPU
+   in a Web Worker, with NAM's MRSTFT spectral loss, Stop & Keep Best, and
+   resume after any epoch; or the local `nam-full` CLI on desktop (A1).
+4. **Audition & save:** A/B against the hardware, NAM-compatible metadata
+   (loudness and gain computed as NAM does), then load into the rig, save to
+   the library or download the `.nam`.
+
+How it works, how to record well, and troubleshooting:
+[docs/capture-training.md](./docs/capture-training.md).
 
 ## Architecture
 
@@ -120,13 +161,14 @@ when the view is opened, and each scene is its own chunk.
 interface)
 ```
 
-- **Block types**: `Amp` / `AmpCab` / `Pedal` / `Outboard` (NAM captures via NeuralAmpModelerCore), `Cab` (IR convolution), 14 effects, `Mixer`, `Splitter`, `Send`/`Return` ×2 — 26 kinds in total (`OpenAxeBlockKind` in `packages/core/include/openaxe/api.h`)
+- **Block types**: `Amp` / `AmpCab` / `Pedal` / `Outboard` (NAM captures via NeuralAmpModelerCore), `Cab` (IR convolution), 14 effects, `Mixer` and `Send` / `Return` — 22 kinds on the block shelf (`OpenAxeBlockKind` in `packages/core/include/openaxe/api.h`). A block's output can feed several blocks, so a separate splitter isn't needed
+- **Send / Return** (#274, #566): any number of pairs; each Send owns a bus and any Return can read it. A relay can also go out to or come back from an audio-interface channel (up to 16), for outboard gear in the loop, with round-trip measurement and delay compensation
 - Blocks sit on a **4-row × 10-column grid** with IN/OUT rails
 - Graph validates connections for feedback loops; automatic semi-smart wiring on block placement
 
 ### Effects suite
 
-15 effect blocks, all in `packages/core` — every front end runs the same C++
+14 effect blocks, all in `packages/core` — every front end runs the same C++
 code (web via WASM in an AudioWorklet, desktop and plugin by direct call), so
 there is no separate per-platform implementation to keep in step. Headers live
 in `packages/core/include/openaxe/dsp/`.
@@ -137,23 +179,22 @@ frameworks, so they can't be compiled standalone into a portable core (the
 reasoning is recorded per-file, e.g. `dsp/chorus.h`). Reverb, amp modelling and
 cab IR are the exceptions — they wrap vendored libraries.
 
-| Effect          | Implementation                                                                           |
-| --------------- | ---------------------------------------------------------------------------------------- |
-| Noise Gate      | `noise_gate.h`                                                                           |
-| Compressor      | `compressor.h`                                                                           |
-| Parametric EQ   | `equalizer.h`                                                                            |
-| Chorus          | `chorus.h`                                                                               |
-| Flanger         | `flanger.h`                                                                              |
-| Phaser          | `phaser.h`                                                                               |
-| Tremolo         | `tremolo.h` — stereo + harmonic modes (#268)                                             |
-| Ring Mod        | `ring_mod.h` — sine carrier, diode/transformer saturation (#268)                         |
-| Filter          | `filter.h` — Wah / Envelope / 4-pole Moog-style ladder (#268)                            |
-| Pitch Shifter   | `pitch_shifter.h` — Whammy (±12 st) + Detune (#268)                                      |
-| Granular Delay  | `granular_delay.h` — 2 Hann grains, freeze/hold, per-grain ±12 st (#268)                 |
-| Rotary          | `rotary.h` — mda/Faust Leslie: horn/drum, mic distance, drive (#268)                     |
-| Delay           | `delay.h` — digital / analog / tape models                                               |
-| Ping-Pong Delay | `ping_pong_delay.h`                                                                      |
-| Reverb          | Permissive clean-room DSP (#372) — hall / room / plate / early reflections + spring tank |
+| Effect         | Implementation                                                                           |
+| -------------- | ---------------------------------------------------------------------------------------- |
+| Noise Gate     | `noise_gate.h`                                                                           |
+| Compressor     | `compressor.h`                                                                           |
+| Parametric EQ  | `equalizer.h`                                                                            |
+| Chorus         | `chorus.h`                                                                               |
+| Flanger        | `flanger.h`                                                                              |
+| Phaser         | `phaser.h`                                                                               |
+| Tremolo        | `tremolo.h` — stereo + harmonic modes (#268)                                             |
+| Ring Mod       | `ring_mod.h` — sine carrier, diode/transformer saturation (#268)                         |
+| Filter         | `filter.h` — Wah / Envelope / 4-pole Moog-style ladder (#268)                            |
+| Pitch Shifter  | `pitch_shifter.h` — Whammy (±12 st) + Detune (#268)                                      |
+| Granular Delay | `granular_delay.h` — 2 Hann grains, freeze/hold, per-grain ±12 st (#268)                 |
+| Rotary         | `rotary.h` — mda/Faust Leslie: horn/drum, mic distance, drive (#268)                     |
+| Delay          | `delay.h` — digital / analog / tape models, each stereo or ping-pong (#314)              |
+| Reverb         | Permissive clean-room DSP (#372) — hall / room / plate / early reflections + spring tank |
 
 Vendored libraries and their licences: [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md).
 
@@ -178,12 +219,17 @@ OpenAxe/
 ├── apps/
 │   ├── web/                  # Vite + React app (the current live product)
 │   │   ├── src/
+│   │   │   ├── audio/            # Metronome, mic feedback guard
+│   │   │   ├── capture/          # CAPTURE view: WAV pair / hardware re-amp, alignment UI, trainer/ (WebGPU + CPU WaveNet)
 │   │   │   ├── components/       # App-specific React UI (grid, global, scenes, midi, presets...)
-│   │   │   ├── effects/          # Web audio effect DSP modules + param schema
+│   │   │   ├── effects/          # Effect param schema, generated block config, tempo sync
 │   │   │   ├── engine/           # Audio engine (GraphRig, AudioContext lifecycle)
 │   │   │   ├── hooks/            # React hooks
-│   │   │   ├── media/            # LEARN view: library, backing-track transport, tabs/ workspace
+│   │   │   ├── factory/          # Factory content pack download and setup
+│   │   │   ├── media/            # THEORY / TABS / PLAYER: library, transport, theory/, tabs/, turntable/
 │   │   │   ├── midi/             # MIDI message handling
+│   │   │   ├── native/           # Desktop/plugin bridge facades (window.openAxe)
+│   │   │   ├── onboarding/       # Guided tours
 │   │   │   ├── presets/          # Preset capture, storage, sharing
 │   │   │   ├── scenes/           # Scene bank
 │   │   │   ├── settings/         # App settings
@@ -202,17 +248,17 @@ OpenAxe/
 │   ├── core/                  # C++ DSP library — graph engine, NAM, permissive reverb done (#14, #372)
 │   │   ├── include/openaxe/    # Graph engine, dsp/ wrappers, extern "C" lifecycle API
 │   │   ├── src/                   # Implementation + tests/ (CTest, all passing)
-│   │   └── third_party/           # NAMCore (wired), DSPark (wired), DaisySP (wired)
+│   │   └── third_party/           # NeuralAmpModelerCore, DSPark, DaisySP, Signalsmith Stretch/Linear, TinySoundFont
 │   ├── vst3/                   # VST3 + standalone plugin (iPlug2 + packages/core, WHOLE_ARCHIVE) — live/beta (#16), see packages/vst3/README.md
 │   ├── defaults/               # Factory presets/scenes shared by every front end
 │   └── ui/                     # Shared React component library + design tokens
-│       ├── src/primitives/         # Knob, Fader, HardwareButton, IconButton, Led, Meter, Toggle, Panel, Chip
-│       ├── src/shared/              # Dialog, FormField, OutlineButton, Pagination, Select, StatusText, Toaster, Wordmark
+│       ├── src/primitives/         # ButtonGroup, Chip, ContextMenu, Fader, HardwareButton, HardwareKnob, IconButton, Knob, Led, Meter, Panel, Stepper, Toggle
+│       ├── src/shared/              # Badge, BottomSheet, Button, Card, Dialog, Drawer, FormField, OutlineButton, Pagination, Select, StatusText, Toaster, Wordmark
 │       └── tokens/                  # CSS custom properties + design-tokens.json → generated/tokens.h
 ├── .storybook/                # Storybook, scans packages/ui stories
-├── .github/workflows/         # ci, desktop, plugin, release, auto-release, pages, stale
+├── .github/workflows/         # ci, desktop, plugin, release, auto-release, release-pr-changelog, pages, labeler, stale
 ├── scripts/                   # setup.mjs, drift guards, sync-version, auto-bump, build-core-wasm.sh
-├── .vscode/tasks.json         # 59 tasks — mirrors every command below (⇧⌘B)
+├── .vscode/tasks.json         # 71 tasks — mirrors every command below (⇧⌘B)
 ├── pnpm-workspace.yaml
 └── turbo.json
 ```
@@ -242,7 +288,7 @@ pnpm dev:all      # both, parallel (or use VS Code tasks below)
 
 ### Quick start (VS Code)
 
-`Terminal → Run Task` (`⇧⌘B` / `Ctrl+Shift+B`) — **59 tasks** mirror every CLI below:
+`Terminal → Run Task` (`⇧⌘B` / `Ctrl+Shift+B`) — **71 tasks** mirror every CLI below:
 
 - `Setup: everything` — start here (submodules + install + CMake). `Setup: everything (web only, no C++)` for frontend-only.
 - `Web: Dev server` → Vite, `Build` (default `build`), `Lint`/`Format check`/`Format write`, `Test (watch)`/`Test (run once)` (default `test`)/`Test coverage`/`E2E test`/`Storybook`/`Full check (lint+format+build+test+e2e)` (mirrors `ci.yml`).

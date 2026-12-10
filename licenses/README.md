@@ -11,20 +11,21 @@ This directory is that payload. Packaging copies it into every artifact, and
 
 ## Contents
 
-| File                        | Component                                         | License                                                                                       |
-| --------------------------- | ------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `NeuralAmpModelerCore.txt`  | NAM inference engine                              | MIT                                                                                           |
-| `AudioDSPTools.txt`         | via NeuralAmpModelerCore                          | MIT                                                                                           |
-| `Eigen.txt`                 | via NeuralAmpModelerCore                          | MPL-2.0 (plus BSD/Apache/MINPACK files — see its own `COPYING.README`, reproduced at the top) |
-| `DSPark.txt`                | effects DSP                                       | MIT                                                                                           |
-| `DaisySP.txt`               | Chorus                                            | MIT                                                                                           |
-| `miniaudio.txt`             | desktop audio I/O                                 | Public domain _or_ MIT-0 (your choice)                                                        |
-| `webview.txt`               | desktop + plugin webview                          | MIT                                                                                           |
-| `nlohmann-json.txt`         | JSON                                              | MIT                                                                                           |
-| `portable-file-dialogs.txt` | native file picker                                | WTFPL                                                                                         |
-| `iPlug2.txt`                | plugin framework                                  | **zlib-style**, not MIT                                                                       |
-| `iPlug2-WebView.txt`        | `IWebViewControl` extras                          | MIT — upstream requires the notice be kept in any redistribution                              |
-| `npm-packages.txt`          | every npm production dependency of the web bundle | mixed — summary + full texts                                                                  |
+| File                           | Component                                         | License                                                                                       |
+| ------------------------------ | ------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `NeuralAmpModelerCore.txt`     | NAM inference engine                              | MIT                                                                                           |
+| `AudioDSPTools.txt`            | via NeuralAmpModelerCore                          | MIT                                                                                           |
+| `Eigen.txt`                    | via NeuralAmpModelerCore                          | MPL-2.0 (plus BSD/Apache/MINPACK files — see its own `COPYING.README`, reproduced at the top) |
+| `DSPark.txt`                   | effects DSP                                       | MIT                                                                                           |
+| `DaisySP.txt`                  | Chorus                                            | MIT                                                                                           |
+| `miniaudio.txt`                | desktop audio I/O                                 | Public domain _or_ MIT-0 (your choice)                                                        |
+| `webview.txt`                  | desktop + plugin webview                          | MIT                                                                                           |
+| `nlohmann-json.txt`            | JSON                                              | MIT                                                                                           |
+| `portable-file-dialogs.txt`    | native file picker                                | WTFPL                                                                                         |
+| `iPlug2.txt`                   | plugin framework                                  | **zlib-style**, not MIT                                                                       |
+| `iPlug2-WebView.txt`           | `IWebViewControl` extras                          | MIT — upstream requires the notice be kept in any redistribution                              |
+| `npm-packages.txt`             | every npm production dependency of the web bundle | mixed — summary + full texts                                                                  |
+| `NeuralAmpModeler-trainer.txt` | NAM trainer's loudness input (web capture)        | MIT                                                                                           |
 
 The web bundle ships **inside** the desktop app and the plugin editor, so
 `npm-packages.txt` is redistributed in those binaries too, not only on the web.

@@ -377,6 +377,9 @@ export interface OpenAxeCaptureReply {
     delaySamples: number
     endDelaySamples: number
     clockDriftSamples: number
+    driftAnchorSamples: number
+    driftSpanSamples: number
+    referenceDetected: boolean
     inputClippedSamples: number
     outputClippedSamples: number
     alignedLength: number
@@ -391,6 +394,8 @@ export interface OpenAxeCaptureReply {
     loudnessDb: number
   }
   available?: boolean
+  /** Why the NAM CLI is unavailable (cliInfo), e.g. unsupported OS or not installed. */
+  reason?: string
   command?: string
   running?: boolean
   exitCode?: number

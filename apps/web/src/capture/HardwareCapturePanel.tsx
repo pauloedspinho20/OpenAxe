@@ -8,14 +8,25 @@ import { base64ToBlob } from '../storage/base64'
 import { useCaptureStore } from './captureStore'
 import { generateProbeSignal, generateReferenceSweep } from './captureWasm'
 import {
+  SAFETY_PROBE_GAIN,
   type CaptureReturnChannel,
   type CaptureSendMask,
+  type ProbeVerdict,
+  evaluateLevelProbe,
+  evaluateSafetyProbe,
   runWebHardwareCapture,
+  sendDbToGain,
 } from './hardwareCapture'
 import { decodeWavFile } from './wavCodec'
 import styles from './CaptureView.module.css'
 
 const TARGET_RATE = 48000
+const SEND_LEVEL_DB_OPTIONS = [0, -3, -6, -12, -18] as const
+
+interface ProbeReading {
+  peak: number
+  clipCount: number
+}
 
 function ampToDb(amp: number): string {
   if (amp <= 1e-5) return '-100.0 dBFS'
@@ -56,16 +67,13 @@ export function HardwareCapturePanel({ onRunAnalysis }: HardwareCapturePanelProp
   const [sendMask, setSendMask] = useState<CaptureSendMask>(1)
   const [returnChannel, setReturnChannel] = useState<CaptureReturnChannel>(0)
   const [durationSec, setDurationSec] = useState<number>(18)
+  const [sendDb, setSendDb] = useState<number>(0)
   const [capturing, setCapturing] = useState(false)
   const [probing, setProbing] = useState(false)
   const [progress, setProgress] = useState(0)
   const [livePeak, setLivePeak] = useState(0)
   const [clipCount, setClipCount] = useState(0)
-  const [probeSummary, setProbeSummary] = useState<{
-    peak: number
-    status: 'safe' | 'silent' | 'hot'
-    message: string
-  } | null>(null)
+  const [probeSummary, setProbeSummary] = useState<ProbeVerdict | null>(null)
 
   const abortRef = useRef<AbortController | null>(null)
   const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
@@ -86,29 +94,10 @@ export function HardwareCapturePanel({ onRunAnalysis }: HardwareCapturePanelProp
 
   const isLocked = trainingStatus === 'training' || capturing || probing
 
-  const evaluateProbe = (peak: number, clips: number) => {
-    if (clips > 0 || peak >= 0.7) {
-      setProbeSummary({
-        peak,
-        status: 'hot',
-        message: `Return is hot (${ampToDb(peak)}) — check for an acoustic/routing feedback loop or lower re-amp send gain.`,
-      })
-    } else if (peak < 0.001) {
-      setProbeSummary({
-        peak,
-        status: 'silent',
-        message: `Very low return (${ampToDb(peak)}) — verify cable routing from send output to amp/pedal and back to return input.`,
-      })
-    } else {
-      setProbeSummary({
-        peak,
-        status: 'safe',
-        message: `Loop verified (${ampToDb(peak)}) — safe headroom, ready to record sweep.`,
-      })
-    }
-  }
-
-  const runDesktopCapture = async (isProbe: boolean) => {
+  const runDesktopCapture = async (
+    isProbe: boolean,
+    sendGain: number,
+  ): Promise<ProbeReading | null> => {
     const bridge = getOpenAxe()
     if (!bridge) throw new Error('Desktop bridge unavailable')
     const cfg = await bridge.getConfig()
@@ -121,7 +110,7 @@ export function HardwareCapturePanel({ onRunAnalysis }: HardwareCapturePanelProp
       durationSec,
       sendMask,
       returnChannel,
-      sendGain: isProbe ? 0.063 : 1.0,
+      sendGain,
     })
     if (!startReply.ok) {
       throw new Error(startReply.error ?? 'Failed to start Desktop hardware capture')
@@ -172,8 +161,7 @@ export function HardwareCapturePanel({ onRunAnalysis }: HardwareCapturePanelProp
 
     if (isProbe) {
       const s = await bridge.capture({ op: 'status' })
-      evaluateProbe(s.livePeak ?? 0, s.clipCount ?? 0)
-      return
+      return { peak: s.livePeak ?? 0, clipCount: s.clipCount ?? 0 }
     }
 
     const inBlob = base64ToBlob(collected.inputWavBase64, 'audio/wav')
@@ -202,9 +190,13 @@ export function HardwareCapturePanel({ onRunAnalysis }: HardwareCapturePanelProp
       onRunAnalysis()
     }
     toast.success('Hardware sweep captured and aligned')
+    return null
   }
 
-  const runWebCapture = async (isProbe: boolean) => {
+  const runWebCapture = async (
+    isProbe: boolean,
+    sendGain: number,
+  ): Promise<ProbeReading | null> => {
     const controller = new AbortController()
     abortRef.current = controller
     const ref = isProbe
@@ -215,7 +207,7 @@ export function HardwareCapturePanel({ onRunAnalysis }: HardwareCapturePanelProp
       sampleRate: TARGET_RATE,
       sendMask,
       returnChannel,
-      sendGain: isProbe ? 0.063 : 1.0,
+      sendGain,
       ...(inputDeviceId ? { deviceId: inputDeviceId } : {}),
       ...(outputDeviceId ? { outputDeviceId } : {}),
       signal: controller.signal,
@@ -227,8 +219,7 @@ export function HardwareCapturePanel({ onRunAnalysis }: HardwareCapturePanelProp
     })
 
     if (isProbe) {
-      evaluateProbe(res.peak, res.clipCount)
-      return
+      return { peak: res.peak, clipCount: res.clipCount }
     }
 
     setInputWav({
@@ -247,7 +238,11 @@ export function HardwareCapturePanel({ onRunAnalysis }: HardwareCapturePanelProp
     })
     onRunAnalysis()
     toast.success('Hardware sweep captured — analyzing alignment')
+    return null
   }
+
+  const runCapture = (isProbe: boolean, sendGain: number) =>
+    isDesktop ? runDesktopCapture(isProbe, sendGain) : runWebCapture(isProbe, sendGain)
 
   const handleProbe = async () => {
     setProbing(true)
@@ -256,8 +251,21 @@ export function HardwareCapturePanel({ onRunAnalysis }: HardwareCapturePanelProp
     setClipCount(0)
     setProbeSummary(null)
     try {
-      if (isDesktop) await runDesktopCapture(true)
-      else await runWebCapture(true)
+      // Pass 1: quiet, to catch feedback loops and dead routing safely.
+      const quiet = await runCapture(true, SAFETY_PROBE_GAIN)
+      if (!quiet) return
+      const stop = evaluateSafetyProbe(quiet.peak, quiet.clipCount)
+      if (stop) {
+        setProbeSummary(stop)
+        return
+      }
+      // Pass 2: at the level the sweep will be sent at, so the verdict holds for it.
+      setProgress(0)
+      setLivePeak(0)
+      setClipCount(0)
+      const atLevel = await runCapture(true, sendDbToGain(sendDb))
+      if (!atLevel) return
+      setProbeSummary(evaluateLevelProbe(atLevel.peak, atLevel.clipCount, sendDb))
     } catch (err) {
       if (!(err instanceof DOMException && err.name === 'AbortError')) {
         toast.error(err instanceof Error ? err.message : 'Safety probe failed')
@@ -275,8 +283,7 @@ export function HardwareCapturePanel({ onRunAnalysis }: HardwareCapturePanelProp
     setClipCount(0)
     setProbeSummary(null)
     try {
-      if (isDesktop) await runDesktopCapture(false)
-      else await runWebCapture(false)
+      await runCapture(false, sendDbToGain(sendDb))
     } catch (err) {
       if (!(err instanceof DOMException && err.name === 'AbortError')) {
         toast.error(err instanceof Error ? err.message : 'Hardware capture failed')
@@ -358,11 +365,28 @@ export function HardwareCapturePanel({ onRunAnalysis }: HardwareCapturePanelProp
           <option value="18">18 s (Standard)</option>
           <option value="45">45 s (Extended)</option>
         </Select>
+
+        <Select
+          label="Send Level"
+          value={String(sendDb)}
+          disabled={isLocked}
+          onChange={(e) => {
+            setSendDb(Number(e.target.value))
+            setProbeSummary(null)
+          }}
+        >
+          {SEND_LEVEL_DB_OPTIONS.map((db) => (
+            <option key={db} value={db}>
+              {db === 0 ? '0 dB (Full scale)' : `${db} dB`}
+            </option>
+          ))}
+        </Select>
       </div>
 
       <div className={styles.actionsRow}>
         <HardwareButton
-          label={probing ? 'Probing (-24 dBFS)…' : 'Safety Probe (-24 dBFS)'}
+          label={probing ? 'Probing…' : 'Safety Probe'}
+          title="Plays a short tone at -24 dBFS to check for feedback, then at the Send Level to check headroom"
           size="small"
           disabled={isLocked}
           onClick={() => void handleProbe()}
@@ -429,7 +453,7 @@ export function HardwareCapturePanel({ onRunAnalysis }: HardwareCapturePanelProp
           className={
             probeSummary.status === 'hot'
               ? styles.errorBox
-              : probeSummary.status === 'silent'
+              : probeSummary.status === 'silent' || probeSummary.status === 'low'
                 ? styles.noticeBox
                 : styles.metricBox
           }

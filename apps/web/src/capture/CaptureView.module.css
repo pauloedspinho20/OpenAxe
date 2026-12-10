@@ -53,34 +53,9 @@
 
 .stepsBar {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-}
-
-.stepPill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
-  border-radius: 999px;
-  border: 1px solid var(--seam);
-  background: var(--panel-recessed);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.03em;
-  color: var(--ink-2);
-}
-
-.stepPillActive {
-  border-color: var(--state-selected-border);
-  color: var(--ink-1);
-  background: var(--state-selected);
-}
-
-.stepPillDone {
-  border-color: color-mix(in srgb, var(--led-on) 45%, transparent);
-  color: var(--ink-1);
+  min-width: 0;
+  max-width: 100%;
 }
 
 .hwBadge {
@@ -96,17 +71,24 @@
   color: var(--ink-2);
 }
 
-.grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-  align-items: start;
+.stepPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  max-width: 960px;
+  margin: 0 auto;
 }
 
-@media (max-width: 960px) {
-  .grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.stepPanel[hidden] {
+  display: none;
+}
+
+.stepNav {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
 }
 
 .card {

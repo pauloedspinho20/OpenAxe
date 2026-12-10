@@ -46,6 +46,8 @@ describe('CaptureView', () => {
         validationInput: new Float32Array(256),
         validationTarget: new Float32Array(256),
         validationPred: new Float32Array(256),
+        validationOverlapsTraining: true,
+        divergedAtEpoch: null,
         backend: 'cpu',
       }
     })
@@ -53,6 +55,13 @@ describe('CaptureView', () => {
     render(<CaptureView active={true} rig={null} context={null} onSwitchToRig={() => {}} />)
 
     expect(screen.getByText('NAM Capture & Model Trainer')).toBeInTheDocument()
+    // Only step 1 is open, and later steps are locked until it's done.
+    expect(screen.getByRole('tab', { name: /1\. Audio Pair/ })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    expect(screen.getByRole('tab', { name: /3\. Train/ })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'Start Training' })).toBeNull()
 
     // 1. Load synthetic demo pair (+96 sample delay)
     const demoBtn = screen.getByRole('button', { name: 'Load Demo Pair' })
@@ -63,7 +72,16 @@ describe('CaptureView', () => {
       expect(useCaptureStore.getState().analysis?.valid).toBe(true)
     })
 
+    // A valid analysis opens the Alignment step by itself.
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: /2\. Alignment/ })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      ),
+    )
+
     // 2. Run training
+    fireEvent.click(screen.getByRole('button', { name: /Train →/ }))
     const trainBtn = screen.getByRole('button', { name: 'Start Training' })
     expect(trainBtn).not.toBeDisabled()
     fireEvent.click(trainBtn)
@@ -71,6 +89,15 @@ describe('CaptureView', () => {
     await waitFor(() => {
       expect(useCaptureStore.getState().trainingStatus).toBe('done')
     })
+    // Finishing training opens Audition & Save by itself.
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: /4\. Audition & Save/ })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      ),
+    )
+    // The mocked result reports overlapping validation: the panel must say so.
+    expect(screen.getByText(/measured on training audio/i)).toBeInTheDocument()
 
     const namJson = useCaptureStore.getState().namJson
     expect(namJson).toBeTruthy()
@@ -142,8 +169,12 @@ describe('CaptureView', () => {
     const inBuf = await encodeWavF32(ref, 48000).arrayBuffer()
     const inB64 = Buffer.from(inBuf).toString('base64')
 
-    w['openAxe.capture'] = async (args: { op: string }) => {
+    const probeGains: number[] = []
+    let sweepGain: number | null = null
+    w['openAxe.capture'] = async (args: { op: string; sendGain?: number }) => {
       if (args.op === 'cliInfo') return { ok: true, available: false }
+      if (args.op === 'probe') probeGains.push(args.sendGain ?? -1)
+      if (args.op === 'start') sweepGain = args.sendGain ?? -1
       if (args.op === 'probe' || args.op === 'start') {
         return { ok: true, total: ref.length, sampleRate: 48000 }
       }
@@ -171,6 +202,9 @@ describe('CaptureView', () => {
             delaySamples: 64,
             endDelaySamples: 64,
             clockDriftSamples: 0,
+            driftAnchorSamples: 0,
+            driftSpanSamples: 0,
+            referenceDetected: true,
             inputClippedSamples: 0,
             outputClippedSamples: 0,
             alignedLength: ref.length - 64,
@@ -194,15 +228,18 @@ describe('CaptureView', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Hardware Re-Amp' }))
     expect(screen.getByText(/Desktop miniaudio duplex/i)).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Safety Probe (-24 dBFS)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Safety Probe' }))
     await waitFor(() => {
       expect(screen.getByText(/Loop verified/i)).toBeInTheDocument()
     })
+    // Quiet feedback check first, then a pass at the sweep's own send level.
+    expect(probeGains).toEqual([0.063, 1])
 
     fireEvent.click(screen.getByRole('button', { name: 'Record Hardware Sweep' }))
     await waitFor(() => {
       expect(screen.getByText('+64 smp (1.33 ms)')).toBeInTheDocument()
     })
+    expect(sweepGain).toBe(1)
 
     delete w['openAxe.version']
     delete w['openAxe.getConfig']

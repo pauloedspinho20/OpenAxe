@@ -18,14 +18,16 @@ a second front end would have to reimplement.
 
 pnpm + Turborepo workspace (`apps/*`, `packages/*`):
 
-| Package                    | What it owns                                                                                                                                                                            |
-| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `packages/core`            | The C++20 DSP/graph engine — the single source of truth for signal routing, params, model/IR loading. Its own CMake/CTest build, separate from the JS toolchain (see below).            |
-| `apps/web`                 | The live product: Vite + React SPA, AudioWorklet + WASM (built from `packages/core`, committed under `apps/web/public/wasm-core/`).                                                     |
-| `apps/desktop`             | Native shell (C++ + `webview.h` + miniaudio) reusing `apps/web`'s built UI, calling `packages/core` directly (no WASM, no FFI).                                                         |
-| `packages/ui`              | Shared React component/design-system library, consumed by `apps/web` and the desktop webview. Has its own Vitest config (`packages/ui/vite.config.ts`).                                 |
-| `packages/vst3`            | VST3 + standalone plugin (iPlug2 + `packages/core`, `WHOLE_ARCHIVE`) — scaffold builds and scans (issue #125); CLAP/AU later.                                                           |
-| `apps/ios`, `apps/android` | Scaffolding only (a README each) for planned targets — issues [#17](https://github.com/pauloedspinho20/OpenAxe/issues/17), [#16](https://github.com/pauloedspinho20/OpenAxe/issues/16). |
+| Package                    | What it owns                                                                                                                                                                                             |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/core`            | The C++20 DSP/graph engine — the single source of truth for signal routing, params, model/IR loading. Its own CMake/CTest build, separate from the JS toolchain (see below).                             |
+| `apps/web`                 | The live product: Vite + React SPA, AudioWorklet + WASM (built from `packages/core`, committed under `apps/web/public/wasm-core/`).                                                                      |
+| `apps/desktop`             | Native shell (C++ + `webview.h` + miniaudio) reusing `apps/web`'s built UI, calling `packages/core` directly (no WASM, no FFI).                                                                          |
+| `packages/ui`              | Shared React component/design-system library, consumed by `apps/web` and the desktop webview. Has its own Vitest config (`packages/ui/vite.config.ts`).                                                  |
+| `apps/landing`             | Marketing site (Vite), deployed to Cloudflare Pages by the release; `scripts/capture-screenshots.mjs` regenerates its screenshots.                                                                       |
+| `packages/vst3`            | VST3 / CLAP / AU + standalone plugin (iPlug2 + `packages/core`, `WHOLE_ARCHIVE`), beta (issue #16). Same React UI in a webview, bridged over loopback HTTP + `window.openAxe`.                           |
+| `packages/shared`          | C++ shared by the desktop app and the plugin: the on-disk store (`app_storage`) and its bridge, the OS keychain (`secure_storage`), the monitor tap and the UI URL rules. Built by their CMake projects. |
+| `apps/ios`, `apps/android` | Scaffolding only (a README each) for planned targets — issues [#17](https://github.com/pauloedspinho20/OpenAxe/issues/17), [#16](https://github.com/pauloedspinho20/OpenAxe/issues/16).                  |
 
 ## Verification commands
 
@@ -56,7 +58,7 @@ ctest --test-dir packages/core/build --output-on-failure
 
 cmake -S apps/desktop -B apps/desktop/build -DOPENAXE_DESKTOP_BUILD_TESTS=ON
 cmake --build apps/desktop/build
-ctest --test-dir apps/desktop/build --output-on-failure   # audio_io, bridge, latency
+ctest --test-dir apps/desktop/build --output-on-failure   # audio_io, bridge, bridge_stage, latency, teardown_race, http_server
 
 cmake -S packages/vst3 -B packages/vst3/build -DCMAKE_BUILD_TYPE=Release
 cmake --build packages/vst3/build
@@ -98,6 +100,10 @@ will catch it:
 - `node scripts/check-wasm-exports.mjs` — every `_openaxe_*` symbol the web
   app calls is actually in `packages/core/CMakeLists.txt`'s
   `EXPORTED_FUNCTIONS` (issue #70)
+- `node scripts/check-bridge-methods.mjs` — every `window.openAxe.*` method
+  the app calls is bound by the desktop shell and named in the plugin's
+  `bridge_polyfill.cpp`; a missing name there silently falls back to
+  browser storage
 - `node scripts/sync-version.mjs --check` — every `package.json`'s
   `"version"` matches the root `VERSION` file (issue #54)
 - `node packages/ui/scripts/generate-tokens.mjs --check` — `packages/ui/tokens/design-tokens.json` → `packages/ui/tokens/{colors,spacing,typography,shadows}.css` and optionally `packages/vst3/generated/tokens.h` (`--target=cpp`; issue #131)
@@ -110,13 +116,17 @@ rebuild, CMake reconfigure, etc.) to take effect.
 
 ## Env vars
 
-| Var                     | Where                             | Purpose                                                                                                                                                                                                                            |
-| ----------------------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `VITE_PUBLISHABLE_KEY`  | `apps/web/src/tone3000/config.ts` | Tone3000 API client key, build-time (Vite `import.meta.env`).                                                                                                                                                                      |
-| `VITE_LANDING_URL`      | `apps/web/src/config/landing.ts`  | Landing/site URL for in-app download links + the update-check manifest. Optional; defaults to `https://openaxe-site.pages.dev`.                                                                                                    |
-| `OPENAXE_UI_URL`        | `apps/desktop/src/main.cpp`       | Points the desktop webview at a dev server (`pnpm dev:desktop:attach`) instead of the bundled UI. Only loopback `http(s)` origins are accepted (issue #71) — anything else is refused and logged.                                  |
-| `OPENAXE_DESKTOP_DEBUG` | `apps/desktop/src/debug_log.cpp`  | `=1` enables the webview inspector and verbose logging on desktop.                                                                                                                                                                 |
-| `CLOUDFLARE_API_TOKEN`  | `scripts/release-local.sh`        | Cloudflare Pages deploy token (`Account → Cloudflare Pages → Edit`) for the landing step of a hand-run release. Read from the env or a gitignored `.env` at the repo root; in CI it is the GitHub Actions secret of the same name. |
+| Var                     | Where                                                        | Purpose                                                                                                                                                                                                                            |
+| ----------------------- | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `VITE_PUBLISHABLE_KEY`  | `apps/web/src/tone3000/config.ts`                            | Tone3000 API client key, build-time (Vite `import.meta.env`).                                                                                                                                                                      |
+| `VITE_LANDING_URL`      | `apps/web/src/config/landing.ts`                             | Landing/site URL for in-app download links + the update-check manifest. Optional; defaults to `https://openaxe-site.pages.dev`.                                                                                                    |
+| `OPENAXE_UI_URL`        | `apps/desktop/src/main.cpp`                                  | Points the desktop webview at a dev server (`pnpm dev:desktop:attach`) instead of the bundled UI. Only loopback `http(s)` origins are accepted (issue #71) — anything else is refused and logged.                                  |
+| `OPENAXE_DESKTOP_DEBUG` | `apps/desktop/src/debug_log.cpp`                             | `=1` enables the webview inspector and verbose logging on desktop.                                                                                                                                                                 |
+| `OPENAXE_UI_DIR`        | `apps/desktop/src/main.cpp`, `packages/vst3/src/ui_root.cpp` | Serve the UI from this folder (e.g. a fresh `apps/web/dist`) instead of the bundled one.                                                                                                                                           |
+| `OPENAXE_DATA_DIR`      | `packages/shared/src/app_storage.cpp`                        | Overrides where the desktop app and plugin keep the shared on-disk store (tests, a clean profile).                                                                                                                                 |
+| `OPENAXE_DESKTOP_LOG`   | `apps/desktop/src/debug_log.cpp`                             | Path of the desktop log file, instead of the default next to the executable.                                                                                                                                                       |
+| `OPENAXE_NAM_CLI`       | `apps/desktop/src/bridge.cpp`                                | Path to `nam-full` for CAPTURE's local Python trainer; otherwise it's looked up on `PATH` and in the usual pip/conda/pyenv/Homebrew dirs.                                                                                          |
+| `CLOUDFLARE_API_TOKEN`  | `scripts/release-local.sh`                                   | Cloudflare Pages deploy token (`Account → Cloudflare Pages → Edit`) for the landing step of a hand-run release. Read from the env or a gitignored `.env` at the repo root; in CI it is the GitHub Actions secret of the same name. |
 
 ## Key decisions worth knowing before you edit
 
@@ -129,6 +139,12 @@ rebuild, CMake reconfigure, etc.) to take effect.
   are three.js TSL, so check the "three.js TSL / WebGPU" section of
   `docs/known-issues.md` before writing shader code, and verify a scene in a
   real browser: shader errors only show up at compile time there.
+  CAPTURE lives in `apps/web/src/capture/` (WAV pair or hardware re-amp,
+  alignment, a WebGPU/CPU WaveNet trainer in `trainer/`, export); its
+  analysis is core's `openaxe_capture_*`. Read
+  [docs/capture-training.md](./docs/capture-training.md) first: the CPU
+  trainer is the reference the WGSL kernels mirror, and WebGPU changes need
+  a training run in a real browser (jsdom has no WebGPU).
 - **Third-party bugs and workarounds are documented** in
   [docs/known-issues.md](./docs/known-issues.md) (alphaTab, browsers, WASM in
   AudioWorklets, tooling). Read it before removing anything that looks like
