@@ -12,6 +12,8 @@ import { createEmptyBank } from '../../../scenes/sceneBankStore'
 import { clearStore, STORE_PRESETS } from '../../../storage/db'
 import type { GraphRig } from '../../../engine/GraphRig'
 import type { Preset } from '../../../presets/types'
+import { useGraphStore } from '../../../state/graphStore'
+import { useSettingsStore } from '../../../state/settingsStore'
 
 const { applyPresetMock } = vi.hoisted(() => ({ applyPresetMock: vi.fn() }))
 vi.mock('../../../presets/apply', () => ({ applyPreset: applyPresetMock }))
@@ -45,6 +47,8 @@ describe('PresetManager', () => {
     usePresetBankStore.getState().reset()
     usePresetBankStore.getState().hydrate(createEmptyPresetBank())
     useCurrentPresetStore.getState().setSaved(null)
+    useGraphStore.setState({ blocks: [], edges: [], masterLevel: 1, masterMuted: false })
+    useSettingsStore.setState({ warnUnsavedPreset: true })
     vi.stubGlobal('URL', {
       createObjectURL: vi.fn().mockReturnValue('blob:x'),
       revokeObjectURL: vi.fn(),
@@ -306,5 +310,56 @@ describe('PresetManager', () => {
     expect(screen.getByText('Clean Crunch')).toBeInTheDocument()
     fireEvent.change(filterInput, { target: { value: 'nonexistent' } })
     expect(screen.queryByText('Clean Crunch')).not.toBeInTheDocument()
+  })
+
+  describe('loading over unsaved changes', () => {
+    /** An unsaved rig on the grid, and "Clean" placed in bank slot 1. */
+    async function renderWithUnsavedRig() {
+      await savePreset(makePreset('p1', 'Clean'))
+      usePresetBankStore.getState().setSlot(0, 'p1')
+      useSceneStore.getState().hydrate(createEmptyBank())
+      useGraphStore.getState().addBlock('compressor', 0, 0)
+      act(() => usePresetManager.setState({ open: true }))
+      render(<PresetManager rig={fakeRig} context={{} as AudioContext} />)
+      await waitFor(() => expect(screen.getByText('Clean')).toBeInTheDocument(), {
+        timeout: 5000,
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Load Clean' }))
+    }
+
+    it('asks first, and loads nothing until the user discards', async () => {
+      await renderWithUnsavedRig()
+      const prompt = await screen.findByRole('dialog', { name: 'UNSAVED CHANGES' })
+      expect(prompt).toHaveTextContent('Loading "Clean" will lose them.')
+      expect(applyPresetMock).not.toHaveBeenCalled()
+
+      fireEvent.click(within(prompt).getByRole('button', { name: 'Discard & Load' }))
+      await waitFor(() => expect(applyPresetMock).toHaveBeenCalledTimes(1))
+      // Without "Don't ask again" the warning stays on.
+      expect(useSettingsStore.getState().warnUnsavedPreset).toBe(true)
+    })
+
+    it('Cancel keeps the current rig', async () => {
+      await renderWithUnsavedRig()
+      const prompt = await screen.findByRole('dialog', { name: 'UNSAVED CHANGES' })
+      fireEvent.click(within(prompt).getByRole('button', { name: 'Cancel' }))
+      expect(applyPresetMock).not.toHaveBeenCalled()
+    })
+
+    it('"Don\'t ask again" with Discard & Load turns the warning off', async () => {
+      await renderWithUnsavedRig()
+      const prompt = await screen.findByRole('dialog', { name: 'UNSAVED CHANGES' })
+      fireEvent.click(within(prompt).getByRole('switch', { name: "Don't ask again" }))
+      fireEvent.click(within(prompt).getByRole('button', { name: 'Discard & Load' }))
+      await waitFor(() => expect(applyPresetMock).toHaveBeenCalledTimes(1))
+      expect(useSettingsStore.getState().warnUnsavedPreset).toBe(false)
+    })
+
+    it('loads straight away when the warning is off', async () => {
+      useSettingsStore.setState({ warnUnsavedPreset: false })
+      await renderWithUnsavedRig()
+      await waitFor(() => expect(applyPresetMock).toHaveBeenCalledTimes(1))
+      expect(screen.queryByRole('dialog', { name: 'UNSAVED CHANGES' })).toBeNull()
+    })
   })
 })

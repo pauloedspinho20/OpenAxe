@@ -13,7 +13,13 @@ export interface DialogProps {
   closeDisabled?: boolean | undefined
   title: string
   children: ReactNode
+  /** Extra header content (tabs, filters), laid out between the title and the close button. */
   headerContent?: ReactNode
+  /**
+   * Small actions pinned to the right of the header, just before the close
+   * button - e.g. the "Tour this dialog" help button.
+   */
+  headerActions?: ReactNode
   width?: string | undefined
   zIndex?: number | undefined
   maxHeight?: string | undefined
@@ -32,6 +38,7 @@ export function Dialog({
   title,
   children,
   headerContent,
+  headerActions,
   width,
   zIndex,
   maxHeight,
@@ -99,15 +106,18 @@ export function Dialog({
         <div className={styles.header}>
           <span className={styles.title}>{title}</span>
           {headerContent && <div className={styles.headerExtra}>{headerContent}</div>}
-          <HardwareButton
-            size="small"
-            icon={<CloseIcon size={12} />}
-            onClick={closing ? undefined : onClose}
-            disabled={closeDisabled || closing}
-            ariaLabel="Close"
-            label="Close"
-            iconOnly
-          />
+          <div className={styles.headerEnd}>
+            {headerActions}
+            <HardwareButton
+              size="small"
+              icon={<CloseIcon size={12} />}
+              onClick={closing ? undefined : onClose}
+              disabled={closeDisabled || closing}
+              ariaLabel="Close"
+              label="Close"
+              iconOnly
+            />
+          </div>
         </div>
         <div className={styles.body}>{children}</div>
       </div>

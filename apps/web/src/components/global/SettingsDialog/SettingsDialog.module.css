@@ -134,3 +134,39 @@
     flex: 1 1 auto;
   }
 }
+
+/* A fixed height, so switching tabs does not make the dialog jump. Mobile
+   is fullscreen already. */
+.dialog {
+  height: min(680px, calc(100svh - var(--sp-7)));
+}
+
+@media (max-width: var(--mw-lg)) {
+  .dialog {
+    height: 100dvh;
+  }
+}
+
+/* The tab strip stays put; only the tab's own content scrolls under it. */
+.tabs {
+  flex-shrink: 0;
+}
+
+.tabPanels {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.tabPanel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+
+.tabPanel[hidden] {
+  display: none;
+}

@@ -7,6 +7,8 @@ describe('settingsStore', () => {
     localStorage.clear()
     useSettingsStore.setState({
       open: false,
+      settingsTab: 'audio',
+      warnUnsavedPreset: true,
       namQuality: 1,
       midiEngine: 'builtin',
       activeSoundFontId: null,
@@ -95,6 +97,10 @@ describe('settingsStore', () => {
     expect(raw).not.toBeNull()
     const parsed = JSON.parse(raw!)
     expect(parsed.state).toEqual({
+      settingsTab: 'audio',
+      warnUnsavedPreset: true,
+      powerOnMuted: false,
+      checkForUpdates: true,
       namQuality: 0.42,
       midiEngine: 'soundfont',
       activeSoundFontId: null,
@@ -103,5 +109,98 @@ describe('settingsStore', () => {
       coreSynthChorus: 0.1,
     })
     expect(parsed.state.open).toBeUndefined()
+  })
+
+  it('remembers the open Settings tab across reloads', async () => {
+    useSettingsStore.getState().setSettingsTab('storage')
+    expect(JSON.parse(localStorage.getItem('openaxe-settings')!).state.settingsTab).toBe('storage')
+
+    useSettingsStore.setState({ settingsTab: 'audio' })
+    localStorage.setItem(
+      'openaxe-settings',
+      JSON.stringify({ state: { settingsTab: 'tone3000' }, version: 0 }),
+    )
+    await useSettingsStore.persist.rehydrate()
+    expect(useSettingsStore.getState().settingsTab).toBe('tone3000')
+  })
+
+  it('falls back to the Audio tab when the stored tab no longer exists', async () => {
+    localStorage.setItem(
+      'openaxe-settings',
+      JSON.stringify({ state: { settingsTab: 'general-old' }, version: 0 }),
+    )
+    await useSettingsStore.persist.rehydrate()
+    expect(useSettingsStore.getState().settingsTab).toBe('audio')
+  })
+
+  it('warns about unsaved preset changes by default, and remembers turning it off', () => {
+    expect(useSettingsStore.getState().warnUnsavedPreset).toBe(true)
+    useSettingsStore.getState().setWarnUnsavedPreset(false)
+    expect(JSON.parse(localStorage.getItem('openaxe-settings')!).state.warnUnsavedPreset).toBe(
+      false,
+    )
+  })
+
+  it('keeps warning for settings saved before the option existed', async () => {
+    // Set the store first: every setState re-saves, which would overwrite the
+    // older-format value planted below.
+    useSettingsStore.setState({ warnUnsavedPreset: true, namQuality: 1 })
+    localStorage.setItem(
+      'openaxe-settings',
+      JSON.stringify({ state: { namQuality: 0.5 }, version: 0 }),
+    )
+    await useSettingsStore.persist.rehydrate()
+    expect(useSettingsStore.getState().warnUnsavedPreset).toBe(true)
+    expect(useSettingsStore.getState().namQuality).toBe(0.5)
+  })
+
+  it('opens Settings on a requested tab, or on the last one shown', () => {
+    useSettingsStore.getState().setSettingsTab('sound')
+    useSettingsStore.getState().openSettings()
+    expect(useSettingsStore.getState().settingsTab).toBe('sound')
+
+    useSettingsStore.getState().closeSettings()
+    useSettingsStore.getState().openSettings('tone3000')
+    expect(useSettingsStore.getState().open).toBe(true)
+    expect(useSettingsStore.getState().settingsTab).toBe('tone3000')
+  })
+
+  it('ignores anything that is not a tab, such as a click event passed straight through', () => {
+    useSettingsStore.getState().setSettingsTab('general')
+    const fakeEvent = { type: 'click' } as unknown as Parameters<
+      ReturnType<typeof useSettingsStore.getState>['openSettings']
+    >[0]
+    useSettingsStore.getState().openSettings(fakeEvent)
+    expect(useSettingsStore.getState().open).toBe(true)
+    expect(useSettingsStore.getState().settingsTab).toBe('general')
+  })
+
+  it('defaults Power on muted to off and update checks to on, keeping stored values', async () => {
+    useSettingsStore.setState({ powerOnMuted: false, checkForUpdates: true })
+    localStorage.setItem(
+      'openaxe-settings',
+      JSON.stringify({ state: { namQuality: 1 }, version: 0 }),
+    )
+    await useSettingsStore.persist.rehydrate()
+    expect(useSettingsStore.getState().powerOnMuted).toBe(false)
+    expect(useSettingsStore.getState().checkForUpdates).toBe(true)
+
+    localStorage.setItem(
+      'openaxe-settings',
+      JSON.stringify({ state: { powerOnMuted: true, checkForUpdates: false }, version: 0 }),
+    )
+    await useSettingsStore.persist.rehydrate()
+    expect(useSettingsStore.getState().powerOnMuted).toBe(true)
+    expect(useSettingsStore.getState().checkForUpdates).toBe(false)
+
+    // A value of the wrong type keeps what is already set (here, the defaults).
+    useSettingsStore.setState({ powerOnMuted: false, checkForUpdates: true })
+    localStorage.setItem(
+      'openaxe-settings',
+      JSON.stringify({ state: { powerOnMuted: 'yes', checkForUpdates: 0 }, version: 0 }),
+    )
+    await useSettingsStore.persist.rehydrate()
+    expect(useSettingsStore.getState().powerOnMuted).toBe(false)
+    expect(useSettingsStore.getState().checkForUpdates).toBe(true)
   })
 })

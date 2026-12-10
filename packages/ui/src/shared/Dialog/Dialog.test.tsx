@@ -136,4 +136,24 @@ describe('Dialog', () => {
 
     expect(screen.getByRole('dialog', { name: 'Sheet' })).toBeInTheDocument()
   })
+
+  it('puts header actions right before the close button, after any header content', () => {
+    render(
+      <Dialog
+        open
+        onClose={vi.fn()}
+        title="Settings"
+        headerContent={<span>Filters</span>}
+        headerActions={<button type="button">Help</button>}
+      >
+        body
+      </Dialog>,
+    )
+    const help = screen.getByRole('button', { name: 'Help' })
+    const close = screen.getByRole('button', { name: 'Close' })
+    // Same right-hand group, help first.
+    expect(help.parentElement).toBe(close.parentElement)
+    expect(help.compareDocumentPosition(close) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.getByText('Filters').parentElement).not.toBe(close.parentElement)
+  })
 })

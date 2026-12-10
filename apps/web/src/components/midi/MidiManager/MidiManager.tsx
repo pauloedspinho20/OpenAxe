@@ -112,7 +112,7 @@ function MidiManagerBody() {
       width="min(560px, 90vw)"
       zIndex={300}
       mobilePresentation="fullscreen"
-      headerContent={
+      headerActions={
         <HardwareButton
           size="small"
           icon={<HelpIcon size={14} />}
