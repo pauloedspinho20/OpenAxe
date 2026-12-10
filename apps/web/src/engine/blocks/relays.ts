@@ -30,6 +30,11 @@ export const RELAY_HARDWARE_KEY = 'relayHardware'
 export const RELAY_MUTED_KEY = 'relayMuted'
 /** UI-only: a hardware Return's last measured round trip, in ms. */
 export const RELAY_LATENCY_KEY = 'relayLatencyMs'
+/**
+ * A hardware Return's delay compensation in ms (0 / absent = off): the core
+ * delays every other path that meets it downstream by this much (issue #566).
+ */
+export const RELAY_COMPENSATION_KEY = 'relayCompensationMs'
 export const RELAY_HW_PAIR_BASE = 100
 export const RELAY_HW_MAX_CHANNELS = 16
 

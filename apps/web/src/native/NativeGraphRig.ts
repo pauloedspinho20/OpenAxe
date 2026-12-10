@@ -12,7 +12,12 @@ import type { StagedBlockSnapshot, StagedEdgeSnapshot } from '../presets/types'
 import { NativeAnalyser, peakSineSource } from './NativeAnalyser'
 import { NativeBlock } from './NativeBlock'
 import { type OpenAxeBridge, stagedBridgeView } from './openaxe'
-import { RELAY_HARDWARE_KEY, RELAY_LINK_KEY, RELAY_MUTED_KEY } from '../engine/blocks/relays'
+import {
+  RELAY_HARDWARE_KEY,
+  RELAY_COMPENSATION_KEY,
+  RELAY_LINK_KEY,
+  RELAY_MUTED_KEY,
+} from '../engine/blocks/relays'
 import { STAGE_COMMIT_DRAIN_MS, STAGE_COMMIT_FADE_MS } from '../engine/StagedRig'
 import { relayPingStateName, type RelayPingStatus } from '../engine/relayPing'
 
@@ -135,6 +140,9 @@ export class NativeGraphRig implements GraphRigControls, PresetRig, StageCapable
           ...(b.relayLink === undefined ? {} : { [RELAY_LINK_KEY]: b.relayLink }),
           ...(b.relayHardware === undefined ? {} : { [RELAY_HARDWARE_KEY]: b.relayHardware }),
           ...(b.relayMuted === undefined ? {} : { [RELAY_MUTED_KEY]: b.relayMuted ? 1 : 0 }),
+          ...(b.relayCompensationMs === undefined
+            ? {}
+            : { [RELAY_COMPENSATION_KEY]: b.relayCompensationMs }),
         } as EffectParams,
       }
     })

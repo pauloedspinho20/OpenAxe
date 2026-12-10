@@ -3,6 +3,7 @@ import { useEngineVersion } from './engineVersion'
 import type { BlockKind, EffectParams } from '../engine/blocks/Block'
 import { SEND_RETURN_KINDS } from '../engine/blocks/blockRegistry'
 import {
+  RELAY_COMPENSATION_KEY,
   RELAY_HARDWARE_KEY,
   RELAY_LATENCY_KEY,
   RELAY_LINK_KEY,
@@ -72,6 +73,11 @@ export interface GraphState {
   setRelayHardware: (relayId: string, code: number) => void
   /** Mute or unmute a relay's output (issue #566). */
   setRelayMuted: (relayId: string, muted: boolean) => void
+  /**
+   * Turn delay compensation for a hardware Return on (using its measured
+   * round trip) or off (issue #566). Ignored without a measurement.
+   */
+  setRelayCompensation: (returnId: string, enabled: boolean) => void
   connect: (from: Jack, to: Jack) => GraphConnectResult
   disconnect: (edgeId: string) => void
   disconnectConnections: (jack: Jack, side: 'in' | 'out') => void
@@ -328,8 +334,11 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
           [RELAY_LINK_KEY]: wanted,
           [RELAY_HARDWARE_KEY]: hw,
         }
-        // A Return taken off the interface has no loop to guard any more.
-        if (hw === 0 && relayHardwareOf(b) !== 0) params[RELAY_MUTED_KEY] = 0
+        // A Return taken off the interface has no loop to guard or align.
+        if (hw === 0 && relayHardwareOf(b) !== 0) {
+          params[RELAY_MUTED_KEY] = 0
+          params[RELAY_COMPENSATION_KEY] = 0
+        }
         return { ...b, params }
       })
       return changed ? { blocks } : state
@@ -345,8 +354,8 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
     get().setBlockParams(returnId, {
       [RELAY_LINK_KEY]: send ? relayLinkOf(send) : 0,
       [RELAY_HARDWARE_KEY]: 0,
-      // Reading a bus can't feed back through outboard gear.
-      ...(relayHardwareOf(ret) !== 0 ? { [RELAY_MUTED_KEY]: 0 } : {}),
+      // Reading a bus can't feed back through outboard gear, nor lag it.
+      ...(relayHardwareOf(ret) !== 0 ? { [RELAY_MUTED_KEY]: 0, [RELAY_COMPENSATION_KEY]: 0 } : {}),
     })
   },
 
@@ -367,7 +376,9 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
             // round trip no longer applies.
             if (code !== relayHardwareOf(b)) {
               params[RELAY_MUTED_KEY] = code !== 0 ? 1 : 0
+              // A different loop: its old round trip and alignment no longer apply.
               delete params[RELAY_LATENCY_KEY]
+              params[RELAY_COMPENSATION_KEY] = 0
             }
           }
           return { ...b, params }
@@ -391,6 +402,14 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
     const relay = get().blocks.find((b) => b.id === relayId)
     if (!relay || !isRelayKind(relay.kind)) return
     get().setBlockParams(relayId, { [RELAY_MUTED_KEY]: muted ? 1 : 0 })
+  },
+
+  setRelayCompensation: (returnId, enabled) => {
+    const ret = get().blocks.find((b) => b.id === returnId)
+    if (!ret || !isReturnKind(ret.kind)) return
+    const latency = ret.params[RELAY_LATENCY_KEY]
+    if (enabled && (typeof latency !== 'number' || relayHardwareOf(ret) === 0)) return
+    get().setBlockParams(returnId, { [RELAY_COMPENSATION_KEY]: enabled ? (latency as number) : 0 })
   },
 
   connect: (from, to) => {

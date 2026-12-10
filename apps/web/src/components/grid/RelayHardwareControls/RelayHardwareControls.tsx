@@ -2,6 +2,7 @@ import { HardwareButton, Select } from '@openaxe/ui'
 import { useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import {
+  RELAY_COMPENSATION_KEY,
   RELAY_LATENCY_KEY,
   isRelayKind,
   isReturnKind,
@@ -42,6 +43,8 @@ export function RelayHardwareControls({
   const store = useGraphStore.getState()
   const source = hardwareSends.find((s) => s.id === pingFrom) ?? hardwareSends[0]
   const latency = block.params[RELAY_LATENCY_KEY]
+  const compensation = block.params[RELAY_COMPENSATION_KEY]
+  const aligned = typeof compensation === 'number' && compensation > 0
   const sendName = (s: (typeof relays)[number]) =>
     `${relayLabel(s, relays) ?? 'Send'} (${relayHardwareLabel(relayHardwareOf(s), s.kind)})`
 
@@ -52,8 +55,11 @@ export function RelayHardwareControls({
     try {
       const result = await measureRelayLatency(rig, relayHardwareOf(source), inCode)
       if (result.state === 'measured' && result.latencyMs !== undefined) {
+        const ms = Math.round(result.latencyMs * 100) / 100
+        // Alignment follows a new measurement while it's on.
         store.setBlockParams(blockId, {
-          [RELAY_LATENCY_KEY]: Math.round(result.latencyMs * 100) / 100,
+          [RELAY_LATENCY_KEY]: ms,
+          ...(aligned ? { [RELAY_COMPENSATION_KEY]: ms } : {}),
         })
       } else {
         setFailed(true)
@@ -110,6 +116,26 @@ export function RelayHardwareControls({
           disabled={!rig || !source || pinging}
           title="Plays a short tone at -12 dBFS out of the Send's output and listens on this input"
           onClick={() => void measure()}
+        />
+      </div>
+      <div className={styles.row}>
+        <p className={styles.note} role="status">
+          {aligned
+            ? `Other paths meeting this Return are delayed ${compensation.toFixed(2)} ms to line up.`
+            : 'Delay compensation off: a dry path mixed with this Return arrives early.'}
+        </p>
+        <HardwareButton
+          size="small"
+          label="Align dry"
+          tone="on"
+          active={aligned}
+          disabled={typeof latency !== 'number'}
+          title={
+            typeof latency === 'number'
+              ? 'Delay every other path that meets this Return (a Mixer’s other inputs) by the measured round trip'
+              : 'Measure the latency first'
+          }
+          onClick={() => store.setRelayCompensation(blockId, !aligned)}
         />
       </div>
     </div>

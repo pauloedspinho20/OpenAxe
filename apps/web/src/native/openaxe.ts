@@ -70,6 +70,8 @@ export interface OpenAxeCoreState {
     relayHardware?: number
     /** Set when a relay's output is muted (issue #566). */
     relayMuted?: boolean
+    /** A hardware Return's delay compensation, ms (issue #566). */
+    relayCompensationMs?: number
   }[]
   edges: {
     id: string
@@ -227,6 +229,8 @@ export interface OpenAxeBridge {
   setRelayHardware(args: { blockId: string; code: number; stage?: boolean }): Promise<OpenAxeOk>
   /** Mute a relay's output (issue #566). */
   setRelayMuted(args: { blockId: string; muted: boolean; stage?: boolean }): Promise<OpenAxeOk>
+  /** A hardware Return's latency for delay compensation, ms (0 = off) - issue #566. */
+  setRelayCompensation(args: { blockId: string; ms: number; stage?: boolean }): Promise<OpenAxeOk>
   /** Hardware latency ping (issue #566): probe out of `out`, record `in` (relay hardware codes). */
   relayPingStart(args: { out: number; in: number }): Promise<OpenAxeOk>
   /** `state` is the core's OPENAXE_RELAY_PING_* value. */
@@ -495,6 +499,9 @@ class NativeBridge implements OpenAxeBridge {
   }
   setRelayMuted(args: { blockId: string; muted: boolean; stage?: boolean }) {
     return this.call<OpenAxeOk>('setRelayMuted', args)
+  }
+  setRelayCompensation(args: { blockId: string; ms: number; stage?: boolean }) {
+    return this.call<OpenAxeOk>('setRelayCompensation', args)
   }
   relayPingStart(args: { out: number; in: number }) {
     return this.call<OpenAxeOk>('relayPingStart', args)

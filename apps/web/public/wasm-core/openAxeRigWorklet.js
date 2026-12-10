@@ -458,6 +458,23 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
           if (reply) reply.ok = ok
           break
         }
+        case 'setRelayCompensation': {
+          // Delay compensation (issue #566): a hardware Return's latency in ms.
+          const ctx = this.graphContext(message, reply)
+          if (!ctx) break
+          const coreBlock = this.toCoreBlock(message.block, ctx.blocks)
+          let ok = false
+          if (
+            coreBlock !== null &&
+            coreBlock >= 0 &&
+            typeof module._openaxe_set_relay_compensation === 'function'
+          ) {
+            ok =
+              module._openaxe_set_relay_compensation(ctx.graph, coreBlock, +message.ms || 0) === 1
+          }
+          if (reply) reply.ok = ok
+          break
+        }
         case 'relayPingStart': {
           // Hardware latency ping (issue #566): probe out of `out`, record `in`.
           const ok =

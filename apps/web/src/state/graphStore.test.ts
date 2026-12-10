@@ -163,6 +163,23 @@ describe('graphStore', () => {
     expect(relay(s).relayMuted).toBeUndefined()
   })
 
+  it('delay compensation needs a measurement and ends with the loop (#566)', () => {
+    const s = addBlock('send', 0, 1)
+    const r = addBlock('return', 0, 4)
+    const store = () => useGraphStore.getState()
+    store().setRelayHardware(r, 2)
+    store().setRelayCompensation(r, true) // nothing measured yet
+    expect(relay(r).relayCompensationMs).toBe(0)
+    store().setBlockParams(r, { relayLatencyMs: 3.5 })
+    store().setRelayCompensation(r, true)
+    expect(relay(r).relayCompensationMs).toBe(3.5)
+    store().setRelayHardware(r, 4) // another input: alignment off
+    expect(relay(r).relayCompensationMs).toBe(0)
+    store().setBlockParams(r, { relayLatencyMs: 3.5, relayCompensationMs: 3.5 })
+    store().setReturnSource(r, s) // back on a bus: off
+    expect(relay(r).relayCompensationMs).toBe(0)
+  })
+
   it('migrates legacy send-1..return-2 kinds on loadGraph', () => {
     loadGraph(
       [

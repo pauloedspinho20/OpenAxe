@@ -1,6 +1,6 @@
 # Plan: one Send, one Return, selectable links, and hardware inserts
 
-Status: Phases 1-5 implemented on `feat/566-send-return-routing` (issue #566), except Phase 5's optional delay compensation. File references were read on
+Status: Phases 1-5 implemented on `feat/566-send-return-routing` (issue #566). File references were read on
 branch `feat/settings-dialog-panels`.
 
 ## Goal
@@ -183,9 +183,14 @@ As built:
   Send's "Level" (output trim, also what the interface gets) and a Return's
   "Trim" (input trim, also applied to the interface input). The IN/OUT meters
   were already there.
-- **Not done:** delay compensation for a parallel dry path. The measured
-  round trip is shown so it can be set by hand, for example with a Delay on the
-  dry branch.
+- **Delay compensation:** "Align dry" on a hardware Return sets
+  `relayCompensationMs` to the measured round trip. The core gives each block
+  an output latency (the slowest input's latency, plus a hardware Return's
+  compensation), accumulated in topological order. Every cable into a block
+  gets a delay line covering the gap to its slowest input, so a Mixer's dry
+  input lines up with the outboard one. Limitation: a Return's latency doesn't
+  include whatever latency its Send's own input path already has, since the
+  graph doesn't link a hardware Send to its Return.
 
 - **Latency ping** on a hardware Return: reuse the capture alignment code
   (`apps/web/src/capture/AlignmentPanel.tsx`) to measure round-trip and show it

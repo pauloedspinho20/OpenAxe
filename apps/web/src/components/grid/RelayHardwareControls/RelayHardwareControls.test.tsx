@@ -49,6 +49,19 @@ describe('RelayHardwareControls (#566)', () => {
     expect(params('r').relayLatencyMs).toBe(6.12)
   })
 
+  it('aligns dry paths once a round trip is measured, and follows a new measurement', async () => {
+    render(<RelayHardwareControls blockId="r" rig={null} />)
+    const align = screen.getByRole('button', { name: 'Align dry' })
+    expect(align).toBeDisabled()
+    useGraphStore.getState().setBlockParams('r', { relayLatencyMs: 5.25 })
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Align dry' })).toBeEnabled())
+    fireEvent.click(screen.getByRole('button', { name: 'Align dry' }))
+    expect(params('r').relayCompensationMs).toBe(5.25)
+    expect(screen.getByText(/delayed 5.25 ms to line up/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Align dry' }))
+    expect(params('r').relayCompensationMs).toBe(0)
+  })
+
   it('says so when no echo comes back', async () => {
     const rig: RelayPingRig = {
       startRelayPing: vi.fn().mockResolvedValue(true),

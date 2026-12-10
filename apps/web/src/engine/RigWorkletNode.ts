@@ -85,6 +85,8 @@ export interface RigBlockPort {
   setRelayHardware(blockId: string, code: number): void
   /** Mute a relay's output (issue #566). */
   setRelayMuted(blockId: string, muted: boolean): void
+  /** A hardware Return's latency for delay compensation, ms (0 = off) - issue #566. */
+  setRelayCompensation(blockId: string, ms: number): void
   setTrim(blockId: string, input?: number, output?: number): void
   loadModel(blockId: string, json: string, slimSize?: number): Promise<RigModelInfo>
   unloadModel(blockId: string): Promise<void>
@@ -394,6 +396,10 @@ export class RigWorkletNode {
     this.send({ type: 'setRelayMuted', block: blockId, muted })
   }
 
+  setRelayCompensation(blockId: string, ms: number): void {
+    this.send({ type: 'setRelayCompensation', block: blockId, ms })
+  }
+
   /** Start a hardware latency ping (issue #566); false when the core refuses. */
   async startRelayPing(outCode: number, inCode: number): Promise<boolean> {
     const reply = await this.request({ type: 'relayPingStart', out: outCode, in: inCode })
@@ -554,6 +560,10 @@ export class RigWorkletNode {
 
   setRelayMutedStaged(blockId: string, muted: boolean): void {
     this.send({ type: 'setRelayMuted', block: blockId, muted, stage: true })
+  }
+
+  setRelayCompensationStaged(blockId: string, ms: number): void {
+    this.send({ type: 'setRelayCompensation', block: blockId, ms, stage: true })
   }
 
   setTrimStaged(blockId: string, input?: number, output?: number): void {

@@ -53,6 +53,10 @@ class StagedWorkletPort implements RigBlockPort {
     this.worklet.setRelayMutedStaged(blockId, muted)
   }
 
+  setRelayCompensation(blockId: string, ms: number): void {
+    this.worklet.setRelayCompensationStaged(blockId, ms)
+  }
+
   setTrim(blockId: string, input?: number, output?: number): void {
     this.worklet.setTrimStaged(blockId, input, output)
   }
