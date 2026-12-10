@@ -383,6 +383,16 @@ export class RigWorkletNode {
   }
 
   /**
+   * One field of a synth block's structured config (#592) - field/value as
+   * openaxe/api.h's OpenAxeSynthConfigField documents them (e.g. field 8 =
+   * note source: 0 MIDI, 1 input pitch, 2 both). The panel (#595) builds on
+   * this.
+   */
+  setSynthConfig(blockId: string, field: number, value: number): void {
+    this.send({ type: 'setSynthConfig', block: blockId, field, value })
+  }
+
+  /**
    * One MIDI message for the core's synth blocks (#593), to play `offset`
    * frames into the worklet's next render quantum (see midi/synthMidi.ts).
    * Fire-and-forget: no id, so no reply round-trip per note.
