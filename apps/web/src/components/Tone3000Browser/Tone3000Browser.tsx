@@ -34,6 +34,8 @@ import { startTour } from '../../onboarding/tourRunner'
 import tone3000Logo from '../../assets/tone3000/tone3000-logo.svg'
 import { PicksShelves, PicksToolbar } from './PicksShelves'
 import { CardImage } from './CardImage'
+import { groupLibraryByTone } from '../../tone3000/libraryGroups'
+import type { LibraryGroup } from '../../tone3000/libraryGroups'
 import styles from './Tone3000Browser.module.css'
 import { CloseIcon } from '../../../../../packages/ui/src/icons/GeneraIcons'
 
@@ -98,7 +100,7 @@ export function Tone3000Browser({ target, context }: Props) {
   const [accountScope, setAccountScope] = useState<AccountImportScope>('all')
   const [accountBusy, setAccountBusy] = useState(false)
   const [accountProgress, setAccountProgress] = useState<AccountImportProgress | null>(null)
-  const [confirmDeleteEntry, setConfirmDeleteEntry] = useState<Tone3000LibraryEntry | null>(null)
+  const [confirmDeleteGroup, setConfirmDeleteGroup] = useState<LibraryGroup | null>(null)
 
   useEffect(() => {
     void Tone3000Library.refresh()
@@ -338,12 +340,13 @@ export function Tone3000Browser({ target, context }: Props) {
   const totalPages = Math.ceil(total / SEARCH_PAGE_SIZE)
   const listClass = viewMode === 'cards' ? styles.cardsGrid : styles.list
   const cardClass = `${styles.card} ${viewMode === 'cards' ? styles.cardVertical : ''}`
-  const filteredLibrary = library.filter(
-    (e) =>
-      e.kind === 'model' &&
-      (matchesQuery(e.name, search.query) ||
-        matchesQuery(e.creator, search.query) ||
-        matchesQuery(e.toneTitle ?? '', search.query)),
+  // One card per tone, like the ALL tab; the details dialog lists its files.
+  const libraryGroups = groupLibraryByTone(library.filter((e) => e.kind === 'model'))
+  const filteredLibrary = libraryGroups.filter(
+    (g) =>
+      matchesQuery(g.title, search.query) ||
+      matchesQuery(g.creator, search.query) ||
+      g.entries.some((e) => matchesQuery(e.name, search.query)),
   )
   const LIBRARY_PAGE_SIZE = SEARCH_PAGE_SIZE
   const libraryTotalPages = Math.ceil(filteredLibrary.length / LIBRARY_PAGE_SIZE)
@@ -443,7 +446,7 @@ export function Tone3000Browser({ target, context }: Props) {
               { value: 'browse', label: 'ALL' },
               {
                 value: 'library',
-                label: `LIBRARY (${library.filter((e) => e.kind === 'model').length})`,
+                label: `LIBRARY (${libraryGroups.length})`,
               },
               { value: 'favorites', label: 'FAVORITES' },
               { value: 'created', label: 'MY MODELS' },
@@ -703,89 +706,111 @@ export function Tone3000Browser({ target, context }: Props) {
             <p className={styles.hint}>No library items match.</p>
           )}
           <ul className={listClass}>
-            {pagedLibrary.map((entry) => (
-              <li key={entry.id} className={cardClass}>
-                <button
-                  type="button"
-                  className={styles.cardHeader}
-                  onClick={() => {
-                    if (entry.tone) setDetailTone(entry.tone)
-                  }}
-                  disabled={!entry.tone}
-                  aria-label={`View details for ${entry.tone?.title ?? entry.name}`}
-                >
-                  {entry.imageUrl && (
+            {pagedLibrary.map((group) => {
+              const { latest } = group
+              const fileCount = group.entries.length
+              const openDetails = () => {
+                if (group.tone) setDetailTone(group.tone)
+              }
+              return (
+                <li key={group.key} className={cardClass}>
+                  <button
+                    type="button"
+                    className={styles.cardHeader}
+                    onClick={openDetails}
+                    disabled={!group.tone}
+                    aria-label={`View details for ${group.title}`}
+                  >
                     <div className={styles.cardImageContainer}>
-                      <CardImage key={entry.imageUrl} src={entry.imageUrl} />
+                      {group.imageUrl ? (
+                        <CardImage key={group.imageUrl} src={group.imageUrl} />
+                      ) : (
+                        <div className={styles.cardImage} />
+                      )}
                     </div>
-                  )}
-                  <span className={styles.cardInfo}>
-                    <span className={styles.cardTitle}>{entry.name}</span>
-                    <span className={`label ${styles.cardMeta}`}>
-                      {entry.creator} · {entry.kind.toUpperCase()}
-                      {entry.toneTitle ? ` · ${entry.toneTitle}` : ''}
-                    </span>
-                    {entry.tone?.gear && (
-                      <span className={`label ${styles.cardCredit}`}>
-                        {entry.tone.gear} · {entry.tone.format.toUpperCase()}
+                    <span className={styles.cardInfo}>
+                      <span className={styles.cardTitle}>{group.title}</span>
+                      <span className={`label ${styles.cardMeta}`}>
+                        {group.tone
+                          ? `${group.tone.gear} · ${group.tone.format.toUpperCase()} · `
+                          : ''}
+                        {fileCount} {fileCount === 1 ? 'file' : 'files'}
                       </span>
-                    )}
-                  </span>
-                </button>
+                      <span className={`label ${styles.cardCredit}`}>
+                        {group.key.startsWith('file:')
+                          ? group.creator
+                          : `Captured by ${group.creator}`}
+                      </span>
+                    </span>
+                  </button>
 
-                <div className={styles.cardActions}>
-                  <OutlineButton
-                    title="Model Details"
-                    disabled={!entry.tone}
-                    onClick={() => {
-                      if (entry.tone) setDetailTone(entry.tone)
-                    }}
-                    aria-label={`View details for ${entry.tone?.title ?? entry.name}`}
-                  >
-                    <MixerIcon size={16} />
-                  </OutlineButton>
-                  <OutlineButton disabled={!target} onClick={() => void reloadFromLibrary(entry)}>
-                    LOAD
-                  </OutlineButton>
-                  <OutlineButton
-                    variant="danger"
-                    onClick={() => setConfirmDeleteEntry(entry)}
-                    aria-label={`Remove ${entry.name} from library`}
-                  >
-                    <CloseIcon size={16} />
-                  </OutlineButton>
-                </div>
-              </li>
-            ))}
+                  <div className={styles.cardActions}>
+                    <OutlineButton
+                      title="Model Details"
+                      disabled={!group.tone}
+                      onClick={openDetails}
+                      aria-label={`View details for ${group.title}`}
+                    >
+                      <MixerIcon size={16} />
+                    </OutlineButton>
+                    <OutlineButton
+                      disabled={!target}
+                      onClick={() => void reloadFromLibrary(latest)}
+                      title={
+                        fileCount > 1
+                          ? `Load ${latest.name} (latest download) - open details for the others`
+                          : `Load ${latest.name}`
+                      }
+                    >
+                      LOAD
+                    </OutlineButton>
+                    <OutlineButton
+                      variant="danger"
+                      onClick={() => setConfirmDeleteGroup(group)}
+                      aria-label={`Remove ${group.title} from library`}
+                    >
+                      <CloseIcon size={16} />
+                    </OutlineButton>
+                  </div>
+                </li>
+              )
+            })}
           </ul>
           <Pagination page={page} totalPages={libraryTotalPages} onPageChange={setPage} />
         </div>
       )}
 
-      {confirmDeleteEntry && (
+      {confirmDeleteGroup && (
         <Dialog
           open={true}
-          onClose={() => setConfirmDeleteEntry(null)}
+          onClose={() => setConfirmDeleteGroup(null)}
           title="Remove from library"
           width="min(420px, 90vw)"
           zIndex={350}
           mobilePresentation="sheet"
         >
           <p className={styles.hint}>
-            Are you sure you want to remove <strong>{confirmDeleteEntry.name}</strong> from your
-            library? This will delete the cached file and cannot be undone.
+            Are you sure you want to remove <strong>{confirmDeleteGroup.title}</strong> from your
+            library?{' '}
+            {confirmDeleteGroup.entries.length > 1
+              ? `This will delete its ${confirmDeleteGroup.entries.length} cached files`
+              : 'This will delete the cached file'}{' '}
+            and cannot be undone.
           </p>
           <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 16 }}>
             <HardwareButton
               label="Cancel"
-              onClick={() => setConfirmDeleteEntry(null)}
+              onClick={() => setConfirmDeleteGroup(null)}
             ></HardwareButton>
             <HardwareButton
               label="Remove"
               variant="danger"
               onClick={() => {
-                void Tone3000Library.remove(confirmDeleteEntry.id)
-                setConfirmDeleteEntry(null)
+                const ids = confirmDeleteGroup.entries.map((e) => e.id)
+                void (async () => {
+                  for (const id of ids) await Tone3000Library.remove(id)
+                })()
+                setConfirmDeleteGroup(null)
               }}
             ></HardwareButton>
           </div>
