@@ -133,6 +133,8 @@ std::string VstBridge::HandleMessage(const std::string& jsonStr) {
   else if (method == "openAxe.setRelayLink") result = HandleSetRelayLink(args.dump());
   else if (method == "openAxe.setRelayHardware") result = HandleSetRelayHardware(args.dump());
   else if (method == "openAxe.setRelayMuted") result = HandleSetRelayMuted(args.dump());
+  else if (method == "openAxe.setRelayCompensation")
+    result = HandleSetRelayCompensation(args.dump());
   // No interface in a plugin, so nothing to ping (issue #566).
   else if (method == "openAxe.relayPingStart" || method == "openAxe.relayPingPoll")
     result = JsonError("relay latency ping is not available in the plugin");
@@ -446,6 +448,35 @@ std::string VstBridge::HandleSetRelayLink(const std::string& req) {
     return (json{{"ok", true}}).dump();
   } catch (...) {
     return JsonError("setRelayLink failed");
+  }
+}
+
+// Delay compensation (issue #566). Harmless in the plugin - no Return can
+// read an interface there, so it adds no latency - but accepted so a rig
+// saved on desktop loads cleanly. Rebuilds delay lines: suspend around it.
+std::string VstBridge::HandleSetRelayCompensation(const std::string& req) {
+  try {
+    json args = ParseArgs(req);
+    json o = args.empty() ? json::object() : args[0];
+    const std::string jsId = o.value("blockId", "");
+    const float ms = o.value("ms", 0.0f);
+    int32_t coreId = -1;
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      auto it = blockIds_.find(jsId);
+      if (it == blockIds_.end()) return JsonError("unknown block");
+      coreId = it->second;
+    }
+    int32_t ok = 0;
+    if (plugin_) {
+      plugin_->WithSuspend([&] { ok = openaxe_set_relay_compensation(graph_, coreId, ms); });
+    } else {
+      ok = openaxe_set_relay_compensation(graph_, coreId, ms);
+    }
+    if (ok != 1) return JsonError("setRelayCompensation: refused");
+    return (json{{"ok", true}}).dump();
+  } catch (...) {
+    return JsonError("setRelayCompensation failed");
   }
 }
 

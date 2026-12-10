@@ -1099,6 +1099,34 @@ std::string StudioBridge::HandleSetRelayMuted(const std::string& req) {
   }
 }
 
+// Delay compensation for a hardware Return (issue #566). Rebuilds the
+// routing's delay lines, so it runs with the audio callback paused.
+std::string StudioBridge::HandleSetRelayCompensation(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json& o = args.empty() ? json::object() : args[0];
+    const std::string js_id = o.value("blockId", "");
+    const float ms = o.value("ms", 0.0f);
+    const bool stage = o.value("stage", false);
+    bool ok = false;
+    Call([&] {
+      MutationTarget target;
+      if (!ResolveTarget(stage, &target).empty()) return;
+      const auto it = target.blocks->find(js_id);
+      if (it == target.blocks->end()) return;
+      MutateOn(target,
+               [&] {
+                 ok = openaxe_set_relay_compensation(target.graph, it->second.core_id, ms) == 1;
+               },
+               /*reset_after=*/false);
+    });
+    if (!ok) return JsonError("setRelayCompensation: refused");
+    return (json{{"ok", true}}).dump();
+  } catch (const std::exception& e) {
+    return JsonError(std::string("setRelayCompensation: ") + e.what());
+  }
+}
+
 // Hardware latency ping (issue #566). Start allocates the probe and the
 // recording, so it runs with the audio callback paused (MutateOn).
 std::string StudioBridge::HandleRelayPingStart(const std::string& req) {

@@ -343,6 +343,8 @@ int main(int argc, char** argv) {
     Bind(w, bridge, "openAxe.setRelayHardware",
          &openaxe_desktop::StudioBridge::HandleSetRelayHardware);
     Bind(w, bridge, "openAxe.setRelayMuted", &openaxe_desktop::StudioBridge::HandleSetRelayMuted);
+    Bind(w, bridge, "openAxe.setRelayCompensation",
+         &openaxe_desktop::StudioBridge::HandleSetRelayCompensation);
     Bind(w, bridge, "openAxe.relayPingStart",
          &openaxe_desktop::StudioBridge::HandleRelayPingStart);
     Bind(w, bridge, "openAxe.relayPingPoll", &openaxe_desktop::StudioBridge::HandleRelayPingPoll);
