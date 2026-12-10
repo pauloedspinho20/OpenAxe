@@ -131,9 +131,17 @@ class SynthBlock {
   void SetConfig(const SynthConfig& config);
   const SynthConfig& Config() const;
 
-  // One raw MIDI message at `offset` frames into the next Process() block.
-  // Ignored when the source is pitch-only or the channel doesn't match.
+  // One MIDI message at `offset` frames into the next Process() block
+  // (offsets must be non-decreasing within a block). Ignored when the source
+  // is pitch-only or the channel doesn't match. Notes (velocity-0 note-on =
+  // note-off), pitch bend (14-bit), CC1 mod wheel, CC2 breath and channel
+  // pressure (all three drive modulation; the strongest wins), CC11
+  // expression (output volume), CC64 sustain, CC120/123 all notes off, CC121
+  // reset controllers; status 0xFC (stop) / 0xFF (reset) release every note
+  // whatever the channel.
   void Midi(int offset, uint8_t status, uint8_t data1, uint8_t data2);
+  // Releases every held note (MIDI and tracked) - bypass, transport stop.
+  void AllNotesOff(int offset);
 
   // Stereo in, stereo out. The tracker and the synth's EXT/dry path use the
   // mono sum of the input.

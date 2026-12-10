@@ -471,6 +471,27 @@ int32_t openaxe_get_synth_block_config(OpenAxeGraph* graph, int32_t block_id, in
 int32_t openaxe_get_synth_block_tracking(OpenAxeGraph* graph, int32_t block_id, float* out_hz,
                                          float* out_confidence, int32_t* out_gate);
 
+// MIDI into synth blocks (#593) - the note path, separate from (and called
+// alongside) openaxe_midi_handle_message's mapping/learn path. `data` holds
+// raw bytes: one message, several, or a fragment (running status, SysEx
+// skipped, realtime bytes anywhere). Every message is stamped
+// `sample_offset` frames from the start of the next openaxe_process call;
+// an offset beyond that call's length plays in a later call (up to 2 s
+// ahead), so a host that splits its block, or a front end that schedules
+// against a timestamp, stays sample-accurate. Each synth block takes the
+// messages on its own MIDI channel (omni by default): notes, pitch bend,
+// CC1/2/11/64/120/121/123 and channel pressure; 0xFC (stop) and 0xFF
+// (reset) release every note. Real-time safe and lock-free (Tier 1) from
+// ONE producer thread at a time - the audio thread itself is fine. When the
+// queue is full the oldest message is dropped, never blocking.
+void openaxe_synth_block_midi(OpenAxeGraph* graph, const uint8_t* data, int32_t size,
+                              int32_t sample_offset);
+// Releases every synth block's held notes at the next openaxe_process
+// (transport stop, panic). Same rules as openaxe_synth_block_midi.
+void openaxe_synth_block_all_notes_off(OpenAxeGraph* graph);
+// Messages dropped to overflow so far (saturates at INT32_MAX). Diagnostics.
+int32_t openaxe_synth_block_midi_dropped(OpenAxeGraph* graph);
+
 // ── Bypass / master bus ─────────────────────────────────────────────────
 // Real-time safe (lock-free atomics) - no graph mutation, safe to call from
 // any thread including concurrently with openaxe_process.

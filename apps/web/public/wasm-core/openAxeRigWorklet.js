@@ -83,6 +83,9 @@ const BYTES_PER_FLOAT = 4
 // Audio-interface channels the hardware input/output carry (issue #566);
 // matches RigWorkletNode.HARDWARE_CHANNELS and the core's 16-channel cap.
 const HW_CHANNELS = 16
+// Longest synth MIDI message forwarded (#593): channel messages are 3 bytes;
+// the main thread never forwards SysEx.
+const MIDI_BYTES = 16
 
 // The single render-quantum scratch: one pair of stereo in/out buffers shared
 // across the whole graph, sized for FRAMES. The graph's internal stereo pair is
@@ -150,6 +153,8 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
       this.outR = module._malloc(FRAMES * BYTES_PER_FLOAT)
       this.inPtrs = module._malloc(8)
       this.outPtrs = module._malloc(8)
+      // Synth MIDI (#593): one message at a time, copied into this buffer.
+      this.midiBytes = module._malloc(MIDI_BYTES)
       module.HEAPU32.set([this.inL, this.inR], this.inPtrs >> 2)
       module.HEAPU32.set([this.outL, this.outR], this.outPtrs >> 2)
       // Audio-interface channels for hardware Send/Return relays (issue #566).
@@ -510,6 +515,20 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
             module._free(scratch)
           }
           if (reply) reply.ok = true
+          break
+        }
+        case 'synthMidi': {
+          // The note path into synth blocks (#593). `offset` is frames from
+          // the start of the next render quantum (main thread computed it
+          // from the message's age - see src/midi/synthMidi.ts); the core
+          // carries one past the quantum into later ones. A stale WASM
+          // without the export just drops notes.
+          if (typeof module._openaxe_synth_block_midi !== 'function') break
+          const bytes = message.bytes
+          if (!Array.isArray(bytes) || bytes.length === 0) break
+          const size = Math.min(bytes.length, MIDI_BYTES)
+          module.HEAPU8.set(bytes.slice(0, size), this.midiBytes)
+          module._openaxe_synth_block_midi(this.graph, this.midiBytes, size, message.offset | 0)
           break
         }
         case 'setBypass': {

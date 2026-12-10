@@ -183,6 +183,9 @@ class OpenAxePlugin final : public iplug::Plugin {
    void DrainDeferredParamWrites();
 
    mutable OpenAxeGraph* graph_ = nullptr;
+   // Audio thread only: the host transport's state at the last ProcessBlock,
+   // to release synth notes on a stop edge (#593).
+   bool transport_was_running_ = false;
    // Read by ProcessBlock on the audio thread, written by OnReset/OnActivate,
    // read by UnserializeState/LoadPortableJson on the main thread — so they
    // must be atomic rather than plain scalars (issue #300 C4).

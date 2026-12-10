@@ -346,3 +346,9 @@ if(OPENAXE_BLOCK_SYNTH)
   target_link_libraries(synth_block_test PRIVATE openaxe_core)
   add_test(NAME synth_block_test COMMAND synth_block_test)
 endif()
+
+# MIDI into synth blocks (issue #593): parser, lock-free queue, engine
+# placement/carry-over, channel filter, all-notes-off, overflow.
+add_executable(synth_midi_test synth_midi_test.cpp)
+target_link_libraries(synth_midi_test PRIVATE openaxe_core)
+add_test(NAME synth_midi_test COMMAND synth_midi_test)
