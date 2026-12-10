@@ -6,6 +6,7 @@ import { blobToBase64 } from '../storage/base64'
 import { useCaptureStore } from './captureStore'
 import { applyCaptureAlignment } from './captureWasm'
 import { computeEsrAndDcLoss, forwardWaveNetCpu } from './trainer/cpuTrainer'
+import { splitTrainVal } from './trainer/dataSplit'
 import { deserializeNamWeights } from './trainer/namSerializer'
 import { runTrainingJob } from './trainer/trainerClient'
 import {
@@ -46,6 +47,7 @@ export function TrainingPanel() {
   const progress = useCaptureStore((s) => s.progress)
   const history = useCaptureStore((s) => s.history)
   const trainingError = useCaptureStore((s) => s.trainingError)
+  const validationOverlapsTraining = useCaptureStore((s) => s.validationOverlapsTraining)
 
   const setPreset = useCaptureStore((s) => s.setPreset)
   const setEpochs = useCaptureStore((s) => s.setEpochs)
@@ -203,12 +205,13 @@ export function TrainingPanel() {
 
         try {
           const parsed = deserializeNamWeights(namJson)
-          const tailLen = Math.min(aligned.input.length, inputWav.sampleRate * 4)
-          const valIn = aligned.input.slice(aligned.input.length - tailLen)
-          const valTarget = aligned.output.slice(aligned.output.length - tailLen)
-          const valPred = forwardWaveNetCpu(parsed.config, parsed.flatWeights, valIn)
-          // Score only outputs with a full receptive field, as the trainers do.
+          // Same held-out stretch the in-app trainers use (silence and
+          // calibration clicks trimmed), scored after the receptive field.
           const rf = computeReceptiveField(parsed.config)
+          const split = splitTrainVal(aligned.input, aligned.output, rf)
+          const valIn = split.valIn
+          const valTarget = split.valOut
+          const valPred = forwardWaveNetCpu(parsed.config, parsed.flatWeights, valIn)
           const startIdx = Math.min(rf - 1, valIn.length - 1)
           const { esr } = computeEsrAndDcLoss(valTarget, valPred, startIdx)
           completeCliTraining({
@@ -220,6 +223,7 @@ export function TrainingPanel() {
             validationInput: valIn.slice(startIdx),
             validationTarget: valTarget.slice(startIdx),
             validationPred: valPred.slice(startIdx),
+            validationOverlapsTraining: split.validationOverlapsTraining,
           })
           toast.success(`CLI training complete — Validation ESR ${esr.toFixed(4)}`)
         } catch {
@@ -247,6 +251,7 @@ export function TrainingPanel() {
         validationInput: result.validationInput,
         validationTarget: result.validationTarget,
         validationPred: result.validationPred,
+        validationOverlapsTraining: result.validationOverlapsTraining,
       })
       toast.success(`Training complete — Validation ESR ${result.bestValEsr.toFixed(4)}`)
     } catch (err) {
@@ -399,6 +404,13 @@ export function TrainingPanel() {
       )}
 
       {trainingError && <div className={styles.errorBox}>{trainingError}</div>}
+      {validationOverlapsTraining && trainingStatus === 'done' && (
+        <div className={styles.noticeBox}>
+          This capture is too short to hold any audio out for validation, so Validation ESR was
+          measured on training audio and will look better than the model really is. Record a longer
+          sweep for a trustworthy score.
+        </div>
+      )}
       {cliLogTail && (
         <pre
           style={{

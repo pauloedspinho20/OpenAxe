@@ -1,3 +1,4 @@
+import { splitTrainVal } from './dataSplit'
 import {
   computeReceptiveField,
   computeWaveNetWeightLayout,
@@ -34,6 +35,8 @@ export interface TrainResult {
   validationInput: Float32Array
   validationTarget: Float32Array
   validationPred: Float32Array
+  /** True when the capture was too short for held-out validation (see dataSplit.ts). */
+  validationOverlapsTraining: boolean
   backend: 'webgpu' | 'cpu'
 }
 
@@ -547,28 +550,6 @@ export function forwardAndBackwardCpu(
 /** Number of training windows averaged into one optimiser step by default. */
 export const DEFAULT_BATCH_CHUNKS = 4
 
-export function splitTrainVal(input: Float32Array, target: Float32Array, rf: number) {
-  const N = Math.min(input.length, target.length)
-  const valLen = Math.min(Math.floor(N * 0.15), 48000 * 6)
-  const minVal = Math.min(N, rf + 1024)
-  if (N <= minVal * 2) {
-    return {
-      trainIn: input.subarray(0, N),
-      trainOut: target.subarray(0, N),
-      valIn: input.subarray(0, N),
-      valOut: target.subarray(0, N),
-    }
-  }
-  const actualVal = Math.max(valLen, minVal)
-  const trainLen = N - actualVal
-  return {
-    trainIn: input.subarray(0, trainLen),
-    trainOut: target.subarray(0, trainLen),
-    valIn: input.subarray(trainLen, N),
-    valOut: target.subarray(trainLen, N),
-  }
-}
-
 export interface TrainingWindowPlan {
   /** Samples of history before the first output with a complete receptive field. */
   warmup: number
@@ -654,7 +635,11 @@ export async function trainWaveNetCpu(options: TrainOptions): Promise<TrainResul
   } = options
 
   const rf = computeReceptiveField(config)
-  const { trainIn, trainOut, valIn, valOut } = splitTrainVal(input, target, rf)
+  const { trainIn, trainOut, valIn, valOut, validationOverlapsTraining } = splitTrainVal(
+    input,
+    target,
+    rf,
+  )
   const trainLen = trainIn.length
   const { warmup, effectiveChunk, windowTotal, evalStart } = planTrainingWindows(
     config,
@@ -775,6 +760,7 @@ export async function trainWaveNetCpu(options: TrainOptions): Promise<TrainResul
     validationInput: valIn.slice(warmup),
     validationTarget: valOut.slice(warmup),
     validationPred: bestValPred.slice(warmup),
+    validationOverlapsTraining,
     backend: 'cpu',
   }
 }

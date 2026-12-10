@@ -6,10 +6,10 @@ import {
   forwardWaveNetCpu,
   initWaveNetWeights,
   planTrainingWindows,
-  splitTrainVal,
   type TrainOptions,
   type TrainResult,
 } from './cpuTrainer'
+import { splitTrainVal } from './dataSplit'
 import { computeReceptiveField, computeWaveNetWeightLayout } from './wavenetConfig'
 import {
   ADAM_STEP_WGSL,
@@ -99,7 +99,11 @@ export async function trainWaveNetWebGpu(options: TrainOptions): Promise<TrainRe
     } = options
 
     const rf = computeReceptiveField(config)
-    const { trainIn, trainOut, valIn, valOut } = splitTrainVal(input, target, rf)
+    const { trainIn, trainOut, valIn, valOut, validationOverlapsTraining } = splitTrainVal(
+      input,
+      target,
+      rf,
+    )
 
     const initW = initWaveNetWeights(config, 42)
     const bestWeights = new Float32Array(initW)
@@ -977,6 +981,7 @@ export async function trainWaveNetWebGpu(options: TrainOptions): Promise<TrainRe
       validationInput: valIn.slice(valStart),
       validationTarget: valOut.slice(valStart),
       validationPred: bestValPred.slice(valStart),
+      validationOverlapsTraining,
       backend: 'webgpu',
     }
   } finally {

@@ -46,6 +46,7 @@ describe('CaptureView', () => {
         validationInput: new Float32Array(256),
         validationTarget: new Float32Array(256),
         validationPred: new Float32Array(256),
+        validationOverlapsTraining: true,
         backend: 'cpu',
       }
     })
@@ -71,6 +72,8 @@ describe('CaptureView', () => {
     await waitFor(() => {
       expect(useCaptureStore.getState().trainingStatus).toBe('done')
     })
+    // The mocked result reports overlapping validation: the panel must say so.
+    expect(screen.getByText(/measured on training audio/i)).toBeInTheDocument()
 
     const namJson = useCaptureStore.getState().namJson
     expect(namJson).toBeTruthy()

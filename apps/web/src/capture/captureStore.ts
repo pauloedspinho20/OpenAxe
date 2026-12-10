@@ -46,6 +46,8 @@ export interface CaptureState {
   validationInput: Float32Array | null
   validationTarget: Float32Array | null
   validationPred: Float32Array | null
+  /** The last run's validation re-used training audio (capture too short to hold any out). */
+  validationOverlapsTraining: boolean
   namJson: string | null
   savedAssetId: string | null
 
@@ -73,6 +75,7 @@ export interface CaptureState {
     validationInput: Float32Array
     validationTarget: Float32Array
     validationPred: Float32Array
+    validationOverlapsTraining?: boolean
   }) => void
   completeCliTraining: (payload: {
     namJson: string
@@ -83,6 +86,7 @@ export interface CaptureState {
     validationInput?: Float32Array
     validationTarget?: Float32Array
     validationPred?: Float32Array
+    validationOverlapsTraining?: boolean
   }) => void
   failTraining: (message: string, aborted: boolean) => void
   updateMetadata: (patch: Partial<NamCaptureMetadata>) => void
@@ -128,6 +132,7 @@ export const useCaptureStore = create<CaptureState>((set, get) => ({
   validationInput: null,
   validationTarget: null,
   validationPred: null,
+  validationOverlapsTraining: false,
   namJson: null,
   savedAssetId: null,
 
@@ -174,6 +179,7 @@ export const useCaptureStore = create<CaptureState>((set, get) => ({
       progress: null,
       history: [],
       trainingError: null,
+      validationOverlapsTraining: false,
       namJson: null,
       savedAssetId: null,
     }),
@@ -195,6 +201,7 @@ export const useCaptureStore = create<CaptureState>((set, get) => ({
     validationInput,
     validationTarget,
     validationPred,
+    validationOverlapsTraining = false,
   }) => {
     const nextMeta: NamCaptureMetadata = {
       ...get().metadata,
@@ -209,6 +216,7 @@ export const useCaptureStore = create<CaptureState>((set, get) => ({
       validationInput,
       validationTarget,
       validationPred,
+      validationOverlapsTraining,
       metadata: nextMeta,
       namJson,
       savedAssetId: null,
@@ -224,6 +232,7 @@ export const useCaptureStore = create<CaptureState>((set, get) => ({
     validationInput,
     validationTarget,
     validationPred,
+    validationOverlapsTraining = false,
   }) => {
     const nextMeta: NamCaptureMetadata = {
       ...get().metadata,
@@ -237,6 +246,7 @@ export const useCaptureStore = create<CaptureState>((set, get) => ({
       validationInput: validationInput ?? null,
       validationTarget: validationTarget ?? null,
       validationPred: validationPred ?? null,
+      validationOverlapsTraining,
       metadata: nextMeta,
       namJson,
       savedAssetId: null,
@@ -283,6 +293,7 @@ export const useCaptureStore = create<CaptureState>((set, get) => ({
       validationInput: null,
       validationTarget: null,
       validationPred: null,
+      validationOverlapsTraining: false,
       namJson: null,
       savedAssetId: null,
       metadata: { ...DEFAULT_METADATA },
