@@ -14,6 +14,14 @@ import { useGraphStore } from '../../../state/graphStore'
 import { useSelection } from '../../../state/selection'
 import { bumpAfterLoad, useEngineVersion } from '../../../state/engineVersion'
 import { useTone3000Library } from '../../../tone3000/library'
+import { newLocalAssetId, saveLocalAsset } from '../../../tone3000/localImport'
+import { useSettingsStore } from '../../../state/settingsStore'
+import {
+  assertIrBytes,
+  assertIrFile,
+  assertModelFile,
+  assertModelText,
+} from '../../../engine/assetLimits'
 import type { GraphRig } from '../../../engine/GraphRig'
 import { NAM_MODEL_KINDS } from '../../../engine/blocks/blockRegistry'
 import type { AmpBlock } from '../../../engine/blocks/AmpBlock'
@@ -85,6 +93,7 @@ export function BlockInspector({
   const [detent, setDetent] = useState<BottomSheetDetent>('half')
 
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
 
   // The selected block can disappear (removed, or a preset load replaced
   // the whole graph) without anything telling the selection store - drop a
@@ -166,6 +175,62 @@ export function BlockInspector({
 
   const showDynamicsMeter =
     block != null && rig != null && (block.kind === 'compressor' || block.kind === 'noise-gate')
+
+  /** Loads a local .nam / IR file into the selected block (the UPLOAD button's picker). */
+  const loadFromFile = async (file: File) => {
+    setLoadError(null)
+    try {
+      if (isIr) {
+        if (!context) throw new Error('Power on the audio engine to load an IR.')
+        assertIrFile(file)
+        const buf = await file.arrayBuffer()
+        assertIrBytes(buf)
+        const audioBuffer = await context.decodeAudioData(buf)
+        const cab = block as CabBlock | null
+        if (!cab) throw new Error('Power on to load an IR.')
+        const id = newLocalAssetId('ir')
+        cab.loadIR(audioBuffer, cab.getIrMix(), { id, name: file.name })
+        await saveLocalAsset({ id, kind: 'ir', name: file.name, blob: file })
+      } else {
+        assertModelFile(file)
+        const json = await file.text()
+        assertModelText(json)
+        const amp = block as AmpBlock | null
+        if (!amp) throw new Error('Power on to load a model.')
+        const id = newLocalAssetId('model')
+        await amp.loadModel(json, useSettingsStore.getState().namQuality, { id, name: file.name })
+        await saveLocalAsset({
+          id,
+          kind: 'model',
+          name: file.name,
+          blob: new Blob([json], { type: 'application/json' }),
+        })
+      }
+      useEngineVersion.getState().bump()
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : String(error))
+    }
+  }
+
+  const fileInputNode = isAssetKind && (
+    <>
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept={isIr ? 'audio/*,.wav' : '.nam'}
+        className="srOnly"
+        data-testid="asset-file-input"
+        tabIndex={-1}
+        aria-hidden="true"
+        onChange={(e) => {
+          const file = e.target.files?.[0]
+          if (file) void loadFromFile(file)
+          e.target.value = ''
+        }}
+      />
+      {loadError && <p className={styles.loadError}>{loadError}</p>}
+    </>
+  )
 
   const modelDetailsNode = isAssetKind && (
     <NamModelDetails
@@ -272,6 +337,7 @@ export function BlockInspector({
           ariaLabel={`${label} inspector`}
           headerContent={mobileHeaderControls}
         >
+          {fileInputNode}
           {isAssetKind && (
             <div className={styles.mobileAssetRow}>
               <HardwareButton
@@ -330,6 +396,7 @@ export function BlockInspector({
 
   const desktopAssetButtons = isAssetKind && (
     <div className={styles.screenRow}>
+      {fileInputNode}
       <HardwareButton
         onClick={() =>
           openBrowser({ blockId, slot: isIr ? 'ir' : 'model', gear: instance.kind as Gear })
