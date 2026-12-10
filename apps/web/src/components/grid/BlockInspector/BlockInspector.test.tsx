@@ -1,5 +1,6 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { hasCachedAsset } from '../../../engine/assetCache'
 import { BlockInspector } from './BlockInspector'
 import { useGraphStore, type BlockInstance } from '../../../state/graphStore'
 import { useSelection } from '../../../state/selection'
@@ -208,5 +209,46 @@ describe('BlockInspector', () => {
     expect(
       detailsButton.compareDocumentPosition(bypassButton) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
+  })
+  it('UPLOAD NAM opens the file picker and loads the chosen .nam file into the amp', async () => {
+    const ampBlock: BlockInstance = { id: 'amp-1', kind: 'amp', row: 0, col: 0, params: {} }
+    useGraphStore.getState().loadGraph([ampBlock], [], 1, false)
+
+    const loadModel = vi.fn().mockResolvedValue(undefined)
+    const block = {
+      ...fakeEffectBlock('amp', {
+        bass: 0,
+        mid: 0,
+        treble: 0,
+        presence: 0,
+        input_gain: 0,
+        output_gain: 0,
+      }),
+      getLoadedModel: () => null,
+      loadModel,
+    } as unknown as Block
+    const rig = {
+      getBlock: (id: string) => (id === 'amp-1' ? block : null),
+      getBlockAnalyser: () => null,
+    } as unknown as GraphRig
+
+    useSelection.getState().select('amp-1')
+    render(<BlockInspector rig={rig} context={null} />)
+
+    const input = screen.getByTestId('asset-file-input') as HTMLInputElement
+    const clickSpy = vi.spyOn(input, 'click')
+    fireEvent.click(screen.getByRole('button', { name: 'UPLOAD NAM' }))
+    expect(clickSpy).toHaveBeenCalledTimes(1)
+
+    const json = JSON.stringify({ version: '0.5.4', architecture: 'WaveNet', config: {} })
+    const file = new File([json], 'my-amp.nam', { type: 'application/json' })
+    fireEvent.change(input, { target: { files: [file] } })
+
+    await waitFor(() => expect(loadModel).toHaveBeenCalledTimes(1))
+    expect(loadModel.mock.calls[0]![0]).toBe(json)
+    const info = loadModel.mock.calls[0]![2] as { id: string; name: string }
+    expect(info.name).toBe('my-amp.nam')
+    // Persisted under the same id the block carries, so presets can restore it.
+    await waitFor(async () => expect(await hasCachedAsset(info.id)).toBe(true))
   })
 })
