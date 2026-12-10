@@ -58,7 +58,7 @@ ctest --test-dir packages/core/build --output-on-failure
 
 cmake -S apps/desktop -B apps/desktop/build -DOPENAXE_DESKTOP_BUILD_TESTS=ON
 cmake --build apps/desktop/build
-ctest --test-dir apps/desktop/build --output-on-failure   # audio_io, bridge, bridge_stage, latency, teardown_race, http_server
+ctest --test-dir apps/desktop/build --output-on-failure   # audio_io, bridge, bridge_stage, latency, teardown_race, http_server, midi_input
 
 cmake -S packages/vst3 -B packages/vst3/build -DCMAKE_BUILD_TYPE=Release
 cmake --build packages/vst3/build

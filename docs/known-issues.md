@@ -209,6 +209,22 @@ not found` when a scene compiles. A `Fn().setLayout()` function becomes one
   they can't clash with iPlug2 in the plugin), and builds every converter
   under a mutex.
 
+## libremidi (`v5.4.3`, desktop MIDI input)
+
+### The observer's hot-plug callbacks don't fire on CoreMIDI
+
+`libremidi::observer`'s `input_added` / `input_removed` never ran in testing on
+macOS, not even with the creating thread's run loop pumped, although CoreMIDI
+did send the add/remove notifications (a plain `MIDIClientCreate` client in the
+same process received them) and `get_input_ports()` listed the new port
+straight away.
+
+**Workaround:** `apps/desktop/src/midi_input.cpp` doesn't use the callbacks. Its
+worker re-lists the ports every 500 ms and opens or closes whatever changed,
+keyed by each port's handle (CoreMIDI's unique ID). `midi_input_test` checks it
+against a real virtual port. If a later libremidi fixes the callbacks, polling
+can stay: it behaves the same on every backend.
+
 ## iPlug2 on Linux (pinned `1527935`)
 
 ### Closing the editor can abort the host with an X `BadWindow`

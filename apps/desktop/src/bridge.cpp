@@ -102,10 +102,24 @@ bool IsTrustedUiUrl(const std::string& url) {
 StudioBridge::StudioBridge() {
   graph_ = openaxe_graph_create();
   audio_.SetGraph(graph_, graph_sample_rate_, graph_block_);
+  midi_router_ = std::make_unique<MidiRouter>(MidiRouter::Sinks{
+      [this](const uint8_t* data, int size, int64_t ns) {
+        AudioCallbackClock clock;
+        audio_.CallbackClock(&clock.start_ns, &clock.frames, &clock.rate);
+        openaxe_synth_block_midi(graph_, data, size, ScheduleMidiOffset(ns, clock));
+      },
+      [this] { openaxe_synth_block_all_notes_off(graph_); },
+  });
   control_thread_ = std::thread(&StudioBridge::ControlLoop, this);
 }
 
 StudioBridge::~StudioBridge() {
+  // MIDI first: its threads call into graph_, which is destroyed below.
+  {
+    std::lock_guard<std::mutex> lock(midi_mutex_);
+    midi_input_.reset();
+  }
+  midi_router_.reset();
   cli_cancel_.store(true, std::memory_order_release);
 #if !defined(_WIN32)
   const int pid = cli_pid_.load(std::memory_order_acquire);
@@ -1494,6 +1508,71 @@ std::string StudioBridge::HandleSetMasterLevel(const std::string& req) {
     return (json{{"ok", true}}).dump();
   } catch (const std::exception& e) {
     return JsonError(std::string("setMasterLevel: ") + e.what());
+  }
+}
+
+// ── MIDI input (issue #594) ──────────────────────────────────────────────
+
+std::string StudioBridge::HandleMidiInputs(const std::string& /*req*/) {
+  try {
+    bool available = false;
+    std::string backend;
+    {
+      std::lock_guard<std::mutex> lock(midi_mutex_);
+      if (!midi_input_) {
+        midi_input_ = std::make_unique<MidiInput>(*midi_router_);
+        if (!midi_input_->Start()) WriteLog("midi: no MIDI backend available");
+      }
+      backend = midi_input_->Backend();
+      available = !backend.empty();
+    }
+    json inputs = json::array();
+    for (const MidiPortInfo& port : midi_router_->Ports()) {
+      inputs.push_back({{"id", port.id}, {"name", port.name}});
+    }
+    const std::string selected = midi_router_->Selected();
+    return (json{{"ok", true},
+                 {"available", available},
+                 {"backend", backend},
+                 {"inputs", inputs},
+                 {"version", midi_router_->PortsVersion()},
+                 {"selected", selected.empty() ? json(nullptr) : json(selected)}})
+        .dump();
+  } catch (const std::exception& e) {
+    return JsonError(std::string("midiInputs: ") + e.what());
+  }
+}
+
+std::string StudioBridge::HandleMidiSelectInput(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json& o = args.empty() ? json::object() : args[0];
+    const auto it = o.find("id");
+    midi_router_->Select(it != o.end() && it->is_string() ? it->get<std::string>() : std::string());
+    return (json{{"ok", true}}).dump();
+  } catch (const std::exception& e) {
+    return JsonError(std::string("midiSelectInput: ") + e.what());
+  }
+}
+
+std::string StudioBridge::HandleMidiPoll(const std::string& /*req*/) {
+  try {
+    const int64_t now = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                            std::chrono::steady_clock::now().time_since_epoch())
+                            .count();
+    json events = json::array();
+    for (MidiUiEvent& event : midi_router_->TakeEvents()) {
+      events.push_back({{"input", std::move(event.input)},
+                        {"bytes", std::move(event.bytes)},
+                        {"ageMs", static_cast<double>(std::max<int64_t>(0, now - event.ns)) / 1e6}});
+    }
+    return (json{{"ok", true},
+                 {"version", midi_router_->PortsVersion()},
+                 {"events", events},
+                 {"dropped", midi_router_->DroppedUiEvents()}})
+        .dump();
+  } catch (const std::exception& e) {
+    return JsonError(std::string("midiPoll: ") + e.what());
   }
 }
 
