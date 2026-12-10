@@ -132,6 +132,10 @@ std::string VstBridge::HandleMessage(const std::string& jsonStr) {
   else if (method == "openAxe.setReverbAlgorithm") result = HandleSetReverbAlgorithm(args.dump());
   else if (method == "openAxe.setRelayLink") result = HandleSetRelayLink(args.dump());
   else if (method == "openAxe.setRelayHardware") result = HandleSetRelayHardware(args.dump());
+  else if (method == "openAxe.setRelayMuted") result = HandleSetRelayMuted(args.dump());
+  // No interface in a plugin, so nothing to ping (issue #566).
+  else if (method == "openAxe.relayPingStart" || method == "openAxe.relayPingPoll")
+    result = JsonError("relay latency ping is not available in the plugin");
   else if (method == "openAxe.setDelayModel") result = HandleSetDelayModel(args.dump());
   else if (method == "openAxe.loadIrWav") result = HandleLoadIrWav(args.dump());
   else if (method == "openAxe.unloadIr") result = HandleUnloadIr(args.dump());
@@ -442,6 +446,29 @@ std::string VstBridge::HandleSetRelayLink(const std::string& req) {
     return (json{{"ok", true}}).dump();
   } catch (...) {
     return JsonError("setRelayLink failed");
+  }
+}
+
+// Mute a relay's output (issue #566). Lock-free in the core; no suspend needed.
+std::string VstBridge::HandleSetRelayMuted(const std::string& req) {
+  try {
+    json args = ParseArgs(req);
+    json o = args.empty() ? json::object() : args[0];
+    const std::string jsId = o.value("blockId", "");
+    const bool muted = o.value("muted", false);
+    int32_t coreId = -1;
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      auto it = blockIds_.find(jsId);
+      if (it == blockIds_.end()) return JsonError("unknown block");
+      coreId = it->second;
+    }
+    if (openaxe_set_relay_muted(graph_, coreId, muted ? 1 : 0) != 1) {
+      return JsonError("setRelayMuted: refused");
+    }
+    return (json{{"ok", true}}).dump();
+  } catch (...) {
+    return JsonError("setRelayMuted failed");
   }
 }
 
