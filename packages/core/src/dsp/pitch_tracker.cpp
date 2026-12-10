@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 #include <cstdint>
 #include <vector>
 
@@ -85,7 +86,7 @@ struct Biquad {
   double z1 = 0, z2 = 0;
 
   void Design(bool highpass, double fc, double fs, double q) {
-    const double w = 2.0 * M_PI * fc / fs;
+    const double w = 2.0 * std::numbers::pi * fc / fs;
     const double cw = std::cos(w), alpha = std::sin(w) / (2.0 * q);
     const double a0 = 1.0 + alpha;
     if (highpass) {

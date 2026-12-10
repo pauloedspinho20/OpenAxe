@@ -16,6 +16,7 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <numbers>
 #include <cstdio>
 #include <cstdlib>
 #include <new>
@@ -97,7 +98,7 @@ class String {
   void Pluck(Rng& rng, double amp, double beta) {
     pluck_.assign(static_cast<size_t>(n_ + 1), 0.0);
     const double fc = std::min(6000.0, 12.0 * hz_);
-    const double coef = 1.0 - std::exp(-2.0 * M_PI * fc / fs_);
+    const double coef = 1.0 - std::exp(-2.0 * std::numbers::pi * fc / fs_);
     double lp = 0.0, lp2 = 0.0;
     for (auto& v : pluck_) {
       lp += coef * (rng.Uniform(-1.0, 1.0) - lp);
@@ -189,7 +190,7 @@ Corpus Generate(TrackerProfile profile, double fs, double seconds, uint64_t seed
   const auto set_weak = [&](bool on, double f0) {
     weak = on;
     if (!on) return;
-    const double w = 2.0 * M_PI * 2.5 * f0 / fs, cw = std::cos(w), al = std::sin(w) / (2.0 * 0.7071);
+    const double w = 2.0 * std::numbers::pi * 2.5 * f0 / fs, cw = std::cos(w), al = std::sin(w) / (2.0 * 0.7071);
     const double a0 = 1.0 + al;
     hp_b0 = (1.0 + cw) / 2.0 / a0;
     hp_b1 = -(1.0 + cw) / a0;
@@ -207,9 +208,9 @@ Corpus Generate(TrackerProfile profile, double fs, double seconds, uint64_t seed
       const double tt = static_cast<double>(pos - start) / fs;
       if (bend_to >= 0.0) {
         const double k = std::min(1.0, tt / bend_time);
-        str.SetPitch(from + (bend_to - from) * (0.5 - 0.5 * std::cos(M_PI * k)));
+        str.SetPitch(from + (bend_to - from) * (0.5 - 0.5 * std::cos(std::numbers::pi * k)));
       } else if (vib > 0.0) {
-        str.SetPitch(from + vib * std::sin(2.0 * M_PI * 5.5 * tt));
+        str.SetPitch(from + vib * std::sin(2.0 * std::numbers::pi * 5.5 * tt));
       }
       double y = str.Next() + 0.35 * other.Next();
       if (weak) {
@@ -245,7 +246,7 @@ Corpus Generate(TrackerProfile profile, double fs, double seconds, uint64_t seed
       const size_t start = static_cast<size_t>(t * fs);
       for (size_t i = 0; i < n && start + i < c.audio.size(); ++i) {
         lp += 0.3 * (rng.Uniform(-1.0, 1.0) - lp);
-        c.audio[start + i] += static_cast<float>(lp * amp * 0.5 * std::sin(M_PI * i / n));
+        c.audio[start + i] += static_cast<float>(lp * amp * 0.5 * std::sin(std::numbers::pi * i / n));
       }
       c.labels.push_back({t, t + 0.04, -1, -1, "noise"});
       t += 0.25;
