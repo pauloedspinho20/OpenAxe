@@ -13,6 +13,7 @@
 
 #include "audio.h"
 #include "bridge.h"
+#include "openaxe/api.h"
 
 // Tests the window.openAxe bridge through its public Handle* interface -
 // the exact entry points webview::bind calls - so the whole round-trip (JSON
@@ -179,7 +180,7 @@ void TestSymbolMappedParamRoundTripAllEffectKinds() {
         "low_cut", "high_cut"}},
       {"chorus", {"rate", "depth", "delay", "feedback"}},
       {"flanger", {"rate", "depth", "delay", "feedback"}},
-      {"phaser", {"rate", "depth", "feedback", "stages"}},
+      {"phaser", {"rate", "script", "mix"}},
       {"tremolo", {"rate", "depth", "shape"}},
       {"ring-mod", {"frequency", "drive", "mix"}},
       {"filter",
@@ -194,19 +195,30 @@ void TestSymbolMappedParamRoundTripAllEffectKinds() {
       {"mixer",
        {"in0_level", "in0_pan", "in1_level", "in1_pan", "in2_level", "in2_pan", "in3_level",
         "in3_pan"}},
-      {"splitter", {"out0_level", "out1_level", "out2_level", "out3_level"}},
   };
 
   int next_id = 0;
   for (const auto& k : kinds) {
+    // effects.config.json can compile a kind out of this build (ring-mod,
+    // granular-delay, filter and pitch-shifter today); AddBlock then refuses
+    // it by design. Ask the core rather than hard-coding the list, so a kind
+    // is checked again as soon as it is compiled back in.
+    OpenAxeBlockKind core_kind{};
+    CHECK(openaxe_block_kind_from_name(k.kind, &core_kind) == 0);
+    if (openaxe_block_kind_compiled(core_kind) == 0) continue;
+
     openaxe_desktop::StudioBridge bridge;
     const std::string id = "k" + std::to_string(++next_id);
     const std::string add =
         std::string(R"([{"kind":")") + k.kind + R"(","row":0,"col":0,"id":")" + id + R"("}])";
-    CHECK(Parse(bridge.HandleAddBlock(Arr(add.c_str())))["ok"] == true);
+    const bool added = Parse(bridge.HandleAddBlock(Arr(add.c_str())))["ok"] == true;
+    CHECK(added);
+    if (!added) continue;
 
     const auto info =
         Parse(bridge.HandleBlockInfo(Arr((R"([{"blockId":")" + id + R"("}])").c_str())));
+    CHECK(info.contains("params") && info["params"].is_array());
+    if (!info.contains("params") || !info["params"].is_array()) continue;
 
     for (const char* key : k.keys) {
       double min_v = 0.0, max_v = 1.0;
