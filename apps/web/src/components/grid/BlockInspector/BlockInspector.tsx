@@ -29,6 +29,7 @@ import type { BlockKind } from '../../../engine/blocks/Block'
 import { GRID_COLS, GRID_ROWS } from '../../../engine/gridConfig'
 import { blockInstanceLabel } from '../blockOptions'
 import { RelayLinkSelect } from '../RelayLinkSelect/RelayLinkSelect'
+import { RelayHardwareControls } from '../RelayHardwareControls/RelayHardwareControls'
 import { isRelayKind } from '../../../engine/blocks/relays'
 import styles from './BlockInspector.module.css'
 import { useTone3000Browser } from '@/tone3000/browserStore'
@@ -238,7 +239,7 @@ export function BlockInspector({
             iconOnly
           />
         )}
-        {block && block.kind !== 'mixer' && (
+        {block && block.kind !== 'mixer' && !isRelay && (
           <HardwareButton
             size="small"
             icon={<PowerIcon size={14} />}
@@ -304,15 +305,16 @@ export function BlockInspector({
             </div>
           )}
 
-          {block && schema.length > 0 && (
-            <div className={styles.mobileParams}>
-              <EffectParamsPanel key={instance.id} blockId={instance.id} block={block} />
+          {block && isRelay && (
+            <div className={`${styles.mobileParams} ${styles.relayControls}`}>
+              <RelayLinkSelect blockId={instance.id} />
+              <RelayHardwareControls blockId={instance.id} rig={rig} />
             </div>
           )}
 
-          {block && isRelay && (
+          {block && schema.length > 0 && (
             <div className={styles.mobileParams}>
-              <RelayLinkSelect blockId={instance.id} />
+              <EffectParamsPanel key={instance.id} blockId={instance.id} block={block} />
             </div>
           )}
 
@@ -359,6 +361,12 @@ export function BlockInspector({
               </div>
             )}
 
+            {block && isRelay && (
+              <div className={styles.relayControls}>
+                <RelayLinkSelect blockId={instance.id} />
+                <RelayHardwareControls blockId={instance.id} rig={rig} />
+              </div>
+            )}
             {block && schema.length > 0 && (
               <div className={styles.meterAndParams}>
                 <EffectParamsPanel key={instance.id} blockId={instance.id} block={block} />
@@ -380,7 +388,7 @@ export function BlockInspector({
                       iconOnly
                     ></HardwareButton>
                   )}
-                  {block.kind !== 'mixer' && (
+                  {block.kind !== 'mixer' && !isRelay && (
                     <HardwareButton
                       icon={<PowerIcon size={14} />}
                       active={!bypassed}
@@ -408,11 +416,7 @@ export function BlockInspector({
             )}
             {block && schema.length === 0 && !isAssetKind && (
               <div className={styles.meterAndParams}>
-                {isRelay ? (
-                  <RelayLinkSelect blockId={instance.id} />
-                ) : (
-                  <p className={styles.empty}>This block has no editable parameters.</p>
-                )}
+                <p className={styles.empty}>This block has no editable parameters.</p>
                 {(analyser || inputAnalyser) && (
                   <div className={styles.meters}>
                     <LiveMeter variant="medium" label="IN" analyser={inputAnalyser} />

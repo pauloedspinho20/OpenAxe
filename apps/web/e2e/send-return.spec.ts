@@ -66,4 +66,10 @@ test('places numbered Sends/Returns and links them through the select', async ({
   await combo.click()
   await page.getByRole('option', { name: 'Send 2' }).click()
   await expect(combo).toHaveText(/Send 2/)
+  // Its one knob is the trim on what comes back (Phase 5). The browser's fake
+  // devices are stereo, so no interface channels are listed.
+  await expect(page.getByText('Trim', { exact: true }).first()).toBeVisible()
+  await combo.click()
+  await expect(page.getByRole('option', { name: /Interface/ })).toHaveCount(0)
+  await page.keyboard.press('Escape')
 })

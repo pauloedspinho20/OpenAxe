@@ -1380,6 +1380,23 @@ const IN_OUT_LEVEL_FIELDS: KnobField[] = [
 const AMP_CONTROLS: ParamFieldSchema[] = [...AMP_TONE_STACK, ...IN_OUT_LEVEL_FIELDS]
 
 export const BLOCK_PARAM_SCHEMAS: Partial<Record<BlockKind, ParamFieldSchema[]>> = {
+  // Send/Return relays (issue #566): their only knobs are the block I/O
+  // trims - a Send's level into its Returns / the interface, a Return's trim
+  // on what comes back.
+  send: [
+    {
+      ...IN_OUT_LEVEL_FIELDS[1]!,
+      label: 'Level',
+      description: 'Send level into its Returns or the interface output.',
+    },
+  ],
+  return: [
+    {
+      ...IN_OUT_LEVEL_FIELDS[0]!,
+      label: 'Trim',
+      description: 'Trim on what the Return receives, before it rejoins the rig.',
+    },
+  ],
   amp: AMP_CONTROLS,
   'amp-cab': AMP_CONTROLS,
   pedal: AMP_CONTROLS,

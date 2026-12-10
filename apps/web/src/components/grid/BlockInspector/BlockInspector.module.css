@@ -183,3 +183,13 @@
 .mobileParams {
   width: 100%;
 }
+
+/* Send/Return link select and outboard-loop controls (issue #566). */
+.relayControls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  width: 100%;
+  max-width: 420px;
+  margin-bottom: var(--sp-3);
+}

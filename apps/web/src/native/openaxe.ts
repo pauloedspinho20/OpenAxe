@@ -68,6 +68,8 @@ export interface OpenAxeCoreState {
     relayLink?: number
     /** A relay's interface channel code, when it has one (issue #566). */
     relayHardware?: number
+    /** Set when a relay's output is muted (issue #566). */
+    relayMuted?: boolean
   }[]
   edges: {
     id: string
@@ -223,6 +225,18 @@ export interface OpenAxeBridge {
   setRelayLink(args: { blockId: string; link: number; stage?: boolean }): Promise<OpenAxeOk>
   /** Hardware I/O of a relay (issue #566): 0 = none, 1..16 mono channel, 100 + N pair N/N+1. */
   setRelayHardware(args: { blockId: string; code: number; stage?: boolean }): Promise<OpenAxeOk>
+  /** Mute a relay's output (issue #566). */
+  setRelayMuted(args: { blockId: string; muted: boolean; stage?: boolean }): Promise<OpenAxeOk>
+  /** Hardware latency ping (issue #566): probe out of `out`, record `in` (relay hardware codes). */
+  relayPingStart(args: { out: number; in: number }): Promise<OpenAxeOk>
+  /** `state` is the core's OPENAXE_RELAY_PING_* value. */
+  relayPingPoll(): Promise<{
+    ok: boolean
+    state: number
+    latencySamples: number
+    latencyMs: number
+    correlation: number
+  }>
 
   setBypass(args: { blockId: string; bypassed: boolean; stage?: boolean }): Promise<OpenAxeOk>
   /** Per-block Input/Output trim (1 = unity). Omitted keys are left alone.
@@ -478,6 +492,21 @@ class NativeBridge implements OpenAxeBridge {
   }
   setRelayHardware(args: { blockId: string; code: number; stage?: boolean }) {
     return this.call<OpenAxeOk>('setRelayHardware', args)
+  }
+  setRelayMuted(args: { blockId: string; muted: boolean; stage?: boolean }) {
+    return this.call<OpenAxeOk>('setRelayMuted', args)
+  }
+  relayPingStart(args: { out: number; in: number }) {
+    return this.call<OpenAxeOk>('relayPingStart', args)
+  }
+  relayPingPoll() {
+    return this.call<{
+      ok: boolean
+      state: number
+      latencySamples: number
+      latencyMs: number
+      correlation: number
+    }>('relayPingPoll')
   }
   setBypass(args: { blockId: string; bypassed: boolean; stage?: boolean }) {
     return this.call<OpenAxeOk>('setBypass', args)

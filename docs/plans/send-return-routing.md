@@ -1,6 +1,6 @@
 # Plan: one Send, one Return, selectable links, and hardware inserts
 
-Status: Phases 1-4 implemented on `feat/566-send-return-routing` (issue #566); Phase 5 (latency ping, delay compensation, muted-by-default hardware Return, meters) not started. File references were read on
+Status: Phases 1-5 implemented on `feat/566-send-return-routing` (issue #566), except Phase 5's optional delay compensation. File references were read on
 branch `feat/settings-dialog-panels`.
 
 ## Goal
@@ -164,6 +164,28 @@ reports fewer channels than the device" hint, and a faked multichannel e2e.
   feasible; manual test notes otherwise.
 
 ### Phase 5 - Outboard ergonomics
+
+As built:
+
+- **Latency ping** lives in the core, not the capture UI:
+  `openaxe_relay_ping_start(out, in)` plays `GenerateProbeTone` at -12 dBFS
+  out of one interface output while recording an input through
+  `openaxe_process_io`, and `openaxe_relay_ping_poll` measures the round trip
+  with `AnalyzeCapturePair` (fails below 0.3 correlation). Hardware Sends and
+  Returns are silent while it runs. A hardware Return's panel has "Measure
+  latency" (with a "Ping from" select when several Sends are on the
+  interface) and keeps the result as the UI-only `relayLatencyMs` param.
+  Desktop and web; the plugin refuses it.
+- **Safety:** a core relay mute (`relayMuted`, saved) silences the output
+  while the IN meter keeps reading. Picking a new interface input mutes the
+  Return until the user presses Unmute; reading a bus unmutes it.
+- **Levels:** relays show the existing block I/O trims as one knob - a
+  Send's "Level" (output trim, also what the interface gets) and a Return's
+  "Trim" (input trim, also applied to the interface input). The IN/OUT meters
+  were already there.
+- **Not done:** delay compensation for a parallel dry path. The measured
+  round trip is shown so it can be set by hand, for example with a Delay on the
+  dry branch.
 
 - **Latency ping** on a hardware Return: reuse the capture alignment code
   (`apps/web/src/capture/AlignmentPanel.tsx`) to measure round-trip and show it

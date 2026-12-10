@@ -12,8 +12,9 @@ import type { StagedBlockSnapshot, StagedEdgeSnapshot } from '../presets/types'
 import { NativeAnalyser, peakSineSource } from './NativeAnalyser'
 import { NativeBlock } from './NativeBlock'
 import { type OpenAxeBridge, stagedBridgeView } from './openaxe'
-import { RELAY_HARDWARE_KEY, RELAY_LINK_KEY } from '../engine/blocks/relays'
+import { RELAY_HARDWARE_KEY, RELAY_LINK_KEY, RELAY_MUTED_KEY } from '../engine/blocks/relays'
 import { STAGE_COMMIT_DRAIN_MS, STAGE_COMMIT_FADE_MS } from '../engine/StagedRig'
+import { relayPingStateName, type RelayPingStatus } from '../engine/relayPing'
 
 export type ConnectResult = { ok: true; id: string } | { ok: false; reason: string }
 
@@ -133,6 +134,7 @@ export class NativeGraphRig implements GraphRigControls, PresetRig, StageCapable
           ...b.params,
           ...(b.relayLink === undefined ? {} : { [RELAY_LINK_KEY]: b.relayLink }),
           ...(b.relayHardware === undefined ? {} : { [RELAY_HARDWARE_KEY]: b.relayHardware }),
+          ...(b.relayMuted === undefined ? {} : { [RELAY_MUTED_KEY]: b.relayMuted ? 1 : 0 }),
         } as EffectParams,
       }
     })
@@ -248,6 +250,27 @@ export class NativeGraphRig implements GraphRigControls, PresetRig, StageCapable
   disconnect(edgeId: string): void {
     this.edges.delete(edgeId)
     void this.bridge.disconnect({ edgeId })
+  }
+
+  // ── Hardware latency ping (issue #566) ─────────────────────────────────
+
+  async startRelayPing(outCode: number, inCode: number): Promise<boolean> {
+    const reply = await this.bridge.relayPingStart({ out: outCode, in: inCode })
+    return reply.ok
+  }
+
+  async pollRelayPing(): Promise<RelayPingStatus> {
+    const raw = await this.bridge.relayPingPoll()
+    if (!raw.ok) return { state: 'failed', correlation: 0 }
+    const state = relayPingStateName(raw.state)
+    return state === 'measured'
+      ? {
+          state,
+          latencySamples: raw.latencySamples,
+          latencyMs: raw.latencyMs,
+          correlation: raw.correlation,
+        }
+      : { state, correlation: raw.correlation }
   }
 
   // ── Master bus ───────────────────────────────────────────────────────────

@@ -1,5 +1,6 @@
 import { COMPILED_BLOCK_KINDS } from '../effects/generatedBlockConfig'
 import type { BlockKind } from './blocks/Block'
+import { relayPingStateName, type RelayPingStatus } from './relayPing'
 
 /**
  * Thin TS wrapper around the single rig `AudioWorkletProcessor`
@@ -82,6 +83,8 @@ export interface RigBlockPort {
   setRelayLink(blockId: string, link: number): void
   /** A relay's audio-interface channel code (0 = none) - issue #566. */
   setRelayHardware(blockId: string, code: number): void
+  /** Mute a relay's output (issue #566). */
+  setRelayMuted(blockId: string, muted: boolean): void
   setTrim(blockId: string, input?: number, output?: number): void
   loadModel(blockId: string, json: string, slimSize?: number): Promise<RigModelInfo>
   unloadModel(blockId: string): Promise<void>
@@ -101,6 +104,8 @@ interface WorkletReply {
   /** Latest analyser-tap samples (mono), or absent while the tap is filling / off. */
   samples?: { in?: Float32Array; out: Float32Array }
   gateGains?: Record<string, number>
+  /** relayPingPoll's raw result (issue #566). */
+  ping?: { state: number; latencySamples: number; latencyMs: number; correlation: number }
   /** Core block-kind ids this WASM was built with - see assertCompiledKindsMatchConfig. */
   compiledKinds?: number[]
   /** stageCommit answered "a switch is already in flight" - the caller retries. */
@@ -385,6 +390,31 @@ export class RigWorkletNode {
     this.send({ type: 'setRelayHardware', block: blockId, code })
   }
 
+  setRelayMuted(blockId: string, muted: boolean): void {
+    this.send({ type: 'setRelayMuted', block: blockId, muted })
+  }
+
+  /** Start a hardware latency ping (issue #566); false when the core refuses. */
+  async startRelayPing(outCode: number, inCode: number): Promise<boolean> {
+    const reply = await this.request({ type: 'relayPingStart', out: outCode, in: inCode })
+    return reply.ok
+  }
+
+  async pollRelayPing(): Promise<RelayPingStatus> {
+    const reply = await this.request({ type: 'relayPingPoll' })
+    const raw = reply.ping
+    if (!raw) return { state: 'failed', correlation: 0 }
+    const state = relayPingStateName(raw.state)
+    return state === 'measured'
+      ? {
+          state,
+          latencySamples: raw.latencySamples,
+          latencyMs: raw.latencyMs,
+          correlation: raw.correlation,
+        }
+      : { state, correlation: raw.correlation }
+  }
+
   setTrim(blockId: string, input?: number, output?: number): void {
     this.send({ type: 'setTrim', block: blockId, input, output })
   }
@@ -520,6 +550,10 @@ export class RigWorkletNode {
 
   setRelayHardwareStaged(blockId: string, code: number): void {
     this.send({ type: 'setRelayHardware', block: blockId, code, stage: true })
+  }
+
+  setRelayMutedStaged(blockId: string, muted: boolean): void {
+    this.send({ type: 'setRelayMuted', block: blockId, muted, stage: true })
   }
 
   setTrimStaged(blockId: string, input?: number, output?: number): void {

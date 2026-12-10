@@ -83,6 +83,12 @@ export class RigBlock implements PresetBlock {
         if (typeof value === 'number') this.worklet.setRelayHardware(this.id, value)
         continue
       }
+      if (key === 'relayMuted') {
+        this.worklet.setRelayMuted(this.id, value === true || value === 1)
+        continue
+      }
+      // UI-only: the last measured round trip, shown on the block.
+      if (key === 'relayLatencyMs') continue
       if (key === 'reverbAlgorithm' && typeof value === 'string') {
         this.worklet.setReverbAlgorithm(this.id, value)
         continue

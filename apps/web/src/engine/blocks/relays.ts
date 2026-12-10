@@ -23,6 +23,13 @@ export const RELAY_INDEX_KEY = 'relayIndex'
  * (all 1-based). A Send plays out of it; a Return reads it instead of a bus.
  */
 export const RELAY_HARDWARE_KEY = 'relayHardware'
+/**
+ * 1 while a relay's output is muted. A Return put on an interface input
+ * starts muted until the user has checked the outboard loop (issue #566).
+ */
+export const RELAY_MUTED_KEY = 'relayMuted'
+/** UI-only: a hardware Return's last measured round trip, in ms. */
+export const RELAY_LATENCY_KEY = 'relayLatencyMs'
 export const RELAY_HW_PAIR_BASE = 100
 export const RELAY_HW_MAX_CHANNELS = 16
 
@@ -84,6 +91,12 @@ export function relayHardwareLabel(code: number, kind: BlockKind): string {
 export function channelsUsedBy(mode: string): Set<number> {
   const route = parseChannelSelection(mode)
   return route.kind === 'mono' ? new Set([route.ch]) : new Set([route.chL, route.chR])
+}
+
+/** Whether a relay's output is muted (issue #566). */
+export function relayMutedOf(block: RelayBlock): boolean {
+  const muted = block.params[RELAY_MUTED_KEY]
+  return isRelayKind(block.kind) && (muted === 1 || muted === true)
 }
 
 /** Whether any relay on the grid reads (`'in'`) or drives (`'out'`) the interface. */

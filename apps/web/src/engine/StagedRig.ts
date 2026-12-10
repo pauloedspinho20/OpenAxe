@@ -49,6 +49,10 @@ class StagedWorkletPort implements RigBlockPort {
     this.worklet.setRelayHardwareStaged(blockId, code)
   }
 
+  setRelayMuted(blockId: string, muted: boolean): void {
+    this.worklet.setRelayMutedStaged(blockId, muted)
+  }
+
   setTrim(blockId: string, input?: number, output?: number): void {
     this.worklet.setTrimStaged(blockId, input, output)
   }

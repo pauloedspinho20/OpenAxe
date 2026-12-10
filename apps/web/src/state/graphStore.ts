@@ -4,7 +4,9 @@ import type { BlockKind, EffectParams } from '../engine/blocks/Block'
 import { SEND_RETURN_KINDS } from '../engine/blocks/blockRegistry'
 import {
   RELAY_HARDWARE_KEY,
+  RELAY_LATENCY_KEY,
   RELAY_LINK_KEY,
+  RELAY_MUTED_KEY,
   decodeRelayHardware,
   initialRelayParams,
   isRelayKind,
@@ -68,6 +70,8 @@ export interface GraphState {
    * unlinked, a Return stops reading its bus.
    */
   setRelayHardware: (relayId: string, code: number) => void
+  /** Mute or unmute a relay's output (issue #566). */
+  setRelayMuted: (relayId: string, muted: boolean) => void
   connect: (from: Jack, to: Jack) => GraphConnectResult
   disconnect: (edgeId: string) => void
   disconnectConnections: (jack: Jack, side: 'in' | 'out') => void
@@ -319,7 +323,14 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
         const hw = b.id === returnId ? 0 : relayHardwareOf(b)
         if (b.params[RELAY_LINK_KEY] === wanted && relayHardwareOf(b) === hw) return b
         changed = true
-        return { ...b, params: { ...b.params, [RELAY_LINK_KEY]: wanted, [RELAY_HARDWARE_KEY]: hw } }
+        const params: EffectParams = {
+          ...b.params,
+          [RELAY_LINK_KEY]: wanted,
+          [RELAY_HARDWARE_KEY]: hw,
+        }
+        // A Return taken off the interface has no loop to guard any more.
+        if (hw === 0 && relayHardwareOf(b) !== 0) params[RELAY_MUTED_KEY] = 0
+        return { ...b, params }
       })
       return changed ? { blocks } : state
     })
@@ -334,6 +345,8 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
     get().setBlockParams(returnId, {
       [RELAY_LINK_KEY]: send ? relayLinkOf(send) : 0,
       [RELAY_HARDWARE_KEY]: 0,
+      // Reading a bus can't feed back through outboard gear.
+      ...(relayHardwareOf(ret) !== 0 ? { [RELAY_MUTED_KEY]: 0 } : {}),
     })
   },
 
@@ -346,8 +359,17 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
       const blocks = state.blocks.map((b) => {
         if (b.id === relayId) {
           const params: EffectParams = { ...b.params, [RELAY_HARDWARE_KEY]: code }
-          // A Return reads the interface or a bus, never both (the core agrees).
-          if (isReturnKind(b.kind) && code !== 0) params[RELAY_LINK_KEY] = 0
+          if (isReturnKind(b.kind)) {
+            // A Return reads the interface or a bus, never both (the core agrees).
+            if (code !== 0) params[RELAY_LINK_KEY] = 0
+            // A new interface input starts muted: an outboard loop can feed
+            // back, so the user checks the IN meter and unmutes. Its old
+            // round trip no longer applies.
+            if (code !== relayHardwareOf(b)) {
+              params[RELAY_MUTED_KEY] = code !== 0 ? 1 : 0
+              delete params[RELAY_LATENCY_KEY]
+            }
+          }
           return { ...b, params }
         }
         // A Send moving to the interface stops feeding its Returns.
@@ -363,6 +385,12 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
       })
       return { blocks }
     })
+  },
+
+  setRelayMuted: (relayId, muted) => {
+    const relay = get().blocks.find((b) => b.id === relayId)
+    if (!relay || !isRelayKind(relay.kind)) return
+    get().setBlockParams(relayId, { [RELAY_MUTED_KEY]: muted ? 1 : 0 })
   },
 
   connect: (from, to) => {

@@ -148,6 +148,12 @@ export class NativeBlock implements PresetBlock {
           void this.bridge.setRelayHardware({ blockId: this.id, code: value })
         continue
       }
+      if (key === 'relayMuted') {
+        void this.bridge.setRelayMuted({ blockId: this.id, muted: value === true || value === 1 })
+        continue
+      }
+      // UI-only: the last measured round trip, shown on the block.
+      if (key === 'relayLatencyMs') continue
       if (key === 'reverbAlgorithm' && typeof value === 'string') {
         void this.bridge.setReverbAlgorithm({ blockId: this.id, algorithm: value })
         continue

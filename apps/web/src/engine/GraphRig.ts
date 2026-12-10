@@ -12,6 +12,7 @@ import { RigBlock } from './RigBlock'
 import { StagedRig } from './StagedRig'
 import { NativeAnalyser, peakSineSource } from '../native/NativeAnalyser'
 import type { PresetRig, StageCapableRig, StagedPresetRig } from '../presets/types'
+import type { RelayPingStatus } from './relayPing'
 
 export { GRID_ROWS, GRID_COLS, IN_RAIL, OUT_RAIL, jack, type Jack } from './gridConfig'
 
@@ -391,6 +392,15 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig {
     }
     this.hardwareOutput = destination
     if (destination) this.worklet.node.connect(destination, 1)
+  }
+
+  /** Hardware latency ping (issue #566) - see engine/relayPing.ts. */
+  startRelayPing(outCode: number, inCode: number): Promise<boolean> {
+    return this.worklet.startRelayPing(outCode, inCode)
+  }
+
+  pollRelayPing(): Promise<RelayPingStatus> {
+    return this.worklet.pollRelayPing()
   }
 
   // ── Master bus (forwarded to the core through the worklet) ──────────────

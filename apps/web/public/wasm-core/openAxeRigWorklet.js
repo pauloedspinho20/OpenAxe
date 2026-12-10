@@ -442,6 +442,59 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
           if (reply) reply.ok = ok
           break
         }
+        case 'setRelayMuted': {
+          // Mute a relay's output (issue #566); its IN meter keeps reading.
+          const ctx = this.graphContext(message, reply)
+          if (!ctx) break
+          const coreBlock = this.toCoreBlock(message.block, ctx.blocks)
+          let ok = false
+          if (
+            coreBlock !== null &&
+            coreBlock >= 0 &&
+            typeof module._openaxe_set_relay_muted === 'function'
+          ) {
+            ok = module._openaxe_set_relay_muted(ctx.graph, coreBlock, message.muted ? 1 : 0) === 1
+          }
+          if (reply) reply.ok = ok
+          break
+        }
+        case 'relayPingStart': {
+          // Hardware latency ping (issue #566): probe out of `out`, record `in`.
+          const ok =
+            typeof module._openaxe_relay_ping_start === 'function' &&
+            module._openaxe_relay_ping_start(this.graph, message.out | 0, message.in | 0) === 1
+          if (reply) reply.ok = ok
+          break
+        }
+        case 'relayPingPoll': {
+          if (typeof module._openaxe_relay_ping_poll !== 'function') {
+            if (reply) reply.ping = { state: 3, latencySamples: 0, latencyMs: 0, correlation: 0 }
+            break
+          }
+          // The first poll after the recording runs the analysis (a few ms of
+          // FFT work on this thread, while the ping keeps the interface quiet).
+          const scratch = module._malloc(16)
+          try {
+            const state = module._openaxe_relay_ping_poll(
+              this.graph,
+              scratch,
+              scratch + 8,
+              scratch + 4,
+            )
+            if (reply) {
+              reply.ping = {
+                state,
+                latencySamples: module.HEAP32[scratch >> 2],
+                latencyMs: module.HEAPF64[(scratch + 8) >> 3],
+                correlation: module.HEAPF32[(scratch + 4) >> 2],
+              }
+            }
+          } finally {
+            module._free(scratch)
+          }
+          if (reply) reply.ok = true
+          break
+        }
         case 'setBypass': {
           const ctx = this.graphContext(message, reply)
           if (!ctx) break

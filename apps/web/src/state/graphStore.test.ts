@@ -144,6 +144,25 @@ describe('graphStore', () => {
     expect(relay(r).relayHardware).toBe(0)
   })
 
+  it('a Return put on an interface input starts muted; a bus unmutes it (#566)', () => {
+    const s = addBlock('send', 0, 1)
+    const r = addBlock('return', 0, 4)
+    const store = () => useGraphStore.getState()
+    store().setRelayHardware(r, 2)
+    expect(relay(r).relayMuted).toBe(1)
+    store().setRelayMuted(r, false)
+    store().setBlockParams(r, { relayLatencyMs: 4.2 })
+    store().setRelayHardware(r, 2) // same input: stays unmuted, keeps its round trip
+    expect(relay(r)).toMatchObject({ relayMuted: 0, relayLatencyMs: 4.2 })
+    store().setRelayHardware(r, 3) // another input: muted again, old round trip dropped
+    expect(relay(r).relayMuted).toBe(1)
+    expect(relay(r).relayLatencyMs).toBeUndefined()
+    store().setReturnSource(r, s)
+    expect(relay(r)).toMatchObject({ relayLink: 1, relayHardware: 0, relayMuted: 0 })
+    store().setRelayHardware(s, 3) // a Send on the interface is never muted
+    expect(relay(s).relayMuted).toBeUndefined()
+  })
+
   it('migrates legacy send-1..return-2 kinds on loadGraph', () => {
     loadGraph(
       [
