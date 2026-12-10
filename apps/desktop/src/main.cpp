@@ -342,6 +342,10 @@ int main(int argc, char** argv) {
     Bind(w, bridge, "openAxe.setRelayLink", &openaxe_desktop::StudioBridge::HandleSetRelayLink);
     Bind(w, bridge, "openAxe.setRelayHardware",
          &openaxe_desktop::StudioBridge::HandleSetRelayHardware);
+    Bind(w, bridge, "openAxe.setRelayMuted", &openaxe_desktop::StudioBridge::HandleSetRelayMuted);
+    Bind(w, bridge, "openAxe.relayPingStart",
+         &openaxe_desktop::StudioBridge::HandleRelayPingStart);
+    Bind(w, bridge, "openAxe.relayPingPoll", &openaxe_desktop::StudioBridge::HandleRelayPingPoll);
     Bind(w, bridge, "openAxe.meters", &openaxe_desktop::StudioBridge::HandleMeters);
     Bind(w, bridge, "openAxe.cpuLoad", &openaxe_desktop::StudioBridge::HandleCpuLoad);
     Bind(w, bridge, "openAxe.getTap", &openaxe_desktop::StudioBridge::HandleGetTap);

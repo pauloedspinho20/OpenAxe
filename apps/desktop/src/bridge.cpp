@@ -1071,6 +1071,70 @@ std::string StudioBridge::HandleSetRelayHardware(const std::string& req) {
   }
 }
 
+// Mute a relay's output (issue #566). The flag is atomic in the core, but it
+// goes through MutateOn like the other relay calls so a staged target works.
+std::string StudioBridge::HandleSetRelayMuted(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json& o = args.empty() ? json::object() : args[0];
+    const std::string js_id = o.value("blockId", "");
+    const bool muted = o.value("muted", false);
+    const bool stage = o.value("stage", false);
+    bool ok = false;
+    Call([&] {
+      MutationTarget target;
+      if (!ResolveTarget(stage, &target).empty()) return;
+      const auto it = target.blocks->find(js_id);
+      if (it == target.blocks->end()) return;
+      MutateOn(target,
+               [&] {
+                 ok = openaxe_set_relay_muted(target.graph, it->second.core_id, muted ? 1 : 0) == 1;
+               },
+               /*reset_after=*/false);
+    });
+    if (!ok) return JsonError("setRelayMuted: refused");
+    return (json{{"ok", true}}).dump();
+  } catch (const std::exception& e) {
+    return JsonError(std::string("setRelayMuted: ") + e.what());
+  }
+}
+
+// Hardware latency ping (issue #566). Start allocates the probe and the
+// recording, so it runs with the audio callback paused (MutateOn).
+std::string StudioBridge::HandleRelayPingStart(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json& o = args.empty() ? json::object() : args[0];
+    const int32_t out_code = o.value("out", 0);
+    const int32_t in_code = o.value("in", 0);
+    bool ok = false;
+    Call([&] {
+      MutationTarget target;
+      if (!ResolveTarget(/*stage=*/false, &target).empty()) return;
+      MutateOn(target, [&] { ok = openaxe_relay_ping_start(target.graph, out_code, in_code) == 1; },
+               /*reset_after=*/false);
+    });
+    if (!ok) return JsonError("relayPingStart: refused");
+    return (json{{"ok", true}}).dump();
+  } catch (const std::exception& e) {
+    return JsonError(std::string("relayPingStart: ") + e.what());
+  }
+}
+
+std::string StudioBridge::HandleRelayPingPoll(const std::string&) {
+  int32_t state = OPENAXE_RELAY_PING_FAILED;
+  int32_t samples = 0;
+  double ms = 0.0;
+  float correlation = 0.0f;
+  Call([&] { state = openaxe_relay_ping_poll(graph_, &samples, &ms, &correlation); });
+  return (json{{"ok", true},
+               {"state", state},
+               {"latencySamples", samples},
+               {"latencyMs", ms},
+               {"correlation", correlation}})
+      .dump();
+}
+
 std::string StudioBridge::HandleSetBypass(const std::string& req) {
   try {
     const json args = ParseArgs(req);
