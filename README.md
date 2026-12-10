@@ -59,6 +59,14 @@ They share the engine, so the rig keeps running whichever one is open.
 | **LEARN**   | Media Center: backing tracks, tabs and practice tools, played through the rig   | web, desktop    |
 | **VISUALS** | Audio-reactive WebGPU scenes driven by your playing, with presets and recording | every front end |
 
+### CAPTURE (`.nam` training)
+
+Records your amp, pedal or outboard gear (or takes a dry/wet WAV pair) and
+trains a Neural Amp Modeler model locally, on WebGPU or the CPU, in four
+steps: audio pair, alignment, training, audition and save. How it works,
+how to record well, and troubleshooting:
+[docs/capture-training.md](./docs/capture-training.md).
+
 ### LEARN (Media Center)
 
 Code: `apps/web/src/media/` (library, transport, waveform) and
