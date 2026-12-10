@@ -98,15 +98,16 @@ export function SettingsDialog({
         />
       }
     >
-      <ButtonGroup
-        mode="tablist"
-        label="Settings sections"
-        stretch
-        className={styles.tabs}
-        value={tab}
-        onChange={setTab}
-        items={TAB_ITEMS}
-      />
+      <div className={styles.tabs} data-tour="settings-tabs">
+        <ButtonGroup
+          mode="tablist"
+          label="Settings sections"
+          stretch
+          value={tab}
+          onChange={setTab}
+          items={TAB_ITEMS}
+        />
+      </div>
       {/* Every panel stays mounted and the inactive ones are hidden, so a
           half-finished confirmation or an import preview survives a look at
           another tab. */}

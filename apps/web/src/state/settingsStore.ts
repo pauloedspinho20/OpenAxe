@@ -44,7 +44,8 @@ export interface SettingsState {
   soundFonts: StoredSoundFont[]
   coreSynthReverb: number
   coreSynthChorus: number
-  openSettings: () => void
+  /** Opens Settings, on `tab` if given (otherwise on the last tab shown). */
+  openSettings: (tab?: SettingsTab) => void
   closeSettings: () => void
   setSettingsTab: (tab: SettingsTab) => void
   setWarnUnsavedPreset: (warn: boolean) => void
@@ -71,7 +72,8 @@ export const useSettingsStore = create<SettingsState>()(
       soundFonts: [],
       coreSynthReverb: 0.22,
       coreSynthChorus: 0.1,
-      openSettings: () => set({ open: true }),
+      openSettings: (tab) =>
+        set(isSettingsTab(tab) ? { open: true, settingsTab: tab } : { open: true }),
       closeSettings: () => set({ open: false }),
       setSettingsTab: (settingsTab) => set({ settingsTab }),
       setWarnUnsavedPreset: (warnUnsavedPreset) => set({ warnUnsavedPreset }),

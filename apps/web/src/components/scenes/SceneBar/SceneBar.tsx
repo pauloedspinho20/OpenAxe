@@ -10,8 +10,8 @@ import { useSceneManager } from '../../../state/sceneManager'
 import { usePresetManager } from '../../../state/presetManager'
 import { useSettingsStore } from '../../../state/settingsStore'
 import { capturePreset } from '../../../presets/capture'
+import { hasUnsavedChanges } from '../../../presets/unsavedChanges'
 import { getPreset, listPresets, savePreset } from '../../../presets/presetStore'
-import type { Preset } from '../../../presets/types'
 import { BottomSheet, Dialog, HardwareButton, Toggle, toast } from '@openaxe/ui'
 import { useIsMobile } from '../../../hooks/useViewport'
 import styles from './SceneBar.module.css'
@@ -19,16 +19,6 @@ import styles from './SceneBar.module.css'
 export interface SceneBarProps {
   rig: GraphRig | null
   context: AudioContext | null
-}
-
-/** Content-only comparison - ignores id/name/tags/favorite/timestamps, which aren't "unsaved changes." */
-function presetContentEquals(a: Preset, b: Preset): boolean {
-  return (
-    JSON.stringify(a.blocks) === JSON.stringify(b.blocks) &&
-    JSON.stringify(a.edges) === JSON.stringify(b.edges) &&
-    a.masterLevel === b.masterLevel &&
-    a.masterMuted === b.masterMuted
-  )
 }
 
 /**
@@ -94,14 +84,7 @@ export function SceneBar({ rig }: SceneBarProps) {
   }, [presetManagerOpen])
 
   // Recomputed in the selector so SceneBar only re-renders when dirty state flips.
-  const isDirty = useGraphStore((s) => {
-    // Mid-switch the graph still holds the previous preset; not user edits.
-    if (!rig || switching) return false
-    // Empty slot: anything on the grid is unsaved work worth naming.
-    if (!saved) return s.blocks.length > 0
-    const current = capturePreset(saved.id, saved.name, rig, useGraphStore, {})
-    return !presetContentEquals(saved, current)
-  })
+  const isDirty = useGraphStore((s) => hasUnsavedChanges(rig, saved, switching, s.blocks.length))
 
   const handleSaveNew = async (): Promise<boolean> => {
     if (!rig) return false

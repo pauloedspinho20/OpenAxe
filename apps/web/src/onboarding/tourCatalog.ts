@@ -629,13 +629,23 @@ function buildVisualsSteps(ctx: TourRuntimeContext): TourStepSpec[] {
 
 /** Settings sections live on tabs: open the dialog on the tab a step points at. */
 function showSettingsTab(h: TourHelpers, tab: SettingsTab): Promise<void> {
-  // Switch first, so a dialog the tour opens mounts with the right tab showing.
+  // Switch first, so a dialog the tour opens mounts with the right tab showing
+  // (ensureDialog only opens Settings when it is closed).
   useSettingsStore.getState().setSettingsTab(tab)
   return h.ensureDialog('settings')
 }
 
 function buildSettingsSteps(): TourStepSpec[] {
   return [
+    {
+      element: T('settings-tabs'),
+      title: 'Settings Tabs',
+      description:
+        'Settings are grouped into tabs: Audio, Sound, General, Tone3000, and Storage. Settings reopens on the last tab you used.',
+      side: 'bottom',
+      waitForSelector: T('settings-tabs'),
+      beforeEnter: (h) => showSettingsTab(h, 'audio'),
+    },
     {
       element: T('settings-audio'),
       title: 'Audio I/O & Latency',

@@ -155,11 +155,51 @@ test('launches in-dialog Settings tour and closes only the tour on Escape', asyn
   await settingsDialog.getByRole('button', { name: 'Tour this dialog' }).click()
   const popover = page.locator('.driver-popover.openaxe-driver-popover')
   await expect(popover).toBeVisible()
-  await expect(popover.locator('.driver-popover-title')).toContainText('Audio I/O')
+  await expect(popover.locator('.driver-popover-title')).toContainText('Settings Tabs')
 
   // Escape closes ONLY the Driver.js tour; Settings remains open.
   await page.keyboard.press('Escape')
   await expect(popover).not.toBeVisible()
+  await expect(settingsDialog).toBeVisible()
+})
+
+test('walks the whole Settings tour, opening the tab each step points at', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, 'Desktop dialog tour check')
+  await resetBrowserState(page, { dismissOnboarding: true })
+  await powerOn(page)
+
+  await page.getByRole('button', { name: 'Settings' }).click()
+  const settingsDialog = page.getByRole('dialog', { name: 'Settings' })
+  // Start away from Audio, so the first steps have to switch tabs.
+  await settingsDialog.getByRole('tab', { name: 'Storage' }).click()
+  await settingsDialog.getByRole('button', { name: 'Tour this dialog' }).click()
+
+  const popover = page.locator('.driver-popover.openaxe-driver-popover')
+  const steps: Array<{ title: string; tab: string; target: string }> = [
+    { title: 'Settings Tabs', tab: 'Audio', target: 'settings-tabs' },
+    { title: 'Audio I/O', tab: 'Audio', target: 'settings-audio' },
+    { title: 'NAM Model Quality', tab: 'Sound', target: 'settings-quality' },
+    { title: 'Unsaved-Change Warning', tab: 'General', target: 'settings-general' },
+    { title: 'Backup, Restore & Cache', tab: 'Storage', target: 'settings-backup' },
+  ]
+  for (const [i, step] of steps.entries()) {
+    await expect(popover.locator('.driver-popover-title')).toContainText(step.title)
+    await expect(settingsDialog.getByRole('tab', { name: step.tab })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    // The highlighted section is on screen, not on a hidden tab.
+    await expect(page.locator(`[data-tour="${step.target}"]`)).toBeVisible()
+    const next = popover.locator('.driver-popover-next-btn')
+    await expect(next).toHaveText(i === steps.length - 1 ? 'Done' : 'Next')
+    await next.click()
+  }
+
+  await expect(popover).not.toBeVisible()
+  // The user opened Settings themselves, so the tour leaves it open.
   await expect(settingsDialog).toBeVisible()
 })
 

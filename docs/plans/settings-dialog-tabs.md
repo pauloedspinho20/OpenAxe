@@ -1,7 +1,10 @@
 # Plan: Tabbed Settings dialog, missing settings, and the unsaved-preset warning
 
-Status: §3 (tabs) and §4.1 (unsaved-preset warning) are implemented; §4.2–§4.6
-and the open questions in §6 are still proposals. File references in §1 were
+Status: §3 (tabs, including `openSettings(tab)`, the tab-strip tour step and
+the full-tour Playwright test) and §4.1 (unsaved-preset warning) are
+implemented, along with Q1 and Q2 below. Q3 and Q4 were settled by what
+shipped (a toggle; the tab strip at the top of the body). §4.2–§4.6 and Q5 are
+still proposals. File references in §1 were
 read on branch `feat/422-builtin-mic-feedback-guard`, before the change.
 
 The Storage tab is labelled **Storage**, not "Storage & Backup": with five tabs,
@@ -170,7 +173,7 @@ The user chooses whether switching presets with unsaved edits asks first.
   default, persistence, old stored state. `dataBundle.test.ts` — round trip
   and a bundle without the field.
 
-Related gaps (decide separately, see §6 Q1–Q2):
+Related gaps (§6 Q1–Q2; both now implemented):
 
 - Preset Manager **Load** replaces a dirty rig without asking. It should go
   through the same guard and honour the same setting.
@@ -234,9 +237,12 @@ for PR C the Playwright tour spec plus a manual pass at 375 px.
 ## 6. Open questions
 
 - **Q1.** Should Preset Manager → Load use the unsaved-changes guard (and the
-  new setting)? Recommended: yes.
+  new setting)? **Done:** it asks with the same "Don't ask again" option;
+  the check lives in `apps/web/src/presets/unsavedChanges.ts`, shared with the
+  preset bar.
 - **Q2.** Add a `beforeunload` warning when the setting is on and the rig is
-  dirty? Recommended: yes on web; desktop later.
+  dirty? **Done on web** (`useUnsavedChangesUnloadGuard`); the desktop shell
+  and the plugin still need their own close hook.
 - **Q3.** Should the setting be a three-way choice — Ask / Discard / Save
   automatically — instead of a toggle? Recommended: ship the toggle now;
   auto-save needs a decision about empty slots (which need a name), so it is a

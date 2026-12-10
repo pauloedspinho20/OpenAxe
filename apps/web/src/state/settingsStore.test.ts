@@ -151,4 +151,25 @@ describe('settingsStore', () => {
     expect(useSettingsStore.getState().warnUnsavedPreset).toBe(true)
     expect(useSettingsStore.getState().namQuality).toBe(0.5)
   })
+
+  it('opens Settings on a requested tab, or on the last one shown', () => {
+    useSettingsStore.getState().setSettingsTab('sound')
+    useSettingsStore.getState().openSettings()
+    expect(useSettingsStore.getState().settingsTab).toBe('sound')
+
+    useSettingsStore.getState().closeSettings()
+    useSettingsStore.getState().openSettings('tone3000')
+    expect(useSettingsStore.getState().open).toBe(true)
+    expect(useSettingsStore.getState().settingsTab).toBe('tone3000')
+  })
+
+  it('ignores anything that is not a tab, such as a click event passed straight through', () => {
+    useSettingsStore.getState().setSettingsTab('general')
+    const fakeEvent = { type: 'click' } as unknown as Parameters<
+      ReturnType<typeof useSettingsStore.getState>['openSettings']
+    >[0]
+    useSettingsStore.getState().openSettings(fakeEvent)
+    expect(useSettingsStore.getState().open).toBe(true)
+    expect(useSettingsStore.getState().settingsTab).toBe('general')
+  })
 })
