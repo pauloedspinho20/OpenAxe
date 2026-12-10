@@ -196,8 +196,7 @@ static void TestBlockKindNames() {
       OPENAXE_BLOCK_DELAY, OPENAXE_BLOCK_REVERB,
       OPENAXE_BLOCK_AMP, OPENAXE_BLOCK_AMP_CAB, OPENAXE_BLOCK_PEDAL,
       OPENAXE_BLOCK_OUTBOARD, OPENAXE_BLOCK_SPACE, OPENAXE_BLOCK_CAB,
-      OPENAXE_BLOCK_MIXER, OPENAXE_BLOCK_SEND_1,
-      OPENAXE_BLOCK_RETURN_1, OPENAXE_BLOCK_SEND_2, OPENAXE_BLOCK_RETURN_2,
+      OPENAXE_BLOCK_MIXER, OPENAXE_BLOCK_SEND, OPENAXE_BLOCK_RETURN,
   };
   for (OpenAxeBlockKind k : kinds) {
     const char* name = openaxe_block_kind_name(k);
@@ -212,7 +211,8 @@ static void TestBlockKindNames() {
   OpenAxeBlockKind k;
   CHECK(openaxe_block_kind_from_name("noise-gate", &k) == 0 && k == OPENAXE_BLOCK_NOISE_GATE);
   CHECK(openaxe_block_kind_from_name("pitch-shifter", &k) == 0 && k == OPENAXE_BLOCK_PITCH_SHIFTER);
-  CHECK(openaxe_block_kind_from_name("send-1", &k) == 0 && k == OPENAXE_BLOCK_SEND_1);
+  CHECK(openaxe_block_kind_from_name("send", &k) == 0 && k == OPENAXE_BLOCK_SEND);
+  CHECK(openaxe_block_kind_from_name("return", &k) == 0 && k == OPENAXE_BLOCK_RETURN);
   CHECK(openaxe_block_kind_from_name("amp-cab", &k) == 0 && k == OPENAXE_BLOCK_AMP_CAB);
 
   // Unknown input must fail cleanly and leave the out param untouched.

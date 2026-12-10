@@ -125,23 +125,13 @@
       "compiled": true,
       "inPalette": true
     },
-    "send-1": {
-      "enumName": "kSend1",
+    "send": {
+      "enumName": "kSend",
       "compiled": true,
       "inPalette": true
     },
-    "return-1": {
-      "enumName": "kReturn1",
-      "compiled": true,
-      "inPalette": true
-    },
-    "send-2": {
-      "enumName": "kSend2",
-      "compiled": true,
-      "inPalette": true
-    },
-    "return-2": {
-      "enumName": "kReturn2",
+    "return": {
+      "enumName": "kReturn",
       "compiled": true,
       "inPalette": true
     }

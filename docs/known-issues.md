@@ -321,6 +321,22 @@ remove_shared_mem`, then `Trace/breakpoint trap`) as soon as GTK draws.
   first; a saved non-stereo mode is applied by the routing effect after
   `ready`. Pull-request CI runs Chromium only, so this shows only on push runs.
 
+### Hardware Send/Return needs a browser that exposes the interface's channels
+
+- **Symptom:** On the web, a Send/Return's select lists no `Interface in/out`
+  entries even though the audio interface has more than two channels.
+- **Cause:** The select lists the channels the browser reports. Safari and
+  other WebKit browsers report stereo by design (the `maxChannelCount` read
+  above is skipped), Firefox's `getUserMedia` commonly delivers at most two
+  input channels, and Chromium only delivers more inputs when the device
+  driver exposes them to the OS.
+- **Workaround:** Use Chromium, or the desktop app, which opens the device
+  itself with up to 16 channels per direction. A hardware relay also puts the
+  destination into `explicit` / `discrete` at its full channel count while one
+  is placed (`applyHardwareOutputRouting` in `useAudioEngine.ts`); a plain rig
+  never touches it, so the WebKitGTK hang above can't come from this path.
+  The plugin has no hardware entries at all: the host owns the interface.
+
 ## TONE3000 catalog
 
 ### Curated picks can only hold IDs and usernames (no cached catalog)

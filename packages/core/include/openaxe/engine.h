@@ -142,6 +142,48 @@ struct ConnectOutcome {
 // One block's placeable state, copied out for callers that enumerate the rig
 // (state serialization today; anything else tomorrow) without touching the
 // engine's internals. id is the engine's own int id.
+// The audio interface's raw channels, for hardware Send/Return relays (issue
+// #566). Deinterleaved, num_frames samples each; null entries are skipped.
+struct HardwareIo {
+  const float* const* in = nullptr;
+  int in_channels = 0;
+  float* const* out = nullptr;
+  int out_channels = 0;
+};
+
+// Outcome of a hardware latency ping (issue #566).
+struct RelayPingResult {
+  enum class State { kIdle = 0, kRunning = 1, kMeasured = 2, kFailed = 3 };
+  State state = State::kIdle;
+  int latency_samples = 0;
+  double latency_ms = 0.0;
+  // Peak normalised cross-correlation in [0, 1]; below kMinCorrelation the
+  // ping fails (nothing came back, or only noise).
+  float correlation = 0.0f;
+};
+
+// Relay hardware codes (issue #566), shared with the ABI
+// (OPENAXE_RELAY_HW_*): 0 = none, 1..kMaxHardwareChannels = one mono channel
+// (1-based), kRelayHwPairBase + N = the stereo pair N, N+1 (1-based).
+inline constexpr int kMaxHardwareChannels = 16;
+inline constexpr int kRelayHwPairBase = 100;
+
+// Decode a relay hardware code into 0-based channels. False for 0 (none)
+// and for anything out of range; `right == left` for a mono channel.
+constexpr bool DecodeRelayHardware(int code, int& left, int& right) {
+  if (code >= 1 && code <= kMaxHardwareChannels) {
+    left = right = code - 1;
+    return true;
+  }
+  const int first = code - kRelayHwPairBase;
+  if (first >= 1 && first < kMaxHardwareChannels) {
+    left = first - 1;
+    right = first;
+    return true;
+  }
+  return false;
+}
+
 struct BlockSnapshot {
   BlockId id;
   graph::BlockKind kind;
@@ -266,8 +308,14 @@ class AudioEngine {
   // graph's internal (always-stereo) representation - mono input duplicates
   // to both internal channels, mono output averages the internal stereo
   // down. num_frames must be <= the max_block_size passed to Reset().
+  //
+  // `hardware` (issue #566) carries the audio interface's raw channels for
+  // hardware Send/Return relays: a Return set to a hardware input reads
+  // hardware.in, a Send set to a hardware output writes hardware.out. Every
+  // hardware.out channel is overwritten (zeroed, then the Sends summed in);
+  // the caller mixes it into the device output. Empty = no hardware I/O.
   void Process(const float* const* input, int input_channels, float* const* output,
-               int output_channels, int num_frames);
+               int output_channels, int num_frames, const HardwareIo& hardware = {});
 
   // ── Params (generic, Tier 1 / lock-free) ─────────────────────────────
   // All four are safe to call from any thread, concurrently with Process().
@@ -336,6 +384,51 @@ class AudioEngine {
   // swap on another (issue #211). It ends in the same atomic SetParam a raw
   // index write would.
   void SetReverbControl(BlockId id, ReverbControl control, float value);
+
+  // Send/Return relay links (issue #566). A Send's link is its bus number
+  // (>= 1, unique among Sends - AddBlock assigns max+1); a Return's is the bus
+  // it reads, 0 = unlinked. Several Returns may read one Send. A Send taking a
+  // bus another Send owns swaps buses with it. Returns false for an unknown
+  // id, a non-relay kind, a Send bus <= 0 or a negative Return link. Tier 2: it rebuilds the routing
+  // tables, so it must not run concurrently with Process().
+  bool SetRelayLink(BlockId id, int link);
+  // Hardware I/O of a relay (issue #566): a Send's interface output, or the
+  // interface input a Return reads, as a RelayHardware code (0 = none). A
+  // Return reads either a bus or the hardware, never both: setting one
+  // clears the other. False for an unknown id, a non-relay kind or an
+  // invalid code. Tier 2 like SetRelayLink.
+  bool SetRelayHardware(BlockId id, int code);
+  int GetRelayHardware(BlockId id) const;
+  // Mute a relay's output (issue #566): a muted Return outputs silence while
+  // its IN meter still shows what arrives, so an outboard loop can be checked
+  // before it reaches the rig. Muted Sends feed nothing. False for an unknown
+  // id or a non-relay kind. Lock-free (an atomic flag).
+  bool SetRelayMuted(BlockId id, bool muted);
+  bool GetRelayMuted(BlockId id) const;
+  // Delay compensation (issue #566): a Return on an interface input reports
+  // `ms` (its measured round trip, clamped to 0..kMaxRelayCompensationMs) as
+  // its latency, and every other path meeting it downstream - a Mixer's other
+  // inputs - is delayed by the difference, so dry and outboard line up.
+  // 0 = off. Only a hardware Return has latency; the value is kept but
+  // ignored otherwise. Tier 2 (rebuilds the edge delay lines).
+  bool SetRelayCompensation(BlockId id, float ms);
+  float GetRelayCompensation(BlockId id) const;
+  // Latency of a block's output, in samples, as compensation sees it.
+  int BlockLatencySamples(BlockId id) const;
+  static constexpr float kMaxRelayCompensationMs = 500.0f;
+
+  // ── Hardware latency ping (issue #566) ────────────────────────────────
+  // Round-trip measurement through outboard gear: a short probe tone plays
+  // out of interface output `out_code` (a RelayHardware code) while
+  // interface input `in_code` is recorded; PollRelayPing cross-correlates
+  // the two. While it runs every hardware Send is silenced and every
+  // hardware Return reads silence, so the probe never reaches the rig.
+  // Tier 2 (allocates). False for an invalid code or before Reset().
+  bool StartRelayPing(int out_code, int in_code);
+  // Not real-time safe (runs the analysis once the recording is complete).
+  RelayPingResult PollRelayPing();
+  // 0 for an unknown id, an unlinked Return, or a non-relay kind.
+  int GetRelayLink(BlockId id) const;
 
   // Only meaningful for kDelay blocks; no-op otherwise. Tier 2: it rewrites
   // param_count and re-seeds the smoothing policy / ramp state (issue #211),
@@ -576,7 +669,25 @@ class AudioEngine {
     BlockId to;
     int to_port;
     bool implicit = false;
+    // Delay compensation (issue #566): samples this edge is held back so it
+    // meets the destination's slowest input in time, and its line in
+    // edge_lines_ (-1 = undelayed). Set by RecomputeRouting.
+    int delay = 0;
+    int line = -1;
   };
+
+  // A per-edge delay line for latency compensation: write-then-read ring of
+  // delay + 1 samples per channel.
+  struct EdgeDelayLine {
+    std::vector<float> l;
+    std::vector<float> r;
+    size_t pos = 0;
+  };
+  // Give every incoming edge the delay that aligns it with its block's
+  // slowest input (latency = hardware Return compensation, accumulated along
+  // the topological order). Part of RecomputeRouting.
+  void ComputeLatencyCompensation();
+  std::vector<EdgeDelayLine> edge_lines_;
 
   // Unguarded: only for Process()'s routing loop (the audio thread), which
   // relies on the suspend handshake around AddBlock/RemoveBlock (not this
@@ -695,6 +806,25 @@ class AudioEngine {
   std::vector<std::vector<RoutingEdge>> incoming_;
   std::vector<float> ext_in_l_;
   std::vector<float> ext_in_r_;
+
+  // Hardware latency ping (issue #566). Start allocates and arms (Tier 2);
+  // Process() plays/records while ping_state_ is kRunning and flips it to
+  // kRecorded when done; PollRelayPing() analyses on the control thread.
+  static constexpr int kPingIdle = 0;
+  static constexpr int kPingRunning = 1;
+  static constexpr int kPingRecorded = 2;
+  static constexpr int kPingAnalysed = 3;
+  // Process()'s share of a running ping: play the probe, record the input.
+  void RunRelayPing(const HardwareIo& hardware, int hw_in_channels, int hw_out_channels,
+                    int num_frames);
+  std::vector<float> ping_probe_;
+  std::vector<float> ping_recorded_;
+  int ping_out_l_ = 0;
+  int ping_out_r_ = 0;
+  int ping_in_ = 0;
+  int ping_pos_ = 0;
+  std::atomic<int> ping_state_{0};
+  RelayPingResult ping_result_;
 
   // The automation slot pool (issue #121), index == slot number. Slot 0 is
   // the master bus and stays permanently unbound - its entries resolve

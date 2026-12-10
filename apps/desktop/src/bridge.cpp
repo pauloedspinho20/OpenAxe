@@ -1015,6 +1015,154 @@ std::string StudioBridge::HandleSetDelayModel(const std::string& req) {
   }
 }
 
+// Send/Return relay link (issue #566): a Send's bus, or the bus a Return
+// reads (0 = unlinked). No last-applied memo like the reverb/delay selectors:
+// the core may change a block's link on its own (a bus swap, or a removed
+// Send unlinking its Returns), and NativeBlock already forwards only values
+// that changed, so the mutation runs only on a real edit.
+std::string StudioBridge::HandleSetRelayLink(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json& o = args.empty() ? json::object() : args[0];
+    const std::string js_id = o.value("blockId", "");
+    const int32_t link = o.value("link", 0);
+    const bool stage = o.value("stage", false);
+    bool ok = false;
+    Call([&] {
+      MutationTarget target;
+      if (!ResolveTarget(stage, &target).empty()) return;
+      const auto it = target.blocks->find(js_id);
+      if (it == target.blocks->end()) return;
+      MutateOn(target,
+               [&] { ok = openaxe_set_relay_link(target.graph, it->second.core_id, link) == 1; },
+               /*reset_after=*/false);
+    });
+    if (!ok) return JsonError("setRelayLink: refused");
+    return (json{{"ok", true}}).dump();
+  } catch (const std::exception& e) {
+    return JsonError(std::string("setRelayLink: ") + e.what());
+  }
+}
+
+// Hardware I/O of a Send/Return relay (issue #566): the code the core
+// takes (0 = none, 1..16 mono channel, OPENAXE_RELAY_HW_PAIR_BASE + N pair).
+// The audio flows through openaxe_process_io in AudioIO's callback.
+std::string StudioBridge::HandleSetRelayHardware(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json& o = args.empty() ? json::object() : args[0];
+    const std::string js_id = o.value("blockId", "");
+    const int32_t code = o.value("code", 0);
+    const bool stage = o.value("stage", false);
+    bool ok = false;
+    Call([&] {
+      MutationTarget target;
+      if (!ResolveTarget(stage, &target).empty()) return;
+      const auto it = target.blocks->find(js_id);
+      if (it == target.blocks->end()) return;
+      MutateOn(target,
+               [&] { ok = openaxe_set_relay_hardware(target.graph, it->second.core_id, code) == 1; },
+               /*reset_after=*/false);
+    });
+    if (!ok) return JsonError("setRelayHardware: refused");
+    return (json{{"ok", true}}).dump();
+  } catch (const std::exception& e) {
+    return JsonError(std::string("setRelayHardware: ") + e.what());
+  }
+}
+
+// Mute a relay's output (issue #566). The flag is atomic in the core, but it
+// goes through MutateOn like the other relay calls so a staged target works.
+std::string StudioBridge::HandleSetRelayMuted(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json& o = args.empty() ? json::object() : args[0];
+    const std::string js_id = o.value("blockId", "");
+    const bool muted = o.value("muted", false);
+    const bool stage = o.value("stage", false);
+    bool ok = false;
+    Call([&] {
+      MutationTarget target;
+      if (!ResolveTarget(stage, &target).empty()) return;
+      const auto it = target.blocks->find(js_id);
+      if (it == target.blocks->end()) return;
+      MutateOn(target,
+               [&] {
+                 ok = openaxe_set_relay_muted(target.graph, it->second.core_id, muted ? 1 : 0) == 1;
+               },
+               /*reset_after=*/false);
+    });
+    if (!ok) return JsonError("setRelayMuted: refused");
+    return (json{{"ok", true}}).dump();
+  } catch (const std::exception& e) {
+    return JsonError(std::string("setRelayMuted: ") + e.what());
+  }
+}
+
+// Delay compensation for a hardware Return (issue #566). Rebuilds the
+// routing's delay lines, so it runs with the audio callback paused.
+std::string StudioBridge::HandleSetRelayCompensation(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json& o = args.empty() ? json::object() : args[0];
+    const std::string js_id = o.value("blockId", "");
+    const float ms = o.value("ms", 0.0f);
+    const bool stage = o.value("stage", false);
+    bool ok = false;
+    Call([&] {
+      MutationTarget target;
+      if (!ResolveTarget(stage, &target).empty()) return;
+      const auto it = target.blocks->find(js_id);
+      if (it == target.blocks->end()) return;
+      MutateOn(target,
+               [&] {
+                 ok = openaxe_set_relay_compensation(target.graph, it->second.core_id, ms) == 1;
+               },
+               /*reset_after=*/false);
+    });
+    if (!ok) return JsonError("setRelayCompensation: refused");
+    return (json{{"ok", true}}).dump();
+  } catch (const std::exception& e) {
+    return JsonError(std::string("setRelayCompensation: ") + e.what());
+  }
+}
+
+// Hardware latency ping (issue #566). Start allocates the probe and the
+// recording, so it runs with the audio callback paused (MutateOn).
+std::string StudioBridge::HandleRelayPingStart(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json& o = args.empty() ? json::object() : args[0];
+    const int32_t out_code = o.value("out", 0);
+    const int32_t in_code = o.value("in", 0);
+    bool ok = false;
+    Call([&] {
+      MutationTarget target;
+      if (!ResolveTarget(/*stage=*/false, &target).empty()) return;
+      MutateOn(target, [&] { ok = openaxe_relay_ping_start(target.graph, out_code, in_code) == 1; },
+               /*reset_after=*/false);
+    });
+    if (!ok) return JsonError("relayPingStart: refused");
+    return (json{{"ok", true}}).dump();
+  } catch (const std::exception& e) {
+    return JsonError(std::string("relayPingStart: ") + e.what());
+  }
+}
+
+std::string StudioBridge::HandleRelayPingPoll(const std::string&) {
+  int32_t state = OPENAXE_RELAY_PING_FAILED;
+  int32_t samples = 0;
+  double ms = 0.0;
+  float correlation = 0.0f;
+  Call([&] { state = openaxe_relay_ping_poll(graph_, &samples, &ms, &correlation); });
+  return (json{{"ok", true},
+               {"state", state},
+               {"latencySamples", samples},
+               {"latencyMs", ms},
+               {"correlation", correlation}})
+      .dump();
+}
+
 std::string StudioBridge::HandleSetBypass(const std::string& req) {
   try {
     const json args = ParseArgs(req);

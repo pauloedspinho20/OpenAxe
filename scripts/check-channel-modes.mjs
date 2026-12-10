@@ -4,6 +4,8 @@
 // shell (apps/desktop/src/audio.{h,cpp}). The UI persists strings such as
 // 'l' | 'r' | 'stereo' | 'sum' | 'chN' | 'pairA-B' and the desktop bridge
 // re-parses them, so the grammar and the channel cap must agree.
+// Also: the Send/Return relay hardware codes (issue #566) - TS relays.ts vs
+// packages/core's engine.h and api.h - must use the same pair base and cap.
 //
 // Usage: node scripts/check-channel-modes.mjs   # exit 1 on drift
 import { readFileSync } from 'node:fs'
@@ -57,6 +59,36 @@ else {
     }
   }
   if (cppLegacy.length !== 6) errors.push('C++ CaptureSendMaskFromLegacy should map 6 codes')
+}
+
+// Relay hardware codes (issue #566): 1..N mono, PAIR_BASE + N pair N, N+1.
+const relays = readFileSync(join(ROOT, 'apps/web/src/engine/blocks/relays.ts'), 'utf8')
+const engineH = readFileSync(join(ROOT, 'packages/core/include/openaxe/engine.h'), 'utf8')
+const apiH = readFileSync(join(ROOT, 'packages/core/include/openaxe/api.h'), 'utf8')
+const hwCodes = {
+  'TS RELAY_HW_PAIR_BASE': relays.match(/RELAY_HW_PAIR_BASE\s*=\s*(\d+)/)?.[1],
+  'C++ kRelayHwPairBase': engineH.match(/kRelayHwPairBase\s*=\s*(\d+)/)?.[1],
+  'ABI OPENAXE_RELAY_HW_PAIR_BASE': apiH.match(/#define OPENAXE_RELAY_HW_PAIR_BASE\s+(\d+)/)?.[1],
+}
+const hwMax = {
+  'TS RELAY_HW_MAX_CHANNELS': relays.match(/RELAY_HW_MAX_CHANNELS\s*=\s*(\d+)/)?.[1],
+  'C++ kMaxHardwareChannels': engineH.match(/kMaxHardwareChannels\s*=\s*(\d+)/)?.[1],
+  'channel cap': String(tsMax),
+}
+for (const table of [hwCodes, hwMax]) {
+  const values = Object.entries(table)
+  if (values.some(([, v]) => !v)) {
+    errors.push(
+      `could not read ${values
+        .filter(([, v]) => !v)
+        .map(([k]) => k)
+        .join(', ')}`,
+    )
+  } else if (new Set(values.map(([, v]) => v)).size !== 1) {
+    errors.push(
+      `relay hardware constants differ: ${values.map(([k, v]) => `${k}=${v}`).join(', ')}`,
+    )
+  }
 }
 
 if (errors.length) {

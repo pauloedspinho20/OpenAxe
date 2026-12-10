@@ -17,10 +17,8 @@ export type BlockKind =
   | 'space'
   | 'mixer'
   | 'splitter'
-  | 'send-1'
-  | 'return-1'
-  | 'send-2'
-  | 'return-2'
+  | 'send'
+  | 'return'
   | 'noise-gate'
   | 'compressor'
   | 'eq'
@@ -101,34 +99,16 @@ const GLYPHS: Record<BlockKind, ReactNode> = {
       <Dot cx="16" cy="17" r={0.9} />
     </>
   ),
-  'send-1': (
+  send: (
     <>
       <path d="M3 12h13" />
       <path d="M16 7l5 5-5 5" />
-      <Dot cx="8" cy="17" />
     </>
   ),
-  'send-2': (
-    <>
-      <path d="M3 12h13" />
-      <path d="M16 7l5 5-5 5" />
-      <Dot cx="6.5" cy="17" />
-      <Dot cx="10.5" cy="17" />
-    </>
-  ),
-  'return-1': (
+  return: (
     <>
       <path d="M8 7l-5 5 5 5" />
       <path d="M3 12h18" />
-      <Dot cx="8" cy="17" />
-    </>
-  ),
-  'return-2': (
-    <>
-      <path d="M8 7l-5 5 5 5" />
-      <path d="M3 12h18" />
-      <Dot cx="6.5" cy="17" />
-      <Dot cx="10.5" cy="17" />
     </>
   ),
   'noise-gate': (
@@ -406,7 +386,7 @@ export function BlockIcon({ kind, ...rest }: { kind: BlockKind } & IconProps) {
     )
   }
 
-  if (['send-1', 'send-2'].includes(kind)) {
+  if (kind === 'send') {
     return (
       <svg
         stroke="currentColor"
@@ -425,7 +405,7 @@ export function BlockIcon({ kind, ...rest }: { kind: BlockKind } & IconProps) {
     )
   }
 
-  if (['return-1', 'return-2'].includes(kind)) {
+  if (kind === 'return') {
     return (
       <svg
         stroke="currentColor"

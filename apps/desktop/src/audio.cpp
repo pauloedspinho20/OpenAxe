@@ -546,16 +546,28 @@ int RtProcessCallback(void* output_buffer, void* input_buffer, unsigned int n_fr
     rig_out_ch = 2;
   }
 
+  // Hardware Send/Return relays (issue #566) see every raw device channel:
+  // Returns read in_all (pre-routing, pre-TRIM - the interface as it is),
+  // Sends write hw_out, mixed into the device output at the end.
+  float* hw_out[RtCallbackState::kMaxIoChannels]{};
+  int hw_out_ch = 0;
+  if (state->hw_out_scratch[0].size() >= n_frames) {
+    hw_out_ch = out_ch;
+    for (int c = 0; c < hw_out_ch; ++c) hw_out[c] = state->hw_out_scratch[static_cast<size_t>(c)].data();
+  }
+  bool hw_written = false;
+
   if (state->graph_ready.load(std::memory_order_acquire) && state->graph && n_frames > 0 &&
       rig_out_ptrs[0]) {
     if (in_l) {
-      openaxe_process(state->graph, in_ptrs, eff_in_ch, rig_out_ptrs, rig_out_ch,
-                         static_cast<int32_t>(n_frames));
+      openaxe_process_io(state->graph, in_ptrs, eff_in_ch, rig_out_ptrs, rig_out_ch, in_all,
+                         in_ch, hw_out, hw_out_ch, static_cast<int32_t>(n_frames));
     } else {
       // Output-only stream: feed silence into the graph.
-      openaxe_process(state->graph, nullptr, 0, rig_out_ptrs, rig_out_ch,
-                         static_cast<int32_t>(n_frames));
+      openaxe_process_io(state->graph, nullptr, 0, rig_out_ptrs, rig_out_ch, nullptr, 0, hw_out,
+                         hw_out_ch, static_cast<int32_t>(n_frames));
     }
+    hw_written = hw_out_ch > 0;
     // Backing track (issue #205): added after the rig, before the output tap
     // so the output meters see what the user hears.
     if (state->player) {
@@ -601,6 +613,14 @@ int RtProcessCallback(void* output_buffer, void* input_buffer, unsigned int n_fr
   } else {
     for (int c = 2; c < out_ch; ++c) {
       if (out_all[c]) std::memset(out_all[c], 0, static_cast<size_t>(n_frames) * sizeof(float));
+    }
+  }
+
+  if (hw_written) {
+    for (int c = 0; c < out_ch; ++c) {
+      if (!out_all[c]) continue;
+      const float* src = hw_out[c];
+      for (unsigned int i = 0; i < n_frames; ++i) out_all[c][i] += src[i];
     }
   }
 
@@ -1104,6 +1124,7 @@ void AudioIO::SetGraph(OpenAxeGraph* graph, double sample_rate, unsigned int max
   const unsigned int scratch = std::max(std::max(max_block_size, 1u) * 2, kMaScratchCap);
   for (auto& ch : state_.in_scratch) ch.assign(scratch, 0.0f);
   for (auto& ch : state_.out_scratch) ch.assign(scratch, 0.0f);
+  for (auto& ch : state_.hw_out_scratch) ch.assign(scratch, 0.0f);
   // openaxe_reset is documented not real-time safe - this must be called
   // from a non-audio thread before Start(). Rebuild the graph while the
   // stream is stopped (or before it starts), then publish the pointer via

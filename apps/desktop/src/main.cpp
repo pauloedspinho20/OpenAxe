@@ -119,7 +119,7 @@ constexpr const char* kPlaceholderHtml = R"(<!doctype html>
         <option>reverb</option><option>amp</option>
         <option>amp-cab</option><option>pedal</option><option>outboard</option>
         <option>space</option><option>cab</option><option>mixer</option>
-        <option>send-1</option><option>return-1</option><option>send-2</option><option>return-2</option>
+        <option>send</option><option>return</option>
       </select>
       <button id="add">Add block</button>
       <button id="wire">Wire IN &rarr; blocks &rarr; OUT</button>
@@ -339,6 +339,15 @@ int main(int argc, char** argv) {
     Bind(w, bridge, "openAxe.setReverbAlgorithm",
          &openaxe_desktop::StudioBridge::HandleSetReverbAlgorithm);
     Bind(w, bridge, "openAxe.setDelayModel", &openaxe_desktop::StudioBridge::HandleSetDelayModel);
+    Bind(w, bridge, "openAxe.setRelayLink", &openaxe_desktop::StudioBridge::HandleSetRelayLink);
+    Bind(w, bridge, "openAxe.setRelayHardware",
+         &openaxe_desktop::StudioBridge::HandleSetRelayHardware);
+    Bind(w, bridge, "openAxe.setRelayMuted", &openaxe_desktop::StudioBridge::HandleSetRelayMuted);
+    Bind(w, bridge, "openAxe.setRelayCompensation",
+         &openaxe_desktop::StudioBridge::HandleSetRelayCompensation);
+    Bind(w, bridge, "openAxe.relayPingStart",
+         &openaxe_desktop::StudioBridge::HandleRelayPingStart);
+    Bind(w, bridge, "openAxe.relayPingPoll", &openaxe_desktop::StudioBridge::HandleRelayPingPoll);
     Bind(w, bridge, "openAxe.meters", &openaxe_desktop::StudioBridge::HandleMeters);
     Bind(w, bridge, "openAxe.cpuLoad", &openaxe_desktop::StudioBridge::HandleCpuLoad);
     Bind(w, bridge, "openAxe.getTap", &openaxe_desktop::StudioBridge::HandleGetTap);

@@ -16,7 +16,7 @@ import { resolveGridCell } from '../gridGeometry'
 import type { BlockKind } from '../../../engine/blocks/Block'
 import { EFFECT_KINDS, NAM_MODEL_KINDS } from '../../../engine/blocks/blockRegistry'
 import { MIXER_INPUT_COUNT } from '@/engine/blocks/MixerBlock'
-import { BLOCK_KIND_LABELS } from '../blockOptions'
+import { blockInstanceLabel } from '../blockOptions'
 import { DotsHorizontalIcon } from '@openaxe/ui'
 import { blockColorVar } from '../blockColors'
 import { JackDisconnect } from '../JackDisconnect/JackDisconnect'
@@ -50,17 +50,17 @@ export interface BlockDragInfo {
 /** A click barely moves the pointer; anything past this is a drag, not a select. */
 const CLICK_VS_DRAG_THRESHOLD_PX = 4
 
-/** Input jacks to draw. Send/Return relays (issue #274) show a single side: Send has an input jack (its output is the implicit hop to its Return), Return has an output jack only. */
+/** Input jacks to draw. Send/Return relays (issue #274) show a single side: Send has an input jack (its output is the implicit hop to its Returns), Return has an output jack only. */
 function portCount(kind: BlockKind): number {
-  if (kind === 'return-1' || kind === 'return-2') return 0
+  if (kind === 'return') return 0
   return kind === 'mixer' ? MIXER_INPUT_COUNT : 1
 }
 
 function outputPortCount(kind: BlockKind): number {
-  // A send routes implicitly into its return, so it draws no output jack.
+  // A send routes implicitly into its returns, so it draws no output jack.
   // Every other kind has exactly one - the splitter was the only multi-output
   // kind and it is gone.
-  if (kind === 'send-1' || kind === 'send-2') return 0
+  if (kind === 'send') return 0
   return 1
 }
 
@@ -99,7 +99,12 @@ function BlockCardImpl({
   const block = rig?.getBlock(instance.id) ?? null
   const isEffect = EFFECT_KINDS.has(instance.kind)
   const hasBypass = isEffect || NAM_MODEL_KINDS.has(instance.kind)
-  const label = BLOCK_KIND_LABELS[instance.kind]
+  // A string selector: the card re-renders only when its own name changes
+  // (a second Send placed elsewhere turns this one into "Send 1"), never on
+  // another block's knob drag.
+  const label = useGraphStore((s) =>
+    blockInstanceLabel(s.blocks.find((b) => b.id === instance.id) ?? instance, s.blocks),
+  )
   const isSelected = selectedBlockId === instance.id
 
   const handleCardPointerDown = (e: React.PointerEvent) => {
@@ -361,7 +366,7 @@ function BlockCardImpl({
     >
       <div className={styles.header}>
         <div className={styles.headerActions}>
-          {!['mixer', 'send-1', 'send-2', 'return-1', 'return-2'].includes(instance.kind) ? (
+          {!['mixer', 'send', 'return'].includes(instance.kind) ? (
             <button
               type="button"
               disabled={!hasBypass}

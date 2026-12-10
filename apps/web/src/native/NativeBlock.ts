@@ -135,6 +135,30 @@ export class NativeBlock implements PresetBlock {
       // setParam, which would reject the key and silently drop the knob.
       // UI-only; effects/tempoSync.ts turns it into the block's time/rate.
       if (key === 'tempoSync') continue
+      // Send/Return relay link (#566) - routing, not a DSP param. The
+      // Return's display index is UI-only.
+      if (key === 'relayIndex') continue
+      if (key === 'relayLink') {
+        if (typeof value === 'number')
+          void this.bridge.setRelayLink({ blockId: this.id, link: value })
+        continue
+      }
+      if (key === 'relayHardware') {
+        if (typeof value === 'number')
+          void this.bridge.setRelayHardware({ blockId: this.id, code: value })
+        continue
+      }
+      if (key === 'relayMuted') {
+        void this.bridge.setRelayMuted({ blockId: this.id, muted: value === true || value === 1 })
+        continue
+      }
+      if (key === 'relayCompensationMs') {
+        if (typeof value === 'number')
+          void this.bridge.setRelayCompensation({ blockId: this.id, ms: value })
+        continue
+      }
+      // UI-only: the last measured round trip, shown on the block.
+      if (key === 'relayLatencyMs') continue
       if (key === 'reverbAlgorithm' && typeof value === 'string') {
         void this.bridge.setReverbAlgorithm({ blockId: this.id, algorithm: value })
         continue

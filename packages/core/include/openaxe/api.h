@@ -78,13 +78,14 @@ typedef enum OpenAxeBlockKind {
   OPENAXE_BLOCK_PITCH_SHIFTER,
   OPENAXE_BLOCK_GRANULAR_DELAY,
   OPENAXE_BLOCK_ROTARY,
-  // Send/Return pairs (issue #274) - appended (never re-ordered) so the web
-  // worklet's ordinal KIND_TO_CORE map and any persisted kind ordinals keep
-  // their meaning. Send N routes implicitly into Return N.
-  OPENAXE_BLOCK_SEND_1,
-  OPENAXE_BLOCK_RETURN_1,
-  OPENAXE_BLOCK_SEND_2,
-  OPENAXE_BLOCK_RETURN_2,
+  // Send/Return relays (issue #274; generalized in #566) - appended (never
+  // re-ordered) so the web worklet's ordinal KIND_TO_CORE map keeps its
+  // meaning. They keep the ordinals of the old SEND_1/RETURN_1 kinds; the old
+  // SEND_2/RETURN_2 ordinals are retired (a saved rig names kinds by string,
+  // and the state loader migrates "send-2"/"return-2"). Which Return a Send
+  // feeds is a per-block relay link - see openaxe_set_relay_link.
+  OPENAXE_BLOCK_SEND,
+  OPENAXE_BLOCK_RETURN,
 } OpenAxeBlockKind;
 
 // Only meaningful for OPENAXE_BLOCK_REVERB blocks - selects which of the
@@ -170,6 +171,18 @@ void openaxe_reset(OpenAxeGraph* graph, double sample_rate, int32_t max_block_si
 // channels; mono output averages the internal stereo pair down.
 void openaxe_process(OpenAxeGraph* graph, const float* const* input, int32_t input_channels,
                          float* const* output, int32_t output_channels, int32_t num_frames);
+
+// openaxe_process plus the audio interface's raw channels, for hardware
+// Send/Return relays (issue #566; see openaxe_set_relay_hardware). hw_in is
+// hw_in_channels deinterleaved device inputs (read by hardware Returns);
+// hw_out is hw_out_channels buffers the call OVERWRITES - zeroed, then every
+// hardware Send summed in - for the caller to mix into the device output.
+// Either side may be null/0. Up to 16 channels per side are used. During a
+// staged switch only the incoming rig sees the hardware.
+void openaxe_process_io(OpenAxeGraph* graph, const float* const* input, int32_t input_channels,
+                        float* const* output, int32_t output_channels,
+                        const float* const* hw_in, int32_t hw_in_channels,
+                        float* const* hw_out, int32_t hw_out_channels, int32_t num_frames);
 
 // ── Gapless staged switching (issue #367) ───────────────────────────────
 // A/B rig switching without silence gaps, clicks, or audio-thread stalls:
@@ -276,6 +289,69 @@ int32_t openaxe_block_model_slim_breakpoints(OpenAxeGraph* graph, int32_t block_
 // with openaxe_process; suspend audio around it.
 void openaxe_set_reverb_algorithm(OpenAxeGraph* graph, int32_t block_id,
                                       OpenAxeReverbAlgorithm algorithm);
+
+// ── Send/Return relay links (issue #566) ────────────────────────────────
+
+// Every Send owns a bus number (>= 1, unique among Sends; AddBlock assigns
+// the next free one). A Return reads the bus it names, 0 meaning unlinked
+// (silent). Several Returns may read one Send. Setting a Send's bus to a
+// number another Send owns swaps the two Sends' buses; a Send's bus cannot be
+// 0.
+// Removing a Send unlinks every Return that read it. Returns 1 on success, 0
+// for an unknown block, a block that is neither relay, or a refused value.
+// Tier 2 - it rebuilds the routing tables, so it must not run concurrently
+// with openaxe_process; suspend audio around it like any topology change.
+int32_t openaxe_set_relay_link(OpenAxeGraph* graph, int32_t block_id, int32_t link);
+// The block's relay link (a Send's bus, a Return's source bus), 0 for an
+// unlinked Return, an unknown block or any other kind.
+int32_t openaxe_get_relay_link(OpenAxeGraph* graph, int32_t block_id);
+
+// Hardware I/O of a relay (issue #566), as a code: 0 = none,
+// 1..16 = one mono interface channel (1-based), OPENAXE_RELAY_HW_PAIR_BASE + N
+// = the stereo pair N, N+1 (1-based, N <= 15). A Send writes its output to
+// that output channel (a mono channel gets L+R averaged); a Return reads
+// that input channel instead of a bus - setting a Return's hardware clears
+// its link and vice versa. The audio itself flows through
+// openaxe_process_io. Returns 1 on success, 0 for an unknown block, a
+// non-relay kind or an invalid code. Tier 2.
+#define OPENAXE_RELAY_HW_PAIR_BASE 100
+int32_t openaxe_set_relay_hardware(OpenAxeGraph* graph, int32_t block_id, int32_t code);
+int32_t openaxe_get_relay_hardware(OpenAxeGraph* graph, int32_t block_id);
+
+// Mute a relay's output (issue #566). A hardware Return starts muted in the
+// UI until the user confirms the outboard loop; its input meter keeps
+// showing what arrives. Returns 1 on success, 0 for an unknown block or a
+// non-relay kind. Lock-free.
+int32_t openaxe_set_relay_muted(OpenAxeGraph* graph, int32_t block_id, int32_t muted);
+int32_t openaxe_get_relay_muted(OpenAxeGraph* graph, int32_t block_id);
+
+// Delay compensation (issue #566): a Return on an interface input reports
+// `ms` (normally its measured round trip; 0 = off, clamped to 500) as its
+// latency, and every other path that meets it downstream - a Mixer's other
+// inputs - is delayed to match, so a dry path stays aligned with the outboard
+// one. Ignored while the Return reads a bus. Returns 1 on success, 0 for an
+// unknown block, a non-Return or a negative value. Tier 2.
+int32_t openaxe_set_relay_compensation(OpenAxeGraph* graph, int32_t block_id, float ms);
+float openaxe_get_relay_compensation(OpenAxeGraph* graph, int32_t block_id);
+// A block's output latency in samples as compensation sees it (0 for none).
+int32_t openaxe_get_block_latency(OpenAxeGraph* graph, int32_t block_id);
+
+// Hardware latency ping (issue #566): plays a short probe tone out of
+// interface output `out_code` and records interface input `in_code` (both
+// relay hardware codes) through openaxe_process_io, then measures the round
+// trip by cross-correlation. Hardware Sends/Returns go silent while it runs
+// (about 1.2 s). Start returns 1 when armed, 0 for an invalid code or before
+// openaxe_reset. Tier 2 (allocates).
+int32_t openaxe_relay_ping_start(OpenAxeGraph* graph, int32_t out_code, int32_t in_code);
+// The ping's state: 0 idle, 1 running, 2 measured, 3 failed (no clear echo).
+// When measured, writes the round trip to the non-null out-params. Not
+// real-time safe: the first poll after the recording runs the analysis.
+#define OPENAXE_RELAY_PING_IDLE 0
+#define OPENAXE_RELAY_PING_RUNNING 1
+#define OPENAXE_RELAY_PING_MEASURED 2
+#define OPENAXE_RELAY_PING_FAILED 3
+int32_t openaxe_relay_ping_poll(OpenAxeGraph* graph, int32_t* out_latency_samples,
+                                double* out_latency_ms, float* out_correlation);
 
 // ── Delay model choice ──────────────────────────────────────────────────
 

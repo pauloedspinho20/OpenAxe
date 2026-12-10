@@ -30,35 +30,46 @@ test.beforeEach(async ({ page }) => {
   await page.goto('/')
 })
 
+const card = (page: Page, label: string) =>
+  page.getByRole('button', { name: `${label} block - click or Enter to edit, arrow keys to move` })
+
 /**
- * Send/Return relays (issue #274): place a Send 1 + Return 1 pair from the
- * Core group - both route through the rebuilt WASM core, which now knows
- * kinds 23-26 - and confirm the strictly-1:1 rule refuses a second Send 1.
- * The implicit Send->Return hop itself is verified by core's CTest suite;
- * this covers the real-browser placement + rejection path.
+ * Send/Return relays (issue #274, #566): one Send and one Return kind, any
+ * number of each, linked through a select. Placing a Send then a Return links
+ * them automatically; a second Send numbers both ("Send 1", "Send 2"); the
+ * Return's select re-points it. Everything routes through the rebuilt WASM
+ * core (openaxe_set_relay_link). The audio hop itself is verified by core's
+ * CTest suite; this covers the real-browser placement, numbering and select.
  */
-test('places a Send/Return pair and enforces the strictly-1:1 rule', async ({ page }) => {
+test('places numbered Sends/Returns and links them through the select', async ({ page }) => {
   await powerOn(page)
 
   // Factory scene slot 1 ("Clean") occupies row 1 columns 1-3; column 4+ is free.
   await page.getByRole('button', { name: 'Add a block at row 1, column 4' }).click()
-  await page.getByRole('menuitem', { name: 'Send 1' }).click()
-  await expect(
-    page.getByRole('button', {
-      name: 'Send 1 block - click or Enter to edit, arrow keys to move',
-    }),
-  ).toBeVisible()
+  await page.getByRole('menuitem', { name: 'Send', exact: true }).click()
+  await expect(card(page, 'Send')).toBeVisible()
 
-  await page.getByRole('button', { name: 'Add a block at row 1, column 5' }).click()
-  await page.getByRole('menuitem', { name: 'Return 1' }).click()
-  await expect(
-    page.getByRole('button', {
-      name: 'Return 1 block - click or Enter to edit, arrow keys to move',
-    }),
-  ).toBeVisible()
+  await page.getByRole('button', { name: 'Add a block at row 1, column 6' }).click()
+  await page.getByRole('menuitem', { name: 'Return', exact: true }).click()
+  await expect(card(page, 'Return')).toBeVisible()
 
-  // Strictly 1:1 - a second Send 1 is refused with a toast rather than placed.
+  // A second Send is allowed now, and numbers both Sends.
   await page.getByRole('button', { name: 'Add a block at row 2, column 4' }).click()
-  await page.getByRole('menuitem', { name: 'Send 1' }).click()
-  await expect(page.getByText('Send 1 is already on the grid')).toBeVisible()
+  await page.getByRole('menuitem', { name: 'Send', exact: true }).click()
+  await expect(card(page, 'Send 1')).toBeVisible()
+  await expect(card(page, 'Send 2')).toBeVisible()
+
+  // The Return auto-linked to the only Send at the time (Send 1); re-point it.
+  await card(page, 'Return').click()
+  const combo = page.getByRole('combobox', { name: 'Receives from' })
+  await expect(combo).toHaveText(/Send 1/)
+  await combo.click()
+  await page.getByRole('option', { name: 'Send 2' }).click()
+  await expect(combo).toHaveText(/Send 2/)
+  // Its one knob is the trim on what comes back (Phase 5). The browser's fake
+  // devices are stereo, so no interface channels are listed.
+  await expect(page.getByText('Trim', { exact: true }).first()).toBeVisible()
+  await combo.click()
+  await expect(page.getByRole('option', { name: /Interface/ })).toHaveCount(0)
+  await page.keyboard.press('Escape')
 })

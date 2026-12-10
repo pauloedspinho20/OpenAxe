@@ -55,8 +55,10 @@ class RigSwitch {
   // Real-time safe. Runs the live engine every buffer; while a switch is in
   // flight it additionally runs the retiring engine and mixes the two as
   // described above.
+  // `hardware` goes to the live (incoming) engine only: the retiring rig's
+  // hardware Sends fall silent at the switch, its hardware Returns go unread.
   void Process(const float* const* input, int input_channels, float* const* output,
-               int output_channels, int num_frames);
+               int output_channels, int num_frames, const engine::HardwareIo& hardware = {});
 
   // True while a fade or tail drain is in flight (for UI/tests).
   bool Active() const;
