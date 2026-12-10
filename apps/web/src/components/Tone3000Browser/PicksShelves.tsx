@@ -4,6 +4,7 @@ import { OutlineButton } from '@openaxe/ui'
 import { PICKS } from '../../tone3000/picks'
 import { loadCreatorShelf, loadPinnedShelf } from '../../tone3000/picksLoader'
 import type { Gear, Tone } from '../../tone3000/types'
+import { CardSkeleton } from './CardSkeleton'
 import styles from './PicksShelves.module.css'
 
 interface Props {
@@ -28,6 +29,9 @@ const NOT_AUTHENTICATED = 'Not authenticated'
 export function PicksShelves({ gear, renderCard, onSeeAll, onNeedsConnect }: Props) {
   const picks = PICKS[gear]
   const [pinned, setPinned] = useState<ShelfState>('loading')
+  // Pinned tones fetched so far while the shelf is still loading: each card
+  // shows as soon as its own data is in.
+  const [pinnedSoFar, setPinnedSoFar] = useState<Tone[]>([])
   const [byCreator, setByCreator] = useState<Record<string, ShelfState>>({})
 
   useEffect(() => {
@@ -38,10 +42,11 @@ export function PicksShelves({ gear, renderCard, onSeeAll, onNeedsConnect }: Pro
       return true
     }
     setPinned(picks.tones.length ? 'loading' : [])
+    setPinnedSoFar([])
     setByCreator(Object.fromEntries(picks.creators.map((c) => [c.username, 'loading' as const])))
     // The loader serializes requests, so firing them all is rate-limit safe.
     if (picks.tones.length) {
-      loadPinnedShelf(gear).then(
+      loadPinnedShelf(gear, (tones) => !cancelled && setPinnedSoFar(tones)).then(
         (tones) => !cancelled && setPinned(tones),
         (err) => fail(err) && setPinned('failed'),
       )
@@ -67,6 +72,8 @@ export function PicksShelves({ gear, renderCard, onSeeAll, onNeedsConnect }: Pro
     state: ShelfState,
     onSeeAllClick?: () => void,
     uncapped = false,
+    soFar: Tone[] = [],
+    expected = 4,
   ): ReactNode => {
     if (state === 'failed' || (Array.isArray(state) && state.length === 0)) return null
     return (
@@ -79,10 +86,17 @@ export function PicksShelves({ gear, renderCard, onSeeAll, onNeedsConnect }: Pro
             </OutlineButton>
           )}
         </div>
-        {state === 'loading' ? (
+        {state === 'loading' && soFar.length > 0 ? (
+          <ul className={`${styles.shelfRow} ${uncapped ? styles.uncapped : ''}`} aria-busy="true">
+            {soFar.map((tone) => renderCard(tone))}
+            {Array.from({ length: Math.max(0, expected - soFar.length) }, (_, i) => (
+              <CardSkeleton key={`skeleton-${i}`} as="li" />
+            ))}
+          </ul>
+        ) : state === 'loading' ? (
           <div className={styles.skeletonRow} aria-busy="true" aria-label={`Loading ${title}`}>
             {[0, 1, 2, 3].map((i) => (
-              <div key={i} className={styles.skeleton} />
+              <CardSkeleton key={i} />
             ))}
           </div>
         ) : (
@@ -100,7 +114,8 @@ export function PicksShelves({ gear, renderCard, onSeeAll, onNeedsConnect }: Pro
         Picked by OpenAxe<span className={styles.picksSub}> · popular starting points</span>
       </span>
 
-      {picks.tones.length > 0 && shelf('pinned', 'Pinned', pinned, undefined, true)}
+      {picks.tones.length > 0 &&
+        shelf('pinned', 'Pinned', pinned, undefined, true, pinnedSoFar, picks.tones.length)}
       {picks.creators.map((c) => {
         const state = byCreator[c.username] ?? 'loading'
         // A pinned tone already has its own card above; don't repeat it.

@@ -80,7 +80,7 @@
 }
 
 .shelfRow:not(.uncapped) > li:nth-child(n + 5),
-.skeletonRow > .skeleton:nth-child(n + 5) {
+.skeletonRow > :nth-child(n + 5) {
   display: none;
 }
 
@@ -91,7 +91,7 @@
   }
 
   .shelfRow:not(.uncapped) > li:nth-child(n + 4),
-  .skeletonRow > .skeleton:nth-child(n + 4) {
+  .skeletonRow > :nth-child(n + 4) {
     display: none;
   }
 }
@@ -104,17 +104,9 @@
   }
 
   .shelfRow:not(.uncapped) > li:nth-child(n + 3),
-  .skeletonRow > .skeleton:nth-child(n + 3) {
+  .skeletonRow > :nth-child(n + 3) {
     display: none;
   }
-}
-
-.skeleton {
-  min-height: 330px;
-  background: var(--panel-raised);
-  border: 1px solid var(--seam);
-  border-radius: var(--r-md);
-  opacity: 0.5;
 }
 
 .uncapped {

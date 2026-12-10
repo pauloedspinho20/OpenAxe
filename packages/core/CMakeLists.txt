@@ -48,6 +48,9 @@ add_library(openaxe_core STATIC
   src/dsp/convolver.cpp
   src/dsp/wav.cpp
   src/dsp/pitch_detect.cpp
+  # Mono Synth voice (#590). Moves to effects.config.json's cppFile when the
+  # synth becomes a grid block (#592).
+  src/dsp/mono_synth.cpp
   src/dsp/note_utils.cpp
   src/dsp/fingerprint.cpp
   src/dsp/capture_align.cpp
