@@ -1,10 +1,10 @@
 /**
- * Settings dialog open state, plus the one setting that isn't already owned
- * by another store: NAM model quality (a slim-size fraction applied as the
- * default for newly-loaded models - see AssetScreenButton.tsx and
- * useTone3000Target.ts - and live to already-loaded ones from the dialog).
- * Device/channel/latency settings stay in ioStore; this store only adds what
- * that one doesn't already cover.
+ * Settings dialog open state, plus the settings no other store owns: the
+ * General tab's options, the MIDI sound engine, and NAM model quality (a
+ * slim-size fraction applied as the default for newly-loaded models - see
+ * AssetScreenButton.tsx and useTone3000Target.ts - and live to already-loaded
+ * ones from the dialog). Device/channel/latency settings stay in ioStore;
+ * this store only adds what that one doesn't already cover.
  */
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
@@ -37,6 +37,10 @@ export interface SettingsState {
    * switch goes ahead and the edits are discarded, as DISCARD does.
    */
   warnUnsavedPreset: boolean
+  /** Every power-on starts with the master muted, as "Start muted" does. Not used in a plugin. */
+  powerOnMuted: boolean
+  /** Look for a newer release on start and once a day. Off means no update request at all. */
+  checkForUpdates: boolean
   /** Slim-size fraction in [0.01, 1] - 1 is full quality/fidelity. */
   namQuality: number
   midiEngine: MidiEngineId
@@ -49,6 +53,8 @@ export interface SettingsState {
   closeSettings: () => void
   setSettingsTab: (tab: SettingsTab) => void
   setWarnUnsavedPreset: (warn: boolean) => void
+  setPowerOnMuted: (muted: boolean) => void
+  setCheckForUpdates: (check: boolean) => void
   setNamQuality: (quality: number) => void
   setMidiEngine: (engine: MidiEngineId) => void
   setActiveSoundFontId: (id: string | null) => void
@@ -66,6 +72,8 @@ export const useSettingsStore = create<SettingsState>()(
       open: false,
       settingsTab: 'audio',
       warnUnsavedPreset: true,
+      powerOnMuted: false,
+      checkForUpdates: true,
       namQuality: 1,
       midiEngine: 'builtin',
       activeSoundFontId: null,
@@ -77,6 +85,8 @@ export const useSettingsStore = create<SettingsState>()(
       closeSettings: () => set({ open: false }),
       setSettingsTab: (settingsTab) => set({ settingsTab }),
       setWarnUnsavedPreset: (warnUnsavedPreset) => set({ warnUnsavedPreset }),
+      setPowerOnMuted: (powerOnMuted) => set({ powerOnMuted }),
+      setCheckForUpdates: (checkForUpdates) => set({ checkForUpdates }),
       setNamQuality: (quality) => set({ namQuality: Math.min(1, Math.max(0.01, quality)) }),
       setMidiEngine: (midiEngine) => set({ midiEngine }),
       setActiveSoundFontId: (activeSoundFontId) => set({ activeSoundFontId }),
@@ -105,6 +115,8 @@ export const useSettingsStore = create<SettingsState>()(
       partialize: (state) => ({
         settingsTab: state.settingsTab,
         warnUnsavedPreset: state.warnUnsavedPreset,
+        powerOnMuted: state.powerOnMuted,
+        checkForUpdates: state.checkForUpdates,
         namQuality: state.namQuality,
         midiEngine: state.midiEngine,
         activeSoundFontId: state.activeSoundFontId,
@@ -124,6 +136,10 @@ export const useSettingsStore = create<SettingsState>()(
             typeof p?.warnUnsavedPreset === 'boolean'
               ? p.warnUnsavedPreset
               : current.warnUnsavedPreset,
+          powerOnMuted:
+            typeof p?.powerOnMuted === 'boolean' ? p.powerOnMuted : current.powerOnMuted,
+          checkForUpdates:
+            typeof p?.checkForUpdates === 'boolean' ? p.checkForUpdates : current.checkForUpdates,
           midiEngine:
             p?.midiEngine === 'core' ? 'soundfont' : (p?.midiEngine ?? current.midiEngine),
         }

@@ -103,5 +103,11 @@ describe('presets/unsavedChanges', () => {
         false,
       )
     })
+
+    it('does not count the master mute as an edit', () => {
+      // Start muted / Power on muted press MUTE on every start.
+      expect(presetContentEquals(emptyPreset(), { ...emptyPreset(), masterMuted: true })).toBe(true)
+      expect(presetContentEquals(emptyPreset(), { ...emptyPreset(), masterLevel: 0.5 })).toBe(false)
+    })
   })
 })

@@ -1,11 +1,12 @@
 # Plan: Tabbed Settings dialog, missing settings, and the unsaved-preset warning
 
-Status: §3 (tabs, including `openSettings(tab)`, the tab-strip tour step and
-the full-tour Playwright test) and §4.1 (unsaved-preset warning) are
-implemented, along with Q1 and Q2 below. Q3 and Q4 were settled by what
-shipped (a toggle; the tab strip at the top of the body). §4.2–§4.6 and Q5 are
-still proposals. File references in §1 were
-read on branch `feat/422-builtin-mic-feedback-guard`, before the change.
+Status: everything in this plan is implemented: §3 (tabs, including
+`openSettings(tab)`, the tab-strip tour step and the full-tour Playwright
+test), §4.1–§4.6, and Q1 and Q2. Q3 and Q4 were settled by what shipped (a
+toggle; the tab strip at the top of the body), and Q5 by keeping all of
+§4.2–§4.6. Each §4 entry ends with what shipped where it differs from the
+proposal. File references in §1 were read on branch
+`feat/422-builtin-mic-feedback-guard`, before the change.
 
 The Storage tab is labelled **Storage**, not "Storage & Backup": with five tabs,
 the longer label did not fit a 375 px phone without truncating every tab.
@@ -192,12 +193,21 @@ mobile tools sheet. Mirror it as a `Select` in General, wired to the same
 `theme`/`setTheme` from `App.tsx` as props, as `MobileToolsSheet` does) so the
 header and the dialog do not hold two copies.
 
+**Shipped:** a "Finish" select (Carbon / Aluminum); `useTheme` is now backed
+by one small store, so the header switch, the mobile sheet and Settings share
+it.
+
 ### 4.3 Always power on muted (General → Startup)
 
 PowerGate has a one-shot "power on muted" button (`state/startMuted.ts`).
 A persisted preference "Power on muted" would arm it on every start — useful
 on laptops, and complements the built-in-mic feedback guard from #422.
 Not in plugin (the host controls processing).
+
+**Shipped:** `settingsStore.powerOnMuted`. When on, POWER ON takes the
+"Start muted" path and the small button becomes "Start live". The master MUTE
+no longer counts as an unsaved change (`presets/unsavedChanges.ts`):
+otherwise every muted start lit SAVE and made every preset switch ask.
 
 ### 4.4 Check for updates (General → Updates)
 
@@ -206,11 +216,19 @@ opt out. Add "Check for updates" (default on) plus "Check now". Matters for a
 "no backend, no accounts" app's privacy story. Not shown in plugin if the
 host-side update flow differs.
 
+**Shipped:** `settingsStore.checkForUpdates`; off means `useUpdateCheck`
+sends no request and shows nothing. "Check now" (`checkForUpdatesNow`) runs
+even when off and reports a newer release even if its banner was dismissed.
+Shown in every shell, plugin included.
+
 ### 4.5 Guided tours (General → Help)
 
 `onboarding/progress.ts` stores which tours were completed, but resetting
 that requires Delete All Data. Add "Reset guided tours" (re-shows the welcome
 walkthrough). Check `HelpMenu` first in case a replay already covers it.
+
+**Shipped:** `HelpMenu` already had "Reset tour progress", so General → Help
+adds a "Reset guided tours" button calling the same `resetProgress`.
 
 ### 4.6 Backup completeness (not a new setting, a gap)
 
@@ -219,6 +237,16 @@ but not the MIDI synth engine / SoundFont choice, output channel, tempo /
 metronome volume, VISUALS state, or any General-tab item added by this plan.
 Decide which belong in "settings backup" and add them as optional bundle
 fields.
+
+**Shipped:** all of them, as optional fields with no `BUNDLE_VERSION` bump:
+`powerOnMuted`, `checkForUpdates`, `sound` (MIDI engine, SoundFont list,
+active SoundFont, synth reverb/chorus), `io.outputChannel`, `tempo` (BPM,
+metronome volume, time signature) and `visuals` (the store's persisted entry,
+version included, so it migrates itself on load). The SoundFont list matters
+most: the SoundFont files were already in the backup, but without the list a
+restore left them unusable. A section an older backup lacks leaves the
+current value alone. Device IDs stay out (they belong to one machine), and
+"Delete All Data" still leaves tempo and VISUALS state behind, as before.
 
 ## 5. Suggested order and PR split
 
@@ -249,4 +277,4 @@ for PR C the Playwright tour spec plus a manual pass at 375 px.
   separate feature.
 - **Q4.** Tab strip in the dialog header vs. the top of the body?
   Recommended: body on mobile, header on desktop if five labels fit.
-- **Q5.** Which of §4.2–§4.6 to keep.
+- **Q5.** Which of §4.2–§4.6 to keep. **Settled:** all of them.

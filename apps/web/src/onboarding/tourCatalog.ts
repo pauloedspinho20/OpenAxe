@@ -666,9 +666,9 @@ function buildSettingsSteps(): TourStepSpec[] {
     },
     {
       element: T('settings-general'),
-      title: 'Unsaved-Change Warning',
+      title: 'General Options',
       description:
-        'Choose whether switching presets asks first when the current one has unsaved edits, or simply discards them.',
+        'Choose whether switching presets asks first when there are unsaved edits, and set the finish, power-on muting, update checks, and tour reset.',
       side: 'bottom',
       waitForSelector: T('settings-general'),
       beforeEnter: (h) => showSettingsTab(h, 'general'),

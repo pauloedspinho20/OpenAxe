@@ -56,14 +56,18 @@ function sameBlock(a: PresetBlockData, b: PresetBlockData): boolean {
 /**
  * Content-only comparison - ignores id/name/tags/favorite/timestamps, which
  * aren't "unsaved changes", and model/IR display names (the ids decide).
+ *
+ * The master MUTE is ignored too. It is the output rail's safety switch, not
+ * part of the tone: "Start muted" and Settings → General → "Power on muted"
+ * press it on every start, and counting that as an edit lit SAVE and made
+ * every preset switch ask about changes nobody made. A save still records it.
  */
 export function presetContentEquals(a: Preset, b: Preset): boolean {
   return (
     a.blocks.length === b.blocks.length &&
     a.blocks.every((block, i) => sameBlock(block, b.blocks[i]!)) &&
     JSON.stringify(a.edges) === JSON.stringify(b.edges) &&
-    sameValue(a.masterLevel, b.masterLevel) &&
-    a.masterMuted === b.masterMuted
+    sameValue(a.masterLevel, b.masterLevel)
   )
 }
 

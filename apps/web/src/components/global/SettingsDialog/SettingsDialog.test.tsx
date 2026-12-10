@@ -9,11 +9,18 @@ import { useSettingsStore } from '../../../state/settingsStore'
 import { downloadFactoryPack } from '../../../factory/factoryDownload'
 import { refreshBanks, setFactorySetupDone } from '../../../factory/factorySetup'
 import { clearAssetCache, getAssetCacheStats } from '../../../settings/dataBundle'
+import { checkForUpdatesNow } from '../../../hooks/useUpdateCheck'
+import { useTourStore } from '../../../onboarding/tourStore'
+import { reloadThemeForTest } from '../../../hooks/useTheme'
 
 vi.mock('../../../native/openaxe', () => ({
   getOpenAxe: vi.fn(() => null),
   getShellKind: vi.fn(() => 'web'),
   shellOwnsAudioDevice: vi.fn(() => false),
+}))
+vi.mock('../../../hooks/useUpdateCheck', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../hooks/useUpdateCheck')>()),
+  checkForUpdatesNow: vi.fn(),
 }))
 vi.mock('../../../factory/factoryDownload', () => ({
   downloadFactoryPack: vi.fn(),
@@ -380,6 +387,76 @@ describe('components/SettingsDialog', () => {
       expect(screen.getByText(/discards unsaved changes without asking/)).toBeInTheDocument()
       fireEvent.click(toggle)
       expect(useSettingsStore.getState().warnUnsavedPreset).toBe(true)
+    })
+
+    function openGeneral() {
+      useSettingsStore.setState({ settingsTab: 'general' })
+      renderDialog()
+    }
+
+    it('switches the finish, the same theme the header uses', () => {
+      localStorage.setItem('openaxe:theme', 'dark')
+      reloadThemeForTest()
+      openGeneral()
+      const finish = screen.getByRole('combobox', { name: 'Finish' })
+      expect(finish).toHaveTextContent('Carbon (dark)')
+      fireEvent.click(finish)
+      fireEvent.click(screen.getByRole('option', { name: 'Aluminum (light)' }))
+      expect(document.documentElement.dataset.theme).toBe('light')
+      expect(localStorage.getItem('openaxe:theme')).toBe('light')
+    })
+
+    it('sets Power on muted, which a plugin does not offer', () => {
+      useSettingsStore.setState({ powerOnMuted: false })
+      openGeneral()
+      fireEvent.click(screen.getByRole('switch', { name: 'Power on muted' }))
+      expect(useSettingsStore.getState().powerOnMuted).toBe(true)
+      expect(screen.getByText(/POWER ON starts with the output muted/)).toBeInTheDocument()
+    })
+
+    it('has no Power on muted in a plugin', () => {
+      vi.mocked(getShellKind).mockReturnValue('plugin')
+      openGeneral()
+      expect(screen.queryByRole('switch', { name: 'Power on muted' })).toBeNull()
+    })
+
+    it('turns update checks off', () => {
+      useSettingsStore.setState({ checkForUpdates: true })
+      openGeneral()
+      fireEvent.click(screen.getByRole('switch', { name: 'Check for updates' }))
+      expect(useSettingsStore.getState().checkForUpdates).toBe(false)
+      expect(screen.getByText(/never asks for updates on its own/)).toBeInTheDocument()
+    })
+
+    it('Check now reports a newer version with a download link', async () => {
+      vi.mocked(checkForUpdatesNow).mockResolvedValue({
+        status: 'available',
+        release: { tag: 'v99.0.0', htmlUrl: 'x', publishedAt: null },
+      })
+      openGeneral()
+      fireEvent.click(screen.getByRole('button', { name: 'Check now' }))
+      expect(await screen.findByText(/Version v99.0.0 is available/)).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Download' })).toHaveAttribute('target', '_blank')
+    })
+
+    it('Check now reports being up to date, or a failure', async () => {
+      vi.mocked(checkForUpdatesNow).mockResolvedValueOnce({ status: 'current' })
+      openGeneral()
+      fireEvent.click(screen.getByRole('button', { name: 'Check now' }))
+      expect(await screen.findByText(/You have the latest version/)).toBeInTheDocument()
+
+      vi.mocked(checkForUpdatesNow).mockResolvedValueOnce({ status: 'failed' })
+      fireEvent.click(screen.getByRole('button', { name: 'Check now' }))
+      expect(await screen.findByText(/Could not reach the update server/)).toBeInTheDocument()
+      expect(screen.queryByText(/You have the latest version/)).toBeNull()
+    })
+
+    it('resets the guided tours', () => {
+      const reset = vi.spyOn(useTourStore.getState(), 'resetProgress')
+      openGeneral()
+      fireEvent.click(screen.getByRole('button', { name: 'Reset guided tours' }))
+      expect(reset).toHaveBeenCalledTimes(1)
+      expect(screen.getByText(/Guided tours reset/)).toBeInTheDocument()
     })
   })
 })

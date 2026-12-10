@@ -182,7 +182,7 @@ test('walks the whole Settings tour, opening the tab each step points at', async
     { title: 'Settings Tabs', tab: 'Audio', target: 'settings-tabs' },
     { title: 'Audio I/O', tab: 'Audio', target: 'settings-audio' },
     { title: 'NAM Model Quality', tab: 'Sound', target: 'settings-quality' },
-    { title: 'Unsaved-Change Warning', tab: 'General', target: 'settings-general' },
+    { title: 'General Options', tab: 'General', target: 'settings-general' },
     { title: 'Backup, Restore & Cache', tab: 'Storage', target: 'settings-backup' },
   ]
   for (const [i, step] of steps.entries()) {

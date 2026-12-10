@@ -8,6 +8,7 @@ import { useGraphStore } from '@/state/graphStore'
 import { clearStartMuted, isStartMuted } from '@/state/startMuted'
 import { getOpenAxe, getShellKind, shellOwnsAudioDevice } from '@/native/openaxe'
 import { useUpdateCheck } from '@/hooks/useUpdateCheck'
+import { useSettingsStore } from '@/state/settingsStore'
 
 vi.mock('@/native/openaxe', () => ({
   getOpenAxe: vi.fn(() => null),
@@ -50,6 +51,7 @@ describe('PowerGate', () => {
       outputDevices: [],
       micFeedbackAckedPairs: [],
     })
+    useSettingsStore.setState({ powerOnMuted: false })
   })
 
   afterEach(() => {
@@ -253,5 +255,31 @@ describe('PowerGate', () => {
     render(<PowerGate {...baseProps} />)
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss update notification' }))
     expect(dismiss).toHaveBeenCalled()
+  })
+
+  describe('with Power on muted set (Settings → General)', () => {
+    beforeEach(() => useSettingsStore.setState({ powerOnMuted: true }))
+
+    it('POWER ON starts muted', () => {
+      const onPowerOn = vi.fn()
+      useGraphStore.getState().setMasterMuted(false)
+      render(<PowerGate {...baseProps} onPowerOn={onPowerOn} />)
+      fireEvent.click(screen.getByRole('button', { name: 'POWER ON' }))
+      expect(useGraphStore.getState().masterMuted).toBe(true)
+      expect(isStartMuted()).toBe(true)
+      expect(onPowerOn).toHaveBeenCalledTimes(1)
+      clearStartMuted()
+    })
+
+    it('offers Start live in place of Start muted', () => {
+      const onPowerOn = vi.fn()
+      useGraphStore.getState().setMasterMuted(false)
+      render(<PowerGate {...baseProps} onPowerOn={onPowerOn} />)
+      expect(screen.queryByRole('button', { name: 'Start muted' })).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: 'Start live' }))
+      expect(useGraphStore.getState().masterMuted).toBe(false)
+      expect(isStartMuted()).toBe(false)
+      expect(onPowerOn).toHaveBeenCalledTimes(1)
+    })
   })
 })
