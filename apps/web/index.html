@@ -14,10 +14,10 @@
                   no eval/new Function).
       style-src   'self' + 'unsafe-inline' (React inline `style` attributes).
       img-src     'self' + data: (CSS SVG backgrounds) + api.tone3000.com
-                  (Tone3000 tone images/avatars).
+                  (Tone3000 tone images/avatars) + assets.tone3000.com.
       connect-src 'self' + the Tone3000 API (tone3000/config.ts; api. is the
                   storage origin its asset URLs/redirects resolve to) + the
-                  update check (api.github.com, pauloedspinho20.github.io) +
+                  update check (api.github.com, openaxe-site.pages.dev) +
                   YouTube oEmbed (www.youtube.com) +
                   verified SoundFont CDNs (cdn.jsdelivr.net, raw.githubusercontent.com,
                   huggingface.co / *.hf.co for on-demand GM SoundFont downloads).
@@ -27,7 +27,7 @@
     -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://api.tone3000.com; font-src 'self'; connect-src 'self' https://www.tone3000.com https://api.tone3000.com https://api.github.com https://pauloedspinho20.github.io https://www.youtube.com https://cdn.jsdelivr.net https://raw.githubusercontent.com https://huggingface.co https://*.hf.co; frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://open.spotify.com; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://api.tone3000.com https://assets.tone3000.com; font-src 'self'; connect-src 'self' https://www.tone3000.com https://api.tone3000.com https://api.github.com https://openaxe-site.pages.dev https://www.youtube.com https://cdn.jsdelivr.net https://raw.githubusercontent.com https://huggingface.co https://*.hf.co; frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://open.spotify.com; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"
     />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="icon" type="image/png" sizes="32x32" href="/icons/openaxe-32.png" />
