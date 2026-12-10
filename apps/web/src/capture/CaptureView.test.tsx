@@ -55,6 +55,13 @@ describe('CaptureView', () => {
     render(<CaptureView active={true} rig={null} context={null} onSwitchToRig={() => {}} />)
 
     expect(screen.getByText('NAM Capture & Model Trainer')).toBeInTheDocument()
+    // Only step 1 is open, and later steps are locked until it's done.
+    expect(screen.getByRole('tab', { name: /1\. Audio Pair/ })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    expect(screen.getByRole('tab', { name: /3\. Train/ })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'Start Training' })).toBeNull()
 
     // 1. Load synthetic demo pair (+96 sample delay)
     const demoBtn = screen.getByRole('button', { name: 'Load Demo Pair' })
@@ -65,7 +72,16 @@ describe('CaptureView', () => {
       expect(useCaptureStore.getState().analysis?.valid).toBe(true)
     })
 
+    // A valid analysis opens the Alignment step by itself.
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: /2\. Alignment/ })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      ),
+    )
+
     // 2. Run training
+    fireEvent.click(screen.getByRole('button', { name: /Train →/ }))
     const trainBtn = screen.getByRole('button', { name: 'Start Training' })
     expect(trainBtn).not.toBeDisabled()
     fireEvent.click(trainBtn)
@@ -73,6 +89,13 @@ describe('CaptureView', () => {
     await waitFor(() => {
       expect(useCaptureStore.getState().trainingStatus).toBe('done')
     })
+    // Finishing training opens Audition & Save by itself.
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: /4\. Audition & Save/ })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      ),
+    )
     // The mocked result reports overlapping validation: the panel must say so.
     expect(screen.getByText(/measured on training audio/i)).toBeInTheDocument()
 
@@ -181,6 +204,7 @@ describe('CaptureView', () => {
             clockDriftSamples: 0,
             driftAnchorSamples: 0,
             driftSpanSamples: 0,
+            referenceDetected: true,
             inputClippedSamples: 0,
             outputClippedSamples: 0,
             alignedLength: ref.length - 64,

@@ -20,6 +20,11 @@ struct CaptureAnalysis {
   // drift_anchor_samples + drift_span_samples. 0 span = not measured.
   int32_t drift_anchor_samples = 0;
   int32_t drift_span_samples = 0;
+  // 1 when the input is our reference sweep (its calibration bursts were
+  // found), so delay_samples marks the gear's onset. On any other signal it
+  // is a cross-correlation peak, which through distortion or a cab lands
+  // after the onset: removing it would ask the model to predict the future.
+  int32_t reference_detected = 0;
   // Count of samples whose magnitude reaches >= 0.999f.
   int32_t input_clipped_samples = 0;
   int32_t output_clipped_samples = 0;

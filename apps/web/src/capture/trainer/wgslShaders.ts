@@ -88,7 +88,10 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
   }
 
-  let a = tanh(z);
+  // WGSL tanh() is NaN for |z| >= ~45 on Apple GPUs (Metal), which poisons
+  // every weight within a step. tanh(15) is already 1.0 in f32, and the
+  // backward pass uses 1 - a*a, so clamping changes nothing else.
+  let a = tanh(clamp(z, -15.0, 15.0));
   actOut[idx] = a;
   headAcc[idx] = headAcc[idx] + a;
 }

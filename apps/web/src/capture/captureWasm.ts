@@ -16,6 +16,12 @@ export interface CaptureAnalysisResult {
    */
   driftAnchorSamples: number
   driftSpanSamples: number
+  /**
+   * True when the input is our reference sweep, so delaySamples marks the
+   * gear's onset. On any other signal it is a cross-correlation peak, which
+   * through distortion or a cab lands after the onset (see autoDelaySamples).
+   */
+  referenceDetected: boolean
   inputClippedSamples: number
   outputClippedSamples: number
   alignedLength: number
@@ -144,6 +150,65 @@ function linearToDb(amp: number): number {
   return Math.max(-120, 20 * Math.log10(amp))
 }
 
+/** Mirrors WriteCalibrationBursts in capture_align.cpp. */
+function writeCalibrationBursts(buf: Float32Array, startIdx: number, sampleRate: number): void {
+  const spacing = Math.floor(0.15 * sampleRate)
+  const halfWidth = Math.max(8, Math.floor(0.004 * sampleRate))
+  for (let b = 0; b < 3; b++) {
+    const center = startIdx + b * spacing
+    const polarity = b === 1 ? -1 : 1
+    for (let off = -halfWidth; off <= halfWidth; off++) {
+      const idx = center + off
+      if (idx < 0 || idx >= buf.length) continue
+      const x = off * 0.45
+      const sinc = off === 0 ? 1 : Math.sin(Math.PI * x) / (Math.PI * x)
+      const win = 0.5 * (1 + Math.cos((Math.PI * off) / halfWidth))
+      buf[idx] = buf[idx]! + polarity * 0.75 * sinc * win
+    }
+  }
+}
+
+/**
+ * Mirrors RefTailSilence in capture_align.cpp: 0.7 s (max searched delay +
+ * decay) from 3 s up, 0.2 s for shorter sweeps.
+ */
+function refTailSilence(sampleRate: number, total: number): number {
+  return Math.floor(sampleRate * (total >= Math.floor(sampleRate * 3) ? 0.7 : 0.2))
+}
+
+/**
+ * Whether `input` is our reference sweep: both calibration burst trains are
+ * where the generator puts them. Mirrors FindReferenceBurstWindows in
+ * capture_align.cpp.
+ */
+export function isReferenceSweep(input: Float32Array, sampleRate: number): boolean {
+  const lead = Math.floor(sampleRate * 0.2)
+  const tail = refTailSilence(sampleRate, input.length)
+  const span = Math.floor(sampleRate * 0.4)
+  if (input.length <= lead + tail + span * 2) return false
+  const margin = Math.floor(sampleRate * 0.02)
+  const len = Math.floor(sampleRate * 0.3) + 2 * margin
+  const headStart = lead + Math.floor(sampleRate * 0.05) - margin
+  const tailStart = input.length - tail - Math.floor(sampleRate * 0.35) - margin
+  if (headStart < 0 || tailStart + len > input.length) return false
+  const burst = new Float32Array(len)
+  writeCalibrationBursts(burst, margin, sampleRate)
+  const matches = (start: number) => {
+    let dot = 0
+    let ee = 0
+    let eb = 0
+    for (let i = 0; i < len; i++) {
+      const x = input[start + i]!
+      const b = burst[i]!
+      dot += x * b
+      ee += x * x
+      eb += b * b
+    }
+    return ee > 1e-9 && dot / Math.sqrt(ee * eb) > 0.98
+  }
+  return matches(headStart) && matches(tailStart)
+}
+
 export function generateReferenceSweepFallback(
   sampleRate: number,
   durationSeconds: number,
@@ -152,27 +217,10 @@ export function generateReferenceSweepFallback(
   const total = Math.max(Math.floor(sampleRate), Math.round(sampleRate * durationSeconds))
   const buf = new Float32Array(total)
 
-  const writeBursts = (startIdx: number) => {
-    const spacing = Math.floor(0.15 * sampleRate)
-    const halfWidth = Math.max(8, Math.floor(0.004 * sampleRate))
-    for (let b = 0; b < 3; b++) {
-      const center = startIdx + b * spacing
-      const polarity = b === 1 ? -1 : 1
-      for (let off = -halfWidth; off <= halfWidth; off++) {
-        const idx = center + off
-        if (idx < 0 || idx >= total) continue
-        const x = off * 0.45
-        const sinc = off === 0 ? 1 : Math.sin(Math.PI * x) / (Math.PI * x)
-        const win = 0.5 * (1 + Math.cos((Math.PI * off) / halfWidth))
-        buf[idx] = buf[idx]! + polarity * 0.75 * sinc * win
-      }
-    }
-  }
+  const writeBursts = (startIdx: number) => writeCalibrationBursts(buf, startIdx, sampleRate)
 
   const leadSilence = Math.floor(sampleRate * 0.2)
-  // Mirrors RefTailSilence in capture_align.cpp: 0.7 s (max searched delay
-  // + decay) from 3 s up, 0.2 s for shorter sweeps.
-  const tailSilence = Math.floor(sampleRate * (total >= Math.floor(sampleRate * 3) ? 0.7 : 0.2))
+  const tailSilence = refTailSilence(sampleRate, total)
   const burstSpan = Math.floor(sampleRate * 0.4)
   if (total > leadSilence + burstSpan) {
     writeBursts(leadSilence + Math.floor(sampleRate * 0.05))
@@ -298,6 +346,7 @@ export function analyzeCapturePairFallback(
     clockDriftSamples: 0,
     driftAnchorSamples: 0,
     driftSpanSamples: 0,
+    referenceDetected: false,
     inputClippedSamples: 0,
     outputClippedSamples: 0,
     alignedLength: 0,
@@ -417,6 +466,7 @@ export function analyzeCapturePairFallback(
     clockDriftSamples: 0,
     driftAnchorSamples: 0,
     driftSpanSamples: 0,
+    referenceDetected: isReferenceSweep(input, sampleRate),
     inputClippedSamples: inClip,
     outputClippedSamples: outClip,
     alignedLength,
@@ -485,6 +535,7 @@ export async function analyzeCapturePair(
       loudnessDb: mod.HEAPF32[f32 + 14]!,
       driftAnchorSamples: mod.HEAP32[i32 + 15]!,
       driftSpanSamples: mod.HEAP32[i32 + 16]!,
+      referenceDetected: mod.HEAP32[i32 + 17] !== 0,
     }
   } finally {
     mod._free(inPtr)
@@ -538,6 +589,21 @@ export async function generateProbeSignal(sampleRate = 48000, durationSeconds = 
   } finally {
     mod._free(ptr)
   }
+}
+
+/**
+ * Delay to remove by default. On our reference sweep, the measured onset.
+ * On any other pair, none: a cross-correlation peak through an amp and cab
+ * sits after the sound's onset, and removing it moves the target ahead of
+ * the input, which a causal model can't learn (on a DI/amp song pair, 0
+ * trained best and the measured +74 noticeably worse). The model's receptive
+ * field (~85 ms) absorbs the latency instead, as NAM's trainer does when it
+ * isn't given one.
+ */
+export function autoDelaySamples(
+  analysis: Pick<CaptureAnalysisResult, 'delaySamples' | 'referenceDetected'>,
+): number {
+  return analysis.referenceDetected ? analysis.delaySamples : 0
 }
 
 /** Linear clock drift to undo: see CaptureAnalysisResult.driftAnchorSamples. */

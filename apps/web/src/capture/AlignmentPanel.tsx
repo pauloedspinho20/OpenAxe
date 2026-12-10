@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { HardwareButton, Toggle, toast } from '@openaxe/ui'
 
 import { useCaptureStore } from './captureStore'
-import { applyCaptureAlignment, driftCorrectionFor } from './captureWasm'
+import { applyCaptureAlignment, autoDelaySamples, driftCorrectionFor } from './captureWasm'
 import { encodeWavF32 } from './wavCodec'
 import styles from './CaptureView.module.css'
 
@@ -212,8 +212,8 @@ export function AlignmentPanel({ onRunAnalysis }: AlignmentPanelProps) {
               <HardwareButton
                 label="Auto"
                 size="small"
-                disabled={isLocked || manualDelay === analysis.delaySamples}
-                onClick={() => setManualDelaySamples(analysis.delaySamples)}
+                disabled={isLocked || manualDelay === autoDelaySamples(analysis)}
+                onClick={() => setManualDelaySamples(autoDelaySamples(analysis))}
               />
             </div>
 
@@ -241,6 +241,15 @@ export function AlignmentPanel({ onRunAnalysis }: AlignmentPanelProps) {
             <div className={styles.errorBox}>
               Detected {clippedTotal} clipped sample{clippedTotal === 1 ? '' : 's'} (≥ -0.01 dBFS).
               Reduce send/interface gain and re-record for best accuracy.
+            </div>
+          )}
+          {!analysis.referenceDetected && (
+            <div className={styles.noticeBox}>
+              This pair wasn't recorded with the reference WAV, so the latency is left in and the
+              model learns it. Cross-correlation suggests {analysis.delaySamples >= 0 ? '+' : ''}
+              {analysis.delaySamples} smp, but through distortion or a cab that lands after the
+              sound starts, and removing it can make the model predict ahead of its input. Only dial
+              it in if the recording has a large known interface delay.
             </div>
           )}
           {driftAbs > CLOCK_DRIFT_WARN_SAMPLES && (

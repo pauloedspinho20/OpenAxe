@@ -69,6 +69,14 @@ describe('WGSL trainer shaders', () => {
     expect(entries.length).toBeGreaterThan(5)
   })
 
+  // tanh() returns NaN for |x| >= ~45 on Apple GPUs (docs/known-issues.md).
+  it.each(entries)('%s clamps every tanh() argument', (_name, code) => {
+    const noComments = code.replace(/\/\/.*$/gm, '')
+    const calls = [...noComments.matchAll(/\btanh\(([^;]*)\);/g)].map((m) => m[1]!)
+    expect(calls.length).toBeLessThan(10)
+    for (const arg of calls) expect(arg).toMatch(/^clamp\(/)
+  })
+
   it.each(entries)('%s declares no reserved-word identifiers', (_name, code) => {
     const bad = declaredIdentifiers(code).filter((n) => RESERVED_LOOKALIKES.includes(n))
     expect(bad).toEqual([])

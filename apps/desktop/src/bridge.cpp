@@ -2066,6 +2066,7 @@ std::string StudioBridge::HandleCapture(const std::string& req) {
                     {"clockDriftSamples", analysis.clock_drift_samples},
                     {"driftAnchorSamples", analysis.drift_anchor_samples},
                     {"driftSpanSamples", analysis.drift_span_samples},
+                    {"referenceDetected", analysis.reference_detected != 0},
                     {"inputClippedSamples", analysis.input_clipped_samples},
                     {"outputClippedSamples", analysis.output_clipped_samples},
                     {"alignedLength", analysis.aligned_length},

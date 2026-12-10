@@ -269,6 +269,18 @@ remove_shared_mem`, then `Trace/breakpoint trap`) as soon as GTK draws.
   calls in try/catch so a player failure can't take the rig down
   (`apps/web/public/wasm-core/openAxeRigWorklet.js`).
 
+### WGSL `tanh()` returns NaN for large inputs on Apple GPUs
+
+- **Symptom:** WebGPU capture training on a Mac stopped after a few epochs
+  with "Training diverged". Measured in Chrome on Apple Metal: `tanh(44)` is
+  0 and `tanh(45)` or larger is NaN (negative inputs are fine). A loud,
+  high-gain target pushes some layer past that, and one NaN poisons every
+  weight within a step.
+- **Workaround:** the trainer's activation kernel clamps its argument to
+  ±15 first (`tanh(15)` is already 1.0 in f32), in
+  `apps/web/src/capture/trainer/wgslShaders.ts`. `wgslShaders.test.ts`
+  checks every `tanh()` call in the shaders is clamped.
+
 ### WebKit refuses to store a Blob/File in IndexedDB
 
 - **Symptom:** "Error preparing Blob/File data to be stored in object store".

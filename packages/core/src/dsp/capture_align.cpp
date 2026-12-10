@@ -333,8 +333,10 @@ CaptureAnalysis AnalyzeCapturePair(const float* input, int32_t input_len,
   BurstWindows bursts;
   int32_t head_burst_lag = 0;
   int32_t tail_burst_lag = 0;
+  const bool is_reference = FindReferenceBurstWindows(input, input_len, sample_rate, bursts);
+  result.reference_detected = is_reference ? 1 : 0;
   const bool used_bursts =
-      FindReferenceBurstWindows(input, input_len, sample_rate, bursts) &&
+      is_reference &&
       LocalLag(input, bursts.head_start, bursts.len, output, output_len, head_peak.lag,
                kDriftSearchRadius, head_burst_lag) &&
       LocalLag(input, bursts.tail_start, bursts.len, output, output_len, head_burst_lag,
@@ -348,7 +350,9 @@ CaptureAnalysis AnalyzeCapturePair(const float* input, int32_t input_len,
 
   // Otherwise (any other signal), a tail-window check when the recording is
   // long enough (>= 65536 samples). Approximate: a filter whose phase delay
-  // differs between the head and tail content reads as a few samples.
+  // differs between the head and tail content reads as a few samples. Both
+  // windows must correlate strongly: through distortion the peaks wander by
+  // tens of samples (a DI/amp song pair at 36% read -92 with no drift).
   const int32_t tail_len = std::min<int32_t>(min_len / 4, 131072);
   if (!used_bursts && min_len >= 65536 && tail_len >= 4096) {
     const int32_t max_x_for_y = output_len - tail_len - head_peak.lag - kDriftSearchRadius;
@@ -360,12 +364,16 @@ CaptureAnalysis AnalyzeCapturePair(const float* input, int32_t input_len,
           input + bounded_x_start, tail_len,
           output + y_base, y_window_len,
           0, 2 * kDriftSearchRadius);
-      // Global coordinate frame: output[bounded_x_start + t + end_delay] ~ input[bounded_x_start + t]
-      result.end_delay_samples = head_peak.lag - kDriftSearchRadius + tail_peak.lag;
-      result.clock_drift_samples = result.end_delay_samples - result.delay_samples;
-      // Each lag is an average over its window; take the window centres.
-      result.drift_anchor_samples = head_len / 2;
-      result.drift_span_samples = bounded_x_start + tail_len / 2 - head_len / 2;
+      constexpr float kMinDriftCorrelation = 0.9f;
+      if (std::fabs(head_peak.signed_corr) >= kMinDriftCorrelation &&
+          std::fabs(tail_peak.signed_corr) >= kMinDriftCorrelation) {
+        // Global coordinate frame: output[bounded_x_start + t + end_delay] ~ input[bounded_x_start + t]
+        result.end_delay_samples = head_peak.lag - kDriftSearchRadius + tail_peak.lag;
+        result.clock_drift_samples = result.end_delay_samples - result.delay_samples;
+        // Each lag is an average over its window; take the window centres.
+        result.drift_anchor_samples = head_len / 2;
+        result.drift_span_samples = bounded_x_start + tail_len / 2 - head_len / 2;
+      }
     }
   }
 

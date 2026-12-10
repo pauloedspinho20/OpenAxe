@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 
-import type { CaptureAnalysisResult } from './captureWasm'
+import { autoDelaySamples, type CaptureAnalysisResult } from './captureWasm'
 import type { TrainProgress } from './trainer/cpuTrainer'
 import type { NamLoudnessMetadata } from './trainer/namLoudness'
 import { serializeWaveNetToNamJson, type NamCaptureMetadata } from './trainer/namSerializer'
@@ -166,7 +166,7 @@ export const useCaptureStore = create<CaptureState>((set, get) => ({
   setAnalysis: (analysis) =>
     set((s) => ({
       analysis,
-      manualDelaySamples: analysis ? analysis.delaySamples : 0,
+      manualDelaySamples: analysis ? autoDelaySamples(analysis) : 0,
       invertPolarity: analysis ? analysis.polarityInverted : false,
       correctClockDrift: true,
       metadata: analysis ? { ...s.metadata, loudnessDb: analysis.loudnessDb } : s.metadata,

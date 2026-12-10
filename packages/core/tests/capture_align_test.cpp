@@ -201,14 +201,55 @@ void TestCAbi() {
   OPENAXE_EXPECT(c_res.valid == 1);
   OPENAXE_EXPECT(c_res.delay_samples == 85);
   OPENAXE_EXPECT(c_res.polarity_inverted == 0);
+  OPENAXE_EXPECT(c_res.reference_detected == 1);
 
   const float esr = openaxe_capture_compute_esr(buf.data(), buf.data(), needed);
   OPENAXE_EXPECT(esr < 1e-7f);
 }
 
+// A song-like DI through heavy distortion plus a long, dense "cab", with no
+// drift: the correlation is low, so the tail check must not report drift,
+// and the input is not our reference.
+void TestNoDriftClaimOnLowCorrelationSong() {
+  constexpr double kRate = 48000.0;
+  const int32_t n = static_cast<int32_t>(kRate * 20.0);
+  std::vector<float> di(static_cast<size_t>(n), 0.0f);
+  uint32_t seed = 12345u;
+  double env = 0.0;
+  for (int32_t i = 0; i < n; ++i) {
+    if (i % 12000 == 0) env = 1.0;  // a new pick attack every 0.25 s
+    env *= 0.99985;
+    seed = seed * 1664525u + 1013904223u;
+    const double noise = (static_cast<double>(seed >> 8) / 16777216.0) - 0.5;
+    const double tone = std::sin(2.0 * 3.141592653589793 * (82.4 * (1 + (i / 48000) % 5)) * i / kRate);
+    di[static_cast<size_t>(i)] = static_cast<float>(0.15 * env * (tone + 0.3 * noise));
+  }
+  std::vector<float> dist(di.size());
+  for (size_t i = 0; i < di.size(); ++i) dist[i] = std::tanh(40.0f * di[i]);
+  // Dense pseudo-random decaying IR, 30 ms long.
+  std::vector<float> ir(1440);
+  for (size_t k = 0; k < ir.size(); ++k) {
+    seed = seed * 1664525u + 1013904223u;
+    ir[k] = static_cast<float>(((seed >> 8) / 16777216.0 - 0.5) * std::exp(-double(k) / 300.0));
+  }
+  std::vector<float> wet(di.size(), 0.0f);
+  for (size_t i = 0; i < wet.size(); ++i) {
+    double acc = 0.0;
+    for (size_t k = 0; k < ir.size() && k <= i; ++k) acc += ir[k] * dist[i - k];
+    wet[i] = static_cast<float>(0.1 * acc);
+  }
+  const auto a = AnalyzeCapturePair(di.data(), n, wet.data(), n, kRate);
+  OPENAXE_EXPECT(a.valid);
+  OPENAXE_EXPECT(a.peak_correlation < 0.9f);
+  OPENAXE_EXPECT(a.reference_detected == 0);
+  OPENAXE_EXPECT(a.clock_drift_samples == 0);
+  OPENAXE_EXPECT(a.drift_span_samples == 0);
+}
+
 }  // namespace
 
 int main() {
+  TestNoDriftClaimOnLowCorrelationSong();
   TestDelayRecoveryAndPolarity();
   TestClockDriftDetection();
   TestNoFalseDriftThroughFilteringAmp();

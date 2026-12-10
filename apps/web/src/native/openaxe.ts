@@ -379,6 +379,7 @@ export interface OpenAxeCaptureReply {
     clockDriftSamples: number
     driftAnchorSamples: number
     driftSpanSamples: number
+    referenceDetected: boolean
     inputClippedSamples: number
     outputClippedSamples: number
     alignedLength: number
