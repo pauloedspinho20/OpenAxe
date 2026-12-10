@@ -620,6 +620,9 @@ struct AudioEngine::BlockState {
   // protocol (always followed by RecomputeRouting); atomic only so
   // GetRelayLink may read it from any thread. Process() never reads it.
   std::atomic<int> relay_link{0};
+  // Hardware I/O of a relay (#566): a RelayHardware code, 0 = none. Written
+  // under the Tier-2 protocol; Process() reads it (relaxed) every buffer.
+  std::atomic<int> relay_hw{0};
 
   // input_l/input_r[port][frame]; most kinds use only port 0. kMixer uses
   // kMixerInputCount independent ports, summed together into port 0 right
@@ -1325,12 +1328,35 @@ bool AudioEngine::SetRelayLink(BlockId id, int link) {
   } else if (graph::IsReturnKind(state->kind)) {
     if (link < 0) return false;
     if (link == state->relay_link.load(std::memory_order_relaxed)) return true;
+    // A Return reads a bus or the hardware, never both.
+    if (link > 0) state->relay_hw.store(0, std::memory_order_relaxed);
   } else {
     return false;
   }
   state->relay_link.store(link, std::memory_order_relaxed);
   RecomputeRouting();
   return true;
+}
+
+bool AudioEngine::SetRelayHardware(BlockId id, int code) {
+  BlockState* state = FindBlock(id);
+  if (!state || !graph::IsRelayKind(state->kind)) return false;
+  int left = 0;
+  int right = 0;
+  if (code != 0 && !DecodeRelayHardware(code, left, right)) return false;
+  state->relay_hw.store(code, std::memory_order_relaxed);
+  if (code != 0 && graph::IsReturnKind(state->kind) &&
+      state->relay_link.load(std::memory_order_relaxed) != 0) {
+    state->relay_link.store(0, std::memory_order_relaxed);
+    RecomputeRouting();
+  }
+  return true;
+}
+
+int AudioEngine::GetRelayHardware(BlockId id) const {
+  const BlockState* state = FindBlockThreadSafe(id);
+  if (!state || !graph::IsRelayKind(state->kind)) return 0;
+  return state->relay_hw.load(std::memory_order_relaxed);
 }
 
 int AudioEngine::GetRelayLink(BlockId id) const {
@@ -1659,7 +1685,7 @@ void AudioEngine::RunDsp(BlockState& state, int start, int num_frames) {
 // buffer was sized for that maximum, and a host handing us a larger block must
 // not become an out-of-bounds write.
 void AudioEngine::Process(const float* const* input, int input_channels, float* const* output,
-                           int output_channels, int num_frames) {
+                           int output_channels, int num_frames, const HardwareIo& hardware) {
   const auto start = std::chrono::steady_clock::now();
   if (num_frames > max_block_size_) num_frames = max_block_size_;  // defensive clamp, no OOB writes
   if (num_frames < 0) num_frames = 0;
@@ -1674,6 +1700,14 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
     }
     ext_in_l_[static_cast<size_t>(i)] = l;
     ext_in_r_[static_cast<size_t>(i)] = r;
+  }
+
+  // Hardware Sends sum into hardware.out below, so start it silent.
+  const int hw_in_channels = hardware.in ? std::min(hardware.in_channels, kMaxHardwareChannels) : 0;
+  const int hw_out_channels =
+      hardware.out ? std::min(hardware.out_channels, kMaxHardwareChannels) : 0;
+  for (int c = 0; c < hw_out_channels; ++c) {
+    if (hardware.out[c]) std::fill_n(hardware.out[c], num_frames, 0.0f);
   }
 
   for (size_t bi = 0; bi < exec_order_.size(); ++bi) {
@@ -1705,6 +1739,23 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
       for (int i = 0; i < num_frames; ++i) {
         state.input_l[static_cast<size_t>(port)][static_cast<size_t>(i)] += src_l[i];
         state.input_r[static_cast<size_t>(port)][static_cast<size_t>(i)] += src_r[i];
+      }
+    }
+
+    // A Return reading the interface (#566): the hardware input arrives at
+    // its (otherwise cable-less) input jack. It is not linked to any Send in
+    // the graph - whatever the interface delivers this buffer is what the
+    // outboard gear sent back from earlier buffers.
+    if (hw_in_channels > 0 && graph::IsReturnKind(state.kind)) {
+      int left = 0;
+      int right = 0;
+      if (DecodeRelayHardware(state.relay_hw.load(std::memory_order_relaxed), left, right)) {
+        const float* src_l = left < hw_in_channels ? hardware.in[left] : nullptr;
+        const float* src_r = right < hw_in_channels ? hardware.in[right] : nullptr;
+        for (int i = 0; i < num_frames; ++i) {
+          state.input_l[0][static_cast<size_t>(i)] += src_l ? src_l[i] : 0.0f;
+          state.input_r[0][static_cast<size_t>(i)] += src_r ? src_r[i] : 0.0f;
+        }
       }
     }
 
@@ -1890,6 +1941,27 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
                         std::fabs(state.output_r[static_cast<size_t>(i)])});
     }
     state.meter.store(peak, std::memory_order_relaxed);
+
+    // A Send driving the interface (#566): a mono channel gets the stereo
+    // pair averaged down; a pair gets L/R. Several Sends on one channel sum.
+    if (hw_out_channels > 0 && graph::IsSendKind(state.kind)) {
+      int left = 0;
+      int right = 0;
+      if (DecodeRelayHardware(state.relay_hw.load(std::memory_order_relaxed), left, right)) {
+        float* dst_l = left < hw_out_channels ? hardware.out[left] : nullptr;
+        float* dst_r = right < hw_out_channels ? hardware.out[right] : nullptr;
+        for (int i = 0; i < num_frames; ++i) {
+          const float l = state.output_l[static_cast<size_t>(i)];
+          const float r = state.output_r[static_cast<size_t>(i)];
+          if (left == right) {
+            if (dst_l) dst_l[i] += 0.5f * (l + r);
+          } else {
+            if (dst_l) dst_l[i] += l;
+            if (dst_r) dst_r[i] += r;
+          }
+        }
+      }
+    }
     if (tap) {
       for (int i = 0; i < num_frames; ++i) {
         state.tap_out[(tap_start + static_cast<uint32_t>(i)) & (kBlockTapSize - 1)] =

@@ -215,6 +215,20 @@ void openaxe_process(OpenAxeGraph* graph, const float* const* input, int32_t inp
   }
 }
 
+void openaxe_process_io(OpenAxeGraph* graph, const float* const* input, int32_t input_channels,
+                        float* const* output, int32_t output_channels,
+                        const float* const* hw_in, int32_t hw_in_channels,
+                        float* const* hw_out, int32_t hw_out_channels, int32_t num_frames) {
+  const openaxe::engine::HardwareIo hardware{hw_in, hw_in ? hw_in_channels : 0, hw_out,
+                                             hw_out ? hw_out_channels : 0};
+  if (graph->switch_) {
+    graph->switch_->Process(input, input_channels, output, output_channels, num_frames, hardware);
+  } else {
+    LiveEngine(graph)->Process(input, input_channels, output, output_channels, num_frames,
+                               hardware);
+  }
+}
+
 // ── Gapless staged switching (issue #367) ───────────────────────────────
 // See api.h for the contract. The staged build reuses every existing entry
 // point above (add/remove/connect, params, model/IR loads, reset,
@@ -315,6 +329,16 @@ int32_t openaxe_set_relay_link(OpenAxeGraph* graph, int32_t block_id, int32_t li
 
 int32_t openaxe_get_relay_link(OpenAxeGraph* graph, int32_t block_id) {
   return LiveEngine(graph)->GetRelayLink(block_id);
+}
+
+static_assert(OPENAXE_RELAY_HW_PAIR_BASE == openaxe::engine::kRelayHwPairBase);
+
+int32_t openaxe_set_relay_hardware(OpenAxeGraph* graph, int32_t block_id, int32_t code) {
+  return LiveEngine(graph)->SetRelayHardware(block_id, code) ? 1 : 0;
+}
+
+int32_t openaxe_get_relay_hardware(OpenAxeGraph* graph, int32_t block_id) {
+  return LiveEngine(graph)->GetRelayHardware(block_id);
 }
 
 void openaxe_set_reverb_algorithm(OpenAxeGraph* graph, int32_t block_id,

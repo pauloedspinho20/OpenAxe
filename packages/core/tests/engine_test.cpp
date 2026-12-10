@@ -9,6 +9,7 @@
 #include "openaxe/engine.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -1250,6 +1251,108 @@ void TestInputMeterTracksPostTrimInput() {
   OPENAXE_EXPECT(std::fabs(engine.GetMeter(second) - 0.125f) < 1e-5f);
 }
 
+
+// ── Hardware Send/Return (issue #566) ─────────────────────────────────────
+
+// Four-channel fake interface: hw_in[c] holds the constant 0.1 * (c + 1).
+struct FakeInterface {
+  std::array<std::vector<float>, 4> in;
+  std::array<std::vector<float>, 4> out;
+  const float* in_ptrs[4];
+  float* out_ptrs[4];
+  FakeInterface() {
+    for (size_t c = 0; c < 4; ++c) {
+      in[c].assign(kFrames, 0.1f * static_cast<float>(c + 1));
+      out[c].assign(kFrames, 9.0f);  // garbage the engine must overwrite
+      in_ptrs[c] = in[c].data();
+      out_ptrs[c] = out[c].data();
+    }
+  }
+  openaxe::engine::HardwareIo Io() { return {in_ptrs, 4, out_ptrs, 4}; }
+};
+
+// Runs a stereo-in (L=l, R=r) buffer with the fake interface attached.
+std::vector<float> RunWithInterface(AudioEngine& engine, FakeInterface& io, float l, float r) {
+  std::vector<float> in_l(kFrames, l), in_r(kFrames, r), out_l(kFrames, 0.0f), out_r(kFrames, 0.0f);
+  const float* in_ptrs[2] = {in_l.data(), in_r.data()};
+  float* out_ptrs[2] = {out_l.data(), out_r.data()};
+  engine.Process(in_ptrs, 2, out_ptrs, 2, kFrames, io.Io());
+  return out_l;
+}
+
+void TestHardwareSendWritesMonoAndPairChannels() {
+  AudioEngine engine;
+  const BlockId mono = engine.AddBlock(BlockKind::kSend, 0, 1);
+  const BlockId pair = engine.AddBlock(BlockKind::kSend, 1, 1);
+  OPENAXE_EXPECT(engine.Connect(kInRailId, 0, mono, 0).ok);
+  OPENAXE_EXPECT(engine.Connect(kInRailId, 0, pair, 0).ok);
+  OPENAXE_EXPECT(engine.SetRelayHardware(mono, 2));  // Out 2, mono
+  OPENAXE_EXPECT(engine.SetRelayHardware(pair, openaxe::engine::kRelayHwPairBase + 3));  // Out 3+4
+  engine.Reset(48000.0, kFrames);
+
+  FakeInterface io;
+  RunWithInterface(engine, io, 0.2f, 0.6f);
+  for (int i = 0; i < kFrames; ++i) {
+    OPENAXE_EXPECT(io.out[0][static_cast<size_t>(i)] == 0.0f);                    // untouched: zeroed
+    OPENAXE_EXPECT(std::fabs(io.out[1][static_cast<size_t>(i)] - 0.4f) < 1e-6f);  // (L+R)/2
+    OPENAXE_EXPECT(std::fabs(io.out[2][static_cast<size_t>(i)] - 0.2f) < 1e-6f);  // L
+    OPENAXE_EXPECT(std::fabs(io.out[3][static_cast<size_t>(i)] - 0.6f) < 1e-6f);  // R
+  }
+}
+
+void TestHardwareReturnReadsInterfaceInput() {
+  AudioEngine engine;
+  const BlockId ret = engine.AddBlock(BlockKind::kReturn, 0, 4);
+  OPENAXE_EXPECT(engine.Connect(ret, 0, kOutRailId, 0).ok);
+  OPENAXE_EXPECT(engine.SetRelayHardware(ret, 3));  // In 3 = 0.3
+  engine.Reset(48000.0, kFrames);
+
+  FakeInterface io;
+  for (float sample : RunWithInterface(engine, io, 0.9f, 0.9f)) {
+    OPENAXE_EXPECT(std::fabs(sample - 0.3f) < 1e-6f);
+  }
+  // Without an interface attached the same Return is silent.
+  for (float sample : RunMono(engine, 0.9f)) OPENAXE_EXPECT(sample == 0.0f);
+}
+
+// A full outboard loop: IN -> Send (Out 1) ... interface ... In 2 -> Return
+// -> OUT. The engine never links the two; the Return hears the interface.
+void TestHardwareLoopIsNotAGraphLink() {
+  AudioEngine engine;
+  const BlockId send = engine.AddBlock(BlockKind::kSend, 0, 1);
+  const BlockId ret = engine.AddBlock(BlockKind::kReturn, 0, 4);
+  OPENAXE_EXPECT(engine.Connect(kInRailId, 0, send, 0).ok);
+  OPENAXE_EXPECT(engine.Connect(ret, 0, kOutRailId, 0).ok);
+  OPENAXE_EXPECT(engine.SetRelayHardware(send, 1));
+  OPENAXE_EXPECT(engine.SetRelayHardware(ret, 2));
+  engine.Reset(48000.0, kFrames);
+
+  FakeInterface io;
+  const auto out = RunWithInterface(engine, io, 0.5f, 0.5f);
+  for (float sample : out) OPENAXE_EXPECT(std::fabs(sample - 0.2f) < 1e-6f);  // In 2
+  for (float sample : io.out[0]) OPENAXE_EXPECT(std::fabs(sample - 0.5f) < 1e-6f);
+}
+
+// A Return reads a bus or the hardware, never both; codes are validated.
+void TestRelayHardwareRules() {
+  AudioEngine engine;
+  const BlockId send = engine.AddBlock(BlockKind::kSend, 0, 1);
+  const BlockId ret = engine.AddBlock(BlockKind::kReturn, 0, 4);
+  const BlockId cab = engine.AddBlock(BlockKind::kCab, 1, 1);
+  OPENAXE_EXPECT(engine.SetRelayLink(ret, engine.GetRelayLink(send)));
+  OPENAXE_EXPECT(engine.SetRelayHardware(ret, 4));
+  OPENAXE_EXPECT(engine.GetRelayLink(ret) == 0);
+  OPENAXE_EXPECT(engine.SetRelayLink(ret, 1));
+  OPENAXE_EXPECT(engine.GetRelayHardware(ret) == 0);
+  // A Send may feed Returns and the interface at once.
+  OPENAXE_EXPECT(engine.SetRelayHardware(send, 16));
+  OPENAXE_EXPECT(engine.GetRelayLink(send) == 1);
+  for (int bad : {-1, 17, 100, 116, 999}) OPENAXE_EXPECT(!engine.SetRelayHardware(send, bad));
+  OPENAXE_EXPECT(engine.SetRelayHardware(send, openaxe::engine::kRelayHwPairBase + 15));
+  OPENAXE_EXPECT(!engine.SetRelayHardware(cab, 1));
+  OPENAXE_EXPECT(engine.SetRelayHardware(send, 0));
+  OPENAXE_EXPECT(engine.GetRelayHardware(send) == 0);
+}
 }  // namespace
 
 int main() {
@@ -1281,6 +1384,10 @@ int main() {
   TestSendFansOutToSeveralReturns();
   TestRelinkingReturnReroutes();
   TestRelayLinkRules();
+  TestHardwareSendWritesMonoAndPairChannels();
+  TestHardwareReturnReadsInterfaceInput();
+  TestHardwareLoopIsNotAGraphLink();
+  TestRelayHardwareRules();
   TestInputMeterTracksPostTrimInput();
 
   return openaxe::test::g_failures == 0 ? 0 : 1;

@@ -142,6 +142,37 @@ struct ConnectOutcome {
 // One block's placeable state, copied out for callers that enumerate the rig
 // (state serialization today; anything else tomorrow) without touching the
 // engine's internals. id is the engine's own int id.
+// The audio interface's raw channels, for hardware Send/Return relays (issue
+// #566). Deinterleaved, num_frames samples each; null entries are skipped.
+struct HardwareIo {
+  const float* const* in = nullptr;
+  int in_channels = 0;
+  float* const* out = nullptr;
+  int out_channels = 0;
+};
+
+// Relay hardware codes (issue #566), shared with the ABI
+// (OPENAXE_RELAY_HW_*): 0 = none, 1..kMaxHardwareChannels = one mono channel
+// (1-based), kRelayHwPairBase + N = the stereo pair N, N+1 (1-based).
+inline constexpr int kMaxHardwareChannels = 16;
+inline constexpr int kRelayHwPairBase = 100;
+
+// Decode a relay hardware code into 0-based channels. False for 0 (none)
+// and for anything out of range; `right == left` for a mono channel.
+constexpr bool DecodeRelayHardware(int code, int& left, int& right) {
+  if (code >= 1 && code <= kMaxHardwareChannels) {
+    left = right = code - 1;
+    return true;
+  }
+  const int first = code - kRelayHwPairBase;
+  if (first >= 1 && first < kMaxHardwareChannels) {
+    left = first - 1;
+    right = first;
+    return true;
+  }
+  return false;
+}
+
 struct BlockSnapshot {
   BlockId id;
   graph::BlockKind kind;
@@ -266,8 +297,14 @@ class AudioEngine {
   // graph's internal (always-stereo) representation - mono input duplicates
   // to both internal channels, mono output averages the internal stereo
   // down. num_frames must be <= the max_block_size passed to Reset().
+  //
+  // `hardware` (issue #566) carries the audio interface's raw channels for
+  // hardware Send/Return relays: a Return set to a hardware input reads
+  // hardware.in, a Send set to a hardware output writes hardware.out. Every
+  // hardware.out channel is overwritten (zeroed, then the Sends summed in);
+  // the caller mixes it into the device output. Empty = no hardware I/O.
   void Process(const float* const* input, int input_channels, float* const* output,
-               int output_channels, int num_frames);
+               int output_channels, int num_frames, const HardwareIo& hardware = {});
 
   // ── Params (generic, Tier 1 / lock-free) ─────────────────────────────
   // All four are safe to call from any thread, concurrently with Process().
@@ -344,6 +381,13 @@ class AudioEngine {
   // id, a non-relay kind, a Send bus <= 0 or a negative Return link. Tier 2: it rebuilds the routing
   // tables, so it must not run concurrently with Process().
   bool SetRelayLink(BlockId id, int link);
+  // Hardware I/O of a relay (issue #566): a Send's interface output, or the
+  // interface input a Return reads, as a RelayHardware code (0 = none). A
+  // Return reads either a bus or the hardware, never both: setting one
+  // clears the other. False for an unknown id, a non-relay kind or an
+  // invalid code. Tier 2 like SetRelayLink.
+  bool SetRelayHardware(BlockId id, int code);
+  int GetRelayHardware(BlockId id) const;
   // 0 for an unknown id, an unlinked Return, or a non-relay kind.
   int GetRelayLink(BlockId id) const;
 

@@ -172,6 +172,18 @@ void openaxe_reset(OpenAxeGraph* graph, double sample_rate, int32_t max_block_si
 void openaxe_process(OpenAxeGraph* graph, const float* const* input, int32_t input_channels,
                          float* const* output, int32_t output_channels, int32_t num_frames);
 
+// openaxe_process plus the audio interface's raw channels, for hardware
+// Send/Return relays (issue #566; see openaxe_set_relay_hardware). hw_in is
+// hw_in_channels deinterleaved device inputs (read by hardware Returns);
+// hw_out is hw_out_channels buffers the call OVERWRITES - zeroed, then every
+// hardware Send summed in - for the caller to mix into the device output.
+// Either side may be null/0. Up to 16 channels per side are used. During a
+// staged switch only the incoming rig sees the hardware.
+void openaxe_process_io(OpenAxeGraph* graph, const float* const* input, int32_t input_channels,
+                        float* const* output, int32_t output_channels,
+                        const float* const* hw_in, int32_t hw_in_channels,
+                        float* const* hw_out, int32_t hw_out_channels, int32_t num_frames);
+
 // ── Gapless staged switching (issue #367) ───────────────────────────────
 // A/B rig switching without silence gaps, clicks, or audio-thread stalls:
 //
@@ -293,6 +305,18 @@ int32_t openaxe_set_relay_link(OpenAxeGraph* graph, int32_t block_id, int32_t li
 // The block's relay link (a Send's bus, a Return's source bus), 0 for an
 // unlinked Return, an unknown block or any other kind.
 int32_t openaxe_get_relay_link(OpenAxeGraph* graph, int32_t block_id);
+
+// Hardware I/O of a relay (issue #566), as a code: 0 = none,
+// 1..16 = one mono interface channel (1-based), OPENAXE_RELAY_HW_PAIR_BASE + N
+// = the stereo pair N, N+1 (1-based, N <= 15). A Send writes its output to
+// that output channel (a mono channel gets L+R averaged); a Return reads
+// that input channel instead of a bus - setting a Return's hardware clears
+// its link and vice versa. The audio itself flows through
+// openaxe_process_io. Returns 1 on success, 0 for an unknown block, a
+// non-relay kind or an invalid code. Tier 2.
+#define OPENAXE_RELAY_HW_PAIR_BASE 100
+int32_t openaxe_set_relay_hardware(OpenAxeGraph* graph, int32_t block_id, int32_t code);
+int32_t openaxe_get_relay_hardware(OpenAxeGraph* graph, int32_t block_id);
 
 // ── Delay model choice ──────────────────────────────────────────────────
 

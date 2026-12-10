@@ -645,6 +645,42 @@ int main() {
     openaxe_graph_destroy(g);
   }
 
+  // ── Relay hardware I/O survives save/load (issue #566) ─────────────────
+  {
+    OpenAxeGraph* g = openaxe_graph_create();
+    const int32_t send = openaxe_add_block(g, OPENAXE_BLOCK_SEND, 0, 1);
+    const int32_t ret = openaxe_add_block(g, OPENAXE_BLOCK_RETURN, 0, 4);
+    OPENAXE_EXPECT(openaxe_set_relay_hardware(g, send, OPENAXE_RELAY_HW_PAIR_BASE + 3) == 1);
+    OPENAXE_EXPECT(openaxe_set_relay_hardware(g, ret, 2) == 1);
+    OPENAXE_EXPECT(openaxe_set_relay_hardware(g, ret, 17) == 0);
+    OPENAXE_EXPECT(openaxe_connect(g, ret, 0, kOutRail, 0) >= 0);
+
+    const int32_t needed = openaxe_serialize_state(g, nullptr, 0);
+    std::vector<char> buf(static_cast<size_t>(needed));
+    openaxe_serialize_state(g, buf.data(), needed);
+    OPENAXE_EXPECT(std::strstr(buf.data(), "\"relayHardware\"") != nullptr);
+
+    OpenAxeGraph* r = openaxe_graph_create();
+    OPENAXE_EXPECT(openaxe_load_state(r, buf.data()) == OPENAXE_LOAD_STATE_OK);
+    OPENAXE_EXPECT(openaxe_get_relay_hardware(r, 0) == OPENAXE_RELAY_HW_PAIR_BASE + 3);
+    OPENAXE_EXPECT(openaxe_get_relay_hardware(r, 1) == 2);
+
+    // The ABI entry point carries the interface: In 2 reaches the output.
+    const int32_t frames = 64;
+    std::vector<float> zeros(static_cast<size_t>(frames), 0.0f);
+    std::vector<float> in2(static_cast<size_t>(frames), 0.25f);
+    std::vector<float> out_l(static_cast<size_t>(frames), 0.0f);
+    std::vector<float> out_r(static_cast<size_t>(frames), 0.0f);
+    const float* in_ptrs[1] = {zeros.data()};
+    float* out_ptrs[2] = {out_l.data(), out_r.data()};
+    const float* hw_in[2] = {zeros.data(), in2.data()};
+    openaxe_reset(r, 48000.0, frames);
+    openaxe_process_io(r, in_ptrs, 1, out_ptrs, 2, hw_in, 2, nullptr, 0, frames);
+    for (float sample : out_l) OPENAXE_EXPECT(std::fabs(sample - 0.25f) < 1e-6f);
+    openaxe_graph_destroy(r);
+    openaxe_graph_destroy(g);
+  }
+
   // ── Legacy fixed-pair relays migrate (issue #566) ──────────────────────
   // Rigs saved before #566 name "send-1".."return-2". The pair number becomes
   // the relay link, so pair 2 still routes into Return 2 - here Send 2 is the

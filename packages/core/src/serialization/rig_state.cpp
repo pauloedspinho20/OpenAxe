@@ -288,6 +288,9 @@ std::string SerializeState(const AudioEngine& engine, bool embed_assets) {
     // Send/Return relay link (#566): a Send's bus, the bus a Return reads.
     if (graph::IsRelayKind(snap.kind)) {
       block.Set("relayLink", Value::Number(engine.GetRelayLink(snap.id)));
+      if (const int hw = engine.GetRelayHardware(snap.id); hw != 0) {
+        block.Set("relayHardware", Value::Number(hw));
+      }
     }
 
     // Asset references / payloads (#120). Amp-family blocks carry their loaded
@@ -766,6 +769,14 @@ LoadOutcome LoadState(AudioEngine& engine, const char* json_text) {
       if (!graph::IsReturnKind(doc_block.kind)) continue;
       const int link = doc_block.relay_link;
       engine.SetRelayLink(doc_block.new_id, link > 0 && taken.contains(link) ? link : 0);
+    }
+    // Hardware I/O (#566) after the links: on a Return it replaces the bus.
+    // An invalid code is ignored (the relay keeps no hardware).
+    for (const DocBlock& doc_block : placed) {
+      if (!graph::IsRelayKind(doc_block.kind)) continue;
+      if (const Value* hw = doc_block.entry->Find("relayHardware"); hw != nullptr && hw->IsNumber()) {
+        engine.SetRelayHardware(doc_block.new_id, static_cast<int>(hw->AsNumber()));
+      }
     }
   }
 
