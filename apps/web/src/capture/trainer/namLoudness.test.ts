@@ -30,5 +30,7 @@ describe('computeNamLoudnessMetadata', () => {
     const { loudness, gain } = computeNamLoudnessMetadata(config, weights, standardInput)
     expect(loudness).toBeCloseTo(NAM_LOUDNESS, 3)
     expect(gain).toBeCloseTo(NAM_GAIN, 4)
-  })
+    // Twelve CPU forward passes over 1 s of audio: ~4 s on a laptop, ~10-13 s
+    // on a busy CI runner, past vitest's 10 s default.
+  }, 60_000)
 })
