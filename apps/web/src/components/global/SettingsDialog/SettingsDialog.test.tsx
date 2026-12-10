@@ -75,11 +75,8 @@ describe('components/SettingsDialog', () => {
 
     it('switches tab on click and remembers it for next time', () => {
       renderDialog()
-      fireEvent.click(screen.getByRole('tab', { name: 'Storage & Backup' }))
-      expect(screen.getByRole('tab', { name: 'Storage & Backup' })).toHaveAttribute(
-        'aria-selected',
-        'true',
-      )
+      fireEvent.click(screen.getByRole('tab', { name: 'Storage' }))
+      expect(screen.getByRole('tab', { name: 'Storage' })).toHaveAttribute('aria-selected', 'true')
       expect(screen.getByRole('button', { name: 'Clear Cache' })).toBeInTheDocument()
       expect(screen.queryByLabelText('Input device')).not.toBeVisible()
       expect(useSettingsStore.getState().settingsTab).toBe('storage')
@@ -99,7 +96,7 @@ describe('components/SettingsDialog', () => {
       renderDialog()
       fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
       fireEvent.click(screen.getByRole('tab', { name: 'Audio' }))
-      fireEvent.click(screen.getByRole('tab', { name: 'Storage & Backup' }))
+      fireEvent.click(screen.getByRole('tab', { name: 'Storage' }))
       expect(screen.getByRole('button', { name: 'Yes, Delete Everything' })).toBeInTheDocument()
     })
   })
@@ -366,6 +363,20 @@ describe('components/SettingsDialog', () => {
       expect(clearAssetCache).toHaveBeenCalled()
       const message = screen.getByText('Cache cleared.')
       expect(message.closest('section')?.textContent).toContain('0 file(s)')
+    })
+  })
+
+  describe('the General tab', () => {
+    it('turns the unsaved-preset warning off and back on', () => {
+      useSettingsStore.setState({ settingsTab: 'general', warnUnsavedPreset: true })
+      renderDialog()
+      const toggle = screen.getByRole('switch', { name: 'Warn about unsaved changes' })
+      expect(toggle).toHaveAttribute('aria-checked', 'true')
+      fireEvent.click(toggle)
+      expect(useSettingsStore.getState().warnUnsavedPreset).toBe(false)
+      expect(screen.getByText(/discards unsaved changes without asking/)).toBeInTheDocument()
+      fireEvent.click(toggle)
+      expect(useSettingsStore.getState().warnUnsavedPreset).toBe(true)
     })
   })
 })

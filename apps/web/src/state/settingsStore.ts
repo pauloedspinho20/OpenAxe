@@ -12,7 +12,7 @@ import { persist } from 'zustand/middleware'
 export type MidiEngineId = 'builtin' | 'soundfont' | 'core'
 
 /** The Settings dialog's tabs, in display order. */
-export const SETTINGS_TABS = ['audio', 'sound', 'tone3000', 'storage'] as const
+export const SETTINGS_TABS = ['audio', 'sound', 'general', 'tone3000', 'storage'] as const
 export type SettingsTab = (typeof SETTINGS_TABS)[number]
 
 const isSettingsTab = (v: unknown): v is SettingsTab =>
@@ -32,6 +32,11 @@ export interface SettingsState {
   open: boolean
   /** The Settings tab on show; persisted so the dialog reopens where it was left. */
   settingsTab: SettingsTab
+  /**
+   * Ask before switching away from a preset with unsaved edits. Off means the
+   * switch goes ahead and the edits are discarded, as DISCARD does.
+   */
+  warnUnsavedPreset: boolean
   /** Slim-size fraction in [0.01, 1] - 1 is full quality/fidelity. */
   namQuality: number
   midiEngine: MidiEngineId
@@ -42,6 +47,7 @@ export interface SettingsState {
   openSettings: () => void
   closeSettings: () => void
   setSettingsTab: (tab: SettingsTab) => void
+  setWarnUnsavedPreset: (warn: boolean) => void
   setNamQuality: (quality: number) => void
   setMidiEngine: (engine: MidiEngineId) => void
   setActiveSoundFontId: (id: string | null) => void
@@ -58,6 +64,7 @@ export const useSettingsStore = create<SettingsState>()(
     (set) => ({
       open: false,
       settingsTab: 'audio',
+      warnUnsavedPreset: true,
       namQuality: 1,
       midiEngine: 'builtin',
       activeSoundFontId: null,
@@ -67,6 +74,7 @@ export const useSettingsStore = create<SettingsState>()(
       openSettings: () => set({ open: true }),
       closeSettings: () => set({ open: false }),
       setSettingsTab: (settingsTab) => set({ settingsTab }),
+      setWarnUnsavedPreset: (warnUnsavedPreset) => set({ warnUnsavedPreset }),
       setNamQuality: (quality) => set({ namQuality: Math.min(1, Math.max(0.01, quality)) }),
       setMidiEngine: (midiEngine) => set({ midiEngine }),
       setActiveSoundFontId: (activeSoundFontId) => set({ activeSoundFontId }),
@@ -94,6 +102,7 @@ export const useSettingsStore = create<SettingsState>()(
       name: 'openaxe-settings',
       partialize: (state) => ({
         settingsTab: state.settingsTab,
+        warnUnsavedPreset: state.warnUnsavedPreset,
         namQuality: state.namQuality,
         midiEngine: state.midiEngine,
         activeSoundFontId: state.activeSoundFontId,
@@ -108,6 +117,11 @@ export const useSettingsStore = create<SettingsState>()(
           ...p,
           // A tab that no longer exists (renamed or removed) falls back to Audio.
           settingsTab: isSettingsTab(p?.settingsTab) ? p.settingsTab : current.settingsTab,
+          // Settings saved before this option existed keep the old behaviour: ask.
+          warnUnsavedPreset:
+            typeof p?.warnUnsavedPreset === 'boolean'
+              ? p.warnUnsavedPreset
+              : current.warnUnsavedPreset,
           midiEngine:
             p?.midiEngine === 'core' ? 'soundfont' : (p?.midiEngine ?? current.midiEngine),
         }

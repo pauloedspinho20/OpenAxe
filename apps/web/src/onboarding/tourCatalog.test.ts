@@ -87,7 +87,7 @@ describe('onboarding/tourCatalog', () => {
       await step.beforeEnter?.(helpers, makeCtx())
       tabs.push(useSettingsStore.getState().settingsTab)
     }
-    expect(tabs).toEqual(['audio', 'sound', 'storage'])
+    expect(tabs).toEqual(['audio', 'sound', 'general', 'storage'])
     expect(helpers.ensureDialog).toHaveBeenCalledWith('settings')
   })
 })

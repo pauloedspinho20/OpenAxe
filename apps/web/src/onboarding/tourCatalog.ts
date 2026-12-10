@@ -655,6 +655,15 @@ function buildSettingsSteps(): TourStepSpec[] {
       beforeEnter: (h) => showSettingsTab(h, 'sound'),
     },
     {
+      element: T('settings-general'),
+      title: 'Unsaved-Change Warning',
+      description:
+        'Choose whether switching presets asks first when the current one has unsaved edits, or simply discards them.',
+      side: 'bottom',
+      waitForSelector: T('settings-general'),
+      beforeEnter: (h) => showSettingsTab(h, 'general'),
+    },
+    {
       element: T('settings-backup'),
       title: 'Backup, Restore & Cache',
       description:

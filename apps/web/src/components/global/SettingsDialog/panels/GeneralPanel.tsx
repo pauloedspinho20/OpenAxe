@@ -1,0 +1,27 @@
+import { useSettingsStore } from '../../../../state/settingsStore'
+import { Toggle } from '@openaxe/ui'
+import styles from '../SettingsDialog.module.css'
+
+/** App behaviour that is not about audio, sound or storage. */
+export function GeneralPanel() {
+  const warnUnsavedPreset = useSettingsStore((s) => s.warnUnsavedPreset)
+  const setWarnUnsavedPreset = useSettingsStore((s) => s.setWarnUnsavedPreset)
+
+  return (
+    <section className={styles.section} data-tour="settings-general">
+      <span className={`label ${styles.sectionLabel}`}>Presets</span>
+      <div className={styles.row}>
+        <Toggle
+          label="Warn about unsaved changes"
+          checked={warnUnsavedPreset}
+          onChange={setWarnUnsavedPreset}
+        />
+      </div>
+      <p className={styles.sectionHint}>
+        {warnUnsavedPreset
+          ? 'Switching presets from the preset bar asks first when the current preset has changes that have not been saved.'
+          : 'Switching presets from the preset bar discards unsaved changes without asking. The Save button still lights up while a preset has changes.'}
+      </p>
+    </section>
+  )
+}

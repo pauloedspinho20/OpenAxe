@@ -82,6 +82,8 @@ export interface DataBundle {
   onboardingProgress?: OnboardingProgress | null
   io: { inputGain: number; inputChannel: InputChannelMode; latencyHint: LatencyHint } | null
   namQuality: number
+  /** Absent in backups made before the option existed; restores as on. */
+  warnUnsavedPreset?: boolean
 }
 
 /** Gathers every store into one in-memory bundle, ready to serialize. */
@@ -130,6 +132,7 @@ export async function buildDataBundle(): Promise<DataBundle> {
       latencyHint: io.latencyHint,
     },
     namQuality: useSettingsStore.getState().namQuality,
+    warnUnsavedPreset: useSettingsStore.getState().warnUnsavedPreset,
   }
 }
 
@@ -171,6 +174,7 @@ function validateBundle(value: unknown): DataBundle {
       : {}),
     io: (v.io as DataBundle['io']) ?? null,
     namQuality: typeof v.namQuality === 'number' ? v.namQuality : 1,
+    warnUnsavedPreset: typeof v.warnUnsavedPreset === 'boolean' ? v.warnUnsavedPreset : true,
   }
 }
 
@@ -229,6 +233,7 @@ export async function importDataBundle(bundle: DataBundle): Promise<void> {
     })
   }
   useSettingsStore.getState().setNamQuality(bundle.namQuality)
+  useSettingsStore.getState().setWarnUnsavedPreset(bundle.warnUnsavedPreset ?? true)
 }
 
 /** Total cached model/IR blobs, for the Settings dialog's cache section. */

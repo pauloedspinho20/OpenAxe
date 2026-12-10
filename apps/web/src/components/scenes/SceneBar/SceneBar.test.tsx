@@ -8,6 +8,7 @@ import { usePresetBankStore } from '../../../state/presetBankStore'
 import { useCurrentPresetStore } from '../../../state/currentPresetStore'
 import { usePresetManager } from '../../../state/presetManager'
 import { useSceneManager } from '../../../state/sceneManager'
+import { useSettingsStore } from '../../../state/settingsStore'
 import { createEmptyBank } from '../../../scenes/sceneBankStore'
 import { createEmptyPresetBank } from '../../../presets/presetBankStore'
 import type { Preset } from '../../../presets/types'
@@ -76,6 +77,7 @@ describe('SceneBar', () => {
     usePresetManager.getState().closeManager()
     useCurrentPresetStore.getState().setSaved(null)
     useGraphStore.setState({ blocks: [], edges: [], masterLevel: 1, masterMuted: false })
+    useSettingsStore.setState({ warnUnsavedPreset: true })
   })
 
   afterEach(() => {
@@ -199,5 +201,50 @@ describe('SceneBar', () => {
     expect(sheet).toContainElement(screen.getByRole('button', { name: 'Pick preset…' }))
     expect(sheet).toContainElement(screen.getByRole('button', { name: 'Rename' }))
     expect(sheet).toContainElement(screen.getByRole('button', { name: 'Clear slot' }))
+  })
+
+  describe('switching away from unsaved changes', () => {
+    const fakeRig = { getBlock: () => null } as unknown as GraphRig
+
+    /** Slot 5 holds "My Lead Tone", which has been edited since it was saved. */
+    async function renderDirty() {
+      hydrateStores()
+      useSceneStore.getState().setActive(0, 4)
+      useCurrentPresetStore.getState().setSaved(emptyPreset())
+      useGraphStore.getState().addBlock('compressor', 0, 0)
+      render(<SceneBar rig={fakeRig} context={null} />)
+      await waitFor(() => expect(screen.getByText('My Lead Tone')).toBeInTheDocument())
+      // Slot 1 is empty and not the active slot.
+      fireEvent.click(screen.getAllByTitle('Empty')[0]!)
+    }
+
+    it('asks first while the warning is on', async () => {
+      await renderDirty()
+      expect(screen.getByRole('dialog', { name: 'Unsaved changes' })).toBeInTheDocument()
+      expect(goToSlotMock).not.toHaveBeenCalled()
+    })
+
+    it('switches without asking when the warning is off', async () => {
+      useSettingsStore.setState({ warnUnsavedPreset: false })
+      await renderDirty()
+      expect(screen.queryByRole('dialog', { name: 'Unsaved changes' })).toBeNull()
+      expect(goToSlotMock).toHaveBeenCalledWith(0, { source: 'ui' })
+    })
+
+    it('"Don\'t ask again" with DISCARD turns the warning off and switches', async () => {
+      await renderDirty()
+      fireEvent.click(screen.getByRole('switch', { name: "Don't ask again" }))
+      fireEvent.click(screen.getByRole('button', { name: 'DISCARD' }))
+      expect(useSettingsStore.getState().warnUnsavedPreset).toBe(false)
+      expect(goToSlotMock).toHaveBeenCalledWith(0, { source: 'ui' })
+    })
+
+    it('"Don\'t ask again" with CANCEL leaves the warning on', async () => {
+      await renderDirty()
+      fireEvent.click(screen.getByRole('switch', { name: "Don't ask again" }))
+      fireEvent.click(screen.getByRole('button', { name: 'CANCEL' }))
+      expect(useSettingsStore.getState().warnUnsavedPreset).toBe(true)
+      expect(goToSlotMock).not.toHaveBeenCalled()
+    })
   })
 })

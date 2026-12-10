@@ -8,6 +8,7 @@ describe('settingsStore', () => {
     useSettingsStore.setState({
       open: false,
       settingsTab: 'audio',
+      warnUnsavedPreset: true,
       namQuality: 1,
       midiEngine: 'builtin',
       activeSoundFontId: null,
@@ -97,6 +98,7 @@ describe('settingsStore', () => {
     const parsed = JSON.parse(raw!)
     expect(parsed.state).toEqual({
       settingsTab: 'audio',
+      warnUnsavedPreset: true,
       namQuality: 0.42,
       midiEngine: 'soundfont',
       activeSoundFontId: null,
@@ -127,5 +129,26 @@ describe('settingsStore', () => {
     )
     await useSettingsStore.persist.rehydrate()
     expect(useSettingsStore.getState().settingsTab).toBe('audio')
+  })
+
+  it('warns about unsaved preset changes by default, and remembers turning it off', () => {
+    expect(useSettingsStore.getState().warnUnsavedPreset).toBe(true)
+    useSettingsStore.getState().setWarnUnsavedPreset(false)
+    expect(JSON.parse(localStorage.getItem('openaxe-settings')!).state.warnUnsavedPreset).toBe(
+      false,
+    )
+  })
+
+  it('keeps warning for settings saved before the option existed', async () => {
+    // Set the store first: every setState re-saves, which would overwrite the
+    // older-format value planted below.
+    useSettingsStore.setState({ warnUnsavedPreset: true, namQuality: 1 })
+    localStorage.setItem(
+      'openaxe-settings',
+      JSON.stringify({ state: { namQuality: 0.5 }, version: 0 }),
+    )
+    await useSettingsStore.persist.rehydrate()
+    expect(useSettingsStore.getState().warnUnsavedPreset).toBe(true)
+    expect(useSettingsStore.getState().namQuality).toBe(0.5)
   })
 })

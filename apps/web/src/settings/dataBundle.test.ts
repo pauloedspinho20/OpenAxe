@@ -95,7 +95,7 @@ describe('dataBundle', () => {
     useTone3000Library.setState({ entries: [] })
     localStorage.clear()
     useIOStore.setState({ inputGain: 1, inputChannel: 'l', latencyHint: 'interactive' })
-    useSettingsStore.setState({ namQuality: 1 })
+    useSettingsStore.setState({ namQuality: 1, warnUnsavedPreset: true })
     // Tone3000Library.importAsset downloads the model blob via fetch.
     vi.stubGlobal(
       'fetch',
@@ -185,6 +185,8 @@ describe('dataBundle', () => {
       expect(parsed.onboardingDismissed).toBe(false)
       expect(parsed.io).toBeNull()
       expect(parsed.namQuality).toBe(1)
+      // Backups from before the option existed restore the warning as on.
+      expect(parsed.warnUnsavedPreset).toBe(true)
     })
 
     it('coerces onboardingDismissed to a boolean and preserves a string theme', async () => {
@@ -258,6 +260,15 @@ describe('dataBundle', () => {
       expect(useIOStore.getState().inputChannel).toBe('stereo')
       expect(useIOStore.getState().latencyHint).toBe('balanced')
       expect(useSettingsStore.getState().namQuality).toBe(0.75)
+    })
+
+    it('round-trips the unsaved-preset warning setting', async () => {
+      useSettingsStore.setState({ warnUnsavedPreset: false })
+      const bundle = await buildDataBundle()
+      expect(bundle.warnUnsavedPreset).toBe(false)
+      useSettingsStore.setState({ warnUnsavedPreset: true })
+      await importDataBundle(bundle)
+      expect(useSettingsStore.getState().warnUnsavedPreset).toBe(false)
     })
 
     it('does not write a theme that is neither dark nor light', async () => {

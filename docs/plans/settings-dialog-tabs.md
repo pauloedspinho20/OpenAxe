@@ -1,7 +1,11 @@
 # Plan: Tabbed Settings dialog, missing settings, and the unsaved-preset warning
 
-Status: proposal. Nothing here is implemented. File references were read on
-branch `feat/422-builtin-mic-feedback-guard`.
+Status: §3 (tabs) and §4.1 (unsaved-preset warning) are implemented; §4.2–§4.6
+and the open questions in §6 are still proposals. File references in §1 were
+read on branch `feat/422-builtin-mic-feedback-guard`, before the change.
+
+The Storage tab is labelled **Storage**, not "Storage & Backup": with five tabs,
+the longer label did not fit a 375 px phone without truncating every tab.
 
 ## 1. What exists today
 
@@ -52,13 +56,13 @@ branch `feat/422-builtin-mic-feedback-guard`.
 
 ## 2. Target layout: five tabs
 
-| Tab                  | Sections                                                                                                 | Plugin shell                                   |
-| -------------------- | -------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| **Audio**            | Input (device, channel, mic-feedback notice, mic error), Output, Buffer / Latency + Restart, Diagnostics | Input channel + Diagnostics only               |
-| **Sound**            | NAM model quality, Tab MIDI sound engine                                                                 | NAM quality only (MIDI engine is hidden today) |
-| **General** _(new)_  | Appearance (theme), Presets (unsaved-changes warning), Startup, Updates, Guided tours (see §4)           | Same, minus items marked "not in plugin"       |
-| **Tone3000**         | Account, Factory Pack, Import account tones                                                              | Same                                           |
-| **Storage & Backup** | Model/IR cache, Export / Import / Delete user data                                                       | Same                                           |
+| Tab                 | Sections                                                                                                 | Plugin shell                                   |
+| ------------------- | -------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| **Audio**           | Input (device, channel, mic-feedback notice, mic error), Output, Buffer / Latency + Restart, Diagnostics | Input channel + Diagnostics only               |
+| **Sound**           | NAM model quality, Tab MIDI sound engine                                                                 | NAM quality only (MIDI engine is hidden today) |
+| **General** _(new)_ | Appearance (theme), Presets (unsaved-changes warning), Startup, Updates, Guided tours (see §4)           | Same, minus items marked "not in plugin"       |
+| **Tone3000**        | Account, Factory Pack, Import account tones                                                              | Same                                           |
+| **Storage**         | Model/IR cache, Export / Import / Delete user data                                                       | Same                                           |
 
 Reasoning: Audio is what most people open Settings for, so it is the default
 tab. Diagnostics moves next to the buffer setting it explains. Cache joins

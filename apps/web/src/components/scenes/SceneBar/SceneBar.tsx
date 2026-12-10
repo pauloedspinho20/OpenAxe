@@ -8,10 +8,11 @@ import { usePresetBankStore } from '../../../state/presetBankStore'
 import { useSceneStore } from '../../../state/sceneStore'
 import { useSceneManager } from '../../../state/sceneManager'
 import { usePresetManager } from '../../../state/presetManager'
+import { useSettingsStore } from '../../../state/settingsStore'
 import { capturePreset } from '../../../presets/capture'
 import { getPreset, listPresets, savePreset } from '../../../presets/presetStore'
 import type { Preset } from '../../../presets/types'
-import { BottomSheet, Dialog, HardwareButton, toast } from '@openaxe/ui'
+import { BottomSheet, Dialog, HardwareButton, Toggle, toast } from '@openaxe/ui'
 import { useIsMobile } from '../../../hooks/useViewport'
 import styles from './SceneBar.module.css'
 
@@ -60,6 +61,8 @@ export function SceneBar({ rig }: SceneBarProps) {
   const [saveBusy, setSaveBusy] = useState(false)
   const [namingOpen, setNamingOpen] = useState(false)
   const [confirmOpen, setConfirmOpen] = useState(false)
+  const [dontAskAgain, setDontAskAgain] = useState(false)
+  const warnUnsavedPreset = useSettingsStore((s) => s.warnUnsavedPreset)
   // Preset switch waiting on the user's decision about unsaved edits.
   const pendingRef = useRef<(() => void) | null>(null)
   const [newName, setNewName] = useState('')
@@ -156,13 +159,18 @@ export function SceneBar({ rig }: SceneBarProps) {
     }
   }
 
-  /** Run a preset switch, first asking what to do with unsaved edits. */
+  /**
+   * Run a preset switch, first asking what to do with unsaved edits - unless
+   * the user turned that question off (Settings → General), in which case the
+   * edits are discarded, as DISCARD would.
+   */
   const guardUnsaved = (action: () => void) => {
-    if (!isDirty) {
+    if (!isDirty || !warnUnsavedPreset) {
       action()
       return
     }
     pendingRef.current = action
+    setDontAskAgain(false)
     setConfirmOpen(true)
   }
 
@@ -551,6 +559,14 @@ export function SceneBar({ rig }: SceneBarProps) {
             : 'This slot has a rig that has not been saved as a preset.'}{' '}
           Switching presets will lose them.
         </p>
+        {/* Only DISCARD honours this: turning the warning off means "switch and
+            discard", so saving or cancelling must not quietly change it. */}
+        <Toggle label="Don't ask again" checked={dontAskAgain} onChange={setDontAskAgain} />
+        {dontAskAgain && (
+          <p className={styles.confirmHint}>
+            Applies when you discard. Turn the warning back on in Settings → General.
+          </p>
+        )}
         <div className={styles.nameForm}>
           <HardwareButton label="CANCEL" onClick={cancelPending} fullWidth />
           <HardwareButton
@@ -558,6 +574,7 @@ export function SceneBar({ rig }: SceneBarProps) {
             variant="danger"
             fullWidth
             onClick={() => {
+              if (dontAskAgain) useSettingsStore.getState().setWarnUnsavedPreset(false)
               setConfirmOpen(false)
               finishPending()
             }}
