@@ -7,6 +7,16 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 
 ## [Unreleased]
 
+## [0.16.1] - 2026-12-10
+### Fixed
+- fix(web): allow files.tone3000.com in connect-src for model downloads (ef607e0)
+
+### Changed
+- ci: revert desktop/plugin gating, correct deploy comments (583ed10)
+- ci: cut redundant runs, fix labeler concurrency, drop dead deploy block (89237a9)
+
+
+
 ## [0.16.0] - 2026-12-10
 ### Added
 - feat(capture): train NAM A2 models, with MRSTFT loss, stop and resume (0102335)
