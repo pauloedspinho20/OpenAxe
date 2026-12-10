@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, fireEvent, act } from '@testing-library/react'
+import { render, screen, fireEvent, act, waitFor } from '@testing-library/react'
 import { SettingsDialog } from './SettingsDialog'
 import { getShellKind, shellOwnsAudioDevice } from '../../../native/openaxe'
 import { useIOStore } from '../../../state/ioStore'
@@ -360,6 +360,9 @@ describe('components/SettingsDialog', () => {
         .mockResolvedValueOnce({ count: 0, bytes: 0 })
       renderDialog()
       const clear = await screen.findByRole('button', { name: 'Clear Cache' })
+      // The button stays disabled until the cache count has loaded; clicking
+      // it any earlier does nothing (this raced, and lost, on CI).
+      await waitFor(() => expect(clear).toBeEnabled())
       await act(async () => {
         fireEvent.click(clear)
       })
