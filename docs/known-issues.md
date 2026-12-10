@@ -402,6 +402,18 @@ remove_shared_mem`, then `Trace/breakpoint trap`) as soon as GTK draws.
   tab toolbox) don't save. Use real typing (Playwright `fill`/`type`) for
   those fields.
 
+### Playwright Firefox loses a `srcdoc` iframe that keeps re-navigating
+
+- **Symptom:** in `e2e/theory.spec.ts`, stepping the THEORY Sheet through all
+  12 keys (each click replaces the preview iframe's `srcdoc`) made a
+  `frameLocator` expect hang on Firefox at a random key. It ran until the
+  60s test timeout and never hit its own expect timeout. It happens on every
+  CI retry, and locally about 2 runs in 3 when it enters the frame after many
+  reloads. Chromium is fine.
+- **Workaround:** the test reads the rendered sheet through the iframe's
+  same-origin `contentDocument` with `locator.evaluate` from the parent page,
+  so Playwright never has to track the frame itself.
+
 ### CI flakes
 
 - `desktop.yml` on Linux occasionally fails in `apt-get` (mirror timeouts);
