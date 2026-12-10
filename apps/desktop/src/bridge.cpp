@@ -1044,6 +1044,33 @@ std::string StudioBridge::HandleSetRelayLink(const std::string& req) {
   }
 }
 
+// Hardware I/O of a Send/Return relay (issue #566): the code the core
+// takes (0 = none, 1..16 mono channel, OPENAXE_RELAY_HW_PAIR_BASE + N pair).
+// The audio flows through openaxe_process_io in AudioIO's callback.
+std::string StudioBridge::HandleSetRelayHardware(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json& o = args.empty() ? json::object() : args[0];
+    const std::string js_id = o.value("blockId", "");
+    const int32_t code = o.value("code", 0);
+    const bool stage = o.value("stage", false);
+    bool ok = false;
+    Call([&] {
+      MutationTarget target;
+      if (!ResolveTarget(stage, &target).empty()) return;
+      const auto it = target.blocks->find(js_id);
+      if (it == target.blocks->end()) return;
+      MutateOn(target,
+               [&] { ok = openaxe_set_relay_hardware(target.graph, it->second.core_id, code) == 1; },
+               /*reset_after=*/false);
+    });
+    if (!ok) return JsonError("setRelayHardware: refused");
+    return (json{{"ok", true}}).dump();
+  } catch (const std::exception& e) {
+    return JsonError(std::string("setRelayHardware: ") + e.what());
+  }
+}
+
 std::string StudioBridge::HandleSetBypass(const std::string& req) {
   try {
     const json args = ParseArgs(req);

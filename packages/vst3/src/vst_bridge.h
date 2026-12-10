@@ -76,6 +76,7 @@ class VstBridge {
   std::string HandleSetReverbAlgorithm(const std::string& argsJson);
   std::string HandleSetDelayModel(const std::string& argsJson);
   std::string HandleSetRelayLink(const std::string& argsJson);
+  std::string HandleSetRelayHardware(const std::string& argsJson);
   std::string HandleLoadIrWav(const std::string& argsJson);
   std::string HandleUnloadIr(const std::string& argsJson);
   std::string HandleSecureStore(const std::string& argsJson);

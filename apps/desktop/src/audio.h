@@ -162,6 +162,11 @@ struct RtCallbackState {
   // onto higher channels or mono outputs without mutating driver buffers.
   std::array<std::vector<float>, 2> out_scratch;
 
+  // Hardware Send outputs (issue #566): openaxe_process_io overwrites one
+  // buffer per device output channel, which the callback then mixes into
+  // the device output on top of the rig's main pair.
+  std::array<std::vector<float>, kMaxIoChannels> hw_out_scratch;
+
   // Input TRIM (the web UI's ioStore.inputGain), 1 = unity. The web engine
   // applies this with a GainNode between the input source and the rig; the
   // desktop shell owns its own device I/O, so it applies the same scalar here

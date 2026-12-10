@@ -340,6 +340,8 @@ int main(int argc, char** argv) {
          &openaxe_desktop::StudioBridge::HandleSetReverbAlgorithm);
     Bind(w, bridge, "openAxe.setDelayModel", &openaxe_desktop::StudioBridge::HandleSetDelayModel);
     Bind(w, bridge, "openAxe.setRelayLink", &openaxe_desktop::StudioBridge::HandleSetRelayLink);
+    Bind(w, bridge, "openAxe.setRelayHardware",
+         &openaxe_desktop::StudioBridge::HandleSetRelayHardware);
     Bind(w, bridge, "openAxe.meters", &openaxe_desktop::StudioBridge::HandleMeters);
     Bind(w, bridge, "openAxe.cpuLoad", &openaxe_desktop::StudioBridge::HandleCpuLoad);
     Bind(w, bridge, "openAxe.getTap", &openaxe_desktop::StudioBridge::HandleGetTap);
