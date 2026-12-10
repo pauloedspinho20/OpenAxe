@@ -232,8 +232,9 @@ struct IrAssetSource {
 //   Process(): the generic param get/set (SetParam/GetParam/ParamCount/
 //   ParamInfo - the param mirror is std::atomic), SetReverbControl (resolves
 //   through cached per-block atomics, see ReverbControlSlot), bypass, I/O
-//   trims, master level/mutes, meters, cpu load. These take no locks and
-//   never touch the DSP objects.
+//   trims, master level/mutes, meters, cpu load, the synth block's config
+//   fields and tracking readout (per-block atomics, see SetSynthConfigField).
+//   These take no locks and never touch the DSP objects.
 //
 //   Tier 2 - structural / DSP-swapping: AddBlock/RemoveBlock/MoveBlock/
 //   Connect/Disconnect, Reset, ClearTopology, LoadNamModel/LoadNamModelJson/
@@ -442,6 +443,19 @@ class AudioEngine {
   // AddBlock seeds new blocks.
   ReverbAlgorithm GetReverbAlgorithm(BlockId id) const;
   dsp::Delay::Model GetDelayModel(BlockId id) const;
+
+  // Mono Synth block config (#592): one field of dsp::SynthConfig at a time,
+  // by dsp::SynthConfigField ordinal. Tier 1: the config lives in per-block
+  // atomics that the audio thread applies at the start of its next block, so
+  // these may be called from any thread while Process() runs. The value is
+  // sanitized (clamped; a hex input mode falls back to rig for now). No-op /
+  // 0 for other kinds, unknown ids and unknown fields.
+  void SetSynthConfigField(BlockId id, int field, int32_t value);
+  int32_t GetSynthConfigField(BlockId id, int field) const;
+  // The tracker's view of a synth block's input, as of the last processed
+  // block: frequency (0 if nothing confident), confidence 0..1 and whether a
+  // tracked note is sounding. Tier 1. False for other kinds/unknown ids.
+  bool GetSynthTracking(BlockId id, float* hz, float* confidence, bool* gate) const;
 
   // Whether an amp-family block's input/output-level param currently holds a
   // value worth serializing: true when the loaded model itself defined the

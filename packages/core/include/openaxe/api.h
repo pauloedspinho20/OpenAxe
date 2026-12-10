@@ -86,6 +86,11 @@ typedef enum OpenAxeBlockKind {
   // feeds is a per-block relay link - see openaxe_set_relay_link.
   OPENAXE_BLOCK_SEND,
   OPENAXE_BLOCK_RETURN,
+  // Mono Synth (epic #588): a Minimoog-style monosynth played by MIDI or by
+  // the pitch of the block's input. Takes the retired SEND_2 ordinal (23):
+  // documents name kinds by string, so no saved rig can mean send-2 by it. Not the SoundFont tab-playback synth
+  // (openaxe_synth_*, OpenAxeMidiSynth) - that one is not a grid block.
+  OPENAXE_BLOCK_SYNTH,
 } OpenAxeBlockKind;
 
 // Only meaningful for OPENAXE_BLOCK_REVERB blocks - selects which of the
@@ -412,6 +417,59 @@ void openaxe_set_reverb_control(OpenAxeGraph* graph, int32_t block_id,
 
 void openaxe_set_delay_model(OpenAxeGraph* graph, int32_t block_id,
                                  OpenAxeDelayModel model);
+
+// ── Mono Synth block config (#592) ──────────────────────────────────────
+// The synth block's structured settings, one field at a time (its 31
+// continuous/switch settings are ordinary params). Values per field:
+//   OSCn_RANGE   0 lo, 1 32', 2 16', 3 8', 4 4', 5 2'
+//   OSCn_WAVE    0 triangle, 1 shark, 2 saw, 3 square, 4 wide pulse,
+//                5 narrow pulse, 6 reverse saw (OSC3 only; it has no shark)
+//   OSC3_KEY_TRACK, NOISE_COLOR (0 white, 1 pink), TRIGGER (0 single, 1 multi): 0/1
+//   SOURCE       0 MIDI, 1 input pitch, 2 both
+//   MIDI_CHANNEL 0 omni, 1..16
+//   KEY_PRIORITY 0 last, 1 low, 2 high
+//   TRACK_PROFILE 0 guitar, 1 baritone/7-string, 2 bass
+//   PITCH_MODE   0 quantize, 1 bend, 2 free
+//   AMP_SOURCE   0 contour, 1 input dynamics
+//   OCTAVE       -2..+2
+//   INPUT_MODE   0 rig, 1 hex pickup (#597 - not accepted yet, reads back 0)
+//   HEX_CHANNEL1..6  interface input channel per string, low string first
+// Out-of-range values are clamped. Real-time safe (Tier 1): the change
+// takes effect at the start of the block's next processed buffer. No-op / 0
+// for unknown ids, other kinds and unknown fields. Ordinals are ABI.
+typedef enum OpenAxeSynthConfigField {
+  OPENAXE_SYNTH_OSC1_RANGE = 0,
+  OPENAXE_SYNTH_OSC2_RANGE = 1,
+  OPENAXE_SYNTH_OSC3_RANGE = 2,
+  OPENAXE_SYNTH_OSC1_WAVE = 3,
+  OPENAXE_SYNTH_OSC2_WAVE = 4,
+  OPENAXE_SYNTH_OSC3_WAVE = 5,
+  OPENAXE_SYNTH_OSC3_KEY_TRACK = 6,
+  OPENAXE_SYNTH_NOISE_COLOR = 7,
+  OPENAXE_SYNTH_SOURCE = 8,
+  OPENAXE_SYNTH_MIDI_CHANNEL = 9,
+  OPENAXE_SYNTH_KEY_PRIORITY = 10,
+  OPENAXE_SYNTH_TRIGGER = 11,
+  OPENAXE_SYNTH_TRACK_PROFILE = 12,
+  OPENAXE_SYNTH_PITCH_MODE = 13,
+  OPENAXE_SYNTH_AMP_SOURCE = 14,
+  OPENAXE_SYNTH_OCTAVE = 15,
+  OPENAXE_SYNTH_INPUT_MODE = 16,
+  OPENAXE_SYNTH_HEX_CHANNEL1 = 17,  // ..HEX_CHANNEL1 + 5
+  OPENAXE_SYNTH_CONFIG_FIELD_COUNT = 23,
+} OpenAxeSynthConfigField;
+
+void openaxe_set_synth_block_config(OpenAxeGraph* graph, int32_t block_id, int32_t field,
+                                    int32_t value);
+int32_t openaxe_get_synth_block_config(OpenAxeGraph* graph, int32_t block_id, int32_t field);
+
+// What the synth block's pitch tracker hears, as of the last processed
+// buffer (for a tuner-style readout): the input's frequency in Hz (0 when
+// nothing confident), confidence 0..1 and 1 while a tracked note sounds.
+// Every out-param is optional. Returns 1 for a synth block, else 0 (outs
+// untouched). Real-time safe.
+int32_t openaxe_get_synth_block_tracking(OpenAxeGraph* graph, int32_t block_id, float* out_hz,
+                                         float* out_confidence, int32_t* out_gate);
 
 // ── Bypass / master bus ─────────────────────────────────────────────────
 // Real-time safe (lock-free atomics) - no graph mutation, safe to call from

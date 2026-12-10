@@ -33,6 +33,7 @@ export type BlockKind =
   | 'pitch-shifter'
   | 'granular-delay'
   | 'rotary'
+  | 'synth'
 
 const GLYPHS: Record<BlockKind, ReactNode> = {
   amp: (
@@ -198,6 +199,14 @@ const GLYPHS: Record<BlockKind, ReactNode> = {
     <>
       <circle cx="12" cy="10" r="4.5" />
       <path d="M12 14.5v4M8 18.5h8" />
+    </>
+  ),
+  // Mono Synth (#592): a two-octave keyboard; the panel's own art is #595.
+  synth: (
+    <>
+      <rect x="3" y="7" width="18" height="10" rx="1" />
+      <path d="M7.5 7v10M12 7v10M16.5 7v10" />
+      <path d="M6 7v5M9 7v5M15 7v5M18 7v5" />
     </>
   ),
 }
