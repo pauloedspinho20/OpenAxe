@@ -313,3 +313,14 @@ if(OPENAXE_HAS_DAISYSP)
 else()
   message(WARNING "Skipping chorus_test - packages/core/third_party/daisysp not initialized")
 endif()
+
+# Corpus labelling aid for the audio-to-MIDI tracker (issues #589/#591): a
+# command-line tool, not part of openaxe_core. It uses DSPark's offline onset
+# and pitch detectors directly, so it needs DSPark's headers. The self-test
+# checks it on synthetic plucks with known notes.
+if(OPENAXE_HAS_DSPARK)
+  add_executable(pitch_labeler ${CMAKE_CURRENT_SOURCE_DIR}/../tools/pitch_labeler.cpp)
+  target_include_directories(pitch_labeler PRIVATE "${DSPARK_DIR}")
+  target_link_libraries(pitch_labeler PRIVATE openaxe_core)
+  add_test(NAME pitch_labeler_selftest COMMAND pitch_labeler self-test)
+endif()
