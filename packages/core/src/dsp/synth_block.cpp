@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <cstring>
+#include <utility>
 #include <vector>
 
 namespace openaxe::dsp {
@@ -236,6 +237,44 @@ struct SynthBlock::Impl {
   std::atomic<float> confidence{0.0f};
   std::atomic<bool> gate{false};
 
+  // MIDI performance controls (#593). Mod wheel, breath (CC2) and channel
+  // pressure all drive the modulation amount - the strongest wins.
+  float wheel = 0.0f, breath = 0.0f, pressure = 0.0f;
+  // Expression (CC11) scales the block's output like a volume pedal,
+  // de-zippered and placed at the message's sample offset.
+  static constexpr int kMaxExpressionEvents = 32;
+  std::array<std::pair<int, float>, kMaxExpressionEvents> expression_events{};
+  int expression_count = 0;
+  float expression_target = 1.0f;
+  float expression_gain = 1.0f;
+  float expression_coef = 0.0f;
+
+  void ModSources(int offset) { synth.ModWheel(offset, std::max({wheel, breath, pressure})); }
+
+  void Expression(int offset, float value) {
+    if (expression_count == kMaxExpressionEvents) --expression_count;  // keep the latest
+    expression_events[static_cast<size_t>(expression_count++)] = {offset, value};
+  }
+
+  // Applies expression over [pos, pos + n) of the block's output.
+  void ApplyExpression(float* l, float* r, int pos, int n) {
+    if (expression_count == 0 && expression_target == 1.0f && expression_gain == 1.0f) return;
+    int e = 0;
+    for (int i = 0; i < n; ++i) {
+      while (e < expression_count && expression_events[static_cast<size_t>(e)].first <= pos + i) {
+        expression_target = expression_events[static_cast<size_t>(e++)].second;
+      }
+      expression_gain += expression_coef * (expression_target - expression_gain);
+      if (std::fabs(expression_gain - 1.0f) < 1e-5f && expression_target == 1.0f) expression_gain = 1.0f;
+      l[i] *= expression_gain;
+      r[i] *= expression_gain;
+    }
+    // Consumed events leave the list (offsets are relative to this block).
+    int keep = 0;
+    for (int k = e; k < expression_count; ++k) expression_events[static_cast<size_t>(keep++)] = expression_events[static_cast<size_t>(k)];
+    expression_count = keep;
+  }
+
   Impl() { std::copy(std::begin(kDefaults), std::end(kDefaults), params); }
 
   bool Tracks() const { return config.source != SynthSource::kMidi; }
@@ -315,6 +354,7 @@ void SynthBlock::Reset(double sample_rate, int max_block_size) {
     m.trackers[static_cast<size_t>(i)].SetConfig(tc);
   }
   m.mono.assign(kChunk, 0.0f);
+  m.expression_coef = static_cast<float>(1.0 - std::exp(-1.0 / (0.005 * sample_rate)));
   m.tracked_gate = false;
   m.active = static_cast<int>(m.config.track_profile);
   m.dirty = true;
@@ -359,9 +399,19 @@ void SynthBlock::SetConfig(const SynthConfig& config) {
 
 const SynthConfig& SynthBlock::Config() const { return impl_->config; }
 
+void SynthBlock::AllNotesOff(int offset) {
+  impl_->synth.AllNotesOff(offset);
+  impl_->tracked_gate = false;
+}
+
 void SynthBlock::Midi(int offset, uint8_t status, uint8_t data1, uint8_t data2) {
   Impl& m = *impl_;
-  if (!m.Hears() || status < 0x80 || status >= 0xF0) return;
+  if (!m.Hears()) return;
+  if (status == 0xFC || status == 0xFF) {  // transport stop / reset: on every channel
+    m.synth.AllNotesOff(offset);
+    return;
+  }
+  if (status < 0x80 || status >= 0xF0) return;
   const int channel = (status & 0x0F) + 1;
   if (m.config.midi_channel != 0 && m.config.midi_channel != channel) return;
   const int note = data1 & 0x7F;
@@ -375,9 +425,26 @@ void SynthBlock::Midi(int offset, uint8_t status, uint8_t data1, uint8_t data2) 
       [[fallthrough]];  // note-on at velocity 0 is a note-off
     case 0x80: m.synth.NoteOff(offset, note); break;
     case 0xB0:
-      if (note == 1) m.synth.ModWheel(offset, static_cast<float>(value) / 127.0f);
-      if (note == 64) m.synth.Sustain(offset, value >= 64);
-      if (note == 120 || note == 123) m.synth.AllNotesOff(offset);
+      switch (note) {
+        case 1: m.wheel = static_cast<float>(value) / 127.0f; m.ModSources(offset); break;
+        case 2: m.breath = static_cast<float>(value) / 127.0f; m.ModSources(offset); break;
+        case 11: m.Expression(offset, static_cast<float>(value) / 127.0f); break;
+        case 64: m.synth.Sustain(offset, value >= 64); break;
+        case 120:  // all sound off
+        case 123: m.synth.AllNotesOff(offset); break;  // all notes off
+        case 121:  // reset all controllers: back to the panel's own mod amount
+          m.wheel = m.breath = m.pressure = 0.0f;
+          m.synth.ModWheel(offset, m.params[kModAmount]);
+          m.synth.PitchBend(offset, 0.0f);
+          m.synth.Sustain(offset, false);
+          m.Expression(offset, 1.0f);
+          break;
+        default: break;
+      }
+      break;
+    case 0xD0:  // channel pressure (aftertouch)
+      m.pressure = static_cast<float>(note) / 127.0f;
+      m.ModSources(offset);
       break;
     case 0xE0: {
       const int bend = ((value << 7) | note) - 8192;
@@ -418,6 +485,7 @@ void SynthBlock::Process(const float* const* input, float* const* output, int nu
     }
     float* out[2] = {output[0] + pos, output[1] + pos};
     m.synth.Process(m.mono.data(), out, n);
+    m.ApplyExpression(out[0], out[1], pos, n);
   }
   if (m.Tracks()) {
     const float raw = tracker.RawPitch();

@@ -462,6 +462,18 @@ int32_t openaxe_get_synth_block_tracking(OpenAxeGraph* graph, int32_t block_id, 
   return 1;
 }
 
+void openaxe_synth_block_midi(OpenAxeGraph* graph, const uint8_t* data, int32_t size,
+                              int32_t sample_offset) {
+  LiveEngine(graph)->PushSynthMidi(data, size, sample_offset);
+}
+
+void openaxe_synth_block_all_notes_off(OpenAxeGraph* graph) { LiveEngine(graph)->SynthAllNotesOff(); }
+
+int32_t openaxe_synth_block_midi_dropped(OpenAxeGraph* graph) {
+  const uint64_t dropped = LiveEngine(graph)->SynthMidiDropped();
+  return dropped > 0x7FFFFFFFu ? 0x7FFFFFFF : static_cast<int32_t>(dropped);
+}
+
 // Metadata of the block's loaded capture; every out-param is optional. See
 // api.h for what each field means and when it is meaningful.
 int32_t openaxe_block_model_info(OpenAxeGraph* graph, int32_t block_id, double* out_sample_rate,

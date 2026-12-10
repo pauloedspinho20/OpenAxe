@@ -382,6 +382,15 @@ export class RigWorkletNode {
     this.send({ type: 'setBypass', block: blockId, bypassed })
   }
 
+  /**
+   * One MIDI message for the core's synth blocks (#593), to play `offset`
+   * frames into the worklet's next render quantum (see midi/synthMidi.ts).
+   * Fire-and-forget: no id, so no reply round-trip per note.
+   */
+  synthMidi(bytes: Uint8Array, offset: number): void {
+    this.node.port.postMessage({ type: 'synthMidi', bytes: Array.from(bytes), offset })
+  }
+
   /** Set a reverb block's algorithm (hall/room/plate/early-reflections). */
   setReverbAlgorithm(blockId: string, algorithm: string): void {
     this.send({ type: 'setReverbAlgorithm', block: blockId, algorithm })

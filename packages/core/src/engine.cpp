@@ -652,6 +652,8 @@ struct AudioEngine::BlockState {
   std::atomic<float> synth_hz{0.0f};
   std::atomic<float> synth_confidence{0.0f};
   std::atomic<bool> synth_gate{false};
+  // Audio thread only: the block's notes were released when it was bypassed.
+  bool synth_bypass_released = false;
 
   // input_l/input_r[port][frame]; most kinds use only port 0. kMixer uses
   // kMixerInputCount independent ports, summed together into port 0 right
@@ -1916,6 +1918,7 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
     ext_in_l_[static_cast<size_t>(i)] = l;
     ext_in_r_[static_cast<size_t>(i)] = r;
   }
+  PrepareSynthMidi(num_frames);
 
   // Hardware Sends sum into hardware.out below, so start it silent.
   const int hw_in_channels = hardware.in ? std::min(hardware.in_channels, kMaxHardwareChannels) : 0;
@@ -2062,6 +2065,14 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
     }
 
     if (state.bypassed.load(std::memory_order_relaxed)) {
+#if OPENAXE_BLOCK_SYNTH_COMPILED
+      // A bypassed synth would otherwise keep its notes held until it came
+      // back - release them once, as the bypass starts.
+      if (auto* synth = std::get_if<dsp::SynthBlock>(&state.dsp); synth && !state.synth_bypass_released) {
+        synth->AllNotesOff(0);
+        state.synth_bypass_released = true;
+      }
+#endif
       std::copy_n(state.input_l[0].data(), num_frames, state.output_l.data());
       std::copy_n(state.input_r[0].data(), num_frames, state.output_r.data());
     } else {
@@ -2096,6 +2107,7 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
                 state.smoothing[static_cast<size_t>(i)], dt);
           }
           ApplyRealtimeParams(state);
+          if (state.kind == graph::BlockKind::kSynth) DeliverSynthMidi(state, start, end);
           RunDsp(state, start, len);
           // Engine-level wet/dry mix (hybrid dry/wet, issue #263; per-family
           // laws, issue #383): blend dry input with wet DSP output per
@@ -3236,6 +3248,79 @@ bool AudioEngine::GetSynthTracking(BlockId id, float* hz, float* confidence, boo
   if (confidence) *confidence = state->synth_confidence.load(std::memory_order_relaxed);
   if (gate) *gate = state->synth_gate.load(std::memory_order_relaxed);
   return true;
+}
+
+// ── Synth MIDI (#593) ───────────────────────────────────────────────────
+
+void AudioEngine::PushSynthMidi(const uint8_t* data, int size, int sample_offset) {
+  synth_midi_->Push(data, size, sample_offset);
+}
+
+void AudioEngine::SynthAllNotesOff() { synth_midi_->PushEvent({0, 0xFF, 0, 0}); }
+
+uint64_t AudioEngine::SynthMidiDropped() const {
+  return synth_midi_->Dropped() + synth_pending_dropped_pub_.load(std::memory_order_relaxed);
+}
+
+// Audio thread, start of Process(): drop what the previous call already
+// played, rebase the rest onto this call, then merge in everything newly
+// queued, keeping the list sorted by offset (stable: same-offset messages
+// stay in arrival order).
+void AudioEngine::PrepareSynthMidi(int num_frames) {
+  const int shift = synth_last_frames_;
+  int kept = 0;
+  for (int i = 0; i < synth_pending_count_; ++i) {
+    dsp::SynthMidiQueue::Event e = synth_pending_[static_cast<size_t>(i)];
+    if (e.offset < shift) continue;
+    e.offset -= shift;
+    synth_pending_[static_cast<size_t>(kept++)] = e;
+  }
+  synth_pending_count_ = kept;
+  synth_last_frames_ = num_frames;
+
+  const int horizon = static_cast<int>(2.0 * sample_rate_);
+  std::array<dsp::SynthMidiQueue::Event, 128> batch;
+  for (;;) {
+    const int n = synth_midi_->Drain(batch.data(), static_cast<int>(batch.size()));
+    if (n == 0) break;
+    for (int k = 0; k < n; ++k) {
+      dsp::SynthMidiQueue::Event e = batch[static_cast<size_t>(k)];
+      e.offset = std::clamp(e.offset, 0, horizon);
+      if (synth_pending_count_ == kMaxPendingSynthMidi) {
+        // Full: the earliest pending message goes, as in the queue itself.
+        std::copy(synth_pending_.begin() + 1, synth_pending_.end(), synth_pending_.begin());
+        --synth_pending_count_;
+        ++synth_pending_dropped_;
+      }
+      int at = synth_pending_count_;
+      while (at > 0 && synth_pending_[static_cast<size_t>(at - 1)].offset > e.offset) {
+        synth_pending_[static_cast<size_t>(at)] = synth_pending_[static_cast<size_t>(at - 1)];
+        --at;
+      }
+      synth_pending_[static_cast<size_t>(at)] = e;
+      ++synth_pending_count_;
+    }
+  }
+  synth_pending_dropped_pub_.store(synth_pending_dropped_, std::memory_order_relaxed);
+}
+
+// Hands a synth block the pending messages that fall inside [start, end) of
+// this call, re-based onto that sub-block.
+void AudioEngine::DeliverSynthMidi(BlockState& state, int start, int end) {
+#if OPENAXE_BLOCK_SYNTH_COMPILED
+  auto* synth = std::get_if<dsp::SynthBlock>(&state.dsp);
+  if (!synth) return;
+  state.synth_bypass_released = false;
+  for (int i = 0; i < synth_pending_count_; ++i) {
+    const dsp::SynthMidiQueue::Event& e = synth_pending_[static_cast<size_t>(i)];
+    if (e.offset >= end) break;
+    if (e.offset >= start) synth->Midi(e.offset - start, e.status, e.data1, e.data2);
+  }
+#else
+  (void)state;
+  (void)start;
+  (void)end;
+#endif
 }
 
 // ── Per-block state readers for serialization (issue #119) ──────────────

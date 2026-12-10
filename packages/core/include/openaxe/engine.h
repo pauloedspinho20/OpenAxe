@@ -14,6 +14,7 @@
 #include "openaxe/block.h"
 #include "openaxe/dsp/delay.h"
 #include "openaxe/dsp/nam_amp.h"
+#include "openaxe/dsp/synth_midi_queue.h"
 #include "openaxe/graph_rig.h"
 #include "openaxe/midi.h"
 
@@ -457,6 +458,21 @@ class AudioEngine {
   // tracked note is sounding. Tier 1. False for other kinds/unknown ids.
   bool GetSynthTracking(BlockId id, float* hz, float* confidence, bool* gate) const;
 
+  // MIDI into synth blocks (#593). Raw bytes (one message, several or a
+  // fragment; running status, SysEx skipped), stamped `sample_offset` frames
+  // from the start of the next Process() call - an offset past that call's
+  // length carries into the following ones, so a host that splits its block
+  // or a front end that schedules ahead stays sample-accurate (capped at
+  // 2 s ahead). Process() drains them and hands each to every synth block,
+  // which filters by its own MIDI channel. Tier 1, lock-free and
+  // allocation-free, from ONE producer thread at a time; a full queue drops
+  // the oldest message (SynthMidiDropped counts them).
+  void PushSynthMidi(const uint8_t* data, int size, int sample_offset);
+  // Releases every synth block's notes at the start of the next Process()
+  // (transport stop, panic). Tier 1, same producer rule.
+  void SynthAllNotesOff();
+  uint64_t SynthMidiDropped() const;
+
   // Whether an amp-family block's input/output-level param currently holds a
   // value worth serializing: true when the loaded model itself defined the
   // calibration or the caller wrote it explicitly, false when the slot is
@@ -820,6 +836,19 @@ class AudioEngine {
   std::vector<std::vector<RoutingEdge>> incoming_;
   std::vector<float> ext_in_l_;
   std::vector<float> ext_in_r_;
+
+  // Synth MIDI (#593): the producer-side queue, and the audio thread's
+  // offset-sorted list of drained events not yet past (offsets relative to
+  // the current Process() call; rebased at the start of each call).
+  static constexpr int kMaxPendingSynthMidi = 1024;
+  std::unique_ptr<dsp::SynthMidiQueue> synth_midi_ = std::make_unique<dsp::SynthMidiQueue>();
+  std::array<dsp::SynthMidiQueue::Event, kMaxPendingSynthMidi> synth_pending_{};
+  int synth_pending_count_ = 0;
+  int synth_last_frames_ = 0;
+  uint64_t synth_pending_dropped_ = 0;  // audio thread; folded into SynthMidiDropped
+  std::atomic<uint64_t> synth_pending_dropped_pub_{0};
+  void PrepareSynthMidi(int num_frames);
+  void DeliverSynthMidi(BlockState& state, int start, int end);
 
   // Hardware latency ping (issue #566). Start allocates and arms (Tier 2);
   // Process() plays/records while ping_state_ is kRunning and flips it to
