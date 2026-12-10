@@ -41,6 +41,15 @@
   justify-content: center;
 }
 
+/* Header actions and the close button, kept together at the right edge. */
+.headerEnd {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
 .title {
   composes: label from global;
   font-size: 16px !important;

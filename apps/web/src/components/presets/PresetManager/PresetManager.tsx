@@ -605,7 +605,7 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
         maxHeight="min(80svh, 720px)"
         zIndex={300}
         mobilePresentation="fullscreen"
-        headerContent={
+        headerActions={
           <HardwareButton
             size="small"
             icon={<HelpIcon size={14} />}

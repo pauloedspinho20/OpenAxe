@@ -87,7 +87,7 @@ export function SettingsDialog({
       title="Settings"
       className={styles.dialog}
       mobilePresentation="fullscreen"
-      headerContent={
+      headerActions={
         <HardwareButton
           size="small"
           icon={<HelpIcon size={14} />}
