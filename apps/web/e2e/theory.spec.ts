@@ -75,11 +75,28 @@ test('THEORY: the reference sheet renders in all 12 keys', async ({ page }) => {
   const side = await controls(page)
   const keys = side.getByRole('group', { name: /^(Key|Root note)$/ }).getByRole('button')
   await expect(keys).toHaveCount(12)
-  const sheet = page.frameLocator('iframe[title="Reference sheet preview"]')
+  const frame = page.locator('iframe[title="Reference sheet preview"]')
+  // Read the rendered sheet through the same-origin contentDocument from the
+  // parent page, not frameLocator: Playwright's Firefox driver loses a srcdoc
+  // frame that re-navigates on every click, and an in-frame expect then hangs
+  // until the test timeout (never its own) at a random key.
+  const rendered = () =>
+    frame.evaluate((el: HTMLIFrameElement) => {
+      const doc = el.contentDocument
+      return {
+        title: doc?.querySelector('h1')?.textContent ?? '',
+        cells: doc?.querySelectorAll('.grid > *').length ?? 0,
+      }
+    })
   for (let i = 0; i < 12; i++) {
-    await keys.nth(i).click()
-    await expect(keys.nth(i)).toHaveAttribute('aria-pressed', 'true')
-    await expect(sheet.locator('h1')).not.toBeEmpty()
-    expect(await sheet.locator('.grid > *').count()).toBeGreaterThan(0)
+    const key = keys.nth(i)
+    await key.click()
+    await expect(key).toHaveAttribute('aria-pressed', 'true')
+    const label = (await key.textContent())!.trim()
+    await expect.poll(rendered).toEqual({
+      title: expect.stringMatching(new RegExp(`^${label} `)),
+      cells: expect.any(Number),
+    })
+    expect((await rendered()).cells).toBeGreaterThan(0)
   }
 })
