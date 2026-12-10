@@ -87,6 +87,8 @@ export function Tone3000Browser({ target, context }: Props) {
   const [error, setError] = useState<string | null>(null)
   const [needsConnect, setNeedsConnect] = useState(false)
   const [importError, setImportError] = useState<string | null>(null)
+  // A finished download/import that went fine: shown green, not as an error.
+  const [importNotice, setImportNotice] = useState<string | null>(null)
   /** Lowercase catalog username set by a picks shelf's "See all" (#535). */
   const [creatorFilter, setCreatorFilter] = useState('')
   /** User chose "Browse full catalog" over the curated picks (#535). */
@@ -229,6 +231,7 @@ export function Tone3000Browser({ target, context }: Props) {
     const slot: 'model' | 'ir' = browser.target?.slot ?? (activeGear === 'cab' ? 'ir' : 'model')
     setQuickDownloadingToneId(tone.id)
     setImportError(null)
+    setImportNotice(null)
     try {
       let res = await apiListModels(tone.id, { pageSize: 50, architecture: 2 })
       if (res.data.length === 0) {
@@ -240,7 +243,7 @@ export function Tone3000Browser({ target, context }: Props) {
           `Download: ${result.ok} ok, ${result.skipped} skipped, ${result.failed} failed. ${result.errors.join('; ')}`,
         )
       } else if (result.ok > 0 || result.skipped > 0) {
-        setImportError(
+        setImportNotice(
           `${result.ok} downloaded, ${result.skipped} already cached. Open details to pick a file.`,
         )
       }
@@ -271,6 +274,7 @@ export function Tone3000Browser({ target, context }: Props) {
   const handleAccountImport = async () => {
     setAccountBusy(true)
     setImportError(null)
+    setImportNotice(null)
     setAccountProgress(null)
     try {
       const result = await importAccountTones({
@@ -286,7 +290,7 @@ export function Tone3000Browser({ target, context }: Props) {
           `Import: ${result.ok} downloaded, ${result.skipped} already cached, ${result.failed} failed. ${result.errors.slice(0, 3).join('; ')}${result.errors.length > 3 ? '…' : ''}`,
         )
       } else {
-        setImportError(
+        setImportNotice(
           `Imported ${result.tones} tone(s): ${result.ok} downloaded, ${result.skipped} already cached.`,
         )
       }
@@ -320,6 +324,7 @@ export function Tone3000Browser({ target, context }: Props) {
     setError(null)
     setNeedsConnect(false)
     setImportError(null)
+    setImportNotice(null)
     setDetailTone(null)
     setQuickDownloadingToneId(null)
     setAccountProgress(null)
@@ -475,6 +480,11 @@ export function Tone3000Browser({ target, context }: Props) {
     >
       {auth.error && <p className={styles.error}>{auth.error}</p>}
       {importError && <p className={styles.error}>{importError}</p>}
+      {importNotice && (
+        <p className={styles.notice} role="status">
+          {importNotice}
+        </p>
+      )}
       {error && <p className={styles.error}>{error}</p>}
 
       {scope !== 'library' && (

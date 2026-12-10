@@ -105,6 +105,14 @@
   border-left: 2px solid var(--led-hot);
 }
 
+.notice {
+  font-family: var(--font-display);
+  font-size: 11px;
+  color: var(--state-on);
+  padding: var(--sp-2) var(--sp-4);
+  border-left: 2px solid var(--state-on);
+}
+
 .connect {
   display: flex;
   flex-direction: column;
