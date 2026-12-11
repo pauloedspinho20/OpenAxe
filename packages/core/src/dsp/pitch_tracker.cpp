@@ -132,8 +132,11 @@ struct PitchTracker::Impl {
 
   // Analysis ring and incremental NSDF terms (analysis rate).
   int tau_lo = 2, tau_min = 2, tau_max = 2;
+  int ring_size = 0;
   int ring_mask = 0;
+  int rev_pos = 0;
   std::vector<float> ring;
+  std::vector<float> ring_rev; // 2 * ring_size reverse-indexed mirror for mask-free SIMD in Analyse()
   std::vector<double> cum;     // running sum of x^2 (prefix energy)
   std::vector<double> r_fast;  // per lag: cross term over the short window (win_fast)
   std::vector<double> r_slow;  // per lag: cross term over the long window (win_slow)
@@ -217,8 +220,11 @@ struct PitchTracker::Impl {
     int size = 1;
     const int min_win_a = std::max(4, static_cast<int>(std::lround(kMinWindowMs * 0.001 * fa)));
     while (size < 2 * tau_max + min_win_a + 8) size <<= 1;
+    ring_size = size;
     ring_mask = size - 1;
     ring.assign(static_cast<size_t>(size), 0.0f);
+    ring_rev.assign(static_cast<size_t>(2 * size), 0.0f);
+    rev_pos = 0;
     cum.assign(static_cast<size_t>(size), 0.0);
     const size_t lags = static_cast<size_t>(tau_max - tau_lo + 1);
     r_fast.assign(lags, 0.0);
@@ -282,20 +288,32 @@ struct PitchTracker::Impl {
   }
 
   // One analysis-rate sample: update the ring, prefix energy and every lag's
-  // running cross terms.
+  // running cross terms. `ring_rev` mirrors the last `ring_size` samples in
+  // forward lag order (`rp[ut]` == `ring[(t - ut) & m]`), eliminating per-lag
+  // modulo masks in the hot loop (both native SIMD and WASM).
   void Analyse(float x) {
     const uint64_t m = static_cast<uint64_t>(ring_mask);
     ring[t & m] = x;
     cum[t & m] = cum[(t - 1) & m] + static_cast<double>(x) * x;
+    rev_pos = (rev_pos == 0 ? ring_size : rev_pos) - 1;
+    ring_rev[static_cast<size_t>(rev_pos)] = x;
+    ring_rev[static_cast<size_t>(rev_pos + ring_size)] = x;
+
+    const float* __restrict rp = ring_rev.data() + rev_pos;
+    double* __restrict rf = r_fast.data();
+    double* __restrict rs = r_slow.data();
+    const int* __restrict wf = win_fast.data();
+    const int* __restrict ws = win_slow.data();
     const double xt = x;
-    for (int tau = tau_lo; tau <= tau_max; ++tau) {
-      const size_t k = static_cast<size_t>(tau - tau_lo);
-      const uint64_t lf = static_cast<uint64_t>(win_fast[k]);
-      const uint64_t ls = static_cast<uint64_t>(win_slow[k]);
-      const uint64_t ut = static_cast<uint64_t>(tau);
-      const double add = xt * static_cast<double>(ring[(t - ut) & m]);
-      r_fast[k] += add - static_cast<double>(ring[(t - lf) & m]) * ring[(t - lf - ut) & m];
-      r_slow[k] += add - static_cast<double>(ring[(t - ls) & m]) * ring[(t - ls - ut) & m];
+    const size_t n_lags = static_cast<size_t>(tau_max - tau_lo + 1);
+    const size_t ut0 = static_cast<size_t>(tau_lo);
+    for (size_t k = 0; k < n_lags; ++k) {
+      const size_t ut = ut0 + k;
+      const size_t lf = static_cast<size_t>(wf[k]);
+      const size_t ls = static_cast<size_t>(ws[k]);
+      const double add = xt * static_cast<double>(rp[ut]);
+      rf[k] += add - static_cast<double>(rp[lf]) * rp[lf + ut];
+      rs[k] += add - static_cast<double>(rp[ls]) * rp[ls + ut];
     }
     ++t;
   }

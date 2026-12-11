@@ -14,8 +14,9 @@ import { actionKey } from '../../../midi/actions'
 import { useMidiStore } from '../../../state/midiStore'
 import { useGraphStore } from '../../../state/graphStore'
 import { BlockSpectrum, blockSpectrumSource } from '../BlockSpectrum/BlockSpectrum'
+import { BlockPresetBar } from '../BlockPresetBar/BlockPresetBar'
 import { EqGraphicPanel } from '../EqGraphicPanel/EqGraphicPanel'
-import { SynthPanel } from '../SynthPanel/SynthPanel'
+import { SynthDetailsPanel } from '../SynthPanel/SynthDetailsPanel'
 import { knobMapping } from '../../../effects/knobTaper'
 import { ParamMidiMenu } from '../../midi/ParamMidiMenu/ParamMidiMenu'
 import { BLOCK_KIND_LABELS } from '../blockOptions'
@@ -259,87 +260,101 @@ function EffectDetailsDialogBody({
           <div className={styles.header}>
             <p>
               All controls for this block, including expert / raw parameters. Hover a control for a
-              description.
+              description, or right-click to map MIDI.
             </p>
           </div>
         </div>
 
-        <div className={styles.visuals}>
-          {/* The analyser is an EQ (and master output) feature only. */}
-          {open && kind === 'eq' && rig && blockId && (
-            <div className={styles.section}>
-              <span className={styles.sectionTitle}>Real-time spectrum</span>
-              <BlockSpectrum source={spectrumSource} overlay={eqOverlay} />
-            </div>
-          )}
+        <BlockPresetBar kind={kind} blockId={blockId} values={values} variant="full" />
 
-          {kind === 'synth' && rig && blockId && (
-            <div className={styles.section}>
-              <span className={styles.sectionTitle}>Pitch tracking</span>
-              <SynthPanel active={open} blockId={blockId} rig={rig} />
-            </div>
-          )}
-
-          {isEqGraphic && (
-            <div className={styles.section}>
-              <span className={styles.sectionTitle}>Graphic EQ</span>
-              <EqGraphicPanel values={values} setParam={setParam} />
-            </div>
-          )}
-        </div>
-
-        {schema.length === 0 && rawSchemas.length === 0 ? (
-          <p className={styles.empty}>This block has no editable parameters.</p>
+        {kind === 'synth' ? (
+          <SynthDetailsPanel
+            open={open}
+            blockId={blockId}
+            block={block}
+            rig={rig}
+            label={label}
+            schema={schema}
+            values={values}
+            setParam={setParam}
+            learningKey={learningKey}
+            onOpenMidiMenu={openMidiMenu}
+          />
         ) : (
           <>
-            {schema.length > 0 && (
-              <div className={styles.section}>
-                <span className={styles.sectionTitle}>Controls</span>
-                <div className={styles.groups}>
-                  {groupFields(schema).map(([g, fields]) => (
-                    <div key={g || '_'} className={styles.group}>
-                      {/* A group holding only a selector (e.g. Mode) needs no title; the select labels itself. */}
-                      {g && !(fields.length === 1 && fields[0]?.control === 'select') && (
-                        <span className={styles.groupTitle}>{g}</span>
-                      )}
-                      <div className={styles.fields}>
-                        {/* Knobs first, then selectors (mode / model / algorithm) to match BlockInspector. */}
-                        {[...fields]
-                          .sort((a, b) => Number(isSelect(a)) - Number(isSelect(b)))
-                          .map((f) => renderField(f))}
+            <div className={styles.visuals}>
+              {/* The analyser is an EQ (and master output) feature only. */}
+              {open && kind === 'eq' && rig && blockId && (
+                <div className={styles.section}>
+                  <span className={styles.sectionTitle}>Real-time spectrum</span>
+                  <BlockSpectrum source={spectrumSource} overlay={eqOverlay} />
+                </div>
+              )}
+
+              {isEqGraphic && (
+                <div className={styles.section}>
+                  <span className={styles.sectionTitle}>Graphic EQ</span>
+                  <EqGraphicPanel values={values} setParam={setParam} />
+                </div>
+              )}
+            </div>
+
+            {schema.length === 0 && rawSchemas.length === 0 ? (
+              <p className={styles.empty}>This block has no editable parameters.</p>
+            ) : (
+              <>
+                {schema.length > 0 && (
+                  <div className={styles.section}>
+                    <span className={styles.sectionTitle}>Controls</span>
+                    <div className={styles.groups}>
+                      {groupFields(schema).map(([g, fields]) => (
+                        <div key={g || '_'} className={styles.group}>
+                          {/* A group holding only a selector (e.g. Mode) needs no title; the select labels itself. */}
+                          {g && !(fields.length === 1 && fields[0]?.control === 'select') && (
+                            <span className={styles.groupTitle}>{g}</span>
+                          )}
+                          <div className={styles.fields}>
+                            {/* Knobs first, then selectors (mode / model / algorithm) to match BlockInspector. */}
+                            {[...fields]
+                              .sort((a, b) => Number(isSelect(a)) - Number(isSelect(b)))
+                              .map((f) => renderField(f))}
+                          </div>
+                        </div>
+                      ))}
+
+                      <div className={styles.group}>
+                        <BlockMonitorControls
+                          active={open}
+                          blockId={blockId}
+                          block={block}
+                          rig={rig}
+                          label={label}
+                        />
                       </div>
                     </div>
-                  ))}
-
-                  <div className={styles.group}>
-                    <BlockMonitorControls
-                      active={open}
-                      blockId={blockId}
-                      block={block}
-                      rig={rig}
-                      label={label}
-                    />
                   </div>
-                </div>
-              </div>
-            )}
+                )}
 
-            {isReverb && rawSchemas.length > 0 && (
-              <div className={styles.section}>
-                <span className={styles.sectionTitle}>Expert — {reverbAlgorithm} core symbols</span>
-                <p className={styles.sectionNote}>
-                  Per-algorithm core params with no equivalent in the shared controls above. The
-                  ones the Size / Damping / Width / Pre-delay knobs already drive are deliberately
-                  not repeated here.
-                </p>
-                <div className={styles.groups}>
-                  <div className={styles.group}>
-                    <div className={styles.fields}>
-                      {rawSchemas.map((f) => renderField(f, 44, false))}
+                {isReverb && rawSchemas.length > 0 && (
+                  <div className={styles.section}>
+                    <span className={styles.sectionTitle}>
+                      Expert — {reverbAlgorithm} core symbols
+                    </span>
+                    <p className={styles.sectionNote}>
+                      Per-algorithm core params with no equivalent in the shared controls above. The
+                      ones the Size / Damping / Width / Pre-delay knobs already drive are
+                      deliberately not repeated here.
+                    </p>
+                    <div className={styles.groups}>
+                      <div className={styles.group}>
+                        <div className={styles.fields}>
+                          {rawSchemas.map((f) => renderField(f, 44, false))}
+                        </div>
+                      </div>
                     </div>
                   </div>
-                </div>
-              </div>
+                )}
+              </>
             )}
           </>
         )}

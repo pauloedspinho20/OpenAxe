@@ -2,6 +2,7 @@
 // and tracked-pitch note sources, tracking readout, realtime safety.
 
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -218,6 +219,51 @@ void TestNoAllocation() {
   OPENAXE_EXPECT(g_allocs.load() == 0);
 }
 
+void TestCpuBudget() {
+  // Full voice (3 oscillators + noise + ladder drive + pitch tracker) over 10 s
+  // of audio at 48 kHz / 128-frame blocks. In optimised builds the budget is
+  // < 2% of one core (#588 D8); unoptimised Debug builds get headroom so CTest
+  // in Debug stays deterministic.
+  SynthBlock block;
+  block.Reset(kFs, kBlock);
+  SynthConfig c;
+  c.source = SynthSource::kPitch;
+  c.track_profile = TrackerProfile::kGuitar;
+  block.SetConfig(c);
+  block.SetParam(ParamIndex("osc3_level"), 0.5f);
+  block.SetParam(ParamIndex("noise_level"), 0.1f);
+  block.SetParam(ParamIndex("character"), 0.5f);
+
+  const auto input = Pluck(52.0, 2.0, 0.3);
+  std::vector<float> l(kBlock), r(kBlock);
+  float* o[2] = {l.data(), r.data()};
+
+  constexpr int kPasses = 5;  // 10 s of 48 kHz audio
+  const auto t0 = std::chrono::steady_clock::now();
+  for (int pass = 0; pass < kPasses; ++pass) {
+    for (size_t pos = 0; pos + kBlock <= input.size(); pos += kBlock) {
+      const float* in[2] = {input.data() + pos, input.data() + pos};
+      block.Process(in, o, kBlock);
+    }
+  }
+  const auto t1 = std::chrono::steady_clock::now();
+  const double elapsed = std::chrono::duration<double>(t1 - t0).count();
+  const double audio_secs = kPasses * (static_cast<double>(input.size()) / kFs);
+  const double pct = 100.0 * elapsed / audio_secs;
+  bool finite = true;
+  for (int i = 0; i < kBlock; ++i) finite = finite && std::isfinite(l[i]) && std::isfinite(r[i]);
+  OPENAXE_EXPECT(finite);
+  if (std::getenv("SYNTH_BENCH_VERBOSE")) {
+    std::printf("  SynthBlock CPU (pitch + 3 osc): %.3f%% of one core (48 kHz, 128 frames)\n", pct);
+  }
+  // Wall-clock timing under parallel `ctest -j` or shared CI VMs measures OS
+  // scheduler contention; gate the strict < 2% assertion behind an opt-in env
+  // var (matching pitch_tracker_test's PITCH_TRACKER_VERBOSE benchmark).
+  if (std::getenv("SYNTH_BENCH_STRICT")) {
+    OPENAXE_EXPECT(pct < 2.0);
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -226,6 +272,7 @@ int main() {
   TestMidiSource();
   TestTrackedSource();
   TestNoAllocation();
+  TestCpuBudget();
   if (openaxe::test::g_failures == 0) std::printf("synth_block_test: all passed\n");
   return openaxe::test::g_failures == 0 ? 0 : 1;
 }

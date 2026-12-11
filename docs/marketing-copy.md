@@ -25,11 +25,11 @@ open-source fans.
 
 1. **Real amp captures (NAM).** Amps, pedals and outboard gear as neural captures, plus IR cab loading.
 2. **Modular grid rig.** Place blocks on a 4x10 grid and cable them left to right. Splitters, mixers, sends/returns, 26 block kinds.
-3. **15 built-in effects.** Reverb, delay and more, written in C++ and identical on every platform.
+3. **15 built-in effects + Guitar/MIDI Synth.** Reverb, delay, modulation, dynamics, and a 3-oscillator + 24 dB ladder Synth driven by low-latency guitar/bass pitch tracking or MIDI — written in C++ and identical on every platform.
 4. **Runs everywhere.** Web (no install), desktop, VST3/CLAP/AU plugin (beta). Mobile planned.
 5. **LEARN.** Backing tracks and Guitar Pro tabs played through your rig. Speed 0.25-2x, transpose, loops, tab editor, scored practice.
 6. **VISUALS.** Audio-reactive WebGPU scenes driven by your playing, with presets, MIDI learn and recording.
-7. **Tuner, MIDI, scenes, presets.** Switch whole tones per song section.
+7. **Tuner, MIDI, scenes, rig & per-block presets.** Switch whole tones per song section, or save/load favorite block patches across rigs.
 8. **Free forever.** GPLv3. No accounts, no backend. Your data stays on your machine.
 
 ---

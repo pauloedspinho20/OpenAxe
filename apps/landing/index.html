@@ -37,13 +37,13 @@
     <title>OpenAxe — Modular Guitar &amp; Bass Rig · NAM Amp, Cab IR &amp; Effects</title>
     <meta
       name="description"
-      content="Open-source guitar and bass amp, cabinet IR, and 10 C++ effects in a modular 4×10 grid powered by Neural Amp Modeler. Play in your browser, on desktop, or as a VST3/CLAP/AU plugin."
+      content="Open-source guitar and bass amp, cabinet IR, audio-to-MIDI Synth, and C++ effects in a modular 4×10 grid powered by Neural Amp Modeler. Play in your browser, on desktop, or as a VST3/CLAP/AU plugin."
     />
     <meta name="robots" content="index, follow, max-image-preview:large" />
     <meta name="author" content="OpenAxe" />
     <meta
       name="keywords"
-      content="guitar amp sim, bass amp, Neural Amp Modeler, NAM, amp capture, VST3, CLAP, AU, guitar effects, cabinet IR, audio plugin, open source"
+      content="guitar amp sim, bass amp, guitar synth, audio to MIDI, Neural Amp Modeler, NAM, amp capture, VST3, CLAP, AU, guitar effects, cabinet IR, audio plugin, open source"
     />
     <link rel="canonical" href="https://openaxe-site.pages.dev/" />
 
@@ -62,7 +62,7 @@
     />
     <meta
       property="og:description"
-      content="Neural Amp Modeler captures, zero-latency cabinet IRs, and 10 C++ effects on a modular 4×10 grid. Web, native Desktop, and VST3/CLAP/AU."
+      content="Neural Amp Modeler captures, zero-latency cabinet IRs, a guitar/MIDI Synth, and C++ effects on a modular 4×10 grid. Web, native Desktop, and VST3/CLAP/AU."
     />
     <meta property="og:url" content="https://openaxe-site.pages.dev/" />
     <meta property="og:image" content="https://openaxe-site.pages.dev/og-image.png" />
@@ -81,7 +81,7 @@
     />
     <meta
       name="twitter:description"
-      content="Neural Amp Modeler captures, zero-latency cab IRs, and 10 C++ effects on a 4×10 grid. Web, Desktop, and VST3/CLAP/AU."
+      content="Neural Amp Modeler captures, zero-latency cab IRs, a guitar/MIDI Synth, and C++ effects on a 4×10 grid. Web, Desktop, and VST3/CLAP/AU."
     />
     <meta name="twitter:image" content="https://openaxe-site.pages.dev/og-image.png" />
 
@@ -267,11 +267,11 @@
               </div>
               <h1 id="hero-title">One modular rig. <em>Everywhere</em> you play.</h1>
               <p class="lead">
-                Wire <strong>Neural Amp Modeler</strong> captures, zero-latency cabinet IRs, and 10
-                studio effects across a 4×10 parallel grid. Play instantly in your browser, on
-                native desktop, or inside your DAW as a VST3, CLAP, or Audio Unit plugin. Then learn
-                songs with backing tracks and tabs, and turn your playing into audio-reactive
-                visuals.
+                Wire <strong>Neural Amp Modeler</strong> captures, zero-latency cabinet IRs, a
+                guitar/MIDI subtractive <strong>Synth</strong>, and studio effects across a 4×10
+                parallel grid. Play instantly in your browser, on native desktop, or inside your DAW
+                as a VST3, CLAP, or Audio Unit plugin. Then learn songs with backing tracks and
+                tabs, and turn your playing into audio-reactive visuals.
               </p>
               <div class="hero-ctas">
                 <a
@@ -485,11 +485,12 @@
         <div class="container">
           <div class="section-head">
             <span class="section-kicker">02 · Signal Architecture</span>
-            <h2 id="signal-chain-title">19 modular blocks — live interactive rack</h2>
+            <h2 id="signal-chain-title">18 modular blocks — live interactive rack</h2>
             <p class="sub">
-              Built directly with OpenAxe’s hardware <code>@openaxe/ui</code> controls. Drag the
-              knobs, switch models, toggle block bypasses, or pick any module from the palette
-              below.
+              Built directly with OpenAxe’s hardware <code>@openaxe/ui</code> controls — including
+              the 3-oscillator + 24 dB ladder <strong>Synth</strong> driven by guitar/bass pitch
+              tracking or MIDI. Drag the knobs, switch models, toggle block bypasses, or pick any
+              module from the palette below.
             </p>
           </div>
 
@@ -613,7 +614,7 @@
                       leaving the studio canvas.
                     </p>
                     <ul>
-                      <li>JSON preset import/export for effortless sharing and backup</li>
+                      <li>JSON preset import/export plus reusable per-block presets across rigs</li>
                       <li>Dirty-state detection highlights unsaved rig tweaks in the bar</li>
                       <li>Desktop and DAW plugins share one local preset &amp; capture library</li>
                     </ul>

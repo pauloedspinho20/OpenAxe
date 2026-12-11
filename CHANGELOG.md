@@ -8,32 +8,37 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 ## [Unreleased]
 
 ## [0.17.0] - 2026-12-10
+
 ### Added
+
 - feat(tone3000): one Library card per model, like the ALL tab (637c7a8)
 
 ### Fixed
+
 - fix(tone3000): card skeletons instead of loading spinners (ef8077d)
 - fix(tone3000): show successful downloads/imports in green (be1fbf8)
 - fix(tone3000): per-card image spinner and streamed pinned shelf (99fd11b)
 
-
-
 ## [0.16.1] - 2026-12-10
+
 ### Fixed
+
 - fix(web): allow files.tone3000.com in connect-src for model downloads (ef607e0)
 
 ### Changed
+
 - ci: revert desktop/plugin gating, correct deploy comments (583ed10)
 - ci: cut redundant runs, fix labeler concurrency, drop dead deploy block (89237a9)
 
-
-
 ## [0.16.0] - 2026-12-10
+
 ### Added
+
 - feat(capture): train NAM A2 models, with MRSTFT loss, stop and resume (0102335)
 - feat(capture): offer 200 and 400 training epochs (8f8b65f)
 
 ### Fixed
+
 - fix(web): allow assets.tone3000.com in connect-src for model downloads (3804e83)
 - fix(web): allow landing manifest and Tone3000 assets in CSP (9170057)
 - fix(web): make inspector UPLOAD NAM/IR work and persist the file (4fa06c1)
@@ -45,6 +50,7 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 - fix(capture): make the WebGPU trainer train; fix loss window, loss scaling and probe level (72445d2)
 
 ### Changed
+
 - test(capture): give the NAM loudness check room on slow CI runners (d50e546)
 - docs(agents): add CAPTURE, shared/landing packages, new guards and env vars (4b4bb9d)
 - docs(architecture): bring the ABI, status table and diagrams up to date (0b2aef6)
@@ -52,10 +58,10 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 - docs(capture): document recording, alignment, training and export (22db279)
 - test(desktop): update bridge_test's per-kind param round-trip to the current blocks (0e638f1)
 
-
-
 ## [0.15.0] - 2026-12-10
+
 ### Added
+
 - feat(web): fit a hardware Return's controls into the inspector row (#566) (05dbb78)
 - feat(web): relay select beside the knob; browser channel hint (#566) (ae4e98f)
 - feat(web): Align dry toggle for hardware Returns (#566) (bfddb5a)
@@ -91,6 +97,7 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 - feat(tabs): fix live tab mix bugs and add selectable MIDI sound engines (08e4c5e)
 
 ### Fixed
+
 - fix(web): SceneBar skips a preset lookup that ends after unmount (87c6bbc)
 - fix(core): a Send taking a used bus swaps with its owner (#566) (5af3717)
 - fix(presets): stop a freshly loaded factory scene counting as unsaved (8124b02)
@@ -106,6 +113,7 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 - fix(learn): dependable Print and Download on the Theory sheet (7154549)
 
 ### Changed
+
 - test(web): read the THEORY sheet iframe without frameLocator (a62b83c)
 - test(settings): wait for Clear Cache to enable before clicking it (e9ad92d)
 - test(learn): e2e for backing tracks, the sheet in 12 keys and the library (37f6977)
@@ -113,10 +121,10 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 - refactor(learn): split TheoryView into one component per mode (556b1ce)
 - test(core): build synthetic SF2 fixture in midi_synth_test (61c679e)
 
-
-
 ## [0.14.0] - 2026-12-09
+
 ### Added
+
 - feat(web): remove the format filter from the TONE3000 catalog dialog (44cd89e)
 - feat(web): single-row catalog filters and constant dialog height (287cadf)
 - feat(web): TONE3000 logo footer and responsive polish for the catalog dialog (2bfdf1b)
@@ -144,18 +152,18 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 - feat(learn): TABS / PLAYER / THEORY sub-views with chord and scale study (4cdd1a8)
 
 ### Fixed
+
 - fix(web): fall back to raw bytes when WebKit refuses to store a Blob in IndexedDB (64418a1)
 - fix(web): fix mobile library drawer, Tone3000 catalog layout, and model details sheet (5289286)
 - fix(learn): Theory review bugs and a neck that always fits (ae9731f)
 
 ### Changed
+
 - test(web): match the catalog ALL tab by exact name in the mobile e2e (f43b64e)
 - style(web): align the TONE3000 footer logo with its text and right-align the footer (a4d12fd)
 - style(ui): refine Panel, Wordmark, BlockCard, SceneBar, and TheoryView styling (df3fd56)
 - style(ui): bold HardwareButton label text (28a8714)
 - chore(deps-dev): bump @chromatic-com/storybook from 5.3.0 to 5.6.1 (43e894c)
-
-
 
 ## [0.13.0] - 2026-12-05
 

@@ -225,6 +225,25 @@ keyed by each port's handle (CoreMIDI's unique ID). `midi_input_test` checks it
 against a real virtual port. If a later libremidi fixes the callbacks, polling
 can stay: it behaves the same on every backend.
 
+## DAW / Plugin MIDI routing (Synth block, epic #588)
+
+### DAWs classify OpenAxe as an audio effect (`Fx|Amp`), not a synth instrument
+
+- **Symptom:** dropping OpenAxe directly onto a MIDI/Instrument track in Logic
+  Pro or Ableton Live either isn't offered in the Instrument list or has no
+  live guitar input, because OpenAxe builds with `PLUG_TYPE 0` (audio effect) +
+  `PLUG_DOES_MIDI_IN 1` so guitarists can insert it directly on audio tracks.
+- **Workaround (per host):**
+  - **REAPER:** insert OpenAxe on the guitar audio track and either record-arm
+    a MIDI input on the same track or send MIDI from another track via
+    **Route**.
+  - **Ableton Live:** put OpenAxe on the guitar Audio track, create a MIDI
+    track, and point its **MIDI To** chooser at the Audio track → **OpenAxe**.
+  - **Logic Pro:** load OpenAxe on a Software Instrument slot under **AU
+    MIDI-controlled Effects → OpenAxe**, then feed the guitar input via the
+    plugin header's **Side Chain** selector.
+  - See [docs/synth-guide.md](./synth-guide.md) for full per-target setup.
+
 ## iPlug2 on Linux (pinned `1527935`)
 
 ### Closing the editor can abort the host with an X `BadWindow`
@@ -348,6 +367,17 @@ remove_shared_mem`, then `Trace/breakpoint trap`) as soon as GTK draws.
   users can't route above `Ch 1+2`. Power-on also always routes plain stereo
   first; a saved non-stereo mode is applied by the routing effect after
   `ready`. Pull-request CI runs Chromium only, so this shows only on push runs.
+
+### Safari and WebKit do not implement Web MIDI (`navigator.requestMIDIAccess`)
+
+- **Symptom:** in Safari (macOS/iOS) and Linux WebKitGTK, the web app's MIDI
+  dialog reports that Web MIDI is not supported by this browser, so external
+  MIDI keyboards cannot send notes to the **Synth** block or trigger MIDI
+  mappings in Safari.
+- **Workaround:** use a Chromium-based browser or Firefox on the web, or use
+  the native Desktop app (`apps/desktop`), whose WKWebView shell bridges native
+  MIDI ports directly from C++ via `libremidi` (#594). Audio-to-MIDI guitar/bass
+  pitch tracking in the Synth block works in every browser including Safari.
 
 ### Hardware Send/Return needs a browser that exposes the interface's channels
 

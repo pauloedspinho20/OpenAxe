@@ -30,6 +30,7 @@ import { EffectParamsPanel } from '@/components/global/EffectParamsPanel/EffectP
 import { LiveMeter } from '@/components/global/LiveMeter/LiveMeter'
 import { NamModelDetails } from '../NamModelDetails/NamModelDetails'
 import { EffectDetailsDialog } from '../EffectDetailsDialog/EffectDetailsDialog'
+import { LiveBlockPresetBar } from '../BlockPresetBar/BlockPresetBar'
 import { EFFECT_PARAM_SCHEMAS, getParamSchema } from '../../../effects/paramSchema'
 import { AddBlockMenu } from '../AddBlockMenu/AddBlockMenu'
 import { openCatalogForNewBlock } from '../openCatalogForNewBlock'
@@ -162,7 +163,7 @@ export function BlockInspector({
   // call: rig mocks in tests may only stub the output tap.
   const inputAnalyser = rig?.getBlockInputAnalyser?.(instance.id) ?? null
   const isNamCore = NAM_MODEL_KINDS.has(instance.kind)
-  // The Mono Synth's schema lives with the block kinds, but it has a details
+  // The Synth's schema lives with the block kinds, but it has a details
   // dialog like any effect (#595): most of its controls live only there.
   const isEffectBlock = instance.kind in EFFECT_PARAM_SCHEMAS || instance.kind === 'synth'
   const loaded = isNamCore
@@ -382,6 +383,12 @@ export function BlockInspector({
 
           {block && schema.length > 0 && (
             <div className={styles.mobileParams}>
+              <LiveBlockPresetBar
+                kind={instance.kind}
+                blockId={instance.id}
+                block={block}
+                variant="compact"
+              />
               <EffectParamsPanel key={instance.id} blockId={instance.id} block={block} />
             </div>
           )}
@@ -442,6 +449,12 @@ export function BlockInspector({
                   </>
                 )}
                 <EffectParamsPanel key={instance.id} blockId={instance.id} block={block} />
+                <LiveBlockPresetBar
+                  kind={instance.kind}
+                  blockId={instance.id}
+                  block={block}
+                  variant="compact"
+                />
                 {desktopAssetButtons}
                 <div className={styles.buttons}>
                   {isAssetKind && (
