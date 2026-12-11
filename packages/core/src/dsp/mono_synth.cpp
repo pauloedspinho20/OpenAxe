@@ -69,10 +69,12 @@ struct Vco {
   dspark::Oscillator<float> aux;
   SynthWave wave = SynthWave::kSaw;
   float sign = 1.0f;
+  float last_hz = -1.0f;
 
   void Prepare(double fs) {
     main.prepare(fs);
     aux.prepare(fs);
+    last_hz = -1.0f;
     SetWave(wave, true);
   }
 
@@ -108,9 +110,12 @@ struct Vco {
   }
 
   float Next(float hz) {
-    main.setFrequency(hz);
+    if (hz != last_hz) {
+      main.setFrequency(hz);
+      if (wave == SynthWave::kShark) aux.setFrequency(hz);
+      last_hz = hz;
+    }
     if (wave == SynthWave::kShark) {
-      aux.setFrequency(hz);
       return 0.5f * (main.getNextSample() + aux.getNextSample());
     }
     return sign * main.getNextSample();
@@ -156,6 +161,9 @@ struct Voice {
   float pitch = 60.0f;
   float velocity = 1.0f;
   float osc3_out = 0.0f;  // last OSC3 sample, the modulation source
+  float last_cutoff = -1.0f;
+  float osc_note[3] = {-1e9f, -1e9f, -1e9f};
+  float osc_hz[3] = {440.0f, 440.0f, 440.0f};
 
   uint32_t noise_seed = 1;
   float pink[7] = {};
@@ -356,43 +364,99 @@ struct MonoSynth::Impl {
     events[event_count++] = e;
   }
 
-  // One voice sample at the high rate. `ext` is the upsampled input.
-  float VoiceSample(Voice& v, float ext, float mod_amount) {
-    if (glide_coeff == 0.0f)
-      v.pitch = v.target;
-    else
-      v.pitch += glide_coeff * (v.target - v.pitch);
+  bool IsExtFree() const {
+    return p.amp_source == AmpSource::kInput && p.ext_level > 0.0f && p.osc_level[0] == 0.0f &&
+           p.osc_level[1] == 0.0f && p.osc_level[2] == 0.0f && p.noise_level == 0.0f;
+  }
 
-    // Noise: white, optionally Kellet-filtered to pink.
-    const float white = Uniform(v.noise_seed);
-    float noise = white;
-    if (p.pink_noise) {
-      float* b = v.pink;
-      b[0] = 0.99886f * b[0] + white * 0.0555179f;
-      b[1] = 0.99332f * b[1] + white * 0.0750759f;
-      b[2] = 0.96900f * b[2] + white * 0.1538520f;
-      b[3] = 0.86650f * b[3] + white * 0.3104856f;
-      b[4] = 0.55000f * b[4] + white * 0.5329522f;
-      b[5] = -0.7616f * b[5] - white * 0.0168980f;
-      noise = (b[0] + b[1] + b[2] + b[3] + b[4] + b[5] + b[6] + white * 0.5362f) * 0.11f;
-      b[6] = white * 0.115926f;
+  // One voice sample at the high rate. `ext` is the upsampled input.
+  // When `ext_free` is true, all internal oscillators/noise are off and the
+  // voice processes the external instrument directly through the mixer drive
+  // and 24 dB ladder filter (envelope auto-wah / LFO filter, no note gate or
+  // pitch tracking needed).
+  float VoiceSample(Voice& v, float ext, float mod_amount, bool ext_free = false) {
+    if (!ext_free) {
+      if (glide_coeff == 0.0f)
+        v.pitch = v.target;
+      else
+        v.pitch += glide_coeff * (v.target - v.pitch);
     }
 
-    const float mod = ((1.0f - p.mod_mix) * v.osc3_out + p.mod_mix * noise) * mod_amount;
+    const bool mod_active = mod_amount > 0.0f && (p.mod_osc || p.mod_filter);
+    const bool need_noise = p.noise_level > 0.0f || (mod_active && p.mod_mix > 0.0f);
+
+    // Noise: white, optionally Kellet-filtered to pink.
+    float noise = 0.0f;
+    if (need_noise) {
+      const float white = Uniform(v.noise_seed);
+      noise = white;
+      if (p.pink_noise) {
+        float* b = v.pink;
+        b[0] = 0.99886f * b[0] + white * 0.0555179f;
+        b[1] = 0.99332f * b[1] + white * 0.0750759f;
+        b[2] = 0.96900f * b[2] + white * 0.1538520f;
+        b[3] = 0.86650f * b[3] + white * 0.3104856f;
+        b[4] = 0.55000f * b[4] + white * 0.5329522f;
+        b[5] = -0.7616f * b[5] - white * 0.0168980f;
+        noise = (b[0] + b[1] + b[2] + b[3] + b[4] + b[5] + b[6] + white * 0.5362f) * 0.11f;
+        b[6] = white * 0.115926f;
+      }
+    }
+
+    const float mod = mod_active ? ((1.0f - p.mod_mix) * v.osc3_out + p.mod_mix * noise) * mod_amount : 0.0f;
+    const float character = std::clamp(p.character, 0.0f, 1.0f);
+
+    if (ext_free) {
+      if (p.mod_filter && mod_amount > 0.0f && p.mod_mix < 1.0f) {
+        const float hz = p.osc_range[2] == OscRange::kLo
+                             ? p.lfo_hz * std::exp2(p.osc3_detune / 12.0f)
+                             : NoteToHz(kDroneNote + RangeOffset(p.osc_range[2]) + p.osc3_detune);
+        v.osc3_out = v.osc[2].Next(hz);
+      }
+      float mix = p.ext_level * ext * kMixerGain;
+      if (character > 0.0f) {
+        const float g = 1.0f + 3.0f * character;
+        mix = std::tanh(g * mix) / g;
+      }
+      const float env = std::min(1.0f, in_env * kInputVcaGain);
+      const float octaves = p.contour_amount * kContourOctaves * env +
+                            (p.mod_filter ? mod * kModFilterOctaves : 0.0f);
+      const float cutoff =
+          std::clamp(p.cutoff_hz * std::exp2(octaves), 20.0f, static_cast<float>(fs_hi * 0.45));
+      if (std::fabs(cutoff - v.last_cutoff) > 1e-4f * v.last_cutoff) {
+        v.filter.setCutoff(cutoff);
+        v.last_cutoff = cutoff;
+      }
+      const float filtered = v.filter.processSample(mix, 0);
+      return filtered * std::min(1.0f, env * 4.0f);
+    }
+
     const float key = v.pitch + 12.0f * static_cast<float>(p.octave) + p.tune_cents * 0.01f +
                       bend * p.bend_range + (p.mod_osc ? mod * kModOscSemitones : 0.0f);
-    const float character = std::clamp(p.character, 0.0f, 1.0f);
     const float detune[3] = {0.0f, p.osc2_detune, p.osc3_detune};
+    const bool need_osc3 = p.osc_level[2] > 0.0f || (mod_active && p.mod_mix < 1.0f);
 
-    float osc_out[3];
+    float osc_out[3] = {0.0f, 0.0f, 0.0f};
     for (int i = 0; i < 3; ++i) {
-      const float drift = character * kDriftCents * 0.01f * v.drift[i].Next(drift_period, drift_coeff);
+      if (i < 2 ? p.osc_level[i] <= 0.0f : !need_osc3) continue;
+      const float drift =
+          character > 0.0f ? character * kDriftCents * 0.01f * v.drift[i].Next(drift_period, drift_coeff) : 0.0f;
       float hz;
       if (p.osc_range[i] == OscRange::kLo) {
-        hz = p.lfo_hz * std::exp2(detune[i] / 12.0f);
+        const float tag = -1000.0f - p.lfo_hz * 100.0f - detune[i];
+        if (std::fabs(tag - v.osc_note[i]) > 1e-5f) {
+          v.osc_note[i] = tag;
+          v.osc_hz[i] = p.lfo_hz * std::exp2(detune[i] / 12.0f);
+        }
+        hz = v.osc_hz[i];
       } else {
         const float base = (i == 2 && !p.osc3_key_track) ? kDroneNote : key;
-        hz = NoteToHz(base + RangeOffset(p.osc_range[i]) + detune[i] + drift);
+        const float note = base + RangeOffset(p.osc_range[i]) + detune[i] + drift;
+        if (std::fabs(note - v.osc_note[i]) > 5e-4f) {
+          v.osc_note[i] = note;
+          v.osc_hz[i] = NoteToHz(note);
+        }
+        hz = v.osc_hz[i];
       }
       osc_out[i] = v.osc[i].Next(hz);
     }
@@ -414,7 +478,10 @@ struct MonoSynth::Impl {
                           p.kbd_track * (key - kTrackRefNote) / 12.0f +
                           (p.mod_filter ? mod * kModFilterOctaves : 0.0f);
     const float cutoff = std::clamp(p.cutoff_hz * std::exp2(octaves), 20.0f, static_cast<float>(fs_hi * 0.45));
-    v.filter.setCutoff(cutoff);
+    if (std::fabs(cutoff - v.last_cutoff) > 1e-4f * v.last_cutoff) {
+      v.filter.setCutoff(cutoff);
+      v.last_cutoff = cutoff;
+    }
     const float filtered = v.filter.processSample(mix, 0);
 
     float amp = v.aenv.getNextValue();
@@ -428,15 +495,22 @@ struct MonoSynth::Impl {
     dspark::AudioBufferView<float> hi = os.upsample(in_view);
     float* h = hi.getChannel(0);
     const float mod_amount = wheel_set ? wheel : std::clamp(p.mod_amount, 0.0f, 1.0f);
+    const bool ext_free = IsExtFree();
     for (int i = 0; i < n * kFactor; ++i) {
       const float ext = h[i];
       const float a = std::fabs(ext);
       in_env += (a > in_env ? in_env_attack : in_env_release) * (a - in_env);
+      if (in_env < 1e-8f && a == 0.0f) in_env = 0.0f;
       float sum = 0.0f;
       for (int vi = 0; vi < voice_count; ++vi) {
         Voice& v = voices[vi];
-        if (v.Silent()) continue;
-        sum += VoiceSample(v, ext, mod_amount);
+        if (v.Silent()) {
+          if (vi == 0 && ext_free && (in_env > 0.0f || a > 0.0f)) {
+            sum += VoiceSample(v, ext, mod_amount, true);
+          }
+          continue;
+        }
+        sum += VoiceSample(v, ext, mod_amount, false);
       }
       h[i] = sum;
     }
@@ -497,6 +571,8 @@ void MonoSynth::Reset(double sample_rate, int max_block_size) {
     v.gate = false;
     v.tracked = false;
     v.osc3_out = 0.0f;
+    v.last_cutoff = -1.0f;
+    std::fill(std::begin(v.osc_note), std::end(v.osc_note), -1e9f);
     v.noise_seed = XorShift(seed) | 1u;
     std::fill(std::begin(v.pink), std::end(v.pink), 0.0f);
   }

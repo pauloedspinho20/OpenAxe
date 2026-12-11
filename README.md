@@ -179,22 +179,23 @@ frameworks, so they can't be compiled standalone into a portable core (the
 reasoning is recorded per-file, e.g. `dsp/chorus.h`). Reverb, amp modelling and
 cab IR are the exceptions — they wrap vendored libraries.
 
-| Effect         | Implementation                                                                           |
-| -------------- | ---------------------------------------------------------------------------------------- |
-| Noise Gate     | `noise_gate.h`                                                                           |
-| Compressor     | `compressor.h`                                                                           |
-| Parametric EQ  | `equalizer.h`                                                                            |
-| Chorus         | `chorus.h`                                                                               |
-| Flanger        | `flanger.h`                                                                              |
-| Phaser         | `phaser.h`                                                                               |
-| Tremolo        | `tremolo.h` — stereo + harmonic modes (#268)                                             |
-| Ring Mod       | `ring_mod.h` — sine carrier, diode/transformer saturation (#268)                         |
-| Filter         | `filter.h` — Wah / Envelope / 4-pole Moog-style ladder (#268)                            |
-| Pitch Shifter  | `pitch_shifter.h` — Whammy (±12 st) + Detune (#268)                                      |
-| Granular Delay | `granular_delay.h` — 2 Hann grains, freeze/hold, per-grain ±12 st (#268)                 |
-| Rotary         | `rotary.h` — mda/Faust Leslie: horn/drum, mic distance, drive (#268)                     |
-| Delay          | `delay.h` — digital / analog / tape models, each stereo or ping-pong (#314)              |
-| Reverb         | Permissive clean-room DSP (#372) — hall / room / plate / early reflections + spring tank |
+| Effect         | Implementation                                                                                                                                                                                                              |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Noise Gate     | `noise_gate.h`                                                                                                                                                                                                              |
+| Compressor     | `compressor.h`                                                                                                                                                                                                              |
+| Parametric EQ  | `equalizer.h`                                                                                                                                                                                                               |
+| Chorus         | `chorus.h`                                                                                                                                                                                                                  |
+| Flanger        | `flanger.h`                                                                                                                                                                                                                 |
+| Phaser         | `phaser.h`                                                                                                                                                                                                                  |
+| Tremolo        | `tremolo.h` — stereo + harmonic modes (#268)                                                                                                                                                                                |
+| Ring Mod       | `ring_mod.h` — sine carrier, diode/transformer saturation (#268)                                                                                                                                                            |
+| Filter         | `filter.h` — Wah / Envelope / 4-pole Moog-style ladder (#268)                                                                                                                                                               |
+| Pitch Shifter  | `pitch_shifter.h` — Whammy (±12 st) + Detune (#268)                                                                                                                                                                         |
+| Granular Delay | `granular_delay.h` — 2 Hann grains, freeze/hold, per-grain ±12 st (#268)                                                                                                                                                    |
+| Rotary         | `rotary.h` — mda/Faust Leslie: horn/drum, mic distance, drive (#268)                                                                                                                                                        |
+| Delay          | `delay.h` — digital / analog / tape models, each stereo or ping-pong (#314)                                                                                                                                                 |
+| Reverb         | Permissive clean-room DSP (#372) — hall / room / plate / early reflections + spring tank                                                                                                                                    |
+| Synth          | `synth_block.h` / `mono_synth.h` / `pitch_tracker.h` — 3-VCO + 24 dB ladder monosynth played by guitar/bass audio-to-MIDI pitch tracking or MIDI, with 14 factory block presets ([user guide](./docs/synth-guide.md), #588) |
 
 Vendored libraries and their licences: [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md).
 

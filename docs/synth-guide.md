@@ -1,0 +1,127 @@
+# Synth Block — User Guide, Pitch Tracking & MIDI Setup
+
+OpenAxe’s **Synth** block is a monophonic subtractive synthesizer inspired by the classic three-oscillator + 24 dB ladder architecture, built directly into `packages/core` in C++20. You can play it from **your guitar or bass** (via its low-latency audio-to-MIDI pitch tracker), from a **MIDI keyboard or DAW track**, or **both at once** — and you can even route your raw polyphonic guitar/bass signal straight through its driven 24 dB ladder filter with zero tracking latency.
+
+---
+
+## 1. Signal Flow & Console Layout
+
+Opening **Effect Details** on a **Synth** block reveals the three-tier console:
+
+```
+Guitar / Bass Input ─┬─► Pitch Tracker ─► Note / Gate / Velocity ─┐
+                     │                                             ▼
+                     │   MIDI Notes / Bend / Mod / Sustain ──► Voice & Glide
+                     │                                             │
+                     │   OSC 1 ─┐   OSC 2 ─┐   OSC 3 / LFO ─┐      │
+                     └─► EXT ───┴──► MIXER (soft drive + Noise) ◄──┘
+                                           │
+                                           ▼
+                              24 dB Ladder Filter (2× oversampled)
+                              Cutoff + Emphasis + Contour + Kbd Track
+                                           │
+                                           ▼
+                              VCA (Loudness Contour or Your Playing)
+                                           │
+                                           ▼
+                                  Dry / Synth Blend ─► Level
+```
+
+1. **Tier 1 — Pitch Tracking & Play (Input & Voice)**
+   - **Pitch Tracking**: chooses **Play From** (`Input pitch`, `MIDI`, or `MIDI + pitch`), sets the tracker’s **Instrument** range (`Guitar`, `7-string / baritone`, `Bass`), **Pitch** behaviour (`Snap to notes`, `Follow bends`, `Free`), and **Sensitivity**, right above a live readout showing the detected **Note**, **Cents**, **Hz**, **Confidence**, and **Gate** LED.
+   - **Play**: voice transposition (**Octave** `−2..+2`), **Trigger** (`Legato` vs. `Every note`), **Loudness** (`Contour` vs. `Your playing`), **Glide** (portamento), **Velocity** sensitivity, and **MIDI Input** controls (**MIDI Channel**, **Key Priority**, **Bend Range**).
+2. **Tier 2 — Oscillators → Mixer → 24 dB Ladder Filter**
+   - **Oscillators**: three band-limited (minBLEP) VCO channel strips (`OSC 1`, `OSC 2`, `OSC 3`), each with its own **Range** (`Lo`, `32'`, `16'`, `8'`, `4'`, `2'`) and **Wave** (`Triangle`, `Shark` / `Reverse saw` on Osc 3, `Saw`, `Square`, `Wide pulse`, `Narrow pulse`). Osc 2 and Osc 3 offer `±7 st` fine-tapered **Detune** (cents near center, musical intervals like `+7.00 st` fifths at the extremes). Setting **Osc 3 Keys** to `Free` turns Osc 3 into a fixed pedal drone or steady LFO; **Tune** adjusts master fine tuning (`±100¢`).
+   - **Mixer**: blends `Osc 1`, `Osc 2`, `Osc 3`, `External` (your raw instrument audio), and `Noise` (`White` or `Pink`) into soft analog-style mixer saturation before the filter.
+   - **Filter**: zero-delay-feedback 24 dB/oct ladder low-pass filter (2× oversampled) with **Cutoff**, **Emphasis** (self-oscillates near `100%`), **Contour** sweep depth (up to `+4` octaves), detented **Kbd Track** (`Off`, `1/3`, `2/3`, `Full`), and **Character** (scales oscillator drift, mixer overdrive, and ladder feedback saturation).
+3. **Tier 3 — Contours, Modulation & Output**
+   - **Contours**: independent **Filter Contour** (`Filter Attack`, `Filter Decay`, `Filter Sustain`) and **Loudness Contour** (`Attack`, `Decay`, `Sustain`), sharing the top **Release** rocker switch (`On` = fade out over each contour’s Decay time; `Off` = snappy `8 ms` release).
+   - **Modulation**: blends **Osc 3** and **Noise** (**Mod Mix**), sets **LFO Rate** (`0.05–30 Hz`, active for any oscillator set to `Lo` range) and **Mod Amount** (overridden live once you move a MIDI Mod Wheel), and routes modulation via the **To Pitch** and **To Filter** rocker switches.
+   - **Output**: **Blend** (`0%` = latency-aligned dry instrument, `100%` = synth only), **Level** (`dB`), bypass toggle, and live `IN` / `OUT` meters.
+
+---
+
+## 2. Guitar & Bass Pitch-Tracking Tips
+
+Audio-to-MIDI tracking works directly on your dry instrument signal. Placement and technique make a dramatic difference:
+
+1. **Place Synth early in the chain**: patch the **Synth** block first after `IN` (or right after a light Compressor / Noise Gate), **before** overdrive, high-gain amp captures, chorus, delay, or reverb. Distortion and modulation add harmonics and pitch wobble that confuse fundamental detection.
+2. **Select the neck pickup & roll tone back slightly**: the neck pickup emphasizes the string’s fundamental over upper harmonics and pick transient click. Rolling your guitar’s tone knob back 20–30% makes tracking rock-solid across the entire fretboard.
+3. **Play clean single notes & mute unused strings**: the Synth voice is monophonic. Sympathetic ringing from open strings produces a chord, which has no single fundamental — when periodicity confidence drops on a chord, the tracker deliberately holds the last clean note rather than glitching or warbling. Use palm and fretting-hand muting between notes.
+4. **Match the Instrument profile**:
+   - **Guitar** (`E2 82 Hz – E6 1.3 kHz`): fastest window and lowest latency.
+   - **7-string / baritone** (`B1 62 Hz – 1 kHz`): extends down to low B1.
+   - **Bass** (`B0 31 Hz – G4 400 Hz`): sized for 4- and 5-string bass fundamentals.
+5. **Dial in Sensitivity with the live Pitch Tracking readout**: open **Synth Details** and pluck quiet and loud notes. Raise **Sensitivity** if gentle hammer-ons drop out; lower it if fret squeaks or string noise trigger the **Gate** LED.
+6. **Pick the right Pitch mode**:
+   - **Snap to notes**: quantizes to the nearest semitone — ideal for synth bass, fifth stacks, and keyboard-like riffs.
+   - **Follow bends**: snaps cleanly at note-on, then follows string bends and finger vibrato.
+   - **Free**: continuous unquantized pitch tracking (great for fretless lines or sub-octave doubling).
+
+### Honest Note on Bass Tracking Latency (Physics)
+
+Every pitch estimator must observe roughly one wave period before it can distinguish a note from its neighbours without guessing wrong notes:
+
+- Guitar low **E2 (`82.4 Hz`)**: 1 period = **`12.1 ms`** (typical pitch lock: **~6–12 ms**).
+- 4-string bass **E1 (`41.2 Hz`)**: 1 period = **`24.3 ms`**.
+- 5-string bass **B0 (`30.9 Hz`)**: 1 period = **`32.4 ms`** (typical bass pitch lock: **~15–30 ms**).
+
+OpenAxe never guesses an unconfirmed pitch (a wrong note that jumps 15 ms later sounds far worse than a clean attack). To keep bass lines feeling instantaneous under your fingers:
+
+- Blend **30%–50% dry bass** with the **Blend** knob (as in the **Sub Octave Blend** factory patch) so your dry pick/finger attack hits at `0 ms` while the synth sub swells seamlessly underneath, **or**
+- Mix **15%–30% External** in the Synth Mixer so your raw bass transient passes straight through the 24 dB ladder filter at `0 ms`.
+
+### Playing Full Chords: EXT-Only Filter Mode (Zero Tracking Latency)
+
+When all three oscillators and noise are turned down to `0%`, **External** is turned up, **Play From** is set to `MIDI`, and **Loudness** is set to `Your playing`, the pitch tracker is completely bypassed and your polyphonic guitar or bass passes straight through the mixer saturation and 24 dB ladder filter. Check out the **Ladder Auto-Wah (EXT)** and **Ladder LFO Wah (EXT)** factory presets for funk chords and rhythm work.
+
+---
+
+## 3. Block Presets & Factory Patches
+
+The Synth block ships with **14 built-in factory patches** in the **Per-Block Preset System** — selectable from the **Preset** dropdown on the main inspector strip or the full preset bar at the top of **Synth Details**:
+
+- **Bass**: _Synth Bass (Oct −1)_, _Sub Octave Blend_, _Taurus Pedal Bass_
+- **Lead & Brass**: _Fat 3-Osc Lead_, _Warm Synth Brass_, _Fifths Power Stack_
+- **Pads & Swells**: _Filter-Sweep Pad_, _Bowed Drone (Osc 3 Free)_
+- **Guitar Filter / EXT**: _Ladder Auto-Wah (EXT)_, _Ladder LFO Wah (EXT)_
+- **MIDI Keys**: _Classic Pluck Keys_, _70s Prog Solo_, _Acid Squelch_, _Noise & LFO Mod FX_
+
+Block presets are **independent of Rig Presets and 8-slot Scenes**: you can load or save per-block presets on any tunable block (Synth, Delay, Reverb, EQ, Compressor, etc.) and reuse them across different rigs. On Desktop and in DAW plugins, user block presets live in the shared `block-presets` store on disk so standalone and plugin instances see the same presets.
+
+---
+
+## 4. MIDI Setup Per Target
+
+Set **Play From** to **`MIDI`** (keyboard/DAW only, pitch tracker off) or **`MIDI + pitch`** (MIDI takes priority while any key is held; guitar tracking resumes when keys are released).
+
+| Target               | How MIDI notes reach the Synth block                                                                                                                                                                                                                                                                                                        |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Web App**          | Uses the browser’s **Web MIDI API** (`Chromium` browsers — Chrome, Edge, Brave, Arc — and `Firefox`). Open the top **MIDI** dialog to enable MIDI access, and timestamps are converted to sample-accurate AudioWorklet frame offsets. _(Safari / WebKit does not implement Web MIDI; use pitch tracking in Safari or run the Desktop app.)_ |
+| **Desktop App**      | Native C++ MIDI input via **libremidi** (CoreMIDI on macOS, WinMM / Windows MIDI Services on Windows, ALSA on Linux) with automatic hot-plug detection and hardware timestamp scheduling. Select active MIDI inputs in the **MIDI** dialog.                                                                                                 |
+| **VST3 / CLAP / AU** | Sample-accurate host MIDI event bus. Because OpenAxe registers as an audio effect (`Fx\|Amp`) so you can insert it on live guitar tracks, route MIDI to it in your DAW as shown below.                                                                                                                                                      |
+
+### Routing MIDI to OpenAxe in Your DAW
+
+- **REAPER**: Insert OpenAxe on your guitar track. Either record-arm your MIDI controller directly on that track, or drag the **Route** button from a MIDI track onto the guitar track (enable MIDI → All / Channel `1–16`).
+- **Ableton Live**: Insert OpenAxe on your Audio track. Create a separate MIDI track, set its **MIDI To** dropdown to the Audio track, and select **OpenAxe** in the channel/target chooser below it.
+- **Logic Pro**: Create a Software Instrument track, click the **Instrument** slot, and choose **AU MIDI-controlled Effects → OpenAxe → OpenAxe**. Then pick your guitar audio input or audio track from the **Side Chain** menu in the top-right corner of the plugin window.
+
+### Supported MIDI Performance Controls
+
+- **Notes & Velocity**: Note On / Note Off (velocity scales loudness and filter contour depth via the **Velocity** knob).
+- **Pitch Bend**: 14-bit pitch wheel, scaled by **Bend Range** (`0–12` semitones).
+- **Modulation**: **CC1** (Mod Wheel), **CC2** (Breath), and **Channel Aftertouch** all drive modulation depth (whichever is strongest wins; moving the UI **Mod Amount** knob reclaims manual control).
+- **Expression**: **CC11** smoothly scales the block’s output level like a volume pedal.
+- **Sustain & Panic**: **CC64** holds notes until pedal-up; **CC120 / CC123** (All Sound/Notes Off), **CC121** (Reset Controllers), and DAW **Transport Stop** cleanly release all held notes.
+
+---
+
+## 5. CPU Footprint (48 kHz, 128-Frame Buffer)
+
+Measured on Apple Silicon (`Release` / `-O3`) with all 3 oscillators + noise + driven 2× oversampled 24 dB ladder filter active:
+
+| Runtime                                  | MIDI Mode (Tracker Off) | Guitar Pitch Tracking + 3 Oscillators  |
+| ---------------------------------------- | ----------------------- | -------------------------------------- |
+| **Native C++ (`packages/core`)**         | **~0.69%** of one core  | **~1.93%** of one core (`< 2%` budget) |
+| **Browser WASM (Chromium AudioWorklet)** | **~1.09%** of real-time | **~3.76%** of real-time                |

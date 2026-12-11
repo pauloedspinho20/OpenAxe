@@ -9,6 +9,7 @@ import { EffectParamsPanel } from '../../global/EffectParamsPanel/EffectParamsPa
 import type { Block } from '../../../engine/blocks/Block'
 import type { GraphRig } from '../../../engine/GraphRig'
 import { BlockMonitorControls } from '../BlockMonitorControls/BlockMonitorControls'
+import { LiveBlockPresetBar } from '../BlockPresetBar/BlockPresetBar'
 import styles from './NamModelDetails.module.css'
 
 export interface NamModelDetailsProps {
@@ -263,18 +264,21 @@ export function NamModelDetails({
       zIndex={zIndex}
     >
       {open && block && blockId && (
-        <div className={styles.controlsRow}>
-          <div className={styles.controls}>
-            <EffectParamsPanel key={blockId} blockId={blockId} block={block} />
+        <>
+          <LiveBlockPresetBar kind={block.kind} blockId={blockId} block={block} variant="full" />
+          <div className={styles.controlsRow}>
+            <div className={styles.controls}>
+              <EffectParamsPanel key={blockId} blockId={blockId} block={block} />
+            </div>
+            <BlockMonitorControls
+              active={open}
+              blockId={blockId}
+              block={block}
+              rig={rig}
+              label={kindLabel}
+            />
           </div>
-          <BlockMonitorControls
-            active={open}
-            blockId={blockId}
-            block={block}
-            rig={rig}
-            label={kindLabel}
-          />
-        </div>
+        </>
       )}
       {(heroImage || showVariantsSection) && (
         <div className={`${styles.hero} ${heroSingle ? styles.heroSingle : ''}`}>

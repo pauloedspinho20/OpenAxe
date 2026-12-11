@@ -20,7 +20,7 @@ interface Props {
 }
 
 /**
- * What the Mono Synth's pitch tracker hears (#595): the note and how far off
+ * What the Synth's pitch tracker hears (#595): the note and how far off
  * it is, the tracker's confidence, and a gate light that is on while a note
  * plays. Lets a player check the tracker follows their instrument before
  * blaming the synth's sound.

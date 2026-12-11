@@ -82,7 +82,7 @@ const ALL_BLOCK_OPTIONS: BlockOption[] = [
   { kind: 'mixer', label: 'Mixer', group: 'Core', vendor: 'Native routing (no DSP)' },
   {
     kind: 'synth',
-    label: 'Mono Synth',
+    label: 'Synth',
     group: 'Effects',
     vendor: 'packages/core (C++ WASM)',
     vendorUrl: 'https://github.com/pauloedspinho20/OpenAxe/tree/main/packages/core',

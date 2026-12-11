@@ -17,9 +17,10 @@ describe('blockOptions grouping (issue #274)', () => {
     expect(core).toEqual(['mixer', 'send', 'return', 'eq'])
   })
 
-  it('labels the Send/Return kinds for the palette', () => {
+  it('labels the Send/Return and Synth kinds for the palette', () => {
     expect(BLOCK_KIND_LABELS['send']).toBe('Send')
     expect(BLOCK_KIND_LABELS['return']).toBe('Return')
+    expect(BLOCK_KIND_LABELS['synth']).toBe('Synth')
   })
 
   it('numbers placed relays only once two or more of a kind exist (#566)', () => {

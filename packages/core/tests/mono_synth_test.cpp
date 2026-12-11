@@ -422,6 +422,43 @@ void TestBlendZeroIsDelayedDry() {
   OPENAXE_EXPECT(same);
 }
 
+void TestExtOnlyAutoWahWithoutGate() {
+  MonoSynth s;
+  s.Reset(kFs, kBlock);
+  MonoSynthParams p = Neutral();
+  p.osc_level[0] = 0.0f;
+  p.osc_level[1] = 0.0f;
+  p.osc_level[2] = 0.0f;
+  p.noise_level = 0.0f;
+  p.ext_level = 1.0f;
+  p.amp_source = AmpSource::kInput;
+  p.cutoff_hz = 320.0f;
+  p.emphasis = 0.6f;
+  p.contour_amount = 0.7f;
+  p.character = 0.3f;
+  p.blend = 1.0f;
+  s.SetParams(p);
+
+  // Polyphonic chord (E3 + G#3 + B3) with no NoteOn / TrackedPitch gate.
+  std::vector<float> chord(12000, 0.0f);
+  for (size_t i = 0; i < 6000; ++i) {
+    const float t = static_cast<float>(i) / static_cast<float>(kFs);
+    const float env = std::exp(-3.0f * t);
+    chord[i] = 0.25f * env *
+               (std::sin(2.0f * static_cast<float>(M_PI) * 164.81f * t) +
+                std::sin(2.0f * static_cast<float>(M_PI) * 207.65f * t) +
+                std::sin(2.0f * static_cast<float>(M_PI) * 246.94f * t));
+  }
+  const auto out = Run(s, static_cast<int>(chord.size()), chord);
+  double active_sq = 0.0, tail_sq = 0.0;
+  for (size_t i = 200; i < 4000; ++i) active_sq += static_cast<double>(out[i]) * out[i];
+  for (size_t i = 11000; i < 12000; ++i) tail_sq += static_cast<double>(out[i]) * out[i];
+  const double active_rms = std::sqrt(active_sq / 3800.0);
+  const double tail_rms = std::sqrt(tail_sq / 1000.0);
+  OPENAXE_EXPECT(active_rms > 0.01);
+  OPENAXE_EXPECT(tail_rms < 1e-4);
+}
+
 void TestNoAllocationInProcess() {
   MonoSynth s;
   s.Reset(kFs, kBlock);
@@ -476,6 +513,7 @@ int main() {
   TestTrackedPitchAndVoices();
   TestEventOverflowDropsAndCounts();
   TestBlendZeroIsDelayedDry();
+  TestExtOnlyAutoWahWithoutGate();
   TestNoAllocationInProcess();
   if (openaxe::test::g_failures == 0) std::printf("mono_synth_test: all passed\n");
   return openaxe::test::g_failures == 0 ? 0 : 1;
