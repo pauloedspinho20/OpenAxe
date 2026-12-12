@@ -16,8 +16,11 @@ export type { EffectParams } from '../../effects/Effect'
  * a Send is input-only and hops its signal implicitly (no cable) to every
  * Return linked to it, which is output-only. They carry no DSP params, bypass
  * or asset - only the `relayLink` param (see engine/blocks/relays.ts).
+ *
+ * 'synth' is the Mono Synth (epic #588): played from MIDI or from the input's
+ * pitch. Its UI is effects/synthConfig.ts plus the details dialog's SynthPanel.
  */
-export type BlockKind = EffectKind | Gear | 'mixer' | 'send' | 'return'
+export type BlockKind = EffectKind | Gear | 'mixer' | 'send' | 'return' | 'synth'
 
 /**
  * The minimal shape the graph engine needs from any block - a strict subset

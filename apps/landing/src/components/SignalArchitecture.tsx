@@ -335,8 +335,11 @@ export function SignalArchitecture() {
         </div>
       </div>
 
-      {/* 3. Real @openaxe/ui Chip Palette (all 19 blocks) */}
-      <div className={styles.palettePanel} aria-label="All 19 OpenAxe block types">
+      {/* 3. Real @openaxe/ui Chip Palette */}
+      <div
+        className={styles.palettePanel}
+        aria-label={`All ${SIGNAL_BLOCKS.length} OpenAxe block types`}
+      >
         {categories.map((cat) => {
           const items = SIGNAL_BLOCKS.filter((b) => b.category === cat)
           return (

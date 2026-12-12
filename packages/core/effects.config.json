@@ -134,6 +134,13 @@
       "enumName": "kReturn",
       "compiled": true,
       "inPalette": true
+    },
+    "$comment_synth": "The Synth block (epic #588): Minimoog-style subtractive synthesizer played by MIDI and/or guitar/bass audio-to-MIDI pitch tracking. synth_block.cpp is the block wrapper; the voice (mono_synth.cpp) and the audio-to-MIDI tracker (pitch_tracker.cpp) stay plain core sources, since their own tests link them and the tracker is not specific to this block.",
+    "synth": {
+      "enumName": "kSynth",
+      "compiled": true,
+      "inPalette": true,
+      "cppFile": "synth_block.cpp"
     }
   }
 }

@@ -70,6 +70,9 @@
 #if OPENAXE_BLOCK_ROTARY_COMPILED
 #include "openaxe/dsp/rotary.h"
 #endif
+// Unconditional: BlockState's config atomics are sized by it (header only;
+// the wrapper's source is compiled only with the synth kind).
+#include "openaxe/dsp/synth_block.h"
 #include "openaxe/dsp/smoothing.h"
 #include "openaxe/dsp/tone_stack.h"
 #if OPENAXE_BLOCK_TREMOLO_COMPILED
@@ -378,6 +381,9 @@ using DspVariant = std::variant<std::monostate, dsp::NamAmp
 #if OPENAXE_BLOCK_ROTARY_COMPILED
                                 , dsp::Rotary
 #endif
+#if OPENAXE_BLOCK_SYNTH_COMPILED
+                                , dsp::SynthBlock
+#endif
                                 >;
 
 // Per-param smoothing policies, generated from param_schema.json by
@@ -490,6 +496,11 @@ constexpr dsp::ParamSmoothing kGranularDelaySmoothing[] = {
 #if OPENAXE_BLOCK_ROTARY_COMPILED
 constexpr dsp::ParamSmoothing kRotarySmoothing[] = {
 #include "dsp/generated/rotary_smoothing.inc"
+};
+#endif
+#if OPENAXE_BLOCK_SYNTH_COMPILED
+constexpr dsp::ParamSmoothing kSynthSmoothing[] = {
+#include "dsp/generated/synth_block_smoothing.inc"
 };
 #endif
 
@@ -629,6 +640,20 @@ struct AudioEngine::BlockState {
   std::atomic<float> relay_comp_ms{0.0f};
   // Output latency in samples, as of the last RecomputeRouting.
   std::atomic<int> latency{0};
+
+  // Mono Synth (#592): the structured config as one atomic per
+  // dsp::SynthConfigField (Tier 1 - SetSynthConfigField writes them from any
+  // thread and bumps the version; the audio thread rebuilds the SynthConfig
+  // when the version moved, see ApplyRealtimeParams). synth_config_applied is
+  // audio-thread only. The tracking readout is published back the same way.
+  std::array<std::atomic<int32_t>, dsp::kSynthConfigFieldCount> synth_config{};
+  std::atomic<uint32_t> synth_config_version{0};
+  uint32_t synth_config_applied = 0;
+  std::atomic<float> synth_hz{0.0f};
+  std::atomic<float> synth_confidence{0.0f};
+  std::atomic<bool> synth_gate{false};
+  // Audio thread only: the block's notes were released when it was bypassed.
+  bool synth_bypass_released = false;
 
   // input_l/input_r[port][frame]; most kinds use only port 0. kMixer uses
   // kMixerInputCount independent ports, summed together into port 0 right
@@ -898,6 +923,12 @@ void AudioEngine::SeedSmoothing(BlockState& state) {
       count = dsp::Rotary::ParamCount();
       break;
 #endif
+#if OPENAXE_BLOCK_SYNTH_COMPILED
+    case graph::BlockKind::kSynth:
+      table = kSynthSmoothing;
+      count = dsp::SynthBlock::ParamCount();
+      break;
+#endif
     default:
       break;
   }
@@ -1015,6 +1046,11 @@ void AudioEngine::ComputeLatencyCompensation() {
       own = static_cast<int>(std::lround(
           state.relay_comp_ms.load(std::memory_order_relaxed) * sample_rate_ / 1000.0));
     }
+#if OPENAXE_BLOCK_SYNTH_COMPILED
+    // The synth's oversampler delays its whole output (dry path included,
+    // to keep blend phase-aligned), so it reports that as its own latency.
+    if (const auto* synth = std::get_if<dsp::SynthBlock>(&state.dsp)) own += synth->LatencySamples();
+#endif
     state.latency.store(slowest + own, std::memory_order_relaxed);
   }
 }
@@ -1240,6 +1276,19 @@ BlockId AudioEngine::AddBlock(graph::BlockKind kind, int row, int col) {
     state->dsp.emplace<dsp::Rotary>();
     state->param_count.store(dsp::Rotary::ParamCount(), std::memory_order_relaxed);
     SeedParamsFromDsp(*state);
+  }
+#endif
+#if OPENAXE_BLOCK_SYNTH_COMPILED
+  else if (kind == graph::BlockKind::kSynth) {
+    state->dsp.emplace<dsp::SynthBlock>();
+    state->param_count.store(dsp::SynthBlock::ParamCount(), std::memory_order_relaxed);
+    SeedParamsFromDsp(*state);
+    const dsp::SynthConfig defaults;
+    for (int f = 0; f < dsp::kSynthConfigFieldCount; ++f) {
+      state->synth_config[static_cast<size_t>(f)].store(dsp::GetSynthConfigField(defaults, f),
+                                                        std::memory_order_relaxed);
+    }
+    state->synth_config_version.fetch_add(1, std::memory_order_release);
   }
 #endif
   // Engine-level mix for the wet-only effects (hybrid, issue #263): append a
@@ -1673,6 +1722,26 @@ void AudioEngine::ApplyRealtimeParams(BlockState& state) {
                                  state.smoothed[static_cast<size_t>(kAmpBassParam + band)]);
           }
         } else if constexpr (!std::is_same_v<T, std::monostate>) {
+#if OPENAXE_BLOCK_SYNTH_COMPILED
+          if constexpr (std::is_same_v<T, dsp::SynthBlock>) {
+            const uint32_t version = state.synth_config_version.load(std::memory_order_acquire);
+            if (version != state.synth_config_applied) {
+              dsp::SynthConfig config;
+              for (int f = 0; f < dsp::kSynthConfigFieldCount; ++f) {
+                dsp::SetSynthConfigField(
+                    config, f, state.synth_config[static_cast<size_t>(f)].load(std::memory_order_relaxed));
+              }
+              d.SetConfig(config);
+              state.synth_config_applied = version;
+            }
+            // Publish the previous sub-block's tracking (one block behind -
+            // a UI readout, not a control path).
+            const dsp::SynthTracking t = d.Tracking();
+            state.synth_hz.store(t.hz, std::memory_order_relaxed);
+            state.synth_confidence.store(t.confidence, std::memory_order_relaxed);
+            state.synth_gate.store(t.gate, std::memory_order_relaxed);
+          }
+#endif
           // state.smoothed[i] is the eased value for this sub-block; feeding it
           // (not the raw atomic target) is what removes the zipper noise a host
           // automating a gain param would otherwise produce (issue #122).
@@ -1849,6 +1918,7 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
     ext_in_l_[static_cast<size_t>(i)] = l;
     ext_in_r_[static_cast<size_t>(i)] = r;
   }
+  PrepareSynthMidi(num_frames);
 
   // Hardware Sends sum into hardware.out below, so start it silent.
   const int hw_in_channels = hardware.in ? std::min(hardware.in_channels, kMaxHardwareChannels) : 0;
@@ -1995,6 +2065,14 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
     }
 
     if (state.bypassed.load(std::memory_order_relaxed)) {
+#if OPENAXE_BLOCK_SYNTH_COMPILED
+      // A bypassed synth would otherwise keep its notes held until it came
+      // back - release them once, as the bypass starts.
+      if (auto* synth = std::get_if<dsp::SynthBlock>(&state.dsp); synth && !state.synth_bypass_released) {
+        synth->AllNotesOff(0);
+        state.synth_bypass_released = true;
+      }
+#endif
       std::copy_n(state.input_l[0].data(), num_frames, state.output_l.data());
       std::copy_n(state.input_r[0].data(), num_frames, state.output_r.data());
     } else {
@@ -2029,6 +2107,7 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
                 state.smoothing[static_cast<size_t>(i)], dt);
           }
           ApplyRealtimeParams(state);
+          if (state.kind == graph::BlockKind::kSynth) DeliverSynthMidi(state, start, end);
           RunDsp(state, start, len);
           // Engine-level wet/dry mix (hybrid dry/wet, issue #263; per-family
           // laws, issue #383): blend dry input with wet DSP output per
@@ -3116,6 +3195,132 @@ void AudioEngine::SetDelayModel(BlockId id, dsp::Delay::Model model) {
   // Same param table across delay models, so the policy is unchanged - this
   // just re-seeds the live ramp state from the (re-defaulted) mirror.
   SeedSmoothing(*state);
+}
+
+// ── Mono Synth config (#592) ────────────────────────────────────────────
+
+// Tier 1: rebuilds a SynthConfig from the atomics, applies the one field,
+// sanitizes the whole and stores it back, then bumps the version the audio
+// thread watches. Concurrent writers to the same block could interleave a
+// field; the front ends drive this from one control thread.
+void AudioEngine::SetSynthConfigField(BlockId id, int field, int32_t value) {
+  BlockState* state = FindBlockThreadSafe(id);
+  if (!state || state->kind != graph::BlockKind::kSynth || field < 0 ||
+      field >= dsp::kSynthConfigFieldCount) {
+    return;
+  }
+#if OPENAXE_BLOCK_SYNTH_COMPILED
+  dsp::SynthConfig config;
+  for (int f = 0; f < dsp::kSynthConfigFieldCount; ++f) {
+    dsp::SetSynthConfigField(config, f,
+                             state->synth_config[static_cast<size_t>(f)].load(std::memory_order_relaxed));
+  }
+  dsp::SetSynthConfigField(config, field, value);
+  dsp::SanitizeSynthConfig(config);
+  bool changed = false;
+  for (int f = 0; f < dsp::kSynthConfigFieldCount; ++f) {
+    const int32_t v = dsp::GetSynthConfigField(config, f);
+    auto& slot = state->synth_config[static_cast<size_t>(f)];
+    if (slot.load(std::memory_order_relaxed) != v) {
+      slot.store(v, std::memory_order_relaxed);
+      changed = true;
+    }
+  }
+  if (changed) state->synth_config_version.fetch_add(1, std::memory_order_release);
+#else
+  (void)value;
+#endif
+}
+
+int32_t AudioEngine::GetSynthConfigField(BlockId id, int field) const {
+  const BlockState* state = FindBlockThreadSafe(id);
+  if (!state || state->kind != graph::BlockKind::kSynth || field < 0 ||
+      field >= dsp::kSynthConfigFieldCount) {
+    return 0;
+  }
+  return state->synth_config[static_cast<size_t>(field)].load(std::memory_order_relaxed);
+}
+
+bool AudioEngine::GetSynthTracking(BlockId id, float* hz, float* confidence, bool* gate) const {
+  const BlockState* state = FindBlockThreadSafe(id);
+  if (!state || state->kind != graph::BlockKind::kSynth) return false;
+  if (hz) *hz = state->synth_hz.load(std::memory_order_relaxed);
+  if (confidence) *confidence = state->synth_confidence.load(std::memory_order_relaxed);
+  if (gate) *gate = state->synth_gate.load(std::memory_order_relaxed);
+  return true;
+}
+
+// ── Synth MIDI (#593) ───────────────────────────────────────────────────
+
+void AudioEngine::PushSynthMidi(const uint8_t* data, int size, int sample_offset) {
+  synth_midi_->Push(data, size, sample_offset);
+}
+
+void AudioEngine::SynthAllNotesOff() { synth_midi_->PushEvent({0, 0xFF, 0, 0}); }
+
+uint64_t AudioEngine::SynthMidiDropped() const {
+  return synth_midi_->Dropped() + synth_pending_dropped_pub_.load(std::memory_order_relaxed);
+}
+
+// Audio thread, start of Process(): drop what the previous call already
+// played, rebase the rest onto this call, then merge in everything newly
+// queued, keeping the list sorted by offset (stable: same-offset messages
+// stay in arrival order).
+void AudioEngine::PrepareSynthMidi(int num_frames) {
+  const int shift = synth_last_frames_;
+  int kept = 0;
+  for (int i = 0; i < synth_pending_count_; ++i) {
+    dsp::SynthMidiQueue::Event e = synth_pending_[static_cast<size_t>(i)];
+    if (e.offset < shift) continue;
+    e.offset -= shift;
+    synth_pending_[static_cast<size_t>(kept++)] = e;
+  }
+  synth_pending_count_ = kept;
+  synth_last_frames_ = num_frames;
+
+  const int horizon = static_cast<int>(2.0 * sample_rate_);
+  std::array<dsp::SynthMidiQueue::Event, 128> batch;
+  for (;;) {
+    const int n = synth_midi_->Drain(batch.data(), static_cast<int>(batch.size()));
+    if (n == 0) break;
+    for (int k = 0; k < n; ++k) {
+      dsp::SynthMidiQueue::Event e = batch[static_cast<size_t>(k)];
+      e.offset = std::clamp(e.offset, 0, horizon);
+      if (synth_pending_count_ == kMaxPendingSynthMidi) {
+        // Full: the earliest pending message goes, as in the queue itself.
+        std::copy(synth_pending_.begin() + 1, synth_pending_.end(), synth_pending_.begin());
+        --synth_pending_count_;
+        ++synth_pending_dropped_;
+      }
+      int at = synth_pending_count_;
+      while (at > 0 && synth_pending_[static_cast<size_t>(at - 1)].offset > e.offset) {
+        synth_pending_[static_cast<size_t>(at)] = synth_pending_[static_cast<size_t>(at - 1)];
+        --at;
+      }
+      synth_pending_[static_cast<size_t>(at)] = e;
+      ++synth_pending_count_;
+    }
+  }
+  synth_pending_dropped_pub_.store(synth_pending_dropped_, std::memory_order_relaxed);
+}
+
+// Hands a synth block the pending messages that fall inside [start, end) of
+// this call, re-based onto that sub-block.
+void AudioEngine::DeliverSynthMidi(BlockState& state, int start, int end) {
+#if OPENAXE_BLOCK_SYNTH_COMPILED
+  auto* synth = std::get_if<dsp::SynthBlock>(&state.dsp);
+  if (!synth) return;
+  state.synth_bypass_released = false;
+  for (int i = 0; i < synth_pending_count_; ++i) {
+    const dsp::SynthMidiQueue::Event& e = synth_pending_[static_cast<size_t>(i)];
+    if (e.offset >= end) break;
+    if (e.offset >= start) synth->Midi(e.offset - start, e.status, e.data1, e.data2);
+  }
+#else
+  (void)state;
+  (void)start;
+  (void)end;
+#endif
 }
 
 // ── Per-block state readers for serialization (issue #119) ──────────────

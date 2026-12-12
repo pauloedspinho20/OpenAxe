@@ -80,6 +80,13 @@ const ALL_BLOCK_OPTIONS: BlockOption[] = [
     vendorUrl: 'https://github.com/sdatkinson/neural-amp-modeler',
   },
   { kind: 'mixer', label: 'Mixer', group: 'Core', vendor: 'Native routing (no DSP)' },
+  {
+    kind: 'synth',
+    label: 'Synth',
+    group: 'Effects',
+    vendor: 'packages/core (C++ WASM)',
+    vendorUrl: 'https://github.com/pauloedspinho20/OpenAxe/tree/main/packages/core',
+  },
   { kind: 'send', label: 'Send', group: 'Core', vendor: 'Native routing (no DSP)' },
   { kind: 'return', label: 'Return', group: 'Core', vendor: 'Native routing (no DSP)' },
   {

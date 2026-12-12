@@ -319,6 +319,10 @@ int main(int argc, char** argv) {
     Bind(w, bridge, "openAxe.version", &openaxe_desktop::StudioBridge::HandleVersion);
     Bind(w, bridge, "openAxe.listDevices", &openaxe_desktop::StudioBridge::HandleListDevices);
     Bind(w, bridge, "openAxe.getConfig", &openaxe_desktop::StudioBridge::HandleGetConfig);
+    Bind(w, bridge, "openAxe.midiInputs", &openaxe_desktop::StudioBridge::HandleMidiInputs);
+    Bind(w, bridge, "openAxe.midiSelectInput",
+         &openaxe_desktop::StudioBridge::HandleMidiSelectInput);
+    Bind(w, bridge, "openAxe.midiPoll", &openaxe_desktop::StudioBridge::HandleMidiPoll);
     Bind(w, bridge, "openAxe.open", &openaxe_desktop::StudioBridge::HandleOpen);
     Bind(w, bridge, "openAxe.close", &openaxe_desktop::StudioBridge::HandleClose);
     Bind(w, bridge, "openAxe.start", &openaxe_desktop::StudioBridge::HandleStart);
@@ -338,6 +342,8 @@ int main(int argc, char** argv) {
     Bind(w, bridge, "openAxe.unloadModel", &openaxe_desktop::StudioBridge::HandleUnloadModel);
     Bind(w, bridge, "openAxe.setReverbAlgorithm",
          &openaxe_desktop::StudioBridge::HandleSetReverbAlgorithm);
+    Bind(w, bridge, "openAxe.setSynthConfig", &openaxe_desktop::StudioBridge::HandleSetSynthConfig);
+    Bind(w, bridge, "openAxe.synthTracking", &openaxe_desktop::StudioBridge::HandleSynthTracking);
     Bind(w, bridge, "openAxe.setDelayModel", &openaxe_desktop::StudioBridge::HandleSetDelayModel);
     Bind(w, bridge, "openAxe.setRelayLink", &openaxe_desktop::StudioBridge::HandleSetRelayLink);
     Bind(w, bridge, "openAxe.setRelayHardware",

@@ -14,6 +14,7 @@
 #include <thread>
 
 #include "audio.h"
+#include "midi_input.h"
 
 // The window.openAxe.* JS<->C++ bridge (issue #15 M2). Exposes the shared
 // DSP core's extern "C" ABI plus the desktop audio I/O to the webview UI as
@@ -117,6 +118,10 @@ class StudioBridge {
   std::string HandleLoadModelJson(const std::string& req);
   std::string HandleUnloadModel(const std::string& req);
   std::string HandleSetReverbAlgorithm(const std::string& req);
+  // Mono Synth (#595): one structured config field (Tier 1, no suspend;
+  // stage-capable) and the pitch tracker's live readout for its panel.
+  std::string HandleSetSynthConfig(const std::string& req);
+  std::string HandleSynthTracking(const std::string& req);
   std::string HandleSetDelayModel(const std::string& req);
   std::string HandleSetRelayLink(const std::string& req);
   std::string HandleSetRelayHardware(const std::string& req);
@@ -169,6 +174,15 @@ class StudioBridge {
   // survives an app restart - see secure_storage.h. Independent of the
   // graph/audio state above, so these run straight on the webview thread
   // like the read-only queries do, no Call()/Mutate() needed.
+  // Native MIDI input (issue #594; see midi_input.h). midiInputs starts the
+  // MIDI backend on first use and lists the ports; midiSelectInput picks one
+  // ("" / null = all); midiPoll drains the messages queued for the UI.
+  std::string HandleMidiInputs(const std::string& req);
+  std::string HandleMidiSelectInput(const std::string& req);
+  std::string HandleMidiPoll(const std::string& req);
+  // Tests drive the router directly, as a fake MIDI backend would.
+  MidiRouter& MidiRouterForTest() { return *midi_router_; }
+
   std::string HandleSecureStore(const std::string& req);
   std::string HandleSecureLoad(const std::string& req);
   std::string HandleSecureDelete(const std::string& req);
@@ -237,6 +251,14 @@ class StudioBridge {
   std::map<int32_t, std::string> edge_ids_rev_;
   std::atomic<int> auto_block_id_{1};
   std::atomic<int> auto_edge_id_{1};
+
+  // MIDI input (issue #594). The router exists from construction (it holds
+  // no hardware); the libremidi side starts on the first midiInputs call.
+  // Both are torn down at the top of the destructor, before the graph they
+  // feed is destroyed.
+  std::unique_ptr<MidiRouter> midi_router_;
+  std::unique_ptr<MidiInput> midi_input_;
+  std::mutex midi_mutex_;  // guards midi_input_'s lazy start
 
   double graph_sample_rate_ = 48000.0;
   int32_t graph_block_ = 512;

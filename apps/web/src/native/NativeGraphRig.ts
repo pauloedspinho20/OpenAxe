@@ -1,3 +1,4 @@
+import type { SynthTracking } from '../engine/RigWorkletNode'
 import type { GraphRigControls } from '../engine/bindGraphRig'
 import type { Block, BlockKind, EffectParams } from '../engine/blocks/Block'
 import { IN_RAIL, OUT_RAIL, jack, type Jack } from '../engine/gridConfig'
@@ -370,6 +371,17 @@ export class NativeGraphRig implements GraphRigControls, PresetRig, StageCapable
 
   analysisSampleRate(): number {
     return 48000
+  }
+
+  /** A synth block's pitch-tracking readout (#595), polled by its panel while open. */
+  async getSynthTracking(id: string): Promise<SynthTracking | null> {
+    if (this.getBlock(id)?.kind !== 'synth') return null
+    try {
+      const r = await this.bridge.synthTracking({ blockId: id })
+      return { hz: r.hz, confidence: r.confidence, gate: r.gate }
+    } catch {
+      return null
+    }
   }
 
   getGainReduction(id: string): number {

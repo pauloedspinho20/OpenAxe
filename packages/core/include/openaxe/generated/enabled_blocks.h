@@ -31,6 +31,7 @@
 #define OPENAXE_BLOCK_MIXER_COMPILED 1
 #define OPENAXE_BLOCK_SEND_COMPILED 1
 #define OPENAXE_BLOCK_RETURN_COMPILED 1
+#define OPENAXE_BLOCK_SYNTH_COMPILED 1
 
 namespace openaxe::blocks {
 
@@ -62,6 +63,7 @@ inline constexpr bool IsCompiled(graph::BlockKind kind) {
     case graph::BlockKind::kMixer: return true;
     case graph::BlockKind::kSend: return true;
     case graph::BlockKind::kReturn: return true;
+    case graph::BlockKind::kSynth: return true;
   }
   return false;
 }
@@ -94,6 +96,7 @@ inline constexpr bool IsInPalette(graph::BlockKind kind) {
     case graph::BlockKind::kMixer: return true;
     case graph::BlockKind::kSend: return true;
     case graph::BlockKind::kReturn: return true;
+    case graph::BlockKind::kSynth: return true;
   }
   return false;
 }
