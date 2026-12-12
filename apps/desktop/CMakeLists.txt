@@ -108,8 +108,11 @@ endforeach()
 FetchContent_Declare(
   libremidi
   GIT_REPOSITORY https://github.com/celtera/libremidi
-  GIT_TAG v5.4.3
-  GIT_SHALLOW TRUE
+  # v5.4.3 plus upstream master: 1f62921 fixes system_error2.hpp under MSVC 14.52
+  # (C2065 on a member template's T, see docs/known-issues.md). Back to a tag once
+  # a release past v5.4.3 ships. A bare SHA can't be shallow-cloned.
+  GIT_TAG 01d8ad545901ed6083dcab42764f70e9c19b3e4d
+  GIT_SHALLOW FALSE
 )
 FetchContent_MakeAvailable(libremidi)
 

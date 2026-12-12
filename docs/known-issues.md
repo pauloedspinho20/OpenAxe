@@ -225,6 +225,17 @@ keyed by each port's handle (CoreMIDI's unique ID). `midi_input_test` checks it
 against a real virtual port. If a later libremidi fixes the callbacks, polling
 can stay: it behaves the same on every backend.
 
+### `v5.4.3` doesn't compile with MSVC 14.52 (Windows runners)
+
+`libremidi/system_error2.hpp` fails with `error C2065: 'T': undeclared
+identifier` in `default_error_constructors::copy_constructor`: MSVC 14.52 loses
+a member template's parameter inside its dependent `noexcept(...)`. macOS and
+Linux build fine.
+
+**Workaround:** `apps/desktop/CMakeLists.txt` pins libremidi to an upstream
+commit past `v5.4.3` that carries the fix (`1f62921`, "Fix error callback
+compilation with MSVC 14.52"). Return to a release tag once one includes it.
+
 ## DAW / Plugin MIDI routing (Synth block, epic #588)
 
 ### DAWs classify OpenAxe as an audio effect (`Fx|Amp`), not a synth instrument
