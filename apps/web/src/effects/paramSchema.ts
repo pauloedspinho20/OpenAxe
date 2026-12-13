@@ -753,6 +753,7 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       key: 'lfo_rate',
       label: 'LFO Rate',
       control: 'knob',
+      visible: (v) => !isTempoSynced(v),
       ...range('filter', 'lfo_rate'),
       step: 0.1,
       defaultValue: 1,
@@ -793,6 +794,15 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       ],
       defaultValue: 'wah',
       description: 'Filter type: Wah=bandpass sweep, Envelope=follower, Ladder=4-pole resonant.',
+    },
+    {
+      key: TEMPO_SYNC_KEY,
+      label: 'Sync',
+      control: 'select',
+      options: TEMPO_SYNC_OPTIONS,
+      defaultValue: 'off',
+      description:
+        'Lock the LFO to the global tempo (header BPM) for a tempo-synced auto-wah. Applies in LFO mode. Off = free-running.',
     },
   ],
   'pitch-shifter': [

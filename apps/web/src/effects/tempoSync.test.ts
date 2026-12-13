@@ -18,6 +18,16 @@ describe('tempoSyncedParams', () => {
     expect(fast!.rate).toBeLessThanOrEqual(20)
   })
 
+  it('syncs the filter LFO rate for auto-wah', () => {
+    expect(tempoSyncedParams('filter', { tempoSync: '1/4', lfo_rate: 1 }, 120)).toEqual({
+      lfo_rate: 2,
+    })
+    // 1/1 at 60 BPM is 0.25 Hz, inside the core's 0.1-10 Hz range.
+    expect(tempoSyncedParams('filter', { tempoSync: '1/1', lfo_rate: 1 }, 60)).toEqual({
+      lfo_rate: 0.25,
+    })
+  })
+
   it('does nothing when off, unsupported, or already in sync', () => {
     expect(tempoSyncedParams('delay', { tempoSync: 'off', time: 300 }, 120)).toBeNull()
     expect(tempoSyncedParams('delay', { time: 300 }, 120)).toBeNull()

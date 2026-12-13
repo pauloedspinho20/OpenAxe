@@ -23,6 +23,8 @@ const SYNC_TARGETS: Partial<Record<EffectKind, SyncTarget>> = {
   tremolo: { key: 'rate', unit: 'hz' },
   chorus: { key: 'rate', unit: 'hz' },
   flanger: { key: 'rate', unit: 'hz' },
+  // Only audible in the filter's `lfo` mode; that is where auto-wah lives.
+  filter: { key: 'lfo_rate', unit: 'hz' },
 }
 
 export const TEMPO_SYNC_OPTIONS: Array<{ value: string; label: string }> = [
