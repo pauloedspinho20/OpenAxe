@@ -181,7 +181,7 @@ function SetEditor({ list, onBack }: { list: SetList; onBack: () => void }) {
       </ol>
       <div className={styles.setCreate}>
         <Select value={pick} onChange={(e) => setPick(e.target.value)} aria-label="Song to add">
-          <option value="">Add a song…</option>
+          <option value="">Add a song</option>
           {items.map((i) => (
             <option key={i.id} value={i.id}>
               {i.artist ? `${i.artist} – ` : ''}

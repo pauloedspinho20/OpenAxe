@@ -407,7 +407,7 @@ export function SceneBar({ rig }: SceneBarProps) {
                           aria-label={`Pick a different preset for slot ${i + 1}`}
                           title="Pick a saved preset"
                         >
-                          Pick…
+                          PICK
                         </button>
                         <button
                           type="button"
@@ -467,7 +467,7 @@ export function SceneBar({ rig }: SceneBarProps) {
         {displaySlotMenu !== null && (
           <div className={styles.sheetActions}>
             <HardwareButton
-              label="Pick preset…"
+              label="Pick preset"
               fullWidth
               onClick={() => {
                 const target = displaySlotMenu

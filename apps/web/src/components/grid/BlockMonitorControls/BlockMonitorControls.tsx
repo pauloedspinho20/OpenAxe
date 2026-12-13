@@ -61,10 +61,9 @@ export function BlockMonitorControls({
     <div className={styles.wrap}>
       {showBypass && (
         <HardwareButton
-          size="small"
           icon={<PowerIcon size={14} />}
           active={!bypassed}
-          tone="on"
+          tone="led-on"
           iconOnly
           onClick={() => {
             if (!blockId) return

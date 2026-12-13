@@ -293,3 +293,36 @@ describe('bindGraphRig', () => {
     expect(rig.addBlock).not.toHaveBeenCalled()
   })
 })
+
+describe('bindGraphRig resilience', () => {
+  beforeEach(() => {
+    useGraphStore.getState().loadGraph([], [], 1, false)
+  })
+  afterEach(() => {
+    while (unbinds.length) unbinds.pop()!()
+  })
+
+  it('keeps reconciling after a pass throws (no dead chain)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const rig = createMockRig()
+    let fail = true
+    rig.addBlock.mockImplementation(async (_k, _r, _c, id) => {
+      if (fail) {
+        fail = false
+        throw new Error('block id already exists')
+      }
+      return id ?? 'x'
+    })
+    bind(rig)
+    await flush()
+    loadGraph([block('a', 'overdrive', 0, 1)], [])
+    await flush()
+    await flush()
+    expect(rig.addBlock).toHaveBeenCalledTimes(2) // failed once, retried
+    loadGraph([block('a', 'overdrive', 0, 1), block('b', 'reverb', 0, 2)], [])
+    await flush()
+    await flush()
+    expect(rig.addBlock).toHaveBeenCalledWith('reverb', 0, 2, 'b')
+    warn.mockRestore()
+  })
+})

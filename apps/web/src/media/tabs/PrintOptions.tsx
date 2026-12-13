@@ -152,7 +152,7 @@ export function PrintOptions({ tracks, shown, profile, onPrint, onClose }: Print
       <div className={t.tapRow}>
         <HardwareButton
           size="small"
-          label="Print…"
+          label="Print"
           icon={<I.PageLayoutIcon size={14} />}
           disabled={chosen.size === 0}
           onClick={() =>

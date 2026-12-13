@@ -85,7 +85,7 @@ ctest --test-dir apps/desktop/build --output-on-failure   # audio_io, bridge, la
 ### Editor
 
 The same build/test/package/dev commands are also exposed as VSCode tasks
-(`Cmd/Ctrl+Shift+P → Run Task → "Desktop: …"`) in `.vscode/tasks.json`, plus
+(`Cmd/Ctrl+Shift+P → Run Task → "Desktop: "`) in `.vscode/tasks.json`, plus
 "Desktop: Full check" (build + C++ tests + web tests) and "Dev: web + desktop
 (parallel)" / "Build: web + desktop" for running or building both apps at once.
 

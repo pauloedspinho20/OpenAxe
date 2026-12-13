@@ -16,10 +16,10 @@ const CAPTURE_STEPS = ['pair', 'align', 'train', 'save'] as const
 type CaptureStep = (typeof CAPTURE_STEPS)[number]
 
 const STEP_LABELS: Record<CaptureStep, string> = {
-  pair: 'Audio Pair',
-  align: 'Alignment',
-  train: 'Train',
-  save: 'Audition & Save',
+  pair: 'CAPTURE',
+  align: 'ALIGNMENT',
+  train: 'TRAIN',
+  save: 'SAVE',
 }
 
 /** Why a step can't be opened yet. */
@@ -157,7 +157,6 @@ export function CaptureView({ active, rig, context, onSwitchToRig }: CaptureView
       {nextStep && (
         <HardwareButton
           label={`${STEP_LABELS[nextStep]} →`}
-          size="small"
           variant="accent"
           disabled={!reachable[nextStep]}
           title={reachable[nextStep] ? undefined : NEXT_HINT[nextStep]}
@@ -173,9 +172,7 @@ export function CaptureView({ active, rig, context, onSwitchToRig }: CaptureView
         <div className={styles.headerBar}>
           <div className={styles.titleGroup}>
             <h1 className={styles.title}>NAM Capture & Model Trainer</h1>
-            <p className={styles.subtitle}>
-              Align re-amped WAV pairs in OpenAxe Core and train `.nam` WaveNet models locally.
-            </p>
+            <p className={styles.subtitle}>Train `.nam` WaveNet models locally.</p>
           </div>
 
           <div className={styles.stepsBar}>

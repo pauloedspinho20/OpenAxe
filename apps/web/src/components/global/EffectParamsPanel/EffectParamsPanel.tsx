@@ -244,7 +244,7 @@ export function EffectParamsPanel({ blockId, block }: EffectParamsPanelProps) {
               <div className={styles.selectRow}>{selectors.map(renderField)}</div>
             )} */}
             <div
-              className={`${styles.fields} ${fields.some((f) => f.control === 'knob' && f.fader) ? styles.fieldsWithFaders : ''}`}
+              className={`${styles.fields} ${fields.some((f) => f.control === 'knob' && f.fader) ? styles.fieldsWithFaders : ''} ${isMixer ? styles.mixerFields : ''}`}
             >
               {mainFields.map(renderField)}
               {selectors.map(renderField)}

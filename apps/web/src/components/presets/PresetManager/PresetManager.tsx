@@ -25,6 +25,7 @@ import { shouldWarnBeforeDiscarding } from '../../../presets/unsavedChanges'
 import { useSettingsStore } from '../../../state/settingsStore'
 import { startTour } from '../../../onboarding/tourRunner'
 import styles from './PresetManager.module.css'
+import { StarIcon, StarOutlineIcon } from '../../../../../../packages/ui/src/icons/GeneraIcons'
 
 export interface PresetManagerProps {
   rig: GraphRig | null
@@ -41,7 +42,7 @@ type ConfirmState =
  * The preset bank surface: a fixed 512-slot grid (see presets/presetBank.ts)
  * where every saved preset lives in a numbered slot, plus the save-as-new /
  * import / export / delete actions around it. Scenes reference bank slots,
- * so in "pick" mode (opened from a scene slot's "Pick…" action) each filled
+ * so in "pick" mode (opened from a scene slot's "PICK" action) each filled
  * slot offers Assign, which points the targeted scene slot at this bank slot.
  * Presets that aren't placed in the bank yet (e.g. imported files, legacy
  * rows) are listed under "Unplaced" and can be placed or assigned from there.
@@ -517,6 +518,8 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
                 <HardwareButton
                   size="small"
                   label={preset.favorite ? '★' : '☆'}
+                  icon={preset.favorite ? <StarIcon /> : <StarOutlineIcon />}
+                  iconOnly
                   active={!!preset.favorite}
                   ariaLabel={
                     preset.favorite ? `Unfavorite ${preset.name}` : `Favorite ${preset.name}`
@@ -606,6 +609,8 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
                   <HardwareButton
                     size="small"
                     label={preset.favorite ? '★' : '☆'}
+                    icon={preset.favorite ? <StarIcon /> : <StarOutlineIcon />}
+                    iconOnly
                     active={!!preset.favorite}
                     ariaLabel={
                       preset.favorite ? `Unfavorite ${preset.name}` : `Favorite ${preset.name}`
@@ -681,7 +686,7 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
               }}
             />
             <HardwareButton
-              label="Import…"
+              label="Import"
               onClick={() => fileInputRef.current?.click()}
               disabled={busy}
             />
@@ -693,7 +698,7 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
             <input
               type="search"
               className={styles.filterInput}
-              placeholder="Filter presets…"
+              placeholder="Filter presets"
               aria-label="Filter presets"
               value={filterQuery}
               onChange={(e) => setFilterQuery(e.target.value)}

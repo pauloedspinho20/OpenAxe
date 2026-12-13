@@ -150,7 +150,7 @@ export function ProgressionsMode() {
             }}
             label="Progression"
           >
-            <option value="">Load progression…</option>
+            <option value="">Load progression</option>
             {PROGRESSIONS.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.label}

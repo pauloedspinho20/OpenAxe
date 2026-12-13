@@ -100,6 +100,16 @@
     border-color: var(--accent);
     background: color-mix(in srgb, var(--accent) 24%, transparent);
   }
+
+  .default[data-tone='led-on'].active:not([data-disabled='true']):hover,
+  .default[data-tone='led-on'][aria-pressed='true']:not([data-disabled='true']):hover,
+  .default[data-tone='led-on'][aria-checked='true']:not([data-disabled='true']):hover,
+  .default[data-tone='led-on'][aria-selected='true']:not([data-disabled='true']):hover,
+  .default[data-tone='led-on'][aria-current='page']:not([data-disabled='true']):hover {
+    color: var(--state-on);
+    border-color: var(--state-on);
+    background: color-mix(in srgb, var(--state-on-border) 24%, transparent);
+  }
 }
 
 .button:not([data-disabled='true']):active {
@@ -151,6 +161,17 @@
   box-shadow:
     0 0 8px var(--accent-dim),
     inset 0 1px 1px var(--btn-active-highlight);
+}
+
+.default[data-tone='led-on'].active,
+.default[data-tone='led-on'][aria-pressed='true'],
+.default[data-tone='led-on'][aria-checked='true'],
+.default[data-tone='led-on'][aria-selected='true'],
+.default[data-tone='led-on'][aria-current='page'] {
+  color: var(--state-on);
+  border-color: var(--state-on-border);
+  background: var(--state-on-dim);
+  box-shadow: 0 0 8px var(--state-on-dim);
 }
 
 .danger.active,
@@ -214,6 +235,15 @@
 .default[data-tone='on'][aria-current='page'] .badge {
   background: color-mix(in srgb, var(--accent) 22%, var(--panel));
   color: var(--accent);
+}
+
+.default[data-tone='led-on'].active .badge,
+.default[data-tone='led-on'][aria-pressed='true'] .badge,
+.default[data-tone='led-on'][aria-checked='true'] .badge,
+.default[data-tone='led-on'][aria-selected='true'] .badge,
+.default[data-tone='led-on'][aria-current='page'] .badge {
+  background: color-mix(in srgb, var(--state-on) 22%, var(--panel));
+  color: var(--state-on);
 }
 
 .accent .badge {
@@ -287,4 +317,8 @@
   .button.medium:not(.fullWidth) {
     min-inline-size: var(--target-min);
   }
+}
+
+.button.uppercase {
+  text-transform: uppercase;
 }

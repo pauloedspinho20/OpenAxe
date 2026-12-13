@@ -91,7 +91,7 @@ test('Synth is in the palette as Synth, with block presets and the structured si
   await expect(wave).toHaveText(/Square/)
   await expect(dialog.getByRole('button', { name: 'Revert' })).toBeVisible()
 
-  await dialog.getByRole('button', { name: 'Save as…' }).click()
+  await dialog.getByRole('button', { name: 'SAVE AS' }).click()
   await dialog.getByRole('textbox', { name: 'Block preset name' }).fill('Custom Square Bass')
   await dialog.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(presetSelect).toHaveText(/Custom Square Bass/)

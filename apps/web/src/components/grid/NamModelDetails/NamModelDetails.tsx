@@ -300,7 +300,7 @@ export function NamModelDetails({
                 )}
               </div>
               {bulkSummary && <p className={`label ${styles.bulkSummary}`}>{bulkSummary}</p>}
-              {modelsLoading && <p className={styles.note}>Loading variants…</p>}
+              {modelsLoading && <p className={styles.note}>Loading variants</p>}
               {modelsError && <p className={styles.error}>{modelsError}</p>}
               {visibleModels && visibleModels.length > 0 && (
                 <ul className={styles.variantList}>

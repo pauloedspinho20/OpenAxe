@@ -36,7 +36,7 @@ const BUILTIN_MIC_PATTERN =
 const NOT_SPEAKERS_PATTERN =
   /head(phone|set)|ear(phone|bud|piece)|airpods|line[\s_-]?out|hdmi|displayport|display audio|s\/?pdif|digital output|bluetooth|external/i
 
-/** Prefixes Chrome adds to its pseudo-devices on Windows ("Default - …"). */
+/** Prefixes Chrome adds to its pseudo-devices on Windows ("Default"). */
 const ALIAS_PREFIX_PATTERN = /^(default|communications)\s+-\s+/i
 
 /** Strip Chrome's alias prefix so `Default - X` and `X` are the same device. */

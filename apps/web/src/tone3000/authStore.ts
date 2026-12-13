@@ -103,7 +103,7 @@ export const useTone3000Auth = create<Tone3000AuthState & Tone3000AuthActions>()
       if (await startPopupOAuthFlow()) {
         // Flow completes asynchronously via the popup's postMessage - the
         // listener below settles pendingFlow. Watch for the user just closing
-        // the popup so "Connecting…" doesn't stick.
+        // the popup so "Connecting" doesn't stick.
         watchPopupClosure()
         return
       }
@@ -207,7 +207,7 @@ function attachPopupAuthListener(): void {
 
 /**
  * If the user closes the OAuth popup without completing (no postMessage
- * lands), drop the "Connecting…" state instead of leaving it stuck.
+ * lands), drop the "Connecting" state instead of leaving it stuck.
  */
 function watchPopupClosure(): void {
   const id = window.setInterval(() => {

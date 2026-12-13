@@ -312,7 +312,7 @@ export function BlockInspector({
             size="small"
             icon={<PowerIcon size={14} />}
             active={!bypassed}
-            tone="on"
+            tone="led-on"
             iconOnly
             onClick={() => {
               useGraphStore.getState().setBlockBypass(instance.id, !bypassed)
@@ -477,7 +477,7 @@ export function BlockInspector({
                     <HardwareButton
                       icon={<PowerIcon size={14} />}
                       active={!bypassed}
-                      tone="on"
+                      tone="led-on"
                       iconOnly
                       onClick={() => {
                         useGraphStore.getState().setBlockBypass(instance.id, !bypassed)

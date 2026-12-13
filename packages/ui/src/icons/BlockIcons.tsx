@@ -204,9 +204,9 @@ const GLYPHS: Record<BlockKind, ReactNode> = {
   // Mono Synth (#592): a two-octave keyboard; the panel's own art is #595.
   synth: (
     <>
-      <rect x="3" y="7" width="18" height="10" rx="1" />
-      <path d="M7.5 7v10M12 7v10M16.5 7v10" />
-      <path d="M6 7v5M9 7v5M15 7v5M18 7v5" />
+      <rect x="0.7" y="0.7" width="22.5" height="22.5" rx="1" />
+      <path stroke-width="5" d="M8 0v15M16 0v15" />
+      <path d="M8 0v23M16 0v23" />
     </>
   ),
 }

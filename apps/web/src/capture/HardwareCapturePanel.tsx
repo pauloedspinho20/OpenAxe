@@ -315,7 +315,7 @@ export function HardwareCapturePanel({ onRunAnalysis }: HardwareCapturePanelProp
     outputDevices.find((d) => d.deviceId === outputDeviceId)?.label || 'System Default'
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '22px' }}>
       <p className={styles.cardHint}>
         Send the profiling sweep through your re-amp box/amp/pedal and record the return
         sample-locked ({isDesktop ? 'Desktop miniaudio duplex' : 'Web AudioWorklet duplex'}).
@@ -385,24 +385,17 @@ export function HardwareCapturePanel({ onRunAnalysis }: HardwareCapturePanelProp
 
       <div className={styles.actionsRow}>
         <HardwareButton
-          label={probing ? 'Probing…' : 'Safety Probe'}
+          label={probing ? 'PROBING' : 'SAFETY PROBE'}
           title="Plays a short tone at -24 dBFS to check for feedback, then at the Send Level to check headroom"
-          size="small"
           disabled={isLocked}
           onClick={() => void handleProbe()}
         />
         {capturing || probing ? (
-          <HardwareButton
-            label="Abort Capture"
-            variant="danger"
-            size="small"
-            onClick={handleAbort}
-          />
+          <HardwareButton label="ABORT" variant="danger" onClick={handleAbort} />
         ) : (
           <HardwareButton
-            label="Record Hardware Sweep"
+            label="RECORD SWEEP"
             variant="accent"
-            size="small"
             disabled={isLocked}
             onClick={() => void handleStartSweep()}
           />

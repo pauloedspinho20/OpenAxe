@@ -396,20 +396,21 @@ export function Tone3000Browser({ target, context }: Props) {
           </span>
         </button>
         <div className={styles.cardActions}>
-          <OutlineButton
-            title="Model Details"
+          <HardwareButton
+            label="Model Details"
             onClick={() => setDetailTone(tone)}
+            icon={<MixerIcon size={16} />}
+            iconOnly
             aria-label={`View details for ${tone.title}`}
-          >
-            <MixerIcon size={16} />
-          </OutlineButton>
-          <OutlineButton
+          ></HardwareButton>
+          <HardwareButton
             disabled={isDownloading || (hasCached && isBrowseOnly)}
             onClick={(e) => {
               e.stopPropagation()
               if (hasCached) void handleQuickLoadFirst(tone)
               else void handleQuickDownloadAll(tone)
             }}
+            label={isDownloading ? '…' : hasCached ? 'LOAD' : 'DOWNLOAD'}
             title={
               hasCached
                 ? isBrowseOnly
@@ -417,9 +418,7 @@ export function Tone3000Browser({ target, context }: Props) {
                   : 'Load first cached file into active block'
                 : 'Download all files'
             }
-          >
-            {isDownloading ? '…' : hasCached ? 'LOAD' : '⬇ Download'}
-          </OutlineButton>
+          ></HardwareButton>
         </div>
       </li>
     )
@@ -496,7 +495,7 @@ export function Tone3000Browser({ target, context }: Props) {
             <div className={styles.searchRow} data-tour="t3k-search">
               <input
                 type="text"
-                placeholder="Search tones…"
+                placeholder="Search tones"
                 value={search.query}
                 onChange={(e) => setSearch((s) => ({ ...s, query: e.target.value }))}
                 className={`${styles.input} ${styles.searchInput}`}
@@ -658,7 +657,7 @@ export function Tone3000Browser({ target, context }: Props) {
               label={
                 accountProgress
                   ? `Importing ${accountProgress.currentTone}/${accountProgress.totalTones}…`
-                  : 'Import from Tone3000 account'
+                  : 'IMPORT FROM TONE3000'
               }
               disabled={accountBusy || auth.status !== 'connected'}
               onClick={() => void handleAccountImport()}
@@ -680,7 +679,7 @@ export function Tone3000Browser({ target, context }: Props) {
           <div className={styles.filters}>
             <input
               type="text"
-              placeholder="Filter your library…"
+              placeholder="Filter your library"
               value={search.query}
               onChange={(e) => setSearch((s) => ({ ...s, query: e.target.value }))}
               className={styles.input}

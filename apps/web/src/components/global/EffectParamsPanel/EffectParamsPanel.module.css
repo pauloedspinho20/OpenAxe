@@ -44,6 +44,11 @@
   }
 }
 
+/* Mixer: one level knob per input, with room to tell the channels apart. */
+/* .fields.mixerFields {
+  gap: var(--sp-6);
+} */
+
 /* Primary (model/character) selectors, rendered in their own row above the
    knob cluster. */
 

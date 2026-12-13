@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { OutlineButton } from '@openaxe/ui'
+import { HardwareButton, OutlineButton } from '@openaxe/ui'
 import { PICKS } from '../../tone3000/picks'
 import { loadCreatorShelf, loadPinnedShelf } from '../../tone3000/picksLoader'
 import type { Gear, Tone } from '../../tone3000/types'
@@ -148,7 +148,7 @@ export function PicksToolbar({ gear, onBrand, onBrowseAll }: ToolbarProps) {
         </button>
       ))}
       <span className={styles.browseAll}>
-        <OutlineButton onClick={onBrowseAll}>Browse full catalog</OutlineButton>
+        <HardwareButton label="BROWSE FULL CATALOG" onClick={onBrowseAll} />
       </span>
     </div>
   )

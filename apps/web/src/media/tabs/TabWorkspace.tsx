@@ -3202,7 +3202,7 @@ export default function TabWorkspace({
               aria-label={editing ? 'Tab editor: digits enter frets, arrows move' : 'Tab'}
             >
               {status === 'loading' && !error && (
-                <div className={tabStyles.sheetMsg}>Rendering…</div>
+                <div className={tabStyles.sheetMsg}>Rendering</div>
               )}
               <div className={tabStyles.sheet}>
                 <div ref={hostRef} className={tabStyles.host} />
