@@ -12,8 +12,9 @@ export interface HardwareButtonProps {
    * Semantic tone for pressed/active `default` buttons:
    * - `'selected'` (default): neutral raised (selected segment, tab, chosen option)
    * - `'on'`: orange active toggle state (`--accent`)
+   * - `'led-on'`: orange active toggle state (`--led-on`)
    */
-  tone?: 'selected' | 'on' | undefined
+  tone?: 'selected' | 'on' | 'led-on' | undefined
   disabled?: boolean | undefined
   /** Keep the button in roving-toolbar arrow navigation with `aria-disabled` instead of `disabled`. */
   focusableWhenDisabled?: boolean | undefined
@@ -36,6 +37,7 @@ export interface HardwareButtonProps {
   className?: string | undefined
   style?: CSSProperties | undefined
   ref?: Ref<HTMLButtonElement> | undefined
+  uppercase?: boolean
 }
 
 /**
@@ -71,6 +73,7 @@ export function HardwareButton({
   className,
   style,
   ref,
+  uppercase = true,
 }: HardwareButtonProps) {
   const isAriaDisabled = Boolean(disabled && focusableWhenDisabled)
   const nativeDisabled = Boolean(disabled && !focusableWhenDisabled)
@@ -100,6 +103,7 @@ export function HardwareButton({
     styles[size],
     iconOnly ? styles.iconOnly : '',
     collapseClass,
+    uppercase ? styles.uppercase : '',
     className ?? '',
   ]
     .filter(Boolean)

@@ -55,7 +55,7 @@ describe('BlockPresetBar (#596)', () => {
     expect(screen.getByRole('button', { name: 'Revert' })).toBeTruthy()
 
     // Save as a new user preset
-    fireEvent.click(screen.getByRole('button', { name: 'Save as…' }))
+    fireEvent.click(screen.getByRole('button', { name: 'SAVE AS' }))
     const input = screen.getByRole('textbox', { name: 'Block preset name' })
     fireEvent.change(input, { target: { value: 'Brighter Brass' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))

@@ -142,7 +142,7 @@ export function BlockPresetBar({ kind, blockId, values, variant = 'full' }: Bloc
     return (
       <div className={styles.barCompact}>
         {selectControl}
-        <span className={`label ${styles.compactLabel}`}>Preset</span>
+        <span className={`label ${styles.compactLabel}`}>Block Preset</span>
       </div>
     )
   }
@@ -241,7 +241,7 @@ export function BlockPresetBar({ kind, blockId, values, variant = 'full' }: Bloc
 
   return (
     <div className={`${styles.bar} ${styles.barFull}`}>
-      <span className={styles.prefixLabel}>Preset</span>
+      <span className={styles.prefixLabel}>Block Preset</span>
       <div className={styles.selectWrap}>{selectControl}</div>
       {isDirty && (
         <span
@@ -277,7 +277,7 @@ export function BlockPresetBar({ kind, blockId, values, variant = 'full' }: Bloc
         <HardwareButton
           type="button"
           size="small"
-          label="Save as…"
+          label="SAVE AS"
           title="Save current block settings as a reusable user preset"
           onClick={() =>
             setEditing({

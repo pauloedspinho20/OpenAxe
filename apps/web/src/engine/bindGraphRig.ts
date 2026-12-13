@@ -146,12 +146,37 @@ export function bindGraphRig(
   rig: GraphRigControls,
 ): () => void {
   const positions = new Map<string, AppliedBlockState>()
-  let chain: Promise<void> = reconcile(rig, store.getState(), positions)
   let unbound = false
 
-  const unsubscribe = store.subscribe((state) => {
+  /**
+   * One reconcile pass against the store's CURRENT state (not whatever it was
+   * when the notification fired: a preset switch can replace the rig between
+   * the two, and replaying an older snapshot would tear the new blocks down).
+   * A failure must never kill the chain - a rejected promise here used to stop
+   * every later reconcile, leaving the store full and the live rig empty (a
+   * blank grid after switching presets). A staged preset commit can swap the
+   * rig's blocks while a pass is mid-flight, so one retry recomputes the diff
+   * against the rig as it is now.
+   */
+  async function safeReconcile(): Promise<void> {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (unbound) return
+      try {
+        await reconcile(rig, store.getState(), positions)
+        return
+      } catch (err) {
+        console.warn('[bindGraphRig] reconcile failed' + (attempt === 0 ? ', retrying:' : ':'), err)
+        // The tracked per-block state may describe blocks the rig no longer has.
+        positions.clear()
+      }
+    }
+  }
+
+  let chain: Promise<void> = safeReconcile()
+
+  const unsubscribe = store.subscribe(() => {
     if (unbound) return
-    chain = chain.then(() => (unbound ? undefined : reconcile(rig, state, positions)))
+    chain = chain.then(safeReconcile)
   })
 
   return () => {

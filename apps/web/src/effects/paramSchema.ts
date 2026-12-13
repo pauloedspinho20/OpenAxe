@@ -1848,7 +1848,7 @@ export const BLOCK_PARAM_SCHEMAS: Partial<Record<BlockKind, ParamFieldSchema[]>>
       {
         key: `in${i}_level`,
         description: 'Mixer input level.',
-        label: `Level ${i + 1}`,
+        label: `Input ${i + 1} Level `,
         control: 'knob',
         ...range('mixer', `in${i}_level`),
         step: 0.01,
@@ -1859,7 +1859,7 @@ export const BLOCK_PARAM_SCHEMAS: Partial<Record<BlockKind, ParamFieldSchema[]>>
       {
         key: `in${i}_pan`,
         description: 'Mixer input pan.',
-        label: `Pan ${i + 1}`,
+        label: `Input ${i + 1} Pan`,
         control: 'knob',
         ...range('mixer', `in${i}_pan`),
         step: 0.01,

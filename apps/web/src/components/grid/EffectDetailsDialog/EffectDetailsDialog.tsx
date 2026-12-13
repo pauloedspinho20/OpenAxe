@@ -256,15 +256,6 @@ function EffectDetailsDialogBody({
   return (
     <>
       <div className={styles.body}>
-        <div className={styles.headerRow}>
-          <div className={styles.header}>
-            <p>
-              All controls for this block, including expert / raw parameters. Hover a control for a
-              description, or right-click to map MIDI.
-            </p>
-          </div>
-        </div>
-
         <BlockPresetBar kind={kind} blockId={blockId} values={values} variant="full" />
 
         {kind === 'synth' ? (

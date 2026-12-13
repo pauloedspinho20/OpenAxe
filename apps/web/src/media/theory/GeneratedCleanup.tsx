@@ -32,7 +32,7 @@ export function GeneratedCleanup() {
       aria-label="Clean up generated exercises"
       title={`${count} generated exercise${count === 1 ? '' : 's'} in the library`}
     >
-      <option value="">Clean up…</option>
+      <option value="">Clean up</option>
       {CLEANUP_CHOICES.map((c) => (
         <option key={c.keep} value={c.keep}>
           {c.label}

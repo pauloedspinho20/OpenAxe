@@ -10,7 +10,7 @@ interface PresetManagerState {
   /** Non-null => "pick" mode: rows offer Assign (to this scene slot) instead of Load. */
   pickTarget: PresetPickTarget | null
   openManager: () => void
-  /** Opens in pick mode, targeting a specific scene slot - see SceneBar's "Pick…" action. */
+  /** Opens in pick mode, targeting a specific scene slot - see SceneBar's "PICK" action. */
   openPicker: (target: PresetPickTarget) => void
   closeManager: () => void
 }

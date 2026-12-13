@@ -74,7 +74,7 @@ picks the neck (guitar, bass) or keyboard (piano) for every mode.
   string and the five CAGED shapes, named after the parent major key's open
   chord forms (A minor pentatonic uses C's), on standard-shaped six-string
   tunings.
-- `cleanup.ts` + `GeneratedCleanup.tsx`: the library's "Clean up…" in
+- `cleanup.ts` + `GeneratedCleanup.tsx`: the library's "Clean up" in
   THEORY. Keeps the newest 10 or 25 generated exercises, or deletes them all,
   but never one that is starred, has a learning status or has practice runs.
 - `useStored.ts`: settings that survive leaving THEORY (one `openaxe:theory`

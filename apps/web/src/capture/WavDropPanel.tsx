@@ -115,14 +115,12 @@ export function WavDropPanel({ onRunAnalysis }: WavDropPanelProps) {
         <h2 className={styles.cardTitle}>1. Audio Pair (WAV)</h2>
         <div className={styles.actionsRow}>
           <HardwareButton
-            label="Download Reference WAV"
-            size="small"
+            label="DOWNLOAD REFERENCE"
             onClick={() => void handleDownloadSweep()}
             title="Download a 48 kHz profiling sweep with calibration blips to re-amp in your DAW"
           />
           <HardwareButton
-            label={busyDemo ? 'Loading…' : 'Load Demo Pair'}
-            size="small"
+            label={busyDemo ? 'LOADING' : 'LOAD DEMO'}
             disabled={isLocked || busyDemo}
             onClick={() => void handleLoadDemo()}
             title="Load a synthetic tube-amp dry/wet pair (+96 sample delay) to try the full pipeline"

@@ -534,7 +534,7 @@ export function MediaCenter({
             />
           ))}
         {view === 'tabs' && active?.kind === 'score' && (
-          <Suspense fallback={<div className={styles.loading}>Loading tab editor…</div>}>
+          <Suspense fallback={<div className={styles.loading}>Loading tab editor</div>}>
             <TabWorkspace
               key={active.id}
               item={active}

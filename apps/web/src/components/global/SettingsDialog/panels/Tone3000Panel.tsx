@@ -137,8 +137,8 @@ export function Tone3000Panel({ jobs }: { jobs: Tone3000Jobs }) {
           <HardwareButton
             label={
               accountProgress
-                ? `Importing ${accountProgress.currentTone}/${accountProgress.totalTones}…`
-                : 'Import from Tone3000 account'
+                ? `IMPORTING ${accountProgress.currentTone}/${accountProgress.totalTones}`
+                : 'IMPORT FROM TONE3000'
             }
             disabled={accountBusy || auth.status !== 'connected'}
             onClick={() => void jobs.importAccount()}
