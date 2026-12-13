@@ -665,6 +665,15 @@ struct AudioEngine::BlockState {
   std::vector<float> output_l;
   std::vector<float> output_r;
 
+  // A block whose wet path lags its input (the pitch shifter's vocoder) blends
+  // that wet against a dry copy delayed by the same amount, or the mix control
+  // would comb-filter. The ring holds `dry_delay_len` frames per channel; it is
+  // sized on the control thread (ConfigureDryDelay) and only indexed in
+  // Process(). Empty for every block that adds no latency of its own.
+  std::vector<float> dry_delay_l;
+  std::vector<float> dry_delay_r;
+  int dry_delay_pos = 0;
+
   std::atomic<float> meter{0.0f};
   // Post-input-trim peak over the last Process() call: what the block's DSP
   // actually saw. Stored alongside `meter` (the post-output-trim peak) so a
@@ -774,6 +783,35 @@ void AudioEngine::EnsureBuffers(BlockState& state) {
   state.input_r.assign(ports, std::vector<float>(static_cast<size_t>(max_block_size_), 0.0f));
   state.output_l.assign(static_cast<size_t>(max_block_size_), 0.0f);
   state.output_r.assign(static_cast<size_t>(max_block_size_), 0.0f);
+}
+
+void AudioEngine::ConfigureDryDelay(BlockState& state) {
+  int latency = 0;
+#if OPENAXE_BLOCK_PITCH_SHIFTER_COMPILED
+  if (const auto* pitch = std::get_if<dsp::PitchShifter>(&state.dsp)) {
+    latency = pitch->LatencySamples();
+  }
+#endif
+  state.dry_delay_pos = 0;
+  state.dry_delay_l.assign(static_cast<size_t>(latency), 0.0f);
+  state.dry_delay_r.assign(static_cast<size_t>(latency), 0.0f);
+}
+
+void AudioEngine::DelayDry(BlockState& state, int start, int len) {
+  const int size = static_cast<int>(state.dry_delay_l.size());
+  float* const in_l = &state.input_l[0][static_cast<size_t>(start)];
+  float* const in_r = &state.input_r[0][static_cast<size_t>(start)];
+  int pos = state.dry_delay_pos;
+  for (int i = 0; i < len; ++i) {
+    const float l = state.dry_delay_l[static_cast<size_t>(pos)];
+    const float r = state.dry_delay_r[static_cast<size_t>(pos)];
+    state.dry_delay_l[static_cast<size_t>(pos)] = in_l[i];
+    state.dry_delay_r[static_cast<size_t>(pos)] = in_r[i];
+    in_l[i] = l;
+    in_r[i] = r;
+    if (++pos == size) pos = 0;
+  }
+  state.dry_delay_pos = pos;
 }
 
 // Copy a freshly-constructed DSP object's own defaults into the atomic param
@@ -1050,6 +1088,14 @@ void AudioEngine::ComputeLatencyCompensation() {
     // The synth's oversampler delays its whole output (dry path included,
     // to keep blend phase-aligned), so it reports that as its own latency.
     if (const auto* synth = std::get_if<dsp::SynthBlock>(&state.dsp)) own += synth->LatencySamples();
+#endif
+#if OPENAXE_BLOCK_PITCH_SHIFTER_COMPILED
+    // The pitch shifter's vocoder delays its wet output; the dry side of its
+    // own mix is delayed to match (ConfigureDryDelay), so the block as a whole
+    // lags by that amount in every mode and at every mix.
+    if (const auto* pitch = std::get_if<dsp::PitchShifter>(&state.dsp)) {
+      own += pitch->LatencySamples();
+    }
 #endif
     state.latency.store(slowest + own, std::memory_order_relaxed);
   }
@@ -1354,6 +1400,7 @@ BlockId AudioEngine::AddBlock(graph::BlockKind kind, int row, int col) {
         state->dsp);
   }
 
+  if (sample_rate_ > 0.0 && max_block_size_ > 0) ConfigureDryDelay(*state);
   // Seed the smoothing policy + live ramp state from the just-initialised param
   // mirror (issue #122) so the first Process() eases from the current value.
   SeedSmoothing(*state);
@@ -1679,6 +1726,7 @@ void AudioEngine::Reset(double sample_rate, int max_block_size) {
           }
         },
         state->dsp);
+    ConfigureDryDelay(*state);
   }
 
   ext_in_l_.assign(static_cast<size_t>(max_block_size), 0.0f);
@@ -2109,6 +2157,11 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
           ApplyRealtimeParams(state);
           if (state.kind == graph::BlockKind::kSynth) DeliverSynthMidi(state, start, end);
           RunDsp(state, start, len);
+          // Line the dry side up with a wet path that lags it (pitch
+          // shifter), in place: the DSP has consumed the input and nothing
+          // reads it after the mix below. Runs at every mix so the ring keeps
+          // its history for the moment the mix moves off 100%.
+          if (!state.dry_delay_l.empty()) DelayDry(state, start, len);
           // Engine-level wet/dry mix (hybrid dry/wet, issue #263; per-family
           // laws, issue #383): blend dry input with wet DSP output per
           // sub-block using the smoothed mix for this slice. Bypass already

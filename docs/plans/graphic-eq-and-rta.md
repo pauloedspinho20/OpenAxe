@@ -206,10 +206,10 @@ details I have not checked. Ordered within each block by value for effort.
 | `mixer`                  | 4 inputs: level, pan                                                      | Mute/solo and phase invert per channel; per-channel and bus meters; master level; stereo width.                                                                                                                   |
 | `send-1/2`, `return-1/2` | routing relays                                                            | Return level and mix for parallel loops; latency indicator/compensation across the loop (verify).                                                                                                                 |
 
-Not in the palette today (compiled out or hidden): `pitch-shifter`, `ring-mod`,
-`granular-delay`. `filter` and `outboard` are back in the palette; `filter` can
-still gain the new response-curve component as its display. The pitch shifter
-stays blocked on issue #320.
+Not in the palette today (compiled out or hidden): `ring-mod`,
+`granular-delay`. `filter`, `outboard` and `pitch-shifter` are back in the
+palette; `filter` can still gain the new response-curve component as its
+display, and the pitch shifter now runs on Signalsmith Stretch (issue #320).
 
 **If you pick three:** `mix` on the modulation/delay effects (small, high value),
 tempo sync (medium, high value, one shared BPM source), and the IR frequency view

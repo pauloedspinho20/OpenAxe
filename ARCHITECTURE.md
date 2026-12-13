@@ -171,6 +171,12 @@ a rig and confirms the DSP path adds no delay — no lookahead, no latency
 compensation to report to a host. Everything a user feels comes from the I/O
 layer.
 
+One block is the exception: the Pitch block's phase vocoder (Signalsmith
+Stretch) delays its wet output by about 40 ms (50 ms in the WASM build). The
+engine reports that through `BlockLatencySamples`, delays the block's own dry
+side to match so the mix does not comb-filter, and compensates parallel paths
+the same way it does for the synth's oversampler.
+
 | Target  | What sets latency                                                                           | Lowest available                                                                                                                                                                                                                              |
 | ------- | ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Desktop | miniaudio block size + the device's own buffering                                           | `bufferFrames: 0` asks the device for its smallest block; default is 128 frames ≈ 2.7ms one-way at 48kHz. `getConfig()` reports the backend's measured round-trip.                                                                            |

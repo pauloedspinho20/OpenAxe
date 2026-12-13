@@ -736,6 +736,12 @@ class AudioEngine {
   BlockState* FindBlockThreadSafe(BlockId id);
   const BlockState* FindBlockThreadSafe(BlockId id) const;
   void EnsureBuffers(BlockState& state);
+  // Size the block's dry-delay ring to its DSP's reported latency (control
+  // thread; call after the DSP's Reset so the latency is current) and clear it.
+  void ConfigureDryDelay(BlockState& state);
+  // Delay state.input_{l,r}[0][start, start+len) by that ring, in place
+  // (audio thread, allocation-free).
+  static void DelayDry(BlockState& state, int start, int len);
   void SeedParamsFromDsp(BlockState& state);
   // Re-resolve every user-facing ReverbControl onto the reverb block's
   // currently installed algorithm: for each control, the target param index
