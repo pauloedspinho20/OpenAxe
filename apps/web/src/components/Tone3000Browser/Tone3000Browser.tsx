@@ -820,6 +820,7 @@ export function Tone3000Browser({ target, context }: Props) {
         <NamModelDetails
           open={!!detailTone}
           onClose={() => setDetailTone(null)}
+          onLoaded={close}
           zIndex={340}
           kindLabel={GEAR_LABELS[gear] ?? gear}
           loadedName={null}

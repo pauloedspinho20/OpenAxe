@@ -29,6 +29,13 @@ export interface NamModelDetailsProps {
     loadIR: (buffer: AudioBuffer, info: { id: string; name: string }) => void
   } | null
   audioContext?: AudioContext | null
+  /**
+   * Called after a variant loads into the block, instead of `onClose`. A host
+   * that opened this dialog from a larger surface (the Tone3000 catalog) uses
+   * it to dismiss that surface too, so a load lands back on the rig rather
+   * than on the catalog behind the dialog.
+   */
+  onLoaded?: (() => void) | undefined
   zIndex?: number | undefined
 }
 
@@ -68,6 +75,7 @@ export function NamModelDetails({
   rig,
   loadTarget,
   audioContext,
+  onLoaded,
   zIndex = 320,
 }: NamModelDetailsProps) {
   const tone = entry?.tone ?? null
@@ -224,17 +232,27 @@ export function NamModelDetails({
   const handleLoad = async (m: Tone3000Model) => {
     if (!blockId || !loadTarget) return
     const id = `tone3000:${resolvedSlot}:${m.id}`
-    const blob = await Tone3000Library.getBlob(id)
-    if (!blob) return
-    if (resolvedSlot === 'model') {
-      await loadTarget.loadModel(await blob.text(), { id, name: m.name })
-    } else {
-      if (!audioContext) return
-      const buf = await audioContext.decodeAudioData(await blob.arrayBuffer())
-      loadTarget.loadIR(buf, { id, name: m.name })
+    setModelsError(null)
+    try {
+      const blob = await Tone3000Library.getBlob(id)
+      if (!blob) {
+        throw new Error('The downloaded file is missing from the library - download it again.')
+      }
+      if (resolvedSlot === 'model') {
+        await loadTarget.loadModel(await blob.text(), { id, name: m.name })
+      } else {
+        if (!audioContext) throw new Error('Audio is not running - cannot decode the IR.')
+        const buf = await audioContext.decodeAudioData(await blob.arrayBuffer())
+        loadTarget.loadIR(buf, { id, name: m.name })
+      }
+      await Tone3000Library.notifyLoaded()
+      if (onLoaded) onLoaded()
+      else onClose()
+    } catch (err) {
+      setModelsError(
+        `Could not load "${m.name}": ${err instanceof Error ? err.message : String(err)}`,
+      )
     }
-    await Tone3000Library.notifyLoaded()
-    onClose()
   }
 
   const missingCount = displayModels ? displayModels.filter((m) => !isCached(m.id)).length : 0
