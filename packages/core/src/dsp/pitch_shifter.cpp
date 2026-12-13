@@ -1,10 +1,10 @@
 #include "openaxe/dsp/pitch_shifter.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
-#include <vector>
 
-#include "internal/lagrange3.h"
+#include "signalsmith-stretch/signalsmith-stretch.h"
 
 namespace openaxe::dsp {
 
@@ -14,138 +14,121 @@ constexpr int kPitchParam = 1;
 constexpr int kDetuneParam = 2;
 constexpr int kParamCount = 3;
 
-// Crossfade pitch shifter (Eventide-style, issue #268). A single read head
-// advances at `pitch_factor` samples per sample relative to the write head;
-// the lag between them therefore drifts by (1 - pitch_factor) per sample.
-// When the lag leaves [min_lag, max_lag] the head is jumped back by one grain
-// and the discontinuity is masked by a raised-cosine crossfade to a second,
-// post-jump head that runs alongside it for the next grain. Unity pitch never
-// jumps, so a 0-st whammy is an exact ~30 ms delay, not a granular warble.
-// RT-safe: Process allocates nothing.
-constexpr float kGrainMs = 30.0f;
-constexpr float kMinLagMs = 5.0f;
+// Phase-vocoder shifter (issue #320): Signalsmith Stretch (MIT, header-only,
+// already vendored for the backing-track player) in place of the old
+// single-grain crossfading delay line. A 40 ms analysis block with a 10 ms hop
+// is the shortest that still holds a guitar's low E (82 Hz, a 12 ms period)
+// as a clean tone, and it costs 40 ms of latency - the old shifter's grain was
+// 30 ms, the dspark shifter #320 measured was 85. The latency is reported
+// through LatencySamples() so the engine can line parallel paths and the dry
+// side of the block's own mix up with it.
+constexpr double kBlockSeconds = 0.040;
+constexpr double kIntervalSeconds = 0.010;
 
-struct Voice {
-  // Primary read head, as a lag (samples) behind the write head.
-  float lag = 0.0f;
-  // Secondary head used during a crossfade.
-  float lag2 = 0.0f;
-  // Fade progress in samples; >= kGrainMs means no crossfade is active.
-  float fade = kGrainMs;
-};
+// Process() works through its buffer in pieces of at most this many frames so
+// the copies in and out of the shifter live in fixed member arrays, never on
+// the heap. 128 is the render quantum; larger host blocks just loop.
+constexpr int kChunk = 256;
 
 const PitchShifter::ParamInfo kParamInfo[kParamCount] = {
 #include "generated/pitch_shifter_params.inc"
 };
 
-} // namespace
+using Stretch = signalsmith::stretch::SignalsmithStretch<float>;
+}  // namespace
 
 struct PitchShifter::Impl {
-  float mode = 1; // 0 detune, 1 whammy
-  float pitch = 0; // semitones
+  float mode = 1;  // 0 detune, 1 whammy
+  float pitch = 0;  // semitones
   float detune_cents = 5;
-  float sr = 48000;
-  std::vector<float> buf[2];
-  int buf_size = 0;
-  struct ChannelState {
-    int write_pos = 0;
-    Voice voices[2]; // whammy uses [0]; detune uses both, ±cents
-  } ch[2];
-  float grain_samps = 0.0f;
-  float min_lag = 0.0f;
 
-  void Resize(float s) {
-    sr = s;
-    buf_size = static_cast<int>(s * 2.5f) + 2048;
-    grain_samps = kGrainMs * s / 1000.0f;
-    min_lag = kMinLagMs * s / 1000.0f;
-    for (int c = 0; c < 2; ++c) {
-      buf[c].assign(static_cast<size_t>(buf_size), 0.0f);
-      ch[c].write_pos = 0;
-      for (auto& v : ch[c].voices) {
-        v.lag = 0.03f * s;
-        v.lag2 = v.lag;
-        v.fade = grain_samps;
-      }
+  // Explicit seeds: the default constructor seeds from std::random_device,
+  // which in WASM needs `crypto` - absent in AudioWorkletGlobalScope, where it
+  // throws and takes the whole rig worklet down. Fixed seeds also keep renders
+  // deterministic for tests. Voice 1 only runs in detune mode.
+  Stretch voice[2] = {Stretch(0x0A7E5EEDL), Stretch(0x0B0B0B0BL)};
+  bool configured = false;
+  int latency = 0;
+  int running_mode = -1;  // the mode the voices' state belongs to
+
+  std::array<std::array<float, kChunk>, 2> in{};
+  std::array<std::array<float, kChunk>, 2> wet0{};
+  std::array<std::array<float, kChunk>, 2> wet1{};
+
+  void Configure(double sample_rate) {
+    const int block = std::max(64, static_cast<int>(std::lround(sample_rate * kBlockSeconds)));
+    const int interval =
+        std::max(16, static_cast<int>(std::lround(sample_rate * kIntervalSeconds)));
+#if defined(__EMSCRIPTEN__)
+    // Spread each hop's FFT work over the following blocks so the worst
+    // 128-frame render quantum stays small next to the amp models. Costs one
+    // extra interval of latency, which LatencySamples() reports.
+    constexpr bool kSplit = true;
+#else
+    constexpr bool kSplit = false;
+#endif
+    for (Stretch& v : voice) {
+      v.configure(2, block, interval, kSplit);
+      v.reset();
     }
-  }
-
-  // Lagrange3-interpolated fractional read at `pos` samples behind-or-ahead of
-  // the write head (negative positions wrap forward, i.e. read history).
-  float Read(int channel, float pos) const {
-    return internal::ReadLagrange3(buf[channel], pos);
+    latency = voice[0].inputLatency() + voice[0].outputLatency();
+    configured = true;
+    running_mode = -1;
   }
 };
 
-PitchShifter::PitchShifter() : impl_(std::make_unique<Impl>()) { impl_->Resize(48000); }
+PitchShifter::PitchShifter() : impl_(std::make_unique<Impl>()) { impl_->Configure(48000.0); }
 PitchShifter::~PitchShifter() = default;
 
-void PitchShifter::Reset(double sample_rate) {
-  impl_->Resize(static_cast<float>(sample_rate));
-}
+void PitchShifter::Reset(double sample_rate) { impl_->Configure(sample_rate); }
+
+int PitchShifter::LatencySamples() const { return impl_->latency; }
 
 void PitchShifter::Process(const float* const* input, float* const* output, int num_frames) {
-  const float sr = impl_->sr;
-  const int mode = static_cast<int>(impl_->mode);
-  const float grain = impl_->grain_samps;
-  const float min_lag = impl_->min_lag;
-  const float max_lag = min_lag + grain;
+  Impl& s = *impl_;
+  const int mode = static_cast<int>(s.mode);
+  const int voices = (mode == 0) ? 2 : 1;
 
-  // Whammy: one voice at `pitch` semitones. Detune: two voices at ±`cents`,
-  // which is a genuine pitch offset (not an LFO-modulated delay).
-  const float whammy_factor = std::pow(2.0f, impl_->pitch / 12.0f);
-  const float detune_factor = std::pow(2.0f, impl_->detune_cents / 1200.0f);
-  const float factors[2] = {detune_factor, 1.0f / detune_factor};
+  // The two modes use the voices differently, so state built for one is
+  // meaningless to the other. Start clean on a switch rather than let a stale
+  // voice 1 leak a half-finished grain.
+  if (s.running_mode != mode) {
+    for (Stretch& v : s.voice) v.reset();
+    s.running_mode = mode;
+  }
 
-  for (int c = 0; c < 2; ++c) {
-    auto& buf = impl_->buf[c];
-    auto& st = impl_->ch[c];
-    const int voice_count = (mode == 0) ? 2 : 1;
+  if (mode == 0) {
+    // Detune: two voices a genuine +/- offset apart, which is what makes it
+    // thicken rather than wobble (a modulated delay would only chorus).
+    const float semis = s.detune_cents / 100.0f;
+    s.voice[0].setTransposeSemitones(semis);
+    s.voice[1].setTransposeSemitones(-semis);
+  } else {
+    s.voice[0].setTransposeSemitones(s.pitch);
+  }
 
-    for (int i = 0; i < num_frames; ++i) {
-      buf[st.write_pos] = input[c][i];
-
-      float out = 0.0f;
-      for (int v = 0; v < voice_count; ++v) {
-        const float factor = (mode == 0) ? factors[v] : whammy_factor;
-        Voice& voice = st.voices[v];
-
-        // Write head advances 1, read head advances `factor`, so the lag
-        // changes by (1 - factor) per sample. Bounded, so rphase-style
-        // float stall (issue #268 review) is impossible by construction.
-        voice.lag += 1.0f - factor;
-        const bool fading = voice.fade < grain;
-        if (fading) voice.lag2 += 1.0f - factor;
-
-        // Keep the read head inside [min_lag, max_lag]; jump and crossfade.
-        if (factor >= 1.0f && voice.lag < min_lag) {
-          if (!fading) voice.lag2 = voice.lag;
-          voice.lag += grain;
-          voice.fade = 0.0f;
-        } else if (factor < 1.0f && voice.lag > max_lag) {
-          if (!fading) voice.lag2 = voice.lag;
-          voice.lag -= grain;
-          voice.fade = 0.0f;
+  for (int done = 0; done < num_frames; done += kChunk) {
+    const int n = std::min(kChunk, num_frames - done);
+    for (int c = 0; c < 2; ++c) {
+      std::copy_n(input[c] + done, n, s.in[static_cast<size_t>(c)].begin());
+    }
+    float* const in_ptrs[2] = {s.in[0].data(), s.in[1].data()};
+    float* const wet0_ptrs[2] = {s.wet0[0].data(), s.wet0[1].data()};
+    s.voice[0].process(in_ptrs, n, wet0_ptrs, n);
+    if (voices == 2) {
+      float* const wet1_ptrs[2] = {s.wet1[0].data(), s.wet1[1].data()};
+      s.voice[1].process(in_ptrs, n, wet1_ptrs, n);
+      for (int c = 0; c < 2; ++c) {
+        for (int i = 0; i < n; ++i) {
+          // Two voices sum to roughly unity.
+          output[c][done + i] = 0.5f * (s.wet0[static_cast<size_t>(c)][static_cast<size_t>(i)] +
+                                        s.wet1[static_cast<size_t>(c)][static_cast<size_t>(i)]);
         }
-
-        float s = impl_->Read(c, static_cast<float>(st.write_pos) - voice.lag);
-        if (voice.fade < grain) {
-          // Raised-cosine crossfade: old head out, new head in. Both heads are
-          // windowed to ~0 at their jump, so the ~30 ms handoff is click-free.
-          const float u = voice.fade / grain;
-          const float w_old = 0.5f + 0.5f * std::cos(3.14159265359f * u);
-          const float w_new = 1.0f - w_old;
-          const float s_old = impl_->Read(c, static_cast<float>(st.write_pos) - voice.lag2);
-          s = s_old * w_old + s * w_new;
-          voice.fade += 1.0f;
-          if (voice.fade >= grain) voice.fade = grain;
-        }
-        out += s;
       }
-      if (mode == 0) out *= 0.5f; // two detune voices sum to ~unity
-
-      output[c][i] = out;
-      st.write_pos = (st.write_pos + 1) % impl_->buf_size;
+    } else {
+      for (int c = 0; c < 2; ++c) {
+        std::copy_n(s.wet0[static_cast<size_t>(c)].begin(), n, output[c] + done);
+      }
     }
   }
 }
@@ -171,4 +154,4 @@ void PitchShifter::SetParam(int index, float value) {
   }
 }
 
-} // namespace openaxe::dsp
+}  // namespace openaxe::dsp

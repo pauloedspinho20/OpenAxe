@@ -4,15 +4,17 @@
 
 namespace openaxe::dsp {
 
-// Pitch shifter with Whammy + Detune modes per issue #268.
-// Whammy: ±12 semitones via a crossfade (Eventide-style) shifter - a single
-// read head drifts at the pitch ratio and jumps back one grain with a
-// raised-cosine crossfade when it leaves the delay window. Expression pedal
-// is first-class via the smoothed `pitch` param. Detune: two voices at ±15
-// cents, a genuine pitch offset rather than a modulated delay.
+// Pitch shifter with Whammy + Detune modes (issue #268), backed by Signalsmith
+// Stretch's phase vocoder (issue #320).
+// Whammy: +-12 semitones; the expression pedal is first-class via the smoothed
+// `pitch` param. Detune: two voices at +-`detune_cents`, a genuine pitch offset
+// rather than a modulated delay.
 //
-// Latency is one fixed ~30 ms grain in both modes (the read head sits a
-// grain behind the write head at unity pitch, which is also an exact delay).
+// Latency is fixed by the vocoder's analysis block (about 40 ms, 50 ms in the
+// WASM build), identical in both modes and at unity pitch, and reported by
+// LatencySamples(). The wet signal is the only thing delayed here: the engine
+// delays the block's dry side by the same amount before blending, so the mix
+// control does not comb-filter.
 class PitchShifter {
  public:
   struct ParamInfo {
@@ -32,6 +34,8 @@ class PitchShifter {
 
   void Reset(double sample_rate);
   void Process(const float* const* input, float* const* output, int num_frames);
+  // Samples the wet output lags the input by. Valid after Reset().
+  int LatencySamples() const;
 
   static int ParamCount();
   static const ParamInfo& GetParamInfo(int index);
