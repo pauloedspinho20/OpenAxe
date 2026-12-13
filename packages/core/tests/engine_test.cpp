@@ -233,7 +233,9 @@ void TestDsparkKindsDefaultParamsAndProcessRealAudio() {
   std::vector<float> output(kFrames, 0.0f);
   const float* in_ptrs[1] = {input.data()};
   float* out_ptrs[1] = {output.data()};
-  for (int pass = 0; pass < 4; ++pass) engine.Process(in_ptrs, 1, out_ptrs, 1, kFrames);
+  // Long enough for the slowest stage (the pitch shifter's vocoder, ~40 ms) to
+  // start delivering: 160 passes of 64 frames is ~213 ms.
+  for (int pass = 0; pass < 160; ++pass) engine.Process(in_ptrs, 1, out_ptrs, 1, kFrames);
 
   bool all_finite = true;
   float max_abs_out = 0.0f;
@@ -1464,7 +1466,58 @@ void TestRelayCompensationDelaysTheDryPath() {
 }
 }  // namespace
 
+#if OPENAXE_BLOCK_PITCH_SHIFTER_COMPILED
+// The pitch shifter's vocoder delays its wet path, so the block reports that
+// latency and delays the dry side of its own mix to match (issue #320). At
+// mix 0 the output is purely that delayed dry copy, so an impulse must come
+// out exactly BlockLatencySamples() later - and, with the mix up, the dry and
+// wet must agree on timing rather than comb.
+void TestPitchShifterReportsAndAlignsLatency() {
+  AudioEngine eng;
+  const BlockId id = eng.AddBlock(BlockKind::kPitchShifter, 0, 0);
+  eng.Connect(kInRailId, 0, id, 0);
+  eng.Connect(id, 0, kOutRailId, 0);
+  eng.Reset(48000.0, kFrames);
+
+  const int latency = eng.BlockLatencySamples(id);
+  OPENAXE_EXPECT(latency > 0);
+
+  // A second block fed in parallel must be pushed back by the same amount
+  // when the paths meet, which is what the engine's compensation does with the
+  // reported figure; here we only pin the figure itself and the dry delay.
+  const int kMix = EngineMixIndex(eng, id);
+  OPENAXE_EXPECT(kMix >= 0);
+  eng.SetParam(id, kMix, 0.0f);
+
+  const int total = latency + 4 * kFrames;
+  std::vector<float> out;
+  out.reserve(static_cast<size_t>(total));
+  for (int done = 0; done < total; done += kFrames) {
+    std::vector<float> input(kFrames, 0.0f);
+    if (done == 0) input[0] = 1.0f;
+    std::vector<float> block(kFrames, 0.0f);
+    const float* in_ptrs[1] = {input.data()};
+    float* out_ptrs[1] = {block.data()};
+    eng.Process(in_ptrs, 1, out_ptrs, 1, kFrames);
+    out.insert(out.end(), block.begin(), block.end());
+  }
+  int peak_at = -1;
+  float peak = 0.0f;
+  for (size_t i = 0; i < out.size(); ++i) {
+    if (std::fabs(out[i]) > peak) {
+      peak = std::fabs(out[i]);
+      peak_at = static_cast<int>(i);
+    }
+  }
+  OPENAXE_EXPECT(peak > 0.5f);
+  OPENAXE_EXPECT(peak_at == latency);
+}
+#endif
+
 int main() {
+#if OPENAXE_BLOCK_PITCH_SHIFTER_COMPILED
+  TestPitchShifterReportsAndAlignsLatency();
+#endif
   TestPassthroughForUnwrappedKind();
   TestMixerSumsBothConnectedPorts();
   TestMixerPerInputLevelAndPan();
