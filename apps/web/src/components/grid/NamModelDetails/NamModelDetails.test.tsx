@@ -1,10 +1,11 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NamModelDetails } from './NamModelDetails'
 import { useGraphStore, type BlockInstance } from '../../../state/graphStore'
 import type { GraphRig } from '../../../engine/GraphRig'
 import type { Block } from '../../../engine/blocks/Block'
 import * as t3kClient from '../../../tone3000/client'
+import { Tone3000Library, useTone3000Library } from '../../../tone3000/library'
 
 vi.mock('../../../tone3000/client', () => ({
   apiListModels: vi.fn().mockResolvedValue({ data: [] }),
@@ -168,5 +169,136 @@ describe('NamModelDetails', () => {
     ).toBeInTheDocument()
     expect(screen.getByText('standard · A2')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Download' })).toBeInTheDocument()
+  })
+
+  describe('Load', () => {
+    const toneSnapshot = {
+      id: 101,
+      title: 'Mesa V-Twin',
+      description: '',
+      gear: 'outboard' as const,
+      format: 'nam' as const,
+      license: 'CC0',
+      images: null,
+      sizes: [],
+      makes: [],
+      tags: [],
+      downloads_count: 1,
+      favorites_count: 1,
+      models_count: 1,
+      user: { id: '1', username: 'u', avatar_url: null, url: 'https://www.tone3000.com/u' },
+      created_at: null,
+      url: 'https://www.tone3000.com/tones/101',
+    }
+    const modelSnapshot = {
+      id: 501,
+      name: 'Clean channel',
+      size: 'standard',
+      architecture_version: '2' as const,
+    }
+
+    function renderLoadable(overrides: { onClose?: () => void; onLoaded?: () => void } = {}) {
+      const loadModel = vi.fn().mockResolvedValue(undefined)
+      useTone3000Library.setState({
+        entries: [
+          {
+            id: 'tone3000:model:501',
+            kind: 'model',
+            name: 'Clean channel',
+            creator: 'u',
+            sourceUrl: toneSnapshot.url,
+            toneTitle: toneSnapshot.title,
+            imageUrl: null,
+            importedAt: 1,
+            tone: toneSnapshot,
+            model: modelSnapshot,
+          },
+        ],
+      })
+      vi.mocked(t3kClient.apiListModels).mockResolvedValue({
+        data: [
+          {
+            id: 501,
+            name: 'Clean channel',
+            size: 'standard',
+            architecture_version: '2',
+            model_url: 'https://www.tone3000.com/api/v1/models/501/download',
+            created_at: '',
+            updated_at: '',
+            user_id: '1',
+            tone_id: 101,
+          },
+        ],
+        total: 1,
+        page: 1,
+        page_size: 50,
+        total_pages: 1,
+      })
+      render(
+        <NamModelDetails
+          open
+          onClose={overrides.onClose ?? vi.fn()}
+          onLoaded={overrides.onLoaded}
+          kindLabel="Outboard Model"
+          loadedName={null}
+          entry={{
+            id: 'tone3000:model:101',
+            kind: 'model',
+            name: 'Mesa V-Twin',
+            creator: 'u',
+            sourceUrl: toneSnapshot.url,
+            toneTitle: toneSnapshot.title,
+            imageUrl: null,
+            importedAt: 1,
+            tone: toneSnapshot,
+            model: null,
+          }}
+          slot="model"
+          blockId="outboard-1"
+          loadTarget={{ loadModel, loadIR: vi.fn() }}
+        />,
+      )
+      return { loadModel }
+    }
+
+    it('hands control to onLoaded (not just onClose) after a successful load', async () => {
+      vi.spyOn(Tone3000Library, 'getBlob').mockResolvedValue(new Blob(['{}']))
+      const onClose = vi.fn()
+      const onLoaded = vi.fn()
+      const { loadModel } = renderLoadable({ onClose, onLoaded })
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Load' }))
+
+      await waitFor(() => expect(onLoaded).toHaveBeenCalledTimes(1))
+      expect(loadModel).toHaveBeenCalledWith('{}', {
+        id: 'tone3000:model:501',
+        name: 'Clean channel',
+      })
+      expect(onClose).not.toHaveBeenCalled()
+    })
+
+    it('falls back to onClose when no onLoaded is given', async () => {
+      vi.spyOn(Tone3000Library, 'getBlob').mockResolvedValue(new Blob(['{}']))
+      const onClose = vi.fn()
+      renderLoadable({ onClose })
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Load' }))
+
+      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+    })
+
+    it('says so, and stays open, when the cached file is missing', async () => {
+      vi.spyOn(Tone3000Library, 'getBlob').mockResolvedValue(null)
+      const onClose = vi.fn()
+      const onLoaded = vi.fn()
+      const { loadModel } = renderLoadable({ onClose, onLoaded })
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Load' }))
+
+      expect(await screen.findByText(/Could not load "Clean channel"/)).toBeInTheDocument()
+      expect(loadModel).not.toHaveBeenCalled()
+      expect(onClose).not.toHaveBeenCalled()
+      expect(onLoaded).not.toHaveBeenCalled()
+    })
   })
 })
