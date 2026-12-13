@@ -6,9 +6,9 @@ describe('blockOptions grouping (issue #274)', () => {
     const nam = BLOCK_OPTIONS.filter((o) => o.group === 'Neural Amp Modeler').map((o) => o.kind)
     // `space` is not in ALL_BLOCK_OPTIONS in this branch (palette still compiles it,
     // but the option was removed from the presentational list), so the filtered
-    // NAM group is pedal/amp/amp-cab/cab only. Keep the assertion aligned with
+    // NAM group is pedal/amp/amp-cab/cab/outboard only. Keep the assertion aligned with
     // the current presentational set rather than the compiled set.
-    expect(nam).toEqual(['pedal', 'amp', 'amp-cab', 'cab'])
+    expect(nam).toEqual(['pedal', 'amp', 'amp-cab', 'cab', 'outboard'])
   })
 
   it('keeps Mixer and the Send/Return relays in Core', () => {
