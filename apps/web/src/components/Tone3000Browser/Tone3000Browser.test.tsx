@@ -104,14 +104,14 @@ describe('components/Tone3000Browser', () => {
     expect(await screen.findByText('Test Tone')).toBeInTheDocument()
     expect(screen.getByText(/Picked by OpenAxe/)).toBeInTheDocument()
     expect(picksLoader.loadCreatorShelf).toHaveBeenCalledWith('2dor', 'amp')
-    expect(screen.getByRole('button', { name: 'Browse full catalog' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /browse full catalog/i })).toBeInTheDocument()
   })
 
   it('"Browse full catalog" leaves the shelves for the normal search results', async () => {
     render(<Tone3000Browser target={null} context={null} />)
     await screen.findByText('Test Tone')
     vi.mocked(client.apiSearchTones).mockClear()
-    fireEvent.click(screen.getByRole('button', { name: 'Browse full catalog' }))
+    fireEvent.click(screen.getByRole('button', { name: /browse full catalog/i }))
     await waitFor(() => expect(client.apiSearchTones).toHaveBeenCalled())
     expect(await screen.findByText('Test Tone')).toBeInTheDocument()
     expect(screen.queryByText(/Picked by OpenAxe/)).not.toBeInTheDocument()
@@ -121,7 +121,7 @@ describe('components/Tone3000Browser', () => {
     render(<Tone3000Browser target={null} context={null} />)
     await screen.findByText('Test Tone')
     vi.mocked(client.apiSearchTones).mockClear()
-    fireEvent.change(screen.getByPlaceholderText('Search tones…'), { target: { value: 'plexi' } })
+    fireEvent.change(screen.getByPlaceholderText('Search tones'), { target: { value: 'plexi' } })
     expect(screen.queryByText(/Picked by OpenAxe/)).not.toBeInTheDocument()
     await waitFor(() =>
       expect(client.apiSearchTones).toHaveBeenCalledWith(
@@ -181,7 +181,7 @@ describe('components/Tone3000Browser', () => {
     render(<Tone3000Browser target={null} context={null} />)
     await screen.findByText('Test Tone')
     expect(screen.queryByRole('combobox', { name: 'Format' })).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Browse full catalog' }))
+    fireEvent.click(screen.getByRole('button', { name: /browse full catalog/i }))
     await waitFor(() => expect(client.apiSearchTones).toHaveBeenCalled())
     const params = vi.mocked(client.apiSearchTones).mock.calls.at(-1)?.[0]
     expect(params).toMatchObject({ gears: ['amp'] })
@@ -192,7 +192,7 @@ describe('components/Tone3000Browser', () => {
     render(<Tone3000Browser target={null} context={null} />)
     await screen.findByText('Test Tone')
     expect(screen.queryByRole('button', { name: 'Card view' })).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Browse full catalog' }))
+    fireEvent.click(screen.getByRole('button', { name: /browse full catalog/i }))
     expect(await screen.findByRole('button', { name: 'Card view' })).toBeInTheDocument()
   })
 
@@ -220,7 +220,7 @@ describe('components/Tone3000Browser', () => {
     })
 
     render(<Tone3000Browser target={null} context={null} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Browse full catalog' }))
+    fireEvent.click(await screen.findByRole('button', { name: /browse full catalog/i }))
     expect(await screen.findByText('Test Tone')).toBeInTheDocument()
 
     const toggleBtn = screen.getByRole('button', { name: 'Filters' })
