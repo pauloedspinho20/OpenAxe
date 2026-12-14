@@ -70,11 +70,11 @@ describe('getMixerParamSchema', () => {
     const mixer = mixerBlock('m')
     const schema = getMixerParamSchema('m', [mixer], [])
     expect(schema.find((f) => f.key === 'in2_level')).toMatchObject({
-      label: 'Level 3',
+      label: 'Input 3 Level',
       disabled: true,
     })
     expect(schema.find((f) => f.key === 'in2_pan')).toMatchObject({
-      label: 'Pan 3',
+      label: 'Input 3 Pan',
       disabled: true,
     })
   })
@@ -83,7 +83,7 @@ describe('getMixerParamSchema', () => {
     const mixer = mixerBlock('m')
     const schema = getMixerParamSchema('m', [mixer], [edge('e1', 'IN', 'm', 0)])
     expect(schema.find((f) => f.key === 'in0_level')).toMatchObject({
-      label: 'Level 1',
+      label: 'Input 1 Level',
       disabled: false,
     })
   })

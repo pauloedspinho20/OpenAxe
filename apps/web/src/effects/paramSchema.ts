@@ -1848,7 +1848,7 @@ export const BLOCK_PARAM_SCHEMAS: Partial<Record<BlockKind, ParamFieldSchema[]>>
       {
         key: `in${i}_level`,
         description: 'Mixer input level.',
-        label: `Input ${i + 1} Level `,
+        label: `Input ${i + 1} Level`,
         control: 'knob',
         ...range('mixer', `in${i}_level`),
         step: 0.01,
@@ -1931,7 +1931,7 @@ export function getParamSchema(kind: BlockKind): ParamFieldSchema[] {
  * The Mixer's per-input knobs, resolved against the live graph (issue #428).
  *
  * A mixer input with a connected source block is labelled by that block
- * (`Delay Volume` / `Delay Pan`) instead of the static `Level N` / `Pan N`.
+ * (`Delay Volume` / `Delay Pan`) instead of the static `Input N Level` / `Input N Pan`.
  * Send/Return relays label by the pair (`Send 1`), not their `return-*` kind.
  * Inputs with no cable stay on their numbered labels and render disabled. An
  * input fed by the IN rail keeps its numbered label but stays enabled.
