@@ -590,8 +590,8 @@
           "max": 20,
           "unit": "Hz",
           "smoothing": {
-            "mode": "none",
-            "timeConstant": 0
+            "mode": "exponential",
+            "timeConstant": 0.03
           }
         },
         {
