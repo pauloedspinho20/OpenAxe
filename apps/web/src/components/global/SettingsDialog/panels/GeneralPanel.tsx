@@ -66,7 +66,7 @@ export function GeneralPanel() {
         </div>
         <p className={styles.sectionHint}>
           {warnUnsavedPreset
-            ? 'Switching or loading a preset asks first when the current one has changes that have not been saved. On the web, so does closing or reloading the tab.'
+            ? 'Switching or loading a preset asks first when the current one has changes that have not been saved.'
             : 'Switching or loading a preset discards unsaved changes without asking. The Save button still lights up while a preset has changes.'}
         </p>
       </section>
