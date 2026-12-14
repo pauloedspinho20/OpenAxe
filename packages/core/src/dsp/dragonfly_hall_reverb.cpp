@@ -1,39 +1,35 @@
 #include "openaxe/dsp/dragonfly_hall_reverb.h"
 
-// Permissive-licensed clean-room hall reverb (issue #372).
+// Studio-grade 8-channel Hadamard FDN hall reverb (issue #618).
 //
-// This file used to compile Dragonfly Reverb's hall DSP (GPLv3, freeverb3)
-// inside an anonymous namespace. It no longer includes, links, or derives
-// from any Dragonfly/DPF/freeverb3 source: the algorithm below is
-// hand-written for OpenAxe (same license as the rest of packages/core) and
-// keeps the identical 18-parameter surface so the engine (`RefreshReverbControlSlots`),
-// the web/desktop/plugin bridges, presets, and the plugin automation map see
-// zero API change - only the tail character changes (goldens re-blessed).
+// Preserves the exact 18-parameter surface so the engine, bridges, presets,
+// and plugin automation map see zero API change.
 //
-// Topology: input low-cut -> predelay -> early-reflection taps + a modulated
-// late field. The late field is 4 parallel damped combs per channel (Moorer
-// style, incommensurate times scaled by `size`, RT60 `decay` setting each
-// loop gain, `high_cut` + `high_mult`/`high_xo` darkening the feedback path
-// and `low_mult`/`low_xo` shelving the lows) feeding 2 series Schroeder
-// allpasses (`diffuse` sets their coefficients). `spin`/`wander` wobble the
-// comb taps through a per-channel LFO (scaled by `modulation`); `early_send`
-// feeds the ER taps into the late field. Output is the DSP's own
-// dry/early/late blend, like before.
+// Topology:
+//   1. Input HPF (`low_cut`) + bandwidth LPF (`high_cut`) -> smooth `predelay`
+//      (continuous fractional read down to 0 samples).
+//   2. Shared-buffer stereo Early Reflections (1 buffer/ch, 8 decorrelated L/R
+//      taps scaled by `size`) feeding both the early output and (`early_send`)
+//      the late tank.
+//   3. 2-stage stereo input diffusion allpasses (`diffuse`) with decorrelated
+//      L/R lengths.
+//   4. 8-channel Feedback Delay Network (FDN) with normalized 8x8 Walsh-Hadamard
+//      orthogonal mixing matrix, incommensurate prime-spaced delay lengths,
+//      per-line 3-band RT60 crossover damping (`low_xo`/`low_mult` and
+//      `high_xo`/`high_mult`), RT60 energy normalization (`sqrt(1 - g^2)`),
+//      quadrature LFO modulation (`spin`/`wander`/`modulation`), and
+//      decorrelated stereo readout + M/S `width`.
 //
-// RT rules: Process() allocates nothing and throws nothing; Reset() is the
-// only allocating method; Mute() silences tails without touching params.
-// Internal one-pole smoothing on the derived gains matches the old
-// "smooths internally" contract, so the schema keeps mode:none and the
-// engine applies no double smoothing.
+// RT rules: Process() allocates nothing, calls no trig/pow in the sample loop,
+// advances all parameter smoothers exactly once per frame (block-size
+// invariant), and flushes denormals in every recursive state.
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <memory>
-#include <vector>
 
-#include "openaxe/dsp/dragonfly_hall_reverb.h"
-
+#include "internal/reverb_dsp.h"
 #include "internal/variable_delay.h"
 
 namespace openaxe {
@@ -65,44 +61,49 @@ const DragonflyHallReverb::ParamInfo kParamInfo[kParamCount] = {
 #include "generated/dragonfly_hall_reverb_params.inc"
 };
 
-constexpr int kCombs = 4;
-constexpr int kAllpasses = 2;
-constexpr int kErTaps = 6;
+constexpr int kFdnLines = 8;
+constexpr int kInputAllpasses = 2;
+constexpr int kErTaps = 8;
 
-// Comb base times (ms), incommensurate. Scaled by size/30 around these.
-constexpr float kCombMs[kCombs] = {29.7f, 37.1f, 41.1f, 43.7f};
-constexpr float kAllpassMs[kAllpasses] = {5.0f, 1.7f};
-// Early taps (ms) before size scaling.
-constexpr float kErMs[kErTaps] = {4.2f, 9.1f, 14.8f, 21.3f, 28.9f, 36.4f};
+// 8 mutually incommensurate delay lengths (ms) at nominal size = 30 m.
+// Range 29.7..68.3 ms gives high modal density with zero metallic clustering.
+constexpr float kFdnMs[kFdnLines] = {29.7f, 34.3f, 39.1f, 43.7f, 49.9f, 55.3f, 61.7f, 68.3f};
 
-constexpr float kMaxCombMs = 160.0f;
-constexpr float kMaxAllpassMs = 90.0f;
-constexpr float kMaxPredelayMs = 100.0f;
-constexpr float kMaxErMs = 200.0f;
-constexpr float kDenormalFloor = 1e-20f;
-
-inline float FlushDenormal(float v) { return std::fabs(v) < kDenormalFloor ? 0.0f : v; }
-
-struct Comb {
-  internal::VariableDelay line;
-  float damp = 0.0f;
-  void Prepare(float sr) { line.Prepare(sr, kMaxCombMs); }
-  void Clear() {
-    line.Reset();
-    damp = 0.0f;
-  }
+// Decorrelated L/R input diffuser times (ms).
+constexpr float kDiffMs[2][kInputAllpasses] = {
+    {4.77f, 11.31f},
+    {5.41f, 12.67f},
 };
 
-struct Allpass {
+// Decorrelated L/R early-reflection tap times (ms) at nominal size = 30 m.
+constexpr float kErMs[2][kErTaps] = {
+    {3.7f, 8.9f, 14.3f, 20.1f, 27.4f, 35.1f, 43.8f, 52.6f},
+    {5.1f, 10.7f, 16.9f, 23.3f, 30.8f, 38.9f, 47.2f, 56.1f},
+};
+constexpr float kErGains[kErTaps] = {0.58f, -0.49f, 0.43f, -0.37f, 0.32f, -0.27f, 0.23f, -0.19f};
+
+constexpr float kMaxFdnMs = 165.0f;
+constexpr float kMaxDiffMs = 35.0f;
+constexpr float kMaxPredelayMs = 105.0f;
+constexpr float kMaxErMs = 130.0f;
+constexpr float kSmoothTauS = 0.020f;
+
+struct FdnLine {
   internal::VariableDelay line;
-  void Prepare(float sr) { line.Prepare(sr, kMaxAllpassMs); }
-  void Clear() { line.Reset(); }
+  float lp_low = 0.0f;
+  float lp_high = 0.0f;
+
+  void Prepare(float sr) { line.Prepare(sr, kMaxFdnMs); }
+  void Clear() {
+    line.Reset();
+    lp_low = 0.0f;
+    lp_high = 0.0f;
+  }
 };
 
 }  // namespace
 
 struct DragonflyHallReverb::Impl {
-  // Param mirror (schema ranges, musical defaults).
   float dry = 80.0f, early = 60.0f, late = 65.0f;
   float size = 30.0f, width = 100.0f, predelay = 0.0f, diffuse = 65.0f;
   float low_cut = 0.0f, low_xo = 300.0f, low_mult = 1.0f;
@@ -110,44 +111,63 @@ struct DragonflyHallReverb::Impl {
   float spin = 0.5f, wander = 5.0f, decay = 2.5f, early_send = 50.0f, modulation = 50.0f;
 
   float sr = 48000.0f;
+
+  // Single pre-delay and single shared ER buffer per channel.
   std::array<internal::VariableDelay, 2> predelay_line;
-  std::array<std::array<Comb, kCombs>, 2> combs;
-  std::array<std::array<Allpass, kAllpasses>, 2> allpasses;
-  std::array<std::array<internal::VariableDelay, kErTaps>, 2> er;
-  // Per-channel input HPF + low-shelf states, LFO phase, smoothed gains.
-  float hpf[2] = {0.0f, 0.0f};
-  float shelf[2] = {0.0f, 0.0f};
-  float lfo[2] = {0.0f, 0.25f};
-  float smooth_fb[kCombs] = {0.0f, 0.0f, 0.0f, 0.0f};
-  float smooth_damp = 0.0f;
-  float smooth_wet = 1.0f;
+  std::array<internal::VariableDelay, 2> er_line;
+  std::array<std::array<internal::AllpassStage, kInputAllpasses>, 2> diff;
+  std::array<FdnLine, kFdnLines> fdn;
+
+  float in_hp[2] = {0.0f, 0.0f};
+  float in_lp[2] = {0.0f, 0.0f};
+  internal::QuadLfo lfo;
+
+  // Per-frame smoothers (all updated once per frame outside channel/line loops).
+  internal::SmoothValue sm_dry, sm_early, sm_late;
+  internal::SmoothValue sm_size, sm_width, sm_predelay, sm_diff, sm_send;
+  internal::SmoothValue sm_in_scale;
+  internal::SmoothValue sm_low_t, sm_high_t, sm_hp_t, sm_lp_t;
+  std::array<internal::SmoothValue, kFdnLines> sm_g_low, sm_g_mid, sm_g_high;
 
   void Resize(float sample_rate) {
-    sr = sample_rate;
-    for (auto& p : predelay_line) p.Prepare(sample_rate, kMaxPredelayMs);
-    for (auto& ch : combs)
-      for (auto& c : ch) c.Prepare(sample_rate);
-    for (auto& ch : allpasses)
-      for (auto& a : ch) a.Prepare(sample_rate);
-    for (auto& ch : er)
-      for (auto& t : ch) t.Prepare(sample_rate, kMaxErMs);
+    sr = sample_rate > 0.0f ? sample_rate : 48000.0f;
+    for (int ch = 0; ch < 2; ++ch) {
+      predelay_line[ch].Prepare(sr, kMaxPredelayMs);
+      er_line[ch].Prepare(sr, kMaxErMs);
+      for (int a = 0; a < kInputAllpasses; ++a) diff[ch][a].Prepare(sr, kMaxDiffMs);
+    }
+    for (auto& f : fdn) f.Prepare(sr);
     Silence();
   }
 
   void Silence() {
-    for (auto& p : predelay_line) p.Reset();
-    for (auto& ch : combs)
-      for (auto& c : ch) c.Clear();
-    for (auto& ch : allpasses)
-      for (auto& a : ch) a.Clear();
-    for (auto& ch : er)
-      for (auto& t : ch) t.Reset();
-    hpf[0] = hpf[1] = shelf[0] = shelf[1] = 0.0f;
-    lfo[0] = 0.0f;
-    lfo[1] = 0.25f;
-    for (int i = 0; i < kCombs; ++i) smooth_fb[i] = 0.0f;
-    smooth_damp = 0.0f;
-    smooth_wet = 1.0f;
+    for (int ch = 0; ch < 2; ++ch) {
+      predelay_line[ch].Reset();
+      er_line[ch].Reset();
+      for (int a = 0; a < kInputAllpasses; ++a) diff[ch][a].Reset();
+      in_hp[ch] = 0.0f;
+      in_lp[ch] = 0.0f;
+    }
+    for (auto& f : fdn) f.Clear();
+    lfo.Reset(0.0f);
+    sm_dry.Reset();
+    sm_early.Reset();
+    sm_late.Reset();
+    sm_size.Reset();
+    sm_width.Reset();
+    sm_predelay.Reset();
+    sm_diff.Reset();
+    sm_send.Reset();
+    sm_in_scale.Reset();
+    sm_low_t.Reset();
+    sm_high_t.Reset();
+    sm_hp_t.Reset();
+    sm_lp_t.Reset();
+    for (int i = 0; i < kFdnLines; ++i) {
+      sm_g_low[i].Reset();
+      sm_g_mid[i].Reset();
+      sm_g_high[i].Reset();
+    }
   }
 };
 
@@ -168,105 +188,157 @@ void DragonflyHallReverb::Process(const float* const* input, float* const* outpu
   if (num_frames <= 0) return;
   Impl& st = *impl_;
   const float sr = st.sr;
+  const float ms_to_samps = sr / 1000.0f;
+  const float smooth_a = internal::SmoothCoeff(kSmoothTauS, sr);
 
-  const float dry_g = std::clamp(st.dry, 0.0f, 100.0f) / 100.0f;
-  const float early_g = std::clamp(st.early, 0.0f, 100.0f) / 100.0f;
-  const float late_g = std::clamp(st.late, 0.0f, 100.0f) / 100.0f;
-  const float size_scale = std::clamp(st.size, 10.0f, 60.0f) / 30.0f;
-  const float width = std::clamp(st.width, 50.0f, 150.0f) / 100.0f;
-  const float predelay_samps = std::clamp(st.predelay, 0.0f, 100.0f) * sr / 1000.0f;
-  const float diffuse = std::clamp(st.diffuse, 0.0f, 100.0f) / 100.0f;
-  const float allpass_g = 0.3f + 0.5f * diffuse;
-  const float damp_cut =
-      std::clamp(st.high_cut * std::clamp(st.high_mult, 0.2f, 1.2f), 1000.0f, 16000.0f);
-  const float damp_t = 1.0f - std::exp(-6.28318530718f * damp_cut / sr);
-  const float low_t = 1.0f - std::exp(-6.28318530718f * std::clamp(st.low_xo, 200.0f, 1200.0f) / sr);
-  const float low_gain = std::clamp(st.low_mult, 0.5f, 2.5f) - 1.0f;
-  const float hpf_t = st.low_cut > 1.0f
-                          ? 1.0f - std::exp(-6.28318530718f * std::clamp(st.low_cut, 0.0f, 200.0f) / sr)
-                          : 0.0f;
-  const float spin = std::clamp(st.spin, 0.0f, 10.0f);
-  const float wander_samps =
-      std::clamp(st.wander, 0.0f, 40.0f) * sr / 1000.0f * (0.2f + 0.8f * std::clamp(st.modulation, 0.0f, 100.0f) / 100.0f);
+  const float dry_tgt = std::clamp(st.dry, 0.0f, 100.0f) / 100.0f;
+  const float early_tgt = std::clamp(st.early, 0.0f, 100.0f) / 100.0f;
+  const float late_tgt = std::clamp(st.late, 0.0f, 100.0f) / 100.0f;
+  const float size_tgt = std::clamp(st.size, 10.0f, 60.0f) / 30.0f;
+  const float width_tgt = std::clamp(st.width, 50.0f, 150.0f) / 100.0f;
+  const float predelay_tgt = std::clamp(st.predelay, 0.0f, 100.0f) * ms_to_samps;
+  const float diff_tgt = 0.25f + 0.45f * (std::clamp(st.diffuse, 0.0f, 100.0f) / 100.0f);
+  const float send_tgt = std::clamp(st.early_send, 0.0f, 100.0f) / 100.0f;
+
+  const float hp_t_tgt = st.low_cut > 1.0f
+                             ? internal::OnePoleCoeff(std::clamp(st.low_cut, 0.0f, 200.0f), sr)
+                             : 0.0f;
+  const float high_cut = std::clamp(st.high_cut, 1000.0f, 16000.0f);
+  const float lp_t_tgt = high_cut < 15950.0f ? internal::OnePoleCoeff(high_cut, sr) : 1.0f;
+
+  // Crossover frequencies for 3-band FDN decay shaping. Keep high_xo > low_xo.
+  const float low_xo = std::clamp(st.low_xo, 200.0f, 1200.0f);
+  const float high_xo = std::max(std::clamp(st.high_xo, 1000.0f, 16000.0f), low_xo + 200.0f);
+  const float low_t_tgt = internal::OnePoleCoeff(low_xo, sr);
+  const float high_t_tgt = internal::OnePoleCoeff(high_xo, sr);
+
   const float decay = std::max(st.decay, 0.1f);
-  const float send = std::clamp(st.early_send, 0.0f, 100.0f) / 100.0f;
-  // Per-sample smoothing rate (~25 ms) for derived gains.
-  const float smooth_a = 1.0f - std::exp(-1.0f / (0.025f * sr));
+  const float low_decay = std::max(decay * std::clamp(st.low_mult, 0.5f, 2.5f), 0.05f);
+  const float high_decay = std::max(decay * std::clamp(st.high_mult, 0.2f, 1.2f), 0.05f);
 
-  float comb_base[kCombs];
-  float fb_target[kCombs];
-  for (int i = 0; i < kCombs; ++i) {
-    const float t = kCombMs[i] * size_scale / 1000.0f;
-    comb_base[i] = kCombMs[i] * size_scale * sr / 1000.0f;
-    fb_target[i] = std::pow(10.0f, -3.0f * t / decay);
+  float g_low_tgt[kFdnLines];
+  float g_mid_tgt[kFdnLines];
+  float g_high_tgt[kFdnLines];
+  float g_mid_sum = 0.0f;
+  for (int i = 0; i < kFdnLines; ++i) {
+    const float t_sec = kFdnMs[i] * size_tgt / 1000.0f;
+    g_mid_tgt[i] = std::clamp(std::pow(10.0f, -3.0f * t_sec / decay), 0.0f, 0.9985f);
+    g_low_tgt[i] = std::clamp(std::pow(10.0f, -3.0f * t_sec / low_decay), 0.0f, 0.9985f);
+    g_high_tgt[i] = std::clamp(std::pow(10.0f, -3.0f * t_sec / high_decay), 0.0f, 0.9985f);
+    g_mid_sum += g_mid_tgt[i];
   }
-  float allpass_base[kAllpasses];
-  for (int a = 0; a < kAllpasses; ++a) {
-    allpass_base[a] = kAllpassMs[a] * (0.7f + 0.6f * size_scale) * sr / 1000.0f;
-  }
+  // RT60 energy normalizer: holds wet RMS consistent across decay = 0.5..10s.
+  const float g_avg = g_mid_sum / static_cast<float>(kFdnLines);
+  const float in_scale_tgt = std::sqrt(std::max(1.0f - g_avg * g_avg, 0.003f)) * 0.72f;
+
+  const float spin = std::clamp(st.spin, 0.0f, 10.0f);
+  const float mod_scale = std::clamp(st.modulation, 0.0f, 100.0f) / 100.0f;
+  // Cap excursion to +/-1.2 ms so modulation adds lush shimmer without pitch wobble.
+  const float wander_ms = std::min(std::clamp(st.wander, 0.0f, 40.0f) * 0.03f * mod_scale, 1.2f);
+  const float wander_samps = wander_ms * ms_to_samps;
+  st.lfo.SetFreq(spin, sr);
+
+  const float max_fdn_samps = (kMaxFdnMs - 2.0f) * ms_to_samps;
+  const float max_er_samps = (kMaxErMs - 2.0f) * ms_to_samps;
 
   for (int n = 0; n < num_frames; ++n) {
-    float wet_ch[2] = {0.0f, 0.0f};
+    const float in_l = input[0][n];
+    const float in_r = input[1][n];
+
+    // Advance all smoothers exactly once per frame.
+    const float dry_g = st.sm_dry.Step(dry_tgt, smooth_a);
+    const float early_g = st.sm_early.Step(early_tgt, smooth_a);
+    const float late_g = st.sm_late.Step(late_tgt, smooth_a);
+    const float size_s = st.sm_size.Step(size_tgt, smooth_a);
+    const float width = st.sm_width.Step(width_tgt, smooth_a);
+    const float predelay_s = st.sm_predelay.Step(predelay_tgt, smooth_a);
+    const float diff_g = st.sm_diff.Step(diff_tgt, smooth_a);
+    const float send = st.sm_send.Step(send_tgt, smooth_a);
+    const float in_scale = st.sm_in_scale.Step(in_scale_tgt, smooth_a);
+    const float low_t = st.sm_low_t.Step(low_t_tgt, smooth_a);
+    const float high_t = st.sm_high_t.Step(high_t_tgt, smooth_a);
+    const float hp_t = st.sm_hp_t.Step(hp_t_tgt, smooth_a);
+    const float lp_t = st.sm_lp_t.Step(lp_t_tgt, smooth_a);
+
+    float er_out[2] = {0.0f, 0.0f};
+    float tank_in[2] = {0.0f, 0.0f};
+
     for (int ch = 0; ch < 2; ++ch) {
-      const float in = input[ch][n];
-      // Input high-pass (DC/low rumble out of the tank).
-      float hp = in;
-      if (hpf_t > 0.0f) {
-        st.hpf[ch] = FlushDenormal(st.hpf[ch] + hpf_t * (in - st.hpf[ch]));
-        hp = in - st.hpf[ch];
+      float x = (ch == 0) ? in_l : in_r;
+      if (hp_t > 0.0f) {
+        st.in_hp[ch] = internal::FlushDenormal(st.in_hp[ch] + hp_t * (x - st.in_hp[ch]));
+        x -= st.in_hp[ch];
       }
-      st.predelay_line[ch].Write(hp);
-      const float delayed = predelay_samps > 1.0f ? st.predelay_line[ch].ReadSamples(predelay_samps) : hp;
+      if (lp_t < 0.9999f) {
+        st.in_lp[ch] = internal::FlushDenormal(st.in_lp[ch] + lp_t * (x - st.in_lp[ch]));
+        x = st.in_lp[ch];
+      }
 
-      // Early taps feed both the early out and (via early_send) the late field.
-      float er_out = 0.0f;
+      const float delayed = internal::ReadPredelay(st.predelay_line[ch], x, predelay_s);
+
+      // Shared-buffer early reflections (8 decorrelated taps per channel).
+      st.er_line[ch].Write(delayed);
+      float er_sum = 0.0f;
       for (int t = 0; t < kErTaps; ++t) {
-        st.er[ch][t].Write(delayed);
-        const float tap = st.er[ch][t].ReadSamples(kErMs[t] * size_scale * sr / 1000.0f);
-        er_out += tap * ((t % 2 == 0) ? 0.6f : -0.4f);
+        const float tap_samps =
+            std::clamp(kErMs[ch][t] * size_s * ms_to_samps, 4.0f, max_er_samps);
+        er_sum += st.er_line[ch].ReadSamples(tap_samps) * kErGains[t];
       }
-      er_out *= 0.25f;
+      er_out[ch] = er_sum * 0.30f;
 
-      // Late field: combs in parallel, allpasses in series.
-      st.lfo[ch] += spin / sr;
-      if (st.lfo[ch] >= 1.0f) st.lfo[ch] -= 1.0f;
-      const float lfo_v = std::sin(6.28318530718f * st.lfo[ch]);
-      float late_in = delayed + send * er_out;
-      float late = 0.0f;
-      for (int i = 0; i < kCombs; ++i) {
-        st.smooth_fb[i] += smooth_a * (fb_target[i] - st.smooth_fb[i]);
-        Comb& c = st.combs[ch][i];
-        const float tap = c.line.ReadSamples(comb_base[i]);
-        st.smooth_damp += smooth_a * (damp_t - st.smooth_damp);
-        c.damp = FlushDenormal(c.damp + st.smooth_damp * (tap - c.damp));
-        c.line.Write(late_in + st.smooth_fb[i] * c.damp);
-        late += c.damp;
+      // 2-stage stereo input diffusion feeding the FDN tank.
+      float d_sig = delayed + send * er_out[ch];
+      for (int a = 0; a < kInputAllpasses; ++a) {
+        const float ap_samps = std::max(kDiffMs[ch][a] * ms_to_samps, 4.0f);
+        d_sig = st.diff[ch][a].Process(d_sig, ap_samps, diff_g);
       }
-      late *= 0.25f;
-      // Low shelf on the tail (low_mult around low_xo).
-      st.shelf[ch] = FlushDenormal(st.shelf[ch] + low_t * (late - st.shelf[ch]));
-      late += low_gain * st.shelf[ch];
-      // spin/wander wobble the diffusing allpasses, not the resonant combs:
-      // an allpass's flat magnitude response and much lower feedback gain
-      // (allpass_g, well below the combs' near-unity RT60 gain) means the
-      // same excursion reads as diffusion/movement instead of a Doppler
-      // pitch-bend that the comb feedback loop would reinforce every pass.
-      for (int a = 0; a < kAllpasses; ++a) {
-        Allpass& ap = st.allpasses[ch][a];
-        const float d = allpass_base[a];
-        const float wob = std::min(wander_samps * (0.3f + 0.7f * (a & 1)), d * 0.05f) * lfo_v;
-        const float tap = ap.line.ReadSamples(std::max(d + wob, 4.0f));
-        const float y = -allpass_g * late + tap;
-        ap.line.Write(late + allpass_g * y);
-        late = y;
-      }
-      wet_ch[ch] = early_g * er_out + late_g * late;
+      tank_in[ch] = d_sig * in_scale;
     }
-    // Width as mid/side scaling on the wet field.
-    const float mid = 0.5f * (wet_ch[0] + wet_ch[1]);
-    const float side = 0.5f * (wet_ch[0] - wet_ch[1]) * width;
-    output[0][n] = dry_g * input[0][n] + mid + side;
-    output[1][n] = dry_g * input[1][n] + mid - side;
+
+    // 8-channel Hadamard FDN with quadrature LFO modulation.
+    st.lfo.Step();
+    const float lfo_vals[4] = {st.lfo.s, st.lfo.c, -st.lfo.s, -st.lfo.c};
+
+    float taps[kFdnLines];
+    for (int i = 0; i < kFdnLines; ++i) {
+      const float g_low = st.sm_g_low[i].Step(g_low_tgt[i], smooth_a);
+      const float g_mid = st.sm_g_mid[i].Step(g_mid_tgt[i], smooth_a);
+      const float g_high = st.sm_g_high[i].Step(g_high_tgt[i], smooth_a);
+
+      float d_samps = kFdnMs[i] * size_s * ms_to_samps;
+      if (wander_samps > 0.0f) {
+        d_samps += wander_samps * lfo_vals[i & 3] * (i >= 4 ? 0.65f : 1.0f);
+      }
+      d_samps = std::clamp(d_samps, 4.0f, max_fdn_samps);
+
+      FdnLine& f = st.fdn[i];
+      const float raw = f.line.ReadSamples(d_samps);
+      // Complementary 3-band RT60 damping inside the feedback loop.
+      f.lp_low = internal::FlushDenormal(f.lp_low + low_t * (raw - f.lp_low));
+      f.lp_high = internal::FlushDenormal(f.lp_high + high_t * (raw - f.lp_high));
+      const float low_b = f.lp_low;
+      const float mid_b = f.lp_high - f.lp_low;
+      const float high_b = raw - f.lp_high;
+      taps[i] = low_b * g_low + mid_b * g_mid + high_b * g_high;
+    }
+
+    // Orthogonal stereo output readout before mixing (even taps -> L, odd -> R).
+    const float late_l = (taps[0] - taps[2] + taps[4] - taps[6]) * 0.48f;
+    const float late_r = (taps[1] - taps[3] + taps[5] - taps[7]) * 0.48f;
+
+    // Unitary 8x8 Hadamard mixing + stereo injection back into delay lines.
+    internal::Hadamard8(taps);
+    for (int i = 0; i < kFdnLines; ++i) {
+      const float inj = (i & 1) == 0 ? tank_in[0] : tank_in[1];
+      st.fdn[i].line.Write(internal::FlushDenormal(taps[i] + inj));
+    }
+
+    const float wet_l = early_g * er_out[0] + late_g * late_l;
+    const float wet_r = early_g * er_out[1] + late_g * late_r;
+    const float mid = 0.5f * (wet_l + wet_r);
+    const float side = 0.5f * (wet_l - wet_r) * width;
+    output[0][n] = dry_g * in_l + mid + side;
+    output[1][n] = dry_g * in_r + mid - side;
   }
 }
 

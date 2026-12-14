@@ -1,22 +1,31 @@
 #include "openaxe/dsp/dragonfly_plate_reverb.h"
 
-// Permissive-licensed clean-room plate reverb (issue #372).
+// Studio-grade Dattorro Figure-8 Stereo Plate Reverb (issue #618).
 //
-// Same replacement story as dragonfly_hall_reverb.cpp: no Dragonfly/DPF/
-// freeverb3 code remains, the 9-parameter surface is unchanged. Voiced
-// bright and dense like a steel plate: short incommensurate combs with
-// strong high-frequency damping (`high_cut` + `early_damp`), an input
-// low-cut, and the `algorithm` voicing switch (0 = steel/bright,
-// 1 = warm, 2 = dark/tape-ish). `early_level` is the wet level.
+// Preserves the exact 9-parameter surface so the engine, bridges, presets,
+// and plugin automation map see zero API change.
+//
+// Topology (Jon Dattorro, 1997 "Effect Design, Part 1: Reverberator and Other
+// Filters"):
+//   1. Input HPF (`low_cut`) + independent input bandwidth LPF (`high_cut`) ->
+//      smooth `predelay`.
+//   2. 4 cascaded input diffusion allpasses (gains voiced by `algorithm`:
+//      0 = Steel/bright, 1 = Warm, 2 = Dark).
+//   3. Cross-coupled figure-8 stereo tank (two halves L/R):
+//      Each half: [Modulated Decay AP1] -> [Delay1] -> [In-loop Damping LPF
+//      driven by `early_damp` (decoupled from `high_cut`!)] -> [Decay Gain] ->
+//      [Decay AP2] -> [Delay2] -> cross-feeds into the opposite half.
+//   4. Subtle internal quadrature LFO (~0.75 Hz, ~0.45 ms) modulates AP1 in
+//      both halves so sustained guitar notes shimmer instead of ringing.
+//   5. 7-tap decorrelated stereo readout from the tank delay lines and
+//      diffusers, plus RT60 energy normalization and full per-frame smoothing.
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <memory>
-#include <vector>
 
-#include "openaxe/dsp/dragonfly_plate_reverb.h"
-
+#include "internal/reverb_dsp.h"
 #include "internal/variable_delay.h"
 
 namespace openaxe {
@@ -39,33 +48,51 @@ const DragonflyPlateReverb::ParamInfo kParamInfo[kParamCount] = {
 #include "generated/dragonfly_plate_reverb_params.inc"
 };
 
-constexpr int kCombs = 4;
-constexpr int kAllpasses = 3;
+// Classic Dattorro input diffusion times converted to milliseconds (from 29.761 kHz).
+constexpr float kInDiffMs[4] = {4.771f, 3.595f, 12.735f, 9.307f};
 
-constexpr float kCombMs[kCombs] = {18.5f, 23.2f, 27.9f, 32.4f};
-constexpr float kAllpassMs[kAllpasses] = {4.2f, 2.3f, 1.1f};
+// Tank half delay/allpass times (ms): Left half (0) and Right half (1).
+constexpr float kTankAp1Ms[2] = {22.58f, 30.51f};
+constexpr float kTankDel1Ms[2] = {149.63f, 141.70f};
+constexpr float kTankAp2Ms[2] = {60.48f, 89.24f};
+constexpr float kTankDel2Ms[2] = {124.99f, 106.28f};
 
-constexpr float kMaxCombMs = 120.0f;
-constexpr float kMaxAllpassMs = 60.0f;
-constexpr float kMaxPredelayMs = 100.0f;
-constexpr float kDenormalFloor = 1e-20f;
+// Average single-half loop transit time (~275 ms) for RT60 gain calculation.
+constexpr float kHalfLoopSeconds = 0.275f;
 
-inline float FlushDenormal(float v) { return std::fabs(v) < kDenormalFloor ? 0.0f : v; }
+// Subtle internal plate modulation so sustained chords never ring metallically.
+constexpr float kPlateModHz = 0.73f;
+constexpr float kPlateModMs = 0.45f;
 
-struct Comb {
-  internal::VariableDelay line;
+constexpr float kMaxPredelayMs = 105.0f;
+constexpr float kMaxInDiffMs = 20.0f;
+constexpr float kMaxTankApMs = 100.0f;
+constexpr float kMaxTankDelMs = 165.0f;
+constexpr float kSmoothTauS = 0.020f;
+
+struct TankHalf {
+  internal::AllpassStage ap1;
+  internal::VariableDelay del1;
+  internal::AllpassStage ap2;
+  internal::VariableDelay del2;
   float damp = 0.0f;
-  void Prepare(float sr) { line.Prepare(sr, kMaxCombMs); }
-  void Clear() {
-    line.Reset();
-    damp = 0.0f;
-  }
-};
+  float tail = 0.0f;  // output of del2 feeding the opposite half
 
-struct Allpass {
-  internal::VariableDelay line;
-  void Prepare(float sr) { line.Prepare(sr, kMaxAllpassMs); }
-  void Clear() { line.Reset(); }
+  void Prepare(float sr) {
+    ap1.Prepare(sr, kMaxTankApMs);
+    del1.Prepare(sr, kMaxTankDelMs);
+    ap2.Prepare(sr, kMaxTankApMs);
+    del2.Prepare(sr, kMaxTankDelMs);
+  }
+
+  void Clear() {
+    ap1.Reset();
+    del1.Reset();
+    ap2.Reset();
+    del2.Reset();
+    damp = 0.0f;
+    tail = 0.0f;
+  }
 };
 
 }  // namespace
@@ -77,31 +104,46 @@ struct DragonflyPlateReverb::Impl {
 
   float sr = 48000.0f;
   std::array<internal::VariableDelay, 2> predelay_line;
-  std::array<std::array<Comb, kCombs>, 2> combs;
-  std::array<std::array<Allpass, kAllpasses>, 2> allpasses;
+  std::array<internal::AllpassStage, 4> in_diff;
+  std::array<TankHalf, 2> tank;
+
   float hp[2] = {0.0f, 0.0f};
-  float smooth_fb[kCombs] = {0.0f, 0.0f, 0.0f, 0.0f};
-  float smooth_damp = 0.0f;
+  float in_lp = 0.0f;
+  internal::QuadLfo lfo;
+
+  internal::SmoothValue sm_dry, sm_wet, sm_width, sm_predelay;
+  internal::SmoothValue sm_hp_t, sm_in_lp_t, sm_damp_t;
+  internal::SmoothValue sm_decay_g, sm_in_scale;
+  internal::SmoothValue sm_in_diff1, sm_in_diff2, sm_tank_diff1, sm_tank_diff2;
 
   void Resize(float sample_rate) {
-    sr = sample_rate;
-    for (auto& p : predelay_line) p.Prepare(sample_rate, kMaxPredelayMs);
-    for (auto& ch : combs)
-      for (auto& c : ch) c.Prepare(sample_rate);
-    for (auto& ch : allpasses)
-      for (auto& a : ch) a.Prepare(sample_rate);
+    sr = sample_rate > 0.0f ? sample_rate : 48000.0f;
+    for (auto& p : predelay_line) p.Prepare(sr, kMaxPredelayMs);
+    for (auto& a : in_diff) a.Prepare(sr, kMaxInDiffMs);
+    for (auto& h : tank) h.Prepare(sr);
     Silence();
   }
 
   void Silence() {
     for (auto& p : predelay_line) p.Reset();
-    for (auto& ch : combs)
-      for (auto& c : ch) c.Clear();
-    for (auto& ch : allpasses)
-      for (auto& a : ch) a.Clear();
+    for (auto& a : in_diff) a.Reset();
+    for (auto& h : tank) h.Clear();
     hp[0] = hp[1] = 0.0f;
-    for (int i = 0; i < kCombs; ++i) smooth_fb[i] = 0.0f;
-    smooth_damp = 0.0f;
+    in_lp = 0.0f;
+    lfo.Reset(0.0f);
+    sm_dry.Reset();
+    sm_wet.Reset();
+    sm_width.Reset();
+    sm_predelay.Reset();
+    sm_hp_t.Reset();
+    sm_in_lp_t.Reset();
+    sm_damp_t.Reset();
+    sm_decay_g.Reset();
+    sm_in_scale.Reset();
+    sm_in_diff1.Reset();
+    sm_in_diff2.Reset();
+    sm_tank_diff1.Reset();
+    sm_tank_diff2.Reset();
   }
 };
 
@@ -122,71 +164,149 @@ void DragonflyPlateReverb::Process(const float* const* input, float* const* outp
   if (num_frames <= 0) return;
   Impl& st = *impl_;
   const float sr = st.sr;
+  const float ms_to_samps = sr / 1000.0f;
+  const float smooth_a = internal::SmoothCoeff(kSmoothTauS, sr);
 
-  const float dry_g = std::clamp(st.dry, 0.0f, 100.0f) / 100.0f;
-  const float wet_g = std::clamp(st.wet, 0.0f, 100.0f) / 100.0f;
+  const float dry_tgt = std::clamp(st.dry, 0.0f, 100.0f) / 100.0f;
+  const float wet_tgt = std::clamp(st.wet, 0.0f, 100.0f) / 100.0f;
   const int algo = static_cast<int>(std::clamp(st.algorithm, 0.0f, 2.0f) + 0.5f);
-  const float width = std::clamp(st.width, 50.0f, 150.0f) / 100.0f;
-  const float predelay_samps = std::clamp(st.predelay, 0.0f, 100.0f) * sr / 1000.0f;
+  const float width_tgt = std::clamp(st.width, 50.0f, 150.0f) / 100.0f;
+  const float predelay_tgt = std::clamp(st.predelay, 0.0f, 100.0f) * ms_to_samps;
   const float decay = std::max(st.decay, 0.1f);
-  // Voicing: steel keeps the air, warm pulls the top down, dark tapes it off.
-  const float voice_damp = algo == 0 ? 1.0f : (algo == 1 ? 0.7f : 0.45f);
-  const float voice_diff = algo == 0 ? 0.75f : (algo == 1 ? 0.65f : 0.55f);
-  const float damp_cut = std::clamp(
-      std::min(st.high_cut, st.early_damp) * voice_damp, 1000.0f, 16000.0f);
-  const float damp_t = 1.0f - std::exp(-6.28318530718f * damp_cut / sr);
-  const float hp_t = st.low_cut > 1.0f
-                         ? 1.0f - std::exp(-6.28318530718f * std::clamp(st.low_cut, 0.0f, 200.0f) / sr)
-                         : 0.0f;
-  const float smooth_a = 1.0f - std::exp(-1.0f / (0.025f * sr));
 
-  float comb_base[kCombs];
-  float fb_target[kCombs];
-  for (int i = 0; i < kCombs; ++i) {
-    const float t = kCombMs[i] / 1000.0f;
-    comb_base[i] = kCombMs[i] * sr / 1000.0f;
-    fb_target[i] = std::pow(10.0f, -3.0f * t / decay);
-  }
+  // Algorithm voicing: 0 = Steel (bright/dense), 1 = Warm, 2 = Dark/vintage.
+  const float voice_damp = algo == 0 ? 1.0f : (algo == 1 ? 0.70f : 0.45f);
+  const float in_diff1_tgt = algo == 0 ? 0.75f : (algo == 1 ? 0.68f : 0.60f);
+  const float in_diff2_tgt = algo == 0 ? 0.625f : (algo == 1 ? 0.56f : 0.50f);
+  const float tank_diff1_tgt = algo == 0 ? 0.70f : (algo == 1 ? 0.62f : 0.55f);
+
+  const float hp_t_tgt = st.low_cut > 1.0f
+                             ? internal::OnePoleCoeff(std::clamp(st.low_cut, 0.0f, 200.0f), sr)
+                             : 0.0f;
+  // Decoupled: `high_cut` shapes the input bandwidth; `early_damp` drives the
+  // in-loop tank damping filter. Moving either knob has a distinct audible effect.
+  const float hc = std::clamp(st.high_cut, 1000.0f, 16000.0f);
+  const float in_lp_t_tgt = hc < 15950.0f ? internal::OnePoleCoeff(hc, sr) : 1.0f;
+  const float damp_hz = std::clamp(st.early_damp * voice_damp, 600.0f, 16000.0f);
+  const float damp_t_tgt = internal::OnePoleCoeff(damp_hz, sr);
+
+  const float decay_g_tgt =
+      std::clamp(std::pow(10.0f, -3.0f * kHalfLoopSeconds / decay), 0.0f, 0.992f);
+  // Dattorro recommends tank_diff2 coupled to decay gain for smooth tail build.
+  const float tank_diff2_tgt = std::clamp(decay_g_tgt + 0.15f, 0.25f, 0.50f);
+  const float in_scale_tgt = std::sqrt(std::max(1.0f - decay_g_tgt * decay_g_tgt, 0.015f)) * 0.78f;
+
+  st.lfo.SetFreq(kPlateModHz, sr);
+  const float mod_samps = kPlateModMs * ms_to_samps;
+
+  // Precompute static delay times in samples.
+  const float in_ap_s[4] = {
+      std::max(kInDiffMs[0] * ms_to_samps, 4.0f),
+      std::max(kInDiffMs[1] * ms_to_samps, 4.0f),
+      std::max(kInDiffMs[2] * ms_to_samps, 4.0f),
+      std::max(kInDiffMs[3] * ms_to_samps, 4.0f),
+  };
+  const float ap1_s[2] = {std::max(kTankAp1Ms[0] * ms_to_samps, 6.0f),
+                          std::max(kTankAp1Ms[1] * ms_to_samps, 6.0f)};
+  const float del1_s[2] = {std::max(kTankDel1Ms[0] * ms_to_samps, 8.0f),
+                           std::max(kTankDel1Ms[1] * ms_to_samps, 8.0f)};
+  const float ap2_s[2] = {std::max(kTankAp2Ms[0] * ms_to_samps, 6.0f),
+                          std::max(kTankAp2Ms[1] * ms_to_samps, 6.0f)};
+  const float del2_s[2] = {std::max(kTankDel2Ms[0] * ms_to_samps, 8.0f),
+                           std::max(kTankDel2Ms[1] * ms_to_samps, 8.0f)};
+
+  // Dattorro multi-tap stereo readout positions (converted to samples).
+  const float tap_l_del1_r1 = 8.94f * ms_to_samps;
+  const float tap_l_del1_r2 = 99.93f * ms_to_samps;
+  const float tap_l_ap2_r = 64.28f * ms_to_samps;
+  const float tap_l_del2_r = 67.07f * ms_to_samps;
+  const float tap_l_del1_l = 66.87f * ms_to_samps;
+  const float tap_l_ap2_l = 6.28f * ms_to_samps;
+  const float tap_l_del2_l = 35.82f * ms_to_samps;
+
+  const float tap_r_del1_l1 = 11.86f * ms_to_samps;
+  const float tap_r_del1_l2 = 121.87f * ms_to_samps;
+  const float tap_r_ap2_l = 41.26f * ms_to_samps;
+  const float tap_r_del2_l = 89.82f * ms_to_samps;
+  const float tap_r_del1_r = 70.93f * ms_to_samps;
+  const float tap_r_ap2_r = 11.26f * ms_to_samps;
+  const float tap_r_del2_r = 4.06f * ms_to_samps;
+
   for (int n = 0; n < num_frames; ++n) {
-    float wet_ch[2] = {0.0f, 0.0f};
+    const float in_l = input[0][n];
+    const float in_r = input[1][n];
+
+    const float dry_g = st.sm_dry.Step(dry_tgt, smooth_a);
+    const float wet_g = st.sm_wet.Step(wet_tgt, smooth_a);
+    const float width = st.sm_width.Step(width_tgt, smooth_a);
+    const float predelay_s = st.sm_predelay.Step(predelay_tgt, smooth_a);
+    const float hp_t = st.sm_hp_t.Step(hp_t_tgt, smooth_a);
+    const float in_lp_t = st.sm_in_lp_t.Step(in_lp_t_tgt, smooth_a);
+    const float damp_t = st.sm_damp_t.Step(damp_t_tgt, smooth_a);
+    const float decay_g = st.sm_decay_g.Step(decay_g_tgt, smooth_a);
+    const float in_scale = st.sm_in_scale.Step(in_scale_tgt, smooth_a);
+    const float in_d1 = st.sm_in_diff1.Step(in_diff1_tgt, smooth_a);
+    const float in_d2 = st.sm_in_diff2.Step(in_diff2_tgt, smooth_a);
+    const float tk_d1 = st.sm_tank_diff1.Step(tank_diff1_tgt, smooth_a);
+    const float tk_d2 = st.sm_tank_diff2.Step(tank_diff2_tgt, smooth_a);
+
+    float pre[2];
     for (int ch = 0; ch < 2; ++ch) {
-      float x = input[ch][n];
+      float x = (ch == 0) ? in_l : in_r;
       if (hp_t > 0.0f) {
-        st.hp[ch] = FlushDenormal(st.hp[ch] + hp_t * (x - st.hp[ch]));
+        st.hp[ch] = internal::FlushDenormal(st.hp[ch] + hp_t * (x - st.hp[ch]));
         x -= st.hp[ch];
       }
-      st.predelay_line[ch].Write(x);
-      const float delayed = predelay_samps > 1.0f ? st.predelay_line[ch].ReadSamples(predelay_samps) : x;
-
-      float late = 0.0f;
-      // The right channel's combs run 2% long so a mono source still blooms
-      // into stereo (without it both channels are bit-identical and `width`
-      // has nothing to act on).
-      const float stretch = ch == 0 ? 1.0f : 1.02f;
-      for (int i = 0; i < kCombs; ++i) {
-        st.smooth_fb[i] += smooth_a * (fb_target[i] - st.smooth_fb[i]);
-        Comb& c = st.combs[ch][i];
-        const float tap = c.line.ReadSamples(std::max(comb_base[i] * stretch, 4.0f));
-        st.smooth_damp += smooth_a * (damp_t - st.smooth_damp);
-        c.damp = FlushDenormal(c.damp + st.smooth_damp * (tap - c.damp));
-        c.line.Write(delayed + st.smooth_fb[i] * c.damp);
-        late += c.damp;
-      }
-      late *= 0.25f;
-      for (int a = 0; a < kAllpasses; ++a) {
-        Allpass& ap = st.allpasses[ch][a];
-        const float d = kAllpassMs[a] * sr / 1000.0f;
-        const float tap = ap.line.ReadSamples(std::max(d, 4.0f));
-        const float y = -voice_diff * late + tap;
-        ap.line.Write(late + voice_diff * y);
-        late = y;
-      }
-      wet_ch[ch] = late;
+      pre[ch] = internal::ReadPredelay(st.predelay_line[ch], x, predelay_s);
     }
-    const float mid = 0.5f * (wet_ch[0] + wet_ch[1]);
-    const float side = 0.5f * (wet_ch[0] - wet_ch[1]) * width;
-    output[0][n] = dry_g * input[0][n] + wet_g * (mid + side);
-    output[1][n] = dry_g * input[1][n] + wet_g * (mid - side);
+
+    // Mono plate excitation through input bandwidth LPF + 4 input diffusers.
+    float exc = 0.5f * (pre[0] + pre[1]);
+    if (in_lp_t < 0.9999f) {
+      st.in_lp = internal::FlushDenormal(st.in_lp + in_lp_t * (exc - st.in_lp));
+      exc = st.in_lp;
+    }
+    exc = st.in_diff[0].Process(exc, in_ap_s[0], in_d1);
+    exc = st.in_diff[1].Process(exc, in_ap_s[1], in_d1);
+    exc = st.in_diff[2].Process(exc, in_ap_s[2], in_d2);
+    exc = st.in_diff[3].Process(exc, in_ap_s[3], in_d2);
+    exc *= in_scale;
+
+    // Cross-coupled figure-8 tank (read opposite tails before advancing).
+    st.lfo.Step();
+    const float prev_tail[2] = {st.tank[0].tail, st.tank[1].tail};
+    const float mod[2] = {st.lfo.s * mod_samps, st.lfo.c * mod_samps};
+
+    for (int h = 0; h < 2; ++h) {
+      TankHalf& th = st.tank[h];
+      const float x = exc + decay_g * prev_tail[1 - h];
+      const float y_ap1 = th.ap1.Process(x, std::max(ap1_s[h] + mod[h], 4.0f), -tk_d1);
+      th.del1.Write(y_ap1);
+      const float y_del1 = th.del1.ReadSamples(del1_s[h]);
+      th.damp = internal::FlushDenormal(th.damp + damp_t * (y_del1 - th.damp));
+      const float y_ap2 = th.ap2.Process(th.damp * decay_g, ap2_s[h], tk_d2);
+      th.del2.Write(y_ap2);
+      th.tail = th.del2.ReadSamples(del2_s[h]);
+    }
+
+    // 7-tap decorrelated stereo readout from both tank halves.
+    const TankHalf& tl = st.tank[0];
+    const TankHalf& tr = st.tank[1];
+    float wet_l = tr.del1.ReadSamples(tap_l_del1_r1) + tr.del1.ReadSamples(tap_l_del1_r2) -
+                  tr.ap2.line.ReadSamples(tap_l_ap2_r) + tr.del2.ReadSamples(tap_l_del2_r) -
+                  tl.del1.ReadSamples(tap_l_del1_l) - tl.ap2.line.ReadSamples(tap_l_ap2_l) -
+                  tl.del2.ReadSamples(tap_l_del2_l);
+    float wet_r = tl.del1.ReadSamples(tap_r_del1_l1) + tl.del1.ReadSamples(tap_r_del1_l2) -
+                  tl.ap2.line.ReadSamples(tap_r_ap2_l) + tl.del2.ReadSamples(tap_r_del2_l) -
+                  tr.del1.ReadSamples(tap_r_del1_r) - tr.ap2.line.ReadSamples(tap_r_ap2_r) -
+                  tr.del2.ReadSamples(tap_r_del2_r);
+    wet_l *= 0.30f;
+    wet_r *= 0.30f;
+
+    const float mid = 0.5f * (wet_l + wet_r);
+    const float side = 0.5f * (wet_l - wet_r) * width;
+    output[0][n] = dry_g * in_l + wet_g * (mid + side);
+    output[1][n] = dry_g * in_r + wet_g * (mid - side);
   }
 }
 

@@ -1,24 +1,26 @@
 #include "openaxe/dsp/dragonfly_early_reflections.h"
 
-// Permissive-licensed clean-room early-reflections reverb (issue #372).
+// Studio-grade shared-buffer stereo Early Reflections (issue #618).
 //
-// Same replacement story as dragonfly_hall_reverb.cpp: no Dragonfly/DPF/
-// freeverb3 code remains, the 7-parameter surface is unchanged. ER has no
-// tail by design - a deterministic tapped-delay cluster (~100 lines, no
-// dependency, exactly what the issue prescribes): 12 taps per channel whose
-// times scale with `size` and whose pattern selects with `program` (0-7:
-// small room through large hall), filtered by `low_cut`/`high_cut`, spread
-// by `width`. `early_level` is the wet level. Fully RT-safe; Reset()
-// pre-allocates the longest reachable tap.
+// Preserves the exact 7-parameter surface so the engine, bridges, presets,
+// and plugin automation map see zero API change.
+//
+// Improvements over the previous 24-buffer implementation:
+//   - Single shared VariableDelay buffer per channel (12x memory reduction:
+//     ~128 KB instead of ~1.5 MB, keeping the buffer hot in L1/L2 cache).
+//   - 12 decorrelated L/R taps per channel across 8 distinct room geometries
+//     (`program` 0..7) for genuine stereo image even from a mono source.
+//   - Gentle 2-stage short allpass diffusion so reflections sound like real
+//     acoustic room boundaries rather than dry comb slapbacks.
+//   - Full per-frame parameter smoothing on dry/wet/size/width/low_cut/high_cut
+//     so knob moves are completely zipper-free.
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <memory>
-#include <vector>
 
-#include "openaxe/dsp/dragonfly_early_reflections.h"
-
+#include "internal/reverb_dsp.h"
 #include "internal/variable_delay.h"
 
 namespace openaxe {
@@ -40,18 +42,26 @@ const DragonflyEarlyReflections::ParamInfo kParamInfo[kParamCount] = {
 };
 
 constexpr int kTaps = 12;
+constexpr int kDiffStages = 2;
 
-// Base tap times (ms) for program 0; other programs stretch/rotate these.
-constexpr float kTapMs[kTaps] = {3.1f, 5.8f,  9.4f,  13.7f, 18.9f, 24.6f,
-                                 31.2f, 38.4f, 46.1f, 54.3f, 63.0f, 72.2f};
-// Tap gains alternate in sign for a diffuse (non-comby) cluster.
-constexpr float kTapGain[kTaps] = {0.55f, -0.48f, 0.42f, -0.38f, 0.34f, -0.30f,
+// Decorrelated L/R tap times (ms) at nominal size = 30 m.
+constexpr float kTapMs[2][kTaps] = {
+    {2.9f, 5.7f, 9.1f, 13.4f, 18.6f, 24.3f, 30.8f, 37.9f, 45.7f, 54.1f, 62.9f, 72.4f},
+    {3.8f, 6.9f, 10.8f, 15.2f, 20.9f, 26.8f, 33.7f, 41.2f, 49.1f, 57.6f, 66.8f, 76.3f},
+};
+constexpr float kTapGain[kTaps] = {0.55f, -0.48f, 0.43f, -0.38f, 0.34f, -0.30f,
                                    0.27f, -0.24f, 0.21f, -0.19f, 0.17f, -0.15f};
 
-constexpr float kMaxTapMs = 260.0f;
-constexpr float kDenormalFloor = 1e-20f;
+// Gentle short boundary diffusers (decorrelated L/R, ms).
+constexpr float kDiffMs[2][kDiffStages] = {
+    {1.31f, 2.83f},
+    {1.57f, 3.17f},
+};
+constexpr float kDiffGain = 0.35f;
 
-inline float FlushDenormal(float v) { return std::fabs(v) < kDenormalFloor ? 0.0f : v; }
+constexpr float kMaxTapMs = 260.0f;
+constexpr float kMaxDiffMs = 10.0f;
+constexpr float kSmoothTauS = 0.020f;
 
 }  // namespace
 
@@ -60,21 +70,35 @@ struct DragonflyEarlyReflections::Impl {
   float size = 30.0f, width = 100.0f, low_cut = 0.0f, high_cut = 12000.0f;
 
   float sr = 48000.0f;
-  std::array<std::array<internal::VariableDelay, kTaps>, 2> taps;
+  // One shared delay buffer per channel (instead of 12 per channel).
+  std::array<internal::VariableDelay, 2> line;
+  std::array<std::array<internal::AllpassStage, kDiffStages>, 2> diff;
   float lp[2] = {0.0f, 0.0f};
   float hp[2] = {0.0f, 0.0f};
 
+  internal::SmoothValue sm_dry, sm_wet, sm_scale, sm_width, sm_lp_t, sm_hp_t;
+
   void Resize(float sample_rate) {
-    sr = sample_rate;
-    for (auto& ch : taps)
-      for (auto& t : ch) t.Prepare(sample_rate, kMaxTapMs);
+    sr = sample_rate > 0.0f ? sample_rate : 48000.0f;
+    for (int ch = 0; ch < 2; ++ch) {
+      line[ch].Prepare(sr, kMaxTapMs);
+      for (int a = 0; a < kDiffStages; ++a) diff[ch][a].Prepare(sr, kMaxDiffMs);
+    }
     Silence();
   }
 
   void Silence() {
-    for (auto& ch : taps)
-      for (auto& t : ch) t.Reset();
-    lp[0] = lp[1] = hp[0] = hp[1] = 0.0f;
+    for (int ch = 0; ch < 2; ++ch) {
+      line[ch].Reset();
+      for (int a = 0; a < kDiffStages; ++a) diff[ch][a].Reset();
+      lp[ch] = hp[ch] = 0.0f;
+    }
+    sm_dry.Reset();
+    sm_wet.Reset();
+    sm_scale.Reset();
+    sm_width.Reset();
+    sm_lp_t.Reset();
+    sm_hp_t.Reset();
   }
 };
 
@@ -95,50 +119,67 @@ void DragonflyEarlyReflections::Process(const float* const* input, float* const*
   if (num_frames <= 0) return;
   Impl& st = *impl_;
   const float sr = st.sr;
+  const float ms_to_samps = sr / 1000.0f;
+  const float smooth_a = internal::SmoothCoeff(kSmoothTauS, sr);
 
-  const float dry_g = std::clamp(st.dry, 0.0f, 100.0f) / 100.0f;
-  const float wet_g = std::clamp(st.wet, 0.0f, 100.0f) / 100.0f;
+  const float dry_tgt = std::clamp(st.dry, 0.0f, 100.0f) / 100.0f;
+  const float wet_tgt = std::clamp(st.wet, 0.0f, 100.0f) / 100.0f;
   const int program = static_cast<int>(std::clamp(st.program, 0.0f, 7.0f) + 0.5f);
-  // Programs run small->large: 0.6x to 1.6x tap spread on top of size scaling.
-  const float program_scale = 0.6f + 0.143f * program;
-  const float tap_scale = std::clamp(st.size, 10.0f, 60.0f) / 30.0f * program_scale;
-  const float width = std::clamp(st.width, 50.0f, 150.0f) / 100.0f;
-  const float lp_t =
-      1.0f - std::exp(-6.28318530718f * std::clamp(st.high_cut, 1000.0f, 16000.0f) / sr);
-  const float hp_t = st.low_cut > 1.0f
-                         ? 1.0f - std::exp(-6.28318530718f * std::clamp(st.low_cut, 0.0f, 200.0f) / sr)
-                         : 0.0f;
+  const float program_scale = 0.6f + 0.143f * static_cast<float>(program);
+  const float scale_tgt = std::clamp(st.size, 10.0f, 60.0f) / 30.0f * program_scale;
+  const float width_tgt = std::clamp(st.width, 50.0f, 150.0f) / 100.0f;
+  const float hc = std::clamp(st.high_cut, 1000.0f, 16000.0f);
+  const float lp_t_tgt = hc < 15950.0f ? internal::OnePoleCoeff(hc, sr) : 1.0f;
+  const float hp_t_tgt = st.low_cut > 1.0f
+                             ? internal::OnePoleCoeff(std::clamp(st.low_cut, 0.0f, 200.0f), sr)
+                             : 0.0f;
+
+  const float max_tap_samps = (kMaxTapMs - 2.0f) * ms_to_samps;
 
   for (int n = 0; n < num_frames; ++n) {
+    const float in_l = input[0][n];
+    const float in_r = input[1][n];
+
+    const float dry_g = st.sm_dry.Step(dry_tgt, smooth_a);
+    const float wet_g = st.sm_wet.Step(wet_tgt, smooth_a);
+    const float tap_scale = st.sm_scale.Step(scale_tgt, smooth_a);
+    const float width = st.sm_width.Step(width_tgt, smooth_a);
+    const float lp_t = st.sm_lp_t.Step(lp_t_tgt, smooth_a);
+    const float hp_t = st.sm_hp_t.Step(hp_t_tgt, smooth_a);
+
     float wet_ch[2] = {0.0f, 0.0f};
     for (int ch = 0; ch < 2; ++ch) {
-      const float in = input[ch][n];
+      const float in = (ch == 0) ? in_l : in_r;
+      st.line[ch].Write(in);
       float cluster = 0.0f;
-      // The right channel's taps run 3% long so a mono source still blooms
-      // into stereo (without it both channels are bit-identical).
-      const float ch_scale = tap_scale * (ch == 0 ? 1.0f : 1.03f);
       for (int t = 0; t < kTaps; ++t) {
-        // Rotate the tap pattern per program so each program is a genuinely
-        // different room shape, not just a louder/quieter one.
         const int tap_idx = (t + program * 3) % kTaps;
-        st.taps[ch][t].Write(in);
-        cluster += st.taps[ch][t].ReadSamples(
-                       std::max(kTapMs[tap_idx] * ch_scale * sr / 1000.0f, 2.0f)) *
-                   kTapGain[tap_idx];
+        const float delay_samps =
+            std::clamp(kTapMs[ch][tap_idx] * tap_scale * ms_to_samps, 2.0f, max_tap_samps);
+        cluster += st.line[ch].ReadSamples(delay_samps) * kTapGain[tap_idx];
       }
-      cluster *= 0.5f;
-      st.lp[ch] = FlushDenormal(st.lp[ch] + lp_t * (cluster - st.lp[ch]));
-      float y = st.lp[ch];
+      cluster *= 0.45f;
+
+      for (int a = 0; a < kDiffStages; ++a) {
+        cluster = st.diff[ch][a].Process(cluster, std::max(kDiffMs[ch][a] * ms_to_samps, 4.0f),
+                                         kDiffGain);
+      }
+
+      if (lp_t < 0.9999f) {
+        st.lp[ch] = internal::FlushDenormal(st.lp[ch] + lp_t * (cluster - st.lp[ch]));
+        cluster = st.lp[ch];
+      }
       if (hp_t > 0.0f) {
-        st.hp[ch] = FlushDenormal(st.hp[ch] + hp_t * (y - st.hp[ch]));
-        y -= st.hp[ch];
+        st.hp[ch] = internal::FlushDenormal(st.hp[ch] + hp_t * (cluster - st.hp[ch]));
+        cluster -= st.hp[ch];
       }
-      wet_ch[ch] = y;
+      wet_ch[ch] = cluster;
     }
+
     const float mid = 0.5f * (wet_ch[0] + wet_ch[1]);
     const float side = 0.5f * (wet_ch[0] - wet_ch[1]) * width;
-    output[0][n] = dry_g * input[0][n] + wet_g * (mid + side);
-    output[1][n] = dry_g * input[1][n] + wet_g * (mid - side);
+    output[0][n] = dry_g * in_l + wet_g * (mid + side);
+    output[1][n] = dry_g * in_r + wet_g * (mid - side);
   }
 }
 
