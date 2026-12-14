@@ -209,7 +209,7 @@ test('RIG view uses vertical pedalboard, 1-row SceneBar, and docked inspector sh
   await activeSlot.tap()
   const slotSheet = page.getByRole('dialog', { name: /Slot 1 —/ })
   await expect(slotSheet).toBeVisible()
-  await expect(slotSheet.getByRole('button', { name: 'Pick preset…' })).toBeVisible()
+  await expect(slotSheet.getByRole('button', { name: 'Pick preset' })).toBeVisible()
   await slotSheet.getByRole('button', { name: 'Close' }).click()
   await expect(slotSheet).not.toBeVisible()
 
@@ -293,7 +293,7 @@ test('Phase 4 mobile modals and browsers fit cleanly on small phone (375x812)', 
   await page.getByRole('button', { name: 'PRESETS', exact: true }).click()
   const presetsDialog = page.getByRole('dialog', { name: 'PRESETS' })
   await expect(presetsDialog).toBeVisible()
-  await expect(presetsDialog.getByPlaceholder('Filter presets…')).toBeVisible()
+  await expect(presetsDialog.getByPlaceholder('Filter presets')).toBeVisible()
   await assertZeroOverflow()
   await presetsDialog.getByRole('button', { name: 'Close' }).click()
   await expect(presetsDialog).not.toBeVisible()
