@@ -213,6 +213,58 @@ void TestResetReappliesParams() {
   OPENAXE_EXPECT(chorus.GetParam(2) == 15.0f);
 }
 
+// Issue #622: at the default slow rate (0.2 Hz) with stereo on, L and R must
+// produce immediate stereo width within the first 85 ms (previously took ~10 min).
+void TestImmediateStereoAtDefaultSlowRate() {
+  constexpr int kLong = 4096;
+  std::vector<float> in(static_cast<size_t>(kLong), 0.0f);
+  for (int i = 0; i < kLong; ++i) {
+    in[static_cast<size_t>(i)] =
+        0.5f * static_cast<float>(std::sin(6.283185307 * 440.0 * i / kSr));
+  }
+  Chorus chorus;
+  chorus.Reset(kSr);
+  chorus.SetParam(0 /* rate */, 0.2f);
+  chorus.SetParam(1 /* depth */, 2.0f);
+  chorus.SetParam(2 /* delay */, 10.0f);
+  chorus.SetParam(3 /* feedback */, 0.15f);
+  chorus.SetParam(4 /* stereo */, 1.0f);
+
+  std::vector<float> out_l, out_r;
+  RunChorus(chorus, in, in, out_l, out_r);
+  float max_diff = 0.0f;
+  for (int i = 1024; i < kLong; ++i) {
+    max_diff = std::max(max_diff, std::fabs(out_l[static_cast<size_t>(i)] -
+                                            out_r[static_cast<size_t>(i)]));
+  }
+  OPENAXE_EXPECT(max_diff > 0.1f);
+}
+
+// Issue #622: 96 kHz at max delay (30 ms) + max depth (10 ms) must work cleanly
+// without overflowing a 2400-sample buffer cap.
+void TestHighSampleRate96kHzMaxDelay() {
+  Chorus chorus;
+  chorus.Reset(96000.0);
+  chorus.SetParam(0, 0.5f);
+  chorus.SetParam(1, 10.0f);
+  chorus.SetParam(2, 30.0f);
+  chorus.SetParam(3, 0.0f);
+  chorus.SetParam(4, 0.0f);
+
+  constexpr int kN = 4096;
+  std::vector<float> in(static_cast<size_t>(kN), 0.0f);
+  in[0] = 1.0f;
+  std::vector<float> out_l, out_r;
+  RunChorus(chorus, in, in, out_l, out_r);
+  // Impulse at 30 ms * 96 kHz = 2880 samples (must not wrap earlier than 2000).
+  for (int i = 0; i < 1800; ++i) {
+    OPENAXE_EXPECT(out_l[static_cast<size_t>(i)] == 0.0f);
+  }
+  float peak = 0.0f;
+  for (int i = 1800; i < kN; ++i) peak = std::max(peak, std::fabs(out_l[static_cast<size_t>(i)]));
+  OPENAXE_EXPECT(std::isfinite(peak) && peak > 0.5f);
+}
+
 }  // namespace
 
 int main() {
@@ -222,6 +274,8 @@ int main() {
   TestStereoToggle();
   TestSmokeFullRange();
   TestResetReappliesParams();
+  TestImmediateStereoAtDefaultSlowRate();
+  TestHighSampleRate96kHzMaxDelay();
 
   return openaxe::test::g_failures == 0 ? 0 : 1;
 }

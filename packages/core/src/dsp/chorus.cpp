@@ -1,8 +1,22 @@
 #include "openaxe/dsp/chorus.h"
 
-#include <algorithm>
+// Studio-grade native stereo Chorus (issue #622):
+//   - Replaces the dual-daisysp::Chorus wrapper (which ran 2 identical engines
+//     per channel, used 2-point linear interpolation, capped buffers at 2400
+//     samples / 25 ms @ 96 kHz, and took ~10 minutes to drift from mono to
+//     stereo at default 0.2 Hz rate).
+//   - Uses internal::VariableDelay (Lagrange3 cubic interpolation, power-of-two
+//     masked wrap, sized for 45 ms at any sample rate including 96/192 kHz).
+//   - Immediate quadrature stereo (90-degree L/R LFO offset + subtle rate
+//     drift) when `stereo` is on; bit-identical mono when `stereo` is off.
+//   - Softly rounded triangle LFO (smooth pitch turnarounds, zero trig in the
+//     sample loop) + warm BBD lowpass & soft-clipped feedback loop.
 
-#include "daisysp/Source/Effects/chorus.h"
+#include <algorithm>
+#include <array>
+#include <cmath>
+
+#include "internal/variable_delay.h"
 
 namespace openaxe::dsp {
 
@@ -15,207 +29,159 @@ constexpr int kFeedbackParam = 3;
 constexpr int kStereoParam = 4;
 constexpr int kParamCount = 5;
 
-// Generated from packages/core/param_schema.json (issue #51) - run
-// scripts/gen-param-schema.mjs after editing the schema.
 const Chorus::ParamInfo kParamInfo[kParamCount] = {
 #include "generated/chorus_params.inc"
 };
 
-// DaisySP's LFO depth is normalized 0..0.93 relative to the delay time, not
-// milliseconds. The wrapper re-derives it as depth_ms / delay_ms every time
-// either knob moves, so the effective modulation excursion stays in the
-// schema's unit (ms) and the tap never reads a negative delay. The natural
-// consequence - depth saturates at 93% of the delay - is a physical limit
-// shared by every delay-line chorus, not a wart: modulation cannot swing
-// further than the line's own read head.
+// Covers max delay (30 ms) + max depth (10 ms) + slack at any sample rate.
+constexpr float kMaxDelayMs = 45.0f;
+constexpr float kMinTapMs = 0.5f;
 constexpr float kMaxDepthFraction = 0.93f;
+constexpr float kRightRateSpread = 1.015f;
+constexpr float kFeedbackLpHz = 5500.0f;
+constexpr float kTwoPi = 6.28318530718f;
 
-// Stereo width. Each input channel runs through its own daisysp::Chorus (two
-// cross-panned engines). When `stereo` is on, the right channel's chorus is
-// swept at a slightly higher LFO rate, so the two channels' modulation
-// phases drift apart over time - the classic wide-chorus mechanism (this is
-// what DaisySP's per-channel SetLfoFreq overloads exist for). The two lines
-// diverge and reconverge on a slow orbit instead of the previous wrapper's
-// fixed 90-degree offset. `stereo` off runs both channels at the same rate,
-// collapsing to a mono chorus that stays put in the image.
-constexpr float kLfoSpread = 1.004f;  // 0.4% rate offset on the right channel
+inline float FlushDenormal(float v) { return std::fabs(v) < 1e-20f ? 0.0f : v; }
 
-// DaisySP's ChorusEngine returns an equal wet/dry mix - (in + tap) * 0.5 -
-// which Chorus then weights by its pan and halves again (gain_frac_ = 0.5).
-// For any pan pair summing to 1.0 (the 0.25/0.75 and 0.5/0.5 pairs this
-// wrapper uses), the dry signal lands at exactly in * 0.25 on the output the
-// wrapper reads. The wrapper strips it and scales the remainder back up by
-// 1/0.25 = 4 so the 100%-wet output is a full-level tap; the engine's own
-// `mix` knob then owns the entire dry/wet blend (issue #263). If the pans
-// were ever changed to a pair that does not sum to 1.0, re-derive both
-// constants below.
-constexpr float kDryFraction = 0.25f;
-constexpr float kInverseDryFraction = 1.0f / kDryFraction;
+// Smoothly rounded triangle wave in [-1, 1] for phase in [0, 1).
+// Constant pitch shift across most of the sweep like a classic BBD triangle
+// LFO, with gentle cubic softening at the turnarounds. Zero trig calls.
+inline float SmoothTriangle(float phase) {
+  float t = phase * 4.0f;
+  float tri;
+  if (t < 1.0f) {
+    tri = t;
+  } else if (t < 3.0f) {
+    tri = 2.0f - t;
+  } else {
+    tri = t - 4.0f;
+  }
+  // Subtle cubic rounding: 1.15*x - 0.15*x^3 stays in [-1, 1] and rounds peaks.
+  return tri * (1.15f - 0.15f * tri * tri);
+}
+
+struct Channel {
+  internal::VariableDelay line;
+  float phase = 0.0f;
+  float fb_lp = 0.0f;
+
+  void Prepare(float sr) {
+    line.Prepare(sr, kMaxDelayMs);
+    phase = 0.0f;
+    fb_lp = 0.0f;
+  }
+};
 
 }  // namespace
 
 struct Chorus::Impl {
-  daisysp::Chorus left;   // processes input channel 0
-  daisysp::Chorus right;  // processes input channel 1
+  std::array<Channel, 2> channels;
   float rate = 0.2f;
   float depth = 0.8f;
   float delay = 5.5f;
   float feedback = 0.15f;
-  // Default on, so existing presets - which have no `stereo` value stored and
-  // fall back to this - keep the sound they were saved with.
   float stereo = 1.0f;
   float sample_rate = 48000.0f;
-  // depth_ms / delay_ms, re-derived whenever either knob moves. DaisySP
-  // stores it normalized, so the mirror must too (see ApplyDelayAndDepth).
-  float depth_fraction = 0.0f;
 
-  // (Re)seed both channels from the mirror. Called from the constructor and
-  // Reset(); the engine calls Reset() between blocks, never from the audio
-  // thread, so the Init() allocation-free clears here are safe.
-  void ApplyAll() {
-    left.Init(sample_rate);
-    right.Init(sample_rate);
-    ApplyDelayAndDepth();
-    ApplyFeedback();
-    ApplyRateAndStereo();
-  }
-
-  // Delay and depth are coupled in DaisySP (lfo_amp_ = depth_fraction *
-  // delay_), so both are applied together, delay first: SetDelayMs clamps a
-  // stale lfo_amp_ down to the new delay, and SetLfoDepth then recomputes it
-  // from the current depth_fraction on top of the new delay.
-  void ApplyDelayAndDepth() {
-    left.SetDelayMs(delay);
-    right.SetDelayMs(delay);
-    // Guard the division: the engine's smoothing keeps delay >= the schema's
-    // 5ms min, but a direct ABI caller could pass 0, and 0/0 would be a NaN
-    // that then poisons lfo_amp_ (DaisySP clamps its own delay to >= 0.1ms).
-    const float delay_ms = std::max(delay, 0.1f);
-    const float fraction = std::clamp(depth / delay_ms, 0.0f, kMaxDepthFraction);
-    depth_fraction = fraction;
-    left.SetLfoDepth(fraction);
-    right.SetLfoDepth(fraction);
-  }
-
-  void ApplyFeedback() {
-    left.SetFeedback(feedback);
-    right.SetFeedback(feedback);
-  }
-
-  // `stereo` sets the LFO-rate offset between the two channels plus the
-  // panning; both instances are kept symmetric (mirror-image pans) so the
-  // whole effect is centred.
-  void ApplyRateAndStereo() {
-    if (stereo >= 0.5f) {
-      left.SetLfoFreq(rate);
-      right.SetLfoFreq(rate * kLfoSpread);
-      left.SetPan(0.25f, 0.75f);
-      right.SetPan(0.75f, 0.25f);
-    } else {
-      left.SetLfoFreq(rate);
-      right.SetLfoFreq(rate);
-      left.SetPan(0.5f, 0.5f);
-      right.SetPan(0.5f, 0.5f);
-    }
+  void Prepare(float sr) {
+    sample_rate = sr > 0.0f ? sr : 48000.0f;
+    for (auto& ch : channels) ch.Prepare(sample_rate);
+    channels[0].phase = 0.0f;
+    channels[1].phase = (stereo >= 0.5f) ? 0.25f : 0.0f;
   }
 };
 
-// DaisySP's Chorus inits its engines (and their 2400-sample delay lines) from
-// the constructor, so Process() never allocates or initializes on the audio
-// thread.
-Chorus::Chorus() : impl_(std::make_unique<Impl>()) { impl_->ApplyAll(); }
+Chorus::Chorus() : impl_(std::make_unique<Impl>()) { impl_->Prepare(48000.0f); }
 
 Chorus::~Chorus() = default;
 
-// Re-initialize both channels for a new sample rate, then re-seed every param
-// (DaisySP's Init() resets its own defaults, so the mirror must be reapplied).
-// Not real-time safe (it clears the delay lines); call it between blocks.
-void Chorus::Reset(double sample_rate) {
-  impl_->sample_rate = static_cast<float>(sample_rate);
-  impl_->ApplyAll();
-}
+void Chorus::Reset(double sample_rate) { impl_->Prepare(static_cast<float>(sample_rate)); }
 
-// Classic chorus: each input channel runs through its own daisysp::Chorus - a
-// triangle-LFO-modulated delay line with feedback and two cross-panned
-// engines. Output is wet-only - the dry/wet mix is the caller's business (the
-// engine's block staging), so a chorus at 100% mix here is a pure voice.
-//
-// Level: DaisySP's ChorusEngine returns (in + tap) * 0.5 and Chorus halves
-// that again via gain_frac_ = 0.5; the dry portion contributed to the read
-// output is exactly in * kDryFraction for the pan pairs used. The wrapper
-// subtracts the dry and scales the remainder by kInverseDryFraction to
-// recover a unity-level wet tap, so the engine's mix knob remains the only
-// dry/wet control.
 void Chorus::Process(const float* const* input, float* const* output, int num_frames) {
-  daisysp::Chorus& left = impl_->left;
-  daisysp::Chorus& right = impl_->right;
+  if (num_frames <= 0) return;
+  Impl& st = *impl_;
+  const float sr = st.sample_rate;
+  const float rate = std::clamp(st.rate, 0.1f, 10.0f);
+  const float base_delay = std::clamp(st.delay, 0.5f, 30.0f);
+  const float max_depth = base_delay * kMaxDepthFraction;
+  const float depth = std::clamp(st.depth, 0.0f, max_depth);
+  const float fb = std::clamp(st.feedback, 0.0f, 0.5f);
+  const bool is_stereo = st.stereo >= 0.5f;
+
+  const float lp_coeff = 1.0f - std::exp(-kTwoPi * kFeedbackLpHz / sr);
+  const float inc_l = rate / sr;
+  const float inc_r = is_stereo ? (rate * kRightRateSpread / sr) : inc_l;
+
+  // Keep right phase locked to left when mono mode is selected.
+  if (!is_stereo) {
+    st.channels[1].phase = st.channels[0].phase;
+  }
+
   for (int i = 0; i < num_frames; ++i) {
     const float in_l = input[0][i];
     const float in_r = input[1][i];
-    // Process() returns the left-panned output (GetLeft()); the pan mirror on
-    // each instance means the read side is the same fraction of the dry in.
-    output[0][i] = (left.Process(in_l) - in_l * kDryFraction) * kInverseDryFraction;
-    output[1][i] = (right.Process(in_r) - in_r * kDryFraction) * kInverseDryFraction;
+
+    for (int ch = 0; ch < 2; ++ch) {
+      Channel& c = st.channels[static_cast<size_t>(ch)];
+      const float in = (ch == 0) ? in_l : in_r;
+      const float lfo = SmoothTriangle(c.phase);
+      const float delay_ms = std::clamp(base_delay + lfo * depth, kMinTapMs, kMaxDelayMs - 1.0f);
+
+      const float wet = c.line.Read(delay_ms, sr);
+
+      // Warm BBD lowpass + soft-clipped feedback loop keeps regeneration smooth.
+      float fb_sig = 0.0f;
+      if (fb > 1e-5f) {
+        c.fb_lp = FlushDenormal(c.fb_lp + lp_coeff * (wet - c.fb_lp));
+        fb_sig = std::tanh(c.fb_lp * 1.2f) / 1.2f * fb;
+      } else {
+        c.fb_lp = 0.0f;
+      }
+
+      c.line.Write(FlushDenormal(in + fb_sig));
+      output[ch][i] = wet;
+
+      c.phase += (ch == 0) ? inc_l : inc_r;
+      if (c.phase >= 1.0f) c.phase -= 1.0f;
+    }
   }
 }
 
-// Param surface: rate (Hz), depth (ms of excursion), base delay (ms),
-// feedback (0..1). Indices are the kParamInfo order, which is generated from
-// packages/core/param_schema.json - never hand-reorder them.
 int Chorus::ParamCount() { return kParamCount; }
 
-// Name/symbol/range/unit for one param index. The caller is responsible for
-// staying within [0, ParamCount()); the engine's SetParam/ParamInfo already
-// bound-check before reaching here.
 const Chorus::ParamInfo& Chorus::GetParamInfo(int index) {
   return kParamInfo[static_cast<size_t>(index)];
 }
 
-// Current value of one param, 0 for an unknown index.
 float Chorus::GetParam(int index) const {
   switch (index) {
-    case kRateParam:
-      return impl_->rate;
-    case kDepthParam:
-      return impl_->depth;
-    case kDelayParam:
-      return impl_->delay;
-    case kFeedbackParam:
-      return impl_->feedback;
-    case kStereoParam:
-      return impl_->stereo;
-    default:
-      return 0.0f;
+    case kRateParam: return impl_->rate;
+    case kDepthParam: return impl_->depth;
+    case kDelayParam: return impl_->delay;
+    case kFeedbackParam: return impl_->feedback;
+    case kStereoParam: return impl_->stereo;
+    default: return 0.0f;
   }
 }
 
-// Store one param. All real-time safe: every setter only writes scalars or
-// recomputes the LFO amplitude from the new delay - no allocation, no buffer
-// resizing, so turning any knob mid-note cannot clear the delay lines.
 void Chorus::SetParam(int index, float value) {
   switch (index) {
-    case kRateParam:
-      impl_->rate = value;
-      impl_->ApplyRateAndStereo();
+    case kRateParam: impl_->rate = std::clamp(value, 0.1f, 10.0f); break;
+    case kDepthParam: impl_->depth = std::clamp(value, 0.2f, 10.0f); break;
+    case kDelayParam: impl_->delay = std::clamp(value, 5.0f, 30.0f); break;
+    case kFeedbackParam: impl_->feedback = std::clamp(value, 0.0f, 0.5f); break;
+    case kStereoParam: {
+      const float next = value >= 0.5f ? 1.0f : 0.0f;
+      if (next >= 0.5f && impl_->stereo < 0.5f) {
+        // Re-establish 90-degree quadrature offset immediately when enabling stereo.
+        float p = impl_->channels[0].phase + 0.25f;
+        if (p >= 1.0f) p -= 1.0f;
+        impl_->channels[1].phase = p;
+      }
+      impl_->stereo = next;
       break;
-    case kDepthParam:
-      impl_->depth = value;
-      impl_->ApplyDelayAndDepth();
-      break;
-    case kDelayParam:
-      impl_->delay = value;
-      impl_->ApplyDelayAndDepth();
-      break;
-    case kFeedbackParam:
-      impl_->feedback = value;
-      impl_->ApplyFeedback();
-      break;
-    case kStereoParam:
-      impl_->stereo = value >= 0.5f ? 1.0f : 0.0f;
-      impl_->ApplyRateAndStereo();
-      break;
-    default:
-      return;
+    }
+    default: return;
   }
 }
 
