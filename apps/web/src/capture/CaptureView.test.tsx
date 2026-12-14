@@ -56,15 +56,12 @@ describe('CaptureView', () => {
 
     expect(screen.getByText('NAM Capture & Model Trainer')).toBeInTheDocument()
     // Only step 1 is open, and later steps are locked until it's done.
-    expect(screen.getByRole('tab', { name: /1\. Audio Pair/ })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    )
-    expect(screen.getByRole('tab', { name: /3\. Train/ })).toBeDisabled()
+    expect(screen.getByRole('tab', { name: /CAPTURE/ })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tab', { name: /3\. TRAIN/ })).toBeDisabled()
     expect(screen.queryByRole('button', { name: 'Start Training' })).toBeNull()
 
     // 1. Load synthetic demo pair (+96 sample delay)
-    const demoBtn = screen.getByRole('button', { name: 'Load Demo Pair' })
+    const demoBtn = screen.getByRole('button', { name: 'LOAD DEMO' })
     fireEvent.click(demoBtn)
 
     await waitFor(() => {
@@ -74,14 +71,14 @@ describe('CaptureView', () => {
 
     // A valid analysis opens the Alignment step by itself.
     await waitFor(() =>
-      expect(screen.getByRole('tab', { name: /2\. Alignment/ })).toHaveAttribute(
+      expect(screen.getByRole('tab', { name: /2\. ALIGNMENT/ })).toHaveAttribute(
         'aria-selected',
         'true',
       ),
     )
 
     // 2. Run training
-    fireEvent.click(screen.getByRole('button', { name: /Train →/ }))
+    fireEvent.click(screen.getByRole('button', { name: /TRAIN →/ }))
     const trainBtn = screen.getByRole('button', { name: 'Start Training' })
     expect(trainBtn).not.toBeDisabled()
     fireEvent.click(trainBtn)
@@ -91,7 +88,7 @@ describe('CaptureView', () => {
     })
     // Finishing training opens Audition & Save by itself.
     await waitFor(() =>
-      expect(screen.getByRole('tab', { name: /4\. Audition & Save/ })).toHaveAttribute(
+      expect(screen.getByRole('tab', { name: /4\. SAVE/ })).toHaveAttribute(
         'aria-selected',
         'true',
       ),
@@ -228,14 +225,14 @@ describe('CaptureView', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Hardware Re-Amp' }))
     expect(screen.getByText(/Desktop miniaudio duplex/i)).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Safety Probe' }))
+    fireEvent.click(screen.getByRole('button', { name: 'SAFETY PROBE' }))
     await waitFor(() => {
       expect(screen.getByText(/Loop verified/i)).toBeInTheDocument()
     })
     // Quiet feedback check first, then a pass at the sweep's own send level.
     expect(probeGains).toEqual([0.063, 1])
 
-    fireEvent.click(screen.getByRole('button', { name: 'Record Hardware Sweep' }))
+    fireEvent.click(screen.getByRole('button', { name: 'RECORD SWEEP' }))
     await waitFor(() => {
       expect(screen.getByText('+64 smp (1.33 ms)')).toBeInTheDocument()
     })

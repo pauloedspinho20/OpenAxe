@@ -70,7 +70,7 @@ const GLYPHS: Record<BlockKind, ReactNode> = {
   ),
   outboard: (
     <>
-      <rect x="1" y="4" width="22" height="16" rx="2" stroke-width="2" />
+      <rect x="1" y="4" width="22" height="16" rx="2" strokeWidth="2" />
       <Dot cx="7" cy="9.5" />
       <Dot cx="12" cy="9.5" />
       <Dot cx="17" cy="9.5" />
@@ -171,7 +171,7 @@ const GLYPHS: Record<BlockKind, ReactNode> = {
   ),
   filter: (
     <>
-      <path d="M1 2h22l-7 13v7l-7-7v-6z" stroke-width="2" />
+      <path d="M1 2h22l-7 13v7l-7-7v-6z" strokeWidth="2" />
     </>
   ),
   'pitch-shifter': (
@@ -190,14 +190,14 @@ const GLYPHS: Record<BlockKind, ReactNode> = {
   ),
   rotary: (
     <>
-      <circle cx="12" cy="9" r="7.5" stroke-width="2" />
-      <path d="M12 16.5v6M8 23h8" stroke-width="2" />
+      <circle cx="12" cy="9" r="7.5" strokeWidth="2" />
+      <path d="M12 16.5v6M8 23h8" strokeWidth="2" />
     </>
   ),
   synth: (
     <>
       <rect x="0.7" y="0.7" width="22.5" height="22.5" rx="1" />
-      <path stroke-width="5" d="M8 0v13M16 0v13" />
+      <path strokeWidth="5" d="M8 0v13M16 0v13" />
       <path d="M8 0v23M16 0v23" />
     </>
   ),
