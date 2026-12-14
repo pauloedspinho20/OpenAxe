@@ -1,5 +1,20 @@
 #include "openaxe/dsp/delay.h"
 
+// Studio-grade Stereo / Ping-Pong Delay with Digital, Analog (BBD), and Tape
+// models (issue #623):
+//   - Non-resonant Butterworth (Q = 0.7071) feedback tone filter (replaces the
+//     accidental Q = 1.0 resonant filter that peaked +1.25 dB per repeat and
+//     rang at high feedback).
+//   - Feedback HPF + 20 Hz DC blocker in Analog/Tape models so repeats thin
+//     out naturally instead of accumulating low-end mud or DC offset.
+//   - Truly transparent Digital model (zero coloration below +3.5 dBFS; soft
+//     safety limiter only above 1.5x full scale).
+//   - Authentic Tape model: quadrature slow wow + fast capstan flutter +
+//     subtle ~100 Hz head bump + asymmetric tape saturation (DC-blocked).
+//   - Per-sample smooth delay-time slewing (snapped on first frame after Reset
+//     for sample-exact static onset, click-free glide when turning Time).
+//   - Cached filter coefficients and zero-trig quadrature LFOs.
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -21,57 +36,126 @@ constexpr int kStereoModeParam = 6;
 constexpr int kWidthParam = 7;
 constexpr int kParamCount = 8;
 
-// Generated from packages/core/param_schema.json (issue #51) - run
-// scripts/gen-param-schema.mjs after editing the schema.
 const Delay::ParamInfo kParamInfo[kParamCount] = {
 #include "generated/delay_params.inc"
 };
 
-// 1.1s of buffer, covering the 1000ms maximum delay plus the tape model's
-// wow excursion.
 constexpr float kMaxDelayMs = 1100.0f;
+constexpr float kToneQ = 0.70710678f;  // non-resonant Butterworth
+constexpr float kTwoPi = 6.28318530718f;
+constexpr float kTimeSmoothTauS = 0.025f;
+constexpr float kFlutterHz = 6.3f;
+constexpr float kHeadBumpHz = 100.0f;
+constexpr float kHeadBumpGain = 0.08f;
 
-// Q of the lowpass in the feedback path. This is 1.0, not the 0.707 the
-// previous hand-rolled filter's comment claimed - it computed
-// `alpha = sin(w0) * 0.5`, which is sin(w0)/(2Q) at Q = 1. The value is kept
-// as it was so the repeats keep their existing colour; only the comment was
-// wrong. Whoever revisits the feedback filter should pick a Q deliberately
-// rather than inherit this one.
-constexpr float kToneQ = 1.0f;
+inline float FlushDenormal(float v) { return std::fabs(v) < 1e-20f ? 0.0f : v; }
 
-// Soft saturator for analog/tape models — gentle tanh-based compression
-// applied to the feedback path to emulate BBD/tape electronics.
-inline float SoftClip(float x) { return std::tanh(x * 1.5f) / 1.5f; }
-
-// Keep an LFO phase in [0, 2pi) without an unbounded loop.
-inline float WrapPhase(float phase) {
-  constexpr float kTwoPi = 6.28318530718f;
-  return phase >= kTwoPi ? phase - kTwoPi : phase;
+// Digital safety limiter: completely transparent for |x| <= 1.5, soft-limits
+// extreme peaks above 1.5 so self-oscillation never produces NaN/Inf.
+inline float DigitalSafetyClip(float x) {
+  const float ax = std::fabs(x);
+  if (ax <= 1.5f) return x;
+  return std::copysign(1.5f + 0.5f * std::tanh((ax - 1.5f) * 2.0f), x);
 }
 
-// One channel's delay line: the modulated buffer, the tape wow LFO phase, and
-// the tone filter that sits in the feedback path. The line's interpolated
-// read is what keeps the tape model's continuously-moving tap from quantising
-// to whole samples.
-struct Channel {
-  internal::VariableDelay line;
-  float wow_phase = 0.0f;
-  internal::Biquad filter;
+// Warm symmetric BBD soft saturation.
+inline float AnalogSoftClip(float x) { return std::tanh(x * 1.35f) / 1.35f; }
 
-  // Allocate for the longest delay the params allow and clear the filter.
-  void Resize(float sample_rate) {
-    line.Prepare(sample_rate, kMaxDelayMs);
-    filter.Reset();
+// Warm asymmetric tape saturation (0 -> 0; followed by DC blocker).
+inline float TapeSoftClip(float x) {
+  constexpr float kBias = 0.12f;
+  constexpr float kBiasTanh = 0.1194273f;  // tanh(0.12)
+  return (std::tanh(x * 1.45f + kBias) - kBiasTanh) / 1.45f;
+}
+
+struct QuadOsc {
+  float c = 1.0f;
+  float s = 0.0f;
+  float dc = 1.0f;
+  float ds = 0.0f;
+
+  void Reset(float phase_rad) {
+    c = std::cos(phase_rad);
+    s = std::sin(phase_rad);
+  }
+
+  void SetFreq(float hz, float sr) {
+    const float w = kTwoPi * std::max(hz, 0.0f) / std::max(sr, 1.0f);
+    dc = std::cos(w);
+    ds = std::sin(w);
+    const float mag = std::sqrt(c * c + s * s);
+    if (mag > 1e-6f) {
+      c /= mag;
+      s /= mag;
+    } else {
+      c = 1.0f;
+      s = 0.0f;
+    }
+  }
+
+  inline float Step() {
+    const float out = s;
+    const float nc = c * dc - s * ds;
+    const float ns = s * dc + c * ds;
+    c = nc;
+    s = ns;
+    return out;
   }
 };
 
-// One repeat's trip round the feedback loop: the analog/tape models colour it
-// with the tone lowpass, and every model soft-clips so a feedback near 0.9
-// saturates instead of running away.
-inline float Regenerate(Channel& channel, float tap, bool analog_like, float feedback) {
-  float signal = tap;
-  if (analog_like) signal = channel.filter.Process(signal);
-  return SoftClip(signal) * feedback;
+struct Channel {
+  internal::VariableDelay line;
+  QuadOsc wow_osc;
+  QuadOsc flutter_osc;
+  internal::Biquad tone_lp;
+  float fb_hp = 0.0f;
+  float bump_lp = 0.0f;
+  float dc_x1 = 0.0f;
+  float dc_y1 = 0.0f;
+
+  void Resize(float sample_rate, float wow_phase_rad, float flutter_phase_rad) {
+    line.Prepare(sample_rate, kMaxDelayMs);
+    wow_osc.Reset(wow_phase_rad);
+    flutter_osc.Reset(flutter_phase_rad);
+    ResetFilters();
+  }
+
+  void ResetFilters() {
+    tone_lp.Reset();
+    fb_hp = 0.0f;
+    bump_lp = 0.0f;
+    dc_x1 = 0.0f;
+    dc_y1 = 0.0f;
+  }
+};
+
+inline float Regenerate(Channel& ch, float tap, Delay::Model model, float feedback,
+                        float hp_coeff, float bump_coeff, float dc_r) {
+  if (model == Delay::Model::kDigital) {
+    return DigitalSafetyClip(tap) * feedback;
+  }
+
+  // Butterworth lowpass tone filter in the feedback loop (no resonant peak).
+  float sig = ch.tone_lp.Process(tap);
+
+  // Feedback HPF thins low-end mud on successive BBD/tape repeats.
+  ch.fb_hp = FlushDenormal(ch.fb_hp + hp_coeff * (sig - ch.fb_hp));
+  sig -= ch.fb_hp;
+
+  if (model == Delay::Model::kTape) {
+    // Subtle ~100 Hz tape head-bump warmth.
+    ch.bump_lp = FlushDenormal(ch.bump_lp + bump_coeff * (sig - ch.bump_lp));
+    sig += kHeadBumpGain * ch.bump_lp;
+    sig = TapeSoftClip(sig);
+  } else {
+    sig = AnalogSoftClip(sig);
+  }
+
+  // 20 Hz DC blocker prevents any saturation asymmetry from accumulating.
+  const float dc_out = FlushDenormal(sig - ch.dc_x1 + dc_r * ch.dc_y1);
+  ch.dc_x1 = sig;
+  ch.dc_y1 = dc_out;
+  return dc_out * feedback;
 }
 
 }  // namespace
@@ -79,6 +163,8 @@ inline float Regenerate(Channel& channel, float tap, bool analog_like, float fee
 struct Delay::Impl {
   std::array<Channel, 2> channels;
   float time_ms = 300.0f;
+  float smooth_time_ms = 300.0f;
+  bool time_initialized = false;
   float feedback = 0.4f;
   float tone = 6000.0f;
   Model model = Model::kDigital;
@@ -88,171 +174,155 @@ struct Delay::Impl {
   float width = 1.0f;
   float sample_rate = 48000.0f;
 
-  // Re-allocate both delay lines for the current sample rate and re-seed the
-  // tape wow LFOs a quarter cycle apart.
-  //
-  // The offset used to be applied inside Process, guarded by
-  // `wow_phase == 0.0f`, which fired on the first block and then never again -
-  // and would re-fire, jumping the right channel's pitch mid-tail, if the
-  // phase ever wrapped through exactly zero. Seeding once here is both the fix
-  // and the natural home for it.
+  float cached_tone = -1.0f;
+  float cached_sr = -1.0f;
+
   void ApplySampleRate() {
-    for (auto& ch : channels) ch.Resize(sample_rate);
-    channels[0].wow_phase = 0.0f;
-    channels[1].wow_phase = 1.57079632679f;  // pi/2
+    channels[0].Resize(sample_rate, 0.0f, 0.0f);
+    channels[1].Resize(sample_rate, 1.57079632679f, 2.0943951f);
+    time_initialized = false;
+    cached_tone = -1.0f;
+    cached_sr = -1.0f;
   }
 };
 
-// Buffers are allocated here and on every Reset(), never in Process().
 Delay::Delay() : impl_(std::make_unique<Impl>()) { impl_->ApplySampleRate(); }
 
 Delay::~Delay() = default;
 
-// Adopt a new sample rate and re-allocate the delay lines. Delay times are
-// held in milliseconds, so the params themselves carry over. Not real-time safe.
 void Delay::Reset(double sample_rate) {
-  impl_->sample_rate = static_cast<float>(sample_rate);
+  impl_->sample_rate = static_cast<float>(sample_rate > 0.0 ? sample_rate : 48000.0);
   impl_->ApplySampleRate();
 }
 
-// Switch model (Digital / Analog / Tape). Clears the tone filters so the
-// previous model's filter state can't ring into the new one; the delay buffer
-// contents are deliberately kept, so switching mid-repeat doesn't cut the tail.
 void Delay::SetModel(Model model) {
   if (model != impl_->model) {
     impl_->model = model;
-    for (auto& ch : impl_->channels) ch.filter.Reset();
+    for (auto& ch : impl_->channels) ch.ResetFilters();
   }
 }
 
-// Which character the block currently plays through - see the header.
 Delay::Model Delay::GetModel() const { return impl_->model; }
 
-// Feedback delay with three models differing only in what happens inside the
-// feedback loop:
-//
-//   Digital - clean repeats: the tap is fed straight back (still soft-clipped,
-//             which only engages on hot signals).
-//   Analog  - BBD-style: the tone lowpass sits in the loop, so each successive
-//             repeat is darker than the last.
-//   Tape    - Analog plus "wow": a slow LFO modulates the tap position, giving
-//             the pitch drift of a tape mechanism. The right channel's wow runs
-//             a quarter cycle behind the left for a wider image.
-//
-// The soft clipper (tanh) in the loop is what keeps feedback near 0.9 from
-// running away - it compresses rather than hard-clipping, so a self-oscillating
-// setting saturates musically instead of blowing up. Output is wet-only; the
-// dry/wet mix belongs to the caller.
 void Delay::Process(const float* const* input, float* const* output, int num_frames) {
-  const float sr = impl_->sample_rate;
-  const float fb = impl_->feedback;
-  const float base_time = impl_->time_ms;
-  const Model model = impl_->model;
-  const float wow_depth = impl_->wow_depth;
-  const float wow_rate = impl_->wow_rate;
-  const float wow_step = wow_rate * 6.28318530718f / sr;
+  if (num_frames <= 0) return;
+  Impl& st = *impl_;
+  const float sr = st.sample_rate;
+  const float fb = std::clamp(st.feedback, 0.0f, 0.9f);
+  const float target_time = std::clamp(st.time_ms, 10.0f, 1000.0f);
+  const Model model = st.model;
+  const float wow_depth = std::clamp(st.wow_depth, 0.0f, 5.0f);
+  const float wow_rate = std::clamp(st.wow_rate, 0.1f, 3.0f);
   const bool tape = (model == Model::kTape);
-  const bool analog_like = (model == Model::kAnalog || tape);
-  const bool ping_pong = (impl_->stereo_mode == StereoMode::kPingPong);
-  const float width = std::clamp(impl_->width, 0.0f, 1.0f);
+  const bool ping_pong = (st.stereo_mode == StereoMode::kPingPong);
+  const float width = std::clamp(st.width, 0.0f, 1.0f);
 
-  Channel& left = impl_->channels[0];
-  Channel& right = impl_->channels[1];
-  left.filter.SetLowpass(impl_->tone, kToneQ, sr);
-  right.filter.SetLowpass(impl_->tone, kToneQ, sr);
+  // Cache Butterworth tone lowpass coefficients.
+  const float tone = std::clamp(st.tone, 200.0f, 12000.0f);
+  if (tone != st.cached_tone || sr != st.cached_sr) {
+    st.channels[0].tone_lp.SetLowpass(tone, kToneQ, sr);
+    st.channels[1].tone_lp.SetLowpass(tone, kToneQ, sr);
+    st.cached_tone = tone;
+    st.cached_sr = sr;
+  }
 
-  // The loop is sample-outer rather than channel-outer because ping-pong
-  // needs both lines advanced in lockstep - one channel's write depends on
-  // the other's tap from the same sample. Stereo mode is unaffected by the
-  // reordering: its two channels never touch each other.
+  const float time_alpha = 1.0f - std::exp(-1.0f / (kTimeSmoothTauS * sr));
+  const float hp_hz = tape ? 110.0f : 90.0f;
+  const float hp_coeff = 1.0f - std::exp(-kTwoPi * hp_hz / sr);
+  const float bump_coeff = 1.0f - std::exp(-kTwoPi * kHeadBumpHz / sr);
+  const float dc_r = std::exp(-kTwoPi * 20.0f / sr);
+
+  Channel& left = st.channels[0];
+  Channel& right = st.channels[1];
+  if (tape) {
+    left.wow_osc.SetFreq(wow_rate, sr);
+    right.wow_osc.SetFreq(wow_rate, sr);
+    left.flutter_osc.SetFreq(kFlutterHz, sr);
+    right.flutter_osc.SetFreq(kFlutterHz * 1.07f, sr);
+  }
+  const float flutter_depth = wow_depth * 0.14f;
+
   for (int i = 0; i < num_frames; ++i) {
-    // One wow LFO per channel, the right a quarter cycle behind the left, so
-    // the tape drift widens the image instead of moving both taps together.
-    float left_ms = base_time;
-    float right_ms = base_time;
+    const float in_l = input[0][i];
+    const float in_r = input[1][i];
+
+    if (!st.time_initialized) {
+      st.smooth_time_ms = target_time;
+      st.time_initialized = true;
+    } else {
+      st.smooth_time_ms += time_alpha * (target_time - st.smooth_time_ms);
+    }
+
+    float left_ms = st.smooth_time_ms;
+    float right_ms = st.smooth_time_ms;
     if (tape) {
-      left_ms += wow_depth * std::sin(left.wow_phase);
-      right_ms += wow_depth * std::sin(right.wow_phase);
-      left.wow_phase = WrapPhase(left.wow_phase + wow_step);
-      right.wow_phase = WrapPhase(right.wow_phase + wow_step);
+      left_ms += wow_depth * left.wow_osc.Step() + flutter_depth * left.flutter_osc.Step();
+      right_ms += wow_depth * right.wow_osc.Step() + flutter_depth * right.flutter_osc.Step();
+      left_ms = std::clamp(left_ms, 1.0f, kMaxDelayMs - 2.0f);
+      right_ms = std::clamp(right_ms, 1.0f, kMaxDelayMs - 2.0f);
     }
 
     const float left_tap = left.line.Read(left_ms, sr);
     const float right_tap = right.line.Read(right_ms, sr);
 
     if (ping_pong) {
-      // A true cross-feed: the input enters the left line, the left line's
-      // output feeds the right, and the right's feeds back into the left.
-      // Successive repeats therefore alternate L, R, L, R rather than each
-      // channel regenerating into itself.
-      //
-      // The input is summed to mono before it enters. Ping-pong is only
-      // legible if every repeat starts from one side, and a stereo source
-      // written into the left line alone would drop its right channel
-      // entirely. The dry signal keeps its stereo image - the engine mixes it
-      // back around this wet-only output.
-      const float in = (input[0][i] + input[1][i]) * 0.5f;
-      const float from_right = Regenerate(right, right_tap, analog_like, fb);
-      const float from_left = Regenerate(left, left_tap, analog_like, fb);
-      left.line.Write(in + from_right);
-      right.line.Write(from_left);
+      const float in_mono = (in_l + in_r) * 0.5f;
+      const float from_right =
+          Regenerate(right, right_tap, model, fb, hp_coeff, bump_coeff, dc_r);
+      const float from_left =
+          Regenerate(left, left_tap, model, fb, hp_coeff, bump_coeff, dc_r);
+      left.line.Write(FlushDenormal(in_mono + from_right));
+      right.line.Write(FlushDenormal(from_left));
 
-      // Width collapses the two taps toward their mean: 1 = hard left/right,
-      // 0 = both taps centred, i.e. the ping-pong becomes a plain mono echo.
       const float centre = (left_tap + right_tap) * 0.5f;
       output[0][i] = centre + (left_tap - centre) * width;
       output[1][i] = centre + (right_tap - centre) * width;
     } else {
-      left.line.Write(input[0][i] + Regenerate(left, left_tap, analog_like, fb));
-      right.line.Write(input[1][i] + Regenerate(right, right_tap, analog_like, fb));
+      left.line.Write(
+          FlushDenormal(in_l + Regenerate(left, left_tap, model, fb, hp_coeff, bump_coeff, dc_r)));
+      right.line.Write(FlushDenormal(
+          in_r + Regenerate(right, right_tap, model, fb, hp_coeff, bump_coeff, dc_r)));
       output[0][i] = left_tap;
       output[1][i] = right_tap;
     }
   }
 }
 
-// Param surface: time (ms), feedback (0..0.9), tone (Hz cutoff in the feedback
-// loop), model (0=Digital, 1=Analog, 2=Tape - matching Delay::Model and
-// OpenAxeDelayModel), wow depth (ms) and wow rate (Hz) for the tape model,
-// stereo_mode (0=Stereo, 1=Ping-Pong) and width (0..1, ping-pong only).
 int Delay::ParamCount() { return kParamCount; }
 
-// Name/symbol/range/unit for one param index.
 const Delay::ParamInfo& Delay::GetParamInfo(int index) {
   return kParamInfo[static_cast<size_t>(index)];
 }
 
-// Current value of one param, 0 for an unknown index (the model enum is
-// widened to float, matching the all-float param ABI).
 float Delay::GetParam(int index) const {
   switch (index) {
-    case kTimeParam:     return impl_->time_ms;
+    case kTimeParam: return impl_->time_ms;
     case kFeedbackParam: return impl_->feedback;
-    case kToneParam:     return impl_->tone;
-    case kModelParam:    return static_cast<float>(impl_->model);
+    case kToneParam: return impl_->tone;
+    case kModelParam: return static_cast<float>(impl_->model);
     case kWowDepthParam: return impl_->wow_depth;
-    case kWowRateParam:  return impl_->wow_rate;
+    case kWowRateParam: return impl_->wow_rate;
     case kStereoModeParam: return static_cast<float>(impl_->stereo_mode);
-    case kWidthParam:    return impl_->width;
-    default:             return 0.0f;
+    case kWidthParam: return impl_->width;
+    default: return 0.0f;
   }
 }
 
-// Store one param. All real-time safe: the buffer is already sized for the
-// maximum delay, so a time change just moves the read tap. The model index is
-// clamped to the enum's range rather than trusted.
 void Delay::SetParam(int index, float value) {
   switch (index) {
-    case kTimeParam:     impl_->time_ms = value; break;
-    case kFeedbackParam: impl_->feedback = value; break;
-    case kToneParam:     impl_->tone = value; break;
-    case kModelParam:    impl_->model = static_cast<Model>(std::clamp(static_cast<int>(std::round(value)), 0, 2)); break;
-    case kWowDepthParam: impl_->wow_depth = value; break;
-    case kWowRateParam:  impl_->wow_rate = value; break;
-    case kStereoModeParam:
-      impl_->stereo_mode = static_cast<StereoMode>(std::clamp(static_cast<int>(std::round(value)), 0, 1));
+    case kTimeParam: impl_->time_ms = std::clamp(value, 10.0f, 1000.0f); break;
+    case kFeedbackParam: impl_->feedback = std::clamp(value, 0.0f, 0.9f); break;
+    case kToneParam: impl_->tone = std::clamp(value, 200.0f, 12000.0f); break;
+    case kModelParam:
+      impl_->model = static_cast<Model>(std::clamp(static_cast<int>(std::round(value)), 0, 2));
       break;
-    case kWidthParam:    impl_->width = value; break;
+    case kWowDepthParam: impl_->wow_depth = std::clamp(value, 0.0f, 5.0f); break;
+    case kWowRateParam: impl_->wow_rate = std::clamp(value, 0.1f, 3.0f); break;
+    case kStereoModeParam:
+      impl_->stereo_mode =
+          static_cast<StereoMode>(std::clamp(static_cast<int>(std::round(value)), 0, 1));
+      break;
+    case kWidthParam: impl_->width = std::clamp(value, 0.0f, 1.0f); break;
     default: return;
   }
 }
