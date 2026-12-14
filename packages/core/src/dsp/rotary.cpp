@@ -1,15 +1,33 @@
 #include "openaxe/dsp/rotary.h"
 
+// Studio-grade Leslie 122-style Rotary Speaker DSP (issue #620):
+//   - Phase-coherent LR2 crossover (inverted HP band -> exact allpass flat sum
+//     at fc, zero midrange cancellation notch).
+//   - True opposite-phase stereo miking (180 deg L/R Doppler + directional HF
+//     beaming filter per mic + realistic AM).
+//   - Physically accurate Doppler excursions (~0.55 ms horn, ~0.70 ms drum) so
+//     fast speed shimmers authentically instead of warbling out of tune.
+//   - Asynchronous horn vs drum inertia (light horn spins up/down faster than
+//     heavy wooden bass rotor).
+//   - 2x Polyphase IIR oversampled tube preamp drive (engaged when drive > 0)
+//     for alias-free warmth.
+
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <vector>
 
+#include "Core/AudioBuffer.h"
+#include "Core/AudioSpec.h"
+#include "Core/DenormalGuard.h"
+#include "Core/Oversampling.h"
 #include "internal/biquad.h"
 #include "internal/variable_delay.h"
 
 namespace openaxe::dsp {
 
 namespace {
+
 constexpr int kSpeedParam = 0;
 constexpr int kDriveParam = 1;
 constexpr int kHornLevelParam = 2;
@@ -18,186 +36,261 @@ constexpr int kMicDistParam = 4;
 constexpr int kCrossoverParam = 5;
 constexpr int kVelocityParam = 6;
 constexpr int kParamCount = 7;
+
 const Rotary::ParamInfo kParamInfo[kParamCount] = {
 #include "generated/rotary_params.inc"
 };
 
-// Spin-up time constant for the horn/drum speed ramps. A one-pole with
-// tau = 0.5 s reaches ~86% of the target in 1 s and ~95% in 1.5 s - the
-// Leslie "slow start" the PR describes, not a per-sample 0.002 step that
-// converges in ~50 ms.
-constexpr float kSpinUpTauS = 0.5f;
-// `velocity` trims the selected mode's rotor rate continuously, as an octave
-// scaler about unity: 0 -> half speed, 0.5 -> exactly the mode's canonical
-// rate, 1 -> double. `speed` stays the discrete Stop / Chorale / Tremolo
-// selector a Leslie actually has, and this is the fine control over the chosen
-// one - so Stop remains stopped at any velocity, and a preset saved before
-// this param existed reads the 0.5 default and sounds unchanged.
-constexpr float kVelocityOctaves = 2.0f;
+// Asynchronous Leslie 122 spin-up / spin-down time constants (seconds).
+constexpr float kHornTauUpS = 0.45f;
+constexpr float kHornTauDownS = 0.65f;
+constexpr float kDrumTauUpS = 0.85f;
+constexpr float kDrumTauDownS = 1.20f;
 
-// Cabinet-colour one-pole cutoff (the "wood" body EQ from the spec).
+constexpr float kVelocityOctaves = 2.0f;
 constexpr float kColorCutoffHz = 250.0f;
 constexpr float kColorBoost = 0.12f;
 
-} // namespace
+// Physically accurate Leslie 122 Doppler geometry (shared base delay keeps
+// Stop mode phase-aligned across the crossover).
+constexpr float kBaseDelayMs = 6.0f;
+constexpr float kHornExcursionMs = 0.55f;
+constexpr float kDrumExcursionMs = 0.70f;
+
+constexpr int kOversampleFactor = 2;
+constexpr int kChunk = 256;
+constexpr float kTwoPi = 6.28318530718f;
+
+inline float FlushDenormal(float v) { return std::fabs(v) < 1e-20f ? 0.0f : v; }
+
+}  // namespace
 
 struct Rotary::Impl {
-  float speed = 1; // 0 stop, 1 chorale, 2 tremolo
+  float speed = 1.0f;  // 0 stop, 1 chorale, 2 tremolo
   float drive = 0.2f;
   float horn_level = 0.7f;
   float drum_level = 0.7f;
   float mic_distance = 0.3f;
-  float crossover = 800;
-  float velocity = 0.5f;  // 0.5 = the mode's canonical rate
-  float sr = 48000;
+  float crossover = 800.0f;
+  float velocity = 0.5f;  // 0.5 = canonical mode rate
+  float sr = 48000.0f;
+
+  float cached_xo = -1.0f;
+  float cached_sr = -1.0f;
+
   internal::Biquad lp[2], hp[2];
-  // delay lines for doppler: horn faster, drum slower, now via VariableDelay (Lagrange3)
   internal::VariableDelay horn_delay[2], drum_delay[2];
-  float horn_phase = 0, drum_phase = 0;
-  float cur_horn_speed = 0, cur_drum_speed = 0; // ramped
-  float mic_lp[2] = {0, 0};                     // mic-distance one-pole state
-  float color_lp[2] = {0, 0};                   // cabinet-colour one-pole state
+
+  float horn_phase = 0.0f;
+  float drum_phase = 0.0f;
+  float cur_horn_speed = 0.0f;
+  float cur_drum_speed = 0.0f;
+
+  // Per-mic rotating directional horn lowpass + static mic distance & wood EQ.
+  float horn_beam_lp[2] = {0.0f, 0.0f};
+  float mic_lp[2] = {0.0f, 0.0f};
+  float color_lp[2] = {0.0f, 0.0f};
+
+  // 2x Polyphase IIR oversampler for alias-free tube preamp saturation.
+  dspark::Oversampling<float> os{kOversampleFactor,
+                                 dspark::Oversampling<float>::Quality::High,
+                                 dspark::Oversampling<float>::Mode::PolyphaseIir};
+  std::array<std::vector<float>, 2> drive_buf;
+  float* drive_ptr[2] = {nullptr, nullptr};
 
   void Resize(float s) {
-    sr = s;
+    sr = s > 0.0f ? s : 48000.0f;
+    cached_xo = -1.0f;
+    cached_sr = -1.0f;
     for (int ch = 0; ch < 2; ++ch) {
-      horn_delay[ch].Prepare(s, 40.0f);
-      drum_delay[ch].Prepare(s, 40.0f);
-    }
-    horn_phase = drum_phase = 0;
-    cur_horn_speed = cur_drum_speed = 0;
-    mic_lp[0] = mic_lp[1] = 0;
-    color_lp[0] = color_lp[1] = 0;
-    for (int ch = 0; ch < 2; ++ch) {
+      horn_delay[ch].Prepare(sr, 20.0f);
+      drum_delay[ch].Prepare(sr, 20.0f);
       lp[ch].Reset();
       hp[ch].Reset();
+      horn_beam_lp[ch] = 0.0f;
+      mic_lp[ch] = 0.0f;
+      color_lp[ch] = 0.0f;
+      drive_buf[ch].assign(static_cast<size_t>(kChunk), 0.0f);
+      drive_ptr[ch] = drive_buf[ch].data();
     }
+    horn_phase = 0.0f;
+    drum_phase = 0.0f;
+    cur_horn_speed = 0.0f;
+    cur_drum_speed = 0.0f;
+    os.prepare(dspark::AudioSpec{sr, kChunk, 2});
   }
 };
 
-Rotary::Rotary() : impl_(std::make_unique<Impl>()) { impl_->Resize(48000); }
+Rotary::Rotary() : impl_(std::make_unique<Impl>()) { impl_->Resize(48000.0f); }
 Rotary::~Rotary() = default;
 
 void Rotary::Reset(double sample_rate) { impl_->Resize(static_cast<float>(sample_rate)); }
 
 void Rotary::Process(const float* const* input, float* const* output, int num_frames) {
-  const float sr = impl_->sr;
-  const int speed = static_cast<int>(impl_->speed);
-  const float drive = impl_->drive;
-  const float horn_level = impl_->horn_level;
-  const float drum_level = impl_->drum_level;
-  const float mic = impl_->mic_distance;
-  const float xo = impl_->crossover;
-  const float velocity = std::clamp(impl_->velocity, 0.0f, 1.0f);
+  if (num_frames <= 0) return;
+  dspark::DenormalGuard guard;
+  Impl& st = *impl_;
+
+  const float sr = st.sr;
+  const int speed = static_cast<int>(st.speed);
+  const float drive = std::clamp(st.drive, 0.0f, 1.0f);
+  const float horn_level = std::clamp(st.horn_level, 0.0f, 1.0f);
+  const float drum_level = std::clamp(st.drum_level, 0.0f, 1.0f);
+  const float mic = std::clamp(st.mic_distance, 0.0f, 1.0f);
+  const float xo = std::clamp(st.crossover, 400.0f, 1200.0f);
+  const float velocity = std::clamp(st.velocity, 0.0f, 1.0f);
   const float rate_mult = std::exp2((velocity - 0.5f) * kVelocityOctaves);
 
-  // target rates per speed (Hz): horn vs drum
-  float target_horn = 0, target_drum = 0;
-  if (speed == 0) {
-    target_horn = 0;
-    target_drum = 0;
-  } else if (speed == 1) {
-    target_horn = 0.8f;
-    target_drum = 0.7f; // chorale slow
-  } else {
-    target_horn = 6.8f;
-    target_drum = 5.4f; // tremolo fast
-  }
-  target_horn *= rate_mult;
-  target_drum *= rate_mult;
-
-  // acceleration ramp ~1s: one-pole toward the target, coefficient computed
-  // once per block (constant within it)
-  const float k = 1.0f - std::exp(-1.0f / (kSpinUpTauS * sr));
-  const float mic_cutoff = 8000.0f - mic * 6000.0f;
-  const float mic_coeff = 1.0f - std::exp(-6.28318530718f * mic_cutoff / sr);
-  const float color_coeff = 1.0f - std::exp(-6.28318530718f * kColorCutoffHz / sr);
-
-  // LR2 crossover (Q = 0.5): flat sum, -6 dB at the crossover point
-  for (int ch = 0; ch < 2; ++ch) {
-    impl_->lp[ch].SetLowpass(xo, 0.5f, sr);
-    impl_->hp[ch].SetHighpass(xo, 0.5f, sr);
+  float target_horn = 0.0f;
+  float target_drum = 0.0f;
+  if (speed == 1) {
+    target_horn = 0.8f * rate_mult;
+    target_drum = 0.7f * rate_mult;
+  } else if (speed >= 2) {
+    target_horn = 6.8f * rate_mult;
+    target_drum = 5.4f * rate_mult;
   }
 
-  for (int i = 0; i < num_frames; ++i) {
-    // ramp speeds
-    impl_->cur_horn_speed += k * (target_horn - impl_->cur_horn_speed);
-    impl_->cur_drum_speed += k * (target_drum - impl_->cur_drum_speed);
+  // Asynchronous horn vs drum acceleration/deceleration coefficients.
+  const float k_horn = 1.0f - std::exp(-1.0f / ((target_horn >= st.cur_horn_speed ? kHornTauUpS
+                                                                                  : kHornTauDownS) *
+                                                sr));
+  const float k_drum = 1.0f - std::exp(-1.0f / ((target_drum >= st.cur_drum_speed ? kDrumTauUpS
+                                                                                  : kDrumTauDownS) *
+                                                sr));
 
-    float inL = input[0][i];
-    float inR = input[1][i];
-    // drive saturation pre - continuous normaliser (no jump at g=2)
-    if (drive > 0.001f) {
-      const float g = 1 + drive * 3;
-      const float norm = (g + 1.0f) * 0.5f; // 1 at g=1, 2.5 at g=4, smooth vs max(1,g*0.5)
-      inL = std::tanh(inL * g) / norm;
-      inR = std::tanh(inR * g) / norm;
+  const float mic_cutoff = 9500.0f - mic * 6500.0f;
+  const float mic_coeff = 1.0f - std::exp(-kTwoPi * mic_cutoff / sr);
+  const float color_coeff = 1.0f - std::exp(-kTwoPi * kColorCutoffHz / sr);
+
+  // Cache LR2 (Q = 0.5) crossover coefficients; only recompute when xo/sr changes.
+  if (xo != st.cached_xo || sr != st.cached_sr) {
+    for (int ch = 0; ch < 2; ++ch) {
+      st.lp[ch].SetLowpass(xo, 0.5f, sr);
+      st.hp[ch].SetHighpass(xo, 0.5f, sr);
+    }
+    st.cached_xo = xo;
+    st.cached_sr = sr;
+  }
+
+  // Pre-compute directional horn beaming filter range (1.8 kHz off-axis .. 11 kHz on-axis).
+  const float beam_min_c = 1.0f - std::exp(-kTwoPi * 1800.0f / sr);
+  const float beam_max_c = 1.0f - std::exp(-kTwoPi * 11000.0f / sr);
+  const float beam_mid_c = 0.5f * (beam_min_c + beam_max_c);
+  const float beam_span_c = 0.5f * (beam_max_c - beam_min_c);
+
+  const bool use_drive = drive > 0.001f;
+  const float drive_g = 1.0f + drive * 3.0f;
+  const float drive_norm = (drive_g + 1.0f) * 0.5f;
+
+  for (int offset = 0; offset < num_frames; offset += kChunk) {
+    const int n = std::min(kChunk, num_frames - offset);
+
+    // Optional 2x oversampled tube preamp drive stage.
+    const float* pre_l = input[0] + offset;
+    const float* pre_r = input[1] + offset;
+    if (use_drive) {
+      std::copy_n(pre_l, n, st.drive_buf[0].data());
+      std::copy_n(pre_r, n, st.drive_buf[1].data());
+      dspark::AudioBufferView<const float> in_view(
+          const_cast<const float* const*>(st.drive_ptr), 2, n);
+      dspark::AudioBufferView<float> up = st.os.upsample(in_view);
+      float* ul = up.getChannel(0);
+      float* ur = up.getChannel(1);
+      const int up_n = n * kOversampleFactor;
+      for (int i = 0; i < up_n; ++i) {
+        ul[i] = std::tanh(ul[i] * drive_g) / drive_norm;
+        ur[i] = std::tanh(ur[i] * drive_g) / drive_norm;
+      }
+      dspark::AudioBufferView<float> out_view(st.drive_ptr, 2, n);
+      st.os.downsample(out_view);
+      pre_l = st.drive_buf[0].data();
+      pre_r = st.drive_buf[1].data();
     }
 
-    // crossover split
-    const float lowL = impl_->lp[0].Process(inL);
-    const float lowR = impl_->lp[1].Process(inR);
-    const float highL = impl_->hp[0].Process(inL);
-    const float highR = impl_->hp[1].Process(inR);
+    for (int i = 0; i < n; ++i) {
+      st.cur_horn_speed += k_horn * (target_horn - st.cur_horn_speed);
+      st.cur_drum_speed += k_drum * (target_drum - st.cur_drum_speed);
 
-    // Doppler via modulated delay: horn and drum each have delay line 5-15ms
-    // modulated by sinusoid, now via VariableDelay (Lagrange3) for better HF
-    const float horn_depth_ms = 2.5f; // horn shallower
-    const float drum_depth_ms = 4.0f;
-    const float horn_base_ms = 6.0f;
-    const float drum_base_ms = 8.0f;
+      const float inL = pre_l[i];
+      const float inR = pre_r[i];
 
-    const float horn_lfo = std::sin(impl_->horn_phase);
-    const float drum_lfo = std::sin(impl_->drum_phase);
+      // LR2 crossover with inverted high band -> exact allpass flat magnitude sum at fc.
+      const float lowL = st.lp[0].Process(inL);
+      const float lowR = st.lp[1].Process(inR);
+      const float highL = -st.hp[0].Process(inL);
+      const float highR = -st.hp[1].Process(inR);
 
-    impl_->horn_phase += 6.28318530718f * impl_->cur_horn_speed / sr;
-    impl_->drum_phase += 6.28318530718f * impl_->cur_drum_speed / sr;
-    if (impl_->horn_phase >= 6.28318530718f) impl_->horn_phase -= 6.28318530718f;
-    if (impl_->drum_phase >= 6.28318530718f) impl_->drum_phase -= 6.28318530718f;
+      // Rotor phases: sin gives Doppler displacement, cos gives on-axis mic angle
+      // (quadrature: maximum pitch shift occurs as the horn sweeps past the mic).
+      const float horn_sin = std::sin(st.horn_phase);
+      const float horn_cos = std::cos(st.horn_phase);
+      const float drum_sin = std::sin(st.drum_phase);
+      const float drum_cos = std::cos(st.drum_phase);
 
-    const float horn_delay_ms = horn_base_ms + horn_lfo * horn_depth_ms * 0.5f;
-    const float drum_delay_ms = drum_base_ms + drum_lfo * drum_depth_ms * 0.5f;
+      st.horn_phase += kTwoPi * st.cur_horn_speed / sr;
+      st.drum_phase += kTwoPi * st.cur_drum_speed / sr;
+      if (st.horn_phase >= kTwoPi) st.horn_phase -= kTwoPi;
+      if (st.drum_phase >= kTwoPi) st.drum_phase -= kTwoPi;
 
-    // Write current samples
-    impl_->horn_delay[0].Write(highL);
-    impl_->horn_delay[1].Write(highR);
-    impl_->drum_delay[0].Write(lowL);
-    impl_->drum_delay[1].Write(lowR);
+      // Opposite-phase stereo Doppler (left mic approaches while right mic recedes).
+      const float horn_del_l = kBaseDelayMs + horn_sin * kHornExcursionMs;
+      const float horn_del_r = kBaseDelayMs - horn_sin * kHornExcursionMs;
+      const float drum_del_l = kBaseDelayMs + drum_sin * kDrumExcursionMs;
+      const float drum_del_r = kBaseDelayMs - drum_sin * kDrumExcursionMs;
 
-    const float horn_outL = impl_->horn_delay[0].Read(horn_delay_ms, sr);
-    const float horn_outR = impl_->horn_delay[1].Read(horn_delay_ms, sr);
-    const float drum_outL = impl_->drum_delay[0].Read(drum_delay_ms, sr);
-    const float drum_outR = impl_->drum_delay[1].Read(drum_delay_ms, sr);
+      st.horn_delay[0].Write(highL);
+      st.horn_delay[1].Write(highR);
+      st.drum_delay[0].Write(lowL);
+      st.drum_delay[1].Write(lowR);
 
-    // tremolo amplitude modulation also (horn/drum rotate produces AM)
-    const float horn_ampL = 1.0f + horn_lfo * 0.25f;
-    const float horn_ampR = 1.0f - horn_lfo * 0.25f;
-    const float drum_ampL = 1.0f + drum_lfo * 0.2f;
-    const float drum_ampR = 1.0f - drum_lfo * 0.2f;
+      float horn_outL = st.horn_delay[0].Read(horn_del_l, sr);
+      float horn_outR = st.horn_delay[1].Read(horn_del_r, sr);
+      const float drum_outL = st.drum_delay[0].Read(drum_del_l, sr);
+      const float drum_outR = st.drum_delay[1].Read(drum_del_r, sr);
 
-    float outL = horn_outL * horn_ampL * horn_level + drum_outL * drum_ampL * drum_level;
-    float outR = horn_outR * horn_ampR * horn_level + drum_outR * drum_ampR * drum_level;
+      // Rotating directional horn beaming filter (bright on-axis, warm off-axis).
+      // Active whenever the horn is rotating (blended smoothly with speed so Stop
+      // stays flat and uncolored at the crossover).
+      const float rot_blend = std::clamp(st.cur_horn_speed * 2.0f, 0.0f, 1.0f);
+      const float beam_c_l = beam_mid_c + beam_span_c * horn_cos * rot_blend;
+      const float beam_c_r = beam_mid_c - beam_span_c * horn_cos * rot_blend;
+      st.horn_beam_lp[0] = FlushDenormal(st.horn_beam_lp[0] + beam_c_l * (horn_outL - st.horn_beam_lp[0]));
+      st.horn_beam_lp[1] = FlushDenormal(st.horn_beam_lp[1] + beam_c_r * (horn_outR - st.horn_beam_lp[1]));
+      horn_outL = horn_outL + rot_blend * (st.horn_beam_lp[0] - horn_outL);
+      horn_outR = horn_outR + rot_blend * (st.horn_beam_lp[1] - horn_outR);
 
-    // mic distance: far = darker (one-pole lowpass, coeff computed per block)
-    impl_->mic_lp[0] += mic_coeff * (outL - impl_->mic_lp[0]);
-    impl_->mic_lp[1] += mic_coeff * (outR - impl_->mic_lp[1]);
-    outL = impl_->mic_lp[0];
-    outR = impl_->mic_lp[1];
+      // Opposite-phase rotational AM (depth scales out smoothly at Stop).
+      const float drum_blend = std::clamp(st.cur_drum_speed * 2.0f, 0.0f, 1.0f);
+      const float horn_ampL = 1.0f + horn_cos * 0.35f * rot_blend;
+      const float horn_ampR = 1.0f - horn_cos * 0.35f * rot_blend;
+      const float drum_ampL = 1.0f + drum_cos * 0.25f * drum_blend;
+      const float drum_ampR = 1.0f - drum_cos * 0.25f * drum_blend;
 
-    // width narrowing: mic 0 = wide, 1 = mono
-    const float width = 1.0f - mic * 0.5f;
-    const float mid = (outL + outR) * 0.5f;
-    outL = mid + (outL - mid) * width;
-    outR = mid + (outR - mid) * width;
+      float outL = horn_outL * horn_ampL * horn_level + drum_outL * drum_ampL * drum_level;
+      float outR = horn_outR * horn_ampR * horn_level + drum_outR * drum_ampR * drum_level;
 
-    // wood cabinet colour: subtle low-mid body boost
-    impl_->color_lp[0] += color_coeff * (outL - impl_->color_lp[0]);
-    impl_->color_lp[1] += color_coeff * (outR - impl_->color_lp[1]);
-    outL += kColorBoost * impl_->color_lp[0];
-    outR += kColorBoost * impl_->color_lp[1];
+      // Mic distance air damping.
+      st.mic_lp[0] = FlushDenormal(st.mic_lp[0] + mic_coeff * (outL - st.mic_lp[0]));
+      st.mic_lp[1] = FlushDenormal(st.mic_lp[1] + mic_coeff * (outR - st.mic_lp[1]));
+      outL = st.mic_lp[0];
+      outR = st.mic_lp[1];
 
-    output[0][i] = outL;
-    output[1][i] = outR;
+      // Mic distance width narrowing: close = wide stereo, far = narrower room blend.
+      const float width = 1.0f - mic * 0.5f;
+      const float mid = (outL + outR) * 0.5f;
+      outL = mid + (outL - mid) * width;
+      outR = mid + (outR - mid) * width;
+
+      // Wood cabinet low-mid warmth.
+      st.color_lp[0] = FlushDenormal(st.color_lp[0] + color_coeff * (outL - st.color_lp[0]));
+      st.color_lp[1] = FlushDenormal(st.color_lp[1] + color_coeff * (outR - st.color_lp[1]));
+      outL += kColorBoost * st.color_lp[0];
+      outR += kColorBoost * st.color_lp[1];
+
+      output[0][offset + i] = outL;
+      output[1][offset + i] = outR;
+    }
   }
 }
 
@@ -214,7 +307,7 @@ float Rotary::GetParam(int index) const {
     case kMicDistParam: return impl_->mic_distance;
     case kCrossoverParam: return impl_->crossover;
     case kVelocityParam: return impl_->velocity;
-    default: return 0;
+    default: return 0.0f;
   }
 }
 void Rotary::SetParam(int index, float value) {
@@ -230,4 +323,4 @@ void Rotary::SetParam(int index, float value) {
   }
 }
 
-} // namespace openaxe::dsp
+}  // namespace openaxe::dsp

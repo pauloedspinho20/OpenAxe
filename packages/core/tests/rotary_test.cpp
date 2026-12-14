@@ -167,6 +167,61 @@ void TestTremoloSpinsUpGradually() {
   OPENAXE_EXPECT(settled > 4.0 && settled < 7.0);
 }
 
+// Verify the LR2 crossover sums flat at fc (no 180-deg cancellation notch).
+void TestCrossoverDoesNotCancelAtFc() {
+  auto measure_at = [](float freq_hz) {
+    Rotary r;
+    r.Reset(kSr);
+    r.SetParam(0, 0.0f);    // stop
+    r.SetParam(1, 0.0f);    // drive off
+    r.SetParam(2, 0.7f);    // horn_level
+    r.SetParam(3, 0.7f);    // drum_level
+    r.SetParam(4, 0.0f);    // close mic
+    r.SetParam(5, 800.0f);  // crossover = 800 Hz
+    constexpr int kFrames = 16384;
+    std::vector<float> in(kFrames), out_l(kFrames), out_r(kFrames);
+    for (int i = 0; i < kFrames; ++i)
+      in[i] = 0.5f * std::sin(6.28318530718f * freq_hz * static_cast<float>(i) / kSr);
+    const float* ip[2] = {in.data(), in.data()};
+    float* op[2] = {out_l.data(), out_r.data()};
+    r.Process(ip, op, kFrames);
+    double sq = 0.0;
+    for (int i = 8192; i < kFrames; ++i) sq += static_cast<double>(out_l[i]) * out_l[i];
+    return std::sqrt(sq / 8192.0);
+  };
+
+  const double at_xo = measure_at(800.0f);
+  const double at_2k = measure_at(2000.0f);
+  const double diff_db = std::fabs(20.0 * std::log10(std::max(at_xo, 1e-6) / std::max(at_2k, 1e-6)));
+  OPENAXE_EXPECT(at_xo > 0.15);
+  OPENAXE_EXPECT(diff_db < 1.5);
+}
+
+// Mono input at Fast speed must produce genuine opposite-phase stereo difference.
+void TestStereoDopplerProducesWideImage() {
+  Rotary r;
+  r.Reset(kSr);
+  r.SetParam(0, 2.0f);  // fast
+  r.SetParam(1, 0.0f);
+  r.SetParam(4, 0.0f);  // close mic (max stereo width)
+  constexpr int kFrames = 48000;
+  std::vector<float> in(kFrames), out_l(kFrames), out_r(kFrames);
+  for (int i = 0; i < kFrames; ++i)
+    in[i] = 0.5f * std::sin(6.28318530718f * 1500.0f * static_cast<float>(i) / kSr);
+  const float* ip[2] = {in.data(), in.data()};
+  float* op[2] = {out_l.data(), out_r.data()};
+  r.Process(ip, op, kFrames);
+
+  double side_sq = 0.0, mid_sq = 0.0;
+  for (int i = 24000; i < kFrames; ++i) {
+    const double m = 0.5 * (out_l[i] + out_r[i]);
+    const double s = 0.5 * (out_l[i] - out_r[i]);
+    mid_sq += m * m;
+    side_sq += s * s;
+  }
+  OPENAXE_EXPECT(side_sq > mid_sq * 0.05);
+}
+
 }  // namespace
 
 int main() {
@@ -176,6 +231,8 @@ int main() {
   TestSilenceStaysSilent();
   TestStoppedRotorIsUnmodulated();
   TestTremoloSpinsUpGradually();
+  TestCrossoverDoesNotCancelAtFc();
+  TestStereoDopplerProducesWideImage();
 
   return openaxe::test::g_failures == 0 ? 0 : 1;
 }
