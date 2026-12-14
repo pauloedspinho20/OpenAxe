@@ -78,7 +78,7 @@ describe('PresetManager', () => {
     render(<PresetManager rig={null} context={null} />)
     expect(screen.getByText('Power on to save the current grid as a preset.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Save Current' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Import…' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Import' })).toBeInTheDocument()
   })
 
   it('renders the 512-slot bank grid with empty slots', async () => {
@@ -305,7 +305,7 @@ describe('PresetManager', () => {
     fireEvent.click(screen.getByRole('button', { name: 'All slots' }))
     expect(screen.queryAllByText('Empty')).toHaveLength(0)
 
-    const filterInput = screen.getByPlaceholderText('Filter presets…')
+    const filterInput = screen.getByPlaceholderText('Filter presets')
     fireEvent.change(filterInput, { target: { value: 'crunch' } })
     expect(screen.getByText('Clean Crunch')).toBeInTheDocument()
     fireEvent.change(filterInput, { target: { value: 'nonexistent' } })
