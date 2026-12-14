@@ -82,8 +82,8 @@ describe('EffectParamsPanel mixer labels', () => {
     expect(delayPan).toHaveAttribute('aria-disabled', 'false')
 
     // Input 3 (index 2) has no cable - numbered label stays, knobs are disabled.
-    const level3 = screen.getByRole('slider', { name: 'Level 3' })
-    const pan3 = screen.getByRole('slider', { name: 'Pan 3' })
+    const level3 = screen.getByRole('slider', { name: 'Input 3 Level' })
+    const pan3 = screen.getByRole('slider', { name: 'Input 3 Pan' })
     expect(level3).toHaveAttribute('aria-disabled', 'true')
     expect(pan3).toHaveAttribute('aria-disabled', 'true')
   })

@@ -198,7 +198,7 @@ describe('SceneBar', () => {
     fireEvent.click(screen.getByRole('button', { name: /Slot 5.*tap for slot actions/ }))
     const sheet = screen.getByRole('dialog', { name: 'Slot 5 — My Lead Tone' })
     expect(sheet).toBeInTheDocument()
-    expect(sheet).toContainElement(screen.getByRole('button', { name: 'Pick preset…' }))
+    expect(sheet).toContainElement(screen.getByRole('button', { name: 'Pick preset' }))
     expect(sheet).toContainElement(screen.getByRole('button', { name: 'Rename' }))
     expect(sheet).toContainElement(screen.getByRole('button', { name: 'Clear slot' }))
   })
