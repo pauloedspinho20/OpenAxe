@@ -566,7 +566,8 @@ class AudioEngine {
 
   // ── Bypass / master bus (real-time safe, lock-free) ──────────────────
   // No-op if id is unknown. While bypassed, the block's DSP is skipped and
-  // its port-0 input passes through to its output unchanged.
+  // its port-0 input passes through to its output unchanged. A reverb is first
+  // left to ring out under that signal.
   void SetBypass(BlockId id, bool bypassed);
   bool IsBypassed(BlockId id) const;
 
@@ -755,6 +756,8 @@ class AudioEngine {
   void AdoptLoadedModel(BlockState& state, dsp::NamAmp& amp);
   void ApplyRealtimeParams(BlockState& state);
   void RunDsp(BlockState& state, int start, int num_frames);
+  bool SplitReverbBypass(BlockState& state, bool bypassed, int num_frames);
+  void JoinReverbBypass(BlockState& state, bool bypassed, int num_frames);
   // Post-IR low-cut/high-cut for cab blocks (issue #373): re-derives the cut
   // biquads when the params or sample rate changed, then runs the wet signal
   // through the active stages. See the definition in engine.cpp.

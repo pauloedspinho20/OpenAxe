@@ -288,6 +288,35 @@ void TestBypassSkipsDspAndPassesInputThrough() {
   OPENAXE_EXPECT(!engine.IsBypassed(tremolo));
 }
 
+// Bypassing a reverb lets its tail ring out under the dry signal. It used to
+// stop the DSP on the spot, which cut the tail and played it back - as loud as
+// when it was cut - whenever the block was switched on again.
+void TestBypassedReverbRingsOutAndDoesNotReplay() {
+  AudioEngine engine;
+  const BlockId reverb = engine.AddBlock(BlockKind::kReverb, 0, 0);
+  OPENAXE_EXPECT(engine.Connect(kInRailId, 0, reverb, 0).ok);
+  OPENAXE_EXPECT(engine.Connect(reverb, 0, kOutRailId, 0).ok);
+  engine.Reset(48000.0, kFrames);
+  const int second = 48000 / kFrames;
+  const auto peak_over = [&](int blocks, float in) {
+    float peak = 0.0f;
+    for (int i = 0; i < blocks; ++i)
+      for (float s : RunMono(engine, in * ((i & 1) ? 1.0f : -1.0f))) peak = std::max(peak, std::fabs(s));
+    return peak;
+  };
+  peak_over(second, 0.5f);
+
+  engine.SetBypass(reverb, true);
+  peak_over(second / 20, 0.0f);  // past the switch itself
+  OPENAXE_EXPECT(peak_over(second / 10, 0.0f) > 1e-3f);  // the tail is still there
+  peak_over(second * 8, 0.0f);
+  OPENAXE_EXPECT(peak_over(second / 10, 0.0f) < 1e-4f);  // and dies away
+  for (float s : RunMono(engine, 0.5f)) OPENAXE_EXPECT(s == 0.5f);  // exact passthrough
+
+  engine.SetBypass(reverb, false);
+  OPENAXE_EXPECT(peak_over(second / 2, 0.0f) < 1e-4f);  // nothing comes back
+}
+
 // Per-block I/O trims: the user-facing Input/Output knobs every block kind
 // shows. Before these existed the web app applied them with its own Web Audio
 // GainNodes and the desktop path forwarded them onto the Amp family's
@@ -1539,6 +1568,7 @@ int main() {
   TestDsparkKindsDefaultParamsAndProcessRealAudio();
   TestUnknownBlockIsSafeNoOp();
   TestBypassSkipsDspAndPassesInputThrough();
+  TestBypassedReverbRingsOutAndDoesNotReplay();
   TestBlockTrimsScaleInputAndOutput();
   TestReverbControlsResolvePerAlgorithm();
   TestAmpToneStackAndPassthroughWithoutModel();

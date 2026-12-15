@@ -506,6 +506,13 @@ constexpr dsp::ParamSmoothing kSynthSmoothing[] = {
 
 }  // namespace
 
+// Reverb bypass: how fast the input is moved off the DSP, and how quiet
+// (-100 dBFS) for how long the tail must be before the DSP stops running. The
+// wait outlasts the longest pre-delay plus the longest reflection.
+constexpr double kBypassFadeSeconds = 0.010;
+constexpr double kTailSilenceSeconds = 0.5;
+constexpr float kTailSilencePeak = 1e-5f;
+
 // Every placeable block's live state: which DSP object (if any) backs it,
 // the atomic param mirror Process() applies from, and its pre-allocated
 // scratch buffers. Kept as a heap-allocated, never-moved object (owned via
@@ -579,7 +586,8 @@ struct AudioEngine::BlockState {
   std::atomic<bool> amp_output_level_active{false};
 
   // Real-time safe: when true, Process() skips ApplyRealtimeParams/RunDsp
-  // for this block entirely and passes port-0 input straight to output.
+  // for this block entirely and passes port-0 input straight to output. A
+  // reverb keeps running, with no input, until its tail has died away.
   std::atomic<bool> bypassed{false};
 
   // Per-block I/O staging gain (see SetInputTrim). Unity by default, and
@@ -654,6 +662,17 @@ struct AudioEngine::BlockState {
   std::atomic<bool> synth_gate{false};
   // Audio thread only: the block's notes were released when it was bypassed.
   bool synth_bypass_released = false;
+
+  // Reverb bypass, audio thread only. `bypass_send` is the share of the input
+  // that still reaches the DSP: it ramps over kBypassFadeSeconds so the switch
+  // doesn't click (negative: not processed yet, start at the target). The rest
+  // goes around it through bypass_l/r.
+  float bypass_send = -1.0f;
+  // How long the bypassed DSP has been silent; past kTailSilenceSeconds it
+  // stops running.
+  double bypass_silence_s = 0.0;
+  std::vector<float> bypass_l;
+  std::vector<float> bypass_r;
 
   // input_l/input_r[port][frame]; most kinds use only port 0. kMixer uses
   // kMixerInputCount independent ports, summed together into port 0 right
@@ -783,6 +802,9 @@ void AudioEngine::EnsureBuffers(BlockState& state) {
   state.input_r.assign(ports, std::vector<float>(static_cast<size_t>(max_block_size_), 0.0f));
   state.output_l.assign(static_cast<size_t>(max_block_size_), 0.0f);
   state.output_r.assign(static_cast<size_t>(max_block_size_), 0.0f);
+  state.bypass_l.assign(static_cast<size_t>(max_block_size_), 0.0f);
+  state.bypass_r.assign(static_cast<size_t>(max_block_size_), 0.0f);
+  state.bypass_send = -1.0f;
 }
 
 void AudioEngine::ConfigureDryDelay(BlockState& state) {
@@ -1847,6 +1869,51 @@ void AudioEngine::ApplyCabCuts(AudioEngine::BlockState& state, float* out_l, flo
   }
 }
 
+// Before a reverb's DSP runs: take the bypassed share of the input out of it
+// and park it in bypass_l/r. Returns false when there is nothing to do - the
+// reverb is fully on, or bypassed with its tail already gone. Skipping the DSP
+// the moment bypass is pressed would freeze the tail and play it back later.
+// RT-safe.
+bool AudioEngine::SplitReverbBypass(BlockState& state, bool bypassed, int num_frames) {
+  const float target = bypassed ? 0.0f : 1.0f;
+  if (state.bypass_send < 0.0f) {
+    state.bypass_send = target;
+    state.bypass_silence_s = kTailSilenceSeconds;
+  }
+  if (state.bypass_send == target &&
+      (!bypassed || state.bypass_silence_s >= kTailSilenceSeconds)) {
+    return false;
+  }
+  if (state.bypass_send != target) state.bypass_silence_s = 0.0;
+  const float step = static_cast<float>(1.0 / (kBypassFadeSeconds * sample_rate_));
+  float* in[2] = {state.input_l[0].data(), state.input_r[0].data()};
+  for (int i = 0; i < num_frames; ++i) {
+    state.bypass_send = bypassed ? std::max(state.bypass_send - step, 0.0f)
+                                 : std::min(state.bypass_send + step, 1.0f);
+    const float around = 1.0f - state.bypass_send;
+    state.bypass_l[static_cast<size_t>(i)] = in[0][i] * around;
+    state.bypass_r[static_cast<size_t>(i)] = in[1][i] * around;
+    in[0][i] *= state.bypass_send;
+    in[1][i] *= state.bypass_send;
+  }
+  return true;
+}
+
+// After the DSP ran: note whether the tail has died away, then add back what
+// went around it. RT-safe.
+void AudioEngine::JoinReverbBypass(BlockState& state, bool bypassed, int num_frames) {
+  float peak = 0.0f;
+  for (int i = 0; i < num_frames; ++i) {
+    float& l = state.output_l[static_cast<size_t>(i)];
+    float& r = state.output_r[static_cast<size_t>(i)];
+    peak = std::max({peak, std::fabs(l), std::fabs(r)});
+    l += state.bypass_l[static_cast<size_t>(i)];
+    r += state.bypass_r[static_cast<size_t>(i)];
+  }
+  const bool silent = bypassed && state.bypass_send == 0.0f && peak < kTailSilencePeak;
+  state.bypass_silence_s = silent ? state.bypass_silence_s + num_frames / sample_rate_ : 0.0;
+}
+
 // Run one block's DSP over the [start, start+num_frames) slice of its buffers
 // into its output buffers. The std::visit inlines to a switch over the
 // variant's alternatives - no virtual dispatch on the audio path. Real-time
@@ -2112,7 +2179,11 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
       }
     }
 
-    if (state.bypassed.load(std::memory_order_relaxed)) {
+    const bool bypassed = state.bypassed.load(std::memory_order_relaxed);
+    const bool ring_out =
+        state.kind == graph::BlockKind::kReverb && SplitReverbBypass(state, bypassed, num_frames);
+
+    if (bypassed && !ring_out) {
 #if OPENAXE_BLOCK_SYNTH_COMPILED
       // A bypassed synth would otherwise keep its notes held until it came
       // back - release them once, as the bypass starts.
@@ -2225,6 +2296,8 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
         }
       }
     }
+
+    if (ring_out) JoinReverbBypass(state, bypassed, num_frames);
 
     if (const float out_trim = state.output_trim.load(std::memory_order_relaxed); out_trim != 1.0f) {
       for (int i = 0; i < num_frames; ++i) {
