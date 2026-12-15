@@ -1,4 +1,4 @@
-#include "openaxe/dsp/dragonfly_plate_reverb.h"
+#include "openaxe/dsp/plate_reverb.h"
 
 // Studio-grade Dattorro Figure-8 Stereo Plate Reverb (issue #618).
 //
@@ -45,8 +45,8 @@ constexpr int kHighCut = 7;
 constexpr int kEarlyDamp = 8;
 constexpr int kLevel = 9;  // scales the whole wet signal, never the dry
 
-const DragonflyPlateReverb::ParamInfo kParamInfo[kParamCount] = {
-#include "generated/dragonfly_plate_reverb_params.inc"
+const PlateReverb::ParamInfo kParamInfo[kParamCount] = {
+#include "generated/plate_reverb_params.inc"
 };
 
 // Classic Dattorro input diffusion times converted to milliseconds (from 29.761 kHz).
@@ -104,7 +104,7 @@ struct TankHalf {
 
 }  // namespace
 
-struct DragonflyPlateReverb::Impl {
+struct PlateReverb::Impl {
   float dry = 80.0f, wet = 65.0f, algorithm = 0.0f;
   float width = 100.0f, predelay = 10.0f, decay = 2.0f;
   float low_cut = 0.0f, high_cut = 10000.0f, early_damp = 8000.0f;
@@ -156,19 +156,19 @@ struct DragonflyPlateReverb::Impl {
   }
 };
 
-DragonflyPlateReverb::DragonflyPlateReverb() : impl_(std::make_unique<Impl>()) {
+PlateReverb::PlateReverb() : impl_(std::make_unique<Impl>()) {
   impl_->Resize(48000.0f);
 }
 
-DragonflyPlateReverb::~DragonflyPlateReverb() = default;
+PlateReverb::~PlateReverb() = default;
 
-void DragonflyPlateReverb::Reset(double sample_rate) {
+void PlateReverb::Reset(double sample_rate) {
   impl_->Resize(static_cast<float>(sample_rate));
 }
 
-void DragonflyPlateReverb::Mute() { impl_->Silence(); }
+void PlateReverb::Mute() { impl_->Silence(); }
 
-void DragonflyPlateReverb::Process(const float* const* input, float* const* output,
+void PlateReverb::Process(const float* const* input, float* const* output,
                                    int num_frames) {
   if (num_frames <= 0) return;
   Impl& st = *impl_;
@@ -320,13 +320,13 @@ void DragonflyPlateReverb::Process(const float* const* input, float* const* outp
   }
 }
 
-int DragonflyPlateReverb::ParamCount() { return kParamCount; }
+int PlateReverb::ParamCount() { return kParamCount; }
 
-const DragonflyPlateReverb::ParamInfo& DragonflyPlateReverb::GetParamInfo(int index) {
+const PlateReverb::ParamInfo& PlateReverb::GetParamInfo(int index) {
   return kParamInfo[static_cast<size_t>(index)];
 }
 
-float DragonflyPlateReverb::GetParam(int index) const {
+float PlateReverb::GetParam(int index) const {
   const Impl& st = *impl_;
   switch (index) {
     case kDryLevel: return st.dry;
@@ -343,7 +343,7 @@ float DragonflyPlateReverb::GetParam(int index) const {
   }
 }
 
-void DragonflyPlateReverb::SetParam(int index, float value) {
+void PlateReverb::SetParam(int index, float value) {
   Impl& st = *impl_;
   switch (index) {
     case kDryLevel: st.dry = std::clamp(value, 0.0f, 100.0f); break;

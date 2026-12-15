@@ -1154,7 +1154,7 @@
       "comment": "Algorithm choice is a structural block-level swap (openaxe_set_reverb_algorithm), not a generic param - see paramSchema.ts's reverbAlgorithm field. roomSize/damping are web-only UI abstractions computed via per-algorithm formulas in the web reverb worklet into decay/high_cut; they have no 1:1 core symbol and are listed under derived, not variants. Reverb params also carry `default`, the DSP's own initial value, so the UI's Expert knobs can show it; reverb_quality_test checks it against the DSP.",
       "variants": {
         "hall": {
-          "cppFile": "dragonfly_hall_reverb.cpp",
+          "cppFile": "hall_reverb.cpp",
           "params": [
             {
               "symbol": "dry_level",
@@ -1387,7 +1387,7 @@
           ]
         },
         "room": {
-          "cppFile": "dragonfly_room_reverb.cpp",
+          "cppFile": "room_reverb.cpp",
           "params": [
             {
               "symbol": "dry_level",
@@ -1608,7 +1608,7 @@
           ]
         },
         "plate": {
-          "cppFile": "dragonfly_plate_reverb.cpp",
+          "cppFile": "plate_reverb.cpp",
           "params": [
             {
               "symbol": "dry_level",
@@ -1733,7 +1733,7 @@
           ]
         },
         "early-reflections": {
-          "cppFile": "dragonfly_early_reflections.cpp",
+          "cppFile": "early_reflections.cpp",
           "params": [
             {
               "symbol": "dry_level",

@@ -1,4 +1,4 @@
-#include "openaxe/dsp/dragonfly_hall_reverb.h"
+#include "openaxe/dsp/hall_reverb.h"
 
 // Studio-grade 8-channel Hadamard FDN hall reverb (issue #618).
 //
@@ -58,8 +58,8 @@ constexpr int kEarlySend = 16;
 constexpr int kModulation = 17;
 constexpr int kLevel = 18;  // scales the whole wet signal, never the dry
 
-const DragonflyHallReverb::ParamInfo kParamInfo[kParamCount] = {
-#include "generated/dragonfly_hall_reverb_params.inc"
+const HallReverb::ParamInfo kParamInfo[kParamCount] = {
+#include "generated/hall_reverb_params.inc"
 };
 
 constexpr int kFdnLines = 8;
@@ -108,7 +108,7 @@ struct FdnLine {
 
 }  // namespace
 
-struct DragonflyHallReverb::Impl {
+struct HallReverb::Impl {
   float dry = 80.0f, early = 60.0f, late = 65.0f;
   float size = 30.0f, width = 100.0f, predelay = 0.0f, diffuse = 65.0f;
   float low_cut = 0.0f, low_xo = 300.0f, low_mult = 1.0f;
@@ -179,19 +179,19 @@ struct DragonflyHallReverb::Impl {
   }
 };
 
-DragonflyHallReverb::DragonflyHallReverb() : impl_(std::make_unique<Impl>()) {
+HallReverb::HallReverb() : impl_(std::make_unique<Impl>()) {
   impl_->Resize(48000.0f);
 }
 
-DragonflyHallReverb::~DragonflyHallReverb() = default;
+HallReverb::~HallReverb() = default;
 
-void DragonflyHallReverb::Reset(double sample_rate) {
+void HallReverb::Reset(double sample_rate) {
   impl_->Resize(static_cast<float>(sample_rate));
 }
 
-void DragonflyHallReverb::Mute() { impl_->Silence(); }
+void HallReverb::Mute() { impl_->Silence(); }
 
-void DragonflyHallReverb::Process(const float* const* input, float* const* output,
+void HallReverb::Process(const float* const* input, float* const* output,
                                   int num_frames) {
   if (num_frames <= 0) return;
   Impl& st = *impl_;
@@ -353,13 +353,13 @@ void DragonflyHallReverb::Process(const float* const* input, float* const* outpu
   }
 }
 
-int DragonflyHallReverb::ParamCount() { return kParamCount; }
+int HallReverb::ParamCount() { return kParamCount; }
 
-const DragonflyHallReverb::ParamInfo& DragonflyHallReverb::GetParamInfo(int index) {
+const HallReverb::ParamInfo& HallReverb::GetParamInfo(int index) {
   return kParamInfo[static_cast<size_t>(index)];
 }
 
-float DragonflyHallReverb::GetParam(int index) const {
+float HallReverb::GetParam(int index) const {
   const Impl& st = *impl_;
   switch (index) {
     case kDryLevel: return st.dry;
@@ -385,7 +385,7 @@ float DragonflyHallReverb::GetParam(int index) const {
   }
 }
 
-void DragonflyHallReverb::SetParam(int index, float value) {
+void HallReverb::SetParam(int index, float value) {
   Impl& st = *impl_;
   switch (index) {
     case kDryLevel: st.dry = std::clamp(value, 0.0f, 100.0f); break;

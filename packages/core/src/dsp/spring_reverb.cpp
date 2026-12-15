@@ -263,7 +263,7 @@ void SpringReverb::Process(const float* const* input, float* const* output, int 
       float out = 0.0f;
       for (int s = 0; s < kNumSprings; ++s) {
         // Wander is capped at kMaxWanderFraction of each spring's own length.
-        // The param is nominally in ms (it shares the Dragonfly `wander`
+        // The param is nominally in ms (it shares the hall's `wander`
         // range), but a spring is only 28-73ms long, so the raw millisecond
         // value would detune the shortest spring by a third and turn a steady
         // note into a warble 22 dB below where it started.

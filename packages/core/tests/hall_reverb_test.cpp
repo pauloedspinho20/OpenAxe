@@ -2,7 +2,7 @@
 // (issue #618), sweeps every exposed parameter, and verifies stereo
 // decorrelation and an active `high_xo` crossover. Decay time, loudness and
 // click checks for every algorithm live in reverb_quality_test.cpp.
-#include "openaxe/dsp/dragonfly_hall_reverb.h"
+#include "openaxe/dsp/hall_reverb.h"
 
 #include <cmath>
 #include <string>
@@ -10,7 +10,7 @@
 
 #include "test_harness.h"
 
-using openaxe::dsp::DragonflyHallReverb;
+using openaxe::dsp::HallReverb;
 
 namespace {
 
@@ -36,17 +36,17 @@ float MeasureRms(const std::vector<float>& l, const std::vector<float>& r, int s
 }
 
 void TestParamCountAndInfo() {
-  OPENAXE_EXPECT(DragonflyHallReverb::ParamCount() == 19);
-  const auto& dry = DragonflyHallReverb::GetParamInfo(0);
+  OPENAXE_EXPECT(HallReverb::ParamCount() == 19);
+  const auto& dry = HallReverb::GetParamInfo(0);
   OPENAXE_EXPECT(std::string(dry.symbol) == "dry_level");
-  const auto& modulation = DragonflyHallReverb::GetParamInfo(17);
+  const auto& modulation = HallReverb::GetParamInfo(17);
   OPENAXE_EXPECT(std::string(modulation.symbol) == "modulation");
 }
 
 void TestGetSetEveryParam() {
-  DragonflyHallReverb reverb;
-  for (int i = 0; i < DragonflyHallReverb::ParamCount(); ++i) {
-    const auto& info = DragonflyHallReverb::GetParamInfo(i);
+  HallReverb reverb;
+  for (int i = 0; i < HallReverb::ParamCount(); ++i) {
+    const auto& info = HallReverb::GetParamInfo(i);
     reverb.SetParam(i, info.min_value);
     OPENAXE_EXPECT(reverb.GetParam(i) == info.min_value);
     reverb.SetParam(i, info.max_value);
@@ -55,7 +55,7 @@ void TestGetSetEveryParam() {
 }
 
 void TestProcessProducesFiniteReverbTail() {
-  DragonflyHallReverb reverb;
+  HallReverb reverb;
   reverb.Reset(48000.0);
 
   reverb.SetParam(0 /* dry_level */, 0.0f);
@@ -88,7 +88,7 @@ void TestProcessProducesFiniteReverbTail() {
 }
 
 void TestMonoInputProducesDecorrelatedStereoEvenAtZeroSpin() {
-  DragonflyHallReverb reverb;
+  HallReverb reverb;
   reverb.Reset(48000.0);
   reverb.SetParam(0 /* dry_level */, 0.0f);
   reverb.SetParam(1 /* early_level */, 60.0f);
@@ -118,7 +118,7 @@ void TestHighXoIsActive() {
   }
 
   auto render_tail_rms = [&](float high_xo_hz) {
-    DragonflyHallReverb reverb;
+    HallReverb reverb;
     reverb.Reset(48000.0);
     reverb.SetParam(0 /* dry_level */, 0.0f);
     reverb.SetParam(1 /* early_level */, 0.0f);

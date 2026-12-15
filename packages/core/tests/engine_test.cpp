@@ -2,7 +2,7 @@
 // #14's extern "C" ABI: buffer routing, mixer summing, passthrough for
 // not-yet-wrapped block kinds, and reverb algorithm switching. Exercises
 // openaxe::engine::AudioEngine directly (not the extern "C" surface - see
-// api_realtime_test.cpp for that). Needs NAM_CORE_DIR/DRAGONFLY_DIR
+// api_realtime_test.cpp for that). Needs NAM_CORE_DIR
 // initialized, same as the rest of openaxe_core - see CMakeLists.txt's
 // comment on why engine.cpp doesn't degrade gracefully like the rest of
 // this file.
@@ -22,8 +22,8 @@
 #include "openaxe/dsp/chorus.h"
 #include "openaxe/dsp/compressor.h"
 #include "openaxe/dsp/delay.h"
-#include "openaxe/dsp/dragonfly_hall_reverb.h"
-#include "openaxe/dsp/dragonfly_plate_reverb.h"
+#include "openaxe/dsp/hall_reverb.h"
+#include "openaxe/dsp/plate_reverb.h"
 #include "openaxe/dsp/spring_reverb.h"
 #include "openaxe/dsp/equalizer.h"
 #include "openaxe/dsp/filter.h"
@@ -99,10 +99,10 @@ void TestUnconnectedOutputIsSilent() {
 void TestReverbDefaultsToHallThenSwitchesAlgorithm() {
   AudioEngine engine;
   const BlockId reverb = engine.AddBlock(BlockKind::kReverb, 0, 0);
-  OPENAXE_EXPECT(engine.ParamCount(reverb) == openaxe::dsp::DragonflyHallReverb::ParamCount());
+  OPENAXE_EXPECT(engine.ParamCount(reverb) == openaxe::dsp::HallReverb::ParamCount());
 
   engine.SetReverbAlgorithm(reverb, ReverbAlgorithm::kPlate);
-  OPENAXE_EXPECT(engine.ParamCount(reverb) == openaxe::dsp::DragonflyPlateReverb::ParamCount());
+  OPENAXE_EXPECT(engine.ParamCount(reverb) == openaxe::dsp::PlateReverb::ParamCount());
 
   // The hand-rolled spring tank is a fifth algorithm with its own surface.
   engine.SetReverbAlgorithm(reverb, ReverbAlgorithm::kSpring);

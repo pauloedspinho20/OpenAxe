@@ -11,10 +11,10 @@
 #include <string>
 #include <vector>
 
-#include "openaxe/dsp/dragonfly_early_reflections.h"
-#include "openaxe/dsp/dragonfly_hall_reverb.h"
-#include "openaxe/dsp/dragonfly_plate_reverb.h"
-#include "openaxe/dsp/dragonfly_room_reverb.h"
+#include "openaxe/dsp/early_reflections.h"
+#include "openaxe/dsp/hall_reverb.h"
+#include "openaxe/dsp/plate_reverb.h"
+#include "openaxe/dsp/room_reverb.h"
 #include "openaxe/dsp/spring_reverb.h"
 #include "serialization/json.h"
 #include "test_harness.h"
@@ -158,9 +158,9 @@ double UiDefaultDb(const char* high_cut) {
 
 void TestAlgorithmsAreLevelMatched() {
   const double spring = UiDefaultDb<SpringReverb>("high_cut");
-  const double hall = UiDefaultDb<DragonflyHallReverb>("high_cut");
-  const double room = UiDefaultDb<DragonflyRoomReverb>("in_high_cut");
-  const double plate = UiDefaultDb<DragonflyPlateReverb>("high_cut");
+  const double hall = UiDefaultDb<HallReverb>("high_cut");
+  const double room = UiDefaultDb<RoomReverb>("in_high_cut");
+  const double plate = UiDefaultDb<PlateReverb>("high_cut");
   std::printf("UI-default wet level: spring %.1f, hall %.1f, room %.1f, plate %.1f dB\n", spring,
               hall, room, plate);
   for (const double db : {hall, room, plate}) OPENAXE_EXPECT(std::fabs(db - spring) < 2.0);
@@ -223,7 +223,7 @@ void TestLevelScalesOnlyTheReverb(const char* name) {
 }
 
 Stereo EarlyIr(float program, float size) {
-  DragonflyEarlyReflections r;
+  EarlyReflections r;
   r.Reset(kSr);
   Set(r, "dry_level", 0.0f);
   Set(r, "program", program);
@@ -293,57 +293,57 @@ void TestAllSchemaDefaults() {
   for (const char* key : {"effects", "reverb", "variants"}) v = v != nullptr ? v->Find(key) : nullptr;
   OPENAXE_EXPECT(v != nullptr);
   if (v == nullptr) return;
-  TestSchemaDefaults<DragonflyHallReverb>(*v, "hall");
-  TestSchemaDefaults<DragonflyRoomReverb>(*v, "room");
-  TestSchemaDefaults<DragonflyPlateReverb>(*v, "plate");
-  TestSchemaDefaults<DragonflyEarlyReflections>(*v, "early-reflections");
+  TestSchemaDefaults<HallReverb>(*v, "hall");
+  TestSchemaDefaults<RoomReverb>(*v, "room");
+  TestSchemaDefaults<PlateReverb>(*v, "plate");
+  TestSchemaDefaults<EarlyReflections>(*v, "early-reflections");
   TestSchemaDefaults<SpringReverb>(*v, "spring");
 }
 
 }  // namespace
 
 int main() {
-  TestDecayIsSeconds<DragonflyHallReverb>("hall", nullptr, 0.10);
-  TestDecayIsSeconds<DragonflyRoomReverb>("room", "late_damp", 0.10);
-  TestDecayIsSeconds<DragonflyPlateReverb>("plate", "early_damp", 0.10);
+  TestDecayIsSeconds<HallReverb>("hall", nullptr, 0.10);
+  TestDecayIsSeconds<RoomReverb>("room", "late_damp", 0.10);
+  TestDecayIsSeconds<PlateReverb>("plate", "early_damp", 0.10);
 
-  TestLoudnessHoldsAcrossDecay<DragonflyHallReverb>("hall");
-  TestLoudnessHoldsAcrossDecay<DragonflyRoomReverb>("room");
-  TestLoudnessHoldsAcrossDecay<DragonflyPlateReverb>("plate");
+  TestLoudnessHoldsAcrossDecay<HallReverb>("hall");
+  TestLoudnessHoldsAcrossDecay<RoomReverb>("room");
+  TestLoudnessHoldsAcrossDecay<PlateReverb>("plate");
   TestAlgorithmsAreLevelMatched();
 
   // Every continuous gain/time knob. Size and predelay glide the read position,
   // so their pitch bends for 20 ms; that is not a step.
   for (const char* s : {"dry_level", "early_level", "late_level", "wet_level", "early_send"}) {
-    TestNoClick<DragonflyHallReverb>("hall", s, 100.0f, 20.0f);
-    TestNoClick<DragonflyRoomReverb>("room", s, 100.0f, 20.0f);
+    TestNoClick<HallReverb>("hall", s, 100.0f, 20.0f);
+    TestNoClick<RoomReverb>("room", s, 100.0f, 20.0f);
   }
-  TestNoClick<DragonflyHallReverb>("hall", "wander", 5.0f, 40.0f);
-  TestNoClick<DragonflyHallReverb>("hall", "modulation", 100.0f, 0.0f);
-  TestNoClick<DragonflyHallReverb>("hall", "decay", 1.0f, 8.0f);
-  TestNoClick<DragonflyHallReverb>("hall", "width", 50.0f, 150.0f);
-  TestNoClick<DragonflyHallReverb>("hall", "size", 30.0f, 36.0f);
-  TestNoClick<DragonflyHallReverb>("hall", "delay", 0.0f, 5.0f);
-  TestNoClick<DragonflyRoomReverb>("room", "wander", 0.0f, 100.0f);
-  TestNoClick<DragonflyRoomReverb>("room", "decay", 1.0f, 8.0f);
-  TestNoClick<DragonflyRoomReverb>("room", "width", 50.0f, 150.0f);
-  TestNoClick<DragonflyRoomReverb>("room", "size", 16.0f, 19.0f);
-  TestNoClick<DragonflyRoomReverb>("room", "predelay", 0.0f, 5.0f);
+  TestNoClick<HallReverb>("hall", "wander", 5.0f, 40.0f);
+  TestNoClick<HallReverb>("hall", "modulation", 100.0f, 0.0f);
+  TestNoClick<HallReverb>("hall", "decay", 1.0f, 8.0f);
+  TestNoClick<HallReverb>("hall", "width", 50.0f, 150.0f);
+  TestNoClick<HallReverb>("hall", "size", 30.0f, 36.0f);
+  TestNoClick<HallReverb>("hall", "delay", 0.0f, 5.0f);
+  TestNoClick<RoomReverb>("room", "wander", 0.0f, 100.0f);
+  TestNoClick<RoomReverb>("room", "decay", 1.0f, 8.0f);
+  TestNoClick<RoomReverb>("room", "width", 50.0f, 150.0f);
+  TestNoClick<RoomReverb>("room", "size", 16.0f, 19.0f);
+  TestNoClick<RoomReverb>("room", "predelay", 0.0f, 5.0f);
   for (const char* s : {"dry_level", "early_level", "wet_level"}) {
-    TestNoClick<DragonflyPlateReverb>("plate", s, 100.0f, 20.0f);
-    TestNoClick<DragonflyEarlyReflections>("early", s, 100.0f, 20.0f);
+    TestNoClick<PlateReverb>("plate", s, 100.0f, 20.0f);
+    TestNoClick<EarlyReflections>("early", s, 100.0f, 20.0f);
   }
-  TestNoClick<DragonflyPlateReverb>("plate", "decay", 1.0f, 8.0f);
-  TestNoClick<DragonflyPlateReverb>("plate", "width", 50.0f, 150.0f);
-  TestNoClick<DragonflyPlateReverb>("plate", "predelay", 0.0f, 5.0f);
-  TestNoClick<DragonflyEarlyReflections>("early", "width", 50.0f, 150.0f);
-  TestNoClick<DragonflyEarlyReflections>("early", "size", 30.0f, 36.0f);
-  TestNoClick<DragonflyEarlyReflections>("early", "program", 2.0f, 3.0f);
+  TestNoClick<PlateReverb>("plate", "decay", 1.0f, 8.0f);
+  TestNoClick<PlateReverb>("plate", "width", 50.0f, 150.0f);
+  TestNoClick<PlateReverb>("plate", "predelay", 0.0f, 5.0f);
+  TestNoClick<EarlyReflections>("early", "width", 50.0f, 150.0f);
+  TestNoClick<EarlyReflections>("early", "size", 30.0f, 36.0f);
+  TestNoClick<EarlyReflections>("early", "program", 2.0f, 3.0f);
 
-  TestLevelScalesOnlyTheReverb<DragonflyHallReverb>("hall");
-  TestLevelScalesOnlyTheReverb<DragonflyRoomReverb>("room");
-  TestLevelScalesOnlyTheReverb<DragonflyPlateReverb>("plate");
-  TestLevelScalesOnlyTheReverb<DragonflyEarlyReflections>("early");
+  TestLevelScalesOnlyTheReverb<HallReverb>("hall");
+  TestLevelScalesOnlyTheReverb<RoomReverb>("room");
+  TestLevelScalesOnlyTheReverb<PlateReverb>("plate");
+  TestLevelScalesOnlyTheReverb<EarlyReflections>("early");
   TestLevelScalesOnlyTheReverb<SpringReverb>("spring");
 
   TestEarlyReflectionsStereoAndPrograms();

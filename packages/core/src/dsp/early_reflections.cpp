@@ -1,4 +1,4 @@
-#include "openaxe/dsp/dragonfly_early_reflections.h"
+#include "openaxe/dsp/early_reflections.h"
 
 // Studio-grade shared-buffer stereo Early Reflections (issue #618).
 //
@@ -37,8 +37,8 @@ constexpr int kLowCut = 5;
 constexpr int kHighCut = 6;
 constexpr int kLevel = 7;  // scales the whole wet signal, never the dry
 
-const DragonflyEarlyReflections::ParamInfo kParamInfo[kParamCount] = {
-#include "generated/dragonfly_early_reflections_params.inc"
+const EarlyReflections::ParamInfo kParamInfo[kParamCount] = {
+#include "generated/early_reflections_params.inc"
 };
 
 constexpr int kTaps = 12;
@@ -73,7 +73,7 @@ constexpr float kSmoothTauS = 0.020f;
 
 }  // namespace
 
-struct DragonflyEarlyReflections::Impl {
+struct EarlyReflections::Impl {
   float dry = 80.0f, wet = 80.0f, program = 2.0f;
   float size = 30.0f, width = 100.0f, low_cut = 0.0f, high_cut = 12000.0f;
   float level = 100.0f;
@@ -114,19 +114,19 @@ struct DragonflyEarlyReflections::Impl {
   }
 };
 
-DragonflyEarlyReflections::DragonflyEarlyReflections() : impl_(std::make_unique<Impl>()) {
+EarlyReflections::EarlyReflections() : impl_(std::make_unique<Impl>()) {
   impl_->Resize(48000.0f);
 }
 
-DragonflyEarlyReflections::~DragonflyEarlyReflections() = default;
+EarlyReflections::~EarlyReflections() = default;
 
-void DragonflyEarlyReflections::Reset(double sample_rate) {
+void EarlyReflections::Reset(double sample_rate) {
   impl_->Resize(static_cast<float>(sample_rate));
 }
 
-void DragonflyEarlyReflections::Mute() { impl_->Silence(); }
+void EarlyReflections::Mute() { impl_->Silence(); }
 
-void DragonflyEarlyReflections::Process(const float* const* input, float* const* output,
+void EarlyReflections::Process(const float* const* input, float* const* output,
                                         int num_frames) {
   if (num_frames <= 0) return;
   Impl& st = *impl_;
@@ -201,13 +201,13 @@ void DragonflyEarlyReflections::Process(const float* const* input, float* const*
   }
 }
 
-int DragonflyEarlyReflections::ParamCount() { return kParamCount; }
+int EarlyReflections::ParamCount() { return kParamCount; }
 
-const DragonflyEarlyReflections::ParamInfo& DragonflyEarlyReflections::GetParamInfo(int index) {
+const EarlyReflections::ParamInfo& EarlyReflections::GetParamInfo(int index) {
   return kParamInfo[static_cast<size_t>(index)];
 }
 
-float DragonflyEarlyReflections::GetParam(int index) const {
+float EarlyReflections::GetParam(int index) const {
   const Impl& st = *impl_;
   switch (index) {
     case kDryLevel: return st.dry;
@@ -222,7 +222,7 @@ float DragonflyEarlyReflections::GetParam(int index) const {
   }
 }
 
-void DragonflyEarlyReflections::SetParam(int index, float value) {
+void EarlyReflections::SetParam(int index, float value) {
   Impl& st = *impl_;
   switch (index) {
     case kDryLevel: st.dry = std::clamp(value, 0.0f, 100.0f); break;

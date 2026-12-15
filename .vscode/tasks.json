@@ -280,7 +280,7 @@
       "label": "C++: Init submodules",
       "type": "shell",
       "command": "node scripts/setup.mjs --submodules-only",
-      "detail": "One-time fetch of the vendored DSP library submodules (dspark's Effects, NAMCore's Eigen/AudioDSPTools, Dragonfly's dpf) - needed before configuring packages/core. Skips whatever is already present",
+      "detail": "One-time fetch of the vendored DSP library submodules (dspark's Effects, NAMCore's Eigen/AudioDSPTools) - needed before configuring packages/core. Skips whatever is already present",
       "group": "build",
       "presentation": {
         "reveal": "always",
@@ -306,7 +306,7 @@
       "label": "C++: Build",
       "type": "shell",
       "command": "cmake --build packages/core/build",
-      "detail": "Builds packages/core (graph engine, NAM wrapper, Dragonfly Reverb algorithms)",
+      "detail": "Builds packages/core (graph engine, NAM wrapper, reverb algorithms)",
       "group": {
         "kind": "build",
         "isDefault": false
@@ -323,7 +323,7 @@
       "label": "C++: Test",
       "type": "shell",
       "command": "ctest --test-dir packages/core/build --output-on-failure",
-      "detail": "Runs the packages/core CTest suite (graph engine, NAM inference, all 4 Dragonfly Reverb algorithms)",
+      "detail": "Runs the packages/core CTest suite (graph engine, NAM inference, all reverb algorithms)",
       "group": {
         "kind": "test",
         "isDefault": false

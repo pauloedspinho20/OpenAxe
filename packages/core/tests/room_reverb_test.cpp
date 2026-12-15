@@ -2,7 +2,7 @@
 // reverb (issue #618), sweeps every exposed parameter, and verifies stereo
 // decorrelation. Decay time, loudness and click checks for every algorithm live
 // in reverb_quality_test.cpp.
-#include "openaxe/dsp/dragonfly_room_reverb.h"
+#include "openaxe/dsp/room_reverb.h"
 
 #include <cmath>
 #include <string>
@@ -10,7 +10,7 @@
 
 #include "test_harness.h"
 
-using openaxe::dsp::DragonflyRoomReverb;
+using openaxe::dsp::RoomReverb;
 
 namespace {
 
@@ -26,17 +26,17 @@ float MeasureCorrelation(const std::vector<float>& l, const std::vector<float>& 
 }
 
 void TestParamCountAndInfo() {
-  OPENAXE_EXPECT(DragonflyRoomReverb::ParamCount() == 18);
-  const auto& dry = DragonflyRoomReverb::GetParamInfo(0);
+  OPENAXE_EXPECT(RoomReverb::ParamCount() == 18);
+  const auto& dry = RoomReverb::GetParamInfo(0);
   OPENAXE_EXPECT(std::string(dry.symbol) == "dry_level");
-  const auto& low_cut = DragonflyRoomReverb::GetParamInfo(16);
+  const auto& low_cut = RoomReverb::GetParamInfo(16);
   OPENAXE_EXPECT(std::string(low_cut.symbol) == "in_low_cut");
 }
 
 void TestGetSetEveryParam() {
-  DragonflyRoomReverb reverb;
-  for (int i = 0; i < DragonflyRoomReverb::ParamCount(); ++i) {
-    const auto& info = DragonflyRoomReverb::GetParamInfo(i);
+  RoomReverb reverb;
+  for (int i = 0; i < RoomReverb::ParamCount(); ++i) {
+    const auto& info = RoomReverb::GetParamInfo(i);
     reverb.SetParam(i, info.min_value);
     OPENAXE_EXPECT(reverb.GetParam(i) == info.min_value);
     reverb.SetParam(i, info.max_value);
@@ -45,7 +45,7 @@ void TestGetSetEveryParam() {
 }
 
 void TestProcessProducesFiniteReverbTail() {
-  DragonflyRoomReverb reverb;
+  RoomReverb reverb;
   reverb.Reset(48000.0);
 
   reverb.SetParam(0 /* dry_level */, 0.0f);
@@ -78,7 +78,7 @@ void TestProcessProducesFiniteReverbTail() {
 }
 
 void TestMonoInputProducesDecorrelatedStereoEvenAtZeroSpin() {
-  DragonflyRoomReverb reverb;
+  RoomReverb reverb;
   reverb.Reset(48000.0);
   reverb.SetParam(0 /* dry_level */, 0.0f);
   reverb.SetParam(1 /* early_level */, 60.0f);

@@ -2,7 +2,7 @@
 // (issue #618), sweeps every exposed parameter, and verifies stereo
 // decorrelation and decoupled `high_cut` vs `early_damp`. Decay time, loudness
 // and click checks for every algorithm live in reverb_quality_test.cpp.
-#include "openaxe/dsp/dragonfly_plate_reverb.h"
+#include "openaxe/dsp/plate_reverb.h"
 
 #include <cmath>
 #include <string>
@@ -10,7 +10,7 @@
 
 #include "test_harness.h"
 
-using openaxe::dsp::DragonflyPlateReverb;
+using openaxe::dsp::PlateReverb;
 
 namespace {
 
@@ -36,17 +36,17 @@ float MeasureRms(const std::vector<float>& l, const std::vector<float>& r, int s
 }
 
 void TestParamCountAndInfo() {
-  OPENAXE_EXPECT(DragonflyPlateReverb::ParamCount() == 10);
-  const auto& dry = DragonflyPlateReverb::GetParamInfo(0);
+  OPENAXE_EXPECT(PlateReverb::ParamCount() == 10);
+  const auto& dry = PlateReverb::GetParamInfo(0);
   OPENAXE_EXPECT(std::string(dry.symbol) == "dry_level");
-  const auto& damp = DragonflyPlateReverb::GetParamInfo(8);
+  const auto& damp = PlateReverb::GetParamInfo(8);
   OPENAXE_EXPECT(std::string(damp.symbol) == "early_damp");
 }
 
 void TestGetSetEveryParam() {
-  DragonflyPlateReverb reverb;
-  for (int i = 0; i < DragonflyPlateReverb::ParamCount(); ++i) {
-    const auto& info = DragonflyPlateReverb::GetParamInfo(i);
+  PlateReverb reverb;
+  for (int i = 0; i < PlateReverb::ParamCount(); ++i) {
+    const auto& info = PlateReverb::GetParamInfo(i);
     reverb.SetParam(i, info.min_value);
     OPENAXE_EXPECT(reverb.GetParam(i) == info.min_value);
     reverb.SetParam(i, info.max_value);
@@ -55,7 +55,7 @@ void TestGetSetEveryParam() {
 }
 
 void TestProcessProducesFiniteReverbTail() {
-  DragonflyPlateReverb reverb;
+  PlateReverb reverb;
   reverb.Reset(48000.0);
 
   reverb.SetParam(0 /* dry_level */, 0.0f);
@@ -87,7 +87,7 @@ void TestProcessProducesFiniteReverbTail() {
 }
 
 void TestMonoInputProducesDecorrelatedStereo() {
-  DragonflyPlateReverb reverb;
+  PlateReverb reverb;
   reverb.Reset(48000.0);
   reverb.SetParam(0 /* dry_level */, 0.0f);
   reverb.SetParam(1 /* wet_level */, 100.0f);
@@ -115,7 +115,7 @@ void TestHighCutAndEarlyDampAreDecoupled() {
   }
 
   auto render = [&](float high_cut, float early_damp) {
-    DragonflyPlateReverb reverb;
+    PlateReverb reverb;
     reverb.Reset(48000.0);
     reverb.SetParam(0 /* dry_level */, 0.0f);
     reverb.SetParam(1 /* wet_level */, 100.0f);

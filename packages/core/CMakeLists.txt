@@ -110,12 +110,9 @@ endif()
 
 # --- Permissive reverb algorithms (issue #372) ---
 # The four algorithmic reverbs (hall/room/plate/early-reflections) are
-# hand-written clean-room DSP with no third-party dependency - the former
-# Dragonfly Reverb (GPLv3) wrappers were replaced in #372, keeping the same
-# class names and 18/17/9/7-parameter surfaces so the engine, bridges,
-# presets and automation map see zero API change. They compile as plain
+# hand-written DSP with no third-party dependency. They compile as plain
 # C++20 sources straight into openaxe_core (the spring tank already arrives
-# via OPENAXE_BLOCK_SOURCES); no C++14 override, no vendor targets, no DPF.
+# via OPENAXE_BLOCK_SOURCES).
 if(NOT OPENAXE_REVERB_ALGOS_ENABLED)
   # effects.config.json has reverb compiled:false - skip the four algorithm
   # sources. engine.cpp's OPENAXE_BLOCK_REVERB guards drop the call sites.
@@ -123,10 +120,10 @@ if(NOT OPENAXE_REVERB_ALGOS_ENABLED)
                  "not building the algorithmic reverbs")
 else()
   target_sources(openaxe_core PRIVATE
-    src/dsp/dragonfly_hall_reverb.cpp
-    src/dsp/dragonfly_room_reverb.cpp
-    src/dsp/dragonfly_plate_reverb.cpp
-    src/dsp/dragonfly_early_reflections.cpp
+    src/dsp/hall_reverb.cpp
+    src/dsp/room_reverb.cpp
+    src/dsp/plate_reverb.cpp
+    src/dsp/early_reflections.cpp
   )
   set(OPENAXE_HAS_REVERB_ALGOS TRUE)
 endif()

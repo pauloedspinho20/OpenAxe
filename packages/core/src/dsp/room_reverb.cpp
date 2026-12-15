@@ -1,4 +1,4 @@
-#include "openaxe/dsp/dragonfly_room_reverb.h"
+#include "openaxe/dsp/room_reverb.h"
 
 // Studio-grade 8-channel compact Hadamard FDN room reverb (issue #618).
 //
@@ -45,8 +45,8 @@ constexpr int kBoostFreq = 15;
 constexpr int kInLowCut = 16;
 constexpr int kLevel = 17;  // scales the whole wet signal, never the dry
 
-const DragonflyRoomReverb::ParamInfo kParamInfo[kParamCount] = {
-#include "generated/dragonfly_room_reverb_params.inc"
+const RoomReverb::ParamInfo kParamInfo[kParamCount] = {
+#include "generated/room_reverb_params.inc"
 };
 
 constexpr int kFdnLines = 8;
@@ -93,7 +93,7 @@ struct FdnLine {
 
 }  // namespace
 
-struct DragonflyRoomReverb::Impl {
+struct RoomReverb::Impl {
   float dry = 80.0f, early = 55.0f, early_send = 50.0f, late = 60.0f;
   float size = 16.0f, width = 100.0f, predelay = 0.0f, decay = 1.2f, diffuse = 60.0f;
   float spin = 0.4f, wander = 20.0f;
@@ -161,19 +161,19 @@ struct DragonflyRoomReverb::Impl {
   }
 };
 
-DragonflyRoomReverb::DragonflyRoomReverb() : impl_(std::make_unique<Impl>()) {
+RoomReverb::RoomReverb() : impl_(std::make_unique<Impl>()) {
   impl_->Resize(48000.0f);
 }
 
-DragonflyRoomReverb::~DragonflyRoomReverb() = default;
+RoomReverb::~RoomReverb() = default;
 
-void DragonflyRoomReverb::Reset(double sample_rate) {
+void RoomReverb::Reset(double sample_rate) {
   impl_->Resize(static_cast<float>(sample_rate));
 }
 
-void DragonflyRoomReverb::Mute() { impl_->Silence(); }
+void RoomReverb::Mute() { impl_->Silence(); }
 
-void DragonflyRoomReverb::Process(const float* const* input, float* const* output,
+void RoomReverb::Process(const float* const* input, float* const* output,
                                   int num_frames) {
   if (num_frames <= 0) return;
   Impl& st = *impl_;
@@ -318,13 +318,13 @@ void DragonflyRoomReverb::Process(const float* const* input, float* const* outpu
   }
 }
 
-int DragonflyRoomReverb::ParamCount() { return kParamCount; }
+int RoomReverb::ParamCount() { return kParamCount; }
 
-const DragonflyRoomReverb::ParamInfo& DragonflyRoomReverb::GetParamInfo(int index) {
+const RoomReverb::ParamInfo& RoomReverb::GetParamInfo(int index) {
   return kParamInfo[static_cast<size_t>(index)];
 }
 
-float DragonflyRoomReverb::GetParam(int index) const {
+float RoomReverb::GetParam(int index) const {
   const Impl& st = *impl_;
   switch (index) {
     case kDryLevel: return st.dry;
@@ -349,7 +349,7 @@ float DragonflyRoomReverb::GetParam(int index) const {
   }
 }
 
-void DragonflyRoomReverb::SetParam(int index, float value) {
+void RoomReverb::SetParam(int index, float value) {
   Impl& st = *impl_;
   switch (index) {
     case kDryLevel: st.dry = std::clamp(value, 0.0f, 100.0f); break;

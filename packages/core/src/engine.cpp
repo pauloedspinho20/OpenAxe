@@ -31,16 +31,16 @@
 #include "openaxe/dsp/delay.h"
 #endif
 #if OPENAXE_BLOCK_REVERB_COMPILED
-#include "openaxe/dsp/dragonfly_early_reflections.h"
+#include "openaxe/dsp/early_reflections.h"
 #endif
 #if OPENAXE_BLOCK_REVERB_COMPILED
-#include "openaxe/dsp/dragonfly_hall_reverb.h"
+#include "openaxe/dsp/hall_reverb.h"
 #endif
 #if OPENAXE_BLOCK_REVERB_COMPILED
-#include "openaxe/dsp/dragonfly_plate_reverb.h"
+#include "openaxe/dsp/plate_reverb.h"
 #endif
 #if OPENAXE_BLOCK_REVERB_COMPILED
-#include "openaxe/dsp/dragonfly_room_reverb.h"
+#include "openaxe/dsp/room_reverb.h"
 #include "openaxe/dsp/spring_reverb.h"
 #endif
 #if OPENAXE_BLOCK_EQ_COMPILED
@@ -338,8 +338,8 @@ int PortCountFor(graph::BlockKind kind) {
 // through std::visit, so shrinking it changes nothing for the kinds that stay.
 using DspVariant = std::variant<std::monostate, dsp::NamAmp
 #if OPENAXE_BLOCK_REVERB_COMPILED
-                                , dsp::DragonflyHallReverb, dsp::DragonflyRoomReverb
-                                , dsp::DragonflyPlateReverb, dsp::DragonflyEarlyReflections
+                                , dsp::HallReverb, dsp::RoomReverb
+                                , dsp::PlateReverb, dsp::EarlyReflections
                                 , dsp::SpringReverb
 #endif
 #if OPENAXE_BLOCK_NOISE_GATE_COMPILED
@@ -446,23 +446,23 @@ constexpr dsp::ParamSmoothing kDelaySmoothing[] = {
 };
 #endif
 #if OPENAXE_BLOCK_REVERB_COMPILED
-constexpr dsp::ParamSmoothing kDragonflyHallReverbSmoothing[] = {
-#include "dsp/generated/dragonfly_hall_reverb_smoothing.inc"
+constexpr dsp::ParamSmoothing kHallReverbSmoothing[] = {
+#include "dsp/generated/hall_reverb_smoothing.inc"
 };
 #endif
 #if OPENAXE_BLOCK_REVERB_COMPILED
-constexpr dsp::ParamSmoothing kDragonflyRoomReverbSmoothing[] = {
-#include "dsp/generated/dragonfly_room_reverb_smoothing.inc"
+constexpr dsp::ParamSmoothing kRoomReverbSmoothing[] = {
+#include "dsp/generated/room_reverb_smoothing.inc"
 };
 #endif
 #if OPENAXE_BLOCK_REVERB_COMPILED
-constexpr dsp::ParamSmoothing kDragonflyPlateReverbSmoothing[] = {
-#include "dsp/generated/dragonfly_plate_reverb_smoothing.inc"
+constexpr dsp::ParamSmoothing kPlateReverbSmoothing[] = {
+#include "dsp/generated/plate_reverb_smoothing.inc"
 };
 #endif
 #if OPENAXE_BLOCK_REVERB_COMPILED
-constexpr dsp::ParamSmoothing kDragonflyEarlyReflectionsSmoothing[] = {
-#include "dsp/generated/dragonfly_early_reflections_smoothing.inc"
+constexpr dsp::ParamSmoothing kEarlyReflectionsSmoothing[] = {
+#include "dsp/generated/early_reflections_smoothing.inc"
 };
 #endif
 #if OPENAXE_BLOCK_REVERB_COMPILED
@@ -868,14 +868,14 @@ void AudioEngine::SeedSmoothing(BlockState& state) {
       break;
 #if OPENAXE_BLOCK_REVERB_COMPILED
     case graph::BlockKind::kReverb: {
-      if (std::holds_alternative<dsp::DragonflyHallReverb>(state.dsp)) {
-        table = kDragonflyHallReverbSmoothing;
-      } else if (std::holds_alternative<dsp::DragonflyRoomReverb>(state.dsp)) {
-        table = kDragonflyRoomReverbSmoothing;
-      } else if (std::holds_alternative<dsp::DragonflyPlateReverb>(state.dsp)) {
-        table = kDragonflyPlateReverbSmoothing;
-      } else if (std::holds_alternative<dsp::DragonflyEarlyReflections>(state.dsp)) {
-        table = kDragonflyEarlyReflectionsSmoothing;
+      if (std::holds_alternative<dsp::HallReverb>(state.dsp)) {
+        table = kHallReverbSmoothing;
+      } else if (std::holds_alternative<dsp::RoomReverb>(state.dsp)) {
+        table = kRoomReverbSmoothing;
+      } else if (std::holds_alternative<dsp::PlateReverb>(state.dsp)) {
+        table = kPlateReverbSmoothing;
+      } else if (std::holds_alternative<dsp::EarlyReflections>(state.dsp)) {
+        table = kEarlyReflectionsSmoothing;
       } else {
         table = kSpringReverbSmoothing;
       }
@@ -1227,8 +1227,8 @@ BlockId AudioEngine::AddBlock(graph::BlockKind kind, int row, int col) {
   }
 #if OPENAXE_BLOCK_REVERB_COMPILED
   else if (kind == graph::BlockKind::kReverb) {
-    state->dsp.emplace<dsp::DragonflyHallReverb>();  // default algorithm; see SetReverbAlgorithm
-    state->param_count.store(dsp::DragonflyHallReverb::ParamCount(), std::memory_order_relaxed);
+    state->dsp.emplace<dsp::HallReverb>();  // default algorithm; see SetReverbAlgorithm
+    state->param_count.store(dsp::HallReverb::ParamCount(), std::memory_order_relaxed);
     SeedParamsFromDsp(*state);
     RefreshReverbControlSlots(*state);
   }
@@ -3157,20 +3157,20 @@ void AudioEngine::SetReverbAlgorithm(BlockId id, ReverbAlgorithm algorithm) {
 
   switch (algorithm) {
     case ReverbAlgorithm::kHall:
-      state->dsp.emplace<dsp::DragonflyHallReverb>();
-      state->param_count.store(dsp::DragonflyHallReverb::ParamCount(), std::memory_order_relaxed);
+      state->dsp.emplace<dsp::HallReverb>();
+      state->param_count.store(dsp::HallReverb::ParamCount(), std::memory_order_relaxed);
       break;
     case ReverbAlgorithm::kRoom:
-      state->dsp.emplace<dsp::DragonflyRoomReverb>();
-      state->param_count.store(dsp::DragonflyRoomReverb::ParamCount(), std::memory_order_relaxed);
+      state->dsp.emplace<dsp::RoomReverb>();
+      state->param_count.store(dsp::RoomReverb::ParamCount(), std::memory_order_relaxed);
       break;
     case ReverbAlgorithm::kPlate:
-      state->dsp.emplace<dsp::DragonflyPlateReverb>();
-      state->param_count.store(dsp::DragonflyPlateReverb::ParamCount(), std::memory_order_relaxed);
+      state->dsp.emplace<dsp::PlateReverb>();
+      state->param_count.store(dsp::PlateReverb::ParamCount(), std::memory_order_relaxed);
       break;
     case ReverbAlgorithm::kEarlyReflections:
-      state->dsp.emplace<dsp::DragonflyEarlyReflections>();
-      state->param_count.store(dsp::DragonflyEarlyReflections::ParamCount(),
+      state->dsp.emplace<dsp::EarlyReflections>();
+      state->param_count.store(dsp::EarlyReflections::ParamCount(),
                                std::memory_order_relaxed);
       break;
     case ReverbAlgorithm::kSpring:
@@ -3387,13 +3387,13 @@ void AudioEngine::DeliverSynthMidi(BlockState& state, int start, int end) {
 ReverbAlgorithm AudioEngine::GetReverbAlgorithm(BlockId id) const {
   const BlockState* state = FindBlockThreadSafe(id);
   if (!state || state->kind != graph::BlockKind::kReverb) return ReverbAlgorithm::kHall;
-  if (std::holds_alternative<dsp::DragonflyRoomReverb>(state->dsp)) {
+  if (std::holds_alternative<dsp::RoomReverb>(state->dsp)) {
     return ReverbAlgorithm::kRoom;
   }
-  if (std::holds_alternative<dsp::DragonflyPlateReverb>(state->dsp)) {
+  if (std::holds_alternative<dsp::PlateReverb>(state->dsp)) {
     return ReverbAlgorithm::kPlate;
   }
-  if (std::holds_alternative<dsp::DragonflyEarlyReflections>(state->dsp)) {
+  if (std::holds_alternative<dsp::EarlyReflections>(state->dsp)) {
     return ReverbAlgorithm::kEarlyReflections;
   }
   if (std::holds_alternative<dsp::SpringReverb>(state->dsp)) {

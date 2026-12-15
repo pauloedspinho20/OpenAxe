@@ -9,7 +9,7 @@
 #include "openaxe/dsp/chorus.h"
 #endif
 #if OPENAXE_BLOCK_REVERB_COMPILED
-#include "openaxe/dsp/dragonfly_room_reverb.h"
+#include "openaxe/dsp/room_reverb.h"
 #endif
 
 // TinySoundFont (MIT) — single-header SF2 synthesizer, compiled here only.
@@ -35,7 +35,7 @@ constexpr int kSubBlockFrames = 64;
 constexpr float kPi = 3.14159265358979323846f;
 constexpr int kMaxVoices = 128;
 
-// DragonflyRoomReverb parameter indices (see dragonfly_room_reverb.cpp).
+// RoomReverb parameter indices (see room_reverb.cpp).
 constexpr int kRevDryLevel = 0;
 constexpr int kRevEarlyLevel = 1;
 constexpr int kRevEarlySend = 2;
@@ -108,7 +108,7 @@ class FxChain {
   openaxe::dsp::Chorus chorus;
 #endif
 #if OPENAXE_BLOCK_REVERB_COMPILED
-  openaxe::dsp::DragonflyRoomReverb reverb;
+  openaxe::dsp::RoomReverb reverb;
 #endif
 };
 

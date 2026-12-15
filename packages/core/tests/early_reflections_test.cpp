@@ -1,9 +1,8 @@
-// Real end-to-end test: constructs the actual permissive early-reflections
-// DSP (issue #372's clean-room replacement for Dragonfly), sweeps every
+// Real end-to-end test: constructs the early-reflections DSP, sweeps every
 // exposed parameter, and processes a real stereo impulse through it,
 // checking for a genuine (non-silent, finite) tail. Only built if
 // OPENAXE_HAS_REVERB_ALGOS (see tests/CMakeLists.txt).
-#include "openaxe/dsp/dragonfly_early_reflections.h"
+#include "openaxe/dsp/early_reflections.h"
 
 #include <cmath>
 #include <string>
@@ -11,22 +10,22 @@
 
 #include "test_harness.h"
 
-using openaxe::dsp::DragonflyEarlyReflections;
+using openaxe::dsp::EarlyReflections;
 
 namespace {
 
 void TestParamCountAndInfo() {
-  OPENAXE_EXPECT(DragonflyEarlyReflections::ParamCount() == 8);
-  const auto& dry = DragonflyEarlyReflections::GetParamInfo(0);
+  OPENAXE_EXPECT(EarlyReflections::ParamCount() == 8);
+  const auto& dry = EarlyReflections::GetParamInfo(0);
   OPENAXE_EXPECT(std::string(dry.symbol) == "dry_level");
-  const auto& high_cut = DragonflyEarlyReflections::GetParamInfo(6);
+  const auto& high_cut = EarlyReflections::GetParamInfo(6);
   OPENAXE_EXPECT(std::string(high_cut.symbol) == "high_cut");
 }
 
 void TestGetSetEveryParam() {
-  DragonflyEarlyReflections reverb;
-  for (int i = 0; i < DragonflyEarlyReflections::ParamCount(); ++i) {
-    const auto& info = DragonflyEarlyReflections::GetParamInfo(i);
+  EarlyReflections reverb;
+  for (int i = 0; i < EarlyReflections::ParamCount(); ++i) {
+    const auto& info = EarlyReflections::GetParamInfo(i);
     reverb.SetParam(i, info.min_value);
     OPENAXE_EXPECT(reverb.GetParam(i) == info.min_value);
     reverb.SetParam(i, info.max_value);
@@ -35,7 +34,7 @@ void TestGetSetEveryParam() {
 }
 
 void TestProcessProducesFiniteReverbTail() {
-  DragonflyEarlyReflections reverb;
+  EarlyReflections reverb;
   reverb.Reset(48000.0);
 
   reverb.SetParam(0 /* dry_level */, 0.0f);
