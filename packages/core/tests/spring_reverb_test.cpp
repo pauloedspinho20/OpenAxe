@@ -102,7 +102,7 @@ float MeasureRt60(const std::vector<float>& v) {
 }
 
 void TestParamCountAndInfo() {
-  OPENAXE_EXPECT(SpringReverb::ParamCount() == 9);
+  OPENAXE_EXPECT(SpringReverb::ParamCount() == 10);
   OPENAXE_EXPECT(std::string(SpringReverb::GetParamInfo(kDryLevel).symbol) == "dry_level");
   OPENAXE_EXPECT(std::string(SpringReverb::GetParamInfo(kDecay).symbol) == "decay");
   OPENAXE_EXPECT(std::string(SpringReverb::GetParamInfo(kHighCut).symbol) == "high_cut");

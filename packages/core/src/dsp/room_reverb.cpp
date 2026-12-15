@@ -1,22 +1,20 @@
 #include "openaxe/dsp/room_reverb.h"
 
-// Studio-grade 8-channel compact Hadamard FDN room reverb (issue #618).
+// 16-line FDN room reverb (issue #618); the tank is internal/fdn_tank.h.
 //
 // Preserves the original 17 parameters and their order (so presets and
-// plugin automation keep working) and appends `level`, the overall wet level.
+// plugin automation keep working) and appends `wet_level` and `duck`.
 //
-// Voiced smaller and tighter than Hall: shorter incommensurate FDN lines
-// (11.3..40.9 ms scaled by `size / 16`), shared-buffer 6-tap decorrelated
-// stereo early reflections with independent `early_damp`, 2-stage stereo input
-// diffusers (`diffuse`), per-line `late_damp` inside the FDN loop, RT60 energy
-// normalization, `low_boost` shelving around `boost_freq`, quadrature LFO
-// modulation (`spin`/`wander`), and full per-frame parameter smoothing.
+// Same layout as the hall, voiced smaller: shorter lines and diffuser, 6 early
+// taps with their own `early_damp`, highs that last a set share of `decay`
+// above `late_damp`, and a `low_boost` shelf at `boost_freq` on the tail.
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <memory>
 
+#include "internal/fdn_tank.h"
 #include "internal/reverb_dsp.h"
 #include "internal/variable_delay.h"
 
@@ -24,7 +22,7 @@ namespace openaxe {
 namespace dsp {
 namespace {
 
-constexpr int kParamCount = 18;
+constexpr int kParamCount = 19;
 
 constexpr int kDryLevel = 0;
 constexpr int kEarlyLevel = 1;
@@ -44,120 +42,93 @@ constexpr int kLowBoost = 14;
 constexpr int kBoostFreq = 15;
 constexpr int kInLowCut = 16;
 constexpr int kLevel = 17;  // scales the whole wet signal, never the dry
+constexpr int kDuck = 18;
 
 const RoomReverb::ParamInfo kParamInfo[kParamCount] = {
 #include "generated/room_reverb_params.inc"
 };
 
-constexpr int kFdnLines = 8;
-constexpr int kInputAllpasses = 2;
 constexpr int kErTaps = 6;
 
-// Compact room delay lengths (ms) at nominal size = 16 m.
-constexpr float kFdnMs[kFdnLines] = {11.3f, 14.2f, 17.8f, 21.4f, 25.9f, 30.7f, 35.3f, 40.9f};
+// Tank line lengths (ms) at nominal size = 16 m; see the hall for the pairing.
+constexpr internal::TankFrame kLineMs = {19.9f, 20.5f, 23.9f, 23.1f, 27.1f, 27.9f, 32.3f, 31.5f,
+                                         36.7f, 37.9f, 43.9f, 42.7f, 50.3f, 51.7f, 60.1f, 58.9f};
+constexpr std::array<float, 3> kDiffuserMs = {4.0f, 9.0f, 19.0f};
+constexpr uint32_t kDiffuserSeed = 183;  // picked so both sides build up together
 
-constexpr float kDiffMs[2][kInputAllpasses] = {
-    {2.93f, 6.47f},
-    {3.41f, 7.19f},
-};
-
-// Decorrelated L/R early reflection taps (ms) at nominal size = 16 m.
+// Early-reflection taps (ms) at nominal size = 16 m, centred like the hall's.
 constexpr float kErMs[2][kErTaps] = {
-    {2.3f, 5.7f, 9.8f, 14.6f, 20.1f, 26.4f},
-    {3.4f, 7.1f, 11.9f, 17.2f, 22.8f, 29.1f},
+    {2.3f, 7.1f, 9.8f, 17.2f, 20.1f, 29.1f},
+    {2.3f, 5.7f, 11.9f, 14.6f, 22.8f, 26.4f},
 };
-constexpr float kErGains[2][kErTaps] = {
-    {0.58f, -0.47f, 0.40f, -0.34f, 0.28f, -0.22f},
-    {-0.55f, 0.46f, -0.39f, 0.33f, -0.27f, 0.21f},
-};
+constexpr float kErGains[kErTaps] = {0.58f, -0.47f, 0.40f, -0.34f, 0.28f, -0.22f};
 
-constexpr float kMaxFdnMs = 95.0f;
-constexpr float kMaxDiffMs = 25.0f;
+// Above `late_damp` the tail lasts this fraction of `decay`.
+constexpr float kDampedDecay = 0.25f;
+
+constexpr float kMaxSize = 2.0f;  // 32 m
 constexpr float kMaxPredelayMs = 105.0f;
 constexpr float kMaxErMs = 70.0f;
 constexpr float kSmoothTauS = 0.020f;
 
-// Level-matches the wet signal to the spring tank at the UI's default knobs.
-constexpr float kWetMakeup = 2.95f;
+constexpr float kBurst = 0.60f;   // see the hall
+constexpr float kTankOut = 2.8f;
 
-struct FdnLine {
-  internal::VariableDelay line;
-  float damp = 0.0f;
+// Level-matches the wet signal to the spring tank.
+constexpr float kWetMakeup = 1.54f;
 
-  void Prepare(float sr) { line.Prepare(sr, kMaxFdnMs); }
-  void Clear() {
-    line.Reset();
-    damp = 0.0f;
-  }
-};
+inline float TankSize(float size) { return std::pow(size, 0.5f); }
 
 }  // namespace
 
 struct RoomReverb::Impl {
-  float dry = 80.0f, early = 55.0f, early_send = 50.0f, late = 60.0f;
+  float dry = 100.0f, early = 55.0f, early_send = 50.0f, late = 60.0f;
   float size = 16.0f, width = 100.0f, predelay = 0.0f, decay = 1.2f, diffuse = 60.0f;
   float spin = 0.4f, wander = 20.0f;
   float in_high_cut = 8000.0f, early_damp = 8000.0f, late_damp = 6000.0f;
   float low_boost = 0.0f, boost_freq = 200.0f, in_low_cut = 0.0f;
-  float level = 100.0f;
+  float level = 100.0f, duck = 0.0f;
 
   float sr = 48000.0f;
 
-  std::array<internal::VariableDelay, 2> predelay_line;
+  internal::Predelay pre;
   std::array<internal::VariableDelay, 2> er_line;
-  std::array<std::array<internal::AllpassStage, kInputAllpasses>, 2> diff;
-  std::array<FdnLine, kFdnLines> fdn;
-
+  internal::Crossfade er_size;
+  internal::Diffuser16 diffuser;
+  internal::FdnTank tank;
+  std::array<internal::LowCut, 2> low_cut_f;
   float in_lp[2] = {0.0f, 0.0f};
-  float in_hp[2] = {0.0f, 0.0f};
   float er_lp[2] = {0.0f, 0.0f};
   float boost_lp[2] = {0.0f, 0.0f};
-  internal::QuadLfo lfo;
+  internal::Ducker ducker;
 
-  internal::SmoothValue sm_dry, sm_early, sm_send, sm_late, sm_level, sm_wander;
-  internal::SmoothValue sm_size, sm_width, sm_predelay, sm_diff;
-  internal::SmoothValue sm_in_lp, sm_in_hp, sm_er_lp, sm_late_lp;
-  internal::SmoothValue sm_boost_t, sm_boost_g, sm_in_scale;
-  std::array<internal::SmoothValue, kFdnLines> sm_fb;
+  // Per-frame smoothers.
+  internal::SmoothValue sm_dry, sm_early, sm_late, sm_level, sm_duck, sm_wander;
+  internal::SmoothValue sm_width, sm_diff, sm_send, sm_in_scale;
+  internal::SmoothValue sm_damp_t, sm_er_lp, sm_boost_t, sm_boost_g, sm_hp, sm_lp_t;
 
   void Resize(float sample_rate) {
     sr = sample_rate > 0.0f ? sample_rate : 48000.0f;
-    for (int ch = 0; ch < 2; ++ch) {
-      predelay_line[ch].Prepare(sr, kMaxPredelayMs);
-      er_line[ch].Prepare(sr, kMaxErMs);
-      for (int a = 0; a < kInputAllpasses; ++a) diff[ch][a].Prepare(sr, kMaxDiffMs);
-    }
-    for (auto& f : fdn) f.Prepare(sr);
+    pre.Prepare(sr, kMaxPredelayMs);
+    for (auto& l : er_line) l.Prepare(sr, kMaxErMs);
+    diffuser.Prepare(sr, kDiffuserMs, kDiffuserSeed);
+    tank.Prepare(sr, kLineMs, TankSize(kMaxSize));
+    ducker.Prepare(sr);
     Silence();
   }
 
   void Silence() {
-    for (int ch = 0; ch < 2; ++ch) {
-      predelay_line[ch].Reset();
-      er_line[ch].Reset();
-      for (int a = 0; a < kInputAllpasses; ++a) diff[ch][a].Reset();
-      in_lp[ch] = in_hp[ch] = er_lp[ch] = boost_lp[ch] = 0.0f;
-    }
-    for (auto& f : fdn) f.Clear();
-    lfo.Reset(0.0f);
-    sm_dry.Reset();
-    sm_early.Reset();
-    sm_send.Reset();
-    sm_late.Reset();
-    sm_level.Reset();
-    sm_wander.Reset();
-    sm_size.Reset();
-    sm_width.Reset();
-    sm_predelay.Reset();
-    sm_diff.Reset();
-    sm_in_lp.Reset();
-    sm_in_hp.Reset();
-    sm_er_lp.Reset();
-    sm_late_lp.Reset();
-    sm_boost_t.Reset();
-    sm_boost_g.Reset();
-    sm_in_scale.Reset();
-    for (auto& s : sm_fb) s.Reset();
+    pre.Reset();
+    for (auto& l : er_line) l.Reset();
+    er_size.Reset();
+    diffuser.Reset();
+    tank.Reset();
+    for (auto& f : low_cut_f) f.Reset();
+    for (int ch = 0; ch < 2; ++ch) in_lp[ch] = er_lp[ch] = boost_lp[ch] = 0.0f;
+    ducker.Reset();
+    for (auto* s : {&sm_dry, &sm_early, &sm_late, &sm_level, &sm_duck, &sm_wander, &sm_width,
+                    &sm_diff, &sm_send, &sm_in_scale, &sm_damp_t, &sm_er_lp, &sm_boost_t, &sm_boost_g, &sm_hp, &sm_lp_t})
+      s->Reset();
   }
 };
 
@@ -189,35 +160,34 @@ void RoomReverb::Process(const float* const* input, float* const* output,
   const float size_tgt = std::clamp(st.size, 8.0f, 32.0f) / 16.0f;
   const float width_tgt = std::clamp(st.width, 50.0f, 150.0f) / 100.0f;
   const float predelay_tgt = std::clamp(st.predelay, 0.0f, 100.0f) * ms_to_samps;
-  const float diff_tgt = 0.25f + 0.45f * (std::clamp(st.diffuse, 0.0f, 100.0f) / 100.0f);
+  const float diff_tgt = 0.7853982f * std::clamp(st.diffuse * 0.01f, 0.0f, 1.0f);
+  const float duck_tgt = std::clamp(st.duck, 0.0f, 100.0f) / 100.0f;
 
   const float in_hc = std::clamp(st.in_high_cut, 1000.0f, 16000.0f);
-  const float in_lp_tgt = in_hc < 15950.0f ? internal::OnePoleCoeff(in_hc, sr) : 1.0f;
-  const float in_hp_tgt = st.in_low_cut > 1.0f
-                              ? internal::OnePoleCoeff(std::clamp(st.in_low_cut, 0.0f, 200.0f), sr)
-                              : 0.0f;
+  const float lp_t_tgt = in_hc < 15950.0f ? internal::OnePoleCoeff(in_hc, sr) : 1.0f;
+  const float hp_tgt = internal::LowCut::Coeff(st.in_low_cut, sr);
   const float er_lp_tgt = internal::OnePoleCoeff(std::clamp(st.early_damp, 1000.0f, 16000.0f), sr);
-  const float late_lp_tgt = internal::OnePoleCoeff(std::clamp(st.late_damp, 1000.0f, 16000.0f), sr);
   const float boost_t_tgt = internal::OnePoleCoeff(std::clamp(st.boost_freq, 50.0f, 1050.0f), sr);
   const float boost_g_tgt = std::clamp(st.low_boost, 0.0f, 100.0f) / 100.0f;
 
   const float decay = std::max(st.decay, 0.1f);
-  float fb_tgt[kFdnLines];
-  float fb_sum = 0.0f;
-  for (int i = 0; i < kFdnLines; ++i) {
-    const float t_sec = kFdnMs[i] * size_tgt / 1000.0f;
-    fb_tgt[i] = std::clamp(std::pow(10.0f, -3.0f * t_sec / decay), 0.0f, 0.9985f);
-    fb_sum += fb_tgt[i];
-  }
-  const float fb_avg = fb_sum / static_cast<float>(kFdnLines);
-  const float in_scale_tgt = std::sqrt(std::max(1.0f - fb_avg * fb_avg, 0.003f)) * 0.72f;
+  // Damping sets how long the highs last relative to `decay`, in every line
+  // alike; a fixed filter in the loop made them die at the same speed whatever
+  // the decay, so long settings turned to bass. Fully open, nothing is damped.
+  const float damp_hz = std::clamp(st.late_damp, 1000.0f, 16000.0f);
+  const float damp_t_tgt = internal::OnePoleCoeff(damp_hz, sr);
+  const float damped =
+      kDampedDecay + (1.0f - kDampedDecay) * std::max(damp_hz - 8000.0f, 0.0f) / 8000.0f;
+  const float tank_size = TankSize(size_tgt);
+  st.tank.SetDecay(tank_size, decay, decay, decay * damped);
+  const float in_scale_tgt = st.tank.input_gain;
 
   const float spin = std::clamp(st.spin, 0.0f, 5.0f);
-  const float wander_tgt = std::clamp(st.wander, 0.0f, 100.0f) / 100.0f * 0.8f * ms_to_samps;
-  st.lfo.SetFreq(spin, sr);
-
-  const float max_fdn_samps = (kMaxFdnMs - 2.0f) * ms_to_samps;
-  const float max_er_samps = (kMaxErMs - 2.0f) * ms_to_samps;
+  const float wander_tgt =
+      internal::WanderDepthMs(std::clamp(st.wander, 0.0f, 100.0f) * 0.025f, spin) *
+      ms_to_samps;
+  const float wander_step = spin / sr;
+  const float fade_step = 1.0f / (internal::kDelayFadeS * sr);
 
   for (int n = 0; n < num_frames; ++n) {
     const float in_l = input[0][n];
@@ -225,92 +195,66 @@ void RoomReverb::Process(const float* const* input, float* const* output,
 
     const float dry_g = st.sm_dry.Step(dry_tgt, smooth_a);
     const float early_g = st.sm_early.Step(early_tgt, smooth_a);
-    const float send = st.sm_send.Step(send_tgt, smooth_a);
     const float late_g = st.sm_late.Step(late_tgt, smooth_a);
-    const float level_g = st.sm_level.Step(level_tgt, smooth_a);
+    const float wet_g = st.sm_level.Step(level_tgt, smooth_a) *
+                        st.ducker.Process(in_l, in_r, st.sm_duck.Step(duck_tgt, smooth_a));
     const float wander_samps = st.sm_wander.Step(wander_tgt, smooth_a);
-    const float size_s = st.sm_size.Step(size_tgt, smooth_a);
     const float width = st.sm_width.Step(width_tgt, smooth_a);
-    const float predelay_s = st.sm_predelay.Step(predelay_tgt, smooth_a);
-    const float diff_g = st.sm_diff.Step(diff_tgt, smooth_a);
-    const float in_lp_t = st.sm_in_lp.Step(in_lp_tgt, smooth_a);
-    const float in_hp_t = st.sm_in_hp.Step(in_hp_tgt, smooth_a);
+    const float diff = st.sm_diff.Step(diff_tgt, smooth_a);
+    const float send = st.sm_send.Step(send_tgt, smooth_a);
+    const float in_scale = st.sm_in_scale.Step(in_scale_tgt, smooth_a);
+    const float damp_t = st.sm_damp_t.Step(damp_t_tgt, smooth_a);
     const float er_lp_t = st.sm_er_lp.Step(er_lp_tgt, smooth_a);
-    const float late_lp_t = st.sm_late_lp.Step(late_lp_tgt, smooth_a);
     const float boost_t = st.sm_boost_t.Step(boost_t_tgt, smooth_a);
     const float boost_g = st.sm_boost_g.Step(boost_g_tgt, smooth_a);
-    const float in_scale = st.sm_in_scale.Step(in_scale_tgt, smooth_a);
+    const float hp_g = st.sm_hp.Step(hp_tgt, smooth_a);
+    const float lp_t = st.sm_lp_t.Step(lp_t_tgt, smooth_a);
 
-    float er_out[2] = {0.0f, 0.0f};
-    float tank_in[2] = {0.0f, 0.0f};
-
+    float x[2] = {in_l, in_r};
     for (int ch = 0; ch < 2; ++ch) {
-      float x = (ch == 0) ? in_l : in_r;
-      if (in_lp_t < 0.9999f) {
-        st.in_lp[ch] = internal::FlushDenormal(st.in_lp[ch] + in_lp_t * (x - st.in_lp[ch]));
-        x = st.in_lp[ch];
-      }
-      if (in_hp_t > 0.0f) {
-        st.in_hp[ch] = internal::FlushDenormal(st.in_hp[ch] + in_hp_t * (x - st.in_hp[ch]));
-        x -= st.in_hp[ch];
-      }
+      x[ch] = st.low_cut_f[static_cast<size_t>(ch)].Process(x[ch], hp_g);
+      st.in_lp[ch] = internal::FlushDenormal(st.in_lp[ch] + lp_t * (x[ch] - st.in_lp[ch]));
+      x[ch] = st.in_lp[ch];
+    }
+    st.pre.Process(x[0], x[1], predelay_tgt, fade_step);
 
-      const float delayed = internal::ReadPredelay(st.predelay_line[ch], x, predelay_s);
-
-      st.er_line[ch].Write(delayed);
-      float er_sum = 0.0f;
-      for (int t = 0; t < kErTaps; ++t) {
-        const float tap_samps =
-            std::clamp(kErMs[ch][t] * size_s * ms_to_samps, 4.0f, max_er_samps);
-        er_sum += st.er_line[ch].ReadSamples(tap_samps) * kErGains[ch][t];
-      }
-      er_sum *= 0.34f;
-      st.er_lp[ch] = internal::FlushDenormal(st.er_lp[ch] + er_lp_t * (er_sum - st.er_lp[ch]));
+    st.er_size.Step(size_tgt, fade_step);
+    float er_out[2];
+    for (size_t ch = 0; ch < 2; ++ch) {
+      st.er_line[ch].Write(x[ch]);
+      const auto taps = [&](float size) {
+        float sum = 0.0f;
+        for (int t = 0; t < kErTaps; ++t)
+          sum += kErGains[t] * internal::ReadTap(st.er_line[ch],
+                                                 static_cast<int>(kErMs[ch][t] * size * ms_to_samps));
+        return sum;
+      };
+      const float er = 0.34f * (st.er_size.Fading()
+                              ? st.er_size.Blend(taps(st.er_size.from), taps(st.er_size.to))
+                              : taps(st.er_size.to));
+      st.er_lp[ch] = internal::FlushDenormal(st.er_lp[ch] + er_lp_t * (er - st.er_lp[ch]));
       er_out[ch] = st.er_lp[ch];
-
-      float d_sig = delayed + send * er_out[ch];
-      for (int a = 0; a < kInputAllpasses; ++a) {
-        const float ap_samps = std::max(kDiffMs[ch][a] * ms_to_samps, 4.0f);
-        d_sig = st.diff[ch][a].Process(d_sig, ap_samps, diff_g);
-      }
-      tank_in[ch] = d_sig * in_scale;
     }
 
-    st.lfo.Step();
-    const float lfo_vals[4] = {st.lfo.s, st.lfo.c, -st.lfo.s, -st.lfo.c};
-
-    float taps[kFdnLines];
-    for (int i = 0; i < kFdnLines; ++i) {
-      const float fb = st.sm_fb[i].Step(fb_tgt[i], smooth_a);
-      float d_samps = kFdnMs[i] * size_s * ms_to_samps +
-                      wander_samps * lfo_vals[i & 3] * (i >= 4 ? 0.65f : 1.0f);
-      d_samps = std::clamp(d_samps, 4.0f, max_fdn_samps);
-
-      FdnLine& f = st.fdn[i];
-      const float raw = f.line.ReadSamples(d_samps);
-      f.damp = internal::FlushDenormal(f.damp + late_lp_t * (raw - f.damp));
-      taps[i] = f.damp * fb;
-    }
-
-    float late_ch[2] = {
-        (taps[0] - taps[2] + taps[4] - taps[6]) * 0.48f,
-        (taps[1] - taps[3] + taps[5] - taps[7]) * 0.48f,
-    };
-
+    internal::TankFrame burst = internal::Spread(x[0] + send * er_out[0], x[1] + send * er_out[1]);
+    st.diffuser.Process(burst, diff);
+    internal::TankFrame tank_in;
+    for (size_t i = 0; i < burst.size(); ++i) tank_in[i] = burst[i] * in_scale;
+    const internal::TankFrame tail = st.tank.Process(tank_in, tank_size, wander_samps,
+                                                     wander_step, damp_t, damp_t, smooth_a);
+    float burst_l, burst_r, tail_l, tail_r;
+    internal::Fold(burst, burst_l, burst_r);
+    internal::Fold(tail, tail_l, tail_r);
+    float late[2] = {kTankOut * (tail_l + kBurst * in_scale * burst_l),
+                     kTankOut * (tail_r + kBurst * in_scale * burst_r)};
     for (int ch = 0; ch < 2; ++ch) {
       st.boost_lp[ch] =
-          internal::FlushDenormal(st.boost_lp[ch] + boost_t * (late_ch[ch] - st.boost_lp[ch]));
-      late_ch[ch] += boost_g * st.boost_lp[ch];
+          internal::FlushDenormal(st.boost_lp[ch] + boost_t * (late[ch] - st.boost_lp[ch]));
+      late[ch] += boost_g * st.boost_lp[ch];
     }
 
-    internal::Hadamard8(taps);
-    for (int i = 0; i < kFdnLines; ++i) {
-      const float inj = (i & 1) == 0 ? tank_in[0] : tank_in[1];
-      st.fdn[i].line.Write(internal::FlushDenormal(taps[i] + inj));
-    }
-
-    const float wet_l = level_g * (early_g * er_out[0] + late_g * late_ch[0]);
-    const float wet_r = level_g * (early_g * er_out[1] + late_g * late_ch[1]);
+    const float wet_l = wet_g * (early_g * er_out[0] + late_g * late[0]);
+    const float wet_r = wet_g * (early_g * er_out[1] + late_g * late[1]);
     const float mid = 0.5f * (wet_l + wet_r);
     const float side = 0.5f * (wet_l - wet_r) * width;
     output[0][n] = dry_g * in_l + mid + side;
@@ -345,6 +289,7 @@ float RoomReverb::GetParam(int index) const {
     case kBoostFreq: return st.boost_freq;
     case kInLowCut: return st.in_low_cut;
     case kLevel: return st.level;
+    case kDuck: return st.duck;
     default: return 0.0f;
   }
 }
@@ -368,8 +313,9 @@ void RoomReverb::SetParam(int index, float value) {
     case kLateDamp: st.late_damp = std::clamp(value, 1000.0f, 16000.0f); break;
     case kLowBoost: st.low_boost = std::clamp(value, 0.0f, 100.0f); break;
     case kBoostFreq: st.boost_freq = std::clamp(value, 50.0f, 1050.0f); break;
-    case kInLowCut: st.in_low_cut = std::clamp(value, 0.0f, 200.0f); break;
+    case kInLowCut: st.in_low_cut = std::clamp(value, 0.0f, 600.0f); break;
     case kLevel: st.level = std::clamp(value, 0.0f, 150.0f); break;
+    case kDuck: st.duck = std::clamp(value, 0.0f, 100.0f); break;
     default: break;
   }
 }

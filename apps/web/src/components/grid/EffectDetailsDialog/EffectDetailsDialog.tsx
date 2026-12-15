@@ -80,6 +80,7 @@ const REVERB_CONTROL_OWNED_SYMBOLS: ReadonlySet<string> = new Set([
   'early_send',
   'dry_level',
   'wet_level',
+  'duck',
 ])
 
 /** Help text for the raw per-algorithm symbols, which are generated without any. */
@@ -95,7 +96,7 @@ const RAW_DESCRIPTIONS: Readonly<Record<string, string>> = {
   high_mult: 'Decay multiplier above high_xo. Brightness of the tail.',
   modulation: 'Modulation depth in the late field.',
   early_damp: 'Damping of early reflections.',
-  late_damp: 'Damping of the late field.',
+  late_damp: 'Where the tail starts losing highs. Above it they fade four times faster.',
   low_boost: 'Low-frequency boost amount.',
   boost_freq: 'Frequency of the low boost.',
   in_low_cut: 'Input low cut.',

@@ -1173,7 +1173,7 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
   ],
   // Four permissive reverb algorithms (packages/core, issue #372): Hall, Room, Plate,
   // Early Reflections. Each algorithm exposes a different subset of the
-  // user-facing knobs — damping, width, dryLevel and wetLevel are universal;
+  // user-facing knobs — damping, width, dryLevel, wetLevel and duck are universal;
   // roomSize is on all but Early Reflections; predelay/spin/wander/earlySend vary by algorithm. Per-
   // field `visible` predicates hide knobs the current algorithm doesn't
   // support (the C++ side harmlessly ignores out-of-range indices).
@@ -1298,6 +1298,17 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       defaultValue: 100,
       formatValue: percentRaw,
       description: 'Amount of reverb. Leaves the dry signal alone.',
+    },
+    {
+      key: 'duck',
+      label: 'Duck',
+      control: 'knob',
+      min: 0,
+      max: 100,
+      step: 1,
+      defaultValue: 0,
+      formatValue: percentRaw,
+      description: 'Turns the reverb down while you play and lets it bloom in the gaps.',
     },
     {
       key: 'reverbAlgorithm',
@@ -1953,6 +1964,7 @@ const REVERB_KNOB_SYMBOLS: Readonly<Record<string, readonly string[]>> = {
   earlySend: ['early_send'],
   dryLevel: ['dry_level'],
   wetLevel: ['wet_level'],
+  duck: ['duck'],
 }
 
 /** Core param value -> knob value: the inverse of SetReverbControl's scaling in engine.cpp. */

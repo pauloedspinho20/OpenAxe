@@ -84,6 +84,7 @@ const REVERB_CONTROLS = [
   'earlySend',
   'dryLevel',
   'wetLevel',
+  'duck',
 ]
 
 describe('paramSchema vs packages/core/param_schema.json', () => {
@@ -163,10 +164,10 @@ describe('paramSchema vs packages/core/param_schema.json', () => {
   // Untouched knobs are never sent, so each must show what its algorithm starts
   // with. Size and Damping are checked through the core's own scaling.
   it.each([
-    ['hall', { decay: 2.5, cut: 8000, dryLevel: 80, predelay: 0, spin: 0.5, earlySend: 50 }],
-    ['room', { decay: 1.2, cut: 8000, dryLevel: 80, predelay: 0, spin: 0.4, earlySend: 50 }],
-    ['plate', { decay: 2, cut: 10000, dryLevel: 80, predelay: 10 }],
-    ['early-reflections', { cut: 12000, dryLevel: 80 }],
+    ['hall', { decay: 2.5, cut: 8000, dryLevel: 100, predelay: 0, spin: 0.5, earlySend: 50 }],
+    ['room', { decay: 1.2, cut: 8000, dryLevel: 100, predelay: 0, spin: 0.4, earlySend: 50 }],
+    ['plate', { decay: 2, cut: 10000, dryLevel: 100, predelay: 10 }],
+    ['early-reflections', { cut: 12000, dryLevel: 100 }],
     ['spring', { decay: 2, cut: 4000, dryLevel: 100, predelay: 0, spin: 0 }],
   ])('reverb %s knobs default to what the DSP plays', (reverbAlgorithm, expected) => {
     const defaults = Object.fromEntries(
@@ -176,7 +177,7 @@ describe('paramSchema vs packages/core/param_schema.json', () => {
     if (decay !== undefined)
       expect(0.1 + (Number(defaults.roomSize) / 0.97) * 9.9).toBeCloseTo(decay, 6)
     expect(16000 - Number(defaults.damping) * 15000).toBeCloseTo(cut!, 6)
-    expect(defaults).toMatchObject({ ...direct, width: 100, wetLevel: 100 })
+    expect(defaults).toMatchObject({ ...direct, width: 100, wetLevel: 100, duck: 0 })
   })
 
   it.each(SYMBOL_KINDS)('%s: every core param has a UI field with the core range', (kind) => {

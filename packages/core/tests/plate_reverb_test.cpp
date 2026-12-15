@@ -36,7 +36,7 @@ float MeasureRms(const std::vector<float>& l, const std::vector<float>& r, int s
 }
 
 void TestParamCountAndInfo() {
-  OPENAXE_EXPECT(PlateReverb::ParamCount() == 10);
+  OPENAXE_EXPECT(PlateReverb::ParamCount() == 11);
   const auto& dry = PlateReverb::GetParamInfo(0);
   OPENAXE_EXPECT(std::string(dry.symbol) == "dry_level");
   const auto& damp = PlateReverb::GetParamInfo(8);

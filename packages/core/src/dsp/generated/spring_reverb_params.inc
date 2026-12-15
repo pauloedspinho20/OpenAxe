@@ -11,3 +11,4 @@
     {"Wander", "wander", 0.0f, 40.0f, "ms"},
     {"Drive", "drive", 0.0f, 1.0f, "x"},
     {"Level", "wet_level", 0.0f, 150.0f, "%"},
+    {"Duck", "duck", 0.0f, 100.0f, "%"},

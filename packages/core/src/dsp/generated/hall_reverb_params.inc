@@ -9,7 +9,7 @@
     {"Width", "width", 50.0f, 150.0f, "%"},
     {"Predelay", "delay", 0.0f, 100.0f, "ms"},
     {"Diffuse", "diffuse", 0.0f, 100.0f, "%"},
-    {"Low Cut", "low_cut", 0.0f, 200.0f, "Hz"},
+    {"Low Cut", "low_cut", 0.0f, 600.0f, "Hz"},
     {"Low Cross", "low_xo", 200.0f, 1200.0f, "Hz"},
     {"Low Mult", "low_mult", 0.5f, 2.5f, "X"},
     {"High Cut", "high_cut", 1000.0f, 16000.0f, "Hz"},
@@ -21,3 +21,4 @@
     {"Early Send", "early_send", 0.0f, 100.0f, "%"},
     {"Modulation", "modulation", 0.0f, 100.0f, "%"},
     {"Level", "wet_level", 0.0f, 150.0f, "%"},
+    {"Duck", "duck", 0.0f, 100.0f, "%"},

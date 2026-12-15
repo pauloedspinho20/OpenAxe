@@ -15,7 +15,7 @@ using openaxe::dsp::EarlyReflections;
 namespace {
 
 void TestParamCountAndInfo() {
-  OPENAXE_EXPECT(EarlyReflections::ParamCount() == 8);
+  OPENAXE_EXPECT(EarlyReflections::ParamCount() == 9);
   const auto& dry = EarlyReflections::GetParamInfo(0);
   OPENAXE_EXPECT(std::string(dry.symbol) == "dry_level");
   const auto& high_cut = EarlyReflections::GetParamInfo(6);

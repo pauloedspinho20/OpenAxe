@@ -438,6 +438,7 @@ constexpr ReverbControlKey kReverbControlKeys[] = {
     {"earlySend", engine::ReverbControl::kEarlySend},
     {"dryLevel", engine::ReverbControl::kDryLevel},
     {"wetLevel", engine::ReverbControl::kWetLevel},
+    {"duck", engine::ReverbControl::kDuck},
 };
 
 const ReverbControlKey* FindReverbControlKey(const std::string& key) {

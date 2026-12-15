@@ -18,5 +18,6 @@
     {"Late Damp", "late_damp", 1000.0f, 16000.0f, "Hz"},
     {"Low Boost", "low_boost", 0.0f, 100.0f, "%"},
     {"Boost Freq", "boost_freq", 50.0f, 1050.0f, "Hz"},
-    {"Low Cut", "in_low_cut", 0.0f, 200.0f, "Hz"},
+    {"Low Cut", "in_low_cut", 0.0f, 600.0f, "Hz"},
     {"Level", "wet_level", 0.0f, 150.0f, "%"},
+    {"Duck", "duck", 0.0f, 100.0f, "%"},

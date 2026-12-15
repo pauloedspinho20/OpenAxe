@@ -1,9 +1,9 @@
 #include "openaxe/dsp/plate_reverb.h"
 
-// Studio-grade Dattorro Figure-8 Stereo Plate Reverb (issue #618).
+// Dattorro figure-8 stereo plate reverb (issue #618).
 //
 // Preserves the original 9 parameters and their order (so presets and
-// plugin automation keep working) and appends `level`, the overall wet level.
+// plugin automation keep working) and appends `wet_level` and `duck`.
 //
 // Topology (Jon Dattorro, 1997 "Effect Design, Part 1: Reverberator and Other
 // Filters"):
@@ -11,6 +11,8 @@
 //      smooth `predelay`.
 //   2. 4 cascaded input diffusion allpasses (gains voiced by `algorithm`:
 //      0 = Steel/bright, 1 = Warm, 2 = Dark).
+//      A 16-channel diffuser then spreads that into a dense burst, one side of
+//      it for each tank half.
 //   3. Cross-coupled figure-8 stereo tank (two halves L/R):
 //      Each half: [Modulated Decay AP1] -> [Delay1] -> [In-loop Damping LPF
 //      driven by `early_damp` (decoupled from `high_cut`!)] -> [Decay Gain] ->
@@ -25,6 +27,7 @@
 #include <cmath>
 #include <memory>
 
+#include "internal/fdn_tank.h"
 #include "internal/reverb_dsp.h"
 #include "internal/variable_delay.h"
 
@@ -32,7 +35,7 @@ namespace openaxe {
 namespace dsp {
 namespace {
 
-constexpr int kParamCount = 10;
+constexpr int kParamCount = 11;
 
 constexpr int kDryLevel = 0;
 constexpr int kEarlyLevel = 1;  // wet level
@@ -44,6 +47,7 @@ constexpr int kLowCut = 6;
 constexpr int kHighCut = 7;
 constexpr int kEarlyDamp = 8;
 constexpr int kLevel = 9;  // scales the whole wet signal, never the dry
+constexpr int kDuck = 10;
 
 const PlateReverb::ParamInfo kParamInfo[kParamCount] = {
 #include "generated/plate_reverb_params.inc"
@@ -68,6 +72,14 @@ constexpr float kDecayGainSeconds = 0.19f;
 constexpr float kPlateModHz = 0.73f;
 constexpr float kPlateModMs = 0.45f;
 
+// Short dense burst ahead of the tank: a struck plate answers with thousands of
+// reflections at once, which the four series allpasses alone take 200 ms to
+// build. Each tank half gets its own side of it.
+constexpr float kFullMix = 0.7853982f;  // pi/4, see Mix16
+constexpr std::array<float, 3> kBurstMs = {3.0f, 8.0f, 17.0f};
+constexpr uint32_t kBurstSeed = 117;  // picked so both sides build up together
+constexpr float kStrikeGain = 2.8f;  // unit power through it
+
 constexpr float kMaxPredelayMs = 105.0f;
 constexpr float kMaxInDiffMs = 20.0f;
 constexpr float kMaxTankApMs = 100.0f;
@@ -75,7 +87,7 @@ constexpr float kMaxTankDelMs = 165.0f;
 constexpr float kSmoothTauS = 0.020f;
 
 // Level-matches the wet signal to the spring tank at the UI's default knobs.
-constexpr float kWetMakeup = 3.6f;
+constexpr float kWetMakeup = 3.9f;
 
 struct TankHalf {
   internal::AllpassStage ap1;
@@ -105,46 +117,52 @@ struct TankHalf {
 }  // namespace
 
 struct PlateReverb::Impl {
-  float dry = 80.0f, wet = 65.0f, algorithm = 0.0f;
+  float dry = 100.0f, wet = 65.0f, algorithm = 0.0f;
   float width = 100.0f, predelay = 10.0f, decay = 2.0f;
   float low_cut = 0.0f, high_cut = 10000.0f, early_damp = 8000.0f;
-  float level = 100.0f;
+  float level = 100.0f, duck = 0.0f;
 
   float sr = 48000.0f;
-  std::array<internal::VariableDelay, 2> predelay_line;
+  internal::Predelay pre;
+  std::array<internal::LowCut, 2> low_cut_f;
+  internal::Ducker ducker;
   std::array<internal::AllpassStage, 4> in_diff;
+  internal::Diffuser16 burst;
   std::array<TankHalf, 2> tank;
 
-  float hp[2] = {0.0f, 0.0f};
   float in_lp = 0.0f;
   internal::QuadLfo lfo;
 
-  internal::SmoothValue sm_dry, sm_wet, sm_level, sm_width, sm_predelay;
-  internal::SmoothValue sm_hp_t, sm_in_lp_t, sm_damp_t;
+  internal::SmoothValue sm_dry, sm_wet, sm_level, sm_duck, sm_width;
+  internal::SmoothValue sm_hp, sm_in_lp_t, sm_damp_t;
   internal::SmoothValue sm_decay_g, sm_in_scale;
   internal::SmoothValue sm_in_diff1, sm_in_diff2, sm_tank_diff1, sm_tank_diff2;
 
   void Resize(float sample_rate) {
     sr = sample_rate > 0.0f ? sample_rate : 48000.0f;
-    for (auto& p : predelay_line) p.Prepare(sr, kMaxPredelayMs);
+    pre.Prepare(sr, kMaxPredelayMs);
+    ducker.Prepare(sr);
+    burst.Prepare(sr, kBurstMs, kBurstSeed);
     for (auto& a : in_diff) a.Prepare(sr, kMaxInDiffMs);
     for (auto& h : tank) h.Prepare(sr);
     Silence();
   }
 
   void Silence() {
-    for (auto& p : predelay_line) p.Reset();
+    pre.Reset();
+    ducker.Reset();
+    burst.Reset();
+    for (auto& f : low_cut_f) f.Reset();
     for (auto& a : in_diff) a.Reset();
     for (auto& h : tank) h.Clear();
-    hp[0] = hp[1] = 0.0f;
     in_lp = 0.0f;
     lfo.Reset(0.0f);
     sm_dry.Reset();
     sm_wet.Reset();
     sm_level.Reset();
     sm_width.Reset();
-    sm_predelay.Reset();
-    sm_hp_t.Reset();
+    sm_duck.Reset();
+    sm_hp.Reset();
     sm_in_lp_t.Reset();
     sm_damp_t.Reset();
     sm_decay_g.Reset();
@@ -190,9 +208,8 @@ void PlateReverb::Process(const float* const* input, float* const* output,
   const float in_diff2_tgt = algo == 0 ? 0.625f : (algo == 1 ? 0.56f : 0.50f);
   const float tank_diff1_tgt = algo == 0 ? 0.70f : (algo == 1 ? 0.62f : 0.55f);
 
-  const float hp_t_tgt = st.low_cut > 1.0f
-                             ? internal::OnePoleCoeff(std::clamp(st.low_cut, 0.0f, 200.0f), sr)
-                             : 0.0f;
+  const float duck_tgt = std::clamp(st.duck, 0.0f, 100.0f) / 100.0f;
+  const float hp_tgt = internal::LowCut::Coeff(st.low_cut, sr);
   // Decoupled: `high_cut` shapes the input bandwidth; `early_damp` drives the
   // in-loop tank damping filter. Moving either knob has a distinct audible effect.
   const float hc = std::clamp(st.high_cut, 1000.0f, 16000.0f);
@@ -207,6 +224,7 @@ void PlateReverb::Process(const float* const* input, float* const* output,
 
   st.lfo.SetFreq(kPlateModHz, sr);
   const float mod_samps = kPlateModMs * ms_to_samps;
+  const float fade_step = 1.0f / (internal::kDelayFadeS * sr);
 
   // Precompute static delay times in samples.
   const float in_ap_s[4] = {
@@ -233,7 +251,7 @@ void PlateReverb::Process(const float* const* input, float* const* output,
   const float tap_l_ap2_l = 6.28f * ms_to_samps;
   const float tap_l_del2_l = 35.82f * ms_to_samps;
 
-  const float tap_r_del1_l1 = 11.86f * ms_to_samps;
+  const float tap_r_del1_l1 = 8.94f * ms_to_samps;
   const float tap_r_del1_l2 = 121.87f * ms_to_samps;
   const float tap_r_ap2_l = 41.26f * ms_to_samps;
   const float tap_r_del2_l = 89.82f * ms_to_samps;
@@ -247,10 +265,10 @@ void PlateReverb::Process(const float* const* input, float* const* output,
 
     const float dry_g = st.sm_dry.Step(dry_tgt, smooth_a);
     const float wet_g =
-        st.sm_wet.Step(wet_tgt, smooth_a) * st.sm_level.Step(level_tgt, smooth_a);
+        st.sm_wet.Step(wet_tgt, smooth_a) * st.sm_level.Step(level_tgt, smooth_a) *
+        st.ducker.Process(in_l, in_r, st.sm_duck.Step(duck_tgt, smooth_a));
     const float width = st.sm_width.Step(width_tgt, smooth_a);
-    const float predelay_s = st.sm_predelay.Step(predelay_tgt, smooth_a);
-    const float hp_t = st.sm_hp_t.Step(hp_t_tgt, smooth_a);
+    const float hp_g = st.sm_hp.Step(hp_tgt, smooth_a);
     const float in_lp_t = st.sm_in_lp_t.Step(in_lp_t_tgt, smooth_a);
     const float damp_t = st.sm_damp_t.Step(damp_t_tgt, smooth_a);
     const float decay_g = st.sm_decay_g.Step(decay_g_tgt, smooth_a);
@@ -260,18 +278,12 @@ void PlateReverb::Process(const float* const* input, float* const* output,
     const float tk_d1 = st.sm_tank_diff1.Step(tank_diff1_tgt, smooth_a);
     const float tk_d2 = st.sm_tank_diff2.Step(tank_diff2_tgt, smooth_a);
 
-    float pre[2];
-    for (int ch = 0; ch < 2; ++ch) {
-      float x = (ch == 0) ? in_l : in_r;
-      if (hp_t > 0.0f) {
-        st.hp[ch] = internal::FlushDenormal(st.hp[ch] + hp_t * (x - st.hp[ch]));
-        x -= st.hp[ch];
-      }
-      pre[ch] = internal::ReadPredelay(st.predelay_line[ch], x, predelay_s);
-    }
+    float x_l = st.low_cut_f[0].Process(in_l, hp_g);
+    float x_r = st.low_cut_f[1].Process(in_r, hp_g);
+    st.pre.Process(x_l, x_r, predelay_tgt, fade_step);
 
     // Mono plate excitation through input bandwidth LPF + 4 input diffusers.
-    float exc = 0.5f * (pre[0] + pre[1]);
+    float exc = 0.5f * (x_l + x_r);
     if (in_lp_t < 0.9999f) {
       st.in_lp = internal::FlushDenormal(st.in_lp + in_lp_t * (exc - st.in_lp));
       exc = st.in_lp;
@@ -281,6 +293,12 @@ void PlateReverb::Process(const float* const* input, float* const* output,
     exc = st.in_diff[2].Process(exc, in_ap_s[2], in_d2);
     exc = st.in_diff[3].Process(exc, in_ap_s[3], in_d2);
     exc *= in_scale;
+    internal::TankFrame dense = internal::Spread(exc, exc);
+    st.burst.Process(dense, kFullMix);
+    float strike[2];
+    internal::Fold(dense, strike[0], strike[1]);
+    strike[0] *= kStrikeGain;
+    strike[1] *= kStrikeGain;
 
     // Cross-coupled figure-8 tank (read opposite tails before advancing).
     st.lfo.Step();
@@ -289,7 +307,7 @@ void PlateReverb::Process(const float* const* input, float* const* output,
 
     for (int h = 0; h < 2; ++h) {
       TankHalf& th = st.tank[h];
-      const float x = exc + decay_g * prev_tail[1 - h];
+      const float x = strike[h] + decay_g * prev_tail[1 - h];
       const float y_ap1 = th.ap1.Process(x, std::max(ap1_s[h] + mod[h], 4.0f), -tk_d1);
       th.del1.Write(y_ap1);
       const float y_del1 = th.del1.ReadSamples(del1_s[h]);
@@ -339,6 +357,7 @@ float PlateReverb::GetParam(int index) const {
     case kHighCut: return st.high_cut;
     case kEarlyDamp: return st.early_damp;
     case kLevel: return st.level;
+    case kDuck: return st.duck;
     default: return 0.0f;
   }
 }
@@ -352,10 +371,11 @@ void PlateReverb::SetParam(int index, float value) {
     case kWidth: st.width = std::clamp(value, 50.0f, 150.0f); break;
     case kPredelay: st.predelay = std::clamp(value, 0.0f, 100.0f); break;
     case kDecay: st.decay = std::clamp(value, 0.1f, 10.0f); break;
-    case kLowCut: st.low_cut = std::clamp(value, 0.0f, 200.0f); break;
+    case kLowCut: st.low_cut = std::clamp(value, 0.0f, 600.0f); break;
     case kHighCut: st.high_cut = std::clamp(value, 1000.0f, 16000.0f); break;
     case kEarlyDamp: st.early_damp = std::clamp(value, 1000.0f, 16000.0f); break;
     case kLevel: st.level = std::clamp(value, 0.0f, 150.0f); break;
+    case kDuck: st.duck = std::clamp(value, 0.0f, 100.0f); break;
     default: break;
   }
 }

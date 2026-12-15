@@ -23,12 +23,12 @@ APIs (web via Emscripten/WASM, desktop, VST3/CLAP/AU/AAX, iOS, Android).
 - **All four algorithmic reverbs** (`include/openaxe/dsp/{hall_reverb,room_reverb,plate_reverb,early_reflections}.h`
   - matching `src/dsp/*.cpp`) — hand-written, permissively licensed DSP
     (issues #372 and #618): `HallReverb`
-    (19 params: dry/early/late levels, size, width, predelay, diffuse,
+    (20 params: dry/early/late levels, size, width, predelay, diffuse,
     low/high cut+crossover+multiplier, spin, wander, decay, early send,
-    modulation, overall wet level), `RoomReverb` (18 params, its own
-    size/damping/boost controls), `PlateReverb` (10 params, including
+    modulation, overall wet level, ducking), `RoomReverb` (19 params, its own
+    size/damping/boost controls), `PlateReverb` (11 params, including
     an algorithm voicing switch), and
-    `EarlyReflections` (8 params, no late-reverb tail — just the
+    `EarlyReflections` (9 params, no late-reverb tail — just the
     discrete early-reflection cluster). Stereo. They use no third-party
     code — the Pro link set contains no GPL/LGPL translation unit.
 - **Real-time audio engine + full `extern "C"` API** (issue #14's follow-up
@@ -289,7 +289,7 @@ a `schemaVersion` get exactly the interpretation `RigBlock.ts` +
   family's calibration params (which canonical documents carry under those
   same names only when genuinely calibration).
 - Reverb blocks' UI abstractions (`roomSize`, `damping`, `width`, `predelay`,
-  `spin`, `wander`, `earlySend`, `dryLevel`, `wetLevel`) route through the core's
+  `spin`, `wander`, `earlySend`, `dryLevel`, `wetLevel`, `duck`) route through the core's
   `ReverbControl` mapping; the algorithm select arrives as
   `params.reverbAlgorithm`.
 - Delay blocks' `params.model` may be the select string

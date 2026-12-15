@@ -8,6 +8,7 @@
     {openaxe::dsp::SmoothingMode::kNone, 0.0f, 0.0f, 7.0f},
     {openaxe::dsp::SmoothingMode::kNone, 0.0f, 10.0f, 60.0f},
     {openaxe::dsp::SmoothingMode::kNone, 0.0f, 50.0f, 150.0f},
-    {openaxe::dsp::SmoothingMode::kNone, 0.0f, 0.0f, 200.0f},
+    {openaxe::dsp::SmoothingMode::kNone, 0.0f, 0.0f, 600.0f},
     {openaxe::dsp::SmoothingMode::kNone, 0.0f, 1000.0f, 16000.0f},
     {openaxe::dsp::SmoothingMode::kNone, 0.0f, 0.0f, 150.0f},
+    {openaxe::dsp::SmoothingMode::kNone, 0.0f, 0.0f, 100.0f},

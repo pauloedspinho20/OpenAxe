@@ -816,7 +816,7 @@ int main() {
   // ── Spring reverb survives save/load round-trips (issue #392) ─────────
   // GetReverbAlgorithm + the rig_state string table each missed the Spring
   // case, so a Spring block saved as Hall and reloaded as Hall. The "drive"
-  // symbol exists only on the spring tank (hall has 18 params, no drive),
+  // symbol exists only on the spring tank (hall has no drive),
   // so its presence on the reloaded block proves the algorithm survived.
   {
     OpenAxeGraph* g = openaxe_graph_create();
@@ -832,7 +832,7 @@ int main() {
 
     OpenAxeGraph* r = openaxe_graph_create();
     OPENAXE_EXPECT(openaxe_load_state(r, buf.data()) == OPENAXE_LOAD_STATE_OK);
-    // Spring tank surface restored, not Hall's: drive present, 8 params.
+    // Spring tank surface restored, not Hall's: drive present.
     OPENAXE_EXPECT(!std::isnan(GetParamBySymbol(r, 0, "drive")));
     OPENAXE_EXPECT(openaxe_block_param_count(r, 0) ==
                    openaxe_block_param_count(g, verb));

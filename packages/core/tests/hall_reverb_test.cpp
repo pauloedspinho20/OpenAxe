@@ -1,4 +1,4 @@
-// Real end-to-end test: constructs the 8-channel Hadamard FDN hall reverb
+// Real end-to-end test: constructs the 16-line FDN hall reverb
 // (issue #618), sweeps every exposed parameter, and verifies stereo
 // decorrelation and an active `high_xo` crossover. Decay time, loudness and
 // click checks for every algorithm live in reverb_quality_test.cpp.
@@ -36,7 +36,7 @@ float MeasureRms(const std::vector<float>& l, const std::vector<float>& r, int s
 }
 
 void TestParamCountAndInfo() {
-  OPENAXE_EXPECT(HallReverb::ParamCount() == 19);
+  OPENAXE_EXPECT(HallReverb::ParamCount() == 20);
   const auto& dry = HallReverb::GetParamInfo(0);
   OPENAXE_EXPECT(std::string(dry.symbol) == "dry_level");
   const auto& modulation = HallReverb::GetParamInfo(17);

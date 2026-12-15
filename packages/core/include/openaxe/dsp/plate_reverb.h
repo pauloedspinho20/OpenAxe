@@ -7,7 +7,7 @@ namespace dsp {
 
 // Plate reverb (issue #618): Jon Dattorro's figure-8 plate - cascaded input
 // diffusers into a cross-coupled, modulated stereo tank - with three voicings
-// (algorithm 0/1/2). 10 parameters.
+// (algorithm 0/1/2). 11 parameters.
 // Stereo only. Real-time safe after Reset(); Reset is the only allocating
 // method; Mute() silences tails.
 class PlateReverb {

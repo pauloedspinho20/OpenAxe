@@ -48,6 +48,7 @@ constexpr int kRevDiffuse = 8;
 constexpr int kRevInHighCut = 11;
 constexpr int kRevEarlyDamp = 12;
 constexpr int kRevLateDamp = 13;
+constexpr int kRevWetLevel = 17;
 
 // Chorus parameter indices (see chorus.cpp).
 constexpr int kChorusRate = 0;
@@ -94,6 +95,7 @@ class FxChain {
     reverb.SetParam(kRevInHighCut, 10000.0f);
     reverb.SetParam(kRevEarlyDamp, 8000.0f);
     reverb.SetParam(kRevLateDamp, 5500.0f);
+    reverb.SetParam(kRevWetLevel, 55.0f);  // keeps the bus at its pre-#618 loudness
 #endif
     (void)sample_rate;
   }

@@ -113,7 +113,7 @@ void TestInspectorDynamicParams() {
   OpenAxeGraph* g = openaxe_graph_create();
   const int32_t verb = openaxe_vst3::grid::AddBlock(g, "reverb", 0, 0);
   const int32_t comp = openaxe_vst3::grid::AddBlock(g, "compressor", 0, 1);
-  // Reverb hall has 18 params, compressor fewer — inspector must be dynamic.
+  // Reverb hall has far more params than the compressor — inspector must be dynamic.
   auto params_verb = openaxe_vst3::grid::GetInspectorParams(g, verb);
   auto params_comp = openaxe_vst3::grid::GetInspectorParams(g, comp);
   CHECK(!params_verb.empty());

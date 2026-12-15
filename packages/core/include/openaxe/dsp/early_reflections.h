@@ -6,7 +6,7 @@ namespace openaxe {
 namespace dsp {
 
 // Early reflections (issue #618): a tapped-delay cluster with no late tail;
-// `program` 0-7 picks the reflection pattern. 8 parameters.
+// `program` 0-7 picks the reflection pattern. 9 parameters.
 // Stereo only. Real-time safe after Reset(); Reset is the only allocating
 // method; Mute() silences tails.
 class EarlyReflections {

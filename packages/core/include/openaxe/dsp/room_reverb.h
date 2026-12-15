@@ -5,9 +5,9 @@
 namespace openaxe {
 namespace dsp {
 
-// Room reverb (issue #618): a compact 8-channel Hadamard feedback delay network,
+// Room reverb (issue #618): a compact 16-line feedback delay network,
 // voiced smaller and tighter than the hall, with separate early/late damping
-// and a low-frequency boost. 18 parameters.
+// and a low-frequency boost. 19 parameters.
 // Stereo only. Real-time safe after Reset(); Reset is the only allocating
 // method; Mute() silences tails.
 class RoomReverb {

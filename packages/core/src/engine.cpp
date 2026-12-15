@@ -3134,6 +3134,7 @@ std::span<const char* const> ReverbControlSymbols(ReverbControl control) {
   static constexpr const char* kEarlySend[] = {"early_send"};
   static constexpr const char* kDryLevel[] = {"dry_level"};
   static constexpr const char* kWetLevel[] = {"wet_level"};
+  static constexpr const char* kDuck[] = {"duck"};
   switch (control) {
     case ReverbControl::kRoomSize: return kRoomSize;
     case ReverbControl::kDamping: return kDamping;
@@ -3144,6 +3145,7 @@ std::span<const char* const> ReverbControlSymbols(ReverbControl control) {
     case ReverbControl::kEarlySend: return kEarlySend;
     case ReverbControl::kDryLevel: return kDryLevel;
     case ReverbControl::kWetLevel: return kWetLevel;
+    case ReverbControl::kDuck: return kDuck;
   }
   return {};
 }

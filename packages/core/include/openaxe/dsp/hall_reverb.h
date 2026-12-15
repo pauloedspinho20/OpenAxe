@@ -5,9 +5,9 @@
 namespace openaxe {
 namespace dsp {
 
-// Hall reverb (issue #618): an 8-channel Hadamard feedback delay network with
-// stereo input diffusion, early-reflection taps that also feed the late field
-// (early send), 3-band decay damping and spin/wander modulation. 19 parameters.
+// Hall reverb (issue #618): a 16-line feedback delay network behind a
+// dense diffuser, early-reflection taps that also feed the late field
+// (early send), 3-band decay damping and spin/wander modulation. 20 parameters.
 // Stereo only. Real-time safe after Reset(); Reset is the only allocating
 // method; Mute() silences tails.
 class HallReverb {

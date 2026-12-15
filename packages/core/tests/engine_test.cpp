@@ -420,6 +420,8 @@ void TestReverbControlsResolvePerAlgorithm() {
     OPENAXE_EXPECT(paramBySymbol("wet_level") == 100.0f);
     engine.SetReverbControl(reverb, ReverbControl::kWetLevel, 40.0f);
     OPENAXE_EXPECT(paramBySymbol("wet_level") == 40.0f);
+    engine.SetReverbControl(reverb, ReverbControl::kDuck, 60.0f);
+    OPENAXE_EXPECT(paramBySymbol("duck") == 60.0f);
   }
 
   // Values are clamped into the algorithm's own declared range.

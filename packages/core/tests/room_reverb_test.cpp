@@ -1,4 +1,4 @@
-// Real end-to-end test: constructs the 8-channel compact Hadamard FDN room
+// Real end-to-end test: constructs the 16-line FDN room
 // reverb (issue #618), sweeps every exposed parameter, and verifies stereo
 // decorrelation. Decay time, loudness and click checks for every algorithm live
 // in reverb_quality_test.cpp.
@@ -26,7 +26,7 @@ float MeasureCorrelation(const std::vector<float>& l, const std::vector<float>& 
 }
 
 void TestParamCountAndInfo() {
-  OPENAXE_EXPECT(RoomReverb::ParamCount() == 18);
+  OPENAXE_EXPECT(RoomReverb::ParamCount() == 19);
   const auto& dry = RoomReverb::GetParamInfo(0);
   OPENAXE_EXPECT(std::string(dry.symbol) == "dry_level");
   const auto& low_cut = RoomReverb::GetParamInfo(16);

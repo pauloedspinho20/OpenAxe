@@ -411,6 +411,7 @@ typedef enum {
   OPENAXE_REVERB_EARLY_SEND = 6,  // percent
   OPENAXE_REVERB_DRY_LEVEL = 7,   // percent
   OPENAXE_REVERB_WET_LEVEL = 8,   // percent, 0..150 (the reverb, not the dry)
+  OPENAXE_REVERB_DUCK = 9,        // percent: turn the reverb down while playing
 } OpenAxeReverbControl;
 
 void openaxe_set_reverb_control(OpenAxeGraph* graph, int32_t block_id,

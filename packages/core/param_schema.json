@@ -1161,7 +1161,7 @@
               "label": "Dry Level",
               "min": 0,
               "max": 100,
-              "default": 80,
+              "default": 100,
               "unit": "%",
               "smoothing": {
                 "mode": "none",
@@ -1244,7 +1244,7 @@
               "symbol": "low_cut",
               "label": "Low Cut",
               "min": 0,
-              "max": 200,
+              "max": 600,
               "default": 0,
               "unit": "Hz",
               "smoothing": {
@@ -1383,6 +1383,18 @@
                 "mode": "none",
                 "timeConstant": 0
               }
+            },
+            {
+              "symbol": "duck",
+              "label": "Duck",
+              "min": 0,
+              "max": 100,
+              "default": 0,
+              "unit": "%",
+              "smoothing": {
+                "mode": "none",
+                "timeConstant": 0
+              }
             }
           ]
         },
@@ -1394,7 +1406,7 @@
               "label": "Dry Level",
               "min": 0,
               "max": 100,
-              "default": 80,
+              "default": 100,
               "unit": "%",
               "smoothing": {
                 "mode": "none",
@@ -1585,7 +1597,7 @@
               "symbol": "in_low_cut",
               "label": "Low Cut",
               "min": 0,
-              "max": 200,
+              "max": 600,
               "default": 0,
               "unit": "Hz",
               "smoothing": {
@@ -1604,6 +1616,18 @@
                 "mode": "none",
                 "timeConstant": 0
               }
+            },
+            {
+              "symbol": "duck",
+              "label": "Duck",
+              "min": 0,
+              "max": 100,
+              "default": 0,
+              "unit": "%",
+              "smoothing": {
+                "mode": "none",
+                "timeConstant": 0
+              }
             }
           ]
         },
@@ -1615,7 +1639,7 @@
               "label": "Dry Level",
               "min": 0,
               "max": 100,
-              "default": 80,
+              "default": 100,
               "unit": "%",
               "smoothing": {
                 "mode": "none",
@@ -1686,7 +1710,7 @@
               "symbol": "low_cut",
               "label": "Low Cut",
               "min": 0,
-              "max": 200,
+              "max": 600,
               "default": 0,
               "unit": "Hz",
               "smoothing": {
@@ -1729,6 +1753,18 @@
                 "mode": "none",
                 "timeConstant": 0
               }
+            },
+            {
+              "symbol": "duck",
+              "label": "Duck",
+              "min": 0,
+              "max": 100,
+              "default": 0,
+              "unit": "%",
+              "smoothing": {
+                "mode": "none",
+                "timeConstant": 0
+              }
             }
           ]
         },
@@ -1740,7 +1776,7 @@
               "label": "Dry Level",
               "min": 0,
               "max": 100,
-              "default": 80,
+              "default": 100,
               "unit": "%",
               "smoothing": {
                 "mode": "none",
@@ -1799,7 +1835,7 @@
               "symbol": "low_cut",
               "label": "Low Cut",
               "min": 0,
-              "max": 200,
+              "max": 600,
               "default": 0,
               "unit": "Hz",
               "smoothing": {
@@ -1825,6 +1861,18 @@
               "min": 0,
               "max": 150,
               "default": 100,
+              "unit": "%",
+              "smoothing": {
+                "mode": "none",
+                "timeConstant": 0
+              }
+            },
+            {
+              "symbol": "duck",
+              "label": "Duck",
+              "min": 0,
+              "max": 100,
+              "default": 0,
               "unit": "%",
               "smoothing": {
                 "mode": "none",
@@ -1939,6 +1987,18 @@
               "min": 0,
               "max": 150,
               "default": 100,
+              "unit": "%",
+              "smoothing": {
+                "mode": "exponential",
+                "timeConstant": 0.03
+              }
+            },
+            {
+              "symbol": "duck",
+              "label": "Duck",
+              "min": 0,
+              "max": 100,
+              "default": 0,
               "unit": "%",
               "smoothing": {
                 "mode": "exponential",

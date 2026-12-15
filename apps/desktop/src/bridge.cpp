@@ -628,6 +628,7 @@ int32_t ReverbControlFor(const std::string& key) {
   if (key == "earlySend") return OPENAXE_REVERB_EARLY_SEND;
   if (key == "dryLevel") return OPENAXE_REVERB_DRY_LEVEL;
   if (key == "wetLevel") return OPENAXE_REVERB_WET_LEVEL;
+  if (key == "duck") return OPENAXE_REVERB_DUCK;
   return -1;
 }
 
