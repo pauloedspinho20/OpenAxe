@@ -7,6 +7,50 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-15
+### Added
+- feat(web): always show confirmation popup before closing tab or browser (393b306)
+- feat(ui): tuning fork icon for the pitch shifter block, block icon polish (0a0ae1b)
+- feat(dsp): rebuild the pitch shifter on Signalsmith Stretch and enable it (#320) (1a747df)
+- feat(dsp): rebuild the pitch shifter on Signalsmith Stretch and enable it (#320) (40871a1)
+- feat: enable Filter and Outboard blocks, add tempo sync to Filter (beefcd2)
+- feat: enable Filter and Outboard blocks, add tempo sync to Filter (47b84fc)
+- feat: synth factory patches, per-block presets, docs and landing (#596) (67a5e1e)
+- feat(web): Mono Synth panel and palette entry (#595) (cebd513)
+- feat(desktop): native MIDI input with libremidi (#594) (69b47d5)
+- feat(core,vst3,web): MIDI note input to synth blocks (#593) (4817244)
+- feat(core): Mono Synth grid block - params, config ABI and WASM (#592) (a19dc8f)
+- feat(core): real-time audio-to-MIDI pitch tracker for guitar and bass (#591) (7aa9c72)
+- feat(core): Mono Synth voice engine (#590) (2515b08)
+
+### Fixed
+- fix(e2e): resume the synth-midi AudioContext before module imports on Firefox (5a86b0e)
+- fix(ci): React strokeWidth in block icons, update stale e2e labels (3fec3d3)
+- fix(ci): update stale UI tests, skip non-portable whammy-up impulse golden (64df5e0)
+- fix(web): model details Load closes the catalog and reports failures (abf3a12)
+- fix(web): model details Load closes the catalog and reports failures (af4cf33)
+- fix(web): stop preset switches leaving a blank grid; UI polish across views (eeabda3)
+- fix(desktop): pin libremidi past v5.4.3 to fix the MSVC 14.52 build (996b75c)
+- fix(core): use std::numbers::pi in the pitch tracker for MSVC (776ad02)
+
+### Changed
+- chore(dco): remediate missing sign-off on 393b3060 (97b5ec9)
+- chore(dco): rename config to lowercase dco.yml and allow remediation commits (811313b)
+- test(e2e): skip the audible synth-midi test where Firefox has no running AudioContext (192ce36)
+- test(e2e): name the stalled step in the Web MIDI synth test (d430f17)
+- test(web): loosen the synth CPU budget on Firefox (47cc2ba)
+- test(web,vst3): e2e Web MIDI note and plugin note-path checks (#593) (b73c4a4)
+- docs(synth): plan, corpus recording guide and pitch_labeler tool (#589) (bdf01d9)
+- chore(deps-dev): bump fake-indexeddb from 6.2.5 to 6.2.8 (0bf2467)
+
+
+
+## [0.17.1] - 2026-12-15
+### Changed
+- chore(dco): rename config to lowercase dco.yml and allow remediation commits (46c1b6e)
+
+
+
 ## [0.17.0] - 2026-12-10
 
 ### Added
