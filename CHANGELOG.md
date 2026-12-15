@@ -7,6 +7,12 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 
 ## [Unreleased]
 
+## [0.17.1] - 2026-12-15
+### Changed
+- chore(dco): rename config to lowercase dco.yml and allow remediation commits (46c1b6e)
+
+
+
 ## [0.17.0] - 2026-12-10
 ### Added
 - feat(tone3000): one Library card per model, like the ALL tab (637c7a8)
