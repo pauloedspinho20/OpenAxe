@@ -5,12 +5,12 @@
 namespace openaxe {
 namespace dsp {
 
-// Permissive-licensed clean-room plate reverb (issue #372): dense short
-// combs + 3 allpasses per channel, voiced bright like a steel plate, with
-// the 9-parameter surface (dry/wet, algorithm voicing 0/1/2, width,
-// predelay, decay, low/high cut, dampen). Stereo only. Real-time safe after
-// Reset(); Reset is the only allocating method; Mute() silences tails.
-class DragonflyPlateReverb {
+// Room reverb (issue #618): a compact 16-line feedback delay network,
+// voiced smaller and tighter than the hall, with separate early/late damping
+// and a low-frequency boost. 19 parameters.
+// Stereo only. Real-time safe after Reset(); Reset is the only allocating
+// method; Mute() silences tails.
+class RoomReverb {
  public:
   struct ParamInfo {
     const char* name;
@@ -20,10 +20,10 @@ class DragonflyPlateReverb {
     const char* unit;
   };
 
-  DragonflyPlateReverb();
-  ~DragonflyPlateReverb();
-  DragonflyPlateReverb(const DragonflyPlateReverb&) = delete;
-  DragonflyPlateReverb& operator=(const DragonflyPlateReverb&) = delete;
+  RoomReverb();
+  ~RoomReverb();
+  RoomReverb(const RoomReverb&) = delete;
+  RoomReverb& operator=(const RoomReverb&) = delete;
 
   void Reset(double sample_rate);
   void Process(const float* const* input, float* const* output, int num_frames);

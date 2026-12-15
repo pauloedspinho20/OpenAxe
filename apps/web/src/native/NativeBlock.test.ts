@@ -67,6 +67,18 @@ describe('NativeBlock.setParams diffing', () => {
     expect(sentKeys).not.toContain('slimSize')
   })
 
+  it('re-sends every value, after the switch, when the reverb algorithm changes', () => {
+    const { block, calls } = makeBlock()
+    block.setParams({ roomSize: 0.5, dryLevel: 10 })
+    calls['setParam'] = []
+    block.setParams({ roomSize: 0.5, dryLevel: 10, reverbAlgorithm: 'plate' })
+    expect(calls['setReverbAlgorithm']).toHaveLength(1)
+    expect((calls['setParam'] as { key: string }[]).map((c) => c.key)).toEqual([
+      'roomSize',
+      'dryLevel',
+    ])
+  })
+
   it('forwarding a value equal to the previous one is a no-op', () => {
     const { block, calls } = makeBlock()
     block.setParams({ reverbAlgorithm: 'hall', roomSize: 0.5 })

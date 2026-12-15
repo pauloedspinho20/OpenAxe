@@ -70,6 +70,8 @@ const REVERB_CONTROL = {
   wander: 5,
   earlySend: 6,
   dryLevel: 7,
+  wetLevel: 8,
+  duck: 9,
 }
 const REVERB_ALGORITHM = {
   hall: 0,
@@ -390,7 +392,7 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
           const coreBlock = this.toCoreBlock(message.block, ctx.blocks)
           if (coreBlock !== null && coreBlock >= 0) {
             // Reverb blocks: the UI's control names (roomSize/damping/width/
-            // predelay/spin/wander/earlySend/dryLevel) are per-algorithm
+            // predelay/spin/wander/earlySend/dryLevel/wetLevel/duck) are per-algorithm
             // abstractions, not core symbols - route them through the core's
             // ReverbControl mapping, exactly as the desktop bridge does.
             const reverbControl = REVERB_CONTROL[message.key]

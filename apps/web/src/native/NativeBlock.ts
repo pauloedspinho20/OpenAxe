@@ -1,4 +1,5 @@
 import type { EffectParams } from '../effects/Effect'
+import { orderedParamEntries } from '../effects/paramOrder'
 import { mapStringParam } from '../effects/stringParamMaps'
 import { isSynthConfigKey, synthConfigCode } from '../effects/synthConfig'
 import type { BlockKind } from '../engine/blocks/Block'
@@ -124,12 +125,18 @@ export class NativeBlock implements PresetBlock {
       })
     }
 
-    for (const [key, value] of Object.entries(rest)) {
+    // Switching the reverb algorithm resets its params in the core, so values
+    // that did not change here still have to be sent again.
+    const reseeded =
+      rest.reverbAlgorithm !== undefined &&
+      rest.reverbAlgorithm !== (prev.reverbAlgorithm ?? 'hall')
+
+    for (const [key, value] of orderedParamEntries(rest)) {
       if (key === 'input_level' || key === 'output_level') continue
       // Forward only genuinely changed values (see above). Strict equality is
       // right: the UI sends the same shape (number | string) on every pass, so
       // an unchanged knob never differs here.
-      if (prev[key] === value) continue
+      if (prev[key] === value && !reseeded) continue
       // The reverb algorithm and delay model are string selects with no core
       // symbol - they must go through their dedicated bridge calls
       // (openaxe_set_reverb_algorithm / openaxe_set_delay_model), not

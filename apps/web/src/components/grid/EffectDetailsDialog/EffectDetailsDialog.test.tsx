@@ -121,6 +121,52 @@ describe('EffectDetailsDialog', () => {
     expect(screen.getByRole('button', { name: 'Bypass Delay' })).toBeInTheDocument()
   })
 
+  it.each(['hall', 'room', 'plate', 'early-reflections', 'spring'])(
+    'offers one reverb Level knob, separate from Dry, on %s',
+    (reverbAlgorithm) => {
+      const instance: BlockInstance = {
+        id: 'reverb-1',
+        kind: 'reverb',
+        row: 0,
+        col: 0,
+        params: { reverbAlgorithm },
+      }
+      useGraphStore.getState().loadGraph([instance], [], 1, false)
+      const rig = createRig('reverb-1', fakeBlock('reverb', { reverbAlgorithm }))
+
+      render(
+        <EffectDetailsDialog open onClose={vi.fn()} kind="reverb" blockId="reverb-1" rig={rig} />,
+      )
+
+      expect(screen.getByRole('slider', { name: 'Level' })).toHaveAttribute('aria-valuenow', '100')
+      expect(screen.getByRole('slider', { name: 'Dry' })).toBeInTheDocument()
+      expect(screen.queryByRole('slider', { name: 'Wet Level' })).not.toBeInTheDocument()
+    },
+  )
+
+  it("shows every Hall knob, with the DSP's Expert defaults, on a fresh reverb", () => {
+    const instance: BlockInstance = {
+      id: 'reverb-1',
+      kind: 'reverb',
+      row: 0,
+      col: 0,
+      params: {}, // fresh from the palette: Hall, with no algorithm stored
+    }
+    useGraphStore.getState().loadGraph([instance], [], 1, false)
+    const rig = createRig('reverb-1', fakeBlock('reverb'))
+
+    render(
+      <EffectDetailsDialog open onClose={vi.fn()} kind="reverb" blockId="reverb-1" rig={rig} />,
+    )
+
+    for (const name of ['Spin', 'Wander', 'Early Send'])
+      expect(screen.getByRole('slider', { name })).toBeInTheDocument()
+    expect(screen.getByRole('slider', { name: 'Late Level' })).toHaveAttribute(
+      'aria-valuenow',
+      '65',
+    )
+  })
+
   it('omits bypass button while still rendering IN and OUT meters for mixer', () => {
     const instance: BlockInstance = {
       id: 'mixer-1',
