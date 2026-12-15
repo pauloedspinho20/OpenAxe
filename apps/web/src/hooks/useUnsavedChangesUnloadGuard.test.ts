@@ -33,29 +33,32 @@ describe('useUnsavedChangesUnloadGuard', () => {
   })
   afterEach(() => vi.clearAllMocks())
 
-  it('asks before leaving with unsaved changes', () => {
-    useGraphStore.getState().addBlock('compressor', 0, 0)
+  it('always asks before leaving on the web, even when nothing is unsaved', () => {
     const { unmount } = renderHook(() => useUnsavedChangesUnloadGuard(fakeRig))
     expect(tryToLeave()).toBe(true)
     unmount()
     expect(tryToLeave()).toBe(false)
   })
 
-  it('lets the tab close when nothing is unsaved', () => {
+  it('asks before leaving with unsaved changes', () => {
+    useGraphStore.getState().addBlock('compressor', 0, 0)
     renderHook(() => useUnsavedChangesUnloadGuard(fakeRig))
-    expect(tryToLeave()).toBe(false)
+    expect(tryToLeave()).toBe(true)
   })
 
-  it('lets the tab close when the warning is turned off', () => {
-    useGraphStore.getState().addBlock('compressor', 0, 0)
+  it('still asks before closing the tab when preset-switch warning is turned off', () => {
     useSettingsStore.setState({ warnUnsavedPreset: false })
     renderHook(() => useUnsavedChangesUnloadGuard(fakeRig))
-    expect(tryToLeave()).toBe(false)
+    expect(tryToLeave()).toBe(true)
   })
 
   it('stays out of the desktop and plugin shells', () => {
     vi.mocked(getShellKind).mockReturnValue('desktop')
     useGraphStore.getState().addBlock('compressor', 0, 0)
+    renderHook(() => useUnsavedChangesUnloadGuard(fakeRig))
+    expect(tryToLeave()).toBe(false)
+
+    vi.mocked(getShellKind).mockReturnValue('plugin')
     renderHook(() => useUnsavedChangesUnloadGuard(fakeRig))
     expect(tryToLeave()).toBe(false)
   })

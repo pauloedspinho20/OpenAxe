@@ -102,7 +102,11 @@ test('saves the current grid as a preset and reloads it', async ({ page }) => {
   await expect(presetDialog.getByText(presetName)).toBeVisible()
   await presetDialog.getByRole('button', { name: 'Close' }).click()
 
-  // Reload to a clean grid, then bring the saved preset back.
+  // Reload to a clean grid (accepting the tab-close confirmation prompt),
+  // then bring the saved preset back.
+  page.once('dialog', (dialog) => {
+    void dialog.accept()
+  })
   await page.reload()
   await powerOn(page)
 
