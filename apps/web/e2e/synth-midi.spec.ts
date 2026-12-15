@@ -18,6 +18,10 @@ declare global {
   }
 }
 
+// Headless Firefox applies its autoplay policy to the test's own AudioContext;
+// allow it, as a user clicking Power would. Ignored by Chromium.
+test.use({ launchOptions: { firefoxUserPrefs: { 'media.autoplay.default': 0 } } })
+
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('openaxe:factory-setup-dismissed', '1')
@@ -53,11 +57,16 @@ test('a Web MIDI note plays the synth block and its note-off releases it', async
           ),
         ),
       ])
+    // Create and resume the context FIRST, while the click's user activation is
+    // still fresh: on a cold CI dev server the module imports below take long
+    // enough for Firefox to stop treating the page as activated, and its
+    // autoplay policy then leaves resume() pending forever (ctx.state stays
+    // 'suspended' - seen on the dev-push Firefox leg).
+    ctx = new AudioContext()
+    const resumed = ctx.resume()
     const { GraphRig } = await step('import GraphRig', import('/src/engine/GraphRig.ts'), 20_000)
     const midi = await step('import midiAccess', import('/src/midi/midiAccess.ts'), 20_000)
-
-    ctx = new AudioContext()
-    await step('AudioContext.resume', ctx.resume(), 10_000)
+    await step('AudioContext.resume', resumed, 10_000)
     const rig = await step('GraphRig.create (worklet + WASM)', GraphRig.create(ctx), 20_000)
     const synth = await rig.addBlock('synth', 0, 0)
     rig.connect({ blockId: 'IN', port: 0 }, { blockId: synth, port: 0 })
