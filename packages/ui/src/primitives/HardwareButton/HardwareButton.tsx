@@ -38,6 +38,7 @@ export interface HardwareButtonProps {
   style?: CSSProperties | undefined
   ref?: Ref<HTMLButtonElement> | undefined
   uppercase?: boolean
+  round?: boolean
 }
 
 /**
@@ -74,6 +75,7 @@ export function HardwareButton({
   style,
   ref,
   uppercase = true,
+  round = true,
 }: HardwareButtonProps) {
   const isAriaDisabled = Boolean(disabled && focusableWhenDisabled)
   const nativeDisabled = Boolean(disabled && !focusableWhenDisabled)
@@ -104,6 +106,7 @@ export function HardwareButton({
     iconOnly ? styles.iconOnly : '',
     collapseClass,
     uppercase ? styles.uppercase : '',
+    round ? styles.round : '',
     className ?? '',
   ]
     .filter(Boolean)
