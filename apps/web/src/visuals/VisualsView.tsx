@@ -383,7 +383,7 @@ export function VisualsView({
 
   const statusOverlay =
     status.kind === 'loading' ? (
-      <div className={styles.overlayMessage}>Compiling {def.name}…</div>
+      <div className={styles.overlayMessage}>Compiling {def.name}</div>
     ) : status.kind === 'error' ? (
       <div className={`${styles.overlayMessage} ${styles.overlayError}`} role="alert">
         {status.message}

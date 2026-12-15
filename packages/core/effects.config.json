@@ -72,15 +72,15 @@
     },
     "filter": {
       "enumName": "kFilter",
-      "compiled": false,
-      "inPalette": false,
+      "compiled": true,
+      "inPalette": true,
       "cppFile": "filter.cpp"
     },
     "$comment_pitch_shifter": "Out of the palette for now. Issue #320 is still open: formant preservation would mean dspark::PitchShifter and 2 x fftSize of latency (4096 samples / 85 ms at the default) against this implementation's ~4, and issue #268 had already rejected 40 ms. Left compiled so a preset that references the kind still loads instead of going through the unsupported-block channel.",
     "pitch-shifter": {
       "enumName": "kPitchShifter",
-      "compiled": false,
-      "inPalette": false,
+      "compiled": true,
+      "inPalette": true,
       "cppFile": "pitch_shifter.cpp"
     },
     "rotary": {
@@ -108,7 +108,7 @@
     "outboard": {
       "enumName": "kOutboard",
       "compiled": true,
-      "inPalette": false
+      "inPalette": true
     },
     "space": {
       "enumName": "kSpace",
@@ -134,6 +134,13 @@
       "enumName": "kReturn",
       "compiled": true,
       "inPalette": true
+    },
+    "$comment_synth": "The Synth block (epic #588): Minimoog-style subtractive synthesizer played by MIDI and/or guitar/bass audio-to-MIDI pitch tracking. synth_block.cpp is the block wrapper; the voice (mono_synth.cpp) and the audio-to-MIDI tracker (pitch_tracker.cpp) stay plain core sources, since their own tests link them and the tracker is not specific to this block.",
+    "synth": {
+      "enumName": "kSynth",
+      "compiled": true,
+      "inPalette": true,
+      "cppFile": "synth_block.cpp"
     }
   }
 }

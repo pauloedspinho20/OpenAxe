@@ -126,6 +126,12 @@ const SOURCES = [
     ],
   },
   {
+    // Desktop only: native MIDI input (issue #594).
+    name: 'libremidi',
+    file: 'libremidi.txt',
+    from: 'apps/desktop/build/_deps/libremidi-src/LICENSE.md',
+  },
+  {
     name: 'iPlug2',
     file: 'iPlug2.txt',
     from: 'packages/vst3/build/_deps/iplug2-src/LICENSE.txt',

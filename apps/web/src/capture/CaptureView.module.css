@@ -28,6 +28,9 @@
   background: var(--panel);
   border: 1px solid var(--seam-strong);
   border-radius: 10px;
+  width: 100%;
+  max-width: 960px;
+  margin: 0 auto;
 }
 
 .titleGroup {
@@ -94,7 +97,7 @@
 .card {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 22px;
   padding: 16px;
   background: var(--panel);
   border: 1px solid var(--seam-strong);

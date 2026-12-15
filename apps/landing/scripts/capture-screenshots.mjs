@@ -84,6 +84,7 @@ async function startWebServer() {
       '@openaxe/web',
       'exec',
       'vite',
+      '--bypass-lock',
       '--host',
       '127.0.0.1',
       '--port',
@@ -392,7 +393,7 @@ async function buildOgImage(browser, version) {
               <div class="eyebrow"><span class="led"></span> Carbon · C++20 DSP · GPLv3</div>
               <h1>One modular rig. <em>Everywhere</em> you play.</h1>
               <p class="lead">
-                Neural Amp Modeler captures, zero-latency cab IRs &amp; 10 studio effects on a 4×10 grid.
+                Neural Amp Modeler captures, zero-latency cab IRs, guitar/MIDI Synth &amp; C++ effects on a 4×10 grid.
               </p>
               <div class="specs">
                 <div class="spec"><b>WEB</b> AudioWorklet</div>
@@ -485,6 +486,7 @@ async function main() {
     await page.evaluate(async () => {
       localStorage.clear()
       localStorage.setItem('openaxe:factory-setup-dismissed', '1')
+      localStorage.setItem('openaxe:onboarding-dismissed', '1')
       const dbs = await indexedDB.databases()
       await Promise.all(
         dbs
@@ -560,7 +562,8 @@ async function captureRigShots(page, helperPage) {
   // 1. Hero captures (full studio rig + Delay inspector + live meters)
   if (want('hero') || want('og')) await captureBothFinishes(page, helperPage, 'hero-rig', 250)
 
-  // 2. Workflow Tab 1: Modular 4x10 parallel routing — switch to Lead or select Rotary/EQ on 2 rows
+  // 2. Workflow Tab 1: Modular 4x10 parallel routing — add Synth, Rotary & Phaser on row 3
+  await addBlockAt(page, 3, 1, 'Synth')
   await addBlockAt(page, 3, 3, 'Rotary')
   await addBlockAt(page, 3, 5, 'Phaser')
   await page

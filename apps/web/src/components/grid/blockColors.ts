@@ -61,6 +61,10 @@ function paletteGroupForKind(kind: BlockKind): PaletteGroup {
       return 'dynamics'
     case 'noise-gate':
       return 'dynamics'
+    // The Mono Synth (#595) is a sound source, not an effect: its own colour,
+    // the otherwise unused core token.
+    case 'synth':
+      return 'core'
     default:
       return 'utility'
   }

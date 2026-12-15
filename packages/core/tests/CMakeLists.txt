@@ -313,3 +313,42 @@ if(OPENAXE_HAS_DAISYSP)
 else()
   message(WARNING "Skipping chorus_test - packages/core/third_party/daisysp not initialized")
 endif()
+
+# Corpus labelling aid for the audio-to-MIDI tracker (issues #589/#591): a
+# command-line tool, not part of openaxe_core. It uses DSPark's offline onset
+# and pitch detectors directly, so it needs DSPark's headers. The self-test
+# checks it on synthetic plucks with known notes.
+if(OPENAXE_HAS_DSPARK)
+  add_executable(pitch_labeler ${CMAKE_CURRENT_SOURCE_DIR}/../tools/pitch_labeler.cpp)
+  target_include_directories(pitch_labeler PRIVATE "${DSPARK_DIR}")
+  target_link_libraries(pitch_labeler PRIVATE openaxe_core)
+  add_test(NAME pitch_labeler_selftest COMMAND pitch_labeler self-test)
+endif()
+
+# Mono Synth voice (issue #590): plain C++ over DSPark's oscillator, ladder,
+# envelopes and oversampler, compiled into openaxe_core unconditionally until
+# it becomes a grid block (#592).
+add_executable(mono_synth_test mono_synth_test.cpp)
+target_link_libraries(mono_synth_test PRIVATE openaxe_core)
+add_test(NAME mono_synth_test COMMAND mono_synth_test)
+
+# Audio-to-MIDI tracker (issue #591). pitch_tracker_test scores it on a
+# generated plucked-string corpus (always runs); the eval header is shared
+# with the recorded-corpus evaluation.
+add_executable(pitch_tracker_test pitch_tracker_test.cpp)
+target_link_libraries(pitch_tracker_test PRIVATE openaxe_core)
+add_test(NAME pitch_tracker_test COMMAND pitch_tracker_test)
+
+# Mono Synth block wrapper (issue #592): params, config, MIDI and tracked
+# note sources, realtime safety.
+if(OPENAXE_BLOCK_SYNTH)
+  add_executable(synth_block_test synth_block_test.cpp)
+  target_link_libraries(synth_block_test PRIVATE openaxe_core)
+  add_test(NAME synth_block_test COMMAND synth_block_test)
+endif()
+
+# MIDI into synth blocks (issue #593): parser, lock-free queue, engine
+# placement/carry-over, channel filter, all-notes-off, overflow.
+add_executable(synth_midi_test synth_midi_test.cpp)
+target_link_libraries(synth_midi_test PRIVATE openaxe_core)
+add_test(NAME synth_midi_test COMMAND synth_midi_test)

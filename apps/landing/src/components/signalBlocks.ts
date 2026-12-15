@@ -51,6 +51,8 @@ const ms = (v: number) => `${Math.round(v * 1000)}ms`
 const msRaw = (v: number) => `${Math.round(v)}ms`
 const hz = (v: number) => (v >= 1000 ? `${(v / 1000).toFixed(1)}kHz` : `${Math.round(v)}Hz`)
 const hzPrecise = (v: number) => `${v.toFixed(1)}Hz`
+const secOrMs = (v: number) => (v < 1 ? `${Math.round(v * 1000)}ms` : `${v.toFixed(2)}s`)
+const signedDb = (v: number) => `${v > 0 ? '+' : ''}${v.toFixed(1)}dB`
 const ratio = (v: number) => `${v.toFixed(1)}:1`
 const plain = (v: number) => v.toFixed(2)
 
@@ -348,6 +350,97 @@ export const SIGNAL_BLOCKS: readonly SignalBlockDef[] = [
         defaultValue: 14000,
         formatValue: hz,
         description: 'Low-pass cutoff.',
+      },
+    ],
+  },
+  {
+    kind: 'synth',
+    label: 'Synth',
+    category: 'Effects',
+    colorVar: '--block-core',
+    vendor: 'packages/core (C++ WASM)',
+    vendorUrl: 'https://github.com/pauloedspinho20/OpenAxe/tree/main/packages/core',
+    bypassable: true,
+    summary:
+      '3-VCO + 24 dB ladder subtractive synthesizer driven by low-latency guitar/bass audio-to-MIDI pitch tracking or MIDI, with 14 factory block presets.',
+    params: [
+      {
+        key: 'source',
+        label: 'Play From',
+        control: 'select',
+        options: [
+          { value: 'pitch', label: 'Input pitch' },
+          { value: 'midi', label: 'MIDI' },
+          { value: 'both', label: 'MIDI + pitch' },
+        ],
+        defaultValue: 'pitch',
+        description: 'Drive the synth from guitar/bass pitch tracking, MIDI notes, or both.',
+      },
+      {
+        key: 'cutoff',
+        label: 'Cutoff',
+        control: 'knob',
+        min: 20,
+        max: 20000,
+        step: 10,
+        defaultValue: 1200,
+        formatValue: hz,
+        description: '24 dB/oct ladder filter cutoff frequency.',
+      },
+      {
+        key: 'emphasis',
+        label: 'Emphasis',
+        control: 'knob',
+        min: 0,
+        max: 1,
+        step: 0.01,
+        defaultValue: 0.3,
+        formatValue: pct,
+        description: 'Ladder resonance up to self-oscillation.',
+      },
+      {
+        key: 'contour_amount',
+        label: 'Contour',
+        control: 'knob',
+        min: 0,
+        max: 1,
+        step: 0.01,
+        defaultValue: 0.5,
+        formatValue: pct,
+        description: 'Filter envelope sweep depth.',
+      },
+      {
+        key: 'glide',
+        label: 'Glide',
+        control: 'knob',
+        min: 0,
+        max: 2,
+        step: 0.01,
+        defaultValue: 0,
+        formatValue: secOrMs,
+        description: 'Portamento slide time between notes.',
+      },
+      {
+        key: 'blend',
+        label: 'Blend',
+        control: 'knob',
+        min: 0,
+        max: 1,
+        step: 0.01,
+        defaultValue: 1,
+        formatValue: pct,
+        description: 'Dry instrument vs. synthesizer balance.',
+      },
+      {
+        key: 'level',
+        label: 'Level',
+        control: 'knob',
+        min: -24,
+        max: 12,
+        step: 0.5,
+        defaultValue: 0,
+        formatValue: signedDb,
+        description: 'Output level trim in dB.',
       },
     ],
   },
@@ -917,6 +1010,7 @@ export const SIGNAL_BLOCKS: readonly SignalBlockDef[] = [
 
 export const PATCH_CHAIN_KINDS: readonly BlockKind[] = [
   'noise-gate',
+  'synth',
   'pedal',
   'amp',
   'cab',

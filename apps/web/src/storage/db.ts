@@ -23,8 +23,10 @@ import { ensureMigrated } from './migration'
  *     issue #205); all existing stores are untouched.
  * v8: adds the setlists store (ordered songs for a gig or routine, issue
  *     #459); all existing stores are untouched.
+ * v9: adds the block-presets store (per-block presets shared across rigs and
+ *     scenes, issue #596); all existing stores are untouched.
  */
-const DB_VERSION = 8
+const DB_VERSION = 9
 
 /** Blob store: downloaded .nam/IR files, keyed by an explicit id (see assetCache.ts). */
 export const STORE_ASSETS = 'assets'
@@ -42,6 +44,8 @@ export const STORE_PRESET_BANK = 'presetBank'
 export const STORE_MEDIA = 'media'
 /** Media-center set lists: keyPath 'id' (see media/setlists.ts). */
 export const STORE_SETLISTS = 'setlists'
+/** Per-block user presets: keyPath 'id' (see blockPresets/blockPresetStore.ts). Lowercase kebab-case so native app_storage accepts the store name directly. */
+export const STORE_BLOCK_PRESETS = 'block-presets'
 
 /**
  * Which stores declare a keyPath, and what it is. `null` means an out-of-line
@@ -60,6 +64,7 @@ export const STORE_KEY_PATHS: Record<string, string | null> = {
   [STORE_PRESET_BANK]: 'id',
   [STORE_MEDIA]: 'id',
   [STORE_SETLISTS]: 'id',
+  [STORE_BLOCK_PRESETS]: 'id',
 }
 
 async function openDb(): Promise<IDBDatabase> {
@@ -93,6 +98,9 @@ async function openDb(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains(STORE_SETLISTS)) {
         db.createObjectStore(STORE_SETLISTS, { keyPath: 'id' })
+      }
+      if (!db.objectStoreNames.contains(STORE_BLOCK_PRESETS)) {
+        db.createObjectStore(STORE_BLOCK_PRESETS, { keyPath: 'id' })
       }
     }
     request.onsuccess = () => resolve(request.result)

@@ -10,7 +10,6 @@ const blockKinds: BlockKind[] = [
   'outboard',
   'space',
   'mixer',
-  'splitter',
   'noise-gate',
   'compressor',
   'eq',

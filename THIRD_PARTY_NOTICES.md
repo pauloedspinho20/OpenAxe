@@ -44,6 +44,7 @@ They ship unmodified.
 | miniaudio `0.11.25`           | `apps/desktop/third_party/miniaudio` | Public domain **or** MIT-0 | https://github.com/mackron/miniaudio                |
 | webview `0.12.0`              | CMake `FetchContent`                 | MIT                        | https://github.com/webview/webview                  |
 | portable-file-dialogs `0.1.0` | CMake `FetchContent`                 | WTFPL                      | https://github.com/samhocevar/portable-file-dialogs |
+| libremidi `v5.4.3`            | CMake `FetchContent`                 | BSD-2-Clause + MIT         | https://github.com/celtera/libremidi                |
 
 ## Plugin (VST3 / CLAP / AU)
 

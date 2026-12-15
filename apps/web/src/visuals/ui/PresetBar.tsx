@@ -114,7 +114,7 @@ export function PresetBar({
       )}
       <HardwareButton
         size="small"
-        label="Save as…"
+        label="Save as"
         onClick={() => setEditing({ mode: 'new', name: active ? `${active.name} copy` : '' })}
       />
       {active && (

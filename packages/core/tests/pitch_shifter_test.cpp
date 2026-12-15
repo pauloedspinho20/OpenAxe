@@ -1,10 +1,10 @@
 // End-to-end test for the PitchShifter DSP (kPitchShifter): property tests
 // that pin the issue-#268 review fixes -
-//   * whammy at 0 st is an exact ~30ms delay (no granular warble),
+//   * whammy at 0 st is a clean delay of exactly LatencySamples() (no warble),
 //   * +12 st doubles the input frequency and -12 st halves it,
 //   * detune at 0 cents is an exact delay and at ±15 cents produces audible
 //     two-voice beating (it's a real pitch offset, not a modulated delay).
-// No vendored dependency - builds unconditionally.
+// Backed by Signalsmith Stretch (issue #320), which the core already vendors.
 #include "openaxe/dsp/pitch_shifter.h"
 
 #include <algorithm>
@@ -107,8 +107,25 @@ int BestLag(const std::vector<float>& in, const std::vector<float>& out, int lo,
   return best;
 }
 
-// whammy at 0 st must be a clean ~30ms delay: best correlation lag ≈ 1440
-// samples (30ms at 48k) with correlation ~1, i.e. no unity-pitch warble.
+// The reported latency is what the engine aligns parallel paths and the dry
+// side of the mix with, so it must be sane and stable across Reset.
+void TestLatencyIsReported() {
+  PitchShifter ps;
+  ps.Reset(kSr);
+  const int latency = ps.LatencySamples();
+  // Tens of milliseconds, never zero (a zero would make the engine skip the
+  // dry alignment) and never the 85 ms issue #320 rejected.
+  OPENAXE_EXPECT(latency >= static_cast<int>(0.020f * kSr));
+  OPENAXE_EXPECT(latency <= static_cast<int>(0.070f * kSr));
+  ps.Reset(kSr);
+  OPENAXE_EXPECT(ps.LatencySamples() == latency);
+  // A different rate scales it, not leaves it at the 48 kHz figure.
+  ps.Reset(96000.0);
+  OPENAXE_EXPECT(ps.LatencySamples() > latency);
+}
+
+// whammy at 0 st must be a clean delay: best correlation lag equals the
+// reported latency with correlation ~1, i.e. no unity-pitch warble.
 void TestWhammyUnityIsCleanDelay() {
   constexpr float kFreq = 440.0f;
   const int total = 3 * 48000;
@@ -121,10 +138,36 @@ void TestWhammyUnityIsCleanDelay() {
   ps.SetParam(1, 0.0f); // 0 st
   const auto out = Run(in, ps);
 
+  const int latency = ps.LatencySamples();
   double corr = 0.0;
-  const int lag = BestLag(in, out, 1300, 1600, corr);
-  OPENAXE_EXPECT(std::fabs(lag - 1440) <= 3);
+  const int lag = BestLag(in, out, latency - 150, latency + 150, corr);
+  OPENAXE_EXPECT(std::abs(lag - latency) <= 4);
   OPENAXE_EXPECT(corr > 0.99);
+}
+
+// A real guitar-range note through the shifter must come out at the requested
+// ratio with no collapse in level - the quality bar the old grain shifter
+// missed on low notes.
+void TestLowNoteStaysLoud() {
+  constexpr float kFreq = 82.41f;  // low E
+  const int total = 3 * 48000;
+  std::vector<float> in(total);
+  for (int i = 0; i < total; ++i) {
+    in[i] = 0.5f * std::sin(kTwoPi * kFreq * i / kSr) +
+            0.25f * std::sin(kTwoPi * 2.0f * kFreq * i / kSr);
+  }
+  PitchShifter ps;
+  ps.Reset(kSr);
+  ps.SetParam(0, 1.0f);
+  ps.SetParam(1, 7.0f);
+  const auto out = Run(in, ps);
+  double sq_in = 0.0, sq_out = 0.0;
+  for (int i = total - 48000; i < total; ++i) {
+    sq_in += static_cast<double>(in[i]) * in[i];
+    sq_out += static_cast<double>(out[i]) * out[i];
+  }
+  const double ratio = std::sqrt(sq_out / sq_in);
+  OPENAXE_EXPECT(ratio > 0.6 && ratio < 1.6);
 }
 
 // +12 st must double the frequency, -12 st halve it (spectral peak moves by
@@ -197,7 +240,9 @@ int main() {
   TestParamCountAndInfo();
   TestGetSetEveryParam();
   TestSilenceStaysSilent();
+  TestLatencyIsReported();
   TestWhammyUnityIsCleanDelay();
+  TestLowNoteStaysLoud();
   TestWhammyShiftsFrequency();
   TestDetuneBeats();
 

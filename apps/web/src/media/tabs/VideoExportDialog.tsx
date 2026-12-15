@@ -230,7 +230,7 @@ export function VideoExportDialog(p: VideoExportDialogProps) {
           >
             <option value="song">Whole song</option>
             {p.hasLoop && <option value="loop">The A–B loop</option>}
-            <option value="bars">Bars…</option>
+            <option value="bars">Bars</option>
           </Select>
           {c.range === 'bars' && (
             <div className={t.tapRow}>

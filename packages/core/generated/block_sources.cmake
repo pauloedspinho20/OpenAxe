@@ -5,7 +5,7 @@
 # its source omitted here entirely - it is never handed to the compiler, which
 # is the whole point of the config.
 #
-# Omitted by effects.config.json: ring-mod, granular-delay, filter, pitch-shifter
+# Omitted by effects.config.json: ring-mod, granular-delay
 
 set(OPENAXE_BLOCK_SOURCES
   src/dsp/noise_gate.cpp
@@ -17,7 +17,10 @@ set(OPENAXE_BLOCK_SOURCES
   src/dsp/tremolo.cpp
   src/dsp/delay.cpp
   src/dsp/spring_reverb.cpp
+  src/dsp/filter.cpp
+  src/dsp/pitch_shifter.cpp
   src/dsp/rotary.cpp
+  src/dsp/synth_block.cpp
 )
 
 # The four algorithmic reverbs (hall/room/plate/early-reflections, issue #372)
@@ -38,8 +41,8 @@ set(OPENAXE_BLOCK_DELAY ON)
 set(OPENAXE_BLOCK_REVERB ON)
 set(OPENAXE_BLOCK_RING_MOD OFF)
 set(OPENAXE_BLOCK_GRANULAR_DELAY OFF)
-set(OPENAXE_BLOCK_FILTER OFF)
-set(OPENAXE_BLOCK_PITCH_SHIFTER OFF)
+set(OPENAXE_BLOCK_FILTER ON)
+set(OPENAXE_BLOCK_PITCH_SHIFTER ON)
 set(OPENAXE_BLOCK_ROTARY ON)
 set(OPENAXE_BLOCK_AMP ON)
 set(OPENAXE_BLOCK_AMP_CAB ON)
@@ -50,3 +53,4 @@ set(OPENAXE_BLOCK_CAB ON)
 set(OPENAXE_BLOCK_MIXER ON)
 set(OPENAXE_BLOCK_SEND ON)
 set(OPENAXE_BLOCK_RETURN ON)
+set(OPENAXE_BLOCK_SYNTH ON)

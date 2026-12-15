@@ -1,0 +1,42 @@
+.readout {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-5);
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--panel-recessed);
+  border-radius: var(--r-md);
+}
+
+.note {
+  min-width: 4ch;
+  font-family: var(--font-display);
+  font-size: 32px;
+  font-weight: 600;
+  color: var(--ink-1);
+  font-variant-numeric: tabular-nums;
+}
+
+.octave {
+  font-size: 16px;
+  color: var(--ink-2);
+}
+
+.stats {
+  display: flex;
+  gap: var(--sp-4);
+  margin: 0;
+}
+
+.stats > div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.stats dd {
+  margin: 0;
+  min-width: 6ch;
+  font-size: 14px;
+  color: var(--ink-1);
+  font-variant-numeric: tabular-nums;
+}

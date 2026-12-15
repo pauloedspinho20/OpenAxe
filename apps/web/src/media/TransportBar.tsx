@@ -68,7 +68,7 @@ export function TransportButtons({ compact = false }: { compact?: boolean }) {
       <span className={styles.time} aria-live="off">
         {formatTime(position)} <span className={styles.timeDim}>/ {formatTime(duration)}</span>
       </span>
-      {counting && <span className={styles.countBadge}>count-in…</span>}
+      {counting && <span className={styles.countBadge}>count-in</span>}
     </div>
   )
 }

@@ -139,6 +139,8 @@ std::string VstBridge::HandleMessage(const std::string& jsonStr) {
   else if (method == "openAxe.relayPingStart" || method == "openAxe.relayPingPoll")
     result = JsonError("relay latency ping is not available in the plugin");
   else if (method == "openAxe.setDelayModel") result = HandleSetDelayModel(args.dump());
+  else if (method == "openAxe.setSynthConfig") result = HandleSetSynthConfig(args.dump());
+  else if (method == "openAxe.synthTracking") result = HandleSynthTracking(args.dump());
   else if (method == "openAxe.loadIrWav") result = HandleLoadIrWav(args.dump());
   else if (method == "openAxe.unloadIr") result = HandleUnloadIr(args.dump());
   else if (method == "openAxe.secureStore") result = HandleSecureStore(args.dump());
@@ -504,6 +506,51 @@ std::string VstBridge::HandleSetRelayMuted(const std::string& req) {
 }
 
 std::string VstBridge::HandleSetReverbAlgorithm(const std::string& req){ try{ json args=ParseArgs(req); json o=args.empty()?json::object():args[0]; std::string jsId=o.value("blockId",""); std::string alg=o.value("algorithm",""); OpenAxeReverbAlgorithm a=OPENAXE_REVERB_HALL; if(alg=="hall") a=OPENAXE_REVERB_HALL; else if(alg=="room") a=OPENAXE_REVERB_ROOM; else if(alg=="plate") a=OPENAXE_REVERB_PLATE; else if(alg=="earlyReflections"||alg=="early-reflections") a=OPENAXE_REVERB_EARLY_REFLECTIONS; else if(alg=="spring") a=OPENAXE_REVERB_SPRING; else return JsonError("unknown alg"); int32_t coreId=-1; { std::lock_guard<std::mutex> lock(mutex_); auto it=blockIds_.find(jsId); if(it==blockIds_.end()) return JsonError("unknown block"); coreId=it->second; } if(plugin_) plugin_->WithSuspend([&]{ openaxe_set_reverb_algorithm(graph_, coreId, a); }); else openaxe_set_reverb_algorithm(graph_, coreId, a); return (json{{"ok", true}}).dump(); }catch(...){ return JsonError("setReverbAlgorithm failed"); } }
+// Mono Synth (#595). The core applies a config field at its next buffer, so
+// unlike the reverb/delay swaps above no suspend is needed.
+std::string VstBridge::HandleSetSynthConfig(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json o = args.empty() ? json::object() : args[0];
+    const std::string jsId = o.value("blockId", "");
+    const int32_t field = o.value("field", -1);
+    const int32_t value = o.value("value", 0);
+    int32_t coreId = -1;
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      const auto it = blockIds_.find(jsId);
+      if (it == blockIds_.end()) return JsonError("unknown block");
+      coreId = it->second;
+    }
+    openaxe_set_synth_block_config(graph_, coreId, field, value);
+    return (json{{"ok", true}}).dump();
+  } catch (...) {
+    return JsonError("setSynthConfig failed");
+  }
+}
+
+std::string VstBridge::HandleSynthTracking(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json o = args.empty() ? json::object() : args[0];
+    const std::string jsId = o.value("blockId", "");
+    int32_t coreId = -1;
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      const auto it = blockIds_.find(jsId);
+      if (it == blockIds_.end()) return JsonError("unknown block");
+      coreId = it->second;
+    }
+    float hz = 0.0f;
+    float confidence = 0.0f;
+    int32_t gate = 0;
+    if (!openaxe_get_synth_block_tracking(graph_, coreId, &hz, &confidence, &gate))
+      return JsonError("not a synth block");
+    return (json{{"ok", true}, {"hz", hz}, {"confidence", confidence}, {"gate", gate != 0}}).dump();
+  } catch (...) {
+    return JsonError("synthTracking failed");
+  }
+}
 std::string VstBridge::HandleSetDelayModel(const std::string& req){ try{ json args=ParseArgs(req); json o=args.empty()?json::object():args[0]; std::string jsId=o.value("blockId",""); std::string m=o.value("model",""); OpenAxeDelayModel dm=OPENAXE_DELAY_DIGITAL; if(m=="digital") dm=OPENAXE_DELAY_DIGITAL; else if(m=="analog") dm=OPENAXE_DELAY_ANALOG; else if(m=="tape") dm=OPENAXE_DELAY_TAPE; else return JsonError("unknown model"); int32_t coreId=-1; { std::lock_guard<std::mutex> lock(mutex_); auto it=blockIds_.find(jsId); if(it==blockIds_.end()) return JsonError("unknown block"); coreId=it->second; } if(plugin_) plugin_->WithSuspend([&]{ openaxe_set_delay_model(graph_, coreId, dm); }); else openaxe_set_delay_model(graph_, coreId, dm); return (json{{"ok", true}}).dump(); }catch(...){ return JsonError("setDelayModel failed"); } }
 std::string VstBridge::HandleLoadIrWav(const std::string& req) {
   // Was a hard error string, so cab IRs could not be loaded from the plugin UI

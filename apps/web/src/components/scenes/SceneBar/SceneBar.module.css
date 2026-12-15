@@ -229,7 +229,7 @@
 }
 
 .groupLabel {
-  color: var(--ink-1);
+  color: var(--led-on);
   white-space: nowrap;
   text-transform: none !important;
 }

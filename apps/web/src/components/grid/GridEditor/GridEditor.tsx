@@ -503,6 +503,7 @@ export function GridEditor({
             <HardwareButton
               fullWidth={!isMobile}
               size="small"
+              variant="danger"
               label="MUTE"
               active={masterMuted}
               tone="on"

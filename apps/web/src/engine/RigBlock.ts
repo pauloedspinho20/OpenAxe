@@ -1,3 +1,4 @@
+import { isSynthConfigKey, synthConfigCode } from '../effects/synthConfig'
 import type { EffectParams } from '../effects/Effect'
 import { mapStringParam } from '../effects/stringParamMaps'
 import type { BlockKind } from './blocks/Block'
@@ -95,6 +96,13 @@ export class RigBlock implements PresetBlock {
       if (key === 'relayLatencyMs') continue
       if (key === 'reverbAlgorithm' && typeof value === 'string') {
         this.worklet.setReverbAlgorithm(this.id, value)
+        continue
+      }
+      // The synth's selectors (oscillator ranges/waves, note source, ...) are
+      // its structured config, not core params (#595, effects/synthConfig.ts).
+      if (this.kind === 'synth' && isSynthConfigKey(key)) {
+        const mapped = synthConfigCode(key, value)
+        if (mapped) this.worklet.setSynthConfig(this.id, mapped.field, mapped.code)
         continue
       }
       if (key === 'model' && typeof value === 'string') {

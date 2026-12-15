@@ -31,7 +31,7 @@ if docker image inspect "$IMAGE" >/dev/null 2>&1; then
     docker build --platform "$PLATFORM" -t "$IMAGE" "$ROOT/docker/ci-linux"
   fi
 else
-  echo "Building $IMAGE (first run only)…"
+  echo "Building $IMAGE (first run only)"
   docker build --platform "$PLATFORM" -t "$IMAGE" "$ROOT/docker/ci-linux"
 fi
 

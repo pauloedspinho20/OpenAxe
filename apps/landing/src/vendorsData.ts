@@ -69,7 +69,7 @@ export const VENDORS: readonly VendorEntry[] = [
     version: '1.6.1 · fad3162',
     license: 'MIT',
     usedFor:
-      'Header-only C++20 audio effects powering OpenAxe’s Compressor, Equalizer, Noise Gate, and Tremolo blocks.',
+      'Header-only C++20 audio DSP primitives powering OpenAxe’s Compressor, Equalizer, Noise Gate, Phaser, and Synth (band-limited VCOs, 24 dB TPT ladder filter, envelopes, and oversampling).',
     icon: 'cplusplus',
     repoUrl: 'https://github.com/CristianMoresi/DSPark',
     featured: true,
@@ -130,6 +130,16 @@ export const VENDORS: readonly VendorEntry[] = [
       'Native OS file picker dialogs for importing .nam captures, .wav cabinet IRs, and preset bundles.',
     icon: 'layers',
     repoUrl: 'https://github.com/samhocevar/portable-file-dialogs',
+  },
+  {
+    name: 'libremidi',
+    category: 'desktop',
+    version: '5.4.3',
+    license: 'BSD-2-Clause',
+    usedFor:
+      'Native cross-platform MIDI input (CoreMIDI, WinMM/Windows MIDI Services, ALSA) feeding sample-scheduled Synth notes and MIDI Learn on desktop.',
+    icon: 'cpu',
+    repoUrl: 'https://github.com/celtera/libremidi',
   },
   {
     name: 'iPlug2',

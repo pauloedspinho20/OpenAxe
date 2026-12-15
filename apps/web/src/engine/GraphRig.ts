@@ -7,7 +7,8 @@ import {
   type ValidatableBlock,
 } from './graphValidation'
 import type { GraphRigControls } from './bindGraphRig'
-import { RigWorkletNode } from './RigWorkletNode'
+import { RigWorkletNode, type SynthTracking } from './RigWorkletNode'
+import { messageAgeMs, scheduleOffsetFrames, setSynthMidiSink } from '../midi/synthMidi'
 import { RigBlock } from './RigBlock'
 import { StagedRig } from './StagedRig'
 import { NativeAnalyser, peakSineSource } from '../native/NativeAnalyser'
@@ -66,6 +67,8 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig {
   private disposed = false
   private nextId = 0
   private pollTimer: ReturnType<typeof setInterval> | null = null
+  /** Undoes this rig's registration as the synth MIDI sink (#593). */
+  private unregisterSynthMidi: () => void = () => {}
 
   private constructor(context: AudioContext, worklet: RigWorkletNode) {
     this.context = context
@@ -76,6 +79,10 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig {
     const worklet = await RigWorkletNode.create(context)
     const rig = new GraphRig(context, worklet)
     rig.startMeterPolling()
+    rig.unregisterSynthMidi = setSynthMidiSink((data, timeStamp) => {
+      const age = messageAgeMs(timeStamp, performance.now())
+      worklet.synthMidi(data, scheduleOffsetFrames(age, context.sampleRate))
+    })
     return rig
   }
 
@@ -142,6 +149,18 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig {
     await this.worklet.addBlock(blockId, kind, row, col)
     this.blocks.set(blockId, { block: new RigBlock(this.worklet, blockId, kind), row, col })
     return blockId
+  }
+
+  /** A synth block's pitch-tracking readout (#595), polled by its panel while open. */
+  getSynthTracking(id: string): Promise<SynthTracking | null> {
+    if (this.blocks.get(id)?.block.kind !== 'synth') return Promise.resolve(null)
+    return this.worklet.synthTracking(id)
+  }
+
+  /** A synth block's config field (#592; see RigWorkletNode.setSynthConfig). */
+  setSynthConfig(id: string, field: number, value: number): void {
+    if (this.blocks.get(id)?.block.kind !== 'synth') return
+    this.worklet.setSynthConfig(id, field, value)
   }
 
   async removeBlock(id: string): Promise<void> {
@@ -466,6 +485,7 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig {
   async dispose(): Promise<void> {
     if (this.disposed) return
     this.disposed = true
+    this.unregisterSynthMidi()
     if (this.pollTimer !== null) clearInterval(this.pollTimer)
     this.pollTimer = null
     this.disconnectInput()

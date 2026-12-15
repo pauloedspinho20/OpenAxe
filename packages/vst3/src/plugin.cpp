@@ -449,6 +449,12 @@ void OpenAxePlugin::ProcessBlock(iplug::sample** inputs, iplug::sample** outputs
     return;
   }
 
+  // Transport stop releases every synth note (#593): a DAW that stops
+  // mid-phrase often sends no note-offs for what was held.
+  const bool transportRunning = GetTransportIsRunning();
+  if (transport_was_running_ && !transportRunning) openaxe_synth_block_all_notes_off(graph_);
+  transport_was_running_ = transportRunning;
+
   const int chunkLimit = max_block_size_.load(std::memory_order_acquire);
   // No OnReset yet (or a host that reported nothing usable): the core has not
   // been sized, and openaxe/api.h requires num_frames <= the max_block_size
@@ -841,6 +847,20 @@ void OpenAxePlugin::ProcessMidiMsg(const iplug::IMidiMsg& msg) {
   // Core returns 0 = not a trigger / no binding, 1 = dispatched, 2 = learn
   // completed — we don't need to act on it here (the core already applied).
   openaxe_midi_handle_message(graph_, data, size, msg.mOffset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
+  // The note path into synth blocks (#593), alongside the mapping path. The
+  // exact byte count matters here (it parses with running status):
+  // program change and channel pressure carry one data byte, system
+  // messages none that a synth uses.
+  if (msg.mStatus >= 0xF0) {
+    size = 1;
+  } else if ((msg.mStatus & 0xF0) == 0xD0) {
+    size = 2;
+  }
+  // mOffset is relative to the host block, which ProcessBlock may split
+  // into several openaxe_process calls - core carries an offset past one
+  // call's length into the next, so placement stays sample-accurate. Called
+  // on the audio thread, the queue's single producer.
+  openaxe_synth_block_midi(graph_, data, size, msg.mOffset);
 }
 
 #endif

@@ -41,6 +41,10 @@ class StagedWorkletPort implements RigBlockPort {
     this.worklet.setReverbAlgorithmStaged(blockId, algorithm)
   }
 
+  setSynthConfig(blockId: string, field: number, value: number): void {
+    this.worklet.setSynthConfigStaged(blockId, field, value)
+  }
+
   setRelayLink(blockId: string, link: number): void {
     this.worklet.setRelayLinkStaged(blockId, link)
   }

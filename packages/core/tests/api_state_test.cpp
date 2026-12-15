@@ -131,6 +131,20 @@ float GetParamBySymbol(OpenAxeGraph* g, int32_t block, const char* wanted) {
   return std::nanf("");
 }
 
+// Writes one param by symbol; false when the block has no such symbol.
+bool SetParamBySymbol(OpenAxeGraph* g, int32_t block, const char* wanted, float value) {
+  const int32_t count = openaxe_block_param_count(g, block);
+  for (int32_t i = 0; i < count; ++i) {
+    const char* symbol = nullptr;
+    if (openaxe_block_param_info(g, block, i, nullptr, &symbol, nullptr, nullptr, nullptr) &&
+        std::strcmp(symbol, wanted) == 0) {
+      openaxe_set_param(g, block, i, value);
+      return true;
+    }
+  }
+  return false;
+}
+
 // Bit-exact param comparison between two rigs built from the same document.
 // The wire format round-trips floats exactly, so equality (not approx) is the
 // honest assertion - and it's what catches a silently remapped value.
@@ -590,6 +604,86 @@ int main() {
       OPENAXE_EXPECT(GetParamBySymbol(r, blocks[w.block], w.symbol) == w.value);
     }
     openaxe_graph_destroy(r);
+    openaxe_graph_destroy(g);
+  }
+
+  // ── Mono Synth block (#592): params + synthConfig round-trip ────────────
+  if (openaxe::blocks::IsCompiled(openaxe::graph::BlockKind::kSynth)) {
+    OpenAxeGraph* g = openaxe_graph_create();
+    const int32_t synth = openaxe_add_block(g, OPENAXE_BLOCK_SYNTH, 0, 0);
+    const int32_t other = openaxe_add_block(g, OPENAXE_BLOCK_EQ, 0, 1);
+    OPENAXE_EXPECT(synth >= 0);
+    OPENAXE_EXPECT(openaxe_block_param_count(g, synth) == 31);
+    OPENAXE_EXPECT(openaxe_block_param_count(g, synth) <= 32);  // automation stride
+    // Defaults read back through the ABI.
+    OPENAXE_EXPECT(openaxe_get_synth_block_config(g, synth, OPENAXE_SYNTH_OSC1_WAVE) == 2);  // saw
+    OPENAXE_EXPECT(openaxe_get_synth_block_config(g, synth, OPENAXE_SYNTH_SOURCE) == 1);     // pitch
+    // Writes, including ones the sanitizer rewrites.
+    openaxe_set_synth_block_config(g, synth, OPENAXE_SYNTH_OSC1_WAVE, 3);    // square
+    openaxe_set_synth_block_config(g, synth, OPENAXE_SYNTH_OSC3_WAVE, 1);    // shark -> reverse saw
+    openaxe_set_synth_block_config(g, synth, OPENAXE_SYNTH_OSC2_RANGE, 1);   // 32'
+    openaxe_set_synth_block_config(g, synth, OPENAXE_SYNTH_SOURCE, 2);       // both
+    openaxe_set_synth_block_config(g, synth, OPENAXE_SYNTH_TRACK_PROFILE, 2);
+    openaxe_set_synth_block_config(g, synth, OPENAXE_SYNTH_OCTAVE, -9);      // clamps to -2
+    openaxe_set_synth_block_config(g, synth, OPENAXE_SYNTH_MIDI_CHANNEL, 3);
+    openaxe_set_synth_block_config(g, synth, OPENAXE_SYNTH_OSC3_KEY_TRACK, 0);
+    openaxe_set_synth_block_config(g, synth, OPENAXE_SYNTH_INPUT_MODE, 1);   // hex: not yet
+    openaxe_set_synth_block_config(g, synth, OPENAXE_SYNTH_HEX_CHANNEL1 + 2, 9);
+    openaxe_set_synth_block_config(g, synth, 99, 1);                         // unknown field: no-op
+    openaxe_set_synth_block_config(g, other, OPENAXE_SYNTH_OSC1_WAVE, 3);    // other kind: no-op
+    OPENAXE_EXPECT(openaxe_get_synth_block_config(g, synth, OPENAXE_SYNTH_OSC3_WAVE) == 6);
+    OPENAXE_EXPECT(openaxe_get_synth_block_config(g, synth, OPENAXE_SYNTH_OCTAVE) == -2);
+    OPENAXE_EXPECT(openaxe_get_synth_block_config(g, synth, OPENAXE_SYNTH_INPUT_MODE) == 0);
+    OPENAXE_EXPECT(openaxe_get_synth_block_config(g, other, OPENAXE_SYNTH_OSC1_WAVE) == 0);
+    // Tracking readout: a synth block answers, others don't.
+    float hz = -1.0f, conf = -1.0f;
+    int32_t gate = -1;
+    OPENAXE_EXPECT(openaxe_get_synth_block_tracking(g, synth, &hz, &conf, &gate) == 1);
+    OPENAXE_EXPECT(hz == 0.0f && gate == 0);
+    OPENAXE_EXPECT(openaxe_get_synth_block_tracking(g, other, &hz, nullptr, nullptr) == 0);
+    // The oversampler's delay is reported as the block's latency.
+    OPENAXE_EXPECT(openaxe_get_block_latency(g, synth) > 0);
+    SetParamBySymbol(g, synth, "cutoff", 640.0f);
+    SetParamBySymbol(g, synth, "glide", 0.25f);
+    SetParamBySymbol(g, synth, "mod_osc", 1.0f);
+
+    const int32_t needed = openaxe_serialize_state(g, nullptr, 0);
+    std::string doc(static_cast<size_t>(needed), '\0');
+    openaxe_serialize_state(g, doc.data(), needed);
+    doc.resize(std::strlen(doc.c_str()));
+    OPENAXE_EXPECT(doc.find("\"synth\"") != std::string::npos);
+    OPENAXE_EXPECT(doc.find("\"synthConfig\"") != std::string::npos);
+    OPENAXE_EXPECT(doc.find("\"reverse-saw\"") != std::string::npos);
+
+    OpenAxeGraph* r = openaxe_graph_create();
+    OPENAXE_EXPECT(openaxe_load_state(r, doc.c_str()) == OPENAXE_LOAD_STATE_OK);
+    for (int32_t f = 0; f < OPENAXE_SYNTH_CONFIG_FIELD_COUNT; ++f) {
+      OPENAXE_EXPECT(openaxe_get_synth_block_config(r, synth, f) ==
+                     openaxe_get_synth_block_config(g, synth, f));
+    }
+    OPENAXE_EXPECT(GetParamBySymbol(r, synth, "cutoff") == 640.0f);
+    OPENAXE_EXPECT(GetParamBySymbol(r, synth, "glide") == 0.25f);
+    OPENAXE_EXPECT(GetParamBySymbol(r, synth, "mod_osc") == 1.0f);
+    openaxe_graph_destroy(r);
+
+    // A document written before the config existed (no synthConfig field)
+    // still loads, with the config at its defaults and the params restored.
+    std::string old = doc;
+    const size_t key = old.find("\"synthConfig\"");
+    const size_t comma = old.rfind(',', key);
+    size_t end = old.find('{', key);
+    for (int depth = 0; end < old.size(); ++end) {
+      if (old[end] == '{') ++depth;
+      if (old[end] == '}' && --depth == 0) break;
+    }
+    old.erase(comma, end + 1 - comma);
+    OPENAXE_EXPECT(old.find("synthConfig") == std::string::npos);
+    OpenAxeGraph* o = openaxe_graph_create();
+    OPENAXE_EXPECT(openaxe_load_state(o, old.c_str()) == OPENAXE_LOAD_STATE_OK);
+    OPENAXE_EXPECT(openaxe_get_synth_block_config(o, synth, OPENAXE_SYNTH_OSC1_WAVE) == 2);
+    OPENAXE_EXPECT(openaxe_get_synth_block_config(o, synth, OPENAXE_SYNTH_OCTAVE) == 0);
+    OPENAXE_EXPECT(GetParamBySymbol(o, synth, "cutoff") == 640.0f);
+    openaxe_graph_destroy(o);
     openaxe_graph_destroy(g);
   }
 

@@ -22,6 +22,7 @@ This directory is that payload. Packaging copies it into every artifact, and
 | `webview.txt`                  | desktop + plugin webview                          | MIT                                                                                           |
 | `nlohmann-json.txt`            | JSON                                              | MIT                                                                                           |
 | `portable-file-dialogs.txt`    | native file picker                                | WTFPL                                                                                         |
+| `libremidi.txt`                | desktop MIDI input                                | BSD-2-Clause, plus MIT (its RtMidi-derived parts) and BSD-2-Clause (ModernMidi)               |
 | `iPlug2.txt`                   | plugin framework                                  | **zlib-style**, not MIT                                                                       |
 | `iPlug2-WebView.txt`           | `IWebViewControl` extras                          | MIT — upstream requires the notice be kept in any redistribution                              |
 | `npm-packages.txt`             | every npm production dependency of the web bundle | mixed — summary + full texts                                                                  |

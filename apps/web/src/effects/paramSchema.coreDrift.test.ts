@@ -67,7 +67,8 @@ function webFieldsFor(kind: EffectKind): Map<string, { min?: number; max?: numbe
 // - `mixer`, which is a grid block kind, not an effect: its
 //   per-input level/pan and per-output level params are core DSP (issue #55)
 //   driven by MixerBlock's own param schema, not effect knobs.
-const EXCLUDED_KINDS = ['amp', 'reverb', 'cab', 'mixer']
+// 'synth' (#592) has no UI param schema until its panel lands (#595).
+const EXCLUDED_KINDS = ['amp', 'reverb', 'cab', 'mixer', 'synth']
 const SYMBOL_KINDS = Object.keys(coreEffects).filter(
   (kind): kind is EffectKind => !EXCLUDED_KINDS.includes(kind) && kind in EFFECT_PARAM_SCHEMAS,
 )
