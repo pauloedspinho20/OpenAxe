@@ -66,7 +66,11 @@ test('auto-launches Driver.js welcome tour on first run and persists completion'
 
   await expect(popover).not.toBeVisible()
 
-  // Reloading should NOT auto-launch the tour again.
+  // Reloading (accepting the tab-close confirmation prompt) should NOT
+  // auto-launch the tour again.
+  page.once('dialog', (dialog) => {
+    void dialog.accept()
+  })
   await page.reload()
   await powerOn(page)
   await page.waitForTimeout(450)
