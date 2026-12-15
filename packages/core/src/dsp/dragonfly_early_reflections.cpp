@@ -2,18 +2,17 @@
 
 // Studio-grade shared-buffer stereo Early Reflections (issue #618).
 //
-// Preserves the exact 7-parameter surface so the engine, bridges, presets,
-// and plugin automation map see zero API change.
+// Preserves the original 7 parameters and their order (so presets and
+// plugin automation keep working) and appends `level`, the overall wet level.
 //
 // Improvements over the previous 24-buffer implementation:
 //   - Single shared VariableDelay buffer per channel (12x memory reduction:
 //     ~128 KB instead of ~1.5 MB, keeping the buffer hot in L1/L2 cache).
-//   - 12 decorrelated L/R taps per channel across 8 distinct room geometries
-//     (`program` 0..7) for genuine stereo image even from a mono source.
+//   - 12 decorrelated L/R taps per channel for a genuine stereo image even from
+//     a mono source; `program` 0..7 picks one of 8 reflection patterns.
 //   - Gentle 2-stage short allpass diffusion so reflections sound like real
 //     acoustic room boundaries rather than dry comb slapbacks.
-//   - Full per-frame parameter smoothing on dry/wet/size/width/low_cut/high_cut
-//     so knob moves are completely zipper-free.
+//   - Full per-frame parameter smoothing (tap times included) so knob moves are completely zipper-free.
 
 #include <algorithm>
 #include <array>
@@ -27,7 +26,7 @@ namespace openaxe {
 namespace dsp {
 namespace {
 
-constexpr int kParamCount = 7;
+constexpr int kParamCount = 8;
 
 constexpr int kDryLevel = 0;
 constexpr int kEarlyLevel = 1;  // wet level
@@ -36,6 +35,7 @@ constexpr int kSize = 3;
 constexpr int kWidth = 4;
 constexpr int kLowCut = 5;
 constexpr int kHighCut = 6;
+constexpr int kLevel = 7;  // scales the whole wet signal, never the dry
 
 const DragonflyEarlyReflections::ParamInfo kParamInfo[kParamCount] = {
 #include "generated/dragonfly_early_reflections_params.inc"
@@ -51,6 +51,14 @@ constexpr float kTapMs[2][kTaps] = {
 };
 constexpr float kTapGain[kTaps] = {0.55f, -0.48f, 0.43f, -0.38f, 0.34f, -0.30f,
                                    0.27f, -0.24f, 0.21f, -0.19f, 0.17f, -0.15f};
+
+// Each program is a room shape: an overall scale (small -> large) plus a warp
+// on where the taps fall. Above 1 crowds reflections toward the start (close
+// walls, long tail of stragglers); below 1 opens a gap first (far walls).
+// Program 2, the default, is the table as written.
+constexpr int kPrograms = 8;
+constexpr float kProgramWarp[kPrograms] = {1.25f, 1.10f, 1.00f, 0.90f, 1.40f, 0.80f, 1.20f, 0.70f};
+constexpr float kLastTapMs = 76.3f;  // longest tap above; warps leave it in place
 
 // Gentle short boundary diffusers (decorrelated L/R, ms).
 constexpr float kDiffMs[2][kDiffStages] = {
@@ -68,6 +76,7 @@ constexpr float kSmoothTauS = 0.020f;
 struct DragonflyEarlyReflections::Impl {
   float dry = 80.0f, wet = 80.0f, program = 2.0f;
   float size = 30.0f, width = 100.0f, low_cut = 0.0f, high_cut = 12000.0f;
+  float level = 100.0f;
 
   float sr = 48000.0f;
   // One shared delay buffer per channel (instead of 12 per channel).
@@ -76,7 +85,8 @@ struct DragonflyEarlyReflections::Impl {
   float lp[2] = {0.0f, 0.0f};
   float hp[2] = {0.0f, 0.0f};
 
-  internal::SmoothValue sm_dry, sm_wet, sm_scale, sm_width, sm_lp_t, sm_hp_t;
+  internal::SmoothValue sm_dry, sm_wet, sm_level, sm_width, sm_lp_t, sm_hp_t;
+  std::array<std::array<internal::SmoothValue, kTaps>, 2> sm_tap;
 
   void Resize(float sample_rate) {
     sr = sample_rate > 0.0f ? sample_rate : 48000.0f;
@@ -95,7 +105,9 @@ struct DragonflyEarlyReflections::Impl {
     }
     sm_dry.Reset();
     sm_wet.Reset();
-    sm_scale.Reset();
+    sm_level.Reset();
+    for (auto& ch : sm_tap)
+      for (auto& t : ch) t.Reset();
     sm_width.Reset();
     sm_lp_t.Reset();
     sm_hp_t.Reset();
@@ -124,6 +136,7 @@ void DragonflyEarlyReflections::Process(const float* const* input, float* const*
 
   const float dry_tgt = std::clamp(st.dry, 0.0f, 100.0f) / 100.0f;
   const float wet_tgt = std::clamp(st.wet, 0.0f, 100.0f) / 100.0f;
+  const float level_tgt = std::clamp(st.level, 0.0f, 150.0f) / 100.0f;
   const int program = static_cast<int>(std::clamp(st.program, 0.0f, 7.0f) + 0.5f);
   const float program_scale = 0.6f + 0.143f * static_cast<float>(program);
   const float scale_tgt = std::clamp(st.size, 10.0f, 60.0f) / 30.0f * program_scale;
@@ -135,14 +148,21 @@ void DragonflyEarlyReflections::Process(const float* const* input, float* const*
                              : 0.0f;
 
   const float max_tap_samps = (kMaxTapMs - 2.0f) * ms_to_samps;
+  float tap_tgt[2][kTaps];
+  for (int ch = 0; ch < 2; ++ch) {
+    for (int t = 0; t < kTaps; ++t) {
+      const float ms = kLastTapMs * std::pow(kTapMs[ch][t] / kLastTapMs, kProgramWarp[program]);
+      tap_tgt[ch][t] = std::clamp(ms * scale_tgt * ms_to_samps, 2.0f, max_tap_samps);
+    }
+  }
 
   for (int n = 0; n < num_frames; ++n) {
     const float in_l = input[0][n];
     const float in_r = input[1][n];
 
     const float dry_g = st.sm_dry.Step(dry_tgt, smooth_a);
-    const float wet_g = st.sm_wet.Step(wet_tgt, smooth_a);
-    const float tap_scale = st.sm_scale.Step(scale_tgt, smooth_a);
+    const float wet_g =
+        st.sm_wet.Step(wet_tgt, smooth_a) * st.sm_level.Step(level_tgt, smooth_a);
     const float width = st.sm_width.Step(width_tgt, smooth_a);
     const float lp_t = st.sm_lp_t.Step(lp_t_tgt, smooth_a);
     const float hp_t = st.sm_hp_t.Step(hp_t_tgt, smooth_a);
@@ -153,10 +173,8 @@ void DragonflyEarlyReflections::Process(const float* const* input, float* const*
       st.line[ch].Write(in);
       float cluster = 0.0f;
       for (int t = 0; t < kTaps; ++t) {
-        const int tap_idx = (t + program * 3) % kTaps;
-        const float delay_samps =
-            std::clamp(kTapMs[ch][tap_idx] * tap_scale * ms_to_samps, 2.0f, max_tap_samps);
-        cluster += st.line[ch].ReadSamples(delay_samps) * kTapGain[tap_idx];
+        const float delay_samps = st.sm_tap[ch][t].Step(tap_tgt[ch][t], smooth_a);
+        cluster += st.line[ch].ReadSamples(delay_samps) * kTapGain[t];
       }
       cluster *= 0.45f;
 
@@ -199,6 +217,7 @@ float DragonflyEarlyReflections::GetParam(int index) const {
     case kWidth: return st.width;
     case kLowCut: return st.low_cut;
     case kHighCut: return st.high_cut;
+    case kLevel: return st.level;
     default: return 0.0f;
   }
 }
@@ -213,6 +232,7 @@ void DragonflyEarlyReflections::SetParam(int index, float value) {
     case kWidth: st.width = std::clamp(value, 50.0f, 150.0f); break;
     case kLowCut: st.low_cut = std::clamp(value, 0.0f, 200.0f); break;
     case kHighCut: st.high_cut = std::clamp(value, 1000.0f, 16000.0f); break;
+    case kLevel: st.level = std::clamp(value, 0.0f, 150.0f); break;
     default: break;
   }
 }

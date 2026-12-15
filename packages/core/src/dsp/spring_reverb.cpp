@@ -23,7 +23,8 @@ constexpr int kPredelayParam = 4;
 constexpr int kSpinParam = 5;
 constexpr int kWanderParam = 6;
 constexpr int kDriveParam = 7;
-constexpr int kParamCount = 8;
+constexpr int kLevelParam = 8;  // scales the tank, never the dry
+constexpr int kParamCount = 9;
 
 // Number of parallel springs per channel.
 constexpr int kNumSprings = 4;
@@ -126,6 +127,7 @@ struct SpringReverb::Impl {
   float spin = 0.0f;         // Hz
   float wander = 0.0f;       // ms
   float drive = 0.5f;        // 0..1
+  float level = 100.0f;      // %
 
   float sr = 48000.0f;
 
@@ -182,6 +184,8 @@ void SpringReverb::Process(const float* const* input, float* const* output, int 
   // dry*in + full wet): the Dry knob preserves dry signal alongside the tank,
   // it must never duck the effect itself. A crossfade here made Dry=100%
   // (the default) come out as pure dry with no audible reverb at all.
+
+  const float level = std::clamp(impl_->level, 0.0f, 150.0f) / 100.0f;
 
   const float damp_cutoff = std::clamp(impl_->high_cut, 1000.0f, 16000.0f);
   const float damp_coeff = 1.0f - std::exp(-6.28318530718f * damp_cutoff / sr);
@@ -271,7 +275,7 @@ void SpringReverb::Process(const float* const* input, float* const* output, int 
         out += tap * ((s % 2 == 0) ? w_even[ch] : w_odd[ch]);
       }
 
-      output[ch][i] = dry * in + out * weight_norm;
+      output[ch][i] = dry * in + out * weight_norm * level;
     }
 
     impl_->lfo_phase += lfo_step;
@@ -295,6 +299,7 @@ float SpringReverb::GetParam(int index) const {
     case kSpinParam: return impl_->spin;
     case kWanderParam: return impl_->wander;
     case kDriveParam: return impl_->drive;
+    case kLevelParam: return impl_->level;
     default: return 0.0f;
   }
 }
@@ -309,6 +314,7 @@ void SpringReverb::SetParam(int index, float value) {
     case kSpinParam: impl_->spin = std::clamp(value, 0.0f, 10.0f); break;
     case kWanderParam: impl_->wander = std::clamp(value, 0.0f, 40.0f); break;
     case kDriveParam: impl_->drive = std::clamp(value, 0.0f, 1.0f); break;
+    case kLevelParam: impl_->level = std::clamp(value, 0.0f, 150.0f); break;
     default: break;
   }
 }

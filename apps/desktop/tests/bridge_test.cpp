@@ -772,7 +772,7 @@ void TestReverbControlKeys() {
   Parse(bridge.HandleAddBlock(Arr(R"([{"kind":"reverb","row":0,"col":0,"id":"r1"}])")));
 
   for (const char* key : {"roomSize", "damping", "width", "predelay", "spin", "wander",
-                          "earlySend", "dryLevel"}) {
+                          "earlySend", "dryLevel", "wetLevel"}) {
     const std::string req = std::string(R"([{"blockId":"r1","key":")") + key + R"(","value":0.5}])";
     auto r = Parse(bridge.HandleSetParam(Arr(req.c_str())));
     CHECK(r["ok"] == true);

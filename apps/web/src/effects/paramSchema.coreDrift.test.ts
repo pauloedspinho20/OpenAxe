@@ -83,6 +83,7 @@ const REVERB_CONTROLS = [
   'wander',
   'earlySend',
   'dryLevel',
+  'wetLevel',
 ]
 
 describe('paramSchema vs packages/core/param_schema.json', () => {

@@ -138,6 +138,7 @@ export const REVERB_PARAMS = Object.freeze({
     decay: 15,
     early_send: 16,
     modulation: 17,
+    wet_level: 18,
   }),
   room: Object.freeze({
     dry_level: 0,
@@ -157,6 +158,7 @@ export const REVERB_PARAMS = Object.freeze({
     low_boost: 14,
     boost_freq: 15,
     in_low_cut: 16,
+    wet_level: 17,
   }),
   plate: Object.freeze({
     dry_level: 0,
@@ -168,6 +170,7 @@ export const REVERB_PARAMS = Object.freeze({
     low_cut: 6,
     high_cut: 7,
     early_damp: 8,
+    wet_level: 9,
   }),
   'early-reflections': Object.freeze({
     dry_level: 0,
@@ -177,6 +180,7 @@ export const REVERB_PARAMS = Object.freeze({
     width: 4,
     low_cut: 5,
     high_cut: 6,
+    wet_level: 7,
   }),
   spring: Object.freeze({
     dry_level: 0,
@@ -187,6 +191,7 @@ export const REVERB_PARAMS = Object.freeze({
     spin: 5,
     wander: 6,
     drive: 7,
+    wet_level: 8,
   }),
 })
 

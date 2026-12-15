@@ -383,6 +383,16 @@ void TestReverbControlsResolvePerAlgorithm() {
   engine.SetReverbControl(reverb, ReverbControl::kDamping, 1.0f);
   OPENAXE_EXPECT(std::fabs(paramBySymbol("high_cut") - 1000.0f) < 1.0f);
 
+  // Level exists on every algorithm, the spring tank included.
+  for (const ReverbAlgorithm algo :
+       {ReverbAlgorithm::kHall, ReverbAlgorithm::kRoom, ReverbAlgorithm::kPlate,
+        ReverbAlgorithm::kEarlyReflections, ReverbAlgorithm::kSpring}) {
+    engine.SetReverbAlgorithm(reverb, algo);
+    OPENAXE_EXPECT(paramBySymbol("wet_level") == 100.0f);
+    engine.SetReverbControl(reverb, ReverbControl::kWetLevel, 40.0f);
+    OPENAXE_EXPECT(paramBySymbol("wet_level") == 40.0f);
+  }
+
   // Values are clamped into the algorithm's own declared range.
   engine.SetReverbAlgorithm(reverb, ReverbAlgorithm::kHall);
   engine.SetReverbControl(reverb, ReverbControl::kWidth, 1000.0f);

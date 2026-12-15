@@ -195,6 +195,9 @@ function eqGraphicFields(): KnobField[] {
   return bands
 }
 
+/** A fresh block stores no algorithm yet; the core starts it on Hall. */
+const reverbAlgorithmOf = (v: EffectParams) => v.reverbAlgorithm ?? 'hall'
+
 /**
  * Declarative per-effect-kind field list, driving one generic renderer
  * (EffectParamsPanel) instead of bespoke UI per effect. Ranges/defaults
@@ -1170,8 +1173,8 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
   ],
   // Four permissive reverb algorithms (packages/core, issue #372): Hall, Room, Plate,
   // Early Reflections. Each algorithm exposes a different subset of the
-  // 7 user-facing knobs — roomSize/damping (Freeverb-compatible) and width
-  // are universal; predelay/spin/wander/earlySend vary by algorithm. Per-
+  // user-facing knobs — damping, width, dryLevel and wetLevel are universal;
+  // roomSize is on all but Early Reflections; predelay/spin/wander/earlySend vary by algorithm. Per-
   // field `visible` predicates hide knobs the current algorithm doesn't
   // support (the C++ side harmlessly ignores out-of-range indices).
   //
@@ -1192,7 +1195,7 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       step: 0.01,
       defaultValue: 0.84,
       formatValue: percent,
-      visible: (v) => v.reverbAlgorithm !== 'early-reflections',
+      visible: (v) => reverbAlgorithmOf(v) !== 'early-reflections',
       description: 'Virtual room size. Larger = longer decay (per-algorithm).',
     },
     {
@@ -1226,7 +1229,7 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       step: 1,
       defaultValue: 20,
       formatValue: msRaw,
-      visible: (v) => v.reverbAlgorithm !== 'early-reflections',
+      visible: (v) => reverbAlgorithmOf(v) !== 'early-reflections',
       description: 'Pre-delay before reverb onset. Separates dry from wet.',
     },
     {
@@ -1239,9 +1242,9 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       defaultValue: 0.6,
       formatValue: hzPrecise,
       visible: (v) =>
-        v.reverbAlgorithm === 'hall' ||
-        v.reverbAlgorithm === 'room' ||
-        v.reverbAlgorithm === 'spring',
+        reverbAlgorithmOf(v) === 'hall' ||
+        reverbAlgorithmOf(v) === 'room' ||
+        reverbAlgorithmOf(v) === 'spring',
       description: 'Spin modulation in late field. More = animated diffusion.',
     },
     {
@@ -1254,9 +1257,9 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       defaultValue: 8,
       formatValue: msRaw,
       visible: (v) =>
-        v.reverbAlgorithm === 'hall' ||
-        v.reverbAlgorithm === 'room' ||
-        v.reverbAlgorithm === 'spring',
+        reverbAlgorithmOf(v) === 'hall' ||
+        reverbAlgorithmOf(v) === 'room' ||
+        reverbAlgorithmOf(v) === 'spring',
       description: 'Wander time modulation. More = lusher movement.',
     },
     {
@@ -1268,7 +1271,7 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       step: 1,
       defaultValue: 20,
       formatValue: percentRaw,
-      visible: (v) => v.reverbAlgorithm === 'hall' || v.reverbAlgorithm === 'room',
+      visible: (v) => reverbAlgorithmOf(v) === 'hall' || reverbAlgorithmOf(v) === 'room',
       description: 'Send from early reflections into late field. Controls build-up.',
     },
     {
@@ -1280,7 +1283,18 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       step: 1,
       defaultValue: 0,
       formatValue: percentRaw,
-      description: 'Dry signal preserved. 0 lets engine handle blend.',
+      description: 'Dry signal kept alongside the reverb. 0 = reverb only.',
+    },
+    {
+      key: 'wetLevel',
+      label: 'Level',
+      control: 'knob',
+      min: 0,
+      max: 150,
+      step: 1,
+      defaultValue: 100,
+      formatValue: percentRaw,
+      description: 'Amount of reverb. Leaves the dry signal alone.',
     },
     {
       key: 'reverbAlgorithm',
@@ -1875,7 +1889,10 @@ export const BLOCK_PARAM_SCHEMAS: Partial<Record<BlockKind, ParamFieldSchema[]>>
 /** Raw reverb params for an algorithm variant, from generated ranges (issue #263 expert mode). */
 export function getReverbRawSchemas(algorithm: string): ParamFieldSchema[] {
   const variant = (
-    PARAM_RANGES.reverb as Record<string, Record<string, { min: number; max: number }>>
+    PARAM_RANGES.reverb as Record<
+      string,
+      Record<string, { min: number; max: number; default: number }>
+    >
   )[algorithm]
   if (!variant) return []
   const fields: ParamFieldSchema[] = []
@@ -1904,9 +1921,6 @@ export function getReverbRawSchemas(algorithm: string): ParamFieldSchema[] {
       step = 0.1
       format = plain
     }
-    // Default to midpoint of range; actual core default will be seeded via block creation,
-    // but this provides a sensible initial knob position until user touches it.
-    const mid = (range.min + range.max) / 2
     fields.push({
       key: symbol,
       label,
@@ -1914,7 +1928,8 @@ export function getReverbRawSchemas(algorithm: string): ParamFieldSchema[] {
       min: range.min,
       max: range.max,
       step,
-      defaultValue: Number.isFinite(mid) ? Math.round(mid * 100) / 100 : range.min,
+      // The DSP's own initial value: an untouched knob must show what is playing.
+      defaultValue: range.default,
       formatValue: format,
     })
   }

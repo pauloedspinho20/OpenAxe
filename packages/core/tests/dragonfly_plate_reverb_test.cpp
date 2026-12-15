@@ -1,7 +1,7 @@
 // Real end-to-end test: constructs the Dattorro Figure-8 stereo plate reverb
 // (issue #618), sweeps every exposed parameter, and verifies stereo
-// decorrelation, RT60 energy normalization, and decoupled `high_cut` vs
-// `early_damp`.
+// decorrelation and decoupled `high_cut` vs `early_damp`. Decay time, loudness
+// and click checks for every algorithm live in reverb_quality_test.cpp.
 #include "openaxe/dsp/dragonfly_plate_reverb.h"
 
 #include <cmath>
@@ -36,7 +36,7 @@ float MeasureRms(const std::vector<float>& l, const std::vector<float>& r, int s
 }
 
 void TestParamCountAndInfo() {
-  OPENAXE_EXPECT(DragonflyPlateReverb::ParamCount() == 9);
+  OPENAXE_EXPECT(DragonflyPlateReverb::ParamCount() == 10);
   const auto& dry = DragonflyPlateReverb::GetParamInfo(0);
   OPENAXE_EXPECT(std::string(dry.symbol) == "dry_level");
   const auto& damp = DragonflyPlateReverb::GetParamInfo(8);

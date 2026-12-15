@@ -1,6 +1,7 @@
 // Real end-to-end test: constructs the 8-channel compact Hadamard FDN room
 // reverb (issue #618), sweeps every exposed parameter, and verifies stereo
-// decorrelation and RT60 energy normalization.
+// decorrelation. Decay time, loudness and click checks for every algorithm live
+// in reverb_quality_test.cpp.
 #include "openaxe/dsp/dragonfly_room_reverb.h"
 
 #include <cmath>
@@ -24,18 +25,8 @@ float MeasureCorrelation(const std::vector<float>& l, const std::vector<float>& 
   return denom > 1e-12 ? static_cast<float>(sum_lr / denom) : 1.0f;
 }
 
-float MeasureRms(const std::vector<float>& l, const std::vector<float>& r, int start) {
-  double sum = 0.0;
-  int count = 0;
-  for (size_t i = static_cast<size_t>(start); i < l.size(); ++i) {
-    sum += static_cast<double>(l[i]) * l[i] + static_cast<double>(r[i]) * r[i];
-    count += 2;
-  }
-  return count > 0 ? static_cast<float>(std::sqrt(sum / count)) : 0.0f;
-}
-
 void TestParamCountAndInfo() {
-  OPENAXE_EXPECT(DragonflyRoomReverb::ParamCount() == 17);
+  OPENAXE_EXPECT(DragonflyRoomReverb::ParamCount() == 18);
   const auto& dry = DragonflyRoomReverb::GetParamInfo(0);
   OPENAXE_EXPECT(std::string(dry.symbol) == "dry_level");
   const auto& low_cut = DragonflyRoomReverb::GetParamInfo(16);
@@ -108,37 +99,6 @@ void TestMonoInputProducesDecorrelatedStereoEvenAtZeroSpin() {
   OPENAXE_EXPECT(corr < 0.5f);
 }
 
-void TestDecayEnergyNormalization() {
-  constexpr int kFrames = 48000;
-  std::vector<float> in(kFrames, 0.0f);
-  for (int i = 0; i < kFrames; ++i) {
-    in[static_cast<size_t>(i)] =
-        0.25f * std::sin(6.2831853f * 440.0f * static_cast<float>(i) / 48000.0f) +
-        0.25f * std::sin(6.2831853f * 1317.0f * static_cast<float>(i) / 48000.0f);
-  }
-
-  auto render_rms = [&](float decay_s) {
-    DragonflyRoomReverb reverb;
-    reverb.Reset(48000.0);
-    reverb.SetParam(0 /* dry_level */, 0.0f);
-    reverb.SetParam(1 /* early_level */, 0.0f);
-    reverb.SetParam(3 /* late_level */, 100.0f);
-    reverb.SetParam(7 /* decay */, decay_s);
-    std::vector<float> out_l(kFrames, 0.0f), out_r(kFrames, 0.0f);
-    const float* input[2] = {in.data(), in.data()};
-    float* output[2] = {out_l.data(), out_r.data()};
-    reverb.Process(input, output, kFrames);
-    return MeasureRms(out_l, out_r, kFrames / 2);
-  };
-
-  const float rms_short = render_rms(0.5f);
-  const float rms_long = render_rms(10.0f);
-  const float diff_db = std::fabs(20.0f * std::log10(std::max(rms_long, 1e-6f) /
-                                                     std::max(rms_short, 1e-6f)));
-  OPENAXE_EXPECT(rms_short > 0.01f);
-  OPENAXE_EXPECT(diff_db < 4.0f);
-}
-
 }  // namespace
 
 int main() {
@@ -146,7 +106,6 @@ int main() {
   TestGetSetEveryParam();
   TestProcessProducesFiniteReverbTail();
   TestMonoInputProducesDecorrelatedStereoEvenAtZeroSpin();
-  TestDecayEnergyNormalization();
 
   return openaxe::test::g_failures == 0 ? 0 : 1;
 }

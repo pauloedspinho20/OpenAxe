@@ -11,3 +11,4 @@
     {"Low Cut", "low_cut", 0.0f, 200.0f, "Hz"},
     {"High Cut", "high_cut", 1000.0f, 16000.0f, "Hz"},
     {"Dampen", "early_damp", 1000.0f, 16000.0f, "Hz"},
+    {"Level", "wet_level", 0.0f, 150.0f, "%"},

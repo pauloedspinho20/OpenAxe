@@ -2,8 +2,8 @@
 
 // Studio-grade 8-channel Hadamard FDN hall reverb (issue #618).
 //
-// Preserves the exact 18-parameter surface so the engine, bridges, presets,
-// and plugin automation map see zero API change.
+// Preserves the original 18 parameters and their order (so presets and
+// plugin automation keep working) and appends `level`, the overall wet level.
 //
 // Topology:
 //   1. Input HPF (`low_cut`) + bandwidth LPF (`high_cut`) -> smooth `predelay`
@@ -36,7 +36,7 @@ namespace openaxe {
 namespace dsp {
 namespace {
 
-constexpr int kParamCount = 18;
+constexpr int kParamCount = 19;
 
 constexpr int kDryLevel = 0;
 constexpr int kEarlyLevel = 1;
@@ -56,6 +56,7 @@ constexpr int kWander = 14;
 constexpr int kDecay = 15;
 constexpr int kEarlySend = 16;
 constexpr int kModulation = 17;
+constexpr int kLevel = 18;  // scales the whole wet signal, never the dry
 
 const DragonflyHallReverb::ParamInfo kParamInfo[kParamCount] = {
 #include "generated/dragonfly_hall_reverb_params.inc"
@@ -88,6 +89,10 @@ constexpr float kMaxPredelayMs = 105.0f;
 constexpr float kMaxErMs = 130.0f;
 constexpr float kSmoothTauS = 0.020f;
 
+// Brings the wet signal level with the spring tank at the UI's default knobs,
+// so switching algorithm doesn't change how much reverb there is.
+constexpr float kWetMakeup = 1.8f;
+
 struct FdnLine {
   internal::VariableDelay line;
   float lp_low = 0.0f;
@@ -109,6 +114,7 @@ struct DragonflyHallReverb::Impl {
   float low_cut = 0.0f, low_xo = 300.0f, low_mult = 1.0f;
   float high_cut = 8000.0f, high_xo = 8000.0f, high_mult = 1.0f;
   float spin = 0.5f, wander = 5.0f, decay = 2.5f, early_send = 50.0f, modulation = 50.0f;
+  float level = 100.0f;
 
   float sr = 48000.0f;
 
@@ -123,7 +129,7 @@ struct DragonflyHallReverb::Impl {
   internal::QuadLfo lfo;
 
   // Per-frame smoothers (all updated once per frame outside channel/line loops).
-  internal::SmoothValue sm_dry, sm_early, sm_late;
+  internal::SmoothValue sm_dry, sm_early, sm_late, sm_level, sm_wander;
   internal::SmoothValue sm_size, sm_width, sm_predelay, sm_diff, sm_send;
   internal::SmoothValue sm_in_scale;
   internal::SmoothValue sm_low_t, sm_high_t, sm_hp_t, sm_lp_t;
@@ -153,6 +159,8 @@ struct DragonflyHallReverb::Impl {
     sm_dry.Reset();
     sm_early.Reset();
     sm_late.Reset();
+    sm_level.Reset();
+    sm_wander.Reset();
     sm_size.Reset();
     sm_width.Reset();
     sm_predelay.Reset();
@@ -194,6 +202,7 @@ void DragonflyHallReverb::Process(const float* const* input, float* const* outpu
   const float dry_tgt = std::clamp(st.dry, 0.0f, 100.0f) / 100.0f;
   const float early_tgt = std::clamp(st.early, 0.0f, 100.0f) / 100.0f;
   const float late_tgt = std::clamp(st.late, 0.0f, 100.0f) / 100.0f;
+  const float level_tgt = std::clamp(st.level, 0.0f, 150.0f) / 100.0f * kWetMakeup;
   const float size_tgt = std::clamp(st.size, 10.0f, 60.0f) / 30.0f;
   const float width_tgt = std::clamp(st.width, 50.0f, 150.0f) / 100.0f;
   const float predelay_tgt = std::clamp(st.predelay, 0.0f, 100.0f) * ms_to_samps;
@@ -229,13 +238,15 @@ void DragonflyHallReverb::Process(const float* const* input, float* const* outpu
   }
   // RT60 energy normalizer: holds wet RMS consistent across decay = 0.5..10s.
   const float g_avg = g_mid_sum / static_cast<float>(kFdnLines);
-  const float in_scale_tgt = std::sqrt(std::max(1.0f - g_avg * g_avg, 0.003f)) * 0.72f;
+  // The lines are read after their decay gain, so short decays lose a further
+  // g^2 on the way out; divide it back (bounded, or a tiny decay would explode).
+  const float g_sq = g_avg * g_avg;
+  const float in_scale_tgt = std::sqrt(std::max(1.0f - g_sq, 0.003f) / std::max(g_sq, 0.2f)) * 0.72f;
 
   const float spin = std::clamp(st.spin, 0.0f, 10.0f);
   const float mod_scale = std::clamp(st.modulation, 0.0f, 100.0f) / 100.0f;
-  // Cap excursion to +/-1.2 ms so modulation adds lush shimmer without pitch wobble.
-  const float wander_ms = std::min(std::clamp(st.wander, 0.0f, 40.0f) * 0.03f * mod_scale, 1.2f);
-  const float wander_samps = wander_ms * ms_to_samps;
+  // The full 0..40 range maps to +/-1.2 ms: lush shimmer without pitch wobble.
+  const float wander_tgt = std::clamp(st.wander, 0.0f, 40.0f) * 0.03f * mod_scale * ms_to_samps;
   st.lfo.SetFreq(spin, sr);
 
   const float max_fdn_samps = (kMaxFdnMs - 2.0f) * ms_to_samps;
@@ -249,6 +260,8 @@ void DragonflyHallReverb::Process(const float* const* input, float* const* outpu
     const float dry_g = st.sm_dry.Step(dry_tgt, smooth_a);
     const float early_g = st.sm_early.Step(early_tgt, smooth_a);
     const float late_g = st.sm_late.Step(late_tgt, smooth_a);
+    const float level_g = st.sm_level.Step(level_tgt, smooth_a);
+    const float wander_samps = st.sm_wander.Step(wander_tgt, smooth_a);
     const float size_s = st.sm_size.Step(size_tgt, smooth_a);
     const float width = st.sm_width.Step(width_tgt, smooth_a);
     const float predelay_s = st.sm_predelay.Step(predelay_tgt, smooth_a);
@@ -305,10 +318,8 @@ void DragonflyHallReverb::Process(const float* const* input, float* const* outpu
       const float g_mid = st.sm_g_mid[i].Step(g_mid_tgt[i], smooth_a);
       const float g_high = st.sm_g_high[i].Step(g_high_tgt[i], smooth_a);
 
-      float d_samps = kFdnMs[i] * size_s * ms_to_samps;
-      if (wander_samps > 0.0f) {
-        d_samps += wander_samps * lfo_vals[i & 3] * (i >= 4 ? 0.65f : 1.0f);
-      }
+      float d_samps = kFdnMs[i] * size_s * ms_to_samps +
+                      wander_samps * lfo_vals[i & 3] * (i >= 4 ? 0.65f : 1.0f);
       d_samps = std::clamp(d_samps, 4.0f, max_fdn_samps);
 
       FdnLine& f = st.fdn[i];
@@ -333,8 +344,8 @@ void DragonflyHallReverb::Process(const float* const* input, float* const* outpu
       st.fdn[i].line.Write(internal::FlushDenormal(taps[i] + inj));
     }
 
-    const float wet_l = early_g * er_out[0] + late_g * late_l;
-    const float wet_r = early_g * er_out[1] + late_g * late_r;
+    const float wet_l = level_g * (early_g * er_out[0] + late_g * late_l);
+    const float wet_r = level_g * (early_g * er_out[1] + late_g * late_r);
     const float mid = 0.5f * (wet_l + wet_r);
     const float side = 0.5f * (wet_l - wet_r) * width;
     output[0][n] = dry_g * in_l + mid + side;
@@ -369,6 +380,7 @@ float DragonflyHallReverb::GetParam(int index) const {
     case kDecay: return st.decay;
     case kEarlySend: return st.early_send;
     case kModulation: return st.modulation;
+    case kLevel: return st.level;
     default: return 0.0f;
   }
 }
@@ -394,6 +406,7 @@ void DragonflyHallReverb::SetParam(int index, float value) {
     case kDecay: st.decay = std::clamp(value, 0.1f, 10.0f); break;
     case kEarlySend: st.early_send = std::clamp(value, 0.0f, 100.0f); break;
     case kModulation: st.modulation = std::clamp(value, 0.0f, 100.0f); break;
+    case kLevel: st.level = std::clamp(value, 0.0f, 150.0f); break;
     default: break;
   }
 }

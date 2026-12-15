@@ -16,7 +16,7 @@ using openaxe::dsp::DragonflyEarlyReflections;
 namespace {
 
 void TestParamCountAndInfo() {
-  OPENAXE_EXPECT(DragonflyEarlyReflections::ParamCount() == 7);
+  OPENAXE_EXPECT(DragonflyEarlyReflections::ParamCount() == 8);
   const auto& dry = DragonflyEarlyReflections::GetParamInfo(0);
   OPENAXE_EXPECT(std::string(dry.symbol) == "dry_level");
   const auto& high_cut = DragonflyEarlyReflections::GetParamInfo(6);

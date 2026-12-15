@@ -73,7 +73,7 @@ const GENERATED_HEADER_JS = (source) => `// GENERATED FILE - do not edit by hand
 const GENERATED_HEADER_TS = (source) => `// GENERATED FILE - do not edit by hand.
 // Produced by scripts/gen-param-schema.mjs from ${source}.
 // Per-kind maps of param symbol -> {min, max}, the core's own range for that
-// param. apps/web/src/effects/paramSchema.ts sources every symbol-mapped
+// param (plus its core default, where the schema states one). apps/web/src/effects/paramSchema.ts sources every symbol-mapped
 // knob's min/max from here instead of hand-duplicating them, so they can't
 // silently drift from what the DSP actually accepts (issue #72). Everything
 // else about a field (step, defaultValue, formatValue, group, visible,
@@ -172,7 +172,12 @@ function jsIdent(kind) {
 }
 
 function rangesOf(params) {
-  return Object.fromEntries(params.map((p) => [p.symbol, { min: p.min, max: p.max }]))
+  return Object.fromEntries(
+    params.map((p) => [
+      p.symbol,
+      { min: p.min, max: p.max, ...(p.default !== undefined && { default: p.default }) },
+    ]),
+  )
 }
 
 function buildTargets(schema) {

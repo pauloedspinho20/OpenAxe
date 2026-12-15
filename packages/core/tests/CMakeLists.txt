@@ -263,6 +263,17 @@ if(OPENAXE_BLOCK_REVERB)
   add_executable(spring_reverb_test spring_reverb_test.cpp)
   target_link_libraries(spring_reverb_test PRIVATE openaxe_core)
   add_test(NAME spring_reverb_test COMMAND spring_reverb_test)
+
+  # What all five algorithms must share: honest RT60, steady and matched
+  # loudness, click-free knobs, the Level param, and schema defaults.
+  if(OPENAXE_HAS_REVERB_ALGOS)
+    add_executable(reverb_quality_test reverb_quality_test.cpp)
+    target_link_libraries(reverb_quality_test PRIVATE openaxe_core)
+    target_include_directories(reverb_quality_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+    target_compile_definitions(reverb_quality_test PRIVATE
+      OPENAXE_PARAM_SCHEMA="${CMAKE_CURRENT_SOURCE_DIR}/../param_schema.json")
+    add_test(NAME reverb_quality_test COMMAND reverb_quality_test)
+  endif()
 endif()
 
 if(OPENAXE_HAS_DSPARK)

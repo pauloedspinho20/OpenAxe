@@ -123,9 +123,10 @@ enum class ReverbControl {
   kWander,     // ms
   kEarlySend,  // percent
   kDryLevel,   // percent
+  kWetLevel,   // percent, 0..150: the reverb itself, dry untouched
 };
 
-inline constexpr int kReverbControlCount = 8;  // one per ReverbControl value
+inline constexpr int kReverbControlCount = 9;  // one per ReverbControl value
 
 struct ParamDescriptor {
   const char* name;

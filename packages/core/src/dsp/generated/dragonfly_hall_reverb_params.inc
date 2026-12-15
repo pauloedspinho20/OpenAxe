@@ -20,3 +20,4 @@
     {"Decay", "decay", 0.1f, 10.0f, "s"},
     {"Early Send", "early_send", 0.0f, 100.0f, "%"},
     {"Modulation", "modulation", 0.0f, 100.0f, "%"},
+    {"Level", "wet_level", 0.0f, 150.0f, "%"},

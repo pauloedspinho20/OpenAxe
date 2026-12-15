@@ -4,7 +4,7 @@
 //   - Hadamard8: fast orthogonal 8x8 FDN mixing matrix (24 adds + 8 muls)
 //   - QuadLfo: zero-trig per-sample quadrature oscillator (sin + cos)
 //   - AllpassStage: canonical lattice Schroeder allpass over VariableDelay
-//   - SmoothParam: per-sample one-pole parameter smoother
+//   - SmoothValue: per-sample one-pole parameter smoother
 //
 // All methods called from Process() are strictly real-time safe (no allocation,
 // no locks, no libm trig/pow inside sample loops).
@@ -104,17 +104,15 @@ struct AllpassStage {
   }
 };
 
-// Per-sample one-pole parameter smoother with first-block snap option.
+// Per-sample one-pole parameter smoother. The first Step() after Reset() lands
+// on the target. It also lands once it is inaudibly close: a one-pole never
+// reaches 0 on its own (it sticks at a subnormal), which would keep "is this
+// filter off?" checks from ever turning true again.
 struct SmoothValue {
   float current = 0.0f;
   bool initialized = false;
 
   void Reset() { initialized = false; }
-
-  void Snap(float v) {
-    current = v;
-    initialized = true;
-  }
 
   inline float Step(float target, float coeff) {
     if (!initialized) {
@@ -122,7 +120,8 @@ struct SmoothValue {
       initialized = true;
       return current;
     }
-    current += coeff * (target - current);
+    const float diff = target - current;
+    current = std::fabs(diff) < 1e-6f ? target : current + coeff * diff;
     return current;
   }
 };

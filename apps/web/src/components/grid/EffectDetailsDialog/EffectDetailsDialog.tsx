@@ -58,10 +58,10 @@ function groupFields(schema: ParamFieldSchema[]): Array<[string, ParamFieldSchem
  *    the *abstraction's* range, not the symbol's. Two knobs, one param,
  *    different ranges, and the section header claiming a 1:1 mapping.
  *
- *  - `decay`, `high_cut`, `in_high_cut`, `delay`, `early_send` and
- *    `dry_level` are different store keys that resolve onto the same core
- *    param as roomSize / damping / predelay / earlySend / dryLevel. No
- *    worklet collision, but the two knobs silently fight: whichever moved
+ *  - `decay`, `high_cut`, `in_high_cut`, `delay`, `early_send`, `dry_level`
+ *    and `wet_level` are different store keys that resolve onto the same core
+ *    param as roomSize / damping / predelay / earlySend / dryLevel /
+ *    wetLevel. No worklet collision, but the two knobs silently fight: whichever moved
  *    last wins and the other's displayed position is a lie.
  *
  * Mirrors ReverbControlSymbols in packages/core/src/engine.cpp - keep the two
@@ -79,6 +79,7 @@ const REVERB_CONTROL_OWNED_SYMBOLS: ReadonlySet<string> = new Set([
   'wander',
   'early_send',
   'dry_level',
+  'wet_level',
 ])
 
 /** Help text for the raw per-algorithm symbols, which are generated without any. */
@@ -103,6 +104,14 @@ const RAW_DESCRIPTIONS: Readonly<Record<string, string>> = {
   // Spring tank (ReverbAlgorithm::kSpring) - the only spring-specific symbol
   // the abstraction has no home for.
   drive: 'Input transducer drive. Higher = more spring "crunch" before the tank.',
+}
+
+/** Symbols that mean something else on one algorithm than RAW_DESCRIPTIONS says. */
+const RAW_DESCRIPTION_OVERRIDES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  plate: {
+    early_level: 'Level of the plate, before the Level knob.',
+    early_damp: 'Damping inside the plate. Lower = the tail darkens faster as it decays.',
+  },
 }
 
 export function EffectDetailsDialog({ open, onClose, kind, blockId, rig }: Props) {
@@ -202,7 +211,10 @@ function EffectDetailsDialogBody({
   const learningKey = useMidiStore((s) => s.learning?.actionKey)
 
   const renderField = (field: ParamFieldSchema, size = 52, mappable = true) => {
-    const description = field.description ?? RAW_DESCRIPTIONS[field.key]
+    const description =
+      field.description ??
+      RAW_DESCRIPTION_OVERRIDES[reverbAlgorithm]?.[field.key] ??
+      RAW_DESCRIPTIONS[field.key]
     if (field.control === 'select') {
       const current =
         typeof values[field.key] === 'string' ? (values[field.key] as string) : field.defaultValue

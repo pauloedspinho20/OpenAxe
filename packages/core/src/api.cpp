@@ -420,6 +420,7 @@ void openaxe_set_reverb_control(OpenAxeGraph* graph, int32_t block_id,
     case OPENAXE_REVERB_WANDER: mapped = ReverbControl::kWander; break;
     case OPENAXE_REVERB_EARLY_SEND: mapped = ReverbControl::kEarlySend; break;
     case OPENAXE_REVERB_DRY_LEVEL: mapped = ReverbControl::kDryLevel; break;
+    case OPENAXE_REVERB_WET_LEVEL: mapped = ReverbControl::kWetLevel; break;
     default: return;
   }
   LiveEngine(graph)->SetReverbControl(block_id, mapped, value);

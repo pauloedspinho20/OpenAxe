@@ -2,8 +2,8 @@
 
 // Studio-grade 8-channel compact Hadamard FDN room reverb (issue #618).
 //
-// Preserves the exact 17-parameter surface so the engine, bridges, presets,
-// and plugin automation map see zero API change.
+// Preserves the original 17 parameters and their order (so presets and
+// plugin automation keep working) and appends `level`, the overall wet level.
 //
 // Voiced smaller and tighter than Hall: shorter incommensurate FDN lines
 // (11.3..40.9 ms scaled by `size / 16`), shared-buffer 6-tap decorrelated
@@ -24,7 +24,7 @@ namespace openaxe {
 namespace dsp {
 namespace {
 
-constexpr int kParamCount = 17;
+constexpr int kParamCount = 18;
 
 constexpr int kDryLevel = 0;
 constexpr int kEarlyLevel = 1;
@@ -43,6 +43,7 @@ constexpr int kLateDamp = 13;
 constexpr int kLowBoost = 14;
 constexpr int kBoostFreq = 15;
 constexpr int kInLowCut = 16;
+constexpr int kLevel = 17;  // scales the whole wet signal, never the dry
 
 const DragonflyRoomReverb::ParamInfo kParamInfo[kParamCount] = {
 #include "generated/dragonfly_room_reverb_params.inc"
@@ -76,6 +77,9 @@ constexpr float kMaxPredelayMs = 105.0f;
 constexpr float kMaxErMs = 70.0f;
 constexpr float kSmoothTauS = 0.020f;
 
+// Level-matches the wet signal to the spring tank at the UI's default knobs.
+constexpr float kWetMakeup = 2.95f;
+
 struct FdnLine {
   internal::VariableDelay line;
   float damp = 0.0f;
@@ -95,6 +99,7 @@ struct DragonflyRoomReverb::Impl {
   float spin = 0.4f, wander = 20.0f;
   float in_high_cut = 8000.0f, early_damp = 8000.0f, late_damp = 6000.0f;
   float low_boost = 0.0f, boost_freq = 200.0f, in_low_cut = 0.0f;
+  float level = 100.0f;
 
   float sr = 48000.0f;
 
@@ -109,7 +114,7 @@ struct DragonflyRoomReverb::Impl {
   float boost_lp[2] = {0.0f, 0.0f};
   internal::QuadLfo lfo;
 
-  internal::SmoothValue sm_dry, sm_early, sm_send, sm_late;
+  internal::SmoothValue sm_dry, sm_early, sm_send, sm_late, sm_level, sm_wander;
   internal::SmoothValue sm_size, sm_width, sm_predelay, sm_diff;
   internal::SmoothValue sm_in_lp, sm_in_hp, sm_er_lp, sm_late_lp;
   internal::SmoothValue sm_boost_t, sm_boost_g, sm_in_scale;
@@ -139,6 +144,8 @@ struct DragonflyRoomReverb::Impl {
     sm_early.Reset();
     sm_send.Reset();
     sm_late.Reset();
+    sm_level.Reset();
+    sm_wander.Reset();
     sm_size.Reset();
     sm_width.Reset();
     sm_predelay.Reset();
@@ -178,6 +185,7 @@ void DragonflyRoomReverb::Process(const float* const* input, float* const* outpu
   const float early_tgt = std::clamp(st.early, 0.0f, 100.0f) / 100.0f;
   const float send_tgt = std::clamp(st.early_send, 0.0f, 100.0f) / 100.0f;
   const float late_tgt = std::clamp(st.late, 0.0f, 100.0f) / 100.0f;
+  const float level_tgt = std::clamp(st.level, 0.0f, 150.0f) / 100.0f * kWetMakeup;
   const float size_tgt = std::clamp(st.size, 8.0f, 32.0f) / 16.0f;
   const float width_tgt = std::clamp(st.width, 50.0f, 150.0f) / 100.0f;
   const float predelay_tgt = std::clamp(st.predelay, 0.0f, 100.0f) * ms_to_samps;
@@ -205,8 +213,7 @@ void DragonflyRoomReverb::Process(const float* const* input, float* const* outpu
   const float in_scale_tgt = std::sqrt(std::max(1.0f - fb_avg * fb_avg, 0.003f)) * 0.72f;
 
   const float spin = std::clamp(st.spin, 0.0f, 5.0f);
-  const float wander_ms = std::clamp(st.wander, 0.0f, 100.0f) / 100.0f * 0.8f;
-  const float wander_samps = wander_ms * ms_to_samps;
+  const float wander_tgt = std::clamp(st.wander, 0.0f, 100.0f) / 100.0f * 0.8f * ms_to_samps;
   st.lfo.SetFreq(spin, sr);
 
   const float max_fdn_samps = (kMaxFdnMs - 2.0f) * ms_to_samps;
@@ -220,6 +227,8 @@ void DragonflyRoomReverb::Process(const float* const* input, float* const* outpu
     const float early_g = st.sm_early.Step(early_tgt, smooth_a);
     const float send = st.sm_send.Step(send_tgt, smooth_a);
     const float late_g = st.sm_late.Step(late_tgt, smooth_a);
+    const float level_g = st.sm_level.Step(level_tgt, smooth_a);
+    const float wander_samps = st.sm_wander.Step(wander_tgt, smooth_a);
     const float size_s = st.sm_size.Step(size_tgt, smooth_a);
     const float width = st.sm_width.Step(width_tgt, smooth_a);
     const float predelay_s = st.sm_predelay.Step(predelay_tgt, smooth_a);
@@ -273,10 +282,8 @@ void DragonflyRoomReverb::Process(const float* const* input, float* const* outpu
     float taps[kFdnLines];
     for (int i = 0; i < kFdnLines; ++i) {
       const float fb = st.sm_fb[i].Step(fb_tgt[i], smooth_a);
-      float d_samps = kFdnMs[i] * size_s * ms_to_samps;
-      if (wander_samps > 0.0f) {
-        d_samps += wander_samps * lfo_vals[i & 3] * (i >= 4 ? 0.65f : 1.0f);
-      }
+      float d_samps = kFdnMs[i] * size_s * ms_to_samps +
+                      wander_samps * lfo_vals[i & 3] * (i >= 4 ? 0.65f : 1.0f);
       d_samps = std::clamp(d_samps, 4.0f, max_fdn_samps);
 
       FdnLine& f = st.fdn[i];
@@ -302,8 +309,8 @@ void DragonflyRoomReverb::Process(const float* const* input, float* const* outpu
       st.fdn[i].line.Write(internal::FlushDenormal(taps[i] + inj));
     }
 
-    const float wet_l = early_g * er_out[0] + late_g * late_ch[0];
-    const float wet_r = early_g * er_out[1] + late_g * late_ch[1];
+    const float wet_l = level_g * (early_g * er_out[0] + late_g * late_ch[0]);
+    const float wet_r = level_g * (early_g * er_out[1] + late_g * late_ch[1]);
     const float mid = 0.5f * (wet_l + wet_r);
     const float side = 0.5f * (wet_l - wet_r) * width;
     output[0][n] = dry_g * in_l + mid + side;
@@ -337,6 +344,7 @@ float DragonflyRoomReverb::GetParam(int index) const {
     case kLowBoost: return st.low_boost;
     case kBoostFreq: return st.boost_freq;
     case kInLowCut: return st.in_low_cut;
+    case kLevel: return st.level;
     default: return 0.0f;
   }
 }
@@ -361,6 +369,7 @@ void DragonflyRoomReverb::SetParam(int index, float value) {
     case kLowBoost: st.low_boost = std::clamp(value, 0.0f, 100.0f); break;
     case kBoostFreq: st.boost_freq = std::clamp(value, 50.0f, 1050.0f); break;
     case kInLowCut: st.in_low_cut = std::clamp(value, 0.0f, 200.0f); break;
+    case kLevel: st.level = std::clamp(value, 0.0f, 150.0f); break;
     default: break;
   }
 }

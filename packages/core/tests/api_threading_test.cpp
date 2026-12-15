@@ -29,7 +29,7 @@ namespace {
 constexpr double kSampleRate = 48000.0;
 constexpr int32_t kBlockSize = 128;
 constexpr int kBlocksPerBurst = 40;
-constexpr int kReverbControlCount = 8;
+constexpr int kReverbControlCount = 9;
 
 void TestTier1ConcurrentSurfaceAgainstProcess() {
   OpenAxeGraph* graph = openaxe_graph_create();

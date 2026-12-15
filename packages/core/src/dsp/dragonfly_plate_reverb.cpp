@@ -2,8 +2,8 @@
 
 // Studio-grade Dattorro Figure-8 Stereo Plate Reverb (issue #618).
 //
-// Preserves the exact 9-parameter surface so the engine, bridges, presets,
-// and plugin automation map see zero API change.
+// Preserves the original 9 parameters and their order (so presets and
+// plugin automation keep working) and appends `level`, the overall wet level.
 //
 // Topology (Jon Dattorro, 1997 "Effect Design, Part 1: Reverberator and Other
 // Filters"):
@@ -32,7 +32,7 @@ namespace openaxe {
 namespace dsp {
 namespace {
 
-constexpr int kParamCount = 9;
+constexpr int kParamCount = 10;
 
 constexpr int kDryLevel = 0;
 constexpr int kEarlyLevel = 1;  // wet level
@@ -43,6 +43,7 @@ constexpr int kDecay = 5;
 constexpr int kLowCut = 6;
 constexpr int kHighCut = 7;
 constexpr int kEarlyDamp = 8;
+constexpr int kLevel = 9;  // scales the whole wet signal, never the dry
 
 const DragonflyPlateReverb::ParamInfo kParamInfo[kParamCount] = {
 #include "generated/dragonfly_plate_reverb_params.inc"
@@ -57,8 +58,11 @@ constexpr float kTankDel1Ms[2] = {149.63f, 141.70f};
 constexpr float kTankAp2Ms[2] = {60.48f, 89.24f};
 constexpr float kTankDel2Ms[2] = {124.99f, 106.28f};
 
-// Average single-half loop transit time (~275 ms) for RT60 gain calculation.
-constexpr float kHalfLoopSeconds = 0.275f;
+// Loop time each application of the decay gain has to account for. A half takes
+// ~0.36 s but applies the gain twice (before AP2 and at the cross-feed), and
+// the allpasses smear it a little; 0.19 s is what makes the measured RT60 land
+// on the `decay` knob (see reverb_quality_test.cpp).
+constexpr float kDecayGainSeconds = 0.19f;
 
 // Subtle internal plate modulation so sustained chords never ring metallically.
 constexpr float kPlateModHz = 0.73f;
@@ -69,6 +73,9 @@ constexpr float kMaxInDiffMs = 20.0f;
 constexpr float kMaxTankApMs = 100.0f;
 constexpr float kMaxTankDelMs = 165.0f;
 constexpr float kSmoothTauS = 0.020f;
+
+// Level-matches the wet signal to the spring tank at the UI's default knobs.
+constexpr float kWetMakeup = 3.6f;
 
 struct TankHalf {
   internal::AllpassStage ap1;
@@ -101,6 +108,7 @@ struct DragonflyPlateReverb::Impl {
   float dry = 80.0f, wet = 65.0f, algorithm = 0.0f;
   float width = 100.0f, predelay = 10.0f, decay = 2.0f;
   float low_cut = 0.0f, high_cut = 10000.0f, early_damp = 8000.0f;
+  float level = 100.0f;
 
   float sr = 48000.0f;
   std::array<internal::VariableDelay, 2> predelay_line;
@@ -111,7 +119,7 @@ struct DragonflyPlateReverb::Impl {
   float in_lp = 0.0f;
   internal::QuadLfo lfo;
 
-  internal::SmoothValue sm_dry, sm_wet, sm_width, sm_predelay;
+  internal::SmoothValue sm_dry, sm_wet, sm_level, sm_width, sm_predelay;
   internal::SmoothValue sm_hp_t, sm_in_lp_t, sm_damp_t;
   internal::SmoothValue sm_decay_g, sm_in_scale;
   internal::SmoothValue sm_in_diff1, sm_in_diff2, sm_tank_diff1, sm_tank_diff2;
@@ -133,6 +141,7 @@ struct DragonflyPlateReverb::Impl {
     lfo.Reset(0.0f);
     sm_dry.Reset();
     sm_wet.Reset();
+    sm_level.Reset();
     sm_width.Reset();
     sm_predelay.Reset();
     sm_hp_t.Reset();
@@ -169,6 +178,7 @@ void DragonflyPlateReverb::Process(const float* const* input, float* const* outp
 
   const float dry_tgt = std::clamp(st.dry, 0.0f, 100.0f) / 100.0f;
   const float wet_tgt = std::clamp(st.wet, 0.0f, 100.0f) / 100.0f;
+  const float level_tgt = std::clamp(st.level, 0.0f, 150.0f) / 100.0f * kWetMakeup;
   const int algo = static_cast<int>(std::clamp(st.algorithm, 0.0f, 2.0f) + 0.5f);
   const float width_tgt = std::clamp(st.width, 50.0f, 150.0f) / 100.0f;
   const float predelay_tgt = std::clamp(st.predelay, 0.0f, 100.0f) * ms_to_samps;
@@ -190,8 +200,7 @@ void DragonflyPlateReverb::Process(const float* const* input, float* const* outp
   const float damp_hz = std::clamp(st.early_damp * voice_damp, 600.0f, 16000.0f);
   const float damp_t_tgt = internal::OnePoleCoeff(damp_hz, sr);
 
-  const float decay_g_tgt =
-      std::clamp(std::pow(10.0f, -3.0f * kHalfLoopSeconds / decay), 0.0f, 0.992f);
+  const float decay_g_tgt = std::pow(10.0f, -3.0f * kDecayGainSeconds / decay);
   // Dattorro recommends tank_diff2 coupled to decay gain for smooth tail build.
   const float tank_diff2_tgt = std::clamp(decay_g_tgt + 0.15f, 0.25f, 0.50f);
   const float in_scale_tgt = std::sqrt(std::max(1.0f - decay_g_tgt * decay_g_tgt, 0.015f)) * 0.78f;
@@ -237,7 +246,8 @@ void DragonflyPlateReverb::Process(const float* const* input, float* const* outp
     const float in_r = input[1][n];
 
     const float dry_g = st.sm_dry.Step(dry_tgt, smooth_a);
-    const float wet_g = st.sm_wet.Step(wet_tgt, smooth_a);
+    const float wet_g =
+        st.sm_wet.Step(wet_tgt, smooth_a) * st.sm_level.Step(level_tgt, smooth_a);
     const float width = st.sm_width.Step(width_tgt, smooth_a);
     const float predelay_s = st.sm_predelay.Step(predelay_tgt, smooth_a);
     const float hp_t = st.sm_hp_t.Step(hp_t_tgt, smooth_a);
@@ -328,6 +338,7 @@ float DragonflyPlateReverb::GetParam(int index) const {
     case kLowCut: return st.low_cut;
     case kHighCut: return st.high_cut;
     case kEarlyDamp: return st.early_damp;
+    case kLevel: return st.level;
     default: return 0.0f;
   }
 }
@@ -344,6 +355,7 @@ void DragonflyPlateReverb::SetParam(int index, float value) {
     case kLowCut: st.low_cut = std::clamp(value, 0.0f, 200.0f); break;
     case kHighCut: st.high_cut = std::clamp(value, 1000.0f, 16000.0f); break;
     case kEarlyDamp: st.early_damp = std::clamp(value, 1000.0f, 16000.0f); break;
+    case kLevel: st.level = std::clamp(value, 0.0f, 150.0f); break;
     default: break;
   }
 }

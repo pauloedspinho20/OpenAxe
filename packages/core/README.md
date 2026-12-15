@@ -24,12 +24,12 @@ APIs (web via Emscripten/WASM, desktop, VST3/CLAP/AU/AAX, iOS, Android).
   - matching `src/dsp/*.cpp`) — permissive-licensed clean-room DSP (issue
     #372 replaced the former Dragonfly Reverb/GPLv3 wrappers, keeping the
     same class names and parameter surfaces): `DragonflyHallReverb`
-    (18 params: dry/early/late levels, size, width, predelay, diffuse,
+    (19 params: dry/early/late levels, size, width, predelay, diffuse,
     low/high cut+crossover+multiplier, spin, wander, decay, early send,
-    modulation), `DragonflyRoomReverb` (17 params, its own
-    size/damping/boost controls), `DragonflyPlateReverb` (9 params, including
+    modulation, overall wet level), `DragonflyRoomReverb` (18 params, its own
+    size/damping/boost controls), `DragonflyPlateReverb` (10 params, including
     an algorithm voicing switch), and
-    `DragonflyEarlyReflections` (7 params, no late-reverb tail — just the
+    `DragonflyEarlyReflections` (8 params, no late-reverb tail — just the
     discrete early-reflection cluster). Stereo. The file/class names keep
     their `dragonfly_*` spelling for param-schema/preset stability, but no
     Dragonfly/DPF/freeverb3 code remains — the Pro link set contains no
@@ -294,7 +294,7 @@ a `schemaVersion` get exactly the interpretation `RigBlock.ts` +
   family's calibration params (which canonical documents carry under those
   same names only when genuinely calibration).
 - Reverb blocks' UI abstractions (`roomSize`, `damping`, `width`, `predelay`,
-  `spin`, `wander`, `earlySend`, `dryLevel`) route through the core's
+  `spin`, `wander`, `earlySend`, `dryLevel`, `wetLevel`) route through the core's
   `ReverbControl` mapping; the algorithm select arrives as
   `params.reverbAlgorithm`.
 - Delay blocks' `params.model` may be the select string

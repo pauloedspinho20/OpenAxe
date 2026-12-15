@@ -21,3 +21,4 @@
     {openaxe::dsp::SmoothingMode::kNone, 0.0f, 0.1f, 10.0f},
     {openaxe::dsp::SmoothingMode::kNone, 0.0f, 0.0f, 100.0f},
     {openaxe::dsp::SmoothingMode::kNone, 0.0f, 0.0f, 100.0f},
+    {openaxe::dsp::SmoothingMode::kNone, 0.0f, 0.0f, 150.0f},
