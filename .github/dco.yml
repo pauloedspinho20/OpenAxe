@@ -1,0 +1,14 @@
+# DCO — Developer Certificate of Origin (https://developercertificate.org/)
+# Enabled via the DCO GitHub App (https://github.com/apps/dco) — requires
+# every commit to have `Signed-off-by: Name <email>` (git commit -s).
+# No CLA; see CONTRIBUTING.md#DCO.
+require:
+  members: false
+
+# A commit that missed its sign-off can be fixed without rewriting history: the
+# same author adds a later signed-off commit whose message says
+#   I, Name <email>, hereby add my Signed-off-by to this commit: <full sha>
+# The app reads this file from the default branch (main), and only under the
+# lowercase name `.github/dco.yml`.
+allowRemediationCommits:
+  individual: true
