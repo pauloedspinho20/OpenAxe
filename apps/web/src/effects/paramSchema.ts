@@ -1185,6 +1185,9 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
   // variants for "the same" UI concept (Hall's `delay` vs. Room's
   // `predelay` both back this one `predelay` knob) - see
   // packages/core/param_schema.json's reverb.comment and reverb.derived.
+  //
+  // The knob defaults here are placeholders: getParamSchema replaces them with
+  // the current algorithm's own (see REVERB_SCHEMAS).
   reverb: [
     {
       key: 'roomSize',
@@ -1936,8 +1939,58 @@ export function getReverbRawSchemas(algorithm: string): ParamFieldSchema[] {
   return fields
 }
 
-/** Looks up the field schema for any grid block kind - the 11 effect kinds plus the 4 new ones. */
-export function getParamSchema(kind: BlockKind): ParamFieldSchema[] {
+/**
+ * The core symbol(s) behind each reverb knob, first match wins. Mirrors
+ * ReverbControlSymbols in packages/core/src/engine.cpp.
+ */
+const REVERB_KNOB_SYMBOLS: Readonly<Record<string, readonly string[]>> = {
+  roomSize: ['decay'],
+  damping: ['high_cut', 'in_high_cut'],
+  width: ['width'],
+  predelay: ['predelay', 'delay'],
+  spin: ['spin'],
+  wander: ['wander'],
+  earlySend: ['early_send'],
+  dryLevel: ['dry_level'],
+  wetLevel: ['wet_level'],
+}
+
+/** Core param value -> knob value: the inverse of SetReverbControl's scaling in engine.cpp. */
+function reverbKnobValue(key: string, core: number): number {
+  if (key === 'roomSize') return ((core - 0.1) / (10 - 0.1)) * 0.97
+  if (key === 'damping') return (16000 - core) / (16000 - 1000)
+  return core
+}
+
+/**
+ * The reverb knobs with each algorithm's own defaults. Nothing is sent to the
+ * engine for a knob nobody has touched, so its default has to be the value the
+ * DSP starts with - which differs per algorithm. Built once: the panels rely on
+ * a field keeping its identity between renders.
+ */
+const REVERB_SCHEMAS: ReadonlyMap<string, ParamFieldSchema[]> = new Map(
+  Object.entries(PARAM_RANGES.reverb as Record<string, Record<string, { default: number }>>).map(
+    ([algorithm, symbols]) => [
+      algorithm,
+      EFFECT_PARAM_SCHEMAS.reverb.map((field) => {
+        if (field.control !== 'knob') return field
+        const symbol = REVERB_KNOB_SYMBOLS[field.key]?.find((s) => s in symbols)
+        const core = symbol === undefined ? undefined : symbols[symbol]
+        return core ? { ...field, defaultValue: reverbKnobValue(field.key, core.default) } : field
+      }),
+    ],
+  ),
+)
+
+/**
+ * Looks up the field schema for any grid block kind - the 11 effect kinds plus the 4 new ones.
+ * Pass the block's params where defaults matter: a reverb's depend on its algorithm.
+ */
+export function getParamSchema(kind: BlockKind, values: EffectParams = {}): ParamFieldSchema[] {
+  if (kind === 'reverb') {
+    const schema = REVERB_SCHEMAS.get(String(reverbAlgorithmOf(values)))
+    if (schema) return schema
+  }
   if (kind in EFFECT_PARAM_SCHEMAS) return EFFECT_PARAM_SCHEMAS[kind as EffectKind]
   return BLOCK_PARAM_SCHEMAS[kind] ?? []
 }

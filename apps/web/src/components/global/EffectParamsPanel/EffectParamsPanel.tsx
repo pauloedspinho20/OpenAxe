@@ -130,12 +130,14 @@ export function EffectParamsPanel({ blockId, block }: EffectParamsPanelProps) {
       .sort()
       .join('|')
   })
+  // A reverb's defaults depend on its algorithm.
+  const reverbAlgorithm = values.reverbAlgorithm ?? 'hall'
   const baseSchema = useMemo(() => {
-    if (!isMixer) return getParamSchema(block.kind)
+    if (!isMixer) return getParamSchema(block.kind, { reverbAlgorithm })
     const { blocks, edges } = useGraphStore.getState()
     return getMixerParamSchema(blockId, blocks, edges)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isMixer, block.kind, blockId, mixerTopologyKey])
+  }, [isMixer, block.kind, blockId, mixerTopologyKey, reverbAlgorithm])
   // Fields marked detailsOnly live in the block's details dialog instead.
   const schema = baseSchema.filter((f) => !f.detailsOnly && (!f.visible || f.visible(values)))
   // Right-click MIDI menu target - one menu per panel, retargeted per knob.

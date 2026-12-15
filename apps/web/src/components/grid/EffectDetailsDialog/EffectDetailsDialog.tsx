@@ -178,7 +178,7 @@ function EffectDetailsDialogBody({
           hz,
         )
     : undefined
-  const schema = getParamSchema(kind).filter(
+  const schema = getParamSchema(kind, values).filter(
     (f) => (!f.visible || f.visible(values)) && !(isEqGraphic && 'fader' in f && f.fader),
   )
 

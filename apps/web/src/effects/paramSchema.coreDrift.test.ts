@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import coreSchema from '../../../../packages/core/param_schema.json'
-import { BLOCK_PARAM_SCHEMAS, EFFECT_PARAM_SCHEMAS } from './paramSchema'
+import { BLOCK_PARAM_SCHEMAS, EFFECT_PARAM_SCHEMAS, getParamSchema } from './paramSchema'
 import type { EffectKind } from './Effect'
 
 /**
@@ -158,6 +158,25 @@ describe('paramSchema vs packages/core/param_schema.json', () => {
   it('reverb knobs are exactly the core ReverbControl set', () => {
     const web = [...webFieldsFor('reverb').keys()].filter((key) => key !== 'reverbAlgorithm')
     expect(new Set(web)).toEqual(new Set(REVERB_CONTROLS))
+  })
+
+  // Untouched knobs are never sent, so each must show what its algorithm starts
+  // with. Size and Damping are checked through the core's own scaling.
+  it.each([
+    ['hall', { decay: 2.5, cut: 8000, dryLevel: 80, predelay: 0, spin: 0.5, earlySend: 50 }],
+    ['room', { decay: 1.2, cut: 8000, dryLevel: 80, predelay: 0, spin: 0.4, earlySend: 50 }],
+    ['plate', { decay: 2, cut: 10000, dryLevel: 80, predelay: 10 }],
+    ['early-reflections', { cut: 12000, dryLevel: 80 }],
+    ['spring', { decay: 2, cut: 4000, dryLevel: 100, predelay: 0, spin: 0 }],
+  ])('reverb %s knobs default to what the DSP plays', (reverbAlgorithm, expected) => {
+    const defaults = Object.fromEntries(
+      getParamSchema('reverb', { reverbAlgorithm }).map((f) => [f.key, f.defaultValue]),
+    )
+    const { decay, cut, ...direct } = expected as Record<string, number>
+    if (decay !== undefined)
+      expect(0.1 + (Number(defaults.roomSize) / 0.97) * 9.9).toBeCloseTo(decay, 6)
+    expect(16000 - Number(defaults.damping) * 15000).toBeCloseTo(cut!, 6)
+    expect(defaults).toMatchObject({ ...direct, width: 100, wetLevel: 100 })
   })
 
   it.each(SYMBOL_KINDS)('%s: every core param has a UI field with the core range', (kind) => {

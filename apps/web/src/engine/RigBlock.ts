@@ -1,5 +1,6 @@
 import { isSynthConfigKey, synthConfigCode } from '../effects/synthConfig'
 import type { EffectParams } from '../effects/Effect'
+import { orderedParamEntries } from '../effects/paramOrder'
 import { mapStringParam } from '../effects/stringParamMaps'
 import type { BlockKind } from './blocks/Block'
 import type { PresetBlock } from '../presets/types'
@@ -59,7 +60,7 @@ export class RigBlock implements PresetBlock {
       this.worklet.setTrim(this.id, inputTrim, outputTrim)
     }
 
-    for (const [key, value] of Object.entries(params)) {
+    for (const [key, value] of orderedParamEntries(params)) {
       if (key === 'input_level' || key === 'output_level') continue
       // Slim size is intentionally not per-block adjustable in the inspector
       // (paramSchema hides the knob); slimmable models always run at max
