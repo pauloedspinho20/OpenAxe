@@ -499,7 +499,8 @@ int32_t openaxe_synth_block_midi_dropped(OpenAxeGraph* graph);
 // any thread including concurrently with openaxe_process.
 
 // No-op if block_id is unknown. While bypassed, the block's DSP is skipped
-// and its port-0 input passes through to its output unchanged.
+// and its port-0 input passes through to its output unchanged. A reverb or
+// delay is first left to ring out under that signal.
 void openaxe_set_bypass(OpenAxeGraph* graph, int32_t block_id, int32_t bypassed);
 int32_t openaxe_is_bypassed(OpenAxeGraph* graph, int32_t block_id);
 

@@ -317,6 +317,69 @@ void TestBypassedReverbRingsOutAndDoesNotReplay() {
   OPENAXE_EXPECT(peak_over(second / 2, 0.0f) < 1e-4f);  // nothing comes back
 }
 
+// The same for the delays, whose repeats have long gaps between them.
+void TestBypassedDelayRingsOutAndDoesNotReplay(BlockKind kind, float time_ms, float mix) {
+  AudioEngine engine;
+  const BlockId delay = engine.AddBlock(kind, 0, 0);
+  OPENAXE_EXPECT(engine.Connect(kInRailId, 0, delay, 0).ok);
+  OPENAXE_EXPECT(engine.Connect(delay, 0, kOutRailId, 0).ok);
+  engine.Reset(48000.0, kFrames);
+  const auto set = [&](const char* symbol, float value) {
+    for (int i = 0; i < engine.ParamCount(delay); ++i)
+      if (std::strcmp(engine.ParamInfo(delay, i)->symbol, symbol) == 0)
+        engine.SetParam(delay, i, value);
+  };
+  set("time", time_ms);
+  set("feedback", 0.5f);
+  set("mix", mix);
+  const int second = 48000 / kFrames;
+  const auto peak_over = [&](int blocks, float in) {
+    float peak = 0.0f;
+    for (int i = 0; i < blocks; ++i)
+      for (float s : RunMono(engine, in * ((i & 1) ? 1.0f : -1.0f))) peak = std::max(peak, std::fabs(s));
+    return peak;
+  };
+  peak_over(second, 0.0f);  // let the delay time settle
+  peak_over(second / 4, 0.5f);
+
+  engine.SetBypass(delay, true);
+  peak_over(second / 20, 0.0f);
+  if (mix > 0.0f) OPENAXE_EXPECT(peak_over(second * 5 / 2, 0.0f) > 1e-2f);  // repeats still sound
+  peak_over(second * 45, 0.0f);
+  for (float s : RunMono(engine, 0.5f)) OPENAXE_EXPECT(s == 0.5f);  // exact passthrough
+
+  set("mix", 1.0f);
+  engine.SetBypass(delay, false);
+  OPENAXE_EXPECT(peak_over(second * 3, 0.0f) < 1e-3f);  // nothing comes back
+}
+
+#if OPENAXE_BLOCK_GRANULAR_DELAY_COMPILED
+// A frozen granular delay never dies away, so bypass mutes it and keeps it.
+void TestBypassHoldsFrozenGranularDelay() {
+  AudioEngine engine;
+  const BlockId delay = engine.AddBlock(BlockKind::kGranularDelay, 0, 0);
+  OPENAXE_EXPECT(engine.Connect(kInRailId, 0, delay, 0).ok);
+  OPENAXE_EXPECT(engine.Connect(delay, 0, kOutRailId, 0).ok);
+  engine.Reset(48000.0, kFrames);
+  const int second = 48000 / kFrames;
+  const auto peak_over = [&](int blocks, float in) {
+    float peak = 0.0f;
+    for (int i = 0; i < blocks; ++i)
+      for (float s : RunMono(engine, in * ((i & 1) ? 1.0f : -1.0f))) peak = std::max(peak, std::fabs(s));
+    return peak;
+  };
+  peak_over(second, 0.5f);
+  for (int i = 0; i < engine.ParamCount(delay); ++i)
+    if (std::strcmp(engine.ParamInfo(delay, i)->symbol, "freeze") == 0) engine.SetParam(delay, i, 1.0f);
+  OPENAXE_EXPECT(peak_over(second, 0.0f) > 1e-2f);
+  engine.SetBypass(delay, true);
+  peak_over(1, 0.0f);
+  OPENAXE_EXPECT(peak_over(second * 2, 0.0f) == 0.0f);
+  engine.SetBypass(delay, false);
+  OPENAXE_EXPECT(peak_over(second, 0.0f) > 1e-2f);
+}
+#endif
+
 // Per-block I/O trims: the user-facing Input/Output knobs every block kind
 // shows. Before these existed the web app applied them with its own Web Audio
 // GainNodes and the desktop path forwarded them onto the Amp family's
@@ -1571,6 +1634,12 @@ int main() {
   TestUnknownBlockIsSafeNoOp();
   TestBypassSkipsDspAndPassesInputThrough();
   TestBypassedReverbRingsOutAndDoesNotReplay();
+  TestBypassedDelayRingsOutAndDoesNotReplay(BlockKind::kDelay, 1000.0f, 0.5f);
+  TestBypassedDelayRingsOutAndDoesNotReplay(BlockKind::kDelay, 1000.0f, 0.0f);
+#if OPENAXE_BLOCK_GRANULAR_DELAY_COMPILED
+  TestBypassedDelayRingsOutAndDoesNotReplay(BlockKind::kGranularDelay, 2000.0f, 0.5f);
+  TestBypassHoldsFrozenGranularDelay();
+#endif
   TestBlockTrimsScaleInputAndOutput();
   TestReverbControlsResolvePerAlgorithm();
   TestAmpToneStackAndPassthroughWithoutModel();
