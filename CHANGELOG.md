@@ -7,6 +7,12 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-15
+### Added
+- feat(ui): pill-rounded HardwareButton & ButtonGroup and header icon polish (5922254)
+
+
+
 ## [0.18.0] - 2026-12-15
 ### Added
 - feat(web): always show confirmation popup before closing tab or browser (393b306)
