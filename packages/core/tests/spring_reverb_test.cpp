@@ -317,6 +317,23 @@ void TestDryLevelKeepsWetAudible() {
   }
 }
 
+// Issue #621: asymmetric drive at max decay must never accumulate DC offset
+// in the spring feedback loops (< -60 dBFS DC).
+void TestDriveHasNoDcOffsetRunaway() {
+  SpringReverb r;
+  ConfigureWet(r, 10.0f, 0.0f, 0.0f, 0.0f, 100.0f);
+  r.SetParam(kDrive, 1.0f);
+  constexpr int kFrames = 48000 * 3;
+  const auto in = Tone(kFrames, 220.0f, 0.5f);
+  std::vector<float> out_l, out_r;
+  RenderBlocks(r, in, in, out_l, out_r, 128);
+  double mean = 0.0;
+  for (int i = kFrames / 2; i < kFrames; ++i) mean += out_l[static_cast<size_t>(i)];
+  mean /= static_cast<double>(kFrames / 2);
+  if (std::fabs(mean) >= 0.001) std::printf("  DC offset = %g\n", mean);
+  OPENAXE_EXPECT(std::fabs(mean) < 0.001);
+}
+
 }  // namespace
 
 int main() {
@@ -331,6 +348,7 @@ int main() {
   TestOutputStaysBelowUnityGain();
   TestMuteSilences();
   TestDryLevelKeepsWetAudible();
+  TestDriveHasNoDcOffsetRunaway();
 
   return openaxe::test::g_failures == 0 ? 0 : 1;
 }
