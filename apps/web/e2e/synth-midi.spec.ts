@@ -38,12 +38,27 @@ test('a Web MIDI note plays the synth block and its note-off releases it', async
   await page.mouse.click(2, 2)
   const levels = await page.evaluate(async () => {
     const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
-    const { GraphRig } = await import('/src/engine/GraphRig.ts')
-    const midi = await import('/src/midi/midiAccess.ts')
+    // Each setup step is bounded and named, so a hang reports WHICH step
+    // stalled (and the AudioContext state) instead of a bare 60s test timeout.
+    // The Firefox leg of the dev-push matrix has hung here in CI with no console
+    // output, and the trace alone cannot say where.
+    let ctx: AudioContext | undefined
+    const step = <T>(name: string, work: Promise<T>, ms: number): Promise<T> =>
+      Promise.race([
+        work,
+        new Promise<never>((_, reject) =>
+          setTimeout(
+            () => reject(new Error(`stalled at "${name}" after ${ms}ms (ctx.state=${ctx?.state})`)),
+            ms,
+          ),
+        ),
+      ])
+    const { GraphRig } = await step('import GraphRig', import('/src/engine/GraphRig.ts'), 20_000)
+    const midi = await step('import midiAccess', import('/src/midi/midiAccess.ts'), 20_000)
 
-    const ctx = new AudioContext()
-    await ctx.resume()
-    const rig = await GraphRig.create(ctx)
+    ctx = new AudioContext()
+    await step('AudioContext.resume', ctx.resume(), 10_000)
+    const rig = await step('GraphRig.create (worklet + WASM)', GraphRig.create(ctx), 20_000)
     const synth = await rig.addBlock('synth', 0, 0)
     rig.connect({ blockId: 'IN', port: 0 }, { blockId: synth, port: 0 })
     rig.connect({ blockId: synth, port: 0 }, { blockId: 'OUT', port: 0 })
@@ -65,7 +80,7 @@ test('a Web MIDI note plays the synth block and its note-off releases it', async
       return Math.sqrt(sum / buf.length)
     }
 
-    await midi.requestMidiAccess()
+    await step('requestMidiAccess', midi.requestMidiAccess(), 5_000)
     const input = window.__fakeMidiInput
     if (!input?.onmidimessage) throw new Error('midiAccess did not bind the fake input')
 
