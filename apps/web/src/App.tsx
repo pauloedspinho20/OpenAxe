@@ -457,7 +457,7 @@ function App() {
               </span>
               <HardwareButton
                 label="Settings"
-                icon={<SettingsIcon size={18} />}
+                icon={<SettingsIcon size={17} />}
                 iconOnly
                 onClick={() => openSettings()}
                 title="Open app settings"

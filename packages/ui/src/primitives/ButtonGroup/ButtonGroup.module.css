@@ -3,7 +3,7 @@
   align-items: center;
   gap: 3px;
   padding: 2px;
-  border-radius: var(--r-md);
+  border-radius: 100px;
   border: 1px solid var(--seam);
   background: var(--panel-recessed);
   color: var(--ink-2);
