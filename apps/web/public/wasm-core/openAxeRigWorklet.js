@@ -521,6 +521,37 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
           if (reply) reply.ok = true
           break
         }
+        case 'mixerAlignStart': {
+          // Line a mixer's inputs up by ear (#644). Live graph only: a staged rig
+          // isn't playing yet.
+          const coreBlock = this.blockByJs.get(message.block)
+          const ok =
+            coreBlock !== undefined &&
+            typeof module._openaxe_mixer_align_start === 'function' &&
+            module._openaxe_mixer_align_start(this.graph, coreBlock) === 1
+          if (reply) reply.ok = ok
+          break
+        }
+        case 'mixerAlignPoll': {
+          if (!reply || typeof module._openaxe_mixer_align_poll !== 'function') break
+          // Four floats for each of the four inputs - see api.h.
+          const count = 16
+          const scratch = module._malloc(count * 4)
+          try {
+            const state = module._openaxe_mixer_align_poll(this.graph, scratch, count)
+            reply.mixerAlign = {
+              state,
+              inputs:
+                state === 3
+                  ? [...module.HEAPF32.subarray(scratch >> 2, (scratch >> 2) + count)]
+                  : [],
+            }
+          } finally {
+            module._free(scratch)
+          }
+          reply.ok = true
+          break
+        }
         case 'synthTracking': {
           // What a synth block's pitch tracker hears (#595), for the panel's
           // readout. Live graph only: a staged rig isn't playing yet.

@@ -23,3 +23,7 @@
     {"In 3 Solo", "in2_solo", 0.0f, 1.0f, ""},
     {"In 4 Solo", "in3_solo", 0.0f, 1.0f, ""},
     {"Output Level", "out_level", 0.0f, 1.5f, "x"},
+    {"Input 1 Delay", "in0_delay", 0.0f, 10.0f, "ms"},
+    {"Input 2 Delay", "in1_delay", 0.0f, 10.0f, "ms"},
+    {"Input 3 Delay", "in2_delay", 0.0f, 10.0f, "ms"},
+    {"Input 4 Delay", "in3_delay", 0.0f, 10.0f, "ms"},

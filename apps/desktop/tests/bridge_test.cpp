@@ -115,16 +115,22 @@ void TestAddBlockAndInfo() {
 
   auto mixer = Parse(bridge.HandleBlockInfo(Arr(R"([{"blockId":"m1"}])")));
   // 4 inputs x (level, pan), interleaved in{p}_level/in{p}_pan, then the 4
-  // in{p}_invert, in{p}_mute and in{p}_solo, then out_level - unity levels (1.0),
+  // in{p}_invert, in{p}_mute and in{p}_solo, then out_level and the 4 in{p}_delay - unity levels (1.0),
   // everything else 0.0 by default.
-  CHECK(mixer["paramCount"] == 21);
+  CHECK(mixer["paramCount"] == 25);
   CHECK(mixer["params"].is_array());
-  CHECK(mixer["params"].size() == 21);
+  CHECK(mixer["params"].size() == 25);
   for (size_t i = 0; i < mixer["params"].size(); ++i) {
     const double value = mixer["params"][i]["value"].get<double>();
     const bool is_level = i == 20 || (i < 8 && (i % 2) == 0);
     CHECK(std::abs(value - (is_level ? 1.0 : 0.0)) < 1e-6);
   }
+
+  // Align needs two cables, and this mixer has fewer (#644).
+  CHECK(Parse(bridge.HandleMixerAlignStart(Arr(R"([{"blockId":"m1"}])")))["ok"] == false);
+  CHECK(Parse(bridge.HandleMixerAlignStart(Arr(R"([{"blockId":"nope"}])")))["ok"] == false);
+  const auto align = Parse(bridge.HandleMixerAlignPoll("[]"));
+  CHECK(align["ok"] == true && align["state"] == 0 && align["inputs"].empty());
 
   // Only a mixer reports a peak per input.
   for (const auto& meter : Parse(bridge.HandleMeters("[]"))) {

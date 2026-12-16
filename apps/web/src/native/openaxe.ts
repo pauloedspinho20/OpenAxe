@@ -249,6 +249,9 @@ export interface OpenAxeBridge {
   setRelayMuted(args: { blockId: string; muted: boolean; stage?: boolean }): Promise<OpenAxeOk>
   /** A hardware Return's latency for delay compensation, ms (0 = off) - issue #566. */
   setRelayCompensation(args: { blockId: string; ms: number; stage?: boolean }): Promise<OpenAxeOk>
+  /** Line up a mixer's inputs (#644). Polling returns core's OPENAXE_MIXER_ALIGN_* state and values. */
+  mixerAlignStart(args: { blockId: string }): Promise<OpenAxeOk>
+  mixerAlignPoll(): Promise<{ ok: boolean; state: number; inputs: number[] }>
   /** Hardware latency ping (issue #566): probe out of `out`, record `in` (relay hardware codes). */
   relayPingStart(args: { out: number; in: number }): Promise<OpenAxeOk>
   /** `state` is the core's OPENAXE_RELAY_PING_* value. */
@@ -566,6 +569,12 @@ class NativeBridge implements OpenAxeBridge {
   }
   setRelayCompensation(args: { blockId: string; ms: number; stage?: boolean }) {
     return this.call<OpenAxeOk>('setRelayCompensation', args)
+  }
+  mixerAlignStart(args: { blockId: string }) {
+    return this.call<OpenAxeOk>('mixerAlignStart', args)
+  }
+  mixerAlignPoll() {
+    return this.call<{ ok: boolean; state: number; inputs: number[] }>('mixerAlignPoll')
   }
   relayPingStart(args: { out: number; in: number }) {
     return this.call<OpenAxeOk>('relayPingStart', args)

@@ -23,6 +23,8 @@
 #include "openaxe/dsp/chorus.h"
 #endif
 #include "openaxe/dsp/convolver.h"
+#include "dsp/internal/input_aligner.h"
+#include "dsp/internal/reverb_dsp.h"
 #include "dsp/internal/smoothed_cut.h"
 #if OPENAXE_BLOCK_COMPRESSOR_COMPILED
 #include "openaxe/dsp/compressor.h"
@@ -135,7 +137,12 @@ constexpr int kMixerInvertBase = graph::kMixerInputCount * kMixerParamsPerInput;
 constexpr int kMixerMuteBase = kMixerInvertBase + graph::kMixerInputCount;
 constexpr int kMixerSoloBase = kMixerMuteBase + graph::kMixerInputCount;
 constexpr int kMixerOutLevelParam = kMixerSoloBase + graph::kMixerInputCount;
-constexpr int kMixerParamCount = kMixerOutLevelParam + 1;
+// Then a delay per input, in ms, to line its path up with the others.
+constexpr int kMixerDelayBase = kMixerOutLevelParam + 1;
+constexpr int kMixerParamCount = kMixerDelayBase + graph::kMixerInputCount;
+constexpr float kMixerMaxDelayMs = 10.0f;
+static_assert(dsp::internal::InputAligner::kInputs == graph::kMixerInputCount);
+static_assert(dsp::internal::InputAligner::kMaxLagMs == kMixerMaxDelayMs);
 
 
 // ── Engine-level wet/dry mix (hybrid dry/wet, issue #263) ─────────────────
@@ -776,6 +783,9 @@ struct AudioEngine::BlockState {
   PeakMeter input_meter;
   // Mixers only: each input's peak after its own strip, before the sum.
   std::array<PeakMeter, graph::kMixerInputCount> strip_meter;
+  // Mixers only: each input's delay. A change crossfades, so it neither clicks nor
+  // bends the pitch the way gliding the time would.
+  std::array<dsp::internal::Predelay, graph::kMixerInputCount> strip_delay;
 
   // Analysis tap (real-time analyser in the block details dialog). Two mono
   // rings (L+R)/2 of the block's input (post input trim) and output (post
@@ -821,7 +831,7 @@ int AudioEngine::SubBlocksForSmoothing(int num_frames, double sample_rate, const
   return std::clamp(n, 1, 64);
 }
 
-AudioEngine::AudioEngine() = default;
+AudioEngine::AudioEngine() : aligner_(std::make_unique<dsp::internal::InputAligner>()) {}
 AudioEngine::~AudioEngine() = default;
 
 // This layer speaks int ids (portable across C/WASM/FFI); GraphRig speaks
@@ -883,6 +893,12 @@ void AudioEngine::EnsureBuffers(BlockState& state) {
   state.bypass_l.assign(static_cast<size_t>(max_block_size_), 0.0f);
   state.bypass_r.assign(static_cast<size_t>(max_block_size_), 0.0f);
   state.bypass_send = -1.0f;
+  if (state.kind == graph::BlockKind::kMixer && sample_rate_ > 0.0) {
+    for (auto& delay : state.strip_delay) {
+      delay.Prepare(static_cast<float>(sample_rate_), kMixerMaxDelayMs);
+      delay.Reset();
+    }
+  }
 }
 
 void AudioEngine::ConfigureDryDelay(BlockState& state) {
@@ -1482,9 +1498,9 @@ BlockId AudioEngine::AddBlock(graph::BlockKind kind, int row, int col) {
   }
   if (kind == graph::BlockKind::kMixer) {
     // The mixer stays std::monostate - it is not a DSP effect kind -
-    // but it exposes per-port level/pan/invert/mute/solo params and an output
-    // level the engine's Process() applies during routing. Unity levels, centre
-    // pan and every switch off by default.
+    // but it exposes per-port level/pan/invert/mute/solo/delay params and an
+    // output level the engine's Process() applies during routing. Unity levels, centre
+    // pan, no delay and every switch off by default.
     state->param_count.store(kMixerParamCount, std::memory_order_relaxed);
     for (int i = 0; i < kMixerParamCount; ++i) {
       const bool is_level = i == kMixerOutLevelParam ||
@@ -1697,6 +1713,47 @@ RelayPingResult AudioEngine::PollRelayPing() {
   return ping_result_;
 }
 
+// ── Mixer input alignment (issue #644) ──────────────────────────────────
+
+bool AudioEngine::StartMixerAlign(BlockId id) {
+  const BlockState* state = FindBlock(id);
+  if (!state || state->kind != graph::BlockKind::kMixer || sample_rate_ <= 0.0) return false;
+  uint32_t wired = 0;
+  for (size_t bi = 0; bi < exec_order_.size(); ++bi) {
+    if (exec_order_[bi] != id) continue;
+    for (const RoutingEdge& edge : incoming_[bi]) wired |= 1u << edge.to_port;
+  }
+  if ((wired & (wired - 1)) == 0) return false;  // fewer than two
+  align_block_ = id;
+  aligner_->Start(sample_rate_);
+  return true;
+}
+
+MixerAlignResult AudioEngine::PollMixerAlign() {
+  using From = dsp::internal::InputAligner::State;
+  using To = MixerAlignResult::State;
+  static_assert(static_cast<int>(From::kDone) == static_cast<int>(To::kDone));
+  static_assert(static_cast<int>(From::kNoMatch) == static_cast<int>(To::kNoMatch));
+  MixerAlignResult out;
+  const BlockState* state = FindBlock(align_block_);
+  if (!state || state->kind != graph::BlockKind::kMixer) {  // removed while listening
+    aligner_->Cancel();
+    return out;
+  }
+  const dsp::internal::InputAligner::Result& found = aligner_->Step();
+  out.state = static_cast<To>(found.state);
+  if (out.state != To::kDone) return out;
+  // Polarity is only ever relative, so keep the reference input's own setting.
+  const bool reference_inverted =
+      state->params[static_cast<size_t>(kMixerInvertBase + found.reference)].load(
+          std::memory_order_relaxed) >= 0.5f;
+  for (size_t i = 0; i < out.inputs.size(); ++i) {
+    const auto& in = found.inputs[i];
+    out.inputs[i] = {in.aligned, in.delay_ms, in.inverted != reference_inverted, in.correlation};
+  }
+  return out;
+}
+
 bool AudioEngine::SetRelayHardware(BlockId id, int code) {
   BlockState* state = FindBlock(id);
   if (!state || !graph::IsRelayKind(state->kind)) return false;
@@ -1821,6 +1878,7 @@ void AudioEngine::ClearTopology() {
 void AudioEngine::Reset(double sample_rate, int max_block_size) {
   sample_rate_ = sample_rate;
   max_block_size_ = max_block_size;
+  aligner_->Cancel();
 
   for (auto& [id, state] : block_states_) {
     EnsureBuffers(*state);
@@ -2326,6 +2384,22 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
     }
 
     if (state.kind == graph::BlockKind::kMixer) {
+      if (id == align_block_ && aligner_->Recording()) {
+        aligner_->Record(state.input_l, state.input_r, wired_ports, num_frames);
+      }
+      // Written even at zero delay, so there is real audio to fade to when it is turned up.
+      const float fade_step = inv_sr / dsp::internal::kDelayFadeS;
+      for (int p = 0; p < ports; ++p) {
+        const float ms = std::clamp(state.params[static_cast<size_t>(kMixerDelayBase + p)].load(
+                                        std::memory_order_relaxed),
+                                    0.0f, kMixerMaxDelayMs);
+        const float samples = ms * 0.001f * static_cast<float>(sample_rate_);
+        float* const l = state.input_l[static_cast<size_t>(p)].data();
+        float* const r = state.input_r[static_cast<size_t>(p)].data();
+        for (int i = 0; i < num_frames; ++i) {
+          state.strip_delay[static_cast<size_t>(p)].Process(l[i], r[i], samples, fade_step);
+        }
+      }
       // Per-input level, pan and polarity, applied to each independent input jack
       // before they're summed into port 0. All three are ramped per-sample (issue
       // #122) so automating a mixer control is zipper-free; the polarity gain eases

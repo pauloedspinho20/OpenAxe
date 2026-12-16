@@ -34,6 +34,10 @@
 // kinds). kCab/kMixer pass audio through unchanged rather than
 // erroring - none of them are a DSP effect kind, so a full rig is
 // buildable/testable today with no gap to fill in.
+namespace openaxe::dsp::internal {
+class InputAligner;
+}
+
 namespace openaxe::engine {
 
 // Int ids only at this layer - portable across C/WASM/FFI, no string
@@ -163,6 +167,19 @@ struct RelayPingResult {
   // Peak normalised cross-correlation in [0, 1]; below kMinCorrelation the
   // ping fails (nothing came back, or only noise).
   float correlation = 0.0f;
+};
+
+// Outcome of lining up a mixer's inputs (issue #644), one entry per input.
+struct MixerAlignResult {
+  enum class State { kIdle = 0, kListening = 1, kMeasuring = 2, kDone = 3, kSilent = 4, kNoMatch = 5 };
+  struct Input {
+    bool aligned = false;  // false: leave this input's controls as they are
+    float delay_ms = 0.0f;
+    bool invert = false;
+    float correlation = 0.0f;  // magnitude, with the first sounding input
+  };
+  State state = State::kIdle;
+  std::array<Input, graph::kMixerInputCount> inputs;
 };
 
 // Relay hardware codes (issue #566), shared with the ABI
@@ -431,6 +448,16 @@ class AudioEngine {
   bool StartRelayPing(int out_code, int in_code);
   // Not real-time safe (runs the analysis once the recording is complete).
   RelayPingResult PollRelayPing();
+
+  // ── Mixer input alignment (issue #644) ────────────────────────────────
+  // Listens to a mixer's inputs, ahead of their strips, until two of them sound, records
+  // a second of it, and works out the delay and polarity that make them add up best.
+  // Changes nothing itself: the caller sets the suggested params. Tier 2 (allocates).
+  // False unless the mixer has two connected inputs and Reset() has run.
+  bool StartMixerAlign(BlockId id);
+  // Each call after the recording does about a millisecond of the analysis. Control
+  // thread only.
+  MixerAlignResult PollMixerAlign();
   // 0 for an unknown id, an unlinked Return, or a non-relay kind.
   int GetRelayLink(BlockId id) const;
 
@@ -876,6 +903,9 @@ class AudioEngine {
   // Process()'s share of a running ping: play the probe, record the input.
   void RunRelayPing(const HardwareIo& hardware, int hw_in_channels, int hw_out_channels,
                     int num_frames);
+  std::unique_ptr<dsp::internal::InputAligner> aligner_;
+  BlockId align_block_ = 0;
+
   std::vector<float> ping_probe_;
   std::vector<float> ping_recorded_;
   int ping_out_l_ = 0;
