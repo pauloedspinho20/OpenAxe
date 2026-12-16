@@ -36,11 +36,20 @@ constexpr int kStereoModeParam = 6;
 constexpr int kWidthParam = 7;
 constexpr int kParamCount = 8;
 
+// Generated from packages/core/param_schema.json (issue #51) - run
+// scripts/gen-param-schema.mjs after editing the schema. Clamps below read their
+// bounds from here so they can never drift from the schema.
 const Delay::ParamInfo kParamInfo[kParamCount] = {
 #include "generated/delay_params.inc"
 };
 
+// 1.1s of buffer, covering the 1000ms maximum delay plus the tape model's
+// wow/flutter excursion.
 constexpr float kMaxDelayMs = 1100.0f;
+
+inline float ClampParam(int index, float value) {
+  return std::clamp(value, kParamInfo[index].min_value, kParamInfo[index].max_value);
+}
 constexpr float kToneQ = 0.70710678f;  // non-resonant Butterworth
 constexpr float kTwoPi = 6.28318530718f;
 constexpr float kTimeSmoothTauS = 0.025f;
@@ -136,7 +145,9 @@ inline float Regenerate(Channel& ch, float tap, Delay::Model model, float feedba
   }
 
   // Butterworth lowpass tone filter in the feedback loop (no resonant peak).
-  float sig = ch.tone_lp.Process(tap);
+  float sig = FlushDenormal(ch.tone_lp.Process(tap));
+  ch.tone_lp.z1 = FlushDenormal(ch.tone_lp.z1);
+  ch.tone_lp.z2 = FlushDenormal(ch.tone_lp.z2);
 
   // Feedback HPF thins low-end mud on successive BBD/tape repeats.
   ch.fb_hp = FlushDenormal(ch.fb_hp + hp_coeff * (sig - ch.fb_hp));
@@ -190,11 +201,17 @@ Delay::Delay() : impl_(std::make_unique<Impl>()) { impl_->ApplySampleRate(); }
 
 Delay::~Delay() = default;
 
+// Adopt a new sample rate and re-allocate the delay lines. Delay times are
+// held in milliseconds, so the params themselves carry over. Buffers are
+// allocated here and in the constructor, never in Process(). Not real-time safe.
 void Delay::Reset(double sample_rate) {
   impl_->sample_rate = static_cast<float>(sample_rate > 0.0 ? sample_rate : 48000.0);
   impl_->ApplySampleRate();
 }
 
+// Switch model (Digital / Analog / Tape). Clears the filters so the previous
+// model's state can't ring into the new one; the delay buffer contents are
+// deliberately kept, so switching mid-repeat doesn't cut the tail.
 void Delay::SetModel(Model model) {
   if (model != impl_->model) {
     impl_->model = model;
@@ -204,21 +221,25 @@ void Delay::SetModel(Model model) {
 
 Delay::Model Delay::GetModel() const { return impl_->model; }
 
+// Feedback delay with three models differing only in the feedback loop:
+// Digital (clean, safety limiter only), Analog (BBD: Butterworth tone lowpass,
+// HPF, soft clip, DC blocker) and Tape (Analog plus wow/flutter and head bump).
+// Output is wet-only; the dry/wet mix belongs to the caller.
 void Delay::Process(const float* const* input, float* const* output, int num_frames) {
   if (num_frames <= 0) return;
   Impl& st = *impl_;
   const float sr = st.sample_rate;
-  const float fb = std::clamp(st.feedback, 0.0f, 0.9f);
-  const float target_time = std::clamp(st.time_ms, 10.0f, 1000.0f);
+  const float fb = ClampParam(kFeedbackParam, st.feedback);
+  const float target_time = ClampParam(kTimeParam, st.time_ms);
   const Model model = st.model;
-  const float wow_depth = std::clamp(st.wow_depth, 0.0f, 5.0f);
-  const float wow_rate = std::clamp(st.wow_rate, 0.1f, 3.0f);
+  const float wow_depth = ClampParam(kWowDepthParam, st.wow_depth);
+  const float wow_rate = ClampParam(kWowRateParam, st.wow_rate);
   const bool tape = (model == Model::kTape);
   const bool ping_pong = (st.stereo_mode == StereoMode::kPingPong);
-  const float width = std::clamp(st.width, 0.0f, 1.0f);
+  const float width = ClampParam(kWidthParam, st.width);
 
   // Cache Butterworth tone lowpass coefficients.
-  const float tone = std::clamp(st.tone, 200.0f, 12000.0f);
+  const float tone = ClampParam(kToneParam, st.tone);
   if (tone != st.cached_tone || sr != st.cached_sr) {
     st.channels[0].tone_lp.SetLowpass(tone, kToneQ, sr);
     st.channels[1].tone_lp.SetLowpass(tone, kToneQ, sr);
@@ -246,7 +267,9 @@ void Delay::Process(const float* const* input, float* const* output, int num_fra
     const float in_l = input[0][i];
     const float in_r = input[1][i];
 
-    if (!st.time_initialized) {
+    // Digital is documented as transparent: it jumps to a new time (as it did
+    // before #623); only the analog/tape models glide, like a BBD / tape head.
+    if (!st.time_initialized || model == Model::kDigital) {
       st.smooth_time_ms = target_time;
       st.time_initialized = true;
     } else {
@@ -262,10 +285,16 @@ void Delay::Process(const float* const* input, float* const* output, int num_fra
       right_ms = std::clamp(right_ms, 1.0f, kMaxDelayMs - 2.0f);
     }
 
-    const float left_tap = left.line.Read(left_ms, sr);
-    const float right_tap = right.line.Read(right_ms, sr);
+    float left_tap = left.line.Read(left_ms, sr);
+    float right_tap = right.line.Read(right_ms, sr);
 
     if (ping_pong) {
+      // A true cross-feed: the input enters the left line, the left line's
+      // output feeds the right, and the right's feeds back into the left, so
+      // repeats alternate L, R, L, R. The input is summed to mono first so a
+      // stereo source doesn't lose its right channel; the engine mixes the dry
+      // signal back around this wet-only output. Width collapses the two taps
+      // toward their mean (1 = hard L/R, 0 = mono echo).
       const float in_mono = (in_l + in_r) * 0.5f;
       const float from_right =
           Regenerate(right, right_tap, model, fb, hp_coeff, bump_coeff, dc_r);
@@ -274,6 +303,10 @@ void Delay::Process(const float* const* input, float* const* output, int num_fra
       left.line.Write(FlushDenormal(in_mono + from_right));
       right.line.Write(FlushDenormal(from_left));
 
+      if (model == Model::kDigital) {
+        left_tap = DigitalSafetyClip(left_tap);
+        right_tap = DigitalSafetyClip(right_tap);
+      }
       const float centre = (left_tap + right_tap) * 0.5f;
       output[0][i] = centre + (left_tap - centre) * width;
       output[1][i] = centre + (right_tap - centre) * width;
@@ -282,8 +315,8 @@ void Delay::Process(const float* const* input, float* const* output, int num_fra
           FlushDenormal(in_l + Regenerate(left, left_tap, model, fb, hp_coeff, bump_coeff, dc_r)));
       right.line.Write(FlushDenormal(
           in_r + Regenerate(right, right_tap, model, fb, hp_coeff, bump_coeff, dc_r)));
-      output[0][i] = left_tap;
-      output[1][i] = right_tap;
+      output[0][i] = model == Model::kDigital ? DigitalSafetyClip(left_tap) : left_tap;
+      output[1][i] = model == Model::kDigital ? DigitalSafetyClip(right_tap) : right_tap;
     }
   }
 }
@@ -310,19 +343,19 @@ float Delay::GetParam(int index) const {
 
 void Delay::SetParam(int index, float value) {
   switch (index) {
-    case kTimeParam: impl_->time_ms = std::clamp(value, 10.0f, 1000.0f); break;
-    case kFeedbackParam: impl_->feedback = std::clamp(value, 0.0f, 0.9f); break;
-    case kToneParam: impl_->tone = std::clamp(value, 200.0f, 12000.0f); break;
+    case kTimeParam: impl_->time_ms = ClampParam(kTimeParam, value); break;
+    case kFeedbackParam: impl_->feedback = ClampParam(kFeedbackParam, value); break;
+    case kToneParam: impl_->tone = ClampParam(kToneParam, value); break;
     case kModelParam:
       impl_->model = static_cast<Model>(std::clamp(static_cast<int>(std::round(value)), 0, 2));
       break;
-    case kWowDepthParam: impl_->wow_depth = std::clamp(value, 0.0f, 5.0f); break;
-    case kWowRateParam: impl_->wow_rate = std::clamp(value, 0.1f, 3.0f); break;
+    case kWowDepthParam: impl_->wow_depth = ClampParam(kWowDepthParam, value); break;
+    case kWowRateParam: impl_->wow_rate = ClampParam(kWowRateParam, value); break;
     case kStereoModeParam:
       impl_->stereo_mode =
           static_cast<StereoMode>(std::clamp(static_cast<int>(std::round(value)), 0, 1));
       break;
-    case kWidthParam: impl_->width = std::clamp(value, 0.0f, 1.0f); break;
+    case kWidthParam: impl_->width = ClampParam(kWidthParam, value); break;
     default: return;
   }
 }
