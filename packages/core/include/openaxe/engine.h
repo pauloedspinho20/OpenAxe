@@ -762,6 +762,8 @@ class AudioEngine {
   void JoinTailBypass(BlockState& state, bool bypassed, int num_frames);
   bool BeginFadeBypass(BlockState& state, bool bypassed, int num_frames);
   void FadeBypass(BlockState& state, bool bypassed, int num_frames);
+  static bool MakesStereo(const BlockState& state, const std::vector<RoutingEdge>& incoming);
+  void FoldAmpInput(BlockState& state, bool stereo_in, int num_frames);
   // Post-IR low-cut/high-cut for cab blocks (issue #373), smoothed so moving
   // them does not click. See the definition in engine.cpp.
   static void ApplyCabCuts(BlockState& state, float* out_l, float* out_r, int num_frames);

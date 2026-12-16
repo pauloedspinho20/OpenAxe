@@ -532,6 +532,10 @@ constexpr double kBypassDrainMaxSeconds = 30.0;
 // A NAM model idles at its own noise or offset rather than at zero, so it gets a
 // fixed time: longer than any model's memory, short enough to free the CPU.
 constexpr double kAmpBypassDrainSeconds = 1.0;
+// An amp's switch between hearing the left channel and both (see FoldAmpInput).
+constexpr double kAmpFoldSeconds = 0.030;
+// Delay's stereo_mode slot (0 stereo, 1 ping-pong) - dsp/delay.cpp's kStereoModeParam.
+constexpr int kDelayStereoModeParam = 6;
 
 // Every placeable block's live state: which DSP object (if any) backs it,
 // the atomic param mirror Process() applies from, and its pre-allocated
@@ -698,6 +702,13 @@ struct AudioEngine::BlockState {
   int bypass_wait = 0;
   std::vector<float> bypass_l;
   std::vector<float> bypass_r;
+
+  // Audio thread only. Whether this block's output may carry different content on
+  // each side because something in its path made it so (see MakesStereo).
+  bool stereo_out = false;
+  // Amps only: how far the mono input has moved from the left channel (0) to the
+  // average of both (1). Negative until the first buffer sets it.
+  float amp_sum = -1.0f;
 
   // input_l/input_r[port][frame]; most kinds use only port 0. kMixer uses
   // kMixerInputCount independent ports, summed together into port 0 right
@@ -2025,6 +2036,48 @@ void AudioEngine::FadeBypass(BlockState& state, bool bypassed, int num_frames) {
       state.bypass_silence_s >= hold_s || state.bypass_drain_s >= kBypassDrainMaxSeconds;
 }
 
+// Whether a block can put different sound on each side of a centred mono source,
+// in a way that matters to a mono listener: content that is only on one side, or
+// mostly there. Stereo modulation (chorus, rotary, a stereo tremolo) is left out on
+// purpose - either side alone carries the whole signal. RT-safe.
+bool AudioEngine::MakesStereo(const BlockState& state, const std::vector<RoutingEdge>& incoming) {
+  switch (state.kind) {
+    case graph::BlockKind::kReverb:
+    case graph::BlockKind::kGranularDelay: return true;
+    case graph::BlockKind::kDelay:
+      return state.params[kDelayStereoModeParam].load(std::memory_order_relaxed) >= 0.5f;
+    case graph::BlockKind::kMixer:
+      return std::any_of(incoming.begin(), incoming.end(), [&](const RoutingEdge& edge) {
+        const int port = std::clamp(edge.to_port, 0, graph::kMixerInputCount - 1);
+        return state.params[static_cast<size_t>(port * kMixerParamsPerInput + 1)].load(
+                   std::memory_order_relaxed) != 0.0f;
+      });
+    default: return false;
+  }
+}
+
+// An amp is mono and reads the left channel. When something before it made the
+// signal stereo, give it the average of both sides instead, or whatever sits on the
+// right would vanish (#644). Not always: a guitar on one cable of a stereo input
+// arrives on the left alone, and averaging would halve its drive. RT-safe.
+void AudioEngine::FoldAmpInput(BlockState& state, bool stereo_in, int num_frames) {
+  const float target = stereo_in ? 1.0f : 0.0f;
+  if (state.amp_sum < 0.0f) state.amp_sum = target;
+  if (state.amp_sum == 0.0f && target == 0.0f) return;
+  float* const l = state.input_l[0].data();
+  const float* const r = state.input_r[0].data();
+  if (state.amp_sum == target) {
+    for (int i = 0; i < num_frames; ++i) l[i] = 0.5f * (l[i] + r[i]);
+    return;
+  }
+  const float step = static_cast<float>(1.0 / (kAmpFoldSeconds * sample_rate_));
+  for (int i = 0; i < num_frames; ++i) {
+    state.amp_sum = stereo_in ? std::min(state.amp_sum + step, 1.0f)
+                              : std::max(state.amp_sum - step, 0.0f);
+    l[i] += 0.5f * state.amp_sum * (r[i] - l[i]);
+  }
+}
+
 // Run one block's DSP over the [start, start+num_frames) slice of its buffers
 // into its output buffers. The std::visit inlines to a switch over the
 // variant's alternatives - no virtual dispatch on the audio path. Real-time
@@ -2035,7 +2088,8 @@ void AudioEngine::RunDsp(BlockState& state, int start, int num_frames) {
       [&](auto& d) {
         using T = std::decay_t<decltype(d)>;
         if constexpr (std::is_same_v<T, dsp::NamAmp>) {
-          // Mono model, stereo internal representation: process channel 0, run
+          // Mono model, stereo internal representation: process channel 0 (which
+          // FoldAmpInput has already prepared), run
           // the tone stack over that same mono signal (where a real amp's tone
           // controls sit - after the amp, before the speaker), then duplicate to
           // both output channels. Mono for the same reason the web app's Web
@@ -2168,6 +2222,7 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
     }
 
     const float inv_sr = 1.0f / static_cast<float>(sample_rate_);
+    bool stereo_in = false;
     for (const RoutingEdge& edge : incoming_[bi]) {
       BlockState* source = nullptr;
       const float* src_l = nullptr;
@@ -2180,6 +2235,7 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
         if (!source || static_cast<int>(source->output_l.size()) < num_frames) continue;
         src_l = source->output_l.data();
         src_r = source->output_r.data();
+        stereo_in |= source->stereo_out;
       }
       const int port = std::clamp(edge.to_port, 0, ports - 1);
       if (edge.line >= 0) {
@@ -2218,18 +2274,26 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
           state.input_l[0][static_cast<size_t>(i)] += src_l ? src_l[i] : 0.0f;
           state.input_r[0][static_cast<size_t>(i)] += src_r ? src_r[i] : 0.0f;
         }
+        stereo_in |= left != right;
       }
     }
 
     if (state.kind == graph::BlockKind::kMixer) {
-      // Per-input level, equal-power pan (unity at centre) and polarity, applied
-      // to each independent input jack before they're summed into port 0. All
-      // three are ramped per-sample (issue #122) so automating a mixer control is
-      // zipper-free; the polarity gain eases +1..-1 through zero, so flipping it
-      // mid-note doesn't click (#644).
+      // Per-input level, pan and polarity, applied to each independent input jack
+      // before they're summed into port 0. All three are ramped per-sample (issue
+      // #122) so automating a mixer control is zipper-free; the polarity gain eases
+      // +1..-1 through zero, so flipping it mid-note doesn't click (#644).
+      //
+      // Pan is equal-power with unity at centre. Moving off centre also folds the
+      // far channel into the near one, in StereoPanner's proportions, so a stereo
+      // source moves over instead of losing a side. The near side's two shares add
+      // up to the plain equal-power gain: identical channels sound as they would
+      // without the fold.
       struct Gains {
         float left;
         float right;
+        float right_to_left;
+        float left_to_right;
       };
       const auto gains_of = [](double level, double pan, double invert) -> Gains {
         constexpr float kPanScale = 1.41421356f;  // sqrt(2) - normalises the equal-power law to unity at pan=0
@@ -2237,7 +2301,20 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
         // Smoothstep over the linear ramp: no corner where the flip starts or ends.
         const double polarity = 1.0 - 2.0 * invert * invert * (3.0 - 2.0 * invert);
         const float g = static_cast<float>(level * polarity) * kPanScale;
-        return {g * std::cos(a), g * std::sin(a)};
+        Gains out{g * std::cos(a), g * std::sin(a), 0.0f, 0.0f};
+        if (pan != 0.0) {
+          const float fold = std::fabs(std::cos(2.0f * a));  // 0 at centre, 1 hard over
+          float& near_gain = pan < 0.0 ? out.left : out.right;
+          float& folded = pan < 0.0 ? out.right_to_left : out.left_to_right;
+          folded = near_gain * fold / (1.0f + fold);
+          near_gain -= folded;
+        }
+        return out;
+      };
+      const auto apply = [](const Gains& g, float& l, float& r) {
+        const float in_l = l;
+        l = in_l * g.left + r * g.right_to_left;
+        r = r * g.right + in_l * g.left_to_right;
       };
       for (int p = 0; p < ports; ++p) {
         const size_t level_i = static_cast<size_t>(p * kMixerParamsPerInput);
@@ -2257,19 +2334,14 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
           // the whole block instead of a sin/cos and two exps per sample.
           if (target_level == 1.0f && target_pan == 0.0f && target_invert == 0.0f) continue;
           const Gains g = gains_of(level, pan, invert);
-          for (int i = 0; i < num_frames; ++i) {
-            l[i] *= g.left;
-            r[i] *= g.right;
-          }
+          for (int i = 0; i < num_frames; ++i) apply(g, l[i], r[i]);
           continue;
         }
         for (int i = 0; i < num_frames; ++i) {
           level = dsp::RampStep(level, target_level, state.smoothing[level_i], inv_sr);
           pan = dsp::RampStep(pan, target_pan, state.smoothing[pan_i], inv_sr);
           invert = dsp::RampStep(invert, target_invert, state.smoothing[invert_i], inv_sr);
-          const Gains g = gains_of(level, pan, invert);
-          l[i] *= g.left;
-          r[i] *= g.right;
+          apply(gains_of(level, pan, invert), l[i], r[i]);
         }
       }
       for (int p = 1; p < ports; ++p) {
@@ -2314,6 +2386,12 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
     const bool bypassed = state.bypassed.load(std::memory_order_relaxed);
     const bool ring_out = SplitTailBypass(state, bypassed, num_frames);
     const bool fading = BeginFadeBypass(state, bypassed, num_frames);
+    state.stereo_out = stereo_in || ((!bypassed || ring_out) && MakesStereo(state, incoming_[bi]));
+    if (IsAmpFamily(state.kind)) {
+      // Not once bypass has settled: the input then is the output.
+      if (!bypassed || fading) FoldAmpInput(state, stereo_in, num_frames);
+      if (!bypassed) state.stereo_out = false;  // the model's output is mono
+    }
 
 #if OPENAXE_BLOCK_SYNTH_COMPILED
     // A bypassed synth would otherwise keep its notes held until it came
