@@ -53,7 +53,7 @@ test('flips a mixer input phase, and undo puts it back', async ({ page }) => {
 })
 
 /** The strips' meters come from the core, so this covers mute end to end. */
-test('mutes a mixer input from its channel strip', async ({ page }) => {
+test('mutes a mixer input from its channel strip', async ({ page, browserName }) => {
   // A steady tone for a guitar: the meters sample too rarely to always catch the
   // short beeps of Chromium's fake microphone, and Firefox has no microphone here.
   await page.evaluate(() => {
@@ -74,6 +74,19 @@ test('mutes a mixer input from its channel strip', async ({ page }) => {
     timeout: POWER_ON_TIMEOUT,
   })
   await expect(page.locator('[aria-label^="Comp block"]')).toBeVisible()
+
+  // The meter needs audio running, and Firefox never starts it on a CI runner with no
+  // output device (see synth-midi.spec.ts).
+  const audioRuns = await page.evaluate(async () => {
+    const context = new AudioContext()
+    const runs = await Promise.race([
+      context.resume().then(() => true),
+      new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 5000)),
+    ])
+    void context.close()
+    return runs
+  })
+  test.skip(browserName === 'firefox' && !audioRuns, 'Firefox has no audio output device here')
 
   // The factory scene's own Mixer, fed by its EQ.
   await page.locator('[aria-label^="Mixer block"]').first().click()
