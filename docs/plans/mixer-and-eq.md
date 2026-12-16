@@ -153,7 +153,8 @@ level into the amp, by up to 6 dB; the Ch 1 input mode avoids it.
 - Per-input delay (0-10 ms) and an "Align" button were built in PR 7 and then removed
   before any release: the controls were not wanted in the mixer. The code is in 7f563adc2.
 - The main panel shows Volume and Pan per channel, each channel in its own titled
-  `ParamGroup`. Phase, mute and solo are in Mixer Details, whose button shows which are on.
+  `ParamGroup`, then the output volume. Phase, mute and solo are in Mixer Details, whose
+  button shows which are on.
 
 **EQ (PRs 5 and 6)**
 

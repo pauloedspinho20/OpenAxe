@@ -3,7 +3,8 @@
   flex-direction: column;
   align-items: center;
   gap: var(--sp-2);
-  min-width: 0;
+  /* Room for a short title over a single knob. */
+  min-width: 76px;
   padding: var(--sp-2) var(--sp-3);
   background: var(--panel-recessed);
   border-radius: var(--r-md);
