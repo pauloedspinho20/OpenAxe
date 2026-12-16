@@ -689,6 +689,16 @@ int32_t openaxe_block_kind_compiled(OpenAxeBlockKind kind);
 int32_t openaxe_compute_fingerprint(const char* json, float* out_gain_db,
                                        float* out_brightness);
 
+// ── EQ response curve (issue #644) ─────────────────────────────────────
+// Pure function - no graph, no state. Allocates, so not for the audio thread.
+
+// Magnitude in dB of an EQ block with these settings at each frequency, from the same
+// filters the audio runs: both modes, the cuts and Mix. `params` are the block's values
+// in param-index order; a missing Mix counts as fully wet. Returns `count`, or 0 for bad
+// arguments, too few params, or a build without the EQ.
+int32_t openaxe_eq_response(const float* params, int32_t num_params, double sample_rate,
+                            const float* frequencies, float* out_db, int32_t count);
+
 // ── Tuner — pitch detection + note mapping (issue #123) ────────────────
 // Pure functions over a buffer — no graph, no state. Safe from any thread.
 // These are the one detector every front end shares: web, desktop, plugin,

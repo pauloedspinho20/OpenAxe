@@ -2,9 +2,7 @@ import { useMemo, useState, type MouseEvent } from 'react'
 import { Dialog, HardwareButton, HardwareKnob, Select, type ContextMenuAnchor } from '@openaxe/ui'
 import type { GraphRig } from '../../../engine/GraphRig'
 import type { BlockKind } from '../../../engine/blocks/Block'
-import { graphicResponseDb } from '../../../effects/eqResponse'
 import {
-  EQ_GRAPHIC_BANDS,
   getParamSchema,
   getReverbRawSchemas,
   type ParamFieldSchema,
@@ -16,6 +14,7 @@ import { useGraphStore } from '../../../state/graphStore'
 import { BlockSpectrum, blockSpectrumSource } from '../BlockSpectrum/BlockSpectrum'
 import { MixerPanel } from '../MixerPanel/MixerPanel'
 import { BlockPresetBar } from '../BlockPresetBar/BlockPresetBar'
+import { EqCurve } from '../EqCurve/EqCurve'
 import { EqGraphicPanel } from '../EqGraphicPanel/EqGraphicPanel'
 import { SynthDetailsPanel } from '../SynthPanel/SynthDetailsPanel'
 import { knobMapping } from '../../../effects/knobTaper'
@@ -170,20 +169,9 @@ function EffectDetailsDialogBody({
     [open, kind, rig, blockId],
   )
   const isEqGraphic = kind === 'eq' && values.mode === 'graphic'
-  // The graphic EQ's own response, drawn over the live spectrum so you can see it
-  // shaping the signal. Parametric mode has no in-app curve model, so no overlay.
-  const eqOverlay = isEqGraphic
-    ? (hz: number) =>
-        graphicResponseDb(
-          EQ_GRAPHIC_BANDS.map((b) =>
-            typeof values[b.key] === 'number' ? (values[b.key] as number) : 0,
-          ),
-          hz,
-        )
-    : undefined
-  const schema = getParamSchema(kind, values).filter(
-    (f) => (!f.visible || f.visible(values)) && !(isEqGraphic && 'fader' in f && f.fader),
-  )
+  const visibleSchema = getParamSchema(kind, values).filter((f) => !f.visible || f.visible(values))
+  const graphicFields = isEqGraphic ? visibleSchema.filter((f) => 'fader' in f && f.fader) : []
+  const schema = visibleSchema.filter((f) => !graphicFields.includes(f))
 
   // Raw per-algorithm symbols, minus everything the abstraction already owns.
   const rawSchemas = isReverb
@@ -315,17 +303,35 @@ function EffectDetailsDialogBody({
           <>
             <div className={styles.visuals}>
               {/* The analyser is an EQ (and master output) feature only. */}
-              {open && kind === 'eq' && rig && blockId && (
+              {open && kind === 'eq' && blockId && (
                 <div className={styles.section}>
-                  <span className={styles.sectionTitle}>Real-time spectrum</span>
-                  <BlockSpectrum source={spectrumSource} overlay={eqOverlay} />
+                  <span className={styles.sectionTitle}>Curve and spectrum</span>
+                  <BlockSpectrum
+                    source={spectrumSource}
+                    overlay={
+                      <EqCurve
+                        values={values}
+                        setParam={setParam}
+                        sampleRate={rig?.analysisSampleRate() ?? 48000}
+                      />
+                    }
+                  />
+                  <p className={styles.sectionNote}>
+                    Drag a handle to move it, double-click to reset it.
+                    {!isEqGraphic && ' With a mouse, scroll over a band to change its Q.'}
+                  </p>
                 </div>
               )}
 
               {isEqGraphic && (
                 <div className={styles.section}>
                   <span className={styles.sectionTitle}>Graphic EQ</span>
-                  <EqGraphicPanel values={values} setParam={setParam} />
+                  <EqGraphicPanel
+                    fields={graphicFields}
+                    values={values}
+                    setParam={setParam}
+                    onOpenMidiMenu={openMidiMenu}
+                  />
                 </div>
               )}
             </div>

@@ -357,6 +357,7 @@ export function useNativeAudioEngine() {
           typeof opened.sampleRate === 'number' && opened.sampleRate > 0
             ? opened.sampleRate
             : SAMPLE_RATE
+        rigRef.current?.setAnalysisSampleRate(actualRate)
         const context = new NativeAudioContext(actualRate)
         const analyser = new NativeAnalyser({
           fftSize: 256,

@@ -1,6 +1,6 @@
 # Plan: Mixer and EQ - phase flip, fixes and improvements
 
-Status: agreed, tracked in #644. PR 1 (phase flip, M3), PR 2 (EQ fixes E1-E4, E6, E8, and the cab's cuts), PR 3 (mixer pan and amp input, M1, M2) and PR 4 (channel strips and output level, M4, M5) are implemented; the rest is not. Written 2026-12-15 against `HEAD`
+Status: agreed, tracked in #644. PR 1 (phase flip, M3), PR 2 (EQ fixes E1-E4, E6, E8, and the cab's cuts), PR 3 (mixer pan and amp input, M1, M2) PR 4 (channel strips and output level, M4, M5) and PR 5 (EQ curve, E5, E7) are implemented; the rest is not. Written 2026-12-15 against `HEAD`
 (`31ac0ad3`) of `feat/618-reverb-fdn-dattorro`.
 
 Supersedes the EQ and mixer rows of [graphic-eq-and-rta.md](./graphic-eq-and-rta.md)
@@ -159,6 +159,11 @@ level into the amp, by up to 6 dB; the Ch 1 input mode avoids it.
 - Curve computed in core (`openaxe_eq_response`), covering both modes, cuts and the real
   sample rate. This replaces the duplicate TypeScript maths (E5).
 - Drag bands on the curve: horizontal for frequency, vertical for gain, scroll for Q.
+  Both done in PR 5. The function takes the block's values and no graph, so every front
+  end calls it through the WASM module the tuner already loads, and the native shells need
+  no new bridge method. It includes Mix, which partly cancels with the dry signal. A core
+  test compares it with the measured impulse response at 44.1, 48 and 96 kHz. Scroll for Q
+  needs a mouse; on touch the Q knobs below do it.
 - Output level, with an optional auto-gain so on/off comparisons are fair.
 - Band types (bell, shelf, notch) and 12/24 dB per octave cuts.
 - Graphic band interaction: all ten sliders at +6 dB currently give up to +8.8 dB.

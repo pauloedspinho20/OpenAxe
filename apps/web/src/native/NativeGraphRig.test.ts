@@ -31,6 +31,13 @@ function makeBridge() {
 }
 
 describe('NativeGraphRig', () => {
+  it('reports the rate the device opened at, for the EQ curve', () => {
+    const rig = new NativeGraphRig(makeBridge().bridge)
+    expect(rig.analysisSampleRate()).toBe(48000)
+    rig.setAnalysisSampleRate(44100)
+    expect(rig.analysisSampleRate()).toBe(44100)
+  })
+
   it('addBlock creates a block and mirrors it to the bridge with the given id', async () => {
     const { calls, bridge } = makeBridge()
     const rig = new NativeGraphRig(bridge)

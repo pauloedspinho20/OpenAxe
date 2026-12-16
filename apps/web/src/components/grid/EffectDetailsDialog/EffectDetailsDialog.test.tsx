@@ -101,6 +101,27 @@ describe('EffectDetailsDialog', () => {
     expect(screen.getByRole('button', { name: 'Bypass Gate' })).toBeInTheDocument()
   })
 
+  it('shows the EQ curve with no engine running, and MIDI-learn on the graphic faders', () => {
+    const instance: BlockInstance = {
+      id: 'eq-1',
+      kind: 'eq',
+      row: 0,
+      col: 0,
+      params: { mode: 'graphic' },
+    }
+    useGraphStore.getState().loadGraph([instance], [], 1, false)
+    render(<EffectDetailsDialog open onClose={vi.fn()} kind="eq" blockId="eq-1" rig={null} />)
+
+    const handle = screen.getByRole('slider', { name: '1 kHz band' })
+    fireEvent.keyDown(handle, { key: 'ArrowUp' })
+    expect(useGraphStore.getState().blocks[0]!.params.graphic5_gain).toBe(0.5)
+
+    const fader = screen.getByRole('slider', { name: '1k' })
+    expect(fader).toHaveValue('0.5')
+    fireEvent.contextMenu(fader)
+    expect(screen.getByText(/MIDI/i)).toBeInTheDocument()
+  })
+
   it('renders IN and OUT meters (without GR) and bypass button for delay', () => {
     const instance: BlockInstance = {
       id: 'delay-1',

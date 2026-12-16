@@ -49,6 +49,12 @@ class Equalizer {
   float GetParam(int index) const;
   void SetParam(int index, float value);
 
+  // Magnitude in dB at each of `count` frequencies for a settled EQ with these
+  // ParamCount() values, blended with the dry signal by `mix` the way the engine does.
+  // Stateless. Allocates: not for the audio thread.
+  static void ResponseDb(const float* params, float mix, double sample_rate,
+                         const float* frequencies, float* out_db, int count);
+
  private:
   struct Impl;
   std::unique_ptr<Impl> impl_;

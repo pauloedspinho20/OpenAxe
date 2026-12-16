@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "openaxe/dsp/capture_align.h"
+#include "openaxe/dsp/equalizer.h"
 #include "openaxe/dsp/fingerprint.h"
 #include "openaxe/dsp/note_utils.h"
 #include "openaxe/dsp/pitch_detect.h"
@@ -857,6 +858,23 @@ OpenAxeLoadStateResult openaxe_load_state(OpenAxeGraph* graph, const char* json)
     case openaxe::state::LoadError::kBadDocument: return OPENAXE_LOAD_STATE_BAD_DOCUMENT;
   }
   return OPENAXE_LOAD_STATE_BAD_DOCUMENT;  // unreachable for a valid enum value
+}
+
+// ── EQ response curve (issue #644) ────────────────────────────────────
+
+int32_t openaxe_eq_response(const float* params, int32_t num_params, double sample_rate,
+                            const float* frequencies, float* out_db, int32_t count) {
+#if OPENAXE_BLOCK_EQ_COMPILED
+  const int32_t eq_params = openaxe::dsp::Equalizer::ParamCount();
+  if (!params || !frequencies || !out_db || count <= 0) return 0;
+  if (num_params < eq_params || !(sample_rate > 0.0)) return 0;
+  const float mix = num_params > eq_params ? params[eq_params] : 1.0f;
+  openaxe::dsp::Equalizer::ResponseDb(params, mix, sample_rate, frequencies, out_db, count);
+  return count;
+#else
+  (void)params, (void)num_params, (void)sample_rate, (void)frequencies, (void)out_db, (void)count;
+  return 0;
+#endif
 }
 
 // ── Tuner — pitch detection + note mapping (issue #123) ───────────────
