@@ -313,12 +313,12 @@ export function NamModelDetails({
                     disabled={bulkDownloading}
                     onClick={() => void handleDownloadMissing()}
                   >
-                    {bulkDownloading ? 'Downloading…' : `Download all (${missingCount})`}
+                    {bulkDownloading ? 'Downloading' : `Download all (${missingCount})`}
                   </OutlineButton>
                 )}
               </div>
               {bulkSummary && <p className={`label ${styles.bulkSummary}`}>{bulkSummary}</p>}
-              {modelsLoading && <p className={styles.note}>Loading variants</p>}
+
               {modelsError && <p className={styles.error}>{modelsError}</p>}
               {visibleModels && visibleModels.length > 0 && (
                 <ul className={styles.variantList}>
@@ -336,14 +336,15 @@ export function NamModelDetails({
                           {!cached ? (
                             <HardwareButton
                               size="small"
-                              label={downloadingId === String(m.id) ? 'Downloading…' : 'Download'}
+                              label={downloadingId === String(m.id) ? 'Downloading' : 'Download'}
                               disabled={downloadingId === String(m.id) || !m.model_url}
                               onClick={() => void handleDownloadOne(m)}
                             ></HardwareButton>
                           ) : (
                             <HardwareButton
                               size="small"
-                              label="Load"
+                              variant={entry?.model?.id === m.id ? 'accent' : 'default'}
+                              label={entry?.model?.id === m.id ? 'Loaded' : 'Load'}
                               disabled={!blockId || !loadTarget}
                               onClick={() => void handleLoad(m)}
                             ></HardwareButton>
