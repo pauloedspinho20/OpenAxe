@@ -410,6 +410,8 @@ typedef enum {
   OPENAXE_REVERB_WANDER = 5,      // ms
   OPENAXE_REVERB_EARLY_SEND = 6,  // percent
   OPENAXE_REVERB_DRY_LEVEL = 7,   // percent
+  OPENAXE_REVERB_WET_LEVEL = 8,   // percent, 0..150 (the reverb, not the dry)
+  OPENAXE_REVERB_DUCK = 9,        // percent: turn the reverb down while playing
 } OpenAxeReverbControl;
 
 void openaxe_set_reverb_control(OpenAxeGraph* graph, int32_t block_id,
@@ -497,7 +499,8 @@ int32_t openaxe_synth_block_midi_dropped(OpenAxeGraph* graph);
 // any thread including concurrently with openaxe_process.
 
 // No-op if block_id is unknown. While bypassed, the block's DSP is skipped
-// and its port-0 input passes through to its output unchanged.
+// and its port-0 input passes through to its output unchanged. A reverb or
+// delay is first left to ring out under that signal.
 void openaxe_set_bypass(OpenAxeGraph* graph, int32_t block_id, int32_t bypassed);
 int32_t openaxe_is_bypassed(OpenAxeGraph* graph, int32_t block_id);
 
@@ -526,12 +529,19 @@ int32_t openaxe_is_tuner_muted(OpenAxeGraph* graph);
 
 // ── Metering ────────────────────────────────────────────────────────────
 
-// Peak |sample| over the last openaxe_process call, 0 for an unknown block.
+// Meters hold a peak for 75-150 ms, so polling every 50 ms catches all of them.
+// Reading one does not reset it.
+//
+// Recent peak |sample| of the block's output, 0 for an unknown block.
 float openaxe_get_meter(OpenAxeGraph* graph, int32_t block_id);
-// Post-input-trim peak over the last openaxe_process call - what the block's
+// Recent post-input-trim peak - what the block's
 // DSP actually received - 0 for an unknown block. Pairs with
 // openaxe_get_meter for per-block IN/OUT gain-staging meters.
 float openaxe_get_input_meter(OpenAxeGraph* graph, int32_t block_id);
+// Recent peak of one mixer input (0-based), after its
+// level, pan, phase, mute and solo and before the inputs are summed. -1 for a block
+// that is not a mixer, or an input it does not have.
+float openaxe_get_mixer_input_meter(OpenAxeGraph* graph, int32_t block_id, int32_t input);
 // Analysis tap for a block's real-time analyser (details dialog). Off by
 // default, so an unwatched block pays nothing; enable it while a view is open.
 // openaxe_get_block_samples copies the most recent `count` mono samples
@@ -678,6 +688,16 @@ int32_t openaxe_block_kind_compiled(OpenAxeBlockKind kind);
 // real-time safe.
 int32_t openaxe_compute_fingerprint(const char* json, float* out_gain_db,
                                        float* out_brightness);
+
+// ── EQ response curve (issue #644) ─────────────────────────────────────
+// Pure function - no graph, no state. Allocates, so not for the audio thread.
+
+// Magnitude in dB of an EQ block with these settings at each frequency, from the same
+// filters the audio runs: both modes, the cuts and Mix, but not the output level. `params`
+// are all of the block's values in param-index order. Returns `count`, or 0 for bad
+// arguments, too few params, or a build without the EQ.
+int32_t openaxe_eq_response(const float* params, int32_t num_params, double sample_rate,
+                            const float* frequencies, float* out_db, int32_t count);
 
 // ── Tuner — pitch detection + note mapping (issue #123) ────────────────
 // Pure functions over a buffer — no graph, no state. Safe from any thread.

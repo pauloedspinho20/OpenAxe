@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest'
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { EffectParamsPanel } from './EffectParamsPanel'
 import { useGraphStore } from '@/state/graphStore'
 import { useMidiStore } from '@/state/midiStore'
@@ -76,15 +76,41 @@ describe('EffectParamsPanel mixer labels', () => {
     })
     render(<EffectParamsPanel blockId="mix" block={fakeMixerBlock()} />)
 
-    const delayLevel = screen.getByRole('slider', { name: 'Delay Volume' })
-    const delayPan = screen.getByRole('slider', { name: 'Delay Pan' })
+    // The group is named after the source, so its knobs need only say what they do.
+    const delay = within(screen.getByRole('group', { name: 'Delay' }))
+    const delayLevel = delay.getByRole('slider', { name: 'Volume' })
+    const delayPan = delay.getByRole('slider', { name: 'Pan' })
     expect(delayLevel).toHaveAttribute('aria-disabled', 'false')
     expect(delayPan).toHaveAttribute('aria-disabled', 'false')
 
-    // Input 3 (index 2) has no cable - numbered label stays, knobs are disabled.
-    const level3 = screen.getByRole('slider', { name: 'Input 3 Level' })
-    const pan3 = screen.getByRole('slider', { name: 'Input 3 Pan' })
+    // Input 3 (index 2) has no cable - numbered title, knobs are disabled.
+    const input3 = within(screen.getByRole('group', { name: 'Input 3' }))
+    const level3 = input3.getByRole('slider', { name: 'Volume' })
+    const pan3 = input3.getByRole('slider', { name: 'Pan' })
     expect(level3).toHaveAttribute('aria-disabled', 'true')
     expect(pan3).toHaveAttribute('aria-disabled', 'true')
+  })
+
+  it('has an output knob after the channels, usable with nothing connected', () => {
+    useGraphStore.setState({
+      blocks: [{ id: 'mix', kind: 'mixer', row: 0, col: 3, params: {} }],
+      edges: [],
+    })
+    render(<EffectParamsPanel blockId="mix" block={fakeMixerBlock()} />)
+    const output = screen.getAllByRole('group').at(-1)!
+    expect(output).toHaveAccessibleName('Output')
+    const knob = within(output).getByRole('slider', { name: 'Volume' })
+    expect(knob).toHaveAttribute('aria-disabled', 'false')
+    fireEvent.keyDown(knob, { key: 'ArrowDown' })
+    expect(useGraphStore.getState().blocks[0]?.params.out_level).toBeLessThan(1)
+  })
+
+  it('leaves the phase switches to the details dialog', () => {
+    useGraphStore.setState({
+      blocks: [{ id: 'mix', kind: 'mixer', row: 0, col: 3, params: {} }],
+      edges: [],
+    })
+    render(<EffectParamsPanel blockId="mix" block={fakeMixerBlock()} />)
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
 })

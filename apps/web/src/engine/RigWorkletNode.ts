@@ -114,6 +114,7 @@ interface WorkletReply {
   info?: RigModelInfo | null
   meters?: Record<string, number>
   inputMeters?: Record<string, number>
+  mixerInputMeters?: Record<string, number[]>
   gainReductions?: Record<string, number>
   synthTracking?: SynthTracking
   /** Latest analyser-tap samples (mono), or absent while the tap is filling / off. */
@@ -658,6 +659,12 @@ export class RigWorkletNode {
   async inputMeters(): Promise<Record<string, number>> {
     const reply = await this.request({ type: 'inputMeters' })
     return reply.inputMeters ?? {}
+  }
+
+  /** Per-input peaks of every mixer block (openaxe_get_mixer_input_meter). */
+  async mixerInputMeters(): Promise<Record<string, number[]>> {
+    const reply = await this.request({ type: 'mixerInputMeters' })
+    return reply.mixerInputMeters ?? {}
   }
 
   /** Switch a block's analysis tap on or off (openaxe_set_block_tap). Off by default. */

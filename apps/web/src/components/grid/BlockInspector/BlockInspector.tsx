@@ -88,6 +88,14 @@ export function BlockInspector({
   })
   const [detailsOpen, setDetailsOpen] = useState(false)
   const [addOpen, setAddOpen] = useState(false)
+  // Phase, mute and solo are set in the Mixer's dialog, so its button says when one
+  // is on. Just the text, so knob moves don't re-render this.
+  const mixerBadge = useGraphStore((s) => {
+    const mixer = s.blocks.find((b) => b.id === instance?.id && b.kind === 'mixer')
+    const on = (name: string) =>
+      Object.entries(mixer?.params ?? {}).some(([k, v]) => k.endsWith(name) && Number(v) >= 0.5)
+    return `${on('_invert') ? 'Ø' : ''}${on('_mute') ? 'M' : ''}${on('_solo') ? 'S' : ''}`
+  })
   const [effectDetailsOpen, setEffectDetailsOpen] = useState(false)
   const openBrowser = useTone3000Browser((s) => s.openBrowser)
   const isMobile = useIsMobile()
@@ -165,7 +173,11 @@ export function BlockInspector({
   const isNamCore = NAM_MODEL_KINDS.has(instance.kind)
   // The Synth's schema lives with the block kinds, but it has a details
   // dialog like any effect (#595): most of its controls live only there.
-  const isEffectBlock = instance.kind in EFFECT_PARAM_SCHEMAS || instance.kind === 'synth'
+  // The Mixer's channel strips live there too (#644).
+  const isMixer = instance.kind === 'mixer'
+  const isEffectBlock =
+    instance.kind in EFFECT_PARAM_SCHEMAS || instance.kind === 'synth' || isMixer
+  const effectDetailsLabel = isMixer ? 'Mixer Details' : 'Effect Details'
   const loaded = isNamCore
     ? ((block as AmpBlock | null)?.getLoadedModel?.() ?? null)
     : isIr
@@ -301,7 +313,8 @@ export function BlockInspector({
         {!isNamCore && isEffectBlock && (
           <HardwareButton
             size="small"
-            label="Effect Details"
+            label={effectDetailsLabel}
+            badge={mixerBadge || undefined}
             icon={<MixerIcon size={15} />}
             onClick={() => setEffectDetailsOpen(true)}
             iconOnly
@@ -467,7 +480,8 @@ export function BlockInspector({
                   )}
                   {!isNamCore && isEffectBlock && (
                     <HardwareButton
-                      label="Effect Details"
+                      label={effectDetailsLabel}
+                      badge={mixerBadge || undefined}
                       icon={<MixerIcon size={15} />}
                       onClick={() => setEffectDetailsOpen(true)}
                       iconOnly

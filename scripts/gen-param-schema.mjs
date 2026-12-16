@@ -25,6 +25,7 @@ const SCHEMA_PATH = join(ROOT, 'packages/core/param_schema.json')
 const CPP_OUT_DIR = join(ROOT, 'packages/core/src/dsp/generated')
 const JS_OUT_PATH = join(ROOT, 'apps/web/public/wasm-core/generatedParams.js')
 const TS_RANGES_OUT_PATH = join(ROOT, 'apps/web/src/effects/generatedParamRanges.ts')
+const ENGINE_CPP_PATH = join(ROOT, 'packages/core/src/engine.cpp')
 const AUTOMATION_MAP_OUT_PATH = join(ROOT, 'packages/vst3/generated/automation_param_map.h')
 const BLOCKS_CONFIG_PATH = join(ROOT, 'packages/core/effects.config.json')
 const BLOCKS_HEADER_OUT_PATH = join(
@@ -73,7 +74,7 @@ const GENERATED_HEADER_JS = (source) => `// GENERATED FILE - do not edit by hand
 const GENERATED_HEADER_TS = (source) => `// GENERATED FILE - do not edit by hand.
 // Produced by scripts/gen-param-schema.mjs from ${source}.
 // Per-kind maps of param symbol -> {min, max}, the core's own range for that
-// param. apps/web/src/effects/paramSchema.ts sources every symbol-mapped
+// param (plus its core default, where the schema states one). apps/web/src/effects/paramSchema.ts sources every symbol-mapped
 // knob's min/max from here instead of hand-duplicating them, so they can't
 // silently drift from what the DSP actually accepts (issue #72). Everything
 // else about a field (step, defaultValue, formatValue, group, visible,
@@ -172,7 +173,12 @@ function jsIdent(kind) {
 }
 
 function rangesOf(params) {
-  return Object.fromEntries(params.map((p) => [p.symbol, { min: p.min, max: p.max }]))
+  return Object.fromEntries(
+    params.map((p) => [
+      p.symbol,
+      { min: p.min, max: p.max, ...(p.default !== undefined && { default: p.default }) },
+    ]),
+  )
 }
 
 function buildTargets(schema) {
@@ -287,6 +293,28 @@ function renderTsRangesModule(ranges) {
 // with static_asserts pinning core's own copies of the constants (engine.h)
 // to the same values - drift in either direction fails a build or CI.
 
+// engine.cpp appends params of its own (Mix, and Level on the delay) after some
+// kinds' tables. They occupy automation slots too but are not in the schema, so
+// count them from the two functions that decide it (#644).
+function engineAppendedParams() {
+  const source = readFileSync(ENGINE_CPP_PATH, 'utf8')
+  const counts = new Map()
+  for (const fn of ['NeedsEngineMix', 'NeedsEngineLevel']) {
+    const body = source.match(
+      new RegExp(`inline bool ${fn}\\(graph::BlockKind kind\\) \\{([\\s\\S]*?)\\n\\}`),
+    )?.[1]
+    const kinds = [...(body ?? '').matchAll(/BlockKind::k(\w+)/g)].map((m) => m[1])
+    if (kinds.length === 0) {
+      throw new Error(`could not read the block kinds of ${fn} from engine.cpp`)
+    }
+    for (const name of kinds) {
+      const kind = name.replace(/(?<!^)([A-Z])/g, '-$1').toLowerCase()
+      counts.set(kind, (counts.get(kind) ?? 0) + 1)
+    }
+  }
+  return counts
+}
+
 function validateAutomationSection(schema) {
   const auto = schema.pluginAutomation
   if (!auto) throw new Error('param_schema.json is missing the "pluginAutomation" section')
@@ -312,11 +340,18 @@ function validateAutomationSection(schema) {
   // note). Fail loudly here rather than silently truncating a kind's
   // automatable surface.
   const offenders = []
+  const appended = engineAppendedParams()
+  for (const kind of appended.keys()) {
+    if (!schema.effects[kind]) throw new Error(`engine.cpp names an unknown kind '${kind}'`)
+  }
   for (const [kind, def] of Object.entries(schema.effects)) {
     const sets = def.variants ? Object.entries(def.variants) : [[null, def]]
     for (const [variant, set] of sets) {
-      if (set.params.length > paramsPerSlot) {
-        offenders.push(`${kind}${variant ? `/${variant}` : ''}: ${set.params.length}`)
+      // A kind that reserves Mix a slot in its own table (the EQ) has it counted already.
+      const reserved = appended.has(kind) && set.params.some((p) => p.symbol === 'mix') ? 1 : 0
+      const count = set.params.length + (appended.get(kind) ?? 0) - reserved
+      if (count > paramsPerSlot) {
+        offenders.push(`${kind}${variant ? `/${variant}` : ''}: ${count}`)
       }
     }
   }

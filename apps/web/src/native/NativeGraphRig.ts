@@ -49,6 +49,9 @@ export class NativeGraphRig implements GraphRigControls, PresetRig, StageCapable
   private readonly inputAnalysers = new Map<string, NativeAnalyser>()
   private readonly peaks = new Map<string, number>()
   private readonly inputPeaks = new Map<string, number>()
+  private sampleRate = 48000
+  private readonly mixerInputPeaks = new Map<string, readonly number[]>()
+  private readonly mixerInputAnalysers = new Map<string, NativeAnalyser>()
   private readonly gainReductions = new Map<string, number>()
   private readonly gateGains = new Map<string, number>()
   private disposed = false
@@ -114,6 +117,8 @@ export class NativeGraphRig implements GraphRigControls, PresetRig, StageCapable
     this.inputAnalysers.clear()
     this.peaks.clear()
     this.inputPeaks.clear()
+    this.mixerInputPeaks.clear()
+    this.mixerInputAnalysers.clear()
     this.gainReductions.clear()
     this.gateGains.clear()
 
@@ -181,6 +186,10 @@ export class NativeGraphRig implements GraphRigControls, PresetRig, StageCapable
     this.analysers.delete(id)
     this.peaks.delete(id)
     this.gainReductions.delete(id)
+    this.mixerInputPeaks.delete(id)
+    for (const key of [...this.mixerInputAnalysers.keys()]) {
+      if (key.startsWith(`${id}:`)) this.mixerInputAnalysers.delete(key)
+    }
     this.gateGains.delete(id)
     this.blocks.delete(id)
     await this.bridge.removeBlock({ blockId: id })
@@ -345,6 +354,27 @@ export class NativeGraphRig implements GraphRigControls, PresetRig, StageCapable
     this.peaks.set(id, peak)
   }
 
+  /** Drive a mixer's per-input meters (peaks by input index). Safe to call often. */
+  updateMixerInputMeters(id: string, peaks: readonly number[]): void {
+    this.mixerInputPeaks.set(id, peaks)
+  }
+
+  /** A live meter tap for one mixer input, after its strip. Null for any other block. */
+  getMixerInputAnalyser(id: string, input: number): NativeAnalyser | null {
+    if (this.blocks.get(id)?.block.kind !== 'mixer') return null
+    const key = `${id}:${input}`
+    let cached = this.mixerInputAnalysers.get(key)
+    if (!cached) {
+      cached = new NativeAnalyser({
+        fftSize: 256,
+        sampleRate: 48000,
+        read: peakSineSource(256, 48000, () => this.mixerInputPeaks.get(id)?.[input] ?? 0),
+      })
+      this.mixerInputAnalysers.set(key, cached)
+    }
+    return cached
+  }
+
   /** Drive a block's input-meter facade to a peak level (0..1). Safe to call often. */
   updateInputMeter(id: string, peak: number): void {
     this.inputPeaks.set(id, peak)
@@ -369,8 +399,13 @@ export class NativeGraphRig implements GraphRigControls, PresetRig, StageCapable
     return Promise.resolve(null)
   }
 
+  /** The rate the audio device runs at, once it is open. */
+  setAnalysisSampleRate(rate: number): void {
+    this.sampleRate = rate
+  }
+
   analysisSampleRate(): number {
-    return 48000
+    return this.sampleRate
   }
 
   /** A synth block's pitch-tracking readout (#595), polled by its panel while open. */
@@ -476,6 +511,8 @@ export class NativeGraphRig implements GraphRigControls, PresetRig, StageCapable
     this.inputAnalysers.clear()
     this.peaks.clear()
     this.inputPeaks.clear()
+    this.mixerInputPeaks.clear()
+    this.mixerInputAnalysers.clear()
     this.gainReductions.clear()
     this.gateGains.clear()
     this.blocks.clear()

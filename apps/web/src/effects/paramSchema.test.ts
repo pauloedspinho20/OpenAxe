@@ -54,6 +54,13 @@ describe('getMixerParamSchema', () => {
       label: 'Delay Pan',
       disabled: false,
     })
+    expect(schema.find((f) => f.key === 'in0_invert')).toMatchObject({
+      control: 'toggle',
+      label: 'Delay Phase',
+      ariaLabel: 'Invert phase, Delay',
+      defaultValue: 0,
+      disabled: false,
+    })
   })
 
   it('labels a Return input by the Send it reads, not by the Return (#566)', () => {
@@ -70,11 +77,17 @@ describe('getMixerParamSchema', () => {
     const mixer = mixerBlock('m')
     const schema = getMixerParamSchema('m', [mixer], [])
     expect(schema.find((f) => f.key === 'in2_level')).toMatchObject({
-      label: 'Input 3 Level',
+      label: 'In 3 Level',
       disabled: true,
     })
     expect(schema.find((f) => f.key === 'in2_pan')).toMatchObject({
-      label: 'Input 3 Pan',
+      label: 'In 3 Pan',
+      disabled: true,
+    })
+    expect(schema.find((f) => f.key === 'in2_mute')).toMatchObject({ disabled: true })
+    expect(schema.find((f) => f.key === 'out_level')).not.toHaveProperty('disabled')
+    expect(schema.find((f) => f.key === 'in2_invert')).toMatchObject({
+      label: 'Input 3 Phase',
       disabled: true,
     })
   })
@@ -83,7 +96,7 @@ describe('getMixerParamSchema', () => {
     const mixer = mixerBlock('m')
     const schema = getMixerParamSchema('m', [mixer], [edge('e1', 'IN', 'm', 0)])
     expect(schema.find((f) => f.key === 'in0_level')).toMatchObject({
-      label: 'Input 1 Level',
+      label: 'In 1 Level',
       disabled: false,
     })
   })

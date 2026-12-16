@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "openaxe/dsp/capture_align.h"
+#include "openaxe/dsp/equalizer.h"
 #include "openaxe/dsp/fingerprint.h"
 #include "openaxe/dsp/note_utils.h"
 #include "openaxe/dsp/pitch_detect.h"
@@ -420,6 +421,8 @@ void openaxe_set_reverb_control(OpenAxeGraph* graph, int32_t block_id,
     case OPENAXE_REVERB_WANDER: mapped = ReverbControl::kWander; break;
     case OPENAXE_REVERB_EARLY_SEND: mapped = ReverbControl::kEarlySend; break;
     case OPENAXE_REVERB_DRY_LEVEL: mapped = ReverbControl::kDryLevel; break;
+    case OPENAXE_REVERB_WET_LEVEL: mapped = ReverbControl::kWetLevel; break;
+    case OPENAXE_REVERB_DUCK: mapped = ReverbControl::kDuck; break;
     default: return;
   }
   LiveEngine(graph)->SetReverbControl(block_id, mapped, value);
@@ -571,14 +574,18 @@ int32_t openaxe_is_tuner_muted(OpenAxeGraph* graph) {
 }
 
 // ── Metering ────────────────────────────────────────────────────────────
-// Peak |sample| over the block's last processed buffer, 0 for unknown ids.
+// Recent peak |sample| of the block's output, 0 for unknown ids.
 float openaxe_get_meter(OpenAxeGraph* graph, int32_t block_id) {
   return LiveEngine(graph)->GetMeter(block_id);
 }
 
-// Post-input-trim peak over the block's last processed buffer, 0 for unknown ids.
+// Recent post-input-trim peak, 0 for unknown ids.
 float openaxe_get_input_meter(OpenAxeGraph* graph, int32_t block_id) {
   return LiveEngine(graph)->GetInputMeter(block_id);
+}
+
+float openaxe_get_mixer_input_meter(OpenAxeGraph* graph, int32_t block_id, int32_t input) {
+  return LiveEngine(graph)->GetMixerInputMeter(block_id, input);
 }
 
 void openaxe_set_block_tap(OpenAxeGraph* graph, int32_t block_id, int32_t enabled) {
@@ -851,6 +858,21 @@ OpenAxeLoadStateResult openaxe_load_state(OpenAxeGraph* graph, const char* json)
     case openaxe::state::LoadError::kBadDocument: return OPENAXE_LOAD_STATE_BAD_DOCUMENT;
   }
   return OPENAXE_LOAD_STATE_BAD_DOCUMENT;  // unreachable for a valid enum value
+}
+
+// ── EQ response curve (issue #644) ────────────────────────────────────
+
+int32_t openaxe_eq_response(const float* params, int32_t num_params, double sample_rate,
+                            const float* frequencies, float* out_db, int32_t count) {
+#if OPENAXE_BLOCK_EQ_COMPILED
+  if (!params || !frequencies || !out_db || count <= 0) return 0;
+  if (num_params < openaxe::dsp::Equalizer::ParamCount() || !(sample_rate > 0.0)) return 0;
+  openaxe::dsp::Equalizer::ResponseDb(params, sample_rate, frequencies, out_db, count);
+  return count;
+#else
+  (void)params, (void)num_params, (void)sample_rate, (void)frequencies, (void)out_db, (void)count;
+  return 0;
+#endif
 }
 
 // ── Tuner — pitch detection + note mapping (issue #123) ───────────────

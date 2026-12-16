@@ -294,6 +294,7 @@ export function useNativeAudioEngine() {
           for (const m of meters) {
             rig.updateMeter(m.id, m.value)
             if (typeof m.input === 'number') rig.updateInputMeter(m.id, m.input)
+            if (m.inputs) rig.updateMixerInputMeters(m.id, m.inputs)
           }
         })
         .catch(() => {})
@@ -356,6 +357,7 @@ export function useNativeAudioEngine() {
           typeof opened.sampleRate === 'number' && opened.sampleRate > 0
             ? opened.sampleRate
             : SAMPLE_RATE
+        rigRef.current?.setAnalysisSampleRate(actualRate)
         const context = new NativeAudioContext(actualRate)
         const analyser = new NativeAnalyser({
           fftSize: 256,

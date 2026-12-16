@@ -40,9 +40,9 @@
 }
 
 .driver-popover.openaxe-driver-popover .driver-popover-description {
-  margin-top: var(--sp-2);
+  margin-top: var(--sp-4);
   font-family: var(--font-body);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.5;
   color: var(--ink-2);
 }

@@ -2,9 +2,7 @@ import { useMemo, useState, type MouseEvent } from 'react'
 import { Dialog, HardwareButton, HardwareKnob, Select, type ContextMenuAnchor } from '@openaxe/ui'
 import type { GraphRig } from '../../../engine/GraphRig'
 import type { BlockKind } from '../../../engine/blocks/Block'
-import { graphicResponseDb } from '../../../effects/eqResponse'
 import {
-  EQ_GRAPHIC_BANDS,
   getParamSchema,
   getReverbRawSchemas,
   type ParamFieldSchema,
@@ -14,10 +12,13 @@ import { actionKey } from '../../../midi/actions'
 import { useMidiStore } from '../../../state/midiStore'
 import { useGraphStore } from '../../../state/graphStore'
 import { BlockSpectrum, blockSpectrumSource } from '../BlockSpectrum/BlockSpectrum'
+import { MixerPanel } from '../MixerPanel/MixerPanel'
 import { BlockPresetBar } from '../BlockPresetBar/BlockPresetBar'
+import { EqCurve } from '../EqCurve/EqCurve'
 import { EqGraphicPanel } from '../EqGraphicPanel/EqGraphicPanel'
 import { SynthDetailsPanel } from '../SynthPanel/SynthDetailsPanel'
 import { knobMapping } from '../../../effects/knobTaper'
+import { ParamToggle } from '../../global/ParamToggle/ParamToggle'
 import { ParamMidiMenu } from '../../midi/ParamMidiMenu/ParamMidiMenu'
 import { BLOCK_KIND_LABELS } from '../blockOptions'
 import { BlockMonitorControls } from '../BlockMonitorControls/BlockMonitorControls'
@@ -58,10 +59,10 @@ function groupFields(schema: ParamFieldSchema[]): Array<[string, ParamFieldSchem
  *    the *abstraction's* range, not the symbol's. Two knobs, one param,
  *    different ranges, and the section header claiming a 1:1 mapping.
  *
- *  - `decay`, `high_cut`, `in_high_cut`, `delay`, `early_send` and
- *    `dry_level` are different store keys that resolve onto the same core
- *    param as roomSize / damping / predelay / earlySend / dryLevel. No
- *    worklet collision, but the two knobs silently fight: whichever moved
+ *  - `decay`, `high_cut`, `in_high_cut`, `delay`, `early_send`, `dry_level`
+ *    and `wet_level` are different store keys that resolve onto the same core
+ *    param as roomSize / damping / predelay / earlySend / dryLevel /
+ *    wetLevel. No worklet collision, but the two knobs silently fight: whichever moved
  *    last wins and the other's displayed position is a lie.
  *
  * Mirrors ReverbControlSymbols in packages/core/src/engine.cpp - keep the two
@@ -79,6 +80,8 @@ const REVERB_CONTROL_OWNED_SYMBOLS: ReadonlySet<string> = new Set([
   'wander',
   'early_send',
   'dry_level',
+  'wet_level',
+  'duck',
 ])
 
 /** Help text for the raw per-algorithm symbols, which are generated without any. */
@@ -94,7 +97,7 @@ const RAW_DESCRIPTIONS: Readonly<Record<string, string>> = {
   high_mult: 'Decay multiplier above high_xo. Brightness of the tail.',
   modulation: 'Modulation depth in the late field.',
   early_damp: 'Damping of early reflections.',
-  late_damp: 'Damping of the late field.',
+  late_damp: 'Where the tail starts losing highs. Above it they fade four times faster.',
   low_boost: 'Low-frequency boost amount.',
   boost_freq: 'Frequency of the low boost.',
   in_low_cut: 'Input low cut.',
@@ -103,6 +106,14 @@ const RAW_DESCRIPTIONS: Readonly<Record<string, string>> = {
   // Spring tank (ReverbAlgorithm::kSpring) - the only spring-specific symbol
   // the abstraction has no home for.
   drive: 'Input transducer drive. Higher = more spring "crunch" before the tank.',
+}
+
+/** Symbols that mean something else on one algorithm than RAW_DESCRIPTIONS says. */
+const RAW_DESCRIPTION_OVERRIDES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  plate: {
+    early_level: 'Level of the plate, before the Level knob.',
+    early_damp: 'Damping inside the plate. Lower = the tail darkens faster as it decays.',
+  },
 }
 
 export function EffectDetailsDialog({ open, onClose, kind, blockId, rig }: Props) {
@@ -158,20 +169,9 @@ function EffectDetailsDialogBody({
     [open, kind, rig, blockId],
   )
   const isEqGraphic = kind === 'eq' && values.mode === 'graphic'
-  // The graphic EQ's own response, drawn over the live spectrum so you can see it
-  // shaping the signal. Parametric mode has no in-app curve model, so no overlay.
-  const eqOverlay = isEqGraphic
-    ? (hz: number) =>
-        graphicResponseDb(
-          EQ_GRAPHIC_BANDS.map((b) =>
-            typeof values[b.key] === 'number' ? (values[b.key] as number) : 0,
-          ),
-          hz,
-        )
-    : undefined
-  const schema = getParamSchema(kind).filter(
-    (f) => (!f.visible || f.visible(values)) && !(isEqGraphic && 'fader' in f && f.fader),
-  )
+  const visibleSchema = getParamSchema(kind, values).filter((f) => !f.visible || f.visible(values))
+  const graphicFields = isEqGraphic ? visibleSchema.filter((f) => 'fader' in f && f.fader) : []
+  const schema = visibleSchema.filter((f) => !graphicFields.includes(f))
 
   // Raw per-algorithm symbols, minus everything the abstraction already owns.
   const rawSchemas = isReverb
@@ -202,7 +202,10 @@ function EffectDetailsDialogBody({
   const learningKey = useMidiStore((s) => s.learning?.actionKey)
 
   const renderField = (field: ParamFieldSchema, size = 52, mappable = true) => {
-    const description = field.description ?? RAW_DESCRIPTIONS[field.key]
+    const description =
+      field.description ??
+      RAW_DESCRIPTION_OVERRIDES[reverbAlgorithm]?.[field.key] ??
+      RAW_DESCRIPTIONS[field.key]
     if (field.control === 'select') {
       const current =
         typeof values[field.key] === 'string' ? (values[field.key] as string) : field.defaultValue
@@ -226,6 +229,22 @@ function EffectDetailsDialogBody({
     }
     const current =
       typeof values[field.key] === 'number' ? (values[field.key] as number) : field.defaultValue
+    if (field.control === 'toggle') {
+      return (
+        <div key={field.key} className={styles.fieldCard}>
+          <ParamToggle
+            field={field}
+            value={current}
+            highlighted={
+              blockId !== null &&
+              learningKey === actionKey({ kind: 'param', blockId, paramKey: field.key })
+            }
+            onChange={(v) => setParam(field.key, v)}
+            {...(mappable && blockId ? { onContextMenu: openMidiMenu(field) } : {})}
+          />
+        </div>
+      )
+    }
     // Tapered / detented knobs (the synth's times, cutoff, detune) travel over
     // a position; the store keeps the param's own unit.
     const m = knobMapping(field)
@@ -271,21 +290,48 @@ function EffectDetailsDialogBody({
             learningKey={learningKey}
             onOpenMidiMenu={openMidiMenu}
           />
+        ) : kind === 'mixer' && blockId ? (
+          <MixerPanel
+            blockId={blockId}
+            rig={rig}
+            values={values}
+            setParam={setParam}
+            learningKey={learningKey}
+            onOpenMidiMenu={openMidiMenu}
+          />
         ) : (
           <>
             <div className={styles.visuals}>
               {/* The analyser is an EQ (and master output) feature only. */}
-              {open && kind === 'eq' && rig && blockId && (
+              {open && kind === 'eq' && blockId && (
                 <div className={styles.section}>
-                  <span className={styles.sectionTitle}>Real-time spectrum</span>
-                  <BlockSpectrum source={spectrumSource} overlay={eqOverlay} />
+                  <span className={styles.sectionTitle}>Curve and spectrum</span>
+                  <BlockSpectrum
+                    source={spectrumSource}
+                    overlay={
+                      <EqCurve
+                        values={values}
+                        setParam={setParam}
+                        sampleRate={rig?.analysisSampleRate() ?? 48000}
+                      />
+                    }
+                  />
+                  <p className={styles.sectionNote}>
+                    Drag a handle to move it, double-click to reset it.
+                    {!isEqGraphic && ' With a mouse, scroll over a band to change its Q.'}
+                  </p>
                 </div>
               )}
 
               {isEqGraphic && (
                 <div className={styles.section}>
                   <span className={styles.sectionTitle}>Graphic EQ</span>
-                  <EqGraphicPanel values={values} setParam={setParam} />
+                  <EqGraphicPanel
+                    fields={graphicFields}
+                    values={values}
+                    setParam={setParam}
+                    onOpenMidiMenu={openMidiMenu}
+                  />
                 </div>
               )}
             </div>
