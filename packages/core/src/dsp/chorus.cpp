@@ -7,9 +7,9 @@
 //     stereo at default 0.2 Hz rate).
 //   - Uses internal::VariableDelay (Lagrange3 cubic interpolation, power-of-two
 //     masked wrap, sized for 45 ms at any sample rate including 96/192 kHz).
-//   - Immediate quadrature stereo (90-degree L/R LFO offset + subtle rate
-//     drift) when `stereo` is on; bit-identical mono when `stereo` is off.
-//   - Softly rounded triangle LFO (smooth pitch turnarounds, zero trig in the
+//   - Constant quadrature stereo (fixed 90-degree L/R LFO offset) when `stereo`
+//     is on; mono when `stereo` is off, crossfaded so the toggle never clicks.
+//   - Triangle LFO with rounded peaks (smooth pitch turnarounds, zero trig in the
 //     sample loop) + warm BBD lowpass & soft-clipped feedback loop.
 
 #include <algorithm>
@@ -29,6 +29,8 @@ constexpr int kFeedbackParam = 3;
 constexpr int kStereoParam = 4;
 constexpr int kParamCount = 5;
 
+// Generated from packages/core/param_schema.json (issue #51) - run
+// scripts/gen-param-schema.mjs after editing the schema.
 const Chorus::ParamInfo kParamInfo[kParamCount] = {
 #include "generated/chorus_params.inc"
 };
@@ -37,15 +39,19 @@ const Chorus::ParamInfo kParamInfo[kParamCount] = {
 constexpr float kMaxDelayMs = 45.0f;
 constexpr float kMinTapMs = 0.5f;
 constexpr float kMaxDepthFraction = 0.93f;
-constexpr float kRightRateSpread = 1.015f;
+// Both channels share one LFO rate. Any L/R rate spread would walk this offset
+// through 0 degrees and periodically collapse the image to mono.
+constexpr float kStereoPhaseOffset = 0.25f;
+constexpr float kStereoFadeMs = 20.0f;
 constexpr float kFeedbackLpHz = 5500.0f;
 constexpr float kTwoPi = 6.28318530718f;
 
 inline float FlushDenormal(float v) { return std::fabs(v) < 1e-20f ? 0.0f : v; }
 
-// Smoothly rounded triangle wave in [-1, 1] for phase in [0, 1).
-// Constant pitch shift across most of the sweep like a classic BBD triangle
-// LFO, with gentle cubic softening at the turnarounds. Zero trig calls.
+// Triangle wave in [-1, 1] for phase in [0, 1) with parabolic peaks: constant
+// pitch shift across most of the sweep like a classic BBD triangle LFO, easing
+// to zero slope at the turnarounds so the pitch never flips abruptly. Zero
+// trig calls.
 inline float SmoothTriangle(float phase) {
   float t = phase * 4.0f;
   float tri;
@@ -56,18 +62,22 @@ inline float SmoothTriangle(float phase) {
   } else {
     tri = t - 4.0f;
   }
-  // Subtle cubic rounding: 1.15*x - 0.15*x^3 stays in [-1, 1] and rounds peaks.
-  return tri * (1.15f - 0.15f * tri * tri);
+  // Linear up to the knee, then a parabola matching its value and slope there
+  // and reaching exactly 1 with zero slope at the peak.
+  constexpr float kKnee = 0.6f;
+  constexpr float kSlope = 2.0f / (1.0f + kKnee);
+  const float mag = std::fabs(tri);
+  if (mag <= kKnee) return kSlope * tri;
+  const float to_peak = 1.0f - mag;
+  return std::copysign(1.0f - kSlope * to_peak * to_peak / (2.0f * (1.0f - kKnee)), tri);
 }
 
 struct Channel {
   internal::VariableDelay line;
-  float phase = 0.0f;
   float fb_lp = 0.0f;
 
   void Prepare(float sr) {
     line.Prepare(sr, kMaxDelayMs);
-    phase = 0.0f;
     fb_lp = 0.0f;
   }
 };
@@ -82,12 +92,19 @@ struct Chorus::Impl {
   float feedback = 0.15f;
   float stereo = 1.0f;
   float sample_rate = 48000.0f;
+  float phase = 0.0f;  // left LFO; the right one is derived from it
+  // Right channel's blend between the in-phase (0) and quadrature (1) taps.
+  float width = 1.0f;
+  // False until audio has run since Reset: with nothing audible to protect, a
+  // `stereo` change then applies at once instead of fading.
+  bool running = false;
 
   void Prepare(float sr) {
     sample_rate = sr > 0.0f ? sr : 48000.0f;
     for (auto& ch : channels) ch.Prepare(sample_rate);
-    channels[0].phase = 0.0f;
-    channels[1].phase = (stereo >= 0.5f) ? 0.25f : 0.0f;
+    phase = 0.0f;
+    width = stereo;
+    running = false;
   }
 };
 
@@ -103,31 +120,44 @@ void Chorus::Process(const float* const* input, float* const* output, int num_fr
   const float sr = st.sample_rate;
   const float rate = std::clamp(st.rate, 0.1f, 10.0f);
   const float base_delay = std::clamp(st.delay, 0.5f, 30.0f);
-  const float max_depth = base_delay * kMaxDepthFraction;
+  // Also keep the deepest tap at kMinTapMs, so the sweep never flattens there.
+  const float max_depth = std::min(base_delay * kMaxDepthFraction, base_delay - kMinTapMs);
   const float depth = std::clamp(st.depth, 0.0f, max_depth);
   const float fb = std::clamp(st.feedback, 0.0f, 0.5f);
-  const bool is_stereo = st.stereo >= 0.5f;
 
   const float lp_coeff = 1.0f - std::exp(-kTwoPi * kFeedbackLpHz / sr);
-  const float inc_l = rate / sr;
-  const float inc_r = is_stereo ? (rate * kRightRateSpread / sr) : inc_l;
-
-  // Keep right phase locked to left when mono mode is selected.
-  if (!is_stereo) {
-    st.channels[1].phase = st.channels[0].phase;
+  const float phase_inc = rate / sr;
+  const float width_step = 1000.0f / (kStereoFadeMs * sr);
+  if (!st.running) {
+    st.width = st.stereo;
+    st.running = true;
   }
 
   for (int i = 0; i < num_frames; ++i) {
     const float in_l = input[0][i];
     const float in_r = input[1][i];
 
+    st.width += std::clamp(st.stereo - st.width, -width_step, width_step);
+    const float tap_l = base_delay + SmoothTriangle(st.phase) * depth;
+    float quad_phase = st.phase + kStereoPhaseOffset;
+    if (quad_phase >= 1.0f) quad_phase -= 1.0f;
+    const float tap_quad = base_delay + SmoothTriangle(quad_phase) * depth;
+
     for (int ch = 0; ch < 2; ++ch) {
       Channel& c = st.channels[static_cast<size_t>(ch)];
       const float in = (ch == 0) ? in_l : in_r;
-      const float lfo = SmoothTriangle(c.phase);
-      const float delay_ms = std::clamp(base_delay + lfo * depth, kMinTapMs, kMaxDelayMs - 1.0f);
 
-      const float wet = c.line.Read(delay_ms, sr);
+      float wet;
+      if (ch == 0 || st.width <= 0.0f) {
+        wet = c.line.Read(tap_l, sr);
+      } else if (st.width >= 1.0f) {
+        wet = c.line.Read(tap_quad, sr);
+      } else {
+        // Mid-toggle: fade between the taps rather than jumping or gliding the
+        // read position, which would click or chirp.
+        const float mono = c.line.Read(tap_l, sr);
+        wet = mono + st.width * (c.line.Read(tap_quad, sr) - mono);
+      }
 
       // Warm BBD lowpass + soft-clipped feedback loop keeps regeneration smooth.
       float fb_sig = 0.0f;
@@ -140,10 +170,10 @@ void Chorus::Process(const float* const* input, float* const* output, int num_fr
 
       c.line.Write(FlushDenormal(in + fb_sig));
       output[ch][i] = wet;
-
-      c.phase += (ch == 0) ? inc_l : inc_r;
-      if (c.phase >= 1.0f) c.phase -= 1.0f;
     }
+
+    st.phase += phase_inc;
+    if (st.phase >= 1.0f) st.phase -= 1.0f;
   }
 }
 
@@ -170,17 +200,7 @@ void Chorus::SetParam(int index, float value) {
     case kDepthParam: impl_->depth = std::clamp(value, 0.2f, 10.0f); break;
     case kDelayParam: impl_->delay = std::clamp(value, 5.0f, 30.0f); break;
     case kFeedbackParam: impl_->feedback = std::clamp(value, 0.0f, 0.5f); break;
-    case kStereoParam: {
-      const float next = value >= 0.5f ? 1.0f : 0.0f;
-      if (next >= 0.5f && impl_->stereo < 0.5f) {
-        // Re-establish 90-degree quadrature offset immediately when enabling stereo.
-        float p = impl_->channels[0].phase + 0.25f;
-        if (p >= 1.0f) p -= 1.0f;
-        impl_->channels[1].phase = p;
-      }
-      impl_->stereo = next;
-      break;
-    }
+    case kStereoParam: impl_->stereo = value >= 0.5f ? 1.0f : 0.0f; break;
     default: return;
   }
 }
