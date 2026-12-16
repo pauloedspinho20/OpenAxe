@@ -483,6 +483,20 @@ remove_shared_mem`, then `Trace/breakpoint trap`) as soon as GTK draws.
   same-origin `contentDocument` with `locator.evaluate` from the parent page,
   so Playwright never has to track the frame itself.
 
+### Playwright's Firefox runs WASM without its optimising compiler
+
+- **Symptom:** the synth CPU test in `e2e/synth-midi.spec.ts` read 9 to 20 times
+  higher on Firefox than on Chromium (46% against 2.3% on an Apple Silicon Mac, 29-62%
+  against 3-4% on CI runners) and failed its 60% limit on some runs.
+- **Cause:** in the bundled build (Firefox 153, `firefox-1538`) a plain arithmetic
+  loop takes 4 times longer in WASM than in JavaScript. With
+  `javascript.options.wasm_baselinejit` off, WebAssembly fails with
+  `no WebAssembly compiler available`. It is the same with the browser started by hand, so the automation is not
+  the cause, and no pref we tried turns the optimiser on. Why is unknown. We have not
+  measured a release Firefox.
+- **Workaround:** never read WASM speed from Playwright's Firefox. The test only asks
+  it to keep up with real time; Chromium and WebKit hold the real budget.
+
 ### CI flakes
 
 - `desktop.yml` on Linux occasionally fails in `apt-get` (mirror timeouts);
