@@ -695,9 +695,9 @@ struct AudioEngine::BlockState {
   std::vector<float> output_l;
   std::vector<float> output_r;
 
-  // A block whose wet path lags its input (the pitch shifter's vocoder) blends
-  // that wet against a dry copy delayed by the same amount, or the mix control
-  // would comb-filter. The ring holds `dry_delay_len` frames per channel; it is
+  // A block whose wet path lags its input (the pitch shifter's vocoder,
+  // the filter's oversampler) blends that wet against a dry copy delayed by the
+  // same amount, or the mix control would comb-filter. The ring holds `dry_delay_len` frames per channel; it is
   // sized on the control thread (ConfigureDryDelay) and only indexed in
   // Process(). Empty for every block that adds no latency of its own.
   std::vector<float> dry_delay_l;
@@ -823,6 +823,11 @@ void AudioEngine::ConfigureDryDelay(BlockState& state) {
 #if OPENAXE_BLOCK_PITCH_SHIFTER_COMPILED
   if (const auto* pitch = std::get_if<dsp::PitchShifter>(&state.dsp)) {
     latency = pitch->LatencySamples();
+  }
+#endif
+#if OPENAXE_BLOCK_FILTER_COMPILED
+  if (const auto* filter = std::get_if<dsp::Filter>(&state.dsp)) {
+    latency = filter->LatencySamples();
   }
 #endif
   state.dry_delay_pos = 0;
@@ -1128,6 +1133,12 @@ void AudioEngine::ComputeLatencyCompensation() {
     // lags by that amount in every mode and at every mix.
     if (const auto* pitch = std::get_if<dsp::PitchShifter>(&state.dsp)) {
       own += pitch->LatencySamples();
+    }
+#endif
+#if OPENAXE_BLOCK_FILTER_COMPILED
+    // Same for the filter's oversampler.
+    if (const auto* filter = std::get_if<dsp::Filter>(&state.dsp)) {
+      own += filter->LatencySamples();
     }
 #endif
     state.latency.store(slowest + own, std::memory_order_relaxed);

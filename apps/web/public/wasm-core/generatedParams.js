@@ -71,6 +71,12 @@ export const FILTER_PARAMS = Object.freeze({
   sensitivity: 4,
   mode: 5,
   lfo_rate: 6,
+  depth: 7,
+  env_attack: 8,
+  env_release: 9,
+  env_direction: 10,
+  wah_voice: 11,
+  slope: 12,
 })
 
 export const PITCHSHIFTER_PARAMS = Object.freeze({ mode: 0, pitch: 1, detune_cents: 2 })

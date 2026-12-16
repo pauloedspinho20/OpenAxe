@@ -119,6 +119,7 @@ const plain = (value: number) => value.toFixed(2)
 // `percent` above (which convert from seconds/a 0-1 fraction) - these three
 // just format the raw value, no conversion.
 const msRaw = (value: number) => `${Math.round(value)}ms`
+const msPrecise = (value: number) => `${value.toFixed(1)}ms`
 const percentRaw = (value: number) => `${Math.round(value)}%`
 const hzPrecise = (value: number) => `${value.toFixed(1)}Hz`
 
@@ -164,6 +165,11 @@ function eqBand(index: number, freqDefault: number): KnobField[] {
 /** The EQ's parametric bands are out of the signal path in graphic mode, so their knobs hide. */
 const parametricOnly = (v: EffectParams) => v.mode !== 'graphic'
 const graphicOnly = (v: EffectParams) => v.mode === 'graphic'
+
+// Filter: which controls do something depends on its type and mode.
+const filterTypeOf = (v: EffectParams) => v.type ?? 'wah'
+const filterUsesEnvelope = (v: EffectParams) => filterTypeOf(v) === 'envelope' || v.mode === 'env'
+const filterUsesLfo = (v: EffectParams) => v.mode === 'lfo'
 
 /** ISO octave centres of the graphic EQ, in core order (graphic0_gain ... graphic9_gain). */
 export const EQ_GRAPHIC_BANDS: ReadonlyArray<{ key: string; label: string; hz: number }> = [
@@ -716,10 +722,12 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       label: 'Frequency',
       control: 'knob',
       ...range('filter', 'frequency'),
-      step: 10,
+      step: 1,
+      taper: 'log',
       defaultValue: 800,
       formatValue: hz,
-      description: 'Centre frequency. Sets where the effect is focused.',
+      description:
+        'Filter frequency. Sweep it as a wah pedal, or set where the envelope or LFO starts.',
     },
     {
       key: 'q',
@@ -745,22 +753,59 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       key: 'sensitivity',
       label: 'Sensitivity',
       control: 'knob',
+      visible: filterUsesEnvelope,
       ...range('filter', 'sensitivity'),
       step: 0.01,
       defaultValue: 0.5,
       formatValue: percent,
-      description: 'Sensitivity to picking dynamics. Higher = more reactive.',
+      description: 'Sensitivity to picking dynamics. Higher = opens on softer playing.',
     },
-
+    {
+      key: 'depth',
+      label: 'Depth',
+      control: 'knob',
+      visible: (v) => filterUsesEnvelope(v) || filterUsesLfo(v),
+      ...range('filter', 'depth'),
+      step: 0.01,
+      defaultValue: 0.5,
+      formatValue: percent,
+      description: 'How far the envelope or LFO sweeps the filter.',
+    },
+    {
+      key: 'env_attack',
+      label: 'Attack',
+      control: 'knob',
+      visible: filterUsesEnvelope,
+      detailsOnly: true,
+      ...range('filter', 'env_attack'),
+      step: 0.1,
+      taper: 'log',
+      defaultValue: 4,
+      formatValue: msPrecise,
+      description: 'How fast the filter moves when you pick. Slower softens the sweep.',
+    },
+    {
+      key: 'env_release',
+      label: 'Release',
+      control: 'knob',
+      visible: filterUsesEnvelope,
+      detailsOnly: true,
+      ...range('filter', 'env_release'),
+      step: 1,
+      taper: 'log',
+      defaultValue: 65,
+      formatValue: msRaw,
+      description: 'How fast the filter returns as the note fades.',
+    },
     {
       key: 'lfo_rate',
       label: 'LFO Rate',
       control: 'knob',
-      visible: (v) => !isTempoSynced(v),
+      visible: (v) => filterUsesLfo(v) && !isTempoSynced(v),
       ...range('filter', 'lfo_rate'),
       step: 0.1,
       defaultValue: 1,
-      formatValue: hz,
+      formatValue: hzPrecise,
       description: 'LFO rate for modulation.',
     },
     {
@@ -784,7 +829,8 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
         { value: 'lfo', label: 'LFO' },
       ],
       defaultValue: 'pedal',
-      description: 'Mode selector for this block.',
+      description:
+        'What moves the filter: the Frequency knob, your picking, or an LFO. Envelope always follows picking; LFO adds movement to it.',
     },
     {
       key: 'type',
@@ -799,9 +845,51 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       description: 'Filter type: Wah=bandpass sweep, Envelope=follower, Ladder=4-pole resonant.',
     },
     {
+      key: 'env_direction',
+      label: 'Direction',
+      control: 'select',
+      visible: filterUsesEnvelope,
+      detailsOnly: true,
+      options: [
+        { value: 'up', label: 'Up' },
+        { value: 'down', label: 'Down' },
+      ],
+      defaultValue: 'up',
+      description: 'Whether picking sweeps the filter up or down from Frequency.',
+    },
+    {
+      key: 'wah_voice',
+      label: 'Voice',
+      control: 'select',
+      visible: (v) => filterTypeOf(v) === 'wah',
+      options: [
+        { value: 'classic', label: 'Classic' },
+        { value: 'vocal', label: 'Vocal' },
+        { value: 'full', label: 'Full' },
+        { value: 'bandpass', label: 'Bandpass' },
+      ],
+      defaultValue: 'classic',
+      description:
+        'Classic keeps some low end, Vocal is narrower and leaner, Full is broad and thick, Bandpass is the peak alone.',
+    },
+    {
+      key: 'slope',
+      label: 'Slope',
+      control: 'select',
+      visible: (v) => filterTypeOf(v) === 'ladder',
+      options: [
+        { value: '12', label: '12 dB' },
+        { value: '18', label: '18 dB' },
+        { value: '24', label: '24 dB' },
+      ],
+      defaultValue: '24',
+      description: 'How steeply the ladder cuts above Frequency, in dB per octave.',
+    },
+    {
       key: TEMPO_SYNC_KEY,
       label: 'Sync',
       control: 'select',
+      visible: filterUsesLfo,
       options: TEMPO_SYNC_OPTIONS,
       defaultValue: 'off',
       description:

@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <complex>
 #include <cstdio>
 #include <cstring>
 #include <limits>
@@ -1618,7 +1619,55 @@ void TestPitchShifterReportsAndAlignsLatency() {
 }
 #endif
 
+#if OPENAXE_BLOCK_FILTER_COMPILED
+// The filter's oversampler delays its wet path (issue #619). The block must
+// report it and delay its dry side to match: at any mix, dry + wet has to
+// add up lined up, not comb.
+void TestFilterReportsAndAlignsLatency() {
+  // Complex response of the whole engine at `hz`, at one mix setting.
+  const auto response = [](float mix, double hz) {
+    AudioEngine eng;
+    const BlockId id = eng.AddBlock(BlockKind::kFilter, 0, 0);
+    eng.Connect(kInRailId, 0, id, 0);
+    eng.Connect(id, 0, kOutRailId, 0);
+    eng.SetParam(id, 1, 2200.0f);
+    eng.SetParam(id, EngineMixIndex(eng, id), mix);
+    eng.Reset(48000.0, kFrames);
+    OPENAXE_EXPECT(eng.BlockLatencySamples(id) > 0);
+    constexpr int kTotal = 96000;  // whole cycles of every tone below
+    std::complex<double> sum = 0.0;
+    for (int done = 0; done < 2 * kTotal; done += kFrames) {
+      std::vector<float> input(kFrames), block(kFrames);
+      for (int i = 0; i < kFrames; ++i) {
+        input[static_cast<size_t>(i)] =
+            static_cast<float>(0.1 * std::cos(6.283185307179586 * hz * (done + i) / 48000.0));
+      }
+      const float* in_ptrs[1] = {input.data()};
+      float* out_ptrs[1] = {block.data()};
+      eng.Process(in_ptrs, 1, out_ptrs, 1, kFrames);
+      for (int i = 0; i < kFrames; ++i) {
+        const int n = done + i;
+        if (n < kTotal || n >= 2 * kTotal) continue;
+        sum += static_cast<double>(block[static_cast<size_t>(i)]) *
+               std::polar(1.0, -6.283185307179586 * hz * n / 48000.0);
+      }
+    }
+    return sum * 2.0 / (0.1 * kTotal);
+  };
+  // A bandpass wet is in phase with the dry at its centre and loses level away
+  // from it, so an aligned 50% mix never falls much below the dry's own -6 dB.
+  for (const double hz : {2000.0, 3000.0, 4000.0, 5000.0}) {
+    const double db = 20.0 * std::log10(std::abs(response(0.5f, hz)));
+    if (db < -6.5) std::fprintf(stderr, "  50%% mix at %.0f Hz: %.2f dB\n", hz, db);
+    OPENAXE_EXPECT(db > -6.5);
+  }
+}
+#endif
+
 int main() {
+#if OPENAXE_BLOCK_FILTER_COMPILED
+  TestFilterReportsAndAlignsLatency();
+#endif
 #if OPENAXE_BLOCK_PITCH_SHIFTER_COMPILED
   TestPitchShifterReportsAndAlignsLatency();
 #endif

@@ -11,6 +11,9 @@ import type { BlockKind } from '../engine/blocks/Block'
 
 const STEREO_MAP: Record<string, number> = { mono: 0, stereo: 1 }
 const FILTER_TYPE_MAP: Record<string, number> = { wah: 0, envelope: 1, ladder: 2 }
+const ENV_DIRECTION_MAP: Record<string, number> = { up: 0, down: 1 }
+const WAH_VOICE_MAP: Record<string, number> = { classic: 0, vocal: 1, full: 2, bandpass: 3 }
+const SLOPE_MAP: Record<string, number> = { '12': 0, '18': 1, '24': 2 }
 const FREEZE_MAP: Record<string, number> = { off: 0, on: 1 }
 const SPEED_MAP: Record<string, number> = { stop: 0, chorale: 1, tremolo: 2 }
 const SHAPE_MAP: Record<string, number> = { sine: 0, triangle: 1, square: 2 }
@@ -35,6 +38,12 @@ export function mapStringParam(kind: BlockKind, key: string, value: string): num
       return STEREO_MAP[value]
     case 'type':
       return FILTER_TYPE_MAP[value]
+    case 'env_direction':
+      return ENV_DIRECTION_MAP[value]
+    case 'wah_voice':
+      return WAH_VOICE_MAP[value]
+    case 'slope':
+      return SLOPE_MAP[value]
     case 'freeze':
       return FREEZE_MAP[value]
     case 'speed':
