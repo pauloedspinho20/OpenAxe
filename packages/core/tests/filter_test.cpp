@@ -1,12 +1,15 @@
 // End-to-end test for the Filter DSP (kFilter, issue #619):
 // verifies TPT SVF analytical accuracy, Ladder lowpass + Envelope/LFO modes +
 // bounded resonance at max Q, Wah bandpass rejection, envelope tracking over
-// guitar DI levels, sensitivity 0 as "no modulation", and drive level.
+// guitar DI levels, sensitivity 0 as "no modulation", drive level and aliasing,
+// level over Q, click-free type switching, and recovery from a NaN.
 #include "openaxe/dsp/filter.h"
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -167,7 +170,8 @@ void TestWahBandpass() {
   const double off_fc = OutputRms(f, 200.0f, 24000);
   OPENAXE_EXPECT(std::isfinite(at_fc) && std::isfinite(off_fc));
   OPENAXE_EXPECT(at_fc / kInputRms > 0.3);
-  OPENAXE_EXPECT(off_fc / kInputRms < 0.15);
+  // Relative to the peak: the wah keeps a low body under it on purpose.
+  OPENAXE_EXPECT(at_fc / off_fc > 8.0);
 }
 
 // Cutoff the modulation settles at for a steady 100 Hz tone, read from how much
@@ -262,6 +266,160 @@ void TestDriveKeepsLevel() {
   OPENAXE_EXPECT(std::fabs(change_db(1.0f, 0.01f)) < 0.1);
 }
 
+std::vector<float> Render(Filter& f, const std::vector<float>& in) {
+  std::vector<float> l(in.size()), r(in.size());
+  const float* ip[2] = {in.data(), in.data()};
+  float* op[2] = {l.data(), r.data()};
+  f.Process(ip, op, static_cast<int>(in.size()));
+  return l;
+}
+
+double Rms(const std::vector<float>& x, size_t from = 0) {
+  double sum = 0.0;
+  for (size_t i = from; i < x.size(); ++i) sum += static_cast<double>(x[i]) * x[i];
+  return std::sqrt(sum / static_cast<double>(x.size() - from));
+}
+
+std::vector<float> Tone(double hz, float amp, int frames) {
+  std::vector<float> x(static_cast<size_t>(frames));
+  for (int i = 0; i < frames; ++i) {
+    x[static_cast<size_t>(i)] = amp * static_cast<float>(std::sin(6.283185307179586 * hz * i / 48000.0));
+  }
+  return x;
+}
+
+// Broadband level must not fall away as Q narrows the filter, and the wah must
+// keep some low end under its peak.
+void TestLevelHoldsOverQ() {
+  // White noise through a one-pole at 400 Hz: roughly a guitar's balance.
+  std::vector<float> noise(96000);
+  uint32_t seed = 1;
+  float low = 0.0f;
+  for (float& x : noise) {
+    seed = seed * 1664525u + 1013904223u;
+    low += 0.051f * (static_cast<float>(seed) / 2147483648.0f - 1.0f - low);
+    x = 0.5f * low;
+  }
+  for (const int type : {0, 1, 2}) {
+    for (const float q : {0.5f, 2.0f, 5.0f, 10.0f}) {
+      Filter f;
+      f.Reset(48000);
+      f.SetParam(0, static_cast<float>(type));
+      f.SetParam(2, q);
+      f.SetParam(4, 0.0f);
+      const double db = 20.0 * std::log10(Rms(Render(f, noise)) / Rms(noise));
+      if (db < -9.0 || db > 3.0) std::fprintf(stderr, "  type %d Q %.1f: %.1f dB\n", type, q, db);
+      OPENAXE_EXPECT(db > -9.0 && db < 3.0);
+    }
+  }
+  Filter wah;
+  wah.Reset(48000);
+  wah.SetParam(2, 5.0f);
+  const double body = 20.0 * std::log10(OutputRms(wah, 82.0f, 24000, 0.1f) / (0.1 / std::sqrt(2.0)));
+  OPENAXE_EXPECT(body > -14.0 && body < -9.0);
+}
+
+// With no drive, the ladder still colours a hot signal and leaves a quiet one
+// alone.
+void TestLadderSaturatesWithLevel() {
+  const auto third_harmonic_db = [](float amp) {
+    Filter f;
+    f.Reset(48000);
+    f.SetParam(0, 2.0f);
+    f.SetParam(1, 2200.0f);
+    const std::vector<float> y = Render(f, Tone(200.0, amp, 48000));
+    const auto level = [&](double hz) {
+      double re = 0.0, im = 0.0;
+      for (int i = 24000; i < 48000; ++i) {
+        re += y[static_cast<size_t>(i)] * std::cos(6.283185307179586 * hz * i / 48000.0);
+        im += y[static_cast<size_t>(i)] * std::sin(6.283185307179586 * hz * i / 48000.0);
+      }
+      return std::hypot(re, im);
+    };
+    return 20.0 * std::log10(level(600.0) / level(200.0));
+  };
+  OPENAXE_EXPECT(third_harmonic_db(1.0f) > -40.0);
+  OPENAXE_EXPECT(third_harmonic_db(0.05f) < -60.0);
+}
+
+// Full drive on a full-scale 5010 Hz tone: every alias at least 60 dB down.
+void TestDriveAliasing() {
+  constexpr double kHz = 5010.0;
+  for (const int type : {0, 2}) {
+    Filter f;
+    f.Reset(48000);
+    f.SetParam(0, static_cast<float>(type));
+    f.SetParam(1, 2200.0f);
+    f.SetParam(2, 0.5f);
+    f.SetParam(3, 1.0f);
+    // The last second holds whole cycles of every 10 Hz multiple.
+    const std::vector<float> y = Render(f, Tone(kHz, 1.0f, 96000));
+    const auto level = [&](double hz) {
+      double re = 0.0, im = 0.0;
+      for (int i = 48000; i < 96000; ++i) {
+        re += y[static_cast<size_t>(i)] * std::cos(6.283185307179586 * hz * i / 48000.0);
+        im += y[static_cast<size_t>(i)] * std::sin(6.283185307179586 * hz * i / 48000.0);
+      }
+      return std::hypot(re, im);
+    };
+    const double fundamental = level(kHz);
+    for (int k = 5; k < 60; k += 2) {  // odd: tanh is symmetric
+      double alias = std::fmod(k * kHz, 48000.0);
+      if (alias > 24000.0) alias = 48000.0 - alias;
+      const double db = 20.0 * std::log10(level(alias) / fundamental);
+      if (db > -60.0) std::fprintf(stderr, "  type %d alias %.0f Hz: %.1f dBc\n", type, alias, db);
+      OPENAXE_EXPECT(db < -60.0);
+    }
+  }
+}
+
+// Coming back to a filter that was left ringing must not replay it, and a switch
+// under signal must not step.
+void TestTypeSwitchIsClean() {
+  for (const int from : {0, 1, 2}) {
+    for (const int to : {0, 1, 2}) {
+      if (from == to) continue;
+      Filter f;
+      f.Reset(48000);
+      f.SetParam(0, static_cast<float>(from));
+      f.SetParam(2, 10.0f);
+      f.SetParam(4, 0.0f);
+      const std::vector<float> tone = Tone(100.0, 0.5f, 9600);
+      std::vector<float> y = Render(f, tone);
+      const float last = y.back();
+      f.SetParam(0, static_cast<float>(to));
+      y = Render(f, tone);
+      float step = std::fabs(y[0] - last);
+      for (size_t i = 1; i < y.size(); ++i) step = std::max(step, std::fabs(y[i] - y[i - 1]));
+      if (step > 0.05f) std::fprintf(stderr, "  type %d to %d: step %.3f\n", from, to, step);
+      OPENAXE_EXPECT(step < 0.05f);
+
+      const std::vector<float> silence(48000, 0.0f);
+      Render(f, silence);
+      f.SetParam(0, static_cast<float>(from));
+      float peak = 0.0f;
+      for (const float v : Render(f, silence)) peak = std::max(peak, std::fabs(v));
+      OPENAXE_EXPECT(peak < 1e-4f);
+    }
+  }
+}
+
+void TestRecoversFromNonFiniteInput() {
+  for (const int type : {0, 1, 2}) {
+    Filter f;
+    f.Reset(48000);
+    f.SetParam(0, static_cast<float>(type));
+    std::vector<float> x = Tone(800.0, 0.1f, 9600);
+    x[100] = std::numeric_limits<float>::quiet_NaN();
+    x[200] = std::numeric_limits<float>::infinity();
+    bool finite = true;
+    const std::vector<float> y = Render(f, x);
+    for (const float v : y) finite = finite && std::isfinite(v);
+    OPENAXE_EXPECT(finite);
+    OPENAXE_EXPECT(Rms(y, 4800) > 0.005);
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -275,6 +433,11 @@ int main() {
   TestEnvelopeTracksGuitarLevels();
   TestZeroSensitivityIsNoModulation();
   TestDriveKeepsLevel();
+  TestLevelHoldsOverQ();
+  TestLadderSaturatesWithLevel();
+  TestDriveAliasing();
+  TestTypeSwitchIsClean();
+  TestRecoversFromNonFiniteInput();
 
   return openaxe::test::g_failures == 0 ? 0 : 1;
 }
