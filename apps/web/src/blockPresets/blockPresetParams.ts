@@ -37,7 +37,7 @@ export function resolveBlockPresetParams(
   presetParams: EffectParams,
 ): EffectParams {
   const out: EffectParams = {}
-  for (const field of getParamSchema(kind)) {
+  for (const field of getParamSchema(kind, presetParams)) {
     const raw = presetParams[field.key]
     if (field.control === 'select') {
       const valid =
@@ -72,11 +72,13 @@ export function captureBlockPresetParams(
  * tolerance so float32 / taper rounding never triggers a false dirty state.
  */
 export function blockParamsEqual(kind: BlockKind, a: EffectParams, b: EffectParams): boolean {
-  const schema = getParamSchema(kind)
-  for (const field of schema) {
+  // Each side falls back to its own defaults: a reverb's depend on its algorithm.
+  const schemaB = getParamSchema(kind, b)
+  for (const [i, field] of getParamSchema(kind, a).entries()) {
+    const defaultB = schemaB[i]?.defaultValue ?? field.defaultValue
     if (field.control === 'select') {
       const va = typeof a[field.key] === 'string' ? a[field.key] : field.defaultValue
-      const vb = typeof b[field.key] === 'string' ? b[field.key] : field.defaultValue
+      const vb = typeof b[field.key] === 'string' ? b[field.key] : defaultB
       if (va !== vb) return false
     } else {
       const va =
@@ -86,7 +88,7 @@ export function blockParamsEqual(kind: BlockKind, a: EffectParams, b: EffectPara
       const vb =
         typeof b[field.key] === 'number' && Number.isFinite(b[field.key] as number)
           ? (b[field.key] as number)
-          : field.defaultValue
+          : Number(defaultB)
       if (Math.abs(va - vb) > FLOAT_EPSILON) return false
     }
   }

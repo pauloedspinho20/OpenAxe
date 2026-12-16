@@ -5,12 +5,11 @@
 namespace openaxe {
 namespace dsp {
 
-// Permissive-licensed clean-room early-reflections reverb (issue #372): a
-// deterministic tapped-delay cluster (no tail, no dependency) with the
-// 7-parameter surface (dry/wet, program 0-7 room shape, size, width,
-// low/high cut). Stereo only. Real-time safe after Reset(); Reset is the
-// only allocating method; Mute() silences tails.
-class DragonflyEarlyReflections {
+// Early reflections (issue #618): a tapped-delay cluster with no late tail;
+// `program` 0-7 picks the reflection pattern. 9 parameters.
+// Stereo only. Real-time safe after Reset(); Reset is the only allocating
+// method; Mute() silences tails.
+class EarlyReflections {
  public:
   struct ParamInfo {
     const char* name;
@@ -20,10 +19,10 @@ class DragonflyEarlyReflections {
     const char* unit;
   };
 
-  DragonflyEarlyReflections();
-  ~DragonflyEarlyReflections();
-  DragonflyEarlyReflections(const DragonflyEarlyReflections&) = delete;
-  DragonflyEarlyReflections& operator=(const DragonflyEarlyReflections&) = delete;
+  EarlyReflections();
+  ~EarlyReflections();
+  EarlyReflections(const EarlyReflections&) = delete;
+  EarlyReflections& operator=(const EarlyReflections&) = delete;
 
   void Reset(double sample_rate);
   void Process(const float* const* input, float* const* output, int num_frames);

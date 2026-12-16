@@ -410,6 +410,8 @@ typedef enum {
   OPENAXE_REVERB_WANDER = 5,      // ms
   OPENAXE_REVERB_EARLY_SEND = 6,  // percent
   OPENAXE_REVERB_DRY_LEVEL = 7,   // percent
+  OPENAXE_REVERB_WET_LEVEL = 8,   // percent, 0..150 (the reverb, not the dry)
+  OPENAXE_REVERB_DUCK = 9,        // percent: turn the reverb down while playing
 } OpenAxeReverbControl;
 
 void openaxe_set_reverb_control(OpenAxeGraph* graph, int32_t block_id,
@@ -497,7 +499,8 @@ int32_t openaxe_synth_block_midi_dropped(OpenAxeGraph* graph);
 // any thread including concurrently with openaxe_process.
 
 // No-op if block_id is unknown. While bypassed, the block's DSP is skipped
-// and its port-0 input passes through to its output unchanged.
+// and its port-0 input passes through to its output unchanged. A reverb or
+// delay is first left to ring out under that signal.
 void openaxe_set_bypass(OpenAxeGraph* graph, int32_t block_id, int32_t bypassed);
 int32_t openaxe_is_bypassed(OpenAxeGraph* graph, int32_t block_id);
 

@@ -295,7 +295,7 @@ export function TempoControl({ isMobile = false }: { isMobile?: boolean }) {
         >
           <HardwareButton
             label="Metro"
-            icon={<MetronomeIcon size={isMobile ? 19 : 22} />}
+            icon={<MetronomeIcon size={isMobile ? 19 : 20} />}
             iconOnly
             size={isMobile ? 'small' : 'medium'}
             active={metronomeOn}

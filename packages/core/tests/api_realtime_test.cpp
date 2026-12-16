@@ -3,7 +3,7 @@
 // the NeuralAmpModelerCore submodule, and processes real audio through it,
 // through the full extern "C" surface, not just the C++ class directly or
 // the engine layer (see engine_test.cpp). Only built if
-// OPENAXE_HAS_NAM_CORE && OPENAXE_HAS_DRAGONFLY (see
+// OPENAXE_HAS_NAM_CORE && OPENAXE_HAS_REVERB_ALGOS (see
 // tests/CMakeLists.txt) - same WHOLE_ARCHIVE link requirement as
 // nam_amp_test (NAMCore's architecture parsers self-register via static
 // initializers with no other symbol referenced, so a plain static-archive

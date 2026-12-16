@@ -1,17 +1,14 @@
 // Joint smoke test for the four permissive reverb algorithms (issue #372):
-// constructs and processes audio through all of them in ONE executable.
-// (It began life as the regression test for the old Dragonfly
-// symbol-collision problem - identically-named DragonflyReverbDSP classes -
-// which no longer exists now each algorithm is its own clean-room TU; the
-// test is retained as the all-algorithms finite-tail proof.) Only built if
+// constructs and processes audio through all of them in one executable and
+// checks each tail is audible and finite. Only built if
 // OPENAXE_HAS_REVERB_ALGOS (see tests/CMakeLists.txt).
 #include <cmath>
 #include <vector>
 
-#include "openaxe/dsp/dragonfly_early_reflections.h"
-#include "openaxe/dsp/dragonfly_hall_reverb.h"
-#include "openaxe/dsp/dragonfly_plate_reverb.h"
-#include "openaxe/dsp/dragonfly_room_reverb.h"
+#include "openaxe/dsp/early_reflections.h"
+#include "openaxe/dsp/hall_reverb.h"
+#include "openaxe/dsp/plate_reverb.h"
+#include "openaxe/dsp/room_reverb.h"
 #include "test_harness.h"
 
 namespace {
@@ -45,10 +42,10 @@ bool ProducesFiniteTail(Reverb& reverb, int dry_index, int wet_index) {
 }  // namespace
 
 int main() {
-  openaxe::dsp::DragonflyHallReverb hall;
-  openaxe::dsp::DragonflyRoomReverb room;
-  openaxe::dsp::DragonflyPlateReverb plate;
-  openaxe::dsp::DragonflyEarlyReflections early;
+  openaxe::dsp::HallReverb hall;
+  openaxe::dsp::RoomReverb room;
+  openaxe::dsp::PlateReverb plate;
+  openaxe::dsp::EarlyReflections early;
 
   OPENAXE_EXPECT(ProducesFiniteTail(hall, 0, 1));   // dry_level, early_level (late_level index 2 also wet)
   OPENAXE_EXPECT(ProducesFiniteTail(room, 0, 1));   // dry_level, early_level (late_level is index 3)

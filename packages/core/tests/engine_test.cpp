@@ -2,7 +2,7 @@
 // #14's extern "C" ABI: buffer routing, mixer summing, passthrough for
 // not-yet-wrapped block kinds, and reverb algorithm switching. Exercises
 // openaxe::engine::AudioEngine directly (not the extern "C" surface - see
-// api_realtime_test.cpp for that). Needs NAM_CORE_DIR/DRAGONFLY_DIR
+// api_realtime_test.cpp for that). Needs NAM_CORE_DIR
 // initialized, same as the rest of openaxe_core - see CMakeLists.txt's
 // comment on why engine.cpp doesn't degrade gracefully like the rest of
 // this file.
@@ -22,8 +22,8 @@
 #include "openaxe/dsp/chorus.h"
 #include "openaxe/dsp/compressor.h"
 #include "openaxe/dsp/delay.h"
-#include "openaxe/dsp/dragonfly_hall_reverb.h"
-#include "openaxe/dsp/dragonfly_plate_reverb.h"
+#include "openaxe/dsp/hall_reverb.h"
+#include "openaxe/dsp/plate_reverb.h"
 #include "openaxe/dsp/spring_reverb.h"
 #include "openaxe/dsp/equalizer.h"
 #include "openaxe/dsp/filter.h"
@@ -99,10 +99,10 @@ void TestUnconnectedOutputIsSilent() {
 void TestReverbDefaultsToHallThenSwitchesAlgorithm() {
   AudioEngine engine;
   const BlockId reverb = engine.AddBlock(BlockKind::kReverb, 0, 0);
-  OPENAXE_EXPECT(engine.ParamCount(reverb) == openaxe::dsp::DragonflyHallReverb::ParamCount());
+  OPENAXE_EXPECT(engine.ParamCount(reverb) == openaxe::dsp::HallReverb::ParamCount());
 
   engine.SetReverbAlgorithm(reverb, ReverbAlgorithm::kPlate);
-  OPENAXE_EXPECT(engine.ParamCount(reverb) == openaxe::dsp::DragonflyPlateReverb::ParamCount());
+  OPENAXE_EXPECT(engine.ParamCount(reverb) == openaxe::dsp::PlateReverb::ParamCount());
 
   // The hand-rolled spring tank is a fifth algorithm with its own surface.
   engine.SetReverbAlgorithm(reverb, ReverbAlgorithm::kSpring);
@@ -288,6 +288,98 @@ void TestBypassSkipsDspAndPassesInputThrough() {
   OPENAXE_EXPECT(!engine.IsBypassed(tremolo));
 }
 
+// Bypassing a reverb lets its tail ring out under the dry signal. It used to
+// stop the DSP on the spot, which cut the tail and played it back - as loud as
+// when it was cut - whenever the block was switched on again.
+void TestBypassedReverbRingsOutAndDoesNotReplay() {
+  AudioEngine engine;
+  const BlockId reverb = engine.AddBlock(BlockKind::kReverb, 0, 0);
+  OPENAXE_EXPECT(engine.Connect(kInRailId, 0, reverb, 0).ok);
+  OPENAXE_EXPECT(engine.Connect(reverb, 0, kOutRailId, 0).ok);
+  engine.Reset(48000.0, kFrames);
+  const int second = 48000 / kFrames;
+  const auto peak_over = [&](int blocks, float in) {
+    float peak = 0.0f;
+    for (int i = 0; i < blocks; ++i)
+      for (float s : RunMono(engine, in * ((i & 1) ? 1.0f : -1.0f))) peak = std::max(peak, std::fabs(s));
+    return peak;
+  };
+  peak_over(second, 0.5f);
+
+  engine.SetBypass(reverb, true);
+  peak_over(second / 20, 0.0f);  // past the switch itself
+  OPENAXE_EXPECT(peak_over(second / 10, 0.0f) > 1e-3f);  // the tail is still there
+  peak_over(second * 8, 0.0f);
+  OPENAXE_EXPECT(peak_over(second / 10, 0.0f) < 1e-4f);  // and dies away
+  for (float s : RunMono(engine, 0.5f)) OPENAXE_EXPECT(s == 0.5f);  // exact passthrough
+
+  engine.SetBypass(reverb, false);
+  OPENAXE_EXPECT(peak_over(second / 2, 0.0f) < 1e-4f);  // nothing comes back
+}
+
+// The same for the delays, whose repeats have long gaps between them.
+void TestBypassedDelayRingsOutAndDoesNotReplay(BlockKind kind, float time_ms, float mix) {
+  AudioEngine engine;
+  const BlockId delay = engine.AddBlock(kind, 0, 0);
+  OPENAXE_EXPECT(engine.Connect(kInRailId, 0, delay, 0).ok);
+  OPENAXE_EXPECT(engine.Connect(delay, 0, kOutRailId, 0).ok);
+  engine.Reset(48000.0, kFrames);
+  const auto set = [&](const char* symbol, float value) {
+    for (int i = 0; i < engine.ParamCount(delay); ++i)
+      if (std::strcmp(engine.ParamInfo(delay, i)->symbol, symbol) == 0)
+        engine.SetParam(delay, i, value);
+  };
+  set("time", time_ms);
+  set("feedback", 0.5f);
+  set("mix", mix);
+  const int second = 48000 / kFrames;
+  const auto peak_over = [&](int blocks, float in) {
+    float peak = 0.0f;
+    for (int i = 0; i < blocks; ++i)
+      for (float s : RunMono(engine, in * ((i & 1) ? 1.0f : -1.0f))) peak = std::max(peak, std::fabs(s));
+    return peak;
+  };
+  peak_over(second, 0.0f);  // let the delay time settle
+  peak_over(second / 4, 0.5f);
+
+  engine.SetBypass(delay, true);
+  peak_over(second / 20, 0.0f);
+  if (mix > 0.0f) OPENAXE_EXPECT(peak_over(second * 5 / 2, 0.0f) > 1e-2f);  // repeats still sound
+  peak_over(second * 45, 0.0f);
+  for (float s : RunMono(engine, 0.5f)) OPENAXE_EXPECT(s == 0.5f);  // exact passthrough
+
+  set("mix", 1.0f);
+  engine.SetBypass(delay, false);
+  OPENAXE_EXPECT(peak_over(second * 3, 0.0f) < 1e-3f);  // nothing comes back
+}
+
+#if OPENAXE_BLOCK_GRANULAR_DELAY_COMPILED
+// A frozen granular delay never dies away, so bypass mutes it and keeps it.
+void TestBypassHoldsFrozenGranularDelay() {
+  AudioEngine engine;
+  const BlockId delay = engine.AddBlock(BlockKind::kGranularDelay, 0, 0);
+  OPENAXE_EXPECT(engine.Connect(kInRailId, 0, delay, 0).ok);
+  OPENAXE_EXPECT(engine.Connect(delay, 0, kOutRailId, 0).ok);
+  engine.Reset(48000.0, kFrames);
+  const int second = 48000 / kFrames;
+  const auto peak_over = [&](int blocks, float in) {
+    float peak = 0.0f;
+    for (int i = 0; i < blocks; ++i)
+      for (float s : RunMono(engine, in * ((i & 1) ? 1.0f : -1.0f))) peak = std::max(peak, std::fabs(s));
+    return peak;
+  };
+  peak_over(second, 0.5f);
+  for (int i = 0; i < engine.ParamCount(delay); ++i)
+    if (std::strcmp(engine.ParamInfo(delay, i)->symbol, "freeze") == 0) engine.SetParam(delay, i, 1.0f);
+  OPENAXE_EXPECT(peak_over(second, 0.0f) > 1e-2f);
+  engine.SetBypass(delay, true);
+  peak_over(1, 0.0f);
+  OPENAXE_EXPECT(peak_over(second * 2, 0.0f) == 0.0f);
+  engine.SetBypass(delay, false);
+  OPENAXE_EXPECT(peak_over(second, 0.0f) > 1e-2f);
+}
+#endif
+
 // Per-block I/O trims: the user-facing Input/Output knobs every block kind
 // shows. Before these existed the web app applied them with its own Web Audio
 // GainNodes and the desktop path forwarded them onto the Amp family's
@@ -382,6 +474,18 @@ void TestReverbControlsResolvePerAlgorithm() {
   engine.SetReverbControl(reverb, ReverbControl::kSpin, 1.0f);
   engine.SetReverbControl(reverb, ReverbControl::kDamping, 1.0f);
   OPENAXE_EXPECT(std::fabs(paramBySymbol("high_cut") - 1000.0f) < 1.0f);
+
+  // Level exists on every algorithm, the spring tank included.
+  for (const ReverbAlgorithm algo :
+       {ReverbAlgorithm::kHall, ReverbAlgorithm::kRoom, ReverbAlgorithm::kPlate,
+        ReverbAlgorithm::kEarlyReflections, ReverbAlgorithm::kSpring}) {
+    engine.SetReverbAlgorithm(reverb, algo);
+    OPENAXE_EXPECT(paramBySymbol("wet_level") == 100.0f);
+    engine.SetReverbControl(reverb, ReverbControl::kWetLevel, 40.0f);
+    OPENAXE_EXPECT(paramBySymbol("wet_level") == 40.0f);
+    engine.SetReverbControl(reverb, ReverbControl::kDuck, 60.0f);
+    OPENAXE_EXPECT(paramBySymbol("duck") == 60.0f);
+  }
 
   // Values are clamped into the algorithm's own declared range.
   engine.SetReverbAlgorithm(reverb, ReverbAlgorithm::kHall);
@@ -1529,6 +1633,13 @@ int main() {
   TestDsparkKindsDefaultParamsAndProcessRealAudio();
   TestUnknownBlockIsSafeNoOp();
   TestBypassSkipsDspAndPassesInputThrough();
+  TestBypassedReverbRingsOutAndDoesNotReplay();
+  TestBypassedDelayRingsOutAndDoesNotReplay(BlockKind::kDelay, 1000.0f, 0.5f);
+  TestBypassedDelayRingsOutAndDoesNotReplay(BlockKind::kDelay, 1000.0f, 0.0f);
+#if OPENAXE_BLOCK_GRANULAR_DELAY_COMPILED
+  TestBypassedDelayRingsOutAndDoesNotReplay(BlockKind::kGranularDelay, 2000.0f, 0.5f);
+  TestBypassHoldsFrozenGranularDelay();
+#endif
   TestBlockTrimsScaleInputAndOutput();
   TestReverbControlsResolvePerAlgorithm();
   TestAmpToneStackAndPassthroughWithoutModel();

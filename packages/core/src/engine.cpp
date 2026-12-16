@@ -31,16 +31,16 @@
 #include "openaxe/dsp/delay.h"
 #endif
 #if OPENAXE_BLOCK_REVERB_COMPILED
-#include "openaxe/dsp/dragonfly_early_reflections.h"
+#include "openaxe/dsp/early_reflections.h"
 #endif
 #if OPENAXE_BLOCK_REVERB_COMPILED
-#include "openaxe/dsp/dragonfly_hall_reverb.h"
+#include "openaxe/dsp/hall_reverb.h"
 #endif
 #if OPENAXE_BLOCK_REVERB_COMPILED
-#include "openaxe/dsp/dragonfly_plate_reverb.h"
+#include "openaxe/dsp/plate_reverb.h"
 #endif
 #if OPENAXE_BLOCK_REVERB_COMPILED
-#include "openaxe/dsp/dragonfly_room_reverb.h"
+#include "openaxe/dsp/room_reverb.h"
 #include "openaxe/dsp/spring_reverb.h"
 #endif
 #if OPENAXE_BLOCK_EQ_COMPILED
@@ -338,8 +338,8 @@ int PortCountFor(graph::BlockKind kind) {
 // through std::visit, so shrinking it changes nothing for the kinds that stay.
 using DspVariant = std::variant<std::monostate, dsp::NamAmp
 #if OPENAXE_BLOCK_REVERB_COMPILED
-                                , dsp::DragonflyHallReverb, dsp::DragonflyRoomReverb
-                                , dsp::DragonflyPlateReverb, dsp::DragonflyEarlyReflections
+                                , dsp::HallReverb, dsp::RoomReverb
+                                , dsp::PlateReverb, dsp::EarlyReflections
                                 , dsp::SpringReverb
 #endif
 #if OPENAXE_BLOCK_NOISE_GATE_COMPILED
@@ -446,23 +446,23 @@ constexpr dsp::ParamSmoothing kDelaySmoothing[] = {
 };
 #endif
 #if OPENAXE_BLOCK_REVERB_COMPILED
-constexpr dsp::ParamSmoothing kDragonflyHallReverbSmoothing[] = {
-#include "dsp/generated/dragonfly_hall_reverb_smoothing.inc"
+constexpr dsp::ParamSmoothing kHallReverbSmoothing[] = {
+#include "dsp/generated/hall_reverb_smoothing.inc"
 };
 #endif
 #if OPENAXE_BLOCK_REVERB_COMPILED
-constexpr dsp::ParamSmoothing kDragonflyRoomReverbSmoothing[] = {
-#include "dsp/generated/dragonfly_room_reverb_smoothing.inc"
+constexpr dsp::ParamSmoothing kRoomReverbSmoothing[] = {
+#include "dsp/generated/room_reverb_smoothing.inc"
 };
 #endif
 #if OPENAXE_BLOCK_REVERB_COMPILED
-constexpr dsp::ParamSmoothing kDragonflyPlateReverbSmoothing[] = {
-#include "dsp/generated/dragonfly_plate_reverb_smoothing.inc"
+constexpr dsp::ParamSmoothing kPlateReverbSmoothing[] = {
+#include "dsp/generated/plate_reverb_smoothing.inc"
 };
 #endif
 #if OPENAXE_BLOCK_REVERB_COMPILED
-constexpr dsp::ParamSmoothing kDragonflyEarlyReflectionsSmoothing[] = {
-#include "dsp/generated/dragonfly_early_reflections_smoothing.inc"
+constexpr dsp::ParamSmoothing kEarlyReflectionsSmoothing[] = {
+#include "dsp/generated/early_reflections_smoothing.inc"
 };
 #endif
 #if OPENAXE_BLOCK_REVERB_COMPILED
@@ -505,6 +505,22 @@ constexpr dsp::ParamSmoothing kSynthSmoothing[] = {
 #endif
 
 }  // namespace
+
+// Bypassing a block with a tail: how fast the input is moved off the DSP, and
+// how quiet (-100 dBFS) the DSP must stay before it stops running.
+constexpr double kBypassFadeSeconds = 0.010;
+constexpr float kTailSilencePeak = 1e-5f;
+
+// How long that quiet must last, i.e. longer than any gap inside the block's
+// tail. 0 for kinds without a tail worth keeping, which bypass on the spot.
+constexpr double TailSilenceSecondsFor(graph::BlockKind kind) {
+  switch (kind) {
+    case graph::BlockKind::kReverb: return 0.5;         // pre-delay + reflections
+    case graph::BlockKind::kDelay: return 1.5;          // 1 s between repeats
+    case graph::BlockKind::kGranularDelay: return 8.0;  // 2 s + a 4-6 s grain buffer
+    default: return 0.0;
+  }
+}
 
 // Every placeable block's live state: which DSP object (if any) backs it,
 // the atomic param mirror Process() applies from, and its pre-allocated
@@ -579,7 +595,8 @@ struct AudioEngine::BlockState {
   std::atomic<bool> amp_output_level_active{false};
 
   // Real-time safe: when true, Process() skips ApplyRealtimeParams/RunDsp
-  // for this block entirely and passes port-0 input straight to output.
+  // for this block entirely and passes port-0 input straight to output. A
+  // reverb or delay keeps running, with no input, until its tail has died away.
   std::atomic<bool> bypassed{false};
 
   // Per-block I/O staging gain (see SetInputTrim). Unity by default, and
@@ -654,6 +671,19 @@ struct AudioEngine::BlockState {
   std::atomic<bool> synth_gate{false};
   // Audio thread only: the block's notes were released when it was bypassed.
   bool synth_bypass_released = false;
+
+  // Bypass of a block with a tail, audio thread only. `bypass_send` is the share of the input
+  // that still reaches the DSP: it ramps over kBypassFadeSeconds so the switch
+  // doesn't click (negative: not processed yet, start at the target). The rest
+  // goes around it through bypass_l/r.
+  float bypass_send = -1.0f;
+  // How long the bypassed DSP has been silent; past TailSilenceSecondsFor it
+  // stops running.
+  double bypass_silence_s = 0.0;
+  // This block's DSP peak, before Mix and Level: those can hide a full line.
+  float bypass_tail_peak = 0.0f;
+  std::vector<float> bypass_l;
+  std::vector<float> bypass_r;
 
   // input_l/input_r[port][frame]; most kinds use only port 0. kMixer uses
   // kMixerInputCount independent ports, summed together into port 0 right
@@ -783,6 +813,9 @@ void AudioEngine::EnsureBuffers(BlockState& state) {
   state.input_r.assign(ports, std::vector<float>(static_cast<size_t>(max_block_size_), 0.0f));
   state.output_l.assign(static_cast<size_t>(max_block_size_), 0.0f);
   state.output_r.assign(static_cast<size_t>(max_block_size_), 0.0f);
+  state.bypass_l.assign(static_cast<size_t>(max_block_size_), 0.0f);
+  state.bypass_r.assign(static_cast<size_t>(max_block_size_), 0.0f);
+  state.bypass_send = -1.0f;
 }
 
 void AudioEngine::ConfigureDryDelay(BlockState& state) {
@@ -868,14 +901,14 @@ void AudioEngine::SeedSmoothing(BlockState& state) {
       break;
 #if OPENAXE_BLOCK_REVERB_COMPILED
     case graph::BlockKind::kReverb: {
-      if (std::holds_alternative<dsp::DragonflyHallReverb>(state.dsp)) {
-        table = kDragonflyHallReverbSmoothing;
-      } else if (std::holds_alternative<dsp::DragonflyRoomReverb>(state.dsp)) {
-        table = kDragonflyRoomReverbSmoothing;
-      } else if (std::holds_alternative<dsp::DragonflyPlateReverb>(state.dsp)) {
-        table = kDragonflyPlateReverbSmoothing;
-      } else if (std::holds_alternative<dsp::DragonflyEarlyReflections>(state.dsp)) {
-        table = kDragonflyEarlyReflectionsSmoothing;
+      if (std::holds_alternative<dsp::HallReverb>(state.dsp)) {
+        table = kHallReverbSmoothing;
+      } else if (std::holds_alternative<dsp::RoomReverb>(state.dsp)) {
+        table = kRoomReverbSmoothing;
+      } else if (std::holds_alternative<dsp::PlateReverb>(state.dsp)) {
+        table = kPlateReverbSmoothing;
+      } else if (std::holds_alternative<dsp::EarlyReflections>(state.dsp)) {
+        table = kEarlyReflectionsSmoothing;
       } else {
         table = kSpringReverbSmoothing;
       }
@@ -1227,8 +1260,8 @@ BlockId AudioEngine::AddBlock(graph::BlockKind kind, int row, int col) {
   }
 #if OPENAXE_BLOCK_REVERB_COMPILED
   else if (kind == graph::BlockKind::kReverb) {
-    state->dsp.emplace<dsp::DragonflyHallReverb>();  // default algorithm; see SetReverbAlgorithm
-    state->param_count.store(dsp::DragonflyHallReverb::ParamCount(), std::memory_order_relaxed);
+    state->dsp.emplace<dsp::HallReverb>();  // default algorithm; see SetReverbAlgorithm
+    state->param_count.store(dsp::HallReverb::ParamCount(), std::memory_order_relaxed);
     SeedParamsFromDsp(*state);
     RefreshReverbControlSlots(*state);
   }
@@ -1847,6 +1880,58 @@ void AudioEngine::ApplyCabCuts(AudioEngine::BlockState& state, float* out_l, flo
   }
 }
 
+// Before the DSP of a block with a tail runs: take the bypassed share of the
+// input out of it and park it in bypass_l/r. Returns false when there is nothing
+// to do - no tail, fully on, or bypassed with the tail already gone. Skipping the DSP
+// the moment bypass is pressed would freeze the tail and play it back later.
+// RT-safe.
+bool AudioEngine::SplitTailBypass(BlockState& state, bool bypassed, int num_frames) {
+  const double hold_s = TailSilenceSecondsFor(state.kind);
+  if (hold_s == 0.0) return false;
+#if OPENAXE_BLOCK_GRANULAR_DELAY_COMPILED
+  // A frozen texture never dies away: stop it, and keep it for later.
+  if (const auto* granular = std::get_if<dsp::GranularDelay>(&state.dsp);
+      granular && granular->IsFrozen()) {
+    return false;
+  }
+#endif
+  const float target = bypassed ? 0.0f : 1.0f;
+  if (state.bypass_send < 0.0f) {
+    state.bypass_send = target;
+    state.bypass_silence_s = hold_s;
+  }
+  if (state.bypass_send == target &&
+      (!bypassed || state.bypass_silence_s >= hold_s)) {
+    return false;
+  }
+  if (state.bypass_send != target) state.bypass_silence_s = 0.0;
+  state.bypass_tail_peak = 0.0f;
+  const float step = static_cast<float>(1.0 / (kBypassFadeSeconds * sample_rate_));
+  float* in[2] = {state.input_l[0].data(), state.input_r[0].data()};
+  for (int i = 0; i < num_frames; ++i) {
+    state.bypass_send = bypassed ? std::max(state.bypass_send - step, 0.0f)
+                                 : std::min(state.bypass_send + step, 1.0f);
+    const float around = 1.0f - state.bypass_send;
+    state.bypass_l[static_cast<size_t>(i)] = in[0][i] * around;
+    state.bypass_r[static_cast<size_t>(i)] = in[1][i] * around;
+    in[0][i] *= state.bypass_send;
+    in[1][i] *= state.bypass_send;
+  }
+  return true;
+}
+
+// After the DSP ran: note whether the tail has died away, then add back what
+// went around it. RT-safe.
+void AudioEngine::JoinTailBypass(BlockState& state, bool bypassed, int num_frames) {
+  for (int i = 0; i < num_frames; ++i) {
+    state.output_l[static_cast<size_t>(i)] += state.bypass_l[static_cast<size_t>(i)];
+    state.output_r[static_cast<size_t>(i)] += state.bypass_r[static_cast<size_t>(i)];
+  }
+  const bool silent =
+      bypassed && state.bypass_send == 0.0f && state.bypass_tail_peak < kTailSilencePeak;
+  state.bypass_silence_s = silent ? state.bypass_silence_s + num_frames / sample_rate_ : 0.0;
+}
+
 // Run one block's DSP over the [start, start+num_frames) slice of its buffers
 // into its output buffers. The std::visit inlines to a switch over the
 // variant's alternatives - no virtual dispatch on the audio path. Real-time
@@ -2112,7 +2197,10 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
       }
     }
 
-    if (state.bypassed.load(std::memory_order_relaxed)) {
+    const bool bypassed = state.bypassed.load(std::memory_order_relaxed);
+    const bool ring_out = SplitTailBypass(state, bypassed, num_frames);
+
+    if (bypassed && !ring_out) {
 #if OPENAXE_BLOCK_SYNTH_COMPILED
       // A bypassed synth would otherwise keep its notes held until it came
       // back - release them once, as the bypass starts.
@@ -2157,6 +2245,13 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
           ApplyRealtimeParams(state);
           if (state.kind == graph::BlockKind::kSynth) DeliverSynthMidi(state, start, end);
           RunDsp(state, start, len);
+          if (ring_out) {
+            for (int i = start; i < end; ++i) {
+              state.bypass_tail_peak = std::max({state.bypass_tail_peak,
+                                                 std::fabs(state.output_l[static_cast<size_t>(i)]),
+                                                 std::fabs(state.output_r[static_cast<size_t>(i)])});
+            }
+          }
           // Line the dry side up with a wet path that lags it (pitch
           // shifter), in place: the DSP has consumed the input and nothing
           // reads it after the mix below. Runs at every mix so the ring keeps
@@ -2225,6 +2320,8 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
         }
       }
     }
+
+    if (ring_out) JoinTailBypass(state, bypassed, num_frames);
 
     if (const float out_trim = state.output_trim.load(std::memory_order_relaxed); out_trim != 1.0f) {
       for (int i = 0; i < num_frames; ++i) {
@@ -3060,6 +3157,8 @@ std::span<const char* const> ReverbControlSymbols(ReverbControl control) {
   static constexpr const char* kWander[] = {"wander"};
   static constexpr const char* kEarlySend[] = {"early_send"};
   static constexpr const char* kDryLevel[] = {"dry_level"};
+  static constexpr const char* kWetLevel[] = {"wet_level"};
+  static constexpr const char* kDuck[] = {"duck"};
   switch (control) {
     case ReverbControl::kRoomSize: return kRoomSize;
     case ReverbControl::kDamping: return kDamping;
@@ -3069,6 +3168,8 @@ std::span<const char* const> ReverbControlSymbols(ReverbControl control) {
     case ReverbControl::kWander: return kWander;
     case ReverbControl::kEarlySend: return kEarlySend;
     case ReverbControl::kDryLevel: return kDryLevel;
+    case ReverbControl::kWetLevel: return kWetLevel;
+    case ReverbControl::kDuck: return kDuck;
   }
   return {};
 }
@@ -3155,20 +3256,20 @@ void AudioEngine::SetReverbAlgorithm(BlockId id, ReverbAlgorithm algorithm) {
 
   switch (algorithm) {
     case ReverbAlgorithm::kHall:
-      state->dsp.emplace<dsp::DragonflyHallReverb>();
-      state->param_count.store(dsp::DragonflyHallReverb::ParamCount(), std::memory_order_relaxed);
+      state->dsp.emplace<dsp::HallReverb>();
+      state->param_count.store(dsp::HallReverb::ParamCount(), std::memory_order_relaxed);
       break;
     case ReverbAlgorithm::kRoom:
-      state->dsp.emplace<dsp::DragonflyRoomReverb>();
-      state->param_count.store(dsp::DragonflyRoomReverb::ParamCount(), std::memory_order_relaxed);
+      state->dsp.emplace<dsp::RoomReverb>();
+      state->param_count.store(dsp::RoomReverb::ParamCount(), std::memory_order_relaxed);
       break;
     case ReverbAlgorithm::kPlate:
-      state->dsp.emplace<dsp::DragonflyPlateReverb>();
-      state->param_count.store(dsp::DragonflyPlateReverb::ParamCount(), std::memory_order_relaxed);
+      state->dsp.emplace<dsp::PlateReverb>();
+      state->param_count.store(dsp::PlateReverb::ParamCount(), std::memory_order_relaxed);
       break;
     case ReverbAlgorithm::kEarlyReflections:
-      state->dsp.emplace<dsp::DragonflyEarlyReflections>();
-      state->param_count.store(dsp::DragonflyEarlyReflections::ParamCount(),
+      state->dsp.emplace<dsp::EarlyReflections>();
+      state->param_count.store(dsp::EarlyReflections::ParamCount(),
                                std::memory_order_relaxed);
       break;
     case ReverbAlgorithm::kSpring:
@@ -3385,13 +3486,13 @@ void AudioEngine::DeliverSynthMidi(BlockState& state, int start, int end) {
 ReverbAlgorithm AudioEngine::GetReverbAlgorithm(BlockId id) const {
   const BlockState* state = FindBlockThreadSafe(id);
   if (!state || state->kind != graph::BlockKind::kReverb) return ReverbAlgorithm::kHall;
-  if (std::holds_alternative<dsp::DragonflyRoomReverb>(state->dsp)) {
+  if (std::holds_alternative<dsp::RoomReverb>(state->dsp)) {
     return ReverbAlgorithm::kRoom;
   }
-  if (std::holds_alternative<dsp::DragonflyPlateReverb>(state->dsp)) {
+  if (std::holds_alternative<dsp::PlateReverb>(state->dsp)) {
     return ReverbAlgorithm::kPlate;
   }
-  if (std::holds_alternative<dsp::DragonflyEarlyReflections>(state->dsp)) {
+  if (std::holds_alternative<dsp::EarlyReflections>(state->dsp)) {
     return ReverbAlgorithm::kEarlyReflections;
   }
   if (std::holds_alternative<dsp::SpringReverb>(state->dsp)) {

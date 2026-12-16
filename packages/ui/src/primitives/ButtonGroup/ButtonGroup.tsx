@@ -158,6 +158,7 @@ export function ButtonGroup<T extends string = string>({
             ariaCurrent={mode === 'nav' ? (isSelected ? 'page' : false) : undefined}
             tabIndex={useRovingSelection ? (idx === rovingFocusIndex ? 0 : -1) : undefined}
             onClick={() => onChange?.(item.value)}
+            uppercase={false}
           />
         )
       })

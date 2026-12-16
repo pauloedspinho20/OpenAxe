@@ -5,14 +5,12 @@
 namespace openaxe {
 namespace dsp {
 
-// Permissive-licensed clean-room hall reverb (issue #372): 4 damped combs +
-// 2 allpasses per channel with spin/wander modulation, early-reflection taps
-// with an early-send into the late field, and the full 18-parameter surface
-// (dry/early/late levels, size/width, predelay, diffusion, low/high
-// cut+crossover+multiplier, spin/wander, decay, early send, modulation).
+// Hall reverb (issue #618): a 16-line feedback delay network behind a
+// dense diffuser, early-reflection taps that also feed the late field
+// (early send), 3-band decay damping and spin/wander modulation. 20 parameters.
 // Stereo only. Real-time safe after Reset(); Reset is the only allocating
 // method; Mute() silences tails.
-class DragonflyHallReverb {
+class HallReverb {
  public:
   struct ParamInfo {
     const char* name;    // e.g. "Dry Level"
@@ -22,10 +20,10 @@ class DragonflyHallReverb {
     const char* unit;  // e.g. "%", "Hz", "s", "ms", "m", "X"
   };
 
-  DragonflyHallReverb();
-  ~DragonflyHallReverb();
-  DragonflyHallReverb(const DragonflyHallReverb&) = delete;
-  DragonflyHallReverb& operator=(const DragonflyHallReverb&) = delete;
+  HallReverb();
+  ~HallReverb();
+  HallReverb(const HallReverb&) = delete;
+  HallReverb& operator=(const HallReverb&) = delete;
 
   // (Re)allocates delay lines for the given sample rate. Not real-time safe.
   void Reset(double sample_rate);
