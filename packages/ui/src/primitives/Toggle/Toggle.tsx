@@ -5,12 +5,21 @@ export interface ToggleProps {
   checked: boolean
   onChange: (checked: boolean) => void
   disabled?: boolean
+  labelPosition?: 'top' | 'left'
 }
 
 /** A rocker switch. */
-export function Toggle({ label, checked, onChange, disabled = false }: ToggleProps) {
+export function Toggle({
+  label,
+  checked,
+  onChange,
+  disabled = false,
+  labelPosition = 'top',
+}: ToggleProps) {
   return (
-    <label className={`${styles.wrap} ${disabled ? styles.disabled : ''}`}>
+    <label
+      className={`${styles.wrap} ${disabled ? styles.disabled : ''} ${labelPosition === 'left' ? styles.labelLeft : styles.labelTop}`}
+    >
       <span className="label">{label}</span>
       <button
         type="button"

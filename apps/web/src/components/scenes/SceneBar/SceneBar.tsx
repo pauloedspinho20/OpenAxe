@@ -555,7 +555,12 @@ export function SceneBar({ rig }: SceneBarProps) {
         </p>
         {/* Only DISCARD honours this: turning the warning off means "switch and
             discard", so saving or cancelling must not quietly change it. */}
-        <Toggle label="Don't ask again" checked={dontAskAgain} onChange={setDontAskAgain} />
+        <Toggle
+          labelPosition="left"
+          label="Don't ask again"
+          checked={dontAskAgain}
+          onChange={setDontAskAgain}
+        />
         {dontAskAgain && (
           <p className={styles.confirmHint}>
             Applies when you discard. Turn the warning back on in Settings → General.

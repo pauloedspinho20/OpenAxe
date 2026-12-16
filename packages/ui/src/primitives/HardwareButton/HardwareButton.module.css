@@ -148,9 +148,7 @@
   color: var(--ink-1);
   border-color: var(--state-selected-border);
   background: var(--state-selected);
-  box-shadow:
-    var(--shadow-control),
-    inset 0 1px 1px var(--btn-active-highlight);
+  box-shadow: none;
 }
 
 .default[data-tone='on'].active,

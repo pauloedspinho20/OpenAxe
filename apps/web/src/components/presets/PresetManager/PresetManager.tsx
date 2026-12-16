@@ -836,7 +836,12 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
                 Loading "{displayConfirm.preset.name}" will lose them.
               </p>
               {/* Only DISCARD honours this, as in the preset bar's prompt. */}
-              <Toggle label="Don't ask again" checked={dontAskAgain} onChange={setDontAskAgain} />
+              <Toggle
+                labelPosition="left"
+                label="Don't ask again"
+                checked={dontAskAgain}
+                onChange={setDontAskAgain}
+              />
               <div className={styles.confirmRow}>
                 <OutlineButton onClick={() => setConfirm(null)} disabled={busy}>
                   Cancel
