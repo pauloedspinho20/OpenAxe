@@ -112,6 +112,7 @@ export function BlockPresetBar({ kind, blockId, values, variant = 'full' }: Bloc
     <Select
       value={activePreset?.id ?? NONE_VALUE}
       aria-label="Block preset"
+      label="Block preset"
       title={activePreset?.description ?? 'Load a preset for this block'}
       onChange={(e) => handleSelectChange(e.target.value)}
       className={variant === 'compact' ? styles.selectCompact : undefined}
@@ -139,12 +140,7 @@ export function BlockPresetBar({ kind, blockId, values, variant = 'full' }: Bloc
   )
 
   if (variant === 'compact') {
-    return (
-      <div className={styles.barCompact}>
-        {selectControl}
-        <span className={`label ${styles.compactLabel}`}>Block Preset</span>
-      </div>
-    )
+    return <div className={styles.barCompact}>{selectControl}</div>
   }
 
   const commitEdit = async () => {
@@ -241,15 +237,14 @@ export function BlockPresetBar({ kind, blockId, values, variant = 'full' }: Bloc
 
   return (
     <div className={`${styles.bar} ${styles.barFull}`}>
-      <span className={styles.prefixLabel}>Block Preset</span>
       <div className={styles.selectWrap}>{selectControl}</div>
-      {isDirty && (
+      {/* {isDirty && (
         <span
           className={styles.dirtyDot}
           title="Modified since preset was loaded"
           aria-label="Modified preset"
         />
-      )}
+      )} */}
       <div className={styles.actions}>
         {activePreset && !activePreset.factory && isDirty && (
           <HardwareButton
@@ -265,6 +260,13 @@ export function BlockPresetBar({ kind, blockId, values, variant = 'full' }: Bloc
             }}
           />
         )}
+
+        {activePreset?.description && (
+          <p className={styles.description} title={activePreset.description}>
+            {activePreset.description}
+          </p>
+        )}
+
         {activePreset && isDirty && (
           <HardwareButton
             type="button"
@@ -277,7 +279,7 @@ export function BlockPresetBar({ kind, blockId, values, variant = 'full' }: Bloc
         <HardwareButton
           type="button"
           size="small"
-          label="SAVE AS"
+          label="Save as"
           title="Save current block settings as a reusable user preset"
           onClick={() =>
             setEditing({
@@ -286,6 +288,7 @@ export function BlockPresetBar({ kind, blockId, values, variant = 'full' }: Bloc
             })
           }
         />
+
         {activePreset && !activePreset.factory && (
           <>
             <HardwareButton
@@ -312,11 +315,6 @@ export function BlockPresetBar({ kind, blockId, values, variant = 'full' }: Bloc
           onClick={() => resetToDefaults(blockId, kind)}
         />
       </div>
-      {activePreset?.description && (
-        <p className={styles.description} title={activePreset.description}>
-          {activePreset.description}
-        </p>
-      )}
     </div>
   )
 }
