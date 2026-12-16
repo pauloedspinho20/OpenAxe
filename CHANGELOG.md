@@ -7,6 +7,45 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-16
+### Added
+- feat(web): output volume on the mixer's main panel (#644) (31d7450)
+- feat(web,ui): give each mixer channel its own panel (#644) (dd5cb9a)
+- feat(core,web): per-input mixer delay and an Align button (#644) (7f563ad)
+- feat(core,web): EQ output level, band types and 24 dB/oct cuts (#644) (2232337)
+- feat: draw the EQ curve from the engine and drag its bands (#644) (da78751)
+- feat: add mixer channel strips with mute, solo and meters (#644) (303aa3c)
+- feat: add a phase flip to each mixer input (#644) (aed613b)
+- feat(dsp): finish the filter's controls: depth, envelope times, voices, slopes (#619) (be85d15)
+- feat(dsp): voice the filter's wah and ladder, and switch types cleanly (#619) (1fc93b5)
+- feat(ui): left-labelled toggles and consistent dialog buttons (83e235b)
+- feat(dsp): denser, steadier reverbs with ducking and a wider low cut (#618) (16dc2a3)
+- feat(dsp): upgrade hall/room/plate/ER reverbs to FDN and Dattorro plate (#618) (14444d3)
+
+### Fixed
+- fix(core): stop block meters missing short peaks (#644) (dc166c7)
+- fix(core): keep both sides of a stereo signal in mixer pan and amps (#644) (66db8fa)
+- fix(core): crossfade block bypass and stop it replaying old audio (#644) (9430786)
+- fix(core): stop EQ and cab cuts clicking and replaying old audio (#644) (faec351)
+- fix(dsp): align the filter's dry path and retune envelope and drive (#619) (612e5a9)
+- fix(core): let a bypassed delay ring out too (#618) (a5f4ccf)
+- fix(core): let a bypassed reverb ring out (#618) (6f7b18e)
+- fix(web): show the reverb values that are actually playing (#618) (00838cf)
+- fix(dsp): level-match the new reverbs, fix plate decay and add a Level knob (#618) (02c8dbf)
+- fix(dsp): repair TPT SVF damping, upgrade Filter Wah/Env/Ladder with 2x oversampling (#619) (f0cef1d)
+
+### Changed
+- test(web): follow the preset bar's renamed Save as button (b68600a)
+- style(web,ui): polish preset bar, dialogs, param labels and onboarding popover (9b34e3c)
+- revert: per-input mixer delay and the Align button (#644) (ff3f0f0)
+- test(web): stop judging synth CPU by Playwright's Firefox (#595) (3697c5e)
+- test(web): skip the mixer mute check when Firefox has no audio device (#644) (1134901)
+- docs: add the mixer and EQ plan (#644) (b270b32)
+- test(web): measure the mobile details sheet in one frame (#618) (3a98576)
+- refactor(core): drop the Dragonfly name from the reverbs (#618) (31ac0ad)
+
+
+
 ## [0.19.0] - 2026-12-15
 ### Added
 - feat(ui): pill-rounded HardwareButton & ButtonGroup and header icon polish (5922254)
