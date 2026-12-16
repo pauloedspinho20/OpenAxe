@@ -33,6 +33,7 @@ function makeWorklet() {
     unloadIr: vi.fn(async () => undefined),
     meters: vi.fn(async () => ({})),
     inputMeters: vi.fn(async () => ({})),
+    mixerInputMeters: vi.fn(async () => ({})),
     dispose: vi.fn(async () => undefined),
   }
   const worklet = { node, ...calls } as unknown as RigWorkletNode
@@ -84,6 +85,26 @@ describe('GraphRig', () => {
     const id = await rig.addBlock('delay', 0, 0)
     expect(id).toMatch(/^block-/)
     expect(calls.addBlock).toHaveBeenCalledWith(id, 'delay', 0, 0)
+  })
+
+  it('meters each mixer input on its own', async () => {
+    await rig.addBlock('mixer', 0, 0, 'm1')
+    await rig.addBlock('delay', 0, 1, 'd1')
+    const read = (input: number) => {
+      const bytes = new Uint8Array(256)
+      const tap = rig.getMixerInputAnalyser('m1', input) as unknown as {
+        getByteTimeDomainData(bytes: Uint8Array): void
+      }
+      tap.getByteTimeDomainData(bytes)
+      return Math.max(...[...bytes].map((b) => Math.abs(b - 128) / 128))
+    }
+    rig.updateMixerInputMeters('m1', [0, 1, 0, 0])
+    expect(read(0)).toBeLessThan(0.1)
+    expect(read(1)).toBeGreaterThan(0.9)
+    expect(rig.getMixerInputAnalyser('d1', 0)).toBeNull()
+
+    await rig.removeBlock('m1')
+    expect(rig.getMixerInputAnalyser('m1', 1)).toBeNull()
   })
 
   it('getBlockAnalyser returns a Web-Audio-free analyser reflecting the block peak', async () => {

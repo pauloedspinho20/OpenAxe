@@ -14,6 +14,7 @@ import { actionKey } from '../../../midi/actions'
 import { useMidiStore } from '../../../state/midiStore'
 import { useGraphStore } from '../../../state/graphStore'
 import { BlockSpectrum, blockSpectrumSource } from '../BlockSpectrum/BlockSpectrum'
+import { MixerPanel } from '../MixerPanel/MixerPanel'
 import { BlockPresetBar } from '../BlockPresetBar/BlockPresetBar'
 import { EqGraphicPanel } from '../EqGraphicPanel/EqGraphicPanel'
 import { SynthDetailsPanel } from '../SynthPanel/SynthDetailsPanel'
@@ -296,6 +297,15 @@ function EffectDetailsDialogBody({
             rig={rig}
             label={label}
             schema={schema}
+            values={values}
+            setParam={setParam}
+            learningKey={learningKey}
+            onOpenMidiMenu={openMidiMenu}
+          />
+        ) : kind === 'mixer' && blockId ? (
+          <MixerPanel
+            blockId={blockId}
+            rig={rig}
             values={values}
             setParam={setParam}
             learningKey={learningKey}

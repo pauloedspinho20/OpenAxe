@@ -1,6 +1,6 @@
 # Plan: Mixer and EQ - phase flip, fixes and improvements
 
-Status: agreed, tracked in #644. PR 1 (phase flip, M3), PR 2 (EQ fixes E1-E4, E6, E8, and the cab's cuts) and PR 3 (mixer pan and amp input, M1, M2) are implemented; the rest is not. Written 2026-12-15 against `HEAD`
+Status: agreed, tracked in #644. PR 1 (phase flip, M3), PR 2 (EQ fixes E1-E4, E6, E8, and the cab's cuts), PR 3 (mixer pan and amp input, M1, M2) and PR 4 (channel strips and output level, M4, M5) are implemented; the rest is not. Written 2026-12-15 against `HEAD`
 (`31ac0ad3`) of `feat/618-reverb-fdn-dattorro`.
 
 Supersedes the EQ and mixer rows of [graphic-eq-and-rta.md](./graphic-eq-and-rta.md)
@@ -147,6 +147,9 @@ level into the amp, by up to 6 dB; the Ch 1 input mode avoids it.
 - Channel strip in the details dialog: source name, fader in dB, pan, Ø, mute, solo and
   a level meter per input, using the same graph-aware labels as the inspector (M4).
 - Output level knob. Keep the default sum at unity so existing presets do not change.
+  Both done in PR 4. The dialog existed but no button opened it for a Mixer; now one does.
+  Meters read after the strip (`openaxe_get_mixer_input_meter`), mute wins over solo, and
+  a solo on an input with no cable is ignored.
 - Per-input delay, 0-10 ms, for lining up two cabs or a dry path with a wet one.
 - "Align" button that suggests delay and phase by cross-correlating two inputs.
   `capture_align.cpp` already has alignment code to evaluate for reuse.

@@ -1,0 +1,71 @@
+.strips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: var(--sp-3);
+}
+
+.strip {
+  display: flex;
+  flex: 1 1 120px;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-4);
+  min-width: 120px;
+  padding: var(--sp-4) var(--sp-3);
+  background: var(--panel-recessed);
+  border-radius: var(--r-md);
+}
+
+.unwired {
+  opacity: 0.5;
+}
+
+.name {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-1);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.levels {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: var(--sp-3);
+}
+
+/* Fixed, so a longer readout doesn't nudge the meter beside it. */
+.fader {
+  display: flex;
+  justify-content: center;
+  width: 52px;
+  border-radius: var(--r-sm);
+}
+
+.highlighted {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.switches {
+  display: flex;
+  justify-content: center;
+  gap: var(--sp-2);
+}
+
+/* No pan or switches here: the fader still lines up with the strips'. */
+.output {
+  justify-content: space-between;
+}
+
+/* Touch-sized switches need the room: two strips to a row on a phone. */
+@media (max-width: var(--mw-lg)) {
+  .strip {
+    flex-basis: 156px;
+    min-width: 156px;
+  }
+}

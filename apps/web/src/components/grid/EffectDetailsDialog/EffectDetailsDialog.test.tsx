@@ -167,7 +167,7 @@ describe('EffectDetailsDialog', () => {
     )
   })
 
-  it('omits bypass button while still rendering IN and OUT meters for mixer', () => {
+  it('shows channel strips, and no bypass button, for mixer', () => {
     const instance: BlockInstance = {
       id: 'mixer-1',
       kind: 'mixer',
@@ -175,15 +175,22 @@ describe('EffectDetailsDialog', () => {
       col: 0,
       params: {},
     }
-    useGraphStore.getState().loadGraph([instance], [], 1, false)
+    useGraphStore
+      .getState()
+      .loadGraph(
+        [instance],
+        [{ id: 'e1', from: { blockId: 'IN', port: 0 }, to: { blockId: 'mixer-1', port: 1 } }],
+        1,
+        false,
+      )
     const block = fakeBlock('mixer')
     const rig = createRig('mixer-1', block)
 
     render(<EffectDetailsDialog open onClose={vi.fn()} kind="mixer" blockId="mixer-1" rig={rig} />)
 
     expect(screen.queryByRole('button', { name: /Bypass|Enable/ })).not.toBeInTheDocument()
-    expect(screen.getByText('IN')).toBeInTheDocument()
-    expect(screen.getByText('OUT')).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Input 1' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Output' })).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Invert phase, Input 2' }))
     expect(useGraphStore.getState().blocks[0]?.params).toEqual({ in1_invert: 1 })

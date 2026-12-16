@@ -596,9 +596,10 @@ void TestMixerPerInputLevelAndPan() {
   OPENAXE_EXPECT(engine.Connect(mixer, 0, kOutRailId, 0).ok);
   engine.Reset(48000.0, kFrames);
 
-  // Param surface: 4 inputs x (level + pan), then 4 x invert = 12. First is
+  // Param surface: 4 inputs x (level + pan), then 4 each of invert, mute and solo,
+  // then the output level = 21. First is
   // in0_level (unity), second in0_pan (centre).
-  OPENAXE_EXPECT(engine.ParamCount(mixer) == 12);
+  OPENAXE_EXPECT(engine.ParamCount(mixer) == 21);
   const auto info0 = engine.ParamInfo(mixer, 0);
   const auto info1 = engine.ParamInfo(mixer, 1);
   OPENAXE_EXPECT(info0 && std::string(info0->symbol) == "in0_level");
@@ -762,6 +763,77 @@ std::pair<float, float> SettledLevels(AudioEngine& engine, float left, float rig
   float* out_ptrs[2] = {out_l.data(), out_r.data()};
   for (int b = 0; b < 400; ++b) engine.Process(in_ptrs, 2, out_ptrs, 2, kFrames);
   return {out_l.back(), out_r.back()};
+}
+
+// Mute, solo, output level and the per-input meters (#644).
+void TestMixerMuteSoloAndMeters() {
+  AudioEngine engine;
+  const BlockId a = engine.AddBlock(BlockKind::kCab, 0, 0);
+  const BlockId b = engine.AddBlock(BlockKind::kCab, 1, 0);
+  const BlockId mixer = engine.AddBlock(BlockKind::kMixer, 0, 1);
+  OPENAXE_EXPECT(engine.Connect(kInRailId, 0, a, 0).ok);
+  OPENAXE_EXPECT(engine.Connect(kInRailId, 0, b, 0).ok);
+  OPENAXE_EXPECT(engine.Connect(a, 0, mixer, 0).ok);
+  OPENAXE_EXPECT(engine.Connect(b, 0, mixer, 1).ok);
+  OPENAXE_EXPECT(engine.Connect(mixer, 0, kOutRailId, 0).ok);
+  engine.Reset(48000.0, kFrames);
+
+  constexpr int kMute = 12, kSolo = 16, kOut = 20;
+  OPENAXE_EXPECT(std::string(engine.ParamInfo(mixer, kMute)->symbol) == "in0_mute");
+  OPENAXE_EXPECT(std::string(engine.ParamInfo(mixer, kSolo)->symbol) == "in0_solo");
+  OPENAXE_EXPECT(std::string(engine.ParamInfo(mixer, kOut)->symbol) == "out_level");
+  OPENAXE_EXPECT(engine.GetParam(mixer, kOut) == 1.0f);
+
+  const auto settled = [&] {
+    std::vector<float> out;
+    for (int i = 0; i < 400; ++i) out = RunMono(engine, 0.5f);
+    return out.back();
+  };
+  const auto meter = [&](int input) { return engine.GetMixerInputMeter(mixer, input); };
+
+  // Tell the inputs apart: 0.5 and 0.25.
+  engine.SetParam(mixer, 2, 0.5f);
+  OPENAXE_EXPECT(std::fabs(settled() - 0.75f) < 1e-5f);
+  OPENAXE_EXPECT(std::fabs(meter(0) - 0.5f) < 1e-5f && std::fabs(meter(1) - 0.25f) < 1e-5f);
+  OPENAXE_EXPECT(meter(2) == 0.0f);
+  OPENAXE_EXPECT(meter(4) == -1.0f && meter(-1) == -1.0f);
+  OPENAXE_EXPECT(engine.GetMixerInputMeter(a, 0) == -1.0f);
+
+  // Mute is silent, and gets there without a step.
+  engine.SetParam(mixer, kMute, 1.0f);
+  float previous = 0.75f, max_step = 0.0f;
+  for (int n = 0; n < 1000; n += kFrames) {
+    for (float sample : RunMono(engine, 0.5f)) {
+      max_step = std::max(max_step, std::fabs(sample - previous));
+      previous = sample;
+    }
+  }
+  OPENAXE_EXPECT(max_step < 0.002f);
+  OPENAXE_EXPECT(std::fabs(settled() - 0.25f) < 1e-5f && meter(0) == 0.0f);
+
+  // Mute wins over the same input's solo; that solo still silences the other.
+  engine.SetParam(mixer, kSolo, 1.0f);
+  OPENAXE_EXPECT(settled() == 0.0f);
+  engine.SetParam(mixer, kMute, 0.0f);
+  OPENAXE_EXPECT(std::fabs(settled() - 0.5f) < 1e-5f && meter(1) == 0.0f);
+  engine.SetParam(mixer, kSolo + 1, 1.0f);  // two solos play together
+  OPENAXE_EXPECT(std::fabs(settled() - 0.75f) < 1e-5f);
+
+  // A solo left on an input with no cable must not silence the mixer.
+  engine.SetParam(mixer, kSolo, 0.0f);
+  engine.SetParam(mixer, kSolo + 1, 0.0f);
+  engine.SetParam(mixer, kSolo + 3, 1.0f);
+  OPENAXE_EXPECT(std::fabs(settled() - 0.75f) < 1e-5f);
+
+  engine.SetParam(mixer, kOut, 0.5f);
+  OPENAXE_EXPECT(std::fabs(settled() - 0.375f) < 1e-5f);
+  OPENAXE_EXPECT(std::fabs(meter(0) - 0.5f) < 1e-5f);  // strips read ahead of it
+
+  // Back at the defaults the sum is exact again.
+  engine.SetParam(mixer, kOut, 1.0f);
+  engine.SetParam(mixer, 2, 1.0f);
+  for (int i = 0; i < 2000; ++i) RunMono(engine, 0.5f);
+  OPENAXE_EXPECT(settled() == 1.0f);
 }
 
 // Panning a stereo source moves the far side over instead of dropping it (#644).
@@ -1870,6 +1942,7 @@ int main() {
   TestAmpToneStackAndPassthroughWithoutModel();
   TestMixerPhaseInvert();
   TestMixerPanKeepsBothChannels();
+  TestMixerMuteSoloAndMeters();
   TestAmpHearsBothSidesOfAStereoSource();
   TestMasterLevelScalesOutput();
   TestMasterAndTunerMuteAreIndependentAndBothSilence();

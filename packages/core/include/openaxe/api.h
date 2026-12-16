@@ -535,6 +535,10 @@ float openaxe_get_meter(OpenAxeGraph* graph, int32_t block_id);
 // DSP actually received - 0 for an unknown block. Pairs with
 // openaxe_get_meter for per-block IN/OUT gain-staging meters.
 float openaxe_get_input_meter(OpenAxeGraph* graph, int32_t block_id);
+// Peak of one mixer input (0-based) over the last openaxe_process call, after its
+// level, pan, phase, mute and solo and before the inputs are summed. -1 for a block
+// that is not a mixer, or an input it does not have.
+float openaxe_get_mixer_input_meter(OpenAxeGraph* graph, int32_t block_id, int32_t input);
 // Analysis tap for a block's real-time analyser (details dialog). Off by
 // default, so an unwatched block pays nothing; enable it while a view is open.
 // openaxe_get_block_samples copies the most recent `count` mono samples

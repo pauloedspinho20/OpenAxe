@@ -4,7 +4,6 @@ import type { Block } from '@/engine/blocks/Block'
 import {
   DEFAULT_KNOB_SIZE,
   KNOB_SIZE_BY_KIND,
-  getMixerParamSchema,
   getParamSchema,
   type ParamFieldSchema,
 } from '@/effects/paramSchema'
@@ -12,7 +11,7 @@ import { ParamToggle } from '@/components/global/ParamToggle/ParamToggle'
 import { ParamMidiMenu } from '@/components/midi/ParamMidiMenu/ParamMidiMenu'
 import { actionKey } from '@/midi/actions'
 import { useMidiStore } from '@/state/midiStore'
-import { useGraphStore } from '@/state/graphStore'
+import { useMixerSchema } from '@/effects/useMixerSchema'
 import { useBlockParamValues } from '@/effects/useBlockParamValues'
 import { knobMapping } from '@/effects/knobTaper'
 import styles from './EffectParamsPanel.module.css'
@@ -116,29 +115,14 @@ export function EffectParamsPanel({ blockId, block }: EffectParamsPanelProps) {
   // state, rather than block.getParams(), drives what is displayed.
   const { values, setParam } = useBlockParamValues(blockId, block)
   const kindKnobSize = KNOB_SIZE_BY_KIND[block.kind]
-  // The Mixer's controls are labelled by (and enabled for) whatever is wired into
-  // each input (issue #428), so its schema is resolved against the live graph
-  // topology (without subscribing to param-only edits).
   const isMixer = block.kind === 'mixer'
-  const mixerTopologyKey = useGraphStore((s) => {
-    if (!isMixer) return ''
-    return s.edges
-      .filter((e) => e.to.blockId === blockId)
-      .map((e) => {
-        const srcKind = s.blocks.find((b) => b.id === e.from.blockId)?.kind ?? ''
-        return `${e.to.port}:${e.from.blockId}:${srcKind}`
-      })
-      .sort()
-      .join('|')
-  })
+  const mixer = useMixerSchema(isMixer ? blockId : null)
   // A reverb's defaults depend on its algorithm.
   const reverbAlgorithm = values.reverbAlgorithm ?? 'hall'
-  const baseSchema = useMemo(() => {
-    if (!isMixer) return getParamSchema(block.kind, { reverbAlgorithm })
-    const { blocks, edges } = useGraphStore.getState()
-    return getMixerParamSchema(blockId, blocks, edges)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isMixer, block.kind, blockId, mixerTopologyKey, reverbAlgorithm])
+  const baseSchema = useMemo(
+    () => mixer?.schema ?? getParamSchema(block.kind, { reverbAlgorithm }),
+    [mixer, block.kind, reverbAlgorithm],
+  )
   // Fields marked detailsOnly live in the block's details dialog instead.
   const schema = baseSchema.filter((f) => !f.detailsOnly && (!f.visible || f.visible(values)))
   // Right-click MIDI menu target - one menu per panel, retargeted per knob.

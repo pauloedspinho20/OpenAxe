@@ -96,7 +96,8 @@ void TestAddBlockAndInfo() {
   CHECK(r["ok"] == true && r["id"] == "d1");
 
   // Mixer stays a monostate (no wrapped DSP) but still exposes real params:
-  // level, pan and invert for each of its 4 input ports - see kMixerParamCount in
+  // level, pan, invert, mute and solo for each of its 4 input ports, plus an
+  // output level - see kMixerParamCount in
   // engine.cpp.
   r = Parse(bridge.HandleAddBlock(Arr(R"([{"kind":"mixer","row":1,"col":1,"id":"m1"}])")));
   CHECK(r["ok"] == true && r["id"] == "m1");
@@ -114,14 +115,24 @@ void TestAddBlockAndInfo() {
 
   auto mixer = Parse(bridge.HandleBlockInfo(Arr(R"([{"blockId":"m1"}])")));
   // 4 inputs x (level, pan), interleaved in{p}_level/in{p}_pan, then the 4
-  // in{p}_invert - unity level (1.0), everything else 0.0 by default.
-  CHECK(mixer["paramCount"] == 12);
+  // in{p}_invert, in{p}_mute and in{p}_solo, then out_level - unity levels (1.0),
+  // everything else 0.0 by default.
+  CHECK(mixer["paramCount"] == 21);
   CHECK(mixer["params"].is_array());
-  CHECK(mixer["params"].size() == 12);
+  CHECK(mixer["params"].size() == 21);
   for (size_t i = 0; i < mixer["params"].size(); ++i) {
     const double value = mixer["params"][i]["value"].get<double>();
-    const bool is_level = i < 8 && (i % 2) == 0;
+    const bool is_level = i == 20 || (i < 8 && (i % 2) == 0);
     CHECK(std::abs(value - (is_level ? 1.0 : 0.0)) < 1e-6);
+  }
+
+  // Only a mixer reports a peak per input.
+  for (const auto& meter : Parse(bridge.HandleMeters("[]"))) {
+    if (meter["id"] == "m1") {
+      CHECK(meter["inputs"].size() == 4);
+    } else {
+      CHECK(!meter.contains("inputs"));
+    }
   }
 }
 

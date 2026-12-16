@@ -727,6 +727,29 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
           reply.ok = true
           break
         }
+        // Per-input peaks of every mixer, after each input's own strip. The core
+        // answers -1 for a block that is not a mixer, or past the last input.
+        case 'mixerInputMeters': {
+          const out = {}
+          if (typeof module._openaxe_get_mixer_input_meter === 'function') {
+            for (const [jsId, coreBlock] of this.blockByJs) {
+              const peaks = []
+              for (;;) {
+                const peak = module._openaxe_get_mixer_input_meter(
+                  this.graph,
+                  coreBlock,
+                  peaks.length,
+                )
+                if (peak < 0) break
+                peaks.push(peak)
+              }
+              if (peaks.length > 0) out[jsId] = peaks
+            }
+          }
+          reply.mixerInputMeters = out
+          reply.ok = true
+          break
+        }
         // Real-time analyser tap (details dialog): enable a block's sample
         // ring, then read its most recent input/output samples. typeof-guarded
         // like inputMeters so an older wasm binary just reports nothing.

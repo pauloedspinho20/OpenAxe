@@ -130,7 +130,12 @@ constexpr float kCabHighCutDefaultHz = 20000.0f;
 // the level/pan pairs, so adding it moved no existing param index (#644).
 constexpr int kMixerParamsPerInput = 2;
 constexpr int kMixerInvertBase = graph::kMixerInputCount * kMixerParamsPerInput;
-constexpr int kMixerParamCount = kMixerInvertBase + graph::kMixerInputCount;
+// Then each input's mute and solo, and the mixer's output level, appended for the
+// same reason.
+constexpr int kMixerMuteBase = kMixerInvertBase + graph::kMixerInputCount;
+constexpr int kMixerSoloBase = kMixerMuteBase + graph::kMixerInputCount;
+constexpr int kMixerOutLevelParam = kMixerSoloBase + graph::kMixerInputCount;
+constexpr int kMixerParamCount = kMixerOutLevelParam + 1;
 
 
 // ── Engine-level wet/dry mix (hybrid dry/wet, issue #263) ─────────────────
@@ -734,6 +739,8 @@ struct AudioEngine::BlockState {
   // actually saw. Stored alongside `meter` (the post-output-trim peak) so a
   // UI can show per-block IN/OUT levels for gain staging.
   std::atomic<float> input_meter{0.0f};
+  // Mixers only: each input's peak after its own strip, before the sum.
+  std::array<std::atomic<float>, graph::kMixerInputCount> strip_meter{};
 
   // Analysis tap (real-time analyser in the block details dialog). Two mono
   // rings (L+R)/2 of the block's input (post input trim) and output (post
@@ -1440,11 +1447,13 @@ BlockId AudioEngine::AddBlock(graph::BlockKind kind, int row, int col) {
   }
   if (kind == graph::BlockKind::kMixer) {
     // The mixer stays std::monostate - it is not a DSP effect kind -
-    // but it exposes per-port level/pan/invert params the engine's Process()
-    // applies during routing. Unity level, centre pan, not inverted by default.
+    // but it exposes per-port level/pan/invert/mute/solo params and an output
+    // level the engine's Process() applies during routing. Unity levels, centre
+    // pan and every switch off by default.
     state->param_count.store(kMixerParamCount, std::memory_order_relaxed);
     for (int i = 0; i < kMixerParamCount; ++i) {
-      const bool is_level = i < kMixerInvertBase && (i % kMixerParamsPerInput) == 0;
+      const bool is_level = i == kMixerOutLevelParam ||
+                            (i < kMixerInvertBase && (i % kMixerParamsPerInput) == 0);
       state->params[static_cast<size_t>(i)].store(is_level ? 1.0f : 0.0f,
                                                   std::memory_order_relaxed);
     }
@@ -2223,6 +2232,7 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
 
     const float inv_sr = 1.0f / static_cast<float>(sample_rate_);
     bool stereo_in = false;
+    uint32_t wired_ports = 0;
     for (const RoutingEdge& edge : incoming_[bi]) {
       BlockState* source = nullptr;
       const float* src_l = nullptr;
@@ -2238,6 +2248,7 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
         stereo_in |= source->stereo_out;
       }
       const int port = std::clamp(edge.to_port, 0, ports - 1);
+      wired_ports |= 1u << port;
       if (edge.line >= 0) {
         // Delay compensation (#566): hold this path back to meet the
         // block's slowest input (a hardware Return's round trip).
@@ -2316,6 +2327,21 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
         l = in_l * g.left + r * g.right_to_left;
         r = r * g.right + in_l * g.left_to_right;
       };
+      const auto switched_on = [&](int index) {
+        return state.params[static_cast<size_t>(index)].load(std::memory_order_relaxed) >= 0.5f;
+      };
+      // A solo on an input with no cable is ignored: it would only silence the rest.
+      bool any_solo = false;
+      for (int p = 0; p < ports; ++p) {
+        any_solo |= (wired_ports >> p & 1u) != 0 && switched_on(kMixerSoloBase + p);
+      }
+      const auto measure = [&](int p) {
+        const float* const l = state.input_l[static_cast<size_t>(p)].data();
+        const float* const r = state.input_r[static_cast<size_t>(p)].data();
+        float peak = 0.0f;
+        for (int i = 0; i < num_frames; ++i) peak = std::max({peak, std::fabs(l[i]), std::fabs(r[i])});
+        state.strip_meter[static_cast<size_t>(p)].store(peak, std::memory_order_relaxed);
+      };
       for (int p = 0; p < ports; ++p) {
         const size_t level_i = static_cast<size_t>(p * kMixerParamsPerInput);
         const size_t pan_i = level_i + 1;
@@ -2323,31 +2349,61 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
         double& level = state.smoothed[level_i];
         double& pan = state.smoothed[pan_i];
         double& invert = state.smoothed[invert_i];
+        // The mute slot ramps the audible outcome of mute and solo together, 1 being
+        // silent. Mute wins over the same input's solo.
+        const size_t silent_i = static_cast<size_t>(kMixerMuteBase + p);
+        double& silent = state.smoothed[silent_i];
+        const float target_silent =
+            switched_on(kMixerMuteBase + p) || (any_solo && !switched_on(kMixerSoloBase + p))
+                ? 1.0f
+                : 0.0f;
         const float target_level = state.params[level_i].load(std::memory_order_relaxed);
         const float target_pan = state.params[pan_i].load(std::memory_order_relaxed);
         const float target_invert =
             state.params[invert_i].load(std::memory_order_relaxed) >= 0.5f ? 1.0f : 0.0f;
         float* const l = state.input_l[static_cast<size_t>(p)].data();
         float* const r = state.input_r[static_cast<size_t>(p)].data();
-        if (level == target_level && pan == target_pan && invert == target_invert) {
+        if (level == target_level && pan == target_pan && invert == target_invert &&
+            silent == target_silent) {
+          if (target_silent == 1.0f) {
+            std::fill_n(l, num_frames, 0.0f);
+            std::fill_n(r, num_frames, 0.0f);
+            measure(p);
+            continue;
+          }
           // Settled: nothing to do at the defaults, else one pair of gains for
           // the whole block instead of a sin/cos and two exps per sample.
-          if (target_level == 1.0f && target_pan == 0.0f && target_invert == 0.0f) continue;
-          const Gains g = gains_of(level, pan, invert);
-          for (int i = 0; i < num_frames; ++i) apply(g, l[i], r[i]);
+          if (target_level != 1.0f || target_pan != 0.0f || target_invert != 0.0f) {
+            const Gains g = gains_of(level, pan, invert);
+            for (int i = 0; i < num_frames; ++i) apply(g, l[i], r[i]);
+          }
+          measure(p);
           continue;
         }
         for (int i = 0; i < num_frames; ++i) {
           level = dsp::RampStep(level, target_level, state.smoothing[level_i], inv_sr);
           pan = dsp::RampStep(pan, target_pan, state.smoothing[pan_i], inv_sr);
           invert = dsp::RampStep(invert, target_invert, state.smoothing[invert_i], inv_sr);
-          apply(gains_of(level, pan, invert), l[i], r[i]);
+          silent = dsp::RampStep(silent, target_silent, state.smoothing[silent_i], inv_sr);
+          const double open = 1.0 - silent * silent * (3.0 - 2.0 * silent);
+          apply(gains_of(level * open, pan, invert), l[i], r[i]);
         }
+        measure(p);
       }
       for (int p = 1; p < ports; ++p) {
         for (int i = 0; i < num_frames; ++i) {
           state.input_l[0][static_cast<size_t>(i)] += state.input_l[static_cast<size_t>(p)][static_cast<size_t>(i)];
           state.input_r[0][static_cast<size_t>(i)] += state.input_r[static_cast<size_t>(p)][static_cast<size_t>(i)];
+        }
+      }
+      double& out_level = state.smoothed[kMixerOutLevelParam];
+      const float target_out = state.params[kMixerOutLevelParam].load(std::memory_order_relaxed);
+      if (out_level != 1.0 || target_out != 1.0f) {
+        for (int i = 0; i < num_frames; ++i) {
+          out_level = dsp::RampStep(out_level, target_out, state.smoothing[kMixerOutLevelParam], inv_sr);
+          const float g = static_cast<float>(out_level);
+          state.input_l[0][static_cast<size_t>(i)] *= g;
+          state.input_r[0][static_cast<size_t>(i)] *= g;
         }
       }
     }
@@ -3857,6 +3913,17 @@ int AudioEngine::GetBlockSamples(BlockId id, int tap, float* out, int count) con
 float AudioEngine::GetInputMeter(BlockId id) const {
   const BlockState* state = FindBlockThreadSafe(id);
   return state ? state->input_meter.load(std::memory_order_relaxed) : 0.0f;
+}
+
+// Peak of one mixer input after its level, pan, phase, mute and solo, before the
+// inputs are summed. -1 if the block is not a mixer or has no such input.
+float AudioEngine::GetMixerInputMeter(BlockId id, int input) const {
+  const BlockState* state = FindBlockThreadSafe(id);
+  if (!state || state->kind != graph::BlockKind::kMixer || input < 0 ||
+      input >= graph::kMixerInputCount) {
+    return -1.0f;
+  }
+  return state->strip_meter[static_cast<size_t>(input)].load(std::memory_order_relaxed);
 }
 
 // What fraction of one buffer's real-time budget the last Process() call used

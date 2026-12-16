@@ -679,6 +679,8 @@ class AudioEngine {
   // ── Metering ──────────────────────────────────────────────────────────
   float GetMeter(BlockId id) const;   // peak |sample| over the last Process() call, 0 if unknown
   float GetInputMeter(BlockId id) const;  // peak |sample| at the block's input (post input trim), 0 if unknown
+  // Peak of one mixer input after its strip, before the sum; -1 if there is none.
+  float GetMixerInputMeter(BlockId id, int input) const;
   // Analysis tap: off by default. See BlockState::tap_enabled.
   void SetMasterTap(bool enabled);
   int GetMasterSamples(float* out, int count) const;
