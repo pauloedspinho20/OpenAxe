@@ -46,7 +46,6 @@
   gap: var(--sp-2) var(--sp-3);
   width: 100%;
   padding: var(--sp-2) var(--sp-4);
-  border-bottom: 1px solid var(--seam);
   background: var(--chassis);
   flex-shrink: 0;
 }
@@ -157,7 +156,7 @@
 .rigPane {
   max-width: var(--mw-xl);
   margin: 0 auto;
-  padding-top: var(--sp-3);
+  padding-top: var(--sp-2);
 }
 
 .learnPane {

@@ -22,6 +22,8 @@
 }
 
 .name {
+  font-family: var(--font-display);
+  text-transform: uppercase;
   max-width: 100%;
   overflow: hidden;
   font-size: 11px;
