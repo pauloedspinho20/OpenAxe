@@ -20,7 +20,6 @@ import {
   RELAY_MUTED_KEY,
 } from '../engine/blocks/relays'
 import { STAGE_COMMIT_DRAIN_MS, STAGE_COMMIT_FADE_MS } from '../engine/StagedRig'
-import { mixerAlignStatus, type MixerAlignStatus } from '../engine/mixerAlign'
 import { relayPingStateName, type RelayPingStatus } from '../engine/relayPing'
 
 export type ConnectResult = { ok: true; id: string } | { ok: false; reason: string }
@@ -290,17 +289,6 @@ export class NativeGraphRig implements GraphRigControls, PresetRig, StageCapable
           correlation: raw.correlation,
         }
       : { state, correlation: raw.correlation }
-  }
-
-  // ── Mixer input alignment (#644) ───────────────────────────────────────
-
-  async startMixerAlign(blockId: string): Promise<boolean> {
-    return (await this.bridge.mixerAlignStart({ blockId })).ok
-  }
-
-  async pollMixerAlign(): Promise<MixerAlignStatus> {
-    const raw = await this.bridge.mixerAlignPoll()
-    return raw.ok ? mixerAlignStatus(raw.state, raw.inputs) : { state: 'idle', inputs: [] }
   }
 
   // ── Master bus ───────────────────────────────────────────────────────────

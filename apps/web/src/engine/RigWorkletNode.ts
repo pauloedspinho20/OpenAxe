@@ -1,6 +1,5 @@
 import { COMPILED_BLOCK_KINDS } from '../effects/generatedBlockConfig'
 import type { BlockKind } from './blocks/Block'
-import { mixerAlignStatus, type MixerAlignStatus } from './mixerAlign'
 import { relayPingStateName, type RelayPingStatus } from './relayPing'
 
 /**
@@ -121,8 +120,6 @@ interface WorkletReply {
   /** Latest analyser-tap samples (mono), or absent while the tap is filling / off. */
   samples?: { in?: Float32Array; out: Float32Array }
   gateGains?: Record<string, number>
-  /** mixerAlignPoll's raw result (#644). */
-  mixerAlign?: { state: number; inputs: number[] }
   /** relayPingPoll's raw result (issue #566). */
   ping?: { state: number; latencySamples: number; latencyMs: number; correlation: number }
   /** Core block-kind ids this WASM was built with - see assertCompiledKindsMatchConfig. */
@@ -440,17 +437,6 @@ export class RigWorkletNode {
   async startRelayPing(outCode: number, inCode: number): Promise<boolean> {
     const reply = await this.request({ type: 'relayPingStart', out: outCode, in: inCode })
     return reply.ok
-  }
-
-  /** Start lining up a mixer's inputs (#644); false when the core refuses. */
-  async startMixerAlign(blockId: string): Promise<boolean> {
-    const reply = await this.request({ type: 'mixerAlignStart', block: blockId })
-    return reply.ok
-  }
-
-  async pollMixerAlign(): Promise<MixerAlignStatus> {
-    const { mixerAlign } = await this.request({ type: 'mixerAlignPoll' })
-    return mixerAlignStatus(mixerAlign?.state ?? 0, mixerAlign?.inputs ?? [])
   }
 
   async pollRelayPing(): Promise<RelayPingStatus> {

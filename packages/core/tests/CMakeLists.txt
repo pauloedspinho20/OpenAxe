@@ -369,8 +369,3 @@ endif()
 add_executable(synth_midi_test synth_midi_test.cpp)
 target_link_libraries(synth_midi_test PRIVATE openaxe_core)
 add_test(NAME synth_midi_test COMMAND synth_midi_test)
-
-add_executable(mixer_align_test mixer_align_test.cpp)
-target_link_libraries(mixer_align_test PRIVATE openaxe_core)
-target_include_directories(mixer_align_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src)
-add_test(NAME mixer_align_test COMMAND mixer_align_test)

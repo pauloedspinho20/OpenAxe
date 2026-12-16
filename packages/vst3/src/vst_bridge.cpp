@@ -5,7 +5,6 @@
 #include "openaxe/secure_storage.h"
 #include "plugin.h"
 
-#include <array>
 #include <nlohmann/json.hpp>
 
 #include "openaxe/storage_bridge.h"
@@ -136,8 +135,6 @@ std::string VstBridge::HandleMessage(const std::string& jsonStr) {
   else if (method == "openAxe.setRelayMuted") result = HandleSetRelayMuted(args.dump());
   else if (method == "openAxe.setRelayCompensation")
     result = HandleSetRelayCompensation(args.dump());
-  else if (method == "openAxe.mixerAlignStart") result = HandleMixerAlignStart(args.dump());
-  else if (method == "openAxe.mixerAlignPoll") result = HandleMixerAlignPoll(args.dump());
   // No interface in a plugin, so nothing to ping (issue #566).
   else if (method == "openAxe.relayPingStart" || method == "openAxe.relayPingPoll")
     result = JsonError("relay latency ping is not available in the plugin");
@@ -553,39 +550,6 @@ std::string VstBridge::HandleSynthTracking(const std::string& req) {
   } catch (...) {
     return JsonError("synthTracking failed");
   }
-}
-// Mixer input alignment (#644). Start allocates its recording: suspend around it.
-std::string VstBridge::HandleMixerAlignStart(const std::string& req) {
-  try {
-    const json args = ParseArgs(req);
-    const json o = args.empty() ? json::object() : args[0];
-    int32_t coreId = -1;
-    {
-      std::lock_guard<std::mutex> lock(mutex_);
-      const auto it = blockIds_.find(o.value("blockId", ""));
-      if (it == blockIds_.end()) return JsonError("unknown block");
-      coreId = it->second;
-    }
-    int32_t ok = 0;
-    if (plugin_) {
-      plugin_->WithSuspend([&] { ok = openaxe_mixer_align_start(graph_, coreId); });
-    } else {
-      ok = openaxe_mixer_align_start(graph_, coreId);
-    }
-    if (ok != 1) return JsonError("mixerAlignStart: refused");
-    return (json{{"ok", true}}).dump();
-  } catch (...) {
-    return JsonError("mixerAlignStart failed");
-  }
-}
-
-std::string VstBridge::HandleMixerAlignPoll(const std::string&) {
-  int32_t state = OPENAXE_MIXER_ALIGN_IDLE;
-  std::array<float, 16> inputs{};
-  state = openaxe_mixer_align_poll(graph_, inputs.data(), 16);
-  json values = json::array();
-  if (state == OPENAXE_MIXER_ALIGN_DONE) values = inputs;
-  return (json{{"ok", true}, {"state", state}, {"inputs", values}}).dump();
 }
 std::string VstBridge::HandleSetDelayModel(const std::string& req){ try{ json args=ParseArgs(req); json o=args.empty()?json::object():args[0]; std::string jsId=o.value("blockId",""); std::string m=o.value("model",""); OpenAxeDelayModel dm=OPENAXE_DELAY_DIGITAL; if(m=="digital") dm=OPENAXE_DELAY_DIGITAL; else if(m=="analog") dm=OPENAXE_DELAY_ANALOG; else if(m=="tape") dm=OPENAXE_DELAY_TAPE; else return JsonError("unknown model"); int32_t coreId=-1; { std::lock_guard<std::mutex> lock(mutex_); auto it=blockIds_.find(jsId); if(it==blockIds_.end()) return JsonError("unknown block"); coreId=it->second; } if(plugin_) plugin_->WithSuspend([&]{ openaxe_set_delay_model(graph_, coreId, dm); }); else openaxe_set_delay_model(graph_, coreId, dm); return (json{{"ok", true}}).dump(); }catch(...){ return JsonError("setDelayModel failed"); } }
 std::string VstBridge::HandleLoadIrWav(const std::string& req) {

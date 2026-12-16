@@ -57,25 +57,6 @@
   gap: var(--sp-2);
 }
 
-.knobs {
-  display: flex;
-  justify-content: center;
-  gap: var(--sp-2);
-}
-
-.align {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3);
-  margin-top: var(--sp-3);
-}
-
-.alignStatus {
-  margin: 0;
-  font-size: 12px;
-  color: var(--ink-2);
-}
-
 /* No pan or switches here: the fader still lines up with the strips'. */
 .output {
   justify-content: space-between;

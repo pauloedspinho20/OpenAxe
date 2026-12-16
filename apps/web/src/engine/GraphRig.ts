@@ -13,7 +13,6 @@ import { RigBlock } from './RigBlock'
 import { StagedRig } from './StagedRig'
 import { NativeAnalyser, peakSineSource } from '../native/NativeAnalyser'
 import type { PresetRig, StageCapableRig, StagedPresetRig } from '../presets/types'
-import type { MixerAlignStatus } from './mixerAlign'
 import type { RelayPingStatus } from './relayPing'
 
 export { GRID_ROWS, GRID_COLS, IN_RAIL, OUT_RAIL, jack, type Jack } from './gridConfig'
@@ -460,15 +459,6 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig {
 
   pollRelayPing(): Promise<RelayPingStatus> {
     return this.worklet.pollRelayPing()
-  }
-
-  /** Lining up a mixer's inputs (#644) - see engine/mixerAlign.ts. */
-  startMixerAlign(blockId: string): Promise<boolean> {
-    return this.worklet.startMixerAlign(blockId)
-  }
-
-  pollMixerAlign(): Promise<MixerAlignStatus> {
-    return this.worklet.pollMixerAlign()
   }
 
   // ── Master bus (forwarded to the core through the worklet) ──────────────

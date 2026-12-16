@@ -253,10 +253,6 @@ export const PARAM_RANGES = Object.freeze({
     in2_solo: { min: 0, max: 1 },
     in3_solo: { min: 0, max: 1 },
     out_level: { min: 0, max: 1.5 },
-    in0_delay: { min: 0, max: 10 },
-    in1_delay: { min: 0, max: 10 },
-    in2_delay: { min: 0, max: 10 },
-    in3_delay: { min: 0, max: 10 },
   }),
   synth: Object.freeze({
     osc2_detune: { min: -7, max: 7 },
