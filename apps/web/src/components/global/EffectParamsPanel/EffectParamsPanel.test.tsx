@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest'
-import { act, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { EffectParamsPanel } from './EffectParamsPanel'
 import { useGraphStore } from '@/state/graphStore'
 import { useMidiStore } from '@/state/midiStore'
@@ -89,6 +89,20 @@ describe('EffectParamsPanel mixer labels', () => {
     const pan3 = input3.getByRole('slider', { name: 'Pan' })
     expect(level3).toHaveAttribute('aria-disabled', 'true')
     expect(pan3).toHaveAttribute('aria-disabled', 'true')
+  })
+
+  it('has an output knob after the channels, usable with nothing connected', () => {
+    useGraphStore.setState({
+      blocks: [{ id: 'mix', kind: 'mixer', row: 0, col: 3, params: {} }],
+      edges: [],
+    })
+    render(<EffectParamsPanel blockId="mix" block={fakeMixerBlock()} />)
+    const output = screen.getAllByRole('group').at(-1)!
+    expect(output).toHaveAccessibleName('Output')
+    const knob = within(output).getByRole('slider', { name: 'Volume' })
+    expect(knob).toHaveAttribute('aria-disabled', 'false')
+    fireEvent.keyDown(knob, { key: 'ArrowDown' })
+    expect(useGraphStore.getState().blocks[0]?.params.out_level).toBeLessThan(1)
   })
 
   it('leaves the phase switches to the details dialog', () => {
