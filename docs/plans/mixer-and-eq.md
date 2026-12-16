@@ -164,8 +164,10 @@ level into the amp, by up to 6 dB; the Ch 1 input mode avoids it.
   no new bridge method. It includes Mix, which partly cancels with the dry signal. A core
   test compares it with the measured impulse response at 44.1, 48 and 96 kHz. Scroll for Q
   needs a mouse; on touch the Q knobs below do it.
-- Output level, with an optional auto-gain so on/off comparisons are fair.
-- Band types (bell, shelf, notch) and 12/24 dB per octave cuts.
+- Output level (PR 6), -24 to +12 dB, after Mix so it moves the whole block. The curve
+  leaves it out: it shows tone, not volume. Auto-gain is not built.
+- Band types (bell, low shelf, high shelf, notch) for the two mid bands, and 12 or 24 dB
+  per octave cuts (PR 6). Changing either while playing does not click.
 - Graphic band interaction: all ten sliders at +6 dB currently give up to +8.8 dB.
   That is normal for this design; show it honestly on the curve first, and consider
   compensation only as an opt-in.
@@ -174,7 +176,7 @@ level into the amp, by up to 6 dB; the Ch 1 input mode avoids it.
 every host automation id. The mixer has room: 8 now, 12 after phase flip, 25 with
 mute, solo, delay and output level. The EQ is tight: 26 used, 6 free. Output level (1),
 cut slopes (2) and two mid-band types (2) fit; four types plus four enables do not.
-New EQ params also push Mix off index 25, so pin that index first.
+PR 6 used five of the six and pinned Mix at index 25, so one is left.
 
 ## 7. Decisions (made 2026-12-15, all as recommended)
 

@@ -55,4 +55,24 @@ test('drags an EQ band on the curve', async ({ page }, testInfo) => {
     await page.mouse.wheel(0, -200)
     await expect(band).toHaveAttribute('aria-valuetext', /Q 1\.0/)
   }
+
+  const choose = async (menu: string, option: string) => {
+    await dialog.getByRole('combobox', { name: menu }).click()
+    await page.getByRole('option', { name: option, exact: true }).click()
+  }
+
+  // A notch cuts all the way down at the band's frequency, whatever its gain was.
+  await choose('Band 2 Type', 'Notch')
+  await expect(band).not.toHaveAttribute('aria-valuetext', /dB/)
+  await expect.poll(async () => Math.max(...(await heights()))).toBeGreaterThan(0.8)
+  expect(Math.min(...(await heights()))).toBeCloseTo(0.5, 2)
+  await choose('Band 2 Type', 'Bell')
+
+  // The steeper cut sits lower at the bottom of the range. Arrow right is a semitone;
+  // six keep both slopes on the plot.
+  await dialog.getByRole('slider', { name: 'High-pass filter' }).focus()
+  for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowRight')
+  const gentle = (await heights())[0]!
+  await choose('HPF Slope', '24 dB/oct')
+  await expect.poll(async () => (await heights())[0]!).toBeGreaterThan(gentle + 0.1)
 })

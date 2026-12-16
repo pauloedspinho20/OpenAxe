@@ -53,6 +53,16 @@ describe('EqCurve', () => {
     expect(setParam.mock.calls).toEqual([['low_cut', 200]])
   })
 
+  it('moves a notch sideways only: it has no gain', () => {
+    const setParam = setup({ band1_type: 'notch', band1_gain: 9 })
+    expect(screen.getByRole('slider', { name: 'Band 2' })).toHaveAttribute(
+      'aria-valuetext',
+      '500 Hz, Q 0.71',
+    )
+    drag('Band 2', (1000 * Math.log10(2)) / 3, -45)
+    expect(setParam.mock.calls).toEqual([['band1_frequency', 1000]])
+  })
+
   it('offers the ten fixed bands in graphic mode, gain only', () => {
     const setParam = setup({ mode: 'graphic' })
     expect(screen.getAllByRole('slider')).toHaveLength(12)

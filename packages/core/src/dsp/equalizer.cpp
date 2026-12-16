@@ -1,6 +1,7 @@
 #include "openaxe/dsp/equalizer.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <complex>
 
@@ -26,7 +27,16 @@ constexpr int kHighCutParam = kBandParamCount + 1;
 constexpr int kModeParam = kBandParamCount + 2;
 constexpr int kGraphicBandCount = 10;
 constexpr int kGraphicFirstParam = kModeParam + 1;
-constexpr int kParamCount = kGraphicFirstParam + kGraphicBandCount;
+// Mix sits here for good: hosts address it by index, so what follows was added after it
+// (#644). The engine applies Mix and the output level; this class only stores them.
+constexpr int kMixParam = kGraphicFirstParam + kGraphicBandCount;
+static_assert(kMixParam == Equalizer::kMixParam);
+static_assert(kMixParam + 1 == Equalizer::kOutLevelParam);
+constexpr int kLowSlopeParam = kMixParam + 2;   // 0 = 12 dB/oct, 1 = 24
+constexpr int kHighSlopeParam = kMixParam + 3;
+constexpr int kMidTypeFirstParam = kMixParam + 4;  // band1_type, band2_type
+constexpr int kMidTypeCount = 2;
+constexpr int kParamCount = kMidTypeFirstParam + kMidTypeCount;
 // Parametric/graphic switch: both paths run for this long and crossfade.
 constexpr float kModeFadeSeconds = 0.020f;
 constexpr int kModeFadeChunk = 64;
@@ -37,12 +47,20 @@ constexpr float kGraphicFreq[kGraphicBandCount] = {31.25f,  62.5f,   125.0f,  25
 constexpr float kGraphicQ = 1.41421356f;
 
 // Guitar/bass-oriented band types, mirroring ParametricEQ.ts's DEFAULT_BANDS:
-// low-shelf, two sweepable mid peaks, high-shelf.
+// low-shelf, two sweepable mids, high-shelf. The mids can be changed (kMidType).
 const dspark::Equalizer<float, kBandCount>::BandType kBandType[kBandCount] = {
     dspark::Equalizer<float, kBandCount>::BandType::LowShelf,
     dspark::Equalizer<float, kBandCount>::BandType::Peak,
     dspark::Equalizer<float, kBandCount>::BandType::Peak,
     dspark::Equalizer<float, kBandCount>::BandType::HighShelf,
+};
+
+// A mid band's type param, in value order.
+const dspark::Equalizer<float, kBandCount>::BandType kMidType[] = {
+    dspark::Equalizer<float, kBandCount>::BandType::Peak,
+    dspark::Equalizer<float, kBandCount>::BandType::LowShelf,
+    dspark::Equalizer<float, kBandCount>::BandType::HighShelf,
+    dspark::Equalizer<float, kBandCount>::BandType::Notch,
 };
 
 // Generated from packages/core/param_schema.json (issue #51) - run
@@ -63,6 +81,10 @@ constexpr float kDefaults[kParamCount] = {
     20000.0f,              // high_cut: LPF frequency, off at range max
     0.0f,                  // mode: parametric
     0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,  // graphic gains, flat
+    0.4f,                  // mix: the engine's default for this kind
+    0.0f,                  // out_level: unity
+    0.0f, 0.0f,            // low_slope, high_slope: 12 dB/oct
+    0.0f, 0.0f,            // band1_type, band2_type: bell
 };
 
 using EqualizerProc = dspark::Equalizer<float, kBandCount>;
@@ -75,6 +97,10 @@ EqualizerProc::BandConfig BandConfigFor(const float* values, int band) {
   cfg.gain = values[base + 1];
   cfg.q = values[base + 2];
   cfg.type = kBandType[band];
+  if (band >= 1 && band <= kMidTypeCount) {
+    const float type = values[kMidTypeFirstParam + band - 1];
+    cfg.type = kMidType[std::clamp(static_cast<int>(std::lround(type)), 0, 3)];
+  }
   cfg.enabled = true;
   return cfg;
 }
@@ -140,8 +166,9 @@ struct EqualizerTraits {
     (void)value;
     // The cuts live outside the dspark processor (see Equalizer::Impl) - the
     // wrapper still mirrors them, but there is no band to re-derive here.
-    if (index >= kBandParamCount) return;
-    const int band = index / kFieldsPerBand;
+    const bool is_type = index >= kMidTypeFirstParam;
+    if (index >= kBandParamCount && !is_type) return;
+    const int band = is_type ? index - kMidTypeFirstParam + 1 : index / kFieldsPerBand;
     // setBand re-derives the whole band from the three sibling mirror values
     // (`values`), so turning one knob never loses the other two's settings.
     proc.setBand(band, BandConfigFor(values, band));
@@ -185,8 +212,8 @@ struct Equalizer::Impl {
   void RefreshCuts() {
     const float low = dsp.GetParam(kLowCutParam);
     const float high = dsp.GetParam(kHighCutParam);
-    low_cut.SetTarget(low, LowCutEngaged(low));
-    high_cut.SetTarget(high, HighCutEngaged(high));
+    low_cut.SetTarget(low, LowCutEngaged(low), dsp.GetParam(kLowSlopeParam) >= 0.5f);
+    high_cut.SetTarget(high, HighCutEngaged(high), dsp.GetParam(kHighSlopeParam) >= 0.5f);
   }
 
   void ClearGraphic() {
@@ -260,7 +287,7 @@ Equalizer::Equalizer() : impl_(std::make_unique<Impl>()) {}
 Equalizer::~Equalizer() = default;
 
 // Re-prepare for a new sample rate - every biquad's coefficients depend on it -
-// and re-seed all 25 params. Allocates; not real-time safe.
+// and re-seed every param. Allocates; not real-time safe.
 void Equalizer::Reset(double sample_rate) {
   impl_->sample_rate = sample_rate;
   impl_->dsp.Reset(sample_rate);
@@ -284,7 +311,8 @@ void Equalizer::Process(const float* const* input, float* const* output, int num
 // Param surface: 4 bands x (frequency Hz, gain dB, Q), in band order - so
 // index / 3 is the band and index % 3 the field, which is what Apply relies
 // on - followed by low_cut (HPF Hz) and high_cut (LPF Hz), then the graphic
-// mode: mode, graphic0_gain..graphic9_gain.
+// mode: mode, graphic0_gain..graphic9_gain, then mix, out_level, the cuts' slopes and
+// the two mid bands' types.
 int Equalizer::ParamCount() { return DsparkEffect<EqualizerProc, EqualizerTraits>::ParamCount(); }
 
 // Name/symbol/range/unit for one param index (band0_frequency, band0_gain,
@@ -301,8 +329,11 @@ float Equalizer::GetParam(int index) const { return impl_->dsp.GetParam(index); 
 // series HPF/LPF targets instead (Traits::Apply ignores them for the dspark bands).
 void Equalizer::SetParam(int index, float value) {
   impl_->dsp.SetParam(index, value);
-  if (index == kLowCutParam || index == kHighCutParam) impl_->RefreshCuts();
-  if (index >= kGraphicFirstParam && index < kParamCount) {
+  if (index == kLowCutParam || index == kHighCutParam || index == kLowSlopeParam ||
+      index == kHighSlopeParam) {
+    impl_->RefreshCuts();
+  }
+  if (index >= kGraphicFirstParam && index < kGraphicFirstParam + kGraphicBandCount) {
     impl_->RefreshGraphicBand(index - kGraphicFirstParam);
   }
 }
@@ -310,7 +341,7 @@ void Equalizer::SetParam(int index, float value) {
 // The product of the same filters the audio path runs, so a drawn curve cannot
 // drift from the sound. Complex, because Mix adds the dry signal back and the two
 // partly cancel where the EQ shifts phase.
-void Equalizer::ResponseDb(const float* params, float mix, double sample_rate,
+void Equalizer::ResponseDb(const float* params, double sample_rate,
                            const float* frequencies, float* out_db, int count) {
   const float sr = static_cast<float>(sample_rate);
   const bool graphic = params[kModeParam] >= 0.5f;
@@ -333,15 +364,21 @@ void Equalizer::ResponseDb(const float* params, float mix, double sample_rate,
   using Cut = internal::SmoothedCut;
   const float low = params[kLowCutParam];
   const float high = params[kHighCutParam];
-  internal::Biquad low_cut, high_cut;
-  if (LowCutEngaged(low)) low_cut = Cut::Design(Cut::Type::kLowCut, low, sr);
-  if (HighCutEngaged(high)) high_cut = Cut::Design(Cut::Type::kHighCut, high, sr);
+  std::array<internal::Biquad, 2> low_cut, high_cut;
+  if (LowCutEngaged(low)) {
+    low_cut = Cut::Design(Cut::Type::kLowCut, low, params[kLowSlopeParam] >= 0.5f, sr);
+  }
+  if (HighCutEngaged(high)) {
+    high_cut = Cut::Design(Cut::Type::kHighCut, high, params[kHighSlopeParam] >= 0.5f, sr);
+  }
 
-  const double wet = std::clamp(static_cast<double>(mix), 0.0, 1.0);
+  const double wet = std::clamp(static_cast<double>(params[kMixParam]), 0.0, 1.0);
   for (int i = 0; i < count; ++i) {
     const double hz = std::clamp(static_cast<double>(frequencies[i]), 0.0, 0.5 * sample_rate);
     const std::complex<double> z1 = std::polar(1.0, -2.0 * 3.14159265358979323846 * hz / sample_rate);
-    std::complex<double> h = TransferAt(low_cut, z1) * TransferAt(high_cut, z1);
+    std::complex<double> h = 1.0;
+    for (const auto& c : low_cut) h *= TransferAt(c, z1);
+    for (const auto& c : high_cut) h *= TransferAt(c, z1);
     if (graphic) {
       for (const auto& b : graphic_bands) h *= TransferAt(b, z1);
     } else {

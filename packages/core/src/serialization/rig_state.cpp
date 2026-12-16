@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <optional>
 #include <string>
 #include <system_error>
 #include <unordered_map>
@@ -446,6 +447,27 @@ const ReverbControlKey* FindReverbControlKey(const std::string& key) {
     if (key == entry.key) return &entry;
   }
   return nullptr;
+}
+
+// The EQ's select params, by the names the web app stores (stringParamMaps.ts).
+std::optional<float> EqChoice(const std::string& key, const std::string& name) {
+  static const struct {
+    const char* key;
+    const char* name;
+    float value;
+  } kChoices[] = {
+      {"mode", "parametric", 0.0f},     {"mode", "graphic", 1.0f},
+      {"low_slope", "12", 0.0f},        {"low_slope", "24", 1.0f},
+      {"high_slope", "12", 0.0f},       {"high_slope", "24", 1.0f},
+      {"band1_type", "bell", 0.0f},     {"band1_type", "low-shelf", 1.0f},
+      {"band1_type", "high-shelf", 2.0f}, {"band1_type", "notch", 3.0f},
+      {"band2_type", "bell", 0.0f},     {"band2_type", "low-shelf", 1.0f},
+      {"band2_type", "high-shelf", 2.0f}, {"band2_type", "notch", 3.0f},
+  };
+  for (const auto& choice : kChoices) {
+    if (key == choice.key && name == choice.name) return choice.value;
+  }
+  return std::nullopt;
 }
 
 // Sets one param by symbol - the document never carries index order. Returns
@@ -946,11 +968,10 @@ LoadOutcome LoadState(AudioEngine& engine, const char* json_text) {
       if (doc_block.kind == graph::BlockKind::kDelay && key == "model") {
         continue;  // handled in pass 2 (string select or numeric param)
       }
-      // The web app stores the EQ mode by name; core's slot is a number (#644).
-      if (doc_block.kind == graph::BlockKind::kEq && key == "mode" && value.IsString()) {
-        const std::string& mode = *value.AsString();
-        if (mode == "graphic" || mode == "parametric") {
-          SetParamBySymbol(engine, doc_block.new_id, key, mode == "graphic" ? 1.0f : 0.0f);
+      // The web app stores the EQ's choices by name; core's slots are numbers (#644).
+      if (doc_block.kind == graph::BlockKind::kEq && value.IsString()) {
+        if (const std::optional<float> choice = EqChoice(key, *value.AsString())) {
+          SetParamBySymbol(engine, doc_block.new_id, key, *choice);
         } else {
           ++outcome.stats.params_skipped;
         }

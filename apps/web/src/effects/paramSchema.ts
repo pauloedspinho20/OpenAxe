@@ -222,9 +222,10 @@ function mixerInputFields(i: number): Array<KnobField | ToggleField> {
   return fields
 }
 
-function eqBand(index: number, freqDefault: number): KnobField[] {
+function eqBand(index: number, freqDefault: number): ParamFieldSchema[] {
   const group = `Band ${index + 1}`
-  return [
+  const typeKey = `band${index}_type`
+  const fields: ParamFieldSchema[] = [
     {
       key: `band${index}_frequency`,
       label: 'Freq',
@@ -245,7 +246,8 @@ function eqBand(index: number, freqDefault: number): KnobField[] {
       defaultValue: 0,
       formatValue: dB,
       group,
-      visible: parametricOnly,
+      // A notch always cuts all the way, so it has no gain.
+      visible: (v) => parametricOnly(v) && v[typeKey] !== 'notch',
     },
     {
       key: `band${index}_q`,
@@ -259,6 +261,26 @@ function eqBand(index: number, freqDefault: number): KnobField[] {
       visible: parametricOnly,
     },
   ]
+  if (index === 1 || index === 2) {
+    fields.push({
+      key: typeKey,
+      label: `Band ${index + 1} Type`,
+      control: 'select',
+      options: [
+        { value: 'bell', label: 'Bell' },
+        { value: 'low-shelf', label: 'Low shelf' },
+        { value: 'high-shelf', label: 'High shelf' },
+        { value: 'notch', label: 'Notch' },
+      ],
+      defaultValue: 'bell',
+      group,
+      visible: parametricOnly,
+      detailsOnly: true,
+      description:
+        'Bell lifts or cuts around the frequency. A shelf moves everything below or above it. Notch removes one narrow spot, such as hum or a ringing note.',
+    })
+  }
+  return fields
 }
 
 /** The EQ's parametric bands are out of the signal path in graphic mode, so their knobs hide. */
@@ -505,6 +527,32 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       description: 'Low-pass filter after the bands. Trims fizz without spending a band.',
     },
     {
+      key: 'low_slope',
+      label: 'HPF Slope',
+      control: 'select',
+      options: [
+        { value: '12', label: '12 dB/oct' },
+        { value: '24', label: '24 dB/oct' },
+      ],
+      defaultValue: '12',
+      group: 'Cuts',
+      detailsOnly: true,
+      description: 'How fast the high-pass filter falls away. 24 dB/oct is the tighter cut.',
+    },
+    {
+      key: 'high_slope',
+      label: 'LPF Slope',
+      control: 'select',
+      options: [
+        { value: '12', label: '12 dB/oct' },
+        { value: '24', label: '24 dB/oct' },
+      ],
+      defaultValue: '12',
+      group: 'Cuts',
+      detailsOnly: true,
+      description: 'How fast the low-pass filter falls away. 24 dB/oct is the tighter cut.',
+    },
+    {
       key: 'mix',
       label: 'Mix',
       control: 'knob',
@@ -514,6 +562,17 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       defaultValue: 1,
       formatValue: percent,
       description: 'Dry/wet blend. 0 = dry, 1 = fully wet.',
+    },
+    {
+      key: 'out_level',
+      label: 'Output',
+      control: 'knob',
+      ...range('eq', 'out_level'),
+      step: 0.5,
+      defaultValue: 0,
+      formatValue: dB,
+      description:
+        'Level after the EQ. Use it to match the bypassed level, so you judge the tone and not the volume.',
     },
     {
       key: 'mode',

@@ -414,7 +414,8 @@ int main() {
             { "id": "dly1", "kind": "delay", "row": 1, "col": 3,
               "params": { "model": "tape", "time": 380, "feedback": 0.45 } },
             { "id": "eq1", "kind": "eq", "row": 2, "col": 3,
-              "params": { "mode": "graphic", "graphic5_gain": 6 } }
+              "params": { "mode": "graphic", "graphic5_gain": 6, "low_slope": "24",
+                          "band1_type": "notch", "band2_type": "high-shelf", "out_level": -3 } }
           ],
           "edges": [
             { "from": { "blockId": "IN", "port": 0 }, "to": { "blockId": "amp1", "port": 0 } },
@@ -464,6 +465,11 @@ int main() {
     // eq = block 3: the mode is stored by name on the web.
     OPENAXE_EXPECT(GetParamBySymbol(legacy, 3, "mode") == 1.0f);
     OPENAXE_EXPECT(GetParamBySymbol(legacy, 3, "graphic5_gain") == 6.0f);
+    OPENAXE_EXPECT(GetParamBySymbol(legacy, 3, "low_slope") == 1.0f);
+    OPENAXE_EXPECT(GetParamBySymbol(legacy, 3, "high_slope") == 0.0f);  // absent: as before
+    OPENAXE_EXPECT(GetParamBySymbol(legacy, 3, "band1_type") == 3.0f);
+    OPENAXE_EXPECT(GetParamBySymbol(legacy, 3, "band2_type") == 2.0f);
+    OPENAXE_EXPECT(GetParamBySymbol(legacy, 3, "out_level") == -3.0f);
 
     // Rails wired through their grid names.
     OPENAXE_EXPECT(openaxe_is_master_muted(legacy) == 0);

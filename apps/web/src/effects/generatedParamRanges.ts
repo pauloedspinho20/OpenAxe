@@ -57,6 +57,12 @@ export const PARAM_RANGES = Object.freeze({
     graphic7_gain: { min: -12, max: 12 },
     graphic8_gain: { min: -12, max: 12 },
     graphic9_gain: { min: -12, max: 12 },
+    mix: { min: 0, max: 1 },
+    out_level: { min: -24, max: 12 },
+    low_slope: { min: 0, max: 1 },
+    high_slope: { min: 0, max: 1 },
+    band1_type: { min: 0, max: 3 },
+    band2_type: { min: 0, max: 3 },
   }),
   chorus: Object.freeze({
     rate: { min: 0.1, max: 10 },

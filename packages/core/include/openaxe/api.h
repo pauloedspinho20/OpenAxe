@@ -693,8 +693,8 @@ int32_t openaxe_compute_fingerprint(const char* json, float* out_gain_db,
 // Pure function - no graph, no state. Allocates, so not for the audio thread.
 
 // Magnitude in dB of an EQ block with these settings at each frequency, from the same
-// filters the audio runs: both modes, the cuts and Mix. `params` are the block's values
-// in param-index order; a missing Mix counts as fully wet. Returns `count`, or 0 for bad
+// filters the audio runs: both modes, the cuts and Mix, but not the output level. `params`
+// are all of the block's values in param-index order. Returns `count`, or 0 for bad
 // arguments, too few params, or a build without the EQ.
 int32_t openaxe_eq_response(const float* params, int32_t num_params, double sample_rate,
                             const float* frequencies, float* out_db, int32_t count);

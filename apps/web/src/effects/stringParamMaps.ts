@@ -14,6 +14,14 @@ const FILTER_TYPE_MAP: Record<string, number> = { wah: 0, envelope: 1, ladder: 2
 const ENV_DIRECTION_MAP: Record<string, number> = { up: 0, down: 1 }
 const WAH_VOICE_MAP: Record<string, number> = { classic: 0, vocal: 1, full: 2, bandpass: 3 }
 const SLOPE_MAP: Record<string, number> = { '12': 0, '18': 1, '24': 2 }
+// The EQ's cut slopes and mid band types (#644). Core's preset loader has the same names.
+const EQ_SLOPE_MAP: Record<string, number> = { '12': 0, '24': 1 }
+const EQ_BAND_TYPE_MAP: Record<string, number> = {
+  bell: 0,
+  'low-shelf': 1,
+  'high-shelf': 2,
+  notch: 3,
+}
 const FREEZE_MAP: Record<string, number> = { off: 0, on: 1 }
 const SPEED_MAP: Record<string, number> = { stop: 0, chorale: 1, tremolo: 2 }
 const SHAPE_MAP: Record<string, number> = { sine: 0, triangle: 1, square: 2 }
@@ -44,6 +52,12 @@ export function mapStringParam(kind: BlockKind, key: string, value: string): num
       return WAH_VOICE_MAP[value]
     case 'slope':
       return SLOPE_MAP[value]
+    case 'low_slope':
+    case 'high_slope':
+      return EQ_SLOPE_MAP[value]
+    case 'band1_type':
+    case 'band2_type':
+      return EQ_BAND_TYPE_MAP[value]
     case 'freeze':
       return FREEZE_MAP[value]
     case 'speed':
