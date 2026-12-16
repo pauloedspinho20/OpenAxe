@@ -600,7 +600,7 @@ void TestMixerPerInputLevelAndPan() {
   // Param surface: 4 inputs x (level + pan), then 4 each of invert, mute and solo,
   // then the output level = 21. First is
   // in0_level (unity), second in0_pan (centre).
-  OPENAXE_EXPECT(engine.ParamCount(mixer) == 25);
+  OPENAXE_EXPECT(engine.ParamCount(mixer) == 21);
   const auto info0 = engine.ParamInfo(mixer, 0);
   const auto info1 = engine.ParamInfo(mixer, 1);
   OPENAXE_EXPECT(info0 && std::string(info0->symbol) == "in0_level");

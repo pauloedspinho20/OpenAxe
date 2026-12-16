@@ -77,8 +77,6 @@ class VstBridge {
   std::string HandleSetDelayModel(const std::string& argsJson);
   std::string HandleSetSynthConfig(const std::string& argsJson);
   std::string HandleSynthTracking(const std::string& argsJson);
-  std::string HandleMixerAlignStart(const std::string& argsJson);
-  std::string HandleMixerAlignPoll(const std::string& argsJson);
   std::string HandleSetRelayLink(const std::string& argsJson);
   std::string HandleSetRelayHardware(const std::string& argsJson);
   std::string HandleSetRelayMuted(const std::string& argsJson);

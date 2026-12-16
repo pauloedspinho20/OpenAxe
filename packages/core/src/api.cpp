@@ -365,27 +365,6 @@ int32_t openaxe_get_block_latency(OpenAxeGraph* graph, int32_t block_id) {
   return LiveEngine(graph)->BlockLatencySamples(block_id);
 }
 
-int32_t openaxe_mixer_align_start(OpenAxeGraph* graph, int32_t block_id) {
-  return LiveEngine(graph)->StartMixerAlign(block_id) ? 1 : 0;
-}
-
-int32_t openaxe_mixer_align_poll(OpenAxeGraph* graph, float* out_inputs, int32_t count) {
-  using State = openaxe::engine::MixerAlignResult::State;
-  static_assert(static_cast<int>(State::kDone) == OPENAXE_MIXER_ALIGN_DONE);
-  static_assert(static_cast<int>(State::kNoMatch) == OPENAXE_MIXER_ALIGN_NO_MATCH);
-  const openaxe::engine::MixerAlignResult result = LiveEngine(graph)->PollMixerAlign();
-  if (result.state == State::kDone && out_inputs) {
-    int32_t at = 0;
-    for (const auto& in : result.inputs) {
-      const float row[4] = {in.aligned ? 1.0f : 0.0f, in.delay_ms, in.invert ? 1.0f : 0.0f, in.correlation};
-      for (const float value : row) {
-        if (at < count) out_inputs[at++] = value;
-      }
-    }
-  }
-  return static_cast<int32_t>(result.state);
-}
-
 int32_t openaxe_relay_ping_start(OpenAxeGraph* graph, int32_t out_code, int32_t in_code) {
   return LiveEngine(graph)->StartRelayPing(out_code, in_code) ? 1 : 0;
 }

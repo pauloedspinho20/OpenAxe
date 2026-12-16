@@ -2387,50 +2387,6 @@
           "max": 1.5,
           "unit": "x",
           "smoothing": { "mode": "exponential", "timeConstant": 0.03 }
-        },
-        {
-          "symbol": "in0_delay",
-          "label": "Input 1 Delay",
-          "min": 0,
-          "max": 10,
-          "unit": "ms",
-          "smoothing": {
-            "mode": "none",
-            "timeConstant": 0
-          }
-        },
-        {
-          "symbol": "in1_delay",
-          "label": "Input 2 Delay",
-          "min": 0,
-          "max": 10,
-          "unit": "ms",
-          "smoothing": {
-            "mode": "none",
-            "timeConstant": 0
-          }
-        },
-        {
-          "symbol": "in2_delay",
-          "label": "Input 3 Delay",
-          "min": 0,
-          "max": 10,
-          "unit": "ms",
-          "smoothing": {
-            "mode": "none",
-            "timeConstant": 0
-          }
-        },
-        {
-          "symbol": "in3_delay",
-          "label": "Input 4 Delay",
-          "min": 0,
-          "max": 10,
-          "unit": "ms",
-          "smoothing": {
-            "mode": "none",
-            "timeConstant": 0
-          }
         }
       ],
       "comment": "Mixer blocks (dsp lives in engine.cpp Process(), not a DSP wrapper). Per-input level and stereo pan, applied to each of the kMixerInputCount independent input jacks before they're summed into port 0 - the core replacement for the web's per-input GainNode + StereoPanner. Symbols match the web MixerBlock's in{i}_level/in{i}_pan param keys so the UI and the desktop bridge forward them unchanged. in{i}_invert (>= 0.5 flips that input's polarity) is appended after all level/pan pairs, so existing indices - and the host automation slots built on them - stay put. in{i}_mute, in{i}_solo (both switches at >= 0.5) and out_level follow for the same reason."

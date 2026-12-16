@@ -20,7 +20,7 @@ desktop app and plugin were not run for this audit.
 | 4   | Mixer channel strip UI: mute, solo, meters, labels               | M    | 1          |
 | 5   | EQ curve for both modes, draggable bands                         | M    | 2          |
 | 6   | EQ output level, band types, cut slopes                          | M    | -          |
-| 7   | Mixer per-input delay and auto-align                             | L    | 1, 4       |
+| 7   | Mixer per-input delay and auto-align (removed, see below)        | L    | 1, 4       |
 
 PRs 1-3 all touch `packages/core`, and PRs 1 and 3 touch `engine.cpp`, which has
 uncommitted reverb work in it. Start them from `dev` after #618 lands. Any core
@@ -150,15 +150,10 @@ level into the amp, by up to 6 dB; the Ch 1 input mode avoids it.
   Both done in PR 4. The dialog existed but no button opened it for a Mixer; now one does.
   Meters read after the strip (`openaxe_get_mixer_input_meter`), mute wins over solo, and
   a solo on an input with no cable is ignored.
-- Per-input delay, 0-10 ms in whole samples (PR 7), for lining up two cabs or a dry path
-  with a wet one. A change crossfades over 40 ms, so it neither clicks nor bends pitch.
-- "Align" button (PR 7, `openaxe_mixer_align_start` / `_poll`). It listens to the inputs
-  ahead of their strips while you play, records a second once two of them sound, and sets
-  the delay and phase that make the sum fullest. The slowest path gets no delay. Near-ties,
-  as with one held note, go to the smaller move. Inputs with too little in common
-  (correlation under 0.3) are left alone. `capture_align.cpp` was not reused: its long FFT
-  would stall the audio thread it shares on the web, so `input_aligner.h` searches at a low
-  rate first and works in steps of about a millisecond.
+- Per-input delay (0-10 ms) and an "Align" button were built in PR 7 and then removed
+  before any release: the controls were not wanted in the mixer. The code is in 7f563adc2.
+- The main panel shows Volume and Pan per channel, each channel in its own titled
+  `ParamGroup`. Phase, mute and solo are in Mixer Details, whose button shows which are on.
 
 **EQ (PRs 5 and 6)**
 
@@ -179,7 +174,8 @@ level into the amp, by up to 6 dB; the Ch 1 input mode avoids it.
   compensation only as an opt-in.
 
 **Parameter budget.** The plugin allows 32 params per block and changing that remaps
-every host automation id. The mixer has room: it uses 25 with PR 7 in. The EQ is tight: 26 used, 6 free. Output level (1),
+every host automation id. The mixer has room: 8 now, 12 after phase flip, 25 with
+mute, solo, delay and output level. The EQ is tight: 26 used, 6 free. Output level (1),
 cut slopes (2) and two mid-band types (2) fit; four types plus four enables do not.
 PR 6 used five of the six and pinned Mix at index 25, so one is left.
 

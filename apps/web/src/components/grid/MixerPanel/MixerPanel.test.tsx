@@ -1,14 +1,13 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { EffectDetailsDialog } from '../EffectDetailsDialog/EffectDetailsDialog'
 import { useGraphStore } from '../../../state/graphStore'
 import type { GraphRig } from '../../../engine/GraphRig'
-import type { MixerAlignRig } from '../../../engine/mixerAlign'
 import type { Block } from '../../../engine/blocks/Block'
 
 const analyser = { fftSize: 8, getByteTimeDomainData: () => {} } as unknown as AnalyserNode
 
-function openDialog(align: Partial<MixerAlignRig> = {}) {
+function openDialog() {
   const getMixerInputAnalyser = vi.fn(() => analyser)
   const block = { kind: 'mixer', getParams: () => ({}), setParams: () => {} } as unknown as Block
   const rig = {
@@ -16,12 +15,9 @@ function openDialog(align: Partial<MixerAlignRig> = {}) {
     getBlockAnalyser: () => analyser,
     getBlockInputAnalyser: () => analyser,
     getMixerInputAnalyser,
-    ...align,
   } as unknown as GraphRig
-  const view = render(
-    <EffectDetailsDialog open onClose={() => {}} kind="mixer" blockId="mix" rig={rig} />,
-  )
-  return { getMixerInputAnalyser, unmount: view.unmount }
+  render(<EffectDetailsDialog open onClose={() => {}} kind="mixer" blockId="mix" rig={rig} />)
+  return { getMixerInputAnalyser }
 }
 
 const stored = () => useGraphStore.getState().blocks.find((b) => b.id === 'mix')?.params
@@ -83,68 +79,5 @@ describe('Mixer channel strips', () => {
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
     fireEvent.contextMenu(screen.getByRole('slider', { name: 'Delay Volume' }))
     expect(screen.getByRole('menu')).toBeInTheDocument()
-  })
-
-  describe('Align', () => {
-    const done = {
-      state: 'done' as const,
-      inputs: [
-        { input: 0, delayMs: 0, invert: true },
-        { input: 1, delayMs: 1.22916, invert: false },
-      ],
-    }
-    const button = () => screen.getByRole('button', { name: 'Align inputs' })
-
-    it('sets delay and phase for the inputs it lined up, and says what it did', async () => {
-      const pollMixerAlign = vi
-        .fn()
-        .mockResolvedValueOnce({ state: 'listening', inputs: [] })
-        .mockResolvedValue(done)
-      openDialog({ startMixerAlign: vi.fn().mockResolvedValue(true), pollMixerAlign })
-      fireEvent.click(button())
-      expect(screen.getByText(/play a few chords/)).toBeInTheDocument()
-      await screen.findByText('Aligned: Delay phase inverted; Input 2 delayed 1.23 ms.')
-      expect(stored()).toEqual({ in0_delay: 0, in0_invert: 1, in1_delay: 1.229, in1_invert: 0 })
-    })
-
-    it.each([
-      ['silent', /Heard nothing/],
-      ['no-match', /too different/],
-    ] as const)('changes nothing when the answer is %s', async (state, message) => {
-      openDialog({
-        startMixerAlign: vi.fn().mockResolvedValue(true),
-        pollMixerAlign: vi.fn().mockResolvedValue({ state, inputs: [] }),
-      })
-      fireEvent.click(button())
-      await screen.findByText(message)
-      expect(stored()).toEqual({})
-    })
-
-    it('drops the result when cancelled or closed', async () => {
-      let answer = (_: typeof done) => {}
-      const pollMixerAlign = vi.fn(() => new Promise<typeof done>((resolve) => (answer = resolve)))
-      const { unmount } = openDialog({
-        startMixerAlign: vi.fn().mockResolvedValue(true),
-        pollMixerAlign,
-      })
-      for (const stop of [
-        () => fireEvent.click(screen.getByRole('button', { name: 'Cancel aligning' })),
-        unmount,
-      ]) {
-        pollMixerAlign.mockClear()
-        fireEvent.click(button())
-        await waitFor(() => expect(pollMixerAlign).toHaveBeenCalled())
-        stop()
-        await act(async () => answer(done))
-        expect(stored()).toEqual({})
-      }
-    })
-
-    it('needs two connected inputs', () => {
-      useGraphStore.getState().disconnect('e2')
-      openDialog()
-      expect(button()).toBeDisabled()
-      expect(screen.getByText('Connect two inputs to line them up.')).toBeInTheDocument()
-    })
   })
 })

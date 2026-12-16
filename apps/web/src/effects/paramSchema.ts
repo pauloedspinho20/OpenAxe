@@ -21,6 +21,10 @@ interface KnobField {
   formatValue: (value: number) => string
   /** Visually clusters fields (e.g. EQ's 4 bands) - purely a rendering hint. */
   group?: string
+  /** The group's title where it differs from `group`, e.g. the block feeding a mixer input. */
+  groupLabel?: string
+  /** Text under the knob inside a titled group (GROUP_PANEL_KINDS), where `label` would repeat the title. */
+  shortLabel?: string
   /** Knob diameter in px for this field; overrides the kind's default from KNOB_SIZE_BY_KIND. */
   size?: number
   /** Render as a small vertical fader with a detent at `defaultValue` instead of a knob (still a numeric param). */
@@ -72,8 +76,6 @@ export interface ToggleField {
   control: 'toggle'
   /** Text on the button itself, e.g. "Ø". */
   buttonLabel: string
-  /** Short text under the button, where the full `label` would crowd its neighbours. */
-  caption?: string
   /** Accessible name - the button text alone rarely says what it switches. */
   ariaLabel: string
   min: number
@@ -99,7 +101,11 @@ export const DEFAULT_KNOB_SIZE = 50
  */
 export const KNOB_SIZE_BY_KIND: Partial<Record<BlockKind, number>> = {
   eq: 40,
+  mixer: 36,
 }
+
+/** Kinds whose main panel puts each group of controls in its own titled inner panel. */
+export const GROUP_PANEL_KINDS: ReadonlySet<BlockKind> = new Set<BlockKind>(['mixer'])
 
 type SymbolRange = { min: number; max: number }
 /** reverb is excluded - see the comment above EFFECT_PARAM_SCHEMAS.reverb for why its knobs
@@ -152,7 +158,6 @@ const plain = (value: number) => value.toFixed(2)
 // just format the raw value, no conversion.
 const msRaw = (value: number) => `${Math.round(value)}ms`
 const msPrecise = (value: number) => `${value.toFixed(1)}ms`
-const msFine = (value: number) => `${value.toFixed(2)}ms`
 const percentRaw = (value: number) => `${Math.round(value)}%`
 const hzPrecise = (value: number) => `${value.toFixed(1)}Hz`
 
@@ -164,6 +169,7 @@ function mixerInputFields(i: number): Array<KnobField | ToggleField> {
       key: `in${i}_level`,
       description: 'Mixer input level.',
       label: `In ${i + 1} Level`,
+      shortLabel: 'Volume',
       control: 'knob',
       ...range('mixer', `in${i}_level`),
       step: 0.01,
@@ -175,6 +181,7 @@ function mixerInputFields(i: number): Array<KnobField | ToggleField> {
       key: `in${i}_pan`,
       description: 'Mixer input pan.',
       label: `In ${i + 1} Pan`,
+      shortLabel: 'Pan',
       control: 'knob',
       ...range('mixer', `in${i}_pan`),
       step: 0.01,
@@ -188,12 +195,12 @@ function mixerInputFields(i: number): Array<KnobField | ToggleField> {
         'Flips the phase (polarity) of this input. If two blended paths sound thin, flip one and keep whichever setting has more low end.',
       label: `Input ${i + 1} Phase`,
       buttonLabel: 'Ø',
-      caption: 'Phase',
       ariaLabel: `Invert phase, Input ${i + 1}`,
       control: 'toggle',
       ...range('mixer', `in${i}_invert`),
       defaultValue: 0,
       group,
+      detailsOnly: true,
     },
     {
       key: `in${i}_mute`,
@@ -216,18 +223,6 @@ function mixerInputFields(i: number): Array<KnobField | ToggleField> {
       control: 'toggle',
       ...range('mixer', `in${i}_solo`),
       defaultValue: 0,
-      group,
-      detailsOnly: true,
-    },
-    {
-      key: `in${i}_delay`,
-      description: 'Holds this input back to line it up with a slower path. Align sets it for you.',
-      label: `In ${i + 1} Delay`,
-      control: 'knob',
-      ...range('mixer', `in${i}_delay`),
-      step: 0.01,
-      defaultValue: 0,
-      formatValue: msFine,
       group,
       detailsOnly: true,
     },
@@ -2268,17 +2263,20 @@ export function getMixerParamSchema(
   edges: EdgeInstance[],
 ): ParamFieldSchema[] {
   const inputs = getMixerInputs(blockId, blocks, edges)
-  return getParamSchema('mixer').map((field) => {
-    const match = /^in(\d+)_(level|pan|invert|mute|solo|delay)$/.exec(field.key)
+  return getParamSchema('mixer').map((field): ParamFieldSchema => {
+    const match = /^in(\d+)_(level|pan|invert|mute|solo)$/.exec(field.key)
     const input = match && inputs[Number(match[1])]
-    if (!input) return field
-    if (!input.connected) return { ...field, disabled: true }
-    if (!input.sourceLabel) return { ...field, disabled: false }
+    if (!input || field.control === 'select') return field
+    const disabled = !input.connected
+    const groupLabel = mixerInputName(input, Number(match[1]))
+    if (!input.sourceLabel) {
+      return field.control === 'knob' ? { ...field, groupLabel, disabled } : { ...field, disabled }
+    }
     const { noun, action } = MIXER_FIELD_WORDS[match[2] as keyof typeof MIXER_FIELD_WORDS]
     const label = `${input.sourceLabel} ${noun}`
     return field.control === 'toggle'
-      ? { ...field, label, ariaLabel: `${action}, ${input.sourceLabel}`, disabled: false }
-      : { ...field, label, disabled: false }
+      ? { ...field, label, ariaLabel: `${action}, ${input.sourceLabel}`, disabled }
+      : { ...field, label, groupLabel, disabled }
   })
 }
 
@@ -2288,13 +2286,17 @@ const MIXER_FIELD_WORDS = {
   invert: { noun: 'Phase', action: 'Invert phase' },
   mute: { noun: 'Mute', action: 'Mute' },
   solo: { noun: 'Solo', action: 'Solo' },
-  delay: { noun: 'Delay', action: '' },
 } as const
 
 export interface MixerInput {
   connected: boolean
   /** The block feeding this input; null with no cable, or straight from the IN rail. */
   sourceLabel: string | null
+}
+
+/** A Mixer channel's title: the block feeding it, else its number. */
+export function mixerInputName(input: MixerInput, index: number): string {
+  return input.sourceLabel ?? `Input ${index + 1}`
 }
 
 /** What feeds each Mixer input, in input order. */

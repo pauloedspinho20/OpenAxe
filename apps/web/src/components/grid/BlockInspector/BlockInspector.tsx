@@ -88,13 +88,13 @@ export function BlockInspector({
   })
   const [detailsOpen, setDetailsOpen] = useState(false)
   const [addOpen, setAddOpen] = useState(false)
-  // Mute and solo are set in the Mixer's dialog, so its button says when one is
-  // silencing something. Just the text, so knob moves don't re-render this.
+  // Phase, mute and solo are set in the Mixer's dialog, so its button says when one
+  // is on. Just the text, so knob moves don't re-render this.
   const mixerBadge = useGraphStore((s) => {
     const mixer = s.blocks.find((b) => b.id === instance?.id && b.kind === 'mixer')
     const on = (name: string) =>
       Object.entries(mixer?.params ?? {}).some(([k, v]) => k.endsWith(name) && Number(v) >= 0.5)
-    return `${on('_mute') ? 'M' : ''}${on('_solo') ? 'S' : ''}`
+    return `${on('_invert') ? 'Ø' : ''}${on('_mute') ? 'M' : ''}${on('_solo') ? 'S' : ''}`
   })
   const [effectDetailsOpen, setEffectDetailsOpen] = useState(false)
   const openBrowser = useTone3000Browser((s) => s.openBrowser)

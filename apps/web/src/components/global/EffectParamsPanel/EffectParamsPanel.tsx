@@ -1,8 +1,9 @@
 import { memo, useCallback, useMemo, useState } from 'react'
-import { Fader, HardwareKnob, Select, type ContextMenuAnchor } from '@openaxe/ui'
+import { Fader, HardwareKnob, ParamGroup, Select, type ContextMenuAnchor } from '@openaxe/ui'
 import type { Block } from '@/engine/blocks/Block'
 import {
   DEFAULT_KNOB_SIZE,
+  GROUP_PANEL_KINDS,
   KNOB_SIZE_BY_KIND,
   getParamSchema,
   type ParamFieldSchema,
@@ -63,6 +64,8 @@ interface ParamKnobFieldProps {
   field: KnobField
   value: number
   size: number
+  /** Inside a titled group, which already says what the knob belongs to. */
+  short: boolean
   highlighted: boolean
   setParam: (key: string, value: number | string) => void
   onOpenMidiMenu: (field: KnobField, anchor: ContextMenuAnchor) => void
@@ -72,6 +75,7 @@ const ParamKnobField = memo(function ParamKnobField({
   field,
   value,
   size,
+  short,
   highlighted,
   setParam,
   onOpenMidiMenu,
@@ -93,7 +97,7 @@ const ParamKnobField = memo(function ParamKnobField({
 
   return (
     <HardwareKnob
-      label={field.label}
+      label={(short && field.shortLabel) || field.label}
       value={mapping.toKnob(value)}
       min={mapping.min}
       max={mapping.max}
@@ -116,6 +120,7 @@ export function EffectParamsPanel({ blockId, block }: EffectParamsPanelProps) {
   const { values, setParam } = useBlockParamValues(blockId, block)
   const kindKnobSize = KNOB_SIZE_BY_KIND[block.kind]
   const isMixer = block.kind === 'mixer'
+  const groupPanels = GROUP_PANEL_KINDS.has(block.kind)
   const mixer = useMixerSchema(isMixer ? blockId : null)
   // A reverb's defaults depend on its algorithm.
   const reverbAlgorithm = values.reverbAlgorithm ?? 'hall'
@@ -223,6 +228,7 @@ export function EffectParamsPanel({ blockId, block }: EffectParamsPanelProps) {
         field={field}
         value={current}
         size={field.size ?? kindKnobSize ?? DEFAULT_KNOB_SIZE}
+        short={groupPanels}
         highlighted={
           !field.disabled &&
           learningKey === actionKey({ kind: 'param', blockId, paramKey: field.key })
@@ -239,18 +245,30 @@ export function EffectParamsPanel({ blockId, block }: EffectParamsPanelProps) {
         // never between knobs.
         const selectors = fields.filter((f) => f.control === 'select')
         const mainFields = fields.filter((f) => f.control !== 'select')
+        const controls = (
+          <div
+            className={`${styles.fields} ${fields.some((f) => f.control === 'knob' && f.fader) ? styles.fieldsWithFaders : ''}`}
+          >
+            {mainFields.map(renderField)}
+            {selectors.map(renderField)}
+          </div>
+        )
+        if (groupPanels && groupName) {
+          const titled = fields.find((f) => f.control === 'knob' && f.groupLabel)
+          return (
+            <ParamGroup
+              key={groupName}
+              label={(titled?.control === 'knob' && titled.groupLabel) || groupName}
+              disabled={fields.every((f) => f.control !== 'select' && f.disabled)}
+              className={styles.groupPanel}
+            >
+              {controls}
+            </ParamGroup>
+          )
+        }
         return (
           <div key={groupName || '_'} className={styles.group}>
-            {/*      {groupName && <span className={`label ${styles.groupLabel}`}>{groupName}</span>} */}
-            {/*  {selectors.length > 0 && (
-              <div className={styles.selectRow}>{selectors.map(renderField)}</div>
-            )} */}
-            <div
-              className={`${styles.fields} ${fields.some((f) => f.control === 'knob' && f.fader) ? styles.fieldsWithFaders : ''} ${isMixer ? styles.mixerFields : ''}`}
-            >
-              {mainFields.map(renderField)}
-              {selectors.map(renderField)}
-            </div>
+            {controls}
           </div>
         )
       })}
