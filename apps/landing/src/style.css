@@ -470,13 +470,14 @@ code {
 }
 
 .brand-word {
-  font-family: var(--font-display);
-  font-weight: 800;
-  letter-spacing: 0.14em;
+  display: block;
+  height: 14px;
+  width: auto;
+  fill: currentColor;
 }
 
-.brand-word span {
-  color: var(--led-hot);
+.brand-word-axe {
+  fill: var(--led-hot);
 }
 
 .brand .ver {
@@ -867,11 +868,8 @@ code {
   width: 82%;
   height: 82%;
   aspect-ratio: 1;
-  border-radius: 50%;
   object-fit: contain;
-  box-shadow:
-    0 16px 40px var(--shadow-deep),
-    0 0 0 1px var(--seam-strong);
+  filter: drop-shadow(0 14px 24px var(--shadow-deep));
 }
 
 .hero-scroll-cue {

@@ -114,6 +114,13 @@ Each has a `--fix`/write mode (`sync-version.mjs`'s is the no-flag default,
 not `--fix`); a fix still requires re-running the relevant build (wasm
 rebuild, CMake reconfigure, etc.) to take effect.
 
+## Logo and icons
+
+`node scripts/gen-brand-icons.mjs` owns the logo and wordmark geometry: it writes the SVGs in
+`brand/`, every favicon/PWA/desktop/iOS/Android icon, and
+the `logoGeometry.ts` / `wordmarkGeometry.ts` modules in `packages/ui`. Change the script and
+re-run it; never edit the outputs.
+
 ## Env vars
 
 | Var                     | Where                                                        | Purpose                                                                                                                                                                                                                            |

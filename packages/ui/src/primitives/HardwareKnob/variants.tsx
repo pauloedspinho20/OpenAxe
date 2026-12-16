@@ -29,7 +29,7 @@ function counterRotateGradient(angle: number): string {
 const isDev = Boolean((import.meta as { env?: { DEV?: boolean } }).env?.DEV)
 const warnedVariants = new Set<string>()
 
-const VintageSkirtSvg = memo(function VintageSkirtSvg({
+export const VintageSkirtSvg = memo(function VintageSkirtSvg({
   id,
   angle,
 }: {
