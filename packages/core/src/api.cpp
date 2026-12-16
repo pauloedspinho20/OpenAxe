@@ -573,12 +573,12 @@ int32_t openaxe_is_tuner_muted(OpenAxeGraph* graph) {
 }
 
 // ── Metering ────────────────────────────────────────────────────────────
-// Peak |sample| over the block's last processed buffer, 0 for unknown ids.
+// Recent peak |sample| of the block's output, 0 for unknown ids.
 float openaxe_get_meter(OpenAxeGraph* graph, int32_t block_id) {
   return LiveEngine(graph)->GetMeter(block_id);
 }
 
-// Post-input-trim peak over the block's last processed buffer, 0 for unknown ids.
+// Recent post-input-trim peak, 0 for unknown ids.
 float openaxe_get_input_meter(OpenAxeGraph* graph, int32_t block_id) {
   return LiveEngine(graph)->GetInputMeter(block_id);
 }

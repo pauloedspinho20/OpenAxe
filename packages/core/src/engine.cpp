@@ -542,6 +542,37 @@ constexpr double kAmpFoldSeconds = 0.030;
 // Delay's stereo_mode slot (0 stereo, 1 ping-pong) - dsp/delay.cpp's kStereoModeParam.
 constexpr int kDelayStereoModeParam = 6;
 
+// How long a meter keeps showing a peak, at least; twice this at most. Longer than
+// the front ends' 50 ms poll, with room for a late one.
+constexpr double kMeterHoldSeconds = 0.075;
+
+namespace {
+
+// A level meter's value: the loudest peak over the last one to two hold windows, so
+// one shorter than the gap between two polls still shows. Reading it changes
+// nothing, since several views can watch the same meter. Add() is audio thread only.
+class PeakMeter {
+ public:
+  void Add(float peak, int num_frames, int window_frames) {
+    current_ = std::max(current_, peak);
+    value_.store(std::max(previous_, current_), std::memory_order_relaxed);
+    frames_ += num_frames;
+    if (frames_ < window_frames) return;
+    previous_ = current_;
+    current_ = 0.0f;
+    frames_ = 0;
+  }
+  float Read() const { return value_.load(std::memory_order_relaxed); }
+
+ private:
+  std::atomic<float> value_{0.0f};
+  float previous_ = 0.0f;
+  float current_ = 0.0f;
+  int frames_ = 0;
+};
+
+}  // namespace
+
 // Every placeable block's live state: which DSP object (if any) backs it,
 // the atomic param mirror Process() applies from, and its pre-allocated
 // scratch buffers. Kept as a heap-allocated, never-moved object (owned via
@@ -734,13 +765,13 @@ struct AudioEngine::BlockState {
   std::vector<float> dry_delay_r;
   int dry_delay_pos = 0;
 
-  std::atomic<float> meter{0.0f};
+  PeakMeter meter;
   // Post-input-trim peak over the last Process() call: what the block's DSP
   // actually saw. Stored alongside `meter` (the post-output-trim peak) so a
   // UI can show per-block IN/OUT levels for gain staging.
-  std::atomic<float> input_meter{0.0f};
+  PeakMeter input_meter;
   // Mixers only: each input's peak after its own strip, before the sum.
-  std::array<std::atomic<float>, graph::kMixerInputCount> strip_meter{};
+  std::array<PeakMeter, graph::kMixerInputCount> strip_meter;
 
   // Analysis tap (real-time analyser in the block details dialog). Two mono
   // rings (L+R)/2 of the block's input (post input trim) and output (post
@@ -2219,6 +2250,7 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
   // A latency ping owns the interface while it runs (see StartRelayPing).
   const bool pinging = ping_state_.load(std::memory_order_acquire) == kPingRunning;
 
+  const int meter_window = static_cast<int>(kMeterHoldSeconds * sample_rate_);
   for (size_t bi = 0; bi < exec_order_.size(); ++bi) {
     const BlockId id = exec_order_[bi];
     BlockState& state = *block_states_.at(id);
@@ -2340,7 +2372,7 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
         const float* const r = state.input_r[static_cast<size_t>(p)].data();
         float peak = 0.0f;
         for (int i = 0; i < num_frames; ++i) peak = std::max({peak, std::fabs(l[i]), std::fabs(r[i])});
-        state.strip_meter[static_cast<size_t>(p)].store(peak, std::memory_order_relaxed);
+        state.strip_meter[static_cast<size_t>(p)].Add(peak, num_frames, meter_window);
       };
       for (int p = 0; p < ports; ++p) {
         const size_t level_i = static_cast<size_t>(p * kMixerParamsPerInput);
@@ -2428,7 +2460,7 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
         in_peak = std::max({in_peak, std::fabs(state.input_l[0][static_cast<size_t>(i)]),
                             std::fabs(state.input_r[0][static_cast<size_t>(i)])});
       }
-      state.input_meter.store(in_peak, std::memory_order_relaxed);
+      state.input_meter.Add(in_peak, num_frames, meter_window);
     }
     const bool tap = state.tap_enabled.load(std::memory_order_relaxed);
     const uint32_t tap_start = state.tap_pos.load(std::memory_order_relaxed);
@@ -2592,7 +2624,7 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
       peak = std::max({peak, std::fabs(state.output_l[static_cast<size_t>(i)]),
                         std::fabs(state.output_r[static_cast<size_t>(i)])});
     }
-    state.meter.store(peak, std::memory_order_relaxed);
+    state.meter.Add(peak, num_frames, meter_window);
 
     // A Send driving the interface (#566): a mono channel gets the stereo
     // pair averaged down; a pair gets L/R. Several Sends on one channel sum.
@@ -3862,12 +3894,12 @@ bool AudioEngine::IsTunerMuted() const { return tuner_muted_.load(std::memory_or
 
 // ── Metering ────────────────────────────────────────────────────────────
 
-// Peak |sample| across the block's output over the last Process() call, 0 for
+// Recent peak |sample| (see PeakMeter) across the block's output, 0 for
 // unknown ids. Peak rather than RMS because this drives clip-aware level
 // meters; a UI that wants ballistics smooths it itself.
 float AudioEngine::GetMeter(BlockId id) const {
   const BlockState* state = FindBlockThreadSafe(id);
-  return state ? state->meter.load(std::memory_order_relaxed) : 0.0f;
+  return state ? state->meter.Read() : 0.0f;
 }
 
 void AudioEngine::SetMasterTap(bool enabled) {
@@ -3907,12 +3939,12 @@ int AudioEngine::GetBlockSamples(BlockId id, int tap, float* out, int count) con
   return count;
 }
 
-// Post-input-trim peak over the last Process() call - the level the block's
+// Recent post-input-trim peak - the level the block's
 // DSP actually received - 0 for unknown ids. Pairs with GetMeter (the
 // post-output-trim peak) for per-block IN/OUT gain-staging meters.
 float AudioEngine::GetInputMeter(BlockId id) const {
   const BlockState* state = FindBlockThreadSafe(id);
-  return state ? state->input_meter.load(std::memory_order_relaxed) : 0.0f;
+  return state ? state->input_meter.Read() : 0.0f;
 }
 
 // Peak of one mixer input after its level, pan, phase, mute and solo, before the
@@ -3923,7 +3955,7 @@ float AudioEngine::GetMixerInputMeter(BlockId id, int input) const {
       input >= graph::kMixerInputCount) {
     return -1.0f;
   }
-  return state->strip_meter[static_cast<size_t>(input)].load(std::memory_order_relaxed);
+  return state->strip_meter[static_cast<size_t>(input)].Read();
 }
 
 // What fraction of one buffer's real-time budget the last Process() call used

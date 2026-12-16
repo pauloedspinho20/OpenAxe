@@ -677,7 +677,7 @@ class AudioEngine {
   void ImportSessionStateFrom(const AudioEngine& other);
 
   // ── Metering ──────────────────────────────────────────────────────────
-  float GetMeter(BlockId id) const;   // peak |sample| over the last Process() call, 0 if unknown
+  float GetMeter(BlockId id) const;   // recent peak |sample|, held for 75-150 ms; 0 if unknown
   float GetInputMeter(BlockId id) const;  // peak |sample| at the block's input (post input trim), 0 if unknown
   // Peak of one mixer input after its strip, before the sum; -1 if there is none.
   float GetMixerInputMeter(BlockId id, int input) const;

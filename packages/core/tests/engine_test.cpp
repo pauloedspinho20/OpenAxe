@@ -836,6 +836,52 @@ void TestMixerMuteSoloAndMeters() {
   OPENAXE_EXPECT(settled() == 1.0f);
 }
 
+// The front ends poll meters every 50 ms, far slower than the audio buffers, so a
+// short peak has to still be there when the next poll comes.
+void TestMetersHoldShortPeaks() {
+  for (const double rate : {44100.0, 96000.0}) {
+    AudioEngine engine;
+    const BlockId mixer = engine.AddBlock(BlockKind::kMixer, 0, 0);
+    OPENAXE_EXPECT(engine.Connect(kInRailId, 0, mixer, 0).ok);
+    OPENAXE_EXPECT(engine.Connect(mixer, 0, kOutRailId, 0).ok);
+    engine.Reset(rate, kFrames);
+    const auto blocks = [&](double seconds) { return static_cast<int>(seconds * rate / kFrames); };
+    const auto click = [&](float level) {
+      std::vector<float> in(kFrames, 0.0f), out(kFrames);
+      in[kFrames / 2] = level;
+      const float* in_ptrs[1] = {in.data()};
+      float* out_ptrs[1] = {out.data()};
+      engine.Process(in_ptrs, 1, out_ptrs, 1, kFrames);
+    };
+    const auto all_read = [&](float level) {
+      return engine.GetMeter(mixer) == level && engine.GetInputMeter(mixer) == level &&
+             engine.GetMixerInputMeter(mixer, 0) == level;
+    };
+
+    // One loud sample, wherever it falls in the hold window, outlasts a late poll.
+    for (int offset = 0; offset < blocks(0.2); offset += 7) {
+      for (int i = 0; i < offset; ++i) RunMono(engine, 0.0f);
+      click(0.5f);
+      for (int i = 0; i < blocks(0.07); ++i) RunMono(engine, 0.0f);
+      OPENAXE_EXPECT(all_read(0.5f));
+      OPENAXE_EXPECT(all_read(0.5f));  // reading takes nothing from the next reader
+      for (int i = 0; i < blocks(0.16); ++i) RunMono(engine, 0.0f);
+      OPENAXE_EXPECT(all_read(0.0f));  // and then it falls
+    }
+
+    // A quieter peak behind a louder one gets its turn.
+    click(0.5f);
+    for (int i = 0; i < blocks(0.06); ++i) RunMono(engine, 0.0f);
+    click(0.25f);
+    float lowest = 1.0f;
+    for (int i = 0; i < blocks(0.07); ++i) {
+      RunMono(engine, 0.0f);
+      lowest = std::min(lowest, engine.GetMeter(mixer));
+    }
+    OPENAXE_EXPECT(lowest >= 0.25f);
+  }
+}
+
 // Panning a stereo source moves the far side over instead of dropping it (#644).
 void TestMixerPanKeepsBothChannels() {
   AudioEngine engine;
@@ -1601,7 +1647,7 @@ void TestInputMeterTracksPostTrimInput() {
   // The input trim moves the IN meter; the output trim moves the OUT meter.
   engine.SetInputTrim(second, 0.5f);
   engine.SetOutputTrim(second, 0.5f);
-  RunMono(engine, 0.5f);
+  for (int i = 0; i < 400; ++i) RunMono(engine, 0.5f);  // past the meters' hold
   OPENAXE_EXPECT(std::fabs(engine.GetInputMeter(second) - 0.25f) < 1e-5f);
   OPENAXE_EXPECT(std::fabs(engine.GetMeter(second) - 0.125f) < 1e-5f);
 }
@@ -1943,6 +1989,7 @@ int main() {
   TestMixerPhaseInvert();
   TestMixerPanKeepsBothChannels();
   TestMixerMuteSoloAndMeters();
+  TestMetersHoldShortPeaks();
   TestAmpHearsBothSidesOfAStereoSource();
   TestMasterLevelScalesOutput();
   TestMasterAndTunerMuteAreIndependentAndBothSilence();

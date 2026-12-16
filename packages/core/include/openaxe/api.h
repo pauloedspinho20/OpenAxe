@@ -529,13 +529,16 @@ int32_t openaxe_is_tuner_muted(OpenAxeGraph* graph);
 
 // ── Metering ────────────────────────────────────────────────────────────
 
-// Peak |sample| over the last openaxe_process call, 0 for an unknown block.
+// Meters hold a peak for 75-150 ms, so polling every 50 ms catches all of them.
+// Reading one does not reset it.
+//
+// Recent peak |sample| of the block's output, 0 for an unknown block.
 float openaxe_get_meter(OpenAxeGraph* graph, int32_t block_id);
-// Post-input-trim peak over the last openaxe_process call - what the block's
+// Recent post-input-trim peak - what the block's
 // DSP actually received - 0 for an unknown block. Pairs with
 // openaxe_get_meter for per-block IN/OUT gain-staging meters.
 float openaxe_get_input_meter(OpenAxeGraph* graph, int32_t block_id);
-// Peak of one mixer input (0-based) over the last openaxe_process call, after its
+// Recent peak of one mixer input (0-based), after its
 // level, pan, phase, mute and solo and before the inputs are summed. -1 for a block
 // that is not a mixer, or an input it does not have.
 float openaxe_get_mixer_input_meter(OpenAxeGraph* graph, int32_t block_id, int32_t input);
