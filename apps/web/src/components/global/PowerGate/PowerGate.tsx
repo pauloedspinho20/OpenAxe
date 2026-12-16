@@ -2,9 +2,15 @@ import { HardwareButton, Panel, PowerIcon, Select, Wordmark } from '@openaxe/ui'
 import pkg from '../../../../package.json'
 import type { AudioEnginePowerOnOptions, EngineStatus } from '@/hooks/useAudioEngine'
 import { useIOStore, type LatencyHint } from '@/state/ioStore'
+import { useGraphStore } from '@/state/graphStore'
+import { armStartMuted, clearStartMuted } from '@/state/startMuted'
+import { MicFeedbackNotice } from '@/components/global/MicFeedbackNotice/MicFeedbackNotice'
+import { builtinFeedbackPair } from '@/audio/micFeedbackGuard'
 import { getShellKind, shellOwnsAudioDevice } from '@/native/openaxe'
 import { useTone3000Auth } from '@/tone3000/authStore'
 import { useUpdateCheck } from '@/hooks/useUpdateCheck'
+import { useSettingsStore } from '@/state/settingsStore'
+import { LANDING_DOWNLOAD_URL } from '@/config/landing'
 import styles from './PowerGate.module.css'
 
 export interface PowerGateProps {
@@ -55,6 +61,7 @@ export function PowerGate({
   const isPluginShell = getShellKind() === 'plugin'
   const hostOwnsTransport = isPluginShell
   const { latest: updateLatest, dismiss: dismissUpdate } = useUpdateCheck()
+  const powerOnMuted = useSettingsStore((s) => s.powerOnMuted)
 
   if (status === 'ready') return null
 
@@ -70,6 +77,30 @@ export function PowerGate({
   if (isPluginShell && status !== 'error') return null
 
   const starting = status === 'starting'
+  // Built-in mic + speakers pair not yet unmuted this session (issue #422).
+  const rawFeedbackPair = hostOwnsTransport ? null : builtinFeedbackPair(io)
+  const feedbackPair =
+    rawFeedbackPair && !io.micFeedbackAckedPairs.includes(rawFeedbackPair) ? rawFeedbackPair : null
+
+  const startLive = () => {
+    clearStartMuted()
+    // With the built-in mic + speakers selected, starting live is the
+    // "unmute anyway" (issue #422): the notice above warned, and Start muted
+    // is the way to keep it quiet.
+    if (feedbackPair) io.acknowledgeMicFeedbackPair(feedbackPair)
+    onPowerOn()
+  }
+  const startMuted = () => {
+    // Arm the flag too: the boot preset restore would otherwise overwrite the
+    // mute with the preset's saved value.
+    armStartMuted()
+    useGraphStore.getState().setMasterMuted(true)
+    // The master mute covers the built-in mic too, and the output rail's MUTE
+    // button lifts it, so the mic guard steps aside rather than leaving a
+    // second, hidden mute behind (#422).
+    if (feedbackPair) io.acknowledgeMicFeedbackPair(feedbackPair)
+    onPowerOn()
+  }
 
   const tone3000Text =
     auth.status === 'connected'
@@ -78,16 +109,17 @@ export function PowerGate({
   return (
     <div className={styles.overlay} role="dialog" aria-modal="true" aria-label="Power on">
       <div className={styles.heroWrapper}>
-        <Wordmark variant="hero" version={pkg.version} />
+        <Wordmark variant="hero" version={pkg.version} downloadUrl={LANDING_DOWNLOAD_URL} />
 
         {status === 'error' && error && <p className={styles.error}>{error}</p>}
 
-        <Panel label={tone3000Text}>
+        <Panel>
+          <p className="label">{tone3000Text}</p>
           {auth.status === 'connected' ? (
-            <HardwareButton label="Disconnect" onClick={() => auth.disconnect()} />
+            <HardwareButton variant="danger" label="Disconnect" onClick={() => auth.disconnect()} />
           ) : (
             <HardwareButton
-              label={auth.pendingFlow ? 'Connecting…' : 'Connect'}
+              label={auth.pendingFlow ? 'Connecting' : 'Connect'}
               disabled={auth.pendingFlow}
               onClick={() => void auth.connect()}
             />
@@ -192,6 +224,8 @@ export function PowerGate({
           </div>
         )}
 
+        {!hostOwnsTransport && <MicFeedbackNotice variant="gate" />}
+
         {isPluginShell ? (
           <HardwareButton
             label="Retry"
@@ -200,14 +234,31 @@ export function PowerGate({
             size="large"
           />
         ) : (
-          <HardwareButton
-            label={starting ? 'Starting…' : 'POWER ON'}
-            iconOnly
-            icon={<PowerIcon />}
-            onClick={() => onPowerOn()}
-            disabled={starting}
-            size="large"
-          />
+          <div className={styles.powerRow}>
+            {/* With "Power on muted" set (Settings → General), the big
+                button starts muted and the small one is the way to start
+                live - the two swap roles rather than adding a third. */}
+            <HardwareButton
+              label={starting ? 'Starting…' : 'POWER ON'}
+              iconOnly
+              icon={<PowerIcon />}
+              onClick={powerOnMuted ? startMuted : startLive}
+              disabled={starting}
+              size="large"
+              {...(powerOnMuted
+                ? { title: 'Power on muted (Settings → General)' }
+                : feedbackPair
+                  ? { title: 'Power on with the built-in mic live' }
+                  : {})}
+            />
+            <HardwareButton
+              size="small"
+              label={powerOnMuted ? 'Start live' : 'Start muted'}
+              ariaLabel={powerOnMuted ? 'Start live' : 'Start muted'}
+              onClick={powerOnMuted ? startLive : startMuted}
+              disabled={starting}
+            />
+          </div>
         )}
         {updateLatest && (
           <div className={styles.updateBanner} role="status" aria-live="polite">
@@ -215,20 +266,18 @@ export function PowerGate({
             <span className={styles.updateActions}>
               <a
                 className={styles.updateLink}
-                href="https://pauloedspinho20.github.io/OpenAxe/#download"
+                href={LANDING_DOWNLOAD_URL}
                 target="_blank"
                 rel="noopener"
               >
                 Download
               </a>
-              <button
-                type="button"
-                className={styles.updateDismiss}
+              <HardwareButton
+                size="small"
+                label="Dismiss"
+                ariaLabel="Dismiss update notification"
                 onClick={dismissUpdate}
-                aria-label="Dismiss update notification"
-              >
-                Dismiss
-              </button>
+              />
             </span>
           </div>
         )}

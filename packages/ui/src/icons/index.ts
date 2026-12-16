@@ -7,6 +7,22 @@ export {
   ChevronRightIcon,
   PlayIcon,
   PauseIcon,
+  PlusIcon,
+  MetronomeIcon,
 } from './GeneraIcons'
 export { BlockIcon, RedoIcon, UndoIcon, type BlockKind } from './BlockIcons'
-export { InputIcon, MidiIcon, OutputIcon, PowerIcon, SettingsIcon } from './HeaderIcons'
+export {
+  CaptureIcon,
+  HelpIcon,
+  InputIcon,
+  LearnIcon,
+  MidiIcon,
+  OutputIcon,
+  PlayerIcon,
+  PowerIcon,
+  RigIcon,
+  SettingsIcon,
+  TabsIcon,
+  TheoryIcon,
+  VisualsIcon,
+} from './HeaderIcons'

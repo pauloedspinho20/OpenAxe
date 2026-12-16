@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
 
 /**
  * A practical stand-in for issue #11's "audio engine regression tests:
@@ -13,9 +13,80 @@ import { test, expect } from '@playwright/test'
  * dedicated OfflineAudioContext-based Vitest suite or manual QA with real
  * model files - both are still open (see the issue).
  */
+/**
+ * Open the Add-a-block menu for an empty grid cell.
+ *
+ * This test exercises engine churn, not pointer hit-testing, so it activates
+ * the cell's button directly rather than via a coordinate click. On the mobile
+ * (transposed) layout a pointer click is unreliable here: Playwright re-scrolls
+ * the cell on every retry, and each time something else covers it - the sticky
+ * header/inspector panel, or the output jack and cable of the block above it.
+ * Tap/click placement itself is covered by core-flow and send-return.
+ */
+async function clickAddCell(page: Page, row: number, col: number) {
+  const cell = page.getByRole('button', {
+    name: `Add a block at row ${row}, column ${col}`,
+    exact: true,
+  })
+  await expect(cell).toBeVisible()
+  await cell.evaluate((el) => (el as HTMLButtonElement).click())
+}
+
+async function removeBlock(page: Page, kind: string, isMobile: boolean) {
+  if (!isMobile) {
+    await page.getByRole('button', { name: `Actions for ${kind}` }).click()
+    await page.getByRole('button', { name: 'Remove block' }).click()
+    return
+  }
+  const card = page.getByRole('button', {
+    name: `${kind} block - click or Enter to edit, arrow keys to move`,
+    exact: true,
+  })
+  await card.evaluate((el) =>
+    el.dispatchEvent(
+      new MouseEvent('contextmenu', {
+        bubbles: true,
+        cancelable: true,
+        clientX: 100,
+        clientY: 100,
+      }),
+    ),
+  )
+  await page.getByRole('menuitem', { name: 'Remove block', exact: true }).click()
+}
+
+async function toggleBlockBypass(
+  page: Page,
+  kind: string,
+  action: 'Bypass' | 'Enable',
+  isMobile: boolean,
+) {
+  if (!isMobile) {
+    await page.getByRole('button', { name: `${action} ${kind}`, exact: true }).click()
+    return
+  }
+  const card = page.getByRole('button', {
+    name: `${kind} block - click or Enter to edit, arrow keys to move`,
+    exact: true,
+  })
+  await card.evaluate((el) =>
+    el.dispatchEvent(
+      new MouseEvent('contextmenu', {
+        bubbles: true,
+        cancelable: true,
+        clientX: 100,
+        clientY: 100,
+      }),
+    ),
+  )
+  await page.getByRole('menuitem', { name: `${action} block`, exact: true }).click()
+}
+
 test('builds a full FX chain, toggles every bypass, and tears it down without errors', async ({
   page,
-}) => {
+  context,
+}, testInfo) => {
+  const isMobile = testInfo.project.name === 'chromium-mobile'
   // Heaviest test in the suite: it sequentially builds 10 WASM-backed effect
   // blocks, each of which compiles/instantiates an AudioWorklet + fetches the
   // core .wasm. Under the parallel 4-worker matrix that routinely exceeds the
@@ -23,6 +94,14 @@ test('builds a full FX chain, toggles every bypass, and tears it down without er
   // "+" button can move mid-click), so give it a real budget. It passes in
   // ~6s in isolation; this is headroom, not a per-test norm.
   test.setTimeout(180_000)
+  // Scene applies are async end to end and only *start* once the engine is
+  // ready: useSceneEngine fires reloadActive when status becomes 'ready'
+  // (== the "Power off" button flips visible), then applyPreset reads the
+  // preset from IndexedDB, tears down + rebuilds the worklet, and loadGraph
+  // renders the blocks. The initial 3-block wait and the slot-8 switch below
+  // race that apply, so give them the same generous budget this heavy test
+  // already runs under.
+  const SCENE_LOAD_TIMEOUT = 90_000
   const pageErrors: string[] = []
   const consoleErrors: string[] = []
   page.on('pageerror', (err) => pageErrors.push(err.message))
@@ -31,65 +110,45 @@ test('builds a full FX chain, toggles every bypass, and tears it down without er
   })
 
   // Hermetic update check (see src/hooks/useUpdateCheck.ts): the hook fetches
-  // api.github.com + the landing fallback on every fresh load. In CI the API
-  // has no releases (404) and the fallback is CORS-blocked, and browsers log
-  // failed fetches as console errors no matter how carefully the hook catches
-  // them — which trips the zero-console-error assertion below. Fulfill with a
-  // tag older than the app version so the hook resolves to "no update" and
-  // never attempts the fallback.
-  await page.route(
-    'https://api.github.com/repos/pauloedspinho20/OpenAxe/releases/latest',
-    (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          tag_name: 'v0.0.0',
-          html_url: 'https://github.com/pauloedspinho20/OpenAxe/releases/tag/v0.0.0',
-          published_at: null,
-        }),
-      }),
-  )
-  // Belt-and-braces: if the primary mock ever misses (or the API path
-  // changes), the hook falls through to the landing fallback
-  // (useUpdateCheck.ts), which in CI 403s / is CORS-blocked from localhost
-  // and trips the same zero-console-error assertion (run 33829263762).
-  // Fulfill it hermetically too so no real network can leak console errors.
-  await page.route('https://pauloedspinho20.github.io/OpenAxe/releases-data.json', (route) =>
+  // the landing's release manifest on every fresh load. Fulfill it with a tag
+  // older than the app version so the hook resolves to "no update" (browsers
+  // log failed/real network fetches as console errors no matter how carefully
+  // the hook catches them, which would trip the zero-console-error assertion
+  // below).
+  await page.route('**/releases-data.json', (route) =>
     route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ releases: [] }),
+      body: JSON.stringify({
+        releases: [
+          {
+            tag_name: 'v0.0.0',
+            html_url: 'https://openaxe-site.pages.dev/releases.html',
+            published_at: null,
+          },
+        ],
+      }),
     }),
   )
 
-  await page.goto('/')
-  // Start from a clean slate: the grid/presets persist to IndexedDB (see
-  // src/storage/db.ts), so a prior test run's saved blocks/presets would
-  // otherwise still be there on this load.
-  await page.evaluate(async () => {
+  // Start from a clean slate. Each test runs in a fresh browser context, so
+  // IndexedDB is already empty; clear localStorage BEFORE the app script runs
+  // so the first-run dialog never appears and the offline FX seeding takes the
+  // "setup already done" path on first load.
+  //
+  // The previous approach (goto '/', then clear + delete IndexedDB, then
+  // reload) was racy: the first goto boots the app, which opens an IndexedDB
+  // connection, so deleteDatabase() fired onblocked and resolved WITHOUT
+  // deleting. The reloaded page then saw the first boot's *partial* seeding as
+  // an established session and never re-seeded the factory scene - the grid
+  // came up empty ("Clean" missing, every slot "Empty") and this test's
+  // 3-block wait failed intermittently on mobile under parallel load.
+  await context.addInitScript(() => {
     localStorage.clear()
-    // Established-session marker: keeps the first-run factory dialog from
-    // appearing and lets the offline FX starters seed + hydrate.
     localStorage.setItem('openaxe:factory-setup-dismissed', '1')
-    const dbs = await indexedDB.databases()
-    await Promise.all(
-      dbs
-        .filter((db): db is { name: string } => !!db.name)
-        .map(
-          (db) =>
-            new Promise((resolve) => {
-              const req = indexedDB.deleteDatabase(db.name)
-              req.onsuccess = req.onerror = req.onblocked = () => resolve(undefined)
-            }),
-        ),
-    )
+    localStorage.setItem('openaxe:onboarding-dismissed', '1')
   })
-  await page.reload()
-  const onboardingClose = page.getByRole('button', { name: "Let's go" })
-  if (await onboardingClose.isVisible().catch(() => false)) {
-    await onboardingClose.click()
-  }
+  await page.goto('/')
 
   await page.getByRole('button', { name: 'Power on' }).click()
   await expect(page.getByRole('button', { name: 'Power off' })).toBeVisible({ timeout: 30000 })
@@ -115,13 +174,16 @@ test('builds a full FX chain, toggles every bypass, and tears it down without er
   // once, after the rebuild: 3 is Clean, 1 is scene 8, there is no
   // intermediate state to race against.
   const blocks = page.getByRole('button', { name: /block - click or Enter to edit/ })
-  await expect(blocks).toHaveCount(3, { timeout: 30000 })
-  await page.getByRole('button', { name: '8 Bypass' }).click()
-  await expect(blocks).toHaveCount(1, { timeout: 30000 })
-  // Mixer removal now lives in the block's actions sheet (⋯ menu) — the direct
-  // Remove button was moved from BlockCard to BlockActionSheet for mobile.
-  await page.getByRole('button', { name: 'Actions for Mixer' }).click()
-  await page.getByRole('button', { name: 'Remove block' }).click()
+  await expect(blocks).toHaveCount(3, { timeout: SCENE_LOAD_TIMEOUT })
+  await page.getByRole('button', { name: /^(8|Slot 8\b)/ }).click()
+  // The SceneBar now guards preset switches behind an "Unsaved changes" dialog
+  // when the loaded preset reads as dirty; this test doesn't care about the edits.
+  const discard = page.getByRole('button', { name: 'DISCARD' })
+  if (await discard.isVisible({ timeout: 2000 }).catch(() => false)) await discard.click()
+  await expect(blocks).toHaveCount(1, { timeout: SCENE_LOAD_TIMEOUT })
+  // Mixer removal lives in the block's actions sheet (⋯ menu) on desktop and
+  // in the card's context menu on <=640px mobile where card buttons collapse.
+  await removeBlock(page, 'Mixer', isMobile)
   await expect(blocks).toHaveCount(0)
 
   // All 10 compiled effect kinds (effects.config.json #313): the four
@@ -149,24 +211,21 @@ test('builds a full FX chain, toggles every bypass, and tears it down without er
   for (let i = 0; i < FX_KINDS.length; i++) {
     const row = (i % 3) + 1
     const col = Math.floor(i / 3) + 1
-    await page
-      .getByRole('button', { name: `Add a block at row ${row}, column ${col}`, exact: true })
-      .click()
+    await clickAddCell(page, row, col)
     await page.getByRole('menuitem', { name: FX_KINDS[i], exact: true }).click()
   }
-  await page.getByRole('button', { name: 'Add a block at row 1, column 5', exact: true }).click()
+  await clickAddCell(page, 1, 5)
   await page.getByRole('menuitem', { name: 'Mixer', exact: true }).click()
 
   for (const kind of FX_KINDS) {
-    await page.getByRole('button', { name: `Bypass ${kind}`, exact: true }).click()
+    await toggleBlockBypass(page, kind, 'Bypass', isMobile)
   }
   for (const kind of FX_KINDS) {
-    await page.getByRole('button', { name: `Enable ${kind}`, exact: true }).click()
+    await toggleBlockBypass(page, kind, 'Enable', isMobile)
   }
 
   for (const kind of [...FX_KINDS, 'Mixer']) {
-    await page.getByRole('button', { name: `Actions for ${kind}` }).click()
-    await page.getByRole('button', { name: 'Remove block' }).click()
+    await removeBlock(page, kind, isMobile)
   }
 
   await expect(page.getByRole('button', { name: /block - click or Enter to edit/ })).toHaveCount(0)

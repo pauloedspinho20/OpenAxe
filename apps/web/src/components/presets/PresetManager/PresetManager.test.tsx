@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react'
 import { PresetManager } from './PresetManager'
 import { usePresetManager } from '../../../state/presetManager'
 import { useSceneStore } from '../../../state/sceneStore'
@@ -12,6 +12,8 @@ import { createEmptyBank } from '../../../scenes/sceneBankStore'
 import { clearStore, STORE_PRESETS } from '../../../storage/db'
 import type { GraphRig } from '../../../engine/GraphRig'
 import type { Preset } from '../../../presets/types'
+import { useGraphStore } from '../../../state/graphStore'
+import { useSettingsStore } from '../../../state/settingsStore'
 
 const { applyPresetMock } = vi.hoisted(() => ({ applyPresetMock: vi.fn() }))
 vi.mock('../../../presets/apply', () => ({ applyPreset: applyPresetMock }))
@@ -34,6 +36,8 @@ function makePreset(id: string, name: string, favorite = false): Preset {
 const fakeRig = { getBlock: () => null } as unknown as GraphRig
 
 describe('PresetManager', () => {
+  const originalMatchMedia = window.matchMedia
+
   beforeEach(async () => {
     await clearStore(STORE_PRESETS)
     applyPresetMock.mockReset()
@@ -43,6 +47,8 @@ describe('PresetManager', () => {
     usePresetBankStore.getState().reset()
     usePresetBankStore.getState().hydrate(createEmptyPresetBank())
     useCurrentPresetStore.getState().setSaved(null)
+    useGraphStore.setState({ blocks: [], edges: [], masterLevel: 1, masterMuted: false })
+    useSettingsStore.setState({ warnUnsavedPreset: true })
     vi.stubGlobal('URL', {
       createObjectURL: vi.fn().mockReturnValue('blob:x'),
       revokeObjectURL: vi.fn(),
@@ -50,6 +56,11 @@ describe('PresetManager', () => {
   })
 
   afterEach(async () => {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: originalMatchMedia,
+    })
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
     await clearStore(STORE_PRESETS)
@@ -67,7 +78,7 @@ describe('PresetManager', () => {
     render(<PresetManager rig={null} context={null} />)
     expect(screen.getByText('Power on to save the current grid as a preset.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Save Current' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Import…' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Import' })).toBeInTheDocument()
   })
 
   it('renders the 512-slot bank grid with empty slots', async () => {
@@ -251,5 +262,104 @@ describe('PresetManager', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: 'Assign Clean' }))
     expect(assignSpy).toHaveBeenCalledWith(1, 0, 7)
+  })
+
+  it('uses mobile filter bar and BottomSheet overflow actions on narrow screens', async () => {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: vi.fn((query: string) => ({
+        matches: query.includes('max-width: 920px'),
+        media: query,
+        onchange: null,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        dispatchEvent: () => true,
+      })),
+    })
+
+    await savePreset(makePreset('p1', 'Clean Crunch'))
+    usePresetBankStore.getState().setSlot(0, 'p1')
+    act(() => usePresetManager.setState({ open: true }))
+    render(<PresetManager rig={null} context={null} />)
+
+    await waitFor(() => expect(screen.getByText('Clean Crunch')).toBeInTheDocument(), {
+      timeout: 5000,
+    })
+
+    expect(screen.queryByRole('button', { name: 'Rename Clean Crunch' })).not.toBeInTheDocument()
+    const actionsBtn = screen.getByRole('button', { name: 'Actions for Clean Crunch' })
+    fireEvent.click(actionsBtn)
+
+    const sheet = screen.getByRole('dialog', { name: 'Clean Crunch' })
+    expect(sheet).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Rename' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Export JSON' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeInTheDocument()
+
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('dialog', { name: 'Clean Crunch' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'All slots' }))
+    expect(screen.queryAllByText('Empty')).toHaveLength(0)
+
+    const filterInput = screen.getByPlaceholderText('Filter presets')
+    fireEvent.change(filterInput, { target: { value: 'crunch' } })
+    expect(screen.getByText('Clean Crunch')).toBeInTheDocument()
+    fireEvent.change(filterInput, { target: { value: 'nonexistent' } })
+    expect(screen.queryByText('Clean Crunch')).not.toBeInTheDocument()
+  })
+
+  describe('loading over unsaved changes', () => {
+    /** An unsaved rig on the grid, and "Clean" placed in bank slot 1. */
+    async function renderWithUnsavedRig() {
+      await savePreset(makePreset('p1', 'Clean'))
+      usePresetBankStore.getState().setSlot(0, 'p1')
+      useSceneStore.getState().hydrate(createEmptyBank())
+      useGraphStore.getState().addBlock('compressor', 0, 0)
+      act(() => usePresetManager.setState({ open: true }))
+      render(<PresetManager rig={fakeRig} context={{} as AudioContext} />)
+      await waitFor(() => expect(screen.getByText('Clean')).toBeInTheDocument(), {
+        timeout: 5000,
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Load Clean' }))
+    }
+
+    it('asks first, and loads nothing until the user discards', async () => {
+      await renderWithUnsavedRig()
+      const prompt = await screen.findByRole('dialog', { name: 'UNSAVED CHANGES' })
+      expect(prompt).toHaveTextContent('Loading "Clean" will lose them.')
+      expect(applyPresetMock).not.toHaveBeenCalled()
+
+      fireEvent.click(within(prompt).getByRole('button', { name: 'Discard & Load' }))
+      await waitFor(() => expect(applyPresetMock).toHaveBeenCalledTimes(1))
+      // Without "Don't ask again" the warning stays on.
+      expect(useSettingsStore.getState().warnUnsavedPreset).toBe(true)
+    })
+
+    it('Cancel keeps the current rig', async () => {
+      await renderWithUnsavedRig()
+      const prompt = await screen.findByRole('dialog', { name: 'UNSAVED CHANGES' })
+      fireEvent.click(within(prompt).getByRole('button', { name: 'Cancel' }))
+      expect(applyPresetMock).not.toHaveBeenCalled()
+    })
+
+    it('"Don\'t ask again" with Discard & Load turns the warning off', async () => {
+      await renderWithUnsavedRig()
+      const prompt = await screen.findByRole('dialog', { name: 'UNSAVED CHANGES' })
+      fireEvent.click(within(prompt).getByRole('switch', { name: "Don't ask again" }))
+      fireEvent.click(within(prompt).getByRole('button', { name: 'Discard & Load' }))
+      await waitFor(() => expect(applyPresetMock).toHaveBeenCalledTimes(1))
+      expect(useSettingsStore.getState().warnUnsavedPreset).toBe(false)
+    })
+
+    it('loads straight away when the warning is off', async () => {
+      useSettingsStore.setState({ warnUnsavedPreset: false })
+      await renderWithUnsavedRig()
+      await waitFor(() => expect(applyPresetMock).toHaveBeenCalledTimes(1))
+      expect(screen.queryByRole('dialog', { name: 'UNSAVED CHANGES' })).toBeNull()
+    })
   })
 })

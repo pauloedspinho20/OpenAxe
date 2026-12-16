@@ -1,5 +1,6 @@
 import { PALETTE_BLOCK_KINDS } from '../../effects/generatedBlockConfig'
 import type { BlockKind } from '../../engine/blocks/Block'
+import { relayLabel, type RelayBlock } from '../../engine/blocks/relays'
 
 export interface BlockOption {
   kind: BlockKind
@@ -80,29 +81,14 @@ const ALL_BLOCK_OPTIONS: BlockOption[] = [
   },
   { kind: 'mixer', label: 'Mixer', group: 'Core', vendor: 'Native routing (no DSP)' },
   {
-    kind: 'send-1',
-    label: 'Send 1',
-    group: 'Core',
-    vendor: 'Native routing (no DSP)',
+    kind: 'synth',
+    label: 'Synth',
+    group: 'Effects',
+    vendor: 'packages/core (C++ WASM)',
+    vendorUrl: 'https://github.com/pauloedspinho20/OpenAxe/tree/main/packages/core',
   },
-  {
-    kind: 'send-2',
-    label: 'Send 2',
-    group: 'Core',
-    vendor: 'Native routing (no DSP)',
-  },
-  {
-    kind: 'return-1',
-    label: 'Return 1',
-    group: 'Core',
-    vendor: 'Native routing (no DSP)',
-  },
-  {
-    kind: 'return-2',
-    label: 'Return 2',
-    group: 'Core',
-    vendor: 'Native routing (no DSP)',
-  },
+  { kind: 'send', label: 'Send', group: 'Core', vendor: 'Native routing (no DSP)' },
+  { kind: 'return', label: 'Return', group: 'Core', vendor: 'Native routing (no DSP)' },
   {
     kind: 'delay',
     label: 'Delay',
@@ -114,8 +100,8 @@ const ALL_BLOCK_OPTIONS: BlockOption[] = [
     kind: 'reverb',
     label: 'Reverb',
     group: 'Effects',
-    vendor: 'Dragonfly Reverb',
-    vendorUrl: 'https://github.com/michaelwillis/dragonfly-reverb',
+    vendor: 'packages/core (C++ WASM)',
+    vendorUrl: 'https://github.com/pauloedspinho20/OpenAxe/tree/main/packages/core',
   },
   {
     kind: 'noise-gate',
@@ -156,8 +142,12 @@ const ALL_BLOCK_OPTIONS: BlockOption[] = [
     kind: 'phaser',
     label: 'Phaser',
     group: 'Effects',
-    vendor: 'packages/core (C++ WASM)',
-    vendorUrl: 'https://github.com/pauloedspinho20/OpenAxe/tree/main/packages/core',
+    // Voiced as an MXR Phase 90 (issue #317): dspark::Phaser fixed to 4
+    // stages, triangle LFO, 200 Hz-2.8 kHz sweep, mono, with the EVH
+    // pedal's Script/Block feedback voices. Two knobs on purpose - the
+    // fixed voicing is the sound.
+    vendor: 'DSPark',
+    vendorUrl: 'https://github.com/CristianMoresi/DSPark',
   },
   {
     kind: 'tremolo',
@@ -171,7 +161,6 @@ const ALL_BLOCK_OPTIONS: BlockOption[] = [
     vendor: 'packages/core (C++ WASM)',
     vendorUrl: 'https://github.com/pauloedspinho20/OpenAxe/tree/main/packages/core',
   },
-
   {
     kind: 'ring-mod',
     label: 'Ring Mod',
@@ -227,6 +216,14 @@ export const BLOCK_OPTIONS: BlockOption[] = ALL_BLOCK_OPTIONS.filter((o) =>
 export const BLOCK_KIND_LABELS: Record<BlockKind, string> = Object.fromEntries(
   ALL_BLOCK_OPTIONS.map((o) => [o.kind, o.label]),
 ) as Record<BlockKind, string>
+
+/**
+ * The name of one placed block: its kind's label, except Send/Return, which
+ * are numbered once two or more of that kind are on the grid (issue #566).
+ */
+export function blockInstanceLabel(block: RelayBlock, blocks: readonly RelayBlock[]): string {
+  return relayLabel(block, blocks) ?? BLOCK_KIND_LABELS[block.kind] ?? block.kind
+}
 
 export const BLOCK_KIND_VENDORS: Record<BlockKind, string> = Object.fromEntries(
   ALL_BLOCK_OPTIONS.map((o) => [o.kind, o.vendor]),

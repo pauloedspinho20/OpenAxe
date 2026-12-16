@@ -22,10 +22,20 @@ target_compile_definitions(bridge_test PRIVATE
 )
 add_test(NAME bridge COMMAND bridge_test)
 
+# Gapless staged switching (issue #367) through the bridge's Handle*
+# interface: staged lifecycle, bookkeeping adoption, discard, busy, and
+# error paths. No audio hardware needed (staging never suspends audio).
+add_executable(bridge_stage_test bridge_stage_test.cpp)
+target_include_directories(bridge_stage_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+target_link_libraries(bridge_stage_test PRIVATE
+  openaxe_desktop_lib
+)
+add_test(NAME bridge_stage COMMAND bridge_stage_test)
+
 # ThreadSanitizer build for the threading stress tests (issue #211's acceptance
 # criterion: mutate-during-process must pass under TSan). Instruments the core,
-# the desktop lib, and the test binaries - NOT JUCE/webview (a TSan build of
-# those is slow and they aren't what the stress tests exercise; mixing
+# the desktop lib, and the test binaries - NOT miniaudio/webview (a TSan build
+# of those is slow and they aren't what the stress tests exercise; mixing
 # instrumented and uninstrumented code is fine for the races under test). The
 # device-gated stress tests skip on hosts without a duplex audio device, so a
 # TSan run needs one to be meaningful. Requires a toolchain that ships a TSan
@@ -57,3 +67,29 @@ target_link_libraries(teardown_race_test PRIVATE
   openaxe_desktop_lib
 )
 add_test(NAME teardown_race COMMAND teardown_race_test)
+
+# Loopback UI server hardening (issue #415): path containment (a sibling whose
+# name extends the root's prefix) and the Host-header allowlist (DNS
+# rebinding). http_server.cpp is compiled into the app executable directly, not
+# into openaxe_desktop_lib, so the test pulls it in as its own source.
+add_executable(http_server_test http_server_test.cpp ../src/http_server.cpp)
+target_include_directories(http_server_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+target_link_libraries(http_server_test PRIVATE
+  openaxe_desktop_lib
+)
+if(WIN32)
+  # http_server.cpp calls raw Winsock (accept/bind/socket/...), which lives in a
+  # separate import library on Windows.
+  target_link_libraries(http_server_test PRIVATE ws2_32)
+endif()
+add_test(NAME http_server COMMAND http_server_test)
+
+# Native MIDI input (issue #594): the router a libremidi port feeds, a fake
+# port's notes through the core synth, hot-plug add/remove, and the bridge's
+# midiInputs/midiSelectInput/midiPoll. No MIDI hardware needed.
+add_executable(midi_input_test midi_input_test.cpp)
+target_include_directories(midi_input_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+target_link_libraries(midi_input_test PRIVATE
+  openaxe_desktop_lib
+)
+add_test(NAME midi_input COMMAND midi_input_test)

@@ -43,12 +43,12 @@ function maxPortFor(
   if (side === 'to') {
     if (blockId === OUT_RAIL) return 0
     const kind = blocks.get(blockId)?.kind
-    if (kind === 'return-1' || kind === 'return-2') return -1
+    if (kind === 'return') return -1
     return kind === 'mixer' ? MIXER_INPUT_COUNT - 1 : 0
   }
   if (blockId === IN_RAIL) return 0
   const kind = blocks.get(blockId)?.kind
-  if (kind === 'send-1' || kind === 'send-2') return -1
+  if (kind === 'send') return -1
   // No kind has a second output port since the splitter was removed.
   void kind
   return 0

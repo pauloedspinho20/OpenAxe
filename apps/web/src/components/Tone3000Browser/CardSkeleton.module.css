@@ -1,0 +1,88 @@
+/* Placeholder blocks for catalog cards while their data or image loads. */
+.bone {
+  display: block;
+  background: var(--seam-strong);
+  border-radius: var(--r-sm);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .bone {
+    background: linear-gradient(90deg, transparent 0%, rgb(255 255 255 / 6%) 50%, transparent 100%)
+      var(--seam);
+    background-size: 200% 100%;
+    animation: shimmer 1.4s ease-in-out infinite;
+  }
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 150% 0;
+  }
+
+  to {
+    background-position: -50% 0;
+  }
+}
+
+/* Covers the card's image area until that card's own image has loaded. */
+.image {
+  position: absolute;
+  inset: 0;
+  border-radius: 0;
+  pointer-events: none;
+}
+
+/* A whole card while its tone data is still being fetched. */
+.card {
+  min-height: 330px;
+  background: var(--panel-raised);
+  border: 1px solid var(--seam);
+  border-radius: var(--r-md);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.cardImage {
+  height: 160px;
+  border-radius: 0;
+}
+
+.cardBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  flex: 1;
+}
+
+.title {
+  height: 12px;
+  width: 80%;
+}
+
+.meta {
+  height: 9px;
+  width: 55%;
+}
+
+.credit {
+  height: 9px;
+  width: 45%;
+}
+
+.actions {
+  display: flex;
+  justify-content: space-between;
+  padding: var(--sp-2) var(--sp-3) var(--sp-3);
+}
+
+.iconButton {
+  height: 32px;
+  width: 40px;
+}
+
+.button {
+  height: 32px;
+  width: 88px;
+}

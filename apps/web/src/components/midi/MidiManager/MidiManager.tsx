@@ -5,13 +5,38 @@ import { armLearn, requestMidiAccess } from '../../../midi/midiAccess'
 import { actionKey, actionLabel, type MidiAction } from '../../../midi/actions'
 import { formatMidiMatch, messageMatches } from '../../../midi/message'
 import { SCENE_COUNT, SLOTS_PER_SCENE } from '../../../scenes/types'
-import { Dialog, HardwareButton, Select } from '@openaxe/ui'
+import { getParamSchema } from '../../../effects/paramSchema'
+import { useGraphStore, type BlockInstance } from '../../../state/graphStore'
+import { blockInstanceLabel } from '../../grid/blockOptions'
+import { Dialog, HardwareButton, HelpIcon, Select } from '@openaxe/ui'
+import { startTour } from '../../../onboarding/tourRunner'
 import styles from './MidiManager.module.css'
 
 export function MidiManager() {
   const open = useMidiManager((s) => s.open)
   if (!open) return null
   return <MidiManagerBody />
+}
+
+/**
+ * Display label for a knob mapping: "Delay · Feedback". Falls back to the
+ * raw param key when the schema has no label for it, and names the orphan
+ * when the block is gone (the row's Clear button still removes it).
+ */
+function paramRowLabel(
+  action: Extract<MidiAction, { kind: 'param' }>,
+  blocks: BlockInstance[],
+): string {
+  const block = blocks.find((b) => b.id === action.blockId)
+  if (!block) return `Removed block · ${action.paramKey}`
+  const blockLabel = blockInstanceLabel(block, blocks)
+  let fieldLabel: string | undefined
+  try {
+    fieldLabel = getParamSchema(block.kind).find((f) => f.key === action.paramKey)?.label
+  } catch {
+    fieldLabel = undefined
+  }
+  return `${blockLabel} · ${fieldLabel ?? action.paramKey}`
 }
 
 function MappingRow({ action, label }: { action: MidiAction; label?: string }) {
@@ -38,17 +63,16 @@ function MappingRow({ action, label }: { action: MidiAction; label?: string }) {
       <HardwareButton
         label={isLearning ? 'Listening…' : 'Learn'}
         active={isLearning}
+        tone="on"
         onClick={() => (isLearning ? useMidiStore.getState().cancelLearn(key) : armLearn(action))}
       />
-      <button
-        type="button"
-        className={styles.clearBtn}
-        onClick={() => useMidiStore.getState().clearMappingForAction(key)}
+      <HardwareButton
+        size="small"
+        label="Clear"
+        ariaLabel={`Clear ${label ?? actionLabel(action)}`}
         disabled={!mapping}
-        aria-label={`Clear ${label ?? actionLabel(action)}`}
-      >
-        Clear
-      </button>
+        onClick={() => useMidiStore.getState().clearMappingForAction(key)}
+      />
     </div>
   )
 }
@@ -63,6 +87,7 @@ function MidiManagerBody() {
   const selectInput = useMidiStore((s) => s.selectInput)
   const lastMessage = useMidiStore((s) => s.lastMessage)
   const mappings = useMidiStore((s) => s.mappings)
+  const blocks = useGraphStore((s) => s.blocks)
   const [jumpSceneInput, setJumpSceneInput] = useState('1')
 
   useEffect(() => {
@@ -77,6 +102,7 @@ function MidiManagerBody() {
   const sceneMappings = mappings
     .flatMap((m) => (m.action.kind === 'scene' ? [{ ...m, scene: m.action.scene }] : []))
     .sort((a, b) => a.scene - b.scene)
+  const paramMappings = mappings.filter((m) => m.action.kind === 'param')
 
   return (
     <Dialog
@@ -85,8 +111,19 @@ function MidiManagerBody() {
       title="MIDI CONTROL"
       width="min(560px, 90vw)"
       zIndex={300}
+      mobilePresentation="fullscreen"
+      headerActions={
+        <HardwareButton
+          size="small"
+          icon={<HelpIcon size={14} />}
+          iconOnly
+          label="Tour this dialog"
+          title="Tour MIDI Control"
+          onClick={() => void startTour('midi')}
+        />
+      }
     >
-      <div className={styles.section}>
+      <div className={styles.section} data-tour="midi-status">
         {!supported && (
           <p className={styles.hint}>
             This browser doesn't support the Web MIDI API. Try Chrome or Edge.
@@ -125,7 +162,7 @@ function MidiManagerBody() {
 
       {connected && (
         <>
-          <div className={styles.section}>
+          <div className={styles.section} data-tour="midi-mappings">
             <span className={styles.sectionTitle}>Preset Slot Triggers</span>
             {Array.from({ length: SLOTS_PER_SCENE }, (_, i) => (
               <MappingRow key={i} action={{ kind: 'slot', slot: i }} />
@@ -138,7 +175,7 @@ function MidiManagerBody() {
             <MappingRow action={{ kind: 'prevScene' }} />
           </div>
 
-          <div className={styles.section}>
+          <div className={styles.section} data-tour="midi-learn">
             <span className={styles.sectionTitle}>Scene Jump Triggers</span>
             <div className={styles.addRow}>
               <input
@@ -162,6 +199,21 @@ function MidiManagerBody() {
               <MappingRow key={m.id} action={m.action} />
             ))}
           </div>
+
+          {paramMappings.length > 0 && (
+            <div className={styles.section}>
+              <span className={styles.sectionTitle}>Parameter Mappings</span>
+              {paramMappings.map((m) =>
+                m.action.kind === 'param' ? (
+                  <MappingRow
+                    key={m.id}
+                    action={m.action}
+                    label={paramRowLabel(m.action, blocks)}
+                  />
+                ) : null,
+              )}
+            </div>
+          )}
         </>
       )}
 
@@ -169,13 +221,12 @@ function MidiManagerBody() {
         Only Note On, Control Change, and Program Change are used. Clock, note-off, and other
         messages are ignored. Presses are detected on CC values 64 and above.
       </p>
-      <button
-        type="button"
-        className={styles.dangerBtn}
+      <HardwareButton
+        label="Reset all mappings"
+        variant="danger"
+        className={styles.resetBtn}
         onClick={() => useMidiStore.getState().resetAll()}
-      >
-        Reset all mappings
-      </button>
+      />
     </Dialog>
   )
 }

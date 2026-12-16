@@ -9,14 +9,14 @@ so the editor has branding ready for JUCE/iPlug2 resource embedding on day one
 ## Prerequisites
 
 ```bash
-# Core submodules (NAM, Dragonfly, DSPark) — same as packages/core/README.md
+# Core submodules (NAM, DSPark, DaisySP) — same as packages/core/README.md
 git submodule update --init --recursive -- packages/core/third_party/nam-core
-git -C packages/core/third_party/dragonfly-reverb submodule update --init --depth 1 -- dpf
+git submodule update --init -- packages/core/third_party/dspark packages/core/third_party/daisysp
 # Or all at once:
 git submodule update --init --recursive
 ```
 
-iPlug2 itself is fetched at configure time via `FetchContent_Declare` (pinned `GIT_TAG d54f69050f517e43b941d88c2a170f0a840b9ee4` — never a floating ref, per #74). The VST3/AU/CLAP SDKs are **not** vendored as submodules; iPlug2 curates them under `Dependencies/` and provides `Scripts/download-iplug-sdks.sh` / `download-prebuilt-libs.sh`. Pinning iPlug2 pins the SDKs transitively — see `packages/vst3/CMakeLists.txt`'s comment for the trade-off and the alternative (submodules with `.gitmodules` SHAs) if offline reproducible builds are later required.
+iPlug2 itself is fetched at configure time via `FetchContent_Declare` (pinned `GIT_TAG 15279358bfc500820c27605d16834a3d49a38cee` — never a floating ref, per #74). The VST3/AU/CLAP SDKs are **not** vendored as submodules; iPlug2 curates them under `Dependencies/` and provides `Scripts/download-iplug-sdks.sh` / `download-prebuilt-libs.sh`. Pinning iPlug2 pins the SDKs transitively — see `packages/vst3/CMakeLists.txt`'s comment for the trade-off and the alternative (submodules with `.gitmodules` SHAs) if offline reproducible builds are later required.
 
 ## Build
 
@@ -44,11 +44,22 @@ cmake --build packages/vst3/build --config Release
 
 ### Linux
 
+The editor is the same React UI as everywhere else, hosted by iPlug2's
+WebKitGTK webview (a GtkPlug embedded in the host's X11 window, so X11 or
+XWayland hosts). It needs `libwebkit2gtk-4.1-dev` and `libgtk-3-dev`; build with
+`-DOPENAXE_VST3_EDITOR=OFF` for a headless plugin without them.
+
 ```bash
+sudo apt-get install libwebkit2gtk-4.1-dev libgtk-3-dev
+cmake -S packages/vst3 -B packages/vst3/build -DCMAKE_BUILD_TYPE=Release
+# iPlug2 ships only SDK placeholders - fetch the VST3/CLAP SDKs, then reconfigure:
+(cd packages/vst3/build/_deps/iplug2-src/Dependencies/IPlug && bash download-vst3-sdk.sh && bash download-clap-sdks.sh)
 cmake -S packages/vst3 -B packages/vst3/build -DCMAKE_BUILD_TYPE=Release
 cmake --build packages/vst3/build --config Release
+cmake --build packages/vst3/build --target openaxe_clap
 ./packages/vst3/build/openaxe_vst3_smoke
-# Copy build/openaxe_vst3.vst3 to ~/.vst3/
+# build/OpenAxe.vst3 is a bundle directory (Contents/x86_64-linux/OpenAxe.so,
+# UI in Contents/Resources/ui): copy the whole directory to ~/.vst3/
 ```
 
 Standalone iteration (no host, debugger-friendly):
@@ -77,14 +88,16 @@ The same task palette also exists for **C++** (`C++: Configure/Build/Test`) and 
 
 ### Which file do I download? (Release artifacts)
 
+> **Current artifacts.** Releases are built by `.github/workflows/release.yml` and published to Cloudflare R2 (indexed by the R2 `manifest.json` and the landing's releases page), and mirrored onto the GitHub Release for the tag — see `docs/ci-github-actions.md`. Today that is the per-platform **plugin bundles zip** below (`openaxe-plugin-bundles-<platform>-<tag>.zip`), the desktop `dmg`/`deb`/`zip`, and `sha256sums.txt`. The CPack _installer_ rows (`.pkg`/`.msi`/plugin `.deb`) and the `build-tree` tar are **no longer produced**.
+
 | What you want                                | File on the Release                                  | What it is                                                                                                                                                                                                                                                                                         |
 | -------------------------------------------- | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **macOS installer (recommended)**            | `openaxe-plugin-<ver>-Darwin.pkg`                    | `productbuild` installer — drops `OpenAxe.vst3` + `OpenAxe.component` (AUv2 `aumf Nms1 NwSt`) + `OpenAxe.clap` into `/Library/Audio/Plug-Ins/*` (double-click to install; signed + notarized when secrets are present)                                                                             |
 | **Windows installer (recommended)**          | `openaxe-plugin-<ver>-win64.msi` (`WIX`) / `.zip`    | `WIX` installer — drops `OpenAxe.vst3` + `OpenAxe.clap` into `%COMMONPROGRAMFILES%\VST3\` and `…\CLAP\` (or `C:\Program Files\Common Files\…`); signed via Authenticode when `WINDOWS_CERTIFICATE_P12` is present — `plugin.yml:155-164`                                                           |
 | **Linux installer (recommended)**            | `openaxe-plugin-<ver>-Linux.deb` / `.tar.gz` (`DEB`) | `DEB` + `TGZ` via `apt`/`dpkg` — drops `OpenAxe.vst3` → `~/.vst3/` / `/usr/lib/vst3/` and `OpenAxe.clap` → `~/.clap/`, same payload as bundles zip — `plugin.yml:34-43,168-189`                                                                                                                    |
-| **Manual install — macOS**                   | `openaxe-plugin-bundles-macos-14-<tag>.zip`          | Bare bundles — unzip and copy `OpenAxe.vst3` → `~/Library/Audio/Plug-Ins/VST3/`, `OpenAxe.component` → `~/Library/Audio/Plug-Ins/Components/`, `OpenAxe.clap` → `~/Library/Audio/Plug-Ins/CLAP/` — `plugin.yml:206-211` (handles flat layout `build/*.vst3`)                                       |
-| **Manual install — Windows**                 | `openaxe-plugin-bundles-windows-latest-<tag>.zip`    | Bare bundles — unzip and copy `OpenAxe.vst3` → `%COMMONPROGRAMFILES%\VST3\` and `OpenAxe.clap` → `…\CLAP\` (multi-config `build/**/*.vst3` handled via `globstar` — `plugin.yml:192-204`); no `.component` (AU is macOS-only)                                                                      |
-| **Manual install — Linux**                   | `openaxe-plugin-bundles-ubuntu-24.04-<tag>.zip`      | Bare bundles — unzip and copy `OpenAxe.vst3` → `~/.vst3/` and `OpenAxe.clap` → `~/.clap/` (flat `build/*.vst3` layout)                                                                                                                                                                             |
+| **Manual install — macOS**                   | `openaxe-plugin-bundles-macos-<tag>.zip`             | Bare bundles — unzip and copy `OpenAxe.vst3` → `~/Library/Audio/Plug-Ins/VST3/`, `OpenAxe.component` → `~/Library/Audio/Plug-Ins/Components/`, `OpenAxe.clap` → `~/Library/Audio/Plug-Ins/CLAP/` — `plugin.yml:206-211` (handles flat layout `build/*.vst3`)                                       |
+| **Manual install — Windows**                 | `openaxe-plugin-bundles-windows-<tag>.zip`           | Bare bundles — unzip and copy `OpenAxe.vst3` → `%COMMONPROGRAMFILES%\VST3\` and `OpenAxe.clap` → `…\CLAP\` (multi-config `build/**/*.vst3` handled via `globstar` — `plugin.yml:192-204`); no `.component` (AU is macOS-only)                                                                      |
+| **Manual install — Linux**                   | `openaxe-plugin-bundles-linux-<tag>.zip`             | Bare bundles — unzip and copy `OpenAxe.vst3` → `~/.vst3/` and `OpenAxe.clap` → `~/.clap/` (flat `build/*.vst3` layout)                                                                                                                                                                             |
 | **CI debug only — not installable (any OS)** | `openaxe-plugin-build-tree-<os>-<tag>.tar.gz`        | Full `packages/vst3/build/` dump (`CMakeCache.txt`, `cmake_install.cmake`, `core/`, `Testing/`, `*.vst3` + CMake detritus — the file from the original `openaxe-plugin-macos-14-v0.2.5.tar.gz` / `windows-latest` / `ubuntu-24.04` reports) for CI triage — **do not** copy to Plug-Ins. See #292. |
 
 > **No `.vst` (VST2) on any OS.** VST2 is EOL since 2013 and Steinberg no longer licenses the SDK for new products. This repo ships **VST3** (`OpenAxe.vst3`), **AUv2** (`OpenAxe.component` — macOS only), and **CLAP** (`OpenAxe.clap`) only — every host that still loads VST2 also loads VST3. If you must use a VST2-only host, use a wrapper (e.g. `vst3 → vst2` shim) outside this project. The former fallback tars (`openaxe-plugin-<os>-<tag>.tar.gz` on all three runners) were never valid plugins.
@@ -160,7 +173,7 @@ grid-size coupling.
 - **Pool**: `OPENAXE_AUTOMATION_SLOT_COUNT = 16` slots. Slot 0 is
   permanently the master bus (level, mute); slots 1..15 bind to live blocks -
   more than any realistic rig fills, far fewer than 480.
-- **Entries per slot**: `OPENAXE_AUTOMATION_PARAMS_PER_SLOT = 20`, a frozen
+- **Entries per slot**: `OPENAXE_AUTOMATION_PARAMS_PER_SLOT = 32`, a frozen
   stride. Each entry of a bound slot _is_ an index into the bound block's
   param table; its display name, range and unit resolve dynamically from
   `openaxe_automation_slot_param_info` (which forwards to the bound
@@ -169,9 +182,9 @@ grid-size coupling.
 - **Host id layout** (`packages/vst3/generated/automation_param_map.h`,
   generated): id 0 = master level, id 1 = master mute, then slot-major:
 
-      SlotParamId(slot, entry) = 2 + (slot - 1) * 20 + entry
+      SlotParamId(slot, entry) = 2 + (slot - 1) * 32 + entry
 
-  Total declared parameters: 2 + 15 × 20 = **302**.
+  Total declared parameters: 2 + 15 × 32 = **482**.
 
 - **Normalization**: values cross the plugin/host boundary as 0..1 and map
   linearly onto the resolved param's `[min, max]` (from the schema / live
@@ -182,10 +195,10 @@ grid-size coupling.
 
 The issue proposed "Param 1..12" believing EQ's 12-param table was the widest.
 Validation against `param_schema.json` found the real maximum: **reverb-hall
-exposes 18 params** (room 17, plate 9). A 12-entry slot would silently leave
+exposes 20 params** (room 19, plate 11). A 12-entry slot would silently leave
 reverb tails unautomatable, and picking which 12 by hand would bake index-
 order assumptions back into the ABI. So the stride is schema-driven and set
-with headroom (20 > 18 today); the generator
+with headroom (32 > 26 today; it was 20 until the eq block's graphic mode took it to 26 params, a one-time id remap made while the plugin was still a scaffold); the generator
 (`scripts/gen-param-schema.mjs`) fails if any kind/variant ever exceeds it.
 
 **Both numbers are frozen API surface.** Changing `paramsPerSlot` shifts

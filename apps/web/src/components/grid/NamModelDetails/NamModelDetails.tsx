@@ -5,6 +5,11 @@ import { apiListModels } from '../../../tone3000/client'
 import { bulkDownloadToneModels } from '../../../tone3000/bulkDownload'
 import type { Tone3000Model, Tone3000Slot } from '../../../tone3000/types'
 import { Dialog, HardwareButton, OutlineButton } from '@openaxe/ui'
+import { EffectParamsPanel } from '../../global/EffectParamsPanel/EffectParamsPanel'
+import type { Block } from '../../../engine/blocks/Block'
+import type { GraphRig } from '../../../engine/GraphRig'
+import { BlockMonitorControls } from '../BlockMonitorControls/BlockMonitorControls'
+import { LiveBlockPresetBar } from '../BlockPresetBar/BlockPresetBar'
 import styles from './NamModelDetails.module.css'
 
 export interface NamModelDetailsProps {
@@ -15,11 +20,23 @@ export interface NamModelDetailsProps {
   entry: Tone3000LibraryEntry | null
   slot?: Tone3000Slot
   blockId?: string | null
+  /** The live block; when given, its parameter controls appear at the top of the dialog. */
+  block?: Block | null
+  /** Optional rig used to wire live IN/OUT meters for the block. */
+  rig?: GraphRig | null
   loadTarget?: {
     loadModel: (json: string, info: { id: string; name: string }) => Promise<unknown>
     loadIR: (buffer: AudioBuffer, info: { id: string; name: string }) => void
   } | null
   audioContext?: AudioContext | null
+  /**
+   * Called after a variant loads into the block, instead of `onClose`. A host
+   * that opened this dialog from a larger surface (the Tone3000 catalog) uses
+   * it to dismiss that surface too, so a load lands back on the rig rather
+   * than on the catalog behind the dialog.
+   */
+  onLoaded?: (() => void) | undefined
+  zIndex?: number | undefined
 }
 
 const GEAR_LABELS: Record<string, string> = {
@@ -54,8 +71,12 @@ export function NamModelDetails({
   entry,
   slot,
   blockId,
+  block,
+  rig,
   loadTarget,
   audioContext,
+  onLoaded,
+  zIndex = 320,
 }: NamModelDetailsProps) {
   const tone = entry?.tone ?? null
   const model = entry?.model ?? null
@@ -105,6 +126,23 @@ export function NamModelDetails({
 
   const displayModels: Tone3000Model[] | null = useMemo(() => {
     if (liveModels) return liveModels
+    // Offline / not connected: every file of this tone already in the library.
+    const cached = tone
+      ? libraryEntries.filter((e) => e.tone?.id === tone.id && e.model && e.kind === resolvedSlot)
+      : []
+    if (tone && cached.length > 0) {
+      return cached.map((e) => ({
+        id: e.model!.id,
+        name: e.model!.name,
+        size: e.model!.size,
+        architecture_version: e.model!.architecture_version,
+        model_url: '',
+        created_at: '',
+        updated_at: '',
+        user_id: tone.user.id,
+        tone_id: tone.id,
+      }))
+    }
     if (tone && model) {
       return [
         {
@@ -121,7 +159,7 @@ export function NamModelDetails({
       ]
     }
     return null
-  }, [liveModels, tone, model])
+  }, [liveModels, tone, model, libraryEntries, resolvedSlot])
 
   const isCached = (modelId: number) => {
     const id = `tone3000:${resolvedSlot}:${modelId}`
@@ -194,17 +232,27 @@ export function NamModelDetails({
   const handleLoad = async (m: Tone3000Model) => {
     if (!blockId || !loadTarget) return
     const id = `tone3000:${resolvedSlot}:${m.id}`
-    const blob = await Tone3000Library.getBlob(id)
-    if (!blob) return
-    if (resolvedSlot === 'model') {
-      await loadTarget.loadModel(await blob.text(), { id, name: m.name })
-    } else {
-      if (!audioContext) return
-      const buf = await audioContext.decodeAudioData(await blob.arrayBuffer())
-      loadTarget.loadIR(buf, { id, name: m.name })
+    setModelsError(null)
+    try {
+      const blob = await Tone3000Library.getBlob(id)
+      if (!blob) {
+        throw new Error('The downloaded file is missing from the library - download it again.')
+      }
+      if (resolvedSlot === 'model') {
+        await loadTarget.loadModel(await blob.text(), { id, name: m.name })
+      } else {
+        if (!audioContext) throw new Error('Audio is not running - cannot decode the IR.')
+        const buf = await audioContext.decodeAudioData(await blob.arrayBuffer())
+        loadTarget.loadIR(buf, { id, name: m.name })
+      }
+      await Tone3000Library.notifyLoaded()
+      if (onLoaded) onLoaded()
+      else onClose()
+    } catch (err) {
+      setModelsError(
+        `Could not load "${m.name}": ${err instanceof Error ? err.message : String(err)}`,
+      )
     }
-    await Tone3000Library.notifyLoaded()
-    onClose()
   }
 
   const missingCount = displayModels ? displayModels.filter((m) => !isCached(m.id)).length : 0
@@ -220,70 +268,104 @@ export function NamModelDetails({
     return showAllVariants ? displayModels : displayModels.slice(0, VARIANT_LIMIT)
   }, [displayModels, showAllVariants])
 
-  return (
-    <Dialog open={open} onClose={onClose} title="Model Details">
-      <div className={styles.hero}>
-        {heroImage && <img src={heroImage} alt="" className={styles.heroImage} loading="lazy" />}
+  const showVariantsSection = Boolean(
+    modelsLoading || modelsError || (displayModels && displayModels.length > 0),
+  )
+  const heroSingle = !(heroImage && showVariantsSection)
 
-        {displayModels && displayModels.length > 0 && (
-          <div className={styles.section}>
-            <div className={styles.sectionHeader}>
-              <span className={`label ${styles.sectionLabel}`}>
-                Tone Variants ({displayModels.length})
-              </span>
-              {missingCount > 0 && (
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title="Model Details"
+      mobilePresentation="sheet"
+      zIndex={zIndex}
+    >
+      {open && block && blockId && (
+        <>
+          <LiveBlockPresetBar kind={block.kind} blockId={blockId} block={block} variant="full" />
+          <div className={styles.controlsRow}>
+            <div className={styles.controls}>
+              <EffectParamsPanel key={blockId} blockId={blockId} block={block} />
+            </div>
+            <BlockMonitorControls
+              active={open}
+              blockId={blockId}
+              block={block}
+              rig={rig}
+              label={kindLabel}
+            />
+          </div>
+        </>
+      )}
+      {(heroImage || showVariantsSection) && (
+        <div className={`${styles.hero} ${heroSingle ? styles.heroSingle : ''}`}>
+          {heroImage && <img src={heroImage} alt="" className={styles.heroImage} loading="lazy" />}
+
+          {showVariantsSection && (
+            <div className={styles.section}>
+              <div className={styles.sectionHeader}>
+                <span className={`label ${styles.sectionLabel}`}>
+                  {displayModels ? `Tone Variants (${displayModels.length})` : 'Tone Variants'}
+                </span>
+                {missingCount > 0 && (
+                  <OutlineButton
+                    disabled={bulkDownloading}
+                    onClick={() => void handleDownloadMissing()}
+                  >
+                    {bulkDownloading ? 'Downloading…' : `Download all (${missingCount})`}
+                  </OutlineButton>
+                )}
+              </div>
+              {bulkSummary && <p className={`label ${styles.bulkSummary}`}>{bulkSummary}</p>}
+              {modelsLoading && <p className={styles.note}>Loading variants</p>}
+              {modelsError && <p className={styles.error}>{modelsError}</p>}
+              {visibleModels && visibleModels.length > 0 && (
+                <ul className={styles.variantList}>
+                  {visibleModels.map((m) => {
+                    const cached = isCached(m.id)
+                    return (
+                      <li key={m.id} className={styles.variantRow}>
+                        <span className={styles.modelInfo}>
+                          <span className={styles.modelName}>{m.name}</span>
+                          <span className={`label ${styles.modelMeta}`}>
+                            {m.size} · A{m.architecture_version}
+                          </span>
+                        </span>
+                        <span className={styles.variantActions}>
+                          {!cached ? (
+                            <HardwareButton
+                              size="small"
+                              label={downloadingId === String(m.id) ? 'Downloading…' : 'Download'}
+                              disabled={downloadingId === String(m.id) || !m.model_url}
+                              onClick={() => void handleDownloadOne(m)}
+                            ></HardwareButton>
+                          ) : (
+                            <HardwareButton
+                              size="small"
+                              label="Load"
+                              disabled={!blockId || !loadTarget}
+                              onClick={() => void handleLoad(m)}
+                            ></HardwareButton>
+                          )}
+                        </span>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+              {displayModels && displayModels.length > VARIANT_LIMIT && (
                 <OutlineButton
-                  disabled={bulkDownloading}
-                  onClick={() => void handleDownloadMissing()}
+                  onClick={() => setShowAllVariants((v) => !v)}
+                  aria-expanded={showAllVariants}
                 >
-                  {bulkDownloading ? 'Downloading…' : `Download all (${missingCount})`}
+                  {showAllVariants ? 'Show less' : `Show all (${displayModels.length})`}
                 </OutlineButton>
               )}
             </div>
-            {bulkSummary && <p className={`label ${styles.bulkSummary}`}>{bulkSummary}</p>}
-            {modelsLoading && <p className={styles.note}>Loading variants…</p>}
-            {modelsError && <p className={styles.error}>{modelsError}</p>}
-            <ul className={styles.variantList}>
-              {visibleModels!.map((m) => {
-                const cached = isCached(m.id)
-                return (
-                  <li key={m.id} className={styles.variantRow}>
-                    <span className={styles.modelName}>
-                      {m.name}
-                      <span className={`label ${styles.modelMeta}`}>
-                        {m.size} · A{m.architecture_version} ·{' '}
-                      </span>
-                    </span>
-                    <span className={styles.variantActions}>
-                      {!cached ? (
-                        <HardwareButton
-                          label={downloadingId === String(m.id) ? 'Downloading…' : 'Download'}
-                          disabled={downloadingId === String(m.id) || !m.model_url}
-                          onClick={() => void handleDownloadOne(m)}
-                        ></HardwareButton>
-                      ) : (
-                        <HardwareButton
-                          label="Load"
-                          disabled={!blockId || !loadTarget}
-                          onClick={() => void handleLoad(m)}
-                        ></HardwareButton>
-                      )}
-                    </span>
-                  </li>
-                )
-              })}
-            </ul>
-            {displayModels.length > VARIANT_LIMIT && (
-              <OutlineButton
-                onClick={() => setShowAllVariants((v) => !v)}
-                aria-expanded={showAllVariants}
-              >
-                {showAllVariants ? 'Show less' : `Show all (${displayModels.length})`}
-              </OutlineButton>
-            )}
-          </div>
-        )}
-      </div>
+          )}
+        </div>
+      )}
 
       <div>
         <div className={styles.toneTitle}>{title}</div>

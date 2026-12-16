@@ -15,7 +15,7 @@
 //   node scripts/auto-bump.mjs --tag       # also create annotated tag vX.Y.Z
 import { execSync } from 'node:child_process'
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
-import { join, dirname } from 'node:path'
+import { join, dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
@@ -42,32 +42,47 @@ function getLastTag() {
   }
 }
 
-function getCommitsSince(tag) {
-  const range = tag ? `${tag}..HEAD` : 'HEAD'
-  const log = sh(`git log ${range} --pretty=format:%B%x1e%H%x1e%an%x1f --no-merges`)
+export function parseGitLog(log) {
   if (!log) return []
   return log
     .split('\x1f')
     .map((raw) => {
-      const [body, hashAndAuthor] = raw.split('\x1e')
-      const [hash, author] = (hashAndAuthor || '').split('\x1e')
-      const lines = body.trim().split('\n')
-      const subject = lines[0] || ''
-      return { subject, body: body.trim(), hash, author }
+      const [body = '', hash = '', author = '', date = ''] = raw.split('\x1e')
+      const trimmedBody = body.trim()
+      const lines = trimmedBody.split('\n')
+      const subject = (lines[0] || '').trim()
+      return {
+        subject,
+        body: trimmedBody,
+        hash: hash.trim(),
+        author: author.trim(),
+        date: date.trim(),
+      }
     })
     .filter((c) => c.subject)
 }
 
-function determineBump(commits, current) {
+function getCommitsSince(tag) {
+  const range = tag ? `${tag}..HEAD` : 'HEAD'
+  const log = sh(`git log ${range} --pretty=format:%B%x1e%H%x1e%an%x1f --no-merges`)
+  return parseGitLog(log)
+}
+
+export function isBreakingCommit(commit) {
+  const s = commit.subject || ''
+  const b = commit.body || ''
+  return /BREAKING CHANGE:/.test(b) || /BREAKING-CHANGE:/.test(b) || /^[a-z]+(\(.+\))?!:/.test(s)
+}
+
+export function determineBump(commits, current) {
   let hasBreaking = false
   let hasFeat = false
   let hasFix = false
 
   for (const c of commits) {
     const s = c.subject
-    const b = c.body
     // BREAKING CHANGE in body or `!` after type/scope
-    if (/BREAKING CHANGE:/.test(b) || /BREAKING-CHANGE:/.test(b) || /^[a-z]+(\(.+\))?!:/.test(s)) {
+    if (isBreakingCommit(c)) {
       hasBreaking = true
       break
     }
@@ -76,14 +91,14 @@ function determineBump(commits, current) {
     else if (s) hasFix = true // unknown type → patch
   }
 
-  const [major, minor] = current.split('.').map(Number)
+  const [major] = current.split('.').map(Number)
   if (hasBreaking) return major === 0 ? 'minor' : 'major'
   if (hasFeat) return 'minor'
   if (hasFix) return 'patch'
   return null
 }
 
-function incVersion(current, bump) {
+export function incVersion(current, bump) {
   let [major, minor, patch] = current.split('.').map(Number)
   if (bump === 'major') {
     major += 1
@@ -98,15 +113,21 @@ function incVersion(current, bump) {
   return `${major}.${minor}.${patch}`
 }
 
+export function groupCommits(commits) {
+  const breaking = commits.filter((c) => isBreakingCommit(c))
+  const added = commits.filter((c) => /^feat/.test(c.subject))
+  const fixed = commits.filter((c) => /^(fix|perf)/.test(c.subject))
+  const changed = commits.filter((c) => !/^feat/.test(c.subject) && !/^(fix|perf)/.test(c.subject))
+  return { breaking, added, fixed, changed }
+}
+
 function updateChangelog(nextVersion, commits, lastTag) {
   if (!existsSync(CHANGELOG_PATH)) return
   let changelog = readFileSync(CHANGELOG_PATH, 'utf8')
   const date = new Date().toISOString().slice(0, 10)
   const header = `## [${nextVersion}] - ${date}`
 
-  const feat = commits.filter((c) => /^feat/.test(c.subject))
-  const fix = commits.filter((c) => /^(fix|perf)/.test(c.subject))
-  const other = commits.filter((c) => !/^feat/.test(c.subject) && !/^(fix|perf)/.test(c.subject))
+  const { added: feat, fixed: fix, changed: other } = groupCommits(commits)
 
   let notes = ''
   if (feat.length) {
@@ -138,53 +159,59 @@ function updateChangelog(nextVersion, commits, lastTag) {
 }
 
 // ── main ──
-const current = getCurrentVersion()
-const lastTag = getLastTag()
-const commits = getCommitsSince(lastTag)
+function main() {
+  const current = getCurrentVersion()
+  const lastTag = getLastTag()
+  const commits = getCommitsSince(lastTag)
 
-console.log(`Current version: ${current}`)
-console.log(`Last tag: ${lastTag || '(none)'}`)
-console.log(`Commits since last tag: ${commits.length}`)
-commits.slice(0, 10).forEach((c) => console.log(`  - ${c.subject}`))
-if (commits.length > 10) console.log(`  ... and ${commits.length - 10} more`)
+  console.log(`Current version: ${current}`)
+  console.log(`Last tag: ${lastTag || '(none)'}`)
+  console.log(`Commits since last tag: ${commits.length}`)
+  commits.slice(0, 10).forEach((c) => console.log(`  - ${c.subject}`))
+  if (commits.length > 10) console.log(`  ... and ${commits.length - 10} more`)
 
-if (commits.length === 0) {
-  console.log('No commits since last tag — nothing to bump.')
-  process.exit(0)
+  if (commits.length === 0) {
+    console.log('No commits since last tag — nothing to bump.')
+    process.exit(0)
+  }
+
+  const bump = determineBump(commits, current)
+  if (!bump) {
+    console.log('No relevant commits — skipping bump.')
+    process.exit(0)
+  }
+
+  const next = incVersion(current, bump)
+  console.log(`Bump: ${bump} → ${current} → ${next}`)
+
+  if (DRY_RUN) {
+    console.log(`(dry-run) would write VERSION=${next}, run sync-version, update CHANGELOG`)
+    process.exit(0)
+  }
+
+  // write VERSION
+  writeFileSync(VERSION_PATH, next + '\n')
+  console.log(`Wrote ${VERSION_PATH} → ${next}`)
+
+  // sync package.json files
+  sh('node scripts/sync-version.mjs')
+  console.log('Synced package.json files via sync-version.mjs')
+
+  // update CHANGELOG
+  updateChangelog(next, commits, lastTag)
+  console.log('Updated CHANGELOG.md')
+
+  if (DO_TAG) {
+    sh(
+      `git add VERSION CHANGELOG.md package.json apps/web/package.json apps/desktop/package.json apps/landing/package.json packages/ui/package.json`,
+    )
+    sh(`git commit -m "chore(release): ${next}"`)
+    sh(`git tag -a v${next} -m "v${next}"`)
+    console.log(`Committed and tagged v${next}`)
+    console.log('Push with: git push && git push --tags')
+  }
 }
 
-const bump = determineBump(commits, current)
-if (!bump) {
-  console.log('No relevant commits — skipping bump.')
-  process.exit(0)
-}
-
-const next = incVersion(current, bump)
-console.log(`Bump: ${bump} → ${current} → ${next}`)
-
-if (DRY_RUN) {
-  console.log(`(dry-run) would write VERSION=${next}, run sync-version, update CHANGELOG`)
-  process.exit(0)
-}
-
-// write VERSION
-writeFileSync(VERSION_PATH, next + '\n')
-console.log(`Wrote ${VERSION_PATH} → ${next}`)
-
-// sync package.json files
-sh('node scripts/sync-version.mjs')
-console.log('Synced package.json files via sync-version.mjs')
-
-// update CHANGELOG
-updateChangelog(next, commits, lastTag)
-console.log('Updated CHANGELOG.md')
-
-if (DO_TAG) {
-  sh(
-    `git add VERSION CHANGELOG.md package.json apps/web/package.json apps/desktop/package.json apps/landing/package.json packages/ui/package.json`,
-  )
-  sh(`git commit -m "chore(release): ${next}"`)
-  sh(`git tag -a v${next} -m "v${next}"`)
-  console.log(`Committed and tagged v${next}`)
-  console.log('Push with: git push && git push --tags')
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main()
 }

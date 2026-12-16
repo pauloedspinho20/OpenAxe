@@ -20,25 +20,24 @@ APIs (web via Emscripten/WASM, desktop, VST3/CLAP/AU/AAX, iOS, Android).
   model loading, sample-rate-aware reset, real-time process, input/output
   level calibration (dBu), loudness, and slim-size quality control as a
   clean C++ class (`openaxe::dsp::NamAmp`).
-- **All four Dragonfly Reverb algorithms** (`include/openaxe/dsp/dragonfly_{hall,room,plate,early_reflections}_reverb.h`
-  - matching `src/dsp/*.cpp`) — wrap each of Dragonfly's `DragonflyReverbDSP`
-    classes (freeverb3-based), exposing their full parameter surfaces:
-    `DragonflyHallReverb` (18 params: dry/early/late levels, size, width,
-    predelay, diffuse, low/high cut+crossover+multiplier, spin, wander, decay,
-    early send, modulation), `DragonflyRoomReverb` (17 params, its own
-    size/damping/boost controls), `DragonflyPlateReverb` (9 params, including
-    an algorithm selector across its 3 internal plate models), and
-    `DragonflyEarlyReflections` (7 params, no late-reverb tail — just the
-    discrete early-reflection pattern). Stereo. Replaces the app's current
-    basic Freeverb effect with a full modulated, frequency-dependent-decay
-    reverb suite.
+- **All four algorithmic reverbs** (`include/openaxe/dsp/{hall_reverb,room_reverb,plate_reverb,early_reflections}.h`
+  - matching `src/dsp/*.cpp`) — hand-written, permissively licensed DSP
+    (issues #372 and #618): `HallReverb`
+    (20 params: dry/early/late levels, size, width, predelay, diffuse,
+    low/high cut+crossover+multiplier, spin, wander, decay, early send,
+    modulation, overall wet level, ducking), `RoomReverb` (19 params, its own
+    size/damping/boost controls), `PlateReverb` (11 params, including
+    an algorithm voicing switch), and
+    `EarlyReflections` (9 params, no late-reverb tail — just the
+    discrete early-reflection cluster). Stereo. They use no third-party
+    code — the Pro link set contains no GPL/LGPL translation unit.
 - **Real-time audio engine + full `extern "C"` API** (issue #14's follow-up
   PR): `include/openaxe/engine.h` + `src/engine.cpp` add
   `openaxe::engine::AudioEngine`, a layer on top of `GraphRig` that gives
   each block a live DSP object (NAM for the 5 amp-family kinds, one of the
-  4 Dragonfly algorithms for `kReverb`, one of the 4 DSPark effects for
-  `kCompressor`/`kEq`/`kNoiseGate`/`kTremolo`, hand-written wrappers for
-  `kChorus`/`kFlanger`/`kPhaser`/`kDelay`, and passthrough
+  4 permissive reverb algorithms for `kReverb`, one of the 5 DSPark effects for
+  `kCompressor`/`kEq`/`kNoiseGate`/`kTremolo`/`kPhaser`, hand-written wrappers for
+  `kFlanger`/`kDelay`, DaisySP's chorus for `kChorus`, and passthrough
   for `kCab`/`kMixer`, which aren't DSP effect kinds), pre-allocated
   buffers, and real column-ordered signal routing.
   `include/openaxe/api.h` + `src/api.cpp`
@@ -47,7 +46,7 @@ APIs (web via Emscripten/WASM, desktop, VST3/CLAP/AU/AAX, iOS, Android).
   get/set/info, NAM model management, reverb algorithm choice, and metering.
 - **Compressor, EQ, Noise Gate, Tremolo** (`include/openaxe/dsp/{compressor,equalizer,noise_gate,tremolo}.h`
   - matching `src/dsp/*.cpp`) — four DSPark processors wrapped behind the same
-    thin-class interface as the Dragonfly reverbs, via a generic adapter
+    thin-class interface as the reverbs, via a generic adapter
     (`src/dsp/internal/dspark_wrapper.h`) that any future DSPark effect plugs
     into with just a param table. `Compressor` (7 params: threshold/ratio/
     attack/release/knee/makeup_gain/character — Clean/Opto/FET/Varimu),
@@ -67,6 +66,16 @@ wasm-core/{compressor,eq,noiseGate,tremolo}Worklet.js` and the matching
   equal wet/dry mix and pan/gain scaling are stripped in the wrapper so the
   engine's own `mix` knob owns the blend; `stereo` sweeps the right channel's
   LFO at a slightly higher rate for drift-based width, or collapses to mono.
+- **Phaser** (`include/openaxe/dsp/phaser.h` + `src/dsp/phaser.cpp`) — wraps
+  `dspark::Phaser` through the same `DsparkEffect` adapter as the Compressor,
+  voiced as an MXR Phase 90 (issue #317): the EVH pedal's circuit with its
+  Script/Block switch, replacing a hand-rolled 4-param implementation
+  (rate/depth/feedback/stages). 2 params: rate (the pedal's Speed knob,
+  0.1–8 Hz, default 0.5) and script (the Script switch, default Script voice
+  on). Stages (4), triangle LFO, 200 Hz–2.8 kHz sweep, mono sweep and wet-only
+  output are fixed in `Configure()` — fewer knobs on purpose, the way the
+  pedal has one. The engine's own `mix` knob (default 0.5 for `kPhaser`)
+  owns the blend.
 - **Convolver** (`include/openaxe/dsp/convolver.h` + `src/dsp/convolver.cpp`)
   — cabinet/room impulse-response convolution, the DSP behind a Cab block.
   Partitioned convolution in the standard two-part form: a direct time-domain FIR
@@ -111,13 +120,11 @@ obvious failure.
 `tone_stack_test` measures the stack's actual frequency response - each band
 boosting and cutting its own region while leaving the others alone, holding at
 96kHz, and staying bit-exact while flat.
-`dragonfly_{hall,room,plate,early_reflections}_reverb_test` each sweep every
+`{hall_reverb,room_reverb,plate_reverb,early_reflections}_test` each sweep every
 one of that algorithm's parameters to their min/max and process a real
 stereo impulse through it, asserting a genuine non-silent, finite reverb
-tail comes out. `dragonfly_all_algorithms_test` constructs and processes
-audio through all four algorithms in one executable - the actual regression
-test for the symbol-isolation fix described below (linking any two would
-have failed with duplicate symbols before that fix). `compressor_test`/`equalizer_test`/`noise_gate_test`/
+tail comes out. `reverb_all_algorithms_test` constructs and processes
+audio through all four algorithms in one executable. `compressor_test`/`equalizer_test`/`noise_gate_test`/
 `tremolo_test` do the same parameter-sweep + real-audio pattern for the four
 DSPark wrappers (a loud sine comes out measurably compressed/gated/modulated,
 a band boost measurably louder than a cut, silence measurably crushed), and
@@ -282,7 +289,7 @@ a `schemaVersion` get exactly the interpretation `RigBlock.ts` +
   family's calibration params (which canonical documents carry under those
   same names only when genuinely calibration).
 - Reverb blocks' UI abstractions (`roomSize`, `damping`, `width`, `predelay`,
-  `spin`, `wander`, `earlySend`, `dryLevel`) route through the core's
+  `spin`, `wander`, `earlySend`, `dryLevel`, `wetLevel`, `duck`) route through the core's
   `ReverbControl` mapping; the algorithm select arrives as
   `params.reverbAlgorithm`.
 - Delay blocks' `params.model` may be the select string
@@ -321,26 +328,25 @@ binding documents.
 All added as git submodules under `third_party/`, and all wired into the
 build — every one backs a real effect kind:
 
-| Path               | Upstream                                                                                | License | Wired into the build?                                             |
-| ------------------ | --------------------------------------------------------------------------------------- | ------- | ----------------------------------------------------------------- |
-| `nam-core`         | [`sdatkinson/NeuralAmpModelerCore`](https://github.com/sdatkinson/NeuralAmpModelerCore) | MIT     | **Yes** — see `nam_amp.cpp` above                                 |
-| `dragonfly-reverb` | [`michaelwillis/dragonfly-reverb`](https://github.com/michaelwillis/dragonfly-reverb)   | GPLv3   | **Yes** — see `dragonfly_hall_reverb.cpp` above                   |
-| `dspark`           | [`CristianMoresi/DSPark`](https://github.com/CristianMoresi/DSPark)                     | MIT     | **Yes** — Compressor/Equalizer/NoiseGate/Tremolo, see above       |
-| `daisysp`          | [`electro-smith/DaisySP`](https://github.com/electro-smith/DaisySP)                     | MIT     | **Yes** — Chorus (its `Source/Effects/chorus.{h,cpp}`), see above |
+| Path       | Upstream                                                                                | License | Wired into the build?                                              |
+| ---------- | --------------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------ |
+| `nam-core` | [`sdatkinson/NeuralAmpModelerCore`](https://github.com/sdatkinson/NeuralAmpModelerCore) | MIT     | **Yes** — see `nam_amp.cpp` above                                  |
+| `dspark`   | [`CristianMoresi/DSPark`](https://github.com/CristianMoresi/DSPark)                     | MIT     | **Yes** — Compressor/Equalizer/NoiseGate/Tremolo/Phaser, see above |
+| `daisysp`  | [`electro-smith/DaisySP`](https://github.com/electro-smith/DaisySP)                     | MIT     | **Yes** — Chorus (its `Source/Effects/chorus.{h,cpp}`), see above  |
 
-Two of these libraries additionally vendor their own nested submodules —
+The reverb algorithms (hall/room/plate/early-reflections/spring) are
+hand-written and vendor nothing, so the Pro link set contains no GPL/LGPL
+translation unit.
+
+Only one of these libraries vendors its own nested submodules —
 after cloning this repo, run:
 
 ```bash
 git submodule update --init --recursive -- packages/core/third_party/nam-core
-git -C packages/core/third_party/dragonfly-reverb submodule update --init --depth 1 -- dpf
 ```
 
 `nam-core`'s nested submodules are Eigen (`gitlab.com/libeigen/eigen`) and
-`AudioDSPTools`. `dragonfly-reverb`'s is `dpf` (DISTRHO Plugin Framework) —
-only two of its header-only utilities are actually used
-(`DistrhoPlugin.hpp` for a couple of macros, `extra/ScopedDenormalDisable.hpp`),
-never its actual plugin runtime.
+`AudioDSPTools`.
 
 `signalsmith-dsp`, `analog-tape-model`, and `lsp-plugins` were vendored
 early on for effect kinds that were never built (tape delay character,
@@ -391,7 +397,7 @@ differ everywhere and could only ever be noise.
 
 The band tolerance is level-dependent for the same reason, and the figures come
 from a measurement rather than a guess: the harness' first Linux/GCC run against
-macOS/clang references drifted in one case of 25 — Dragonfly's room reverb,
+macOS/clang references drifted in one case of 25 — the room reverb,
 whose recursive feedback network compounds a libm difference over the render —
 and only in bands 47–63 dB down. Bands carrying real energy are held to 1 dB;
 bands below −45 dB relative get 6 dB, which costs no sensitivity that matters
@@ -409,11 +415,6 @@ Re-blessing is documented in [`CONTRIBUTING.md`](../../CONTRIBUTING.md#changing-
   (add/remove/connect/disconnect) and NAM model loading are not claimed safe
   to call concurrently with `Process()` — no real host drives this from an
   audio thread yet (native tests + two browser AudioWorklets, see below).
-- WASM/browser UI wiring beyond Reverb — NAM model loading, metering, and
-  reverb algorithm switching aren't wired into the web app yet
-  (`apps/web/public/wasm-core/dragonflyReverbWorklet.js`, built on the
-  shared `openAxeEffectBase.js`, only calls
-  `create`/`add_block`/`connect`/`reset`/`process`/`set_param`).
 - iOS/Android: still unverified, those toolchains aren't installed in this
   environment.
 
@@ -421,9 +422,8 @@ Re-blessing is documented in [`CONTRIBUTING.md`](../../CONTRIBUTING.md#changing-
 
 **Native (macOS, this environment): verified, not just authored.** CMake
 4.4.2 configures, builds, and runs the full CTest suite, including the real
-NAM model load-and-process test, all four Dragonfly Reverb algorithms' real
-impulse-response tests, and the combined-binary symbol-isolation regression
-test, against Debug builds:
+NAM model load-and-process test, all four permissive reverb algorithms' real
+impulse-response tests, and the joint all-algorithms test, against Debug builds:
 
 ```bash
 cmake -S packages/core -B packages/core/build -DOPENAXE_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Debug
@@ -438,11 +438,9 @@ target (empty `src/wasm_entry.cpp`, no `main()` needed for the
 `MODULARIZE=1` factory-function pattern) links it and gets the actual
 Emscripten treatment. `scripts/build-core-wasm.sh` builds it and copies the
 output into `apps/web/public/wasm-core/`, where
-`dragonflyReverbWorklet.js` (a real `AudioWorkletProcessor`) calls into it.
-Only 7 of the 20 `extern "C"` functions are exported so far (see
-`CMakeLists.txt`'s `EXPORTED_FUNCTIONS` list) — enough for one graph with
-one Reverb block; extend that list as more of the ABI gets used from the
-browser.
+`openAxeRigWorklet.js` (a real `AudioWorkletProcessor`) calls into it.
+The exported functions are `CMakeLists.txt`'s `EXPORTED_FUNCTIONS` list;
+extend it as more of the ABI gets used from the browser.
 
 **iOS/Android: still unverified** — those toolchains aren't installed in
 this environment. The iOS/Android branches in `CMakeLists.txt` are unchanged
@@ -461,43 +459,6 @@ loading to actually work must link `openaxe_core` with whole-archive
 semantics, e.g. `$<LINK_LIBRARY:WHOLE_ARCHIVE,openaxe_core>` (CMake
 3.24+, portable across GNU/Apple/MSVC linkers) — see `tests/CMakeLists.txt`
 for the pattern `nam_amp_test` uses.
-
-**Dragonfly Reverb needed four fixes only discoverable by actually trying
-to build it:**
-
-1. The underlying freeverb3 library (`common/freeverb/`) uses dynamic
-   exception specifications (`throw(std::bad_alloc)`) removed in C++17.
-   It (and anything that includes its headers, including each wrapper's
-   own `.cpp`) must compile at C++14 - hence each algorithm gets its own
-   `dragonfly_<algo>_reverb_vendor` CMake target with `CXX_STANDARD 14`,
-   linked into the C++20 `openaxe_core` target. Mixing standards across
-   translation units in one binary is fine; only same-TU consistency
-   matters.
-2. freeverb3 needs `-DLIBFV3_FLOAT` defined (it picks its internal sample
-   type - float/double/long double - via one of four macros; Dragonfly's
-   own Makefile always builds with the float variant).
-3. `common/freeverb/*.cpp` is **not** a safe glob target - it also contains
-   files (`blockDelay.cpp`, `compmodel.cpp`, etc.) used only by Dragonfly's
-   other reverb algorithms, which need the external FFTW library. Every
-   algorithm here only needs the same specific 17 files (16 freeverb3 + one
-   more) listed in each `plugins/dragonfly-*-reverb/Makefile`'s
-   `FILES_COMMON` (identical list across all four plugins) - each wrapper
-   `#include`s them by name rather than globbing.
-4. **All four algorithms define an identically-named `DragonflyReverbDSP`
-   class** (and depend on identically-named freeverb3 classes like
-   `fv3::zrev2_f`). Linking any two into the same final binary is a
-   duplicate-symbol conflict. The fix: each wrapper `.cpp` compiles its own
-   freeverb3 sources + its own `DSP.cpp` entirely inside one anonymous
-   namespace, in one translation unit (see `dragonfly_hall_reverb.cpp`'s
-   header comment for why a _partial_ wrap - just `DSP.cpp`, leaving
-   freeverb3 externally linked - was tried first and rejected: it compiles,
-   but produces a silent linkage _mismatch_ rather than a clean error).
-   Because the real class is now invisible outside its own `.cpp`, the
-   public header can't forward-declare it the normal way - each header
-   uses an opaque `void*` instead of `std::unique_ptr<DragonflyReverbDSP>`.
-   `dragonfly_all_algorithms_test` is the regression test proving this:
-   before the fix, linking it (which uses all four wrapper classes) failed
-   with duplicate symbols; after, it passes.
 
 ## Build targets (native verified; others authored, not yet buildable here)
 

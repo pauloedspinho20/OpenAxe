@@ -1,5 +1,6 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { hasCachedAsset } from '../../../engine/assetCache'
 import { BlockInspector } from './BlockInspector'
 import { useGraphStore, type BlockInstance } from '../../../state/graphStore'
 import { useSelection } from '../../../state/selection'
@@ -18,6 +19,8 @@ function fakeEffectBlock(kind: BlockInstance['kind'], params: EffectParams): Blo
 }
 
 describe('BlockInspector', () => {
+  const originalMatchMedia = window.matchMedia
+
   beforeEach(() => {
     useSelection.getState().clear()
     useGraphStore.getState().loadGraph([], [], 1, false)
@@ -28,6 +31,11 @@ describe('BlockInspector', () => {
   })
 
   afterEach(() => {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: originalMatchMedia,
+    })
     vi.unstubAllGlobals()
   })
 
@@ -94,5 +102,153 @@ describe('BlockInspector', () => {
     render(<BlockInspector rig={rig} context={null} />)
     expect(screen.getByText('IN')).toBeInTheDocument()
     expect(screen.getByText('OUT')).toBeInTheDocument()
+    const label = screen.getByText('Delay')
+    const iconSvg = label.parentElement?.querySelector('svg')
+    expect(iconSvg).toBeInTheDocument()
+    expect(iconSvg!.compareDocumentPosition(label) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('renders inside a docked BottomSheet on mobile when mobileOpen is true', () => {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: vi.fn((query: string) => ({
+        matches: query.includes('max-width: 920px'),
+        media: query,
+        onchange: null,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        dispatchEvent: () => true,
+      })),
+    })
+
+    const delayBlock: BlockInstance = { id: 'delay-1', kind: 'delay', row: 0, col: 0, params: {} }
+    useGraphStore.getState().loadGraph([delayBlock], [], 1, false)
+    const block = fakeEffectBlock('delay', { time: 0.4, feedback: 0.3, tone: 10000 })
+    const rig = {
+      getBlock: (id: string) => (id === 'delay-1' ? block : null),
+      getBlockAnalyser: () => null,
+    } as unknown as GraphRig
+
+    useSelection.getState().select('delay-1')
+    const onMobileClose = vi.fn()
+    const { rerender } = render(
+      <BlockInspector rig={rig} context={null} mobileOpen={false} onMobileClose={onMobileClose} />,
+    )
+    expect(screen.queryByRole('dialog', { name: 'Delay inspector' })).not.toBeInTheDocument()
+
+    rerender(<BlockInspector rig={rig} context={null} mobileOpen onMobileClose={onMobileClose} />)
+    const sheet = screen.getByRole('dialog', { name: 'Delay inspector' })
+    expect(sheet).toBeInTheDocument()
+    const sheetTitle = screen.getByText('Delay')
+    const sheetIconSvg = sheetTitle.parentElement?.querySelector('svg')
+    expect(sheetIconSvg).toBeInTheDocument()
+    expect(
+      sheetIconSvg!.compareDocumentPosition(sheetTitle) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(screen.getByRole('slider', { name: 'Time' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(onMobileClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('places MODELS and UPLOAD NAM after the knobs and before the details and bypass buttons on desktop', () => {
+    const ampBlock: BlockInstance = { id: 'amp-1', kind: 'amp', row: 0, col: 0, params: {} }
+    useGraphStore.getState().loadGraph([ampBlock], [], 1, false)
+
+    const block = {
+      ...fakeEffectBlock('amp', {
+        bass: 0,
+        mid: 0,
+        treble: 0,
+        presence: 0,
+        input_gain: 0,
+        output_gain: 0,
+      }),
+      getLoadedModel: () => ({ id: 'm1', name: 'MRSH SL68' }),
+    } as unknown as Block
+
+    const rig = {
+      getBlock: (id: string) => (id === 'amp-1' ? block : null),
+      getBlockAnalyser: () => null,
+    } as unknown as GraphRig
+
+    useSelection.getState().select('amp-1')
+    render(<BlockInspector rig={rig} context={null} />)
+
+    const blockLabel = screen.getByText('Amp')
+    const iconSvg = blockLabel.parentElement?.querySelector('svg')
+    const modelSublabel = screen.getByText('MRSH SL68')
+    const outputKnob = screen.getByRole('slider', { name: 'Output' })
+    const modelsButton = screen.getByRole('button', { name: 'MODELS' })
+    const uploadButton = screen.getByRole('button', { name: 'UPLOAD NAM' })
+    const detailsButton = screen.getByRole('button', { name: 'Model Details' })
+    const bypassButton = screen.getByRole('button', { name: 'Click to bypass' })
+
+    expect(iconSvg).toBeInTheDocument()
+    expect(
+      iconSvg!.compareDocumentPosition(blockLabel) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(
+      blockLabel.compareDocumentPosition(modelSublabel) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(
+      modelSublabel.compareDocumentPosition(outputKnob) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(
+      outputKnob.compareDocumentPosition(modelsButton) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(
+      modelsButton.compareDocumentPosition(uploadButton) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(
+      uploadButton.compareDocumentPosition(detailsButton) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(
+      detailsButton.compareDocumentPosition(bypassButton) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  })
+  it('UPLOAD NAM opens the file picker and loads the chosen .nam file into the amp', async () => {
+    const ampBlock: BlockInstance = { id: 'amp-1', kind: 'amp', row: 0, col: 0, params: {} }
+    useGraphStore.getState().loadGraph([ampBlock], [], 1, false)
+
+    const loadModel = vi.fn().mockResolvedValue(undefined)
+    const block = {
+      ...fakeEffectBlock('amp', {
+        bass: 0,
+        mid: 0,
+        treble: 0,
+        presence: 0,
+        input_gain: 0,
+        output_gain: 0,
+      }),
+      getLoadedModel: () => null,
+      loadModel,
+    } as unknown as Block
+    const rig = {
+      getBlock: (id: string) => (id === 'amp-1' ? block : null),
+      getBlockAnalyser: () => null,
+    } as unknown as GraphRig
+
+    useSelection.getState().select('amp-1')
+    render(<BlockInspector rig={rig} context={null} />)
+
+    const input = screen.getByTestId('asset-file-input') as HTMLInputElement
+    const clickSpy = vi.spyOn(input, 'click')
+    fireEvent.click(screen.getByRole('button', { name: 'UPLOAD NAM' }))
+    expect(clickSpy).toHaveBeenCalledTimes(1)
+
+    const json = JSON.stringify({ version: '0.5.4', architecture: 'WaveNet', config: {} })
+    const file = new File([json], 'my-amp.nam', { type: 'application/json' })
+    fireEvent.change(input, { target: { files: [file] } })
+
+    await waitFor(() => expect(loadModel).toHaveBeenCalledTimes(1))
+    expect(loadModel.mock.calls[0]![0]).toBe(json)
+    const info = loadModel.mock.calls[0]![2] as { id: string; name: string }
+    expect(info.name).toBe('my-amp.nam')
+    // Persisted under the same id the block carries, so presets can restore it.
+    await waitFor(async () => expect(await hasCachedAsset(info.id)).toBe(true))
   })
 })

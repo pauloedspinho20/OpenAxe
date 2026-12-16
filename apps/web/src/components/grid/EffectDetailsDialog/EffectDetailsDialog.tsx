@@ -1,14 +1,26 @@
-import { Dialog, HardwareButton, Knob, Select } from '@openaxe/ui'
+import { useMemo, useState, type MouseEvent } from 'react'
+import { Dialog, HardwareButton, HardwareKnob, Select, type ContextMenuAnchor } from '@openaxe/ui'
 import type { GraphRig } from '../../../engine/GraphRig'
 import type { BlockKind } from '../../../engine/blocks/Block'
+import { graphicResponseDb } from '../../../effects/eqResponse'
 import {
+  EQ_GRAPHIC_BANDS,
   getParamSchema,
   getReverbRawSchemas,
   type ParamFieldSchema,
 } from '../../../effects/paramSchema'
 import { useBlockParamValues } from '../../../effects/useBlockParamValues'
+import { actionKey } from '../../../midi/actions'
+import { useMidiStore } from '../../../state/midiStore'
 import { useGraphStore } from '../../../state/graphStore'
+import { BlockSpectrum, blockSpectrumSource } from '../BlockSpectrum/BlockSpectrum'
+import { BlockPresetBar } from '../BlockPresetBar/BlockPresetBar'
+import { EqGraphicPanel } from '../EqGraphicPanel/EqGraphicPanel'
+import { SynthDetailsPanel } from '../SynthPanel/SynthDetailsPanel'
+import { knobMapping } from '../../../effects/knobTaper'
+import { ParamMidiMenu } from '../../midi/ParamMidiMenu/ParamMidiMenu'
 import { BLOCK_KIND_LABELS } from '../blockOptions'
+import { BlockMonitorControls } from '../BlockMonitorControls/BlockMonitorControls'
 import styles from './EffectDetailsDialog.module.css'
 
 interface Props {
@@ -18,6 +30,8 @@ interface Props {
   blockId: string | null
   rig: GraphRig | null
 }
+
+const isSelect = (f: ParamFieldSchema) => f.control === 'select'
 
 function groupFields(schema: ParamFieldSchema[]): Array<[string, ParamFieldSchema[]]> {
   const groups = new Map<string, ParamFieldSchema[]>()
@@ -44,10 +58,10 @@ function groupFields(schema: ParamFieldSchema[]): Array<[string, ParamFieldSchem
  *    the *abstraction's* range, not the symbol's. Two knobs, one param,
  *    different ranges, and the section header claiming a 1:1 mapping.
  *
- *  - `decay`, `high_cut`, `in_high_cut`, `delay`, `early_send` and
- *    `dry_level` are different store keys that resolve onto the same core
- *    param as roomSize / damping / predelay / earlySend / dryLevel. No
- *    worklet collision, but the two knobs silently fight: whichever moved
+ *  - `decay`, `high_cut`, `in_high_cut`, `delay`, `early_send`, `dry_level`
+ *    and `wet_level` are different store keys that resolve onto the same core
+ *    param as roomSize / damping / predelay / earlySend / dryLevel /
+ *    wetLevel. No worklet collision, but the two knobs silently fight: whichever moved
  *    last wins and the other's displayed position is a lie.
  *
  * Mirrors ReverbControlSymbols in packages/core/src/engine.cpp - keep the two
@@ -65,6 +79,8 @@ const REVERB_CONTROL_OWNED_SYMBOLS: ReadonlySet<string> = new Set([
   'wander',
   'early_send',
   'dry_level',
+  'wet_level',
+  'duck',
 ])
 
 /** Help text for the raw per-algorithm symbols, which are generated without any. */
@@ -80,7 +96,7 @@ const RAW_DESCRIPTIONS: Readonly<Record<string, string>> = {
   high_mult: 'Decay multiplier above high_xo. Brightness of the tail.',
   modulation: 'Modulation depth in the late field.',
   early_damp: 'Damping of early reflections.',
-  late_damp: 'Damping of the late field.',
+  late_damp: 'Where the tail starts losing highs. Above it they fade four times faster.',
   low_boost: 'Low-frequency boost amount.',
   boost_freq: 'Frequency of the low boost.',
   in_low_cut: 'Input low cut.',
@@ -91,8 +107,45 @@ const RAW_DESCRIPTIONS: Readonly<Record<string, string>> = {
   drive: 'Input transducer drive. Higher = more spring "crunch" before the tank.',
 }
 
+/** Symbols that mean something else on one algorithm than RAW_DESCRIPTIONS says. */
+const RAW_DESCRIPTION_OVERRIDES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  plate: {
+    early_level: 'Level of the plate, before the Level knob.',
+    early_damp: 'Damping inside the plate. Lower = the tail darkens faster as it decays.',
+  },
+}
+
 export function EffectDetailsDialog({ open, onClose, kind, blockId, rig }: Props) {
   const label = BLOCK_KIND_LABELS[kind] ?? kind
+
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={`${label} Details`}
+      width="fit-content"
+      mobilePresentation="sheet"
+    >
+      <EffectDetailsDialogBody
+        open={open}
+        onClose={onClose}
+        kind={kind}
+        label={label}
+        blockId={blockId}
+        rig={rig}
+      />
+    </Dialog>
+  )
+}
+
+function EffectDetailsDialogBody({
+  open,
+  onClose,
+  kind,
+  label,
+  blockId,
+  rig,
+}: Props & { label: string }) {
   const isReverb = kind === 'reverb'
   const block = blockId && rig ? rig.getBlock(blockId) : null
   const { values, setParam } = useBlockParamValues(blockId, block)
@@ -108,7 +161,27 @@ export function EffectDetailsDialog({ open, onClose, kind, blockId, rig }: Props
   // knobs, and a Digital delay rendered wow_depth/wow_rate - controls the
   // algorithm has no symbol for, so the writes reach the store, get re-applied
   // forever by bindGraphRig, and map to nothing.
-  const schema = getParamSchema(kind).filter((f) => !f.visible || f.visible(values))
+  // Graphic-mode EQ: the ten band knobs are replaced by the faders-over-curve
+  // panel below, so they are dropped from the generic knob grid.
+  const spectrumSource = useMemo(
+    () => (open && kind === 'eq' && rig && blockId ? blockSpectrumSource(rig, blockId) : null),
+    [open, kind, rig, blockId],
+  )
+  const isEqGraphic = kind === 'eq' && values.mode === 'graphic'
+  // The graphic EQ's own response, drawn over the live spectrum so you can see it
+  // shaping the signal. Parametric mode has no in-app curve model, so no overlay.
+  const eqOverlay = isEqGraphic
+    ? (hz: number) =>
+        graphicResponseDb(
+          EQ_GRAPHIC_BANDS.map((b) =>
+            typeof values[b.key] === 'number' ? (values[b.key] as number) : 0,
+          ),
+          hz,
+        )
+    : undefined
+  const schema = getParamSchema(kind, values).filter(
+    (f) => (!f.visible || f.visible(values)) && !(isEqGraphic && 'fader' in f && f.fader),
+  )
 
   // Raw per-algorithm symbols, minus everything the abstraction already owns.
   const rawSchemas = isReverb
@@ -117,8 +190,32 @@ export function EffectDetailsDialog({ open, onClose, kind, blockId, rig }: Props
       )
     : []
 
-  const renderField = (field: ParamFieldSchema, size = 52) => {
-    const description = field.description ?? RAW_DESCRIPTIONS[field.key]
+  // Right-click MIDI menu target - one menu per dialog, retargeted per knob.
+  // Only schema knobs are mappable: the raw core symbols below have no
+  // getParamSchema entry, so midiValueToParam couldn't resolve their range.
+  const [midiMenu, setMidiMenu] = useState<{
+    anchor: ContextMenuAnchor
+    paramKey: string
+    paramLabel: string
+  } | null>(null)
+
+  const openMidiMenu = (field: ParamFieldSchema) => (e: MouseEvent) => {
+    e.preventDefault()
+    setMidiMenu({
+      anchor: { x: e.clientX, y: e.clientY },
+      paramKey: field.key,
+      paramLabel: field.label,
+    })
+  }
+
+  // The knob armed for MIDI learn glows accent (see HardwareKnob's `highlighted`).
+  const learningKey = useMidiStore((s) => s.learning?.actionKey)
+
+  const renderField = (field: ParamFieldSchema, size = 52, mappable = true) => {
+    const description =
+      field.description ??
+      RAW_DESCRIPTION_OVERRIDES[reverbAlgorithm]?.[field.key] ??
+      RAW_DESCRIPTIONS[field.key]
     if (field.control === 'select') {
       const current =
         typeof values[field.key] === 'string' ? (values[field.key] as string) : field.defaultValue
@@ -137,66 +234,131 @@ export function EffectDetailsDialog({ open, onClose, kind, blockId, rig }: Props
             ))}
           </Select>
           <span className={`label ${styles.selectLabel}`}>{field.label}</span>
-          {description && <span className={styles.desc}>{description}</span>}
         </div>
       )
     }
     const current =
       typeof values[field.key] === 'number' ? (values[field.key] as number) : field.defaultValue
+    // Tapered / detented knobs (the synth's times, cutoff, detune) travel over
+    // a position; the store keeps the param's own unit.
+    const m = knobMapping(field)
     return (
       <div key={field.key} className={styles.fieldCard}>
-        <Knob
+        <HardwareKnob
           label={field.label}
-          value={current}
-          min={field.min}
-          max={field.max}
-          step={field.step}
-          defaultValue={field.defaultValue}
-          formatValue={field.formatValue}
+          value={m.toKnob(current)}
+          min={m.min}
+          max={m.max}
+          step={m.step}
+          defaultValue={m.defaultValue}
+          formatValue={m.formatValue}
           size={size}
           description={description}
-          onChange={(v) => setParam(field.key, v)}
+          onChange={(v) => setParam(field.key, m.fromKnob(v))}
+          highlighted={
+            mappable &&
+            blockId !== null &&
+            learningKey === actionKey({ kind: 'param', blockId, paramKey: field.key })
+          }
+          {...(mappable && blockId ? { onContextMenu: openMidiMenu(field) } : {})}
         />
-        {description && <span className={styles.desc}>{description}</span>}
       </div>
     )
   }
 
   return (
-    <Dialog open={open} onClose={onClose} title={`${label} Details`} width="720px">
+    <>
       <div className={styles.body}>
-        <div className={styles.header}>
-          <p>
-            All controls for this block, including expert / raw parameters. Hover a knob for a
-            tooltip; descriptions are also shown below each control.
-          </p>
-        </div>
+        <BlockPresetBar kind={kind} blockId={blockId} values={values} variant="full" />
 
-        {schema.length === 0 && rawSchemas.length === 0 ? (
-          <p className={styles.empty}>This block has no editable parameters.</p>
+        {kind === 'synth' ? (
+          <SynthDetailsPanel
+            open={open}
+            blockId={blockId}
+            block={block}
+            rig={rig}
+            label={label}
+            schema={schema}
+            values={values}
+            setParam={setParam}
+            learningKey={learningKey}
+            onOpenMidiMenu={openMidiMenu}
+          />
         ) : (
           <>
-            {schema.length > 0 && (
-              <div className={styles.section}>
-                <span className={styles.sectionTitle}>Controls</span>
-                {groupFields(schema).map(([g, fields]) => (
-                  <div key={g || '_'} className={styles.fields}>
-                    {fields.map((f) => renderField(f))}
-                  </div>
-                ))}
-              </div>
-            )}
+            <div className={styles.visuals}>
+              {/* The analyser is an EQ (and master output) feature only. */}
+              {open && kind === 'eq' && rig && blockId && (
+                <div className={styles.section}>
+                  <span className={styles.sectionTitle}>Real-time spectrum</span>
+                  <BlockSpectrum source={spectrumSource} overlay={eqOverlay} />
+                </div>
+              )}
 
-            {isReverb && rawSchemas.length > 0 && (
-              <div className={styles.section}>
-                <span className={styles.sectionTitle}>Expert — {reverbAlgorithm} core symbols</span>
-                <p className={styles.sectionNote}>
-                  Per-algorithm core params with no equivalent in the shared controls above. The
-                  ones the Size / Damping / Width / Pre-delay knobs already drive are deliberately
-                  not repeated here.
-                </p>
-                <div className={styles.fields}>{rawSchemas.map((f) => renderField(f, 44))}</div>
-              </div>
+              {isEqGraphic && (
+                <div className={styles.section}>
+                  <span className={styles.sectionTitle}>Graphic EQ</span>
+                  <EqGraphicPanel values={values} setParam={setParam} />
+                </div>
+              )}
+            </div>
+
+            {schema.length === 0 && rawSchemas.length === 0 ? (
+              <p className={styles.empty}>This block has no editable parameters.</p>
+            ) : (
+              <>
+                {schema.length > 0 && (
+                  <div className={styles.section}>
+                    <span className={styles.sectionTitle}>Controls</span>
+                    <div className={styles.groups}>
+                      {groupFields(schema).map(([g, fields]) => (
+                        <div key={g || '_'} className={styles.group}>
+                          {/* A group holding only a selector (e.g. Mode) needs no title; the select labels itself. */}
+                          {g && !(fields.length === 1 && fields[0]?.control === 'select') && (
+                            <span className={styles.groupTitle}>{g}</span>
+                          )}
+                          <div className={styles.fields}>
+                            {/* Knobs first, then selectors (mode / model / algorithm) to match BlockInspector. */}
+                            {[...fields]
+                              .sort((a, b) => Number(isSelect(a)) - Number(isSelect(b)))
+                              .map((f) => renderField(f))}
+                          </div>
+                        </div>
+                      ))}
+
+                      <div className={styles.group}>
+                        <BlockMonitorControls
+                          active={open}
+                          blockId={blockId}
+                          block={block}
+                          rig={rig}
+                          label={label}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {isReverb && rawSchemas.length > 0 && (
+                  <div className={styles.section}>
+                    <span className={styles.sectionTitle}>
+                      Expert — {reverbAlgorithm} core symbols
+                    </span>
+                    <p className={styles.sectionNote}>
+                      Per-algorithm core params with no equivalent in the shared controls above. The
+                      ones the Size / Damping / Width / Pre-delay knobs already drive are
+                      deliberately not repeated here.
+                    </p>
+                    <div className={styles.groups}>
+                      <div className={styles.group}>
+                        <div className={styles.fields}>
+                          {rawSchemas.map((f) => renderField(f, 44, false))}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </>
             )}
           </>
         )}
@@ -205,6 +367,15 @@ export function EffectDetailsDialog({ open, onClose, kind, blockId, rig }: Props
           <HardwareButton label="Close" onClick={onClose} />
         </div>
       </div>
-    </Dialog>
+      <ParamMidiMenu
+        anchor={midiMenu?.anchor ?? null}
+        target={
+          midiMenu && blockId
+            ? { blockId, paramKey: midiMenu.paramKey, paramLabel: midiMenu.paramLabel }
+            : null
+        }
+        onClose={() => setMidiMenu(null)}
+      />
+    </>
   )
 }

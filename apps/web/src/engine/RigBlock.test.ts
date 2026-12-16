@@ -8,6 +8,11 @@ function makeWorklet() {
     setTrim: vi.fn(),
     setParam: vi.fn(),
     setReverbAlgorithm: vi.fn(),
+    setSynthConfig: vi.fn(),
+    setRelayLink: vi.fn(),
+    setRelayHardware: vi.fn(),
+    setRelayMuted: vi.fn(),
+    setRelayCompensation: vi.fn(),
     setBypass: vi.fn(),
     loadModel: vi.fn().mockResolvedValue({ status: 'ok' as const }),
     unloadModel: vi.fn().mockResolvedValue(undefined),
@@ -55,6 +60,34 @@ describe('engine/RigBlock', () => {
     block.setParams({ reverbAlgorithm: 'plate', mix: 0.5 })
     expect(worklet.setReverbAlgorithm).toHaveBeenCalledWith('b1', 'plate')
     expect(worklet.setParam).toHaveBeenCalledWith('b1', 'mix', 0.5)
+  })
+
+  it('switches the reverb algorithm before sending the values it would reset', () => {
+    block.setParams({ roomSize: 0.5, dryLevel: 10, reverbAlgorithm: 'plate' })
+    const switched = worklet.setReverbAlgorithm.mock.invocationCallOrder[0]!
+    for (const sent of worklet.setParam.mock.invocationCallOrder)
+      expect(sent).toBeGreaterThan(switched)
+    expect(worklet.setParam).toHaveBeenCalledTimes(2)
+  })
+
+  it('routes relayLink to setRelayLink and never forwards relayIndex (#566)', () => {
+    block.setParams({ relayLink: 3, relayIndex: 2 })
+    expect(worklet.setRelayLink).toHaveBeenCalledWith('b1', 3)
+    expect(worklet.setParam).not.toHaveBeenCalled()
+  })
+
+  it('routes relayHardware to setRelayHardware (#566)', () => {
+    block.setParams({ relayHardware: 103 })
+    expect(worklet.setRelayHardware).toHaveBeenCalledWith('b1', 103)
+    expect(worklet.setParam).not.toHaveBeenCalled()
+  })
+
+  it('routes relayMuted to setRelayMuted and keeps relayLatencyMs UI-only (#566)', () => {
+    block.setParams({ relayMuted: 1, relayLatencyMs: 3.5 })
+    expect(worklet.setRelayMuted).toHaveBeenCalledWith('b1', true)
+    block.setParams({ relayCompensationMs: 4.5 })
+    expect(worklet.setRelayCompensation).toHaveBeenCalledWith('b1', 4.5)
+    expect(worklet.setParam).not.toHaveBeenCalled()
   })
 
   it('coerces string and boolean params to numbers for setParam', () => {
@@ -121,5 +154,26 @@ describe('engine/RigBlock', () => {
     block.clearIR()
     expect(block.getLoadedIr()).toBeNull()
     expect(worklet.unloadIr).toHaveBeenCalledWith('b1')
+  })
+})
+
+describe('RigBlock synth config (#595)', () => {
+  it('sends the synth selectors to setSynthConfig, not setParam', () => {
+    const worklet = makeWorklet()
+    const synth = new RigBlock(worklet as unknown as RigWorkletNode, 's1', 'synth')
+    synth.setParams({ source: 'midi', osc3Wave: 'reverse-saw', octave: '-1', cutoff: 800 })
+    expect(worklet.setSynthConfig).toHaveBeenCalledWith('s1', 8, 0)
+    expect(worklet.setSynthConfig).toHaveBeenCalledWith('s1', 5, 6)
+    expect(worklet.setSynthConfig).toHaveBeenCalledWith('s1', 15, -1)
+    expect(worklet.setParam).toHaveBeenCalledWith('s1', 'cutoff', 800)
+    expect(worklet.setParam).toHaveBeenCalledTimes(1)
+  })
+
+  it('drops an unknown config value rather than sending a wrong code', () => {
+    const worklet = makeWorklet()
+    const synth = new RigBlock(worklet as unknown as RigWorkletNode, 's1', 'synth')
+    synth.setParams({ osc1Wave: 'reverse-saw' })
+    expect(worklet.setSynthConfig).not.toHaveBeenCalled()
+    expect(worklet.setParam).not.toHaveBeenCalled()
   })
 })

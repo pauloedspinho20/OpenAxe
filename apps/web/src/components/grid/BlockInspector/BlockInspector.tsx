@@ -1,9 +1,27 @@
 import { useEffect, useRef, useState } from 'react'
-import { HardwareButton, MixerIcon, Panel, PowerIcon } from '@openaxe/ui'
+import { useShallow } from 'zustand/react/shallow'
+import {
+  BlockIcon,
+  BottomSheet,
+  HardwareButton,
+  MixerIcon,
+  Panel,
+  PowerIcon,
+  type BottomSheetDetent,
+} from '@openaxe/ui'
+import { useIsMobile } from '../../../hooks/useViewport'
 import { useGraphStore } from '../../../state/graphStore'
 import { useSelection } from '../../../state/selection'
-import { useEngineVersion } from '../../../state/engineVersion'
+import { bumpAfterLoad, useEngineVersion } from '../../../state/engineVersion'
 import { useTone3000Library } from '../../../tone3000/library'
+import { newLocalAssetId, saveLocalAsset } from '../../../tone3000/localImport'
+import { useSettingsStore } from '../../../state/settingsStore'
+import {
+  assertIrBytes,
+  assertIrFile,
+  assertModelFile,
+  assertModelText,
+} from '../../../engine/assetLimits'
 import type { GraphRig } from '../../../engine/GraphRig'
 import { NAM_MODEL_KINDS } from '../../../engine/blocks/blockRegistry'
 import type { AmpBlock } from '../../../engine/blocks/AmpBlock'
@@ -12,8 +30,16 @@ import { EffectParamsPanel } from '@/components/global/EffectParamsPanel/EffectP
 import { LiveMeter } from '@/components/global/LiveMeter/LiveMeter'
 import { NamModelDetails } from '../NamModelDetails/NamModelDetails'
 import { EffectDetailsDialog } from '../EffectDetailsDialog/EffectDetailsDialog'
+import { LiveBlockPresetBar } from '../BlockPresetBar/BlockPresetBar'
 import { EFFECT_PARAM_SCHEMAS, getParamSchema } from '../../../effects/paramSchema'
-import { BLOCK_KIND_LABELS, BLOCK_KIND_VENDOR_URLS, BLOCK_KIND_VENDORS } from '../blockOptions'
+import { AddBlockMenu } from '../AddBlockMenu/AddBlockMenu'
+import { openCatalogForNewBlock } from '../openCatalogForNewBlock'
+import type { BlockKind } from '../../../engine/blocks/Block'
+import { GRID_COLS, GRID_ROWS } from '../../../engine/gridConfig'
+import { blockInstanceLabel } from '../blockOptions'
+import { RelayLinkSelect } from '../RelayLinkSelect/RelayLinkSelect'
+import { RelayHardwareControls } from '../RelayHardwareControls/RelayHardwareControls'
+import { isRelayKind } from '../../../engine/blocks/relays'
 import styles from './BlockInspector.module.css'
 import { useTone3000Browser } from '@/tone3000/browserStore'
 import type { Gear } from '@/tone3000/types'
@@ -22,6 +48,8 @@ import { DynamicsMeter } from '@/components/global/DynamicsMeter/DynamicsMeter'
 export interface BlockInspectorProps {
   rig: GraphRig | null
   context: AudioContext | null
+  mobileOpen?: boolean
+  onMobileClose?: () => void
 }
 
 /** Anything with an optional bypass toggle - the 11 effect kinds and the 5 NAM model kinds have one. */
@@ -36,19 +64,37 @@ interface MaybeBypassable {
  * dot, a one-line status); this is where the detail actually lives, so
  * cards stay small and legible at grid scale.
  */
-export function BlockInspector({ rig, context }: BlockInspectorProps) {
+export function BlockInspector({
+  rig,
+  context,
+  mobileOpen = false,
+  onMobileClose,
+}: BlockInspectorProps) {
   // Re-render once async block creation finishes - see BlockCard for why.
   useEngineVersion((s) => s.version)
   useTone3000Library((s) => s.version)
   const libraryEntries = useTone3000Library((s) => s.entries)
   const selectedBlockId = useSelection((s) => s.selectedBlockId)
-  const blocks = useGraphStore((s) => s.blocks)
-  const instance = blocks.find((b) => b.id === selectedBlockId) ?? null
+  const instance = useGraphStore(
+    useShallow((s) => {
+      const b = selectedBlockId ? s.blocks.find((x) => x.id === selectedBlockId) : undefined
+      return b ? { id: b.id, kind: b.kind, bypass: b.bypass } : null
+    }),
+  )
+  // A string selector so knob drags elsewhere never re-render the inspector.
+  const instanceLabel = useGraphStore((s) => {
+    const b = selectedBlockId ? s.blocks.find((x) => x.id === selectedBlockId) : undefined
+    return b ? blockInstanceLabel(b, s.blocks) : ''
+  })
   const [detailsOpen, setDetailsOpen] = useState(false)
+  const [addOpen, setAddOpen] = useState(false)
   const [effectDetailsOpen, setEffectDetailsOpen] = useState(false)
   const openBrowser = useTone3000Browser((s) => s.openBrowser)
+  const isMobile = useIsMobile()
+  const [detent, setDetent] = useState<BottomSheetDetent>('half')
 
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
 
   // The selected block can disappear (removed, or a preset load replaced
   // the whole graph) without anything telling the selection store - drop a
@@ -64,13 +110,42 @@ export function BlockInspector({ rig, context }: BlockInspectorProps) {
     }
   }, [instance?.id])
 
+  /** Places the new block in the first free cell (row-major), i.e. the top-left of an empty grid. */
+  const addToFirstCell = (kind: BlockKind) => {
+    setAddOpen(false)
+    const blocks = useGraphStore.getState().blocks
+    for (let row = 0; row < GRID_ROWS; row++) {
+      for (let col = 0; col < GRID_COLS; col++) {
+        if (blocks.some((b) => b.row === row && b.col === col)) continue
+        const id = useGraphStore.getState().addBlock(kind, row, col)
+        openCatalogForNewBlock(id, kind)
+        return
+      }
+    }
+  }
+
   if (!instance) {
+    if (isMobile) return null
     return (
-      <Panel>
-        <p className={styles.empty}>
-          Select a block in the grid to see its parameters and options.
-        </p>
-      </Panel>
+      <div data-tour="block-inspector">
+        <Panel>
+          {!!selectedBlockId ? (
+            <p className={styles.empty}>
+              Select a block in the grid to see its parameters and options.
+            </p>
+          ) : (
+            <>
+              <p className={styles.empty}>Add a block to start</p>
+              <HardwareButton label="ADD BLOCK" onClick={() => setAddOpen(true)} fullWidth />
+              <AddBlockMenu
+                open={addOpen}
+                onPick={addToFirstCell}
+                onClose={() => setAddOpen(false)}
+              />
+            </>
+          )}
+        </Panel>
+      </div>
     )
   }
 
@@ -79,9 +154,8 @@ export function BlockInspector({ rig, context }: BlockInspectorProps) {
   const bypassed = instance.bypass ?? false
   const isIr = instance.kind === 'cab'
   const schema = getParamSchema(instance.kind)
-  const label = BLOCK_KIND_LABELS[instance.kind]
-  const vendor = BLOCK_KIND_VENDORS[instance.kind]
-  const vendorUrl = BLOCK_KIND_VENDOR_URLS[instance.kind]
+  const isRelay = isRelayKind(instance.kind)
+  const label = instanceLabel
   const isAssetKind = NAM_MODEL_KINDS.has(instance.kind) || instance.kind === 'cab'
   const analyser = rig?.getBlockAnalyser(instance.id) ?? null
   // Post-input-trim tap for the IN meter - the same facade shape as the
@@ -89,7 +163,9 @@ export function BlockInspector({ rig, context }: BlockInspectorProps) {
   // call: rig mocks in tests may only stub the output tap.
   const inputAnalyser = rig?.getBlockInputAnalyser?.(instance.id) ?? null
   const isNamCore = NAM_MODEL_KINDS.has(instance.kind)
-  const isEffectBlock = instance.kind in EFFECT_PARAM_SCHEMAS
+  // The Synth's schema lives with the block kinds, but it has a details
+  // dialog like any effect (#595): most of its controls live only there.
+  const isEffectBlock = instance.kind in EFFECT_PARAM_SCHEMAS || instance.kind === 'synth'
   const loaded = isNamCore
     ? ((block as AmpBlock | null)?.getLoadedModel?.() ?? null)
     : isIr
@@ -98,142 +174,347 @@ export function BlockInspector({ rig, context }: BlockInspectorProps) {
   const libraryEntry = loaded ? (libraryEntries.find((e) => e.id === loaded.id) ?? null) : null
   const emptyText = isIr ? 'NO IR LOADED' : 'NO MODEL LOADED'
 
-  const panelLabel = isAssetKind ? loaded?.name : label
-  const panelLabelUrl = isAssetKind ? libraryEntry?.creator : vendor
-  const panelUrl = isAssetKind ? libraryEntry?.sourceUrl : vendorUrl
+  const assetSublabel = isAssetKind ? (loaded?.name ?? undefined) : undefined
 
   const showDynamicsMeter =
     block != null && rig != null && (block.kind === 'compressor' || block.kind === 'noise-gate')
 
-  return (
-    <Panel
-      className={styles.panel}
-      {...(panelLabel !== undefined && { label: panelLabel })}
-      {...(panelLabelUrl !== undefined && { labelUrl: panelLabelUrl })}
-      {...(panelUrl !== undefined && { url: panelUrl })}
-      corner={
-        isAssetKind && (
-          <div className={styles.screenRow}>
-            <HardwareButton
-              onClick={() =>
-                openBrowser({ blockId, slot: isIr ? 'ir' : 'model', gear: instance.kind as Gear })
-              }
-              title={`Browse Tone3000 ${label.toLowerCase()}s - or drop a ${isIr ? 'cabinet IR' : '.nam model'} file here`}
-              label={loaded ? 'MODELS' : emptyText}
-            ></HardwareButton>
-            <HardwareButton
-              onClick={() => fileInputRef.current?.click()}
-              label={`UPLOAD ${isIr ? 'IR' : 'NAM'}`}
-            ></HardwareButton>
-          </div>
-        )
+  /** Loads a local .nam / IR file into the selected block (the UPLOAD button's picker). */
+  const loadFromFile = async (file: File) => {
+    setLoadError(null)
+    try {
+      if (isIr) {
+        if (!context) throw new Error('Power on the audio engine to load an IR.')
+        assertIrFile(file)
+        const buf = await file.arrayBuffer()
+        assertIrBytes(buf)
+        const audioBuffer = await context.decodeAudioData(buf)
+        const cab = block as CabBlock | null
+        if (!cab) throw new Error('Power on to load an IR.')
+        const id = newLocalAssetId('ir')
+        cab.loadIR(audioBuffer, cab.getIrMix(), { id, name: file.name })
+        await saveLocalAsset({ id, kind: 'ir', name: file.name, blob: file })
+      } else {
+        assertModelFile(file)
+        const json = await file.text()
+        assertModelText(json)
+        const amp = block as AmpBlock | null
+        if (!amp) throw new Error('Power on to load a model.')
+        const id = newLocalAssetId('model')
+        await amp.loadModel(json, useSettingsStore.getState().namQuality, { id, name: file.name })
+        await saveLocalAsset({
+          id,
+          kind: 'model',
+          name: file.name,
+          blob: new Blob([json], { type: 'application/json' }),
+        })
       }
-    >
-      <div className={styles.inspectorLayout}>
-        <div className={styles.content}>
+      useEngineVersion.getState().bump()
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : String(error))
+    }
+  }
+
+  const fileInputNode = isAssetKind && (
+    <>
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept={isIr ? 'audio/*,.wav' : '.nam'}
+        className="srOnly"
+        data-testid="asset-file-input"
+        tabIndex={-1}
+        aria-hidden="true"
+        onChange={(e) => {
+          const file = e.target.files?.[0]
+          if (file) void loadFromFile(file)
+          e.target.value = ''
+        }}
+      />
+      {loadError && <p className={styles.loadError}>{loadError}</p>}
+    </>
+  )
+
+  const modelDetailsNode = isAssetKind && (
+    <NamModelDetails
+      open={detailsOpen}
+      onClose={() => setDetailsOpen(false)}
+      kindLabel={label}
+      loadedName={loaded?.name ?? null}
+      entry={libraryEntry}
+      slot={isIr ? 'ir' : 'model'}
+      blockId={blockId}
+      block={block}
+      rig={rig}
+      loadTarget={
+        block
+          ? {
+              loadModel: (json: string, info: { id: string; name: string }) =>
+                bumpAfterLoad(
+                  (
+                    block as unknown as {
+                      loadModel: (
+                        j: string,
+                        s: unknown,
+                        i: { id: string; name: string },
+                      ) => Promise<unknown>
+                    }
+                  ).loadModel(json, 1, info),
+                ),
+              loadIR: (buffer: AudioBuffer, info: { id: string; name: string }) =>
+                bumpAfterLoad(
+                  (
+                    block as unknown as {
+                      loadIR: (b: AudioBuffer, m: number, i: { id: string; name: string }) => void
+                    }
+                  ).loadIR(buffer, 1, info),
+                ),
+            }
+          : null
+      }
+      audioContext={context}
+    />
+  )
+
+  const effectDetailsNode = !isNamCore && isEffectBlock && (
+    <EffectDetailsDialog
+      open={effectDetailsOpen}
+      onClose={() => setEffectDetailsOpen(false)}
+      kind={instance.kind}
+      blockId={blockId}
+      rig={rig}
+    />
+  )
+
+  if (isMobile) {
+    const mobileHeaderControls = (
+      <div className={styles.mobileHeaderControls}>
+        {isAssetKind && (
+          <HardwareButton
+            size="small"
+            label={isIr ? 'IR Details' : 'Model Details'}
+            icon={<MixerIcon size={15} />}
+            onClick={() => setDetailsOpen(true)}
+            iconOnly
+          />
+        )}
+        {!isNamCore && isEffectBlock && (
+          <HardwareButton
+            size="small"
+            label="Effect Details"
+            icon={<MixerIcon size={15} />}
+            onClick={() => setEffectDetailsOpen(true)}
+            iconOnly
+          />
+        )}
+        {block && block.kind !== 'mixer' && !isRelay && (
+          <HardwareButton
+            size="small"
+            icon={<PowerIcon size={14} />}
+            active={!bypassed}
+            tone="led-on"
+            iconOnly
+            onClick={() => {
+              useGraphStore.getState().setBlockBypass(instance.id, !bypassed)
+              ;(block as MaybeBypassable | null)?.setBypass?.(!bypassed)
+            }}
+            label={bypassed ? 'Bypassed - click to enable' : 'Click to bypass'}
+            ariaLabel={bypassed ? `Enable ${label}` : `Bypass ${label}`}
+          />
+        )}
+      </div>
+    )
+
+    return (
+      <>
+        <BottomSheet
+          open={mobileOpen}
+          modal={false}
+          detent={detent}
+          detents={['peek', 'half', 'full']}
+          onDetentChange={setDetent}
+          onClose={() => onMobileClose?.()}
+          title={label}
+          {...(assetSublabel !== undefined && { subtitle: assetSublabel })}
+          titleIcon={<BlockIcon kind={instance.kind} size={20} />}
+          ariaLabel={`${label} inspector`}
+          headerContent={mobileHeaderControls}
+        >
+          {fileInputNode}
+          {isAssetKind && (
+            <div className={styles.mobileAssetRow}>
+              <HardwareButton
+                size="small"
+                fullWidth
+                onClick={() =>
+                  openBrowser({
+                    blockId,
+                    slot: isIr ? 'ir' : 'model',
+                    gear: instance.kind as Gear,
+                  })
+                }
+                label={loaded ? 'MODELS' : emptyText}
+              />
+              <HardwareButton
+                size="small"
+                fullWidth
+                onClick={() => fileInputRef.current?.click()}
+                label={`UPLOAD ${isIr ? 'IR' : 'NAM'}`}
+              />
+            </div>
+          )}
+
           {!block && <p className={styles.empty}>Power on to edit this block.</p>}
 
+          {block && (analyser || inputAnalyser) && (
+            <div className={styles.mobileMeters}>
+              {showDynamicsMeter && <DynamicsMeter rig={rig} blockId={blockId} kind={block.kind} />}
+              <LiveMeter variant="medium" label="IN" analyser={inputAnalyser} />
+              <LiveMeter variant="medium" label="OUT" analyser={analyser} />
+            </div>
+          )}
+
+          {block && isRelay && (
+            <div className={`${styles.mobileParams} ${styles.relayControlsStacked}`}>
+              <RelayLinkSelect blockId={instance.id} />
+              <RelayHardwareControls blockId={instance.id} rig={rig} />
+            </div>
+          )}
+
           {block && schema.length > 0 && (
-            <div className={styles.meterAndParams}>
+            <div className={styles.mobileParams}>
+              <LiveBlockPresetBar
+                kind={instance.kind}
+                blockId={instance.id}
+                block={block}
+                variant="compact"
+              />
               <EffectParamsPanel key={instance.id} blockId={instance.id} block={block} />
-              <div className={styles.buttons}>
-                {isAssetKind && (
-                  <HardwareButton
-                    label={isIr ? 'IR Details' : 'Model Details'}
-                    icon={<MixerIcon size={15} />}
-                    onClick={() => setDetailsOpen(true)}
-                    iconOnly
-                  ></HardwareButton>
+            </div>
+          )}
+
+          {block && schema.length === 0 && !isAssetKind && !isRelay && (
+            <p className={styles.empty}>This block has no editable parameters.</p>
+          )}
+        </BottomSheet>
+        {modelDetailsNode}
+        {effectDetailsNode}
+      </>
+    )
+  }
+
+  const desktopAssetButtons = isAssetKind && (
+    <div className={styles.screenRow}>
+      {fileInputNode}
+      <HardwareButton
+        onClick={() =>
+          openBrowser({ blockId, slot: isIr ? 'ir' : 'model', gear: instance.kind as Gear })
+        }
+        title={`Browse Tone3000 ${label.toLowerCase()}s - or drop a ${isIr ? 'cabinet IR' : '.nam model'} file here`}
+        label={loaded ? 'MODELS' : emptyText}
+      />
+      <HardwareButton
+        onClick={() => fileInputRef.current?.click()}
+        label={`UPLOAD ${isIr ? 'IR' : 'NAM'}`}
+      />
+    </div>
+  )
+
+  return (
+    <div data-tour="block-inspector">
+      <Panel
+        className={styles.panel}
+        icon={<BlockIcon kind={instance.kind} size={32} />}
+        label={label}
+        {...(assetSublabel !== undefined && { sublabel: assetSublabel })}
+      >
+        <div className={styles.inspectorLayout}>
+          <div className={styles.content}>
+            {!block && (
+              <div className={styles.meterAndParams}>
+                <p className={styles.empty}>Power on to edit this block.</p>
+                {desktopAssetButtons}
+              </div>
+            )}
+
+            {block && schema.length > 0 && (
+              <div className={styles.meterAndParams}>
+                {isRelay && (
+                  // Left of the Level/Trim knob, in the same row (issue #566).
+                  <>
+                    <div className={styles.relayControls}>
+                      <RelayLinkSelect blockId={instance.id} />
+                    </div>
+                    <RelayHardwareControls blockId={instance.id} rig={rig} />
+                  </>
                 )}
-                {!isNamCore && isEffectBlock && (
-                  <HardwareButton
-                    label="Effect Details"
-                    icon={<MixerIcon size={15} />}
-                    onClick={() => setEffectDetailsOpen(true)}
-                    iconOnly
-                  ></HardwareButton>
-                )}
-                {block.kind !== 'mixer' && (
-                  <HardwareButton
-                    icon={<PowerIcon size={14} />}
-                    active={!bypassed}
-                    iconOnly
-                    onClick={() => {
-                      useGraphStore.getState().setBlockBypass(instance.id, !bypassed)
-                      ;(block as MaybeBypassable | null)?.setBypass?.(!bypassed)
-                    }}
-                    label={bypassed ? 'Bypassed - click to enable' : 'Click to bypass'}
-                    aria-label={bypassed ? `Enable ${label}` : `Bypass ${label}`}
-                  ></HardwareButton>
+                <EffectParamsPanel key={instance.id} blockId={instance.id} block={block} />
+                <LiveBlockPresetBar
+                  kind={instance.kind}
+                  blockId={instance.id}
+                  block={block}
+                  variant="compact"
+                />
+                {desktopAssetButtons}
+                <div className={styles.buttons}>
+                  {isAssetKind && (
+                    <HardwareButton
+                      label={isIr ? 'IR Details' : 'Model Details'}
+                      icon={<MixerIcon size={15} />}
+                      onClick={() => setDetailsOpen(true)}
+                      iconOnly
+                    ></HardwareButton>
+                  )}
+                  {!isNamCore && isEffectBlock && (
+                    <HardwareButton
+                      label="Effect Details"
+                      icon={<MixerIcon size={15} />}
+                      onClick={() => setEffectDetailsOpen(true)}
+                      iconOnly
+                    ></HardwareButton>
+                  )}
+                  {block.kind !== 'mixer' && !isRelay && (
+                    <HardwareButton
+                      icon={<PowerIcon size={14} />}
+                      active={!bypassed}
+                      tone="led-on"
+                      iconOnly
+                      onClick={() => {
+                        useGraphStore.getState().setBlockBypass(instance.id, !bypassed)
+                        ;(block as MaybeBypassable | null)?.setBypass?.(!bypassed)
+                      }}
+                      label={bypassed ? 'Bypassed - click to enable' : 'Click to bypass'}
+                      aria-label={bypassed ? `Enable ${label}` : `Bypass ${label}`}
+                    ></HardwareButton>
+                  )}
+                </div>
+                {block && (analyser || inputAnalyser) && (
+                  <div className={styles.meters}>
+                    {showDynamicsMeter && (
+                      <DynamicsMeter rig={rig} blockId={blockId} kind={block.kind} />
+                    )}
+                    <LiveMeter variant="medium" label="IN" analyser={inputAnalyser} />
+                    <LiveMeter variant="medium" label="OUT" analyser={analyser} />
+                  </div>
                 )}
               </div>
-              {block && (analyser || inputAnalyser) && (
-                <div className={styles.meters}>
-                  {showDynamicsMeter && (
-                    <DynamicsMeter rig={rig} blockId={blockId} kind={block.kind} />
-                  )}
-                  <LiveMeter variant="medium" label="IN" analyser={inputAnalyser} />
-                  <LiveMeter variant="medium" label="OUT" analyser={analyser} />
-                </div>
-              )}
-            </div>
-          )}
-          {block && schema.length === 0 && !isAssetKind && (
-            <div className={styles.meterAndParams}>
-              <p className={styles.empty}>This block has no editable parameters.</p>
-              {(analyser || inputAnalyser) && (
-                <div className={styles.meters}>
-                  <LiveMeter variant="medium" label="IN" analyser={inputAnalyser} />
-                  <LiveMeter variant="medium" label="OUT" analyser={analyser} />
-                </div>
-              )}
-            </div>
-          )}
+            )}
+            {block && schema.length === 0 && !isAssetKind && (
+              <div className={styles.meterAndParams}>
+                <p className={styles.empty}>This block has no editable parameters.</p>
+                {(analyser || inputAnalyser) && (
+                  <div className={styles.meters}>
+                    <LiveMeter variant="medium" label="IN" analyser={inputAnalyser} />
+                    <LiveMeter variant="medium" label="OUT" analyser={analyser} />
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         </div>
-      </div>
-      {isAssetKind && (
-        <NamModelDetails
-          open={detailsOpen}
-          onClose={() => setDetailsOpen(false)}
-          kindLabel={label}
-          loadedName={loaded?.name ?? null}
-          entry={libraryEntry}
-          slot={isIr ? 'ir' : 'model'}
-          blockId={blockId}
-          loadTarget={
-            block
-              ? {
-                  loadModel: (json: string, info: { id: string; name: string }) =>
-                    (
-                      block as unknown as {
-                        loadModel: (
-                          j: string,
-                          s: unknown,
-                          i: { id: string; name: string },
-                        ) => Promise<unknown>
-                      }
-                    ).loadModel(json, 1, info),
-                  loadIR: (buffer: AudioBuffer, info: { id: string; name: string }) =>
-                    (
-                      block as unknown as {
-                        loadIR: (b: AudioBuffer, m: number, i: { id: string; name: string }) => void
-                      }
-                    ).loadIR(buffer, 1, info),
-                }
-              : null
-          }
-          audioContext={context}
-        />
-      )}
-      {!isNamCore && isEffectBlock && (
-        <EffectDetailsDialog
-          open={effectDetailsOpen}
-          onClose={() => setEffectDetailsOpen(false)}
-          kind={instance.kind}
-          blockId={blockId}
-          rig={rig}
-        />
-      )}
-    </Panel>
+        {modelDetailsNode}
+        {effectDetailsNode}
+      </Panel>
+    </div>
   )
 }

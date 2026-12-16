@@ -1,4 +1,4 @@
-import { useCallback, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import styles from './Knob.module.css'
 
 const MIN_ANGLE = -135
@@ -21,6 +21,18 @@ export interface KnobProps {
   disabled?: boolean
   /** Human-readable param help — rendered as native tooltip (title) and aria-describedby. */
   description?: string | undefined
+  /**
+   * Right-click handler for the whole knob (label included) - the web app
+   * uses it to open a MIDI-mapping context menu. Kept as a plain passthrough
+   * so this shared primitive never learns about MIDI stores.
+   */
+  onContextMenu?: React.MouseEventHandler<HTMLDivElement>
+  /**
+   * Tints the knob base with the accent color - the web app sets it while
+   * this param is armed for MIDI learn, so the listening knob is visible
+   * across the panel. Purely presentational.
+   */
+  highlighted?: boolean
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -60,11 +72,31 @@ export function Knob({
   size = 56,
   disabled = false,
   description,
+  onContextMenu,
+  highlighted = false,
 }: KnobProps) {
   const id = useId()
   const descId = useId()
-  const dragState = useRef<{ startY: number; startValue: number } | null>(null)
+  const wrapRef = useRef<HTMLDivElement>(null)
+  const dragState = useRef<{
+    startX: number
+    startY: number
+    startValue: number
+    pointerType: string
+    moved: boolean
+  } | null>(null)
+  const lastTapRef = useRef<number>(0)
+  const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [dragging, setDragging] = useState(false)
+
+  const clearLongPress = useCallback(() => {
+    if (longPressTimerRef.current !== null) {
+      clearTimeout(longPressTimerRef.current)
+      longPressTimerRef.current = null
+    }
+  }, [])
+
+  useEffect(() => clearLongPress, [clearLongPress])
 
   const normalized = clamp((value - min) / (max - min), 0, 1)
   const angle = MIN_ANGLE + normalized * SWEEP
@@ -78,25 +110,95 @@ export function Knob({
     if (disabled) return
     event.preventDefault()
     event.currentTarget.focus()
-    event.currentTarget.setPointerCapture(event.pointerId)
-    dragState.current = { startY: event.clientY, startValue: value }
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId)
+    } catch {}
+    const pointerType = event.pointerType || 'mouse'
+    dragState.current = {
+      startX: event.clientX,
+      startY: event.clientY,
+      startValue: value,
+      pointerType,
+      moved: false,
+    }
     setDragging(true)
+
+    clearLongPress()
+    if (onContextMenu && pointerType === 'touch') {
+      const { clientX, clientY } = event
+      longPressTimerRef.current = setTimeout(() => {
+        longPressTimerRef.current = null
+        dragState.current = null
+        setDragging(false)
+        const syntheticEvent = {
+          clientX,
+          clientY,
+          currentTarget: wrapRef.current,
+          target: wrapRef.current,
+          preventDefault: () => {},
+          stopPropagation: () => {},
+        } as unknown as React.MouseEvent<HTMLDivElement>
+        onContextMenu(syntheticEvent)
+      }, 500)
+    }
   }
 
   const handlePointerMove = (event: React.PointerEvent<SVGSVGElement>) => {
     const drag = dragState.current
     if (!drag) return
-    const fine = event.shiftKey
-    const range = fine ? DRAG_RANGE_PX * 4 : DRAG_RANGE_PX
-    const deltaY = drag.startY - event.clientY
-    const deltaValue = (deltaY / range) * (max - min)
+    const dx = event.clientX - drag.startX
+    const dy = drag.startY - event.clientY
+    if (Math.hypot(dx, dy) > 8) {
+      drag.moved = true
+      clearLongPress()
+    } else if (Math.hypot(dx, dy) >= 6) {
+      drag.moved = true
+    }
+
+    const horizOffset = Math.abs(dx)
+    const fineMultiplier = event.shiftKey
+      ? 4
+      : horizOffset > 48
+        ? 1 + Math.min(3, (horizOffset - 48) / 48)
+        : 1
+    const range = DRAG_RANGE_PX * fineMultiplier
+    const deltaValue = (dy / range) * (max - min)
     commit(drag.startValue + deltaValue)
   }
 
-  const handlePointerUp = (event: React.PointerEvent<SVGSVGElement>) => {
-    event.currentTarget.releasePointerCapture(event.pointerId)
+  const endDrag = (event: React.PointerEvent<SVGSVGElement>, allowTapReset: boolean) => {
+    clearLongPress()
+    const drag = dragState.current
     dragState.current = null
     setDragging(false)
+    try {
+      event.currentTarget.releasePointerCapture(event.pointerId)
+    } catch {}
+
+    if (
+      allowTapReset &&
+      drag &&
+      drag.pointerType === 'touch' &&
+      !drag.moved &&
+      defaultValue !== undefined &&
+      !disabled
+    ) {
+      const now = performance.now()
+      if (now - lastTapRef.current <= 320) {
+        lastTapRef.current = 0
+        commit(defaultValue)
+      } else {
+        lastTapRef.current = now
+      }
+    }
+  }
+
+  const handlePointerUp = (event: React.PointerEvent<SVGSVGElement>) => {
+    endDrag(event, true)
+  }
+
+  const handlePointerCancel = (event: React.PointerEvent<SVGSVGElement>) => {
+    endDrag(event, false)
   }
 
   const handleKeyDown = (event: React.KeyboardEvent<SVGSVGElement>) => {
@@ -138,7 +240,18 @@ export function Knob({
   }
 
   return (
-    <div className={styles.wrap} style={{ width: size }} title={description}>
+    <div
+      ref={wrapRef}
+      className={styles.wrap}
+      style={{ width: size }}
+      title={description}
+      onContextMenu={onContextMenu}
+    >
+      {dragging && formatValue && (
+        <span className={styles.dragCallout} aria-hidden="true">
+          {formatValue(value)}
+        </span>
+      )}
       {formatValue && <span className={styles.value}>{formatValue(value)}</span>}
       <svg
         role="slider"
@@ -153,10 +266,11 @@ export function Knob({
         viewBox="0 0 80 80"
         width={size}
         height={size}
-        className={`${styles.knob} ${dragging ? styles.dragging : ''} ${disabled ? styles.disabled : ''}`}
+        className={`${styles.knob} ${dragging ? styles.dragging : ''} ${disabled ? styles.disabled : ''} ${highlighted ? styles.highlighted : ''}`}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerCancel}
         onKeyDown={handleKeyDown}
         onDoubleClick={handleDoubleClick}
       >
@@ -176,6 +290,9 @@ export function Knob({
           r={RADIUS - 8}
           fill={`url(#${id}-body)`}
         />
+        {highlighted && (
+          <circle className={styles.accentWash} cx={CENTER} cy={CENTER} r={RADIUS - 8} />
+        )}
         <line
           className={styles.pointer}
           x1={polarPoint(angle, 8).x}

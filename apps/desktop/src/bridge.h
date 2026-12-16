@@ -14,6 +14,7 @@
 #include <thread>
 
 #include "audio.h"
+#include "midi_input.h"
 
 // The window.openAxe.* JS<->C++ bridge (issue #15 M2). Exposes the shared
 // DSP core's extern "C" ABI plus the desktop audio I/O to the webview UI as
@@ -49,6 +50,13 @@ struct BlockRecord {
   std::string kind;  // web BlockKind string ("delay", "amp", "mixer", ...)
   int row = 0;
   int col = 0;
+  // Bridge-level memo of the last-applied structural selector, so a redundant
+  // resend (the UI replays each block's full params object on every knob move)
+  // can be skipped WITHOUT the suspend handshake that would otherwise run on
+  // every no-op. -1 = unknown/not yet set (first set always applies). Only
+  // these two selectors carry one; every other param is a lock-free atomic.
+  int32_t reverb_algorithm = -1;
+  int32_t delay_model = -1;
 };
 
 struct EdgeRecord {
@@ -56,6 +64,21 @@ struct EdgeRecord {
   int from_port = 0;
   nlohmann::json to_id;
   int to_port = 0;
+};
+
+// Which graph a staged-capable handler targets (issue #367): the live graph
+// and its bookkeeping, or the staged graph under construction plus its own
+// maps. Handlers read the request's "stage" flag and resolve through
+// MutationTargetFor(); staged mutations skip the suspend handshake entirely
+// (the staged engine is never processed before its commit) and only the
+// lock-free openaxe_staged_graph_commit touches the live graph.
+struct MutationTarget {
+  OpenAxeGraph* graph = nullptr;
+  std::map<std::string, BlockRecord>* blocks = nullptr;
+  std::map<std::string, EdgeRecord>* edges = nullptr;
+  std::map<std::string, int32_t>* edge_ids = nullptr;    // js edge id -> core edge id
+  std::map<int32_t, std::string>* edge_ids_rev = nullptr;
+  bool staged = false;
 };
 
 // issue #71: only loopback http(s) origins may host the UI while the privileged
@@ -95,7 +118,17 @@ class StudioBridge {
   std::string HandleLoadModelJson(const std::string& req);
   std::string HandleUnloadModel(const std::string& req);
   std::string HandleSetReverbAlgorithm(const std::string& req);
+  // Mono Synth (#595): one structured config field (Tier 1, no suspend;
+  // stage-capable) and the pitch tracker's live readout for its panel.
+  std::string HandleSetSynthConfig(const std::string& req);
+  std::string HandleSynthTracking(const std::string& req);
   std::string HandleSetDelayModel(const std::string& req);
+  std::string HandleSetRelayLink(const std::string& req);
+  std::string HandleSetRelayHardware(const std::string& req);
+  std::string HandleSetRelayMuted(const std::string& req);
+  std::string HandleSetRelayCompensation(const std::string& req);
+  std::string HandleRelayPingStart(const std::string& req);
+  std::string HandleRelayPingPoll(const std::string& req);
   std::string HandleMeters(const std::string& req);
   std::string HandleCpuLoad(const std::string& req);
   std::string HandleGetTap(const std::string& req);
@@ -111,6 +144,8 @@ class StudioBridge {
   std::string HandleLoadIrWav(const std::string& req);
   std::string HandleUnloadIr(const std::string& req);
   std::string HandleSetInputGain(const std::string& req);
+  std::string HandleSetInputChannel(const std::string& req);
+  std::string HandleSetOutputChannel(const std::string& req);
   std::string HandleSetMasterLevel(const std::string& req);
   std::string HandleSetMasterMuted(const std::string& req);
   std::string HandleSetTunerMuted(const std::string& req);
@@ -119,10 +154,35 @@ class StudioBridge {
   std::string HandlePlayDI(const std::string& req);
   std::string HandleStopDI(const std::string& req);
 
+  // Backing-track player (issue #205): one entry point, dispatched on "op".
+  // loadBegin {frames, channels, sampleRate} / loadWrite {offset, pcm16Base64
+  // (interleaved little-endian int16)} / loadEnd / unload / play / pause /
+  // seek {frame} / setSpeed {value} / setSemitones {value} / setVolume
+  // {value} / setLoop {start, end, enabled} / status.
+  std::string HandlePlayer(const std::string& req);
+
+  // Hardware duplex capture & optional local `nam` CLI bridge (issue #503).
+  std::string HandleCapture(const std::string& req);
+
+  // Gapless staged switching (issue #367) - see MutationTarget above.
+  std::string HandleStageBegin(const std::string& req);
+  std::string HandleStageCommit(const std::string& req);
+  std::string HandleStageDiscard(const std::string& req);
+  std::string HandleSwitchActive(const std::string& req);
+
   // Small secret store (issue #146) backing the Tone3000 refresh token so it
   // survives an app restart - see secure_storage.h. Independent of the
   // graph/audio state above, so these run straight on the webview thread
   // like the read-only queries do, no Call()/Mutate() needed.
+  // Native MIDI input (issue #594; see midi_input.h). midiInputs starts the
+  // MIDI backend on first use and lists the ports; midiSelectInput picks one
+  // ("" / null = all); midiPoll drains the messages queued for the UI.
+  std::string HandleMidiInputs(const std::string& req);
+  std::string HandleMidiSelectInput(const std::string& req);
+  std::string HandleMidiPoll(const std::string& req);
+  // Tests drive the router directly, as a fake MIDI backend would.
+  MidiRouter& MidiRouterForTest() { return *midi_router_; }
+
   std::string HandleSecureStore(const std::string& req);
   std::string HandleSecureLoad(const std::string& req);
   std::string HandleSecureDelete(const std::string& req);
@@ -140,15 +200,43 @@ class StudioBridge {
   // reset the graph (topology ops need it; model loads self-reset). This is
   // how every graph-affecting bridge call reaches the core.
   void Mutate(const std::function<void()>& mutation, bool reset_after);
+  // Same, but against a MutationTarget: live targets suspend exactly like
+  // Mutate; staged targets run unsuspended (the staged engine is never
+  // processed before its commit, so there is nothing to suspend) and reset
+  // the staged graph directly instead.
+  void MutateOn(const MutationTarget& target, const std::function<void()>& mutation,
+                bool reset_after);
+  // Live-graph target (blocks_/edges_/... + graph_).
+  MutationTarget LiveTarget();
+  // Fills *out with the staged-graph target; false when no staged graph is
+  // open (the caller reports "call stageBegin first").
+  bool StagedTarget(MutationTarget* out);
+  // Resolves a staged-capable handler's target from its "stage" request flag.
+  // Returns "" on success or an error string (no staged graph open). Control
+  // thread only (reads the bookkeeping maps).
+  std::string ResolveTarget(bool stage, MutationTarget* out);
 
   // Id/position bookkeeping (control-thread only) ------------------------
   std::string GenBlockId();
   std::string GenEdgeId();
   void DropEdgesTouching(const std::string& block_id);
+  void DropEdgesTouchingOn(const std::string& block_id, std::map<std::string, EdgeRecord>& edges,
+                           std::map<std::string, int32_t>& edge_ids,
+                           std::map<int32_t, std::string>& edge_ids_rev);
 
   // State -----------------------------------------------------------------
   AudioIO audio_;
   OpenAxeGraph* graph_ = nullptr;
+  // Staged graph under construction (issue #367) plus its own bookkeeping.
+  // Only ever touched on the control thread, like the live maps. A
+  // successful StageCommit adopts these maps into the live ones and clears
+  // the handle (the core consumes it); the destructor destroys an
+  // abandoned one.
+  OpenAxeGraph* staged_ = nullptr;
+  std::map<std::string, BlockRecord> staged_blocks_;
+  std::map<std::string, EdgeRecord> staged_edges_;
+  std::map<std::string, int32_t> staged_edge_ids_;
+  std::map<int32_t, std::string> staged_edge_ids_rev_;
 
   std::thread control_thread_;
   std::mutex queue_mutex_;
@@ -164,8 +252,28 @@ class StudioBridge {
   std::atomic<int> auto_block_id_{1};
   std::atomic<int> auto_edge_id_{1};
 
+  // MIDI input (issue #594). The router exists from construction (it holds
+  // no hardware); the libremidi side starts on the first midiInputs call.
+  // Both are torn down at the top of the destructor, before the graph they
+  // feed is destroyed.
+  std::unique_ptr<MidiRouter> midi_router_;
+  std::unique_ptr<MidiInput> midi_input_;
+  std::mutex midi_mutex_;  // guards midi_input_'s lazy start
+
   double graph_sample_rate_ = 48000.0;
   int32_t graph_block_ = 512;
+
+  // Optional local `nam` CLI training worker state (issue #503 Phase 5).
+  std::mutex cli_mutex_;
+  std::thread cli_thread_;
+  std::atomic<bool> cli_running_{false};
+  std::atomic<bool> cli_cancel_{false};
+  std::atomic<int> cli_pid_{-1};
+  bool cli_done_ = false;
+  int cli_exit_code_ = -1;
+  std::string cli_log_;
+  std::string cli_nam_json_;
+  std::string cli_error_;
 };
 
 }  // namespace openaxe_desktop

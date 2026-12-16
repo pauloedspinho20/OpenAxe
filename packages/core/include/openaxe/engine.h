@@ -14,6 +14,7 @@
 #include "openaxe/block.h"
 #include "openaxe/dsp/delay.h"
 #include "openaxe/dsp/nam_amp.h"
+#include "openaxe/dsp/synth_midi_queue.h"
 #include "openaxe/graph_rig.h"
 #include "openaxe/midi.h"
 
@@ -24,8 +25,8 @@
 // and the actual sample-by-sample signal routing extern "C" needs.
 //
 // Four DSP families are wrapped anywhere in this codebase yet: NamAmp
-// (backs the 5 structurally-identical "gear" kinds), the 4 Dragonfly reverb
-// algorithms (all back the single kReverb kind - algorithm choice is a
+// (backs the 5 structurally-identical "gear" kinds), the 4 permissive reverb
+// algorithms (issue #372; all back the single kReverb kind - algorithm choice is a
 // per-block setting this layer owns, see SetReverbAlgorithm), the
 // hand-written modulation/delay wrappers (kChorus/kFlanger/kPhaser/kDelay),
 // and the DSPark-based dynamics/EQ wrappers (kCompressor/
@@ -74,8 +75,12 @@ inline constexpr size_t kMaxIrBytes = 8u * 1024u * 1024u;
 // parameter id (a saved DAW project's lanes would land elsewhere). See
 // packages/vst3/README.md's design note before touching them.
 inline constexpr int kAutomationSlotCount = 16;
-// Frozen stride with headroom over today's widest table (reverb-hall, 18).
-inline constexpr int kAutomationParamsPerSlot = 20;
+// Frozen stride with headroom over today's widest table (eq, 26 with its graphic
+// mode; raised from 20 while the plugin was still a scaffold).
+// Frames kept per block by the analysis tap (a power of two); also the largest
+// FFT the real-time analyser can run.
+inline constexpr uint32_t kBlockTapSize = 4096;
+inline constexpr int kAutomationParamsPerSlot = 32;
 // Slot 0 is permanently the master bus - it never binds to a block.
 inline constexpr int kMasterAutomationSlot = 0;
 
@@ -100,7 +105,7 @@ enum class ReverbAlgorithm {
 };
 
 // The user-facing reverb controls, as a UI presents them - deliberately not a
-// 1:1 view of any single algorithm's param table. Dragonfly's four algorithms
+// 1:1 view of any single algorithm's param table. The four algorithms
 // expose overlapping but differently-named and differently-shaped controls
 // (Hall's pre-delay is `delay`, Room's is `predelay`, Early Reflections has
 // none; damping is `high_cut` on Hall/Plate/ER but `in_high_cut` on Room),
@@ -118,9 +123,11 @@ enum class ReverbControl {
   kWander,     // ms
   kEarlySend,  // percent
   kDryLevel,   // percent
+  kWetLevel,   // percent, 0..150: the reverb itself, dry untouched
+  kDuck,       // percent: turn the reverb down while the input plays
 };
 
-inline constexpr int kReverbControlCount = 8;  // one per ReverbControl value
+inline constexpr int kReverbControlCount = 10;  // one per ReverbControl value
 
 struct ParamDescriptor {
   const char* name;
@@ -138,6 +145,48 @@ struct ConnectOutcome {
 // One block's placeable state, copied out for callers that enumerate the rig
 // (state serialization today; anything else tomorrow) without touching the
 // engine's internals. id is the engine's own int id.
+// The audio interface's raw channels, for hardware Send/Return relays (issue
+// #566). Deinterleaved, num_frames samples each; null entries are skipped.
+struct HardwareIo {
+  const float* const* in = nullptr;
+  int in_channels = 0;
+  float* const* out = nullptr;
+  int out_channels = 0;
+};
+
+// Outcome of a hardware latency ping (issue #566).
+struct RelayPingResult {
+  enum class State { kIdle = 0, kRunning = 1, kMeasured = 2, kFailed = 3 };
+  State state = State::kIdle;
+  int latency_samples = 0;
+  double latency_ms = 0.0;
+  // Peak normalised cross-correlation in [0, 1]; below kMinCorrelation the
+  // ping fails (nothing came back, or only noise).
+  float correlation = 0.0f;
+};
+
+// Relay hardware codes (issue #566), shared with the ABI
+// (OPENAXE_RELAY_HW_*): 0 = none, 1..kMaxHardwareChannels = one mono channel
+// (1-based), kRelayHwPairBase + N = the stereo pair N, N+1 (1-based).
+inline constexpr int kMaxHardwareChannels = 16;
+inline constexpr int kRelayHwPairBase = 100;
+
+// Decode a relay hardware code into 0-based channels. False for 0 (none)
+// and for anything out of range; `right == left` for a mono channel.
+constexpr bool DecodeRelayHardware(int code, int& left, int& right) {
+  if (code >= 1 && code <= kMaxHardwareChannels) {
+    left = right = code - 1;
+    return true;
+  }
+  const int first = code - kRelayHwPairBase;
+  if (first >= 1 && first < kMaxHardwareChannels) {
+    left = first - 1;
+    right = first;
+    return true;
+  }
+  return false;
+}
+
 struct BlockSnapshot {
   BlockId id;
   graph::BlockKind kind;
@@ -186,8 +235,9 @@ struct IrAssetSource {
 //   Process(): the generic param get/set (SetParam/GetParam/ParamCount/
 //   ParamInfo - the param mirror is std::atomic), SetReverbControl (resolves
 //   through cached per-block atomics, see ReverbControlSlot), bypass, I/O
-//   trims, master level/mutes, meters, cpu load. These take no locks and
-//   never touch the DSP objects.
+//   trims, master level/mutes, meters, cpu load, the synth block's config
+//   fields and tracking readout (per-block atomics, see SetSynthConfigField).
+//   These take no locks and never touch the DSP objects.
 //
 //   Tier 2 - structural / DSP-swapping: AddBlock/RemoveBlock/MoveBlock/
 //   Connect/Disconnect, Reset, ClearTopology, LoadNamModel/LoadNamModelJson/
@@ -262,8 +312,14 @@ class AudioEngine {
   // graph's internal (always-stereo) representation - mono input duplicates
   // to both internal channels, mono output averages the internal stereo
   // down. num_frames must be <= the max_block_size passed to Reset().
+  //
+  // `hardware` (issue #566) carries the audio interface's raw channels for
+  // hardware Send/Return relays: a Return set to a hardware input reads
+  // hardware.in, a Send set to a hardware output writes hardware.out. Every
+  // hardware.out channel is overwritten (zeroed, then the Sends summed in);
+  // the caller mixes it into the device output. Empty = no hardware I/O.
   void Process(const float* const* input, int input_channels, float* const* output,
-               int output_channels, int num_frames);
+               int output_channels, int num_frames, const HardwareIo& hardware = {});
 
   // ── Params (generic, Tier 1 / lock-free) ─────────────────────────────
   // All four are safe to call from any thread, concurrently with Process().
@@ -333,6 +389,51 @@ class AudioEngine {
   // index write would.
   void SetReverbControl(BlockId id, ReverbControl control, float value);
 
+  // Send/Return relay links (issue #566). A Send's link is its bus number
+  // (>= 1, unique among Sends - AddBlock assigns max+1); a Return's is the bus
+  // it reads, 0 = unlinked. Several Returns may read one Send. A Send taking a
+  // bus another Send owns swaps buses with it. Returns false for an unknown
+  // id, a non-relay kind, a Send bus <= 0 or a negative Return link. Tier 2: it rebuilds the routing
+  // tables, so it must not run concurrently with Process().
+  bool SetRelayLink(BlockId id, int link);
+  // Hardware I/O of a relay (issue #566): a Send's interface output, or the
+  // interface input a Return reads, as a RelayHardware code (0 = none). A
+  // Return reads either a bus or the hardware, never both: setting one
+  // clears the other. False for an unknown id, a non-relay kind or an
+  // invalid code. Tier 2 like SetRelayLink.
+  bool SetRelayHardware(BlockId id, int code);
+  int GetRelayHardware(BlockId id) const;
+  // Mute a relay's output (issue #566): a muted Return outputs silence while
+  // its IN meter still shows what arrives, so an outboard loop can be checked
+  // before it reaches the rig. Muted Sends feed nothing. False for an unknown
+  // id or a non-relay kind. Lock-free (an atomic flag).
+  bool SetRelayMuted(BlockId id, bool muted);
+  bool GetRelayMuted(BlockId id) const;
+  // Delay compensation (issue #566): a Return on an interface input reports
+  // `ms` (its measured round trip, clamped to 0..kMaxRelayCompensationMs) as
+  // its latency, and every other path meeting it downstream - a Mixer's other
+  // inputs - is delayed by the difference, so dry and outboard line up.
+  // 0 = off. Only a hardware Return has latency; the value is kept but
+  // ignored otherwise. Tier 2 (rebuilds the edge delay lines).
+  bool SetRelayCompensation(BlockId id, float ms);
+  float GetRelayCompensation(BlockId id) const;
+  // Latency of a block's output, in samples, as compensation sees it.
+  int BlockLatencySamples(BlockId id) const;
+  static constexpr float kMaxRelayCompensationMs = 500.0f;
+
+  // ── Hardware latency ping (issue #566) ────────────────────────────────
+  // Round-trip measurement through outboard gear: a short probe tone plays
+  // out of interface output `out_code` (a RelayHardware code) while
+  // interface input `in_code` is recorded; PollRelayPing cross-correlates
+  // the two. While it runs every hardware Send is silenced and every
+  // hardware Return reads silence, so the probe never reaches the rig.
+  // Tier 2 (allocates). False for an invalid code or before Reset().
+  bool StartRelayPing(int out_code, int in_code);
+  // Not real-time safe (runs the analysis once the recording is complete).
+  RelayPingResult PollRelayPing();
+  // 0 for an unknown id, an unlinked Return, or a non-relay kind.
+  int GetRelayLink(BlockId id) const;
+
   // Only meaningful for kDelay blocks; no-op otherwise. Tier 2: it rewrites
   // param_count and re-seeds the smoothing policy / ramp state (issue #211),
   // so it must not run concurrently with Process().
@@ -345,6 +446,34 @@ class AudioEngine {
   // AddBlock seeds new blocks.
   ReverbAlgorithm GetReverbAlgorithm(BlockId id) const;
   dsp::Delay::Model GetDelayModel(BlockId id) const;
+
+  // Mono Synth block config (#592): one field of dsp::SynthConfig at a time,
+  // by dsp::SynthConfigField ordinal. Tier 1: the config lives in per-block
+  // atomics that the audio thread applies at the start of its next block, so
+  // these may be called from any thread while Process() runs. The value is
+  // sanitized (clamped; a hex input mode falls back to rig for now). No-op /
+  // 0 for other kinds, unknown ids and unknown fields.
+  void SetSynthConfigField(BlockId id, int field, int32_t value);
+  int32_t GetSynthConfigField(BlockId id, int field) const;
+  // The tracker's view of a synth block's input, as of the last processed
+  // block: frequency (0 if nothing confident), confidence 0..1 and whether a
+  // tracked note is sounding. Tier 1. False for other kinds/unknown ids.
+  bool GetSynthTracking(BlockId id, float* hz, float* confidence, bool* gate) const;
+
+  // MIDI into synth blocks (#593). Raw bytes (one message, several or a
+  // fragment; running status, SysEx skipped), stamped `sample_offset` frames
+  // from the start of the next Process() call - an offset past that call's
+  // length carries into the following ones, so a host that splits its block
+  // or a front end that schedules ahead stays sample-accurate (capped at
+  // 2 s ahead). Process() drains them and hands each to every synth block,
+  // which filters by its own MIDI channel. Tier 1, lock-free and
+  // allocation-free, from ONE producer thread at a time; a full queue drops
+  // the oldest message (SynthMidiDropped counts them).
+  void PushSynthMidi(const uint8_t* data, int size, int sample_offset);
+  // Releases every synth block's notes at the start of the next Process()
+  // (transport stop, panic). Tier 1, same producer rule.
+  void SynthAllNotesOff();
+  uint64_t SynthMidiDropped() const;
 
   // Whether an amp-family block's input/output-level param currently holds a
   // value worth serializing: true when the loaded model itself defined the
@@ -395,7 +524,13 @@ class AudioEngine {
   //
   // Bind/unbind/list are control-thread calls (they mutate slot bookkeeping,
   // which Process() never touches); param get/set are lock-free like their
-  // (block, index) counterparts and safe from host parameter threads.
+  // (block, index) counterparts and safe from host parameter threads - with the
+  // same one exception SetParam documents: a write whose entry resolves to an
+  // Amp-family block's slim size is Tier 2 (it reallocates inside NAMCore) and
+  // is deliberately NOT forwarded by this lock-free path. A host automating
+  // that entry must resolve the bound block and route openaxe_set_param on it
+  // through its suspend handshake instead (the VST3 layer does - see
+  // packages/vst3/src/automation_params.cpp).
 
   // Binds `slot` to `block` and returns true. Rejects the master slot
   // (permanently the bus), out-of-range slots, and unknown blocks.
@@ -432,7 +567,8 @@ class AudioEngine {
 
   // ── Bypass / master bus (real-time safe, lock-free) ──────────────────
   // No-op if id is unknown. While bypassed, the block's DSP is skipped and
-  // its port-0 input passes through to its output unchanged.
+  // its port-0 input passes through to its output unchanged. A reverb or
+  // delay is first left to ring out under that signal.
   void SetBypass(BlockId id, bool bypassed);
   bool IsBypassed(BlockId id) const;
 
@@ -517,9 +653,36 @@ class AudioEngine {
   MidiHandleResult HandleMidiMessage(const uint8_t* data, size_t size,
                                      int32_t sample_offset = 0);
 
+  // ── Session-state carryover for gapless switching (issue #367) ──────
+  // Copies session-level (non-preset) state from `other` into this engine:
+  // the master bus (level/mutes), the tuner mute, the automation-slot pool
+  // (bindings + remembered lane values), and the MIDI mappings + learn
+  // target. Block params, bypass, trims and assets are deliberately NOT
+  // copied - the staged preset defines its own rig; only the session around
+  // it carries over.
+  //
+  // A slot binding carries over only when this engine has a block with the
+  // same id AND the same kind (the deterministic builders front ends use
+  // assign the same ids to the same topology, so same-topology switches keep
+  // their host automation intact). Otherwise the slot keeps its remembered
+  // lane values but unbinds - the host sees its usual unbound placeholder,
+  // and rebinding later still carries the lane's position (mirroring
+  // Unbind's survive-the-mirror semantics).
+  //
+  // Safe to call while `other` is being processed: the master fields are
+  // atomics, MIDI is read under the shared lock, and Process() never touches
+  // the automation pool. Control-thread only on `this` (the staged engine is
+  // never processed before its commit).
+  void ImportSessionStateFrom(const AudioEngine& other);
+
   // ── Metering ──────────────────────────────────────────────────────────
   float GetMeter(BlockId id) const;   // peak |sample| over the last Process() call, 0 if unknown
   float GetInputMeter(BlockId id) const;  // peak |sample| at the block's input (post input trim), 0 if unknown
+  // Analysis tap: off by default. See BlockState::tap_enabled.
+  void SetMasterTap(bool enabled);
+  int GetMasterSamples(float* out, int count) const;
+  void SetBlockTap(BlockId id, bool enabled);
+  int GetBlockSamples(BlockId id, int tap, float* out, int count) const;
   float GetCpuLoad() const;           // fraction of real-time budget the last Process() call used
   float GetGainReduction(BlockId id) const;  // compressor GR in dB (≤0), 0 if unknown/not a compressor. Tier 1.
   float GetGateGain(BlockId id) const;       // gate openness 0..1 (1 = open), 0 if unknown/not a gate. Tier 1.
@@ -539,7 +702,25 @@ class AudioEngine {
     BlockId to;
     int to_port;
     bool implicit = false;
+    // Delay compensation (issue #566): samples this edge is held back so it
+    // meets the destination's slowest input in time, and its line in
+    // edge_lines_ (-1 = undelayed). Set by RecomputeRouting.
+    int delay = 0;
+    int line = -1;
   };
+
+  // A per-edge delay line for latency compensation: write-then-read ring of
+  // delay + 1 samples per channel.
+  struct EdgeDelayLine {
+    std::vector<float> l;
+    std::vector<float> r;
+    size_t pos = 0;
+  };
+  // Give every incoming edge the delay that aligns it with its block's
+  // slowest input (latency = hardware Return compensation, accumulated along
+  // the topological order). Part of RecomputeRouting.
+  void ComputeLatencyCompensation();
+  std::vector<EdgeDelayLine> edge_lines_;
 
   // Unguarded: only for Process()'s routing loop (the audio thread), which
   // relies on the suspend handshake around AddBlock/RemoveBlock (not this
@@ -558,6 +739,12 @@ class AudioEngine {
   BlockState* FindBlockThreadSafe(BlockId id);
   const BlockState* FindBlockThreadSafe(BlockId id) const;
   void EnsureBuffers(BlockState& state);
+  // Size the block's dry-delay ring to its DSP's reported latency (control
+  // thread; call after the DSP's Reset so the latency is current) and clear it.
+  void ConfigureDryDelay(BlockState& state);
+  // Delay state.input_{l,r}[0][start, start+len) by that ring, in place
+  // (audio thread, allocation-free).
+  static void DelayDry(BlockState& state, int start, int len);
   void SeedParamsFromDsp(BlockState& state);
   // Re-resolve every user-facing ReverbControl onto the reverb block's
   // currently installed algorithm: for each control, the target param index
@@ -570,6 +757,8 @@ class AudioEngine {
   void AdoptLoadedModel(BlockState& state, dsp::NamAmp& amp);
   void ApplyRealtimeParams(BlockState& state);
   void RunDsp(BlockState& state, int start, int num_frames);
+  bool SplitTailBypass(BlockState& state, bool bypassed, int num_frames);
+  void JoinTailBypass(BlockState& state, bool bypassed, int num_frames);
   // Post-IR low-cut/high-cut for cab blocks (issue #373): re-derives the cut
   // biquads when the params or sample rate changed, then runs the wet signal
   // through the active stages. See the definition in engine.cpp.
@@ -638,6 +827,12 @@ class AudioEngine {
   std::atomic<float> cpu_load_{0.0f};
   std::atomic<float> master_level_{1.0f};
   std::atomic<bool> master_muted_{false};
+  // Master-bus analysis tap (output spectrum): mono (L+R)/2 of the final bus x master
+  // level, taken BEFORE the mute so the analyser keeps showing the rig's output while
+  // it is muted. Off by default; single writer (audio thread), snapshot reader.
+  std::atomic<bool> master_tap_enabled_{false};
+  std::atomic<uint32_t> master_tap_pos_{0};
+  std::array<float, kBlockTapSize> master_tap_{};
   std::atomic<bool> tuner_muted_{false};
 
   std::vector<BlockId> exec_order_;
@@ -652,6 +847,38 @@ class AudioEngine {
   std::vector<std::vector<RoutingEdge>> incoming_;
   std::vector<float> ext_in_l_;
   std::vector<float> ext_in_r_;
+
+  // Synth MIDI (#593): the producer-side queue, and the audio thread's
+  // offset-sorted list of drained events not yet past (offsets relative to
+  // the current Process() call; rebased at the start of each call).
+  static constexpr int kMaxPendingSynthMidi = 1024;
+  std::unique_ptr<dsp::SynthMidiQueue> synth_midi_ = std::make_unique<dsp::SynthMidiQueue>();
+  std::array<dsp::SynthMidiQueue::Event, kMaxPendingSynthMidi> synth_pending_{};
+  int synth_pending_count_ = 0;
+  int synth_last_frames_ = 0;
+  uint64_t synth_pending_dropped_ = 0;  // audio thread; folded into SynthMidiDropped
+  std::atomic<uint64_t> synth_pending_dropped_pub_{0};
+  void PrepareSynthMidi(int num_frames);
+  void DeliverSynthMidi(BlockState& state, int start, int end);
+
+  // Hardware latency ping (issue #566). Start allocates and arms (Tier 2);
+  // Process() plays/records while ping_state_ is kRunning and flips it to
+  // kRecorded when done; PollRelayPing() analyses on the control thread.
+  static constexpr int kPingIdle = 0;
+  static constexpr int kPingRunning = 1;
+  static constexpr int kPingRecorded = 2;
+  static constexpr int kPingAnalysed = 3;
+  // Process()'s share of a running ping: play the probe, record the input.
+  void RunRelayPing(const HardwareIo& hardware, int hw_in_channels, int hw_out_channels,
+                    int num_frames);
+  std::vector<float> ping_probe_;
+  std::vector<float> ping_recorded_;
+  int ping_out_l_ = 0;
+  int ping_out_r_ = 0;
+  int ping_in_ = 0;
+  int ping_pos_ = 0;
+  std::atomic<int> ping_state_{0};
+  RelayPingResult ping_result_;
 
   // The automation slot pool (issue #121), index == slot number. Slot 0 is
   // the master bus and stays permanently unbound - its entries resolve

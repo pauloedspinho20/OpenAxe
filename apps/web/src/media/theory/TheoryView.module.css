@@ -1,0 +1,603 @@
+/* THEORY sub-view (issues #519, #522): toolbar, stage, controls sidebar on the right. */
+.theory {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  height: 100%;
+  overflow: auto;
+}
+
+/* ── Toolbar ─────────────────────────────────────────────────────────── */
+.topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--seam);
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.toolLead,
+.toolTail,
+.toolExtras {
+  display: flex;
+  align-items: center;
+  gap: 8px 10px;
+  min-width: 0;
+}
+
+/* Note names and the shared selects sit right, before the Controls toggle. */
+.toolExtras {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-left: auto;
+}
+
+.toolLead:empty {
+  display: none;
+}
+
+/* Six modes: scroll sideways rather than squash. */
+.modeScroll {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.modeScroll::-webkit-scrollbar,
+.toolExtras::-webkit-scrollbar {
+  display: none;
+}
+
+.toolSelect {
+  width: auto;
+  min-width: 132px;
+  max-width: 230px;
+}
+
+/* Narrow: two compact rows. Library, modes and Controls; then note names and the selects. */
+@container (max-width: 640px) {
+  .topbar {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'lead modes tail'
+      'extras extras extras';
+  }
+
+  .toolLead {
+    grid-area: lead;
+  }
+
+  .modeScroll {
+    grid-area: modes;
+  }
+
+  .toolTail {
+    grid-area: tail;
+  }
+
+  .toolExtras {
+    grid-area: extras;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    margin-left: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .toolExtras > * {
+    flex-shrink: 0;
+  }
+
+  /* One scroll on a phone, not a box scrolling inside a box: the toolbar stays pinned. */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--panel);
+  }
+}
+
+/* Wide: the toolbar stays put and the stage scrolls beside the docked controls. */
+@container (min-width: 641px) {
+  .body {
+    overflow: auto;
+  }
+}
+
+/* The sidebar icon draws its rail on the left; the controls live on the right. */
+.flipIcon {
+  display: inline-flex;
+  transform: scaleX(-1);
+}
+
+/* ── Body: stage, then the docked sidebar ─────────────────────────────── */
+.body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.bodyDocked {
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 330px);
+}
+
+.dock {
+  position: sticky;
+  top: 0;
+  max-height: 100%;
+  overflow: auto;
+}
+
+.controls {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  padding: 14px;
+  border: 1px solid var(--seam);
+  border-radius: var(--r-md, 10px);
+  background: var(--panel-raised);
+}
+
+/* In the narrow drawer the drawer is the panel already. */
+.controlsInDrawer {
+  border: 0;
+  background: none;
+  padding: 0;
+}
+
+.controlCol {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.controlCol > *,
+.controls > * {
+  width: 100%;
+}
+
+.sideRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+}
+
+.sideRow > :first-child {
+  flex: 1 1 140px;
+}
+
+.stage {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+
+.stage > * {
+  flex-shrink: 0;
+}
+
+.voicings {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+}
+
+.voicingCard {
+  gap: 8px;
+  padding: 14px 8px 10px;
+  font-size: 13px;
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.summary {
+  font-size: 18px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.dim {
+  opacity: 0.65;
+}
+
+.roman {
+  font-size: 11px;
+  opacity: 0.65;
+}
+
+.question {
+  margin: 0;
+  font-size: 18px;
+}
+
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.heading {
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 600;
+  opacity: 0.8;
+}
+
+.keyChords .voicings {
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+}
+
+/* Stack when the Theory area itself is narrow (the library takes width too). */
+@container (max-width: 880px) {
+  .summary {
+    font-size: 16px;
+  }
+}
+
+.backing {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.chart {
+  width: 100%;
+  min-height: 120px;
+  padding: 10px 12px;
+  resize: vertical;
+  color: inherit;
+  font: 15px/1.6 var(--font-mono, ui-monospace, monospace);
+  background: var(--panel-recessed);
+  border: 1px solid var(--seam-strong);
+  border-radius: 8px;
+}
+
+.errors {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12px;
+  color: var(--led-warn);
+}
+
+.bars {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bars li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  min-width: 0;
+  border: 1px solid var(--seam-strong);
+  border-radius: 8px;
+}
+
+.sheetFrame {
+  width: 100%;
+  min-height: 70vh;
+  flex: 1;
+  background: #fff;
+  border: 1px solid var(--seam-strong);
+  border-radius: 8px;
+}
+
+.keyboard {
+  width: 100%;
+  max-width: 900px;
+  padding: 16px;
+  background: #fff;
+  border-radius: 8px;
+}
+
+.keyboard svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.tones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tone {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 34px;
+  padding: 3px 6px;
+  line-height: 1.15;
+  border: 1px solid var(--seam-strong);
+  border-radius: 6px;
+}
+
+.tone small {
+  font-size: 10px;
+  opacity: 0.65;
+}
+
+.error {
+  margin: 0;
+  font-size: 12px;
+  color: var(--state-danger);
+}
+
+/* Colour plan (#520): green = good / playing, red = wrong / risk, each with a ✓ or ✗ too
+   so hue is never the only cue. (Active toggles stay orange, per the plan's decisions.) */
+.rightAnswer {
+  border-color: var(--state-on) !important;
+  box-shadow: inset 0 0 0 1px var(--state-on);
+}
+
+.rightAnswer > span {
+  color: var(--state-on);
+}
+
+.wrongAnswer {
+  border-color: var(--state-danger) !important;
+  box-shadow: inset 0 0 0 1px var(--state-danger);
+}
+
+.verdictRight {
+  color: var(--state-on);
+}
+
+.verdictWrong {
+  color: var(--state-danger);
+}
+
+.bars li.barOn {
+  border-color: var(--state-on);
+  box-shadow: inset 0 0 0 1px var(--state-on);
+}
+
+.scrollRow {
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.roots {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.roots > * {
+  min-width: 0;
+  padding-inline: 0;
+}
+
+/* Keep the neck close to a real guitar's proportions on wide screens. */
+.neckFrame {
+  width: 100%;
+  max-width: 1240px;
+}
+
+/* Name a chord: the notes clicked on the neck or keys, and what they spell. */
+.namer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+  min-height: 32px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.namer strong {
+  font-family: var(--font-display);
+  font-size: 18px;
+  color: var(--ink-1);
+}
+
+/* Scale finder: the scales that hold the clicked notes, as shortcuts. */
+.fits {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-basis: 100%;
+}
+
+.hint {
+  color: var(--ink-3);
+}
+
+/* Ear training (#522). */
+.ear {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+/* Progressions: build the chart by clicking (issue #522). */
+.builder {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.palette {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+  gap: 6px;
+}
+
+.paletteChord {
+  gap: 2px;
+  padding: 6px 4px;
+  font-size: 13px;
+}
+
+.section {
+  align-self: flex-start;
+  padding: 0 5px;
+  font-size: 10px;
+  font-weight: 700;
+  border: 1px solid var(--seam-strong);
+  border-radius: 4px;
+}
+
+/* Listen mode: play it yourself, each note checked (#522). */
+.listen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+  min-height: 32px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.listen strong {
+  font-family: var(--font-display);
+  font-size: 18px;
+  color: var(--ink-1);
+}
+
+.warn {
+  color: var(--led-warn);
+}
+
+/* Circle of fifths (issue #522). */
+.circleWrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  align-items: flex-start;
+}
+
+.circle {
+  flex: 1 1 320px;
+  max-width: 440px;
+  width: 100%;
+  height: auto;
+  user-select: none;
+}
+
+.circleSide {
+  flex: 1 1 260px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.sector {
+  cursor: pointer;
+  outline: none;
+}
+
+.sector path {
+  fill: var(--panel-recessed);
+  stroke: var(--seam-strong);
+  stroke-width: 1;
+  transition: fill 120ms;
+}
+
+.sector:hover path {
+  fill: var(--panel-raised);
+}
+
+.sector:focus-visible path {
+  stroke: var(--accent);
+  stroke-width: 2.5;
+}
+
+.sectorInKey path {
+  fill: var(--state-selected);
+  stroke: var(--state-selected-border);
+}
+
+.sectorTonic path {
+  fill: var(--accent);
+}
+
+.sectorPlaying path {
+  fill: var(--state-on);
+}
+
+.sectorName {
+  fill: var(--ink-2);
+  font-size: 14px;
+  font-weight: 600;
+  text-anchor: middle;
+  dominant-baseline: middle;
+  pointer-events: none;
+}
+
+.sectorInKey .sectorName {
+  fill: var(--ink-1);
+}
+
+.sectorTonic .sectorName,
+.sectorTonic .sectorRoman {
+  fill: var(--accent-ink);
+}
+
+.sectorPlaying .sectorName,
+.sectorPlaying .sectorRoman {
+  fill: var(--state-on-ink);
+}
+
+.sectorRoman {
+  fill: var(--ink-2);
+  font-size: 10px;
+  text-anchor: middle;
+  dominant-baseline: middle;
+  pointer-events: none;
+}
+
+.circleCentre {
+  fill: var(--ink-1);
+  font-family: var(--font-display);
+  font-size: 26px;
+  text-anchor: middle;
+}
+
+.circleSig {
+  fill: var(--ink-2);
+  font-size: 14px;
+  text-anchor: middle;
+}
+
+/* Backing mix: one level per track, side by side (issue #522). */
+.mix {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-2);
+}

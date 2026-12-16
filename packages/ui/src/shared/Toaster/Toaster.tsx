@@ -26,6 +26,20 @@ export function Toaster() {
           <div className={styles.content}>
             <span className={styles.title}>{t.title}</span>
             {t.description && <span className={styles.description}>{t.description}</span>}
+            {t.action && (
+              <div className={styles.actions}>
+                <button
+                  type="button"
+                  className={styles.actionBtn}
+                  onClick={() => {
+                    dismiss(t.id)
+                    t.action?.onClick()
+                  }}
+                >
+                  {t.action.label}
+                </button>
+              </div>
+            )}
           </div>
           <button
             type="button"

@@ -73,7 +73,7 @@ const GENERATED_HEADER_JS = (source) => `// GENERATED FILE - do not edit by hand
 const GENERATED_HEADER_TS = (source) => `// GENERATED FILE - do not edit by hand.
 // Produced by scripts/gen-param-schema.mjs from ${source}.
 // Per-kind maps of param symbol -> {min, max}, the core's own range for that
-// param. apps/web/src/effects/paramSchema.ts sources every symbol-mapped
+// param (plus its core default, where the schema states one). apps/web/src/effects/paramSchema.ts sources every symbol-mapped
 // knob's min/max from here instead of hand-duplicating them, so they can't
 // silently drift from what the DSP actually accepts (issue #72). Everything
 // else about a field (step, defaultValue, formatValue, group, visible,
@@ -172,7 +172,12 @@ function jsIdent(kind) {
 }
 
 function rangesOf(params) {
-  return Object.fromEntries(params.map((p) => [p.symbol, { min: p.min, max: p.max }]))
+  return Object.fromEntries(
+    params.map((p) => [
+      p.symbol,
+      { min: p.min, max: p.max, ...(p.default !== undefined && { default: p.default }) },
+    ]),
+  )
 }
 
 function buildTargets(schema) {
@@ -547,8 +552,8 @@ function renderBlocksCmake(config) {
     .map(([, e]) => `  src/dsp/${e.cppFile}`)
     .join('\n')
   const omitted = entries.filter(([, e]) => !e.compiled).map(([kind]) => kind)
-  const dragonfly = entries.find(([, e]) => e.cmakeGroup === 'dragonfly')
-  const dragonflyOn = dragonfly ? dragonfly[1].compiled : false
+  const reverbAlgos = entries.find(([, e]) => e.cmakeGroup === 'reverb-algos')
+  const reverbAlgosOn = reverbAlgos ? reverbAlgos[1].compiled : false
   // Per-kind flags so tests/CMakeLists.txt can skip a compiled-out effect's
   // test target - it would otherwise fail to link against a DSP that is no
   // longer in the archive.
@@ -564,9 +569,10 @@ set(OPENAXE_BLOCK_SOURCES
 ${sources}
 )
 
-# The four Dragonfly algorithms are separate targets with their own include
-# paths and a C++14 override, so the reverb kind gates the whole group.
-set(OPENAXE_DRAGONFLY_ENABLED ${dragonflyOn ? 'ON' : 'OFF'})
+# The four algorithmic reverbs (hall/room/plate/early-reflections, issue #372)
+# compile straight into openaxe_core (plain C++20 sources, no third-party
+# dependency), so the reverb kind gates the whole group.
+set(OPENAXE_REVERB_ALGOS_ENABLED ${reverbAlgosOn ? 'ON' : 'OFF'})
 
 # One flag per kind, mirroring enabled_blocks.h's macros - tests/CMakeLists.txt
 # gates each effect's test target on its own flag.

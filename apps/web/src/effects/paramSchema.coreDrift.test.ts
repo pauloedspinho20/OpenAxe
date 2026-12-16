@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import coreSchema from '../../../../packages/core/param_schema.json'
-import { BLOCK_PARAM_SCHEMAS, EFFECT_PARAM_SCHEMAS } from './paramSchema'
+import { BLOCK_PARAM_SCHEMAS, EFFECT_PARAM_SCHEMAS, getParamSchema } from './paramSchema'
 import type { EffectKind } from './Effect'
 
 /**
@@ -67,7 +67,8 @@ function webFieldsFor(kind: EffectKind): Map<string, { min?: number; max?: numbe
 // - `mixer`, which is a grid block kind, not an effect: its
 //   per-input level/pan and per-output level params are core DSP (issue #55)
 //   driven by MixerBlock's own param schema, not effect knobs.
-const EXCLUDED_KINDS = ['amp', 'reverb', 'cab', 'mixer']
+// 'synth' (#592) has no UI param schema until its panel lands (#595).
+const EXCLUDED_KINDS = ['amp', 'reverb', 'cab', 'mixer', 'synth']
 const SYMBOL_KINDS = Object.keys(coreEffects).filter(
   (kind): kind is EffectKind => !EXCLUDED_KINDS.includes(kind) && kind in EFFECT_PARAM_SCHEMAS,
 )
@@ -82,6 +83,8 @@ const REVERB_CONTROLS = [
   'wander',
   'earlySend',
   'dryLevel',
+  'wetLevel',
+  'duck',
 ]
 
 describe('paramSchema vs packages/core/param_schema.json', () => {
@@ -158,6 +161,25 @@ describe('paramSchema vs packages/core/param_schema.json', () => {
     expect(new Set(web)).toEqual(new Set(REVERB_CONTROLS))
   })
 
+  // Untouched knobs are never sent, so each must show what its algorithm starts
+  // with. Size and Damping are checked through the core's own scaling.
+  it.each([
+    ['hall', { decay: 2.5, cut: 8000, dryLevel: 100, predelay: 0, spin: 0.5, earlySend: 50 }],
+    ['room', { decay: 1.2, cut: 8000, dryLevel: 100, predelay: 0, spin: 0.4, earlySend: 50 }],
+    ['plate', { decay: 2, cut: 10000, dryLevel: 100, predelay: 10 }],
+    ['early-reflections', { cut: 12000, dryLevel: 100 }],
+    ['spring', { decay: 2, cut: 4000, dryLevel: 100, predelay: 0, spin: 0 }],
+  ])('reverb %s knobs default to what the DSP plays', (reverbAlgorithm, expected) => {
+    const defaults = Object.fromEntries(
+      getParamSchema('reverb', { reverbAlgorithm }).map((f) => [f.key, f.defaultValue]),
+    )
+    const { decay, cut, ...direct } = expected as Record<string, number>
+    if (decay !== undefined)
+      expect(0.1 + (Number(defaults.roomSize) / 0.97) * 9.9).toBeCloseTo(decay, 6)
+    expect(16000 - Number(defaults.damping) * 15000).toBeCloseTo(cut!, 6)
+    expect(defaults).toMatchObject({ ...direct, width: 100, wetLevel: 100, duck: 0 })
+  })
+
   it.each(SYMBOL_KINDS)('%s: every core param has a UI field with the core range', (kind) => {
     const web = webFieldsFor(kind)
     for (const [symbol, core] of coreParamsFor(kind)) {
@@ -176,7 +198,8 @@ describe('paramSchema vs packages/core/param_schema.json', () => {
     const core = coreParamsFor(kind)
     // `mix`/`level` and the I/O trims are engine-level staging rather than DSP params
     // on some kinds, so they are allowed to have no entry in the core table.
-    const staging = new Set(['mix', 'level', 'input_level', 'output_level'])
+    // `tempoSync` is UI-only: effects/tempoSync.ts turns it into the block's time/rate.
+    const staging = new Set(['mix', 'level', 'input_level', 'output_level', 'tempoSync'])
     const unknown = [...webFieldsFor(kind).keys()].filter(
       (key) => !core.has(key) && !staging.has(key),
     )

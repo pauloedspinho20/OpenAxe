@@ -3,7 +3,7 @@
  * the tone + its model files via the authenticated Tone3000 client, download
  * (or skip, if already cached) the chosen variant into the local library with
  * attribution, then build + place the pack's presets into the preset bank and
- * wire scene 0. Runs strictly on a user-initiated "Download factory pack"
+ * wire the pack's scenes. Runs strictly on a user-initiated "Download factory pack"
  * click in the first-run dialog - never silently.
  */
 import { apiGetTone, apiListModels } from '../tone3000/client'
@@ -99,7 +99,7 @@ async function importResolved(resolved: ResolvedModel): Promise<void> {
   })
 }
 
-/** Build + place the pack's presets into the bank and wire scene 0. Returns how many landed. */
+/** Build + place the pack's presets into the bank and wire the pack's scenes. Returns how many landed. */
 async function seedFactoryPack(
   pack: FactoryPack,
   resolved: ReadonlyMap<number, ResolvedPackModel>,
@@ -121,11 +121,14 @@ async function seedFactoryPack(
   if (wrotePresetBank) await savePresetBank(presetBank)
 
   const sceneBank = (await loadSceneBank()) ?? createEmptyBank()
-  const sceneZero = sceneBank.scenes[0]!
-  pack.scene0Slots.forEach((bankSlot, i) => {
-    if (i < SLOTS_PER_SCENE && sceneZero.slots[i] == null) sceneZero.slots[i] = bankSlot
+  pack.scenes.forEach((def, sceneIndex) => {
+    const scene = sceneBank.scenes[sceneIndex]
+    if (!scene) return
+    def.slots.forEach((bankSlot, i) => {
+      if (i < SLOTS_PER_SCENE && scene.slots[i] == null) scene.slots[i] = bankSlot
+    })
+    if (scene.name === '') scene.name = def.name || DEFAULT_SCENE_NAME
   })
-  if (sceneZero.name === '') sceneZero.name = DEFAULT_SCENE_NAME
   await saveSceneBank(sceneBank)
 
   return placed

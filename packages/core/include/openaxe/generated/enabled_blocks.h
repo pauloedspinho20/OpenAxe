@@ -19,8 +19,8 @@
 #define OPENAXE_BLOCK_REVERB_COMPILED 1
 #define OPENAXE_BLOCK_RING_MOD_COMPILED 0
 #define OPENAXE_BLOCK_GRANULAR_DELAY_COMPILED 0
-#define OPENAXE_BLOCK_FILTER_COMPILED 0
-#define OPENAXE_BLOCK_PITCH_SHIFTER_COMPILED 0
+#define OPENAXE_BLOCK_FILTER_COMPILED 1
+#define OPENAXE_BLOCK_PITCH_SHIFTER_COMPILED 1
 #define OPENAXE_BLOCK_ROTARY_COMPILED 1
 #define OPENAXE_BLOCK_AMP_COMPILED 1
 #define OPENAXE_BLOCK_AMP_CAB_COMPILED 1
@@ -29,10 +29,9 @@
 #define OPENAXE_BLOCK_SPACE_COMPILED 1
 #define OPENAXE_BLOCK_CAB_COMPILED 1
 #define OPENAXE_BLOCK_MIXER_COMPILED 1
-#define OPENAXE_BLOCK_SEND_1_COMPILED 1
-#define OPENAXE_BLOCK_RETURN_1_COMPILED 1
-#define OPENAXE_BLOCK_SEND_2_COMPILED 1
-#define OPENAXE_BLOCK_RETURN_2_COMPILED 1
+#define OPENAXE_BLOCK_SEND_COMPILED 1
+#define OPENAXE_BLOCK_RETURN_COMPILED 1
+#define OPENAXE_BLOCK_SYNTH_COMPILED 1
 
 namespace openaxe::blocks {
 
@@ -52,8 +51,8 @@ inline constexpr bool IsCompiled(graph::BlockKind kind) {
     case graph::BlockKind::kReverb: return true;
     case graph::BlockKind::kRingMod: return false;
     case graph::BlockKind::kGranularDelay: return false;
-    case graph::BlockKind::kFilter: return false;
-    case graph::BlockKind::kPitchShifter: return false;
+    case graph::BlockKind::kFilter: return true;
+    case graph::BlockKind::kPitchShifter: return true;
     case graph::BlockKind::kRotary: return true;
     case graph::BlockKind::kAmp: return true;
     case graph::BlockKind::kAmpCab: return true;
@@ -62,10 +61,9 @@ inline constexpr bool IsCompiled(graph::BlockKind kind) {
     case graph::BlockKind::kSpace: return true;
     case graph::BlockKind::kCab: return true;
     case graph::BlockKind::kMixer: return true;
-    case graph::BlockKind::kSend1: return true;
-    case graph::BlockKind::kReturn1: return true;
-    case graph::BlockKind::kSend2: return true;
-    case graph::BlockKind::kReturn2: return true;
+    case graph::BlockKind::kSend: return true;
+    case graph::BlockKind::kReturn: return true;
+    case graph::BlockKind::kSynth: return true;
   }
   return false;
 }
@@ -86,20 +84,19 @@ inline constexpr bool IsInPalette(graph::BlockKind kind) {
     case graph::BlockKind::kReverb: return true;
     case graph::BlockKind::kRingMod: return false;
     case graph::BlockKind::kGranularDelay: return false;
-    case graph::BlockKind::kFilter: return false;
-    case graph::BlockKind::kPitchShifter: return false;
+    case graph::BlockKind::kFilter: return true;
+    case graph::BlockKind::kPitchShifter: return true;
     case graph::BlockKind::kRotary: return true;
     case graph::BlockKind::kAmp: return true;
     case graph::BlockKind::kAmpCab: return true;
     case graph::BlockKind::kPedal: return true;
-    case graph::BlockKind::kOutboard: return false;
+    case graph::BlockKind::kOutboard: return true;
     case graph::BlockKind::kSpace: return true;
     case graph::BlockKind::kCab: return true;
     case graph::BlockKind::kMixer: return true;
-    case graph::BlockKind::kSend1: return true;
-    case graph::BlockKind::kReturn1: return true;
-    case graph::BlockKind::kSend2: return true;
-    case graph::BlockKind::kReturn2: return true;
+    case graph::BlockKind::kSend: return true;
+    case graph::BlockKind::kReturn: return true;
+    case graph::BlockKind::kSynth: return true;
   }
   return false;
 }

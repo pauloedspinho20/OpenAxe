@@ -78,17 +78,23 @@ typedef enum OpenAxeBlockKind {
   OPENAXE_BLOCK_PITCH_SHIFTER,
   OPENAXE_BLOCK_GRANULAR_DELAY,
   OPENAXE_BLOCK_ROTARY,
-  // Send/Return pairs (issue #274) - appended (never re-ordered) so the web
-  // worklet's ordinal KIND_TO_CORE map and any persisted kind ordinals keep
-  // their meaning. Send N routes implicitly into Return N.
-  OPENAXE_BLOCK_SEND_1,
-  OPENAXE_BLOCK_RETURN_1,
-  OPENAXE_BLOCK_SEND_2,
-  OPENAXE_BLOCK_RETURN_2,
+  // Send/Return relays (issue #274; generalized in #566) - appended (never
+  // re-ordered) so the web worklet's ordinal KIND_TO_CORE map keeps its
+  // meaning. They keep the ordinals of the old SEND_1/RETURN_1 kinds; the old
+  // SEND_2/RETURN_2 ordinals are retired (a saved rig names kinds by string,
+  // and the state loader migrates "send-2"/"return-2"). Which Return a Send
+  // feeds is a per-block relay link - see openaxe_set_relay_link.
+  OPENAXE_BLOCK_SEND,
+  OPENAXE_BLOCK_RETURN,
+  // Mono Synth (epic #588): a Minimoog-style monosynth played by MIDI or by
+  // the pitch of the block's input. Takes the retired SEND_2 ordinal (23):
+  // documents name kinds by string, so no saved rig can mean send-2 by it. Not the SoundFont tab-playback synth
+  // (openaxe_synth_*, OpenAxeMidiSynth) - that one is not a grid block.
+  OPENAXE_BLOCK_SYNTH,
 } OpenAxeBlockKind;
 
 // Only meaningful for OPENAXE_BLOCK_REVERB blocks - selects which of the
-// 4 wrapped Dragonfly Reverb algorithms (plus the hand-rolled spring tank)
+// 4 permissive reverb algorithms (plus the spring tank, issue #372)
 // backs the block. New reverb blocks default to Hall.
 typedef enum OpenAxeReverbAlgorithm {
   OPENAXE_REVERB_HALL,
@@ -171,6 +177,58 @@ void openaxe_reset(OpenAxeGraph* graph, double sample_rate, int32_t max_block_si
 void openaxe_process(OpenAxeGraph* graph, const float* const* input, int32_t input_channels,
                          float* const* output, int32_t output_channels, int32_t num_frames);
 
+// openaxe_process plus the audio interface's raw channels, for hardware
+// Send/Return relays (issue #566; see openaxe_set_relay_hardware). hw_in is
+// hw_in_channels deinterleaved device inputs (read by hardware Returns);
+// hw_out is hw_out_channels buffers the call OVERWRITES - zeroed, then every
+// hardware Send summed in - for the caller to mix into the device output.
+// Either side may be null/0. Up to 16 channels per side are used. During a
+// staged switch only the incoming rig sees the hardware.
+void openaxe_process_io(OpenAxeGraph* graph, const float* const* input, int32_t input_channels,
+                        float* const* output, int32_t output_channels,
+                        const float* const* hw_in, int32_t hw_in_channels,
+                        float* const* hw_out, int32_t hw_out_channels, int32_t num_frames);
+
+// ── Gapless staged switching (issue #367) ───────────────────────────────
+// A/B rig switching without silence gaps, clicks, or audio-thread stalls:
+//
+//   1. openaxe_staged_graph_create(parent) returns a second graph handle.
+//      Build the next rig into it with the ordinary entry points above
+//      (add blocks, set params, load models/IRs, connect, reset, even
+//      openaxe_load_state) - they resolve to the staged engine, which is
+//      never processed before the commit, so staging needs no audio
+//      suspension and needs no Tier-2 exclusion against openaxe_process on
+//      the parent (it must still be serialized against other control-thread
+//      calls, like every Tier-2 call). NULL when parent is null.
+//   2. openaxe_staged_graph_commit(parent, staged, fade_ms, drain_ms) makes
+//      the staged rig live: the next openaxe_process buffer picks it up and
+//      crossfades old->new (equal-power, fade_ms, clamped 0..500) while the
+//      old rig's input fades to silence, then keeps the old rig rendering
+//      silent-input tails under the new rig for drain_ms (clamped 0..5000)
+//      before retiring it - reverb/delay tails ring out instead of cutting.
+//      Session-level state (master bus, tuner mute, automation slots, MIDI
+//      mappings) carries over; block params/bypass/trims do not (the staged
+//      preset defines its own rig). The commit itself is lock-free with
+//      respect to openaxe_process (a single atomic publish).
+//      Returns 1 on success, 0 when rejected (null/foreign handle, staged
+//      never reset, or sample-rate/block-size mismatch between staged and
+//      parent - reset the staged handle with the parent's values), -1 when
+//      busy (a previous switch is still fading/draining - retry).
+//      On success the staged handle is CONSUMED (deleted) - do not touch it
+//      again. On 0/-1 the caller still owns it: destroy it to abandon the
+//      stage, or fix up / retry and commit again.
+//   3. openaxe_switch_active(parent) reports 1 while a fade or tail drain is
+//      in flight, else 0.
+//
+// Destroying a staged handle without committing (openaxe_graph_destroy)
+// abandons the stage and leaves the parent untouched. openaxe_reset on the
+// parent abandons any in-flight switch. openaxe_process on a staged handle
+// runs its engine standalone (harmless, pointless) - process the parent.
+OpenAxeGraph* openaxe_staged_graph_create(OpenAxeGraph* parent);
+int32_t openaxe_staged_graph_commit(OpenAxeGraph* parent, OpenAxeGraph* staged, int32_t fade_ms,
+                                    int32_t drain_ms);
+int32_t openaxe_switch_active(OpenAxeGraph* graph);
+
 // ── Params (generic across every block kind; Tier 1, lock-free) ────────
 // param_count/param_info read the block's atomic count and live DSP table:
 // they are safe from any thread for the count itself (issue #211), and the
@@ -237,6 +295,69 @@ int32_t openaxe_block_model_slim_breakpoints(OpenAxeGraph* graph, int32_t block_
 void openaxe_set_reverb_algorithm(OpenAxeGraph* graph, int32_t block_id,
                                       OpenAxeReverbAlgorithm algorithm);
 
+// ── Send/Return relay links (issue #566) ────────────────────────────────
+
+// Every Send owns a bus number (>= 1, unique among Sends; AddBlock assigns
+// the next free one). A Return reads the bus it names, 0 meaning unlinked
+// (silent). Several Returns may read one Send. Setting a Send's bus to a
+// number another Send owns swaps the two Sends' buses; a Send's bus cannot be
+// 0.
+// Removing a Send unlinks every Return that read it. Returns 1 on success, 0
+// for an unknown block, a block that is neither relay, or a refused value.
+// Tier 2 - it rebuilds the routing tables, so it must not run concurrently
+// with openaxe_process; suspend audio around it like any topology change.
+int32_t openaxe_set_relay_link(OpenAxeGraph* graph, int32_t block_id, int32_t link);
+// The block's relay link (a Send's bus, a Return's source bus), 0 for an
+// unlinked Return, an unknown block or any other kind.
+int32_t openaxe_get_relay_link(OpenAxeGraph* graph, int32_t block_id);
+
+// Hardware I/O of a relay (issue #566), as a code: 0 = none,
+// 1..16 = one mono interface channel (1-based), OPENAXE_RELAY_HW_PAIR_BASE + N
+// = the stereo pair N, N+1 (1-based, N <= 15). A Send writes its output to
+// that output channel (a mono channel gets L+R averaged); a Return reads
+// that input channel instead of a bus - setting a Return's hardware clears
+// its link and vice versa. The audio itself flows through
+// openaxe_process_io. Returns 1 on success, 0 for an unknown block, a
+// non-relay kind or an invalid code. Tier 2.
+#define OPENAXE_RELAY_HW_PAIR_BASE 100
+int32_t openaxe_set_relay_hardware(OpenAxeGraph* graph, int32_t block_id, int32_t code);
+int32_t openaxe_get_relay_hardware(OpenAxeGraph* graph, int32_t block_id);
+
+// Mute a relay's output (issue #566). A hardware Return starts muted in the
+// UI until the user confirms the outboard loop; its input meter keeps
+// showing what arrives. Returns 1 on success, 0 for an unknown block or a
+// non-relay kind. Lock-free.
+int32_t openaxe_set_relay_muted(OpenAxeGraph* graph, int32_t block_id, int32_t muted);
+int32_t openaxe_get_relay_muted(OpenAxeGraph* graph, int32_t block_id);
+
+// Delay compensation (issue #566): a Return on an interface input reports
+// `ms` (normally its measured round trip; 0 = off, clamped to 500) as its
+// latency, and every other path that meets it downstream - a Mixer's other
+// inputs - is delayed to match, so a dry path stays aligned with the outboard
+// one. Ignored while the Return reads a bus. Returns 1 on success, 0 for an
+// unknown block, a non-Return or a negative value. Tier 2.
+int32_t openaxe_set_relay_compensation(OpenAxeGraph* graph, int32_t block_id, float ms);
+float openaxe_get_relay_compensation(OpenAxeGraph* graph, int32_t block_id);
+// A block's output latency in samples as compensation sees it (0 for none).
+int32_t openaxe_get_block_latency(OpenAxeGraph* graph, int32_t block_id);
+
+// Hardware latency ping (issue #566): plays a short probe tone out of
+// interface output `out_code` and records interface input `in_code` (both
+// relay hardware codes) through openaxe_process_io, then measures the round
+// trip by cross-correlation. Hardware Sends/Returns go silent while it runs
+// (about 1.2 s). Start returns 1 when armed, 0 for an invalid code or before
+// openaxe_reset. Tier 2 (allocates).
+int32_t openaxe_relay_ping_start(OpenAxeGraph* graph, int32_t out_code, int32_t in_code);
+// The ping's state: 0 idle, 1 running, 2 measured, 3 failed (no clear echo).
+// When measured, writes the round trip to the non-null out-params. Not
+// real-time safe: the first poll after the recording runs the analysis.
+#define OPENAXE_RELAY_PING_IDLE 0
+#define OPENAXE_RELAY_PING_RUNNING 1
+#define OPENAXE_RELAY_PING_MEASURED 2
+#define OPENAXE_RELAY_PING_FAILED 3
+int32_t openaxe_relay_ping_poll(OpenAxeGraph* graph, int32_t* out_latency_samples,
+                                double* out_latency_ms, float* out_correlation);
+
 // ── Delay model choice ──────────────────────────────────────────────────
 
 // No-op if block_id is unknown or not a OPENAXE_BLOCK_DELAY block. Tier 2
@@ -289,6 +410,8 @@ typedef enum {
   OPENAXE_REVERB_WANDER = 5,      // ms
   OPENAXE_REVERB_EARLY_SEND = 6,  // percent
   OPENAXE_REVERB_DRY_LEVEL = 7,   // percent
+  OPENAXE_REVERB_WET_LEVEL = 8,   // percent, 0..150 (the reverb, not the dry)
+  OPENAXE_REVERB_DUCK = 9,        // percent: turn the reverb down while playing
 } OpenAxeReverbControl;
 
 void openaxe_set_reverb_control(OpenAxeGraph* graph, int32_t block_id,
@@ -297,12 +420,87 @@ void openaxe_set_reverb_control(OpenAxeGraph* graph, int32_t block_id,
 void openaxe_set_delay_model(OpenAxeGraph* graph, int32_t block_id,
                                  OpenAxeDelayModel model);
 
+// ── Mono Synth block config (#592) ──────────────────────────────────────
+// The synth block's structured settings, one field at a time (its 31
+// continuous/switch settings are ordinary params). Values per field:
+//   OSCn_RANGE   0 lo, 1 32', 2 16', 3 8', 4 4', 5 2'
+//   OSCn_WAVE    0 triangle, 1 shark, 2 saw, 3 square, 4 wide pulse,
+//                5 narrow pulse, 6 reverse saw (OSC3 only; it has no shark)
+//   OSC3_KEY_TRACK, NOISE_COLOR (0 white, 1 pink), TRIGGER (0 single, 1 multi): 0/1
+//   SOURCE       0 MIDI, 1 input pitch, 2 both
+//   MIDI_CHANNEL 0 omni, 1..16
+//   KEY_PRIORITY 0 last, 1 low, 2 high
+//   TRACK_PROFILE 0 guitar, 1 baritone/7-string, 2 bass
+//   PITCH_MODE   0 quantize, 1 bend, 2 free
+//   AMP_SOURCE   0 contour, 1 input dynamics
+//   OCTAVE       -2..+2
+//   INPUT_MODE   0 rig, 1 hex pickup (#597 - not accepted yet, reads back 0)
+//   HEX_CHANNEL1..6  interface input channel per string, low string first
+// Out-of-range values are clamped. Real-time safe (Tier 1): the change
+// takes effect at the start of the block's next processed buffer. No-op / 0
+// for unknown ids, other kinds and unknown fields. Ordinals are ABI.
+typedef enum OpenAxeSynthConfigField {
+  OPENAXE_SYNTH_OSC1_RANGE = 0,
+  OPENAXE_SYNTH_OSC2_RANGE = 1,
+  OPENAXE_SYNTH_OSC3_RANGE = 2,
+  OPENAXE_SYNTH_OSC1_WAVE = 3,
+  OPENAXE_SYNTH_OSC2_WAVE = 4,
+  OPENAXE_SYNTH_OSC3_WAVE = 5,
+  OPENAXE_SYNTH_OSC3_KEY_TRACK = 6,
+  OPENAXE_SYNTH_NOISE_COLOR = 7,
+  OPENAXE_SYNTH_SOURCE = 8,
+  OPENAXE_SYNTH_MIDI_CHANNEL = 9,
+  OPENAXE_SYNTH_KEY_PRIORITY = 10,
+  OPENAXE_SYNTH_TRIGGER = 11,
+  OPENAXE_SYNTH_TRACK_PROFILE = 12,
+  OPENAXE_SYNTH_PITCH_MODE = 13,
+  OPENAXE_SYNTH_AMP_SOURCE = 14,
+  OPENAXE_SYNTH_OCTAVE = 15,
+  OPENAXE_SYNTH_INPUT_MODE = 16,
+  OPENAXE_SYNTH_HEX_CHANNEL1 = 17,  // ..HEX_CHANNEL1 + 5
+  OPENAXE_SYNTH_CONFIG_FIELD_COUNT = 23,
+} OpenAxeSynthConfigField;
+
+void openaxe_set_synth_block_config(OpenAxeGraph* graph, int32_t block_id, int32_t field,
+                                    int32_t value);
+int32_t openaxe_get_synth_block_config(OpenAxeGraph* graph, int32_t block_id, int32_t field);
+
+// What the synth block's pitch tracker hears, as of the last processed
+// buffer (for a tuner-style readout): the input's frequency in Hz (0 when
+// nothing confident), confidence 0..1 and 1 while a tracked note sounds.
+// Every out-param is optional. Returns 1 for a synth block, else 0 (outs
+// untouched). Real-time safe.
+int32_t openaxe_get_synth_block_tracking(OpenAxeGraph* graph, int32_t block_id, float* out_hz,
+                                         float* out_confidence, int32_t* out_gate);
+
+// MIDI into synth blocks (#593) - the note path, separate from (and called
+// alongside) openaxe_midi_handle_message's mapping/learn path. `data` holds
+// raw bytes: one message, several, or a fragment (running status, SysEx
+// skipped, realtime bytes anywhere). Every message is stamped
+// `sample_offset` frames from the start of the next openaxe_process call;
+// an offset beyond that call's length plays in a later call (up to 2 s
+// ahead), so a host that splits its block, or a front end that schedules
+// against a timestamp, stays sample-accurate. Each synth block takes the
+// messages on its own MIDI channel (omni by default): notes, pitch bend,
+// CC1/2/11/64/120/121/123 and channel pressure; 0xFC (stop) and 0xFF
+// (reset) release every note. Real-time safe and lock-free (Tier 1) from
+// ONE producer thread at a time - the audio thread itself is fine. When the
+// queue is full the oldest message is dropped, never blocking.
+void openaxe_synth_block_midi(OpenAxeGraph* graph, const uint8_t* data, int32_t size,
+                              int32_t sample_offset);
+// Releases every synth block's held notes at the next openaxe_process
+// (transport stop, panic). Same rules as openaxe_synth_block_midi.
+void openaxe_synth_block_all_notes_off(OpenAxeGraph* graph);
+// Messages dropped to overflow so far (saturates at INT32_MAX). Diagnostics.
+int32_t openaxe_synth_block_midi_dropped(OpenAxeGraph* graph);
+
 // ── Bypass / master bus ─────────────────────────────────────────────────
 // Real-time safe (lock-free atomics) - no graph mutation, safe to call from
 // any thread including concurrently with openaxe_process.
 
 // No-op if block_id is unknown. While bypassed, the block's DSP is skipped
-// and its port-0 input passes through to its output unchanged.
+// and its port-0 input passes through to its output unchanged. A reverb or
+// delay is first left to ring out under that signal.
 void openaxe_set_bypass(OpenAxeGraph* graph, int32_t block_id, int32_t bypassed);
 int32_t openaxe_is_bypassed(OpenAxeGraph* graph, int32_t block_id);
 
@@ -337,6 +535,20 @@ float openaxe_get_meter(OpenAxeGraph* graph, int32_t block_id);
 // DSP actually received - 0 for an unknown block. Pairs with
 // openaxe_get_meter for per-block IN/OUT gain-staging meters.
 float openaxe_get_input_meter(OpenAxeGraph* graph, int32_t block_id);
+// Analysis tap for a block's real-time analyser (details dialog). Off by
+// default, so an unwatched block pays nothing; enable it while a view is open.
+// openaxe_get_block_samples copies the most recent `count` mono samples
+// ((L+R)/2, oldest first; count is capped at the tap size, 4096) of the block's
+// input (tap 0, post input trim) or output (tap 1, post output trim) into `out`
+// and returns how many it wrote - 0 for an unknown block, a tap that is off, or
+// one that has not yet accumulated `count` frames. Safe from any thread.
+void openaxe_set_block_tap(OpenAxeGraph* graph, int32_t block_id, int32_t enabled);
+// The same for the master bus, taken before the master mute (so an output analyser keeps
+// working while muted) but after the master level. Off by default.
+void openaxe_set_master_tap(OpenAxeGraph* graph, int32_t enabled);
+int32_t openaxe_get_master_samples(OpenAxeGraph* graph, float* out, int32_t count);
+int32_t openaxe_get_block_samples(OpenAxeGraph* graph, int32_t block_id, int32_t tap, float* out,
+                                  int32_t count);
 // Fraction of real-time budget the last openaxe_process call used.
 float openaxe_get_cpu_load(OpenAxeGraph* graph);
 // Compressor (and gate) gain reduction in dB (≤0, 0 = no reduction), 0 for unknown/non-dynamics blocks. Tier 1.
@@ -360,7 +572,7 @@ float openaxe_get_gate_gain(OpenAxeGraph* graph, int32_t block_id);
 // (block_id, index) counterparts.
 
 #define OPENAXE_AUTOMATION_SLOT_COUNT 16
-#define OPENAXE_AUTOMATION_PARAMS_PER_SLOT 20
+#define OPENAXE_AUTOMATION_PARAMS_PER_SLOT 32
 
 // Binds `slot` to `block_id` and returns 1. Slot values already written
 // through that slot re-apply onto the new target through its own ranges;
@@ -606,6 +818,183 @@ typedef enum OpenAxeLoadStateResult {
 // openaxe_state_missing_asset_count / _missing_asset. Not real-time safe -
 // suspend audio around it.
 OpenAxeLoadStateResult openaxe_load_state(OpenAxeGraph* graph, const char* json);
+
+
+// ── Backing-track player (issue #205) ──────────────────────────────────
+// A stereo audio track (backing track, song stem) played next to the rig with
+// pitch-preserving speed (0.25..2x), transposition (+-12 semitones), an A-B
+// loop and its own volume. It is a separate handle, not a grid block: it has
+// no routing path into the rig and survives staged rig switches untouched.
+// Front ends call openaxe_player_render right after openaxe_process on the
+// same output buffers, which ADDS the track into them - so it reaches the same
+// device as the rig on every shell. Positions/lengths are in frames at the
+// track's own sample rate (openaxe_player_source_rate).
+//
+// Tier 2 (not concurrently with openaxe_player_render): create/destroy,
+// reset, load_begin, unload. load_write/load_end are safe concurrently with
+// render (the buffer is unpublished until load_end). Everything else is
+// Tier 1. Decoding is the front end's job (decodeAudioData on web/webview).
+typedef struct OpenAxePlayer OpenAxePlayer;
+
+// Never returns NULL.
+OpenAxePlayer* openaxe_player_create(void);
+// NULL is a no-op.
+void openaxe_player_destroy(OpenAxePlayer* player);
+// Must be called before render and whenever the engine rate/block size
+// change. Keeps the loaded track and position.
+void openaxe_player_reset(OpenAxePlayer* player, double sample_rate, int32_t max_block_size);
+// Stops playback and allocates num_frames x num_channels (1|2) at
+// source_rate. 1 on success, 0 for bad arguments (over 20 minutes at 48 kHz,
+// channels not 1/2, rate outside 8k..384k).
+int32_t openaxe_player_load_begin(OpenAxePlayer* player, int32_t num_frames, int32_t num_channels,
+                                  double source_rate);
+// Copies num_frames interleaved float frames at frame_offset. Returns frames
+// written (0 when no load is in progress).
+int32_t openaxe_player_load_write(OpenAxePlayer* player, int32_t frame_offset,
+                                  const float* interleaved, int32_t num_frames);
+// Publishes the track at position 0 with the loop cleared. 1 on success.
+int32_t openaxe_player_load_end(OpenAxePlayer* player);
+void openaxe_player_unload(OpenAxePlayer* player);
+int32_t openaxe_player_has_track(OpenAxePlayer* player);
+int32_t openaxe_player_length(OpenAxePlayer* player);
+double openaxe_player_source_rate(OpenAxePlayer* player);
+
+void openaxe_player_play(OpenAxePlayer* player);
+void openaxe_player_pause(OpenAxePlayer* player);
+int32_t openaxe_player_is_playing(OpenAxePlayer* player);
+void openaxe_player_seek(OpenAxePlayer* player, int32_t frame);
+// Audible (latency-compensated) position.
+int32_t openaxe_player_position(OpenAxePlayer* player);
+void openaxe_player_set_speed(OpenAxePlayer* player, float speed);
+void openaxe_player_set_semitones(OpenAxePlayer* player, float semitones);
+void openaxe_player_set_volume(OpenAxePlayer* player, float volume);
+// enabled == 0 or end <= start plays straight through and stops at the end.
+void openaxe_player_set_loop(OpenAxePlayer* player, int32_t start_frame, int32_t end_frame,
+                             int32_t enabled);
+// Peak |sample| of the last rendered block (post-volume).
+float openaxe_player_get_meter(OpenAxePlayer* player);
+// Count-in before the next play: `clicks` metronome clicks `interval_seconds`
+// apart in output time (fold tempo and speed in), accenting every
+// `accent_every`-th. clicks <= 0 disables it.
+void openaxe_player_set_count_in(OpenAxePlayer* player, int32_t clicks, float interval_seconds,
+                                 int32_t accent_every);
+// 1 while a count-in is sounding (the track has not started yet).
+int32_t openaxe_player_is_counting(OpenAxePlayer* player);
+
+// Real-time safe. ADDS the track into output (output_channels 1|2 buffers of
+// num_frames, num_frames <= the reset's max_block_size).
+void openaxe_player_render(OpenAxePlayer* player, float* const* output, int32_t output_channels,
+                           int32_t num_frames);
+
+// ── Native C++ SoundFont2 MIDI synthesizer (tab playback) ──────────────────
+// Real-time C++20 SoundFont2 synth with dedicated per-track channels,
+// zero-rerender live mute/solo/volume/pan/program/metronome, and built-in
+// room reverb + stereo chorus. Front ends call openaxe_synth_render right
+// after openaxe_player_render on the same output buffers.
+//
+// Tier 2 (not concurrently with openaxe_synth_render): create/destroy, reset,
+// sf2_load_begin/sf2_load_end/sf2_unload, load_song, unload_song.
+// sf2_load_write writes into an unpublished staging buffer between begin/end.
+// Everything else is Tier 1 (lock-free atomics).
+typedef struct OpenAxeMidiSynth OpenAxeMidiSynth;
+
+OpenAxeMidiSynth* openaxe_synth_create(void);
+void openaxe_synth_destroy(OpenAxeMidiSynth* synth);
+void openaxe_synth_reset(OpenAxeMidiSynth* synth, double sample_rate, int32_t max_block_size);
+
+int32_t openaxe_synth_sf2_load_begin(OpenAxeMidiSynth* synth, int32_t total_bytes);
+int32_t openaxe_synth_sf2_load_write(OpenAxeMidiSynth* synth, int32_t offset,
+                                     const uint8_t* data, int32_t count);
+int32_t openaxe_synth_sf2_load_end(OpenAxeMidiSynth* synth);
+void openaxe_synth_sf2_unload(OpenAxeMidiSynth* synth);
+int32_t openaxe_synth_has_sf2(OpenAxeMidiSynth* synth);
+
+int32_t openaxe_synth_load_song(OpenAxeMidiSynth* synth, double duration_sec, int32_t track_count,
+                                const int32_t* track_is_percussion, const double* event_times,
+                                const int32_t* event_data, int32_t event_count,
+                                const double* click_times, const int32_t* click_accents,
+                                int32_t click_count);
+void openaxe_synth_unload_song(OpenAxeMidiSynth* synth);
+int32_t openaxe_synth_has_song(OpenAxeMidiSynth* synth);
+double openaxe_synth_duration(OpenAxeMidiSynth* synth);
+
+void openaxe_synth_play(OpenAxeMidiSynth* synth);
+void openaxe_synth_pause(OpenAxeMidiSynth* synth);
+int32_t openaxe_synth_is_playing(OpenAxeMidiSynth* synth);
+void openaxe_synth_seek(OpenAxeMidiSynth* synth, double seconds);
+double openaxe_synth_position(OpenAxeMidiSynth* synth);
+void openaxe_synth_set_speed(OpenAxeMidiSynth* synth, float speed);
+void openaxe_synth_set_semitones(OpenAxeMidiSynth* synth, int32_t semitones);
+void openaxe_synth_set_volume(OpenAxeMidiSynth* synth, float volume);
+void openaxe_synth_set_loop(OpenAxeMidiSynth* synth, double start_sec, double end_sec,
+                            int32_t enabled);
+void openaxe_synth_set_count_in(OpenAxeMidiSynth* synth, int32_t clicks, float interval_seconds,
+                                int32_t accent_every);
+int32_t openaxe_synth_is_counting(OpenAxeMidiSynth* synth);
+void openaxe_synth_set_metronome(OpenAxeMidiSynth* synth, int32_t enabled, float volume);
+
+void openaxe_synth_set_track_mute(OpenAxeMidiSynth* synth, int32_t track, int32_t muted);
+void openaxe_synth_set_track_solo(OpenAxeMidiSynth* synth, int32_t track, int32_t solo);
+void openaxe_synth_set_track_volume(OpenAxeMidiSynth* synth, int32_t track, float volume);
+void openaxe_synth_set_track_pan(OpenAxeMidiSynth* synth, int32_t track, float pan);
+void openaxe_synth_set_track_program(OpenAxeMidiSynth* synth, int32_t track, int32_t program);
+
+void openaxe_synth_set_reverb_mix(OpenAxeMidiSynth* synth, float mix);
+void openaxe_synth_set_chorus_mix(OpenAxeMidiSynth* synth, float mix);
+float openaxe_synth_get_meter(OpenAxeMidiSynth* synth);
+
+void openaxe_synth_render(OpenAxeMidiSynth* synth, float* const* output, int32_t output_channels,
+                          int32_t num_frames);
+
+// ── Capture / re-amping diagnostics & alignment (issue #503) ───────────
+// Pure control-thread helpers shared across Web (WASM), Desktop, and Plugin.
+typedef struct OpenAxeCaptureAnalysis {
+  int32_t delay_samples;
+  int32_t end_delay_samples;
+  int32_t clock_drift_samples;
+  int32_t input_clipped_samples;
+  int32_t output_clipped_samples;
+  int32_t aligned_length;
+  int32_t polarity_inverted;
+  int32_t valid;
+  float delay_ms;
+  float peak_correlation;
+  float input_peak_db;
+  float output_peak_db;
+  float noise_floor_db;
+  float snr_db;
+  float loudness_db;
+  // Appended (keeps earlier offsets): see CaptureAnalysis in capture_align.h.
+  int32_t drift_anchor_samples;
+  int32_t drift_span_samples;
+  int32_t reference_detected;
+} OpenAxeCaptureAnalysis;
+
+// Analyzes a mono input/output capture pair. Returns 1 on valid analysis, 0 on
+// invalid arguments or failure. Not real-time safe (allocates FFT buffers).
+int32_t openaxe_capture_analyze(const float* input, int32_t input_len,
+                                const float* output, int32_t output_len,
+                                double sample_rate, int32_t max_lag_samples,
+                                OpenAxeCaptureAnalysis* out_analysis);
+
+// Generates a deterministic reference sweep/excitation signal. If out_samples
+// is NULL, returns the required sample count without writing. Otherwise writes
+// up to max_samples and returns the number of samples written.
+int32_t openaxe_capture_generate_reference(double sample_rate,
+                                           float duration_seconds,
+                                           float* out_samples,
+                                           int32_t max_samples);
+
+// Generates the short hardware-check probe tone (see GenerateProbeTone). Same
+// NULL-size-query / write semantics as openaxe_capture_generate_reference.
+int32_t openaxe_capture_generate_probe(double sample_rate,
+                                       float duration_seconds,
+                                       float* out_samples,
+                                       int32_t max_samples);
+
+// Computes Error-to-Signal Ratio between target and prediction buffers.
+float openaxe_capture_compute_esr(const float* target, const float* prediction,
+                                    int32_t num_samples);
 
 #ifdef __cplusplus
 }

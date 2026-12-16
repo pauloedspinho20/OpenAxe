@@ -18,6 +18,20 @@ add_executable(wav_test wav_test.cpp)
 target_link_libraries(wav_test PRIVATE openaxe_core)
 add_test(NAME wav_test COMMAND wav_test)
 
+add_executable(capture_align_test capture_align_test.cpp)
+target_link_libraries(capture_align_test PRIVATE openaxe_core)
+add_test(NAME capture_align_test COMMAND capture_align_test)
+
+# Backing-track player (issue #205): transport, speed/pitch, loop, rate.
+add_executable(backing_player_test backing_player_test.cpp)
+target_link_libraries(backing_player_test PRIVATE openaxe_core)
+add_test(NAME backing_player_test COMMAND backing_player_test)
+
+# C++ SoundFont2 MIDI synth: SF2 load, real-time mute/solo, speed, loop, FX.
+add_executable(midi_synth_test midi_synth_test.cpp)
+target_link_libraries(midi_synth_test PRIVATE openaxe_core)
+add_test(NAME midi_synth_test COMMAND midi_synth_test)
+
 add_executable(convolver_test convolver_test.cpp)
 target_link_libraries(convolver_test PRIVATE openaxe_core)
 add_test(NAME convolver_test COMMAND convolver_test)
@@ -79,8 +93,9 @@ add_test(NAME json_test COMMAND json_test)
 
 if(OPENAXE_HAS_NAM_CORE)
   # Rig-state round-trip (issue #119) drives the full engine - amp-family
-  # blocks, Dragonfly reverb and DSPark effects all get instantiated - so it
-  # needs every DSP family present, like engine_test below. WHOLE_ARCHIVE for
+  # blocks, the permissive reverb algorithms (issue #372) and DSPark effects
+  # all get instantiated - so it needs every DSP family present, like
+  # engine_test below. WHOLE_ARCHIVE for
   # the same reason nam_amp_test does: NAMCore's architecture parsers
   # self-register via static initializers nothing else references directly.
   add_executable(api_state_test api_state_test.cpp)
@@ -88,7 +103,7 @@ if(OPENAXE_HAS_NAM_CORE)
   add_test(NAME api_state_test COMMAND api_state_test)
 endif()
 
-if(OPENAXE_HAS_NAM_CORE AND OPENAXE_HAS_DRAGONFLY AND OPENAXE_HAS_DSPARK)
+if(OPENAXE_HAS_NAM_CORE AND OPENAXE_HAS_REVERB_ALGOS AND OPENAXE_HAS_DSPARK)
   # Embedded-asset state round-trip (issue #120): a rig with a real NAM model
   # and a real IR serialized with embed_assets=1 must restore bit-identically
   # into a fresh graph whose source files are gone. Same linking story as
@@ -102,10 +117,10 @@ if(OPENAXE_HAS_NAM_CORE AND OPENAXE_HAS_DRAGONFLY AND OPENAXE_HAS_DSPARK)
     NAM_CORE_EXAMPLE_MODELS_DIR="${NAM_CORE_DIR}/example_models")
   add_test(NAME api_state_assets_test COMMAND api_state_assets_test)
 else()
-  message(WARNING "Skipping api_state_assets_test - nam-core/dragonfly/dspark submodules must all be initialized")
+  message(WARNING "Skipping api_state_assets_test - nam-core/dspark submodules must all be initialized (reverb algorithms need no submodule since #372)")
 endif()
 
-if(OPENAXE_HAS_NAM_CORE AND OPENAXE_HAS_DRAGONFLY AND OPENAXE_HAS_DSPARK)
+if(OPENAXE_HAS_NAM_CORE AND OPENAXE_HAS_REVERB_ALGOS AND OPENAXE_HAS_DSPARK)
   # Automation slot map (issue #121): binds slots to real blocks of several
   # kinds (compressor/delay/tremolo wrappers), so like api_state_assets_test
   # it needs every DSP family present. WHOLE_ARCHIVE for NAMCore's
@@ -114,9 +129,13 @@ if(OPENAXE_HAS_NAM_CORE AND OPENAXE_HAS_DRAGONFLY AND OPENAXE_HAS_DSPARK)
   add_executable(api_automation_slots_test api_automation_slots_test.cpp)
   target_include_directories(api_automation_slots_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src)
   target_link_libraries(api_automation_slots_test PRIVATE $<LINK_LIBRARY:WHOLE_ARCHIVE,openaxe_core>)
+  # The slim-size Tier-2 guard case loads a real slimmable capture from the
+  # NAM example models, so it needs the same dir define as api_realtime_test.
+  target_compile_definitions(api_automation_slots_test PRIVATE
+    NAM_CORE_EXAMPLE_MODELS_DIR="${NAM_CORE_DIR}/example_models")
   add_test(NAME api_automation_slots_test COMMAND api_automation_slots_test)
 else()
-  message(WARNING "Skipping api_automation_slots_test - nam-core/dragonfly/dspark submodules must all be initialized")
+  message(WARNING "Skipping api_automation_slots_test - nam-core/dspark submodules must all be initialized (reverb algorithms need no submodule since #372)")
 endif()
 
 add_executable(api_midi_test api_midi_test.cpp)
@@ -140,9 +159,10 @@ else()
   message(WARNING "Skipping nam_amp_test - packages/core/third_party/nam-core not initialized")
 endif()
 
-if(OPENAXE_HAS_NAM_CORE AND OPENAXE_HAS_DRAGONFLY AND OPENAXE_HAS_DSPARK)
+if(OPENAXE_HAS_NAM_CORE AND OPENAXE_HAS_REVERB_ALGOS AND OPENAXE_HAS_DSPARK)
   # engine.cpp (issue #14's real-time ABI) instantiates NamAmp, all 4
-  # Dragonfly wrappers, and the 4 DSPark-based wrappers unconditionally - see
+  # permissive reverb algorithms (issue #372), and the 4 DSPark-based
+  # wrappers unconditionally - see
   # CMakeLists.txt's comment on openaxe_core - so anything that links it
   # needs all three families present, unlike the single-DSP-family tests
   # above.
@@ -198,43 +218,60 @@ if(OPENAXE_HAS_NAM_CORE AND OPENAXE_HAS_DRAGONFLY AND OPENAXE_HAS_DSPARK)
   target_compile_definitions(api_realtime_test PRIVATE
     NAM_CORE_EXAMPLE_MODELS_DIR="${NAM_CORE_DIR}/example_models")
   add_test(NAME api_realtime_test COMMAND api_realtime_test)
+
+  # Gapless staged switching (issue #367): drives the C ABI (commit, fade,
+  # drain, session carryover, validation/busy, concurrency). Needs the full
+  # engine (delay block for the staged rigs); plain link is enough (no NAM
+  # model loads, so no whole-archive parser requirement).
+  add_executable(rig_switch_test rig_switch_test.cpp)
+  target_link_libraries(rig_switch_test PRIVATE openaxe_core)
+  add_test(NAME rig_switch_test COMMAND rig_switch_test)
 else()
-  message(WARNING "Skipping engine_test/api_realtime_test - nam-core and dragonfly-reverb submodules must both be initialized")
+  message(WARNING "Skipping engine_test/api_realtime_test - nam-core submodule must be initialized (reverb algorithms need no submodule since #372)")
 endif()
 
-if(OPENAXE_HAS_DRAGONFLY AND OPENAXE_BLOCK_REVERB)
-  add_executable(dragonfly_hall_reverb_test dragonfly_hall_reverb_test.cpp)
-  target_link_libraries(dragonfly_hall_reverb_test PRIVATE openaxe_core)
-  add_test(NAME dragonfly_hall_reverb_test COMMAND dragonfly_hall_reverb_test)
+if(OPENAXE_HAS_REVERB_ALGOS AND OPENAXE_BLOCK_REVERB)
+  add_executable(hall_reverb_test hall_reverb_test.cpp)
+  target_link_libraries(hall_reverb_test PRIVATE openaxe_core)
+  add_test(NAME hall_reverb_test COMMAND hall_reverb_test)
 
-  add_executable(dragonfly_room_reverb_test dragonfly_room_reverb_test.cpp)
-  target_link_libraries(dragonfly_room_reverb_test PRIVATE openaxe_core)
-  add_test(NAME dragonfly_room_reverb_test COMMAND dragonfly_room_reverb_test)
+  add_executable(room_reverb_test room_reverb_test.cpp)
+  target_link_libraries(room_reverb_test PRIVATE openaxe_core)
+  add_test(NAME room_reverb_test COMMAND room_reverb_test)
 
-  add_executable(dragonfly_plate_reverb_test dragonfly_plate_reverb_test.cpp)
-  target_link_libraries(dragonfly_plate_reverb_test PRIVATE openaxe_core)
-  add_test(NAME dragonfly_plate_reverb_test COMMAND dragonfly_plate_reverb_test)
+  add_executable(plate_reverb_test plate_reverb_test.cpp)
+  target_link_libraries(plate_reverb_test PRIVATE openaxe_core)
+  add_test(NAME plate_reverb_test COMMAND plate_reverb_test)
 
-  add_executable(dragonfly_early_reflections_test dragonfly_early_reflections_test.cpp)
-  target_link_libraries(dragonfly_early_reflections_test PRIVATE openaxe_core)
-  add_test(NAME dragonfly_early_reflections_test COMMAND dragonfly_early_reflections_test)
+  add_executable(early_reflections_test early_reflections_test.cpp)
+  target_link_libraries(early_reflections_test PRIVATE openaxe_core)
+  add_test(NAME early_reflections_test COMMAND early_reflections_test)
 
-  # The actual regression test for the symbol-collision fix: all four
-  # algorithms in ONE executable. See the test source for why this is the
-  # real proof, not the individual per-algorithm tests above.
-  add_executable(dragonfly_all_algorithms_test dragonfly_all_algorithms_test.cpp)
-  target_link_libraries(dragonfly_all_algorithms_test PRIVATE openaxe_core)
-  add_test(NAME dragonfly_all_algorithms_test COMMAND dragonfly_all_algorithms_test)
+  # Joint smoke test: all four algorithms in one executable.
+  add_executable(reverb_all_algorithms_test reverb_all_algorithms_test.cpp)
+  target_link_libraries(reverb_all_algorithms_test PRIVATE openaxe_core)
+  add_test(NAME reverb_all_algorithms_test COMMAND reverb_all_algorithms_test)
 else()
-  message(WARNING "Skipping Dragonfly Reverb tests - dragonfly-reverb's dpf submodule not initialized")
+  message(WARNING "Skipping permissive reverb tests - reverb is compiled out (effects.config.json)")
 endif()
 
-# The hand-rolled spring tank is plain C++ (no Dragonfly/DPF machinery), so it
+# The hand-rolled spring tank is plain C++ (no third-party machinery), so it
 # only needs the reverb kind to be compiled.
 if(OPENAXE_BLOCK_REVERB)
   add_executable(spring_reverb_test spring_reverb_test.cpp)
   target_link_libraries(spring_reverb_test PRIVATE openaxe_core)
   add_test(NAME spring_reverb_test COMMAND spring_reverb_test)
+
+  # What all five algorithms must share: honest RT60, steady and matched
+  # loudness, click-free knobs, the Level param, and schema defaults.
+  if(OPENAXE_HAS_REVERB_ALGOS)
+    add_executable(reverb_quality_test reverb_quality_test.cpp)
+    target_link_libraries(reverb_quality_test PRIVATE openaxe_core)
+    target_include_directories(reverb_quality_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+    target_compile_definitions(reverb_quality_test PRIVATE
+      OPENAXE_PARAM_SCHEMA="${CMAKE_CURRENT_SOURCE_DIR}/../param_schema.json")
+    add_test(NAME reverb_quality_test COMMAND reverb_quality_test)
+  endif()
 endif()
 
 if(OPENAXE_HAS_DSPARK)
@@ -261,8 +298,17 @@ if(OPENAXE_HAS_DSPARK)
     target_link_libraries(tremolo_test PRIVATE openaxe_core)
     add_test(NAME tremolo_test COMMAND tremolo_test)
   endif()
+
+  # The Phaser wrapper backs onto dspark::Phaser voiced as an MXR Phase 90
+  # (issue #317), so like the other DSPark wrappers it builds only when that
+  # submodule is initialized - and only when the kind is compiled in.
+  if(OPENAXE_BLOCK_PHASER)
+    add_executable(phaser_test phaser_test.cpp)
+    target_link_libraries(phaser_test PRIVATE openaxe_core)
+    add_test(NAME phaser_test COMMAND phaser_test)
+  endif()
 else()
-  message(WARNING "Skipping compressor_test/equalizer_test/noise_gate_test/tremolo_test - packages/core/third_party/dspark not initialized")
+  message(WARNING "Skipping compressor_test/equalizer_test/noise_gate_test/tremolo_test/phaser_test - packages/core/third_party/dspark not initialized")
 endif()
 
 # The Chorus wrapper backs onto the vendored DaisySP chorus (issue #359), so
@@ -276,3 +322,42 @@ if(OPENAXE_HAS_DAISYSP)
 else()
   message(WARNING "Skipping chorus_test - packages/core/third_party/daisysp not initialized")
 endif()
+
+# Corpus labelling aid for the audio-to-MIDI tracker (issues #589/#591): a
+# command-line tool, not part of openaxe_core. It uses DSPark's offline onset
+# and pitch detectors directly, so it needs DSPark's headers. The self-test
+# checks it on synthetic plucks with known notes.
+if(OPENAXE_HAS_DSPARK)
+  add_executable(pitch_labeler ${CMAKE_CURRENT_SOURCE_DIR}/../tools/pitch_labeler.cpp)
+  target_include_directories(pitch_labeler PRIVATE "${DSPARK_DIR}")
+  target_link_libraries(pitch_labeler PRIVATE openaxe_core)
+  add_test(NAME pitch_labeler_selftest COMMAND pitch_labeler self-test)
+endif()
+
+# Mono Synth voice (issue #590): plain C++ over DSPark's oscillator, ladder,
+# envelopes and oversampler, compiled into openaxe_core unconditionally until
+# it becomes a grid block (#592).
+add_executable(mono_synth_test mono_synth_test.cpp)
+target_link_libraries(mono_synth_test PRIVATE openaxe_core)
+add_test(NAME mono_synth_test COMMAND mono_synth_test)
+
+# Audio-to-MIDI tracker (issue #591). pitch_tracker_test scores it on a
+# generated plucked-string corpus (always runs); the eval header is shared
+# with the recorded-corpus evaluation.
+add_executable(pitch_tracker_test pitch_tracker_test.cpp)
+target_link_libraries(pitch_tracker_test PRIVATE openaxe_core)
+add_test(NAME pitch_tracker_test COMMAND pitch_tracker_test)
+
+# Mono Synth block wrapper (issue #592): params, config, MIDI and tracked
+# note sources, realtime safety.
+if(OPENAXE_BLOCK_SYNTH)
+  add_executable(synth_block_test synth_block_test.cpp)
+  target_link_libraries(synth_block_test PRIVATE openaxe_core)
+  add_test(NAME synth_block_test COMMAND synth_block_test)
+endif()
+
+# MIDI into synth blocks (issue #593): parser, lock-free queue, engine
+# placement/carry-over, channel filter, all-notes-off, overflow.
+add_executable(synth_midi_test synth_midi_test.cpp)
+target_link_libraries(synth_midi_test PRIVATE openaxe_core)
+add_test(NAME synth_midi_test COMMAND synth_midi_test)

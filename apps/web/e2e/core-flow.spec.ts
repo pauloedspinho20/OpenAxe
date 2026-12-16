@@ -30,35 +30,21 @@ async function powerOn(page: Page) {
  * only layer that does.
  */
 test.beforeEach(async ({ page }) => {
-  await page.goto('/')
-  // Start from a clean slate: the grid/presets persist to IndexedDB (see
-  // src/storage/db.ts), so a prior test's saved blocks/presets would
-  // otherwise still be there on the next test's first load.
-  await page.evaluate(async () => {
+  // Each test runs in a fresh BrowserContext (empty IndexedDB + localStorage).
+  // Seed dismissal flags before first app boot instead of goto -> deleteDatabase
+  // -> reload, which wastes ~2-4s and can race IndexedDB's onblocked handler
+  // (see stability-regression.spec.ts). Guard with sessionStorage so a later
+  // page.reload() inside the preset-reload test keeps persisted localStorage.
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('__openaxe_e2e_init')) return
+    sessionStorage.setItem('__openaxe_e2e_init', '1')
     localStorage.clear()
     // Treat this as an established session so the first-run factory dialog
-    // never appears: the offline FX starters seed and hydrate (see
-    // src/factory/factorySetup.ts), which is exactly what these flows assume.
+    // and onboarding walkthrough never appear.
     localStorage.setItem('openaxe:factory-setup-dismissed', '1')
-    const dbs = await indexedDB.databases()
-    await Promise.all(
-      dbs
-        .filter((db): db is { name: string } => !!db.name)
-        .map(
-          (db) =>
-            new Promise((resolve) => {
-              const req = indexedDB.deleteDatabase(db.name)
-              req.onsuccess = req.onerror = req.onblocked = () => resolve(undefined)
-            }),
-        ),
-    )
+    localStorage.setItem('openaxe:onboarding-dismissed', '1')
   })
-  await page.reload()
-  // Dismiss the first-run walkthrough so it doesn't sit on top of everything else.
-  const onboardingClose = page.getByRole('button', { name: "Let's go" })
-  if (await onboardingClose.isVisible().catch(() => false)) {
-    await onboardingClose.click()
-  }
+  await page.goto('/')
 })
 
 test('gates the app behind a power-on overlay until started', async ({ page }) => {
@@ -116,12 +102,12 @@ test('saves the current grid as a preset and reloads it', async ({ page }) => {
   await expect(presetDialog.getByText(presetName)).toBeVisible()
   await presetDialog.getByRole('button', { name: 'Close' }).click()
 
-  // Reload to a clean grid, then bring the saved preset back.
+  // Reload to a clean grid (accepting the tab-close confirmation prompt),
+  // then bring the saved preset back.
+  page.once('dialog', (dialog) => {
+    void dialog.accept()
+  })
   await page.reload()
-  const onboardingClose = page.getByRole('button', { name: "Let's go" })
-  if (await onboardingClose.isVisible().catch(() => false)) {
-    await onboardingClose.click()
-  }
   await powerOn(page)
 
   await page.getByRole('button', { name: 'PRESETS' }).click()
@@ -129,8 +115,7 @@ test('saves the current grid as a preset and reloads it', async ({ page }) => {
   await expect(reopenedDialog.getByText(presetName)).toBeVisible()
   await reopenedDialog.getByRole('button', { name: `Load ${presetName}` }).click()
 
-  // Reverb is now backed by packages/core compiled to WASM (see
-  // DragonflyReverb.ts) - restoring it from a preset re-fetches and
+  // Reverb is backed by packages/core compiled to WASM - restoring it from a preset re-fetches and
   // re-instantiates that WASM module, same "generous under parallel
   // cross-browser CI load" category as POWER_ON_TIMEOUT above, so it needs
   // the same headroom rather than Playwright's 5s default.
@@ -146,3 +131,61 @@ test('saves the current grid as a preset and reloads it', async ({ page }) => {
 // OAuth connection this suite can't automate, so "hear sound" in the
 // original ask is covered as far as "reaches a running, block-populated
 // engine" rather than actual audio-output assertions.
+
+/** Theory's mode controls: a drawer on narrow screens (issue #522), open it first. */
+async function theoryControls(page: Page) {
+  const show = page.getByRole('button', { name: 'Show theory controls' })
+  if (await show.isVisible()) await show.click()
+  return page.locator('#theory-controls')
+}
+
+async function closeTheoryControls(page: Page) {
+  const close = page.getByRole('button', { name: 'Close Theory controls' })
+  if (await close.isVisible()) await close.click()
+}
+
+test('THEORY & TABS: generates a scale in Theory and opens it in Tabs (issue #519)', async ({
+  page,
+}) => {
+  await powerOn(page)
+  const nav = page.getByRole('navigation', { name: 'Views' })
+  await nav.getByRole('button', { name: 'THEORY' }).click()
+
+  await expect(page.getByText('A Minor pentatonic')).toBeVisible()
+
+  await page.getByRole('radio', { name: 'Chords' }).click()
+  await expect(page.getByRole('list', { name: 'Am7 voicings' })).toBeVisible()
+  await page.getByRole('radio', { name: 'Scales' }).click()
+
+  await (await theoryControls(page)).getByRole('button', { name: 'Study in tabs' }).click()
+  await expect(nav.getByRole('button', { name: 'TABS' })).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('toolbar', { name: 'Tab workspace controls' })).toBeVisible({
+    timeout: 20000,
+  })
+
+  // Back in Theory, the generated exercise can be tracked as learning.
+  await nav.getByRole('button', { name: 'THEORY' }).click()
+  await expect(
+    (await theoryControls(page)).getByRole('combobox', { name: 'Learning status' }),
+  ).toBeVisible()
+  await closeTheoryControls(page)
+
+  // Study a chord too, so Tabs remembers the chord as its last item; then a
+  // click on the scale in the library must open the scale, not resume the chord.
+  const workspace = page.getByRole('toolbar', { name: 'Tab workspace controls' })
+  await page.getByRole('radio', { name: 'Chords' }).click()
+  await (await theoryControls(page)).getByRole('button', { name: 'Study in tabs' }).click()
+  await expect(workspace.getByText(/^Am7 chord/)).toBeVisible({ timeout: 20000 })
+  await nav.getByRole('button', { name: 'THEORY' }).click()
+  await closeTheoryControls(page)
+  // (On a phone Theory's library starts hidden.)
+  const showLibrary = page.getByRole('button', { name: 'Show library' })
+  if (await showLibrary.isVisible()) await showLibrary.click()
+  await page
+    .getByRole('button', { name: /^A minor pentatonic/ })
+    .first()
+    .click()
+  // (On a phone the library, and the sub-view tabs with it, closes on open.)
+  await expect(workspace.getByText(/^A minor pentatonic/)).toBeVisible({ timeout: 20000 })
+  await expect(workspace.getByText(/^Am7 chord/)).toHaveCount(0)
+})

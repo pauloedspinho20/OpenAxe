@@ -2,13 +2,40 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <!--
+      Content-Security-Policy for the web build (and, since the desktop/plugin
+      shells serve this same built HTML, for those too). Delivered as a <meta>
+      tag because the app is a static SPA. Allowed sources are traced below;
+      any new third-party integration must be added here or it will silently
+      break.
+
+      script-src  'self' + 'wasm-unsafe-eval' (WebAssembly.instantiate for
+                  wasm-core/openaxe_core.wasm; the production bundle contains
+                  no eval/new Function).
+      style-src   'self' + 'unsafe-inline' (React inline `style` attributes).
+      img-src     'self' + data: (CSS SVG backgrounds) + api.tone3000.com
+                  (Tone3000 tone images/avatars) + assets.tone3000.com.
+      connect-src 'self' + the Tone3000 API (tone3000/config.ts; api. and files.tone3000.com are the
+                  storage origin its asset URLs/redirects resolve to) + the
+                  update check (api.github.com, openaxe-site.pages.dev) +
+                  YouTube oEmbed (www.youtube.com) +
+                  verified SoundFont CDNs (cdn.jsdelivr.net, raw.githubusercontent.com,
+                  huggingface.co / *.hf.co for on-demand GM SoundFont downloads).
+      frame-src   'self' + YouTube/Spotify embed iframes for the Player view.
+      font-src    'self' (no external font CDN).
+      frame-ancestors is intentionally omitted: it is ignored in a <meta> CSP.
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://api.tone3000.com https://assets.tone3000.com; font-src 'self'; connect-src 'self' https://www.tone3000.com https://api.tone3000.com https://assets.tone3000.com https://files.tone3000.com https://api.github.com https://openaxe-site.pages.dev https://www.youtube.com https://cdn.jsdelivr.net https://raw.githubusercontent.com https://huggingface.co https://*.hf.co; frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://open.spotify.com; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"
+    />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="icon" type="image/png" sizes="32x32" href="/icons/openaxe-32.png" />
     <link rel="icon" type="image/png" sizes="16x16" href="/icons/openaxe-16.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/icons/openaxe-180.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="theme-color" content="#101010" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>OpenAxe</title>
   </head>
   <body>

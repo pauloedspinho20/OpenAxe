@@ -3,6 +3,12 @@ import type { EffectParams } from './Effect'
 import type { BlockKind } from '../engine/blocks/Block'
 import { MIXER_INPUT_COUNT } from '../engine/blocks/MixerBlock'
 import { PARAM_RANGES } from './generatedParamRanges'
+import { TEMPO_SYNC_KEY, TEMPO_SYNC_OPTIONS, isTempoSynced } from './tempoSync'
+import type { BlockInstance, EdgeInstance } from '../state/graphStore'
+import { blockInstanceLabel } from '../components/grid/blockOptions'
+import { isReturnKind, relayLinkOf, sendForBus } from '../engine/blocks/relays'
+import type { KnobTaper } from './knobTaper'
+import { SYNTH_CONFIG_FIELDS } from './synthConfig'
 
 interface KnobField {
   key: string
@@ -15,10 +21,22 @@ interface KnobField {
   formatValue: (value: number) => string
   /** Visually clusters fields (e.g. EQ's 4 bands) - purely a rendering hint. */
   group?: string
+  /** Knob diameter in px for this field; overrides the kind's default from KNOB_SIZE_BY_KIND. */
+  size?: number
+  /** Render as a small vertical fader with a detent at `defaultValue` instead of a knob (still a numeric param). */
+  fader?: boolean
   /** If set, the field is only rendered when this returns true for the current values. */
   visible?: (values: EffectParams) => boolean
   /** Human-readable help shown in knob tooltip and Effect Details dialog. */
   description?: string
+  /** If set, the knob renders disabled - used by the Mixer for inputs with no block connected (issue #428). */
+  disabled?: boolean
+  /** Non-linear knob travel (see effects/knobTaper.ts); the stored value stays in the param's unit. */
+  taper?: KnobTaper
+  /** The knob steps through exactly these values instead of sweeping min..max. */
+  detents?: readonly number[]
+  /** Shown only in the block's details dialog, not on the main panel (blocks with many controls). */
+  detailsOnly?: boolean
 }
 
 interface SelectField {
@@ -39,9 +57,23 @@ interface SelectField {
   primary?: boolean
   /** Human-readable help shown in select tooltip and Effect Details dialog. */
   description?: string
+  /** Shown only in the block's details dialog, not on the main panel (blocks with many controls). */
+  detailsOnly?: boolean
 }
 
 export type ParamFieldSchema = KnobField | SelectField
+
+/** Knob diameter used when neither the field nor its kind sets one. */
+export const DEFAULT_KNOB_SIZE = 50
+
+/**
+ * Per-kind knob diameter (px). Kinds listed here are also laid out tighter
+ * and kept on a single row (see EffectParamsPanel) - use it for blocks with
+ * so many controls that the default size wraps onto a second line.
+ */
+export const KNOB_SIZE_BY_KIND: Partial<Record<BlockKind, number>> = {
+  eq: 40,
+}
 
 type SymbolRange = { min: number; max: number }
 /** reverb is excluded - see the comment above EFFECT_PARAM_SCHEMAS.reverb for why its knobs
@@ -82,8 +114,8 @@ const hz = (value: number) =>
   value >= 1000 ? `${(value / 1000).toFixed(1)}kHz` : `${Math.round(value)}Hz`
 const ratio = (value: number) => `${value.toFixed(1)}:1`
 const plain = (value: number) => value.toFixed(2)
-// Dragonfly Reverb's width/predelay/spin/wander/earlySend params (see
-// DragonflyReverb.ts) are already in their display unit, unlike `ms`/
+// The reverb's width/predelay/spin/wander/earlySend params (see
+// getReverbRawSchemas below) are already in their display unit, unlike `ms`/
 // `percent` above (which convert from seconds/a 0-1 fraction) - these three
 // just format the raw value, no conversion.
 const msRaw = (value: number) => `${Math.round(value)}ms`
@@ -95,13 +127,14 @@ function eqBand(index: number, freqDefault: number): KnobField[] {
   return [
     {
       key: `band${index}_frequency`,
-      label: `Freq ${index + 1}`,
+      label: 'Freq',
       control: 'knob',
       ...range('eq', `band${index}_frequency`),
       step: 10,
       defaultValue: freqDefault,
       formatValue: hz,
       group,
+      visible: parametricOnly,
     },
     {
       key: `band${index}_gain`,
@@ -112,6 +145,7 @@ function eqBand(index: number, freqDefault: number): KnobField[] {
       defaultValue: 0,
       formatValue: dB,
       group,
+      visible: parametricOnly,
     },
     {
       key: `band${index}_q`,
@@ -122,9 +156,47 @@ function eqBand(index: number, freqDefault: number): KnobField[] {
       defaultValue: 0.707,
       formatValue: plain,
       group,
+      visible: parametricOnly,
     },
   ]
 }
+
+/** The EQ's parametric bands are out of the signal path in graphic mode, so their knobs hide. */
+const parametricOnly = (v: EffectParams) => v.mode !== 'graphic'
+const graphicOnly = (v: EffectParams) => v.mode === 'graphic'
+
+/** ISO octave centres of the graphic EQ, in core order (graphic0_gain ... graphic9_gain). */
+export const EQ_GRAPHIC_BANDS: ReadonlyArray<{ key: string; label: string; hz: number }> = [
+  { key: 'graphic0_gain', label: '31', hz: 31.25 },
+  { key: 'graphic1_gain', label: '62', hz: 62.5 },
+  { key: 'graphic2_gain', label: '125', hz: 125 },
+  { key: 'graphic3_gain', label: '250', hz: 250 },
+  { key: 'graphic4_gain', label: '500', hz: 500 },
+  { key: 'graphic5_gain', label: '1k', hz: 1000 },
+  { key: 'graphic6_gain', label: '2k', hz: 2000 },
+  { key: 'graphic7_gain', label: '4k', hz: 4000 },
+  { key: 'graphic8_gain', label: '8k', hz: 8000 },
+  { key: 'graphic9_gain', label: '16k', hz: 16000 },
+]
+
+function eqGraphicFields(): KnobField[] {
+  const bands: KnobField[] = EQ_GRAPHIC_BANDS.map((b) => ({
+    key: b.key,
+    label: b.label,
+    control: 'knob',
+    ...range('eq', b.key),
+    step: 0.5,
+    defaultValue: 0,
+    formatValue: dB,
+    group: 'Graphic',
+    fader: true,
+    visible: graphicOnly,
+  }))
+  return bands
+}
+
+/** A fresh block stores no algorithm yet; the core starts it on Hall. */
+const reverbAlgorithmOf = (v: EffectParams) => v.reverbAlgorithm ?? 'hall'
 
 /**
  * Declarative per-effect-kind field list, driving one generic renderer
@@ -304,9 +376,10 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
     ...eqBand(1, 500),
     ...eqBand(2, 2000),
     ...eqBand(3, 6000),
+    ...eqGraphicFields(),
     {
       key: 'low_cut',
-      label: 'Low Cut',
+      label: 'HPF',
       control: 'knob',
       ...range('eq', 'low_cut'),
       step: 5,
@@ -317,7 +390,7 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
     },
     {
       key: 'high_cut',
-      label: 'High Cut',
+      label: 'LPF',
       control: 'knob',
       ...range('eq', 'high_cut'),
       step: 50,
@@ -337,12 +410,26 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       formatValue: percent,
       description: 'Dry/wet blend. 0 = dry, 1 = fully wet.',
     },
+    {
+      key: 'mode',
+      label: 'Mode',
+      control: 'select',
+      options: [
+        { value: 'parametric', label: 'Parametric' },
+        { value: 'graphic', label: 'Graphic' },
+      ],
+      defaultValue: 'parametric',
+      group: 'Mode',
+      primary: true,
+      description: 'Parametric: 4 sweepable bands. Graphic: 10 fixed octave sliders.',
+    },
   ],
   chorus: [
     {
       key: 'rate',
       label: 'Rate',
       control: 'knob',
+      visible: (v) => !isTempoSynced(v),
       ...range('chorus', 'rate'),
       step: 0.05,
       defaultValue: 0.2,
@@ -405,12 +492,21 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       description:
         'Stereo offsets the two channels\u2019 LFOs by a quarter cycle for width. Mono sweeps them together, which survives a later mono sum instead of partly cancelling.',
     },
+    {
+      key: TEMPO_SYNC_KEY,
+      label: 'Sync',
+      control: 'select',
+      options: TEMPO_SYNC_OPTIONS,
+      defaultValue: 'off',
+      description: 'Lock to the global tempo (header BPM). Off = free-running.',
+    },
   ],
   flanger: [
     {
       key: 'rate',
       label: 'Rate',
       control: 'knob',
+      visible: (v) => !isTempoSynced(v),
       ...range('flanger', 'rate'),
       step: 0.05,
       defaultValue: 0.2,
@@ -458,47 +554,38 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       formatValue: percent,
       description: 'Dry/wet blend. 0 = dry, 1 = fully wet.',
     },
+    {
+      key: TEMPO_SYNC_KEY,
+      label: 'Sync',
+      control: 'select',
+      options: TEMPO_SYNC_OPTIONS,
+      defaultValue: 'off',
+      description: 'Lock to the global tempo (header BPM). Off = free-running.',
+    },
   ],
   phaser: [
     {
       key: 'rate',
-      label: 'Rate',
+      label: 'Speed',
       control: 'knob',
       ...range('phaser', 'rate'),
       step: 0.05,
-      defaultValue: 0.2,
+      defaultValue: 0.5,
       formatValue: hz,
-      description: 'LFO rate. Controls speed of modulation.',
+      description:
+        'The pedal\u2019s Speed knob. Slow for the EVH swirl, fast for Leslie-like warble.',
     },
     {
-      key: 'depth',
-      label: 'Depth',
-      control: 'knob',
-      ...range('phaser', 'depth'),
-      step: 0.01,
-      defaultValue: 0.6,
-      formatValue: percent,
-      description: 'How much of the sweep range the notches travel. Wider = broader swoosh.',
-    },
-    {
-      key: 'feedback',
-      label: 'Feedback',
-      control: 'knob',
-      ...range('phaser', 'feedback'),
-      step: 0.01,
-      defaultValue: 0.35,
-      formatValue: percent,
-      description: 'Regeneration around the effect. Adds thickness or resonance.',
-    },
-    {
-      key: 'stages',
-      label: 'Stages',
-      control: 'knob',
-      ...range('phaser', 'stages'),
-      step: 1,
-      defaultValue: 4,
-      formatValue: plain,
-      description: 'Number of phase stages. More = more notches, deeper effect.',
+      key: 'script',
+      label: 'Voice',
+      control: 'select',
+      options: [
+        { value: 'script', label: 'Script' },
+        { value: 'block', label: 'Block' },
+      ],
+      defaultValue: 'script',
+      description:
+        'The EVH pedal\u2019s Script switch. Script is the vintage voice - light regeneration, soft chewy sweep. Block is hotter feedback for sharper, more resonant peaks.',
     },
     {
       key: 'mix',
@@ -517,6 +604,7 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       key: 'rate',
       label: 'Rate',
       control: 'knob',
+      visible: (v) => !isTempoSynced(v),
       ...range('tremolo', 'rate'),
       step: 0.1,
       defaultValue: 4,
@@ -579,6 +667,14 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       defaultValue: 0.4,
       formatValue: percent,
       description: 'Dry/wet blend. 0 = dry, 1 = fully wet.',
+    },
+    {
+      key: TEMPO_SYNC_KEY,
+      label: 'Sync',
+      control: 'select',
+      options: TEMPO_SYNC_OPTIONS,
+      defaultValue: 'off',
+      description: 'Lock to the global tempo (header BPM). Off = free-running.',
     },
   ],
   'ring-mod': [
@@ -660,6 +756,7 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       key: 'lfo_rate',
       label: 'LFO Rate',
       control: 'knob',
+      visible: (v) => !isTempoSynced(v),
       ...range('filter', 'lfo_rate'),
       step: 0.1,
       defaultValue: 1,
@@ -700,6 +797,15 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       ],
       defaultValue: 'wah',
       description: 'Filter type: Wah=bandpass sweep, Envelope=follower, Ladder=4-pole resonant.',
+    },
+    {
+      key: TEMPO_SYNC_KEY,
+      label: 'Sync',
+      control: 'select',
+      options: TEMPO_SYNC_OPTIONS,
+      defaultValue: 'off',
+      description:
+        'Lock the LFO to the global tempo (header BPM) for a tempo-synced auto-wah. Applies in LFO mode. Off = free-running.',
     },
   ],
   'pitch-shifter': [
@@ -945,6 +1051,7 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       key: 'time',
       label: 'Time',
       control: 'knob',
+      visible: (v) => !isTempoSynced(v),
       ...range('delay', 'time'),
       step: 5,
       defaultValue: 300,
@@ -1055,11 +1162,19 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       ],
       defaultValue: 'stereo',
     },
+    {
+      key: TEMPO_SYNC_KEY,
+      label: 'Sync',
+      control: 'select',
+      options: TEMPO_SYNC_OPTIONS,
+      defaultValue: 'off',
+      description: 'Lock to the global tempo (header BPM). Off = free-running.',
+    },
   ],
-  // Four Dragonfly Reverb algorithms (packages/core): Hall, Room, Plate,
+  // Four permissive reverb algorithms (packages/core, issue #372): Hall, Room, Plate,
   // Early Reflections. Each algorithm exposes a different subset of the
-  // 7 user-facing knobs — roomSize/damping (Freeverb-compatible) and width
-  // are universal; predelay/spin/wander/earlySend vary by algorithm. Per-
+  // user-facing knobs — damping, width, dryLevel, wetLevel and duck are universal;
+  // roomSize is on all but Early Reflections; predelay/spin/wander/earlySend vary by algorithm. Per-
   // field `visible` predicates hide knobs the current algorithm doesn't
   // support (the C++ side harmlessly ignores out-of-range indices).
   //
@@ -1070,6 +1185,9 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
   // variants for "the same" UI concept (Hall's `delay` vs. Room's
   // `predelay` both back this one `predelay` knob) - see
   // packages/core/param_schema.json's reverb.comment and reverb.derived.
+  //
+  // The knob defaults here are placeholders: getParamSchema replaces them with
+  // the current algorithm's own (see REVERB_SCHEMAS).
   reverb: [
     {
       key: 'roomSize',
@@ -1080,7 +1198,7 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       step: 0.01,
       defaultValue: 0.84,
       formatValue: percent,
-      visible: (v) => v.reverbAlgorithm !== 'early-reflections',
+      visible: (v) => reverbAlgorithmOf(v) !== 'early-reflections',
       description: 'Virtual room size. Larger = longer decay (per-algorithm).',
     },
     {
@@ -1114,7 +1232,7 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       step: 1,
       defaultValue: 20,
       formatValue: msRaw,
-      visible: (v) => v.reverbAlgorithm !== 'early-reflections',
+      visible: (v) => reverbAlgorithmOf(v) !== 'early-reflections',
       description: 'Pre-delay before reverb onset. Separates dry from wet.',
     },
     {
@@ -1127,9 +1245,9 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       defaultValue: 0.6,
       formatValue: hzPrecise,
       visible: (v) =>
-        v.reverbAlgorithm === 'hall' ||
-        v.reverbAlgorithm === 'room' ||
-        v.reverbAlgorithm === 'spring',
+        reverbAlgorithmOf(v) === 'hall' ||
+        reverbAlgorithmOf(v) === 'room' ||
+        reverbAlgorithmOf(v) === 'spring',
       description: 'Spin modulation in late field. More = animated diffusion.',
     },
     {
@@ -1142,9 +1260,9 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       defaultValue: 8,
       formatValue: msRaw,
       visible: (v) =>
-        v.reverbAlgorithm === 'hall' ||
-        v.reverbAlgorithm === 'room' ||
-        v.reverbAlgorithm === 'spring',
+        reverbAlgorithmOf(v) === 'hall' ||
+        reverbAlgorithmOf(v) === 'room' ||
+        reverbAlgorithmOf(v) === 'spring',
       description: 'Wander time modulation. More = lusher movement.',
     },
     {
@@ -1156,7 +1274,7 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       step: 1,
       defaultValue: 20,
       formatValue: percentRaw,
-      visible: (v) => v.reverbAlgorithm === 'hall' || v.reverbAlgorithm === 'room',
+      visible: (v) => reverbAlgorithmOf(v) === 'hall' || reverbAlgorithmOf(v) === 'room',
       description: 'Send from early reflections into late field. Controls build-up.',
     },
     {
@@ -1168,7 +1286,29 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       step: 1,
       defaultValue: 0,
       formatValue: percentRaw,
-      description: 'Dry signal preserved. 0 lets engine handle blend.',
+      description: 'Dry signal kept alongside the reverb. 0 = reverb only.',
+    },
+    {
+      key: 'wetLevel',
+      label: 'Level',
+      control: 'knob',
+      min: 0,
+      max: 150,
+      step: 1,
+      defaultValue: 100,
+      formatValue: percentRaw,
+      description: 'Amount of reverb. Leaves the dry signal alone.',
+    },
+    {
+      key: 'duck',
+      label: 'Duck',
+      control: 'knob',
+      min: 0,
+      max: 100,
+      step: 1,
+      defaultValue: 0,
+      formatValue: percentRaw,
+      description: 'Turns the reverb down while you play and lets it bloom in the gaps.',
     },
     {
       key: 'reverbAlgorithm',
@@ -1287,7 +1427,408 @@ const IN_OUT_LEVEL_FIELDS: KnobField[] = [
  */
 const AMP_CONTROLS: ParamFieldSchema[] = [...AMP_TONE_STACK, ...IN_OUT_LEVEL_FIELDS]
 
+// ── Mono Synth (#595) ─────────────────────────────────────────────────────
+// 31 knobs and 16 selectors: the main panel keeps only what you reach for
+// while playing (Play From, Cutoff, Emphasis, Contour, Glide, Blend, Level);
+// everything else is `detailsOnly` and lives in the details dialog's
+// SynthPanel, grouped by section. Knob defaults mirror kDefaults in
+// packages/core/src/dsp/synth_block.cpp; selector fields come from
+// synthConfig.ts and reach the core through its config call, not setParam.
+
+const semis = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)}st`
+const cents = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(Math.round(v))}¢`
+const msOrS = (v: number) =>
+  v >= 1000 ? `${(v / 1000).toFixed(v >= 10000 ? 0 : 1)}s` : `${Math.round(v)}ms`
+const seconds = (v: number) => (v < 1 ? `${Math.round(v * 1000)}ms` : `${v.toFixed(2)}s`)
+const onOffFmt = (v: number) => (v >= 0.5 ? 'On' : 'Off')
+const kbdFmt = (v: number) => ['Off', '1/3', '2/3', 'Full'][Math.round(v * 3)] ?? percent(v)
+const semisWhole = (v: number) => `${Math.round(v)}st`
+const dbFmt = (v: number) => `${v > 0 ? '+' : ''}${v.toFixed(1)}dB`
+const modMixFmt = (v: number) =>
+  v <= 0.01 ? 'Osc 3' : v >= 0.99 ? 'Noise' : `${Math.round((1 - v) * 100)}/${Math.round(v * 100)}`
+
+type SynthKnob = Omit<KnobField, 'control' | 'min' | 'max'> & { key: string }
+const synthKnob = (f: SynthKnob, main = false): KnobField => ({
+  control: 'knob',
+  ...range('synth', f.key),
+  ...f,
+  ...(main ? {} : { detailsOnly: true }),
+})
+
+function synthSelect(key: string, group: string, main = false): SelectField {
+  const def = SYNTH_CONFIG_FIELDS[key]
+  if (!def) throw new Error(`paramSchema: no synth config field ${key}`)
+  return {
+    key,
+    label: def.label,
+    control: 'select',
+    options: def.options.map(({ value, label }) => ({ value, label })),
+    defaultValue: def.defaultValue,
+    group,
+    description: def.description,
+    ...(main ? { primary: true } : { detailsOnly: true }),
+  }
+}
+
+const SYNTH_FIELDS: ParamFieldSchema[] = [
+  // Play - what drives the synth.
+  synthSelect('source', 'Play', true),
+  synthSelect('midiChannel', 'Play'),
+  synthSelect('trackProfile', 'Play'),
+  synthSelect('pitchMode', 'Play'),
+  synthSelect('octave', 'Play'),
+  synthSelect('keyPriority', 'Play'),
+  synthSelect('trigger', 'Play'),
+  synthSelect('ampSource', 'Play'),
+  synthKnob({
+    key: 'tracking_sens',
+    label: 'Sensitivity',
+    group: 'Play',
+    step: 0.01,
+    defaultValue: 0.5,
+    formatValue: percent,
+    description:
+      'How quiet a note the pitch tracker still follows. Higher picks up softer playing, and more noise.',
+  }),
+  synthKnob({
+    key: 'velocity',
+    label: 'Velocity',
+    group: 'Play',
+    step: 0.01,
+    defaultValue: 0.5,
+    formatValue: percent,
+    description: 'How much MIDI velocity, or picking strength, changes each note.',
+  }),
+  synthKnob({
+    key: 'bend_range',
+    label: 'Bend Range',
+    group: 'Play',
+    step: 1,
+    defaultValue: 2,
+    formatValue: semisWhole,
+    description: 'Semitones a full MIDI pitch-bend moves the note.',
+  }),
+  // Oscillators
+  synthSelect('osc1Range', 'Oscillators'),
+  synthSelect('osc1Wave', 'Oscillators'),
+  synthSelect('osc2Range', 'Oscillators'),
+  synthSelect('osc2Wave', 'Oscillators'),
+  synthKnob({
+    key: 'osc2_detune',
+    label: 'Osc 2 Detune',
+    group: 'Oscillators',
+    step: 0.01,
+    defaultValue: 0.07,
+    taper: 'cubic-bipolar',
+    formatValue: semis,
+    description:
+      'Oscillator 2 against oscillator 1. A few hundredths of a semitone thicken the sound; whole semitones make intervals.',
+  }),
+  synthSelect('osc3Range', 'Oscillators'),
+  synthSelect('osc3Wave', 'Oscillators'),
+  synthKnob({
+    key: 'osc3_detune',
+    label: 'Osc 3 Detune',
+    group: 'Oscillators',
+    step: 0.01,
+    defaultValue: 0,
+    taper: 'cubic-bipolar',
+    formatValue: semis,
+    description: 'Oscillator 3 against oscillator 1.',
+  }),
+  synthSelect('osc3KeyTrack', 'Oscillators'),
+  synthKnob({
+    key: 'tune',
+    label: 'Tune',
+    group: 'Oscillators',
+    step: 1,
+    defaultValue: 0,
+    formatValue: cents,
+    description: 'Fine tuning of the whole synth, in cents.',
+  }),
+  // Mixer
+  synthKnob({
+    key: 'osc1_level',
+    label: 'Osc 1',
+    group: 'Mixer',
+    step: 0.01,
+    defaultValue: 1,
+    formatValue: percent,
+    description: 'Level of oscillator 1 into the filter.',
+  }),
+  synthKnob({
+    key: 'osc2_level',
+    label: 'Osc 2',
+    group: 'Mixer',
+    step: 0.01,
+    defaultValue: 0.8,
+    formatValue: percent,
+    description: 'Level of oscillator 2 into the filter.',
+  }),
+  synthKnob({
+    key: 'osc3_level',
+    label: 'Osc 3',
+    group: 'Mixer',
+    step: 0.01,
+    defaultValue: 0,
+    formatValue: percent,
+    description: 'Level of oscillator 3 into the filter.',
+  }),
+  synthKnob({
+    key: 'noise_level',
+    label: 'Noise',
+    group: 'Mixer',
+    step: 0.01,
+    defaultValue: 0,
+    formatValue: percent,
+    description: 'Level of the noise source into the filter.',
+  }),
+  synthSelect('noiseColor', 'Mixer'),
+  synthKnob({
+    key: 'ext_level',
+    label: 'External',
+    group: 'Mixer',
+    step: 0.01,
+    defaultValue: 0,
+    formatValue: percent,
+    description:
+      'Your guitar or bass itself, through the synth filter and contours. Push it to drive the filter.',
+  }),
+  // Filter
+  synthKnob(
+    {
+      key: 'cutoff',
+      label: 'Cutoff',
+      group: 'Filter',
+      step: 1,
+      defaultValue: 1200,
+      taper: 'log',
+      formatValue: hz,
+      description: 'Filter cutoff frequency.',
+    },
+    true,
+  ),
+  synthKnob(
+    {
+      key: 'emphasis',
+      label: 'Emphasis',
+      group: 'Filter',
+      step: 0.01,
+      defaultValue: 0.3,
+      formatValue: percent,
+      description: 'Resonance at the cutoff. Near the top the filter sings on its own.',
+    },
+    true,
+  ),
+  synthKnob(
+    {
+      key: 'contour_amount',
+      label: 'Contour',
+      group: 'Filter',
+      step: 0.01,
+      defaultValue: 0.5,
+      formatValue: percent,
+      description: 'How far the filter contour sweeps the cutoff on each note.',
+    },
+    true,
+  ),
+  synthKnob({
+    key: 'kbd_track',
+    label: 'Kbd Track',
+    group: 'Filter',
+    step: 1 / 3,
+    defaultValue: 1 / 3,
+    detents: [0, 1 / 3, 2 / 3, 1],
+    formatValue: kbdFmt,
+    description: 'How much the cutoff follows the note: off, one third, two thirds or fully.',
+  }),
+  synthKnob({
+    key: 'character',
+    label: 'Character',
+    group: 'Filter',
+    step: 0.01,
+    defaultValue: 0.2,
+    formatValue: percent,
+    description: 'Drive into the filter. Low is clean, high is thick and saturated.',
+  }),
+  // Contours
+  synthKnob({
+    key: 'f_attack',
+    label: 'Filter Attack',
+    group: 'Contours',
+    step: 1,
+    defaultValue: 5,
+    taper: 'log',
+    formatValue: msOrS,
+    description: 'Filter contour: time to reach full sweep.',
+  }),
+  synthKnob({
+    key: 'f_decay',
+    label: 'Filter Decay',
+    group: 'Contours',
+    step: 1,
+    defaultValue: 300,
+    taper: 'log',
+    formatValue: msOrS,
+    description: 'Filter contour: time to fall to the sustain level.',
+  }),
+  synthKnob({
+    key: 'f_sustain',
+    label: 'Filter Sustain',
+    group: 'Contours',
+    step: 0.01,
+    defaultValue: 0.3,
+    formatValue: percent,
+    description: 'Filter contour: level held while the note sounds.',
+  }),
+  synthKnob({
+    key: 'a_attack',
+    label: 'Attack',
+    group: 'Contours',
+    step: 1,
+    defaultValue: 2,
+    taper: 'log',
+    formatValue: msOrS,
+    description: 'Loudness contour: time to reach full level.',
+  }),
+  synthKnob({
+    key: 'a_decay',
+    label: 'Decay',
+    group: 'Contours',
+    step: 1,
+    defaultValue: 400,
+    taper: 'log',
+    formatValue: msOrS,
+    description: 'Loudness contour: time to fall to the sustain level.',
+  }),
+  synthKnob({
+    key: 'a_sustain',
+    label: 'Sustain',
+    group: 'Contours',
+    step: 0.01,
+    defaultValue: 0.8,
+    formatValue: percent,
+    description: 'Loudness contour: level held while the note sounds.',
+  }),
+  synthKnob({
+    key: 'release',
+    label: 'Release',
+    group: 'Contours',
+    step: 1,
+    defaultValue: 1,
+    detents: [0, 1],
+    formatValue: onOffFmt,
+    description:
+      'On: when the note ends, the contours fade out over their decay times. Off: a short fixed release.',
+  }),
+  synthKnob(
+    {
+      key: 'glide',
+      label: 'Glide',
+      group: 'Contours',
+      step: 0.001,
+      defaultValue: 0,
+      taper: 'cubic',
+      formatValue: seconds,
+      description: 'Time to slide from one note to the next.',
+    },
+    true,
+  ),
+  // Modulation
+  synthKnob({
+    key: 'mod_mix',
+    label: 'Mod Mix',
+    group: 'Modulation',
+    step: 0.01,
+    defaultValue: 0,
+    formatValue: modMixFmt,
+    description: 'Modulation source: oscillator 3, noise, or a blend.',
+  }),
+  synthKnob({
+    key: 'mod_amount',
+    label: 'Mod Amount',
+    group: 'Modulation',
+    step: 0.01,
+    defaultValue: 0,
+    formatValue: percent,
+    description: 'Modulation depth. A MIDI mod wheel takes over from this knob once you move it.',
+  }),
+  synthKnob({
+    key: 'mod_osc',
+    label: 'To Pitch',
+    group: 'Modulation',
+    step: 1,
+    defaultValue: 0,
+    detents: [0, 1],
+    formatValue: onOffFmt,
+    description: 'Send modulation to the oscillators’ pitch (vibrato, trills).',
+  }),
+  synthKnob({
+    key: 'mod_filter',
+    label: 'To Filter',
+    group: 'Modulation',
+    step: 1,
+    defaultValue: 0,
+    detents: [0, 1],
+    formatValue: onOffFmt,
+    description: 'Send modulation to the filter cutoff (wah, growl).',
+  }),
+  synthKnob({
+    key: 'lfo_rate',
+    label: 'LFO Rate',
+    group: 'Modulation',
+    step: 0.01,
+    defaultValue: 5,
+    taper: 'log',
+    formatValue: hzPrecise,
+    description: 'Speed of any oscillator set to the Lo range, which then works as an LFO.',
+  }),
+  // Output
+  synthKnob(
+    {
+      key: 'blend',
+      label: 'Blend',
+      group: 'Output',
+      step: 0.01,
+      defaultValue: 1,
+      formatValue: percent,
+      description: 'Synth against your dry signal. 100% is synth only.',
+    },
+    true,
+  ),
+  synthKnob(
+    {
+      key: 'level',
+      label: 'Level',
+      group: 'Output',
+      step: 0.1,
+      defaultValue: 0,
+      formatValue: dbFmt,
+      description: 'Output level of the synth.',
+    },
+    true,
+  ),
+]
+
 export const BLOCK_PARAM_SCHEMAS: Partial<Record<BlockKind, ParamFieldSchema[]>> = {
+  synth: SYNTH_FIELDS,
+  // Send/Return relays (issue #566): their only knobs are the block I/O
+  // trims - a Send's level into its Returns / the interface, a Return's trim
+  // on what comes back.
+  send: [
+    {
+      ...IN_OUT_LEVEL_FIELDS[1]!,
+      label: 'Level',
+      description: 'Send level into its Returns or the interface output.',
+    },
+  ],
+  return: [
+    {
+      ...IN_OUT_LEVEL_FIELDS[0]!,
+      label: 'Trim',
+      description: 'Trim on what the Return receives, before it rejoins the rig.',
+    },
+  ],
   amp: AMP_CONTROLS,
   'amp-cab': AMP_CONTROLS,
   pedal: AMP_CONTROLS,
@@ -1335,7 +1876,7 @@ export const BLOCK_PARAM_SCHEMAS: Partial<Record<BlockKind, ParamFieldSchema[]>>
       {
         key: `in${i}_level`,
         description: 'Mixer input level.',
-        label: `Level ${i + 1}`,
+        label: `Input ${i + 1} Level`,
         control: 'knob',
         ...range('mixer', `in${i}_level`),
         step: 0.01,
@@ -1346,7 +1887,7 @@ export const BLOCK_PARAM_SCHEMAS: Partial<Record<BlockKind, ParamFieldSchema[]>>
       {
         key: `in${i}_pan`,
         description: 'Mixer input pan.',
-        label: `Pan ${i + 1}`,
+        label: `Input ${i + 1} Pan`,
         control: 'knob',
         ...range('mixer', `in${i}_pan`),
         step: 0.01,
@@ -1359,10 +1900,13 @@ export const BLOCK_PARAM_SCHEMAS: Partial<Record<BlockKind, ParamFieldSchema[]>>
   }).flat(),
 }
 
-/** Raw Dragonfly reverb params for an algorithm variant, from generated ranges (issue #263 expert mode). */
+/** Raw reverb params for an algorithm variant, from generated ranges (issue #263 expert mode). */
 export function getReverbRawSchemas(algorithm: string): ParamFieldSchema[] {
   const variant = (
-    PARAM_RANGES.reverb as Record<string, Record<string, { min: number; max: number }>>
+    PARAM_RANGES.reverb as Record<
+      string,
+      Record<string, { min: number; max: number; default: number }>
+    >
   )[algorithm]
   if (!variant) return []
   const fields: ParamFieldSchema[] = []
@@ -1391,9 +1935,6 @@ export function getReverbRawSchemas(algorithm: string): ParamFieldSchema[] {
       step = 0.1
       format = plain
     }
-    // Default to midpoint of range; actual core default will be seeded via block creation,
-    // but this provides a sensible initial knob position until user touches it.
-    const mid = (range.min + range.max) / 2
     fields.push({
       key: symbol,
       label,
@@ -1401,15 +1942,99 @@ export function getReverbRawSchemas(algorithm: string): ParamFieldSchema[] {
       min: range.min,
       max: range.max,
       step,
-      defaultValue: Number.isFinite(mid) ? Math.round(mid * 100) / 100 : range.min,
+      // The DSP's own initial value: an untouched knob must show what is playing.
+      defaultValue: range.default,
       formatValue: format,
     })
   }
   return fields
 }
 
-/** Looks up the field schema for any grid block kind - the 11 effect kinds plus the 4 new ones. */
-export function getParamSchema(kind: BlockKind): ParamFieldSchema[] {
+/**
+ * The core symbol(s) behind each reverb knob, first match wins. Mirrors
+ * ReverbControlSymbols in packages/core/src/engine.cpp.
+ */
+const REVERB_KNOB_SYMBOLS: Readonly<Record<string, readonly string[]>> = {
+  roomSize: ['decay'],
+  damping: ['high_cut', 'in_high_cut'],
+  width: ['width'],
+  predelay: ['predelay', 'delay'],
+  spin: ['spin'],
+  wander: ['wander'],
+  earlySend: ['early_send'],
+  dryLevel: ['dry_level'],
+  wetLevel: ['wet_level'],
+  duck: ['duck'],
+}
+
+/** Core param value -> knob value: the inverse of SetReverbControl's scaling in engine.cpp. */
+function reverbKnobValue(key: string, core: number): number {
+  if (key === 'roomSize') return ((core - 0.1) / (10 - 0.1)) * 0.97
+  if (key === 'damping') return (16000 - core) / (16000 - 1000)
+  return core
+}
+
+/**
+ * The reverb knobs with each algorithm's own defaults. Nothing is sent to the
+ * engine for a knob nobody has touched, so its default has to be the value the
+ * DSP starts with - which differs per algorithm. Built once: the panels rely on
+ * a field keeping its identity between renders.
+ */
+const REVERB_SCHEMAS: ReadonlyMap<string, ParamFieldSchema[]> = new Map(
+  Object.entries(PARAM_RANGES.reverb as Record<string, Record<string, { default: number }>>).map(
+    ([algorithm, symbols]) => [
+      algorithm,
+      EFFECT_PARAM_SCHEMAS.reverb.map((field) => {
+        if (field.control !== 'knob') return field
+        const symbol = REVERB_KNOB_SYMBOLS[field.key]?.find((s) => s in symbols)
+        const core = symbol === undefined ? undefined : symbols[symbol]
+        return core ? { ...field, defaultValue: reverbKnobValue(field.key, core.default) } : field
+      }),
+    ],
+  ),
+)
+
+/**
+ * Looks up the field schema for any grid block kind - the 11 effect kinds plus the 4 new ones.
+ * Pass the block's params where defaults matter: a reverb's depend on its algorithm.
+ */
+export function getParamSchema(kind: BlockKind, values: EffectParams = {}): ParamFieldSchema[] {
+  if (kind === 'reverb') {
+    const schema = REVERB_SCHEMAS.get(String(reverbAlgorithmOf(values)))
+    if (schema) return schema
+  }
   if (kind in EFFECT_PARAM_SCHEMAS) return EFFECT_PARAM_SCHEMAS[kind as EffectKind]
   return BLOCK_PARAM_SCHEMAS[kind] ?? []
+}
+
+/**
+ * The Mixer's per-input knobs, resolved against the live graph (issue #428).
+ *
+ * A mixer input with a connected source block is labelled by that block
+ * (`Delay Volume` / `Delay Pan`) instead of the static `Input N Level` / `Input N Pan`.
+ * Send/Return relays label by the pair (`Send 1`), not their `return-*` kind.
+ * Inputs with no cable stay on their numbered labels and render disabled. An
+ * input fed by the IN rail keeps its numbered label but stays enabled.
+ */
+export function getMixerParamSchema(
+  blockId: string,
+  blocks: BlockInstance[],
+  edges: EdgeInstance[],
+): ParamFieldSchema[] {
+  const base = getParamSchema('mixer') as KnobField[]
+  return base.map((field) => {
+    const match = /^in(\d+)_(level|pan)$/.exec(field.key)
+    if (!match) return field
+    const port = Number(match[1])
+    const edge = edges.find((e) => e.to.blockId === blockId && e.to.port === port)
+    if (!edge) return { ...field, disabled: true }
+    const source = blocks.find((b) => b.id === edge.from.blockId)
+    if (!source) return { ...field, disabled: false }
+    // A Return is labelled by the Send it reads - that is where the signal
+    // really comes from (issue #274, #566).
+    const origin = isReturnKind(source.kind) ? sendForBus(blocks, relayLinkOf(source)) : undefined
+    const sourceLabel = blockInstanceLabel(origin ?? source, blocks)
+    const noun = match[2] === 'level' ? 'Volume' : 'Pan'
+    return { ...field, label: `${sourceLabel} ${noun}`, disabled: false }
+  })
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { Block, EffectParams } from '@/engine/blocks/Block'
 import { useGraphStore } from '@/state/graphStore'
 
@@ -6,11 +6,7 @@ import { useGraphStore } from '@/state/graphStore'
  * The displayed param values for one block, and the setter that writes them.
  *
  * Shared by EffectParamsPanel (the inspector strip) and EffectDetailsDialog
- * (the full dialog). Both render the same schema against the same block, and
- * both used to carry their own copy of this logic - which meant two live
- * `JSON.stringify`-keyed store subscriptions per selected block, since the
- * dialog is mounted whenever an effect block is selected rather than only
- * while it is open.
+ * (the full dialog). Both render the same schema against the same block.
  *
  * Local state is the source of truth for what is displayed, updated
  * optimistically on every change, rather than re-reading `block.getParams()`
@@ -32,22 +28,23 @@ export function useBlockParamValues(blockId: string | null, block: Block | null)
       : undefined),
   }))
 
-  // A stable JSON key, so store updates to *other* blocks don't retrigger the
-  // sync. Keeps local values correct when the store changes from outside the
-  // knob: undo, preset load, MIDI, automation.
-  const storeParamsKey = useGraphStore((s) => {
-    if (!blockId) return ''
-    const p = s.blocks.find((b) => b.id === blockId)?.params
-    return p ? JSON.stringify(p) : ''
-  })
+  // Direct reference selector: other blocks' edits keep this block's `params`
+  // reference intact, so Zustand skips re-renders without JSON.stringify.
+  // Keeps local values synced when the store changes from outside the knob:
+  // undo, preset load, MIDI, automation.
+  const storeParams = useGraphStore((s) =>
+    blockId ? (s.blocks.find((b) => b.id === blockId)?.params ?? null) : null,
+  )
 
   useEffect(() => {
-    if (!storeParamsKey) return
-    const parsed = JSON.parse(storeParamsKey) as EffectParams
-    setValues((prev) => ({ ...prev, ...parsed }))
-    // storeParamsKey is the whole payload; parsing it inside keeps the dep list
-    // to the one stable string.
-  }, [storeParamsKey])
+    if (!storeParams) return
+    setValues((prev) => {
+      for (const [k, v] of Object.entries(storeParams)) {
+        if (!Object.is(prev[k], v)) return { ...prev, ...storeParams }
+      }
+      return prev
+    })
+  }, [storeParams])
 
   // Switching blocks replaces the values outright rather than merging, so a
   // param the new block doesn't have can't linger from the previous one.
@@ -58,11 +55,14 @@ export function useBlockParamValues(blockId: string | null, block: Block | null)
     setValues({ ...(block?.getParams() ?? {}), ...(latest ?? {}) })
   }, [block, blockId])
 
-  const setParam = (key: string, value: number | string) => {
-    if (!blockId) return
-    useGraphStore.getState().setBlockParams(blockId, { [key]: value })
-    setValues((prev) => ({ ...prev, [key]: value }))
-  }
+  const setParam = useCallback(
+    (key: string, value: number | string) => {
+      if (!blockId) return
+      useGraphStore.getState().setBlockParams(blockId, { [key]: value })
+      setValues((prev) => (Object.is(prev[key], value) ? prev : { ...prev, [key]: value }))
+    },
+    [blockId],
+  )
 
   return { values, setParam }
 }

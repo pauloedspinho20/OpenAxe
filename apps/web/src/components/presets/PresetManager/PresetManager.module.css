@@ -51,7 +51,7 @@
 .slotIndex {
   font-family: var(--font-display);
   font-size: 10px;
-  color: var(--accent);
+  color: var(--ink-2);
   flex-shrink: 0;
   width: 26px;
 }
@@ -72,16 +72,6 @@
   font-size: 10px;
   letter-spacing: 0.08em;
   color: var(--ink-3);
-}
-
-.favoriteBtn {
-  background: none;
-  border: none;
-  color: var(--led-warn);
-  font-size: 15px;
-  cursor: pointer;
-  padding: 0;
-  flex-shrink: 0;
 }
 
 .rowInfo {
@@ -113,36 +103,78 @@
   flex-shrink: 0;
 }
 
-.actionBtn {
-  font-family: var(--font-display);
-  font-size: 10px;
-  letter-spacing: 0.04em;
-  color: var(--ink-2);
-  background: none;
-  border: 1px solid var(--seam-strong);
-  border-radius: var(--r-sm);
-  padding: var(--sp-1) var(--sp-2);
-  cursor: pointer;
-}
-
-.actionBtn:hover:not(:disabled) {
-  color: var(--accent);
-  border-color: var(--accent);
-}
-
-.actionBtn:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-.actionBtnDanger:hover:not(:disabled) {
-  color: var(--led-hot);
-  border-color: var(--led-hot);
-}
-
 .confirmRow {
   display: flex;
   justify-content: flex-end;
   gap: var(--sp-2);
   margin-top: var(--sp-3);
+}
+
+.filterBar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.filterInput {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  font-family: var(--font-display);
+  font-size: 16px;
+  color: var(--ink-1);
+  background: var(--panel-raised);
+  border: 1px solid var(--seam-strong);
+  border-radius: var(--r-sm);
+  padding: var(--sp-2) var(--sp-3);
+  min-height: var(--target-min);
+}
+
+.filterInput:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.sheetActions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+@media (max-width: var(--mw-lg)) {
+  .saveRow {
+    flex-wrap: wrap;
+  }
+
+  .saveRow .nameInput {
+    flex: 1 1 100%;
+    font-size: 16px;
+    min-height: var(--target-min);
+  }
+
+  .saveRow > button {
+    flex: 1 1 auto;
+  }
+
+  .nameInput {
+    font-size: 16px;
+    min-height: var(--target-min);
+  }
+
+  .list {
+    flex: 1;
+    min-height: 0;
+    padding-right: 0;
+  }
+
+  .row {
+    gap: var(--sp-2);
+    padding: var(--sp-2) var(--sp-3);
+    min-height: var(--target-min);
+  }
+
+  .confirmRow {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
 }

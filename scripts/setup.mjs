@@ -32,6 +32,8 @@ import {
   wantedPlatform,
 } from './lib/native-bindings.mjs'
 
+import { cleanStaleCmakeCache } from './cmake-cache.mjs'
+
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const argv = process.argv.slice(2)
 const webOnly = argv.includes('--web-only')
@@ -45,10 +47,20 @@ const ok = (text) => console.log(`  ok    ${text}`)
 const skip = (text) => console.log(`  skip  ${text}`)
 const warn = (text) => console.log(`  warn  ${text}`)
 
+/** On Windows pnpm/npm/npx are .cmd shims that CreateProcess can't launch
+ *  directly — they need the shell; cmake/git/node are real .exe and must not. */
+const needsShell = (command) =>
+  process.platform === 'win32' && /^(pnpm|npm|npx|yarn)(\.cmd)?$/i.test(command)
+
 /** Run a command, streaming its output. Returns false instead of throwing. */
 function run(command, args, options = {}) {
   console.log(`  $ ${command} ${args.join(' ')}`)
-  const result = spawnSync(command, args, { cwd: root, stdio: 'inherit', ...options })
+  const result = spawnSync(command, args, {
+    cwd: root,
+    stdio: 'inherit',
+    shell: needsShell(command),
+    ...options,
+  })
   return result.status === 0
 }
 
@@ -59,6 +71,7 @@ function capture(command, args) {
       cwd: root,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
+      shell: needsShell(command),
     }).trim()
   } catch {
     return ''
@@ -115,15 +128,9 @@ const submodules = [
     ],
   },
   {
-    name: 'dragonfly-reverb',
-    sentinel: 'packages/core/third_party/dragonfly-reverb/plugins',
-    args: ['submodule', 'update', '--init', '--', 'packages/core/third_party/dragonfly-reverb'],
-  },
-  {
-    name: "dragonfly's dpf",
-    sentinel: 'packages/core/third_party/dragonfly-reverb/dpf/Makefile',
-    args: ['submodule', 'update', '--init', '--depth', '1', '--', 'dpf'],
-    cwd: join(root, 'packages/core/third_party/dragonfly-reverb'),
+    name: 'daisysp (chorus DSP)',
+    sentinel: 'packages/core/third_party/daisysp/Source/Effects/chorus.h',
+    args: ['submodule', 'update', '--init', '--', 'packages/core/third_party/daisysp'],
   },
 ]
 
@@ -233,6 +240,11 @@ if (submodulesOnly) {
     ],
   ]
   for (const [name, args] of configures) {
+    // The Docker runner mounts this same tree at /work, so a cache written
+    // there (or vice versa) must be dropped before reconfiguring.
+    const buildFlag = args[args.indexOf('-B') + 1]
+    const sourceFlag = args[args.indexOf('-S') + 1]
+    cleanStaleCmakeCache(join(root, sourceFlag), join(root, buildFlag))
     if (!run('cmake', args)) fail(`cmake could not configure ${name}.`)
     ok(name)
   }

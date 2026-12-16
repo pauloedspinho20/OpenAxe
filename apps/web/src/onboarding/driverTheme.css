@@ -1,0 +1,115 @@
+@import 'driver.js/dist/driver.css';
+
+/* Layer Driver.js cleanly above all OpenAxe dialogs (up to z-index: 400) and toasts (z-index: 1000). */
+.driver-layer {
+  z-index: 1010 !important;
+}
+
+.driver-overlay {
+  z-index: 1010 !important;
+}
+
+.driver-active-element {
+  z-index: 1011 !important;
+}
+
+.driver-popover.openaxe-driver-popover {
+  z-index: 1012 !important;
+  min-width: min(280px, calc(100vw - 24px));
+  max-width: min(360px, calc(100vw - 24px));
+  padding: var(--sp-4);
+  background: var(--panel-raised);
+  color: var(--ink-1);
+  border: 1px solid var(--seam-strong);
+  border-radius: var(--r-md);
+  box-shadow:
+    var(--shadow-panel),
+    0 12px 32px var(--shadow-deep);
+  font-family: var(--font-body);
+}
+
+.driver-popover.openaxe-driver-popover .driver-popover-title {
+  padding-right: var(--sp-6);
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-1);
+  line-height: 1.35;
+}
+
+.driver-popover.openaxe-driver-popover .driver-popover-description {
+  margin-top: var(--sp-2);
+  font-family: var(--font-body);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+
+.driver-popover.openaxe-driver-popover .openaxe-driver-close-slot {
+  position: absolute;
+  top: var(--sp-2);
+  right: var(--sp-2);
+  width: auto;
+  height: auto;
+  display: inline-flex;
+  z-index: 1;
+}
+
+.driver-popover.openaxe-driver-popover .driver-popover-footer {
+  margin-top: var(--sp-4);
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--seam);
+  gap: var(--sp-2);
+}
+
+.driver-popover.openaxe-driver-popover .driver-popover-progress-text {
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+}
+
+.driver-popover.openaxe-driver-popover .driver-popover-navigation-btns {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.driver-popover.openaxe-driver-popover .openaxe-driver-nav-slot {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.driver-popover.openaxe-driver-popover .openaxe-driver-mirror {
+  display: none !important;
+}
+
+.driver-popover.openaxe-driver-popover .driver-popover-navigation-btns button + button {
+  margin-inline-start: 0;
+}
+
+.driver-popover.openaxe-driver-popover .driver-popover-arrow-side-left {
+  border-left-color: var(--panel-raised);
+}
+
+.driver-popover.openaxe-driver-popover .driver-popover-arrow-side-right {
+  border-right-color: var(--panel-raised);
+}
+
+.driver-popover.openaxe-driver-popover .driver-popover-arrow-side-top {
+  border-top-color: var(--panel-raised);
+}
+
+.driver-popover.openaxe-driver-popover .driver-popover-arrow-side-bottom {
+  border-bottom-color: var(--panel-raised);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .driver-fade .driver-overlay,
+  .driver-fade .driver-popover {
+    animation: none !important;
+  }
+}

@@ -18,17 +18,6 @@
   text-transform: uppercase;
 }
 
-.select {
-  font: inherit;
-  font-family: var(--font-display);
-  font-size: 12px;
-  color: var(--ink-1);
-  background: var(--screen-bg);
-  border: 1px solid var(--seam-strong);
-  border-radius: var(--r-sm);
-  padding: var(--sp-2) var(--sp-3);
-}
-
 .hint {
   color: var(--ink-3);
   font-size: 12px;
@@ -53,7 +42,7 @@
 }
 
 .rowFlash {
-  border-color: var(--accent);
+  border-color: var(--state-on);
 }
 
 .rowLabel {
@@ -66,7 +55,7 @@
 .binding {
   font-family: var(--font-display);
   font-size: 11px;
-  color: var(--accent);
+  color: var(--state-on);
   flex-shrink: 0;
 }
 
@@ -75,29 +64,6 @@
   font-size: 11px;
   color: var(--ink-3);
   flex-shrink: 0;
-}
-
-.clearBtn {
-  font-family: var(--font-display);
-  font-size: 10px;
-  letter-spacing: 0.04em;
-  color: var(--ink-2);
-  background: none;
-  border: 1px solid var(--seam-strong);
-  border-radius: var(--r-sm);
-  padding: var(--sp-1) var(--sp-2);
-  cursor: pointer;
-  flex-shrink: 0;
-}
-
-.clearBtn:hover:not(:disabled) {
-  color: var(--led-hot);
-  border-color: var(--led-hot);
-}
-
-.clearBtn:disabled {
-  opacity: 0.4;
-  cursor: default;
 }
 
 .addRow {
@@ -118,20 +84,22 @@
   padding: var(--sp-2) var(--sp-3);
 }
 
-.dangerBtn {
-  font-family: var(--font-display);
-  font-size: 10px;
-  letter-spacing: 0.04em;
-  color: var(--ink-2);
-  background: none;
-  border: 1px solid var(--seam-strong);
-  border-radius: var(--r-sm);
-  padding: var(--sp-2) var(--sp-3);
-  cursor: pointer;
+.resetBtn {
   align-self: flex-start;
 }
 
-.dangerBtn:hover {
-  color: var(--led-hot);
-  border-color: var(--led-hot);
+@media (max-width: var(--mw-lg)) {
+  .row {
+    flex-wrap: wrap;
+    gap: var(--sp-2);
+  }
+
+  .rowLabel {
+    flex-basis: 100%;
+  }
+
+  .numberInput {
+    font-size: 16px;
+    min-height: var(--target-min);
+  }
 }

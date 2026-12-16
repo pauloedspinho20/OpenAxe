@@ -1,5 +1,6 @@
 import { COMPILED_BLOCK_KINDS } from '../effects/generatedBlockConfig'
 import type { BlockKind } from './blocks/Block'
+import { relayPingStateName, type RelayPingStatus } from './relayPing'
 
 /**
  * Thin TS wrapper around the single rig `AudioWorkletProcessor`
@@ -20,7 +21,7 @@ import type { BlockKind } from './blocks/Block'
 const PROCESSOR_NAME = 'nam-studio-rig-processor'
 
 const registeredContexts = new WeakMap<BaseAudioContext, Promise<void>>()
-const wasmBytesByContext = new WeakMap<BaseAudioContext, Promise<ArrayBuffer>>()
+const wasmModuleByContext = new WeakMap<BaseAudioContext, Promise<WebAssembly.Module>>()
 
 /** packages/core/include/openaxe/api.h's OpenAxeBlockKind, indexed by web BlockKind. */
 export const KIND_TO_CORE: Record<BlockKind, number> = {
@@ -45,10 +46,12 @@ export const KIND_TO_CORE: Record<BlockKind, number> = {
   'pitch-shifter': 18,
   'granular-delay': 19,
   rotary: 20,
-  'send-1': 21,
-  'return-1': 22,
-  'send-2': 23,
-  'return-2': 24,
+  // 21/22 were send-1/return-1; 23/24 (send-2/return-2) were retired (#566).
+  send: 21,
+  return: 22,
+  // Reuses send-2's old ordinal: kinds are saved by name, never by ordinal,
+  // and this map ships with its own WASM build.
+  synth: 23,
 }
 
 /** What the core reports about a loaded capture (`openaxe_block_model_info`). */
@@ -66,6 +69,44 @@ export interface RigModelInfo {
 
 export type RigConnectResult = { ok: true } | { ok: false; reason: string }
 
+/**
+ * The narrow worklet surface a block facade (RigBlock) drives. RigWorkletNode
+ * implements it for the live rig; StagedRig adapts it with `stage: true`
+ * baked into every message so the same RigBlock code builds the staged rig
+ * (issue #367). Staged param writes bypass the rAF coalescing buffer
+ * deliberately: preset builds are one-shot (no knob-drag stream to collapse),
+ * and sharing the buffer would collide live/staged writes for the same
+ * block id.
+ */
+/** What a synth block's pitch tracker hears (#595): Hz (0 = nothing confident), 0..1, note on. */
+export interface SynthTracking {
+  hz: number
+  confidence: number
+  gate: boolean
+}
+
+export interface RigBlockPort {
+  setParam(blockId: string, key: string, value: number): void
+  setBypass(blockId: string, bypassed: boolean): void
+  setReverbAlgorithm(blockId: string, algorithm: string): void
+  /** One synth config field (#592/#595; codes from effects/synthConfig.ts). */
+  setSynthConfig(blockId: string, field: number, value: number): void
+  /** A Send's bus, or the bus a Return reads (0 = unlinked) - issue #566. */
+  setRelayLink(blockId: string, link: number): void
+  /** A relay's audio-interface channel code (0 = none) - issue #566. */
+  setRelayHardware(blockId: string, code: number): void
+  /** Mute a relay's output (issue #566). */
+  setRelayMuted(blockId: string, muted: boolean): void
+  /** A hardware Return's latency for delay compensation, ms (0 = off) - issue #566. */
+  setRelayCompensation(blockId: string, ms: number): void
+  setTrim(blockId: string, input?: number, output?: number): void
+  loadModel(blockId: string, json: string, slimSize?: number): Promise<RigModelInfo>
+  unloadModel(blockId: string): Promise<void>
+  setSlimSize(blockId: string, slimSize: number): Promise<void>
+  loadIr(blockId: string, samples: Float32Array): Promise<void>
+  unloadIr(blockId: string): Promise<void>
+}
+
 interface WorkletReply {
   id: number
   ok: boolean
@@ -74,9 +115,31 @@ interface WorkletReply {
   meters?: Record<string, number>
   inputMeters?: Record<string, number>
   gainReductions?: Record<string, number>
+  synthTracking?: SynthTracking
+  /** Latest analyser-tap samples (mono), or absent while the tap is filling / off. */
+  samples?: { in?: Float32Array; out: Float32Array }
   gateGains?: Record<string, number>
+  /** relayPingPoll's raw result (issue #566). */
+  ping?: { state: number; latencySamples: number; latencyMs: number; correlation: number }
   /** Core block-kind ids this WASM was built with - see assertCompiledKindsMatchConfig. */
   compiledKinds?: number[]
+  /** stageCommit answered "a switch is already in flight" - the caller retries. */
+  busy?: boolean
+  /** switchActive answer: a fade or tail drain is in flight. */
+  active?: boolean
+  /** Backing-track player status after a `player` op (issue #205). */
+  player?: PlayerStatus
+}
+
+/** Backing-track player state, as the core reports it (frames at the track's rate). */
+export interface PlayerStatus {
+  position: number
+  length: number
+  sampleRate: number
+  playing: boolean
+  meter: number
+  /** A count-in is sounding; the track hasn't started yet. */
+  counting?: boolean
 }
 
 function ensureWorkletRegistered(context: AudioContext): Promise<void> {
@@ -88,15 +151,39 @@ function ensureWorkletRegistered(context: AudioContext): Promise<void> {
   return promise
 }
 
-/** AudioWorkletGlobalScope can't be trusted to have fetch(), so fetch here. */
-function fetchWasmBytes(context: AudioContext): Promise<ArrayBuffer> {
-  let promise = wasmBytesByContext.get(context)
+/**
+ * Compile the core WASM on the main thread, streaming, so compilation starts
+ * as the ~1MB download arrives instead of only after it lands in memory.
+ * AudioWorkletGlobalScope can't be trusted to have fetch(), so the fetch stays
+ * here; the compiled `WebAssembly.Module` (structured-cloneable) is what gets
+ * handed to the worklet, which skips its own compile.
+ *
+ * `compileStreaming` rejects when the host doesn't send `application/wasm`, so
+ * the same response is buffered as a fallback - a MIME gap costs only the
+ * streaming overlap, not correctness. `response.clone()` lets the fallback
+ * reuse the already in-flight download rather than fetching twice.
+ */
+function fetchWasmModule(context: AudioContext): Promise<WebAssembly.Module> {
+  let promise = wasmModuleByContext.get(context)
   if (!promise) {
-    promise = fetch('/wasm-core/openaxe_core.wasm').then((response) => response.arrayBuffer())
-    wasmBytesByContext.set(context, promise)
+    promise = (async () => {
+      const response = await fetch('/wasm-core/openaxe_core.wasm')
+      if (typeof WebAssembly.compileStreaming === 'function') {
+        try {
+          return await WebAssembly.compileStreaming(response.clone())
+        } catch {
+          // Fall through to the buffered path below.
+        }
+      }
+      return WebAssembly.compile(await response.arrayBuffer())
+    })()
+    wasmModuleByContext.set(context, promise)
   }
   return promise
 }
+
+/** Interface channels the worklet's hardware input/output carry (issue #566). */
+export const HARDWARE_CHANNELS = 16
 
 export class RigWorkletNode {
   /** The worklet itself - connect audio to and from this. */
@@ -123,20 +210,23 @@ export class RigWorkletNode {
   }
 
   static async create(context: AudioContext): Promise<RigWorkletNode> {
-    const [, wasmBytes] = await Promise.all([
+    const [, wasmModule] = await Promise.all([
       ensureWorkletRegistered(context),
-      fetchWasmBytes(context),
+      fetchWasmModule(context),
     ])
     const node = new AudioWorkletNode(context, PROCESSOR_NAME, {
-      numberOfInputs: 1,
-      numberOfOutputs: 1,
-      outputChannelCount: [2],
+      // Input/output 1 carry the audio interface's raw channels for hardware
+      // Send/Return relays (issue #566). They stay unconnected - and cost a
+      // few silent copies per quantum - until a hardware relay is placed.
+      numberOfInputs: 2,
+      numberOfOutputs: 2,
+      outputChannelCount: [2, HARDWARE_CHANNELS],
       // reverbKind: the worklet needs to recognise reverb blocks to route the
       // ReverbControl abstraction, and used to carry its own copy of the
       // ordinal. That copy went stale in #330 (9 vs 8) and silently swallowed
       // every reverb param write, so KIND_TO_CORE is now the single source and
       // the worklet is told rather than told twice.
-      processorOptions: { wasmBytes, reverbKind: KIND_TO_CORE.reverb },
+      processorOptions: { wasmModule, reverbKind: KIND_TO_CORE.reverb },
     })
     const rig = new RigWorkletNode(node)
     // Deliberately not awaited: this is a diagnostic, and blocking engine
@@ -203,6 +293,22 @@ export class RigWorkletNode {
     void this.request(message).then((reply) => {
       if (!reply.ok && reply.error) console.warn(`[rig] ${message.type}: ${reply.error}`)
     })
+  }
+
+  // ── Backing-track player (issue #205) ───────────────────────────────────
+
+  /**
+   * One backing-track player op (see the worklet's handlePlayer). Rejects
+   * with the worklet's error; resolves with the player's status after the op.
+   */
+  async player(
+    op: string,
+    args: Record<string, unknown> = {},
+    transfer?: Transferable[],
+  ): Promise<PlayerStatus> {
+    const reply = await this.request({ type: 'player', op, ...args }, transfer)
+    if (!reply.ok || !reply.player) throw new Error(reply.error ?? `player ${op} failed`)
+    return reply.player
   }
 
   // ── Topology ────────────────────────────────────────────────────────────
@@ -286,9 +392,65 @@ export class RigWorkletNode {
     this.send({ type: 'setBypass', block: blockId, bypassed })
   }
 
+  /**
+   * One field of a synth block's structured config (#592) - field/value as
+   * openaxe/api.h's OpenAxeSynthConfigField documents them (e.g. field 8 =
+   * note source: 0 MIDI, 1 input pitch, 2 both). The panel (#595) builds on
+   * this.
+   */
+  setSynthConfig(blockId: string, field: number, value: number): void {
+    this.send({ type: 'setSynthConfig', block: blockId, field, value })
+  }
+
+  /**
+   * One MIDI message for the core's synth blocks (#593), to play `offset`
+   * frames into the worklet's next render quantum (see midi/synthMidi.ts).
+   * Fire-and-forget: no id, so no reply round-trip per note.
+   */
+  synthMidi(bytes: Uint8Array, offset: number): void {
+    this.node.port.postMessage({ type: 'synthMidi', bytes: Array.from(bytes), offset })
+  }
+
   /** Set a reverb block's algorithm (hall/room/plate/early-reflections). */
   setReverbAlgorithm(blockId: string, algorithm: string): void {
     this.send({ type: 'setReverbAlgorithm', block: blockId, algorithm })
+  }
+
+  setRelayLink(blockId: string, link: number): void {
+    this.send({ type: 'setRelayLink', block: blockId, link })
+  }
+
+  setRelayHardware(blockId: string, code: number): void {
+    this.send({ type: 'setRelayHardware', block: blockId, code })
+  }
+
+  setRelayMuted(blockId: string, muted: boolean): void {
+    this.send({ type: 'setRelayMuted', block: blockId, muted })
+  }
+
+  setRelayCompensation(blockId: string, ms: number): void {
+    this.send({ type: 'setRelayCompensation', block: blockId, ms })
+  }
+
+  /** Start a hardware latency ping (issue #566); false when the core refuses. */
+  async startRelayPing(outCode: number, inCode: number): Promise<boolean> {
+    const reply = await this.request({ type: 'relayPingStart', out: outCode, in: inCode })
+    return reply.ok
+  }
+
+  async pollRelayPing(): Promise<RelayPingStatus> {
+    const reply = await this.request({ type: 'relayPingPoll' })
+    const raw = reply.ping
+    if (!raw) return { state: 'failed', correlation: 0 }
+    const state = relayPingStateName(raw.state)
+    return state === 'measured'
+      ? {
+          state,
+          latencySamples: raw.latencySamples,
+          latencyMs: raw.latencyMs,
+          correlation: raw.correlation,
+        }
+      : { state, correlation: raw.correlation }
   }
 
   setTrim(blockId: string, input?: number, output?: number): void {
@@ -344,6 +506,146 @@ export class RigWorkletNode {
     await this.request({ type: 'unloadIr', block: blockId })
   }
 
+  // ── Gapless staged switching (issue #367) ─────────────────────────────
+  // The staged graph is built with the same messages as the live rig plus
+  // `stage: true`, then made live by stageCommit's crossfade. Staged param
+  // writes skip the rAF coalescing buffer (see RigBlockPort).
+
+  /** Open a staged graph for the next rig. Throws when the WASM is too old. */
+  async stageBegin(): Promise<void> {
+    const reply = await this.request({ type: 'stageBegin' })
+    if (!reply.ok) throw new Error(reply.error ?? 'stageBegin failed')
+  }
+
+  /**
+   * Crossfade the staged rig live. Returns 'committed', or 'busy' when a
+   * previous switch is still fading/draining (the staged graph is kept -
+   * retry). Throws on any other failure.
+   */
+  async stageCommit(fadeMs: number, drainMs: number): Promise<'committed' | 'busy'> {
+    const reply = await this.request({ type: 'stageCommit', fadeMs, drainMs })
+    if (reply.ok) return 'committed'
+    if (reply.busy) return 'busy'
+    throw new Error(reply.error ?? 'stageCommit failed')
+  }
+
+  /** Abandon the staged graph, if any. Never throws. */
+  async stageDiscard(): Promise<void> {
+    await this.request({ type: 'stageDiscard' }).catch(() => {})
+  }
+
+  /** True while a fade or tail drain is in flight. */
+  async switchActive(): Promise<boolean> {
+    const reply = await this.request({ type: 'switchActive' }).catch(() => null)
+    return reply?.ok === true && reply.active === true
+  }
+
+  addBlockStaged(id: string, kind: BlockKind, row: number, col: number): Promise<void> {
+    return this.request({
+      type: 'addBlock',
+      block: id,
+      kind: KIND_TO_CORE[kind],
+      row,
+      col,
+      stage: true,
+    }).then((r) => {
+      if (!r.ok) throw new Error(r.error ?? 'addBlock (staged) failed')
+    })
+  }
+
+  async connectStaged(
+    from: { blockId: string; port: number },
+    to: { blockId: string; port: number },
+    id: string,
+  ): Promise<RigConnectResult> {
+    const reply = await this.request({
+      type: 'connect',
+      fromId: from.blockId,
+      fromPort: from.port,
+      toId: to.blockId,
+      toPort: to.port,
+      edgeId: id,
+      stage: true,
+    })
+    return reply.ok ? { ok: true } : { ok: false, reason: reply.error ?? 'connection rejected' }
+  }
+
+  setParamStaged(blockId: string, key: string, value: number): void {
+    this.send({ type: 'setParam', block: blockId, key, value, stage: true })
+  }
+
+  setBypassStaged(blockId: string, bypassed: boolean): void {
+    this.send({ type: 'setBypass', block: blockId, bypassed, stage: true })
+  }
+
+  setReverbAlgorithmStaged(blockId: string, algorithm: string): void {
+    this.send({ type: 'setReverbAlgorithm', block: blockId, algorithm, stage: true })
+  }
+
+  /** The synth block's live tracking readout, or null for any other block. */
+  async synthTracking(blockId: string): Promise<SynthTracking | null> {
+    const reply = await this.request({ type: 'synthTracking', block: blockId })
+    return reply.ok && reply.synthTracking ? reply.synthTracking : null
+  }
+
+  setSynthConfigStaged(blockId: string, field: number, value: number): void {
+    this.send({ type: 'setSynthConfig', block: blockId, field, value, stage: true })
+  }
+
+  setRelayLinkStaged(blockId: string, link: number): void {
+    this.send({ type: 'setRelayLink', block: blockId, link, stage: true })
+  }
+
+  setRelayHardwareStaged(blockId: string, code: number): void {
+    this.send({ type: 'setRelayHardware', block: blockId, code, stage: true })
+  }
+
+  setRelayMutedStaged(blockId: string, muted: boolean): void {
+    this.send({ type: 'setRelayMuted', block: blockId, muted, stage: true })
+  }
+
+  setRelayCompensationStaged(blockId: string, ms: number): void {
+    this.send({ type: 'setRelayCompensation', block: blockId, ms, stage: true })
+  }
+
+  setTrimStaged(blockId: string, input?: number, output?: number): void {
+    this.send({ type: 'setTrim', block: blockId, input, output, stage: true })
+  }
+
+  async loadModelStaged(blockId: string, json: string, slimSize?: number): Promise<RigModelInfo> {
+    const bytes = new TextEncoder().encode(json)
+    const reply = await this.request(
+      {
+        type: 'loadModel',
+        block: blockId,
+        bytes: bytes.buffer,
+        byteLength: bytes.byteLength,
+        ...(slimSize === undefined ? {} : { slimSize }),
+        stage: true,
+      },
+      [bytes.buffer],
+    )
+    if (!reply.ok || !reply.info)
+      throw new Error(reply.error ?? 'the core could not load this model')
+    return reply.info
+  }
+
+  async unloadModelStaged(blockId: string): Promise<void> {
+    await this.request({ type: 'unloadModel', block: blockId, stage: true })
+  }
+
+  async setSlimSizeStaged(blockId: string, slimSize: number): Promise<void> {
+    await this.request({ type: 'setSlimSize', block: blockId, value: slimSize, stage: true })
+  }
+
+  async loadIrStaged(blockId: string, samples: Float32Array): Promise<void> {
+    await this.request({ type: 'loadIr', block: blockId, samples, stage: true }, [samples.buffer])
+  }
+
+  async unloadIrStaged(blockId: string): Promise<void> {
+    await this.request({ type: 'unloadIr', block: blockId, stage: true })
+  }
+
   // ── Meters ──────────────────────────────────────────────────────────────
 
   /** Peak per block id from the core's own meters (openaxe_get_meter). */
@@ -356,6 +658,32 @@ export class RigWorkletNode {
   async inputMeters(): Promise<Record<string, number>> {
     const reply = await this.request({ type: 'inputMeters' })
     return reply.inputMeters ?? {}
+  }
+
+  /** Switch a block's analysis tap on or off (openaxe_set_block_tap). Off by default. */
+  setBlockTap(blockId: string, enabled: boolean): void {
+    this.send({ type: 'blockTap', block: blockId, enabled })
+  }
+
+  /** Switch the master-bus tap on or off (openaxe_set_master_tap). */
+  setMasterTap(enabled: boolean): void {
+    this.send({ type: 'masterTap', enabled })
+  }
+
+  /** The master bus's last `count` mono samples (pre-mute), or null if the tap is off or filling. */
+  async masterSamples(count: number): Promise<Float32Array | null> {
+    const reply = await this.request({ type: 'masterSamples', count })
+    return reply.samples?.out ?? null
+  }
+
+  /** The block's last `count` input/output samples, or null if the tap is off or still filling. */
+  async blockSamples(
+    blockId: string,
+    count: number,
+  ): Promise<{ in: Float32Array; out: Float32Array } | null> {
+    const reply = await this.request({ type: 'blockSamples', block: blockId, count })
+    const samples = reply.samples
+    return samples?.in ? { in: samples.in, out: samples.out } : null
   }
 
   /** Gain reduction in dB (≤0) per block id from openaxe_get_gain_reduction. */

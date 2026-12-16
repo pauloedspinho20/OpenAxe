@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { render, screen, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GraphRig } from '../../../engine/GraphRig'
 import { useGraphStore } from '../../../state/graphStore'
 import { useSceneStore } from '../../../state/sceneStore'
@@ -8,6 +8,7 @@ import { usePresetBankStore } from '../../../state/presetBankStore'
 import { useCurrentPresetStore } from '../../../state/currentPresetStore'
 import { usePresetManager } from '../../../state/presetManager'
 import { useSceneManager } from '../../../state/sceneManager'
+import { useSettingsStore } from '../../../state/settingsStore'
 import { createEmptyBank } from '../../../scenes/sceneBankStore'
 import { createEmptyPresetBank } from '../../../presets/presetBankStore'
 import type { Preset } from '../../../presets/types'
@@ -63,6 +64,8 @@ function emptyPreset(overrides: Partial<Preset> = {}): Preset {
 }
 
 describe('SceneBar', () => {
+  const originalMatchMedia = window.matchMedia
+
   beforeEach(() => {
     goToSlotMock.mockClear()
     prevSceneMock.mockClear()
@@ -74,6 +77,15 @@ describe('SceneBar', () => {
     usePresetManager.getState().closeManager()
     useCurrentPresetStore.getState().setSaved(null)
     useGraphStore.setState({ blocks: [], edges: [], masterLevel: 1, masterMuted: false })
+    useSettingsStore.setState({ warnUnsavedPreset: true })
+  })
+
+  afterEach(() => {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: originalMatchMedia,
+    })
   })
 
   it('renders nothing until the scene store hydrates', () => {
@@ -88,7 +100,7 @@ describe('SceneBar', () => {
 
     const buttons = screen.getAllByRole('button', { name: /Pick a different preset for slot/ })
     expect(buttons).toHaveLength(8)
-    await waitFor(() => expect(screen.getByText('5 My Lead Tone')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('My Lead Tone')).toBeInTheDocument())
 
     expect(screen.getByTitle('My Lead Tone')).toHaveAttribute('aria-pressed', 'true')
   })
@@ -156,5 +168,83 @@ describe('SceneBar', () => {
     render(<SceneBar rig={null} context={null} />)
 
     await waitFor(() => expect(screen.getByTitle('…')).toBeInTheDocument())
+  })
+
+  it('renders a compact 1-row bar on mobile and opens slot actions sheet on active slot tap', async () => {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: vi.fn((query: string) => ({
+        matches: query.includes('max-width: 920px'),
+        media: query,
+        onchange: null,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        dispatchEvent: () => true,
+      })),
+    })
+
+    hydrateStores()
+    useSceneStore.getState().setActive(0, 4)
+    render(<SceneBar rig={null} context={null} />)
+
+    await waitFor(() => expect(screen.getByTitle('My Lead Tone')).toHaveTextContent('5'))
+
+    fireEvent.click(screen.getByRole('button', { name: /Slot 1/ }))
+    expect(goToSlotMock).toHaveBeenCalledWith(0, { source: 'ui' })
+
+    fireEvent.click(screen.getByRole('button', { name: /Slot 5.*tap for slot actions/ }))
+    const sheet = screen.getByRole('dialog', { name: 'Slot 5 — My Lead Tone' })
+    expect(sheet).toBeInTheDocument()
+    expect(sheet).toContainElement(screen.getByRole('button', { name: 'Pick preset' }))
+    expect(sheet).toContainElement(screen.getByRole('button', { name: 'Rename' }))
+    expect(sheet).toContainElement(screen.getByRole('button', { name: 'Clear slot' }))
+  })
+
+  describe('switching away from unsaved changes', () => {
+    const fakeRig = { getBlock: () => null } as unknown as GraphRig
+
+    /** Slot 5 holds "My Lead Tone", which has been edited since it was saved. */
+    async function renderDirty() {
+      hydrateStores()
+      useSceneStore.getState().setActive(0, 4)
+      useCurrentPresetStore.getState().setSaved(emptyPreset())
+      useGraphStore.getState().addBlock('compressor', 0, 0)
+      render(<SceneBar rig={fakeRig} context={null} />)
+      await waitFor(() => expect(screen.getByText('My Lead Tone')).toBeInTheDocument())
+      // Slot 1 is empty and not the active slot.
+      fireEvent.click(screen.getAllByTitle('Empty')[0]!)
+    }
+
+    it('asks first while the warning is on', async () => {
+      await renderDirty()
+      expect(screen.getByRole('dialog', { name: 'Unsaved changes' })).toBeInTheDocument()
+      expect(goToSlotMock).not.toHaveBeenCalled()
+    })
+
+    it('switches without asking when the warning is off', async () => {
+      useSettingsStore.setState({ warnUnsavedPreset: false })
+      await renderDirty()
+      expect(screen.queryByRole('dialog', { name: 'Unsaved changes' })).toBeNull()
+      expect(goToSlotMock).toHaveBeenCalledWith(0, { source: 'ui' })
+    })
+
+    it('"Don\'t ask again" with DISCARD turns the warning off and switches', async () => {
+      await renderDirty()
+      fireEvent.click(screen.getByRole('switch', { name: "Don't ask again" }))
+      fireEvent.click(screen.getByRole('button', { name: 'DISCARD' }))
+      expect(useSettingsStore.getState().warnUnsavedPreset).toBe(false)
+      expect(goToSlotMock).toHaveBeenCalledWith(0, { source: 'ui' })
+    })
+
+    it('"Don\'t ask again" with CANCEL leaves the warning on', async () => {
+      await renderDirty()
+      fireEvent.click(screen.getByRole('switch', { name: "Don't ask again" }))
+      fireEvent.click(screen.getByRole('button', { name: 'CANCEL' }))
+      expect(useSettingsStore.getState().warnUnsavedPreset).toBe(true)
+      expect(goToSlotMock).not.toHaveBeenCalled()
+    })
   })
 })

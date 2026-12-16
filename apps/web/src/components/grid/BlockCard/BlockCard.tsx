@@ -1,5 +1,11 @@
 import { memo, useRef, useState } from 'react'
-import { BlockIcon, toast } from '@openaxe/ui'
+import {
+  BlockIcon,
+  ContextMenu,
+  toast,
+  type ContextMenuAnchor,
+  type ContextMenuItem,
+} from '@openaxe/ui'
 import { useGraphStore, type BlockInstance } from '../../../state/graphStore'
 import { useEngineVersion } from '../../../state/engineVersion'
 import { useSelection } from '../../../state/selection'
@@ -10,7 +16,7 @@ import { resolveGridCell } from '../gridGeometry'
 import type { BlockKind } from '../../../engine/blocks/Block'
 import { EFFECT_KINDS, NAM_MODEL_KINDS } from '../../../engine/blocks/blockRegistry'
 import { MIXER_INPUT_COUNT } from '@/engine/blocks/MixerBlock'
-import { BLOCK_KIND_LABELS } from '../blockOptions'
+import { blockInstanceLabel } from '../blockOptions'
 import { DotsHorizontalIcon } from '@openaxe/ui'
 import { blockColorVar } from '../blockColors'
 import { JackDisconnect } from '../JackDisconnect/JackDisconnect'
@@ -29,7 +35,9 @@ export interface BlockCardProps {
   /** Armed jack id for mobile two-tap connection (pulse). */
   armedJackId?: string | null
   /** Open the mobile action sheet (⋯) for this block. */
-  onOpenMenu?: () => void
+  onOpenMenu?: (blockId: string) => void
+  /** Invoked when the user taps/activates the card to inspect it. */
+  onSelectBlock?: () => void
 }
 
 export interface BlockDragInfo {
@@ -42,17 +50,17 @@ export interface BlockDragInfo {
 /** A click barely moves the pointer; anything past this is a drag, not a select. */
 const CLICK_VS_DRAG_THRESHOLD_PX = 4
 
-/** Input jacks to draw. Send/Return relays (issue #274) show a single side: Send has an input jack (its output is the implicit hop to its Return), Return has an output jack only. */
+/** Input jacks to draw. Send/Return relays (issue #274) show a single side: Send has an input jack (its output is the implicit hop to its Returns), Return has an output jack only. */
 function portCount(kind: BlockKind): number {
-  if (kind === 'return-1' || kind === 'return-2') return 0
+  if (kind === 'return') return 0
   return kind === 'mixer' ? MIXER_INPUT_COUNT : 1
 }
 
 function outputPortCount(kind: BlockKind): number {
-  // A send routes implicitly into its return, so it draws no output jack.
+  // A send routes implicitly into its returns, so it draws no output jack.
   // Every other kind has exactly one - the splitter was the only multi-output
   // kind and it is gone.
-  if (kind === 'send-1' || kind === 'send-2') return 0
+  if (kind === 'send') return 0
   return 1
 }
 
@@ -67,11 +75,20 @@ interface MaybeBypassable {
  * asset load/browse controls live in BlockInspector instead - click the card
  * to select it there, rather than crowding every detail into a small tile.
  */
-function BlockCardImpl({ instance, rig, onDragChange, armedJackId, onOpenMenu }: BlockCardProps) {
-  const dragState = useRef<{ startX: number; startY: number } | null>(null)
+function BlockCardImpl({
+  instance,
+  rig,
+  onDragChange,
+  armedJackId,
+  onOpenMenu,
+  onSelectBlock,
+}: BlockCardProps) {
+  const dragState = useRef<{ startX: number; startY: number; isTouch: boolean } | null>(null)
   const longPressTimer = useRef<number | null>(null)
   const longPressFired = useRef(false)
   const [dragOffset, setDragOffset] = useState<{ x: number; y: number } | null>(null)
+  // Right-click menu anchor - one menu per card, opened at the click point.
+  const [menuAnchor, setMenuAnchor] = useState<ContextMenuAnchor | null>(null)
   const selectedBlockId = useSelection((s) => s.selectedBlockId)
   const edges = useGraphStore((s) => s.edges)
 
@@ -82,22 +99,34 @@ function BlockCardImpl({ instance, rig, onDragChange, armedJackId, onOpenMenu }:
   const block = rig?.getBlock(instance.id) ?? null
   const isEffect = EFFECT_KINDS.has(instance.kind)
   const hasBypass = isEffect || NAM_MODEL_KINDS.has(instance.kind)
-  const label = BLOCK_KIND_LABELS[instance.kind]
+  // A string selector: the card re-renders only when its own name changes
+  // (a second Send placed elsewhere turns this one into "Send 1"), never on
+  // another block's knob drag.
+  const label = useGraphStore((s) =>
+    blockInstanceLabel(s.blocks.find((b) => b.id === instance.id) ?? instance, s.blocks),
+  )
   const isSelected = selectedBlockId === instance.id
 
   const handleCardPointerDown = (e: React.PointerEvent) => {
+    // Right/middle mouse presses must not start a drag or arm the mobile
+    // long-press sheet - onContextMenu owns those presses. (Touch contacts
+    // arrive with button 0, so this only filters mouse buttons.)
+    if (e.pointerType === 'mouse' && e.button !== 0) return
     if ((e.target as Element).closest('[data-jack-id], button, input, select')) return
+    const isTouch = e.pointerType === 'touch'
     // Long-press for mobile action sheet (500ms) — also accessible via ⋯ button.
     longPressFired.current = false
     if (longPressTimer.current) window.clearTimeout(longPressTimer.current)
     longPressTimer.current = window.setTimeout(() => {
       longPressFired.current = true
-      if (onOpenMenu) onOpenMenu()
+      if (onOpenMenu) onOpenMenu(instance.id)
       else useSelection.getState().select(instance.id)
       dragState.current = null
       setDragOffset(null)
       onDragChange?.(null)
     }, 500)
+    dragState.current = { startX: e.clientX, startY: e.clientY, isTouch }
+    if (isTouch) return
     try {
       e.currentTarget.setPointerCapture(e.pointerId)
     } catch {
@@ -105,26 +134,24 @@ function BlockCardImpl({ instance, rig, onDragChange, armedJackId, onOpenMenu }:
       // drag still works via direct pointermove/pointerup on this element,
       // it just won't keep tracking if the pointer leaves its bounds.
     }
-    dragState.current = { startX: e.clientX, startY: e.clientY }
     setDragOffset({ x: 0, y: 0 })
     onDragChange?.({ id: instance.id, cell: null, offset: { x: 0, y: 0 }, valid: false })
   }
 
   const handleCardPointerMove = (e: React.PointerEvent) => {
     if (!dragState.current) return
+    const dx = e.clientX - dragState.current.startX
+    const dy = e.clientY - dragState.current.startY
     // Cancel long-press if pointer moved
-    if (longPressTimer.current) {
-      const dx = e.clientX - dragState.current.startX
-      const dy = e.clientY - dragState.current.startY
-      if (Math.hypot(dx, dy) > 8) {
-        window.clearTimeout(longPressTimer.current)
-        longPressTimer.current = null
-      }
+    if (longPressTimer.current && Math.hypot(dx, dy) > 8) {
+      window.clearTimeout(longPressTimer.current)
+      longPressTimer.current = null
     }
-    const offset = {
-      x: e.clientX - dragState.current.startX,
-      y: e.clientY - dragState.current.startY,
+    if (dragState.current.isTouch) {
+      if (Math.hypot(dx, dy) > 8) dragState.current = null
+      return
     }
+    const offset = { x: dx, y: dy }
     setDragOffset(offset)
     const gridEl = (e.currentTarget as Element).closest('[data-grid-bounds]') as HTMLElement | null
     const cell = gridEl ? resolveGridCell(gridEl, e.clientX, e.clientY) : null
@@ -161,17 +188,21 @@ function BlockCardImpl({ instance, rig, onDragChange, armedJackId, onOpenMenu }:
       return
     }
     if (!dragState.current) return
-    try {
-      e.currentTarget.releasePointerCapture(e.pointerId)
-    } catch {
-      // Nothing to release - fine.
+    const { startX, startY, isTouch } = dragState.current
+    if (!isTouch) {
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId)
+      } catch {
+        // Nothing to release - fine.
+      }
     }
-    const { startX, startY } = dragState.current
     const distance = Math.hypot(e.clientX - startX, e.clientY - startY)
+    const tapThreshold = isTouch ? 8 : CLICK_VS_DRAG_THRESHOLD_PX
 
-    if (distance <= CLICK_VS_DRAG_THRESHOLD_PX) {
+    if (distance <= tapThreshold) {
       useSelection.getState().select(instance.id)
-    } else {
+      onSelectBlock?.()
+    } else if (!isTouch) {
       const gridEl = (e.currentTarget as Element).closest(
         '[data-grid-bounds]',
       ) as HTMLElement | null
@@ -195,12 +226,87 @@ function BlockCardImpl({ instance, rig, onDragChange, armedJackId, onOpenMenu }:
     setDragOffset(null)
   }
 
+  const handleCardPointerCancel = () => {
+    if (longPressTimer.current) {
+      window.clearTimeout(longPressTimer.current)
+      longPressTimer.current = null
+    }
+    longPressFired.current = false
+    dragState.current = null
+    setDragOffset(null)
+    onDragChange?.(null)
+  }
+
   const bypassed = instance.bypass ?? false
+
+  /**
+   * Right-click (Ctrl-click on macOS trackpads) opens the block's context
+   * menu in place - the same actions the ⋯ button's sheet offers, without
+   * leaving the grid. Left-click select/drag, long-press, and keyboard paths
+   * are untouched.
+   */
+  const handleCardContextMenu = (e: React.MouseEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+    useSelection.getState().select(instance.id)
+    setMenuAnchor({ x: e.clientX, y: e.clientY })
+  }
+
+  // Menu actions mirror BlockActionSheet's handlers (single source of truth
+  // stays there for change-type; bypass/remove/disconnect are one-liners).
+  const incoming = edges.filter((e) => e.to.blockId === instance.id)
+  const outgoing = edges.filter((e) => e.from.blockId === instance.id)
+
+  const menuItems: ContextMenuItem[] = [
+    ...(hasBypass
+      ? [
+          {
+            id: 'bypass',
+            label: bypassed ? 'Enable block' : 'Bypass block',
+            onSelect: () => {
+              useGraphStore.getState().setBlockBypass(instance.id, !bypassed)
+              ;(block as MaybeBypassable | null)?.setBypass?.(!bypassed)
+            },
+          } satisfies ContextMenuItem,
+        ]
+      : []),
+    {
+      id: 'disconnect',
+      label: 'Disconnect all cables',
+      disabled: incoming.length === 0 && outgoing.length === 0,
+      onSelect: () => {
+        incoming.forEach((e) => useGraphStore.getState().disconnect(e.id))
+        outgoing.forEach((e) => useGraphStore.getState().disconnect(e.id))
+        useGraphStore.getState().disconnectConnections(jack(instance.id, 0), 'in')
+        useGraphStore.getState().disconnectConnections(jack(instance.id, 0), 'out')
+        toast('Disconnected', { description: `${label} — all cables removed` })
+      },
+    },
+    ...(onOpenMenu
+      ? [
+          {
+            id: 'more',
+            label: 'More actions…',
+            onSelect: () => onOpenMenu(instance.id),
+          } satisfies ContextMenuItem,
+        ]
+      : []),
+    {
+      id: 'remove',
+      label: 'Remove block',
+      danger: true,
+      onSelect: () => {
+        useGraphStore.getState().removeBlock(instance.id)
+        useSelection.getState().clear()
+      },
+    },
+  ]
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault()
       useSelection.getState().select(instance.id)
+      onSelectBlock?.()
       return
     }
     let row = instance.row
@@ -233,6 +339,7 @@ function BlockCardImpl({ instance, rig, onDragChange, armedJackId, onOpenMenu }:
 
   return (
     <div
+      data-tour="block-card"
       className={`${styles.card} ${isSelected ? styles.cardSelected : ''} ${bypassed ? styles.bypassed : ''}`}
       style={
         {
@@ -247,16 +354,19 @@ function BlockCardImpl({ instance, rig, onDragChange, armedJackId, onOpenMenu }:
       }
       tabIndex={0}
       role="button"
+      title={label}
       aria-pressed={isSelected}
       aria-label={`${label} block - click or Enter to edit, arrow keys to move`}
       onPointerDown={handleCardPointerDown}
       onPointerMove={handleCardPointerMove}
       onPointerUp={handleCardPointerUp}
+      onPointerCancel={handleCardPointerCancel}
+      onContextMenu={handleCardContextMenu}
       onKeyDown={handleKeyDown}
     >
       <div className={styles.header}>
         <div className={styles.headerActions}>
-          {!['mixer', 'send-1', 'send-2', 'return-1', 'return-2'].includes(instance.kind) ? (
+          {!['mixer', 'send', 'return'].includes(instance.kind) ? (
             <button
               type="button"
               disabled={!hasBypass}
@@ -279,7 +389,7 @@ function BlockCardImpl({ instance, rig, onDragChange, armedJackId, onOpenMenu }:
             className={styles.menuBtn}
             onClick={(e) => {
               e.stopPropagation()
-              if (onOpenMenu) onOpenMenu()
+              if (onOpenMenu) onOpenMenu(instance.id)
               else useSelection.getState().select(instance.id)
             }}
             aria-label={`Actions for ${label}`}
@@ -295,12 +405,10 @@ function BlockCardImpl({ instance, rig, onDragChange, armedJackId, onOpenMenu }:
           <BlockIcon kind={instance.kind} size={32} className={styles.blockIcon} />
         </div>
       ) : (
-        <div className={styles.blockBypassedLine}></div>
+        <div className={styles.blockBypassedLine} />
       )}
 
       <span className={styles.blockLabel}>{label}</span>
-
-      <div className={styles.meterWrap}></div>
 
       <div className={styles.jacks}>
         <div className={styles.jacksIn}>
@@ -351,6 +459,13 @@ function BlockCardImpl({ instance, rig, onDragChange, armedJackId, onOpenMenu }:
           })}
         </div>
       </div>
+      <ContextMenu
+        open={menuAnchor !== null}
+        anchor={menuAnchor}
+        items={menuItems}
+        onClose={() => setMenuAnchor(null)}
+        label={`${label} actions`}
+      />
     </div>
   )
 }

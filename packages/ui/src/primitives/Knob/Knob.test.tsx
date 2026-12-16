@@ -114,4 +114,83 @@ describe('Knob', () => {
     fireEvent.keyDown(slider, { key: 'ArrowUp' })
     expect(onChange).not.toHaveBeenCalled()
   })
+
+  it('forwards right-clicks via onContextMenu without changing the value', () => {
+    const onChange = vi.fn()
+    const onContextMenu = vi.fn()
+    render(<Knob label="Drive" value={0.5} onChange={onChange} onContextMenu={onContextMenu} />)
+    fireEvent.contextMenu(screen.getByRole('slider', { name: 'Drive' }), {
+      clientX: 10,
+      clientY: 20,
+    })
+    expect(onContextMenu).toHaveBeenCalledTimes(1)
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('tints the base with an accent wash when highlighted', () => {
+    const { container, rerender } = render(<Knob label="Drive" value={0.5} onChange={() => {}} />)
+    const slider = screen.getByRole('slider', { name: 'Drive' })
+    expect(slider.getAttribute('class')).not.toMatch(/highlighted/)
+    expect(container.querySelectorAll('circle')).toHaveLength(1)
+
+    rerender(<Knob label="Drive" value={0.5} onChange={() => {}} highlighted />)
+    expect(screen.getByRole('slider', { name: 'Drive' }).getAttribute('class')).toMatch(
+      /highlighted/,
+    )
+    // Body circle plus the accent wash overlay.
+    expect(container.querySelectorAll('circle')).toHaveLength(2)
+  })
+
+  it('shows a floating drag callout while dragging when formatValue is provided', () => {
+    render(
+      <Knob
+        label="Gain"
+        value={0.5}
+        min={0}
+        max={1}
+        onChange={() => {}}
+        formatValue={(v) => `${Math.round(v * 100)}%`}
+      />,
+    )
+    const slider = screen.getByRole('slider', { name: 'Gain' })
+    expect(screen.getAllByText('50%')).toHaveLength(1)
+
+    fireEvent.pointerDown(slider, { clientX: 50, clientY: 100 })
+    expect(screen.getAllByText('50%')).toHaveLength(2)
+
+    fireEvent.pointerCancel(slider)
+    expect(screen.getAllByText('50%')).toHaveLength(1)
+  })
+
+  it('applies finer sensitivity when dragging horizontally away from the knob', () => {
+    const onChange = vi.fn()
+    render(<Knob label="Gain" value={0.5} min={0} max={1} step={0.001} onChange={onChange} />)
+    const slider = screen.getByRole('slider', { name: 'Gain' })
+
+    fireEvent.pointerDown(slider, { clientX: 50, clientY: 100 })
+    fireEvent.pointerMove(slider, { clientX: 50, clientY: 70 })
+    const coarseDelta = onChange.mock.calls.at(-1)![0] - 0.5
+
+    fireEvent.pointerMove(slider, { clientX: 194, clientY: 70 })
+    const fineDelta = onChange.mock.calls.at(-1)![0] - 0.5
+    fireEvent.pointerUp(slider)
+
+    expect(coarseDelta).toBeGreaterThan(0)
+    expect(fineDelta).toBeGreaterThan(0)
+    expect(fineDelta).toBeLessThan(coarseDelta * 0.5)
+  })
+
+  it('resets to defaultValue on touch double-tap', () => {
+    const onChange = vi.fn()
+    render(<Knob label="Gain" value={0.8} defaultValue={0.25} onChange={onChange} />)
+    const slider = screen.getByRole('slider', { name: 'Gain' })
+
+    fireEvent.pointerDown(slider, { clientX: 40, clientY: 40, pointerType: 'touch' })
+    fireEvent.pointerUp(slider, { clientX: 40, clientY: 40, pointerType: 'touch' })
+    expect(onChange).not.toHaveBeenCalled()
+
+    fireEvent.pointerDown(slider, { clientX: 40, clientY: 40, pointerType: 'touch' })
+    fireEvent.pointerUp(slider, { clientX: 40, clientY: 40, pointerType: 'touch' })
+    expect(onChange).toHaveBeenCalledWith(0.25)
+  })
 })

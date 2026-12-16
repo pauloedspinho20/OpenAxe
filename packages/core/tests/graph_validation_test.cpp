@@ -121,7 +121,7 @@ void TestIsEdgeOrderValidFalseAfterMove() {
 // refuse a cable out of a Send and a cable into a Return, while the valid
 // sides (cable into a Send, cable out of a Return) keep working like normal.
 void TestSendAcceptsInputButNoOutput() {
-  BlockMap blocks{{"s", {BlockKind::kSend1, 0, 0}}, {"b", {BlockKind::kEq, 0, 1}}};
+  BlockMap blocks{{"s", {BlockKind::kSend, 0, 0}}, {"b", {BlockKind::kEq, 0, 1}}};
   OPENAXE_EXPECT(CanConnect(blocks, {}, J("IN"), J("s")).ok);
   auto out = CanConnect(blocks, {}, J("s"), J("b"));
   OPENAXE_EXPECT(!out.ok);
@@ -132,7 +132,7 @@ void TestSendAcceptsInputButNoOutput() {
 }
 
 void TestReturnAcceptsOutputButNoInput() {
-  BlockMap blocks{{"b", {BlockKind::kEq, 0, 0}}, {"r", {BlockKind::kReturn1, 0, 1}}};
+  BlockMap blocks{{"b", {BlockKind::kEq, 0, 0}}, {"r", {BlockKind::kReturn, 0, 1}}};
   OPENAXE_EXPECT(CanConnect(blocks, {}, J("r"), J("OUT")).ok);
   auto in = CanConnect(blocks, {}, J("b"), J("r"));
   OPENAXE_EXPECT(!in.ok);
@@ -142,9 +142,10 @@ void TestReturnAcceptsOutputButNoInput() {
   OPENAXE_EXPECT(from_rail.reason == RejectReason::kInvalidInputPort);
 }
 
-// Send 2 / Return 2 behave identically to Send 1 / Return 1.
-void TestSendReturnSecondPairSameRules() {
-  BlockMap blocks{{"s", {BlockKind::kSend2, 0, 0}}, {"r", {BlockKind::kReturn2, 0, 1}}};
+// A Send and a Return can't be cabled to each other either way: their link
+// is a relay link, never a cable.
+void TestSendReturnNeverCabledTogether() {
+  BlockMap blocks{{"s", {BlockKind::kSend, 0, 0}}, {"r", {BlockKind::kReturn, 0, 1}}};
   OPENAXE_EXPECT(CanConnect(blocks, {}, J("IN"), J("s")).ok);
   OPENAXE_EXPECT(CanConnect(blocks, {}, J("r"), J("OUT")).ok);
   OPENAXE_EXPECT(!CanConnect(blocks, {}, J("s"), J("r")).ok);
@@ -170,7 +171,7 @@ int main() {
   TestIsEdgeOrderValidFalseAfterMove();
   TestSendAcceptsInputButNoOutput();
   TestReturnAcceptsOutputButNoInput();
-  TestSendReturnSecondPairSameRules();
+  TestSendReturnNeverCabledTogether();
 
   return openaxe::test::g_failures == 0 ? 0 : 1;
 }

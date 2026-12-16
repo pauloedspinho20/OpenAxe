@@ -57,4 +57,26 @@ describe('Panel', () => {
     )
     expect(screen.queryByRole('link')).not.toBeInTheDocument()
   })
+
+  it('renders an optional icon above the label', () => {
+    render(
+      <Panel icon={<svg data-testid="block-icon" />} label="Mixer">
+        <p>content</p>
+      </Panel>,
+    )
+    const icon = screen.getByTestId('block-icon')
+    const label = screen.getByText('Mixer')
+    expect(icon.compareDocumentPosition(label) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('renders an optional sublabel after the label', () => {
+    render(
+      <Panel label="Amp" sublabel="MRSH SL68">
+        <p>content</p>
+      </Panel>,
+    )
+    const label = screen.getByText('Amp')
+    const sublabel = screen.getByText('MRSH SL68')
+    expect(label.compareDocumentPosition(sublabel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
 })

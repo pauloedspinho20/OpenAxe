@@ -119,7 +119,7 @@ constexpr const char* kPlaceholderHtml = R"(<!doctype html>
         <option>reverb</option><option>amp</option>
         <option>amp-cab</option><option>pedal</option><option>outboard</option>
         <option>space</option><option>cab</option><option>mixer</option>
-        <option>send-1</option><option>return-1</option><option>send-2</option><option>return-2</option>
+        <option>send</option><option>return</option>
       </select>
       <button id="add">Add block</button>
       <button id="wire">Wire IN &rarr; blocks &rarr; OUT</button>
@@ -319,6 +319,10 @@ int main(int argc, char** argv) {
     Bind(w, bridge, "openAxe.version", &openaxe_desktop::StudioBridge::HandleVersion);
     Bind(w, bridge, "openAxe.listDevices", &openaxe_desktop::StudioBridge::HandleListDevices);
     Bind(w, bridge, "openAxe.getConfig", &openaxe_desktop::StudioBridge::HandleGetConfig);
+    Bind(w, bridge, "openAxe.midiInputs", &openaxe_desktop::StudioBridge::HandleMidiInputs);
+    Bind(w, bridge, "openAxe.midiSelectInput",
+         &openaxe_desktop::StudioBridge::HandleMidiSelectInput);
+    Bind(w, bridge, "openAxe.midiPoll", &openaxe_desktop::StudioBridge::HandleMidiPoll);
     Bind(w, bridge, "openAxe.open", &openaxe_desktop::StudioBridge::HandleOpen);
     Bind(w, bridge, "openAxe.close", &openaxe_desktop::StudioBridge::HandleClose);
     Bind(w, bridge, "openAxe.start", &openaxe_desktop::StudioBridge::HandleStart);
@@ -338,7 +342,18 @@ int main(int argc, char** argv) {
     Bind(w, bridge, "openAxe.unloadModel", &openaxe_desktop::StudioBridge::HandleUnloadModel);
     Bind(w, bridge, "openAxe.setReverbAlgorithm",
          &openaxe_desktop::StudioBridge::HandleSetReverbAlgorithm);
+    Bind(w, bridge, "openAxe.setSynthConfig", &openaxe_desktop::StudioBridge::HandleSetSynthConfig);
+    Bind(w, bridge, "openAxe.synthTracking", &openaxe_desktop::StudioBridge::HandleSynthTracking);
     Bind(w, bridge, "openAxe.setDelayModel", &openaxe_desktop::StudioBridge::HandleSetDelayModel);
+    Bind(w, bridge, "openAxe.setRelayLink", &openaxe_desktop::StudioBridge::HandleSetRelayLink);
+    Bind(w, bridge, "openAxe.setRelayHardware",
+         &openaxe_desktop::StudioBridge::HandleSetRelayHardware);
+    Bind(w, bridge, "openAxe.setRelayMuted", &openaxe_desktop::StudioBridge::HandleSetRelayMuted);
+    Bind(w, bridge, "openAxe.setRelayCompensation",
+         &openaxe_desktop::StudioBridge::HandleSetRelayCompensation);
+    Bind(w, bridge, "openAxe.relayPingStart",
+         &openaxe_desktop::StudioBridge::HandleRelayPingStart);
+    Bind(w, bridge, "openAxe.relayPingPoll", &openaxe_desktop::StudioBridge::HandleRelayPingPoll);
     Bind(w, bridge, "openAxe.meters", &openaxe_desktop::StudioBridge::HandleMeters);
     Bind(w, bridge, "openAxe.cpuLoad", &openaxe_desktop::StudioBridge::HandleCpuLoad);
     Bind(w, bridge, "openAxe.getTap", &openaxe_desktop::StudioBridge::HandleGetTap);
@@ -350,7 +365,17 @@ int main(int argc, char** argv) {
     Bind(w, bridge, "openAxe.loadDIWav", &openaxe_desktop::StudioBridge::HandleLoadDIWav);
     Bind(w, bridge, "openAxe.playDI", &openaxe_desktop::StudioBridge::HandlePlayDI);
     Bind(w, bridge, "openAxe.stopDI", &openaxe_desktop::StudioBridge::HandleStopDI);
+    Bind(w, bridge, "openAxe.player", &openaxe_desktop::StudioBridge::HandlePlayer);
+    Bind(w, bridge, "openAxe.capture", &openaxe_desktop::StudioBridge::HandleCapture);
+    Bind(w, bridge, "openAxe.stageBegin", &openaxe_desktop::StudioBridge::HandleStageBegin);
+    Bind(w, bridge, "openAxe.stageCommit", &openaxe_desktop::StudioBridge::HandleStageCommit);
+    Bind(w, bridge, "openAxe.stageDiscard", &openaxe_desktop::StudioBridge::HandleStageDiscard);
+    Bind(w, bridge, "openAxe.switchActive", &openaxe_desktop::StudioBridge::HandleSwitchActive);
     Bind(w, bridge, "openAxe.setInputGain", &openaxe_desktop::StudioBridge::HandleSetInputGain);
+    Bind(w, bridge, "openAxe.setInputChannel",
+         &openaxe_desktop::StudioBridge::HandleSetInputChannel);
+    Bind(w, bridge, "openAxe.setOutputChannel",
+         &openaxe_desktop::StudioBridge::HandleSetOutputChannel);
     Bind(w, bridge, "openAxe.setMasterLevel", &openaxe_desktop::StudioBridge::HandleSetMasterLevel);
     Bind(w, bridge, "openAxe.setMasterMuted", &openaxe_desktop::StudioBridge::HandleSetMasterMuted);
     Bind(w, bridge, "openAxe.setTunerMuted", &openaxe_desktop::StudioBridge::HandleSetTunerMuted);

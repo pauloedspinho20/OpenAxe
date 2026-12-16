@@ -7,10 +7,13 @@ import {
   type ValidatableBlock,
 } from './graphValidation'
 import type { GraphRigControls } from './bindGraphRig'
-import { RigWorkletNode } from './RigWorkletNode'
+import { RigWorkletNode, type SynthTracking } from './RigWorkletNode'
+import { messageAgeMs, scheduleOffsetFrames, setSynthMidiSink } from '../midi/synthMidi'
 import { RigBlock } from './RigBlock'
+import { StagedRig } from './StagedRig'
 import { NativeAnalyser, peakSineSource } from '../native/NativeAnalyser'
-import type { PresetRig } from '../presets/types'
+import type { PresetRig, StageCapableRig, StagedPresetRig } from '../presets/types'
+import type { RelayPingStatus } from './relayPing'
 
 export { GRID_ROWS, GRID_COLS, IN_RAIL, OUT_RAIL, jack, type Jack } from './gridConfig'
 
@@ -47,7 +50,7 @@ export type ConnectResult = { ok: true; id: string } | { ok: false; reason: stri
  * presented through a Web-Audio-free `NativeAnalyser` facade fed a sine scaled
  * to each block's real peak - identical to the desktop path.
  */
-export class GraphRig implements GraphRigControls, PresetRig {
+export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig {
   private readonly worklet: RigWorkletNode
   private readonly context: AudioContext
   private readonly blocks = new Map<string, { block: RigBlock; row: number; col: number }>()
@@ -59,9 +62,13 @@ export class GraphRig implements GraphRigControls, PresetRig {
   private readonly gainReductions = new Map<string, number>()
   private readonly gateGains = new Map<string, number>()
   private inputSource: AudioNode | null = null
+  private hardwareInput: AudioNode | null = null
+  private hardwareOutput: AudioNode | null = null
   private disposed = false
   private nextId = 0
   private pollTimer: ReturnType<typeof setInterval> | null = null
+  /** Undoes this rig's registration as the synth MIDI sink (#593). */
+  private unregisterSynthMidi: () => void = () => {}
 
   private constructor(context: AudioContext, worklet: RigWorkletNode) {
     this.context = context
@@ -72,6 +79,10 @@ export class GraphRig implements GraphRigControls, PresetRig {
     const worklet = await RigWorkletNode.create(context)
     const rig = new GraphRig(context, worklet)
     rig.startMeterPolling()
+    rig.unregisterSynthMidi = setSynthMidiSink((data, timeStamp) => {
+      const age = messageAgeMs(timeStamp, performance.now())
+      worklet.synthMidi(data, scheduleOffsetFrames(age, context.sampleRate))
+    })
     return rig
   }
 
@@ -80,6 +91,11 @@ export class GraphRig implements GraphRigControls, PresetRig {
   }
 
   /** The rig's single output - the worklet node carrying the core graph's OUT rail. Connect this to your output chain / AudioContext.destination. */
+  /** The backing-track player op channel (issue #205) - see RigWorkletNode.player. */
+  get playerPort(): Pick<RigWorkletNode, 'player'> {
+    return this.worklet
+  }
+
   get outputNode(): AudioNode {
     return this.worklet.node
   }
@@ -135,6 +151,18 @@ export class GraphRig implements GraphRigControls, PresetRig {
     return blockId
   }
 
+  /** A synth block's pitch-tracking readout (#595), polled by its panel while open. */
+  getSynthTracking(id: string): Promise<SynthTracking | null> {
+    if (this.blocks.get(id)?.block.kind !== 'synth') return Promise.resolve(null)
+    return this.worklet.synthTracking(id)
+  }
+
+  /** A synth block's config field (#592; see RigWorkletNode.setSynthConfig). */
+  setSynthConfig(id: string, field: number, value: number): void {
+    if (this.blocks.get(id)?.block.kind !== 'synth') return
+    this.worklet.setSynthConfig(id, field, value)
+  }
+
   async removeBlock(id: string): Promise<void> {
     const entry = this.blocks.get(id)
     if (!entry) return
@@ -176,6 +204,35 @@ export class GraphRig implements GraphRigControls, PresetRig {
   /** Drive a block's input-meter facade to a peak level (0..1). Safe to call often. */
   updateInputMeter(id: string, peak: number): void {
     this.inputPeaks.set(id, peak)
+  }
+
+  // ── Real-time analyser tap ──────────────────────────────────────────────
+
+  /** Turn a block's analysis tap on or off. Leave it off unless a view is showing it. */
+  setBlockTap(id: string, enabled: boolean): void {
+    if (this.blocks.has(id)) this.worklet.setBlockTap(id, enabled)
+  }
+
+  /** Latest mono input/output samples of a block, or null while the tap is off or filling. */
+  readBlockSamples(
+    id: string,
+    count: number,
+  ): Promise<{ in: Float32Array; out: Float32Array } | null> {
+    return this.blocks.has(id) ? this.worklet.blockSamples(id, count) : Promise.resolve(null)
+  }
+
+  /** Turn the master-bus tap on or off (pre-mute, so it still reads while muted). */
+  setMasterTap(enabled: boolean): void {
+    this.worklet.setMasterTap(enabled)
+  }
+
+  readMasterSamples(count: number): Promise<Float32Array | null> {
+    return this.worklet.masterSamples(count)
+  }
+
+  /** Sample rate the tapped samples are at. */
+  analysisSampleRate(): number {
+    return this.context.sampleRate
   }
 
   /** Current gain reduction in dB (≤0) for a block, 0 if unknown/not a dynamics block. */
@@ -319,6 +376,52 @@ export class GraphRig implements GraphRigControls, PresetRig {
     this.inputSource = null
   }
 
+  // ── Audio interface (hardware Send/Return relays, issue #566) ──────────
+
+  /**
+   * Feed the interface's raw channels (an unrouted, untrimmed multichannel
+   * source) to hardware Returns, or `null` to stop. The worklet's second input
+   * takes them, channel for channel.
+   */
+  connectHardwareInput(source: AudioNode | null): void {
+    if (source === this.hardwareInput) return
+    if (this.hardwareInput) {
+      try {
+        this.hardwareInput.disconnect(this.worklet.node, 0, 1)
+      } catch {
+        // Already disconnected - fine.
+      }
+    }
+    this.hardwareInput = source
+    source?.connect(this.worklet.node, 0, 1)
+  }
+
+  /**
+   * Play hardware Sends into `destination` (channel N of the worklet's
+   * 16-channel second output is interface output N), or `null` to stop.
+   */
+  connectHardwareOutput(destination: AudioNode | null): void {
+    if (destination === this.hardwareOutput) return
+    if (this.hardwareOutput) {
+      try {
+        this.worklet.node.disconnect(this.hardwareOutput, 1)
+      } catch {
+        // Already disconnected - fine.
+      }
+    }
+    this.hardwareOutput = destination
+    if (destination) this.worklet.node.connect(destination, 1)
+  }
+
+  /** Hardware latency ping (issue #566) - see engine/relayPing.ts. */
+  startRelayPing(outCode: number, inCode: number): Promise<boolean> {
+    return this.worklet.startRelayPing(outCode, inCode)
+  }
+
+  pollRelayPing(): Promise<RelayPingStatus> {
+    return this.worklet.pollRelayPing()
+  }
+
   // ── Master bus (forwarded to the core through the worklet) ──────────────
 
   setMasterLevel(level: number): void {
@@ -333,12 +436,61 @@ export class GraphRig implements GraphRigControls, PresetRig {
     this.worklet.setTunerMuted(muted)
   }
 
+  // ── Gapless staged switching (issue #367) ───────────────────────────
+
+  /**
+   * Open a staged graph for the next rig. Built with StagedRig (same block
+   * ids, same preset data), made live by StagedRig.commit's crossfade, then
+   * handed back here via adoptStage. Throws when the WASM predates staged
+   * switching - the caller falls back to teardown-and-rebuild.
+   */
+  async beginStage(): Promise<StagedPresetRig> {
+    return StagedRig.begin(this.worklet)
+  }
+
+  /**
+   * Take over a successfully committed staged rig: the live core graph IS
+   * the staged engine now, so the bookkeeping swaps wholesale. Live facades
+   * are rebuilt around the same js ids (the staged ones still point at the
+   * consumed staged graph) with their already-live state carried over
+   * silently; meter/analyser caches for vanished ids are pruned.
+   */
+  adoptStage(staged: StagedPresetRig): void {
+    const { blocks, edges } = staged.takeEntries()
+    const seen = new Set<string>()
+    for (const [id, entry] of blocks) {
+      seen.add(id)
+      const snapshot = entry.block.snapshotBlockState?.()
+      const live = new RigBlock(this.worklet, id, entry.kind)
+      if (snapshot) live.restoreBlockState?.(snapshot)
+      this.blocks.set(id, { block: live, row: entry.row, col: entry.col })
+    }
+    for (const id of [...this.blocks.keys()]) {
+      if (!seen.has(id)) {
+        this.blocks.delete(id)
+        this.analysers.delete(id)
+        this.inputAnalysers.delete(id)
+        this.peaks.delete(id)
+        this.inputPeaks.delete(id)
+        this.gainReductions.delete(id)
+        this.gateGains.delete(id)
+      }
+    }
+    this.edges.clear()
+    for (const [id, edge] of edges) {
+      this.edges.set(id, { from: edge.from, to: edge.to })
+    }
+  }
+
   async dispose(): Promise<void> {
     if (this.disposed) return
     this.disposed = true
+    this.unregisterSynthMidi()
     if (this.pollTimer !== null) clearInterval(this.pollTimer)
     this.pollTimer = null
     this.disconnectInput()
+    this.connectHardwareInput(null)
+    this.connectHardwareOutput(null)
     this.edges.clear()
     this.blocks.clear()
     this.analysers.clear()

@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { useGraphStore } from '../../../state/graphStore'
 import { useSelection } from '../../../state/selection'
-import { useEngineVersion } from '../../../state/engineVersion'
+import { bumpAfterLoad, useEngineVersion } from '../../../state/engineVersion'
 import { useTone3000Library } from '../../../tone3000/library'
 import { NAM_MODEL_KINDS } from '../../../engine/blocks/blockRegistry'
 import type { GraphRig } from '../../../engine/GraphRig'
 import type { AmpBlock } from '../../../engine/blocks/AmpBlock'
 import type { CabBlock } from '../../../engine/blocks/CabBlock'
-import { BLOCK_KIND_LABELS } from '../blockOptions'
+import { blockInstanceLabel } from '../blockOptions'
 import { AudioReactiveArt } from '../audioArt/AudioReactiveArt'
 import { toArtVariant } from '../audioArt/sketches'
 import { NamModelDetails } from '../NamModelDetails/NamModelDetails'
@@ -47,7 +47,7 @@ export function BlockHighlight({ rig, analyser }: BlockHighlightProps) {
     ? NAM_MODEL_KINDS.has(instance.kind) || instance.kind === 'cab'
     : false
   const block = instance ? (rig?.getBlock(instance.id) ?? null) : null
-  const kindLabel = instance ? BLOCK_KIND_LABELS[instance.kind] : 'Master Output'
+  const kindLabel = instance ? blockInstanceLabel(instance, blocks) : 'Master Output'
 
   if (instance && isAssetKind) {
     const loaded = isIr
@@ -90,25 +90,35 @@ export function BlockHighlight({ rig, analyser }: BlockHighlightProps) {
           entry={libraryEntry}
           slot={isIr ? 'ir' : 'model'}
           blockId={instance.id}
+          block={block}
+          rig={rig}
           loadTarget={
             block
               ? {
                   loadModel: (json: string, info: { id: string; name: string }) =>
-                    (
-                      block as unknown as {
-                        loadModel: (
-                          j: string,
-                          s: unknown,
-                          i: { id: string; name: string },
-                        ) => Promise<unknown>
-                      }
-                    ).loadModel(json, useSettingsStore.getState().namQuality, info),
+                    bumpAfterLoad(
+                      (
+                        block as unknown as {
+                          loadModel: (
+                            j: string,
+                            s: unknown,
+                            i: { id: string; name: string },
+                          ) => Promise<unknown>
+                        }
+                      ).loadModel(json, useSettingsStore.getState().namQuality, info),
+                    ),
                   loadIR: (buffer: AudioBuffer, info: { id: string; name: string }) =>
-                    (
-                      block as unknown as {
-                        loadIR: (b: AudioBuffer, m: number, i: { id: string; name: string }) => void
-                      }
-                    ).loadIR(buffer, 1, info),
+                    bumpAfterLoad(
+                      (
+                        block as unknown as {
+                          loadIR: (
+                            b: AudioBuffer,
+                            m: number,
+                            i: { id: string; name: string },
+                          ) => void
+                        }
+                      ).loadIR(buffer, 1, info),
+                    ),
                 }
               : null
           }

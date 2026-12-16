@@ -1,0 +1,347 @@
+import type { Modulation, SceneDefinition, SceneParam } from '../../types'
+
+/**
+ * "Ferrofluid" - a smoothed-particle-hydrodynamics fluid whose particles
+ * define a smooth-Voronoi height map; the map displaces a plane that is
+ * shaded like a glossy, iridescent ferrofluid. Ported from Robert Leitl's
+ * ferrofluid to TSL (WebGPU).
+ *
+ * Particle count and the grid resolutions size buffers or geometry, so they
+ * are `rebuild` params.
+ */
+export const PARTICLE_COUNTS = [256, 512, 1024] as const
+export const HEIGHT_RESOLUTIONS = [128, 192, 256] as const
+export const PLANE_RESOLUTIONS = [64, 128, 192] as const
+export const MAX_BRUSHES = 4
+
+const params: readonly SceneParam[] = [
+  {
+    key: 'particleCount',
+    label: 'Particles',
+    group: 'Quality',
+    type: 'select',
+    default: '1024',
+    rebuild: true,
+    options: PARTICLE_COUNTS.map((n) => ({ value: String(n), label: String(n) })),
+  },
+  {
+    key: 'heightResolution',
+    label: 'Height map resolution',
+    group: 'Quality',
+    type: 'select',
+    default: '256',
+    rebuild: true,
+    description: 'The costliest setting: every cell checks every particle.',
+    options: HEIGHT_RESOLUTIONS.map((n) => ({ value: String(n), label: String(n) })),
+  },
+  {
+    key: 'planeResolution',
+    label: 'Surface mesh',
+    group: 'Quality',
+    type: 'select',
+    default: '128',
+    rebuild: true,
+    options: PLANE_RESOLUTIONS.map((n) => ({ value: String(n), label: `${n} × ${n}` })),
+  },
+  {
+    key: 'subSteps',
+    label: 'Extra simulation steps',
+    group: 'Quality',
+    type: 'number',
+    min: 0,
+    max: 6,
+    step: 1,
+    default: 0,
+    description: 'More steps per frame: calmer and more stable, and slower.',
+  },
+
+  {
+    key: 'zoom',
+    label: 'Spike density',
+    group: 'Shape',
+    type: 'number',
+    min: 0,
+    max: 1,
+    step: 0.001,
+    default: 0.5,
+    description:
+      'Where the spikes rest with no note sounding. Low is tall, packed spikes; high is a flat, calm pool.',
+  },
+  {
+    key: 'pitchResponse',
+    label: 'Pitch response',
+    group: 'Shape',
+    type: 'number',
+    min: 0,
+    max: 1,
+    step: 0.01,
+    default: 1,
+    description:
+      'How far the note you play moves the spikes, as the original did with a whistle: high notes raise them, low notes flatten them. 0 turns it off.',
+  },
+  {
+    key: 'heightScale',
+    label: 'Spike height',
+    group: 'Shape',
+    type: 'number',
+    min: 0.2,
+    max: 2.5,
+    step: 0.01,
+    default: 1,
+  },
+  {
+    key: 'wobble',
+    label: 'Wobble',
+    group: 'Shape',
+    type: 'number',
+    min: 0,
+    max: 1,
+    step: 0.01,
+    default: 1,
+    description: 'Lets the spike density overshoot and settle like a spring.',
+  },
+  {
+    key: 'wiggle',
+    label: 'Nervous wiggle',
+    group: 'Shape',
+    type: 'number',
+    min: 0,
+    max: 3,
+    step: 0.01,
+    default: 1,
+    description: 'Jitter that shakes loose particles when the spikes are tall.',
+  },
+
+  {
+    key: 'restDensity',
+    label: 'Rest density',
+    group: 'Fluid',
+    type: 'number',
+    min: 0.1,
+    max: 5,
+    step: 0.01,
+    default: 1.8,
+  },
+  {
+    key: 'gasConstant',
+    label: 'Stiffness',
+    group: 'Fluid',
+    type: 'number',
+    min: 10,
+    max: 500,
+    step: 1,
+    default: 40,
+  },
+  {
+    key: 'viscosity',
+    label: 'Viscosity',
+    group: 'Fluid',
+    type: 'number',
+    min: 1,
+    max: 20,
+    step: 0.1,
+    default: 5.5,
+  },
+  {
+    key: 'particleMass',
+    label: 'Particle mass',
+    group: 'Fluid',
+    type: 'number',
+    min: 0.01,
+    max: 5,
+    step: 0.01,
+    default: 1,
+  },
+  {
+    key: 'timeScale',
+    label: 'Time scale',
+    group: 'Fluid',
+    type: 'number',
+    min: 0,
+    max: 3,
+    step: 0.01,
+    default: 1,
+  },
+  { key: 'paused', label: 'Paused', group: 'Fluid', type: 'boolean', default: false },
+
+  {
+    key: 'pointerRadius',
+    label: 'Touch radius',
+    group: 'Interaction',
+    type: 'number',
+    min: 0.1,
+    max: 5,
+    step: 0.01,
+    default: 1.1,
+  },
+  {
+    key: 'pointerStrength',
+    label: 'Touch strength',
+    group: 'Interaction',
+    type: 'number',
+    min: 1,
+    max: 35,
+    step: 0.1,
+    default: 15,
+  },
+  {
+    key: 'onsetPokes',
+    label: 'Pokes per input',
+    group: 'Interaction',
+    type: 'number',
+    min: 0,
+    max: 7,
+    step: 1,
+    default: 3,
+    description: 'How many shoves each picked note or strum gives the fluid. 0 turns it off.',
+  },
+  { key: 'pokeNow', label: 'Poke now', group: 'Interaction', type: 'action' },
+  { key: 'scatter', label: 'Scatter particles', group: 'Interaction', type: 'action' },
+  {
+    key: 'brushCount',
+    label: 'Audio brushes',
+    group: 'Brush',
+    type: 'number',
+    min: 0,
+    max: MAX_BRUSHES,
+    step: 1,
+    default: 1,
+    description:
+      'Brushes that sweep through the fluid like a dragged finger while you play. 0 turns them off.',
+  },
+  {
+    key: 'brushIntensity',
+    label: 'Brush intensity',
+    group: 'Brush',
+    type: 'number',
+    min: 0,
+    max: 3,
+    step: 0.01,
+    default: 1,
+    description: 'Push of the strokes. Always scales with how hard you play.',
+  },
+  {
+    key: 'brushSpeed',
+    label: 'Brush speed',
+    group: 'Brush',
+    type: 'number',
+    min: 0,
+    max: 2,
+    step: 0.01,
+    default: 0.5,
+  },
+  {
+    key: 'brushWander',
+    label: 'Brush wander',
+    group: 'Brush',
+    type: 'number',
+    min: 0,
+    max: 1,
+    step: 0.01,
+    default: 0.5,
+    description: 'How sharply the strokes curve. 0 is straight lines.',
+  },
+
+  {
+    key: 'hueShift',
+    label: 'Iridescence hue',
+    group: 'Look',
+    type: 'number',
+    min: 0,
+    max: 1,
+    step: 0.001,
+    default: 0,
+    wrap: true,
+  },
+  {
+    key: 'iridescence',
+    label: 'Iridescence',
+    group: 'Look',
+    type: 'number',
+    min: 0,
+    max: 6,
+    step: 0.01,
+    default: 1,
+  },
+  {
+    key: 'specular',
+    label: 'Specular',
+    group: 'Look',
+    type: 'number',
+    min: 0,
+    max: 3,
+    step: 0.01,
+    default: 1,
+  },
+  {
+    key: 'fresnel',
+    label: 'Rim light',
+    group: 'Look',
+    type: 'number',
+    min: 0,
+    max: 3,
+    step: 0.01,
+    default: 1,
+  },
+  {
+    key: 'envLight',
+    label: 'Reflections',
+    group: 'Look',
+    type: 'number',
+    min: 0,
+    max: 4,
+    step: 0.01,
+    default: 1,
+  },
+  {
+    key: 'backgroundColor',
+    label: 'Background',
+    group: 'Look',
+    type: 'color',
+    default: '#0d0d0d',
+  },
+]
+
+const mod = (
+  id: string,
+  param: string,
+  source: Modulation['source'],
+  amount: number,
+  curve: Modulation['curve'] = 'linear',
+  attack = 0,
+  release = 0,
+): Modulation => ({ id, param, source, amount, curve, attack, release, enabled: true })
+
+const modulations: readonly Modulation[] = [
+  // Level: playing raises the spikes and brightens the reflections.
+  mod('height-volume', 'heightScale', 'volume', 0.2, 'ease'),
+  mod('env-volume', 'envLight', 'volume', 0.2, 'ease'),
+  mod('brush-sustain', 'brushIntensity', 'sustain', 0.5, 'ease', 0.1, 0.4),
+  // Bass pulses the fluid's stiffness; grit loosens and shakes it.
+  mod('gas-low', 'gasConstant', 'bandLow', 0.2, 'ease', 0.02, 0.25),
+  mod('visc-grit', 'viscosity', 'grit', -0.25, 'ease'),
+  mod('wiggle-grit', 'wiggle', 'grit', 0.4, 'ease'),
+  // Attacks shove the fluid.
+  mod('strength-onset', 'pointerStrength', 'onset', 0.25, 'expo'),
+  // Treble sharpens the glints; tone opens the iridescence.
+  mod('spec-high', 'specular', 'bandHigh', 0.3, 'ease'),
+  mod('iri-bright', 'iridescence', 'brightness', 0.3, 'ease'),
+  // Pitch: note -> iridescence hue.
+  mod('hue-note', 'hueShift', 'pitchClass', 1, 'linear', 0.05),
+]
+
+export const ferrofluid: SceneDefinition = {
+  id: 'ferrofluid',
+  name: 'Ferrofluid',
+  description:
+    'A glossy, iridescent ferrofluid whose spikes rise and fall with your pitch, and that you can push around.',
+  credit: {
+    author: 'Robert Leitl',
+    url: 'https://github.com/robert-leitl/ferrofluid',
+    license: 'MIT',
+    note: 'Ported from the original WebGL2 shaders to TSL (WebGPU). The neighbour grid and sort are replaced by a direct particle loop (same maths), and the environment photo by the same warehouse ray-traced in the shader, so no image ships. Pitch drives the spikes through the original spring; the other audio routes are new.',
+  },
+  params,
+  modulations,
+  load: () => import('./scene'),
+}

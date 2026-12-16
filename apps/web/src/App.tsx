@@ -1,24 +1,36 @@
-import { useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { GridEditor } from './components/grid/GridEditor/GridEditor'
 import { MidiManager } from './components/midi/MidiManager/MidiManager'
 import { PresetManager } from './components/presets/PresetManager/PresetManager'
 import { SceneBar } from './components/scenes/SceneBar/SceneBar'
 import { SceneManager } from './components/scenes/SceneManager/SceneManager'
 import { Tone3000Browser } from './components/Tone3000Browser/Tone3000Browser'
-/* import { OnboardingModal } from './components/global/OnboardingModal/OnboardingModal' */
 import { PowerGate } from './components/global/PowerGate/PowerGate'
+import { HelpMenu, HelpSheet } from './components/global/HelpMenu/HelpMenu'
+import { useOnboardingController } from './onboarding/useOnboardingController'
+import { useTourStore } from './onboarding/tourStore'
 import { SettingsDialog } from './components/global/SettingsDialog/SettingsDialog'
+import { TempoControl } from './components/global/TempoControl/TempoControl'
 import { HeaderPerfWidget } from './components/global/HeaderPerfWidget/HeaderPerfWidget'
 import { FactorySetupDialog } from './components/global/FactorySetupDialog/FactorySetupDialog'
 import { AboutDialog } from './components/global/AboutDialog/AboutDialog'
 import {
+  ButtonGroup,
+  CaptureIcon,
+  DotsHorizontalIcon,
   HardwareButton,
-  IconButton,
   MidiIcon,
+  PlayerIcon,
   PowerIcon,
+  RedoIcon,
+  RigIcon,
+  TabsIcon,
+  TheoryIcon,
+  VisualsIcon,
   SettingsIcon,
   Toggle,
   Toaster,
+  UndoIcon,
   Wordmark,
 } from '@openaxe/ui'
 import pkg from '../package.json'
@@ -27,10 +39,12 @@ import { useAudioIO } from './hooks/useAudioIO'
 import { useMidiEngine } from './hooks/useMidiEngine'
 import { useSceneEngine } from './hooks/useSceneEngine'
 import { useSceneHotkeys } from './hooks/useSceneHotkeys'
+import { useUnsavedChangesUnloadGuard } from './hooks/useUnsavedChangesUnloadGuard'
 import { useUndoRedoHotkeys } from './hooks/useUndoRedoHotkeys'
+import { useRegisterViewHistory } from './hooks/useRegisterViewHistory'
 import { useTheme } from './hooks/useTheme'
-import { RedoIcon, UndoIcon } from './components/grid/blockIcons'
 import { setHistoryTarget, useHistoryStore } from './state/historyStore'
+import { useViewHistoryStore } from './state/viewHistoryStore'
 import { useTone3000Target } from './hooks/useTone3000Target'
 import { handleTone3000CallbackOnLoad } from './tone3000/authStore'
 import { useTone3000Browser } from './tone3000/browserStore'
@@ -41,10 +55,42 @@ import { useSettingsStore } from './state/settingsStore'
 import { useMidiManager } from './state/midiManager'
 import { useMidiStore } from './state/midiStore'
 import { useEngineVersion } from './state/engineVersion'
+import { useTempoSync } from './hooks/useTempoSync'
+import { useMetronome } from './hooks/useMetronome'
+import { useIsMobile } from './hooks/useViewport'
+import { isEditableTarget } from './hooks/useSceneHotkeys'
 import { useUpdateCheck } from './hooks/useUpdateCheck'
+import { LANDING_DOWNLOAD_URL } from './config/landing'
+import { MobileTabBar } from './components/global/MobileTabBar/MobileTabBar'
+import { MobileToolsSheet } from './components/global/MobileToolsSheet/MobileToolsSheet'
 
 import { getShellKind } from '@/native/openaxe'
+import { APP_VIEWS, type AppViewId } from './appViews'
 import styles from './App.module.css'
+import { MediaCenter } from './media/MediaCenter'
+import { MediaDock } from './media/MediaDock'
+import { useMediaShortcuts } from './media/useMediaShortcuts'
+import { useMediaTransport } from './media/useMediaTransport'
+import { useMediaStore, type AnalyserLike } from './media/mediaStore'
+import { isMediaView, mediaViewForKind, type MediaViewId } from './media/mediaViews'
+import { takeSharedTheory } from './media/theory/shareLink'
+
+// three.js + the scenes load only once VISUALS is first opened.
+const VisualsView = lazy(() =>
+  import('./visuals/VisualsView').then((m) => ({ default: m.VisualsView })),
+)
+const CaptureView = lazy(() =>
+  import('./capture/CaptureView').then((m) => ({ default: m.CaptureView })),
+)
+
+const VIEW_ICONS: Record<AppViewId, typeof RigIcon> = {
+  rig: RigIcon,
+  theory: TheoryIcon,
+  tabs: TabsIcon,
+  player: PlayerIcon,
+  visuals: VisualsIcon,
+  capture: CaptureIcon,
+}
 
 function App() {
   const engine = useAudioEngine()
@@ -67,11 +113,20 @@ function App() {
   }, [isPluginShell, engineStatus, enginePowerOn])
   const [setupStatus, setSetupStatus] = useState<'boot' | 'pending' | 'done'>('boot')
   const browser = useTone3000Browser()
-  const io = useIOStore()
+  const micError = useIOStore((s) => s.micError)
+  const latencyHint = useIOStore((s) => s.latencyHint)
+  const setLatencyHint = useIOStore((s) => s.setLatencyHint)
   const { outputSelectionSupported } = useAudioIO()
   // Re-render when the engine's live block state changes (model/IR loads) -
   // graphStore doesn't track that, see engineVersion.ts.
   const engineVersion = useEngineVersion((s) => s.version)
+  useTempoSync()
+  useMetronome()
+  const isMobile = useIsMobile()
+  const [mobileToolsOpen, setMobileToolsOpen] = useState(false)
+  const [mobileHelpOpen, setMobileHelpOpen] = useState(false)
+  const [desktopHelpOpen, setDesktopHelpOpen] = useState(false)
+  const isTourRunning = useTourStore((s) => s.isRunning)
   const openMidiManager = useMidiManager((s) => s.openManager)
   const settingsOpen = useSettingsStore((s) => s.open)
   const openSettings = useSettingsStore((s) => s.openSettings)
@@ -103,9 +158,95 @@ function App() {
   }, [])
 
   useSceneEngine(engine.rig, engine.context, engine.status)
-  useSceneHotkeys()
-  useUndoRedoHotkeys()
+  // Views (RIG | THEORY | TABS | PLAYER | VISUALS | CAPTURE): shared header, independent view containers.
+  const availableViews = APP_VIEWS.filter((v) => v.available())
+  const showMedia = availableViews.some((v) => isMediaView(v.id))
+  // A shared THEORY link (#theory=...) opens straight on THEORY.
+  const [activeView, setActiveView] = useState<AppViewId>(() =>
+    showMedia && takeSharedTheory() ? 'theory' : 'rig',
+  )
+  const [mediaView, setMediaView] = useState<MediaViewId>(() =>
+    isMediaView(activeView) ? activeView : 'theory',
+  )
+  const [mountedViews, setMountedViews] = useState<Set<AppViewId>>(
+    () => new Set(['rig', activeView]),
+  )
+  const rigPaneRef = useRef<HTMLDivElement | null>(null)
+  const mediaPaneRef = useRef<HTMLDivElement | null>(null)
+  const visualsPaneRef = useRef<HTMLDivElement | null>(null)
+  const capturePaneRef = useRef<HTMLDivElement | null>(null)
+  const focusOnSwitchRef = useRef(false)
+
+  const selectView = (id: AppViewId) => {
+    focusOnSwitchRef.current = true
+    useViewHistoryStore.getState().setActiveView(id)
+    if (isMediaView(id)) setMediaView(id)
+    setActiveView(id)
+    setMountedViews((prev) => {
+      if (prev.has(id)) return prev
+      const next = new Set(prev)
+      next.add(id)
+      return next
+    })
+  }
+
+  useEffect(() => {
+    useViewHistoryStore.getState().setActiveView(activeView)
+  }, [activeView])
+
+  useEffect(() => {
+    if (!focusOnSwitchRef.current) return
+    focusOnSwitchRef.current = false
+    const pane =
+      activeView === 'rig'
+        ? rigPaneRef.current
+        : isMediaView(activeView)
+          ? mediaPaneRef.current
+          : activeView === 'visuals'
+            ? visualsPaneRef.current
+            : capturePaneRef.current
+    pane?.focus({ preventScroll: true })
+  }, [activeView])
+
+  const currentViewDef = availableViews.find((v) => v.id === activeView) ?? availableViews[0]!
+  const isFullWidthView = currentViewDef.fullWidth
+
+  useMediaTransport(
+    engine.rig,
+    engine.context,
+    isReady,
+    engine.tunerAnalyser as AnalyserLike | null,
+  )
+  useOnboardingController({
+    activeView,
+    selectView,
+    isReady,
+    setupStatus,
+    isMobile,
+    showMedia,
+  })
+  useMediaShortcuts(
+    showMedia && (activeView === 'tabs' || activeView === 'player') && !isTourRunning,
+  )
+  useSceneHotkeys(activeView === 'rig' && !isTourRunning)
+  useUndoRedoHotkeys(!isTourRunning)
+  useUnsavedChangesUnloadGuard(engine.rig)
   useMidiEngine()
+
+  useEffect(() => {
+    if (isMobile) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== '?' || e.metaKey || e.ctrlKey || e.altKey) return
+      if (e.repeat || e.isComposing || isTourRunning) return
+      if (isEditableTarget(e.target) || isEditableTarget(document.activeElement)) return
+      const targetEl = e.target as HTMLElement | null
+      if (targetEl?.closest?.('[data-tab-editor]')) return
+      e.preventDefault()
+      setDesktopHelpOpen((v) => !v)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [isMobile, isTourRunning])
 
   // Post-power-on update toast — PowerGate already shows the banner pre-power-on
   useEffect(() => {
@@ -115,13 +256,25 @@ function App() {
     }
   }, [isReady, updateLatest])
 
-  const canUndo = useHistoryStore((s) => s.canUndo)
-  const canRedo = useHistoryStore((s) => s.canRedo)
-  const undo = useHistoryStore((s) => s.undo)
-  const redo = useHistoryStore((s) => s.redo)
+  const rigCanUndo = useHistoryStore((s) => s.canUndo)
+  const rigCanRedo = useHistoryStore((s) => s.canRedo)
+  const rigUndo = useHistoryStore((s) => s.undo)
+  const rigRedo = useHistoryStore((s) => s.redo)
+  useRegisterViewHistory('rig', {
+    label: 'rig change',
+    canUndo: rigCanUndo,
+    canRedo: rigCanRedo,
+    undo: rigUndo,
+    redo: rigRedo,
+  })
+
+  const activeHistory = useViewHistoryStore((s) => s.controllers[activeView] ?? null)
+  const canUndo = activeHistory?.canUndo ?? false
+  const canRedo = activeHistory?.canRedo ?? false
+  const historySuffix = activeHistory?.label ? ` ${activeHistory.label}` : ''
   const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/.test(navigator.platform)
-  const undoTitle = `Undo (${isMac ? '⌘Z' : 'Ctrl+Z'})`
-  const redoTitle = `Redo (${isMac ? '⇧⌘Z' : 'Ctrl+Shift+Z / Ctrl+Y'})`
+  const undoTitle = `Undo${historySuffix} (${isMac ? '⌘Z' : 'Ctrl+Z'})`
+  const redoTitle = `Redo${historySuffix} (${isMac ? '⇧⌘Z' : 'Ctrl+Shift+Z / Ctrl+Y'})`
 
   useEffect(() => {
     if (engine.rig && engine.context) setHistoryTarget({ rig: engine.rig, context: engine.context })
@@ -129,150 +282,332 @@ function App() {
   }, [engine.rig, engine.context])
 
   const tone3000Target = useTone3000Target(engine.rig, browser.target, engineVersion)
+  const hasMobileTabBar = isMobile && availableViews.length > 1
+  const hasActiveMedia = useMediaStore(
+    (s) => s.activeId !== null && s.items.some((i) => i.id === s.activeId),
+  )
+  const mediaDockVisible =
+    showMedia && activeView !== 'tabs' && activeView !== 'player' && hasActiveMedia
+  const mediaMounted =
+    mountedViews.has('theory') || mountedViews.has('tabs') || mountedViews.has('player')
+
+  useEffect(() => {
+    if (!isMobile) setMobileToolsOpen(false)
+    if (!isMobile) setMobileHelpOpen(false)
+    else setDesktopHelpOpen(false)
+  }, [isMobile])
+
+  useEffect(() => {
+    const root = document.documentElement
+    root.style.setProperty(
+      '--bottom-chrome-offset',
+      hasMobileTabBar ? 'calc(var(--mobile-tabbar-h) + env(safe-area-inset-bottom, 0px))' : '0px',
+    )
+    if (isMobile && mediaDockVisible) {
+      root.style.setProperty('--toast-bottom-offset', 'calc(var(--bottom-chrome-offset) + 54px)')
+    } else {
+      root.style.removeProperty('--toast-bottom-offset')
+    }
+    return () => {
+      root.style.setProperty('--bottom-chrome-offset', '0px')
+      root.style.removeProperty('--toast-bottom-offset')
+    }
+  }, [hasMobileTabBar, isMobile, mediaDockVisible])
+
+  const chassisClassName = [
+    styles.chassis,
+    isFullWidthView ? styles.chassisFull : '',
+    hasMobileTabBar ? styles.chassisWithTabBar : '',
+    isMobile && mediaDockVisible ? styles.chassisWithMediaDock : '',
+  ]
+    .filter(Boolean)
+    .join(' ')
 
   return (
-    <div className={styles.chassis}>
-      <header className={styles.header}>
-        <button
-          type="button"
-          className={`${styles.headerGroup} ${styles.brand} ${styles.brandButton}`}
-          onClick={() => setAboutOpen(true)}
-          aria-label="About OpenAxe"
-          title="About OpenAxe — click for credits and info"
-        >
-          <Wordmark version={pkg.version} />
-        </button>
+    <div className={chassisClassName}>
+      {isMobile ? (
+        <header className={`${styles.header} ${styles.mobileHeader}`}>
+          <button
+            type="button"
+            className={`${styles.brand} ${styles.brandButton}`}
+            onClick={() => setAboutOpen(true)}
+            aria-label="About OpenAxe"
+            title="About OpenAxe — click for credits and info"
+          >
+            <Wordmark version={pkg.version} />
+          </button>
 
-        {/*  <div className={`${styles.headerGroup} ${styles.status}`}>
-          <Led on={isReady} color={engine.status === 'error' ? 'statusRed' : 'statusGreen'} />
-          <span className={styles.statusText}>
-            {STATUS_LABEL[engine.status]}
-            {isReady && engine.noSound
-              ? ' · no sound'
-              : isReady && !engine.micGranted
-                ? ' · no mic'
-                : ''}
-          </span>
-          {isReady && activeHeavyBlocks > HEAVY_BLOCK_SOFT_THRESHOLD && (
-            <span
-              className={styles.connectionBadge}
-              title="No hard limit, but this many simultaneous amp models/cab IRs may strain your CPU"
-            >
-              {activeHeavyBlocks} amps/cabs active
-            </span>
-          )}
-          {auth.status === 'connected' && (
-            <span className={styles.connectionBadge}>TONE3000 ✓</span>
-          )}
-        </div> */}
-
-        <div className={styles.headerGroupWrapper}>
-          <div className={styles.headerGroup}>
-            <HeaderPerfWidget context={engine.context} />
-          </div>
-
-          <div className={styles.headerGroup}>
-            <Toggle
-              label="Theme"
-              checked={theme === 'light'}
-              onChange={(checked) => setTheme(checked ? 'light' : 'dark')}
-            />
-          </div>
-
-          <div className={styles.headerGroup}>
+          <div className={styles.mobileHeaderActions}>
             <HardwareButton
               label="Undo"
               size="small"
               disabled={!canUndo}
               title={undoTitle}
-              icon={<UndoIcon size={12} />}
+              icon={<UndoIcon size={15} />}
               iconOnly
-              onClick={() => void undo()}
-            ></HardwareButton>
-            <IconButton
+              onClick={() => void activeHistory?.undo()}
+            />
+            <HardwareButton
               label="Redo"
+              size="small"
               disabled={!canRedo}
               title={redoTitle}
-              onClick={() => void redo()}
-            >
-              <RedoIcon size={12} />
-            </IconButton>
-          </div>
-
-          <div className={styles.headerGroup}>
-            <HardwareButton
-              label="Settings"
-              icon={<SettingsIcon size={16} />}
+              icon={<RedoIcon size={15} />}
               iconOnly
-              onClick={openSettings}
-              title="Open app settings"
+              onClick={() => void activeHistory?.redo()}
             />
-            <HardwareButton
-              label="MIDI"
-              icon={<MidiIcon size={16} />}
-              iconOnly
-              active={midiConnected}
-              onClick={openMidiManager}
-              title={midiStatusTitle}
-            />
-            {/* No power switch in a plugin: the DAW decides when the plugin runs,
-              and powering off here would only stop the UI's own view of a graph
-              that keeps processing — leaving no obvious way back. */}
+            <TempoControl isMobile={isMobile} />
             {isReady && !isPluginShell && (
               <HardwareButton
                 label="Power off"
+                size="small"
                 icon={<PowerIcon size={16} />}
                 iconOnly
                 active
+                tone="on"
                 onClick={() => void engine.powerOff()}
               />
             )}
+            <span data-tour="mobile-header-tools" style={{ display: 'inline-flex' }}>
+              <HardwareButton
+                label="Tools"
+                ariaLabel="Tools & settings"
+                size="small"
+                icon={<DotsHorizontalIcon size={16} />}
+                iconOnly
+                active={mobileToolsOpen || midiConnected}
+                tone={midiConnected ? 'on' : 'selected'}
+                onClick={() => setMobileToolsOpen(true)}
+                title="Theme, settings, MIDI, help, and performance"
+              />
+            </span>
           </div>
-        </div>
-      </header>
+        </header>
+      ) : (
+        <header className={styles.header}>
+          <button
+            type="button"
+            className={`${styles.headerGroup} ${styles.brand} ${styles.brandButton}`}
+            onClick={() => setAboutOpen(true)}
+            aria-label="About OpenAxe"
+            title="About OpenAxe — click for credits and info"
+          >
+            <Wordmark version={pkg.version} />
+          </button>
+
+          {availableViews.length > 1 && (
+            <div data-tour="nav-views" style={{ display: 'inline-flex' }}>
+              <ButtonGroup
+                mode="nav"
+                label="Views"
+                size="medium"
+                className={styles.viewNav}
+                value={activeView}
+                onChange={selectView}
+                items={availableViews.map((view) => {
+                  const ViewIcon = VIEW_ICONS[view.id]
+                  return {
+                    value: view.id,
+                    label: view.label,
+                    icon: <ViewIcon size={18} />,
+                    title: view.title,
+                  }
+                })}
+              />
+            </div>
+          )}
+
+          <div className={styles.headerGroupWrapper}>
+            <div className={styles.headerGroup}>
+              <HeaderPerfWidget context={engine.context} />
+            </div>
+
+            <div className={styles.headerGroup}>
+              <Toggle
+                label="Theme"
+                checked={theme === 'light'}
+                onChange={(checked) => setTheme(checked ? 'light' : 'dark')}
+              />
+            </div>
+
+            <div className={styles.headerGroup}>
+              <HardwareButton
+                label="Undo"
+                size="small"
+                disabled={!canUndo}
+                title={undoTitle}
+                icon={<UndoIcon size={12} />}
+                iconOnly
+                onClick={() => void activeHistory?.undo()}
+              />
+              <HardwareButton
+                label="Redo"
+                size="small"
+                disabled={!canRedo}
+                title={redoTitle}
+                icon={<RedoIcon size={12} />}
+                iconOnly
+                onClick={() => void activeHistory?.redo()}
+              />
+            </div>
+
+            <div className={styles.headerGroup}>
+              <span data-tour="header-tempo" style={{ display: 'inline-flex' }}>
+                <TempoControl isMobile={isMobile} />
+              </span>
+              <HardwareButton
+                label="Settings"
+                icon={<SettingsIcon size={17} />}
+                iconOnly
+                onClick={() => openSettings()}
+                title="Open app settings"
+              />
+              <HardwareButton
+                label="MIDI"
+                icon={<MidiIcon size={20} />}
+                iconOnly
+                active={midiConnected}
+                tone="on"
+                onClick={openMidiManager}
+                title={midiStatusTitle}
+              />
+              <HelpMenu
+                activeView={activeView}
+                selectView={selectView}
+                isPluginShell={isPluginShell}
+                showMedia={showMedia}
+                open={desktopHelpOpen}
+                onOpenChange={setDesktopHelpOpen}
+              />
+              {/* No power switch in a plugin: the DAW decides when the plugin runs,
+                and powering off here would only stop the UI's own view of a graph
+                that keeps processing — leaving no obvious way back. */}
+              {isReady && !isPluginShell && (
+                <HardwareButton
+                  label="Power off"
+                  icon={<PowerIcon size={18} />}
+                  iconOnly
+                  active
+                  tone="on"
+                  onClick={() => void engine.powerOff()}
+                />
+              )}
+            </div>
+          </div>
+        </header>
+      )}
 
       {engine.error && <div className={styles.errorBanner}>{engine.error}</div>}
       {updateLatest && isReady && (
         <div className={styles.updateBanner} role="status" aria-live="polite">
           <span>New version {updateLatest.tag} available</span>
           <span style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-            <a
-              href="https://pauloedspinho20.github.io/OpenAxe/#download"
-              target="_blank"
-              rel="noopener"
-            >
+            <a href={LANDING_DOWNLOAD_URL} target="_blank" rel="noopener">
               Download
             </a>
-            <button
-              type="button"
-              className={styles.updateDismiss}
+            <HardwareButton
+              size="small"
+              label="Dismiss"
+              ariaLabel="Dismiss update"
               onClick={dismissUpdate}
-              aria-label="Dismiss update"
-            >
-              Dismiss
-            </button>
+            />
           </span>
         </div>
       )}
-      {io.micError && engine.status === 'ready' && !engine.micGranted && (
+      {micError && engine.status === 'ready' && !engine.micGranted && (
         <div className={styles.errorBanner}>
-          {io.micError.includes('NotAllowedError') || io.micError.includes('Permission')
+          {micError.includes('NotAllowedError') || micError.includes('Permission')
             ? 'Mic access denied — check browser permissions to enable audio input.'
-            : `Mic error: ${io.micError}`}
+            : `Mic error: ${micError}`}
         </div>
       )}
-      <SceneBar rig={engine.rig} context={engine.context} />
 
-      <main className={styles.main}>
-        <GridEditor
-          rig={engine.rig}
-          tunerAnalyser={engine.tunerAnalyser}
-          analyser={engine.analyser}
-          outputSelectionSupported={outputSelectionSupported}
-          context={engine.context}
-          engine={engine}
-        />
-      </main>
+      <div className={styles.viewStage}>
+        <div
+          ref={rigPaneRef}
+          tabIndex={-1}
+          className={`${styles.viewPane} ${styles.rigPane} ${activeView !== 'rig' ? styles.viewPaneInactive : ''}`}
+          aria-hidden={activeView !== 'rig' || undefined}
+          inert={activeView !== 'rig' ? true : undefined}
+        >
+          <SceneBar rig={engine.rig} context={engine.context} />
+
+          <main className={styles.main}>
+            <GridEditor
+              rig={engine.rig}
+              tunerAnalyser={engine.tunerAnalyser}
+              tunerAnalyserL={engine.tunerAnalyserL}
+              tunerAnalyserR={engine.tunerAnalyserR}
+              analyserL={engine.analyserL}
+              analyserR={engine.analyserR}
+              outputSelectionSupported={outputSelectionSupported}
+              context={engine.context}
+              engine={engine}
+            />
+          </main>
+        </div>
+
+        {showMedia && mediaMounted && (
+          <div
+            ref={mediaPaneRef}
+            tabIndex={-1}
+            className={`${styles.viewPane} ${styles.learnPane} ${!isMediaView(activeView) ? styles.viewPaneInactive : ''}`}
+            aria-hidden={!isMediaView(activeView) || undefined}
+            inert={!isMediaView(activeView) ? true : undefined}
+          >
+            <main className={styles.learnMain}>
+              <MediaCenter
+                view={mediaView}
+                active={isMediaView(activeView)}
+                onSelectView={selectView}
+              />
+            </main>
+          </div>
+        )}
+
+        {mountedViews.has('visuals') && (
+          <div
+            ref={visualsPaneRef}
+            tabIndex={-1}
+            className={`${styles.viewPane} ${styles.learnPane} ${activeView !== 'visuals' ? styles.viewPaneInactive : ''}`}
+            aria-hidden={activeView !== 'visuals' || undefined}
+            inert={activeView !== 'visuals' ? true : undefined}
+          >
+            <main className={styles.learnMain}>
+              <Suspense fallback={null}>
+                <VisualsView
+                  active={activeView === 'visuals'}
+                  context={engine.context}
+                  rig={engine.rig as { outputNode?: unknown } | null}
+                  outputAnalyser={engine.analyser}
+                  inputAnalyser={engine.tunerAnalyser}
+                />
+              </Suspense>
+            </main>
+          </div>
+        )}
+
+        {mountedViews.has('capture') && (
+          <div
+            ref={capturePaneRef}
+            tabIndex={-1}
+            className={`${styles.viewPane} ${styles.learnPane} ${activeView !== 'capture' ? styles.viewPaneInactive : ''}`}
+            aria-hidden={activeView !== 'capture' || undefined}
+            inert={activeView !== 'capture' ? true : undefined}
+          >
+            <main className={styles.learnMain}>
+              <Suspense fallback={null}>
+                <CaptureView
+                  active={activeView === 'capture'}
+                  rig={engine.rig}
+                  context={engine.context}
+                  onSwitchToRig={() => selectView('rig')}
+                />
+              </Suspense>
+            </main>
+          </div>
+        )}
+      </div>
 
       <Tone3000Browser target={tone3000Target} context={engine.context} />
       <PresetManager rig={engine.rig} context={engine.context} />
@@ -291,17 +626,59 @@ function App() {
       <PowerGate
         status={engine.status}
         error={engine.error}
-        latencyHint={io.latencyHint}
-        onLatencyChange={io.setLatencyHint}
+        latencyHint={latencyHint}
+        onLatencyChange={setLatencyHint}
         outputSelectionSupported={outputSelectionSupported}
         onPowerOn={(opts) => void engine.powerOn(opts)}
       />
-      {/*  <OnboardingModal open={onboarding.open} onDismiss={onboarding.dismiss} /> */}
       <FactorySetupDialog
         open={setupStatus === 'pending' && isReady}
         onDone={() => setSetupStatus('done')}
       />
       <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} />
+      {showMedia && activeView !== 'tabs' && activeView !== 'player' && (
+        <MediaDock onOpen={(kind) => selectView(mediaViewForKind(kind))} />
+      )}
+      {hasMobileTabBar && (
+        <MobileTabBar
+          value={activeView}
+          onChange={selectView}
+          items={availableViews.map((view) => {
+            const ViewIcon = VIEW_ICONS[view.id]
+            return {
+              value: view.id,
+              label: view.label,
+              icon: <ViewIcon size={19} />,
+              title: view.title,
+            }
+          })}
+        />
+      )}
+      {isMobile && (
+        <>
+          <MobileToolsSheet
+            open={mobileToolsOpen}
+            onClose={() => setMobileToolsOpen(false)}
+            theme={theme}
+            onThemeChange={setTheme}
+            context={engine.context}
+            midiConnected={midiConnected}
+            midiStatusTitle={midiStatusTitle}
+            onOpenSettings={() => openSettings()}
+            onOpenMidi={openMidiManager}
+            onOpenHelp={() => setMobileHelpOpen(true)}
+            onOpenAbout={() => setAboutOpen(true)}
+          />
+          <HelpSheet
+            open={mobileHelpOpen}
+            onClose={() => setMobileHelpOpen(false)}
+            activeView={activeView}
+            selectView={selectView}
+            isPluginShell={isPluginShell}
+            showMedia={showMedia}
+          />
+        </>
+      )}
       <Toaster />
     </div>
   )

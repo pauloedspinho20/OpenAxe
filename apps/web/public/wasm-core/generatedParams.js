@@ -40,13 +40,24 @@ export const EQ_PARAMS = Object.freeze({
   band3_q: 11,
   low_cut: 12,
   high_cut: 13,
+  mode: 14,
+  graphic0_gain: 15,
+  graphic1_gain: 16,
+  graphic2_gain: 17,
+  graphic3_gain: 18,
+  graphic4_gain: 19,
+  graphic5_gain: 20,
+  graphic6_gain: 21,
+  graphic7_gain: 22,
+  graphic8_gain: 23,
+  graphic9_gain: 24,
 })
 
 export const CHORUS_PARAMS = Object.freeze({ rate: 0, depth: 1, delay: 2, feedback: 3, stereo: 4 })
 
 export const FLANGER_PARAMS = Object.freeze({ rate: 0, depth: 1, feedback: 2, delay: 3 })
 
-export const PHASER_PARAMS = Object.freeze({ rate: 0, depth: 1, feedback: 2, stages: 3 })
+export const PHASER_PARAMS = Object.freeze({ rate: 0, script: 1 })
 
 export const TREMOLO_PARAMS = Object.freeze({ rate: 0, depth: 1, shape: 2, stereo: 3, mode: 4 })
 
@@ -127,6 +138,8 @@ export const REVERB_PARAMS = Object.freeze({
     decay: 15,
     early_send: 16,
     modulation: 17,
+    wet_level: 18,
+    duck: 19,
   }),
   room: Object.freeze({
     dry_level: 0,
@@ -146,6 +159,8 @@ export const REVERB_PARAMS = Object.freeze({
     low_boost: 14,
     boost_freq: 15,
     in_low_cut: 16,
+    wet_level: 17,
+    duck: 18,
   }),
   plate: Object.freeze({
     dry_level: 0,
@@ -157,6 +172,8 @@ export const REVERB_PARAMS = Object.freeze({
     low_cut: 6,
     high_cut: 7,
     early_damp: 8,
+    wet_level: 9,
+    duck: 10,
   }),
   'early-reflections': Object.freeze({
     dry_level: 0,
@@ -166,6 +183,8 @@ export const REVERB_PARAMS = Object.freeze({
     width: 4,
     low_cut: 5,
     high_cut: 6,
+    wet_level: 7,
+    duck: 8,
   }),
   spring: Object.freeze({
     dry_level: 0,
@@ -176,6 +195,8 @@ export const REVERB_PARAMS = Object.freeze({
     spin: 5,
     wander: 6,
     drive: 7,
+    wet_level: 8,
+    duck: 9,
   }),
 })
 
@@ -190,4 +211,38 @@ export const MIXER_PARAMS = Object.freeze({
   in2_pan: 5,
   in3_level: 6,
   in3_pan: 7,
+})
+
+export const SYNTH_PARAMS = Object.freeze({
+  osc2_detune: 0,
+  osc3_detune: 1,
+  osc1_level: 2,
+  osc2_level: 3,
+  osc3_level: 4,
+  noise_level: 5,
+  ext_level: 6,
+  cutoff: 7,
+  emphasis: 8,
+  contour_amount: 9,
+  kbd_track: 10,
+  f_attack: 11,
+  f_decay: 12,
+  f_sustain: 13,
+  a_attack: 14,
+  a_decay: 15,
+  a_sustain: 16,
+  release: 17,
+  glide: 18,
+  mod_mix: 19,
+  mod_amount: 20,
+  mod_osc: 21,
+  mod_filter: 22,
+  lfo_rate: 23,
+  bend_range: 24,
+  velocity: 25,
+  tracking_sens: 26,
+  character: 27,
+  tune: 28,
+  blend: 29,
+  level: 30,
 })

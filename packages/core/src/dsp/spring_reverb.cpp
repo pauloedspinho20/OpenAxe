@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 
+#include "internal/reverb_dsp.h"
 #include "internal/variable_delay.h"
 
 namespace openaxe::dsp {
@@ -23,7 +24,9 @@ constexpr int kPredelayParam = 4;
 constexpr int kSpinParam = 5;
 constexpr int kWanderParam = 6;
 constexpr int kDriveParam = 7;
-constexpr int kParamCount = 8;
+constexpr int kLevelParam = 8;  // scales the tank, never the dry
+constexpr int kDuckParam = 9;
+constexpr int kParamCount = 10;
 
 // Number of parallel springs per channel.
 constexpr int kNumSprings = 4;
@@ -73,18 +76,23 @@ inline float FlushDenormal(float v) { return std::fabs(v) < kDenormalFloor ? 0.0
 //   - a one-pole damping lowpass *in the feedback path* (springs are lossy;
 //     highs must die faster than lows, which only happens if the damping is
 //     inside the loop), and
-//   - an allpass dispersion stage (a spring's round-trip time is
-//     frequency-dependent, which smears a transient into the "boing").
+//   - a *pair* of cascaded allpass dispersion stages (issue #372's premium
+//     upgrade: a spring's round-trip time is frequency-dependent, and two
+//     detuned stages smear a transient into the "boing"/chirp far better
+//     than one - the second stage runs at 0.61x the first's coefficient so
+//     the pair chirps instead of ringing one pitch).
 struct SpringLine {
   internal::VariableDelay line;
   float damp_state = 0.0f;
   float allpass_state = 0.0f;
+  float allpass_state2 = 0.0f;
 
   void Prepare(float sample_rate) { line.Prepare(sample_rate, kMaxSpringMs); }
   void Reset() {
     line.Reset();
     damp_state = 0.0f;
     allpass_state = 0.0f;
+    allpass_state2 = 0.0f;
   }
 
   // Advance one sample and return the dispersed tap. `input` is expected to be
@@ -93,16 +101,20 @@ struct SpringLine {
   float Process(float input, float delay_samps, float damp_coeff, float disp_coeff,
                 float fb_gain) {
     const float tap = line.ReadSamples(delay_samps);
-    // First-order allpass dispersion: y = -a*x + x1 + a*y1 via one state
-    // sample. Unit gain, phase-dispersing - the spring's "boing".
+    // First-order allpass dispersion, twice cascaded: y = -a*x + x1 + a*y1
+    // per stage, unit gain, phase-dispersing - the spring's "boing". The
+    // second stage is detuned (0.61x) so the pair smears rather than rings.
     const float disp = -disp_coeff * tap + allpass_state;
     allpass_state = FlushDenormal(tap + disp_coeff * disp);
+    constexpr float kSecondStageRatio = 0.61f;
+    const float disp2 = -disp_coeff * kSecondStageRatio * disp + allpass_state2;
+    allpass_state2 = FlushDenormal(disp + disp_coeff * kSecondStageRatio * disp2);
     // Damping sits inside the loop, so each turn loses more high end than low
     // and the tail darkens as it decays. The one-pole is DC-unity, so it does
     // not change the low-frequency RT60 that `fb_gain` sets.
-    damp_state = FlushDenormal(damp_state + damp_coeff * (disp - damp_state));
+    damp_state = FlushDenormal(damp_state + damp_coeff * (disp2 - damp_state));
     line.Write(input + damp_state * fb_gain);
-    return disp;
+    return disp2;
   }
 };
 
@@ -117,6 +129,8 @@ struct SpringReverb::Impl {
   float spin = 0.0f;         // Hz
   float wander = 0.0f;       // ms
   float drive = 0.5f;        // 0..1
+  float level = 100.0f;      // %
+  float duck = 0.0f;         // %
 
   float sr = 48000.0f;
 
@@ -127,6 +141,8 @@ struct SpringReverb::Impl {
   // so the two channels comb at different frequencies.
   std::array<std::array<SpringLine, kNumSprings>, 2> springs;
 
+  internal::Ducker ducker;
+
   // LFO phase in cycles [0,1), advanced once per frame - never per channel.
   float lfo_phase = 0.0f;
 
@@ -135,6 +151,8 @@ struct SpringReverb::Impl {
     for (auto& p : predelay_line) p.Prepare(sample_rate, kMaxPredelayMs);
     for (auto& tank : springs)
       for (auto& s : tank) s.Prepare(sample_rate);
+    ducker.Prepare(sample_rate);
+    ducker.Reset();
     lfo_phase = 0.0f;
   }
 
@@ -142,6 +160,7 @@ struct SpringReverb::Impl {
     for (auto& p : predelay_line) p.Reset();
     for (auto& tank : springs)
       for (auto& s : tank) s.Reset();
+    ducker.Reset();
     lfo_phase = 0.0f;
   }
 };
@@ -169,11 +188,20 @@ void SpringReverb::Process(const float* const* input, float* const* output, int 
   const float sr = impl_->sr;
 
   const float dry = std::clamp(impl_->dry_level, 0.0f, 100.0f) / 100.0f;
-  const float wet = 1.0f - dry;
+  // Additive like the rest of the reverb family (hall/room/plate/ER all run
+  // dry*in + full wet): the Dry knob preserves dry signal alongside the tank,
+  // it must never duck the effect itself. A crossfade here made Dry=100%
+  // (the default) come out as pure dry with no audible reverb at all.
+
+  const float level = std::clamp(impl_->level, 0.0f, 150.0f) / 100.0f;
+  const float duck = std::clamp(impl_->duck, 0.0f, 100.0f) / 100.0f;
 
   const float damp_cutoff = std::clamp(impl_->high_cut, 1000.0f, 16000.0f);
   const float damp_coeff = 1.0f - std::exp(-6.28318530718f * damp_cutoff / sr);
-  const float disp_coeff = 0.6f;
+  // Tension: longer dwells run higher dispersion, so a 10 s tank chirps harder
+  // than a 0.5 s one - the premium "boing" gradient (issue #372). The range
+  // 0.52-0.68 keeps both allpass stages stable (|a| < 1) at every decay.
+  const float disp_coeff = 0.52f + 0.16f * (std::clamp(impl_->decay, 0.1f, 10.0f) / 10.0f);
 
   const float width = std::clamp(impl_->width, 50.0f, 150.0f) / 100.0f;
   const float decay = std::max(impl_->decay, 0.1f);
@@ -181,7 +209,6 @@ void SpringReverb::Process(const float* const* input, float* const* output, int 
   const float predelay_samps = std::max(impl_->predelay, 0.0f) * sr / 1000.0f;
   const float drive = std::clamp(impl_->drive, 0.0f, 1.0f);
   const float drive_gain = 1.0f + drive * 3.0f;
-  const float drive_norm = std::tanh(drive_gain);
 
   const float spin_hz = std::clamp(impl_->spin, 0.0f, 10.0f);
   const float wander_samps = std::clamp(impl_->wander, 0.0f, 40.0f) * 0.5f * sr / 1000.0f;
@@ -219,6 +246,8 @@ void SpringReverb::Process(const float* const* input, float* const* output, int 
     const float lfo_r =
         std::sin(6.28318530718f * (impl_->lfo_phase + kRightChannelLfoOffset));
 
+    const float wet_gain = level * impl_->ducker.Process(input[0][i], input[1][i], duck);
+
     for (int ch = 0; ch < 2; ++ch) {
       const float in = input[ch][i];
 
@@ -230,9 +259,14 @@ void SpringReverb::Process(const float* const* input, float* const* output, int 
               : in;
 
       // Input-drive saturation, normalised so the knob changes character
-      // rather than level.
-      const float x =
-          drive > 0.001f ? std::tanh(delayed * drive_gain) / drive_norm : delayed;
+      // rather than level. Asymmetric (a touch of second harmonic) for the
+      // transducer "crunch" a real tank has at high levels (issue #372):
+      // positive half saturates a little earlier than the negative half.
+      const float tanh_norm = std::tanh(drive_gain);
+      const float x = drive > 0.001f
+                          ? (std::tanh(delayed * drive_gain) + 0.15f * drive * delayed * delayed) /
+                                (tanh_norm + 0.15f * drive)
+                          : delayed;
 
       const float lfo = ch == 0 ? lfo_l : lfo_r;
 
@@ -240,7 +274,7 @@ void SpringReverb::Process(const float* const* input, float* const* output, int 
       float out = 0.0f;
       for (int s = 0; s < kNumSprings; ++s) {
         // Wander is capped at kMaxWanderFraction of each spring's own length.
-        // The param is nominally in ms (it shares the Dragonfly `wander`
+        // The param is nominally in ms (it shares the hall's `wander`
         // range), but a spring is only 28-73ms long, so the raw millisecond
         // value would detune the shortest spring by a third and turn a steady
         // note into a warble 22 dB below where it started.
@@ -252,7 +286,7 @@ void SpringReverb::Process(const float* const* input, float* const* output, int 
         out += tap * ((s % 2 == 0) ? w_even[ch] : w_odd[ch]);
       }
 
-      output[ch][i] = dry * in + wet * out * weight_norm;
+      output[ch][i] = dry * in + out * weight_norm * wet_gain;
     }
 
     impl_->lfo_phase += lfo_step;
@@ -276,6 +310,8 @@ float SpringReverb::GetParam(int index) const {
     case kSpinParam: return impl_->spin;
     case kWanderParam: return impl_->wander;
     case kDriveParam: return impl_->drive;
+    case kLevelParam: return impl_->level;
+    case kDuckParam: return impl_->duck;
     default: return 0.0f;
   }
 }
@@ -290,6 +326,8 @@ void SpringReverb::SetParam(int index, float value) {
     case kSpinParam: impl_->spin = std::clamp(value, 0.0f, 10.0f); break;
     case kWanderParam: impl_->wander = std::clamp(value, 0.0f, 40.0f); break;
     case kDriveParam: impl_->drive = std::clamp(value, 0.0f, 1.0f); break;
+    case kLevelParam: impl_->level = std::clamp(value, 0.0f, 150.0f); break;
+    case kDuckParam: impl_->duck = std::clamp(value, 0.0f, 100.0f); break;
     default: break;
   }
 }

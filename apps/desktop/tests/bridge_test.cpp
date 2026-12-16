@@ -13,6 +13,7 @@
 
 #include "audio.h"
 #include "bridge.h"
+#include "openaxe/api.h"
 
 // Tests the window.openAxe bridge through its public Handle* interface -
 // the exact entry points webview::bind calls - so the whole round-trip (JSON
@@ -52,6 +53,40 @@ void TestVersion() {
   openaxe_desktop::StudioBridge bridge;
   const auto j = Parse(bridge.HandleVersion(""));
   CHECK(j.is_string() && !j.get<std::string>().empty());
+}
+
+// Backing-track player (issue #205): the single `openAxe.player` handler.
+void TestPlayerOps() {
+  openaxe_desktop::StudioBridge bridge;
+  // 4 stereo frames of int16 silence = 16 zero bytes.
+  const char* kPcm = "AAAAAAAAAAAAAAAAAAAAAA==";
+  auto r = Parse(bridge.HandlePlayer(Arr(R"([{"op":"loadBegin","frames":4,"channels":3,"sampleRate":48000}])")));
+  CHECK(r["ok"] == false);
+  r = Parse(bridge.HandlePlayer(Arr(R"([{"op":"loadBegin","frames":4,"channels":2,"sampleRate":44100}])")));
+  CHECK(r["ok"] == true);
+  r = Parse(bridge.HandlePlayer(
+      Arr((std::string(R"([{"op":"loadWrite","offset":0,"channels":2,"pcm16Base64":")") + kPcm + R"("}])").c_str())));
+  CHECK(r["ok"] == true);
+  CHECK(r["written"] == 4);
+  r = Parse(bridge.HandlePlayer(Arr(R"([{"op":"loadEnd"}])")));
+  CHECK(r["ok"] == true);
+  CHECK(r["length"] == 4);
+  CHECK(r["sampleRate"] == 44100.0);
+  r = Parse(bridge.HandlePlayer(Arr(R"([{"op":"play"}])")));
+  CHECK(r["playing"] == true);
+  r = Parse(bridge.HandlePlayer(Arr(R"([{"op":"seek","frame":2}])")));
+  CHECK(r["position"] == 2);
+  r = Parse(bridge.HandlePlayer(Arr(R"([{"op":"setSpeed","value":0.5}])")));
+  CHECK(r["ok"] == true);
+  r = Parse(bridge.HandlePlayer(Arr(R"([{"op":"setLoop","start":0,"end":4,"enabled":true}])")));
+  CHECK(r["ok"] == true);
+  r = Parse(bridge.HandlePlayer(Arr(R"([{"op":"pause"}])")));
+  CHECK(r["playing"] == false);
+  r = Parse(bridge.HandlePlayer(Arr(R"([{"op":"bogus"}])")));
+  CHECK(r["ok"] == false);
+  r = Parse(bridge.HandlePlayer(Arr(R"([{"op":"unload"}])")));
+  CHECK(r["ok"] == true);
+  CHECK(r["length"] == 0);
 }
 
 void TestAddBlockAndInfo() {
@@ -145,7 +180,7 @@ void TestSymbolMappedParamRoundTripAllEffectKinds() {
         "low_cut", "high_cut"}},
       {"chorus", {"rate", "depth", "delay", "feedback"}},
       {"flanger", {"rate", "depth", "delay", "feedback"}},
-      {"phaser", {"rate", "depth", "feedback", "stages"}},
+      {"phaser", {"rate", "script", "mix"}},
       {"tremolo", {"rate", "depth", "shape"}},
       {"ring-mod", {"frequency", "drive", "mix"}},
       {"filter",
@@ -160,19 +195,30 @@ void TestSymbolMappedParamRoundTripAllEffectKinds() {
       {"mixer",
        {"in0_level", "in0_pan", "in1_level", "in1_pan", "in2_level", "in2_pan", "in3_level",
         "in3_pan"}},
-      {"splitter", {"out0_level", "out1_level", "out2_level", "out3_level"}},
   };
 
   int next_id = 0;
   for (const auto& k : kinds) {
+    // effects.config.json can compile a kind out of this build (ring-mod,
+    // granular-delay, filter and pitch-shifter today); AddBlock then refuses
+    // it by design. Ask the core rather than hard-coding the list, so a kind
+    // is checked again as soon as it is compiled back in.
+    OpenAxeBlockKind core_kind{};
+    CHECK(openaxe_block_kind_from_name(k.kind, &core_kind) == 0);
+    if (openaxe_block_kind_compiled(core_kind) == 0) continue;
+
     openaxe_desktop::StudioBridge bridge;
     const std::string id = "k" + std::to_string(++next_id);
     const std::string add =
         std::string(R"([{"kind":")") + k.kind + R"(","row":0,"col":0,"id":")" + id + R"("}])";
-    CHECK(Parse(bridge.HandleAddBlock(Arr(add.c_str())))["ok"] == true);
+    const bool added = Parse(bridge.HandleAddBlock(Arr(add.c_str())))["ok"] == true;
+    CHECK(added);
+    if (!added) continue;
 
     const auto info =
         Parse(bridge.HandleBlockInfo(Arr((R"([{"blockId":")" + id + R"("}])").c_str())));
+    CHECK(info.contains("params") && info["params"].is_array());
+    if (!info.contains("params") || !info["params"].is_array()) continue;
 
     for (const char* key : k.keys) {
       double min_v = 0.0, max_v = 1.0;
@@ -375,7 +421,7 @@ void TestSuspendCallbackSilencesOutput() {
 // exactly that single-device setup (garbage input pointer on the very first
 // callback(s) during its internal duplex bridging); this test (and
 // audio_io_test.cpp's TestOpenStartStop) is the regression test for the swap
-// to JUCE's own from-scratch CoreAudio backend. Skips if no single
+// to miniaudio's own from-scratch CoreAudio backend. Skips if no single
 // duplex-capable device exists.
 void TestConcurrentMutationsWhileStreamRunning() {
   openaxe_desktop::StudioBridge bridge;
@@ -726,7 +772,7 @@ void TestReverbControlKeys() {
   Parse(bridge.HandleAddBlock(Arr(R"([{"kind":"reverb","row":0,"col":0,"id":"r1"}])")));
 
   for (const char* key : {"roomSize", "damping", "width", "predelay", "spin", "wander",
-                          "earlySend", "dryLevel"}) {
+                          "earlySend", "dryLevel", "wetLevel", "duck"}) {
     const std::string req = std::string(R"([{"blockId":"r1","key":")") + key + R"(","value":0.5}])";
     auto r = Parse(bridge.HandleSetParam(Arr(req.c_str())));
     CHECK(r["ok"] == true);
@@ -1009,6 +1055,7 @@ void TestSecureStorageRoundTrip() {
 
 int main() {
   TestVersion();
+  TestPlayerOps();
   TestAddBlockAndInfo();
   TestParamsByIndexAndSymbol();
   TestSymbolMappedParamRoundTripAllEffectKinds();

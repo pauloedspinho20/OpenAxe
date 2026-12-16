@@ -1,5 +1,7 @@
 import type { EffectParams } from '../effects/Effect'
+import { orderedParamEntries } from '../effects/paramOrder'
 import { mapStringParam } from '../effects/stringParamMaps'
+import { isSynthConfigKey, synthConfigCode } from '../effects/synthConfig'
 import type { BlockKind } from '../engine/blocks/Block'
 import type { PresetBlock } from '../presets/types'
 import { isNativeAudioBuffer } from './NativeAudioContext'
@@ -86,8 +88,24 @@ export class NativeBlock implements PresetBlock {
   }
 
   setParams(params: EffectParams): void {
-    this.params = { ...params }
+    // Slim size is intentionally not per-block adjustable in the inspector
+    // (paramSchema hides the knob); slimmable models always run at max
+    // quality (1). Drop any persisted slim_size/slimSize keys, mirroring
+    // RigBlock - re-sending them on every knob move hits the desktop bridge's
+    // suspend-handshake path (Tier 2) even when unchanged.
+    const { slim_size: _slimSnake, slimSize: _slimCamel, ...rest } = params
+    void _slimSnake
+    void _slimCamel
+    const prev = this.params
+    this.params = rest
 
+    // bindGraphRig replays each block's FULL stored params object on every
+    // reconcile (i.e. every knob move anywhere), so only forward the keys that
+    // actually changed. Sending the whole object each time made the bridge
+    // re-apply structural selectors (reverb algorithm, delay model) on every
+    // move - each of which runs the suspend handshake even though the core
+    // no-ops the unchanged value - and that suspend produced an audible
+    // dropout/crack on desktop (the web worklet path never suspends).
     // The Input/Output knobs are block I/O trims, not DSP params. They must
     // not go through setParam: the core's `input_level`/`output_level` params
     // exist only on the Amp family and hold the loaded model's dBu
@@ -96,7 +114,10 @@ export class NativeBlock implements PresetBlock {
     // other block kind just rejected the symbol.
     const input = params.input_level
     const output = params.output_level
-    if (typeof input === 'number' || typeof output === 'number') {
+    if (
+      (typeof input === 'number' && input !== prev.input_level) ||
+      (typeof output === 'number' && output !== prev.output_level)
+    ) {
       void this.bridge.setBlockTrim({
         blockId: this.id,
         ...(typeof input === 'number' ? { input } : {}),
@@ -104,14 +125,61 @@ export class NativeBlock implements PresetBlock {
       })
     }
 
-    for (const [key, value] of Object.entries(params)) {
+    // Switching the reverb algorithm resets its params in the core, so values
+    // that did not change here still have to be sent again.
+    const reseeded =
+      rest.reverbAlgorithm !== undefined &&
+      rest.reverbAlgorithm !== (prev.reverbAlgorithm ?? 'hall')
+
+    for (const [key, value] of orderedParamEntries(rest)) {
       if (key === 'input_level' || key === 'output_level') continue
+      // Forward only genuinely changed values (see above). Strict equality is
+      // right: the UI sends the same shape (number | string) on every pass, so
+      // an unchanged knob never differs here.
+      if (prev[key] === value && !reseeded) continue
       // The reverb algorithm and delay model are string selects with no core
       // symbol - they must go through their dedicated bridge calls
       // (openaxe_set_reverb_algorithm / openaxe_set_delay_model), not
       // setParam, which would reject the key and silently drop the knob.
+      // UI-only; effects/tempoSync.ts turns it into the block's time/rate.
+      if (key === 'tempoSync') continue
+      // Send/Return relay link (#566) - routing, not a DSP param. The
+      // Return's display index is UI-only.
+      if (key === 'relayIndex') continue
+      if (key === 'relayLink') {
+        if (typeof value === 'number')
+          void this.bridge.setRelayLink({ blockId: this.id, link: value })
+        continue
+      }
+      if (key === 'relayHardware') {
+        if (typeof value === 'number')
+          void this.bridge.setRelayHardware({ blockId: this.id, code: value })
+        continue
+      }
+      if (key === 'relayMuted') {
+        void this.bridge.setRelayMuted({ blockId: this.id, muted: value === true || value === 1 })
+        continue
+      }
+      if (key === 'relayCompensationMs') {
+        if (typeof value === 'number')
+          void this.bridge.setRelayCompensation({ blockId: this.id, ms: value })
+        continue
+      }
+      // UI-only: the last measured round trip, shown on the block.
+      if (key === 'relayLatencyMs') continue
       if (key === 'reverbAlgorithm' && typeof value === 'string') {
         void this.bridge.setReverbAlgorithm({ blockId: this.id, algorithm: value })
+        continue
+      }
+      // The synth's selectors are its structured config (#595, synthConfig.ts).
+      if (this.kind === 'synth' && isSynthConfigKey(key)) {
+        const mapped = synthConfigCode(key, value)
+        if (mapped)
+          void this.bridge.setSynthConfig({
+            blockId: this.id,
+            field: mapped.field,
+            value: mapped.code,
+          })
         continue
       }
       if (key === 'model' && typeof value === 'string') {
@@ -225,5 +293,36 @@ export class NativeBlock implements PresetBlock {
   clearIR(): void {
     this.loadedIr = null
     void this.bridge.unloadIr({ blockId: this.id })
+  }
+
+  /**
+   * Cache transfer for NativeGraphRig.adoptStage (issue #367): snapshot
+   * carries the already-live values, restore replays them onto a fresh live
+   * facade WITHOUT touching the bridge (the commit already made them live).
+   */
+  snapshotBlockState(): {
+    params: EffectParams
+    bypassed: boolean
+    loadedModel: { id: string; name: string } | null
+    loadedIr: { id: string; name: string } | null
+  } {
+    return {
+      params: { ...this.params },
+      bypassed: this.bypassed,
+      loadedModel: this.loadedModel ? { ...this.loadedModel } : null,
+      loadedIr: this.loadedIr ? { ...this.loadedIr } : null,
+    }
+  }
+
+  restoreBlockState(snapshot: {
+    params: EffectParams
+    bypassed: boolean
+    loadedModel: { id: string; name: string } | null
+    loadedIr: { id: string; name: string } | null
+  }): void {
+    this.params = { ...snapshot.params }
+    this.bypassed = snapshot.bypassed
+    this.loadedModel = snapshot.loadedModel ? { ...snapshot.loadedModel } : null
+    this.loadedIr = snapshot.loadedIr ? { ...snapshot.loadedIr } : null
   }
 }

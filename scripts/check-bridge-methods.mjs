@@ -78,17 +78,23 @@ const desktopBinds = namesMatching(DESKTOP_BINDS, /"openAxe\.([a-zA-Z]+)"/g)
  */
 const EXPECTED_ABSENT = {
   desktop: {
-    setInputChannel:
-      'plugin-only so far: the desktop shell opens the device itself, so ' +
-      'channel selection there belongs in audio.cpp at the device layer ' +
-      'rather than in the graph feed, and its Settings offers no Channel ' +
-      'control yet. useNativeAudioEngine only calls this in a plugin.',
     getState:
       'plugin-only: useNativeAudioEngine calls adoptFromCore() behind ' +
       '!shellOwnsAudioDevice(), so the desktop shell never reaches it — there ' +
       'the browser store, not the core graph, is the source of truth',
   },
-  plugin: {},
+  plugin: {
+    capture:
+      'desktop-only: hardware duplex re-amping and optional local nam CLI bridge; DAW owns I/O in plugins',
+    setOutputChannel:
+      'desktop-only: selects physical device output channels; DAW owns output bus routing in plugins',
+    midiInputs:
+      'desktop-only: the shell reads MIDI ports natively (issue #594); a plugin gets MIDI from the host event bus',
+    midiSelectInput:
+      'desktop-only: native MIDI port selection (issue #594); the DAW routes MIDI to a plugin',
+    midiPoll:
+      'desktop-only: drains natively received MIDI for the UI (issue #594); plugins have no MIDI ports',
+  },
 }
 
 const problems = []

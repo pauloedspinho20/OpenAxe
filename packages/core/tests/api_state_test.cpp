@@ -131,6 +131,20 @@ float GetParamBySymbol(OpenAxeGraph* g, int32_t block, const char* wanted) {
   return std::nanf("");
 }
 
+// Writes one param by symbol; false when the block has no such symbol.
+bool SetParamBySymbol(OpenAxeGraph* g, int32_t block, const char* wanted, float value) {
+  const int32_t count = openaxe_block_param_count(g, block);
+  for (int32_t i = 0; i < count; ++i) {
+    const char* symbol = nullptr;
+    if (openaxe_block_param_info(g, block, i, nullptr, &symbol, nullptr, nullptr, nullptr) &&
+        std::strcmp(symbol, wanted) == 0) {
+      openaxe_set_param(g, block, i, value);
+      return true;
+    }
+  }
+  return false;
+}
+
 // Bit-exact param comparison between two rigs built from the same document.
 // The wire format round-trips floats exactly, so equality (not approx) is the
 // honest assertion - and it's what catches a silently remapped value.
@@ -593,17 +607,104 @@ int main() {
     openaxe_graph_destroy(g);
   }
 
-  // ── Send/Return (issue #274) serialize and restore ──────────────────────
-  // The routing kinds carry no params and no bypass, so their document is
-  // just their kind string + position. The implicit Send->Return link is not
-  // a cable, so it is not serialized - it re-derives from block presence on
-  // load, and the reloaded pair must route signal exactly like the original.
+  // ── Mono Synth block (#592): params + synthConfig round-trip ────────────
+  if (openaxe::blocks::IsCompiled(openaxe::graph::BlockKind::kSynth)) {
+    OpenAxeGraph* g = openaxe_graph_create();
+    const int32_t synth = openaxe_add_block(g, OPENAXE_BLOCK_SYNTH, 0, 0);
+    const int32_t other = openaxe_add_block(g, OPENAXE_BLOCK_EQ, 0, 1);
+    OPENAXE_EXPECT(synth >= 0);
+    OPENAXE_EXPECT(openaxe_block_param_count(g, synth) == 31);
+    OPENAXE_EXPECT(openaxe_block_param_count(g, synth) <= 32);  // automation stride
+    // Defaults read back through the ABI.
+    OPENAXE_EXPECT(openaxe_get_synth_block_config(g, synth, OPENAXE_SYNTH_OSC1_WAVE) == 2);  // saw
+    OPENAXE_EXPECT(openaxe_get_synth_block_config(g, synth, OPENAXE_SYNTH_SOURCE) == 1);     // pitch
+    // Writes, including ones the sanitizer rewrites.
+    openaxe_set_synth_block_config(g, synth, OPENAXE_SYNTH_OSC1_WAVE, 3);    // square
+    openaxe_set_synth_block_config(g, synth, OPENAXE_SYNTH_OSC3_WAVE, 1);    // shark -> reverse saw
+    openaxe_set_synth_block_config(g, synth, OPENAXE_SYNTH_OSC2_RANGE, 1);   // 32'
+    openaxe_set_synth_block_config(g, synth, OPENAXE_SYNTH_SOURCE, 2);       // both
+    openaxe_set_synth_block_config(g, synth, OPENAXE_SYNTH_TRACK_PROFILE, 2);
+    openaxe_set_synth_block_config(g, synth, OPENAXE_SYNTH_OCTAVE, -9);      // clamps to -2
+    openaxe_set_synth_block_config(g, synth, OPENAXE_SYNTH_MIDI_CHANNEL, 3);
+    openaxe_set_synth_block_config(g, synth, OPENAXE_SYNTH_OSC3_KEY_TRACK, 0);
+    openaxe_set_synth_block_config(g, synth, OPENAXE_SYNTH_INPUT_MODE, 1);   // hex: not yet
+    openaxe_set_synth_block_config(g, synth, OPENAXE_SYNTH_HEX_CHANNEL1 + 2, 9);
+    openaxe_set_synth_block_config(g, synth, 99, 1);                         // unknown field: no-op
+    openaxe_set_synth_block_config(g, other, OPENAXE_SYNTH_OSC1_WAVE, 3);    // other kind: no-op
+    OPENAXE_EXPECT(openaxe_get_synth_block_config(g, synth, OPENAXE_SYNTH_OSC3_WAVE) == 6);
+    OPENAXE_EXPECT(openaxe_get_synth_block_config(g, synth, OPENAXE_SYNTH_OCTAVE) == -2);
+    OPENAXE_EXPECT(openaxe_get_synth_block_config(g, synth, OPENAXE_SYNTH_INPUT_MODE) == 0);
+    OPENAXE_EXPECT(openaxe_get_synth_block_config(g, other, OPENAXE_SYNTH_OSC1_WAVE) == 0);
+    // Tracking readout: a synth block answers, others don't.
+    float hz = -1.0f, conf = -1.0f;
+    int32_t gate = -1;
+    OPENAXE_EXPECT(openaxe_get_synth_block_tracking(g, synth, &hz, &conf, &gate) == 1);
+    OPENAXE_EXPECT(hz == 0.0f && gate == 0);
+    OPENAXE_EXPECT(openaxe_get_synth_block_tracking(g, other, &hz, nullptr, nullptr) == 0);
+    // The oversampler's delay is reported as the block's latency.
+    OPENAXE_EXPECT(openaxe_get_block_latency(g, synth) > 0);
+    SetParamBySymbol(g, synth, "cutoff", 640.0f);
+    SetParamBySymbol(g, synth, "glide", 0.25f);
+    SetParamBySymbol(g, synth, "mod_osc", 1.0f);
+
+    const int32_t needed = openaxe_serialize_state(g, nullptr, 0);
+    std::string doc(static_cast<size_t>(needed), '\0');
+    openaxe_serialize_state(g, doc.data(), needed);
+    doc.resize(std::strlen(doc.c_str()));
+    OPENAXE_EXPECT(doc.find("\"synth\"") != std::string::npos);
+    OPENAXE_EXPECT(doc.find("\"synthConfig\"") != std::string::npos);
+    OPENAXE_EXPECT(doc.find("\"reverse-saw\"") != std::string::npos);
+
+    OpenAxeGraph* r = openaxe_graph_create();
+    OPENAXE_EXPECT(openaxe_load_state(r, doc.c_str()) == OPENAXE_LOAD_STATE_OK);
+    for (int32_t f = 0; f < OPENAXE_SYNTH_CONFIG_FIELD_COUNT; ++f) {
+      OPENAXE_EXPECT(openaxe_get_synth_block_config(r, synth, f) ==
+                     openaxe_get_synth_block_config(g, synth, f));
+    }
+    OPENAXE_EXPECT(GetParamBySymbol(r, synth, "cutoff") == 640.0f);
+    OPENAXE_EXPECT(GetParamBySymbol(r, synth, "glide") == 0.25f);
+    OPENAXE_EXPECT(GetParamBySymbol(r, synth, "mod_osc") == 1.0f);
+    openaxe_graph_destroy(r);
+
+    // A document written before the config existed (no synthConfig field)
+    // still loads, with the config at its defaults and the params restored.
+    std::string old = doc;
+    const size_t key = old.find("\"synthConfig\"");
+    const size_t comma = old.rfind(',', key);
+    size_t end = old.find('{', key);
+    for (int depth = 0; end < old.size(); ++end) {
+      if (old[end] == '{') ++depth;
+      if (old[end] == '}' && --depth == 0) break;
+    }
+    old.erase(comma, end + 1 - comma);
+    OPENAXE_EXPECT(old.find("synthConfig") == std::string::npos);
+    OpenAxeGraph* o = openaxe_graph_create();
+    OPENAXE_EXPECT(openaxe_load_state(o, old.c_str()) == OPENAXE_LOAD_STATE_OK);
+    OPENAXE_EXPECT(openaxe_get_synth_block_config(o, synth, OPENAXE_SYNTH_OSC1_WAVE) == 2);
+    OPENAXE_EXPECT(openaxe_get_synth_block_config(o, synth, OPENAXE_SYNTH_OCTAVE) == 0);
+    OPENAXE_EXPECT(GetParamBySymbol(o, synth, "cutoff") == 640.0f);
+    openaxe_graph_destroy(o);
+    openaxe_graph_destroy(g);
+  }
+
+  // ── Send/Return (issue #274, #566) serialize and restore ────────────────
+  // The relays carry no params and no bypass; their document is their kind,
+  // position and relay link. The implicit Send->Return hop is not a cable, so
+  // it is not serialized - it re-derives from the links on load, and the
+  // reloaded rig must route exactly like the original. Bus numbers survive
+  // even when they are out of creation order.
   {
     OpenAxeGraph* g = openaxe_graph_create();
     const int32_t src = openaxe_add_block(g, OPENAXE_BLOCK_CAB, 0, 0);
-    const int32_t send = openaxe_add_block(g, OPENAXE_BLOCK_SEND_1, 0, 1);
-    const int32_t ret = openaxe_add_block(g, OPENAXE_BLOCK_RETURN_1, 0, 4);
+    const int32_t decoy = openaxe_add_block(g, OPENAXE_BLOCK_SEND, 1, 1);  // bus 1
+    const int32_t send = openaxe_add_block(g, OPENAXE_BLOCK_SEND, 0, 1);   // bus 2
+    const int32_t ret = openaxe_add_block(g, OPENAXE_BLOCK_RETURN, 0, 4);
     const int32_t sink = openaxe_add_block(g, OPENAXE_BLOCK_CAB, 0, 5);
+    // Swap the buses so the saved numbers are not creation order.
+    OPENAXE_EXPECT(openaxe_set_relay_link(g, decoy, 9) == 1);
+    OPENAXE_EXPECT(openaxe_set_relay_link(g, send, 1) == 1);
+    OPENAXE_EXPECT(openaxe_set_relay_link(g, decoy, 2) == 1);
+    OPENAXE_EXPECT(openaxe_set_relay_link(g, ret, 1) == 1);
     OPENAXE_EXPECT(openaxe_connect(g, kInRail, 0, src, 0) >= 0);
     OPENAXE_EXPECT(openaxe_connect(g, src, 0, send, 0) >= 0);
     OPENAXE_EXPECT(openaxe_connect(g, ret, 0, sink, 0) >= 0);
@@ -615,13 +716,17 @@ int main() {
     const int32_t needed = openaxe_serialize_state(g, nullptr, 0);
     std::vector<char> buf(static_cast<size_t>(needed));
     openaxe_serialize_state(g, buf.data(), needed);
-    OPENAXE_EXPECT(std::strstr(buf.data(), "\"send-1\"") != nullptr);
-    OPENAXE_EXPECT(std::strstr(buf.data(), "\"return-1\"") != nullptr);
+    OPENAXE_EXPECT(std::strstr(buf.data(), "\"send\"") != nullptr);
+    OPENAXE_EXPECT(std::strstr(buf.data(), "\"return\"") != nullptr);
+    OPENAXE_EXPECT(std::strstr(buf.data(), "\"relayLink\"") != nullptr);
 
     OpenAxeGraph* r = openaxe_graph_create();
     OPENAXE_EXPECT(openaxe_load_state(r, buf.data()) == OPENAXE_LOAD_STATE_OK);
-    // Restored pair still routes: a send into the reloaded graph travels the
-    // implicit hop to the return. 0.5 in -> 0.5 out through the cab relays.
+    // Blocks reload in id order: cab, decoy, send, ret, cab.
+    OPENAXE_EXPECT(openaxe_get_relay_link(r, 1) == 2);
+    OPENAXE_EXPECT(openaxe_get_relay_link(r, 2) == 1);
+    OPENAXE_EXPECT(openaxe_get_relay_link(r, 3) == 1);
+    // Restored link still routes: 0.5 in -> 0.5 out through the cab relays.
     const int32_t frames = 64;
     std::vector<float> input(static_cast<size_t>(frames), 0.5f);
     std::vector<float> output(static_cast<size_t>(frames), 0.0f);
@@ -630,6 +735,119 @@ int main() {
     openaxe_reset(r, 48000.0, frames);
     openaxe_process(r, in_ptrs, 1, out_ptrs, 1, frames);
     for (float sample : output) OPENAXE_EXPECT(std::fabs(sample - 0.5f) < 1e-6f);
+    openaxe_graph_destroy(r);
+    openaxe_graph_destroy(g);
+  }
+
+  // ── Relay hardware I/O survives save/load (issue #566) ─────────────────
+  {
+    OpenAxeGraph* g = openaxe_graph_create();
+    const int32_t send = openaxe_add_block(g, OPENAXE_BLOCK_SEND, 0, 1);
+    const int32_t ret = openaxe_add_block(g, OPENAXE_BLOCK_RETURN, 0, 4);
+    OPENAXE_EXPECT(openaxe_set_relay_hardware(g, send, OPENAXE_RELAY_HW_PAIR_BASE + 3) == 1);
+    OPENAXE_EXPECT(openaxe_set_relay_hardware(g, ret, 2) == 1);
+    OPENAXE_EXPECT(openaxe_set_relay_hardware(g, ret, 17) == 0);
+    OPENAXE_EXPECT(openaxe_set_relay_muted(g, ret, 1) == 1);
+    OPENAXE_EXPECT(openaxe_set_relay_compensation(g, ret, 4.5f) == 1);
+    OPENAXE_EXPECT(openaxe_connect(g, ret, 0, kOutRail, 0) >= 0);
+
+    const int32_t needed = openaxe_serialize_state(g, nullptr, 0);
+    std::vector<char> buf(static_cast<size_t>(needed));
+    openaxe_serialize_state(g, buf.data(), needed);
+    OPENAXE_EXPECT(std::strstr(buf.data(), "\"relayHardware\"") != nullptr);
+
+    OpenAxeGraph* r = openaxe_graph_create();
+    OPENAXE_EXPECT(openaxe_load_state(r, buf.data()) == OPENAXE_LOAD_STATE_OK);
+    OPENAXE_EXPECT(openaxe_get_relay_hardware(r, 0) == OPENAXE_RELAY_HW_PAIR_BASE + 3);
+    OPENAXE_EXPECT(openaxe_get_relay_hardware(r, 1) == 2);
+    OPENAXE_EXPECT(openaxe_get_relay_muted(r, 1) == 1);
+    OPENAXE_EXPECT(openaxe_get_relay_muted(r, 0) == 0);
+    OPENAXE_EXPECT(std::fabs(openaxe_get_relay_compensation(r, 1) - 4.5f) < 1e-6f);
+    openaxe_set_relay_compensation(r, 1, 0.0f);
+    openaxe_set_relay_muted(r, 1, 0);
+
+    // The ABI entry point carries the interface: In 2 reaches the output.
+    const int32_t frames = 64;
+    std::vector<float> zeros(static_cast<size_t>(frames), 0.0f);
+    std::vector<float> in2(static_cast<size_t>(frames), 0.25f);
+    std::vector<float> out_l(static_cast<size_t>(frames), 0.0f);
+    std::vector<float> out_r(static_cast<size_t>(frames), 0.0f);
+    const float* in_ptrs[1] = {zeros.data()};
+    float* out_ptrs[2] = {out_l.data(), out_r.data()};
+    const float* hw_in[2] = {zeros.data(), in2.data()};
+    openaxe_reset(r, 48000.0, frames);
+    openaxe_process_io(r, in_ptrs, 1, out_ptrs, 2, hw_in, 2, nullptr, 0, frames);
+    for (float sample : out_l) OPENAXE_EXPECT(std::fabs(sample - 0.25f) < 1e-6f);
+    openaxe_graph_destroy(r);
+    openaxe_graph_destroy(g);
+  }
+
+  // ── Legacy fixed-pair relays migrate (issue #566) ──────────────────────
+  // Rigs saved before #566 name "send-1".."return-2". The pair number becomes
+  // the relay link, so pair 2 still routes into Return 2 - here Send 2 is the
+  // only one wired to the input, and only Return 2 is wired to the output.
+  {
+    const char* doc = R"({"schemaVersion": 1, "blocks": [
+        {"id": "a", "kind": "send-2", "row": 0, "col": 1, "params": {}},
+        {"id": "b", "kind": "send-1", "row": 1, "col": 1, "params": {}},
+        {"id": "c", "kind": "return-1", "row": 1, "col": 4, "params": {}},
+        {"id": "d", "kind": "return-2", "row": 0, "col": 4, "params": {}}],
+      "edges": [
+        {"id": "e1", "from": {"blockId": "-1", "port": 0}, "to": {"blockId": "a", "port": 0}},
+        {"id": "e2", "from": {"blockId": "d", "port": 0}, "to": {"blockId": "-2", "port": 0}}]})";
+    OpenAxeGraph* r = openaxe_graph_create();
+    OPENAXE_EXPECT(openaxe_load_state(r, doc) == OPENAXE_LOAD_STATE_OK);
+    OPENAXE_EXPECT(openaxe_state_unsupported_block_count(r) == 0);
+    OPENAXE_EXPECT(openaxe_get_relay_link(r, 0) == 2);
+    OPENAXE_EXPECT(openaxe_get_relay_link(r, 1) == 1);
+    OPENAXE_EXPECT(openaxe_get_relay_link(r, 2) == 1);
+    OPENAXE_EXPECT(openaxe_get_relay_link(r, 3) == 2);
+    const int32_t frames = 64;
+    std::vector<float> input(static_cast<size_t>(frames), 0.5f);
+    std::vector<float> output(static_cast<size_t>(frames), 0.0f);
+    const float* in_ptrs[1] = {input.data()};
+    float* out_ptrs[1] = {output.data()};
+    openaxe_reset(r, 48000.0, frames);
+    openaxe_process(r, in_ptrs, 1, out_ptrs, 1, frames);
+    for (float sample : output) OPENAXE_EXPECT(std::fabs(sample - 0.5f) < 1e-6f);
+    openaxe_graph_destroy(r);
+  }
+
+  // ── Spring reverb survives save/load round-trips (issue #392) ─────────
+  // GetReverbAlgorithm + the rig_state string table each missed the Spring
+  // case, so a Spring block saved as Hall and reloaded as Hall. The "drive"
+  // symbol exists only on the spring tank (hall has no drive),
+  // so its presence on the reloaded block proves the algorithm survived.
+  {
+    OpenAxeGraph* g = openaxe_graph_create();
+    const int32_t verb = openaxe_add_block(g, OPENAXE_BLOCK_REVERB, 0, 0);
+    openaxe_set_reverb_algorithm(g, verb, OPENAXE_REVERB_SPRING);
+    openaxe_set_reverb_control(g, verb, OPENAXE_REVERB_ROOM_SIZE, 0.6f);
+    openaxe_set_reverb_control(g, verb, OPENAXE_REVERB_DRY_LEVEL, 25.0f);
+
+    const int32_t needed = openaxe_serialize_state(g, nullptr, 0);
+    std::vector<char> buf(static_cast<size_t>(needed));
+    openaxe_serialize_state(g, buf.data(), needed);
+    OPENAXE_EXPECT(std::strstr(buf.data(), "\"reverbAlgorithm\": \"spring\"") != nullptr);
+
+    OpenAxeGraph* r = openaxe_graph_create();
+    OPENAXE_EXPECT(openaxe_load_state(r, buf.data()) == OPENAXE_LOAD_STATE_OK);
+    // Spring tank surface restored, not Hall's: drive present.
+    OPENAXE_EXPECT(!std::isnan(GetParamBySymbol(r, 0, "drive")));
+    OPENAXE_EXPECT(openaxe_block_param_count(r, 0) ==
+                   openaxe_block_param_count(g, verb));
+    OPENAXE_EXPECT(GetParamBySymbol(r, 0, "dry_level") ==
+                   GetParamBySymbol(g, verb, "dry_level"));
+
+    // And a hand-written document naming "spring" loads as Spring too.
+    OpenAxeGraph* h = openaxe_graph_create();
+    OPENAXE_EXPECT(openaxe_load_state(h, R"({"schemaVersion": 1,
+             "blocks": [{ "id": "v", "kind": "reverb", "row": 0, "col": 0,
+                          "params": { "reverbAlgorithm": "spring" } }],
+             "edges": [], "masterLevel": 1.0, "masterMuted": false})") ==
+                   OPENAXE_LOAD_STATE_OK);
+    OPENAXE_EXPECT(!std::isnan(GetParamBySymbol(h, 0, "drive")));
+    openaxe_graph_destroy(h);
     openaxe_graph_destroy(r);
     openaxe_graph_destroy(g);
   }

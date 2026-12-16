@@ -3,7 +3,8 @@ import { useSceneManager } from '../../../state/sceneManager'
 import { useSceneStore } from '../../../state/sceneStore'
 import { SceneNavigator } from '../../../scenes/sceneNavigator'
 import { SLOTS_PER_SCENE } from '../../../scenes/types'
-import { Dialog, toast } from '@openaxe/ui'
+import { Dialog, HardwareButton, HelpIcon, toast } from '@openaxe/ui'
+import { startTour } from '../../../onboarding/tourRunner'
 import styles from './SceneManager.module.css'
 
 export function SceneManager() {
@@ -40,8 +41,25 @@ export function SceneManager() {
   }
 
   return (
-    <Dialog open={open} onClose={closeManager} title="SCENES" width="min(560px, 90vw)" zIndex={300}>
-      <div className={styles.list}>
+    <Dialog
+      open={open}
+      onClose={closeManager}
+      title="SCENES"
+      width="min(560px, 90vw)"
+      zIndex={300}
+      mobilePresentation="fullscreen"
+      headerActions={
+        <HardwareButton
+          size="small"
+          icon={<HelpIcon size={14} />}
+          iconOnly
+          label="Tour this dialog"
+          title="Tour scenes & presets"
+          onClick={() => void startTour('scenes-presets')}
+        />
+      }
+    >
+      <div className={styles.list} data-tour="scenes-list">
         {scenes.map((scene) => {
           const filled = scene.slots.filter((s) => s != null).length
           const isActive = scene.index === activeScene
@@ -63,18 +81,17 @@ export function SceneManager() {
               <span className={styles.rowMeta}>
                 {filled}/{SLOTS_PER_SCENE} slots
               </span>
-              <button
-                type="button"
-                className={styles.actionBtn}
+              <HardwareButton
+                size="small"
+                label="Jump"
+                className={styles.jumpBtn}
+                ariaLabel={`Jump to scene ${scene.index + 1}`}
                 onClick={() => {
                   void SceneNavigator.goToScene(scene.index, { source: 'ui' })
                   closeManager()
                   toast.info(`Jumped to scene ${scene.index + 1}`)
                 }}
-                aria-label={`Jump to scene ${scene.index + 1}`}
-              >
-                Jump
-              </button>
+              />
             </div>
           )
         })}

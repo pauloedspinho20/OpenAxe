@@ -203,6 +203,8 @@ void GranularDelay::Process(const float* const* in, float* const* out, int n) {
   }
 }
 
+bool GranularDelay::IsFrozen() const { return impl_->dsp.GetParam(kFreezeParam) >= 0.5f; }
+
 int GranularDelay::ParamCount() { return kParamCount; }
 
 const GranularDelay::ParamInfo& GranularDelay::GetParamInfo(int i) {

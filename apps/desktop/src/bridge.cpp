@@ -5,18 +5,33 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
+#include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <optional>
 #include <string>
 #include <system_error>
+#include <thread>
 #include <utility>
 #include <vector>
+
+#if !defined(_WIN32)
+#include <fcntl.h>
+#include <signal.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+extern char** environ;
+#endif
 
 #include "debug_log.h"
 #include "openaxe/api.h"
 #include "openaxe/core.h"
+#include "openaxe/dsp/capture_align.h"
 #include "openaxe/dsp/wav.h"
 #include "openaxe/secure_storage.h"
 #include "openaxe/ui_url.h"
@@ -87,16 +102,42 @@ bool IsTrustedUiUrl(const std::string& url) {
 StudioBridge::StudioBridge() {
   graph_ = openaxe_graph_create();
   audio_.SetGraph(graph_, graph_sample_rate_, graph_block_);
+  midi_router_ = std::make_unique<MidiRouter>(MidiRouter::Sinks{
+      [this](const uint8_t* data, int size, int64_t ns) {
+        AudioCallbackClock clock;
+        audio_.CallbackClock(&clock.start_ns, &clock.frames, &clock.rate);
+        openaxe_synth_block_midi(graph_, data, size, ScheduleMidiOffset(ns, clock));
+      },
+      [this] { openaxe_synth_block_all_notes_off(graph_); },
+  });
   control_thread_ = std::thread(&StudioBridge::ControlLoop, this);
 }
 
 StudioBridge::~StudioBridge() {
+  // MIDI first: its threads call into graph_, which is destroyed below.
+  {
+    std::lock_guard<std::mutex> lock(midi_mutex_);
+    midi_input_.reset();
+  }
+  midi_router_.reset();
+  cli_cancel_.store(true, std::memory_order_release);
+#if !defined(_WIN32)
+  const int pid = cli_pid_.load(std::memory_order_acquire);
+  if (pid > 0) ::kill(static_cast<pid_t>(pid), SIGTERM);
+#endif
+  if (cli_thread_.joinable()) cli_thread_.join();
+  audio_.StopHardwareCapture();
+
   {
     std::lock_guard<std::mutex> lock(queue_mutex_);
     control_stop_.store(true, std::memory_order_release);
   }
   queue_cv_.notify_all();
   if (control_thread_.joinable()) control_thread_.join();
+  if (staged_ != nullptr) {
+    openaxe_graph_destroy(staged_);
+    staged_ = nullptr;
+  }
   openaxe_graph_destroy(graph_);
 }
 
@@ -197,23 +238,80 @@ std::string StudioBridge::GenEdgeId() {
 }
 
 void StudioBridge::DropEdgesTouching(const std::string& block_id) {
+  DropEdgesTouchingOn(block_id, edges_, edge_ids_, edge_ids_rev_);
+}
+
+void StudioBridge::DropEdgesTouchingOn(const std::string& block_id,
+                                       std::map<std::string, EdgeRecord>& edges,
+                                       std::map<std::string, int32_t>& edge_ids,
+                                       std::map<int32_t, std::string>& edge_ids_rev) {
   // Called after core RemoveBlock already dropped the edges; this only cleans
   // up the bridge's own bookkeeping. Iterate a snapshot: erasing while
   // iterating would invalidate the map iterator.
   std::vector<std::string> doomed;
-  for (const auto& [edge_id, edge] : edges_) {
+  for (const auto& [edge_id, edge] : edges) {
     const bool from_matches = edge.from_id.is_string() && edge.from_id.get<std::string>() == block_id;
     const bool to_matches = edge.to_id.is_string() && edge.to_id.get<std::string>() == block_id;
     if (from_matches || to_matches) doomed.push_back(edge_id);
   }
   for (const std::string& edge_id : doomed) {
-    const auto it = edge_ids_.find(edge_id);
-    if (it != edge_ids_.end()) {
-      edge_ids_rev_.erase(it->second);
-      edge_ids_.erase(it);
+    const auto it = edge_ids.find(edge_id);
+    if (it != edge_ids.end()) {
+      edge_ids_rev.erase(it->second);
+      edge_ids.erase(it);
     }
-    edges_.erase(edge_id);
+    edges.erase(edge_id);
   }
+}
+
+// ── Staged-switching targets (issue #367) ────────────────────────────────
+
+MutationTarget StudioBridge::LiveTarget() {
+  MutationTarget target;
+  target.graph = graph_;
+  target.blocks = &blocks_;
+  target.edges = &edges_;
+  target.edge_ids = &edge_ids_;
+  target.edge_ids_rev = &edge_ids_rev_;
+  target.staged = false;
+  return target;
+}
+
+void StudioBridge::MutateOn(const MutationTarget& target, const std::function<void()>& mutation,
+                            bool reset_after) {
+  if (!target.staged) {
+    Mutate(mutation, reset_after);
+    return;
+  }
+  // Staged engine: no suspend handshake (it is never processed before its
+  // commit) and no stream restart dance - just run it on the control thread
+  // and reset the staged graph directly.
+  mutation();
+  if (reset_after) openaxe_reset(target.graph, graph_sample_rate_, graph_block_);
+}
+
+bool StudioBridge::StagedTarget(MutationTarget* out) {
+  if (staged_ == nullptr) return false;
+  out->graph = staged_;
+  out->blocks = &staged_blocks_;
+  out->edges = &staged_edges_;
+  out->edge_ids = &staged_edge_ids_;
+  out->edge_ids_rev = &staged_edge_ids_rev_;
+  out->staged = true;
+  return true;
+}
+
+// Resolves a staged-capable handler's target from its "stage" flag: the live
+// target, the staged target, or an error string when staging was requested
+// but no staged graph is open. Must run on the control thread (reads the
+// bookkeeping maps).
+std::string StudioBridge::ResolveTarget(bool stage, MutationTarget* out) {
+  if (!stage) {
+    *out = LiveTarget();
+    return "";
+  }
+  if (!StagedTarget(out)) return "no staged graph - call stageBegin first";
+  return "";
 }
 
 // ── Handlers ────────────────────────────────────────────────────────────
@@ -239,10 +337,10 @@ std::string StudioBridge::HandleListDevices(const std::string&) {
 }
 
 std::string StudioBridge::HandleGetConfig(const std::string&) {
-  // latencyFrames is RtAudio's reported device round-trip (input + output
-  // buffering), -1 when the backend can't report it or nothing is open; the ms
-  // figure is derived from it so the UI can show real measured latency rather
-  // than an estimate from the block size alone.
+  // latencyFrames is miniaudio's reported device round-trip (capture +
+  // playback internal periods), -1 when the backend can't report it or nothing
+  // is open; the ms figure is derived from it so the UI can show real measured
+  // latency rather than an estimate from the block size alone.
   const long latency_frames = audio_.IsOpen() ? audio_.StreamLatencyFrames() : -1;
   const double rate = audio_.SampleRate();
   json out = {{"ok", true},
@@ -268,7 +366,9 @@ std::string StudioBridge::HandleOpen(const std::string& req) {
     const double sample_rate = o.value("sampleRate", 48000.0);
     // 0 asks the device for the smallest block it supports (lowest possible
     // round-trip); anything else is a requested block size the backend may
-    // still adjust. The reply reports what was actually granted.
+    // still adjust. The reply reports what the stream will use: the requested
+    // period, which miniaudio buffers to in-app when the device's native
+    // period differs (the measured round-trip is latencyFrames/latencyMs).
     const unsigned int buffer_frames = o.value("bufferFrames", 128u);
 
     // Reopening while a previous stream is still live (device switch, or the
@@ -329,6 +429,7 @@ std::string StudioBridge::HandleAddBlock(const std::string& req) {
     const int col = o.value("col", 0);
     std::string js_id = o.value("id", "");
     if (js_id.empty()) js_id = GenBlockId();
+    const bool stage = o.value("stage", false);
 
     const auto core_kind = WebToCoreKind(kind);
     if (!core_kind) return JsonError("unknown block kind: " + kind);
@@ -336,17 +437,20 @@ std::string StudioBridge::HandleAddBlock(const std::string& req) {
     std::string error;
     json out;
     Call([&] {
-      if (blocks_.count(js_id)) {
+      MutationTarget target;
+      if (!(error = ResolveTarget(stage, &target)).empty()) return;
+      if (target.blocks->count(js_id)) {
         error = "block id already exists: " + js_id;
         return;
       }
       int32_t core_id = -1;
-      Mutate([&] { core_id = openaxe_add_block(graph_, *core_kind, row, col); }, true);
+      MutateOn(target,
+               [&] { core_id = openaxe_add_block(target.graph, *core_kind, row, col); }, true);
       if (core_id < 0) {
         error = "failed to add block";
         return;
       }
-      blocks_[js_id] = BlockRecord{core_id, kind, row, col};
+      (*target.blocks)[js_id] = BlockRecord{core_id, kind, row, col};
       out = json{{"ok", true}, {"id", js_id}};
     });
     return error.empty() ? out.dump() : JsonError(error);
@@ -360,12 +464,15 @@ std::string StudioBridge::HandleRemoveBlock(const std::string& req) {
     const json args = ParseArgs(req);
     const json& o = args.empty() ? json::object() : args[0];
     const std::string js_id = o.value("blockId", "");
+    const bool stage = o.value("stage", false);
     Call([&] {
-      auto it = blocks_.find(js_id);
-      if (it == blocks_.end()) return;
-      Mutate([&] { openaxe_remove_block(graph_, it->second.core_id); }, true);
-      DropEdgesTouching(js_id);
-      blocks_.erase(it);
+      MutationTarget target;
+      if (!ResolveTarget(stage, &target).empty()) return;
+      auto it = target.blocks->find(js_id);
+      if (it == target.blocks->end()) return;
+      MutateOn(target, [&] { openaxe_remove_block(target.graph, it->second.core_id); }, true);
+      DropEdgesTouchingOn(js_id, *target.edges, *target.edge_ids, *target.edge_ids_rev);
+      target.blocks->erase(it);
     });
     return (json{{"ok", true}}).dump();
   } catch (...) {
@@ -380,14 +487,18 @@ std::string StudioBridge::HandleMoveBlock(const std::string& req) {
     const std::string js_id = o.value("blockId", "");
     const int row = o.value("row", 0);
     const int col = o.value("col", 0);
+    const bool stage = o.value("stage", false);
     Call([&] {
-      auto it = blocks_.find(js_id);
-      if (it == blocks_.end()) return;
+      MutationTarget target;
+      if (!ResolveTarget(stage, &target).empty()) return;
+      auto it = target.blocks->find(js_id);
+      if (it == target.blocks->end()) return;
       // Move only re-sorts execution order (AudioEngine::MoveBlock calls
       // RecomputeRouting, not Reset), so it needs no reallocation and must
       // not suspend/reset the audio thread - doing so made every param
       // change reset the whole engine (issue #62).
-      Mutate([&] { openaxe_move_block(graph_, it->second.core_id, row, col); }, false);
+      MutateOn(target, [&] { openaxe_move_block(target.graph, it->second.core_id, row, col); },
+               false);
       it->second.row = row;
       it->second.col = col;
     });
@@ -405,29 +516,37 @@ std::string StudioBridge::HandleConnect(const std::string& req) {
     if (js_edge_id.empty()) js_edge_id = GenEdgeId();
     const int from_port = o.value("fromPort", 0);
     const int to_port = o.value("toPort", 0);
+    const bool stage = o.value("stage", false);
 
     std::string error;
     json out;
     Call([&] {
-      if (edges_.count(js_edge_id)) {
+      MutationTarget target;
+      if (!(error = ResolveTarget(stage, &target)).empty()) return;
+      if (target.edges->count(js_edge_id)) {
         error = "edge id already exists: " + js_edge_id;
         return;
       }
-      const int32_t from = ResolveCoreId(o.at("fromId"), blocks_);
-      const int32_t to = ResolveCoreId(o.at("toId"), blocks_);
+      const int32_t from = ResolveCoreId(o.at("fromId"), *target.blocks);
+      const int32_t to = ResolveCoreId(o.at("toId"), *target.blocks);
       if (from == kUnknownBlock || to == kUnknownBlock) {
         error = "unknown block in edge";
         return;
       }
       int32_t core_edge = -1;
-      Mutate([&] { core_edge = openaxe_connect(graph_, from, from_port, to, to_port); }, true);
+      MutateOn(target,
+               [&] {
+                 core_edge = openaxe_connect(target.graph, from, from_port, to, to_port);
+               },
+               true);
       if (core_edge < 0) {
         error = "connection rejected";
         return;
       }
-      edges_[js_edge_id] = EdgeRecord{o.at("fromId"), from_port, o.at("toId"), to_port};
-      edge_ids_[js_edge_id] = core_edge;
-      edge_ids_rev_[core_edge] = js_edge_id;
+      (*target.edges)[js_edge_id] =
+          EdgeRecord{o.at("fromId"), from_port, o.at("toId"), to_port};
+      (*target.edge_ids)[js_edge_id] = core_edge;
+      (*target.edge_ids_rev)[core_edge] = js_edge_id;
       out = json{{"ok", true}, {"id", js_edge_id}};
     });
     return error.empty() ? out.dump() : JsonError(error);
@@ -441,13 +560,16 @@ std::string StudioBridge::HandleDisconnect(const std::string& req) {
     const json args = ParseArgs(req);
     const json& o = args.empty() ? json::object() : args[0];
     const std::string js_edge_id = o.value("edgeId", "");
+    const bool stage = o.value("stage", false);
     Call([&] {
-      const auto it = edge_ids_.find(js_edge_id);
-      if (it == edge_ids_.end()) return;
-      Mutate([&] { openaxe_disconnect(graph_, it->second); }, true);
-      edge_ids_rev_.erase(it->second);
-      edge_ids_.erase(it);
-      edges_.erase(js_edge_id);
+      MutationTarget target;
+      if (!ResolveTarget(stage, &target).empty()) return;
+      const auto it = target.edge_ids->find(js_edge_id);
+      if (it == target.edge_ids->end()) return;
+      MutateOn(target, [&] { openaxe_disconnect(target.graph, it->second); }, true);
+      target.edge_ids_rev->erase(it->second);
+      target.edge_ids->erase(it);
+      target.edges->erase(js_edge_id);
     });
     return (json{{"ok", true}}).dump();
   } catch (...) {
@@ -505,6 +627,8 @@ int32_t ReverbControlFor(const std::string& key) {
   if (key == "wander") return OPENAXE_REVERB_WANDER;
   if (key == "earlySend") return OPENAXE_REVERB_EARLY_SEND;
   if (key == "dryLevel") return OPENAXE_REVERB_DRY_LEVEL;
+  if (key == "wetLevel") return OPENAXE_REVERB_WET_LEVEL;
+  if (key == "duck") return OPENAXE_REVERB_DUCK;
   return -1;
 }
 
@@ -515,6 +639,7 @@ std::string StudioBridge::HandleSetParam(const std::string& req) {
     const std::string js_id = o.value("blockId", "");
     const json& key = o.at("key");
     const float value = o.value("value", 0.0f);
+    const bool stage = o.value("stage", false);
 
     // Reverb blocks: route the UI's control names through the core mapping
     // first. Before this, none of them resolved (the UI's camelCase names
@@ -525,57 +650,97 @@ std::string StudioBridge::HandleSetParam(const std::string& req) {
       if (control >= 0) {
         bool is_reverb = false;
         int32_t reverb_core_id = kUnknownBlock;
+        OpenAxeGraph* reverb_graph = nullptr;
         Call([&] {
-          const auto it = blocks_.find(js_id);
-          if (it == blocks_.end()) return;
+          MutationTarget target;
+          if (!ResolveTarget(stage, &target).empty()) return;
+          const auto it = target.blocks->find(js_id);
+          if (it == target.blocks->end()) return;
           reverb_core_id = it->second.core_id;
+          reverb_graph = target.graph;
           is_reverb = it->second.kind == "reverb";
         });
-        if (reverb_core_id == kUnknownBlock) return JsonError("unknown block: " + js_id);
+        if (reverb_core_id == kUnknownBlock)
+          return JsonError(stage ? "no staged graph - call stageBegin first"
+                                 : "unknown block: " + js_id);
         if (is_reverb) {
-          openaxe_set_reverb_control(
-              graph_, reverb_core_id, static_cast<OpenAxeReverbControl>(control), value);
+          if (stage) {
+            // Staged engine: write on the control thread (it is never
+            // processed before its commit, so no suspend needed).
+            Call([&] {
+              MutationTarget target;
+              if (!ResolveTarget(true, &target).empty()) return;
+              const auto it = target.blocks->find(js_id);
+              if (it == target.blocks->end()) return;
+              openaxe_set_reverb_control(target.graph, it->second.core_id,
+                                         static_cast<OpenAxeReverbControl>(control), value);
+            });
+          } else {
+            openaxe_set_reverb_control(
+                reverb_graph, reverb_core_id, static_cast<OpenAxeReverbControl>(control), value);
+          }
           return (json{{"ok", true}}).dump();
         }
       }
     }
 
     int32_t core_id = kUnknownBlock;
+    OpenAxeGraph* target_graph = nullptr;
     int32_t index = -1;
     bool slim_size = false;
     Call([&] {
-      const auto it = blocks_.find(js_id);
-      if (it == blocks_.end()) return;
+      MutationTarget target;
+      if (!ResolveTarget(stage, &target).empty()) return;
+      const auto it = target.blocks->find(js_id);
+      if (it == target.blocks->end()) return;
       core_id = it->second.core_id;
-      index = ResolveParamIndex(key, core_id, graph_, blocks_, js_id);
+      target_graph = target.graph;
+      index = ResolveParamIndex(key, core_id, target.graph, *target.blocks, js_id);
       if (index >= 0) {
         const char* name = nullptr;
         const char* sym = nullptr;
         const char* unit = nullptr;
         float min = 0, max = 0;
-        if (openaxe_block_param_info(graph_, core_id, index, &name, &sym, &min, &max, &unit) &&
+        if (openaxe_block_param_info(target.graph, core_id, index, &name, &sym, &min, &max,
+                                     &unit) &&
             sym && std::strcmp(sym, "slim_size") == 0) {
           slim_size = true;
         }
       }
     });
-    if (core_id == kUnknownBlock) return JsonError("unknown block: " + js_id);
+    if (core_id == kUnknownBlock)
+      return JsonError(stage ? "no staged graph - call stageBegin first" : "unknown block: " + js_id);
     if (index < 0) return JsonError("unknown param key");
-    if (slim_size) {
+    if (slim_size || stage) {
       // openaxe_set_param forwards the Amp-family slim-size param
       // synchronously into NAMCore, which may reallocate (issue #211) - it is
       // Tier 2, not the lock-free atomic write the rest of the param surface
       // is. Called straight from the webview thread it would race an in-flight
       // openaxe_process on the audio thread, so route it through the
       // control thread's suspend handshake like every other structural
-      // mutation.
+      // mutation. Staged writes always take this path (no suspend - the
+      // staged engine is never processed before its commit).
+      //
+      // A redundant resend (the UI replays the full params object on every
+      // knob move, slim included) must not suspend: skip the mutation when the
+      // live value is already what was asked for.
+      OpenAxeGraph* graph = target_graph;
       Call([&] {
-        Mutate([&] { openaxe_set_param(graph_, core_id, index, value); },
-               /*reset_after=*/false);
+        MutationTarget target;
+        if (!ResolveTarget(stage, &target).empty()) return;
+        const auto it = target.blocks->find(js_id);
+        if (it == target.blocks->end()) return;
+        if (stage) {
+          openaxe_set_param(target.graph, it->second.core_id, index, value);
+        } else {
+          if (openaxe_get_param(graph, core_id, index) == value) return;
+          Mutate([&] { openaxe_set_param(graph, core_id, index, value); },
+                 /*reset_after=*/false);
+        }
       });
     } else {
       // openaxe_set_param is lock-free and thread-safe (see api.h).
-      openaxe_set_param(graph_, core_id, index, value);
+      openaxe_set_param(target_graph, core_id, index, value);
     }
     return (json{{"ok", true}}).dump();
   } catch (const std::exception& e) {
@@ -589,17 +754,22 @@ std::string StudioBridge::HandleGetParam(const std::string& req) {
     const json& o = args.empty() ? json::object() : args[0];
     const std::string js_id = o.value("blockId", "");
     const json& key = o.at("key");
+    const bool stage = o.value("stage", false);
 
     int32_t core_id = kUnknownBlock;
+    OpenAxeGraph* target_graph = nullptr;
     int32_t index = -1;
     Call([&] {
-      const auto it = blocks_.find(js_id);
-      if (it == blocks_.end()) return;
+      MutationTarget target;
+      if (!ResolveTarget(stage, &target).empty()) return;
+      const auto it = target.blocks->find(js_id);
+      if (it == target.blocks->end()) return;
       core_id = it->second.core_id;
-      index = ResolveParamIndex(key, core_id, graph_, blocks_, js_id);
+      target_graph = target.graph;
+      index = ResolveParamIndex(key, core_id, target.graph, *target.blocks, js_id);
     });
     if (core_id == kUnknownBlock || index < 0) return JsonError("unknown block or param");
-    return (json{{"ok", true}, {"value", openaxe_get_param(graph_, core_id, index)}}).dump();
+    return (json{{"ok", true}, {"value", openaxe_get_param(target_graph, core_id, index)}}).dump();
   } catch (const std::exception& e) {
     return JsonError(std::string("getParam: ") + e.what());
   }
@@ -610,20 +780,23 @@ std::string StudioBridge::HandleBlockInfo(const std::string& req) {
     const json args = ParseArgs(req);
     const json& o = args.empty() ? json::object() : args[0];
     const std::string js_id = o.value("blockId", "");
+    const bool stage = o.value("stage", false);
 
     json out;
     Call([&] {
-      const auto it = blocks_.find(js_id);
-      if (it == blocks_.end()) return;
+      MutationTarget target;
+      if (!ResolveTarget(stage, &target).empty()) return;
+      const auto it = target.blocks->find(js_id);
+      if (it == target.blocks->end()) return;
       const BlockRecord& rec = it->second;
-      const int32_t count = openaxe_block_param_count(graph_, rec.core_id);
+      const int32_t count = openaxe_block_param_count(target.graph, rec.core_id);
       json params = json::array();
       for (int32_t i = 0; i < count; ++i) {
         const char* name = nullptr;
         const char* symbol = nullptr;
         const char* unit = nullptr;
         float min = 0, max = 0;
-        if (openaxe_block_param_info(graph_, rec.core_id, i, &name, &symbol, &min, &max,
+        if (openaxe_block_param_info(target.graph, rec.core_id, i, &name, &symbol, &min, &max,
                                         &unit)) {
           params.push_back({{"index", i},
                             {"name", name ? name : ""},
@@ -631,7 +804,7 @@ std::string StudioBridge::HandleBlockInfo(const std::string& req) {
                             {"min", min},
                             {"max", max},
                             {"unit", unit ? unit : ""},
-                            {"value", openaxe_get_param(graph_, rec.core_id, i)}});
+                            {"value", openaxe_get_param(target.graph, rec.core_id, i)}});
         }
       }
       out = json{{"ok", true},
@@ -639,10 +812,10 @@ std::string StudioBridge::HandleBlockInfo(const std::string& req) {
                  {"kind", rec.kind},
                  {"row", rec.row},
                  {"col", rec.col},
-                 {"hasModel", openaxe_block_has_model(graph_, rec.core_id) != 0},
+                 {"hasModel", openaxe_block_has_model(target.graph, rec.core_id) != 0},
                  {"paramCount", count},
                  {"params", params},
-                 {"meter", openaxe_get_meter(graph_, rec.core_id)}};
+                 {"meter", openaxe_get_meter(target.graph, rec.core_id)}};
     });
     return out.empty() ? JsonError("unknown block: " + js_id) : out.dump();
   } catch (const std::exception& e) {
@@ -678,13 +851,19 @@ std::string StudioBridge::HandleLoadModel(const std::string& req) {
     const json args = ParseArgs(req);
     const json& o = args.empty() ? json::object() : args[0];
     const std::string js_id = o.value("blockId", "");
+    const bool stage = o.value("stage", false);
 
     int32_t core_id = kUnknownBlock;
     Call([&] {
-      const auto it = blocks_.find(js_id);
-      if (it != blocks_.end()) core_id = it->second.core_id;
+      MutationTarget target;
+      if (!ResolveTarget(stage, &target).empty()) return;
+      const auto it = target.blocks->find(js_id);
+      if (it != target.blocks->end()) core_id = it->second.core_id;
     });
-    if (core_id == kUnknownBlock) return JsonError("unknown block: " + js_id);
+    if (core_id == kUnknownBlock)
+      return JsonError(stage ? "no staged graph - call stageBegin first" : "unknown block: " + js_id);
+
+    // Native modal picker (Win32 / AppleScript / zenity-kdialog). Runs on the
 
     // Native modal picker (Win32 / AppleScript / zenity-kdialog). Runs on the
     // webview thread like any modal dialog; an empty result means cancelled.
@@ -702,8 +881,13 @@ std::string StudioBridge::HandleLoadModel(const std::string& req) {
 
     int result = -1;
     Call([&] {
-      Mutate([&] { result = static_cast<int>(openaxe_load_nam_model(graph_, core_id, path.c_str())); },
-             /*reset_after=*/false);
+      MutationTarget target;
+      if (!ResolveTarget(stage, &target).empty()) return;
+      MutateOn(target,
+               [&] {
+                 result = static_cast<int>(openaxe_load_nam_model(target.graph, core_id, path.c_str()));
+               },
+               /*reset_after=*/false);
     });
     return (json{{"ok", result == 0}, {"result", result}}).dump();
   } catch (const std::exception& e) {
@@ -717,24 +901,31 @@ std::string StudioBridge::HandleLoadModelJson(const std::string& req) {
     const json& o = args.empty() ? json::object() : args[0];
     const std::string js_id = o.value("blockId", "");
     const std::string content = o.value("json", "");
+    const bool stage = o.value("stage", false);
     if (content.size() > kMaxNamModelJsonBytes)
       return JsonError("loadModelJson: file too large (max 32 MB)");
 
     int32_t core_id = kUnknownBlock;
     Call([&] {
-      const auto it = blocks_.find(js_id);
-      if (it != blocks_.end()) core_id = it->second.core_id;
+      MutationTarget target;
+      if (!ResolveTarget(stage, &target).empty()) return;
+      const auto it = target.blocks->find(js_id);
+      if (it != target.blocks->end()) core_id = it->second.core_id;
     });
-    if (core_id == kUnknownBlock) return JsonError("unknown block: " + js_id);
+    if (core_id == kUnknownBlock)
+      return JsonError(stage ? "no staged graph - call stageBegin first" : "unknown block: " + js_id);
 
     int result = -1;
     Call([&] {
-      Mutate([&] {
+      MutationTarget target;
+      if (!ResolveTarget(stage, &target).empty()) return;
+      MutateOn(target, [&] {
         // Straight into the core from memory. This used to stage `content` in a
         // temp file because the core could only load by path; it now has a JSON
         // entry point (the one the web app's WASM build needs, since a browser
         // has no filesystem), so the round-trip through disk is gone.
-        result = static_cast<int>(openaxe_load_nam_model_json(graph_, core_id, content.c_str()));
+        result =
+            static_cast<int>(openaxe_load_nam_model_json(target.graph, core_id, content.c_str()));
       }, /*reset_after=*/false);
     });
     return (json{{"ok", result == 0}, {"result", result}}).dump();
@@ -748,15 +939,69 @@ std::string StudioBridge::HandleUnloadModel(const std::string& req) {
     const json args = ParseArgs(req);
     const json& o = args.empty() ? json::object() : args[0];
     const std::string js_id = o.value("blockId", "");
+    const bool stage = o.value("stage", false);
     Call([&] {
-      const auto it = blocks_.find(js_id);
-      if (it == blocks_.end()) return;
-      Mutate([&] { openaxe_unload_nam_model(graph_, it->second.core_id); },
+      MutationTarget target;
+      if (!ResolveTarget(stage, &target).empty()) return;
+      const auto it = target.blocks->find(js_id);
+      if (it == target.blocks->end()) return;
+      MutateOn(target, [&] { openaxe_unload_nam_model(target.graph, it->second.core_id); },
              /*reset_after=*/false);
     });
     return (json{{"ok", true}}).dump();
   } catch (...) {
     return JsonError("unloadModel failed");
+  }
+}
+
+std::string StudioBridge::HandleSetSynthConfig(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json& o = args.empty() ? json::object() : args[0];
+    const std::string js_id = o.value("blockId", "");
+    const int32_t field = o.value("field", -1);
+    const int32_t value = o.value("value", 0);
+    const bool stage = o.value("stage", false);
+    std::string error;
+    Call([&] {
+      MutationTarget target;
+      error = ResolveTarget(stage, &target);
+      if (!error.empty()) return;
+      const auto it = target.blocks->find(js_id);
+      if (it == target.blocks->end()) {
+        error = "unknown block: " + js_id;
+        return;
+      }
+      // Real-time safe in the core (applied at the next buffer), so no
+      // suspend handshake - unlike the reverb algorithm swap above.
+      openaxe_set_synth_block_config(target.graph, it->second.core_id, field, value);
+    });
+    if (!error.empty()) return JsonError("setSynthConfig: " + error);
+    return (json{{"ok", true}}).dump();
+  } catch (const std::exception& e) {
+    return JsonError(std::string("setSynthConfig: ") + e.what());
+  }
+}
+
+std::string StudioBridge::HandleSynthTracking(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json& o = args.empty() ? json::object() : args[0];
+    const std::string js_id = o.value("blockId", "");
+    int32_t core_id = -1;
+    Call([&] {
+      const auto it = blocks_.find(js_id);
+      if (it != blocks_.end()) core_id = it->second.core_id;
+    });
+    float hz = 0.0f;
+    float confidence = 0.0f;
+    int32_t gate = 0;
+    if (core_id < 0 || !openaxe_get_synth_block_tracking(graph_, core_id, &hz, &confidence, &gate)) {
+      return JsonError("synthTracking: not a synth block: " + js_id);
+    }
+    return (json{{"ok", true}, {"hz", hz}, {"confidence", confidence}, {"gate", gate != 0}}).dump();
+  } catch (const std::exception& e) {
+    return JsonError(std::string("synthTracking: ") + e.what());
   }
 }
 
@@ -782,11 +1027,23 @@ std::string StudioBridge::HandleSetReverbAlgorithm(const std::string& req) {
     };
     const auto algo = MapByName(name, kAlgos, std::size(kAlgos));
     if (!algo) return JsonError("unknown reverb algorithm: " + name);
+    const bool stage = o.value("stage", false);
     Call([&] {
-      const auto it = blocks_.find(js_id);
-      if (it == blocks_.end()) return;
-      Mutate([&] { openaxe_set_reverb_algorithm(graph_, it->second.core_id, *algo); },
-             /*reset_after=*/false);
+      MutationTarget target;
+      if (!ResolveTarget(stage, &target).empty()) return;
+      const auto it = target.blocks->find(js_id);
+      if (it == target.blocks->end()) return;
+      // Redundant resend: the UI replays each block's full params object on
+      // every knob move, so setReverbAlgorithm arrives on every drag even
+      // when the algorithm never changed. The core no-ops the swap itself,
+      // but the suspend handshake here would still fire - a silent dropout on
+      // every knob move. Track the last-applied value and skip the mutation
+      // (and its suspend) entirely when it hasn't changed.
+      if (it->second.reverb_algorithm == static_cast<int32_t>(*algo)) return;
+      MutateOn(target,
+               [&] { openaxe_set_reverb_algorithm(target.graph, it->second.core_id, *algo); },
+               /*reset_after=*/false);
+      it->second.reverb_algorithm = static_cast<int32_t>(*algo);
     });
     return (json{{"ok", true}}).dump();
   } catch (const std::exception& e) {
@@ -807,16 +1064,172 @@ std::string StudioBridge::HandleSetDelayModel(const std::string& req) {
     };
     const auto model = MapByName(name, kModels, std::size(kModels));
     if (!model) return JsonError("unknown delay model: " + name);
+    const bool stage = o.value("stage", false);
     Call([&] {
-      const auto it = blocks_.find(js_id);
-      if (it == blocks_.end()) return;
-      Mutate([&] { openaxe_set_delay_model(graph_, it->second.core_id, *model); },
+      MutationTarget target;
+      if (!ResolveTarget(stage, &target).empty()) return;
+      const auto it = target.blocks->find(js_id);
+      if (it == target.blocks->end()) return;
+      // Same redundant-resend guard as setReverbAlgorithm: skip the mutation
+      // (and its suspend handshake) when the model didn't change, instead of
+      // dropping a silent silence-gap on every knob move.
+      if (it->second.delay_model == static_cast<int32_t>(*model)) return;
+      MutateOn(target, [&] { openaxe_set_delay_model(target.graph, it->second.core_id, *model); },
              /*reset_after=*/false);
+      it->second.delay_model = static_cast<int32_t>(*model);
     });
     return (json{{"ok", true}}).dump();
   } catch (const std::exception& e) {
     return JsonError(std::string("setDelayModel: ") + e.what());
   }
+}
+
+// Send/Return relay link (issue #566): a Send's bus, or the bus a Return
+// reads (0 = unlinked). No last-applied memo like the reverb/delay selectors:
+// the core may change a block's link on its own (a bus swap, or a removed
+// Send unlinking its Returns), and NativeBlock already forwards only values
+// that changed, so the mutation runs only on a real edit.
+std::string StudioBridge::HandleSetRelayLink(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json& o = args.empty() ? json::object() : args[0];
+    const std::string js_id = o.value("blockId", "");
+    const int32_t link = o.value("link", 0);
+    const bool stage = o.value("stage", false);
+    bool ok = false;
+    Call([&] {
+      MutationTarget target;
+      if (!ResolveTarget(stage, &target).empty()) return;
+      const auto it = target.blocks->find(js_id);
+      if (it == target.blocks->end()) return;
+      MutateOn(target,
+               [&] { ok = openaxe_set_relay_link(target.graph, it->second.core_id, link) == 1; },
+               /*reset_after=*/false);
+    });
+    if (!ok) return JsonError("setRelayLink: refused");
+    return (json{{"ok", true}}).dump();
+  } catch (const std::exception& e) {
+    return JsonError(std::string("setRelayLink: ") + e.what());
+  }
+}
+
+// Hardware I/O of a Send/Return relay (issue #566): the code the core
+// takes (0 = none, 1..16 mono channel, OPENAXE_RELAY_HW_PAIR_BASE + N pair).
+// The audio flows through openaxe_process_io in AudioIO's callback.
+std::string StudioBridge::HandleSetRelayHardware(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json& o = args.empty() ? json::object() : args[0];
+    const std::string js_id = o.value("blockId", "");
+    const int32_t code = o.value("code", 0);
+    const bool stage = o.value("stage", false);
+    bool ok = false;
+    Call([&] {
+      MutationTarget target;
+      if (!ResolveTarget(stage, &target).empty()) return;
+      const auto it = target.blocks->find(js_id);
+      if (it == target.blocks->end()) return;
+      MutateOn(target,
+               [&] { ok = openaxe_set_relay_hardware(target.graph, it->second.core_id, code) == 1; },
+               /*reset_after=*/false);
+    });
+    if (!ok) return JsonError("setRelayHardware: refused");
+    return (json{{"ok", true}}).dump();
+  } catch (const std::exception& e) {
+    return JsonError(std::string("setRelayHardware: ") + e.what());
+  }
+}
+
+// Mute a relay's output (issue #566). The flag is atomic in the core, but it
+// goes through MutateOn like the other relay calls so a staged target works.
+std::string StudioBridge::HandleSetRelayMuted(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json& o = args.empty() ? json::object() : args[0];
+    const std::string js_id = o.value("blockId", "");
+    const bool muted = o.value("muted", false);
+    const bool stage = o.value("stage", false);
+    bool ok = false;
+    Call([&] {
+      MutationTarget target;
+      if (!ResolveTarget(stage, &target).empty()) return;
+      const auto it = target.blocks->find(js_id);
+      if (it == target.blocks->end()) return;
+      MutateOn(target,
+               [&] {
+                 ok = openaxe_set_relay_muted(target.graph, it->second.core_id, muted ? 1 : 0) == 1;
+               },
+               /*reset_after=*/false);
+    });
+    if (!ok) return JsonError("setRelayMuted: refused");
+    return (json{{"ok", true}}).dump();
+  } catch (const std::exception& e) {
+    return JsonError(std::string("setRelayMuted: ") + e.what());
+  }
+}
+
+// Delay compensation for a hardware Return (issue #566). Rebuilds the
+// routing's delay lines, so it runs with the audio callback paused.
+std::string StudioBridge::HandleSetRelayCompensation(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json& o = args.empty() ? json::object() : args[0];
+    const std::string js_id = o.value("blockId", "");
+    const float ms = o.value("ms", 0.0f);
+    const bool stage = o.value("stage", false);
+    bool ok = false;
+    Call([&] {
+      MutationTarget target;
+      if (!ResolveTarget(stage, &target).empty()) return;
+      const auto it = target.blocks->find(js_id);
+      if (it == target.blocks->end()) return;
+      MutateOn(target,
+               [&] {
+                 ok = openaxe_set_relay_compensation(target.graph, it->second.core_id, ms) == 1;
+               },
+               /*reset_after=*/false);
+    });
+    if (!ok) return JsonError("setRelayCompensation: refused");
+    return (json{{"ok", true}}).dump();
+  } catch (const std::exception& e) {
+    return JsonError(std::string("setRelayCompensation: ") + e.what());
+  }
+}
+
+// Hardware latency ping (issue #566). Start allocates the probe and the
+// recording, so it runs with the audio callback paused (MutateOn).
+std::string StudioBridge::HandleRelayPingStart(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json& o = args.empty() ? json::object() : args[0];
+    const int32_t out_code = o.value("out", 0);
+    const int32_t in_code = o.value("in", 0);
+    bool ok = false;
+    Call([&] {
+      MutationTarget target;
+      if (!ResolveTarget(/*stage=*/false, &target).empty()) return;
+      MutateOn(target, [&] { ok = openaxe_relay_ping_start(target.graph, out_code, in_code) == 1; },
+               /*reset_after=*/false);
+    });
+    if (!ok) return JsonError("relayPingStart: refused");
+    return (json{{"ok", true}}).dump();
+  } catch (const std::exception& e) {
+    return JsonError(std::string("relayPingStart: ") + e.what());
+  }
+}
+
+std::string StudioBridge::HandleRelayPingPoll(const std::string&) {
+  int32_t state = OPENAXE_RELAY_PING_FAILED;
+  int32_t samples = 0;
+  double ms = 0.0;
+  float correlation = 0.0f;
+  Call([&] { state = openaxe_relay_ping_poll(graph_, &samples, &ms, &correlation); });
+  return (json{{"ok", true},
+               {"state", state},
+               {"latencySamples", samples},
+               {"latencyMs", ms},
+               {"correlation", correlation}})
+      .dump();
 }
 
 std::string StudioBridge::HandleSetBypass(const std::string& req) {
@@ -825,12 +1238,16 @@ std::string StudioBridge::HandleSetBypass(const std::string& req) {
     const json& o = args.empty() ? json::object() : args[0];
     const std::string js_id = o.value("blockId", "");
     const bool bypassed = o.value("bypassed", false);
+    const bool stage = o.value("stage", false);
     // Real-time-safe atomic - no Mutate()/suspend handshake needed, only the
-    // Call() to safely resolve js_id against blocks_ (control-thread only).
+    // Call() to safely resolve js_id (control-thread bookkeeping). Staged
+    // writes land on the never-processed staged engine - equally safe.
     Call([&] {
-      const auto it = blocks_.find(js_id);
-      if (it == blocks_.end()) return;
-      openaxe_set_bypass(graph_, it->second.core_id, bypassed ? 1 : 0);
+      MutationTarget target;
+      if (!ResolveTarget(stage, &target).empty()) return;
+      const auto it = target.blocks->find(js_id);
+      if (it == target.blocks->end()) return;
+      openaxe_set_bypass(target.graph, it->second.core_id, bypassed ? 1 : 0);
     });
     return (json{{"ok", true}}).dump();
   } catch (const std::exception& e) {
@@ -853,15 +1270,18 @@ std::string StudioBridge::HandleSetBlockTrim(const std::string& req) {
     const bool has_output = o.contains("output") && o["output"].is_number();
     const float input = has_input ? o["input"].get<float>() : 1.0f;
     const float output = has_output ? o["output"].get<float>() : 1.0f;
+    const bool stage = o.value("stage", false);
     bool found = false;
     // Real-time-safe atomics - no Mutate()/suspend handshake needed, only the
-    // Call() to resolve js_id against blocks_ (control-thread only).
+    // Call() to resolve js_id (control-thread bookkeeping).
     Call([&] {
-      const auto it = blocks_.find(js_id);
-      if (it == blocks_.end()) return;
+      MutationTarget target;
+      if (!ResolveTarget(stage, &target).empty()) return;
+      const auto it = target.blocks->find(js_id);
+      if (it == target.blocks->end()) return;
       found = true;
-      if (has_input) openaxe_set_block_input_trim(graph_, it->second.core_id, input);
-      if (has_output) openaxe_set_block_output_trim(graph_, it->second.core_id, output);
+      if (has_input) openaxe_set_block_input_trim(target.graph, it->second.core_id, input);
+      if (has_output) openaxe_set_block_output_trim(target.graph, it->second.core_id, output);
     });
     if (!found) return JsonError("setBlockTrim: unknown block " + js_id);
     return (json{{"ok", true}}).dump();
@@ -899,6 +1319,24 @@ std::vector<uint8_t> DecodeBase64(const std::string& text) {
   return out;
 }
 
+std::string EncodeBase64(const uint8_t* data, size_t size) {
+  static constexpr char kAlphabet[] =
+      "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  std::string out;
+  out.reserve(((size + 2) / 3) * 4);
+  for (size_t i = 0; i < size; i += 3) {
+    const uint32_t b0 = data[i];
+    const uint32_t b1 = (i + 1 < size) ? data[i + 1] : 0;
+    const uint32_t b2 = (i + 2 < size) ? data[i + 2] : 0;
+    const uint32_t triple = (b0 << 16) | (b1 << 8) | b2;
+    out.push_back(kAlphabet[(triple >> 18) & 0x3F]);
+    out.push_back(kAlphabet[(triple >> 12) & 0x3F]);
+    out.push_back((i + 1 < size) ? kAlphabet[(triple >> 6) & 0x3F] : '=');
+    out.push_back((i + 2 < size) ? kAlphabet[triple & 0x3F] : '=');
+  }
+  return out;
+}
+
 // { blockId, wavBase64 } - install a cab IR from the bytes of a WAV file. The
 // core decodes and resamples it (openaxe_load_ir_wav), so this handler only
 // has to get the bytes across and serialize the mutation like any other.
@@ -908,6 +1346,7 @@ std::string StudioBridge::HandleLoadIrWav(const std::string& req) {
     const json& o = args.empty() ? json::object() : args[0];
     const std::string js_id = o.value("blockId", "");
     const std::string encoded = o.value("wavBase64", "");
+    const bool stage = o.value("stage", false);
     if (encoded.empty()) return JsonError("loadIrWav: no wav data");
 
     const std::vector<uint8_t> bytes = DecodeBase64(encoded);
@@ -922,16 +1361,21 @@ std::string StudioBridge::HandleLoadIrWav(const std::string& req) {
 
     int32_t core_id = kUnknownBlock;
     Call([&] {
-      const auto it = blocks_.find(js_id);
-      if (it != blocks_.end()) core_id = it->second.core_id;
+      MutationTarget target;
+      if (!ResolveTarget(stage, &target).empty()) return;
+      const auto it = target.blocks->find(js_id);
+      if (it != target.blocks->end()) core_id = it->second.core_id;
     });
-    if (core_id == kUnknownBlock) return JsonError("unknown block: " + js_id);
+    if (core_id == kUnknownBlock)
+      return JsonError(stage ? "no staged graph - call stageBegin first" : "unknown block: " + js_id);
 
     int frames = 0;
     Call([&] {
-      Mutate([&] {
-        frames = static_cast<int>(
-            openaxe_load_ir_wav(graph_, core_id, bytes.data(), static_cast<int32_t>(bytes.size())));
+      MutationTarget target;
+      if (!ResolveTarget(stage, &target).empty()) return;
+      MutateOn(target, [&] {
+        frames = static_cast<int>(openaxe_load_ir_wav(target.graph, core_id, bytes.data(),
+                                                      static_cast<int32_t>(bytes.size())));
       }, /*reset_after=*/false);
     });
     if (frames == 0) return JsonError("loadIrWav: the core could not decode this file");
@@ -947,17 +1391,124 @@ std::string StudioBridge::HandleUnloadIr(const std::string& req) {
     const json args = ParseArgs(req);
     const json& o = args.empty() ? json::object() : args[0];
     const std::string js_id = o.value("blockId", "");
+    const bool stage = o.value("stage", false);
     bool found = false;
     Call([&] {
-      const auto it = blocks_.find(js_id);
-      if (it == blocks_.end()) return;
+      MutationTarget target;
+      if (!ResolveTarget(stage, &target).empty()) return;
+      const auto it = target.blocks->find(js_id);
+      if (it == target.blocks->end()) return;
       found = true;
-      Mutate([&] { openaxe_unload_ir(graph_, it->second.core_id); }, /*reset_after=*/false);
+      MutateOn(target, [&] { openaxe_unload_ir(target.graph, it->second.core_id); },
+             /*reset_after=*/false);
     });
     if (!found) return JsonError("unloadIr: unknown block " + js_id);
     return (json{{"ok", true}}).dump();
   } catch (const std::exception& e) {
     return JsonError(std::string("unloadIr: ") + e.what());
+  }
+}
+
+// ── Gapless staged switching (issue #367) ────────────────────────────────
+// stageBegin opens a second core graph the UI builds the next rig into (every
+// mutation handler above accepts "stage": true); stageCommit crossfades it
+// live via openaxe_staged_graph_commit - lock-free with respect to the audio
+// thread, so unlike every other structural mutation it needs NO suspend
+// handshake; the model-parse cost still runs on the control thread, but audio
+// keeps playing through the live graph meanwhile.
+
+std::string StudioBridge::HandleStageBegin(const std::string&) {
+  try {
+    std::string error;
+    Call([&] {
+      if (staged_ != nullptr) {
+        openaxe_graph_destroy(staged_);
+        staged_ = nullptr;
+      }
+      staged_blocks_.clear();
+      staged_edges_.clear();
+      staged_edge_ids_.clear();
+      staged_edge_ids_rev_.clear();
+      staged_ = openaxe_staged_graph_create(graph_);
+      if (staged_ == nullptr) {
+        error = "stageBegin: the core refused a staged graph";
+        return;
+      }
+      openaxe_reset(staged_, graph_sample_rate_, graph_block_);
+    });
+    return error.empty() ? (json{{"ok", true}}).dump() : JsonError(error);
+  } catch (const std::exception& e) {
+    return JsonError(std::string("stageBegin: ") + e.what());
+  }
+}
+
+std::string StudioBridge::HandleStageCommit(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json& o = args.empty() ? json::object() : args[0];
+    const int fade_ms = o.value("fadeMs", 25);
+    const int drain_ms = o.value("drainMs", 500);
+    // 1 committed, -1 busy (retry), 0 rejected (staged kept for retry/discard).
+    int rc = 0;
+    std::string error;
+    Call([&] {
+      if (staged_ == nullptr) {
+        error = "no staged graph - call stageBegin first";
+        return;
+      }
+      rc = openaxe_staged_graph_commit(graph_, staged_, fade_ms, drain_ms);
+      if (rc == 1) {
+        // The commit consumed the staged handle: the live core graph IS the
+        // staged engine now, so adopt the staged bookkeeping wholesale.
+        blocks_ = std::move(staged_blocks_);
+        edges_ = std::move(staged_edges_);
+        edge_ids_ = std::move(staged_edge_ids_);
+        edge_ids_rev_ = std::move(staged_edge_ids_rev_);
+        staged_blocks_.clear();
+        staged_edges_.clear();
+        staged_edge_ids_.clear();
+        staged_edge_ids_rev_.clear();
+        staged_ = nullptr;
+      }
+    });
+    if (!error.empty()) return JsonError(error);
+    if (rc == 1) return (json{{"ok", true}}).dump();
+    if (rc == -1)
+      return (json{{"ok", false}, {"busy", true},
+                   {"error", "a previous switch is still fading/draining - retry"}})
+          .dump();
+    return JsonError("stageCommit: the core rejected this staged commit");
+  } catch (const std::exception& e) {
+    return JsonError(std::string("stageCommit: ") + e.what());
+  }
+}
+
+std::string StudioBridge::HandleStageDiscard(const std::string&) {
+  try {
+    Call([&] {
+      if (staged_ != nullptr) {
+        openaxe_graph_destroy(staged_);
+        staged_ = nullptr;
+      }
+      staged_blocks_.clear();
+      staged_edges_.clear();
+      staged_edge_ids_.clear();
+      staged_edge_ids_rev_.clear();
+    });
+    return (json{{"ok", true}}).dump();
+  } catch (const std::exception& e) {
+    return JsonError(std::string("stageDiscard: ") + e.what());
+  }
+}
+
+std::string StudioBridge::HandleSwitchActive(const std::string&) {
+  try {
+    // openaxe_switch_active only reads the commit atomics - safe straight
+    // from the webview thread like the meters.
+    const bool active = openaxe_switch_active(graph_) != 0;
+    return (json{{"ok", true}, {"active", active}}).dump();
+  } catch (const std::exception& e) {
+    return JsonError(std::string("switchActive: ") + e.what());
   }
 }
 
@@ -974,6 +1525,34 @@ std::string StudioBridge::HandleSetInputGain(const std::string& req) {
   }
 }
 
+std::string StudioBridge::HandleSetInputChannel(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json& o = args.empty() ? json::object() : args[0];
+    // Straight to AudioIO like the input gain above: a lone atomic the audio
+    // callback reads, so no suspend handshake is needed. An unknown mode
+    // degrades to stereo passthrough rather than failing (see
+    // InputChannelModeFromName). The UI store stays the authority here -
+    // unlike the plugin this shell has no per-project state chunk, so the
+    // open reply deliberately does NOT echo a mode back for the UI to adopt.
+    audio_.SetInputChannelMode(o.value("mode", ""));
+    return (json{{"ok", true}}).dump();
+  } catch (const std::exception& e) {
+    return JsonError(std::string("setInputChannel: ") + e.what());
+  }
+}
+
+std::string StudioBridge::HandleSetOutputChannel(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json& o = args.empty() ? json::object() : args[0];
+    audio_.SetOutputChannelMode(o.value("mode", ""));
+    return (json{{"ok", true}}).dump();
+  } catch (const std::exception& e) {
+    return JsonError(std::string("setOutputChannel: ") + e.what());
+  }
+}
+
 std::string StudioBridge::HandleSetMasterLevel(const std::string& req) {
   try {
     const json args = ParseArgs(req);
@@ -982,6 +1561,71 @@ std::string StudioBridge::HandleSetMasterLevel(const std::string& req) {
     return (json{{"ok", true}}).dump();
   } catch (const std::exception& e) {
     return JsonError(std::string("setMasterLevel: ") + e.what());
+  }
+}
+
+// ── MIDI input (issue #594) ──────────────────────────────────────────────
+
+std::string StudioBridge::HandleMidiInputs(const std::string& /*req*/) {
+  try {
+    bool available = false;
+    std::string backend;
+    {
+      std::lock_guard<std::mutex> lock(midi_mutex_);
+      if (!midi_input_) {
+        midi_input_ = std::make_unique<MidiInput>(*midi_router_);
+        if (!midi_input_->Start()) WriteLog("midi: no MIDI backend available");
+      }
+      backend = midi_input_->Backend();
+      available = !backend.empty();
+    }
+    json inputs = json::array();
+    for (const MidiPortInfo& port : midi_router_->Ports()) {
+      inputs.push_back({{"id", port.id}, {"name", port.name}});
+    }
+    const std::string selected = midi_router_->Selected();
+    return (json{{"ok", true},
+                 {"available", available},
+                 {"backend", backend},
+                 {"inputs", inputs},
+                 {"version", midi_router_->PortsVersion()},
+                 {"selected", selected.empty() ? json(nullptr) : json(selected)}})
+        .dump();
+  } catch (const std::exception& e) {
+    return JsonError(std::string("midiInputs: ") + e.what());
+  }
+}
+
+std::string StudioBridge::HandleMidiSelectInput(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json& o = args.empty() ? json::object() : args[0];
+    const auto it = o.find("id");
+    midi_router_->Select(it != o.end() && it->is_string() ? it->get<std::string>() : std::string());
+    return (json{{"ok", true}}).dump();
+  } catch (const std::exception& e) {
+    return JsonError(std::string("midiSelectInput: ") + e.what());
+  }
+}
+
+std::string StudioBridge::HandleMidiPoll(const std::string& /*req*/) {
+  try {
+    const int64_t now = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                            std::chrono::steady_clock::now().time_since_epoch())
+                            .count();
+    json events = json::array();
+    for (MidiUiEvent& event : midi_router_->TakeEvents()) {
+      events.push_back({{"input", std::move(event.input)},
+                        {"bytes", std::move(event.bytes)},
+                        {"ageMs", static_cast<double>(std::max<int64_t>(0, now - event.ns)) / 1e6}});
+    }
+    return (json{{"ok", true},
+                 {"version", midi_router_->PortsVersion()},
+                 {"events", events},
+                 {"dropped", midi_router_->DroppedUiEvents()}})
+        .dump();
+  } catch (const std::exception& e) {
+    return JsonError(std::string("midiPoll: ") + e.what());
   }
 }
 
@@ -1048,6 +1692,181 @@ std::string StudioBridge::HandlePlayDI(const std::string& req) {
 std::string StudioBridge::HandleStopDI(const std::string&) {
   audio_.StopDI();
   return (json{{"ok", true}}).dump();
+}
+
+std::string StudioBridge::HandlePlayer(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json& o = args.empty() ? json::object() : args[0];
+    const std::string op = o.value("op", "");
+    if (op.rfind("synth", 0) == 0) {
+      OpenAxeMidiSynth* synth = audio_.Synth();
+      if (synth == nullptr) return JsonError("synth: unavailable");
+      if (op == "synthSf2LoadBegin") {
+        const int total_bytes = o.value("totalBytes", 0);
+        int ok = 0;
+        Mutate([&] { ok = openaxe_synth_sf2_load_begin(synth, total_bytes); }, false);
+        if (!ok) return JsonError("synth: SoundFont is empty or exceeds size limit");
+        return (json{{"ok", true}}).dump();
+      }
+      if (op == "synthSf2LoadWrite") {
+        const int offset = o.value("offset", 0);
+        const std::vector<uint8_t> bytes = DecodeBase64(o.value("sf2Base64", ""));
+        const int32_t count = static_cast<int32_t>(bytes.size());
+        const int32_t written =
+            count > 0 ? openaxe_synth_sf2_load_write(synth, offset, bytes.data(), count) : 0;
+        return (json{{"ok", written == count}, {"written", written}}).dump();
+      }
+      if (op == "synthSf2LoadEnd") {
+        int ok = 0;
+        Mutate([&] { ok = openaxe_synth_sf2_load_end(synth); }, false);
+        if (ok != 1) return JsonError("synth: invalid or corrupt SF2 SoundFont");
+      } else if (op == "synthSf2Unload") {
+        Mutate([&] { openaxe_synth_sf2_unload(synth); }, false);
+      } else if (op == "synthLoadSong") {
+        const double duration_sec = o.value("durationSec", 0.0);
+        const auto track_is_perc = o.value("trackIsPercussion", std::vector<int32_t>{});
+        const auto event_times = o.value("eventTimes", std::vector<double>{});
+        const auto event_data = o.value("eventData", std::vector<int32_t>{});
+        const auto click_times = o.value("clickTimes", std::vector<double>{});
+        const auto click_accents = o.value("clickAccents", std::vector<int32_t>{});
+        if (event_data.size() < event_times.size() * 5 ||
+            click_accents.size() < click_times.size()) {
+          return JsonError("synth: malformed song event payload");
+        }
+        int ok = 0;
+        Mutate(
+            [&] {
+              ok = openaxe_synth_load_song(
+                  synth, duration_sec, static_cast<int32_t>(track_is_perc.size()),
+                  track_is_perc.empty() ? nullptr : track_is_perc.data(),
+                  event_times.empty() ? nullptr : event_times.data(),
+                  event_data.empty() ? nullptr : event_data.data(),
+                  static_cast<int32_t>(event_times.size()),
+                  click_times.empty() ? nullptr : click_times.data(),
+                  click_accents.empty() ? nullptr : click_accents.data(),
+                  static_cast<int32_t>(click_times.size()));
+            },
+            false);
+        if (ok != 1) return JsonError("synth: failed to load song");
+      } else if (op == "synthUnloadSong") {
+        Mutate([&] { openaxe_synth_unload_song(synth); }, false);
+      } else if (op == "synthPlay") {
+        openaxe_synth_play(synth);
+      } else if (op == "synthPause") {
+        openaxe_synth_pause(synth);
+      } else if (op == "synthSeek") {
+        openaxe_synth_seek(synth, o.value("seconds", 0.0));
+      } else if (op == "synthSetSpeed") {
+        openaxe_synth_set_speed(synth, o.value("value", 1.0f));
+      } else if (op == "synthSetSemitones") {
+        openaxe_synth_set_semitones(synth, o.value("value", 0));
+      } else if (op == "synthSetVolume") {
+        openaxe_synth_set_volume(synth, o.value("value", 1.0f));
+      } else if (op == "synthSetLoop") {
+        openaxe_synth_set_loop(synth, o.value("startSec", 0.0), o.value("endSec", 0.0),
+                               o.value("enabled", false) ? 1 : 0);
+      } else if (op == "synthSetCountIn") {
+        openaxe_synth_set_count_in(synth, o.value("clicks", 0), o.value("interval", 0.5f),
+                                   o.value("accent", 4));
+      } else if (op == "synthSetMetronome") {
+        openaxe_synth_set_metronome(synth, o.value("enabled", false) ? 1 : 0,
+                                    o.value("volume", 0.7f));
+      } else if (op == "synthSetTrackMute") {
+        openaxe_synth_set_track_mute(synth, o.value("track", 0), o.value("muted", false) ? 1 : 0);
+      } else if (op == "synthSetTrackSolo") {
+        openaxe_synth_set_track_solo(synth, o.value("track", 0), o.value("solo", false) ? 1 : 0);
+      } else if (op == "synthSetTrackVolume") {
+        openaxe_synth_set_track_volume(synth, o.value("track", 0), o.value("volume", 1.0f));
+      } else if (op == "synthSetTrackPan") {
+        openaxe_synth_set_track_pan(synth, o.value("track", 0), o.value("pan", 0.0f));
+      } else if (op == "synthSetTrackProgram") {
+        openaxe_synth_set_track_program(synth, o.value("track", 0), o.value("program", 0));
+      } else if (op == "synthSetReverbMix") {
+        openaxe_synth_set_reverb_mix(synth, o.value("mix", 0.0f));
+      } else if (op == "synthSetChorusMix") {
+        openaxe_synth_set_chorus_mix(synth, o.value("mix", 0.0f));
+      } else if (op != "synthStatus") {
+        return JsonError("synth: unknown op \"" + op + "\"");
+      }
+      constexpr double kSynthRate = 48000.0;
+      const bool has_song = openaxe_synth_has_song(synth) == 1;
+      return (json{{"ok", true},
+                   {"position",
+                    static_cast<int64_t>(std::llround(openaxe_synth_position(synth) * kSynthRate))},
+                   {"length",
+                    static_cast<int64_t>(std::llround(openaxe_synth_duration(synth) * kSynthRate))},
+                   {"sampleRate", has_song ? static_cast<int>(kSynthRate) : 0},
+                   {"playing", openaxe_synth_is_playing(synth) == 1},
+                   {"meter", openaxe_synth_get_meter(synth)},
+                   {"counting", openaxe_synth_is_counting(synth) == 1}})
+          .dump();
+    }
+    OpenAxePlayer* player = audio_.Player();
+    if (player == nullptr) return JsonError("player: unavailable");
+    if (op == "loadBegin") {
+      const int frames = o.value("frames", 0);
+      const int channels = o.value("channels", 2);
+      const double rate = o.value("sampleRate", 0.0);
+      int ok = 0;
+      // Tier 2: reallocates the buffer the audio thread reads.
+      Mutate([&] { ok = openaxe_player_load_begin(player, frames, channels, rate); }, false);
+      if (!ok) return JsonError("player: track too long or unsupported format");
+      return (json{{"ok", true}}).dump();
+    }
+    if (op == "loadWrite") {
+      const int offset = o.value("offset", 0);
+      const int channels = std::max(1, o.value("channels", 2));
+      const std::vector<uint8_t> bytes = DecodeBase64(o.value("pcm16Base64", ""));
+      const size_t samples = bytes.size() / 2;
+      const int frames = static_cast<int>(samples / static_cast<size_t>(channels));
+      std::vector<float> pcm(samples);
+      for (size_t i = 0; i < samples; ++i) {
+        const auto v = static_cast<int16_t>(static_cast<uint16_t>(bytes[2 * i]) |
+                                            (static_cast<uint16_t>(bytes[2 * i + 1]) << 8));
+        pcm[i] = static_cast<float>(v) / 32768.0f;
+      }
+      // Safe while rendering: the buffer is unpublished until loadEnd.
+      const int written = openaxe_player_load_write(player, offset, pcm.data(), frames);
+      return (json{{"ok", written == frames}, {"written", written}}).dump();
+    }
+    // Every other op answers with the player's status, like the web worklet.
+    if (op == "loadEnd") {
+      if (openaxe_player_load_end(player) != 1) return JsonError("player: no load in progress");
+    } else if (op == "unload") {
+      Mutate([&] { openaxe_player_unload(player); }, false);
+    } else if (op == "play") {
+      openaxe_player_play(player);
+    } else if (op == "pause") {
+      openaxe_player_pause(player);
+    } else if (op == "seek") {
+      openaxe_player_seek(player, o.value("frame", 0));
+    } else if (op == "setSpeed") {
+      openaxe_player_set_speed(player, o.value("value", 1.0f));
+    } else if (op == "setSemitones") {
+      openaxe_player_set_semitones(player, o.value("value", 0.0f));
+    } else if (op == "setVolume") {
+      openaxe_player_set_volume(player, o.value("value", 1.0f));
+    } else if (op == "setLoop") {
+      openaxe_player_set_loop(player, o.value("start", 0), o.value("end", 0),
+                              o.value("enabled", false) ? 1 : 0);
+    } else if (op == "setCountIn") {
+      openaxe_player_set_count_in(player, o.value("clicks", 0), o.value("interval", 0.5f),
+                                  o.value("accent", 4));
+    } else if (op != "status") {
+      return JsonError("player: unknown op \"" + op + "\"");
+    }
+    return (json{{"ok", true},
+                 {"position", openaxe_player_position(player)},
+                 {"length", openaxe_player_length(player)},
+                 {"sampleRate", openaxe_player_source_rate(player)},
+                 {"playing", openaxe_player_is_playing(player) == 1},
+                 {"meter", openaxe_player_get_meter(player)},
+                 {"counting", openaxe_player_is_counting(player) == 1}})
+        .dump();
+  } catch (const std::exception& e) {
+    return JsonError(std::string("player: ") + e.what());
+  }
 }
 
 std::string StudioBridge::HandleMeters(const std::string&) {
@@ -1140,6 +1959,478 @@ std::string StudioBridge::HandleSecureDelete(const std::string& req) {
     return (json{{"ok", true}}).dump();
   } catch (const std::exception& e) {
     return JsonError(std::string("secureDelete: ") + e.what());
+  }
+}
+
+namespace {
+
+struct NamCliLookup {
+  std::optional<std::string> command;
+  // Why `command` is empty, for the UI.
+  std::string reason;
+};
+
+// Locates `nam-full`, the NAM trainer's config-driven CLI. (`nam` is the GUI
+// trainer and does not take config files, so it is never used.)
+NamCliLookup FindNamCli() {
+#if defined(_WIN32)
+  return {std::nullopt, "the local NAM CLI runner is not supported on Windows yet"};
+#else
+  namespace fs = std::filesystem;
+  const auto is_exec = [](const fs::path& p) {
+    std::error_code ec;
+    return fs::is_regular_file(p, ec) && ::access(p.c_str(), X_OK) == 0;
+  };
+
+  if (const char* explicit_path = std::getenv("OPENAXE_NAM_CLI");
+      explicit_path != nullptr && *explicit_path != '\0') {
+    if (is_exec(explicit_path)) return {std::string(explicit_path), {}};
+    return {std::nullopt, std::string("OPENAXE_NAM_CLI is set to '") + explicit_path +
+                              "', which is not an executable file"};
+  }
+
+  std::vector<fs::path> dirs;
+  if (const char* path_env = std::getenv("PATH")) {
+    const std::string path_str(path_env);
+    size_t start = 0;
+    while (start <= path_str.size()) {
+      const size_t end = path_str.find(':', start);
+      const std::string dir = path_str.substr(start, end == std::string::npos ? end : end - start);
+      if (!dir.empty()) dirs.emplace_back(dir);
+      if (end == std::string::npos) break;
+      start = end + 1;
+    }
+  }
+  // An app launched from Finder/the dock gets a minimal PATH, so also look
+  // where pip, conda, pyenv and Homebrew put console scripts.
+  if (const char* home = std::getenv("HOME"); home != nullptr && *home != '\0') {
+    const fs::path h(home);
+    for (const char* rel : {".local/bin", "miniconda3/bin", "miniforge3/bin", "mambaforge/bin",
+                            "anaconda3/bin", ".pyenv/shims"}) {
+      dirs.push_back(h / rel);
+    }
+    std::error_code ec;
+    for (const auto& entry : fs::directory_iterator(h / "Library/Python", ec)) {
+      dirs.push_back(entry.path() / "bin");
+    }
+  }
+  for (const char* dir : {"/opt/homebrew/bin", "/usr/local/bin", "/opt/miniconda3/bin",
+                          "/opt/anaconda3/bin", "/opt/conda/bin"}) {
+    dirs.emplace_back(dir);
+  }
+
+  for (const auto& dir : dirs) {
+    const auto full = dir / "nam-full";
+    if (is_exec(full)) return {full.string(), {}};
+  }
+  return {std::nullopt,
+          "nam-full was not found on PATH or in the usual pip/conda/Homebrew locations. "
+          "Install it with `pip install neural-amp-modeler`, or set OPENAXE_NAM_CLI to its full "
+          "path"};
+#endif
+}
+
+#if !defined(_WIN32)
+// Runs `argv` with `envp`, appending its combined stdout/stderr to `log`
+// (keeping the last 16 KiB). Polls `cancel` and SIGTERMs the child when set.
+// Returns the exit code, or -1 if it could not be spawned or did not exit.
+int RunLoggedProcess(const std::vector<std::string>& argv, const std::vector<std::string>& envp,
+                     std::atomic<bool>& cancel, std::atomic<int>& pid_out, std::mutex& log_mutex,
+                     std::string& log) {
+  // Everything the child touches is built before fork(): only
+  // async-signal-safe calls happen between fork() and execve().
+  std::vector<char*> argv_c;
+  for (const auto& a : argv) argv_c.push_back(const_cast<char*>(a.c_str()));
+  argv_c.push_back(nullptr);
+  std::vector<char*> envp_c;
+  for (const auto& e : envp) envp_c.push_back(const_cast<char*>(e.c_str()));
+  envp_c.push_back(nullptr);
+
+  int pipefd[2];
+  if (::pipe(pipefd) != 0) return -1;
+  const pid_t pid = ::fork();
+  if (pid == 0) {
+    ::close(pipefd[0]);
+    const int devnull = ::open("/dev/null", O_RDONLY);
+    if (devnull >= 0) ::dup2(devnull, STDIN_FILENO);
+    ::dup2(pipefd[1], STDOUT_FILENO);
+    ::dup2(pipefd[1], STDERR_FILENO);
+    ::close(pipefd[1]);
+    ::execve(argv_c[0], argv_c.data(), envp_c.data());
+    ::_exit(127);
+  }
+  if (pid < 0) {
+    ::close(pipefd[0]);
+    ::close(pipefd[1]);
+    return -1;
+  }
+
+  ::close(pipefd[1]);
+  pid_out.store(static_cast<int>(pid), std::memory_order_release);
+  const int flags = ::fcntl(pipefd[0], F_GETFL, 0);
+  ::fcntl(pipefd[0], F_SETFL, flags | O_NONBLOCK);
+  char buf[1024];
+  int status = 0;
+  int exit_code = -1;
+  bool sent_term = false;
+  for (;;) {
+    if (!sent_term && cancel.load(std::memory_order_acquire)) {
+      ::kill(pid, SIGTERM);
+      sent_term = true;
+    }
+    ssize_t r = 0;
+    while ((r = ::read(pipefd[0], buf, sizeof(buf))) > 0) {
+      std::lock_guard<std::mutex> lock(log_mutex);
+      log.append(buf, static_cast<size_t>(r));
+      if (log.size() > 16384) log.erase(0, log.size() - 16384);
+    }
+    if (::waitpid(pid, &status, WNOHANG) == pid) {
+      if (WIFEXITED(status)) exit_code = WEXITSTATUS(status);
+      break;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  }
+  ::close(pipefd[0]);
+  pid_out.store(-1, std::memory_order_release);
+  return exit_code;
+}
+#endif
+
+std::string FindFirstNamFile(const std::filesystem::path& dir) {
+  std::error_code ec;
+  for (const auto& entry : std::filesystem::recursive_directory_iterator(dir, ec)) {
+    if (entry.is_regular_file(ec) && entry.path().extension() == ".nam") {
+      std::ifstream ifs(entry.path(), std::ios::binary);
+      if (ifs.good()) {
+        return std::string((std::istreambuf_iterator<char>(ifs)),
+                           std::istreambuf_iterator<char>());
+      }
+    }
+  }
+  return {};
+}
+
+}  // namespace
+
+std::string StudioBridge::HandleCapture(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json& o = args.empty() ? json::object() : args[0];
+    const std::string op = o.value("op", "");
+
+    if (op == "probe" || op == "start") {
+      const bool is_probe = (op == "probe");
+      const double duration_sec =
+          is_probe ? 0.7 : std::clamp(o.value("durationSec", 18.0), 1.0, 180.0);
+      // `sendMask` (bitmask of output channels) is the general form; the legacy
+      // `sendChannel` code (0..5) is still accepted.
+      uint32_t send_mask = 0;
+      if (o.contains("sendMask")) {
+        send_mask = static_cast<uint32_t>(std::clamp(o.value("sendMask", 1), 0, 0xFFFF));
+      } else {
+        send_mask = openaxe_desktop::CaptureSendMaskFromLegacy(o.value("sendChannel", 0));
+      }
+      const int ret_ch = std::clamp(o.value("returnChannel", 0), 0, 15);
+      // The web UI probes twice: at -24 dBFS for feedback, then at the capture's
+      // own send level for headroom, so a probe honours `sendGain` too.
+      const float send_gain =
+          std::clamp(o.value("sendGain", is_probe ? 0.063f : 1.0f), 0.01f, 1.0f);
+      const double rate = audio_.SampleRate() > 0.0 ? audio_.SampleRate() : 48000.0;
+      const std::vector<float> ref =
+          is_probe ? openaxe::dsp::GenerateProbeTone(rate, duration_sec)
+                   : openaxe::dsp::GenerateReferenceSweep(rate, duration_sec);
+      if (!audio_.StartHardwareCapture(ref, send_mask, ret_ch, send_gain)) {
+        return JsonError("capture: " + audio_.LastError());
+      }
+      return (json{{"ok", true},
+                   {"total", static_cast<int>(ref.size())},
+                   {"sampleRate", rate}})
+          .dump();
+    }
+
+    if (op == "stop") {
+      audio_.StopHardwareCapture();
+      return (json{{"ok", true}}).dump();
+    }
+
+    if (op == "status") {
+      const auto s = audio_.GetHardwareCaptureStatus();
+      const double progress =
+          s.total > 0 ? static_cast<double>(s.pos) / static_cast<double>(s.total) : 0.0;
+      return (json{{"ok", true},
+                   {"active", s.active},
+                   {"done", s.done},
+                   {"pos", static_cast<int>(s.pos)},
+                   {"total", static_cast<int>(s.total)},
+                   {"progress", progress},
+                   {"livePeak", s.live_peak},
+                   {"clipCount", s.clip_count},
+                   {"sampleRate", s.sample_rate}})
+          .dump();
+    }
+
+    if (op == "collect") {
+      std::vector<float> send_buf;
+      std::vector<float> rec_buf;
+      double rate = 48000.0;
+      if (!audio_.TakeHardwareCaptureData(send_buf, rec_buf, rate)) {
+        return JsonError("capture: no completed hardware capture data");
+      }
+      constexpr double kTargetRate = 48000.0;
+      if (rate > 0.0 && std::abs(rate - kTargetRate) >= 0.5) {
+        send_buf = openaxe::dsp::ResampleMono(send_buf, rate, kTargetRate);
+        rec_buf = openaxe::dsp::ResampleMono(rec_buf, rate, kTargetRate);
+      }
+      const auto analysis = openaxe::dsp::AnalyzeCapturePair(
+          send_buf.data(), static_cast<int32_t>(send_buf.size()),
+          rec_buf.data(), static_cast<int32_t>(rec_buf.size()), kTargetRate);
+      const auto in_wav = openaxe::dsp::EncodeWavF32(send_buf, kTargetRate);
+      const auto out_wav = openaxe::dsp::EncodeWavF32(rec_buf, kTargetRate);
+      return (json{
+                  {"ok", true},
+                  {"sampleRate", kTargetRate},
+                  {"frames", static_cast<int>(send_buf.size())},
+                  {"inputWavBase64", EncodeBase64(in_wav.data(), in_wav.size())},
+                  {"outputWavBase64", EncodeBase64(out_wav.data(), out_wav.size())},
+                  {"analysis",
+                   {{"delaySamples", analysis.delay_samples},
+                    {"endDelaySamples", analysis.end_delay_samples},
+                    {"clockDriftSamples", analysis.clock_drift_samples},
+                    {"driftAnchorSamples", analysis.drift_anchor_samples},
+                    {"driftSpanSamples", analysis.drift_span_samples},
+                    {"referenceDetected", analysis.reference_detected != 0},
+                    {"inputClippedSamples", analysis.input_clipped_samples},
+                    {"outputClippedSamples", analysis.output_clipped_samples},
+                    {"alignedLength", analysis.aligned_length},
+                    {"polarityInverted", analysis.polarity_inverted},
+                    {"valid", analysis.valid},
+                    {"delayMs", analysis.delay_ms},
+                    {"peakCorrelation", analysis.peak_correlation},
+                    {"inputPeakDb", analysis.input_peak_db},
+                    {"outputPeakDb", analysis.output_peak_db},
+                    {"noiseFloorDb", analysis.noise_floor_db},
+                    {"snrDb", analysis.snr_db},
+                    {"loudnessDb", analysis.loudness_db}}},
+              })
+          .dump();
+    }
+
+    if (op == "cliInfo") {
+      const auto cli = FindNamCli();
+      return (json{{"ok", true},
+                   {"available", cli.command.has_value()},
+                   {"command", cli.command.value_or("")},
+                   {"reason", cli.reason}})
+          .dump();
+    }
+
+    if (op == "cliStatus") {
+      std::lock_guard<std::mutex> lock(cli_mutex_);
+      return (json{{"ok", true},
+                   {"running", cli_running_.load(std::memory_order_acquire)},
+                   {"done", cli_done_},
+                   {"exitCode", cli_exit_code_},
+                   {"logTail", cli_log_},
+                   {"namJson", cli_nam_json_},
+                   {"error", cli_error_}})
+          .dump();
+    }
+
+    if (op == "cliCancel") {
+      cli_cancel_.store(true, std::memory_order_release);
+#if !defined(_WIN32)
+      const int pid = cli_pid_.load(std::memory_order_acquire);
+      if (pid > 0) ::kill(static_cast<pid_t>(pid), SIGTERM);
+#endif
+      return (json{{"ok", true}}).dump();
+    }
+
+    if (op == "cliTrain") {
+      if (cli_running_.load(std::memory_order_acquire)) {
+        return JsonError("cliTrain: training is already running");
+      }
+      const auto cli = FindNamCli();
+      if (!cli.command) return JsonError("cliTrain: " + cli.reason);
+
+      const std::vector<uint8_t> in_bytes = DecodeBase64(o.value("inputWavBase64", ""));
+      const std::vector<uint8_t> out_bytes = DecodeBase64(o.value("outputWavBase64", ""));
+      if (in_bytes.empty() || out_bytes.empty()) {
+        return JsonError("cliTrain: missing input or output WAV payload");
+      }
+
+      // The web UI builds the network from the same preset the in-app trainers
+      // use (current NAM layer schema + a legacy fallback, see namCliConfig.ts)
+      // and the same held-out split, as sample ranges into the WAVs.
+      const json model_cfg = o.value("modelConfig", json());
+      const json legacy_model_cfg = o.value("legacyModelConfig", json());
+      if (!model_cfg.is_object() || !model_cfg.contains("net")) {
+        return JsonError("cliTrain: missing modelConfig");
+      }
+      const int64_t train_stop = o.value("trainStop", int64_t{0});
+      const int64_t train_ny = o.value("trainNy", int64_t{8192});
+      const int64_t batch_size = std::clamp<int64_t>(o.value("batchSize", int64_t{16}), 1, 64);
+      const int64_t val_start = o.value("valStart", int64_t{-1});
+      const int64_t val_stop = o.value("valStop", int64_t{-1});
+      if (train_stop <= 0 || train_ny <= 0 || val_start < 0 || val_stop <= val_start) {
+        return JsonError("cliTrain: invalid train/validation ranges");
+      }
+      const int epochs = std::clamp(o.value("epochs", 100), 1, 1000);
+
+      if (cli_thread_.joinable()) cli_thread_.join();
+
+      const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                          std::chrono::system_clock::now().time_since_epoch())
+                          .count();
+      const auto session_dir =
+          std::filesystem::temp_directory_path() / ("openaxe-nam-cli-" + std::to_string(ms));
+      const auto out_dir = session_dir / "out";
+      std::error_code ec;
+      std::filesystem::create_directories(out_dir, ec);
+      if (ec) return JsonError("cliTrain: failed to create temp directory: " + ec.message());
+
+      const auto in_path = session_dir / "input.wav";
+      const auto out_path = session_dir / "output.wav";
+      {
+        std::ofstream f_in(in_path, std::ios::binary);
+        f_in.write(reinterpret_cast<const char*>(in_bytes.data()),
+                   static_cast<std::streamsize>(in_bytes.size()));
+        std::ofstream f_out(out_path, std::ios::binary);
+        f_out.write(reinterpret_cast<const char*>(out_bytes.data()),
+                    static_cast<std::streamsize>(out_bytes.size()));
+      }
+
+      // `start`/`stop` (sample indices) are read by every NAM release; newer
+      // ones also offer `start_samples`. NAM scores each split from
+      // start + receptive_field - 1, so validation input starts a receptive
+      // field before the held-out audio. The 0.4 s "silence before start"
+      // check is meant for NAM's own v3 input file and would reject a split in
+      // the middle of a sweep, so it is disabled.
+      const json data_cfg = {
+          {"train", {{"start", 0}, {"stop", train_stop}, {"ny", train_ny}}},
+          {"validation", {{"start", val_start}, {"stop", val_stop}, {"ny", nullptr}}},
+          {"common",
+           {{"x_path", in_path.string()},
+            {"y_path", out_path.string()},
+            {"delay", 0},
+            {"require_input_pre_silence", nullptr}}},
+      };
+      const json learning_cfg = {
+          {"train_dataloader",
+           {{"batch_size", batch_size}, {"shuffle", true}, {"pin_memory", false},
+            {"drop_last", true}}},
+          {"val_dataloader", json::object()},
+          {"trainer", {{"max_epochs", epochs}}},
+          {"trainer_fit_kwargs", json::object()},
+      };
+
+      const auto data_cfg_path = session_dir / "data_config.json";
+      const auto model_cfg_path = session_dir / "model_config.json";
+      const auto legacy_model_cfg_path = session_dir / "model_config_legacy.json";
+      const auto learning_cfg_path = session_dir / "learning_config.json";
+      {
+        std::ofstream(data_cfg_path) << data_cfg.dump(2);
+        std::ofstream(model_cfg_path) << model_cfg.dump(2);
+        if (legacy_model_cfg.is_object()) {
+          std::ofstream(legacy_model_cfg_path) << legacy_model_cfg.dump(2);
+        }
+        std::ofstream(learning_cfg_path) << learning_cfg.dump(2);
+      }
+      const bool has_legacy = legacy_model_cfg.is_object();
+
+      {
+        std::lock_guard<std::mutex> lock(cli_mutex_);
+        cli_done_ = false;
+        cli_exit_code_ = -1;
+        cli_log_.clear();
+        cli_nam_json_.clear();
+        cli_error_.clear();
+      }
+      cli_cancel_.store(false, std::memory_order_release);
+      cli_running_.store(true, std::memory_order_release);
+
+      const std::string cmd_str = *cli.command;
+      cli_thread_ = std::thread([this, cmd_str, session_dir, out_dir, data_cfg_path,
+                                 model_cfg_path, legacy_model_cfg_path, learning_cfg_path,
+                                 has_legacy]() {
+        int exit_code = -1;
+        std::string err_msg;
+        std::string nam_json;
+#if !defined(_WIN32)
+        // Child environment: ours, with the CLI's own directory first on PATH
+        // (conda/venv scripts expect their bin dir there) and a headless
+        // matplotlib backend so `nam-full`'s plots never open a window.
+        std::vector<std::string> envp;
+        std::string path_value = std::filesystem::path(cmd_str).parent_path().string();
+        if (const char* p = std::getenv("PATH")) path_value += std::string(":") + p;
+        for (char** e = environ; e != nullptr && *e != nullptr; ++e) {
+          const std::string kv(*e);
+          if (kv.rfind("PATH=", 0) == 0 || kv.rfind("MPLBACKEND=", 0) == 0) continue;
+          envp.push_back(kv);
+        }
+        envp.push_back("PATH=" + path_value);
+        envp.push_back("MPLBACKEND=Agg");
+
+        const auto run = [&](const std::filesystem::path& model_path) {
+          const std::vector<std::string> argv = {
+              cmd_str,           data_cfg_path.string(), model_path.string(),
+              learning_cfg_path.string(), out_dir.string(),       "--no-show"};
+          return RunLoggedProcess(argv, envp, cli_cancel_, cli_pid_, cli_mutex_, cli_log_);
+        };
+
+        exit_code = run(model_cfg_path);
+        bool legacy_retry = false;
+        if (exit_code != 0 && has_legacy && !cli_cancel_.load(std::memory_order_acquire)) {
+          std::lock_guard<std::mutex> lock(cli_mutex_);
+          // NAM v0.10-era trainers take layer arrays as keyword arguments and
+          // reject the newer `head` object.
+          legacy_retry = cli_log_.find("unexpected keyword argument 'head'") != std::string::npos;
+          if (legacy_retry) {
+            cli_log_ += "\n[openaxe] Older nam-full detected; retrying with the legacy WaveNet "
+                        "config format.\n";
+          }
+        }
+        if (legacy_retry) {
+          std::error_code rm_ec;
+          std::filesystem::remove_all(out_dir, rm_ec);
+          std::filesystem::create_directories(out_dir, rm_ec);
+          exit_code = run(legacy_model_cfg_path);
+        }
+        if (exit_code == -1 && !cli_cancel_.load(std::memory_order_acquire)) {
+          err_msg = "failed to run nam-full (" + cmd_str + ")";
+        }
+#else
+        err_msg = "the local NAM CLI runner is not supported on Windows yet";
+#endif
+        const bool cancelled = cli_cancel_.load(std::memory_order_acquire);
+        if (exit_code == 0 && !cancelled) {
+          nam_json = FindFirstNamFile(out_dir);
+          if (nam_json.empty()) {
+            err_msg = "nam-full exited 0 but produced no .nam file";
+          }
+        } else if (err_msg.empty() && !cancelled) {
+          err_msg = "nam-full exited with code " + std::to_string(exit_code) +
+                    " (see the log above)";
+        }
+
+        std::error_code rm_ec;
+        std::filesystem::remove_all(session_dir, rm_ec);
+
+        {
+          std::lock_guard<std::mutex> lock(cli_mutex_);
+          cli_exit_code_ = exit_code;
+          cli_nam_json_ = std::move(nam_json);
+          cli_error_ = std::move(err_msg);
+          cli_done_ = true;
+        }
+        cli_running_.store(false, std::memory_order_release);
+      });
+
+      return (json{{"ok", true}, {"command", cmd_str}}).dump();
+    }
+
+    return JsonError("capture: unknown op \"" + op + "\"");
+  } catch (const std::exception& e) {
+    return JsonError(std::string("capture: ") + e.what());
   }
 }
 

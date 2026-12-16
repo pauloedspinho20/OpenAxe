@@ -7,6 +7,504 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-15
+### Added
+- feat(ui): pill-rounded HardwareButton & ButtonGroup and header icon polish (5922254)
+
+
+
+## [0.18.0] - 2026-12-15
+### Added
+- feat(web): always show confirmation popup before closing tab or browser (393b306)
+- feat(ui): tuning fork icon for the pitch shifter block, block icon polish (0a0ae1b)
+- feat(dsp): rebuild the pitch shifter on Signalsmith Stretch and enable it (#320) (1a747df)
+- feat(dsp): rebuild the pitch shifter on Signalsmith Stretch and enable it (#320) (40871a1)
+- feat: enable Filter and Outboard blocks, add tempo sync to Filter (beefcd2)
+- feat: enable Filter and Outboard blocks, add tempo sync to Filter (47b84fc)
+- feat: synth factory patches, per-block presets, docs and landing (#596) (67a5e1e)
+- feat(web): Mono Synth panel and palette entry (#595) (cebd513)
+- feat(desktop): native MIDI input with libremidi (#594) (69b47d5)
+- feat(core,vst3,web): MIDI note input to synth blocks (#593) (4817244)
+- feat(core): Mono Synth grid block - params, config ABI and WASM (#592) (a19dc8f)
+- feat(core): real-time audio-to-MIDI pitch tracker for guitar and bass (#591) (7aa9c72)
+- feat(core): Mono Synth voice engine (#590) (2515b08)
+
+### Fixed
+- fix(e2e): resume the synth-midi AudioContext before module imports on Firefox (5a86b0e)
+- fix(ci): React strokeWidth in block icons, update stale e2e labels (3fec3d3)
+- fix(ci): update stale UI tests, skip non-portable whammy-up impulse golden (64df5e0)
+- fix(web): model details Load closes the catalog and reports failures (abf3a12)
+- fix(web): model details Load closes the catalog and reports failures (af4cf33)
+- fix(web): stop preset switches leaving a blank grid; UI polish across views (eeabda3)
+- fix(desktop): pin libremidi past v5.4.3 to fix the MSVC 14.52 build (996b75c)
+- fix(core): use std::numbers::pi in the pitch tracker for MSVC (776ad02)
+
+### Changed
+- chore(dco): remediate missing sign-off on 393b3060 (97b5ec9)
+- chore(dco): rename config to lowercase dco.yml and allow remediation commits (811313b)
+- test(e2e): skip the audible synth-midi test where Firefox has no running AudioContext (192ce36)
+- test(e2e): name the stalled step in the Web MIDI synth test (d430f17)
+- test(web): loosen the synth CPU budget on Firefox (47cc2ba)
+- test(web,vst3): e2e Web MIDI note and plugin note-path checks (#593) (b73c4a4)
+- docs(synth): plan, corpus recording guide and pitch_labeler tool (#589) (bdf01d9)
+- chore(deps-dev): bump fake-indexeddb from 6.2.5 to 6.2.8 (0bf2467)
+
+
+
+## [0.17.1] - 2026-12-15
+### Changed
+- chore(dco): rename config to lowercase dco.yml and allow remediation commits (46c1b6e)
+
+
+
+## [0.17.0] - 2026-12-10
+
+### Added
+
+- feat(tone3000): one Library card per model, like the ALL tab (637c7a8)
+
+### Fixed
+
+- fix(tone3000): card skeletons instead of loading spinners (ef8077d)
+- fix(tone3000): show successful downloads/imports in green (be1fbf8)
+- fix(tone3000): per-card image spinner and streamed pinned shelf (99fd11b)
+
+## [0.16.1] - 2026-12-10
+
+### Fixed
+
+- fix(web): allow files.tone3000.com in connect-src for model downloads (ef607e0)
+
+### Changed
+
+- ci: revert desktop/plugin gating, correct deploy comments (583ed10)
+- ci: cut redundant runs, fix labeler concurrency, drop dead deploy block (89237a9)
+
+## [0.16.0] - 2026-12-10
+
+### Added
+
+- feat(capture): train NAM A2 models, with MRSTFT loss, stop and resume (0102335)
+- feat(capture): offer 200 and 400 training epochs (8f8b65f)
+
+### Fixed
+
+- fix(web): allow assets.tone3000.com in connect-src for model downloads (3804e83)
+- fix(web): allow landing manifest and Tone3000 assets in CSP (9170057)
+- fix(web): make inspector UPLOAD NAM/IR work and persist the file (4fa06c1)
+- fix(capture): stop NaN training on Apple GPUs, keep latency on non-reference pairs, step-by-step UI (891bef9)
+- fix(capture): stop diverged training, correct clock drift, match NAM presets and metadata (9864393)
+- fix(capture): read .nam v0.7 files from current nam-full (052aa06)
+- fix(capture): make the local NAM CLI backend run current nam-full (1368138)
+- fix(capture): hold out real validation audio, without silence or calibration clicks (f7c0c9a)
+- fix(capture): make the WebGPU trainer train; fix loss window, loss scaling and probe level (72445d2)
+
+### Changed
+
+- test(capture): give the NAM loudness check room on slow CI runners (d50e546)
+- docs(agents): add CAPTURE, shared/landing packages, new guards and env vars (4b4bb9d)
+- docs(architecture): bring the ABI, status table and diagrams up to date (0b2aef6)
+- docs(readme): describe all six views and what changed since (459205c)
+- docs(capture): document recording, alignment, training and export (22db279)
+- test(desktop): update bridge_test's per-kind param round-trip to the current blocks (0e638f1)
+
+## [0.15.0] - 2026-12-10
+
+### Added
+
+- feat(web): fit a hardware Return's controls into the inspector row (#566) (05dbb78)
+- feat(web): relay select beside the knob; browser channel hint (#566) (ae4e98f)
+- feat(web): Align dry toggle for hardware Returns (#566) (bfddb5a)
+- feat(desktop,vst3): setRelayCompensation bridge method (#566) (599ae4d)
+- feat(core): delay compensation for hardware Returns (#566) (3c71678)
+- feat(vst3): relay mute; refuse the latency ping (#566) (daf7fb6)
+- feat(web): outboard loop controls for hardware Returns (#566) (b91288f)
+- feat(desktop): relay mute and latency ping bridge methods (#566) (5b21d22)
+- feat(core): relay mute and hardware latency ping (#566) (5b8c1d6)
+- feat(web): interface channels in the Send/Return select (#566) (cb9cb8e)
+- feat(desktop,vst3): hardware Send/Return I/O; fix plugin relay dispatch (#566) (95a1122)
+- feat(core): hardware Send/Return relays via openaxe_process_io (#566) (018e597)
+- feat(web): one Send/Return in the palette, numbered, linked by a select (#566) (fe0a73f)
+- feat(core): single Send/Return kinds linked by bus number (#566) (a0cd6ee)
+- feat(settings): theme, power on muted, update checks, tour reset, fuller backups (ec9b62d)
+- feat(settings): open Settings on a tab, tour the tab strip, guard Load and tab close (9ad5df1)
+- feat(settings): let the user turn off the unsaved-preset warning (bc50284)
+- feat(settings): split the Settings dialog into tabs (9847d8f)
+- feat(audio): session-only unmute, and let the power buttons answer the mic guard (9a2e02e)
+- feat(audio): mute the live input when the built-in mic meets the built-in speakers (5d37b12)
+- feat(theory): rotate chord diagrams to match the fretboard orientation (4c37b7e)
+- feat(learn): drop-2/drop-3, shell and string-set voicings; CAGED shapes (9af4ecb)
+- feat(learn): Theory toolbar and controls sidebar on the right (fcacab2)
+- feat(learn): more backing styles, count-in, speed-up and mix (4d8edda)
+- feat(learn): interactive circle of fifths in Theory (5cc9eb6)
+- feat(learn): left-handed neck and fret range in Theory (a6e0c8c)
+- feat(learn): sharps or flats preference for note names (e216fce)
+- feat(learn): clean up generated Theory exercises (0badebe)
+- feat(learn): Listen button in Theory, and labels on every select (0b113ba)
+- feat(learn): Listen mode in Theory (59fb73c)
+- feat(learn): build progressions by clicking in Theory (f481c9c)
+- feat(tabs): remove C++ Studio Synth from tab sound selector (46a429b)
+- feat(tabs): fix live tab mix bugs and add selectable MIDI sound engines (08e4c5e)
+
+### Fixed
+
+- fix(web): SceneBar skips a preset lookup that ends after unmount (87c6bbc)
+- fix(core): a Send taking a used bus swaps with its owner (#566) (5af3717)
+- fix(presets): stop a freshly loaded factory scene counting as unsaved (8124b02)
+- fix(ui): put dialog help buttons beside the close button (1a12ad5)
+- fix(tabs): address PR #556 review (4f9c5b3)
+- fix(tabs): mobile CSS cascade, lead sheet layout, dark-sheet heatmap and Sound popover (#545) (ba79691)
+- fix(tabs): SoundFont lifecycle, MIDI import accuracy and video export robustness (#544) (08345fb)
+- fix(tabs): practice routine/wait-mode, capo math, dim7 voicing, sidebar, lead sheet and popover a11y (#543) (0034fa7)
+- fix(tabs): shortcut collisions, destructive Mod+key edits, cursor focus and inputs (#542) (a59c266)
+- fix(tabs): score-editing crashes, stuck note effects, autosave flush and rhythm corruption (#541) (610236e)
+- fix(tabs): playback sync, stuck playbackRange, channel races and transport races (#540) (02ab066)
+- fix(learn): start scale Position 1 on the root on the lowest string (f5caf02)
+- fix(learn): dependable Print and Download on the Theory sheet (7154549)
+
+### Changed
+
+- test(web): read the THEORY sheet iframe without frameLocator (a62b83c)
+- test(settings): wait for Clear Cache to enable before clicking it (e9ad92d)
+- test(learn): e2e for backing tracks, the sheet in 12 keys and the library (37f6977)
+- style(learn): pilot the #520 colour plan in Theory (c06085f)
+- refactor(learn): split TheoryView into one component per mode (556b1ce)
+- test(core): build synthetic SF2 fixture in midi_synth_test (61c679e)
+
+## [0.14.0] - 2026-12-09
+
+### Added
+
+- feat(web): remove the format filter from the TONE3000 catalog dialog (44cd89e)
+- feat(web): single-row catalog filters and constant dialog height (287cadf)
+- feat(web): TONE3000 logo footer and responsive polish for the catalog dialog (2bfdf1b)
+- feat(web): guided first-run onboarding with starter rig and model disclosure (01fd559)
+- feat(web): curated 'Picked by OpenAxe' shelves in the TONE3000 catalog dialog (be02787)
+- feat(web): promote Theory/Tabs/Player views, add YouTube/Spotify embeds, and port rauchg/vinyl turntable (52ff6ba)
+- feat(ui): separate accent, on/playing, danger, and neutral selected states (#520) (64b7fbd)
+- feat(learn): ear training in Theory (7634922)
+- feat(learn): scale finder from the clicked notes in Theory (6868e4e)
+- feat(learn): arpeggio view for chords in Theory (1690cfb)
+- feat(learn): shareable THEORY links (5db6aa3)
+- feat(learn): "Jam over this" turns a scale into a backing chart (d7df892)
+- feat(learn): name the chord from clicked frets or keys in Theory (ded250b)
+- feat(learn): root toggles, grouped scale catalog and tunings, proportioned neck (9354482)
+- feat(learn): Theory review fixes and study tools (420c7b6)
+- feat(learn): keyboard instruments in THEORY: instrument picker drives piano or fretboard views (37aad6c)
+- feat(learn): remove quiz, fold backing into progressions, piano/guitar diagrams in sheet (605dcb7)
+- feat(learn): printable reference sheet of a chord or scale family in THEORY (280fe37)
+- feat(learn): iReal-style backing track generator in THEORY; accent vs LED colour plan (0bbbea0)
+- feat(learn): roomy desktop layout for THEORY (c7397ed)
+- feat(learn): track generated exercises' learning status; settings-specific file names (fc1d1c0)
+- feat(learn): chord-to-scale hints in THEORY (f3e2c40)
+- feat(learn): THEORY quiz (find the note, spell the degree) (789e594)
+- feat(learn): sub-view selector in the library sidebar, tour step and e2e (e121d0e)
+- feat(learn): TABS / PLAYER / THEORY sub-views with chord and scale study (4cdd1a8)
+
+### Fixed
+
+- fix(web): fall back to raw bytes when WebKit refuses to store a Blob in IndexedDB (64418a1)
+- fix(web): fix mobile library drawer, Tone3000 catalog layout, and model details sheet (5289286)
+- fix(learn): Theory review bugs and a neck that always fits (ae9731f)
+
+### Changed
+
+- test(web): match the catalog ALL tab by exact name in the mobile e2e (f43b64e)
+- style(web): align the TONE3000 footer logo with its text and right-align the footer (a4d12fd)
+- style(ui): refine Panel, Wordmark, BlockCard, SceneBar, and TheoryView styling (df3fd56)
+- style(ui): bold HardwareButton label text (28a8714)
+- chore(deps-dev): bump @chromatic-com/storybook from 5.3.0 to 5.6.1 (43e894c)
+
+## [0.13.0] - 2026-12-05
+
+### Added
+
+- feat(ui): add Panel sublabel and BottomSheet subtitle for block names (dd626c1)
+- feat(audio): add multi-channel output and input channel selectors across web and desktop (777fb28)
+- feat(capture): add hardware duplex re-amping and optional desktop CLI bridge (e3885cc)
+- feat(capture): implement core alignment, WebGPU WaveNet trainer, and Capture view (7c6f197)
+
+### Fixed
+
+- fix(web): never read destination.maxChannelCount on WebKit (2445668)
+- fix(web): route stereo first and read channel count only once running (a6ba9b9)
+- fix(web): skip destination reads on first stereo power-on (WebKit push-CI hang) (77b989a)
+- fix(web): avoid redundant destination.channelCount writes on power-on (WebKitGTK deadlock) (bf7e1f0)
+- fix(e2e): run CI Playwright with one worker and two retries (32347c6)
+- fix(e2e): raise cross-browser test timeouts and remove racy reload setup (8ca4b9e)
+- fix(ui): prevent SceneBar mobileSlots horizontal overflow on touch viewports (6e3b69a)
+- fix(audio): multi-channel capture routing, shared probe tone, and channel-selection fixes (90baadb)
+- fix(capture): generate non-silent safety probe, clear stale banner, and fix desktop channel clamp (f140f81)
+- fix(capture): make capture view scrollable and support 4-channel Web re-amp routing (4ebe73d)
+
+### Changed
+
+- test(capture): raise timeout on CPU WaveNet convergence test (5c6661f)
+- ci(release): auto-populate dev -> main PR title and changelog (3780c23)
+
+## [0.12.0] - 2026-12-02
+
+### Added
+
+- feat(web): interactive onboarding and contextual help with Driver.js (21ce96c)
+
+### Fixed
+
+- fix(ui): keep HardwareKnob skirt gradient fixed in screen space (e3ef677)
+
+## [0.11.0] - 2026-12-02
+
+### Added
+
+- feat(mobile): update mobile breakpoint, vertical grid, compact meters, and details dialog controls (60f894f)
+- feat(ui): add inspector block icons and metronome context menu (d9407a0)
+- feat(mobile): animate sheets, move visuals selector to sheet, and refine header controls (a24efe8)
+- feat(mobile): add full-bleed VISUALS stage, scene strip, and controls sheet (48919d5)
+- feat(mobile): adapt LEARN view, transport, and tab workspace for mobile (7006498)
+- feat(mobile): adapt modals and browsers for mobile viewports (3530d75)
+- feat(mobile): redesign RIG view with horizontal pedalboard and bottom-sheet inspector (2cb7f78)
+- feat(mobile): add responsive foundation, mobile shell, and touch primitives (6df0fdf)
+- feat(visuals): add Singularity black hole scene (e62f947)
+- feat(ui): add vector HardwareKnob and adopt across web and landing (ec3ace7)
+
+### Fixed
+
+- fix(ui,e2e): fix SVG strokeWidth prop and mobile e2e failures (94f23b0)
+- fix(ui,web): eliminate HardwareKnob drag re-renders, reflows, and SVG filter repaints (4f8d842)
+
+### Changed
+
+- chore(licenses): sync npm-packages.txt after dependency updates (a259038)
+- chore(deps): update npm and GitHub Actions dependencies from open Dependabot PRs (ccfd4e6)
+- style(ui): refine HardwareKnob skirt shadow inset and spread (d1e5aaf)
+
+## [0.10.0] - 2026-12-01
+
+### Added
+
+- feat(visuals): support >60 fps and display-rate video export (fe49aba)
+- feat(visuals): add Physarum and Ferrofluid scenes (8765ed5)
+- feat(web): label mixer knobs by connected block, disable unconnected inputs (474c954)
+
+## [0.9.0] - 2026-11-30
+
+### Added
+
+- feat(visuals): undo/redo for the VISUALS view (844548a)
+- feat(web): put effect selects after knobs/faders, tweak compact panel and fader layout (5948456)
+- feat: graphic EQ mode, EQ/output spectrum analyser, global tempo + tempo sync (a0b4ea4)
+- feat(vst3): plugin editor on Linux (WebKitGTK), with real Linux VST3/CLAP bundles (22fb885)
+- feat(web): add Procedural Fire visual (ported from procedural-fire) (4e19754)
+
+### Fixed
+
+- fix(core): build NamAmp's resampler on MSVC (1ea75a4)
+- fix(core): resample NAM captures to their training rate; bump NAM core to d3189ed (92f9766)
+
+### Changed
+
+- test(vst3): update param-surface test and comments for the 32-entry slot stride (db47319)
+- chore(vst3): bump iPlug2 d54f690 -> 1527935 (2026-11-27 master) (f6d78d3)
+- chore(core): bump DSPark to v1.9.0, keeping shipped effects bit-for-bit (36eeade)
+
+## [0.8.0] - 2026-11-27
+
+### Added
+
+- feat(web): add Neon Kaleidoscope and Inside Quantum Core visuals (1923ef3)
+- feat(web): add Fluid Simulation visual (ported from WebGL-Fluid-Simulation) (0a24c6d)
+- feat(power-gate): add a "Power on muted" button (f4ee1a0)
+
+### Fixed
+
+- fix(web): rename muted power button so e2e 'Power on' locators stay unique (fbb80c5)
+
+## [0.7.0] - 2026-11-27
+
+### Added
+
+- feat(web): add Fractal Studio visual (Julia, Mandelbrot, Mandelbulb) (2ea67df)
+- feat(visuals): add Neural Brain scene (d6d8c9e)
+- feat(visuals): add Reaction Diffusion and Plasma Globe scenes (353c805)
+- feat(visuals): add Cymatics scene (Chladni plate sand) (118e9d6)
+
+### Changed
+
+- chore(visuals): drop the Reaction Diffusion scene (784a2b5)
+
+## [0.6.0] - 2026-11-25
+
+### Added
+
+- feat(web): media center and icon updates (1cfd0e8)
+- feat(web): per-kind knob size, drop author line in block inspector (a367faf)
+- feat(web): preset save flow, shared block chips, drag fix, collapsible visuals list (378a651)
+
+### Fixed
+
+- fix(web): keep mobile add-menu working after placing a block (8a662fe)
+- fix(web): address review of the knob-drag lag fix (6eba463)
+- fix(web): stop knob drags re-rendering the app and snapshotting per tick (d167222)
+- fix(landing): keep the desktop nav inline (1fb0227)
+
+### Changed
+
+- test(web): make mobile stability e2e reliable (22c3084)
+- style(web): inspector and scene bar spacing, panel header tweaks (55bf4a3)
+- wip: carry over in-progress UI changes (402cfb9)
+
+## [0.5.1] - 2026-11-23
+
+### Changed
+
+- ci(landing): run the landing build on PRs that edit pages.yml (1153073)
+- ci(landing): stop deploying to GitHub Pages (4f0c91f)
+
+## [0.5.0] - 2026-11-23
+
+### Added
+
+- feat(web): VISUALS view with audio-reactive three.js WebGPU scenes (#463) (b57c272)
+- feat(media): score sections on waveform, smarter rhythm entry, and offline WebCodecs video export (#461) (b7a6601)
+- feat(media): Media Center — backing-track player + tab viewer/editor (#205, #206) (#457) (109c6d0)
+- feat(landing): redesign landing site, releases archive, and vendors ledger (#460) (8eee7b8)
+
+### Fixed
+
+- fix(release): push the release commit and tag in one atomic push (3ea96ed)
+- fix(landing): read the version from VERSION, not three hardcoded copies (#456) (dcf3dd4)
+- fix(release): deploy the landing to production, not a preview (#455) (4beb305)
+- fix(release): mirror files to the GitHub Release, not directories (#454) (3101f0a)
+
+## [0.4.2] - 2026-11-23
+
+### Changed
+
+- Dev to main (#462) (3c8e545)
+
+## [0.4.1] - 2026-11-09
+
+### Fixed
+
+- fix(ci): make the plugin assert work on macOS's bash 3.2 (edc172d)
+- fix(ci): do not fetch iPlug2 SDKs on Linux — iPlug2 has no Linux support (1e706ad)
+- fix(plugin): align the MSVC runtime, and make CI actually build the plugin (335365d)
+
+### Changed
+
+- chore(ci): wire up the PR labeler, which was dead config (dd9780e)
+
+## [0.4.0] - 2026-11-08
+
+### Added
+
+- feat(landing): update copy — remove GitHub/open-source refs, keep features + block names (393bc41)
+- feat(ui): unify landing on design system + remove dead CSS (#425) (#426) (62b1aac)
+- feat(ci): self-hosted Woodpecker CI on local Mac (#427) (#430) (263f3e2)
+- feat(desktop): replace JUCE audio_devices with miniaudio (issue #374) (#375) (d34b83e)
+- feat(dsp): replace GPL Dragonfly reverb + upgrade spring with permissive premium stack (#372) (#376) (c4b2ec4)
+- feat(meters): slim stereo L/R rail meters (#385) (#386) (58cfc78)
+- feat(ci): local CI runner mirroring GitHub PR legs (mac + linux docker) (#384) (8c7a7f4)
+- feat(ui,midi): abstract ContextMenu + BlockCard right-click + knob MIDI-map (#369) (95c137e)
+- feat(dsp): voice the phaser as an MXR Phase 90 (EVH) on dspark::Phaser (#370) (fb4c3bc)
+- feat(meters): per-block IN meter in inspector, dB trim labels (#382) (792a705)
+- feat(dsp): add high-pass / low-pass filters to IR/Cab block and EQ block (#377) (adfdab0)
+- feat(ui): per-kind block palette, grid card refresh and param ordering (#363) (c07426b)
+- feat(dsp): swap the chorus to DaisySP's chorus (#359) (#360) (0fe6acb)
+- feat(dsp): spring tank reverb as a fifth reverb algorithm (#356) (dfe393a)
+- feat(compressor,gate): gain-reduction / gate-open medium meters — red-only variant (#354) (fa84348)
+- feat(ui): polish grid layout, meters and block cards (#349) (4e24343)
+- feat: DI audition player in Input dialog (#277) (d9f03f3)
+- feat(grid): vertical mobile layout with no horizontal scroll + touch alternatives (#346) (65ea0b6)
+- feat(dsp): ping-pong is a Delay mode; delete the ping-pong-delay block (#330) (dbdcc30)
+- feat(build): effects.config.json — compile-time gating for block kinds (#329) (78c9bdb)
+- feat(tone3000): download-all with pick-to-load + variant list, fingerprint probe (#295) (389ccdf)
+- feat(scenes): 512-slot preset bank + first-run factory pack setup (#287) (#289) (4efd74b)
+- feat(ui): refresh inspector/card/palette layout, dialog & token system (#286) (00e73f5)
+- feat(ui): custom header icons, design-system icon library, simplified block icons, vertical palette/card layout & semantic block colors (#275) (#276) (28b4928)
+- feat: migrate web app to cloudflare pages, powergate funnel & update notify (#283) (7918e5a)
+- feat(grid): add NAM block type and Send/Return routing blocks (#274) (#282) (bed9707)
+- feat: undo/redo icons + keyboard shortcuts for graph edits (#269) (#284) (581a625)
+- feat(dsp): add pitch shifter (whammy+detune), granular delay, filters, ring mod, rotary, tremolo stereo+harmonic (#268) (#272) (b944f7e)
+- feat(landing): GitHub Pages marketing landing (design-system + SEO + release downloads) (#267) (48f1822)
+- feat(blocks): hybrid dry/wet, slim_size, reverb expert, audit fixes (#263) (#265) (a4cbaad)
+
+### Fixed
+
+- fix(plugin): drop GIT_SHALLOW from the pinned iPlug2 fetch (#449) (17346f6)
+- fix(vst3): register host-automation params (#390) + ship VST3/AU/CLAP Woodpecker bundles (#438) (c63ad49)
+- fix(desktop): port path-traversal + Host validation fixes from the plugin's http server (#435) (b957aee)
+- perf(web): stream-compile the core WASM module instead of buffering fully first (#437) (b39dd6a)
+- fix(web): read releases + landing/download links from VITE_LANDING_URL (#440) (9597d46)
+- fix(vst3,core): guard Amp slim-size realloc against the audio thread (#416) (#434) (388c74c)
+- fix(release): real AU bundle + clean zip layout; landing reads R2 manifest (8745290)
+- fix(ci): R2 upload with bucket-scoped token + .env fallback + staging (b49f83c)
+- fix(ci): stage artifacts to dist-release before linux leg clears shared build dirs (3322ee9)
+- fix(ci): Linux leg ships deb only (headless plugin — no bundles yet) (ca12efd)
+- fix(ci): pass tag to collect-plugin-bundles in manual release (ab7badb)
+- fix(ci): skip vst3_monitor_tap on emulated Linux (Rosetta seqlock deadlock) (1637e1d)
+- fix(ci): rebuild linux CI image when arch mismatches the runner platform (2ebeb65)
+- fix(dsp): per-family engine mix laws - linear / equal-power / additive with kill-dry (#388) (e0ecd57)
+- fix(web): show loaded IR and browse/swap controls on cab blocks (#381) (faa9905)
+- fix(dsp): level cab IRs to unit energy at load so input->cab stops clipping (#368) (3d54d3a)
+- fix(meters): gradient level meters, real GR/gate meters, peak-dB readouts (#361) (#362) (0f659a6)
+- fix(reverb): correct REVERB_KIND 9->8; feat(ui): universal Effect Details dialog + param descriptions (#351) (5d5cbdc)
+- perf(ci): reduce PR build time — path filters, concurrency, ccache, job split (#353) (e8fae02)
+- fix(dsp): harmonic tremolo cancelled its own signal at the crossover (#345) (99b9fc2)
+- fix(infra): back-merge the release commit from main into dev automatically (#307) (e5e6f06)
+- fix(plugin/desktop): connect the VST3 bridge, make the editor resizable, ship the UI (#301) (c94b8b8)
+- fix(plugin): rename fallback tar to build-tree, ship bundles zip, fail CPack loudly (#292) (#294) (4808e3a)
+- fix(release): include landing package in auto-bump git add (#291) (#296) (e066a3c)
+- fix(ci): sync landing version and gate Pages deploy to main (#271) (1962779)
+- fix(docs): render ARCHITECTURE Mermaid flowcharts on GitHub (#264) (7e5ad28)
+
+### Changed
+
+- ci: move the macOS leg off the retired macos-14 runner (#450) (a4621bd)
+- chore(legal): ship third-party license texts and correct the notices (#447) (32c2e6f)
+- ci!: retire self-hosted Woodpecker, run everything on GitHub Actions (#446) (d9c23f6)
+- docs(ci): document the hybrid versioning/release method (#442) (b1000ed)
+- security(web): add a Content-Security-Policy (#439) (a445608)
+- test(core): remove golden entries for compiled-out effects (#436) (b391fda)
+- chore: re-run dev CI after merge (#427) (f05243e)
+- test(web): harden unit tests against flakes (#421) (07a49a5)
+- epic(core): gapless preset/model switching — staged model bank + dual-graph A/B crossfade (#367) (#371) (2a1c531)
+- ci: cut private-repo Actions spend — Linux-only PR legs, shared web dist, setup-js action (#380) (04329ea)
+- Fix/all effects and reverb dialog (#358) (8d794f6)
+- epic: finish OpenAxe rebrand — retire nam_studio_* ABI prefix (#311) (#348) (bce5203)
+- test(dsp): golden-audio regression harness for every effect (#343) (c1d068a)
+- refactor(dsp): share the modulated delay line, fix its off-by-one tap (#328) (4503113)
+- test(web/e2e): wait for the scene switch to land before emptying the grid (#309) (a3456bd)
+- docs(plugin): correct the AUv2 gate comment to aumf (#308) (8064862)
+- build(deps-dev): bump playwright from 1.61.1 to 1.62.1 (#261) (0c9ba27)
+- build(deps-dev): bump @playwright/test from 1.61.1 to 1.62.1 (#258) (17b64d4)
+- build(deps-dev): bump jsdom from 27.4.0 to 30.0.1 (#257) (ec462a5)
+- build(deps-dev): bump storybook from 10.5.8 to 10.5.10 (#262) (d4996e5)
+- build(deps-dev): bump @storybook/react from 10.5.8 to 10.5.10 (#254) (7734660)
+- build(deps-dev): bump typescript from 6.0.3 to 7.0.2 (#252) (8c7429d)
+- build(ci): migrate preview deploy from Vercel to Cloudflare Pages (openaxe.pages.dev) (5b1a87e)
+- build(deps): consolidate dependabot bumps — turbo 2.10.11, typescript 7.0.2, jsdom 30.0.1, storybook 10.5.10, playwright 1.62.1, setup-node v7, pnpm v6 (0d88546)
+- build(deps-dev): bump turbo from 2.10.10 to 2.10.11 (#255) (57df1c2)
+- build(deps-dev): bump @types/node from 24.13.3 to 26.2.0 (#251) (8e16900)
+- chore(deps): update pnpm-lock.yaml — fix duplicated mapping and oxlint 1.80.0 (2aa1cac)
+- build(deps-dev): bump oxlint from 1.78.0 to 1.79.0 (#253) (be23115)
+- build(deps-dev): bump vite from 8.2.1 to 8.2.2 (#256) (8c252d7)
+- build(deps): bump actions/upload-artifact from 4 to 7 (#247) (c349f34)
+- build(deps): bump actions/checkout from 4 to 7 (#245) (ce98fe0)
+- build(deps): bump actions/stale from 9 to 11 (#246) (17fa2e6)
+- build(deps): bump softprops/action-gh-release from 2 to 3 (#248) (e283cd5)
+- build(deps): bump actions/cache from 4 to 6 (#249) (867f6a3)
+
+## [0.3.0] - 2026-09-16
+
+### Changed
+
+- Dev to main (#443) (3d2ceea)
+
+## [0.2.9] - 2026-09-16
+
+- Manual patch bump via workflow_dispatch
+
 ## [0.2.8] - 2026-09-01
 
 ### Changed

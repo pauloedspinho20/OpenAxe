@@ -64,6 +64,14 @@ export interface OpenAxeCoreState {
     inputTrim?: number
     outputTrim?: number
     params?: Record<string, number>
+    /** Send/Return relays only (issue #566): a Send's bus, the bus a Return reads. */
+    relayLink?: number
+    /** A relay's interface channel code, when it has one (issue #566). */
+    relayHardware?: number
+    /** Set when a relay's output is muted (issue #566). */
+    relayMuted?: boolean
+    /** A hardware Return's delay compensation, ms (issue #566). */
+    relayCompensationMs?: number
   }[]
   edges: {
     id: string
@@ -164,39 +172,115 @@ export interface OpenAxeBridge {
   start(): Promise<OpenAxeOk>
   stop(): Promise<OpenAxeOk>
 
-  addBlock(args: { kind: string; row: number; col: number; id?: string }): Promise<OpenAxeIdResult>
-  removeBlock(args: { blockId: string }): Promise<OpenAxeOk>
-  moveBlock(args: { blockId: string; row: number; col: number }): Promise<OpenAxeOk>
+  addBlock(args: {
+    kind: string
+    row: number
+    col: number
+    id?: string
+    stage?: boolean
+  }): Promise<OpenAxeIdResult>
+  removeBlock(args: { blockId: string; stage?: boolean }): Promise<OpenAxeOk>
+  moveBlock(args: {
+    blockId: string
+    row: number
+    col: number
+    stage?: boolean
+  }): Promise<OpenAxeOk>
   connect(args: {
     fromId: number | string
     fromPort?: number
     toId: number | string
     toPort?: number
     id?: string
+    stage?: boolean
   }): Promise<OpenAxeIdResult>
-  disconnect(args: { edgeId: string }): Promise<OpenAxeOk>
-  setParam(args: { blockId: string; key: number | string; value: number }): Promise<OpenAxeOk>
-  getParam(args: { blockId: string; key: number | string }): Promise<OpenAxeGetParamResult>
-  blockInfo(args: { blockId: string }): Promise<OpenAxeBlockInfo>
+  disconnect(args: { edgeId: string; stage?: boolean }): Promise<OpenAxeOk>
+  setParam(args: {
+    blockId: string
+    key: number | string
+    value: number
+    stage?: boolean
+  }): Promise<OpenAxeOk>
+  getParam(args: {
+    blockId: string
+    key: number | string
+    stage?: boolean
+  }): Promise<OpenAxeGetParamResult>
+  blockInfo(args: { blockId: string; stage?: boolean }): Promise<OpenAxeBlockInfo>
   listBlocks(): Promise<OpenAxeBlockRecord[]>
   listEdges(): Promise<OpenAxeEdgeRecord[]>
 
-  loadModel(args: { blockId: string }): Promise<OpenAxeLoadModelResult>
-  loadModelJson(args: { blockId: string; json: string }): Promise<OpenAxeLoadModelResult>
-  unloadModel(args: { blockId: string }): Promise<OpenAxeOk>
-  setReverbAlgorithm(args: { blockId: string; algorithm: string }): Promise<OpenAxeOk>
-  setDelayModel(args: { blockId: string; model: string }): Promise<OpenAxeOk>
+  loadModel(args: { blockId: string; stage?: boolean }): Promise<OpenAxeLoadModelResult>
+  loadModelJson(args: {
+    blockId: string
+    json: string
+    stage?: boolean
+  }): Promise<OpenAxeLoadModelResult>
+  unloadModel(args: { blockId: string; stage?: boolean }): Promise<OpenAxeOk>
+  setReverbAlgorithm(args: {
+    blockId: string
+    algorithm: string
+    stage?: boolean
+  }): Promise<OpenAxeOk>
+  setDelayModel(args: { blockId: string; model: string; stage?: boolean }): Promise<OpenAxeOk>
+  /** One Mono Synth config field (#595): ordinal and value from effects/synthConfig.ts. */
+  setSynthConfig(args: {
+    blockId: string
+    field: number
+    value: number
+    stage?: boolean
+  }): Promise<OpenAxeOk>
+  /** The synth's pitch-tracking readout (#595); live graph only. */
+  synthTracking(args: { blockId: string }): Promise<OpenAxeSynthTracking>
+  /** Send/Return relay link (issue #566): a Send's bus, or the bus a Return reads (0 = unlinked). */
+  setRelayLink(args: { blockId: string; link: number; stage?: boolean }): Promise<OpenAxeOk>
+  /** Hardware I/O of a relay (issue #566): 0 = none, 1..16 mono channel, 100 + N pair N/N+1. */
+  setRelayHardware(args: { blockId: string; code: number; stage?: boolean }): Promise<OpenAxeOk>
+  /** Mute a relay's output (issue #566). */
+  setRelayMuted(args: { blockId: string; muted: boolean; stage?: boolean }): Promise<OpenAxeOk>
+  /** A hardware Return's latency for delay compensation, ms (0 = off) - issue #566. */
+  setRelayCompensation(args: { blockId: string; ms: number; stage?: boolean }): Promise<OpenAxeOk>
+  /** Hardware latency ping (issue #566): probe out of `out`, record `in` (relay hardware codes). */
+  relayPingStart(args: { out: number; in: number }): Promise<OpenAxeOk>
+  /** `state` is the core's OPENAXE_RELAY_PING_* value. */
+  relayPingPoll(): Promise<{
+    ok: boolean
+    state: number
+    latencySamples: number
+    latencyMs: number
+    correlation: number
+  }>
 
-  setBypass(args: { blockId: string; bypassed: boolean }): Promise<OpenAxeOk>
+  setBypass(args: { blockId: string; bypassed: boolean; stage?: boolean }): Promise<OpenAxeOk>
   /** Per-block Input/Output trim (1 = unity). Omitted keys are left alone.
    * Not the same thing as the Amp family's `input_level`/`output_level`
    * params, which carry the loaded NAM model's dBu calibration. */
-  setBlockTrim(args: { blockId: string; input?: number; output?: number }): Promise<OpenAxeOk>
+  setBlockTrim(args: {
+    blockId: string
+    input?: number
+    output?: number
+    stage?: boolean
+  }): Promise<OpenAxeOk>
   /** Install a cab IR from the bytes of a WAV file, base64-encoded (binary can't
    * cross the webview bridge). The core decodes and resamples it and reports how
    * many samples it installed. */
-  loadIrWav(args: { blockId: string; wavBase64: string }): Promise<OpenAxeOk & { frames?: number }>
-  unloadIr(args: { blockId: string }): Promise<OpenAxeOk>
+  loadIrWav(args: {
+    blockId: string
+    wavBase64: string
+    stage?: boolean
+  }): Promise<OpenAxeOk & { frames?: number }>
+  unloadIr(args: { blockId: string; stage?: boolean }): Promise<OpenAxeOk>
+  /**
+   * Gapless staged switching (issue #367). stageBegin opens a second core
+   * graph (built with the same calls plus `stage: true`); stageCommit
+   * crossfades it live (returns `busy: true` while a previous switch is still
+   * draining - retry); stageDiscard abandons it; switchActive reports a fade
+   * or tail drain in flight.
+   */
+  stageBegin(): Promise<OpenAxeOk>
+  stageCommit(args: { fadeMs?: number; drainMs?: number }): Promise<OpenAxeOk & { busy?: boolean }>
+  stageDiscard(): Promise<OpenAxeOk>
+  switchActive(): Promise<OpenAxeOk & { active?: boolean }>
   /** Input TRIM applied before the graph and the monitor taps, 1 = unity -
    * the native counterpart of the web engine's input GainNode. */
   setInputGain(args: { gain: number }): Promise<OpenAxeOk>
@@ -207,6 +291,11 @@ export interface OpenAxeBridge {
   loadDIWav(args: { wavBase64: string }): Promise<OpenAxeOk & { frames?: number }>
   playDI(args: { loop?: boolean }): Promise<OpenAxeOk>
   stopDI(): Promise<OpenAxeOk>
+  /** Backing-track player (issue #205), dispatched on `op` - see
+   * StudioBridge::HandlePlayer. Desktop only; the plugin doesn't bind it. */
+  player(args: { op: string } & Record<string, unknown>): Promise<OpenAxePlayerReply>
+  /** Hardware duplex capture & optional local `nam` CLI bridge (issue #503). Desktop only. */
+  capture(args: { op: string } & Record<string, unknown>): Promise<OpenAxeCaptureReply>
 
   meters(): Promise<Array<{ id: string; value: number; input?: number }>>
   cpuLoad(): Promise<number>
@@ -216,6 +305,17 @@ export interface OpenAxeBridge {
    * `error` is null when nothing is pending. */
   takeStreamError(): Promise<{ error: string | null }>
   getState(): Promise<OpenAxeOk & { state?: OpenAxeCoreState }>
+
+  /** Native MIDI input (issue #594, desktop only - the plugin's MIDI comes
+   * from the host's bus). Starts the OS MIDI backend on first call and lists
+   * its ports; `available` is false when the host has no MIDI stack.
+   * `version` changes whenever a port is plugged in or removed. */
+  midiInputs(): Promise<OpenAxeMidiInputs>
+  /** The one input that feeds the synth and the UI; null = every input. */
+  midiSelectInput(args: { id: string | null }): Promise<OpenAxeOk>
+  /** Messages received since the last poll, oldest first. Notes have already
+   * reached the synth blocks natively; these are for the UI's mappings. */
+  midiPoll(): Promise<OpenAxeMidiPoll>
 
   /** Small secret store (issue #146) backed by the OS keychain (macOS/
    * Windows) or a permission-restricted file (Linux, until Secret Service
@@ -229,9 +329,12 @@ export interface OpenAxeBridge {
    * "never connected" case, not a failure (still `ok: true`). */
   secureLoad(args: { key: string }): Promise<OpenAxeOk & { value: string | null }>
   /** No-op success if there was nothing stored under `key`. */
-  /** Route the host's input channels into the rig (plugin only; a no-op
-   * elsewhere). Mirrors the web's channel modes — see input_routing.h. */
-  setInputChannel(args: { mode: 'stereo' | 'l' | 'r' | 'sum' }): Promise<OpenAxeOk>
+  /** Route the host's input channels into the rig. Honored by the plugin
+   * and desktop shells, a no-op elsewhere. Mirrors the web's channel modes
+   * — see input_routing.h (plugin) and apps/desktop/src/audio.h (desktop). */
+  setInputChannel(args: { mode: string }): Promise<OpenAxeOk>
+  /** Route the rig's stereo output onto physical device output channels (desktop only). */
+  setOutputChannel(args: { mode: string }): Promise<OpenAxeOk>
 
   secureDelete(args: { key: string }): Promise<OpenAxeOk>
 
@@ -263,6 +366,86 @@ export interface OpenAxeBridge {
 }
 
 type Args = Record<string, unknown> | undefined
+
+export interface OpenAxeMidiInputs extends OpenAxeOk {
+  available: boolean
+  /** libremidi's backend name ("core" for CoreMIDI, "alsa_seq", "winmm"), "" when none. */
+  backend: string
+  inputs: Array<{ id: string; name: string }>
+  version: number
+  selected: string | null
+}
+
+/** openAxe.synthTracking (#595): Hz (0 = nothing confident), confidence 0..1, note on. */
+export interface OpenAxeSynthTracking {
+  ok: true
+  hz: number
+  confidence: number
+  gate: boolean
+}
+
+export interface OpenAxeMidiPoll extends OpenAxeOk {
+  version: number
+  events: Array<{ input: string; bytes: number[]; ageMs: number }>
+  /** Messages lost because the UI fell behind (cumulative). */
+  dropped: number
+}
+
+export interface OpenAxePlayerReply {
+  ok: boolean
+  error?: string
+  position?: number
+  length?: number
+  sampleRate?: number
+  playing?: boolean
+  meter?: number
+  counting?: boolean
+  written?: number
+}
+
+export interface OpenAxeCaptureReply {
+  ok: boolean
+  error?: string
+  active?: boolean
+  done?: boolean
+  pos?: number
+  total?: number
+  progress?: number
+  livePeak?: number
+  clipCount?: number
+  sampleRate?: number
+  frames?: number
+  inputWavBase64?: string
+  outputWavBase64?: string
+  analysis?: {
+    delaySamples: number
+    endDelaySamples: number
+    clockDriftSamples: number
+    driftAnchorSamples: number
+    driftSpanSamples: number
+    referenceDetected: boolean
+    inputClippedSamples: number
+    outputClippedSamples: number
+    alignedLength: number
+    polarityInverted: boolean
+    valid: boolean
+    delayMs: number
+    peakCorrelation: number
+    inputPeakDb: number
+    outputPeakDb: number
+    noiseFloorDb: number
+    snrDb: number
+    loudnessDb: number
+  }
+  available?: boolean
+  /** Why the NAM CLI is unavailable (cliInfo), e.g. unsupported OS or not installed. */
+  reason?: string
+  command?: string
+  running?: boolean
+  exitCode?: number
+  logTail?: string
+  namJson?: string
+}
 
 class NativeBridge implements OpenAxeBridge {
   private readonly w: Record<string, unknown>
@@ -305,13 +488,13 @@ class NativeBridge implements OpenAxeBridge {
   stop() {
     return this.call<OpenAxeOk>('stop')
   }
-  addBlock(args: { kind: string; row: number; col: number; id?: string }) {
+  addBlock(args: { kind: string; row: number; col: number; id?: string; stage?: boolean }) {
     return this.call<OpenAxeIdResult>('addBlock', args)
   }
-  removeBlock(args: { blockId: string }) {
+  removeBlock(args: { blockId: string; stage?: boolean }) {
     return this.call<OpenAxeOk>('removeBlock', args)
   }
-  moveBlock(args: { blockId: string; row: number; col: number }) {
+  moveBlock(args: { blockId: string; row: number; col: number; stage?: boolean }) {
     return this.call<OpenAxeOk>('moveBlock', args)
   }
   connect(args: {
@@ -320,19 +503,20 @@ class NativeBridge implements OpenAxeBridge {
     toId: number | string
     toPort?: number
     id?: string
+    stage?: boolean
   }) {
     return this.call<OpenAxeIdResult>('connect', args)
   }
-  disconnect(args: { edgeId: string }) {
+  disconnect(args: { edgeId: string; stage?: boolean }) {
     return this.call<OpenAxeOk>('disconnect', args)
   }
-  setParam(args: { blockId: string; key: number | string; value: number }) {
+  setParam(args: { blockId: string; key: number | string; value: number; stage?: boolean }) {
     return this.call<OpenAxeOk>('setParam', args)
   }
-  getParam(args: { blockId: string; key: number | string }) {
+  getParam(args: { blockId: string; key: number | string; stage?: boolean }) {
     return this.call<OpenAxeGetParamResult>('getParam', args)
   }
-  blockInfo(args: { blockId: string }) {
+  blockInfo(args: { blockId: string; stage?: boolean }) {
     return this.call<OpenAxeBlockInfo>('blockInfo', args)
   }
   listBlocks() {
@@ -341,32 +525,74 @@ class NativeBridge implements OpenAxeBridge {
   listEdges() {
     return this.call<OpenAxeEdgeRecord[]>('listEdges')
   }
-  loadModel(args: { blockId: string }) {
+  loadModel(args: { blockId: string; stage?: boolean }) {
     return this.call<OpenAxeLoadModelResult>('loadModel', args)
   }
-  loadModelJson(args: { blockId: string; json: string }) {
+  loadModelJson(args: { blockId: string; json: string; stage?: boolean }) {
     return this.call<OpenAxeLoadModelResult>('loadModelJson', args)
   }
-  unloadModel(args: { blockId: string }) {
+  unloadModel(args: { blockId: string; stage?: boolean }) {
     return this.call<OpenAxeOk>('unloadModel', args)
   }
-  setReverbAlgorithm(args: { blockId: string; algorithm: string }) {
+  setReverbAlgorithm(args: { blockId: string; algorithm: string; stage?: boolean }) {
     return this.call<OpenAxeOk>('setReverbAlgorithm', args)
   }
-  setDelayModel(args: { blockId: string; model: string }) {
+  setDelayModel(args: { blockId: string; model: string; stage?: boolean }) {
     return this.call<OpenAxeOk>('setDelayModel', args)
   }
-  setBypass(args: { blockId: string; bypassed: boolean }) {
+  setSynthConfig(args: { blockId: string; field: number; value: number; stage?: boolean }) {
+    return this.call<OpenAxeOk>('setSynthConfig', args)
+  }
+  synthTracking(args: { blockId: string }) {
+    return this.call<OpenAxeSynthTracking>('synthTracking', args)
+  }
+  setRelayLink(args: { blockId: string; link: number; stage?: boolean }) {
+    return this.call<OpenAxeOk>('setRelayLink', args)
+  }
+  setRelayHardware(args: { blockId: string; code: number; stage?: boolean }) {
+    return this.call<OpenAxeOk>('setRelayHardware', args)
+  }
+  setRelayMuted(args: { blockId: string; muted: boolean; stage?: boolean }) {
+    return this.call<OpenAxeOk>('setRelayMuted', args)
+  }
+  setRelayCompensation(args: { blockId: string; ms: number; stage?: boolean }) {
+    return this.call<OpenAxeOk>('setRelayCompensation', args)
+  }
+  relayPingStart(args: { out: number; in: number }) {
+    return this.call<OpenAxeOk>('relayPingStart', args)
+  }
+  relayPingPoll() {
+    return this.call<{
+      ok: boolean
+      state: number
+      latencySamples: number
+      latencyMs: number
+      correlation: number
+    }>('relayPingPoll')
+  }
+  setBypass(args: { blockId: string; bypassed: boolean; stage?: boolean }) {
     return this.call<OpenAxeOk>('setBypass', args)
   }
-  setBlockTrim(args: { blockId: string; input?: number; output?: number }) {
+  setBlockTrim(args: { blockId: string; input?: number; output?: number; stage?: boolean }) {
     return this.call<OpenAxeOk>('setBlockTrim', args)
   }
-  loadIrWav(args: { blockId: string; wavBase64: string }) {
+  loadIrWav(args: { blockId: string; wavBase64: string; stage?: boolean }) {
     return this.call<OpenAxeOk & { frames?: number }>('loadIrWav', args)
   }
-  unloadIr(args: { blockId: string }) {
+  unloadIr(args: { blockId: string; stage?: boolean }) {
     return this.call<OpenAxeOk>('unloadIr', args)
+  }
+  stageBegin() {
+    return this.call<OpenAxeOk>('stageBegin')
+  }
+  stageCommit(args: { fadeMs?: number; drainMs?: number }) {
+    return this.call<OpenAxeOk & { busy?: boolean }>('stageCommit', args)
+  }
+  stageDiscard() {
+    return this.call<OpenAxeOk>('stageDiscard')
+  }
+  switchActive() {
+    return this.call<OpenAxeOk & { active?: boolean }>('switchActive')
   }
   setInputGain(args: { gain: number }) {
     return this.call<OpenAxeOk>('setInputGain', args)
@@ -389,6 +615,12 @@ class NativeBridge implements OpenAxeBridge {
   stopDI() {
     return this.call<OpenAxeOk>('stopDI')
   }
+  player(args: { op: string } & Record<string, unknown>) {
+    return this.call<OpenAxePlayerReply>('player', args)
+  }
+  capture(args: { op: string } & Record<string, unknown>) {
+    return this.call<OpenAxeCaptureReply>('capture', args)
+  }
   meters() {
     return this.call<Array<{ id: string; value: number }>>('meters')
   }
@@ -400,6 +632,15 @@ class NativeBridge implements OpenAxeBridge {
   }
   takeStreamError() {
     return this.call<{ error: string | null }>('takeStreamError')
+  }
+  midiInputs() {
+    return this.call<OpenAxeMidiInputs>('midiInputs')
+  }
+  midiSelectInput(args: { id: string | null }) {
+    return this.call<OpenAxeOk>('midiSelectInput', args)
+  }
+  midiPoll() {
+    return this.call<OpenAxeMidiPoll>('midiPoll')
   }
   /** The core's current rig. Only the plugin implements this today — the
    * desktop shell's own state lives in the same graph but the app there
@@ -413,8 +654,11 @@ class NativeBridge implements OpenAxeBridge {
   secureLoad(args: { key: string }) {
     return this.call<OpenAxeOk & { value: string | null }>('secureLoad', args)
   }
-  setInputChannel(args: { mode: 'stereo' | 'l' | 'r' | 'sum' }) {
+  setInputChannel(args: { mode: string }) {
     return this.call<OpenAxeOk>('setInputChannel', args)
+  }
+  setOutputChannel(args: { mode: string }) {
+    return this.call<OpenAxeOk>('setOutputChannel', args)
   }
   secureDelete(args: { key: string }) {
     return this.call<OpenAxeOk>('secureDelete', args)
@@ -458,6 +702,29 @@ class NativeBridge implements OpenAxeBridge {
   assetClear() {
     return this.call<OpenAxeOk>('assetClear')
   }
+}
+
+/**
+ * A view of an OpenAxeBridge that targets the staged graph under
+ * construction (issue #367): every call carrying an args object gets
+ * `stage: true` merged in, so the same NativeBlock code that drives the live
+ * graph builds the staged one. Argless calls (meters, stage lifecycle, ...)
+ * pass through untouched.
+ */
+export function stagedBridgeView(bridge: OpenAxeBridge): OpenAxeBridge {
+  return new Proxy(bridge, {
+    get(target, prop, receiver) {
+      const value = Reflect.get(target, prop, receiver) as unknown
+      if (typeof value !== 'function') return value
+      return (args?: Record<string, unknown>) => {
+        const fn = value as (a?: Record<string, unknown>) => unknown
+        if (args !== null && typeof args === 'object') {
+          return fn.call(target, { ...args, stage: true })
+        }
+        return fn.call(target, args)
+      }
+    },
+  }) as OpenAxeBridge
 }
 
 /**

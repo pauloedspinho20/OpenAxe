@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useGraphStore, type BlockInstance, type EdgeInstance } from './graphStore'
 import { jack } from '../engine/gridConfig'
 
@@ -66,19 +66,144 @@ describe('graphStore', () => {
 
   // ── Send/Return relays (issue #274) ─────────────────────────────────────
 
-  it('refuses a second Send/Return block of the same kind (strictly 1:1)', () => {
-    const first = addBlock('send-1', 0, 1)
-    const dup = useGraphStore.getState().addBlock('send-1', 1, 2)
-    expect(dup).toBeNull()
-    expect(useGraphStore.getState().blocks.map((b) => b.id)).toEqual([first])
-    // The other half of the pair is still placeable.
-    expect(addBlock('return-1', 0, 4)).toBeTruthy()
+  const relay = (id: string) => useGraphStore.getState().blocks.find((b) => b.id === id)!.params
+
+  it('places any number of Sends, each on the next bus (#566)', () => {
+    const a = addBlock('send', 0, 1)
+    const b = addBlock('send', 1, 1)
+    expect(relay(a)).toEqual({ relayLink: 1 })
+    expect(relay(b)).toEqual({ relayLink: 2 })
+  })
+
+  it('links a new Return to the newest Send no Return reads yet', () => {
+    const a = addBlock('send', 0, 1)
+    const b = addBlock('send', 1, 1)
+    const r1 = addBlock('return', 0, 4)
+    const r2 = addBlock('return', 1, 4)
+    const r3 = addBlock('return', 2, 4)
+    expect(relay(r1)).toEqual({ relayLink: 2, relayIndex: 1 })
+    expect(relay(r2)).toEqual({ relayLink: 1, relayIndex: 2 })
+    // Every Send is taken: the third starts unlinked.
+    expect(relay(r3)).toEqual({ relayLink: 0, relayIndex: 3 })
+    expect([a, b]).toHaveLength(2)
+  })
+
+  it('keeps relay numbers stable when one is deleted, and unlinks orphaned Returns', () => {
+    const a = addBlock('send', 0, 1)
+    const b = addBlock('send', 1, 1)
+    const r = addBlock('return', 0, 4) // reads b (bus 2)
+    useGraphStore.getState().removeBlock(b)
+    expect(relay(a)).toEqual({ relayLink: 1 })
+    expect(relay(r)).toEqual({ relayLink: 0, relayIndex: 1 })
+    // The next Send takes bus 2 again but does not re-attach the old Return.
+    const c = addBlock('send', 2, 1)
+    expect(relay(c)).toEqual({ relayLink: 2 })
+    expect(relay(r).relayLink).toBe(0)
+  })
+
+  it('setSendDestination points one Return at the Send and unlinks the others', () => {
+    const s = addBlock('send', 0, 1)
+    const r1 = addBlock('return', 0, 4) // auto-linked to s
+    const r2 = addBlock('return', 1, 4)
+    useGraphStore.getState().setReturnSource(r2, s) // fan-out
+    expect(relay(r1).relayLink).toBe(1)
+    expect(relay(r2).relayLink).toBe(1)
+    useGraphStore.getState().setSendDestination(s, r2)
+    expect(relay(r1).relayLink).toBe(0)
+    expect(relay(r2).relayLink).toBe(1)
+    useGraphStore.getState().setSendDestination(s, null)
+    expect(relay(r2).relayLink).toBe(0)
+  })
+
+  it('setReturnSource links or unlinks a Return', () => {
+    const s1 = addBlock('send', 0, 1)
+    const s2 = addBlock('send', 1, 1)
+    const r = addBlock('return', 0, 4)
+    useGraphStore.getState().setReturnSource(r, s1)
+    expect(relay(r).relayLink).toBe(1)
+    useGraphStore.getState().setReturnSource(r, null)
+    expect(relay(r).relayLink).toBe(0)
+    expect(relay(s2).relayLink).toBe(2)
+  })
+
+  it('setRelayHardware gives a relay one destination: the interface (#566)', () => {
+    const s = addBlock('send', 0, 1)
+    const r = addBlock('return', 0, 4) // auto-linked to s
+    const store = () => useGraphStore.getState()
+    store().setRelayHardware(s, 103)
+    expect(relay(s).relayHardware).toBe(103)
+    expect(relay(r).relayLink).toBe(0) // the Send left its Return
+    store().setSendDestination(s, r) // back to the Return
+    expect(relay(s).relayHardware).toBe(0)
+    expect(relay(r).relayLink).toBe(1)
+    store().setRelayHardware(r, 4)
+    expect(relay(r)).toMatchObject({ relayLink: 0, relayHardware: 4 })
+    store().setReturnSource(r, s)
+    expect(relay(r)).toMatchObject({ relayLink: 1, relayHardware: 0 })
+    store().setRelayHardware(r, 999) // invalid code: ignored
+    expect(relay(r).relayHardware).toBe(0)
+  })
+
+  it('a Return put on an interface input starts muted; a bus unmutes it (#566)', () => {
+    const s = addBlock('send', 0, 1)
+    const r = addBlock('return', 0, 4)
+    const store = () => useGraphStore.getState()
+    store().setRelayHardware(r, 2)
+    expect(relay(r).relayMuted).toBe(1)
+    store().setRelayMuted(r, false)
+    store().setBlockParams(r, { relayLatencyMs: 4.2 })
+    store().setRelayHardware(r, 2) // same input: stays unmuted, keeps its round trip
+    expect(relay(r)).toMatchObject({ relayMuted: 0, relayLatencyMs: 4.2 })
+    store().setRelayHardware(r, 3) // another input: muted again, old round trip dropped
+    expect(relay(r).relayMuted).toBe(1)
+    expect(relay(r).relayLatencyMs).toBeUndefined()
+    store().setReturnSource(r, s)
+    expect(relay(r)).toMatchObject({ relayLink: 1, relayHardware: 0, relayMuted: 0 })
+    store().setRelayHardware(s, 3) // a Send on the interface is never muted
+    expect(relay(s).relayMuted).toBeUndefined()
+  })
+
+  it('delay compensation needs a measurement and ends with the loop (#566)', () => {
+    const s = addBlock('send', 0, 1)
+    const r = addBlock('return', 0, 4)
+    const store = () => useGraphStore.getState()
+    store().setRelayHardware(r, 2)
+    store().setRelayCompensation(r, true) // nothing measured yet
+    expect(relay(r).relayCompensationMs).toBe(0)
+    store().setBlockParams(r, { relayLatencyMs: 3.5 })
+    store().setRelayCompensation(r, true)
+    expect(relay(r).relayCompensationMs).toBe(3.5)
+    store().setRelayHardware(r, 4) // another input: alignment off
+    expect(relay(r).relayCompensationMs).toBe(0)
+    store().setBlockParams(r, { relayLatencyMs: 3.5, relayCompensationMs: 3.5 })
+    store().setReturnSource(r, s) // back on a bus: off
+    expect(relay(r).relayCompensationMs).toBe(0)
+  })
+
+  it('migrates legacy send-1..return-2 kinds on loadGraph', () => {
+    loadGraph(
+      [
+        block('s2', 'send-2' as never, 0, 1),
+        block('s1', 'send-1' as never, 1, 1),
+        block('r1', 'return-1' as never, 1, 4),
+        block('r2', 'return-2' as never, 0, 4),
+      ],
+      [],
+    )
+    const blocks = useGraphStore.getState().blocks
+    expect(blocks.map((b) => [b.id, b.kind, b.params.relayLink])).toEqual([
+      ['s2', 'send', 2],
+      ['s1', 'send', 1],
+      ['r1', 'return', 1],
+      ['r2', 'return', 2],
+    ])
+    expect(blocks.map((b) => b.params.relayIndex)).toEqual([undefined, undefined, 1, 2])
   })
 
   it('does not auto-wire a Send/Return block - its single jack is placed by hand', () => {
-    addBlock('send-1', 0, 1)
+    addBlock('send', 0, 1)
     expect(useGraphStore.getState().edges).toEqual([])
-    addBlock('return-1', 0, 3)
+    addBlock('return', 0, 3)
     expect(useGraphStore.getState().edges).toEqual([])
   })
 
@@ -131,7 +256,7 @@ describe('graphStore', () => {
 
   // ── Mutations ──────────────────────────────────────────────────────────
 
-  it('removeBlock drops the block and every edge touching it', () => {
+  it('removeBlock splices the chain: deleting a middle block reconnects prev -> next', () => {
     loadGraph(
       [block('a', 'compressor', 0, 0), block('b', 'eq', 0, 1)],
       [edge('ia', 'IN', 'a'), edge('ab', 'a', 'b'), edge('bo', 'b', 'OUT')],
@@ -140,7 +265,31 @@ describe('graphStore', () => {
 
     const state = useGraphStore.getState()
     expect(state.blocks.map((x) => x.id)).toEqual(['b'])
-    expect(edgeSummary()).toEqual(['b->OUT'])
+    expect(edgeSummary()).toEqual(['IN->b', 'b->OUT'])
+  })
+
+  it('removeBlock splices a middle block between two real blocks', () => {
+    loadGraph(
+      [block('a', 'compressor', 0, 0), block('b', 'eq', 0, 1), block('c', 'delay', 0, 2)],
+      [edge('ia', 'IN', 'a'), edge('ab', 'a', 'b'), edge('bc', 'b', 'c'), edge('co', 'c', 'OUT')],
+    )
+    useGraphStore.getState().removeBlock('b')
+
+    const state = useGraphStore.getState()
+    expect(state.blocks.map((x) => x.id)).toEqual(['a', 'c'])
+    expect(edgeSummary()).toEqual(['IN->a', 'a->c', 'c->OUT'])
+  })
+
+  it('removeBlock with only one side connected drops without splicing', () => {
+    loadGraph(
+      [block('a', 'compressor', 0, 0), block('b', 'eq', 0, 1)],
+      [edge('ia', 'IN', 'a'), edge('ab', 'a', 'b')],
+    )
+    useGraphStore.getState().removeBlock('b')
+
+    const state = useGraphStore.getState()
+    expect(state.blocks.map((x) => x.id)).toEqual(['a'])
+    expect(edgeSummary()).toEqual(['IN->a'])
   })
 
   it('setBlockParams merges into existing params rather than replacing them', () => {
@@ -260,5 +409,21 @@ describe('graphStore', () => {
     expect(state.blocks).toEqual(blocks)
     expect(state.masterLevel).toBe(0.8)
     expect(state.masterMuted).toBe(true)
+  })
+
+  it('setBlockParams and setMasterLevel skip notifying subscribers on unchanged values', () => {
+    const id = addBlock('compressor', 0, 0)
+    useGraphStore.getState().setBlockParams(id, { drive: 0.5 })
+    useGraphStore.getState().setMasterLevel(0.75)
+
+    const listener = vi.fn()
+    const unsub = useGraphStore.subscribe(listener)
+    try {
+      useGraphStore.getState().setBlockParams(id, { drive: 0.5 })
+      useGraphStore.getState().setMasterLevel(0.75)
+      expect(listener).not.toHaveBeenCalled()
+    } finally {
+      unsub()
+    }
   })
 })

@@ -1,0 +1,222 @@
+.wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-1);
+  user-select: none;
+}
+
+@media (max-width: var(--mw-lg)) {
+  .wrap {
+    scale: 90%;
+  }
+}
+
+.viewport {
+  position: relative;
+  flex-shrink: 0;
+  cursor: ns-resize;
+  touch-action: none;
+  outline: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.viewport::after {
+  content: '';
+  position: absolute;
+  inset: 2px;
+  border-radius: 50%;
+  pointer-events: none;
+  border: 1.5px solid transparent;
+  z-index: 3;
+}
+
+.viewport:focus-visible:not(.pointerFocus):not(.dragging)::after {
+  border-color: var(--accent);
+  box-shadow: 0 0 6px var(--accent-dim);
+}
+
+.pointerFocus {
+  outline: none;
+}
+
+.highlighted::after {
+  border-color: var(--accent);
+  box-shadow: 0 0 8px var(--accent-dim);
+}
+
+.dragging {
+  cursor: ns-resize;
+}
+
+.disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.skirtShadow,
+.darkSkirtShadow {
+  position: absolute;
+  inset: 16%;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.skirtShadow {
+  box-shadow: 2px 3px 6px 3px rgba(0, 0, 0, 0.35);
+}
+
+.darkSkirtShadow {
+  box-shadow: 2px 3px 6px 3px rgba(0, 0, 0, 0.8);
+}
+
+.skirtLayer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.skirtSvg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+/*
+ * Default variant: fixed screen-space brushed brass / gold center cap
+ * (74 / 128 = 57.8125%). Conic reflection stays stationary as the skirt
+ * and pointer rotate.
+ */
+.cap {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 57.8125%;
+  height: 57.8125%;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 1;
+  background: conic-gradient(
+    from 0deg,
+    #ebd8b2 0deg,
+    #d2bc96 30deg,
+    #a8936b 72deg,
+    #bea980 120deg,
+    #e2cca6 162deg,
+    #c0ab83 205deg,
+    #a18c64 252deg,
+    #c7b28c 298deg,
+    #f3e1bc 332deg,
+    #ebd8b2 360deg
+  );
+  box-shadow:
+    0 0 0 1.5px rgba(24, 20, 17, 0.78),
+    inset 0 1px 1.5px rgba(255, 248, 224, 0.35),
+    inset 0 -1px 2px rgba(40, 32, 20, 0.38);
+}
+
+/*
+ * Dark variant: fixed screen-space machined charcoal anodized aluminum cap.
+ */
+.darkCap {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 67.2%;
+  height: 67.2%;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 1;
+  background: conic-gradient(
+    from 0deg,
+    #454a54 0deg,
+    #282b31 45deg,
+    #1d2025 90deg,
+    #2b2f36 135deg,
+    #3f444d 180deg,
+    #262930 225deg,
+    #1c1f24 270deg,
+    #353a43 315deg,
+    #454a54 360deg
+  );
+  box-shadow:
+    0 0 0 1.5px rgba(8, 9, 12, 0.88),
+    inset 0 1px 1.5px rgba(215, 224, 240, 0.24),
+    inset 0 -1.5px 2px rgba(0, 0, 0, 0.7);
+}
+
+.pointerLayer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  will-change: transform;
+}
+
+.pointer {
+  position: absolute;
+  left: 50%;
+  top: 20.4%;
+  width: 3.3%;
+  min-width: 1.75px;
+  height: 22.8%;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  background: #232017;
+  box-shadow:
+    0.5px 0 0 rgba(242, 223, 184, 0.38),
+    inset 0 0 0.5px rgba(0, 0, 0, 0.9);
+}
+
+.darkPointer {
+  position: absolute;
+  left: 50%;
+  top: 19%;
+  width: 3.4%;
+  min-width: 1.75px;
+  height: 21.5%;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  background: #f5ba52;
+  box-shadow:
+    0 0 2px rgba(245, 186, 82, 0.35),
+    0 0 0 0.5px rgba(10, 10, 12, 0.65);
+}
+
+.label {
+  text-align: center;
+  line-height: 1.2;
+  white-space: nowrap;
+  color: var(--ink-1) !important;
+}
+
+.value {
+  font-family: var(--font-display);
+  font-size: 8px;
+  color: var(--ink-2);
+  letter-spacing: 0.02em;
+}
+
+/*
+ * The description text behind aria-describedby. Clipped rather than
+ * display:none - a display:none subtree is honoured by the accessible-name
+ * computation in current engines, but clipping is the portable contract and
+ * survives an engine that decides otherwise.
+ */
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}

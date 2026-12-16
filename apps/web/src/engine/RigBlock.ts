@@ -1,8 +1,10 @@
+import { isSynthConfigKey, synthConfigCode } from '../effects/synthConfig'
 import type { EffectParams } from '../effects/Effect'
+import { orderedParamEntries } from '../effects/paramOrder'
 import { mapStringParam } from '../effects/stringParamMaps'
 import type { BlockKind } from './blocks/Block'
 import type { PresetBlock } from '../presets/types'
-import type { RigModelInfo, RigWorkletNode } from './RigWorkletNode'
+import type { RigBlockPort, RigModelInfo } from './RigWorkletNode'
 
 /**
  * A block facade the web rig exposes to the UI. Mirrors NativeBlock exactly
@@ -19,14 +21,14 @@ import type { RigModelInfo, RigWorkletNode } from './RigWorkletNode'
  */
 export class RigBlock implements PresetBlock {
   readonly kind: BlockKind
-  private readonly worklet: RigWorkletNode
+  private readonly worklet: RigBlockPort
   private readonly id: string
   private params: EffectParams = {}
   private bypassed = false
   private loadedModel: { id: string; name: string } | null = null
   private loadedIr: { id: string; name: string } | null = null
 
-  constructor(worklet: RigWorkletNode, id: string, kind: BlockKind) {
+  constructor(worklet: RigBlockPort, id: string, kind: BlockKind) {
     this.worklet = worklet
     this.id = id
     this.kind = kind
@@ -58,7 +60,7 @@ export class RigBlock implements PresetBlock {
       this.worklet.setTrim(this.id, inputTrim, outputTrim)
     }
 
-    for (const [key, value] of Object.entries(params)) {
+    for (const [key, value] of orderedParamEntries(params)) {
       if (key === 'input_level' || key === 'output_level') continue
       // Slim size is intentionally not per-block adjustable in the inspector
       // (paramSchema hides the knob); slimmable models always run at max
@@ -70,8 +72,38 @@ export class RigBlock implements PresetBlock {
       // openaxe_set_reverb_algorithm. Reverb control knobs (roomSize/
       // damping/...) are routed by the worklet through the core's ReverbControl
       // mapping on setParam, so they stay generic.
+      // UI-only; effects/tempoSync.ts turns it into the block's time/rate.
+      if (key === 'tempoSync') continue
+      // Send/Return relay link (#566) - routing, not a DSP param. The
+      // Return's display index is UI-only.
+      if (key === 'relayIndex') continue
+      if (key === 'relayLink') {
+        if (typeof value === 'number') this.worklet.setRelayLink(this.id, value)
+        continue
+      }
+      if (key === 'relayHardware') {
+        if (typeof value === 'number') this.worklet.setRelayHardware(this.id, value)
+        continue
+      }
+      if (key === 'relayMuted') {
+        this.worklet.setRelayMuted(this.id, value === true || value === 1)
+        continue
+      }
+      if (key === 'relayCompensationMs') {
+        if (typeof value === 'number') this.worklet.setRelayCompensation(this.id, value)
+        continue
+      }
+      // UI-only: the last measured round trip, shown on the block.
+      if (key === 'relayLatencyMs') continue
       if (key === 'reverbAlgorithm' && typeof value === 'string') {
         this.worklet.setReverbAlgorithm(this.id, value)
+        continue
+      }
+      // The synth's selectors (oscillator ranges/waves, note source, ...) are
+      // its structured config, not core params (#595, effects/synthConfig.ts).
+      if (this.kind === 'synth' && isSynthConfigKey(key)) {
+        const mapped = synthConfigCode(key, value)
+        if (mapped) this.worklet.setSynthConfig(this.id, mapped.field, mapped.code)
         continue
       }
       if (key === 'model' && typeof value === 'string') {
@@ -164,6 +196,37 @@ export class RigBlock implements PresetBlock {
   clearIR(): void {
     this.loadedIr = null
     void this.worklet.unloadIr(this.id)
+  }
+
+  /**
+   * Cache transfer for GraphRig.adoptStage (issue #367): snapshot carries
+   * the already-live values, restore replays them onto a fresh live facade
+   * WITHOUT touching the worklet (the commit already made them live).
+   */
+  snapshotBlockState(): {
+    params: EffectParams
+    bypassed: boolean
+    loadedModel: { id: string; name: string } | null
+    loadedIr: { id: string; name: string } | null
+  } {
+    return {
+      params: { ...this.params },
+      bypassed: this.bypassed,
+      loadedModel: this.loadedModel ? { ...this.loadedModel } : null,
+      loadedIr: this.loadedIr ? { ...this.loadedIr } : null,
+    }
+  }
+
+  restoreBlockState(snapshot: {
+    params: EffectParams
+    bypassed: boolean
+    loadedModel: { id: string; name: string } | null
+    loadedIr: { id: string; name: string } | null
+  }): void {
+    this.params = { ...snapshot.params }
+    this.bypassed = snapshot.bypassed
+    this.loadedModel = snapshot.loadedModel ? { ...snapshot.loadedModel } : null
+    this.loadedIr = snapshot.loadedIr ? { ...snapshot.loadedIr } : null
   }
 }
 

@@ -2,19 +2,28 @@
  * The curated factory pack: a metadata-only manifest of Tone3000 tones the
  * maintainer curates (amp / amp-cab / pedal / cab-IR captures) plus the
  * presets that reference them. No model files are ever bundled - each model
- * is downloaded through the user's own authenticated Tone3000 account at
- * first-run time (see factory/factoryDownload.ts), with creator/source/url
- * attribution recorded, per the Tone3000 partner terms.
+ * is downloaded through the user's own authenticated Tone3000 account only
+ * after the user reviews the full list and clicks Download (see
+ * factory/factoryDownload.ts), with creator/source/url attribution recorded.
  *
  * Curation: add tone ids + model references to `FACTORY_PACK.models`, define
- * presets that use them, and list which bank slots scene 0 should reference.
- * `models` and `presets` are currently empty until curated - the factory
- * dialog's "Download" path degrades to a clear message in that case.
+ * presets that use them, and list which bank slots each scene references.
  */
 import { IN_RAIL, OUT_RAIL } from '../engine/gridConfig'
 import type { NamModelBlockKind } from '../engine/blocks/AmpBlock'
-import type { Tone3000Slot } from '../tone3000/types'
+import type { Gear, Tone3000Slot } from '../tone3000/types'
 import type { Preset, PresetBlockData, PresetEdgeData } from '../presets/types'
+
+function m(
+  toneId: number,
+  slot: Tone3000Slot,
+  name: string,
+  creator: string,
+  gear: Gear,
+  license = 't3k',
+): FactoryPackModel {
+  return { toneId, slot, name, creator, gear, license }
+}
 
 export interface FactoryPackModel {
   /** Curated Tone3000 tone id. */
@@ -23,8 +32,14 @@ export interface FactoryPackModel {
   slot: Tone3000Slot
   /** Optional: pin a specific model variant id from the tone; defaults to the first model returned. */
   modelId?: number
-  /** Curated display name (usually the tone title). */
+  /** Curated display name (usually the tone title). Shown in the pre-download disclosure. */
   name: string
+  /** Catalog `user.username` of the capture's creator - always shown next to the name. */
+  creator: string
+  /** Tone3000 gear type, for the disclosure list. */
+  gear: Gear
+  /** Creator-chosen license id (`t3k`, `cc-by`, ...), preserved and shown. */
+  license: string
 }
 
 export interface FactoryPackBlock {
@@ -39,48 +54,104 @@ export interface FactoryPackPreset {
   name: string
   /** Preset-bank slot (0-511) to place this preset into. */
   bankSlot: number
-  /** Amp/NAM blocks, each referencing a pack model. */
+  /** Amp/NAM blocks in signal order (e.g. a pedal first, then the amp), each referencing a pack model. */
   blocks: FactoryPackBlock[]
   /** Optional cab block - an index into FACTORY_PACK.models whose slot === 'ir'. */
   irRef?: number
 }
 
+export interface FactoryPackScene {
+  name: string
+  /** Preset-bank slots this scene's slots reference, in order (max SLOTS_PER_SCENE entries). */
+  slots: number[]
+}
+
 export interface FactoryPack {
   models: FactoryPackModel[]
   presets: FactoryPackPreset[]
-  /** Bank slots scene 0's 8 slots should reference (max SLOTS_PER_SCENE entries). */
-  scene0Slots: number[]
+  /** Scenes 1..n of the scene bank, wired in order. */
+  scenes: FactoryPackScene[]
 }
 
+/**
+ * The starter rig (issue #536). Only IDs plus the small metadata needed to
+ * disclose what will be downloaded (name, creator, gear, license) live here -
+ * never images, counts or model files. Picks come from the #535 curation
+ * (popularity-based, all licensed `t3k`).
+ */
 export const FACTORY_PACK: FactoryPack = {
   models: [
-    { toneId: 65578, slot: 'model', name: 'Marshall JMP-50 Lead 1969 Plexi A2' },
-    { toneId: 84862, slot: 'model', name: '5150 Stealth 100w Preamp - Blue, Red and Green' },
+    /* 0 */ m(
+      88775,
+      'model',
+      'Fender Super Reverb 1965 - Edge of Breakup - A2',
+      'amalgamaudio',
+      'amp-cab',
+    ),
+    /* 1 */ m(51649, 'model', "Deluxe Reverb '65 Reissue Clean", 'gindabestari', 'amp-cab'),
+    /* 2 */ m(87735, 'model', 'Marshall Jcm800 + V30 1960', 'flaviospanker', 'amp-cab'),
+    /* 3 */ m(86314, 'model', 'Ibanez TS9 Tube Screamer', 'madhatteramplab', 'pedal'),
+    /* 4 */ m(1071, 'model', 'Marshall JCM 800 2203', 'arthm', 'amp'),
+    /* 5 */ m(2129, 'ir', 'Marshall 4x12 V30 IR', 'magister', 'cab'),
+    /* 6 */ m(32868, 'model', 'Full Rig Peavey 5150 + Mesa 4x12', 'jpisoutoftune', 'amp-cab'),
+    /* 7 */ m(87914, 'model', 'Boss SD-1 Super Overdrive', 'ampspedalspickups', 'pedal'),
+    /* 8 */ m(88689, 'model', 'EVH 5150iii Ivory FULL Pack', 'ampspedalspickups', 'amp'),
+    /* 9 */ m(84863, 'ir', 'Mesa Oversized 4x12 V30', 'jpisoutoftune', 'cab'),
+    /* 10 */ m(31267, 'model', 'VOX AC30 CH [Hyper Accuracy+]', 'slamminmofo', 'amp'),
   ],
   presets: [
+    { id: 'factory-clean', name: 'Clean', bankSlot: 0, blocks: [{ modelRef: 0, kind: 'amp-cab' }] },
+    {
+      id: 'factory-deluxe-clean',
+      name: 'Deluxe Clean',
+      bankSlot: 1,
+      blocks: [{ modelRef: 1, kind: 'amp-cab' }],
+    },
+    {
+      id: 'factory-crunch',
+      name: 'Crunch',
+      bankSlot: 2,
+      blocks: [{ modelRef: 2, kind: 'amp-cab' }],
+    },
+    {
+      id: 'factory-crunch-boost',
+      name: 'Crunch Boost',
+      bankSlot: 3,
+      blocks: [
+        { modelRef: 3, kind: 'pedal' },
+        { modelRef: 2, kind: 'amp-cab' },
+      ],
+    },
     {
       id: 'factory-lead',
       name: 'Lead',
-      bankSlot: 0, // where it lands in the 512-slot bank
-      blocks: [{ modelRef: 0, kind: 'amp-cab' }], // modelRef 0 = models[0]
-      //  irRef: 2, // optional cab block → models[2]
+      bankSlot: 4,
+      blocks: [{ modelRef: 4, kind: 'amp' }],
+      irRef: 5,
+    },
+    { id: 'factory-metal', name: 'Metal', bankSlot: 5, blocks: [{ modelRef: 6, kind: 'amp-cab' }] },
+    {
+      id: 'factory-metal-boost',
+      name: 'Metal Boost',
+      bankSlot: 6,
+      blocks: [
+        { modelRef: 7, kind: 'pedal' },
+        { modelRef: 8, kind: 'amp' },
+      ],
+      irRef: 9,
     },
     {
-      id: 'factory-metal',
-      name: 'Metal',
-      bankSlot: 1, // where it lands in the 512-slot bank
-      blocks: [{ modelRef: 1, kind: 'amp-cab' }], // modelRef 0 = models[0]
-      // irRef: 2, // optional cab block → models[2]
+      id: 'factory-chime',
+      name: 'Chime',
+      bankSlot: 7,
+      blocks: [{ modelRef: 10, kind: 'amp' }],
+      irRef: 5,
     },
-    /*  {
-      id: 'factory-5150-lead',
-      name: '5150 Lead',
-      bankSlot: 0, // where it lands in the 512-slot bank
-      blocks: [{ modelRef: 0, kind: 'amp-cab' }], // modelRef 0 = models[0]
-      irRef: 2, // optional cab block → models[2]
-    }, */
   ],
-  scene0Slots: [0, 1],
+  scenes: [
+    { name: 'Clean & Crunch', slots: [0, 1, 2, 3] },
+    { name: 'Heavy', slots: [4, 5, 6, 7] },
+  ],
 }
 
 /** A pack model that resolved to a downloadable/cached library asset. */

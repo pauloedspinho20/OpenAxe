@@ -18,7 +18,10 @@
       "inkReverse3": "rgb(255 255 255 / 55%)",
       "shadowAmbient": "rgb(0 0 0 / 50%)",
       "shadowDeep": "rgb(0 0 0 / 70%)",
-      "shadowSoft": "rgb(0 0 0 / 90%)"
+      "shadowSoft": "rgb(0 0 0 / 90%)",
+      "stateSelected": "#2a2a28",
+      "stateSelectedBorder": "rgb(255 255 255 / 28%)",
+      "stateHover": "#292927"
     },
     "light": {
       "chassis": "#e7e2d6",
@@ -36,7 +39,10 @@
       "inkReverse3": "rgb(255 255 255 / 55%)",
       "shadowAmbient": "rgb(0 0 0 / 16%)",
       "shadowDeep": "rgb(0 0 0 / 30%)",
-      "shadowSoft": "rgb(0 0 0 / 22%)"
+      "shadowSoft": "rgb(0 0 0 / 22%)",
+      "stateSelected": "#ffffff",
+      "stateSelectedBorder": "rgb(0 0 0 / 32%)",
+      "stateHover": "#faf7f0"
     },
     "shared": {
       "screenBg": "#06070a",
@@ -55,6 +61,12 @@
       "ledHot": "#ff3b30",
       "ledHotBright": "#ff6a57",
       "ledOff": "#2a2a28",
+      "stateOn": "#5fdc7a",
+      "stateOnDim": "rgb(95 220 122 / 16%)",
+      "stateOnBorder": "rgb(95 220 122 / 45%)",
+      "stateOnInk": "#071a0c",
+      "stateDanger": "#ff3b30",
+      "stateDangerInk": "#ffffff",
       "meterOff": "#201f1d",
       "meterGlowGreen": "rgb(95 220 122 / 50%)",
       "meterGlowAmber": "rgb(255 176 32 / 50%)",
@@ -118,9 +130,15 @@
     "jackOffset": "-6px",
     "railMinWidth": "80px",
     "gridMinRow": "96px",
-    "gridMinCol": "100px"
+    "gridMinCol": "100px",
+    "targetMin": "28px",
+    "targetMinTouch": "44px",
+    "mobileTopbarH": "48px",
+    "mobileTabbarH": "56px",
+    "sheetRadius": "16px"
   },
   "container": {
+    "mwXxs": "320px",
     "mwXs": "520px",
     "mwSm": "640px",
     "mwMd": "720px",
@@ -137,6 +155,6 @@
   "shadow": {
     "panel": "0 1px 0 var(--seam) inset, 0 2px 6px var(--shadow-ambient)",
     "recessed": "inset 0 2px 5px var(--shadow-deep), inset 0 -1px 0 var(--highlight)",
-    "control": "0 1px 3px var(--shadow-soft), inset 0 1px 1px var(--highlight)"
+    "control": "1px 2px 4px var(--shadow-soft), inset 0 1px 1px var(--highlight)"
   }
 }

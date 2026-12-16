@@ -11,8 +11,21 @@ import { downloadPresetAsFile, readPresetFromFile } from '../../../presets/prese
 import { PRESET_SLOT_COUNT } from '../../../presets/presetBank'
 import type { Preset } from '../../../presets/types'
 import type { GraphRig } from '../../../engine/GraphRig'
-import { Dialog, HardwareButton, OutlineButton, toast } from '@openaxe/ui'
+import { useIsMobile } from '../../../hooks/useViewport'
+import {
+  BottomSheet,
+  Dialog,
+  HardwareButton,
+  HelpIcon,
+  OutlineButton,
+  Toggle,
+  toast,
+} from '@openaxe/ui'
+import { shouldWarnBeforeDiscarding } from '../../../presets/unsavedChanges'
+import { useSettingsStore } from '../../../state/settingsStore'
+import { startTour } from '../../../onboarding/tourRunner'
 import styles from './PresetManager.module.css'
+import { StarIcon, StarOutlineIcon } from '../../../../../../packages/ui/src/icons/GeneraIcons'
 
 export interface PresetManagerProps {
   rig: GraphRig | null
@@ -22,17 +35,20 @@ export interface PresetManagerProps {
 type ConfirmState =
   | { kind: 'delete'; slot: number | null; presetId: string; name: string }
   | { kind: 'overwrite'; slot: number; name: string }
+  /** Loading `preset` would replace a rig with unsaved edits (`name` is the edited preset, if any). */
+  | { kind: 'discard'; preset: Preset; name: string | null }
 
 /**
  * The preset bank surface: a fixed 512-slot grid (see presets/presetBank.ts)
  * where every saved preset lives in a numbered slot, plus the save-as-new /
  * import / export / delete actions around it. Scenes reference bank slots,
- * so in "pick" mode (opened from a scene slot's "Pick…" action) each filled
+ * so in "pick" mode (opened from a scene slot's "PICK" action) each filled
  * slot offers Assign, which points the targeted scene slot at this bank slot.
  * Presets that aren't placed in the bank yet (e.g. imported files, legacy
  * rows) are listed under "Unplaced" and can be placed or assigned from there.
  */
 export function PresetManager({ rig, context }: PresetManagerProps) {
+  const isMobile = useIsMobile()
   const open = usePresetManager((s) => s.open)
   const pickTarget = usePresetManager((s) => s.pickTarget)
   const closeManager = usePresetManager((s) => s.closeManager)
@@ -45,9 +61,29 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
   const [savingSlot, setSavingSlot] = useState<number | null>(null)
   const [saveName, setSaveName] = useState('')
   const [confirm, setConfirm] = useState<ConfirmState | null>(null)
+  const [lastConfirm, setLastConfirm] = useState<ConfirmState | null>(null)
+  if (confirm !== null && confirm !== lastConfirm) {
+    setLastConfirm(confirm)
+  }
+  const displayConfirm = confirm ?? lastConfirm
+  const [dontAskAgain, setDontAskAgain] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [missingAssetsNote, setMissingAssetsNote] = useState<string | null>(null)
+  const [filterQuery, setFilterQuery] = useState('')
+  const [filledOnly, setFilledOnly] = useState(false)
+  const [actionSheetTarget, setActionSheetTarget] = useState<{
+    slot: number | null
+    preset: Preset
+  } | null>(null)
+  const [lastActionSheet, setLastActionSheet] = useState<{
+    slot: number | null
+    preset: Preset
+  } | null>(null)
+  if (actionSheetTarget !== null && actionSheetTarget !== lastActionSheet) {
+    setLastActionSheet(actionSheetTarget)
+  }
+  const displayActionSheet = actionSheetTarget ?? lastActionSheet
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const refresh = async () => {
@@ -55,7 +91,13 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
   }
 
   useEffect(() => {
-    if (open) void refresh()
+    if (open) {
+      void refresh()
+    } else {
+      setFilterQuery('')
+      setFilledOnly(false)
+      setActionSheetTarget(null)
+    }
   }, [open])
 
   const presetsById = useMemo(() => new Map(presets.map((p) => [p.id, p])), [presets])
@@ -63,6 +105,32 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
     () => presets.filter((p) => !bankSlots.includes(p.id)),
     [presets, bankSlots],
   )
+  const normalizedQuery = filterQuery.trim().toLowerCase()
+  const visibleBankSlots = useMemo(() => {
+    const all = Array.from({ length: PRESET_SLOT_COUNT }, (_, i) => i)
+    if (!isMobile || (!filledOnly && !normalizedQuery)) return all
+    return all.filter((slot) => {
+      const presetId = bankSlots[slot]
+      const preset = presetId ? (presetsById.get(presetId) ?? null) : null
+      if (filledOnly && !preset) return false
+      if (!normalizedQuery) return true
+      const slotNum = String(slot + 1).padStart(3, '0')
+      if (slotNum.includes(normalizedQuery)) return true
+      if (!preset) return false
+      return (
+        preset.name.toLowerCase().includes(normalizedQuery) ||
+        preset.tags.some((t) => t.toLowerCase().includes(normalizedQuery))
+      )
+    })
+  }, [isMobile, filledOnly, normalizedQuery, bankSlots, presetsById])
+  const visibleUnplaced = useMemo(() => {
+    if (!isMobile || !normalizedQuery) return unplaced
+    return unplaced.filter(
+      (preset) =>
+        preset.name.toLowerCase().includes(normalizedQuery) ||
+        preset.tags.some((t) => t.toLowerCase().includes(normalizedQuery)),
+    )
+  }, [isMobile, normalizedQuery, unplaced])
 
   if (!open) return null
 
@@ -170,7 +238,7 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
         await deletePreset(confirm.presetId)
         if (confirm.slot != null) setBankSlot(confirm.slot, null)
         toast.success(`Deleted "${confirm.name}"`)
-      } else {
+      } else if (confirm.kind === 'overwrite') {
         await overwriteSlot(confirm.slot)
       }
       await refresh()
@@ -182,7 +250,32 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
     }
   }
 
+  /**
+   * Load `preset` into the live rig - first asking, like the preset bar does,
+   * when that would throw away unsaved edits (unless the user turned the
+   * warning off in Settings → General).
+   */
   const handleLoad = async (preset: Preset) => {
+    if (rig && context && shouldWarnBeforeDiscarding(rig)) {
+      setDontAskAgain(false)
+      setConfirm({
+        kind: 'discard',
+        preset,
+        name: useCurrentPresetStore.getState().saved?.name ?? null,
+      })
+      return
+    }
+    await loadPreset(preset)
+  }
+
+  /** DISCARD & LOAD from the unsaved-changes prompt. */
+  const confirmDiscardAndLoad = (preset: Preset) => {
+    if (dontAskAgain) useSettingsStore.getState().setWarnUnsavedPreset(false)
+    setConfirm(null)
+    void loadPreset(preset)
+  }
+
+  const loadPreset = async (preset: Preset) => {
     if (!rig || !context) {
       setError('Power on before loading a preset.')
       return
@@ -359,87 +452,93 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
         <div className={styles.rowActions}>
           {pickTarget ? (
             preset ? (
-              <button
-                type="button"
-                className={styles.actionBtn}
+              <HardwareButton
+                size="small"
+                label="Assign"
+                ariaLabel={`Assign ${preset.name}`}
                 onClick={() => handleAssignBankSlot(slot)}
-                aria-label={`Assign ${preset.name}`}
-              >
-                Assign
-              </button>
+              />
             ) : (
               <span className={styles.emptyLabel}>—</span>
             )
           ) : preset ? (
-            <>
-              <button
-                type="button"
-                className={styles.actionBtn}
-                onClick={() => void handleLoad(preset)}
-                disabled={busy}
-                aria-label={`Load ${preset.name}`}
-              >
-                Load
-              </button>
-              <button
-                type="button"
-                className={styles.actionBtn}
-                onClick={() => startSave(slot)}
-                disabled={busy || !rig}
-                aria-label={`Save current rig into slot ${slot + 1}`}
-                title="Replace this slot's preset with the current rig"
-              >
-                Save
-              </button>
-              <button
-                type="button"
-                className={styles.actionBtn}
-                onClick={() => startRename(slot)}
-                aria-label={`Rename ${preset.name}`}
-              >
-                Rename
-              </button>
-              <button
-                type="button"
-                className={styles.actionBtn}
-                onClick={() => downloadPresetAsFile(preset)}
-                aria-label={`Export ${preset.name}`}
-              >
-                Export
-              </button>
-              <button
-                type="button"
-                className={`${styles.actionBtn} ${styles.actionBtnDanger}`}
-                onClick={() => requestDelete(slot, presetId!, preset.name)}
-                disabled={busy}
-                aria-label={`Delete ${preset.name}`}
-              >
-                Delete
-              </button>
-              <button
-                type="button"
-                className={styles.favoriteBtn}
-                onClick={() => void handleToggleFavorite(preset)}
-                aria-label={
-                  preset.favorite ? `Unfavorite ${preset.name}` : `Favorite ${preset.name}`
-                }
-                title={preset.favorite ? 'Unfavorite' : 'Favorite'}
-              >
-                {preset.favorite ? '★' : '☆'}
-              </button>
-            </>
+            isMobile ? (
+              <>
+                <HardwareButton
+                  size="small"
+                  label="Load"
+                  ariaLabel={`Load ${preset.name}`}
+                  disabled={busy}
+                  onClick={() => void handleLoad(preset)}
+                />
+                <HardwareButton
+                  size="small"
+                  label="•••"
+                  ariaLabel={`Actions for ${preset.name}`}
+                  onClick={() => setActionSheetTarget({ slot, preset })}
+                />
+              </>
+            ) : (
+              <>
+                <HardwareButton
+                  size="small"
+                  label="Load"
+                  ariaLabel={`Load ${preset.name}`}
+                  disabled={busy}
+                  onClick={() => void handleLoad(preset)}
+                />
+                <HardwareButton
+                  size="small"
+                  label="Save"
+                  ariaLabel={`Save current rig into slot ${slot + 1}`}
+                  title="Replace this slot's preset with the current rig"
+                  disabled={busy || !rig}
+                  onClick={() => startSave(slot)}
+                />
+                <HardwareButton
+                  size="small"
+                  label="Rename"
+                  ariaLabel={`Rename ${preset.name}`}
+                  onClick={() => startRename(slot)}
+                />
+                <HardwareButton
+                  size="small"
+                  label="Export"
+                  ariaLabel={`Export ${preset.name}`}
+                  onClick={() => downloadPresetAsFile(preset)}
+                />
+                <HardwareButton
+                  size="small"
+                  label="Delete"
+                  variant="danger"
+                  ariaLabel={`Delete ${preset.name}`}
+                  disabled={busy}
+                  onClick={() => requestDelete(slot, presetId!, preset.name)}
+                />
+                <HardwareButton
+                  size="small"
+                  label={preset.favorite ? '★' : '☆'}
+                  icon={preset.favorite ? <StarIcon /> : <StarOutlineIcon />}
+                  iconOnly
+                  active={!!preset.favorite}
+                  ariaLabel={
+                    preset.favorite ? `Unfavorite ${preset.name}` : `Favorite ${preset.name}`
+                  }
+                  title={preset.favorite ? 'Unfavorite' : 'Favorite'}
+                  onClick={() => void handleToggleFavorite(preset)}
+                />
+              </>
+            )
           ) : (
             rig && (
-              <button
-                type="button"
-                className={styles.actionBtn}
-                onClick={() => startSave(slot)}
-                disabled={busy}
-                aria-label={`Save current rig into slot ${slot + 1}`}
+              <HardwareButton
+                size="small"
+                label="Save"
+                ariaLabel={`Save current rig into slot ${slot + 1}`}
                 title="Save the current rig into this slot"
-              >
-                Save
-              </button>
+                disabled={busy}
+                onClick={() => startSave(slot)}
+              />
             )
           )}
         </div>
@@ -448,10 +547,10 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
   }
 
   const renderUnplaced = () =>
-    unplaced.length > 0 && (
+    visibleUnplaced.length > 0 && (
       <>
         <p className={styles.sectionHeading}>Unplaced</p>
-        {unplaced.map((preset) => (
+        {visibleUnplaced.map((preset) => (
           <div key={preset.id} className={styles.row}>
             <span className={styles.slotIndex}>—</span>
             <div className={styles.rowInfo}>
@@ -463,62 +562,70 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
             </div>
             <div className={styles.rowActions}>
               {pickTarget ? (
-                <button
-                  type="button"
-                  className={styles.actionBtn}
+                <HardwareButton
+                  size="small"
+                  label="Assign"
+                  ariaLabel={`Assign ${preset.name}`}
                   onClick={() => handleAssignPreset(preset)}
-                  aria-label={`Assign ${preset.name}`}
-                >
-                  Assign
-                </button>
+                />
+              ) : isMobile ? (
+                <>
+                  <HardwareButton
+                    size="small"
+                    label="Load"
+                    ariaLabel={`Load ${preset.name}`}
+                    disabled={busy}
+                    onClick={() => void handleLoad(preset)}
+                  />
+                  <HardwareButton
+                    size="small"
+                    label="•••"
+                    ariaLabel={`Actions for ${preset.name}`}
+                    onClick={() => setActionSheetTarget({ slot: null, preset })}
+                  />
+                </>
               ) : (
                 <>
-                  <button
-                    type="button"
-                    className={styles.actionBtn}
-                    onClick={() => handlePlace(preset)}
-                    aria-label={`Place ${preset.name}`}
+                  <HardwareButton
+                    size="small"
+                    label="Place"
+                    ariaLabel={`Place ${preset.name}`}
                     title="Put this preset in the first free bank slot"
-                  >
-                    Place
-                  </button>
-                  <button
-                    type="button"
-                    className={styles.actionBtn}
-                    onClick={() => void handleLoad(preset)}
+                    onClick={() => handlePlace(preset)}
+                  />
+                  <HardwareButton
+                    size="small"
+                    label="Load"
+                    ariaLabel={`Load ${preset.name}`}
                     disabled={busy}
-                    aria-label={`Load ${preset.name}`}
-                  >
-                    Load
-                  </button>
-                  <button
-                    type="button"
-                    className={styles.actionBtn}
+                    onClick={() => void handleLoad(preset)}
+                  />
+                  <HardwareButton
+                    size="small"
+                    label="Export"
+                    ariaLabel={`Export ${preset.name}`}
                     onClick={() => downloadPresetAsFile(preset)}
-                    aria-label={`Export ${preset.name}`}
-                  >
-                    Export
-                  </button>
-                  <button
-                    type="button"
-                    className={styles.favoriteBtn}
-                    onClick={() => void handleToggleFavorite(preset)}
-                    aria-label={
+                  />
+                  <HardwareButton
+                    size="small"
+                    label={preset.favorite ? '★' : '☆'}
+                    icon={preset.favorite ? <StarIcon /> : <StarOutlineIcon />}
+                    iconOnly
+                    active={!!preset.favorite}
+                    ariaLabel={
                       preset.favorite ? `Unfavorite ${preset.name}` : `Favorite ${preset.name}`
                     }
                     title={preset.favorite ? 'Unfavorite' : 'Favorite'}
-                  >
-                    {preset.favorite ? '★' : '☆'}
-                  </button>
-                  <button
-                    type="button"
-                    className={`${styles.actionBtn} ${styles.actionBtnDanger}`}
-                    onClick={() => requestDelete(null, preset.id, preset.name)}
+                    onClick={() => void handleToggleFavorite(preset)}
+                  />
+                  <HardwareButton
+                    size="small"
+                    label="Delete"
+                    variant="danger"
+                    ariaLabel={`Delete ${preset.name}`}
                     disabled={busy}
-                    aria-label={`Delete ${preset.name}`}
-                  >
-                    Delete
-                  </button>
+                    onClick={() => requestDelete(null, preset.id, preset.name)}
+                  />
                 </>
               )}
             </div>
@@ -540,9 +647,20 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
         width="min(680px, 92vw)"
         maxHeight="min(80svh, 720px)"
         zIndex={300}
+        mobilePresentation="fullscreen"
+        headerActions={
+          <HardwareButton
+            size="small"
+            icon={<HelpIcon size={14} />}
+            iconOnly
+            label="Tour this dialog"
+            title="Tour scenes & presets"
+            onClick={() => void startTour('scenes-presets')}
+          />
+        }
       >
         {!pickTarget && (
-          <div className={styles.saveRow}>
+          <div className={styles.saveRow} data-tour="presets-io">
             <input
               type="text"
               className={styles.nameInput}
@@ -568,9 +686,28 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
               }}
             />
             <HardwareButton
-              label="Import…"
+              label="Import"
               onClick={() => fileInputRef.current?.click()}
               disabled={busy}
+            />
+          </div>
+        )}
+
+        {isMobile && (
+          <div className={styles.filterBar} data-tour="presets-search">
+            <input
+              type="search"
+              className={styles.filterInput}
+              placeholder="Filter presets"
+              aria-label="Filter presets"
+              value={filterQuery}
+              onChange={(e) => setFilterQuery(e.target.value)}
+            />
+            <HardwareButton
+              size="small"
+              label={filledOnly ? 'Used only' : 'All slots'}
+              active={filledOnly}
+              onClick={() => setFilledOnly((v) => !v)}
             />
           </div>
         )}
@@ -581,38 +718,166 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
         {error && <p className={styles.error}>{error}</p>}
         {missingAssetsNote && <p className={styles.hint}>{missingAssetsNote}</p>}
 
-        <div className={styles.list}>
-          {Array.from({ length: PRESET_SLOT_COUNT }, (_, i) => renderBankSlotRow(i))}
+        <div className={styles.list} data-tour="presets-list">
+          {visibleBankSlots.map((slot) => renderBankSlotRow(slot))}
           {renderUnplaced()}
         </div>
       </Dialog>
 
-      {confirm && (
+      {displayActionSheet && (
+        <BottomSheet
+          open={actionSheetTarget !== null}
+          onClose={() => setActionSheetTarget(null)}
+          title={displayActionSheet.preset.name}
+          zIndex={350}
+        >
+          <div className={styles.sheetActions}>
+            <HardwareButton
+              label="Load"
+              fullWidth
+              disabled={busy}
+              onClick={() => {
+                const targetPreset = displayActionSheet.preset
+                setActionSheetTarget(null)
+                void handleLoad(targetPreset)
+              }}
+            />
+            {displayActionSheet.slot !== null && rig && (
+              <HardwareButton
+                label="Overwrite with current rig"
+                fullWidth
+                disabled={busy}
+                onClick={() => {
+                  const slot = displayActionSheet.slot!
+                  setActionSheetTarget(null)
+                  startSave(slot)
+                }}
+              />
+            )}
+            {displayActionSheet.slot !== null && (
+              <HardwareButton
+                label="Rename"
+                fullWidth
+                onClick={() => {
+                  const slot = displayActionSheet.slot!
+                  setActionSheetTarget(null)
+                  startRename(slot)
+                }}
+              />
+            )}
+            {displayActionSheet.slot === null && (
+              <HardwareButton
+                label="Place in bank"
+                fullWidth
+                onClick={() => {
+                  const preset = displayActionSheet.preset
+                  setActionSheetTarget(null)
+                  handlePlace(preset)
+                }}
+              />
+            )}
+            <HardwareButton
+              label={
+                displayActionSheet.preset.favorite ? 'Remove from favorites' : 'Add to favorites'
+              }
+              active={!!displayActionSheet.preset.favorite}
+              fullWidth
+              onClick={() => {
+                const preset = displayActionSheet.preset
+                setActionSheetTarget(null)
+                void handleToggleFavorite(preset)
+              }}
+            />
+            <HardwareButton
+              label="Export JSON"
+              fullWidth
+              onClick={() => {
+                const preset = displayActionSheet.preset
+                setActionSheetTarget(null)
+                downloadPresetAsFile(preset)
+              }}
+            />
+            <HardwareButton
+              label="Delete"
+              variant="danger"
+              fullWidth
+              disabled={busy}
+              onClick={() => {
+                const { slot, preset } = displayActionSheet
+                setActionSheetTarget(null)
+                requestDelete(slot, preset.id, preset.name)
+              }}
+            />
+          </div>
+        </BottomSheet>
+      )}
+
+      {displayConfirm && (
         <Dialog
-          open
-          title={confirm.kind === 'delete' ? 'DELETE PRESET' : 'OVERWRITE PRESET'}
+          open={confirm !== null}
+          title={
+            displayConfirm.kind === 'delete'
+              ? 'DELETE PRESET'
+              : displayConfirm.kind === 'discard'
+                ? 'UNSAVED CHANGES'
+                : 'OVERWRITE PRESET'
+          }
           onClose={() => setConfirm(null)}
           width="min(380px, 90vw)"
           zIndex={400}
+          mobilePresentation="sheet"
         >
-          <p className={styles.hint}>
-            {confirm.kind === 'delete'
-              ? `Delete "${confirm.name}"` +
-                (confirm.slot != null ? ` from preset slot ${confirm.slot + 1}` : '') +
-                '? This cannot be undone.'
-              : `Preset slot ${confirm.slot + 1} already holds "${confirm.name}". Replace it with the current rig?`}
-          </p>
-          <div className={styles.confirmRow}>
-            <OutlineButton onClick={() => setConfirm(null)} disabled={busy}>
-              Cancel
-            </OutlineButton>
-            <HardwareButton
-              label={confirm.kind === 'delete' ? 'Delete' : 'Overwrite'}
-              variant="danger"
-              onClick={() => void handleConfirm()}
-              disabled={busy}
-            />
-          </div>
+          {displayConfirm.kind === 'discard' ? (
+            <>
+              <p className={styles.hint}>
+                {displayConfirm.name
+                  ? `"${displayConfirm.name}" has changes that haven't been saved.`
+                  : 'The current rig has not been saved as a preset.'}{' '}
+                Loading "{displayConfirm.preset.name}" will lose them.
+              </p>
+              {/* Only DISCARD honours this, as in the preset bar's prompt. */}
+              <Toggle
+                labelPosition="left"
+                label="Don't ask again"
+                checked={dontAskAgain}
+                onChange={setDontAskAgain}
+              />
+              <div className={styles.confirmRow}>
+                <OutlineButton onClick={() => setConfirm(null)} disabled={busy}>
+                  Cancel
+                </OutlineButton>
+                <HardwareButton
+                  label="Discard & Load"
+                  variant="danger"
+                  onClick={() => confirmDiscardAndLoad(displayConfirm.preset)}
+                  disabled={busy}
+                />
+              </div>
+            </>
+          ) : (
+            <>
+              <p className={styles.hint}>
+                {displayConfirm.kind === 'delete'
+                  ? `Delete "${displayConfirm.name}"` +
+                    (displayConfirm.slot != null
+                      ? ` from preset slot ${displayConfirm.slot + 1}`
+                      : '') +
+                    '? This cannot be undone.'
+                  : `Preset slot ${displayConfirm.slot + 1} already holds "${displayConfirm.name}". Replace it with the current rig?`}
+              </p>
+              <div className={styles.confirmRow}>
+                <OutlineButton onClick={() => setConfirm(null)} disabled={busy}>
+                  Cancel
+                </OutlineButton>
+                <HardwareButton
+                  label={displayConfirm.kind === 'delete' ? 'Delete' : 'Overwrite'}
+                  variant="danger"
+                  onClick={() => void handleConfirm()}
+                  disabled={busy}
+                />
+              </div>
+            </>
+          )}
         </Dialog>
       )}
     </>

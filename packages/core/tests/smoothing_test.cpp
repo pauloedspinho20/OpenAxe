@@ -4,7 +4,7 @@
 // instead of stepping once per buffer (the zipper-noise failure mode), and
 // that a param explicitly marked "none" (a reverb's dry/wet level) snaps to
 // its target on the very first sample. Exercises openaxe::engine::
-// AudioEngine directly. Needs NAM_CORE_DIR/DRAGONFLY_DIR initialized, same
+// AudioEngine directly. Needs NAM_CORE_DIR initialized, same
 // as engine_test.cpp.
 #include "openaxe/engine.h"
 

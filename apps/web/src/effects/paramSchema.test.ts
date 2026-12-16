@@ -1,5 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { getParamSchema } from './paramSchema'
+import { getMixerParamSchema, getParamSchema } from './paramSchema'
+import type { BlockInstance, EdgeInstance } from '../state/graphStore'
+
+function mixerBlock(id: string): BlockInstance {
+  return { id, kind: 'mixer', row: 0, col: 4, params: {} }
+}
+
+function sourceBlock(id: string, kind: BlockInstance['kind']): BlockInstance {
+  return { id, kind, row: 0, col: 2, params: {} }
+}
+
+function edge(id: string, fromId: string, toId: string, port: number): EdgeInstance {
+  return { id, from: { blockId: fromId, port: 0 }, to: { blockId: toId, port } }
+}
 
 /** The per-block Input/Output trim knobs read in dB, not percent. */
 describe('I/O trim knob labels', () => {
@@ -25,5 +38,53 @@ describe('I/O trim knob labels', () => {
 
   it('formats silence as −∞dB rather than -inf', () => {
     expect(trimFormat('output_level')(0)).toBe('−∞dB')
+  })
+})
+
+describe('getMixerParamSchema', () => {
+  it('labels a connected input by its source block', () => {
+    const mixer = mixerBlock('m')
+    const delay = sourceBlock('d', 'delay')
+    const schema = getMixerParamSchema('m', [mixer, delay], [edge('e1', 'd', 'm', 0)])
+    expect(schema.find((f) => f.key === 'in0_level')).toMatchObject({
+      label: 'Delay Volume',
+      disabled: false,
+    })
+    expect(schema.find((f) => f.key === 'in0_pan')).toMatchObject({
+      label: 'Delay Pan',
+      disabled: false,
+    })
+  })
+
+  it('labels a Return input by the Send it reads, not by the Return (#566)', () => {
+    const mixer = mixerBlock('m')
+    const send1 = { ...sourceBlock('s1', 'send'), params: { relayLink: 1 } }
+    const send2 = { ...sourceBlock('s2', 'send'), params: { relayLink: 2 } }
+    const ret = { ...sourceBlock('r', 'return'), params: { relayLink: 2, relayIndex: 1 } }
+    const schema = getMixerParamSchema('m', [mixer, send1, send2, ret], [edge('e1', 'r', 'm', 0)])
+    expect(schema.find((f) => f.key === 'in0_level')).toMatchObject({ label: 'Send 2 Volume' })
+    expect(schema.find((f) => f.key === 'in0_pan')).toMatchObject({ label: 'Send 2 Pan' })
+  })
+
+  it('disables an input with no connected block but keeps its numbered label', () => {
+    const mixer = mixerBlock('m')
+    const schema = getMixerParamSchema('m', [mixer], [])
+    expect(schema.find((f) => f.key === 'in2_level')).toMatchObject({
+      label: 'Input 3 Level',
+      disabled: true,
+    })
+    expect(schema.find((f) => f.key === 'in2_pan')).toMatchObject({
+      label: 'Input 3 Pan',
+      disabled: true,
+    })
+  })
+
+  it('keeps a numbered label but stays enabled for an IN-rail-fed input', () => {
+    const mixer = mixerBlock('m')
+    const schema = getMixerParamSchema('m', [mixer], [edge('e1', 'IN', 'm', 0)])
+    expect(schema.find((f) => f.key === 'in0_level')).toMatchObject({
+      label: 'Input 1 Level',
+      disabled: false,
+    })
   })
 })

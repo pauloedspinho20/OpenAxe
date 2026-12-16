@@ -2,65 +2,70 @@ import { useEffect, type CSSProperties, type ReactNode } from 'react'
 import styles from './Dialog.module.css'
 import { HardwareButton } from '../../primitives'
 import { CloseIcon } from '../../icons/GeneraIcons'
+import { useAnimatedPresence } from '../useAnimatedPresence'
 
-let dialogLockCount = 0
-let savedBodyOverflow = ''
-let savedHtmlOverflow = ''
-let savedBodyPaddingRight = ''
+export type DialogMobilePresentation = 'centered' | 'sheet' | 'fullscreen'
 
 export interface DialogProps {
-  className?: string
+  className?: string | undefined
   open: boolean
   onClose: () => void
+  closeDisabled?: boolean | undefined
   title: string
   children: ReactNode
+  /** Extra header content (tabs, filters), laid out between the title and the close button. */
   headerContent?: ReactNode
-  width?: string
-  zIndex?: number
-  maxHeight?: string
-  ariaLabel?: string
+  /**
+   * Small actions pinned to the right of the header, just before the close
+   * button - e.g. the "Tour this dialog" help button.
+   */
+  headerActions?: ReactNode
+  width?: string | undefined
+  zIndex?: number | undefined
+  maxHeight?: string | undefined
+  ariaLabel?: string | undefined
+  /** Fill the viewport edge-to-edge on narrow mobile screens (<=920px). */
+  fullScreenMobile?: boolean | undefined
+  /** How the dialog adapts on mobile screens (<=920px). Overrides `fullScreenMobile`. */
+  mobilePresentation?: DialogMobilePresentation | undefined
 }
 
 export function Dialog({
   className,
   open,
   onClose,
+  closeDisabled = false,
   title,
   children,
   headerContent,
+  headerActions,
   width,
   zIndex,
   maxHeight,
   ariaLabel,
+  fullScreenMobile = false,
+  mobilePresentation,
 }: DialogProps) {
+  const { hostRef, panelRef, rendered, closing } = useAnimatedPresence(open)
+
   useEffect(() => {
-    if (!open) return
-    if (typeof document === 'undefined') return
-
-    if (dialogLockCount === 0) {
-      savedBodyOverflow = document.body.style.overflow
-      savedHtmlOverflow = document.documentElement.style.overflow
-      savedBodyPaddingRight = document.body.style.paddingRight
-      const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth
-      document.body.style.overflow = 'hidden'
-      document.documentElement.style.overflow = 'hidden'
-      if (scrollbarWidth > 0) {
-        document.body.style.paddingRight = `${scrollbarWidth}px`
+    if (!open || closeDisabled) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        onClose()
       }
     }
-    dialogLockCount += 1
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [open, closeDisabled, onClose])
 
-    return () => {
-      dialogLockCount = Math.max(0, dialogLockCount - 1)
-      if (dialogLockCount === 0) {
-        document.body.style.overflow = savedBodyOverflow
-        document.documentElement.style.overflow = savedHtmlOverflow
-        document.body.style.paddingRight = savedBodyPaddingRight
-      }
-    }
-  }, [open])
+  if (!rendered) return null
 
-  if (!open) return null
+  const presentation: DialogMobilePresentation =
+    mobilePresentation ?? (fullScreenMobile ? 'fullscreen' : 'centered')
 
   const style = {
     ...(width && { '--dialog-w': width }),
@@ -70,24 +75,49 @@ export function Dialog({
 
   return (
     <div
-      className={styles.overlay}
+      ref={hostRef}
+      className={[
+        styles.overlay,
+        presentation === 'fullscreen' ? styles.overlayFullMobile : '',
+        presentation === 'sheet' ? styles.overlaySheetMobile : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
       style={style}
-      onClick={onClose}
+      data-closing={closing ? 'true' : undefined}
+      aria-hidden={closing || undefined}
+      onClick={closeDisabled || closing ? undefined : onClose}
       role="dialog"
       aria-label={ariaLabel ?? title}
     >
-      <div className={[styles.dialog, className].join(' ')} onClick={(e) => e.stopPropagation()}>
+      <div
+        ref={panelRef}
+        className={[
+          styles.dialog,
+          presentation === 'fullscreen' ? styles.dialogFullMobile : '',
+          presentation === 'sheet' ? styles.dialogSheetMobile : '',
+          className,
+        ]
+          .filter(Boolean)
+          .join(' ')}
+        onClick={(e) => e.stopPropagation()}
+      >
+        {presentation === 'sheet' && <div className={styles.sheetHandle} aria-hidden="true" />}
         <div className={styles.header}>
           <span className={styles.title}>{title}</span>
           {headerContent && <div className={styles.headerExtra}>{headerContent}</div>}
-          <HardwareButton
-            size="small"
-            icon={<CloseIcon size={12} />}
-            onClick={onClose}
-            aria-label="Close"
-            label="Close"
-            iconOnly
-          ></HardwareButton>
+          <div className={styles.headerEnd}>
+            {headerActions}
+            <HardwareButton
+              size="small"
+              icon={<CloseIcon size={12} />}
+              onClick={closing ? undefined : onClose}
+              disabled={closeDisabled || closing}
+              ariaLabel="Close"
+              label="Close"
+              iconOnly
+            />
+          </div>
         </div>
         <div className={styles.body}>{children}</div>
       </div>

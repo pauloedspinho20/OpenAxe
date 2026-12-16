@@ -16,11 +16,8 @@ export type BlockKind =
   | 'outboard'
   | 'space'
   | 'mixer'
-  | 'splitter'
-  | 'send-1'
-  | 'return-1'
-  | 'send-2'
-  | 'return-2'
+  | 'send'
+  | 'return'
   | 'noise-gate'
   | 'compressor'
   | 'eq'
@@ -35,6 +32,7 @@ export type BlockKind =
   | 'pitch-shifter'
   | 'granular-delay'
   | 'rotary'
+  | 'synth'
 
 const GLYPHS: Record<BlockKind, ReactNode> = {
   amp: (
@@ -72,10 +70,13 @@ const GLYPHS: Record<BlockKind, ReactNode> = {
   ),
   outboard: (
     <>
-      <rect x="3" y="5" width="18" height="13" rx="1" />
-      <Dot cx="8" cy="11.5" r={1.6} />
-      <Dot cx="14" cy="11.5" r={1.6} />
-      <path d="M5 16h14" />
+      <rect x="1" y="4" width="22" height="16" rx="2" strokeWidth="2" />
+      <Dot cx="7" cy="9.5" />
+      <Dot cx="12" cy="9.5" />
+      <Dot cx="17" cy="9.5" />
+      <Dot cx="7" cy="14.5" />
+      <Dot cx="12" cy="14.5" />
+      <Dot cx="17" cy="14.5" />
     </>
   ),
   space: (
@@ -92,43 +93,16 @@ const GLYPHS: Record<BlockKind, ReactNode> = {
       <circle cx="19" cy="16" r={1.6} fill="currentColor" stroke="none" />
     </>
   ),
-  splitter: (
-    <>
-      <path d="M4 12h5" />
-      <Dot cx="4" cy="12" />
-      <path d="M9 12l5-5M9 12l5 5" />
-      <Dot cx="16" cy="7" r={0.9} />
-      <Dot cx="16" cy="17" r={0.9} />
-    </>
-  ),
-  'send-1': (
+  send: (
     <>
       <path d="M3 12h13" />
       <path d="M16 7l5 5-5 5" />
-      <Dot cx="8" cy="17" />
     </>
   ),
-  'send-2': (
-    <>
-      <path d="M3 12h13" />
-      <path d="M16 7l5 5-5 5" />
-      <Dot cx="6.5" cy="17" />
-      <Dot cx="10.5" cy="17" />
-    </>
-  ),
-  'return-1': (
+  return: (
     <>
       <path d="M8 7l-5 5 5 5" />
       <path d="M3 12h18" />
-      <Dot cx="8" cy="17" />
-    </>
-  ),
-  'return-2': (
-    <>
-      <path d="M8 7l-5 5 5 5" />
-      <path d="M3 12h18" />
-      <Dot cx="6.5" cy="17" />
-      <Dot cx="10.5" cy="17" />
     </>
   ),
   'noise-gate': (
@@ -197,13 +171,13 @@ const GLYPHS: Record<BlockKind, ReactNode> = {
   ),
   filter: (
     <>
-      <path d="M4 7h16l-5 7v4l-6-4v-4z" />
+      <path d="M1 2h22l-7 13v7l-7-7v-6z" strokeWidth="2" />
     </>
   ),
   'pitch-shifter': (
     <>
-      <path d="M5 16l4-8 4 8M6.5 14h5" />
-      <path d="M14 9l4 3-4 3" />
+      <path d="M8 3v7a4 4 0 0 0 8 0V3" />
+      <path d="M12 14v7" />
     </>
   ),
   'granular-delay': (
@@ -216,8 +190,15 @@ const GLYPHS: Record<BlockKind, ReactNode> = {
   ),
   rotary: (
     <>
-      <circle cx="12" cy="10" r="4.5" />
-      <path d="M12 14.5v4M8 18.5h8" />
+      <circle cx="12" cy="9" r="7.5" strokeWidth="2" />
+      <path d="M12 16.5v6M8 23h8" strokeWidth="2" />
+    </>
+  ),
+  synth: (
+    <>
+      <rect x="0.7" y="0.7" width="22.5" height="22.5" rx="1" />
+      <path strokeWidth="5" d="M8 0v13M16 0v13" />
+      <path d="M8 0v23M16 0v23" />
     </>
   ),
 }
@@ -283,9 +264,9 @@ export function BlockIcon({ kind, ...rest }: { kind: BlockKind } & IconProps) {
         strokeLinejoin="round"
         {...rest}
       >
-        <circle cx="4" cy="12" r="4" fill="currentColor" stroke="none" />
-        <circle cx="13.5" cy="12" r="3" fill="currentColor" stroke="none" />
-        <circle cx="21.5" cy="12" r="2" fill="currentColor" stroke="none" />
+        <circle cx="5" cy="12" r="5" fill="currentColor" stroke="none" />
+        <circle cx="15" cy="12" r="3" fill="currentColor" stroke="none" />
+        <circle cx="22" cy="12" r="2" fill="currentColor" stroke="none" />
       </svg>
     )
   }
@@ -406,7 +387,7 @@ export function BlockIcon({ kind, ...rest }: { kind: BlockKind } & IconProps) {
     )
   }
 
-  if (['send-1', 'send-2'].includes(kind)) {
+  if (kind === 'send') {
     return (
       <svg
         stroke="currentColor"
@@ -425,7 +406,7 @@ export function BlockIcon({ kind, ...rest }: { kind: BlockKind } & IconProps) {
     )
   }
 
-  if (['return-1', 'return-2'].includes(kind)) {
+  if (kind === 'return') {
     return (
       <svg
         stroke="currentColor"
@@ -543,6 +524,26 @@ export function BlockIcon({ kind, ...rest }: { kind: BlockKind } & IconProps) {
         {...rest}
       >
         <path d="m1 12 2-5 2 10L8 7l2 10 3-10 2 10 3-10 2 10 3-10" />
+      </svg>
+    )
+  }
+
+  if (kind === 'pitch-shifter') {
+    return (
+      <svg
+        viewBox="0 0 24 24"
+        height={size}
+        width={size}
+        aria-hidden="true"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        {...rest}
+      >
+        <path d="M7.5 1.5v9a4.5 4.5 0 0 0 9 0v-9" />
+        <path d="M12 15v7.5" />
       </svg>
     )
   }

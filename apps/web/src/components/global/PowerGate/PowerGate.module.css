@@ -5,12 +5,18 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: var(--sp-5);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: max(var(--sp-5), env(safe-area-inset-top, 0px))
+    max(var(--sp-4), env(safe-area-inset-right, 0px))
+    max(var(--sp-5), env(safe-area-inset-bottom, 0px))
+    max(var(--sp-4), env(safe-area-inset-left, 0px));
   background: var(--chassis);
 }
 
 .heroWrapper {
   width: min(440px, 100%);
+  margin: auto 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -42,25 +48,6 @@
   color: var(--ink-3);
 }
 
-.latencySelect {
-  font: inherit;
-  font-family: var(--font-display);
-  font-size: 11px;
-  letter-spacing: 0.04em;
-  color: var(--ink-1);
-  background: var(--panel-raised);
-  border: 1px solid var(--seam-strong);
-  border-radius: var(--r-sm);
-  height: 32px;
-  padding: 0 var(--sp-3);
-  cursor: pointer;
-}
-
-.latencySelect:focus-visible {
-  outline: 1px solid var(--accent);
-  outline-offset: 1px;
-}
-
 .deviceRow {
   display: flex;
   align-items: flex-start;
@@ -70,13 +57,29 @@
   width: 100%;
 }
 
-@media (max-width: var(--mw-xs)) {
-  .deviceRow {
-    flex-direction: column;
+@media (max-width: var(--mw-lg)) {
+  .heroWrapper {
+    gap: var(--sp-4);
   }
 
-  .deviceRow .field {
+  .deviceRow {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .deviceField {
+    min-width: 0;
     width: 100%;
+  }
+
+  .updateBanner {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--sp-2);
+  }
+
+  .updateActions {
+    justify-content: flex-end;
   }
 }
 
@@ -97,10 +100,6 @@
   text-transform: uppercase;
   color: var(--ink-3);
   line-height: 1;
-}
-
-.deviceField .latencySelect {
-  width: 100%;
 }
 
 .deviceHint {
@@ -171,18 +170,10 @@
   font-weight: 600;
 }
 
-.updateDismiss {
-  font: inherit;
-  font-size: 11px;
-  color: var(--ink-2);
-  background: transparent;
-  border: 1px solid var(--seam-strong);
-  border-radius: var(--r-sm);
-  padding: 4px 8px;
-  cursor: pointer;
-}
-
-.updateDismiss:hover {
-  color: var(--ink-1);
-  border-color: var(--ink-3);
+.powerRow {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-3);
 }

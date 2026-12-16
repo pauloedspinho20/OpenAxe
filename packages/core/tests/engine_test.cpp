@@ -2,13 +2,14 @@
 // #14's extern "C" ABI: buffer routing, mixer summing, passthrough for
 // not-yet-wrapped block kinds, and reverb algorithm switching. Exercises
 // openaxe::engine::AudioEngine directly (not the extern "C" surface - see
-// api_realtime_test.cpp for that). Needs NAM_CORE_DIR/DRAGONFLY_DIR
+// api_realtime_test.cpp for that). Needs NAM_CORE_DIR
 // initialized, same as the rest of openaxe_core - see CMakeLists.txt's
 // comment on why engine.cpp doesn't degrade gracefully like the rest of
 // this file.
 #include "openaxe/engine.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -21,8 +22,8 @@
 #include "openaxe/dsp/chorus.h"
 #include "openaxe/dsp/compressor.h"
 #include "openaxe/dsp/delay.h"
-#include "openaxe/dsp/dragonfly_hall_reverb.h"
-#include "openaxe/dsp/dragonfly_plate_reverb.h"
+#include "openaxe/dsp/hall_reverb.h"
+#include "openaxe/dsp/plate_reverb.h"
 #include "openaxe/dsp/spring_reverb.h"
 #include "openaxe/dsp/equalizer.h"
 #include "openaxe/dsp/filter.h"
@@ -98,16 +99,61 @@ void TestUnconnectedOutputIsSilent() {
 void TestReverbDefaultsToHallThenSwitchesAlgorithm() {
   AudioEngine engine;
   const BlockId reverb = engine.AddBlock(BlockKind::kReverb, 0, 0);
-  OPENAXE_EXPECT(engine.ParamCount(reverb) == openaxe::dsp::DragonflyHallReverb::ParamCount());
+  OPENAXE_EXPECT(engine.ParamCount(reverb) == openaxe::dsp::HallReverb::ParamCount());
 
   engine.SetReverbAlgorithm(reverb, ReverbAlgorithm::kPlate);
-  OPENAXE_EXPECT(engine.ParamCount(reverb) == openaxe::dsp::DragonflyPlateReverb::ParamCount());
+  OPENAXE_EXPECT(engine.ParamCount(reverb) == openaxe::dsp::PlateReverb::ParamCount());
 
   // The hand-rolled spring tank is a fifth algorithm with its own surface.
   engine.SetReverbAlgorithm(reverb, ReverbAlgorithm::kSpring);
   OPENAXE_EXPECT(engine.ParamCount(reverb) == openaxe::dsp::SpringReverb::ParamCount());
   const auto spring_decay = engine.ParamInfo(reverb, 1);
   OPENAXE_EXPECT(spring_decay.has_value() && spring_decay->symbol == std::string("decay"));
+}
+
+// Issue #392: every reverb algorithm must read back what was written -
+// GetReverbAlgorithm recovers the choice from the DSP variant, so a missing
+// branch silently downgrades to Hall (Spring did exactly this).
+void TestReverbAlgorithmGetRoundTripsAllFive() {
+  AudioEngine engine;
+  const BlockId reverb = engine.AddBlock(BlockKind::kReverb, 0, 0);
+  OPENAXE_EXPECT(engine.GetReverbAlgorithm(reverb) == ReverbAlgorithm::kHall);
+  for (ReverbAlgorithm algo : {ReverbAlgorithm::kHall, ReverbAlgorithm::kRoom,
+                               ReverbAlgorithm::kPlate,
+                               ReverbAlgorithm::kEarlyReflections,
+                               ReverbAlgorithm::kSpring}) {
+    engine.SetReverbAlgorithm(reverb, algo);
+    OPENAXE_EXPECT(engine.GetReverbAlgorithm(reverb) == algo);
+  }
+}
+
+// Re-selecting the already-active algorithm is a no-op: the web and desktop
+// facades replay the whole param object (algorithm included) on every knob
+// turn, so rebuilding here would wipe the ringing tail and reseed every
+// param to defaults on each edit - the cracks + effect/volume drops.
+void TestRedundantSetReverbAlgorithmKeepsTailAndParams() {
+  AudioEngine engine;
+  const BlockId reverb = engine.AddBlock(BlockKind::kReverb, 0, 0);
+  OPENAXE_EXPECT(engine.Connect(kInRailId, 0, reverb, 0).ok);
+  OPENAXE_EXPECT(engine.Connect(reverb, 0, kOutRailId, 0).ok);
+  engine.Reset(48000.0, kFrames);
+  const auto paramBySymbol = [&](const char* symbol) {
+    for (int i = 0; i < engine.ParamCount(reverb); ++i) {
+      const auto info = engine.ParamInfo(reverb, i);
+      if (info && info->symbol && std::strcmp(info->symbol, symbol) == 0) {
+        return engine.GetParam(reverb, i);
+      }
+    }
+    return std::numeric_limits<float>::quiet_NaN();
+  };
+
+  // Dial decay off-default, then redundantly "switch" to the active algo.
+  engine.SetReverbControl(reverb, ReverbControl::kRoomSize, 0.97f);
+  OPENAXE_EXPECT(std::fabs(paramBySymbol("decay") - 10.0f) < 1e-3f);
+  engine.SetReverbAlgorithm(reverb, ReverbAlgorithm::kHall);
+  // Params untouched (a rebuild would reseed decay to its 2.5 s default).
+  OPENAXE_EXPECT(std::fabs(paramBySymbol("decay") - 10.0f) < 1e-3f);
+  OPENAXE_EXPECT(engine.GetReverbAlgorithm(reverb) == ReverbAlgorithm::kHall);
 }
 
 void TestDsparkKindsDefaultParamsAndProcessRealAudio() {
@@ -187,7 +233,9 @@ void TestDsparkKindsDefaultParamsAndProcessRealAudio() {
   std::vector<float> output(kFrames, 0.0f);
   const float* in_ptrs[1] = {input.data()};
   float* out_ptrs[1] = {output.data()};
-  for (int pass = 0; pass < 4; ++pass) engine.Process(in_ptrs, 1, out_ptrs, 1, kFrames);
+  // Long enough for the slowest stage (the pitch shifter's vocoder, ~40 ms) to
+  // start delivering: 160 passes of 64 frames is ~213 ms.
+  for (int pass = 0; pass < 160; ++pass) engine.Process(in_ptrs, 1, out_ptrs, 1, kFrames);
 
   bool all_finite = true;
   float max_abs_out = 0.0f;
@@ -239,6 +287,98 @@ void TestBypassSkipsDspAndPassesInputThrough() {
   engine.SetBypass(tremolo, false);
   OPENAXE_EXPECT(!engine.IsBypassed(tremolo));
 }
+
+// Bypassing a reverb lets its tail ring out under the dry signal. It used to
+// stop the DSP on the spot, which cut the tail and played it back - as loud as
+// when it was cut - whenever the block was switched on again.
+void TestBypassedReverbRingsOutAndDoesNotReplay() {
+  AudioEngine engine;
+  const BlockId reverb = engine.AddBlock(BlockKind::kReverb, 0, 0);
+  OPENAXE_EXPECT(engine.Connect(kInRailId, 0, reverb, 0).ok);
+  OPENAXE_EXPECT(engine.Connect(reverb, 0, kOutRailId, 0).ok);
+  engine.Reset(48000.0, kFrames);
+  const int second = 48000 / kFrames;
+  const auto peak_over = [&](int blocks, float in) {
+    float peak = 0.0f;
+    for (int i = 0; i < blocks; ++i)
+      for (float s : RunMono(engine, in * ((i & 1) ? 1.0f : -1.0f))) peak = std::max(peak, std::fabs(s));
+    return peak;
+  };
+  peak_over(second, 0.5f);
+
+  engine.SetBypass(reverb, true);
+  peak_over(second / 20, 0.0f);  // past the switch itself
+  OPENAXE_EXPECT(peak_over(second / 10, 0.0f) > 1e-3f);  // the tail is still there
+  peak_over(second * 8, 0.0f);
+  OPENAXE_EXPECT(peak_over(second / 10, 0.0f) < 1e-4f);  // and dies away
+  for (float s : RunMono(engine, 0.5f)) OPENAXE_EXPECT(s == 0.5f);  // exact passthrough
+
+  engine.SetBypass(reverb, false);
+  OPENAXE_EXPECT(peak_over(second / 2, 0.0f) < 1e-4f);  // nothing comes back
+}
+
+// The same for the delays, whose repeats have long gaps between them.
+void TestBypassedDelayRingsOutAndDoesNotReplay(BlockKind kind, float time_ms, float mix) {
+  AudioEngine engine;
+  const BlockId delay = engine.AddBlock(kind, 0, 0);
+  OPENAXE_EXPECT(engine.Connect(kInRailId, 0, delay, 0).ok);
+  OPENAXE_EXPECT(engine.Connect(delay, 0, kOutRailId, 0).ok);
+  engine.Reset(48000.0, kFrames);
+  const auto set = [&](const char* symbol, float value) {
+    for (int i = 0; i < engine.ParamCount(delay); ++i)
+      if (std::strcmp(engine.ParamInfo(delay, i)->symbol, symbol) == 0)
+        engine.SetParam(delay, i, value);
+  };
+  set("time", time_ms);
+  set("feedback", 0.5f);
+  set("mix", mix);
+  const int second = 48000 / kFrames;
+  const auto peak_over = [&](int blocks, float in) {
+    float peak = 0.0f;
+    for (int i = 0; i < blocks; ++i)
+      for (float s : RunMono(engine, in * ((i & 1) ? 1.0f : -1.0f))) peak = std::max(peak, std::fabs(s));
+    return peak;
+  };
+  peak_over(second, 0.0f);  // let the delay time settle
+  peak_over(second / 4, 0.5f);
+
+  engine.SetBypass(delay, true);
+  peak_over(second / 20, 0.0f);
+  if (mix > 0.0f) OPENAXE_EXPECT(peak_over(second * 5 / 2, 0.0f) > 1e-2f);  // repeats still sound
+  peak_over(second * 45, 0.0f);
+  for (float s : RunMono(engine, 0.5f)) OPENAXE_EXPECT(s == 0.5f);  // exact passthrough
+
+  set("mix", 1.0f);
+  engine.SetBypass(delay, false);
+  OPENAXE_EXPECT(peak_over(second * 3, 0.0f) < 1e-3f);  // nothing comes back
+}
+
+#if OPENAXE_BLOCK_GRANULAR_DELAY_COMPILED
+// A frozen granular delay never dies away, so bypass mutes it and keeps it.
+void TestBypassHoldsFrozenGranularDelay() {
+  AudioEngine engine;
+  const BlockId delay = engine.AddBlock(BlockKind::kGranularDelay, 0, 0);
+  OPENAXE_EXPECT(engine.Connect(kInRailId, 0, delay, 0).ok);
+  OPENAXE_EXPECT(engine.Connect(delay, 0, kOutRailId, 0).ok);
+  engine.Reset(48000.0, kFrames);
+  const int second = 48000 / kFrames;
+  const auto peak_over = [&](int blocks, float in) {
+    float peak = 0.0f;
+    for (int i = 0; i < blocks; ++i)
+      for (float s : RunMono(engine, in * ((i & 1) ? 1.0f : -1.0f))) peak = std::max(peak, std::fabs(s));
+    return peak;
+  };
+  peak_over(second, 0.5f);
+  for (int i = 0; i < engine.ParamCount(delay); ++i)
+    if (std::strcmp(engine.ParamInfo(delay, i)->symbol, "freeze") == 0) engine.SetParam(delay, i, 1.0f);
+  OPENAXE_EXPECT(peak_over(second, 0.0f) > 1e-2f);
+  engine.SetBypass(delay, true);
+  peak_over(1, 0.0f);
+  OPENAXE_EXPECT(peak_over(second * 2, 0.0f) == 0.0f);
+  engine.SetBypass(delay, false);
+  OPENAXE_EXPECT(peak_over(second, 0.0f) > 1e-2f);
+}
+#endif
 
 // Per-block I/O trims: the user-facing Input/Output knobs every block kind
 // shows. Before these existed the web app applied them with its own Web Audio
@@ -334,6 +474,18 @@ void TestReverbControlsResolvePerAlgorithm() {
   engine.SetReverbControl(reverb, ReverbControl::kSpin, 1.0f);
   engine.SetReverbControl(reverb, ReverbControl::kDamping, 1.0f);
   OPENAXE_EXPECT(std::fabs(paramBySymbol("high_cut") - 1000.0f) < 1.0f);
+
+  // Level exists on every algorithm, the spring tank included.
+  for (const ReverbAlgorithm algo :
+       {ReverbAlgorithm::kHall, ReverbAlgorithm::kRoom, ReverbAlgorithm::kPlate,
+        ReverbAlgorithm::kEarlyReflections, ReverbAlgorithm::kSpring}) {
+    engine.SetReverbAlgorithm(reverb, algo);
+    OPENAXE_EXPECT(paramBySymbol("wet_level") == 100.0f);
+    engine.SetReverbControl(reverb, ReverbControl::kWetLevel, 40.0f);
+    OPENAXE_EXPECT(paramBySymbol("wet_level") == 40.0f);
+    engine.SetReverbControl(reverb, ReverbControl::kDuck, 60.0f);
+    OPENAXE_EXPECT(paramBySymbol("duck") == 60.0f);
+  }
 
   // Values are clamped into the algorithm's own declared range.
   engine.SetReverbAlgorithm(reverb, ReverbAlgorithm::kHall);
@@ -601,7 +753,9 @@ void TestModulationEffects() {
     float maxWet=0; for(float v: outWet) maxWet=std::max(maxWet, std::fabs(v));
     std::printf("chorus wet %f\n", maxWet);
     OPENAXE_EXPECT(maxWet > 0.05f);
-    int mixIdx = 4; // chorus has 4 dsp params, mix at 4
+    int mixIdx = eng.ParamCount(id) - 1;  // engine mix is appended after the DSP table
+    const auto mixInfo = eng.ParamInfo(id, mixIdx);
+    OPENAXE_EXPECT(mixInfo.has_value() && mixInfo->symbol == std::string("mix"));
     eng.SetParam(id, mixIdx, 0.0f);
     for(int i=0;i<200;i++) RunMono(eng, 0.3f);
     auto outDry = RunMono(eng, 0.3f);
@@ -725,6 +879,198 @@ void TestModulationEffects() {
   }
 }
 
+// Issue #383: the engine mix is one blend per family, picked by signal
+// correlation - not one global linear crossfade. DC stimuli give exact,
+// DSP-state-independent predictions per law, so each assertion below fails
+// under the old linear law for its (non-linear) family and under a wrong
+// family mapping.
+namespace {
+float MeanOfLastMonoBlock(AudioEngine& engine, float value, int settle_blocks) {
+  SettleMono(engine, value, settle_blocks);
+  const auto out = RunMono(engine, value);
+  float mean = 0.0f;
+  for (float s : out) mean += s;
+  return mean / static_cast<float>(out.size());
+}
+float PeakOfMonoRun(AudioEngine& engine, float value, int blocks) {
+  float peak = 0.0f;
+  for (int i = 0; i < blocks; ++i)
+    for (float s : RunMono(engine, value)) peak = std::max(peak, std::fabs(s));
+  return peak;
+}
+// The engine mix is appended after the DSP table (and delay appends a level
+// after that), so locate it by symbol instead of hardcoding an index.
+int EngineMixIndex(AudioEngine& engine, BlockId id) {
+  for (int i = 0; i < engine.ParamCount(id); ++i) {
+    const auto info = engine.ParamInfo(id, i);
+    if (info.has_value() && info->symbol == std::string("mix")) return i;
+  }
+  return -1;
+}
+}  // namespace
+
+void TestEngineMixLaws() {
+  // Linear (noise gate; DC 0.5 sits far above the -40 dB default threshold so
+  // the gate is open and wet == dry): 50% must sum back to exactly dry.
+  {
+    AudioEngine eng;
+    const BlockId id = eng.AddBlock(BlockKind::kNoiseGate, 0, 0);
+    eng.Connect(kInRailId, 0, id, 0);
+    eng.Connect(id, 0, kOutRailId, 0);
+    eng.Reset(48000.0, kFrames);
+    const int kMix = EngineMixIndex(eng, id);
+    OPENAXE_EXPECT(kMix >= 0);
+
+    eng.SetParam(id, kMix, 0.0f);
+    OPENAXE_EXPECT(std::fabs(MeanOfLastMonoBlock(eng, 0.5f, 300) - 0.5f) < 1e-3f);
+
+    eng.SetParam(id, kMix, 0.5f);
+    const float half = MeanOfLastMonoBlock(eng, 0.5f, 300);
+    std::printf("gate linear 50%% %f\n", half);
+    OPENAXE_EXPECT(std::fabs(half - 0.5f) < 1e-3f);  // additive would read 0.75
+
+    eng.SetParam(id, kMix, 1.0f);
+    OPENAXE_EXPECT(std::fabs(MeanOfLastMonoBlock(eng, 0.5f, 300) - 0.5f) < 0.02f);
+  }
+
+  // Equal-power, exact when the DSP is available (ring-mod; drive=0 so wet is
+  // a pure 400 Hz multiply of dry): with DC dry the 50% peak is
+  // cos(45°)*dry + sin(45°)*wet-peak, not the linear half+half. Compiled out
+  // of some configs (effects.config.json) - the stopped-rotor test below
+  // covers the law in every build.
+#if OPENAXE_BLOCK_RING_MOD_COMPILED
+  {
+    AudioEngine eng;
+    const BlockId id = eng.AddBlock(BlockKind::kRingMod, 0, 0);
+    eng.Connect(kInRailId, 0, id, 0);
+    eng.Connect(id, 0, kOutRailId, 0);
+    eng.Reset(48000.0, kFrames);
+    const int kMix = EngineMixIndex(eng, id);
+    OPENAXE_EXPECT(kMix >= 0);
+    constexpr int kDrive = 1;
+    eng.SetParam(id, kDrive, 0.0f);
+
+    eng.SetParam(id, kMix, 1.0f);
+    SettleMono(eng, 0.5f, 300);
+    const float wetPeak = PeakOfMonoRun(eng, 0.5f, 60);
+    std::printf("ringmod wet peak %f\n", wetPeak);
+    OPENAXE_EXPECT(std::fabs(wetPeak - 0.5f) < 0.03f);
+
+    eng.SetParam(id, kMix, 0.5f);
+    SettleMono(eng, 0.5f, 300);
+    const float midPeak = PeakOfMonoRun(eng, 0.5f, 60);
+    const float predicted = 0.70710678f * 0.5f + 0.70710678f * wetPeak;
+    std::printf("ringmod eq-power 50%% peak %f (predicted %f)\n", midPeak, predicted);
+    OPENAXE_EXPECT(std::fabs(midPeak - predicted) < 0.03f);
+    OPENAXE_EXPECT(midPeak > 0.6f);  // linear would peak at 0.5
+
+    eng.SetParam(id, kMix, 0.0f);
+    OPENAXE_EXPECT(std::fabs(MeanOfLastMonoBlock(eng, 0.5f, 300) - 0.5f) < 1e-3f);
+  }
+#endif
+
+  // Equal-power, always compiled (rotary with speed=Stop: the frozen rotor is
+  // a static filter, so wet of DC is a constant and the 50% mean is exactly
+  // cos(45°)*dry + sin(45°)*wet - the same prediction as above, through the
+  // decorrelated-replacement family member every build ships).
+  {
+    AudioEngine eng;
+    const BlockId id = eng.AddBlock(BlockKind::kRotary, 0, 0);
+    eng.Connect(kInRailId, 0, id, 0);
+    eng.Connect(id, 0, kOutRailId, 0);
+    eng.Reset(48000.0, kFrames);
+    const int kMix = EngineMixIndex(eng, id);
+    OPENAXE_EXPECT(kMix >= 0);
+    int speedIdx = -1;
+    for (int i = 0; i < eng.ParamCount(id); ++i) {
+      const auto info = eng.ParamInfo(id, i);
+      if (info.has_value() && info->symbol == std::string("speed")) speedIdx = i;
+    }
+    OPENAXE_EXPECT(speedIdx >= 0);
+    eng.SetParam(id, speedIdx, 0.0f);  // Stop: rotor frozen from the first block
+
+    eng.SetParam(id, kMix, 1.0f);
+    SettleMono(eng, 0.5f, 400);
+    const auto wetOut = RunMono(eng, 0.5f);
+    float wetMean = 0.0f, wetMax = -1e30f, wetMin = 1e30f;
+    for (float s : wetOut) {
+      wetMean += s;
+      wetMax = std::max(wetMax, s);
+      wetMin = std::min(wetMin, s);
+    }
+    wetMean /= static_cast<float>(wetOut.size());
+    std::printf("rotary stopped wet %f (spread %f)\n", wetMean, wetMax - wetMin);
+    OPENAXE_EXPECT(wetMax - wetMin < 0.01f);  // static rotor: wet must be constant
+
+    eng.SetParam(id, kMix, 0.5f);
+    const float mid = MeanOfLastMonoBlock(eng, 0.5f, 400);
+    const float predicted = 0.70710678f * 0.5f + 0.70710678f * wetMean;
+    std::printf("rotary eq-power 50%% %f (predicted %f)\n", mid, predicted);
+    OPENAXE_EXPECT(std::fabs(mid - predicted) < 0.02f);
+    // Linear would read 0.5*(0.5+wet), additive 0.5+0.5*wet: both miss the
+    // equal-power prediction by >0.05 for any wet in [-0.5, 0.5].
+    OPENAXE_EXPECT(std::fabs(mid - 0.5f * (0.5f + wetMean)) > 0.05f);
+
+    eng.SetParam(id, kMix, 0.0f);
+    OPENAXE_EXPECT(std::fabs(MeanOfLastMonoBlock(eng, 0.5f, 400) - 0.5f) < 1e-3f);
+  }
+
+  // Additive with kill-dry (delay; digital model + zero feedback so wet is a
+  // pure delayed tap): dry stays at unity, 50% == dry + 0.5*wet, and 100%
+  // kills dry.
+  {
+    AudioEngine eng;
+    const BlockId id = eng.AddBlock(BlockKind::kDelay, 0, 0);
+    eng.Connect(kInRailId, 0, id, 0);
+    eng.Connect(id, 0, kOutRailId, 0);
+    eng.Reset(48000.0, kFrames);
+    const int kMix = EngineMixIndex(eng, id);
+    OPENAXE_EXPECT(kMix >= 0);
+    constexpr int kTime = 0, kFeedback = 1;
+    eng.SetParam(id, kTime, 50.0f);
+    eng.SetParam(id, kFeedback, 0.0f);
+
+    eng.SetParam(id, kMix, 1.0f);
+    const float wet = MeanOfLastMonoBlock(eng, 0.4f, 300);  // also fills the 50 ms line
+    std::printf("delay wet DC %f\n", wet);
+    OPENAXE_EXPECT(std::fabs(wet - 0.4f) < 0.03f);
+
+    eng.SetParam(id, kMix, 0.5f);
+    const float half = MeanOfLastMonoBlock(eng, 0.4f, 300);
+    std::printf("delay additive 50%% %f (predicted %f)\n", half, 0.4f + 0.5f * wet);
+    OPENAXE_EXPECT(std::fabs(half - (0.4f + 0.5f * wet)) < 0.02f);
+    OPENAXE_EXPECT(half > 0.5f);  // linear would read ~0.4 (dry thinned)
+
+    eng.SetParam(id, kMix, 0.0f);
+    OPENAXE_EXPECT(std::fabs(MeanOfLastMonoBlock(eng, 0.4f, 300) - 0.4f) < 1e-3f);
+
+    // Kill-dry handoff: 50% -> 100% must stay finite and converge to wet,
+    // with no burst from the >=0.999 dry mute. Settle first so the ramp
+    // transient doesn't pollute the converged assertion, and bound the peak
+    // across the whole sweep (dry 0.4 + wet 0.4 can never legitimately exceed
+    // ~0.8, so anything near/above 1.0 is a handoff burst).
+    eng.SetParam(id, kMix, 0.5f);
+    SettleMono(eng, 0.4f, 300);
+    eng.SetParam(id, kMix, 1.0f);
+    bool finite = true;
+    float sweepPeak = 0.0f;
+    for (int i = 0; i < 300; ++i) {
+      for (float s : RunMono(eng, 0.4f)) {
+        if (!std::isfinite(s)) finite = false;
+        sweepPeak = std::max(sweepPeak, std::fabs(s));
+      }
+    }
+    const auto killTail = RunMono(eng, 0.4f);
+    float killMean = 0.0f;
+    for (float s : killTail) killMean += s;
+    killMean /= static_cast<float>(killTail.size());
+    std::printf("delay kill-dry 100%% %f sweepPeak %f (wet %f)\n", killMean, sweepPeak, wet);
+    OPENAXE_EXPECT(finite);
+    OPENAXE_EXPECT(sweepPeak < 1.0f);
+    OPENAXE_EXPECT(std::fabs(killMean - wet) < 0.03f);
+  }
+}
+
 // GetGainReduction / GetGateGain (issue #361): the Tier-1 metering getters
 // must report real compressor gain reduction and gate openness, not a
 // constant 0 - they were previously dead because the #if guards named
@@ -769,16 +1115,27 @@ void TestDynamicsMetering() {
   OPENAXE_EXPECT(gate_closed_gr < -20.0f);
 }
 
-// Send/Return pairs (issue #274): a Send N relays its single input into the
-// Return N with no cable between them, even across distant columns. Both are
+// A Return placed unlinked (issue #566), linked by the test afterwards.
+BlockId AddReturn(AudioEngine& engine, int row, int col) {
+  return engine.AddBlock(BlockKind::kReturn, row, col);
+}
+
+// Link a Return to a Send's bus.
+void Link(AudioEngine& engine, BlockId send, BlockId ret) {
+  OPENAXE_EXPECT(engine.SetRelayLink(ret, engine.GetRelayLink(send)));
+}
+
+// Send/Return relays (issue #274, #566): a Send relays its single input into
+// every Return linked to its bus, with no cable between them, even across distant columns. Both are
 // no-param passthrough relays and their meters still report the signal, so a
 // user can watch the hop across the grid.
 void TestSendReturnRoutesImplicitlyAcrossColumns() {
   AudioEngine engine;
   const BlockId src = engine.AddBlock(BlockKind::kCab, 0, 0);
-  const BlockId send = engine.AddBlock(BlockKind::kSend1, 0, 1);
-  const BlockId ret = engine.AddBlock(BlockKind::kReturn1, 0, 4);
+  const BlockId send = engine.AddBlock(BlockKind::kSend, 0, 1);
+  const BlockId ret = AddReturn(engine, 0, 4);
   const BlockId sink = engine.AddBlock(BlockKind::kCab, 0, 5);
+  Link(engine, send, ret);
   OPENAXE_EXPECT(engine.Connect(kInRailId, 0, src, 0).ok);
   OPENAXE_EXPECT(engine.Connect(src, 0, send, 0).ok);
   OPENAXE_EXPECT(engine.Connect(ret, 0, sink, 0).ok);
@@ -801,9 +1158,10 @@ void TestSendReturnRoutesImplicitlyAcrossColumns() {
 void TestSendReturnWorksWithReturnLeftOfSend() {
   AudioEngine engine;
   const BlockId src = engine.AddBlock(BlockKind::kCab, 0, 0);
-  const BlockId ret = engine.AddBlock(BlockKind::kReturn1, 0, 1);  // left of the send
-  const BlockId send = engine.AddBlock(BlockKind::kSend1, 0, 3);
+  const BlockId ret = AddReturn(engine, 0, 1);  // left of the send
+  const BlockId send = engine.AddBlock(BlockKind::kSend, 0, 3);
   const BlockId sink = engine.AddBlock(BlockKind::kCab, 0, 5);
+  Link(engine, send, ret);
   OPENAXE_EXPECT(engine.Connect(kInRailId, 0, src, 0).ok);
   OPENAXE_EXPECT(engine.Connect(src, 0, send, 0).ok);
   OPENAXE_EXPECT(engine.Connect(ret, 0, sink, 0).ok);
@@ -814,16 +1172,18 @@ void TestSendReturnWorksWithReturnLeftOfSend() {
   for (float sample : output) OPENAXE_EXPECT(std::fabs(sample - 0.5f) < 1e-6f);
 }
 
-// Send 2 / Return 2 are an independent pair from Send 1 / Return 1 - both hops
+// Two linked pairs are independent of each other - both hops
 // can be chained in series through ordinary cables.
 void TestSendReturnSecondPairRoutesIndependently() {
   AudioEngine engine;
   const BlockId src = engine.AddBlock(BlockKind::kCab, 0, 0);
-  const BlockId send1 = engine.AddBlock(BlockKind::kSend1, 0, 1);
-  const BlockId ret1 = engine.AddBlock(BlockKind::kReturn1, 0, 2);
-  const BlockId send2 = engine.AddBlock(BlockKind::kSend2, 0, 3);
-  const BlockId ret2 = engine.AddBlock(BlockKind::kReturn2, 0, 4);
+  const BlockId send1 = engine.AddBlock(BlockKind::kSend, 0, 1);
+  const BlockId ret1 = AddReturn(engine, 0, 2);
+  const BlockId send2 = engine.AddBlock(BlockKind::kSend, 0, 3);
+  const BlockId ret2 = AddReturn(engine, 0, 4);
   const BlockId sink = engine.AddBlock(BlockKind::kCab, 0, 5);
+  Link(engine, send1, ret1);
+  Link(engine, send2, ret2);
   OPENAXE_EXPECT(engine.Connect(kInRailId, 0, src, 0).ok);
   OPENAXE_EXPECT(engine.Connect(src, 0, send1, 0).ok);
   OPENAXE_EXPECT(engine.Connect(ret1, 0, send2, 0).ok);
@@ -835,13 +1195,13 @@ void TestSendReturnSecondPairRoutesIndependently() {
   for (float sample : output) OPENAXE_EXPECT(std::fabs(sample - 0.5f) < 1e-6f);
 }
 
-// An unpaired Send drops its signal at the Send; an unpaired Return stays
+// A Send nothing reads drops its signal at the Send; an unlinked Return stays
 // silent - exactly like an unplugged bus.
 void TestUnpairedSendAndReturnSilent() {
   AudioEngine engine;
   const BlockId src = engine.AddBlock(BlockKind::kCab, 0, 0);
-  const BlockId send = engine.AddBlock(BlockKind::kSend1, 0, 1);       // no Return 1
-  const BlockId orphan_ret = engine.AddBlock(BlockKind::kReturn2, 0, 3);  // no Send 2
+  const BlockId send = engine.AddBlock(BlockKind::kSend, 0, 1);  // nothing reads it
+  const BlockId orphan_ret = AddReturn(engine, 0, 3);  // unlinked
   const BlockId sink = engine.AddBlock(BlockKind::kCab, 0, 5);
   OPENAXE_EXPECT(engine.Connect(kInRailId, 0, src, 0).ok);
   OPENAXE_EXPECT(engine.Connect(src, 0, send, 0).ok);
@@ -862,12 +1222,14 @@ void TestUnpairedSendAndReturnSilent() {
 void TestSendReturnCycleIsBrokenNotDeadlocked() {
   AudioEngine engine;
   const BlockId src = engine.AddBlock(BlockKind::kCab, 0, 0);
-  const BlockId ret1 = engine.AddBlock(BlockKind::kReturn1, 0, 1);
-  const BlockId send2 = engine.AddBlock(BlockKind::kSend2, 0, 2);
-  const BlockId send1 = engine.AddBlock(BlockKind::kSend1, 0, 4);
-  const BlockId ret2 = engine.AddBlock(BlockKind::kReturn2, 0, 5);
+  const BlockId ret1 = AddReturn(engine, 0, 1);
+  const BlockId send2 = engine.AddBlock(BlockKind::kSend, 0, 2);
+  const BlockId send1 = engine.AddBlock(BlockKind::kSend, 0, 4);
+  const BlockId ret2 = AddReturn(engine, 0, 5);
   const BlockId sink = engine.AddBlock(BlockKind::kCab, 0, 6);
   // Pair 1 forms a cycle: send1 -> ret1 (implicit) plus ret1 -> send1 (cable).
+  Link(engine, send1, ret1);
+  Link(engine, send2, ret2);
   OPENAXE_EXPECT(engine.Connect(ret1, 0, send1, 0).ok);
   // Pair 2 is healthy and independent: src -> send2 -> [implicit] ret2 -> sink.
   OPENAXE_EXPECT(engine.Connect(kInRailId, 0, src, 0).ok);
@@ -886,9 +1248,10 @@ void TestSendReturnCycleIsBrokenNotDeadlocked() {
 void TestSendReturnInSameColumnStillRoutes() {
   AudioEngine engine;
   const BlockId src = engine.AddBlock(BlockKind::kCab, 0, 0);
-  const BlockId send = engine.AddBlock(BlockKind::kSend1, 0, 2);
-  const BlockId ret = engine.AddBlock(BlockKind::kReturn1, 1, 2);  // same column as the send
+  const BlockId send = engine.AddBlock(BlockKind::kSend, 0, 2);
+  const BlockId ret = AddReturn(engine, 1, 2);  // same column as the send
   const BlockId sink = engine.AddBlock(BlockKind::kCab, 0, 3);
+  Link(engine, send, ret);
   OPENAXE_EXPECT(engine.Connect(kInRailId, 0, src, 0).ok);
   OPENAXE_EXPECT(engine.Connect(src, 0, send, 0).ok);
   OPENAXE_EXPECT(engine.Connect(ret, 0, sink, 0).ok);
@@ -897,6 +1260,72 @@ void TestSendReturnInSameColumnStillRoutes() {
 
   const auto output = RunMono(engine, 0.5f);
   for (float sample : output) OPENAXE_EXPECT(std::fabs(sample - 0.5f) < 1e-6f);
+}
+
+// Several Returns may read one Send (#566): each gets the full signal.
+void TestSendFansOutToSeveralReturns() {
+  AudioEngine engine;
+  const BlockId send = engine.AddBlock(BlockKind::kSend, 0, 1);
+  const BlockId ret_a = AddReturn(engine, 0, 3);
+  const BlockId ret_b = AddReturn(engine, 1, 3);
+  const BlockId mixer = engine.AddBlock(BlockKind::kMixer, 0, 5);
+  Link(engine, send, ret_a);
+  Link(engine, send, ret_b);
+  OPENAXE_EXPECT(engine.Connect(kInRailId, 0, send, 0).ok);
+  OPENAXE_EXPECT(engine.Connect(ret_a, 0, mixer, 0).ok);
+  OPENAXE_EXPECT(engine.Connect(ret_b, 0, mixer, 1).ok);
+  OPENAXE_EXPECT(engine.Connect(mixer, 0, kOutRailId, 0).ok);
+  engine.Reset(48000.0, kFrames);
+
+  RunMono(engine, 0.25f);
+  OPENAXE_EXPECT(engine.GetMeter(ret_a) > 0.24f);
+  OPENAXE_EXPECT(engine.GetMeter(ret_b) > 0.24f);
+}
+
+// Relinking a Return reroutes it; unlinking (0) silences it (#566).
+void TestRelinkingReturnReroutes() {
+  AudioEngine engine;
+  const BlockId send_a = engine.AddBlock(BlockKind::kSend, 0, 1);
+  const BlockId send_b = engine.AddBlock(BlockKind::kSend, 1, 1);
+  const BlockId ret = AddReturn(engine, 0, 4);
+  OPENAXE_EXPECT(engine.Connect(kInRailId, 0, send_a, 0).ok);
+  OPENAXE_EXPECT(engine.Connect(ret, 0, kOutRailId, 0).ok);
+  engine.Reset(48000.0, kFrames);
+
+  Link(engine, send_b, ret);  // send_b has no input: silent
+  for (float sample : RunMono(engine, 0.5f)) OPENAXE_EXPECT(sample == 0.0f);
+  Link(engine, send_a, ret);
+  for (float sample : RunMono(engine, 0.5f)) OPENAXE_EXPECT(std::fabs(sample - 0.5f) < 1e-6f);
+  OPENAXE_EXPECT(engine.SetRelayLink(ret, 0));
+  for (float sample : RunMono(engine, 0.5f)) OPENAXE_EXPECT(sample == 0.0f);
+}
+
+// Bus numbers (#566): Sends are numbered max+1 at creation and stay unique -
+// taking another Send's bus swaps the two; a Send's bus can't be 0; other
+// kinds have no link; removing a Send unlinks the Returns that read it.
+void TestRelayLinkRules() {
+  AudioEngine engine;
+  const BlockId send_a = engine.AddBlock(BlockKind::kSend, 0, 1);
+  const BlockId send_b = engine.AddBlock(BlockKind::kSend, 1, 1);
+  const BlockId ret = AddReturn(engine, 0, 4);
+  const BlockId cab = engine.AddBlock(BlockKind::kCab, 2, 2);
+  OPENAXE_EXPECT(engine.GetRelayLink(send_a) == 1);
+  OPENAXE_EXPECT(engine.GetRelayLink(send_b) == 2);
+  OPENAXE_EXPECT(engine.GetRelayLink(ret) == 0);
+  OPENAXE_EXPECT(engine.SetRelayLink(send_b, 1));
+  OPENAXE_EXPECT(engine.GetRelayLink(send_b) == 1);
+  OPENAXE_EXPECT(engine.GetRelayLink(send_a) == 2);
+  OPENAXE_EXPECT(engine.SetRelayLink(send_a, 1));  // swap back
+  OPENAXE_EXPECT(!engine.SetRelayLink(send_b, 0));
+  OPENAXE_EXPECT(!engine.SetRelayLink(ret, -1));
+  OPENAXE_EXPECT(!engine.SetRelayLink(cab, 1));
+  OPENAXE_EXPECT(engine.GetRelayLink(cab) == 0);
+  OPENAXE_EXPECT(engine.SetRelayLink(send_b, 7));
+  OPENAXE_EXPECT(engine.GetRelayLink(engine.AddBlock(BlockKind::kSend, 3, 1)) == 8);
+
+  Link(engine, send_a, ret);
+  engine.RemoveBlock(send_a);
+  OPENAXE_EXPECT(engine.GetRelayLink(ret) == 0);
 }
 
 // The input meter reports the post-input-trim peak - what the block's DSP
@@ -928,24 +1357,296 @@ void TestInputMeterTracksPostTrimInput() {
   OPENAXE_EXPECT(std::fabs(engine.GetMeter(second) - 0.125f) < 1e-5f);
 }
 
+
+// ── Hardware Send/Return (issue #566) ─────────────────────────────────────
+
+// Four-channel fake interface: hw_in[c] holds the constant 0.1 * (c + 1).
+struct FakeInterface {
+  std::array<std::vector<float>, 4> in;
+  std::array<std::vector<float>, 4> out;
+  const float* in_ptrs[4];
+  float* out_ptrs[4];
+  FakeInterface() {
+    for (size_t c = 0; c < 4; ++c) {
+      in[c].assign(kFrames, 0.1f * static_cast<float>(c + 1));
+      out[c].assign(kFrames, 9.0f);  // garbage the engine must overwrite
+      in_ptrs[c] = in[c].data();
+      out_ptrs[c] = out[c].data();
+    }
+  }
+  openaxe::engine::HardwareIo Io() { return {in_ptrs, 4, out_ptrs, 4}; }
+};
+
+// Runs a stereo-in (L=l, R=r) buffer with the fake interface attached.
+std::vector<float> RunWithInterface(AudioEngine& engine, FakeInterface& io, float l, float r) {
+  std::vector<float> in_l(kFrames, l), in_r(kFrames, r), out_l(kFrames, 0.0f), out_r(kFrames, 0.0f);
+  const float* in_ptrs[2] = {in_l.data(), in_r.data()};
+  float* out_ptrs[2] = {out_l.data(), out_r.data()};
+  engine.Process(in_ptrs, 2, out_ptrs, 2, kFrames, io.Io());
+  return out_l;
+}
+
+void TestHardwareSendWritesMonoAndPairChannels() {
+  AudioEngine engine;
+  const BlockId mono = engine.AddBlock(BlockKind::kSend, 0, 1);
+  const BlockId pair = engine.AddBlock(BlockKind::kSend, 1, 1);
+  OPENAXE_EXPECT(engine.Connect(kInRailId, 0, mono, 0).ok);
+  OPENAXE_EXPECT(engine.Connect(kInRailId, 0, pair, 0).ok);
+  OPENAXE_EXPECT(engine.SetRelayHardware(mono, 2));  // Out 2, mono
+  OPENAXE_EXPECT(engine.SetRelayHardware(pair, openaxe::engine::kRelayHwPairBase + 3));  // Out 3+4
+  engine.Reset(48000.0, kFrames);
+
+  FakeInterface io;
+  RunWithInterface(engine, io, 0.2f, 0.6f);
+  for (int i = 0; i < kFrames; ++i) {
+    OPENAXE_EXPECT(io.out[0][static_cast<size_t>(i)] == 0.0f);                    // untouched: zeroed
+    OPENAXE_EXPECT(std::fabs(io.out[1][static_cast<size_t>(i)] - 0.4f) < 1e-6f);  // (L+R)/2
+    OPENAXE_EXPECT(std::fabs(io.out[2][static_cast<size_t>(i)] - 0.2f) < 1e-6f);  // L
+    OPENAXE_EXPECT(std::fabs(io.out[3][static_cast<size_t>(i)] - 0.6f) < 1e-6f);  // R
+  }
+}
+
+void TestHardwareReturnReadsInterfaceInput() {
+  AudioEngine engine;
+  const BlockId ret = engine.AddBlock(BlockKind::kReturn, 0, 4);
+  OPENAXE_EXPECT(engine.Connect(ret, 0, kOutRailId, 0).ok);
+  OPENAXE_EXPECT(engine.SetRelayHardware(ret, 3));  // In 3 = 0.3
+  engine.Reset(48000.0, kFrames);
+
+  FakeInterface io;
+  for (float sample : RunWithInterface(engine, io, 0.9f, 0.9f)) {
+    OPENAXE_EXPECT(std::fabs(sample - 0.3f) < 1e-6f);
+  }
+  // Without an interface attached the same Return is silent.
+  for (float sample : RunMono(engine, 0.9f)) OPENAXE_EXPECT(sample == 0.0f);
+}
+
+// A full outboard loop: IN -> Send (Out 1) ... interface ... In 2 -> Return
+// -> OUT. The engine never links the two; the Return hears the interface.
+void TestHardwareLoopIsNotAGraphLink() {
+  AudioEngine engine;
+  const BlockId send = engine.AddBlock(BlockKind::kSend, 0, 1);
+  const BlockId ret = engine.AddBlock(BlockKind::kReturn, 0, 4);
+  OPENAXE_EXPECT(engine.Connect(kInRailId, 0, send, 0).ok);
+  OPENAXE_EXPECT(engine.Connect(ret, 0, kOutRailId, 0).ok);
+  OPENAXE_EXPECT(engine.SetRelayHardware(send, 1));
+  OPENAXE_EXPECT(engine.SetRelayHardware(ret, 2));
+  engine.Reset(48000.0, kFrames);
+
+  FakeInterface io;
+  const auto out = RunWithInterface(engine, io, 0.5f, 0.5f);
+  for (float sample : out) OPENAXE_EXPECT(std::fabs(sample - 0.2f) < 1e-6f);  // In 2
+  for (float sample : io.out[0]) OPENAXE_EXPECT(std::fabs(sample - 0.5f) < 1e-6f);
+}
+
+// A Return reads a bus or the hardware, never both; codes are validated.
+void TestRelayHardwareRules() {
+  AudioEngine engine;
+  const BlockId send = engine.AddBlock(BlockKind::kSend, 0, 1);
+  const BlockId ret = engine.AddBlock(BlockKind::kReturn, 0, 4);
+  const BlockId cab = engine.AddBlock(BlockKind::kCab, 1, 1);
+  OPENAXE_EXPECT(engine.SetRelayLink(ret, engine.GetRelayLink(send)));
+  OPENAXE_EXPECT(engine.SetRelayHardware(ret, 4));
+  OPENAXE_EXPECT(engine.GetRelayLink(ret) == 0);
+  OPENAXE_EXPECT(engine.SetRelayLink(ret, 1));
+  OPENAXE_EXPECT(engine.GetRelayHardware(ret) == 0);
+  // A Send may feed Returns and the interface at once.
+  OPENAXE_EXPECT(engine.SetRelayHardware(send, 16));
+  OPENAXE_EXPECT(engine.GetRelayLink(send) == 1);
+  for (int bad : {-1, 17, 100, 116, 999}) OPENAXE_EXPECT(!engine.SetRelayHardware(send, bad));
+  OPENAXE_EXPECT(engine.SetRelayHardware(send, openaxe::engine::kRelayHwPairBase + 15));
+  OPENAXE_EXPECT(!engine.SetRelayHardware(cab, 1));
+  OPENAXE_EXPECT(engine.SetRelayHardware(send, 0));
+  OPENAXE_EXPECT(engine.GetRelayHardware(send) == 0);
+}
+
+// A muted relay outputs silence but its input meter still reads (#566).
+void TestMutedReturnKeepsItsInputMeter() {
+  AudioEngine engine;
+  const BlockId ret = engine.AddBlock(BlockKind::kReturn, 0, 4);
+  OPENAXE_EXPECT(engine.Connect(ret, 0, kOutRailId, 0).ok);
+  OPENAXE_EXPECT(engine.SetRelayHardware(ret, 2));
+  OPENAXE_EXPECT(engine.SetRelayMuted(ret, true));
+  OPENAXE_EXPECT(engine.GetRelayMuted(ret));
+  engine.Reset(48000.0, kFrames);
+  FakeInterface io;
+  for (float sample : RunWithInterface(engine, io, 0.0f, 0.0f)) OPENAXE_EXPECT(sample == 0.0f);
+  OPENAXE_EXPECT(std::fabs(engine.GetInputMeter(ret) - 0.2f) < 1e-6f);
+  OPENAXE_EXPECT(engine.SetRelayMuted(ret, false));
+  for (float sample : RunWithInterface(engine, io, 0.0f, 0.0f)) {
+    OPENAXE_EXPECT(std::fabs(sample - 0.2f) < 1e-6f);
+  }
+  const BlockId cab = engine.AddBlock(BlockKind::kCab, 1, 1);
+  OPENAXE_EXPECT(!engine.SetRelayMuted(cab, true));
+}
+
+// The ping finds a known round trip: a loop that delays Out 1 into In 2 by
+// exactly `kLoop` samples, emulated buffer by buffer around Process().
+void TestRelayPingMeasuresRoundTrip() {
+  constexpr int kLoop = 517;
+  constexpr double kRate = 48000.0;
+  AudioEngine engine;
+  engine.Reset(kRate, kFrames);
+  OPENAXE_EXPECT(!engine.StartRelayPing(0, 2));
+  OPENAXE_EXPECT(!engine.StartRelayPing(1, 17));
+  OPENAXE_EXPECT(engine.PollRelayPing().state == openaxe::engine::RelayPingResult::State::kIdle);
+  OPENAXE_EXPECT(engine.StartRelayPing(1, 2));
+
+  std::vector<float> line(kLoop + kFrames, 0.0f);  // the "outboard gear"
+  std::array<std::vector<float>, 2> hw_in{std::vector<float>(kFrames, 0.0f),
+                                          std::vector<float>(kFrames, 0.0f)};
+  std::array<std::vector<float>, 2> hw_out{std::vector<float>(kFrames, 0.0f),
+                                           std::vector<float>(kFrames, 0.0f)};
+  const float* in_ptrs[2] = {hw_in[0].data(), hw_in[1].data()};
+  float* out_ptrs[2] = {hw_out[0].data(), hw_out[1].data()};
+  std::vector<float> zeros(kFrames, 0.0f), out_l(kFrames), out_r(kFrames);
+  const float* main_in[1] = {zeros.data()};
+  float* main_out[2] = {out_l.data(), out_r.data()};
+  std::vector<float> history;  // everything sent to Out 1
+  for (int buffer = 0; buffer < 1000; ++buffer) {
+    // In 2 hears Out 1 from kLoop samples ago.
+    for (int i = 0; i < kFrames; ++i) {
+      const int t = static_cast<int>(history.size()) + i - kLoop;
+      hw_in[1][static_cast<size_t>(i)] = t >= 0 ? 0.5f * history[static_cast<size_t>(t)] : 0.0f;
+    }
+    engine.Process(main_in, 1, main_out, 2, kFrames, {in_ptrs, 2, out_ptrs, 2});
+    history.insert(history.end(), hw_out[0].begin(), hw_out[0].end());
+    if (engine.PollRelayPing().state != openaxe::engine::RelayPingResult::State::kRunning) break;
+  }
+  const auto result = engine.PollRelayPing();
+  OPENAXE_EXPECT(result.state == openaxe::engine::RelayPingResult::State::kMeasured);
+  OPENAXE_EXPECT(result.latency_samples == kLoop);
+  OPENAXE_EXPECT(std::fabs(result.latency_ms - 1000.0 * kLoop / kRate) < 1e-6);
+  OPENAXE_EXPECT(result.correlation > 0.9f);
+
+  // Nothing comes back: the ping fails instead of inventing a number.
+  OPENAXE_EXPECT(engine.StartRelayPing(1, 2));
+  std::fill(hw_in[1].begin(), hw_in[1].end(), 0.0f);
+  for (int buffer = 0; buffer < 1000; ++buffer) {
+    engine.Process(main_in, 1, main_out, 2, kFrames, {in_ptrs, 2, out_ptrs, 2});
+    if (engine.PollRelayPing().state != openaxe::engine::RelayPingResult::State::kRunning) break;
+  }
+  OPENAXE_EXPECT(engine.PollRelayPing().state == openaxe::engine::RelayPingResult::State::kFailed);
+}
+
+// Delay compensation (#566): IN -> Mixer port 0 (dry) and a hardware Return
+// -> Mixer port 1 (wet). With the Return reporting 1 ms, the dry impulse
+// leaves the Mixer 48 samples late, lined up with the outboard path.
+void TestRelayCompensationDelaysTheDryPath() {
+  AudioEngine engine;
+  const BlockId ret = engine.AddBlock(BlockKind::kReturn, 0, 1);
+  const BlockId mixer = engine.AddBlock(BlockKind::kMixer, 0, 4);
+  OPENAXE_EXPECT(engine.Connect(kInRailId, 0, mixer, 0).ok);
+  OPENAXE_EXPECT(engine.Connect(ret, 0, mixer, 1).ok);
+  OPENAXE_EXPECT(engine.Connect(mixer, 0, kOutRailId, 0).ok);
+  engine.Reset(48000.0, kFrames);
+  OPENAXE_EXPECT(engine.SetRelayCompensation(ret, 1.0f));
+  OPENAXE_EXPECT(engine.BlockLatencySamples(ret) == 0);  // reads a bus: no latency
+  OPENAXE_EXPECT(engine.SetRelayHardware(ret, 2));
+  OPENAXE_EXPECT(engine.BlockLatencySamples(ret) == 48);
+  OPENAXE_EXPECT(engine.BlockLatencySamples(mixer) == 48);
+  OPENAXE_EXPECT(!engine.SetRelayCompensation(ret, -1.0f));
+  OPENAXE_EXPECT(!engine.SetRelayCompensation(mixer, 1.0f));
+
+  // Silent interface; impulse at sample 0 of the dry input.
+  std::array<std::vector<float>, 2> hw{std::vector<float>(kFrames, 0.0f),
+                                       std::vector<float>(kFrames, 0.0f)};
+  const float* hw_in[2] = {hw[0].data(), hw[1].data()};
+  std::vector<float> in(kFrames, 0.0f), out_l(kFrames, 0.0f), out_r(kFrames, 0.0f);
+  in[0] = 1.0f;
+  const float* in_ptrs[1] = {in.data()};
+  float* out_ptrs[2] = {out_l.data(), out_r.data()};
+  engine.Process(in_ptrs, 1, out_ptrs, 2, kFrames, {hw_in, 2, nullptr, 0});
+  for (int i = 0; i < kFrames; ++i) {
+    const float expected = i == 48 ? 1.0f : 0.0f;
+    OPENAXE_EXPECT(std::fabs(out_l[static_cast<size_t>(i)] - expected) < 1e-5f);
+  }
+
+  // Off again: the dry path is immediate.
+  OPENAXE_EXPECT(engine.SetRelayCompensation(ret, 0.0f));
+  OPENAXE_EXPECT(engine.BlockLatencySamples(mixer) == 0);
+  engine.Process(in_ptrs, 1, out_ptrs, 2, kFrames, {hw_in, 2, nullptr, 0});
+  OPENAXE_EXPECT(std::fabs(out_l[0] - 1.0f) < 1e-5f);
+}
 }  // namespace
 
+#if OPENAXE_BLOCK_PITCH_SHIFTER_COMPILED
+// The pitch shifter's vocoder delays its wet path, so the block reports that
+// latency and delays the dry side of its own mix to match (issue #320). At
+// mix 0 the output is purely that delayed dry copy, so an impulse must come
+// out exactly BlockLatencySamples() later - and, with the mix up, the dry and
+// wet must agree on timing rather than comb.
+void TestPitchShifterReportsAndAlignsLatency() {
+  AudioEngine eng;
+  const BlockId id = eng.AddBlock(BlockKind::kPitchShifter, 0, 0);
+  eng.Connect(kInRailId, 0, id, 0);
+  eng.Connect(id, 0, kOutRailId, 0);
+  eng.Reset(48000.0, kFrames);
+
+  const int latency = eng.BlockLatencySamples(id);
+  OPENAXE_EXPECT(latency > 0);
+
+  // A second block fed in parallel must be pushed back by the same amount
+  // when the paths meet, which is what the engine's compensation does with the
+  // reported figure; here we only pin the figure itself and the dry delay.
+  const int kMix = EngineMixIndex(eng, id);
+  OPENAXE_EXPECT(kMix >= 0);
+  eng.SetParam(id, kMix, 0.0f);
+
+  const int total = latency + 4 * kFrames;
+  std::vector<float> out;
+  out.reserve(static_cast<size_t>(total));
+  for (int done = 0; done < total; done += kFrames) {
+    std::vector<float> input(kFrames, 0.0f);
+    if (done == 0) input[0] = 1.0f;
+    std::vector<float> block(kFrames, 0.0f);
+    const float* in_ptrs[1] = {input.data()};
+    float* out_ptrs[1] = {block.data()};
+    eng.Process(in_ptrs, 1, out_ptrs, 1, kFrames);
+    out.insert(out.end(), block.begin(), block.end());
+  }
+  int peak_at = -1;
+  float peak = 0.0f;
+  for (size_t i = 0; i < out.size(); ++i) {
+    if (std::fabs(out[i]) > peak) {
+      peak = std::fabs(out[i]);
+      peak_at = static_cast<int>(i);
+    }
+  }
+  OPENAXE_EXPECT(peak > 0.5f);
+  OPENAXE_EXPECT(peak_at == latency);
+}
+#endif
+
 int main() {
+#if OPENAXE_BLOCK_PITCH_SHIFTER_COMPILED
+  TestPitchShifterReportsAndAlignsLatency();
+#endif
   TestPassthroughForUnwrappedKind();
   TestMixerSumsBothConnectedPorts();
   TestMixerPerInputLevelAndPan();
   TestFanOutAndMixerFanInRouting();
   TestUnconnectedOutputIsSilent();
   TestReverbDefaultsToHallThenSwitchesAlgorithm();
+  TestReverbAlgorithmGetRoundTripsAllFive();
+  TestRedundantSetReverbAlgorithmKeepsTailAndParams();
   TestDsparkKindsDefaultParamsAndProcessRealAudio();
   TestUnknownBlockIsSafeNoOp();
   TestBypassSkipsDspAndPassesInputThrough();
+  TestBypassedReverbRingsOutAndDoesNotReplay();
+  TestBypassedDelayRingsOutAndDoesNotReplay(BlockKind::kDelay, 1000.0f, 0.5f);
+  TestBypassedDelayRingsOutAndDoesNotReplay(BlockKind::kDelay, 1000.0f, 0.0f);
+#if OPENAXE_BLOCK_GRANULAR_DELAY_COMPILED
+  TestBypassedDelayRingsOutAndDoesNotReplay(BlockKind::kGranularDelay, 2000.0f, 0.5f);
+  TestBypassHoldsFrozenGranularDelay();
+#endif
   TestBlockTrimsScaleInputAndOutput();
   TestReverbControlsResolvePerAlgorithm();
   TestAmpToneStackAndPassthroughWithoutModel();
   TestMasterLevelScalesOutput();
   TestMasterAndTunerMuteAreIndependentAndBothSilence();
   TestModulationEffects();
+  TestEngineMixLaws();
   TestDynamicsMetering();
   TestSendReturnRoutesImplicitlyAcrossColumns();
   TestSendReturnWorksWithReturnLeftOfSend();
@@ -953,6 +1654,16 @@ int main() {
   TestUnpairedSendAndReturnSilent();
   TestSendReturnCycleIsBrokenNotDeadlocked();
   TestSendReturnInSameColumnStillRoutes();
+  TestSendFansOutToSeveralReturns();
+  TestRelinkingReturnReroutes();
+  TestRelayLinkRules();
+  TestHardwareSendWritesMonoAndPairChannels();
+  TestHardwareReturnReadsInterfaceInput();
+  TestHardwareLoopIsNotAGraphLink();
+  TestRelayHardwareRules();
+  TestMutedReturnKeepsItsInputMeter();
+  TestRelayPingMeasuresRoundTrip();
+  TestRelayCompensationDelaysTheDryPath();
   TestInputMeterTracksPostTrimInput();
 
   return openaxe::test::g_failures == 0 ? 0 : 1;

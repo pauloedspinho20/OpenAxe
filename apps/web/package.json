@@ -1,7 +1,7 @@
 {
   "name": "@openaxe/web",
   "private": true,
-  "version": "0.2.8",
+  "version": "0.19.0",
   "description": "OpenAxe web app — Vite + React + AudioWorklet + WASM",
   "repository": {
     "type": "git",
@@ -34,31 +34,38 @@
     "format:check": "prettier --ignore-path ../../.prettierignore --check ."
   },
   "dependencies": {
+    "@coderline/alphatab": "1.9.0",
     "@openaxe/ui": "workspace:*",
     "@types/p5": "^1.7.7",
+    "driver.js": "^1.14.0",
+    "mp4-muxer": "^5.2.2",
     "p5": "^2.3.2",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
+    "three": "^0.181.2",
+    "webm-muxer": "^5.1.4",
     "zustand": "^5.0.14"
   },
   "devDependencies": {
+    "@coderline/alphatab-vite": "1.9.0",
     "@playwright/test": "1.62.1",
     "@testing-library/dom": "^10.4.1",
     "@testing-library/jest-dom": "^7.0.1",
-    "@testing-library/react": "^16.3.2",
-    "@types/node": "^26.2.0",
-    "@types/react": "^19.2.17",
-    "@types/react-dom": "^19.2.3",
-    "@vitejs/plugin-react": "^6.0.4",
+    "@testing-library/react": "^16.3.3",
+    "@types/node": "^26.4.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.181.0",
+    "@vitejs/plugin-react": "^6.1.1",
     "@vitest/browser-playwright": "4.1.10",
     "@vitest/coverage-v8": "^4.1.10",
-    "fake-indexeddb": "^6.2.5",
+    "fake-indexeddb": "^6.2.8",
     "jsdom": "^30.0.1",
-    "oxlint": "^1.79.0",
+    "oxlint": "^1.80.0",
     "playwright": "1.62.1",
     "prettier": "^3.9.6",
     "typescript": "~7.0.2",
-    "vite": "^8.2.2",
+    "vite": "^8.2.4",
     "vitest": "^4.1.10"
   }
 }

@@ -17,15 +17,19 @@
 }
 
 .rowActive {
-  border-color: var(--accent);
+  border-color: var(--state-on-border);
 }
 
 .sceneIndex {
   font-family: var(--font-display);
   font-size: 10px;
-  color: var(--accent);
+  color: var(--ink-2);
   flex-shrink: 0;
   width: 20px;
+}
+
+.rowActive .sceneIndex {
+  color: var(--state-on);
 }
 
 .nameInput {
@@ -48,20 +52,43 @@
   flex-shrink: 0;
 }
 
-.actionBtn {
-  font-family: var(--font-display);
-  font-size: 10px;
-  letter-spacing: 0.04em;
-  color: var(--ink-2);
-  background: none;
-  border: 1px solid var(--seam-strong);
-  border-radius: var(--r-sm);
-  padding: var(--sp-1) var(--sp-2);
-  cursor: pointer;
-  flex-shrink: 0;
-}
+@media (max-width: var(--mw-lg)) {
+  .list {
+    flex: 1;
+    min-height: 0;
+    padding-right: 0;
+  }
 
-.actionBtn:hover {
-  color: var(--accent);
-  border-color: var(--accent);
+  .row {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    grid-template-areas:
+      'idx input jump'
+      'idx meta jump';
+    align-items: center;
+    column-gap: var(--sp-2);
+    row-gap: 2px;
+    padding: var(--sp-2) var(--sp-3);
+  }
+
+  .sceneIndex {
+    grid-area: idx;
+    font-size: 12px;
+    width: 24px;
+  }
+
+  .nameInput {
+    grid-area: input;
+    font-size: 16px;
+    min-height: var(--target-min);
+    padding: var(--sp-1) var(--sp-2);
+  }
+
+  .rowMeta {
+    grid-area: meta;
+  }
+
+  .jumpBtn {
+    grid-area: jump;
+  }
 }
