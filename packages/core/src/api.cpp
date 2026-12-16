@@ -583,6 +583,10 @@ float openaxe_get_input_meter(OpenAxeGraph* graph, int32_t block_id) {
   return LiveEngine(graph)->GetInputMeter(block_id);
 }
 
+float openaxe_get_mixer_input_meter(OpenAxeGraph* graph, int32_t block_id, int32_t input) {
+  return LiveEngine(graph)->GetMixerInputMeter(block_id, input);
+}
+
 void openaxe_set_block_tap(OpenAxeGraph* graph, int32_t block_id, int32_t enabled) {
   LiveEngine(graph)->SetBlockTap(block_id, enabled != 0);
 }

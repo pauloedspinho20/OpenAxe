@@ -221,6 +221,15 @@ export const MIXER_PARAMS = Object.freeze({
   in1_invert: 9,
   in2_invert: 10,
   in3_invert: 11,
+  in0_mute: 12,
+  in1_mute: 13,
+  in2_mute: 14,
+  in3_mute: 15,
+  in0_solo: 16,
+  in1_solo: 17,
+  in2_solo: 18,
+  in3_solo: 19,
+  out_level: 20,
 })
 
 export const SYNTH_PARAMS = Object.freeze({

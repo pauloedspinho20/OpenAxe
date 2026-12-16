@@ -51,3 +51,45 @@ test('flips a mixer input phase, and undo puts it back', async ({ page }) => {
   await expect(phase).toHaveCount(4)
   await expect(phase.nth(0)).toHaveAttribute('aria-pressed', 'false')
 })
+
+/** The strips' meters come from the core, so this covers mute end to end. */
+test('mutes a mixer input from its channel strip', async ({ page }) => {
+  // A steady tone for a guitar: the meters sample too rarely to always catch the
+  // short beeps of Chromium's fake microphone, and Firefox has no microphone here.
+  await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      const context = new AudioContext()
+      const tone = new OscillatorNode(context, { frequency: 440 })
+      const out = new MediaStreamAudioDestinationNode(context)
+      tone.connect(out)
+      tone.start()
+      return out.stream
+    }
+  })
+  await page
+    .getByRole('dialog', { name: 'Power on' })
+    .getByRole('button', { name: 'Power on' })
+    .click()
+  await expect(page.getByRole('button', { name: 'Power off' })).toBeVisible({
+    timeout: POWER_ON_TIMEOUT,
+  })
+  await expect(page.locator('[aria-label^="Comp block"]')).toBeVisible()
+
+  // The factory scene's own Mixer, fed by its EQ.
+  await page.locator('[aria-label^="Mixer block"]').first().click()
+  await page.getByRole('button', { name: 'Mixer Details' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Mixer Details' })
+  const strip = dialog.getByRole('group', { name: 'EQ', exact: true })
+  await expect(dialog.getByRole('button', { name: 'Mute, Input 2' })).toBeDisabled()
+
+  const silent = strip.getByText('−∞', { exact: true })
+  await expect(silent).toHaveCount(0)
+  const mute = strip.getByRole('button', { name: 'Mute, EQ' })
+  await mute.click()
+  await expect(mute).toHaveAttribute('aria-pressed', 'true')
+  await expect(silent).toBeVisible()
+
+  // The closed dialog leaves a mark on its button.
+  await dialog.getByRole('button', { name: 'Close' }).last().click()
+  await expect(page.getByRole('button', { name: 'Mixer Details' })).toContainText('M')
+})

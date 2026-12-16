@@ -64,9 +64,8 @@ function webFieldsFor(kind: EffectKind): Map<string, { min?: number; max?: numbe
 //   but `predelay` on Room, ...). Covered by its own case below.
 // - `cab`, whose single param also lives in BLOCK_PARAM_SCHEMAS, under a
 //   camelCase key. Covered by its own case below too.
-// - `mixer`, which is a grid block kind, not an effect: its
-//   per-input level/pan and per-output level params are core DSP (issue #55)
-//   driven by MixerBlock's own param schema, not effect knobs.
+// - `mixer`, which is a grid block kind, not an effect, so it lives in
+//   BLOCK_PARAM_SCHEMAS. Covered by its own case below.
 // 'synth' (#592) has no UI param schema until its panel lands (#595).
 const EXCLUDED_KINDS = ['amp', 'reverb', 'cab', 'mixer', 'synth']
 const SYMBOL_KINDS = Object.keys(coreEffects).filter(
@@ -104,6 +103,20 @@ describe('paramSchema vs packages/core/param_schema.json', () => {
         max: core.get(symbol)!.max,
       })
     }
+  })
+
+  it("the mixer's controls are the core's mixer params, one for one", () => {
+    const core = [...coreParamsFor('mixer').values()]
+    const web = (BLOCK_PARAM_SCHEMAS.mixer ?? []).map((field) =>
+      field.control === 'select'
+        ? { symbol: field.key }
+        : { symbol: field.key, min: field.min, max: field.max },
+    )
+    const bySymbol = (a: { symbol: string }, b: { symbol: string }) =>
+      a.symbol.localeCompare(b.symbol)
+    expect(web.sort(bySymbol)).toEqual(
+      core.map(({ symbol, min, max }) => ({ symbol, min, max })).sort(bySymbol),
+    )
   })
 
   it("the amp's Input/Output knobs are trims, not the core's calibration params", () => {

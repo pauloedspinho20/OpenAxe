@@ -8,6 +8,8 @@ interface ParamToggleProps {
   value: number
   /** Armed for MIDI learn - same accent ring as HardwareKnob's `highlighted`. */
   highlighted: boolean
+  /** Small and uncaptioned, for a row of switches (the Mixer's channel strips). */
+  compact?: boolean
   onChange: (value: number) => void
   onContextMenu?: ((e: MouseEvent<HTMLElement>) => void) | undefined
 }
@@ -17,6 +19,7 @@ export function ParamToggle({
   field,
   value,
   highlighted,
+  compact = false,
   onChange,
   onContextMenu,
 }: ParamToggleProps) {
@@ -35,12 +38,14 @@ export function ParamToggle({
         title={field.description}
         active={on}
         tone="on"
-        size="medium"
+        size={compact ? 'small' : 'medium'}
         disabled={field.disabled}
         onClick={() => onChange(on ? 0 : 1)}
         className={highlighted ? styles.highlighted : undefined}
       />
-      <span className={`label ${styles.caption}`}>{field.caption ?? field.label}</span>
+      {!compact && (
+        <span className={`label ${styles.caption}`}>{field.caption ?? field.label}</span>
+      )}
     </div>
   )
 }

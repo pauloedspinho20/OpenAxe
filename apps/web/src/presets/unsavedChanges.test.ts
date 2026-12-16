@@ -76,10 +76,14 @@ describe('presets/unsavedChanges', () => {
         live[`in${i}_level`] = 1
         live[`in${i}_pan`] = 0
         live[`in${i}_invert`] = 0
+        live[`in${i}_mute`] = 0
+        live[`in${i}_solo`] = 0
       }
+      live.out_level = 1
       expect(presetContentEquals(withMixer({}), withMixer(live))).toBe(true)
       expect(presetContentEquals(withMixer({}), withMixer({ ...live, in0_level: 0.5 }))).toBe(false)
       expect(presetContentEquals(withMixer({}), withMixer({ ...live, in0_invert: 1 }))).toBe(false)
+      expect(presetContentEquals(withMixer({}), withMixer({ ...live, in0_mute: 1 }))).toBe(false)
     })
 
     it('ignores float32 rounding from Web Audio params', () => {

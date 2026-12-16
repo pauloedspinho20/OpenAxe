@@ -135,6 +135,12 @@ const trimDb = (value: number) => {
   const sign = db > 0 ? '+' : ''
   return `${sign}${db.toFixed(1).replace('-', '−')}dB`
 }
+/** A linear gain as dB, for level controls. */
+export const gainDb = (value: number) => {
+  if (value <= 0) return '−∞'
+  const db = 20 * Math.log10(value)
+  return `${db > 0.05 ? '+' : db < -0.05 ? '−' : ''}${Math.abs(db).toFixed(1)} dB`
+}
 const percent = (value: number) => `${Math.round(value * 100)}%`
 const hz = (value: number) =>
   value >= 1000 ? `${(value / 1000).toFixed(1)}kHz` : `${Math.round(value)}Hz`
@@ -148,6 +154,73 @@ const msRaw = (value: number) => `${Math.round(value)}ms`
 const msPrecise = (value: number) => `${value.toFixed(1)}ms`
 const percentRaw = (value: number) => `${Math.round(value)}%`
 const hzPrecise = (value: number) => `${value.toFixed(1)}Hz`
+
+/** One Mixer input's controls. */
+function mixerInputFields(i: number): Array<KnobField | ToggleField> {
+  const group = `In ${i + 1}`
+  const fields: Array<KnobField | ToggleField> = [
+    {
+      key: `in${i}_level`,
+      description: 'Mixer input level.',
+      label: `In ${i + 1} Level`,
+      control: 'knob',
+      ...range('mixer', `in${i}_level`),
+      step: 0.01,
+      defaultValue: 1,
+      formatValue: percent,
+      group,
+    },
+    {
+      key: `in${i}_pan`,
+      description: 'Mixer input pan.',
+      label: `In ${i + 1} Pan`,
+      control: 'knob',
+      ...range('mixer', `in${i}_pan`),
+      step: 0.01,
+      defaultValue: 0,
+      formatValue: plain,
+      group,
+    },
+    {
+      key: `in${i}_invert`,
+      description:
+        'Flips the phase (polarity) of this input. If two blended paths sound thin, flip one and keep whichever setting has more low end.',
+      label: `Input ${i + 1} Phase`,
+      buttonLabel: 'Ø',
+      caption: 'Phase',
+      ariaLabel: `Invert phase, Input ${i + 1}`,
+      control: 'toggle',
+      ...range('mixer', `in${i}_invert`),
+      defaultValue: 0,
+      group,
+    },
+    {
+      key: `in${i}_mute`,
+      description: 'Silences this input.',
+      label: `Input ${i + 1} Mute`,
+      buttonLabel: 'M',
+      ariaLabel: `Mute, Input ${i + 1}`,
+      control: 'toggle',
+      ...range('mixer', `in${i}_mute`),
+      defaultValue: 0,
+      group,
+      detailsOnly: true,
+    },
+    {
+      key: `in${i}_solo`,
+      description: 'Silences every input that is not soloed.',
+      label: `Input ${i + 1} Solo`,
+      buttonLabel: 'S',
+      ariaLabel: `Solo, Input ${i + 1}`,
+      control: 'toggle',
+      ...range('mixer', `in${i}_solo`),
+      defaultValue: 0,
+      group,
+      detailsOnly: true,
+    },
+  ]
+  return fields
+}
 
 function eqBand(index: number, freqDefault: number): KnobField[] {
   const group = `Band ${index + 1}`
@@ -1984,47 +2057,21 @@ export const BLOCK_PARAM_SCHEMAS: Partial<Record<BlockKind, ParamFieldSchema[]>>
     },
     ...IN_OUT_LEVEL_FIELDS,
   ],
-  mixer: Array.from({ length: MIXER_INPUT_COUNT }, (_, i) => {
-    const group = `In ${i + 1}`
-    const fields: Array<KnobField | ToggleField> = [
-      {
-        key: `in${i}_level`,
-        description: 'Mixer input level.',
-        label: `Input ${i + 1} Level`,
-        control: 'knob',
-        ...range('mixer', `in${i}_level`),
-        step: 0.01,
-        defaultValue: 1,
-        formatValue: percent,
-        group,
-      },
-      {
-        key: `in${i}_pan`,
-        description: 'Mixer input pan.',
-        label: `Input ${i + 1} Pan`,
-        control: 'knob',
-        ...range('mixer', `in${i}_pan`),
-        step: 0.01,
-        defaultValue: 0,
-        formatValue: plain,
-        group,
-      },
-      {
-        key: `in${i}_invert`,
-        description:
-          'Flips the phase (polarity) of this input. If two blended paths sound thin, flip one and keep whichever setting has more low end.',
-        label: `Input ${i + 1} Phase`,
-        buttonLabel: 'Ø',
-        caption: 'Phase',
-        ariaLabel: `Invert phase, Input ${i + 1}`,
-        control: 'toggle',
-        ...range('mixer', `in${i}_invert`),
-        defaultValue: 0,
-        group,
-      },
-    ]
-    return fields
-  }).flat(),
+  mixer: [
+    ...Array.from({ length: MIXER_INPUT_COUNT }, (_, i) => mixerInputFields(i)).flat(),
+    {
+      key: 'out_level',
+      description: 'Level of the mixed signal. Turn it down when several loud inputs add up.',
+      label: 'Output Level',
+      control: 'knob',
+      ...range('mixer', 'out_level'),
+      step: 0.01,
+      defaultValue: 1,
+      formatValue: gainDb,
+      group: 'Output',
+      detailsOnly: true,
+    },
+  ],
 }
 
 /** Raw reverb params for an algorithm variant, from generated ranges (issue #263 expert mode). */
@@ -2148,28 +2195,48 @@ export function getMixerParamSchema(
   blocks: BlockInstance[],
   edges: EdgeInstance[],
 ): ParamFieldSchema[] {
-  const base = getParamSchema('mixer') as Array<KnobField | ToggleField>
-  return base.map((field) => {
-    const match = /^in(\d+)_(level|pan|invert)$/.exec(field.key)
-    if (!match) return field
-    const port = Number(match[1])
+  const inputs = getMixerInputs(blockId, blocks, edges)
+  return getParamSchema('mixer').map((field) => {
+    const match = /^in(\d+)_(level|pan|invert|mute|solo)$/.exec(field.key)
+    const input = match && inputs[Number(match[1])]
+    if (!input) return field
+    if (!input.connected) return { ...field, disabled: true }
+    if (!input.sourceLabel) return { ...field, disabled: false }
+    const { noun, action } = MIXER_FIELD_WORDS[match[2] as keyof typeof MIXER_FIELD_WORDS]
+    const label = `${input.sourceLabel} ${noun}`
+    return field.control === 'toggle'
+      ? { ...field, label, ariaLabel: `${action}, ${input.sourceLabel}`, disabled: false }
+      : { ...field, label, disabled: false }
+  })
+}
+
+const MIXER_FIELD_WORDS = {
+  level: { noun: 'Volume', action: '' },
+  pan: { noun: 'Pan', action: '' },
+  invert: { noun: 'Phase', action: 'Invert phase' },
+  mute: { noun: 'Mute', action: 'Mute' },
+  solo: { noun: 'Solo', action: 'Solo' },
+} as const
+
+export interface MixerInput {
+  connected: boolean
+  /** The block feeding this input; null with no cable, or straight from the IN rail. */
+  sourceLabel: string | null
+}
+
+/** What feeds each Mixer input, in input order. */
+export function getMixerInputs(
+  blockId: string,
+  blocks: BlockInstance[],
+  edges: EdgeInstance[],
+): MixerInput[] {
+  return Array.from({ length: MIXER_INPUT_COUNT }, (_, port) => {
     const edge = edges.find((e) => e.to.blockId === blockId && e.to.port === port)
-    if (!edge) return { ...field, disabled: true }
-    const source = blocks.find((b) => b.id === edge.from.blockId)
-    if (!source) return { ...field, disabled: false }
+    const source = edge && blocks.find((b) => b.id === edge.from.blockId)
+    if (!source) return { connected: edge !== undefined, sourceLabel: null }
     // A Return is labelled by the Send it reads - that is where the signal
     // really comes from (issue #274, #566).
     const origin = isReturnKind(source.kind) ? sendForBus(blocks, relayLinkOf(source)) : undefined
-    const sourceLabel = blockInstanceLabel(origin ?? source, blocks)
-    if (field.control === 'toggle') {
-      return {
-        ...field,
-        label: `${sourceLabel} Phase`,
-        ariaLabel: `Invert phase, ${sourceLabel}`,
-        disabled: false,
-      }
-    }
-    const noun = match[2] === 'level' ? 'Volume' : 'Pan'
-    return { ...field, label: `${sourceLabel} ${noun}`, disabled: false }
+    return { connected: true, sourceLabel: blockInstanceLabel(origin ?? source, blocks) }
   })
 }

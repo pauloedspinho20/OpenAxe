@@ -1873,9 +1873,16 @@ std::string StudioBridge::HandleMeters(const std::string&) {
   json out = json::array();
   Call([&] {
     for (const auto& [js_id, rec] : blocks_) {
-      out.push_back({{"id", js_id},
-                     {"value", openaxe_get_meter(graph_, rec.core_id)},
-                     {"input", openaxe_get_input_meter(graph_, rec.core_id)}});
+      json meter = {{"id", js_id},
+                    {"value", openaxe_get_meter(graph_, rec.core_id)},
+                    {"input", openaxe_get_input_meter(graph_, rec.core_id)}};
+      // Mixers also report each input; the core answers -1 for anything else.
+      for (int32_t i = 0;; ++i) {
+        const float peak = openaxe_get_mixer_input_meter(graph_, rec.core_id, i);
+        if (peak < 0.0f) break;
+        meter["inputs"].push_back(peak);
+      }
+      out.push_back(std::move(meter));
     }
   });
   return out.dump();

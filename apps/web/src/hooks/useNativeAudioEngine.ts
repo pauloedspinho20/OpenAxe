@@ -294,6 +294,7 @@ export function useNativeAudioEngine() {
           for (const m of meters) {
             rig.updateMeter(m.id, m.value)
             if (typeof m.input === 'number') rig.updateInputMeter(m.id, m.input)
+            if (m.inputs) rig.updateMixerInputMeters(m.id, m.inputs)
           }
         })
         .catch(() => {})
