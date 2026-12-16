@@ -684,8 +684,8 @@
         {
           "symbol": "frequency",
           "label": "Frequency",
-          "min": 350,
-          "max": 2200,
+          "min": 80,
+          "max": 12000,
           "unit": "Hz",
           "smoothing": {
             "mode": "exponential",
@@ -727,7 +727,7 @@
         },
         {
           "symbol": "mode",
-          "label": "Drive Mode",
+          "label": "Mode",
           "min": 0,
           "max": 2,
           "unit": "",
@@ -745,6 +745,72 @@
           "smoothing": {
             "mode": "exponential",
             "timeConstant": 0.02
+          }
+        },
+        {
+          "symbol": "depth",
+          "label": "Depth",
+          "min": 0,
+          "max": 1,
+          "unit": "x",
+          "smoothing": {
+            "mode": "exponential",
+            "timeConstant": 0.02
+          }
+        },
+        {
+          "symbol": "env_attack",
+          "label": "Attack",
+          "min": 0.5,
+          "max": 100,
+          "unit": "ms",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "env_release",
+          "label": "Release",
+          "min": 10,
+          "max": 1000,
+          "unit": "ms",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "env_direction",
+          "label": "Direction",
+          "min": 0,
+          "max": 1,
+          "unit": "",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "wah_voice",
+          "label": "Voice",
+          "min": 0,
+          "max": 3,
+          "unit": "",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "slope",
+          "label": "Slope",
+          "min": 0,
+          "max": 2,
+          "unit": "",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
           }
         }
       ]

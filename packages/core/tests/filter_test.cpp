@@ -1,7 +1,7 @@
 // End-to-end test for the Filter DSP (kFilter, issue #619):
 // verifies TPT SVF analytical accuracy, Ladder lowpass + Envelope/LFO modes +
 // bounded resonance at max Q, Wah bandpass rejection, envelope tracking over
-// guitar DI levels, sensitivity 0 as "no modulation", drive level and aliasing,
+// guitar DI levels, depth and sensitivity 0 as "no modulation", drive level and aliasing,
 // level over Q, click-free type switching, and recovery from a NaN.
 #include "openaxe/dsp/filter.h"
 
@@ -21,9 +21,11 @@ using openaxe::dsp::Filter;
 namespace {
 
 void TestParamCountAndInfo() {
-  OPENAXE_EXPECT(Filter::ParamCount() == 7);
+  OPENAXE_EXPECT(Filter::ParamCount() == 13);
   const char* expected[] = {"type",        "frequency", "q",       "drive",
-                            "sensitivity", "mode",      "lfo_rate"};
+                            "sensitivity", "mode",      "lfo_rate", "depth",
+                            "env_attack",  "env_release", "env_direction", "wah_voice",
+                            "slope"};
   for (int i = 0; i < Filter::ParamCount(); ++i) {
     const auto& info = Filter::GetParamInfo(i);
     OPENAXE_EXPECT(std::string(info.symbol) == expected[i]);
@@ -219,27 +221,31 @@ void TestEnvelopeTracksGuitarLevels() {
   }
 }
 
-// Sensitivity 0 is the pedal position, bit for bit, whatever the modulation.
-void TestZeroSensitivityIsNoModulation() {
+// With nothing to move it, every mode is the pedal position, bit for bit:
+// depth 0 stops the envelope and the LFO, sensitivity 0 the envelope alone.
+void TestZeroDepthOrSensitivityIsNoModulation() {
   constexpr int kFrames = 24000;
   std::vector<float> in(kFrames);
   for (int i = 0; i < kFrames; ++i) in[i] = 0.5f * std::sin(0.05f * static_cast<float>(i));
   const float* ip[2] = {in.data(), in.data()};
-  const auto run = [&](int type, int mode) {
+  const auto run = [&](int type, int mode, float sensitivity, float depth) {
     Filter f;
     f.Reset(48000);
     f.SetParam(0, static_cast<float>(type));
-    f.SetParam(4, 0.0f);
+    f.SetParam(4, sensitivity);
     f.SetParam(5, static_cast<float>(mode));
+    f.SetParam(7, depth);
     std::vector<float> l(kFrames), r(kFrames);
     float* op[2] = {l.data(), r.data()};
     f.Process(ip, op, kFrames);
     return l;
   };
   for (int type = 0; type < 3; ++type) {
-    const std::vector<float> pedal = run(type, 0);
-    OPENAXE_EXPECT(run(type, 1) == pedal);
-    OPENAXE_EXPECT(run(type, 2) == pedal);
+    const std::vector<float> pedal = run(type, 0, 0.0f, 0.0f);
+    OPENAXE_EXPECT(run(type, 1, 0.5f, 0.0f) == pedal);
+    OPENAXE_EXPECT(run(type, 2, 0.5f, 0.0f) == pedal);
+    OPENAXE_EXPECT(run(type, 1, 0.0f, 0.5f) == pedal);
+    OPENAXE_EXPECT(run(type, 2, 0.5f, 0.5f) != pedal);
   }
 }
 
@@ -404,6 +410,148 @@ void TestTypeSwitchIsClean() {
   }
 }
 
+// Small-signal gain in dB at `hz`, after `setup` has set the params.
+template <typename Setup>
+double GainDb(double hz, Setup setup) {
+  Filter f;
+  f.Reset(48000);
+  setup(f);
+  return 20.0 * std::log10(OutputRms(f, static_cast<float>(hz), 24000, 0.01f) /
+                           (0.01 / std::sqrt(2.0)));
+}
+
+// The Ladder can close onto the low strings and open past a guitar's top end.
+void TestFrequencyRange() {
+  const auto ladder_at = [](float frequency) {
+    return [frequency](Filter& f) {
+      f.SetParam(0, 2.0f);
+      f.SetParam(1, frequency);
+      f.SetParam(2, 0.5f);
+    };
+  };
+  OPENAXE_EXPECT(GainDb(400.0, ladder_at(80.0f)) < -40.0);
+  OPENAXE_EXPECT(GainDb(5000.0, ladder_at(12000.0f)) > -4.0);
+}
+
+void TestLadderSlopes() {
+  for (int slope = 0; slope < 3; ++slope) {
+    const auto setup = [slope](Filter& f) {
+      f.SetParam(0, 2.0f);
+      f.SetParam(1, 400.0f);
+      f.SetParam(2, 0.5f);
+      f.SetParam(12, static_cast<float>(slope));
+    };
+    // With no resonance each pole is 1 / sqrt(1 + (f / fc)^2), so the octave
+    // from 4 to 8 times the cutoff costs 5.83 dB a pole.
+    const double expected = (slope + 2) * 10.0 * std::log10(65.0 / 17.0);
+    const double octave = GainDb(1600.0, setup) - GainDb(3200.0, setup);
+    if (std::fabs(octave - expected) > 0.5) {
+      std::fprintf(stderr, "  slope %d: %.1f dB, expected %.1f\n", slope, octave, expected);
+    }
+    OPENAXE_EXPECT(std::fabs(octave - expected) < 0.5);
+  }
+}
+
+// Each voice differs where it says it does: body under the peak, and width.
+void TestWahVoices() {
+  const auto voice = [](int index) {
+    return [index](Filter& f) { f.SetParam(11, static_cast<float>(index)); };
+  };
+  double body[4], width[4];
+  for (int v = 0; v < 4; ++v) {
+    const double peak = GainDb(800.0, voice(v));
+    body[v] = GainDb(82.0, voice(v)) - peak;
+    width[v] = GainDb(1600.0, voice(v)) - peak;
+  }
+  OPENAXE_EXPECT(body[2] > body[0] + 4.0);  // Full over Classic
+  OPENAXE_EXPECT(body[0] > body[1] + 4.0);  // Classic over Vocal
+  OPENAXE_EXPECT(body[0] > body[3] + 4.0);  // Classic over Bandpass
+  OPENAXE_EXPECT(width[2] > width[0] + 2.0);
+  OPENAXE_EXPECT(width[0] > width[1] + 2.0);
+}
+
+// A loud note opens the Ladder upwards or closes it, and attack and release set
+// how long that takes.
+void TestEnvelopeDirectionAndTimes() {
+  // A steady 400 Hz tone, loud for the first second, then 40 dB quieter. Level
+  // is read per cycle, relative to the input.
+  const auto levels = [](float direction, float attack, float release) {
+    Filter f;
+    f.Reset(48000);
+    f.SetParam(0, 2.0f);
+    f.SetParam(1, 400.0f);
+    f.SetParam(2, 0.5f);
+    f.SetParam(5, 1.0f);
+    f.SetParam(8, attack);
+    f.SetParam(9, release);
+    f.SetParam(10, direction);
+    std::vector<float> in = Tone(400.0, 0.5f, 96000);
+    for (size_t i = 48000; i < in.size(); ++i) in[i] *= 0.01f;
+    const std::vector<float> out = Render(f, in);
+    std::vector<double> db;
+    for (size_t at = 0; at + 120 <= in.size(); at += 120) {
+      const std::vector<float> x(in.begin() + static_cast<long>(at), in.begin() + static_cast<long>(at) + 120);
+      const std::vector<float> y(out.begin() + static_cast<long>(at), out.begin() + static_cast<long>(at) + 120);
+      db.push_back(20.0 * std::log10(Rms(y) / Rms(x) + 1e-9));
+    }
+    return db;  // 2.5 ms each
+  };
+  const std::vector<double> up = levels(0.0f, 4.0f, 65.0f);
+  const std::vector<double> down = levels(1.0f, 4.0f, 65.0f);
+  OPENAXE_EXPECT(up[390] > up[790] + 6.0);
+  OPENAXE_EXPECT(down[390] < down[790] - 6.0);
+
+  // 20 ms into the note, a slow attack has opened less; 150 ms into the quiet
+  // part, a slow release is still open.
+  OPENAXE_EXPECT(levels(0.0f, 100.0f, 65.0f)[8] < up[8] - 2.0);
+  OPENAXE_EXPECT(levels(0.0f, 4.0f, 1000.0f)[460] > up[460] + 2.0);
+}
+
+// Changing slope or voice mid-note must not step.
+void TestSlopeAndVoiceSwitchIsClean() {
+  const std::vector<float> tone = Tone(400.0, 0.3f, 9610);  // ends off a zero
+  for (const bool ladder : {true, false}) {
+    const int param = ladder ? 12 : 11;
+    const int count = ladder ? 3 : 4;
+    for (int from = 0; from < count; ++from) {
+      for (int to = 0; to < count; ++to) {
+        if (from == to) continue;
+        Filter f;
+        f.Reset(48000);
+        f.SetParam(0, ladder ? 2.0f : 0.0f);
+        f.SetParam(1, 400.0f);
+        f.SetParam(param, static_cast<float>(from));
+        std::vector<float> first = Render(f, tone);
+        f.SetParam(param, static_cast<float>(to));
+        std::vector<float> rest(960);
+        for (size_t i = 0; i < rest.size(); ++i) {
+          rest[i] = 0.3f * static_cast<float>(
+                               std::sin(6.283185307179586 * 400.0 * static_cast<double>(9610 + i) / 48000.0));
+        }
+        const std::vector<float> second = Render(f, rest);
+        // Second difference: a click stands out from a sine's own slope.
+        std::vector<float> y(first.end() - 480, first.end());
+        y.insert(y.end(), second.begin(), second.end());
+        float before = 0.0f, after = 0.0f;
+        for (size_t i = 2; i < y.size(); ++i) {
+          const float bend = std::fabs(y[i] - 2.0f * y[i - 1] + y[i - 2]);
+          (i < 478 ? before : after) = std::max(i < 478 ? before : after, bend);
+        }
+        float settled = 0.0f;
+        for (size_t i = y.size() - 240; i < y.size(); ++i) {
+          settled = std::max(settled, std::fabs(y[i] - 2.0f * y[i - 1] + y[i - 2]));
+        }
+        const float limit = 1.5f * std::max(before, settled);
+        if (after > limit) {
+          std::fprintf(stderr, "  %s %d to %d: bend %.4f, limit %.4f\n", ladder ? "slope" : "voice",
+                       from, to, after, limit);
+        }
+        OPENAXE_EXPECT(after <= limit);
+      }
+    }
+  }
+}
+
 void TestRecoversFromNonFiniteInput() {
   for (const int type : {0, 1, 2}) {
     Filter f;
@@ -431,12 +579,17 @@ int main() {
   TestLadderHonorsEnvelopeMode();
   TestWahBandpass();
   TestEnvelopeTracksGuitarLevels();
-  TestZeroSensitivityIsNoModulation();
+  TestZeroDepthOrSensitivityIsNoModulation();
   TestDriveKeepsLevel();
   TestLevelHoldsOverQ();
   TestLadderSaturatesWithLevel();
   TestDriveAliasing();
   TestTypeSwitchIsClean();
+  TestFrequencyRange();
+  TestLadderSlopes();
+  TestWahVoices();
+  TestEnvelopeDirectionAndTimes();
+  TestSlopeAndVoiceSwitchIsClean();
   TestRecoversFromNonFiniteInput();
 
   return openaxe::test::g_failures == 0 ? 0 : 1;
