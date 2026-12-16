@@ -595,9 +595,9 @@ void TestMixerPerInputLevelAndPan() {
   OPENAXE_EXPECT(engine.Connect(mixer, 0, kOutRailId, 0).ok);
   engine.Reset(48000.0, kFrames);
 
-  // Param surface: 4 inputs x (level + pan) = 8, first is in0_level (unity),
-  // second in0_pan (centre).
-  OPENAXE_EXPECT(engine.ParamCount(mixer) == 8);
+  // Param surface: 4 inputs x (level + pan), then 4 x invert = 12. First is
+  // in0_level (unity), second in0_pan (centre).
+  OPENAXE_EXPECT(engine.ParamCount(mixer) == 12);
   const auto info0 = engine.ParamInfo(mixer, 0);
   const auto info1 = engine.ParamInfo(mixer, 1);
   OPENAXE_EXPECT(info0 && std::string(info0->symbol) == "in0_level");
@@ -691,6 +691,67 @@ void TestFanOutAndMixerFanInRouting() {
   // sits at index 1 * kMixerParamsPerInput.
   engine.SetParam(mixer, 2, 0.5f);
   for (float sample : settled(0.5f)) OPENAXE_EXPECT(std::fabs(sample - 0.75f) < 1e-5f);
+}
+
+// Per-input polarity flip (#644): IN fans out to two mixer inputs, so inverting
+// one of them must cancel the other completely.
+void TestMixerPhaseInvert() {
+  AudioEngine engine;
+  const BlockId a = engine.AddBlock(BlockKind::kCab, 0, 0);
+  const BlockId b = engine.AddBlock(BlockKind::kCab, 1, 0);
+  const BlockId mixer = engine.AddBlock(BlockKind::kMixer, 0, 1);
+  OPENAXE_EXPECT(engine.Connect(kInRailId, 0, a, 0).ok);
+  OPENAXE_EXPECT(engine.Connect(kInRailId, 0, b, 0).ok);
+  OPENAXE_EXPECT(engine.Connect(a, 0, mixer, 0).ok);
+  OPENAXE_EXPECT(engine.Connect(b, 0, mixer, 1).ok);
+  OPENAXE_EXPECT(engine.Connect(mixer, 0, kOutRailId, 0).ok);
+  engine.Reset(48000.0, kFrames);
+
+  for (int p = 0; p < 4; ++p) {
+    const auto info = engine.ParamInfo(mixer, 8 + p);
+    OPENAXE_EXPECT(info && std::string(info->symbol) == "in" + std::to_string(p) + "_invert");
+    OPENAXE_EXPECT(engine.GetParam(mixer, 8 + p) == 0.0f);
+  }
+
+  // Off: bit-identical unity sum.
+  for (float sample : RunMono(engine, 0.5f)) OPENAXE_EXPECT(sample == 1.0f);
+
+  // Inverting input 2 nulls the pair (below -120 dBFS) after the 10 ms ramp. The
+  // ramp eases through zero: no sample-to-sample jump beyond its own steepest
+  // slope, 1.5 * (2 * 0.5) / 480 per sample.
+  engine.SetParam(mixer, 9, 1.0f);
+  float previous = 1.0f;
+  float max_step = 0.0f;
+  for (int n = 0; n < 1000; n += kFrames) {
+    for (float sample : RunMono(engine, 0.5f)) {
+      max_step = std::max(max_step, std::fabs(sample - previous));
+      previous = sample;
+    }
+  }
+  OPENAXE_EXPECT(max_step < 0.0035f);
+  for (float sample : RunMono(engine, 0.5f)) OPENAXE_EXPECT(std::fabs(sample) < 1e-6f);
+
+  // It combines with level and pan: input 1 muted leaves the inverted input 2 at
+  // half level.
+  engine.SetParam(mixer, 0, 0.0f);
+  engine.SetParam(mixer, 2, 0.5f);
+  const auto [l, r] = RunStereoSettled(engine, 0.5f, 400);
+  for (int i = 0; i < kFrames; ++i) {
+    OPENAXE_EXPECT(std::fabs(l[static_cast<size_t>(i)] + 0.25f) < 1e-5f);
+    OPENAXE_EXPECT(std::fabs(r[static_cast<size_t>(i)] + 0.25f) < 1e-5f);
+  }
+
+  // It is a switch: a fractional automation value is either side of 0.5, never
+  // a partial gain. Back below it, the pair sums again.
+  engine.SetParam(mixer, 0, 1.0f);
+  engine.SetParam(mixer, 2, 1.0f);
+  engine.SetParam(mixer, 9, 0.4f);
+  std::vector<float> out;
+  for (int i = 0; i < 400; ++i) out = RunMono(engine, 0.5f);
+  for (float sample : out) OPENAXE_EXPECT(sample == 1.0f);
+  engine.SetParam(mixer, 9, 0.6f);
+  for (int i = 0; i < 400; ++i) out = RunMono(engine, 0.5f);
+  for (float sample : out) OPENAXE_EXPECT(std::fabs(sample) < 1e-6f);
 }
 
 void TestMasterLevelScalesOutput() {
@@ -1692,6 +1753,7 @@ int main() {
   TestBlockTrimsScaleInputAndOutput();
   TestReverbControlsResolvePerAlgorithm();
   TestAmpToneStackAndPassthroughWithoutModel();
+  TestMixerPhaseInvert();
   TestMasterLevelScalesOutput();
   TestMasterAndTunerMuteAreIndependentAndBothSilence();
   TestModulationEffects();

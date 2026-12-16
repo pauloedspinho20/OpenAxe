@@ -50,7 +50,8 @@ export function resolveBlockPresetParams(
         typeof raw === 'number' && Number.isFinite(raw)
           ? Math.min(field.max, Math.max(field.min, raw))
           : field.defaultValue
-      out[field.key] = num
+      // A toggle is only ever off or on.
+      out[field.key] = field.control === 'toggle' ? Math.round(num) : num
     }
   }
   return out

@@ -10,3 +10,7 @@
     {"In 3 Pan", "in2_pan", -1.0f, 1.0f, "x"},
     {"In 4 Level", "in3_level", 0.0f, 1.5f, "x"},
     {"In 4 Pan", "in3_pan", -1.0f, 1.0f, "x"},
+    {"In 1 Phase Invert", "in0_invert", 0.0f, 1.0f, ""},
+    {"In 2 Phase Invert", "in1_invert", 0.0f, 1.0f, ""},
+    {"In 3 Phase Invert", "in2_invert", 0.0f, 1.0f, ""},
+    {"In 4 Phase Invert", "in3_invert", 0.0f, 1.0f, ""},

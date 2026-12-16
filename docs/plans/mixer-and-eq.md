@@ -1,6 +1,6 @@
 # Plan: Mixer and EQ - phase flip, fixes and improvements
 
-Status: agreed, tracked in #644. Nothing here is implemented. Written 2026-12-15 against `HEAD`
+Status: agreed, tracked in #644. PR 1 (phase flip, M3) is implemented; the rest is not. Written 2026-12-15 against `HEAD`
 (`31ac0ad3`) of `feat/618-reverb-fdn-dattorro`.
 
 Supersedes the EQ and mixer rows of [graphic-eq-and-rta.md](./graphic-eq-and-rta.md)

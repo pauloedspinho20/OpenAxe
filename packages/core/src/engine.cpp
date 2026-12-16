@@ -129,8 +129,11 @@ constexpr float kCabCutQ = 0.707f;
 // kMixerInputCount independent input jacks (interleaved: in{p}_level at p*2,
 // in{p}_pan at p*2+1), applied before the ports are summed into port 0 - the
 // core replacement for the web MixerBlock's per-input GainNode + StereoPanner.
+// Each input's polarity flip (in{p}_invert, inverted at >= 0.5) follows all of
+// the level/pan pairs, so adding it moved no existing param index (#644).
 constexpr int kMixerParamsPerInput = 2;
-constexpr int kMixerParamCount = graph::kMixerInputCount * kMixerParamsPerInput;
+constexpr int kMixerInvertBase = graph::kMixerInputCount * kMixerParamsPerInput;
+constexpr int kMixerParamCount = kMixerInvertBase + graph::kMixerInputCount;
 
 
 // ── Engine-level wet/dry mix (hybrid dry/wet, issue #263) ─────────────────
@@ -1415,12 +1418,12 @@ BlockId AudioEngine::AddBlock(graph::BlockKind kind, int row, int col) {
   }
   if (kind == graph::BlockKind::kMixer) {
     // The mixer stays std::monostate - it is not a DSP effect kind -
-    // but both now expose per-port level/pan params the engine's Process()
-    // applies during routing. Unity level, centre pan by default.
+    // but it exposes per-port level/pan/invert params the engine's Process()
+    // applies during routing. Unity level, centre pan, not inverted by default.
     state->param_count.store(kMixerParamCount, std::memory_order_relaxed);
     for (int i = 0; i < kMixerParamCount; ++i) {
-      const bool is_pan = (i % kMixerParamsPerInput) == 1;
-      state->params[static_cast<size_t>(i)].store(is_pan ? 0.0f : 1.0f,
+      const bool is_level = i < kMixerInvertBase && (i % kMixerParamsPerInput) == 0;
+      state->params[static_cast<size_t>(i)].store(is_level ? 1.0f : 0.0f,
                                                   std::memory_order_relaxed);
     }
   }
@@ -2140,33 +2143,54 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
     }
 
     if (state.kind == graph::BlockKind::kMixer) {
-      // Per-input level and equal-power pan (unity at centre), matching the
-      // web MixerBlock's per-input GainNode + StereoPanner and giving both
-      // paths identical DSP. Applied to each independent input jack before
-      // they're summed into port 0. The level and pan are ramped per-sample
-      // (issue #122) so automating a mixer control is zipper-free.
-      constexpr float kPanScale = 1.41421356f;  // sqrt(2) - normalises the equal-power law to unity at pan=0
+      // Per-input level, equal-power pan (unity at centre) and polarity, applied
+      // to each independent input jack before they're summed into port 0. All
+      // three are ramped per-sample (issue #122) so automating a mixer control is
+      // zipper-free; the polarity gain eases +1..-1 through zero, so flipping it
+      // mid-note doesn't click (#644).
+      struct Gains {
+        float left;
+        float right;
+      };
+      const auto gains_of = [](double level, double pan, double invert) -> Gains {
+        constexpr float kPanScale = 1.41421356f;  // sqrt(2) - normalises the equal-power law to unity at pan=0
+        const float a = static_cast<float>((pan + 1.0) * 0.78539816);  // (pan+1) * pi/4
+        // Smoothstep over the linear ramp: no corner where the flip starts or ends.
+        const double polarity = 1.0 - 2.0 * invert * invert * (3.0 - 2.0 * invert);
+        const float g = static_cast<float>(level * polarity) * kPanScale;
+        return {g * std::cos(a), g * std::sin(a)};
+      };
       for (int p = 0; p < ports; ++p) {
-        const int base = p * kMixerParamsPerInput;
-        double& smoothed_level = state.smoothed[static_cast<size_t>(base)];
-        double& smoothed_pan = state.smoothed[static_cast<size_t>(base + 1)];
-        const float target_level = state.params[static_cast<size_t>(base)].load(std::memory_order_relaxed);
-        const float target_pan = state.params[static_cast<size_t>(base + 1)].load(std::memory_order_relaxed);
-        // Fast path: untouched port whose ramp state has already settled.
-        if (target_level == 1.0f && target_pan == 0.0f &&
-            smoothed_level == 1.0f && smoothed_pan == 0.0f) {
+        const size_t level_i = static_cast<size_t>(p * kMixerParamsPerInput);
+        const size_t pan_i = level_i + 1;
+        const size_t invert_i = static_cast<size_t>(kMixerInvertBase + p);
+        double& level = state.smoothed[level_i];
+        double& pan = state.smoothed[pan_i];
+        double& invert = state.smoothed[invert_i];
+        const float target_level = state.params[level_i].load(std::memory_order_relaxed);
+        const float target_pan = state.params[pan_i].load(std::memory_order_relaxed);
+        const float target_invert =
+            state.params[invert_i].load(std::memory_order_relaxed) >= 0.5f ? 1.0f : 0.0f;
+        float* const l = state.input_l[static_cast<size_t>(p)].data();
+        float* const r = state.input_r[static_cast<size_t>(p)].data();
+        if (level == target_level && pan == target_pan && invert == target_invert) {
+          // Settled: nothing to do at the defaults, else one pair of gains for
+          // the whole block instead of a sin/cos and two exps per sample.
+          if (target_level == 1.0f && target_pan == 0.0f && target_invert == 0.0f) continue;
+          const Gains g = gains_of(level, pan, invert);
+          for (int i = 0; i < num_frames; ++i) {
+            l[i] *= g.left;
+            r[i] *= g.right;
+          }
           continue;
         }
-        const dsp::ParamSmoothing& ls = state.smoothing[static_cast<size_t>(base)];
-        const dsp::ParamSmoothing& ps = state.smoothing[static_cast<size_t>(base + 1)];
         for (int i = 0; i < num_frames; ++i) {
-          smoothed_level = dsp::RampStep(smoothed_level, target_level, ls, inv_sr);
-          smoothed_pan = dsp::RampStep(smoothed_pan, target_pan, ps, inv_sr);
-          const float a = (smoothed_pan + 1.0f) * 0.78539816f;  // (pan+1) * pi/4
-          const float gl = std::cos(a) * kPanScale;
-          const float gr = std::sin(a) * kPanScale;
-          state.input_l[static_cast<size_t>(p)][static_cast<size_t>(i)] *= smoothed_level * gl;
-          state.input_r[static_cast<size_t>(p)][static_cast<size_t>(i)] *= smoothed_level * gr;
+          level = dsp::RampStep(level, target_level, state.smoothing[level_i], inv_sr);
+          pan = dsp::RampStep(pan, target_pan, state.smoothing[pan_i], inv_sr);
+          invert = dsp::RampStep(invert, target_invert, state.smoothing[invert_i], inv_sr);
+          const Gains g = gains_of(level, pan, invert);
+          l[i] *= g.left;
+          r[i] *= g.right;
         }
       }
       for (int p = 1; p < ports; ++p) {
