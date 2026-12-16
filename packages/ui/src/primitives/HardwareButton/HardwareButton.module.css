@@ -8,13 +8,16 @@
   letter-spacing: 0.08em;
   line-height: 1;
   color: var(--ink-2);
-
   border-radius: var(--r-sm);
   box-shadow: var(--shadow-control);
   cursor: pointer;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.button.round {
+  border-radius: 100px;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -145,9 +148,7 @@
   color: var(--ink-1);
   border-color: var(--state-selected-border);
   background: var(--state-selected);
-  box-shadow:
-    var(--shadow-control),
-    inset 0 1px 1px var(--btn-active-highlight);
+  box-shadow: none;
 }
 
 .default[data-tone='on'].active,

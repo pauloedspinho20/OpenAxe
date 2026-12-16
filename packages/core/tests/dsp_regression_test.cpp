@@ -58,7 +58,7 @@ namespace {
 //
 // This is not a guess. The first CI run of this harness on Linux/GCC, against
 // references blessed on macOS/clang, drifted in exactly one case out of 25 -
-// reverb/room - and only in bands at -47dB to -63dB, by up to 3.7dB. Dragonfly's
+// reverb/room - and only in bands at -47dB to -63dB, by up to 3.7dB. The
 // reverbs are recursive feedback-delay networks, so a libm difference in one
 // coefficient compounds over 24000 samples; the level and correlation metrics
 // for the same case did not move at all.

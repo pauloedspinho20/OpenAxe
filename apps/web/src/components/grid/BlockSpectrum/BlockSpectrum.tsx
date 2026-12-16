@@ -1,16 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { HardwareButton } from '@openaxe/ui'
 import { SpectrumAnalyzer } from '../../../visuals/audio/fft'
-import {
-  MAX_HZ,
-  MIN_DB,
-  MIN_HZ,
-  dbToY,
-  hzToX,
-  smoothDb,
-  spectrumColumnsDb,
-  xToHz,
-} from './spectrumMath'
+import { MAX_HZ, MIN_DB, MIN_HZ, dbToY, hzToX, smoothDb, spectrumColumnsDb } from './spectrumMath'
 import styles from './BlockSpectrum.module.css'
 
 /** The slice of a rig the analyser needs (GraphRig on web, NativeGraphRig on desktop). */
@@ -71,8 +62,8 @@ export function masterSpectrumSource(rig: MasterSpectrumRig): SpectrumSource {
 
 interface Props {
   source: SpectrumSource | null
-  /** Optional dB-vs-frequency curve drawn over the spectrum (e.g. the EQ response). */
-  overlay?: ((hz: number) => number) | undefined
+  /** Fills the plot, on top of the spectrum (e.g. the EQ curve and its handles). */
+  overlay?: ReactNode
 }
 
 const FFT_SIZE = 4096
@@ -95,10 +86,8 @@ export function BlockSpectrum({ source, overlay }: Props) {
   const [hasSignal, setHasSignal] = useState(false)
   const frozenRef = useRef(frozen)
   const tiltRef = useRef(tilt)
-  const overlayRef = useRef(overlay)
   frozenRef.current = frozen
   tiltRef.current = tilt
-  overlayRef.current = overlay
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -182,22 +171,6 @@ export function BlockSpectrum({ source, overlay }: Props) {
       g.lineWidth = 1.5
       trace(outDb, false)
       g.stroke()
-      const curve = overlayRef.current
-      if (curve) {
-        // The overlay is a gain curve in dB around 0, drawn centred on the plot.
-        g.strokeStyle = colors.text
-        g.setLineDash([4, 3])
-        g.lineWidth = 1
-        g.beginPath()
-        for (let c = 0; c <= COLUMNS; c++) {
-          const hz = xToHz(c / COLUMNS)
-          const y = h / 2 - (curve(hz) / 30) * h
-          if (c === 0) g.moveTo(0, y)
-          else g.lineTo((c / COLUMNS) * w, y)
-        }
-        g.stroke()
-        g.setLineDash([])
-      }
     }
 
     const tick = async () => {
@@ -236,7 +209,7 @@ export function BlockSpectrum({ source, overlay }: Props) {
 
   return (
     <div className={styles.wrap}>
-      <div className={styles.plot}>
+      <div className={`${styles.plot} ${overlay ? styles.plotTall : ''}`}>
         <canvas
           ref={canvasRef}
           className={styles.canvas}
@@ -248,6 +221,7 @@ export function BlockSpectrum({ source, overlay }: Props) {
             {source ? 'Waiting for signal…' : 'Start the audio engine to see the spectrum.'}
           </span>
         )}
+        {overlay}
       </div>
       <div className={styles.controls}>
         <HardwareButton

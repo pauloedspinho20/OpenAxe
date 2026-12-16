@@ -70,6 +70,8 @@ const REVERB_CONTROL = {
   wander: 5,
   earlySend: 6,
   dryLevel: 7,
+  wetLevel: 8,
+  duck: 9,
 }
 const REVERB_ALGORITHM = {
   hall: 0,
@@ -390,7 +392,7 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
           const coreBlock = this.toCoreBlock(message.block, ctx.blocks)
           if (coreBlock !== null && coreBlock >= 0) {
             // Reverb blocks: the UI's control names (roomSize/damping/width/
-            // predelay/spin/wander/earlySend/dryLevel) are per-algorithm
+            // predelay/spin/wander/earlySend/dryLevel/wetLevel/duck) are per-algorithm
             // abstractions, not core symbols - route them through the core's
             // ReverbControl mapping, exactly as the desktop bridge does.
             const reverbControl = REVERB_CONTROL[message.key]
@@ -722,6 +724,29 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
             }
           }
           reply.inputMeters = out
+          reply.ok = true
+          break
+        }
+        // Per-input peaks of every mixer, after each input's own strip. The core
+        // answers -1 for a block that is not a mixer, or past the last input.
+        case 'mixerInputMeters': {
+          const out = {}
+          if (typeof module._openaxe_get_mixer_input_meter === 'function') {
+            for (const [jsId, coreBlock] of this.blockByJs) {
+              const peaks = []
+              for (;;) {
+                const peak = module._openaxe_get_mixer_input_meter(
+                  this.graph,
+                  coreBlock,
+                  peaks.length,
+                )
+                if (peak < 0) break
+                peaks.push(peak)
+              }
+              if (peaks.length > 0) out[jsId] = peaks
+            }
+          }
+          reply.mixerInputMeters = out
           reply.ok = true
           break
         }

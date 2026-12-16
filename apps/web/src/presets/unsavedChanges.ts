@@ -30,7 +30,7 @@ function sameValue(a: unknown, b: unknown): boolean {
  */
 function paramsWithDefaults(block: PresetBlockData): Record<string, unknown> {
   const out: Record<string, unknown> = {}
-  for (const field of getParamSchema(block.kind)) out[field.key] = field.defaultValue
+  for (const field of getParamSchema(block.kind, block.params)) out[field.key] = field.defaultValue
   return { ...out, ...block.params }
 }
 

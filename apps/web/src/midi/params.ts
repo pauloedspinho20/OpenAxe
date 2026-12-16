@@ -3,7 +3,7 @@ import { getParamSchema } from '../effects/paramSchema'
 import { useGraphStore } from '../state/graphStore'
 
 /**
- * Continuous MIDI control for effect knobs - the counterpart to dispatch.ts's
+ * MIDI control for effect knobs and toggles - the counterpart to dispatch.ts's
  * discrete scene/slot triggers.
  *
  * A bound CC's 7-bit value (0-127) sweeps the param across its schema
@@ -25,8 +25,10 @@ export function midiValueToParam(
   const block = useGraphStore.getState().blocks.find((b) => b.id === blockId)
   if (!block) return null
   const field = getParamSchema(block.kind).find((f) => f.key === paramKey)
-  if (!field || field.control !== 'knob') return null
+  if (!field || field.control === 'select') return null
   const clamped = Math.min(127, Math.max(0, midiValue)) / 127
+  // A switch: the upper half of the CC range is on, as footswitches send it.
+  if (field.control === 'toggle') return clamped >= 0.5 ? field.max : field.min
   // A tapered or detented knob (#595) sweeps its position, not its unit, so a
   // CC on a cutoff or an envelope time feels like turning the knob.
   if (field.taper || field.detents) {

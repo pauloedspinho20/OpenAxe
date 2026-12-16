@@ -115,8 +115,7 @@ test('saves the current grid as a preset and reloads it', async ({ page }) => {
   await expect(reopenedDialog.getByText(presetName)).toBeVisible()
   await reopenedDialog.getByRole('button', { name: `Load ${presetName}` }).click()
 
-  // Reverb is now backed by packages/core compiled to WASM (see
-  // DragonflyReverb.ts) - restoring it from a preset re-fetches and
+  // Reverb is backed by packages/core compiled to WASM - restoring it from a preset re-fetches and
   // re-instantiates that WASM module, same "generous under parallel
   // cross-browser CI load" category as POWER_ON_TIMEOUT above, so it needs
   // the same headroom rather than Playwright's 5s default.

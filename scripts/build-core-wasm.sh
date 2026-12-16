@@ -2,7 +2,7 @@
 # Builds packages/core's openaxe_core_wasm target (issue #22's first
 # slice - see packages/core/CMakeLists.txt's `if(EMSCRIPTEN)` branch) and
 # copies the compiled glue JS + WASM binary into apps/web/public/wasm-core/,
-# where DragonflyReverb's AudioWorkletProcessor expects to find them.
+# where openAxeRigWorklet.js (the AudioWorkletProcessor) expects to find them.
 #
 # Requires the Emscripten SDK on PATH (emcc/emcmake) - e.g. `brew install
 # emscripten` on macOS. Not wired into turbo/CI yet: packages/core has no

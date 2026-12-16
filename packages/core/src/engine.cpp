@@ -23,7 +23,7 @@
 #include "openaxe/dsp/chorus.h"
 #endif
 #include "openaxe/dsp/convolver.h"
-#include "dsp/internal/biquad.h"
+#include "dsp/internal/smoothed_cut.h"
 #if OPENAXE_BLOCK_COMPRESSOR_COMPILED
 #include "openaxe/dsp/compressor.h"
 #endif
@@ -31,16 +31,16 @@
 #include "openaxe/dsp/delay.h"
 #endif
 #if OPENAXE_BLOCK_REVERB_COMPILED
-#include "openaxe/dsp/dragonfly_early_reflections.h"
+#include "openaxe/dsp/early_reflections.h"
 #endif
 #if OPENAXE_BLOCK_REVERB_COMPILED
-#include "openaxe/dsp/dragonfly_hall_reverb.h"
+#include "openaxe/dsp/hall_reverb.h"
 #endif
 #if OPENAXE_BLOCK_REVERB_COMPILED
-#include "openaxe/dsp/dragonfly_plate_reverb.h"
+#include "openaxe/dsp/plate_reverb.h"
 #endif
 #if OPENAXE_BLOCK_REVERB_COMPILED
-#include "openaxe/dsp/dragonfly_room_reverb.h"
+#include "openaxe/dsp/room_reverb.h"
 #include "openaxe/dsp/spring_reverb.h"
 #endif
 #if OPENAXE_BLOCK_EQ_COMPILED
@@ -84,7 +84,7 @@ namespace openaxe::engine {
 namespace {
 
 // Largest ParamCount() among the wrapped DSP families, plus the engine-level
-// mix/level appended after it (the eq's 26 with its graphic mode, +1 mix = 27)
+// mix/level appended after it (the eq's 31, its mix included)
 // - every block gets a fixed-size atomic param array this big regardless of
 // kind, so BlockState never needs to resize a container of atomics
 // (std::atomic isn't move/copy-constructible, so a resizable one is awkward
@@ -121,16 +121,21 @@ constexpr int kCabParamCount = 3;
 // param_schema.json's cab low_cut min / high_cut max.
 constexpr float kCabLowCutDefaultHz = 20.0f;
 constexpr float kCabHighCutDefaultHz = 20000.0f;
-// Butterworth second-order cuts (12 dB/oct), matching internal::Biquad's
-// cookbook Q convention.
-constexpr float kCabCutQ = 0.707f;
 
 // Mixer blocks expose per-input level and stereo pan for each of their
 // kMixerInputCount independent input jacks (interleaved: in{p}_level at p*2,
 // in{p}_pan at p*2+1), applied before the ports are summed into port 0 - the
 // core replacement for the web MixerBlock's per-input GainNode + StereoPanner.
+// Each input's polarity flip (in{p}_invert, inverted at >= 0.5) follows all of
+// the level/pan pairs, so adding it moved no existing param index (#644).
 constexpr int kMixerParamsPerInput = 2;
-constexpr int kMixerParamCount = graph::kMixerInputCount * kMixerParamsPerInput;
+constexpr int kMixerInvertBase = graph::kMixerInputCount * kMixerParamsPerInput;
+// Then each input's mute and solo, and the mixer's output level, appended for the
+// same reason.
+constexpr int kMixerMuteBase = kMixerInvertBase + graph::kMixerInputCount;
+constexpr int kMixerSoloBase = kMixerMuteBase + graph::kMixerInputCount;
+constexpr int kMixerOutLevelParam = kMixerSoloBase + graph::kMixerInputCount;
+constexpr int kMixerParamCount = kMixerOutLevelParam + 1;
 
 
 // ── Engine-level wet/dry mix (hybrid dry/wet, issue #263) ─────────────────
@@ -230,6 +235,10 @@ inline int DspParamCountFor(graph::BlockKind kind) {
   }
 }
 inline int EngineMixIndexFor(graph::BlockKind kind) {
+#if OPENAXE_BLOCK_EQ_COMPILED
+  // The EQ's table reserves Mix a slot, so params can follow it without moving it.
+  if (kind == graph::BlockKind::kEq) return dsp::Equalizer::kMixParam;
+#endif
   return DspParamCountFor(kind);  // mix is appended after the DSP's table
 }
 // Per-family blend law for the engine mix (issue #383): the law is a property
@@ -338,8 +347,8 @@ int PortCountFor(graph::BlockKind kind) {
 // through std::visit, so shrinking it changes nothing for the kinds that stay.
 using DspVariant = std::variant<std::monostate, dsp::NamAmp
 #if OPENAXE_BLOCK_REVERB_COMPILED
-                                , dsp::DragonflyHallReverb, dsp::DragonflyRoomReverb
-                                , dsp::DragonflyPlateReverb, dsp::DragonflyEarlyReflections
+                                , dsp::HallReverb, dsp::RoomReverb
+                                , dsp::PlateReverb, dsp::EarlyReflections
                                 , dsp::SpringReverb
 #endif
 #if OPENAXE_BLOCK_NOISE_GATE_COMPILED
@@ -446,23 +455,23 @@ constexpr dsp::ParamSmoothing kDelaySmoothing[] = {
 };
 #endif
 #if OPENAXE_BLOCK_REVERB_COMPILED
-constexpr dsp::ParamSmoothing kDragonflyHallReverbSmoothing[] = {
-#include "dsp/generated/dragonfly_hall_reverb_smoothing.inc"
+constexpr dsp::ParamSmoothing kHallReverbSmoothing[] = {
+#include "dsp/generated/hall_reverb_smoothing.inc"
 };
 #endif
 #if OPENAXE_BLOCK_REVERB_COMPILED
-constexpr dsp::ParamSmoothing kDragonflyRoomReverbSmoothing[] = {
-#include "dsp/generated/dragonfly_room_reverb_smoothing.inc"
+constexpr dsp::ParamSmoothing kRoomReverbSmoothing[] = {
+#include "dsp/generated/room_reverb_smoothing.inc"
 };
 #endif
 #if OPENAXE_BLOCK_REVERB_COMPILED
-constexpr dsp::ParamSmoothing kDragonflyPlateReverbSmoothing[] = {
-#include "dsp/generated/dragonfly_plate_reverb_smoothing.inc"
+constexpr dsp::ParamSmoothing kPlateReverbSmoothing[] = {
+#include "dsp/generated/plate_reverb_smoothing.inc"
 };
 #endif
 #if OPENAXE_BLOCK_REVERB_COMPILED
-constexpr dsp::ParamSmoothing kDragonflyEarlyReflectionsSmoothing[] = {
-#include "dsp/generated/dragonfly_early_reflections_smoothing.inc"
+constexpr dsp::ParamSmoothing kEarlyReflectionsSmoothing[] = {
+#include "dsp/generated/early_reflections_smoothing.inc"
 };
 #endif
 #if OPENAXE_BLOCK_REVERB_COMPILED
@@ -503,6 +512,68 @@ constexpr dsp::ParamSmoothing kSynthSmoothing[] = {
 #include "dsp/generated/synth_block_smoothing.inc"
 };
 #endif
+
+}  // namespace
+
+// Bypassing a block with a tail: how fast the input is moved off the DSP, and
+// how quiet (-100 dBFS) the DSP must stay before it stops running.
+constexpr double kBypassFadeSeconds = 0.010;
+constexpr float kTailSilencePeak = 1e-5f;
+
+// How long that quiet must last, i.e. longer than any gap inside the block's
+// tail. 0 for kinds without a tail worth keeping, which bypass on the spot.
+constexpr double TailSilenceSecondsFor(graph::BlockKind kind) {
+  switch (kind) {
+    case graph::BlockKind::kReverb: return 0.5;         // pre-delay + reflections
+    case graph::BlockKind::kDelay: return 1.5;          // 1 s between repeats
+    case graph::BlockKind::kGranularDelay: return 8.0;  // 2 s + a 4-6 s grain buffer
+    default: return 0.0;
+  }
+}
+
+// Every other block with DSP crossfades to its input when bypassed, then runs on
+// silence, unheard, until its filters and delay lines are empty - stopping at
+// once would freeze them and replay them when it is switched back on (#644).
+// It counts as empty after this much silent output...
+constexpr double kBypassDrainSilenceSeconds = 0.25;
+// ...or after this long, for a block that makes sound out of silence.
+constexpr double kBypassDrainMaxSeconds = 30.0;
+// A NAM model idles at its own noise or offset rather than at zero, so it gets a
+// fixed time: longer than any model's memory, short enough to free the CPU.
+constexpr double kAmpBypassDrainSeconds = 1.0;
+// An amp's switch between hearing the left channel and both (see FoldAmpInput).
+constexpr double kAmpFoldSeconds = 0.030;
+// Delay's stereo_mode slot (0 stereo, 1 ping-pong) - dsp/delay.cpp's kStereoModeParam.
+constexpr int kDelayStereoModeParam = 6;
+
+// How long a meter keeps showing a peak, at least; twice this at most. Longer than
+// the front ends' 50 ms poll, with room for a late one.
+constexpr double kMeterHoldSeconds = 0.075;
+
+namespace {
+
+// A level meter's value: the loudest peak over the last one to two hold windows, so
+// one shorter than the gap between two polls still shows. Reading it changes
+// nothing, since several views can watch the same meter. Add() is audio thread only.
+class PeakMeter {
+ public:
+  void Add(float peak, int num_frames, int window_frames) {
+    current_ = std::max(current_, peak);
+    value_.store(std::max(previous_, current_), std::memory_order_relaxed);
+    frames_ += num_frames;
+    if (frames_ < window_frames) return;
+    previous_ = current_;
+    current_ = 0.0f;
+    frames_ = 0;
+  }
+  float Read() const { return value_.load(std::memory_order_relaxed); }
+
+ private:
+  std::atomic<float> value_{0.0f};
+  float previous_ = 0.0f;
+  float current_ = 0.0f;
+  int frames_ = 0;
+};
 
 }  // namespace
 
@@ -579,7 +650,8 @@ struct AudioEngine::BlockState {
   std::atomic<bool> amp_output_level_active{false};
 
   // Real-time safe: when true, Process() skips ApplyRealtimeParams/RunDsp
-  // for this block entirely and passes port-0 input straight to output.
+  // for this block entirely and passes port-0 input straight to output. A
+  // reverb or delay keeps running, with no input, until its tail has died away.
   std::atomic<bool> bypassed{false};
 
   // Per-block I/O staging gain (see SetInputTrim). Unity by default, and
@@ -600,19 +672,13 @@ struct AudioEngine::BlockState {
   // cab is convolution plus a dry blend, not a single DSP object.
   std::array<dsp::Convolver, 2> cab;
 
-  // Cab blocks only: post-IR low-cut (HPF) + high-cut (LPF), one biquad pair
-  // per channel (issue #373). Coeffs re-derive from params[kCabLowCutParam /
-  // kCabHighCutParam] on the audio thread when they change (see ApplyCabCuts);
-  // the *_applied mirrors plus the sample rate let the audio thread detect
-  // that without extra synchronization - the control thread never writes
-  // these fields, so the audio thread's lazy updates can't race (issue #211).
-  // At the schema defaults both stages are skipped outright, so a fresh block
-  // is bit-identical to the pre-cut path.
-  std::array<dsp::internal::Biquad, 2> cab_hp;
-  std::array<dsp::internal::Biquad, 2> cab_lp;
-  float cab_low_cut_applied = kCabLowCutDefaultHz;
-  float cab_high_cut_applied = kCabHighCutDefaultHz;
-  double cab_cuts_sample_rate = 0.0;
+  // Cab blocks only: post-IR low-cut (HPF) + high-cut (LPF), stereo (issue
+  // #373). Audio-thread state: their targets are read from the params in
+  // ApplyCabCuts, so the control thread never touches them outside Reset. At
+  // the schema defaults both are skipped outright, so a fresh block is
+  // bit-identical to the pre-cut path.
+  dsp::internal::SmoothedCut cab_low_cut{dsp::internal::SmoothedCut::Type::kLowCut};
+  dsp::internal::SmoothedCut cab_high_cut{dsp::internal::SmoothedCut::Type::kHighCut};
 
   // ── Asset-source retention (issue #120) ────────────────────────────────
   // What a saved rig needs so it can carry its own assets. The IR keeps its
@@ -655,6 +721,35 @@ struct AudioEngine::BlockState {
   // Audio thread only: the block's notes were released when it was bypassed.
   bool synth_bypass_released = false;
 
+  // Bypass of a block with a tail, audio thread only. `bypass_send` is the share of the input
+  // that still reaches the DSP: it ramps over kBypassFadeSeconds so the switch
+  // doesn't click (negative: not processed yet, start at the target). The rest
+  // goes around it through bypass_l/r.
+  float bypass_send = -1.0f;
+  // How long the bypassed DSP has been silent; past TailSilenceSecondsFor it
+  // stops running.
+  double bypass_silence_s = 0.0;
+  // This block's DSP peak, before Mix and Level: those can hide a full line.
+  float bypass_tail_peak = 0.0f;
+  // Blocks without a tail: the share of the input the DSP still hears (it ramps
+  // too, or a delay line would play the cut back as a click), how long it has run
+  // on silence, whether it is
+  // empty and stopped, and how many samples to wait before fading back in (a
+  // wet path that lags its input has nothing to play until then).
+  float bypass_feed = 1.0f;
+  double bypass_drain_s = 0.0;
+  bool bypass_stopped = false;
+  int bypass_wait = 0;
+  std::vector<float> bypass_l;
+  std::vector<float> bypass_r;
+
+  // Audio thread only. Whether this block's output may carry different content on
+  // each side because something in its path made it so (see MakesStereo).
+  bool stereo_out = false;
+  // Amps only: how far the mono input has moved from the left channel (0) to the
+  // average of both (1). Negative until the first buffer sets it.
+  float amp_sum = -1.0f;
+
   // input_l/input_r[port][frame]; most kinds use only port 0. kMixer uses
   // kMixerInputCount independent ports, summed together into port 0 right
   // before RunDsp (see AudioEngine::Process) - the block's single logical
@@ -665,20 +760,22 @@ struct AudioEngine::BlockState {
   std::vector<float> output_l;
   std::vector<float> output_r;
 
-  // A block whose wet path lags its input (the pitch shifter's vocoder) blends
-  // that wet against a dry copy delayed by the same amount, or the mix control
-  // would comb-filter. The ring holds `dry_delay_len` frames per channel; it is
+  // A block whose wet path lags its input (the pitch shifter's vocoder,
+  // the filter's oversampler) blends that wet against a dry copy delayed by the
+  // same amount, or the mix control would comb-filter. The ring holds `dry_delay_len` frames per channel; it is
   // sized on the control thread (ConfigureDryDelay) and only indexed in
   // Process(). Empty for every block that adds no latency of its own.
   std::vector<float> dry_delay_l;
   std::vector<float> dry_delay_r;
   int dry_delay_pos = 0;
 
-  std::atomic<float> meter{0.0f};
+  PeakMeter meter;
   // Post-input-trim peak over the last Process() call: what the block's DSP
   // actually saw. Stored alongside `meter` (the post-output-trim peak) so a
   // UI can show per-block IN/OUT levels for gain staging.
-  std::atomic<float> input_meter{0.0f};
+  PeakMeter input_meter;
+  // Mixers only: each input's peak after its own strip, before the sum.
+  std::array<PeakMeter, graph::kMixerInputCount> strip_meter;
 
   // Analysis tap (real-time analyser in the block details dialog). Two mono
   // rings (L+R)/2 of the block's input (post input trim) and output (post
@@ -783,6 +880,9 @@ void AudioEngine::EnsureBuffers(BlockState& state) {
   state.input_r.assign(ports, std::vector<float>(static_cast<size_t>(max_block_size_), 0.0f));
   state.output_l.assign(static_cast<size_t>(max_block_size_), 0.0f);
   state.output_r.assign(static_cast<size_t>(max_block_size_), 0.0f);
+  state.bypass_l.assign(static_cast<size_t>(max_block_size_), 0.0f);
+  state.bypass_r.assign(static_cast<size_t>(max_block_size_), 0.0f);
+  state.bypass_send = -1.0f;
 }
 
 void AudioEngine::ConfigureDryDelay(BlockState& state) {
@@ -790,6 +890,11 @@ void AudioEngine::ConfigureDryDelay(BlockState& state) {
 #if OPENAXE_BLOCK_PITCH_SHIFTER_COMPILED
   if (const auto* pitch = std::get_if<dsp::PitchShifter>(&state.dsp)) {
     latency = pitch->LatencySamples();
+  }
+#endif
+#if OPENAXE_BLOCK_FILTER_COMPILED
+  if (const auto* filter = std::get_if<dsp::Filter>(&state.dsp)) {
+    latency = filter->LatencySamples();
   }
 #endif
   state.dry_delay_pos = 0;
@@ -868,14 +973,14 @@ void AudioEngine::SeedSmoothing(BlockState& state) {
       break;
 #if OPENAXE_BLOCK_REVERB_COMPILED
     case graph::BlockKind::kReverb: {
-      if (std::holds_alternative<dsp::DragonflyHallReverb>(state.dsp)) {
-        table = kDragonflyHallReverbSmoothing;
-      } else if (std::holds_alternative<dsp::DragonflyRoomReverb>(state.dsp)) {
-        table = kDragonflyRoomReverbSmoothing;
-      } else if (std::holds_alternative<dsp::DragonflyPlateReverb>(state.dsp)) {
-        table = kDragonflyPlateReverbSmoothing;
-      } else if (std::holds_alternative<dsp::DragonflyEarlyReflections>(state.dsp)) {
-        table = kDragonflyEarlyReflectionsSmoothing;
+      if (std::holds_alternative<dsp::HallReverb>(state.dsp)) {
+        table = kHallReverbSmoothing;
+      } else if (std::holds_alternative<dsp::RoomReverb>(state.dsp)) {
+        table = kRoomReverbSmoothing;
+      } else if (std::holds_alternative<dsp::PlateReverb>(state.dsp)) {
+        table = kPlateReverbSmoothing;
+      } else if (std::holds_alternative<dsp::EarlyReflections>(state.dsp)) {
+        table = kEarlyReflectionsSmoothing;
       } else {
         table = kSpringReverbSmoothing;
       }
@@ -1097,6 +1202,12 @@ void AudioEngine::ComputeLatencyCompensation() {
       own += pitch->LatencySamples();
     }
 #endif
+#if OPENAXE_BLOCK_FILTER_COMPILED
+    // Same for the filter's oversampler.
+    if (const auto* filter = std::get_if<dsp::Filter>(&state.dsp)) {
+      own += filter->LatencySamples();
+    }
+#endif
     state.latency.store(slowest + own, std::memory_order_relaxed);
   }
 }
@@ -1227,8 +1338,8 @@ BlockId AudioEngine::AddBlock(graph::BlockKind kind, int row, int col) {
   }
 #if OPENAXE_BLOCK_REVERB_COMPILED
   else if (kind == graph::BlockKind::kReverb) {
-    state->dsp.emplace<dsp::DragonflyHallReverb>();  // default algorithm; see SetReverbAlgorithm
-    state->param_count.store(dsp::DragonflyHallReverb::ParamCount(), std::memory_order_relaxed);
+    state->dsp.emplace<dsp::HallReverb>();  // default algorithm; see SetReverbAlgorithm
+    state->param_count.store(dsp::HallReverb::ParamCount(), std::memory_order_relaxed);
     SeedParamsFromDsp(*state);
     RefreshReverbControlSlots(*state);
   }
@@ -1344,7 +1455,7 @@ BlockId AudioEngine::AddBlock(graph::BlockKind kind, int row, int col) {
   if (NeedsEngineMix(kind)) {
     const int dspCount = DspParamCountFor(kind);
     const int mixIdx = EngineMixIndexFor(kind);
-    const int total = dspCount + 1 + (NeedsEngineLevel(kind) ? 1 : 0);
+    const int total = std::max(dspCount, mixIdx + 1) + (NeedsEngineLevel(kind) ? 1 : 0);
     state->param_count.store(total, std::memory_order_relaxed);
     float defaultMix = 0.4f;
     if (NeedsEngineLevel(kind)) defaultMix = 0.1f;  // delay family, per user feedback
@@ -1371,12 +1482,14 @@ BlockId AudioEngine::AddBlock(graph::BlockKind kind, int row, int col) {
   }
   if (kind == graph::BlockKind::kMixer) {
     // The mixer stays std::monostate - it is not a DSP effect kind -
-    // but both now expose per-port level/pan params the engine's Process()
-    // applies during routing. Unity level, centre pan by default.
+    // but it exposes per-port level/pan/invert/mute/solo params and an output
+    // level the engine's Process() applies during routing. Unity levels, centre
+    // pan and every switch off by default.
     state->param_count.store(kMixerParamCount, std::memory_order_relaxed);
     for (int i = 0; i < kMixerParamCount; ++i) {
-      const bool is_pan = (i % kMixerParamsPerInput) == 1;
-      state->params[static_cast<size_t>(i)].store(is_pan ? 0.0f : 1.0f,
+      const bool is_level = i == kMixerOutLevelParam ||
+                            (i < kMixerInvertBase && (i % kMixerParamsPerInput) == 0);
+      state->params[static_cast<size_t>(i)].store(is_level ? 1.0f : 0.0f,
                                                   std::memory_order_relaxed);
     }
   }
@@ -1398,6 +1511,10 @@ BlockId AudioEngine::AddBlock(graph::BlockKind kind, int row, int col) {
           }
         },
         state->dsp);
+    if (kind == graph::BlockKind::kCab) {
+      state->cab_low_cut.Reset(sample_rate_);
+      state->cab_high_cut.Reset(sample_rate_);
+    }
   }
 
   if (sample_rate_ > 0.0 && max_block_size_ > 0) ConfigureDryDelay(*state);
@@ -1710,11 +1827,11 @@ void AudioEngine::Reset(double sample_rate, int max_block_size) {
     if (IsAmpFamily(state->kind)) state->tone.Reset(sample_rate);
     if (state->kind == graph::BlockKind::kCab) {
       // The IR itself is rate-independent data the caller supplied; only the
-      // tail state has to go. The cut biquads hold previous samples the same
-      // way, so their histories go too (coeffs re-derive lazily on mismatch).
+      // tail state has to go. The cuts hold previous samples the same way,
+      // so their memory goes too.
       for (auto& conv : state->cab) conv.ResetState();
-      for (auto& hp : state->cab_hp) hp.Reset();
-      for (auto& lp : state->cab_lp) lp.Reset();
+      state->cab_low_cut.Reset(sample_rate);
+      state->cab_high_cut.Reset(sample_rate);
     }
     std::visit(
         [&](auto& d) {
@@ -1805,45 +1922,203 @@ void AudioEngine::ApplyRealtimeParams(BlockState& state) {
       state.dsp);
 }
 
-// Re-derive a cab block's post-IR cut coeffs when the params or the sample
-// rate changed, then run the wet signal through the active stages (issue
-// #373). The cuts shape the wet (convolved) signal only, before the dry
-// blend - so ir_mix < 1 keeps a truly dry direct path, and with no IR loaded
-// the block stays a pure passthrough. Real-time safe: pure arithmetic, no
-// allocation; the coefficient recompute runs at most once per buffer, only
-// when a target moved. Cut frequencies snap like the EQ band frequencies
-// (kNone smoothing in param_schema.json) rather than ramping.
+// Run a cab block's post-IR cuts over the wet signal (issue #373). They shape
+// the convolved signal only, before the dry blend - so ir_mix < 1 keeps a truly
+// dry direct path, and with no IR loaded the block stays a pure passthrough.
+// Real-time safe. SmoothedCut does its own smoothing, so the params arrive raw
+// (kNone in param_schema.json).
 void AudioEngine::ApplyCabCuts(AudioEngine::BlockState& state, float* out_l, float* out_r,
-                                int num_frames, double sample_rate) {
+                               int num_frames) {
   const float low_cut =
       state.params[static_cast<size_t>(kCabLowCutParam)].load(std::memory_order_relaxed);
   const float high_cut =
       state.params[static_cast<size_t>(kCabHighCutParam)].load(std::memory_order_relaxed);
-  if (low_cut != state.cab_low_cut_applied || high_cut != state.cab_high_cut_applied ||
-      sample_rate != state.cab_cuts_sample_rate) {
-    const float sr = static_cast<float>(sample_rate);
-    for (int ch = 0; ch < 2; ++ch) {
-      state.cab_hp[static_cast<size_t>(ch)].SetHighpass(low_cut, kCabCutQ, sr);
-      state.cab_lp[static_cast<size_t>(ch)].SetLowpass(high_cut, kCabCutQ, sr);
-    }
-    state.cab_low_cut_applied = low_cut;
-    state.cab_high_cut_applied = high_cut;
-    state.cab_cuts_sample_rate = sample_rate;
+  state.cab_low_cut.SetTarget(low_cut, low_cut > kCabLowCutDefaultHz);
+  state.cab_high_cut.SetTarget(high_cut, high_cut < kCabHighCutDefaultHz);
+  state.cab_low_cut.Process(out_l, out_r, num_frames);
+  state.cab_high_cut.Process(out_l, out_r, num_frames);
+}
+
+// Before the DSP of a block with a tail runs: take the bypassed share of the
+// input out of it and park it in bypass_l/r. Returns false when there is nothing
+// to do - no tail, fully on, or bypassed with the tail already gone. Skipping the DSP
+// the moment bypass is pressed would freeze the tail and play it back later.
+// RT-safe.
+bool AudioEngine::SplitTailBypass(BlockState& state, bool bypassed, int num_frames) {
+  const double hold_s = TailSilenceSecondsFor(state.kind);
+  if (hold_s == 0.0) return false;
+#if OPENAXE_BLOCK_GRANULAR_DELAY_COMPILED
+  // A frozen texture never dies away: stop it, and keep it for later.
+  if (const auto* granular = std::get_if<dsp::GranularDelay>(&state.dsp);
+      granular && granular->IsFrozen()) {
+    return false;
   }
-  // Skipped outright at the defaults (not run as "almost transparent"
-  // biquads), which is what keeps untouched blocks bit-identical.
-  const bool hp_active = low_cut > kCabLowCutDefaultHz;
-  const bool lp_active = high_cut < kCabHighCutDefaultHz;
-  if (!hp_active && !lp_active) return;
+#endif
+  const float target = bypassed ? 0.0f : 1.0f;
+  if (state.bypass_send < 0.0f) {
+    state.bypass_send = target;
+    state.bypass_silence_s = hold_s;
+  }
+  if (state.bypass_send == target &&
+      (!bypassed || state.bypass_silence_s >= hold_s)) {
+    return false;
+  }
+  if (state.bypass_send != target) state.bypass_silence_s = 0.0;
+  state.bypass_tail_peak = 0.0f;
+  const float step = static_cast<float>(1.0 / (kBypassFadeSeconds * sample_rate_));
+  float* in[2] = {state.input_l[0].data(), state.input_r[0].data()};
   for (int i = 0; i < num_frames; ++i) {
-    if (hp_active) {
-      out_l[i] = state.cab_hp[0].Process(out_l[i]);
-      out_r[i] = state.cab_hp[1].Process(out_r[i]);
+    state.bypass_send = bypassed ? std::max(state.bypass_send - step, 0.0f)
+                                 : std::min(state.bypass_send + step, 1.0f);
+    const float around = 1.0f - state.bypass_send;
+    state.bypass_l[static_cast<size_t>(i)] = in[0][i] * around;
+    state.bypass_r[static_cast<size_t>(i)] = in[1][i] * around;
+    in[0][i] *= state.bypass_send;
+    in[1][i] *= state.bypass_send;
+  }
+  return true;
+}
+
+// After the DSP ran: note whether the tail has died away, then add back what
+// went around it. RT-safe.
+void AudioEngine::JoinTailBypass(BlockState& state, bool bypassed, int num_frames) {
+  for (int i = 0; i < num_frames; ++i) {
+    state.output_l[static_cast<size_t>(i)] += state.bypass_l[static_cast<size_t>(i)];
+    state.output_r[static_cast<size_t>(i)] += state.bypass_r[static_cast<size_t>(i)];
+  }
+  const bool silent =
+      bypassed && state.bypass_send == 0.0f && state.bypass_tail_peak < kTailSilencePeak;
+  state.bypass_silence_s = silent ? state.bypass_silence_s + num_frames / sample_rate_ : 0.0;
+}
+
+// Before the DSP of a block without a tail runs: keep a dry copy of its input in
+// bypass_l/r for FadeBypass, and feed the DSP silence once it can no longer be
+// heard. Returns false when there is nothing to do - fully on, bypassed and
+// empty, or a block with no DSP to switch. RT-safe.
+bool AudioEngine::BeginFadeBypass(BlockState& state, bool bypassed, int num_frames) {
+  if (TailSilenceSecondsFor(state.kind) != 0.0) return false;
+  const bool has_dsp =
+      !std::holds_alternative<std::monostate>(state.dsp) || state.cab[0].HasImpulseResponse();
+  if (state.bypass_send < 0.0f || !has_dsp) {
+    state.bypass_send = state.bypass_feed = bypassed ? 0.0f : 1.0f;
+    state.bypass_stopped = bypassed;
+    state.bypass_wait = 0;
+  }
+  if (bypassed ? state.bypass_stopped : state.bypass_send >= 1.0f && state.bypass_feed >= 1.0f) {
+    return false;
+  }
+  std::copy_n(state.input_l[0].data(), num_frames, state.bypass_l.data());
+  std::copy_n(state.input_r[0].data(), num_frames, state.bypass_r.data());
+  state.bypass_tail_peak = 0.0f;
+  const bool feeding = !bypassed || state.bypass_send > 0.0f;
+  if (!feeding) state.bypass_wait = static_cast<int>(state.dry_delay_l.size());
+  if (!feeding && state.bypass_feed <= 0.0f) {
+    std::fill_n(state.input_l[0].data(), num_frames, 0.0f);
+    std::fill_n(state.input_r[0].data(), num_frames, 0.0f);
+    state.bypass_drain_s += num_frames / sample_rate_;
+    return true;
+  }
+  state.bypass_drain_s = 0.0;
+  state.bypass_silence_s = 0.0;
+  state.bypass_stopped = false;
+  if (feeding && state.bypass_feed >= 1.0f) return true;
+  const float step = static_cast<float>(1.0 / (kBypassFadeSeconds * sample_rate_));
+  for (int i = 0; i < num_frames; ++i) {
+    state.bypass_feed = feeding ? std::min(state.bypass_feed + step, 1.0f)
+                                : std::max(state.bypass_feed - step, 0.0f);
+    const float gain = state.bypass_feed * state.bypass_feed * (3.0f - 2.0f * state.bypass_feed);
+    state.input_l[0][static_cast<size_t>(i)] *= gain;
+    state.input_r[0][static_cast<size_t>(i)] *= gain;
+  }
+  return true;
+}
+
+// After the DSP ran: crossfade its output with the dry copy, and stop it once it
+// has run empty. RT-safe.
+void AudioEngine::FadeBypass(BlockState& state, bool bypassed, int num_frames) {
+  const float step = static_cast<float>(1.0 / (kBypassFadeSeconds * sample_rate_));
+  for (int i = 0; i < num_frames; ++i) {
+    if (bypassed) {
+      state.bypass_send = std::max(state.bypass_send - step, 0.0f);
+    } else if (state.bypass_wait > 0) {
+      --state.bypass_wait;
+    } else {
+      state.bypass_send = std::min(state.bypass_send + step, 1.0f);
     }
-    if (lp_active) {
-      out_l[i] = state.cab_lp[0].Process(out_l[i]);
-      out_r[i] = state.cab_lp[1].Process(out_r[i]);
+    const float send = state.bypass_send;
+    if (send >= 1.0f) continue;
+    float& l = state.output_l[static_cast<size_t>(i)];
+    float& r = state.output_r[static_cast<size_t>(i)];
+    const float dry_l = state.bypass_l[static_cast<size_t>(i)];
+    const float dry_r = state.bypass_r[static_cast<size_t>(i)];
+    if (send <= 0.0f) {
+      l = dry_l;
+      r = dry_r;
+    } else {
+      const float wet = send * send * (3.0f - 2.0f * send);  // no corner at either end
+      l = dry_l + wet * (l - dry_l);
+      r = dry_r + wet * (r - dry_r);
     }
+  }
+  if (state.bypass_drain_s <= 0.0) return;
+  if (IsAmpFamily(state.kind)) {
+    state.bypass_stopped = state.bypass_drain_s >= kAmpBypassDrainSeconds;
+    return;
+  }
+  if (state.kind == graph::BlockKind::kCab) {
+    // An IR may hold gaps, so wait out its whole length.
+    state.bypass_stopped = state.bypass_drain_s >= state.cab[0].ImpulseResponseLength() / sample_rate_ +
+                                                       kBypassDrainSilenceSeconds;
+    return;
+  }
+  state.bypass_silence_s = state.bypass_tail_peak < kTailSilencePeak
+                               ? state.bypass_silence_s + num_frames / sample_rate_
+                               : 0.0;
+  const double hold_s =
+      kBypassDrainSilenceSeconds + static_cast<double>(state.dry_delay_l.size()) / sample_rate_;
+  state.bypass_stopped =
+      state.bypass_silence_s >= hold_s || state.bypass_drain_s >= kBypassDrainMaxSeconds;
+}
+
+// Whether a block can put different sound on each side of a centred mono source,
+// in a way that matters to a mono listener: content that is only on one side, or
+// mostly there. Stereo modulation (chorus, rotary, a stereo tremolo) is left out on
+// purpose - either side alone carries the whole signal. RT-safe.
+bool AudioEngine::MakesStereo(const BlockState& state, const std::vector<RoutingEdge>& incoming) {
+  switch (state.kind) {
+    case graph::BlockKind::kReverb:
+    case graph::BlockKind::kGranularDelay: return true;
+    case graph::BlockKind::kDelay:
+      return state.params[kDelayStereoModeParam].load(std::memory_order_relaxed) >= 0.5f;
+    case graph::BlockKind::kMixer:
+      return std::any_of(incoming.begin(), incoming.end(), [&](const RoutingEdge& edge) {
+        const int port = std::clamp(edge.to_port, 0, graph::kMixerInputCount - 1);
+        return state.params[static_cast<size_t>(port * kMixerParamsPerInput + 1)].load(
+                   std::memory_order_relaxed) != 0.0f;
+      });
+    default: return false;
+  }
+}
+
+// An amp is mono and reads the left channel. When something before it made the
+// signal stereo, give it the average of both sides instead, or whatever sits on the
+// right would vanish (#644). Not always: a guitar on one cable of a stereo input
+// arrives on the left alone, and averaging would halve its drive. RT-safe.
+void AudioEngine::FoldAmpInput(BlockState& state, bool stereo_in, int num_frames) {
+  const float target = stereo_in ? 1.0f : 0.0f;
+  if (state.amp_sum < 0.0f) state.amp_sum = target;
+  if (state.amp_sum == 0.0f && target == 0.0f) return;
+  float* const l = state.input_l[0].data();
+  const float* const r = state.input_r[0].data();
+  if (state.amp_sum == target) {
+    for (int i = 0; i < num_frames; ++i) l[i] = 0.5f * (l[i] + r[i]);
+    return;
+  }
+  const float step = static_cast<float>(1.0 / (kAmpFoldSeconds * sample_rate_));
+  for (int i = 0; i < num_frames; ++i) {
+    state.amp_sum = stereo_in ? std::min(state.amp_sum + step, 1.0f)
+                              : std::max(state.amp_sum - step, 0.0f);
+    l[i] += 0.5f * state.amp_sum * (r[i] - l[i]);
   }
 }
 
@@ -1857,7 +2132,8 @@ void AudioEngine::RunDsp(BlockState& state, int start, int num_frames) {
       [&](auto& d) {
         using T = std::decay_t<decltype(d)>;
         if constexpr (std::is_same_v<T, dsp::NamAmp>) {
-          // Mono model, stereo internal representation: process channel 0, run
+          // Mono model, stereo internal representation: process channel 0 (which
+          // FoldAmpInput has already prepared), run
           // the tone stack over that same mono signal (where a real amp's tone
           // controls sit - after the amp, before the speaker), then duplicate to
           // both output channels. Mono for the same reason the web app's Web
@@ -1892,7 +2168,7 @@ void AudioEngine::RunDsp(BlockState& state, int start, int num_frames) {
             // Post-IR cuts (issue #373) shape the wet signal before the dry
             // blend below, so ir_mix < 1 keeps a truly dry direct path.
             ApplyCabCuts(state, &state.output_l[static_cast<size_t>(start)],
-                         &state.output_r[static_cast<size_t>(start)], num_frames, sample_rate_);
+                         &state.output_r[static_cast<size_t>(start)], num_frames);
             double& smoothed_mix = state.smoothed[kCabMixParam];
             const float target =
                 state.params[kCabMixParam].load(std::memory_order_relaxed);
@@ -1978,6 +2254,7 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
   // A latency ping owns the interface while it runs (see StartRelayPing).
   const bool pinging = ping_state_.load(std::memory_order_acquire) == kPingRunning;
 
+  const int meter_window = static_cast<int>(kMeterHoldSeconds * sample_rate_);
   for (size_t bi = 0; bi < exec_order_.size(); ++bi) {
     const BlockId id = exec_order_[bi];
     BlockState& state = *block_states_.at(id);
@@ -1990,6 +2267,8 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
     }
 
     const float inv_sr = 1.0f / static_cast<float>(sample_rate_);
+    bool stereo_in = false;
+    uint32_t wired_ports = 0;
     for (const RoutingEdge& edge : incoming_[bi]) {
       BlockState* source = nullptr;
       const float* src_l = nullptr;
@@ -2002,8 +2281,10 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
         if (!source || static_cast<int>(source->output_l.size()) < num_frames) continue;
         src_l = source->output_l.data();
         src_r = source->output_r.data();
+        stereo_in |= source->stereo_out;
       }
       const int port = std::clamp(edge.to_port, 0, ports - 1);
+      wired_ports |= 1u << port;
       if (edge.line >= 0) {
         // Delay compensation (#566): hold this path back to meet the
         // block's slowest input (a hardware Return's round trip).
@@ -2040,43 +2321,125 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
           state.input_l[0][static_cast<size_t>(i)] += src_l ? src_l[i] : 0.0f;
           state.input_r[0][static_cast<size_t>(i)] += src_r ? src_r[i] : 0.0f;
         }
+        stereo_in |= left != right;
       }
     }
 
     if (state.kind == graph::BlockKind::kMixer) {
-      // Per-input level and equal-power pan (unity at centre), matching the
-      // web MixerBlock's per-input GainNode + StereoPanner and giving both
-      // paths identical DSP. Applied to each independent input jack before
-      // they're summed into port 0. The level and pan are ramped per-sample
-      // (issue #122) so automating a mixer control is zipper-free.
-      constexpr float kPanScale = 1.41421356f;  // sqrt(2) - normalises the equal-power law to unity at pan=0
+      // Per-input level, pan and polarity, applied to each independent input jack
+      // before they're summed into port 0. All three are ramped per-sample (issue
+      // #122) so automating a mixer control is zipper-free; the polarity gain eases
+      // +1..-1 through zero, so flipping it mid-note doesn't click (#644).
+      //
+      // Pan is equal-power with unity at centre. Moving off centre also folds the
+      // far channel into the near one, in StereoPanner's proportions, so a stereo
+      // source moves over instead of losing a side. The near side's two shares add
+      // up to the plain equal-power gain: identical channels sound as they would
+      // without the fold.
+      struct Gains {
+        float left;
+        float right;
+        float right_to_left;
+        float left_to_right;
+      };
+      const auto gains_of = [](double level, double pan, double invert) -> Gains {
+        constexpr float kPanScale = 1.41421356f;  // sqrt(2) - normalises the equal-power law to unity at pan=0
+        const float a = static_cast<float>((pan + 1.0) * 0.78539816);  // (pan+1) * pi/4
+        // Smoothstep over the linear ramp: no corner where the flip starts or ends.
+        const double polarity = 1.0 - 2.0 * invert * invert * (3.0 - 2.0 * invert);
+        const float g = static_cast<float>(level * polarity) * kPanScale;
+        Gains out{g * std::cos(a), g * std::sin(a), 0.0f, 0.0f};
+        if (pan != 0.0) {
+          const float fold = std::fabs(std::cos(2.0f * a));  // 0 at centre, 1 hard over
+          float& near_gain = pan < 0.0 ? out.left : out.right;
+          float& folded = pan < 0.0 ? out.right_to_left : out.left_to_right;
+          folded = near_gain * fold / (1.0f + fold);
+          near_gain -= folded;
+        }
+        return out;
+      };
+      const auto apply = [](const Gains& g, float& l, float& r) {
+        const float in_l = l;
+        l = in_l * g.left + r * g.right_to_left;
+        r = r * g.right + in_l * g.left_to_right;
+      };
+      const auto switched_on = [&](int index) {
+        return state.params[static_cast<size_t>(index)].load(std::memory_order_relaxed) >= 0.5f;
+      };
+      // A solo on an input with no cable is ignored: it would only silence the rest.
+      bool any_solo = false;
       for (int p = 0; p < ports; ++p) {
-        const int base = p * kMixerParamsPerInput;
-        double& smoothed_level = state.smoothed[static_cast<size_t>(base)];
-        double& smoothed_pan = state.smoothed[static_cast<size_t>(base + 1)];
-        const float target_level = state.params[static_cast<size_t>(base)].load(std::memory_order_relaxed);
-        const float target_pan = state.params[static_cast<size_t>(base + 1)].load(std::memory_order_relaxed);
-        // Fast path: untouched port whose ramp state has already settled.
-        if (target_level == 1.0f && target_pan == 0.0f &&
-            smoothed_level == 1.0f && smoothed_pan == 0.0f) {
+        any_solo |= (wired_ports >> p & 1u) != 0 && switched_on(kMixerSoloBase + p);
+      }
+      const auto measure = [&](int p) {
+        const float* const l = state.input_l[static_cast<size_t>(p)].data();
+        const float* const r = state.input_r[static_cast<size_t>(p)].data();
+        float peak = 0.0f;
+        for (int i = 0; i < num_frames; ++i) peak = std::max({peak, std::fabs(l[i]), std::fabs(r[i])});
+        state.strip_meter[static_cast<size_t>(p)].Add(peak, num_frames, meter_window);
+      };
+      for (int p = 0; p < ports; ++p) {
+        const size_t level_i = static_cast<size_t>(p * kMixerParamsPerInput);
+        const size_t pan_i = level_i + 1;
+        const size_t invert_i = static_cast<size_t>(kMixerInvertBase + p);
+        double& level = state.smoothed[level_i];
+        double& pan = state.smoothed[pan_i];
+        double& invert = state.smoothed[invert_i];
+        // The mute slot ramps the audible outcome of mute and solo together, 1 being
+        // silent. Mute wins over the same input's solo.
+        const size_t silent_i = static_cast<size_t>(kMixerMuteBase + p);
+        double& silent = state.smoothed[silent_i];
+        const float target_silent =
+            switched_on(kMixerMuteBase + p) || (any_solo && !switched_on(kMixerSoloBase + p))
+                ? 1.0f
+                : 0.0f;
+        const float target_level = state.params[level_i].load(std::memory_order_relaxed);
+        const float target_pan = state.params[pan_i].load(std::memory_order_relaxed);
+        const float target_invert =
+            state.params[invert_i].load(std::memory_order_relaxed) >= 0.5f ? 1.0f : 0.0f;
+        float* const l = state.input_l[static_cast<size_t>(p)].data();
+        float* const r = state.input_r[static_cast<size_t>(p)].data();
+        if (level == target_level && pan == target_pan && invert == target_invert &&
+            silent == target_silent) {
+          if (target_silent == 1.0f) {
+            std::fill_n(l, num_frames, 0.0f);
+            std::fill_n(r, num_frames, 0.0f);
+            measure(p);
+            continue;
+          }
+          // Settled: nothing to do at the defaults, else one pair of gains for
+          // the whole block instead of a sin/cos and two exps per sample.
+          if (target_level != 1.0f || target_pan != 0.0f || target_invert != 0.0f) {
+            const Gains g = gains_of(level, pan, invert);
+            for (int i = 0; i < num_frames; ++i) apply(g, l[i], r[i]);
+          }
+          measure(p);
           continue;
         }
-        const dsp::ParamSmoothing& ls = state.smoothing[static_cast<size_t>(base)];
-        const dsp::ParamSmoothing& ps = state.smoothing[static_cast<size_t>(base + 1)];
         for (int i = 0; i < num_frames; ++i) {
-          smoothed_level = dsp::RampStep(smoothed_level, target_level, ls, inv_sr);
-          smoothed_pan = dsp::RampStep(smoothed_pan, target_pan, ps, inv_sr);
-          const float a = (smoothed_pan + 1.0f) * 0.78539816f;  // (pan+1) * pi/4
-          const float gl = std::cos(a) * kPanScale;
-          const float gr = std::sin(a) * kPanScale;
-          state.input_l[static_cast<size_t>(p)][static_cast<size_t>(i)] *= smoothed_level * gl;
-          state.input_r[static_cast<size_t>(p)][static_cast<size_t>(i)] *= smoothed_level * gr;
+          level = dsp::RampStep(level, target_level, state.smoothing[level_i], inv_sr);
+          pan = dsp::RampStep(pan, target_pan, state.smoothing[pan_i], inv_sr);
+          invert = dsp::RampStep(invert, target_invert, state.smoothing[invert_i], inv_sr);
+          silent = dsp::RampStep(silent, target_silent, state.smoothing[silent_i], inv_sr);
+          const double open = 1.0 - silent * silent * (3.0 - 2.0 * silent);
+          apply(gains_of(level * open, pan, invert), l[i], r[i]);
         }
+        measure(p);
       }
       for (int p = 1; p < ports; ++p) {
         for (int i = 0; i < num_frames; ++i) {
           state.input_l[0][static_cast<size_t>(i)] += state.input_l[static_cast<size_t>(p)][static_cast<size_t>(i)];
           state.input_r[0][static_cast<size_t>(i)] += state.input_r[static_cast<size_t>(p)][static_cast<size_t>(i)];
+        }
+      }
+      double& out_level = state.smoothed[kMixerOutLevelParam];
+      const float target_out = state.params[kMixerOutLevelParam].load(std::memory_order_relaxed);
+      if (out_level != 1.0 || target_out != 1.0f) {
+        for (int i = 0; i < num_frames; ++i) {
+          out_level = dsp::RampStep(out_level, target_out, state.smoothing[kMixerOutLevelParam], inv_sr);
+          const float g = static_cast<float>(out_level);
+          state.input_l[0][static_cast<size_t>(i)] *= g;
+          state.input_r[0][static_cast<size_t>(i)] *= g;
         }
       }
     }
@@ -2101,7 +2464,7 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
         in_peak = std::max({in_peak, std::fabs(state.input_l[0][static_cast<size_t>(i)]),
                             std::fabs(state.input_r[0][static_cast<size_t>(i)])});
       }
-      state.input_meter.store(in_peak, std::memory_order_relaxed);
+      state.input_meter.Add(in_peak, num_frames, meter_window);
     }
     const bool tap = state.tap_enabled.load(std::memory_order_relaxed);
     const uint32_t tap_start = state.tap_pos.load(std::memory_order_relaxed);
@@ -2112,15 +2475,26 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
       }
     }
 
-    if (state.bypassed.load(std::memory_order_relaxed)) {
+    const bool bypassed = state.bypassed.load(std::memory_order_relaxed);
+    const bool ring_out = SplitTailBypass(state, bypassed, num_frames);
+    const bool fading = BeginFadeBypass(state, bypassed, num_frames);
+    state.stereo_out = stereo_in || ((!bypassed || ring_out) && MakesStereo(state, incoming_[bi]));
+    if (IsAmpFamily(state.kind)) {
+      // Not once bypass has settled: the input then is the output.
+      if (!bypassed || fading) FoldAmpInput(state, stereo_in, num_frames);
+      if (!bypassed) state.stereo_out = false;  // the model's output is mono
+    }
+
 #if OPENAXE_BLOCK_SYNTH_COMPILED
-      // A bypassed synth would otherwise keep its notes held until it came
-      // back - release them once, as the bypass starts.
-      if (auto* synth = std::get_if<dsp::SynthBlock>(&state.dsp); synth && !state.synth_bypass_released) {
-        synth->AllNotesOff(0);
-        state.synth_bypass_released = true;
-      }
+    // A bypassed synth would otherwise keep its notes held until it came
+    // back - release them once, as the bypass starts.
+    if (auto* synth = std::get_if<dsp::SynthBlock>(&state.dsp);
+        synth && bypassed && !state.synth_bypass_released) {
+      synth->AllNotesOff(0);
+      state.synth_bypass_released = true;
+    }
 #endif
+    if (bypassed && !ring_out && !fading) {
       std::copy_n(state.input_l[0].data(), num_frames, state.output_l.data());
       std::copy_n(state.input_r[0].data(), num_frames, state.output_r.data());
     } else {
@@ -2155,8 +2529,15 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
                 state.smoothing[static_cast<size_t>(i)], dt);
           }
           ApplyRealtimeParams(state);
-          if (state.kind == graph::BlockKind::kSynth) DeliverSynthMidi(state, start, end);
+          if (state.kind == graph::BlockKind::kSynth && !bypassed) DeliverSynthMidi(state, start, end);
           RunDsp(state, start, len);
+          if (ring_out || fading) {
+            for (int i = start; i < end; ++i) {
+              state.bypass_tail_peak = std::max({state.bypass_tail_peak,
+                                                 std::fabs(state.output_l[static_cast<size_t>(i)]),
+                                                 std::fabs(state.output_r[static_cast<size_t>(i)])});
+            }
+          }
           // Line the dry side up with a wet path that lags it (pitch
           // shifter), in place: the DSP has consumed the input and nothing
           // reads it after the mix below. Runs at every mix so the ring keeps
@@ -2209,6 +2590,19 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
               }
             }
           }
+#if OPENAXE_BLOCK_EQ_COMPILED
+          // The EQ's output level, also after the mix so it moves the whole block.
+          if (state.kind == graph::BlockKind::kEq) {
+            const double db = state.smoothed[dsp::Equalizer::kOutLevelParam];
+            if (db != 0.0) {
+              const float gain = static_cast<float>(std::pow(10.0, db / 20.0));
+              for (int i = start; i < end; ++i) {
+                state.output_l[static_cast<size_t>(i)] *= gain;
+                state.output_r[static_cast<size_t>(i)] *= gain;
+              }
+            }
+          }
+#endif
           // Engine-level level (volume) for delay after mix
           if (NeedsEngineLevel(state.kind)) {
             const int levelIdx = EngineLevelIndexFor(state.kind);
@@ -2225,6 +2619,9 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
         }
       }
     }
+
+    if (ring_out) JoinTailBypass(state, bypassed, num_frames);
+    if (fading) FadeBypass(state, bypassed, num_frames);
 
     if (const float out_trim = state.output_trim.load(std::memory_order_relaxed); out_trim != 1.0f) {
       for (int i = 0; i < num_frames; ++i) {
@@ -2244,7 +2641,7 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
       peak = std::max({peak, std::fabs(state.output_l[static_cast<size_t>(i)]),
                         std::fabs(state.output_r[static_cast<size_t>(i)])});
     }
-    state.meter.store(peak, std::memory_order_relaxed);
+    state.meter.Add(peak, num_frames, meter_window);
 
     // A Send driving the interface (#566): a mono channel gets the stereo
     // pair averaged down; a pair gets L/R. Several Sends on one channel sum.
@@ -2358,7 +2755,7 @@ std::optional<ParamDescriptor> AudioEngine::ParamInfo(BlockId id, int index) con
 
 // The shared std::visit over a block's live DSP for a valid index.
 std::optional<ParamDescriptor> AudioEngine::ParamInfoOf(const BlockState& state, int index) {
-  // Engine-level mix is the last index for the 8 wet-only effects (issue #263).
+  // Engine-level mix (issue #263).
   if (NeedsEngineMix(state.kind) && index == EngineMixIndexFor(state.kind)) {
     return kEngineMixDescriptor;
   }
@@ -3060,6 +3457,8 @@ std::span<const char* const> ReverbControlSymbols(ReverbControl control) {
   static constexpr const char* kWander[] = {"wander"};
   static constexpr const char* kEarlySend[] = {"early_send"};
   static constexpr const char* kDryLevel[] = {"dry_level"};
+  static constexpr const char* kWetLevel[] = {"wet_level"};
+  static constexpr const char* kDuck[] = {"duck"};
   switch (control) {
     case ReverbControl::kRoomSize: return kRoomSize;
     case ReverbControl::kDamping: return kDamping;
@@ -3069,6 +3468,8 @@ std::span<const char* const> ReverbControlSymbols(ReverbControl control) {
     case ReverbControl::kWander: return kWander;
     case ReverbControl::kEarlySend: return kEarlySend;
     case ReverbControl::kDryLevel: return kDryLevel;
+    case ReverbControl::kWetLevel: return kWetLevel;
+    case ReverbControl::kDuck: return kDuck;
   }
   return {};
 }
@@ -3155,20 +3556,20 @@ void AudioEngine::SetReverbAlgorithm(BlockId id, ReverbAlgorithm algorithm) {
 
   switch (algorithm) {
     case ReverbAlgorithm::kHall:
-      state->dsp.emplace<dsp::DragonflyHallReverb>();
-      state->param_count.store(dsp::DragonflyHallReverb::ParamCount(), std::memory_order_relaxed);
+      state->dsp.emplace<dsp::HallReverb>();
+      state->param_count.store(dsp::HallReverb::ParamCount(), std::memory_order_relaxed);
       break;
     case ReverbAlgorithm::kRoom:
-      state->dsp.emplace<dsp::DragonflyRoomReverb>();
-      state->param_count.store(dsp::DragonflyRoomReverb::ParamCount(), std::memory_order_relaxed);
+      state->dsp.emplace<dsp::RoomReverb>();
+      state->param_count.store(dsp::RoomReverb::ParamCount(), std::memory_order_relaxed);
       break;
     case ReverbAlgorithm::kPlate:
-      state->dsp.emplace<dsp::DragonflyPlateReverb>();
-      state->param_count.store(dsp::DragonflyPlateReverb::ParamCount(), std::memory_order_relaxed);
+      state->dsp.emplace<dsp::PlateReverb>();
+      state->param_count.store(dsp::PlateReverb::ParamCount(), std::memory_order_relaxed);
       break;
     case ReverbAlgorithm::kEarlyReflections:
-      state->dsp.emplace<dsp::DragonflyEarlyReflections>();
-      state->param_count.store(dsp::DragonflyEarlyReflections::ParamCount(),
+      state->dsp.emplace<dsp::EarlyReflections>();
+      state->param_count.store(dsp::EarlyReflections::ParamCount(),
                                std::memory_order_relaxed);
       break;
     case ReverbAlgorithm::kSpring:
@@ -3385,13 +3786,13 @@ void AudioEngine::DeliverSynthMidi(BlockState& state, int start, int end) {
 ReverbAlgorithm AudioEngine::GetReverbAlgorithm(BlockId id) const {
   const BlockState* state = FindBlockThreadSafe(id);
   if (!state || state->kind != graph::BlockKind::kReverb) return ReverbAlgorithm::kHall;
-  if (std::holds_alternative<dsp::DragonflyRoomReverb>(state->dsp)) {
+  if (std::holds_alternative<dsp::RoomReverb>(state->dsp)) {
     return ReverbAlgorithm::kRoom;
   }
-  if (std::holds_alternative<dsp::DragonflyPlateReverb>(state->dsp)) {
+  if (std::holds_alternative<dsp::PlateReverb>(state->dsp)) {
     return ReverbAlgorithm::kPlate;
   }
-  if (std::holds_alternative<dsp::DragonflyEarlyReflections>(state->dsp)) {
+  if (std::holds_alternative<dsp::EarlyReflections>(state->dsp)) {
     return ReverbAlgorithm::kEarlyReflections;
   }
   if (std::holds_alternative<dsp::SpringReverb>(state->dsp)) {
@@ -3443,7 +3844,8 @@ bool AudioEngine::IsAmpOutputLevelActive(BlockId id) const {
 
 // Skip a block's DSP, passing its port-0 input through to its output. The
 // block's I/O trims still apply (they stage the block, not its DSP), and the
-// DSP object keeps its state, so unbypassing doesn't re-prepare anything.
+// DSP object is kept, so unbypassing doesn't re-prepare anything. Process()
+// crossfades the switch (BeginFadeBypass / SplitTailBypass).
 // Real-time safe, callable from any thread.
 void AudioEngine::SetBypass(BlockId id, bool bypassed) {
   BlockState* state = FindBlock(id);
@@ -3509,12 +3911,12 @@ bool AudioEngine::IsTunerMuted() const { return tuner_muted_.load(std::memory_or
 
 // ── Metering ────────────────────────────────────────────────────────────
 
-// Peak |sample| across the block's output over the last Process() call, 0 for
+// Recent peak |sample| (see PeakMeter) across the block's output, 0 for
 // unknown ids. Peak rather than RMS because this drives clip-aware level
 // meters; a UI that wants ballistics smooths it itself.
 float AudioEngine::GetMeter(BlockId id) const {
   const BlockState* state = FindBlockThreadSafe(id);
-  return state ? state->meter.load(std::memory_order_relaxed) : 0.0f;
+  return state ? state->meter.Read() : 0.0f;
 }
 
 void AudioEngine::SetMasterTap(bool enabled) {
@@ -3554,12 +3956,23 @@ int AudioEngine::GetBlockSamples(BlockId id, int tap, float* out, int count) con
   return count;
 }
 
-// Post-input-trim peak over the last Process() call - the level the block's
+// Recent post-input-trim peak - the level the block's
 // DSP actually received - 0 for unknown ids. Pairs with GetMeter (the
 // post-output-trim peak) for per-block IN/OUT gain-staging meters.
 float AudioEngine::GetInputMeter(BlockId id) const {
   const BlockState* state = FindBlockThreadSafe(id);
-  return state ? state->input_meter.load(std::memory_order_relaxed) : 0.0f;
+  return state ? state->input_meter.Read() : 0.0f;
+}
+
+// Peak of one mixer input after its level, pan, phase, mute and solo, before the
+// inputs are summed. -1 if the block is not a mixer or has no such input.
+float AudioEngine::GetMixerInputMeter(BlockId id, int input) const {
+  const BlockState* state = FindBlockThreadSafe(id);
+  if (!state || state->kind != graph::BlockKind::kMixer || input < 0 ||
+      input >= graph::kMixerInputCount) {
+    return -1.0f;
+  }
+  return state->strip_meter[static_cast<size_t>(input)].Read();
 }
 
 // What fraction of one buffer's real-time budget the last Process() call used

@@ -1,5 +1,5 @@
 /**
- * Main-thread WASM bridge for the tuner (issue #123).
+ * Main-thread WASM bridge for the tuner (issue #123) and the EQ curve (issue #644).
  *
  * The core's pitch detection and note mapping are pure functions compiled
  * into the same openaxe_core module the AudioWorklets use. This module
@@ -26,7 +26,7 @@ export interface WasmDetectedNote {
 }
 
 // Emscripten module shape we actually use.
-interface OpenAxeModule {
+export interface OpenAxeModule {
   _openaxe_detect_pitch: (ptr: number, count: number, sampleRate: number) => number
   _openaxe_frequency_to_note: (
     freq: number,
@@ -34,6 +34,15 @@ interface OpenAxeModule {
     outName: number,
     outOctave: number,
     outCents: number,
+  ) => number
+  /** Absent from an older binary. */
+  _openaxe_eq_response?: (
+    params: number,
+    numParams: number,
+    sampleRate: number,
+    frequencies: number,
+    outDb: number,
+    count: number,
   ) => number
   _malloc: (size: number) => number
   _free: (ptr: number) => void
