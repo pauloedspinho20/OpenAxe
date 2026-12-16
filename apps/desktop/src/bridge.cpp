@@ -1,5 +1,6 @@
 #include "bridge.h"
 
+#include <array>
 #include <nlohmann/json.hpp>
 #include <portable-file-dialogs.h>
 
@@ -1194,6 +1195,38 @@ std::string StudioBridge::HandleSetRelayCompensation(const std::string& req) {
   } catch (const std::exception& e) {
     return JsonError(std::string("setRelayCompensation: ") + e.what());
   }
+}
+
+// Mixer input alignment (#644). Start allocates its recording, so it runs with the audio
+// callback paused; the analysis happens in the polls.
+std::string StudioBridge::HandleMixerAlignStart(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json& o = args.empty() ? json::object() : args[0];
+    const std::string js_id = o.value("blockId", "");
+    bool ok = false;
+    Call([&] {
+      const auto it = blocks_.find(js_id);
+      MutationTarget target;
+      if (it == blocks_.end() || !ResolveTarget(/*stage=*/false, &target).empty()) return;
+      const int32_t core_id = it->second.core_id;
+      MutateOn(target, [&] { ok = openaxe_mixer_align_start(target.graph, core_id) == 1; },
+               /*reset_after=*/false);
+    });
+    if (!ok) return JsonError("mixerAlignStart: refused");
+    return (json{{"ok", true}}).dump();
+  } catch (const std::exception& e) {
+    return JsonError(std::string("mixerAlignStart: ") + e.what());
+  }
+}
+
+std::string StudioBridge::HandleMixerAlignPoll(const std::string&) {
+  int32_t state = OPENAXE_MIXER_ALIGN_IDLE;
+  std::array<float, 16> inputs{};
+  Call([&] { state = openaxe_mixer_align_poll(graph_, inputs.data(), 16); });
+  json values = json::array();
+  if (state == OPENAXE_MIXER_ALIGN_DONE) values = inputs;
+  return (json{{"ok", true}, {"state", state}, {"inputs", values}}).dump();
 }
 
 // Hardware latency ping (issue #566). Start allocates the probe and the

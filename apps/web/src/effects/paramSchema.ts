@@ -152,6 +152,7 @@ const plain = (value: number) => value.toFixed(2)
 // just format the raw value, no conversion.
 const msRaw = (value: number) => `${Math.round(value)}ms`
 const msPrecise = (value: number) => `${value.toFixed(1)}ms`
+const msFine = (value: number) => `${value.toFixed(2)}ms`
 const percentRaw = (value: number) => `${Math.round(value)}%`
 const hzPrecise = (value: number) => `${value.toFixed(1)}Hz`
 
@@ -215,6 +216,18 @@ function mixerInputFields(i: number): Array<KnobField | ToggleField> {
       control: 'toggle',
       ...range('mixer', `in${i}_solo`),
       defaultValue: 0,
+      group,
+      detailsOnly: true,
+    },
+    {
+      key: `in${i}_delay`,
+      description: 'Holds this input back to line it up with a slower path. Align sets it for you.',
+      label: `In ${i + 1} Delay`,
+      control: 'knob',
+      ...range('mixer', `in${i}_delay`),
+      step: 0.01,
+      defaultValue: 0,
+      formatValue: msFine,
       group,
       detailsOnly: true,
     },
@@ -2256,7 +2269,7 @@ export function getMixerParamSchema(
 ): ParamFieldSchema[] {
   const inputs = getMixerInputs(blockId, blocks, edges)
   return getParamSchema('mixer').map((field) => {
-    const match = /^in(\d+)_(level|pan|invert|mute|solo)$/.exec(field.key)
+    const match = /^in(\d+)_(level|pan|invert|mute|solo|delay)$/.exec(field.key)
     const input = match && inputs[Number(match[1])]
     if (!input) return field
     if (!input.connected) return { ...field, disabled: true }
@@ -2275,6 +2288,7 @@ const MIXER_FIELD_WORDS = {
   invert: { noun: 'Phase', action: 'Invert phase' },
   mute: { noun: 'Mute', action: 'Mute' },
   solo: { noun: 'Solo', action: 'Solo' },
+  delay: { noun: 'Delay', action: '' },
 } as const
 
 export interface MixerInput {

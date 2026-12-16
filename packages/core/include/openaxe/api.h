@@ -358,6 +358,25 @@ int32_t openaxe_relay_ping_start(OpenAxeGraph* graph, int32_t out_code, int32_t 
 int32_t openaxe_relay_ping_poll(OpenAxeGraph* graph, int32_t* out_latency_samples,
                                 double* out_latency_ms, float* out_correlation);
 
+// Mixer input alignment (issue #644): suggests the delay and polarity that make a mixer's
+// inputs add up best. It waits (up to 10 s) for sound on two of them, records a second,
+// then analyses it. It reads the inputs ahead of their strips, so the current settings
+// don't affect the answer, and it changes nothing: set in{p}_delay / in{p}_invert from the
+// result. Start returns 1 when armed, 0 unless the block is a mixer with two connected
+// inputs and openaxe_reset has run. Tier 2 (allocates).
+int32_t openaxe_mixer_align_start(OpenAxeGraph* graph, int32_t block_id);
+// The alignment's state. When done, writes four floats per input to `out_inputs`: aligned
+// (0 = leave it alone), delay in ms, invert (0/1), and correlation (0..1). `count` is the
+// room there, in floats; 16 holds all four inputs. Poll every few tens of ms from the
+// control thread: each call after the recording does about a millisecond of work.
+#define OPENAXE_MIXER_ALIGN_IDLE 0
+#define OPENAXE_MIXER_ALIGN_LISTENING 1
+#define OPENAXE_MIXER_ALIGN_MEASURING 2
+#define OPENAXE_MIXER_ALIGN_DONE 3
+#define OPENAXE_MIXER_ALIGN_SILENT 4
+#define OPENAXE_MIXER_ALIGN_NO_MATCH 5
+int32_t openaxe_mixer_align_poll(OpenAxeGraph* graph, float* out_inputs, int32_t count);
+
 // ── Delay model choice ──────────────────────────────────────────────────
 
 // No-op if block_id is unknown or not a OPENAXE_BLOCK_DELAY block. Tier 2
