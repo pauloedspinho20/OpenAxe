@@ -62,6 +62,14 @@ describe('engine/RigBlock', () => {
     expect(worklet.setParam).toHaveBeenCalledWith('b1', 'mix', 0.5)
   })
 
+  it('switches the reverb algorithm before sending the values it would reset', () => {
+    block.setParams({ roomSize: 0.5, dryLevel: 10, reverbAlgorithm: 'plate' })
+    const switched = worklet.setReverbAlgorithm.mock.invocationCallOrder[0]!
+    for (const sent of worklet.setParam.mock.invocationCallOrder)
+      expect(sent).toBeGreaterThan(switched)
+    expect(worklet.setParam).toHaveBeenCalledTimes(2)
+  })
+
   it('routes relayLink to setRelayLink and never forwards relayIndex (#566)', () => {
     block.setParams({ relayLink: 3, relayIndex: 2 })
     expect(worklet.setRelayLink).toHaveBeenCalledWith('b1', 3)

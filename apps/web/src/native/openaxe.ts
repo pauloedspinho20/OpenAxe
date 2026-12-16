@@ -122,6 +122,15 @@ export interface OpenAxeEdgeRecord {
   to: OpenAxeJack
 }
 
+/** One block's peaks over the last buffer. */
+export interface OpenAxeMeter {
+  id: string
+  value: number
+  input?: number
+  /** Mixers only: each input's peak after its own strip. */
+  inputs?: number[]
+}
+
 export interface OpenAxeOk {
   ok: boolean
   error?: string
@@ -297,7 +306,7 @@ export interface OpenAxeBridge {
   /** Hardware duplex capture & optional local `nam` CLI bridge (issue #503). Desktop only. */
   capture(args: { op: string } & Record<string, unknown>): Promise<OpenAxeCaptureReply>
 
-  meters(): Promise<Array<{ id: string; value: number; input?: number }>>
+  meters(): Promise<OpenAxeMeter[]>
   cpuLoad(): Promise<number>
   getTap(args: { side: 'in' | 'out'; frames?: number }): Promise<OpenAxeTap>
   /** Reports (and clears) a pending RtAudio stream-level error - e.g. a
@@ -622,7 +631,7 @@ class NativeBridge implements OpenAxeBridge {
     return this.call<OpenAxeCaptureReply>('capture', args)
   }
   meters() {
-    return this.call<Array<{ id: string; value: number }>>('meters')
+    return this.call<OpenAxeMeter[]>('meters')
   }
   cpuLoad() {
     return this.call<number>('cpuLoad')

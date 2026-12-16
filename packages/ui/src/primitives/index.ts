@@ -1,6 +1,8 @@
 export * from '../icons'
 export { Panel } from './Panel/Panel'
 export type { PanelProps } from './Panel/Panel'
+export { ParamGroup } from './ParamGroup/ParamGroup'
+export type { ParamGroupProps } from './ParamGroup/ParamGroup'
 export { Chip } from './Chip/Chip'
 export type { ChipProps } from './Chip/Chip'
 export { Led } from './Led/Led'

@@ -1,17 +1,18 @@
 import { memo, useCallback, useMemo, useState } from 'react'
-import { Fader, HardwareKnob, Select, type ContextMenuAnchor } from '@openaxe/ui'
+import { Fader, HardwareKnob, ParamGroup, Select, type ContextMenuAnchor } from '@openaxe/ui'
 import type { Block } from '@/engine/blocks/Block'
 import {
   DEFAULT_KNOB_SIZE,
+  GROUP_PANEL_KINDS,
   KNOB_SIZE_BY_KIND,
-  getMixerParamSchema,
   getParamSchema,
   type ParamFieldSchema,
 } from '@/effects/paramSchema'
+import { ParamToggle } from '@/components/global/ParamToggle/ParamToggle'
 import { ParamMidiMenu } from '@/components/midi/ParamMidiMenu/ParamMidiMenu'
 import { actionKey } from '@/midi/actions'
 import { useMidiStore } from '@/state/midiStore'
-import { useGraphStore } from '@/state/graphStore'
+import { useMixerSchema } from '@/effects/useMixerSchema'
 import { useBlockParamValues } from '@/effects/useBlockParamValues'
 import { knobMapping } from '@/effects/knobTaper'
 import styles from './EffectParamsPanel.module.css'
@@ -63,6 +64,8 @@ interface ParamKnobFieldProps {
   field: KnobField
   value: number
   size: number
+  /** Inside a titled group, which already says what the knob belongs to. */
+  short: boolean
   highlighted: boolean
   setParam: (key: string, value: number | string) => void
   onOpenMidiMenu: (field: KnobField, anchor: ContextMenuAnchor) => void
@@ -72,6 +75,7 @@ const ParamKnobField = memo(function ParamKnobField({
   field,
   value,
   size,
+  short,
   highlighted,
   setParam,
   onOpenMidiMenu,
@@ -93,7 +97,7 @@ const ParamKnobField = memo(function ParamKnobField({
 
   return (
     <HardwareKnob
-      label={field.label}
+      label={(short && field.shortLabel) || field.label}
       value={mapping.toKnob(value)}
       min={mapping.min}
       max={mapping.max}
@@ -115,27 +119,15 @@ export function EffectParamsPanel({ blockId, block }: EffectParamsPanelProps) {
   // state, rather than block.getParams(), drives what is displayed.
   const { values, setParam } = useBlockParamValues(blockId, block)
   const kindKnobSize = KNOB_SIZE_BY_KIND[block.kind]
-  // The Mixer's knobs are labelled by (and enabled for) whatever is wired into
-  // each input (issue #428), so its schema is resolved against the live graph
-  // topology (without subscribing to param-only edits).
   const isMixer = block.kind === 'mixer'
-  const mixerTopologyKey = useGraphStore((s) => {
-    if (!isMixer) return ''
-    return s.edges
-      .filter((e) => e.to.blockId === blockId)
-      .map((e) => {
-        const srcKind = s.blocks.find((b) => b.id === e.from.blockId)?.kind ?? ''
-        return `${e.to.port}:${e.from.blockId}:${srcKind}`
-      })
-      .sort()
-      .join('|')
-  })
-  const baseSchema = useMemo(() => {
-    if (!isMixer) return getParamSchema(block.kind)
-    const { blocks, edges } = useGraphStore.getState()
-    return getMixerParamSchema(blockId, blocks, edges)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isMixer, block.kind, blockId, mixerTopologyKey])
+  const groupPanels = GROUP_PANEL_KINDS.has(block.kind)
+  const mixer = useMixerSchema(isMixer ? blockId : null)
+  // A reverb's defaults depend on its algorithm.
+  const reverbAlgorithm = values.reverbAlgorithm ?? 'hall'
+  const baseSchema = useMemo(
+    () => mixer?.schema ?? getParamSchema(block.kind, { reverbAlgorithm }),
+    [mixer, block.kind, reverbAlgorithm],
+  )
   // Fields marked detailsOnly live in the block's details dialog instead.
   const schema = baseSchema.filter((f) => !f.detailsOnly && (!f.visible || f.visible(values)))
   // Right-click MIDI menu target - one menu per panel, retargeted per knob.
@@ -144,7 +136,7 @@ export function EffectParamsPanel({ blockId, block }: EffectParamsPanelProps) {
     paramKey: string
     paramLabel: string
   } | null>(null)
-  const handleOpenMidiMenu = useCallback((field: KnobField, anchor: ContextMenuAnchor) => {
+  const handleOpenMidiMenu = useCallback((field: ParamFieldSchema, anchor: ContextMenuAnchor) => {
     setMidiMenu({
       anchor,
       paramKey: field.key,
@@ -185,6 +177,21 @@ export function EffectParamsPanel({ blockId, block }: EffectParamsPanelProps) {
 
     const current =
       typeof values[field.key] === 'number' ? (values[field.key] as number) : field.defaultValue
+    if (field.control === 'toggle') {
+      return (
+        <ParamToggle
+          key={field.key}
+          field={field}
+          value={current}
+          highlighted={
+            !field.disabled &&
+            learningKey === actionKey({ kind: 'param', blockId, paramKey: field.key })
+          }
+          onChange={(value) => setParam(field.key, value)}
+          onContextMenu={(e) => handleOpenMidiMenu(field, { x: e.clientX, y: e.clientY })}
+        />
+      )
+    }
     if (field.fader) {
       return (
         <div
@@ -221,6 +228,7 @@ export function EffectParamsPanel({ blockId, block }: EffectParamsPanelProps) {
         field={field}
         value={current}
         size={field.size ?? kindKnobSize ?? DEFAULT_KNOB_SIZE}
+        short={groupPanels}
         highlighted={
           !field.disabled &&
           learningKey === actionKey({ kind: 'param', blockId, paramKey: field.key })
@@ -237,18 +245,30 @@ export function EffectParamsPanel({ blockId, block }: EffectParamsPanelProps) {
         // never between knobs.
         const selectors = fields.filter((f) => f.control === 'select')
         const mainFields = fields.filter((f) => f.control !== 'select')
+        const controls = (
+          <div
+            className={`${styles.fields} ${fields.some((f) => f.control === 'knob' && f.fader) ? styles.fieldsWithFaders : ''}`}
+          >
+            {mainFields.map(renderField)}
+            {selectors.map(renderField)}
+          </div>
+        )
+        if (groupPanels && groupName) {
+          const titled = fields.find((f) => f.control === 'knob' && f.groupLabel)
+          return (
+            <ParamGroup
+              key={groupName}
+              label={(titled?.control === 'knob' && titled.groupLabel) || groupName}
+              disabled={fields.every((f) => f.control !== 'select' && f.disabled)}
+              className={styles.groupPanel}
+            >
+              {controls}
+            </ParamGroup>
+          )
+        }
         return (
           <div key={groupName || '_'} className={styles.group}>
-            {/*      {groupName && <span className={`label ${styles.groupLabel}`}>{groupName}</span>} */}
-            {/*  {selectors.length > 0 && (
-              <div className={styles.selectRow}>{selectors.map(renderField)}</div>
-            )} */}
-            <div
-              className={`${styles.fields} ${fields.some((f) => f.control === 'knob' && f.fader) ? styles.fieldsWithFaders : ''} ${isMixer ? styles.mixerFields : ''}`}
-            >
-              {mainFields.map(renderField)}
-              {selectors.map(renderField)}
-            </div>
+            {controls}
           </div>
         )
       })}

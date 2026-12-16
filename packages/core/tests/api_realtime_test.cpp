@@ -3,7 +3,7 @@
 // the NeuralAmpModelerCore submodule, and processes real audio through it,
 // through the full extern "C" surface, not just the C++ class directly or
 // the engine layer (see engine_test.cpp). Only built if
-// OPENAXE_HAS_NAM_CORE && OPENAXE_HAS_DRAGONFLY (see
+// OPENAXE_HAS_NAM_CORE && OPENAXE_HAS_REVERB_ALGOS (see
 // tests/CMakeLists.txt) - same WHOLE_ARCHIVE link requirement as
 // nam_amp_test (NAMCore's architecture parsers self-register via static
 // initializers with no other symbol referenced, so a plain static-archive
@@ -105,8 +105,9 @@ void TestEndToEndDsparkRig() {
 
   OPENAXE_EXPECT(openaxe_block_param_count(graph, compressor) == 8);
   // eq / gate / tremolo now have an extra engine mix (hybrid dry/wet, #263);
-  // eq additionally carries the post-band low/high cuts (issue #373) and the graphic mode (mode + 10 gains)
-  OPENAXE_EXPECT(openaxe_block_param_count(graph, eq) == 26);
+  // eq additionally carries the post-band low/high cuts (issue #373), the graphic mode
+  // (mode + 10 gains) and, after mix, the output level, slopes and band types (#644)
+  OPENAXE_EXPECT(openaxe_block_param_count(graph, eq) == 31);
   OPENAXE_EXPECT(openaxe_block_param_count(graph, gate) == 7);
   OPENAXE_EXPECT(openaxe_block_param_count(graph, tremolo) == 6);
 

@@ -442,6 +442,72 @@
             "mode": "exponential",
             "timeConstant": 0.03
           }
+        },
+        {
+          "symbol": "mix",
+          "label": "Mix",
+          "min": 0,
+          "max": 1,
+          "unit": "x",
+          "smoothing": {
+            "mode": "exponential",
+            "timeConstant": 0.03
+          }
+        },
+        {
+          "symbol": "out_level",
+          "label": "Output",
+          "min": -24,
+          "max": 12,
+          "unit": "dB",
+          "smoothing": {
+            "mode": "exponential",
+            "timeConstant": 0.03
+          }
+        },
+        {
+          "symbol": "low_slope",
+          "label": "Low Cut Slope",
+          "min": 0,
+          "max": 1,
+          "unit": "",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "high_slope",
+          "label": "High Cut Slope",
+          "min": 0,
+          "max": 1,
+          "unit": "",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "band1_type",
+          "label": "Band 2 Type",
+          "min": 0,
+          "max": 3,
+          "unit": "",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "band2_type",
+          "label": "Band 3 Type",
+          "min": 0,
+          "max": 3,
+          "unit": "",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
         }
       ]
     },
@@ -684,8 +750,8 @@
         {
           "symbol": "frequency",
           "label": "Frequency",
-          "min": 350,
-          "max": 2200,
+          "min": 80,
+          "max": 12000,
           "unit": "Hz",
           "smoothing": {
             "mode": "exponential",
@@ -727,7 +793,7 @@
         },
         {
           "symbol": "mode",
-          "label": "Drive Mode",
+          "label": "Mode",
           "min": 0,
           "max": 2,
           "unit": "",
@@ -745,6 +811,72 @@
           "smoothing": {
             "mode": "exponential",
             "timeConstant": 0.02
+          }
+        },
+        {
+          "symbol": "depth",
+          "label": "Depth",
+          "min": 0,
+          "max": 1,
+          "unit": "x",
+          "smoothing": {
+            "mode": "exponential",
+            "timeConstant": 0.02
+          }
+        },
+        {
+          "symbol": "env_attack",
+          "label": "Attack",
+          "min": 0.5,
+          "max": 100,
+          "unit": "ms",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "env_release",
+          "label": "Release",
+          "min": 10,
+          "max": 1000,
+          "unit": "ms",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "env_direction",
+          "label": "Direction",
+          "min": 0,
+          "max": 1,
+          "unit": "",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "wah_voice",
+          "label": "Voice",
+          "min": 0,
+          "max": 3,
+          "unit": "",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "slope",
+          "label": "Slope",
+          "min": 0,
+          "max": 2,
+          "unit": "",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
           }
         }
       ]
@@ -1151,16 +1283,17 @@
       "comment": "The 7-entry table engine.cpp bolts onto NamAmp (which has no GetParamInfo of its own) - shared by amp/amp-cab/pedal/outboard/space. input_level/output_level are the loaded capture's own dBu calibration, not user levels (a UI's Input/Output knobs are block trims - see openaxe_set_block_input_trim); slim_size only does anything for a slimmable capture; bass/mid/treble/presence are the 4-band tone stack the engine runs after the model (dsp/tone_stack.cpp), which the web app used to implement with its own Web Audio biquads. Generated fragment name is synthetic (engine_amp_params.inc) since these params live inside engine.cpp itself, not a dedicated DSP wrapper file."
     },
     "reverb": {
-      "comment": "Algorithm choice is a structural block-level swap (openaxe_set_reverb_algorithm), not a generic param - see paramSchema.ts's reverbAlgorithm field. roomSize/damping are web-only UI abstractions computed via per-algorithm formulas in the web reverb worklet into decay/high_cut; they have no 1:1 core symbol and are listed under derived, not variants.",
+      "comment": "Algorithm choice is a structural block-level swap (openaxe_set_reverb_algorithm), not a generic param - see paramSchema.ts's reverbAlgorithm field. roomSize/damping are web-only UI abstractions computed via per-algorithm formulas in the web reverb worklet into decay/high_cut; they have no 1:1 core symbol and are listed under derived, not variants. Reverb params also carry `default`, the DSP's own initial value, so the UI's Expert knobs can show it; reverb_quality_test checks it against the DSP.",
       "variants": {
         "hall": {
-          "cppFile": "dragonfly_hall_reverb.cpp",
+          "cppFile": "hall_reverb.cpp",
           "params": [
             {
               "symbol": "dry_level",
               "label": "Dry Level",
               "min": 0,
               "max": 100,
+              "default": 100,
               "unit": "%",
               "smoothing": {
                 "mode": "none",
@@ -1172,6 +1305,7 @@
               "label": "Early Level",
               "min": 0,
               "max": 100,
+              "default": 60,
               "unit": "%",
               "smoothing": {
                 "mode": "none",
@@ -1183,6 +1317,7 @@
               "label": "Late Level",
               "min": 0,
               "max": 100,
+              "default": 65,
               "unit": "%",
               "smoothing": {
                 "mode": "none",
@@ -1194,6 +1329,7 @@
               "label": "Size",
               "min": 10,
               "max": 60,
+              "default": 30,
               "unit": "m",
               "smoothing": {
                 "mode": "none",
@@ -1205,6 +1341,7 @@
               "label": "Width",
               "min": 50,
               "max": 150,
+              "default": 100,
               "unit": "%",
               "smoothing": {
                 "mode": "none",
@@ -1216,6 +1353,7 @@
               "label": "Predelay",
               "min": 0,
               "max": 100,
+              "default": 0,
               "unit": "ms",
               "smoothing": {
                 "mode": "none",
@@ -1227,6 +1365,7 @@
               "label": "Diffuse",
               "min": 0,
               "max": 100,
+              "default": 65,
               "unit": "%",
               "smoothing": {
                 "mode": "none",
@@ -1237,7 +1376,8 @@
               "symbol": "low_cut",
               "label": "Low Cut",
               "min": 0,
-              "max": 200,
+              "max": 600,
+              "default": 0,
               "unit": "Hz",
               "smoothing": {
                 "mode": "none",
@@ -1249,6 +1389,7 @@
               "label": "Low Cross",
               "min": 200,
               "max": 1200,
+              "default": 300,
               "unit": "Hz",
               "smoothing": {
                 "mode": "none",
@@ -1260,6 +1401,7 @@
               "label": "Low Mult",
               "min": 0.5,
               "max": 2.5,
+              "default": 1,
               "unit": "X",
               "smoothing": {
                 "mode": "none",
@@ -1271,6 +1413,7 @@
               "label": "High Cut",
               "min": 1000,
               "max": 16000,
+              "default": 8000,
               "unit": "Hz",
               "smoothing": {
                 "mode": "none",
@@ -1282,6 +1425,7 @@
               "label": "High Cross",
               "min": 1000,
               "max": 16000,
+              "default": 8000,
               "unit": "Hz",
               "smoothing": {
                 "mode": "none",
@@ -1293,6 +1437,7 @@
               "label": "High Mult",
               "min": 0.2,
               "max": 1.2,
+              "default": 1,
               "unit": "X",
               "smoothing": {
                 "mode": "none",
@@ -1304,6 +1449,7 @@
               "label": "Spin",
               "min": 0,
               "max": 10,
+              "default": 0.5,
               "unit": "Hz",
               "smoothing": {
                 "mode": "none",
@@ -1315,6 +1461,7 @@
               "label": "Wander",
               "min": 0,
               "max": 40,
+              "default": 5,
               "unit": "ms",
               "smoothing": {
                 "mode": "none",
@@ -1326,6 +1473,7 @@
               "label": "Decay",
               "min": 0.1,
               "max": 10,
+              "default": 2.5,
               "unit": "s",
               "smoothing": {
                 "mode": "none",
@@ -1337,6 +1485,7 @@
               "label": "Early Send",
               "min": 0,
               "max": 100,
+              "default": 50,
               "unit": "%",
               "smoothing": {
                 "mode": "none",
@@ -1348,6 +1497,31 @@
               "label": "Modulation",
               "min": 0,
               "max": 100,
+              "default": 50,
+              "unit": "%",
+              "smoothing": {
+                "mode": "none",
+                "timeConstant": 0
+              }
+            },
+            {
+              "symbol": "wet_level",
+              "label": "Level",
+              "min": 0,
+              "max": 150,
+              "default": 100,
+              "unit": "%",
+              "smoothing": {
+                "mode": "none",
+                "timeConstant": 0
+              }
+            },
+            {
+              "symbol": "duck",
+              "label": "Duck",
+              "min": 0,
+              "max": 100,
+              "default": 0,
               "unit": "%",
               "smoothing": {
                 "mode": "none",
@@ -1357,13 +1531,14 @@
           ]
         },
         "room": {
-          "cppFile": "dragonfly_room_reverb.cpp",
+          "cppFile": "room_reverb.cpp",
           "params": [
             {
               "symbol": "dry_level",
               "label": "Dry Level",
               "min": 0,
               "max": 100,
+              "default": 100,
               "unit": "%",
               "smoothing": {
                 "mode": "none",
@@ -1375,6 +1550,7 @@
               "label": "Early Level",
               "min": 0,
               "max": 100,
+              "default": 55,
               "unit": "%",
               "smoothing": {
                 "mode": "none",
@@ -1386,6 +1562,7 @@
               "label": "Early Send",
               "min": 0,
               "max": 100,
+              "default": 50,
               "unit": "%",
               "smoothing": {
                 "mode": "none",
@@ -1397,6 +1574,7 @@
               "label": "Late Level",
               "min": 0,
               "max": 100,
+              "default": 60,
               "unit": "%",
               "smoothing": {
                 "mode": "none",
@@ -1408,6 +1586,7 @@
               "label": "Size",
               "min": 8,
               "max": 32,
+              "default": 16,
               "unit": "m",
               "smoothing": {
                 "mode": "none",
@@ -1419,6 +1598,7 @@
               "label": "Width",
               "min": 50,
               "max": 150,
+              "default": 100,
               "unit": "%",
               "smoothing": {
                 "mode": "none",
@@ -1430,6 +1610,7 @@
               "label": "Predelay",
               "min": 0,
               "max": 100,
+              "default": 0,
               "unit": "ms",
               "smoothing": {
                 "mode": "none",
@@ -1441,6 +1622,7 @@
               "label": "Decay",
               "min": 0.1,
               "max": 10,
+              "default": 1.2,
               "unit": "s",
               "smoothing": {
                 "mode": "none",
@@ -1452,6 +1634,7 @@
               "label": "Diffuse",
               "min": 0,
               "max": 100,
+              "default": 60,
               "unit": "%",
               "smoothing": {
                 "mode": "none",
@@ -1463,6 +1646,7 @@
               "label": "Spin",
               "min": 0,
               "max": 5,
+              "default": 0.4,
               "unit": "Hz",
               "smoothing": {
                 "mode": "none",
@@ -1474,6 +1658,7 @@
               "label": "Wander",
               "min": 0,
               "max": 100,
+              "default": 20,
               "unit": "%",
               "smoothing": {
                 "mode": "none",
@@ -1485,6 +1670,7 @@
               "label": "High Cut",
               "min": 1000,
               "max": 16000,
+              "default": 8000,
               "unit": "Hz",
               "smoothing": {
                 "mode": "none",
@@ -1496,6 +1682,7 @@
               "label": "Early Damp",
               "min": 1000,
               "max": 16000,
+              "default": 8000,
               "unit": "Hz",
               "smoothing": {
                 "mode": "none",
@@ -1507,6 +1694,7 @@
               "label": "Late Damp",
               "min": 1000,
               "max": 16000,
+              "default": 6000,
               "unit": "Hz",
               "smoothing": {
                 "mode": "none",
@@ -1518,6 +1706,7 @@
               "label": "Low Boost",
               "min": 0,
               "max": 100,
+              "default": 0,
               "unit": "%",
               "smoothing": {
                 "mode": "none",
@@ -1529,6 +1718,7 @@
               "label": "Boost Freq",
               "min": 50,
               "max": 1050,
+              "default": 200,
               "unit": "Hz",
               "smoothing": {
                 "mode": "none",
@@ -1539,8 +1729,33 @@
               "symbol": "in_low_cut",
               "label": "Low Cut",
               "min": 0,
-              "max": 200,
+              "max": 600,
+              "default": 0,
               "unit": "Hz",
+              "smoothing": {
+                "mode": "none",
+                "timeConstant": 0
+              }
+            },
+            {
+              "symbol": "wet_level",
+              "label": "Level",
+              "min": 0,
+              "max": 150,
+              "default": 100,
+              "unit": "%",
+              "smoothing": {
+                "mode": "none",
+                "timeConstant": 0
+              }
+            },
+            {
+              "symbol": "duck",
+              "label": "Duck",
+              "min": 0,
+              "max": 100,
+              "default": 0,
+              "unit": "%",
               "smoothing": {
                 "mode": "none",
                 "timeConstant": 0
@@ -1549,13 +1764,14 @@
           ]
         },
         "plate": {
-          "cppFile": "dragonfly_plate_reverb.cpp",
+          "cppFile": "plate_reverb.cpp",
           "params": [
             {
               "symbol": "dry_level",
               "label": "Dry Level",
               "min": 0,
               "max": 100,
+              "default": 100,
               "unit": "%",
               "smoothing": {
                 "mode": "none",
@@ -1567,6 +1783,7 @@
               "label": "Wet Level",
               "min": 0,
               "max": 100,
+              "default": 65,
               "unit": "%",
               "smoothing": {
                 "mode": "none",
@@ -1578,6 +1795,7 @@
               "label": "Algorithm",
               "min": 0,
               "max": 2,
+              "default": 0,
               "unit": "",
               "smoothing": {
                 "mode": "none",
@@ -1589,6 +1807,7 @@
               "label": "Width",
               "min": 50,
               "max": 150,
+              "default": 100,
               "unit": "%",
               "smoothing": {
                 "mode": "none",
@@ -1600,6 +1819,7 @@
               "label": "Predelay",
               "min": 0,
               "max": 100,
+              "default": 10,
               "unit": "ms",
               "smoothing": {
                 "mode": "none",
@@ -1611,6 +1831,7 @@
               "label": "Decay",
               "min": 0.1,
               "max": 10,
+              "default": 2,
               "unit": "s",
               "smoothing": {
                 "mode": "none",
@@ -1621,7 +1842,8 @@
               "symbol": "low_cut",
               "label": "Low Cut",
               "min": 0,
-              "max": 200,
+              "max": 600,
+              "default": 0,
               "unit": "Hz",
               "smoothing": {
                 "mode": "none",
@@ -1633,6 +1855,7 @@
               "label": "High Cut",
               "min": 1000,
               "max": 16000,
+              "default": 10000,
               "unit": "Hz",
               "smoothing": {
                 "mode": "none",
@@ -1644,7 +1867,32 @@
               "label": "Dampen",
               "min": 1000,
               "max": 16000,
+              "default": 8000,
               "unit": "Hz",
+              "smoothing": {
+                "mode": "none",
+                "timeConstant": 0
+              }
+            },
+            {
+              "symbol": "wet_level",
+              "label": "Level",
+              "min": 0,
+              "max": 150,
+              "default": 100,
+              "unit": "%",
+              "smoothing": {
+                "mode": "none",
+                "timeConstant": 0
+              }
+            },
+            {
+              "symbol": "duck",
+              "label": "Duck",
+              "min": 0,
+              "max": 100,
+              "default": 0,
+              "unit": "%",
               "smoothing": {
                 "mode": "none",
                 "timeConstant": 0
@@ -1653,13 +1901,14 @@
           ]
         },
         "early-reflections": {
-          "cppFile": "dragonfly_early_reflections.cpp",
+          "cppFile": "early_reflections.cpp",
           "params": [
             {
               "symbol": "dry_level",
               "label": "Dry Level",
               "min": 0,
               "max": 100,
+              "default": 100,
               "unit": "%",
               "smoothing": {
                 "mode": "none",
@@ -1671,6 +1920,7 @@
               "label": "Wet Level",
               "min": 0,
               "max": 100,
+              "default": 80,
               "unit": "%",
               "smoothing": {
                 "mode": "none",
@@ -1682,6 +1932,7 @@
               "label": "Program",
               "min": 0,
               "max": 7,
+              "default": 2,
               "unit": "",
               "smoothing": {
                 "mode": "none",
@@ -1693,6 +1944,7 @@
               "label": "Size",
               "min": 10,
               "max": 60,
+              "default": 30,
               "unit": "m",
               "smoothing": {
                 "mode": "none",
@@ -1704,6 +1956,7 @@
               "label": "Width",
               "min": 50,
               "max": 150,
+              "default": 100,
               "unit": "%",
               "smoothing": {
                 "mode": "none",
@@ -1714,7 +1967,8 @@
               "symbol": "low_cut",
               "label": "Low Cut",
               "min": 0,
-              "max": 200,
+              "max": 600,
+              "default": 0,
               "unit": "Hz",
               "smoothing": {
                 "mode": "none",
@@ -1726,7 +1980,32 @@
               "label": "High Cut",
               "min": 1000,
               "max": 16000,
+              "default": 12000,
               "unit": "Hz",
+              "smoothing": {
+                "mode": "none",
+                "timeConstant": 0
+              }
+            },
+            {
+              "symbol": "wet_level",
+              "label": "Level",
+              "min": 0,
+              "max": 150,
+              "default": 100,
+              "unit": "%",
+              "smoothing": {
+                "mode": "none",
+                "timeConstant": 0
+              }
+            },
+            {
+              "symbol": "duck",
+              "label": "Duck",
+              "min": 0,
+              "max": 100,
+              "default": 0,
+              "unit": "%",
               "smoothing": {
                 "mode": "none",
                 "timeConstant": 0
@@ -1743,6 +2022,7 @@
               "label": "Dry Level",
               "min": 0,
               "max": 100,
+              "default": 100,
               "unit": "%",
               "smoothing": {
                 "mode": "exponential",
@@ -1754,6 +2034,7 @@
               "label": "Decay",
               "min": 0.1,
               "max": 10,
+              "default": 2,
               "unit": "s",
               "smoothing": {
                 "mode": "exponential",
@@ -1765,6 +2046,7 @@
               "label": "High Cut",
               "min": 1000,
               "max": 16000,
+              "default": 4000,
               "unit": "Hz",
               "smoothing": {
                 "mode": "exponential",
@@ -1776,6 +2058,7 @@
               "label": "Width",
               "min": 50,
               "max": 150,
+              "default": 100,
               "unit": "%",
               "smoothing": {
                 "mode": "exponential",
@@ -1787,6 +2070,7 @@
               "label": "Pre-Delay",
               "min": 0,
               "max": 100,
+              "default": 0,
               "unit": "ms",
               "smoothing": {
                 "mode": "exponential",
@@ -1798,6 +2082,7 @@
               "label": "Spin",
               "min": 0,
               "max": 10,
+              "default": 0,
               "unit": "Hz",
               "smoothing": {
                 "mode": "exponential",
@@ -1809,6 +2094,7 @@
               "label": "Wander",
               "min": 0,
               "max": 40,
+              "default": 0,
               "unit": "ms",
               "smoothing": {
                 "mode": "exponential",
@@ -1820,10 +2106,35 @@
               "label": "Drive",
               "min": 0,
               "max": 1,
+              "default": 0.5,
               "unit": "x",
               "smoothing": {
                 "mode": "exponential",
                 "timeConstant": 0.02
+              }
+            },
+            {
+              "symbol": "wet_level",
+              "label": "Level",
+              "min": 0,
+              "max": 150,
+              "default": 100,
+              "unit": "%",
+              "smoothing": {
+                "mode": "exponential",
+                "timeConstant": 0.03
+              }
+            },
+            {
+              "symbol": "duck",
+              "label": "Duck",
+              "min": 0,
+              "max": 100,
+              "default": 0,
+              "unit": "%",
+              "smoothing": {
+                "mode": "exponential",
+                "timeConstant": 0.03
               }
             }
           ]
@@ -1960,9 +2271,125 @@
             "mode": "exponential",
             "timeConstant": 0.03
           }
+        },
+        {
+          "symbol": "in0_invert",
+          "label": "In 1 Phase Invert",
+          "min": 0,
+          "max": 1,
+          "unit": "",
+          "smoothing": {
+            "mode": "linear",
+            "timeConstant": 0.01
+          }
+        },
+        {
+          "symbol": "in1_invert",
+          "label": "In 2 Phase Invert",
+          "min": 0,
+          "max": 1,
+          "unit": "",
+          "smoothing": {
+            "mode": "linear",
+            "timeConstant": 0.01
+          }
+        },
+        {
+          "symbol": "in2_invert",
+          "label": "In 3 Phase Invert",
+          "min": 0,
+          "max": 1,
+          "unit": "",
+          "smoothing": {
+            "mode": "linear",
+            "timeConstant": 0.01
+          }
+        },
+        {
+          "symbol": "in3_invert",
+          "label": "In 4 Phase Invert",
+          "min": 0,
+          "max": 1,
+          "unit": "",
+          "smoothing": {
+            "mode": "linear",
+            "timeConstant": 0.01
+          }
+        },
+        {
+          "symbol": "in0_mute",
+          "label": "In 1 Mute",
+          "min": 0,
+          "max": 1,
+          "unit": "",
+          "smoothing": { "mode": "linear", "timeConstant": 0.01 }
+        },
+        {
+          "symbol": "in1_mute",
+          "label": "In 2 Mute",
+          "min": 0,
+          "max": 1,
+          "unit": "",
+          "smoothing": { "mode": "linear", "timeConstant": 0.01 }
+        },
+        {
+          "symbol": "in2_mute",
+          "label": "In 3 Mute",
+          "min": 0,
+          "max": 1,
+          "unit": "",
+          "smoothing": { "mode": "linear", "timeConstant": 0.01 }
+        },
+        {
+          "symbol": "in3_mute",
+          "label": "In 4 Mute",
+          "min": 0,
+          "max": 1,
+          "unit": "",
+          "smoothing": { "mode": "linear", "timeConstant": 0.01 }
+        },
+        {
+          "symbol": "in0_solo",
+          "label": "In 1 Solo",
+          "min": 0,
+          "max": 1,
+          "unit": "",
+          "smoothing": { "mode": "linear", "timeConstant": 0.01 }
+        },
+        {
+          "symbol": "in1_solo",
+          "label": "In 2 Solo",
+          "min": 0,
+          "max": 1,
+          "unit": "",
+          "smoothing": { "mode": "linear", "timeConstant": 0.01 }
+        },
+        {
+          "symbol": "in2_solo",
+          "label": "In 3 Solo",
+          "min": 0,
+          "max": 1,
+          "unit": "",
+          "smoothing": { "mode": "linear", "timeConstant": 0.01 }
+        },
+        {
+          "symbol": "in3_solo",
+          "label": "In 4 Solo",
+          "min": 0,
+          "max": 1,
+          "unit": "",
+          "smoothing": { "mode": "linear", "timeConstant": 0.01 }
+        },
+        {
+          "symbol": "out_level",
+          "label": "Output Level",
+          "min": 0,
+          "max": 1.5,
+          "unit": "x",
+          "smoothing": { "mode": "exponential", "timeConstant": 0.03 }
         }
       ],
-      "comment": "Mixer blocks (dsp lives in engine.cpp Process(), not a DSP wrapper). Per-input level and stereo pan, applied to each of the kMixerInputCount independent input jacks before they're summed into port 0 - the core replacement for the web's per-input GainNode + StereoPanner. Symbols match the web MixerBlock's in{i}_level/in{i}_pan param keys so the UI and the desktop bridge forward them unchanged."
+      "comment": "Mixer blocks (dsp lives in engine.cpp Process(), not a DSP wrapper). Per-input level and stereo pan, applied to each of the kMixerInputCount independent input jacks before they're summed into port 0 - the core replacement for the web's per-input GainNode + StereoPanner. Symbols match the web MixerBlock's in{i}_level/in{i}_pan param keys so the UI and the desktop bridge forward them unchanged. in{i}_invert (>= 0.5 flips that input's polarity) is appended after all level/pan pairs, so existing indices - and the host automation slots built on them - stay put. in{i}_mute, in{i}_solo (both switches at >= 0.5) and out_level follow for the same reason."
     },
     "synth": {
       "cppFile": "synth_block.cpp",

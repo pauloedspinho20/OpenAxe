@@ -51,6 +51,12 @@ export const EQ_PARAMS = Object.freeze({
   graphic7_gain: 22,
   graphic8_gain: 23,
   graphic9_gain: 24,
+  mix: 25,
+  out_level: 26,
+  low_slope: 27,
+  high_slope: 28,
+  band1_type: 29,
+  band2_type: 30,
 })
 
 export const CHORUS_PARAMS = Object.freeze({ rate: 0, depth: 1, delay: 2, feedback: 3, stereo: 4 })
@@ -71,6 +77,12 @@ export const FILTER_PARAMS = Object.freeze({
   sensitivity: 4,
   mode: 5,
   lfo_rate: 6,
+  depth: 7,
+  env_attack: 8,
+  env_release: 9,
+  env_direction: 10,
+  wah_voice: 11,
+  slope: 12,
 })
 
 export const PITCHSHIFTER_PARAMS = Object.freeze({ mode: 0, pitch: 1, detune_cents: 2 })
@@ -138,6 +150,8 @@ export const REVERB_PARAMS = Object.freeze({
     decay: 15,
     early_send: 16,
     modulation: 17,
+    wet_level: 18,
+    duck: 19,
   }),
   room: Object.freeze({
     dry_level: 0,
@@ -157,6 +171,8 @@ export const REVERB_PARAMS = Object.freeze({
     low_boost: 14,
     boost_freq: 15,
     in_low_cut: 16,
+    wet_level: 17,
+    duck: 18,
   }),
   plate: Object.freeze({
     dry_level: 0,
@@ -168,6 +184,8 @@ export const REVERB_PARAMS = Object.freeze({
     low_cut: 6,
     high_cut: 7,
     early_damp: 8,
+    wet_level: 9,
+    duck: 10,
   }),
   'early-reflections': Object.freeze({
     dry_level: 0,
@@ -177,6 +195,8 @@ export const REVERB_PARAMS = Object.freeze({
     width: 4,
     low_cut: 5,
     high_cut: 6,
+    wet_level: 7,
+    duck: 8,
   }),
   spring: Object.freeze({
     dry_level: 0,
@@ -187,6 +207,8 @@ export const REVERB_PARAMS = Object.freeze({
     spin: 5,
     wander: 6,
     drive: 7,
+    wet_level: 8,
+    duck: 9,
   }),
 })
 
@@ -201,6 +223,19 @@ export const MIXER_PARAMS = Object.freeze({
   in2_pan: 5,
   in3_level: 6,
   in3_pan: 7,
+  in0_invert: 8,
+  in1_invert: 9,
+  in2_invert: 10,
+  in3_invert: 11,
+  in0_mute: 12,
+  in1_mute: 13,
+  in2_mute: 14,
+  in3_mute: 15,
+  in0_solo: 16,
+  in1_solo: 17,
+  in2_solo: 18,
+  in3_solo: 19,
+  out_level: 20,
 })
 
 export const SYNTH_PARAMS = Object.freeze({

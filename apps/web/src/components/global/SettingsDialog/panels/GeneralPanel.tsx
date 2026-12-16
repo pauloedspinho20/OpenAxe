@@ -60,6 +60,7 @@ export function GeneralPanel() {
         <div className={styles.row}>
           <Toggle
             label="Warn about unsaved changes"
+            labelPosition="left"
             checked={warnUnsavedPreset}
             onChange={setWarnUnsavedPreset}
           />
@@ -110,6 +111,7 @@ export function GeneralPanel() {
         <div className={styles.row}>
           <Toggle
             label="Check for updates"
+            labelPosition="left"
             checked={checkForUpdates}
             onChange={setCheckForUpdates}
           />

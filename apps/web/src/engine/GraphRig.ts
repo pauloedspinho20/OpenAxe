@@ -59,6 +59,8 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig {
   private readonly inputAnalysers = new Map<string, NativeAnalyser>()
   private readonly peaks = new Map<string, number>()
   private readonly inputPeaks = new Map<string, number>()
+  private readonly mixerInputPeaks = new Map<string, readonly number[]>()
+  private readonly mixerInputAnalysers = new Map<string, NativeAnalyser>()
   private readonly gainReductions = new Map<string, number>()
   private readonly gateGains = new Map<string, number>()
   private inputSource: AudioNode | null = null
@@ -119,6 +121,14 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig {
           for (const [id, peak] of Object.entries(meters)) this.inputPeaks.set(id, peak)
         })
         .catch(() => {})
+      if ([...this.blocks.values()].some(({ block }) => block.kind === 'mixer')) {
+        void this.worklet
+          .mixerInputMeters()
+          .then((meters) => {
+            for (const [id, peaks] of Object.entries(meters)) this.mixerInputPeaks.set(id, peaks)
+          })
+          .catch(() => {})
+      }
       const w = this.worklet as unknown as {
         gainReductions?: () => Promise<Record<string, number>>
         gateGains?: () => Promise<Record<string, number>>
@@ -174,6 +184,10 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig {
     this.peaks.delete(id)
     this.inputPeaks.delete(id)
     this.gainReductions.delete(id)
+    this.mixerInputPeaks.delete(id)
+    for (const key of [...this.mixerInputAnalysers.keys()]) {
+      if (key.startsWith(`${id}:`)) this.mixerInputAnalysers.delete(key)
+    }
     this.gateGains.delete(id)
     this.blocks.delete(id)
     await this.worklet.removeBlock(id)
@@ -199,6 +213,31 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig {
   /** Drive a block's meter facade to a peak level (0..1). Safe to call often. */
   updateMeter(id: string, peak: number): void {
     this.peaks.set(id, peak)
+  }
+
+  /** Drive a mixer's per-input meters (peaks by input index). Safe to call often. */
+  updateMixerInputMeters(id: string, peaks: readonly number[]): void {
+    this.mixerInputPeaks.set(id, peaks)
+  }
+
+  /** A live meter tap for one mixer input, after its strip. Null for any other block. */
+  getMixerInputAnalyser(id: string, input: number): AnalyserNode | null {
+    if (this.blocks.get(id)?.block.kind !== 'mixer') return null
+    const key = `${id}:${input}`
+    let cached = this.mixerInputAnalysers.get(key)
+    if (!cached) {
+      cached = new NativeAnalyser({
+        fftSize: 256,
+        sampleRate: this.context.sampleRate,
+        read: peakSineSource(
+          256,
+          this.context.sampleRate,
+          () => this.mixerInputPeaks.get(id)?.[input] ?? 0,
+        ),
+      })
+      this.mixerInputAnalysers.set(key, cached)
+    }
+    return cached as unknown as AnalyserNode
   }
 
   /** Drive a block's input-meter facade to a peak level (0..1). Safe to call often. */
@@ -497,6 +536,8 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig {
     this.inputAnalysers.clear()
     this.peaks.clear()
     this.inputPeaks.clear()
+    this.mixerInputPeaks.clear()
+    this.mixerInputAnalysers.clear()
     this.gainReductions.clear()
     this.gateGains.clear()
     await this.worklet.dispose()

@@ -40,6 +40,17 @@ describe('midiValueToParam', () => {
     expect(midiValueToParam('b1', 'nope', 64)).toBeNull()
   })
 
+  it('switches a toggle at the middle of the CC range', () => {
+    useGraphStore.setState({
+      blocks: [{ id: 'm1', kind: 'mixer', row: 0, col: 0, params: {} }],
+      edges: [],
+    })
+    expect(midiValueToParam('m1', 'in0_invert', 0)).toBe(0)
+    expect(midiValueToParam('m1', 'in0_invert', 63)).toBe(0)
+    expect(midiValueToParam('m1', 'in0_invert', 64)).toBe(1)
+    expect(midiValueToParam('m1', 'in0_invert', 127)).toBe(1)
+  })
+
   it('returns null for a select-type field (chorus Image)', () => {
     expect(midiValueToParam('b1', 'stereo', 64)).toBeNull()
   })

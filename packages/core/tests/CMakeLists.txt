@@ -180,6 +180,14 @@ if(OPENAXE_HAS_NAM_CORE AND OPENAXE_HAS_REVERB_ALGOS AND OPENAXE_HAS_DSPARK)
   # Cab post-IR low/high cuts (issue #373): param surface, bit-identical
   # defaults, stopband attenuation, and a truly dry dry-path. Same guard as
   # engine_test - it drives AudioEngine, which needs all three DSP families.
+  # Bypass toggles without clicks or replayed audio, over every effect kind
+  # (issue #644). WHOLE_ARCHIVE: one case loads a real NAM model.
+  add_executable(bypass_test bypass_test.cpp)
+  target_link_libraries(bypass_test PRIVATE $<LINK_LIBRARY:WHOLE_ARCHIVE,openaxe_core>)
+  target_compile_definitions(bypass_test PRIVATE
+    NAM_CORE_EXAMPLE_MODELS_DIR="${NAM_CORE_DIR}/example_models")
+  add_test(NAME bypass_test COMMAND bypass_test)
+
   add_executable(cab_cuts_test cab_cuts_test.cpp)
   target_link_libraries(cab_cuts_test PRIVATE openaxe_core)
   add_test(NAME cab_cuts_test COMMAND cab_cuts_test)
@@ -231,28 +239,26 @@ else()
 endif()
 
 if(OPENAXE_HAS_REVERB_ALGOS AND OPENAXE_BLOCK_REVERB)
-  add_executable(dragonfly_hall_reverb_test dragonfly_hall_reverb_test.cpp)
-  target_link_libraries(dragonfly_hall_reverb_test PRIVATE openaxe_core)
-  add_test(NAME dragonfly_hall_reverb_test COMMAND dragonfly_hall_reverb_test)
+  add_executable(hall_reverb_test hall_reverb_test.cpp)
+  target_link_libraries(hall_reverb_test PRIVATE openaxe_core)
+  add_test(NAME hall_reverb_test COMMAND hall_reverb_test)
 
-  add_executable(dragonfly_room_reverb_test dragonfly_room_reverb_test.cpp)
-  target_link_libraries(dragonfly_room_reverb_test PRIVATE openaxe_core)
-  add_test(NAME dragonfly_room_reverb_test COMMAND dragonfly_room_reverb_test)
+  add_executable(room_reverb_test room_reverb_test.cpp)
+  target_link_libraries(room_reverb_test PRIVATE openaxe_core)
+  add_test(NAME room_reverb_test COMMAND room_reverb_test)
 
-  add_executable(dragonfly_plate_reverb_test dragonfly_plate_reverb_test.cpp)
-  target_link_libraries(dragonfly_plate_reverb_test PRIVATE openaxe_core)
-  add_test(NAME dragonfly_plate_reverb_test COMMAND dragonfly_plate_reverb_test)
+  add_executable(plate_reverb_test plate_reverb_test.cpp)
+  target_link_libraries(plate_reverb_test PRIVATE openaxe_core)
+  add_test(NAME plate_reverb_test COMMAND plate_reverb_test)
 
-  add_executable(dragonfly_early_reflections_test dragonfly_early_reflections_test.cpp)
-  target_link_libraries(dragonfly_early_reflections_test PRIVATE openaxe_core)
-  add_test(NAME dragonfly_early_reflections_test COMMAND dragonfly_early_reflections_test)
+  add_executable(early_reflections_test early_reflections_test.cpp)
+  target_link_libraries(early_reflections_test PRIVATE openaxe_core)
+  add_test(NAME early_reflections_test COMMAND early_reflections_test)
 
-  # The actual regression test for the symbol-collision fix: all four
-  # algorithms in ONE executable. See the test source for why this is the
-  # real proof, not the individual per-algorithm tests above.
-  add_executable(dragonfly_all_algorithms_test dragonfly_all_algorithms_test.cpp)
-  target_link_libraries(dragonfly_all_algorithms_test PRIVATE openaxe_core)
-  add_test(NAME dragonfly_all_algorithms_test COMMAND dragonfly_all_algorithms_test)
+  # Joint smoke test: all four algorithms in one executable.
+  add_executable(reverb_all_algorithms_test reverb_all_algorithms_test.cpp)
+  target_link_libraries(reverb_all_algorithms_test PRIVATE openaxe_core)
+  add_test(NAME reverb_all_algorithms_test COMMAND reverb_all_algorithms_test)
 else()
   message(WARNING "Skipping permissive reverb tests - reverb is compiled out (effects.config.json)")
 endif()
@@ -263,6 +269,17 @@ if(OPENAXE_BLOCK_REVERB)
   add_executable(spring_reverb_test spring_reverb_test.cpp)
   target_link_libraries(spring_reverb_test PRIVATE openaxe_core)
   add_test(NAME spring_reverb_test COMMAND spring_reverb_test)
+
+  # What all five algorithms must share: honest RT60, steady and matched
+  # loudness, click-free knobs, the Level param, and schema defaults.
+  if(OPENAXE_HAS_REVERB_ALGOS)
+    add_executable(reverb_quality_test reverb_quality_test.cpp)
+    target_link_libraries(reverb_quality_test PRIVATE openaxe_core)
+    target_include_directories(reverb_quality_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+    target_compile_definitions(reverb_quality_test PRIVATE
+      OPENAXE_PARAM_SCHEMA="${CMAKE_CURRENT_SOURCE_DIR}/../param_schema.json")
+    add_test(NAME reverb_quality_test COMMAND reverb_quality_test)
+  endif()
 endif()
 
 if(OPENAXE_HAS_DSPARK)

@@ -20,10 +20,6 @@
   gap: var(--sp-2);
 }
 
-.groupLabel {
-  text-align: center;
-}
-
 .fields {
   display: flex;
   flex-wrap: wrap;
@@ -43,11 +39,6 @@
     justify-content: flex-start;
   }
 }
-
-/* Mixer: one level knob per input, with room to tell the channels apart. */
-/* .fields.mixerFields {
-  gap: var(--sp-6);
-} */
 
 /* Primary (model/character) selectors, rendered in their own row above the
    knob cluster. */
@@ -106,6 +97,15 @@
   gap: var(--sp-2);
 }
 
+/* Titled inner panels carry their own padding, so they can sit closer together. */
+.compact:has(> .groupPanel) {
+  gap: var(--sp-3);
+}
+
+.compact .groupPanel .fields {
+  gap: var(--sp-3);
+}
+
 /* A graphic-EQ band fader, as tall as its group. */
 .faderCell {
   position: relative;
@@ -145,5 +145,10 @@
   .faderCell {
     width: 38px;
     flex-shrink: 0;
+  }
+
+  /* Two to a row. */
+  .groupPanel {
+    flex: 1 1 40%;
   }
 }

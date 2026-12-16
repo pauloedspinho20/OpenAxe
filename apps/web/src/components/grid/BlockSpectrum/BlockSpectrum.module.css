@@ -13,6 +13,17 @@
   overflow: hidden;
 }
 
+.plotTall {
+  height: 220px;
+  /* Unlike hidden, cannot be scrolled when a handle at the edge takes focus. */
+  overflow: clip;
+}
+
+/* The middle of the plot belongs to the curve. */
+.plotTall .empty {
+  inset: auto 0 18px;
+}
+
 .canvas {
   display: block;
   width: 100%;
@@ -63,6 +74,5 @@
   color: var(--accent);
 }
 .keyCurve {
-  border-top-style: dashed;
-  border-top-width: 1px;
+  color: var(--ink-1);
 }

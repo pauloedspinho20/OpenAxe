@@ -236,9 +236,11 @@ export function FactorySetupDialog({ open, onDone }: FactorySetupDialogProps) {
               <p className={styles.hint}>
                 A clean slate: no presets and no downloads. No TONE3000 account needed.
               </p>
-              <OutlineButton onClick={() => void handleStartEmpty()} disabled={busy}>
-                Start empty
-              </OutlineButton>
+              <HardwareButton
+                label="Start empty"
+                onClick={() => void handleStartEmpty()}
+                disabled={busy}
+              />
             </div>
 
             <div className={styles.option}>
@@ -256,9 +258,11 @@ export function FactorySetupDialog({ open, onDone }: FactorySetupDialogProps) {
                   e.target.value = ''
                 }}
               />
-              <OutlineButton onClick={() => fileInputRef.current?.click()} disabled={busy}>
-                Import session
-              </OutlineButton>
+              <HardwareButton
+                label="Import session"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={busy}
+              />
             </div>
 
             <details className={styles.more}>
