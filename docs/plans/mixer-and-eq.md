@@ -58,10 +58,10 @@ the mixer has no output level knob of its own.
 The cab block copied the E1/E2 pattern (`ApplyCabCuts`) and had the same burst and
 clicks (confirmed by test). Both now share `internal/smoothed_cut.h`.
 
-Found while fixing E1, not fixed: **block bypass freezes audio the same way.** An EQ
-with a 100 Hz low cut and +12 dB of bass, bypassed while playing and switched back on
-after 5 s of silence, bursts at -11.7 dBFS (measured). Bypass skips the DSP in `Process`
-for every block without a tail, so other kinds that hold audio are probably affected.
+Found while fixing E1 and fixed separately: **block bypass froze audio the same way**,
+and clicked. It affected nearly every effect, the cab and the amps. Bypass now
+crossfades over 10 ms, then runs the block on silence until it is empty
+(`BeginFadeBypass` in `engine.cpp`, `bypass_test.cpp`).
 
 Checked and fine: graphic band accuracy at 44.1-192 kHz (within 0.03 dB), cut
 accuracy at 30 Hz, and a flat EQ being transparent.

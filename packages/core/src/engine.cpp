@@ -522,6 +522,17 @@ constexpr double TailSilenceSecondsFor(graph::BlockKind kind) {
   }
 }
 
+// Every other block with DSP crossfades to its input when bypassed, then runs on
+// silence, unheard, until its filters and delay lines are empty - stopping at
+// once would freeze them and replay them when it is switched back on (#644).
+// It counts as empty after this much silent output...
+constexpr double kBypassDrainSilenceSeconds = 0.25;
+// ...or after this long, for a block that makes sound out of silence.
+constexpr double kBypassDrainMaxSeconds = 30.0;
+// A NAM model idles at its own noise or offset rather than at zero, so it gets a
+// fixed time: longer than any model's memory, short enough to free the CPU.
+constexpr double kAmpBypassDrainSeconds = 1.0;
+
 // Every placeable block's live state: which DSP object (if any) backs it,
 // the atomic param mirror Process() applies from, and its pre-allocated
 // scratch buffers. Kept as a heap-allocated, never-moved object (owned via
@@ -676,6 +687,15 @@ struct AudioEngine::BlockState {
   double bypass_silence_s = 0.0;
   // This block's DSP peak, before Mix and Level: those can hide a full line.
   float bypass_tail_peak = 0.0f;
+  // Blocks without a tail: the share of the input the DSP still hears (it ramps
+  // too, or a delay line would play the cut back as a click), how long it has run
+  // on silence, whether it is
+  // empty and stopped, and how many samples to wait before fading back in (a
+  // wet path that lags its input has nothing to play until then).
+  float bypass_feed = 1.0f;
+  double bypass_drain_s = 0.0;
+  bool bypass_stopped = false;
+  int bypass_wait = 0;
   std::vector<float> bypass_l;
   std::vector<float> bypass_r;
 
@@ -1916,6 +1936,95 @@ void AudioEngine::JoinTailBypass(BlockState& state, bool bypassed, int num_frame
   state.bypass_silence_s = silent ? state.bypass_silence_s + num_frames / sample_rate_ : 0.0;
 }
 
+// Before the DSP of a block without a tail runs: keep a dry copy of its input in
+// bypass_l/r for FadeBypass, and feed the DSP silence once it can no longer be
+// heard. Returns false when there is nothing to do - fully on, bypassed and
+// empty, or a block with no DSP to switch. RT-safe.
+bool AudioEngine::BeginFadeBypass(BlockState& state, bool bypassed, int num_frames) {
+  if (TailSilenceSecondsFor(state.kind) != 0.0) return false;
+  const bool has_dsp =
+      !std::holds_alternative<std::monostate>(state.dsp) || state.cab[0].HasImpulseResponse();
+  if (state.bypass_send < 0.0f || !has_dsp) {
+    state.bypass_send = state.bypass_feed = bypassed ? 0.0f : 1.0f;
+    state.bypass_stopped = bypassed;
+    state.bypass_wait = 0;
+  }
+  if (bypassed ? state.bypass_stopped : state.bypass_send >= 1.0f && state.bypass_feed >= 1.0f) {
+    return false;
+  }
+  std::copy_n(state.input_l[0].data(), num_frames, state.bypass_l.data());
+  std::copy_n(state.input_r[0].data(), num_frames, state.bypass_r.data());
+  state.bypass_tail_peak = 0.0f;
+  const bool feeding = !bypassed || state.bypass_send > 0.0f;
+  if (!feeding) state.bypass_wait = static_cast<int>(state.dry_delay_l.size());
+  if (!feeding && state.bypass_feed <= 0.0f) {
+    std::fill_n(state.input_l[0].data(), num_frames, 0.0f);
+    std::fill_n(state.input_r[0].data(), num_frames, 0.0f);
+    state.bypass_drain_s += num_frames / sample_rate_;
+    return true;
+  }
+  state.bypass_drain_s = 0.0;
+  state.bypass_silence_s = 0.0;
+  state.bypass_stopped = false;
+  if (feeding && state.bypass_feed >= 1.0f) return true;
+  const float step = static_cast<float>(1.0 / (kBypassFadeSeconds * sample_rate_));
+  for (int i = 0; i < num_frames; ++i) {
+    state.bypass_feed = feeding ? std::min(state.bypass_feed + step, 1.0f)
+                                : std::max(state.bypass_feed - step, 0.0f);
+    const float gain = state.bypass_feed * state.bypass_feed * (3.0f - 2.0f * state.bypass_feed);
+    state.input_l[0][static_cast<size_t>(i)] *= gain;
+    state.input_r[0][static_cast<size_t>(i)] *= gain;
+  }
+  return true;
+}
+
+// After the DSP ran: crossfade its output with the dry copy, and stop it once it
+// has run empty. RT-safe.
+void AudioEngine::FadeBypass(BlockState& state, bool bypassed, int num_frames) {
+  const float step = static_cast<float>(1.0 / (kBypassFadeSeconds * sample_rate_));
+  for (int i = 0; i < num_frames; ++i) {
+    if (bypassed) {
+      state.bypass_send = std::max(state.bypass_send - step, 0.0f);
+    } else if (state.bypass_wait > 0) {
+      --state.bypass_wait;
+    } else {
+      state.bypass_send = std::min(state.bypass_send + step, 1.0f);
+    }
+    const float send = state.bypass_send;
+    if (send >= 1.0f) continue;
+    float& l = state.output_l[static_cast<size_t>(i)];
+    float& r = state.output_r[static_cast<size_t>(i)];
+    const float dry_l = state.bypass_l[static_cast<size_t>(i)];
+    const float dry_r = state.bypass_r[static_cast<size_t>(i)];
+    if (send <= 0.0f) {
+      l = dry_l;
+      r = dry_r;
+    } else {
+      const float wet = send * send * (3.0f - 2.0f * send);  // no corner at either end
+      l = dry_l + wet * (l - dry_l);
+      r = dry_r + wet * (r - dry_r);
+    }
+  }
+  if (state.bypass_drain_s <= 0.0) return;
+  if (IsAmpFamily(state.kind)) {
+    state.bypass_stopped = state.bypass_drain_s >= kAmpBypassDrainSeconds;
+    return;
+  }
+  if (state.kind == graph::BlockKind::kCab) {
+    // An IR may hold gaps, so wait out its whole length.
+    state.bypass_stopped = state.bypass_drain_s >= state.cab[0].ImpulseResponseLength() / sample_rate_ +
+                                                       kBypassDrainSilenceSeconds;
+    return;
+  }
+  state.bypass_silence_s = state.bypass_tail_peak < kTailSilencePeak
+                               ? state.bypass_silence_s + num_frames / sample_rate_
+                               : 0.0;
+  const double hold_s =
+      kBypassDrainSilenceSeconds + static_cast<double>(state.dry_delay_l.size()) / sample_rate_;
+  state.bypass_stopped =
+      state.bypass_silence_s >= hold_s || state.bypass_drain_s >= kBypassDrainMaxSeconds;
+}
+
 // Run one block's DSP over the [start, start+num_frames) slice of its buffers
 // into its output buffers. The std::visit inlines to a switch over the
 // variant's alternatives - no virtual dispatch on the audio path. Real-time
@@ -2204,16 +2313,18 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
 
     const bool bypassed = state.bypassed.load(std::memory_order_relaxed);
     const bool ring_out = SplitTailBypass(state, bypassed, num_frames);
+    const bool fading = BeginFadeBypass(state, bypassed, num_frames);
 
-    if (bypassed && !ring_out) {
 #if OPENAXE_BLOCK_SYNTH_COMPILED
-      // A bypassed synth would otherwise keep its notes held until it came
-      // back - release them once, as the bypass starts.
-      if (auto* synth = std::get_if<dsp::SynthBlock>(&state.dsp); synth && !state.synth_bypass_released) {
-        synth->AllNotesOff(0);
-        state.synth_bypass_released = true;
-      }
+    // A bypassed synth would otherwise keep its notes held until it came
+    // back - release them once, as the bypass starts.
+    if (auto* synth = std::get_if<dsp::SynthBlock>(&state.dsp);
+        synth && bypassed && !state.synth_bypass_released) {
+      synth->AllNotesOff(0);
+      state.synth_bypass_released = true;
+    }
 #endif
+    if (bypassed && !ring_out && !fading) {
       std::copy_n(state.input_l[0].data(), num_frames, state.output_l.data());
       std::copy_n(state.input_r[0].data(), num_frames, state.output_r.data());
     } else {
@@ -2248,9 +2359,9 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
                 state.smoothing[static_cast<size_t>(i)], dt);
           }
           ApplyRealtimeParams(state);
-          if (state.kind == graph::BlockKind::kSynth) DeliverSynthMidi(state, start, end);
+          if (state.kind == graph::BlockKind::kSynth && !bypassed) DeliverSynthMidi(state, start, end);
           RunDsp(state, start, len);
-          if (ring_out) {
+          if (ring_out || fading) {
             for (int i = start; i < end; ++i) {
               state.bypass_tail_peak = std::max({state.bypass_tail_peak,
                                                  std::fabs(state.output_l[static_cast<size_t>(i)]),
@@ -2327,6 +2438,7 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
     }
 
     if (ring_out) JoinTailBypass(state, bypassed, num_frames);
+    if (fading) FadeBypass(state, bypassed, num_frames);
 
     if (const float out_trim = state.output_trim.load(std::memory_order_relaxed); out_trim != 1.0f) {
       for (int i = 0; i < num_frames; ++i) {
@@ -3549,7 +3661,8 @@ bool AudioEngine::IsAmpOutputLevelActive(BlockId id) const {
 
 // Skip a block's DSP, passing its port-0 input through to its output. The
 // block's I/O trims still apply (they stage the block, not its DSP), and the
-// DSP object keeps its state, so unbypassing doesn't re-prepare anything.
+// DSP object is kept, so unbypassing doesn't re-prepare anything. Process()
+// crossfades the switch (BeginFadeBypass / SplitTailBypass).
 // Real-time safe, callable from any thread.
 void AudioEngine::SetBypass(BlockId id, bool bypassed) {
   BlockState* state = FindBlock(id);

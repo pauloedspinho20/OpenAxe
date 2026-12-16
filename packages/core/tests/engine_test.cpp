@@ -283,6 +283,7 @@ void TestBypassSkipsDspAndPassesInputThrough() {
 
   engine.SetBypass(tremolo, true);
   OPENAXE_EXPECT(engine.IsBypassed(tremolo));
+  for (int i = 0; i < 8; ++i) RunMono(engine, 0.5f);  // past the 10 ms crossfade
   for (float sample : RunMono(engine, 0.5f)) OPENAXE_EXPECT(sample == 0.5f);
 
   engine.SetBypass(tremolo, false);
