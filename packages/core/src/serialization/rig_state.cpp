@@ -946,6 +946,16 @@ LoadOutcome LoadState(AudioEngine& engine, const char* json_text) {
       if (doc_block.kind == graph::BlockKind::kDelay && key == "model") {
         continue;  // handled in pass 2 (string select or numeric param)
       }
+      // The web app stores the EQ mode by name; core's slot is a number (#644).
+      if (doc_block.kind == graph::BlockKind::kEq && key == "mode" && value.IsString()) {
+        const std::string& mode = *value.AsString();
+        if (mode == "graphic" || mode == "parametric") {
+          SetParamBySymbol(engine, doc_block.new_id, key, mode == "graphic" ? 1.0f : 0.0f);
+        } else {
+          ++outcome.stats.params_skipped;
+        }
+        continue;
+      }
       if (!value.IsNumber()) {
         ++outcome.stats.params_skipped;  // booleans/strings have no core slot
         continue;

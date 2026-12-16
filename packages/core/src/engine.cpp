@@ -23,7 +23,7 @@
 #include "openaxe/dsp/chorus.h"
 #endif
 #include "openaxe/dsp/convolver.h"
-#include "dsp/internal/biquad.h"
+#include "dsp/internal/smoothed_cut.h"
 #if OPENAXE_BLOCK_COMPRESSOR_COMPILED
 #include "openaxe/dsp/compressor.h"
 #endif
@@ -121,9 +121,6 @@ constexpr int kCabParamCount = 3;
 // param_schema.json's cab low_cut min / high_cut max.
 constexpr float kCabLowCutDefaultHz = 20.0f;
 constexpr float kCabHighCutDefaultHz = 20000.0f;
-// Butterworth second-order cuts (12 dB/oct), matching internal::Biquad's
-// cookbook Q convention.
-constexpr float kCabCutQ = 0.707f;
 
 // Mixer blocks expose per-input level and stereo pan for each of their
 // kMixerInputCount independent input jacks (interleaved: in{p}_level at p*2,
@@ -620,19 +617,13 @@ struct AudioEngine::BlockState {
   // cab is convolution plus a dry blend, not a single DSP object.
   std::array<dsp::Convolver, 2> cab;
 
-  // Cab blocks only: post-IR low-cut (HPF) + high-cut (LPF), one biquad pair
-  // per channel (issue #373). Coeffs re-derive from params[kCabLowCutParam /
-  // kCabHighCutParam] on the audio thread when they change (see ApplyCabCuts);
-  // the *_applied mirrors plus the sample rate let the audio thread detect
-  // that without extra synchronization - the control thread never writes
-  // these fields, so the audio thread's lazy updates can't race (issue #211).
-  // At the schema defaults both stages are skipped outright, so a fresh block
-  // is bit-identical to the pre-cut path.
-  std::array<dsp::internal::Biquad, 2> cab_hp;
-  std::array<dsp::internal::Biquad, 2> cab_lp;
-  float cab_low_cut_applied = kCabLowCutDefaultHz;
-  float cab_high_cut_applied = kCabHighCutDefaultHz;
-  double cab_cuts_sample_rate = 0.0;
+  // Cab blocks only: post-IR low-cut (HPF) + high-cut (LPF), stereo (issue
+  // #373). Audio-thread state: their targets are read from the params in
+  // ApplyCabCuts, so the control thread never touches them outside Reset. At
+  // the schema defaults both are skipped outright, so a fresh block is
+  // bit-identical to the pre-cut path.
+  dsp::internal::SmoothedCut cab_low_cut{dsp::internal::SmoothedCut::Type::kLowCut};
+  dsp::internal::SmoothedCut cab_high_cut{dsp::internal::SmoothedCut::Type::kHighCut};
 
   // ── Asset-source retention (issue #120) ────────────────────────────────
   // What a saved rig needs so it can carry its own assets. The IR keeps its
@@ -1445,6 +1436,10 @@ BlockId AudioEngine::AddBlock(graph::BlockKind kind, int row, int col) {
           }
         },
         state->dsp);
+    if (kind == graph::BlockKind::kCab) {
+      state->cab_low_cut.Reset(sample_rate_);
+      state->cab_high_cut.Reset(sample_rate_);
+    }
   }
 
   if (sample_rate_ > 0.0 && max_block_size_ > 0) ConfigureDryDelay(*state);
@@ -1757,11 +1752,11 @@ void AudioEngine::Reset(double sample_rate, int max_block_size) {
     if (IsAmpFamily(state->kind)) state->tone.Reset(sample_rate);
     if (state->kind == graph::BlockKind::kCab) {
       // The IR itself is rate-independent data the caller supplied; only the
-      // tail state has to go. The cut biquads hold previous samples the same
-      // way, so their histories go too (coeffs re-derive lazily on mismatch).
+      // tail state has to go. The cuts hold previous samples the same way,
+      // so their memory goes too.
       for (auto& conv : state->cab) conv.ResetState();
-      for (auto& hp : state->cab_hp) hp.Reset();
-      for (auto& lp : state->cab_lp) lp.Reset();
+      state->cab_low_cut.Reset(sample_rate);
+      state->cab_high_cut.Reset(sample_rate);
     }
     std::visit(
         [&](auto& d) {
@@ -1852,46 +1847,21 @@ void AudioEngine::ApplyRealtimeParams(BlockState& state) {
       state.dsp);
 }
 
-// Re-derive a cab block's post-IR cut coeffs when the params or the sample
-// rate changed, then run the wet signal through the active stages (issue
-// #373). The cuts shape the wet (convolved) signal only, before the dry
-// blend - so ir_mix < 1 keeps a truly dry direct path, and with no IR loaded
-// the block stays a pure passthrough. Real-time safe: pure arithmetic, no
-// allocation; the coefficient recompute runs at most once per buffer, only
-// when a target moved. Cut frequencies snap like the EQ band frequencies
-// (kNone smoothing in param_schema.json) rather than ramping.
+// Run a cab block's post-IR cuts over the wet signal (issue #373). They shape
+// the convolved signal only, before the dry blend - so ir_mix < 1 keeps a truly
+// dry direct path, and with no IR loaded the block stays a pure passthrough.
+// Real-time safe. SmoothedCut does its own smoothing, so the params arrive raw
+// (kNone in param_schema.json).
 void AudioEngine::ApplyCabCuts(AudioEngine::BlockState& state, float* out_l, float* out_r,
-                                int num_frames, double sample_rate) {
+                               int num_frames) {
   const float low_cut =
       state.params[static_cast<size_t>(kCabLowCutParam)].load(std::memory_order_relaxed);
   const float high_cut =
       state.params[static_cast<size_t>(kCabHighCutParam)].load(std::memory_order_relaxed);
-  if (low_cut != state.cab_low_cut_applied || high_cut != state.cab_high_cut_applied ||
-      sample_rate != state.cab_cuts_sample_rate) {
-    const float sr = static_cast<float>(sample_rate);
-    for (int ch = 0; ch < 2; ++ch) {
-      state.cab_hp[static_cast<size_t>(ch)].SetHighpass(low_cut, kCabCutQ, sr);
-      state.cab_lp[static_cast<size_t>(ch)].SetLowpass(high_cut, kCabCutQ, sr);
-    }
-    state.cab_low_cut_applied = low_cut;
-    state.cab_high_cut_applied = high_cut;
-    state.cab_cuts_sample_rate = sample_rate;
-  }
-  // Skipped outright at the defaults (not run as "almost transparent"
-  // biquads), which is what keeps untouched blocks bit-identical.
-  const bool hp_active = low_cut > kCabLowCutDefaultHz;
-  const bool lp_active = high_cut < kCabHighCutDefaultHz;
-  if (!hp_active && !lp_active) return;
-  for (int i = 0; i < num_frames; ++i) {
-    if (hp_active) {
-      out_l[i] = state.cab_hp[0].Process(out_l[i]);
-      out_r[i] = state.cab_hp[1].Process(out_r[i]);
-    }
-    if (lp_active) {
-      out_l[i] = state.cab_lp[0].Process(out_l[i]);
-      out_r[i] = state.cab_lp[1].Process(out_r[i]);
-    }
-  }
+  state.cab_low_cut.SetTarget(low_cut, low_cut > kCabLowCutDefaultHz);
+  state.cab_high_cut.SetTarget(high_cut, high_cut < kCabHighCutDefaultHz);
+  state.cab_low_cut.Process(out_l, out_r, num_frames);
+  state.cab_high_cut.Process(out_l, out_r, num_frames);
 }
 
 // Before the DSP of a block with a tail runs: take the bypassed share of the
@@ -1991,7 +1961,7 @@ void AudioEngine::RunDsp(BlockState& state, int start, int num_frames) {
             // Post-IR cuts (issue #373) shape the wet signal before the dry
             // blend below, so ir_mix < 1 keeps a truly dry direct path.
             ApplyCabCuts(state, &state.output_l[static_cast<size_t>(start)],
-                         &state.output_r[static_cast<size_t>(start)], num_frames, sample_rate_);
+                         &state.output_r[static_cast<size_t>(start)], num_frames);
             double& smoothed_mix = state.smoothed[kCabMixParam];
             const float target =
                 state.params[kCabMixParam].load(std::memory_order_relaxed);

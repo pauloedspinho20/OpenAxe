@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <vector>
 
@@ -139,6 +140,92 @@ void TestCutsLeaveDryPathAlone() {
   OPENAXE_EXPECT(peak > 0.95f);
 }
 
+// The cab's cuts share the EQ's helper (issue #644): switching one on or off
+// must not click, and must not release audio held since it was last on.
+void TestCutsDoNotClickOrReplay() {
+  const struct { int index; float on, off; } cases[] = {{1, 300.0f, 20.0f}, {2, 2000.0f, 20000.0f}};
+  for (const auto& c : cases) {
+    AudioEngine engine;
+    const BlockId cab = engine.AddBlock(BlockKind::kCab, 0, 0);
+    OPENAXE_EXPECT(engine.Connect(kInRailId, 0, cab, 0).ok);
+    OPENAXE_EXPECT(engine.Connect(cab, 0, kOutRailId, 0).ok);
+    engine.Reset(kSampleRate, kFrames);
+    const std::vector<float> ir = DiracIr();
+    engine.LoadIr(cab, ir.data(), static_cast<int>(ir.size()));
+
+    std::vector<float> out;
+    double phase = 0.0;
+    float amp = 0.5f;
+    const auto run = [&](int buffers) {
+      float in[kFrames], block[kFrames];
+      const float* in_ptrs[1] = {in};
+      float* out_ptrs[1] = {block};
+      for (int b = 0; b < buffers; ++b) {
+        for (float& v : in) {
+          v = amp * static_cast<float>(std::sin(phase));
+          phase += 440.0 * 6.283185307179586 / kSampleRate;
+        }
+        engine.Process(in_ptrs, 1, out_ptrs, 1, kFrames);
+        out.insert(out.end(), block, block + kFrames);
+      }
+    };
+    const auto roughness = [&](size_t from, size_t to) {
+      float worst = 0.0f;
+      for (size_t i = from + 2; i < to; ++i) {
+        worst = std::max(worst, std::fabs(out[i] - 2.0f * out[i - 1] + out[i - 2]));
+      }
+      return worst;
+    };
+
+    run(200);
+    const size_t start = out.size();
+    const float steady = roughness(start / 2, start);
+    engine.SetParam(cab, c.index, c.on);
+    run(200);
+    engine.SetParam(cab, c.index, c.off);
+    run(200);
+    const float ratio = roughness(start - 2, out.size()) / steady;
+
+    engine.SetParam(cab, c.index, c.on);
+    run(100);
+    engine.SetParam(cab, c.index, c.off);
+    amp = 0.0f;
+    run(800);
+    const size_t silent = out.size();
+    engine.SetParam(cab, c.index, c.on);
+    run(100);
+    float peak = 0.0f;
+    for (size_t i = silent; i < out.size(); ++i) peak = std::max(peak, std::fabs(out[i]));
+    std::printf("cab param %d: click ratio %.2f, stale peak %g\n", c.index,
+                static_cast<double>(ratio), static_cast<double>(peak));
+    OPENAXE_EXPECT(ratio < 3.0f);
+    OPENAXE_EXPECT(peak < 1e-6f);
+  }
+}
+
+// A cab added to an already running engine must use the engine's sample rate.
+void TestCabAddedLiveUsesEngineRate() {
+  std::vector<float> outs[2];
+  for (const bool live : {false, true}) {
+    AudioEngine engine;
+    if (live) engine.Reset(96000.0, kFrames);
+    const BlockId cab = engine.AddBlock(BlockKind::kCab, 0, 0);
+    OPENAXE_EXPECT(engine.Connect(kInRailId, 0, cab, 0).ok);
+    OPENAXE_EXPECT(engine.Connect(cab, 0, kOutRailId, 0).ok);
+    if (!live) engine.Reset(96000.0, kFrames);
+    const std::vector<float> ir = DiracIr();
+    engine.LoadIr(cab, ir.data(), static_cast<int>(ir.size()));
+    engine.SetParam(cab, 2 /* high_cut */, 3000.0f);
+    float in[kFrames] = {1.0f};
+    float out[kFrames];
+    const float* in_ptrs[1] = {in};
+    float* out_ptrs[1] = {out};
+    engine.Process(in_ptrs, 1, out_ptrs, 1, kFrames);
+    outs[live ? 1 : 0].assign(out, out + kFrames);
+  }
+  OPENAXE_EXPECT(outs[0] == outs[1]);
+}
+
 }  // namespace
 
 int main() {
@@ -147,6 +234,8 @@ int main() {
   TestLowCutAttenuates();
   TestHighCutAttenuates();
   TestCutsLeaveDryPathAlone();
+  TestCutsDoNotClickOrReplay();
+  TestCabAddedLiveUsesEngineRate();
 
   return openaxe::test::g_failures == 0 ? 0 : 1;
 }

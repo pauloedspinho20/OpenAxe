@@ -1,6 +1,6 @@
 # Plan: Mixer and EQ - phase flip, fixes and improvements
 
-Status: agreed, tracked in #644. PR 1 (phase flip, M3) is implemented; the rest is not. Written 2026-12-15 against `HEAD`
+Status: agreed, tracked in #644. PR 1 (phase flip, M3) and PR 2 (EQ fixes E1-E4, E6, E8, and the cab's cuts) are implemented; the rest is not. Written 2026-12-15 against `HEAD`
 (`31ac0ad3`) of `feat/618-reverb-fdn-dattorro`.
 
 Supersedes the EQ and mixer rows of [graphic-eq-and-rta.md](./graphic-eq-and-rta.md)
@@ -55,8 +55,13 @@ the mixer has no output level knob of its own.
 | E7  | Low      | The graphic faders in the details dialog have no MIDI-learn menu, while the same faders in the inspector do.                                                                                                                                                                                                 | Read     |
 | E8  | Low      | The automation-slot check counts 25 EQ params, but the engine appends Mix as a 26th. Stale comments still say 14 params.                                                                                                                                                                                     | Read     |
 
-The cab block copies the E1/E2 pattern (`ApplyCabCuts`), so it very likely has the
-same burst and clicks. Fix both with one shared helper; confirm the cab with a test.
+The cab block copied the E1/E2 pattern (`ApplyCabCuts`) and had the same burst and
+clicks (confirmed by test). Both now share `internal/smoothed_cut.h`.
+
+Found while fixing E1, not fixed: **block bypass freezes audio the same way.** An EQ
+with a 100 Hz low cut and +12 dB of bass, bypassed while playing and switched back on
+after 5 s of silence, bursts at -11.7 dBFS (measured). Bypass skips the DSP in `Process`
+for every block without a tail, so other kinds that hold audio are probably affected.
 
 Checked and fine: graphic band accuracy at 44.1-192 kHz (within 0.03 dB), cut
 accuracy at 30 Hz, and a flat EQ being transparent.

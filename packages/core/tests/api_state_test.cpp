@@ -412,7 +412,9 @@ int main() {
               "params": { "reverbAlgorithm": "plate", "roomSize": 0.6,
                           "damping": 0.25, "width": 130, "dryLevel": 20 } },
             { "id": "dly1", "kind": "delay", "row": 1, "col": 3,
-              "params": { "model": "tape", "time": 380, "feedback": 0.45 } }
+              "params": { "model": "tape", "time": 380, "feedback": 0.45 } },
+            { "id": "eq1", "kind": "eq", "row": 2, "col": 3,
+              "params": { "mode": "graphic", "graphic5_gain": 6 } }
           ],
           "edges": [
             { "from": { "blockId": "IN", "port": 0 }, "to": { "blockId": "amp1", "port": 0 } },
@@ -458,6 +460,10 @@ int main() {
     // delay = block 2: 'tape' resolved from the string select.
     OPENAXE_EXPECT(GetParamBySymbol(legacy, 2, "model") == 2.0f);
     OPENAXE_EXPECT(GetParamBySymbol(legacy, 2, "time") == 380.0f);
+
+    // eq = block 3: the mode is stored by name on the web.
+    OPENAXE_EXPECT(GetParamBySymbol(legacy, 3, "mode") == 1.0f);
+    OPENAXE_EXPECT(GetParamBySymbol(legacy, 3, "graphic5_gain") == 6.0f);
 
     // Rails wired through their grid names.
     OPENAXE_EXPECT(openaxe_is_master_muted(legacy) == 0);
