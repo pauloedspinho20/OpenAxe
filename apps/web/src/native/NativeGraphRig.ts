@@ -49,6 +49,7 @@ export class NativeGraphRig implements GraphRigControls, PresetRig, StageCapable
   private readonly inputAnalysers = new Map<string, NativeAnalyser>()
   private readonly peaks = new Map<string, number>()
   private readonly inputPeaks = new Map<string, number>()
+  private sampleRate = 48000
   private readonly mixerInputPeaks = new Map<string, readonly number[]>()
   private readonly mixerInputAnalysers = new Map<string, NativeAnalyser>()
   private readonly gainReductions = new Map<string, number>()
@@ -398,8 +399,13 @@ export class NativeGraphRig implements GraphRigControls, PresetRig, StageCapable
     return Promise.resolve(null)
   }
 
+  /** The rate the audio device runs at, once it is open. */
+  setAnalysisSampleRate(rate: number): void {
+    this.sampleRate = rate
+  }
+
   analysisSampleRate(): number {
-    return 48000
+    return this.sampleRate
   }
 
   /** A synth block's pitch-tracking readout (#595), polled by its panel while open. */

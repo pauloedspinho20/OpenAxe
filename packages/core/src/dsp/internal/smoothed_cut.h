@@ -86,6 +86,17 @@ class SmoothedCut {
     }
   }
 
+  // The filter this cut settles on at `freq_hz`.
+  static Biquad Design(Type type, float freq_hz, float sample_rate) {
+    Biquad design;
+    if (type == Type::kLowCut) {
+      design.SetHighpass(freq_hz, kQ, sample_rate);
+    } else {
+      design.SetLowpass(freq_hz, kQ, sample_rate);
+    }
+    return design;
+  }
+
  private:
   static constexpr int kGlideStep = 4;  // samples between coefficient updates while moving
   static constexpr float kGlideSeconds = 0.008f;
@@ -117,12 +128,7 @@ class SmoothedCut {
   }
 
   void SetCoefficients(float freq_hz) {
-    Biquad design;
-    if (type_ == Type::kLowCut) {
-      design.SetHighpass(freq_hz, kQ, sample_rate_);
-    } else {
-      design.SetLowpass(freq_hz, kQ, sample_rate_);
-    }
+    Biquad design = Design(type_, freq_hz, sample_rate_);
     for (Biquad& f : filter_) {
       design.z1 = f.z1;
       design.z2 = f.z2;

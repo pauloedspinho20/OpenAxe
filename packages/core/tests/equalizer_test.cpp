@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <complex>
 #include <cstdio>
 #include <numeric>
 #include <string>
@@ -438,6 +439,82 @@ void TestCutsOffAgainIsBitIdentical() {
   OPENAXE_EXPECT(std::equal(run.out.end() - 1280, run.out.end(), plain.out.end() - 1280));
 }
 
+// The drawn curve against the real thing: the DFT of a block's impulse response, Mix
+// included, at rates and settings where a separate model would drift.
+void TestResponseMatchesAudio() {
+  std::vector<float> flat(26);
+  {
+    Equalizer eq;
+    for (int i = 0; i < 25; ++i) flat[static_cast<size_t>(i)] = eq.GetParam(i);
+    flat[25] = 1.0f;
+  }
+  const auto with = [&](std::vector<std::pair<int, float>> changes) {
+    std::vector<float> p = flat;
+    for (const auto& [index, value] : changes) p[static_cast<size_t>(index)] = value;
+    return p;
+  };
+  const std::vector<std::vector<float>> settings = {
+      flat,
+      with({{1, 9.0f}, {4, -12.0f}, {5, 4.0f}, {7, 6.0f}, {8, 0.3f}, {10, -8.0f}}),
+      with({{1, -15.0f}, {2, 0.1f}, {9, 12000.0f}, {10, 15.0f}, {11, 10.0f}}),
+      with({{6, 20000.0f}, {7, 12.0f}, {12, 120.0f}, {13, 6000.0f}}),
+      with({{3, 800.0f}, {4, 15.0f}, {12, 200.0f}, {25, 0.4f}}),
+      with({{14, 1.0f}, {15, 6.0f}, {16, 6.0f}, {17, 6.0f}, {18, 6.0f}, {19, 6.0f}, {20, 6.0f},
+            {21, 6.0f}, {22, 6.0f}, {23, 6.0f}, {24, 6.0f}}),
+      with({{14, 1.0f}, {1, 12.0f}, {20, -12.0f}, {24, 9.0f}, {12, 90.0f}, {25, 0.7f}}),
+  };
+  const std::vector<float> freqs = {40.0f, 90.0f, 250.0f, 700.0f, 1000.0f, 3000.0f, 8000.0f, 14000.0f, 19000.0f};
+  constexpr int kFrames = 512;
+  double worst = 0.0;
+  for (const double rate : {44100.0, 48000.0, 96000.0}) {
+    for (const auto& p : settings) {
+      OpenAxeGraph* graph = openaxe_graph_create();
+      const int32_t eq = openaxe_add_block(graph, OPENAXE_BLOCK_EQ, 0, 0);
+      OPENAXE_EXPECT(openaxe_block_param_count(graph, eq) == 26);
+      openaxe_connect(graph, OPENAXE_IN_RAIL, 0, eq, 0);
+      openaxe_connect(graph, eq, 0, OPENAXE_OUT_RAIL, 0);
+      for (int i = 0; i < 26; ++i) openaxe_set_param(graph, eq, i, p[static_cast<size_t>(i)]);
+      openaxe_reset(graph, rate, kFrames);
+      std::vector<float> in(kFrames, 0.0f), out(kFrames), response;
+      const float* in_ptrs[1] = {in.data()};
+      float* out_ptrs[1] = {out.data()};
+      const int settle = static_cast<int>(rate) / kFrames;  // let smoothed params land
+      for (int b = 0; b < settle * 2; ++b) {
+        in[0] = b == settle ? 0.1f : 0.0f;
+        openaxe_process(graph, in_ptrs, 1, out_ptrs, 1, kFrames);
+        if (b >= settle) response.insert(response.end(), out.begin(), out.end());
+      }
+      openaxe_graph_destroy(graph);
+
+      std::vector<float> drawn(freqs.size());
+      OPENAXE_EXPECT(openaxe_eq_response(p.data(), 26, rate, freqs.data(), drawn.data(),
+                                         static_cast<int32_t>(freqs.size())) ==
+                     static_cast<int32_t>(freqs.size()));
+      for (size_t f = 0; f < freqs.size(); ++f) {
+        std::complex<double> sum = 0.0;
+        for (size_t n = 0; n < response.size(); ++n) {
+          sum += static_cast<double>(response[n]) *
+                 std::polar(1.0, -6.283185307179586 * freqs[f] * static_cast<double>(n) / rate);
+        }
+        // Compared as levels, not dB: deep in a cut the audio filters' own float
+        // rounding is worth 0.2 dB, at a level where nobody could hear it.
+        const double expected = std::pow(10.0, drawn[f] / 20.0);
+        worst = std::max(worst, std::fabs(std::abs(sum) / 0.1 - expected) / std::max(1.0, expected));
+      }
+    }
+  }
+  std::printf("curve against audio, worst error: %.4f\n", worst);
+  OPENAXE_EXPECT(worst < 0.015);  // 0.13 dB
+
+  // Flat is exactly flat, and bad arguments are refused.
+  float db = 1.0f;
+  OPENAXE_EXPECT(openaxe_eq_response(flat.data(), 25, 48000.0, &freqs[0], &db, 1) == 1);
+  OPENAXE_EXPECT(std::fabs(db) < 1e-4f);
+  OPENAXE_EXPECT(openaxe_eq_response(flat.data(), 24, 48000.0, &freqs[0], &db, 1) == 0);
+  OPENAXE_EXPECT(openaxe_eq_response(nullptr, 26, 48000.0, &freqs[0], &db, 1) == 0);
+  OPENAXE_EXPECT(openaxe_eq_response(flat.data(), 26, 0.0, &freqs[0], &db, 1) == 0);
+}
+
 }  // namespace
 
 int main() {
@@ -450,6 +527,7 @@ int main() {
   TestGraphicFlatIsBitIdentical();
   TestGraphicModeIsolation();
   TestAnalysisTap();
+  TestResponseMatchesAudio();
   TestMovesDoNotClick();
   TestNoStaleAudioAfterSilence();
   TestRecoversFromNonFiniteInput();

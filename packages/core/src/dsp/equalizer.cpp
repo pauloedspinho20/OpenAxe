@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <complex>
 
 #include "Effects/Equalizer.h"
 #include "internal/biquad.h"
@@ -66,6 +67,50 @@ constexpr float kDefaults[kParamCount] = {
 
 using EqualizerProc = dspark::Equalizer<float, kBandCount>;
 
+// One parametric band, from a full param array.
+EqualizerProc::BandConfig BandConfigFor(const float* values, int band) {
+  const int base = band * kFieldsPerBand;
+  EqualizerProc::BandConfig cfg;
+  cfg.frequency = values[base + 0];
+  cfg.gain = values[base + 1];
+  cfg.q = values[base + 2];
+  cfg.type = kBandType[band];
+  cfg.enabled = true;
+  return cfg;
+}
+
+// RBJ peaking filter for one graphic band, gain in dB. Passes audio unchanged when
+// the band is flat or too close to Nyquist to exist at this rate.
+internal::Biquad GraphicBandFor(int band, float gain_db, float sample_rate) {
+  internal::Biquad b;
+  const float f = kGraphicFreq[band];
+  if (gain_db == 0.0f || f >= sample_rate * 0.45f) return b;
+  const float a = std::pow(10.0f, gain_db / 40.0f);
+  const float w0 = 6.28318530718f * f / sample_rate;
+  const float alpha = std::sin(w0) / (2.0f * kGraphicQ);
+  const float cosw = std::cos(w0);
+  const float a0 = 1.0f + alpha / a;
+  b.b0 = (1.0f + alpha * a) / a0;
+  b.b1 = (-2.0f * cosw) / a0;
+  b.b2 = (1.0f - alpha * a) / a0;
+  b.a1 = b.b1;
+  b.a2 = (1.0f - alpha / a) / a0;
+  return b;
+}
+
+// At the range extremes the cuts are out of the path entirely, which is what
+// keeps default presets bit-identical.
+bool LowCutEngaged(float hz) { return hz > kDefaults[kLowCutParam]; }
+bool HighCutEngaged(float hz) { return hz < kDefaults[kHighCutParam]; }
+
+// H(z) of a biquad at z^-1 = `z1`. Works on ours and on DSPark's.
+template <typename Coeffs>
+std::complex<double> TransferAt(const Coeffs& c, std::complex<double> z1) {
+  const std::complex<double> z2 = z1 * z1;
+  return (static_cast<double>(c.b0) + static_cast<double>(c.b1) * z1 + static_cast<double>(c.b2) * z2) /
+         (1.0 + static_cast<double>(c.a1) * z1 + static_cast<double>(c.a2) * z2);
+}
+
 }  // namespace
 
 // The policy DsparkEffect<> needs. The EQ is the reason Traits::Apply gets the
@@ -97,16 +142,9 @@ struct EqualizerTraits {
     // wrapper still mirrors them, but there is no band to re-derive here.
     if (index >= kBandParamCount) return;
     const int band = index / kFieldsPerBand;
-    const int base = band * kFieldsPerBand;
-    EqualizerProc::BandConfig cfg;
-    cfg.frequency = values[base + 0];
-    cfg.gain = values[base + 1];
-    cfg.q = values[base + 2];
-    cfg.type = kBandType[band];
-    cfg.enabled = true;
     // setBand re-derives the whole band from the three sibling mirror values
     // (`values`), so turning one knob never loses the other two's settings.
-    proc.setBand(band, cfg);
+    proc.setBand(band, BandConfigFor(values, band));
   }
 };
 
@@ -125,29 +163,18 @@ struct Equalizer::Impl {
   float mode_fade = 0.0f;
   bool mode_snap = true;
 
-  // RBJ peaking filter at a fixed frequency/Q, gain in dB.
   void RefreshGraphicBand(int band) {
-    const float sr = static_cast<float>(sample_rate);
-    const float gain_db = dsp.GetParam(kGraphicFirstParam + band);
-    const float f = kGraphicFreq[band];
-    for (int ch = 0; ch < 2; ++ch) {
-      internal::Biquad& b = graphic[ch][band];
-      if (gain_db == 0.0f || f >= sr * 0.45f) {
-        b.b0 = 1.0f;
-        b.b1 = b.b2 = b.a1 = b.a2 = 0.0f;
-        b.Reset();  // skipped from here on - hold no audio for its return
-        continue;
-      }
-      const float a = std::pow(10.0f, gain_db / 40.0f);
-      const float w0 = 6.28318530718f * f / sr;
-      const float alpha = std::sin(w0) / (2.0f * kGraphicQ);
-      const float cosw = std::cos(w0);
-      const float a0 = 1.0f + alpha / a;
-      b.b0 = (1.0f + alpha * a) / a0;
-      b.b1 = (-2.0f * cosw) / a0;
-      b.b2 = (1.0f - alpha * a) / a0;
-      b.a1 = b.b1;
-      b.a2 = (1.0f - alpha / a) / a0;
+    const internal::Biquad design = GraphicBandFor(
+        band, dsp.GetParam(kGraphicFirstParam + band), static_cast<float>(sample_rate));
+    for (auto& channel : graphic) {
+      internal::Biquad& b = channel[band];
+      const float z1 = b.z1;
+      const float z2 = b.z2;
+      b = design;
+      // A flat band is skipped from here on: it holds no audio for its return.
+      if (design.b1 == 0.0f && design.a1 == 0.0f) continue;
+      b.z1 = z1;
+      b.z2 = z2;
     }
   }
   void RefreshAllGraphic() {
@@ -155,13 +182,11 @@ struct Equalizer::Impl {
   }
   bool GraphicActive(int band) const { return dsp.GetParam(kGraphicFirstParam + band) != 0.0f; }
 
-  // At the range extremes the cuts are out of the path entirely, which is what
-  // keeps default presets bit-identical.
   void RefreshCuts() {
     const float low = dsp.GetParam(kLowCutParam);
     const float high = dsp.GetParam(kHighCutParam);
-    low_cut.SetTarget(low, low > kDefaults[kLowCutParam]);
-    high_cut.SetTarget(high, high < kDefaults[kHighCutParam]);
+    low_cut.SetTarget(low, LowCutEngaged(low));
+    high_cut.SetTarget(high, HighCutEngaged(high));
   }
 
   void ClearGraphic() {
@@ -279,6 +304,51 @@ void Equalizer::SetParam(int index, float value) {
   if (index == kLowCutParam || index == kHighCutParam) impl_->RefreshCuts();
   if (index >= kGraphicFirstParam && index < kParamCount) {
     impl_->RefreshGraphicBand(index - kGraphicFirstParam);
+  }
+}
+
+// The product of the same filters the audio path runs, so a drawn curve cannot
+// drift from the sound. Complex, because Mix adds the dry signal back and the two
+// partly cancel where the EQ shifts phase.
+void Equalizer::ResponseDb(const float* params, float mix, double sample_rate,
+                           const float* frequencies, float* out_db, int count) {
+  const float sr = static_cast<float>(sample_rate);
+  const bool graphic = params[kModeParam] >= 0.5f;
+  internal::Biquad graphic_bands[kGraphicBandCount];
+  dspark::BiquadCoeffs bands[kBandCount];
+  if (graphic) {
+    for (int b = 0; b < kGraphicBandCount; ++b) {
+      graphic_bands[b] = GraphicBandFor(b, params[kGraphicFirstParam + b], sr);
+    }
+  } else {
+    EqualizerProc design;
+    EqualizerTraits::Configure(design);
+    design.prepare(dspark::AudioSpec{sample_rate, kDsparkMaxBlock, kDsparkChannels});
+    for (int b = 0; b < kBandCount; ++b) {
+      dspark::BiquadCoeffs stages[8];
+      design.buildBandStages(BandConfigFor(params, b), stages);
+      bands[b] = stages[0];  // shelves and bells are a single section
+    }
+  }
+  using Cut = internal::SmoothedCut;
+  const float low = params[kLowCutParam];
+  const float high = params[kHighCutParam];
+  internal::Biquad low_cut, high_cut;
+  if (LowCutEngaged(low)) low_cut = Cut::Design(Cut::Type::kLowCut, low, sr);
+  if (HighCutEngaged(high)) high_cut = Cut::Design(Cut::Type::kHighCut, high, sr);
+
+  const double wet = std::clamp(static_cast<double>(mix), 0.0, 1.0);
+  for (int i = 0; i < count; ++i) {
+    const double hz = std::clamp(static_cast<double>(frequencies[i]), 0.0, 0.5 * sample_rate);
+    const std::complex<double> z1 = std::polar(1.0, -2.0 * 3.14159265358979323846 * hz / sample_rate);
+    std::complex<double> h = TransferAt(low_cut, z1) * TransferAt(high_cut, z1);
+    if (graphic) {
+      for (const auto& b : graphic_bands) h *= TransferAt(b, z1);
+    } else {
+      for (const auto& b : bands) h *= TransferAt(b, z1);
+    }
+    h = (1.0 - wet) + wet * h;
+    out_db[i] = static_cast<float>(20.0 * std::log10(std::max(std::abs(h), 1e-6)));
   }
 }
 

@@ -1,50 +1,72 @@
-/**
- * Magnitude response of the core's graphic EQ (packages/core/src/dsp/equalizer.cpp):
- * ten series RBJ peaking biquads at fixed octave centres with Q = sqrt(2), then
- *  Display-only - the DSP stays authoritative; a core test pins
- * the per-band gain at each centre, and eqResponse.test.ts pins this model to the
- * same numbers.
- */
-import { EQ_GRAPHIC_BANDS } from './paramSchema'
+import { useEffect, useMemo, useState } from 'react'
+import type { EffectParams } from '../engine/blocks/Block'
+import { ensureWasm, type OpenAxeModule } from '../tuner/openAxeWasm'
+import { PARAM_RANGES } from './generatedParamRanges'
+import { getParamSchema } from './paramSchema'
 
-export const GRAPHIC_Q = Math.SQRT2
-const REF_SAMPLE_RATE = 48000
+/** The EQ block's params in core index order: the generated list, then the engine's Mix. */
+export const EQ_PARAM_ORDER: readonly string[] = [...Object.keys(PARAM_RANGES.eq), 'mix']
 
-/** Magnitude in dB of one RBJ peaking filter at `freq`. */
-export function peakingResponseDb(
-  centreHz: number,
-  gainDb: number,
-  freq: number,
-  sampleRate = REF_SAMPLE_RATE,
-): number {
-  if (gainDb === 0 || centreHz >= sampleRate * 0.45) return 0
-  const a = 10 ** (gainDb / 40)
-  const w0 = (2 * Math.PI * centreHz) / sampleRate
-  const alpha = Math.sin(w0) / (2 * GRAPHIC_Q)
-  const cos = Math.cos(w0)
-  const b0 = 1 + alpha * a
-  const b1 = -2 * cos
-  const b2 = 1 - alpha * a
-  const a0 = 1 + alpha / a
-  const a1 = -2 * cos
-  const a2 = 1 - alpha / a
-  const w = (2 * Math.PI * freq) / sampleRate
-  const c1 = Math.cos(w)
-  const s1 = Math.sin(w)
-  const c2 = Math.cos(2 * w)
-  const s2 = Math.sin(2 * w)
-  const nRe = b0 + b1 * c1 + b2 * c2
-  const nIm = -(b1 * s1 + b2 * s2)
-  const dRe = a0 + a1 * c1 + a2 * c2
-  const dIm = -(a1 * s1 + a2 * s2)
-  return 10 * Math.log10((nRe * nRe + nIm * nIm) / (dRe * dRe + dIm * dIm))
+/** An EQ block's values the way core takes them. Anything unset is at its default. */
+export function eqParamArray(values: EffectParams): Float32Array {
+  const defaults = new Map(getParamSchema('eq', values).map((f) => [f.key, f.defaultValue]))
+  return Float32Array.from(EQ_PARAM_ORDER, (key) => {
+    const value = values[key] ?? defaults.get(key)
+    if (key === 'mode') return value === 'graphic' || value === 1 ? 1 : 0
+    return typeof value === 'number' ? value : 0
+  })
 }
 
-/** Total graphic-EQ response (dB) at `freq` for the given band gains. */
-export function graphicResponseDb(gains: readonly number[], freq: number): number {
-  let db = 0
-  EQ_GRAPHIC_BANDS.forEach((band, i) => {
-    db += peakingResponseDb(band.hz, gains[i] ?? 0, freq)
-  })
-  return db
+/** Response in dB at each frequency, computed by core (`openaxe_eq_response`). */
+export function eqResponseDb(
+  mod: OpenAxeModule | null,
+  values: EffectParams,
+  sampleRate: number,
+  frequencies: Float32Array,
+): Float32Array | null {
+  if (typeof mod?._openaxe_eq_response !== 'function') return null
+  const params = eqParamArray(values)
+  const count = frequencies.length
+  const ptr = mod._malloc((params.length + 2 * count) * 4)
+  if (!ptr) return null
+  try {
+    const at = ptr >> 2
+    const freqAt = at + params.length
+    const outAt = freqAt + count
+    mod.HEAPF32.set(params, at)
+    mod.HEAPF32.set(frequencies, freqAt)
+    const got = mod._openaxe_eq_response(
+      ptr,
+      params.length,
+      sampleRate,
+      freqAt * 4,
+      outAt * 4,
+      count,
+    )
+    return got === count ? mod.HEAPF32.slice(outAt, outAt + count) : null
+  } finally {
+    mod._free(ptr)
+  }
+}
+
+/** The live response for a block's values; null until the engine module has loaded. */
+export function useEqResponse(
+  values: EffectParams,
+  sampleRate: number,
+  frequencies: Float32Array,
+): Float32Array | null {
+  const [mod, setMod] = useState<OpenAxeModule | null>(null)
+  useEffect(() => {
+    let alive = true
+    void ensureWasm().then((m) => {
+      if (alive) setMod(m)
+    })
+    return () => {
+      alive = false
+    }
+  }, [])
+  return useMemo(
+    () => eqResponseDb(mod, values, sampleRate, frequencies),
+    [mod, values, sampleRate, frequencies],
+  )
 }
