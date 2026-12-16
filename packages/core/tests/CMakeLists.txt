@@ -70,6 +70,10 @@ if(OPENAXE_BLOCK_ROTARY)
   add_test(NAME rotary_test COMMAND rotary_test)
 endif()
 
+add_executable(delay_test delay_test.cpp)
+target_link_libraries(delay_test PRIVATE openaxe_core)
+add_test(NAME delay_test COMMAND delay_test)
+
 add_executable(tone_stack_test tone_stack_test.cpp)
 target_link_libraries(tone_stack_test PRIVATE openaxe_core)
 add_test(NAME tone_stack_test COMMAND tone_stack_test)
