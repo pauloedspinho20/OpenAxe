@@ -84,7 +84,7 @@ namespace openaxe::engine {
 namespace {
 
 // Largest ParamCount() among the wrapped DSP families, plus the engine-level
-// mix/level appended after it (the eq's 26 with its graphic mode, +1 mix = 27)
+// mix/level appended after it (the eq's 31, its mix included)
 // - every block gets a fixed-size atomic param array this big regardless of
 // kind, so BlockState never needs to resize a container of atomics
 // (std::atomic isn't move/copy-constructible, so a resizable one is awkward
@@ -235,6 +235,10 @@ inline int DspParamCountFor(graph::BlockKind kind) {
   }
 }
 inline int EngineMixIndexFor(graph::BlockKind kind) {
+#if OPENAXE_BLOCK_EQ_COMPILED
+  // The EQ's table reserves Mix a slot, so params can follow it without moving it.
+  if (kind == graph::BlockKind::kEq) return dsp::Equalizer::kMixParam;
+#endif
   return DspParamCountFor(kind);  // mix is appended after the DSP's table
 }
 // Per-family blend law for the engine mix (issue #383): the law is a property
@@ -1451,7 +1455,7 @@ BlockId AudioEngine::AddBlock(graph::BlockKind kind, int row, int col) {
   if (NeedsEngineMix(kind)) {
     const int dspCount = DspParamCountFor(kind);
     const int mixIdx = EngineMixIndexFor(kind);
-    const int total = dspCount + 1 + (NeedsEngineLevel(kind) ? 1 : 0);
+    const int total = std::max(dspCount, mixIdx + 1) + (NeedsEngineLevel(kind) ? 1 : 0);
     state->param_count.store(total, std::memory_order_relaxed);
     float defaultMix = 0.4f;
     if (NeedsEngineLevel(kind)) defaultMix = 0.1f;  // delay family, per user feedback
@@ -2586,6 +2590,19 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
               }
             }
           }
+#if OPENAXE_BLOCK_EQ_COMPILED
+          // The EQ's output level, also after the mix so it moves the whole block.
+          if (state.kind == graph::BlockKind::kEq) {
+            const double db = state.smoothed[dsp::Equalizer::kOutLevelParam];
+            if (db != 0.0) {
+              const float gain = static_cast<float>(std::pow(10.0, db / 20.0));
+              for (int i = start; i < end; ++i) {
+                state.output_l[static_cast<size_t>(i)] *= gain;
+                state.output_r[static_cast<size_t>(i)] *= gain;
+              }
+            }
+          }
+#endif
           // Engine-level level (volume) for delay after mix
           if (NeedsEngineLevel(state.kind)) {
             const int levelIdx = EngineLevelIndexFor(state.kind);
@@ -2738,7 +2755,7 @@ std::optional<ParamDescriptor> AudioEngine::ParamInfo(BlockId id, int index) con
 
 // The shared std::visit over a block's live DSP for a valid index.
 std::optional<ParamDescriptor> AudioEngine::ParamInfoOf(const BlockState& state, int index) {
-  // Engine-level mix is the last index for the 8 wet-only effects (issue #263).
+  // Engine-level mix (issue #263).
   if (NeedsEngineMix(state.kind) && index == EngineMixIndexFor(state.kind)) {
     return kEngineMixDescriptor;
   }

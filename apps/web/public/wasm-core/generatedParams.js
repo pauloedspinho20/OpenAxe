@@ -51,6 +51,12 @@ export const EQ_PARAMS = Object.freeze({
   graphic7_gain: 22,
   graphic8_gain: 23,
   graphic9_gain: 24,
+  mix: 25,
+  out_level: 26,
+  low_slope: 27,
+  high_slope: 28,
+  band1_type: 29,
+  band2_type: 30,
 })
 
 export const CHORUS_PARAMS = Object.freeze({ rate: 0, depth: 1, delay: 2, feedback: 3, stereo: 4 })

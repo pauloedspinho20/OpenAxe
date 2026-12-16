@@ -442,6 +442,72 @@
             "mode": "exponential",
             "timeConstant": 0.03
           }
+        },
+        {
+          "symbol": "mix",
+          "label": "Mix",
+          "min": 0,
+          "max": 1,
+          "unit": "x",
+          "smoothing": {
+            "mode": "exponential",
+            "timeConstant": 0.03
+          }
+        },
+        {
+          "symbol": "out_level",
+          "label": "Output",
+          "min": -24,
+          "max": 12,
+          "unit": "dB",
+          "smoothing": {
+            "mode": "exponential",
+            "timeConstant": 0.03
+          }
+        },
+        {
+          "symbol": "low_slope",
+          "label": "Low Cut Slope",
+          "min": 0,
+          "max": 1,
+          "unit": "",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "high_slope",
+          "label": "High Cut Slope",
+          "min": 0,
+          "max": 1,
+          "unit": "",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "band1_type",
+          "label": "Band 2 Type",
+          "min": 0,
+          "max": 3,
+          "unit": "",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "band2_type",
+          "label": "Band 3 Type",
+          "min": 0,
+          "max": 3,
+          "unit": "",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
         }
       ]
     },

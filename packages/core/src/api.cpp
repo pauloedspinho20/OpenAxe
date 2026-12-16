@@ -865,11 +865,9 @@ OpenAxeLoadStateResult openaxe_load_state(OpenAxeGraph* graph, const char* json)
 int32_t openaxe_eq_response(const float* params, int32_t num_params, double sample_rate,
                             const float* frequencies, float* out_db, int32_t count) {
 #if OPENAXE_BLOCK_EQ_COMPILED
-  const int32_t eq_params = openaxe::dsp::Equalizer::ParamCount();
   if (!params || !frequencies || !out_db || count <= 0) return 0;
-  if (num_params < eq_params || !(sample_rate > 0.0)) return 0;
-  const float mix = num_params > eq_params ? params[eq_params] : 1.0f;
-  openaxe::dsp::Equalizer::ResponseDb(params, mix, sample_rate, frequencies, out_db, count);
+  if (num_params < openaxe::dsp::Equalizer::ParamCount() || !(sample_rate > 0.0)) return 0;
+  openaxe::dsp::Equalizer::ResponseDb(params, sample_rate, frequencies, out_db, count);
   return count;
 #else
   (void)params, (void)num_params, (void)sample_rate, (void)frequencies, (void)out_db, (void)count;

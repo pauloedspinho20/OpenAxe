@@ -3,16 +3,17 @@ import type { EffectParams } from '../engine/blocks/Block'
 import { ensureWasm, type OpenAxeModule } from '../tuner/openAxeWasm'
 import { PARAM_RANGES } from './generatedParamRanges'
 import { getParamSchema } from './paramSchema'
+import { mapStringParam } from './stringParamMaps'
 
-/** The EQ block's params in core index order: the generated list, then the engine's Mix. */
-export const EQ_PARAM_ORDER: readonly string[] = [...Object.keys(PARAM_RANGES.eq), 'mix']
+/** The EQ block's params in core index order. */
+export const EQ_PARAM_ORDER: readonly string[] = Object.keys(PARAM_RANGES.eq)
 
 /** An EQ block's values the way core takes them. Anything unset is at its default. */
 export function eqParamArray(values: EffectParams): Float32Array {
   const defaults = new Map(getParamSchema('eq', values).map((f) => [f.key, f.defaultValue]))
   return Float32Array.from(EQ_PARAM_ORDER, (key) => {
     const value = values[key] ?? defaults.get(key)
-    if (key === 'mode') return value === 'graphic' || value === 1 ? 1 : 0
+    if (typeof value === 'string') return mapStringParam('eq', key, value) ?? 0
     return typeof value === 'number' ? value : 0
   })
 }

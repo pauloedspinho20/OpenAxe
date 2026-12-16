@@ -39,6 +39,8 @@ interface EqNode {
   freqKey?: string
   gainKey?: string
   qKey?: string
+  /** A cut filter rather than a band. */
+  cut?: boolean
 }
 
 function nodesFor(values: EffectParams): EqNode[] {
@@ -57,21 +59,24 @@ function nodesFor(values: EffectParams): EqNode[] {
           db: num(b.key),
           gainKey: b.key,
         }))
-      : [0, 1, 2, 3].map((i) => ({
-          id: `band${i}`,
-          name: `Band ${i + 1}`,
-          mark: String(i + 1),
-          hz: num(`band${i}_frequency`),
-          db: num(`band${i}_gain`),
-          freqKey: `band${i}_frequency`,
-          gainKey: `band${i}_gain`,
-          qKey: `band${i}_q`,
-        }))
+      : [0, 1, 2, 3].map((i) => {
+          const notch = values[`band${i}_type`] === 'notch' // has no gain to drag
+          return {
+            id: `band${i}`,
+            name: `Band ${i + 1}`,
+            mark: String(i + 1),
+            hz: num(`band${i}_frequency`),
+            db: notch ? 0 : num(`band${i}_gain`),
+            freqKey: `band${i}_frequency`,
+            ...(notch ? {} : { gainKey: `band${i}_gain` }),
+            qKey: `band${i}_q`,
+          }
+        })
   return [
     { id: 'low_cut', name: 'High-pass filter', mark: 'HP', freqKey: 'low_cut' },
     { id: 'high_cut', name: 'Low-pass filter', mark: 'LP', freqKey: 'high_cut' },
   ]
-    .map((cut): EqNode => ({ ...cut, hz: num(cut.freqKey), db: CUT_ROW_DB }))
+    .map((cut): EqNode => ({ ...cut, cut: true, hz: num(cut.freqKey), db: CUT_ROW_DB }))
     .concat(bands)
 }
 
@@ -224,7 +229,7 @@ export function EqCurve({ values, setParam, sampleRate }: Props) {
             type="button"
             role="slider"
             data-node={node.id}
-            className={`${styles.node} ${node.gainKey ? '' : styles.cut}`}
+            className={`${styles.node} ${node.cut ? styles.cut : ''}`}
             style={{
               ['--x' as string]: `${clamp(hzToX(node.hz), 0, 1) * 100}%`,
               ['--y' as string]: `${yOf(node.db) * 100}%`,

@@ -1,7 +1,7 @@
 // End-to-end test for the DSPark-backed Equalizer wrapper (kEq): 4 bands x
 // {frequency, gain, q} = 12 params, a global low-cut (HPF) and high-cut (LPF)
-// in series after the bands (issue #373), the mode switch and ten graphic gains
-// = 25 params. Verifies a band boost/cut actually changes the output energy at
+// in series after the bands (issue #373), the mode switch and ten graphic gains, then
+// Mix, the output level, the cut slopes and the mid band types = 31 params. Verifies a band boost/cut actually changes the output energy at
 // that frequency, the cuts attenuate out-of-band content, all-default bands are
 // transparent, and that no control clicks or replays old audio (issue #644).
 // Only built if OPENAXE_HAS_DSPARK.
@@ -25,7 +25,7 @@ using openaxe::dsp::Equalizer;
 namespace {
 
 void TestParamCountAndInfo() {
-  OPENAXE_EXPECT(Equalizer::ParamCount() == 25);
+  OPENAXE_EXPECT(Equalizer::ParamCount() == 31);
   const auto& first = Equalizer::GetParamInfo(0);
   OPENAXE_EXPECT(std::string(first.symbol) == "band0_frequency");
   const auto& last_band = Equalizer::GetParamInfo(11);
@@ -37,6 +37,9 @@ void TestParamCountAndInfo() {
   OPENAXE_EXPECT(std::string(Equalizer::GetParamInfo(14).symbol) == "mode");
   OPENAXE_EXPECT(std::string(Equalizer::GetParamInfo(15).symbol) == "graphic0_gain");
   OPENAXE_EXPECT(std::string(Equalizer::GetParamInfo(24).symbol) == "graphic9_gain");
+  // Hosts store automation by index: nothing up to here may ever move (#644).
+  const char* const tail[] = {"mix", "out_level", "low_slope", "high_slope", "band1_type", "band2_type"};
+  for (int i = 0; i < 6; ++i) OPENAXE_EXPECT(std::string(Equalizer::GetParamInfo(25 + i).symbol) == tail[i]);
 }
 
 void TestGetSetEveryParam() {
@@ -367,17 +370,29 @@ void TestMovesDoNotClick() {
   OPENAXE_EXPECT(ClickRatio({{13, 8000.0f}}, 13, 2000.0f) < 3.0f);   // high cut step
   OPENAXE_EXPECT(ClickRatio({{4, 12.0f}}, 14, 1.0f) < 3.0f);         // parametric -> graphic
   OPENAXE_EXPECT(ClickRatio({{4, 12.0f}, {14, 1.0f}}, 14, 0.0f) < 3.0f);
+  OPENAXE_EXPECT(ClickRatio({{12, 300.0f}}, 27, 1.0f) < 3.0f);               // low cut 12 -> 24
+  OPENAXE_EXPECT(ClickRatio({{12, 300.0f}, {27, 1.0f}}, 27, 0.0f) < 3.0f);   // and back
+  OPENAXE_EXPECT(ClickRatio({{13, 2000.0f}}, 28, 1.0f) < 3.0f);              // high cut 12 -> 24
+  OPENAXE_EXPECT(ClickRatio({{13, 2000.0f}, {28, 1.0f}}, 13, 20000.0f) < 3.0f);  // steep cut out
+  OPENAXE_EXPECT(ClickRatio({{12, 210.0f}, {27, 1.0f}}, 12, 400.0f) < 3.0f);     // steep cut step
+  for (const float from : {0.0f, 1.0f, 2.0f, 3.0f}) {
+    for (const float to : {0.0f, 1.0f, 2.0f, 3.0f}) {
+      if (from != to) OPENAXE_EXPECT(ClickRatio({{4, 12.0f}, {29, from}}, 29, to) < 3.0f);
+    }
+  }
 }
 
 // A stage switched off and on again after silence must not release what it held.
 void TestNoStaleAudioAfterSilence() {
   const struct { int index; float on, off; } cases[] = {
-      {12, 300.0f, 20.0f}, {13, 2000.0f, 20000.0f}, {14, 1.0f, 0.0f}, {14, 0.0f, 1.0f}, {20, 12.0f, 0.0f}};
+      {12, 300.0f, 20.0f}, {13, 2000.0f, 20000.0f}, {14, 1.0f, 0.0f}, {14, 0.0f, 1.0f}, {20, 12.0f, 0.0f},
+      {27, 1.0f, 0.0f}, {27, 0.0f, 1.0f}};
   for (const auto& c : cases) {
     EqRun run;
     run.eq.SetParam(4, 12.0f);   // give both modes something to ring
     run.eq.SetParam(19, 12.0f);
     if (c.index == 20) run.eq.SetParam(14, 1.0f);
+    if (c.index == 27) run.eq.SetParam(12, 300.0f);
     run.eq.SetParam(c.index, c.on);
     run.Run(100);
     run.eq.SetParam(c.index, c.off);
@@ -442,10 +457,10 @@ void TestCutsOffAgainIsBitIdentical() {
 // The drawn curve against the real thing: the DFT of a block's impulse response, Mix
 // included, at rates and settings where a separate model would drift.
 void TestResponseMatchesAudio() {
-  std::vector<float> flat(26);
+  std::vector<float> flat(31);
   {
     Equalizer eq;
-    for (int i = 0; i < 25; ++i) flat[static_cast<size_t>(i)] = eq.GetParam(i);
+    for (int i = 0; i < 31; ++i) flat[static_cast<size_t>(i)] = eq.GetParam(i);
     flat[25] = 1.0f;
   }
   const auto with = [&](std::vector<std::pair<int, float>> changes) {
@@ -462,6 +477,11 @@ void TestResponseMatchesAudio() {
       with({{14, 1.0f}, {15, 6.0f}, {16, 6.0f}, {17, 6.0f}, {18, 6.0f}, {19, 6.0f}, {20, 6.0f},
             {21, 6.0f}, {22, 6.0f}, {23, 6.0f}, {24, 6.0f}}),
       with({{14, 1.0f}, {1, 12.0f}, {20, -12.0f}, {24, 9.0f}, {12, 90.0f}, {25, 0.7f}}),
+      with({{12, 120.0f}, {27, 1.0f}, {13, 6000.0f}, {28, 1.0f}}),
+      with({{12, 120.0f}, {27, 1.0f}, {13, 6000.0f}, {25, 0.5f}}),
+      with({{29, 1.0f}, {4, 9.0f}, {30, 2.0f}, {7, -9.0f}}),
+      with({{29, 3.0f}, {30, 3.0f}, {5, 2.0f}, {8, 5.0f}}),
+      with({{29, 2.0f}, {4, 6.0f}, {30, 1.0f}, {7, 6.0f}, {25, 0.4f}}),
   };
   const std::vector<float> freqs = {40.0f, 90.0f, 250.0f, 700.0f, 1000.0f, 3000.0f, 8000.0f, 14000.0f, 19000.0f};
   constexpr int kFrames = 512;
@@ -470,10 +490,10 @@ void TestResponseMatchesAudio() {
     for (const auto& p : settings) {
       OpenAxeGraph* graph = openaxe_graph_create();
       const int32_t eq = openaxe_add_block(graph, OPENAXE_BLOCK_EQ, 0, 0);
-      OPENAXE_EXPECT(openaxe_block_param_count(graph, eq) == 26);
+      OPENAXE_EXPECT(openaxe_block_param_count(graph, eq) == 31);
       openaxe_connect(graph, OPENAXE_IN_RAIL, 0, eq, 0);
       openaxe_connect(graph, eq, 0, OPENAXE_OUT_RAIL, 0);
-      for (int i = 0; i < 26; ++i) openaxe_set_param(graph, eq, i, p[static_cast<size_t>(i)]);
+      for (int i = 0; i < 31; ++i) openaxe_set_param(graph, eq, i, p[static_cast<size_t>(i)]);
       openaxe_reset(graph, rate, kFrames);
       std::vector<float> in(kFrames, 0.0f), out(kFrames), response;
       const float* in_ptrs[1] = {in.data()};
@@ -487,7 +507,7 @@ void TestResponseMatchesAudio() {
       openaxe_graph_destroy(graph);
 
       std::vector<float> drawn(freqs.size());
-      OPENAXE_EXPECT(openaxe_eq_response(p.data(), 26, rate, freqs.data(), drawn.data(),
+      OPENAXE_EXPECT(openaxe_eq_response(p.data(), 31, rate, freqs.data(), drawn.data(),
                                          static_cast<int32_t>(freqs.size())) ==
                      static_cast<int32_t>(freqs.size()));
       for (size_t f = 0; f < freqs.size(); ++f) {
@@ -508,11 +528,58 @@ void TestResponseMatchesAudio() {
 
   // Flat is exactly flat, and bad arguments are refused.
   float db = 1.0f;
-  OPENAXE_EXPECT(openaxe_eq_response(flat.data(), 25, 48000.0, &freqs[0], &db, 1) == 1);
+  OPENAXE_EXPECT(openaxe_eq_response(flat.data(), 31, 48000.0, &freqs[0], &db, 1) == 1);
   OPENAXE_EXPECT(std::fabs(db) < 1e-4f);
-  OPENAXE_EXPECT(openaxe_eq_response(flat.data(), 24, 48000.0, &freqs[0], &db, 1) == 0);
-  OPENAXE_EXPECT(openaxe_eq_response(nullptr, 26, 48000.0, &freqs[0], &db, 1) == 0);
-  OPENAXE_EXPECT(openaxe_eq_response(flat.data(), 26, 0.0, &freqs[0], &db, 1) == 0);
+  OPENAXE_EXPECT(openaxe_eq_response(flat.data(), 30, 48000.0, &freqs[0], &db, 1) == 0);
+  OPENAXE_EXPECT(openaxe_eq_response(nullptr, 31, 48000.0, &freqs[0], &db, 1) == 0);
+  OPENAXE_EXPECT(openaxe_eq_response(flat.data(), 31, 0.0, &freqs[0], &db, 1) == 0);
+}
+
+// The output level moves the whole block, dry part included, and unity is bit-exact.
+void TestOutputLevel() {
+  const auto run = [](float mix, float level_db) {
+    OpenAxeGraph* graph = openaxe_graph_create();
+    const int32_t eq = openaxe_add_block(graph, OPENAXE_BLOCK_EQ, 0, 0);
+    openaxe_connect(graph, OPENAXE_IN_RAIL, 0, eq, 0);
+    openaxe_connect(graph, eq, 0, OPENAXE_OUT_RAIL, 0);
+    openaxe_set_param(graph, eq, 4, 9.0f);
+    openaxe_set_param(graph, eq, 25, mix);
+    openaxe_set_param(graph, eq, 26, level_db);
+    openaxe_reset(graph, 48000.0, 256);
+    std::vector<float> in(256), out(256);
+    const float* in_ptrs[1] = {in.data()};
+    float* out_ptrs[1] = {out.data()};
+    for (int b = 0; b < 200; ++b) {
+      for (int i = 0; i < 256; ++i) in[static_cast<size_t>(i)] = 0.1f * std::sin(0.07f * static_cast<float>(b * 256 + i));
+      openaxe_process(graph, in_ptrs, 1, out_ptrs, 1, 256);
+    }
+    openaxe_graph_destroy(graph);
+    return out;
+  };
+  for (const float mix : {0.0f, 0.4f, 1.0f}) {
+    const auto unity = run(mix, 0.0f);
+    const auto quiet = run(mix, -12.0f);
+    float worst = 0.0f;
+    for (size_t i = 0; i < unity.size(); ++i) worst = std::max(worst, std::fabs(quiet[i] - unity[i] * 0.2511886f));
+    OPENAXE_EXPECT(worst < 1e-5f);
+  }
+}
+
+// 24 dB/oct falls twice as fast, with the same -3 dB point.
+void TestSteepSlope() {
+  std::vector<float> p(31);
+  Equalizer eq;
+  for (int i = 0; i < 31; ++i) p[static_cast<size_t>(i)] = eq.GetParam(i);
+  p[12] = 320.0f;
+  p[25] = 1.0f;
+  const float freqs[3] = {320.0f, 80.0f, 40.0f};
+  for (const float steep : {0.0f, 1.0f}) {
+    p[27] = steep;
+    float db[3];
+    openaxe_eq_response(p.data(), 31, 48000.0, freqs, db, 3);
+    OPENAXE_EXPECT(std::fabs(db[0] + 3.0f) < 0.05f);
+    OPENAXE_EXPECT(std::fabs(db[1] - db[2] - (steep > 0.5f ? 24.0f : 12.0f)) < 0.2f);
+  }
 }
 
 }  // namespace
@@ -528,6 +595,8 @@ int main() {
   TestGraphicModeIsolation();
   TestAnalysisTap();
   TestResponseMatchesAudio();
+  TestOutputLevel();
+  TestSteepSlope();
   TestMovesDoNotClick();
   TestNoStaleAudioAfterSilence();
   TestRecoversFromNonFiniteInput();

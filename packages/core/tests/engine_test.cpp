@@ -182,8 +182,9 @@ void TestDsparkKindsDefaultParamsAndProcessRealAudio() {
   const BlockId rotary = engine.AddBlock(BlockKind::kRotary, 0, 8);
 
   OPENAXE_EXPECT(engine.ParamCount(compressor) == openaxe::dsp::Compressor::ParamCount());
-  // eq / noise_gate / tremolo now expose an additional engine-level mix (hybrid dry/wet, #263)
-  OPENAXE_EXPECT(engine.ParamCount(eq) == openaxe::dsp::Equalizer::ParamCount() + 1);
+  // noise_gate / tremolo now expose an additional engine-level mix (hybrid dry/wet, #263)
+  // The eq's own table includes its Mix (#644).
+  OPENAXE_EXPECT(engine.ParamCount(eq) == openaxe::dsp::Equalizer::ParamCount());
   OPENAXE_EXPECT(engine.ParamCount(noise_gate) == openaxe::dsp::NoiseGate::ParamCount() + 1);
   OPENAXE_EXPECT(engine.ParamCount(tremolo) == openaxe::dsp::Tremolo::ParamCount() + 1);
 #if OPENAXE_BLOCK_RING_MOD_COMPILED

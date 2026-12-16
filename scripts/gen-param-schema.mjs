@@ -347,7 +347,9 @@ function validateAutomationSection(schema) {
   for (const [kind, def] of Object.entries(schema.effects)) {
     const sets = def.variants ? Object.entries(def.variants) : [[null, def]]
     for (const [variant, set] of sets) {
-      const count = set.params.length + (appended.get(kind) ?? 0)
+      // A kind that reserves Mix a slot in its own table (the EQ) has it counted already.
+      const reserved = appended.has(kind) && set.params.some((p) => p.symbol === 'mix') ? 1 : 0
+      const count = set.params.length + (appended.get(kind) ?? 0) - reserved
       if (count > paramsPerSlot) {
         offenders.push(`${kind}${variant ? `/${variant}` : ''}: ${count}`)
       }
