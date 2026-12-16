@@ -20,7 +20,7 @@ desktop app and plugin were not run for this audit.
 | 4   | Mixer channel strip UI: mute, solo, meters, labels               | M    | 1          |
 | 5   | EQ curve for both modes, draggable bands                         | M    | 2          |
 | 6   | EQ output level, band types, cut slopes                          | M    | -          |
-| 7   | Mixer per-input delay and auto-align                             | L    | 1, 4       |
+| 7   | Mixer per-input delay and auto-align (removed, see below)        | L    | 1, 4       |
 
 PRs 1-3 all touch `packages/core`, and PRs 1 and 3 touch `engine.cpp`, which has
 uncommitted reverb work in it. Start them from `dev` after #618 lands. Any core
@@ -150,9 +150,10 @@ level into the amp, by up to 6 dB; the Ch 1 input mode avoids it.
   Both done in PR 4. The dialog existed but no button opened it for a Mixer; now one does.
   Meters read after the strip (`openaxe_get_mixer_input_meter`), mute wins over solo, and
   a solo on an input with no cable is ignored.
-- Per-input delay, 0-10 ms, for lining up two cabs or a dry path with a wet one.
-- "Align" button that suggests delay and phase by cross-correlating two inputs.
-  `capture_align.cpp` already has alignment code to evaluate for reuse.
+- Per-input delay (0-10 ms) and an "Align" button were built in PR 7 and then removed
+  before any release: the controls were not wanted in the mixer. The code is in 7f563adc2.
+- The main panel shows Volume and Pan per channel, each channel in its own titled
+  `ParamGroup`. Phase, mute and solo are in Mixer Details, whose button shows which are on.
 
 **EQ (PRs 5 and 6)**
 

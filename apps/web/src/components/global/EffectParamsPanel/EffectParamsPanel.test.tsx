@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest'
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import { EffectParamsPanel } from './EffectParamsPanel'
 import { useGraphStore } from '@/state/graphStore'
 import { useMidiStore } from '@/state/midiStore'
@@ -76,37 +76,27 @@ describe('EffectParamsPanel mixer labels', () => {
     })
     render(<EffectParamsPanel blockId="mix" block={fakeMixerBlock()} />)
 
-    const delayLevel = screen.getByRole('slider', { name: 'Delay Volume' })
-    const delayPan = screen.getByRole('slider', { name: 'Delay Pan' })
+    // The group is named after the source, so its knobs need only say what they do.
+    const delay = within(screen.getByRole('group', { name: 'Delay' }))
+    const delayLevel = delay.getByRole('slider', { name: 'Volume' })
+    const delayPan = delay.getByRole('slider', { name: 'Pan' })
     expect(delayLevel).toHaveAttribute('aria-disabled', 'false')
     expect(delayPan).toHaveAttribute('aria-disabled', 'false')
 
-    // Input 3 (index 2) has no cable - numbered label stays, knobs are disabled.
-    const level3 = screen.getByRole('slider', { name: 'In 3 Level' })
-    const pan3 = screen.getByRole('slider', { name: 'In 3 Pan' })
+    // Input 3 (index 2) has no cable - numbered title, knobs are disabled.
+    const input3 = within(screen.getByRole('group', { name: 'Input 3' }))
+    const level3 = input3.getByRole('slider', { name: 'Volume' })
+    const pan3 = input3.getByRole('slider', { name: 'Pan' })
     expect(level3).toHaveAttribute('aria-disabled', 'true')
     expect(pan3).toHaveAttribute('aria-disabled', 'true')
   })
 
-  it('flips an input phase as a numeric 0/1 param and disables it without a cable', () => {
+  it('leaves the phase switches to the details dialog', () => {
     useGraphStore.setState({
-      blocks: [
-        { id: 'mix', kind: 'mixer', row: 0, col: 3, params: {} },
-        { id: 'del', kind: 'delay', row: 0, col: 1, params: {} },
-      ],
-      edges: [{ id: 'e1', from: { blockId: 'del', port: 0 }, to: { blockId: 'mix', port: 0 } }],
+      blocks: [{ id: 'mix', kind: 'mixer', row: 0, col: 3, params: {} }],
+      edges: [],
     })
     render(<EffectParamsPanel blockId="mix" block={fakeMixerBlock()} />)
-    const stored = () => useGraphStore.getState().blocks.find((b) => b.id === 'mix')?.params
-
-    const button = screen.getByRole('button', { name: 'Invert phase, Delay' })
-    expect(button).toHaveAttribute('aria-pressed', 'false')
-    fireEvent.click(button)
-    expect(button).toHaveAttribute('aria-pressed', 'true')
-    expect(stored()).toEqual({ in0_invert: 1 })
-    fireEvent.click(button)
-    expect(stored()).toEqual({ in0_invert: 0 })
-
-    expect(screen.getByRole('button', { name: 'Invert phase, Input 3' })).toBeDisabled()
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
 })

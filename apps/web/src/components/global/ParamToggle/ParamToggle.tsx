@@ -43,9 +43,7 @@ export function ParamToggle({
         onClick={() => onChange(on ? 0 : 1)}
         className={highlighted ? styles.highlighted : undefined}
       />
-      {!compact && (
-        <span className={`label ${styles.caption}`}>{field.caption ?? field.label}</span>
-      )}
+      {!compact && <span className={`label ${styles.caption}`}>{field.label}</span>}
     </div>
   )
 }

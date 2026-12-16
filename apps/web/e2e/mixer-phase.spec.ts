@@ -31,8 +31,11 @@ test('flips a mixer input phase, and undo puts it back', async ({ page }) => {
   await page.getByRole('button', { name: 'Add a block at row 1, column 5' }).click()
   await page.getByRole('menuitem', { name: 'Mixer', exact: true }).click()
 
-  // A new block opens in the inspector. Auto-wiring feeds the first input; the rest have no cable.
-  const phase = page.getByRole('button', { name: /^Invert phase, / })
+  // Auto-wiring feeds the first input; the rest have no cable.
+  const details = page.getByRole('button', { name: 'Mixer Details' })
+  const dialog = page.getByRole('dialog', { name: 'Mixer Details' })
+  await details.click()
+  const phase = dialog.getByRole('button', { name: /^Invert phase, / })
   await expect(phase).toHaveCount(4)
   await expect(phase.nth(0)).toBeEnabled()
   await expect(phase.nth(1)).toBeDisabled()
@@ -43,12 +46,16 @@ test('flips a mixer input phase, and undo puts it back', async ({ page }) => {
 
   // Let the history debounce commit the flip as its own step.
   await page.waitForTimeout(500)
+  // The closed dialog leaves a mark on its button.
+  await dialog.getByRole('button', { name: 'Close' }).last().click()
+  await expect(details).toContainText('Ø')
   await page.getByRole('button', { name: 'Undo', exact: true }).first().click()
   // Undo rebuilds the rig, which closes the inspector. The factory scene has a
   // Mixer of its own, so reopen the one added above (the first in row 1).
-  await expect(phase).toHaveCount(0)
+  await expect(details).toHaveCount(0)
   await page.locator('[aria-label^="Mixer block"]').last().click()
-  await expect(phase).toHaveCount(4)
+  await expect(details).not.toContainText('Ø')
+  await details.click()
   await expect(phase.nth(0)).toHaveAttribute('aria-pressed', 'false')
 })
 

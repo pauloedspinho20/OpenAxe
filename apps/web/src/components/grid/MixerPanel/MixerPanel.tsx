@@ -2,7 +2,7 @@ import type { MouseEvent } from 'react'
 import { Fader, HardwareKnob } from '@openaxe/ui'
 import type { GraphRig } from '../../../engine/GraphRig'
 import type { EffectParams } from '../../../engine/blocks/Block'
-import { gainDb, type ParamFieldSchema } from '../../../effects/paramSchema'
+import { gainDb, mixerInputName, type ParamFieldSchema } from '../../../effects/paramSchema'
 import { useMixerSchema } from '../../../effects/useMixerSchema'
 import { actionKey } from '../../../midi/actions'
 import { LiveMeter } from '../../global/LiveMeter/LiveMeter'
@@ -52,7 +52,7 @@ export function MixerPanel({ blockId, rig, values, setParam, learningKey, onOpen
       return (
         <HardwareKnob
           key={key}
-          label={field.label}
+          label={(field.control === 'knob' && field.shortLabel) || field.label}
           value={value}
           min={field.min}
           max={field.max}
@@ -94,7 +94,7 @@ export function MixerPanel({ blockId, rig, values, setParam, learningKey, onOpen
   return (
     <div className={styles.strips}>
       {mixer.inputs.map((input, i) => {
-        const name = input.sourceLabel ?? `Input ${i + 1}`
+        const name = mixerInputName(input, i)
         return (
           <div
             key={i}
