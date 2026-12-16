@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest'
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { EffectParamsPanel } from './EffectParamsPanel'
 import { useGraphStore } from '@/state/graphStore'
 import { useMidiStore } from '@/state/midiStore'
@@ -86,5 +86,27 @@ describe('EffectParamsPanel mixer labels', () => {
     const pan3 = screen.getByRole('slider', { name: 'Input 3 Pan' })
     expect(level3).toHaveAttribute('aria-disabled', 'true')
     expect(pan3).toHaveAttribute('aria-disabled', 'true')
+  })
+
+  it('flips an input phase as a numeric 0/1 param and disables it without a cable', () => {
+    useGraphStore.setState({
+      blocks: [
+        { id: 'mix', kind: 'mixer', row: 0, col: 3, params: {} },
+        { id: 'del', kind: 'delay', row: 0, col: 1, params: {} },
+      ],
+      edges: [{ id: 'e1', from: { blockId: 'del', port: 0 }, to: { blockId: 'mix', port: 0 } }],
+    })
+    render(<EffectParamsPanel blockId="mix" block={fakeMixerBlock()} />)
+    const stored = () => useGraphStore.getState().blocks.find((b) => b.id === 'mix')?.params
+
+    const button = screen.getByRole('button', { name: 'Invert phase, Delay' })
+    expect(button).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.click(button)
+    expect(button).toHaveAttribute('aria-pressed', 'true')
+    expect(stored()).toEqual({ in0_invert: 1 })
+    fireEvent.click(button)
+    expect(stored()).toEqual({ in0_invert: 0 })
+
+    expect(screen.getByRole('button', { name: 'Invert phase, Input 3' })).toBeDisabled()
   })
 })

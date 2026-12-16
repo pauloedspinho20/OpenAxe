@@ -1,6 +1,6 @@
 # Plan: Mixer and EQ - phase flip, fixes and improvements
 
-Status: agreed, tracked in #644. Nothing here is implemented. Written 2026-12-15 against `HEAD`
+Status: agreed, tracked in #644. PR 1 (phase flip, M3), PR 2 (EQ fixes E1-E4, E6, E8, and the cab's cuts) and PR 3 (mixer pan and amp input, M1, M2) are implemented; the rest is not. Written 2026-12-15 against `HEAD`
 (`31ac0ad3`) of `feat/618-reverb-fdn-dattorro`.
 
 Supersedes the EQ and mixer rows of [graphic-eq-and-rta.md](./graphic-eq-and-rta.md)
@@ -55,8 +55,13 @@ the mixer has no output level knob of its own.
 | E7  | Low      | The graphic faders in the details dialog have no MIDI-learn menu, while the same faders in the inspector do.                                                                                                                                                                                                 | Read     |
 | E8  | Low      | The automation-slot check counts 25 EQ params, but the engine appends Mix as a 26th. Stale comments still say 14 params.                                                                                                                                                                                     | Read     |
 
-The cab block copies the E1/E2 pattern (`ApplyCabCuts`), so it very likely has the
-same burst and clicks. Fix both with one shared helper; confirm the cab with a test.
+The cab block copied the E1/E2 pattern (`ApplyCabCuts`) and had the same burst and
+clicks (confirmed by test). Both now share `internal/smoothed_cut.h`.
+
+Found while fixing E1 and fixed separately: **block bypass froze audio the same way**,
+and clicked. It affected nearly every effect, the cab and the amps. Bypass now
+crossfades over 10 ms, then runs the block on silence until it is empty
+(`BeginFadeBypass` in `engine.cpp`, `bypass_test.cpp`).
 
 Checked and fine: graphic band accuracy at 44.1-192 kHz (within 0.03 dB), cut
 accuracy at 30 Hz, and a flat EQ being transparent.
@@ -126,10 +131,14 @@ block; default EQ and cab output is still bit-identical.
 2. **Amp input (M2).** Feed the model `0.5 * (L + R)`. Identical channels give the same
    samples as today. Apply the same rule to the dry path of an amp with no model loaded.
 
-**Risk in step 2:** if a host delivers a guitar on the left channel only, averaging
-halves the level into the amp and changes its drive. Check what web, desktop and plugin
-each deliver before merging, and leave an amp fed directly by the input rail unchanged
-if any of them do this.
+**Host-input check (done).** Every front end can deliver a guitar on the left channel
+only: all three offer a Stereo input mode and the plugin defaults to it. Averaging would
+then halve the drive of an amp fed directly, and equally of one behind a gate, EQ or
+chorus. So step 2 applies only when something in the amp's path made the signal stereo: a
+mixer input panned off centre, a ping-pong or granular delay, a reverb, or a Return on a
+hardware pair. Everywhere else the amp keeps reading the left channel, bit-identical to
+before. With a left-only guitar in Stereo mode, adding one of those does still lower the
+level into the amp, by up to 6 dB; the Ch 1 input mode avoids it.
 
 ## 6. Features after the fixes
 

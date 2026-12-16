@@ -54,6 +54,13 @@ describe('getMixerParamSchema', () => {
       label: 'Delay Pan',
       disabled: false,
     })
+    expect(schema.find((f) => f.key === 'in0_invert')).toMatchObject({
+      control: 'toggle',
+      label: 'Delay Phase',
+      ariaLabel: 'Invert phase, Delay',
+      defaultValue: 0,
+      disabled: false,
+    })
   })
 
   it('labels a Return input by the Send it reads, not by the Return (#566)', () => {
@@ -75,6 +82,10 @@ describe('getMixerParamSchema', () => {
     })
     expect(schema.find((f) => f.key === 'in2_pan')).toMatchObject({
       label: 'Input 3 Pan',
+      disabled: true,
+    })
+    expect(schema.find((f) => f.key === 'in2_invert')).toMatchObject({
+      label: 'Input 3 Phase',
       disabled: true,
     })
   })

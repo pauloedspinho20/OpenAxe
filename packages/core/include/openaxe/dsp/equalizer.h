@@ -14,9 +14,10 @@ namespace openaxe::dsp {
 // band with frequency/gain/Q, with freq-only cuts for the two most basic
 // guitar/bass moves (trimming boom/fizz without spending a shelf band).
 //
-// Parameters (see equalizer.cpp's kParamInfo): 14, laid out as
+// Parameters (see equalizer.cpp's kParamInfo): 25, laid out as
 // band0_frequency, band0_gain, band0_q, band1_..., band3_q, low_cut,
-// high_cut - the same flattened keys the web app's paramSchema.ts uses for
+// high_cut, mode, graphic0_gain..graphic9_gain (the engine appends its own
+// "mix" as a 26th) - the same flattened keys the web app's paramSchema.ts uses for
 // the EQ block, so a preset's params map 1:1 onto the DSP. Band 0 is a
 // LowShelf at 100 Hz, bands 1–2 are Peaks (500 Hz / 2000 Hz), band 3 is a
 // HighShelf at 6000 Hz; the DSPark processor's matched-bell (Orfanidis
@@ -24,7 +25,8 @@ namespace openaxe::dsp {
 // at MinimumPhase (zero latency, unlike LinearPhase which adds a
 // block-sized delay). The cuts are fixed-Q (Butterworth, 12 dB/oct)
 // biquads, one pair per channel; at their defaults (20 Hz / 20 kHz) the
-// stages are skipped outright, so a default EQ is transparent.
+// stages are skipped outright, so a default EQ is transparent. Moving a cut or
+// switching mode crossfades rather than jumping (issue #644).
 //
 // The default gain of 0 dB on every band means a freshly-Reset instance is
 // transparent; SetParam re-derives the full band config from the three

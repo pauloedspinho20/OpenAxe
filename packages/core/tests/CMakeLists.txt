@@ -180,6 +180,14 @@ if(OPENAXE_HAS_NAM_CORE AND OPENAXE_HAS_REVERB_ALGOS AND OPENAXE_HAS_DSPARK)
   # Cab post-IR low/high cuts (issue #373): param surface, bit-identical
   # defaults, stopband attenuation, and a truly dry dry-path. Same guard as
   # engine_test - it drives AudioEngine, which needs all three DSP families.
+  # Bypass toggles without clicks or replayed audio, over every effect kind
+  # (issue #644). WHOLE_ARCHIVE: one case loads a real NAM model.
+  add_executable(bypass_test bypass_test.cpp)
+  target_link_libraries(bypass_test PRIVATE $<LINK_LIBRARY:WHOLE_ARCHIVE,openaxe_core>)
+  target_compile_definitions(bypass_test PRIVATE
+    NAM_CORE_EXAMPLE_MODELS_DIR="${NAM_CORE_DIR}/example_models")
+  add_test(NAME bypass_test COMMAND bypass_test)
+
   add_executable(cab_cuts_test cab_cuts_test.cpp)
   target_link_libraries(cab_cuts_test PRIVATE openaxe_core)
   add_test(NAME cab_cuts_test COMMAND cab_cuts_test)

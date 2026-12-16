@@ -1,8 +1,9 @@
 // End-to-end test for the DSPark-backed Equalizer wrapper (kEq): 4 bands x
-// {frequency, gain, q} = 12 params plus a global low-cut (HPF) and high-cut
-// (LPF) in series after the bands = 14 params (issue #373). Verifies a band
-// boost/cut actually changes the output energy at that frequency, the cuts
-// attenuate out-of-band content, and that all-default bands are transparent.
+// {frequency, gain, q} = 12 params, a global low-cut (HPF) and high-cut (LPF)
+// in series after the bands (issue #373), the mode switch and ten graphic gains
+// = 25 params. Verifies a band boost/cut actually changes the output energy at
+// that frequency, the cuts attenuate out-of-band content, all-default bands are
+// transparent, and that no control clicks or replays old audio (issue #644).
 // Only built if OPENAXE_HAS_DSPARK.
 #include "openaxe/dsp/equalizer.h"
 
@@ -10,8 +11,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <numeric>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "test_harness.h"
@@ -300,6 +303,141 @@ void TestAnalysisTap() {
   openaxe_graph_destroy(g);
 }
 
+// Feeds a continuous sine (or silence) in 128-frame blocks and keeps the output.
+struct EqRun {
+  Equalizer eq;
+  double phase = 0.0;
+  float freq = 440.0f;
+  float amp = 0.5f;
+  std::vector<float> out;
+
+  EqRun() { eq.Reset(48000.0); }
+  void Run(int blocks) {
+    constexpr int kFrames = 128;
+    float in[kFrames], l[kFrames], r[kFrames];
+    const float* in_ptrs[2] = {in, in};
+    float* out_ptrs[2] = {l, r};
+    for (int b = 0; b < blocks; ++b) {
+      for (float& v : in) {
+        v = amp * static_cast<float>(std::sin(phase));
+        phase += static_cast<double>(freq) * 6.283185307179586 / 48000.0;
+      }
+      eq.Process(in_ptrs, out_ptrs, kFrames);
+      out.insert(out.end(), l, l + kFrames);
+    }
+  }
+};
+
+// Largest second difference in [from, to): a click detector, since a smooth
+// sine keeps it tiny and any step in level or slope shows up directly.
+float Roughness(const std::vector<float>& x, size_t from, size_t to) {
+  float worst = 0.0f;
+  for (size_t i = from + 2; i < to; ++i) {
+    worst = std::max(worst, std::fabs(x[i] - 2.0f * x[i - 1] + x[i - 2]));
+  }
+  return worst;
+}
+
+// Roughness around a param move relative to the rougher of the steady signals
+// before and after it.
+float ClickRatio(std::vector<std::pair<int, float>> setup, int index, float value) {
+  EqRun run;
+  for (const auto& [i, v] : setup) run.eq.SetParam(i, v);
+  run.Run(200);
+  const size_t before = run.out.size();
+  run.eq.SetParam(index, value);
+  run.Run(200);
+  const size_t end = run.out.size();
+  const float steady =
+      std::max(Roughness(run.out, before / 2, before), Roughness(run.out, end - 4096, end));
+  const float ratio = Roughness(run.out, before - 2, end) / steady;
+  std::printf("click ratio param %d -> %g: %.2f\n", index, static_cast<double>(value),
+              static_cast<double>(ratio));
+  return ratio;
+}
+
+void TestMovesDoNotClick() {
+  OPENAXE_EXPECT(ClickRatio({}, 12, 300.0f) < 3.0f);                 // low cut in
+  OPENAXE_EXPECT(ClickRatio({{12, 300.0f}}, 12, 20.0f) < 3.0f);      // low cut out
+  OPENAXE_EXPECT(ClickRatio({{12, 210.0f}}, 12, 400.0f) < 3.0f);     // low cut step
+  OPENAXE_EXPECT(ClickRatio({{12, 20.5f}}, 12, 1000.0f) < 3.0f);     // low cut, full travel
+  OPENAXE_EXPECT(ClickRatio({}, 13, 2000.0f) < 3.0f);                // high cut in
+  OPENAXE_EXPECT(ClickRatio({{13, 2000.0f}}, 13, 20000.0f) < 3.0f);  // high cut out
+  OPENAXE_EXPECT(ClickRatio({{13, 8000.0f}}, 13, 2000.0f) < 3.0f);   // high cut step
+  OPENAXE_EXPECT(ClickRatio({{4, 12.0f}}, 14, 1.0f) < 3.0f);         // parametric -> graphic
+  OPENAXE_EXPECT(ClickRatio({{4, 12.0f}, {14, 1.0f}}, 14, 0.0f) < 3.0f);
+}
+
+// A stage switched off and on again after silence must not release what it held.
+void TestNoStaleAudioAfterSilence() {
+  const struct { int index; float on, off; } cases[] = {
+      {12, 300.0f, 20.0f}, {13, 2000.0f, 20000.0f}, {14, 1.0f, 0.0f}, {14, 0.0f, 1.0f}, {20, 12.0f, 0.0f}};
+  for (const auto& c : cases) {
+    EqRun run;
+    run.eq.SetParam(4, 12.0f);   // give both modes something to ring
+    run.eq.SetParam(19, 12.0f);
+    if (c.index == 20) run.eq.SetParam(14, 1.0f);
+    run.eq.SetParam(c.index, c.on);
+    run.Run(100);
+    run.eq.SetParam(c.index, c.off);
+    run.amp = 0.0f;
+    run.Run(800);
+    const size_t from = run.out.size();
+    run.eq.SetParam(c.index, c.on);
+    run.Run(100);
+    float peak = 0.0f;
+    for (size_t i = from; i < run.out.size(); ++i) peak = std::max(peak, std::fabs(run.out[i]));
+    std::printf("stale peak param %d: %g\n", c.index, static_cast<double>(peak));
+    OPENAXE_EXPECT(peak < 1e-6f);
+  }
+}
+
+// One bad sample costs at most the block it arrives in, in either mode.
+void TestRecoversFromNonFiniteInput() {
+  for (const float mode : {0.0f, 1.0f}) {
+    for (const float bad : {NAN, INFINITY, 3e38f}) {
+      EqRun run;
+      run.eq.SetParam(14, mode);
+      run.eq.SetParam(4, 12.0f);
+      run.eq.SetParam(20, 12.0f);
+      run.eq.SetParam(12, 300.0f);
+      run.eq.SetParam(13, 2000.0f);
+      run.Run(50);
+      float in[128] = {};
+      in[7] = bad;
+      float l[128], r[128];
+      const float* in_ptrs[2] = {in, in};
+      float* out_ptrs[2] = {l, r};
+      run.eq.Process(in_ptrs, out_ptrs, 128);
+      const size_t from = run.out.size();
+      run.Run(1);
+      bool finite = true;
+      for (size_t i = from; i < run.out.size(); ++i) finite = finite && std::isfinite(run.out[i]);
+      // A huge but finite sample is only checked in graphic mode: DSPark owns
+      // the parametric bands and scrubs non-finite input alone.
+      if (std::isfinite(bad) && mode < 0.5f) continue;
+      OPENAXE_EXPECT(finite);
+    }
+  }
+}
+
+// Once the fades are over, switched-off cuts are out of the path entirely.
+void TestCutsOffAgainIsBitIdentical() {
+  EqRun run;
+  EqRun plain;
+  run.eq.SetParam(14, 1.0f);
+  plain.eq.SetParam(14, 1.0f);
+  run.eq.SetParam(12, 300.0f);
+  run.eq.SetParam(13, 2000.0f);
+  run.Run(50);
+  plain.Run(50);
+  run.eq.SetParam(12, 20.0f);
+  run.eq.SetParam(13, 20000.0f);
+  run.Run(50);
+  plain.Run(50);
+  OPENAXE_EXPECT(std::equal(run.out.end() - 1280, run.out.end(), plain.out.end() - 1280));
+}
+
 }  // namespace
 
 int main() {
@@ -312,6 +450,10 @@ int main() {
   TestGraphicFlatIsBitIdentical();
   TestGraphicModeIsolation();
   TestAnalysisTap();
+  TestMovesDoNotClick();
+  TestNoStaleAudioAfterSilence();
+  TestRecoversFromNonFiniteInput();
+  TestCutsOffAgainIsBitIdentical();
 
   return openaxe::test::g_failures == 0 ? 0 : 1;
 }

@@ -18,6 +18,7 @@ import { BlockPresetBar } from '../BlockPresetBar/BlockPresetBar'
 import { EqGraphicPanel } from '../EqGraphicPanel/EqGraphicPanel'
 import { SynthDetailsPanel } from '../SynthPanel/SynthDetailsPanel'
 import { knobMapping } from '../../../effects/knobTaper'
+import { ParamToggle } from '../../global/ParamToggle/ParamToggle'
 import { ParamMidiMenu } from '../../midi/ParamMidiMenu/ParamMidiMenu'
 import { BLOCK_KIND_LABELS } from '../blockOptions'
 import { BlockMonitorControls } from '../BlockMonitorControls/BlockMonitorControls'
@@ -239,6 +240,22 @@ function EffectDetailsDialogBody({
     }
     const current =
       typeof values[field.key] === 'number' ? (values[field.key] as number) : field.defaultValue
+    if (field.control === 'toggle') {
+      return (
+        <div key={field.key} className={styles.fieldCard}>
+          <ParamToggle
+            field={field}
+            value={current}
+            highlighted={
+              blockId !== null &&
+              learningKey === actionKey({ kind: 'param', blockId, paramKey: field.key })
+            }
+            onChange={(v) => setParam(field.key, v)}
+            {...(mappable && blockId ? { onContextMenu: openMidiMenu(field) } : {})}
+          />
+        </div>
+      )
+    }
     // Tapered / detented knobs (the synth's times, cutoff, detune) travel over
     // a position; the store keeps the param's own unit.
     const m = knobMapping(field)

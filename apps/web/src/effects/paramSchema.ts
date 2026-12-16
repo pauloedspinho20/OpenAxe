@@ -61,7 +61,33 @@ interface SelectField {
   detailsOnly?: boolean
 }
 
-export type ParamFieldSchema = KnobField | SelectField
+/**
+ * An on/off param, rendered as a button. Stored as the number 0 or 1, not a
+ * boolean: that is what the core param takes, and its preset loader skips
+ * anything that isn't a number.
+ */
+export interface ToggleField {
+  key: string
+  label: string
+  control: 'toggle'
+  /** Text on the button itself, e.g. "Ø". */
+  buttonLabel: string
+  /** Short text under the button, where the full `label` would crowd its neighbours. */
+  caption?: string
+  /** Accessible name - the button text alone rarely says what it switches. */
+  ariaLabel: string
+  min: number
+  max: number
+  defaultValue: number
+  group?: string
+  /** If set, the field is only rendered when this returns true for the current values. */
+  visible?: (values: EffectParams) => boolean
+  description?: string
+  disabled?: boolean
+  detailsOnly?: boolean
+}
+
+export type ParamFieldSchema = KnobField | SelectField | ToggleField
 
 /** Knob diameter used when neither the field nor its kind sets one. */
 export const DEFAULT_KNOB_SIZE = 50
@@ -1960,7 +1986,7 @@ export const BLOCK_PARAM_SCHEMAS: Partial<Record<BlockKind, ParamFieldSchema[]>>
   ],
   mixer: Array.from({ length: MIXER_INPUT_COUNT }, (_, i) => {
     const group = `In ${i + 1}`
-    const fields: KnobField[] = [
+    const fields: Array<KnobField | ToggleField> = [
       {
         key: `in${i}_level`,
         description: 'Mixer input level.',
@@ -1981,6 +2007,19 @@ export const BLOCK_PARAM_SCHEMAS: Partial<Record<BlockKind, ParamFieldSchema[]>>
         step: 0.01,
         defaultValue: 0,
         formatValue: plain,
+        group,
+      },
+      {
+        key: `in${i}_invert`,
+        description:
+          'Flips the phase (polarity) of this input. If two blended paths sound thin, flip one and keep whichever setting has more low end.',
+        label: `Input ${i + 1} Phase`,
+        buttonLabel: 'Ø',
+        caption: 'Phase',
+        ariaLabel: `Invert phase, Input ${i + 1}`,
+        control: 'toggle',
+        ...range('mixer', `in${i}_invert`),
+        defaultValue: 0,
         group,
       },
     ]
@@ -2096,10 +2135,10 @@ export function getParamSchema(kind: BlockKind, values: EffectParams = {}): Para
 }
 
 /**
- * The Mixer's per-input knobs, resolved against the live graph (issue #428).
+ * The Mixer's per-input controls, resolved against the live graph (issue #428).
  *
  * A mixer input with a connected source block is labelled by that block
- * (`Delay Volume` / `Delay Pan`) instead of the static `Input N Level` / `Input N Pan`.
+ * (`Delay Volume` / `Delay Pan` / `Delay Phase`) instead of the static `Input N ...`.
  * Send/Return relays label by the pair (`Send 1`), not their `return-*` kind.
  * Inputs with no cable stay on their numbered labels and render disabled. An
  * input fed by the IN rail keeps its numbered label but stays enabled.
@@ -2109,9 +2148,9 @@ export function getMixerParamSchema(
   blocks: BlockInstance[],
   edges: EdgeInstance[],
 ): ParamFieldSchema[] {
-  const base = getParamSchema('mixer') as KnobField[]
+  const base = getParamSchema('mixer') as Array<KnobField | ToggleField>
   return base.map((field) => {
-    const match = /^in(\d+)_(level|pan)$/.exec(field.key)
+    const match = /^in(\d+)_(level|pan|invert)$/.exec(field.key)
     if (!match) return field
     const port = Number(match[1])
     const edge = edges.find((e) => e.to.blockId === blockId && e.to.port === port)
@@ -2122,6 +2161,14 @@ export function getMixerParamSchema(
     // really comes from (issue #274, #566).
     const origin = isReturnKind(source.kind) ? sendForBus(blocks, relayLinkOf(source)) : undefined
     const sourceLabel = blockInstanceLabel(origin ?? source, blocks)
+    if (field.control === 'toggle') {
+      return {
+        ...field,
+        label: `${sourceLabel} Phase`,
+        ariaLabel: `Invert phase, ${sourceLabel}`,
+        disabled: false,
+      }
+    }
     const noun = match[2] === 'level' ? 'Volume' : 'Pan'
     return { ...field, label: `${sourceLabel} ${noun}`, disabled: false }
   })

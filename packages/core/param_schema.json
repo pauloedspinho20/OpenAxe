@@ -2205,9 +2205,53 @@
             "mode": "exponential",
             "timeConstant": 0.03
           }
+        },
+        {
+          "symbol": "in0_invert",
+          "label": "In 1 Phase Invert",
+          "min": 0,
+          "max": 1,
+          "unit": "",
+          "smoothing": {
+            "mode": "linear",
+            "timeConstant": 0.01
+          }
+        },
+        {
+          "symbol": "in1_invert",
+          "label": "In 2 Phase Invert",
+          "min": 0,
+          "max": 1,
+          "unit": "",
+          "smoothing": {
+            "mode": "linear",
+            "timeConstant": 0.01
+          }
+        },
+        {
+          "symbol": "in2_invert",
+          "label": "In 3 Phase Invert",
+          "min": 0,
+          "max": 1,
+          "unit": "",
+          "smoothing": {
+            "mode": "linear",
+            "timeConstant": 0.01
+          }
+        },
+        {
+          "symbol": "in3_invert",
+          "label": "In 4 Phase Invert",
+          "min": 0,
+          "max": 1,
+          "unit": "",
+          "smoothing": {
+            "mode": "linear",
+            "timeConstant": 0.01
+          }
         }
       ],
-      "comment": "Mixer blocks (dsp lives in engine.cpp Process(), not a DSP wrapper). Per-input level and stereo pan, applied to each of the kMixerInputCount independent input jacks before they're summed into port 0 - the core replacement for the web's per-input GainNode + StereoPanner. Symbols match the web MixerBlock's in{i}_level/in{i}_pan param keys so the UI and the desktop bridge forward them unchanged."
+      "comment": "Mixer blocks (dsp lives in engine.cpp Process(), not a DSP wrapper). Per-input level and stereo pan, applied to each of the kMixerInputCount independent input jacks before they're summed into port 0 - the core replacement for the web's per-input GainNode + StereoPanner. Symbols match the web MixerBlock's in{i}_level/in{i}_pan param keys so the UI and the desktop bridge forward them unchanged. in{i}_invert (>= 0.5 flips that input's polarity) is appended after all level/pan pairs, so existing indices - and the host automation slots built on them - stay put."
     },
     "synth": {
       "cppFile": "synth_block.cpp",

@@ -184,6 +184,9 @@ describe('EffectDetailsDialog', () => {
     expect(screen.queryByRole('button', { name: /Bypass|Enable/ })).not.toBeInTheDocument()
     expect(screen.getByText('IN')).toBeInTheDocument()
     expect(screen.getByText('OUT')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Invert phase, Input 2' }))
+    expect(useGraphStore.getState().blocks[0]?.params).toEqual({ in1_invert: 1 })
   })
 
   it('places selectboxes after the knobs for delay', () => {

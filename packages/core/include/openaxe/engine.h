@@ -567,8 +567,9 @@ class AudioEngine {
 
   // ── Bypass / master bus (real-time safe, lock-free) ──────────────────
   // No-op if id is unknown. While bypassed, the block's DSP is skipped and
-  // its port-0 input passes through to its output unchanged. A reverb or
-  // delay is first left to ring out under that signal.
+  // its port-0 input passes through to its output unchanged, after a 10 ms
+  // crossfade. The DSP keeps running, unheard, until it holds no old audio; a
+  // reverb or delay is instead left to ring out under that signal.
   void SetBypass(BlockId id, bool bypassed);
   bool IsBypassed(BlockId id) const;
 
@@ -759,11 +760,13 @@ class AudioEngine {
   void RunDsp(BlockState& state, int start, int num_frames);
   bool SplitTailBypass(BlockState& state, bool bypassed, int num_frames);
   void JoinTailBypass(BlockState& state, bool bypassed, int num_frames);
-  // Post-IR low-cut/high-cut for cab blocks (issue #373): re-derives the cut
-  // biquads when the params or sample rate changed, then runs the wet signal
-  // through the active stages. See the definition in engine.cpp.
-  static void ApplyCabCuts(BlockState& state, float* out_l, float* out_r, int num_frames,
-                           double sample_rate);
+  bool BeginFadeBypass(BlockState& state, bool bypassed, int num_frames);
+  void FadeBypass(BlockState& state, bool bypassed, int num_frames);
+  static bool MakesStereo(const BlockState& state, const std::vector<RoutingEdge>& incoming);
+  void FoldAmpInput(BlockState& state, bool stereo_in, int num_frames);
+  // Post-IR low-cut/high-cut for cab blocks (issue #373), smoothed so moving
+  // them does not click. See the definition in engine.cpp.
+  static void ApplyCabCuts(BlockState& state, float* out_l, float* out_r, int num_frames);
   // Copy the schema-derived smoothing policy + the live ramp state for `state`
   // from its current param mirror (issue #122). Called on the control thread
   // whenever the param surface changes - AddBlock, reverb algorithm switch,

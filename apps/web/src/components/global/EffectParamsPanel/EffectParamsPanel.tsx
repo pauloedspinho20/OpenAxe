@@ -8,6 +8,7 @@ import {
   getParamSchema,
   type ParamFieldSchema,
 } from '@/effects/paramSchema'
+import { ParamToggle } from '@/components/global/ParamToggle/ParamToggle'
 import { ParamMidiMenu } from '@/components/midi/ParamMidiMenu/ParamMidiMenu'
 import { actionKey } from '@/midi/actions'
 import { useMidiStore } from '@/state/midiStore'
@@ -115,7 +116,7 @@ export function EffectParamsPanel({ blockId, block }: EffectParamsPanelProps) {
   // state, rather than block.getParams(), drives what is displayed.
   const { values, setParam } = useBlockParamValues(blockId, block)
   const kindKnobSize = KNOB_SIZE_BY_KIND[block.kind]
-  // The Mixer's knobs are labelled by (and enabled for) whatever is wired into
+  // The Mixer's controls are labelled by (and enabled for) whatever is wired into
   // each input (issue #428), so its schema is resolved against the live graph
   // topology (without subscribing to param-only edits).
   const isMixer = block.kind === 'mixer'
@@ -146,7 +147,7 @@ export function EffectParamsPanel({ blockId, block }: EffectParamsPanelProps) {
     paramKey: string
     paramLabel: string
   } | null>(null)
-  const handleOpenMidiMenu = useCallback((field: KnobField, anchor: ContextMenuAnchor) => {
+  const handleOpenMidiMenu = useCallback((field: ParamFieldSchema, anchor: ContextMenuAnchor) => {
     setMidiMenu({
       anchor,
       paramKey: field.key,
@@ -187,6 +188,21 @@ export function EffectParamsPanel({ blockId, block }: EffectParamsPanelProps) {
 
     const current =
       typeof values[field.key] === 'number' ? (values[field.key] as number) : field.defaultValue
+    if (field.control === 'toggle') {
+      return (
+        <ParamToggle
+          key={field.key}
+          field={field}
+          value={current}
+          highlighted={
+            !field.disabled &&
+            learningKey === actionKey({ kind: 'param', blockId, paramKey: field.key })
+          }
+          onChange={(value) => setParam(field.key, value)}
+          onContextMenu={(e) => handleOpenMidiMenu(field, { x: e.clientX, y: e.clientY })}
+        />
+      )
+    }
     if (field.fader) {
       return (
         <div
