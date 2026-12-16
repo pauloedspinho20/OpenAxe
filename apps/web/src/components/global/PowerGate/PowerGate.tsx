@@ -113,12 +113,13 @@ export function PowerGate({
 
         {status === 'error' && error && <p className={styles.error}>{error}</p>}
 
-        <Panel label={tone3000Text}>
+        <Panel>
+          <p className="label">{tone3000Text}</p>
           {auth.status === 'connected' ? (
-            <HardwareButton label="Disconnect" onClick={() => auth.disconnect()} />
+            <HardwareButton variant="danger" label="Disconnect" onClick={() => auth.disconnect()} />
           ) : (
             <HardwareButton
-              label={auth.pendingFlow ? 'Connecting…' : 'Connect'}
+              label={auth.pendingFlow ? 'Connecting' : 'Connect'}
               disabled={auth.pendingFlow}
               onClick={() => void auth.connect()}
             />
