@@ -12,7 +12,8 @@ namespace openaxe::dsp {
 //
 // Parameters (see filter.cpp):
 //   type (0 Wah,1 Env,2 Ladder), frequency 350-2200Hz, q 0.5-10,
-//   drive 0-1, sensitivity 0-1, mode 0 pedal/1 env/2 lfo, lfo_rate 0.1-10Hz
+//   drive 0-1, sensitivity 0-1 (how far the envelope or LFO moves the cutoff;
+//   0 = not at all), mode 0 pedal/1 env/2 lfo, lfo_rate 0.1-10Hz
 class Filter {
  public:
   struct ParamInfo {
@@ -33,6 +34,9 @@ class Filter {
 
   void Reset(double sample_rate);
   void Process(const float* const* input, float* const* output, int num_frames);
+
+  // Output delay in samples (the oversampler's), current after Reset.
+  int LatencySamples() const;
 
   static int ParamCount();
   static const ParamInfo& GetParamInfo(int index);

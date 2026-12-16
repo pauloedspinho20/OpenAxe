@@ -1,14 +1,15 @@
 #include "openaxe/dsp/filter.h"
 
-// High-quality Filter block (issue #619):
-//   - Type 0 (Wah): ZDF TPT SVF resonant wah (safe for per-sample modulation,
-//     subtle lowpass body blend for CryBaby warmth, zero TDF-II zipper noise).
-//   - Type 1 (Envelope): ZDF TPT SVF driven by stereo-linked guitar-DI-tuned
-//     envelope follower with exponential (octave-based) cutoff sweep.
-//   - Type 2 (Ladder): True 4-pole nonlinear dspark::LadderFilter (24 dB/oct)
-//     supporting Pedal, Envelope, and LFO modulation modes.
-//   - Pre-filter drive + nonlinear ladder run at 2x Polyphase IIR oversampling
-//     (low latency, < -60 dBc aliasing) with unity small-signal level norm.
+// Filter block (issue #619):
+//   - Type 0 (Wah): ZDF TPT SVF resonant bandpass with a little lowpass body,
+//     safe for per-sample cutoff modulation.
+//   - Type 1 (Envelope): the same SVF, driven by a stereo-linked envelope
+//     follower with an exponential (octave-based) sweep.
+//   - Type 2 (Ladder): 4-pole dspark::LadderFilter (24 dB/oct) with Pedal,
+//     Envelope and LFO modulation.
+//   - Everything runs inside a 2x polyphase IIR oversampler, which keeps the
+//     drive's aliasing down and delays the block by LatencySamples(). The
+//     engine delays the dry side of the mix and parallel paths to match.
 
 #include <algorithm>
 #include <array>
@@ -39,6 +40,21 @@ constexpr int kParamCount = 7;
 constexpr int kOversampleFactor = 2;
 constexpr int kChunk = 256;
 constexpr float kTwoPi = 6.28318530718f;
+
+// Envelope sweep at full opening, and LFO swing each way at full sensitivity.
+constexpr float kEnvSweepOctaves = 3.0f;
+constexpr float kLfoSweepOctaves = 2.0f;
+
+// Detector gain at full sensitivity: half open at 1/32 (-30 dBFS). Squared in
+// the sensitivity, so the 0.5 default is half open at 1/8 (-18 dBFS) and 0 is
+// no modulation at all.
+constexpr float kMaxDetectorGain = 32.0f;
+
+// Saturator gain at full drive, and the input peak (about -9 dBFS) whose level
+// the drive leaves alone. Quieter playing comes up, louder playing is
+// compressed.
+constexpr float kMaxDriveGain = 5.0f;
+constexpr float kDriveRefLevel = 0.35f;
 
 const Filter::ParamInfo kParamInfo[kParamCount] = {
 #include "generated/filter_params.inc"
@@ -71,6 +87,7 @@ struct Filter::Impl {
                                  dspark::Oversampling<float>::Mode::PolyphaseIir};
   std::array<std::vector<float>, 2> scratch;
   float* scratch_ptr[2] = {nullptr, nullptr};
+  int latency = 0;  // of the oversampler, in base-rate samples
 
   void Prepare(float sample_rate) {
     sr = sample_rate > 0.0f ? sample_rate : 48000.0f;
@@ -85,6 +102,7 @@ struct Filter::Impl {
 
     dspark::AudioSpec base_spec{sr, kChunk, 2};
     os.prepare(base_spec);
+    latency = os.getLatency();
 
     dspark::AudioSpec hi_spec{sr_hi, kChunk * kOversampleFactor, 2};
     ladder.prepare(hi_spec);
@@ -102,6 +120,8 @@ Filter::Filter() : impl_(std::make_unique<Impl>()) { impl_->Prepare(48000.0f); }
 Filter::~Filter() = default;
 
 void Filter::Reset(double sample_rate) { impl_->Prepare(static_cast<float>(sample_rate)); }
+
+int Filter::LatencySamples() const { return impl_->latency; }
 
 void Filter::Process(const float* const* input, float* const* output, int num_frames) {
   if (num_frames <= 0) return;
@@ -139,8 +159,15 @@ void Filter::Process(const float* const* input, float* const* output, int num_fr
     st.ladder.setDrive(1.0f + drive * 2.5f);
   }
 
-  const float drive_gain = 1.0f + drive * 4.0f;
-  const float drive_inv = 1.0f / drive_gain;  // unity small-signal gain
+  // tanh(g*x) scaled so a kDriveRefLevel peak keeps its level. Tends to the
+  // identity as the drive goes to 0, so the knob starts without a step.
+  const bool driven = drive > 0.001f;
+  const float drive_gain = kMaxDriveGain * drive;
+  const float drive_makeup =
+      driven ? kDriveRefLevel / std::tanh(kDriveRefLevel * drive_gain) : 1.0f;
+
+  const float detector_gain = kMaxDetectorGain * sens * sens;
+  const float lfo_octaves = kLfoSweepOctaves * sens;
 
   for (int offset = 0; offset < num_frames; offset += kChunk) {
     const int n = std::min(kChunk, num_frames - offset);
@@ -167,32 +194,32 @@ void Filter::Process(const float* const* input, float* const* output, int num_fr
       st.lfo_c = nc;
       st.lfo_s = ns;
 
-      // Stereo-linked envelope follower tuned for guitar DI levels (-30..0 dBFS).
-      const float env_raw = st.env.Process(std::max(std::fabs(in_l), std::fabs(in_r)));
-      const float env_norm = std::clamp(env_raw * (1.5f + sens * 8.5f), 0.0f, 1.0f);
+      // Stereo-linked envelope. x / (1 + x) is an S-curve over the level in
+      // dB: it opens gradually across about 40 dB and never hits a hard stop,
+      // so picking dynamics still move the filter on hot signals.
+      const float env = st.env.Process(std::max(std::fabs(in_l), std::fabs(in_r)));
+      const float env_in = env * detector_gain;
+      const float env_octaves = kEnvSweepOctaves * env_in / (1.0f + env_in);
 
-      // Exponential (octave-based) cutoff modulation across ALL filter types.
-      float mod_freq = base_freq;
+      // Exponential (octave-based) cutoff modulation for every filter type.
+      float octaves = 0.0f;
       if (type == 1) {
-        // Envelope filter: always envelope-driven, with optional LFO accent in mode 2.
-        const float oct = env_norm * (1.5f + sens * 2.5f) + (mode == 2 ? lfo * 0.5f : 0.0f);
-        mod_freq = base_freq * std::exp2(oct);
-      } else {
-        // Wah (type 0) and Ladder (type 2) both honor mode (0=Pedal, 1=Env, 2=LFO).
-        if (mode == 1) {
-          mod_freq = base_freq * std::exp2(env_norm * (1.5f + sens * 2.5f));
-        } else if (mode == 2) {
-          mod_freq = base_freq * std::exp2(lfo * (0.4f + sens * 1.6f));
-        }
+        // Always envelope-driven, with an LFO accent in mode 2.
+        octaves = env_octaves + (mode == 2 ? lfo * sens : 0.0f);
+      } else if (mode == 1) {
+        octaves = env_octaves;
+      } else if (mode == 2) {
+        octaves = lfo * lfo_octaves;
       }
+      float mod_freq = octaves != 0.0f ? base_freq * std::exp2(octaves) : base_freq;
       mod_freq = std::clamp(mod_freq, 30.0f, max_cutoff);
 
-      // Pre-filter drive (at 2x oversampled rate for alias-free saturation).
+      // Pre-filter drive (at the oversampled rate).
       float x_l = in_l;
       float x_r = in_r;
-      if (drive > 0.001f) {
-        x_l = std::tanh(x_l * drive_gain) * drive_inv;
-        x_r = std::tanh(x_r * drive_gain) * drive_inv;
+      if (driven) {
+        x_l = std::tanh(x_l * drive_gain) * drive_makeup;
+        x_r = std::tanh(x_r * drive_gain) * drive_makeup;
       }
 
       if (type == 2) {

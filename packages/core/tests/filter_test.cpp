@@ -1,11 +1,12 @@
 // End-to-end test for the Filter DSP (kFilter, issue #619):
 // verifies TPT SVF analytical accuracy, Ladder lowpass + Envelope/LFO modes +
-// bounded resonance at max Q, Wah bandpass rejection, stereo-linked envelope
-// tracking on guitar DI levels, and alias-free drive.
+// bounded resonance at max Q, Wah bandpass rejection, envelope tracking over
+// guitar DI levels, sensitivity 0 as "no modulation", and drive level.
 #include "openaxe/dsp/filter.h"
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <string>
 #include <vector>
 
@@ -169,6 +170,98 @@ void TestWahBandpass() {
   OPENAXE_EXPECT(off_fc / kInputRms < 0.15);
 }
 
+// Cutoff the modulation settles at for a steady 100 Hz tone, read from how much
+// of a tiny 12 kHz tone the Ladder lets through: more means further open.
+double OpennessAt(float amp, float sensitivity, int mode) {
+  constexpr int kTotal = 48000;
+  constexpr int kSettle = 24000;
+  constexpr float kProbeHz = 12000.0f;
+  Filter f;
+  f.Reset(48000);
+  f.SetParam(0, 2.0f);
+  f.SetParam(1, 800.0f);
+  f.SetParam(2, 0.5f);
+  f.SetParam(4, sensitivity);
+  f.SetParam(5, static_cast<float>(mode));
+  std::vector<float> in(kTotal), l(kTotal), r(kTotal);
+  for (int i = 0; i < kTotal; ++i) {
+    in[i] = amp * std::sin(6.28318530718f * 100.0f * static_cast<float>(i % 480) / 48000.0f) +
+            1e-3f * std::sin(6.28318530718f * kProbeHz * static_cast<float>(i % 480) / 48000.0f);
+  }
+  const float* ip[2] = {in.data(), in.data()};
+  float* op[2] = {l.data(), r.data()};
+  f.Process(ip, op, kTotal);
+  double re = 0.0, im = 0.0;
+  for (int i = kSettle; i < kTotal; ++i) {
+    const double a = 6.283185307179586 * kProbeHz * (i % 480) / 48000.0;
+    re += l[i] * std::cos(a);
+    im += l[i] * std::sin(a);
+  }
+  return 20.0 * std::log10(std::sqrt(re * re + im * im) * 2.0 / (kTotal - kSettle) / 1e-3 + 1e-12);
+}
+
+// Picking dynamics must keep moving the filter from -30 dBFS to 0 dBFS at the
+// default sensitivity, rather than pinning it open partway up.
+void TestEnvelopeTracksGuitarLevels() {
+  const float levels[] = {0.03f, 0.1f, 0.25f, 0.5f, 1.0f};
+  double previous = OpennessAt(0.0f, 0.5f, 1);
+  for (const float level : levels) {
+    const double open = OpennessAt(level, 0.5f, 1);
+    if (open < previous + 3.0) {
+      std::fprintf(stderr, "  level %.2f: %.1f dB, previous %.1f dB\n", level, open, previous);
+    }
+    OPENAXE_EXPECT(open > previous + 3.0);
+    previous = open;
+  }
+}
+
+// Sensitivity 0 is the pedal position, bit for bit, whatever the modulation.
+void TestZeroSensitivityIsNoModulation() {
+  constexpr int kFrames = 24000;
+  std::vector<float> in(kFrames);
+  for (int i = 0; i < kFrames; ++i) in[i] = 0.5f * std::sin(0.05f * static_cast<float>(i));
+  const float* ip[2] = {in.data(), in.data()};
+  const auto run = [&](int type, int mode) {
+    Filter f;
+    f.Reset(48000);
+    f.SetParam(0, static_cast<float>(type));
+    f.SetParam(4, 0.0f);
+    f.SetParam(5, static_cast<float>(mode));
+    std::vector<float> l(kFrames), r(kFrames);
+    float* op[2] = {l.data(), r.data()};
+    f.Process(ip, op, kFrames);
+    return l;
+  };
+  for (int type = 0; type < 3; ++type) {
+    const std::vector<float> pedal = run(type, 0);
+    OPENAXE_EXPECT(run(type, 1) == pedal);
+    OPENAXE_EXPECT(run(type, 2) == pedal);
+  }
+}
+
+// Drive holds the level of ordinary playing, and a full-scale signal is
+// compressed by it rather than dropped out of the mix.
+void TestDriveKeepsLevel() {
+  const auto change_db = [](float amp, float drive) {
+    Filter clean, driven;
+    for (Filter* f : {&clean, &driven}) {
+      f->Reset(48000);
+      f->SetParam(1, 800.0f);
+      f->SetParam(2, 0.5f);
+    }
+    driven.SetParam(3, drive);
+    return 20.0 * std::log10(OutputRms(driven, 800.0f, 12000, amp) /
+                             OutputRms(clean, 800.0f, 12000, amp));
+  };
+  for (const float drive : {0.01f, 0.25f, 0.5f, 1.0f}) {
+    OPENAXE_EXPECT(std::fabs(change_db(0.3f, drive)) < 2.0);
+  }
+  OPENAXE_EXPECT(change_db(1.0f, 1.0f) > -8.0);
+  OPENAXE_EXPECT(change_db(0.05f, 1.0f) < 6.0);
+  // The knob starts from the clean sound, with no step.
+  OPENAXE_EXPECT(std::fabs(change_db(1.0f, 0.01f)) < 0.1);
+}
+
 }  // namespace
 
 int main() {
@@ -179,6 +272,9 @@ int main() {
   TestLadderLowpassAndBoundedMaxQ();
   TestLadderHonorsEnvelopeMode();
   TestWahBandpass();
+  TestEnvelopeTracksGuitarLevels();
+  TestZeroSensitivityIsNoModulation();
+  TestDriveKeepsLevel();
 
   return openaxe::test::g_failures == 0 ? 0 : 1;
 }
