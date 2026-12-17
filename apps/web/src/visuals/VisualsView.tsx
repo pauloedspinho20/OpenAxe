@@ -13,6 +13,7 @@ import { useRegisterViewHistory } from '../hooks/useRegisterViewHistory'
 import { VIDEO_SIZES } from '../media/videoFormats'
 import { cameraController } from '../motion/cameraController'
 import { isMotionFeatureId, requiredTasksForFeatures } from '../motion/features'
+import type { VisionTask } from '../motion/types'
 import { getShellKind } from '../native/openaxe'
 import { useCameraModal } from '../state/cameraModalStore'
 import { useMotionStore } from '../state/motionStore'
@@ -252,13 +253,15 @@ export function VisualsView({
   const [gestureTriggersEnabled, setGestureTriggersEnabled] = useState(false)
 
   useEffect(() => {
-    const motionSources = mods
-      .filter((m) => m.enabled && isMotionFeatureId(m.source))
-      .map((m) => m.source)
-    const tasks = requiredTasksForFeatures(motionSources.filter(isMotionFeatureId))
-    if (gestureTriggersEnabled && !tasks.includes('hands')) tasks.push('hands')
-    void cameraController.setRequiredTasks(tasks)
-  }, [mods, gestureTriggersEnabled])
+    if (!active) return
+    const sources = mods.filter((m) => m.enabled).map((m) => m.source)
+    const features = sources.filter(isMotionFeatureId)
+    const tasks = new Set<VisionTask>(features.length > 0 ? requiredTasksForFeatures(features) : [])
+    for (const t of def.motionTasks ?? []) tasks.add(t)
+    if (gestureTriggersEnabled) tasks.add('hands')
+    cameraController.requestTasks('visuals', [...tasks])
+    return () => cameraController.requestTasks('visuals', null)
+  }, [active, mods, def, gestureTriggersEnabled])
 
   useEffect(() => {
     if (!active || !gestureTriggersEnabled || isPlugin) return

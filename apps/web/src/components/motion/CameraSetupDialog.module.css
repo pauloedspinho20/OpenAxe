@@ -1,17 +1,17 @@
 .layout {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: 12px;
 }
 
 .previewWrap {
   position: relative;
   width: 100%;
   aspect-ratio: 16 / 9;
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-sm);
   overflow: hidden;
-  border: 1px solid var(--border-subtle);
-  background: var(--surface-recessed);
+  border: 1px solid var(--seam);
+  background: var(--panel-recessed);
 }
 
 .previewVideo,
@@ -34,29 +34,29 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: var(--space-2);
-  padding: var(--space-4);
+  gap: 8px;
+  padding: 16px;
   text-align: center;
-  color: var(--text-muted);
-  font-size: var(--text-sm);
+  color: var(--ink-2);
+  font-size: 12px;
 }
 
 .overlayBadge {
   position: absolute;
-  left: var(--space-2);
-  bottom: var(--space-2);
+  left: 8px;
+  bottom: 8px;
   padding: 2px 8px;
-  border-radius: var(--radius-xs, 4px);
+  border-radius: var(--r-sm);
   background: rgba(0, 0, 0, 0.65);
   color: #fff;
-  font-size: var(--text-xs);
-  font-family: var(--font-mono, monospace);
+  font-size: 11px;
+  font-family: var(--font-display);
 }
 
 .controlsGrid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: var(--space-2);
+  gap: 8px;
   align-items: end;
 }
 
@@ -65,13 +65,13 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-2);
+  gap: 8px;
 }
 
 .metersGrid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: var(--space-2);
+  gap: 8px;
 }
 
 .meterItem {
@@ -79,22 +79,22 @@
   flex-direction: column;
   gap: 4px;
   padding: 6px 8px;
-  border-radius: var(--radius-xs, 4px);
-  border: 1px solid var(--border-subtle);
-  background: var(--surface-recessed);
+  border-radius: var(--r-sm);
+  border: 1px solid var(--seam);
+  background: var(--panel-recessed);
 }
 
 .meterLabel {
   display: flex;
   justify-content: space-between;
-  font-size: var(--text-xs);
-  color: var(--text-muted);
+  font-size: 11px;
+  color: var(--ink-2);
 }
 
 .meterTrack {
   height: 6px;
   border-radius: 3px;
-  background: var(--surface-panel);
+  background: var(--panel);
   overflow: hidden;
 }
 
@@ -106,23 +106,23 @@
 
 .privacyNote {
   margin: 0;
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border-subtle);
-  background: var(--surface-recessed);
-  font-size: var(--text-xs);
-  color: var(--text-muted);
+  padding: 8px 12px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--seam);
+  background: var(--panel-recessed);
+  font-size: 11px;
+  color: var(--ink-2);
   line-height: 1.45;
 }
 
 .errorText {
   margin: 0;
-  font-size: var(--text-xs);
-  color: var(--state-danger, #ef4444);
+  font-size: 11px;
+  color: var(--state-danger);
 }
 
 .hintText {
   margin: 0;
-  font-size: var(--text-xs);
-  color: var(--text-muted);
+  font-size: 11px;
+  color: var(--ink-2);
 }

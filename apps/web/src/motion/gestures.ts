@@ -57,9 +57,16 @@ function countExtendedFingers(hand: HandLandmarks): {
   return { index, middle, ring, pinky, count }
 }
 
+/** Wrist height (0 = top of the picture) a hand has to be above to make a pose. */
+const POSE_MAX_Y = 0.55
+const RAISED_MAX_Y = 0.32
+
 /**
  * Discrete gesture detector with hold-time progress and cooldown (PRD §6.1 M7).
- * Designed to avoid false triggers during normal guitar playing.
+ *
+ * Normal playing must never trigger it: a fretting hand is curled (a fist) or
+ * stretched (an open palm) all the time, so that hand only counts when raised
+ * well clear of the neck, and any hand has to be in the upper half.
  */
 export class GestureDetector {
   private holdMs: number
@@ -85,6 +92,7 @@ export class GestureDetector {
     timestampMs: number,
     hands: HandLandmarks[],
     headNodImpulse: number,
+    frettingHand: HandLandmarks | null = null,
   ): Record<GestureId, GestureState> {
     const rawActive: Record<GestureId, boolean> = {
       openPalm: false,
@@ -96,24 +104,17 @@ export class GestureDetector {
 
     for (const hand of hands) {
       if (hand.score < 0.55 || hand.landmarks.length < 21) continue
-      const fingers = countExtendedFingers(hand)
       const wrist = hand.landmarks[0]!
-      // Open palm: all 4 fingers clearly extended and hand raised into upper 70% of frame.
-      if (fingers.count === 4 && wrist.y < 0.72) {
-        rawActive.openPalm = true
-      }
-      // Fist: all 4 fingers curled and hand in upper 65% of frame.
-      if (fingers.count === 0 && wrist.y < 0.65) {
-        rawActive.fist = true
-      }
-      // Point: only index extended.
-      if (fingers.index && !fingers.middle && !fingers.ring && !fingers.pinky) {
-        rawActive.point = true
-      }
-      // Raised hand: wrist high in top 32% of frame.
-      if (wrist.y < 0.32) {
+      // A raised hand is usually an open one; it must not also fire openPalm.
+      if (wrist.y < RAISED_MAX_Y) {
         rawActive.raisedHand = true
+        continue
       }
+      if (hand === frettingHand || wrist.y >= POSE_MAX_Y) continue
+      const fingers = countExtendedFingers(hand)
+      if (fingers.count === 4) rawActive.openPalm = true
+      else if (fingers.count === 0) rawActive.fist = true
+      else if (fingers.count === 1 && fingers.index) rawActive.point = true
     }
 
     const out = {} as Record<GestureId, GestureState>

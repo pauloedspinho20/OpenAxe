@@ -1,7 +1,8 @@
 import { FEATURE_BY_ID, type AudioFeatures, type FeatureId } from './audio/features'
 import { follow } from './audio/FeatureEngine'
+import { CENTERED_FEATURES } from '../motion/calibration'
 import { isMotionFeatureId, MOTION_FEATURE_BY_ID } from '../motion/features'
-import type { MotionFrame } from '../motion/types'
+import type { MotionFeatureId, MotionFrame } from '../motion/types'
 import type {
   ModCurve,
   ModSourceId,
@@ -107,9 +108,14 @@ export class Modulator {
       const isMotion = isMotionFeatureId(m.source)
       const cyclic = isMotion ? false : (FEATURE_BY_ID[m.source as FeatureId]?.cyclic ?? false)
       // PRD §6.3 V2: motion routes rest at zero effect when camera is off or person is out of view.
+      // Head, lean and neck angle go both ways from their middle, so sitting
+      // straight is zero too and turning the camera on moves nothing.
+      const centered = isMotion && CENTERED_FEATURES.has(m.source as MotionFeatureId)
       const raw = isMotion
         ? motion?.active && motion.confidence > 0
-          ? (motion.features[m.source] ?? 0)
+          ? centered
+            ? (motion.features[m.source as MotionFeatureId] - 0.5) * 2
+            : (motion.features[m.source] ?? 0)
           : 0
         : (audio[m.source as FeatureId] ?? 0)
 
@@ -119,11 +125,14 @@ export class Modulator {
         const tau = m.attack
         s = tau > 0 ? s + wrapDelta(s, raw) * (1 - Math.exp(-dt / tau)) : raw
         s -= Math.floor(s)
+      } else if (raw < 0 || (raw === 0 && s < 0)) {
+        // Attack is moving away from zero, on either side of it.
+        s = -follow(-s, -raw, dt, m.attack, m.release)
       } else s = follow(s, raw, dt, m.attack, m.release)
       this.state.set(m.id, s)
 
       // A cyclic source's value already is a position on the wheel: no curve.
-      const v = cyclic ? s : shape(m.curve, s)
+      const v = cyclic ? s : s < 0 ? -shape(m.curve, -s) : shape(m.curve, s)
       const current = out[p.key]
       if (typeof current !== 'number') continue
       out[p.key] = current + m.amount * v * (p.max - p.min)

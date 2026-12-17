@@ -1,8 +1,10 @@
 import { useEffect } from 'react'
 import { HardwareButton } from '@openaxe/ui'
+import { CAMERA_MIDI_DEVICE_ID } from '../../midi/types'
 import { cameraController } from '../../motion/cameraController'
 import { getShellKind } from '../../native/openaxe'
 import { useCameraModal } from '../../state/cameraModalStore'
+import { useMidiStore } from '../../state/midiStore'
 import { useMotionStore } from '../../state/motionStore'
 import styles from './CameraIndicator.module.css'
 
@@ -16,6 +18,10 @@ export function CameraIndicator() {
   const rigArmed = useMotionStore((s) => s.rigArmed)
   const rigMappingsCount = useMotionStore((s) => s.rigMappings.length)
   const rigPresetGesturesEnabled = useMotionStore((s) => s.rigPresetGesturesEnabled)
+  const cameraMidiMapped = useMidiStore((s) =>
+    s.mappings.some((m) => m.match.deviceId === CAMERA_MIDI_DEVICE_ID),
+  )
+  const synthExpressionEnabled = useMotionStore((s) => s.synthExpressionEnabled)
   const setRigArmed = useMotionStore((s) => s.setRigArmed)
   const panicDisarmRig = useMotionStore((s) => s.panicDisarmRig)
   const openSetup = useCameraModal((s) => s.openSetup)
@@ -24,7 +30,7 @@ export function CameraIndicator() {
   useEffect(() => {
     if (!rigArmed) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.altKey && e.shiftKey && e.key.toLowerCase() === 'x') {
+      if (e.altKey && e.shiftKey && e.code === 'KeyX') {
         e.preventDefault()
         panicDisarmRig()
       }
@@ -36,7 +42,8 @@ export function CameraIndicator() {
   if (getShellKind() === 'plugin') return null
   if (status !== 'running' && status !== 'starting') return null
 
-  const hasRigControl = rigMappingsCount > 0 || rigPresetGesturesEnabled
+  const hasRigControl =
+    rigMappingsCount > 0 || rigPresetGesturesEnabled || synthExpressionEnabled || cameraMidiMapped
 
   return (
     <div

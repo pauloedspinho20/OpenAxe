@@ -48,7 +48,7 @@ test.describe('Camera control & MIDI device settings (#663)', () => {
     if (browserName === 'chromium') {
       // Chromium runs with --use-fake-device-for-media-stream
       await page.getByRole('button', { name: 'Start Camera' }).click()
-      await expect(page.getByTestId('camera-indicator')).toBeVisible({ timeout: 10000 })
+      await expect(page.getByTestId('camera-indicator')).toBeVisible({ timeout: 30_000 })
 
       // Close the setup modal so we can verify & stop from the global header indicator
       await page.getByRole('button', { name: 'Close' }).click()
@@ -63,5 +63,39 @@ test.describe('Camera control & MIDI device settings (#663)', () => {
       (u) => u.includes('googleapis.com') || u.includes('jsdelivr') || u.includes('mediapipe'),
     )
     expect(cameraExternal).toEqual([])
+  })
+
+  // The app used to show a running camera that tracked nothing, so this runs the
+  // real models on Chromium's test picture. Needs `pnpm models`.
+  test('loads every model and processes frames, with nothing sent out', async ({
+    page,
+    context,
+    request,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== 'chromium-desktop', 'needs a fake camera; slow elsewhere')
+    const model = await request.get('/mediapipe/models/hand_landmarker.task')
+    const haveModels = !(model.headers()['content-type'] ?? '').includes('text/html')
+    test.skip(!haveModels && !process.env.CI, 'run `pnpm --filter @openaxe/web models` first')
+    test.setTimeout(150_000)
+
+    // On the context, so requests made by the vision worker count too.
+    const outside: string[] = []
+    context.on('request', (req) => {
+      if (/googleapis|gstatic|jsdelivr|unpkg/.test(req.url())) outside.push(req.url())
+    })
+
+    await page.goto('/')
+    await page.getByRole('button', { name: /Power on/i }).click()
+    await page.getByRole('button', { name: 'Settings', exact: true }).click()
+    await page.getByRole('tab', { name: 'MIDI' }).click()
+    await page.getByRole('button', { name: 'Camera setup…' }).click()
+    await page.getByRole('button', { name: 'Start Camera' }).click()
+
+    // Frame rate, latency, quality, then where the models run.
+    await expect(page.getByText(/^[1-9]\d* fps · \d+ ms · \w+ · (GPU|CPU)/)).toBeVisible({
+      timeout: 120_000,
+    })
+    await expect(page.getByText(/The camera is on, but/)).toBeHidden()
+    expect(outside).toEqual([])
   })
 })

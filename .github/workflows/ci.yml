@@ -179,6 +179,10 @@ jobs:
           name: web-dist
           path: apps/web/dist
 
+      # The dev server serves these; camera-tracking.spec.ts runs real inference.
+      - name: Fetch MediaPipe models
+        run: node scripts/fetch-mediapipe-models.mjs
+
       - name: Cache Playwright browsers
         id: playwright-cache
         uses: actions/cache@v6

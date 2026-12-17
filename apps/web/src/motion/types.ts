@@ -38,6 +38,11 @@ export interface PoseLandmarks {
 /** One backend-agnostic vision inference output (PRD §9 A3). */
 export interface VisionFrame {
   timestampMs: number
+  /**
+   * Image width / height. Landmarks are normalized per axis, so a distance
+   * across both axes is only right after scaling x by this. Default 1.
+   */
+  aspect?: number
   hands: HandLandmarks[]
   face: FaceLandmarks | null
   pose: PoseLandmarks | null
@@ -107,6 +112,8 @@ export type MotionFeatures = Record<MotionFeatureId, number>
 /** Smoothed, privacy-safe keypoints exposed to VISUALS scenes (PRD §6.3 V5, D6). */
 export interface SmoothedLandmarks {
   frettingHand: Point3D[] | null
+  /** Elbow of the fretting arm (needs the pose model). */
+  frettingElbow?: Point3D | null
   pickingHand: Point3D[] | null
   headCenter: Point3D | null
   shoulders: [Point3D, Point3D] | null
@@ -116,6 +123,10 @@ export interface MotionFrame {
   timestampMs: number
   active: boolean
   confidence: number
+  /** Detection score of the fretting hand, 0 when it isn't seen. */
+  frettingScore: number
+  /** Image width / height (see `VisionFrame.aspect`). */
+  aspect: number
   features: MotionFeatures
   gestures: Record<GestureId, GestureState>
   landmarks: SmoothedLandmarks
@@ -144,10 +155,18 @@ export interface VisionBackendOptions {
   modelsBaseUrl: string
 }
 
+/** What a backend managed to load. */
+export interface VisionBackendStatus {
+  /** Where inference runs ("GPU", "CPU"), or "unavailable" when nothing loaded. */
+  backend: string
+  missingModels: string[]
+  errors: string[]
+}
+
 /** Swappable vision runtime interface (PRD §9 A3). */
 export interface VisionBackend {
-  init(options: VisionBackendOptions): Promise<{ backend: string; missingModels: string[] }>
+  init(options: VisionBackendOptions): Promise<VisionBackendStatus>
   detect(source: ImageBitmap, timestampMs: number): Promise<VisionFrame>
-  setTasks(tasks: VisionTask[]): Promise<void>
+  setTasks(tasks: VisionTask[]): Promise<VisionBackendStatus | null>
   dispose(): void
 }

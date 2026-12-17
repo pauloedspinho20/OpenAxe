@@ -147,14 +147,18 @@ void MidiRouter::Select(const std::string& id) {
 void MidiRouter::SetDeviceRules(bool default_enabled,
                                 std::unordered_map<std::string, MidiPortRouting> rules) {
   std::lock_guard<std::mutex> lock(mutex_);
-  auto next_synth = [&](const std::string& id) {
+  // Also true when only the channel filter changes: a note held on the old
+  // channel would never get its note-off.
+  auto keeps_feed = [&](const std::string& id) {
     const auto it = rules.find(id);
-    if (it != rules.end()) return it->second.enabled && it->second.to_synth;
-    return default_enabled;
+    const MidiPortRouting next =
+        it != rules.end() ? it->second : MidiPortRouting{default_enabled, -1, true, true};
+    if (!next.enabled || !next.to_synth) return false;
+    return next.channel == -1 || next.channel == RuleForLocked(id).channel;
   };
   bool loses_a_feed = false;
   for (const Port& p : ports_) {
-    if (RoutesSynthLocked(p.info.id) && !next_synth(p.info.id)) loses_a_feed = true;
+    if (RoutesSynthLocked(p.info.id) && !keeps_feed(p.info.id)) loses_a_feed = true;
   }
   use_device_rules_ = true;
   default_enabled_ = default_enabled;

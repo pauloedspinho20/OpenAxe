@@ -1,7 +1,8 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { cameraController } from '../../motion/cameraController'
 import { getShellKind } from '../../native/openaxe'
 import { useMotionStore } from '../../state/motionStore'
+import { useViewHistoryStore } from '../../state/viewHistoryStore'
 
 export interface TheoryCameraNavHandlers {
   onNext?: () => void
@@ -11,28 +12,30 @@ export interface TheoryCameraNavHandlers {
 }
 
 /**
- * Hands-free THEORY navigation via camera gestures (PRD §6.5 T5).
- * Opt-in via `useMotionStore.theoryNavEnabled` (off by default).
- * - headNod / openPalm -> Next item / chord
- * - fist -> Previous item / chord
- * - raisedHand -> Play / Stop
- * - point -> Tempo +5 BPM
+ * Hands-free THEORY navigation by camera gesture (PRD §6.5 T5), off until
+ * turned on in Camera Setup. THEORY stays mounted behind the other views, so
+ * gestures only count while it is the one on screen.
+ * - head nod, open palm: next
+ * - fist: previous
+ * - raised hand: play / stop
+ * - point: tempo +5 BPM
  */
-export function useTheoryCameraNav(active: boolean, handlers: TheoryCameraNavHandlers): void {
+export function useTheoryCameraNav(handlers: TheoryCameraNavHandlers): void {
   const enabled = useMotionStore((s) => s.theoryNavEnabled)
+  const latest = useRef(handlers)
+  useEffect(() => {
+    latest.current = handlers
+  })
 
   useEffect(() => {
-    if (!active || !enabled || getShellKind() === 'plugin') return
+    if (!enabled || getShellKind() === 'plugin') return
     return cameraController.onGestureTrigger((gesture) => {
-      if (gesture === 'headNod' || gesture === 'openPalm') {
-        handlers.onNext?.()
-      } else if (gesture === 'fist') {
-        handlers.onPrev?.()
-      } else if (gesture === 'raisedHand') {
-        handlers.onTogglePlay?.()
-      } else if (gesture === 'point') {
-        handlers.onTempoDelta?.(5)
-      }
+      if (useViewHistoryStore.getState().activeView !== 'theory') return
+      const h = latest.current
+      if (gesture === 'headNod' || gesture === 'openPalm') h.onNext?.()
+      else if (gesture === 'fist') h.onPrev?.()
+      else if (gesture === 'raisedHand') h.onTogglePlay?.()
+      else if (gesture === 'point') h.onTempoDelta?.(5)
     })
-  }, [active, enabled, handlers])
+  }, [enabled])
 }

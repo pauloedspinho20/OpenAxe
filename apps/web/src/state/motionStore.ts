@@ -10,7 +10,7 @@ import type {
   QualityLevel,
   VisionTask,
 } from '../motion/types'
-import { emptyMotionFeatures } from '../motion/features'
+import { restMotionFeatures } from '../motion/calibration'
 import { emptyGestureStates } from '../motion/gestures'
 import type { CameraRigMapping, RigGestureAction } from '../motion/rigControl'
 import type { NeckCalibration, ProjectedFingertip } from '../motion/neckTracker'
@@ -32,7 +32,9 @@ let latestMotionFrame: MotionFrame = {
   timestampMs: 0,
   active: false,
   confidence: 0,
-  features: emptyMotionFeatures(),
+  frettingScore: 0,
+  aspect: 1,
+  features: restMotionFeatures(),
   gestures: emptyGestureStates(),
   landmarks: {
     frettingHand: null,
@@ -78,8 +80,6 @@ export interface MotionState {
   rigPresetGesturesEnabled: boolean
   rigMappings: CameraRigMapping[]
   rigGestureBindings: Partial<Record<GestureId, RigGestureAction>>
-  /** Learn-one-at-a-time isolation (R2). */
-  learnOnlyFeature: MotionFeatureId | null
   /** Synth expression CC forwarding (R7). */
   synthExpressionEnabled: boolean
   synthExpressionSource: MotionFeatureId
@@ -89,7 +89,6 @@ export interface MotionState {
   /** Stored per camera device id (or 'default'). */
   neckCalibrations: Record<string, NeckCalibration>
   theoryNavEnabled: boolean
-  autoNeckCalibrationEnabled: boolean
   neckLost: boolean
 
   // ── Phase 7: Posture & technique observations (T8, off by default) ─────────
@@ -101,6 +100,8 @@ export interface MotionState {
   status: CameraStatus
   error: string | null
   missingModels: string[]
+  /** Why tracking isn't working although the camera is on. */
+  trackingError: string | null
   backendName: string | null
   availableDevices: CameraDeviceInfo[]
   activeTasks: VisionTask[]
@@ -127,13 +128,11 @@ export interface MotionState {
   removeRigMapping: (id: string) => void
   clearRigMappings: () => void
   setRigGestureBinding: (gesture: GestureId, action: RigGestureAction | null) => void
-  setLearnOnlyFeature: (feature: MotionFeatureId | null) => void
   setSynthExpression: (enabled: boolean, source?: MotionFeatureId, cc?: 1 | 11) => void
 
   setNeckCalibration: (cameraKey: string, cal: NeckCalibration) => void
   clearNeckCalibration: (cameraKey: string) => void
   setTheoryNavEnabled: (enabled: boolean) => void
-  setAutoNeckCalibrationEnabled: (enabled: boolean) => void
   setNeckLost: (lost: boolean) => void
 
   setPostureObservationsEnabled: (enabled: boolean) => void
@@ -141,7 +140,11 @@ export interface MotionState {
   setPostureObservations: (obs: PostureObservation[]) => void
 
   setStatus: (status: CameraStatus, error?: string | null) => void
-  setBackendInfo: (backendName: string | null, missingModels?: string[]) => void
+  setBackendInfo: (
+    backendName: string | null,
+    missingModels?: string[],
+    trackingError?: string | null,
+  ) => void
   setAvailableDevices: (devices: CameraDeviceInfo[]) => void
   setActiveTasks: (tasks: VisionTask[]) => void
   setTelemetry: (
@@ -168,17 +171,15 @@ export const useMotionStore = create<MotionState>()(
       rigPresetGesturesEnabled: false,
       rigMappings: [],
       rigGestureBindings: {
-        openPalm: 'nextScene',
-        fist: 'prevScene',
+        openPalm: 'nextSlot',
+        fist: 'prevSlot',
       },
-      learnOnlyFeature: null,
       synthExpressionEnabled: false,
       synthExpressionSource: 'mouthOpen',
       synthExpressionCc: 11,
 
       neckCalibrations: {},
       theoryNavEnabled: false,
-      autoNeckCalibrationEnabled: true,
       neckLost: false,
 
       postureObservationsEnabled: false,
@@ -188,6 +189,7 @@ export const useMotionStore = create<MotionState>()(
       status: 'off',
       error: null,
       missingModels: [],
+      trackingError: null,
       backendName: null,
       availableDevices: [],
       activeTasks: ['hands', 'face'],
@@ -247,7 +249,6 @@ export const useMotionStore = create<MotionState>()(
           else delete next[gesture]
           return { rigGestureBindings: next }
         }),
-      setLearnOnlyFeature: (learnOnlyFeature) => set({ learnOnlyFeature }),
       setSynthExpression: (enabled, source, cc) =>
         set((state) => ({
           synthExpressionEnabled: enabled,
@@ -266,8 +267,6 @@ export const useMotionStore = create<MotionState>()(
           return { neckCalibrations: rest, neckLost: false }
         }),
       setTheoryNavEnabled: (theoryNavEnabled) => set({ theoryNavEnabled }),
-      setAutoNeckCalibrationEnabled: (autoNeckCalibrationEnabled) =>
-        set({ autoNeckCalibrationEnabled }),
       setNeckLost: (neckLost) => set({ neckLost }),
 
       setPostureObservationsEnabled: (postureObservationsEnabled) =>
@@ -276,7 +275,8 @@ export const useMotionStore = create<MotionState>()(
       setPostureObservations: (postureObservations) => set({ postureObservations }),
 
       setStatus: (status, error = null) => set({ status, error }),
-      setBackendInfo: (backendName, missingModels = []) => set({ backendName, missingModels }),
+      setBackendInfo: (backendName, missingModels = [], trackingError = null) =>
+        set({ backendName, missingModels, trackingError }),
       setAvailableDevices: (availableDevices) => set({ availableDevices }),
       setActiveTasks: (activeTasks) => set({ activeTasks }),
       setTelemetry: (fps, latencyMs, effectiveQuality) => set({ fps, latencyMs, effectiveQuality }),
@@ -301,7 +301,6 @@ export const useMotionStore = create<MotionState>()(
         synthExpressionCc: state.synthExpressionCc,
         neckCalibrations: state.neckCalibrations,
         theoryNavEnabled: state.theoryNavEnabled,
-        autoNeckCalibrationEnabled: state.autoNeckCalibrationEnabled,
         postureObservationsEnabled: state.postureObservationsEnabled,
         postureBaseline: state.postureBaseline,
       }),

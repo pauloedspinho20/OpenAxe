@@ -9,19 +9,29 @@
  */
 import { emitVirtualMidiMessage } from '../midi/midiAccess'
 import { getShellKind } from '../native/openaxe'
-import { useMidiStore } from '../state/midiStore'
 import {
   setLatestFingertips,
   setLatestMotionFrame,
   useMotionStore,
   type CameraDeviceInfo,
+  type MotionState,
 } from '../state/motionStore'
+import { buildCalibrationFromSamples, CALIBRATABLE_FEATURES } from './calibration'
+import { requiredTasksForFeatures } from './features'
 import { MediaPipeWorkerBackend } from './mediapipeBackend'
 import { MotionEngine } from './motionEngine'
 import { NeckDriftMonitor, projectFrettingHand } from './neckTracker'
 import { evaluatePosture } from './postureObserver'
 import { dispatchRigGesture, dispatchRigMotionFrame } from './rigControl'
-import type { GestureId, MotionFrame, QualityLevel, VisionBackend, VisionTask } from './types'
+import type {
+  GestureId,
+  MotionFeatureId,
+  MotionFrame,
+  QualityLevel,
+  VisionBackend,
+  VisionBackendStatus,
+  VisionTask,
+} from './types'
 
 const QUALITY_FPS: Record<Exclude<QualityLevel, 'auto'>, number> = {
   low: 15,
@@ -44,6 +54,37 @@ export const CAMERA_GESTURE_CC: Record<GestureId, number> = {
   raisedHand: 106,
 }
 
+/** Detection failures in a row before the user is told tracking stopped. */
+const MAX_DETECT_FAILURES = 30
+
+/** The vision models the saved settings need, whatever screen is open (M9). */
+export function tasksForSettings(
+  s: Pick<
+    MotionState,
+    | 'rigMappings'
+    | 'rigPresetGesturesEnabled'
+    | 'synthExpressionEnabled'
+    | 'synthExpressionSource'
+    | 'theoryNavEnabled'
+    | 'postureObservationsEnabled'
+    | 'neckCalibrations'
+  >,
+): VisionTask[] {
+  const features: MotionFeatureId[] = s.rigMappings.map((m) => m.featureId)
+  if (s.synthExpressionEnabled) features.push(s.synthExpressionSource)
+  const tasks = new Set<VisionTask>(features.length > 0 ? requiredTasksForFeatures(features) : [])
+  if (s.rigPresetGesturesEnabled || s.theoryNavEnabled) {
+    tasks.add('hands')
+    tasks.add('face')
+  }
+  if (s.postureObservationsEnabled) {
+    tasks.add('hands')
+    tasks.add('pose')
+  }
+  if (Object.keys(s.neckCalibrations).length > 0) tasks.add('hands')
+  return [...tasks]
+}
+
 export type GestureTriggerListener = (gesture: GestureId, frame: MotionFrame) => void
 
 function resolveSelfHostedUrl(subpath: string): string {
@@ -63,6 +104,13 @@ export function isCameraSupported(): boolean {
   )
 }
 
+function stopTracks(stream: MediaStream): void {
+  for (const track of stream.getTracks()) {
+    track.onended = null
+    track.stop()
+  }
+}
+
 class CameraController {
   private stream: MediaStream | null = null
   private video: HTMLVideoElement | null = null
@@ -73,6 +121,12 @@ class CameraController {
   private rafId: number | null = null
   private inFlight = false
   private running = false
+  /** Changes on every start and stop, so a start that was cancelled can tell. */
+  private session = 0
+  private starting: Promise<boolean> | null = null
+  private detectFailures = 0
+  private readonly taskRequests = new Map<string, readonly VisionTask[]>()
+  private calibrationSamples: Partial<Record<MotionFeatureId, number[]>> | null = null
   private lastCaptureMs = 0
   private lastUiTickMs = 0
   private frameCount = 0
@@ -101,9 +155,21 @@ class CameraController {
         })
       }
       if (state.quality !== prev.quality && state.quality !== 'auto') {
-        this.effectiveQuality = state.quality
+        this.setEffectiveQuality(state.quality)
+      }
+      if (
+        state.rigMappings !== prev.rigMappings ||
+        state.rigPresetGesturesEnabled !== prev.rigPresetGesturesEnabled ||
+        state.synthExpressionEnabled !== prev.synthExpressionEnabled ||
+        state.synthExpressionSource !== prev.synthExpressionSource ||
+        state.theoryNavEnabled !== prev.theoryNavEnabled ||
+        state.postureObservationsEnabled !== prev.postureObservationsEnabled ||
+        state.neckCalibrations !== prev.neckCalibrations
+      ) {
+        this.updateTasks()
       }
     })
+    this.updateTasks()
   }
 
   /** Test seam: inject a deterministic fake VisionBackend. */
@@ -152,13 +218,68 @@ class CameraController {
     }
   }
 
-  async setRequiredTasks(tasks: VisionTask[]): Promise<void> {
-    const unique = [...new Set(tasks)]
+  /**
+   * Asks for the models a screen needs while it is open; `null` withdraws it.
+   * What runs is the union of every request and of the saved settings, so one
+   * screen can't switch off a model another one depends on.
+   */
+  requestTasks(owner: string, tasks: readonly VisionTask[] | null): void {
+    if (tasks && tasks.length > 0) this.taskRequests.set(owner, tasks)
+    else this.taskRequests.delete(owner)
+    this.updateTasks()
+  }
+
+  private updateTasks(): void {
+    const wanted = new Set<VisionTask>(tasksForSettings(useMotionStore.getState()))
+    for (const tasks of this.taskRequests.values()) for (const t of tasks) wanted.add(t)
+    const next: VisionTask[] = wanted.size > 0 ? [...wanted] : ['hands', 'face']
     const prev = useMotionStore.getState().activeTasks
-    if (unique.length === prev.length && unique.every((t) => prev.includes(t))) return
-    useMotionStore.getState().setActiveTasks(unique)
-    if (this.backend && this.running) {
-      await this.backend.setTasks(unique).catch(() => {})
+    if (next.length === prev.length && next.every((t) => prev.includes(t))) return
+    useMotionStore.getState().setActiveTasks(next)
+    this.sendTasks(next)
+  }
+
+  private sendTasks(tasks: VisionTask[]): void {
+    const backend = this.backend
+    if (!backend || !this.running) return
+    backend
+      .setTasks(tasks)
+      .then((status) => {
+        if (status && this.backend === backend) this.reportBackend(status)
+      })
+      .catch(() => {})
+  }
+
+  private reportBackend(status: VisionBackendStatus): void {
+    useMotionStore
+      .getState()
+      .setBackendInfo(
+        status.backend,
+        status.missingModels,
+        status.errors.length > 0 ? status.errors.join('; ') : null,
+      )
+  }
+
+  /** Starts learning the player's own range of movement (M6). */
+  beginCalibration(): void {
+    this.calibrationSamples = {}
+  }
+
+  /** Stores the learned ranges. Returns how many signals moved enough to learn. */
+  finishCalibration(): number {
+    const learned = buildCalibrationFromSamples(this.calibrationSamples ?? {})
+    this.calibrationSamples = null
+    const store = useMotionStore.getState()
+    store.setCalibration({ ...store.calibration, ...learned })
+    return Object.keys(learned).length
+  }
+
+  private sampleForCalibration(): void {
+    if (!this.calibrationSamples) return
+    const raw = this.engine.rawFeatures
+    for (const id of CALIBRATABLE_FEATURES) {
+      const value = raw[id]
+      if (value !== undefined) (this.calibrationSamples[id] ??= []).push(value)
     }
   }
 
@@ -174,6 +295,22 @@ class CameraController {
       return false
     }
     if (this.running) return true
+    if (this.starting) return this.starting
+
+    const attempt = this.open(deviceIdOverride)
+    this.starting = attempt
+    try {
+      return await attempt
+    } finally {
+      if (this.starting === attempt) this.starting = null
+    }
+  }
+
+  private async open(deviceIdOverride?: string | null): Promise<boolean> {
+    const session = ++this.session
+    // Stop pressed while the permission prompt or the models were loading.
+    const cancelled = () => session !== this.session
+    let opened: MediaStream | null = null
 
     const store = useMotionStore.getState()
     const targetDeviceId = deviceIdOverride !== undefined ? deviceIdOverride : store.deviceId
@@ -194,11 +331,16 @@ class CameraController {
         video: videoConstraints,
         audio: false,
       })
+      opened = stream
+      if (cancelled()) {
+        stopTracks(stream)
+        return false
+      }
 
       // Handle unexpected camera unplug gracefully (M2).
       for (const track of stream.getVideoTracks()) {
         track.onended = () => {
-          if (this.running) {
+          if (this.stream === stream) {
             this.stop()
             useMotionStore.getState().setStatus('error', 'Camera was disconnected.')
           }
@@ -209,9 +351,13 @@ class CameraController {
       video.muted = true
       video.playsInline = true
       video.srcObject = stream
-      await video.play()
-
       this.stream = stream
+      await video.play()
+      if (cancelled()) {
+        stopTracks(stream)
+        return false
+      }
+
       this.video = video
       for (const preview of this.previewVideos) {
         preview.srcObject = stream
@@ -219,6 +365,7 @@ class CameraController {
       }
 
       await this.refreshDevices()
+      if (cancelled()) return false
 
       // Initialize engine & backend lazily on first start (M9).
       this.engine.configure({
@@ -236,14 +383,16 @@ class CameraController {
       this.backend = backend
 
       const initInfo = await backend.init({
-        tasks: store.activeTasks,
+        tasks: useMotionStore.getState().activeTasks,
         quality: this.effectiveQuality,
         wasmBaseUrl: resolveSelfHostedUrl('mediapipe/wasm'),
         modelsBaseUrl: resolveSelfHostedUrl('mediapipe/models'),
       })
-      useMotionStore.getState().setBackendInfo(initInfo.backend, initInfo.missingModels)
+      if (cancelled()) return false
+      this.reportBackend(initInfo)
 
       this.running = true
+      this.detectFailures = 0
       this.inFlight = false
       this.frameCount = 0
       this.fpsWindowStart = performance.now()
@@ -253,9 +402,13 @@ class CameraController {
       this.fastFrameStreak = 0
 
       useMotionStore.getState().setStatus('running', null)
+      // Models asked for while these were loading.
+      this.sendTasks(useMotionStore.getState().activeTasks)
       this.scheduleNextFrame()
       return true
     } catch (err) {
+      if (opened) stopTracks(opened)
+      if (cancelled()) return false
       this.stop()
       const msg =
         err instanceof DOMException && err.name === 'NotAllowedError'
@@ -271,6 +424,9 @@ class CameraController {
   }
 
   stop(): void {
+    this.session++
+    this.starting = null
+    this.calibrationSamples = null
     this.running = false
     this.inFlight = false
     if (this.rafId !== null) {
@@ -290,10 +446,7 @@ class CameraController {
       preview.srcObject = null
     }
     if (this.stream) {
-      for (const track of this.stream.getTracks()) {
-        track.onended = null
-        track.stop()
-      }
+      stopTracks(this.stream)
       this.stream = null
     }
     this.engine.reset()
@@ -339,7 +492,9 @@ class CameraController {
       const visionFrame = await this.backend.detect(bitmap, startMs)
       if (!this.running) return
 
+      this.detectFailures = 0
       const motionFrame = this.engine.process(visionFrame)
+      this.sampleForCalibration()
       setLatestMotionFrame(motionFrame)
 
       const mState = useMotionStore.getState()
@@ -347,27 +502,15 @@ class CameraController {
       // Phase 4 (R1–R7): continuous RIG control & synth expression (gated by rigArmed)
       dispatchRigMotionFrame(motionFrame)
 
-      // Phase 4 (R2): during MIDI Learn, if learnOnlyFeature is set, emit ONLY that movement's CC
-      if (useMidiStore.getState().learning && mState.learnOnlyFeature) {
-        const val = motionFrame.features[mState.learnOnlyFeature] ?? 0
-        emitVirtualMidiMessage({
-          channel: 0,
-          number: 20,
-          value: Math.round(val * 127),
-          normalizedValue: val,
-        })
-      }
-
       // Phase 5 (T1, T2, T6): project fretting hand onto calibrated fretboard & watch for neck drift
       const calKey = mState.deviceId ?? 'default'
       const neckCal = mState.neckCalibrations[calKey] ?? null
       if (neckCal && motionFrame.landmarks.frettingHand) {
-        const frettingSide = mState.leftHanded ? 'Right' : 'Left'
-        const frettingRaw =
-          visionFrame.hands.find((h) => h.handedness === frettingSide) ??
-          visionFrame.hands[0] ??
-          null
-        const tips = projectFrettingHand(frettingRaw, neckCal)
+        const tips = projectFrettingHand(
+          motionFrame.landmarks.frettingHand,
+          motionFrame.frettingScore,
+          neckCal,
+        )
         setLatestFingertips(tips)
         const lost = this.neckDrift.update(tips)
         if (lost !== mState.neckLost) mState.setNeckLost(lost)
@@ -377,8 +520,13 @@ class CameraController {
 
       // Phase 7 (T8): optional non-medical posture observations against personal baseline
       if (mState.postureObservationsEnabled && mState.postureBaseline) {
-        const obs = evaluatePosture(motionFrame.landmarks, mState.postureBaseline)
-        if (obs.length !== mState.postureObservations.length) {
+        const obs = evaluatePosture(
+          motionFrame.landmarks,
+          mState.postureBaseline,
+          motionFrame.aspect,
+        )
+        const ids = (list: readonly { id: string }[]) => list.map((o) => o.id).join()
+        if (ids(obs) !== ids(mState.postureObservations)) {
           mState.setPostureObservations(obs)
         }
       }
@@ -390,14 +538,14 @@ class CameraController {
           listener(gesture.id, motionFrame)
         }
         dispatchRigGesture(gesture.id)
-        if (!mState.learnOnlyFeature) {
-          emitVirtualMidiMessage({
-            channel: 0,
-            number: CAMERA_GESTURE_CC[gesture.id],
-            value: 127,
-            normalizedValue: 1,
-          })
-        }
+        emitVirtualMidiMessage({
+          channel: 0,
+          number: CAMERA_GESTURE_CC[gesture.id],
+          value: 127,
+          normalizedValue: 1,
+          // R4: the camera only changes the sound once it is armed.
+          rigAllowed: mState.rigArmed,
+        })
       }
 
       const latencyMs = performance.now() - startMs
@@ -415,10 +563,31 @@ class CameraController {
         this.lastUiTickMs = now
         useMotionStore.getState().bumpUiTick()
       }
-    } catch {
-      // Transient frame capture error; continue on next animation frame.
+    } catch (err) {
+      // One bad frame is nothing; a run of them means tracking has stopped.
+      if (this.running && ++this.detectFailures === MAX_DETECT_FAILURES) {
+        const store = useMotionStore.getState()
+        store.setBackendInfo(
+          store.backendName,
+          store.missingModels,
+          err instanceof Error ? err.message : String(err),
+        )
+      }
     } finally {
       this.inFlight = false
+    }
+  }
+
+  private setEffectiveQuality(quality: Exclude<QualityLevel, 'auto'>): void {
+    this.effectiveQuality = quality
+    const width = QUALITY_WIDTH[quality]
+    for (const track of this.stream?.getVideoTracks() ?? []) {
+      track
+        .applyConstraints?.({
+          width: { ideal: width },
+          height: { ideal: Math.round((width * 9) / 16) },
+        })
+        .catch(() => {}) // Keeps the size it has; the frame rate still follows.
     }
   }
 
@@ -429,16 +598,16 @@ class CameraController {
       this.fastFrameStreak = 0
       if (this.slowFrameStreak >= 12) {
         this.slowFrameStreak = 0
-        if (this.effectiveQuality === 'high') this.effectiveQuality = 'medium'
-        else if (this.effectiveQuality === 'medium') this.effectiveQuality = 'low'
+        if (this.effectiveQuality === 'high') this.setEffectiveQuality('medium')
+        else if (this.effectiveQuality === 'medium') this.setEffectiveQuality('low')
       }
     } else if (latencyMs < 22) {
       this.fastFrameStreak++
       this.slowFrameStreak = 0
       if (this.fastFrameStreak >= 90) {
         this.fastFrameStreak = 0
-        if (this.effectiveQuality === 'low') this.effectiveQuality = 'medium'
-        else if (this.effectiveQuality === 'medium') this.effectiveQuality = 'high'
+        if (this.effectiveQuality === 'low') this.setEffectiveQuality('medium')
+        else if (this.effectiveQuality === 'medium') this.setEffectiveQuality('high')
       }
     } else {
       this.slowFrameStreak = 0

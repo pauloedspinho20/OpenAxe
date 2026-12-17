@@ -1,4 +1,7 @@
 /**
+ * NOT WIRED UP: there is no trained model yet, so nothing calls this file
+ * (see scripts/guitar-model/README.md).
+ *
  * Guitar keypoint detection runtime & automatic neck calibration (PRD §6.6 G1–G3, §8.1).
  *
  * Self-hosted ONNX model interface (WebGPU with WASM fallback). Never fetches

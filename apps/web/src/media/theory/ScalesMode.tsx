@@ -100,7 +100,7 @@ export function ScalesMode() {
   const chosenBox = position > 0 ? boxes[position - 1] : undefined
 
   // Phase 5 (T5): opt-in hands-free gesture navigation in THEORY Scales.
-  useTheoryCameraNav(true, {
+  useTheoryCameraNav({
     onNext: () => setPosition((position + 1) % (boxes.length + 1)),
     onPrev: () => setPosition((position + boxes.length) % (boxes.length + 1)),
     onTempoDelta: (delta) => setTempo((cur) => Math.max(40, Math.min(240, cur + delta))),

@@ -23,7 +23,7 @@ import {
 } from './guitarModel'
 import { capturePostureBaseline, evaluatePosture } from './postureObserver'
 import { findScene } from '../visuals/registry'
-import type { HandLandmarks, Point3D } from './types'
+import type { Point3D } from './types'
 
 const RECT_NECK: NeckCalibration = {
   corners: {
@@ -89,9 +89,7 @@ describe('Phase 5: THEORY neck homography & audio-video fingering fusion (T1–T
     const uFret5 = (fretToU(4) + fretToU(5)) * 0.5
     const pt = applyHomography(Hinv, { x: uFret5, y: 0 })
     const landmarks: Point3D[] = Array.from({ length: 21 }, () => ({ x: pt.x, y: pt.y, z: 0 }))
-    const hand: HandLandmarks = { landmarks, handedness: 'Left', score: 0.92 }
-
-    const tips = projectFrettingHand(hand, RECT_NECK)
+    const tips = projectFrettingHand(landmarks, 0.92, RECT_NECK)
     expect(tips).toHaveLength(4)
     expect(tips[0]!.finger).toBe(1)
     expect(tips[0]!.fret).toBe(5)

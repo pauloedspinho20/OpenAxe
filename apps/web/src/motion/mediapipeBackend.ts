@@ -1,9 +1,21 @@
-import type { VisionBackend, VisionBackendOptions, VisionFrame, VisionTask } from './types'
+import type {
+  VisionBackend,
+  VisionBackendOptions,
+  VisionBackendStatus,
+  VisionFrame,
+  VisionTask,
+} from './types'
 
 interface PendingRequest<T> {
   resolve: (value: T) => void
   reject: (reason: Error) => void
 }
+
+const toStatus = (res: VisionBackendStatus): VisionBackendStatus => ({
+  backend: res.backend,
+  missingModels: res.missingModels ?? [],
+  errors: res.errors ?? [],
+})
 
 /**
  * Worker-backed MediaPipe Tasks Vision backend (PRD §9 A1–A3).
@@ -15,9 +27,13 @@ export class MediaPipeWorkerBackend implements VisionBackend {
   private nextId = 1
   private pending = new Map<number, PendingRequest<unknown>>()
 
-  async init(options: VisionBackendOptions): Promise<{ backend: string; missingModels: string[] }> {
+  async init(options: VisionBackendOptions): Promise<VisionBackendStatus> {
     if (typeof Worker === 'undefined') {
-      return { backend: 'unavailable', missingModels: [] }
+      return {
+        backend: 'unavailable',
+        missingModels: [],
+        errors: ['This browser cannot run workers.'],
+      }
     }
     this.dispose()
     const worker = new Worker(new URL('./visionWorker.ts', import.meta.url), { type: 'module' })
@@ -44,18 +60,18 @@ export class MediaPipeWorkerBackend implements VisionBackend {
       this.pending.clear()
     }
 
-    const res = await this.send<{ backend: string; missingModels: string[] }>({
+    const res = await this.send<VisionBackendStatus>({
       type: 'init',
       tasks: options.tasks,
       wasmBaseUrl: options.wasmBaseUrl,
       modelsBaseUrl: options.modelsBaseUrl,
     })
-    return { backend: res.backend, missingModels: res.missingModels ?? [] }
+    return toStatus(res)
   }
 
-  async setTasks(tasks: VisionTask[]): Promise<void> {
-    if (!this.worker) return
-    await this.send({ type: 'setTasks', tasks })
+  async setTasks(tasks: VisionTask[]): Promise<VisionBackendStatus | null> {
+    if (!this.worker) return null
+    return toStatus(await this.send<VisionBackendStatus>({ type: 'setTasks', tasks }))
   }
 
   async detect(source: ImageBitmap, timestampMs: number): Promise<VisionFrame> {

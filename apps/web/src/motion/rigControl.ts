@@ -1,3 +1,5 @@
+import type { BlockKind } from '../engine/blocks/Block'
+import { getParamSchema } from '../effects/paramSchema'
 import { applyMidiParamValue } from '../midi/params'
 import { forwardSynthMidi } from '../midi/synthMidi'
 import { SceneNavigator } from '../scenes/sceneNavigator'
@@ -24,6 +26,13 @@ export interface CameraRigMapping {
 
 export type RigGestureAction = 'nextScene' | 'prevScene' | 'nextSlot' | 'prevSlot'
 
+export const RIG_GESTURE_ACTIONS: readonly { value: RigGestureAction; label: string }[] = [
+  { value: 'nextSlot', label: 'Next preset' },
+  { value: 'prevSlot', label: 'Previous preset' },
+  { value: 'nextScene', label: 'Next scene' },
+  { value: 'prevScene', label: 'Previous scene' },
+]
+
 export type ReadyMadeRigSetupId = 'mouth-wah' | 'head-tilt-volume' | 'neck-up-boost'
 
 export interface ReadyMadeRigSetup {
@@ -31,7 +40,9 @@ export interface ReadyMadeRigSetup {
   label: string
   description: string
   featureId: MotionFeatureId
-  preferredBlockKinds: readonly string[]
+  /** What to say when the rig has no block this can drive. */
+  needs: string
+  preferredBlockKinds: readonly BlockKind[]
   preferredParamKeys: readonly string[]
   min: number
   max: number
@@ -42,10 +53,11 @@ export const READY_MADE_RIG_SETUPS: readonly ReadyMadeRigSetup[] = [
   {
     id: 'mouth-wah',
     label: 'Mouth wah',
-    description: 'Open your mouth to sweep a Filter block cutoff hands-free.',
+    description: 'Open your mouth to sweep a Filter block.',
     featureId: 'mouthOpen',
-    preferredBlockKinds: ['filter', 'eq'],
-    preferredParamKeys: ['frequency', 'cutoff', 'freq', 'mix'],
+    needs: 'a Filter block',
+    preferredBlockKinds: ['filter'],
+    preferredParamKeys: ['frequency'],
     min: 0.1,
     max: 0.9,
     curve: 'ease',
@@ -53,10 +65,11 @@ export const READY_MADE_RIG_SETUPS: readonly ReadyMadeRigSetup[] = [
   {
     id: 'head-tilt-volume',
     label: 'Head-tilt volume',
-    description: 'Tilt your head side to side to swell output level.',
+    description: 'Tilt your head to swell the output level.',
     featureId: 'headRoll',
-    preferredBlockKinds: ['amp', 'drive', 'compressor', 'mixer'],
-    preferredParamKeys: ['level', 'output', 'volume', 'gain', 'mix'],
+    needs: 'an amp or EQ block',
+    preferredBlockKinds: ['amp-cab', 'amp', 'eq'],
+    preferredParamKeys: ['output_level', 'out_level'],
     min: 0.2,
     max: 0.85,
     curve: 'linear',
@@ -64,10 +77,11 @@ export const READY_MADE_RIG_SETUPS: readonly ReadyMadeRigSetup[] = [
   {
     id: 'neck-up-boost',
     label: 'Neck-up boost',
-    description: 'Raise the guitar neck to push drive or amp gain.',
+    description: 'Raise the guitar neck to hit a drive or amp model harder.',
     featureId: 'neckAngle',
-    preferredBlockKinds: ['drive', 'amp'],
-    preferredParamKeys: ['drive', 'gain', 'level'],
+    needs: 'a pedal or amp block',
+    preferredBlockKinds: ['pedal', 'amp', 'amp-cab'],
+    preferredParamKeys: ['input_level'],
     min: 0.25,
     max: 0.95,
     curve: 'ease',
@@ -101,29 +115,26 @@ export function applyReadyMadeRigSetup(setupId: ReadyMadeRigSetupId): {
   const setup = READY_MADE_RIG_SETUPS.find((s) => s.id === setupId)
   if (!setup) return { ok: false, message: 'Unknown setup.' }
 
+  // Only a block the setup is made for: falling back to whatever else is on
+  // the grid would sweep a knob the user never asked about.
   const blocks = useGraphStore.getState().blocks
-  const targetBlock =
-    blocks.find((b) => setup.preferredBlockKinds.includes(b.kind)) ??
-    blocks.find((b) => Object.keys(b.params).length > 0)
-
-  if (!targetBlock) {
-    return {
-      ok: false,
-      message: `Add a ${setup.preferredBlockKinds[0] ?? 'rig'} block to the grid first.`,
-    }
-  }
-
-  const paramKeys = Object.keys(targetBlock.params)
-  const paramKey = setup.preferredParamKeys.find((k) => k in targetBlock.params) ?? paramKeys[0]
-  if (!paramKey) {
-    return { ok: false, message: 'No controllable parameter found on the rig.' }
-  }
+  const target = setup.preferredBlockKinds
+    .flatMap((kind) => blocks.filter((b) => b.kind === kind))
+    .flatMap((block) => {
+      const field = getParamSchema(block.kind, block.params).find((f) =>
+        setup.preferredParamKeys.includes(f.key),
+      )
+      return field ? [{ block, field }] : []
+    })[0]
+  if (!target) return { ok: false, message: `Add ${setup.needs} to the grid first.` }
+  const { block, field } = target
+  const label = `${block.kind} · ${field.label}`
 
   useMotionStore.getState().upsertRigMapping({
-    id: `rig:${targetBlock.id}:${paramKey}`,
-    blockId: targetBlock.id,
-    paramKey,
-    paramLabel: `${targetBlock.kind} · ${paramKey}`,
+    id: `rig:${block.id}:${field.key}`,
+    blockId: block.id,
+    paramKey: field.key,
+    paramLabel: label,
     featureId: setup.featureId,
     min: setup.min,
     max: setup.max,
@@ -132,11 +143,21 @@ export function applyReadyMadeRigSetup(setupId: ReadyMadeRigSetupId): {
   })
   return {
     ok: true,
-    message: `Applied "${setup.label}" (${setup.featureId} → ${targetBlock.kind} ${paramKey}). Arm RIG control when ready.`,
+    message: `${setup.label} now drives ${label}. Arm RIG control when ready.`,
   }
 }
 
 let lastSynthCcByte = -1
+
+/** Smallest change worth sending: well under what a knob shows or anyone hears. */
+const MIN_CHANGE = 0.001
+const lastSent = new Map<string, number>()
+
+/** The next frame sends every value again (after arming, or a restart). */
+export function resetRigDispatch(): void {
+  lastSent.clear()
+  lastSynthCcByte = -1
+}
 
 /**
  * Dispatches continuous camera RIG mappings & optional synth expression (PRD §6.4 R1, R4, R5, R7).
@@ -144,11 +165,19 @@ let lastSynthCcByte = -1
  */
 export function dispatchRigMotionFrame(frame: MotionFrame): void {
   const state = useMotionStore.getState()
-  if (!state.rigArmed || !frame.active) return
+  if (!state.rigArmed || !frame.active) {
+    if (lastSent.size > 0 || lastSynthCcByte !== -1) resetRigDispatch()
+    return
+  }
 
   for (const mapping of state.rigMappings) {
     const raw = frame.features[mapping.featureId] ?? 0
     const normalized = evaluateRigMapping(mapping, raw)
+    // A still player must leave the knob alone: it stays free to turn by hand,
+    // and the preset isn't rewritten thirty times a second.
+    const previous = lastSent.get(mapping.id)
+    if (previous !== undefined && Math.abs(previous - normalized) < MIN_CHANGE) continue
+    lastSent.set(mapping.id, normalized)
     applyMidiParamValue(mapping.blockId, mapping.paramKey, Math.round(normalized * 127), normalized)
   }
 
@@ -183,13 +212,11 @@ export function dispatchRigGesture(gesture: GestureId): void {
     case 'prevScene':
       void SceneNavigator.prevScene({ source: 'midi' })
       break
-    case 'nextSlot': {
-      void SceneNavigator.nextScene({ source: 'midi' })
+    case 'nextSlot':
+      void SceneNavigator.nextSlot({ source: 'midi' })
       break
-    }
-    case 'prevSlot': {
-      void SceneNavigator.prevScene({ source: 'midi' })
+    case 'prevSlot':
+      void SceneNavigator.prevSlot({ source: 'midi' })
       break
-    }
   }
 }

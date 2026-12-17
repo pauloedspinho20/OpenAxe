@@ -5,7 +5,7 @@
  * scales that hold it).
  */
 import { HardwareButton } from '@openaxe/ui'
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useMemo, useState, type ReactNode } from 'react'
 
 import { isMidiSupported, requestMidiAccess } from '../../midi/midiAccess'
 import {
@@ -13,6 +13,7 @@ import {
   checkSingleNoteFingering,
   type FingeringVerdict,
 } from '../../motion/fingeringCheck'
+import { tipsForStringCount } from '../../motion/neckTracker'
 import { useMidiStore } from '../../state/midiStore'
 import { getLatestFingertips, useMotionStore } from '../../state/motionStore'
 import { nameChord } from '../tabs/chords'
@@ -27,7 +28,8 @@ import { useTheory } from './theoryContext'
 import { NECK_RANGES, parsePos, plain, posId } from './theoryShared'
 import styles from './TheoryView.module.css'
 import type { LitStep } from './useAudition'
-import { useListen } from './useListen'
+import { useListen, type Heard } from './useListen'
+import { useTheoryCameraNav } from './useTheoryCameraNav'
 
 export interface Preview {
   steps: LitStep[]
@@ -152,33 +154,53 @@ export function NeckStage({
   })()
   const heardKeys = listening && listen.heard && keys ? [listen.heard.pitch] : []
 
-  // Phase 5 (T3, T4, T7): audio+video fingering check when camera + neck calibration are active.
-  const cameraRunning = useMotionStore((s) => s.status === 'running')
-  const fingeringVerdict: { verdict: FingeringVerdict; reason: string } | null = (() => {
-    if (!listening || keys || !cameraRunning || !listen.heard) return null
-    const tips = getLatestFingertips()
+  // Camera fingering check (PRD §6.5 T3, T4, T7). Judged once, from where the
+  // fingers were when the note was heard, and shown until the next note.
+  const cameraReady = useMotionStore(
+    (s) => s.status === 'running' && Boolean(s.neckCalibrations[s.deviceId ?? 'default']),
+  )
+  const [fingering, setFingering] = useState<{ verdict: FingeringVerdict; reason: string } | null>(
+    null,
+  )
+  const judge = (heard: Heard) => {
     const openMidi = open.slice(1)
+    const fingertips = tipsForStringCount(getLatestFingertips(), openMidi.length)
     if (wholeChord) {
-      const expectedNotes = nextPositions.length > 0 ? nextPositions : heardPositions
-      if (expectedNotes.length === 0) return null
-      const res = checkChordFingering({
-        expectedNotes,
-        fingertips: tips,
-        detectedMidiNotes: [listen.heard.pitch],
+      return checkChordFingering({
+        expectedNotes: highlight.map((h) => ({ string: h.string, fret: h.fret })),
+        fingertips,
         openStringMidi: openMidi,
       })
-      return { verdict: res.verdict, reason: res.reason }
     }
-    const target = heardPositions[0] ?? nextPositions[0]
-    if (!target) return null
-    const res = checkSingleNoteFingering({
-      expected: target,
-      detectedMidiNote: listen.heard.pitch,
-      fingertips: tips,
+    // Every shown place that gives this exact note is a right one.
+    const expected = highlight.filter((h) => open[h.string]! + h.fret === heard.pitch)
+    if (expected.length === 0) return null
+    return checkSingleNoteFingering({
+      expected: expected.map((h) => ({ string: h.string, fret: h.fret })),
+      detectedMidiNote: heard.pitch,
+      fingertips,
       openStringMidi: openMidi,
     })
-    return { verdict: res.verdict, reason: res.reason }
-  })()
+  }
+  const onHeard = useEffectEvent((heard: Heard) => {
+    setFingering(cameraReady && !keys ? judge(heard) : null)
+  })
+  const heardNow = listening ? listen.heard : null
+  useEffect(() => {
+    if (heardNow) onHeard(heardNow)
+  }, [heardNow])
+  const fingeringVerdict = listening && cameraReady && !keys ? fingering : null
+
+  useTheoryCameraNav({
+    onTogglePlay: () => {
+      if (audition.playing) {
+        stop()
+        return
+      }
+      const p = canPlay ? preview() : null
+      if (p) play(p.steps, p.timbre)
+    },
+  })
 
   return (
     <>

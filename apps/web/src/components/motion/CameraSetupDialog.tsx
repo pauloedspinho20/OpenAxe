@@ -7,10 +7,16 @@ import type {
   Point3D,
   QualityLevel,
 } from '../../motion/types'
-import { MOTION_FEATURE_BY_ID } from '../../motion/features'
+import { MOTION_FEATURE_BY_ID, MOTION_FEATURES } from '../../motion/features'
+import { GESTURE_IDS, GESTURE_LABELS } from '../../motion/gestures'
 import { buildFretOverlayLines, type NeckCalibration, type Point2D } from '../../motion/neckTracker'
 import { capturePostureBaseline } from '../../motion/postureObserver'
-import { applyReadyMadeRigSetup, READY_MADE_RIG_SETUPS } from '../../motion/rigControl'
+import {
+  applyReadyMadeRigSetup,
+  READY_MADE_RIG_SETUPS,
+  RIG_GESTURE_ACTIONS,
+  type RigGestureAction,
+} from '../../motion/rigControl'
 import { getShellKind } from '../../native/openaxe'
 import { useCameraModal } from '../../state/cameraModalStore'
 import { getLatestMotionFrame, useMotionStore } from '../../state/motionStore'
@@ -24,6 +30,9 @@ const PREVIEW_FEATURES: readonly MotionFeatureId[] = [
   'handOpen',
   'presence',
 ]
+
+/** How long the player has to move through their range. */
+const CALIBRATION_MS = 10_000
 
 const CORNER_PROMPTS = [
   '1/4: Click the LOW-string edge of the NUT',
@@ -93,6 +102,9 @@ function CameraSetupDialogBody() {
   const status = useMotionStore((s) => s.status)
   const error = useMotionStore((s) => s.error)
   const missingModels = useMotionStore((s) => s.missingModels)
+  const trackingError = useMotionStore((s) => s.trackingError)
+  const backendName = useMotionStore((s) => s.backendName)
+  const calibration = useMotionStore((s) => s.calibration)
   const availableDevices = useMotionStore((s) => s.availableDevices)
   const deviceId = useMotionStore((s) => s.deviceId)
   const mirrored = useMotionStore((s) => s.mirrored)
@@ -107,6 +119,10 @@ function CameraSetupDialogBody() {
   const rigArmed = useMotionStore((s) => s.rigArmed)
   const rigPresetGesturesEnabled = useMotionStore((s) => s.rigPresetGesturesEnabled)
   const rigMappings = useMotionStore((s) => s.rigMappings)
+  const rigGestureBindings = useMotionStore((s) => s.rigGestureBindings)
+  const setRigGestureBinding = useMotionStore((s) => s.setRigGestureBinding)
+  const synthExpressionSource = useMotionStore((s) => s.synthExpressionSource)
+  const synthExpressionCc = useMotionStore((s) => s.synthExpressionCc)
   const synthExpressionEnabled = useMotionStore((s) => s.synthExpressionEnabled)
 
   // Phase 5 & 7 (THEORY neck + Posture)
@@ -137,6 +153,10 @@ function CameraSetupDialogBody() {
   const setPostureObservationsEnabled = useMotionStore((s) => s.setPostureObservationsEnabled)
   const setPostureBaseline = useMotionStore((s) => s.setPostureBaseline)
 
+  const [calibrating, setCalibrating] = useState(false)
+  // The picture's own shape: cropping it would shift the points drawn on it
+  // and the neck corners clicked on it.
+  const [aspect, setAspect] = useState(16 / 9)
   const [markingNeck, setMarkingNeck] = useState(false)
   const [pendingCorners, setPendingCorners] = useState<Point2D[]>([])
 
@@ -147,7 +167,26 @@ function CameraSetupDialogBody() {
 
   useEffect(() => {
     void cameraController.refreshDevices()
+    // The preview shows every kind of tracking.
+    cameraController.requestTasks('setup', ['hands', 'face', 'pose'])
+    return () => cameraController.requestTasks('setup', null)
   }, [])
+
+  useEffect(() => {
+    if (!calibrating) return
+    if (status !== 'running') {
+      setCalibrating(false)
+      return
+    }
+    cameraController.beginCalibration()
+    const timer = setTimeout(() => {
+      const learned = cameraController.finishCalibration()
+      setCalibrating(false)
+      if (learned > 0) toast.success(`Learned your range for ${learned} movements.`)
+      else toast.info('No clear movement was seen. Check the light and try again.')
+    }, CALIBRATION_MS)
+    return () => clearTimeout(timer)
+  }, [calibrating, status])
 
   useEffect(() => {
     const el = videoRef.current
@@ -202,7 +241,7 @@ function CameraSetupDialogBody() {
   const handleCameraChange = (nextId: string) => {
     const resolved = nextId || null
     setDeviceId(resolved)
-    if (running) {
+    if (running || starting) {
       cameraController.stop()
       void cameraController.start(resolved)
     }
@@ -237,7 +276,8 @@ function CameraSetupDialogBody() {
   }
 
   const handleCaptureBaseline = () => {
-    const baseline = capturePostureBaseline(getLatestMotionFrame().landmarks)
+    const frame = getLatestMotionFrame()
+    const baseline = capturePostureBaseline(frame.landmarks, frame.aspect)
     if (!baseline) {
       toast.info('Sit in view of the camera first so your baseline posture can be captured.')
       return
@@ -256,18 +296,22 @@ function CameraSetupDialogBody() {
       mobilePresentation="fullscreen"
     >
       <div className={styles.layout}>
-        <div className={styles.previewWrap}>
+        <div className={styles.previewWrap} style={{ aspectRatio: aspect }}>
           <video
             ref={videoRef}
             className={`${styles.previewVideo} ${mirrored ? styles.mirrored : ''}`}
             muted
             playsInline
+            onLoadedMetadata={(e) => {
+              const { videoWidth, videoHeight } = e.currentTarget
+              if (videoWidth > 0 && videoHeight > 0) setAspect(videoWidth / videoHeight)
+            }}
             aria-label="Camera setup preview"
           />
           <canvas
             ref={canvasRef}
             width={640}
-            height={360}
+            height={Math.round(640 / aspect)}
             className={`${styles.previewCanvas} ${mirrored ? styles.mirrored : ''}`}
             style={{ cursor: markingNeck ? 'crosshair' : 'default' }}
             onClick={handlePreviewClick}
@@ -286,17 +330,19 @@ function CameraSetupDialogBody() {
             <div className={styles.overlayBadge}>
               {markingNeck
                 ? CORNER_PROMPTS[pendingCorners.length]
-                : `${fps} fps · ${latencyMs} ms · ${effectiveQuality}`}
+                : calibrating
+                  ? 'Start still, then turn, tilt, lean, open your mouth and move your hands…'
+                  : `${fps} fps · ${latencyMs} ms · ${effectiveQuality} · ${backendName ?? ''}`}
             </div>
           )}
         </div>
 
         <div className={styles.row}>
           <HardwareButton
-            label={running ? 'Stop Camera' : starting ? 'Starting…' : 'Start Camera'}
+            label={running ? 'Stop Camera' : starting ? 'Cancel' : 'Start Camera'}
             variant={running ? 'danger' : 'default'}
             tone={running ? 'selected' : 'on'}
-            disabled={!supported || starting}
+            disabled={!supported}
             onClick={handleToggleCamera}
           />
           <HardwareButton
@@ -307,7 +353,17 @@ function CameraSetupDialogBody() {
           />
           <HardwareButton
             size="small"
+            label={calibrating ? 'Learning…' : 'Learn my range'}
+            active={calibrating}
+            tone="on"
+            disabled={!running || calibrating}
+            title="Ten seconds: sit still, then move as far as is comfortable"
+            onClick={() => setCalibrating(true)}
+          />
+          <HardwareButton
+            size="small"
             label="Reset Calibration"
+            disabled={Object.keys(calibration).length === 0}
             onClick={() => clearCalibration()}
           />
         </div>
@@ -318,10 +374,13 @@ function CameraSetupDialogBody() {
           </p>
         )}
 
-        {missingModels.length > 0 && (
-          <p className={styles.hintText}>
-            Local vision models not found ({missingModels.join(', ')}). Run{' '}
-            <code>node scripts/fetch-mediapipe-models.mjs</code> to download self-hosted models.
+        {running && (missingModels.length > 0 || trackingError) && (
+          <p className={styles.errorText} role="alert">
+            The camera is on, but{' '}
+            {backendName === 'unavailable' ? 'nothing can be tracked' : 'some tracking is missing'}.{' '}
+            {missingModels.length > 0
+              ? `This build does not include: ${missingModels.join(', ')}.`
+              : trackingError}
           </p>
         )}
 
@@ -420,6 +479,55 @@ function CameraSetupDialogBody() {
                 onChange={(on) => setSynthExpression(on)}
               />
             </div>
+            {rigPresetGesturesEnabled && (
+              <div className={styles.controlsGrid}>
+                {GESTURE_IDS.map((id) => (
+                  <Select
+                    key={id}
+                    label={GESTURE_LABELS[id]}
+                    value={rigGestureBindings[id] ?? ''}
+                    aria-label={`${GESTURE_LABELS[id]} action`}
+                    onChange={(e) =>
+                      setRigGestureBinding(id, (e.target.value || null) as RigGestureAction | null)
+                    }
+                  >
+                    <option value="">Nothing</option>
+                    {RIG_GESTURE_ACTIONS.map((a) => (
+                      <option key={a.value} value={a.value}>
+                        {a.label}
+                      </option>
+                    ))}
+                  </Select>
+                ))}
+              </div>
+            )}
+            {synthExpressionEnabled && (
+              <div className={styles.controlsGrid}>
+                <Select
+                  label="Expression movement"
+                  value={synthExpressionSource}
+                  aria-label="Synth expression movement"
+                  onChange={(e) => setSynthExpression(true, e.target.value as MotionFeatureId)}
+                >
+                  {MOTION_FEATURES.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.label}
+                    </option>
+                  ))}
+                </Select>
+                <Select
+                  label="Sends"
+                  value={String(synthExpressionCc)}
+                  aria-label="Synth expression controller"
+                  onChange={(e) =>
+                    setSynthExpression(true, undefined, e.target.value === '1' ? 1 : 11)
+                  }
+                >
+                  <option value="11">Expression (CC 11)</option>
+                  <option value="1">Mod wheel (CC 1)</option>
+                </Select>
+              </div>
+            )}
             <div className={styles.row}>
               {READY_MADE_RIG_SETUPS.map((setup) => (
                 <HardwareButton
@@ -485,6 +593,15 @@ function CameraSetupDialogBody() {
                 onChange={setTheoryNavEnabled}
               />
             </div>
+            <p className={styles.hintText}>
+              The marked neck stays where you clicked. Mark it again if you or the guitar move.
+            </p>
+            {theoryNavEnabled && (
+              <p className={styles.hintText}>
+                Use your picking hand: open palm or a nod for next, fist for previous, raised hand
+                for play or stop, point for a faster tempo.
+              </p>
+            )}
             {neckLost && (
               <p className={styles.errorText}>
                 Neck position drifted out of view — click &ldquo;Mark 4 neck corners&rdquo; to

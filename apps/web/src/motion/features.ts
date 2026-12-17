@@ -12,14 +12,14 @@ export const MOTION_FEATURES: readonly MotionFeatureInfo[] = [
     id: 'headYaw',
     label: 'Head Yaw',
     group: 'head',
-    description: 'Turning head left to right (0.5 centered)',
+    description: 'Turning your head from your left to your right (0.5 = straight ahead)',
     tasks: ['face'],
   },
   {
     id: 'headPitch',
     label: 'Head Pitch',
     group: 'head',
-    description: 'Tilting head down to up (0.5 level)',
+    description: 'Looking down to looking up (0.5 = level)',
     tasks: ['face'],
   },
   {
@@ -64,7 +64,7 @@ export const MOTION_FEATURES: readonly MotionFeatureInfo[] = [
     id: 'leanX',
     label: 'Body Lean X',
     group: 'body',
-    description: 'Horizontal torso lean left to right',
+    description: 'Moving your body from your left to your right',
     tasks: ['pose'],
   },
   {
@@ -107,7 +107,7 @@ export const MOTION_FEATURES: readonly MotionFeatureInfo[] = [
     id: 'fretHandPosition',
     label: 'Fret Position',
     group: 'hands',
-    description: 'Fretting hand position along the horizontal axis',
+    description: 'Fretting hand along the neck, from the nut to the body',
     tasks: ['hands'],
   },
   {
@@ -128,7 +128,7 @@ export const MOTION_FEATURES: readonly MotionFeatureInfo[] = [
     id: 'handX',
     label: 'Hand X',
     group: 'hands',
-    description: 'Horizontal position of the primary free hand',
+    description: 'Highest visible hand, from your left to your right',
     tasks: ['hands'],
   },
   {

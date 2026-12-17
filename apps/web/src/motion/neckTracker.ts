@@ -1,4 +1,4 @@
-import type { HandLandmarks, Point3D } from './types'
+import type { Point3D } from './types'
 
 export interface Point2D {
   x: number
@@ -155,15 +155,29 @@ const FINGERTIP_INDICES: readonly { finger: 1 | 2 | 3 | 4; idx: number }[] = [
   { finger: 4, idx: 20 }, // pinky tip
 ]
 
+/** String under a position across the neck (0 = lowest string's edge, 1 = highest's). */
+function stringAt(v: number, stringCount: number): number {
+  return Math.round(Math.max(0, Math.min(1, v)) * (stringCount - 1)) + 1
+}
+
+/** The same fingertips on an instrument with another number of strings. */
+export function tipsForStringCount(
+  tips: readonly ProjectedFingertip[],
+  stringCount: number,
+): ProjectedFingertip[] {
+  return tips.map((t) => ({ ...t, string: stringAt(t.v, stringCount) }))
+}
+
 /**
  * Projects the fretting hand's 4 fingertips onto `(string, fret)` using the active
  * neck homography (PRD §6.5 T2). Thumb is behind the neck and omitted unless visible.
  */
 export function projectFrettingHand(
-  hand: HandLandmarks | null,
+  landmarks: readonly Point3D[] | null,
+  score: number,
   calibration: NeckCalibration | null,
 ): ProjectedFingertip[] {
-  if (!hand || !calibration || hand.landmarks.length < 21) return []
+  if (!landmarks || !calibration || landmarks.length < 21) return []
   const H = imageToNeckHomography(calibration.corners)
   if (!H) return []
 
@@ -172,21 +186,20 @@ export function projectFrettingHand(
   const out: ProjectedFingertip[] = []
 
   for (const { finger, idx } of FINGERTIP_INDICES) {
-    const pt: Point3D | undefined = hand.landmarks[idx]
+    const pt: Point3D | undefined = landmarks[idx]
     if (!pt) continue
     const uv = applyHomography(H, { x: pt.x, y: pt.y })
     const inBounds = uv.x >= -0.05 && uv.x <= maxU + 0.08 && uv.y >= -0.25 && uv.y <= 1.25
     const continuousFret = uToFret(Math.max(0, uv.x))
     const fret = Math.max(0, Math.min(calibration.maxFrets, Math.ceil(continuousFret)))
-    const clampedV = Math.max(0, Math.min(1, uv.y))
-    const string = Math.max(1, Math.min(stringCount, Math.round(clampedV * (stringCount - 1)) + 1))
+    const string = stringAt(uv.y, stringCount)
     // Confidence drops near neck edges so ambiguous fingertips fade cleanly.
     const edgePenalty = uv.y < 0 || uv.y > 1 || uv.x < 0 || uv.x > maxU ? 0.55 : 1.0
     out.push({
       finger,
       string,
       fret,
-      confidence: Math.max(0, Math.min(1, hand.score * edgePenalty)),
+      confidence: Math.max(0, Math.min(1, score * edgePenalty)),
       inBounds,
       u: uv.x,
       v: uv.y,

@@ -12,8 +12,16 @@ namespace {
 bool IsLoopbackWideUri(const wchar_t* uri) {
   if (!uri) return false;
   const std::wstring s(uri);
-  return s.rfind(L"http://127.0.0.1", 0) == 0 || s.rfind(L"http://localhost", 0) == 0 ||
-         s.rfind(L"https://127.0.0.1", 0) == 0 || s.rfind(L"https://localhost", 0) == 0;
+  for (const wchar_t* origin : {L"http://127.0.0.1", L"http://localhost", L"https://127.0.0.1",
+                                L"https://localhost"}) {
+    const std::wstring prefix(origin);
+    if (s.rfind(prefix, 0) != 0) continue;
+    // The host has to end there: "http://localhost.example.com" is not loopback.
+    if (s.size() == prefix.size()) return true;
+    const wchar_t next = s[prefix.size()];
+    if (next == L':' || next == L'/') return true;
+  }
+  return false;
 }
 }  // namespace
 
@@ -52,16 +60,23 @@ void InstallCameraPermissionHandler(void* browser_controller) {
 namespace openaxe_desktop {
 
 namespace {
+// The host has to end there: "http://localhost.example.com" is not loopback.
+bool IsLoopbackUri(const char* uri) {
+  if (!uri) return false;
+  for (const char* origin : {"http://127.0.0.1", "http://localhost"}) {
+    const size_t n = std::strlen(origin);
+    if (std::strncmp(uri, origin, n) != 0) continue;
+    if (uri[n] == '\0' || uri[n] == ':' || uri[n] == '/') return true;
+  }
+  return false;
+}
+
 gboolean OnPermissionRequest(WebKitWebView* web_view, WebKitPermissionRequest* request,
                              gpointer /*user_data*/) {
   if (!WEBKIT_IS_USER_MEDIA_PERMISSION_REQUEST(request)) return FALSE;
   auto* media_req = WEBKIT_USER_MEDIA_PERMISSION_REQUEST(request);
   if (!webkit_user_media_permission_is_for_video_device(media_req)) return FALSE;
-  const char* uri = webkit_web_view_get_uri(web_view);
-  const bool is_loopback =
-      uri && (std::strncmp(uri, "http://127.0.0.1", 16) == 0 ||
-              std::strncmp(uri, "http://localhost", 16) == 0);
-  if (is_loopback) {
+  if (IsLoopbackUri(webkit_web_view_get_uri(web_view))) {
     webkit_permission_request_allow(request);
   } else {
     webkit_permission_request_deny(request);

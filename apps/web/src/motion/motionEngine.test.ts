@@ -128,8 +128,9 @@ describe('MotionEngine', () => {
     const out2 = eng2.process(frame)
     expect(out1.features).toEqual(out2.features)
     expect(out1.features.mouthOpen).toBeCloseTo(0.8, 2)
-    expect(out1.features.headYaw).toBeGreaterThan(0.7)
-    expect(out1.features.fretHandPosition).toBeCloseTo(0.25, 2)
+    // Turned to the player's left; left hand near the body end of the neck.
+    expect(out1.features.headYaw).toBeLessThan(0.3)
+    expect(out1.features.fretHandPosition).toBeCloseTo(0.75, 2)
 
     const lefty = new MotionEngine({ leftHanded: true })
     const outLefty = lefty.process(frame)

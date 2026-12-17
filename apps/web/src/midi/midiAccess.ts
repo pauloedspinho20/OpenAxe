@@ -261,6 +261,20 @@ function handleHardwareMessage(inputId: string, inputName: string, event: MidiMe
 }
 
 /**
+ * The device a learned mapping listens to. The Camera is always named (a match
+ * without a device never hears it). Hardware is named only when two or more
+ * inputs are on, so two pedals sending the same CC can do different things;
+ * with one, the mapping keeps working when that pedal is replaced.
+ */
+export function learnedDeviceScope(message: MidiMessage): { deviceId?: string } {
+  if (!message.deviceId) return {}
+  if (message.deviceId === CAMERA_MIDI_DEVICE_ID) return { deviceId: message.deviceId }
+  const { inputs, devices, autoEnableNewDevices } = useMidiStore.getState()
+  const enabled = inputs.filter((i) => isHardwareDeviceEnabled(i.id, devices, autoEnableNewDevices))
+  return enabled.length > 1 ? { deviceId: message.deviceId } : {}
+}
+
+/**
  * Entry point for the virtual Camera MIDI device (PRD §6.2 I3, §9 A5–A6).
  * Camera triggers and sweeps are CC-only (never note-ons, so THEORY Listen mode
  * and the tab editor never score them as playing).
@@ -270,6 +284,8 @@ export function emitVirtualMidiMessage(input: {
   number: number
   value: number
   normalizedValue?: number
+  /** Whether this message may act on the rig now. VISUALS and MIDI Learn always hear it. */
+  rigAllowed: boolean
 }): void {
   if (getShellKind() === 'plugin') return
   const state = useMidiStore.getState()
@@ -287,10 +303,14 @@ export function emitVirtualMidiMessage(input: {
     deviceName: getDeviceDisplayName(state.devices, state.inputs, CAMERA_MIDI_DEVICE_ID),
     timestamp: Date.now(),
   }
-  dispatchDecodedMessage(message, cfg)
+  dispatchDecodedMessage(message, cfg, input.rigAllowed)
 }
 
-function dispatchDecodedMessage(message: MidiMessage, cfg: MidiDeviceConfig | null): void {
+function dispatchDecodedMessage(
+  message: MidiMessage,
+  cfg: MidiDeviceConfig | null,
+  rigAllowed = true,
+): void {
   const store = useMidiStore.getState()
   store.setLastMessage(message)
   store.recordMonitorEntry(message)
@@ -317,6 +337,9 @@ function dispatchDecodedMessage(message: MidiMessage, cfg: MidiDeviceConfig | nu
     // perfectly good knob binding.
     if (learning.action.kind === 'param') {
       if (message.type !== 'cc') return
+      // Camera gestures are on/off. A knob follows a movement through "Control
+      // with camera…", where the user picks which one.
+      if (message.deviceId === CAMERA_MIDI_DEVICE_ID) return
     } else if (!isTriggerEdge(message)) {
       return
     }
@@ -329,10 +352,7 @@ function dispatchDecodedMessage(message: MidiMessage, cfg: MidiDeviceConfig | nu
       type: message.type,
       channel: message.channel,
       number: message.number,
-      // Scope virtual Camera learns to the Camera device so they never collide
-      // with hardware pedals; hardware learns scope to the device when multiple
-      // hardware devices exist, or any hardware when unspecified.
-      ...(message.deviceId === CAMERA_MIDI_DEVICE_ID ? { deviceId: CAMERA_MIDI_DEVICE_ID } : {}),
+      ...learnedDeviceScope(message),
     }
     const displaced = useMidiStore.getState().completeLearn(match)
     if (displaced) {
@@ -346,6 +366,7 @@ function dispatchDecodedMessage(message: MidiMessage, cfg: MidiDeviceConfig | nu
 
   // While the mapping modal is open, test presses shouldn't yank the live rig.
   if (useMidiManager.getState().open) return
+  if (!rigAllowed) return
 
   const mappings = useMidiStore.getState().mappings
   // Prefer device-specific mappings over wildcard ("any hardware") mappings.

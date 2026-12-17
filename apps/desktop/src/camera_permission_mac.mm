@@ -36,10 +36,11 @@
   const BOOL isLoopback =
       [host isEqualToString:@"127.0.0.1"] || [host isEqualToString:@"localhost"] ||
       [host isEqualToString:@"::1"];
-  if (isLoopback && type == WKMediaCaptureTypeCamera) {
-    decisionHandler(WKPermissionDecisionGrant);
+  if (type != WKMediaCaptureTypeCamera) {
+    // The microphone keeps WebKit's own prompt, as before this handler existed.
+    decisionHandler(WKPermissionDecisionPrompt);
   } else {
-    decisionHandler(WKPermissionDecisionDeny);
+    decisionHandler(isLoopback ? WKPermissionDecisionGrant : WKPermissionDecisionDeny);
   }
 }
 

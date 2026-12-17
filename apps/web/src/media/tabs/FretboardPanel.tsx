@@ -7,7 +7,7 @@
 import { ButtonGroup } from '@openaxe/ui'
 import { type CSSProperties, type RefObject, useMemo, useRef, useState } from 'react'
 
-import type { ProjectedFingertip } from '../../motion/neckTracker'
+import { tipsForStringCount, type ProjectedFingertip } from '../../motion/neckTracker'
 import { getLatestFingertips, useMotionStore } from '../../state/motionStore'
 import styles from '../MediaCenter.module.css'
 import { type FretPos, INLAYS, isBlackKey, noteName, openPitches, pitchAt } from './fretboard'
@@ -222,6 +222,8 @@ export interface FretNeckProps {
   liveFingertips?: readonly ProjectedFingertip[]
 }
 
+const NO_TIPS: readonly ProjectedFingertip[] = []
+
 const FINGER_COLORS: Record<1 | 2 | 3 | 4, string> = {
   1: '#38bdf8',
   2: '#22c55e',
@@ -246,20 +248,22 @@ export function FretNeck({
   leftHanded = false,
   liveFingertips,
 }: FretNeckProps) {
-  const cameraRunning = useMotionStore((s) => s.status === 'running')
-  // Subscribe at ~10 Hz only while camera is actively running.
-  useMotionStore((s) => (cameraRunning ? s.uiTick : 0))
-  const effectiveTips = liveFingertips ?? (cameraRunning ? getLatestFingertips() : [])
+  // Redraws at ~10 Hz, and only while the camera can see a marked neck.
+  const tracking = useMotionStore(
+    (s) => s.status === 'running' && Boolean(s.neckCalibrations[s.deviceId ?? 'default']),
+  )
+  useMotionStore((s) => (tracking ? s.uiTick : 0))
+  const effectiveTips = liveFingertips ?? (tracking ? getLatestFingertips() : NO_TIPS)
   const tipsByCell = useMemo(() => {
     const map = new Map<string, ProjectedFingertip>()
-    for (const tip of effectiveTips) {
+    for (const tip of tipsForStringCount(effectiveTips, tunings.length)) {
       if (!tip.inBounds || tip.confidence < 0.2) continue
       const key = `${tip.string}:${tip.fret}`
       const prev = map.get(key)
       if (!prev || tip.confidence > prev.confidence) map.set(key, tip)
     }
     return map
-  }, [effectiveTips])
+  }, [effectiveTips, tunings.length])
   const from = Math.max(0, Math.min(fromFret, frets))
   const shown = Array.from({ length: frets - from + 1 }, (_, i) => from + i)
   const span = frets - from

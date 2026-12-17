@@ -6,6 +6,7 @@
  * (`wasmBaseUrl`, `modelsBaseUrl`) — never fetches from external CDNs.
  * Loads only the tasks currently needed (hands, face, pose).
  */
+import { installNetworkGuard } from './networkGuard'
 import type {
   FaceLandmarks,
   HandLandmarks,
@@ -44,7 +45,7 @@ type WorkerInMsg = InitMsg | SetTasksMsg | DetectMsg | DisposeMsg
 
 interface VisionModule {
   FilesetResolver: {
-    forVisionTasks(wasmRoot: string): Promise<unknown>
+    forVisionTasks(wasmRoot: string, useModule?: boolean): Promise<unknown>
   }
   HandLandmarker: {
     createFromOptions(fileset: unknown, opts: Record<string, unknown>): Promise<HandLandmarkerLike>
@@ -93,12 +94,17 @@ interface PoseLandmarkerLike {
 let mpModule: VisionModule | null = null
 let fileset: unknown = null
 let wasmBase = ''
+let moduleFactory: unknown = null
 let modelsBase = ''
 let handLandmarker: HandLandmarkerLike | null = null
 let faceLandmarker: FaceLandmarkerLike | null = null
 let poseLandmarker: PoseLandmarkerLike | null = null
 let activeTasks = new Set<VisionTask>()
 let lastTimestampMs = -1
+const delegates: Partial<Record<VisionTask, 'GPU' | 'CPU'>> = {}
+
+// Before MediaPipe is imported: its metrics logger must never reach the network.
+installNetworkGuard(self as unknown as Parameters<typeof installNetworkGuard>[0])
 
 const MODEL_FILES: Record<VisionTask, string> = {
   hands: 'hand_landmarker.task',
@@ -123,46 +129,104 @@ async function checkLocalModel(url: string): Promise<boolean> {
   }
 }
 
-async function ensureTaskLoaded(task: VisionTask, missingModels: string[]): Promise<void> {
-  if (!mpModule || !fileset) return
-  const modelUrl = joinUrl(modelsBase, MODEL_FILES[task])
+interface LoadReport {
+  missingModels: string[]
+  errors: string[]
+}
 
-  if (task === 'hands' && !handLandmarker) {
-    if (!(await checkLocalModel(modelUrl))) {
-      missingModels.push(MODEL_FILES.hands)
-      return
-    }
-    handLandmarker = await mpModule.HandLandmarker.createFromOptions(fileset, {
-      baseOptions: { modelAssetPath: modelUrl, delegate: 'GPU' },
-      runningMode: 'VIDEO',
-      numHands: 2,
-      minHandDetectionConfidence: 0.5,
-      minHandPresenceConfidence: 0.5,
-      minTrackingConfidence: 0.5,
-    })
-  } else if (task === 'face' && !faceLandmarker) {
-    if (!(await checkLocalModel(modelUrl))) {
-      missingModels.push(MODEL_FILES.face)
-      return
-    }
-    faceLandmarker = await mpModule.FaceLandmarker.createFromOptions(fileset, {
-      baseOptions: { modelAssetPath: modelUrl, delegate: 'GPU' },
-      runningMode: 'VIDEO',
-      numFaces: 1,
-      outputFaceBlendshapes: true,
-      outputFacialTransformationMatrixes: true,
-    })
-  } else if (task === 'pose' && !poseLandmarker) {
-    if (!(await checkLocalModel(modelUrl))) {
-      missingModels.push(MODEL_FILES.pose)
-      return
-    }
-    poseLandmarker = await mpModule.PoseLandmarker.createFromOptions(fileset, {
-      baseOptions: { modelAssetPath: modelUrl, delegate: 'GPU' },
-      runningMode: 'VIDEO',
-      numPoses: 1,
-    })
+const TASK_OPTIONS: Record<VisionTask, Record<string, unknown>> = {
+  hands: {
+    numHands: 2,
+    minHandDetectionConfidence: 0.5,
+    minHandPresenceConfidence: 0.5,
+    minTrackingConfidence: 0.5,
+  },
+  face: { numFaces: 1, outputFaceBlendshapes: true, outputFacialTransformationMatrixes: true },
+  pose: { numPoses: 1 },
+}
+
+/**
+ * MediaPipe takes its runtime from `self.ModuleFactory` and clears it after
+ * every model, expecting the loader script to set it again. An ES module only
+ * runs once, so without this the second model fails with "ModuleFactory not set".
+ */
+async function provideModuleFactory(): Promise<void> {
+  if (!moduleFactory) {
+    const url = (fileset as { wasmLoaderPath: string }).wasmLoaderPath
+    const href = new URL(url, self.location.href).href
+    moduleFactory = ((await import(/* @vite-ignore */ href)) as { default: unknown }).default
   }
+  ;(self as unknown as { ModuleFactory: unknown }).ModuleFactory = moduleFactory
+}
+
+/** GPU first; a browser or webview without usable GPU support falls back to the CPU. */
+async function createOnBestDelegate<T>(
+  task: VisionTask,
+  modelUrl: string,
+  create: (options: Record<string, unknown>) => Promise<T>,
+): Promise<T> {
+  const options = (delegate: 'GPU' | 'CPU') => ({
+    baseOptions: { modelAssetPath: modelUrl, delegate },
+    runningMode: 'VIDEO',
+    ...TASK_OPTIONS[task],
+  })
+  try {
+    await provideModuleFactory()
+    const created = await create(options('GPU'))
+    delegates[task] = 'GPU'
+    return created
+  } catch (gpuError) {
+    console.warn(`[motion] ${task}: GPU unavailable, using the CPU`, gpuError)
+    await provideModuleFactory()
+    const created = await create(options('CPU'))
+    delegates[task] = 'CPU'
+    return created
+  }
+}
+
+async function ensureTaskLoaded(task: VisionTask, report: LoadReport): Promise<void> {
+  if (!mpModule || !fileset) return
+  if (task === 'hands' ? handLandmarker : task === 'face' ? faceLandmarker : poseLandmarker) return
+  const mp = mpModule
+  const modelUrl = joinUrl(modelsBase, MODEL_FILES[task])
+  if (!(await checkLocalModel(modelUrl))) {
+    report.missingModels.push(MODEL_FILES[task])
+    return
+  }
+  try {
+    if (task === 'hands') {
+      handLandmarker = await createOnBestDelegate(task, modelUrl, (o) =>
+        mp.HandLandmarker.createFromOptions(fileset, o),
+      )
+    } else if (task === 'face') {
+      faceLandmarker = await createOnBestDelegate(task, modelUrl, (o) =>
+        mp.FaceLandmarker.createFromOptions(fileset, o),
+      )
+    } else {
+      poseLandmarker = await createOnBestDelegate(task, modelUrl, (o) =>
+        mp.PoseLandmarker.createFromOptions(fileset, o),
+      )
+    }
+  } catch (err) {
+    // One model failing must not take the others down.
+    report.errors.push(`${task}: ${errorText(err)}`)
+  }
+}
+
+async function loadActiveTasks(): Promise<LoadReport> {
+  const report: LoadReport = { missingModels: [], errors: [] }
+  for (const task of activeTasks) await ensureTaskLoaded(task, report)
+  return report
+}
+
+/** "GPU", "CPU", "GPU + CPU", or "unavailable" when no model loaded. */
+function backendName(): string {
+  const used = [...new Set(Object.values(delegates))]
+  return used.length > 0 ? used.join(' + ') : 'unavailable'
+}
+
+function errorText(err: unknown): string {
+  return err instanceof Error ? err.message : String(err)
 }
 
 function extractEulerFromMatrix(data: number[] | Float32Array | undefined): {
@@ -202,7 +266,7 @@ self.onmessage = async (event: MessageEvent<WorkerInMsg>) => {
   }
 
   if (msg.type === 'init') {
-    const missingModels: string[] = []
+    let report: LoadReport = { missingModels: [], errors: [] }
     try {
       wasmBase = msg.wasmBaseUrl
       modelsBase = msg.modelsBaseUrl
@@ -211,48 +275,35 @@ self.onmessage = async (event: MessageEvent<WorkerInMsg>) => {
         mpModule = (await import('@mediapipe/tasks-vision')) as unknown as VisionModule
       }
       if (!fileset) {
-        fileset = await mpModule.FilesetResolver.forVisionTasks(wasmBase)
+        // `true`: the ES-module build of the runtime. The classic build defines
+        // a global through importScripts(), which a module worker doesn't have.
+        fileset = await mpModule.FilesetResolver.forVisionTasks(wasmBase, true)
       }
-      for (const task of activeTasks) {
-        await ensureTaskLoaded(task, missingModels)
-      }
-      self.postMessage({
-        type: 'initResult',
-        id: msg.id,
-        ok: true,
-        backend: 'mediapipe-worker',
-        missingModels,
-      })
-    } catch {
-      // Degrade gracefully when WASM/models cannot initialize (e.g. headless CI)
-      // so the camera preview and UI remain usable without external requests.
-      self.postMessage({
-        type: 'initResult',
-        id: msg.id,
-        ok: true,
-        backend: 'unavailable',
-        missingModels: [...activeTasks].map((t) => MODEL_FILES[t]),
-      })
+      report = await loadActiveTasks()
+    } catch (err) {
+      // The preview stays usable; the UI shows why nothing is tracked.
+      report.errors.push(errorText(err))
     }
+    self.postMessage({
+      type: 'initResult',
+      id: msg.id,
+      ok: true,
+      backend: backendName(),
+      ...report,
+    })
     return
   }
 
   if (msg.type === 'setTasks') {
-    const missingModels: string[] = []
-    try {
-      activeTasks = new Set(msg.tasks)
-      for (const task of activeTasks) {
-        await ensureTaskLoaded(task, missingModels)
-      }
-      self.postMessage({ type: 'setTasksResult', id: msg.id, ok: true, missingModels })
-    } catch (err) {
-      self.postMessage({
-        type: 'setTasksResult',
-        id: msg.id,
-        ok: false,
-        error: err instanceof Error ? err.message : String(err),
-      })
-    }
+    activeTasks = new Set(msg.tasks)
+    const report = await loadActiveTasks()
+    self.postMessage({
+      type: 'setTasksResult',
+      id: msg.id,
+      ok: true,
+      backend: backendName(),
+      ...report,
+    })
     return
   }
 
@@ -319,14 +370,20 @@ self.onmessage = async (event: MessageEvent<WorkerInMsg>) => {
         }
       }
 
-      const frame: VisionFrame = { timestampMs: msg.timestampMs, hands, face, pose }
+      const frame: VisionFrame = {
+        timestampMs: msg.timestampMs,
+        aspect: bitmap.height > 0 ? bitmap.width / bitmap.height : 1,
+        hands,
+        face,
+        pose,
+      }
       self.postMessage({ type: 'detectResult', id: msg.id, ok: true, frame })
     } catch (err) {
       self.postMessage({
         type: 'detectResult',
         id: msg.id,
         ok: false,
-        error: err instanceof Error ? err.message : String(err),
+        error: errorText(err),
       })
     } finally {
       bitmap.close()

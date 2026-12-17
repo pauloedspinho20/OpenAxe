@@ -91,5 +91,6 @@ export const playerOutlineScene: SceneDefinition = {
       enabled: true,
     },
   ],
+  motionTasks: ['hands', 'face', 'pose'],
   load: () => import('./scene'),
 }

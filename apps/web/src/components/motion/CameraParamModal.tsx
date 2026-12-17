@@ -48,8 +48,6 @@ function CameraParamModalBody({
   )
   const upsertRigMapping = useMotionStore((s) => s.upsertRigMapping)
   const removeRigMapping = useMotionStore((s) => s.removeRigMapping)
-  const learnOnlyFeature = useMotionStore((s) => s.learnOnlyFeature)
-  const setLearnOnlyFeature = useMotionStore((s) => s.setLearnOnlyFeature)
 
   const [featureId, setFeatureId] = useState<MotionFeatureId>(existing?.featureId ?? 'mouthOpen')
   const [min, setMin] = useState(existing?.min ?? 0)
@@ -140,11 +138,9 @@ function CameraParamModalBody({
           <Toggle label="Invert direction" checked={invert} onChange={setInvert} />
         </div>
 
-        <Toggle
-          label="Isolate this movement during MIDI Learn"
-          checked={learnOnlyFeature === featureId}
-          onChange={(on) => setLearnOnlyFeature(on ? featureId : null)}
-        />
+        <p className={styles.hintText}>
+          Nothing moves until you press &ldquo;Arm RIG&rdquo; while the camera is on.
+        </p>
 
         <div className={styles.row}>
           <HardwareButton label="Save mapping" tone="on" onClick={handleSave} />

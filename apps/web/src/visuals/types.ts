@@ -19,7 +19,7 @@
 import type { WebGPURenderer } from 'three/webgpu'
 
 import type { AudioFeatures, FeatureId } from './audio/features'
-import type { MotionFeatureId, MotionFrame } from '../motion/types'
+import type { MotionFeatureId, MotionFrame, VisionTask } from '../motion/types'
 
 interface ParamBase {
   /** Stable id, used in persistence and MIDI bindings. Never rename a shipped key. */
@@ -153,6 +153,8 @@ export interface SceneDefinition {
   readonly params: readonly SceneParam[]
   /** The tuned starting routes; users can edit, disable or reset them. */
   readonly modulations: readonly Modulation[]
+  /** Vision models a scene needs to draw `frame.motion.landmarks`. */
+  readonly motionTasks?: readonly VisionTask[]
   readonly load: () => Promise<SceneModule>
 }
 

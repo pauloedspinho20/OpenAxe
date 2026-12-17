@@ -35,7 +35,8 @@ function mediapipeWasmPlugin(): Plugin {
       if (!isProdBuild || !existsSync(wasmSrc)) return
       const dest = join(webRoot, outDir, 'mediapipe', 'wasm')
       mkdirSync(dest, { recursive: true })
-      for (const entry of readdirSync(wasmSrc)) {
+      // The vision worker is a module worker: only the ES-module build is used.
+      for (const entry of readdirSync(wasmSrc).filter((f) => f.includes('_module_'))) {
         copyFileSync(join(wasmSrc, entry), join(dest, entry))
       }
     },
