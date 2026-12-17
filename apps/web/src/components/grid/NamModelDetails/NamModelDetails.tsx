@@ -3,7 +3,8 @@ import type { Tone3000LibraryEntry } from '../../../tone3000/library'
 import { Tone3000Library, useTone3000Library } from '../../../tone3000/library'
 import { apiListModels } from '../../../tone3000/client'
 import { bulkDownloadToneModels } from '../../../tone3000/bulkDownload'
-import type { Tone3000Model, Tone3000Slot } from '../../../tone3000/types'
+import { useTone3000Browser } from '../../../tone3000/browserStore'
+import type { Gear, Tone3000Model, Tone3000Slot } from '../../../tone3000/types'
 import { Dialog, HardwareButton, OutlineButton } from '@openaxe/ui'
 import { EffectParamsPanel } from '../../global/EffectParamsPanel/EffectParamsPanel'
 import type { Block } from '../../../engine/blocks/Block'
@@ -85,6 +86,7 @@ export function NamModelDetails({
   const uploadedOn = formatDate(tone?.created_at ?? null)
   const resolvedSlot: Tone3000Slot = slot ?? entry?.kind ?? 'model'
 
+  const openBrowser = useTone3000Browser((s) => s.openBrowser)
   const libraryEntries = useTone3000Library((s) => s.entries)
   const [liveModels, setLiveModels] = useState<Tone3000Model[] | null>(null)
   const [modelsLoading, setModelsLoading] = useState(false)
@@ -280,6 +282,21 @@ export function NamModelDetails({
       title="Model Details"
       mobilePresentation="sheet"
       zIndex={zIndex}
+      headerActions={
+        // Only for a block in the rig: without one, this dialog was opened from the catalog itself.
+        block && blockId ? (
+          <HardwareButton
+            size="small"
+            label="Models"
+            title="Browse the Tone3000 catalog"
+            onClick={() => {
+              // The catalog layers below this dialog, so it has to close first.
+              onClose()
+              openBrowser({ blockId, slot: resolvedSlot, gear: block.kind as Gear })
+            }}
+          />
+        ) : undefined
+      }
     >
       {open && block && blockId && (
         <>
