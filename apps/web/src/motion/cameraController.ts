@@ -182,7 +182,7 @@ class CameraController {
     return () => this.gestureListeners.delete(listener)
   }
 
-  /** Attaches the live camera stream to the Camera Setup preview video element (D6: setup only). */
+  /** Attaches the live camera stream to the Settings → Camera preview video element (D6: only there). */
   attachPreviewVideo(el: HTMLVideoElement | null): void {
     if (!el) return
     this.previewVideos.add(el)
@@ -421,6 +421,15 @@ class CameraController {
       useMotionStore.getState().setStatus('error', msg)
       return false
     }
+  }
+
+  /** Changes camera, restarting if it is on. `null` is the system default. */
+  selectDevice(deviceId: string | null): void {
+    const { status, setDeviceId } = useMotionStore.getState()
+    setDeviceId(deviceId)
+    if (status !== 'running' && status !== 'starting') return
+    this.stop()
+    void this.start(deviceId)
   }
 
   stop(): void {

@@ -1,26 +1,33 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
-import { Dialog, HardwareButton, Select, Toggle, toast } from '@openaxe/ui'
-import { cameraController, isCameraSupported } from '../../motion/cameraController'
+import { HardwareButton, Select, Toggle, toast } from '@openaxe/ui'
+import { cameraController, isCameraSupported } from '../../../../motion/cameraController'
 import type {
   LostTrackingBehavior,
   MotionFeatureId,
   Point3D,
   QualityLevel,
-} from '../../motion/types'
-import { MOTION_FEATURE_BY_ID, MOTION_FEATURES } from '../../motion/features'
-import { GESTURE_IDS, GESTURE_LABELS } from '../../motion/gestures'
-import { buildFretOverlayLines, type NeckCalibration, type Point2D } from '../../motion/neckTracker'
-import { capturePostureBaseline } from '../../motion/postureObserver'
+} from '../../../../motion/types'
+import { MOTION_FEATURE_BY_ID, MOTION_FEATURES } from '../../../../motion/features'
+import { GESTURE_IDS, GESTURE_LABELS } from '../../../../motion/gestures'
+import {
+  buildFretOverlayLines,
+  type NeckCalibration,
+  type Point2D,
+} from '../../../../motion/neckTracker'
+import { capturePostureBaseline } from '../../../../motion/postureObserver'
 import {
   applyReadyMadeRigSetup,
   READY_MADE_RIG_SETUPS,
   RIG_GESTURE_ACTIONS,
   type RigGestureAction,
-} from '../../motion/rigControl'
-import { getShellKind } from '../../native/openaxe'
-import { useCameraModal } from '../../state/cameraModalStore'
-import { getLatestMotionFrame, useMotionStore } from '../../state/motionStore'
-import styles from './CameraSetupDialog.module.css'
+} from '../../../../motion/rigControl'
+import { CAMERA_MIDI_DEVICE_ID } from '../../../../midi/types'
+import { useMidiManager } from '../../../../state/midiManager'
+import { useMidiStore } from '../../../../state/midiStore'
+import { getLatestMotionFrame, useMotionStore } from '../../../../state/motionStore'
+import { useSettingsStore } from '../../../../state/settingsStore'
+import styles from '../../../motion/camera.module.css'
+import settingsStyles from '../SettingsDialog.module.css'
 
 const PREVIEW_FEATURES: readonly MotionFeatureId[] = [
   'headYaw',
@@ -86,18 +93,15 @@ function drawNeckOverlay(
 }
 
 /**
- * Camera setup, RIG control, neck calibration, and posture modal (PRD §6.1–6.6, D6).
- * The live camera picture is shown ONLY inside this setup preview and never
- * exposed to VISUALS scenes or recordings.
+ * Settings → Camera (PRD §6.1–6.6, D6): preview, tracking, RIG and THEORY
+ * control, posture and MIDI output. The camera picture is shown ONLY in this
+ * preview and never reaches VISUALS scenes or recordings.
  */
-export function CameraSetupDialog() {
-  const open = useCameraModal((s) => s.open)
-  if (!open || getShellKind() === 'plugin') return null
-  return <CameraSetupDialogBody />
-}
-
-function CameraSetupDialogBody() {
-  const closeSetup = useCameraModal((s) => s.closeSetup)
+export function CameraPanel() {
+  const closeSettings = useSettingsStore((s) => s.closeSettings)
+  const openManager = useMidiManager((s) => s.openManager)
+  const midiEnabled = useMidiStore((s) => s.devices[CAMERA_MIDI_DEVICE_ID]?.enabled ?? true)
+  const setDeviceEnabled = useMidiStore((s) => s.setDeviceEnabled)
 
   const status = useMotionStore((s) => s.status)
   const error = useMotionStore((s) => s.error)
@@ -136,7 +140,6 @@ function CameraSetupDialogBody() {
   // Subscribe to uiTick (~10 Hz) so live meters update while running.
   useMotionStore((s) => s.uiTick)
 
-  const setDeviceId = useMotionStore((s) => s.setDeviceId)
   const setMirrored = useMotionStore((s) => s.setMirrored)
   const setLeftHanded = useMotionStore((s) => s.setLeftHanded)
   const setQuality = useMotionStore((s) => s.setQuality)
@@ -161,11 +164,13 @@ function CameraSetupDialogBody() {
   const [pendingCorners, setPendingCorners] = useState<Point2D[]>([])
 
   const videoRef = useRef<HTMLVideoElement | null>(null)
+  const previewRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const calKey = deviceId ?? 'default'
   const activeNeckCal = neckCalibrations[calKey] ?? null
 
   useEffect(() => {
+    useMidiStore.getState().ensureCameraDevice()
     void cameraController.refreshDevices()
     // The preview shows every kind of tracking.
     cameraController.requestTasks('setup', ['hands', 'face', 'pose'])
@@ -238,15 +243,6 @@ function CameraSetupDialogBody() {
     }
   }
 
-  const handleCameraChange = (nextId: string) => {
-    const resolved = nextId || null
-    setDeviceId(resolved)
-    if (running || starting) {
-      cameraController.stop()
-      void cameraController.start(resolved)
-    }
-  }
-
   const handlePreviewClick = (e: MouseEvent<HTMLCanvasElement>) => {
     if (!markingNeck) return
     const rect = e.currentTarget.getBoundingClientRect()
@@ -287,16 +283,10 @@ function CameraSetupDialogBody() {
   }
 
   return (
-    <Dialog
-      open={true}
-      onClose={closeSetup}
-      title="CAMERA CONTROL"
-      width="min(660px, 94vw)"
-      zIndex={310}
-      mobilePresentation="fullscreen"
-    >
-      <div className={styles.layout}>
-        <div className={styles.previewWrap} style={{ aspectRatio: aspect }}>
+    <>
+      <section className={settingsStyles.section}>
+        <span className={`label ${settingsStyles.sectionLabel}`}>Camera</span>
+        <div ref={previewRef} className={styles.previewWrap} style={{ aspectRatio: aspect }}>
           <video
             ref={videoRef}
             className={`${styles.previewVideo} ${mirrored ? styles.mirrored : ''}`}
@@ -306,7 +296,7 @@ function CameraSetupDialogBody() {
               const { videoWidth, videoHeight } = e.currentTarget
               if (videoWidth > 0 && videoHeight > 0) setAspect(videoWidth / videoHeight)
             }}
-            aria-label="Camera setup preview"
+            aria-label="Camera preview"
           />
           <canvas
             ref={canvasRef}
@@ -389,7 +379,7 @@ function CameraSetupDialogBody() {
             label="Camera"
             value={deviceId ?? ''}
             aria-label="Camera device"
-            onChange={(e) => handleCameraChange(e.target.value)}
+            onChange={(e) => cameraController.selectDevice(e.target.value || null)}
           >
             <option value="">Default camera</option>
             {availableDevices.map((d) => (
@@ -426,7 +416,10 @@ function CameraSetupDialogBody() {
           <Toggle label="Mirror preview" checked={mirrored} onChange={setMirrored} />
           <Toggle label="Left-handed player" checked={leftHanded} onChange={setLeftHanded} />
         </div>
+      </section>
 
+      <section className={settingsStyles.section}>
+        <span className={`label ${settingsStyles.sectionLabel}`}>Live signals</span>
         <div className={styles.metersGrid} aria-label="Live motion signals">
           {PREVIEW_FEATURES.map((id) => {
             const info = MOTION_FEATURE_BY_ID[id]
@@ -447,196 +440,212 @@ function CameraSetupDialogBody() {
             )
           })}
         </div>
+      </section>
 
-        {/* Phase 4: RIG Control (R1–R7) */}
-        <details>
-          <summary className={styles.hintText}>RIG Control &amp; Ready-Made Setups</summary>
-          <div className={styles.layout} style={{ marginTop: 8 }}>
-            <div className={styles.row}>
-              <Toggle
-                label="Arm RIG sound control (per session)"
-                checked={rigArmed}
-                onChange={setRigArmed}
-              />
-              {rigArmed && (
+      <section className={settingsStyles.section}>
+        <span className={`label ${settingsStyles.sectionLabel}`}>RIG control</span>
+        <div className={styles.row}>
+          <Toggle
+            label="Arm RIG sound control (per session)"
+            checked={rigArmed}
+            onChange={setRigArmed}
+          />
+          {rigArmed && (
+            <HardwareButton
+              size="small"
+              variant="danger"
+              label="Panic Disarm"
+              onClick={panicDisarmRig}
+            />
+          )}
+        </div>
+        <div className={styles.row}>
+          <Toggle
+            label="Gesture preset switching"
+            checked={rigPresetGesturesEnabled}
+            onChange={setRigPresetGesturesEnabled}
+          />
+          <Toggle
+            label="Synth expression CC"
+            checked={synthExpressionEnabled}
+            onChange={(on) => setSynthExpression(on)}
+          />
+        </div>
+        {rigPresetGesturesEnabled && (
+          <div className={styles.controlsGrid}>
+            {GESTURE_IDS.map((id) => (
+              <Select
+                key={id}
+                label={GESTURE_LABELS[id]}
+                value={rigGestureBindings[id] ?? ''}
+                aria-label={`${GESTURE_LABELS[id]} action`}
+                onChange={(e) =>
+                  setRigGestureBinding(id, (e.target.value || null) as RigGestureAction | null)
+                }
+              >
+                <option value="">Nothing</option>
+                {RIG_GESTURE_ACTIONS.map((a) => (
+                  <option key={a.value} value={a.value}>
+                    {a.label}
+                  </option>
+                ))}
+              </Select>
+            ))}
+          </div>
+        )}
+        {synthExpressionEnabled && (
+          <div className={styles.controlsGrid}>
+            <Select
+              label="Expression movement"
+              value={synthExpressionSource}
+              aria-label="Synth expression movement"
+              onChange={(e) => setSynthExpression(true, e.target.value as MotionFeatureId)}
+            >
+              {MOTION_FEATURES.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.label}
+                </option>
+              ))}
+            </Select>
+            <Select
+              label="Sends"
+              value={String(synthExpressionCc)}
+              aria-label="Synth expression controller"
+              onChange={(e) => setSynthExpression(true, undefined, e.target.value === '1' ? 1 : 11)}
+            >
+              <option value="11">Expression (CC 11)</option>
+              <option value="1">Mod wheel (CC 1)</option>
+            </Select>
+          </div>
+        )}
+        <div className={styles.row}>
+          {READY_MADE_RIG_SETUPS.map((setup) => (
+            <HardwareButton
+              key={setup.id}
+              size="small"
+              label={setup.label}
+              title={setup.description}
+              onClick={() => {
+                const res = applyReadyMadeRigSetup(setup.id)
+                if (res.ok) toast.success(res.message)
+                else toast.info(res.message)
+              }}
+            />
+          ))}
+        </div>
+        {rigMappings.length > 0 && (
+          <div className={styles.layout}>
+            {rigMappings.map((m) => (
+              <div key={m.id} className={styles.row}>
+                <span className={styles.hintText}>
+                  {MOTION_FEATURE_BY_ID[m.featureId]?.label ?? m.featureId} → {m.paramLabel} (
+                  {Math.round(m.min * 100)}–{Math.round(m.max * 100)}%)
+                </span>
                 <HardwareButton
                   size="small"
                   variant="danger"
-                  label="Panic Disarm"
-                  onClick={panicDisarmRig}
+                  label="Remove"
+                  onClick={() => removeRigMapping(m.id)}
                 />
-              )}
-            </div>
-            <div className={styles.row}>
-              <Toggle
-                label="Gesture preset switching"
-                checked={rigPresetGesturesEnabled}
-                onChange={setRigPresetGesturesEnabled}
-              />
-              <Toggle
-                label="Synth expression CC"
-                checked={synthExpressionEnabled}
-                onChange={(on) => setSynthExpression(on)}
-              />
-            </div>
-            {rigPresetGesturesEnabled && (
-              <div className={styles.controlsGrid}>
-                {GESTURE_IDS.map((id) => (
-                  <Select
-                    key={id}
-                    label={GESTURE_LABELS[id]}
-                    value={rigGestureBindings[id] ?? ''}
-                    aria-label={`${GESTURE_LABELS[id]} action`}
-                    onChange={(e) =>
-                      setRigGestureBinding(id, (e.target.value || null) as RigGestureAction | null)
-                    }
-                  >
-                    <option value="">Nothing</option>
-                    {RIG_GESTURE_ACTIONS.map((a) => (
-                      <option key={a.value} value={a.value}>
-                        {a.label}
-                      </option>
-                    ))}
-                  </Select>
-                ))}
               </div>
-            )}
-            {synthExpressionEnabled && (
-              <div className={styles.controlsGrid}>
-                <Select
-                  label="Expression movement"
-                  value={synthExpressionSource}
-                  aria-label="Synth expression movement"
-                  onChange={(e) => setSynthExpression(true, e.target.value as MotionFeatureId)}
-                >
-                  {MOTION_FEATURES.map((f) => (
-                    <option key={f.id} value={f.id}>
-                      {f.label}
-                    </option>
-                  ))}
-                </Select>
-                <Select
-                  label="Sends"
-                  value={String(synthExpressionCc)}
-                  aria-label="Synth expression controller"
-                  onChange={(e) =>
-                    setSynthExpression(true, undefined, e.target.value === '1' ? 1 : 11)
-                  }
-                >
-                  <option value="11">Expression (CC 11)</option>
-                  <option value="1">Mod wheel (CC 1)</option>
-                </Select>
-              </div>
-            )}
-            <div className={styles.row}>
-              {READY_MADE_RIG_SETUPS.map((setup) => (
-                <HardwareButton
-                  key={setup.id}
-                  size="small"
-                  label={setup.label}
-                  title={setup.description}
-                  onClick={() => {
-                    const res = applyReadyMadeRigSetup(setup.id)
-                    if (res.ok) toast.success(res.message)
-                    else toast.info(res.message)
-                  }}
-                />
-              ))}
-            </div>
-            {rigMappings.length > 0 && (
-              <div className={styles.layout}>
-                {rigMappings.map((m) => (
-                  <div key={m.id} className={styles.row}>
-                    <span className={styles.hintText}>
-                      {MOTION_FEATURE_BY_ID[m.featureId]?.label ?? m.featureId} → {m.paramLabel} (
-                      {Math.round(m.min * 100)}–{Math.round(m.max * 100)}%)
-                    </span>
-                    <HardwareButton
-                      size="small"
-                      variant="danger"
-                      label="Remove"
-                      onClick={() => removeRigMapping(m.id)}
-                    />
-                  </div>
-                ))}
-              </div>
-            )}
+            ))}
           </div>
-        </details>
+        )}
+      </section>
 
-        {/* Phase 5 & 7: THEORY Neck Calibration, Hands-Free Nav & Posture Observations */}
-        <details>
-          <summary className={styles.hintText}>THEORY Neck Calibration &amp; Posture</summary>
-          <div className={styles.layout} style={{ marginTop: 8 }}>
-            <div className={styles.row}>
-              <HardwareButton
-                size="small"
-                label={markingNeck ? 'Cancel neck marking' : 'Mark 4 neck corners'}
-                active={markingNeck}
-                tone="on"
-                disabled={!running}
-                onClick={() => {
-                  setMarkingNeck(!markingNeck)
-                  setPendingCorners([])
-                }}
-              />
-              {activeNeckCal && (
-                <HardwareButton
-                  size="small"
-                  label="Clear neck calibration"
-                  onClick={() => clearNeckCalibration(calKey)}
-                />
-              )}
-              <Toggle
-                label="Hands-free THEORY gestures"
-                checked={theoryNavEnabled}
-                onChange={setTheoryNavEnabled}
-              />
-            </div>
-            <p className={styles.hintText}>
-              The marked neck stays where you clicked. Mark it again if you or the guitar move.
-            </p>
-            {theoryNavEnabled && (
-              <p className={styles.hintText}>
-                Use your picking hand: open palm or a nod for next, fist for previous, raised hand
-                for play or stop, point for a faster tempo.
-              </p>
-            )}
-            {neckLost && (
-              <p className={styles.errorText}>
-                Neck position drifted out of view — click &ldquo;Mark 4 neck corners&rdquo; to
-                recalibrate.
-              </p>
-            )}
-            <div className={styles.row}>
-              <Toggle
-                label="Posture observations (non-medical)"
-                checked={postureObservationsEnabled}
-                onChange={setPostureObservationsEnabled}
-              />
-              <HardwareButton
-                size="small"
-                label={postureBaseline ? 'Recapture baseline' : 'Capture baseline'}
-                disabled={!running}
-                onClick={handleCaptureBaseline}
-              />
-            </div>
-            {postureObservationsEnabled && postureObservations.length > 0 && (
-              <ul className={styles.hintText}>
-                {postureObservations.map((o) => (
-                  <li key={o.id}>{o.message}</li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </details>
+      <section className={settingsStyles.section}>
+        <span className={`label ${settingsStyles.sectionLabel}`}>THEORY &amp; posture</span>
+        <div className={styles.row}>
+          <HardwareButton
+            size="small"
+            label={markingNeck ? 'Cancel neck marking' : 'Mark 4 neck corners'}
+            active={markingNeck}
+            tone="on"
+            disabled={!running}
+            onClick={() => {
+              setMarkingNeck(!markingNeck)
+              // The corners are clicked on the picture, further up.
+              if (!markingNeck) previewRef.current?.scrollIntoView({ block: 'nearest' })
+              setPendingCorners([])
+            }}
+          />
+          {activeNeckCal && (
+            <HardwareButton
+              size="small"
+              label="Clear neck calibration"
+              onClick={() => clearNeckCalibration(calKey)}
+            />
+          )}
+          <Toggle
+            label="Hands-free THEORY gestures"
+            checked={theoryNavEnabled}
+            onChange={setTheoryNavEnabled}
+          />
+        </div>
+        <p className={styles.hintText}>
+          The marked neck stays where you clicked. Mark it again if you or the guitar move.
+        </p>
+        {theoryNavEnabled && (
+          <p className={styles.hintText}>
+            Use your picking hand: open palm or a nod for next, fist for previous, raised hand for
+            play or stop, point for a faster tempo.
+          </p>
+        )}
+        {neckLost && (
+          <p className={styles.errorText}>
+            Neck position drifted out of view — click &ldquo;Mark 4 neck corners&rdquo; to
+            recalibrate.
+          </p>
+        )}
+        <div className={styles.row}>
+          <Toggle
+            label="Posture observations (non-medical)"
+            checked={postureObservationsEnabled}
+            onChange={setPostureObservationsEnabled}
+          />
+          <HardwareButton
+            size="small"
+            label={postureBaseline ? 'Recapture baseline' : 'Capture baseline'}
+            disabled={!running}
+            onClick={handleCaptureBaseline}
+          />
+        </div>
+        {postureObservationsEnabled && postureObservations.length > 0 && (
+          <ul className={styles.hintText}>
+            {postureObservations.map((o) => (
+              <li key={o.id}>{o.message}</li>
+            ))}
+          </ul>
+        )}
+      </section>
 
+      <section className={settingsStyles.section}>
+        <span className={`label ${settingsStyles.sectionLabel}`}>MIDI</span>
+        <div className={styles.row}>
+          <Toggle
+            label="Send gestures as MIDI"
+            checked={midiEnabled}
+            onChange={(on) => setDeviceEnabled(CAMERA_MIDI_DEVICE_ID, on)}
+          />
+          <HardwareButton
+            size="small"
+            label="Open MIDI Mappings…"
+            onClick={() => {
+              closeSettings()
+              openManager()
+            }}
+          />
+        </div>
+        <p className={styles.hintText}>
+          In MIDI Mappings, press Learn and make a gesture to map it. It only changes the rig while
+          camera control is armed.
+        </p>
         <p className={styles.privacyNote}>
           <strong>On-device only:</strong> Video is processed locally and discarded immediately.
           Nothing is uploaded, and VISUALS scenes only receive numeric motion signals and smoothed
           points — never the camera picture.
         </p>
-      </div>
-    </Dialog>
+      </section>
+    </>
   )
 }

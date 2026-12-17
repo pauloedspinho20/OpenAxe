@@ -141,6 +141,15 @@ export function CaptureIcon(props: IconProps) {
   )
 }
 
+export function CameraIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <rect x="2.5" y="6.5" width="13" height="11" rx="2.5" />
+      <path d="M15.5 10.5l6-3.2v9.4l-6-3.2z" />
+    </Icon>
+  )
+}
+
 export function HelpIcon(props: IconProps) {
   const { size = 12 } = props
   return (

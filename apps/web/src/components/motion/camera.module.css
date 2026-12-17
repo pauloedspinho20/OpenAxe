@@ -7,6 +7,9 @@
 .previewWrap {
   position: relative;
   width: 100%;
+  /* Leaves the controls in view under it. */
+  max-width: 480px;
+  margin-inline: auto;
   aspect-ratio: 16 / 9;
   border-radius: var(--r-sm);
   overflow: hidden;

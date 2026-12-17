@@ -7,13 +7,8 @@ import {
   type MidiDeviceConfig,
   type MidiDeviceRole,
 } from '../../../../midi/types'
-import { useCameraModal } from '../../../../state/cameraModalStore'
 import { useMidiManager } from '../../../../state/midiManager'
-import {
-  defaultCameraDeviceConfig,
-  getDeviceDisplayName,
-  useMidiStore,
-} from '../../../../state/midiStore'
+import { getDeviceDisplayName, useMidiStore } from '../../../../state/midiStore'
 import { useSettingsStore } from '../../../../state/settingsStore'
 import settingsStyles from '../SettingsDialog.module.css'
 import styles from './MidiPanel.module.css'
@@ -28,7 +23,7 @@ const TYPE_LABEL = {
 
 /**
  * Settings → MIDI panel (PRD §6.2 I1–I7):
- * - Hardware + virtual Camera device list with on/off toggles & activity LEDs
+ * - Hardware device list (the Camera has its own tab) with on/off toggles & activity LEDs
  * - Per-device channel filter, role (Rig / Synth / Both), and custom name
  * - Live MIDI activity monitor (pause / clear)
  * - All Notes Off panic button & link to MIDI Control mappings
@@ -48,13 +43,11 @@ export function MidiPanel() {
   const setDeviceRole = useMidiStore((s) => s.setDeviceRole)
   const setDeviceCustomName = useMidiStore((s) => s.setDeviceCustomName)
   const removeDisconnectedDevice = useMidiStore((s) => s.removeDisconnectedDevice)
-  const ensureCameraDevice = useMidiStore((s) => s.ensureCameraDevice)
   const setMonitorPaused = useMidiStore((s) => s.setMonitorPaused)
   const clearMonitor = useMidiStore((s) => s.clearMonitor)
 
   const openManager = useMidiManager((s) => s.openManager)
   const closeSettings = useSettingsStore((s) => s.closeSettings)
-  const openCameraSetup = useCameraModal((s) => s.openSetup)
 
   const isPlugin = getShellKind() === 'plugin'
 
@@ -70,10 +63,6 @@ export function MidiPanel() {
     const timer = setTimeout(() => setNow(Date.now()), remaining + 20)
     return () => clearTimeout(timer)
   }, [deviceActivity])
-
-  useEffect(() => {
-    if (!isPlugin) ensureCameraDevice()
-  }, [isPlugin, ensureCameraDevice])
 
   const connectedIds = new Set(inputs.map((i) => i.id))
 
@@ -96,8 +85,6 @@ export function MidiPanel() {
     hardwareList.push({ cfg, connected: false })
   }
 
-  const cameraCfg: MidiDeviceConfig = devices[CAMERA_MIDI_DEVICE_ID] ?? defaultCameraDeviceConfig()
-
   const handleAllNotesOff = () => {
     sendAllNotesOff()
     toast.info('Sent All Notes Off to synth blocks.')
@@ -108,12 +95,7 @@ export function MidiPanel() {
     openManager()
   }
 
-  const handleOpenCamera = () => {
-    closeSettings()
-    openCameraSetup()
-  }
-
-  const renderDeviceCard = (cfg: MidiDeviceConfig, connected: boolean, isCamera: boolean) => {
+  const renderDeviceCard = (cfg: MidiDeviceConfig, connected: boolean) => {
     const lastSeen = deviceActivity[cfg.id] ?? 0
     const active = now - lastSeen < ACTIVITY_WINDOW_MS
     const displayName = getDeviceDisplayName(devices, inputs, cfg.id)
@@ -128,14 +110,11 @@ export function MidiPanel() {
             />
             <span className={styles.deviceName}>{displayName}</span>
             <span className={`${styles.badge} ${connected ? styles.badgeConnected : ''}`}>
-              {isCamera ? 'Virtual' : connected ? 'Connected' : 'Disconnected'}
+              {connected ? 'Connected' : 'Disconnected'}
             </span>
           </div>
           <div className={styles.actionsRow}>
-            {isCamera && (
-              <HardwareButton size="small" label="Camera setup…" onClick={handleOpenCamera} />
-            )}
-            {!isCamera && !connected && (
+            {!connected && (
               <HardwareButton
                 size="small"
                 label="Forget"
@@ -188,7 +167,7 @@ export function MidiPanel() {
           >
             <option value="both">Rig &amp; Synth</option>
             <option value="rig">Rig only</option>
-            {!isCamera && <option value="synth">Synth only</option>}
+            <option value="synth">Synth only</option>
           </Select>
         </div>
       </div>
@@ -202,7 +181,7 @@ export function MidiPanel() {
         {!supported && (
           <p className={settingsStyles.sectionHint}>
             This browser does not support the Web MIDI API (try Chrome, Edge, or the desktop app).
-            {!isPlugin && ' The virtual Camera controller below still works without Web MIDI.'}
+            {!isPlugin && ' Camera gestures still work without it (see the Camera tab).'}
           </p>
         )}
         {supported && permission !== 'granted' && (
@@ -226,8 +205,7 @@ export function MidiPanel() {
       <section className={settingsStyles.section}>
         <span className={`label ${settingsStyles.sectionLabel}`}>MIDI Input Devices</span>
         <div className={styles.deviceList}>
-          {!isPlugin && renderDeviceCard(cameraCfg, true, true)}
-          {hardwareList.map(({ cfg, connected }) => renderDeviceCard(cfg, connected, false))}
+          {hardwareList.map(({ cfg, connected }) => renderDeviceCard(cfg, connected))}
           {hardwareList.length === 0 && (
             <p className={settingsStyles.sectionHint}>
               No hardware MIDI controllers detected yet. Connect a USB MIDI controller or footswitch

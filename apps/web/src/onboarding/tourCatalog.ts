@@ -641,7 +641,7 @@ function buildSettingsSteps(): TourStepSpec[] {
       element: T('settings-tabs'),
       title: 'Settings Tabs',
       description:
-        'Settings are grouped into tabs: Audio, Sound, General, Tone3000, and Storage. Settings reopens on the last tab you used.',
+        'Settings are grouped into tabs: Audio, Sound, MIDI, Camera, General, Tone3000, and Storage. Settings reopens on the last tab you used.',
       side: 'bottom',
       waitForSelector: T('settings-tabs'),
       beforeEnter: (h) => showSettingsTab(h, 'audio'),

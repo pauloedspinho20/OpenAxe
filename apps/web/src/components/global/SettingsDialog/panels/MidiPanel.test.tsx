@@ -42,9 +42,9 @@ describe('Settings → MidiPanel & virtual Camera MIDI isolation', () => {
     vi.restoreAllMocks()
   })
 
-  it('lists the virtual Camera device, connected hardware, and disconnected hardware', () => {
+  it('lists connected and disconnected hardware, and leaves the Camera to its own tab', () => {
     render(<MidiPanel />)
-    expect(screen.getByText('Camera')).toBeInTheDocument()
+    expect(screen.queryByText('Camera')).toBeNull()
     expect(screen.getByText('USB Pedal')).toBeInTheDocument()
     expect(screen.getByText('Old Controller')).toBeInTheDocument()
     expect(screen.getByText('Disconnected')).toBeInTheDocument()

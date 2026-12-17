@@ -6,7 +6,7 @@ import type { RigCurve } from '../../motion/rigControl'
 import type { MotionFeatureId } from '../../motion/types'
 import { getShellKind } from '../../native/openaxe'
 import { useMotionStore } from '../../state/motionStore'
-import styles from './CameraSetupDialog.module.css'
+import styles from './camera.module.css'
 
 export interface CameraParamTarget {
   blockId: string

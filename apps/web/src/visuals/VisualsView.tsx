@@ -15,7 +15,7 @@ import { cameraController } from '../motion/cameraController'
 import { isMotionFeatureId, requiredTasksForFeatures } from '../motion/features'
 import type { VisionTask } from '../motion/types'
 import { getShellKind } from '../native/openaxe'
-import { useCameraModal } from '../state/cameraModalStore'
+import { useSettingsStore } from '../state/settingsStore'
 import { useMotionStore } from '../state/motionStore'
 import { FeatureMeters } from './ui/FeatureMeters'
 import { ModulationEditor } from './ui/ModulationEditor'
@@ -249,7 +249,7 @@ export function VisualsView({
   // - Optional gesture triggers (off by default): openPalm -> next scene, fist -> first action param.
   const isPlugin = getShellKind() === 'plugin'
   const cameraStatus = useMotionStore((s) => s.status)
-  const openCameraSetup = useCameraModal((s) => s.openSetup)
+  const openSettings = useSettingsStore((s) => s.openSettings)
   const [gestureTriggersEnabled, setGestureTriggersEnabled] = useState(false)
 
   useEffect(() => {
@@ -514,10 +514,10 @@ export function VisualsView({
             <div className={styles.rowActions}>
               <HardwareButton
                 size="small"
-                label={cameraStatus === 'running' ? 'Camera setup (On)' : 'Camera setup…'}
+                label={cameraStatus === 'running' ? 'Camera settings (On)' : 'Camera settings…'}
                 active={cameraStatus === 'running'}
                 tone="on"
-                onClick={openCameraSetup}
+                onClick={() => openSettings('camera')}
               />
               <Toggle
                 label="Gesture triggers"

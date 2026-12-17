@@ -13,7 +13,7 @@ export interface TheoryCameraNavHandlers {
 
 /**
  * Hands-free THEORY navigation by camera gesture (PRD §6.5 T5), off until
- * turned on in Camera Setup. THEORY stays mounted behind the other views, so
+ * turned on in Settings → Camera. THEORY stays mounted behind the other views, so
  * gestures only count while it is the one on screen.
  * - head nod, open palm: next
  * - fist: previous

@@ -8,7 +8,7 @@ test.describe('Camera control & MIDI device settings (#663)', () => {
     })
   })
 
-  test('opens Settings -> MIDI and Camera Setup with zero external network requests', async ({
+  test('header button toggles the camera and opens its options and settings', async ({
     page,
     browserName,
   }) => {
@@ -31,31 +31,25 @@ test.describe('Camera control & MIDI device settings (#663)', () => {
       await powerBtn.click()
     }
 
-    // Open Settings -> MIDI tab (on mobile, Settings lives inside the Tools & settings sheet)
-    const toolsBtn = page.getByRole('button', { name: 'Tools & settings' })
-    if (await toolsBtn.isVisible().catch(() => false)) {
-      await toolsBtn.click()
-    }
-    await page.getByRole('button', { name: 'Settings', exact: true }).click()
+    // Right-click: the options menu, and from there Settings -> Camera.
+    const camera = page.getByRole('button', { name: 'Camera', exact: true })
+    await camera.click({ button: 'right' })
+    const menu = page.getByRole('dialog', { name: 'Camera options' })
+    await expect(menu).toBeVisible()
+    await menu.getByRole('button', { name: 'Camera settings…' }).click()
+    await expect(menu).toBeHidden()
+    await expect(page.getByRole('tabpanel', { name: 'Camera' })).toBeVisible()
     await page.getByRole('tab', { name: 'MIDI' }).click()
     await expect(page.getByText('MIDI Input Devices')).toBeVisible()
-    await expect(page.getByText('Camera', { exact: true })).toBeVisible()
-
-    // Open Camera Setup from Settings -> MIDI
-    await page.getByRole('button', { name: 'Camera setup…' }).click()
-    await expect(page.getByText('CAMERA CONTROL')).toBeVisible()
+    await page.getByRole('button', { name: 'Close', exact: true }).click()
 
     if (browserName === 'chromium') {
       // Chromium runs with --use-fake-device-for-media-stream
-      await page.getByRole('button', { name: 'Start Camera' }).click()
-      await expect(page.getByTestId('camera-indicator')).toBeVisible({ timeout: 30_000 })
-
-      // Close the setup modal so we can verify & stop from the global header indicator
-      await page.getByRole('button', { name: 'Close' }).click()
-      await expect(page.getByTestId('camera-indicator')).toBeVisible()
-      await page.waitForTimeout(300)
-      await page.getByRole('button', { name: 'Stop camera' }).click()
-      await expect(page.getByTestId('camera-indicator')).toBeHidden()
+      await expect(camera).toHaveAttribute('aria-pressed', 'false')
+      await camera.click()
+      await expect(camera).toHaveAttribute('title', /Turn the camera off/, { timeout: 30_000 })
+      await camera.click()
+      await expect(camera).toHaveAttribute('aria-pressed', 'false')
     }
 
     // PRD §8.3: zero requests to any external origin (including odml.pa.googleapis.com)
@@ -87,8 +81,7 @@ test.describe('Camera control & MIDI device settings (#663)', () => {
     await page.goto('/')
     await page.getByRole('button', { name: /Power on/i }).click()
     await page.getByRole('button', { name: 'Settings', exact: true }).click()
-    await page.getByRole('tab', { name: 'MIDI' }).click()
-    await page.getByRole('button', { name: 'Camera setup…' }).click()
+    await page.getByRole('tab', { name: 'Camera' }).click()
     await page.getByRole('button', { name: 'Start Camera' }).click()
 
     // Frame rate, latency, quality, then where the models run.
