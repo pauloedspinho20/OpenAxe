@@ -129,6 +129,9 @@ jobs:
 
       - uses: ./.github/actions/setup-js
 
+      - name: Fetch self-hosted MediaPipe vision models
+        run: node scripts/fetch-mediapipe-models.mjs || true
+
       - name: Package desktop app
         env:
           CMAKE_CXX_COMPILER_LAUNCHER: ccache

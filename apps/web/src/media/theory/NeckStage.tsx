@@ -8,7 +8,13 @@ import { HardwareButton } from '@openaxe/ui'
 import { useMemo, useState, type ReactNode } from 'react'
 
 import { isMidiSupported, requestMidiAccess } from '../../midi/midiAccess'
+import {
+  checkChordFingering,
+  checkSingleNoteFingering,
+  type FingeringVerdict,
+} from '../../motion/fingeringCheck'
 import { useMidiStore } from '../../state/midiStore'
+import { getLatestFingertips, useMotionStore } from '../../state/motionStore'
 import { nameChord } from '../tabs/chords'
 import { FretNeck, type NeckHighlight } from '../tabs/FretboardPanel'
 import type { FretPos } from '../tabs/fretboard'
@@ -146,6 +152,34 @@ export function NeckStage({
   })()
   const heardKeys = listening && listen.heard && keys ? [listen.heard.pitch] : []
 
+  // Phase 5 (T3, T4, T7): audio+video fingering check when camera + neck calibration are active.
+  const cameraRunning = useMotionStore((s) => s.status === 'running')
+  const fingeringVerdict: { verdict: FingeringVerdict; reason: string } | null = (() => {
+    if (!listening || keys || !cameraRunning || !listen.heard) return null
+    const tips = getLatestFingertips()
+    const openMidi = open.slice(1)
+    if (wholeChord) {
+      const expectedNotes = nextPositions.length > 0 ? nextPositions : heardPositions
+      if (expectedNotes.length === 0) return null
+      const res = checkChordFingering({
+        expectedNotes,
+        fingertips: tips,
+        detectedMidiNotes: [listen.heard.pitch],
+        openStringMidi: openMidi,
+      })
+      return { verdict: res.verdict, reason: res.reason }
+    }
+    const target = heardPositions[0] ?? nextPositions[0]
+    if (!target) return null
+    const res = checkSingleNoteFingering({
+      expected: target,
+      detectedMidiNote: listen.heard.pitch,
+      fingertips: tips,
+      openStringMidi: openMidi,
+    })
+    return { verdict: res.verdict, reason: res.reason }
+  })()
+
   return (
     <>
       <div className={styles.toolbar}>
@@ -208,6 +242,28 @@ export function NeckStage({
               {checker.steps.length > 1 && (
                 <span>
                   {checker.index + 1} / {checker.steps.length}
+                </span>
+              )}
+              {fingeringVerdict && (
+                <span
+                  className={
+                    fingeringVerdict.verdict === 'correct'
+                      ? styles.dim
+                      : fingeringVerdict.verdict === 'not_sure'
+                        ? styles.dim
+                        : styles.warn
+                  }
+                  title={fingeringVerdict.reason}
+                  data-fingering-verdict={fingeringVerdict.verdict}
+                >
+                  Camera:{' '}
+                  {fingeringVerdict.verdict === 'correct'
+                    ? 'Right spot'
+                    : fingeringVerdict.verdict === 'wrong_position'
+                      ? 'Wrong position'
+                      : fingeringVerdict.verdict === 'wrong_finger'
+                        ? 'Wrong finger'
+                        : 'Not sure'}
                 </span>
               )}
               <strong>Play {checker.missing.map((p) => say(ROOT_NAMES[p]!)).join(' ')}</strong>
