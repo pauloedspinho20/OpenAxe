@@ -31,7 +31,11 @@ import { LiveMeter } from '@/components/global/LiveMeter/LiveMeter'
 import { NamModelDetails } from '../NamModelDetails/NamModelDetails'
 import { EffectDetailsDialog } from '../EffectDetailsDialog/EffectDetailsDialog'
 import { LiveBlockPresetBar } from '../BlockPresetBar/BlockPresetBar'
-import { EFFECT_PARAM_SCHEMAS, getParamSchema } from '../../../effects/paramSchema'
+import {
+  EFFECT_PARAM_SCHEMAS,
+  GROUP_PANEL_KINDS,
+  getParamSchema,
+} from '../../../effects/paramSchema'
 import { AddBlockMenu } from '../AddBlockMenu/AddBlockMenu'
 import { openCatalogForNewBlock } from '../openCatalogForNewBlock'
 import type { BlockKind } from '../../../engine/blocks/Block'
@@ -40,6 +44,7 @@ import { blockInstanceLabel } from '../blockOptions'
 import { RelayLinkSelect } from '../RelayLinkSelect/RelayLinkSelect'
 import { RelayHardwareControls } from '../RelayHardwareControls/RelayHardwareControls'
 import { isRelayKind } from '../../../engine/blocks/relays'
+import { ModelThumbnail } from './ModelThumbnail'
 import styles from './BlockInspector.module.css'
 import { useTone3000Browser } from '@/tone3000/browserStore'
 import type { Gear } from '@/tone3000/types'
@@ -187,6 +192,9 @@ export function BlockInspector({
   const emptyText = isIr ? 'NO IR LOADED' : 'NO MODEL LOADED'
 
   const assetSublabel = isAssetKind ? (loaded?.name ?? undefined) : undefined
+  // The tone's own title; a tone holds several captures, and `loaded.name` is just one of them.
+  const toneTitle = libraryEntry?.tone?.title ?? libraryEntry?.toneTitle ?? undefined
+  const assetTitle = toneTitle !== assetSublabel ? toneTitle : undefined
 
   const showDynamicsMeter =
     block != null && rig != null && (block.kind === 'compressor' || block.kind === 'noise-gate')
@@ -439,6 +447,7 @@ export function BlockInspector({
         className={styles.panel}
         icon={<BlockIcon kind={instance.kind} size={32} />}
         label={label}
+        subtitle={assetTitle}
         {...(assetSublabel !== undefined && { sublabel: assetSublabel })}
       >
         <div className={styles.inspectorLayout}>
@@ -461,7 +470,18 @@ export function BlockInspector({
                     <RelayHardwareControls blockId={instance.id} rig={rig} />
                   </>
                 )}
-                <EffectParamsPanel key={instance.id} blockId={instance.id} block={block} />
+                {loaded && (
+                  <ModelThumbnail
+                    kind={instance.kind}
+                    name={loaded.name}
+                    imageUrl={libraryEntry?.tone?.images?.[0] ?? libraryEntry?.imageUrl ?? null}
+                    onClick={() => setDetailsOpen(true)}
+                  />
+                )}
+                {/* The Mixer already puts each channel in an inner panel of its own. */}
+                <div className={GROUP_PANEL_KINDS.has(instance.kind) ? undefined : styles.params}>
+                  <EffectParamsPanel key={instance.id} blockId={instance.id} block={block} />
+                </div>
                 <LiveBlockPresetBar
                   kind={instance.kind}
                   blockId={instance.id}
