@@ -91,6 +91,7 @@ function buildWelcomeSteps(ctx: TourRuntimeContext): TourStepSpec[] {
           'Right-click the metronome for BPM, tap tempo, and time signature. Undo/Redo, MIDI Learn, and Audio Settings live right beside it.',
         side: 'bottom',
       },
+      ...(ctx.isPluginShell ? [] : [cameraStep()]),
       {
         element: T('header-help'),
         title: 'Contextual Help Anytime',
@@ -101,6 +102,7 @@ function buildWelcomeSteps(ctx: TourRuntimeContext): TourStepSpec[] {
       },
     )
   } else {
+    if (!ctx.isPluginShell) steps.push(cameraStep())
     steps.push({
       element: T('header-help'),
       fallbackElement: T('mobile-header-tools'),
@@ -113,6 +115,18 @@ function buildWelcomeSteps(ctx: TourRuntimeContext): TourStepSpec[] {
   }
 
   return steps
+}
+
+/** Skipped where there is no camera button. */
+function cameraStep(): TourStepSpec {
+  return {
+    element: T('header-camera'),
+    title: 'Camera Control',
+    description:
+      'Move to play: your head, mouth and hands can turn knobs, drive VISUALS and move through THEORY hands-free. Click to switch the camera on; right-click or long-press for options. The picture never leaves your device.',
+    side: 'bottom',
+    skipIfMissing: true,
+  }
 }
 
 function buildRigSteps(ctx: TourRuntimeContext): TourStepSpec[] {
@@ -635,7 +649,7 @@ function showSettingsTab(h: TourHelpers, tab: SettingsTab): Promise<void> {
   return h.ensureDialog('settings')
 }
 
-function buildSettingsSteps(): TourStepSpec[] {
+function buildSettingsSteps(ctx: TourRuntimeContext): TourStepSpec[] {
   return [
     {
       element: T('settings-tabs'),
@@ -664,6 +678,19 @@ function buildSettingsSteps(): TourStepSpec[] {
       waitForSelector: T('settings-quality'),
       beforeEnter: (h) => showSettingsTab(h, 'sound'),
     },
+    ...(ctx.isPluginShell
+      ? []
+      : [
+          {
+            element: T('settings-camera'),
+            title: 'Camera Setup',
+            description:
+              'See what the camera sees, get help with light and distance, and choose which movements and gestures control the rig and THEORY.',
+            side: 'bottom' as const,
+            waitForSelector: T('settings-camera'),
+            beforeEnter: (h: TourHelpers) => showSettingsTab(h, 'camera'),
+          },
+        ]),
     {
       element: T('settings-general'),
       title: 'General Options',

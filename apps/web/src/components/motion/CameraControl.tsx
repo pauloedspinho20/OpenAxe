@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { CameraIcon, HardwareButton, Select, Toggle, toast } from '@openaxe/ui'
 import { cameraController, isCameraSupported } from '../../motion/cameraController'
+import { FRAMING_HINT_TEXT } from '../../motion/framing'
 import type { QualityLevel } from '../../motion/types'
 import { getShellKind } from '../../native/openaxe'
 import { useMotionStore } from '../../state/motionStore'
@@ -37,6 +38,7 @@ export function CameraControl({ isMobile = false }: { isMobile?: boolean }) {
 function CameraControlBody({ isMobile }: { isMobile: boolean }) {
   const status = useMotionStore((s) => s.status)
   const rigArmed = useMotionStore((s) => s.rigArmed)
+  const hint = useMotionStore((s) => (s.framingHint === 'good' ? null : s.framingHint))
   const { triggerRef, menuRef, position, close, triggerProps, consumeLongPress } = useTriggerMenu()
   const { panicDisarmRig } = useMotionStore.getState()
 
@@ -60,7 +62,7 @@ function CameraControlBody({ isMobile }: { isMobile: boolean }) {
   return (
     <div ref={triggerRef} className={styles.group} role="group" aria-label="Camera control">
       <span
-        className={`${styles.buttonWrap} ${starting ? styles.starting : ''}`}
+        className={`${styles.buttonWrap} ${starting ? styles.starting : ''} ${running && hint ? styles.needsHelp : ''}`}
         data-tour="header-camera"
         {...triggerProps}
       >
@@ -76,7 +78,7 @@ function CameraControlBody({ isMobile }: { isMobile: boolean }) {
             !supported
               ? 'This browser gives no access to a camera'
               : running
-                ? 'Turn the camera off (right-click for options)'
+                ? `${hint ? `${FRAMING_HINT_TEXT[hint]} ` : ''}Turn the camera off (right-click for options)`
                 : starting
                   ? 'Starting the camera — click to cancel'
                   : 'Turn the camera on (right-click for options)'
@@ -143,6 +145,11 @@ function CameraMenu({ onClose }: { onClose: () => void }) {
         <span className={`label ${styles.title}`}>Camera</span>
         <span className={styles.status}>{status}</span>
       </div>
+      {s.framingHint && s.framingHint !== 'good' && (
+        <p className={styles.hint} role="status">
+          {FRAMING_HINT_TEXT[s.framingHint]}
+        </p>
+      )}
       <Select
         label="Camera"
         aria-label="Camera device"

@@ -306,6 +306,20 @@ export function emitVirtualMidiMessage(input: {
   dispatchDecodedMessage(message, cfg, input.rigAllowed)
 }
 
+/** The rig action a camera controller number is mapped to, by name, or null. */
+export function describeVirtualMidi(number: number): string | null {
+  const { devices, mappings } = useMidiStore.getState()
+  const cfg = devices[CAMERA_MIDI_DEVICE_ID] ?? null
+  if ((cfg && !cfg.enabled) || !allowsRig(cfg)) return null
+  const hit = mappings.find(
+    (m) =>
+      m.match.deviceId === CAMERA_MIDI_DEVICE_ID &&
+      m.match.type === 'cc' &&
+      m.match.number === number,
+  )
+  return hit ? actionLabel(hit.action) : null
+}
+
 function dispatchDecodedMessage(
   message: MidiMessage,
   cfg: MidiDeviceConfig | null,

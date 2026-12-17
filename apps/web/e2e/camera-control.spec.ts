@@ -88,6 +88,8 @@ test.describe('Camera control & MIDI device settings (#663)', () => {
     await expect(page.getByText(/^[1-9]\d* fps · \d+ ms · \w+ · (GPU|CPU)/)).toBeVisible({
       timeout: 120_000,
     })
+    // There is nobody in the test picture, and the player is told so.
+    await expect(page.getByText(/The camera can't see you/)).toBeVisible({ timeout: 20_000 })
     await expect(page.getByText(/The camera is on, but/)).toBeHidden()
     expect(outside).toEqual([])
   })

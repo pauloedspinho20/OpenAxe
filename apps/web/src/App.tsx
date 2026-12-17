@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { GridEditor } from './components/grid/GridEditor/GridEditor'
 import { MidiManager } from './components/midi/MidiManager/MidiManager'
 import { CameraControl } from './components/motion/CameraControl'
+import { GestureIndicator } from './components/motion/GestureIndicator'
 import { CameraParamModal } from './components/motion/CameraParamModal'
 import { PresetManager } from './components/presets/PresetManager/PresetManager'
 import { SceneBar } from './components/scenes/SceneBar/SceneBar'
@@ -684,6 +685,7 @@ function App() {
         </>
       )}
       <CameraParamModal />
+      <GestureIndicator />
       <Toaster />
     </div>
   )

@@ -66,3 +66,27 @@
 .option > label {
   justify-content: space-between;
 }
+
+/* The camera is on but can't see the player well; the title says why. */
+.needsHelp {
+  position: relative;
+}
+
+.needsHelp::after {
+  content: '';
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--led-warn);
+  pointer-events: none;
+}
+
+.hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--ink-1);
+}

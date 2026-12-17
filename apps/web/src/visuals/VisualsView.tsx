@@ -265,16 +265,25 @@ export function VisualsView({
 
   useEffect(() => {
     if (!active || !gestureTriggersEnabled || isPlugin) return
-    return cameraController.onGestureTrigger((gesture) => {
-      if (gesture === 'openPalm') {
-        const idx = SCENES.findIndex((s) => s.id === def.id)
-        const next = SCENES[(idx + 1) % SCENES.length]
-        if (next) store.selectScene(next.id)
-      } else if (gesture === 'fist') {
-        const firstAction = def.params.find((p) => p.type === 'action')
-        if (firstAction) runAction(firstAction.key)
-      }
-    })
+    const firstAction = def.params.find((p) => p.type === 'action')
+    return cameraController.onGestureTrigger(
+      (gesture) => {
+        if (gesture === 'openPalm') {
+          const idx = SCENES.findIndex((s) => s.id === def.id)
+          const next = SCENES[(idx + 1) % SCENES.length]
+          if (next) store.selectScene(next.id)
+        } else if (gesture === 'fist') {
+          if (firstAction) runAction(firstAction.key)
+        }
+      },
+      // Claimed here, so it doesn't change the rig too. The rest still reach it.
+      (gesture) =>
+        gesture === 'openPalm'
+          ? 'Next visual'
+          : gesture === 'fist'
+            ? (firstAction?.label ?? null)
+            : undefined,
+    )
   }, [active, gestureTriggersEnabled, isPlugin, def, store, runAction])
 
   // ——— Pointer -> scene ———

@@ -8,6 +8,7 @@ import type {
   QualityLevel,
 } from '../../../../motion/types'
 import { MOTION_FEATURE_BY_ID, MOTION_FEATURES } from '../../../../motion/features'
+import { FRAMING_HINT_TEXT } from '../../../../motion/framing'
 import { GESTURE_IDS, GESTURE_LABELS } from '../../../../motion/gestures'
 import {
   buildFretOverlayLines,
@@ -108,6 +109,7 @@ export function CameraPanel() {
   const missingModels = useMotionStore((s) => s.missingModels)
   const trackingError = useMotionStore((s) => s.trackingError)
   const backendName = useMotionStore((s) => s.backendName)
+  const framingHint = useMotionStore((s) => s.framingHint)
   const calibration = useMotionStore((s) => s.calibration)
   const availableDevices = useMotionStore((s) => s.availableDevices)
   const deviceId = useMotionStore((s) => s.deviceId)
@@ -284,7 +286,7 @@ export function CameraPanel() {
 
   return (
     <>
-      <section className={settingsStyles.section}>
+      <section className={settingsStyles.section} data-tour="settings-camera">
         <span className={`label ${settingsStyles.sectionLabel}`}>Camera</span>
         <div ref={previewRef} className={styles.previewWrap} style={{ aspectRatio: aspect }}>
           <video
@@ -326,6 +328,15 @@ export function CameraPanel() {
             </div>
           )}
         </div>
+
+        {running && framingHint && backendName !== 'unavailable' && !trackingError && (
+          <p
+            className={framingHint === 'good' ? styles.hintText : styles.framingHint}
+            role="status"
+          >
+            {FRAMING_HINT_TEXT[framingHint]}
+          </p>
+        )}
 
         <div className={styles.row}>
           <HardwareButton

@@ -195,6 +195,14 @@ export function dispatchRigMotionFrame(frame: MotionFrame): void {
   }
 }
 
+/** What a gesture does to the rig right now, or null. */
+export function describeRigGesture(gesture: GestureId): string | null {
+  const state = useMotionStore.getState()
+  if (!state.rigArmed || !state.rigPresetGesturesEnabled) return null
+  const action = state.rigGestureBindings[gesture]
+  return RIG_GESTURE_ACTIONS.find((a) => a.value === action)?.label ?? null
+}
+
 /**
  * Dispatches discrete gesture preset/scene switches (PRD §6.4 R3, R4).
  * Requires BOTH `rigArmed` AND `rigPresetGesturesEnabled` (both off by default).

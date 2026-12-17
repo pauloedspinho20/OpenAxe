@@ -7,7 +7,7 @@
  * - Stopping camera calls `track.stop()` on every MediaStreamTrack so the OS camera LED turns off (M2).
  * - Video stays on-device; never uploaded, recorded, or exposed to scenes (D6).
  */
-import { emitVirtualMidiMessage } from '../midi/midiAccess'
+import { describeVirtualMidi, emitVirtualMidiMessage } from '../midi/midiAccess'
 import { getShellKind } from '../native/openaxe'
 import {
   setLatestFingertips,
@@ -18,11 +18,12 @@ import {
 } from '../state/motionStore'
 import { buildCalibrationFromSamples, CALIBRATABLE_FEATURES } from './calibration'
 import { requiredTasksForFeatures } from './features'
+import { FRAMING_INTERVAL_MS, FramingMonitor, framingHint, meanBrightness } from './framing'
 import { MediaPipeWorkerBackend } from './mediapipeBackend'
 import { MotionEngine } from './motionEngine'
 import { NeckDriftMonitor, projectFrettingHand } from './neckTracker'
 import { evaluatePosture } from './postureObserver'
-import { dispatchRigGesture, dispatchRigMotionFrame } from './rigControl'
+import { describeRigGesture, dispatchRigGesture, dispatchRigMotionFrame } from './rigControl'
 import type {
   GestureId,
   MotionFeatureId,
@@ -30,6 +31,7 @@ import type {
   QualityLevel,
   VisionBackend,
   VisionBackendStatus,
+  VisionFrame,
   VisionTask,
 } from './types'
 
@@ -87,6 +89,13 @@ export function tasksForSettings(
 
 export type GestureTriggerListener = (gesture: GestureId, frame: MotionFrame) => void
 
+/**
+ * What a screen would do with a gesture now: the action's name, `null` when the
+ * gesture is the screen's but does nothing at the moment, or `undefined` when
+ * the screen doesn't use it.
+ */
+export type GestureDescriber = (gesture: GestureId) => string | null | undefined
+
 function resolveSelfHostedUrl(subpath: string): string {
   const base =
     typeof window !== 'undefined' && window.location
@@ -134,7 +143,10 @@ class CameraController {
   private slowFrameStreak = 0
   private fastFrameStreak = 0
   private effectiveQuality: Exclude<QualityLevel, 'auto'> = 'medium'
-  private readonly gestureListeners = new Set<GestureTriggerListener>()
+  private readonly gestureListeners = new Map<GestureTriggerListener, GestureDescriber | null>()
+  private readonly framing = new FramingMonitor()
+  private lastFramingMs = 0
+  private brightnessCanvas: HTMLCanvasElement | null = null
   private readonly previewVideos = new Set<HTMLVideoElement>()
 
   constructor() {
@@ -177,9 +189,53 @@ class CameraController {
     this.customBackendFactory = factory
   }
 
-  onGestureTrigger(listener: GestureTriggerListener): () => void {
-    this.gestureListeners.add(listener)
+  /**
+   * Listens for gestures. A screen that acts on them also passes `describe`:
+   * a gesture it claims there no longer reaches the rig, so one movement never
+   * does two things.
+   */
+  onGestureTrigger(listener: GestureTriggerListener, describe?: GestureDescriber): () => void {
+    this.gestureListeners.set(listener, describe ?? null)
     return () => this.gestureListeners.delete(listener)
+  }
+
+  private claimGesture(gesture: GestureId): { claimed: boolean; action: string | null } {
+    let claimed = false
+    for (const describe of this.gestureListeners.values()) {
+      const action = describe?.(gesture)
+      if (action) return { claimed: true, action }
+      if (action === null) claimed = true
+    }
+    return { claimed, action: null }
+  }
+
+  /** Sends a finished gesture to the screen that uses it, or else to the rig. */
+  dispatchGesture(gesture: GestureId, motionFrame: MotionFrame): void {
+    // Asked first: the action may change what the screen does with it.
+    const { claimed } = this.claimGesture(gesture)
+    for (const listener of [...this.gestureListeners.keys()]) {
+      listener(gesture, motionFrame)
+    }
+    if (!claimed) dispatchRigGesture(gesture)
+    emitVirtualMidiMessage({
+      channel: 0,
+      number: CAMERA_GESTURE_CC[gesture],
+      value: 127,
+      normalizedValue: 1,
+      // R4: the camera only changes the sound once it is armed, and not
+      // with a gesture the screen has just used.
+      rigAllowed: useMotionStore.getState().rigArmed && !claimed,
+    })
+  }
+
+  /** What a gesture would do now, or null when it does nothing. */
+  describeGesture(gesture: GestureId): string | null {
+    const { claimed, action } = this.claimGesture(gesture)
+    if (claimed) return action
+    return (
+      describeRigGesture(gesture) ??
+      (useMotionStore.getState().rigArmed ? describeVirtualMidi(CAMERA_GESTURE_CC[gesture]) : null)
+    )
   }
 
   /** Attaches the live camera stream to the Settings → Camera preview video element (D6: only there). */
@@ -460,12 +516,15 @@ class CameraController {
     }
     this.engine.reset()
     this.neckDrift.reset()
+    this.framing.reset()
+    this.lastFramingMs = 0
     setLatestMotionFrame(this.engine.emptyFrame(performance.now()))
     setLatestFingertips([])
     const store = useMotionStore.getState()
     store.setStatus('off', null)
     store.setRigArmed(false)
     store.setNeckLost(false)
+    store.setFramingHint(null)
     store.setPostureObservations([])
     store.setTelemetry(0, 0, this.effectiveQuality)
     store.bumpUiTick()
@@ -505,6 +564,7 @@ class CameraController {
       const motionFrame = this.engine.process(visionFrame)
       this.sampleForCalibration()
       setLatestMotionFrame(motionFrame)
+      this.checkFraming(visionFrame, now)
 
       const mState = useMotionStore.getState()
 
@@ -543,18 +603,7 @@ class CameraController {
       // Emit triggered gestures (to VISUALS, THEORY, RIG, and virtual Camera MIDI CC — A6).
       for (const gesture of Object.values(motionFrame.gestures)) {
         if (!gesture.triggered) continue
-        for (const listener of this.gestureListeners) {
-          listener(gesture.id, motionFrame)
-        }
-        dispatchRigGesture(gesture.id)
-        emitVirtualMidiMessage({
-          channel: 0,
-          number: CAMERA_GESTURE_CC[gesture.id],
-          value: 127,
-          normalizedValue: 1,
-          // R4: the camera only changes the sound once it is armed.
-          rigAllowed: mState.rigArmed,
-        })
+        this.dispatchGesture(gesture.id, motionFrame)
       }
 
       const latencyMs = performance.now() - startMs
@@ -585,6 +634,28 @@ class CameraController {
     } finally {
       this.inFlight = false
     }
+  }
+
+  /** Looks for reasons tracking may be poor: light, distance, hands in view (M1). */
+  private checkFraming(frame: VisionFrame, now: number): void {
+    if (now - this.lastFramingMs < FRAMING_INTERVAL_MS) return
+    this.lastFramingMs = now
+    const store = useMotionStore.getState()
+    const hint = this.framing.update(
+      framingHint(frame, this.measureBrightness(), store.activeTasks),
+    )
+    if (hint !== store.framingHint) store.setFramingHint(hint)
+  }
+
+  private measureBrightness(): number | null {
+    if (!this.video) return null
+    const canvas = (this.brightnessCanvas ??= document.createElement('canvas'))
+    canvas.width = 32
+    canvas.height = 18
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })
+    if (!ctx) return null
+    ctx.drawImage(this.video, 0, 0, 32, 18)
+    return meanBrightness(ctx.getImageData(0, 0, 32, 18).data)
   }
 
   private setEffectiveQuality(quality: Exclude<QualityLevel, 'auto'>): void {

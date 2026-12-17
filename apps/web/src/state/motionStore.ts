@@ -14,6 +14,7 @@ import { restMotionFeatures } from '../motion/calibration'
 import { emptyGestureStates } from '../motion/gestures'
 import type { CameraRigMapping, RigGestureAction } from '../motion/rigControl'
 import type { NeckCalibration, ProjectedFingertip } from '../motion/neckTracker'
+import type { FramingHint } from '../motion/framing'
 import type { PostureBaseline, PostureObservation } from '../motion/postureObserver'
 
 export type CameraStatus = 'off' | 'starting' | 'running' | 'error'
@@ -103,6 +104,8 @@ export interface MotionState {
   /** Why tracking isn't working although the camera is on. */
   trackingError: string | null
   backendName: string | null
+  /** What would help the camera see the player better (M1). */
+  framingHint: FramingHint | null
   availableDevices: CameraDeviceInfo[]
   activeTasks: VisionTask[]
   effectiveQuality: Exclude<QualityLevel, 'auto'>
@@ -145,6 +148,7 @@ export interface MotionState {
     missingModels?: string[],
     trackingError?: string | null,
   ) => void
+  setFramingHint: (hint: FramingHint | null) => void
   setAvailableDevices: (devices: CameraDeviceInfo[]) => void
   setActiveTasks: (tasks: VisionTask[]) => void
   setTelemetry: (
@@ -191,6 +195,7 @@ export const useMotionStore = create<MotionState>()(
       missingModels: [],
       trackingError: null,
       backendName: null,
+      framingHint: null,
       availableDevices: [],
       activeTasks: ['hands', 'face'],
       effectiveQuality: 'medium',
@@ -277,6 +282,7 @@ export const useMotionStore = create<MotionState>()(
       setStatus: (status, error = null) => set({ status, error }),
       setBackendInfo: (backendName, missingModels = [], trackingError = null) =>
         set({ backendName, missingModels, trackingError }),
+      setFramingHint: (framingHint) => set({ framingHint }),
       setAvailableDevices: (availableDevices) => set({ availableDevices }),
       setActiveTasks: (activeTasks) => set({ activeTasks }),
       setTelemetry: (fps, latencyMs, effectiveQuality) => set({ fps, latencyMs, effectiveQuality }),

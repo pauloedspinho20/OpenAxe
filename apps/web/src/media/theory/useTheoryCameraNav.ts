@@ -19,6 +19,8 @@ export interface TheoryCameraNavHandlers {
  * - fist: previous
  * - raised hand: play / stop
  * - point: tempo +5 BPM
+ *
+ * While it is on, THEORY keeps all five for itself, so none also changes the rig.
  */
 export function useTheoryCameraNav(handlers: TheoryCameraNavHandlers): void {
   const enabled = useMotionStore((s) => s.theoryNavEnabled)
@@ -29,13 +31,24 @@ export function useTheoryCameraNav(handlers: TheoryCameraNavHandlers): void {
 
   useEffect(() => {
     if (!enabled || getShellKind() === 'plugin') return
-    return cameraController.onGestureTrigger((gesture) => {
-      if (useViewHistoryStore.getState().activeView !== 'theory') return
-      const h = latest.current
-      if (gesture === 'headNod' || gesture === 'openPalm') h.onNext?.()
-      else if (gesture === 'fist') h.onPrev?.()
-      else if (gesture === 'raisedHand') h.onTogglePlay?.()
-      else if (gesture === 'point') h.onTempoDelta?.(5)
-    })
+    const onScreen = () => useViewHistoryStore.getState().activeView === 'theory'
+    return cameraController.onGestureTrigger(
+      (gesture) => {
+        if (!onScreen()) return
+        const h = latest.current
+        if (gesture === 'headNod' || gesture === 'openPalm') h.onNext?.()
+        else if (gesture === 'fist') h.onPrev?.()
+        else if (gesture === 'raisedHand') h.onTogglePlay?.()
+        else if (gesture === 'point') h.onTempoDelta?.(5)
+      },
+      (gesture) => {
+        if (!onScreen()) return undefined
+        const h = latest.current
+        if (gesture === 'headNod' || gesture === 'openPalm') return h.onNext ? 'Next' : null
+        if (gesture === 'fist') return h.onPrev ? 'Previous' : null
+        if (gesture === 'raisedHand') return h.onTogglePlay ? 'Play / stop' : null
+        return h.onTempoDelta ? 'Tempo +5 BPM' : null
+      },
+    )
   }, [enabled])
 }

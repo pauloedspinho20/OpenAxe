@@ -129,3 +129,12 @@
   font-size: 11px;
   color: var(--ink-2);
 }
+
+.framingHint {
+  margin: 0;
+  padding: 6px 10px;
+  border-left: 3px solid var(--led-warn);
+  background: var(--panel-recessed);
+  font-size: 12px;
+  color: var(--ink-1);
+}

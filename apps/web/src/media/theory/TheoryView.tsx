@@ -37,6 +37,7 @@ import {
 import { groupTunings } from './tunings'
 import { useAudition } from './useAudition'
 import { useStored, writeStored } from './useStored'
+import { useTheoryCameraNav } from './useTheoryCameraNav'
 
 export function TheoryView({
   onStudy,
@@ -48,6 +49,8 @@ export function TheoryView({
   onToggleLibrary?: () => void
 }) {
   const [mode, setMode] = useStored<Mode>('mode', 'scales', (v) => MODES.includes(v))
+  // No actions of its own: keeps gestures from reaching the rig in every mode.
+  useTheoryCameraNav({})
   const [instrumentId, setInstrumentId] = useStored('instrument', GUITARS[0]!.id, (v) =>
     CHOICES.some((i) => i.id === v),
   )
