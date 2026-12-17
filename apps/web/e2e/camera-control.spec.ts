@@ -31,8 +31,12 @@ test.describe('Camera control & MIDI device settings (#663)', () => {
       await powerBtn.click()
     }
 
-    // Open Settings -> MIDI tab
-    await page.getByRole('button', { name: 'Settings' }).click()
+    // Open Settings -> MIDI tab (on mobile, Settings lives inside the Tools & settings sheet)
+    const toolsBtn = page.getByRole('button', { name: 'Tools & settings' })
+    if (await toolsBtn.isVisible().catch(() => false)) {
+      await toolsBtn.click()
+    }
+    await page.getByRole('button', { name: 'Settings', exact: true }).click()
     await page.getByRole('tab', { name: 'MIDI' }).click()
     await expect(page.getByText('MIDI Input Devices')).toBeVisible()
     await expect(page.getByText('Camera', { exact: true })).toBeVisible()
