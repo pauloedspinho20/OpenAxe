@@ -9,6 +9,7 @@
  */
 import type { WebGPURenderer } from 'three/webgpu'
 
+import { getLatestMotionFrame } from '../../state/motionStore'
 import {
   FeatureEngine,
   DEFAULT_FEATURE_SETTINGS,
@@ -321,9 +322,24 @@ export class VisualsEngine {
     const def = this.def
     if (!scene || !def) return
     this.sceneTime += dt
-    this.modulator.apply(def.params, this.base, this.mods, this.features, dt, this.modulated)
+    const motion = getLatestMotionFrame()
+    this.modulator.apply(
+      def.params,
+      this.base,
+      this.mods,
+      this.features,
+      dt,
+      this.modulated,
+      motion,
+    )
     try {
-      scene.update({ dt, time: this.sceneTime, params: this.modulated, audio: this.features })
+      scene.update({
+        dt,
+        time: this.sceneTime,
+        params: this.modulated,
+        audio: this.features,
+        motion,
+      })
     } catch (error) {
       console.error('[visuals] scene update failed', error)
       this.scene = null

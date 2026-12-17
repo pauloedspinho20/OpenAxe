@@ -35,6 +35,7 @@
   },
   "dependencies": {
     "@coderline/alphatab": "1.9.0",
+    "@mediapipe/tasks-vision": "1.4.0",
     "@openaxe/ui": "workspace:*",
     "@types/p5": "^1.7.7",
     "driver.js": "^1.14.0",

@@ -19,6 +19,7 @@
 import type { WebGPURenderer } from 'three/webgpu'
 
 import type { AudioFeatures, FeatureId } from './audio/features'
+import type { MotionFeatureId, MotionFrame } from '../motion/types'
 
 interface ParamBase {
   /** Stable id, used in persistence and MIDI bindings. Never rename a shipped key. */
@@ -73,12 +74,15 @@ export type ParamValues = Record<string, ParamValue>
 
 export type ModCurve = 'linear' | 'ease' | 'expo' | 'gate'
 
-/** One audio -> param route. */
+/** Modulation source: any audio feature or on-device motion feature (PRD §6.3 V1). */
+export type ModSourceId = FeatureId | MotionFeatureId
+
+/** One audio or motion -> param route. */
 export interface Modulation {
   readonly id: string
   /** Key of a `NumberParam` that is not `rebuild`. */
   readonly param: string
-  readonly source: FeatureId
+  readonly source: ModSourceId
   /** Fraction of the param's range added at full feature, -1..1. */
   readonly amount: number
   readonly curve: ModCurve
@@ -104,6 +108,8 @@ export interface SceneFrame {
   /** Base values with modulation applied - what the scene should render with. */
   readonly params: Readonly<ParamValues>
   readonly audio: Readonly<AudioFeatures>
+  /** Optional smoothed motion signals & landmarks (PRD §6.3 V5; never camera pixels). */
+  readonly motion?: Readonly<MotionFrame>
 }
 
 export interface SceneContext {

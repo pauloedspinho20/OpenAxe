@@ -5,14 +5,15 @@
  * listeners on every unrelated re-render. See useMidiEngine.ts for the one
  * React seam (config load + auto-connect on mount).
  */
-import { actionKey } from './actions'
+import { toast } from '@openaxe/ui'
+import { actionKey, actionLabel } from './actions'
 import { executeMidiAction, executeMidiParamAction } from './dispatch'
-import { isTriggerEdge, messageMatches, parseMidiMessage } from './message'
+import { formatMidiMatch, isTriggerEdge, messageMatches, parseMidiMessage } from './message'
 import { openNativeMidi } from './nativeMidi'
 import { forwardSynthMidi } from './synthMidi'
-import { getOpenAxe, getShellKind } from '../native/openaxe'
+import { getOpenAxe, getShellKind, type OpenAxeMidiDeviceRules } from '../native/openaxe'
 import { useMidiManager } from '../state/midiManager'
-import { useMidiStore } from '../state/midiStore'
+import { getDeviceDisplayName, useMidiStore } from '../state/midiStore'
 import type { MidiAction } from './actions'
 import type {
   MidiAccessLike,
@@ -20,7 +21,7 @@ import type {
   MidiMessageLike,
   NativeMidiSession,
 } from './nativeMidi'
-import type { MidiMessage } from './types'
+import { CAMERA_MIDI_DEVICE_ID, type MidiDeviceConfig, type MidiMessage } from './types'
 
 const LEARN_TIMEOUT_MS = 15000
 
@@ -119,6 +120,31 @@ export function disconnectMidi(): void {
   nativeSession = null
 }
 
+function isHardwareDeviceEnabled(
+  id: string,
+  devices: Record<string, MidiDeviceConfig>,
+  autoEnableNewDevices: boolean,
+): boolean {
+  const cfg = devices[id]
+  if (cfg) return cfg.enabled
+  return autoEnableNewDevices
+}
+
+function buildNativeRules(): OpenAxeMidiDeviceRules {
+  const state = useMidiStore.getState()
+  return {
+    defaultEnabled: state.autoEnableNewDevices,
+    devices: Object.values(state.devices)
+      .filter((d) => !d.virtual)
+      .map((d) => ({
+        id: d.id,
+        enabled: d.enabled,
+        channel: d.channel,
+        role: d.role,
+      })),
+  }
+}
+
 function refreshInputs(): void {
   if (!access) return
   const inputs = Array.from(access.inputs.values()).map((input) => ({
@@ -129,24 +155,32 @@ function refreshInputs(): void {
   bindInputs()
 }
 
-/** Binds the selected input, or every input when none is selected (the default - works with zero configuration). */
+/** Binds every enabled hardware input and mirrors per-device rules to the desktop shell. */
 function bindInputs(): void {
   if (!access) return
   for (const input of boundInputs) input.onmidimessage = null
   boundInputs.clear()
 
-  const selectedId = useMidiStore.getState().selectedInputId
-  // The shell feeds the synth natively, so it needs the same choice.
-  nativeSession?.select(selectedId)
+  const state = useMidiStore.getState()
+  nativeSession?.setDevices(buildNativeRules())
+
   for (const input of access.inputs.values()) {
-    if (selectedId !== null && input.id !== selectedId) continue
-    input.onmidimessage = handleMessage
+    if (!isHardwareDeviceEnabled(input.id, state.devices, state.autoEnableNewDevices)) continue
+    const inputId = input.id
+    const inputName = input.name ?? input.manufacturer ?? input.id
+    input.onmidimessage = (event) => handleHardwareMessage(inputId, inputName, event)
     boundInputs.add(input)
   }
 }
 
 useMidiStore.subscribe((state, prev) => {
-  if (state.selectedInputId !== prev.selectedInputId) bindInputs()
+  if (
+    state.selectedInputId !== prev.selectedInputId ||
+    state.devices !== prev.devices ||
+    state.autoEnableNewDevices !== prev.autoEnableNewDevices
+  ) {
+    bindInputs()
+  }
 })
 
 /** Returns true when it consumed the note (no rig mapping fires for it). */
@@ -176,23 +210,100 @@ export function onMidiCc(listener: CcListener): () => void {
   return () => ccListeners.delete(listener)
 }
 
-function handleMessage(event: MidiMessageLike): void {
-  // The note path into synth blocks (#593) sees every message, whatever the
-  // mapping logic below does with it (learn, listeners, the mapping modal).
-  // On desktop no sink is registered (the shell already fed the synth), so
-  // this is a no-op there rather than a second copy of each note.
-  if (event.data) forwardSynthMidi(event.data, event.timeStamp)
-  const message = parseMidiMessage(event.data)
-  if (!message) return
-  useMidiStore.getState().setLastMessage(message)
+function getEffectiveDeviceConfig(deviceId: string): MidiDeviceConfig | null {
+  const state = useMidiStore.getState()
+  return state.devices[deviceId] ?? null
+}
 
-  if (message.type === 'cc' && !useMidiStore.getState().learning) {
+function passesChannelFilter(channel: number, cfg: MidiDeviceConfig | null): boolean {
+  if (!cfg || cfg.channel === null) return true
+  return cfg.channel === channel
+}
+
+function allowsSynth(cfg: MidiDeviceConfig | null): boolean {
+  return !cfg || cfg.role === 'both' || cfg.role === 'synth'
+}
+
+function allowsRig(cfg: MidiDeviceConfig | null): boolean {
+  return !cfg || cfg.role === 'both' || cfg.role === 'rig'
+}
+
+function handleHardwareMessage(inputId: string, inputName: string, event: MidiMessageLike): void {
+  const state = useMidiStore.getState()
+  const cfg = getEffectiveDeviceConfig(inputId)
+  if (cfg && !cfg.enabled) return
+
+  // Apply channel filter to raw synth forwarding on web as well.
+  const status = event.data?.[0]
+  const rawChannel = status !== undefined && status >= 0x80 && status < 0xf0 ? status & 0x0f : null
+  if (
+    event.data &&
+    allowsSynth(cfg) &&
+    (rawChannel === null || passesChannelFilter(rawChannel, cfg))
+  ) {
+    // On desktop no sink is registered (the shell already fed the synth), so
+    // this is a no-op there rather than a second copy of each note.
+    forwardSynthMidi(event.data, event.timeStamp)
+  }
+
+  const parsed = parseMidiMessage(event.data)
+  if (!parsed) return
+  if (!passesChannelFilter(parsed.channel, cfg)) return
+
+  const deviceName = getDeviceDisplayName(state.devices, state.inputs, inputId) || inputName
+  const message: MidiMessage = {
+    ...parsed,
+    deviceId: inputId,
+    deviceName,
+    timestamp: Date.now(),
+  }
+  dispatchDecodedMessage(message, cfg)
+}
+
+/**
+ * Entry point for the virtual Camera MIDI device (PRD §6.2 I3, §9 A5–A6).
+ * Camera triggers and sweeps are CC-only (never note-ons, so THEORY Listen mode
+ * and the tab editor never score them as playing).
+ */
+export function emitVirtualMidiMessage(input: {
+  channel: number
+  number: number
+  value: number
+  normalizedValue?: number
+}): void {
+  if (getShellKind() === 'plugin') return
+  const state = useMidiStore.getState()
+  const cfg = state.devices[CAMERA_MIDI_DEVICE_ID] ?? null
+  if (cfg && !cfg.enabled) return
+  if (!passesChannelFilter(input.channel, cfg)) return
+
+  const message: MidiMessage = {
+    type: 'cc',
+    channel: input.channel,
+    number: input.number,
+    value: Math.min(127, Math.max(0, Math.round(input.value))),
+    ...(input.normalizedValue !== undefined ? { normalizedValue: input.normalizedValue } : {}),
+    deviceId: CAMERA_MIDI_DEVICE_ID,
+    deviceName: getDeviceDisplayName(state.devices, state.inputs, CAMERA_MIDI_DEVICE_ID),
+    timestamp: Date.now(),
+  }
+  dispatchDecodedMessage(message, cfg)
+}
+
+function dispatchDecodedMessage(message: MidiMessage, cfg: MidiDeviceConfig | null): void {
+  const store = useMidiStore.getState()
+  store.setLastMessage(message)
+  store.recordMonitorEntry(message)
+
+  if (!allowsRig(cfg)) return
+
+  if (message.type === 'cc' && !store.learning) {
     let consumed = false
     for (const l of ccListeners) consumed = l(message) || consumed
     if (consumed) return
   }
 
-  if (message.type === 'noteon' && !useMidiStore.getState().learning) {
+  if (message.type === 'noteon' && message.deviceId !== CAMERA_MIDI_DEVICE_ID && !store.learning) {
     let consumed = false
     for (const l of noteListeners) consumed = l(message.number, message.value) || consumed
     if (consumed) return
@@ -209,12 +320,27 @@ function handleMessage(event: MidiMessageLike): void {
     } else if (!isTriggerEdge(message)) {
       return
     }
-    // Never also dispatch the action a message just got bound to.
-    useMidiStore.getState().completeLearn({
+    const existingTimer = learnTimeouts.get(learning.actionKey)
+    if (existingTimer) {
+      clearTimeout(existingTimer)
+      learnTimeouts.delete(learning.actionKey)
+    }
+    const match = {
       type: message.type,
       channel: message.channel,
       number: message.number,
-    })
+      // Scope virtual Camera learns to the Camera device so they never collide
+      // with hardware pedals; hardware learns scope to the device when multiple
+      // hardware devices exist, or any hardware when unspecified.
+      ...(message.deviceId === CAMERA_MIDI_DEVICE_ID ? { deviceId: CAMERA_MIDI_DEVICE_ID } : {}),
+    }
+    const displaced = useMidiStore.getState().completeLearn(match)
+    if (displaced) {
+      const label = formatMidiMatch(match, match.deviceId ? message.deviceName : undefined)
+      toast.info(
+        `Reassigned ${label} from ${actionLabel(displaced.action)} to ${actionLabel(learning.action)}`,
+      )
+    }
     return
   }
 
@@ -222,21 +348,53 @@ function handleMessage(event: MidiMessageLike): void {
   if (useMidiManager.getState().open) return
 
   const mappings = useMidiStore.getState().mappings
-  const hit = mappings.find((m) => messageMatches(message, m.match))
+  // Prefer device-specific mappings over wildcard ("any hardware") mappings.
+  const hit =
+    mappings.find((m) => Boolean(m.match.deviceId) && messageMatches(message, m.match)) ??
+    mappings.find((m) => !m.match.deviceId && messageMatches(message, m.match))
   if (!hit) return
   if (hit.action.kind === 'param') {
     // Continuous: every CC value moves the knob, not just the trigger edge.
     if (message.type !== 'cc') return
-    executeMidiParamAction(hit.action.blockId, hit.action.paramKey, message.value)
+    if (message.normalizedValue !== undefined) {
+      executeMidiParamAction(
+        hit.action.blockId,
+        hit.action.paramKey,
+        message.value,
+        message.normalizedValue,
+      )
+    } else {
+      executeMidiParamAction(hit.action.blockId, hit.action.paramKey, message.value)
+    }
     return
   }
   if (!isTriggerEdge(message)) return
   executeMidiAction(hit.action)
 }
 
+/** Releases any stuck synth notes across web and desktop (PRD §6.2 I6). */
+export function sendAllNotesOff(): void {
+  if (usesNativeMidi()) {
+    nativeSession?.allNotesOff()
+    return
+  }
+  const now = typeof performance !== 'undefined' ? performance.now() : 0
+  for (let ch = 0; ch < 16; ch++) {
+    forwardSynthMidi(new Uint8Array([0xb0 | ch, 123, 0]), now)
+  }
+  forwardSynthMidi(new Uint8Array([0xff]), now)
+}
+
 /** Arms Learn for `action`, auto-cancelling (keyed, so a stale timer can't cancel a newer learn) after 15s. */
 export function armLearn(action: MidiAction): void {
-  useMidiStore.getState().startLearn(action)
+  const previous = useMidiStore.getState().startLearn(action)
+  if (previous) {
+    const prevTimer = learnTimeouts.get(previous.actionKey)
+    if (prevTimer) {
+      clearTimeout(prevTimer)
+      learnTimeouts.delete(previous.actionKey)
+    }
+  }
   const key = actionKey(action)
   const existing = learnTimeouts.get(key)
   if (existing) clearTimeout(existing)

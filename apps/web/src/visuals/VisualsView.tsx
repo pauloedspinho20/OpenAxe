@@ -11,6 +11,11 @@ import {
 import { useIsMobile } from '../hooks/useViewport'
 import { useRegisterViewHistory } from '../hooks/useRegisterViewHistory'
 import { VIDEO_SIZES } from '../media/videoFormats'
+import { cameraController } from '../motion/cameraController'
+import { isMotionFeatureId, requiredTasksForFeatures } from '../motion/features'
+import { getShellKind } from '../native/openaxe'
+import { useCameraModal } from '../state/cameraModalStore'
+import { useMotionStore } from '../state/motionStore'
 import { FeatureMeters } from './ui/FeatureMeters'
 import { ModulationEditor } from './ui/ModulationEditor'
 import { ParamControl } from './ui/ParamControl'
@@ -237,6 +242,37 @@ export function VisualsView({
 
   const runAction = useCallback((key: string) => engineRef.current?.action(key), [])
   useVisualsMidi(runAction)
+
+  // Camera motion integration (PRD §6.3 V1–V3, §6.1 M9):
+  // - Tell cameraController only the vision tasks required by active motion routes.
+  // - Optional gesture triggers (off by default): openPalm -> next scene, fist -> first action param.
+  const isPlugin = getShellKind() === 'plugin'
+  const cameraStatus = useMotionStore((s) => s.status)
+  const openCameraSetup = useCameraModal((s) => s.openSetup)
+  const [gestureTriggersEnabled, setGestureTriggersEnabled] = useState(false)
+
+  useEffect(() => {
+    const motionSources = mods
+      .filter((m) => m.enabled && isMotionFeatureId(m.source))
+      .map((m) => m.source)
+    const tasks = requiredTasksForFeatures(motionSources.filter(isMotionFeatureId))
+    if (gestureTriggersEnabled && !tasks.includes('hands')) tasks.push('hands')
+    void cameraController.setRequiredTasks(tasks)
+  }, [mods, gestureTriggersEnabled])
+
+  useEffect(() => {
+    if (!active || !gestureTriggersEnabled || isPlugin) return
+    return cameraController.onGestureTrigger((gesture) => {
+      if (gesture === 'openPalm') {
+        const idx = SCENES.findIndex((s) => s.id === def.id)
+        const next = SCENES[(idx + 1) % SCENES.length]
+        if (next) store.selectScene(next.id)
+      } else if (gesture === 'fist') {
+        const firstAction = def.params.find((p) => p.type === 'action')
+        if (firstAction) runAction(firstAction.key)
+      }
+    })
+  }, [active, gestureTriggersEnabled, isPlugin, def, store, runAction])
 
   // ——— Pointer -> scene ———
   const onPointer =
@@ -469,8 +505,24 @@ export function VisualsView({
       </details>
 
       <details className={styles.section} open data-tour="visuals-modulation">
-        <summary>Audio routes</summary>
+        <summary>Audio &amp; Motion routes</summary>
         <div className={styles.sectionBody}>
+          {!isPlugin && (
+            <div className={styles.rowActions}>
+              <HardwareButton
+                size="small"
+                label={cameraStatus === 'running' ? 'Camera setup (On)' : 'Camera setup…'}
+                active={cameraStatus === 'running'}
+                tone="on"
+                onClick={openCameraSetup}
+              />
+              <Toggle
+                label="Gesture triggers"
+                checked={gestureTriggersEnabled}
+                onChange={setGestureTriggersEnabled}
+              />
+            </div>
+          )}
           <ModulationEditor
             def={def}
             mods={mods}

@@ -179,6 +179,8 @@ class StudioBridge {
   // ("" / null = all); midiPoll drains the messages queued for the UI.
   std::string HandleMidiInputs(const std::string& req);
   std::string HandleMidiSelectInput(const std::string& req);
+  std::string HandleMidiSetDevices(const std::string& req);
+  std::string HandleMidiAllNotesOff(const std::string& req);
   std::string HandleMidiPoll(const std::string& req);
   // Tests drive the router directly, as a fake MIDI backend would.
   MidiRouter& MidiRouterForTest() { return *midi_router_; }

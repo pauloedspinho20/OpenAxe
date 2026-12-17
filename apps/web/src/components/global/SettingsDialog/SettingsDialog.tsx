@@ -7,6 +7,7 @@ import { SETTINGS_TABS, useSettingsStore, type SettingsTab } from '../../../stat
 import styles from './SettingsDialog.module.css'
 import { AudioPanel } from './panels/AudioPanel'
 import { SoundPanel } from './panels/SoundPanel'
+import { MidiPanel } from './panels/MidiPanel'
 import { GeneralPanel } from './panels/GeneralPanel'
 import { Tone3000Panel } from './panels/Tone3000Panel'
 import { StoragePanel } from './panels/StoragePanel'
@@ -26,6 +27,7 @@ export interface SettingsDialogProps {
 const TAB_LABELS: Record<SettingsTab, string> = {
   audio: 'Audio',
   sound: 'Sound',
+  midi: 'MIDI',
   general: 'General',
   tone3000: 'Tone3000',
   storage: 'Storage',
@@ -132,6 +134,7 @@ export function SettingsDialog({
               />
             )}
             {id === 'sound' && <SoundPanel rig={rig} />}
+            {id === 'midi' && <MidiPanel />}
             {id === 'general' && <GeneralPanel />}
             {id === 'tone3000' && <Tone3000Panel jobs={tone3000Jobs} />}
             {id === 'storage' && <StoragePanel cacheVersion={cacheVersion} />}

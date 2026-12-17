@@ -1,6 +1,8 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { GridEditor } from './components/grid/GridEditor/GridEditor'
 import { MidiManager } from './components/midi/MidiManager/MidiManager'
+import { CameraIndicator } from './components/motion/CameraIndicator'
+import { CameraSetupDialog } from './components/motion/CameraSetupDialog'
 import { PresetManager } from './components/presets/PresetManager/PresetManager'
 import { SceneBar } from './components/scenes/SceneBar/SceneBar'
 import { SceneManager } from './components/scenes/SceneManager/SceneManager'
@@ -357,6 +359,7 @@ function App() {
               onClick={() => void activeHistory?.redo()}
             />
             <TempoControl isMobile={isMobile} />
+            <CameraIndicator />
             {isReady && !isPluginShell && (
               <HardwareButton
                 label="Power off"
@@ -471,6 +474,7 @@ function App() {
                 onClick={openMidiManager}
                 title={midiStatusTitle}
               />
+              <CameraIndicator />
               <HelpMenu
                 activeView={activeView}
                 selectView={selectView}
@@ -679,6 +683,7 @@ function App() {
           />
         </>
       )}
+      <CameraSetupDialog />
       <Toaster />
     </div>
   )

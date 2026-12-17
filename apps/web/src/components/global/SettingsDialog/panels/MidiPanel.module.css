@@ -1,0 +1,151 @@
+.deviceList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.deviceCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-recessed);
+}
+
+.deviceHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.deviceTitleGroup {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.activityLed {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--border-strong);
+  flex-shrink: 0;
+  transition:
+    background-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.activityLedActive {
+  background: var(--led-active, #22c55e);
+  box-shadow: 0 0 6px var(--led-active, #22c55e);
+}
+
+.deviceName {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.badge {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 2px 6px;
+  border-radius: var(--radius-xs, 3px);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+}
+
+.badgeConnected {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+.deviceControls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: var(--space-2);
+  align-items: end;
+}
+
+.nameInput {
+  width: 100%;
+  min-height: 28px;
+  padding: 4px 8px;
+  font-size: var(--text-xs);
+  color: var(--text-primary);
+  background: var(--surface-panel);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xs, 4px);
+}
+
+.nameInput:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.fieldLabel {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.actionsRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.monitorBox {
+  max-height: 160px;
+  overflow-y: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-recessed);
+  font-family: var(--font-mono, monospace);
+  font-size: var(--text-xs);
+}
+
+.monitorTable {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.monitorTable th,
+.monitorTable td {
+  text-align: left;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.monitorTable th {
+  color: var(--text-muted);
+  font-weight: 600;
+  position: sticky;
+  top: 0;
+  background: var(--surface-panel);
+}
+
+.monitorEmpty {
+  padding: var(--space-3);
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.errorText {
+  font-size: var(--text-xs);
+  color: var(--state-danger, #ef4444);
+  margin: 0;
+}

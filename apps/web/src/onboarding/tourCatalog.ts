@@ -584,9 +584,9 @@ function buildVisualsSteps(ctx: TourRuntimeContext): TourStepSpec[] {
       {
         element: T('visuals-modulation'),
         fallbackElement: T('visuals-stage'),
-        title: 'Audio Routes',
+        title: 'Audio & Motion Routes',
         description:
-          'Map extracted audio features (bass, energy, brightness, pitch, onset) directly onto scene parameters.',
+          'Map extracted audio features (bass, energy, brightness, pitch, onset) or on-device camera motion (head tilt, mouth, hands) directly onto scene parameters.',
         side: 'left',
         waitForSelector: T('visuals-stage'),
         beforeEnter: (h) => h.ensureView('visuals'),
