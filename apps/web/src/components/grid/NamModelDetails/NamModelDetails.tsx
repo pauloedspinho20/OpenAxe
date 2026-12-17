@@ -256,7 +256,7 @@ export function NamModelDetails({
   }
 
   const missingCount = displayModels ? displayModels.filter((m) => !isCached(m.id)).length : 0
-  const VARIANT_LIMIT = 6
+  const VARIANT_LIMIT = 12
   const [showAllVariants, setShowAllVariants] = useState(false)
 
   useEffect(() => {

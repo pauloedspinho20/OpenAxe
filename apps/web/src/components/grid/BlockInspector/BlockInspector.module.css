@@ -85,6 +85,7 @@
   padding: var(--sp-2) var(--sp-3);
   background: var(--panel-recessed);
   border-radius: var(--r-md);
+  box-shadow: var(--shadow-recessed);
 }
 
 /* The inspector's per-block IN/OUT meter pair - two medium bars side by side. */
