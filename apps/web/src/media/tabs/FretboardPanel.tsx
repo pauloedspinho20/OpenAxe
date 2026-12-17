@@ -7,6 +7,8 @@
 import { ButtonGroup } from '@openaxe/ui'
 import { type CSSProperties, type RefObject, useMemo, useRef, useState } from 'react'
 
+import type { ProjectedFingertip } from '../../motion/neckTracker'
+import { getLatestFingertips, useMotionStore } from '../../state/motionStore'
 import styles from '../MediaCenter.module.css'
 import { type FretPos, INLAYS, isBlackKey, noteName, openPitches, pitchAt } from './fretboard'
 import * as I from './tabIcons'
@@ -216,6 +218,15 @@ export interface FretNeckProps {
   fromFret?: number
   /** Mirror the neck for a left-handed player: the nut on the right. */
   leftHanded?: boolean
+  /** Optional live camera fingertips (1–4) overlaid on the neck (PRD §6.5 T2). */
+  liveFingertips?: readonly ProjectedFingertip[]
+}
+
+const FINGER_COLORS: Record<1 | 2 | 3 | 4, string> = {
+  1: '#38bdf8',
+  2: '#22c55e',
+  3: '#f59e0b',
+  4: '#a855f7',
 }
 
 /** The interactive fretboard grid, shared by the tab editor and the THEORY view. */
@@ -233,7 +244,22 @@ export function FretNeck({
   fit = false,
   fromFret = 0,
   leftHanded = false,
+  liveFingertips,
 }: FretNeckProps) {
+  const cameraRunning = useMotionStore((s) => s.status === 'running')
+  // Subscribe at ~10 Hz only while camera is actively running.
+  useMotionStore((s) => (cameraRunning ? s.uiTick : 0))
+  const effectiveTips = liveFingertips ?? (cameraRunning ? getLatestFingertips() : [])
+  const tipsByCell = useMemo(() => {
+    const map = new Map<string, ProjectedFingertip>()
+    for (const tip of effectiveTips) {
+      if (!tip.inBounds || tip.confidence < 0.2) continue
+      const key = `${tip.string}:${tip.fret}`
+      const prev = map.get(key)
+      if (!prev || tip.confidence > prev.confidence) map.set(key, tip)
+    }
+    return map
+  }, [effectiveTips])
   const from = Math.max(0, Math.min(fromFret, frets))
   const shown = Array.from({ length: frets - from + 1 }, (_, i) => from + i)
   const span = frets - from
@@ -291,6 +317,7 @@ export function FretNeck({
               const cur = has(cursorNotes, s, f)
               const play = has(playingNotes, s, f)
               const mark = marks.get(`${s}:${f}`)
+              const liveTip = tipsByCell.get(`${s}:${f}`)
               const pitch = open[s]! + capo + f
               return (
                 <button
@@ -321,6 +348,22 @@ export function FretNeck({
                   )}
                   {f === 0 && !cur && !play && !mark && (
                     <span className={t.fretOpenName}>{noteName(open[s]! + capo, false)}</span>
+                  )}
+                  {liveTip && (
+                    <span
+                      className={t.fretDot}
+                      data-live-finger={liveTip.finger}
+                      style={{
+                        backgroundColor: FINGER_COLORS[liveTip.finger],
+                        color: '#0b0d10',
+                        opacity: Math.max(0.25, Math.min(1, liveTip.confidence)),
+                        boxShadow: '0 0 0 2px rgba(255,255,255,0.85)',
+                        zIndex: 4,
+                      }}
+                      title={`Detected finger ${liveTip.finger} (${Math.round(liveTip.confidence * 100)}% confidence)`}
+                    >
+                      {liveTip.finger}
+                    </span>
                   )}
                 </button>
               )

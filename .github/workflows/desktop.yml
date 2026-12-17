@@ -117,6 +117,10 @@ jobs:
           CMAKE_C_COMPILER_LAUNCHER: ccache
         run: pnpm --filter @openaxe/desktop build
 
+      - name: Fetch self-hosted MediaPipe vision models (packaging)
+        if: github.event_name != 'pull_request'
+        run: node scripts/fetch-mediapipe-models.mjs || true
+
       - name: Package desktop app
         if: github.event_name != 'pull_request'
         env:
