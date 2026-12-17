@@ -25,10 +25,10 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/generated/block_sources.cmake")
 # src/engine.cpp (issue #14's real-time extern "C" ABI) instantiates
 # openaxe::dsp::NamAmp, all 4 permissive reverb algorithms (issue #372), the 4
 # DSPark-based dynamics/EQ wrappers (Compressor/Equalizer/NoiseGate/Tremolo)
-# and the DaisySP-based Chorus directly - it's the layer that makes those
+# and the native Chorus directly - it's the layer that makes those
 # already-wrapped families actually produce audio, so unlike the rest of this
-# file it does NOT degrade gracefully if NAM_CORE_DIR/DSPARK_DIR/
-# DAISYSP_DIR below turn out to be uninitialized; linking openaxe_core will
+# file it does NOT degrade gracefully if NAM_CORE_DIR/DSPARK_DIR
+# below turn out to be uninitialized; linking openaxe_core will
 # fail with undefined symbols in that case. Run `git submodule update --init
 # --recursive` first if that happens. The reverb algorithms themselves need
 # no submodule (hand-written, no third-party dependency).
@@ -147,7 +147,6 @@ else()
     "git submodule update --init -- packages/core/third_party/dspark")
 endif()
 
-# --- DaisySP-based modulation wrappers (issue #359) ---
 # Signalsmith Stretch + Signalsmith Linear (MIT, header-only) power the
 # backing-track player's pitch-preserving speed and transposition (issue
 # #205). Pinned submodules: stretch 1.4.0 with the linear 0.6.4 it was
@@ -165,38 +164,6 @@ else()
     "packages/core/third_party/signalsmith-{stretch,linear} aren't initialized - "
     "the backing-track player needs them. Run: git submodule update --init -- "
     "packages/core/third_party/signalsmith-stretch packages/core/third_party/signalsmith-linear")
-endif()
-
-# DaisySP (third_party/daisysp) is the MIT-licensed DSP library from
-# Electro-Smith (the Daisy hardware platform). Unlike DSPark it is NOT
-# header-only: the chorus wrapper needs its own translation unit compiled.
-# Only the MIT part of the repo is used - the separate DaisySP-LGPL tree is
-# deliberately never compiled or included. The wrapper (src/dsp/chorus.cpp)
-# drives daisysp::Chorus through the same openaxe::dsp contract as every
-# other effect; the engine's public ABI is untouched, so this is purely an
-# internal quality swap (issue #359). Include dirs stay PRIVATE: chorus.h
-# only forward-declares the pimpl, so consumers of openaxe_core never need
-# these paths. chorus.cpp needs "Source" (for Effects/chorus.h and
-# Utility/delayline.h) and "Source/Utility" (for its `#include "dsp.h"`).
-set(DAISYSP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/daisysp")
-if(EXISTS "${DAISYSP_DIR}/Source/Effects/chorus.h")
-  target_include_directories(openaxe_core PRIVATE
-    "${DAISYSP_DIR}/Source"
-    "${DAISYSP_DIR}/Source/Utility"
-    # The wrapper includes the header as "daisysp/Source/Effects/chorus.h"
-    # (via the third_party root below) rather than the ambiguous
-    # "Effects/chorus.h": dspark also ships an Effects/Chorus.h, and on a
-    # case-insensitive filesystem (macOS) the bare name resolves to whichever
-    # include dir comes first. The prefixed path pins it to DaisySP.
-    "${CMAKE_CURRENT_SOURCE_DIR}/third_party"
-  )
-  target_sources(openaxe_core PRIVATE "${DAISYSP_DIR}/Source/Effects/chorus.cpp")
-  set(OPENAXE_HAS_DAISYSP TRUE)
-else()
-  message(WARNING
-    "packages/core/third_party/daisysp isn't initialized - the Chorus "
-    "wrapper will not build. Run: "
-    "git submodule update --init -- packages/core/third_party/daisysp")
 endif()
 
 if(EMSCRIPTEN)
