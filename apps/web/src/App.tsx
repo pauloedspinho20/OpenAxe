@@ -609,7 +609,7 @@ function App() {
         )}
       </div>
 
-      <Tone3000Browser target={tone3000Target} context={engine.context} />
+      <Tone3000Browser target={tone3000Target} context={engine.context} rig={engine.rig} />
       <PresetManager rig={engine.rig} context={engine.context} />
       <SceneManager />
       <MidiManager />

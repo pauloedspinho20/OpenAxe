@@ -12,6 +12,7 @@ import {
 import type { BlockLoadTarget } from '../../tone3000/importService'
 import type { Tone } from '../../tone3000/types'
 import type { Tone3000ToneSnapshot } from '../../tone3000/library'
+import type { GraphRig } from '../../engine/GraphRig'
 import { bulkDownloadToneModels } from '../../tone3000/bulkDownload'
 import {
   importAccountTones,
@@ -46,6 +47,8 @@ interface Props {
   /** Loads an imported model/IR into the target Amp/Cab block (null = engine off). */
   target: BlockLoadTarget | null
   context: AudioContext | null
+  /** The live rig: the details of the tone the block plays show that block's controls. */
+  rig?: GraphRig | null
 }
 
 type Scope = 'browse' | 'library' | 'favorites' | 'created'
@@ -72,7 +75,7 @@ function matchesQuery(text: string, query: string): boolean {
   return !query || text.toLowerCase().includes(query.trim().toLowerCase())
 }
 
-export function Tone3000Browser({ target, context }: Props) {
+export function Tone3000Browser({ target, context, rig = null }: Props) {
   const isMobile = useIsMobile()
   const browser = useTone3000Browser()
   const auth = useTone3000Auth()
@@ -229,9 +232,11 @@ export function Tone3000Browser({ target, context }: Props) {
 
   // The tone the target block is playing now, matched through its library entry.
   const loadedInTarget = target?.getLoaded?.() ?? null
-  const loadedSourceUrl = loadedInTarget
-    ? (library.find((e) => e.id === loadedInTarget.id)?.sourceUrl ?? null)
+  const loadedEntry = loadedInTarget
+    ? (library.find((e) => e.id === loadedInTarget.id) ?? null)
     : null
+  const loadedSourceUrl = loadedEntry?.sourceUrl ?? null
+  const detailIsLoaded = detailTone !== null && loadedSourceUrl === detailTone.url
 
   const handleQuickDownloadAll = async (tone: Tone) => {
     const activeGear = browser.target?.gear ?? browser.previewGear
@@ -829,60 +834,68 @@ export function Tone3000Browser({ target, context }: Props) {
       )}
 
       {detailTone && (
+        // When the block plays this tone, the same dialog as the block's own details:
+        // its library entry (so the variant reads Loaded) and its live controls.
         <NamModelDetails
           open={!!detailTone}
           onClose={() => setDetailTone(null)}
           onLoaded={close}
           zIndex={340}
           kindLabel={GEAR_LABELS[gear] ?? gear}
-          loadedName={null}
+          loadedName={detailIsLoaded ? (loadedInTarget?.name ?? null) : null}
           entry={
-            {
-              id: `tone3000:${slot}:${detailTone.id}`,
-              kind: slot,
-              name: detailTone.title,
-              creator: detailTone.user.username,
-              sourceUrl: detailTone.url,
-              toneTitle: detailTone.title,
-              imageUrl: detailTone.images?.[0] ?? null,
-              importedAt: Date.now(),
-              tone: {
-                id: detailTone.id,
-                title: detailTone.title,
-                description: detailTone.description,
-                gear: detailTone.gear,
-                format: detailTone.format,
-                license: detailTone.license,
-                images: detailTone.images ?? null,
-                sizes: detailTone.sizes ?? [],
-                makes:
-                  Array.isArray(detailTone.makes) &&
-                  detailTone.makes.length > 0 &&
-                  typeof (detailTone.makes[0] as unknown) === 'string'
-                    ? (detailTone.makes as unknown as string[])
-                    : (((detailTone.makes as unknown as { name: string }[] | undefined) ?? []).map(
-                        (m) => m.name,
-                      ) as string[]),
-                tags:
-                  Array.isArray(detailTone.tags) &&
-                  detailTone.tags.length > 0 &&
-                  typeof (detailTone.tags[0] as unknown) === 'string'
-                    ? (detailTone.tags as unknown as string[])
-                    : (((detailTone.tags as unknown as { name: string }[] | undefined) ?? []).map(
-                        (t) => t.name,
-                      ) as string[]),
-                downloads_count: detailTone.downloads_count,
-                favorites_count: detailTone.favorites_count,
-                models_count: detailTone.models_count,
-                user: detailTone.user,
-                created_at: detailTone.created_at ?? null,
-                url: detailTone.url,
-              },
-              model: null,
-            } as Tone3000LibraryEntry
+            detailIsLoaded && loadedEntry
+              ? loadedEntry
+              : ({
+                  id: `tone3000:${slot}:${detailTone.id}`,
+                  kind: slot,
+                  name: detailTone.title,
+                  creator: detailTone.user.username,
+                  sourceUrl: detailTone.url,
+                  toneTitle: detailTone.title,
+                  imageUrl: detailTone.images?.[0] ?? null,
+                  importedAt: Date.now(),
+                  tone: {
+                    id: detailTone.id,
+                    title: detailTone.title,
+                    description: detailTone.description,
+                    gear: detailTone.gear,
+                    format: detailTone.format,
+                    license: detailTone.license,
+                    images: detailTone.images ?? null,
+                    sizes: detailTone.sizes ?? [],
+                    makes:
+                      Array.isArray(detailTone.makes) &&
+                      detailTone.makes.length > 0 &&
+                      typeof (detailTone.makes[0] as unknown) === 'string'
+                        ? (detailTone.makes as unknown as string[])
+                        : ((
+                            (detailTone.makes as unknown as { name: string }[] | undefined) ?? []
+                          ).map((m) => m.name) as string[]),
+                    tags:
+                      Array.isArray(detailTone.tags) &&
+                      detailTone.tags.length > 0 &&
+                      typeof (detailTone.tags[0] as unknown) === 'string'
+                        ? (detailTone.tags as unknown as string[])
+                        : ((
+                            (detailTone.tags as unknown as { name: string }[] | undefined) ?? []
+                          ).map((t) => t.name) as string[]),
+                    downloads_count: detailTone.downloads_count,
+                    favorites_count: detailTone.favorites_count,
+                    models_count: detailTone.models_count,
+                    user: detailTone.user,
+                    created_at: detailTone.created_at ?? null,
+                    url: detailTone.url,
+                  },
+                  model: null,
+                } as Tone3000LibraryEntry)
           }
           slot={slot}
           blockId={browser.target?.blockId ?? null}
+          block={
+            detailIsLoaded && browser.target && rig ? rig.getBlock(browser.target.blockId) : null
+          }
+          rig={detailIsLoaded ? rig : null}
           loadTarget={target}
           audioContext={context}
         />

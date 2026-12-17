@@ -118,6 +118,24 @@ describe('NamModelDetails', () => {
     useTone3000Browser.getState().closeBrowser()
   })
 
+  it('hides Models when the dialog already sits on the open catalog', () => {
+    useTone3000Browser.getState().openBrowser({ blockId: 'amp-1', slot: 'model', gear: 'amp' })
+    render(
+      <NamModelDetails
+        open
+        onClose={vi.fn()}
+        kindLabel="Amp"
+        loadedName="Test Amp"
+        entry={null}
+        slot="model"
+        blockId="amp-1"
+        block={fakeAmpBlock()}
+      />,
+    )
+    expect(screen.queryByRole('button', { name: 'Models' })).not.toBeInTheDocument()
+    useTone3000Browser.getState().closeBrowser()
+  })
+
   it('does not render bypass button or meters in catalog preview without a live block', () => {
     render(
       <NamModelDetails open onClose={vi.fn()} kindLabel="Amp" loadedName={null} entry={null} />,

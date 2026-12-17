@@ -270,7 +270,7 @@ describe('components/Tone3000Browser', () => {
     expect(Number(dialog.style.getPropertyValue('--dialog-z'))).toBeGreaterThanOrEqual(300)
   })
 
-  it('marks the LOAD button active on the tone the target block is playing', async () => {
+  it('shows LOADED on the tone the target block is playing', async () => {
     libraryState.entries = [
       { id: 'lib-1', kind: 'model', name: 'Capture A', sourceUrl: 'https://example.com/1' },
     ]
@@ -281,12 +281,11 @@ describe('components/Tone3000Browser', () => {
     }
     render(<Tone3000Browser target={target} context={null} />)
     await screen.findByText('Test Tone')
-    const load = screen.getByRole('button', { name: 'LOAD' })
-    expect(load).toHaveAttribute('aria-pressed', 'true')
-    expect(load).toHaveAttribute('title', 'Loaded in the active block')
+    const loaded = screen.getByRole('button', { name: 'LOADED' })
+    expect(loaded).toHaveAttribute('title', 'Loaded in the active block')
   })
 
-  it('leaves LOAD inactive when the block plays another tone', async () => {
+  it('shows LOAD when the block plays another tone', async () => {
     libraryState.entries = [
       { id: 'lib-1', kind: 'model', name: 'Capture A', sourceUrl: 'https://example.com/1' },
       { id: 'lib-9', kind: 'model', name: 'Other', sourceUrl: 'https://example.com/9' },
@@ -298,6 +297,7 @@ describe('components/Tone3000Browser', () => {
     }
     render(<Tone3000Browser target={target} context={null} />)
     await screen.findByText('Test Tone')
-    expect(screen.getByRole('button', { name: 'LOAD' })).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByRole('button', { name: 'LOAD' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'LOADED' })).not.toBeInTheDocument()
   })
 })

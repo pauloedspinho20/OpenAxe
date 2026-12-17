@@ -87,6 +87,7 @@ export function NamModelDetails({
   const resolvedSlot: Tone3000Slot = slot ?? entry?.kind ?? 'model'
 
   const openBrowser = useTone3000Browser((s) => s.openBrowser)
+  const catalogOpen = useTone3000Browser((s) => s.open)
   const libraryEntries = useTone3000Library((s) => s.entries)
   const [liveModels, setLiveModels] = useState<Tone3000Model[] | null>(null)
   const [modelsLoading, setModelsLoading] = useState(false)
@@ -280,11 +281,14 @@ export function NamModelDetails({
       open={open}
       onClose={onClose}
       title="Model Details"
+      // Set here, not inherited: opened from the catalog, this dialog renders inside the
+      // catalog's and would pick up its wider --dialog-w.
+      width="min(760px, 100%)"
       mobilePresentation="sheet"
       zIndex={zIndex}
       headerActions={
-        // Only for a block in the rig: without one, this dialog was opened from the catalog itself.
-        block && blockId ? (
+        // Only for a block in the rig, and not when this dialog sits on the catalog already.
+        block && blockId && !catalogOpen ? (
           <HardwareButton
             size="small"
             label="Models"
