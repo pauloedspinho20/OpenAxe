@@ -4,6 +4,7 @@
 #if defined(_WIN32)
 #include <WebView2.h>
 #include <wrl.h>
+#include <initializer_list>
 #include <string>
 
 namespace openaxe_desktop {
@@ -56,6 +57,7 @@ void InstallCameraPermissionHandler(void* browser_controller) {
 #elif defined(__linux__)
 #include <webkit2/webkit2.h>
 #include <cstring>
+#include <initializer_list>
 
 namespace openaxe_desktop {
 
