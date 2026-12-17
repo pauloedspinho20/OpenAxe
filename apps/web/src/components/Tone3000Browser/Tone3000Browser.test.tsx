@@ -4,6 +4,8 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { Tone3000Browser } from './Tone3000Browser'
 import { useTone3000Browser } from '../../tone3000/browserStore'
 
+const libraryState = vi.hoisted(() => ({ entries: [] as unknown[] }))
+
 vi.mock('../../tone3000/library', () => ({
   Tone3000Library: {
     refresh: vi.fn(),
@@ -11,7 +13,7 @@ vi.mock('../../tone3000/library', () => ({
     notifyLoaded: vi.fn(),
     remove: vi.fn(),
   },
-  useTone3000Library: (sel: (s: { entries: unknown[] }) => unknown) => sel({ entries: [] }),
+  useTone3000Library: (sel: (s: { entries: unknown[] }) => unknown) => sel(libraryState),
 }))
 
 vi.mock('../../tone3000/client', () => ({
@@ -71,6 +73,7 @@ describe('components/Tone3000Browser', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    libraryState.entries = []
     // One curated amp shelf (2dor) returns a tone; the others are empty/hidden.
     vi.mocked(picksLoader.loadPinnedShelf).mockResolvedValue([])
     vi.mocked(picksLoader.loadCreatorShelf).mockImplementation(async (username) =>
@@ -265,5 +268,36 @@ describe('components/Tone3000Browser', () => {
 
     const dialog = screen.getByRole('dialog', { name: /TONE3000 CATALOG/ })
     expect(Number(dialog.style.getPropertyValue('--dialog-z'))).toBeGreaterThanOrEqual(300)
+  })
+
+  it('marks the LOAD button active on the tone the target block is playing', async () => {
+    libraryState.entries = [
+      { id: 'lib-1', kind: 'model', name: 'Capture A', sourceUrl: 'https://example.com/1' },
+    ]
+    const target = {
+      loadModel: vi.fn(),
+      loadIR: vi.fn(),
+      getLoaded: () => ({ id: 'lib-1', name: 'Capture A' }),
+    }
+    render(<Tone3000Browser target={target} context={null} />)
+    await screen.findByText('Test Tone')
+    const load = screen.getByRole('button', { name: 'LOAD' })
+    expect(load).toHaveAttribute('aria-pressed', 'true')
+    expect(load).toHaveAttribute('title', 'Loaded in the active block')
+  })
+
+  it('leaves LOAD inactive when the block plays another tone', async () => {
+    libraryState.entries = [
+      { id: 'lib-1', kind: 'model', name: 'Capture A', sourceUrl: 'https://example.com/1' },
+      { id: 'lib-9', kind: 'model', name: 'Other', sourceUrl: 'https://example.com/9' },
+    ]
+    const target = {
+      loadModel: vi.fn(),
+      loadIR: vi.fn(),
+      getLoaded: () => ({ id: 'lib-9', name: 'Other' }),
+    }
+    render(<Tone3000Browser target={target} context={null} />)
+    await screen.findByText('Test Tone')
+    expect(screen.getByRole('button', { name: 'LOAD' })).toHaveAttribute('aria-pressed', 'false')
   })
 })

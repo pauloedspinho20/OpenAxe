@@ -227,6 +227,12 @@ export function Tone3000Browser({ target, context }: Props) {
 
   const hasCachedForTone = (tone: Tone) => library.some((e) => e.sourceUrl === tone.url)
 
+  // The tone the target block is playing now, matched through its library entry.
+  const loadedInTarget = target?.getLoaded?.() ?? null
+  const loadedSourceUrl = loadedInTarget
+    ? (library.find((e) => e.id === loadedInTarget.id)?.sourceUrl ?? null)
+    : null
+
   const handleQuickDownloadAll = async (tone: Tone) => {
     const activeGear = browser.target?.gear ?? browser.previewGear
     if (!activeGear) return
@@ -368,6 +374,7 @@ export function Tone3000Browser({ target, context }: Props) {
     const inLibrary = library.some((e) => e.sourceUrl === tone.url)
     const hasCached = hasCachedForTone(tone)
     const isDownloading = quickDownloadingToneId === tone.id
+    const isLoaded = loadedSourceUrl !== null && loadedSourceUrl === tone.url
     return (
       <li key={tone.id} className={className}>
         <button
@@ -404,19 +411,24 @@ export function Tone3000Browser({ target, context }: Props) {
             aria-label={`View details for ${tone.title}`}
           ></HardwareButton>
           <HardwareButton
+            variant={isLoaded ? 'accent' : 'default'}
             disabled={isDownloading || (hasCached && isBrowseOnly)}
             onClick={(e) => {
               e.stopPropagation()
               if (hasCached) void handleQuickLoadFirst(tone)
               else void handleQuickDownloadAll(tone)
             }}
-            label={isDownloading ? '…' : hasCached ? 'LOAD' : 'DOWNLOAD'}
+            label={
+              isDownloading ? 'DOWNLOADING' : isLoaded ? 'LOADED' : hasCached ? 'LOAD' : 'DOWNLOAD'
+            }
             title={
-              hasCached
-                ? isBrowseOnly
-                  ? 'Place an Amp or Cab block to load models'
-                  : 'Load first cached file into active block'
-                : 'Download all files'
+              isLoaded
+                ? 'Loaded in the active block'
+                : hasCached
+                  ? isBrowseOnly
+                    ? 'Place an Amp or Cab block to load models'
+                    : 'Load first cached file into active block'
+                  : 'Download all files'
             }
           ></HardwareButton>
         </div>
