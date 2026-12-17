@@ -12,7 +12,7 @@ export interface HardwareButtonProps {
    * Semantic tone for pressed/active `default` buttons:
    * - `'selected'` (default): neutral raised (selected segment, tab, chosen option)
    * - `'on'`: orange active toggle state (`--accent`)
-   * - `'led-on'`: orange active toggle state (`--led-on`)
+   * - `'led-on'`: green active toggle state (`--led-on`)
    */
   tone?: 'selected' | 'on' | 'led-on' | undefined
   disabled?: boolean | undefined

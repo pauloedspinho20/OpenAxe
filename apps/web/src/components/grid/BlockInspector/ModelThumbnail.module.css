@@ -3,13 +3,13 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  width: 82px;
-  height: 82px;
+  width: 95px;
+  height: 95px;
   padding: 0;
   overflow: hidden;
   color: var(--ink-3);
   background: var(--panel-raised);
-  border: 1px solid var(--seam);
+  border: 1px solid var(--panel-recessed);
   border-radius: var(--r-md);
   cursor: pointer;
 }
