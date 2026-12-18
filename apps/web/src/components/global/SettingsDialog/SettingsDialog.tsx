@@ -118,6 +118,8 @@ export function SettingsDialog({
           value={tab}
           onChange={setTab}
           items={tabs.map((id) => ({ value: id, label: TAB_LABELS[id] }))}
+          size="medium"
+          uppercase
         />
       </div>
       {/* Every panel stays mounted and the inactive ones are hidden, so a

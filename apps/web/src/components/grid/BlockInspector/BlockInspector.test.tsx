@@ -4,6 +4,7 @@ import { hasCachedAsset } from '../../../engine/assetCache'
 import { BlockInspector } from './BlockInspector'
 import { useGraphStore, type BlockInstance } from '../../../state/graphStore'
 import { useSelection } from '../../../state/selection'
+import { useTone3000Library, type Tone3000LibraryEntry } from '../../../tone3000/library'
 import type { GraphRig } from '../../../engine/GraphRig'
 import type { Block, EffectParams } from '../../../engine/blocks/Block'
 
@@ -210,6 +211,61 @@ describe('BlockInspector', () => {
       detailsButton.compareDocumentPosition(bypassButton) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
   })
+
+  it('shows the tone title and the loaded model image left of the knobs and opens the model details from it', () => {
+    const ampBlock: BlockInstance = { id: 'amp-1', kind: 'amp', row: 0, col: 0, params: {} }
+    useGraphStore.getState().loadGraph([ampBlock], [], 1, false)
+    const entry: Tone3000LibraryEntry = {
+      id: 'm1',
+      kind: 'model',
+      name: 'MRSH SL68',
+      creator: 'someone',
+      sourceUrl: '',
+      toneTitle: 'Marshall Super Lead',
+      imageUrl: 'https://example.test/amp.jpg',
+      importedAt: 0,
+      tone: null,
+      model: null,
+    }
+    useTone3000Library.setState({ entries: [entry] })
+    const block = {
+      ...fakeEffectBlock('amp', { bass: 0 }),
+      getLoadedModel: () => ({ id: 'm1', name: 'MRSH SL68' }),
+    } as unknown as Block
+    const rig = {
+      getBlock: (id: string) => (id === 'amp-1' ? block : null),
+      getBlockAnalyser: () => null,
+    } as unknown as GraphRig
+
+    useSelection.getState().select('amp-1')
+    render(<BlockInspector rig={rig} context={null} />)
+
+    // The tone's title sits above the name of the capture that is loaded.
+    expect(
+      screen
+        .getByText('Marshall Super Lead')
+        .compareDocumentPosition(screen.getByText('MRSH SL68')) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+
+    const thumbnail = screen.getByRole('button', { name: 'View details for MRSH SL68' })
+    const image = thumbnail.querySelector('img')!
+    expect(image).toHaveAttribute('src', 'https://example.test/amp.jpg')
+    expect(
+      thumbnail.compareDocumentPosition(screen.getByRole('slider', { name: 'Bass' })) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+
+    // A dead image URL falls back to the block icon, still clickable.
+    fireEvent.error(image)
+    expect(thumbnail.querySelector('img')).toBeNull()
+    expect(thumbnail.querySelector('svg')).toBeInTheDocument()
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    fireEvent.click(thumbnail)
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    useTone3000Library.setState({ entries: [] })
+  })
+
   it('UPLOAD NAM opens the file picker and loads the chosen .nam file into the amp', async () => {
     const ampBlock: BlockInstance = { id: 'amp-1', kind: 'amp', row: 0, col: 0, params: {} }
     useGraphStore.getState().loadGraph([ampBlock], [], 1, false)

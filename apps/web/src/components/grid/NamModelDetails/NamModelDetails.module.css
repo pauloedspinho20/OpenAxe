@@ -20,8 +20,9 @@
 }
 
 .heroImage {
+  position: sticky;
+  top: 0;
   width: 100%;
-  max-height: 400px;
   object-fit: contain;
   border-radius: var(--r-md);
 }

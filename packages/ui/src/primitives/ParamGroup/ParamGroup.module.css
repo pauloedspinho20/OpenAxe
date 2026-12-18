@@ -5,6 +5,7 @@
   gap: var(--sp-1);
   /* Room for a short title over a single knob. */
   min-width: 76px;
+  box-shadow: var(--shadow-recessed);
   padding: var(--sp-2) var(--sp-3);
   background: var(--panel-recessed);
   border-radius: var(--r-md);

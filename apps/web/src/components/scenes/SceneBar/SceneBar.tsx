@@ -298,7 +298,7 @@ export function SceneBar({ rig }: SceneBarProps) {
                     size="small"
                     label={`${i + 1}`}
                     ariaLabel={`Slot ${i + 1}${name ? `: ${name}` : ' (Empty)'}${isActive ? ' — tap for slot actions' : ''}`}
-                    active={isActive}
+                    variant={isActive ? 'accent' : 'default'}
                     title={name ?? 'Empty'}
                     onClick={() => {
                       if (slotLongPressed.current) {
@@ -389,6 +389,7 @@ export function SceneBar({ rig }: SceneBarProps) {
                         <HardwareButton
                           fullWidth
                           label={`${i + 1}`}
+                          tone={isActive ? 'led-on' : undefined}
                           active={isActive}
                           onClick={() =>
                             guardUnsaved(() => void SceneNavigator.goToSlot(i, { source: 'ui' }))

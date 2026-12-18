@@ -72,6 +72,22 @@
   min-height: 82px;
 }
 
+/* Keeps the knobs on one row beside the model image on small desktop windows. */
+@media (max-width: var(--mw-xl)) {
+  .meterAndParams {
+    gap: var(--sp-3);
+  }
+}
+
+/* The knobs' recessed inner panel, matching the Mixer's channels (ParamGroup). */
+.params {
+  min-width: 0;
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--panel-recessed);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-recessed);
+}
+
 /* The inspector's per-block IN/OUT meter pair - two medium bars side by side. */
 .meters {
   display: flex;
