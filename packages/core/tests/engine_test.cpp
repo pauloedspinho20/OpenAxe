@@ -829,6 +829,16 @@ void TestMixerMuteSoloAndMeters() {
   engine.SetParam(mixer, kOut, 0.5f);
   OPENAXE_EXPECT(std::fabs(settled() - 0.375f) < 1e-5f);
   OPENAXE_EXPECT(std::fabs(meter(0) - 0.5f) < 1e-5f);  // strips read ahead of it
+  // The block's IN meter reads the raw sum of its jacks, ahead of the strips
+  // and the Output level; OUT reads the mix.
+  OPENAXE_EXPECT(std::fabs(engine.GetInputMeter(mixer) - 1.0f) < 1e-5f);
+  OPENAXE_EXPECT(std::fabs(engine.GetMeter(mixer) - 0.375f) < 1e-5f);
+  // The block's own input trim still moves it.
+  engine.SetInputTrim(mixer, 0.5f);
+  settled();
+  OPENAXE_EXPECT(std::fabs(engine.GetInputMeter(mixer) - 0.5f) < 1e-5f);
+  OPENAXE_EXPECT(std::fabs(engine.GetMeter(mixer) - 0.1875f) < 1e-5f);
+  engine.SetInputTrim(mixer, 1.0f);
 
   // Back at the defaults the sum is exact again.
   engine.SetParam(mixer, kOut, 1.0f);

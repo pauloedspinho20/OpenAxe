@@ -2325,6 +2325,24 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
       }
     }
 
+    // The mixer's IN meter reads what arrives at it: the plain sum of its
+    // jacks, before the strips and the Output level reshape it below.
+    // Measured after it would match OUT exactly, the mixer having no DSP
+    // after the mix.
+    float mixer_in_peak = -1.0f;
+    if (state.kind == graph::BlockKind::kMixer) {
+      mixer_in_peak = 0.0f;
+      for (int i = 0; i < num_frames; ++i) {
+        float sum_l = 0.0f;
+        float sum_r = 0.0f;
+        for (int p = 0; p < ports; ++p) {
+          sum_l += state.input_l[static_cast<size_t>(p)][static_cast<size_t>(i)];
+          sum_r += state.input_r[static_cast<size_t>(p)][static_cast<size_t>(i)];
+        }
+        mixer_in_peak = std::max({mixer_in_peak, std::fabs(sum_l), std::fabs(sum_r)});
+      }
+    }
+
     if (state.kind == graph::BlockKind::kMixer) {
       // Per-input level, pan and polarity, applied to each independent input jack
       // before they're summed into port 0. All three are ramped per-sample (issue
@@ -2455,10 +2473,14 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
     }
 
     // Post-input-trim peak: what the DSP (or the bypass copy below) actually
-    // receives. Measured here, after the mixer fold + input trim above, so
-    // the Input knob moves this meter and the Output knob moves the output
-    // one - each trim owns its meter.
-    {
+    // receives, so the Input knob moves this meter and the Output knob moves
+    // the output one - each trim owns its meter. A mixer's is its raw input
+    // sum (measured above, before the mix) times the input trim.
+    if (mixer_in_peak >= 0.0f) {
+      state.input_meter.Add(
+          mixer_in_peak * std::fabs(state.input_trim.load(std::memory_order_relaxed)), num_frames,
+          meter_window);
+    } else {
       float in_peak = 0.0f;
       for (int i = 0; i < num_frames; ++i) {
         in_peak = std::max({in_peak, std::fabs(state.input_l[0][static_cast<size_t>(i)]),
