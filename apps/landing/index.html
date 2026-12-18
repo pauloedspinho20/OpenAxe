@@ -30,7 +30,7 @@
       }
     </style>
     <link rel="stylesheet" href="/src/style.css" />
-    <link rel="preload" as="image" href="/favicon.svg" fetchpriority="high" />
+    <link rel="preload" as="image" href="/logo.svg" fetchpriority="high" />
     <link rel="expect" href="#hero" blocking="render" />
 
     <!-- Primary SEO -->
@@ -180,7 +180,7 @@
     <header class="site-header" role="banner">
       <div class="container header-inner">
         <a class="brand" href="/" aria-label="OpenAxe home">
-          <img src="/favicon.svg" alt="" width="28" height="28" aria-hidden="true" />
+          <img src="/logo.svg" alt="" width="28" height="28" aria-hidden="true" />
           <svg class="brand-word" viewBox="0 0 598 100" role="img" aria-label="OpenAxe">
             <use href="/wordmark.svg#open" />
             <use class="brand-word-axe" href="/wordmark.svg#axe" />
@@ -250,33 +250,27 @@
     <main id="main">
       <!-- 1. Full-Viewport Hero + Large App Emblem -->
       <section id="hero" class="hero" aria-labelledby="hero-title">
+        <div class="hero-visual" aria-hidden="true"></div>
         <div class="container hero-container">
           <div class="hero-grid">
             <div class="hero-intro">
-              <div class="eyebrow">
-                <i class="dot dot-live" aria-hidden="true"></i>
-                <img
-                  class="brand-img-nam"
-                  src="/brands/nam.png"
-                  alt=""
-                  width="16"
-                  height="16"
-                  aria-hidden="true"
-                />
-                <span>Neural Amp Modeler</span>
-                <span aria-hidden="true">·</span>
-                <span class="icon-start" data-icon="cplusplus">C++20 DSP Core</span>
-                <span aria-hidden="true">·</span>
-                <span class="icon-start" data-icon="gnu">GPLv3</span>
-              </div>
               <h1 id="hero-title">One modular rig. <em>Everywhere</em> you play.</h1>
-              <p class="lead">
+              <!--        <p class="lead">
                 Wire <strong>Neural Amp Modeler</strong> captures, zero-latency cabinet IRs, a
                 guitar/MIDI subtractive <strong>Synth</strong>, and studio effects across a 4×10
                 parallel grid. Play instantly in your browser, on native desktop, or inside your DAW
                 as a VST3, CLAP, or Audio Unit plugin. Then learn songs with backing tracks and
                 tabs, and turn your playing into audio-reactive visuals.
-              </p>
+              </p> -->
+              <ul class="lead">
+                <li>Neural Amp Modeler & TONE3000 integration</li>
+                <li>Audio-to-MIDI Synthesizers</li>
+                <li>20+ high quality DSP effects in a 4x10 Block Grid</li>
+                <li>Tabs, Scores & Media Player</li>
+                <li>Theory, scales, arpeggios and chords</li>
+                <li>Reactive visuals in WebGPU and WebGL</li>
+                <li>Camera feed with local AI vision model to control them all</li>
+              </ul>
               <div class="hero-ctas">
                 <a
                   class="ox-btn ox-btn-primary icon-start"
@@ -284,7 +278,7 @@
                   data-web-app
                   href="https://openaxe.pages.dev"
                   rel="noopener"
-                  >Launch Web Studio — no install ↗</a
+                  >WEB VERSION</a
                 >
                 <a
                   id="download-cta"
@@ -333,10 +327,10 @@
             <div class="hero-emblem">
               <div class="hero-logo-stage">
                 <span class="hero-logo-halo" aria-hidden="true"></span>
-                <span class="hero-logo-ring" aria-hidden="true"></span>
+
                 <img
                   class="hero-logo-mark"
-                  src="/favicon.svg"
+                  src="/logo.svg"
                   alt="OpenAxe logo"
                   width="512"
                   height="512"
@@ -1451,7 +1445,7 @@
       <div class="container footer-grid">
         <div class="footer-brand-col">
           <div class="footer-brand-line">
-            <img src="/favicon.svg" alt="" width="24" height="24" aria-hidden="true" />
+            <img src="/logo.svg" alt="" width="24" height="24" aria-hidden="true" />
             <svg class="brand-word" viewBox="0 0 598 100" role="img" aria-label="OpenAxe">
               <use href="/wordmark.svg#open" />
               <use class="brand-word-axe" href="/wordmark.svg#axe" />

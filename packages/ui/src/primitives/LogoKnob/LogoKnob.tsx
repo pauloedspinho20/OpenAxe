@@ -7,6 +7,9 @@ import {
   AXE_PATH,
   AXE_STROKE_WIDTH,
   AXE_TRANSFORM,
+  BADGE_GRADIENT,
+  BADGE_OPACITY,
+  BADGE_SHADING,
   LOGO_CAP_RADIUS,
 } from './logoGeometry'
 import styles from './LogoKnob.module.css'
@@ -21,16 +24,25 @@ export interface LogoKnobProps extends Omit<HardwareKnobProps, 'variant' | 'vari
 /** Cap radius when it stands alone and fills the 128x128 viewBox. */
 const SOLO_CAP_RADIUS = 60
 
-/**
- * The badge's shading, back to front. Offsets are applied outside the
- * rotation so the light stays put while the axe turns, like the cap's own
- * reflections.
- */
-const BADGE_LAYERS = [{ dx: 0, dy: 0, color: '#232017', opacity: 1 }]
+// The badge's look (shading and gradient) is defined once, in
+// scripts/gen-brand-icons.mjs, and reaches this file through logoGeometry.ts.
 
-function LogoCap({ angle, radius }: { angle: number; radius: number }) {
+function LogoCap({ id, angle, radius }: { id: string; angle: number; radius: number }) {
   const size = `${(radius / 64) * 100}%`
   const rotation = Number((angle - AXE_ANGLE).toFixed(2))
+  const gradientId = `${id}-badge`
+  const axe = (dx: number, dy: number, paint: string, opacity: number, key: string) => (
+    <path
+      key={key}
+      d={AXE_PATH}
+      transform={`translate(${dx} ${dy}) rotate(${rotation}) ${AXE_TRANSFORM}`}
+      fill={paint}
+      stroke={paint}
+      strokeWidth={AXE_STROKE_WIDTH}
+      strokeMiterlimit={3}
+      opacity={opacity}
+    />
+  )
   return (
     <>
       <div
@@ -39,30 +51,36 @@ function LogoCap({ angle, radius }: { angle: number; radius: number }) {
         aria-hidden="true"
       />
       <svg viewBox="0 0 128 128" className={styles.badge} aria-hidden="true">
+        <defs>
+          <linearGradient
+            id={gradientId}
+            gradientUnits="userSpaceOnUse"
+            x1={BADGE_GRADIENT.x1}
+            y1={BADGE_GRADIENT.y1}
+            x2={BADGE_GRADIENT.x2}
+            y2={BADGE_GRADIENT.y2}
+          >
+            {BADGE_GRADIENT.stops.map((color, i, all) => (
+              <stop key={color} offset={i / (all.length - 1)} stopColor={color} />
+            ))}
+          </linearGradient>
+        </defs>
         <g transform={`translate(64 64) scale(${radius / LOGO_CAP_RADIUS})`}>
-          {BADGE_LAYERS.map(({ dx, dy, color, opacity }) => (
-            <path
-              key={color}
-              d={AXE_PATH}
-              transform={`translate(${dx} ${dy}) rotate(${rotation}) ${AXE_TRANSFORM}`}
-              fill={color}
-              stroke={color}
-              strokeWidth={AXE_STROKE_WIDTH}
-              strokeMiterlimit={3}
-              opacity={opacity}
-            />
-          ))}
+          {BADGE_SHADING.map(({ dx, dy, color, opacity }, i) =>
+            axe(dx, dy, color, opacity, `shade-${i}`),
+          )}
+          {axe(0, 0, `url(#${gradientId})`, BADGE_OPACITY, 'badge')}
         </g>
       </svg>
     </>
   )
 }
 
-function renderCap({ angle }: HardwareKnobVariantRenderProps): ReactNode {
+function renderCap({ id, angle }: HardwareKnobVariantRenderProps): ReactNode {
   return (
     <>
       <div className={styles.capShadow} aria-hidden="true" />
-      <LogoCap angle={angle} radius={SOLO_CAP_RADIUS} />
+      <LogoCap id={id} angle={angle} radius={SOLO_CAP_RADIUS} />
     </>
   )
 }
@@ -78,7 +96,7 @@ function renderKnob({ id, angle }: HardwareKnobVariantRenderProps): ReactNode {
       >
         <VintageSkirtSvg id={id} angle={angle} />
       </div>
-      <LogoCap angle={angle} radius={LOGO_CAP_RADIUS} />
+      <LogoCap id={id} angle={angle} radius={LOGO_CAP_RADIUS} />
     </>
   )
 }

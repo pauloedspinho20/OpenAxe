@@ -29,6 +29,7 @@ namespace dark {
   inline constexpr IColor stateSelected = IColor(255, 42, 42, 40);
   inline constexpr IColor stateSelectedBorder = IColor(71, 255, 255, 255);
   inline constexpr IColor stateHover = IColor(255, 41, 41, 39);
+  inline constexpr IColor brandGold = IColor(255, 210, 188, 150);
 } // namespace dark
 namespace light {
   inline constexpr IColor chassis = IColor(255, 231, 226, 214);
@@ -50,6 +51,7 @@ namespace light {
   inline constexpr IColor stateSelected = IColor(255, 255, 255, 255);
   inline constexpr IColor stateSelectedBorder = IColor(82, 0, 0, 0);
   inline constexpr IColor stateHover = IColor(255, 250, 247, 240);
+  inline constexpr IColor brandGold = IColor(255, 128, 107, 70);
 } // namespace light
 namespace shared {
   inline constexpr IColor screenBg = IColor(255, 6, 7, 10);

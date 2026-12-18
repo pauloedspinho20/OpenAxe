@@ -477,7 +477,7 @@ code {
 }
 
 .brand-word-axe {
-  fill: var(--led-hot);
+  fill: var(--brand-gold);
 }
 
 .brand .ver {
@@ -827,8 +827,8 @@ code {
   border-radius: 50%;
   background: radial-gradient(
     circle,
-    color-mix(in srgb, var(--accent) 26%, transparent) 0%,
-    color-mix(in srgb, var(--led-hot) 10%, transparent) 38%,
+    color-mix(in srgb, var(--chassis) 26%, transparent) 0%,
+    color-mix(in srgb, var(--chassis) 10%, transparent) 38%,
     transparent 70%
   );
   filter: blur(22px);
@@ -839,29 +839,6 @@ code {
   opacity: 0.55;
 }
 
-.hero-logo-ring {
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  border: 1px solid var(--seam-strong);
-  background:
-    radial-gradient(circle at 32% 28%, var(--highlight), transparent 58%),
-    color-mix(in srgb, var(--panel) 55%, transparent);
-  box-shadow:
-    inset 0 1px 0 var(--highlight),
-    0 24px 64px var(--shadow-deep);
-  pointer-events: none;
-}
-
-.hero-logo-ring::before {
-  content: '';
-  position: absolute;
-  inset: 10px;
-  border-radius: 50%;
-  border: 1px dashed var(--seam-strong);
-  opacity: 0.7;
-}
-
 .hero-logo-mark {
   position: relative;
   z-index: 1;
@@ -870,6 +847,54 @@ code {
   aspect-ratio: 1;
   object-fit: contain;
   filter: drop-shadow(0 14px 24px var(--shadow-deep));
+}
+
+/* Hero background: the VISUALS Cymatics scene (apps/web/src/visuals/hero). Until it
+   runs, or where it can't, the grid above stays. */
+.hero > .container {
+  position: relative;
+  z-index: 1;
+}
+
+.hero-visual {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 1.2s ease;
+}
+
+/* Fades the particles behind the headline; strength from the tuning panel. */
+.hero-visual::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  opacity: var(--hero-scrim, 0.75);
+  background: linear-gradient(
+    to right,
+    var(--chassis) 0%,
+    color-mix(in srgb, var(--chassis) 70%, transparent) 40%,
+    transparent 65%
+  );
+}
+
+.hero--live {
+  background: var(--chassis);
+}
+
+.hero--live .hero-visual {
+  opacity: var(--hero-visual-opacity, 0.85);
+}
+
+.hero--knob .hero-logo-mark {
+  display: none;
+}
+
+.hero-knob-host {
+  position: relative;
+  z-index: 1;
+  width: 82%;
 }
 
 .hero-scroll-cue {

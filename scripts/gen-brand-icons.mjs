@@ -5,7 +5,7 @@
  *   node scripts/gen-brand-icons.mjs
  *
  * The mark is the HardwareKnob (packages/ui/src/primitives/HardwareKnob) with
- * the axe as a raised badge on its gold cap, standing in for the pointer;
+ * the axe as a badge on its gold cap, standing in for the pointer;
  * openaxe-cap.svg is the cap alone. The interactive LogoKnob component reads
  * the same geometry from its generated logoGeometry.ts. The
  * SVG sources land in brand/; PNG/ICO/ICNS files are rendered from them with
@@ -95,6 +95,24 @@ function capWedges(count = 90) {
   }).join('')
 }
 
+// --- Badge (the axe on the cap) ---------------------------------------------
+// The one definition of how the badge looks. The icons are drawn from it, and
+// logoGeometry.ts hands it to the interactive LogoKnob, so edit it only here.
+
+/**
+ * Shading copies of the axe under the badge, back to front. dx/dy are offsets
+ * in the 128x128 viewBox, applied outside the rotation so the light stays put
+ * while the axe turns. Empty for a flat badge. The raised look was:
+ *   { dx: 1.5, dy: 1.9, color: '#4a3a1c', opacity: 0.28 },
+ *   { dx: 0.9, dy: 1.1, color: '#3a2c14', opacity: 0.5 },
+ *   { dx: -0.45, dy: -0.55, color: '#fff6dc', opacity: 0.9 },
+ */
+const BADGE_SHADING = []
+/** The badge's own fill, a gradient across the axe in AXE's source coordinates. */
+const BADGE_GRADIENT = { x1: 150, y1: 90, x2: 330, y2: 420, stops: ['#3b352b', '#14110d'] }
+/** The badge lets this much of itself through, so the cap's gold and brushed texture show in it. */
+const BADGE_OPACITY = 0.85
+
 const axeTransform = (dx = 0, dy = 0) =>
   `translate(${round(64 + dx)} ${round(64 + dy)}) scale(${AXE_SCALE.toFixed(4)}) translate(${-AXE_CENTER[0]} ${-AXE_CENTER[1]})`
 const axeStroke = (paint) =>
@@ -104,7 +122,7 @@ const axe = (dx, dy, paint, opacity = 1) =>
 
 const DEFS = `<defs>
 <radialGradient id="skirt" gradientUnits="userSpaceOnUse" cx="47" cy="42" r="84"><stop stop-color="#3d3936"/><stop offset=".55" stop-color="#272321"/><stop offset="1" stop-color="#161413"/></radialGradient>
-<linearGradient id="badge" gradientUnits="userSpaceOnUse" x1="150" y1="90" x2="330" y2="420"><stop stop-color="#3b352b"/><stop offset="1" stop-color="#14110d"/></linearGradient>
+<linearGradient id="badge" gradientUnits="userSpaceOnUse" x1="${BADGE_GRADIENT.x1}" y1="${BADGE_GRADIENT.y1}" x2="${BADGE_GRADIENT.x2}" y2="${BADGE_GRADIENT.y2}">${BADGE_GRADIENT.stops.map((color, i, all) => `<stop offset="${round(i / (all.length - 1))}" stop-color="${color}"/>`).join('')}</linearGradient>
 <linearGradient id="tile" x2="0" y2="1"><stop stop-color="#2b2b2b"/><stop offset="1" stop-color="#101010"/></linearGradient>
 <clipPath id="cap"><circle cx="64" cy="64" r="${CAP_RADIUS}"/></clipPath>
 <path id="axe" d="${AXE}"/>
@@ -118,7 +136,7 @@ const SKIRT = `<g transform="rotate(${AXE_ANGLE} 64 64)">
 const CAP = `<circle cx="64" cy="64" r="${CAP_RADIUS + 1.5}" fill="#181411"/>
 <g clip-path="url(#cap)">${capWedges()}</g>
 <circle cx="64" cy="64" r="${CAP_RADIUS - 0.6}" fill="none" stroke="#fff8e0" stroke-opacity=".3"/>
-${axe(0, 0, 'url(#badge)')}`
+${BADGE_SHADING.map(({ dx, dy, color, opacity }) => `${axe(dx, dy, color, opacity)}\n`).join('')}${axe(0, 0, 'url(#badge)', BADGE_OPACITY)}`
 const KNOB = `${SKIRT}\n${CAP}`
 
 const svg = (body) =>
@@ -141,9 +159,6 @@ const MAC = svg(`${DEFS}\n${scaled(0.805, TILE_BODY)}`)
 const MONO =
   svg(`<mask id="cut"><rect width="128" height="128" fill="#fff"/><circle cx="64" cy="64" r="${CAP_RADIUS}" fill="#000"/><path d="${AXE}" transform="${axeTransform()}" fill="#fff" ${axeStroke('#fff')}/></mask>
 <g mask="url(#cut)"><path d="${skirtPath(1.05)}" transform="rotate(${AXE_ANGLE} 64 64)"/><circle cx="64" cy="64" r="${CAP_RADIUS}"/></g>`)
-// Android: 108dp canvas, artwork inside the 66dp safe circle.
-const ANDROID_FOREGROUND = svg(`${DEFS}\n${scaled(0.61, KNOB)}`)
-const ANDROID_MONO = MONO.replace('viewBox="0 0 128 128"', 'viewBox="-40.92 -40.92 209.84 209.84"')
 const ANDROID_BACKGROUND = svg(`${DEFS}\n<rect width="128" height="128" fill="url(#tile)"/>`)
 
 const ANDROID_XML = `<?xml version="1.0" encoding="utf-8"?>
@@ -176,7 +191,9 @@ const ANDROID_XML = `<?xml version="1.0" encoding="utf-8"?>
         android:scaleY="${AXE_SCALE.toFixed(4)}">
       <path
           android:fillColor="#232017"
+          android:fillAlpha="${BADGE_OPACITY}"
           android:strokeColor="#232017"
+          android:strokeAlpha="${BADGE_OPACITY}"
           android:strokeWidth="${round(AXE_BOLD / AXE_SCALE)}"
           android:pathData="${AXE}" />
     </group>
@@ -307,7 +324,8 @@ const [OPEN_PATH, axeStart] = setWord('OPEN', 0)
 const [AXE_WORD_PATH, wordEnd] = setWord('AXE', axeStart)
 const WORD_WIDTH = wordEnd - LETTER_GAP
 
-const WORD_COLORS = { dark: ['#eeece6', '#ff3b30'], light: ['#1b1916', '#e0281e'] }
+/** OPEN in ink, AXE in the cap's gold (the --brand-gold token in packages/ui). */
+const WORD_COLORS = { dark: ['#eeece6', '#d2bc96'], light: ['#1b1916', '#806b46'] }
 const doc = (viewBox, body) =>
   LOGO.replace('viewBox="0 0 128 128"', `viewBox="${viewBox}"`).replace(
     /(Do not edit\. -->\n)[\s\S]*(<\/svg>\n)$/,
@@ -381,6 +399,19 @@ export const AXE_STROKE_WIDTH = ${round(AXE_BOLD / AXE_SCALE)}
 export const AXE_ANGLE = ${AXE_ANGLE}
 /** Cap radius in the knob's 128x128 viewBox. */
 export const LOGO_CAP_RADIUS = ${CAP_RADIUS}
+
+export interface BadgeLayer {
+  dx: number
+  dy: number
+  color: string
+  opacity: number
+}
+/** Shading copies of the axe under the badge, back to front; offsets stay unrotated. */
+export const BADGE_SHADING: readonly BadgeLayer[] = ${JSON.stringify(BADGE_SHADING)}
+/** The badge's fill: a gradient across the axe, in AXE_PATH's coordinates. */
+export const BADGE_GRADIENT = ${JSON.stringify(BADGE_GRADIENT)} as const
+/** Opacity of the badge over the cap. */
+export const BADGE_OPACITY = ${BADGE_OPACITY}
 `,
     { ...(await prettier.resolveConfig(file)), filepath: file },
   )
@@ -417,30 +448,113 @@ async function png(source, size) {
     clip: { x: 0, y: 0, width: size, height: size },
   })
 }
+// --- Cropping ---------------------------------------------------------------
+// Icons are cropped to what they actually draw, so no file carries empty
+// margin a tool could trim. Measured from a render rather than computed: the
+// skirt's curves, strokes and the rotation make an exact bound fiddly.
+
+const viewBoxOf = (source) =>
+  source
+    .match(/viewBox="([^"]+)"/)[1]
+    .split(/\s+/)
+    .map(Number)
+const withViewBox = (source, [x, y, w, h]) =>
+  source.replace(/viewBox="[^"]+"/, `viewBox="${[x, y, w, h].map(round).join(' ')}"`)
+
+/** Bounds of the drawn pixels, in viewBox units: [x, y, w, h]. */
+async function drawnBounds(source, resolution = 2048) {
+  const [vx, vy, vw, vh] = viewBoxOf(source)
+  const width = resolution
+  const height = Math.round((resolution * vh) / vw)
+  const uri = `data:image/svg+xml;base64,${Buffer.from(source).toString('base64')}`
+  const [x0, y0, x1, y1] = await page.evaluate(
+    async ({ uri, width, height }) => {
+      const img = new Image()
+      img.src = uri
+      await img.decode()
+      const ctx = new OffscreenCanvas(width, height).getContext('2d')
+      ctx.drawImage(img, 0, 0, width, height)
+      const data = ctx.getImageData(0, 0, width, height).data
+      let [left, top, right, bottom] = [width, height, -1, -1]
+      for (let y = 0; y < height; y++)
+        for (let x = 0; x < width; x++)
+          if (data[(y * width + x) * 4 + 3] > 0) {
+            left = Math.min(left, x)
+            right = Math.max(right, x + 1)
+            top = Math.min(top, y)
+            bottom = Math.max(bottom, y + 1)
+          }
+      return [left, top, right, bottom]
+    },
+    { uri, width, height },
+  )
+  const sx = vw / width
+  const sy = vh / height
+  return [vx + x0 * sx, vy + y0 * sy, (x1 - x0) * sx, (y1 - y0) * sy]
+}
+
+/** Crops to the drawn artwork; `square` keeps a square centred on it. */
+async function cropped(source, { square = true } = {}) {
+  const [x, y, w, h] = await drawnBounds(source)
+  if (!square) return withViewBox(source, [x, y, w, h])
+  const side = Math.max(w, h)
+  return withViewBox(source, [x + w / 2 - side / 2, y + h / 2 - side / 2, side, side])
+}
+
+/**
+ * Android adaptive layers: a 108dp canvas of which a centred 66dp circle is
+ * always visible. Sizes the (round) artwork to that circle's diameter.
+ */
+async function adaptive(source) {
+  const [x, y, w, h] = await drawnBounds(source)
+  const side = (Math.max(w, h) * 108) / 66
+  return withViewBox(source, [x + w / 2 - side / 2, y + h / 2 - side / 2, side, side])
+}
+
 const sized = (source, sizes) =>
   sizes.reduce(async (acc, s) => [...(await acc), [s, await png(source, s)]], Promise.resolve([]))
 
 try {
-  await write('brand/openaxe-logo.svg', LOGO)
-  await write('brand/openaxe-cap.svg', CAP_LOGO)
+  // SQUARE, TILE and MAC are left as drawn: the first two fill their canvas,
+  // and MAC's margin is Apple's icon grid (the OS adds the shadow there).
+  const logo = await cropped(LOGO)
+  const cap = await cropped(CAP_LOGO)
+  const mono = await cropped(MONO)
+  const androidForeground = await adaptive(LOGO)
+  const androidMono = await adaptive(MONO)
+
+  await write('brand/openaxe-logo.svg', logo)
+  await write('brand/openaxe-cap.svg', cap)
   await write('brand/openaxe-tile.svg', TILE)
   await write('brand/openaxe-square.svg', SQUARE)
-  await write('brand/openaxe-mono.svg', MONO)
+  await write('brand/openaxe-mono.svg', mono)
 
   for (const theme of ['dark', 'light']) {
-    await write(`brand/openaxe-wordmark-on-${theme}.svg`, wordmark(theme))
-    await write(`brand/openaxe-lockup-on-${theme}.svg`, lockup(theme))
+    await write(
+      `brand/openaxe-wordmark-on-${theme}.svg`,
+      await cropped(wordmark(theme), { square: false }),
+    )
+    await write(
+      `brand/openaxe-lockup-on-${theme}.svg`,
+      await cropped(lockup(theme), { square: false }),
+    )
   }
   await write('apps/landing/public/wordmark.svg', WORDMARK_SPRITE)
   await write(WORDMARK_FILE, await wordmarkModule())
 
   await write(GEOMETRY_FILE, await geometryModule())
-  await write('packages/ui/src/shared/Wordmark/assets/openaxe-logo.svg', LOGO)
+  await write('packages/ui/src/shared/Wordmark/assets/openaxe-logo.svg', logo)
   for (const app of ['web', 'landing']) {
     const dir = `apps/${app}/public`
-    await write(`${dir}/favicon.svg`, LOGO)
-    for (const size of [16, 32, 192, 256, 512]) {
-      await write(`${dir}/icons/openaxe-${size}.png`, await png(LOGO, size))
+    // Favicons are the cap alone: the knob's skirt is mush at 16-32 px.
+    await write(`${dir}/favicon.svg`, cap)
+    for (const size of [16, 32]) {
+      await write(`${dir}/icons/openaxe-${size}.png`, await png(cap, size))
+    }
+    // The full knob, for pages that show the logo itself.
+    await write(`${dir}/logo.svg`, logo)
+    for (const size of [192, 256, 512]) {
+      await write(`${dir}/icons/openaxe-${size}.png`, await png(logo, size))
     }
     await write(`${dir}/icons/openaxe-180.png`, await png(SQUARE, 180))
     for (const size of [192, 512]) {
@@ -448,19 +562,19 @@ try {
     }
   }
   // Root-level copies that browsers and older links request directly.
-  await write('apps/web/public/favicon.ico', ico(await sized(LOGO, [16, 32])))
+  await write('apps/web/public/favicon.ico', ico(await sized(cap, [16, 32])))
   await write('apps/web/public/apple-touch-icon.png', await png(SQUARE, 180))
-  await write('apps/web/public/logo.png', await png(LOGO, 512))
+  await write('apps/web/public/logo.png', await png(logo, 512))
   for (const size of [192, 512]) {
-    await write(`apps/web/public/icon-${size}.png`, await png(LOGO, size))
+    await write(`apps/web/public/icon-${size}.png`, await png(logo, size))
     await write(`apps/web/public/icon-${size}-maskable.png`, await png(SQUARE, size))
   }
 
-  await write('apps/desktop/packaging/openaxe-256.png', await png(LOGO, 256))
-  await write('packages/vst3/assets/branding/openaxe-256.png', await png(LOGO, 256))
+  await write('apps/desktop/packaging/openaxe-256.png', await png(logo, 256))
+  await write('packages/vst3/assets/branding/openaxe-256.png', await png(logo, 256))
   await write(
     'apps/desktop/packaging/openaxe.ico',
-    ico(await sized(LOGO, [16, 32, 48, 64, 128, 256])),
+    ico(await sized(logo, [16, 32, 48, 64, 128, 256])),
   )
   const mac = Object.fromEntries(await sized(MAC, [32, 64, 128, 256, 512, 1024]))
   await write(
@@ -516,10 +630,10 @@ try {
     xxxhdpi: 4,
   })) {
     const dir = `${android}/res/mipmap-${density}`
-    await write(`${dir}/ic_launcher.png`, await png(LOGO, 48 * scale))
+    await write(`${dir}/ic_launcher.png`, await png(logo, 48 * scale))
     await write(`${dir}/ic_launcher_background.png`, await png(ANDROID_BACKGROUND, 108 * scale))
-    await write(`${dir}/ic_launcher_foreground.png`, await png(ANDROID_FOREGROUND, 108 * scale))
-    await write(`${dir}/ic_launcher_monochrome.png`, await png(ANDROID_MONO, 108 * scale))
+    await write(`${dir}/ic_launcher_foreground.png`, await png(androidForeground, 108 * scale))
+    await write(`${dir}/ic_launcher_monochrome.png`, await png(androidMono, 108 * scale))
   }
 } finally {
   await browser.close()

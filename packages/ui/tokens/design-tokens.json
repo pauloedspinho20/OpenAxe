@@ -21,7 +21,8 @@
       "shadowSoft": "rgb(0 0 0 / 90%)",
       "stateSelected": "#2a2a28",
       "stateSelectedBorder": "rgb(255 255 255 / 28%)",
-      "stateHover": "#292927"
+      "stateHover": "#292927",
+      "brandGold": "#d2bc96"
     },
     "light": {
       "chassis": "#e7e2d6",
@@ -42,7 +43,8 @@
       "shadowSoft": "rgb(0 0 0 / 22%)",
       "stateSelected": "#ffffff",
       "stateSelectedBorder": "rgb(0 0 0 / 32%)",
-      "stateHover": "#faf7f0"
+      "stateHover": "#faf7f0",
+      "brandGold": "#806b46"
     },
     "shared": {
       "screenBg": "#06070a",

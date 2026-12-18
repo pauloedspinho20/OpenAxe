@@ -16,6 +16,9 @@ vi.mock('@/native/openaxe', () => ({
   shellOwnsAudioDevice: vi.fn(() => false),
 }))
 
+// The cymatics backdrop needs WebGPU/WebGL2, which jsdom has neither of.
+vi.mock('@/visuals/hero/CymaticsBackdrop', () => ({ CymaticsBackdrop: () => null }))
+
 vi.mock('@/hooks/useUpdateCheck', () => ({
   useUpdateCheck: vi.fn(() => ({
     latest: null,
@@ -281,5 +284,20 @@ describe('PowerGate', () => {
       expect(isStartMuted()).toBe(false)
       expect(onPowerOn).toHaveBeenCalledTimes(1)
     })
+  })
+
+  it('puts the turnable logo knob in the hero', () => {
+    render(<PowerGate {...baseProps} />)
+    const knob = screen.getByRole('slider', { name: 'Plate frequency' })
+    const before = Number(knob.getAttribute('aria-valuenow'))
+    fireEvent.keyDown(knob, { key: 'Home' })
+    expect(Number(knob.getAttribute('aria-valuenow'))).toBe(0)
+    expect(before).not.toBe(0)
+  })
+
+  it('keeps the static logo in the plugin, which has no backdrop', () => {
+    vi.mocked(getShellKind).mockReturnValue('plugin')
+    render(<PowerGate {...baseProps} status="error" error="boom" />)
+    expect(screen.queryByRole('slider', { name: 'Plate frequency' })).toBeNull()
   })
 })
