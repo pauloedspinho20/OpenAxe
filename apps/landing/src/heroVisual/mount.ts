@@ -21,8 +21,7 @@ export function initHeroVisual() {
   knobHost.className = 'hero-knob-host'
   stage.append(knobHost)
   const knobRoot: Root = createRoot(knobHost)
-  const renderKnob = (live: boolean) => knobRoot.render(createElement(HeroKnob, { live }))
-  renderKnob(false)
+  knobRoot.render(createElement(HeroKnob))
   hero.classList.add('hero--knob')
 
   const applyCssVars = () => {
@@ -35,10 +34,7 @@ export function initHeroVisual() {
 
   void import('../../../web/src/visuals/hero/background')
     .then(({ startHeroBackground }) => startHeroBackground(visual))
-    .then(() => {
-      hero.classList.add('hero--live')
-      renderKnob(true)
-    })
+    .then(() => hero.classList.add('hero--live'))
     .catch((err: unknown) => {
       // No WebGPU or WebGL2: keep the grid.
       console.warn('Hero background unavailable:', err)

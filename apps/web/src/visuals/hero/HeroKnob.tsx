@@ -1,11 +1,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { LogoKnob } from '@openaxe/ui'
 
-import { heroStore, knobToHz } from './settings'
+import { heroStore } from './settings'
 import styles from './HeroKnob.module.css'
-
-const formatHz = (hz: number) =>
-  hz >= 1000 ? `${(hz / 1000).toFixed(2)} kHz` : `${Math.round(hz)} Hz`
 
 /** A random knob position at least this far from the current one. */
 const MIN_JUMP = 0.2
@@ -62,10 +59,9 @@ const FALLBACK_SIZE = 200
 /**
  * The logo as the plate's frequency knob; fills its container's width. It
  * turns itself (useAutoRotate) until the user grabs it, then it's theirs for
- * the visit. It turns even when the backdrop can't run (no WebGPU/WebGL2);
- * `live` shows the frequency under it.
+ * the visit. It turns even when the backdrop can't run (no WebGPU/WebGL2).
  */
-export function HeroKnob({ live, className }: { live: boolean; className?: string }) {
+export function HeroKnob({ className }: { className?: string }) {
   const state = useSyncExternalStore(heroStore.subscribe, heroStore.get)
   const ref = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState(0)
@@ -85,7 +81,6 @@ export function HeroKnob({ live, className }: { live: boolean; className?: strin
     return () => observer.disconnect()
   }, [])
 
-  const hz = knobToHz(state.knob, state.landing)
   return (
     <div
       ref={ref}

@@ -140,7 +140,7 @@ export function PowerGate({
           heroLogo={
             isPluginShell ? undefined : (
               <div className={styles.logoKnob}>
-                <HeroKnob live={backdropLive} />
+                <HeroKnob />
               </div>
             )
           }
