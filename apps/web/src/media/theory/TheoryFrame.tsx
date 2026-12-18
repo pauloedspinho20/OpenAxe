@@ -215,10 +215,10 @@ export function TheoryFrame({
             />
           )}
         </div>
-        <div className={styles.modeScroll}>
+        <div className={styles.modeScroll} data-tour="theory-modes">
           <ModeTabs />
         </div>
-        <div className={styles.toolExtras}>
+        <div className={styles.toolExtras} data-tour="theory-instrument">
           {SPELLED.includes(t.mode) && <SpellingToggle />}
           <SharedSelects instrument={instrument} />
         </div>
@@ -244,7 +244,7 @@ export function TheoryFrame({
         </div>
       </header>
       <div className={`${styles.body} ${docked ? styles.bodyDocked : ''}`}>
-        <section className={styles.stage} aria-label="Theory">
+        <section className={styles.stage} aria-label="Theory" data-tour="theory-stage">
           {children}
         </section>
         {hasSide && open && (
@@ -261,6 +261,7 @@ export function TheoryFrame({
           >
             <div
               id="theory-controls"
+              data-tour="theory-controls"
               className={`${styles.controls} ${narrow ? styles.controlsInDrawer : ''}`}
             >
               {(!noRoots || controls || instrument) && (

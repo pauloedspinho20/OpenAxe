@@ -21,7 +21,7 @@ function makeCtx(overrides: Partial<TourRuntimeContext> = {}): TourRuntimeContex
 }
 
 describe('onboarding/tourCatalog', () => {
-  it('defines all 11 tours and resolves contextual view ids', () => {
+  it('defines all 16 tours and resolves contextual view ids', () => {
     expect(TOUR_CATALOG.map((t) => t.id)).toEqual([
       'welcome',
       'rig',
@@ -29,7 +29,12 @@ describe('onboarding/tourCatalog', () => {
       'tabs',
       'player',
       'visuals',
+      'capture',
       'grid-routing',
+      'audio-io',
+      'block-details',
+      'synth',
+      'camera-control',
       'scenes-presets',
       'tone3000',
       'midi',
@@ -40,15 +45,18 @@ describe('onboarding/tourCatalog', () => {
     expect(getContextualTourForView('tabs')).toBe('tabs')
     expect(getContextualTourForView('player')).toBe('player')
     expect(getContextualTourForView('visuals')).toBe('visuals')
+    expect(getContextualTourForView('capture')).toBe('capture')
   })
 
-  it('omits media tours when media center is unavailable (plugin shell)', () => {
+  it('omits media and camera tours when unavailable (plugin shell)', () => {
     const tours = getAvailableTours(makeCtx({ isPluginShell: true, showMedia: false }))
     expect(tours.some((t) => t.id === 'theory')).toBe(false)
     expect(tours.some((t) => t.id === 'tabs')).toBe(false)
     expect(tours.some((t) => t.id === 'player')).toBe(false)
+    expect(tours.some((t) => t.id === 'camera-control')).toBe(false)
     expect(tours.some((t) => t.id === 'rig')).toBe(true)
     expect(tours.some((t) => t.id === 'visuals')).toBe(true)
+    expect(tours.some((t) => t.id === 'capture')).toBe(true)
   })
 
   it('adapts welcome and rig steps for mobile vs desktop', () => {
@@ -87,7 +95,16 @@ describe('onboarding/tourCatalog', () => {
       await step.beforeEnter?.(helpers, makeCtx())
       tabs.push(useSettingsStore.getState().settingsTab)
     }
-    expect(tabs).toEqual(['audio', 'audio', 'sound', 'camera', 'general', 'storage'])
+    expect(tabs).toEqual([
+      'audio',
+      'audio',
+      'sound',
+      'midi',
+      'camera',
+      'general',
+      'tone3000',
+      'storage',
+    ])
     expect(helpers.ensureDialog).toHaveBeenCalledWith('settings')
   })
 })

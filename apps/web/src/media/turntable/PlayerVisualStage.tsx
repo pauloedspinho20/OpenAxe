@@ -35,7 +35,11 @@ export function PlayerVisualStage({ item, viewActive }: PlayerVisualStageProps) 
   }
 
   return (
-    <div className={styles.turntableShell} data-stage-mode={effectiveMode}>
+    <div
+      className={styles.turntableShell}
+      data-stage-mode={effectiveMode}
+      data-tour="player-turntable"
+    >
       {effectiveMode === '3d' ? (
         <Suspense
           fallback={

@@ -224,6 +224,7 @@ function CameraWindowBody() {
     <section
       ref={rootRef}
       aria-label="Camera window"
+      data-tour="camera-window"
       className={`${styles.window} ${isFull ? styles.full : ''}`}
       style={isFull ? undefined : { left: rect.x, top: rect.y, width: rect.width }}
       data-fullscreen={fullscreen ?? undefined}

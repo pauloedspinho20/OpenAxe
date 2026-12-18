@@ -168,14 +168,14 @@ export function CaptureView({ active, rig, context, onSwitchToRig }: CaptureView
 
   return (
     <div className={styles.scrollContainer}>
-      <div className={styles.root} data-testid="capture-view">
+      <div className={styles.root} data-testid="capture-view" data-tour="capture-view">
         <div className={styles.headerBar}>
           <div className={styles.titleGroup}>
             <h1 className={styles.title}>NAM Capture & Model Trainer</h1>
             <p className={styles.subtitle}>Train `.nam` WaveNet models locally.</p>
           </div>
 
-          <div className={styles.stepsBar}>
+          <div className={styles.stepsBar} data-tour="capture-steps">
             <ButtonGroup
               mode="tablist"
               label="Capture steps"
@@ -192,7 +192,7 @@ export function CaptureView({ active, rig, context, onSwitchToRig }: CaptureView
             />
           </div>
 
-          <div className={styles.hwBadge}>
+          <div className={styles.hwBadge} data-tour="capture-gpu">
             <Led
               on={webGpuSupported !== null}
               color={webGpuSupported ? 'statusGreen' : 'statusAmber'}
@@ -215,18 +215,21 @@ export function CaptureView({ active, rig, context, onSwitchToRig }: CaptureView
           aria-label="Audio Pair"
           hidden={step !== 'pair'}
           className={styles.stepPanel}
+          data-tour="capture-pair"
         >
-          <ButtonGroup
-            mode="radiogroup"
-            label="Capture Source Mode"
-            size="small"
-            value={sourceMode}
-            onChange={(v) => setSourceMode(v as 'wav' | 'hardware')}
-            items={[
-              { value: 'wav', label: 'Import WAV Pair' },
-              { value: 'hardware', label: 'Hardware Re-Amp' },
-            ]}
-          />
+          <div data-tour="capture-source">
+            <ButtonGroup
+              mode="radiogroup"
+              label="Capture Source Mode"
+              size="small"
+              value={sourceMode}
+              onChange={(v) => setSourceMode(v as 'wav' | 'hardware')}
+              items={[
+                { value: 'wav', label: 'Import WAV Pair' },
+                { value: 'hardware', label: 'Hardware Re-Amp' },
+              ]}
+            />
+          </div>
           {sourceMode === 'wav' ? (
             <WavDropPanel onRunAnalysis={() => void runAnalysis()} />
           ) : (

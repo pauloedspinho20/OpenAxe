@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { create } from 'zustand'
-import { Dialog, HardwareButton, Select, Toggle } from '@openaxe/ui'
+import { Dialog, HardwareButton, HelpIcon, Select, Toggle } from '@openaxe/ui'
+import { startTour } from '../../onboarding/tourRunner'
 import { MOTION_FEATURES } from '../../motion/features'
 import type { RigCurve } from '../../motion/rigControl'
 import type { MotionFeatureId } from '../../motion/types'
@@ -82,8 +83,18 @@ function CameraParamModalBody({
       title={`CAMERA CONTROL · ${target.paramLabel.toUpperCase()}`}
       width="min(460px, 92vw)"
       zIndex={320}
+      headerActions={
+        <HardwareButton
+          size="small"
+          icon={<HelpIcon size={14} />}
+          iconOnly
+          label="Tour this dialog"
+          title="Tour Camera & Motion Control"
+          onClick={() => void startTour('camera-control')}
+        />
+      }
     >
-      <div className={styles.layout}>
+      <div className={styles.layout} data-tour="camera-param-modal">
         <Select
           label="Movement source"
           value={featureId}

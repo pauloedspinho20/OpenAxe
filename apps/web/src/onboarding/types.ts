@@ -4,6 +4,10 @@ export type TourId =
   | 'welcome'
   | 'rig'
   | 'grid-routing'
+  | 'audio-io'
+  | 'block-details'
+  | 'synth'
+  | 'camera-control'
   | 'scenes-presets'
   | 'tone3000'
   | 'midi'
@@ -11,6 +15,7 @@ export type TourId =
   | 'tabs'
   | 'player'
   | 'visuals'
+  | 'capture'
   | 'settings'
 
 export type TourDialogKind = 'tone3000' | 'presets' | 'scenes' | 'midi' | 'settings'

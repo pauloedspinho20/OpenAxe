@@ -82,7 +82,7 @@ export function RelayHardwareControls({
           : 'Round trip not measured yet.'
 
   return (
-    <div className={styles.root}>
+    <div className={styles.root} data-tour="relay-controls">
       <div className={styles.buttons}>
         <HardwareButton
           size="small"

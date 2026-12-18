@@ -20,7 +20,7 @@ export function MediaDock({ onOpen }: { onOpen: (kind: MediaKind) => void }) {
   if (item.embed) {
     const providerLabel = item.embed.provider === 'youtube' ? 'YouTube' : 'Spotify'
     return (
-      <div className={styles.dock} role="region" aria-label="Media player">
+      <div className={styles.dock} role="region" aria-label="Media player" data-tour="media-dock">
         <button
           type="button"
           className={styles.dockTitle}
@@ -46,6 +46,7 @@ export function MediaDock({ onOpen }: { onOpen: (kind: MediaKind) => void }) {
     <div
       className={styles.dock}
       data-playing={playing ? 'true' : undefined}
+      data-tour="media-dock"
       role="region"
       aria-label="Media player"
     >

@@ -92,7 +92,7 @@ export function MixerPanel({ blockId, rig, values, setParam, learningKey, onOpen
   }
 
   return (
-    <div className={styles.strips}>
+    <div className={styles.strips} data-tour="mixer-panel">
       {mixer.inputs.map((input, i) => {
         const name = mixerInputName(input, i)
         return (
