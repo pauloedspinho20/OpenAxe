@@ -460,7 +460,7 @@ test('Phase 4 mobile modals and browsers fit cleanly on small phone (375x812)', 
   await expect(t3kDialog).not.toBeVisible()
 })
 
-test('Phase 5 TABS view library, new song creation, and TabWorkspace fit cleanly on small phone (375x812)', async ({
+test('Phase 5 TABS view blank song and TabWorkspace fit cleanly on small phone (375x812)', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 375, height: 812 })
@@ -480,19 +480,8 @@ test('Phase 5 TABS view library, new song creation, and TabWorkspace fit cleanly
   await tabBar.getByRole('button', { name: 'TABS' }).click()
   await assertZeroOverflow()
 
-  // Mobile library empty card replaces hidden desktop mainBrowse pane and omits Import folder
-  const libraryPanel = page.getByLabel('Library', { exact: true })
-  await expect(libraryPanel.getByRole('button', { name: 'Import folder' })).not.toBeVisible()
-  await expect(libraryPanel.getByRole('button', { name: 'Import files' })).toBeVisible()
-  const newTabSong = libraryPanel.getByRole('button', { name: 'New tab song' })
-  await expect(newTabSong).toBeVisible()
-
-  await newTabSong.click()
-  const newSongForm = page.getByRole('form', { name: 'New song' })
-  await expect(newSongForm).toBeVisible()
-  await assertZeroOverflow()
-
-  await newSongForm.getByRole('button', { name: 'Create' }).click()
+  // An empty TABS library opens a blank song straight into edit mode, not an empty screen
+  await expect(page.getByText('Practice with interactive tabs')).not.toBeVisible()
 
   // TabWorkspace toolbars and Play/Edit mode switch render cleanly without overflow
   const wsToolbar = page.getByRole('toolbar', { name: 'Tab workspace controls' })
@@ -500,7 +489,10 @@ test('Phase 5 TABS view library, new song creation, and TabWorkspace fit cleanly
   await expect(wsToolbar).toBeVisible({ timeout: 20000 })
   await expect(transportToolbar).toBeVisible()
   await expect(wsToolbar.getByRole('button', { name: 'Play', exact: true })).toBeVisible()
-  await expect(wsToolbar.getByRole('button', { name: 'Edit', exact: true })).toBeVisible()
+  await expect(wsToolbar.getByRole('button', { name: 'Edit', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
   await assertZeroOverflow()
 
   // Practice popover opens as a bottom sheet on mobile
