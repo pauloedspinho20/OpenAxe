@@ -24,6 +24,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace openaxe_desktop {
@@ -58,6 +59,15 @@ struct MidiUiEvent {
   int64_t ns = 0;              // steady_clock arrival time
 };
 
+// Per-device routing rule (PRD §6.2 I1/I2).
+struct MidiPortRouting {
+  bool enabled = true;
+  // 0..15 channel filter, or -1 for Omni (all channels).
+  int channel = -1;
+  bool to_synth = true;
+  bool to_ui = true;
+};
+
 class MidiRouter {
  public:
   struct Sinks {
@@ -87,6 +97,10 @@ class MidiRouter {
   // "" routes every port (the web app's default: no selection = all inputs).
   void Select(const std::string& id);
   std::string Selected() const;
+  // Multi-device routing rules: enabled set, channel filter, synth/rig split.
+  void SetDeviceRules(bool default_enabled, std::unordered_map<std::string, MidiPortRouting> rules);
+  // Releases any stuck synth notes immediately (PRD §6.2 I6).
+  void AllNotesOff();
   // Oldest first, at most `max`. When the UI falls behind, the oldest events
   // are dropped (counted by DroppedUiEvents) rather than growing without bound.
   std::vector<MidiUiEvent> TakeEvents(size_t max = kMaxUiEvents);
@@ -97,12 +111,16 @@ class MidiRouter {
     MidiPortInfo info;
     uint64_t handle = 0;
   };
-  bool RoutesLocked(const std::string& id) const;
+  MidiPortRouting RuleForLocked(const std::string& id) const;
+  bool RoutesSynthLocked(const std::string& id) const;
 
   Sinks sinks_;
   mutable std::mutex mutex_;
   std::vector<Port> ports_;
   std::string selected_;
+  bool use_device_rules_ = false;
+  bool default_enabled_ = true;
+  std::unordered_map<std::string, MidiPortRouting> device_rules_;
   std::deque<MidiUiEvent> events_;
   uint64_t dropped_ = 0;
   std::atomic<uint64_t> version_{0};

@@ -9,6 +9,7 @@ import { neonKaleidoscope } from './scenes/neonKaleidoscope/definition'
 import { neuralBrain } from './scenes/neuralBrain/definition'
 import { physarum } from './scenes/physarum/definition'
 import { plasmaGlobe } from './scenes/plasmaGlobe/definition'
+import { playerOutlineScene } from './scenes/playerOutline/definition'
 import { proceduralFire } from './scenes/proceduralFire/definition'
 import { quantumCore } from './scenes/quantumCore/definition'
 import { singularity } from './scenes/singularity/definition'
@@ -35,6 +36,7 @@ export const SCENES: readonly SceneDefinition[] = [
   physarum,
   ferrofluid,
   singularity,
+  playerOutlineScene,
 ]
 
 export function findScene(id: string | null | undefined): SceneDefinition {

@@ -23,6 +23,7 @@ import { useTheory } from './theoryContext'
 import { FRETS, keysRoot, plain, posId, type StudyPlan } from './theoryShared'
 import styles from './TheoryView.module.css'
 import { useStored } from './useStored'
+import { useTheoryCameraNav } from './useTheoryCameraNav'
 
 export function ChordsMode() {
   const t = useTheory()
@@ -56,6 +57,18 @@ export function ChordsMode() {
   )
   const voicing = list.find((v) => v.frets.join(',') === voicingKey) ?? list[0]
   const chordLabel = `${say(root)}${quality}`
+  // Hands-free: step through this chord's fingerings (PRD §6.5 T5).
+  const stepVoicing = (by: number) => {
+    if (keys || !voicing) return
+    const next = list[(list.indexOf(voicing) + by + list.length) % list.length]!
+    t.audition.stop()
+    setPicked({ key: chordKey, frets: next.frets.join(',') })
+  }
+  useTheoryCameraNav({
+    onNext: () => stepVoicing(1),
+    onPrev: () => stepVoicing(-1),
+    onTempoDelta: (delta) => setTempo((cur) => Math.max(40, Math.min(240, cur + delta))),
+  })
   const toneLabels = useMemo(() => chordToneLabels(chordIntervals), [chordIntervals])
   const toneNames = useMemo(
     () => chordToneNames(root, chordIntervals).map(say),

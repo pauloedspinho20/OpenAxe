@@ -21,12 +21,16 @@ export function midiValueToParam(
   blockId: string,
   paramKey: string,
   midiValue: number,
+  normalizedValue?: number,
 ): number | null {
   const block = useGraphStore.getState().blocks.find((b) => b.id === blockId)
   if (!block) return null
   const field = getParamSchema(block.kind).find((f) => f.key === paramKey)
   if (!field || field.control === 'select') return null
-  const clamped = Math.min(127, Math.max(0, midiValue)) / 127
+  const clamped =
+    normalizedValue !== undefined && Number.isFinite(normalizedValue)
+      ? Math.min(1, Math.max(0, normalizedValue))
+      : Math.min(127, Math.max(0, midiValue)) / 127
   // A switch: the upper half of the CC range is on, as footswitches send it.
   if (field.control === 'toggle') return clamped >= 0.5 ? field.max : field.min
   // A tapered or detented knob (#595) sweeps its position, not its unit, so a
@@ -37,12 +41,20 @@ export function midiValueToParam(
   }
   const { min, max, step } = field
   const raw = min + clamped * (max - min)
+  if (normalizedValue !== undefined && Number.isFinite(normalizedValue)) {
+    return Math.min(max, Math.max(min, raw))
+  }
   return Math.min(max, Math.max(min, Math.round(raw / step) * step))
 }
 
 /** Applies one incoming CC value to a mapped param. False when the target is gone. */
-export function applyMidiParamValue(blockId: string, paramKey: string, midiValue: number): boolean {
-  const value = midiValueToParam(blockId, paramKey, midiValue)
+export function applyMidiParamValue(
+  blockId: string,
+  paramKey: string,
+  midiValue: number,
+  normalizedValue?: number,
+): boolean {
+  const value = midiValueToParam(blockId, paramKey, midiValue, normalizedValue)
   if (value === null) return false
   useGraphStore.getState().setBlockParams(blockId, { [paramKey]: value })
   return true

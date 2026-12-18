@@ -1,4 +1,4 @@
-import { useMemo, useState, type MouseEvent } from 'react'
+import { useEffect, useMemo, useState, type MouseEvent } from 'react'
 import { Dialog, HardwareButton, HardwareKnob, Select, type ContextMenuAnchor } from '@openaxe/ui'
 import type { GraphRig } from '../../../engine/GraphRig'
 import type { BlockKind } from '../../../engine/blocks/Block'
@@ -172,6 +172,24 @@ function EffectDetailsDialogBody({
   const visibleSchema = getParamSchema(kind, values).filter((f) => !f.visible || f.visible(values))
   const graphicFields = isEqGraphic ? visibleSchema.filter((f) => 'fader' in f && f.fader) : []
   const schema = visibleSchema.filter((f) => !graphicFields.includes(f))
+
+  // Issue #396: cancel active param learn if the details dialog closes or unmounts.
+  useEffect(() => {
+    if (open) return
+    const learning = useMidiStore.getState().learning
+    if (learning?.action.kind === 'param' && learning.action.blockId === blockId) {
+      useMidiStore.getState().cancelLearn(learning.actionKey)
+    }
+  }, [open, blockId])
+
+  useEffect(() => {
+    return () => {
+      const learning = useMidiStore.getState().learning
+      if (learning?.action.kind === 'param' && learning.action.blockId === blockId) {
+        useMidiStore.getState().cancelLearn(learning.actionKey)
+      }
+    }
+  }, [blockId])
 
   // Raw per-algorithm symbols, minus everything the abstraction already owns.
   const rawSchemas = isReverb

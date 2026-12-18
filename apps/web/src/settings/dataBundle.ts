@@ -40,7 +40,12 @@ import { loadPresetBank, savePresetBank } from '../presets/presetBankStore'
 import type { PresetBank } from '../presets/presetBank'
 import { loadSceneBank, saveSceneBank } from '../scenes/sceneBankStore'
 import type { SceneBank } from '../scenes/types'
-import { DEFAULT_MIDI_CONFIG, loadMidiConfig, saveMidiConfig } from '../midi/midiConfigStore'
+import {
+  loadMidiConfig,
+  migrateMidiConfig,
+  saveMidiConfig,
+  type StoredMidiConfig,
+} from '../midi/midiConfigStore'
 import type { MidiConfig } from '../midi/midiConfigStore'
 import { Tone3000Library } from '../tone3000/library'
 import type { Tone3000LibraryEntry } from '../tone3000/library'
@@ -293,7 +298,7 @@ function validateBundle(value: unknown): DataBundle {
     presets: Array.isArray(v.presets) ? (v.presets as Preset[]) : [],
     sceneBank: (v.sceneBank as SceneBank | null | undefined) ?? null,
     presetBank: (v.presetBank as PresetBank | null | undefined) ?? null,
-    midiConfig: (v.midiConfig as MidiConfig | undefined) ?? DEFAULT_MIDI_CONFIG,
+    midiConfig: migrateMidiConfig(v.midiConfig as StoredMidiConfig | undefined),
     library: Array.isArray(v.library) ? (v.library as Tone3000LibraryEntry[]) : [],
     assets: Array.isArray(v.assets) ? (v.assets as DataBundleAsset[]) : [],
     theme: typeof v.theme === 'string' ? v.theme : null,

@@ -56,16 +56,23 @@ describe('MidiManager', () => {
     expect(midiAccess.requestMidiAccess).toHaveBeenCalled()
   })
 
-  it('lists connected devices and renders mapping rows when connected', () => {
+  it('shows enabled device summary, Settings link, and renders mapping rows when connected', () => {
     openManager()
     render(<MidiManager />)
-    expect(screen.getByText('1 device connected')).toBeInTheDocument()
-    const inputSelect = screen.getByRole('combobox', { name: 'MIDI input' })
-    expect(inputSelect).toHaveTextContent('Device 1')
-    fireEvent.click(inputSelect)
-    expect(screen.getByRole('option', { name: 'Device 1' })).toBeInTheDocument()
+    expect(screen.getByText('1 of 1 hardware device enabled')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'MIDI Device Settings…' })).toBeInTheDocument()
     // Slot 0 trigger row is present.
     expect(screen.getByRole('button', { name: 'Clear Slot 1' })).toBeInTheDocument()
+  })
+
+  it('cancels active learn when closed (#396)', () => {
+    openManager({
+      learning: { actionKey: 'slot:0', action: { kind: 'slot', slot: 0 } },
+    })
+    const { unmount } = render(<MidiManager />)
+    expect(useMidiStore.getState().learning).not.toBeNull()
+    unmount()
+    expect(useMidiStore.getState().learning).toBeNull()
   })
 
   it('arms learn when a mapping row Learn button is clicked', () => {
