@@ -7,6 +7,49 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-18
+### Added
+- feat(web): open the last or first song in TABS and PLAYER instead of the empty screen (62d7e44)
+- feat(web): add missing help tour guides and expand tour coverage (76b3215)
+- feat(ui): lit skirt and spun-brass cap on the vintage knob and icons (d9708f6)
+- feat: logo knob hero on the landing and power gate, cropped icons (b3715ca)
+- feat(ui): flat axe badge on the logo knob (2db4545)
+- feat(web): floating camera window that moves, resizes and goes fullscreen (#663) (280cdec)
+- feat(web): match the catalog's model details to the block's when it plays that tone (1605c9f)
+- feat(web): mark the catalog LOAD button active on the loaded tone (0ca3f29)
+- feat(web): open the Tone3000 catalog from the model details dialog (737a7f8)
+- feat(web): one gesture per screen, gesture ring and camera position help (#663) (b7dcb5a)
+- feat(camera): header toggle with options menu and a Camera settings tab (#663) (aa85e04)
+- feat(web): show the model image and title in the block inspector (2988afe)
+- feat(theory,release): wire Listen fingering verdict, gesture nav, and release model fetch (aed6f1f)
+- feat(motion,theory,visuals): implement Phases 4-7 of camera control (#663) (d92e254)
+- feat(motion,midi,visuals): camera control first release (Phases 1-3) (#663) (88dc1d9)
+- feat(ui): new knob logo, Machined wordmark and LogoKnob component (54df00d)
+- feat(dsp): replace DaisySP Chorus with native Lagrange3 quadrature stereo chorus (#622) (8e04f51)
+
+### Fixed
+- fix(web): skip the hero backdrop on software-rendered GPUs (2dbf9aa)
+- fix(web): drop HeroKnob's unused readout leftovers (0a6b205)
+- fix(core): meter the mixer's raw input sum on its IN meter (7dba49d)
+- fix(desktop): include <initializer_list> for the loopback check (ad298de)
+- fix(camera): make tracking work and address review findings (#663) (41c9d7d)
+- fix(e2e): open mobile Tools sheet before Settings in camera-control spec (417b6be)
+- fix(core): hold chorus stereo width and address review findings (#622) (e170e5a)
+- fix(core): address delay review findings (#623) (68373fb)
+- fix(dsp): fix Delay resonant feedback Q, add HPF/DC blocker, transparent Digital, and richer Tape (#623) (813a672)
+
+### Changed
+- style(ui): fainter lathe rings on the knob cap (89359e4)
+- DCO Remediation Commit for Paulo Pinho <pauloedspinho20@gmail.com> (ef8655f)
+- Minor layout changes (9c1af85)
+- Add "uppercase" prop to ButtonGroup in SettingsDialog (0cedad8)
+- style(web): bigger model thumbnail, deeper panel shadow, accent scene slots (f4e36a9)
+- style(web): strengthen panel borders and recess the inner panels (2287a5b)
+- chore: drop regenerated landing release data from this branch (9deca5c)
+- DCO Remediation Commit for Paulo Pinho <pauloedspinho20@gmail.com> (40c68f8)
+
+
+
 ## [0.20.0] - 2026-12-16
 ### Added
 - feat(web): output volume on the mixer's main panel (#644) (31d7450)
