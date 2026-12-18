@@ -532,40 +532,18 @@ code {
   background: color-mix(in srgb, var(--chassis) 45%, transparent);
 }
 
-.site-menu a {
-  display: inline-flex;
-  align-items: center;
-  padding: 6px 4px;
-  text-decoration: none;
-  color: var(--ink-2);
-  font-size: 13px;
-  font-weight: 500;
-  position: relative;
-  transition: color 0.15s ease;
+/* Nav items are HardwareButton links (@openaxe/ui); only layout lives here.
+   In the popover menu every item but the round theme toggle fills its row. */
+.site-menu li {
+  display: flex;
 }
 
-.site-menu a:hover {
-  color: var(--ink-1);
+.site-menu li:not(.theme-toggle-item) > * {
+  flex: 1;
 }
 
-.site-menu a[aria-current='page'] {
-  color: var(--ink-1);
-  border-block-end: 2px solid var(--accent);
-}
-
-.site-menu a.nav-webapp-cta {
-  padding: 6px 12px;
-  color: var(--accent-ink);
-  font-weight: 700;
-  width: 100%;
-}
-
-.site-header.is-wide .site-menu a.nav-webapp-cta {
-  width: auto;
-}
-
-.site-menu a.nav-webapp-cta:hover {
-  color: var(--accent-ink);
+.site-header.is-wide .site-menu li > * {
+  flex: none;
 }
 
 /* Silkscreen label utility required by @openaxe/ui primitives */
@@ -661,8 +639,8 @@ code {
     display: none;
   }
 
-  .site-header:not(.is-collapsed) .site-menu a.nav-webapp-cta {
-    width: auto;
+  .site-header:not(.is-collapsed) .site-menu li > * {
+    flex: none;
   }
 }
 
@@ -2507,8 +2485,7 @@ code {
 /* Forced colors mode safeguards */
 @media (forced-colors: active) {
   .wf-tab[aria-selected='true']::after,
-  .os-tab[aria-selected='true']::after,
-  .site-menu a[aria-current='page'] {
+  .os-tab[aria-selected='true']::after {
     border-block-end-color: Highlight;
   }
 

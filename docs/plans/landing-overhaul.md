@@ -95,12 +95,13 @@ in the repo and drawn with the `@openaxe/ui` hardware components.
 **Must stay byte-compatible:** `/releases-data.json` (URL, shape, CORS). The web
 app's update check reads it. A Playwright test pins this (§10).
 
-**Cloudflare git build:** because it builds from `apps/landing`, nothing at
-build time may read `../../`. Anything from the repo root (dev docs,
-`CHANGELOG.md`, `param_schema.json`, `licenses/`, `TOUR_CATALOG` ids) is copied
-or generated into `apps/landing/src/` by scripts at the repo root, committed,
-and checked by `--check` in CI. Phase 1 starts by writing down how that build is
-configured (root, install command, Node/pnpm versions) in `apps/landing/README.md`.
+**Cloudflare git build:** it runs from `apps/landing`, but on a full clone with
+the workspace installed: the hero already imports `apps/web/src/visuals/hero`
+and the build passes. So build-time reads of the repo work. Repo-root content
+(dev docs, `CHANGELOG.md`, `param_schema.json`, `licenses/`, `TOUR_CATALOG`
+ids) is still synced into `apps/landing/src/` by root scripts with a `--check`
+in CI. That's for reviewable diffs and a stable content schema, not because the
+build couldn't reach it. `apps/landing/README.md` documents both deploy paths.
 
 ### 4.2 `@openaxe/ui` additions (design system first)
 
@@ -341,7 +342,8 @@ dismissed). A manual `workflow_dispatch` job runs it and opens a PR.
 
 In `ci.yml` (landing path filter exists):
 
-- `astro check` + build; landing `lint`, `format:check`.
+- `typecheck` (`astro sync` + the repo's `tsc`, run by `build`: `@astrojs/check`
+  requires TypeScript ≤6 and the repo is on 7) + build; landing `lint`, `format:check`.
 - `node scripts/sync-landing-docs.mjs --check`, `node scripts/gen-landing-blocks.mjs --check`.
 - Internal link check over `dist/` (lychee `--offline`); external links weekly.
 - Vitest for `src/lib/*` (releases logic, stats, tour mapping).

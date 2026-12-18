@@ -1,0 +1,58 @@
+---
+import Base from '../../../layouts/Base.astro'
+
+const site = Astro.site!
+const collectionPage = {
+  '@context': 'https://schema.org',
+  '@type': 'CollectionPage',
+  name: 'OpenAxe Vendors & Third-Party Stack',
+  description:
+    'External libraries, DSP engines, SDKs, versions, roles, and upstream repositories used in OpenAxe.',
+  url: new URL('/docs/dev/licenses', site).href,
+  isPartOf: { '@type': 'WebSite', name: 'OpenAxe', url: new URL('/', site).href },
+}
+---
+
+<Base
+  title={'Vendors & Licenses — OpenAxe Third-Party Stack'}
+  description={
+    'Complete external vendor ledger for OpenAxe — C++20 DSP libraries, native desktop & DAW plugin SDKs, web stack, versions, roles, and upstream repositories.'
+  }
+  ogTitle={'Vendors & Licenses — OpenAxe Third-Party Stack'}
+  ogDescription={
+    'Every external library, SDK, version, license, and upstream repository powering OpenAxe.'
+  }
+  jsonLd={[collectionPage]}
+  renderBlockingId="vendors-head"
+>
+  <main id="main" class="section">
+    <div class="container">
+      <div id="vendors-head" class="section-head">
+        <span class="section-kicker">Vendor Ledger</span>
+        <h1 class="releases-title">External vendors &amp; open-source stack</h1>
+        <p class="sub">
+          Every third-party DSP engine, native audio/shell library, plugin SDK, web dependency, and
+          external ecosystem service shipped with or used by OpenAxe — pinned versions, roles,
+          licenses, and upstream links.
+        </p>
+      </div>
+
+      <div id="vendors-root">
+        <p class="muted">Loading external vendors</p>
+        <noscript>
+          <p>
+            Enable JavaScript to filter vendors interactively, or view the full list in
+            <a
+              href="https://github.com/pauloedspinho20/OpenAxe/blob/main/THIRD_PARTY_NOTICES.md"
+              target="_blank"
+              rel="noopener"
+            >
+              THIRD_PARTY_NOTICES.md ↗
+            </a>
+            .
+          </p>
+        </noscript>
+      </div>
+    </div>
+  </main>
+</Base>

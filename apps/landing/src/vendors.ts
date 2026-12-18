@@ -54,13 +54,13 @@ function renderPreviewBanner(root: HTMLElement): void {
           <h3 class="ox-card-title">External Vendors &amp; Open-Source Stack</h3>
           <span class="ox-badge ox-badge-accent">${VENDORS.length}</span>
         </div>
-        <a class="ox-btn ox-btn-ghost ox-btn-sm" href="/vendors.html">
+        <a class="ox-btn ox-btn-ghost ox-btn-sm" href="/docs/dev/licenses">
           Browse all ${VENDORS.length} vendors, versions &amp; repos →
         </a>
       </div>
       <div class="vendors-preview-chips">
         ${chips}
-        ${remaining > 0 ? `<a class="vendor-preview-more" href="/vendors.html">+${remaining} more in full ledger →</a>` : ''}
+        ${remaining > 0 ? `<a class="vendor-preview-more" href="/docs/dev/licenses">+${remaining} more in full ledger →</a>` : ''}
       </div>
     </div>`
 }

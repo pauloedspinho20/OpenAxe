@@ -23,14 +23,19 @@ function writeStoredFinish(finish: HardwareFinish): void {
   }
 }
 
+/** The toggle is a plain button (`[data-theme-toggle]`) or a HardwareButton inside a host. */
+const TOGGLE_SELECTOR = '[data-theme-toggle], [data-theme-toggle-host] button'
+
 function syncFinishControls(finish: HardwareFinish): void {
   const isLight = finish === 'light'
   const nextLabel = isLight ? 'Switch to dark theme' : 'Switch to light theme'
 
-  for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-theme-toggle]')) {
+  for (const btn of document.querySelectorAll<HTMLButtonElement>(TOGGLE_SELECTOR)) {
     const labelTarget = btn.querySelector<HTMLElement>('[data-theme-label]') ?? btn
     labelTarget.textContent = isLight ? '☀' : '☾'
-    btn.setAttribute('aria-pressed', String(isLight))
+    // The label names the action, so the button carries no pressed state: a
+    // changing label plus aria-pressed would read as "switch to dark, pressed".
+    btn.removeAttribute('aria-pressed')
     btn.setAttribute('aria-label', nextLabel)
     btn.title = nextLabel
   }
@@ -54,7 +59,7 @@ export function applyFinish(finish: HardwareFinish, persist = true): void {
 export function initTheme(): void {
   applyFinish(readStoredFinish(), false)
 
-  for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-theme-toggle]')) {
+  for (const btn of document.querySelectorAll<HTMLButtonElement>(TOGGLE_SELECTOR)) {
     btn.addEventListener('click', () => {
       const current =
         document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark'

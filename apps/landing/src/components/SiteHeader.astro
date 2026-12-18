@@ -1,0 +1,75 @@
+---
+/**
+ * The site header: wordmark, primary nav as HardwareButton links, the theme
+ * toggle and the web app CTA. Rendered to static HTML (no client JS of its
+ * own); `nav.ts` collapses the nav into a popover menu when it doesn't fit and
+ * `theme.ts` drives the toggle.
+ */
+import { HardwareButton } from '@openaxe/ui'
+import { cleanPath, GITHUB_URL, PRIMARY_NAV, VERSION, WEB_APP_URL } from '../data/site'
+
+const path = cleanPath(Astro.url.pathname)
+---
+
+<header class="site-header" role="banner">
+  <div class="container header-inner">
+    <a class="brand" href="/" aria-label="OpenAxe home">
+      <img src="/logo.svg" alt="" width="28" height="28" aria-hidden="true" />
+      <svg class="brand-word" viewBox="0 0 598 100" role="img" aria-label="OpenAxe">
+        <use href="/wordmark.svg#open"></use>
+        <use class="brand-word-axe" href="/wordmark.svg#axe"></use>
+      </svg>
+      <span class="ver" id="landing-version" aria-label={`version v${VERSION}`}>
+        v{VERSION}
+      </span>
+      <span class="ox-badge ox-badge-accent" aria-label="beta">
+        BETA
+      </span>
+    </a>
+
+    <nav class="site-nav" aria-label="Primary">
+      <HardwareButton
+        label="Menu"
+        size="small"
+        className="menu-button"
+        popoverTarget="site-menu"
+        ariaControls="site-menu"
+        ariaExpanded={false}
+      />
+
+      <ul id="site-menu" class="site-menu" popover="auto">
+        {PRIMARY_NAV.map((item) => (
+          <li>
+            <HardwareButton
+              label={item.label}
+              href={item.href}
+              size="small"
+              ariaCurrent={item.match !== undefined && path === item.match ? 'page' : undefined}
+            />
+          </li>
+        ))}
+        <li>
+          <HardwareButton label="GitHub" href={GITHUB_URL} target="_blank" size="small">
+            <span slot="icon" class="icon" data-icon="github"></span>
+          </HardwareButton>
+        </li>
+        <li class="theme-toggle-item" data-theme-toggle-host>
+          <HardwareButton label="Switch to light theme" iconOnly size="small">
+            <span slot="icon" data-theme-label>
+              ☾
+            </span>
+          </HardwareButton>
+        </li>
+        <li class="nav-cta-item">
+          <HardwareButton
+            label="Web App ↗"
+            href={WEB_APP_URL}
+            variant="accent"
+            size="small"
+            className="nav-webapp-cta"
+          />
+        </li>
+      </ul>
+    </nav>
+  </div>
+</header>

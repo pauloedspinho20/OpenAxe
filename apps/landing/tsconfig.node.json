@@ -8,7 +8,9 @@
     "allowImportingTsExtensions": true,
     "isolatedModules": true,
     "noEmit": true,
-    "strict": true
+    "strict": true,
+    "allowJs": true,
+    "checkJs": false
   },
-  "include": ["vite.config.ts", "scripts"]
+  "include": ["astro.config.mjs", "scripts"]
 }

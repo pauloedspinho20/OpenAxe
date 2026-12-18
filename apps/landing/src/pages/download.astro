@@ -1,0 +1,48 @@
+---
+import Base from '../layouts/Base.astro'
+
+const site = Astro.site!
+const collectionPage = {
+  '@context': 'https://schema.org',
+  '@type': 'CollectionPage',
+  name: 'OpenAxe Releases',
+  description: 'Every OpenAxe desktop and plugin release.',
+  url: new URL('/download', site).href,
+  isPartOf: { '@type': 'WebSite', name: 'OpenAxe', url: new URL('/', site).href },
+}
+---
+
+<Base
+  title={'Releases — OpenAxe Desktop & DAW Plugin Downloads'}
+  description={
+    'Download every OpenAxe release — native desktop apps (.dmg, .zip, .deb) and VST3/CLAP/AU plugin bundles across macOS, Windows, and Linux.'
+  }
+  ogTitle={'Releases — OpenAxe Downloads'}
+  ogDescription={'Desktop installers and VST3/CLAP/AU plugin bundles for every OpenAxe release.'}
+  jsonLd={[collectionPage]}
+  renderBlockingId="releases-head"
+>
+  <main id="main" class="section">
+    <div class="container">
+      <div id="releases-head" class="section-head">
+        <span class="section-kicker">Release Ledger</span>
+        <h1 class="releases-title">All OpenAxe releases</h1>
+        <p class="sub">
+          Native desktop installers and DAW plugin bundles across macOS, Windows, and Linux. Prefer
+          no install? Launch the live Web Studio at
+          <a data-web-app href="https://openaxe.pages.dev" rel="noopener">
+            openaxe.pages.dev ↗
+          </a>
+          .
+        </p>
+      </div>
+
+      <div id="releases-root" aria-live="polite" aria-busy="true">
+        <p class="muted">Loading releases</p>
+        <noscript>
+          <p>Enable JavaScript to browse and filter release downloads.</p>
+        </noscript>
+      </div>
+    </div>
+  </main>
+</Base>

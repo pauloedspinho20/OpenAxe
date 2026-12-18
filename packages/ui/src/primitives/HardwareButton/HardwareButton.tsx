@@ -39,6 +39,17 @@ export interface HardwareButtonProps {
   ref?: Ref<HTMLButtonElement> | undefined
   uppercase?: boolean
   round?: boolean
+  /**
+   * Link mode: render an `<a>` with the same look, for navigation (crawlable, opens in a new
+   * tab on middle-click, works without JS). `onClick`, `onContextMenu`, `type`, `role`,
+   * `popoverTarget` and `ref` apply to buttons only. `active` draws the selected look without `aria-pressed`; use
+   * `ariaCurrent="page"` for the current nav item. A disabled link renders without `href`.
+   */
+  href?: string | undefined
+  target?: string | undefined
+  /** Defaults to `noopener noreferrer` when `target="_blank"`. */
+  rel?: string | undefined
+  download?: string | boolean | undefined
 }
 
 /**
@@ -76,6 +87,10 @@ export function HardwareButton({
   ref,
   uppercase = true,
   round = true,
+  href,
+  target,
+  rel,
+  download,
 }: HardwareButtonProps) {
   const isAriaDisabled = Boolean(disabled && focusableWhenDisabled)
   const nativeDisabled = Boolean(disabled && !focusableWhenDisabled)
@@ -132,6 +147,59 @@ export function HardwareButton({
     onClick?.(e)
   }
 
+  const content = (
+    <>
+      {icon ? (
+        <span className={styles.icon} aria-hidden="true">
+          {icon}
+        </span>
+      ) : null}
+      {iconOnly ? (
+        <span className={styles.visuallyHidden}>{label}</span>
+      ) : (
+        <span className={[styles.label, hideLabelClass].filter(Boolean).join(' ')}>{label}</span>
+      )}
+      {hasBadge ? (
+        <span className={styles.badge} aria-hidden={Boolean(accessibleLabel) || undefined}>
+          {badge}
+        </span>
+      ) : null}
+      {trailingIcon ? (
+        <span className={styles.trailingIcon} aria-hidden="true">
+          {trailingIcon}
+        </span>
+      ) : null}
+    </>
+  )
+
+  if (href !== undefined) {
+    const linkRel = rel ?? (target === '_blank' ? 'noopener noreferrer' : undefined)
+    return (
+      <a
+        href={disabled ? undefined : href}
+        className={cls}
+        aria-disabled={disabled ? 'true' : undefined}
+        data-variant={variant}
+        data-tone={tone}
+        data-disabled={disabled ? 'true' : undefined}
+        {...(ariaCurrent !== undefined ? { 'aria-current': ariaCurrent || undefined } : {})}
+        aria-expanded={ariaExpanded}
+        aria-controls={ariaControls}
+        aria-label={accessibleLabel}
+        {...(target !== undefined ? { target } : {})}
+        {...(linkRel !== undefined ? { rel: linkRel } : {})}
+        {...(download !== undefined && download !== false
+          ? { download: download === true ? '' : download }
+          : {})}
+        {...(tabIndex !== undefined ? { tabIndex } : {})}
+        {...(style !== undefined ? { style } : {})}
+        title={tooltip}
+      >
+        {content}
+      </a>
+    )
+  }
+
   return (
     <button
       ref={ref}
@@ -154,26 +222,7 @@ export function HardwareButton({
       {...(style !== undefined ? { style } : {})}
       title={tooltip}
     >
-      {icon ? (
-        <span className={styles.icon} aria-hidden="true">
-          {icon}
-        </span>
-      ) : null}
-      {iconOnly ? (
-        <span className={styles.visuallyHidden}>{label}</span>
-      ) : (
-        <span className={[styles.label, hideLabelClass].filter(Boolean).join(' ')}>{label}</span>
-      )}
-      {hasBadge ? (
-        <span className={styles.badge} aria-hidden={Boolean(accessibleLabel) || undefined}>
-          {badge}
-        </span>
-      ) : null}
-      {trailingIcon ? (
-        <span className={styles.trailingIcon} aria-hidden="true">
-          {trailingIcon}
-        </span>
-      ) : null}
+      {content}
     </button>
   )
 }

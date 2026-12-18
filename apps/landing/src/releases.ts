@@ -220,7 +220,7 @@ function renderPlatformPanel(latest: ReleaseRecord, platform: PlatformKey): stri
           <span class="ox-badge ox-badge-planned">Desktop App</span>
         </div>
         <h3 class="ox-card-title">Standalone Studio</h3>
-        <p>No desktop package found for this OS in ${escapeHtml(latest.tag_name)} — check <a href="/releases.html">all releases</a>.</p>
+        <p>No desktop package found for this OS in ${escapeHtml(latest.tag_name)} — check <a href="/download">all releases</a>.</p>
       </article>`
 
   const pluginCard = plugin
@@ -245,7 +245,7 @@ function renderPlatformPanel(latest: ReleaseRecord, platform: PlatformKey): stri
         <h3 class="ox-card-title">VST3 · CLAP</h3>
         <p>
           Linux VST3/CLAP bundles ship in earlier releases and build from source via CMake — see
-          <a href="/releases.html">all releases</a>.
+          <a href="/download">all releases</a>.
         </p>
       </article>`
 
@@ -544,7 +544,7 @@ export function getLatestVersionString(): string | null {
   return latest ? latest.replace(/^v/i, '') : null
 }
 
-/** Populates download cards on index.html and the archive ledger on releases.html. */
+/** Populates download cards on the home page and the full list on /download. */
 export function initDownloads(): void {
   const releases = [...(RELEASE_DATA.releases || [])].sort(compareSemverDesc)
   renderHomeDownloadSection(releases)
