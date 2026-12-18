@@ -75,3 +75,6 @@ dist-release/
 # public/ on every dev/build start (Media Center tab viewer, issue #205).
 apps/web/public/font/
 apps/web/public/soundfont/
+
+# Self-hosted MediaPipe vision .task models downloaded via scripts/fetch-mediapipe-models.mjs (#663).
+apps/web/public/mediapipe/models/

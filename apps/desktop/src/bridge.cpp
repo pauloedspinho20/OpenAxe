@@ -1608,6 +1608,47 @@ std::string StudioBridge::HandleMidiSelectInput(const std::string& req) {
   }
 }
 
+std::string StudioBridge::HandleMidiSetDevices(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json& o = args.empty() ? json::object() : args[0];
+    const bool default_enabled = o.value("defaultEnabled", true);
+    std::unordered_map<std::string, MidiPortRouting> rules;
+    const auto devices_it = o.find("devices");
+    if (devices_it != o.end() && devices_it->is_array()) {
+      for (const json& d : *devices_it) {
+        if (!d.is_object()) continue;
+        const std::string id = d.value("id", std::string());
+        if (id.empty()) continue;
+        MidiPortRouting rule;
+        rule.enabled = d.value("enabled", true);
+        const auto ch_it = d.find("channel");
+        if (ch_it != d.end() && ch_it->is_number_integer()) {
+          const int ch = ch_it->get<int>();
+          rule.channel = (ch >= 0 && ch <= 15) ? ch : -1;
+        }
+        const std::string role = d.value("role", std::string("both"));
+        rule.to_synth = (role == "both" || role == "synth");
+        rule.to_ui = (role == "both" || role == "rig");
+        rules[id] = rule;
+      }
+    }
+    midi_router_->SetDeviceRules(default_enabled, std::move(rules));
+    return (json{{"ok", true}}).dump();
+  } catch (const std::exception& e) {
+    return JsonError(std::string("midiSetDevices: ") + e.what());
+  }
+}
+
+std::string StudioBridge::HandleMidiAllNotesOff(const std::string& /*req*/) {
+  try {
+    midi_router_->AllNotesOff();
+    return (json{{"ok", true}}).dump();
+  } catch (const std::exception& e) {
+    return JsonError(std::string("midiAllNotesOff: ") + e.what());
+  }
+}
+
 std::string StudioBridge::HandleMidiPoll(const std::string& /*req*/) {
   try {
     const int64_t now = std::chrono::duration_cast<std::chrono::nanoseconds>(

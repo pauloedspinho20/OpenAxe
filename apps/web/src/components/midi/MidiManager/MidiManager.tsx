@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react'
 import { useMidiManager } from '../../../state/midiManager'
-import { useMidiStore } from '../../../state/midiStore'
+import { getDeviceDisplayName, useMidiStore } from '../../../state/midiStore'
+import { useSettingsStore } from '../../../state/settingsStore'
 import { armLearn, requestMidiAccess } from '../../../midi/midiAccess'
 import { actionKey, actionLabel, type MidiAction } from '../../../midi/actions'
 import { formatMidiMatch, messageMatches } from '../../../midi/message'
+import { CAMERA_MIDI_DEVICE_ID } from '../../../midi/types'
+import { getShellKind } from '../../../native/openaxe'
 import { SCENE_COUNT, SLOTS_PER_SCENE } from '../../../scenes/types'
 import { getParamSchema } from '../../../effects/paramSchema'
 import { useGraphStore, type BlockInstance } from '../../../state/graphStore'
@@ -42,6 +45,9 @@ function paramRowLabel(
 function MappingRow({ action, label }: { action: MidiAction; label?: string }) {
   const key = actionKey(action)
   const mapping = useMidiStore((s) => s.mappings.find((m) => actionKey(m.action) === key))
+  const devices = useMidiStore((s) => s.devices)
+  const inputs = useMidiStore((s) => s.inputs)
+  const setMappingDevice = useMidiStore((s) => s.setMappingDevice)
   const learningKey = useMidiStore((s) => s.learning?.actionKey)
   const lastMessage = useMidiStore((s) => s.lastMessage)
   const isLearning = learningKey === key
@@ -54,12 +60,31 @@ function MappingRow({ action, label }: { action: MidiAction; label?: string }) {
     return () => clearTimeout(timeout)
   }, [lastMessage, mapping])
 
+  const deviceOptions = Object.values(devices)
+  const matchDeviceLabel = mapping?.match.deviceId
+    ? getDeviceDisplayName(devices, inputs, mapping.match.deviceId)
+    : undefined
+
   return (
     <div className={`${styles.row} ${flash ? styles.rowFlash : ''}`}>
       <span className={styles.rowLabel}>{label ?? actionLabel(action)}</span>
       <span className={mapping ? styles.binding : styles.bindingUnbound}>
-        {mapping ? formatMidiMatch(mapping.match) : 'Unbound'}
+        {mapping ? formatMidiMatch(mapping.match, matchDeviceLabel) : 'Unbound'}
       </span>
+      {mapping && deviceOptions.length > 0 && (
+        <Select
+          value={mapping.match.deviceId ?? ''}
+          aria-label={`Device filter for ${label ?? actionLabel(action)}`}
+          onChange={(e) => setMappingDevice(mapping.id, e.target.value || null)}
+        >
+          <option value="">Any hardware</option>
+          {deviceOptions.map((d) => (
+            <option key={d.id} value={d.id}>
+              {getDeviceDisplayName(devices, inputs, d.id)}
+            </option>
+          ))}
+        </Select>
+      )}
       <HardwareButton
         label={isLearning ? 'Listening…' : 'Learn'}
         active={isLearning}
@@ -79,12 +104,12 @@ function MappingRow({ action, label }: { action: MidiAction; label?: string }) {
 
 function MidiManagerBody() {
   const closeManager = useMidiManager((s) => s.closeManager)
+  const openSettings = useSettingsStore((s) => s.openSettings)
   const supported = useMidiStore((s) => s.supported)
   const permission = useMidiStore((s) => s.permission)
   const error = useMidiStore((s) => s.error)
   const inputs = useMidiStore((s) => s.inputs)
-  const selectedInputId = useMidiStore((s) => s.selectedInputId)
-  const selectInput = useMidiStore((s) => s.selectInput)
+  const devices = useMidiStore((s) => s.devices)
   const lastMessage = useMidiStore((s) => s.lastMessage)
   const mappings = useMidiStore((s) => s.mappings)
   const blocks = useGraphStore((s) => s.blocks)
@@ -98,18 +123,37 @@ function MidiManagerBody() {
     return () => window.removeEventListener('keydown', onKey)
   }, [closeManager])
 
+  // Issue #396: cancel any active learn when MIDI Control closes/unmounts.
+  useEffect(() => {
+    return () => {
+      if (useMidiStore.getState().learning) {
+        useMidiStore.getState().cancelLearn()
+      }
+    }
+  }, [])
+
+  const isPlugin = getShellKind() === 'plugin'
   const connected = supported && permission === 'granted'
+  const cameraEnabled = !isPlugin && (devices[CAMERA_MIDI_DEVICE_ID]?.enabled ?? true)
+  const canMap = connected || cameraEnabled
+
+  const enabledHardwareCount = inputs.filter((i) => devices[i.id]?.enabled ?? true).length
   const sceneMappings = mappings
     .flatMap((m) => (m.action.kind === 'scene' ? [{ ...m, scene: m.action.scene }] : []))
     .sort((a, b) => a.scene - b.scene)
   const paramMappings = mappings.filter((m) => m.action.kind === 'param')
+
+  const handleOpenDeviceSettings = () => {
+    closeManager()
+    openSettings('midi')
+  }
 
   return (
     <Dialog
       open={true}
       onClose={closeManager}
       title="MIDI CONTROL"
-      width="min(560px, 90vw)"
+      width="min(620px, 92vw)"
       zIndex={300}
       mobilePresentation="fullscreen"
       headerActions={
@@ -126,7 +170,7 @@ function MidiManagerBody() {
       <div className={styles.section} data-tour="midi-status">
         {!supported && (
           <p className={styles.hint}>
-            This browser doesn't support the Web MIDI API. Try Chrome or Edge.
+            This browser doesn't support the Web MIDI API. Try Chrome or Edge for hardware MIDI.
           </p>
         )}
         {supported && permission !== 'granted' && (
@@ -137,30 +181,25 @@ function MidiManagerBody() {
           </>
         )}
         {connected && (
-          <>
-            <Select
-              value={selectedInputId ?? ''}
-              onChange={(e) => selectInput(e.target.value || null)}
-              aria-label="MIDI input"
-            >
-              <option value="">All inputs</option>
-              {inputs.map((input) => (
-                <option key={input.id} value={input.id}>
-                  {input.name}
-                </option>
-              ))}
-            </Select>
-            <p className={styles.hint}>
-              {inputs.length} device{inputs.length === 1 ? '' : 's'} connected
-            </p>
-            <p className={styles.hint}>
-              Last received: {lastMessage ? formatMidiMatch(lastMessage) : '—'}
-            </p>
-          </>
+          <p className={styles.hint}>
+            {enabledHardwareCount} of {inputs.length} hardware device
+            {inputs.length === 1 ? '' : 's'} enabled
+          </p>
         )}
+        <div className={styles.addRow}>
+          <HardwareButton
+            size="small"
+            label="MIDI Device Settings…"
+            onClick={handleOpenDeviceSettings}
+          />
+          <p className={styles.hint}>
+            Last received:{' '}
+            {lastMessage ? formatMidiMatch(lastMessage, lastMessage.deviceName) : '—'}
+          </p>
+        </div>
       </div>
 
-      {connected && (
+      {canMap && (
         <>
           <div className={styles.section} data-tour="midi-mappings">
             <span className={styles.sectionTitle}>Preset Slot Triggers</span>

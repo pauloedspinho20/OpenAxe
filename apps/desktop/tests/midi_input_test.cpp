@@ -327,11 +327,53 @@ void TestRealBackendVirtualPort() {
               input.Backend().c_str());
 }
 
+void TestMultiDeviceRules() {
+  int synth_count = 0;
+  int all_off = 0;
+  MidiRouter router({[&](const uint8_t*, int, int64_t) { ++synth_count; },
+                     [&] { ++all_off; }});
+  const std::string p1 = router.AddPort("Keys", 1);
+  const std::string p2 = router.AddPort("Pedal", 2);
+
+  // Keys: enabled, ch 0, synth only. Pedal: enabled, ch 1, rig (UI) only.
+  router.SetDeviceRules(false, {
+                                   {p1, MidiPortRouting{true, 0, true, false}},
+                                   {p2, MidiPortRouting{true, 1, false, true}},
+                               });
+  // Dropping Pedal from synth feed triggers all_notes_off once.
+  CHECK(all_off == 1);
+
+  const uint8_t ch0_note[3] = {0x90, 60, 100};
+  const uint8_t ch1_note[3] = {0x91, 60, 100};
+  const uint8_t ch1_cc[3] = {0xB1, 20, 127};
+
+  // Keys on ch 0 -> synth only (no UI event).
+  router.OnMessage(p1, ch0_note, 3, 1);
+  CHECK(synth_count == 1);
+  CHECK(router.TakeEvents().empty());
+
+  // Keys on ch 1 -> filtered out by channel.
+  router.OnMessage(p1, ch1_note, 3, 2);
+  CHECK(synth_count == 1);
+
+  // Pedal on ch 1 -> UI only (no synth).
+  router.OnMessage(p2, ch1_cc, 3, 3);
+  CHECK(synth_count == 1);
+  auto evs = router.TakeEvents();
+  CHECK(evs.size() == 1 && evs[0].input == p2);
+
+  // Explicit AllNotesOff invokes sink.
+  router.AllNotesOff();
+  CHECK(all_off == 2);
+  std::printf("  multi-device routing rules + all_notes_off: ok\n");
+}
+
 }  // namespace
 
 int main() {
   TestScheduleOffset();
   TestRouterPortsAndSelection();
+  TestMultiDeviceRules();
   TestCallbackToCore();
   TestBridgeMethods();
   TestRealBackendVirtualPort();

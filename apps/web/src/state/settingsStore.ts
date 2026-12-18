@@ -12,7 +12,15 @@ import { persist } from 'zustand/middleware'
 export type MidiEngineId = 'builtin' | 'soundfont' | 'core'
 
 /** The Settings dialog's tabs, in display order. */
-export const SETTINGS_TABS = ['audio', 'sound', 'general', 'tone3000', 'storage'] as const
+export const SETTINGS_TABS = [
+  'audio',
+  'sound',
+  'midi',
+  'camera',
+  'general',
+  'tone3000',
+  'storage',
+] as const
 export type SettingsTab = (typeof SETTINGS_TABS)[number]
 
 const isSettingsTab = (v: unknown): v is SettingsTab =>
