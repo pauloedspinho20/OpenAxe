@@ -1,0 +1,25 @@
+---
+title: EQ
+description: A four-band parametric EQ with bell, shelf and notch shapes, a ten-band graphic mode, and low and high cuts.
+sidebar:
+  order: 5
+---
+
+import EffectParams from '../../../components/EffectParams.astro'
+
+## Controls
+
+<EffectParams kind="eq" />
+
+## Parametric or graphic
+
+- **Parametric**: four bands you can move, each with frequency, gain (±15 dB) and width (Q). Band 1 is a low shelf and band 4 a high shelf; bands 2 and 3 can be a bell, shelf or notch in **Effect Details**.
+- **Graphic**: ten faders, one per octave from 31 Hz to 16 kHz, ±12 dB.
+
+Switching between them crossfades.
+
+## Tips
+
+- **HPF** and **LPF** cut the lows and highs without using up a band. Their slope, 12 or 24 dB per octave, is in **Effect Details**.
+- **Effect Details** shows a live spectrum under the curve: drag a handle to move a band, double-click to reset it, and scroll over it to change its width.
+- Before an amp, an EQ changes how the amp distorts. After the cab, it shapes the final tone.

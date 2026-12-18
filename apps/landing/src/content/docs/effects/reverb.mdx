@@ -1,0 +1,31 @@
+---
+title: Reverb
+description: Hall, room, plate, spring and early-reflection reverbs, with ducking.
+sidebar:
+  order: 2
+---
+
+import EffectParams from '../../../components/EffectParams.astro'
+
+## Controls
+
+<EffectParams kind="reverb" />
+
+## Choose an algorithm
+
+- **Hall**: large and diffuse.
+- **Room**: tighter and closer.
+- **Plate**: dense and smooth.
+- **Early Reflections**: only the first reflections, for space without a tail.
+- **Spring**: the boingy tank of a vintage amp.
+
+Each has its own starting settings.
+
+## Tips
+
+- **Level** is the amount of reverb; **Dry** is your direct signal.
+- **Size** sets the length, **Damping** how dark the tail gets, and **Predelay** the gap before it starts, which keeps your attack clear.
+- **Duck** turns the reverb down while you play and lets it bloom in the gaps. Use it to keep busy parts clear.
+- Put it last, or near the end, after the amp and cab.
+- **Effect Details** has an **Expert** section with each algorithm's own settings.
+- Bypassing it lets the tail ring out.

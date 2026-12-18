@@ -1,0 +1,32 @@
+---
+/**
+ * One effect's controls, from the app's param schema, for its docs page
+ * (`<EffectParams kind="delay" />` in src/content/docs/effects/*.mdx).
+ */
+import type { BlockKind } from '../../../web/src/engine/blocks/Block'
+import { EFFECTS } from '../data/effects'
+import { paramRows } from '../lib/params'
+import ParamTable from './ParamTable.astro'
+
+interface Props {
+  kind: BlockKind
+}
+
+const { kind } = Astro.props
+const effect = EFFECTS.find((e) => e.kind === kind)
+if (!effect) throw new Error(`EffectParams: "${kind}" isn't an effect in the palette`)
+---
+
+<div class="not-content">
+  <ParamTable rows={paramRows(kind)} caption={`${effect.label} controls`} />
+  <p class="vendor">DSP: {effect.vendor}</p>
+</div>
+
+<style>
+  .vendor {
+    margin-top: var(--sp-3);
+    font-family: var(--font-display);
+    font-size: 12px;
+    color: var(--ink-2);
+  }
+</style>

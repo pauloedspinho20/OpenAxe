@@ -1,0 +1,23 @@
+---
+title: Pitch shifter
+description: Detune for thickness, or whammy for octaves and intervals.
+sidebar:
+  order: 11
+---
+
+import EffectParams from '../../../components/EffectParams.astro'
+
+## Controls
+
+<EffectParams kind="pitch-shifter" />
+
+## Choose a mode
+
+- **Whammy** (the default): shifts by **Pitch**, up to an octave up or down.
+- **Detune**: two voices a few cents either side (**Detune**, up to ±15 cents), for a thicker, doubled sound. It ignores **Pitch**.
+
+## Tips
+
+- **Mix** blends the shifted sound with your guitar; at 100% you hear only the shifted sound.
+- It takes about 40 ms to shift. OpenAxe delays parallel paths to keep them in time, but you may feel it on fast playing.
+- It works best on single notes.

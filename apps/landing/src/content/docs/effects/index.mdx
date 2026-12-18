@@ -1,0 +1,29 @@
+---
+title: Effects
+description: The twelve effect blocks, what each does, and every control.
+sidebar:
+  order: 0
+  label: All effects
+---
+
+import { EFFECTS } from '../../../data/effects'
+import DocCards from '../../../components/DocCards.astro'
+
+OpenAxe's effects run in its own C++ engine, the same in the browser, the desktop app and the plugin. Each page lists the block's controls, taken from the app itself, with tips for using it.
+
+<DocCards
+  cards={EFFECTS.map((effect) => ({
+    title: effect.label,
+    href: `/docs/effects/${effect.kind}`,
+    text: effect.summary,
+  }))}
+/>
+
+## In general
+
+- **Mix** blends the effect with your signal. On chorus, flanger, phaser, delay and pitch, your dry signal stays at full level until the very top of the knob.
+- Delay, chorus, flanger, tremolo and the filter's LFO can lock to the metronome's tempo with **Sync**.
+- Bypassing a delay or reverb lets its tail ring out.
+- Every knob can be [mapped to MIDI](/docs/control/midi#map-a-knob-or-pedal-to-a-parameter) or [the camera](/docs/control/camera#map-a-movement-to-a-knob), and every block has [its own presets](/docs/rig/block-details#block-presets).
+
+For the synth, see [Synth](/docs/synth). For amps and cabs, see [Amps & cabs](/docs/amps-and-cabs).

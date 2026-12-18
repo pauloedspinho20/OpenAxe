@@ -1,0 +1,67 @@
+---
+title: Grid & cabling
+description: Place, move, wire and remove blocks, build parallel paths, and send to outboard gear and back.
+---
+
+The grid is four rows by ten columns, between the **IN** and **OUT** rails. Signal always flows left to right.
+
+![Two parallel paths on the grid, merged by a Mixer](../../../assets/screenshots/workflow-grid.webp)
+
+## Place a block
+
+- Drag a block from the shelf onto an empty cell.
+- Or click an empty **+** cell and pick one from **Add a block**.
+- On a phone, press **+ Add**.
+
+OpenAxe wires new blocks for you:
+
+- The first block goes between IN and OUT.
+- A block dropped on a cable's path is spliced into it.
+- Otherwise its input connects to the nearest free output to its left, and its output to OUT if OUT is free.
+
+After you add an amp, pedal, outboard or cab block, the [TONE3000 catalog](/docs/amps-and-cabs/tone3000) opens so you can load a model straight away.
+
+## Connect and disconnect
+
+- **Connect**: drag from an output jack (right side of a block) to an input jack (left side). On a touch screen, tap an output, tap an input, then press **Connect**; or turn on **Wire** to cable by tapping.
+- **Rewire**: drag from a connected input to lift its cable.
+- **Disconnect**: click a cable, or the small badge on a connected jack.
+
+The rules:
+
+- Cables run left to right, so a block can only feed blocks in later columns.
+- Each input takes one cable. OUT takes one cable.
+- An output can feed as many inputs as you like.
+
+## Parallel paths
+
+To split, drag more than one cable from the same output. To merge, use a **Mixer**: it has four inputs, each with level, pan, phase invert, mute and solo, and an output level. The Mixer names each channel after the block feeding it.
+
+Paths can differ in delay: a pitch shifter, for example, takes about 40 ms. OpenAxe delays the faster paths to match, so they stay in time when they meet.
+
+## Move and remove
+
+- **Move**: drag a block to an empty cell. Its cables must still run left to right. With the keyboard, the arrow keys move the focused block. On a phone, select it and tap an empty cell.
+- **Remove**: right-click the block (or long-press, or press its **⋯** button) and choose **Remove block**. The blocks around it are joined back together.
+- **Change block type** in the same menu swaps a block for another kind and keeps its cables where it can.
+
+The right-click menu also has **Bypass block** and **Disconnect all cables**.
+
+## Bypass
+
+Click the dot on a block, or its power button in the inspector, to bypass it. Delay and reverb tails keep ringing after you bypass them; other blocks fade out quickly.
+
+## Send and Return
+
+A **Send** has only an input and a **Return** only an output. A Return plays whatever its Send receives, without a cable between them, so you can jump across the grid or loop back. A new Return links to the latest Send; change it with **Receives from** (on a Return) or **Sends to** (on a Send).
+
+### Outboard gear (an FX loop)
+
+On an interface with more than two inputs or outputs, a Send can go out of an interface output, and a Return can come back from an interface input: plug in a real pedal or rack unit.
+
+1. Place a **Send**, set **Sends to** an interface output, and cable it to the pedal.
+2. Place a **Return**, set **Receives from** the interface input the pedal comes back on.
+3. A hardware Return starts muted to avoid feedback. Check the input level, then **Unmute**.
+4. Press **Measure** to time the round trip, then **Align dry** to delay the other paths to match.
+
+The desktop app reaches up to 16 channels. Browsers may show fewer: Safari only offers stereo. The plugin uses your DAW's routing instead.

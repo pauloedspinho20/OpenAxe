@@ -99,6 +99,9 @@ export default defineConfig({
         ThemeProvider: './src/starlight/ThemeProvider.astro',
         ThemeSelect: './src/starlight/ThemeSelect.astro',
       },
+      // Every page needs an entry here. Effects pages are listed from their
+      // folder (ordered by `sidebar.order`); tourDocs.test.ts checks each help
+      // tour has a page and effects.test.ts each effect.
       sidebar: [
         { label: 'Overview', link: '/docs' },
         {
@@ -111,7 +114,39 @@ export default defineConfig({
             'docs/getting-started/first-sound',
           ],
         },
-        { label: 'Set up', items: ['docs/audio-setup', 'docs/your-data'] },
+        { label: 'Set up', items: ['docs/audio-setup', 'docs/settings', 'docs/your-data'] },
+        {
+          label: 'The rig',
+          items: [
+            'docs/rig',
+            'docs/rig/grid-and-cabling',
+            'docs/rig/block-details',
+            'docs/presets-and-scenes',
+          ],
+        },
+        {
+          label: 'Amps & cabs',
+          items: ['docs/amps-and-cabs', 'docs/amps-and-cabs/tone3000'],
+        },
+        {
+          label: 'Effects',
+          collapsed: true,
+          items: [{ autogenerate: { directory: 'docs/effects' } }],
+        },
+        {
+          label: 'Control',
+          items: ['docs/control/midi', 'docs/control/tuner', 'docs/control/camera'],
+        },
+        {
+          label: 'Practice',
+          items: [
+            'docs/practice/theory',
+            'docs/practice/tabs',
+            'docs/practice/player',
+            'docs/practice/shortcuts',
+          ],
+        },
+        { label: 'Create', items: ['docs/synth', 'docs/visuals', 'docs/capture'] },
         {
           label: 'Help',
           items: ['docs/help', 'docs/help/troubleshooting', 'docs/help/report-a-bug'],
