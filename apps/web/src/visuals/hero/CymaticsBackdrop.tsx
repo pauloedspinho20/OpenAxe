@@ -1,10 +1,12 @@
 import { useEffect, useRef } from 'react'
 
+import { hasHardwareGpu } from './gpu'
+
 /**
  * The Cymatics scene as a React backdrop: fills its parent (give the parent
  * `position: relative` or similar) and sits behind it. Calls `onLive(true)`
- * once it is rendering; on failure (no WebGPU/WebGL2) it stays empty.
- * three.js is only loaded when this mounts.
+ * once it is rendering. It stays empty without WebGPU/WebGL2, and on a
+ * software renderer (see gpu.ts), where three.js is not even loaded.
  */
 export function CymaticsBackdrop({
   className,
@@ -21,7 +23,7 @@ export function CymaticsBackdrop({
 
   useEffect(() => {
     const host = ref.current
-    if (!host) return
+    if (!host || !hasHardwareGpu()) return
     let stop: (() => void) | null = null
     let unmounted = false
     import('./background')

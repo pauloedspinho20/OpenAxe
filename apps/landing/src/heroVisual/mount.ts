@@ -1,7 +1,8 @@
 /**
  * Hero: the logo becomes a LogoKnob that sets the frequency of the VISUALS
  * Cymatics scene running behind the hero. Without JS the static logo and the
- * grid background stay; without WebGPU/WebGL2 the knob still turns over the
+ * grid background stay; without WebGPU/WebGL2, or on a software renderer (no
+ * real GPU), the knob still turns over the
  * grid. The tuning panel (./TunePanel.tsx) is not mounted; its comment says
  * how to bring it back.
  */
@@ -9,6 +10,7 @@ import { createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 
 import { HeroKnob } from '../../../web/src/visuals/hero/HeroKnob'
+import { hasHardwareGpu } from '../../../web/src/visuals/hero/gpu'
 import { heroStore } from '../../../web/src/visuals/hero/settings'
 
 export function initHeroVisual() {
@@ -31,6 +33,9 @@ export function initHeroVisual() {
   }
   applyCssVars()
   heroStore.subscribe(applyCssVars)
+
+  // Software rendering (no real GPU): keep the grid, don't load three.js.
+  if (!hasHardwareGpu()) return
 
   void import('../../../web/src/visuals/hero/background')
     .then(({ startHeroBackground }) => startHeroBackground(visual))
