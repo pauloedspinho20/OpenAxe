@@ -21,7 +21,8 @@ const landingDir = path.resolve(__dirname, '..')
 const repoRoot = path.resolve(landingDir, '../..')
 const outDir = path.resolve(landingDir, 'public/screenshots')
 const ogOutPath = path.resolve(landingDir, 'public/og-image.png')
-const iconPath = path.resolve(landingDir, 'public/icons/openaxe-192.png')
+const iconPath = path.resolve(landingDir, 'public/favicon.svg')
+const wordmarkPath = path.resolve(repoRoot, 'brand/openaxe-wordmark-on-dark.svg')
 const pkgPath = path.resolve(landingDir, 'package.json')
 
 const ONLY = (() => {
@@ -231,7 +232,9 @@ async function buildOgImage(browser, version) {
   })
   try {
     const iconBytes = await readFile(iconPath)
-    const iconDataUrl = `data:image/png;base64,${iconBytes.toString('base64')}`
+    const iconDataUrl = `data:image/svg+xml;base64,${iconBytes.toString('base64')}`
+    const wordmarkBytes = await readFile(wordmarkPath)
+    const wordmarkDataUrl = `data:image/svg+xml;base64,${wordmarkBytes.toString('base64')}`
     const heroWebpBytes = await readFile(path.join(outDir, 'hero-rig-dark.webp'))
     const heroDataUrl = `data:image/webp;base64,${heroWebpBytes.toString('base64')}`
 
@@ -276,16 +279,8 @@ async function buildOgImage(browser, version) {
             .brand img {
               width: 44px;
               height: 44px;
-              border-radius: 8px;
-              border: 1px solid rgba(255,255,255,0.12);
             }
-            .wordmark {
-              font-family: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, monospace;
-              font-weight: 800;
-              font-size: 20px;
-              letter-spacing: 0.14em;
-            }
-            .wordmark span { color: #ff3b30; }
+            .brand .wordmark { width: auto; height: 20px; }
             .badge {
               font-family: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, monospace;
               font-size: 11px;
@@ -387,7 +382,7 @@ async function buildOgImage(browser, version) {
             <div>
               <div class="brand">
                 <img src="${iconDataUrl}" alt="" />
-                <div class="wordmark">OPEN<span>AXE</span></div>
+                <img class="wordmark" src="${wordmarkDataUrl}" alt="" />
                 <div class="badge">v${version} BETA</div>
               </div>
               <div class="eyebrow"><span class="led"></span> Carbon · C++20 DSP · GPLv3</div>
@@ -486,7 +481,15 @@ async function main() {
     await page.evaluate(async () => {
       localStorage.clear()
       localStorage.setItem('openaxe:factory-setup-dismissed', '1')
-      localStorage.setItem('openaxe:onboarding-dismissed', '1')
+      localStorage.setItem(
+        'openaxe:onboarding-progress',
+        JSON.stringify({
+          version: 1,
+          welcomeCompleted: true,
+          completedTours: {},
+          seenViewHints: { theory: true, tabs: true, player: true, visuals: true },
+        }),
+      )
       const dbs = await indexedDB.databases()
       await Promise.all(
         dbs
@@ -659,7 +662,7 @@ async function captureRigShots(page, helperPage) {
 /** LEARN: the tab workspace with a demo song loaded and the DI still playing. */
 async function captureLearn(page, helperPage) {
   await setFinish(page, 'dark')
-  await page.getByTitle('Media Center — backing tracks and tabs').click()
+  await page.getByTitle('Tabs — Guitar Pro, MusicXML, AlphaTex, and MIDI').click()
   const input = page.locator('input[type="file"][accept*=".atex"]').first()
   await input.setInputFiles({
     name: 'OpenAxe Demo - Midnight Drive.atex',

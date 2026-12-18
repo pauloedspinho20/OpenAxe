@@ -114,6 +114,15 @@ Each has a `--fix`/write mode (`sync-version.mjs`'s is the no-flag default,
 not `--fix`); a fix still requires re-running the relevant build (wasm
 rebuild, CMake reconfigure, etc.) to take effect.
 
+## Logo and icons
+
+`node scripts/gen-brand-icons.mjs` owns the logo and wordmark geometry: it writes the SVGs in
+`brand/`, every favicon/PWA/desktop/iOS/Android icon, and
+the `logoGeometry.ts` / `wordmarkGeometry.ts` modules in `packages/ui`. `LogoKnob` takes the
+axe's shape, angle, size and badge styling (`BADGE_SHADING`, `BADGE_GRADIENT`) from
+`logoGeometry.ts`, so it has no logo design of its own. Favicons (`favicon.svg`/`.ico`, 16/32 px PNGs) are the cap alone; pages that show the logo use `logo.svg`. Every output is cropped to its drawn artwork, except the full-bleed tiles, macOS (Apple's grid) and the Android adaptive layers (sized to the 66 dp safe circle). Change the script and re-run it; never
+edit the outputs.
+
 ## Env vars
 
 | Var                          | Where                                                        | Purpose                                                                                                                                                                                                                            |

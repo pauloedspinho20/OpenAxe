@@ -21,23 +21,27 @@
   user-select: none;
 }
 
-.hero p,
-.inline p {
-  align-items: center;
-  justify-content: center;
-  margin: 0;
-  display: flex;
-  gap: 0.14em;
-  font-weight: 700;
+.lettering {
+  display: block;
+  height: 14px;
+  width: auto;
+  fill: currentColor;
 }
-.hero p span,
-.inline p span {
-  color: var(--led-hot);
+
+.letteringAxe {
+  fill: var(--brand-gold);
+}
+
+.hero .lettering {
+  height: 30px;
+  margin-top: var(--sp-4);
 }
 
 .appName {
   display: flex;
   flex-direction: column;
+  align-items: center;
+  gap: 4px;
 }
 
 .appVersion {
@@ -66,10 +70,14 @@
     width: 28px;
     height: 28px;
   }
+
+  .inline .lettering {
+    height: 12px;
+  }
 }
 
 @media (max-width: var(--mw-xl)) {
-  .inline p,
+  .inline .lettering,
   .version,
   .beta {
     display: none;

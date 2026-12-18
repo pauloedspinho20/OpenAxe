@@ -24,6 +24,9 @@ const version = JSON.parse(readFileSync(resolve(dir, 'package.json'), 'utf8')).v
 export default defineConfig({
   base,
   publicDir: 'public',
+  // The hero imports the cymatics backdrop from apps/web/src/visuals/hero:
+  // resolve its React and three.js to the same copies as the landing's own.
+  resolve: { dedupe: ['react', 'react-dom', 'three'] },
   define: {
     __OPENAXE_VERSION__: JSON.stringify(version),
   },

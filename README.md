@@ -1,4 +1,9 @@
-# <img src="./apps/desktop/packaging/openaxe-256.png" width="28" valign="middle" alt="OpenAxe logo" /> OpenAxe
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./brand/openaxe-lockup-on-dark.svg" />
+    <img src="./brand/openaxe-lockup-on-light.svg" width="360" alt="OpenAxe" />
+  </picture>
+</h1>
 
 A free, open-source guitar/bass amp, cabinet, and effects suite — in the spirit of Amplitube / Guitar Rig — built on [Neural Amp Modeler](https://github.com/sdatkinson/NeuralAmpModelerCore) (NAM). Runs as a **web app** (live), **desktop app** (live, C++ + webview.h + miniaudio), **VST3/CLAP/AU plugin** (live, iPlug2 — beta) — **mobile** (iOS + Android) planned — all sharing the same C++ DSP engine and design system.
 

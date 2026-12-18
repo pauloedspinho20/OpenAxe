@@ -1,6 +1,12 @@
 import { memo, type ReactNode } from 'react'
 import styles from './HardwareKnob.module.css'
-import { buildKnurledSkirtPath, buildScallopedSkirtPath } from './geometry'
+import {
+  buildKnurledSkirtPath,
+  buildScallopedSkirtFacets,
+  buildScallopedSkirtPath,
+  facetFacing,
+  type SkirtFacet,
+} from './geometry'
 
 export type BuiltinHardwareKnobVariant = 'default' | 'dark'
 export type HardwareKnobVariant = BuiltinHardwareKnobVariant | (string & {})
@@ -15,6 +21,12 @@ export type HardwareKnobVariantRenderer = (props: HardwareKnobVariantRenderProps
 const SCALLOPED_SKIRT_PATH = buildScallopedSkirtPath(1.05)
 const SCALLOPED_RIDGE_PATH = buildScallopedSkirtPath(0.965)
 const KNURLED_SKIRT_PATH = buildKnurledSkirtPath(28, 52.5, 56.5)
+/** The outer edge (just inside the silhouette) and the top bevel, as faces. */
+const SCALLOPED_RIM_FACETS = buildScallopedSkirtFacets(1.03)
+const SCALLOPED_RIDGE_FACETS = buildScallopedSkirtFacets(0.965)
+
+const GLINT = '#fff1dc'
+const SPECULAR_POWER = 6
 
 const SKIRT_CENTER = 64
 const SKIRT_LIGHT_CX = 47
@@ -29,7 +41,44 @@ function counterRotateGradient(angle: number): string {
 const isDev = Boolean((import.meta as { env?: { DEV?: boolean } }).env?.DEV)
 const warnedVariants = new Set<string>()
 
-const VintageSkirtSvg = memo(function VintageSkirtSvg({
+/**
+ * Lights each face of the skirt's edge from the fixed light: glints travel
+ * round the edge as the knob turns, and the faces turned away darken.
+ */
+function LitFacets({
+  facets,
+  angle,
+  glint,
+  shade,
+  width,
+}: {
+  facets: SkirtFacet[]
+  angle: number
+  glint: number
+  shade: number
+  width: number
+}) {
+  return (
+    <g fill="none" strokeLinecap="round" strokeWidth={width}>
+      {facets.map((facet, i) => {
+        const facing = facetFacing(facet, angle)
+        const lit = facing > 0 ? glint * facet.weight * facing ** SPECULAR_POWER : 0
+        const dark = facing < 0 ? shade * -facing : 0
+        if (lit < 0.01 && dark < 0.01) return null
+        return (
+          <path
+            key={i}
+            d={facet.d}
+            stroke={lit >= dark ? GLINT : '#000'}
+            opacity={Math.max(lit, dark)}
+          />
+        )
+      })}
+    </g>
+  )
+}
+
+export const VintageSkirtSvg = memo(function VintageSkirtSvg({
   id,
   angle,
 }: {
@@ -61,9 +110,17 @@ const VintageSkirtSvg = memo(function VintageSkirtSvg({
       <path
         d={SCALLOPED_RIDGE_PATH}
         fill="none"
-        stroke="rgba(122, 116, 111, 0.48)"
+        stroke="rgba(122, 116, 111, 0.22)"
         strokeWidth="1.4"
         strokeLinejoin="round"
+      />
+      <LitFacets facets={SCALLOPED_RIDGE_FACETS} angle={angle} glint={0.55} shade={0} width={1.2} />
+      <LitFacets
+        facets={SCALLOPED_RIM_FACETS}
+        angle={angle}
+        glint={0.85}
+        shade={0.35}
+        width={1.6}
       />
     </svg>
   )
