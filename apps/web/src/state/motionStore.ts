@@ -63,6 +63,12 @@ export function setLatestFingertips(tips: ProjectedFingertip[]): void {
   latestFingertips = tips
 }
 
+export interface CameraWindowRect {
+  x: number
+  y: number
+  width: number
+}
+
 export interface MotionState {
   // ── Persisted user preferences (PRD §9 A8: never frames, landmarks, or face data) ──
   deviceId: string | null
@@ -73,6 +79,10 @@ export interface MotionState {
   gestureHoldMs: number
   gestureCooldownMs: number
   calibration: MotionCalibrationMap
+  /** The floating camera window opens with the camera (header button menu). */
+  windowEnabled: boolean
+  /** Where the floating camera window was left, in CSS pixels. */
+  windowRect: CameraWindowRect | null
 
   // ── Phase 4: RIG control (R1–R7) ───────────────────────────────────────────
   /** Armed per session (never persisted — PRD §6.4 R4). */
@@ -118,6 +128,8 @@ export interface MotionState {
   setDeviceId: (deviceId: string | null) => void
   setMirrored: (mirrored: boolean) => void
   setLeftHanded: (leftHanded: boolean) => void
+  setWindowEnabled: (windowEnabled: boolean) => void
+  setWindowRect: (windowRect: CameraWindowRect | null) => void
   setQuality: (quality: QualityLevel) => void
   setLostBehavior: (behavior: LostTrackingBehavior) => void
   setGestureTiming: (holdMs: number, cooldownMs: number) => void
@@ -170,6 +182,8 @@ export const useMotionStore = create<MotionState>()(
       gestureHoldMs: 550,
       gestureCooldownMs: 1200,
       calibration: {},
+      windowEnabled: true,
+      windowRect: null,
 
       rigArmed: false,
       rigPresetGesturesEnabled: false,
@@ -206,6 +220,8 @@ export const useMotionStore = create<MotionState>()(
       setDeviceId: (deviceId) => set({ deviceId }),
       setMirrored: (mirrored) => set({ mirrored }),
       setLeftHanded: (leftHanded) => set({ leftHanded }),
+      setWindowEnabled: (windowEnabled) => set({ windowEnabled }),
+      setWindowRect: (windowRect) => set({ windowRect }),
       setQuality: (quality) =>
         set({
           quality,
@@ -299,6 +315,8 @@ export const useMotionStore = create<MotionState>()(
         gestureHoldMs: state.gestureHoldMs,
         gestureCooldownMs: state.gestureCooldownMs,
         calibration: state.calibration,
+        windowEnabled: state.windowEnabled,
+        windowRect: state.windowRect,
         rigPresetGesturesEnabled: state.rigPresetGesturesEnabled,
         rigMappings: state.rigMappings,
         rigGestureBindings: state.rigGestureBindings,

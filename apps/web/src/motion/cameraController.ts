@@ -238,7 +238,7 @@ class CameraController {
     )
   }
 
-  /** Attaches the live camera stream to the Settings → Camera preview video element (D6: only there). */
+  /** Attaches the live camera stream to a preview video: Settings → Camera or the floating camera window (D6). */
   attachPreviewVideo(el: HTMLVideoElement | null): void {
     if (!el) return
     this.previewVideos.add(el)

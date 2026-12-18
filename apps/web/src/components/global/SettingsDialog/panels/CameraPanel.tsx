@@ -1,20 +1,11 @@
-import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { HardwareButton, Select, Toggle, toast } from '@openaxe/ui'
 import { cameraController, isCameraSupported } from '../../../../motion/cameraController'
-import type {
-  LostTrackingBehavior,
-  MotionFeatureId,
-  Point3D,
-  QualityLevel,
-} from '../../../../motion/types'
+import type { LostTrackingBehavior, MotionFeatureId, QualityLevel } from '../../../../motion/types'
 import { MOTION_FEATURE_BY_ID, MOTION_FEATURES } from '../../../../motion/features'
 import { FRAMING_HINT_TEXT } from '../../../../motion/framing'
 import { GESTURE_IDS, GESTURE_LABELS } from '../../../../motion/gestures'
-import {
-  buildFretOverlayLines,
-  type NeckCalibration,
-  type Point2D,
-} from '../../../../motion/neckTracker'
+import type { Point2D } from '../../../../motion/neckTracker'
 import { capturePostureBaseline } from '../../../../motion/postureObserver'
 import {
   applyReadyMadeRigSetup,
@@ -27,6 +18,7 @@ import { useMidiManager } from '../../../../state/midiManager'
 import { useMidiStore } from '../../../../state/midiStore'
 import { getLatestMotionFrame, useMotionStore } from '../../../../state/motionStore'
 import { useSettingsStore } from '../../../../state/settingsStore'
+import { CameraPreview } from '../../../motion/CameraPreview'
 import styles from '../../../motion/camera.module.css'
 import settingsStyles from '../SettingsDialog.module.css'
 
@@ -49,54 +41,11 @@ const CORNER_PROMPTS = [
   '4/4: Click the HIGH-string edge of the 12th FRET',
 ] as const
 
-function drawPoints(
-  ctx: CanvasRenderingContext2D,
-  points: Point3D[] | null,
-  width: number,
-  height: number,
-  color: string,
-): void {
-  if (!points) return
-  ctx.fillStyle = color
-  for (const pt of points) {
-    ctx.beginPath()
-    ctx.arc(pt.x * width, pt.y * height, 4, 0, Math.PI * 2)
-    ctx.fill()
-  }
-}
-
-function drawNeckOverlay(
-  ctx: CanvasRenderingContext2D,
-  cal: NeckCalibration | null,
-  pendingCorners: Point2D[],
-  width: number,
-  height: number,
-): void {
-  if (cal) {
-    const lines = buildFretOverlayLines(cal)
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.75)'
-    ctx.lineWidth = 1.5
-    for (const line of lines) {
-      ctx.beginPath()
-      ctx.moveTo(line.a.x * width, line.a.y * height)
-      ctx.lineTo(line.b.x * width, line.b.y * height)
-      ctx.stroke()
-    }
-  }
-  if (pendingCorners.length > 0) {
-    ctx.fillStyle = '#f59e0b'
-    for (const pt of pendingCorners) {
-      ctx.beginPath()
-      ctx.arc(pt.x * width, pt.y * height, 6, 0, Math.PI * 2)
-      ctx.fill()
-    }
-  }
-}
-
 /**
  * Settings → Camera (PRD §6.1–6.6, D6): preview, tracking, RIG and THEORY
- * control, posture and MIDI output. The camera picture is shown ONLY in this
- * preview and never reaches VISUALS scenes or recordings.
+ * control, posture and MIDI output. The camera picture is shown only in this
+ * preview and the floating camera window, and never reaches VISUALS scenes or
+ * recordings.
  */
 export function CameraPanel() {
   const closeSettings = useSettingsStore((s) => s.closeSettings)
@@ -159,15 +108,10 @@ export function CameraPanel() {
   const setPostureBaseline = useMotionStore((s) => s.setPostureBaseline)
 
   const [calibrating, setCalibrating] = useState(false)
-  // The picture's own shape: cropping it would shift the points drawn on it
-  // and the neck corners clicked on it.
-  const [aspect, setAspect] = useState(16 / 9)
   const [markingNeck, setMarkingNeck] = useState(false)
   const [pendingCorners, setPendingCorners] = useState<Point2D[]>([])
 
-  const videoRef = useRef<HTMLVideoElement | null>(null)
   const previewRef = useRef<HTMLDivElement | null>(null)
-  const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const calKey = deviceId ?? 'default'
   const activeNeckCal = neckCalibrations[calKey] ?? null
 
@@ -195,43 +139,6 @@ export function CameraPanel() {
     return () => clearTimeout(timer)
   }, [calibrating, status])
 
-  useEffect(() => {
-    const el = videoRef.current
-    if (!el) return
-    cameraController.attachPreviewVideo(el)
-    return () => cameraController.detachPreviewVideo(el)
-  }, [status])
-
-  // Draw landmarks + calibrated fret wireframe on preview canvas while camera is running.
-  useEffect(() => {
-    if (status !== 'running') return
-    let rafId = 0
-    const renderOverlay = () => {
-      const canvas = canvasRef.current
-      if (canvas) {
-        const ctx = canvas.getContext('2d')
-        if (ctx) {
-          const w = canvas.width
-          const h = canvas.height
-          ctx.clearRect(0, 0, w, h)
-          const frame = getLatestMotionFrame()
-          drawNeckOverlay(ctx, activeNeckCal, pendingCorners, w, h)
-          drawPoints(ctx, frame.landmarks.frettingHand, w, h, '#38bdf8')
-          drawPoints(ctx, frame.landmarks.pickingHand, w, h, '#f59e0b')
-          if (frame.landmarks.headCenter) {
-            drawPoints(ctx, [frame.landmarks.headCenter], w, h, '#22c55e')
-          }
-          if (frame.landmarks.shoulders) {
-            drawPoints(ctx, [...frame.landmarks.shoulders], w, h, '#a855f7')
-          }
-        }
-      }
-      rafId = requestAnimationFrame(renderOverlay)
-    }
-    rafId = requestAnimationFrame(renderOverlay)
-    return () => cancelAnimationFrame(rafId)
-  }, [status, activeNeckCal, pendingCorners])
-
   const supported = isCameraSupported()
   const running = status === 'running'
   const starting = status === 'starting'
@@ -245,13 +152,8 @@ export function CameraPanel() {
     }
   }
 
-  const handlePreviewClick = (e: MouseEvent<HTMLCanvasElement>) => {
-    if (!markingNeck) return
-    const rect = e.currentTarget.getBoundingClientRect()
-    let x = (e.clientX - rect.left) / Math.max(1, rect.width)
-    const y = (e.clientY - rect.top) / Math.max(1, rect.height)
-    if (mirrored) x = 1 - x
-    const next = [...pendingCorners, { x, y }]
+  const handlePreviewPick = (point: Point2D) => {
+    const next = [...pendingCorners, point]
     if (next.length >= 4) {
       setNeckCalibration(calKey, {
         corners: {
@@ -288,45 +190,18 @@ export function CameraPanel() {
     <>
       <section className={settingsStyles.section} data-tour="settings-camera">
         <span className={`label ${settingsStyles.sectionLabel}`}>Camera</span>
-        <div ref={previewRef} className={styles.previewWrap} style={{ aspectRatio: aspect }}>
-          <video
-            ref={videoRef}
-            className={`${styles.previewVideo} ${mirrored ? styles.mirrored : ''}`}
-            muted
-            playsInline
-            onLoadedMetadata={(e) => {
-              const { videoWidth, videoHeight } = e.currentTarget
-              if (videoWidth > 0 && videoHeight > 0) setAspect(videoWidth / videoHeight)
-            }}
-            aria-label="Camera preview"
-          />
-          <canvas
-            ref={canvasRef}
-            width={640}
-            height={Math.round(640 / aspect)}
-            className={`${styles.previewCanvas} ${mirrored ? styles.mirrored : ''}`}
-            style={{ cursor: markingNeck ? 'crosshair' : 'default' }}
-            onClick={handlePreviewClick}
-            aria-hidden={!markingNeck}
-          />
-          {!running && (
-            <div className={styles.previewPlaceholder}>
-              <span>
-                {starting
-                  ? 'Starting camera…'
-                  : 'Camera is off. Sit 0.6–1.5 m away facing the camera with even front light.'}
-              </span>
-            </div>
-          )}
-          {running && (
-            <div className={styles.overlayBadge}>
-              {markingNeck
+        <div ref={previewRef}>
+          <CameraPreview
+            onPick={markingNeck ? handlePreviewPick : undefined}
+            pendingCorners={pendingCorners}
+            badge={
+              markingNeck
                 ? CORNER_PROMPTS[pendingCorners.length]
                 : calibrating
                   ? 'Start still, then turn, tilt, lean, open your mouth and move your hands…'
-                  : `${fps} fps · ${latencyMs} ms · ${effectiveQuality} · ${backendName ?? ''}`}
-            </div>
-          )}
+                  : `${fps} fps · ${latencyMs} ms · ${effectiveQuality} · ${backendName ?? ''}`
+            }
+          />
         </div>
 
         {running && framingHint && backendName !== 'unavailable' && !trackingError && (

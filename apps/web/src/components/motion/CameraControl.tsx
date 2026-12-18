@@ -27,7 +27,8 @@ async function toggleCamera(): Promise<void> {
 
 /**
  * Header camera switch (PRD §6.1 M2, §6.4 R4). Click turns the camera on or off
- * and it stays lit while the camera is on; right-click or long-press opens the
+ * and it stays lit while the camera is on; with "Show camera window" on, the
+ * floating camera window opens with it. Right-click or long-press opens the
  * options used while playing. Everything else is in Settings → Camera.
  */
 export function CameraControl({ isMobile = false }: { isMobile?: boolean }) {
@@ -133,6 +134,7 @@ function CameraMenu({ onClose }: { onClose: () => void }) {
   }, [])
 
   const options: [string, boolean, (on: boolean) => void][] = [
+    ['Show camera window', s.windowEnabled, s.setWindowEnabled],
     ['Control the rig', s.rigArmed, s.setRigArmed],
     ['Switch presets by gesture', s.rigPresetGesturesEnabled, s.setRigPresetGesturesEnabled],
     ['Hands-free THEORY', s.theoryNavEnabled, s.setTheoryNavEnabled],

@@ -26,6 +26,19 @@
   object-fit: cover;
 }
 
+/* Fullscreen: fill the window and letterbox the picture. Video and canvas
+   share the picture's shape, so the points stay on it. */
+.previewFill {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #000;
+}
+
+.previewContain {
+  object-fit: contain;
+}
+
 .mirrored {
   transform: scaleX(-1);
 }

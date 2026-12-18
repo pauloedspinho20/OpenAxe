@@ -21,15 +21,15 @@ Video is processed on the device and discarded. Nothing is uploaded.
 
 ### Decisions already made
 
-| #   | Decision       | Choice                                                                                                                  |
-| --- | -------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| D1  | Order          | VISUALS ships first, then RIG, then THEORY.                                                                             |
-| D2  | MIDI scope     | Inside OpenAxe only, no MIDI out. The app also gets proper MIDI device settings, with the camera as one of the devices. |
-| D3  | Guitar         | The user marks the neck once and the app tracks it from there. A small guitar model of our own comes in a later phase.  |
-| D4  | Platforms      | Web and desktop in the first release. Not in the plugin.                                                                |
-| D5  | Camera setup   | One laptop or USB webcam facing a seated player, 0.6–1.5 m away.                                                        |
-| D6  | Camera picture | Shown only in the setup preview. Scenes and recordings get points and motion values, never the picture.                 |
-| D7  | THEORY         | Fingering check, live hand on the neck, posture and technique, hands-free navigation.                                   |
+| #   | Decision       | Choice                                                                                                                                 |
+| --- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| D1  | Order          | VISUALS ships first, then RIG, then THEORY.                                                                                            |
+| D2  | MIDI scope     | Inside OpenAxe only, no MIDI out. The app also gets proper MIDI device settings, with the camera as one of the devices.                |
+| D3  | Guitar         | The user marks the neck once and the app tracks it from there. A small guitar model of our own comes in a later phase.                 |
+| D4  | Platforms      | Web and desktop in the first release. Not in the plugin.                                                                               |
+| D5  | Camera setup   | One laptop or USB webcam facing a seated player, 0.6–1.5 m away.                                                                       |
+| D6  | Camera picture | Shown only in the setup preview and the floating camera window. Scenes and recordings get points and motion values, never the picture. |
+| D7  | THEORY         | Fingering check, live hand on the neck, posture and technique, hands-free navigation.                                                  |
 
 ## 2. Problem
 

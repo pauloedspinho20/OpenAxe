@@ -134,8 +134,10 @@ when the view is opened, and each scene is its own chunk.
 
 Code: `apps/web/src/motion/` (design: [docs/plans/camera-control.md](./docs/plans/camera-control.md)).
 A webcam becomes a controller on web and desktop; the plugin doesn't have it.
-The camera button in the header turns it on, and right-click opens its
-options. Everything else is in **Settings → Camera**.
+The camera button in the header turns it on and opens a small camera window
+over the app: drag its title bar to move it, its corner to resize it, or make
+it fullscreen. Right-click the button for its options, where **Show camera
+window** turns the window off. Everything else is in **Settings → Camera**.
 
 - **Movements:** head, mouth, eyebrows, body lean, strumming and hand position
   become signals. Right-click a knob to control it with one, or pick one as a

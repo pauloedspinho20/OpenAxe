@@ -59,6 +59,66 @@ test.describe('Camera control & MIDI device settings (#663)', () => {
     expect(cameraExternal).toEqual([])
   })
 
+  test('the camera button opens a window that moves, resizes and closes', async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== 'chromium-desktop', 'needs the fake camera and a mouse')
+    await page.goto('/')
+    const powerBtn = page.getByRole('button', { name: /Power on/i })
+    if (await powerBtn.isVisible().catch(() => false)) await powerBtn.click()
+
+    const camera = page.getByRole('button', { name: 'Camera', exact: true })
+    const win = page.getByRole('region', { name: 'Camera window' })
+    await camera.click()
+    await expect(win).toBeVisible({ timeout: 30_000 })
+    await expect(win.locator('video')).toHaveJSProperty('paused', false, { timeout: 30_000 })
+
+    // Drag the title bar.
+    const before = (await win.boundingBox())!
+    const grip = win.getByRole('button', { name: /Move the camera window/ })
+    const g = (await grip.boundingBox())!
+    await page.mouse.move(g.x + 10, g.y + g.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(g.x - 190, g.y + g.height / 2 - 100, { steps: 5 })
+    await page.mouse.up()
+    const moved = (await win.boundingBox())!
+    expect(Math.round(moved.x - before.x)).toBe(-200)
+    expect(Math.round(moved.y - before.y)).toBe(-100)
+
+    // Drag the corner: wider, and the picture keeps its shape.
+    const handle = (await win
+      .getByRole('button', { name: /Resize the camera window/ })
+      .boundingBox())!
+    await page.mouse.move(handle.x + 9, handle.y + 9)
+    await page.mouse.down()
+    await page.mouse.move(handle.x + 89, handle.y + 9, { steps: 5 })
+    await page.mouse.up()
+    const resized = (await win.boundingBox())!
+    expect(Math.round(resized.width - moved.width)).toBe(80)
+    expect(resized.height).toBeGreaterThan(moved.height)
+
+    // Fullscreen and back.
+    await win.getByRole('button', { name: 'Fullscreen' }).click()
+    await expect(win).toHaveAttribute('data-fullscreen', /native|page/)
+    await win.getByRole('button', { name: 'Exit fullscreen' }).click()
+    await expect(win).not.toHaveAttribute('data-fullscreen')
+
+    // Close keeps the camera on; the menu toggle brings the window back.
+    await win.getByRole('button', { name: 'Close the camera window' }).click()
+    await expect(win).toBeHidden()
+    await expect(camera).toHaveAttribute('aria-pressed', 'true')
+    await camera.click({ button: 'right' })
+    await page.getByRole('switch', { name: 'Show camera window' }).click()
+    await expect(win).toBeVisible()
+    await page.keyboard.press('Escape')
+
+    // Where it was left is remembered.
+    const kept = (await win.boundingBox())!
+    expect(Math.round(kept.x)).toBe(Math.round(resized.x))
+    await camera.click()
+    await expect(win).toBeHidden()
+  })
+
   // The app used to show a running camera that tracked nothing, so this runs the
   // real models on Chromium's test picture. Needs `pnpm models`.
   test('loads every model and processes frames, with nothing sent out', async ({
@@ -89,7 +149,10 @@ test.describe('Camera control & MIDI device settings (#663)', () => {
       timeout: 120_000,
     })
     // There is nobody in the test picture, and the player is told so.
-    await expect(page.getByText(/The camera can't see you/)).toBeVisible({ timeout: 20_000 })
+    const panel = page.getByRole('tabpanel', { name: 'Camera' })
+    await expect(panel.getByText(/The camera can't see you/)).toBeVisible({ timeout: 20_000 })
+    // Settings already shows the picture, so the floating window stays out of the way.
+    await expect(page.getByRole('region', { name: 'Camera window' })).toBeHidden()
     await expect(page.getByText(/The camera is on, but/)).toBeHidden()
     expect(outside).toEqual([])
   })

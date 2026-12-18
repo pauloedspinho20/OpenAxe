@@ -21,7 +21,7 @@ const menu = () => screen.queryByRole('dialog', { name: 'Camera options' })
 describe('header camera button', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    useMotionStore.setState({ status: 'off', rigArmed: false })
+    useMotionStore.setState({ status: 'off', rigArmed: false, windowEnabled: true })
     useSettingsStore.setState({ open: false, settingsTab: 'audio' })
   })
   afterEach(cleanup)
@@ -45,6 +45,17 @@ describe('header camera button', () => {
     expect(useMotionStore.getState().rigArmed).toBe(true)
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(menu()).toBeNull()
+  })
+
+  it('turns the floating camera window off and on from the menu', () => {
+    render(<CameraControl />)
+    fireEvent.contextMenu(button(), { clientX: 40, clientY: 40 })
+    const toggle = screen.getByRole('switch', { name: 'Show camera window' })
+    expect(toggle).toBeChecked()
+    fireEvent.click(toggle)
+    expect(useMotionStore.getState().windowEnabled).toBe(false)
+    fireEvent.click(toggle)
+    expect(useMotionStore.getState().windowEnabled).toBe(true)
   })
 
   it('leads to Settings → Camera', () => {

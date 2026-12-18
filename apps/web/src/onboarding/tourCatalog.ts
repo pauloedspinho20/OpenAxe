@@ -123,7 +123,7 @@ function cameraStep(): TourStepSpec {
     element: T('header-camera'),
     title: 'Camera Control',
     description:
-      'Move to play: your head, mouth and hands can turn knobs, drive VISUALS and move through THEORY hands-free. Click to switch the camera on; right-click or long-press for options. The picture never leaves your device.',
+      'Move to play: your head, mouth and hands can turn knobs, drive VISUALS and move through THEORY hands-free. Click to switch the camera on and open a camera window you can move, resize or make fullscreen; right-click or long-press for options. The picture never leaves your device.',
     side: 'bottom',
     skipIfMissing: true,
   }
