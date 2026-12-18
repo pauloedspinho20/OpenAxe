@@ -12,5 +12,5 @@
     "allowJs": true,
     "checkJs": false
   },
-  "include": ["astro.config.mjs", "scripts"]
+  "include": ["astro.config.mjs", "scripts", "vitest.config.ts"]
 }

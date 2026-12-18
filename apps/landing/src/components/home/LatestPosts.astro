@@ -1,0 +1,38 @@
+---
+/**
+ * The three newest blog posts. Renders nothing until the blog exists
+ * (phase 7 of #671) — an empty "news" box on the home page says less than none.
+ */
+export interface Post {
+  title: string
+  href: string
+  date: string
+  summary: string
+}
+
+interface Props {
+  posts: Post[]
+}
+
+const { posts } = Astro.props
+---
+
+{posts.length > 0 && (
+  <section id="blog" class="section" aria-labelledby="blog-title">
+    <div class="container">
+      <div class="section-head">
+        <span class="kicker">From the blog</span>
+        <h2 id="blog-title">Latest posts</h2>
+      </div>
+      <ul>
+        {posts.slice(0, 3).map((post) => (
+          <li>
+            <a href={post.href}>{post.title}</a>
+            <time datetime={post.date}>{post.date}</time>
+            <p>{post.summary}</p>
+          </li>
+        ))}
+      </ul>
+    </div>
+  </section>
+)}

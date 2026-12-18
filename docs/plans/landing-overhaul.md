@@ -160,13 +160,12 @@ apps/landing/
       faq/*.md
     generated/                    # written by scripts, committed, --check in CI
       releases.json  releases.fallback.json
-      blocks.json                 # from packages/core/param_schema.json
       changelog.md                # from CHANGELOG.md
       licenses.json               # from licenses/ + THIRD_PARTY_NOTICES.md
       tours.json                  # tour ids from TOUR_CATALOG
     data/
       site.ts                     # nav, footer links, app URL
-      stats.ts                    # numbers derived from generated/ — the only place counts come from
+      stats.ts                    # counts from the app's own registries — the only place counts come from
       platforms.ts                # feature × platform availability
     components/                   # .astro components (static)
     islands/                      # React: hero visual, signal rack, download picker
@@ -174,12 +173,19 @@ apps/landing/
     starlight/                    # Starlight overrides
     styles/                       # global.css (tokens import, prose), no page CSS
     pages/
-  public/  _redirects  robots.txt  brands/  icons/  screenshots/
+  public/  _redirects  robots.txt  brands/  icons/
+  src/assets/screenshots/         # optimised by astro:assets (AVIF/WebP, srcset)
   scripts/ fetch-releases.mjs  capture-screenshots.mjs
 scripts/
   sync-landing-docs.mjs           # dev docs, changelog, licenses, tours → apps/landing/src
-  gen-landing-blocks.mjs          # param_schema.json → generated/blocks.json
 ```
+
+Block data and counts are **imported from `apps/web`**, not copied: `SignalRack`
+uses the app's `paramSchema`, `knobTaper` and `blockOptions`, and `stats.ts`
+reads `PALETTE_BLOCK_KINDS`, the block registry and `gridConfig`. Phase 2
+first planned a `gen-landing-blocks.mjs` → `generated/blocks.json` step; a JSON
+copy would lose the formatters and per-value visibility, needs its own drift
+check, and isn't required because both deploy paths build from the full repo.
 
 ## 5. Delete / replace / keep
 
@@ -193,7 +199,7 @@ scripts/
 | `src/finishCompare.ts`, "full rig in Carbon or Aluminum" section, light screenshots | **Delete.** Themes are not marketed.                                                                                                |
 | `src/releases.ts` (553 lines, HTML strings)                                         | **Replace** with `DownloadPicker` island + static `ReleaseList`; semver/asset logic moved to `src/lib/releases.ts` with unit tests. |
 | `src/vendors.ts`, `src/vendorsData.ts`                                              | **Replace** with `/docs/dev/licenses` from `generated/licenses.json` (+ brand marks).                                               |
-| `SignalArchitecture.tsx` + `signalBlocks.ts` (1,025 lines)                          | **Rebuild** as `SignalRack` island: real `HardwareKnob`/`HardwareButton`/`Led`/`Meter`, block data from `generated/blocks.json`.    |
+| `SignalArchitecture.tsx` + `signalBlocks.ts` (1,025 lines)                          | **Rebuild** as `SignalRack` island: real `HardwareKnob`/`HardwareButton`/`Led`/`Meter`, block data from the app's `paramSchema`.    |
 | `src/heroVisual/` (from #662)                                                       | **Keep**, mounted as an island (`client:visible`, respects reduced motion).                                                         |
 | Spec strip, arch diagram, platform cards, kickers, OSS cards                        | **Delete.** Replaced by `PlatformMatrix`, `OpenSourcePanel`.                                                                        |
 | `public/brands/*`, `icons/*`, `og-image.png`, `manifest.webmanifest`, `humans.txt`  | **Keep** (icons/OG from #662's generator). `sitemap.xml` **deleted** (generated).                                                   |
@@ -241,7 +247,7 @@ scripts/
 description, view id, hero screenshots, related docs, order). Sections: hero
 with `ScreenshotFrame`, 3–5 "what you can do" blocks, "Open in the app" deep
 link, "Learn how" links to docs, related features. Effects page renders
-`ParamTable`s from `generated/blocks.json`.
+`ParamTable`s from the app's `paramSchema` (imported, as `SignalRack` does).
 
 ### 6.4 Download, changelog, privacy, 404
 
@@ -274,7 +280,7 @@ tokens in one file. Markdown asides render as `Callout`.
 | Audio setup      | Input & output · Buffer size and latency · Channel routing · No sound / crackles                                                     | `audio-io` tour, `check-channel-modes`, known-issues  |
 | The rig          | Grid & cabling · Splitters, mixers, sends/returns · Block details & monitor tap · Undo/redo                                          | `rig`, `grid-routing`, `block-details` tours          |
 | Amps & cabs      | Loading `.nam` · Cab IRs · Tone3000                                                                                                  | `tone3000` tour                                       |
-| Effects          | One page per effect: generated params + tips                                                                                         | `blocks.json`                                         |
+| Effects          | One page per effect: generated params + tips                                                                                         | `paramSchema.ts`                                      |
 | Synth            | Full guide                                                                                                                           | `docs/synth-guide.md`, `synth` tour                   |
 | Presets & scenes | Rig presets, block presets, factory patches, scenes, set lists                                                                       | `scenes-presets` tour                                 |
 | Control          | MIDI Learn · Controllers · Tuner · Camera control                                                                                    | `midi`, `camera-control` tours                        |
@@ -344,7 +350,7 @@ In `ci.yml` (landing path filter exists):
 
 - `typecheck` (`astro sync` + the repo's `tsc`, run by `build`: `@astrojs/check`
   requires TypeScript ≤6 and the repo is on 7) + build; landing `lint`, `format:check`.
-- `node scripts/sync-landing-docs.mjs --check`, `node scripts/gen-landing-blocks.mjs --check`.
+- `node scripts/sync-landing-docs.mjs --check`.
 - Internal link check over `dist/` (lychee `--offline`); external links weekly.
 - Vitest for `src/lib/*` (releases logic, stats, tour mapping).
 - Playwright smoke: nav + mobile drawer, theme toggle persists, download picker
@@ -362,7 +368,7 @@ In `ci.yml` (landing path filter exists):
 | --- | --------------------------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
 | 0   | Quick content fixes on the current page | #662       | LEARN → THEORY/TABS/PLAYER, add CAPTURE, honest platform chips, agreeing numbers, inline desktop nav, THEORY/PLAYER/CAPTURE screenshots, drop `meta keywords`.                                                                                                 | The live page matches the 0.20 app.                                                                 |
 | 1   | Astro scaffold and deploy parity        | 0          | Astro + React + sitemap; `Base` layout, `Seo`, `SiteHeader`/`SiteFooter` (first cut); port home as-is; `/download`, `/docs/dev/licenses` stub; `_redirects`; releases manifest endpoint; CF git build documented; `HardwareButton` link mode in `packages/ui`. | Both deploy paths green; `releases-data.json` byte-identical; app update check works; old URLs 301. |
-| 2   | Component kit and home redesign         | 1          | `ScreenshotFrame`, `RackCard`, `StatusLed`, `Callout`, `Kbd` in `packages/ui`; landing components from §6.1–6.2; `SignalRack`; `faq` collection; `stats.ts`, `platforms.ts`, `gen-landing-blocks.mjs`; delete §5 files.                                        | No `ox-*` classes or `style.css`; no hardcoded counts; Lighthouse budgets met on `/`.               |
+| 2   | Component kit and home redesign         | 1          | `ScreenshotFrame`, `RackCard`, `StatusLed`, `Callout`, `Kbd` in `packages/ui`; landing components from §6.1–6.2; `SignalRack`; `faq` collection; `stats.ts`, `platforms.ts`; delete §5 files.                                                                  | No `ox-*` classes or `style.css`; no hardcoded counts; Lighthouse budgets met on `/`.               |
 | 3   | Feature pages                           | 2          | `Feature` layout, 11 pages, `/features` index, effects `ParamTable`, screenshot shot list, OG image generation.                                                                                                                                                | Every view and major feature has a linked page with its own OG image.                               |
 | 4   | Docs foundation                         | 2          | Starlight + all overrides, token mapping, Pagefind, Getting started, Audio setup, Your data, Help.                                                                                                                                                             | A new player reaches first sound on each platform using only the docs; search works offline.        |
 | 5   | User guide                              | 4, #670    | Remaining §7.1 sections; `tours.json` + tour→page test.                                                                                                                                                                                                        | Every tour id maps to a page; test enforces it.                                                     |

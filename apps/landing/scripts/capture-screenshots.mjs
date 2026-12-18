@@ -20,7 +20,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const landingDir = path.resolve(__dirname, '..')
 const repoRoot = path.resolve(landingDir, '../..')
-const outDir = path.resolve(landingDir, 'public/screenshots')
+// Astro's image pipeline (astro:assets) resizes these into responsive WebP
+// variants at build time, so they live under src/, not public/.
+const outDir = path.resolve(landingDir, 'src/assets/screenshots')
 const ogOutPath = path.resolve(landingDir, 'public/og-image.png')
 const iconPath = path.resolve(landingDir, 'public/favicon.svg')
 const wordmarkPath = path.resolve(repoRoot, 'brand/openaxe-wordmark-on-dark.svg')

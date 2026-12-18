@@ -1,0 +1,18 @@
+---
+import { STATS } from '../../data/stats'
+import SignalRack from '../../islands/SignalRack'
+
+// One string, so line wrapping can't eat the spaces around the numbers.
+const intro = `These are the app's own blocks, with their real controls and ranges. In the app they sit on a ${STATS.grid} grid with ${STATS.blockTypes} block types to choose from, including ${STATS.effects} effects. Pick a block, drag a knob, bypass it.`
+---
+
+<section id="rig" class="section" aria-labelledby="rig-title">
+  <div class="container">
+    <div class="section-head">
+      <span class="kicker">The rig, up close</span>
+      <h2 id="rig-title">Turn the knobs</h2>
+      <p>{intro}</p>
+    </div>
+    <SignalRack client:visible />
+  </div>
+</section>

@@ -1,0 +1,98 @@
+---
+/** Capture spotlight: the three steps from your gear to a .nam on the rig. */
+import { Picture } from 'astro:assets'
+import { Led, ScreenshotFrame } from '@openaxe/ui'
+import capture from '../../assets/screenshots/feature-capture.webp'
+
+const STEPS = [
+  {
+    title: 'Record or drop',
+    text: 'Re-amp your amp or pedal through your audio interface, or drop a dry and a wet WAV you recorded elsewhere. OpenAxe aligns them and checks the result.',
+  },
+  {
+    title: 'Train',
+    text: 'Train a .nam model on your GPU with WebGPU, or on the CPU. On desktop you can use the NAM trainer installed on your computer too.',
+  },
+  {
+    title: 'Play',
+    text: 'Audition the capture against the original, save it, and put it straight on an Amp or Pedal block.',
+  },
+]
+---
+
+<section id="capture" class="section" aria-labelledby="capture-title">
+  <div class="container layout">
+    <div>
+      <div class="section-head">
+        <span class="kicker">Capture</span>
+        <h2 id="capture-title">Your gear, as a capture</h2>
+        <p>Make Neural Amp Modeler captures of your own amps and pedals, in the browser.</p>
+      </div>
+      <ol class="steps">
+        {STEPS.map((step, i) => (
+          <li>
+            <span class="num" aria-hidden="true">
+              <Led on color="accent" />
+              {String(i + 1).padStart(2, '0')}
+            </span>
+            <h3>{step.title}</h3>
+            <p>{step.text}</p>
+          </li>
+        ))}
+      </ol>
+    </div>
+    <ScreenshotFrame label="Capture">
+      <Picture
+        src={capture}
+        alt="The CAPTURE view after aligning a recording, with diagnostics"
+        widths={[480, 720, 1080]}
+        sizes="(max-width: 960px) calc(100vw - 2 * var(--gutter)), 560px"
+        formats={['avif', 'webp']}
+        fallbackFormat="webp"
+      />
+    </ScreenshotFrame>
+  </div>
+</section>
+
+<style>
+  .layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    align-items: center;
+    gap: clamp(28px, 5vw, 64px);
+  }
+
+  @media (max-width: 960px) {
+    .layout {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .steps {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-5);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .num {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-2);
+    font-family: var(--font-display);
+    font-size: 12px;
+    color: var(--ink-3);
+  }
+
+  h3 {
+    margin-top: var(--sp-1);
+    font-size: 18px;
+  }
+
+  .steps p {
+    margin: var(--sp-2) 0 0;
+    color: var(--ink-2);
+  }
+</style>

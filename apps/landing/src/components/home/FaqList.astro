@@ -1,0 +1,81 @@
+---
+/** The FAQ from the `faq` collection; index.astro builds its JSON-LD from the same entries. */
+import { render, type CollectionEntry } from 'astro:content'
+
+interface Props {
+  entries: CollectionEntry<'faq'>[]
+}
+
+const { entries } = Astro.props
+const rendered = await Promise.all(
+  entries.map(async (entry) => ({ entry, ...(await render(entry)) })),
+)
+---
+
+<section id="faq" class="section" aria-labelledby="faq-title">
+  <div class="container narrow">
+    <div class="section-head">
+      <span class="kicker">FAQ</span>
+      <h2 id="faq-title">Questions, answered</h2>
+    </div>
+    <div class="list">
+      {rendered.map(({ entry, Content }, i) => (
+        <details open={i === 0}>
+          <summary>{entry.data.question}</summary>
+          <div class="prose answer">
+            <Content />
+          </div>
+        </details>
+      ))}
+    </div>
+  </div>
+</section>
+
+<style>
+  .narrow {
+    max-width: calc(820px + var(--gutter) * 2);
+  }
+
+  .list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-3);
+  }
+
+  details {
+    border: 1px solid var(--seam-strong);
+    border-radius: var(--r-md);
+    background: var(--panel);
+  }
+
+  summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-4);
+    padding: var(--sp-4) var(--sp-5);
+    font-family: var(--font-display);
+    font-weight: 700;
+    cursor: pointer;
+    list-style: none;
+  }
+
+  summary::-webkit-details-marker {
+    display: none;
+  }
+
+  summary::after {
+    content: '+';
+    color: var(--ink-3);
+    font-size: 20px;
+    line-height: 1;
+  }
+
+  details[open] summary::after {
+    content: '−';
+  }
+
+  .answer {
+    padding: 0 var(--sp-5) var(--sp-5);
+  }
+</style>
