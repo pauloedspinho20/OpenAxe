@@ -807,6 +807,12 @@ code {
   --icon-style-size: 13px;
 }
 
+.hero-eco-chip.is-planned {
+  background: transparent;
+  border-style: dashed;
+  color: var(--ink-3);
+}
+
 .hero-emblem {
   display: flex;
   align-items: center;
@@ -1085,17 +1091,37 @@ code {
   object-fit: cover;
 }
 
-/* Theme-switched screenshots */
-.finish-img-light {
-  display: none;
+.rooms-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-4);
+  margin: var(--sp-6) 0 0;
+  padding: 0;
+  list-style: none;
 }
 
-:root[data-theme='light'] .finish-img-dark {
-  display: none;
+@media (max-width: var(--mw-lg)) {
+  .rooms-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
-:root[data-theme='light'] .finish-img-light {
-  display: block;
+@media (max-width: var(--mw-sm)) {
+  .rooms-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.room-card .ox-card-title {
+  margin: 0 0 var(--sp-2);
+  font-family: var(--font-display);
+  letter-spacing: 0.08em;
+}
+
+.room-card p {
+  margin: 0;
+  color: var(--ink-2);
+  line-height: 1.5;
 }
 
 .spec-strip {
@@ -1231,195 +1257,6 @@ code {
       animation-range: entry 0% entry 22%;
     }
   }
-}
-
-/* ============================================================================
-   Carbon vs. Aluminum Finish Comparator
-   ============================================================================ */
-.finish-header-row {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--sp-4);
-  margin-bottom: var(--sp-5);
-}
-
-.finish-plates {
-  display: flex;
-  gap: var(--sp-3);
-  flex-wrap: wrap;
-}
-
-.finish-plate {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-3);
-  padding: 10px 14px;
-  background: var(--panel);
-  border: 1px solid var(--seam-strong);
-  border-radius: var(--r-md);
-  color: var(--ink-1);
-  cursor: pointer;
-  box-shadow: var(--shadow-control);
-  transition: border-color 0.15s ease;
-}
-
-.finish-plate.is-active,
-.finish-plate[aria-pressed='true'] {
-  border-color: var(--accent);
-}
-
-.finish-swatch {
-  width: 24px;
-  height: 24px;
-  border-radius: var(--r-sm);
-  border: 1px solid var(--seam-strong);
-  flex-shrink: 0;
-}
-
-.finish-swatch-dark {
-  background: #101010;
-}
-
-.finish-swatch-light {
-  background: #e7e2d6;
-}
-
-.finish-plate-text {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  text-align: left;
-  line-height: 1.25;
-}
-
-.finish-plate-text strong {
-  font-family: var(--font-display);
-  font-size: 12px;
-}
-
-.finish-plate-text span {
-  font-family: var(--font-display);
-  font-size: 10.5px;
-  color: var(--ink-2);
-}
-
-.plate-led {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--led-off);
-  margin-left: var(--sp-1);
-}
-
-.finish-plate.is-active .plate-led,
-.finish-plate[aria-pressed='true'] .plate-led {
-  background: var(--accent);
-  box-shadow: 0 0 6px var(--accent);
-}
-
-.finish-compare {
-  --compare-pos: 50%;
-  position: relative;
-  border: 1px solid var(--seam-strong);
-  border-radius: var(--r-lg);
-  overflow: hidden;
-  box-shadow: var(--shadow-panel);
-  aspect-ratio: 16 / 10;
-  background: var(--screen-bg);
-  user-select: none;
-}
-
-.showcase-frame .finish-compare {
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
-}
-
-.finish-compare:has(.compare-slider:focus-visible) .compare-knob {
-  outline: 2px solid var(--ink-reverse-1);
-  outline-offset: 2px;
-}
-
-.compare-base,
-.compare-overlay,
-.compare-overlay img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.compare-overlay {
-  clip-path: inset(0 0 0 var(--compare-pos));
-  pointer-events: none;
-}
-
-.compare-divider {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: var(--compare-pos);
-  width: 2px;
-  background: var(--accent);
-  transform: translateX(-1px);
-  pointer-events: none;
-  z-index: 2;
-}
-
-.compare-knob {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  background: var(--accent);
-  color: var(--accent-ink);
-  font-family: var(--font-display);
-  font-weight: 800;
-  font-size: 14px;
-  box-shadow: var(--shadow-panel);
-}
-
-.compare-tag {
-  position: absolute;
-  bottom: var(--sp-3);
-  padding: 4px 10px;
-  border-radius: var(--r-sm);
-  background: color-mix(in srgb, var(--screen-bg) 85%, transparent);
-  color: var(--ink-reverse-1);
-  border: 1px solid color-mix(in srgb, var(--ink-reverse-1) 18%, transparent);
-  font-family: var(--font-display);
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  pointer-events: none;
-  z-index: 2;
-}
-
-.compare-tag-left {
-  left: var(--sp-3);
-}
-
-.compare-tag-right {
-  right: var(--sp-3);
-}
-
-.compare-slider {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  opacity: 0;
-  cursor: ew-resize;
-  z-index: 3;
 }
 
 /* ============================================================================
@@ -2677,8 +2514,7 @@ code {
 
   .os-tab[aria-selected='true'],
   .filter-pill.is-active,
-  .filter-pill[aria-pressed='true'],
-  .finish-plate.is-active {
+  .filter-pill[aria-pressed='true'] {
     outline: 2px solid Highlight;
   }
 }

@@ -25,22 +25,14 @@ function writeStoredFinish(finish: HardwareFinish): void {
 
 function syncFinishControls(finish: HardwareFinish): void {
   const isLight = finish === 'light'
-  const toggleLabel = isLight ? '☀ Aluminum' : '☾ Carbon'
-  const nextTitle = isLight ? 'Switch finish to Carbon (dark)' : 'Switch finish to Aluminum (light)'
+  const nextLabel = isLight ? 'Switch to dark theme' : 'Switch to light theme'
 
   for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-theme-toggle]')) {
     const labelTarget = btn.querySelector<HTMLElement>('[data-theme-label]') ?? btn
-    labelTarget.textContent = toggleLabel
+    labelTarget.textContent = isLight ? '☀' : '☾'
     btn.setAttribute('aria-pressed', String(isLight))
-    btn.setAttribute('aria-label', nextTitle)
-    btn.title = nextTitle
-  }
-
-  for (const plate of document.querySelectorAll<HTMLButtonElement>('[data-set-theme]')) {
-    const target = plate.dataset.setTheme === 'light' ? 'light' : 'dark'
-    const active = target === finish
-    plate.setAttribute('aria-pressed', String(active))
-    plate.classList.toggle('is-active', active)
+    btn.setAttribute('aria-label', nextLabel)
+    btn.title = nextLabel
   }
 }
 
@@ -58,7 +50,7 @@ export function applyFinish(finish: HardwareFinish, persist = true): void {
   syncFinishControls(finish)
 }
 
-/** Initializes Carbon / Aluminum finish controls and cross-tab sync. */
+/** Initializes the light/dark theme toggle and cross-tab sync. */
 export function initTheme(): void {
   applyFinish(readStoredFinish(), false)
 
@@ -67,13 +59,6 @@ export function initTheme(): void {
       const current =
         document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark'
       applyFinish(current === 'dark' ? 'light' : 'dark')
-    })
-  }
-
-  for (const plate of document.querySelectorAll<HTMLButtonElement>('[data-set-theme]')) {
-    plate.addEventListener('click', () => {
-      const target: HardwareFinish = plate.dataset.setTheme === 'light' ? 'light' : 'dark'
-      applyFinish(target)
     })
   }
 

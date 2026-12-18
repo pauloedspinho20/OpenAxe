@@ -37,14 +37,10 @@
     <title>OpenAxe — Modular Guitar &amp; Bass Rig · NAM Amp, Cab IR &amp; Effects</title>
     <meta
       name="description"
-      content="Open-source guitar and bass amp, cabinet IR, audio-to-MIDI Synth, and C++ effects in a modular 4×10 grid powered by Neural Amp Modeler. Play in your browser, on desktop, or as a VST3/CLAP/AU plugin."
+      content="Free, open-source guitar and bass rig: NAM amps, cab IRs, effects and a guitar synth, plus tabs, theory, a practice player, visuals and NAM training. Browser, desktop or DAW."
     />
     <meta name="robots" content="index, follow, max-image-preview:large" />
     <meta name="author" content="OpenAxe" />
-    <meta
-      name="keywords"
-      content="guitar amp sim, bass amp, guitar synth, audio to MIDI, Neural Amp Modeler, NAM, amp capture, VST3, CLAP, AU, guitar effects, cabinet IR, audio plugin, open source"
-    />
     <link rel="canonical" href="https://openaxe-site.pages.dev/" />
 
     <!-- Icons -->
@@ -71,7 +67,7 @@
     <meta property="og:image:height" content="630" />
     <meta
       property="og:image:alt"
-      content="OpenAxe modular guitar rig interface and wordmark on Carbon hardware chassis"
+      content="The OpenAxe modular guitar rig with amps, cabs and effects on a 4×10 grid"
     />
 
     <!-- Twitter -->
@@ -140,10 +136,18 @@
           },
           {
             "@type": "Question",
-            "name": "What are the LEARN and VISUALS views?",
+            "name": "What can I do in OpenAxe besides playing through the rig?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "LEARN is a practice room beside the rig: play backing tracks at any speed or key, open and edit Guitar Pro, MusicXML and MIDI tabs, loop sections and score your practice runs, in the Web Studio and the desktop app. VISUALS turns your playing into audio-reactive WebGPU scenes that follow your volume, pitch and tone, with presets, MIDI Learn and video recording."
+              "text": "OpenAxe has six views. RIG is the amp, cab and effects grid. THEORY teaches scales, chords, progressions and ear training. TABS opens and edits Guitar Pro, MusicXML, MIDI and AlphaTex and plays them through your rig. PLAYER plays backing tracks at any speed or pitch with A-B loops and set lists. VISUALS turns your playing into audio-reactive WebGPU scenes you can record. CAPTURE trains your own .nam models."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Can I make my own Neural Amp Modeler captures?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. The CAPTURE view takes a dry/wet WAV pair or re-amps your own gear through your audio interface, aligns the recordings, trains a .nam model on your GPU (WebGPU) or CPU in the browser, and lets you audition and save it straight onto the rig."
             }
           },
           {
@@ -204,13 +208,10 @@
           </button>
 
           <ul id="site-menu" class="site-menu" popover="auto">
-            <li><a href="/" aria-current="page">Home</a></li>
-            <li><a href="/#signal-chain">Signal Chain</a></li>
-            <li><a href="/#workflow">Workflow</a></li>
+            <li><a href="/#rooms">Features</a></li>
+            <li><a href="/#signal-chain">Rig</a></li>
             <li><a href="/#platforms">Platforms</a></li>
             <li><a href="/#download">Download</a></li>
-            <li><a href="/releases.html">Releases</a></li>
-            <li><a href="/vendors.html">Vendors</a></li>
             <li>
               <a
                 class="icon-start"
@@ -228,9 +229,9 @@
                 class="ox-btn ox-btn-ghost ox-btn-sm"
                 type="button"
                 aria-pressed="false"
-                aria-label="Switch finish to Aluminum (light)"
+                aria-label="Switch to light theme"
               >
-                <span data-theme-label>☾ Carbon</span>
+                <span data-theme-label aria-hidden="true">☾</span>
               </button>
             </li>
             <li class="nav-cta-item">
@@ -255,20 +256,14 @@
           <div class="hero-grid">
             <div class="hero-intro">
               <h1 id="hero-title">One modular rig. <em>Everywhere</em> you play.</h1>
-              <!--        <p class="lead">
-                Wire <strong>Neural Amp Modeler</strong> captures, zero-latency cabinet IRs, a
-                guitar/MIDI subtractive <strong>Synth</strong>, and studio effects across a 4×10
-                parallel grid. Play instantly in your browser, on native desktop, or inside your DAW
-                as a VST3, CLAP, or Audio Unit plugin. Then learn songs with backing tracks and
-                tabs, and turn your playing into audio-reactive visuals.
-              </p> -->
               <ul class="lead">
                 <li>Neural Amp Modeler & TONE3000 integration</li>
                 <li>Audio-to-MIDI Synthesizers</li>
-                <li>20+ high quality DSP effects in a 4x10 Block Grid</li>
-                <li>Tabs, Scores & Media Player</li>
+                <li>14 C++ effects, amps and cabs on a 4×10 block grid</li>
+                <li>Tabs, scores and a practice player</li>
                 <li>Theory, scales, arpeggios and chords</li>
                 <li>Reactive visuals in WebGPU and WebGL</li>
+                <li>Train your own <code>.nam</code> captures in the browser</li>
                 <li>Camera feed with local AI vision model to control them all</li>
               </ul>
               <div class="hero-ctas">
@@ -313,13 +308,13 @@
                   <span class="icon-start" data-icon="linux">Linux</span>
                 </span>
                 <span class="hero-eco-chip">
-                  <span class="icon-start" data-icon="ios">iOS</span>
-                </span>
-                <span class="hero-eco-chip">
-                  <span class="icon-start" data-icon="android">Android</span>
-                </span>
-                <span class="hero-eco-chip">
                   <span class="icon-start" data-icon="webassembly">WASM</span>
+                </span>
+                <span class="hero-eco-chip">
+                  <span class="icon-start" data-icon="plug">VST3 · CLAP · AU</span>
+                </span>
+                <span class="hero-eco-chip is-planned" title="iOS and Android apps are planned">
+                  <span>iOS &amp; Android · planned</span>
                 </span>
               </div>
             </div>
@@ -341,62 +336,29 @@
             </div>
           </div>
 
-          <a class="hero-scroll-cue" href="#studio-preview">
+          <a class="hero-scroll-cue" href="#rooms">
             <span>Scroll to explore the studio</span>
             <span class="hero-scroll-arrow" aria-hidden="true">↓</span>
           </a>
         </div>
       </section>
 
-      <!-- 2. Full Studio Overview & Live Carbon/Aluminum Finish Comparator (revealed on scroll) -->
+      <!-- 2. Six rooms, one app -->
       <section
         class="section showcase-section reveal-section"
-        id="studio-preview"
-        aria-labelledby="studio-preview-title"
+        id="rooms"
+        aria-labelledby="rooms-title"
       >
         <div class="container">
-          <div class="finish-header-row">
-            <div class="section-head" style="margin-bottom: 0">
-              <span class="section-kicker">01 · Studio Overview</span>
-              <h2 id="studio-preview-title">The full rig in Carbon or Aluminum</h2>
-              <p class="sub" style="margin-bottom: 0">
-                Patch Neural Amp Modeler captures, stereo cabinet IRs, and studio effects inside one
-                4×10 hardware console. Pick TX-6-inspired <strong>Carbon</strong> or OP-1-inspired
-                <strong>Aluminum</strong> — drag the divider to compare finishes live.
-              </p>
-            </div>
-
-            <div class="finish-plates" role="group" aria-label="Select hardware finish">
-              <button
-                type="button"
-                class="finish-plate is-active"
-                data-set-theme="dark"
-                aria-pressed="true"
-              >
-                <span class="finish-swatch finish-swatch-dark" aria-hidden="true"></span>
-                <span class="finish-plate-text">
-                  <strong>Carbon</strong>
-                  <span>#101010 unibody</span>
-                </span>
-                <span class="plate-led" aria-hidden="true"></span>
-              </button>
-              <button
-                type="button"
-                class="finish-plate"
-                data-set-theme="light"
-                aria-pressed="false"
-              >
-                <span class="finish-swatch finish-swatch-light" aria-hidden="true"></span>
-                <span class="finish-plate-text">
-                  <strong>Aluminum</strong>
-                  <span>#E7E2D6 brushed</span>
-                </span>
-                <span class="plate-led" aria-hidden="true"></span>
-              </button>
-            </div>
+          <div class="section-head">
+            <span class="section-kicker">The app</span>
+            <h2 id="rooms-title">Six rooms, one app</h2>
+            <p class="sub">
+              Build your tone, learn the songs, practise with backing tracks, light up the room and
+              capture your own gear. Every view plays through the same rig.
+            </p>
           </div>
 
-          <!-- Centerpiece hardware frame with interactive Carbon vs. Aluminum split comparator -->
           <div class="showcase-frame">
             <span class="screw screw-tl" aria-hidden="true"></span>
             <span class="screw screw-tr" aria-hidden="true"></span>
@@ -406,71 +368,90 @@
             <div class="frame-bezel">
               <div class="frame-bezel-left">
                 <i class="dot dot-live" aria-hidden="true"></i>
-                <span>OPENAXE GRAPHRIG · 48 kHz · REAL-TIME WASM &amp; NATIVE</span>
+                <span>OPENAXE · RIG VIEW · 48 kHz</span>
               </div>
               <div class="frame-bezel-right">
-                <span class="bezel-hint">Drag ⇄ to compare</span>
                 <a class="bezel-link" data-web-app href="https://openaxe.pages.dev" rel="noopener"
-                  >Try Live ↗</a
+                  >Try it live ↗</a
                 >
               </div>
             </div>
 
-            <div class="frame-viewport finish-compare" id="finish-compare">
+            <div class="frame-viewport">
               <img
-                class="compare-base"
-                src="/screenshots/hero-rig-dark.webp"
-                alt="OpenAxe 4×10 modular guitar rig interface comparing dark Carbon and light Aluminum finishes"
+                src="/screenshots/hero-rig.webp"
+                alt="The OpenAxe RIG view: amps, cabs and effects cabled across a 4×10 grid, with the Delay block open in the inspector"
                 width="1440"
                 height="900"
                 loading="lazy"
                 decoding="async"
               />
-              <div class="compare-overlay" aria-hidden="true">
-                <img
-                  src="/screenshots/hero-rig-light.webp"
-                  alt=""
-                  width="1440"
-                  height="900"
-                  loading="lazy"
-                  decoding="async"
-                />
-              </div>
-              <span class="compare-tag compare-tag-left" aria-hidden="true">CARBON · DARK</span>
-              <span class="compare-tag compare-tag-right" aria-hidden="true">ALUMINUM · LIGHT</span>
-              <div class="compare-divider" aria-hidden="true">
-                <span class="compare-knob">⇄</span>
-              </div>
-              <input
-                id="finish-compare-slider"
-                class="compare-slider"
-                type="range"
-                min="5"
-                max="95"
-                value="50"
-                aria-label="Drag to compare Carbon dark and Aluminum light finishes"
-              />
             </div>
 
-            <div class="spec-strip" role="list" aria-label="Engine specifications">
+            <div class="spec-strip" role="list" aria-label="At a glance">
               <div class="spec-cell" role="listitem">
                 <span class="spec-val">0 ms</span>
-                <span class="spec-key">Added DSP latency</span>
+                <span class="spec-key">Latency added by the engine</span>
               </div>
               <div class="spec-cell" role="listitem">
                 <span class="spec-val">4 × 10</span>
-                <span class="spec-key">Modular parallel grid</span>
+                <span class="spec-key">Modular block grid</span>
               </div>
               <div class="spec-cell" role="listitem">
-                <span class="spec-val">~12 MB</span>
-                <span class="spec-key">Native desktop binary</span>
+                <span class="spec-val">24</span>
+                <span class="spec-key">Block types · 14 effects</span>
               </div>
               <div class="spec-cell" role="listitem">
                 <span class="spec-val">GPLv3</span>
-                <span class="spec-key">Open source · local-first</span>
+                <span class="spec-key">Free · local-first</span>
               </div>
             </div>
           </div>
+
+          <ul class="rooms-grid" role="list">
+            <li class="ox-card room-card">
+              <h3 class="ox-card-title">RIG</h3>
+              <p>
+                NAM amps and pedals, cab IRs, 14 effects and a guitar-to-MIDI synth, cabled across a
+                4×10 grid with scenes, presets, MIDI Learn and a tuner.
+              </p>
+            </li>
+            <li class="ox-card room-card">
+              <h3 class="ox-card-title">THEORY</h3>
+              <p>
+                Scales, chords, arpeggios and progressions on the neck or a keyboard, with live
+                listening and ear training.
+              </p>
+            </li>
+            <li class="ox-card room-card">
+              <h3 class="ox-card-title">TABS</h3>
+              <p>
+                Open and edit Guitar Pro, MusicXML, MIDI and AlphaTex. Play them through your rig,
+                loop sections, score your runs, print or export video.
+              </p>
+            </li>
+            <li class="ox-card room-card">
+              <h3 class="ox-card-title">PLAYER</h3>
+              <p>
+                Backing tracks at any speed or pitch, A-B loops on the waveform, set lists and
+                song-to-scene tone switching.
+              </p>
+            </li>
+            <li class="ox-card room-card">
+              <h3 class="ox-card-title">VISUALS</h3>
+              <p>
+                Audio-reactive WebGPU scenes that follow your volume, pitch and tone, with presets,
+                MIDI Learn and video recording.
+              </p>
+            </li>
+            <li class="ox-card room-card">
+              <h3 class="ox-card-title">CAPTURE</h3>
+              <p>
+                Record a WAV pair or re-amp your gear, then train your own <code>.nam</code> model
+                in the browser and play it on the rig.
+              </p>
+            </li>
+          </ul>
         </div>
       </section>
 
@@ -482,8 +463,8 @@
       >
         <div class="container">
           <div class="section-head">
-            <span class="section-kicker">02 · Signal Architecture</span>
-            <h2 id="signal-chain-title">18 modular blocks — live interactive rack</h2>
+            <span class="section-kicker">Signal Architecture</span>
+            <h2 id="signal-chain-title">Try the rack, right here</h2>
             <p class="sub">
               Built directly with OpenAxe’s hardware <code>@openaxe/ui</code> controls — including
               the 3-oscillator + 24 dB ladder <strong>Synth</strong> driven by guitar/bass pitch
@@ -500,7 +481,7 @@
       <section class="section reveal-section" id="workflow" aria-labelledby="workflow-title">
         <div class="container">
           <div class="section-head">
-            <span class="section-kicker">03 · Studio Workflow</span>
+            <span class="section-kicker">Studio Workflow</span>
             <h2 id="workflow-title">From patch grid to gig-ready scene banks</h2>
             <p class="sub">
               Inspect how parallel cabling, 8-slot performance scenes, real-time pitch tuning, and
@@ -519,7 +500,7 @@
                 aria-selected="true"
                 tabindex="0"
               >
-                01 · 4×10 Modular Grid
+                4×10 Modular Grid
               </button>
               <button
                 type="button"
@@ -530,7 +511,7 @@
                 aria-selected="false"
                 tabindex="-1"
               >
-                02 · Presets &amp; 8-Slot Scenes
+                Presets &amp; 8-Slot Scenes
               </button>
               <button
                 type="button"
@@ -541,7 +522,7 @@
                 aria-selected="false"
                 tabindex="-1"
               >
-                03 · Chromatic Tuner &amp; DI
+                Chromatic Tuner &amp; DI
               </button>
               <button
                 type="button"
@@ -552,7 +533,7 @@
                 aria-selected="false"
                 tabindex="-1"
               >
-                04 · MIDI Learn &amp; Tone3000
+                MIDI Learn &amp; Tone3000
               </button>
             </div>
 
@@ -575,18 +556,8 @@
                   </div>
                   <div class="workflow-media">
                     <img
-                      class="finish-img finish-img-dark"
-                      src="/screenshots/workflow-grid-dark.webp"
-                      alt="OpenAxe 4×10 parallel grid routing with Reverb inspector in Carbon finish"
-                      width="1440"
-                      height="900"
-                      loading="lazy"
-                      decoding="async"
-                    />
-                    <img
-                      class="finish-img finish-img-light"
-                      src="/screenshots/workflow-grid-light.webp"
-                      alt="OpenAxe 4×10 parallel grid routing with Reverb inspector in Aluminum finish"
+                      src="/screenshots/workflow-grid.webp"
+                      alt="OpenAxe 4×10 parallel grid routing with Reverb inspector"
                       width="1440"
                       height="900"
                       loading="lazy"
@@ -619,18 +590,8 @@
                   </div>
                   <div class="workflow-media">
                     <img
-                      class="finish-img finish-img-dark"
-                      src="/screenshots/workflow-presets-dark.webp"
-                      alt="OpenAxe Presets Manager showing saved rigs and bank slots in Carbon finish"
-                      width="1440"
-                      height="900"
-                      loading="lazy"
-                      decoding="async"
-                    />
-                    <img
-                      class="finish-img finish-img-light"
-                      src="/screenshots/workflow-presets-light.webp"
-                      alt="OpenAxe Presets Manager showing saved rigs and bank slots in Aluminum finish"
+                      src="/screenshots/workflow-presets.webp"
+                      alt="OpenAxe Presets Manager showing saved rigs and bank slots"
                       width="1440"
                       height="900"
                       loading="lazy"
@@ -663,18 +624,8 @@
                   </div>
                   <div class="workflow-media">
                     <img
-                      class="finish-img finish-img-dark"
-                      src="/screenshots/workflow-tuner-dark.webp"
-                      alt="OpenAxe Chromatic Tuner dialog showing live note and frequency in Carbon finish"
-                      width="1440"
-                      height="900"
-                      loading="lazy"
-                      decoding="async"
-                    />
-                    <img
-                      class="finish-img finish-img-light"
-                      src="/screenshots/workflow-tuner-light.webp"
-                      alt="OpenAxe Chromatic Tuner dialog showing live note and frequency in Aluminum finish"
+                      src="/screenshots/workflow-tuner.webp"
+                      alt="OpenAxe Chromatic Tuner dialog showing live note and frequency"
                       width="1440"
                       height="900"
                       loading="lazy"
@@ -711,18 +662,8 @@
                   </div>
                   <div class="workflow-media">
                     <img
-                      class="finish-img finish-img-dark"
-                      src="/screenshots/workflow-midi-dark.webp"
-                      alt="OpenAxe MIDI Manager dialog for parameter and scene bindings in Carbon finish"
-                      width="1440"
-                      height="900"
-                      loading="lazy"
-                      decoding="async"
-                    />
-                    <img
-                      class="finish-img finish-img-light"
-                      src="/screenshots/workflow-midi-light.webp"
-                      alt="OpenAxe MIDI Manager dialog for parameter and scene bindings in Aluminum finish"
+                      src="/screenshots/workflow-midi.webp"
+                      alt="OpenAxe MIDI Manager dialog for parameter and scene bindings"
                       width="1440"
                       height="900"
                       loading="lazy"
@@ -736,114 +677,99 @@
         </div>
       </section>
 
-      <!-- 4. Learn & Visuals -->
-      <section
-        class="section reveal-section"
-        id="learn-visuals"
-        aria-labelledby="learn-visuals-title"
-      >
+      <!-- 4. Practice, visuals and capture -->
+      <section class="section reveal-section" id="practice" aria-labelledby="practice-title">
         <div class="container">
           <div class="section-head">
-            <span class="section-kicker">04 · Learn &amp; Visuals</span>
-            <h2 id="learn-visuals-title">Learn the songs, then light up the room</h2>
+            <span class="section-kicker">Beyond the rig</span>
+            <h2 id="practice-title">Learn it, play it, light it up, capture it</h2>
             <p class="sub">
-              Two more views beside the rig: LEARN for backing tracks, tabs and practice, and
-              VISUALS for audio-reactive scenes driven by every note you play.
+              Five more views beside the rig, all playing through the tone you built.
             </p>
           </div>
 
           <div class="workflow-tabs" data-tabs>
-            <div class="tablist-scroll" role="tablist" aria-label="Learn and Visuals capabilities">
+            <div class="tablist-scroll" role="tablist" aria-label="Views beside the rig">
               <button
                 type="button"
-                id="lv-tab-learn"
+                id="pv-tab-theory"
                 class="wf-tab"
                 role="tab"
-                data-tab="learn"
+                data-tab="theory"
                 aria-selected="true"
                 tabindex="0"
               >
-                01 · LEARN: Tracks &amp; Tabs
+                THEORY
               </button>
               <button
                 type="button"
-                id="lv-tab-cube"
+                id="pv-tab-tabs"
                 class="wf-tab"
                 role="tab"
-                data-tab="cube"
+                data-tab="tabs"
                 aria-selected="false"
                 tabindex="-1"
               >
-                02 · VISUALS: Distilled Cube
+                TABS
               </button>
               <button
                 type="button"
-                id="lv-tab-grid"
+                id="pv-tab-player"
                 class="wf-tab"
                 role="tab"
-                data-tab="grid"
+                data-tab="player"
                 aria-selected="false"
                 tabindex="-1"
               >
-                03 · VISUALS: Holographic Grid
+                PLAYER
               </button>
               <button
                 type="button"
-                id="lv-tab-core"
+                id="pv-tab-visuals"
                 class="wf-tab"
                 role="tab"
-                data-tab="core"
+                data-tab="visuals"
                 aria-selected="false"
                 tabindex="-1"
               >
-                04 · VISUALS: Digital Core
+                VISUALS
+              </button>
+              <button
+                type="button"
+                id="pv-tab-capture"
+                class="wf-tab"
+                role="tab"
+                data-tab="capture"
+                aria-selected="false"
+                tabindex="-1"
+              >
+                CAPTURE
               </button>
             </div>
 
             <div class="workflow-panels">
-              <div role="tabpanel" data-panel="learn" aria-labelledby="lv-tab-learn">
+              <div role="tabpanel" data-panel="theory" aria-labelledby="pv-tab-theory">
                 <div class="workflow-panel-inner">
                   <div class="workflow-copy">
-                    <span class="ox-badge ox-badge-accent">Media Center</span>
-                    <h3>Practise with backing tracks and Guitar Pro tabs</h3>
+                    <span class="ox-badge ox-badge-accent">Theory</span>
+                    <h3>Scales, chords and progressions you can hear</h3>
                     <p>
-                      Import audio, Guitar Pro (GP3–8, GPX), MusicXML, MIDI or AlphaTex and play
-                      along through your own rig. Backing tracks keep their pitch at any speed, and
-                      tabs play through the same engine with the cursor following along.
+                      Pick a key, mode or chord and see it on the guitar neck or a keyboard in your
+                      tuning, then hear it through your own rig. The view listens while you play and
+                      shows the notes you hit.
                     </p>
                     <ul>
                       <li>
-                        Speed 0.25–2× with a speed trainer, ±12 semitone transpose, A-B and section
-                        loops on the waveform
+                        Scales, modes, arpeggios, chords and progressions with correct spelling
                       </li>
-                      <li>
-                        Keyboard-first tab editor with chord library, auto-fingering, find &amp;
-                        replace, drum lane and touch fret pad
-                      </li>
-                      <li>
-                        Wait mode, count-in, scored practice runs with a bar heat-map, and
-                        recordings synced to the tab
-                      </li>
-                      <li>
-                        Set lists, song-to-scene tone switching, practice packs, print to PDF and
-                        video export
-                      </li>
+                      <li>Neck or keyboard, any instrument and tuning, live listening</li>
+                      <li>Ear training, and one click to study any idea in TABS</li>
                     </ul>
                   </div>
                   <div class="workflow-media">
                     <img
-                      class="finish-img finish-img-dark"
-                      src="/screenshots/feature-learn-dark.webp"
-                      alt="OpenAxe LEARN view with a tab and its inspector in Carbon finish"
-                      width="1440"
-                      height="900"
-                      loading="lazy"
-                      decoding="async"
-                    />
-                    <img
-                      class="finish-img finish-img-light"
-                      src="/screenshots/feature-learn-light.webp"
-                      alt="OpenAxe LEARN view with a tab and its inspector in Aluminum finish"
+                      src="/screenshots/feature-theory.webp"
+                      alt="OpenAxe THEORY view showing a scale on the guitar neck"
                       width="1440"
                       height="900"
                       loading="lazy"
@@ -852,51 +778,35 @@
                   </div>
                 </div>
               </div>
-
               <div
                 role="tabpanel"
-                data-panel="cube"
-                aria-labelledby="lv-tab-cube"
+                data-panel="tabs"
+                aria-labelledby="pv-tab-tabs"
                 hidden="until-found"
               >
                 <div class="workflow-panel-inner">
                   <div class="workflow-copy">
-                    <span class="ox-badge ox-badge-accent">Audio Reactive</span>
-                    <h3>Visuals that listen to volume, pitch and timbre</h3>
+                    <span class="ox-badge ox-badge-accent">Tabs</span>
+                    <h3>Open, edit and play along with your tabs</h3>
                     <p>
-                      The VISUALS view turns your playing into real-time WebGPU scenes. Every note,
-                      bend and pick attack moves the picture: loudness drives the light, the note
-                      you play picks the colour, and your tone shapes the detail.
+                      Import Guitar Pro (GP3–8, GPX), MusicXML, MIDI or AlphaTex and play along
+                      through your own rig, with the cursor following the music.
                     </p>
                     <ul>
                       <li>
-                        Auto-ranging volume, note colour wheel, register, vibrato, bends and note
-                        changes
+                        Keyboard-first editor with chord library, auto-fingering, drum lane and
+                        fretboard
                       </li>
                       <li>
-                        Brightness, grit, pick attacks and four frequency bands from your rig or the
-                        dry input
+                        Wait mode, count-in, scored practice runs and recordings synced to the tab
                       </li>
-                      <li>
-                        One responsiveness dial from smooth and cinematic to punchy, plus
-                        sensitivity and a noise gate
-                      </li>
+                      <li>Print to PDF and export a play-along video</li>
                     </ul>
                   </div>
                   <div class="workflow-media">
                     <img
-                      class="finish-img finish-img-dark"
-                      src="/screenshots/feature-visuals-cube-dark.webp"
-                      alt="Distilled Cube visual reacting to a guitar in Carbon finish"
-                      width="1440"
-                      height="900"
-                      loading="lazy"
-                      decoding="async"
-                    />
-                    <img
-                      class="finish-img finish-img-light"
-                      src="/screenshots/feature-visuals-cube-light.webp"
-                      alt="Distilled Cube visual reacting to a guitar in Aluminum finish"
+                      src="/screenshots/feature-tabs.webp"
+                      alt="OpenAxe TABS view with a song open in the tab editor"
                       width="1440"
                       height="900"
                       loading="lazy"
@@ -905,42 +815,65 @@
                   </div>
                 </div>
               </div>
-
               <div
                 role="tabpanel"
-                data-panel="grid"
-                aria-labelledby="lv-tab-grid"
+                data-panel="player"
+                aria-labelledby="pv-tab-player"
                 hidden="until-found"
               >
                 <div class="workflow-panel-inner">
                   <div class="workflow-copy">
-                    <span class="ox-badge ox-badge-accent">Control Panel</span>
-                    <h3>Every scene, fully tweakable and saved as presets</h3>
+                    <span class="ox-badge ox-badge-accent">Player</span>
+                    <h3>Backing tracks at any speed or key</h3>
                     <p>
-                      One global control panel adapts to each scene. Re-route any audio feature to
-                      any parameter with its own amount, curve and smoothing, then save the look as
-                      a preset for the next gig or stream.
+                      Load audio or video backing tracks and slow them down, transpose them and loop
+                      the hard part, without changing the pitch or the timing.
                     </p>
                     <ul>
-                      <li>Editable audio routes, live feature meters and per-scene presets</li>
+                      <li>Speed 0.25–2× with a speed trainer and ±12 semitone transpose</li>
+                      <li>A-B and section loops on the waveform</li>
+                      <li>Set lists and song-to-scene tone switching</li>
+                    </ul>
+                  </div>
+                  <div class="workflow-media">
+                    <img
+                      src="/screenshots/feature-player.webp"
+                      alt="OpenAxe PLAYER view with a backing track waveform and A-B loop"
+                      width="1440"
+                      height="900"
+                      loading="lazy"
+                      decoding="async"
+                    />
+                  </div>
+                </div>
+              </div>
+              <div
+                role="tabpanel"
+                data-panel="visuals"
+                aria-labelledby="pv-tab-visuals"
+                hidden="until-found"
+              >
+                <div class="workflow-panel-inner">
+                  <div class="workflow-copy">
+                    <span class="ox-badge ox-badge-accent">Visuals</span>
+                    <h3>Visuals that listen to how you play</h3>
+                    <p>
+                      Real-time WebGPU scenes driven by your playing: loudness drives the light, the
+                      note picks the colour and your tone shapes the detail.
+                    </p>
+                    <ul>
+                      <li>Route any audio feature to any scene control, save looks as presets</li>
                       <li>MIDI Learn any control from your foot controller</li>
-                      <li>Fullscreen with auto-hiding controls for projection and streaming</li>
+                      <li>
+                        Record video with your rig as the soundtrack, in landscape, vertical or
+                        square
+                      </li>
                     </ul>
                   </div>
                   <div class="workflow-media">
                     <img
-                      class="finish-img finish-img-dark"
-                      src="/screenshots/feature-visuals-grid-dark.webp"
-                      alt="Holographic Cube Grid visual with its control panel in Carbon finish"
-                      width="1440"
-                      height="900"
-                      loading="lazy"
-                      decoding="async"
-                    />
-                    <img
-                      class="finish-img finish-img-light"
-                      src="/screenshots/feature-visuals-grid-light.webp"
-                      alt="Holographic Cube Grid visual with its control panel in Aluminum finish"
+                      src="/screenshots/feature-visuals-cube.webp"
+                      alt="Distilled Cube visual reacting to a guitar"
                       width="1440"
                       height="900"
                       loading="lazy"
@@ -949,42 +882,31 @@
                   </div>
                 </div>
               </div>
-
               <div
                 role="tabpanel"
-                data-panel="core"
-                aria-labelledby="lv-tab-core"
+                data-panel="capture"
+                aria-labelledby="pv-tab-capture"
                 hidden="until-found"
               >
                 <div class="workflow-panel-inner">
                   <div class="workflow-copy">
-                    <span class="ox-badge ox-badge-accent">Record &amp; Share</span>
-                    <h3>Record the visuals with what you hear</h3>
+                    <span class="ox-badge ox-badge-accent">Capture</span>
+                    <h3>Capture your own amp, pedal or rig</h3>
                     <p>
-                      Capture a video of the scene reacting to your playing, with your rig and
-                      backing track as the soundtrack, at landscape, vertical or square sizes ready
-                      for social posts.
+                      Turn your own gear into a <code>.nam</code> model. Drop in a dry/wet WAV pair
+                      or re-amp through your interface, and OpenAxe aligns the recordings and trains
+                      the model in your browser.
                     </p>
                     <ul>
-                      <li>720p, 1080p, 4K, vertical 1080×1920 and square presets</li>
-                      <li>WebGPU rendering with an automatic WebGL2 fallback</li>
-                      <li>Scenes by Sabo Sugi, credited in the app</li>
+                      <li>Automatic alignment: latency, polarity and clock drift</li>
+                      <li>Trains on your GPU with WebGPU, or on the CPU</li>
+                      <li>Audition the result on the rig and save it to your library</li>
                     </ul>
                   </div>
                   <div class="workflow-media">
                     <img
-                      class="finish-img finish-img-dark"
-                      src="/screenshots/feature-visuals-core-dark.webp"
-                      alt="Digital Core visual with live feature meters in Carbon finish"
-                      width="1440"
-                      height="900"
-                      loading="lazy"
-                      decoding="async"
-                    />
-                    <img
-                      class="finish-img finish-img-light"
-                      src="/screenshots/feature-visuals-core-light.webp"
-                      alt="Digital Core visual with live feature meters in Aluminum finish"
+                      src="/screenshots/feature-capture.webp"
+                      alt="OpenAxe CAPTURE view aligning a dry and wet recording before training, with latency, correlation and clock-drift readouts"
                       width="1440"
                       height="900"
                       loading="lazy"
@@ -1002,7 +924,7 @@
       <section class="section reveal-section" id="platforms" aria-labelledby="platforms-title">
         <div class="container">
           <div class="section-head">
-            <span class="section-kicker">05 · Cross-Platform Architecture</span>
+            <span class="section-kicker">Cross-Platform Architecture</span>
             <h2 id="platforms-title">One C++20 engine, four ways to play</h2>
             <p class="sub">
               Every shell drives the exact same lock-free <code>packages/core</code> DSP engine via
@@ -1028,7 +950,7 @@
                 <span>NeuralAmpModelerCore</span>
               </span>
               <span class="arch-core-spec"
-                >GraphRig · Zero-Latency Convolver · 10 DSP Effects · Pitch Detector</span
+                >GraphRig · Zero-Latency Convolver · 14 DSP Effects · Pitch Detector</span
               >
             </div>
           </div>
@@ -1037,7 +959,7 @@
             <article class="ox-card platform" role="listitem">
               <div class="platform-top">
                 <span class="ox-badge ox-badge-live">Live</span>
-                <span class="platform-latency">~15 ms RT</span>
+                <span class="platform-latency">Browser audio</span>
               </div>
               <div class="platform-icons">
                 <span class="platform-icon-chip" title="WebAssembly">
@@ -1068,7 +990,7 @@
             <article class="ox-card platform" role="listitem">
               <div class="platform-top">
                 <span class="ox-badge ox-badge-live">Live</span>
-                <span class="platform-latency">&lt;5 ms RT</span>
+                <span class="platform-latency">Native audio I/O</span>
               </div>
               <div class="platform-icons">
                 <span class="platform-icon-chip" title="macOS">
@@ -1083,8 +1005,8 @@
               </div>
               <h3>Desktop App</h3>
               <p>
-                Lean ~12 MB native C++ shell using <code>miniaudio</code> and system webviews —
-                direct metal audio I/O on macOS, Windows, and Linux without Electron bloat.
+                Lean native C++ shell using <code>miniaudio</code> and system webviews — direct
+                metal audio I/O on macOS, Windows, and Linux without Electron bloat.
               </p>
               <a class="platform-link" href="#download">Download Desktop ↓</a>
             </article>
@@ -1092,7 +1014,7 @@
             <article class="ox-card platform" role="listitem">
               <div class="platform-top">
                 <span class="ox-badge ox-badge-beta">Beta</span>
-                <span class="platform-latency">Host Buffer</span>
+                <span class="platform-latency">0 ms added</span>
               </div>
               <div class="platform-icons">
                 <span class="platform-icon-chip" title="VST3 / CLAP / AU">
@@ -1119,7 +1041,7 @@
             <article class="ox-card platform" role="listitem">
               <div class="platform-top">
                 <span class="ox-badge ox-badge-planned">Planned</span>
-                <span class="platform-latency">5–20 ms RT</span>
+                <span class="platform-latency">Not available yet</span>
               </div>
               <div class="platform-icons">
                 <span class="platform-icon-chip" title="iOS">
@@ -1150,7 +1072,7 @@
       <section class="section reveal-section" id="open-source" aria-labelledby="oss-title">
         <div class="container">
           <div class="section-head">
-            <span class="section-kicker">06 · Open Source &amp; Engineering</span>
+            <span class="section-kicker">Open Source &amp; Engineering</span>
             <h2 id="oss-title">Built in the open, owned by players</h2>
             <p class="sub">
               Zero lock-in, zero background phone-home, and lock-free audio thread guarantees tested
@@ -1267,7 +1189,7 @@
       <section class="section reveal-section" id="download" aria-labelledby="download-title">
         <div class="container">
           <div class="section-head">
-            <span class="section-kicker">07 · Install &amp; Play</span>
+            <span class="section-kicker">Install &amp; Play</span>
             <h2 id="download-title">Download OpenAxe</h2>
             <p class="sub">
               Auto-detected for your platform. Prefer zero setup?
@@ -1342,7 +1264,7 @@
       <section class="section reveal-section" id="faq" aria-labelledby="faq-title">
         <div class="container">
           <div class="section-head">
-            <span class="section-kicker">08 · Quick-Start FAQ</span>
+            <span class="section-kicker">Quick-Start FAQ</span>
             <h2 id="faq-title">Frequently asked questions</h2>
           </div>
 
@@ -1387,14 +1309,28 @@
             </details>
 
             <details class="faq-item">
-              <summary>What are the LEARN and VISUALS views?</summary>
+              <summary>What can I do in OpenAxe besides playing through the rig?</summary>
               <div class="faq-answer">
                 <p>
-                  <strong>LEARN</strong> is a practice room beside the rig: play backing tracks at
-                  any speed or key, open and edit Guitar Pro, MusicXML and MIDI tabs, loop sections
-                  and score your practice runs, in the Web Studio and the desktop app.
-                  <strong>VISUALS</strong> turns your playing into audio-reactive WebGPU scenes that
-                  follow your volume, pitch and tone, with presets, MIDI Learn and video recording.
+                  OpenAxe has six views. <strong>RIG</strong> is the amp, cab and effects grid.
+                  <strong>THEORY</strong> teaches scales, chords, progressions and ear training.
+                  <strong>TABS</strong> opens and edits Guitar Pro, MusicXML, MIDI and AlphaTex and
+                  plays them through your rig. <strong>PLAYER</strong> plays backing tracks at any
+                  speed or pitch with A-B loops and set lists. <strong>VISUALS</strong> turns your
+                  playing into audio-reactive WebGPU scenes you can record.
+                  <strong>CAPTURE</strong> trains your own <code>.nam</code> models.
+                </p>
+              </div>
+            </details>
+
+            <details class="faq-item">
+              <summary>Can I make my own Neural Amp Modeler captures?</summary>
+              <div class="faq-answer">
+                <p>
+                  Yes. The <strong>CAPTURE</strong> view takes a dry/wet WAV pair or re-amps your
+                  own gear through your audio interface, aligns the recordings, trains a
+                  <code>.nam</code> model on your GPU (WebGPU) or CPU in the browser, and lets you
+                  audition and save it straight onto the rig.
                 </p>
               </div>
             </details>
