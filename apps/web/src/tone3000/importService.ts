@@ -39,6 +39,8 @@ export interface ImportResult {
 export interface BlockLoadTarget {
   loadModel: (json: string, info: { id: string; name: string }) => Promise<unknown>
   loadIR: (buffer: AudioBuffer, info: { id: string; name: string }) => void
+  /** What the target block holds now (library id + name), or null when empty. */
+  getLoaded?: () => { id: string; name: string } | null
 }
 
 /**

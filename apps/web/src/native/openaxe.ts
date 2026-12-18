@@ -322,6 +322,10 @@ export interface OpenAxeBridge {
   midiInputs(): Promise<OpenAxeMidiInputs>
   /** The one input that feeds the synth and the UI; null = every input. */
   midiSelectInput(args: { id: string | null }): Promise<OpenAxeOk>
+  /** Multi-device MIDI routing rules (PRD §6.2 I1/I2, desktop only). */
+  midiSetDevices(args: OpenAxeMidiDeviceRules): Promise<OpenAxeOk>
+  /** Releases any stuck synth notes on desktop MIDI outputs/synths (PRD §6.2 I6). */
+  midiAllNotesOff(): Promise<OpenAxeOk>
   /** Messages received since the last poll, oldest first. Notes have already
    * reached the synth blocks natively; these are for the UI's mappings. */
   midiPoll(): Promise<OpenAxeMidiPoll>
@@ -391,6 +395,19 @@ export interface OpenAxeSynthTracking {
   hz: number
   confidence: number
   gate: boolean
+}
+
+export interface OpenAxeMidiDeviceRule {
+  id: string
+  enabled: boolean
+  /** 0..15 channel filter, or null for all channels. */
+  channel: number | null
+  role: 'both' | 'rig' | 'synth'
+}
+
+export interface OpenAxeMidiDeviceRules {
+  defaultEnabled: boolean
+  devices: OpenAxeMidiDeviceRule[]
 }
 
 export interface OpenAxeMidiPoll extends OpenAxeOk {
@@ -647,6 +664,15 @@ class NativeBridge implements OpenAxeBridge {
   }
   midiSelectInput(args: { id: string | null }) {
     return this.call<OpenAxeOk>('midiSelectInput', args)
+  }
+  midiSetDevices(args: OpenAxeMidiDeviceRules) {
+    return this.call<OpenAxeOk>('midiSetDevices', {
+      defaultEnabled: args.defaultEnabled,
+      devices: args.devices,
+    })
+  }
+  midiAllNotesOff() {
+    return this.call<OpenAxeOk>('midiAllNotesOff')
   }
   midiPoll() {
     return this.call<OpenAxeMidiPoll>('midiPoll')

@@ -1,6 +1,16 @@
-import { FEATURE_BY_ID, type AudioFeatures } from './audio/features'
+import { FEATURE_BY_ID, type AudioFeatures, type FeatureId } from './audio/features'
 import { follow } from './audio/FeatureEngine'
-import type { ModCurve, Modulation, NumberParam, ParamValues, SceneParam } from './types'
+import { CENTERED_FEATURES } from '../motion/calibration'
+import { isMotionFeatureId, MOTION_FEATURE_BY_ID } from '../motion/features'
+import type { MotionFeatureId, MotionFrame } from '../motion/types'
+import type {
+  ModCurve,
+  ModSourceId,
+  Modulation,
+  NumberParam,
+  ParamValues,
+  SceneParam,
+} from './types'
 
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v)
 
@@ -10,6 +20,34 @@ export const CURVES: readonly { value: ModCurve; label: string }[] = [
   { value: 'expo', label: 'Expo' },
   { value: 'gate', label: 'Gate' },
 ]
+
+export interface ModSourceInfo {
+  readonly id: ModSourceId
+  readonly label: string
+  readonly description: string
+  readonly kind: 'audio' | 'motion'
+  readonly cyclic?: boolean
+}
+
+export function getModSourceInfo(source: ModSourceId): ModSourceInfo {
+  if (isMotionFeatureId(source)) {
+    const m = MOTION_FEATURE_BY_ID[source]
+    return {
+      id: m.id,
+      label: m.label,
+      description: m.description,
+      kind: 'motion',
+    }
+  }
+  const a = FEATURE_BY_ID[source as FeatureId]
+  return {
+    id: a.id,
+    label: a.label,
+    description: a.description,
+    kind: 'audio',
+    ...(a.cyclic !== undefined ? { cyclic: a.cyclic } : {}),
+  }
+}
 
 export function shape(curve: ModCurve, x: number): number {
   const v = clamp01(x)
@@ -34,9 +72,10 @@ function wrapDelta(a: number, b: number) {
 }
 
 /**
- * Applies audio routes to a scene's base values, once per frame. Keeps the
- * per-route smoothing state between frames; drop it with `reset()` when the
- * scene changes.
+ * Applies audio and motion routes to a scene's base values, once per frame.
+ * Motion routes rest at zero effect whenever the camera is off or out of view
+ * (PRD §6.3 V2). Keeps per-route smoothing state between frames; drop it with
+ * `reset()` when the scene changes.
  */
 export class Modulator {
   private readonly state = new Map<string, number>()
@@ -52,6 +91,7 @@ export class Modulator {
     audio: Readonly<AudioFeatures>,
     dt: number,
     out: ParamValues,
+    motion?: Readonly<MotionFrame>,
   ): ParamValues {
     for (const key in out) delete out[key]
     Object.assign(out, base)
@@ -64,19 +104,35 @@ export class Modulator {
       if (!m.enabled || m.amount === 0) continue
       const p = byKey.get(m.param)
       if (!p) continue
-      const cyclic = FEATURE_BY_ID[m.source]?.cyclic ?? false
-      const raw = audio[m.source] ?? 0
+
+      const isMotion = isMotionFeatureId(m.source)
+      const cyclic = isMotion ? false : (FEATURE_BY_ID[m.source as FeatureId]?.cyclic ?? false)
+      // PRD §6.3 V2: motion routes rest at zero effect when camera is off or person is out of view.
+      // Head, lean and neck angle go both ways from their middle, so sitting
+      // straight is zero too and turning the camera on moves nothing.
+      const centered = isMotion && CENTERED_FEATURES.has(m.source as MotionFeatureId)
+      const raw = isMotion
+        ? motion?.active && motion.confidence > 0
+          ? centered
+            ? (motion.features[m.source as MotionFeatureId] - 0.5) * 2
+            : (motion.features[m.source] ?? 0)
+          : 0
+        : (audio[m.source as FeatureId] ?? 0)
+
       let s = this.state.get(m.id)
       if (s === undefined) s = raw
       else if (cyclic) {
         const tau = m.attack
         s = tau > 0 ? s + wrapDelta(s, raw) * (1 - Math.exp(-dt / tau)) : raw
         s -= Math.floor(s)
+      } else if (raw < 0 || (raw === 0 && s < 0)) {
+        // Attack is moving away from zero, on either side of it.
+        s = -follow(-s, -raw, dt, m.attack, m.release)
       } else s = follow(s, raw, dt, m.attack, m.release)
       this.state.set(m.id, s)
 
       // A cyclic source's value already is a position on the wheel: no curve.
-      const v = cyclic ? s : shape(m.curve, s)
+      const v = cyclic ? s : s < 0 ? -shape(m.curve, -s) : shape(m.curve, s)
       const current = out[p.key]
       if (typeof current !== 'number') continue
       out[p.key] = current + m.amount * v * (p.max - p.min)

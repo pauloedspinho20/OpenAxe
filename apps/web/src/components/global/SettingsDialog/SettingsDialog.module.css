@@ -170,3 +170,20 @@
 .tabPanel[hidden] {
   display: none;
 }
+
+/* Seven tabs don't fit a phone: scroll them instead of cutting every label. */
+@media (max-width: 600px) {
+  .tabs {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .tabs > [role='tablist'] {
+    width: max-content;
+    min-width: 100%;
+  }
+
+  .tabs [role='tab'] {
+    flex: 1 0 auto;
+  }
+}

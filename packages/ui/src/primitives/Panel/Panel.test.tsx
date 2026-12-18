@@ -31,6 +31,17 @@ describe('Panel', () => {
     expect(screen.getByText('Amp')).toBeInTheDocument()
   })
 
+  it('renders the subtitle above the sublabel, beside the label', () => {
+    render(
+      <Panel label="Amp" subtitle="Twin Reverb" sublabel="twin-v5">
+        <p>content</p>
+      </Panel>,
+    )
+    const subtitle = screen.getByText('Twin Reverb')
+    expect(subtitle.nextElementSibling).toBe(screen.getByText('twin-v5'))
+    expect(subtitle.parentElement).toHaveClass(styles.captions!)
+  })
+
   it('renders a header for corner content alone, with no label', () => {
     const { container } = render(
       <Panel corner={<span>gear</span>}>

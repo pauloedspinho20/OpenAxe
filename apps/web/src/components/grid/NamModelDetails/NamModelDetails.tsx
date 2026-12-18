@@ -3,7 +3,8 @@ import type { Tone3000LibraryEntry } from '../../../tone3000/library'
 import { Tone3000Library, useTone3000Library } from '../../../tone3000/library'
 import { apiListModels } from '../../../tone3000/client'
 import { bulkDownloadToneModels } from '../../../tone3000/bulkDownload'
-import type { Tone3000Model, Tone3000Slot } from '../../../tone3000/types'
+import { useTone3000Browser } from '../../../tone3000/browserStore'
+import type { Gear, Tone3000Model, Tone3000Slot } from '../../../tone3000/types'
 import { Dialog, HardwareButton, OutlineButton } from '@openaxe/ui'
 import { EffectParamsPanel } from '../../global/EffectParamsPanel/EffectParamsPanel'
 import type { Block } from '../../../engine/blocks/Block'
@@ -85,6 +86,8 @@ export function NamModelDetails({
   const uploadedOn = formatDate(tone?.created_at ?? null)
   const resolvedSlot: Tone3000Slot = slot ?? entry?.kind ?? 'model'
 
+  const openBrowser = useTone3000Browser((s) => s.openBrowser)
+  const catalogOpen = useTone3000Browser((s) => s.open)
   const libraryEntries = useTone3000Library((s) => s.entries)
   const [liveModels, setLiveModels] = useState<Tone3000Model[] | null>(null)
   const [modelsLoading, setModelsLoading] = useState(false)
@@ -256,7 +259,7 @@ export function NamModelDetails({
   }
 
   const missingCount = displayModels ? displayModels.filter((m) => !isCached(m.id)).length : 0
-  const VARIANT_LIMIT = 6
+  const VARIANT_LIMIT = 12
   const [showAllVariants, setShowAllVariants] = useState(false)
 
   useEffect(() => {
@@ -278,8 +281,26 @@ export function NamModelDetails({
       open={open}
       onClose={onClose}
       title="Model Details"
+      // Set here, not inherited: opened from the catalog, this dialog renders inside the
+      // catalog's and would pick up its wider --dialog-w.
+      width="min(760px, 100%)"
       mobilePresentation="sheet"
       zIndex={zIndex}
+      headerActions={
+        // Only for a block in the rig, and not when this dialog sits on the catalog already.
+        block && blockId && !catalogOpen ? (
+          <HardwareButton
+            size="small"
+            label="Models"
+            title="Browse the Tone3000 catalog"
+            onClick={() => {
+              // The catalog layers below this dialog, so it has to close first.
+              onClose()
+              openBrowser({ blockId, slot: resolvedSlot, gear: block.kind as Gear })
+            }}
+          />
+        ) : undefined
+      }
     >
       {open && block && blockId && (
         <>

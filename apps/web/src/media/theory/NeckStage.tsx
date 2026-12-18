@@ -5,10 +5,17 @@
  * scales that hold it).
  */
 import { HardwareButton } from '@openaxe/ui'
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useMemo, useState, type ReactNode } from 'react'
 
 import { isMidiSupported, requestMidiAccess } from '../../midi/midiAccess'
+import {
+  checkChordFingering,
+  checkSingleNoteFingering,
+  type FingeringVerdict,
+} from '../../motion/fingeringCheck'
+import { tipsForStringCount } from '../../motion/neckTracker'
 import { useMidiStore } from '../../state/midiStore'
+import { getLatestFingertips, useMotionStore } from '../../state/motionStore'
 import { nameChord } from '../tabs/chords'
 import { FretNeck, type NeckHighlight } from '../tabs/FretboardPanel'
 import type { FretPos } from '../tabs/fretboard'
@@ -21,7 +28,8 @@ import { useTheory } from './theoryContext'
 import { NECK_RANGES, parsePos, plain, posId } from './theoryShared'
 import styles from './TheoryView.module.css'
 import type { LitStep } from './useAudition'
-import { useListen } from './useListen'
+import { useListen, type Heard } from './useListen'
+import { useTheoryCameraNav } from './useTheoryCameraNav'
 
 export interface Preview {
   steps: LitStep[]
@@ -146,6 +154,54 @@ export function NeckStage({
   })()
   const heardKeys = listening && listen.heard && keys ? [listen.heard.pitch] : []
 
+  // Camera fingering check (PRD §6.5 T3, T4, T7). Judged once, from where the
+  // fingers were when the note was heard, and shown until the next note.
+  const cameraReady = useMotionStore(
+    (s) => s.status === 'running' && Boolean(s.neckCalibrations[s.deviceId ?? 'default']),
+  )
+  const [fingering, setFingering] = useState<{ verdict: FingeringVerdict; reason: string } | null>(
+    null,
+  )
+  const judge = (heard: Heard) => {
+    const openMidi = open.slice(1)
+    const fingertips = tipsForStringCount(getLatestFingertips(), openMidi.length)
+    if (wholeChord) {
+      return checkChordFingering({
+        expectedNotes: highlight.map((h) => ({ string: h.string, fret: h.fret })),
+        fingertips,
+        openStringMidi: openMidi,
+      })
+    }
+    // Every shown place that gives this exact note is a right one.
+    const expected = highlight.filter((h) => open[h.string]! + h.fret === heard.pitch)
+    if (expected.length === 0) return null
+    return checkSingleNoteFingering({
+      expected: expected.map((h) => ({ string: h.string, fret: h.fret })),
+      detectedMidiNote: heard.pitch,
+      fingertips,
+      openStringMidi: openMidi,
+    })
+  }
+  const onHeard = useEffectEvent((heard: Heard) => {
+    setFingering(cameraReady && !keys ? judge(heard) : null)
+  })
+  const heardNow = listening ? listen.heard : null
+  useEffect(() => {
+    if (heardNow) onHeard(heardNow)
+  }, [heardNow])
+  const fingeringVerdict = listening && cameraReady && !keys ? fingering : null
+
+  useTheoryCameraNav({
+    onTogglePlay: () => {
+      if (audition.playing) {
+        stop()
+        return
+      }
+      const p = canPlay ? preview() : null
+      if (p) play(p.steps, p.timbre)
+    },
+  })
+
   return (
     <>
       <div className={styles.toolbar}>
@@ -208,6 +264,28 @@ export function NeckStage({
               {checker.steps.length > 1 && (
                 <span>
                   {checker.index + 1} / {checker.steps.length}
+                </span>
+              )}
+              {fingeringVerdict && (
+                <span
+                  className={
+                    fingeringVerdict.verdict === 'correct'
+                      ? styles.dim
+                      : fingeringVerdict.verdict === 'not_sure'
+                        ? styles.dim
+                        : styles.warn
+                  }
+                  title={fingeringVerdict.reason}
+                  data-fingering-verdict={fingeringVerdict.verdict}
+                >
+                  Camera:{' '}
+                  {fingeringVerdict.verdict === 'correct'
+                    ? 'Right spot'
+                    : fingeringVerdict.verdict === 'wrong_position'
+                      ? 'Wrong position'
+                      : fingeringVerdict.verdict === 'wrong_finger'
+                        ? 'Wrong finger'
+                        : 'Not sure'}
                 </span>
               )}
               <strong>Play {checker.missing.map((p) => say(ROOT_NAMES[p]!)).join(' ')}</strong>

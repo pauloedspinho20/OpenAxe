@@ -24,5 +24,7 @@
   <true/>
   <key>NSMicrophoneUsageDescription</key>
   <string>OpenAxe uses the microphone as audio input for the guitar rig.</string>
+  <key>NSCameraUsageDescription</key>
+  <string>OpenAxe uses the camera on-device for hands, head, and body motion control. Video is never uploaded or recorded.</string>
 </dict>
 </plist>

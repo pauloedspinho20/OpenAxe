@@ -2,7 +2,10 @@ import { ContextMenu, type ContextMenuAnchor, type ContextMenuItem } from '@open
 import { actionKey } from '../../../midi/actions'
 import { armLearn } from '../../../midi/midiAccess'
 import { formatMidiMatch } from '../../../midi/message'
+import { getShellKind } from '../../../native/openaxe'
 import { useMidiStore } from '../../../state/midiStore'
+import { useMotionStore } from '../../../state/motionStore'
+import { useCameraParamModal } from '../../motion/CameraParamModal'
 
 export interface ParamMidiTarget {
   blockId: string
@@ -33,6 +36,12 @@ export function ParamMidiMenu({ anchor, target, onClose }: ParamMidiMenuProps) {
   const learningKey = useMidiStore((s) => s.learning?.actionKey)
   const supported = useMidiStore((s) => s.supported)
   const permission = useMidiStore((s) => s.permission)
+  const cameraMapping = useMotionStore((s) =>
+    target
+      ? s.rigMappings.find((m) => m.blockId === target.blockId && m.paramKey === target.paramKey)
+      : undefined,
+  )
+  const isPlugin = getShellKind() === 'plugin'
 
   const open = anchor !== null && target !== null
   const learningThis = key !== null && learningKey === key
@@ -75,6 +84,14 @@ export function ParamMidiMenu({ anchor, target, onClose }: ParamMidiMenuProps) {
       label: 'Clear MIDI mapping',
       danger: true,
       onSelect: () => useMidiStore.getState().clearMappingForAction(key),
+    })
+  }
+  if (target && !isPlugin) {
+    items.push({
+      id: 'camera-control',
+      label: cameraMapping ? 'Edit camera control…' : 'Control with camera…',
+      title: 'Drive this knob smoothly with head, mouth, hand, or guitar movement',
+      onSelect: () => useCameraParamModal.getState().openFor(target),
     })
   }
 

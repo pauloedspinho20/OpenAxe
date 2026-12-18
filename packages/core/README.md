@@ -36,8 +36,8 @@ APIs (web via Emscripten/WASM, desktop, VST3/CLAP/AU/AAX, iOS, Android).
   `openaxe::engine::AudioEngine`, a layer on top of `GraphRig` that gives
   each block a live DSP object (NAM for the 5 amp-family kinds, one of the
   4 permissive reverb algorithms for `kReverb`, one of the 5 DSPark effects for
-  `kCompressor`/`kEq`/`kNoiseGate`/`kTremolo`/`kPhaser`, hand-written wrappers for
-  `kFlanger`/`kDelay`, DaisySP's chorus for `kChorus`, and passthrough
+  `kCompressor`/`kEq`/`kNoiseGate`/`kTremolo`/`kPhaser`, hand-written DSP for
+  `kChorus`/`kFlanger`/`kDelay`, and passthrough
   for `kCab`/`kMixer`, which aren't DSP effect kinds), pre-allocated
   buffers, and real column-ordered signal routing.
   `include/openaxe/api.h` + `src/api.cpp`
@@ -58,14 +58,11 @@ APIs (web via Emscripten/WASM, desktop, VST3/CLAP/AU/AAX, iOS, Android).
     native Web Audio nodes — wired to the web app via `apps/web/public/
 wasm-core/{compressor,eq,noiseGate,tremolo}Worklet.js` and the matching
     TS classes.
-- **Chorus** (`include/openaxe/dsp/chorus.h` + `src/dsp/chorus.cpp`) — wraps
-  the MIT-licensed chorus from [`electro-smith/DaisySP`](https://github.com/electro-smith/DaisySP)
-  (`third_party/daisysp`, its `Source/Effects/chorus.{h,cpp}`) behind the same
-  thin-class interface, replacing a hand-rolled single-voice implementation
-  (issue #359). 5 params: rate/depth/delay/feedback/stereo. DaisySP's internal
-  equal wet/dry mix and pan/gain scaling are stripped in the wrapper so the
-  engine's own `mix` knob owns the blend; `stereo` sweeps the right channel's
-  LFO at a slightly higher rate for drift-based width, or collapses to mono.
+- **Chorus** (`include/openaxe/dsp/chorus.h` + `src/dsp/chorus.cpp`) — native
+  modulated delay built on `internal::VariableDelay` (issue #622), replacing
+  the earlier DaisySP wrapper. 5 params: rate/depth/delay/feedback/stereo.
+  Output is wet-only, so the engine's own `mix` knob owns the blend; `stereo`
+  holds the right channel's LFO 90° ahead of the left, or collapses to mono.
 - **Phaser** (`include/openaxe/dsp/phaser.h` + `src/dsp/phaser.cpp`) — wraps
   `dspark::Phaser` through the same `DsparkEffect` adapter as the Compressor,
   voiced as an MXR Phase 90 (issue #317): the EVH pedal's circuit with its
@@ -325,14 +322,13 @@ binding documents.
 
 ## Vendored third-party DSP libraries
 
-All added as git submodules under `third_party/`, and all wired into the
-build — every one backs a real effect kind:
+All added as git submodules under `third_party/`:
 
 | Path       | Upstream                                                                                | License | Wired into the build?                                              |
 | ---------- | --------------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------ |
 | `nam-core` | [`sdatkinson/NeuralAmpModelerCore`](https://github.com/sdatkinson/NeuralAmpModelerCore) | MIT     | **Yes** — see `nam_amp.cpp` above                                  |
 | `dspark`   | [`CristianMoresi/DSPark`](https://github.com/CristianMoresi/DSPark)                     | MIT     | **Yes** — Compressor/Equalizer/NoiseGate/Tremolo/Phaser, see above |
-| `daisysp`  | [`electro-smith/DaisySP`](https://github.com/electro-smith/DaisySP)                     | MIT     | **Yes** — Chorus (its `Source/Effects/chorus.{h,cpp}`), see above  |
+| `daisysp`  | [`electro-smith/DaisySP`](https://github.com/electro-smith/DaisySP)                     | MIT     | **No** — unused since the native Chorus (issue #622)               |
 
 The reverb algorithms (hall/room/plate/early-reflections/spring) are
 hand-written and vendor nothing, so the Pro link set contains no GPL/LGPL

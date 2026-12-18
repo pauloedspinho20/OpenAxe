@@ -183,6 +183,31 @@ not found` when a scene compiles. A `Fn().setLayout()` function becomes one
   are loaded with a dynamic `import()` and kept by the engine.
 - **Workaround:** reload the page after editing a scene.
 
+## MediaPipe Tasks Vision (`@mediapipe/tasks-vision`, camera control)
+
+All worked around in `apps/web/src/motion/visionWorker.ts`.
+
+### The classic runtime build fails in a module worker
+
+`FilesetResolver.forVisionTasks(base)` loads its runtime with
+`importScripts()`, which module workers don't have. Every model then fails to
+load. Pass `true` as the second argument to get the `vision_wasm_module_*`
+build (the only one `vite.config.ts` copies).
+
+### The second model fails with "ModuleFactory not set"
+
+MediaPipe reads `self.ModuleFactory` and clears it after each model, counting
+on the loader script to set it again. An ES module only runs once, so the first
+model loads and the rest don't. We import the factory ourselves and set it again
+before each model.
+
+### Usage metrics are sent to Google, past the page's CSP
+
+The library posts usage metrics to `odml.pa.googleapis.com`. A `<meta>` CSP
+doesn't apply inside a worker loaded from a URL, so it can't stop them.
+`networkGuard.ts` refuses every cross-origin request in the worker and has to be
+installed before the library is imported.
+
 ## Neural Amp Modeler core (`NeuralAmpModelerCore` 0.6)
 
 ### Captures aren't resampled to the host rate

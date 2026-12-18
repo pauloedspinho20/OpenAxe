@@ -89,6 +89,19 @@ describe('components/SettingsDialog', () => {
       expect(useSettingsStore.getState().settingsTab).toBe('storage')
     })
 
+    it('has a Camera tab, except in a plugin', () => {
+      useSettingsStore.setState({ settingsTab: 'camera' })
+      const { unmount } = renderDialog()
+      expect(screen.getByRole('tabpanel', { name: 'Camera' })).toBeVisible()
+      expect(screen.getByRole('button', { name: 'Start Camera' })).toBeInTheDocument()
+      unmount()
+
+      vi.mocked(getShellKind).mockReturnValue('plugin')
+      renderDialog()
+      expect(screen.queryByRole('tab', { name: 'Camera' })).toBeNull()
+      expect(screen.getByRole('tabpanel', { name: 'Audio' })).toBeVisible()
+    })
+
     it('moves between tabs with the arrow keys', () => {
       renderDialog()
       const audio = screen.getByRole('tab', { name: 'Audio' })

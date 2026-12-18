@@ -34,6 +34,7 @@ export function executeMidiParamAction(
   blockId: string,
   paramKey: string,
   midiValue: number,
+  normalizedValue?: number,
 ): boolean {
-  return applyMidiParamValue(blockId, paramKey, midiValue)
+  return applyMidiParamValue(blockId, paramKey, midiValue, normalizedValue)
 }
