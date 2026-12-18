@@ -181,7 +181,7 @@ const capStreak = () =>
   `<circle cx="64" cy="64" r="${CAP_RADIUS}" fill="#fff8e2" mask="url(#streak-light)"/><circle cx="64" cy="64" r="${CAP_RADIUS}" fill="#30220e" mask="url(#streak-shade)"/>`
 
 /**
- * Lathe rings at 3% each way. The live cap spaces them 3px apart, so a
+ * Lathe rings at 1.5% each way. The live cap spaces them 3px apart, so a
  * smaller knob gets fewer; at icon sizes one ring per viewBox unit reads the
  * same on the large icons and averages out to nothing on the small ones.
  */
@@ -189,8 +189,8 @@ function capRings(pitch = 1) {
   const rings = []
   for (let r = pitch / 4; r < CAP_RADIUS; r += pitch) {
     rings.push(
-      `<circle r="${round(r)}" stroke="#fff6de" stroke-opacity=".03" stroke-width="${pitch / 2}"/>`,
-      `<circle r="${round(r + pitch / 2)}" stroke="#3c2c16" stroke-opacity=".03" stroke-width="${pitch / 2}"/>`,
+      `<circle r="${round(r)}" stroke="#fff6de" stroke-opacity=".015" stroke-width="${pitch / 2}"/>`,
+      `<circle r="${round(r + pitch / 2)}" stroke="#3c2c16" stroke-opacity=".015" stroke-width="${pitch / 2}"/>`,
     )
   }
   return `<g transform="translate(64 64)" fill="none">${rings.join('')}</g>`

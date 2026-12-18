@@ -42,7 +42,6 @@
 }
 
 .highlighted::after {
-  border-color: var(--accent);
   box-shadow: 0 0 8px var(--accent-dim);
 }
 
@@ -110,8 +109,8 @@
        into a few pixels */
     repeating-radial-gradient(
       circle closest-side,
-      rgba(255, 246, 222, 0.03) 0 1.5px,
-      rgba(60, 44, 22, 0.03) 1.5px 3px
+      rgba(255, 246, 222, 0.025) 0 1.5px,
+      rgba(60, 44, 22, 0.025) 1.5px 3px
     ),
     /* bow-tie highlight along the light axis, brighter on the near side */
     conic-gradient(
