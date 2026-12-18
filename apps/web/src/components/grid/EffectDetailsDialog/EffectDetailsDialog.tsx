@@ -1,5 +1,13 @@
 import { useEffect, useMemo, useState, type MouseEvent } from 'react'
-import { Dialog, HardwareButton, HardwareKnob, Select, type ContextMenuAnchor } from '@openaxe/ui'
+import {
+  Dialog,
+  HardwareButton,
+  HardwareKnob,
+  HelpIcon,
+  Select,
+  type ContextMenuAnchor,
+} from '@openaxe/ui'
+import { startTour } from '../../../onboarding/tourRunner'
 import type { GraphRig } from '../../../engine/GraphRig'
 import type { BlockKind } from '../../../engine/blocks/Block'
 import {
@@ -126,6 +134,16 @@ export function EffectDetailsDialog({ open, onClose, kind, blockId, rig }: Props
       title={`${label} Details`}
       width="fit-content"
       mobilePresentation="sheet"
+      headerActions={
+        <HardwareButton
+          size="small"
+          icon={<HelpIcon size={14} />}
+          iconOnly
+          label="Tour this dialog"
+          title={kind === 'synth' ? 'Tour Synth Console' : 'Tour Block Details & Presets'}
+          onClick={() => void startTour(kind === 'synth' ? 'synth' : 'block-details')}
+        />
+      }
     >
       <EffectDetailsDialogBody
         open={open}
@@ -293,7 +311,9 @@ function EffectDetailsDialogBody({
   return (
     <>
       <div className={styles.body}>
-        <BlockPresetBar kind={kind} blockId={blockId} values={values} variant="full" />
+        <div data-tour="block-preset-bar">
+          <BlockPresetBar kind={kind} blockId={blockId} values={values} variant="full" />
+        </div>
 
         {kind === 'synth' ? (
           <SynthDetailsPanel
@@ -359,7 +379,7 @@ function EffectDetailsDialogBody({
             ) : (
               <>
                 {schema.length > 0 && (
-                  <div className={styles.section}>
+                  <div className={styles.section} data-tour="effect-details-controls">
                     <span className={styles.sectionTitle}>Controls</span>
                     <div className={styles.groups}>
                       {groupFields(schema).map(([g, fields]) => (
@@ -377,7 +397,7 @@ function EffectDetailsDialogBody({
                         </div>
                       ))}
 
-                      <div className={styles.group}>
+                      <div className={styles.group} data-tour="block-monitor">
                         <BlockMonitorControls
                           active={open}
                           blockId={blockId}

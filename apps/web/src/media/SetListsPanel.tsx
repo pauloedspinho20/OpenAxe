@@ -25,7 +25,7 @@ export function SetListsPanel() {
   }
   if (open) return <SetEditor list={open} onBack={() => setOpenId(null)} />
   return (
-    <div className={styles.sets}>
+    <div className={styles.sets} data-tour="media-setlists">
       <div className={styles.setCreate}>
         <input
           value={name}
@@ -77,7 +77,7 @@ function SetEditor({ list, onBack }: { list: SetList; onBack: () => void }) {
   const byId = new Map(items.map((i) => [i.id, i]))
   const live = list.entries.filter((e) => byId.has(e.itemId))
   return (
-    <div className={styles.sets}>
+    <div className={styles.sets} data-tour="media-setlists">
       <div className={styles.setHead}>
         <HardwareButton size="small" label="◀ Sets" onClick={onBack} />
         <input

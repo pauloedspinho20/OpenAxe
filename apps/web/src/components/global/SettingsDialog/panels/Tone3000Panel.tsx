@@ -25,7 +25,7 @@ export function Tone3000Panel({ jobs }: { jobs: Tone3000Jobs }) {
 
   return (
     <>
-      <section className={styles.section}>
+      <section className={styles.section} data-tour="settings-tone3000">
         <span className={`label ${styles.sectionLabel}`}>Tone3000 Account</span>
         <div className={styles.row}>
           <p className={styles.sectionHint}>

@@ -17,7 +17,7 @@ export interface UseOnboardingControllerOptions {
 const FIRST_RUN_DELAY_MS = 250
 
 const VIEW_HINT_COPY: Record<
-  'theory' | 'tabs' | 'player' | 'visuals',
+  'theory' | 'tabs' | 'player' | 'visuals' | 'capture',
   { title: string; description: string }
 > = {
   theory: {
@@ -36,6 +36,10 @@ const VIEW_HINT_COPY: Record<
   visuals: {
     title: 'Welcome to VISUALS',
     description: 'Audio-reactive 3D scenes driven live by your guitar and rig.',
+  },
+  capture: {
+    title: 'Welcome to CAPTURE',
+    description: 'Capture real amps or WAV pairs, align them, and train .nam models locally.',
   },
 }
 
@@ -94,14 +98,15 @@ export function useOnboardingController({
     return () => window.clearTimeout(timer)
   }, [isReady, setupStatus, isPluginShell, welcomeCompleted])
 
-  // Offer a non-blocking contextual tour toast on the first visit to THEORY, TABS, PLAYER, or VISUALS.
+  // Offer a non-blocking contextual tour toast on the first visit to THEORY, TABS, PLAYER, VISUALS, or CAPTURE.
   useEffect(() => {
     if (!isReady || setupStatus !== 'done' || isPluginShell || isRunning) return
     if (
       activeView !== 'theory' &&
       activeView !== 'tabs' &&
       activeView !== 'player' &&
-      activeView !== 'visuals'
+      activeView !== 'visuals' &&
+      activeView !== 'capture'
     )
       return
     if (sessionHintedRef.current.has(activeView)) return

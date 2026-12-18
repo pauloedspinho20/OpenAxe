@@ -1,7 +1,8 @@
 import { useEffect, useMemo } from 'react'
 import { useIOStore } from '../../../state/ioStore'
 import styles from './OutputDeviceDialog.module.css'
-import { Dialog, HardwareButton, Select } from '@openaxe/ui'
+import { Dialog, HardwareButton, HelpIcon, Select } from '@openaxe/ui'
+import { startTour } from '../../../onboarding/tourRunner'
 import { useGraphStore } from '../../../state/graphStore'
 import {
   BlockSpectrum,
@@ -40,29 +41,41 @@ export function OutputDeviceDialog({ open, onClose, rig }: OutputDeviceDialogPro
       title="Output"
       width="min(720px, 94vw)"
       mobilePresentation="sheet"
-    >
-      <div className={styles.row}>
-        <Select
-          label="Device"
-          value={io.outputDeviceId}
-          onChange={(e) => io.setOutputDevice(e.target.value)}
-        >
-          <option value="">Default output</option>
-          {io.outputDevices.map((d) => (
-            <option key={d.deviceId} value={d.deviceId}>
-              {d.label}
-            </option>
-          ))}
-        </Select>
+      headerActions={
         <HardwareButton
-          label="MUTE"
-          active={masterMuted}
-          tone="on"
-          title="Mute the output (the spectrum below keeps showing the signal)"
-          onClick={() => setMasterMuted(!masterMuted)}
+          size="small"
+          icon={<HelpIcon size={14} />}
+          iconOnly
+          label="Tour this dialog"
+          title="Tour Audio I/O & Tuner"
+          onClick={() => void startTour('audio-io')}
         />
+      }
+    >
+      <div data-tour="output-dialog">
+        <div className={styles.row}>
+          <Select
+            label="Device"
+            value={io.outputDeviceId}
+            onChange={(e) => io.setOutputDevice(e.target.value)}
+          >
+            <option value="">Default output</option>
+            {io.outputDevices.map((d) => (
+              <option key={d.deviceId} value={d.deviceId}>
+                {d.label}
+              </option>
+            ))}
+          </Select>
+          <HardwareButton
+            label="MUTE"
+            active={masterMuted}
+            tone="on"
+            title="Mute the output (the spectrum below keeps showing the signal)"
+            onClick={() => setMasterMuted(!masterMuted)}
+          />
+        </div>
+        {rig && <BlockSpectrum source={source} />}
       </div>
-      {rig && <BlockSpectrum source={source} />}
     </Dialog>
   )
 }

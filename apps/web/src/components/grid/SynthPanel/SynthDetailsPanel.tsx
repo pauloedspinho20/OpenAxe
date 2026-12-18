@@ -144,9 +144,9 @@ export function SynthDetailsPanel({
   }
 
   return (
-    <div className={styles.console}>
+    <div className={styles.console} data-tour="synth-console">
       {/* ── Tier 1: Note Source & Pitch Tracker  |  Play (Voice & MIDI) ──── */}
-      <div className={styles.tierTwoCol}>
+      <div className={styles.tierTwoCol} data-tour="synth-tracking">
         <section className={styles.card} aria-labelledby="synth-sec-tracking">
           <div className={styles.cardHeader}>
             <h3 id="synth-sec-tracking" className={styles.cardTitle}>
@@ -209,7 +209,7 @@ export function SynthDetailsPanel({
       </div>
 
       {/* ── Tier 2: Oscillators -> Mixer -> 24 dB Ladder Filter ──────────── */}
-      <div className={styles.tierSoundEngine}>
+      <div className={styles.tierSoundEngine} data-tour="synth-sound-engine">
         <section className={styles.card} aria-labelledby="synth-sec-osc">
           <div className={styles.cardHeader}>
             <h3 id="synth-sec-osc" className={styles.cardTitle}>
@@ -314,7 +314,7 @@ export function SynthDetailsPanel({
       </div>
 
       {/* ── Tier 3: Contours  |  Modulation  |  Output & Monitor ─────────── */}
-      <div className={styles.tierShaping}>
+      <div className={styles.tierShaping} data-tour="synth-shaping">
         <section className={styles.card} aria-labelledby="synth-sec-contours">
           <div className={styles.cardHeader}>
             <h3 id="synth-sec-contours" className={styles.cardTitle}>

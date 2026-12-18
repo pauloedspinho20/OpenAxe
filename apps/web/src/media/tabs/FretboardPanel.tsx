@@ -83,7 +83,10 @@ export function FretboardPanel({
   ]
 
   return (
-    <div className={`${t.fretPanel} ${embedded ? t.fretPanelEmbedded : ''}`}>
+    <div
+      className={`${t.fretPanel} ${embedded ? t.fretPanelEmbedded : ''}`}
+      data-tour="tab-fretboard"
+    >
       <div className={t.fretHead}>
         <ButtonGroup
           mode="radiogroup"

@@ -106,6 +106,7 @@ export function HeaderPerfWidget({ context }: HeaderPerfWidgetProps) {
   return (
     <div
       className={styles.widget}
+      data-tour="header-perf"
       title="CPU is an approximate main-thread load (from frame timing, not a literal OS reading). MEM is the JS heap size (Chrome/Edge only). LAT is the audio engine's reported round-trip latency."
     >
       <span className={styles.stat}>
