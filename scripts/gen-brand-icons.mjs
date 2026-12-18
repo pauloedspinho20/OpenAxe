@@ -56,44 +56,149 @@ function skirtPath(scale) {
   return parts.join(' ')
 }
 
-/** Stops of the `.cap` conic-gradient in HardwareKnob.module.css. */
-const CAP_STOPS = [
-  [0, 0xebd8b2],
-  [30, 0xd2bc96],
-  [72, 0xa8936b],
-  [120, 0xbea980],
-  [162, 0xe2cca6],
-  [205, 0xc0ab83],
-  [252, 0xa18c64],
-  [298, 0xc7b28c],
-  [332, 0xf3e1bc],
-  [360, 0xebd8b2],
+// --- Light ------------------------------------------------------------------
+// One top-left light, as in HardwareKnob: towards (47, 42) from the centre.
+
+const LIGHT = (() => {
+  const x = 47 - 64
+  const y = 42 - 64
+  const len = Math.hypot(x, y)
+  return { x: x / len, y: y / len }
+})()
+
+/**
+ * Mirrors buildScallopedSkirtFacets/facetFacing in HardwareKnob/geometry.ts and
+ * LitFacets in variants.tsx: the skirt's edge split into faces, each lit by how
+ * much it faces the light at the logo's angle, so the glints sit where the live
+ * knob shows them at that angle.
+ */
+function skirtFacets(scale) {
+  const step = (Math.PI * 2) / 7
+  const point = (angle, r) => [64 + r * Math.sin(angle), 64 - r * Math.cos(angle)]
+  const fmt = ([x, y]) => `${round(x)} ${round(y)}`
+  const radial = (angle) => ({ nx: Math.sin(angle), ny: -Math.cos(angle) })
+  const segment = (p, q) => {
+    const len = Math.hypot(q[0] - p[0], q[1] - p[1])
+    const nx = (q[1] - p[1]) / len
+    const ny = -(q[0] - p[0]) / len
+    const outward = nx * ((p[0] + q[0]) / 2 - 64) + ny * ((p[1] + q[1]) / 2 - 64) >= 0
+    return outward ? { nx, ny } : { nx: -nx, ny: -ny }
+  }
+  const facets = []
+  for (let k = 0; k < 7; k++) {
+    const c = (k + 0.5) * step
+    const flankStart = point(c - 17.5 * DEG, 47.4 * scale)
+    const toothLeft = point(c - 5.5 * DEG, 56.8 * scale)
+    const apex = point(c, 58.8 * scale)
+    const toothRight = point(c + 5.5 * DEG, 56.8 * scale)
+    const flankEnd = point(c + 17.5 * DEG, 47.4 * scale)
+    const prevFlankEnd = point(c - step + 17.5 * DEG, 47.4 * scale)
+    const valley = point(k * step, 45.6 * scale)
+    facets.push(
+      {
+        d: `M${fmt(prevFlankEnd)}Q${fmt(valley)} ${fmt(flankStart)}`,
+        ...radial(k * step),
+        weight: 0.55,
+      },
+      { d: `M${fmt(flankStart)}L${fmt(toothLeft)}`, ...segment(flankStart, toothLeft), weight: 1 },
+      { d: `M${fmt(toothLeft)}Q${fmt(apex)} ${fmt(toothRight)}`, ...radial(c), weight: 1 },
+      { d: `M${fmt(toothRight)}L${fmt(flankEnd)}`, ...segment(toothRight, flankEnd), weight: 1 },
+    )
+  }
+  return facets
+}
+
+function litFacets(scale, { glint, shade }) {
+  const t = AXE_ANGLE * DEG
+  return skirtFacets(scale)
+    .map(({ d, nx, ny, weight }) => {
+      const facing =
+        (nx * Math.cos(t) - ny * Math.sin(t)) * LIGHT.x +
+        (nx * Math.sin(t) + ny * Math.cos(t)) * LIGHT.y
+      const lit = facing > 0 ? glint * weight * facing ** 6 : 0
+      const dark = facing < 0 ? shade * -facing : 0
+      if (lit < 0.01 && dark < 0.01) return ''
+      return `<path d="${d}" stroke="${lit >= dark ? '#fff1dc' : '#000'}" stroke-opacity="${round(Math.max(lit, dark))}"/>`
+    })
+    .join('')
+}
+
+// --- Spun-brass cap: mirrors `.cap` in HardwareKnob.module.css ---------------
+
+/**
+ * The bow-tie highlight along the light axis: the CSS conic-gradient's stops,
+ * as how much light and how much shadow it lays on the brass at each angle
+ * (degrees clockwise from the light's direction). Every transition passes
+ * through transparent, so the two never mix.
+ */
+const CAP_STREAK_FROM = -37.7
+const CAP_STREAK_LIGHT = [
+  [0, 0.8],
+  [26, 0],
+  [154, 0],
+  [180, 0.5],
+  [206, 0],
+  [334, 0],
+  [360, 0.8],
+]
+const CAP_STREAK_SHADE = [
+  [0, 0],
+  [26, 0],
+  [90, 0.28],
+  [154, 0],
+  [206, 0],
+  [270, 0.28],
+  [334, 0],
+  [360, 0],
 ]
 
-function capColor(angle) {
-  const i = CAP_STOPS.findIndex(([a]) => a >= angle)
-  const [a0, c0] = CAP_STOPS[i - 1]
-  const [a1, c1] = CAP_STOPS[i]
-  const t = (angle - a0) / (a1 - a0)
-  const mix = [16, 8, 0].map((shift) => {
-    const from = (c0 >> shift) & 255
-    const to = (c1 >> shift) & 255
-    return Math.round(from + (to - from) * t)
-      .toString(16)
-      .padStart(2, '0')
-  })
-  return `#${mix.join('')}`
+function stopsAt(stops, angle) {
+  const i = Math.max(
+    1,
+    stops.findIndex(([a]) => a >= angle),
+  )
+  const [a0, v0] = stops[i - 1]
+  const [a1, v1] = stops[i]
+  return v0 + (v1 - v0) * ((angle - a0) / (a1 - a0))
 }
 
-/** SVG has no conic gradient; overlapping wedges reproduce the CSS one. */
-function capWedges(count = 90) {
+/**
+ * SVG has no conic gradient. Opaque grey wedges make a luminance mask for it
+ * (overlapping, so no seams), and a flat colour shows through the mask.
+ */
+function streakMask(id, stops, count = 180) {
   const step = 360 / count
-  return Array.from({ length: count }, (_, i) => {
-    const from = polar(i * step * DEG, CAP_RADIUS + 1)
-    const to = polar(Math.min((i + 2) * step, 360 + step) * DEG, CAP_RADIUS + 1)
-    return `<path d="M64 64L${from}L${to}Z" fill="${capColor((i + 0.5) * step)}"/>`
-  }).join('')
+  const wedges = Array.from({ length: count }, (_, i) => {
+    const grey = Math.round(stopsAt(stops, (i + 0.5) * step) * 255)
+    const from = polar((CAP_STREAK_FROM + i * step) * DEG, CAP_RADIUS + 1)
+    const to = polar((CAP_STREAK_FROM + (i + 2) * step) * DEG, CAP_RADIUS + 1)
+    return `<path d="M64 64L${from}L${to}Z" fill="rgb(${grey},${grey},${grey})"/>`
+  })
+  return `<mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="128" height="128"><rect width="128" height="128"/>${wedges.join('')}</mask>`
 }
+
+const capStreak = () =>
+  `<circle cx="64" cy="64" r="${CAP_RADIUS}" fill="#fff8e2" mask="url(#streak-light)"/><circle cx="64" cy="64" r="${CAP_RADIUS}" fill="#30220e" mask="url(#streak-shade)"/>`
+
+/**
+ * Lathe rings at 3% each way. The live cap spaces them 3px apart, so a
+ * smaller knob gets fewer; at icon sizes one ring per viewBox unit reads the
+ * same on the large icons and averages out to nothing on the small ones.
+ */
+function capRings(pitch = 1) {
+  const rings = []
+  for (let r = pitch / 4; r < CAP_RADIUS; r += pitch) {
+    rings.push(
+      `<circle r="${round(r)}" stroke="#fff6de" stroke-opacity=".03" stroke-width="${pitch / 2}"/>`,
+      `<circle r="${round(r + pitch / 2)}" stroke="#3c2c16" stroke-opacity=".03" stroke-width="${pitch / 2}"/>`,
+    )
+  }
+  return `<g transform="translate(64 64)" fill="none">${rings.join('')}</g>`
+}
+
+/** An inset shadow (CSS box-shadow: inset dx dy blur colour) on the cap. */
+const capInset = (dx, dy, filter, color, opacity) =>
+  `<path d="M-64-64H192V192H-64ZM${round(64 - CAP_RADIUS + dx)} ${round(64 + dy)}a${CAP_RADIUS} ${CAP_RADIUS} 0 1 0 ${CAP_RADIUS * 2} 0a${CAP_RADIUS} ${CAP_RADIUS} 0 1 0 ${-CAP_RADIUS * 2} 0Z" fill-rule="evenodd" fill="${color}" fill-opacity="${opacity}" filter="url(#${filter})"/>`
 
 // --- Badge (the axe on the cap) ---------------------------------------------
 // The one definition of how the badge looks. The icons are drawn from it, and
@@ -124,6 +229,12 @@ const DEFS = `<defs>
 <radialGradient id="skirt" gradientUnits="userSpaceOnUse" cx="47" cy="42" r="84"><stop stop-color="#3d3936"/><stop offset=".55" stop-color="#272321"/><stop offset="1" stop-color="#161413"/></radialGradient>
 <linearGradient id="badge" gradientUnits="userSpaceOnUse" x1="${BADGE_GRADIENT.x1}" y1="${BADGE_GRADIENT.y1}" x2="${BADGE_GRADIENT.x2}" y2="${BADGE_GRADIENT.y2}">${BADGE_GRADIENT.stops.map((color, i, all) => `<stop offset="${round(i / (all.length - 1))}" stop-color="${color}"/>`).join('')}</linearGradient>
 <linearGradient id="tile" x2="0" y2="1"><stop stop-color="#2b2b2b"/><stop offset="1" stop-color="#101010"/></linearGradient>
+<radialGradient id="brass" gradientUnits="userSpaceOnUse" cx="${round(64 - 0.28 * CAP_RADIUS)}" cy="${round(64 - 0.4 * CAP_RADIUS)}" r="${round(1.897 * CAP_RADIUS)}"><stop stop-color="#e4cfa7"/><stop offset=".45" stop-color="#c4ae86"/><stop offset=".85" stop-color="#9c8660"/><stop offset="1" stop-color="#8a7550"/></radialGradient>
+<filter id="blur-bevel" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation=".6"/></filter>
+<filter id="blur-bevel-dark" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1"/></filter>
+<filter id="blur-drop" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1"/></filter>
+${streakMask('streak-light', CAP_STREAK_LIGHT)}
+${streakMask('streak-shade', CAP_STREAK_SHADE)}
 <clipPath id="cap"><circle cx="64" cy="64" r="${CAP_RADIUS}"/></clipPath>
 <path id="axe" d="${AXE}"/>
 </defs>`
@@ -131,11 +242,19 @@ const DEFS = `<defs>
 const SKIRT = `<g transform="rotate(${AXE_ANGLE} 64 64)">
 <path d="${skirtPath(1.05)}" fill="none" stroke="#8a837c" stroke-opacity=".75" stroke-width="1.6"/>
 <path d="${skirtPath(1.04)}" fill="url(#skirt)"/>
-<path d="${skirtPath(0.965)}" fill="none" stroke="#7a746f" stroke-opacity=".48" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="${skirtPath(0.965)}" fill="none" stroke="#7a746f" stroke-opacity=".22" stroke-width="1.4" stroke-linejoin="round"/>
+<g fill="none" stroke-linecap="round" stroke-width="1.2">${litFacets(0.965, { glint: 0.55, shade: 0 })}</g>
+<g fill="none" stroke-linecap="round" stroke-width="1.6">${litFacets(1.03, { glint: 0.85, shade: 0.35 })}</g>
 </g>`
-const CAP = `<circle cx="64" cy="64" r="${CAP_RADIUS + 1.5}" fill="#181411"/>
-<g clip-path="url(#cap)">${capWedges()}</g>
-<circle cx="64" cy="64" r="${CAP_RADIUS - 0.6}" fill="none" stroke="#fff8e0" stroke-opacity=".3"/>
+const CAP = `<circle cx="64" cy="65" r="${CAP_RADIUS}" fill="#000" fill-opacity=".45" filter="url(#blur-drop)"/>
+<circle cx="64" cy="64" r="${CAP_RADIUS + 1.5}" fill="#181411" fill-opacity=".8"/>
+<g clip-path="url(#cap)">
+<circle cx="64" cy="64" r="${CAP_RADIUS}" fill="url(#brass)"/>
+${capStreak()}
+${capRings()}
+${capInset(1.2, 1.6, 'blur-bevel', '#fff9e4', 0.55)}
+${capInset(-1.2, -1.8, 'blur-bevel-dark', '#2a1e0c', 0.55)}
+</g>
 ${BADGE_SHADING.map(({ dx, dy, color, opacity }) => `${axe(dx, dy, color, opacity)}\n`).join('')}${axe(0, 0, 'url(#badge)', BADGE_OPACITY)}`
 const KNOB = `${SKIRT}\n${CAP}`
 

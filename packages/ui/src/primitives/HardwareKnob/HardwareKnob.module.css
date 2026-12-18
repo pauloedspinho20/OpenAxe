@@ -87,9 +87,12 @@
 }
 
 /*
- * Default variant: fixed screen-space brushed brass / gold center cap
- * (74 / 128 = 57.8125%). Conic reflection stays stationary as the skirt
- * and pointer rotate.
+ * Default variant: spun-brass centre cap (74 / 128 = 57.8125%), fixed in
+ * screen space so its reflections hold still while the skirt and pointer turn
+ * under them. Lit from the top-left like the skirt: the conic's 0deg is turned
+ * to -37.7deg, the direction of the skirt's light (47, 42) from the centre
+ * (64, 64). The inset shadows bevel the edge: bright on the lit side, dark
+ * opposite.
  */
 .cap {
   position: absolute;
@@ -101,23 +104,35 @@
   border-radius: 50%;
   pointer-events: none;
   z-index: 1;
-  background: conic-gradient(
-    from 0deg,
-    #ebd8b2 0deg,
-    #d2bc96 30deg,
-    #a8936b 72deg,
-    #bea980 120deg,
-    #e2cca6 162deg,
-    #c0ab83 205deg,
-    #a18c64 252deg,
-    #c7b28c 298deg,
-    #f3e1bc 332deg,
-    #ebd8b2 360deg
-  );
+  background:
+    /* lathe rings: a fixed pitch in px, so a smaller cap gets fewer of them
+       (about 4 on a small knob, 15 at 160 px) instead of the same ~30 squeezed
+       into a few pixels */
+    repeating-radial-gradient(
+      circle closest-side,
+      rgba(255, 246, 222, 0.03) 0 1.5px,
+      rgba(60, 44, 22, 0.03) 1.5px 3px
+    ),
+    /* bow-tie highlight along the light axis, brighter on the near side */
+    conic-gradient(
+        from -37.7deg,
+        rgba(255, 248, 226, 0.8) 0deg,
+        rgba(255, 248, 226, 0) 26deg,
+        rgba(48, 34, 14, 0.28) 90deg,
+        rgba(255, 248, 226, 0) 154deg,
+        rgba(255, 248, 226, 0.5) 180deg,
+        rgba(255, 248, 226, 0) 206deg,
+        rgba(48, 34, 14, 0.28) 270deg,
+        rgba(255, 248, 226, 0) 334deg,
+        rgba(255, 248, 226, 0.8) 360deg
+      ),
+    /* the brass itself, lit from top-left */
+    radial-gradient(circle at 36% 30%, #e4cfa7 0%, #c4ae86 45%, #9c8660 85%, #8a7550 100%);
   box-shadow:
-    0 0 0 1.5px rgba(24, 20, 17, 0.78),
-    inset 0 1px 1.5px rgba(255, 248, 224, 0.35),
-    inset 0 -1px 2px rgba(40, 32, 20, 0.38);
+    0 0 0 1.5px rgba(24, 20, 17, 0.8),
+    0 1px 2px rgba(0, 0, 0, 0.45),
+    inset 1.2px 1.6px 1.2px rgba(255, 249, 228, 0.55),
+    inset -1.2px -1.8px 2px rgba(42, 30, 12, 0.55);
 }
 
 /*
