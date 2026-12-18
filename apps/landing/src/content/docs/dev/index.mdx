@@ -1,0 +1,59 @@
+---
+title: Developer guide
+description: Build OpenAxe from source, find your way around the repo, and land a change. Everything here is synced from, or written alongside, the repo itself.
+tableOfContents: false
+---
+
+import DocCards from '../../../components/DocCards.astro'
+import GuidePicker from '../../../components/GuidePicker.astro'
+
+<GuidePicker current="dev" />
+
+OpenAxe is one C++ audio engine with four front ends: a web app, a desktop app, a DAW plugin and, later, mobile apps. The code is GPLv3 and lives on [GitHub](https://github.com/pauloedspinho20/OpenAxe).
+
+Pages marked **From the repo** are copies of a Markdown file in the repository, updated on every change, so the site and GitHub always agree. To change one, edit the file it names.
+
+## In the developer guide
+
+<DocCards
+  cards={[
+    {
+      eyebrow: 'Start here',
+      title: 'Build it',
+      href: '/docs/dev/building',
+      text: 'Set up a machine and build the web app, the C++ core, the desktop app and the plugin.',
+    },
+    {
+      eyebrow: 'Start here',
+      title: 'Land a change',
+      href: '/docs/dev/landing-a-change',
+      text: 'Branches, the DCO sign-off, the checks CI runs, and the drift guards.',
+    },
+    {
+      eyebrow: 'Find your way',
+      title: 'Architecture',
+      href: '/docs/dev/architecture',
+      text: 'What belongs in the C++ core, and what a front end may own.',
+    },
+    {
+      eyebrow: 'Find your way',
+      title: 'Repo map and commands',
+      href: '/docs/dev/repo-map',
+      text: 'Every package, verification command, drift guard and environment variable.',
+    },
+    {
+      eyebrow: 'How to',
+      title: 'Add an effect block',
+      href: '/docs/dev/adding-an-effect',
+      text: 'From the DSP class to the palette, the param schema, the tests and the docs.',
+    },
+    {
+      eyebrow: 'How to',
+      title: 'Add a VISUALS scene',
+      href: '/docs/dev/visuals-scenes',
+      text: 'One folder and one line in the registry.',
+    },
+  ]}
+/>
+
+Stuck on a third-party bug? [Known issues](/docs/dev/known-issues) lists every workaround in the repo and why it's there.

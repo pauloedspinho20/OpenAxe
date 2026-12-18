@@ -1,0 +1,42 @@
+---
+title: Core ABI
+description: The engine's C interface in api.h, its conventions, and how to add a function and reach it from the web app, the desktop app and the plugin.
+---
+
+Every front end talks to the engine through one C interface: `packages/core/include/openaxe/api.h`. The web app calls it as WASM from an AudioWorklet; the desktop app and the plugin link the engine and call it directly.
+
+## Conventions
+
+- **C only.** The header is wrapped in `extern "C"` and includes only C headers such as `stdint.h`.
+- **Names.** Functions are `openaxe_*`, types `OpenAxe*`, constants `OPENAXE_*`. Renaming one means changing `api.h`, the WASM export list, the export check and the committed WASM together.
+- **Handles.** The engine is used through opaque handles: `OpenAxeGraph`, `OpenAxePlayer`, `OpenAxeMidiSynth`. `openaxe_graph_create` never returns NULL, and destroying NULL does nothing.
+- **Enums.** The C enums map to the C++ ones through explicit switches, not by ordinal. Append new values; never reorder them.
+- **Threads.** Every declaration says which tier it belongs to: what may be called from the audio thread and what must not. Read the comment at the top of `api.h` before adding one.
+
+## Add a function
+
+1. **Declare it** in `api.h`, with its threading tier.
+2. **Implement it** in `packages/core/src/api.cpp`, and test it in `packages/core/tests/`.
+3. **Desktop app:** add a handler to `apps/desktop/src/bridge.cpp` if the UI needs it. See [Desktop and plugin bridge](/docs/dev/bridge).
+4. **Plugin:** add it to `packages/vst3/src/vst_bridge.cpp` (or `grid_bridge.cpp` for grid operations).
+5. **Web app:**
+   1. Add `_openaxe_<name>` to `EXPORTED_FUNCTIONS` in `packages/core/CMakeLists.txt` (inside `if(EMSCRIPTEN)`).
+   2. Call it as `module._openaxe_<name>` from the worklet, `apps/web/public/wasm-core/openAxeRigWorklet.js`, driven by `apps/web/src/engine/RigWorkletNode.ts`.
+   3. Rebuild the WASM and commit the new files:
+
+      ```bash
+      bash scripts/build-core-wasm.sh   # needs emsdk (emcmake) on PATH
+      ```
+
+      It builds into `packages/core/build/wasm` and copies `openaxe_core.js` and `openaxe_core.wasm` into `apps/web/public/wasm-core/`.
+
+## The export check
+
+```bash
+node scripts/check-wasm-exports.mjs        # fails if a called symbol isn't exported
+node scripts/check-wasm-exports.mjs --fix  # adds the missing names
+```
+
+It scans `apps/web/src` and `apps/web/public/wasm-core` for `_openaxe_*` calls and compares them with `EXPORTED_FUNCTIONS`. CI runs it, so a call to a function that isn't exported fails before it reaches a browser. It can't tell whether the committed WASM was rebuilt: check the diff of `apps/web/public/wasm-core/` yourself.
+
+More about the engine, its rig state format and its build targets is in [The C++ core](/docs/dev/core).

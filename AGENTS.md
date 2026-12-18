@@ -42,7 +42,7 @@ all the wiring needed for it to be picked up automatically.
   full native CMake/webview compile) — use `pnpm build:desktop` /
   `pnpm build:all` for that.
 - `pnpm test:run` — Vitest, one-shot, across every package that defines it
-  (currently `apps/web` + `packages/ui`)
+  (currently `apps/web`, `packages/ui` and `apps/landing`)
 - `pnpm test:e2e` — Playwright, against a real browser + the actual Vite dev
   server; use for anything needing a real `AudioContext` (jsdom can't provide
   one), not as a substitute for unit tests
@@ -91,8 +91,9 @@ web/core param schemas) and are checked, not hand-verified — run these
 directly if you touch anything they might affect, don't just trust that CI
 will catch it:
 
-- `node scripts/gen-param-schema.mjs --check` — web `paramSchema.ts` /
-  `packages/core/param_schema.json` symbol/range agreement (issue #51), plus
+- `node scripts/gen-param-schema.mjs --check` — the files generated from
+  `packages/core/param_schema.json` (C++ param tables, the web's
+  `generatedParamRanges.ts`; issue #51) are current, plus
   the plugin automation-slot layout `packages/vst3/generated/automation_param_map.h`
   (`--target=automation-map`; issue #121)
 - `node scripts/check-grid-dims.mjs` — grid row/col constants, TS vs. C++ (issue #61)
@@ -105,8 +106,12 @@ will catch it:
   `bridge_polyfill.cpp`; a missing name there silently falls back to
   browser storage
 - `node scripts/sync-landing-docs.mjs --check` — `apps/landing/src/generated/tours.json`
-  from `apps/web/src/onboarding/tourCatalog.ts`; the landing test `tourDocs.test.ts`
-  then fails if a tour has no docs page (#676)
+  from `apps/web/src/onboarding/tourCatalog.ts` (the landing test `tourDocs.test.ts`
+  then fails if a tour has no docs page, #676), and the developer guide's copies
+  of this file, `ARCHITECTURE.md`, `CONTRIBUTING.md`, `THIRD_PARTY_NOTICES.md`,
+  `docs/{ci-github-actions,known-issues,capture-training,synth-guide}.md` and the
+  core, desktop, plugin and VISUALS READMEs in `apps/landing/src/content/docs/dev/`
+  (#677). Editing any of those means re-running it and committing the copy
 - `node scripts/sync-version.mjs --check` — every `package.json`'s
   `"version"` matches the root `VERSION` file (issue #54)
 - `node packages/ui/scripts/generate-tokens.mjs --check` — `packages/ui/tokens/design-tokens.json` → `packages/ui/tokens/{colors,spacing,typography,shadows}.css` and optionally `packages/vst3/generated/tokens.h` (`--target=cpp`; issue #131)
