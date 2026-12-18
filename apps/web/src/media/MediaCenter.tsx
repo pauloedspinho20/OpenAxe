@@ -9,13 +9,22 @@ import { allTags, isImportable, matches, parseTags, sortItems, STATUSES } from '
 import styles from './MediaCenter.module.css'
 import { newMediaId, SCORE_EXTENSIONS, type LearnStatus, type MediaItem } from './mediaDb'
 import { useMediaStore } from './mediaStore'
-import { kindForMediaView, mediaViewForKind, THEORY_TAG, type MediaViewId } from './mediaViews'
+import {
+  kindForMediaView,
+  mediaViewForKind,
+  pickResumeItem,
+  readLastOpened,
+  THEORY_TAG,
+  writeLastOpened,
+  type MediaViewId,
+} from './mediaViews'
 import { PACK_EXTENSION } from './practicePack'
 import { SetBar, SetListsPanel } from './SetListsPanel'
 import { PracticeControls, TransportButtons } from './TransportBar'
 import { useNarrowViewport } from './useMediaQuery'
 import { useIsMobile } from '../hooks/useViewport'
 import { NewSongForm } from './tabs/NewSongForm'
+import { createBlankSong } from './tabs/newSong'
 import { syncedScoreSections } from './tabs/sync'
 import { ToneLink, tonePresetNames, useToneFollower } from './ToneLink'
 import { START_KEY, type ToneSection } from './tone'
@@ -66,6 +75,10 @@ export function MediaCenter({
   const fileRef = useRef<HTMLInputElement | null>(null)
   const folderRef = useRef<HTMLInputElement | null>(null)
   const notice = useMediaStore((s) => s.notice)
+  const libraryLoaded = useMediaStore((s) => s.libraryLoaded)
+  // A blank song made for an empty TABS library opens in edit mode.
+  const [editOnOpen, setEditOnOpen] = useState<string | null>(null)
+  const creatingBlank = useRef(false)
 
   const visible = useMemo(
     () =>
@@ -131,6 +144,44 @@ export function MediaCenter({
       onSelectView?.(target)
     }
   }, [activeId, active, viewActive, view, onSelectView])
+
+  // Remember the last item of each kind across reloads.
+  useEffect(() => {
+    if (active) writeLastOpened(active.kind, active.id)
+  }, [active])
+
+  // TABS and PLAYER never sit on their empty screen when there's something to show:
+  // resume the last item opened (this session, then a previous one), else the first
+  // in the library. An empty TABS library gets a blank song, opened in edit mode.
+  useEffect(() => {
+    if (!viewActive || !libraryLoaded || view === 'theory' || newOpen || addUrlOpen) return
+    const s = useMediaStore.getState()
+    // While a blank song is being made, its import lands in `items` first: leave
+    // opening it (in edit mode) to the creation below.
+    if (s.activeId || creatingBlank.current) return
+    const kind = kindForMediaView(view)
+    const pick = pickResumeItem(sortItems(s.items), kind, [
+      lastItems.current[view],
+      readLastOpened(kind),
+    ])
+    if (pick) {
+      lastItems.current[view] = pick.id
+      void s.open(pick.id)
+      return
+    }
+    if (view !== 'tabs') return
+    creatingBlank.current = true
+    void createBlankSong()
+      .then((item) => {
+        if (!item || useMediaStore.getState().activeId) return
+        lastItems.current.tabs = item.id
+        setEditOnOpen(item.id)
+        return useMediaStore.getState().open(item.id)
+      })
+      .finally(() => {
+        creatingBlank.current = false
+      })
+  }, [view, viewActive, libraryLoaded, items, activeId, newOpen, addUrlOpen])
 
   const isNarrow = useNarrowViewport('(max-width: 920px)')
   const isMobile = useIsMobile()
@@ -541,6 +592,7 @@ export function MediaCenter({
               libraryOpen={libraryOpen}
               onToggleLibrary={() => setLibraryOpen((v) => !v)}
               viewActive={viewActive}
+              initialMode={active.id === editOnOpen ? 'edit' : undefined}
             />
           </Suspense>
         )}

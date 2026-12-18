@@ -539,7 +539,14 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
         void listSetLists()
           .then((setLists) => set({ setLists }))
           .catch(report)
-        set({ items: await listMedia(), libraryLoaded: true })
+        const stored = await listMedia()
+        // Keep anything imported while the read was in flight (a blank song made
+        // for an empty TABS view, or a second overlapping load) instead of dropping it.
+        const ids = new Set(stored.map((i) => i.id))
+        set({
+          items: [...get().items.filter((i) => !ids.has(i.id)), ...stored],
+          libraryLoaded: true,
+        })
       } catch (err) {
         set({ libraryLoaded: true })
         report(err)
@@ -649,9 +656,12 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
     },
 
     async removeItem(id) {
-      if (get().activeId === id) await get().close()
-      await deleteMedia(id)
+      const wasActive = get().activeId === id
+      // Out of the library before it closes: the media views reopen something as
+      // soon as nothing is open, and must not pick the item being deleted.
       set({ items: get().items.filter((i) => i.id !== id) })
+      if (wasActive) await get().close()
+      await deleteMedia(id)
     },
 
     async updateItem(id, patch) {

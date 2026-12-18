@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 import { MediaCenter } from './MediaCenter'
-import { DEFAULT_PRACTICE } from './mediaDb'
+import { DEFAULT_PRACTICE, type MediaItem, type MediaKind } from './mediaDb'
 import { useMediaStore } from './mediaStore'
 
 function stubMatchMedia(mobile: boolean) {
@@ -23,8 +23,26 @@ function stubMatchMedia(mobile: boolean) {
   })
 }
 
+function mediaItem(id: string, kind: MediaKind, addedAt: number): MediaItem {
+  return {
+    id,
+    kind,
+    name: id,
+    artist: '',
+    fileName: `${id}.${kind === 'audio' ? 'mp3' : 'gp'}`,
+    mime: '',
+    size: 0,
+    addedAt,
+    duration: 0,
+    peaks: [],
+    practice: { ...DEFAULT_PRACTICE },
+    markers: [],
+  }
+}
+
 describe('MediaCenter', () => {
   const originalMatchMedia = window.matchMedia
+  const { open, importFiles } = useMediaStore.getState()
 
   beforeEach(() => {
     useMediaStore.setState({
@@ -39,6 +57,8 @@ describe('MediaCenter', () => {
 
   afterEach(() => {
     cleanup()
+    localStorage.clear()
+    useMediaStore.setState({ open, importFiles, libraryLoaded: false })
     Object.defineProperty(window, 'matchMedia', {
       configurable: true,
       writable: true,
@@ -214,5 +234,62 @@ describe('MediaCenter', () => {
     rerender(<MediaCenter view="tabs" />)
 
     expect(screen.queryByRole('button', { name: 'Close Library' })).not.toBeInTheDocument()
+  })
+
+  it('opens the last-opened item of the view instead of the empty screen', async () => {
+    stubMatchMedia(false)
+    localStorage.setItem('openaxe:media-last-opened', JSON.stringify({ audio: 'older' }))
+    const openSpy = vi.fn(async () => {})
+    useMediaStore.setState({
+      libraryLoaded: true,
+      items: [mediaItem('newer', 'audio', 2), mediaItem('older', 'audio', 1)],
+      open: openSpy,
+    })
+    render(<MediaCenter view="player" />)
+    await waitFor(() => expect(openSpy).toHaveBeenCalledWith('older'))
+  })
+
+  it('falls back to the first item of the view kind', async () => {
+    stubMatchMedia(false)
+    const openSpy = vi.fn(async () => {})
+    useMediaStore.setState({
+      libraryLoaded: true,
+      items: [
+        mediaItem('song', 'audio', 3),
+        mediaItem('tab-old', 'score', 1),
+        mediaItem('tab-new', 'score', 2),
+      ],
+      open: openSpy,
+    })
+    render(<MediaCenter view="tabs" />)
+    await waitFor(() => expect(openSpy).toHaveBeenCalledWith('tab-new'))
+    expect(openSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('creates and opens a blank song when the TABS library is empty', async () => {
+    stubMatchMedia(false)
+    const openSpy = vi.fn(async () => {})
+    const blank = mediaItem('blank', 'score', 1)
+    const importSpy = vi.fn(async (files: FileList | File[]) => {
+      expect([...files][0]?.name).toBe('Untitled.atex')
+      // The real import adds the item to the library before resolving.
+      useMediaStore.setState({ items: [blank] })
+      await Promise.resolve()
+      return [blank]
+    })
+    useMediaStore.setState({ libraryLoaded: true, open: openSpy, importFiles: importSpy })
+    render(<MediaCenter view="tabs" />)
+    await waitFor(() => expect(openSpy).toHaveBeenCalledWith('blank'))
+    expect(openSpy).toHaveBeenCalledTimes(1)
+    expect(importSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves an empty PLAYER library on its empty screen', () => {
+    stubMatchMedia(false)
+    const openSpy = vi.fn(async () => {})
+    useMediaStore.setState({ libraryLoaded: true, open: openSpy })
+    render(<MediaCenter view="player" />)
+    expect(screen.getByText('Practice with backing tracks')).toBeInTheDocument()
+    expect(openSpy).not.toHaveBeenCalled()
   })
 })
