@@ -1,6 +1,10 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { GridEditor } from './components/grid/GridEditor/GridEditor'
 import { MidiManager } from './components/midi/MidiManager/MidiManager'
+import { CameraControl } from './components/motion/CameraControl'
+import { CameraWindow } from './components/motion/CameraWindow'
+import { GestureIndicator } from './components/motion/GestureIndicator'
+import { CameraParamModal } from './components/motion/CameraParamModal'
 import { PresetManager } from './components/presets/PresetManager/PresetManager'
 import { SceneBar } from './components/scenes/SceneBar/SceneBar'
 import { SceneManager } from './components/scenes/SceneManager/SceneManager'
@@ -357,6 +361,7 @@ function App() {
               onClick={() => void activeHistory?.redo()}
             />
             <TempoControl isMobile={isMobile} />
+            <CameraControl isMobile />
             {isReady && !isPluginShell && (
               <HardwareButton
                 label="Power off"
@@ -455,6 +460,7 @@ function App() {
               <span data-tour="header-tempo" style={{ display: 'inline-flex' }}>
                 <TempoControl isMobile={isMobile} />
               </span>
+              <CameraControl />
               <HardwareButton
                 label="Settings"
                 icon={<SettingsIcon size={17} />}
@@ -679,6 +685,9 @@ function App() {
           />
         </>
       )}
+      <CameraParamModal />
+      <CameraWindow />
+      <GestureIndicator />
       <Toaster />
     </div>
   )

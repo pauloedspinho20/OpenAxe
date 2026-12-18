@@ -136,11 +136,12 @@ describe('midiAccess', () => {
     fireMessage(fakeInputs[0]!, 0xc0, 3)
 
     expect(executeMidiActionMock).not.toHaveBeenCalled()
-    expect(useMidiStore.getState().lastMessage).toEqual({
+    expect(useMidiStore.getState().lastMessage).toMatchObject({
       type: 'pc',
       channel: 0,
       number: 3,
       value: 0,
+      deviceId: 'in-1',
     })
   })
 

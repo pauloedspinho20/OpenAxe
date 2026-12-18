@@ -141,6 +141,31 @@ export function CaptureIcon(props: IconProps) {
   )
 }
 
+export function CameraIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <rect x="2.5" y="6.5" width="13" height="11" rx="2.5" />
+      <path d="M15.5 10.5l6-3.2v9.4l-6-3.2z" />
+    </Icon>
+  )
+}
+
+export function FullscreenIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+    </Icon>
+  )
+}
+
+export function ExitFullscreenIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />
+    </Icon>
+  )
+}
+
 export function HelpIcon(props: IconProps) {
   const { size = 12 } = props
   return (

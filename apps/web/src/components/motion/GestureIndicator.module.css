@@ -1,0 +1,75 @@
+.indicator {
+  position: fixed;
+  /* Over dialogs and menus: Settings → Camera is where gestures get tried out. */
+  z-index: 240;
+  /* Clear of the preset buttons, the player dock and the phone tab bar. */
+  bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-4) var(--sp-2) var(--sp-2);
+  border: 1px solid var(--seam-strong);
+  border-radius: 999px;
+  background: var(--panel);
+  box-shadow: var(--shadow-panel);
+  pointer-events: none;
+}
+
+.ring {
+  width: 36px;
+  height: 36px;
+  flex: none;
+}
+
+.ring circle,
+.check {
+  fill: none;
+  stroke-width: 3.5;
+}
+
+.track {
+  stroke: var(--seam);
+}
+
+.fill {
+  stroke: var(--accent);
+  stroke-linecap: round;
+  transform: rotate(-90deg);
+  transform-origin: center;
+  transition: stroke-dashoffset 100ms linear;
+}
+
+.check {
+  stroke: var(--led-on);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.done .fill {
+  stroke: var(--led-on);
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  white-space: nowrap;
+}
+
+.action {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-1);
+}
+
+.gesture {
+  font-size: 11px;
+  color: var(--ink-2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fill {
+    transition: none;
+  }
+}

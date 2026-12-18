@@ -1,4 +1,9 @@
-import type { MidiMatch, MidiMessage, MidiMessageType } from './types'
+import {
+  CAMERA_MIDI_DEVICE_ID,
+  type MidiMatch,
+  type MidiMessage,
+  type MidiMessageType,
+} from './types'
 
 /**
  * Decodes a raw Web MIDI message into a discrete-trigger shape, or null for
@@ -48,21 +53,35 @@ export function isTriggerEdge(message: MidiMessage): boolean {
 
 /** Stable string identity for a match - dedup key and React key. */
 export function matchKey(match: MidiMatch): string {
-  return `${match.type}:${match.channel}:${match.number}`
+  const scope = match.deviceId ? `${match.deviceId}:` : ''
+  return `${scope}${match.type}:${match.channel}:${match.number}`
 }
 
-/** Matching deliberately ignores value/velocity - see the module doc comment above. */
+/**
+ * Matching deliberately ignores value/velocity - see the module doc comment above.
+ * Device scoping (PRD §6.2 I4):
+ * - When `match.deviceId` is set, only messages from that device match.
+ * - When `match.deviceId` is unset/null ("any hardware device"), any hardware
+ *   device matches, and the virtual Camera device never matches.
+ */
 export function messageMatches(message: MidiMessage, match: MidiMatch): boolean {
-  return (
-    message.type === match.type &&
-    message.channel === match.channel &&
-    message.number === match.number
-  )
+  if (
+    message.type !== match.type ||
+    message.channel !== match.channel ||
+    message.number !== match.number
+  ) {
+    return false
+  }
+  if (match.deviceId) {
+    return message.deviceId === match.deviceId
+  }
+  return message.deviceId !== CAMERA_MIDI_DEVICE_ID
 }
 
 const TYPE_LABEL: Record<MidiMessageType, string> = { noteon: 'Note', cc: 'CC', pc: 'PC' }
 
-/** 1-based channel display, e.g. "PC 0 (ch 1)" / "CC 20 (ch 1)" / "Note 36 (ch 10)". */
-export function formatMidiMatch(match: MidiMatch): string {
-  return `${TYPE_LABEL[match.type]} ${match.number} (ch ${match.channel + 1})`
+/** 1-based channel display, e.g. "PC 0 (ch 1)" / "CC 20 (ch 1)" / "Camera · CC 20 (ch 1)". */
+export function formatMidiMatch(match: MidiMatch, deviceLabel?: string): string {
+  const base = `${TYPE_LABEL[match.type]} ${match.number} (ch ${match.channel + 1})`
+  return deviceLabel ? `${deviceLabel} · ${base}` : base
 }

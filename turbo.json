@@ -4,7 +4,7 @@
     "build": {
       "dependsOn": ["^build"],
       "outputs": ["dist/**"],
-      "env": ["VITE_PUBLISHABLE_KEY", "VITE_REDIRECT_URI"]
+      "env": ["VITE_PUBLISHABLE_KEY", "VITE_REDIRECT_URI", "OPENAXE_SKIP_VISION_MODELS"]
     },
     "dev": {
       "cache": false,

@@ -183,8 +183,8 @@ if(APPLE)
   # unconditionally breaks the Linux/Windows builds, where OBJCXX is not enabled
   # (issue #300 H1). main.cpp calls InstallMainMenu unconditionally; the header
   # provides a no-op definition off Apple, so no #ifdef at the call site.
-  target_sources(openaxe_desktop PRIVATE src/mac_menu.mm)
-  target_link_libraries(openaxe_desktop PRIVATE "-framework Cocoa")
+  target_sources(openaxe_desktop PRIVATE src/mac_menu.mm src/camera_permission_mac.mm)
+  target_link_libraries(openaxe_desktop PRIVATE "-framework Cocoa" "-framework WebKit")
   # secure_storage.cpp's macOS branch persists the Tone3000 refresh token in
   # the Keychain (issue #146) - Security.framework is the Keychain Services
   # API, CoreFoundation is its CFString/CFData/CFDictionary plumbing.
@@ -192,10 +192,13 @@ if(APPLE)
   find_library(COREFOUNDATION_FRAMEWORK CoreFoundation REQUIRED)
   target_link_libraries(openaxe_desktop_lib PRIVATE ${SECURITY_FRAMEWORK} ${COREFOUNDATION_FRAMEWORK})
 elseif(WIN32)
+  target_sources(openaxe_desktop PRIVATE src/camera_permission.cpp)
   # secure_storage.cpp's Windows branch persists the Tone3000 refresh token
   # via Credential Manager (wincred.h) - CredWrite/Read/DeleteW live in
   # Advapi32.
   target_link_libraries(openaxe_desktop_lib PRIVATE Advapi32)
+else()
+  target_sources(openaxe_desktop PRIVATE src/camera_permission.cpp)
 endif()
 
 # WHOLE_ARCHIVE: NAM's architecture parsers (LSTM/WaveNet/ConvNet/Linear)

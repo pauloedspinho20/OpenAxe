@@ -92,6 +92,10 @@ The capture trainer ships NAM's standardized loudness input,
 (MIT, [`licenses/NeuralAmpModeler-trainer.txt`](./licenses/NeuralAmpModeler-trainer.txt)),
 so a trained capture's `loudness`/`gain` metadata is computed as NAM computes it.
 
+Camera control (issue #663) uses [MediaPipe Tasks Vision](https://github.com/google-ai-edge/mediapipe)
+(`@mediapipe/tasks-vision`, **Apache-2.0**) and its self-hosted WASM runtime and
+hand/face/pose models (Apache-2.0), loaded on demand only when the user starts the camera.
+
 > **`p5@2.3.2` is LGPL-2.1, and is conveyed here under GPL-3.0 via LGPL-2.1 §3.**
 > It is a direct, genuinely imported production dependency, so it ships in every
 > binary. It carries no "or any later version" grant — but §3 lets any LGPL-2.1

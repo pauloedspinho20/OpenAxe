@@ -1,13 +1,6 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useId, useState } from 'react'
 import { createPortal } from 'react-dom'
-import {
-  clampMenuPosition,
-  Fader,
-  HardwareButton,
-  MetronomeIcon,
-  Stepper,
-  type ContextMenuAnchor,
-} from '@openaxe/ui'
+import { Fader, HardwareButton, MetronomeIcon, Stepper } from '@openaxe/ui'
 import {
   MAX_BPM,
   MAX_TIME_SIGNATURE_DENOMINATOR,
@@ -17,6 +10,7 @@ import {
   MIN_TIME_SIGNATURE_NUMERATOR,
   useTempoStore,
 } from '../../../state/tempoStore'
+import { useTriggerMenu } from '../useTriggerMenu'
 import styles from './TempoControl.module.css'
 
 const formatBpm = (bpm: number) => (Number.isInteger(bpm) ? String(bpm) : bpm.toFixed(1))
@@ -163,136 +157,12 @@ export function TempoControl({ isMobile = false }: { isMobile?: boolean }) {
 
   const beatsId = useId()
   const noteId = useId()
-  const metroGroupRef = useRef<HTMLDivElement | null>(null)
-  const menuRef = useRef<HTMLDivElement | null>(null)
-  const restoreFocusRef = useRef<Element | null>(null)
-  const longPressRef = useRef<{
-    timer: ReturnType<typeof setTimeout> | null
-    startX: number
-    startY: number
-    fired: boolean
-  }>({ timer: null, startX: 0, startY: 0, fired: false })
-
-  const [menuAnchor, setMenuAnchor] = useState<ContextMenuAnchor | null>(null)
-  const [menuPos, setMenuPos] = useState<ContextMenuAnchor | null>(null)
-  const menuOpen = menuAnchor !== null
-
-  const clearLongPress = useCallback(() => {
-    if (longPressRef.current.timer !== null) {
-      clearTimeout(longPressRef.current.timer)
-      longPressRef.current.timer = null
-    }
-  }, [])
-
-  useEffect(() => clearLongPress, [clearLongPress])
-
-  const closeMenu = useCallback(() => {
-    setMenuAnchor(null)
-    setMenuPos(null)
-  }, [])
-
-  const openMenuAt = useCallback((anchor: ContextMenuAnchor) => {
-    setMenuAnchor(anchor)
-    setMenuPos(anchor)
-  }, [])
-
-  const openMenuBelowTrigger = useCallback(() => {
-    const rect = metroGroupRef.current?.getBoundingClientRect()
-    if (!rect) {
-      openMenuAt({ x: 8, y: 48 })
-      return
-    }
-    openMenuAt({ x: rect.left, y: rect.bottom + 6 })
-  }, [openMenuAt])
-
-  useLayoutEffect(() => {
-    if (!menuAnchor) return
-    const el = menuRef.current
-    if (!el || typeof window === 'undefined') {
-      setMenuPos(menuAnchor)
-      return
-    }
-    setMenuPos(
-      clampMenuPosition(
-        menuAnchor,
-        { width: el.offsetWidth, height: el.offsetHeight },
-        { width: window.innerWidth, height: window.innerHeight },
-      ),
-    )
-  }, [menuAnchor])
-
-  useEffect(() => {
-    if (!menuOpen || typeof document === 'undefined') return
-    restoreFocusRef.current = document.activeElement
-    const firstFocusable = menuRef.current?.querySelector<HTMLElement>(
-      '[role="slider"], input, button',
-    )
-    firstFocusable?.focus()
-    return () => {
-      const target = restoreFocusRef.current
-      if (target instanceof HTMLElement && target.isConnected) {
-        target.focus({ preventScroll: true })
-      }
-      restoreFocusRef.current = null
-    }
-  }, [menuOpen])
-
-  useEffect(() => {
-    if (!menuOpen || typeof document === 'undefined') return
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        e.stopPropagation()
-        closeMenu()
-      }
-    }
-    const onPointerDown = (e: PointerEvent) => {
-      const target = e.target as Node | null
-      if (!target) return
-      if (menuRef.current?.contains(target) || metroGroupRef.current?.contains(target)) return
-      closeMenu()
-    }
-    document.addEventListener('keydown', onKeyDown)
-    document.addEventListener('pointerdown', onPointerDown)
-    return () => {
-      document.removeEventListener('keydown', onKeyDown)
-      document.removeEventListener('pointerdown', onPointerDown)
-    }
-  }, [menuOpen, closeMenu])
-
-  const pos = menuPos ?? menuAnchor
+  const { triggerRef, menuRef, position, triggerProps, consumeLongPress } = useTriggerMenu()
 
   return (
     <div className={styles.tempo} role="group" aria-label="Tempo">
-      <div ref={metroGroupRef} className={styles.metroGroup}>
-        <span
-          className={styles.metroButtonWrap}
-          onPointerDown={(e) => {
-            if (e.pointerType !== 'touch') return
-            clearLongPress()
-            longPressRef.current.fired = false
-            longPressRef.current.startX = e.clientX
-            longPressRef.current.startY = e.clientY
-            longPressRef.current.timer = setTimeout(() => {
-              longPressRef.current.timer = null
-              longPressRef.current.fired = true
-              openMenuBelowTrigger()
-            }, 500)
-          }}
-          onPointerMove={(e) => {
-            if (longPressRef.current.timer === null) return
-            if (
-              Math.hypot(
-                e.clientX - longPressRef.current.startX,
-                e.clientY - longPressRef.current.startY,
-              ) > 8
-            ) {
-              clearLongPress()
-            }
-          }}
-          onPointerUp={clearLongPress}
-          onPointerCancel={clearLongPress}
-        >
+      <div ref={triggerRef} className={styles.metroGroup}>
+        <span className={styles.metroButtonWrap} {...triggerProps}>
           <HardwareButton
             label="Metro"
             icon={<MetronomeIcon size={isMobile ? 19 : 20} />}
@@ -306,30 +176,21 @@ export function TempoControl({ isMobile = false }: { isMobile?: boolean }) {
                 : 'Start metronome (right-click for tempo, volume & time signature)'
             }
             onClick={() => {
-              if (longPressRef.current.fired) {
-                longPressRef.current.fired = false
-                return
-              }
+              if (consumeLongPress()) return
               setMetronomeOn(!metronomeOn)
-            }}
-            onContextMenu={(e) => {
-              e.preventDefault()
-              openMenuAt({ x: e.clientX, y: e.clientY })
             }}
           />
         </span>
       </div>
 
-      {menuOpen &&
-        pos &&
-        typeof document !== 'undefined' &&
+      {position &&
         createPortal(
           <div
             ref={menuRef}
             role="dialog"
             aria-label="Metronome options"
             className={styles.metroMenu}
-            style={{ left: pos.x, top: pos.y }}
+            style={{ left: position.x, top: position.y }}
           >
             <div className={styles.metroMenuHeader}>
               <span className={`label ${styles.metroMenuTitle}`}>Metronome</span>
