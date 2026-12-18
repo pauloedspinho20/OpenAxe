@@ -1054,7 +1054,7 @@ export function TabToolbox(p: ToolboxProps) {
 
   if (layout === 'dock') {
     return (
-      <section className={t.editDock} aria-label="Edit dock">
+      <section className={t.editDock} aria-label="Edit dock" data-tour="tab-toolbox">
         <div
           ref={railRef}
           className={t.editDockBar}
@@ -1098,7 +1098,11 @@ export function TabToolbox(p: ToolboxProps) {
   }
 
   return (
-    <aside className={`${t.toolbox} ${activeGroup ? t.toolboxOpen : ''}`} aria-label="Edit tools">
+    <aside
+      className={`${t.toolbox} ${activeGroup ? t.toolboxOpen : ''}`}
+      aria-label="Edit tools"
+      data-tour="tab-toolbox"
+    >
       <div
         ref={railRef}
         className={t.rail}

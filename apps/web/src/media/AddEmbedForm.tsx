@@ -40,6 +40,7 @@ export function AddEmbedForm({ onDone }: { onDone: (created?: boolean) => void }
   return (
     <form
       className={tabStyles.songPanel}
+      data-tour="player-embed-form"
       onSubmit={(e) => {
         e.preventDefault()
         void submit()

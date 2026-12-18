@@ -446,7 +446,11 @@ export function TrackSidebar(p: TrackSidebarProps) {
         />
       )}
 
-      <div className={t.inspectorBody} role={hasTabs ? 'tabpanel' : undefined}>
+      <div
+        className={t.inspectorBody}
+        role={hasTabs ? 'tabpanel' : undefined}
+        data-tour="tab-inspector"
+      >
         {(!hasTabs || activeTab === 'tracks') && tracksContent}
         {hasTabs && activeTab === 'practice' && p.practiceTab}
         {hasTabs && activeTab === 'sync' && p.syncTab}

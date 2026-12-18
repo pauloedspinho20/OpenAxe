@@ -17,7 +17,7 @@ const fmtDb = (v: number) => `${v > 0 ? '+' : ''}${v.toFixed(1)}`
 /** Ten octave faders (graphic mode). The curve they make is drawn over the spectrum. */
 export function EqGraphicPanel({ fields, values, setParam, onOpenMidiMenu }: Props) {
   return (
-    <div className={styles.panel}>
+    <div className={styles.panel} data-tour="eq-graphic-panel">
       <div className={styles.faders}>
         {fields.map((field) => {
           if (field.control !== 'knob') return null

@@ -27,7 +27,7 @@ export function DrumLane({ score, cursor, apply, onCursor }: DrumLaneProps) {
   const track = score.tracks[cursor.track]
   const c = cursor
   return (
-    <div className={tabStyles.drumLane} aria-label="Drum lane">
+    <div className={tabStyles.drumLane} aria-label="Drum lane" data-tour="tab-drum-lane">
       <div className={tabStyles.paletteGroup}>
         <span className={styles.dim}>Bar {cursor.bar + 1} grid</span>
         {(

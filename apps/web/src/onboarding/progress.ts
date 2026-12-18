@@ -8,6 +8,10 @@ const VALID_TOUR_IDS: ReadonlySet<string> = new Set<TourId>([
   'welcome',
   'rig',
   'grid-routing',
+  'audio-io',
+  'block-details',
+  'synth',
+  'camera-control',
   'scenes-presets',
   'tone3000',
   'midi',
@@ -15,6 +19,7 @@ const VALID_TOUR_IDS: ReadonlySet<string> = new Set<TourId>([
   'tabs',
   'player',
   'visuals',
+  'capture',
   'settings',
 ])
 

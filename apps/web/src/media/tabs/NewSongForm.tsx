@@ -46,6 +46,7 @@ export function NewSongForm({ onDone }: { onDone: (created?: boolean) => void })
   return (
     <form
       className={tabStyles.songPanel}
+      data-tour="tab-new-song"
       onSubmit={(e) => {
         e.preventDefault()
         void create()
