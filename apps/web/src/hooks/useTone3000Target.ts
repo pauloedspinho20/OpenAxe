@@ -42,6 +42,7 @@ export function useTone3000Target(
         loadIR: () => {
           throw new Error('This block is not a Cab block')
         },
+        getLoaded: () => (block as AmpBlock).getLoadedModel?.() ?? null,
       }
     }
     return {
@@ -50,6 +51,7 @@ export function useTone3000Target(
       },
       loadIR: (buffer: AudioBuffer, info: { id: string; name: string }) =>
         bumpAfterLoad((block as CabBlock).loadIR(buffer, 1, info)),
+      getLoaded: () => (block as CabBlock).getLoadedIr?.() ?? null,
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rig, browserTarget, engineVersion])

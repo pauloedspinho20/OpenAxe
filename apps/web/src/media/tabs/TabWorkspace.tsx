@@ -155,7 +155,7 @@ function applySheetColors(settings: Settings, dark: boolean): void {
     r[key] = dark ? (model.Color.fromJson(INK[key]) ?? paper[key]!) : paper[key]!
 }
 
-type WorkspaceMode = 'play' | 'edit'
+export type WorkspaceMode = 'play' | 'edit'
 
 export interface TabWorkspaceProps {
   item: MediaItem
@@ -163,6 +163,8 @@ export interface TabWorkspaceProps {
   onToggleLibrary?: () => void
   /** Whether the parent Media Center view is active (gates window Escape listeners). */
   viewActive?: boolean | undefined
+  /** Open straight into edit mode (a blank song made for an empty library). */
+  initialMode?: WorkspaceMode | undefined
 }
 
 /**
@@ -204,6 +206,7 @@ export default function TabWorkspace({
   libraryOpen,
   onToggleLibrary,
   viewActive = true,
+  initialMode,
 }: TabWorkspaceProps) {
   const viewportRef = useRef<HTMLDivElement | null>(null)
   const hostRef = useRef<HTMLDivElement | null>(null)
@@ -2717,6 +2720,12 @@ export default function TabWorkspace({
     setMode(next)
     setTimeout(() => viewportRef.current?.focus(), 0)
   }
+
+  // A blank song starts in edit mode, with the same tool setup as the Edit button.
+  const initialModeRef = useRef(initialMode)
+  useEffect(() => {
+    if (initialModeRef.current === 'edit') selectMode('edit')
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const enterFretFromPad = (fret: number) => {
     const s = settings()

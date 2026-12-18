@@ -7,7 +7,8 @@ import { HardwareButton, Select } from '@openaxe/ui'
 import { useState } from 'react'
 
 import { useMediaStore } from '../mediaStore'
-import { INSTRUMENTS, newSongTex } from './scoreOps'
+import { createSong } from './newSong'
+import { INSTRUMENTS } from './scoreOps'
 import tabStyles from './TabWorkspace.module.css'
 
 export function NewSongForm({ onDone }: { onDone: (created?: boolean) => void }) {
@@ -23,7 +24,7 @@ export function NewSongForm({ onDone }: { onDone: (created?: boolean) => void })
   const create = async () => {
     setBusy(true)
     try {
-      const tex = newSongTex({
+      const added = await createSong({
         title,
         artist,
         tempo,
@@ -32,11 +33,7 @@ export function NewSongForm({ onDone }: { onDone: (created?: boolean) => void })
         bars,
         instrument: INSTRUMENTS.find((i) => i.id === instrument)!,
       })
-      const name = `${artist ? `${artist} - ` : ''}${title || 'Untitled'}.atex`
-      const added = await useMediaStore
-        .getState()
-        .importFiles([new File([tex], name, { type: 'text/plain' })])
-      if (added[0]) await useMediaStore.getState().open(added[0].id)
+      if (added) await useMediaStore.getState().open(added.id)
       onDone(true)
     } finally {
       setBusy(false)
@@ -46,6 +43,7 @@ export function NewSongForm({ onDone }: { onDone: (created?: boolean) => void })
   return (
     <form
       className={tabStyles.songPanel}
+      data-tour="tab-new-song"
       onSubmit={(e) => {
         e.preventDefault()
         void create()

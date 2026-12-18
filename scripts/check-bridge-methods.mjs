@@ -92,6 +92,10 @@ const EXPECTED_ABSENT = {
       'desktop-only: the shell reads MIDI ports natively (issue #594); a plugin gets MIDI from the host event bus',
     midiSelectInput:
       'desktop-only: native MIDI port selection (issue #594); the DAW routes MIDI to a plugin',
+    midiSetDevices:
+      'desktop-only: multi-device MIDI routing rules (issue #663); the DAW routes MIDI to a plugin',
+    midiAllNotesOff:
+      'desktop-only: native all-notes-off release (issue #663); the DAW owns MIDI in a plugin',
     midiPoll:
       'desktop-only: drains natively received MIDI for the UI (issue #594); plugins have no MIDI ports',
   },

@@ -18,8 +18,8 @@ function buildWelcomeSteps(ctx: TourRuntimeContext): TourStepSpec[] {
       element: T('mobile-tabbar'),
       title: 'Switch Views',
       description: ctx.showMedia
-        ? 'Jump between RIG (signal chain), THEORY, TABS, PLAYER, and VISUALS (3D audio-reactive scenes).'
-        : 'Jump between RIG (signal chain) and VISUALS (3D audio-reactive scenes).',
+        ? 'Jump between RIG (signal chain), THEORY, TABS, PLAYER, VISUALS (3D audio-reactive scenes), and CAPTURE (local .nam training).'
+        : 'Jump between RIG (signal chain), VISUALS (3D audio-reactive scenes), and CAPTURE (local .nam training).',
       side: 'top',
     })
   } else {
@@ -27,8 +27,8 @@ function buildWelcomeSteps(ctx: TourRuntimeContext): TourStepSpec[] {
       element: T('nav-views'),
       title: 'Switch Views',
       description: ctx.showMedia
-        ? 'Switch between RIG (your tone & pedalboard), THEORY, TABS, PLAYER, and VISUALS (audio-reactive 3D scenes).'
-        : 'Switch between RIG (your tone & pedalboard) and VISUALS (audio-reactive 3D scenes).',
+        ? 'Switch between RIG (your tone & pedalboard), THEORY, TABS, PLAYER, VISUALS (audio-reactive 3D scenes), and CAPTURE (local .nam training).'
+        : 'Switch between RIG (your tone & pedalboard), VISUALS (audio-reactive 3D scenes), and CAPTURE (local .nam training).',
       side: 'bottom',
     })
   }
@@ -91,6 +91,7 @@ function buildWelcomeSteps(ctx: TourRuntimeContext): TourStepSpec[] {
           'Right-click the metronome for BPM, tap tempo, and time signature. Undo/Redo, MIDI Learn, and Audio Settings live right beside it.',
         side: 'bottom',
       },
+      ...(ctx.isPluginShell ? [] : [cameraStep()]),
       {
         element: T('header-help'),
         title: 'Contextual Help Anytime',
@@ -101,6 +102,7 @@ function buildWelcomeSteps(ctx: TourRuntimeContext): TourStepSpec[] {
       },
     )
   } else {
+    if (!ctx.isPluginShell) steps.push(cameraStep())
     steps.push({
       element: T('header-help'),
       fallbackElement: T('mobile-header-tools'),
@@ -113,6 +115,18 @@ function buildWelcomeSteps(ctx: TourRuntimeContext): TourStepSpec[] {
   }
 
   return steps
+}
+
+/** Skipped where there is no camera button. */
+function cameraStep(): TourStepSpec {
+  return {
+    element: T('header-camera'),
+    title: 'Camera Control',
+    description:
+      'Move to play: your head, mouth and hands can turn knobs, drive VISUALS and move through THEORY hands-free. Click to switch the camera on and open a camera window you can move, resize or make fullscreen; right-click or long-press for options. The picture never leaves your device.',
+    side: 'bottom',
+    skipIfMissing: true,
+  }
 }
 
 function buildRigSteps(ctx: TourRuntimeContext): TourStepSpec[] {
@@ -182,6 +196,17 @@ function buildRigSteps(ctx: TourRuntimeContext): TourStepSpec[] {
     side: 'left',
     beforeEnter: (h) => h.ensureView('rig'),
   })
+
+  if (!ctx.isMobile) {
+    steps.push({
+      element: T('header-perf'),
+      title: 'Performance & Latency Readout',
+      description:
+        'Keep an eye on live main-thread load (CPU), JS heap (MEM), and reported audio round-trip latency (LAT) right in the header.',
+      side: 'bottom',
+      skipIfMissing: true,
+    })
+  }
 
   return steps
 }
@@ -286,6 +311,19 @@ function buildScenesPresetsSteps(): TourStepSpec[] {
       title: 'Preset Library & JSON Export',
       description:
         'Save snapshots of your entire rig (blocks, cables, and parameters), or import and export individual presets as JSON.',
+      side: 'bottom',
+      waitForSelector: T('presets-list'),
+      beforeEnter: async (h) => {
+        await h.ensureView('rig')
+        await h.ensureDialog('presets')
+      },
+    },
+    {
+      element: T('presets-search'),
+      fallbackElement: T('presets-list'),
+      title: 'Search & Filter Presets',
+      description:
+        'Filter your saved presets by name or tags to jump straight to the tone you need.',
       side: 'bottom',
       waitForSelector: T('presets-list'),
       beforeEnter: async (h) => {
@@ -400,10 +438,41 @@ function buildMidiSteps(): TourStepSpec[] {
 function buildTheorySteps(): TourStepSpec[] {
   return [
     {
-      element: T('media-stage'),
-      title: 'Scales, Chords, Progressions & Ear Training',
+      element: T('theory-modes'),
+      fallbackElement: T('theory-view'),
+      title: 'Theory Modes',
       description:
-        'Pick any scale, chord, or progression, inspect voicings on the neck or keyboard, hear them live, and send exercises to Tabs with Study in tabs.',
+        'Switch between Scales, Chords, Progressions, Circle of Fifths, Sheet/Chart Builder, and Ear Trainer — all sharing your root and instrument.',
+      side: 'bottom',
+      waitForSelector: T('theory-view'),
+      beforeEnter: (h) => h.ensureView('theory'),
+    },
+    {
+      element: T('theory-instrument'),
+      fallbackElement: T('theory-view'),
+      title: 'Instrument, Tuning & Spelling',
+      description:
+        'Pick 6/7/8-string guitar, bass, or keyboard, switch tunings, and choose sharps, flats, or key-aware note spelling.',
+      side: 'bottom',
+      waitForSelector: T('theory-view'),
+      beforeEnter: (h) => h.ensureView('theory'),
+    },
+    {
+      element: T('theory-stage'),
+      fallbackElement: T('media-stage'),
+      title: 'Interactive Neck, Keyboard & Live Listening',
+      description:
+        'Click any fret or key to hear notes, inspect voicings and intervals, or turn on live guitar pitch listening in Ear Trainer and scales.',
+      side: 'left',
+      waitForSelector: T('media-stage'),
+      beforeEnter: (h) => h.ensureView('theory'),
+    },
+    {
+      element: T('theory-controls'),
+      fallbackElement: T('theory-stage'),
+      title: 'Root, Capo, Neck Range & Study in Tabs',
+      description:
+        'Pick your root/key, set capo or left-handed orientation, audition backing progressions, and click Study in tabs to generate a playable exercise.',
       side: 'left',
       waitForSelector: T('media-stage'),
       beforeEnter: (h) => h.ensureView('theory'),
@@ -423,6 +492,30 @@ function buildTheorySteps(): TourStepSpec[] {
 
 function buildTabsSteps(): TourStepSpec[] {
   return [
+    {
+      element: T('tab-new-song'),
+      title: 'Create a New Tab Song',
+      description:
+        'Pick a title, artist, tempo, time signature, length, and starting instrument to generate a fresh AlphaTex tab directly in your library.',
+      side: 'bottom',
+      skipIfMissing: true,
+    },
+    {
+      element: T('tab-video-export'),
+      title: 'Export Tab Video',
+      description:
+        'Render synced tab notation video (MP4/WebM) with custom resolution, frame rate, theme, track selection, and synth or recorded audio.',
+      side: 'bottom',
+      skipIfMissing: true,
+    },
+    {
+      element: T('tab-print-options'),
+      title: 'Print & PDF Export',
+      description:
+        'Choose which tracks, stave layout (tab, standard notation, or both), page size, scale, and bars per row to print or save as PDF.',
+      side: 'bottom',
+      skipIfMissing: true,
+    },
     {
       element: T('media-library'),
       fallbackElement: T('media-stage'),
@@ -446,21 +539,77 @@ function buildTabsSteps(): TourStepSpec[] {
     {
       element: T('media-filters'),
       fallbackElement: T('media-stage'),
-      title: 'Filter by Status & Tags',
+      title: 'Filter by Status, Tags & Setlists',
       description:
-        'Filter by status or tag, switch to Setlists, and search by title, BPM, or musical key.',
+        'Filter by learning status or tag, switch to Setlists, and search by title, BPM, or musical key.',
       side: 'right',
       waitForSelector: T('media-stage'),
       beforeEnter: (h) => h.ensureView('tabs'),
     },
     {
       element: T('media-stage'),
-      title: 'Interactive Tab Workspace',
+      title: 'Interactive Tab Workspace & Tools',
       description:
-        'Open a score for synced notation, fretboard and chord diagrams, Wait Mode, and built-in AlphaTex editing.',
+        'Open a score for synced notation, fretboard & chord library, track/soundfont mixer, drum lane, built-in AlphaTex editor, recording, print, and video export.',
       side: 'left',
       waitForSelector: T('media-stage'),
       beforeEnter: (h) => h.ensureView('tabs'),
+    },
+    {
+      element: T('media-practice'),
+      title: 'Practice Panel & Wait Mode',
+      description:
+        'Open Practice for Wait Mode (pauses until you play the right note), progressive speed trainer, routines, and A-B loop presets.',
+      side: 'bottom',
+      skipIfMissing: true,
+    },
+    {
+      element: T('tab-toolbox'),
+      title: 'Tab Edit Tools & AlphaTex',
+      description:
+        'Insert notes, durations, articulations, chords, repeats, and tempo/tuning changes — or edit raw AlphaTex directly.',
+      side: 'right',
+      skipIfMissing: true,
+    },
+    {
+      element: T('tab-fretboard'),
+      title: 'Interactive Fretboard & Piano Input',
+      description:
+        'Follow synced fingering live, click frets or keys to enter notes, or switch on step-entry to play notes directly from your guitar.',
+      side: 'top',
+      skipIfMissing: true,
+    },
+    {
+      element: T('tab-drum-lane'),
+      title: 'Drum Step Grid',
+      description:
+        'Program drum grooves beat by beat at 1/4, 1/8, or 1/16 resolution right inside the tab editor.',
+      side: 'top',
+      skipIfMissing: true,
+    },
+    {
+      element: T('tab-inspector'),
+      title: 'Tracks, Soundfonts, Sync & Tone Inspector',
+      description:
+        'Mute/solo individual tracks, swap MIDI soundfonts, configure Practice routines, sync a backing recording, or link ToneLink scenes.',
+      side: 'left',
+      skipIfMissing: true,
+    },
+    {
+      element: T('tab-recording'),
+      title: 'Recording Sync',
+      description:
+        'Pair an audio recording with your tab and place sync points so the score scrolls in lockstep with the real track.',
+      side: 'left',
+      skipIfMissing: true,
+    },
+    {
+      element: T('media-setlists'),
+      title: 'Setlists',
+      description:
+        'Group tabs into ordered setlists for gigs or practice routines, each remembering its own speed and transpose.',
+      side: 'right',
+      skipIfMissing: true,
     },
     {
       element: T('media-transport'),
@@ -491,7 +640,7 @@ function buildPlayerSteps(): TourStepSpec[] {
       fallbackElement: T('media-stage'),
       title: 'Backing Track Library',
       description:
-        'Organize audio backing tracks (mp3, wav, flac, ogg, m4a) in one local library with tags, favorites, and setlists.',
+        'Organize audio backing tracks (mp3, wav, flac, ogg, m4a) and YouTube/Spotify embeds in one local library with tags, favorites, and setlists.',
       side: 'right',
       waitForSelector: T('media-stage'),
       beforeEnter: (h) => h.ensureView('player'),
@@ -499,8 +648,9 @@ function buildPlayerSteps(): TourStepSpec[] {
     {
       element: T('media-import'),
       fallbackElement: T('media-stage'),
-      title: 'Import Backing Tracks',
-      description: 'Import individual audio files or scan an entire folder into your library.',
+      title: 'Import Audio or Add Embeds',
+      description:
+        'Import individual audio files, scan an entire folder, or paste a YouTube/Spotify link to jam along directly inside Player.',
       side: 'right',
       waitForSelector: T('media-stage'),
       beforeEnter: (h) => h.ensureView('player'),
@@ -508,21 +658,53 @@ function buildPlayerSteps(): TourStepSpec[] {
     {
       element: T('media-filters'),
       fallbackElement: T('media-stage'),
-      title: 'Filter by Status & Tags',
+      title: 'Filter by Status, Tags & Setlists',
       description:
-        'Filter by status or tag, switch to Setlists, and search by title, BPM, or musical key.',
+        'Filter by status or tag, switch to Setlists to queue songs for a gig or practice session, and search by title, BPM, or key.',
       side: 'right',
       waitForSelector: T('media-stage'),
       beforeEnter: (h) => h.ensureView('player'),
     },
     {
-      element: T('media-stage'),
-      title: 'Interactive Waveform Stage',
+      element: T('player-embed-form'),
+      title: 'Add YouTube or Spotify Link',
       description:
-        'Zoom into the waveform, drop section markers at the playhead, and loop sections with a single click.',
+        'Paste a YouTube or Spotify URL with an optional custom title and artist to jam along inside Player.',
+      side: 'bottom',
+      skipIfMissing: true,
+    },
+    {
+      element: T('media-setlists'),
+      title: 'Setlists',
+      description:
+        'Build ordered setlists for gigs or practice routines — each song keeps its own speed and transpose and advances automatically.',
+      side: 'right',
+      skipIfMissing: true,
+    },
+    {
+      element: T('media-stage'),
+      title: 'Waveform, Markers & 3D Turntable',
+      description:
+        'Zoom into the waveform, drop section markers at the playhead, loop sections with a click, or enjoy the 3D vinyl turntable stage.',
       side: 'left',
       waitForSelector: T('media-stage'),
       beforeEnter: (h) => h.ensureView('player'),
+    },
+    {
+      element: T('player-turntable'),
+      title: '3D Vinyl Turntable Stage',
+      description:
+        'Switch between full Deck and macro Stylus camera angles, or toggle lightweight 2D mode anytime.',
+      side: 'left',
+      skipIfMissing: true,
+    },
+    {
+      element: T('media-practice'),
+      title: 'Practice Controls & Speed Trainer',
+      description:
+        'Dial in speed presets, progressive tempo ramp, semitone transpose, A-B loops, and track volume from the Practice popover.',
+      side: 'bottom',
+      skipIfMissing: true,
     },
     {
       element: T('media-transport'),
@@ -542,6 +724,239 @@ function buildPlayerSteps(): TourStepSpec[] {
       side: 'bottom',
       skipIfMissing: true,
       beforeEnter: (h) => h.ensureView('player'),
+    },
+    {
+      element: T('media-dock'),
+      title: 'Mini-Player Dock',
+      description:
+        'Keep playing while you tweak your rig — the compact dock stays visible across views so you can play, pause, or jump back anytime.',
+      side: 'top',
+      skipIfMissing: true,
+    },
+  ]
+}
+
+function buildCaptureSteps(): TourStepSpec[] {
+  return [
+    {
+      element: T('capture-steps'),
+      fallbackElement: T('capture-view'),
+      title: '4-Step .nam Capture Pipeline',
+      description:
+        'Capture and train neural amp or pedal models locally in four stages: Capture (load or record), Alignment, Train, and Audition & Save.',
+      side: 'bottom',
+      waitForSelector: T('capture-view'),
+      beforeEnter: (h) => h.ensureView('capture'),
+    },
+    {
+      element: T('capture-gpu'),
+      fallbackElement: T('capture-view'),
+      title: 'Training Backend (WebGPU / CPU)',
+      description:
+        'WebGPU trains WaveNet models directly on your GPU; browsers without WebGPU fall back to a CPU worker (and desktop can also use local nam-full CLI).',
+      side: 'bottom',
+      waitForSelector: T('capture-view'),
+      beforeEnter: (h) => h.ensureView('capture'),
+    },
+    {
+      element: T('capture-source'),
+      fallbackElement: T('capture-view'),
+      title: 'WAV Pair or Hardware Re-Amp',
+      description:
+        'Drop an existing dry/wet WAV capture pair, or switch to Hardware Re-Amp to play the calibration sweep through a real amp/pedal and record it live.',
+      side: 'bottom',
+      waitForSelector: T('capture-view'),
+      beforeEnter: (h) => h.ensureView('capture'),
+    },
+    {
+      element: T('capture-pair'),
+      fallbackElement: T('capture-view'),
+      title: 'Align, Train & A/B Audition',
+      description:
+        'Once your pair is loaded, OpenAxe checks latency & phase alignment, trains a WaveNet .nam model with live ESR loss plots, and lets you A/B audition before saving straight to your rig.',
+      side: 'top',
+      waitForSelector: T('capture-view'),
+      beforeEnter: (h) => h.ensureView('capture'),
+    },
+  ]
+}
+
+function buildAudioIoSteps(ctx: TourRuntimeContext): TourStepSpec[] {
+  return [
+    {
+      element: T('tuner-dialog'),
+      title: 'Silent Precision Tuner',
+      description:
+        'Output is muted automatically while the full-size tuner is open so you can tune silently between songs.',
+      side: 'bottom',
+      skipIfMissing: true,
+    },
+    {
+      element: T('input-dialog'),
+      title: 'Input Device, Channel & DI Audition',
+      description: ctx.isPluginShell
+        ? 'Pick which incoming channel mode feeds your rig, or loop built-in dry DI guitar/bass samples to dial in tones hands-free.'
+        : 'Choose your audio interface and input channel (Ch 1, Ch 2, Stereo, or Ch 1+2), or play built-in dry DI guitar/bass loops while dialing in tones.',
+      side: 'bottom',
+      skipIfMissing: true,
+    },
+    {
+      element: T('output-dialog'),
+      title: 'Output Device, Master Mute & Live Spectrum',
+      description:
+        'Select your output device, mute output while keeping the real-time master spectrum visible, and verify tonal balance.',
+      side: 'bottom',
+      skipIfMissing: true,
+    },
+    {
+      element: T('rail-input'),
+      title: 'Input Rail & Trim',
+      description: ctx.isPluginShell
+        ? 'Click INPUT to adjust channel routing or play DI loops, dial Input Trim, and tap the Tuner display anytime.'
+        : 'Click INPUT to pick your audio device, channel mode, or DI audition loops, adjust Trim, and tap the Tuner display anytime.',
+      side: 'right',
+      beforeEnter: (h) => h.ensureView('rig'),
+    },
+    {
+      element: T('rail-output'),
+      title: 'Output Rail & Master Bus',
+      description:
+        'Click OUTPUT for device selection and the live master spectrum, adjust Master volume, or hit MUTE instantly.',
+      side: 'left',
+      beforeEnter: (h) => h.ensureView('rig'),
+    },
+  ]
+}
+
+function buildBlockDetailsSteps(): TourStepSpec[] {
+  return [
+    {
+      element: T('block-preset-bar'),
+      fallbackElement: T('block-inspector'),
+      title: 'Per-Block Presets',
+      description:
+        'Load curated factory presets or save, rename, revert, and reset your own per-block presets without changing the rest of your rig.',
+      side: 'bottom',
+    },
+    {
+      element: T('effect-details-controls'),
+      title: 'Full Effect Console, EQ & Mixer',
+      description:
+        'Open Details on any block for the full parameter layout, interactive parametric/graphic EQ spectrum, parallel Split/Mix balance, or expert algorithm controls.',
+      side: 'top',
+      skipIfMissing: true,
+    },
+    {
+      element: T('nam-model-details'),
+      title: 'NAM Model Details & Variants',
+      description:
+        'Inspect Tone3000 capture metadata, switch between tone variants, tweak amp/cab parameters, or load local .nam and .wav IR files.',
+      side: 'top',
+      skipIfMissing: true,
+    },
+    {
+      element: T('eq-graphic-panel'),
+      title: 'Graphic EQ Faders',
+      description:
+        'Shape ten octave bands directly over the live spectrum, right-click any fader for MIDI Learn, or hit Flatten to reset.',
+      side: 'top',
+      skipIfMissing: true,
+    },
+    {
+      element: T('mixer-panel'),
+      title: 'Parallel Split/Mix Console',
+      description:
+        'Balance parallel paths with per-channel level faders, pan, phase invert, mute, solo, and live input/output meters.',
+      side: 'top',
+      skipIfMissing: true,
+    },
+    {
+      element: T('relay-controls'),
+      title: 'Hardware FX Loop & Latency Alignment',
+      description:
+        'Measure round-trip latency through your outboard pedals and click Align dry to keep parallel paths phase-locked.',
+      side: 'top',
+      skipIfMissing: true,
+    },
+    {
+      element: T('block-monitor'),
+      fallbackElement: T('block-inspector'),
+      title: 'Per-Block Monitor Tap & Meters',
+      description:
+        'Solo-listen to the signal directly at this block’s output and check live IN/OUT level meters to dial in gain staging cleanly.',
+      side: 'left',
+    },
+    {
+      element: T('signal-grid'),
+      title: 'Parallel Chains & Hardware FX Loops',
+      description:
+        'Use Split/Mix blocks for parallel wet/dry paths, or place Send and Return Relay blocks to route audio out to external hardware pedals and back into the grid.',
+      side: 'bottom',
+      beforeEnter: (h) => h.ensureView('rig'),
+    },
+  ]
+}
+
+function buildSynthSteps(): TourStepSpec[] {
+  return [
+    {
+      element: T('synth-tracking'),
+      title: '1. Pitch Tracking & Play Mode',
+      description:
+        'Choose audio pitch tracking, MIDI input, or both; tune tracking profile and sensitivity, and configure octave, glide, and key priority.',
+      side: 'bottom',
+    },
+    {
+      element: T('synth-sound-engine'),
+      title: '2. Oscillators → Mixer → 24 dB Ladder Filter',
+      description:
+        'Shape three band-limited VCOs, blend them with external guitar and noise in the Mixer, and sculpt tone through the resonant 24 dB Ladder Filter.',
+      side: 'top',
+    },
+    {
+      element: T('synth-shaping'),
+      title: '3. Contours, Modulation & Output',
+      description:
+        'Dial Filter and Loudness envelopes, route Osc 3/Noise modulation to pitch or cutoff, and balance dry/synth blend with live block metering.',
+      side: 'top',
+    },
+  ]
+}
+
+function buildCameraControlSteps(ctx: TourRuntimeContext): TourStepSpec[] {
+  return [
+    {
+      element: T('camera-param-modal'),
+      title: 'Map Movement to Any Knob',
+      description:
+        'Pick a movement source (head tilt, mouth open, hand position), set Min/Max range, response curve, and optional invert. Right-click any knob in the rig to open this modal.',
+      side: 'bottom',
+      skipIfMissing: true,
+    },
+    {
+      element: T('camera-window'),
+      title: 'Floating Camera Window',
+      description:
+        'Drag the header to reposition, drag edges to resize, or double-click for fullscreen while monitoring live tracking FPS.',
+      side: 'left',
+      skipIfMissing: true,
+    },
+    {
+      element: T('header-camera'),
+      fallbackElement: ctx.isMobile ? T('mobile-header-tools') : T('header-help'),
+      title: 'Toggle Camera & Floating Window',
+      description:
+        'Click the Camera button to enable on-device tracking and open a movable, resizable preview window. Everything runs locally — video never leaves your device.',
+      side: 'bottom',
+    },
+    {
+      element: T('settings-camera'),
+      title: 'Camera Calibration & Gestures',
+      description:
+        'Check lighting and distance guidance, preview tracked landmarks, and choose which movements and gestures control RIG knobs, VISUALS, and THEORY.',
+      side: 'bottom',
+      waitForSelector: T('settings-camera'),
+      beforeEnter: (h) => showSettingsTab(h, 'camera'),
     },
   ]
 }
@@ -584,9 +999,9 @@ function buildVisualsSteps(ctx: TourRuntimeContext): TourStepSpec[] {
       {
         element: T('visuals-modulation'),
         fallbackElement: T('visuals-stage'),
-        title: 'Audio Routes',
+        title: 'Audio & Motion Routes',
         description:
-          'Map extracted audio features (bass, energy, brightness, pitch, onset) directly onto scene parameters.',
+          'Map extracted audio features (bass, energy, brightness, pitch, onset) or on-device camera motion (head tilt, mouth, hands) directly onto scene parameters.',
         side: 'left',
         waitForSelector: T('visuals-stage'),
         beforeEnter: (h) => h.ensureView('visuals'),
@@ -635,13 +1050,13 @@ function showSettingsTab(h: TourHelpers, tab: SettingsTab): Promise<void> {
   return h.ensureDialog('settings')
 }
 
-function buildSettingsSteps(): TourStepSpec[] {
+function buildSettingsSteps(ctx: TourRuntimeContext): TourStepSpec[] {
   return [
     {
       element: T('settings-tabs'),
       title: 'Settings Tabs',
       description:
-        'Settings are grouped into tabs: Audio, Sound, General, Tone3000, and Storage. Settings reopens on the last tab you used.',
+        'Settings are grouped into tabs: Audio, Sound, MIDI, Camera, General, Tone3000, and Storage. Settings reopens on the last tab you used.',
       side: 'bottom',
       waitForSelector: T('settings-tabs'),
       beforeEnter: (h) => showSettingsTab(h, 'audio'),
@@ -665,6 +1080,28 @@ function buildSettingsSteps(): TourStepSpec[] {
       beforeEnter: (h) => showSettingsTab(h, 'sound'),
     },
     {
+      element: T('settings-midi'),
+      title: 'MIDI Hardware & Inputs',
+      description:
+        'Enable MIDI access, pick an active controller input, and manage global MIDI settings right from Settings.',
+      side: 'bottom',
+      waitForSelector: T('settings-midi'),
+      beforeEnter: (h) => showSettingsTab(h, 'midi'),
+    },
+    ...(ctx.isPluginShell
+      ? []
+      : [
+          {
+            element: T('settings-camera'),
+            title: 'Camera Setup',
+            description:
+              'See what the camera sees, get help with light and distance, and choose which movements and gestures control the rig and THEORY.',
+            side: 'bottom' as const,
+            waitForSelector: T('settings-camera'),
+            beforeEnter: (h: TourHelpers) => showSettingsTab(h, 'camera'),
+          },
+        ]),
+    {
       element: T('settings-general'),
       title: 'General Options',
       description:
@@ -672,6 +1109,15 @@ function buildSettingsSteps(): TourStepSpec[] {
       side: 'bottom',
       waitForSelector: T('settings-general'),
       beforeEnter: (h) => showSettingsTab(h, 'general'),
+    },
+    {
+      element: T('settings-tone3000'),
+      title: 'Tone3000 Account & Factory Pack',
+      description:
+        'Connect your Tone3000 account, download or re-download the curated Factory Pack, and bulk-import captures from your account library.',
+      side: 'bottom',
+      waitForSelector: T('settings-tone3000'),
+      beforeEnter: (h) => showSettingsTab(h, 'tone3000'),
     },
     {
       element: T('settings-backup'),
@@ -737,11 +1183,49 @@ export const TOUR_CATALOG: readonly TourDefinition[] = [
     buildSteps: buildVisualsSteps,
   },
   {
+    id: 'capture',
+    title: 'CAPTURE View',
+    description: 'WAV pair or hardware re-amp, alignment, local .nam training, and A/B audition',
+    category: 'view',
+    viewId: 'capture',
+    buildSteps: buildCaptureSteps,
+  },
+  {
     id: 'grid-routing',
     title: 'Signal Grid & Routing',
     description: 'Placing blocks, semi-auto splicing, parallel routing, and meters',
     category: 'topic',
     buildSteps: buildGridRoutingSteps,
+  },
+  {
+    id: 'audio-io',
+    title: 'Audio I/O & Tuner',
+    description:
+      'Input/output devices, channel routing, DI guitar audition, spectrum, and silent tuner',
+    category: 'topic',
+    buildSteps: buildAudioIoSteps,
+  },
+  {
+    id: 'block-details',
+    title: 'Block Details, Presets & FX Loops',
+    description: 'Per-block presets, monitor tap, EQ/NAM details, and Send/Return hardware loops',
+    category: 'topic',
+    buildSteps: buildBlockDetailsSteps,
+  },
+  {
+    id: 'synth',
+    title: 'Synth Console',
+    description: 'Guitar pitch tracking, 3 VCOs, 24 dB Ladder Filter, envelopes, and modulation',
+    category: 'topic',
+    buildSteps: buildSynthSteps,
+  },
+  {
+    id: 'camera-control',
+    title: 'Camera & Motion Control',
+    description: 'On-device head, mouth & hand tracking for knobs, VISUALS, and THEORY',
+    category: 'topic',
+    available: (ctx) => !ctx.isPluginShell,
+    buildSteps: buildCameraControlSteps,
   },
   {
     id: 'scenes-presets',
@@ -782,5 +1266,5 @@ export function getAvailableTours(ctx: TourRuntimeContext): TourDefinition[] {
 }
 
 export function getContextualTourForView(viewId: AppViewId): TourId {
-  return viewId === 'capture' ? 'rig' : viewId
+  return viewId
 }

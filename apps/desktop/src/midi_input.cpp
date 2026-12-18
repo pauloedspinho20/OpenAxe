@@ -76,29 +76,47 @@ void MidiRouter::RemovePort(const std::string& name, uint64_t handle) {
     it = std::find_if(ports_.begin(), ports_.end(), [&](const Port& p) { return p.info.id == base; });
   }
   if (it == ports_.end()) return;
-  const bool was_routed = RoutesLocked(it->info.id);
+  const bool was_routed = RoutesSynthLocked(it->info.id);
   ports_.erase(it);
   version_.fetch_add(1, std::memory_order_release);
   // Notes the unplugged device was holding would otherwise sustain forever.
   if (was_routed && sinks_.all_notes_off) sinks_.all_notes_off();
 }
 
-bool MidiRouter::RoutesLocked(const std::string& id) const {
-  return selected_.empty() || selected_ == id;
+MidiPortRouting MidiRouter::RuleForLocked(const std::string& id) const {
+  if (use_device_rules_) {
+    const auto it = device_rules_.find(id);
+    if (it != device_rules_.end()) return it->second;
+    return MidiPortRouting{default_enabled_, -1, true, true};
+  }
+  const bool routed = selected_.empty() || selected_ == id;
+  return MidiPortRouting{routed, -1, routed, routed};
+}
+
+bool MidiRouter::RoutesSynthLocked(const std::string& id) const {
+  const MidiPortRouting r = RuleForLocked(id);
+  return r.enabled && r.to_synth;
 }
 
 void MidiRouter::OnMessage(const std::string& id, const uint8_t* data, size_t size, int64_t ns) {
   if (!data || size == 0) return;
   std::lock_guard<std::mutex> lock(mutex_);
-  if (!RoutesLocked(id)) return;
+  const MidiPortRouting rule = RuleForLocked(id);
+  if (!rule.enabled) return;
+  const uint8_t status = data[0];
+  if (rule.channel >= 0 && status >= 0x80 && status < 0xF0) {
+    if (static_cast<int>(status & 0x0F) != rule.channel) return;
+  }
   // Under the lock: the core's MIDI queue takes one producer at a time, and
   // each port's messages arrive on its own backend thread.
-  if (sinks_.synth) sinks_.synth(data, static_cast<int>(size), ns);
-  if (events_.size() >= kMaxUiEvents) {
-    events_.pop_front();
-    ++dropped_;
+  if (rule.to_synth && sinks_.synth) sinks_.synth(data, static_cast<int>(size), ns);
+  if (rule.to_ui) {
+    if (events_.size() >= kMaxUiEvents) {
+      events_.pop_front();
+      ++dropped_;
+    }
+    events_.push_back({id, std::vector<uint8_t>(data, data + size), ns});
   }
-  events_.push_back({id, std::vector<uint8_t>(data, data + size), ns});
 }
 
 std::vector<MidiPortInfo> MidiRouter::Ports() const {
@@ -113,15 +131,45 @@ uint64_t MidiRouter::PortsVersion() const { return version_.load(std::memory_ord
 
 void MidiRouter::Select(const std::string& id) {
   std::lock_guard<std::mutex> lock(mutex_);
-  if (id == selected_) return;
+  if (!use_device_rules_ && id == selected_) return;
   // Any port that fed the synth under the old selection and won't under the
   // new one may be holding notes: release them.
   bool loses_a_feed = false;
   for (const Port& p : ports_) {
-    if (RoutesLocked(p.info.id) && !(id.empty() || id == p.info.id)) loses_a_feed = true;
+    if (RoutesSynthLocked(p.info.id) && !(id.empty() || id == p.info.id)) loses_a_feed = true;
   }
+  use_device_rules_ = false;
+  device_rules_.clear();
   selected_ = id;
   if (loses_a_feed && sinks_.all_notes_off) sinks_.all_notes_off();
+}
+
+void MidiRouter::SetDeviceRules(bool default_enabled,
+                                std::unordered_map<std::string, MidiPortRouting> rules) {
+  std::lock_guard<std::mutex> lock(mutex_);
+  // Also true when only the channel filter changes: a note held on the old
+  // channel would never get its note-off.
+  auto keeps_feed = [&](const std::string& id) {
+    const auto it = rules.find(id);
+    const MidiPortRouting next =
+        it != rules.end() ? it->second : MidiPortRouting{default_enabled, -1, true, true};
+    if (!next.enabled || !next.to_synth) return false;
+    return next.channel == -1 || next.channel == RuleForLocked(id).channel;
+  };
+  bool loses_a_feed = false;
+  for (const Port& p : ports_) {
+    if (RoutesSynthLocked(p.info.id) && !keeps_feed(p.info.id)) loses_a_feed = true;
+  }
+  use_device_rules_ = true;
+  default_enabled_ = default_enabled;
+  device_rules_ = std::move(rules);
+  selected_.clear();
+  if (loses_a_feed && sinks_.all_notes_off) sinks_.all_notes_off();
+}
+
+void MidiRouter::AllNotesOff() {
+  std::lock_guard<std::mutex> lock(mutex_);
+  if (sinks_.all_notes_off) sinks_.all_notes_off();
 }
 
 std::string MidiRouter::Selected() const {

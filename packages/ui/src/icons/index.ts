@@ -12,7 +12,10 @@ export {
 } from './GeneraIcons'
 export { BlockIcon, RedoIcon, UndoIcon, type BlockKind } from './BlockIcons'
 export {
+  CameraIcon,
   CaptureIcon,
+  ExitFullscreenIcon,
+  FullscreenIcon,
   HelpIcon,
   InputIcon,
   LearnIcon,

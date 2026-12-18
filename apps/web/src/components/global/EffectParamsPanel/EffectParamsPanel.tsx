@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useState } from 'react'
 import { Fader, HardwareKnob, ParamGroup, Select, type ContextMenuAnchor } from '@openaxe/ui'
 import type { Block } from '@/engine/blocks/Block'
 import {
@@ -147,6 +147,16 @@ export function EffectParamsPanel({ blockId, block }: EffectParamsPanelProps) {
   // `highlighted`) - subscribing to just the key keeps every other knob
   // from re-rendering while learn is armed elsewhere.
   const learningKey = useMidiStore((s) => s.learning?.actionKey)
+
+  // Issue #396: cancel active param learn if this block panel unmounts or switches blocks.
+  useEffect(() => {
+    return () => {
+      const learning = useMidiStore.getState().learning
+      if (learning?.action.kind === 'param' && learning.action.blockId === blockId) {
+        useMidiStore.getState().cancelLearn(learning.actionKey)
+      }
+    }
+  }, [blockId])
 
   const renderField = (field: ParamFieldSchema) => {
     if (field.control === 'select') {

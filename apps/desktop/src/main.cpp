@@ -1,6 +1,7 @@
 #include "webview/webview.h"
 
 #include "bridge.h"
+#include "camera_permission.h"
 #include "debug_log.h"
 #include "http_server.h"
 #include "mac_menu.h"
@@ -312,6 +313,9 @@ int main(int argc, char** argv) {
     // the Edit menu's key equivalents — no Cmd+C/V/X/A/Z in any text field
     // either (issue #300 H1/H2). No-op off macOS.
     openaxe_desktop::InstallMainMenu("OpenAxe");
+    if (auto ctrl = w.browser_controller(); ctrl.ok()) {
+      openaxe_desktop::InstallCameraPermissionHandler(ctrl.value());
+    }
 
     // window.openAxe.* bridge surface (issue #15 M2). Each bind exposes a
     // global JS function; webview marshals its JSON args here and resolves
@@ -322,6 +326,10 @@ int main(int argc, char** argv) {
     Bind(w, bridge, "openAxe.midiInputs", &openaxe_desktop::StudioBridge::HandleMidiInputs);
     Bind(w, bridge, "openAxe.midiSelectInput",
          &openaxe_desktop::StudioBridge::HandleMidiSelectInput);
+    Bind(w, bridge, "openAxe.midiSetDevices",
+         &openaxe_desktop::StudioBridge::HandleMidiSetDevices);
+    Bind(w, bridge, "openAxe.midiAllNotesOff",
+         &openaxe_desktop::StudioBridge::HandleMidiAllNotesOff);
     Bind(w, bridge, "openAxe.midiPoll", &openaxe_desktop::StudioBridge::HandleMidiPoll);
     Bind(w, bridge, "openAxe.open", &openaxe_desktop::StudioBridge::HandleOpen);
     Bind(w, bridge, "openAxe.close", &openaxe_desktop::StudioBridge::HandleClose);

@@ -1,0 +1,16 @@
+/* The logo knob over the cymatics backdrop (landing hero, app power gate). */
+.knob {
+  position: relative;
+  width: 100%;
+  filter: drop-shadow(0 14px 24px var(--shadow-deep));
+}
+
+/* The knob's own caption stays for screen readers; the logo needs none. */
+.knob :global(.label) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

@@ -130,6 +130,17 @@ test('opens Help menu, runs contextual RIG/TABS/VISUALS tours, shortcuts, and re
   await popover.getByRole('button', { name: 'Close' }).click()
   await expect(popover).not.toBeVisible()
 
+  // Switch to CAPTURE view -> Help menu defaults to CAPTURE tour
+  await page.getByRole('button', { name: 'CAPTURE' }).click()
+  await helpBtn.click()
+  await page.getByRole('menuitem', { name: /Tour CAPTURE View/i }).click()
+  await expect(popover).toBeVisible()
+  await expect(popover.locator('.driver-popover-title')).toContainText(
+    '4-Step .nam Capture Pipeline',
+  )
+  await popover.getByRole('button', { name: 'Close' }).click()
+  await expect(popover).not.toBeVisible()
+
   // Keyboard shortcuts modal + reset progress
   await helpBtn.click()
   await page.getByRole('menuitem', { name: /Keyboard Shortcuts/i }).click()
@@ -186,7 +197,10 @@ test('walks the whole Settings tour, opening the tab each step points at', async
     { title: 'Settings Tabs', tab: 'Audio', target: 'settings-tabs' },
     { title: 'Audio I/O', tab: 'Audio', target: 'settings-audio' },
     { title: 'NAM Model Quality', tab: 'Sound', target: 'settings-quality' },
+    { title: 'MIDI Hardware & Inputs', tab: 'MIDI', target: 'settings-midi' },
+    { title: 'Camera Setup', tab: 'Camera', target: 'settings-camera' },
     { title: 'General Options', tab: 'General', target: 'settings-general' },
+    { title: 'Tone3000 Account & Factory Pack', tab: 'Tone3000', target: 'settings-tone3000' },
     { title: 'Backup, Restore & Cache', tab: 'Storage', target: 'settings-backup' },
   ]
   for (const [i, step] of steps.entries()) {

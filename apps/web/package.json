@@ -23,8 +23,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
-    "build:desktop": "tsc -b && vite build --base=./",
+    "models": "node ../../scripts/fetch-mediapipe-models.mjs",
+    "build": "pnpm run models && tsc -b && vite build",
+    "build:desktop": "pnpm run models && tsc -b && vite build --base=./",
     "lint": "oxlint --config ../../.oxlintrc.json .",
     "preview": "vite preview",
     "test": "vitest",
@@ -35,6 +36,7 @@
   },
   "dependencies": {
     "@coderline/alphatab": "1.9.0",
+    "@mediapipe/tasks-vision": "1.4.0",
     "@openaxe/ui": "workspace:*",
     "@types/p5": "^1.7.7",
     "driver.js": "^1.14.0",

@@ -1,9 +1,47 @@
 /// <reference types="vitest/config" />
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
+import { join, dirname } from 'node:path'
 import { fileURLToPath, URL } from 'node:url'
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { alphaTab } from '@coderline/alphatab-vite'
 import { mediaVarPlugin } from '../../packages/ui/scripts/mediaVarPlugin.mjs'
+
+function mediapipeWasmPlugin(): Plugin {
+  const webRoot = dirname(fileURLToPath(import.meta.url))
+  const wasmSrc = join(webRoot, 'node_modules', '@mediapipe', 'tasks-vision', 'wasm')
+  let outDir = 'dist'
+  let isProdBuild = false
+  return {
+    name: 'self-host-mediapipe-wasm',
+    configResolved(config) {
+      outDir = config.build.outDir
+      isProdBuild = config.command === 'build' && config.mode !== 'test'
+    },
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const urlPath = (req.url ?? '').split('?')[0] ?? ''
+        if (!urlPath.startsWith('/mediapipe/wasm/')) return next()
+        const fileName = urlPath.slice('/mediapipe/wasm/'.length)
+        if (!fileName || fileName.includes('..') || fileName.includes('/')) return next()
+        const filePath = join(wasmSrc, fileName)
+        if (!existsSync(filePath)) return next()
+        if (fileName.endsWith('.wasm')) res.setHeader('Content-Type', 'application/wasm')
+        else if (fileName.endsWith('.js')) res.setHeader('Content-Type', 'application/javascript')
+        res.end(readFileSync(filePath))
+      })
+    },
+    closeBundle() {
+      if (!isProdBuild || !existsSync(wasmSrc)) return
+      const dest = join(webRoot, outDir, 'mediapipe', 'wasm')
+      mkdirSync(dest, { recursive: true })
+      // The vision worker is a module worker: only the ES-module build is used.
+      for (const entry of readdirSync(wasmSrc).filter((f) => f.includes('_module_'))) {
+        copyFileSync(join(wasmSrc, entry), join(dest, entry))
+      }
+    },
+  }
+}
 
 export default defineConfig({
   plugins: [
@@ -12,6 +50,7 @@ export default defineConfig({
     // SoundFont into the build and wires its render/synth workers as same-
     // origin module workers, so they satisfy the CSP's worker-src 'self'.
     alphaTab(),
+    mediapipeWasmPlugin(),
     {
       // The production build carries a strict Content-Security-Policy <meta> tag
       // (see index.html) that all three shells serve. Vite's dev server can't

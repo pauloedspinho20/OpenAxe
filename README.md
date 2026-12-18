@@ -1,4 +1,9 @@
-# <img src="./apps/desktop/packaging/openaxe-256.png" width="28" valign="middle" alt="OpenAxe logo" /> OpenAxe
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./brand/openaxe-lockup-on-dark.svg" />
+    <img src="./brand/openaxe-lockup-on-light.svg" width="360" alt="OpenAxe" />
+  </picture>
+</h1>
 
 A free, open-source guitar/bass amp, cabinet, and effects suite — in the spirit of Amplitube / Guitar Rig — built on [Neural Amp Modeler](https://github.com/sdatkinson/NeuralAmpModelerCore) (NAM). Runs as a **web app** (live), **desktop app** (live, C++ + webview.h + miniaudio), **VST3/CLAP/AU plugin** (live, iPlug2 — beta) — **mobile** (iOS + Android) planned — all sharing the same C++ DSP engine and design system.
 
@@ -129,6 +134,29 @@ when the view is opened, and each scene is its own chunk.
   Studio (Bianca Dogareci); Physarum (Domenicobrz); Plasma Globe (Adam
   Chernick); Procedural Fire (Leon Lin); Singularity (MisterPrada). Each is
   ported to TSL and credited in its `definition.ts`.
+
+### Camera control
+
+Code: `apps/web/src/motion/` (design: [docs/plans/camera-control.md](./docs/plans/camera-control.md)).
+A webcam becomes a controller on web and desktop; the plugin doesn't have it.
+The camera button in the header turns it on and opens a small camera window
+over the app: drag its title bar to move it, its corner to resize it, or make
+it fullscreen. Right-click the button for its options, where **Show camera
+window** turns the window off. Everything else is in **Settings → Camera**.
+
+- **Movements:** head, mouth, eyebrows, body lean, strumming and hand position
+  become signals. Right-click a knob to control it with one, or pick one as a
+  VISUALS route.
+- **Gestures:** open palm, fist, point, nod and raised hand. Hold one and a
+  ring fills before it acts. It can switch presets and scenes, move through
+  THEORY, or change the visual. The screen you are on gets a gesture first, so
+  one movement never does two things.
+- **THEORY on a real neck:** mark the neck in the preview to see your fingers
+  on the on-screen fretboard. Mark it again if the guitar moves.
+- **Safety:** it can't change your sound until you turn on **Control the rig**,
+  which is off at every start. `Alt+Shift+X` stops it at once.
+- **Privacy:** MediaPipe runs on your device from files served with the app.
+  The picture is never saved, recorded or sent.
 
 ### CAPTURE (`.nam` training)
 

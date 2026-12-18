@@ -1,5 +1,13 @@
-import { useMemo, useState, type MouseEvent } from 'react'
-import { Dialog, HardwareButton, HardwareKnob, Select, type ContextMenuAnchor } from '@openaxe/ui'
+import { useEffect, useMemo, useState, type MouseEvent } from 'react'
+import {
+  Dialog,
+  HardwareButton,
+  HardwareKnob,
+  HelpIcon,
+  Select,
+  type ContextMenuAnchor,
+} from '@openaxe/ui'
+import { startTour } from '../../../onboarding/tourRunner'
 import type { GraphRig } from '../../../engine/GraphRig'
 import type { BlockKind } from '../../../engine/blocks/Block'
 import {
@@ -126,6 +134,16 @@ export function EffectDetailsDialog({ open, onClose, kind, blockId, rig }: Props
       title={`${label} Details`}
       width="fit-content"
       mobilePresentation="sheet"
+      headerActions={
+        <HardwareButton
+          size="small"
+          icon={<HelpIcon size={14} />}
+          iconOnly
+          label="Tour this dialog"
+          title={kind === 'synth' ? 'Tour Synth Console' : 'Tour Block Details & Presets'}
+          onClick={() => void startTour(kind === 'synth' ? 'synth' : 'block-details')}
+        />
+      }
     >
       <EffectDetailsDialogBody
         open={open}
@@ -172,6 +190,24 @@ function EffectDetailsDialogBody({
   const visibleSchema = getParamSchema(kind, values).filter((f) => !f.visible || f.visible(values))
   const graphicFields = isEqGraphic ? visibleSchema.filter((f) => 'fader' in f && f.fader) : []
   const schema = visibleSchema.filter((f) => !graphicFields.includes(f))
+
+  // Issue #396: cancel active param learn if the details dialog closes or unmounts.
+  useEffect(() => {
+    if (open) return
+    const learning = useMidiStore.getState().learning
+    if (learning?.action.kind === 'param' && learning.action.blockId === blockId) {
+      useMidiStore.getState().cancelLearn(learning.actionKey)
+    }
+  }, [open, blockId])
+
+  useEffect(() => {
+    return () => {
+      const learning = useMidiStore.getState().learning
+      if (learning?.action.kind === 'param' && learning.action.blockId === blockId) {
+        useMidiStore.getState().cancelLearn(learning.actionKey)
+      }
+    }
+  }, [blockId])
 
   // Raw per-algorithm symbols, minus everything the abstraction already owns.
   const rawSchemas = isReverb
@@ -275,7 +311,9 @@ function EffectDetailsDialogBody({
   return (
     <>
       <div className={styles.body}>
-        <BlockPresetBar kind={kind} blockId={blockId} values={values} variant="full" />
+        <div data-tour="block-preset-bar">
+          <BlockPresetBar kind={kind} blockId={blockId} values={values} variant="full" />
+        </div>
 
         {kind === 'synth' ? (
           <SynthDetailsPanel
@@ -341,7 +379,7 @@ function EffectDetailsDialogBody({
             ) : (
               <>
                 {schema.length > 0 && (
-                  <div className={styles.section}>
+                  <div className={styles.section} data-tour="effect-details-controls">
                     <span className={styles.sectionTitle}>Controls</span>
                     <div className={styles.groups}>
                       {groupFields(schema).map(([g, fields]) => (
@@ -359,7 +397,7 @@ function EffectDetailsDialogBody({
                         </div>
                       ))}
 
-                      <div className={styles.group}>
+                      <div className={styles.group} data-tour="block-monitor">
                         <BlockMonitorControls
                           active={open}
                           blockId={blockId}

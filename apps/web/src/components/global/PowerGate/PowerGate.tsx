@@ -1,3 +1,4 @@
+import { useState, useSyncExternalStore } from 'react'
 import { HardwareButton, Panel, PowerIcon, Select, Wordmark } from '@openaxe/ui'
 import pkg from '../../../../package.json'
 import type { AudioEnginePowerOnOptions, EngineStatus } from '@/hooks/useAudioEngine'
@@ -11,6 +12,9 @@ import { useTone3000Auth } from '@/tone3000/authStore'
 import { useUpdateCheck } from '@/hooks/useUpdateCheck'
 import { useSettingsStore } from '@/state/settingsStore'
 import { LANDING_DOWNLOAD_URL } from '@/config/landing'
+import { CymaticsBackdrop } from '@/visuals/hero/CymaticsBackdrop'
+import { HeroKnob } from '@/visuals/hero/HeroKnob'
+import { heroStore } from '@/visuals/hero/settings'
 import styles from './PowerGate.module.css'
 
 export interface PowerGateProps {
@@ -62,6 +66,14 @@ export function PowerGate({
   const hostOwnsTransport = isPluginShell
   const { latest: updateLatest, dismiss: dismissUpdate } = useUpdateCheck()
   const powerOnMuted = useSettingsStore((s) => s.powerOnMuted)
+  // Same backdrop as the landing hero: the logo knob sets the frequency of
+  // the cymatics plate behind the gate (src/visuals/hero). Unmounts, and
+  // frees its GPU renderer, when the gate closes.
+  const [backdropLive, setBackdropLive] = useState(false)
+  const backdropOpacity = useSyncExternalStore(
+    heroStore.subscribe,
+    () => heroStore.get().landing.opacity,
+  )
 
   if (status === 'ready') return null
 
@@ -107,9 +119,32 @@ export function PowerGate({
       ? `TONE3000 - Connected${auth.user ? ` as ${auth.user.username}` : ''}`
       : 'TONE3000 - Not connected'
   return (
-    <div className={styles.overlay} role="dialog" aria-modal="true" aria-label="Power on">
+    <div
+      className={styles.overlay}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Power on"
+      style={{ ['--backdrop-opacity' as string]: String(backdropOpacity) }}
+    >
+      {!isPluginShell && (
+        <CymaticsBackdrop
+          className={`${styles.backdrop} ${backdropLive ? styles.backdropLive : ''}`}
+          onLive={setBackdropLive}
+        />
+      )}
       <div className={styles.heroWrapper}>
-        <Wordmark variant="hero" version={pkg.version} downloadUrl={LANDING_DOWNLOAD_URL} />
+        <Wordmark
+          variant="hero"
+          version={pkg.version}
+          downloadUrl={LANDING_DOWNLOAD_URL}
+          heroLogo={
+            isPluginShell ? undefined : (
+              <div className={styles.logoKnob}>
+                <HeroKnob />
+              </div>
+            )
+          }
+        />
 
         {status === 'error' && error && <p className={styles.error}>{error}</p>}
 

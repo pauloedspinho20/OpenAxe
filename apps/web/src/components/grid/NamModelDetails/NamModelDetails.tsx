@@ -3,8 +3,10 @@ import type { Tone3000LibraryEntry } from '../../../tone3000/library'
 import { Tone3000Library, useTone3000Library } from '../../../tone3000/library'
 import { apiListModels } from '../../../tone3000/client'
 import { bulkDownloadToneModels } from '../../../tone3000/bulkDownload'
-import type { Tone3000Model, Tone3000Slot } from '../../../tone3000/types'
-import { Dialog, HardwareButton, OutlineButton } from '@openaxe/ui'
+import { useTone3000Browser } from '../../../tone3000/browserStore'
+import type { Gear, Tone3000Model, Tone3000Slot } from '../../../tone3000/types'
+import { Dialog, HardwareButton, HelpIcon, OutlineButton } from '@openaxe/ui'
+import { startTour } from '../../../onboarding/tourRunner'
 import { EffectParamsPanel } from '../../global/EffectParamsPanel/EffectParamsPanel'
 import type { Block } from '../../../engine/blocks/Block'
 import type { GraphRig } from '../../../engine/GraphRig'
@@ -85,6 +87,8 @@ export function NamModelDetails({
   const uploadedOn = formatDate(tone?.created_at ?? null)
   const resolvedSlot: Tone3000Slot = slot ?? entry?.kind ?? 'model'
 
+  const openBrowser = useTone3000Browser((s) => s.openBrowser)
+  const catalogOpen = useTone3000Browser((s) => s.open)
   const libraryEntries = useTone3000Library((s) => s.entries)
   const [liveModels, setLiveModels] = useState<Tone3000Model[] | null>(null)
   const [modelsLoading, setModelsLoading] = useState(false)
@@ -256,7 +260,7 @@ export function NamModelDetails({
   }
 
   const missingCount = displayModels ? displayModels.filter((m) => !isCached(m.id)).length : 0
-  const VARIANT_LIMIT = 6
+  const VARIANT_LIMIT = 12
   const [showAllVariants, setShowAllVariants] = useState(false)
 
   useEffect(() => {
@@ -278,217 +282,258 @@ export function NamModelDetails({
       open={open}
       onClose={onClose}
       title="Model Details"
+      // Set here, not inherited: opened from the catalog, this dialog renders inside the
+      // catalog's and would pick up its wider --dialog-w.
+      width="min(760px, 100%)"
       mobilePresentation="sheet"
       zIndex={zIndex}
-    >
-      {open && block && blockId && (
-        <>
-          <LiveBlockPresetBar kind={block.kind} blockId={blockId} block={block} variant="full" />
-          <div className={styles.controlsRow}>
-            <div className={styles.controls}>
-              <EffectParamsPanel key={blockId} blockId={blockId} block={block} />
-            </div>
-            <BlockMonitorControls
-              active={open}
-              blockId={blockId}
-              block={block}
-              rig={rig}
-              label={kindLabel}
+      headerActions={
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+          {/* Only for a block in the rig, and not when this dialog sits on the catalog already. */}
+          {block && blockId && !catalogOpen && (
+            <HardwareButton
+              size="small"
+              label="Models"
+              title="Browse the Tone3000 catalog"
+              onClick={() => {
+                // The catalog layers below this dialog, so it has to close first.
+                onClose()
+                openBrowser({ blockId, slot: resolvedSlot, gear: block.kind as Gear })
+              }}
             />
-          </div>
-        </>
-      )}
-      {(heroImage || showVariantsSection) && (
-        <div className={`${styles.hero} ${heroSingle ? styles.heroSingle : ''}`}>
-          {heroImage && <img src={heroImage} alt="" className={styles.heroImage} loading="lazy" />}
+          )}
+          <HardwareButton
+            size="small"
+            icon={<HelpIcon size={14} />}
+            iconOnly
+            label="Tour this dialog"
+            title="Tour Block Details & Presets"
+            onClick={() => void startTour('block-details')}
+          />
+        </div>
+      }
+    >
+      <div data-tour="nam-model-details">
+        {open && block && blockId && (
+          <>
+            <div data-tour="block-preset-bar">
+              <LiveBlockPresetBar
+                kind={block.kind}
+                blockId={blockId}
+                block={block}
+                variant="full"
+              />
+            </div>
+            <div className={styles.controlsRow}>
+              <div className={styles.controls}>
+                <EffectParamsPanel key={blockId} blockId={blockId} block={block} />
+              </div>
+              <div data-tour="block-monitor">
+                <BlockMonitorControls
+                  active={open}
+                  blockId={blockId}
+                  block={block}
+                  rig={rig}
+                  label={kindLabel}
+                />
+              </div>
+            </div>
+          </>
+        )}
+        {(heroImage || showVariantsSection) && (
+          <div className={`${styles.hero} ${heroSingle ? styles.heroSingle : ''}`}>
+            {heroImage && (
+              <img src={heroImage} alt="" className={styles.heroImage} loading="lazy" />
+            )}
 
-          {showVariantsSection && (
-            <div className={styles.section}>
-              <div className={styles.sectionHeader}>
-                <span className={`label ${styles.sectionLabel}`}>
-                  {displayModels ? `Tone Variants (${displayModels.length})` : 'Tone Variants'}
-                </span>
-                {missingCount > 0 && (
+            {showVariantsSection && (
+              <div className={styles.section}>
+                <div className={styles.sectionHeader}>
+                  <span className={`label ${styles.sectionLabel}`}>
+                    {displayModels ? `Tone Variants (${displayModels.length})` : 'Tone Variants'}
+                  </span>
+                  {missingCount > 0 && (
+                    <OutlineButton
+                      disabled={bulkDownloading}
+                      onClick={() => void handleDownloadMissing()}
+                    >
+                      {bulkDownloading ? 'Downloading' : `Download all (${missingCount})`}
+                    </OutlineButton>
+                  )}
+                </div>
+                {bulkSummary && <p className={`label ${styles.bulkSummary}`}>{bulkSummary}</p>}
+
+                {modelsError && <p className={styles.error}>{modelsError}</p>}
+                {visibleModels && visibleModels.length > 0 && (
+                  <ul className={styles.variantList}>
+                    {visibleModels.map((m) => {
+                      const cached = isCached(m.id)
+                      return (
+                        <li key={m.id} className={styles.variantRow}>
+                          <span className={styles.modelInfo}>
+                            <span className={styles.modelName}>{m.name}</span>
+                            <span className={`label ${styles.modelMeta}`}>
+                              {m.size} · A{m.architecture_version}
+                            </span>
+                          </span>
+                          <span className={styles.variantActions}>
+                            {!cached ? (
+                              <HardwareButton
+                                size="small"
+                                label={downloadingId === String(m.id) ? 'Downloading' : 'Download'}
+                                disabled={downloadingId === String(m.id) || !m.model_url}
+                                onClick={() => void handleDownloadOne(m)}
+                              ></HardwareButton>
+                            ) : (
+                              <HardwareButton
+                                size="small"
+                                variant={entry?.model?.id === m.id ? 'accent' : 'default'}
+                                label={entry?.model?.id === m.id ? 'Loaded' : 'Load'}
+                                disabled={!blockId || !loadTarget}
+                                onClick={() => void handleLoad(m)}
+                              ></HardwareButton>
+                            )}
+                          </span>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                )}
+                {displayModels && displayModels.length > VARIANT_LIMIT && (
                   <OutlineButton
-                    disabled={bulkDownloading}
-                    onClick={() => void handleDownloadMissing()}
+                    onClick={() => setShowAllVariants((v) => !v)}
+                    aria-expanded={showAllVariants}
                   >
-                    {bulkDownloading ? 'Downloading' : `Download all (${missingCount})`}
+                    {showAllVariants ? 'Show less' : `Show all (${displayModels.length})`}
                   </OutlineButton>
                 )}
               </div>
-              {bulkSummary && <p className={`label ${styles.bulkSummary}`}>{bulkSummary}</p>}
+            )}
+          </div>
+        )}
 
-              {modelsError && <p className={styles.error}>{modelsError}</p>}
-              {visibleModels && visibleModels.length > 0 && (
-                <ul className={styles.variantList}>
-                  {visibleModels.map((m) => {
-                    const cached = isCached(m.id)
-                    return (
-                      <li key={m.id} className={styles.variantRow}>
-                        <span className={styles.modelInfo}>
-                          <span className={styles.modelName}>{m.name}</span>
-                          <span className={`label ${styles.modelMeta}`}>
-                            {m.size} · A{m.architecture_version}
-                          </span>
-                        </span>
-                        <span className={styles.variantActions}>
-                          {!cached ? (
-                            <HardwareButton
-                              size="small"
-                              label={downloadingId === String(m.id) ? 'Downloading' : 'Download'}
-                              disabled={downloadingId === String(m.id) || !m.model_url}
-                              onClick={() => void handleDownloadOne(m)}
-                            ></HardwareButton>
-                          ) : (
-                            <HardwareButton
-                              size="small"
-                              variant={entry?.model?.id === m.id ? 'accent' : 'default'}
-                              label={entry?.model?.id === m.id ? 'Loaded' : 'Load'}
-                              disabled={!blockId || !loadTarget}
-                              onClick={() => void handleLoad(m)}
-                            ></HardwareButton>
-                          )}
-                        </span>
-                      </li>
-                    )
-                  })}
-                </ul>
-              )}
-              {displayModels && displayModels.length > VARIANT_LIMIT && (
-                <OutlineButton
-                  onClick={() => setShowAllVariants((v) => !v)}
-                  aria-expanded={showAllVariants}
-                >
-                  {showAllVariants ? 'Show less' : `Show all (${displayModels.length})`}
-                </OutlineButton>
-              )}
-            </div>
-          )}
-        </div>
-      )}
-
-      <div>
-        <div className={styles.toneTitle}>{title}</div>
-        <div className={styles.badgeRow}>
-          <span className={styles.badge}>
-            {tone ? (GEAR_LABELS[tone.gear] ?? kindLabel) : kindLabel}
-          </span>
-          {tone?.format && <span className={styles.badge}>{tone.format.toUpperCase()}</span>}
-          {model && (
+        <div>
+          <div className={styles.toneTitle}>{title}</div>
+          <div className={styles.badgeRow}>
             <span className={styles.badge}>
-              {model.size} · A{model.architecture_version}
+              {tone ? (GEAR_LABELS[tone.gear] ?? kindLabel) : kindLabel}
             </span>
-          )}
+            {tone?.format && <span className={styles.badge}>{tone.format.toUpperCase()}</span>}
+            {model && (
+              <span className={styles.badge}>
+                {model.size} · A{model.architecture_version}
+              </span>
+            )}
+          </div>
         </div>
+
+        {entry && (
+          <div className={styles.creatorRow}>
+            {tone?.user?.avatar_url && (
+              <img src={tone.user.avatar_url} alt="" className={styles.avatar} />
+            )}
+            <span className={styles.creatorName}>Captured by {entry.creator}</span>
+            {uploadedOn && <span className={`label ${styles.uploadDate}`}>· {uploadedOn}</span>}
+          </div>
+        )}
+
+        {tone && (
+          <div className={styles.metrics}>
+            <div className={styles.metric}>
+              <span className={styles.metricValue}>{tone.downloads_count ?? 0}</span>
+              <span className={`label ${styles.metricLabel}`}>Downloads</span>
+            </div>
+            <div className={styles.metric}>
+              <span className={styles.metricValue}>{tone.favorites_count ?? 0}</span>
+              <span className={`label ${styles.metricLabel}`}>Likes</span>
+            </div>
+            <div className={styles.metric}>
+              <span className={styles.metricValue}>{tone.models_count ?? 0}</span>
+              <span className={`label ${styles.metricLabel}`}>Models</span>
+            </div>
+          </div>
+        )}
+
+        {tone?.description && <p className={styles.description}>{tone.description}</p>}
+
+        {!displayModels && model && (
+          <div className={styles.section}>
+            <span className={`label ${styles.sectionLabel}`}>This Block's Model</span>
+            <div className={styles.modelRow}>
+              <span className={styles.modelName}>{model.name}</span>
+              <span className={`label ${styles.modelMeta}`}>
+                {model.size} · Architecture {model.architecture_version}
+              </span>
+            </div>
+          </div>
+        )}
+
+        {tone && (tone.sizes?.length ?? 0) > 0 && (
+          <div className={styles.section}>
+            <span className={`label ${styles.sectionLabel}`}>Available Sizes</span>
+            <div className={styles.chips}>
+              {tone.sizes.map((size) => (
+                <span key={size} className={styles.chip}>
+                  {size}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {tone && (tone.makes?.length ?? 0) > 0 && (
+          <div className={styles.section}>
+            <span className={`label ${styles.sectionLabel}`}>Gear</span>
+            <div className={styles.chips}>
+              {tone.makes.map((make) => (
+                <span key={make} className={styles.chip}>
+                  {make}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {tone && (tone.tags?.length ?? 0) > 0 && (
+          <div className={styles.section}>
+            <span className={`label ${styles.sectionLabel}`}>Tags</span>
+            <div className={styles.chips}>
+              {tone.tags.map((tag) => (
+                <span key={tag} className={styles.chip}>
+                  {tag}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {tone?.license && (
+          <div className={styles.section}>
+            <span className={`label ${styles.sectionLabel}`}>License</span>
+            <p className={styles.licenseText}>{tone.license}</p>
+          </div>
+        )}
+
+        {!entry && (
+          <p className={styles.note}>
+            Loaded from a local file - no Tone3000 data is available for it.
+          </p>
+        )}
+        {entry && !tone && (
+          <p className={styles.note}>
+            Full details weren't cached for this import - re-import the model from the Tone3000
+            catalog to see everything.
+          </p>
+        )}
+
+        {entry?.sourceUrl && (
+          <div className={styles.footer}>
+            <a href={entry.sourceUrl} target="_blank" rel="noreferrer" className={styles.link}>
+              View on Tone3000 →
+            </a>
+          </div>
+        )}
       </div>
-
-      {entry && (
-        <div className={styles.creatorRow}>
-          {tone?.user?.avatar_url && (
-            <img src={tone.user.avatar_url} alt="" className={styles.avatar} />
-          )}
-          <span className={styles.creatorName}>Captured by {entry.creator}</span>
-          {uploadedOn && <span className={`label ${styles.uploadDate}`}>· {uploadedOn}</span>}
-        </div>
-      )}
-
-      {tone && (
-        <div className={styles.metrics}>
-          <div className={styles.metric}>
-            <span className={styles.metricValue}>{tone.downloads_count ?? 0}</span>
-            <span className={`label ${styles.metricLabel}`}>Downloads</span>
-          </div>
-          <div className={styles.metric}>
-            <span className={styles.metricValue}>{tone.favorites_count ?? 0}</span>
-            <span className={`label ${styles.metricLabel}`}>Likes</span>
-          </div>
-          <div className={styles.metric}>
-            <span className={styles.metricValue}>{tone.models_count ?? 0}</span>
-            <span className={`label ${styles.metricLabel}`}>Models</span>
-          </div>
-        </div>
-      )}
-
-      {tone?.description && <p className={styles.description}>{tone.description}</p>}
-
-      {!displayModels && model && (
-        <div className={styles.section}>
-          <span className={`label ${styles.sectionLabel}`}>This Block's Model</span>
-          <div className={styles.modelRow}>
-            <span className={styles.modelName}>{model.name}</span>
-            <span className={`label ${styles.modelMeta}`}>
-              {model.size} · Architecture {model.architecture_version}
-            </span>
-          </div>
-        </div>
-      )}
-
-      {tone && (tone.sizes?.length ?? 0) > 0 && (
-        <div className={styles.section}>
-          <span className={`label ${styles.sectionLabel}`}>Available Sizes</span>
-          <div className={styles.chips}>
-            {tone.sizes.map((size) => (
-              <span key={size} className={styles.chip}>
-                {size}
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {tone && (tone.makes?.length ?? 0) > 0 && (
-        <div className={styles.section}>
-          <span className={`label ${styles.sectionLabel}`}>Gear</span>
-          <div className={styles.chips}>
-            {tone.makes.map((make) => (
-              <span key={make} className={styles.chip}>
-                {make}
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {tone && (tone.tags?.length ?? 0) > 0 && (
-        <div className={styles.section}>
-          <span className={`label ${styles.sectionLabel}`}>Tags</span>
-          <div className={styles.chips}>
-            {tone.tags.map((tag) => (
-              <span key={tag} className={styles.chip}>
-                {tag}
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {tone?.license && (
-        <div className={styles.section}>
-          <span className={`label ${styles.sectionLabel}`}>License</span>
-          <p className={styles.licenseText}>{tone.license}</p>
-        </div>
-      )}
-
-      {!entry && (
-        <p className={styles.note}>
-          Loaded from a local file - no Tone3000 data is available for it.
-        </p>
-      )}
-      {entry && !tone && (
-        <p className={styles.note}>
-          Full details weren't cached for this import - re-import the model from the Tone3000
-          catalog to see everything.
-        </p>
-      )}
-
-      {entry?.sourceUrl && (
-        <div className={styles.footer}>
-          <a href={entry.sourceUrl} target="_blank" rel="noreferrer" className={styles.link}>
-            View on Tone3000 →
-          </a>
-        </div>
-      )}
     </Dialog>
   )
 }

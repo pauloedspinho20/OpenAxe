@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 
-import { onMidiCc } from '../midi/midiAccess'
+import { learnedDeviceScope, onMidiCc } from '../midi/midiAccess'
 import { messageMatches } from '../midi/message'
 import type { MidiMessage } from '../midi/types'
 import { findScene } from './registry'
@@ -41,6 +41,7 @@ export function useVisualsMidi(onAction: (key: string) => void) {
           type: message.type,
           channel: message.channel,
           number: message.number,
+          ...learnedDeviceScope(message),
         })
         return true
       }

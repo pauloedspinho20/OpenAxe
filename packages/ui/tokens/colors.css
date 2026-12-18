@@ -35,6 +35,9 @@
   --state-selected: #2a2a28;
   --state-selected-border: rgb(255 255 255 / 28%);
   --state-hover: #292927;
+
+  /* Brand: the logo cap's gold (wordmark accent) */
+  --brand-gold: #d2bc96;
 }
 
 /* Aluminum (light) */
@@ -63,6 +66,9 @@
   --state-selected: #ffffff;
   --state-selected-border: rgb(0 0 0 / 32%);
   --state-hover: #faf7f0;
+
+  /* Brand: the logo cap's gold (wordmark accent) */
+  --brand-gold: #806b46;
 }
 
 :root {
