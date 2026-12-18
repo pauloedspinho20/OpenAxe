@@ -156,8 +156,9 @@
 
 .mediumWrap {
   height: 72px;
-  width: 12px;
+  width: 14px;
   border-radius: var(--r-sm);
+  border: 1px solid var(--seam);
 }
 
 .mediumGroup {
@@ -185,7 +186,7 @@
 /* Caption below a vertical meter (e.g. the inspector's IN/OUT pair). */
 .meterLabel {
   position: absolute;
-  bottom: -12px;
+  bottom: -14px;
   font-size: 8px;
   font-weight: 600;
   letter-spacing: 0.08em;
