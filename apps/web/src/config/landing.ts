@@ -14,11 +14,12 @@ export const LANDING_URL = (
 /** Landing downloads section — the update banner's "Download" link. */
 export const LANDING_DOWNLOAD_URL = `${LANDING_URL}/#download`
 
-/** Landing's full releases archive page. */
-export const LANDING_RELEASES_URL = `${LANDING_URL}/releases.html`
+/** Landing's full releases archive page (`/releases.html` before #672; it 301s here). */
+export const LANDING_RELEASES_URL = `${LANDING_URL}/download`
 
 /**
  * Release manifest emitted by the landing build (see
- * apps/landing/vite.config.ts) and served with `access-control-allow-origin: *`.
+ * apps/landing/src/pages/releases-data.json.ts) as a static file, which
+ * Cloudflare Pages serves with `access-control-allow-origin: *`.
  */
 export const RELEASES_MANIFEST_URL = `${LANDING_URL}/releases-data.json`

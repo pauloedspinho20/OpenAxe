@@ -14,26 +14,8 @@ initTabs()
 initDownloads()
 initVendors()
 
-// The hero's knob + cymatics background pull in React, the UI kit and three.js:
-// keep them out of the first bundle.
-void import('./heroVisual/mount')
-  .then(({ initHeroVisual }) => initHeroVisual())
-  .catch((err) => console.error('Failed to start the hero visual:', err))
-
-const signalRootEl = document.getElementById('signal-architecture-root')
-if (signalRootEl) {
-  void Promise.all([
-    import('react'),
-    import('react-dom/client'),
-    import('./components/SignalArchitecture'),
-  ])
-    .then(([{ createElement }, { createRoot }, { SignalArchitecture }]) => {
-      createRoot(signalRootEl).render(createElement(SignalArchitecture))
-    })
-    .catch((err) => {
-      console.error('Failed to mount SignalArchitecture:', err)
-    })
-}
+// The hero knob and the signal-chain rack are React islands in index.astro
+// (`client:only`), so Astro loads them and React's dev preamble itself.
 
 const versionEl = document.getElementById('landing-version')
 if (versionEl) {

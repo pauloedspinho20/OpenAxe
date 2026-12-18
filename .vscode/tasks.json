@@ -82,7 +82,7 @@
       "label": "Landing: Dev server",
       "type": "shell",
       "command": "pnpm --filter @openaxe/landing dev",
-      "detail": "Starts the Vite dev server (apps/landing) - marketing site + releases mirror, vanilla TS + design-system vanilla CSS, no React",
+      "detail": "Starts the Astro dev server (apps/landing) - static pages + @openaxe/ui, React islands for the hero knob and the signal-chain rack",
       "isBackground": true,
       "group": "build",
       "presentation": {
@@ -100,7 +100,7 @@
         ],
         "background": {
           "activeOnStart": true,
-          "beginsPattern": "VITE v",
+          "beginsPattern": "astro v",
           "endsPattern": "ready in"
         }
       }
@@ -109,7 +109,7 @@
       "label": "Landing: Build",
       "type": "shell",
       "command": "pnpm --filter @openaxe/landing build",
-      "detail": "Production build of the landing site to apps/landing/dist (index.html + releases.html) - prebuild refreshes generated/releases.json, release.yml's landing job deploys it to Cloudflare Pages",
+      "detail": "Typecheck + Astro production build of the landing site to apps/landing/dist - prebuild refreshes generated/releases.json, release.yml's landing job deploys it to Cloudflare Pages",
       "group": "build",
       "presentation": {
         "reveal": "always",

@@ -1,0 +1,65 @@
+---
+/**
+ * Everything a page tells search engines and link previews. Every URL is built
+ * from `site` in astro.config.mjs, so no host is written anywhere else.
+ */
+import { cleanPath, DEFAULT_OG_IMAGE, DEFAULT_OG_IMAGE_ALT, SITE_NAME } from '../data/site'
+
+export interface Props {
+  /** Full page title, as it should appear in the tab and search results. */
+  title: string
+  description: string
+  /** Shorter title/description for link previews; default to the above. */
+  ogTitle?: string
+  ogDescription?: string
+  image?: string
+  imageAlt?: string
+  type?: 'website' | 'article'
+  /** Structured data objects, each emitted as its own JSON-LD script. */
+  jsonLd?: readonly object[]
+  noindex?: boolean
+}
+
+const {
+  title,
+  description,
+  ogTitle = title,
+  ogDescription = description,
+  image = DEFAULT_OG_IMAGE,
+  imageAlt = DEFAULT_OG_IMAGE_ALT,
+  type = 'website',
+  jsonLd = [],
+  noindex = false,
+} = Astro.props
+
+const canonical = new URL(cleanPath(Astro.url.pathname), Astro.site).href
+const imageUrl = new URL(image, Astro.site).href
+---
+
+<title>{title}</title>
+<meta name="description" content={description} />
+<meta
+  name="robots"
+  content={noindex ? 'noindex, follow' : 'index, follow, max-image-preview:large'}
+/>
+<meta name="author" content={SITE_NAME} />
+<link rel="canonical" href={canonical} />
+
+<meta property="og:type" content={type} />
+<meta property="og:site_name" content={SITE_NAME} />
+<meta property="og:title" content={ogTitle} />
+<meta property="og:description" content={ogDescription} />
+<meta property="og:url" content={canonical} />
+<meta property="og:image" content={imageUrl} />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content={imageAlt} />
+
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content={ogTitle} />
+<meta name="twitter:description" content={ogDescription} />
+<meta name="twitter:image" content={imageUrl} />
+
+{jsonLd.map((data) => (
+  <script type="application/ld+json" set:html={JSON.stringify(data)} />
+))}

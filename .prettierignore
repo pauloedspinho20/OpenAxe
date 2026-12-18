@@ -31,3 +31,6 @@ packages/core/tests/golden/
 # alphaTab assets its Vite plugin copies into public/ (gitignored, vendor files).
 apps/web/public/font
 apps/web/public/soundfont
+
+# Astro generated types (apps/landing)
+.astro

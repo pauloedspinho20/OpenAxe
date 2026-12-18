@@ -1,0 +1,79 @@
+---
+/**
+ * The page shell every page shares: theme bootstrap, SEO, icons, header,
+ * footer and the site script. Pages put their own `<main id="main">` in the
+ * default slot and extra head tags in the `head` slot.
+ */
+import '../style.css'
+import SiteFooter from '../components/SiteFooter.astro'
+import SiteHeader from '../components/SiteHeader.astro'
+import Seo, { type Props as SeoProps } from '../components/Seo.astro'
+import { WEB_APP_URL } from '../data/site'
+
+export interface Props extends SeoProps {
+  /**
+   * Id of the element that must be parsed before first paint
+   * (`<link rel="expect" blocking="render">`), so the top of the page never
+   * paints half-built.
+   */
+  renderBlockingId?: string
+}
+
+const { renderBlockingId, ...seo } = Astro.props
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" content="#101010" />
+    <script is:inline>
+      try {
+        var t = localStorage.getItem('openaxe-theme') === 'light' ? 'light' : 'dark'
+        document.documentElement.setAttribute('data-theme', t)
+        var cs = document.querySelector('meta[name="color-scheme"]')
+        if (cs) cs.setAttribute('content', t)
+        var tc = document.querySelector('meta[name="theme-color"]')
+        if (tc) tc.setAttribute('content', t === 'light' ? '#e7e2d6' : '#101010')
+      } catch (e) {}
+    </script>
+    <style is:inline>
+      html,
+      body {
+        margin: 0;
+        background: #101010;
+        color: #eeece6;
+      }
+
+      html[data-theme='light'],
+      html[data-theme='light'] body {
+        background: #e7e2d6;
+        color: #201f1a;
+      }
+    </style>
+    {renderBlockingId && <link rel="expect" href={`#${renderBlockingId}`} blocking="render" />}
+
+    <Seo {...seo} />
+
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/icons/openaxe-32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/icons/openaxe-16.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/icons/openaxe-180.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="preconnect" href={WEB_APP_URL} />
+    <slot name="head" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">
+      Skip to content
+    </a>
+    <SiteHeader />
+    <slot />
+    <SiteFooter />
+    <script>
+      import '../main.ts'
+    </script>
+  </body>
+</html>
