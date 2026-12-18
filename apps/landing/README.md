@@ -1,8 +1,8 @@
 # @openaxe/landing
 
-The OpenAxe site at <https://openaxe-site.pages.dev>: home, downloads and (from
-later phases of [#671](https://github.com/pauloedspinho20/OpenAxe/issues/671))
-docs and blog. It's [Astro](https://astro.build) with static output, styled
+The OpenAxe site at <https://openaxe-site.pages.dev>: home, features, downloads,
+the user guide at `/docs` and (from later phases of
+[#671](https://github.com/pauloedspinho20/OpenAxe/issues/671)) the blog. It's [Astro](https://astro.build) with static output, styled
 with `@openaxe/ui` tokens and components. The plan is
 [docs/plans/landing-overhaul.md](../../docs/plans/landing-overhaul.md).
 
@@ -42,6 +42,20 @@ those changes unless you mean to update the snapshot.
 - `src/pages/og/`: link-preview images, one PNG per page that asks for one,
   drawn at build time by `src/lib/og.ts` (satori + sharp, JetBrains Mono from
   `@fontsource`).
+- `src/content/docs/`: the user guide, served by
+  [Starlight](https://starlight.astro.build) at `/docs` (`help.md` →
+  `/docs/help`; `src/lib/docs.ts` adds the prefix). A new page needs an entry
+  in the `sidebar` list in `astro.config.mjs`. Use `:::note`, `:::tip`,
+  `:::caution` and `:::danger` for callouts, and `.mdx` when a page needs a
+  component (`DocCards` for section pages). Search is Pagefind; it only works
+  on a build (`build` then `preview`), not in `dev`.
+- `src/starlight/`: the Starlight overrides that give the docs the site's look:
+  the site header with search, the LED sidebar, page title, HardwareButton
+  pagination, the site footer and the shared theme toggle. Starlight's colours
+  and type are mapped to `@openaxe/ui` tokens in `src/styles/docs.css`, which
+  also draws callouts as the design system's `Callout`. Starlight is pinned to
+  a minor (`~`) because overrides can break across minors: after bumping it,
+  check one docs page on a wide and a narrow screen.
 - `src/content/faq/`: the FAQ, one Markdown file per question. The home page
   renders it and builds its `FAQPage` JSON-LD from the same files.
 - `src/data/`: `site.ts` (URLs, version, nav, footer), `stats.ts`,
@@ -49,8 +63,11 @@ those changes unless you mean to update the snapshot.
   address lives only in `astro.config.mjs` (`site`).
 - `src/lib/`: pure logic with Vitest tests (`pnpm --filter @openaxe/landing test:run`):
   release assets → download matrix, OS detection, Markdown → plain text.
-- `src/styles/global.css`: tokens from `@openaxe/ui`, base elements, layout
-  helpers. Component styles are scoped (`<style>` in `.astro`, CSS modules in
+- `src/styles/global.css`: tokens from `@openaxe/ui`, base elements and
+  prose for the site's own pages. `layout.css` holds the variables and layout
+  helpers it shares with the docs (`docs.css`), which must not get the site's
+  element rules: Starlight styles Markdown in CSS layers that any unlayered
+  element rule would override. Component styles are scoped (`<style>` in `.astro`, CSS modules in
   islands).
 - `src/assets/screenshots/`: app screenshots, resized and converted to
   AVIF/WebP at build by `astro:assets`. `scripts/capture-screenshots.mjs`

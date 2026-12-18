@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import react from '@astrojs/react'
 import sitemap from '@astrojs/sitemap'
+import starlight from '@astrojs/starlight'
 import { defineConfig } from 'astro/config'
 
 const dir = import.meta.dirname
@@ -16,6 +17,7 @@ process.env.ASTRO_TELEMETRY_DISABLED = '1'
 // The one place the site's address lives: canonical URLs, Open Graph, the
 // sitemap and robots.txt all derive from it (see src/components/Seo.astro).
 const SITE = 'https://openaxe-site.pages.dev'
+const GITHUB_URL = 'https://github.com/pauloedspinho20/OpenAxe'
 
 // issue #54: the root VERSION file is the one source of truth, mirrored into
 // this package.json by `scripts/sync-version.mjs` (a CI drift guard). Read from
@@ -62,6 +64,60 @@ export default defineConfig({
   outDir: 'dist',
   publicDir: 'public',
   integrations: [
+    // The user guide at /docs (src/content/docs/), re-skinned through the
+    // overrides in src/starlight/ and the token mapping in styles/docs.css.
+    // Pinned to a minor in package.json: overrides can break across minors.
+    starlight({
+      title: 'OpenAxe Docs',
+      description: 'How to install, set up and play OpenAxe, the free open-source guitar rig.',
+      // English only for now; `root` keeps URLs unprefixed and lets locales
+      // be added later without moving pages.
+      defaultLocale: 'root',
+      locales: { root: { label: 'English', lang: 'en' } },
+      favicon: '/favicon.svg',
+      editLink: { baseUrl: `${GITHUB_URL}/edit/dev/apps/landing/` },
+      lastUpdated: true,
+      // The site has its own 404 (phase 8 of #671); Starlight's would claim /404.
+      disable404Route: true,
+      customCss: ['./src/styles/docs.css'],
+      // Wrap long commands instead of scrolling: a scrolling block needs a
+      // keyboard stop to be readable without a mouse.
+      expressiveCode: { defaultProps: { wrap: true } },
+      head: [
+        { tag: 'meta', attrs: { name: 'color-scheme', content: 'dark light' } },
+        { tag: 'meta', attrs: { name: 'theme-color', content: '#101010' } },
+        { tag: 'meta', attrs: { property: 'og:image', content: `${SITE}/og-image.png` } },
+        { tag: 'link', attrs: { rel: 'apple-touch-icon', href: '/icons/openaxe-180.png' } },
+      ],
+      components: {
+        Header: './src/starlight/Header.astro',
+        Sidebar: './src/starlight/Sidebar.astro',
+        MobileMenuFooter: './src/starlight/MobileMenuFooter.astro',
+        PageTitle: './src/starlight/PageTitle.astro',
+        Pagination: './src/starlight/Pagination.astro',
+        Footer: './src/starlight/Footer.astro',
+        ThemeProvider: './src/starlight/ThemeProvider.astro',
+        ThemeSelect: './src/starlight/ThemeSelect.astro',
+      },
+      sidebar: [
+        { label: 'Overview', link: '/docs' },
+        {
+          label: 'Getting started',
+          items: [
+            'docs/getting-started',
+            'docs/getting-started/browser',
+            'docs/getting-started/desktop',
+            'docs/getting-started/plugin',
+            'docs/getting-started/first-sound',
+          ],
+        },
+        { label: 'Set up', items: ['docs/audio-setup', 'docs/your-data'] },
+        {
+          label: 'Help',
+          items: ['docs/help', 'docs/help/troubleshooting', 'docs/help/report-a-bug'],
+        },
+      ],
+    }),
     react(),
     sitemap({
       filter: (page) => !page.endsWith('/404'),
