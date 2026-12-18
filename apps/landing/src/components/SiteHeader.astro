@@ -12,7 +12,13 @@ const path = cleanPath(Astro.url.pathname)
 const items = PRIMARY_NAV.map((item) => ({
   label: item.label,
   href: item.href,
-  current: item.match !== undefined && path === item.match,
+  // "page" on the item's own page, true (in this section) on pages under it.
+  current:
+    item.match === undefined
+      ? false
+      : path === item.match
+        ? ('page' as const)
+        : path.startsWith(`${item.match}/`),
 }))
 ---
 
@@ -34,7 +40,7 @@ const items = PRIMARY_NAV.map((item) => ({
           label={item.label}
           href={item.href}
           size="small"
-          ariaCurrent={item.current ? 'page' : undefined}
+          ariaCurrent={item.current || undefined}
         />
       ))}
     </nav>

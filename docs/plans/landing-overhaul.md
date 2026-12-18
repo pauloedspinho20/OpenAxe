@@ -330,7 +330,8 @@ dismissed). A manual `workflow_dispatch` job runs it and opens a PR.
 
 1. `site` set once; canonical, OG, sitemap, RSS derive from it.
 2. `Seo` on every page; descriptions required by schemas.
-3. Per-page OG images.
+3. Per-page OG images, drawn at build by `src/lib/og.ts` (satori lays out the
+   card and outlines the text with a bundled font; sharp rasterizes it).
 4. JSON-LD: `SoftwareApplication` + `Organization` (home), `FAQPage`,
    `BreadcrumbList`, `TechArticle` (docs), `BlogPosting`.
 5. Sitemap with `lastmod` (git date); `robots.txt` → sitemap; submit to Search

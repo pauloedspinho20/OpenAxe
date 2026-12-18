@@ -2,6 +2,15 @@ import pkg from '../../package.json'
 
 /** The web app. */
 export const WEB_APP_URL = 'https://openaxe.pages.dev'
+
+/**
+ * The web app, opened on one of its views. The app can't open a view from
+ * the URL yet (phase 9 of #671 adds `?view=`), so this is the app's root
+ * until then; pages already pass the view they mean.
+ */
+export function appUrl(_view?: string): string {
+  return WEB_APP_URL
+}
 export const GITHUB_URL = 'https://github.com/pauloedspinho20/OpenAxe'
 export const ISSUES_URL = `${GITHUB_URL}/issues`
 export const LICENSE_URL = `${GITHUB_URL}/blob/main/LICENSE`
@@ -22,7 +31,7 @@ export interface NavItem {
 
 /** Header navigation. Docs and Blog join when their pages exist (phases 4–7 of #671). */
 export const PRIMARY_NAV: readonly NavItem[] = [
-  { label: 'Features', href: '/#rooms' },
+  { label: 'Features', href: '/features', match: '/features' },
   { label: 'Rig', href: '/#rig' },
   { label: 'Platforms', href: '/#platforms' },
   { label: 'Download', href: '/download', match: '/download' },
@@ -45,7 +54,7 @@ export const FOOTER_COLUMNS: readonly FooterColumn[] = [
     links: [
       { label: 'Open the app', href: WEB_APP_URL, external: true },
       { label: 'Download', href: '/download' },
-      { label: 'Features', href: '/#rooms' },
+      { label: 'Features', href: '/features' },
       { label: 'Platforms', href: '/#platforms' },
     ],
   },

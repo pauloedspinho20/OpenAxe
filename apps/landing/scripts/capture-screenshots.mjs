@@ -10,7 +10,10 @@
  *   node scripts/capture-screenshots.mjs --only=tabs,visuals  # just those shots
  *
  * Shot names for --only: hero, workflow-grid, workflow-presets, workflow-tuner,
- * workflow-midi, og, theory, tabs, player, visuals, capture.
+ * workflow-midi, effects, synth, og, theory, tabs, player, visuals, capture.
+ *
+ * Each feature page (src/content/features/*.md) names its shot in
+ * `screenshot:`; a new page that needs its own view gets a shot here.
  */
 import { spawn } from 'node:child_process'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
@@ -33,7 +36,15 @@ const ONLY = (() => {
   return arg ? new Set(arg.slice('--only='.length).split(',').filter(Boolean)) : null
 })()
 const want = (name) => !ONLY || ONLY.has(name)
-const RIG_SHOTS = ['hero', 'workflow-grid', 'workflow-presets', 'workflow-tuner', 'workflow-midi']
+const RIG_SHOTS = [
+  'hero',
+  'workflow-grid',
+  'effects',
+  'synth',
+  'workflow-presets',
+  'workflow-tuner',
+  'workflow-midi',
+]
 
 // A short demo song for the TABS workspace: sections, chords and a riff.
 const DEMO_SONG_ATEX = [
@@ -213,6 +224,30 @@ async function captureModalShot(page, helperPage, baseName, openFn, closeFn, set
   await page.waitForTimeout(settleMs)
   await writeShot(page, helperPage, baseName)
   await closeFn()
+}
+
+/** Select a block on the grid and capture its details dialog. */
+async function captureBlockDetails(page, helperPage, blockLabel, baseName) {
+  await page
+    .getByRole('button', {
+      name: `${blockLabel} block - click or Enter to edit, arrow keys to move`,
+    })
+    .click()
+  const dialog = page.getByRole('dialog', { name: `${blockLabel} Details` })
+  await captureModalShot(
+    page,
+    helperPage,
+    baseName,
+    async () => {
+      await page.getByRole('button', { name: 'Effect Details', exact: true }).click()
+      await dialog.waitFor({ state: 'visible' })
+    },
+    async () => {
+      await page.keyboard.press('Escape')
+      await dialog.waitFor({ state: 'hidden' })
+    },
+    800,
+  )
 }
 
 /** A short synthetic backing track (two chords on a pulse) so PLAYER has a waveform. */
@@ -600,6 +635,10 @@ async function captureRigShots(page, helperPage) {
     .click()
   await page.waitForTimeout(250)
   if (want('workflow-grid')) await captureShot(page, helperPage, 'workflow-grid', 250)
+
+  // Block details for the feature pages: an effect's curve and spectrum, and the synth console.
+  if (want('effects')) await captureBlockDetails(page, helperPage, 'EQ', 'feature-effects')
+  if (want('synth')) await captureBlockDetails(page, helperPage, 'Synth', 'feature-synth')
 
   // 3. Workflow Tab 2: Presets & 8-Slot Scenes — save custom preset first, then capture PresetManager
   await setFinish(page, 'dark')
