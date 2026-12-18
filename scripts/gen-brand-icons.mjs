@@ -118,9 +118,6 @@ const SKIRT = `<g transform="rotate(${AXE_ANGLE} 64 64)">
 const CAP = `<circle cx="64" cy="64" r="${CAP_RADIUS + 1.5}" fill="#181411"/>
 <g clip-path="url(#cap)">${capWedges()}</g>
 <circle cx="64" cy="64" r="${CAP_RADIUS - 0.6}" fill="none" stroke="#fff8e0" stroke-opacity=".3"/>
-${axe(1.5, 1.9, '#4a3a1c', 0.28)}
-${axe(0.9, 1.1, '#3a2c14', 0.5)}
-${axe(-0.45, -0.55, '#fff6dc', 0.9)}
 ${axe(0, 0, 'url(#badge)')}`
 const KNOB = `${SKIRT}\n${CAP}`
 

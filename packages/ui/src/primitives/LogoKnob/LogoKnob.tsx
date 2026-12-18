@@ -26,12 +26,7 @@ const SOLO_CAP_RADIUS = 60
  * rotation so the light stays put while the axe turns, like the cap's own
  * reflections.
  */
-const BADGE_LAYERS = [
-  { dx: 1.5, dy: 1.9, color: '#4a3a1c', opacity: 0.28 },
-  { dx: 0.9, dy: 1.1, color: '#3a2c14', opacity: 0.5 },
-  { dx: -0.45, dy: -0.55, color: '#fff6dc', opacity: 0.9 },
-  { dx: 0, dy: 0, color: '#232017', opacity: 1 },
-]
+const BADGE_LAYERS = [{ dx: 0, dy: 0, color: '#232017', opacity: 1 }]
 
 function LogoCap({ angle, radius }: { angle: number; radius: number }) {
   const size = `${(radius / 64) * 100}%`
