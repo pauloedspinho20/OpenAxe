@@ -1,0 +1,79 @@
+---
+/**
+ * One post in a list: a linked RackCard with its cover, date, reading time and
+ * summary. A post with no cover shows its link-preview image instead, so every
+ * card has one.
+ */
+import { Picture } from 'astro:assets'
+import { RackCard } from '@openaxe/ui'
+import type { Post } from '../data/blog'
+import { ogImagePath } from '../data/features'
+import { formatDate, isoDay, postPath, readingMinutes } from '../lib/blog'
+
+interface Props {
+  post: Post
+  headingLevel?: 2 | 3
+  /** Load the image right away: for cards in the first screenful. */
+  eager?: boolean
+}
+
+const { post, headingLevel = 2, eager = false } = Astro.props
+const { data } = post
+---
+
+<RackCard
+  title={data.title}
+  eyebrow={data.draft ? 'Draft' : undefined}
+  href={postPath(post.id)}
+  headingLevel={headingLevel}
+>
+  {data.cover ? (
+    <Picture
+      slot="media"
+      src={data.cover}
+      alt=""
+      widths={[480, 720, 960]}
+      sizes="(max-width: 700px) calc(100vw - 2 * var(--gutter)), (max-width: 1100px) 50vw, 400px"
+      formats={['avif', 'webp']}
+      fallbackFormat="webp"
+      loading={eager ? 'eager' : 'lazy'}
+    />
+  ) : (
+    <img
+      slot="media"
+      src={ogImagePath(postPath(post.id))}
+      alt=""
+      width="1200"
+      height="630"
+      loading={eager ? 'eager' : 'lazy'}
+    />
+  )}
+  <p class="meta">
+    <time datetime={isoDay(data.date)}>{formatDate(data.date)}</time>
+    <span aria-hidden="true">·</span>
+    <span>{readingMinutes(post.body ?? '')} min read</span>
+  </p>
+  <p class="summary">{data.description}</p>
+</RackCard>
+
+<style>
+  p {
+    margin: 0;
+  }
+
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-2);
+    margin-bottom: var(--sp-2);
+    font-family: var(--font-display);
+    font-size: 12px;
+    color: var(--ink-2);
+  }
+
+  .summary {
+    color: var(--ink-2);
+    font-size: 14px;
+    line-height: 1.55;
+  }
+</style>

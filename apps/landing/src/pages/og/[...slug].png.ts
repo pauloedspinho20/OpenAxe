@@ -7,13 +7,22 @@ import path from 'node:path'
 import type { APIRoute, GetStaticPaths } from 'astro'
 import { getCollection, type CollectionEntry } from 'astro:content'
 import { LANDING_DIR, renderOgImage, type OgCard } from '../../lib/og'
+import { BLOG_INDEX, getPosts } from '../../data/blog'
 import { FEATURES_INDEX } from '../../data/features'
 
-/** The feature's screenshot on disk: the `screenshot:` path in its Markdown file. */
-async function screenshotFile(entry: CollectionEntry<'features'>) {
+/**
+ * An image on disk named in an entry's frontmatter (a feature's `screenshot`,
+ * a post's `cover`): the path as written, resolved from the Markdown file.
+ */
+async function frontmatterImage(
+  entry: CollectionEntry<'features'> | CollectionEntry<'blog'>,
+  field: string,
+) {
   if (!entry.filePath) return undefined
   const file = path.join(LANDING_DIR, entry.filePath)
-  const match = /^screenshot:\s*['"]?(.+?)['"]?\s*$/m.exec(await readFile(file, 'utf8'))
+  const match = new RegExp(`^${field}:\\s*['"]?(.+?)['"]?\\s*$`, 'm').exec(
+    await readFile(file, 'utf8'),
+  )
   return match ? path.resolve(path.dirname(file), match[1]) : undefined
 }
 
@@ -36,7 +45,22 @@ export const getStaticPaths = (async () => {
         kicker: entry.data.name,
         title: entry.data.title,
         description: entry.data.description,
-        screenshot: await screenshotFile(entry),
+        screenshot: await frontmatterImage(entry, 'screenshot'),
+      },
+    })
+  }
+  cards.push({
+    slug: 'blog',
+    card: { kicker: 'Blog', title: 'News and guides', description: BLOG_INDEX.description },
+  })
+  for (const post of await getPosts()) {
+    cards.push({
+      slug: `blog/${post.id}`,
+      card: {
+        kicker: 'Blog',
+        title: post.data.title,
+        description: post.data.description,
+        screenshot: post.data.cover ? await frontmatterImage(post, 'cover') : undefined,
       },
     })
   }

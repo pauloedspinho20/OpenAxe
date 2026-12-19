@@ -1,6 +1,7 @@
 import { docsLoader } from '@astrojs/starlight/loaders'
 import { docsSchema } from '@astrojs/starlight/schema'
 import { glob } from 'astro/loaders'
+import { parsePostFile } from './lib/blog'
 import { docsId } from './lib/docs'
 import { defineCollection, z } from 'astro:content'
 
@@ -57,4 +58,49 @@ const features = defineCollection({
     }),
 })
 
-export const collections = { docs, faq, features }
+/**
+ * Blog posts: `src/content/blog/YYYY-MM-DD-slug.md(x)`, served at
+ * /blog/<slug>. The schema is strict, so a misspelt field fails the build.
+ */
+const blog = defineCollection({
+  loader: glob({
+    pattern: '*.{md,mdx}',
+    base: './src/content/blog',
+    generateId: ({ entry }) => parsePostFile(entry).slug,
+  }),
+  schema: ({ image }) =>
+    z
+      .object({
+        title: z.string().max(90),
+        /** Meta description, link previews and the post's lead. */
+        description: z.string().max(160),
+        /** Must match the date in the file name. */
+        date: z.coerce.date(),
+        updated: z.coerce.date().optional(),
+        /** Lowercase, hyphenated: each is a page at /blog/tags/<tag>. */
+        tags: z
+          .array(z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Tags are lowercase-with-hyphens'))
+          .max(5)
+          .default([]),
+        /** Shown at the top of the post and on its link preview. */
+        cover: image().optional(),
+        coverAlt: z.string().optional(),
+        /** Drafts show on the dev server only. */
+        draft: z.boolean().default(false),
+        /** A GitHub Discussions thread: the post links to it as "Discuss on GitHub". */
+        discussion: z
+          .string()
+          .regex(
+            /^https:\/\/github\.com\/[^/]+\/[^/]+\/discussions\/\d+$/,
+            'A GitHub Discussions URL',
+          )
+          .optional(),
+      })
+      .strict()
+      .refine((post) => !post.cover || post.coverAlt, {
+        message: 'A cover needs coverAlt',
+        path: ['coverAlt'],
+      }),
+})
+
+export const collections = { blog, docs, faq, features }

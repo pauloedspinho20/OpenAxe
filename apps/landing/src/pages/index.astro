@@ -4,6 +4,7 @@ import CaptureSteps from '../components/home/CaptureSteps.astro'
 import FaqList from '../components/home/FaqList.astro'
 import Hero from '../components/home/Hero.astro'
 import LatestPosts from '../components/home/LatestPosts.astro'
+import { getPosts } from '../data/blog'
 import OpenSourcePanel from '../components/home/OpenSourcePanel.astro'
 import PlatformMatrix from '../components/home/PlatformMatrix.astro'
 import QuickStart from '../components/home/QuickStart.astro'
@@ -63,7 +64,7 @@ const faqPage = {
     <QuickStart />
     <PlatformMatrix />
     <OpenSourcePanel />
-    <LatestPosts posts={[]} />
+    <LatestPosts posts={await getPosts()} />
     <FaqList entries={faq} />
   </main>
 </Base>
