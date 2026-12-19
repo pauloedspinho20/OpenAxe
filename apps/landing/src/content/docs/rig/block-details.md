@@ -1,0 +1,30 @@
+---
+title: Block details
+description: The inspector, the full Details console, per-block presets, the EQ curve and the Mixer.
+---
+
+Select a block on the grid to edit it in the **inspector**: its knobs, its **IN** and **OUT** meters, a bypass button, and a preset menu. Compressor and Gate also show how much they're turning down.
+
+Right-click any knob for [MIDI Learn](/docs/control/midi#map-a-knob-or-pedal-to-a-parameter) or [camera control](/docs/control/camera#map-a-movement-to-a-knob).
+
+## The Details console
+
+For the full layout, press **Effect Details** (or **Mixer Details**) in the inspector. The console has every control, including some that aren't in the inspector, grouped by what they do.
+
+- **EQ**: a live spectrum with the EQ curve on top. Drag a handle to move a band, double-click to reset it, and scroll over it to change its width (Q). In **Graphic** mode, ten faders with **Flatten**.
+- **Reverb**: an **Expert** section with the algorithm's own settings.
+- **Mixer**: a channel strip per input, with pan, phase, mute, solo and a fader, plus the output.
+- **Synth**: the whole [synth console](/docs/synth).
+
+Amp, pedal, outboard and cab blocks open **Model Details** instead: see [Amps & cabs](/docs/amps-and-cabs#model-details).
+
+## Block presets
+
+Every block with settings, except the Mixer and Send/Return, has its own preset menu, in the inspector and in Details. Block presets are separate from rig presets: save a delay you like once and use it in any rig.
+
+- **Save as** saves the block's settings as a new preset.
+- **Save** updates the preset you loaded; **Revert** goes back to it.
+- **Rename** and **Delete** manage your own.
+- **Reset** puts every control back to its default.
+
+The [Synth](/docs/synth#factory-patches) comes with 14 factory patches. On the desktop app and the plugin, your block presets are shared between the two.

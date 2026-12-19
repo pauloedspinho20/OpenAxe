@@ -1,0 +1,28 @@
+---
+title: Delay
+description: Digital, analog and tape delays, in stereo or ping-pong, with tape wow and tempo sync.
+sidebar:
+  order: 1
+---
+
+import EffectParams from '../../../components/EffectParams.astro'
+
+## Controls
+
+<EffectParams kind="delay" />
+
+## Choose a model
+
+- **Digital**: clean, exact repeats.
+- **Analog**: bucket-brigade style; the repeats get darker and softer as they fade.
+- **Tape**: wow and flutter (**Wow Depth** and **Wow Rate**), a little low-end bump and saturation.
+
+**Mode** sets **Stereo** or **Ping-Pong**, where the repeats bounce between left and right; **Width** sets how far.
+
+## Tips
+
+- **Time** sets the gap between repeats, **Feedback** how many there are, and **Tone** how dark they get.
+- Set **Sync** to a note value (1/1 to 1/16, dotted or triplet) to lock it to the metronome's tempo. Change the tempo, or **Tap** it, by right-clicking the metronome in the header.
+- **Mix** starts low (10%) so the delay sits behind your playing. Turn it up for ambient swells.
+- Put it after the amp and cab: delay before an amp gets distorted along with your guitar, and ping-pong turns mono at the amp.
+- Bypassing it lets the repeats die away rather than cutting them off.

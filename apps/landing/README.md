@@ -49,6 +49,13 @@ those changes unless you mean to update the snapshot.
   `:::caution` and `:::danger` for callouts, and `.mdx` when a page needs a
   component (`DocCards` for section pages). Search is Pagefind; it only works
   on a build (`build` then `preview`), not in `dev`.
+  - Each effect has `effects/<kind>.mdx` (listed from the folder, ordered by
+    `sidebar.order`), whose controls table is `<EffectParams kind="…" />` from
+    the app's param schema. `effects.test.ts` fails when an effect has no page.
+  - Each in-app guided tour has one page, mapped in `src/data/tourDocs.ts`.
+    `src/generated/tours.json` is written from the app's `TOUR_CATALOG` by
+    `node scripts/sync-landing-docs.mjs` (`--check` runs in CI), and
+    `tourDocs.test.ts` fails when a tour has no page.
 - `src/starlight/`: the Starlight overrides that give the docs the site's look:
   the site header with search, the LED sidebar, page title, HardwareButton
   pagination, the site footer and the shared theme toggle. Starlight's colours

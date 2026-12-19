@@ -104,6 +104,9 @@ will catch it:
   the app calls is bound by the desktop shell and named in the plugin's
   `bridge_polyfill.cpp`; a missing name there silently falls back to
   browser storage
+- `node scripts/sync-landing-docs.mjs --check` — `apps/landing/src/generated/tours.json`
+  from `apps/web/src/onboarding/tourCatalog.ts`; the landing test `tourDocs.test.ts`
+  then fails if a tour has no docs page (#676)
 - `node scripts/sync-version.mjs --check` — every `package.json`'s
   `"version"` matches the root `VERSION` file (issue #54)
 - `node packages/ui/scripts/generate-tokens.mjs --check` — `packages/ui/tokens/design-tokens.json` → `packages/ui/tokens/{colors,spacing,typography,shadows}.css` and optionally `packages/vst3/generated/tokens.h` (`--target=cpp`; issue #131)

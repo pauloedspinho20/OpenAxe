@@ -1,0 +1,20 @@
+---
+title: Noise gate
+description: Cut hum and hiss between notes, with hysteresis, hold and a range control.
+sidebar:
+  order: 3
+---
+
+import EffectParams from '../../../components/EffectParams.astro'
+
+## Controls
+
+<EffectParams kind="noise-gate" />
+
+## Tips
+
+- Set **Threshold** just above the noise you hear when you're not playing. The meter shows when it's closing.
+- **Hysteresis** keeps it from chattering on and off as a note fades.
+- **Hold** keeps it open a little after the signal drops; **Release** sets how fast it closes.
+- **Range** sets how far it turns down: −100 dB is silent; less keeps a little of the noise for a more natural sound.
+- Put it first, or right before a high-gain amp, where it can hear your guitar clean.
