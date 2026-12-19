@@ -29,10 +29,11 @@ export interface NavItem {
   readonly match?: string
 }
 
-/** Header navigation. Blog joins when its pages exist (phase 7 of #671). */
+/** Header navigation. */
 export const PRIMARY_NAV: readonly NavItem[] = [
   { label: 'Features', href: '/features', match: '/features' },
   { label: 'Docs', href: '/docs', match: '/docs' },
+  { label: 'Blog', href: '/blog', match: '/blog' },
   { label: 'Platforms', href: '/#platforms' },
   { label: 'Download', href: '/download', match: '/download' },
 ]
@@ -56,6 +57,9 @@ export const FOOTER_COLUMNS: readonly FooterColumn[] = [
       { label: 'Download', href: '/download' },
       { label: 'Features', href: '/features' },
       { label: 'Platforms', href: '/#platforms' },
+      { label: 'Changelog', href: '/changelog' },
+      { label: 'Blog', href: '/blog' },
+      { label: 'RSS feed', href: '/rss.xml' },
     ],
   },
   {

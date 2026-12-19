@@ -1,17 +1,14 @@
 ---
 /**
- * The three newest blog posts. Renders nothing until the blog exists
- * (phase 7 of #671) — an empty "news" box on the home page says less than none.
+ * The three newest blog posts. Renders nothing when there are none: an empty
+ * "news" box on the home page says less than none.
  */
-export interface Post {
-  title: string
-  href: string
-  date: string
-  summary: string
-}
+import { HardwareButton } from '@openaxe/ui'
+import type { Post } from '../../data/blog'
+import PostList from '../PostList.astro'
 
 interface Props {
-  posts: Post[]
+  posts: readonly Post[]
 }
 
 const { posts } = Astro.props
@@ -24,15 +21,17 @@ const { posts } = Astro.props
         <span class="kicker">From the blog</span>
         <h2 id="blog-title">Latest posts</h2>
       </div>
-      <ul>
-        {posts.slice(0, 3).map((post) => (
-          <li>
-            <a href={post.href}>{post.title}</a>
-            <time datetime={post.date}>{post.date}</time>
-            <p>{post.summary}</p>
-          </li>
-        ))}
-      </ul>
+      <PostList posts={posts.slice(0, 3)} headingLevel={3} />
+      <div class="actions more">
+        <HardwareButton label="All posts" href="/blog" />
+        <HardwareButton label="Changelog" href="/changelog" />
+      </div>
     </div>
   </section>
 )}
+
+<style>
+  .more {
+    margin-top: var(--sp-6);
+  }
+</style>

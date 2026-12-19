@@ -122,3 +122,72 @@ kbd {
   color: var(--ink-1);
   text-decoration-color: var(--accent);
 }
+
+/* Long-form Markdown: blog posts. Feature pages use the same rules. */
+.prose h2,
+.prose h3 {
+  margin: 1.8em 0 0.6em;
+  color: var(--ink-1);
+  line-height: 1.25;
+}
+
+.prose h2 {
+  font-size: clamp(22px, 3vw, 28px);
+}
+
+.prose h3 {
+  font-size: 19px;
+}
+
+.prose p,
+.prose ul,
+.prose ol,
+.prose blockquote,
+.prose pre,
+.prose figure,
+.prose table {
+  margin: 0 0 1.1em;
+}
+
+.prose li + li {
+  margin-top: 0.35em;
+}
+
+.prose code {
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+  background: var(--panel-recessed);
+  color: var(--ink-1);
+  font-size: 0.9em;
+}
+
+.prose pre {
+  overflow-x: auto;
+  padding: var(--sp-4);
+  border: 1px solid var(--seam);
+  border-radius: 8px;
+}
+
+.prose pre code {
+  padding: 0;
+  background: none;
+}
+
+.prose blockquote {
+  padding-left: var(--sp-4);
+  border-left: 3px solid var(--accent);
+  color: var(--ink-1);
+}
+
+.prose img {
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--seam);
+  border-radius: 8px;
+}
+
+.prose hr {
+  margin: 2em 0;
+  border: 0;
+  border-top: 1px solid var(--seam);
+}

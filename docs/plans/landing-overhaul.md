@@ -255,6 +255,9 @@ link, "Learn how" links to docs, related features. Effects page renders
   Plugin, size, checksum link), install notes per OS (macOS unsigned first
   launch, plugin folders), all releases list (static, from `generated/releases.json`).
 - **`/changelog`**: rendered from `generated/changelog.md`, anchor per version.
+  As built (#678): parsed from `CHANGELOG.md` at build time instead. The release
+  job rewrites `CHANGELOG.md` on `main`, so a committed copy would fail its own
+  drift check after every release.
 - **`/privacy`**: plain statement of what the site and app collect.
 - **`/404`**: search box (Pagefind) + main links.
 
