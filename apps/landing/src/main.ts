@@ -1,7 +1,6 @@
 import { initTheme } from './theme'
 import { initNav } from './nav'
 import { initTabs } from './tabs'
-import { initFinishCompare } from './finishCompare'
 import { getLatestVersionString, initDownloads } from './releases'
 import { initVendors } from './vendors'
 
@@ -12,7 +11,6 @@ declare const __OPENAXE_VERSION__: string
 initTheme()
 initNav()
 initTabs()
-initFinishCompare()
 initDownloads()
 initVendors()
 

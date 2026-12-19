@@ -1,15 +1,16 @@
 #!/usr/bin/env node
 /**
- * Captures high-DPI screenshots of apps/web in both Carbon (dark) and
- * Aluminum (light) hardware finishes, plus generates the 1200x630 og-image.png.
+ * Captures high-DPI screenshots of apps/web in the dark theme, plus generates
+ * the 1200x630 og-image.png. The landing doesn't market the light theme, so
+ * there are no light shots.
  *
  * Uses Playwright from apps/web and runs apps/web's Vite dev server locally.
  *
  *   node scripts/capture-screenshots.mjs                      # everything
- *   node scripts/capture-screenshots.mjs --only=learn,visuals # just those shots
+ *   node scripts/capture-screenshots.mjs --only=tabs,visuals  # just those shots
  *
  * Shot names for --only: hero, workflow-grid, workflow-presets, workflow-tuner,
- * workflow-midi, og, learn, visuals.
+ * workflow-midi, og, theory, tabs, player, visuals, capture.
  */
 import { spawn } from 'node:child_process'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
@@ -32,7 +33,7 @@ const ONLY = (() => {
 const want = (name) => !ONLY || ONLY.has(name)
 const RIG_SHOTS = ['hero', 'workflow-grid', 'workflow-presets', 'workflow-tuner', 'workflow-midi']
 
-// A short demo song for the LEARN tab workspace: sections, chords and a riff.
+// A short demo song for the TABS workspace: sections, chords and a riff.
 const DEMO_SONG_ATEX = [
   '\\title "Midnight Drive"',
   '\\artist "OpenAxe Demo"',
@@ -187,42 +188,62 @@ async function waitForMiniTunerSignal(page) {
     .catch(() => {})
 }
 
-async function captureBothFinishes(page, helperPage, baseName, settleMs = 180) {
-  for (const finish of ['dark', 'light']) {
-    await setFinish(page, finish)
-    await waitForMiniTunerSignal(page)
-    await page.waitForTimeout(settleMs)
-    const png = await page.screenshot({ type: 'png' })
-    const webp = await encodePngToWebp(helperPage, png, 0.91)
-    const target = path.join(outDir, `${baseName}-${finish}.webp`)
-    await writeFile(target, webp)
-    console.log(
-      `[capture] wrote ${path.relative(repoRoot, target)} (${(webp.length / 1024).toFixed(1)} KB)`,
-    )
-  }
+async function writeShot(page, helperPage, baseName) {
+  const png = await page.screenshot({ type: 'png' })
+  const webp = await encodePngToWebp(helperPage, png, 0.91)
+  const target = path.join(outDir, `${baseName}.webp`)
+  await writeFile(target, webp)
+  console.log(
+    `[capture] wrote ${path.relative(repoRoot, target)} (${(webp.length / 1024).toFixed(1)} KB)`,
+  )
 }
 
-async function captureModalBothFinishes(
-  page,
-  helperPage,
-  baseName,
-  openFn,
-  closeFn,
-  settleMs = 240,
-) {
-  for (const finish of ['dark', 'light']) {
-    await setFinish(page, finish)
-    await openFn()
-    await page.waitForTimeout(settleMs)
-    const png = await page.screenshot({ type: 'png' })
-    const webp = await encodePngToWebp(helperPage, png, 0.91)
-    const target = path.join(outDir, `${baseName}-${finish}.webp`)
-    await writeFile(target, webp)
-    console.log(
-      `[capture] wrote ${path.relative(repoRoot, target)} (${(webp.length / 1024).toFixed(1)} KB)`,
-    )
-    await closeFn()
+async function captureShot(page, helperPage, baseName, settleMs = 180) {
+  await setFinish(page, 'dark')
+  await waitForMiniTunerSignal(page)
+  await page.waitForTimeout(settleMs)
+  await writeShot(page, helperPage, baseName)
+}
+
+async function captureModalShot(page, helperPage, baseName, openFn, closeFn, settleMs = 240) {
+  await setFinish(page, 'dark')
+  await openFn()
+  await page.waitForTimeout(settleMs)
+  await writeShot(page, helperPage, baseName)
+  await closeFn()
+}
+
+/** A short synthetic backing track (two chords on a pulse) so PLAYER has a waveform. */
+function demoBackingTrackWav(seconds = 24, rate = 44100) {
+  const n = seconds * rate
+  const data = Buffer.alloc(44 + n * 2)
+  data.write('RIFF', 0)
+  data.writeUInt32LE(36 + n * 2, 4)
+  data.write('WAVEfmt ', 8)
+  data.writeUInt32LE(16, 16)
+  data.writeUInt16LE(1, 20)
+  data.writeUInt16LE(1, 22)
+  data.writeUInt32LE(rate, 24)
+  data.writeUInt32LE(rate * 2, 28)
+  data.writeUInt16LE(2, 32)
+  data.writeUInt16LE(16, 34)
+  data.write('data', 36)
+  data.writeUInt32LE(n * 2, 40)
+  const chords = [
+    [82.41, 123.47, 164.81],
+    [98.0, 146.83, 196.0],
+  ]
+  for (let i = 0; i < n; i++) {
+    const t = i / rate
+    const beat = t * 1.6
+    const chord = chords[Math.floor(beat / 4) % 2]
+    const env = Math.exp(-3 * (beat % 1))
+    let v = 0
+    for (const f of chord) v += Math.sin(2 * Math.PI * f * t) + 0.3 * Math.sin(4 * Math.PI * f * t)
+    v = (v / 4) * (0.35 + 0.65 * env)
+    data.writeInt16LE(Math.round(Math.max(-1, Math.min(1, v)) * 22000), 44 + i * 2)
   }
+  return data
 }
 
 async function buildOgImage(browser, version) {
@@ -235,7 +256,7 @@ async function buildOgImage(browser, version) {
     const iconDataUrl = `data:image/svg+xml;base64,${iconBytes.toString('base64')}`
     const wordmarkBytes = await readFile(wordmarkPath)
     const wordmarkDataUrl = `data:image/svg+xml;base64,${wordmarkBytes.toString('base64')}`
-    const heroWebpBytes = await readFile(path.join(outDir, 'hero-rig-dark.webp'))
+    const heroWebpBytes = await readFile(path.join(outDir, 'hero-rig.webp'))
     const heroDataUrl = `data:image/webp;base64,${heroWebpBytes.toString('base64')}`
 
     await page.setContent(
@@ -385,7 +406,7 @@ async function buildOgImage(browser, version) {
                 <img class="wordmark" src="${wordmarkDataUrl}" alt="" />
                 <div class="badge">v${version} BETA</div>
               </div>
-              <div class="eyebrow"><span class="led"></span> Carbon · C++20 DSP · GPLv3</div>
+              <div class="eyebrow"><span class="led"></span> Free · open source · GPLv3</div>
               <h1>One modular rig. <em>Everywhere</em> you play.</h1>
               <p class="lead">
                 Neural Amp Modeler captures, zero-latency cab IRs, guitar/MIDI Synth &amp; C++ effects on a 4×10 grid.
@@ -398,7 +419,7 @@ async function buildOgImage(browser, version) {
             </div>
             <div class="frame">
               <div class="frame-bar">
-                <span class="status"><span class="led"></span> CHASSIS · CARBON</span>
+                <span class="status"><span class="led"></span> RIG VIEW</span>
                 <span>4×10 GRAPHRIG · 48 kHz</span>
               </div>
               <img src="${heroDataUrl}" alt="" />
@@ -487,7 +508,7 @@ async function main() {
           version: 1,
           welcomeCompleted: true,
           completedTours: {},
-          seenViewHints: { theory: true, tabs: true, player: true, visuals: true },
+          seenViewHints: { theory: true, tabs: true, player: true, visuals: true, capture: true },
         }),
       )
       const dbs = await indexedDB.databases()
@@ -535,7 +556,10 @@ async function main() {
 
     if (RIG_SHOTS.some(want) || want('og')) await captureRigShots(page, helperPage)
     if (want('og')) await buildOgImage(browser, pkg.version)
-    if (want('learn')) await captureLearn(page, helperPage)
+    if (want('theory')) await captureTheory(page, helperPage)
+    if (want('tabs')) await captureTabs(page, helperPage)
+    if (want('player')) await capturePlayer(page, helperPage)
+    if (want('capture')) await captureCapture(page, helperPage)
     if (want('visuals')) await captureVisuals(page, helperPage)
   } finally {
     if (browser) await browser.close()
@@ -563,7 +587,7 @@ async function captureRigShots(page, helperPage) {
   await page.waitForTimeout(250)
 
   // 1. Hero captures (full studio rig + Delay inspector + live meters)
-  if (want('hero') || want('og')) await captureBothFinishes(page, helperPage, 'hero-rig', 250)
+  if (want('hero') || want('og')) await captureShot(page, helperPage, 'hero-rig', 250)
 
   // 2. Workflow Tab 1: Modular 4x10 parallel routing — add Synth, Rotary & Phaser on row 3
   await addBlockAt(page, 3, 1, 'Synth')
@@ -573,9 +597,9 @@ async function captureRigShots(page, helperPage) {
     .getByRole('button', { name: 'Reverb block - click or Enter to edit, arrow keys to move' })
     .click()
   await page.waitForTimeout(250)
-  if (want('workflow-grid')) await captureBothFinishes(page, helperPage, 'workflow-grid', 250)
+  if (want('workflow-grid')) await captureShot(page, helperPage, 'workflow-grid', 250)
 
-  // 3. Workflow Tab 2: Presets & 8-Slot Scenes — save custom preset first, then capture PresetManager in both finishes
+  // 3. Workflow Tab 2: Presets & 8-Slot Scenes — save custom preset first, then capture PresetManager
   await setFinish(page, 'dark')
   await page.getByRole('button', { name: 'PRESETS', exact: true }).click()
   const presetDialog = page.getByRole('dialog', { name: 'PRESETS' })
@@ -589,7 +613,7 @@ async function captureRigShots(page, helperPage) {
   await page.waitForTimeout(4500)
 
   if (want('workflow-presets'))
-    await captureModalBothFinishes(
+    await captureModalShot(
       page,
       helperPage,
       'workflow-presets',
@@ -607,7 +631,7 @@ async function captureRigShots(page, helperPage) {
   // 4. Workflow Tab 3: Chromatic Tuner (live DI signal feeding pitch detection)
   const tunerDialog = page.getByRole('dialog', { name: 'Tuner' })
   if (want('workflow-tuner'))
-    await captureModalBothFinishes(
+    await captureModalShot(
       page,
       helperPage,
       'workflow-tuner',
@@ -635,7 +659,7 @@ async function captureRigShots(page, helperPage) {
   // 5. Workflow Tab 4: MIDI Learn & Parameter Mapping
   const midiDialog = page.getByRole('dialog', { name: 'MIDI CONTROL' })
   if (want('workflow-midi'))
-    await captureModalBothFinishes(
+    await captureModalShot(
       page,
       helperPage,
       'workflow-midi',
@@ -659,8 +683,8 @@ async function captureRigShots(page, helperPage) {
     )
 }
 
-/** LEARN: the tab workspace with a demo song loaded and the DI still playing. */
-async function captureLearn(page, helperPage) {
+/** TABS: the tab workspace with a demo song loaded and the DI still playing. */
+async function captureTabs(page, helperPage) {
   await setFinish(page, 'dark')
   await page.getByTitle('Tabs — Guitar Pro, MusicXML, AlphaTex, and MIDI').click()
   const input = page.locator('input[type="file"][accept*=".atex"]').first()
@@ -679,18 +703,53 @@ async function captureLearn(page, helperPage) {
     .waitFor({ timeout: 30000 })
     .catch(() => {})
   await page.waitForTimeout(1500)
-  await captureBothFinishes(page, helperPage, 'feature-learn', 400)
+  await captureShot(page, helperPage, 'feature-tabs', 400)
 }
 
-/** VISUALS: each scene reacting to the DI sample, control panel open. */
+/** THEORY: the default scale on the neck. */
+async function captureTheory(page, helperPage) {
+  await setFinish(page, 'dark')
+  await page.getByTitle('Theory — scales, chords, progressions, and ear training').click()
+  await page.locator('[data-tour="theory-stage"]').waitFor({ state: 'visible', timeout: 15000 })
+  await page.waitForTimeout(1200)
+  await captureShot(page, helperPage, 'feature-theory', 400)
+}
+
+/** PLAYER: a synthetic backing track loaded, so the waveform and transport show. */
+async function capturePlayer(page, helperPage) {
+  await setFinish(page, 'dark')
+  await page.getByTitle('Player — backing tracks, speed, pitch, and A-B loops').click()
+  const input = page.locator('input[type="file"][accept*=".wav"]').first()
+  await input.setInputFiles({
+    name: 'OpenAxe Demo - Backing Track.wav',
+    mimeType: 'audio/wav',
+    buffer: demoBackingTrackWav(),
+  })
+  const item = page.getByText('Backing Track').first()
+  await item.waitFor({ state: 'visible', timeout: 15000 })
+  await item.click()
+  await page.waitForTimeout(2000)
+  await captureShot(page, helperPage, 'feature-player', 400)
+}
+
+/** CAPTURE: the built-in demo pair loaded and aligned (the alignment & diagnostics step). */
+async function captureCapture(page, helperPage) {
+  await setFinish(page, 'dark')
+  await page.getByTitle('Capture & train .nam models').click()
+  await page.getByRole('button', { name: /load demo/i }).click()
+  await page
+    .getByText(/alignment & diagnostics/i)
+    .first()
+    .waitFor({ timeout: 30000 })
+  await page.waitForTimeout(1500)
+  await captureShot(page, helperPage, 'feature-capture', 400)
+}
+
+/** VISUALS: a scene reacting to the DI sample, control panel open. */
 async function captureVisuals(page, helperPage) {
   await setFinish(page, 'dark')
   await page.getByTitle('Audio-reactive visuals').click()
-  const scenes = [
-    ['Distilled Cube', 'feature-visuals-cube'],
-    ['Holographic Cube Grid', 'feature-visuals-grid'],
-    ['Digital Core', 'feature-visuals-core'],
-  ]
+  const scenes = [['Distilled Cube', 'feature-visuals-cube']]
   for (const [name, base] of scenes) {
     await page.getByRole('button', { name, exact: true }).click()
     // Scenes compile their shaders on load; the fps badge appears once running.
@@ -709,7 +768,7 @@ async function captureVisuals(page, helperPage) {
         throw new Error(`${name} never started rendering: ${alert.join(' | ') || err.message}`)
       })
     await page.waitForTimeout(2500)
-    await captureBothFinishes(page, helperPage, base, 1200)
+    await captureShot(page, helperPage, base, 1200)
   }
 }
 
