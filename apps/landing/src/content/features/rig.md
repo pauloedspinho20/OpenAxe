@@ -20,6 +20,9 @@ highlights:
   - title: Any channel, any interface
     text: Route inputs and outputs as left, right, stereo, summed, or any of up to 16 channels or channel pairs.
 related: [amps-and-cabs, effects, control]
+docs:
+  - { label: Your first sound, href: /docs/getting-started/first-sound }
+  - { label: Audio setup, href: /docs/audio-setup }
 ---
 
 The first block you place is wired from IN to OUT for you. Drop a block onto an

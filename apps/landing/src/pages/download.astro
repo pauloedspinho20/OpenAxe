@@ -73,9 +73,10 @@ const history = RELEASES.map((release) => ({
         <div class="notes-grid">
           <Callout variant="warning" title="macOS: first launch">
             <p>
-              The beta isn't notarized by Apple yet. After dragging OpenAxe to Applications,
-              Control-click it, choose <strong>Open</strong> and confirm. Later launches open
-              normally.
+              The beta isn't notarized by Apple yet, so macOS blocks the first launch. Open it once,
+              then go to <strong>System Settings → Privacy &amp; Security</strong> and click
+              <strong>Open Anyway</strong>.{' '}
+              <a href="/docs/getting-started/desktop#macos">Details</a>
             </p>
           </Callout>
           <Callout title="Plugin folders">
@@ -84,10 +85,11 @@ const history = RELEASES.map((release) => ({
               <code>CLAP</code>, <code>Components</code>.<br />
               <strong>Windows:</strong> <code>C:\Program Files\Common Files\VST3</code> (or
               <code>CLAP</code>).
-              <br />
-              <strong>Linux:</strong> <code>~/.vst3</code> or <code>~/.clap</code>.
             </p>
-            <p>Then rescan plugins in your DAW.</p>
+            <p>
+              Then rescan plugins in your DAW.{' '}
+              <a href="/docs/getting-started/plugin">Plugin install guide</a>
+            </p>
           </Callout>
           <Callout variant="tip" title="Check a download">
             <p>

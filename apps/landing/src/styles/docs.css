@@ -1,0 +1,251 @@
+/*
+ * The docs' look: Starlight's custom properties mapped to OpenAxe tokens, in
+ * one place. Starlight styles everything in CSS layers, so these unlayered
+ * rules win without !important. Structure lives in the overrides under
+ * src/starlight/; this file is colours, type and a few element tweaks.
+ */
+@import '@openaxe/ui/tokens/index.css';
+@import './layout.css';
+
+:root,
+::backdrop {
+  /* Starlight's grey ramp, lightest (gray-1) to darkest (black), from the chassis tokens. */
+  --sl-color-white: var(--ink-1);
+  --sl-color-gray-1: var(--ink-1);
+  --sl-color-gray-2: color-mix(in srgb, var(--ink-1) 72%, var(--ink-2));
+  --sl-color-gray-3: var(--ink-2);
+  --sl-color-gray-4: var(--ink-3);
+  --sl-color-gray-5: var(--seam-strong);
+  --sl-color-gray-6: var(--panel);
+  --sl-color-black: var(--chassis);
+
+  --sl-color-accent-low: var(--accent-dim);
+  --sl-color-accent: var(--accent);
+  --sl-color-accent-high: var(--accent);
+
+  --sl-color-text: var(--sl-color-gray-2);
+  --sl-color-text-accent: var(--ink-1);
+  --sl-color-text-invert: var(--accent-ink);
+  --sl-color-bg: var(--chassis);
+  --sl-color-bg-nav: color-mix(in srgb, var(--chassis) 88%, transparent);
+  --sl-color-bg-sidebar: var(--chassis);
+  --sl-color-bg-inline-code: var(--panel-recessed);
+  --sl-color-bg-accent: var(--accent);
+  --sl-color-hairline-light: var(--seam-strong);
+  --sl-color-hairline: var(--seam);
+  --sl-color-hairline-shade: var(--seam);
+  --sl-color-backdrop-overlay: var(--overlay-bg);
+
+  --sl-font: var(--font-body);
+  --sl-font-mono: var(--font-display);
+
+  --sl-nav-height: var(--header-h);
+  --sl-nav-pad-x: 0px;
+  --sl-nav-pad-y: 0px;
+  --sl-content-width: 46rem;
+  --sl-sidebar-width: 17.5rem;
+  --sl-text-h1: 2.25rem;
+  --sl-text-h2: 1.625rem;
+  --sl-text-h3: 1.25rem;
+  --sl-text-h4: 1.0625rem;
+}
+
+@media (min-width: 50em) {
+  :root {
+    --sl-nav-height: var(--header-h);
+    --sl-nav-pad-x: 0px;
+    --sl-text-h1: 2.5rem;
+    --sl-text-h2: 1.75rem;
+    --sl-text-h3: 1.3125rem;
+    --sl-text-h4: 1.125rem;
+  }
+}
+
+body {
+  background: var(--chassis);
+  -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* The site header brings its own background, border and blur. */
+.page > .header {
+  padding: 0;
+  border-bottom: 0;
+  background: none;
+}
+
+.page > .header > * {
+  height: 100%;
+}
+
+/* Starlight's round menu button, as a hardware key. */
+.sl-menu-button {
+  border: 1px solid var(--seam-strong) !important;
+  border-radius: var(--r-md) !important;
+  background: var(--panel-raised) !important;
+  color: var(--ink-1) !important;
+  box-shadow: var(--shadow-control) !important;
+}
+
+/* ---- Prose ------------------------------------------------------------- */
+
+.sl-markdown-content :is(h2, h3, h4, h5) {
+  font-family: var(--font-display);
+  letter-spacing: -0.01em;
+  color: var(--ink-1);
+}
+
+.sl-markdown-content a:not(:where(.not-content *)) {
+  color: var(--ink-1);
+  text-decoration-color: var(--accent);
+  text-underline-offset: 0.18em;
+}
+
+.sl-markdown-content :not(pre) > code {
+  padding: 0.1em 0.35em;
+  border: 1px solid var(--seam);
+  border-radius: var(--r-sm);
+}
+
+.sl-markdown-content strong {
+  color: var(--ink-1);
+}
+
+.sl-markdown-content kbd {
+  display: inline-block;
+  min-width: 1.6em;
+  padding: 0.05em 0.45em;
+  border: 1px solid var(--seam-strong);
+  border-bottom-width: 2px;
+  border-radius: var(--r-sm);
+  background: var(--panel-raised);
+  font-family: var(--font-display);
+  font-size: 0.85em;
+  text-align: center;
+  color: var(--ink-1);
+}
+
+.sl-markdown-content table {
+  font-size: 14px;
+}
+
+.sl-markdown-content :is(th, td) {
+  border-color: var(--seam-strong);
+}
+
+.sl-markdown-content th {
+  font-family: var(--font-display);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-1);
+}
+
+/* ---- Asides, drawn as the design system's Callout ----------------------
+   Starlight builds `:::note` / `:::tip` / `:::caution` / `:::danger` in its
+   Markdown pipeline, so the React Callout can't render them; this gives them
+   the Callout's panel, edge colour and lit LED (packages/ui Callout.module.css). */
+
+.starlight-aside {
+  --aside-led: var(--led-on);
+  margin-block: var(--sp-5);
+  padding: var(--sp-4) var(--sp-5);
+  border: 1px solid var(--seam-strong);
+  border-left: 3px solid var(--aside-led);
+  border-radius: var(--r-md);
+  background: var(--panel-recessed);
+  box-shadow: var(--shadow-recessed);
+  color: var(--ink-2);
+}
+
+.starlight-aside--tip {
+  --aside-led: var(--accent);
+}
+
+.starlight-aside--caution {
+  --aside-led: var(--led-warn);
+}
+
+.starlight-aside--danger {
+  --aside-led: var(--led-hot);
+}
+
+.starlight-aside__title {
+  gap: var(--sp-2);
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-1);
+}
+
+.starlight-aside__icon {
+  display: none;
+}
+
+.starlight-aside__title::before {
+  content: '';
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--aside-led);
+  box-shadow: 0 0 6px var(--aside-led);
+}
+
+.starlight-aside__content {
+  font-size: 15px;
+}
+
+.starlight-aside__content :is(a, code, strong) {
+  color: var(--ink-1);
+}
+
+/* ---- Search ------------------------------------------------------------ */
+
+site-search button[data-open-modal] {
+  border: 1px solid var(--seam-strong);
+  border-radius: var(--r-md);
+  background: var(--panel-recessed);
+  color: var(--ink-2);
+  font-family: var(--font-display);
+  font-size: 13px;
+}
+
+site-search button[data-open-modal]:hover {
+  border-color: var(--btn-hover-border);
+  color: var(--ink-1);
+}
+
+site-search button[data-open-modal] > kbd {
+  border: 1px solid var(--seam-strong);
+  background: var(--panel-raised);
+}
+
+site-search dialog {
+  border: 1px solid var(--seam-strong);
+  background: var(--panel);
+}
+
+#starlight__search {
+  --pagefind-ui-primary: var(--accent);
+  --pagefind-ui-text: var(--ink-2);
+  --pagefind-ui-background: var(--panel-recessed);
+  --pagefind-ui-border: var(--seam-strong);
+  --pagefind-ui-tag: var(--panel-raised);
+  --pagefind-ui-font: var(--font-body);
+}
+
+#starlight__search .pagefind-ui__result-title:not(:where(.pagefind-ui__result-nested *)),
+#starlight__search .pagefind-ui__result-nested {
+  background-color: var(--panel-recessed);
+}
+
+#starlight__search mark {
+  color: var(--ink-1);
+}

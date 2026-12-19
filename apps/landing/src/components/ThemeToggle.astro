@@ -1,0 +1,27 @@
+---
+/**
+ * The light/dark switch. Static HTML; scripts/theme.ts wires every toggle on
+ * the page and keeps its label and glyph in step with the theme.
+ */
+import { HardwareButton } from '@openaxe/ui'
+---
+
+<span data-theme-toggle>
+  <HardwareButton label="Switch to light theme" iconOnly size="small">
+    <span slot="icon" data-theme-glyph aria-hidden="true">
+      ☾
+    </span>
+  </HardwareButton>
+</span>
+
+<script>
+  import '../scripts/theme'
+</script>
+
+<style>
+  [data-theme-glyph] {
+    font-size: 15px;
+    line-height: 1;
+    color: var(--ink-1);
+  }
+</style>

@@ -1,0 +1,25 @@
+---
+/** The docs sidebar, plus the site links at its foot on narrow screens. */
+import MobileMenuFooter from './MobileMenuFooter.astro'
+import SidebarList from './SidebarList.astro'
+
+const { sidebar } = Astro.locals.starlightRoute
+---
+
+<SidebarList entries={sidebar} />
+
+<div class="narrow">
+  <MobileMenuFooter />
+</div>
+
+<style>
+  .narrow {
+    margin-top: auto;
+  }
+
+  @media (min-width: 50rem) {
+    .narrow {
+      display: none;
+    }
+  }
+</style>

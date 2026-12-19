@@ -1,0 +1,87 @@
+---
+title: Audio setup
+description: Choose your interface and input channel, set latency, and route the output, in the browser, the desktop app and the plugin.
+---
+
+Where each setting lives depends on how you run OpenAxe:
+
+| Setting       | Browser                                 | Desktop app                       | Plugin                 |
+| ------------- | --------------------------------------- | --------------------------------- | ---------------------- |
+| Input device  | Start screen, **INPUT**                 | Start screen, **INPUT**           | Your DAW               |
+| Output device | Start screen, **OUTPUT** (Chrome, Edge) | Start screen, **OUTPUT**          | Your DAW               |
+| Latency       | Start screen: **Latency**               | **Settings → Audio → Buffer**     | Your DAW's buffer size |
+| Sample rate   | Your system's                           | 48 kHz where the device allows it | Your DAW's             |
+
+## Input
+
+Click **INPUT** on the input rail (left of the grid) to choose:
+
+- **Device**: your audio interface.
+- **Channel**: which input your guitar is plugged into.
+
+| Channel              | What OpenAxe gets                                               |
+| -------------------- | --------------------------------------------------------------- |
+| **Ch 1**             | Input 1, as mono. The default.                                  |
+| **Ch 2**             | Input 2, as mono.                                               |
+| **Ch 1+2**           | Inputs 1 and 2 mixed to mono.                                   |
+| **Stereo**           | Inputs 1 and 2 as a stereo pair, untouched.                     |
+| **Ch 3**, **Ch 4**…  | That input, as mono. Shown when your interface has more inputs. |
+| **Stereo (Ch 3+4)**… | That pair, as stereo.                                           |
+
+A mono input is placed in the centre of the stereo rig. Up to 16 channels are supported. In the plugin you get **Ch 1**, **Ch 2**, **Ch 1+2** and **Stereo**; your DAW decides what reaches those.
+
+Set the **Trim** knob on the input rail so your hardest playing stays out of the red on the meter.
+
+:::note[Browsers and multichannel interfaces]
+Safari only offers stereo, so **Ch 3** and above don't appear. Firefox usually offers 2 input channels. Chrome and Edge show all of your interface's inputs, as does the desktop app.
+:::
+
+## Output
+
+Click **OUTPUT** on the output rail (right of the grid) to choose the device and see the live spectrum of the master. Turn **Master** for the overall level, and press **MUTE** to silence everything at once.
+
+| Output                                | What plays                                         |
+| ------------------------------------- | -------------------------------------------------- |
+| **Stereo (Ch 1+2)**                   | The rig in stereo on outputs 1 and 2. The default. |
+| **Ch 1 (Mono)**, **Ch 2 (Mono)**      | The rig mixed to mono on that output only.         |
+| **Ch 1+2 (Mono)**                     | The rig mixed to mono on both outputs.             |
+| **Stereo (Ch 3+4)**, **Ch 3 (Mono)**… | Further outputs, when your interface has them.     |
+
+In Firefox and Safari the browser plays through your system's output device: change it in your operating system's sound settings.
+
+## Latency
+
+Latency is the delay between hitting a string and hearing it. Lower feels tighter, but asks more of your computer: go too low and you hear crackles and dropouts.
+
+**Browser.** Pick **Low latency**, **Balanced** or **Safe** on the start screen. Start with **Low latency** and move up if it crackles.
+
+**Desktop app.** Open **Settings → Audio → Buffer Size / Latency** and choose a **Buffer**:
+
+| Buffer                                 | Frames | At 48 kHz         |
+| -------------------------------------- | ------ | ----------------- |
+| **Low latency (smallest buffer)**      | 128    | 2.7 ms per buffer |
+| **Balanced**                           | 256    | 5.3 ms            |
+| **Safe (largest buffer, most stable)** | 512    | 10.7 ms           |
+
+Then press **Restart Audio Engine**: the change takes effect after a restart.
+
+**Plugin.** Set the buffer size in your DAW's audio settings.
+
+### See your latency
+
+**Settings → Audio → Diagnostics** shows the engine state, sample rate and latency: the browser's base and output latency, or on the desktop app the buffer size and round-trip latency. The **LAT** readout in the header shows it at a glance.
+
+## Monitoring safely
+
+- **Built-in mic and speakers feed back.** OpenAxe mutes the live input when it detects this combination. Use headphones or an interface, or press **Unmute anyway** if you know it's safe.
+- **Start muted.** **Settings → General → Power on muted** makes **POWER ON** start silent; press **MUTE** on the output rail when you're ready.
+- **The tuner mutes the output** while the full-size tuner is open.
+
+## CPU use
+
+Neural amp models are the heaviest part of a rig. If your computer struggles even with a larger buffer, lower **Settings → Sound → Neural Amp Modeler Quality**, or use fewer amp blocks at once.
+
+## Related
+
+- [No sound or crackles](/docs/help/troubleshooting#no-sound)
+- [Your first sound](/docs/getting-started/first-sound)

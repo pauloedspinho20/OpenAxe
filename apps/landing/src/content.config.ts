@@ -1,5 +1,14 @@
+import { docsLoader } from '@astrojs/starlight/loaders'
+import { docsSchema } from '@astrojs/starlight/schema'
 import { glob } from 'astro/loaders'
+import { docsId } from './lib/docs'
 import { defineCollection, z } from 'astro:content'
+
+/** The user guide, served by Starlight at /docs (ids from lib/docs.ts). */
+const docs = defineCollection({
+  loader: docsLoader({ generateId: ({ entry }) => docsId(entry) }),
+  schema: docsSchema(),
+})
 
 /**
  * Home-page FAQ. One Markdown file per question; the page and its FAQPage
@@ -43,9 +52,9 @@ const features = defineCollection({
       availability: z.string().optional(),
       /** Slugs of other feature pages to suggest at the end. */
       related: z.array(z.string()).default([]),
-      /** Guides in /docs (phase 4); none yet. */
+      /** Guides in /docs that go with this feature ("Learn how"). */
       docs: z.array(z.object({ label: z.string(), href: z.string() })).default([]),
     }),
 })
 
-export const collections = { faq, features }
+export const collections = { docs, faq, features }
