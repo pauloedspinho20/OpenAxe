@@ -65,6 +65,7 @@ export const FOOTER_COLUMNS: readonly FooterColumn[] = [
       { label: 'Audio setup', href: '/docs/audio-setup' },
       { label: 'Your data', href: '/docs/your-data' },
       { label: 'Help', href: '/docs/help' },
+      { label: 'Developer guide', href: '/docs/dev' },
     ],
   },
   {

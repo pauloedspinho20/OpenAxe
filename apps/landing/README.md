@@ -56,6 +56,19 @@ those changes unless you mean to update the snapshot.
     `src/generated/tours.json` is written from the app's `TOUR_CATALOG` by
     `node scripts/sync-landing-docs.mjs` (`--check` runs in CI), and
     `tourDocs.test.ts` fails when a tour has no page.
+  - `docs/dev/` is the developer guide. Its `.md` files are copies of repo
+    docs (`AGENTS.md`, `ARCHITECTURE.md`, `CONTRIBUTING.md`,
+    `THIRD_PARTY_NOTICES.md`, some of `docs/` and package READMEs) written by
+    the same script, which rewrites their links; edit the source, never the
+    copy. Prettier skips them (`.prettierignore`). The hand-written pages
+    next to them are `.mdx`.
+  - The docs are two guides, each a top-level group of the sidebar in
+    `astro.config.mjs`: the user guide and the developer guide (`docs/dev/`).
+    `src/starlight/routeData.ts` shows a page only its own guide's sidebar and
+    keeps previous/next inside it; `Sidebar.astro` and `GuidePicker.astro` (on
+    both overviews) switch between them.
+  - `src/lib/rehypeA11y.ts` makes Markdown tables keyboard-scrollable and
+    labels task-list checkboxes, on every docs page.
 - `src/starlight/`: the Starlight overrides that give the docs the site's look:
   the site header with search, the LED sidebar, page title, HardwareButton
   pagination, the site footer and the shared theme toggle. Starlight's colours
@@ -66,7 +79,7 @@ those changes unless you mean to update the snapshot.
 - `src/content/faq/`: the FAQ, one Markdown file per question. The home page
   renders it and builds its `FAQPage` JSON-LD from the same files.
 - `src/data/`: `site.ts` (URLs, version, nav, footer), `stats.ts`,
-  `platforms.ts`, `rooms.ts`, `releases.ts`, `vendors.ts`. The site's own
+  `platforms.ts`, `rooms.ts`, `releases.ts`. The site's own
   address lives only in `astro.config.mjs` (`site`).
 - `src/lib/`: pure logic with Vitest tests (`pnpm --filter @openaxe/landing test:run`):
   release assets → download matrix, OS detection, Markdown → plain text.

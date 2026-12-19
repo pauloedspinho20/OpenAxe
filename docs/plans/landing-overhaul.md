@@ -306,8 +306,15 @@ effect block · Adding a Visuals scene · Desktop/plugin bridge · Licenses
 `scripts/sync-landing-docs.mjs`: copies the listed files, adds Starlight
 frontmatter, prepends a "generated, edit the source" comment, rewrites repo
 links (to site pages when mapped, otherwise GitHub blob URLs). `--check` exits
-non-zero on drift. Also writes `generated/changelog.md`, `licenses.json` and
-`tours.json`. Add it to the drift-guard list in `AGENTS.md`.
+non-zero on drift. Also writes `tours.json` (and, in phase 7,
+`generated/changelog.md`). Add it to the drift-guard list in `AGENTS.md`.
+
+As built (#677): it also syncs `AGENTS.md` (Repo map) and the core, desktop,
+plugin and VISUALS READMEs, which cover building each target and adding a
+scene better than a rewrite would. Licenses is `THIRD_PARTY_NOTICES.md` synced
+as a page rather than cards from a `licenses.json`; the old hand-kept vendor
+list (with stale versions) and its brand marks were deleted. Mermaid diagrams
+keep their source, with a link to GitHub's drawing.
 
 ## 8. Blog
 
