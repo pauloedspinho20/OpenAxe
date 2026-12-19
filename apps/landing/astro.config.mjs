@@ -1,6 +1,7 @@
 // @ts-check
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { cpSync, existsSync, readFileSync } from 'node:fs'
+import { extname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import react from '@astrojs/react'
 import sitemap from '@astrojs/sitemap'
 import starlight from '@astrojs/starlight'
@@ -52,6 +53,44 @@ const mediaVarReplace = {
       out = out.replaceAll(`var(${name})`, value)
     }
     return out
+  },
+}
+
+// The playable rig on the home page is the web app's own RIG view
+// (apps/web/src/embed/RigEmbed.tsx). Its engine loads the WASM core and the
+// DI loops from fixed root paths, so the site serves the app's copies at the
+// same paths: straight from apps/web/public in dev, copied into dist at build.
+const WEB_PUBLIC = resolve(dir, '../web/public')
+const APP_ASSET_DIRS = ['wasm-core', 'di-samples']
+const ASSET_TYPES = {
+  '.wasm': 'application/wasm',
+  '.js': 'text/javascript',
+  '.wav': 'audio/wav',
+}
+
+/** @type {import('astro').AstroIntegration} */
+const appAssets = {
+  name: 'openaxe-app-assets',
+  hooks: {
+    'astro:server:setup': ({ server }) => {
+      server.middlewares.use((req, res, next) => {
+        const path = decodeURIComponent((req.url ?? '').split('?')[0] ?? '')
+        const dirName = APP_ASSET_DIRS.find((d) => path.startsWith(`/${d}/`))
+        if (!dirName || path.includes('..')) return next()
+        const file = join(WEB_PUBLIC, path)
+        if (!existsSync(file)) return next()
+        const type = /** @type {Record<string, string>} */ (ASSET_TYPES)[extname(file)]
+        if (type) res.setHeader('Content-Type', type)
+        res.end(readFileSync(file))
+      })
+    },
+    'astro:build:done': ({ dir: outDir }) => {
+      const out = fileURLToPath(outDir)
+      for (const d of APP_ASSET_DIRS) {
+        const from = join(WEB_PUBLIC, d)
+        if (existsSync(from)) cpSync(from, join(out, d), { recursive: true })
+      }
+    },
   },
 }
 
@@ -207,6 +246,7 @@ export default defineConfig({
       ],
     }),
     react(),
+    appAssets,
     sitemap({
       filter: (page) => !page.endsWith('/404'),
     }),
@@ -216,5 +256,10 @@ export default defineConfig({
       __OPENAXE_VERSION__: JSON.stringify(version),
     },
     plugins: [mediaVarReplace],
+    resolve: {
+      // The embedded app modules import through `@/` (see tsconfig.json).
+      alias: { '@': resolve(dir, '../web/src') },
+      dedupe: ['react', 'react-dom'],
+    },
   },
 })

@@ -191,3 +191,99 @@ kbd {
   border: 0;
   border-top: 1px solid var(--seam);
 }
+
+/* ---- Brand marks (components/brand) -------------------------------------- */
+
+.brand-icon {
+  flex: none;
+  display: inline-block;
+  vertical-align: middle;
+  transition:
+    color 180ms ease,
+    transform 180ms ease;
+}
+
+.brand-icon--colored,
+.brand-hover:hover .brand-icon--hover,
+.brand-hover:focus-visible .brand-icon--hover {
+  color: var(--brand);
+}
+
+.brand-hover:hover .brand-icon--hover {
+  transform: translateY(-1px) scale(1.08);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brand-icon {
+    transition: none;
+  }
+
+  .brand-hover:hover .brand-icon--hover {
+    transform: none;
+  }
+}
+
+/* ---- Scroll reveal (scripts/reveal.ts) ----------------------------------- */
+
+@media (prefers-reduced-motion: no-preference) {
+  .reveal-pending {
+    opacity: 0;
+    transform: translateY(28px);
+  }
+
+  .reveal-pending.is-revealed {
+    opacity: 1;
+    transform: none;
+    transition:
+      opacity 700ms ease,
+      transform 800ms cubic-bezier(0.2, 0.7, 0.2, 1);
+    transition-delay: calc(var(--reveal-i, 0) * 80ms);
+  }
+}
+
+/* ---- Page transitions ------------------------------------------------------
+ * Native cross-document view transitions between the site's own pages: no JS,
+ * so every page's scripts still run on each load. The header and footer stay
+ * put while the page body slides and fades. The docs (Starlight) don't opt in,
+ * so going to or from them is a plain load. Browsers without support, and
+ * reduced motion, get a plain load too.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+
+  .site-header {
+    view-transition-name: site-header;
+  }
+
+  .site-footer {
+    view-transition-name: site-footer;
+  }
+
+  main {
+    view-transition-name: page;
+  }
+
+  ::view-transition-old(page) {
+    animation: 180ms ease both page-out;
+  }
+
+  ::view-transition-new(page) {
+    animation: 320ms cubic-bezier(0.2, 0.7, 0.2, 1) both page-in;
+  }
+}
+
+@keyframes page-out {
+  to {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}

@@ -1,0 +1,332 @@
+---
+/**
+ * A use-case page (/for/<slug>) from src/content/for: hero, three to five
+ * sections with screenshots, what you need, guides, related features and a
+ * closing call to action. Broken docs or feature links fail the build.
+ */
+import type { GetStaticPaths } from 'astro'
+import { Picture } from 'astro:assets'
+import { getCollection, render, type CollectionEntry } from 'astro:content'
+import { HardwareButton, RackCard, ScreenshotFrame } from '@openaxe/ui'
+import Breadcrumbs from '../../components/Breadcrumbs.astro'
+import { WEB_APP_URL } from '../../data/site'
+import Base from '../../layouts/Base.astro'
+import { breadcrumbList, type Crumb } from '../../lib/breadcrumbs'
+import { docsIdOfHref, fillStats } from '../../lib/useCases'
+
+export const getStaticPaths = (async () => {
+  const [pages, features, docs] = await Promise.all([
+    getCollection('useCases'),
+    getCollection('features'),
+    getCollection('docs'),
+  ])
+  const featureById = new Map(features.map((f) => [f.id, f]))
+  const docIds = new Set(docs.map((d) => d.id))
+
+  return pages.map((entry) => {
+    const where = `for/${entry.id}.md`
+    const hrefs = [
+      ...entry.data.docs.map((d) => d.href),
+      ...entry.data.sections.flatMap((s) => (s.link ? [s.link.href] : [])),
+    ]
+    for (const href of hrefs) {
+      const id = docsIdOfHref(href)
+      if (id && !docIds.has(id)) throw new Error(`${where}: "${href}" is not a docs page`)
+    }
+    const related = entry.data.features.map((id) => {
+      const feature = featureById.get(id)
+      if (!feature) throw new Error(`${where}: feature "${id}" doesn't exist`)
+      return feature
+    })
+    return { params: { slug: entry.id }, props: { entry, related } }
+  })
+}) satisfies GetStaticPaths
+
+interface Props {
+  entry: CollectionEntry<'useCases'>
+  related: CollectionEntry<'features'>[]
+}
+
+const { entry, related } = Astro.props
+const { data } = entry
+const { Content } = await render(entry)
+const site = Astro.site!
+const pagePath = `/for/${entry.id}`
+const description = fillStats(data.description)
+
+const crumbs: Crumb[] = [
+  { name: 'Home', path: '/' },
+  { name: 'Use cases', path: '/for' },
+  { name: data.name, path: pagePath },
+]
+
+const webPage = {
+  '@context': 'https://schema.org',
+  '@type': 'WebPage',
+  name: data.title,
+  description,
+  url: new URL(pagePath, site).href,
+  isPartOf: { '@type': 'WebSite', name: 'OpenAxe', url: new URL('/', site).href },
+  about: {
+    '@type': 'SoftwareApplication',
+    name: 'OpenAxe',
+    applicationCategory: 'MusicApplication',
+  },
+}
+---
+
+<Base
+  title={`${data.title} — OpenAxe`}
+  description={description}
+  jsonLd={[webPage, breadcrumbList(crumbs, site)]}
+  renderBlockingId="usecase-head"
+>
+  <main id="main">
+    <section class="section head" aria-labelledby="usecase-title">
+      <div class="container">
+        <Breadcrumbs crumbs={crumbs} />
+        <div id="usecase-head" class="intro">
+          <span class="kicker">For {data.name.toLowerCase()}</span>
+          <h1 id="usecase-title">{data.title}</h1>
+          <p class="lead">{description}</p>
+          <div class="actions">
+            <HardwareButton label="Play in your browser" href={WEB_APP_URL} variant="accent" />
+            <HardwareButton label="Download" href="/download" />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    {data.sections.map((section, i) => (
+      <section
+        class:list={['section', 'feature-row', { flip: i % 2 === 1 }]}
+        aria-labelledby={`s-${i}`}
+      >
+        <div class="container row">
+          <div class="copy" data-reveal>
+            <h2 id={`s-${i}`}>{section.title}</h2>
+            <p>{fillStats(section.text)}</p>
+            {section.link && (
+              <HardwareButton label={section.link.label} href={section.link.href} size="small" />
+            )}
+          </div>
+          <div class="shot" data-reveal>
+            <ScreenshotFrame label={section.frame}>
+              <Picture
+                src={section.screenshot}
+                alt={section.screenshotAlt}
+                widths={[480, 720, 960, 1440]}
+                sizes="(max-width: 900px) calc(100vw - 2 * var(--gutter)), 640px"
+                formats={['avif', 'webp']}
+                fallbackFormat="webp"
+                loading={i === 0 ? 'eager' : 'lazy'}
+              />
+            </ScreenshotFrame>
+          </div>
+        </div>
+      </section>
+    ))}
+
+    <section class="section" aria-labelledby="needs">
+      <div class="container two">
+        <div data-reveal>
+          <h2 id="needs">What you need</h2>
+          <ul class="needs">
+            {data.needs.map((need) => (
+              <li>{fillStats(need)}</li>
+            ))}
+          </ul>
+          <div class="prose">
+            <Content />
+          </div>
+        </div>
+        <div data-reveal>
+          <h2 id="learn">Learn how</h2>
+          <ul class="links" aria-labelledby="learn">
+            {data.docs.map((doc) => (
+              <li>
+                <HardwareButton label={doc.label} href={doc.href} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    {related.length > 0 && (
+      <section class="section" aria-labelledby="related">
+        <div class="container">
+          <h2 id="related" data-reveal>
+            Features to look at
+          </h2>
+          <ul class="cards" data-reveal-stagger>
+            {related.map((feature) => (
+              <li>
+                <RackCard
+                  title={feature.data.title}
+                  eyebrow={feature.data.name}
+                  href={`/features/${feature.id}`}
+                  headingLevel={3}
+                >
+                  <p>{feature.data.description}</p>
+                </RackCard>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+    )}
+
+    <section class="section closing" aria-labelledby="try">
+      <div class="container" data-reveal>
+        <h2 id="try">Try it now</h2>
+        <p>Free and open source. Runs in your browser, with no account and nothing to install.</p>
+        <div class="actions">
+          <HardwareButton label="Play in your browser" href={WEB_APP_URL} variant="accent" />
+          <HardwareButton label="Download" href="/download" />
+          <HardwareButton label="Other ways to play" href="/for" />
+        </div>
+      </div>
+    </section>
+  </main>
+</Base>
+
+<style>
+  .head {
+    padding-bottom: clamp(32px, 5vw, 56px);
+  }
+
+  .intro {
+    max-width: 760px;
+    margin-top: var(--sp-5);
+  }
+
+  h1 {
+    margin-top: var(--sp-2);
+    font-size: clamp(32px, 5vw, 54px);
+    line-height: 1.08;
+  }
+
+  .lead {
+    margin: var(--sp-4) 0 0;
+    color: var(--ink-2);
+    font-size: clamp(16px, 1.6vw, 19px);
+  }
+
+  .intro .actions {
+    margin-top: var(--sp-6);
+  }
+
+  h2 {
+    margin-bottom: var(--sp-4);
+    font-size: clamp(22px, 3vw, 30px);
+  }
+
+  .row {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    align-items: center;
+    gap: clamp(24px, 5vw, 64px);
+  }
+
+  .flip .copy {
+    order: 2;
+  }
+
+  .copy p {
+    margin: 0 0 var(--sp-5);
+    color: var(--ink-2);
+    font-size: 17px;
+  }
+
+  .two {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+    gap: clamp(32px, 5vw, 64px);
+  }
+
+  .needs {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .needs li {
+    position: relative;
+    padding-left: var(--sp-5);
+    color: var(--ink-1);
+  }
+
+  .needs li::before {
+    content: '';
+    position: absolute;
+    top: 0.6em;
+    left: 0;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+
+  .prose {
+    margin-top: var(--sp-5);
+    color: var(--ink-2);
+  }
+
+  .prose :global(p) {
+    margin: 0;
+  }
+
+  .links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+    gap: var(--sp-4);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .cards > li {
+    display: flex;
+  }
+
+  .cards > li > :global(*) {
+    flex: 1;
+  }
+
+  .closing {
+    text-align: center;
+  }
+
+  .closing p {
+    margin: 0 auto var(--sp-5);
+    max-width: 52ch;
+    color: var(--ink-2);
+  }
+
+  .closing .actions {
+    justify-content: center;
+  }
+
+  @media (max-width: 900px) {
+    .row {
+      grid-template-columns: 1fr;
+    }
+
+    .flip .copy {
+      order: 0;
+    }
+  }
+</style>

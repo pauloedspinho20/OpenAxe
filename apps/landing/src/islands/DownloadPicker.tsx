@@ -13,7 +13,11 @@ import {
   type DownloadMatrix,
   type Os,
 } from '../lib/releases'
+import { BrandIcon } from '../components/brand/BrandIcon'
+import type { BrandId } from '../data/brands'
 import styles from './DownloadPicker.module.css'
+
+const OS_BRAND: Readonly<Record<Os, BrandId>> = { mac: 'apple', win: 'windows', linux: 'linux' }
 
 export interface DownloadPickerProps {
   version: string
@@ -84,6 +88,7 @@ export default function DownloadPicker({
           items={OS_ORDER.map((value) => ({
             value,
             label: OS_LABEL[value],
+            icon: <BrandIcon id={OS_BRAND[value]} size={16} />,
             badge: value === detected ? 'yours' : undefined,
           }))}
         />
@@ -106,7 +111,7 @@ export default function DownloadPicker({
               <li key={file.name} className={styles.file}>
                 <span className={styles.meta}>
                   <span className={styles.what}>
-                    {OS_LABEL[os]} · {file.description}
+                    <BrandIcon id={OS_BRAND[os]} size={16} /> {OS_LABEL[os]} · {file.description}
                   </span>
                   <span className={styles.detail}>
                     {file.name} · {file.size}

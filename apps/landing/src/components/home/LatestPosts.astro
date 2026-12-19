@@ -17,11 +17,13 @@ const { posts } = Astro.props
 {posts.length > 0 && (
   <section id="blog" class="section" aria-labelledby="blog-title">
     <div class="container">
-      <div class="section-head">
+      <div class="section-head" data-reveal>
         <span class="kicker">From the blog</span>
         <h2 id="blog-title">Latest posts</h2>
       </div>
-      <PostList posts={posts.slice(0, 3)} headingLevel={3} />
+      <div data-reveal>
+        <PostList posts={posts.slice(0, 3)} headingLevel={3} />
+      </div>
       <div class="actions more">
         <HardwareButton label="All posts" href="/blog" />
         <HardwareButton label="Changelog" href="/changelog" />
