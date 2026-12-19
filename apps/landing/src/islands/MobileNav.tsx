@@ -3,23 +3,28 @@
  * Hydrated only at that width (`client:media`), so wide screens ship none of it.
  */
 import { Drawer, HardwareButton } from '@openaxe/ui'
-import { useEffect, useState } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import styles from './MobileNav.module.css'
 
 export interface MobileNavProps {
-  items: ReadonlyArray<{ label: string; href: string; current: boolean }>
+  items: ReadonlyArray<{ label: string; href: string; current: 'page' | boolean }>
   appUrl: string
   githubUrl: string
 }
+
+const noSubscription = () => () => {}
 
 export default function MobileNav({ items, appUrl, githubUrl }: MobileNavProps) {
   const [open, setOpen] = useState(false)
   // The drawer goes to <body>: inside the header, whose backdrop-filter makes
   // it the containing block for `position: fixed`, it is clipped to the bar.
   // The server has no <body> to portal to, so it renders after hydration.
-  const [mounted, setMounted] = useState(false)
-  useEffect(() => setMounted(true), [])
+  const mounted = useSyncExternalStore(
+    noSubscription,
+    () => true,
+    () => false,
+  )
   const close = () => setOpen(false)
   const drawer = (
     <Drawer open={open} onClose={close} title="Menu" width="min(320px, 86vw)">
@@ -37,7 +42,7 @@ export default function MobileNav({ items, appUrl, githubUrl }: MobileNavProps) 
             key={item.href}
             label={item.label}
             href={item.href}
-            ariaCurrent={item.current ? 'page' : undefined}
+            ariaCurrent={item.current || undefined}
             className={styles.item}
           />
         ))}

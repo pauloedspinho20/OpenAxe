@@ -34,6 +34,14 @@ those changes unless you mean to update the snapshot.
   `DownloadPicker` (`client:load`), `MobileNav` (`client:media`, narrow screens
   only). The hero knob is `src/heroVisual/HeroVisual.tsx` (`client:only`).
   Everything else is static HTML.
+- `src/content/features/`: one Markdown file per feature page (`/features/<file>`),
+  with its title, description, view, screenshot and highlights in frontmatter
+  (schema in `src/content.config.ts`). `src/pages/features/[slug].astro` renders
+  them through `src/layouts/Feature.astro`; the effects page adds a table of
+  every control, generated from the app's param schema (`src/lib/params.ts`).
+- `src/pages/og/`: link-preview images, one PNG per page that asks for one,
+  drawn at build time by `src/lib/og.ts` (satori + sharp, JetBrains Mono from
+  `@fontsource`).
 - `src/content/faq/`: the FAQ, one Markdown file per question. The home page
   renders it and builds its `FAQPage` JSON-LD from the same files.
 - `src/data/`: `site.ts` (URLs, version, nav, footer), `stats.ts`,
@@ -46,7 +54,8 @@ those changes unless you mean to update the snapshot.
   islands).
 - `src/assets/screenshots/`: app screenshots, resized and converted to
   AVIF/WebP at build by `astro:assets`. `scripts/capture-screenshots.mjs`
-  writes them here.
+  writes them here; the **Landing — screenshots** workflow runs it on macOS
+  and opens a PR with the result.
 - `public/`: copied as is, including `_redirects`.
 
 ### Numbers come from the app

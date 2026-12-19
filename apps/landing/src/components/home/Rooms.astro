@@ -1,5 +1,5 @@
 ---
-/** The app's six views, one RackCard each. Cards link to feature pages once those exist (phase 3). */
+/** The app's views, one RackCard each, linking to the feature page of the same name. */
 import { Picture } from 'astro:assets'
 import { HardwareButton, RackCard } from '@openaxe/ui'
 import { ROOMS } from '../../data/rooms'
@@ -21,7 +21,12 @@ import { STATS } from '../../data/stats'
     <ul class="grid">
       {ROOMS.map((room) => (
         <li>
-          <RackCard title={room.title} eyebrow={room.name} headingLevel={3}>
+          <RackCard
+            title={room.title}
+            eyebrow={room.name}
+            href={`/features/${room.id}`}
+            headingLevel={3}
+          >
             <Picture
               slot="media"
               src={room.image}
@@ -39,6 +44,7 @@ import { STATS } from '../../data/stats'
 
     <div class="actions after">
       <HardwareButton label="Open the app" href={WEB_APP_URL} variant="accent" />
+      <HardwareButton label="All features" href="/features" />
     </div>
   </div>
 </section>

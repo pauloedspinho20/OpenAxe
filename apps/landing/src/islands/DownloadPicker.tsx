@@ -4,7 +4,7 @@
  * `?os=` (the hero's "Download for …" button sets it).
  */
 import { ButtonGroup, HardwareButton } from '@openaxe/ui'
-import { useEffect, useState } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 import {
   OS_LABEL,
   OS_ORDER,
@@ -34,6 +34,23 @@ function isOs(value: string | null): value is Os {
   return value === 'mac' || value === 'win' || value === 'linux'
 }
 
+/** Nothing here changes while the page is open. */
+const subscribe = () => () => {}
+
+/**
+ * `?os=`, the visitor's OS and `?artifact=`, as one string (a stable
+ * snapshot). The server has none of them; React swaps in the browser's values
+ * right after hydration.
+ */
+function browserChoice(): string {
+  const params = new URLSearchParams(window.location.search)
+  return [
+    params.get('os') ?? '',
+    detectOs(navigator.userAgent) ?? '',
+    params.get('artifact') ?? '',
+  ].join('|')
+}
+
 export default function DownloadPicker({
   version,
   date,
@@ -42,19 +59,17 @@ export default function DownloadPicker({
   releaseUrl,
   allReleasesHref,
 }: DownloadPickerProps) {
-  const [os, setOs] = useState<Os>('mac')
-  const [artifact, setArtifact] = useState<Artifact>('desktop')
-  const [detected, setDetected] = useState<Os | null>(null)
-
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search)
-    const fromQuery = params.get('os')
-    const fromAgent = detectOs(navigator.userAgent)
-    setDetected(fromAgent)
-    if (isOs(fromQuery)) setOs(fromQuery)
-    else if (fromAgent) setOs(fromAgent)
-    if (params.get('artifact') === 'plugin') setArtifact('plugin')
-  }, [])
+  const [queryOs, agentOs, queryArtifact] = useSyncExternalStore(
+    subscribe,
+    browserChoice,
+    () => '||',
+  ).split('|')
+  const detected = isOs(agentOs) ? agentOs : null
+  // The visitor's pick wins; until then, the query, then their OS.
+  const [chosenOs, setOs] = useState<Os | null>(null)
+  const os: Os = chosenOs ?? (isOs(queryOs) ? queryOs : (detected ?? 'mac'))
+  const [chosenArtifact, setArtifact] = useState<Artifact | null>(null)
+  const artifact: Artifact = chosenArtifact ?? (queryArtifact === 'plugin' ? 'plugin' : 'desktop')
 
   const files = matrix[os][artifact]
 

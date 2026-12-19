@@ -1,0 +1,257 @@
+---
+/**
+ * A feature page: breadcrumbs, hero with the screenshot, "what you can do",
+ * the Markdown body (plus anything a page slots in, like the effects
+ * reference), guides, related features and a closing call to action.
+ */
+import { Picture } from 'astro:assets'
+import type { CollectionEntry } from 'astro:content'
+import { HardwareButton, RackCard, ScreenshotFrame } from '@openaxe/ui'
+import Breadcrumbs from '../components/Breadcrumbs.astro'
+import { ogImagePath } from '../data/features'
+import { appUrl } from '../data/site'
+import { breadcrumbList, type Crumb } from '../lib/breadcrumbs'
+import Base from './Base.astro'
+
+interface Props {
+  entry: CollectionEntry<'features'>
+  related: CollectionEntry<'features'>[]
+}
+
+const { entry, related } = Astro.props
+const { data } = entry
+const site = Astro.site!
+const pagePath = `/features/${entry.id}`
+const viewName = data.view.toUpperCase()
+
+const crumbs: Crumb[] = [
+  { name: 'Home', path: '/' },
+  { name: 'Features', path: '/features' },
+  { name: data.name, path: pagePath },
+]
+
+const webPage = {
+  '@context': 'https://schema.org',
+  '@type': 'WebPage',
+  name: data.title,
+  description: data.description,
+  url: new URL(pagePath, site).href,
+  isPartOf: { '@type': 'WebSite', name: 'OpenAxe', url: new URL('/', site).href },
+  about: {
+    '@type': 'SoftwareApplication',
+    name: 'OpenAxe',
+    applicationCategory: 'MusicApplication',
+  },
+}
+---
+
+<Base
+  title={`${data.title} — OpenAxe`}
+  description={data.description}
+  image={ogImagePath(pagePath)}
+  imageAlt={`${data.title}: OpenAxe`}
+  jsonLd={[webPage, breadcrumbList(crumbs, site)]}
+  renderBlockingId="feature-head"
+>
+  <main id="main">
+    <section class="section head" aria-labelledby="feature-title">
+      <div class="container">
+        <Breadcrumbs crumbs={crumbs} />
+        <div id="feature-head" class="intro">
+          <span class="kicker">{data.name}</span>
+          <h1 id="feature-title">{data.title}</h1>
+          <p class="lead">{data.description}</p>
+          {data.availability && <p class="availability">{data.availability}</p>}
+          <div class="actions">
+            <HardwareButton
+              label={`Open ${viewName} in the app`}
+              href={appUrl(data.view)}
+              variant="accent"
+            />
+            <HardwareButton label="Download" href="/download" />
+          </div>
+        </div>
+        <div class="shot">
+          <ScreenshotFrame label={viewName}>
+            <Picture
+              src={data.screenshot}
+              alt={data.screenshotAlt}
+              widths={[640, 960, 1440, 2000]}
+              sizes="(max-width: 1264px) calc(100vw - 2 * var(--gutter)), 1200px"
+              formats={['avif', 'webp']}
+              fallbackFormat="webp"
+              loading="eager"
+              fetchpriority="high"
+            />
+          </ScreenshotFrame>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="can-do">
+      <div class="container">
+        <h2 id="can-do">What you can do</h2>
+        <ul class="cards">
+          {data.highlights.map((item) => (
+            <li>
+              <RackCard title={item.title} headingLevel={3} screws={false}>
+                <p>{item.text}</p>
+              </RackCard>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+
+    <section class="section body" aria-label="Details">
+      <div class="container">
+        <div class="prose">
+          <slot />
+        </div>
+        <slot name="after" />
+      </div>
+    </section>
+
+    {data.docs.length > 0 && (
+      <section class="section" aria-labelledby="learn">
+        <div class="container">
+          <h2 id="learn">Learn how</h2>
+          <ul class="links">
+            {data.docs.map((doc) => (
+              <li>
+                <HardwareButton label={doc.label} href={doc.href} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+    )}
+
+    {related.length > 0 && (
+      <section class="section" aria-labelledby="related">
+        <div class="container">
+          <h2 id="related">Related features</h2>
+          <ul class="cards">
+            {related.map((other) => (
+              <li>
+                <RackCard
+                  title={other.data.title}
+                  eyebrow={other.data.name}
+                  href={`/features/${other.id}`}
+                  headingLevel={3}
+                >
+                  <p>{other.data.description}</p>
+                </RackCard>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+    )}
+
+    <section class="section closing" aria-labelledby="try">
+      <div class="container">
+        <h2 id="try">Try it now</h2>
+        <p>Free and open source. Runs in your browser, with no account and nothing to install.</p>
+        <div class="actions">
+          <HardwareButton label="Play in your browser" href={appUrl(data.view)} variant="accent" />
+          <HardwareButton label="All features" href="/features" />
+        </div>
+      </div>
+    </section>
+  </main>
+</Base>
+
+<style>
+  .head {
+    padding-bottom: 0;
+  }
+
+  .intro {
+    max-width: 760px;
+    margin-top: var(--sp-5);
+  }
+
+  h1 {
+    margin-top: var(--sp-2);
+    font-size: clamp(32px, 5vw, 54px);
+    line-height: 1.08;
+  }
+
+  .lead {
+    margin: var(--sp-4) 0 0;
+    color: var(--ink-2);
+    font-size: clamp(16px, 1.6vw, 19px);
+  }
+
+  .availability {
+    margin: var(--sp-3) 0 0;
+    font-family: var(--font-display);
+    font-size: 12px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+  }
+
+  .intro .actions {
+    margin-top: var(--sp-6);
+  }
+
+  .shot {
+    margin-top: clamp(32px, 5vw, 56px);
+  }
+
+  h2 {
+    margin-bottom: var(--sp-5);
+    font-size: clamp(22px, 3vw, 30px);
+  }
+
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+    gap: var(--sp-4);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .cards > li {
+    display: flex;
+  }
+
+  .cards > li > :global(*) {
+    flex: 1;
+  }
+
+  .body .prose {
+    max-width: 760px;
+  }
+
+  .body .prose:empty {
+    display: none;
+  }
+
+  .links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .closing {
+    border-top: 1px solid var(--seam);
+    text-align: center;
+  }
+
+  .closing p {
+    margin: 0 auto var(--sp-5);
+    max-width: 52ch;
+    color: var(--ink-2);
+  }
+
+  .closing .actions {
+    justify-content: center;
+  }
+</style>
