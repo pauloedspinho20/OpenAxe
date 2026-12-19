@@ -17,7 +17,7 @@
 // That also means a full refresh needs a configured desktop + plugin build.
 
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -200,6 +200,11 @@ const LICENSE_FILENAMES = [
 // also reachable another way stays.
 const BUILD_ONLY_PEERS = new Set(['@coderline/alphatab-vite'])
 
+// Workspace packages that are deployed, not redistributed in any binary: the
+// landing site goes to Cloudflare Pages, so its dependencies (Astro, Starlight,
+// Pagefind, …) owe no notices in the app.
+const NOT_SHIPPED = new Set(['@openaxe/landing'])
+
 /** name@version of every production package reachable without a BUILD_ONLY_PEERS hop. */
 function shippedPackages() {
   let raw
@@ -223,7 +228,9 @@ function shippedPackages() {
       walk(info.dependencies)
     }
   }
-  for (const project of JSON.parse(raw)) walk(project.dependencies)
+  for (const project of JSON.parse(raw)) {
+    if (!NOT_SHIPPED.has(project.name)) walk(project.dependencies)
+  }
   return seen
 }
 
@@ -274,7 +281,8 @@ function npmLicenses() {
     if (dir) {
       for (const name of LICENSE_FILENAMES) {
         const candidate = join(dir, name)
-        if (existsSync(candidate)) {
+        // Some packages ship a LICENSE *folder* (pagefind does), not a file.
+        if (existsSync(candidate) && statSync(candidate).isFile()) {
           body = readFileSync(candidate, 'utf8').trimEnd()
           break
         }
