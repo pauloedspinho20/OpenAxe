@@ -1,58 +1,122 @@
 ---
+/**
+ * Third-party code and services, rendered from data/vendors.ts. A later phase
+ * of #671 generates this from licenses/ and THIRD_PARTY_NOTICES.md instead.
+ */
+import { RackCard } from '@openaxe/ui'
+import { CATEGORY_META, VENDORS } from '../../../data/vendors'
+import { GITHUB_URL } from '../../../data/site'
 import Base from '../../../layouts/Base.astro'
 
 const site = Astro.site!
-const collectionPage = {
+const page = {
   '@context': 'https://schema.org',
   '@type': 'CollectionPage',
-  name: 'OpenAxe Vendors & Third-Party Stack',
-  description:
-    'External libraries, DSP engines, SDKs, versions, roles, and upstream repositories used in OpenAxe.',
+  name: 'OpenAxe third-party licenses',
+  description: 'The open-source libraries, SDKs and services OpenAxe is built on.',
   url: new URL('/docs/dev/licenses', site).href,
   isPartOf: { '@type': 'WebSite', name: 'OpenAxe', url: new URL('/', site).href },
 }
+
+const groups = CATEGORY_META.map((category) => ({
+  ...category,
+  vendors: VENDORS.filter((v) => v.category === category.key),
+})).filter((group) => group.vendors.length > 0)
 ---
 
 <Base
-  title={'Vendors & Licenses — OpenAxe Third-Party Stack'}
-  description={
-    'Complete external vendor ledger for OpenAxe — C++20 DSP libraries, native desktop & DAW plugin SDKs, web stack, versions, roles, and upstream repositories.'
-  }
-  ogTitle={'Vendors & Licenses — OpenAxe Third-Party Stack'}
-  ogDescription={
-    'Every external library, SDK, version, license, and upstream repository powering OpenAxe.'
-  }
-  jsonLd={[collectionPage]}
-  renderBlockingId="vendors-head"
+  title="Third-Party Licenses — OpenAxe"
+  description="The open-source libraries, SDKs and services OpenAxe is built on, with their versions and licenses."
+  jsonLd={[page]}
+  renderBlockingId="licenses-head"
 >
   <main id="main" class="section">
     <div class="container">
-      <div id="vendors-head" class="section-head">
-        <span class="section-kicker">Vendor Ledger</span>
-        <h1 class="releases-title">External vendors &amp; open-source stack</h1>
-        <p class="sub">
-          Every third-party DSP engine, native audio/shell library, plugin SDK, web dependency, and
-          external ecosystem service shipped with or used by OpenAxe — pinned versions, roles,
-          licenses, and upstream links.
+      <div id="licenses-head" class="section-head">
+        <span class="kicker">Developers</span>
+        <h1>Third-party licenses</h1>
+        <p>
+          OpenAxe is built on open work. Full license texts ship inside every download and are in{' '}
+          <a href={`${GITHUB_URL}/tree/main/licenses`}>licenses/</a> and{' '}
+          <a href={`${GITHUB_URL}/blob/main/THIRD_PARTY_NOTICES.md`}>THIRD_PARTY_NOTICES.md</a>.
         </p>
       </div>
 
-      <div id="vendors-root">
-        <p class="muted">Loading external vendors</p>
-        <noscript>
-          <p>
-            Enable JavaScript to filter vendors interactively, or view the full list in
-            <a
-              href="https://github.com/pauloedspinho20/OpenAxe/blob/main/THIRD_PARTY_NOTICES.md"
-              target="_blank"
-              rel="noopener"
-            >
-              THIRD_PARTY_NOTICES.md ↗
-            </a>
-            .
-          </p>
-        </noscript>
-      </div>
+      {groups.map((group) => (
+        <section aria-labelledby={`cat-${group.key}`}>
+          <h2 id={`cat-${group.key}`}>{group.label}</h2>
+          <ul class="grid">
+            {group.vendors.map((vendor) => (
+              <li>
+                <RackCard
+                  title={vendor.name}
+                  eyebrow={vendor.license}
+                  headingLevel={3}
+                  screws={false}
+                >
+                  <p>{vendor.usedFor}</p>
+                  <p class="meta">Version {vendor.version}</p>
+                  <p class="links" slot="footer">
+                    {vendor.officialUrl && (
+                      <a href={vendor.officialUrl} target="_blank" rel="noopener">
+                        Website
+                      </a>
+                    )}
+                    <a href={vendor.repoUrl} target="_blank" rel="noopener">
+                      {vendor.repoLabel ?? 'Source'}
+                    </a>
+                  </p>
+                </RackCard>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
     </div>
   </main>
 </Base>
+
+<style>
+  h1 {
+    font-size: clamp(32px, 5vw, 52px);
+  }
+
+  section {
+    margin-top: var(--sp-7);
+  }
+
+  h2 {
+    margin-bottom: var(--sp-4);
+    font-size: 20px;
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+    gap: var(--sp-4);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .grid > li {
+    display: flex;
+  }
+
+  .grid > li > :global(*) {
+    flex: 1;
+  }
+
+  .meta {
+    font-family: var(--font-display);
+    font-size: 12px;
+    color: var(--ink-3);
+  }
+
+  .links {
+    display: flex;
+    gap: var(--sp-4);
+    margin: 0;
+    font-size: 14px;
+  }
+</style>

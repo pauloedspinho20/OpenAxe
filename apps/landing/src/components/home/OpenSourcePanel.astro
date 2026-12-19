@@ -1,0 +1,126 @@
+---
+import { HardwareButton, RackCard } from '@openaxe/ui'
+import { GITHUB_URL, ISSUES_URL } from '../../data/site'
+import { STATS } from '../../data/stats'
+
+const FACTS = [
+  { value: String(STATS.blockTypes), label: 'block types' },
+  { value: String(STATS.effects), label: 'effects' },
+  { value: STATS.grid, label: 'grid' },
+  { value: `${STATS.engineLatencyMs} ms`, label: 'added by the engine' },
+]
+---
+
+<section id="open-source" class="section" aria-labelledby="oss-title">
+  <div class="container">
+    <div class="section-head">
+      <span class="kicker">Free and open</span>
+      <h2 id="oss-title">Yours to play, read and change</h2>
+      <p>
+        OpenAxe is GPLv3 and free everywhere. There are no paid tiers and no accounts, and your rigs
+        and captures stay on your device.
+      </p>
+    </div>
+
+    <dl class="facts">
+      {FACTS.map((fact) => (
+        <div>
+          <dt>{fact.label}</dt>
+          <dd>{fact.value}</dd>
+        </div>
+      ))}
+    </dl>
+
+    <ul class="cards">
+      <li>
+        <RackCard title="GPLv3" eyebrow="License" headingLevel={3}>
+          <p>Use it, study it, share it and change it. Improvements stay open for everyone.</p>
+        </RackCard>
+      </li>
+      <li>
+        <RackCard title="Local first" eyebrow="Privacy" headingLevel={3}>
+          <p>
+            Everything runs on your machine. The only network service is Tone3000, and only when you
+            sign in to it.
+          </p>
+        </RackCard>
+      </li>
+      <li>
+        <RackCard title="Built on open work" eyebrow="Credits" headingLevel={3}>
+          <p>
+            Neural Amp Modeler, DaisySP, miniaudio, iPlug2 and more. See the full list of what's
+            inside.
+          </p>
+          <HardwareButton
+            slot="footer"
+            label="Third-party licenses"
+            href="/docs/dev/licenses"
+            size="small"
+          />
+        </RackCard>
+      </li>
+    </ul>
+
+    <div class="actions after">
+      <HardwareButton label="Star on GitHub" href={GITHUB_URL} target="_blank" variant="accent" />
+      <HardwareButton label="Report a bug" href={ISSUES_URL} target="_blank" />
+    </div>
+  </div>
+</section>
+
+<style>
+  .facts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: var(--sp-4);
+    margin: 0 0 var(--sp-6);
+  }
+
+  .facts > div {
+    display: flex;
+    flex-direction: column-reverse;
+    gap: var(--sp-1);
+    padding: var(--sp-4) var(--sp-5);
+    border: 1px solid var(--seam);
+    border-radius: var(--r-md);
+    background: var(--panel-recessed);
+    box-shadow: var(--shadow-recessed);
+  }
+
+  dt {
+    font-family: var(--font-display);
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+  }
+
+  dd {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 28px;
+    font-weight: 700;
+    color: var(--screen-text);
+  }
+
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+    gap: var(--sp-5);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .cards > li {
+    display: flex;
+  }
+
+  .cards > li > :global(*) {
+    flex: 1;
+  }
+
+  .after {
+    margin-top: var(--sp-6);
+  }
+</style>

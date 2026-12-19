@@ -1,0 +1,64 @@
+---
+/** Get started in three steps. Links to the getting-started guide once docs exist (phase 4). */
+import { HardwareButton, RackCard } from '@openaxe/ui'
+import { WEB_APP_URL } from '../../data/site'
+
+const STEPS = [
+  {
+    title: 'Open the app',
+    text: 'Go to openaxe.pages.dev in Chrome, Edge, Firefox or Safari. Nothing to install, no account.',
+  },
+  {
+    title: 'Plug in, or use a DI loop',
+    text: 'Pick your audio interface as the input. No interface yet? Built-in guitar DI loops play through the rig.',
+  },
+  {
+    title: 'Load a tone',
+    text: 'Start from a factory preset, drop in your own .nam capture and IR, or browse Tone3000 from inside the app.',
+  },
+]
+---
+
+<section id="quick-start" class="section" aria-labelledby="quick-start-title">
+  <div class="container">
+    <div class="section-head">
+      <span class="kicker">Get started</span>
+      <h2 id="quick-start-title">Playing in a minute</h2>
+    </div>
+    <ol class="steps">
+      {STEPS.map((step, i) => (
+        <li>
+          <RackCard title={step.title} eyebrow={`Step ${i + 1}`} headingLevel={3}>
+            <p>{step.text}</p>
+          </RackCard>
+        </li>
+      ))}
+    </ol>
+    <div class="actions after">
+      <HardwareButton label="Play in your browser" href={WEB_APP_URL} variant="accent" />
+    </div>
+  </div>
+</section>
+
+<style>
+  .steps {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+    gap: var(--sp-5);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .steps > li {
+    display: flex;
+  }
+
+  .steps > li > :global(*) {
+    flex: 1;
+  }
+
+  .after {
+    margin-top: var(--sp-6);
+  }
+</style>

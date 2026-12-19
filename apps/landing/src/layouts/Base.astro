@@ -4,7 +4,7 @@
  * footer and the site script. Pages put their own `<main id="main">` in the
  * default slot and extra head tags in the `head` slot.
  */
-import '../style.css'
+import '../styles/global.css'
 import SiteFooter from '../components/SiteFooter.astro'
 import SiteHeader from '../components/SiteHeader.astro'
 import Seo, { type Props as SeoProps } from '../components/Seo.astro'
@@ -72,8 +72,5 @@ const { renderBlockingId, ...seo } = Astro.props
     <SiteHeader />
     <slot />
     <SiteFooter />
-    <script>
-      import '../main.ts'
-    </script>
   </body>
 </html>

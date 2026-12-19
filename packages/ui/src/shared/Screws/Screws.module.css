@@ -1,0 +1,30 @@
+.screw {
+  position: absolute;
+  z-index: 2;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, var(--screw-light), var(--screw-dark));
+  box-shadow: 0 1px 0 var(--screw-highlight);
+  pointer-events: none;
+}
+
+.tl {
+  top: var(--sp-2);
+  left: var(--sp-2);
+}
+
+.tr {
+  top: var(--sp-2);
+  right: var(--sp-2);
+}
+
+.bl {
+  bottom: var(--sp-2);
+  left: var(--sp-2);
+}
+
+.br {
+  bottom: var(--sp-2);
+  right: var(--sp-2);
+}

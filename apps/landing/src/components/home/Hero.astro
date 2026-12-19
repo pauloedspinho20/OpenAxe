@@ -1,0 +1,268 @@
+---
+/**
+ * Headline, the two ways in (browser now, or download), availability lights,
+ * the #662 knob over the Cymatics scene, and the rig rising into the fold.
+ */
+import { Picture } from 'astro:assets'
+import { HardwareButton, ScreenshotFrame, StatusLed } from '@openaxe/ui'
+import rig from '../../assets/screenshots/hero-rig.webp'
+import { PLATFORMS } from '../../data/platforms'
+import { WEB_APP_URL } from '../../data/site'
+import HeroVisual from '../../heroVisual/HeroVisual'
+
+const live = PLATFORMS.filter((p) => p.status !== 'planned')
+const planned = PLATFORMS.filter((p) => p.status === 'planned')
+---
+
+<section id="hero" class="hero" aria-labelledby="hero-title">
+  <div class="hero-visual" aria-hidden="true"></div>
+  <div class="container hero-body">
+    <div class="grid">
+      <div class="intro">
+        <h1 id="hero-title">
+          One modular rig. <em>Everywhere</em> you play.
+        </h1>
+        <p class="sub">
+          Neural amp captures, cab IRs, effects and a guitar synth, plus tabs, theory, a practice
+          player, visuals and capture training. Free and open source, in your browser, on your
+          desktop or in your DAW.
+        </p>
+        <div class="actions">
+          <HardwareButton label="Play in your browser" href={WEB_APP_URL} variant="accent" />
+          <span data-download-cta>
+            <HardwareButton label="Download" href="/download" />
+          </span>
+        </div>
+        <p class="fine">No account · No install · GPLv3</p>
+        <ul class="availability" aria-label="Where OpenAxe runs">
+          {live.map((p) => (
+            <li>
+              <StatusLed status={p.status} label={p.runsOn} />
+            </li>
+          ))}
+          {planned.map((p) => (
+            <li class="planned">
+              <StatusLed status={p.status} label={`${p.runsOn} · planned`} statusText="" />
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <div class="emblem">
+        <div class="hero-logo-stage">
+          <span class="halo" aria-hidden="true"></span>
+          <img
+            class="hero-logo-mark"
+            src="/logo.svg"
+            alt="OpenAxe logo"
+            width="512"
+            height="512"
+            fetchpriority="high"
+          />
+          <HeroVisual client:only="react" />
+        </div>
+      </div>
+    </div>
+
+    <div class="shot">
+      <ScreenshotFrame label="Rig">
+        <Picture
+          src={rig}
+          alt="The RIG view: a full signal chain of amp, cab and effect blocks on the grid"
+          widths={[640, 960, 1440, 2000]}
+          sizes="(max-width: 1264px) calc(100vw - 2 * var(--gutter)), 1200px"
+          formats={['avif', 'webp']}
+          fallbackFormat="webp"
+        />
+      </ScreenshotFrame>
+    </div>
+  </div>
+</section>
+
+<script>
+  // "Download" → "Download for macOS", pointing the picker at that OS. Phones
+  // and unknown systems keep the plain link.
+  import { OS_LABEL, detectOs } from '../../lib/releases'
+
+  const os = detectOs(navigator.userAgent)
+  const link = document.querySelector<HTMLAnchorElement>('[data-download-cta] a')
+  if (os && link) {
+    const label = link.querySelector('span:last-child') ?? link
+    label.textContent = `Download for ${OS_LABEL[os]}`
+    link.href = `/download?os=${os}`
+  }
+</script>
+
+<style>
+  .hero {
+    position: relative;
+    overflow: clip;
+    padding-block: clamp(40px, 7vw, 88px) 0;
+    border-bottom: 1px solid var(--seam);
+    background:
+      radial-gradient(
+        760px 520px at 78% 30%,
+        color-mix(in srgb, var(--accent) 13%, transparent),
+        transparent 68%
+      ),
+      linear-gradient(to right, var(--seam) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--seam) 1px, transparent 1px), var(--chassis);
+    background-size:
+      100% 100%,
+      48px 48px,
+      48px 48px,
+      100% 100%;
+  }
+
+  /* The VISUALS Cymatics scene (apps/web/src/visuals/hero), started by
+     HeroVisual. Until it runs, or where it can't, the grid above stays. */
+  .hero-visual {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 1.2s ease;
+  }
+
+  .hero-visual::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    opacity: var(--hero-scrim, 0.75);
+    background: linear-gradient(
+      to right,
+      var(--chassis) 0%,
+      color-mix(in srgb, var(--chassis) 70%, transparent) 40%,
+      transparent 65%
+    );
+  }
+
+  :global(.hero--live) {
+    background: var(--chassis);
+  }
+
+  :global(.hero--live) .hero-visual {
+    opacity: var(--hero-visual-opacity, 0.85);
+  }
+
+  :global(.hero--knob) .hero-logo-mark {
+    display: none;
+  }
+
+  .hero-body {
+    position: relative;
+    z-index: 1;
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(240px, 0.8fr);
+    align-items: center;
+    gap: clamp(28px, 5vw, 72px);
+  }
+
+  h1 {
+    font-size: clamp(36px, 6vw, 64px);
+    line-height: 1.05;
+  }
+
+  h1 em {
+    font-style: normal;
+    color: var(--accent);
+  }
+
+  .sub {
+    max-width: 56ch;
+    margin: var(--sp-5) 0 var(--sp-6);
+    color: var(--ink-2);
+    font-size: clamp(16px, 1.6vw, 18px);
+  }
+
+  .fine {
+    margin: var(--sp-4) 0 0;
+    font-family: var(--font-display);
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+  }
+
+  .availability {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-2) var(--sp-5);
+    margin: var(--sp-5) 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .planned {
+    padding-left: var(--sp-5);
+    border-left: 1px solid var(--seam-strong);
+  }
+
+  .emblem {
+    display: flex;
+    justify-content: center;
+  }
+
+  .hero-logo-stage {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: clamp(220px, 30vw, 400px);
+    aspect-ratio: 1;
+  }
+
+  .halo {
+    position: absolute;
+    inset: -14%;
+    border-radius: 50%;
+    background: radial-gradient(
+      circle,
+      color-mix(in srgb, var(--chassis) 26%, transparent) 0%,
+      transparent 70%
+    );
+    filter: blur(22px);
+    pointer-events: none;
+  }
+
+  .hero-logo-mark {
+    position: relative;
+    z-index: 1;
+    width: 82%;
+    height: auto;
+    filter: drop-shadow(0 14px 24px var(--shadow-deep));
+  }
+
+  :global(.hero-knob-host) {
+    position: relative;
+    z-index: 1;
+    width: 82%;
+  }
+
+  .shot {
+    padding-block: clamp(40px, 7vw, 80px);
+  }
+
+  @media (max-width: 860px) {
+    .grid {
+      grid-template-columns: 1fr;
+    }
+
+    .emblem {
+      order: -1;
+    }
+
+    .hero-logo-stage {
+      width: clamp(140px, 40vw, 220px);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .hero-visual {
+      transition: none;
+    }
+  }
+</style>

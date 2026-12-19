@@ -27,17 +27,35 @@ those changes unless you mean to update the snapshot.
 - `src/pages/`: one file per route. `releases-data.json.ts` and `robots.txt.ts`
   are generated files, not pages.
 - `src/layouts/Base.astro`: the shell every page uses (theme bootstrap, SEO,
-  header, footer, site script).
-- `src/components/`: `Seo`, `SiteHeader`, `SiteFooter`, plus the React
-  `SignalArchitecture` rack.
-- `src/data/site.ts`: URLs, version and nav. The site's own address lives only
-  in `astro.config.mjs` (`site`).
-- `src/*.ts`: the site script (`main.ts`): theme, nav collapse, tabs, the
-  download picker and the licenses list.
+  header, footer).
+- `src/components/`: `Seo`, `SiteHeader`, `SiteFooter`; `home/` holds one
+  component per home-page section.
+- `src/islands/`: the React islands: `SignalRack` (`client:visible`),
+  `DownloadPicker` (`client:load`), `MobileNav` (`client:media`, narrow screens
+  only). The hero knob is `src/heroVisual/HeroVisual.tsx` (`client:only`).
+  Everything else is static HTML.
+- `src/content/faq/`: the FAQ, one Markdown file per question. The home page
+  renders it and builds its `FAQPage` JSON-LD from the same files.
+- `src/data/`: `site.ts` (URLs, version, nav, footer), `stats.ts`,
+  `platforms.ts`, `rooms.ts`, `releases.ts`, `vendors.ts`. The site's own
+  address lives only in `astro.config.mjs` (`site`).
+- `src/lib/`: pure logic with Vitest tests (`pnpm --filter @openaxe/landing test:run`):
+  release assets → download matrix, OS detection, Markdown → plain text.
+- `src/styles/global.css`: tokens from `@openaxe/ui`, base elements, layout
+  helpers. Component styles are scoped (`<style>` in `.astro`, CSS modules in
+  islands).
+- `src/assets/screenshots/`: app screenshots, resized and converted to
+  AVIF/WebP at build by `astro:assets`. `scripts/capture-screenshots.mjs`
+  writes them here.
 - `public/`: copied as is, including `_redirects`.
 
-React runs only in islands (`client:only`): the hero knob
-(`src/heroVisual/HeroVisual.tsx`) and the rack. Everything else is static HTML.
+### Numbers come from the app
+
+Never type a count (block types, effects, grid size) into copy. `src/data/stats.ts`
+reads them from the app's own registries, and `SignalRack` renders the app's
+`paramSchema`, so the site can't drift from what ships. This is why the landing
+imports from `apps/web/src`: keep those modules free of the `@/` alias (the
+landing maps `@/` to its own `src`).
 
 ## Contracts other code depends on
 

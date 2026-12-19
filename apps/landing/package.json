@@ -13,7 +13,9 @@
     "fetch:releases": "node scripts/fetch-releases.mjs",
     "capture:screenshots": "node scripts/capture-screenshots.mjs",
     "prebuild": "node scripts/fetch-releases.mjs || true",
-    "typecheck": "astro sync && tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json"
+    "typecheck": "astro sync && tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
+    "test": "vitest",
+    "test:run": "vitest run"
   },
   "dependencies": {
     "@astrojs/markdown-remark": "^7.4.0",
@@ -30,7 +32,8 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@types/three": "^0.181.0",
-    "typescript": "~7.0.2"
+    "typescript": "~7.0.2",
+    "vitest": "^4.1.10"
   },
   "engines": {
     "node": ">=22.23.4"

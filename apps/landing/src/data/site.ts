@@ -1,8 +1,11 @@
 import pkg from '../../package.json'
 
-/** The web app. `main.ts` also rewrites every `a[data-web-app]` to this at runtime. */
+/** The web app. */
 export const WEB_APP_URL = 'https://openaxe.pages.dev'
 export const GITHUB_URL = 'https://github.com/pauloedspinho20/OpenAxe'
+export const ISSUES_URL = `${GITHUB_URL}/issues`
+export const LICENSE_URL = `${GITHUB_URL}/blob/main/LICENSE`
+/** Version of this source tree; the downloadable one is LATEST_VERSION in ./releases. */
 export const VERSION: string = pkg.version
 
 export const SITE_NAME = 'OpenAxe'
@@ -17,9 +20,10 @@ export interface NavItem {
   readonly match?: string
 }
 
+/** Header navigation. Docs and Blog join when their pages exist (phases 4–7 of #671). */
 export const PRIMARY_NAV: readonly NavItem[] = [
   { label: 'Features', href: '/#rooms' },
-  { label: 'Rig', href: '/#signal-chain' },
+  { label: 'Rig', href: '/#rig' },
   { label: 'Platforms', href: '/#platforms' },
   { label: 'Download', href: '/download', match: '/download' },
 ]
@@ -28,23 +32,43 @@ export interface FooterLink {
   readonly label: string
   readonly href: string
   readonly external?: boolean
-  readonly icon?: 'github' | 'nam'
 }
 
-export const FOOTER_LINKS: readonly FooterLink[] = [
-  { label: 'Home', href: '/' },
-  { label: 'Web Studio', href: WEB_APP_URL, external: true },
-  { label: 'Download', href: '/download' },
-  { label: 'Licenses', href: '/docs/dev/licenses' },
-  { label: 'GitHub', href: GITHUB_URL, external: true, icon: 'github' },
-  { label: 'GPLv3 License', href: `${GITHUB_URL}/blob/main/LICENSE`, external: true },
+export interface FooterColumn {
+  readonly title: string
+  readonly links: readonly FooterLink[]
+}
+
+export const FOOTER_COLUMNS: readonly FooterColumn[] = [
   {
-    label: 'NAMCore',
-    href: 'https://github.com/sdatkinson/NeuralAmpModelerCore',
-    external: true,
-    icon: 'nam',
+    title: 'Product',
+    links: [
+      { label: 'Open the app', href: WEB_APP_URL, external: true },
+      { label: 'Download', href: '/download' },
+      { label: 'Features', href: '/#rooms' },
+      { label: 'Platforms', href: '/#platforms' },
+    ],
   },
-  { label: 'Tone3000', href: 'https://www.tone3000.com', external: true },
+  {
+    title: 'Community',
+    links: [
+      { label: 'GitHub', href: GITHUB_URL, external: true },
+      { label: 'Report a bug', href: ISSUES_URL, external: true },
+      { label: 'Tone3000', href: 'https://www.tone3000.com', external: true },
+      {
+        label: 'Neural Amp Modeler',
+        href: 'https://github.com/sdatkinson/NeuralAmpModelerCore',
+        external: true,
+      },
+    ],
+  },
+  {
+    title: 'Legal',
+    links: [
+      { label: 'GPLv3 license', href: LICENSE_URL, external: true },
+      { label: 'Third-party licenses', href: '/docs/dev/licenses' },
+    ],
+  },
 ]
 
 /**
