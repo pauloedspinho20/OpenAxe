@@ -13,6 +13,7 @@ import { LATEST_VERSION } from '../data/releases'
 import { cleanPath, GITHUB_URL, PRIMARY_NAV, WEB_APP_URL } from '../data/site'
 import MobileNav from '../islands/MobileNav'
 import ThemeToggle from './ThemeToggle.astro'
+import { BrandButton } from './brand/BrandButton'
 
 interface Props {
   /** Render for the docs: full width, search slot, no drawer. */
@@ -72,7 +73,14 @@ const items = PRIMARY_NAV.map((item) => ({
 
     <div class="tools">
       <span class="wide-only">
-        <HardwareButton label="GitHub" href={GITHUB_URL} target="_blank" size="small" />
+        <BrandButton
+          brand="github"
+          iconSize={14}
+          label="GitHub"
+          href={GITHUB_URL}
+          target="_blank"
+          size="small"
+        />
       </span>
       <span class="wide-only">
         <ThemeToggle />

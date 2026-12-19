@@ -1,19 +1,14 @@
 ---
 import { HardwareButton, RackCard } from '@openaxe/ui'
 import { GITHUB_URL, ISSUES_URL } from '../../data/site'
-import { STATS } from '../../data/stats'
-
-const FACTS = [
-  { value: String(STATS.blockTypes), label: 'block types' },
-  { value: String(STATS.effects), label: 'effects' },
-  { value: STATS.grid, label: 'grid' },
-  { value: `${STATS.engineLatencyMs} ms`, label: 'added by the engine' },
-]
+import { BrandButton } from '../brand/BrandButton'
+import ContributorsWall from '../ContributorsWall.astro'
+import GitHubStats from '../GitHubStats.astro'
 ---
 
 <section id="open-source" class="section" aria-labelledby="oss-title">
   <div class="container">
-    <div class="section-head">
+    <div class="section-head" data-reveal>
       <span class="kicker">Free and open</span>
       <h2 id="oss-title">Yours to play, read and change</h2>
       <p>
@@ -22,16 +17,7 @@ const FACTS = [
       </p>
     </div>
 
-    <dl class="facts">
-      {FACTS.map((fact) => (
-        <div>
-          <dt>{fact.label}</dt>
-          <dd>{fact.value}</dd>
-        </div>
-      ))}
-    </dl>
-
-    <ul class="cards">
+    <ul class="cards" data-reveal-stagger>
       <li>
         <RackCard title="GPLv3" eyebrow="License" headingLevel={3}>
           <p>Use it, study it, share it and change it. Improvements stay open for everyone.</p>
@@ -61,48 +47,28 @@ const FACTS = [
       </li>
     </ul>
 
-    <div class="actions after">
-      <HardwareButton label="Star on GitHub" href={GITHUB_URL} target="_blank" variant="accent" />
+    <div class="people">
+      <h3 id="oss-people">Made by its players</h3>
+      <GitHubStats />
+      <ContributorsWall limit={24} size={40} labelledBy="oss-people" />
+    </div>
+
+    <div class="actions after" data-reveal>
+      <BrandButton
+        brand="github"
+        iconSize={16}
+        label="Star on GitHub"
+        href={GITHUB_URL}
+        target="_blank"
+        variant="accent"
+      />
+      <HardwareButton label="Community" href="/community" />
       <HardwareButton label="Report a bug" href={ISSUES_URL} target="_blank" />
     </div>
   </div>
 </section>
 
 <style>
-  .facts {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-    gap: var(--sp-4);
-    margin: 0 0 var(--sp-6);
-  }
-
-  .facts > div {
-    display: flex;
-    flex-direction: column-reverse;
-    gap: var(--sp-1);
-    padding: var(--sp-4) var(--sp-5);
-    border: 1px solid var(--seam);
-    border-radius: var(--r-md);
-    background: var(--panel-recessed);
-    box-shadow: var(--shadow-recessed);
-  }
-
-  dt {
-    font-family: var(--font-display);
-    font-size: 12px;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--ink-3);
-  }
-
-  dd {
-    margin: 0;
-    font-family: var(--font-display);
-    font-size: 28px;
-    font-weight: 700;
-    color: var(--screen-text);
-  }
-
   .cards {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
@@ -118,6 +84,17 @@ const FACTS = [
 
   .cards > li > :global(*) {
     flex: 1;
+  }
+
+  .people {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-4);
+    margin-top: var(--sp-7);
+  }
+
+  .people h3 {
+    font-size: 18px;
   }
 
   .after {

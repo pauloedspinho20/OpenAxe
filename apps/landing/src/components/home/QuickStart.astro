@@ -21,11 +21,11 @@ const STEPS = [
 
 <section id="quick-start" class="section" aria-labelledby="quick-start-title">
   <div class="container">
-    <div class="section-head">
+    <div class="section-head" data-reveal>
       <span class="kicker">Get started</span>
       <h2 id="quick-start-title">Playing in a minute</h2>
     </div>
-    <ol class="steps">
+    <ol class="steps" data-reveal-stagger>
       {STEPS.map((step, i) => (
         <li>
           <RackCard title={step.title} eyebrow={`Step ${i + 1}`} headingLevel={3}>
@@ -34,7 +34,7 @@ const STEPS = [
         </li>
       ))}
     </ol>
-    <div class="actions after">
+    <div class="actions after" data-reveal>
       <HardwareButton label="Play in your browser" href={WEB_APP_URL} variant="accent" />
     </div>
   </div>

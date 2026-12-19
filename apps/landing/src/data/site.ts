@@ -57,7 +57,17 @@ export const FOOTER_COLUMNS: readonly FooterColumn[] = [
       { label: 'Download', href: '/download' },
       { label: 'Features', href: '/features' },
       { label: 'Platforms', href: '/#platforms' },
+      { label: 'Will it run here?', href: '/compatibility' },
+      { label: 'Roadmap', href: '/roadmap' },
       { label: 'Changelog', href: '/changelog' },
+    ],
+  },
+  {
+    title: 'For you',
+    links: [
+      { label: 'Bass players', href: '/for/bass' },
+      { label: 'Home recording', href: '/for/home-recording' },
+      { label: 'Playing live', href: '/for/live' },
       { label: 'Blog', href: '/blog' },
       { label: 'RSS feed', href: '/rss.xml' },
     ],
@@ -75,8 +85,11 @@ export const FOOTER_COLUMNS: readonly FooterColumn[] = [
   {
     title: 'Community',
     links: [
+      { label: 'Community', href: '/community' },
       { label: 'GitHub', href: GITHUB_URL, external: true },
+      { label: 'Discussions', href: `${GITHUB_URL}/discussions`, external: true },
       { label: 'Report a bug', href: ISSUES_URL, external: true },
+      { label: 'Press kit', href: '/press' },
       { label: 'Tone3000', href: 'https://www.tone3000.com', external: true },
       {
         label: 'Neural Amp Modeler',
@@ -90,6 +103,7 @@ export const FOOTER_COLUMNS: readonly FooterColumn[] = [
     links: [
       { label: 'GPLv3 license', href: LICENSE_URL, external: true },
       { label: 'Third-party licenses', href: '/docs/dev/licenses' },
+      { label: 'Accessibility', href: '/accessibility' },
     ],
   },
 ]
