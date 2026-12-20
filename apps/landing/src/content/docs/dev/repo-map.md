@@ -28,16 +28,16 @@ a second front end would have to reimplement.
 
 pnpm + Turborepo workspace (`apps/*`, `packages/*`):
 
-| Package                    | What it owns                                                                                                                                                                                             |
-| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `packages/core`            | The C++20 DSP/graph engine — the single source of truth for signal routing, params, model/IR loading. Its own CMake/CTest build, separate from the JS toolchain (see below).                             |
-| `apps/web`                 | The live product: Vite + React SPA, AudioWorklet + WASM (built from `packages/core`, committed under `apps/web/public/wasm-core/`).                                                                      |
-| `apps/desktop`             | Native shell (C++ + `webview.h` + miniaudio) reusing `apps/web`'s built UI, calling `packages/core` directly (no WASM, no FFI).                                                                          |
-| `packages/ui`              | Shared React component/design-system library, consumed by `apps/web` and the desktop webview. Has its own Vitest config (`packages/ui/vite.config.ts`).                                                  |
-| `apps/landing`             | Marketing site (Astro, static), deployed to Cloudflare Pages by the release; `scripts/capture-screenshots.mjs` regenerates its screenshots.                                                              |
-| `packages/vst3`            | VST3 / CLAP / AU + standalone plugin (iPlug2 + `packages/core`, `WHOLE_ARCHIVE`), beta (issue #16). Same React UI in a webview, bridged over loopback HTTP + `window.openAxe`.                           |
-| `packages/shared`          | C++ shared by the desktop app and the plugin: the on-disk store (`app_storage`) and its bridge, the OS keychain (`secure_storage`), the monitor tap and the UI URL rules. Built by their CMake projects. |
-| `apps/ios`, `apps/android` | Scaffolding only (a README each) for planned targets — issues [#17](https://github.com/pauloedspinho20/OpenAxe/issues/17), [#16](https://github.com/pauloedspinho20/OpenAxe/issues/16).                  |
+| Package                    | What it owns                                                                                                                                                                                               |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/core`            | The C++20 DSP/graph engine — the single source of truth for signal routing, params, model/IR loading. Its own CMake/CTest build, separate from the JS toolchain (see below).                               |
+| `apps/web`                 | The live product: Vite + React SPA, AudioWorklet + WASM (built from `packages/core`, committed under `apps/web/public/wasm-core/`).                                                                        |
+| `apps/desktop`             | Native shell (C++ + `webview.h` + miniaudio) reusing `apps/web`'s built UI, calling `packages/core` directly (no WASM, no FFI).                                                                            |
+| `packages/ui`              | Shared React component/design-system library, consumed by `apps/web` and the desktop webview. Has its own Vitest config (`packages/ui/vite.config.ts`).                                                    |
+| `apps/landing`             | Marketing site & docs (Astro + Starlight, static), deployed to Cloudflare Pages by the release; `apps/landing/scripts/capture-screenshots.mjs` and the dev Media Studio manage its screenshots and videos. |
+| `packages/vst3`            | VST3 / CLAP / AU + standalone plugin (iPlug2 + `packages/core`, `WHOLE_ARCHIVE`), beta (issue #16). Same React UI in a webview, bridged over loopback HTTP + `window.openAxe`.                             |
+| `packages/shared`          | C++ shared by the desktop app and the plugin: the on-disk store (`app_storage`) and its bridge, the OS keychain (`secure_storage`), the monitor tap and the UI URL rules. Built by their CMake projects.   |
+| `apps/ios`, `apps/android` | Scaffolding only (a README each) for planned targets — issues [#17](https://github.com/pauloedspinho20/OpenAxe/issues/17), [#16](https://github.com/pauloedspinho20/OpenAxe/issues/16).                    |
 
 ## Verification commands
 
@@ -80,7 +80,7 @@ cmake --build packages/vst3/build && ctest --test-dir packages/vst3/build --outp
 cmake -S packages/vst3 -B packages/vst3/build -DOPENAXE_VST3_ENABLE_RTSAN=ON
 ```
 
-`VSCode tasks` (`.vscode/tasks.json`) mirror all of the above — use **Run Task** (`⇧⌘B` / `Ctrl+Shift+B`) for one-click **VST: Configure / Build / Test / Full check**, **VST: Standalone**, **VST: Install bundle**, **VST: Generate design tokens** and **VST: TSan/RTSan/Validators**. The same tasks also appear for **C++**, **Desktop**, **Landing** (**Landing: Dev server / Build / Preview / Fetch releases**) and **Full check** flows.
+`VSCode tasks` (`.vscode/tasks.json`) mirror all of the above — use **Run Task** (`⇧⌘B` / `Ctrl+Shift+B`) for one-click **VST: Configure / Build / Test / Full check**, **VST: Standalone**, **VST: Install bundle**, **VST: Generate design tokens** and **VST: TSan/RTSan/Validators**. The same tasks also appear for **C++**, **Desktop**, **Landing** (**Landing: Dev server / Build / Preview / Fetch releases / Media audit / Capture screenshots**), **Web: Dev server (Media Studio)** and **Full check** flows.
 
 `packages/core`'s WASM build is a separate, manual step
 (`bash scripts/build-core-wasm.sh`, needs the Emscripten SDK on `PATH`) that
@@ -140,6 +140,18 @@ the `logoGeometry.ts` / `wordmarkGeometry.ts` modules in `packages/ui`. `LogoKno
 axe's shape, angle, size and badge styling (`BADGE_SHADING`, `BADGE_GRADIENT`) from
 `logoGeometry.ts`, so it has no logo design of its own. Favicons (`favicon.svg`/`.ico`, 16/32 px PNGs) are the cap alone; pages that show the logo use `logo.svg`. Every output is cropped to its drawn artwork, except the full-bleed tiles, macOS (Apple's grid) and the Android adaptive layers (sized to the 66 dp safe circle). Change the script and re-run it; never
 edit the outputs.
+
+## Screenshots, videos & landing media
+
+Landing and docs screenshots are tracked in `apps/landing/src/data/mediaManifest.json` (validated by `apps/landing/src/lib/mediaManifest.test.ts`). **Update them whenever you make a visible UI change in `apps/web` or `packages/ui`, add a new effect/dialog/view, or add a user-facing docs/landing page.**
+
+- **Check coverage**: `pnpm --filter @openaxe/landing media:audit` (runs `apps/landing/scripts/scan-media-spots.mjs`) reports missing manifest shots, existing videos, and unillustrated docs pages.
+- **Automated capture (Playwright + `sharp`)**: `pnpm --filter @openaxe/landing capture:screenshots` captures both full pages and cropped components/modals (`[data-tour]` / dialog locators) into `apps/landing/src/assets/screenshots/*.webp` plus `public/og-image.png`. Use `--only=<id1,id2>`, `--group=rig|effects|docs|media|visuals|capture`, `--missing`, or `--dry-run` to avoid recapturing everything. Add new shots to `mediaManifest.json` and `capture-screenshots.mjs` when adding a new effect or doc page.
+- **Local dev-only In-App Media Studio (`pnpm dev`)**: press `Alt+Shift+M`, click the bottom-right **MEDIA** pill, or open `apps/web` with `?media-studio=1` (tree-shaken out of all production/desktop/plugin builds). Use it to:
+  - Target the full viewport, an active dialog, a `[data-tour]` component, or click-pick any DOM element (with adjustable padding).
+  - Capture a **screenshot** or record a **video** (WebM/MP4, muted or with live audio) directly from live GPU-composited pixels.
+  - Replace an existing manifest spot (with Before/After preview) or save & insert into an unillustrated docs page via Vite dev middleware (`apps/web/src/dev/mediaStudioPlugin.ts`).
+- **Embedding videos**: recorded videos are written to `apps/landing/public/media/` and rendered in Astro/MDX pages with `apps/landing/src/components/DemoVideo.astro` (wrapped in `ScreenshotFrame`, respecting `prefers-reduced-motion`).
 
 ## Env vars
 

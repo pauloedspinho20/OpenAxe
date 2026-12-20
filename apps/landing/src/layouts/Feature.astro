@@ -8,6 +8,7 @@ import { Picture } from 'astro:assets'
 import type { CollectionEntry } from 'astro:content'
 import { HardwareButton, RackCard, ScreenshotFrame } from '@openaxe/ui'
 import Breadcrumbs from '../components/Breadcrumbs.astro'
+import DemoVideo from '../components/DemoVideo.astro'
 import { ogImagePath } from '../data/features'
 import { appUrl } from '../data/site'
 import { breadcrumbList, type Crumb } from '../lib/breadcrumbs'
@@ -72,18 +73,22 @@ const webPage = {
           </div>
         </div>
         <div class="shot">
-          <ScreenshotFrame label={viewName}>
-            <Picture
-              src={data.screenshot}
-              alt={data.screenshotAlt}
-              widths={[640, 960, 1440, 2000]}
-              sizes="(max-width: 1264px) calc(100vw - 2 * var(--gutter)), 1200px"
-              formats={['avif', 'webp']}
-              fallbackFormat="webp"
-              loading="eager"
-              fetchpriority="high"
-            />
-          </ScreenshotFrame>
+          {data.video ? (
+            <DemoVideo src={data.video} poster={data.screenshot.src} label={viewName} />
+          ) : (
+            <ScreenshotFrame label={viewName}>
+              <Picture
+                src={data.screenshot}
+                alt={data.screenshotAlt}
+                widths={[640, 960, 1440, 2000]}
+                sizes="(max-width: 1264px) calc(100vw - 2 * var(--gutter)), 1200px"
+                formats={['avif', 'webp']}
+                fallbackFormat="webp"
+                loading="eager"
+                fetchpriority="high"
+              />
+            </ScreenshotFrame>
+          )}
         </div>
       </div>
     </section>

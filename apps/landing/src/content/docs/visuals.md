@@ -9,6 +9,10 @@ VISUALS turns your playing into 3D scenes: glass cubes, plasma, fluid, fire, a b
 
 ## Scenes
 
+<video src="/media/visuals-live.webm" autoplay muted loop controls playsinline style="width: 100%; border-radius: 8px;"></video>
+
+![The Cymatics scene in VISUALS reacting to the live rig audio](../../assets/screenshots/visuals-scene-cymatics.webp)
+
 Pick a scene from the list on the left:
 
 | Scene                 | What you see                                                           |
@@ -35,6 +39,8 @@ VISUALS needs WebGPU or WebGL2. The **Performance** panel shows which one it's u
 
 ## Make it react
 
+![Audio-reactive modulation matrix in VISUALS mapping energy and bands to scene parameters](../../assets/screenshots/visuals-modulation.webp)
+
 - **Audio → Listen to**: **Hybrid** (pitch from your dry input, tone from the output), **Input** or **Output**. Set **Responsiveness**, **Sensitivity** and a **Noise gate** so it rests when you stop.
 - **Audio & Motion routes**: connect a source to any setting of the scene. Sources include volume, sustain, attack, note, register, vibrato, bend, brightness, grit and four frequency bands, plus every camera movement (head, mouth, hands, body, guitar neck). Each route has an amount, a curve, and attack and release times.
 - **Gesture triggers** (with the camera on): an open palm goes to the next scene.
@@ -50,6 +56,8 @@ Every setting except colours has a **MIDI** button. Click it, then move a knob o
 Save a scene's settings and routes as a preset with **Save as**, then switch between them from the preset menu. Presets are kept per scene.
 
 ## Record a video
+
+![The Record panel in VISUALS for choosing resolution, frame rate and recording live video](../../assets/screenshots/visuals-record.webp)
 
 Under **Record**, choose a size (1080p, 720p, 4K, vertical or square) and a frame rate, then press **Start recording** (or **● Rec** on the stage). Press **Stop and save** to download the video, as MP4 where the browser supports it and otherwise WebM. Recording happens in real time.
 

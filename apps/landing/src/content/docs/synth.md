@@ -53,6 +53,8 @@ To run full chords through the ladder filter, turn all three oscillators and the
 
 ## Factory patches
 
+![The Synth console preset dropdown showing the 14 built-in factory patches](../../assets/screenshots/synth-factory-patches.webp)
+
 Fourteen patches come with the block, in its block preset menu:
 
 - **Bass**: Synth Bass (Oct −1), Sub Octave Blend, Taurus Pedal Bass

@@ -1,0 +1,51 @@
+---
+/** The last word before the footer, over the open strings in standard tuning. */
+import { HardwareButton } from '@openaxe/ui'
+import { WEB_APP_URL } from '../../data/site'
+import CymaticsBand from './CymaticsBand.astro'
+---
+
+<CymaticsBand id="play" labelledby="play-title" score="tuning">
+  <div class="copy" data-reveal>
+    <span class="kicker">Ready when you are</span>
+    <h2 id="play-title">Plug in. Play.</h2>
+    <p>
+      Open OpenAxe in your browser now, or download the desktop app and the plugin. Free, open
+      source, no account.
+    </p>
+    <div class="actions">
+      <HardwareButton
+        label="Play in your browser"
+        href={WEB_APP_URL}
+        variant="accent"
+        size="large"
+      />
+      <HardwareButton label="Download" href="/download" />
+    </div>
+  </div>
+</CymaticsBand>
+
+<style>
+  .copy {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--sp-4);
+    max-width: 600px;
+  }
+
+  h2 {
+    font-size: clamp(36px, 7vw, 80px);
+  }
+
+  p {
+    margin: 0;
+    color: var(--ink-2);
+    font-size: 17px;
+  }
+
+  .actions {
+    justify-content: center;
+    margin-top: var(--sp-3);
+  }
+</style>

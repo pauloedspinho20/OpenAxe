@@ -3,6 +3,8 @@ title: Camera control
 description: Turn knobs, switch presets and play the synth with your head, mouth and hands, tracked on your own computer. The picture never leaves it.
 ---
 
+![Settings → Camera panel with tracking preview, framing hints, RIG control and gesture mappings](../../../assets/screenshots/doc-settings-camera.webp)
+
 With a webcam, OpenAxe can follow your head, face, hands and posture, and turn that movement into control: open your mouth for a wah, tilt your head for a volume swell, raise the guitar neck for a boost, or show an open palm to change preset.
 
 Camera control works in the browser and the desktop app, not in the plugin.
@@ -24,6 +26,8 @@ Then open **Settings → Camera** to set it up properly:
 - **When tracking is lost**: **Ease to rest** or **Hold last value**.
 
 ## Map a movement to a knob
+
+![Camera Control mapping dialog for binding head, mouth or hand movement to any knob](../../../assets/screenshots/doc-camera-mapping.webp)
 
 1. Right-click a knob and choose **Control with camera…**.
 2. Pick a **Movement source**: head yaw, pitch, roll or nod, mouth open, brow raise, leaning, strum speed, fret position, hand height or openness, guitar neck angle, and more.

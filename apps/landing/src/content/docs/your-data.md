@@ -3,6 +3,8 @@ title: Your data
 description: Everything you make in OpenAxe stays on your computer. Here's where it lives, how to back it up and how to move it.
 ---
 
+![Settings → Storage panel for model/IR cache management and full backup export/import](../../assets/screenshots/doc-settings-storage.webp)
+
 OpenAxe has no accounts and no server. Your presets, scenes, MIDI mappings, models and impulse responses are stored on your own computer, and the app sends nothing about you anywhere. The only online service it talks to is [TONE3000](https://www.tone3000.com), and only if you connect it, to browse and download captures.
 
 ## Where it's stored

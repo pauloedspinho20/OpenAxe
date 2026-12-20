@@ -86,6 +86,13 @@ const VisualsView = lazy(() =>
 const CaptureView = lazy(() =>
   import('./capture/CaptureView').then((m) => ({ default: m.CaptureView })),
 )
+const MediaStudioOverlay = import.meta.env.DEV
+  ? lazy(() =>
+      import('./dev/mediaStudio/MediaStudioOverlay').then((m) => ({
+        default: m.MediaStudioOverlay,
+      })),
+    )
+  : null
 
 const VIEW_ICONS: Record<AppViewId, typeof RigIcon> = {
   rig: RigIcon,
@@ -689,6 +696,11 @@ function App() {
       <CameraWindow />
       <GestureIndicator />
       <Toaster />
+      {import.meta.env.DEV && MediaStudioOverlay && !isPluginShell && (
+        <Suspense fallback={null}>
+          <MediaStudioOverlay />
+        </Suspense>
+      )}
     </div>
   )
 }

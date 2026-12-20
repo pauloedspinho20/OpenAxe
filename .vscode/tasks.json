@@ -145,6 +145,98 @@
       "problemMatcher": []
     },
     {
+      "label": "Landing: Media audit",
+      "type": "shell",
+      "command": "pnpm --filter @openaxe/landing media:audit",
+      "detail": "Audits apps/landing/src/data/mediaManifest.json, public/media/ videos, and unillustrated docs/landing pages",
+      "group": "test",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Landing: Capture screenshots (missing)",
+      "type": "shell",
+      "command": "pnpm --filter @openaxe/landing capture:screenshots -- --missing",
+      "detail": "Captures only manifest screenshots whose .webp files do not exist yet (Playwright + sharp)",
+      "group": "build",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Landing: Capture screenshots (all)",
+      "type": "shell",
+      "command": "pnpm --filter @openaxe/landing capture:screenshots",
+      "detail": "Regenerates all manifest screenshots (full pages + cropped components/modals) and public/og-image.png",
+      "group": "build",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Landing: Capture screenshots (by group)",
+      "type": "shell",
+      "command": "pnpm --filter @openaxe/landing capture:screenshots -- --group=${input:screenshotGroup}",
+      "detail": "Captures a chosen manifest group (rig, effects, docs, media, visuals, capture)",
+      "group": "build",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Landing: Capture screenshots (specific IDs)",
+      "type": "shell",
+      "command": "pnpm --filter @openaxe/landing capture:screenshots -- --only=${input:screenshotIds}",
+      "detail": "Captures comma-separated shot IDs from mediaManifest.json (e.g. hero-rig,effect-delay,rig-inspector)",
+      "group": "build",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Web: Dev server (Media Studio)",
+      "type": "shell",
+      "command": "pnpm --filter @openaxe/web exec vite --open '/?media-studio=1'",
+      "detail": "Starts the Vite dev server and opens apps/web with the dev-only Media Capture Studio drawer open (screenshots + videos)",
+      "isBackground": true,
+      "group": "build",
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      },
+      "problemMatcher": {
+        "pattern": [
+          {
+            "regexp": ".",
+            "file": 1,
+            "location": 2,
+            "message": 3
+          }
+        ],
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "VITE v",
+          "endsPattern": "ready in"
+        }
+      }
+    },
+    {
       "label": "Build",
       "type": "shell",
       "command": "pnpm build",
@@ -975,6 +1067,21 @@
         "clear": true
       },
       "problemMatcher": []
+    }
+  ],
+  "inputs": [
+    {
+      "id": "screenshotGroup",
+      "type": "pickString",
+      "description": "Manifest screenshot group to capture",
+      "options": ["rig", "effects", "docs", "media", "visuals", "capture"],
+      "default": "effects"
+    },
+    {
+      "id": "screenshotIds",
+      "type": "promptString",
+      "description": "Comma-separated shot IDs from apps/landing/src/data/mediaManifest.json (e.g. hero-rig,effect-delay)",
+      "default": "hero-rig"
     }
   ]
 }

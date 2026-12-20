@@ -6,6 +6,7 @@ import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { alphaTab } from '@coderline/alphatab-vite'
 import { mediaVarPlugin } from '../../packages/ui/scripts/mediaVarPlugin.mjs'
+import { mediaStudioPlugin } from './src/dev/mediaStudioPlugin.ts'
 
 function mediapipeWasmPlugin(): Plugin {
   const webRoot = dirname(fileURLToPath(import.meta.url))
@@ -65,6 +66,7 @@ export default defineConfig({
       },
     },
     mediaVarPlugin(),
+    mediaStudioPlugin(fileURLToPath(new URL('../..', import.meta.url))),
   ],
   resolve: {
     alias: {
