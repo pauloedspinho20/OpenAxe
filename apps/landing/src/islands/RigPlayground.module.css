@@ -1,0 +1,149 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+
+.state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-family: var(--font-display);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.stage {
+  position: relative;
+  isolation: isolate;
+  padding: var(--sp-4);
+  border: 1px solid var(--seam-strong);
+  border-radius: var(--r-lg);
+  background: var(--chassis);
+  box-shadow: var(--shadow-panel);
+  /* The app's grid scrolls sideways inside its own board. */
+  min-width: 0;
+}
+
+.rig {
+  min-width: 0;
+  transition:
+    filter 500ms ease,
+    opacity 500ms ease;
+}
+
+.root[data-status='off'] .rig,
+.root[data-status='error'] .rig {
+  filter: blur(3px) saturate(0.6);
+  opacity: 0.55;
+}
+
+.placeholder {
+  min-height: 640px;
+}
+
+.gate {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  padding: var(--sp-4);
+  border-radius: inherit;
+  background: radial-gradient(
+    ellipse at 50% 45%,
+    color-mix(in srgb, var(--chassis) 70%, transparent),
+    color-mix(in srgb, var(--chassis) 35%, transparent)
+  );
+  animation: gate-in 400ms ease both;
+}
+
+.gatePanel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+  width: min(620px, 100%);
+  padding: clamp(20px, 4vw, 36px);
+  border: 1px solid var(--seam-strong);
+  border-radius: var(--r-lg);
+  background: var(--panel);
+  box-shadow: var(--shadow-panel);
+}
+
+.gateTitle {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(20px, 2.6vw, 26px);
+  font-weight: 700;
+  text-align: center;
+  color: var(--ink-1);
+}
+
+.choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--sp-4);
+}
+
+.choice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-4);
+  border: 1px solid var(--seam);
+  border-radius: var(--r-md);
+  background: var(--panel-recessed);
+  box-shadow: var(--shadow-recessed);
+}
+
+.choiceText {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+
+.gateFine {
+  margin: 0;
+  font-size: 13px;
+  text-align: center;
+  color: var(--ink-3);
+}
+
+@media (max-width: 560px) {
+  .choices {
+    grid-template-columns: 1fr;
+  }
+}
+
+@keyframes gate-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rig {
+    transition: none;
+  }
+
+  .gate {
+    animation: none;
+  }
+}

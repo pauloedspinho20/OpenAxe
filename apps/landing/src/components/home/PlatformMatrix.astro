@@ -1,0 +1,206 @@
+---
+/** Where OpenAxe runs and what each target can do, from data/platforms.ts. */
+import { HardwareButton, RackCard } from '@openaxe/ui'
+import { CAPABILITIES, LATENCY, PLATFORMS } from '../../data/platforms'
+import { STATS } from '../../data/stats'
+import BrandList from '../brand/BrandList.astro'
+import { BrandIcon } from '../brand/BrandIcon'
+
+const COLUMNS = PLATFORMS.filter(
+  (p): p is (typeof PLATFORMS)[number] & { id: 'web' | 'desktop' | 'plugin' } => p.id !== 'mobile',
+)
+---
+
+<section id="platforms" class="section" aria-labelledby="platforms-title">
+  {/* Old app builds link to /#download; land them here. */}
+  <span id="download" class="anchor" aria-hidden="true"></span>
+  <div class="container">
+    <div class="section-head" data-reveal>
+      <span class="kicker">Runs everywhere</span>
+      <h2 id="platforms-title">One engine, every way you play</h2>
+      <p>
+        The same C++ engine runs in the browser, the desktop app and the plugin, and adds{' '}
+        {STATS.engineLatencyMs} ms of its own latency. Your rigs and captures work the same in all
+        of them.
+      </p>
+    </div>
+
+    <ul class="platforms" data-reveal-stagger>
+      {PLATFORMS.map((p) => (
+        <li>
+          <RackCard title={p.name} status={p.status} headingLevel={3}>
+            <BrandList items={p.brands} label={`${p.name} runs on`} />
+            {p.cta && (
+              <HardwareButton
+                slot="footer"
+                label={p.cta.label}
+                href={p.cta.href}
+                size="small"
+                variant={p.id === 'web' ? 'accent' : 'default'}
+              />
+            )}
+          </RackCard>
+        </li>
+      ))}
+    </ul>
+
+    <div class="table-wrap" data-reveal tabindex="0" role="region" aria-labelledby="matrix-caption">
+      <table>
+        <caption id="matrix-caption">What each version can do</caption>
+        <thead>
+          <tr>
+            <th scope="col">
+              <span class="visually-hidden">Capability</span>
+            </th>
+            {COLUMNS.map((p) => (
+              <th scope="col">
+                <span class="col-head">
+                  {p.name}
+                  <span class="col-marks" aria-hidden="true">
+                    {p.brands.map((b) => (
+                      <BrandIcon id={b.id} size={13} />
+                    ))}
+                  </span>
+                </span>
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {CAPABILITIES.map((row) => (
+            <tr>
+              <th scope="row">{row.label}</th>
+              {COLUMNS.map((p) => {
+                const v = row.support[p.id]
+                return (
+                  <td>
+                    {v === true ? (
+                      <span class="yes">
+                        <span aria-hidden="true">●</span>
+                        <span class="visually-hidden">Yes</span>
+                      </span>
+                    ) : v === false ? (
+                      <span class="no">
+                        <span aria-hidden="true">–</span>
+                        <span class="visually-hidden">No</span>
+                      </span>
+                    ) : (
+                      v
+                    )}
+                  </td>
+                )
+              })}
+            </tr>
+          ))}
+          <tr>
+            <th scope="row">Audio path</th>
+            {COLUMNS.map((p) => (
+              <td>{LATENCY[p.id]}</td>
+            ))}
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<style>
+  section {
+    position: relative;
+  }
+
+  .anchor {
+    position: absolute;
+    top: 0;
+  }
+
+  .platforms {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+    gap: var(--sp-4);
+    margin: 0 0 var(--sp-7);
+    padding: 0;
+    list-style: none;
+  }
+
+  .platforms > li {
+    display: flex;
+  }
+
+  .platforms > li > :global(*) {
+    flex: 1;
+  }
+
+  .table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--seam-strong);
+    border-radius: var(--r-lg);
+    background: var(--panel);
+    box-shadow: var(--shadow-panel);
+  }
+
+  table {
+    width: 100%;
+    min-width: 560px;
+    border-collapse: collapse;
+    font-size: 14px;
+  }
+
+  caption {
+    padding: var(--sp-4) var(--sp-5) 0;
+    font-family: var(--font-display);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-align: left;
+    text-transform: uppercase;
+    color: var(--ink-2);
+  }
+
+  th,
+  td {
+    padding: var(--sp-3) var(--sp-5);
+    border-bottom: 1px solid var(--seam);
+    text-align: left;
+    vertical-align: top;
+  }
+
+  tbody tr:last-child > * {
+    border-bottom: 0;
+  }
+
+  .col-head {
+    display: inline-flex;
+    flex-direction: column;
+    gap: var(--sp-1);
+  }
+
+  .col-marks {
+    display: inline-flex;
+    gap: 6px;
+    color: var(--ink-3);
+  }
+
+  thead th {
+    font-family: var(--font-display);
+    font-size: 13px;
+    color: var(--ink-1);
+  }
+
+  tbody th {
+    font-weight: 600;
+    color: var(--ink-1);
+  }
+
+  td {
+    color: var(--ink-2);
+  }
+
+  .yes {
+    color: var(--led-on);
+  }
+
+  .no {
+    color: var(--ink-3);
+  }
+</style>

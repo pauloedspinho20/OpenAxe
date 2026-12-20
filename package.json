@@ -70,7 +70,8 @@
   },
   "pnpm": {
     "overrides": {
-      "valibot": "^1.4.0"
+      "valibot": "^1.4.0",
+      "@astrojs/starlight>@astrojs/mdx": "~8.1.6"
     }
   }
 }

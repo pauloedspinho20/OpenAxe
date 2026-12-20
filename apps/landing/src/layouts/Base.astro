@@ -4,8 +4,9 @@
  * footer and the site script. Pages put their own `<main id="main">` in the
  * default slot and extra head tags in the `head` slot.
  */
-import '../style.css'
+import '../styles/global.css'
 import SiteFooter from '../components/SiteFooter.astro'
+import ThemeBootstrap from '../components/ThemeBootstrap.astro'
 import SiteHeader from '../components/SiteHeader.astro'
 import Seo, { type Props as SeoProps } from '../components/Seo.astro'
 import { WEB_APP_URL } from '../data/site'
@@ -29,16 +30,7 @@ const { renderBlockingId, ...seo } = Astro.props
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="dark light" />
     <meta name="theme-color" content="#101010" />
-    <script is:inline>
-      try {
-        var t = localStorage.getItem('openaxe-theme') === 'light' ? 'light' : 'dark'
-        document.documentElement.setAttribute('data-theme', t)
-        var cs = document.querySelector('meta[name="color-scheme"]')
-        if (cs) cs.setAttribute('content', t)
-        var tc = document.querySelector('meta[name="theme-color"]')
-        if (tc) tc.setAttribute('content', t === 'light' ? '#e7e2d6' : '#101010')
-      } catch (e) {}
-    </script>
+    <ThemeBootstrap />
     <style is:inline>
       html,
       body {
@@ -73,7 +65,7 @@ const { renderBlockingId, ...seo } = Astro.props
     <slot />
     <SiteFooter />
     <script>
-      import '../main.ts'
+      import '../scripts/reveal'
     </script>
   </body>
 </html>
