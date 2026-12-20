@@ -121,6 +121,11 @@ const RIG_PHASE_IDS = [
   'rig-palette',
   'rig-rails',
   'rig-scene-bar',
+  'rig-block-preset-menu',
+  'rig-eq-graphic',
+  'rig-send-return',
+  'synth-factory-patches',
+  'doc-camera-mapping',
   'tuner-mini-rail',
   'doc-output-dialog',
   'doc-header-perf',
@@ -145,11 +150,22 @@ const THEORY_PHASE_IDS = [
   'theory-circle',
   'theory-progressions',
   'theory-ear',
+  'theory-sheet',
 ]
-const TABS_PHASE_IDS = ['feature-tabs', 'tabs-fretboard', 'tabs-toolbox']
-const PLAYER_PHASE_IDS = ['feature-player', 'player-setlists']
+const TABS_PHASE_IDS = ['feature-tabs', 'tabs-fretboard', 'tabs-toolbox', 'tabs-export-video']
+const PLAYER_PHASE_IDS = [
+  'feature-player',
+  'player-setlists',
+  'player-tonelink',
+  'player-media-dock',
+]
 const CAPTURE_PHASE_IDS = ['feature-capture', 'capture-source']
-const VISUALS_PHASE_IDS = ['feature-visuals-cube', 'visuals-modulation', 'visuals-scene-cymatics']
+const VISUALS_PHASE_IDS = [
+  'feature-visuals-cube',
+  'visuals-modulation',
+  'visuals-scene-cymatics',
+  'visuals-record',
+]
 
 // A short demo song for the TABS workspace: sections, chords and a riff.
 const DEMO_SONG_ATEX = [
@@ -652,9 +668,12 @@ async function main() {
     await page.route('**/releases-data.json', (route) => route.abort())
 
     await page.goto(WEB_URL, { waitUntil: 'domcontentloaded' })
-    await page.evaluate(async () => {
+    const keepFactorySetup = want('doc-factory-setup')
+    await page.evaluate(async (skipDismiss) => {
       localStorage.clear()
-      localStorage.setItem('openaxe:factory-setup-dismissed', '1')
+      if (!skipDismiss) {
+        localStorage.setItem('openaxe:factory-setup-dismissed', '1')
+      }
       localStorage.setItem(
         'openaxe:onboarding-progress',
         JSON.stringify({
@@ -676,7 +695,7 @@ async function main() {
               }),
           ),
       )
-    })
+    }, keepFactorySetup)
     await page.reload({ waitUntil: 'networkidle' })
 
     const onboardingClose = page.getByRole('button', { name: "Let's go" })
@@ -703,6 +722,21 @@ async function main() {
       .getByRole('button', { name: 'Power off' })
       .waitFor({ state: 'visible', timeout: 30000 })
     await page.waitForTimeout(350)
+
+    // Optional FactorySetupDialog shot ("GET STARTED") right after powering on
+    const factoryDialog = page.getByRole('dialog', { name: 'GET STARTED' })
+    if (await factoryDialog.isVisible({ timeout: 2500 }).catch(() => false)) {
+      if (want('doc-factory-setup')) {
+        await captureElementShot(page, 'doc-factory-setup', factoryDialog, 16, 250)
+      }
+      const startEmpty = factoryDialog.getByRole('button', { name: /start empty/i })
+      if (await startEmpty.isVisible().catch(() => false)) {
+        await startEmpty.click()
+      } else {
+        await page.keyboard.press('Escape')
+      }
+      await factoryDialog.waitFor({ state: 'hidden' }).catch(() => {})
+    }
 
     // Start built-in DI guitar sample audition so meters & tuner show live signal
     await page.getByRole('button', { name: 'INPUT', exact: true }).click()
@@ -763,6 +797,51 @@ async function captureRigShots(page) {
   if (want('rig-inspector')) {
     await setFinish(page, 'dark')
     await captureElementShot(page, 'rig-inspector', '[data-tour="block-inspector"]', 16, 200)
+  }
+  if (want('rig-block-preset-menu')) {
+    await setFinish(page, 'dark')
+    const delayDialog = page.getByRole('dialog', { name: 'Delay Details' })
+    await page.getByRole('button', { name: 'Effect Details', exact: true }).click()
+    await delayDialog.waitFor({ state: 'visible' })
+    await delayDialog.locator('[data-tour="block-preset-bar"] [role="combobox"]').first().click()
+    await captureElementShot(page, 'rig-block-preset-menu', delayDialog, 16, 250)
+    await page.keyboard.press('Escape')
+    await page.keyboard.press('Escape')
+    await delayDialog.waitFor({ state: 'hidden' }).catch(() => {})
+  }
+  if (want('doc-camera-mapping')) {
+    await setFinish(page, 'dark')
+    const knob = page.locator('[data-tour="block-inspector"] [role="slider"]').first()
+    await knob.click({ button: 'right' })
+    await page.getByRole('menuitem', { name: /control with camera/i }).click()
+    const camModal = page.getByRole('dialog', { name: /^CAMERA CONTROL/i })
+    await camModal.waitFor({ state: 'visible', timeout: 10000 })
+    await captureElementShot(page, 'doc-camera-mapping', camModal, 16, 220)
+    await page.keyboard.press('Escape')
+    await camModal.waitFor({ state: 'hidden' })
+  }
+  if (want('rig-send-return')) {
+    await addBlockAt(page, 4, 8, 'Send')
+    await page
+      .getByRole('button', { name: 'Send block - click or Enter to edit, arrow keys to move' })
+      .click()
+    await setFinish(page, 'dark')
+    await captureElementShot(page, 'rig-send-return', '[data-tour="block-inspector"]', 16, 220)
+  }
+  if (want('rig-eq-graphic')) {
+    await page
+      .getByRole('button', { name: 'EQ block - click or Enter to edit, arrow keys to move' })
+      .click()
+    const eqDialog = page.getByRole('dialog', { name: 'EQ Details' })
+    await page.getByRole('button', { name: 'Effect Details', exact: true }).click()
+    await eqDialog.waitFor({ state: 'visible' })
+    const graphicBtn = eqDialog.getByText('Graphic', { exact: true }).first()
+    if (await graphicBtn.isVisible().catch(() => false)) {
+      await graphicBtn.click()
+    }
+    await captureElementShot(page, 'rig-eq-graphic', eqDialog, 16, 350)
+    await page.keyboard.press('Escape')
+    await eqDialog.waitFor({ state: 'hidden' })
   }
   if (want('rig-palette')) {
     await setFinish(page, 'dark')
@@ -873,6 +952,19 @@ async function captureRigShots(page) {
     await captureBlockDetails(page, 'EQ', 'feature-effects', { settleMs: 800 })
   if (want('feature-synth'))
     await captureBlockDetails(page, 'Synth', 'feature-synth', { settleMs: 800 })
+  if (want('synth-factory-patches')) {
+    await page
+      .getByRole('button', { name: 'Synth block - click or Enter to edit, arrow keys to move' })
+      .click()
+    const synthDialog = page.getByRole('dialog', { name: 'Synth Details' })
+    await page.getByRole('button', { name: 'Effect Details', exact: true }).click()
+    await synthDialog.waitFor({ state: 'visible' })
+    await synthDialog.getByRole('combobox', { name: 'Block preset' }).first().click()
+    await captureElementShot(page, 'synth-factory-patches', synthDialog, 16, 300)
+    await page.keyboard.press('Escape')
+    await page.keyboard.press('Escape')
+    await synthDialog.waitFor({ state: 'hidden' }).catch(() => {})
+  }
 
   // Individual cropped effect details for docs/effects/*.mdx
   for (const eff of EFFECT_SHOTS) {
@@ -1029,9 +1121,21 @@ async function captureTabs(page) {
     }
     await captureElementShot(page, 'tabs-toolbox', '[data-tour="tab-toolbox"]', 12, 300)
   }
+  if (want('tabs-export-video')) {
+    await page.getByRole('button', { name: 'File', exact: true }).first().click()
+    await page
+      .getByText(/Export Video/i)
+      .first()
+      .click()
+    const vidDialog = page.getByRole('dialog', { name: /export video/i })
+    await vidDialog.waitFor({ state: 'visible', timeout: 10000 })
+    await captureElementShot(page, 'tabs-export-video', vidDialog, 16, 300)
+    await page.keyboard.press('Escape')
+    await vidDialog.waitFor({ state: 'hidden' }).catch(() => {})
+  }
 }
 
-/** THEORY: Scales + Chords, Circle, Progressions, Ear modes. */
+/** THEORY: Scales + Chords, Circle, Progressions, Ear, Sheet modes. */
 async function captureTheory(page) {
   await setFinish(page, 'dark')
   await page.getByTitle('Theory — scales, chords, progressions, and ear training').click()
@@ -1044,6 +1148,7 @@ async function captureTheory(page) {
     ['theory-circle', 'Circle'],
     ['theory-progressions', 'Progressions'],
     ['theory-ear', 'Ear'],
+    ['theory-sheet', 'Sheet'],
   ]
   const modesBar = page.locator('[data-tour="theory-modes"]')
   for (const [id, label] of modeShots) {
@@ -1071,6 +1176,27 @@ async function capturePlayer(page) {
   if (want('player-setlists')) {
     await page.getByText('Sets', { exact: true }).first().click()
     await captureElementShot(page, 'player-setlists', '[data-tour="media-setlists"]', 12, 300)
+  }
+  if (want('player-tonelink')) {
+    await page.locator('[data-tour="media-tonelink"] button').first().click()
+    await page.waitForTimeout(250)
+    const popover = page.locator('[role="dialog"], [data-popover-panel]').last()
+    if (await popover.isVisible().catch(() => false)) {
+      await captureElementShot(page, 'player-tonelink', popover, 16, 200)
+    } else {
+      await capturePageShot(page, 'player-tonelink', 200)
+    }
+    await page.keyboard.press('Escape')
+  }
+  if (want('player-media-dock')) {
+    const playBtn = page.getByRole('button', { name: /^Play$/i }).first()
+    if (await playBtn.isVisible().catch(() => false)) {
+      await playBtn.click()
+      await page.waitForTimeout(300)
+    }
+    await page.getByTitle('Signal rig and scenes').click()
+    await page.locator('[data-tour="media-dock"]').waitFor({ state: 'visible', timeout: 10000 })
+    await captureElementShot(page, 'player-media-dock', '[data-tour="media-dock"]', 12, 250)
   }
 }
 
@@ -1103,7 +1229,8 @@ async function captureVisuals(page) {
   ]
   for (const [name, base] of scenes) {
     const needMod = base === 'feature-visuals-cube' && want('visuals-modulation')
-    if (!want(base) && !needMod) continue
+    const needRec = base === 'feature-visuals-cube' && want('visuals-record')
+    if (!want(base) && !needMod && !needRec) continue
     await page.getByRole('button', { name, exact: true }).click()
     await page.waitForTimeout(600)
     await page
@@ -1122,6 +1249,12 @@ async function captureVisuals(page) {
         12,
         250,
       )
+    }
+    if (needRec) {
+      const recDetails = page.locator('[data-tour="visuals-record"]')
+      await recDetails.locator('summary').click()
+      await recDetails.scrollIntoViewIfNeeded()
+      await captureElementShot(page, 'visuals-record', recDetails, 12, 250)
     }
   }
 }

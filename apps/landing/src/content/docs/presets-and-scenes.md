@@ -11,6 +11,8 @@ A **preset** is your whole rig: blocks, cables and every setting. A **scene** is
 
 ![The scene bar with eight preset slots, scene selector, and SAVE/PRESETS controls](../../assets/screenshots/rig-scene-bar.webp)
 
+<video src="/media/scenes-switch.webm" autoplay muted loop controls playsinline style="width: 100%; border-radius: 8px;"></video>
+
 - Click a slot, **1** to **8**, on the scene bar, or press the keys <kbd>1</kbd> to <kbd>8</kbd>.
 - **SCENES** opens the list of scenes, where you can name them and **Jump** to one.
 - From a footswitch: [map slots and scenes with MIDI](/docs/control/midi#map-a-footswitch-to-a-preset-or-scene), or switch with a [hand gesture](/docs/control/camera#gestures).

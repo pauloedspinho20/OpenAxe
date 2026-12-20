@@ -27,6 +27,8 @@ Then open **Settings → Camera** to set it up properly:
 
 ## Map a movement to a knob
 
+![Camera Control mapping dialog for binding head, mouth or hand movement to any knob](../../../assets/screenshots/doc-camera-mapping.webp)
+
 1. Right-click a knob and choose **Control with camera…**.
 2. Pick a **Movement source**: head yaw, pitch, roll or nod, mouth open, brow raise, leaning, strum speed, fret position, hand height or openness, guitar neck angle, and more.
 3. Set **Min range** and **Max range**, a **Curve** (**Linear**, **Ease** or **Exponential**) and, if needed, **Invert direction**.

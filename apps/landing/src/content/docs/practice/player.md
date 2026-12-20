@@ -24,11 +24,15 @@ Press **Import**, or drop files on the view: MP3, WAV, FLAC, OGG, M4A, AAC, Opus
 
 ## Loops and markers
 
+<video src="/media/player-loop.webm" autoplay muted loop controls playsinline style="width: 100%; border-radius: 8px;"></video>
+
 - **On the waveform**: click to jump, drag to paint an A–B loop, and drag its edges to adjust it. Zoom with <kbd>Ctrl</kbd> and the scroll wheel, or pinch; **Zoom to the loop** fits the loop to the view.
 - **From the keyboard**: press <kbd>[</kbd> and <kbd>]</kbd> to set the loop start and end as it plays, and <kbd>L</kbd> to loop. See [Keyboard shortcuts](/docs/practice/shortcuts#tabs-and-player).
 - **+ Marker** drops a marker at the playhead, lettered A, B, C. Each marker can be jumped to or looped as a section.
 
 ## ToneLink
+
+![ToneLink popover in PLAYER linking a song and its section markers to a rig scene](../../../assets/screenshots/player-tonelink.webp)
 
 **Tone** links the song to a scene of your rig. Opening the song switches to that scene, and with **Follow sections** on, each marker can switch to a different slot as the song reaches it: clean for the verse, drive for the chorus. **Apply now** switches straight away.
 
@@ -49,5 +53,7 @@ Deleting a set keeps its songs in the library.
 From a song's **⋯** menu in the library, **Share as practice pack** saves one `.oapack` file with the song, its paired recording, loops, markers, notes and practice settings. Import the file to open it on another computer, or send it to a friend. Your play history and favourites stay with you, and the receiver links their own scene under **Tone**. YouTube and Spotify links can't be packed.
 
 ## The mini player
+
+![The mini player dock pinned to the bottom of the RIG view while a backing track plays](../../../assets/screenshots/player-media-dock.webp)
 
 While a song plays, a small player stays at the bottom of the other views, with seek, loop and a button back to PLAYER or TABS. You can keep practising along while you change your rig.

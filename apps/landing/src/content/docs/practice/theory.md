@@ -59,6 +59,8 @@ Build a backing track:
 
 ## Sheet
 
+![THEORY Sheet mode generating a printable scale and chord reference sheet](../../../assets/screenshots/theory-sheet.webp)
+
 A printable reference page: a whole family of chords or scales in one key, or one chord or scale in all 12 keys. **Print** (or save as PDF from the print dialog) and **Download** (a standalone HTML page) work in the browser; in the desktop app, open OpenAxe in a browser to print.
 
 ## Ear

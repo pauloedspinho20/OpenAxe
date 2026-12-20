@@ -13,6 +13,8 @@ In the browser and the desktop app, a start screen shows your **Input** and **Ou
 
 ## 2. Choose a starting point
 
+![The Get Started dialog for choosing the starter rig, an empty grid, or importing a backup](../../../assets/screenshots/doc-factory-setup.webp)
+
 The first time, OpenAxe asks how you want to start:
 
 - **Starter rig** downloads 11 free amp and pedal captures from [TONE3000](https://www.tone3000.com) and sets up 8 presets in two scenes, **Clean & Crunch** and **Heavy**. It's the quickest way to a real amp sound, and needs a free TONE3000 account (**Connect TONE3000 to download**).

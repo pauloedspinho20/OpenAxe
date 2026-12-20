@@ -46,6 +46,8 @@ While the dialog is open, your mappings don't change the rig, so you can test yo
 
 ## Map a knob or pedal to a parameter
 
+<video src="/media/midi-learn-knob.webm" autoplay muted loop controls playsinline style="width: 100%; border-radius: 8px;"></video>
+
 1. Right-click a knob, switch or fader, in the block inspector or in the block's details.
 2. Choose **MIDI Learn…**. The knob glows while it listens.
 3. Turn the controller's knob or move the pedal.

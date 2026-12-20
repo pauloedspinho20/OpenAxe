@@ -9,6 +9,8 @@ The grid is four rows by ten columns, between the **IN** and **OUT** rails. Sign
 
 ## Place a block
 
+<video src="/media/grid-place-block.webm" autoplay muted loop controls playsinline style="width: 100%; border-radius: 8px;"></video>
+
 - Drag a block from the shelf onto an empty cell.
 - Or click an empty **+** cell and pick one from **Add a block**.
 - On a phone, press **+ Add**.
@@ -56,6 +58,8 @@ The right-click menu also has **Bypass block** and **Disconnect all cables**.
 Click the dot on a block, or its power button in the inspector, to bypass it. Delay and reverb tails keep ringing after you bypass them; other blocks fade out quickly.
 
 ## Send and Return
+
+![A Send block selected in the inspector showing bus and hardware FX loop routing](../../../assets/screenshots/rig-send-return.webp)
 
 A **Send** has only an input and a **Return** only an output. A Return plays whatever its Send receives, without a cable between them, so you can jump across the grid or loop back. A new Return links to the latest Send; change it with **Receives from** (on a Return) or **Sends to** (on a Send).
 

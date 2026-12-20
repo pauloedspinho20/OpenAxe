@@ -874,6 +874,198 @@
       "padding": 16,
       "alt": "Tremolo Details console showing waveform, rate, depth and stereo pan",
       "spots": [{ "file": "apps/landing/src/content/docs/effects/tremolo.mdx", "kind": "markdown" }]
+    },
+    {
+      "id": "rig-block-preset-menu",
+      "file": "apps/landing/src/assets/screenshots/rig-block-preset-menu.webp",
+      "mediaType": "image",
+      "scope": "component",
+      "view": "rig",
+      "group": "docs",
+      "selector": "[data-tour=\"block-inspector\"]",
+      "padding": 16,
+      "alt": "The per-block preset menu inside the inspector for saving, renaming and resetting block settings",
+      "spots": [
+        {
+          "file": "apps/landing/src/content/docs/rig/block-details.md",
+          "kind": "markdown",
+          "section": "## Block presets"
+        }
+      ]
+    },
+    {
+      "id": "rig-eq-graphic",
+      "file": "apps/landing/src/assets/screenshots/rig-eq-graphic.webp",
+      "mediaType": "image",
+      "scope": "modal",
+      "view": "rig",
+      "group": "docs",
+      "selector": "[role=\"dialog\"][aria-label=\"EQ Details\"]",
+      "padding": 16,
+      "alt": "EQ Details console in Graphic mode with ten frequency-band faders and Flatten",
+      "spots": [
+        {
+          "file": "apps/landing/src/content/docs/rig/block-details.md",
+          "kind": "markdown",
+          "section": "## The Details console"
+        }
+      ]
+    },
+    {
+      "id": "rig-send-return",
+      "file": "apps/landing/src/assets/screenshots/rig-send-return.webp",
+      "mediaType": "image",
+      "scope": "component",
+      "view": "rig",
+      "group": "docs",
+      "selector": "[data-tour=\"block-inspector\"]",
+      "padding": 16,
+      "alt": "A Send block selected in the inspector showing bus and hardware FX loop routing",
+      "spots": [
+        {
+          "file": "apps/landing/src/content/docs/rig/grid-and-cabling.md",
+          "kind": "markdown",
+          "section": "## Send and Return"
+        }
+      ]
+    },
+    {
+      "id": "synth-factory-patches",
+      "file": "apps/landing/src/assets/screenshots/synth-factory-patches.webp",
+      "mediaType": "image",
+      "scope": "modal",
+      "view": "rig",
+      "group": "docs",
+      "selector": "[role=\"dialog\"][aria-label=\"Synth Details\"]",
+      "padding": 16,
+      "alt": "The Synth console preset dropdown showing the 14 built-in factory patches",
+      "spots": [
+        {
+          "file": "apps/landing/src/content/docs/synth.md",
+          "kind": "markdown",
+          "section": "## Factory patches"
+        }
+      ]
+    },
+    {
+      "id": "doc-camera-mapping",
+      "file": "apps/landing/src/assets/screenshots/doc-camera-mapping.webp",
+      "mediaType": "image",
+      "scope": "modal",
+      "view": "rig",
+      "group": "docs",
+      "padding": 16,
+      "alt": "Camera Control mapping dialog for binding head, mouth or hand movement to any knob",
+      "spots": [
+        {
+          "file": "apps/landing/src/content/docs/control/camera.md",
+          "kind": "markdown",
+          "section": "## Map a movement to a knob"
+        }
+      ]
+    },
+    {
+      "id": "doc-factory-setup",
+      "file": "apps/landing/src/assets/screenshots/doc-factory-setup.webp",
+      "mediaType": "image",
+      "scope": "modal",
+      "view": "rig",
+      "group": "docs",
+      "padding": 16,
+      "alt": "The Get Started dialog for choosing the starter rig, an empty grid, or importing a backup",
+      "spots": [
+        {
+          "file": "apps/landing/src/content/docs/getting-started/first-sound.md",
+          "kind": "markdown",
+          "section": "## 2. Choose a starting point"
+        }
+      ]
+    },
+    {
+      "id": "theory-sheet",
+      "file": "apps/landing/src/assets/screenshots/theory-sheet.webp",
+      "mediaType": "image",
+      "scope": "page",
+      "view": "theory",
+      "group": "media",
+      "alt": "THEORY Sheet mode generating a printable scale and chord reference sheet",
+      "spots": [
+        {
+          "file": "apps/landing/src/content/docs/practice/theory.md",
+          "kind": "markdown",
+          "section": "## Sheet"
+        }
+      ]
+    },
+    {
+      "id": "tabs-export-video",
+      "file": "apps/landing/src/assets/screenshots/tabs-export-video.webp",
+      "mediaType": "image",
+      "scope": "modal",
+      "view": "tabs",
+      "group": "media",
+      "padding": 16,
+      "alt": "TABS Export Video dialog for rendering scrolling score videos with fretboard and audio",
+      "spots": [
+        {
+          "file": "apps/landing/src/content/docs/practice/tabs.md",
+          "kind": "markdown",
+          "section": "## Export"
+        }
+      ]
+    },
+    {
+      "id": "player-tonelink",
+      "file": "apps/landing/src/assets/screenshots/player-tonelink.webp",
+      "mediaType": "image",
+      "scope": "component",
+      "view": "player",
+      "group": "media",
+      "padding": 16,
+      "alt": "ToneLink popover in PLAYER linking a song and its section markers to a rig scene",
+      "spots": [
+        {
+          "file": "apps/landing/src/content/docs/practice/player.md",
+          "kind": "markdown",
+          "section": "## ToneLink"
+        }
+      ]
+    },
+    {
+      "id": "player-media-dock",
+      "file": "apps/landing/src/assets/screenshots/player-media-dock.webp",
+      "mediaType": "image",
+      "scope": "component",
+      "view": "rig",
+      "group": "media",
+      "selector": "[data-tour=\"media-dock\"]",
+      "padding": 12,
+      "alt": "The mini player dock pinned to the bottom of the RIG view while a backing track plays",
+      "spots": [
+        {
+          "file": "apps/landing/src/content/docs/practice/player.md",
+          "kind": "markdown",
+          "section": "## The mini player"
+        }
+      ]
+    },
+    {
+      "id": "visuals-record",
+      "file": "apps/landing/src/assets/screenshots/visuals-record.webp",
+      "mediaType": "image",
+      "scope": "component",
+      "view": "visuals",
+      "group": "visuals",
+      "selector": "[data-tour=\"visuals-record\"]",
+      "padding": 12,
+      "alt": "The Record panel in VISUALS for choosing resolution, frame rate and recording live video",
+      "spots": [
+        {
+          "file": "apps/landing/src/content/docs/visuals.md",
+          "kind": "markdown",
+          "section": "## Record a video"
+        }
+      ]
     }
   ]
 }

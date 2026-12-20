@@ -14,6 +14,9 @@ Right-click any knob for [MIDI Learn](/docs/control/midi#map-a-knob-or-pedal-to-
 For the full layout, press **Effect Details** (or **Mixer Details**) in the inspector. The console has every control, including some that aren't in the inspector, grouped by what they do.
 
 - **EQ**: a live spectrum with the EQ curve on top. Drag a handle to move a band, double-click to reset it, and scroll over it to change its width (Q). In **Graphic** mode, ten faders with **Flatten**.
+
+![EQ Details console in Graphic mode with ten frequency-band faders and Flatten](../../../assets/screenshots/rig-eq-graphic.webp)
+
 - **Reverb**: an **Expert** section with the algorithm's own settings.
 - **Mixer**: a channel strip per input, with pan, phase, mute, solo and a fader, plus the output.
 - **Synth**: the whole [synth console](/docs/synth).
@@ -23,6 +26,8 @@ For the full layout, press **Effect Details** (or **Mixer Details**) in the insp
 Amp, pedal, outboard and cab blocks open **Model Details** instead: see [Amps & cabs](/docs/amps-and-cabs#model-details).
 
 ## Block presets
+
+![The per-block preset menu inside the inspector for saving, renaming and resetting block settings](../../../assets/screenshots/rig-block-preset-menu.webp)
 
 Every block with settings, except the Mixer and Send/Return, has its own preset menu, in the inspector and in Details. Block presets are separate from rig presets: save a delay you like once and use it in any rig.
 
