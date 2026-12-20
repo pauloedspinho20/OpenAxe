@@ -11,8 +11,11 @@
     "lint": "oxlint --config ../../.oxlintrc.json .",
     "format:check": "prettier --ignore-path ../../.prettierignore --check .",
     "fetch:releases": "node scripts/fetch-releases.mjs",
+    "fetch:github": "node scripts/fetch-github.mjs",
     "capture:screenshots": "node scripts/capture-screenshots.mjs",
-    "prebuild": "node scripts/fetch-releases.mjs || true",
+    "capture:videos": "node scripts/capture-demo-videos.mjs",
+    "media:audit": "node scripts/scan-media-spots.mjs",
+    "prebuild": "node scripts/fetch-releases.mjs || true; node scripts/fetch-github.mjs || true",
     "typecheck": "astro sync && tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
     "test": "vitest",
     "test:run": "vitest run"
@@ -36,6 +39,7 @@
     "@types/three": "^0.181.0",
     "satori": "^0.67.1",
     "sharp": "^0.35.6",
+    "simple-icons": "^16.41.0",
     "typescript": "~7.0.2",
     "vitest": "^4.1.10"
   },

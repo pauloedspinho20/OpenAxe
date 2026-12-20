@@ -1,14 +1,19 @@
 ---
-title: OpenAxe user guide
+title: User guide
 tableOfContents: false
 description: Install OpenAxe, get your guitar or bass into it, and find your way around. Everything here is free, and nothing needs an account.
 ---
 
 import DocCards from '../../components/DocCards.astro'
+import GuidePicker from '../../components/GuidePicker.astro'
+
+<GuidePicker current="user" />
 
 OpenAxe is a free, open-source guitar and bass rig. It runs [Neural Amp Modeler](https://github.com/sdatkinson/NeuralAmpModelerCore) captures of real amps and pedals, loads cab impulse responses, and adds effects, all on a grid you wire yourself. It runs in a browser, as a desktop app, and as a plugin in your DAW.
 
 New here? Start with **Getting started**: it takes you from nothing to hearing an amp.
+
+## In the user guide
 
 <DocCards
   cards={[
@@ -31,6 +36,48 @@ New here? Start with **Getting started**: it takes you from nothing to hearing a
       text: 'Where your presets, scenes and models live, and how to back them up.',
     },
     {
+      eyebrow: 'Play',
+      title: 'The rig',
+      href: '/docs/rig',
+      text: 'Build a sound from amps, cabs and effects on the grid, and wire parallel paths.',
+    },
+    {
+      eyebrow: 'Play',
+      title: 'Amps & cabs',
+      href: '/docs/amps-and-cabs',
+      text: 'Load Neural Amp Modeler captures and cab IRs, from TONE3000 or your own files.',
+    },
+    {
+      eyebrow: 'Play',
+      title: 'Effects',
+      href: '/docs/effects',
+      text: 'Every effect block, its controls, and how to use it.',
+    },
+    {
+      eyebrow: 'Play',
+      title: 'Presets & scenes',
+      href: '/docs/presets-and-scenes',
+      text: 'Save your rig, arrange it in scenes of eight slots, and switch live.',
+    },
+    {
+      eyebrow: 'Control',
+      title: 'MIDI control',
+      href: '/docs/control/midi',
+      text: 'Switch presets from a footswitch and turn knobs from a controller.',
+    },
+    {
+      eyebrow: 'Practice',
+      title: 'THEORY, TABS and PLAYER',
+      href: '/docs/practice/tabs',
+      text: 'Learn scales and chords, play tabs with Wait mode, and slow down backing tracks.',
+    },
+    {
+      eyebrow: 'Create',
+      title: 'Synth, VISUALS and CAPTURE',
+      href: '/docs/synth',
+      text: 'Play a synth from your guitar, make visuals that follow you, and capture your own gear.',
+    },
+    {
       eyebrow: 'Help',
       title: 'Troubleshooting and help',
       href: '/docs/help',
@@ -39,4 +86,4 @@ New here? Start with **Getting started**: it takes you from nothing to hearing a
   ]}
 />
 
-More of the guide, covering the rig, every effect, presets, MIDI, practice tools, Visuals and Capture, is on the way. Until then, the [feature pages](/features) describe what each part of the app does, and the **?** button in the app opens a guided tour of the view you're in.
+Inside the app, the **?** button opens a guided tour of the view you're in.

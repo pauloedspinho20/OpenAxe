@@ -1,0 +1,74 @@
+---
+/**
+ * Stars, forks and contributors from the build-time GitHub snapshot
+ * (src/data/github.ts). Each figure has `data-count`, so reveal.ts counts it
+ * up when it scrolls into view; the real value is in the HTML.
+ */
+import { CONTRIBUTORS_URL, GITHUB_STATS, STARGAZERS_URL } from '../data/github'
+import { GITHUB_URL } from '../data/site'
+
+const figures = [
+  { value: GITHUB_STATS.stars, label: 'GitHub stars', href: STARGAZERS_URL },
+  { value: GITHUB_STATS.forks, label: 'Forks', href: `${GITHUB_URL}/forks` },
+  { value: GITHUB_STATS.contributors, label: 'Contributors', href: CONTRIBUTORS_URL },
+]
+---
+
+<dl class="stats" data-reveal-stagger>
+  {figures.map((f) => (
+    <div class="stat">
+      <dt>
+        <a href={f.href}>{f.label}</a>
+      </dt>
+      <dd data-count={f.value}>{f.value}</dd>
+    </div>
+  ))}
+</dl>
+
+<style>
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+    gap: var(--sp-4);
+    margin: 0;
+  }
+
+  .stat {
+    display: flex;
+    flex-direction: column-reverse;
+    gap: var(--sp-1);
+    padding: var(--sp-4) var(--sp-5);
+    border: 1px solid var(--seam);
+    border-radius: 10px;
+    background: var(--panel);
+  }
+
+  dd {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: clamp(32px, 4vw, 44px);
+    font-weight: 700;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-1);
+  }
+
+  dt {
+    font-family: var(--font-display);
+    font-size: 12px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+
+  dt a {
+    color: var(--ink-2);
+    text-decoration: none;
+  }
+
+  dt a:hover,
+  dt a:focus-visible {
+    color: var(--ink-1);
+    text-decoration: underline;
+    text-decoration-color: var(--accent);
+  }
+</style>

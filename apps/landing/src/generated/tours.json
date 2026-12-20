@@ -1,0 +1,88 @@
+[
+  {
+    "id": "welcome",
+    "title": "Full Walkthrough",
+    "description": "Guided overview of the signal grid, scenes, views, and header tools"
+  },
+  {
+    "id": "rig",
+    "title": "RIG View",
+    "description": "Scenes, input/tuner, grid blocks, inspector, and output rail",
+    "view": "rig"
+  },
+  {
+    "id": "theory",
+    "title": "THEORY View",
+    "description": "Scales, chords, progressions, ear training, and study exercises",
+    "view": "theory"
+  },
+  {
+    "id": "tabs",
+    "title": "TABS View",
+    "description": "Guitar Pro tabs, synced notation, Wait Mode, and ToneLink",
+    "view": "tabs"
+  },
+  {
+    "id": "player",
+    "title": "PLAYER View",
+    "description": "Backing tracks, waveform markers, A-B loops, and ToneLink",
+    "view": "player"
+  },
+  {
+    "id": "visuals",
+    "title": "VISUALS View",
+    "description": "3D audio-reactive scenes, modulation routes, and video recording",
+    "view": "visuals"
+  },
+  {
+    "id": "capture",
+    "title": "CAPTURE View",
+    "description": "WAV pair or hardware re-amp, alignment, local .nam training, and A/B audition",
+    "view": "capture"
+  },
+  {
+    "id": "grid-routing",
+    "title": "Signal Grid & Routing",
+    "description": "Placing blocks, semi-auto splicing, parallel routing, and meters"
+  },
+  {
+    "id": "audio-io",
+    "title": "Audio I/O & Tuner",
+    "description": "Input/output devices, channel routing, DI guitar audition, spectrum, and silent tuner"
+  },
+  {
+    "id": "block-details",
+    "title": "Block Details, Presets & FX Loops",
+    "description": "Per-block presets, monitor tap, EQ/NAM details, and Send/Return hardware loops"
+  },
+  {
+    "id": "synth",
+    "title": "Synth Console",
+    "description": "Guitar pitch tracking, 3 VCOs, 24 dB Ladder Filter, envelopes, and modulation"
+  },
+  {
+    "id": "camera-control",
+    "title": "Camera & Motion Control",
+    "description": "On-device head, mouth & hand tracking for knobs, VISUALS, and THEORY"
+  },
+  {
+    "id": "scenes-presets",
+    "title": "Scenes & Presets",
+    "description": "8-slot scenes, live switching, bank management, and JSON export"
+  },
+  {
+    "id": "tone3000",
+    "title": "Tone3000 Catalog",
+    "description": "Searching, filtering, inspecting, and loading NAM models & IRs"
+  },
+  {
+    "id": "midi",
+    "title": "MIDI Control",
+    "description": "Footswitch slots, scene jumps, and MIDI Learn knob bindings"
+  },
+  {
+    "id": "settings",
+    "title": "Settings & Audio I/O",
+    "description": "Audio devices and latency, NAM quality, Tone3000, cache, and full-app backup"
+  }
+]

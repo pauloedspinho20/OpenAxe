@@ -1,0 +1,43 @@
+---
+title: Desktop and plugin bridge
+description: How the React UI talks to the native engine in the desktop app and the plugin, through window.openAxe, and how to add a bridge method.
+---
+
+The desktop app and the plugin run the same React UI as the web app, in a system webview. Instead of Web Audio and WASM, the UI calls the native engine through a bridge: methods named `openAxe.<method>` on `window`.
+
+## The web side
+
+`apps/web/src/native/openaxe.ts` wraps the bridge:
+
+- `getOpenAxe()` returns the bridge, or `null` in a plain browser, where the app uses Web Audio and WASM instead.
+- Each method is typed on the `OpenAxeBridge` interface and calls `this.call<T>('name', …)`, which invokes `window['openAxe.name']` and rejects if the shell doesn't provide it.
+- `window.openAxe.shell` says which shell is running (`desktop` or `plugin`), so the UI can hide what the host owns, such as device pickers in the plugin.
+
+## Desktop
+
+`apps/desktop/src/main.cpp` binds each method with `webview::bind`, through `Bind(w, bridge, "openAxe.name", &StudioBridge::HandleName)`. Stateless storage handlers use `BindShared`. The handlers live in `apps/desktop/src/bridge.cpp`: each takes the call's JSON and returns JSON.
+
+The desktop app serves the UI from a loopback-only HTTP server. See [The desktop app](/docs/dev/desktop#bridge-surface-windowopenaxe) for the full method list.
+
+## Plugin
+
+The plugin also serves the UI from a loopback HTTP server (`packages/vst3/src/http_server.cpp`), which refuses requests that aren't for a loopback host. Before the app's scripts run, it splices in the bridge polyfill from `packages/vst3/src/bridge_polyfill.cpp`. That order matters: the app decides between native and Web Audio once, when it loads.
+
+Calls don't go over HTTP. The polyfill defines each `window['openAxe.name']` as a function that posts `{ method, id, args }` to the plugin through iPlug2's message channel, and resolves when the reply comes back. The plugin dispatches them in `packages/vst3/src/vst_bridge.cpp`.
+
+## Add a bridge method
+
+1. Add a typed method to `openaxe.ts` that calls `this.call<T>('name', …)` with the name as a literal.
+2. **Desktop:** write `StudioBridge::HandleName` in `bridge.cpp`, and bind `"openAxe.name"` in `main.cpp`.
+3. **Plugin:** add `"name"` to the `methods` array in `bridge_polyfill.cpp`, and an `else if (method == "openAxe.name")` branch in `vst_bridge.cpp`.
+4. Run the check:
+
+   ```bash
+   node scripts/check-bridge-methods.mjs
+   ```
+
+   It fails if a method the app calls isn't bound by the desktop app or named in the plugin's polyfill. A missing name in the polyfill doesn't crash: the app silently falls back to browser storage, which is why this check exists. A shell that deliberately leaves a method out needs a documented entry in the script's `EXPECTED_ABSENT` list.
+
+CI doesn't run this check yet, so run it whenever you add or rename a method.
+
+If the method calls new engine code, add that to the [Core ABI](/docs/dev/core-abi) first.

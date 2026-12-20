@@ -54,7 +54,7 @@ To play the synth or control OpenAxe from a MIDI keyboard or controller, send MI
 - **Ableton Live**: put OpenAxe on the audio track. On a MIDI track, set **MIDI To** to that audio track, then **OpenAxe**.
 - **Logic Pro**: the AU is a MIDI-controlled effect. Create a **Software Instrument** track and load it from the instrument slot under **AU MIDI-controlled Effects → OpenAxe**. Choose your guitar track in the plugin header's **Side Chain** menu to feed it audio.
 
-Factory presets appear in your DAW's preset menu, and every block parameter can be automated.
+Factory presets appear in your DAW's preset menu, and your DAW can automate OpenAxe's master level and mute.
 
 ## Your data in the plugin
 

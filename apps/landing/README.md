@@ -1,8 +1,8 @@
 # @openaxe/landing
 
 The OpenAxe site at <https://openaxe-site.pages.dev>: home, features, downloads,
-the user guide at `/docs` and (from later phases of
-[#671](https://github.com/pauloedspinho20/OpenAxe/issues/671)) the blog. It's [Astro](https://astro.build) with static output, styled
+the user and developer guides at `/docs`, the blog and the changelog. It's
+[Astro](https://astro.build) with static output, styled
 with `@openaxe/ui` tokens and components. The plan is
 [docs/plans/landing-overhaul.md](../../docs/plans/landing-overhaul.md).
 
@@ -49,6 +49,26 @@ those changes unless you mean to update the snapshot.
   `:::caution` and `:::danger` for callouts, and `.mdx` when a page needs a
   component (`DocCards` for section pages). Search is Pagefind; it only works
   on a build (`build` then `preview`), not in `dev`.
+  - Each effect has `effects/<kind>.mdx` (listed from the folder, ordered by
+    `sidebar.order`), whose controls table is `<EffectParams kind="…" />` from
+    the app's param schema. `effects.test.ts` fails when an effect has no page.
+  - Each in-app guided tour has one page, mapped in `src/data/tourDocs.ts`.
+    `src/generated/tours.json` is written from the app's `TOUR_CATALOG` by
+    `node scripts/sync-landing-docs.mjs` (`--check` runs in CI), and
+    `tourDocs.test.ts` fails when a tour has no page.
+  - `docs/dev/` is the developer guide. Its `.md` files are copies of repo
+    docs (`AGENTS.md`, `ARCHITECTURE.md`, `CONTRIBUTING.md`,
+    `THIRD_PARTY_NOTICES.md`, some of `docs/` and package READMEs) written by
+    the same script, which rewrites their links; edit the source, never the
+    copy. Prettier skips them (`.prettierignore`). The hand-written pages
+    next to them are `.mdx`.
+  - The docs are two guides, each a top-level group of the sidebar in
+    `astro.config.mjs`: the user guide and the developer guide (`docs/dev/`).
+    `src/starlight/routeData.ts` shows a page only its own guide's sidebar and
+    keeps previous/next inside it; `Sidebar.astro` and `GuidePicker.astro` (on
+    both overviews) switch between them.
+  - `src/lib/rehypeA11y.ts` makes Markdown tables keyboard-scrollable and
+    labels task-list checkboxes, on every docs page.
 - `src/starlight/`: the Starlight overrides that give the docs the site's look:
   the site header with search, the LED sidebar, page title, HardwareButton
   pagination, the site footer and the shared theme toggle. Starlight's colours
@@ -59,7 +79,7 @@ those changes unless you mean to update the snapshot.
 - `src/content/faq/`: the FAQ, one Markdown file per question. The home page
   renders it and builds its `FAQPage` JSON-LD from the same files.
 - `src/data/`: `site.ts` (URLs, version, nav, footer), `stats.ts`,
-  `platforms.ts`, `rooms.ts`, `releases.ts`, `vendors.ts`. The site's own
+  `platforms.ts`, `rooms.ts`, `releases.ts`. The site's own
   address lives only in `astro.config.mjs` (`site`).
 - `src/lib/`: pure logic with Vitest tests (`pnpm --filter @openaxe/landing test:run`):
   release assets → download matrix, OS detection, Markdown → plain text.
@@ -82,6 +102,37 @@ reads them from the app's own registries, and `SignalRack` renders the app's
 `paramSchema`, so the site can't drift from what ships. This is why the landing
 imports from `apps/web/src`: keep those modules free of the `@/` alias (the
 landing maps `@/` to its own `src`).
+
+## Writing a blog post
+
+1. Add `src/content/blog/YYYY-MM-DD-slug.md` (or `.mdx` to use components).
+   The slug becomes the URL, `/blog/slug`, and the date must match the `date`
+   field (`src/data/blogPosts.test.ts` checks).
+2. Frontmatter (the schema is in `src/content.config.ts` and is strict, so a
+   misspelt field fails the build):
+
+   ```yaml
+   ---
+   title: Train your own NAM capture in the browser # at most 90 characters
+   description: One or two sentences, at most 160. # meta description and lead
+   date: 2026-12-19
+   updated: 2027-01-05 # optional
+   tags: [capture, guide] # lowercase-with-hyphens, at most 5; each gets /blog/tags/<tag>
+   cover: ../../assets/screenshots/feature-capture.webp # optional; also the link preview
+   coverAlt: What the cover shows # required with a cover
+   draft: true # optional; drafts show on the dev server only
+   discussion: https://github.com/pauloedspinho20/OpenAxe/discussions/123 # optional
+   ---
+   ```
+
+3. Write the post in plain Markdown. Starlight's `:::note` asides don't work
+   here; use a blockquote. Link to the guide (`/docs/...`) for how-to detail,
+   and don't type counts (see above): a post outlives the number.
+4. `pnpm dev` and open `/blog`. Publishing is merging: the post gets its page,
+   an RSS item, a sitemap entry, a search entry and a link-preview image.
+
+No release posts: releases are on `/changelog`, which `src/pages/changelog.astro`
+builds from the repo's `CHANGELOG.md` at build time.
 
 ## Contracts other code depends on
 
