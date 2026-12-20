@@ -4,16 +4,9 @@
  * panel does, plus the hero's own settings, and copies the result as JSON in
  * HERO_SETTINGS' shape.
  *
- * Not mounted: kept for when the hero needs re-tuning. To bring it back, add
- * this to the end of initHeroVisual() in ./mount.ts:
- *
- *   if (import.meta.env.DEV || new URLSearchParams(location.search).has('tune')) {
- *     void import('./TunePanel').then(({ TunePanel }) => {
- *       const host = document.createElement('div')
- *       document.body.append(host)
- *       createRoot(host).render(createElement(TunePanel))
- *     })
- *   }
+ * Not mounted: kept for when the hero needs re-tuning. To bring it back,
+ * render it from ./HeroVisual.tsx, e.g. behind
+ * `import.meta.env.DEV || new URLSearchParams(location.search).has('tune')`.
  */
 import { useState, useSyncExternalStore } from 'react'
 import { HardwareButton, Select } from '@openaxe/ui'

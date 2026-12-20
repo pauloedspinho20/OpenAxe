@@ -1,0 +1,43 @@
+---
+/**
+ * The playable rig: the app's own RIG view, on the page. The visitor picks
+ * Play or DI first (islands/RigPlayground.tsx).
+ */
+import { WEB_APP_URL } from '../../data/site'
+import { STATS } from '../../data/stats'
+import RigPlayground from '../../islands/RigPlayground'
+
+// One string, so line wrapping can't eat the spaces around the numbers.
+const intro = `This is the app's RIG view, running here on the same engine: the input and output rails, the ${STATS.grid} grid, the block palette and every block's controls. Add blocks, wire them, turn the knobs.`
+---
+
+<section id="rig" class="section" aria-labelledby="rig-title">
+  <div class="container">
+    <div class="section-head" data-reveal>
+      <span class="kicker">Try it here</span>
+      <h2 id="rig-title">Play the rig</h2>
+      <p>{intro}</p>
+    </div>
+  </div>
+  <div class="wide" data-reveal>
+    <RigPlayground client:visible appUrl={WEB_APP_URL} />
+  </div>
+  <div class="container">
+    <noscript>
+      <p class="noscript">The playable rig needs JavaScript. You can still open the full app.</p>
+    </noscript>
+  </div>
+</section>
+
+<style>
+  /* As wide as the app lets its RIG view get (1600 px), so both rails show. */
+  .wide {
+    width: min(1600px, 100%);
+    margin-inline: auto;
+    padding-inline: var(--gutter);
+  }
+
+  .noscript {
+    color: var(--ink-2);
+  }
+</style>

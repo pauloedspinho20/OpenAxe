@@ -1,0 +1,46 @@
+---
+/**
+ * "Will it run here?": the browser check as a page section, for the home
+ * page and /compatibility. The check itself is the CompatCheck island.
+ */
+import { HardwareButton } from '@openaxe/ui'
+import CompatCheck from '../islands/CompatCheck'
+
+interface Props {
+  /** Show the link to /compatibility (off on that page itself). */
+  moreLink?: boolean
+  id?: string
+}
+
+const { moreLink = true, id = 'compat' } = Astro.props
+---
+
+<section id={id} class="section" aria-labelledby={`${id}-title`}>
+  <div class="container">
+    <div class="section-head" data-reveal>
+      <span class="kicker">Browser check</span>
+      <h2 id={`${id}-title`}>Will it run here?</h2>
+      <p>
+        The web app runs the whole amp engine in your browser. This checks, right here, that your
+        browser has what it needs. Nothing is sent anywhere.
+      </p>
+    </div>
+
+    <div data-reveal>
+      <CompatCheck client:visible />
+    </div>
+
+    {moreLink && (
+      <div class="actions more" data-reveal>
+        <HardwareButton label="Plugin and DAW compatibility" href="/compatibility" size="small" />
+        <HardwareButton label="Desktop app" href="/download" size="small" />
+      </div>
+    )}
+  </div>
+</section>
+
+<style>
+  .more {
+    margin-top: var(--sp-5);
+  }
+</style>

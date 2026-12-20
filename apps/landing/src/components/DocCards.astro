@@ -1,0 +1,58 @@
+---
+/**
+ * A grid of linked RackCards for docs section pages (`import DocCards from
+ * '…/components/DocCards.astro'` in an .mdx page). `not-content` keeps
+ * Starlight's Markdown styles off the cards.
+ */
+import { RackCard } from '@openaxe/ui'
+
+export interface DocCard {
+  title: string
+  href: string
+  text: string
+  /** Small label above the title. */
+  eyebrow?: string
+}
+
+interface Props {
+  cards: DocCard[]
+}
+
+const { cards } = Astro.props
+---
+
+<ul class="doc-cards not-content">
+  {cards.map((card) => (
+    <li>
+      <RackCard title={card.title} eyebrow={card.eyebrow} href={card.href} headingLevel={2}>
+        <p>{card.text}</p>
+      </RackCard>
+    </li>
+  ))}
+</ul>
+
+<style>
+  .doc-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+    gap: var(--sp-4);
+    margin: var(--sp-6) 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    display: flex;
+  }
+
+  li > :global(*) {
+    flex: 1;
+  }
+
+  p {
+    margin: 0;
+    color: var(--ink-2);
+    font-size: 14px;
+    line-height: 1.55;
+  }
+</style>

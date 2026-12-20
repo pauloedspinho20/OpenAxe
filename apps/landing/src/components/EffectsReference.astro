@@ -1,0 +1,76 @@
+---
+/** Every effect's controls, from the app's schema: the reference on /features/effects. */
+import { EFFECTS } from '../data/effects'
+import { paramRows } from '../lib/params'
+import ParamTable from './ParamTable.astro'
+---
+
+<section class="reference" aria-labelledby="every-control">
+  <h2 id="every-control">Every effect, every control</h2>
+  <nav aria-label="Effects on this page">
+    <ul class="jump">
+      {EFFECTS.map((effect) => (
+        <li>
+          <a href={`#${effect.kind}`}>{effect.label}</a>
+        </li>
+      ))}
+    </ul>
+  </nav>
+  {EFFECTS.map((effect) => (
+    <article id={effect.kind} aria-labelledby={`${effect.kind}-title`}>
+      <header>
+        <h3 id={`${effect.kind}-title`}>{effect.label}</h3>
+        <p>{effect.summary}</p>
+        <p class="vendor">DSP: {effect.vendor}</p>
+      </header>
+      <ParamTable rows={paramRows(effect.kind)} caption={`${effect.label} controls`} />
+    </article>
+  ))}
+</section>
+
+<style>
+  .reference {
+    margin-top: var(--sp-7);
+  }
+
+  h2 {
+    margin-bottom: var(--sp-4);
+    font-size: clamp(22px, 3vw, 30px);
+  }
+
+  .jump {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-2) var(--sp-4);
+    margin: 0 0 var(--sp-6);
+    padding: 0;
+    list-style: none;
+    font-family: var(--font-display);
+    font-size: 13px;
+  }
+
+  article {
+    margin-top: var(--sp-7);
+    scroll-margin-top: calc(var(--header-h) + var(--sp-4));
+  }
+
+  header {
+    margin-bottom: var(--sp-4);
+  }
+
+  h3 {
+    font-size: 20px;
+  }
+
+  header p {
+    margin: var(--sp-2) 0 0;
+    max-width: 70ch;
+    color: var(--ink-2);
+  }
+
+  .vendor {
+    font-family: var(--font-display);
+    font-size: 12px;
+    color: var(--ink-3) !important;
+  }
+</style>

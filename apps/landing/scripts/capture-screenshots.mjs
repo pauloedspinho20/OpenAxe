@@ -1,37 +1,171 @@
 #!/usr/bin/env node
 /**
- * Captures high-DPI screenshots of apps/web in the dark theme, plus generates
- * the 1200x630 og-image.png. The landing doesn't market the light theme, so
- * there are no light shots.
+ * Captures high-DPI screenshots of apps/web in the dark theme (full pages and
+ * cropped components/modals), driven by src/data/mediaManifest.json, plus
+ * generates the 1200x630 og-image.png.
  *
- * Uses Playwright from apps/web and runs apps/web's Vite dev server locally.
+ * Uses Playwright from apps/web, sharp from apps/landing, and runs apps/web's
+ * Vite dev server locally.
  *
- *   node scripts/capture-screenshots.mjs                      # everything
- *   node scripts/capture-screenshots.mjs --only=tabs,visuals  # just those shots
+ *   node scripts/capture-screenshots.mjs                           # everything
+ *   node scripts/capture-screenshots.mjs --only=hero-rig,effect-eq # specific IDs
+ *   node scripts/capture-screenshots.mjs --group=effects,docs      # by manifest group
+ *   node scripts/capture-screenshots.mjs --missing                 # only missing files
+ *   node scripts/capture-screenshots.mjs --dry-run                 # print plan only
  *
- * Shot names for --only: hero, workflow-grid, workflow-presets, workflow-tuner,
- * workflow-midi, og, theory, tabs, player, visuals, capture.
+ * Legacy short aliases (--only=hero,effects,synth,theory,tabs,player,capture,visuals,og)
+ * are also supported.
  */
 import { spawn } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import sharp from 'sharp'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const landingDir = path.resolve(__dirname, '..')
 const repoRoot = path.resolve(landingDir, '../..')
-const outDir = path.resolve(landingDir, 'public/screenshots')
+const manifestPath = path.resolve(landingDir, 'src/data/mediaManifest.json')
+const outDir = path.resolve(landingDir, 'src/assets/screenshots')
 const ogOutPath = path.resolve(landingDir, 'public/og-image.png')
 const iconPath = path.resolve(landingDir, 'public/favicon.svg')
 const wordmarkPath = path.resolve(repoRoot, 'brand/openaxe-wordmark-on-dark.svg')
 const pkgPath = path.resolve(landingDir, 'package.json')
 
-const ONLY = (() => {
-  const arg = process.argv.find((a) => a.startsWith('--only='))
-  return arg ? new Set(arg.slice('--only='.length).split(',').filter(Boolean)) : null
+const LEGACY_ALIASES = {
+  hero: 'hero-rig',
+  effects: 'feature-effects',
+  synth: 'feature-synth',
+  theory: 'feature-theory',
+  tabs: 'feature-tabs',
+  player: 'feature-player',
+  capture: 'feature-capture',
+  visuals: 'feature-visuals-cube',
+}
+
+const manifest = JSON.parse(await readFile(manifestPath, 'utf8'))
+const manifestById = new Map(manifest.shots.map((s) => [s.id, s]))
+
+const argv = process.argv.slice(2)
+const DRY_RUN = argv.includes('--dry-run')
+const MISSING_ONLY = argv.includes('--missing')
+
+const ONLY_RAW = (() => {
+  const arg = argv.find((a) => a.startsWith('--only='))
+  if (!arg) return null
+  return new Set(
+    arg
+      .slice('--only='.length)
+      .split(',')
+      .filter(Boolean)
+      .map((name) => LEGACY_ALIASES[name] ?? name),
+  )
 })()
-const want = (name) => !ONLY || ONLY.has(name)
-const RIG_SHOTS = ['hero', 'workflow-grid', 'workflow-presets', 'workflow-tuner', 'workflow-midi']
+
+const GROUPS = (() => {
+  const arg = argv.find((a) => a.startsWith('--group='))
+  return arg ? new Set(arg.slice('--group='.length).split(',').filter(Boolean)) : null
+})()
+
+function computeWantedIds() {
+  const wanted = new Set()
+  const allIds = [...manifest.shots.map((s) => s.id), 'og']
+  for (const id of allIds) {
+    if (ONLY_RAW && !ONLY_RAW.has(id)) continue
+    if (GROUPS) {
+      if (id === 'og') {
+        if (!GROUPS.has('rig') && !GROUPS.has('og')) continue
+      } else {
+        const entry = manifestById.get(id)
+        if (!entry || !GROUPS.has(entry.group)) continue
+      }
+    }
+    if (MISSING_ONLY) {
+      const target = id === 'og' ? ogOutPath : path.join(repoRoot, manifestById.get(id).file)
+      if (existsSync(target)) continue
+    }
+    wanted.add(id)
+  }
+  return wanted
+}
+
+const WANTED = computeWantedIds()
+const want = (id) => WANTED.has(id)
+
+const EFFECT_SHOTS = [
+  { id: 'effect-chorus', label: 'Chorus', row: 2, col: 6, alreadyPlaced: true },
+  { id: 'effect-compressor', label: 'Comp', row: 1, col: 1, alreadyPlaced: true },
+  { id: 'effect-delay', label: 'Delay', row: 1, col: 5, alreadyPlaced: true },
+  { id: 'effect-eq', label: 'EQ', row: 1, col: 2, alreadyPlaced: true },
+  { id: 'effect-noise-gate', label: 'Gate', row: 2, col: 1, alreadyPlaced: true },
+  { id: 'effect-phaser', label: 'Phaser', row: 3, col: 5, alreadyPlaced: true },
+  { id: 'effect-reverb', label: 'Reverb', row: 1, col: 7, alreadyPlaced: true },
+  { id: 'effect-rotary', label: 'Rotary', row: 3, col: 3, alreadyPlaced: true },
+  { id: 'effect-filter', label: 'Filter', row: 3, col: 7, alreadyPlaced: false },
+  { id: 'effect-flanger', label: 'Flanger', row: 4, col: 1, alreadyPlaced: false },
+  { id: 'effect-pitch-shifter', label: 'Pitch', row: 4, col: 3, alreadyPlaced: false },
+  { id: 'effect-tremolo', label: 'Tremolo', row: 4, col: 5, alreadyPlaced: false },
+]
+
+const RIG_PHASE_IDS = [
+  'hero-rig',
+  'workflow-grid',
+  'feature-effects',
+  'feature-synth',
+  'workflow-presets',
+  'workflow-tuner',
+  'workflow-midi',
+  'rig-inspector',
+  'rig-mixer',
+  'rig-palette',
+  'rig-rails',
+  'rig-scene-bar',
+  'rig-block-preset-menu',
+  'rig-eq-graphic',
+  'rig-send-return',
+  'synth-factory-patches',
+  'doc-camera-mapping',
+  'tuner-mini-rail',
+  'doc-output-dialog',
+  'doc-header-perf',
+  'doc-amp-inspector',
+  'doc-cab-inspector',
+  'doc-tone3000',
+  'doc-tone3000-library',
+  'doc-settings-audio',
+  'doc-settings-sound',
+  'doc-settings-midi',
+  'doc-settings-camera',
+  'doc-settings-general',
+  'doc-settings-tone3000',
+  'doc-settings-storage',
+  'og',
+  ...EFFECT_SHOTS.map((e) => e.id),
+]
+
+const THEORY_PHASE_IDS = [
+  'feature-theory',
+  'theory-chords',
+  'theory-circle',
+  'theory-progressions',
+  'theory-ear',
+  'theory-sheet',
+]
+const TABS_PHASE_IDS = ['feature-tabs', 'tabs-fretboard', 'tabs-toolbox', 'tabs-export-video']
+const PLAYER_PHASE_IDS = [
+  'feature-player',
+  'player-setlists',
+  'player-tonelink',
+  'player-media-dock',
+]
+const CAPTURE_PHASE_IDS = ['feature-capture', 'capture-source']
+const VISUALS_PHASE_IDS = [
+  'feature-visuals-cube',
+  'visuals-modulation',
+  'visuals-scene-cymatics',
+  'visuals-record',
+]
 
 // A short demo song for the TABS workspace: sections, chords and a riff.
 const DEMO_SONG_ATEX = [
@@ -124,33 +258,14 @@ async function startWebServer() {
   }
 }
 
-async function encodePngToWebp(helperPage, pngBuffer, quality = 0.91) {
-  const dataUrl = `data:image/png;base64,${pngBuffer.toString('base64')}`
-  const webpDataUrl = await helperPage.evaluate(
-    async ({ src, q }) => {
-      const img = new Image()
-      img.src = src
-      await new Promise((resolve, reject) => {
-        img.onload = resolve
-        img.onerror = reject
-      })
-      const canvas = document.createElement('canvas')
-      canvas.width = img.naturalWidth
-      canvas.height = img.naturalHeight
-      const ctx = canvas.getContext('2d')
-      if (!ctx) throw new Error('Failed to obtain 2D canvas context')
-      ctx.drawImage(img, 0, 0)
-      return canvas.toDataURL('image/webp', q)
-    },
-    { src: dataUrl, q: quality },
-  )
-  const base64 = webpDataUrl.replace(/^data:image\/webp;base64,/, '')
-  return Buffer.from(base64, 'base64')
+async function encodePngToWebp(pngBuffer, quality = 90) {
+  return sharp(pngBuffer).webp({ quality, effort: 5 }).toBuffer()
 }
 
 async function setFinish(page, finish) {
   const targetChecked = finish === 'light'
   const toggle = page.getByRole('switch', { name: 'Theme' })
+  if (!(await toggle.isVisible().catch(() => false))) return
   const current = (await toggle.getAttribute('aria-checked')) === 'true'
   if (current !== targetChecked) {
     await toggle.click()
@@ -188,9 +303,8 @@ async function waitForMiniTunerSignal(page) {
     .catch(() => {})
 }
 
-async function writeShot(page, helperPage, baseName) {
-  const png = await page.screenshot({ type: 'png' })
-  const webp = await encodePngToWebp(helperPage, png, 0.91)
+async function writeWebp(pngBuffer, baseName) {
+  const webp = await encodePngToWebp(pngBuffer, 90)
   const target = path.join(outDir, `${baseName}.webp`)
   await writeFile(target, webp)
   console.log(
@@ -198,19 +312,87 @@ async function writeShot(page, helperPage, baseName) {
   )
 }
 
-async function captureShot(page, helperPage, baseName, settleMs = 180) {
+async function capturePageShot(page, baseName, settleMs = 180) {
   await setFinish(page, 'dark')
   await waitForMiniTunerSignal(page)
   await page.waitForTimeout(settleMs)
-  await writeShot(page, helperPage, baseName)
+  const png = await page.screenshot({ type: 'png' })
+  await writeWebp(png, baseName)
 }
 
-async function captureModalShot(page, helperPage, baseName, openFn, closeFn, settleMs = 240) {
+/**
+ * Capture a specific DOM element (component or dialog) with optional padding
+ * around its bounding box so rounded corners and drop shadows stay intact.
+ * Accepts either a CSS selector string or a Playwright Locator.
+ */
+async function captureElementShot(page, baseName, selectorOrLocator, padding = 16, settleMs = 200) {
+  await page.waitForTimeout(settleMs)
+  const locator =
+    typeof selectorOrLocator === 'string'
+      ? page.locator(selectorOrLocator).first()
+      : selectorOrLocator.first()
+  await locator.waitFor({ state: 'visible', timeout: 10000 })
+  const box = await locator.boundingBox()
+  if (!box || box.width <= 0 || box.height <= 0) {
+    throw new Error(`Unable to measure bounding box for ${baseName}`)
+  }
+  const clip = {
+    x: Math.max(0, Math.floor(box.x - padding)),
+    y: Math.max(0, Math.floor(box.y - padding)),
+    width: Math.min(VIEWPORT.width, Math.ceil(box.width + padding * 2)),
+    height: Math.min(VIEWPORT.height, Math.ceil(box.height + padding * 2)),
+  }
+  clip.width = Math.min(clip.width, VIEWPORT.width - clip.x)
+  clip.height = Math.min(clip.height, VIEWPORT.height - clip.y)
+  const png = await page.screenshot({ type: 'png', clip })
+  await writeWebp(png, baseName)
+}
+
+async function captureModalShot(
+  page,
+  baseName,
+  openFn,
+  closeFn,
+  { settleMs = 240, cropTarget = null, padding = 16 } = {},
+) {
   await setFinish(page, 'dark')
   await openFn()
-  await page.waitForTimeout(settleMs)
-  await writeShot(page, helperPage, baseName)
+  if (cropTarget) {
+    await captureElementShot(page, baseName, cropTarget, padding, settleMs)
+  } else {
+    await page.waitForTimeout(settleMs)
+    const png = await page.screenshot({ type: 'png' })
+    await writeWebp(png, baseName)
+  }
   await closeFn()
+}
+
+/** Select a block on the grid and capture its details dialog. */
+async function captureBlockDetails(
+  page,
+  blockLabel,
+  baseName,
+  { buttonName = 'Effect Details', crop = false, settleMs = 600 } = {},
+) {
+  await page
+    .getByRole('button', {
+      name: `${blockLabel} block - click or Enter to edit, arrow keys to move`,
+    })
+    .click()
+  const dialog = page.getByRole('dialog', { name: `${blockLabel} Details` })
+  await captureModalShot(
+    page,
+    baseName,
+    async () => {
+      await page.getByRole('button', { name: buttonName, exact: true }).click()
+      await dialog.waitFor({ state: 'visible' })
+    },
+    async () => {
+      await page.keyboard.press('Escape')
+      await dialog.waitFor({ state: 'hidden' })
+    },
+    { settleMs, cropTarget: crop ? dialog : null, padding: 16 },
+  )
 }
 
 /** A short synthetic backing track (two chords on a pulse) so PLAYER has a waveform. */
@@ -297,10 +479,7 @@ async function buildOgImage(browser, version) {
               gap: 14px;
               margin-bottom: 26px;
             }
-            .brand img {
-              width: 44px;
-              height: 44px;
-            }
+            .brand img { width: 44px; height: 44px; }
             .brand .wordmark { width: auto; height: 20px; }
             .badge {
               font-family: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, monospace;
@@ -339,21 +518,9 @@ async function buildOgImage(browser, version) {
               font-weight: 800;
               margin-bottom: 16px;
             }
-            h1 em {
-              font-style: normal;
-              color: #ff5a1f;
-            }
-            .lead {
-              font-size: 18px;
-              line-height: 1.45;
-              color: #8f8d86;
-              margin-bottom: 26px;
-            }
-            .specs {
-              display: flex;
-              gap: 10px;
-              flex-wrap: wrap;
-            }
+            h1 em { font-style: normal; color: #ff5a1f; }
+            .lead { font-size: 18px; line-height: 1.45; color: #8f8d86; margin-bottom: 26px; }
+            .specs { display: flex; gap: 10px; flex-wrap: wrap; }
             .spec {
               background: #1a1a1a;
               border: 1px solid rgba(255, 255, 255, 0.1);
@@ -385,17 +552,8 @@ async function buildOgImage(browser, version) {
               color: #8f8d86;
               text-transform: uppercase;
             }
-            .frame-bar .status {
-              display: inline-flex;
-              align-items: center;
-              gap: 6px;
-              color: #5fdc7a;
-            }
-            .frame img {
-              display: block;
-              width: 100%;
-              height: auto;
-            }
+            .frame-bar .status { display: inline-flex; align-items: center; gap: 6px; color: #5fdc7a; }
+            .frame img { display: block; width: 100%; height: auto; }
           </style>
         </head>
         <body>
@@ -437,6 +595,23 @@ async function buildOgImage(browser, version) {
 }
 
 async function main() {
+  if (WANTED.size === 0) {
+    console.log('[capture] No shots matched the given filters.')
+    return
+  }
+
+  if (DRY_RUN) {
+    console.log(`[capture] Dry run — ${WANTED.size} shot(s) planned:`)
+    for (const id of WANTED) {
+      const entry = manifestById.get(id)
+      const desc = entry
+        ? `${entry.scope.padEnd(9)} [${entry.group}] -> ${entry.file}`
+        : `og        [og] -> apps/landing/public/og-image.png`
+      console.log(`  - ${id.padEnd(22)} ${desc}`)
+    }
+    return
+  }
+
   await mkdir(outDir, { recursive: true })
   const pkg = JSON.parse(await readFile(pkgPath, 'utf8'))
   const chromium = await loadPlaywright()
@@ -447,9 +622,6 @@ async function main() {
     browser = await chromium.launch({
       headless: process.env.CAPTURE_HEADED !== '1',
       args: [
-        // VISUALS scenes are heavy GPU ray-marchers: use the real GPU, not
-        // headless Chromium's software (SwiftShader) adapter, which drops
-        // the device on them. CAPTURE_HEADED=1 runs a visible window instead.
         '--enable-unsafe-webgpu',
         '--enable-gpu',
         '--ignore-gpu-blocklist',
@@ -465,9 +637,6 @@ async function main() {
       deviceScaleFactor: 2,
       permissions: ['midi', 'microphone'],
     })
-
-    const helperPage = await context.newPage()
-    await helperPage.setContent('<!doctype html><body></body>')
 
     const page = await context.newPage()
 
@@ -499,9 +668,12 @@ async function main() {
     await page.route('**/releases-data.json', (route) => route.abort())
 
     await page.goto(WEB_URL, { waitUntil: 'domcontentloaded' })
-    await page.evaluate(async () => {
+    const keepFactorySetup = want('doc-factory-setup')
+    await page.evaluate(async (skipDismiss) => {
       localStorage.clear()
-      localStorage.setItem('openaxe:factory-setup-dismissed', '1')
+      if (!skipDismiss) {
+        localStorage.setItem('openaxe:factory-setup-dismissed', '1')
+      }
       localStorage.setItem(
         'openaxe:onboarding-progress',
         JSON.stringify({
@@ -523,52 +695,84 @@ async function main() {
               }),
           ),
       )
-    })
+    }, keepFactorySetup)
     await page.reload({ waitUntil: 'networkidle' })
 
-    // Dismiss onboarding if present
     const onboardingClose = page.getByRole('button', { name: "Let's go" })
     if (await onboardingClose.isVisible().catch(() => false)) {
       await onboardingClose.click()
     }
 
+    // Optional PowerGate shot before powering on
+    const powerDialog = page.getByRole('dialog', { name: 'Power on' })
+    await powerDialog.waitFor({ state: 'visible', timeout: 15000 })
+    if (want('doc-power-gate')) {
+      await captureElementShot(
+        page,
+        'doc-power-gate',
+        '[role="dialog"][aria-label="Power on"]',
+        16,
+        250,
+      )
+    }
+
     // Power on via PowerGate
-    await page
-      .getByRole('dialog', { name: 'Power on' })
-      .getByRole('button', { name: 'Power on' })
-      .click()
+    await powerDialog.getByRole('button', { name: 'Power on' }).click()
     await page
       .getByRole('button', { name: 'Power off' })
       .waitFor({ state: 'visible', timeout: 30000 })
     await page.waitForTimeout(350)
 
+    // Optional FactorySetupDialog shot ("GET STARTED") right after powering on
+    const factoryDialog = page.getByRole('dialog', { name: 'GET STARTED' })
+    if (await factoryDialog.isVisible({ timeout: 2500 }).catch(() => false)) {
+      if (want('doc-factory-setup')) {
+        await captureElementShot(page, 'doc-factory-setup', factoryDialog, 16, 250)
+      }
+      const startEmpty = factoryDialog.getByRole('button', { name: /start empty/i })
+      if (await startEmpty.isVisible().catch(() => false)) {
+        await startEmpty.click()
+      } else {
+        await page.keyboard.press('Escape')
+      }
+      await factoryDialog.waitFor({ state: 'hidden' }).catch(() => {})
+    }
+
     // Start built-in DI guitar sample audition so meters & tuner show live signal
     await page.getByRole('button', { name: 'INPUT', exact: true }).click()
     const inputDialog = page.getByRole('dialog', { name: 'Input' })
     await inputDialog.waitFor({ state: 'visible' })
-    // The DI picker is the design-system Select (a combobox + listbox), not a <select>.
     await inputDialog.getByLabel('DI Sample').click()
     await page.getByRole('option', { name: /Neck Pickup Solo/ }).click()
     await inputDialog.getByRole('button', { name: 'Play', exact: true }).click()
     await page.waitForTimeout(300)
+    if (want('doc-input-dialog')) {
+      await captureElementShot(
+        page,
+        'doc-input-dialog',
+        '[role="dialog"][aria-label="Input"]',
+        16,
+        200,
+      )
+    }
     await inputDialog.getByRole('button', { name: 'Close', exact: true }).click()
     await inputDialog.waitFor({ state: 'hidden' })
 
-    if (RIG_SHOTS.some(want) || want('og')) await captureRigShots(page, helperPage)
+    if (RIG_PHASE_IDS.some(want)) await captureRigShots(page)
     if (want('og')) await buildOgImage(browser, pkg.version)
-    if (want('theory')) await captureTheory(page, helperPage)
-    if (want('tabs')) await captureTabs(page, helperPage)
-    if (want('player')) await capturePlayer(page, helperPage)
-    if (want('capture')) await captureCapture(page, helperPage)
-    if (want('visuals')) await captureVisuals(page, helperPage)
+    if (THEORY_PHASE_IDS.some(want)) await captureTheory(page)
+    if (TABS_PHASE_IDS.some(want)) await captureTabs(page)
+    if (PLAYER_PHASE_IDS.some(want)) await capturePlayer(page)
+    if (CAPTURE_PHASE_IDS.some(want)) await captureCapture(page)
+    if (VISUALS_PHASE_IDS.some(want)) await captureVisuals(page)
   } finally {
     if (browser) await browser.close()
     stopServer()
   }
 }
 
-/** The RIG view shots (hero + the four workflow tabs). */
-async function captureRigShots(page, helperPage) {
+/** The RIG view shots (hero, workflow, docs components, settings, and all 12 effects). */
+async function captureRigShots(page) {
   // Enrich Clean (row 1: Comp col 1, EQ col 2, Mixer col 3) into a realistic studio rig:
   // Row 1: Comp (1,1) -> EQ (1,2) -> Mixer (1,3) -> Delay (1,5) -> Reverb (1,7)
   // Row 2: Gate (2,1) -> Pedal (2,2) -> Amp (2,4) -> Cab (2,5) -> Chorus (2,6)
@@ -587,7 +791,151 @@ async function captureRigShots(page, helperPage) {
   await page.waitForTimeout(250)
 
   // 1. Hero captures (full studio rig + Delay inspector + live meters)
-  if (want('hero') || want('og')) await captureShot(page, helperPage, 'hero-rig', 250)
+  if (want('hero-rig') || want('og')) await capturePageShot(page, 'hero-rig', 250)
+
+  // Cropped BlockInspector & RIG chrome component shots
+  if (want('rig-inspector')) {
+    await setFinish(page, 'dark')
+    await captureElementShot(page, 'rig-inspector', '[data-tour="block-inspector"]', 16, 200)
+  }
+  if (want('rig-block-preset-menu')) {
+    await setFinish(page, 'dark')
+    const delayDialog = page.getByRole('dialog', { name: 'Delay Details' })
+    await page.getByRole('button', { name: 'Effect Details', exact: true }).click()
+    await delayDialog.waitFor({ state: 'visible' })
+    await delayDialog.locator('[data-tour="block-preset-bar"] [role="combobox"]').first().click()
+    await captureElementShot(page, 'rig-block-preset-menu', delayDialog, 16, 250)
+    await page.keyboard.press('Escape')
+    await page.keyboard.press('Escape')
+    await delayDialog.waitFor({ state: 'hidden' }).catch(() => {})
+  }
+  if (want('doc-camera-mapping')) {
+    await setFinish(page, 'dark')
+    const knob = page.locator('[data-tour="block-inspector"] [role="slider"]').first()
+    await knob.click({ button: 'right' })
+    await page.getByRole('menuitem', { name: /control with camera/i }).click()
+    const camModal = page.getByRole('dialog', { name: /^CAMERA CONTROL/i })
+    await camModal.waitFor({ state: 'visible', timeout: 10000 })
+    await captureElementShot(page, 'doc-camera-mapping', camModal, 16, 220)
+    await page.keyboard.press('Escape')
+    await camModal.waitFor({ state: 'hidden' })
+  }
+  if (want('rig-send-return')) {
+    await addBlockAt(page, 4, 8, 'Send')
+    await page
+      .getByRole('button', { name: 'Send block - click or Enter to edit, arrow keys to move' })
+      .click()
+    await setFinish(page, 'dark')
+    await captureElementShot(page, 'rig-send-return', '[data-tour="block-inspector"]', 16, 220)
+  }
+  if (want('rig-eq-graphic')) {
+    await page
+      .getByRole('button', { name: 'EQ block - click or Enter to edit, arrow keys to move' })
+      .click()
+    const eqDialog = page.getByRole('dialog', { name: 'EQ Details' })
+    await page.getByRole('button', { name: 'Effect Details', exact: true }).click()
+    await eqDialog.waitFor({ state: 'visible' })
+    const graphicBtn = eqDialog.getByText('Graphic', { exact: true }).first()
+    if (await graphicBtn.isVisible().catch(() => false)) {
+      await graphicBtn.click()
+    }
+    await captureElementShot(page, 'rig-eq-graphic', eqDialog, 16, 350)
+    await page.keyboard.press('Escape')
+    await eqDialog.waitFor({ state: 'hidden' })
+  }
+  if (want('rig-palette')) {
+    await setFinish(page, 'dark')
+    await captureElementShot(page, 'rig-palette', '[data-tour="block-palette"]', 12, 180)
+  }
+  if (want('rig-rails')) {
+    await setFinish(page, 'dark')
+    await captureElementShot(page, 'rig-rails', '[data-tour="rail-output"]', 12, 180)
+  }
+  if (want('rig-scene-bar')) {
+    await setFinish(page, 'dark')
+    await captureElementShot(page, 'rig-scene-bar', '[data-tour="scene-bar"]', 12, 180)
+  }
+  if (want('tuner-mini-rail')) {
+    await setFinish(page, 'dark')
+    await waitForMiniTunerSignal(page)
+    await captureElementShot(page, 'tuner-mini-rail', '[data-tour="rail-input"]', 12, 200)
+  }
+  if (want('doc-header-perf')) {
+    await setFinish(page, 'dark')
+    await captureElementShot(page, 'doc-header-perf', '[data-tour="header-perf"]', 12, 180)
+  }
+  if (want('doc-output-dialog')) {
+    const outputDialog = page.getByRole('dialog', { name: 'Output' })
+    await captureModalShot(
+      page,
+      'doc-output-dialog',
+      async () => {
+        await page.getByRole('button', { name: 'OUTPUT', exact: true }).click()
+        await outputDialog.waitFor({ state: 'visible' })
+      },
+      async () => {
+        await outputDialog.getByRole('button', { name: 'Close', exact: true }).click()
+        await outputDialog.waitFor({ state: 'hidden' })
+      },
+      { settleMs: 220, cropTarget: outputDialog, padding: 16 },
+    )
+  }
+
+  // Cab block inspector
+  if (want('doc-cab-inspector')) {
+    await page
+      .getByRole('button', { name: 'Cab block - click or Enter to edit, arrow keys to move' })
+      .click()
+    await setFinish(page, 'dark')
+    await captureElementShot(page, 'doc-cab-inspector', '[data-tour="block-inspector"]', 16, 220)
+  }
+
+  // Amp block inspector + Tone3000 catalog & library dialogs
+  if (want('doc-amp-inspector') || want('doc-tone3000') || want('doc-tone3000-library')) {
+    await page
+      .getByRole('button', { name: 'Amp block - click or Enter to edit, arrow keys to move' })
+      .click()
+    await page.waitForTimeout(220)
+    if (want('doc-amp-inspector')) {
+      await setFinish(page, 'dark')
+      await captureElementShot(page, 'doc-amp-inspector', '[data-tour="block-inspector"]', 16, 200)
+    }
+    if (want('doc-tone3000') || want('doc-tone3000-library')) {
+      const catalog = page.getByRole('dialog', { name: 'Tone3000 catalog' })
+      await setFinish(page, 'dark')
+      await page
+        .locator('[data-tour="block-inspector"] button[title^="Browse Tone3000"]')
+        .first()
+        .click()
+      await catalog.waitFor({ state: 'visible', timeout: 10000 })
+      if (want('doc-tone3000')) {
+        await captureElementShot(page, 'doc-tone3000', catalog, 16, 600)
+      }
+      if (want('doc-tone3000-library')) {
+        const libTab = catalog.getByRole('tab', { name: /^LIBRARY\b/i }).first()
+        if (await libTab.isVisible().catch(() => false)) {
+          await libTab.click()
+        } else {
+          await catalog
+            .getByRole('button', { name: /^LIBRARY\b/i })
+            .first()
+            .click()
+        }
+        await captureElementShot(page, 'doc-tone3000-library', catalog, 16, 300)
+      }
+      await catalog.getByRole('button', { name: 'Close', exact: true }).click()
+      await catalog.waitFor({ state: 'hidden' })
+    }
+  }
+
+  // Mixer Details console
+  if (want('rig-mixer')) {
+    await captureBlockDetails(page, 'Mixer', 'rig-mixer', {
+      buttonName: 'Mixer Details',
+      crop: true,
+      settleMs: 350,
+    })
+  }
 
   // 2. Workflow Tab 1: Modular 4x10 parallel routing — add Synth, Rotary & Phaser on row 3
   await addBlockAt(page, 3, 1, 'Synth')
@@ -597,25 +945,54 @@ async function captureRigShots(page, helperPage) {
     .getByRole('button', { name: 'Reverb block - click or Enter to edit, arrow keys to move' })
     .click()
   await page.waitForTimeout(250)
-  if (want('workflow-grid')) await captureShot(page, helperPage, 'workflow-grid', 250)
+  if (want('workflow-grid')) await capturePageShot(page, 'workflow-grid', 250)
 
-  // 3. Workflow Tab 2: Presets & 8-Slot Scenes — save custom preset first, then capture PresetManager
-  await setFinish(page, 'dark')
-  await page.getByRole('button', { name: 'PRESETS', exact: true }).click()
-  const presetDialog = page.getByRole('dialog', { name: 'PRESETS' })
-  await presetDialog.waitFor({ state: 'visible' })
-  await presetDialog.getByPlaceholder('Preset name').fill('Studio Twin Parallel')
-  await presetDialog.getByRole('button', { name: 'Save Current', exact: true }).click()
-  await presetDialog.getByText('Studio Twin Parallel').waitFor({ state: 'visible' })
-  await presetDialog.getByRole('button', { name: 'Close', exact: true }).click()
-  await presetDialog.waitFor({ state: 'hidden' })
-  // Let the save toast auto-dismiss so dialog captures remain clean
-  await page.waitForTimeout(4500)
+  // Block details for the feature pages: EQ and Synth
+  if (want('feature-effects'))
+    await captureBlockDetails(page, 'EQ', 'feature-effects', { settleMs: 800 })
+  if (want('feature-synth'))
+    await captureBlockDetails(page, 'Synth', 'feature-synth', { settleMs: 800 })
+  if (want('synth-factory-patches')) {
+    await page
+      .getByRole('button', { name: 'Synth block - click or Enter to edit, arrow keys to move' })
+      .click()
+    const synthDialog = page.getByRole('dialog', { name: 'Synth Details' })
+    await page.getByRole('button', { name: 'Effect Details', exact: true }).click()
+    await synthDialog.waitFor({ state: 'visible' })
+    await synthDialog.getByRole('combobox', { name: 'Block preset' }).first().click()
+    await captureElementShot(page, 'synth-factory-patches', synthDialog, 16, 300)
+    await page.keyboard.press('Escape')
+    await page.keyboard.press('Escape')
+    await synthDialog.waitFor({ state: 'hidden' }).catch(() => {})
+  }
 
-  if (want('workflow-presets'))
+  // Individual cropped effect details for docs/effects/*.mdx
+  for (const eff of EFFECT_SHOTS) {
+    if (!want(eff.id)) continue
+    if (!eff.alreadyPlaced) {
+      await addBlockAt(page, eff.row, eff.col, eff.label)
+    }
+    await captureBlockDetails(page, eff.label, eff.id, {
+      crop: true,
+      settleMs: eff.label === 'EQ' ? 750 : 400,
+    })
+  }
+
+  // 3. Workflow Tab 2: Presets & 8-Slot Scenes
+  if (want('workflow-presets')) {
+    await setFinish(page, 'dark')
+    await page.getByRole('button', { name: 'PRESETS', exact: true }).click()
+    const presetDialog = page.getByRole('dialog', { name: 'PRESETS' })
+    await presetDialog.waitFor({ state: 'visible' })
+    await presetDialog.getByPlaceholder('Preset name').fill('Studio Twin Parallel')
+    await presetDialog.getByRole('button', { name: 'Save Current', exact: true }).click()
+    await presetDialog.getByText('Studio Twin Parallel').waitFor({ state: 'visible' })
+    await presetDialog.getByRole('button', { name: 'Close', exact: true }).click()
+    await presetDialog.waitFor({ state: 'hidden' })
+    await page.waitForTimeout(4500)
+
     await captureModalShot(
       page,
-      helperPage,
       'workflow-presets',
       async () => {
         await page.getByRole('button', { name: 'PRESETS', exact: true }).click()
@@ -625,15 +1002,15 @@ async function captureRigShots(page, helperPage) {
         await presetDialog.getByRole('button', { name: 'Close', exact: true }).click()
         await presetDialog.waitFor({ state: 'hidden' })
       },
-      200,
+      { settleMs: 200 },
     )
+  }
 
-  // 4. Workflow Tab 3: Chromatic Tuner (live DI signal feeding pitch detection)
-  const tunerDialog = page.getByRole('dialog', { name: 'Tuner' })
-  if (want('workflow-tuner'))
+  // 4. Workflow Tab 3: Chromatic Tuner
+  if (want('workflow-tuner')) {
+    const tunerDialog = page.getByRole('dialog', { name: 'Tuner' })
     await captureModalShot(
       page,
-      helperPage,
       'workflow-tuner',
       async () => {
         await page.getByRole('button', { name: 'Open tuner', exact: true }).click()
@@ -653,15 +1030,15 @@ async function captureRigShots(page, helperPage) {
         await tunerDialog.getByRole('button', { name: 'Close', exact: true }).click()
         await tunerDialog.waitFor({ state: 'hidden' })
       },
-      150,
+      { settleMs: 150 },
     )
+  }
 
   // 5. Workflow Tab 4: MIDI Learn & Parameter Mapping
-  const midiDialog = page.getByRole('dialog', { name: 'MIDI CONTROL' })
-  if (want('workflow-midi'))
+  if (want('workflow-midi')) {
+    const midiDialog = page.getByRole('dialog', { name: 'MIDI CONTROL' })
     await captureModalShot(
       page,
-      helperPage,
       'workflow-midi',
       async () => {
         await page.getByRole('button', { name: 'MIDI', exact: true }).click()
@@ -679,12 +1056,37 @@ async function captureRigShots(page, helperPage) {
         await midiDialog.getByRole('button', { name: 'Close', exact: true }).click()
         await midiDialog.waitFor({ state: 'hidden' })
       },
-      200,
+      { settleMs: 200 },
     )
+  }
+
+  // 6. Settings tabs (all 7 tabs)
+  const settingsShots = [
+    ['doc-settings-audio', 'Audio'],
+    ['doc-settings-sound', 'Sound'],
+    ['doc-settings-midi', 'MIDI'],
+    ['doc-settings-camera', 'Camera'],
+    ['doc-settings-general', 'General'],
+    ['doc-settings-tone3000', 'Tone3000'],
+    ['doc-settings-storage', 'Storage'],
+  ].filter(([id]) => want(id))
+
+  if (settingsShots.length > 0) {
+    await setFinish(page, 'dark')
+    await page.getByRole('button', { name: 'Settings', exact: true }).click()
+    const settingsDialog = page.getByRole('dialog', { name: 'Settings' })
+    await settingsDialog.waitFor({ state: 'visible' })
+    for (const [id, tabLabel] of settingsShots) {
+      await settingsDialog.getByRole('tab', { name: tabLabel, exact: true }).click()
+      await captureElementShot(page, id, settingsDialog, 16, 260)
+    }
+    await page.keyboard.press('Escape')
+    await settingsDialog.waitFor({ state: 'hidden' })
+  }
 }
 
 /** TABS: the tab workspace with a demo song loaded and the DI still playing. */
-async function captureTabs(page, helperPage) {
+async function captureTabs(page) {
   await setFinish(page, 'dark')
   await page.getByTitle('Tabs — Guitar Pro, MusicXML, AlphaTex, and MIDI').click()
   const input = page.locator('input[type="file"][accept*=".atex"]').first()
@@ -696,27 +1098,68 @@ async function captureTabs(page, helperPage) {
   const item = page.getByText('Midnight Drive').first()
   await item.waitFor({ state: 'visible', timeout: 15000 })
   await item.click()
-  // alphaTab renders asynchronously into SVG parts.
   await page
     .locator('.at-surface svg, .at-surface-svg')
     .first()
     .waitFor({ timeout: 30000 })
     .catch(() => {})
   await page.waitForTimeout(1500)
-  await captureShot(page, helperPage, 'feature-tabs', 400)
+  if (want('feature-tabs')) await capturePageShot(page, 'feature-tabs', 400)
+  if (want('tabs-fretboard')) {
+    const showFret = page.getByRole('button', { name: 'Show fretboard / keypad', exact: true })
+    if (await showFret.isVisible().catch(() => false)) {
+      await showFret.click()
+      await page.waitForTimeout(300)
+    }
+    await captureElementShot(page, 'tabs-fretboard', '[data-tour="tab-fretboard"]', 12, 300)
+  }
+  if (want('tabs-toolbox')) {
+    const editBtn = page.getByRole('button', { name: /^Edit$/i }).first()
+    if (await editBtn.isVisible().catch(() => false)) {
+      await editBtn.click()
+      await page.waitForTimeout(300)
+    }
+    await captureElementShot(page, 'tabs-toolbox', '[data-tour="tab-toolbox"]', 12, 300)
+  }
+  if (want('tabs-export-video')) {
+    await page.getByRole('button', { name: 'File', exact: true }).first().click()
+    await page
+      .getByText(/Export Video/i)
+      .first()
+      .click()
+    const vidDialog = page.getByRole('dialog', { name: /export video/i })
+    await vidDialog.waitFor({ state: 'visible', timeout: 10000 })
+    await captureElementShot(page, 'tabs-export-video', vidDialog, 16, 300)
+    await page.keyboard.press('Escape')
+    await vidDialog.waitFor({ state: 'hidden' }).catch(() => {})
+  }
 }
 
-/** THEORY: the default scale on the neck. */
-async function captureTheory(page, helperPage) {
+/** THEORY: Scales + Chords, Circle, Progressions, Ear, Sheet modes. */
+async function captureTheory(page) {
   await setFinish(page, 'dark')
   await page.getByTitle('Theory — scales, chords, progressions, and ear training').click()
   await page.locator('[data-tour="theory-stage"]').waitFor({ state: 'visible', timeout: 15000 })
   await page.waitForTimeout(1200)
-  await captureShot(page, helperPage, 'feature-theory', 400)
+  if (want('feature-theory')) await capturePageShot(page, 'feature-theory', 400)
+
+  const modeShots = [
+    ['theory-chords', 'Chords'],
+    ['theory-circle', 'Circle'],
+    ['theory-progressions', 'Progressions'],
+    ['theory-ear', 'Ear'],
+    ['theory-sheet', 'Sheet'],
+  ]
+  const modesBar = page.locator('[data-tour="theory-modes"]')
+  for (const [id, label] of modeShots) {
+    if (!want(id)) continue
+    await modesBar.getByText(label, { exact: true }).click()
+    await capturePageShot(page, id, 500)
+  }
 }
 
 /** PLAYER: a synthetic backing track loaded, so the waveform and transport show. */
-async function capturePlayer(page, helperPage) {
+async function capturePlayer(page) {
   await setFinish(page, 'dark')
   await page.getByTitle('Player — backing tracks, speed, pitch, and A-B loops').click()
   const input = page.locator('input[type="file"][accept*=".wav"]').first()
@@ -729,50 +1172,94 @@ async function capturePlayer(page, helperPage) {
   await item.waitFor({ state: 'visible', timeout: 15000 })
   await item.click()
   await page.waitForTimeout(2000)
-  await captureShot(page, helperPage, 'feature-player', 400)
+  if (want('feature-player')) await capturePageShot(page, 'feature-player', 400)
+  if (want('player-setlists')) {
+    await page.getByText('Sets', { exact: true }).first().click()
+    await captureElementShot(page, 'player-setlists', '[data-tour="media-setlists"]', 12, 300)
+  }
+  if (want('player-tonelink')) {
+    await page.locator('[data-tour="media-tonelink"] button').first().click()
+    await page.waitForTimeout(250)
+    const popover = page.locator('[role="dialog"], [data-popover-panel]').last()
+    if (await popover.isVisible().catch(() => false)) {
+      await captureElementShot(page, 'player-tonelink', popover, 16, 200)
+    } else {
+      await capturePageShot(page, 'player-tonelink', 200)
+    }
+    await page.keyboard.press('Escape')
+  }
+  if (want('player-media-dock')) {
+    const playBtn = page.getByRole('button', { name: /^Play$/i }).first()
+    if (await playBtn.isVisible().catch(() => false)) {
+      await playBtn.click()
+      await page.waitForTimeout(300)
+    }
+    await page.getByTitle('Signal rig and scenes').click()
+    await page.locator('[data-tour="media-dock"]').waitFor({ state: 'visible', timeout: 10000 })
+    await captureElementShot(page, 'player-media-dock', '[data-tour="media-dock"]', 12, 250)
+  }
 }
 
-/** CAPTURE: the built-in demo pair loaded and aligned (the alignment & diagnostics step). */
-async function captureCapture(page, helperPage) {
+/** CAPTURE: step 1 source picker + built-in demo pair aligned. */
+async function captureCapture(page) {
   await setFinish(page, 'dark')
   await page.getByTitle('Capture & train .nam models').click()
-  await page.getByRole('button', { name: /load demo/i }).click()
-  await page
-    .getByText(/alignment & diagnostics/i)
-    .first()
-    .waitFor({ timeout: 30000 })
-  await page.waitForTimeout(1500)
-  await captureShot(page, helperPage, 'feature-capture', 400)
+  await page.locator('[data-tour="capture-source"]').waitFor({ state: 'visible', timeout: 15000 })
+  if (want('capture-source')) {
+    await captureElementShot(page, 'capture-source', '[data-tour="capture-source"]', 16, 300)
+  }
+  if (want('feature-capture')) {
+    await page.getByRole('button', { name: /load demo/i }).click()
+    await page
+      .getByText(/alignment & diagnostics/i)
+      .first()
+      .waitFor({ timeout: 30000 })
+    await page.waitForTimeout(1500)
+    await capturePageShot(page, 'feature-capture', 400)
+  }
 }
 
-/** VISUALS: a scene reacting to the DI sample, control panel open. */
-async function captureVisuals(page, helperPage) {
+/** VISUALS: Distilled Cube, Cymatics, and Modulation panel. */
+async function captureVisuals(page) {
   await setFinish(page, 'dark')
   await page.getByTitle('Audio-reactive visuals').click()
-  const scenes = [['Distilled Cube', 'feature-visuals-cube']]
+  const scenes = [
+    ['Distilled Cube', 'feature-visuals-cube'],
+    ['Cymatics', 'visuals-scene-cymatics'],
+  ]
   for (const [name, base] of scenes) {
+    const needMod = base === 'feature-visuals-cube' && want('visuals-modulation')
+    const needRec = base === 'feature-visuals-cube' && want('visuals-record')
+    if (!want(base) && !needMod && !needRec) continue
     await page.getByRole('button', { name, exact: true }).click()
-    // Scenes compile their shaders on load; the fps badge appears once running.
-    // (Visible only: the Frame rate select also holds hidden "60 fps" text.)
     await page.waitForTimeout(600)
     await page
       .getByText(/^\d+ fps$/)
       .filter({ visible: true })
       .first()
-      .waitFor({ timeout: 90000 })
-      .catch(async (err) => {
-        const alert = await page
-          .getByRole('alert')
-          .allTextContents()
-          .catch(() => [])
-        throw new Error(`${name} never started rendering: ${alert.join(' | ') || err.message}`)
-      })
-    await page.waitForTimeout(2500)
-    await captureShot(page, helperPage, base, 1200)
+      .waitFor({ timeout: 30000 })
+      .catch(() => {})
+    await page.waitForTimeout(2000)
+    if (want(base)) await capturePageShot(page, base, 400)
+    if (needMod) {
+      await captureElementShot(
+        page,
+        'visuals-modulation',
+        '[data-tour="visuals-modulation"]',
+        12,
+        250,
+      )
+    }
+    if (needRec) {
+      const recDetails = page.locator('[data-tour="visuals-record"]')
+      await recDetails.locator('summary').click()
+      await recDetails.scrollIntoViewIfNeeded()
+      await captureElementShot(page, 'visuals-record', recDetails, 12, 250)
+    }
   }
 }
 
 main().catch((err) => {
-  console.error('[capture] failed:', err)
+  console.error(err)
   process.exit(1)
 })
