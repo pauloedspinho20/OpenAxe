@@ -19,6 +19,8 @@ On a phone, the grid turns on its side so the signal runs top to bottom, and the
 
 ## Blocks
 
+![The block palette shelf grouped by Neural Amp Modeler, Core, and Effects](../../../assets/screenshots/rig-palette.webp)
+
 The block shelf groups what you can place:
 
 - **Neural Amp Modeler**: **Pedal**, **Amp**, **Amp/Cab**, **Cab** and **Outboard**. These load captures of real gear: `.nam` models, and impulse responses for cabs. See [Amps & cabs](/docs/amps-and-cabs).
@@ -35,5 +37,7 @@ The block shelf groups what you can place:
 <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes the last 50 changes to the rig (<kbd>⌘</kbd>+<kbd>Z</kbd> on a Mac). A whole knob turn counts as one change.
 
 ## Stereo and mono
+
+![The output rail with stereo L/R meters, master level, mute and output selector](../../../assets/screenshots/rig-rails.webp)
 
 Your input comes in mono and the output is always stereo. Neural Amp Modeler blocks are mono: anything stereo that reaches an amp is folded to mono. Put stereo effects (chorus, ping-pong delay, reverb) after the amp to keep them wide. Cabs keep stereo.

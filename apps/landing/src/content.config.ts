@@ -44,6 +44,8 @@ const features = defineCollection({
       order: z.number().int(),
       screenshot: image(),
       screenshotAlt: z.string(),
+      /** Optional demo video under /media/ shown instead of the static screenshot. */
+      video: z.string().optional(),
       /** The "what you can do" blocks: three to six. */
       highlights: z
         .array(z.object({ title: z.string(), text: z.string() }))
@@ -103,45 +105,4 @@ const blog = defineCollection({
       }),
 })
 
-/**
- * Use-case pages under /for (bass, home recording, live): who it's for, what
- * they'd use, and links into the docs and feature pages. Every claim must be
- * backed by a feature page or a doc; counts come from data/stats.ts.
- */
-const useCases = defineCollection({
-  loader: glob({ pattern: '*.md', base: './src/content/for' }),
-  schema: ({ image }) =>
-    z.object({
-      /** Short label for lists and breadcrumbs, e.g. "Bass". */
-      name: z.string(),
-      /** The H1. */
-      title: z.string(),
-      /** Meta description and lead paragraph. */
-      description: z.string().max(170),
-      order: z.number().int(),
-      /** Three to five sections, each with a screenshot. */
-      sections: z
-        .array(
-          z.object({
-            title: z.string(),
-            text: z.string(),
-            screenshot: image(),
-            screenshotAlt: z.string(),
-            /** The frame's strip label, e.g. "RIG". */
-            frame: z.string(),
-            /** Optional "learn more" link under the text. */
-            link: z.object({ label: z.string(), href: z.string() }).optional(),
-          }),
-        )
-        .min(3)
-        .max(5),
-      /** "What you need" list. */
-      needs: z.array(z.string()).min(1),
-      /** Guides in /docs (each must exist). */
-      docs: z.array(z.object({ label: z.string(), href: z.string() })).min(1),
-      /** Slugs of feature pages to suggest. */
-      features: z.array(z.string()).default([]),
-    }),
-})
-
-export const collections = { blog, docs, faq, features, useCases }
+export const collections = { blog, docs, faq, features }

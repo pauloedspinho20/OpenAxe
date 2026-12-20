@@ -59,8 +59,23 @@ Some values are written in two languages on purpose (the engine's interface, the
 | The version                                                                | `node scripts/sync-version.mjs --check`                                           |
 | Design tokens                                                              | `node packages/ui/scripts/generate-tokens.mjs --check`                            |
 | A dependency                                                               | `node scripts/sync-licenses.mjs --check`                                          |
+| Visible UI in `apps/web`/`packages/ui`, a new effect, or a docs page       | `pnpm --filter @openaxe/landing media:audit` and `capture:screenshots --only=...` |
 
 Each has a write mode that fixes the copy; you may still need to rebuild (the WASM, a CMake configure) for the fix to take effect. The full list, with the reasons, is in [Repo map and commands](/docs/dev/repo-map#drift-guard-scripts).
+
+### Updating screenshots and demo videos
+
+When a change alters the UI, adds a new effect/dialog, or adds a user-facing docs page:
+
+1. Run `pnpm --filter @openaxe/landing media:audit` to see which manifest shots or docs pages need images.
+2. Re-capture affected shots automatically with Playwright:
+   ```bash
+   pnpm --filter @openaxe/landing capture:screenshots --only=hero-rig,effect-delay
+   # or capture only missing files / a specific group:
+   pnpm --filter @openaxe/landing capture:screenshots --missing
+   pnpm --filter @openaxe/landing capture:screenshots --group=effects
+   ```
+3. For ad-hoc component crops, custom rig states, or **demo videos** (WebM/MP4), start `pnpm dev` and press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd> (or click the **MEDIA** button in the bottom-right) to open the local **Media Capture Studio**. Pick any page or DOM element, capture a screenshot or video, preview it against the current asset, and replace an existing spot or insert it straight into an unillustrated docs page. Videos are saved under `apps/landing/public/media/` and embedded with `DemoVideo.astro`.
 
 ## 5. Open the pull request
 

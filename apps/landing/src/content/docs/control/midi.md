@@ -3,6 +3,8 @@ title: MIDI control
 description: Switch presets and scenes from a footswitch, and turn any knob from a MIDI controller, with MIDI Learn.
 ---
 
+![MIDI CONTROL dialog with hardware controller and Learn mappings](../../../assets/screenshots/workflow-midi.webp)
+
 OpenAxe listens to MIDI footswitches, pedals and controllers. Map a button to a preset slot or a scene, or a knob or expression pedal to any knob in the rig, by pressing **Learn** and moving the control.
 
 | Where       | Where MIDI comes from                                                                                                |
@@ -12,6 +14,8 @@ OpenAxe listens to MIDI footswitches, pedals and controllers. Map a button to a 
 | Plugin      | Your DAW. Send MIDI to OpenAxe's track: see [Load it in your DAW](/docs/getting-started/plugin#load-it-in-your-daw). |
 
 ## Turn MIDI on
+
+![Settings → MIDI tab showing hardware device cards and the live Activity Monitor](../../../assets/screenshots/doc-settings-midi.webp)
 
 1. Click **MIDI** in the header. The **MIDI CONTROL** dialog opens.
 2. In the browser, press **Enable MIDI** and allow MIDI access when the browser asks. The desktop app connects by itself.
@@ -41,6 +45,8 @@ Switches can send a **Note On**, a **Program Change** or a **Control Change**. F
 While the dialog is open, your mappings don't change the rig, so you can test your switches safely.
 
 ## Map a knob or pedal to a parameter
+
+<video src="/media/midi-learn-knob.webm" autoplay muted loop controls playsinline style="width: 100%; border-radius: 8px;"></video>
 
 1. Right-click a knob, switch or fader, in the block inspector or in the block's details.
 2. Choose **MIDI Learn…**. The knob glows while it listens.

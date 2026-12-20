@@ -3,6 +3,8 @@ title: Amps & cabs
 description: Load Neural Amp Modeler captures of amps, pedals and outboard gear, and impulse responses for cabinets.
 ---
 
+![An Amp block selected in the inspector showing model loader, input/output levels and tone stack](../../../assets/screenshots/doc-amp-inspector.webp)
+
 OpenAxe's amps aren't simulations designed by hand. They're **captures**: Neural Amp Modeler models trained on real gear, played back by the open-source Neural Amp Modeler engine. Cabinets are **impulse responses** (IRs) of real speaker cabinets.
 
 ## The blocks
@@ -36,6 +38,8 @@ Models captured at any sample rate are converted to yours. Files you load are sa
 The model's own calibration is applied automatically.
 
 **Cab**
+
+![A Cab block selected in the inspector showing IR mix, low cut and high cut controls](../../../assets/screenshots/doc-cab-inspector.webp)
 
 - **IR Mix**: how much of the cabinet you hear.
 - **Low Cut** (20 Hz to 1 kHz) trims boom; **High Cut** (2 to 20 kHz) trims fizz.

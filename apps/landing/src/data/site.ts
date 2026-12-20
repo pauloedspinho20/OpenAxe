@@ -63,11 +63,11 @@ export const FOOTER_COLUMNS: readonly FooterColumn[] = [
     ],
   },
   {
-    title: 'For you',
+    title: 'Guides',
     links: [
-      { label: 'Bass players', href: '/for/bass' },
-      { label: 'Home recording', href: '/for/home-recording' },
-      { label: 'Playing live', href: '/for/live' },
+      { label: 'Grid & cabling', href: '/docs/rig/grid-and-cabling' },
+      { label: 'Presets & scenes', href: '/docs/presets-and-scenes' },
+      { label: 'Capture', href: '/docs/capture' },
       { label: 'Blog', href: '/blog' },
       { label: 'RSS feed', href: '/rss.xml' },
     ],
