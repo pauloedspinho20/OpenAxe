@@ -106,19 +106,6 @@ const planned = PLATFORMS.filter((p) => p.status === 'planned')
     overflow: clip;
     padding-block: clamp(40px, 7vw, 88px) 0;
     border-bottom: 1px solid var(--seam);
-    background:
-      radial-gradient(
-        760px 520px at 78% 30%,
-        color-mix(in srgb, var(--accent) 13%, transparent),
-        transparent 68%
-      ),
-      linear-gradient(to right, var(--seam) 1px, transparent 1px),
-      linear-gradient(to bottom, var(--seam) 1px, transparent 1px), var(--chassis);
-    background-size:
-      100% 100%,
-      48px 48px,
-      48px 48px,
-      100% 100%;
   }
 
   /* The VISUALS Cymatics scene (apps/web/src/visuals/hero), started by
@@ -136,13 +123,6 @@ const planned = PLATFORMS.filter((p) => p.status === 'planned')
     content: '';
     position: absolute;
     inset: 0;
-    opacity: var(--hero-scrim, 0.75);
-    background: linear-gradient(
-      to right,
-      var(--chassis) 0%,
-      color-mix(in srgb, var(--chassis) 70%, transparent) 40%,
-      transparent 65%
-    );
   }
 
   :global(.hero--live) {
