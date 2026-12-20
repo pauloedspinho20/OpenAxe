@@ -1,8 +1,8 @@
 # @openaxe/landing
 
 The OpenAxe site at <https://openaxe-site.pages.dev>: home, features, downloads,
-the user guide at `/docs` and (from later phases of
-[#671](https://github.com/pauloedspinho20/OpenAxe/issues/671)) the blog. It's [Astro](https://astro.build) with static output, styled
+the user and developer guides at `/docs`, the blog and the changelog. It's
+[Astro](https://astro.build) with static output, styled
 with `@openaxe/ui` tokens and components. The plan is
 [docs/plans/landing-overhaul.md](../../docs/plans/landing-overhaul.md).
 
@@ -102,6 +102,37 @@ reads them from the app's own registries, and `SignalRack` renders the app's
 `paramSchema`, so the site can't drift from what ships. This is why the landing
 imports from `apps/web/src`: keep those modules free of the `@/` alias (the
 landing maps `@/` to its own `src`).
+
+## Writing a blog post
+
+1. Add `src/content/blog/YYYY-MM-DD-slug.md` (or `.mdx` to use components).
+   The slug becomes the URL, `/blog/slug`, and the date must match the `date`
+   field (`src/data/blogPosts.test.ts` checks).
+2. Frontmatter (the schema is in `src/content.config.ts` and is strict, so a
+   misspelt field fails the build):
+
+   ```yaml
+   ---
+   title: Train your own NAM capture in the browser # at most 90 characters
+   description: One or two sentences, at most 160. # meta description and lead
+   date: 2026-12-19
+   updated: 2027-01-05 # optional
+   tags: [capture, guide] # lowercase-with-hyphens, at most 5; each gets /blog/tags/<tag>
+   cover: ../../assets/screenshots/feature-capture.webp # optional; also the link preview
+   coverAlt: What the cover shows # required with a cover
+   draft: true # optional; drafts show on the dev server only
+   discussion: https://github.com/pauloedspinho20/OpenAxe/discussions/123 # optional
+   ---
+   ```
+
+3. Write the post in plain Markdown. Starlight's `:::note` asides don't work
+   here; use a blockquote. Link to the guide (`/docs/...`) for how-to detail,
+   and don't type counts (see above): a post outlives the number.
+4. `pnpm dev` and open `/blog`. Publishing is merging: the post gets its page,
+   an RSS item, a sitemap entry, a search entry and a link-preview image.
+
+No release posts: releases are on `/changelog`, which `src/pages/changelog.astro`
+builds from the repo's `CHANGELOG.md` at build time.
 
 ## Contracts other code depends on
 

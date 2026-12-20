@@ -1,0 +1,498 @@
+{
+  "generated_at": "2026-12-20T21:51:00.575Z",
+  "repo": "pauloedspinho20/OpenAxe",
+  "stats": {
+    "stars": 3,
+    "forks": 0,
+    "openIssues": 156,
+    "contributors": 1
+  },
+  "contributors": [
+    {
+      "login": "pauloedspinho20",
+      "avatarUrl": "https://avatars.githubusercontent.com/u/10761537?v=4",
+      "url": "https://github.com/pauloedspinho20",
+      "contributions": 796
+    }
+  ],
+  "epics": [
+    {
+      "number": 671,
+      "title": "Landing overhaul — features, SEO, docs and blog on Astro + Cloudflare Pages",
+      "url": "https://github.com/pauloedspinho20/OpenAxe/issues/671",
+      "state": "open",
+      "stateReason": null,
+      "labels": ["documentation", "enhancement", "epic", "ui-ux", "web"],
+      "closedAt": null,
+      "progress": {
+        "done": 0,
+        "total": 10
+      }
+    },
+    {
+      "number": 667,
+      "title": "Guitar neck tracking model: data, training and integration, plus remaining camera work",
+      "url": "https://github.com/pauloedspinho20/OpenAxe/issues/667",
+      "state": "open",
+      "stateReason": null,
+      "labels": ["enhancement", "epic", "P2", "testing", "web", "desktop"],
+      "closedAt": null,
+      "progress": {
+        "done": 0,
+        "total": 34
+      }
+    },
+    {
+      "number": 666,
+      "title": "Practice coach and creative camera features",
+      "url": "https://github.com/pauloedspinho20/OpenAxe/issues/666",
+      "state": "open",
+      "stateReason": null,
+      "labels": ["enhancement", "epic", "P2", "ui-ux", "web", "desktop"],
+      "closedAt": null,
+      "progress": {
+        "done": 0,
+        "total": 28
+      }
+    },
+    {
+      "number": 663,
+      "title": "Camera control — hands, head, body and guitar tracking as a controller for VISUALS, RIG and THEORY",
+      "url": "https://github.com/pauloedspinho20/OpenAxe/issues/663",
+      "state": "open",
+      "stateReason": null,
+      "labels": ["enhancement", "epic", "P2", "ui-ux", "web", "desktop"],
+      "closedAt": null,
+      "progress": {
+        "done": 0,
+        "total": 14
+      }
+    },
+    {
+      "number": 588,
+      "title": "Mono Synth block — Minimoog-style synth played by MIDI or guitar/bass pitch (low-latency audio-to-MIDI)",
+      "url": "https://github.com/pauloedspinho20/OpenAxe/issues/588",
+      "state": "open",
+      "stateReason": null,
+      "labels": [
+        "enhancement",
+        "epic",
+        "audio-engine",
+        "effects",
+        "ui-ux",
+        "plugin",
+        "web",
+        "desktop",
+        "core"
+      ],
+      "closedAt": null,
+      "progress": {
+        "done": 0,
+        "total": 9
+      }
+    },
+    {
+      "number": 566,
+      "title": "Single Send/Return blocks with selectable links and hardware I/O (outboard inserts)",
+      "url": "https://github.com/pauloedspinho20/OpenAxe/issues/566",
+      "state": "open",
+      "stateReason": null,
+      "labels": ["enhancement", "epic", "audio-engine", "ui-ux", "web", "desktop", "core"],
+      "closedAt": null,
+      "progress": {
+        "done": 0,
+        "total": 6
+      }
+    },
+    {
+      "number": 503,
+      "title": "In-app NAM model capture (re-amping) and WebGPU training",
+      "url": "https://github.com/pauloedspinho20/OpenAxe/issues/503",
+      "state": "open",
+      "stateReason": null,
+      "labels": ["enhancement", "epic", "audio-engine", "ui-ux", "web", "desktop", "core"],
+      "closedAt": null,
+      "progress": {
+        "done": 7,
+        "total": 7
+      }
+    },
+    {
+      "number": 459,
+      "title": "Media Center & tab system — remaining feature ideas",
+      "url": "https://github.com/pauloedspinho20/OpenAxe/issues/459",
+      "state": "closed",
+      "stateReason": "completed",
+      "labels": ["enhancement", "epic", "songs", "editor"],
+      "closedAt": "2026-12-09T18:44:38Z",
+      "progress": {
+        "done": 21,
+        "total": 35
+      }
+    },
+    {
+      "number": 441,
+      "title": "Official versioning & release method — GH Actions bump/tag + Woodpecker builds → R2",
+      "url": "https://github.com/pauloedspinho20/OpenAxe/issues/441",
+      "state": "closed",
+      "stateReason": "completed",
+      "labels": ["documentation", "epic", "infra"],
+      "closedAt": "2026-12-01T12:42:42Z",
+      "progress": {
+        "done": 3,
+        "total": 18
+      }
+    },
+    {
+      "number": 311,
+      "title": "Finish the OpenAxe rebrand — retire the nam_studio_* ABI prefix",
+      "url": "https://github.com/pauloedspinho20/OpenAxe/issues/311",
+      "state": "closed",
+      "stateReason": "completed",
+      "labels": ["epic", "P2", "infra", "tech-debt"],
+      "closedAt": "2026-09-03T21:42:40Z",
+      "progress": {
+        "done": 0,
+        "total": 4
+      }
+    },
+    {
+      "number": 310,
+      "title": "Effects overhaul — ping-pong on Delay, compile-time effect gating, quality migration to DSPark",
+      "url": "https://github.com/pauloedspinho20/OpenAxe/issues/310",
+      "state": "closed",
+      "stateReason": "completed",
+      "labels": ["epic", "P1", "audio-engine", "effects"],
+      "closedAt": "2026-12-09T23:09:46Z",
+      "progress": {
+        "done": 5,
+        "total": 12
+      }
+    },
+    {
+      "number": 300,
+      "title": "VST3 bridge never connects (mic prompt, non-responsive UI) + 48 findings across both shells",
+      "url": "https://github.com/pauloedspinho20/OpenAxe/issues/300",
+      "state": "closed",
+      "stateReason": "completed",
+      "labels": ["bug", "epic", "P0", "security", "tech-debt", "plugin"],
+      "closedAt": "2026-08-30T23:07:42Z",
+      "progress": {
+        "done": 44,
+        "total": 48
+      }
+    },
+    {
+      "number": 298,
+      "title": "Landing app-interaction videos via Remotion (programmatic, one per section)",
+      "url": "https://github.com/pauloedspinho20/OpenAxe/issues/298",
+      "state": "open",
+      "stateReason": null,
+      "labels": ["enhancement", "epic", "ui-ux"],
+      "closedAt": null,
+      "progress": {
+        "done": 0,
+        "total": 30
+      }
+    },
+    {
+      "number": 278,
+      "title": "Migrate web app to Cloudflare Pages, PowerGate landing funnel & cross-platform update notification",
+      "url": "https://github.com/pauloedspinho20/OpenAxe/issues/278",
+      "state": "closed",
+      "stateReason": "completed",
+      "labels": ["enhancement", "epic", "P1", "ui-ux", "infra"],
+      "closedAt": "2026-08-27T01:31:08Z",
+      "progress": {
+        "done": 0,
+        "total": 3
+      }
+    },
+    {
+      "number": 208,
+      "title": "Ios: WKWebView shell over the shared core (after Android, epic #17)",
+      "url": "https://github.com/pauloedspinho20/OpenAxe/issues/208",
+      "state": "open",
+      "stateReason": null,
+      "labels": ["epic", "P2", "ios"],
+      "closedAt": null,
+      "progress": {
+        "done": 0,
+        "total": 8
+      }
+    },
+    {
+      "number": 207,
+      "title": "Recorder: recording, takes, loop-jam, overdub & session mixer",
+      "url": "https://github.com/pauloedspinho20/OpenAxe/issues/207",
+      "state": "open",
+      "stateReason": null,
+      "labels": ["epic", "P0", "recorder"],
+      "closedAt": null,
+      "progress": {
+        "done": 0,
+        "total": 11
+      }
+    },
+    {
+      "number": 206,
+      "title": "Editor: full GP-style notation editor",
+      "url": "https://github.com/pauloedspinho20/OpenAxe/issues/206",
+      "state": "closed",
+      "stateReason": "completed",
+      "labels": ["epic", "P1", "editor"],
+      "closedAt": "2026-12-09T23:12:16Z",
+      "progress": {
+        "done": 0,
+        "total": 13
+      }
+    },
+    {
+      "number": 205,
+      "title": "Songs: song library, player widget, sheet viewer & practice toolkit",
+      "url": "https://github.com/pauloedspinho20/OpenAxe/issues/205",
+      "state": "open",
+      "stateReason": null,
+      "labels": ["epic", "P0", "songs"],
+      "closedAt": null,
+      "progress": {
+        "done": 0,
+        "total": 10
+      }
+    },
+    {
+      "number": 204,
+      "title": "Session: core session engine — song player, clip players, mixer buses, capture taps",
+      "url": "https://github.com/pauloedspinho20/OpenAxe/issues/204",
+      "state": "open",
+      "stateReason": null,
+      "labels": ["epic", "P0", "audio-engine"],
+      "closedAt": null,
+      "progress": {
+        "done": 0,
+        "total": 11
+      }
+    },
+    {
+      "number": 151,
+      "title": "Brand: rename \"NAM Web Studio\" → \"OpenAxe\" — code, identifiers, per-target logos, docs, architecture charts, repo name",
+      "url": "https://github.com/pauloedspinho20/OpenAxe/issues/151",
+      "state": "closed",
+      "stateReason": "completed",
+      "labels": ["epic", "ui-ux", "infra"],
+      "closedAt": "2026-08-24T01:47:45Z",
+      "progress": {
+        "done": 23,
+        "total": 28
+      }
+    },
+    {
+      "number": 21,
+      "title": "Design System: Extract shared UI library with Storybook + CSS deduplication",
+      "url": "https://github.com/pauloedspinho20/OpenAxe/issues/21",
+      "state": "closed",
+      "stateReason": "completed",
+      "labels": ["epic", "P0", "ui-ux"],
+      "closedAt": "2026-08-14T17:42:06Z",
+      "progress": {
+        "done": 0,
+        "total": 53
+      }
+    },
+    {
+      "number": 17,
+      "title": "Mobile apps: Android and iOS as webview shells over the shared C++ core (Android first)",
+      "url": "https://github.com/pauloedspinho20/OpenAxe/issues/17",
+      "state": "open",
+      "stateReason": null,
+      "labels": ["epic", "P1", "ios", "android"],
+      "closedAt": null,
+      "progress": {
+        "done": 0,
+        "total": 7
+      }
+    },
+    {
+      "number": 16,
+      "title": "VST3/CLAP/AU/AAX Plugin: OpenAxe as a DAW plugin via iPlug2 (C++)",
+      "url": "https://github.com/pauloedspinho20/OpenAxe/issues/16",
+      "state": "open",
+      "stateReason": null,
+      "labels": ["epic", "P0", "audio-engine", "plugin"],
+      "closedAt": null,
+      "progress": {
+        "done": 0,
+        "total": 40
+      }
+    },
+    {
+      "number": 14,
+      "title": "Shared C++ DSP Core: Extract NAM engine, effects, and audio graph into a reusable C++ library",
+      "url": "https://github.com/pauloedspinho20/OpenAxe/issues/14",
+      "state": "closed",
+      "stateReason": "completed",
+      "labels": ["epic", "P0", "audio-engine"],
+      "closedAt": "2026-08-21T19:12:28Z",
+      "progress": {
+        "done": 0,
+        "total": 24
+      }
+    },
+    {
+      "number": 12,
+      "title": "Deployment & release",
+      "url": "https://github.com/pauloedspinho20/OpenAxe/issues/12",
+      "state": "open",
+      "stateReason": null,
+      "labels": ["epic", "P2", "infra"],
+      "closedAt": null,
+      "progress": {
+        "done": 0,
+        "total": 4
+      }
+    },
+    {
+      "number": 11,
+      "title": "Testing, performance & QA",
+      "url": "https://github.com/pauloedspinho20/OpenAxe/issues/11",
+      "state": "open",
+      "stateReason": null,
+      "labels": ["epic", "P1", "testing"],
+      "closedAt": null,
+      "progress": {
+        "done": 3,
+        "total": 4
+      }
+    },
+    {
+      "number": 10,
+      "title": "Offline / PWA support",
+      "url": "https://github.com/pauloedspinho20/OpenAxe/issues/10",
+      "state": "closed",
+      "stateReason": "completed",
+      "labels": ["epic", "P2", "offline-pwa"],
+      "closedAt": "2026-08-21T19:11:26Z",
+      "progress": {
+        "done": 0,
+        "total": 4
+      }
+    },
+    {
+      "number": 9,
+      "title": "Audio I/O management",
+      "url": "https://github.com/pauloedspinho20/OpenAxe/issues/9",
+      "state": "closed",
+      "stateReason": "completed",
+      "labels": ["epic", "P1", "audio-engine"],
+      "closedAt": "2026-08-13T15:17:02Z",
+      "progress": {
+        "done": 4,
+        "total": 4
+      }
+    },
+    {
+      "number": 8,
+      "title": "UI/UX & design system",
+      "url": "https://github.com/pauloedspinho20/OpenAxe/issues/8",
+      "state": "closed",
+      "stateReason": "completed",
+      "labels": ["epic", "P1", "ui-ux"],
+      "closedAt": "2026-08-13T15:16:51Z",
+      "progress": {
+        "done": 8,
+        "total": 8
+      }
+    },
+    {
+      "number": 7,
+      "title": "Guitar/bass tuner",
+      "url": "https://github.com/pauloedspinho20/OpenAxe/issues/7",
+      "state": "closed",
+      "stateReason": "completed",
+      "labels": ["epic", "P2", "tuner"],
+      "closedAt": "2026-08-13T15:16:42Z",
+      "progress": {
+        "done": 0,
+        "total": 4
+      }
+    },
+    {
+      "number": 6,
+      "title": "Tone3000 integration",
+      "url": "https://github.com/pauloedspinho20/OpenAxe/issues/6",
+      "state": "closed",
+      "stateReason": "completed",
+      "labels": ["epic", "P1", "tone3000"],
+      "closedAt": "2026-08-12T18:28:19Z",
+      "progress": {
+        "done": 5,
+        "total": 5
+      }
+    },
+    {
+      "number": 5,
+      "title": "Preset management (local-first)",
+      "url": "https://github.com/pauloedspinho20/OpenAxe/issues/5",
+      "state": "closed",
+      "stateReason": "completed",
+      "labels": ["epic", "P1", "presets"],
+      "closedAt": "2026-08-12T16:44:30Z",
+      "progress": {
+        "done": 5,
+        "total": 5
+      }
+    },
+    {
+      "number": 4,
+      "title": "Effects suite (delay, reverb, modulation, dynamics, drive)",
+      "url": "https://github.com/pauloedspinho20/OpenAxe/issues/4",
+      "state": "closed",
+      "stateReason": "completed",
+      "labels": ["epic", "P1", "effects", "licensing"],
+      "closedAt": "2026-08-12T16:21:36Z",
+      "progress": {
+        "done": 9,
+        "total": 9
+      }
+    },
+    {
+      "number": 3,
+      "title": "Dual signal-chain / stereo architecture",
+      "url": "https://github.com/pauloedspinho20/OpenAxe/issues/3",
+      "state": "closed",
+      "stateReason": "completed",
+      "labels": ["epic", "P0", "audio-engine"],
+      "closedAt": "2026-08-12T15:55:56Z",
+      "progress": {
+        "done": 6,
+        "total": 6
+      }
+    },
+    {
+      "number": 2,
+      "title": "Audio engine core — NAM WASM integration",
+      "url": "https://github.com/pauloedspinho20/OpenAxe/issues/2",
+      "state": "closed",
+      "stateReason": "completed",
+      "labels": ["epic", "P0", "audio-engine"],
+      "closedAt": "2026-08-12T15:44:23Z",
+      "progress": {
+        "done": 6,
+        "total": 6
+      }
+    },
+    {
+      "number": 1,
+      "title": "Project scaffolding, tooling & licensing",
+      "url": "https://github.com/pauloedspinho20/OpenAxe/issues/1",
+      "state": "closed",
+      "stateReason": "completed",
+      "labels": ["epic", "P0", "infra", "licensing"],
+      "closedAt": "2026-08-12T15:34:46Z",
+      "progress": {
+        "done": 6,
+        "total": 6
+      }
+    }
+  ]
+}

@@ -4,6 +4,7 @@
  * ARCHITECTURE.md's per-target status table.
  */
 import type { Availability } from '@openaxe/ui'
+import type { BrandId } from './brands'
 import { WEB_APP_URL } from './site'
 
 export type PlatformId = 'web' | 'desktop' | 'plugin' | 'mobile'
@@ -14,6 +15,8 @@ export interface Platform {
   readonly status: Availability
   /** Where it runs, short. */
   readonly runsOn: string
+  /** The marks of what it runs on or in, with the name shown beside each. */
+  readonly brands: readonly { readonly id: BrandId; readonly label: string }[]
   /** How to get it. */
   readonly cta: { readonly label: string; readonly href: string } | null
 }
@@ -24,6 +27,11 @@ export const PLATFORMS: readonly Platform[] = [
     name: 'Web app',
     status: 'live',
     runsOn: 'Any modern browser',
+    brands: [
+      { id: 'chrome', label: 'Chrome' },
+      { id: 'firefox', label: 'Firefox' },
+      { id: 'safari', label: 'Safari' },
+    ],
     cta: { label: 'Open the app', href: WEB_APP_URL },
   },
   {
@@ -31,6 +39,11 @@ export const PLATFORMS: readonly Platform[] = [
     name: 'Desktop',
     status: 'live',
     runsOn: 'macOS · Windows · Linux',
+    brands: [
+      { id: 'apple', label: 'macOS' },
+      { id: 'windows', label: 'Windows' },
+      { id: 'linux', label: 'Linux' },
+    ],
     cta: { label: 'Download', href: '/download' },
   },
   {
@@ -38,6 +51,11 @@ export const PLATFORMS: readonly Platform[] = [
     name: 'Plugin',
     status: 'beta',
     runsOn: 'VST3 · CLAP · AU',
+    brands: [
+      { id: 'vst3', label: 'VST3' },
+      { id: 'clap', label: 'CLAP' },
+      { id: 'au', label: 'AU' },
+    ],
     cta: { label: 'Download', href: '/download' },
   },
   {
@@ -45,6 +63,10 @@ export const PLATFORMS: readonly Platform[] = [
     name: 'Mobile',
     status: 'planned',
     runsOn: 'iOS · Android',
+    brands: [
+      { id: 'ios', label: 'iOS' },
+      { id: 'android', label: 'Android' },
+    ],
     cta: null,
   },
 ]

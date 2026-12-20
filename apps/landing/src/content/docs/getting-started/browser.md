@@ -3,6 +3,8 @@ title: Play in the browser
 description: The web app runs entirely on your computer. Open it, allow the microphone, and power on.
 ---
 
+![The RIG view running in the browser](../../../assets/screenshots/hero-rig.webp)
+
 The web app is at **[openaxe.pages.dev](https://openaxe.pages.dev)**. There's nothing to install and no account. The audio engine runs inside your browser, so your playing never leaves your computer.
 
 ## What you need
