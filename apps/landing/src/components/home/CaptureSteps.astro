@@ -1,65 +1,81 @@
 ---
 /** Capture spotlight: the three steps from your gear to a .nam on the rig. */
 import { Picture } from 'astro:assets'
-import { Led, ScreenshotFrame } from '@openaxe/ui'
+import { HardwareButton, Led, ScreenshotFrame } from '@openaxe/ui'
 import capture from '../../assets/screenshots/feature-capture.webp'
+import DemoVideo from '../DemoVideo.astro'
+import CymaticsBand from './CymaticsBand.astro'
+
+const SECTION_VIDEO: string | undefined = undefined
 
 const STEPS = [
   {
     title: 'Record or drop',
-    text: 'Re-amp your amp or pedal through your audio interface, or drop a dry and a wet WAV you recorded elsewhere. OpenAxe aligns them and checks the result.',
+    text: 'Re-amp your amp or pedal through your audio interface, or drop a dry/wet WAV pair. OpenAxe aligns them automatically.',
   },
   {
-    title: 'Train',
-    text: 'Train a .nam model on your GPU with WebGPU, or on the CPU. On desktop you can use the NAM trainer installed on your computer too.',
+    title: 'Train on GPU or CPU',
+    text: 'Train a .nam model right in your browser with WebGPU or CPU — or connect your local NAM trainer on desktop.',
   },
   {
-    title: 'Play',
-    text: 'Audition the capture against the original, save it, and put it straight on an Amp or Pedal block.',
+    title: 'Audition & play',
+    text: 'A/B the capture against your original recording, save it, and drop it straight onto an Amp or Pedal block.',
   },
 ]
 ---
 
-<section id="capture" class="section" aria-labelledby="capture-title">
-  <div class="container layout">
-    <div>
-      <div class="section-head" data-reveal>
+<CymaticsBand id="capture" labelledby="capture-title" score="capture" align="start">
+  <div class="layout">
+    <div class="copy-col">
+      <div class="section-head" data-reveal="mask">
         <span class="kicker">Capture</span>
         <h2 id="capture-title">Your gear, as a capture</h2>
-        <p>Make Neural Amp Modeler captures of your own amps and pedals, in the browser.</p>
+        <p>Train Neural Amp Modeler captures of your own amps and pedals right in the browser.</p>
       </div>
-      <ol class="steps" data-reveal-stagger>
+      <ol class="steps" data-reveal-stagger data-reveal-variant="led">
         {STEPS.map((step, i) => (
-          <li>
+          <li class="step-card">
             <span class="num" aria-hidden="true">
               <Led on color="accent" />
               {String(i + 1).padStart(2, '0')}
             </span>
-            <h3>{step.title}</h3>
-            <p>{step.text}</p>
+            <div class="step-body">
+              <h3>{step.title}</h3>
+              <p>{step.text}</p>
+            </div>
           </li>
         ))}
       </ol>
+      <div class="actions after" data-reveal="fade">
+        <HardwareButton label="Explore Capture" href="/features/capture" variant="accent" />
+        <HardwareButton label="Capture guide" href="/docs/capture" />
+      </div>
     </div>
-    <div class="shot" data-reveal>
-      <ScreenshotFrame label="Capture">
-        <Picture
-          src={capture}
-          alt="The CAPTURE view after aligning a recording, with diagnostics"
-          widths={[480, 720, 1080]}
-          sizes="(max-width: 960px) calc(100vw - 2 * var(--gutter)), 560px"
-          formats={['avif', 'webp']}
-          fallbackFormat="webp"
-        />
-      </ScreenshotFrame>
+    <div class="shot" data-reveal="scale">
+      <div class="shot-parallax">
+        {SECTION_VIDEO ? (
+          <DemoVideo src={SECTION_VIDEO} poster={capture.src} label="Capture" />
+        ) : (
+          <ScreenshotFrame label="Capture">
+            <Picture
+              src={capture}
+              alt="The CAPTURE view after aligning a recording, with diagnostics"
+              widths={[480, 720, 1080]}
+              sizes="(max-width: 960px) calc(100vw - 2 * var(--gutter)), 560px"
+              formats={['avif', 'webp']}
+              fallbackFormat="webp"
+            />
+          </ScreenshotFrame>
+        )}
+      </div>
     </div>
   </div>
-</section>
+</CymaticsBand>
 
 <style>
   .layout {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
     align-items: center;
     gap: clamp(28px, 5vw, 64px);
   }
@@ -73,28 +89,72 @@ const STEPS = [
   .steps {
     display: flex;
     flex-direction: column;
-    gap: var(--sp-5);
+    gap: var(--sp-3);
     margin: 0;
     padding: 0;
     list-style: none;
+  }
+
+  .step-card {
+    position: relative;
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: start;
+    gap: var(--sp-4);
+    padding: var(--sp-4) var(--sp-5);
+    border: 1px solid var(--seam-strong);
+    border-radius: var(--r-md);
+    background: color-mix(in srgb, var(--panel) 80%, transparent);
+    backdrop-filter: blur(10px);
+    overflow: hidden;
   }
 
   .num {
     display: inline-flex;
     align-items: center;
     gap: var(--sp-2);
+    padding-top: 2px;
     font-family: var(--font-display);
     font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
     color: var(--ink-3);
   }
 
   h3 {
-    margin-top: var(--sp-1);
-    font-size: 18px;
+    margin: 0;
+    font-size: 17px;
   }
 
-  .steps p {
-    margin: var(--sp-2) 0 0;
+  .step-body p {
+    margin: var(--sp-1) 0 0;
     color: var(--ink-2);
+    font-size: 15px;
+  }
+
+  .after {
+    margin-top: var(--sp-6);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    @supports (animation-timeline: view()) {
+      .shot-parallax {
+        animation: capture-float linear both;
+        animation-timeline: view();
+        animation-range: entry 0% cover 55%;
+      }
+    }
+  }
+
+  @keyframes capture-float {
+    from {
+      opacity: 0.5;
+      transform: translateY(36px) scale(0.95);
+    }
+
+    to {
+      opacity: 1;
+      transform: none;
+    }
   }
 </style>

@@ -46,9 +46,35 @@ export interface UnillustratedPage {
   category: string
 }
 
+export type LandingSpotSection = 'home' | 'features' | 'blog'
+
+export type LandingSpotKind =
+  'home-astro' | 'home-room' | 'feature-frontmatter' | 'blog-frontmatter'
+
+export interface LandingSpotItem {
+  id: string
+  section: LandingSpotSection
+  sectionLabel: string
+  title: string
+  subtitle: string
+  file: string
+  kind: LandingSpotKind
+  roomId?: string
+  shotId: string | null
+  imageFile: string | null
+  imageExists: boolean
+  imageSizeBytes: number
+  videoUrl: string | null
+  alt: string
+  recommendedFileName: string
+  supportsVideo: boolean
+  sharedRefs: string[]
+}
+
 export interface MediaSpotsReport {
   generatedAt: string
   shots: MediaShotItem[]
+  landingSpots: LandingSpotItem[]
   videos: MediaVideoItem[]
   docPages: DocPageEntry[]
   unillustratedPages: UnillustratedPage[]
@@ -56,6 +82,7 @@ export interface MediaSpotsReport {
     totalShots: number
     existingShots: number
     missingShots: number
+    landingSpotsCount: number
     totalVideos: number
     unillustratedCount: number
     illustratedSections: number

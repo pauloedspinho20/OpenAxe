@@ -9,7 +9,10 @@ import rig from '../../assets/screenshots/hero-rig.webp'
 import { PLATFORMS } from '../../data/platforms'
 import { WEB_APP_URL } from '../../data/site'
 import BrandList from '../brand/BrandList.astro'
+import DemoVideo from '../DemoVideo.astro'
 import HeroVisual from '../../heroVisual/HeroVisual'
+
+const SECTION_VIDEO: string | undefined = undefined
 
 const live = PLATFORMS.filter((p) => p.status !== 'planned')
 const planned = PLATFORMS.filter((p) => p.status === 'planned')
@@ -71,16 +74,20 @@ const planned = PLATFORMS.filter((p) => p.status === 'planned')
 
     <div class="shot">
       <div class="shot-tilt">
-        <ScreenshotFrame label="Rig">
-          <Picture
-            src={rig}
-            alt="The RIG view: a full signal chain of amp, cab and effect blocks on the grid"
-            widths={[640, 960, 1440, 2000]}
-            sizes="(max-width: 1264px) calc(100vw - 2 * var(--gutter)), 1200px"
-            formats={['avif', 'webp']}
-            fallbackFormat="webp"
-          />
-        </ScreenshotFrame>
+        {SECTION_VIDEO ? (
+          <DemoVideo src={SECTION_VIDEO} poster={rig.src} label="Rig" />
+        ) : (
+          <ScreenshotFrame label="Rig">
+            <Picture
+              src={rig}
+              alt="The RIG view: a full signal chain of amp, cab and effect blocks on the grid"
+              widths={[640, 960, 1440, 2000]}
+              sizes="(max-width: 1264px) calc(100vw - 2 * var(--gutter)), 1200px"
+              formats={['avif', 'webp']}
+              fallbackFormat="webp"
+            />
+          </ScreenshotFrame>
+        )}
       </div>
     </div>
   </div>

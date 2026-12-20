@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { createRequire } from 'node:module'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { Plugin } from 'vite'
@@ -32,6 +33,19 @@ interface ApplyVideoBody {
   videoUrl: string
   spotFiles: string[]
   label?: string
+}
+
+export type LandingSpotKind =
+  'home-astro' | 'home-room' | 'feature-frontmatter' | 'blog-frontmatter'
+
+interface ApplyLandingSpotBody {
+  spotKind: LandingSpotKind
+  pageFile: string
+  roomId?: string
+  mediaType: 'image' | 'video'
+  assetFile?: string
+  videoUrl?: string | null
+  alt?: string
 }
 
 const MIME_BY_EXT: Record<string, string> = {
@@ -84,10 +98,12 @@ interface SharpPipeline {
 
 type SharpFactory = (input: Buffer) => SharpPipeline
 
-async function loadSharp(repoRoot: string): Promise<SharpFactory> {
-  const sharpPath = path.join(repoRoot, 'apps/landing/node_modules/sharp/lib/index.js')
-  const mod = await import(pathToFileURL(sharpPath).href)
-  return mod.default as SharpFactory
+export async function loadSharp(repoRoot: string): Promise<SharpFactory> {
+  const requireFromLanding = createRequire(path.join(repoRoot, 'apps/landing/package.json'))
+  const resolved = requireFromLanding.resolve('sharp')
+  const mod = (await import(pathToFileURL(resolved).href)) as { default?: SharpFactory }
+  const fn = mod.default ?? (requireFromLanding('sharp') as SharpFactory)
+  return fn
 }
 
 async function loadSpotScanner(repoRoot: string) {
@@ -158,6 +174,162 @@ function insertOrReplaceInSection(
   return `${source.slice(0, headingEnd)}\n\n${snippet}\n\n${trimmedBody}${source.slice(sectionEnd)}`
 }
 
+function toRelativeImport(fromFile: string, toFile: string): string {
+  const rel = path.relative(path.dirname(fromFile), toFile).replace(/\\/g, '/')
+  return rel.startsWith('.') ? rel : `./${rel}`
+}
+
+export function applyMediaToHomeAstro(
+  source: string,
+  absPage: string,
+  opts: { mediaType: 'image' | 'video'; absAsset?: string; videoUrl?: string | null; alt?: string },
+): string {
+  if (opts.mediaType === 'video') {
+    const replacement = opts.videoUrl
+      ? `const SECTION_VIDEO: string | undefined = '${opts.videoUrl}'`
+      : 'const SECTION_VIDEO: string | undefined = undefined'
+    if (/^const\s+SECTION_VIDEO(?:\s*:\s*[^=]+)?\s*=\s*.+$/m.test(source)) {
+      return source.replace(/^const\s+SECTION_VIDEO(?:\s*:\s*[^=]+)?\s*=\s*.+$/m, replacement)
+    }
+    return source
+  }
+
+  let next = source
+  if (opts.absAsset) {
+    const relImport = toRelativeImport(absPage, opts.absAsset)
+    next = next.replace(
+      /(import\s+\w+\s+from\s+['"])([^'"]*assets\/screenshots\/[^'"]+)(['"])/,
+      `$1${relImport}$3`,
+    )
+  }
+  if (opts.alt) {
+    const safeAlt = opts.alt.replace(/"/g, '&quot;')
+    next = next.replace(/(<Picture[\s\S]*?\balt=)"[^"]*"/, `$1"${safeAlt}"`)
+  }
+  return next
+}
+
+export function applyMediaToRoomsTs(
+  source: string,
+  absPage: string,
+  roomId: string,
+  opts: { mediaType: 'image' | 'video'; absAsset?: string; videoUrl?: string | null; alt?: string },
+): string {
+  const escapedId = roomId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const roomBlockRe = new RegExp(`(\\{\\s*id:\\s*'${escapedId}'[\\s\\S]*?\\})`)
+  const blockMatch = source.match(roomBlockRe)
+  if (!blockMatch) return source
+
+  if (opts.mediaType === 'video') {
+    const updatedBlock = opts.videoUrl
+      ? /\bvideo:\s*['"][^'"]+['"]/.test(blockMatch[1])
+        ? blockMatch[1].replace(/\bvideo:\s*['"][^'"]+['"]/, `video: '${opts.videoUrl}'`)
+        : blockMatch[1].replace(/(image:\s*\w+,)/, `$1\n    video: '${opts.videoUrl}',`)
+      : blockMatch[1].replace(/\r?\n[ \t]*video:\s*['"][^'"]+['"],?/, '')
+    return source.replace(roomBlockRe, updatedBlock)
+  }
+
+  let next = source
+  if (opts.absAsset) {
+    const relImport = toRelativeImport(absPage, opts.absAsset)
+    const importRe = /import\s+(\w+)\s+from\s+['"]([^'"]*assets\/screenshots\/[^'"]+)['"]/g
+    let existingVarForPath: string | null = null
+    let m: RegExpExecArray | null
+    while ((m = importRe.exec(next)) !== null) {
+      if (m[2] === relImport) {
+        existingVarForPath = m[1]
+        break
+      }
+    }
+
+    const currentVar = blockMatch[1].match(/\bimage:\s*(\w+)/)?.[1]
+    if (existingVarForPath) {
+      if (currentVar && currentVar !== existingVarForPath) {
+        next = next.replace(roomBlockRe, (blk) =>
+          blk.replace(/\bimage:\s*\w+/, `image: ${existingVarForPath}`),
+        )
+      }
+    } else if (currentVar) {
+      const usageCount = (next.match(new RegExp(`\\bimage:\\s*${currentVar}\\b`, 'g')) ?? []).length
+      if (usageCount <= 1) {
+        next = next.replace(
+          new RegExp(`(import\\s+${currentVar}\\s+from\\s+['"])([^'"]+)(['"])`),
+          `$1${relImport}$3`,
+        )
+      } else {
+        const capId = roomId.charAt(0).toUpperCase() + roomId.slice(1).replace(/[^a-zA-Z0-9]/g, '')
+        const freshVar = `room${capId}Img`
+        const importLine = `import ${freshVar} from '${relImport}'`
+        if (!next.includes(importLine)) {
+          next = next.replace(
+            /(import\s+\w+\s+from\s+['"][^'"]*assets\/screenshots\/[^'"]+['"]\r?\n)(?!import\s+\w+\s+from\s+['"][^'"]*assets\/screenshots\/)/,
+            `$1${importLine}\n`,
+          )
+        }
+        next = next.replace(roomBlockRe, (blk) =>
+          blk.replace(/\bimage:\s*\w+/, `image: ${freshVar}`),
+        )
+      }
+    }
+  }
+
+  if (opts.alt) {
+    const safeAlt = opts.alt.replace(/\\/g, '\\\\').replace(/'/g, "\\'")
+    next = next.replace(roomBlockRe, (blk) => blk.replace(/\balt:\s*'[^']*'/, `alt: '${safeAlt}'`))
+  }
+  return next
+}
+
+export function applyMediaToFeatureFrontmatter(
+  source: string,
+  absPage: string,
+  opts: { mediaType: 'image' | 'video'; absAsset?: string; videoUrl?: string | null; alt?: string },
+): string {
+  if (opts.mediaType === 'video') {
+    if (opts.videoUrl) {
+      if (/^video:\s*.+$/m.test(source)) {
+        return source.replace(/^video:\s*.+$/m, `video: ${opts.videoUrl}`)
+      }
+      return source.replace(/^(screenshot:\s*.+)$/m, `$1\nvideo: ${opts.videoUrl}`)
+    }
+    return source.replace(/^video:\s*.+\r?\n/m, '')
+  }
+
+  let next = source
+  if (opts.absAsset) {
+    const relPath = toRelativeImport(absPage, opts.absAsset)
+    next = next.replace(/^screenshot:\s*.+$/m, `screenshot: ${relPath}`)
+  }
+  if (opts.alt) {
+    next = next.replace(/^screenshotAlt:\s*.+$/m, `screenshotAlt: ${opts.alt}`)
+  }
+  return next
+}
+
+export function applyMediaToBlogFrontmatter(
+  source: string,
+  absPage: string,
+  opts: { absAsset?: string; alt?: string },
+): string {
+  let next = source
+  if (opts.absAsset) {
+    const relPath = toRelativeImport(absPage, opts.absAsset)
+    if (/^cover:\s*.+$/m.test(next)) {
+      next = next.replace(/^cover:\s*.+$/m, `cover: ${relPath}`)
+    } else {
+      next = next.replace(/^(tags:\s*.+)$/m, `$1\ncover: ${relPath}`)
+    }
+  }
+  if (opts.alt) {
+    if (/^coverAlt:\s*.+$/m.test(next)) {
+      next = next.replace(/^coverAlt:\s*.+$/m, `coverAlt: ${opts.alt}`)
+    } else if (/^cover:\s*.+$/m.test(next)) {
+      next = next.replace(/^(cover:\s*.+)$/m, `$1\ncoverAlt: ${opts.alt}`)
+    }
+  }
+  return next
+}
+
 function applyVideoToContentFile(
   source: string,
   absPage: string,
@@ -166,16 +338,43 @@ function applyVideoToContentFile(
   videoUrl: string,
   label: string,
 ): string {
+  const relFromSrc = path.relative(path.join(landingDir, 'src'), absPage).replace(/\\/g, '/')
+
+  // 0. Homepage Astro components (Hero.astro, CaptureSteps.astro)
+  if (relFromSrc.startsWith('components/home/') && absPage.endsWith('.astro')) {
+    return applyMediaToHomeAstro(source, absPage, { mediaType: 'video', videoUrl })
+  }
+
+  // 0b. Homepage Rooms data (rooms.ts) — match rooms importing /${shotId}.webp
+  if (relFromSrc === 'data/rooms.ts') {
+    const escaped = shotId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const importMatch = source.match(
+      new RegExp(`import\\s+(\\w+)\\s+from\\s+['"][^'"]*\\/${escaped}\\.webp['"]`),
+    )
+    if (!importMatch) return source
+    const imgVar = importMatch[1]
+    let next = source
+    const roomBlockRe = /\{\s*id:\s*'([^']+)'[\s\S]*?\}/g
+    let rm: RegExpExecArray | null
+    const matchingRoomIds: string[] = []
+    while ((rm = roomBlockRe.exec(source)) !== null) {
+      if (new RegExp(`\\bimage:\\s*${imgVar}\\b`).test(rm[0])) {
+        matchingRoomIds.push(rm[1])
+      }
+    }
+    for (const roomId of matchingRoomIds) {
+      next = applyMediaToRoomsTs(next, absPage, roomId, { mediaType: 'video', videoUrl })
+    }
+    return next
+  }
+
   const relFromContent = path
     .relative(path.join(landingDir, 'src/content'), absPage)
     .replace(/\\/g, '/')
 
   // 1. Feature pages (frontmatter `screenshot:` + optional `video:`)
   if (relFromContent.startsWith('features/')) {
-    if (/^video:\s*.+$/m.test(source)) {
-      return source.replace(/^video:\s*.+$/m, `video: ${videoUrl}`)
-    }
-    return source.replace(/^(screenshot:\s*.+)$/m, `$1\nvideo: ${videoUrl}`)
+    return applyMediaToFeatureFrontmatter(source, absPage, { mediaType: 'video', videoUrl })
   }
 
   // 2. Docs (.mdx or .md) — replace the matching markdown image or update existing video
@@ -212,9 +411,23 @@ function applyVideoToContentFile(
  */
 export function mediaStudioPlugin(repoRoot: string): Plugin {
   const landingDir = path.join(repoRoot, 'apps/landing')
+  const landingSrcDir = path.join(landingDir, 'src')
   const screenshotsDir = path.join(landingDir, 'src/assets/screenshots')
   const publicMediaDir = path.join(landingDir, 'public/media')
   const contentDir = path.join(landingDir, 'src/content')
+  const homeComponentsDir = path.join(landingDir, 'src/components/home')
+  const roomsDataFile = path.join(landingDir, 'src/data/rooms.ts')
+
+  function assertAllowedLandingPage(relFile: string): string {
+    const abs = assertInside(landingSrcDir, path.join(repoRoot, relFile))
+    const inContent = abs === contentDir || abs.startsWith(contentDir + path.sep)
+    const inHome = abs === homeComponentsDir || abs.startsWith(homeComponentsDir + path.sep)
+    const isRooms = abs === path.resolve(roomsDataFile)
+    if (!inContent && !inHome && !isRooms) {
+      throw new Error(`File is not an editable landing page: ${relFile}`)
+    }
+    return abs
+  }
 
   return {
     name: 'openaxe-media-studio',
@@ -390,7 +603,7 @@ export function mediaStudioPlugin(repoRoot: string): Plugin {
             }
             const updatedFiles: string[] = []
             for (const relFile of body.spotFiles) {
-              const absPage = assertInside(contentDir, path.join(repoRoot, relFile))
+              const absPage = assertAllowedLandingPage(relFile)
               if (!existsSync(absPage)) continue
               const original = await readFile(absPage, 'utf8')
               const next = applyVideoToContentFile(
@@ -407,6 +620,66 @@ export function mediaStudioPlugin(repoRoot: string): Plugin {
               }
             }
             sendJson(res, 200, { ok: true, updatedFiles })
+            return
+          }
+
+          if (req.method === 'POST' && pathname === '/__media-studio/apply-landing-spot') {
+            const body = await readJsonBody<ApplyLandingSpotBody>(req)
+            if (!body.pageFile || !body.spotKind || !body.mediaType) {
+              sendJson(res, 400, { error: 'Missing pageFile, spotKind, or mediaType' })
+              return
+            }
+            const absPage = assertAllowedLandingPage(body.pageFile)
+            if (!existsSync(absPage)) {
+              sendJson(res, 404, { error: `Page not found: ${body.pageFile}` })
+              return
+            }
+            const absAsset = body.assetFile
+              ? assertInside(screenshotsDir, path.join(repoRoot, body.assetFile))
+              : undefined
+            const original = await readFile(absPage, 'utf8')
+            let next = original
+
+            if (body.spotKind === 'home-astro') {
+              next = applyMediaToHomeAstro(original, absPage, {
+                mediaType: body.mediaType,
+                absAsset,
+                videoUrl: body.videoUrl,
+                alt: body.alt,
+              })
+            } else if (body.spotKind === 'home-room') {
+              if (!body.roomId) {
+                sendJson(res, 400, { error: 'Missing roomId for home-room spot' })
+                return
+              }
+              next = applyMediaToRoomsTs(original, absPage, body.roomId, {
+                mediaType: body.mediaType,
+                absAsset,
+                videoUrl: body.videoUrl,
+                alt: body.alt,
+              })
+            } else if (body.spotKind === 'feature-frontmatter') {
+              next = applyMediaToFeatureFrontmatter(original, absPage, {
+                mediaType: body.mediaType,
+                absAsset,
+                videoUrl: body.videoUrl,
+                alt: body.alt,
+              })
+            } else if (body.spotKind === 'blog-frontmatter') {
+              next = applyMediaToBlogFrontmatter(original, absPage, {
+                absAsset,
+                alt: body.alt,
+              })
+            }
+
+            if (next !== original) {
+              await writeFile(absPage, next, 'utf8')
+            }
+            sendJson(res, 200, {
+              ok: true,
+              pageFile: body.pageFile,
+              changed: next !== original,
+            })
             return
           }
 

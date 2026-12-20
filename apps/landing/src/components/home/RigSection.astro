@@ -13,13 +13,13 @@ const intro = `This is the app's RIG view, running here on the same engine: the 
 
 <section id="rig" class="section" aria-labelledby="rig-title">
   <div class="container">
-    <div class="section-head" data-reveal>
+    <div class="section-head" data-reveal="mask">
       <span class="kicker">Try it here</span>
       <h2 id="rig-title">Play the rig</h2>
       <p>{intro}</p>
     </div>
   </div>
-  <div class="wide" data-reveal>
+  <div class="wide" data-reveal="scale">
     <RigPlayground client:visible appUrl={WEB_APP_URL} />
   </div>
   <div class="container">

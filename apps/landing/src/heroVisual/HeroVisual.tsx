@@ -2,10 +2,9 @@
  * Hero island: the logo becomes a LogoKnob that sets the frequency of the
  * VISUALS Cymatics scene running behind the hero. Without JS the static logo
  * and the grid background stay; without WebGPU/WebGL2, or on a software
- * renderer (no real GPU), the knob still turns over the grid. The tuning panel
- * (./TunePanel.tsx) is not mounted; its comment says how to bring it back.
+ * renderer (no real GPU), the knob still turns over the grid.
  *
- * Mounted by index.astro as `client:only="react"`, so it never renders on the
+ * Mounted by Hero.astro as `client:only="react"`, so it never renders on the
  * server and the static logo is what crawlers and no-JS visitors see.
  */
 import { useEffect } from 'react'

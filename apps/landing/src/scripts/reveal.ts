@@ -1,15 +1,15 @@
 /**
- * Scroll reveal for the marketing pages (Base.astro loads it).
+ * Scroll reveal and count-up telemetry for marketing pages (Base.astro loads it).
  *
- * - `data-reveal`: the element fades and rises in when it scrolls into view.
- * - `data-reveal-stagger`: each child does, one after another.
- * - `data-count="40"` (optional `data-count-suffix`): the number counts up
- *   from zero when revealed. The real value is in the HTML, so no-JS
- *   visitors and crawlers read it.
+ * - `data-reveal` (optional value: `mask`, `scale`, `led`, `fade`, or default
+ *   rise): reveals when scrolled into view.
+ * - `data-reveal-stagger` (optional `data-reveal-variant`): reveals children
+ *   sequentially.
+ * - `data-count="40"` (optional `data-count-suffix`): counts up from zero when
+ *   revealed. The real value is in the HTML for no-JS visitors and crawlers.
  *
  * Only what is still below the fold when this runs is hidden, so nothing that
- * was already painted blinks out. With reduced motion, or without
- * IntersectionObserver, nothing changes.
+ * was already painted blinks out.
  */
 const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -18,7 +18,7 @@ function countUp(el: HTMLElement) {
   if (!Number.isFinite(target)) return
   const suffix = el.dataset.countSuffix ?? ''
   const start = performance.now()
-  const duration = 1200
+  const duration = 1100
   const step = (now: number) => {
     const t = Math.min(1, (now - start) / duration)
     const eased = 1 - Math.pow(1 - t, 3)
@@ -32,11 +32,18 @@ if (!reduce && 'IntersectionObserver' in window) {
   const fold = window.innerHeight
   const targets: HTMLElement[] = []
 
-  document.querySelectorAll<HTMLElement>('[data-reveal]').forEach((el) => targets.push(el))
+  document.querySelectorAll<HTMLElement>('[data-reveal]').forEach((el) => {
+    const kind = el.dataset.reveal?.trim()
+    if (kind) el.dataset.revealKind = kind
+    targets.push(el)
+  })
+
   document.querySelectorAll<HTMLElement>('[data-reveal-stagger]').forEach((group) => {
+    const variant = group.dataset.revealVariant?.trim()
     Array.from(group.children).forEach((child, i) => {
       if (!(child instanceof HTMLElement)) return
       child.style.setProperty('--reveal-i', String(Math.min(i, 8)))
+      if (variant && !child.dataset.revealKind) child.dataset.revealKind = variant
       targets.push(child)
     })
   })

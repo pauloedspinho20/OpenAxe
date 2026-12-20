@@ -1,9 +1,8 @@
 ---
 /**
- * A full-bleed band with the Cymatics scene playing behind its content
- * (heroVisual/CymaticsBand.tsx). The content goes in the default slot. Until
- * the scene runs, or where it can't, the band shows a still grid and glow, so
- * it reads the same without WebGPU or JS.
+ * A full-bleed band with its own independent Cymatics scene playing behind its
+ * content (heroVisual/CymaticsBand.tsx). Each band starts lazily near the
+ * viewport and pauses itself off screen.
  */
 import type { BandScoreId } from '../../heroVisual/bandScores'
 import CymaticsBandVisual from '../../heroVisual/CymaticsBand'
@@ -14,20 +13,20 @@ interface Props {
   labelledby: string
   score: BandScoreId
   /** Where the content sits; the fade behind it follows. */
-  align?: 'center' | 'start'
-  readout?: boolean
+  align?: 'center' | 'start' | 'full'
+  class?: string
 }
 
-const { id, labelledby, score, align = 'center', readout = true } = Astro.props
+const { id, labelledby, score, align = 'center', class: className } = Astro.props
 ---
 
 <section
   id={id}
-  class:list={['band', `band--${align}`]}
+  class:list={['band', `band--${align}`, className]}
   aria-labelledby={labelledby}
   data-cymatics-band
 >
-  <CymaticsBandVisual client:visible score={score} readout={readout} />
+  <CymaticsBandVisual client:visible score={score} />
   <div class="container band-body">
     <slot />
   </div>
@@ -38,10 +37,7 @@ const { id, labelledby, score, align = 'center', readout = true } = Astro.props
     position: relative;
     isolation: isolate;
     overflow: clip;
-    min-height: clamp(420px, 62vh, 640px);
-    display: grid;
-    align-items: center;
-    padding-block: clamp(64px, 10vw, 120px);
+    padding-block: clamp(56px, 9vw, 112px);
     border-block: 1px solid var(--seam);
     background:
       radial-gradient(
@@ -56,6 +52,12 @@ const { id, labelledby, score, align = 'center', readout = true } = Astro.props
       100% 100%;
   }
 
+  .band--center {
+    min-height: clamp(380px, 56vh, 580px);
+    display: grid;
+    align-items: center;
+  }
+
   .band.is-live {
     background: var(--chassis);
   }
@@ -65,34 +67,12 @@ const { id, labelledby, score, align = 'center', readout = true } = Astro.props
     inset: 0;
     z-index: -1;
     opacity: 0;
-    transition: opacity 1.4s ease;
+    transition: opacity 1.2s ease;
     pointer-events: none;
   }
 
   .band.is-live :global(.cymatics-band-visual) {
-    opacity: 0.9;
-  }
-
-  /* The fade that keeps the copy readable over the sand. */
-  .band :global(.cymatics-band-visual)::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background: radial-gradient(
-      ellipse 46% 52% at 50% 50%,
-      color-mix(in srgb, var(--chassis) 82%, transparent) 0%,
-      color-mix(in srgb, var(--chassis) 40%, transparent) 60%,
-      transparent 100%
-    );
-  }
-
-  .band--start :global(.cymatics-band-visual)::after {
-    background: linear-gradient(
-      to right,
-      var(--chassis) 0%,
-      color-mix(in srgb, var(--chassis) 70%, transparent) 45%,
-      transparent 75%
-    );
+    opacity: 0.85;
   }
 
   .band-body {
@@ -104,32 +84,6 @@ const { id, labelledby, score, align = 'center', readout = true } = Astro.props
     flex-direction: column;
     align-items: center;
     text-align: center;
-  }
-
-  .band :global(.cymatics-band-readout) {
-    position: absolute;
-    right: var(--gutter);
-    bottom: var(--sp-4);
-    z-index: 1;
-    display: inline-flex;
-    align-items: center;
-    gap: var(--sp-2);
-    margin: 0;
-    padding: var(--sp-1) var(--sp-3);
-    border: 1px solid var(--seam-strong);
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--panel-recessed) 80%, transparent);
-    font-family: var(--font-display);
-    font-size: 11px;
-    letter-spacing: 0.08em;
-    color: var(--ink-2);
-    backdrop-filter: blur(6px);
-    opacity: 0;
-    transition: opacity 600ms ease;
-  }
-
-  .band.is-live :global(.cymatics-band-readout) {
-    opacity: 1;
   }
 
   @media (prefers-reduced-motion: reduce) {

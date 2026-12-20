@@ -1,28 +1,21 @@
 ---
 import { getCollection } from 'astro:content'
 import CaptureSteps from '../components/home/CaptureSteps.astro'
-import DocsSection from '../components/home/DocsSection.astro'
-import FinalCta from '../components/home/FinalCta.astro'
-import NumbersBand from '../components/home/NumbersBand.astro'
-import SoundShapes from '../components/home/SoundShapes.astro'
 import FaqList from '../components/home/FaqList.astro'
+import FinalCta from '../components/home/FinalCta.astro'
 import Hero from '../components/home/Hero.astro'
-import LatestPosts from '../components/home/LatestPosts.astro'
-import { getPosts } from '../data/blog'
 import OpenSourcePanel from '../components/home/OpenSourcePanel.astro'
 import PlatformMatrix from '../components/home/PlatformMatrix.astro'
-import QuickStart from '../components/home/QuickStart.astro'
 import RigSection from '../components/home/RigSection.astro'
 import Rooms from '../components/home/Rooms.astro'
 import { LATEST_VERSION } from '../data/releases'
 import { STATS } from '../data/stats'
 import Base from '../layouts/Base.astro'
-import CompatSection from '../components/CompatSection.astro'
-import GitHubStats from '../components/GitHubStats.astro'
 import { markdownToText } from '../lib/text'
 
 const site = Astro.site!
-const faq = (await getCollection('faq')).sort((a, b) => a.data.order - b.data.order)
+const allFaq = (await getCollection('faq')).sort((a, b) => a.data.order - b.data.order)
+const topFaq = allFaq.slice(0, 5)
 
 const softwareApplication = {
   '@context': 'https://schema.org',
@@ -46,7 +39,7 @@ const softwareApplication = {
 const faqPage = {
   '@context': 'https://schema.org',
   '@type': 'FAQPage',
-  mainEntity: faq.map((entry) => ({
+  mainEntity: topFaq.map((entry) => ({
     '@type': 'Question',
     name: entry.data.question,
     acceptedAnswer: { '@type': 'Answer', text: markdownToText(entry.body ?? '') },
@@ -62,20 +55,15 @@ const faqPage = {
   renderBlockingId="hero"
 >
   <link slot="head" rel="preload" as="image" href="/logo.svg" fetchpriority="high" />
+  <div class="signal-rail" aria-hidden="true"></div>
   <main id="main">
     <Hero />
     <Rooms />
     <RigSection />
-    <SoundShapes />
     <CaptureSteps />
-    <QuickStart />
-    <DocsSection />
-    <NumbersBand />
     <PlatformMatrix />
-    <CompatSection />
     <OpenSourcePanel />
-    <LatestPosts posts={await getPosts()} />
-    <FaqList entries={faq} />
+    <FaqList entries={topFaq} />
     <FinalCta />
   </main>
 </Base>

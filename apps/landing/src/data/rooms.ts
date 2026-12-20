@@ -15,6 +15,8 @@ export interface Room {
   readonly title: string
   readonly summary: string
   readonly image: ImageMetadata
+  /** Optional demo video under /media/ shown instead of the static screenshot. */
+  readonly video?: string
   readonly alt: string
 }
 

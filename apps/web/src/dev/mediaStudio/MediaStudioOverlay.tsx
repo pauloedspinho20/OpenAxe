@@ -5,6 +5,8 @@ import type {
   CaptureTarget,
   CapturedArtifact,
   DocPageEntry,
+  LandingSpotItem,
+  LandingSpotSection,
   MediaShotItem,
   MediaSpotsReport,
 } from './types'
@@ -95,7 +97,11 @@ export function MediaStudioOverlay() {
 
   const [artifact, setArtifact] = useState<CapturedArtifact | null>(null)
   const [report, setReport] = useState<MediaSpotsReport | null>(null)
-  const [spotTab, setSpotTab] = useState<'existing' | 'docs'>('existing')
+  const [spotTab, setSpotTab] = useState<'landing' | 'existing' | 'docs'>('landing')
+  const [landingFilter, setLandingFilter] = useState<'all' | LandingSpotSection>('all')
+  const [selectedLandingId, setSelectedLandingId] = useState<string>('')
+  const [landingFileName, setLandingFileName] = useState('')
+  const [landingAlt, setLandingAlt] = useState('')
   const [search, setSearch] = useState('')
   const [onlyEmptyDocs, setOnlyEmptyDocs] = useState(false)
   const [selectedShotId, setSelectedShotId] = useState<string>('')
@@ -199,6 +205,27 @@ export function MediaStudioOverlay() {
     dragRef.current = null
   }, [])
 
+  const filteredLandingSpots = useMemo(() => {
+    if (!report) return []
+    const q = search.trim().toLowerCase()
+    return (report.landingSpots ?? []).filter((spot) => {
+      if (landingFilter !== 'all' && spot.section !== landingFilter) return false
+      if (!q) return true
+      return (
+        spot.title.toLowerCase().includes(q) ||
+        spot.subtitle.toLowerCase().includes(q) ||
+        spot.id.toLowerCase().includes(q) ||
+        spot.file.toLowerCase().includes(q) ||
+        (spot.imageFile ?? '').toLowerCase().includes(q)
+      )
+    })
+  }, [report, search, landingFilter])
+
+  const selectedLandingSpot: LandingSpotItem | undefined = useMemo(
+    () => report?.landingSpots?.find((s) => s.id === selectedLandingId),
+    [report, selectedLandingId],
+  )
+
   const filteredShots = useMemo(() => {
     if (!report) return []
     const q = search.trim().toLowerCase()
@@ -237,7 +264,12 @@ export function MediaStudioOverlay() {
     () =>
       (selectedShot?.spots ?? [])
         .map((s) => s.file)
-        .filter((f) => f.startsWith('apps/landing/src/content/') && /\.(md|mdx)$/.test(f)),
+        .filter(
+          (f) =>
+            (f.startsWith('apps/landing/src/content/') && /\.(md|mdx)$/.test(f)) ||
+            (f.startsWith('apps/landing/src/components/home/') && f.endsWith('.astro')) ||
+            f === 'apps/landing/src/data/rooms.ts',
+        ),
     [selectedShot],
   )
 
@@ -331,6 +363,163 @@ export function MediaStudioOverlay() {
         kind: 'err',
         text: err instanceof Error ? err.message : 'Video recording failed to start',
       })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleSaveToLandingSpot = async (mode: 'replace-file' | 'dedicated') => {
+    if (!artifact || !selectedLandingSpot) return
+    setBusy(true)
+    setStatus(null)
+    try {
+      const dataBase64 = await blobToBase64(artifact.blob)
+      const altText = landingAlt.trim() || selectedLandingSpot.alt
+
+      if (artifact.kind === 'image') {
+        let targetFile = selectedLandingSpot.imageFile ?? ''
+        if (mode === 'dedicated' || !targetFile) {
+          const baseName = slugifyFileName(
+            landingFileName || selectedLandingSpot.recommendedFileName || selectedLandingSpot.id,
+          )
+          if (!baseName) {
+            setStatus({ kind: 'err', text: 'Enter a valid filename first.' })
+            setBusy(false)
+            return
+          }
+          targetFile = `apps/landing/src/assets/screenshots/${baseName}.webp`
+        }
+
+        const saveRes = await fetch('/__media-studio/save-image', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ dataBase64, targetFile, quality: 90 }),
+        })
+        const saveJson = (await saveRes.json()) as {
+          ok?: boolean
+          error?: string
+          sizeBytes?: number
+        }
+        if (!saveRes.ok || !saveJson.ok) {
+          throw new Error(saveJson.error ?? `HTTP ${saveRes.status}`)
+        }
+
+        if (
+          mode === 'dedicated' ||
+          !selectedLandingSpot.imageFile ||
+          altText !== selectedLandingSpot.alt
+        ) {
+          const applyRes = await fetch('/__media-studio/apply-landing-spot', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              spotKind: selectedLandingSpot.kind,
+              pageFile: selectedLandingSpot.file,
+              roomId: selectedLandingSpot.roomId,
+              mediaType: 'image',
+              assetFile: targetFile,
+              alt: altText,
+            }),
+          })
+          const applyJson = (await applyRes.json()) as { ok?: boolean; error?: string }
+          if (!applyRes.ok || !applyJson.ok) {
+            throw new Error(applyJson.error ?? `HTTP ${applyRes.status}`)
+          }
+        }
+
+        setStatus({
+          kind: 'ok',
+          text:
+            mode === 'dedicated'
+              ? `Saved ${targetFile.split('/').pop()} and wired it to ${selectedLandingSpot.title} (${((saveJson.sizeBytes ?? 0) / 1024).toFixed(1)} KB).`
+              : `Replaced ${targetFile.split('/').pop()} for ${selectedLandingSpot.title} (${((saveJson.sizeBytes ?? 0) / 1024).toFixed(1)} KB).`,
+        })
+      } else {
+        if (!selectedLandingSpot.supportsVideo) {
+          setStatus({ kind: 'err', text: `${selectedLandingSpot.title} only supports images.` })
+          setBusy(false)
+          return
+        }
+        const baseName = slugifyFileName(
+          landingFileName || selectedLandingSpot.recommendedFileName || selectedLandingSpot.id,
+        )
+        if (!baseName) {
+          setStatus({ kind: 'err', text: 'Enter a valid filename first.' })
+          setBusy(false)
+          return
+        }
+        const ext = artifact.mimeType.includes('mp4') ? 'mp4' : 'webm'
+        const targetFile = `apps/landing/public/media/${baseName}.${ext}`
+        const saveRes = await fetch('/__media-studio/save-video', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ dataBase64, targetFile }),
+        })
+        const saveJson = (await saveRes.json()) as {
+          ok?: boolean
+          error?: string
+          publicUrl?: string
+          sizeBytes?: number
+        }
+        if (!saveRes.ok || !saveJson.ok || !saveJson.publicUrl) {
+          throw new Error(saveJson.error ?? `HTTP ${saveRes.status}`)
+        }
+
+        const applyRes = await fetch('/__media-studio/apply-landing-spot', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            spotKind: selectedLandingSpot.kind,
+            pageFile: selectedLandingSpot.file,
+            roomId: selectedLandingSpot.roomId,
+            mediaType: 'video',
+            videoUrl: saveJson.publicUrl,
+          }),
+        })
+        const applyJson = (await applyRes.json()) as { ok?: boolean; error?: string }
+        if (!applyRes.ok || !applyJson.ok) {
+          throw new Error(applyJson.error ?? `HTTP ${applyRes.status}`)
+        }
+
+        setStatus({
+          kind: 'ok',
+          text: `Saved ${saveJson.publicUrl} (${((saveJson.sizeBytes ?? 0) / 1024).toFixed(0)} KB) and applied to ${selectedLandingSpot.title}.`,
+        })
+      }
+
+      await loadSpots()
+    } catch (err) {
+      setStatus({ kind: 'err', text: err instanceof Error ? err.message : 'Save failed' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleClearLandingVideo = async () => {
+    if (!selectedLandingSpot?.videoUrl) return
+    setBusy(true)
+    setStatus(null)
+    try {
+      const res = await fetch('/__media-studio/apply-landing-spot', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          spotKind: selectedLandingSpot.kind,
+          pageFile: selectedLandingSpot.file,
+          roomId: selectedLandingSpot.roomId,
+          mediaType: 'video',
+          videoUrl: null,
+        }),
+      })
+      const json = (await res.json()) as { ok?: boolean; error?: string }
+      if (!res.ok || !json.ok) throw new Error(json.error ?? `HTTP ${res.status}`)
+      setStatus({
+        kind: 'ok',
+        text: `Reverted ${selectedLandingSpot.title} to its static screenshot.`,
+      })
+      await loadSpots()
+    } catch (err) {
+      setStatus({ kind: 'err', text: err instanceof Error ? err.message : 'Update failed' })
     } finally {
       setBusy(false)
     }
@@ -729,7 +918,13 @@ export function MediaStudioOverlay() {
                 {artifact && (
                   <div
                     className={
-                      spotTab === 'existing' && selectedShot?.exists && artifact.kind === 'image'
+                      (spotTab === 'existing' &&
+                        selectedShot?.exists &&
+                        artifact.kind === 'image') ||
+                      (spotTab === 'landing' &&
+                        selectedLandingSpot?.imageExists &&
+                        selectedLandingSpot.imageFile &&
+                        artifact.kind === 'image')
                         ? styles.previewGrid
                         : styles.previewSingle
                     }
@@ -742,6 +937,18 @@ export function MediaStudioOverlay() {
                           <img
                             src={`/__media-studio/asset?path=${encodeURIComponent(selectedShot.file)}&t=${report?.generatedAt ?? ''}`}
                             alt={selectedShot.alt}
+                          />
+                        </div>
+                      )}
+                    {spotTab === 'landing' &&
+                      selectedLandingSpot?.imageExists &&
+                      selectedLandingSpot.imageFile &&
+                      artifact.kind === 'image' && (
+                        <div className={styles.previewBox}>
+                          <span className={styles.meta}>Current ({selectedLandingSpot.title})</span>
+                          <img
+                            src={`/__media-studio/asset?path=${encodeURIComponent(selectedLandingSpot.imageFile)}&t=${report?.generatedAt ?? ''}`}
+                            alt={selectedLandingSpot.alt}
                           />
                         </div>
                       )}
@@ -775,6 +982,13 @@ export function MediaStudioOverlay() {
                 <div className={styles.row}>
                   <button
                     type="button"
+                    className={`${styles.btn} ${spotTab === 'landing' ? styles.btnActive : ''}`}
+                    onClick={() => setSpotTab('landing')}
+                  >
+                    Landing ({report?.landingSpots?.length ?? 0})
+                  </button>
+                  <button
+                    type="button"
                     className={`${styles.btn} ${spotTab === 'existing' ? styles.btnActive : ''}`}
                     onClick={() => setSpotTab('existing')}
                   >
@@ -785,19 +999,166 @@ export function MediaStudioOverlay() {
                     className={`${styles.btn} ${spotTab === 'docs' ? styles.btnActive : ''}`}
                     onClick={() => setSpotTab('docs')}
                   >
-                    Docs &amp; Sections ({report?.docPages.length ?? 0})
+                    Docs ({report?.docPages.length ?? 0})
                   </button>
                 </div>
 
                 <input
                   type="search"
                   className={styles.input}
-                  placeholder="Filter by shot ID, doc page, view, or group…"
+                  placeholder={
+                    spotTab === 'landing'
+                      ? 'Filter homepage, features, or blog spots…'
+                      : 'Filter by shot ID, doc page, view, or group…'
+                  }
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                 />
 
-                {spotTab === 'existing' ? (
+                {spotTab === 'landing' ? (
+                  <>
+                    <div className={styles.row}>
+                      {(
+                        [
+                          ['all', 'All'],
+                          ['home', 'Homepage'],
+                          ['features', 'Features'],
+                          ['blog', 'Blog'],
+                        ] as const
+                      ).map(([key, label]) => (
+                        <button
+                          key={key}
+                          type="button"
+                          className={`${styles.btn} ${landingFilter === key ? styles.btnActive : ''}`}
+                          onClick={() => setLandingFilter(key)}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                    <div className={styles.spotList}>
+                      {filteredLandingSpots.map((spot) => (
+                        <button
+                          key={spot.id}
+                          type="button"
+                          className={`${styles.spotItem} ${selectedLandingId === spot.id ? styles.spotItemSelected : ''}`}
+                          onClick={() => {
+                            setSelectedLandingId(spot.id)
+                            setLandingFileName(spot.recommendedFileName)
+                            setLandingAlt(spot.alt)
+                          }}
+                        >
+                          <div>
+                            <div className={styles.spotName}>
+                              {spot.title}
+                              {spot.videoUrl && ' · VIDEO'}
+                              {!spot.imageExists && ' · MISSING'}
+                            </div>
+                            <div className={styles.spotSub}>
+                              {spot.subtitle}
+                              {spot.imageFile ? ` · ${spot.imageFile.split('/').pop()}` : ''}
+                            </div>
+                          </div>
+                          <span className={styles.meta}>
+                            {spot.imageExists
+                              ? `${(spot.imageSizeBytes / 1024).toFixed(0)} KB`
+                              : '—'}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                    {selectedLandingSpot && (
+                      <>
+                        {!artifact &&
+                          selectedLandingSpot.imageExists &&
+                          selectedLandingSpot.imageFile && (
+                            <div className={styles.previewBox}>
+                              <span className={styles.meta}>
+                                Current ({selectedLandingSpot.imageFile.split('/').pop()}
+                                {selectedLandingSpot.videoUrl
+                                  ? ` · video: ${selectedLandingSpot.videoUrl}`
+                                  : ''}
+                                )
+                              </span>
+                              <img
+                                src={`/__media-studio/asset?path=${encodeURIComponent(selectedLandingSpot.imageFile)}&t=${report?.generatedAt ?? ''}`}
+                                alt={selectedLandingSpot.alt}
+                              />
+                            </div>
+                          )}
+                        {selectedLandingSpot.sharedRefs.length > 1 && (
+                          <div className={styles.meta}>
+                            Current image is shared with {selectedLandingSpot.sharedRefs.length}{' '}
+                            files — use “Save as Dedicated” to avoid changing other pages.
+                          </div>
+                        )}
+                        <input
+                          type="text"
+                          className={styles.input}
+                          placeholder="Dedicated asset filename (without extension)"
+                          value={landingFileName}
+                          onChange={(e) => setLandingFileName(e.target.value)}
+                        />
+                        <input
+                          type="text"
+                          className={styles.input}
+                          placeholder="Alt text"
+                          value={landingAlt}
+                          onChange={(e) => setLandingAlt(e.target.value)}
+                        />
+                        <div className={styles.row}>
+                          {artifact?.kind === 'video' ? (
+                            <button
+                              type="button"
+                              className={`${styles.btn} ${styles.btnPrimary}`}
+                              disabled={!selectedLandingSpot.supportsVideo || busy}
+                              onClick={() => void handleSaveToLandingSpot('dedicated')}
+                            >
+                              {selectedLandingSpot.supportsVideo
+                                ? `Save & Apply Video to ${selectedLandingSpot.title}`
+                                : 'Video not supported for this spot'}
+                            </button>
+                          ) : (
+                            <>
+                              {selectedLandingSpot.imageFile && (
+                                <button
+                                  type="button"
+                                  className={`${styles.btn} ${styles.btnPrimary}`}
+                                  disabled={!artifact || busy}
+                                  onClick={() => void handleSaveToLandingSpot('replace-file')}
+                                >
+                                  Replace {selectedLandingSpot.imageFile.split('/').pop()}
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                className={
+                                  selectedLandingSpot.imageFile
+                                    ? styles.btn
+                                    : `${styles.btn} ${styles.btnPrimary}`
+                                }
+                                disabled={!artifact || busy}
+                                onClick={() => void handleSaveToLandingSpot('dedicated')}
+                              >
+                                Save as Dedicated Image
+                              </button>
+                            </>
+                          )}
+                          {selectedLandingSpot.videoUrl && (
+                            <button
+                              type="button"
+                              className={styles.btn}
+                              disabled={busy}
+                              onClick={() => void handleClearLandingVideo()}
+                            >
+                              Revert to Image
+                            </button>
+                          )}
+                        </div>
+                      </>
+                    )}
+                  </>
+                ) : spotTab === 'existing' ? (
                   <>
                     <div className={styles.spotList}>
                       {filteredShots.map((shot) => (
@@ -858,7 +1219,7 @@ export function MediaStudioOverlay() {
                                         )
                                       }
                                     />
-                                    <span>{pageFile.replace('apps/landing/src/content/', '')}</span>
+                                    <span>{pageFile.replace('apps/landing/src/', '')}</span>
                                   </label>
                                 )
                               })}

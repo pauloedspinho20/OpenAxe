@@ -34,14 +34,28 @@ export const BAND_SCORES = {
       n('B4', 493.88),
     ],
     every: 2.4,
-    scene: { palette: 'classic' },
-    particles: 0.6,
+    scene: { palette: 'classic', brightness: 0.65 },
+    particles: 0.55,
+  },
+  /** Warm sawtooth harmonics for the Capture section. */
+  capture: {
+    notes: [
+      n('E2', 82.41),
+      n('G2', 98),
+      n('B2', 123.47),
+      n('E3', 164.81),
+      n('D3', 146.83),
+      n('B2', 123.47),
+    ],
+    every: 2.1,
+    scene: { palette: 'heat', waveform: 'sawtooth', harmonics: 0.65, brightness: 0.72 },
+    particles: 0.55,
   },
   /** A low riff on the bottom strings. */
   riff: {
     notes: [n('E2', 82.41), n('G2', 98), n('A2', 110), n('C3', 130.81), n('B2', 123.47)],
     every: 1.9,
-    scene: { palette: 'heat', brightness: 0.7 },
+    scene: { palette: 'ocean', waveform: 'square', brightness: 0.68 },
     particles: 0.5,
   },
   /** The six open strings in standard tuning. */
@@ -55,7 +69,7 @@ export const BAND_SCORES = {
       n('E4', 329.63),
     ],
     every: 2.2,
-    scene: { palette: 'classic', brightness: 0.75 },
+    scene: { palette: 'classic', brightness: 0.78 },
     particles: 0.6,
   },
 } as const satisfies Record<string, BandScore>

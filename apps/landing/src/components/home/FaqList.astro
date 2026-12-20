@@ -1,6 +1,7 @@
 ---
-/** The FAQ from the `faq` collection; index.astro builds its JSON-LD from the same entries. */
+/** Compact FAQ from the `faq` collection; index.astro builds its JSON-LD from the same entries. */
 import { render, type CollectionEntry } from 'astro:content'
+import { HardwareButton } from '@openaxe/ui'
 
 interface Props {
   entries: CollectionEntry<'faq'>[]
@@ -12,15 +13,15 @@ const rendered = await Promise.all(
 )
 ---
 
-<section id="faq" class="section" aria-labelledby="faq-title">
+<section id="faq" class="section faq-section" aria-labelledby="faq-title">
   <div class="container narrow">
-    <div class="section-head" data-reveal>
+    <div class="section-head" data-reveal="mask">
       <span class="kicker">FAQ</span>
-      <h2 id="faq-title">Questions, answered</h2>
+      <h2 id="faq-title">Quick answers</h2>
     </div>
     <div class="list" data-reveal-stagger>
       {rendered.map(({ entry, Content }, i) => (
-        <details open={i === 0}>
+        <details class="faq-item" open={i === 0}>
           <summary>{entry.data.question}</summary>
           <div class="prose answer">
             <Content />
@@ -28,10 +29,18 @@ const rendered = await Promise.all(
         </details>
       ))}
     </div>
+    <div class="actions after" data-reveal="fade">
+      <HardwareButton label="More in the docs" href="/docs/help" size="small" />
+    </div>
   </div>
 </section>
 
 <style>
+  .faq-section {
+    padding-top: 0;
+    border-top: 0;
+  }
+
   .narrow {
     max-width: calc(820px + var(--gutter) * 2);
   }
@@ -45,7 +54,30 @@ const rendered = await Promise.all(
   details {
     border: 1px solid var(--seam-strong);
     border-radius: var(--r-md);
-    background: var(--panel);
+    background: color-mix(in srgb, var(--panel) 84%, transparent);
+    backdrop-filter: blur(8px);
+    overflow: hidden;
+  }
+
+  @supports (interpolate-size: allow-keywords) {
+    details {
+      interpolate-size: allow-keywords;
+    }
+
+    details::details-content {
+      block-size: 0;
+      opacity: 0;
+      overflow: clip;
+      transition:
+        block-size 280ms cubic-bezier(0.2, 0.7, 0.2, 1),
+        opacity 220ms ease,
+        content-visibility 280ms allow-discrete;
+    }
+
+    details[open]::details-content {
+      block-size: auto;
+      opacity: 1;
+    }
   }
 
   summary {
@@ -69,13 +101,28 @@ const rendered = await Promise.all(
     color: var(--ink-3);
     font-size: 20px;
     line-height: 1;
+    transition:
+      transform 200ms ease,
+      color 200ms ease;
   }
 
   details[open] summary::after {
     content: '−';
+    color: var(--accent);
   }
 
   .answer {
     padding: 0 var(--sp-5) var(--sp-5);
+  }
+
+  .after {
+    margin-top: var(--sp-5);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    details::details-content,
+    summary::after {
+      transition: none;
+    }
   }
 </style>

@@ -6,12 +6,10 @@
  *
  * Starts only when the band comes near the viewport, and the scene pauses
  * itself off screen. No hardware GPU, WebGPU or WebGL2: nothing starts and the
- * band keeps its static background. A small readout names the note the sand
- * is drawing; the band's CSS shows it once `is-live`.
+ * band keeps its static background.
  *
  * Mounted with `client:visible`, so its JS is only fetched near the band.
  */
-import { Led } from '@openaxe/ui'
 import { useEffect, useRef } from 'react'
 
 import { hasHardwareGpu } from '../../../web/src/visuals/hero/gpu'
@@ -19,13 +17,10 @@ import { BAND_SCORES, noteAt, type BandScoreId } from './bandScores'
 
 export interface CymaticsBandProps {
   score: BandScoreId
-  /** Show the note readout. */
-  readout?: boolean
 }
 
-export default function CymaticsBand({ score, readout = true }: CymaticsBandProps) {
+export default function CymaticsBand({ score }: CymaticsBandProps) {
   const hostRef = useRef<HTMLDivElement>(null)
-  const noteRef = useRef<HTMLSpanElement>(null)
 
   useEffect(() => {
     const host = hostRef.current
@@ -35,7 +30,6 @@ export default function CymaticsBand({ score, readout = true }: CymaticsBandProp
     const s = BAND_SCORES[score]
     let stop: (() => void) | undefined
     let cancelled = false
-    let shown = ''
 
     const start = () => {
       void import('../../../web/src/visuals/hero/background')
@@ -43,15 +37,7 @@ export default function CymaticsBand({ score, readout = true }: CymaticsBandProp
           startHeroBackground(host, {
             scene: s.scene,
             particles: s.particles,
-            hz: (time) => {
-              const note = noteAt(s, time)
-              // Cheap: only touches the DOM when the note changes.
-              if (note.name !== shown && noteRef.current) {
-                shown = note.name
-                noteRef.current.textContent = `${note.name} · ${Math.round(note.hz)} Hz`
-              }
-              return note.hz
-            },
+            hz: (time) => noteAt(s, time).hz,
           }),
         )
         .then((dispose) => {
@@ -81,15 +67,5 @@ export default function CymaticsBand({ score, readout = true }: CymaticsBandProp
     }
   }, [score])
 
-  return (
-    <>
-      <div ref={hostRef} className="cymatics-band-visual" aria-hidden="true" />
-      {readout && (
-        <p className="cymatics-band-readout" aria-hidden="true">
-          <Led on color="accent" />
-          <span ref={noteRef}>…</span>
-        </p>
-      )}
-    </>
-  )
+  return <div ref={hostRef} className="cymatics-band-visual" aria-hidden="true" />
 }

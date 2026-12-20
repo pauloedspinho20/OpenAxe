@@ -22,6 +22,7 @@ const FRONTMATTER_MEDIA_RE = /^\s*(?:screenshot|cover|video):\s*([^\s#]+)\s*$/gm
 const ASTRO_IMPORT_RE =
   /import\s+\w+\s+from\s+['"]([^'"]*(?:assets\/screenshots|public\/media)[^'"]*)['"]/g
 const DEMO_VIDEO_RE = /<(?:DemoVideo|video)\b[^>]*\bsrc=["']([^"']+)["']/g
+const PUBLIC_MEDIA_LITERAL_RE = /['"](\/media\/[^'"]+\.(?:webm|mp4))['"]/g
 
 async function walk(dir, filterFn) {
   const results = []
@@ -107,9 +108,225 @@ function parseDocSections(content, sourceFile, repoRoot, landingDir) {
   return sections
 }
 
+function extractFrontmatterField(content, field) {
+  const fm = content.match(/^---\r?\n([\s\S]*?)\r?\n---/)
+  if (!fm) return null
+  const re = new RegExp(`^${field}:\\s*(.+?)\\s*$`, 'm')
+  const match = fm[1].match(re)
+  if (!match) return null
+  return match[1].trim().replace(/^['"]|['"]$/g, '')
+}
+
+async function statAsset(repoRoot, relFile) {
+  if (!relFile) return { exists: false, sizeBytes: 0 }
+  const abs = path.join(repoRoot, relFile)
+  if (!existsSync(abs)) return { exists: false, sizeBytes: 0 }
+  const info = await stat(abs)
+  return { exists: true, sizeBytes: info.size }
+}
+
+const HOME_COMPONENT_META = {
+  'Hero.astro': {
+    id: 'home-hero',
+    title: 'Hero — Rig Showcase',
+    subtitle: 'Homepage · Hero.astro',
+    recommendedFileName: 'home-hero',
+  },
+  'CaptureSteps.astro': {
+    id: 'home-capture',
+    title: 'Capture Steps',
+    subtitle: 'Homepage · CaptureSteps.astro',
+    recommendedFileName: 'home-capture',
+  },
+}
+
+async function scanLandingSpots(repoRoot, landingDir, shotByFile, refsByAsset) {
+  const spots = []
+
+  const addSpot = async (spot) => {
+    const { exists, sizeBytes } = await statAsset(repoRoot, spot.imageFile)
+    const matchedShot = spot.imageFile ? shotByFile.get(spot.imageFile) : undefined
+    const sharedFiles = spot.imageFile ? (refsByAsset.get(spot.imageFile) ?? []) : []
+    spots.push({
+      ...spot,
+      shotId: matchedShot?.id ?? null,
+      imageExists: exists,
+      imageSizeBytes: sizeBytes,
+      sharedRefs: sharedFiles,
+    })
+  }
+
+  // 1. Homepage Astro components that import a screenshot (Hero.astro, CaptureSteps.astro, …)
+  const homeDir = path.join(landingDir, 'src/components/home')
+  const homeFiles = (await walk(homeDir, (f) => f.endsWith('.astro'))).sort()
+  // Ensure Hero comes before CaptureSteps
+  homeFiles.sort((a, b) => {
+    const order = (p) => (p.endsWith('Hero.astro') ? 0 : p.endsWith('CaptureSteps.astro') ? 2 : 1)
+    return order(a) - order(b) || a.localeCompare(b)
+  })
+
+  const homeSpotsAfterHero = []
+  for (const file of homeFiles) {
+    const content = await readFile(file, 'utf8')
+    const imgMatch = content.match(
+      /import\s+\w+\s+from\s+['"]([^'"]*assets\/screenshots\/[^'"]+)['"]/,
+    )
+    if (!imgMatch) continue
+    const relFile = path.relative(repoRoot, file).replace(/\\/g, '/')
+    const imageFile =
+      resolveRefPath(file, imgMatch[1], repoRoot, landingDir)?.replace(/\\/g, '/') ?? null
+    const videoMatch = content.match(
+      /const\s+SECTION_VIDEO(?:\s*:\s*[^=]+)?\s*=\s*['"]([^'"]+)['"]/,
+    )
+    const altMatch = content.match(/<Picture[\s\S]*?\balt=["']([^"']+)["']/)
+    const baseName = path.basename(file)
+    const slug = baseName.replace(/\.astro$/, '').toLowerCase()
+    const meta = HOME_COMPONENT_META[baseName] ?? {
+      id: `home-${slug}`,
+      title: baseName.replace(/\.astro$/, ''),
+      subtitle: `Homepage · ${baseName}`,
+      recommendedFileName: `home-${slug}`,
+    }
+    const entry = {
+      id: meta.id,
+      section: 'home',
+      sectionLabel: 'Homepage',
+      title: meta.title,
+      subtitle: meta.subtitle,
+      file: relFile,
+      kind: 'home-astro',
+      imageFile,
+      videoUrl: videoMatch ? videoMatch[1] : null,
+      alt: altMatch ? altMatch[1] : meta.title,
+      recommendedFileName: meta.recommendedFileName,
+      supportsVideo: true,
+    }
+    if (baseName === 'Hero.astro') {
+      await addSpot(entry)
+    } else {
+      homeSpotsAfterHero.push(entry)
+    }
+  }
+
+  // 2. Homepage 6-room showcase (apps/landing/src/data/rooms.ts — also used on /press)
+  const roomsFile = path.join(landingDir, 'src/data/rooms.ts')
+  if (existsSync(roomsFile)) {
+    const roomsRel = path.relative(repoRoot, roomsFile).replace(/\\/g, '/')
+    const content = await readFile(roomsFile, 'utf8')
+    const importsByVar = new Map()
+    const importRe = /import\s+(\w+)\s+from\s+['"]([^'"]*assets\/screenshots\/[^'"]+)['"]/g
+    let im
+    while ((im = importRe.exec(content)) !== null) {
+      const resolved = resolveRefPath(roomsFile, im[2], repoRoot, landingDir)?.replace(/\\/g, '/')
+      if (resolved) importsByVar.set(im[1], resolved)
+    }
+    const roomBlockRe = /\{\s*id:\s*'([^']+)'[\s\S]*?\}/g
+    let rm
+    while ((rm = roomBlockRe.exec(content)) !== null) {
+      const block = rm[0]
+      const roomId = rm[1]
+      const name = block.match(/name:\s*'([^']+)'/)?.[1] ?? roomId
+      const imageVar = block.match(/image:\s*(\w+)/)?.[1]
+      const videoUrl = block.match(/video:\s*['"]([^'"]+)['"]/)?.[1] ?? null
+      const alt = block.match(/alt:\s*'([^']+)'/)?.[1] ?? `${name} view in OpenAxe`
+      await addSpot({
+        id: `home-room-${roomId}`,
+        section: 'home',
+        sectionLabel: 'Homepage',
+        title: `Rooms — ${name}`,
+        subtitle: 'Homepage · 6-room showcase & Press kit',
+        file: roomsRel,
+        kind: 'home-room',
+        roomId,
+        imageFile: imageVar ? (importsByVar.get(imageVar) ?? null) : null,
+        videoUrl,
+        alt,
+        recommendedFileName: `home-room-${roomId}`,
+        supportsVideo: true,
+      })
+    }
+  }
+
+  for (const entry of homeSpotsAfterHero) {
+    await addSpot(entry)
+  }
+
+  // 3. Feature pages (apps/landing/src/content/features/*.md)
+  const featuresDir = path.join(landingDir, 'src/content/features')
+  const featureFiles = await walk(featuresDir, (f) => /\.(md|mdx)$/.test(f))
+  const parsedFeatures = []
+  for (const file of featureFiles) {
+    const content = await readFile(file, 'utf8')
+    const relFile = path.relative(repoRoot, file).replace(/\\/g, '/')
+    const slug = path.basename(file, path.extname(file))
+    const order = Number(extractFrontmatterField(content, 'order') ?? 999)
+    const name = extractFrontmatterField(content, 'name') ?? slug
+    const title = extractFrontmatterField(content, 'title') ?? name
+    const screenshotRef = extractFrontmatterField(content, 'screenshot')
+    const screenshotAlt = extractFrontmatterField(content, 'screenshotAlt') ?? title
+    const videoUrl = extractFrontmatterField(content, 'video')
+    const imageFile = screenshotRef
+      ? (resolveRefPath(file, screenshotRef, repoRoot, landingDir)?.replace(/\\/g, '/') ?? null)
+      : null
+    parsedFeatures.push({
+      order,
+      spot: {
+        id: `feature-${slug}`,
+        section: 'features',
+        sectionLabel: 'Features',
+        title: `${name} — Feature Hero`,
+        subtitle: `features/${path.basename(file)}`,
+        file: relFile,
+        kind: 'feature-frontmatter',
+        imageFile,
+        videoUrl,
+        alt: screenshotAlt,
+        recommendedFileName: `feature-${slug}`,
+        supportsVideo: true,
+      },
+    })
+  }
+  parsedFeatures.sort((a, b) => a.order - b.order)
+  for (const item of parsedFeatures) {
+    await addSpot(item.spot)
+  }
+
+  // 4. Blog posts (apps/landing/src/content/blog/*.{md,mdx})
+  const blogDir = path.join(landingDir, 'src/content/blog')
+  const blogFiles = (await walk(blogDir, (f) => /\.(md|mdx)$/.test(f))).sort().reverse()
+  for (const file of blogFiles) {
+    const content = await readFile(file, 'utf8')
+    const relFile = path.relative(repoRoot, file).replace(/\\/g, '/')
+    const slug = path.basename(file, path.extname(file))
+    const title = extractFrontmatterField(content, 'title') ?? slug
+    const coverRef = extractFrontmatterField(content, 'cover')
+    const coverAlt = extractFrontmatterField(content, 'coverAlt') ?? title
+    const imageFile = coverRef
+      ? (resolveRefPath(file, coverRef, repoRoot, landingDir)?.replace(/\\/g, '/') ?? null)
+      : null
+    await addSpot({
+      id: `blog-${slug}`,
+      section: 'blog',
+      sectionLabel: 'Blog',
+      title: `${title} — Cover`,
+      subtitle: `blog/${path.basename(file)}`,
+      file: relFile,
+      kind: 'blog-frontmatter',
+      imageFile,
+      videoUrl: null,
+      alt: coverAlt,
+      recommendedFileName: `blog-${slug}`,
+      supportsVideo: false,
+    })
+  }
+
+  return spots
+}
+
 /**
  * Scan apps/landing and return a structured catalog of manifest shots,
- * discovered media files, per-section doc pages, and unillustrated pages.
+ * landing spots (homepage, features, blog), discovered media files,
+ * per-section doc pages, and unillustrated pages.
  */
 export async function scanMediaSpots(repoRoot = DEFAULT_REPO_ROOT) {
   const landingDir = path.join(repoRoot, 'apps/landing')
@@ -137,7 +354,13 @@ export async function scanMediaSpots(repoRoot = DEFAULT_REPO_ROOT) {
       const content = await readFile(file, 'utf8')
       const foundAssets = []
 
-      for (const re of [MD_IMAGE_RE, FRONTMATTER_MEDIA_RE, ASTRO_IMPORT_RE, DEMO_VIDEO_RE]) {
+      for (const re of [
+        MD_IMAGE_RE,
+        FRONTMATTER_MEDIA_RE,
+        ASTRO_IMPORT_RE,
+        DEMO_VIDEO_RE,
+        PUBLIC_MEDIA_LITERAL_RE,
+      ]) {
         re.lastIndex = 0
         let m
         while ((m = re.exec(content)) !== null) {
@@ -214,6 +437,9 @@ export async function scanMediaSpots(repoRoot = DEFAULT_REPO_ROOT) {
     }),
   )
 
+  const shotByFile = new Map(shots.map((s) => [s.file, s]))
+  const landingSpots = await scanLandingSpots(repoRoot, landingDir, shotByFile, refsByAsset)
+
   const totalSections = docPages.reduce((sum, p) => sum + p.sections.length, 0)
   const illustratedSections = docPages.reduce(
     (sum, p) => sum + p.sections.filter((s) => s.media.length > 0).length,
@@ -223,6 +449,7 @@ export async function scanMediaSpots(repoRoot = DEFAULT_REPO_ROOT) {
   return {
     generatedAt: new Date().toISOString(),
     shots,
+    landingSpots,
     videos,
     docPages,
     unillustratedPages,
@@ -230,6 +457,7 @@ export async function scanMediaSpots(repoRoot = DEFAULT_REPO_ROOT) {
       totalShots: shots.length,
       existingShots: shots.filter((s) => s.exists).length,
       missingShots: shots.filter((s) => !s.exists).length,
+      landingSpotsCount: landingSpots.length,
       totalVideos: videos.length,
       unillustratedCount: unillustratedPages.length,
       illustratedSections,
@@ -242,7 +470,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const report = await scanMediaSpots()
   console.log(
     `Media audit: ${report.summary.existingShots}/${report.summary.totalShots} manifest shots exist, ` +
-      `${report.summary.missingShots} missing, ${report.summary.totalVideos} videos, ` +
+      `${report.summary.missingShots} missing, ${report.summary.landingSpotsCount} landing spots, ` +
+      `${report.summary.totalVideos} videos, ` +
       `${report.summary.illustratedSections}/${report.summary.totalSections} doc sections illustrated, ` +
       `${report.summary.unillustratedCount} unillustrated pages.`,
   )

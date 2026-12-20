@@ -1,12 +1,12 @@
 ---
-/** The last word before the footer, over the open strings in standard tuning. */
+/** The closing beat before the footer, over the open strings in standard tuning. */
 import { HardwareButton } from '@openaxe/ui'
 import { WEB_APP_URL } from '../../data/site'
 import CymaticsBand from './CymaticsBand.astro'
 ---
 
 <CymaticsBand id="play" labelledby="play-title" score="tuning">
-  <div class="copy" data-reveal>
+  <div class="copy" data-reveal="scale">
     <span class="kicker">Ready when you are</span>
     <h2 id="play-title">Plug in. Play.</h2>
     <p>
@@ -14,12 +14,7 @@ import CymaticsBand from './CymaticsBand.astro'
       source, no account.
     </p>
     <div class="actions">
-      <HardwareButton
-        label="Play in your browser"
-        href={WEB_APP_URL}
-        variant="accent"
-        size="large"
-      />
+      <HardwareButton label="Play in your browser" href={WEB_APP_URL} variant="accent" />
       <HardwareButton label="Download" href="/download" />
     </div>
   </div>
@@ -35,7 +30,8 @@ import CymaticsBand from './CymaticsBand.astro'
   }
 
   h2 {
-    font-size: clamp(36px, 7vw, 80px);
+    font-size: clamp(38px, 7.5vw, 84px);
+    line-height: 1.02;
   }
 
   p {

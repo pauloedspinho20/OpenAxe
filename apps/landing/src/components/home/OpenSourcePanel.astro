@@ -1,100 +1,108 @@
 ---
-import { HardwareButton, RackCard } from '@openaxe/ui'
+/**
+ * Streamlined Open Source & Community panel: high-trust pillars, live GitHub
+ * stats, contributors wall, and links to Community + Developer Guide.
+ */
+import { HardwareButton } from '@openaxe/ui'
 import { GITHUB_URL, ISSUES_URL } from '../../data/site'
 import { BrandButton } from '../brand/BrandButton'
 import ContributorsWall from '../ContributorsWall.astro'
 import GitHubStats from '../GitHubStats.astro'
+
+const PILLARS = [
+  'GPLv3 open source',
+  '100% local-first',
+  'No accounts or paid tiers',
+  'Built on NAM · DaisySP · miniaudio',
+]
 ---
 
 <section id="open-source" class="section" aria-labelledby="oss-title">
   <div class="container">
-    <div class="section-head" data-reveal>
-      <span class="kicker">Free and open</span>
-      <h2 id="oss-title">Yours to play, read and change</h2>
-      <p>
-        OpenAxe is GPLv3 and free everywhere. There are no paid tiers and no accounts, and your rigs
-        and captures stay on your device.
-      </p>
-    </div>
+    <div class="oss-panel" data-reveal="scale">
+      <div class="section-head" data-reveal="mask">
+        <span class="kicker">Free and open</span>
+        <h2 id="oss-title">Yours to play, read and change</h2>
+        <p>
+          OpenAxe is GPLv3 and free everywhere. Your rigs and captures stay on your device, and the
+          same C++20 engine is open to inspect, extend and build from source.
+        </p>
+      </div>
 
-    <ul class="cards" data-reveal-stagger>
-      <li>
-        <RackCard title="GPLv3" eyebrow="License" headingLevel={3}>
-          <p>Use it, study it, share it and change it. Improvements stay open for everyone.</p>
-        </RackCard>
-      </li>
-      <li>
-        <RackCard title="Local first" eyebrow="Privacy" headingLevel={3}>
-          <p>
-            Everything runs on your machine. The only network service is Tone3000, and only when you
-            sign in to it.
-          </p>
-        </RackCard>
-      </li>
-      <li>
-        <RackCard title="Built on open work" eyebrow="Credits" headingLevel={3}>
-          <p>
-            Neural Amp Modeler, DaisySP, miniaudio, iPlug2 and more. See the full list of what's
-            inside.
-          </p>
-          <HardwareButton
-            slot="footer"
-            label="Third-party licenses"
-            href="/docs/dev/licenses"
-            size="small"
-          />
-        </RackCard>
-      </li>
-    </ul>
+      <ul class="pillars" aria-label="OpenAxe principles">
+        {PILLARS.map((item) => (
+          <li>{item}</li>
+        ))}
+      </ul>
 
-    <div class="people">
-      <h3 id="oss-people">Made by its players</h3>
-      <GitHubStats />
-      <ContributorsWall limit={24} size={40} labelledBy="oss-people" />
-    </div>
+      <div class="people">
+        <h3 id="oss-people">Made by its players</h3>
+        <GitHubStats />
+        <ContributorsWall limit={24} size={38} labelledBy="oss-people" />
+      </div>
 
-    <div class="actions after" data-reveal>
-      <BrandButton
-        brand="github"
-        iconSize={16}
-        label="Star on GitHub"
-        href={GITHUB_URL}
-        target="_blank"
-        variant="accent"
-      />
-      <HardwareButton label="Community" href="/community" />
-      <HardwareButton label="Report a bug" href={ISSUES_URL} target="_blank" />
+      <div class="actions after">
+        <BrandButton
+          brand="github"
+          iconSize={16}
+          label="Star on GitHub"
+          href={GITHUB_URL}
+          target="_blank"
+          variant="accent"
+        />
+        <HardwareButton label="Developer guide" href="/docs/dev" />
+        <HardwareButton label="Community" href="/community" />
+        <HardwareButton label="Report a bug" href={ISSUES_URL} target="_blank" />
+      </div>
     </div>
   </div>
 </section>
 
 <style>
-  .cards {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
-    gap: var(--sp-5);
-    margin: 0;
+  .oss-panel {
+    position: relative;
+    padding: clamp(24px, 4vw, 48px);
+    border: 1px solid var(--seam-strong);
+    border-radius: var(--r-lg);
+    background: color-mix(in srgb, var(--panel) 82%, transparent);
+    box-shadow: var(--shadow-panel);
+    backdrop-filter: blur(12px);
+    overflow: hidden;
+  }
+
+  .section-head {
+    margin-bottom: var(--sp-5);
+  }
+
+  .pillars {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-2);
+    margin: 0 0 var(--sp-6);
     padding: 0;
     list-style: none;
   }
 
-  .cards > li {
-    display: flex;
-  }
-
-  .cards > li > :global(*) {
-    flex: 1;
+  .pillars li {
+    padding: 6px 12px;
+    border: 1px solid var(--seam);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--panel-recessed) 85%, transparent);
+    font-family: var(--font-display);
+    font-size: 12px;
+    letter-spacing: 0.04em;
+    color: var(--ink-1);
   }
 
   .people {
     display: flex;
     flex-direction: column;
     gap: var(--sp-4);
-    margin-top: var(--sp-7);
   }
 
   .people h3 {
-    font-size: 18px;
+    font-size: 16px;
+    color: var(--ink-2);
   }
 
   .after {
