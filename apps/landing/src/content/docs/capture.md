@@ -15,6 +15,8 @@ Re-amping sends a loud test signal out of your interface. Turn your monitors dow
 
 ## 1. Record the gear
 
+![CAPTURE Step 1: choose between hardware re-amp, importing a WAV pair, or loading the demo pair](../../assets/screenshots/capture-source.webp)
+
 ### From a WAV pair
 
 Use this if you record in a DAW, or in the plugin.

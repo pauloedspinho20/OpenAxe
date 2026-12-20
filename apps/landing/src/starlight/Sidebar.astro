@@ -1,10 +1,29 @@
 ---
-/** The docs sidebar, plus the site links at its foot on narrow screens. */
+/**
+ * The docs sidebar: a switch between the user guide and the developer guide,
+ * the current guide's pages (routeData.ts keeps only those), and the site
+ * links at its foot on narrow screens.
+ */
+import { HardwareButton } from '@openaxe/ui'
+import { GUIDES, guideOf } from '../lib/docs'
 import MobileMenuFooter from './MobileMenuFooter.astro'
 import SidebarList from './SidebarList.astro'
 
-const { sidebar } = Astro.locals.starlightRoute
+const { id, sidebar } = Astro.locals.starlightRoute
+const current = guideOf(id)
 ---
+
+<nav class="guides" aria-label="Guides">
+  {GUIDES.map((guide) => (
+    <HardwareButton
+      label={guide.short}
+      ariaLabel={guide.label}
+      href={guide.href}
+      size="small"
+      ariaCurrent={guide.key === current ? 'page' : undefined}
+    />
+  ))}
+</nav>
 
 <SidebarList entries={sidebar} />
 
@@ -13,6 +32,17 @@ const { sidebar } = Astro.locals.starlightRoute
 </div>
 
 <style>
+  .guides {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--sp-2);
+    margin-bottom: var(--sp-5);
+  }
+
+  .guides > :global(*) {
+    justify-content: center;
+  }
+
   .narrow {
     margin-top: auto;
   }

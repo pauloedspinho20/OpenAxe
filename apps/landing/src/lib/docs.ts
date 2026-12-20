@@ -10,3 +10,16 @@ export function docsId(entry: string): string {
     .toLowerCase()
   return path === '' ? 'docs' : `docs/${path}`
 }
+
+/** The two guides the docs are split into, as the sidebar's switch shows them. */
+export const GUIDES = [
+  { key: 'user', label: 'User guide', short: 'Users', href: '/docs' },
+  { key: 'dev', label: 'Developer guide', short: 'Developers', href: '/docs/dev' },
+] as const
+
+export type Guide = (typeof GUIDES)[number]['key']
+
+/** Which guide a docs page belongs to, from its id (`docs/dev/...` is the developer guide). */
+export function guideOf(id: string): Guide {
+  return id === 'docs/dev' || id.startsWith('docs/dev/') ? 'dev' : 'user'
+}

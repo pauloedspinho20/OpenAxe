@@ -29,6 +29,10 @@ Star favourites, set a status (**Want to learn**, **Learning**, **Learned**), ad
 
 ## Play and practise
 
+![The synchronized fretboard panel in TABS lighting up notes during playback](../../../assets/screenshots/tabs-fretboard.webp)
+
+<video src="/media/tabs-playback.webm" autoplay muted loop controls playsinline style="width: 100%; border-radius: 8px;"></video>
+
 The footer has the transport, and:
 
 - **Loop**: **1 bar**, **4 bars**, or **Sel** for the selected beats.
@@ -58,6 +62,8 @@ Link a song to a rig scene in the inspector's **Tone** tab, and the rig switches
 
 ## Write and edit
 
+![The TABS edit dock for writing notes, durations, bends, slides and techniques](../../../assets/screenshots/tabs-toolbox.webp)
+
 Switch to **Edit**. The cursor sits on a beat and a string: type a fret number, and use the toolbox for durations, rests, ties and techniques (palm mute, let ring, hammer-ons, slides, vibrato, bends, harmonics, tapping and more), bars, repeats, tempo changes, chords, markers and lyrics.
 
 You can also enter notes by playing them: under **Play to enter notes**, choose **MIDI** to write notes or chords from a MIDI keyboard or guitar, or **Guitar** to write single notes from your guitar.
@@ -69,6 +75,8 @@ The editor's keys are on [Keyboard shortcuts](/docs/practice/shortcuts#tab-edito
 Edits save automatically, about a second after each change. An edited score is saved as a Guitar Pro (`.gp`) file, whatever format it came in.
 
 ## Export
+
+![TABS Export Video dialog for rendering scrolling score videos with fretboard and audio](../../../assets/screenshots/tabs-export-video.webp)
 
 From **File**:
 

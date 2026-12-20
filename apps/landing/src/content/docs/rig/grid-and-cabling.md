@@ -5,9 +5,11 @@ description: Place, move, wire and remove blocks, build parallel paths, and send
 
 The grid is four rows by ten columns, between the **IN** and **OUT** rails. Signal always flows left to right.
 
-![Two parallel paths on the grid, merged by a Mixer](../../../assets/screenshots/workflow-grid.webp)
+<video src="/media/workflow-grid.webm" autoplay muted loop controls playsinline style="width: 100%; border-radius: 8px;"></video>
 
 ## Place a block
+
+<video src="/media/grid-place-block.webm" autoplay muted loop controls playsinline style="width: 100%; border-radius: 8px;"></video>
 
 - Drag a block from the shelf onto an empty cell.
 - Or click an empty **+** cell and pick one from **Add a block**.
@@ -39,6 +41,10 @@ To split, drag more than one cable from the same output. To merge, use a **Mixer
 
 Paths can differ in delay: a pitch shifter, for example, takes about 40 ms. OpenAxe delays the faster paths to match, so they stay in time when they meet.
 
+:::tip[Keeping bass low end clean]
+For bass, split the signal after **IN** into a clean compressed path and a driven amp/pedal path, then blend them in a **Mixer**. Use the Mixer's **Phase** switch if the two paths cancel out in the low end.
+:::
+
 ## Move and remove
 
 - **Move**: drag a block to an empty cell. Its cables must still run left to right. With the keyboard, the arrow keys move the focused block. On a phone, select it and tap an empty cell.
@@ -52,6 +58,8 @@ The right-click menu also has **Bypass block** and **Disconnect all cables**.
 Click the dot on a block, or its power button in the inspector, to bypass it. Delay and reverb tails keep ringing after you bypass them; other blocks fade out quickly.
 
 ## Send and Return
+
+![A Send block selected in the inspector showing bus and hardware FX loop routing](../../../assets/screenshots/rig-send-return.webp)
 
 A **Send** has only an input and a **Return** only an output. A Return plays whatever its Send receives, without a cable between them, so you can jump across the grid or loop back. A new Return links to the latest Send; change it with **Receives from** (on a Return) or **Sends to** (on a Send).
 

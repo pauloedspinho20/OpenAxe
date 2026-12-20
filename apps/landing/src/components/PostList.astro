@@ -1,0 +1,49 @@
+---
+/** A grid of post cards, with a note when there's nothing to show. */
+import type { Post } from '../data/blog'
+import PostCard from './PostCard.astro'
+
+interface Props {
+  posts: readonly Post[]
+  headingLevel?: 2 | 3
+  /** The list is at the top of the page: load the first images right away. */
+  eager?: boolean
+}
+
+const { posts, headingLevel = 2, eager = false } = Astro.props
+---
+
+{posts.length > 0 ? (
+  <ul class="posts">
+    {posts.map((post, i) => (
+      <li>
+        <PostCard post={post} headingLevel={headingLevel} eager={eager && i < 3} />
+      </li>
+    ))}
+  </ul>
+) : (
+  <p class="empty">No posts yet.</p>
+)}
+
+<style>
+  .posts {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+    gap: var(--sp-4);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    display: flex;
+  }
+
+  li > :global(*) {
+    flex: 1;
+  }
+
+  .empty {
+    color: var(--ink-2);
+  }
+</style>

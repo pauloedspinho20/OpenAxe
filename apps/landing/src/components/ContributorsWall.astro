@@ -1,0 +1,124 @@
+---
+/**
+ * Avatars of the people who have committed to OpenAxe, most contributions
+ * first, from the build-time GitHub snapshot (src/data/github.ts). Bots are
+ * left out. Shows the first `limit`; the rest are one link away on GitHub.
+ */
+import { CONTRIBUTORS, CONTRIBUTORS_URL } from '../data/github'
+
+interface Props {
+  /** How many avatars to show. */
+  limit?: number
+  /** Avatar size in CSS pixels. */
+  size?: number
+  /** Heading id to label the list by, when the page has one. */
+  labelledBy?: string
+}
+
+const { limit = 48, size = 48, labelledBy } = Astro.props
+const shown = CONTRIBUTORS.slice(0, limit)
+const more = CONTRIBUTORS.length - shown.length
+
+/** GitHub serves avatars at any size: ask for 2× for sharp screens. */
+function avatarSrc(url: string): string {
+  if (!url) return url
+  const u = new URL(url)
+  u.searchParams.set('s', String(size * 2))
+  return u.href
+}
+
+const plural = (n: number) => (n === 1 ? 'contribution' : 'contributions')
+---
+
+<div class="wall">
+  {shown.length > 0 ? (
+    <ul
+      class="avatars"
+      aria-labelledby={labelledBy}
+      aria-label={labelledBy ? undefined : 'Contributors'}
+      data-reveal-stagger
+    >
+      {shown.map((c) => (
+        <li>
+          <a href={c.url} title={`${c.login}: ${c.contributions} ${plural(c.contributions)}`}>
+            <img
+              src={avatarSrc(c.avatarUrl)}
+              alt={c.login}
+              width={size}
+              height={size}
+              loading="lazy"
+              decoding="async"
+            />
+          </a>
+        </li>
+      ))}
+    </ul>
+  ) : (
+    <p class="empty">Contributor list unavailable right now.</p>
+  )}
+  <p class="more">
+    {more > 0 ? (
+      <a href={CONTRIBUTORS_URL}>+{more} more on GitHub</a>
+    ) : (
+      <a href={CONTRIBUTORS_URL}>See every contribution on GitHub</a>
+    )}
+  </p>
+</div>
+
+<style>
+  .avatars {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .avatars a {
+    display: block;
+    border-radius: 50%;
+    outline-offset: 3px;
+  }
+
+  .avatars img {
+    display: block;
+    border: 2px solid var(--seam-strong);
+    border-radius: 50%;
+    background: var(--panel-recessed);
+    box-shadow: 0 2px 6px var(--shadow-ambient);
+    transition:
+      border-color 0.2s ease,
+      transform 0.2s ease;
+  }
+
+  .avatars a:hover img,
+  .avatars a:focus-visible img {
+    border-color: var(--accent);
+    transform: translateY(-2px);
+  }
+
+  .more,
+  .empty {
+    margin: var(--sp-4) 0 0;
+    font-family: var(--font-display);
+    font-size: 13px;
+    color: var(--ink-2);
+  }
+
+  .more a {
+    color: var(--ink-1);
+    text-decoration-color: var(--accent);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .avatars img {
+      transition: none;
+    }
+
+    .avatars a:hover img,
+    .avatars a:focus-visible img {
+      transform: none;
+    }
+  }
+</style>

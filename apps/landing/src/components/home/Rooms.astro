@@ -9,7 +9,7 @@ import { STATS } from '../../data/stats'
 
 <section id="rooms" class="section" aria-labelledby="rooms-title">
   <div class="container">
-    <div class="section-head">
+    <div class="section-head" data-reveal>
       <span class="kicker">Features</span>
       <h2 id="rooms-title">{STATS.views} rooms, one app</h2>
       <p>
@@ -18,7 +18,7 @@ import { STATS } from '../../data/stats'
       </p>
     </div>
 
-    <ul class="grid">
+    <ul class="grid" data-reveal-stagger>
       {ROOMS.map((room) => (
         <li>
           <RackCard
@@ -42,7 +42,7 @@ import { STATS } from '../../data/stats'
       ))}
     </ul>
 
-    <div class="actions after">
+    <div class="actions after" data-reveal>
       <HardwareButton label="Open the app" href={WEB_APP_URL} variant="accent" />
       <HardwareButton label="All features" href="/features" />
     </div>

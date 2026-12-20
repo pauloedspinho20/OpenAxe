@@ -1,0 +1,242 @@
+---
+/**
+ * A blog post: breadcrumbs, title and dates, tags, cover, the Markdown body
+ * (the only part Pagefind indexes), the discussion link and the older/newer
+ * posts.
+ */
+import { Picture } from 'astro:assets'
+import { render } from 'astro:content'
+import { HardwareButton } from '@openaxe/ui'
+import Breadcrumbs from '../components/Breadcrumbs.astro'
+import TagList from '../components/TagList.astro'
+import type { Post } from '../data/blog'
+import { ogImagePath } from '../data/features'
+import { SITE_NAME } from '../data/site'
+import { formatDate, isoDay, postPath, readingMinutes } from '../lib/blog'
+import { breadcrumbList, type Crumb } from '../lib/breadcrumbs'
+import Base from './Base.astro'
+
+interface Props {
+  post: Post
+  /** The post after this one in time, and the one before. */
+  newer?: Post
+  older?: Post
+}
+
+const { post, newer, older } = Astro.props
+const { data } = post
+const { Content } = await render(post)
+const site = Astro.site!
+const path = postPath(post.id)
+const image = ogImagePath(path)
+
+const crumbs: Crumb[] = [
+  { name: 'Home', path: '/' },
+  { name: 'Blog', path: '/blog' },
+  { name: data.title, path },
+]
+
+const organization = { '@type': 'Organization', name: SITE_NAME, url: new URL('/', site).href }
+const blogPosting = {
+  '@context': 'https://schema.org',
+  '@type': 'BlogPosting',
+  headline: data.title,
+  description: data.description,
+  datePublished: isoDay(data.date),
+  dateModified: isoDay(data.updated ?? data.date),
+  url: new URL(path, site).href,
+  mainEntityOfPage: new URL(path, site).href,
+  image: new URL(image, site).href,
+  keywords: data.tags.join(', ') || undefined,
+  author: organization,
+  publisher: { ...organization, logo: new URL('/logo.svg', site).href },
+}
+---
+
+<Base
+  title={`${data.title} — OpenAxe Blog`}
+  description={data.description}
+  ogTitle={data.title}
+  image={image}
+  imageAlt={`${data.title}: OpenAxe Blog`}
+  type="article"
+  jsonLd={[blogPosting, breadcrumbList(crumbs, site)]}
+  noindex={data.draft}
+>
+  <Fragment slot="head">
+    <meta property="article:published_time" content={isoDay(data.date)} />
+    {data.updated && <meta property="article:modified_time" content={isoDay(data.updated)} />}
+    {data.tags.map((tag) => (
+      <meta property="article:tag" content={tag} />
+    ))}
+    <link rel="alternate" type="application/rss+xml" title="OpenAxe Blog" href="/rss.xml" />
+  </Fragment>
+
+  <main id="main" class="section">
+    <article class="container post">
+      <header>
+        <Breadcrumbs crumbs={crumbs} />
+        <span class="kicker">{data.draft ? 'Draft' : 'Blog'}</span>
+        <h1>{data.title}</h1>
+        <p class="lead">{data.description}</p>
+        <p class="meta">
+          <time datetime={isoDay(data.date)}>{formatDate(data.date)}</time>
+          {data.updated && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span>
+                Updated <time datetime={isoDay(data.updated)}>{formatDate(data.updated)}</time>
+              </span>
+            </>
+          )}
+          <span aria-hidden="true">·</span>
+          <span>{readingMinutes(post.body ?? '')} min read</span>
+        </p>
+        <TagList tags={data.tags} />
+      </header>
+
+      {data.cover && (
+        <Picture
+          class="cover"
+          src={data.cover}
+          alt={data.coverAlt ?? ''}
+          widths={[640, 960, 1440]}
+          sizes="(max-width: 800px) calc(100vw - 2 * var(--gutter)), 760px"
+          formats={['avif', 'webp']}
+          fallbackFormat="webp"
+          loading="eager"
+          fetchpriority="high"
+        />
+      )}
+
+      <div class="prose" data-pagefind-body>
+        <Content />
+      </div>
+
+      {data.discussion && (
+        <aside class="discuss" aria-label="Discussion">
+          <p>Questions or ideas about this post?</p>
+          <HardwareButton label="Discuss on GitHub" href={data.discussion} />
+        </aside>
+      )}
+
+      {(newer || older) && (
+        <nav class="more" aria-label="More posts">
+          {older && (
+            <a href={postPath(older.id)} rel="prev">
+              <span class="label">← Older</span>
+              <span class="name">{older.data.title}</span>
+            </a>
+          )}
+          {newer && (
+            <a class="newer" href={postPath(newer.id)} rel="next">
+              <span class="label">Newer →</span>
+              <span class="name">{newer.data.title}</span>
+            </a>
+          )}
+        </nav>
+      )}
+    </article>
+  </main>
+</Base>
+
+<style>
+  .post {
+    display: flex;
+    flex-direction: column;
+    gap: clamp(28px, 5vw, 44px);
+    max-width: calc(760px + var(--gutter) * 2);
+  }
+
+  header {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-3);
+  }
+
+  h1 {
+    margin: 0;
+    font-size: clamp(30px, 5vw, 48px);
+    line-height: 1.1;
+  }
+
+  .lead {
+    margin: 0;
+    color: var(--ink-2);
+    font-size: 19px;
+    line-height: 1.55;
+  }
+
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-2);
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 13px;
+    color: var(--ink-2);
+  }
+
+  .cover {
+    width: 100%;
+    height: auto;
+    border: 1px solid var(--seam);
+    border-radius: 8px;
+  }
+
+  .discuss {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-3);
+    padding: var(--sp-4);
+    border: 1px solid var(--seam);
+    border-radius: 8px;
+    background: var(--panel-raised);
+  }
+
+  .discuss p {
+    margin: 0;
+    color: var(--ink-1);
+  }
+
+  .more {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--sp-4);
+    padding-top: var(--sp-5);
+    border-top: 1px solid var(--seam);
+  }
+
+  .more a {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-1);
+    color: var(--ink-1);
+    text-decoration: none;
+  }
+
+  .more a:hover .name {
+    text-decoration: underline;
+    text-decoration-color: var(--accent);
+  }
+
+  .more .newer {
+    grid-column: 2;
+    text-align: right;
+  }
+
+  .label {
+    font-family: var(--font-display);
+    font-size: 12px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--ink-2);
+  }
+
+  .name {
+    font-family: var(--font-display);
+    font-weight: 700;
+  }
+</style>
