@@ -23,12 +23,12 @@ const STEPS = [
 <section id="capture" class="section" aria-labelledby="capture-title">
   <div class="container layout">
     <div>
-      <div class="section-head">
+      <div class="section-head" data-reveal>
         <span class="kicker">Capture</span>
         <h2 id="capture-title">Your gear, as a capture</h2>
         <p>Make Neural Amp Modeler captures of your own amps and pedals, in the browser.</p>
       </div>
-      <ol class="steps">
+      <ol class="steps" data-reveal-stagger>
         {STEPS.map((step, i) => (
           <li>
             <span class="num" aria-hidden="true">
@@ -41,16 +41,18 @@ const STEPS = [
         ))}
       </ol>
     </div>
-    <ScreenshotFrame label="Capture">
-      <Picture
-        src={capture}
-        alt="The CAPTURE view after aligning a recording, with diagnostics"
-        widths={[480, 720, 1080]}
-        sizes="(max-width: 960px) calc(100vw - 2 * var(--gutter)), 560px"
-        formats={['avif', 'webp']}
-        fallbackFormat="webp"
-      />
-    </ScreenshotFrame>
+    <div class="shot" data-reveal>
+      <ScreenshotFrame label="Capture">
+        <Picture
+          src={capture}
+          alt="The CAPTURE view after aligning a recording, with diagnostics"
+          widths={[480, 720, 1080]}
+          sizes="(max-width: 960px) calc(100vw - 2 * var(--gutter)), 560px"
+          formats={['avif', 'webp']}
+          fallbackFormat="webp"
+        />
+      </ScreenshotFrame>
+    </div>
   </div>
 </section>
 

@@ -1,0 +1,49 @@
+---
+title: Getting started
+description: OpenAxe comes in three forms. Pick the one that fits how you play, install it, and you're a few clicks from your first sound.
+---
+
+import DocCards from '../../../components/DocCards.astro'
+
+All three run the same engine and the same app, and all three are free.
+
+| What        | Browser                   | Desktop app                      | Plugin                    |
+| ----------- | ------------------------- | -------------------------------- | ------------------------- |
+| Install     | Nothing                   | macOS, Windows, Linux            | macOS, Windows            |
+| Runs inside | Your browser              | Its own window                   | Your DAW (VST3, CLAP, AU) |
+| Views       | All six                   | All six                          | RIG, VISUALS, CAPTURE     |
+| Latency     | Set by the browser        | Buffer of 128, 256 or 512 frames | Set by your DAW           |
+| Best for    | Trying it out, practising | Playing live, lowest latency     | Recording                 |
+
+<DocCards
+  cards={[
+    {
+      eyebrow: 'No install',
+      title: 'Play in the browser',
+      href: '/docs/getting-started/browser',
+      text: 'Open the web app, allow the microphone, and power on.',
+    },
+    {
+      eyebrow: 'macOS · Windows · Linux',
+      title: 'Install the desktop app',
+      href: '/docs/getting-started/desktop',
+      text: 'Download, install, and open the beta for the first time.',
+    },
+    {
+      eyebrow: 'VST3 · CLAP · AU',
+      title: 'Install the plugin',
+      href: '/docs/getting-started/plugin',
+      text: 'Copy the bundles to your plugin folders and load OpenAxe in your DAW.',
+    },
+    {
+      eyebrow: 'Everyone',
+      title: 'Your first sound',
+      href: '/docs/getting-started/first-sound',
+      text: 'Load a starter rig or an amp, pick your input, and play.',
+    },
+  ]}
+/>
+
+:::tip[Not sure?]
+Start in the browser. It takes a minute, and your settings stay in that browser if you want to keep using it.
+:::

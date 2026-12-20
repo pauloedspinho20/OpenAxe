@@ -1,5 +1,5 @@
 ---
-/** The app's six views, one RackCard each. Cards link to feature pages once those exist (phase 3). */
+/** The app's views, one RackCard each, linking to the feature page of the same name. */
 import { Picture } from 'astro:assets'
 import { HardwareButton, RackCard } from '@openaxe/ui'
 import { ROOMS } from '../../data/rooms'
@@ -9,7 +9,7 @@ import { STATS } from '../../data/stats'
 
 <section id="rooms" class="section" aria-labelledby="rooms-title">
   <div class="container">
-    <div class="section-head">
+    <div class="section-head" data-reveal>
       <span class="kicker">Features</span>
       <h2 id="rooms-title">{STATS.views} rooms, one app</h2>
       <p>
@@ -18,10 +18,15 @@ import { STATS } from '../../data/stats'
       </p>
     </div>
 
-    <ul class="grid">
+    <ul class="grid" data-reveal-stagger>
       {ROOMS.map((room) => (
         <li>
-          <RackCard title={room.title} eyebrow={room.name} headingLevel={3}>
+          <RackCard
+            title={room.title}
+            eyebrow={room.name}
+            href={`/features/${room.id}`}
+            headingLevel={3}
+          >
             <Picture
               slot="media"
               src={room.image}
@@ -37,8 +42,9 @@ import { STATS } from '../../data/stats'
       ))}
     </ul>
 
-    <div class="actions after">
+    <div class="actions after" data-reveal>
       <HardwareButton label="Open the app" href={WEB_APP_URL} variant="accent" />
+      <HardwareButton label="All features" href="/features" />
     </div>
   </div>
 </section>

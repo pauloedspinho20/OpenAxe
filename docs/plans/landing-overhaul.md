@@ -255,6 +255,9 @@ link, "Learn how" links to docs, related features. Effects page renders
   Plugin, size, checksum link), install notes per OS (macOS unsigned first
   launch, plugin folders), all releases list (static, from `generated/releases.json`).
 - **`/changelog`**: rendered from `generated/changelog.md`, anchor per version.
+  As built (#678): parsed from `CHANGELOG.md` at build time instead. The release
+  job rewrites `CHANGELOG.md` on `main`, so a committed copy would fail its own
+  drift check after every release.
 - **`/privacy`**: plain statement of what the site and app collect.
 - **`/404`**: search box (Pagefind) + main links.
 
@@ -306,8 +309,15 @@ effect block · Adding a Visuals scene · Desktop/plugin bridge · Licenses
 `scripts/sync-landing-docs.mjs`: copies the listed files, adds Starlight
 frontmatter, prepends a "generated, edit the source" comment, rewrites repo
 links (to site pages when mapped, otherwise GitHub blob URLs). `--check` exits
-non-zero on drift. Also writes `generated/changelog.md`, `licenses.json` and
-`tours.json`. Add it to the drift-guard list in `AGENTS.md`.
+non-zero on drift. Also writes `tours.json` (and, in phase 7,
+`generated/changelog.md`). Add it to the drift-guard list in `AGENTS.md`.
+
+As built (#677): it also syncs `AGENTS.md` (Repo map) and the core, desktop,
+plugin and VISUALS READMEs, which cover building each target and adding a
+scene better than a rewrite would. Licenses is `THIRD_PARTY_NOTICES.md` synced
+as a page rather than cards from a `licenses.json`; the old hand-kept vendor
+list (with stale versions) and its brand marks were deleted. Mermaid diagrams
+keep their source, with a link to GitHub's drawing.
 
 ## 8. Blog
 
@@ -330,7 +340,8 @@ dismissed). A manual `workflow_dispatch` job runs it and opens a PR.
 
 1. `site` set once; canonical, OG, sitemap, RSS derive from it.
 2. `Seo` on every page; descriptions required by schemas.
-3. Per-page OG images.
+3. Per-page OG images, drawn at build by `src/lib/og.ts` (satori lays out the
+   card and outlines the text with a bundled font; sharp rasterizes it).
 4. JSON-LD: `SoftwareApplication` + `Organization` (home), `FAQPage`,
    `BreadcrumbList`, `TechArticle` (docs), `BlogPosting`.
 5. Sitemap with `lastmod` (git date); `robots.txt` → sitemap; submit to Search

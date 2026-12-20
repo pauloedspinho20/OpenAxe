@@ -34,3 +34,8 @@ apps/web/public/soundfont
 
 # Astro generated types (apps/landing)
 .astro
+
+# Developer docs copied from the repo by scripts/sync-landing-docs.mjs. Its
+# --check compares its own output byte-for-byte, so prettier must leave the
+# copies alone; the hand-written pages next to them are .mdx and still formatted.
+apps/landing/src/content/docs/dev/*.md

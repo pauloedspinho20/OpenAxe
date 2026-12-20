@@ -3,6 +3,8 @@
 import { HardwareButton, RackCard } from '@openaxe/ui'
 import { CAPABILITIES, LATENCY, PLATFORMS } from '../../data/platforms'
 import { STATS } from '../../data/stats'
+import BrandList from '../brand/BrandList.astro'
+import { BrandIcon } from '../brand/BrandIcon'
 
 const COLUMNS = PLATFORMS.filter(
   (p): p is (typeof PLATFORMS)[number] & { id: 'web' | 'desktop' | 'plugin' } => p.id !== 'mobile',
@@ -13,7 +15,7 @@ const COLUMNS = PLATFORMS.filter(
   {/* Old app builds link to /#download; land them here. */}
   <span id="download" class="anchor" aria-hidden="true"></span>
   <div class="container">
-    <div class="section-head">
+    <div class="section-head" data-reveal>
       <span class="kicker">Runs everywhere</span>
       <h2 id="platforms-title">One engine, every way you play</h2>
       <p>
@@ -23,11 +25,11 @@ const COLUMNS = PLATFORMS.filter(
       </p>
     </div>
 
-    <ul class="platforms">
+    <ul class="platforms" data-reveal-stagger>
       {PLATFORMS.map((p) => (
         <li>
           <RackCard title={p.name} status={p.status} headingLevel={3}>
-            <p>{p.runsOn}</p>
+            <BrandList items={p.brands} label={`${p.name} runs on`} />
             {p.cta && (
               <HardwareButton
                 slot="footer"
@@ -42,7 +44,7 @@ const COLUMNS = PLATFORMS.filter(
       ))}
     </ul>
 
-    <div class="table-wrap" tabindex="0" role="region" aria-labelledby="matrix-caption">
+    <div class="table-wrap" data-reveal tabindex="0" role="region" aria-labelledby="matrix-caption">
       <table>
         <caption id="matrix-caption">What each version can do</caption>
         <thead>
@@ -51,7 +53,16 @@ const COLUMNS = PLATFORMS.filter(
               <span class="visually-hidden">Capability</span>
             </th>
             {COLUMNS.map((p) => (
-              <th scope="col">{p.name}</th>
+              <th scope="col">
+                <span class="col-head">
+                  {p.name}
+                  <span class="col-marks" aria-hidden="true">
+                    {p.brands.map((b) => (
+                      <BrandIcon id={b.id} size={13} />
+                    ))}
+                  </span>
+                </span>
+              </th>
             ))}
           </tr>
         </thead>
@@ -156,6 +167,18 @@ const COLUMNS = PLATFORMS.filter(
 
   tbody tr:last-child > * {
     border-bottom: 0;
+  }
+
+  .col-head {
+    display: inline-flex;
+    flex-direction: column;
+    gap: var(--sp-1);
+  }
+
+  .col-marks {
+    display: inline-flex;
+    gap: 6px;
+    color: var(--ink-3);
   }
 
   thead th {
