@@ -18,6 +18,8 @@ highlights:
   - title: Browse Tone3000
     text: Search Tone3000's library by trending, newest or most downloaded, and keep favourites. Sign in with your free Tone3000 account to browse and import.
 related: [capture, rig, effects]
+docs:
+  - { label: Your first sound, href: /docs/getting-started/first-sound }
 ---
 
 OpenAxe runs Neural Amp Modeler's own engine, so a capture sounds the way its

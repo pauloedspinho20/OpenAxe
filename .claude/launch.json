@@ -18,6 +18,12 @@
       "runtimeExecutable": "pnpm",
       "runtimeArgs": ["--filter", "@openaxe/landing", "dev", "--port", "5174", "--strictPort"],
       "port": 5174
+    },
+    {
+      "name": "landing-preview",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--filter", "@openaxe/landing", "preview", "--port", "4322"],
+      "port": 4322
     }
   ]
 }

@@ -1,0 +1,112 @@
+---
+/** /compatibility: the browser check and the plugin's DAW table. */
+import { HardwareButton } from '@openaxe/ui'
+import Breadcrumbs from '../components/Breadcrumbs.astro'
+import CompatSection from '../components/CompatSection.astro'
+import DawTable from '../components/DawTable.astro'
+import { WEB_APP_URL } from '../data/site'
+import Base from '../layouts/Base.astro'
+import { breadcrumbList, type Crumb } from '../lib/breadcrumbs'
+
+const site = Astro.site!
+const title = 'Will OpenAxe run on my computer?'
+const description =
+  'Check your browser for what the OpenAxe web app needs, and see which DAWs load the VST3, CLAP and AU plugin on macOS and Windows.'
+
+const crumbs: Crumb[] = [
+  { name: 'Home', path: '/' },
+  { name: 'Compatibility', path: '/compatibility' },
+]
+
+const page = {
+  '@context': 'https://schema.org',
+  '@type': 'WebPage',
+  name: title,
+  description,
+  url: new URL('/compatibility', site).href,
+  isPartOf: { '@type': 'WebSite', name: 'OpenAxe', url: new URL('/', site).href },
+}
+---
+
+<Base
+  title={`${title} — OpenAxe compatibility`}
+  description={description}
+  jsonLd={[page, breadcrumbList(crumbs, site)]}
+  renderBlockingId="compat-head"
+>
+  <main id="main">
+    <section class="section head" aria-labelledby="compat-page-title">
+      <div class="container">
+        <Breadcrumbs crumbs={crumbs} />
+        <div id="compat-head" class="intro">
+          <span class="kicker">Compatibility</span>
+          <h1 id="compat-page-title">{title}</h1>
+          <p class="lead">
+            The web app runs in Chrome, Edge, Firefox and Safari. The desktop app runs on macOS,
+            Windows and Linux. The plugin loads in your DAW on macOS and Windows.
+          </p>
+          <div class="actions">
+            <HardwareButton label="Play in your browser" href={WEB_APP_URL} variant="accent" />
+            <HardwareButton label="Download" href="/download" />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <CompatSection moreLink={false} />
+
+    <section id="daws" class="section" aria-labelledby="daws-title">
+      <div class="container">
+        <div class="section-head" data-reveal>
+          <span class="kicker">Plugin</span>
+          <h2 id="daws-title">Which DAWs load it?</h2>
+          <p>
+            OpenAxe is an audio effect: put it on the track your guitar or bass is on. The plugin is
+            in beta. Here is which format to load in each DAW.
+          </p>
+        </div>
+        <div data-reveal>
+          <DawTable />
+        </div>
+        <div class="actions after" data-reveal>
+          <HardwareButton label="Install the plugin" href="/docs/getting-started/plugin" />
+          <HardwareButton
+            label="Plugin doesn't show up?"
+            href="/docs/help/troubleshooting#the-plugin-doesnt-show-up-in-my-daw"
+          />
+        </div>
+      </div>
+    </section>
+  </main>
+</Base>
+
+<style>
+  .head {
+    padding-bottom: 0;
+  }
+
+  .intro {
+    max-width: 760px;
+    margin-top: var(--sp-5);
+  }
+
+  h1 {
+    margin-top: var(--sp-2);
+    font-size: clamp(32px, 5vw, 52px);
+    line-height: 1.08;
+  }
+
+  .lead {
+    margin: var(--sp-4) 0 0;
+    color: var(--ink-2);
+    font-size: clamp(16px, 1.6vw, 19px);
+  }
+
+  .intro .actions {
+    margin-top: var(--sp-6);
+  }
+
+  .after {
+    margin-top: var(--sp-6);
+  }
+</style>

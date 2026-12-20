@@ -37,7 +37,23 @@ function invertHex(hex: string): string {
   return `#${v.toString(16).padStart(6, '0')}`
 }
 
-export async function startHeroBackground(host: HTMLElement): Promise<() => void> {
+export interface BackdropOptions {
+  /**
+   * Frequency (Hz) for the scene at a time in seconds since the start. Given,
+   * it replaces the logo knob, so the backdrop plays by itself (the landing's
+   * section bands).
+   */
+  hz?: (time: number) => number
+  /** Scene params over the hero's tuned ones (palette, harmonics, …). */
+  scene?: ParamValues
+  /** Particle count multiplier over the hero's, 0..1. */
+  particles?: number
+}
+
+export async function startHeroBackground(
+  host: HTMLElement,
+  options: BackdropOptions = {},
+): Promise<() => void> {
   const canvas = document.createElement('canvas')
   canvas.setAttribute('aria-hidden', 'true')
   canvas.style.cssText = 'display:block;width:100%;height:100%'
@@ -78,9 +94,10 @@ export async function startHeroBackground(host: HTMLElement): Promise<() => void
   /** What the scene renders with: the store's params plus what the hero owns. */
   function frameParams(s: HeroState): ParamValues {
     const chassis = cssColor('--chassis', '#101010')
-    const count = Number(s.scene.particleCount) || 60000
+    const count = (Number(s.scene.particleCount) || 60000) * (options.particles ?? 1)
     return {
       ...s.scene,
+      ...options.scene,
       particleCount: Math.round(narrow() ? count * s.landing.mobileParticles : count),
       // Light finish: the canvas is inverted (applyFinish), so draw on chassis' inverse.
       backgroundColor: isLight() ? invertHex(chassis) : chassis,
@@ -126,7 +143,7 @@ export async function startHeroBackground(host: HTMLElement): Promise<() => void
     last = now
     time += dt
     const s = heroStore.get()
-    audio.hz = knobToHz(s.knob, s.landing)
+    audio.hz = options.hz ? options.hz(time) : knobToHz(s.knob, s.landing)
     scene?.update({ dt, time, params: frameParams(s), audio })
     if (reducedMotion.matches) settleLeft -= dt
     schedule()

@@ -1,0 +1,58 @@
+---
+/**
+ * The page's section as a kicker above its H1, and its description as the
+ * lead. Starlight's heading id is kept: the table of contents links to it.
+ */
+
+const { entry, sidebar } = Astro.locals.starlightRoute
+type Entry = (typeof sidebar)[number]
+
+function findGroup(entries: Entry[], parent?: string): string | undefined {
+  for (const item of entries) {
+    if (item.type === 'link') {
+      if (item.isCurrent) return parent
+    } else {
+      const found = findGroup(item.entries, item.label)
+      if (found) return found
+    }
+  }
+  return undefined
+}
+
+// Starlight's table of contents links "Overview" to this id (its internal
+// PAGE_TITLE_ID constant, which the package doesn't export).
+const PAGE_TITLE_ID = '_top'
+const section = findGroup(sidebar)
+const { title, description } = entry.data
+---
+
+<div class="title">
+  {section && <span class="kicker">{section}</span>}
+  <h1 id={PAGE_TITLE_ID}>{title}</h1>
+  {description && <p class="lead">{description}</p>}
+</div>
+
+<style>
+  .title {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+    margin-top: var(--sp-4);
+  }
+
+  h1 {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: clamp(28px, 4vw, 40px);
+    line-height: 1.15;
+    color: var(--ink-1);
+    text-wrap: balance;
+  }
+
+  .lead {
+    margin: 0;
+    max-width: 62ch;
+    font-size: 17px;
+    color: var(--ink-2);
+  }
+</style>

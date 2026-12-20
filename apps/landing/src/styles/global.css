@@ -4,17 +4,7 @@
  * React); nothing here targets a page or a section.
  */
 @import '@openaxe/ui/tokens/index.css';
-
-:root {
-  --header-h: 60px;
-  --content-max: 1200px;
-  --gutter: clamp(16px, 4vw, 32px);
-  color-scheme: dark;
-}
-
-:root[data-theme='light'] {
-  color-scheme: light;
-}
+@import './layout.css';
 
 *,
 *::before,
@@ -93,65 +83,6 @@ kbd {
   background: var(--panel-recessed);
 }
 
-/* ---- Layout helpers ---------------------------------------------------- */
-
-.container {
-  width: 100%;
-  max-width: calc(var(--content-max) + var(--gutter) * 2);
-  margin-inline: auto;
-  padding-inline: var(--gutter);
-}
-
-.section {
-  padding-block: clamp(56px, 9vw, 112px);
-}
-
-.section + .section {
-  border-top: 1px solid var(--seam);
-}
-
-.section-head {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-3);
-  max-width: 720px;
-  margin-bottom: clamp(28px, 5vw, 48px);
-}
-
-.section-head h2 {
-  font-size: clamp(26px, 4vw, 40px);
-}
-
-.section-head p {
-  margin: 0;
-  color: var(--ink-2);
-  font-size: 17px;
-}
-
-.kicker {
-  font-family: var(--font-display);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--accent);
-}
-
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-3);
-}
-
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
 .skip-link {
   position: fixed;
   top: var(--sp-2);
@@ -190,4 +121,169 @@ kbd {
 .prose a {
   color: var(--ink-1);
   text-decoration-color: var(--accent);
+}
+
+/* Long-form Markdown: blog posts. Feature pages use the same rules. */
+.prose h2,
+.prose h3 {
+  margin: 1.8em 0 0.6em;
+  color: var(--ink-1);
+  line-height: 1.25;
+}
+
+.prose h2 {
+  font-size: clamp(22px, 3vw, 28px);
+}
+
+.prose h3 {
+  font-size: 19px;
+}
+
+.prose p,
+.prose ul,
+.prose ol,
+.prose blockquote,
+.prose pre,
+.prose figure,
+.prose table {
+  margin: 0 0 1.1em;
+}
+
+.prose li + li {
+  margin-top: 0.35em;
+}
+
+.prose code {
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+  background: var(--panel-recessed);
+  color: var(--ink-1);
+  font-size: 0.9em;
+}
+
+.prose pre {
+  overflow-x: auto;
+  padding: var(--sp-4);
+  border: 1px solid var(--seam);
+  border-radius: 8px;
+}
+
+.prose pre code {
+  padding: 0;
+  background: none;
+}
+
+.prose blockquote {
+  padding-left: var(--sp-4);
+  border-left: 3px solid var(--accent);
+  color: var(--ink-1);
+}
+
+.prose img {
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--seam);
+  border-radius: 8px;
+}
+
+.prose hr {
+  margin: 2em 0;
+  border: 0;
+  border-top: 1px solid var(--seam);
+}
+
+/* ---- Brand marks (components/brand) -------------------------------------- */
+
+.brand-icon {
+  flex: none;
+  display: inline-block;
+  vertical-align: middle;
+  transition:
+    color 180ms ease,
+    transform 180ms ease;
+}
+
+.brand-icon--colored,
+.brand-hover:hover .brand-icon--hover,
+.brand-hover:focus-visible .brand-icon--hover {
+  color: var(--brand);
+}
+
+.brand-hover:hover .brand-icon--hover {
+  transform: translateY(-1px) scale(1.08);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brand-icon {
+    transition: none;
+  }
+
+  .brand-hover:hover .brand-icon--hover {
+    transform: none;
+  }
+}
+
+/* ---- Scroll reveal (scripts/reveal.ts) ----------------------------------- */
+
+@media (prefers-reduced-motion: no-preference) {
+  .reveal-pending {
+    opacity: 0;
+    transform: translateY(28px);
+  }
+
+  .reveal-pending.is-revealed {
+    opacity: 1;
+    transform: none;
+    transition:
+      opacity 700ms ease,
+      transform 800ms cubic-bezier(0.2, 0.7, 0.2, 1);
+    transition-delay: calc(var(--reveal-i, 0) * 80ms);
+  }
+}
+
+/* ---- Page transitions ------------------------------------------------------
+ * Native cross-document view transitions between the site's own pages: no JS,
+ * so every page's scripts still run on each load. The header and footer stay
+ * put while the page body slides and fades. The docs (Starlight) don't opt in,
+ * so going to or from them is a plain load. Browsers without support, and
+ * reduced motion, get a plain load too.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+
+  .site-header {
+    view-transition-name: site-header;
+  }
+
+  .site-footer {
+    view-transition-name: site-footer;
+  }
+
+  main {
+    view-transition-name: page;
+  }
+
+  ::view-transition-old(page) {
+    animation: 180ms ease both page-out;
+  }
+
+  ::view-transition-new(page) {
+    animation: 320ms cubic-bezier(0.2, 0.7, 0.2, 1) both page-in;
+  }
+}
+
+@keyframes page-out {
+  to {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
 }

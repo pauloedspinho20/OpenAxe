@@ -1,0 +1,94 @@
+---
+/**
+ * The app's numbers over a Cymatics band. Every value comes from STATS; the
+ * counts tick up from zero when the band scrolls in (scripts/reveal.ts), and
+ * the real value is in the HTML.
+ */
+import { STATS } from '../../data/stats'
+import CymaticsBand from './CymaticsBand.astro'
+
+const FACTS: { value: string; count?: number; label: string }[] = [
+  { value: String(STATS.blockTypes), count: STATS.blockTypes, label: 'block types' },
+  { value: String(STATS.effects), count: STATS.effects, label: 'effects' },
+  { value: String(STATS.views), count: STATS.views, label: 'views in one app' },
+  { value: STATS.grid, label: 'grid to wire' },
+  { value: `${STATS.engineLatencyMs} ms`, label: 'added by the engine' },
+  { value: '0', label: 'accounts or paid tiers' },
+]
+---
+
+<CymaticsBand id="numbers" labelledby="numbers-title" score="riff" align="start">
+  <div class="layout">
+    <div class="section-head" data-reveal>
+      <span class="kicker">By the numbers</span>
+      <h2 id="numbers-title">A whole rig, nothing held back</h2>
+      <p>
+        One C++ engine runs every block, in the browser, the desktop app and the plugin. Everything
+        is in every version, for free.
+      </p>
+    </div>
+    <dl class="facts" data-reveal-stagger>
+      {FACTS.map((fact) => (
+        <div>
+          <dt>{fact.label}</dt>
+          <dd data-count={fact.count}>{fact.value}</dd>
+        </div>
+      ))}
+    </dl>
+  </div>
+</CymaticsBand>
+
+<style>
+  .layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: center;
+    gap: clamp(28px, 5vw, 64px);
+  }
+
+  @media (max-width: 860px) {
+    .layout {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .section-head {
+    margin-bottom: 0;
+  }
+
+  .facts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--sp-3);
+    margin: 0;
+  }
+
+  .facts > div {
+    display: flex;
+    flex-direction: column-reverse;
+    gap: var(--sp-1);
+    padding: var(--sp-4) var(--sp-5);
+    border: 1px solid var(--seam);
+    border-radius: var(--r-md);
+    background: color-mix(in srgb, var(--panel-recessed) 78%, transparent);
+    box-shadow: var(--shadow-recessed);
+    backdrop-filter: blur(4px);
+  }
+
+  dt {
+    font-family: var(--font-display);
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+  }
+
+  dd {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: clamp(26px, 3.4vw, 36px);
+    font-weight: 700;
+    color: var(--screen-text);
+    font-variant-numeric: tabular-nums;
+  }
+</style>

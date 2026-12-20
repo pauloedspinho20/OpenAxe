@@ -29,10 +29,11 @@ export interface NavItem {
   readonly match?: string
 }
 
-/** Header navigation. Docs and Blog join when their pages exist (phases 4–7 of #671). */
+/** Header navigation. */
 export const PRIMARY_NAV: readonly NavItem[] = [
   { label: 'Features', href: '/features', match: '/features' },
-  { label: 'Rig', href: '/#rig' },
+  { label: 'Docs', href: '/docs', match: '/docs' },
+  { label: 'Blog', href: '/blog', match: '/blog' },
   { label: 'Platforms', href: '/#platforms' },
   { label: 'Download', href: '/download', match: '/download' },
 ]
@@ -56,13 +57,39 @@ export const FOOTER_COLUMNS: readonly FooterColumn[] = [
       { label: 'Download', href: '/download' },
       { label: 'Features', href: '/features' },
       { label: 'Platforms', href: '/#platforms' },
+      { label: 'Will it run here?', href: '/compatibility' },
+      { label: 'Roadmap', href: '/roadmap' },
+      { label: 'Changelog', href: '/changelog' },
+    ],
+  },
+  {
+    title: 'Guides',
+    links: [
+      { label: 'Grid & cabling', href: '/docs/rig/grid-and-cabling' },
+      { label: 'Presets & scenes', href: '/docs/presets-and-scenes' },
+      { label: 'Capture', href: '/docs/capture' },
+      { label: 'Blog', href: '/blog' },
+      { label: 'RSS feed', href: '/rss.xml' },
+    ],
+  },
+  {
+    title: 'Docs',
+    links: [
+      { label: 'Getting started', href: '/docs/getting-started' },
+      { label: 'Audio setup', href: '/docs/audio-setup' },
+      { label: 'Your data', href: '/docs/your-data' },
+      { label: 'Help', href: '/docs/help' },
+      { label: 'Developer guide', href: '/docs/dev' },
     ],
   },
   {
     title: 'Community',
     links: [
+      { label: 'Community', href: '/community' },
       { label: 'GitHub', href: GITHUB_URL, external: true },
+      { label: 'Discussions', href: `${GITHUB_URL}/discussions`, external: true },
       { label: 'Report a bug', href: ISSUES_URL, external: true },
+      { label: 'Press kit', href: '/press' },
       { label: 'Tone3000', href: 'https://www.tone3000.com', external: true },
       {
         label: 'Neural Amp Modeler',
@@ -76,6 +103,7 @@ export const FOOTER_COLUMNS: readonly FooterColumn[] = [
     links: [
       { label: 'GPLv3 license', href: LICENSE_URL, external: true },
       { label: 'Third-party licenses', href: '/docs/dev/licenses' },
+      { label: 'Accessibility', href: '/accessibility' },
     ],
   },
 ]
