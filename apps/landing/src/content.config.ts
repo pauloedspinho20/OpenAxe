@@ -44,6 +44,8 @@ const features = defineCollection({
       order: z.number().int(),
       screenshot: image(),
       screenshotAlt: z.string(),
+      /** Optional demo video under /media/ shown instead of the static screenshot. */
+      video: z.string().optional(),
       /** The "what you can do" blocks: three to six. */
       highlights: z
         .array(z.object({ title: z.string(), text: z.string() }))
@@ -127,6 +129,8 @@ const useCases = defineCollection({
             text: z.string(),
             screenshot: image(),
             screenshotAlt: z.string(),
+            /** Optional demo video under /media/ shown instead of the static screenshot. */
+            video: z.string().optional(),
             /** The frame's strip label, e.g. "RIG". */
             frame: z.string(),
             /** Optional "learn more" link under the text. */

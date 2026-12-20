@@ -9,6 +9,7 @@ import { Picture } from 'astro:assets'
 import { getCollection, render, type CollectionEntry } from 'astro:content'
 import { HardwareButton, RackCard, ScreenshotFrame } from '@openaxe/ui'
 import Breadcrumbs from '../../components/Breadcrumbs.astro'
+import DemoVideo from '../../components/DemoVideo.astro'
 import { WEB_APP_URL } from '../../data/site'
 import Base from '../../layouts/Base.astro'
 import { breadcrumbList, type Crumb } from '../../lib/breadcrumbs'
@@ -111,17 +112,25 @@ const webPage = {
             )}
           </div>
           <div class="shot" data-reveal>
-            <ScreenshotFrame label={section.frame}>
-              <Picture
-                src={section.screenshot}
-                alt={section.screenshotAlt}
-                widths={[480, 720, 960, 1440]}
-                sizes="(max-width: 900px) calc(100vw - 2 * var(--gutter)), 640px"
-                formats={['avif', 'webp']}
-                fallbackFormat="webp"
-                loading={i === 0 ? 'eager' : 'lazy'}
+            {section.video ? (
+              <DemoVideo
+                src={section.video}
+                poster={section.screenshot.src}
+                label={section.frame}
               />
-            </ScreenshotFrame>
+            ) : (
+              <ScreenshotFrame label={section.frame}>
+                <Picture
+                  src={section.screenshot}
+                  alt={section.screenshotAlt}
+                  widths={[480, 720, 960, 1440]}
+                  sizes="(max-width: 900px) calc(100vw - 2 * var(--gutter)), 640px"
+                  formats={['avif', 'webp']}
+                  fallbackFormat="webp"
+                  loading={i === 0 ? 'eager' : 'lazy'}
+                />
+              </ScreenshotFrame>
+            )}
           </div>
         </div>
       </section>

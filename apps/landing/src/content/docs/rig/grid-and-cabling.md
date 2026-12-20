@@ -5,7 +5,7 @@ description: Place, move, wire and remove blocks, build parallel paths, and send
 
 The grid is four rows by ten columns, between the **IN** and **OUT** rails. Signal always flows left to right.
 
-![Two parallel paths on the grid, merged by a Mixer](../../../assets/screenshots/workflow-grid.webp)
+<video src="/media/workflow-grid.webm" autoplay muted loop controls playsinline style="width: 100%; border-radius: 8px;"></video>
 
 ## Place a block
 

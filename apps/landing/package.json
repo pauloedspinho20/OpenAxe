@@ -13,6 +13,7 @@
     "fetch:releases": "node scripts/fetch-releases.mjs",
     "fetch:github": "node scripts/fetch-github.mjs",
     "capture:screenshots": "node scripts/capture-screenshots.mjs",
+    "media:audit": "node scripts/scan-media-spots.mjs",
     "prebuild": "node scripts/fetch-releases.mjs || true; node scripts/fetch-github.mjs || true",
     "typecheck": "astro sync && tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
     "test": "vitest",

@@ -3,6 +3,8 @@ title: Tuner
 description: A chromatic needle tuner on the input rail, always running, with a full-size view that mutes the output while you tune.
 ---
 
+![The chromatic tuner showing a note in tune](../../../assets/screenshots/workflow-tuner.webp)
+
 The tuner sits on the input rail, on the left of the RIG view. It's always on: the small readout shows the note you're playing and how far off it is.
 
 ## Tune up

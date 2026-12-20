@@ -14,6 +14,8 @@ Where each setting lives depends on how you run OpenAxe:
 
 ## Input
 
+![The Input dialog for selecting audio interface channels or built-in DI audition samples](../../assets/screenshots/doc-input-dialog.webp)
+
 Click **INPUT** on the input rail (left of the grid) to choose:
 
 - **Device**: your audio interface.

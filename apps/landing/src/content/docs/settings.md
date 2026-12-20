@@ -3,6 +3,8 @@ title: Settings
 description: Every tab of the Settings dialog, and what each setting does.
 ---
 
+![The Settings dialog on the Audio tab showing device routing and engine diagnostics](../../assets/screenshots/doc-settings-audio.webp)
+
 Open **Settings** from the gear button in the header (on a phone, from **Tools**). Press **?** in the dialog for a guided tour, and <kbd>Esc</kbd> to close it. It reopens on the tab you used last.
 
 | Tab                   | What's in it                                               |

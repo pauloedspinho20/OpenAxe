@@ -3,6 +3,8 @@ title: Block details
 description: The inspector, the full Details console, per-block presets, the EQ curve and the Mixer.
 ---
 
+![The block inspector with knobs, input/output meters, bypass and preset menu](../../../assets/screenshots/rig-inspector.webp)
+
 Select a block on the grid to edit it in the **inspector**: its knobs, its **IN** and **OUT** meters, a bypass button, and a preset menu. Compressor and Gate also show how much they're turning down.
 
 Right-click any knob for [MIDI Learn](/docs/control/midi#map-a-knob-or-pedal-to-a-parameter) or [camera control](/docs/control/camera#map-a-movement-to-a-knob).
@@ -15,6 +17,8 @@ For the full layout, press **Effect Details** (or **Mixer Details**) in the insp
 - **Reverb**: an **Expert** section with the algorithm's own settings.
 - **Mixer**: a channel strip per input, with pan, phase, mute, solo and a fader, plus the output.
 - **Synth**: the whole [synth console](/docs/synth).
+
+![The Mixer Details console with per-input channel strips, pan, phase, mute, solo and faders](../../../assets/screenshots/rig-mixer.webp)
 
 Amp, pedal, outboard and cab blocks open **Model Details** instead: see [Amps & cabs](/docs/amps-and-cabs#model-details).
 

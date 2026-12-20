@@ -3,6 +3,8 @@ title: MIDI control
 description: Switch presets and scenes from a footswitch, and turn any knob from a MIDI controller, with MIDI Learn.
 ---
 
+![MIDI CONTROL dialog with hardware controller and Learn mappings](../../../assets/screenshots/workflow-midi.webp)
+
 OpenAxe listens to MIDI footswitches, pedals and controllers. Map a button to a preset slot or a scene, or a knob or expression pedal to any knob in the rig, by pressing **Learn** and moving the control.
 
 | Where       | Where MIDI comes from                                                                                                |

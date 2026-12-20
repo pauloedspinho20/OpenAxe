@@ -7,6 +7,8 @@ You'll need OpenAxe running: in the [browser](/docs/getting-started/browser), th
 
 ## 1. Power on
 
+![The Power On start screen for launching the audio engine](../../../assets/screenshots/doc-power-gate.webp)
+
 In the browser and the desktop app, a start screen shows your **Input** and **Output**. Pick your audio interface and press **POWER ON**. (The plugin starts by itself.)
 
 ## 2. Choose a starting point
