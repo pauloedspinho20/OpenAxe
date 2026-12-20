@@ -23,6 +23,8 @@ Under **More options**, **Use effects-only starters** loads presets built from O
 
 ## 3. Check your input
 
+![The Input dialog for selecting audio interface channels or built-in DI audition samples](../../../assets/screenshots/doc-input-dialog.webp)
+
 The input rail is on the left of the grid. Play a note and watch its meter move.
 
 - If it doesn't move, click **INPUT** and pick your interface and **Channel**. A guitar plugged into input 1 is **Ch 1**.
@@ -30,6 +32,8 @@ The input rail is on the left of the grid. Play a note and watch its meter move.
 - No interface handy? In the same dialog, choose a **DI Sample** and press **Play** to hear the rig with a recorded guitar or bass.
 
 ## 4. Add an amp
+
+![An Amp block selected in the inspector showing model loader, input/output levels and tone stack](../../../assets/screenshots/doc-amp-inspector.webp)
 
 If you started empty, drag an **Amp** block from the block shelf onto the grid, or click an empty **+** cell and pick one. The first block you place is wired from **IN** to **OUT** automatically.
 

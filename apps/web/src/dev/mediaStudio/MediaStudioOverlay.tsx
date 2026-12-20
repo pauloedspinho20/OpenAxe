@@ -4,9 +4,9 @@ import { DevCaptureSession, blobToBase64, type VideoRecorderHandle } from './cap
 import type {
   CaptureTarget,
   CapturedArtifact,
+  DocPageEntry,
   MediaShotItem,
   MediaSpotsReport,
-  UnillustratedPage,
 } from './types'
 import styles from './MediaStudioOverlay.module.css'
 
@@ -95,12 +95,14 @@ export function MediaStudioOverlay() {
 
   const [artifact, setArtifact] = useState<CapturedArtifact | null>(null)
   const [report, setReport] = useState<MediaSpotsReport | null>(null)
-  const [spotTab, setSpotTab] = useState<'existing' | 'unillustrated'>('existing')
+  const [spotTab, setSpotTab] = useState<'existing' | 'docs'>('existing')
   const [search, setSearch] = useState('')
+  const [onlyEmptyDocs, setOnlyEmptyDocs] = useState(false)
   const [selectedShotId, setSelectedShotId] = useState<string>('')
   const [applyVideoToPages, setApplyVideoToPages] = useState(true)
   const [selectedVideoPages, setSelectedVideoPages] = useState<string[]>([])
   const [selectedPageFile, setSelectedPageFile] = useState<string>('')
+  const [selectedSection, setSelectedSection] = useState<string>('(Intro)')
   const [newFileName, setNewFileName] = useState('')
   const [newAlt, setNewAlt] = useState('')
 
@@ -211,17 +213,20 @@ export function MediaStudioOverlay() {
     )
   }, [report, search])
 
-  const filteredPages = useMemo(() => {
+  const filteredDocPages = useMemo(() => {
     if (!report) return []
     const q = search.trim().toLowerCase()
-    if (!q) return report.unillustratedPages
-    return report.unillustratedPages.filter(
-      (p) =>
+    return report.docPages.filter((p) => {
+      if (onlyEmptyDocs && p.totalMedia > 0) return false
+      if (!q) return true
+      return (
         p.title.toLowerCase().includes(q) ||
         p.file.toLowerCase().includes(q) ||
-        p.category.toLowerCase().includes(q),
-    )
-  }, [report, search])
+        p.category.toLowerCase().includes(q) ||
+        p.sections.some((s) => s.heading.toLowerCase().includes(q))
+      )
+    })
+  }, [report, search, onlyEmptyDocs])
 
   const selectedShot: MediaShotItem | undefined = useMemo(
     () => report?.shots.find((s) => s.id === selectedShotId),
@@ -252,9 +257,14 @@ export function MediaStudioOverlay() {
     setSelectedVideoPages(editableVideoPages)
   }, [editableVideoPages])
 
-  const selectedPage: UnillustratedPage | undefined = useMemo(
-    () => report?.unillustratedPages.find((p) => p.file === selectedPageFile),
+  const selectedDocPage: DocPageEntry | undefined = useMemo(
+    () => report?.docPages.find((p) => p.file === selectedPageFile),
     [report, selectedPageFile],
+  )
+
+  const selectedDocSection = useMemo(
+    () => selectedDocPage?.sections.find((s) => s.heading === selectedSection),
+    [selectedDocPage, selectedSection],
   )
 
   const handleCaptureScreenshot = async () => {
@@ -440,16 +450,16 @@ export function MediaStudioOverlay() {
     }
   }
 
-  const handleSaveAndInsert = async (insertIntoPage: boolean) => {
-    if (!artifact || !selectedPage) return
+  const handleSaveAndInsert = async (mode: 'append' | 'replace' | 'copy') => {
+    if (!artifact || !selectedDocPage) return
     const baseName = slugifyFileName(
-      newFileName || selectedPage.title || target.label || 'openaxe-capture',
+      newFileName || selectedDocPage.title || target.label || 'openaxe-capture',
     )
     if (!baseName) {
       setStatus({ kind: 'err', text: 'Enter a valid filename first.' })
       return
     }
-    const altText = newAlt.trim() || `${selectedPage.title} in OpenAxe`
+    const altText = newAlt.trim() || `${selectedDocPage.title} in OpenAxe`
     setBusy(true)
     setStatus(null)
     try {
@@ -476,28 +486,30 @@ export function MediaStudioOverlay() {
         if (!res.ok || !json.ok) throw new Error(json.error ?? `HTTP ${res.status}`)
       }
 
-      if (insertIntoPage) {
+      if (mode !== 'copy') {
         const res = await fetch('/__media-studio/insert-spot', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            pageFile: selectedPage.file,
+            pageFile: selectedDocPage.file,
             assetFile: savedAssetFile,
             mediaType: artifact.kind,
             alt: altText,
-            label: selectedPage.title,
+            label: selectedDocPage.title,
+            sectionHeading: selectedSection,
+            mode,
           }),
         })
         const json = (await res.json()) as { ok?: boolean; error?: string; snippet?: string }
         if (!res.ok || !json.ok) throw new Error(json.error ?? `HTTP ${res.status}`)
         setStatus({
           kind: 'ok',
-          text: `Saved ${baseName} and inserted into ${selectedPage.file}.`,
+          text: `${mode === 'replace' ? 'Replaced' : 'Inserted'} ${baseName} under ${selectedSection} in ${selectedDocPage.file.replace('apps/landing/src/content/', '')}.`,
         })
       } else {
         const snippet =
           artifact.kind === 'video'
-            ? `<DemoVideo src="/media/${baseName}.${artifact.mimeType.includes('mp4') ? 'mp4' : 'webm'}" label="${selectedPage.title}" />`
+            ? `<video src="/media/${baseName}.${artifact.mimeType.includes('mp4') ? 'mp4' : 'webm'}" autoplay muted loop controls playsinline style="width: 100%; border-radius: 8px;"></video>`
             : `![${altText}](../../assets/screenshots/${baseName}.webp)`
         await navigator.clipboard?.writeText(snippet).catch(() => {})
         setStatus({
@@ -766,14 +778,14 @@ export function MediaStudioOverlay() {
                     className={`${styles.btn} ${spotTab === 'existing' ? styles.btnActive : ''}`}
                     onClick={() => setSpotTab('existing')}
                   >
-                    Existing / Manifest ({report?.summary.totalShots ?? 0})
+                    Manifest ({report?.summary.totalShots ?? 0})
                   </button>
                   <button
                     type="button"
-                    className={`${styles.btn} ${spotTab === 'unillustrated' ? styles.btnActive : ''}`}
-                    onClick={() => setSpotTab('unillustrated')}
+                    className={`${styles.btn} ${spotTab === 'docs' ? styles.btnActive : ''}`}
+                    onClick={() => setSpotTab('docs')}
                   >
-                    Unillustrated Pages ({report?.summary.unillustratedCount ?? 0})
+                    Docs &amp; Sections ({report?.docPages.length ?? 0})
                   </button>
                 </div>
 
@@ -880,30 +892,77 @@ export function MediaStudioOverlay() {
                   </>
                 ) : (
                   <>
+                    <label className={styles.checkbox}>
+                      <input
+                        type="checkbox"
+                        checked={onlyEmptyDocs}
+                        onChange={(e) => setOnlyEmptyDocs(e.target.checked)}
+                      />
+                      Only pages with no media yet ({report?.summary.unillustratedCount ?? 0})
+                    </label>
                     <div className={styles.spotList}>
-                      {filteredPages.map((page) => (
+                      {filteredDocPages.map((page) => (
                         <button
                           key={page.file}
                           type="button"
                           className={`${styles.spotItem} ${selectedPageFile === page.file ? styles.spotItemSelected : ''}`}
                           onClick={() => {
                             setSelectedPageFile(page.file)
-                            setNewFileName(`doc-${slugifyFileName(page.title)}`)
+                            const firstEmpty =
+                              page.sections.find((s) => s.media.length === 0)?.heading ??
+                              page.sections[0]?.heading ??
+                              '(Intro)'
+                            setSelectedSection(firstEmpty)
+                            const secSlug =
+                              firstEmpty === '(Intro)'
+                                ? ''
+                                : `-${slugifyFileName(firstEmpty.replace(/^##\s+/, ''))}`
+                            setNewFileName(`doc-${slugifyFileName(page.title)}${secSlug}`)
                             setNewAlt(`${page.title} in OpenAxe`)
                           }}
                         >
                           <div>
                             <div className={styles.spotName}>{page.title}</div>
                             <div className={styles.spotSub}>
-                              {page.file.replace('apps/landing/src/content/', '')}
+                              {page.file.replace('apps/landing/src/content/docs/', '')}
                             </div>
                           </div>
-                          <span className={styles.meta}>{page.category}</span>
+                          <span className={styles.meta}>
+                            {page.totalMedia} media · {page.sections.length} sec
+                          </span>
                         </button>
                       ))}
                     </div>
-                    {selectedPage && (
+                    {selectedDocPage && (
                       <>
+                        <select
+                          className={styles.select}
+                          aria-label="Target doc section"
+                          value={selectedSection}
+                          onChange={(e) => {
+                            const heading = e.target.value
+                            setSelectedSection(heading)
+                            const secSlug =
+                              heading === '(Intro)'
+                                ? ''
+                                : `-${slugifyFileName(heading.replace(/^##\s+/, ''))}`
+                            setNewFileName(
+                              `doc-${slugifyFileName(selectedDocPage.title)}${secSlug}`,
+                            )
+                            setNewAlt(
+                              heading === '(Intro)'
+                                ? `${selectedDocPage.title} in OpenAxe`
+                                : `${selectedDocPage.title}: ${heading.replace(/^##\s+/, '')}`,
+                            )
+                          }}
+                        >
+                          {selectedDocPage.sections.map((sec) => (
+                            <option key={sec.heading} value={sec.heading}>
+                              {sec.heading} (
+                              {sec.media.length > 0 ? `${sec.media.length} media` : 'empty'})
+                            </option>
+                          ))}
+                        </select>
                         <input
                           type="text"
                           className={styles.input}
@@ -923,17 +982,27 @@ export function MediaStudioOverlay() {
                             type="button"
                             className={`${styles.btn} ${styles.btnPrimary}`}
                             disabled={!artifact || busy}
-                            onClick={() => void handleSaveAndInsert(true)}
+                            onClick={() => void handleSaveAndInsert('append')}
                           >
-                            Save &amp; Insert into Page
+                            Insert in Section
                           </button>
+                          {selectedDocSection && selectedDocSection.media.length > 0 && (
+                            <button
+                              type="button"
+                              className={styles.btn}
+                              disabled={!artifact || busy}
+                              onClick={() => void handleSaveAndInsert('replace')}
+                            >
+                              Replace Section Media
+                            </button>
+                          )}
                           <button
                             type="button"
                             className={styles.btn}
                             disabled={!artifact || busy}
-                            onClick={() => void handleSaveAndInsert(false)}
+                            onClick={() => void handleSaveAndInsert('copy')}
                           >
-                            Save &amp; Copy Snippet
+                            Copy Snippet
                           </button>
                         </div>
                       </>

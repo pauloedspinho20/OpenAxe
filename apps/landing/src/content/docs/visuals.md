@@ -9,6 +9,8 @@ VISUALS turns your playing into 3D scenes: glass cubes, plasma, fluid, fire, a b
 
 ## Scenes
 
+![The Cymatics scene in VISUALS reacting to the live rig audio](../../assets/screenshots/visuals-scene-cymatics.webp)
+
 Pick a scene from the list on the left:
 
 | Scene                 | What you see                                                           |
@@ -34,6 +36,8 @@ Some scenes also respond to the mouse or touch.
 VISUALS needs WebGPU or WebGL2. The **Performance** panel shows which one it's using.
 
 ## Make it react
+
+![Audio-reactive modulation matrix in VISUALS mapping energy and bands to scene parameters](../../assets/screenshots/visuals-modulation.webp)
 
 - **Audio → Listen to**: **Hybrid** (pitch from your dry input, tone from the output), **Input** or **Output**. Set **Responsiveness**, **Sensitivity** and a **Noise gate** so it rests when you stop.
 - **Audio & Motion routes**: connect a source to any setting of the scene. Sources include volume, sustain, attack, note, register, vibrato, bend, brightness, grit and four frequency bands, plus every camera movement (head, mouth, hands, body, guitar neck). Each route has an amount, a curve, and attack and release times.

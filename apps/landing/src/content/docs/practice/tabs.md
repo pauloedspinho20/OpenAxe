@@ -29,6 +29,8 @@ Star favourites, set a status (**Want to learn**, **Learning**, **Learned**), ad
 
 ## Play and practise
 
+![The synchronized fretboard panel in TABS lighting up notes during playback](../../../assets/screenshots/tabs-fretboard.webp)
+
 The footer has the transport, and:
 
 - **Loop**: **1 bar**, **4 bars**, or **Sel** for the selected beats.
@@ -57,6 +59,8 @@ Pair a recording with the tab in the inspector's **Sync** tab, tap the bar lines
 Link a song to a rig scene in the inspector's **Tone** tab, and the rig switches slots as the song reaches each section. See [ToneLink](/docs/practice/player#tonelink).
 
 ## Write and edit
+
+![The TABS edit dock for writing notes, durations, bends, slides and techniques](../../../assets/screenshots/tabs-toolbox.webp)
 
 Switch to **Edit**. The cursor sits on a beat and a string: type a fret number, and use the toolbox for durations, rests, ties and techniques (palm mute, let ring, hammer-ons, slides, vibrato, bends, harmonics, tapping and more), bars, repeats, tempo changes, chords, markers and lyrics.
 

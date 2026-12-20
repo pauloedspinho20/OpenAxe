@@ -39,6 +39,10 @@ To split, drag more than one cable from the same output. To merge, use a **Mixer
 
 Paths can differ in delay: a pitch shifter, for example, takes about 40 ms. OpenAxe delays the faster paths to match, so they stay in time when they meet.
 
+:::tip[Keeping bass low end clean]
+For bass, split the signal after **IN** into a clean compressed path and a driven amp/pedal path, then blend them in a **Mixer**. Use the Mixer's **Phase** switch if the two paths cancel out in the low end.
+:::
+
 ## Move and remove
 
 - **Move**: drag a block to an empty cell. Its cables must still run left to right. With the keyboard, the arrow keys move the focused block. On a phone, select it and tap an empty cell.

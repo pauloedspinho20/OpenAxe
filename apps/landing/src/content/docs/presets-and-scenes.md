@@ -9,6 +9,8 @@ A **preset** is your whole rig: blocks, cables and every setting. A **scene** is
 
 ## Switch
 
+![The scene bar with eight preset slots, scene selector, and SAVE/PRESETS controls](../../assets/screenshots/rig-scene-bar.webp)
+
 - Click a slot, **1** to **8**, on the scene bar, or press the keys <kbd>1</kbd> to <kbd>8</kbd>.
 - **SCENES** opens the list of scenes, where you can name them and **Jump** to one.
 - From a footswitch: [map slots and scenes with MIDI](/docs/control/midi#map-a-footswitch-to-a-preset-or-scene), or switch with a [hand gesture](/docs/control/camera#gestures).
@@ -46,3 +48,12 @@ On first launch, **GET STARTED** offers a starter rig of TONE3000 captures, an e
 ## Set lists
 
 To play songs in order with a tone per song, use [set lists](/docs/practice/player#set-lists) in PLAYER and TABS, with [ToneLink](/docs/practice/player#tonelink) switching the scene.
+
+## Playing live
+
+Before a gig:
+
+- **Download your captures ahead of time.** A preset stores which `.nam` or IR it uses, not the file itself — make sure every capture in your set is in your local library (and test offline).
+- **Map your footswitch once.** [MIDI mappings](/docs/control/midi) belong to the app, not to individual presets, so your switches do the same job across every song and travel in your [backup](/docs/your-data#back-up-and-restore).
+- **Tune silently.** Opening the full-size [tuner](/docs/control/tuner) mutes the output until you close it.
+- **Keep latency low.** On the desktop app, pick the smallest buffer in [Audio setup](/docs/audio-setup#latency) that runs without crackles.

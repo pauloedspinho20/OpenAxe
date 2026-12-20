@@ -28,10 +28,14 @@ The channel choices are explained in [Audio setup](/docs/audio-setup).
 
 ## Sound
 
+![Settings → Sound tab with Neural Amp Modeler quality and Tab MIDI SoundFont selector](../../assets/screenshots/doc-settings-sound.webp)
+
 - **Neural Amp Modeler Quality**: from 1% to 100% (the default). Lowering it saves processing on models captured as "slimmable", such as most TONE3000 A2 captures; other models aren't affected. It applies straight away to every loaded model.
 - **Tab MIDI Sound Engine** (not in the plugin): the sound TABS plays notation with. **Built-in (Sonivox)** is the default; **HD SoundFont** uses an SF2 or SF3 bank. Download GeneralUser GS, MuseScore General or FluidR3 Mono from the **SoundFont Library**, or **Import .sf2 / .sf3** of your own.
 
 ## MIDI
+
+![Settings → MIDI tab showing hardware device cards and the live Activity Monitor](../../assets/screenshots/doc-settings-midi.webp)
 
 - **Hardware MIDI Access**: **Enable MIDI Access**, then **Open MIDI Mappings…** for MIDI Learn, and **All Notes Off** for stuck synth notes.
 - **MIDI Input Devices**: one card per controller, with **Enable**, **Label**, **Channel** and **Routing**. **Forget** removes a disconnected one.
@@ -41,11 +45,15 @@ See [MIDI control](/docs/control/midi).
 
 ## Camera
 
+![Settings → Camera panel with tracking preview, framing hints, RIG control and gesture mappings](../../assets/screenshots/doc-settings-camera.webp)
+
 The camera preview and framing hints, **Learn my range**, quality, what happens when tracking is lost, live movement meters, **RIG control** (arming, gesture preset switching, synth expression, ready-made mappings), **THEORY & posture**, and **Send gestures as MIDI**. Not in the plugin.
 
 See [Camera control](/docs/control/camera).
 
 ## General
+
+![Settings → General tab with finish, unsaved-changes guard, updates and guided tours](../../assets/screenshots/doc-settings-general.webp)
 
 - **Warn about unsaved changes** (on by default): switching or loading a preset asks first when the current one has unsaved changes. Off, changes are discarded without asking; **SAVE** still lights up.
 - **Appearance → Finish**: **Carbon (dark)** or **Aluminum (light)**. The same as the **Theme** switch in the header.
@@ -55,6 +63,8 @@ See [Camera control](/docs/control/camera).
 
 ## Tone3000
 
+![Settings → Tone3000 tab with account connection, Factory Pack and bulk library import](../../assets/screenshots/doc-settings-tone3000.webp)
+
 - **Tone3000 Account**: **Connect Tone3000** or **Disconnect**. Connect once to search the catalog and download models; models you've already downloaded load without it.
 - **Factory Pack**: **Download Factory Pack** fetches the starter rig's captures.
 - **Import Account Tones**: bring your TONE3000 models into your library: **All**, **Downloaded**, **Favorited** or **My models**.
@@ -62,6 +72,8 @@ See [Camera control](/docs/control/camera).
 See [TONE3000](/docs/amps-and-cabs/tone3000).
 
 ## Storage
+
+![Settings → Storage panel for model/IR cache management and full backup export/import](../../assets/screenshots/doc-settings-storage.webp)
 
 - **Model/IR Cache**: how many files are stored, and **Clear Cache** to delete downloaded model and IR files (your library and presets stay).
 - **User Data**: **Export** a backup, **Import** one (it replaces everything), or **Delete** everything.

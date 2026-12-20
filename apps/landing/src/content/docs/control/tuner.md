@@ -3,11 +3,13 @@ title: Tuner
 description: A chromatic needle tuner on the input rail, always running, with a full-size view that mutes the output while you tune.
 ---
 
-![The chromatic tuner showing a note in tune](../../../assets/screenshots/workflow-tuner.webp)
+![The input rail with the always-on mini tuner readout, trim knob and input meter](../../../assets/screenshots/tuner-mini-rail.webp)
 
 The tuner sits on the input rail, on the left of the RIG view. It's always on: the small readout shows the note you're playing and how far off it is.
 
 ## Tune up
+
+![The chromatic tuner showing a note in tune](../../../assets/screenshots/workflow-tuner.webp)
 
 1. Click the tuner readout on the input rail. The full-size **Tuner** opens, and the output is muted (**Output muted while tuning**), so you can tune silently between songs.
 2. Play one open string at a time. The display shows the nearest note, its frequency, and a needle from −50 to +50 cents.

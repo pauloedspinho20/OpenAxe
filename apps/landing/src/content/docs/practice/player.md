@@ -34,6 +34,8 @@ Press **Import**, or drop files on the view: MP3, WAV, FLAC, OGG, M4A, AAC, Opus
 
 ## Set lists
 
+![Set lists panel in PLAYER for organizing songs and ToneLink scenes](../../../assets/screenshots/player-setlists.webp)
+
 In the library, **Sets** holds your set lists:
 
 1. Name a set and press **New set**.

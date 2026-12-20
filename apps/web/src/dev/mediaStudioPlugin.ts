@@ -23,6 +23,8 @@ interface InsertSpotBody {
   mediaType: 'image' | 'video'
   alt: string
   label?: string
+  sectionHeading?: string
+  mode?: 'append' | 'replace'
 }
 
 interface ApplyVideoBody {
@@ -109,6 +111,53 @@ function insertAfterFrontmatter(source: string, snippet: string): string {
   return `${before}${snippet}\n\n${after}`
 }
 
+const ANY_MEDIA_TAG_RE =
+  /!\[[^\]]*\]\([^)]+\)|<(?:DemoVideo|video)\b[^>]*\bsrc=["']\/media\/[^"']+["'][^>]*>(?:<\/video>)?/
+
+function insertOrReplaceInSection(
+  source: string,
+  snippet: string,
+  sectionHeading?: string,
+  mode: 'append' | 'replace' = 'append',
+): string {
+  if (!sectionHeading || sectionHeading === '(Intro)') {
+    if (mode === 'replace') {
+      const fmMatch = source.match(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/)
+      const start = fmMatch ? fmMatch[0].length : 0
+      const nextH2 = source.slice(start).search(/^##\s+/m)
+      const end = nextH2 >= 0 ? start + nextH2 : source.length
+      const intro = source.slice(start, end)
+      if (ANY_MEDIA_TAG_RE.test(intro)) {
+        return source.slice(0, start) + intro.replace(ANY_MEDIA_TAG_RE, snippet) + source.slice(end)
+      }
+    }
+    return insertAfterFrontmatter(source, snippet)
+  }
+
+  const escapedHeading = sectionHeading.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const headingMatch = source.match(new RegExp(`^${escapedHeading}\\s*$`, 'm'))
+  if (!headingMatch || headingMatch.index === undefined) {
+    return insertAfterFrontmatter(source, snippet)
+  }
+
+  const headingEnd = headingMatch.index + headingMatch[0].length
+  const rest = source.slice(headingEnd)
+  const nextH2Offset = rest.search(/\r?\n##\s+/)
+  const sectionEnd = nextH2Offset >= 0 ? headingEnd + nextH2Offset : source.length
+  const sectionBody = source.slice(headingEnd, sectionEnd)
+
+  if (mode === 'replace' && ANY_MEDIA_TAG_RE.test(sectionBody)) {
+    return (
+      source.slice(0, headingEnd) +
+      sectionBody.replace(ANY_MEDIA_TAG_RE, snippet) +
+      source.slice(sectionEnd)
+    )
+  }
+
+  const trimmedBody = sectionBody.replace(/^\r?\n*/, '')
+  return `${source.slice(0, headingEnd)}\n\n${snippet}\n\n${trimmedBody}${source.slice(sectionEnd)}`
+}
+
 function applyVideoToContentFile(
   source: string,
   absPage: string,
@@ -129,20 +178,7 @@ function applyVideoToContentFile(
     return source.replace(/^(screenshot:\s*.+)$/m, `$1\nvideo: ${videoUrl}`)
   }
 
-  // 2. Use-case pages (/for/*.md) — add/update `video:` inside the matching section
-  if (relFromContent.startsWith('for/')) {
-    const escaped = shotId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    const sectionRe = new RegExp(
-      `^([ \\t]*)(screenshot:\\s*[^\\n]*\\/${escaped}\\.webp)(\\r?\\n\\1video:\\s*[^\\n]+)?`,
-      'm',
-    )
-    if (sectionRe.test(source)) {
-      return source.replace(sectionRe, `$1$2\n$1video: ${videoUrl}`)
-    }
-    return source
-  }
-
-  // 3. Docs (.mdx or .md) — replace the matching markdown image or update existing video
+  // 2. Docs (.mdx or .md) — replace the matching markdown image or update existing video
   const escaped = shotId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   const imgRe = new RegExp(`!\\[[^\\]]*\\]\\([^)]*\\/${escaped}\\.webp\\)`)
   const existingVideoRe =
@@ -310,16 +346,31 @@ export function mediaStudioPlugin(repoRoot: string): Plugin {
                 const withImport = needsImport
                   ? insertAfterFrontmatter(original, importLine)
                   : original
-                updated = insertAfterFrontmatter(withImport, snippet)
+                updated = insertOrReplaceInSection(
+                  withImport,
+                  snippet,
+                  body.sectionHeading,
+                  body.mode ?? 'append',
+                )
               } else {
-                snippet = `<video src="${publicUrl}" controls muted loop playsinline style="width: 100%; border-radius: 8px;"></video>`
-                updated = insertAfterFrontmatter(original, snippet)
+                snippet = `<video src="${publicUrl}" autoplay muted loop controls playsinline style="width: 100%; border-radius: 8px;"></video>`
+                updated = insertOrReplaceInSection(
+                  original,
+                  snippet,
+                  body.sectionHeading,
+                  body.mode ?? 'append',
+                )
               }
             } else {
               const absAsset = assertInside(screenshotsDir, path.join(repoRoot, body.assetFile))
               const relAsset = path.relative(path.dirname(absPage), absAsset).replace(/\\/g, '/')
               snippet = `![${body.alt}](${relAsset.startsWith('.') ? relAsset : `./${relAsset}`})`
-              updated = insertAfterFrontmatter(original, snippet)
+              updated = insertOrReplaceInSection(
+                original,
+                snippet,
+                body.sectionHeading,
+                body.mode ?? 'append',
+              )
             }
 
             await writeFile(absPage, updated, 'utf8')

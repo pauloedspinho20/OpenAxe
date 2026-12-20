@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Scans apps/landing for all media spots (existing screenshots/videos and
- * user-facing docs/landing pages that have no media yet) and merges them with
+ * Scans apps/landing for all media spots (existing screenshots/videos,
+ * per-section doc coverage, and unillustrated pages) and merges them with
  * apps/landing/src/data/mediaManifest.json.
  *
  * Used both as a CLI audit tool (`pnpm --filter @openaxe/landing media:audit`)
@@ -46,7 +46,6 @@ function extractTitle(content, fallback) {
 function classifyPageCategory(relPath) {
   if (relPath.startsWith('apps/landing/src/components/home/')) return 'home'
   if (relPath.startsWith('apps/landing/src/content/features/')) return 'features'
-  if (relPath.startsWith('apps/landing/src/content/for/')) return 'use-cases'
   if (relPath.startsWith('apps/landing/src/content/blog/')) return 'blog'
   if (relPath.startsWith('apps/landing/src/content/docs/effects/')) return 'docs-effects'
   if (relPath.startsWith('apps/landing/src/content/docs/')) return 'docs'
@@ -64,9 +63,53 @@ function resolveRefPath(sourceFile, rawRef, repoRoot, landingDir) {
   return null
 }
 
+function extractMediaFromText(text, sourceFile, repoRoot, landingDir) {
+  const found = []
+  for (const re of [MD_IMAGE_RE, DEMO_VIDEO_RE]) {
+    re.lastIndex = 0
+    let m
+    while ((m = re.exec(text)) !== null) {
+      const rawRef = re === MD_IMAGE_RE ? m[2] : m[1]
+      if (!MEDIA_EXT_RE.test(rawRef)) continue
+      const assetRel = resolveRefPath(sourceFile, rawRef, repoRoot, landingDir)?.replace(/\\/g, '/')
+      if (assetRel && !found.includes(assetRel)) found.push(assetRel)
+    }
+  }
+  return found
+}
+
+function parseDocSections(content, sourceFile, repoRoot, landingDir) {
+  const body = content.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '')
+  const lines = body.split(/\r?\n/)
+  const sections = []
+  let currentHeading = '(Intro)'
+  let currentLines = []
+
+  const flush = () => {
+    const text = currentLines.join('\n')
+    sections.push({
+      heading: currentHeading,
+      media: extractMediaFromText(text, sourceFile, repoRoot, landingDir),
+    })
+  }
+
+  for (const line of lines) {
+    const h2 = line.match(/^##\s+(.+?)\s*$/)
+    if (h2) {
+      flush()
+      currentHeading = `## ${h2[1]}`
+      currentLines = []
+    } else {
+      currentLines.push(line)
+    }
+  }
+  flush()
+  return sections
+}
+
 /**
  * Scan apps/landing and return a structured catalog of manifest shots,
- * discovered media files, and unillustrated pages.
+ * discovered media files, per-section doc pages, and unillustrated pages.
  */
 export async function scanMediaSpots(repoRoot = DEFAULT_REPO_ROOT) {
   const landingDir = path.join(repoRoot, 'apps/landing')
@@ -76,7 +119,6 @@ export async function scanMediaSpots(repoRoot = DEFAULT_REPO_ROOT) {
   const scanRoots = [
     path.join(landingDir, 'src/content/docs'),
     path.join(landingDir, 'src/content/features'),
-    path.join(landingDir, 'src/content/for'),
     path.join(landingDir, 'src/content/blog'),
     path.join(landingDir, 'src/components/home'),
     path.join(landingDir, 'src/data'),
@@ -84,12 +126,12 @@ export async function scanMediaSpots(repoRoot = DEFAULT_REPO_ROOT) {
 
   const refsByAsset = new Map()
   const unillustratedPages = []
+  const docPages = []
 
   for (const root of scanRoots) {
     const files = await walk(root, (f) => /\.(md|mdx|astro|ts)$/.test(f) && !f.endsWith('.test.ts'))
     for (const file of files) {
       const relFile = path.relative(repoRoot, file).replace(/\\/g, '/')
-      // Developer docs mirror repo READMEs and don't need product screenshots
       if (relFile.startsWith('apps/landing/src/content/docs/dev/')) continue
 
       const content = await readFile(file, 'utf8')
@@ -103,7 +145,7 @@ export async function scanMediaSpots(repoRoot = DEFAULT_REPO_ROOT) {
           if (!MEDIA_EXT_RE.test(rawRef)) continue
           const assetRel = resolveRefPath(file, rawRef, repoRoot, landingDir)?.replace(/\\/g, '/')
           if (!assetRel) continue
-          foundAssets.push(assetRel)
+          if (!foundAssets.includes(assetRel)) foundAssets.push(assetRel)
           const list = refsByAsset.get(assetRel) ?? []
           if (!list.includes(relFile)) list.push(relFile)
           refsByAsset.set(assetRel, list)
@@ -115,6 +157,17 @@ export async function scanMediaSpots(repoRoot = DEFAULT_REPO_ROOT) {
         !relFile.endsWith('/index.mdx') &&
         !relFile.includes('/help/') &&
         !relFile.endsWith('/shortcuts.md')
+
+      if (relFile.startsWith('apps/landing/src/content/docs/') && /\.(md|mdx)$/.test(relFile)) {
+        const sections = parseDocSections(content, file, repoRoot, landingDir)
+        docPages.push({
+          file: relFile,
+          title: extractTitle(content, path.basename(relFile, path.extname(relFile))),
+          category: classifyPageCategory(relFile),
+          totalMedia: foundAssets.length,
+          sections,
+        })
+      }
 
       if (isContentPage && foundAssets.length === 0) {
         unillustratedPages.push({
@@ -146,7 +199,6 @@ export async function scanMediaSpots(repoRoot = DEFAULT_REPO_ROOT) {
     }),
   )
 
-  // Also list any video files in apps/landing/public/media/
   const mediaDir = path.join(landingDir, 'public/media')
   const videoFiles = await walk(mediaDir, (f) => /\.(webm|mp4)$/i.test(f))
   const videos = await Promise.all(
@@ -162,10 +214,17 @@ export async function scanMediaSpots(repoRoot = DEFAULT_REPO_ROOT) {
     }),
   )
 
+  const totalSections = docPages.reduce((sum, p) => sum + p.sections.length, 0)
+  const illustratedSections = docPages.reduce(
+    (sum, p) => sum + p.sections.filter((s) => s.media.length > 0).length,
+    0,
+  )
+
   return {
     generatedAt: new Date().toISOString(),
     shots,
     videos,
+    docPages,
     unillustratedPages,
     summary: {
       totalShots: shots.length,
@@ -173,6 +232,8 @@ export async function scanMediaSpots(repoRoot = DEFAULT_REPO_ROOT) {
       missingShots: shots.filter((s) => !s.exists).length,
       totalVideos: videos.length,
       unillustratedCount: unillustratedPages.length,
+      illustratedSections,
+      totalSections,
     },
   }
 }
@@ -182,6 +243,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   console.log(
     `Media audit: ${report.summary.existingShots}/${report.summary.totalShots} manifest shots exist, ` +
       `${report.summary.missingShots} missing, ${report.summary.totalVideos} videos, ` +
+      `${report.summary.illustratedSections}/${report.summary.totalSections} doc sections illustrated, ` +
       `${report.summary.unillustratedCount} unillustrated pages.`,
   )
   const missing = report.shots.filter((s) => !s.exists)

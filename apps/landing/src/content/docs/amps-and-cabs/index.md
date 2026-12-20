@@ -39,6 +39,8 @@ The model's own calibration is applied automatically.
 
 **Cab**
 
+![A Cab block selected in the inspector showing IR mix, low cut and high cut controls](../../../assets/screenshots/doc-cab-inspector.webp)
+
 - **IR Mix**: how much of the cabinet you hear.
 - **Low Cut** (20 Hz to 1 kHz) trims boom; **High Cut** (2 to 20 kHz) trims fizz.
 - **Input** and **Output** levels.

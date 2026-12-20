@@ -15,6 +15,8 @@ OpenAxe listens to MIDI footswitches, pedals and controllers. Map a button to a 
 
 ## Turn MIDI on
 
+![Settings → MIDI tab showing hardware device cards and the live Activity Monitor](../../../assets/screenshots/doc-settings-midi.webp)
+
 1. Click **MIDI** in the header. The **MIDI CONTROL** dialog opens.
 2. In the browser, press **Enable MIDI** and allow MIDI access when the browser asks. The desktop app connects by itself.
 3. Plug in your controller. **MIDI Device Settings…** opens **Settings → MIDI**, where each device has its own card.

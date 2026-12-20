@@ -30,6 +30,8 @@ Pick from 46 scales in eight groups: major modes, minor scales, pentatonics and 
 
 ## Chords
 
+![THEORY Chords mode showing voicings across the guitar neck](../../../assets/screenshots/theory-chords.webp)
+
 28 chord types, from major and minor to 7♯9 and m11, with **Voicings** for fretted instruments: **Common shapes**, **Drop 2**, **Drop 3**, **Shells** and **Triads by string set**. **Chord view** switches between the **Shape** and its **Arpeggio**; **Plays over** lists scales to solo with.
 
 Click frets yourself and THEORY names the chord.
@@ -40,9 +42,13 @@ In **Scales** and **Chords**, press **Listen** and play the shape yourself, on y
 
 ## Circle
 
+![THEORY Circle of Fifths interactive key wheel](../../../assets/screenshots/theory-circle.webp)
+
 The circle of fifths, in major or minor. Choose a key to see its chords and closest keys, press **Play I–IV–V…** to hear the cadence, or **Backing track in this key**. Arrow keys move round the circle.
 
 ## Progressions
+
+![THEORY Progressions mode with chord sequence and playback controls](../../../assets/screenshots/theory-progressions.webp)
 
 Build a backing track:
 
@@ -56,6 +62,8 @@ Build a backing track:
 A printable reference page: a whole family of chords or scales in one key, or one chord or scale in all 12 keys. **Print** (or save as PDF from the print dialog) and **Download** (a standalone HTML page) work in the browser; in the desktop app, open OpenAxe in a browser to print.
 
 ## Ear
+
+![THEORY Ear training mode for interval and chord recognition](../../../assets/screenshots/theory-ear.webp)
 
 Train your ear on **Intervals** (minor 2nd to octave) or **Chords** (eight types). Press **Start**, listen, answer, then **Replay** or **Next**.
 

@@ -27,6 +27,19 @@ export interface MediaVideoItem {
   discoveredRefs: string[]
 }
 
+export interface DocPageSection {
+  heading: string
+  media: string[]
+}
+
+export interface DocPageEntry {
+  file: string
+  title: string
+  category: string
+  totalMedia: number
+  sections: DocPageSection[]
+}
+
 export interface UnillustratedPage {
   file: string
   title: string
@@ -37,6 +50,7 @@ export interface MediaSpotsReport {
   generatedAt: string
   shots: MediaShotItem[]
   videos: MediaVideoItem[]
+  docPages: DocPageEntry[]
   unillustratedPages: UnillustratedPage[]
   summary: {
     totalShots: number
@@ -44,6 +58,8 @@ export interface MediaSpotsReport {
     missingShots: number
     totalVideos: number
     unillustratedCount: number
+    illustratedSections: number
+    totalSections: number
   }
 }
 

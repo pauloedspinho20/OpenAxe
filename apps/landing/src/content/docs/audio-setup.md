@@ -40,6 +40,8 @@ Safari only offers stereo, so **Ch 3** and above don't appear. Firefox usually o
 
 ## Output
 
+![The Output dialog for routing the rig to audio interface output channels](../../assets/screenshots/doc-output-dialog.webp)
+
 Click **OUTPUT** on the output rail (right of the grid) to choose the device and see the live spectrum of the master. Turn **Master** for the overall level, and press **MUTE** to silence everything at once.
 
 | Output                                | What plays                                         |
@@ -80,6 +82,8 @@ Then press **Restart Audio Engine**: the change takes effect after a restart.
 - **The tuner mutes the output** while the full-size tuner is open.
 
 ## CPU use
+
+![The header performance readout showing live CPU load and memory use](../../assets/screenshots/doc-header-perf.webp)
 
 Neural amp models are the heaviest part of a rig. If your computer struggles even with a larger buffer, lower **Settings → Sound → Neural Amp Modeler Quality**, or use fewer amp blocks at once.
 
