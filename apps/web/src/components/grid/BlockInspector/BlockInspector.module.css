@@ -83,7 +83,7 @@
 .params {
   min-width: 0;
   padding: var(--sp-2) var(--sp-3);
-  background: var(--chassis);
+  background: var(--panel-recessed);
   border-radius: var(--r-md);
   box-shadow: var(--shadow-recessed);
 }

@@ -75,6 +75,23 @@ describe('HardwareKnob', () => {
     expect(slider.style.height).toBe('46px')
   })
 
+  it('omits cap lathe rings on small and medium sizes and enables them on big and larger sizes', () => {
+    const { rerender } = render(
+      <HardwareKnob label="Time" value={0.5} size="small" onChange={() => {}} />,
+    )
+    const slider = screen.getByRole('slider', { name: 'Time' })
+    expect(slider.getAttribute('class')).not.toMatch(/latheRings/)
+
+    rerender(<HardwareKnob label="Time" value={0.5} size="medium" onChange={() => {}} />)
+    expect(slider.getAttribute('class')).not.toMatch(/latheRings/)
+
+    rerender(<HardwareKnob label="Time" value={0.5} size="big" onChange={() => {}} />)
+    expect(slider.getAttribute('class')).toMatch(/latheRings/)
+
+    rerender(<HardwareKnob label="Time" value={0.5} size={120} onChange={() => {}} />)
+    expect(slider.getAttribute('class')).toMatch(/latheRings/)
+  })
+
   it('supports extensible variantMap renderers and warns in dev on unknown variants', () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const { rerender } = render(
