@@ -20,6 +20,8 @@ import { loadSceneBank, saveSceneBank } from '../scenes/sceneBankStore'
 import type { SceneBank } from '../scenes/types'
 import { DEFAULT_MIDI_CONFIG, loadMidiConfig, saveMidiConfig } from '../midi/midiConfigStore'
 import type { MidiConfig } from '../midi/midiConfigStore'
+import { flushPresetBank, usePresetBankStore } from '../state/presetBankStore'
+import { flushSceneBank, useSceneStore } from '../state/sceneStore'
 import { useIOStore } from '../state/ioStore'
 import { useSettingsStore, type StoredSoundFont } from '../state/settingsStore'
 import { useTempoStore } from '../state/tempoStore'
@@ -313,6 +315,30 @@ describe('dataBundle', () => {
 
       const asset = await getCachedAsset('asset-a')
       expect(asset).not.toBeNull()
+    })
+
+    it('resets hydrated bank stores so reload pagehide/flush cannot overwrite imported banks', async () => {
+      const bundle = await seededBundle()
+      // Simulate a hydrated app with a different (empty) scene & preset bank
+      // plus a pending debounced edit right before importing a backup.
+      usePresetBankStore.getState().hydrate(createEmptyPresetBank())
+      usePresetBankStore.getState().setSlot(0, 'stale-preset')
+      useSceneStore.getState().hydrate({
+        ...makeSceneBank(),
+        activeScene: 5,
+      })
+      useSceneStore.getState().renameScene(0, 'Stale Scene')
+
+      await importDataBundle(bundle)
+
+      // Simulate the pagehide flush that fires on window.location.reload().
+      flushPresetBank()
+      flushSceneBank()
+
+      expect(usePresetBankStore.getState().hydrated).toBe(false)
+      expect(useSceneStore.getState().hydrated).toBe(false)
+      expect((await loadPresetBank())?.slots[0]).toBe('p1')
+      expect((await loadSceneBank())?.activeScene).toBe(0)
     })
 
     it('writes theme, onboarding, io, and namQuality side state', async () => {

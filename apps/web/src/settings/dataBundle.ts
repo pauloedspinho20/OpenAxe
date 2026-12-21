@@ -59,6 +59,8 @@ import {
   type LatencyHint,
   type OutputChannelMode,
 } from '../state/ioStore'
+import { usePresetBankStore } from '../state/presetBankStore'
+import { useSceneStore } from '../state/sceneStore'
 import { useSettingsStore, type MidiEngineId, type StoredSoundFont } from '../state/settingsStore'
 import { useTempoStore } from '../state/tempoStore'
 import {
@@ -343,6 +345,12 @@ export async function readDataBundleFromFile(file: File): Promise<DataBundle> {
  * boot; there's no live re-hydration path for an external bulk write).
  */
 export async function importDataBundle(bundle: DataBundle): Promise<void> {
+  // Cancel any pending debounced saves and mark the in-memory banks unhydrated
+  // so neither a timer firing mid-import nor the `pagehide` event on reload
+  // can overwrite the imported banks with stale pre-import state.
+  usePresetBankStore.getState().reset()
+  useSceneStore.getState().reset()
+
   // Clear everything but the media library (see buildDataBundle).
   for (const id of await listCachedAssetIds()) {
     if (!isMediaAssetId(id)) await deleteCachedAsset(id)
@@ -435,6 +443,10 @@ const SETTINGS_STORAGE_KEY = 'openaxe-settings'
 
 /** Wipes every store and every localStorage key this app owns - a full factory reset. */
 export async function deleteAllData(options: { signOutTone3000: boolean }): Promise<void> {
+  // Prevent pending autosaves or `pagehide` on reload from re-writing deleted banks.
+  usePresetBankStore.getState().reset()
+  useSceneStore.getState().reset()
+
   await clearCachedAssets()
   await kvClear(STORE_MEDIA)
   await kvClear(STORE_SETLISTS)

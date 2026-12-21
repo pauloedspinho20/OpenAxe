@@ -85,4 +85,18 @@ describe('sceneStore', () => {
     flushSceneBank()
     expect(saveSceneBankMock).toHaveBeenCalledTimes(1)
   })
+
+  it('hydrate() and setSwitching() do not schedule writes, and reset() cancels pending writes', () => {
+    useSceneStore.getState().hydrate(createEmptyBank())
+    useSceneStore.getState().setSwitching(true)
+    useSceneStore.getState().setSwitching(false)
+    vi.advanceTimersByTime(1000)
+    expect(saveSceneBankMock).not.toHaveBeenCalled()
+
+    useSceneStore.getState().renameScene(0, 'pending')
+    useSceneStore.getState().reset()
+    vi.advanceTimersByTime(1000)
+    flushSceneBank()
+    expect(saveSceneBankMock).not.toHaveBeenCalled()
+  })
 })

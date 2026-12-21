@@ -174,5 +174,15 @@ describe('kv storage', () => {
       // costs that row and not the whole list.
       expect(await kvGetAll(STORE_PRESETS)).toEqual([{ id: 'good' }, { id: 'also-good' }])
     })
+
+    it('throws when the native bridge reports a write or clear failure', async () => {
+      const bridge = makeFakeBridge()
+      vi.mocked(getOpenAxe).mockReturnValue(bridge as never)
+      bridge.storagePut.mockResolvedValueOnce({ ok: false, error: 'disk full' } as never)
+      await expect(kvPut(STORE_PRESETS, { id: 'p1', name: 'Crunch' })).rejects.toThrow('disk full')
+
+      bridge.storageClear.mockResolvedValueOnce({ ok: false, error: 'permission denied' } as never)
+      await expect(kvClear(STORE_PRESETS)).rejects.toThrow('permission denied')
+    })
   })
 })
