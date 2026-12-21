@@ -10,6 +10,7 @@ export interface ButtonGroupItem<T extends string = string> {
   icon?: ReactNode
   trailingIcon?: ReactNode
   badge?: string | number | undefined
+  className?: string | undefined
   ariaLabel?: string | undefined
   title?: string | undefined
   disabled?: boolean | undefined
@@ -147,6 +148,7 @@ export function ButtonGroup<T extends string = string>({
             icon={item.icon}
             trailingIcon={item.trailingIcon}
             badge={item.badge}
+            className={item.className}
             ariaLabel={item.ariaLabel}
             title={item.title}
             disabled={item.disabled}

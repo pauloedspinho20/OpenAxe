@@ -74,6 +74,7 @@ import { MediaDock } from './media/MediaDock'
 import { useMediaShortcuts } from './media/useMediaShortcuts'
 import { useMediaTransport } from './media/useMediaTransport'
 import { useMediaStore, type AnalyserLike } from './media/mediaStore'
+import { useCaptureStore } from './capture/captureStore'
 import { isMediaView, mediaViewForKind, type MediaViewId } from './media/mediaViews'
 import { takeSharedTheory } from './media/theory/shareLink'
 
@@ -154,6 +155,22 @@ function App() {
   const { latest: updateLatest, dismiss: dismissUpdate } = useUpdateCheck()
   const toastedTagRef = useRef<string | null>(null)
   const [aboutOpen, setAboutOpen] = useState(false)
+  const playingKind = useMediaStore((s) => {
+    const item = s.items.find((i) => i.id === s.activeId)
+    if (!item) return null
+    if (item.embed) return s.embedPlaying ? item.kind : null
+    return s.playing ? item.kind : null
+  })
+  const theoryPlaying = useMediaStore((s) => s.theoryPlaying)
+  const captureTraining = useCaptureStore((s) => s.trainingStatus === 'training')
+  const [visualsRecording, setVisualsRecording] = useState(false)
+  const viewStatusActive = (id: AppViewId) =>
+    (id === 'rig' && activeView === 'rig') ||
+    (id === 'theory' && theoryPlaying) ||
+    (id === 'tabs' && playingKind === 'score') ||
+    (id === 'player' && playingKind === 'audio') ||
+    (id === 'visuals' && visualsRecording) ||
+    (id === 'capture' && captureTraining)
 
   // Complete a Tone3000 OAuth redirect-back on launch, refresh the local
   // library metadata, and run the scene/preset boot decision: hydrate an
@@ -415,11 +432,11 @@ function App() {
                 value={activeView}
                 onChange={selectView}
                 items={availableViews.map((view) => {
-                  const ViewIcon = VIEW_ICONS[view.id]
+                  const statusActive = viewStatusActive(view.id)
                   return {
                     value: view.id,
                     label: view.label,
-                    icon: <ViewIcon size={18} />,
+                    className: statusActive ? styles.viewStatusActive : undefined,
                     title: view.title,
                   }
                 })}
@@ -580,6 +597,7 @@ function App() {
                   rig={engine.rig as { outputNode?: unknown } | null}
                   outputAnalyser={engine.analyser}
                   inputAnalyser={engine.tunerAnalyser}
+                  onRecordingChange={setVisualsRecording}
                 />
               </Suspense>
             </main>
@@ -644,10 +662,12 @@ function App() {
           onChange={selectView}
           items={availableViews.map((view) => {
             const ViewIcon = VIEW_ICONS[view.id]
+            const statusActive = viewStatusActive(view.id)
             return {
               value: view.id,
               label: view.label,
               icon: <ViewIcon size={19} />,
+              statusActive,
               title: view.title,
             }
           })}

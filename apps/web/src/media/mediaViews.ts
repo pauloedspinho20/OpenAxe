@@ -5,6 +5,9 @@ export type MediaViewId = 'theory' | 'tabs' | 'player'
 /** Library tag carried by items the THEORY view generates. */
 export const THEORY_TAG = 'theory'
 
+/** Library tag carried by built-in factory exercises. */
+export const FACTORY_TAG = 'factory'
+
 export function isMediaView(v: string): v is MediaViewId {
   return v === 'theory' || v === 'tabs' || v === 'player'
 }

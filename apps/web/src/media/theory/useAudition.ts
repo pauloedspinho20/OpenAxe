@@ -4,6 +4,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 
+import { useMediaStore } from '../mediaStore'
 import { audition, stopAudition, type AuditionStep, type Timbre } from './audition'
 
 /** A step plus the ids (e.g. "string:fret" or a MIDI number) to light while it rings. */
@@ -59,7 +60,17 @@ export function useAudition() {
     [clear],
   )
 
-  useEffect(() => stop, [stop])
+  useEffect(() => {
+    useMediaStore.getState().setTheoryPlaying(playing)
+  }, [playing])
+
+  useEffect(
+    () => () => {
+      stop()
+      useMediaStore.getState().setTheoryPlaying(false)
+    },
+    [stop],
+  )
 
   return { play, stop, lit, playing }
 }

@@ -29,6 +29,14 @@ describe('generated-file clean-up (issue #522)', () => {
     expect(generatedToDelete(items, 0).sort()).toEqual(['a', 'e', 'f'])
   })
 
+  it('never deletes factory theory exercises', () => {
+    const withFactory = [
+      ...items,
+      { id: 'factory:theory:a-minor-pentatonic', addedAt: 10, tags: ['theory', 'factory'] },
+    ]
+    expect(generatedToDelete(withFactory, 0).sort()).toEqual(['a', 'e', 'f'])
+  })
+
   it('nothing to do when there are fewer than N', () => {
     expect(generatedToDelete(items, 25)).toEqual([])
   })
