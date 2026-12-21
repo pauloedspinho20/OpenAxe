@@ -102,9 +102,11 @@ int main() {
   const fs::path tmp = fs::temp_directory_path() / "openaxe_http_server_test";
   fs::remove_all(tmp);
   const fs::path root = tmp / "ui";
-  fs::create_directories(root);
+  fs::create_directories(root / "mediapipe" / "models");
   {
     std::ofstream(root / "index.html") << "<html><body>OPENAXE_HAPPY</body></html>";
+    std::ofstream(root / "mediapipe" / "models" / "hand_landmarker.task", std::ios::binary)
+        << "FAKE_TASK_BYTES";
   }
   // A sibling whose name shares the root's "ui" prefix - the exact case a bare
   // starts_with() admitted.
@@ -161,6 +163,31 @@ int main() {
   const std::string localhost =
       request("/index.html", ("localhost:" + std::to_string(port)).c_str());
   Check(HasStatus(localhost, "200 OK"), "localhost with our port is allowed");
+
+  // HEAD requests (used by the camera vision worker to probe bundled .task models)
+  // must return headers with Content-Length and Content-Type and no body.
+  auto head_request = [&](const char* target, const char* host) {
+    std::string req = std::string("HEAD ") + target + " HTTP/1.1\r\n";
+    if (host) { req += "Host: "; req += host; req += "\r\n"; }
+    req += "\r\n";
+    return Exchange(port, req);
+  };
+  const std::string head_ok =
+      head_request("/mediapipe/models/hand_landmarker.task", good_host.c_str());
+  Check(HasStatus(head_ok, "200 OK"), "HEAD for an existing model file succeeds");
+  Check(head_ok.find("Content-Type: application/octet-stream") != std::string::npos,
+        "HEAD reports the file's Content-Type");
+  Check(head_ok.find("Content-Length: 15") != std::string::npos,
+        "HEAD reports the file's Content-Length");
+  Check(head_ok.find("FAKE_TASK_BYTES") == std::string::npos, "HEAD returns no body");
+
+  const std::string head_missing =
+      head_request("/mediapipe/models/missing.task", good_host.c_str());
+  Check(HasStatus(head_missing, "404"), "HEAD for a missing file returns 404");
+
+  const std::string post_req =
+      std::string("POST /index.html HTTP/1.1\r\nHost: ") + good_host + "\r\n\r\n";
+  Check(HasStatus(Exchange(port, post_req), "405"), "POST is still rejected with 405");
 
   server.Stop();
   fs::remove_all(tmp);
