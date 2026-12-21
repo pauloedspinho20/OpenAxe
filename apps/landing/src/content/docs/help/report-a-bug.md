@@ -26,11 +26,11 @@ If the bug only happens with a particular rig, export that preset from the **Pre
 
 **Browser.** Open the developer tools (<kbd>F12</kbd>, or <kbd>⌥</kbd><kbd>⌘</kbd><kbd>I</kbd> on a Mac), go to the **Console** tab, reproduce the bug, and copy any red errors.
 
-**Desktop app.** The app writes `openaxe_desktop.log` next to its program file: on Windows, next to `openaxe_desktop.exe`; on macOS, inside the app (Control-click it, **Show Package Contents**, then **Contents → MacOS**). If it can't write there, the log goes to the folder the app was started from.
+**Desktop app.** The app writes `openaxe_desktop.log` next to its program file: on Windows, next to `OpenAxe.exe`; on macOS, inside the app (Control-click it, **Show Package Contents**, then **Contents → MacOS**). If it can't write there, the log goes to the folder the app was started from.
 
 - To record more detail, start the app with the `OPENAXE_DESKTOP_DEBUG=1` environment variable set.
 - To choose where the log goes, set `OPENAXE_DESKTOP_LOG` to a file path.
-- On macOS, crash reports are in `~/Library/Logs/DiagnosticReports`, in files starting with `openaxe_desktop`.
+- On macOS, crash reports are in `~/Library/Logs/DiagnosticReports`, in files starting with `OpenAxe`.
 
 **Plugin.** Note your DAW's name and version, the plugin format (VST3, CLAP or AU) and anything your DAW's plugin manager reports.
 

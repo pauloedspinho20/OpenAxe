@@ -45,7 +45,7 @@ The beta isn't notarized. Go to **System Settings → Privacy & Security** and c
 
 - **SmartScreen** ("Windows protected your PC"): click **More info**, then **Run anyway**.
 - **Nothing opens**: install the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/), which the app needs to draw its window.
-- Keep the extracted files together: `openaxe_desktop.exe` needs the `ui` folder beside it.
+- Keep the extracted files together: `OpenAxe.exe` needs the `ui` folder beside it.
 
 ## The plugin doesn't show up in my DAW
 

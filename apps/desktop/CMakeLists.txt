@@ -240,9 +240,9 @@ endif()
 set(CPACK_PACKAGE_NAME "openaxe-desktop")
 set(CPACK_PACKAGE_VENDOR "OpenAxe")
 set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
-set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "OpenAxe Desktop - native amp modeler shell")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "OpenAxe - native amp modeler")
 set(CPACK_PACKAGE_FILE_NAME "${CPACK_PACKAGE_NAME}-${PROJECT_VERSION}")
-set(CPACK_PACKAGE_INSTALL_DIRECTORY "openaxe-desktop")
+set(CPACK_PACKAGE_INSTALL_DIRECTORY "OpenAxe")
 # Keep artifacts in the (gitignored) build dir, not the source tree.
 set(CPACK_OUTPUT_FILE_PREFIX "${CMAKE_BINARY_DIR}")
 

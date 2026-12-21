@@ -73,11 +73,11 @@ exec "$(dirname "$0")/openaxe_desktop_bin" "$@" >"$_DEV_LOG" 2>&1
 
 function launchMacOSBundle(rawExe) {
   const plistSrc = join(root, 'packaging', 'Info.plist')
-  const appBundle = join(root, 'build', 'openaxe_desktop_dev.app')
+  const appBundle = join(root, 'build', 'OpenAxe.app')
   const macOsDir = join(appBundle, 'Contents', 'MacOS')
   const resDir = join(appBundle, 'Contents', 'Resources')
   const binInBundle = join(macOsDir, 'openaxe_desktop_bin')
-  const launcher = join(macOsDir, 'openaxe_desktop')
+  const launcher = join(macOsDir, 'OpenAxe')
   const plist = join(appBundle, 'Contents', 'Info.plist')
   const envFile = join(resDir, 'dev.env')
   const uiSrc = join(root, 'build', 'ui')
