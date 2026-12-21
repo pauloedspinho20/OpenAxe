@@ -6,7 +6,6 @@
   background-color: var(--chassis);
   background-image: url('./assets/chassis-texture.png');
   background-repeat: repeat;
-  background-size: 32px 36px;
 }
 
 .chassisFull {
@@ -52,7 +51,6 @@
   background-color: var(--chassis);
   background-image: url('./assets/chassis-texture.png');
   background-repeat: repeat;
-  background-size: 32px 36px;
   flex-shrink: 0;
 }
 
