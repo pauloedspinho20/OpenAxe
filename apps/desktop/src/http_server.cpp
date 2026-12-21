@@ -105,12 +105,25 @@ std::string UrlDecode(const std::string& in) {
 
 // The record file keeps its key on the first line, so the payload starts at
 // the offset app_storage reports rather than at byte 0.
-void ServeAsset(int fd, const std::string& key) {
+void ServeAsset(int fd, const std::string& key, bool head_only) {
   const std::string path = openaxe::app_storage::PathFor(openaxe::storage_bridge::kAssetStore, key);
   const auto offset =
       openaxe::app_storage::ValueOffsetInFile(openaxe::storage_bridge::kAssetStore, key);
   if (path.empty() || !offset) {
     SendHeader(fd, 404, "Not Found", 0, "text/plain");
+    return;
+  }
+  std::string type =
+      openaxe::app_storage::Get(openaxe::storage_bridge::kAssetTypeStore, key).value_or("");
+  if (type.empty()) type = "application/octet-stream";
+  if (head_only) {
+    std::error_code ec;
+    const auto file_size = std::filesystem::file_size(path, ec);
+    if (ec || file_size < *offset) {
+      SendHeader(fd, 404, "Not Found", 0, "text/plain");
+      return;
+    }
+    SendHeader(fd, 200, "OK", static_cast<size_t>(file_size - *offset), type);
     return;
   }
   std::ifstream ifs(path, std::ios::binary);
@@ -120,9 +133,6 @@ void ServeAsset(int fd, const std::string& key) {
   }
   ifs.seekg(static_cast<std::streamoff>(*offset));
   std::string body((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
-  std::string type =
-      openaxe::app_storage::Get(openaxe::storage_bridge::kAssetTypeStore, key).value_or("");
-  if (type.empty()) type = "application/octet-stream";
   if (!SendHeader(fd, 200, "OK", body.size(), type)) return;
   SendAll(fd, body.data(), body.size());
 }
@@ -191,8 +201,10 @@ void HandleClient(int fd, const std::string& root, unsigned short port) {
     SendHeader(fd, 403, "Forbidden", 0, "text/plain");
     return;
   }
+  const bool is_get = req.compare(0, 4, "GET ") == 0;
+  const bool is_head = req.compare(0, 5, "HEAD ") == 0;
   const size_t sp1 = req.find(' ');
-  if (req.compare(0, 4, "GET ") != 0 || sp1 == std::string::npos) {
+  if ((!is_get && !is_head) || sp1 == std::string::npos) {
     SendHeader(fd, 405, "Method Not Allowed", 0, "text/plain");
     return;
   }
@@ -215,7 +227,7 @@ void HandleClient(int fd, const std::string& root, unsigned short port) {
   // mean base64 and a third more bytes.
   if (path.rfind("/__asset/", 0) == 0) {
     // Already decoded once; avoid double-decode if someone double-encodes.
-    ServeAsset(fd, path.substr(9));
+    ServeAsset(fd, path.substr(9), is_head);
     return;
   }
 
@@ -229,14 +241,24 @@ void HandleClient(int fd, const std::string& root, unsigned short port) {
     return;
   }
 
+  std::string content_type;
+  SetContentType(full.string(), content_type);
+  if (is_head) {
+    const auto size = std::filesystem::file_size(full, ec);
+    if (ec) {
+      SendHeader(fd, 404, "Not Found", 0, "text/plain");
+      return;
+    }
+    SendHeader(fd, 200, "OK", static_cast<size_t>(size), content_type);
+    return;
+  }
+
   std::ifstream ifs(full, std::ios::binary);
   if (!ifs) {
     SendHeader(fd, 404, "Not Found", 0, "text/plain");
     return;
   }
   std::string body((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
-  std::string content_type;
-  SetContentType(full.string(), content_type);
   if (!SendHeader(fd, 200, "OK", body.size(), content_type)) return;
   SendAll(fd, body.data(), body.size());
 }
