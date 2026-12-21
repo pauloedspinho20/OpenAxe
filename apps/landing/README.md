@@ -11,13 +11,18 @@ with `@openaxe/ui` tokens and components. The plan is
 Run from the repo root (or drop `--filter` inside this folder). Astro needs
 Node ≥ 22.23.4; `.node-version` pins 24.
 
-| Command                                         | What it does                                                                            |
-| ----------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `pnpm --filter @openaxe/landing dev`            | Dev server.                                                                             |
-| `pnpm --filter @openaxe/landing build`          | `prebuild` refreshes the release data, then `typecheck`, then `astro build` to `dist/`. |
-| `pnpm --filter @openaxe/landing typecheck`      | `astro sync` + `tsc` (no `astro check`: it doesn't support TypeScript 7).               |
-| `pnpm --filter @openaxe/landing preview`        | Serves `dist/`.                                                                         |
-| `pnpm --filter @openaxe/landing fetch:releases` | Refreshes `src/generated/releases.json` (falls back to the snapshot offline).           |
+| Command                                              | What it does                                                                                         |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `pnpm --filter @openaxe/landing dev`                 | Dev server.                                                                                          |
+| `pnpm --filter @openaxe/landing build`               | `prebuild` refreshes release & GitHub data, then `typecheck`, then `astro build` to `dist/`.         |
+| `pnpm --filter @openaxe/landing typecheck`           | `astro sync` + `tsc` (no `astro check`: it doesn't support TypeScript 7).                            |
+| `pnpm --filter @openaxe/landing preview`             | Serves `dist/`.                                                                                      |
+| `pnpm --filter @openaxe/landing test:run`            | Runs the landing Vitest suite (manifest, tours, effects, blog posts, release matrix, media scanner). |
+| `pnpm --filter @openaxe/landing fetch:releases`      | Refreshes `src/generated/releases.json` (falls back to the snapshot offline).                        |
+| `pnpm --filter @openaxe/landing fetch:github`        | Refreshes `src/generated/github.json` (stars, contributors, epics; keeps committed data offline).    |
+| `pnpm --filter @openaxe/landing media:audit`         | Audits manifest screenshots, landing spots, demo videos, and unillustrated docs pages.               |
+| `pnpm --filter @openaxe/landing capture:screenshots` | Captures full-page and `[data-tour]` component screenshots via Playwright + `sharp`.                 |
+| `pnpm --filter @openaxe/landing capture:videos`      | Records automated demo videos into `public/media/`.                                                  |
 
 A build rewrites `src/generated/releases*.json` from GitHub. Don't commit
 those changes unless you mean to update the snapshot.
@@ -30,10 +35,12 @@ those changes unless you mean to update the snapshot.
   header, footer).
 - `src/components/`: `Seo`, `SiteHeader`, `SiteFooter`; `home/` holds one
   component per home-page section.
-- `src/islands/`: the React islands: `SignalRack` (`client:visible`),
-  `DownloadPicker` (`client:load`), `MobileNav` (`client:media`, narrow screens
-  only). The hero knob is `src/heroVisual/HeroVisual.tsx` (`client:only`).
-  Everything else is static HTML.
+- `src/islands/`: the React islands: `RoomsShowcase` (interactive 6-room
+  channel selector with optional demo video playback), `SignalRack`
+  (`client:visible`), `DownloadPicker` (`client:load`), `MobileNav`
+  (`client:media`, narrow screens only). `src/heroVisual/` holds the interactive
+  hero knob (`HeroVisual.tsx`, `client:only`) and the Three.js Cymatics
+  backdrop (`CymaticsBand.tsx`). Everything else is static HTML.
 - `src/content/features/`: one Markdown file per feature page (`/features/<file>`),
   with its title, description, view, screenshot and highlights in frontmatter
   (schema in `src/content.config.ts`). `src/pages/features/[slug].astro` renders
@@ -89,11 +96,25 @@ those changes unless you mean to update the snapshot.
   element rules: Starlight styles Markdown in CSS layers that any unlayered
   element rule would override. Component styles are scoped (`<style>` in `.astro`, CSS modules in
   islands).
-- `src/assets/screenshots/`: app screenshots, resized and converted to
-  AVIF/WebP at build by `astro:assets`. `scripts/capture-screenshots.mjs`
-  writes them here; the **Landing — screenshots** workflow runs it on macOS
-  and opens a PR with the result.
-- `public/`: copied as is, including `_redirects`.
+- `src/assets/screenshots/`: app screenshots tracked in
+  `src/data/mediaManifest.json`, resized and converted to AVIF/WebP at build by
+  `astro:assets`. `scripts/capture-screenshots.mjs` writes them here; the
+  **Landing — screenshots** workflow runs it on macOS and opens a PR with the
+  result.
+- `public/`: copied as is, including `_redirects` and `public/media/` (recorded
+  demo videos rendered with `src/components/DemoVideo.astro`).
+
+### Media Capture Studio & media workflow
+
+- **Audit coverage:** `pnpm --filter @openaxe/landing media:audit` runs
+  `scripts/scan-media-spots.mjs` across manifest shots, homepage/feature/blog
+  landing spots, demo videos, and docs sections.
+- **In-app Media Studio (dev only):** run `pnpm dev` and press `Alt+Shift+M`
+  (or open `?media-studio=1`) to capture screenshots or record WebM/MP4 videos
+  directly from the live app and save/apply them to manifest spots, homepage
+  sections (`Hero.astro`, `Rooms` in `src/data/rooms.ts`, `CaptureSteps.astro`),
+  feature pages, blog covers, or docs sections via
+  `apps/web/src/dev/mediaStudioPlugin.ts`.
 
 ### Numbers come from the app
 
