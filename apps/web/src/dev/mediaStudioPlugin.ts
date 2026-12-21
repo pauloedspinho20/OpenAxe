@@ -182,7 +182,12 @@ function toRelativeImport(fromFile: string, toFile: string): string {
 export function applyMediaToHomeAstro(
   source: string,
   absPage: string,
-  opts: { mediaType: 'image' | 'video'; absAsset?: string; videoUrl?: string | null; alt?: string },
+  opts: {
+    mediaType: 'image' | 'video'
+    absAsset?: string | undefined
+    videoUrl?: string | null | undefined
+    alt?: string | undefined
+  },
 ): string {
   if (opts.mediaType === 'video') {
     const replacement = opts.videoUrl
@@ -213,19 +218,25 @@ export function applyMediaToRoomsTs(
   source: string,
   absPage: string,
   roomId: string,
-  opts: { mediaType: 'image' | 'video'; absAsset?: string; videoUrl?: string | null; alt?: string },
+  opts: {
+    mediaType: 'image' | 'video'
+    absAsset?: string | undefined
+    videoUrl?: string | null | undefined
+    alt?: string | undefined
+  },
 ): string {
   const escapedId = roomId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   const roomBlockRe = new RegExp(`(\\{\\s*id:\\s*'${escapedId}'[\\s\\S]*?\\})`)
   const blockMatch = source.match(roomBlockRe)
-  if (!blockMatch) return source
+  const roomBlock = blockMatch?.[1]
+  if (!roomBlock) return source
 
   if (opts.mediaType === 'video') {
     const updatedBlock = opts.videoUrl
-      ? /\bvideo:\s*['"][^'"]+['"]/.test(blockMatch[1])
-        ? blockMatch[1].replace(/\bvideo:\s*['"][^'"]+['"]/, `video: '${opts.videoUrl}'`)
-        : blockMatch[1].replace(/(image:\s*\w+,)/, `$1\n    video: '${opts.videoUrl}',`)
-      : blockMatch[1].replace(/\r?\n[ \t]*video:\s*['"][^'"]+['"],?/, '')
+      ? /\bvideo:\s*['"][^'"]+['"]/.test(roomBlock)
+        ? roomBlock.replace(/\bvideo:\s*['"][^'"]+['"]/, `video: '${opts.videoUrl}'`)
+        : roomBlock.replace(/(image:\s*\w+,)/, `$1\n    video: '${opts.videoUrl}',`)
+      : roomBlock.replace(/\r?\n[ \t]*video:\s*['"][^'"]+['"],?/, '')
     return source.replace(roomBlockRe, updatedBlock)
   }
 
@@ -236,13 +247,13 @@ export function applyMediaToRoomsTs(
     let existingVarForPath: string | null = null
     let m: RegExpExecArray | null
     while ((m = importRe.exec(next)) !== null) {
-      if (m[2] === relImport) {
+      if (m[2] === relImport && m[1]) {
         existingVarForPath = m[1]
         break
       }
     }
 
-    const currentVar = blockMatch[1].match(/\bimage:\s*(\w+)/)?.[1]
+    const currentVar = roomBlock.match(/\bimage:\s*(\w+)/)?.[1]
     if (existingVarForPath) {
       if (currentVar && currentVar !== existingVarForPath) {
         next = next.replace(roomBlockRe, (blk) =>
@@ -283,7 +294,12 @@ export function applyMediaToRoomsTs(
 export function applyMediaToFeatureFrontmatter(
   source: string,
   absPage: string,
-  opts: { mediaType: 'image' | 'video'; absAsset?: string; videoUrl?: string | null; alt?: string },
+  opts: {
+    mediaType: 'image' | 'video'
+    absAsset?: string | undefined
+    videoUrl?: string | null | undefined
+    alt?: string | undefined
+  },
 ): string {
   if (opts.mediaType === 'video') {
     if (opts.videoUrl) {
@@ -309,7 +325,7 @@ export function applyMediaToFeatureFrontmatter(
 export function applyMediaToBlogFrontmatter(
   source: string,
   absPage: string,
-  opts: { absAsset?: string; alt?: string },
+  opts: { absAsset?: string | undefined; alt?: string | undefined },
 ): string {
   let next = source
   if (opts.absAsset) {
@@ -358,7 +374,7 @@ function applyVideoToContentFile(
     let rm: RegExpExecArray | null
     const matchingRoomIds: string[] = []
     while ((rm = roomBlockRe.exec(source)) !== null) {
-      if (new RegExp(`\\bimage:\\s*${imgVar}\\b`).test(rm[0])) {
+      if (rm[1] && new RegExp(`\\bimage:\\s*${imgVar}\\b`).test(rm[0])) {
         matchingRoomIds.push(rm[1])
       }
     }
