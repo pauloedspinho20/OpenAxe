@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { createPortal } from 'react-dom'
-import { CameraIcon, HardwareButton, Select, Toggle, toast } from '@openaxe/ui'
+import { CameraIcon, HardwareButton, HardwareSwitch, Select, toast } from '@openaxe/ui'
 import { cameraController, isCameraSupported } from '../../motion/cameraController'
 import { FRAMING_HINT_TEXT } from '../../motion/framing'
 import type { QualityLevel } from '../../motion/types'
@@ -69,7 +69,7 @@ function CameraControlBody({ isMobile }: { isMobile: boolean }) {
       >
         <HardwareButton
           label="Camera"
-          icon={<CameraIcon size={isMobile ? 18 : 20} />}
+          icon={<CameraIcon size={isMobile ? 14 : 16} />}
           iconOnly
           size={isMobile ? 'small' : 'medium'}
           active={running || starting}
@@ -124,7 +124,7 @@ function CameraMenu({ onClose }: { onClose: () => void }) {
     s.status === 'running'
       ? `${s.fps} fps`
       : s.status === 'starting'
-        ? 'Starting…'
+        ? 'Starting'
         : s.status === 'error'
           ? 'Error'
           : 'Off'
@@ -178,12 +178,17 @@ function CameraMenu({ onClose }: { onClose: () => void }) {
       </Select>
       {options.map(([label, checked, onChange]) => (
         <div key={label} className={styles.option}>
-          <Toggle label={label} labelPosition="left" checked={checked} onChange={onChange} />
+          <HardwareSwitch
+            label={label}
+            labelPosition="left"
+            checked={checked}
+            onChange={onChange}
+          />
         </div>
       ))}
       <HardwareButton
         size="small"
-        label="Camera settings…"
+        label="Camera settings"
         onClick={() => {
           onClose()
           openSettings('camera')

@@ -829,7 +829,7 @@ export function MediaStudioOverlay() {
                     className={`${styles.btn} ${picking ? styles.btnPrimary : ''}`}
                     onClick={() => setPicking((p) => !p)}
                   >
-                    {picking ? 'Click any element… (Esc)' : 'Pick Element'}
+                    {picking ? 'Click any element (Esc)' : 'Pick Element'}
                   </button>
                 </div>
                 <select
@@ -853,7 +853,7 @@ export function MediaStudioOverlay() {
                     }
                   }}
                 >
-                  <option value="">Or pick a visible dialog / [data-tour] anchor…</option>
+                  <option value="">Or pick a visible dialog / [data-tour] anchor</option>
                   {anchors.map((a) => (
                     <option key={a.selector} value={a.selector}>
                       {a.label}
@@ -1013,8 +1013,8 @@ export function MediaStudioOverlay() {
                   className={styles.input}
                   placeholder={
                     spotTab === 'landing'
-                      ? 'Filter homepage, features, or blog spots…'
-                      : 'Filter by shot ID, doc page, view, or group…'
+                      ? 'Filter homepage, features, or blog spots'
+                      : 'Filter by shot ID, doc page, view, or group'
                   }
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
@@ -1241,8 +1241,8 @@ export function MediaStudioOverlay() {
                       {artifact?.kind === 'video'
                         ? applyVideoToPages && selectedVideoPages.length > 0
                           ? `Save Video & Update ${selectedVideoPages.length} Page(s)`
-                          : `Save Video for "${selectedShot?.id ?? '…'}"`
-                        : `Replace "${selectedShot?.id ?? '…'}"`}
+                          : `Save Video for "${selectedShot?.id ?? ''}"`
+                        : `Replace "${selectedShot?.id ?? ''}"`}
                     </button>
                     {selectedShot && existingVideoForShot && artifact?.kind !== 'video' && (
                       <button

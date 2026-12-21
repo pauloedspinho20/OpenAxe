@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ButtonGroup, HardwareButton, Select, Toggle, toast } from '@openaxe/ui'
+import { ButtonGroup, HardwareButton, HardwareSwitch, Select, toast } from '@openaxe/ui'
 
 import { getOpenAxe, shellOwnsAudioDevice } from '../native/openaxe'
 import { blobToBase64 } from '../storage/base64'
@@ -565,7 +565,7 @@ export function TrainingPanel() {
         </Select>
 
         {backend !== 'cli' && (
-          <Toggle
+          <HardwareSwitch
             label="Spectral Loss (MRSTFT)"
             checked={spectralLoss}
             disabled={isTraining}

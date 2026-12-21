@@ -1,0 +1,337 @@
+.wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-2);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.wrap.disabled {
+  opacity: 0.4;
+}
+
+.track {
+  position: relative;
+  height: var(--fader-track-height);
+  width: var(--fader-track-width);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background: var(--panel-recessed);
+  border-radius: var(--r-sm);
+  box-shadow: var(--shadow-recessed);
+}
+
+/* Recessed dust-brush slot the fader stem rides in */
+.groove {
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: 50%;
+  width: 5px;
+  transform: translateX(-50%);
+  border-radius: 3px;
+  background: var(--fader-track);
+  box-shadow:
+    inset 1px 1px 2px rgba(0, 0, 0, 0.85),
+    0 0 0 1px var(--fader-track-border),
+    0.5px 0.5px 0 rgba(255, 255, 255, 0.06);
+  pointer-events: none;
+}
+
+.grooveH {
+  top: 50%;
+  bottom: auto;
+  left: 8px;
+  right: 8px;
+  width: auto;
+  height: 5px;
+  transform: translateY(-50%);
+}
+
+/* Travel rail that keeps the metallic cap centered and inside track bounds */
+.capRail {
+  position: absolute;
+  inset: 9px 0;
+  pointer-events: none;
+}
+
+.capRailH {
+  inset: 0 9px;
+}
+
+.capLayer {
+  position: absolute;
+  left: 50%;
+  width: 24px;
+  height: 16px;
+  transform: translate(-50%, 50%);
+  pointer-events: none;
+  z-index: 2;
+  will-change: bottom;
+}
+
+.capLayerH {
+  top: 50%;
+  left: auto;
+  width: 16px;
+  height: 24px;
+  transform: translate(-50%, -50%);
+  will-change: left;
+}
+
+.capSvg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+/* Native range input sits transparently over the full track for keyboard/touch/a11y */
+.input {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  writing-mode: vertical-lr;
+  direction: rtl;
+  appearance: none;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: ns-resize;
+  touch-action: none;
+}
+
+.input:disabled {
+  cursor: default;
+}
+
+.inputH {
+  writing-mode: horizontal-tb;
+  direction: ltr;
+  cursor: ew-resize;
+}
+
+/* Focus ring drawn around the track/cap when keyboard-focused */
+.track::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: var(--r-sm);
+  border: 1.5px solid transparent;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.track:has(.input:focus-visible)::after {
+  border-color: var(--accent);
+  box-shadow: 0 0 6px var(--accent-dim);
+}
+
+.highlighted::after {
+  border-color: var(--accent);
+  box-shadow: 0 0 8px var(--accent-dim);
+}
+
+/* Detent tick across the groove at the snap value */
+.snapMark {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  height: 1px;
+  background: var(--ink-2);
+  opacity: 0.7;
+  pointer-events: none;
+  transform: translateY(50%);
+  z-index: 1;
+}
+
+.snapMarkH {
+  top: 3px;
+  bottom: 3px;
+  left: auto;
+  right: auto;
+  width: 1px;
+  height: auto;
+  transform: translateX(-50%);
+}
+
+/* Value bubble (valueDisplay="tooltip") */
+.tip {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  z-index: 5;
+  margin-bottom: 4px;
+  padding: 2px 6px;
+  transform: translateX(-50%);
+  background: var(--panel-raised);
+  border: 1px solid var(--seam-strong);
+  border-radius: var(--r-sm);
+  box-shadow: var(--shadow-control);
+  color: var(--ink-1);
+  font-family: var(--font-display);
+  font-size: 10px;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 80ms;
+}
+
+.track:hover .tip,
+.track:focus-within .tip,
+.track:active .tip {
+  opacity: 1;
+}
+
+.label {
+  font-family: var(--font-display);
+  font-size: 8px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+  user-select: none;
+  text-align: center;
+}
+
+.value {
+  font-family: var(--font-display);
+  font-size: 10px;
+  color: var(--ink-2);
+}
+
+/* Horizontal variant */
+.wrapH {
+  flex-direction: row;
+  gap: var(--sp-2);
+}
+
+.trackH {
+  height: 28px;
+  width: auto;
+}
+
+/* fill: stretch to parent's height */
+.wrapFill {
+  position: absolute;
+  inset: 0;
+  align-items: stretch;
+}
+
+.trackFill {
+  flex: 1;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.trackFill .groove {
+  width: 7px;
+  box-shadow:
+    inset 1px 1px 2px rgba(0, 0, 0, 0.85),
+    inset 0 0 0 1px var(--seam-strong);
+}
+
+.trackFill .snapMark {
+  left: 8px;
+  right: 8px;
+  background: var(--fader-track);
+  opacity: 0.4;
+}
+
+/* Size variants */
+.sizeSmall {
+  width: 24px;
+}
+
+.sizeSmall.trackH {
+  width: auto;
+  height: 24px;
+}
+
+.sizeSmall .capRail {
+  inset: 8px 0;
+}
+
+.sizeSmall .capRailH {
+  inset: 0 8px;
+}
+
+.sizeSmall .capLayer {
+  width: 20px;
+  height: 14px;
+}
+
+.sizeSmall .capLayerH {
+  width: 14px;
+  height: 20px;
+}
+
+.sizeLarge {
+  width: 34px;
+  height: 184px;
+}
+
+.sizeLarge.trackH {
+  width: auto;
+  height: 34px;
+}
+
+.sizeLarge .capRail {
+  inset: 21px 0;
+}
+
+.sizeLarge .capRailH {
+  inset: 0 21px;
+}
+
+.sizeLarge .capLayer {
+  width: 24px;
+  height: 40px;
+}
+
+.sizeLarge .capLayerH {
+  width: 40px;
+  height: 24px;
+}
+
+@media (pointer: coarse) {
+  .track {
+    width: 38px;
+  }
+
+  .trackFill {
+    width: 100%;
+  }
+
+  .capLayer {
+    width: 30px;
+    height: 20px;
+  }
+
+  .sizeLarge .capLayer {
+    width: 28px;
+    height: 44px;
+  }
+
+  .trackH {
+    width: auto;
+    height: var(--target-min);
+  }
+
+  .capLayerH {
+    width: 20px;
+    height: 30px;
+  }
+
+  .sizeLarge .capLayerH {
+    width: 44px;
+    height: 28px;
+  }
+}

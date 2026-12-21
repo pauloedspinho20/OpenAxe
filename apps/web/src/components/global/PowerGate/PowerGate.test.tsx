@@ -131,7 +131,7 @@ describe('PowerGate', () => {
 
   it('disables the power buttons while starting', () => {
     render(<PowerGate {...baseProps} status="starting" />)
-    expect(screen.getByRole('button', { name: 'Starting…' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Starting' })).toBeDisabled()
   })
 
   it('reports a latency change', () => {

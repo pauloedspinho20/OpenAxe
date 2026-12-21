@@ -1,6 +1,6 @@
 import { useId, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Fader, HardwareButton, MetronomeIcon, Stepper } from '@openaxe/ui'
+import { HardwareButton, HardwareFader, MetronomeIcon, Stepper } from '@openaxe/ui'
 import {
   MAX_BPM,
   MAX_TIME_SIGNATURE_DENOMINATOR,
@@ -231,7 +231,7 @@ export function TempoControl({ isMobile = false }: { isMobile?: boolean }) {
                 <span className={styles.controlValue}>{Math.round(volume * 100)}%</span>
               </div>
               <div className={styles.faderRow}>
-                <Fader
+                <HardwareFader
                   label="Metronome volume"
                   orientation="horizontal"
                   hideLabel

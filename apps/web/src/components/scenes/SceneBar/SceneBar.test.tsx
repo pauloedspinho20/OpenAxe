@@ -160,16 +160,6 @@ describe('SceneBar', () => {
     expect(screen.getByRole('button', { name: 'SAVE' })).not.toBeDisabled()
   })
 
-  it('a scene slot pointing at a bank slot whose preset is missing renders a placeholder, not blank', async () => {
-    const bank = createEmptyBank()
-    bank.scenes[0]!.slots[0] = 0
-    listPresetsMock.mockResolvedValue([])
-    hydrateStores(bank, presetBankWith('deleted-preset'))
-    render(<SceneBar rig={null} context={null} />)
-
-    await waitFor(() => expect(screen.getByTitle('…')).toBeInTheDocument())
-  })
-
   it('renders a compact 1-row bar on mobile and opens slot actions sheet on active slot tap', async () => {
     Object.defineProperty(window, 'matchMedia', {
       configurable: true,

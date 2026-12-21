@@ -218,7 +218,7 @@ export function BlockSpectrum({ source, overlay }: Props) {
         />
         {!hasSignal && (
           <span className={styles.empty}>
-            {source ? 'Waiting for signal…' : 'Start the audio engine to see the spectrum.'}
+            {source ? 'Waiting for signal' : 'Start the audio engine to see the spectrum.'}
           </span>
         )}
         {overlay}

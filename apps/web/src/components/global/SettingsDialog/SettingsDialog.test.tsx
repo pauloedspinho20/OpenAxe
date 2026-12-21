@@ -61,7 +61,7 @@ function renderDialog(over: Record<string, unknown> = {}) {
 describe('components/SettingsDialog', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    // Explicit, not just clearAllMocks: these are vi.fn(() => …) from the
+    // Explicit, not just clearAllMocks: these are vi.fn(() => ) from the
     // module factory, so a return value set by one test survives into the
     // next one and quietly changes which branch renders.
     vi.mocked(getShellKind).mockReturnValue('web')
@@ -350,7 +350,7 @@ describe('components/SettingsDialog', () => {
 
       rerender(<SettingsDialog {...props} open={false} />)
       rerender(<SettingsDialog {...props} open />)
-      expect(screen.getByRole('button', { name: 'Downloading 2/9…' })).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Downloading 2/9' })).toBeDisabled()
 
       await act(async () => {
         finish({ downloaded: 9, skipped: 0, failed: [], placedPresets: 3 })
@@ -470,6 +470,19 @@ describe('components/SettingsDialog', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Reset guided tours' }))
       expect(reset).toHaveBeenCalledTimes(1)
       expect(screen.getByText(/Guided tours reset/)).toBeInTheDocument()
+    })
+  })
+
+  describe('header', () => {
+    it('renders the performance widget in the dialog header next to the help button', () => {
+      const { container } = renderDialog()
+      const perf = container.querySelector('[data-tour="header-perf"]')
+      const helpBtn = screen.getByRole('button', { name: 'Tour this dialog' })
+      expect(perf).toBeInTheDocument()
+      expect(perf?.parentElement).toBe(helpBtn.parentElement)
+      expect(perf).toHaveTextContent('CPU')
+      expect(perf).toHaveTextContent('MEM')
+      expect(perf).toHaveTextContent('LAT')
     })
   })
 })

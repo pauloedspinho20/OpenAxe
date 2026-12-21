@@ -61,7 +61,7 @@ describe('header camera button', () => {
   it('leads to Settings → Camera', () => {
     render(<CameraControl />)
     fireEvent.contextMenu(button(), { clientX: 40, clientY: 40 })
-    fireEvent.click(screen.getByRole('button', { name: 'Camera settings…' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Camera settings' }))
     expect(menu()).toBeNull()
     expect(useSettingsStore.getState()).toMatchObject({ open: true, settingsTab: 'camera' })
   })

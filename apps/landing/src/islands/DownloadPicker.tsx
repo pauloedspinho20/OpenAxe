@@ -1,7 +1,7 @@
 /**
  * Pick an OS and an artifact, get the files. Server-rendered for macOS so the
  * links work without JS; on load it switches to the visitor's OS, or the one in
- * `?os=` (the hero's "Download for …" button sets it).
+ * `?os=` (the hero's "Download for " button sets it).
  */
 import { ButtonGroup, HardwareButton } from '@openaxe/ui'
 import { useState, useSyncExternalStore } from 'react'

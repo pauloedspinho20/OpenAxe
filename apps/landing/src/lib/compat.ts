@@ -27,7 +27,7 @@ export interface CompatItem {
   readonly status: CompatStatus
   /** One plain sentence on what this means for the player. */
   readonly detail: string
-  /** Short name for the verdict line ("OpenAxe will run, without …"). */
+  /** Short name for the verdict line ("OpenAxe will run, without "). */
   readonly missingName: string
 }
 

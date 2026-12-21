@@ -53,7 +53,7 @@ describe('built-in label detection', () => {
       'UMC204HD 192k',
       'Headset Microphone (Built-in)',
       'External Microphone',
-      'Audio 3f9a1c…',
+      'Audio 3f9a1c',
       '',
     ]) {
       expect(isBuiltinMicLabel(label), label).toBe(false)
@@ -75,7 +75,7 @@ describe('built-in label detection', () => {
       'LG HDR 4K (HDMI)',
       'Scarlett 2i2 USB',
       'AirPods Pro',
-      'Audio 3f9a1c…',
+      'Audio 3f9a1c',
     ]) {
       expect(isBuiltinSpeakersLabel(label), label).toBe(false)
     }
@@ -113,7 +113,7 @@ describe('builtinFeedbackPair', () => {
   })
 
   it('stays quiet until the browser reveals device names', () => {
-    expect(builtinFeedbackPair(pairState(dev('m', 'Audio 3f9a1c…'), dev('o', 'Audio 77…')))).toBe(
+    expect(builtinFeedbackPair(pairState(dev('m', 'Audio 3f9a1c'), dev('o', 'Audio 77')))).toBe(
       null,
     )
   })

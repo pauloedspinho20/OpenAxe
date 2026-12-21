@@ -253,7 +253,7 @@ function CameraWindowBody() {
           disabled={isFull}
         >
           <span className={`label ${styles.title}`}>Camera</span>
-          <span className={styles.fps}>{running ? `${fps} fps` : 'Starting…'}</span>
+          <span className={styles.fps}>{running ? `${fps} fps` : 'Starting'}</span>
         </button>
         <span className={styles.actions} data-no-drag>
           <HardwareButton

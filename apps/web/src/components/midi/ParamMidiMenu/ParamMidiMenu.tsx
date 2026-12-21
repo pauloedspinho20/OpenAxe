@@ -62,10 +62,10 @@ export function ParamMidiMenu({ anchor, target, onClose }: ParamMidiMenuProps) {
     items.push({
       id: 'learn',
       label: learningThis
-        ? 'Listening… (click to cancel)'
+        ? 'Listening (click to cancel)'
         : mapping
-          ? 'Re-learn MIDI…'
-          : 'MIDI Learn…',
+          ? 'Re-learn MIDI'
+          : 'MIDI Learn',
       disabled: learnDisabled,
       title: learnDisabled
         ? !supported
@@ -89,7 +89,7 @@ export function ParamMidiMenu({ anchor, target, onClose }: ParamMidiMenuProps) {
   if (target && !isPlugin) {
     items.push({
       id: 'camera-control',
-      label: cameraMapping ? 'Edit camera control…' : 'Control with camera…',
+      label: cameraMapping ? 'Edit camera control' : 'Control with camera',
       title: 'Drive this knob smoothly with head, mouth, hand, or guitar movement',
       onSelect: () => useCameraParamModal.getState().openFor(target),
     })

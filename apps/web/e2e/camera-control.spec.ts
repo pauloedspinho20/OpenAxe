@@ -36,7 +36,7 @@ test.describe('Camera control & MIDI device settings (#663)', () => {
     await camera.click({ button: 'right' })
     const menu = page.getByRole('dialog', { name: 'Camera options' })
     await expect(menu).toBeVisible()
-    await menu.getByRole('button', { name: 'Camera settings…' }).click()
+    await menu.getByRole('button', { name: 'Camera settings' }).click()
     await expect(menu).toBeHidden()
     await expect(page.getByRole('tabpanel', { name: 'Camera' })).toBeVisible()
     await page.getByRole('tab', { name: 'MIDI' }).click()

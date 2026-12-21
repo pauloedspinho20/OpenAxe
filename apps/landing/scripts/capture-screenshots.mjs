@@ -860,10 +860,6 @@ async function captureRigShots(page) {
     await waitForMiniTunerSignal(page)
     await captureElementShot(page, 'tuner-mini-rail', '[data-tour="rail-input"]', 12, 200)
   }
-  if (want('doc-header-perf')) {
-    await setFinish(page, 'dark')
-    await captureElementShot(page, 'doc-header-perf', '[data-tour="header-perf"]', 12, 180)
-  }
   if (want('doc-output-dialog')) {
     const outputDialog = page.getByRole('dialog', { name: 'Output' })
     await captureModalShot(
@@ -1071,11 +1067,14 @@ async function captureRigShots(page) {
     ['doc-settings-storage', 'Storage'],
   ].filter(([id]) => want(id))
 
-  if (settingsShots.length > 0) {
+  if (settingsShots.length > 0 || want('doc-header-perf')) {
     await setFinish(page, 'dark')
     await page.getByRole('button', { name: 'Settings', exact: true }).click()
     const settingsDialog = page.getByRole('dialog', { name: 'Settings' })
     await settingsDialog.waitFor({ state: 'visible' })
+    if (want('doc-header-perf')) {
+      await captureElementShot(page, 'doc-header-perf', '[data-tour="header-perf"]', 12, 180)
+    }
     for (const [id, tabLabel] of settingsShots) {
       await settingsDialog.getByRole('tab', { name: tabLabel, exact: true }).click()
       await captureElementShot(page, id, settingsDialog, 16, 260)

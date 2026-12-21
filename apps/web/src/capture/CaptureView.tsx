@@ -198,7 +198,7 @@ export function CaptureView({ active, rig, context, onSwitchToRig }: CaptureView
               color={webGpuSupported ? 'statusGreen' : 'statusAmber'}
               label={
                 webGpuSupported === null
-                  ? 'Probing GPU…'
+                  ? 'Probing GPU'
                   : webGpuSupported
                     ? 'WebGPU Ready'
                     : 'CPU Worker Fallback'

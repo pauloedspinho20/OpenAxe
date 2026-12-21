@@ -15,7 +15,6 @@ import { useOnboardingController } from './onboarding/useOnboardingController'
 import { useTourStore } from './onboarding/tourStore'
 import { SettingsDialog } from './components/global/SettingsDialog/SettingsDialog'
 import { TempoControl } from './components/global/TempoControl/TempoControl'
-import { HeaderPerfWidget } from './components/global/HeaderPerfWidget/HeaderPerfWidget'
 import { FactorySetupDialog } from './components/global/FactorySetupDialog/FactorySetupDialog'
 import { AboutDialog } from './components/global/AboutDialog/AboutDialog'
 import {
@@ -32,7 +31,6 @@ import {
   TheoryIcon,
   VisualsIcon,
   SettingsIcon,
-  Toggle,
   Toaster,
   UndoIcon,
   Wordmark,
@@ -430,18 +428,6 @@ function App() {
           )}
 
           <div className={styles.headerGroupWrapper}>
-            <div className={styles.headerGroup}>
-              <HeaderPerfWidget context={engine.context} />
-            </div>
-
-            <div className={styles.headerGroup}>
-              <Toggle
-                label="Theme"
-                checked={theme === 'light'}
-                onChange={(checked) => setTheme(checked ? 'light' : 'dark')}
-              />
-            </div>
-
             <div className={styles.headerGroup}>
               <HardwareButton
                 label="Undo"

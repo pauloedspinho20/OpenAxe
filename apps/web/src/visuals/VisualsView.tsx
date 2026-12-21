@@ -3,7 +3,7 @@ import {
   BottomSheet,
   HardwareButton,
   Select,
-  Toggle,
+  HardwareSwitch,
   toast,
   type BottomSheetDetent,
 } from '@openaxe/ui'
@@ -507,7 +507,7 @@ export function VisualsView({
             value={store.analysis.gateDb}
             onChange={(v) => store.setAnalysis({ gateDb: v })}
           />
-          <Toggle
+          <HardwareSwitch
             label="Feature meters"
             checked={store.showMeters}
             onChange={store.setShowMeters}
@@ -523,12 +523,12 @@ export function VisualsView({
             <div className={styles.rowActions}>
               <HardwareButton
                 size="small"
-                label={cameraStatus === 'running' ? 'Camera settings (On)' : 'Camera settings…'}
+                label={cameraStatus === 'running' ? 'Camera settings (On)' : 'Camera settings'}
                 active={cameraStatus === 'running'}
                 tone="on"
                 onClick={() => openSettings('camera')}
               />
-              <Toggle
+              <HardwareSwitch
                 label="Gesture triggers"
                 checked={gestureTriggersEnabled}
                 onChange={setGestureTriggersEnabled}
@@ -604,7 +604,7 @@ export function VisualsView({
             <option value="0">{displayRateLabel}</option>
           </Select>
           <p className={styles.hint}>
-            Renderer: {backend ?? '…'}
+            Renderer: {backend ?? '—'}
             {backend === 'WebGL2' ? ' (WebGPU unavailable, using the fallback)' : ''}.
           </p>
         </div>

@@ -73,7 +73,7 @@ Then press **Restart Audio Engine**: the change takes effect after a restart.
 
 ### See your latency
 
-**Settings → Audio → Diagnostics** shows the engine state, sample rate and latency: the browser's base and output latency, or on the desktop app the buffer size and round-trip latency. The **LAT** readout in the header shows it at a glance.
+**Settings → Audio → Diagnostics** shows the engine state, sample rate and latency: the browser's base and output latency, or on the desktop app the buffer size and round-trip latency. The **LAT** readout in the Settings header shows it at a glance.
 
 ## Monitoring safely
 

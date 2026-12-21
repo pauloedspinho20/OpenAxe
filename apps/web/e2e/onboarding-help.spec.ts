@@ -195,6 +195,7 @@ test('walks the whole Settings tour, opening the tab each step points at', async
   const popover = page.locator('.driver-popover.openaxe-driver-popover')
   const steps: Array<{ title: string; tab: string; target: string }> = [
     { title: 'Settings Tabs', tab: 'Audio', target: 'settings-tabs' },
+    { title: 'Performance & Latency Readout', tab: 'Audio', target: 'header-perf' },
     { title: 'Audio I/O', tab: 'Audio', target: 'settings-audio' },
     { title: 'NAM Model Quality', tab: 'Sound', target: 'settings-quality' },
     { title: 'MIDI Hardware & Inputs', tab: 'MIDI', target: 'settings-midi' },

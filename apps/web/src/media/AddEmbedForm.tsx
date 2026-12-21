@@ -96,7 +96,7 @@ export function AddEmbedForm({ onDone }: { onDone: (created?: boolean) => void }
         <HardwareButton
           type="submit"
           variant="accent"
-          label={busy ? 'Adding…' : 'Add to library'}
+          label={busy ? 'Adding' : 'Add to library'}
           disabled={busy}
         />
         <HardwareButton label="Cancel" onClick={() => onDone(false)} />

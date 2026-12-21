@@ -1,5 +1,5 @@
 import type { MouseEvent } from 'react'
-import { Fader, HardwareKnob } from '@openaxe/ui'
+import { HardwareFader, HardwareKnob } from '@openaxe/ui'
 import type { GraphRig } from '../../../engine/GraphRig'
 import type { EffectParams } from '../../../engine/blocks/Block'
 import { gainDb, mixerInputName, type ParamFieldSchema } from '../../../effects/paramSchema'
@@ -36,10 +36,16 @@ export function MixerPanel({ blockId, rig, values, setParam, learningKey, onOpen
       else onOpenMidiMenu(field)(e)
     }
     if (field.control === 'toggle') {
+      const variant = key.endsWith('_mute')
+        ? 'danger'
+        : key.endsWith('_solo')
+          ? 'success'
+          : 'default'
       return (
         <ParamToggle
           key={key}
           compact
+          variant={variant}
           field={field}
           value={value}
           highlighted={highlighted}
@@ -75,9 +81,10 @@ export function MixerPanel({ blockId, rig, values, setParam, learningKey, onOpen
         title={field.description}
         onContextMenu={openMenu}
       >
-        <Fader
+        <HardwareFader
           label={field.label}
           hideLabel
+          size="large"
           value={value}
           min={field.min}
           max={field.max}

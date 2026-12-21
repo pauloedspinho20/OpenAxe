@@ -72,7 +72,7 @@ export default function RigPlayground({ appUrl }: RigPlaygroundProps) {
               ? 'Live · DI loop'
               : 'Live · your input'
             : status === 'starting'
-              ? 'Starting the engine…'
+              ? 'Starting the engine'
               : 'Powered off'}
         </span>
         <span className={styles.tools}>
@@ -139,7 +139,7 @@ export default function RigPlayground({ appUrl }: RigPlaygroundProps) {
               </div>
               <p className={styles.gateFine}>
                 {!loaded
-                  ? 'Loading the rig…'
+                  ? 'Loading the rig'
                   : status === 'error'
                     ? `The engine couldn't start: ${error ?? 'unknown error'}`
                     : 'Runs in your browser on the same engine as the app. Nothing is uploaded.'}
