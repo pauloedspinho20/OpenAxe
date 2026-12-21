@@ -3,9 +3,7 @@
   flex-direction: column;
   width: 100%;
   min-height: 100dvh;
-  background-color: var(--chassis);
-  background-image: url('./assets/chassis-texture.png');
-  background-repeat: repeat;
+  background: var(--chassis);
 }
 
 .chassisFull {
@@ -48,9 +46,7 @@
   gap: var(--sp-2) var(--sp-3);
   width: 100%;
   padding: var(--sp-2) var(--sp-4);
-  background-color: var(--chassis);
-  background-image: url('./assets/chassis-texture.png');
-  background-repeat: repeat;
+  background: var(--chassis);
   flex-shrink: 0;
 }
 
