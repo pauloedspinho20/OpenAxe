@@ -112,6 +112,9 @@ jobs:
       - name: Channel-mode drift check
         run: node scripts/check-channel-modes.mjs
 
+      - name: Landing docs drift check
+        run: node scripts/sync-landing-docs.mjs --check
+
       - name: WASM exports drift check
         run: node scripts/check-wasm-exports.mjs
 

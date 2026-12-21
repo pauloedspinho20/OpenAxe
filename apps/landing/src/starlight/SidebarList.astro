@@ -1,0 +1,135 @@
+---
+/**
+ * One level of the docs sidebar. Groups are disclosure panels labelled like a
+ * rack section; the current page carries a lit LED as well as
+ * `aria-current="page"`.
+ */
+import type { StarlightRouteData } from '@astrojs/starlight/route-data'
+import { Led } from '@openaxe/ui'
+
+type Entry = StarlightRouteData['sidebar'][number]
+
+interface Props {
+  entries: Entry[]
+  nested?: boolean
+}
+
+const { entries, nested = false } = Astro.props
+
+function hasCurrent(entry: Entry): boolean {
+  return entry.type === 'link' ? entry.isCurrent : entry.entries.some(hasCurrent)
+}
+---
+
+<ul class:list={{ top: !nested }}>
+  {entries.map((entry) => (
+    <li>
+      {entry.type === 'link' ? (
+        <a href={entry.href} aria-current={entry.isCurrent ? 'page' : undefined} {...entry.attrs}>
+          <span class="led" aria-hidden="true">
+            <Led on={entry.isCurrent} color="statusGreen" />
+          </span>
+          <span>{entry.label}</span>
+        </a>
+      ) : (
+        <details open={hasCurrent(entry) || !entry.collapsed}>
+          <summary>
+            <span>{entry.label}</span>
+            <span class="caret" aria-hidden="true">
+              ›
+            </span>
+          </summary>
+          <Astro.self entries={entry.entries} nested />
+        </details>
+      )}
+    </li>
+  ))}
+</ul>
+
+<style>
+  ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .top {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-3);
+  }
+
+  ul ul {
+    margin-top: var(--sp-1);
+    padding: var(--sp-1);
+    border: 1px solid var(--seam);
+    border-radius: var(--r-md);
+    background: var(--panel-recessed);
+  }
+
+  summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: var(--sp-1) var(--sp-2);
+    font-family: var(--font-display);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--ink-1);
+    cursor: pointer;
+    user-select: none;
+    list-style: none;
+  }
+
+  summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .caret {
+    font-size: 16px;
+    color: var(--ink-3);
+    transition: transform 0.15s ease;
+  }
+
+  [open] > summary .caret {
+    transform: rotate(90deg);
+  }
+
+  a {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    padding: 6px var(--sp-2);
+    border: 1px solid transparent;
+    border-radius: var(--r-sm);
+    font-size: 14px;
+    line-height: 1.35;
+    color: var(--ink-2);
+    text-decoration: none;
+  }
+
+  a:hover {
+    background: var(--state-hover);
+    color: var(--ink-1);
+  }
+
+  a[aria-current='page'] {
+    border-color: var(--state-selected-border);
+    background: var(--state-selected);
+    color: var(--ink-1);
+    font-weight: 600;
+  }
+
+  .led {
+    display: inline-flex;
+    flex-shrink: 0;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .caret {
+      transition: none;
+    }
+  }
+</style>

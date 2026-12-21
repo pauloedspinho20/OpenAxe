@@ -1,0 +1,105 @@
+---
+import { Picture } from 'astro:assets'
+import { getCollection } from 'astro:content'
+import { HardwareButton, RackCard } from '@openaxe/ui'
+import Breadcrumbs from '../../components/Breadcrumbs.astro'
+import { FEATURES_INDEX, ogImagePath } from '../../data/features'
+import { WEB_APP_URL } from '../../data/site'
+import Base from '../../layouts/Base.astro'
+import { breadcrumbList, type Crumb } from '../../lib/breadcrumbs'
+
+const site = Astro.site!
+const features = (await getCollection('features')).sort((a, b) => a.data.order - b.data.order)
+const crumbs: Crumb[] = [
+  { name: 'Home', path: '/' },
+  { name: 'Features', path: '/features' },
+]
+
+const itemList = {
+  '@context': 'https://schema.org',
+  '@type': 'ItemList',
+  name: FEATURES_INDEX.title,
+  itemListElement: features.map((entry, i) => ({
+    '@type': 'ListItem',
+    position: i + 1,
+    name: entry.data.title,
+    url: new URL(`/features/${entry.id}`, site).href,
+  })),
+}
+---
+
+<Base
+  title={`${FEATURES_INDEX.title} — OpenAxe Features`}
+  description={FEATURES_INDEX.description}
+  image={ogImagePath('/features')}
+  imageAlt={`${FEATURES_INDEX.title}: OpenAxe`}
+  jsonLd={[itemList, breadcrumbList(crumbs, site)]}
+  renderBlockingId="features-head"
+>
+  <main id="main" class="section">
+    <div class="container">
+      <Breadcrumbs crumbs={crumbs} />
+      <div id="features-head" class="section-head intro">
+        <span class="kicker">Features</span>
+        <h1>{FEATURES_INDEX.title}</h1>
+        <p>{FEATURES_INDEX.description}</p>
+        <div class="actions">
+          <HardwareButton label="Play in your browser" href={WEB_APP_URL} variant="accent" />
+          <HardwareButton label="Download" href="/download" />
+        </div>
+      </div>
+
+      <ul class="grid">
+        {features.map((entry, i) => (
+          <li>
+            <RackCard
+              title={entry.data.title}
+              eyebrow={entry.data.name}
+              href={`/features/${entry.id}`}
+              headingLevel={2}
+            >
+              <Picture
+                slot="media"
+                src={entry.data.screenshot}
+                alt=""
+                widths={[480, 720, 960]}
+                sizes="(max-width: 700px) calc(100vw - 2 * var(--gutter)), (max-width: 1100px) 50vw, 400px"
+                formats={['avif', 'webp']}
+                fallbackFormat="webp"
+                loading={i < 3 ? 'eager' : 'lazy'}
+              />
+              <p>{entry.data.description}</p>
+            </RackCard>
+          </li>
+        ))}
+      </ul>
+    </div>
+  </main>
+</Base>
+
+<style>
+  .intro {
+    margin-top: var(--sp-5);
+  }
+
+  h1 {
+    font-size: clamp(32px, 5vw, 52px);
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+    gap: var(--sp-5);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .grid > li {
+    display: flex;
+  }
+
+  .grid > li > :global(*) {
+    flex: 1;
+  }
+</style>

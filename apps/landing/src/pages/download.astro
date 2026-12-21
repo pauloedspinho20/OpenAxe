@@ -1,0 +1,211 @@
+---
+import { Callout, HardwareButton } from '@openaxe/ui'
+import { LATEST, RELEASES, RELEASES_URL } from '../data/releases'
+import { WEB_APP_URL } from '../data/site'
+import DownloadPicker from '../islands/DownloadPicker'
+import Base from '../layouts/Base.astro'
+import {
+  checksumsUrl,
+  downloadMatrix,
+  formatDate,
+  OS_LABEL,
+  OS_ORDER,
+  versionOf,
+} from '../lib/releases'
+
+const site = Astro.site!
+const page = {
+  '@context': 'https://schema.org',
+  '@type': 'CollectionPage',
+  name: 'OpenAxe downloads',
+  description: 'Desktop app and VST3/CLAP/AU plugin downloads for macOS, Windows and Linux.',
+  url: new URL('/download', site).href,
+  isPartOf: { '@type': 'WebSite', name: 'OpenAxe', url: new URL('/', site).href },
+}
+
+const history = RELEASES.map((release) => ({
+  version: versionOf(release),
+  date: formatDate(release.published_at),
+  url: release.html_url,
+  checksums: checksumsUrl(release),
+  matrix: downloadMatrix(release),
+}))
+---
+
+<Base
+  title="Download OpenAxe — Desktop App & VST3/CLAP/AU Plugin"
+  description="Download the free OpenAxe desktop app and VST3, CLAP and AU plugin for macOS, Windows and Linux, or play in your browser with nothing to install."
+  jsonLd={[page]}
+  renderBlockingId="download-head"
+>
+  <main id="main" class="section">
+    <div class="container">
+      <div id="download-head" class="section-head">
+        <span class="kicker">Download</span>
+        <h1>Get OpenAxe</h1>
+        <p>
+          The desktop app and the plugin for macOS, Windows and Linux. Nothing to install? The web
+          app runs the same engine in your browser.
+        </p>
+        <div class="actions">
+          <HardwareButton label="Play in your browser" href={WEB_APP_URL} variant="accent" />
+        </div>
+      </div>
+
+      {LATEST ? (
+        <DownloadPicker
+          client:load
+          version={versionOf(LATEST)}
+          date={formatDate(LATEST.published_at)}
+          matrix={downloadMatrix(LATEST)}
+          checksumsUrl={checksumsUrl(LATEST)}
+          releaseUrl={LATEST.html_url}
+          allReleasesHref="#all-releases"
+        />
+      ) : (
+        <p>
+          No release is published yet. Follow <a href={RELEASES_URL}>the releases on GitHub</a>.
+        </p>
+      )}
+
+      <section class="notes" aria-labelledby="install-title">
+        <h2 id="install-title">Installing</h2>
+        <div class="notes-grid">
+          <Callout variant="warning" title="macOS: first launch">
+            <p>
+              The beta isn't notarized by Apple yet, so macOS blocks the first launch. Open it once,
+              then go to <strong>System Settings → Privacy &amp; Security</strong> and click
+              <strong>Open Anyway</strong>.{' '}
+              <a href="/docs/getting-started/desktop#macos">Details</a>
+            </p>
+          </Callout>
+          <Callout title="Plugin folders">
+            <p>
+              <strong>macOS:</strong> <code>~/Library/Audio/Plug-Ins/</code> → <code>VST3</code>,
+              <code>CLAP</code>, <code>Components</code>.<br />
+              <strong>Windows:</strong> <code>C:\Program Files\Common Files\VST3</code> (or
+              <code>CLAP</code>).
+            </p>
+            <p>
+              Then rescan plugins in your DAW.{' '}
+              <a href="/docs/getting-started/plugin">Plugin install guide</a>
+            </p>
+          </Callout>
+          <Callout variant="tip" title="Check a download">
+            <p>
+              Compare the file with the release's SHA-256 checksums: <code>shasum -a 256</code> on
+              macOS and Linux, <code>certutil -hashfile</code> on Windows.
+            </p>
+          </Callout>
+        </div>
+      </section>
+
+      <section id="all-releases" class="history" aria-labelledby="history-title">
+        <h2 id="history-title">All releases</h2>
+        <ol>
+          {history.map((release) => (
+            <li>
+              <details>
+                <summary>
+                  <span class="ver">v{release.version}</span>
+                  <time>{release.date}</time>
+                </summary>
+                <div class="files">
+                  {OS_ORDER.map((os) =>
+                    [...release.matrix[os].desktop, ...release.matrix[os].plugin].map((file) => (
+                      <a href={file.url} download>
+                        {OS_LABEL[os]} · {file.description}{' '}
+                        <span>
+                          ({file.format}, {file.size})
+                        </span>
+                      </a>
+                    )),
+                  )}
+                  <p class="links">
+                    <a href={release.checksums}>Checksums</a> ·{' '}
+                    <a href={release.url}>Release notes</a>
+                  </p>
+                </div>
+              </details>
+            </li>
+          ))}
+        </ol>
+        <p class="more">
+          Older builds and source archives are on <a href={RELEASES_URL}>GitHub Releases</a>.
+        </p>
+      </section>
+    </div>
+  </main>
+</Base>
+
+<style>
+  h1 {
+    font-size: clamp(32px, 5vw, 52px);
+  }
+
+  .notes,
+  .history {
+    margin-top: var(--sp-7);
+  }
+
+  h2 {
+    margin-bottom: var(--sp-4);
+    font-size: 22px;
+  }
+
+  .notes-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+    gap: var(--sp-4);
+  }
+
+  .notes-grid > :global(*) {
+    margin: 0;
+  }
+
+  .history ol {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  details {
+    border: 1px solid var(--seam);
+    border-radius: var(--r-md);
+    background: var(--panel);
+  }
+
+  summary {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--sp-4);
+    padding: var(--sp-3) var(--sp-4);
+    font-family: var(--font-display);
+    cursor: pointer;
+  }
+
+  time {
+    color: var(--ink-3);
+  }
+
+  .files {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+    padding: 0 var(--sp-4) var(--sp-4);
+  }
+
+  .files a span {
+    color: var(--ink-3);
+  }
+
+  .links,
+  .more {
+    margin: var(--sp-2) 0 0;
+    color: var(--ink-3);
+    font-size: 14px;
+  }
+</style>

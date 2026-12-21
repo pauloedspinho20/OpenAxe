@@ -1,0 +1,81 @@
+---
+/**
+ * Interactive 6-room showcase: replaces the static 6-card grid with a focused
+ * hardware channel selector + live preview stage over the shared Three.js
+ * Cymatics backdrop.
+ */
+import { getImage } from 'astro:assets'
+import { HardwareButton } from '@openaxe/ui'
+import { ROOMS } from '../../data/rooms'
+import { WEB_APP_URL } from '../../data/site'
+import { STATS } from '../../data/stats'
+import RoomsShowcase, { type RoomSlide } from '../../islands/RoomsShowcase'
+import CymaticsBand from './CymaticsBand.astro'
+
+const HIGHLIGHTS: Record<(typeof ROOMS)[number]['id'], readonly string[]> = {
+  rig: [
+    'NAM amps & pedals',
+    'Cab IRs',
+    `${STATS.effects} C++ effects`,
+    `${STATS.grid} parallel grid`,
+  ],
+  theory: ['Fretboard scales', 'Chord progressions', 'Ear training', 'Send to Tabs'],
+  tabs: ['Guitar Pro & MusicXML', 'MIDI & AlphaTex', 'Live editing', 'Plays through your rig'],
+  player: ['Speed & pitch shift', 'A-B section loops', 'Waveform view', 'Set lists'],
+  visuals: ['WebGPU TSL scenes', 'Audio-reactive', 'Camera control', 'Built-in recording'],
+  capture: ['Hardware re-amp', 'WAV pair alignment', 'WebGPU/CPU training', 'Instant A/B audition'],
+}
+
+const slides: RoomSlide[] = await Promise.all(
+  ROOMS.map(async (room) => {
+    const img = await getImage({ src: room.image, width: 1200, format: 'webp' })
+    return {
+      id: room.id,
+      name: room.name,
+      title: room.title,
+      summary: room.summary,
+      alt: room.alt,
+      src: img.src,
+      video: room.video,
+      width: Number(img.attributes.width) || 1200,
+      height: Number(img.attributes.height) || 750,
+      highlights: HIGHLIGHTS[room.id],
+    }
+  }),
+)
+---
+
+<CymaticsBand id="rooms" labelledby="rooms-title" score="arpeggio" align="full">
+  <div class="head-row">
+    <div class="section-head" data-reveal="mask">
+      <span class="kicker">Six views, one workspace</span>
+      <h2 id="rooms-title">{STATS.views} rooms, one app</h2>
+      <p>
+        Play through the rig, learn and practice, light it up with audio-reactive visuals, and
+        capture your own gear — switch rooms below to see each view.
+      </p>
+    </div>
+    <div class="head-cta" data-reveal="fade">
+      <HardwareButton label="All features" href="/features" size="small" />
+    </div>
+  </div>
+
+  <div data-reveal="scale">
+    <RoomsShowcase client:visible rooms={slides} appUrl={WEB_APP_URL} />
+  </div>
+</CymaticsBand>
+
+<style>
+  .head-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: var(--sp-4);
+    margin-bottom: clamp(24px, 4vw, 40px);
+  }
+
+  .head-row .section-head {
+    margin-bottom: 0;
+  }
+</style>

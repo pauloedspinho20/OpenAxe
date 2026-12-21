@@ -1,0 +1,61 @@
+---
+/** The visible trail. Pages pass the same crumbs to `breadcrumbList()` for JSON-LD. */
+import type { Crumb } from '../lib/breadcrumbs'
+
+interface Props {
+  crumbs: readonly Crumb[]
+}
+
+const { crumbs } = Astro.props
+---
+
+<nav aria-label="Breadcrumb">
+  <ol>
+    {crumbs.map((crumb, i) => (
+      <li>
+        {i === crumbs.length - 1 ? (
+          <span aria-current="page">{crumb.name}</span>
+        ) : (
+          <a href={crumb.path}>{crumb.name}</a>
+        )}
+      </li>
+    ))}
+  </ol>
+</nav>
+
+<style>
+  ol {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-family: var(--font-display);
+    font-size: 12px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+  }
+
+  li + li::before {
+    content: '/';
+    margin-right: var(--sp-2);
+    color: var(--ink-3);
+  }
+
+  a {
+    color: var(--ink-2);
+    text-decoration: none;
+  }
+
+  a:hover,
+  a:focus-visible {
+    color: var(--ink-1);
+    text-decoration: underline;
+  }
+
+  [aria-current] {
+    color: var(--ink-1);
+  }
+</style>

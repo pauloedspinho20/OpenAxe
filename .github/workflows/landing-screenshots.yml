@@ -1,0 +1,78 @@
+# Retakes the landing's app screenshots (apps/landing/scripts/capture-screenshots.mjs)
+# and opens a PR with the result. Run it by hand after a UI change worth showing:
+# Actions → "Landing — screenshots" → Run workflow.
+#
+# macOS, because the screenshots are meant to look like the app on a Mac (the
+# UI's monospace is SF Mono there) and the script asks Chromium for Metal.
+#
+# The PR is opened with the workflow's own token, so GitHub doesn't start CI
+# on it. Push an empty commit to the branch, or close and reopen the PR, to
+# run the checks before merging.
+name: Landing — screenshots
+
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: 'Shots to retake, comma-separated (e.g. "tabs,visuals"). Empty retakes all of them.'
+        required: false
+        default: ''
+      base:
+        description: Branch the PR targets
+        required: false
+        default: dev
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: landing-screenshots
+  cancel-in-progress: false
+
+jobs:
+  capture:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.base }}
+
+      - uses: ./.github/actions/setup-js
+
+      - name: Install Chromium
+        run: pnpm --filter @openaxe/web exec playwright install chromium
+
+      - name: Capture
+        env:
+          ONLY: ${{ inputs.only }}
+        run: |
+          if [ -n "$ONLY" ]; then
+            node apps/landing/scripts/capture-screenshots.mjs "--only=$ONLY"
+          else
+            node apps/landing/scripts/capture-screenshots.mjs
+          fi
+
+      - name: Open a pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ inputs.base }}
+          ONLY: ${{ inputs.only }}
+        run: |
+          paths="apps/landing/src/assets/screenshots apps/landing/public/og-image.png"
+          if [ -z "$(git status --porcelain -- $paths)" ]; then
+            echo "The screenshots haven't changed; nothing to open."
+            exit 0
+          fi
+          branch="chore/landing-screenshots-${GITHUB_RUN_ID}"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch -c "$branch"
+          git add -- $paths
+          # -s: the repo requires a DCO sign-off on every commit.
+          git commit -s -m "chore(landing): retake app screenshots${ONLY:+ ($ONLY)}"
+          git push origin "$branch"
+          gh pr create --base "$BASE" --head "$branch" \
+            --title "chore(landing): retake app screenshots${ONLY:+ ($ONLY)}" \
+            --body "Retaken by the [Landing — screenshots]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID) workflow${ONLY:+ for: \`$ONLY\`}. Look through the images in **Files changed** before merging. CI doesn't start on PRs opened by a workflow; push to the branch to run it."

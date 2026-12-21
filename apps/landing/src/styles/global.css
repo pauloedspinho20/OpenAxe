@@ -1,0 +1,368 @@
+/*
+ * The site's only global CSS: design tokens, base elements, layout helpers and
+ * prose. Components style themselves (scoped <style> in .astro, CSS modules in
+ * React); nothing here targets a page or a section.
+ */
+@import '@openaxe/ui/tokens/index.css';
+@import './layout.css';
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-padding-top: calc(var(--header-h) + var(--sp-4));
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--chassis);
+  color: var(--ink-1);
+  font: 16px/1.6 var(--font-body);
+  -webkit-font-smoothing: antialiased;
+}
+
+main {
+  flex: 1;
+}
+
+img,
+svg,
+video {
+  max-width: 100%;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  margin: 0;
+  font-family: var(--font-display);
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+a {
+  color: inherit;
+  text-underline-offset: 0.18em;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+code,
+kbd {
+  font-family: var(--font-display);
+  font-size: 0.9em;
+}
+
+:not(pre) > code {
+  padding: 0.1em 0.35em;
+  border: 1px solid var(--seam);
+  border-radius: var(--r-sm);
+  background: var(--panel-recessed);
+}
+
+.skip-link {
+  position: fixed;
+  top: var(--sp-2);
+  left: var(--sp-2);
+  z-index: 100;
+  padding: var(--sp-2) var(--sp-4);
+  border-radius: var(--r-md);
+  background: var(--panel-raised);
+  color: var(--ink-1);
+  transform: translateY(-200%);
+}
+
+.skip-link:focus {
+  transform: none;
+}
+
+/* ---- Prose (Markdown) -------------------------------------------------- */
+
+.prose {
+  color: var(--ink-2);
+  line-height: 1.7;
+}
+
+.prose > :first-child {
+  margin-top: 0;
+}
+
+.prose > :last-child {
+  margin-bottom: 0;
+}
+
+.prose strong {
+  color: var(--ink-1);
+}
+
+.prose a {
+  color: var(--ink-1);
+  text-decoration-color: var(--accent);
+}
+
+/* Long-form Markdown: blog posts. Feature pages use the same rules. */
+.prose h2,
+.prose h3 {
+  margin: 1.8em 0 0.6em;
+  color: var(--ink-1);
+  line-height: 1.25;
+}
+
+.prose h2 {
+  font-size: clamp(22px, 3vw, 28px);
+}
+
+.prose h3 {
+  font-size: 19px;
+}
+
+.prose p,
+.prose ul,
+.prose ol,
+.prose blockquote,
+.prose pre,
+.prose figure,
+.prose table {
+  margin: 0 0 1.1em;
+}
+
+.prose li + li {
+  margin-top: 0.35em;
+}
+
+.prose code {
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+  background: var(--panel-recessed);
+  color: var(--ink-1);
+  font-size: 0.9em;
+}
+
+.prose pre {
+  overflow-x: auto;
+  padding: var(--sp-4);
+  border: 1px solid var(--seam);
+  border-radius: 8px;
+}
+
+.prose pre code {
+  padding: 0;
+  background: none;
+}
+
+.prose blockquote {
+  padding-left: var(--sp-4);
+  border-left: 3px solid var(--accent);
+  color: var(--ink-1);
+}
+
+.prose img {
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--seam);
+  border-radius: 8px;
+}
+
+.prose hr {
+  margin: 2em 0;
+  border: 0;
+  border-top: 1px solid var(--seam);
+}
+
+/* ---- Brand marks (components/brand) -------------------------------------- */
+
+.brand-icon {
+  flex: none;
+  display: inline-block;
+  vertical-align: middle;
+  transition:
+    color 180ms ease,
+    transform 180ms ease;
+}
+
+.brand-icon--colored,
+.brand-hover:hover .brand-icon--hover,
+.brand-hover:focus-visible .brand-icon--hover {
+  color: var(--brand);
+}
+
+.brand-hover:hover .brand-icon--hover {
+  transform: translateY(-1px) scale(1.08);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brand-icon {
+    transition: none;
+  }
+
+  .brand-hover:hover .brand-icon--hover {
+    transform: none;
+  }
+}
+
+/* ---- Scroll reveal (scripts/reveal.ts) ----------------------------------- */
+
+@media (prefers-reduced-motion: no-preference) {
+  .reveal-pending {
+    opacity: 0;
+    transform: translateY(26px);
+  }
+
+  .reveal-pending[data-reveal-kind='fade'] {
+    transform: none;
+  }
+
+  .reveal-pending[data-reveal-kind='scale'] {
+    transform: translateY(18px) scale(0.965);
+  }
+
+  .reveal-pending[data-reveal-kind='mask'] {
+    opacity: 0;
+    transform: translateY(16px);
+    clip-path: inset(0 0 18% 0);
+  }
+
+  .reveal-pending[data-reveal-kind='led'] {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+
+  .reveal-pending.is-revealed {
+    opacity: 1;
+    transform: none;
+    clip-path: inset(0 0 0 0);
+    transition:
+      opacity 650ms ease,
+      transform 760ms cubic-bezier(0.2, 0.7, 0.2, 1),
+      clip-path 760ms cubic-bezier(0.2, 0.7, 0.2, 1);
+    transition-delay: calc(var(--reveal-i, 0) * 75ms);
+  }
+
+  .reveal-pending[data-reveal-kind='led'].is-revealed {
+    animation: led-ignite 520ms cubic-bezier(0.2, 0.7, 0.2, 1) calc(var(--reveal-i, 0) * 75ms) both;
+  }
+}
+
+@keyframes led-ignite {
+  0% {
+    opacity: 0;
+  }
+  35% {
+    opacity: 1;
+  }
+  52% {
+    opacity: 0.78;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+/* ---- Scroll-driven signal rail (homepage) -------------------------------- */
+
+.signal-rail {
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: scroll()) {
+    .signal-rail {
+      display: block;
+      position: fixed;
+      top: var(--header-h);
+      left: 0;
+      right: 0;
+      z-index: 49;
+      height: 2px;
+      pointer-events: none;
+      transform-origin: left center;
+      background: linear-gradient(
+        90deg,
+        color-mix(in srgb, var(--accent) 40%, transparent),
+        var(--accent)
+      );
+      box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 65%, transparent);
+      animation: signal-rail-grow linear both;
+      animation-timeline: scroll(root);
+    }
+  }
+}
+
+@keyframes signal-rail-grow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+/* ---- Page transitions ------------------------------------------------------
+ * Native cross-document view transitions between the site's own pages: no JS,
+ * so every page's scripts still run on each load. The header and footer stay
+ * put while the page body slides and fades. The docs (Starlight) don't opt in,
+ * so going to or from them is a plain load. Browsers without support, and
+ * reduced motion, get a plain load too.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+
+  .site-header {
+    view-transition-name: site-header;
+  }
+
+  .site-footer {
+    view-transition-name: site-footer;
+  }
+
+  main {
+    view-transition-name: page;
+  }
+
+  ::view-transition-old(page) {
+    animation: 180ms ease both page-out;
+  }
+
+  ::view-transition-new(page) {
+    animation: 320ms cubic-bezier(0.2, 0.7, 0.2, 1) both page-in;
+  }
+}
+
+@keyframes page-out {
+  to {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}

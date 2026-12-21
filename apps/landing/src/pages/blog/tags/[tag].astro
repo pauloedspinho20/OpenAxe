@@ -1,0 +1,74 @@
+---
+/** /blog/tags/<tag>: every post with that tag. */
+import type { GetStaticPaths } from 'astro'
+import Breadcrumbs from '../../../components/Breadcrumbs.astro'
+import PostList from '../../../components/PostList.astro'
+import TagList from '../../../components/TagList.astro'
+import { getPosts, type Post } from '../../../data/blog'
+import Base from '../../../layouts/Base.astro'
+import { tagCounts, tagPath } from '../../../lib/blog'
+import { breadcrumbList, type Crumb } from '../../../lib/breadcrumbs'
+
+export const getStaticPaths = (async () => {
+  const posts = await getPosts()
+  const tags = tagCounts(posts).map(({ tag }) => tag)
+  return tags.map((tag) => ({
+    params: { tag },
+    props: { tag, tags, posts: posts.filter((post) => post.data.tags.includes(tag)) },
+  }))
+}) satisfies GetStaticPaths
+
+interface Props {
+  tag: string
+  tags: string[]
+  posts: Post[]
+}
+
+const { tag, tags, posts } = Astro.props
+const site = Astro.site!
+const crumbs: Crumb[] = [
+  { name: 'Home', path: '/' },
+  { name: 'Blog', path: '/blog' },
+  { name: `#${tag}`, path: tagPath(tag) },
+]
+const count = `${posts.length} ${posts.length === 1 ? 'post' : 'posts'}`
+---
+
+<Base
+  title={`Posts tagged “${tag}” — OpenAxe Blog`}
+  description={`${count} on the OpenAxe blog tagged “${tag}”.`}
+  jsonLd={[breadcrumbList(crumbs, site)]}
+>
+  <main id="main" class="section">
+    <div class="container">
+      <Breadcrumbs crumbs={crumbs} />
+      <div class="section-head intro">
+        <span class="kicker">Blog</span>
+        <h1>Posts tagged “{tag}”</h1>
+        <p>
+          {count}. <a href="/blog">All posts</a>
+        </p>
+      </div>
+      <TagList tags={tags} current={tag} label="Browse by tag" />
+      <div class="list">
+        <PostList posts={posts} />
+      </div>
+    </div>
+  </main>
+</Base>
+
+<style>
+  h1 {
+    margin: 0;
+    font-size: clamp(30px, 5vw, 48px);
+  }
+
+  .section-head a {
+    color: var(--ink-1);
+    text-decoration-color: var(--accent);
+  }
+
+  .list {
+    margin-top: var(--sp-6);
+  }
+</style>

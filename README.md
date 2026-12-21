@@ -124,16 +124,19 @@ when the view is opened, and each scene is its own chunk.
 - **Scenes** declare their params, default audio routes and credit as data;
   the control panel, persistence, presets and MIDI learn are generic. Each
   route maps a feature to a param with an amount, curve and smoothing.
-- **Control panel:** editable routes, live feature meters, per-scene saved
-  presets, MIDI CC learn, fullscreen, and live recording at preset sizes with
-  the monitor mix (MediaRecorder).
-- **Scenes shipped (14):** Digital Core, Distilled Cube, Holographic Cube
+- **Control panel:** editable audio and camera-motion routes (with tuned opt-in
+  `motionPresets.ts`), live feature meters, per-scene saved presets, MIDI CC
+  learn, fullscreen, and live recording at preset sizes with the monitor mix
+  (MediaRecorder).
+- **Scenes shipped (18):** Digital Core, Distilled Cube, Holographic Cube
   Grid, Inside Quantum Core, Neon Kaleidoscope and Neural Brain by
   [Sabo Sugi](https://codepen.io/sabosugi); Cymatics (Sidmaz666);
-  Ferrofluid (Robert Leitl); Fluid Simulation (Pavel Dobryakov); Fractal
-  Studio (Bianca Dogareci); Physarum (Domenicobrz); Plasma Globe (Adam
-  Chernick); Procedural Fire (Leon Lin); Singularity (MisterPrada). Each is
-  ported to TSL and credited in its `definition.ts`.
+  Ferrofluid and Phase Transition (Robert Leitl); Fluid Simulation (Pavel
+  Dobryakov); Fractal Studio (Bianca Dogareci); Physarum (Domenicobrz);
+  Plasma Globe (Adam Chernick); Procedural Fire (Leon Lin); Singularity
+  (MisterPrada); Cloud Lab (Lovis Odin); Cinematic DoF (kajukabla); and
+  Player Outline (built-in camera-landmark silhouette, no camera pixels).
+  Ported scenes are adapted to TSL and credited in their `definition.ts`.
 
 ### Camera control
 
@@ -237,7 +240,16 @@ Vendored libraries and their licences: [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NO
 
 ### Design system
 
-Two hardware finishes: **Carbon** (dark, TX-6-style) and **Aluminum** (light, OP-1-style). 9 primitives in `packages/ui/src/primitives/` (Knob, Fader, HardwareButton, IconButton, Led, Meter, Toggle, Panel, Chip) + 8 in `packages/ui/src/shared/` (Dialog, FormField, OutlineButton, Pagination, Select, StatusText, Toaster, Wordmark). Tokens in `packages/ui/tokens/design-tokens.json` → `packages/ui/tokens/{colors,spacing,typography,shadows}.css` and `packages/vst3/generated/tokens.h` via `node packages/ui/scripts/generate-tokens.mjs`.
+Two hardware finishes: **Carbon** (dark, TX-6-style) and **Aluminum** (light, OP-1-style). Shared components live in `packages/ui/src/primitives/` (`ButtonGroup`, `Chip`, `ContextMenu`, `Fader`, `HardwareButton`, `HardwareKnob`, `IconButton`, `Kbd`, `Knob`, `Led`, `LogoKnob`, `Meter`, `Panel`, `ParamGroup`, `StatusLed`, `Stepper`, `Toggle`) and `packages/ui/src/shared/` (`Badge`, `BottomSheet`, `Button`, `Callout`, `Card`, `Dialog`, `Drawer`, `FormField`, `OutlineButton`, `Pagination`, `RackCard`, `ScreenshotFrame`, `Select`, `StatusText`, `Toaster`, `Wordmark`). Tokens in `packages/ui/tokens/design-tokens.json` generate CSS custom properties and `packages/vst3/generated/tokens.h` via `node packages/ui/scripts/generate-tokens.mjs`; brand artwork, favicons, desktop/mobile icons, and `LogoKnob`/`Wordmark` geometry are generated from `scripts/gen-brand-icons.mjs`.
+
+### Landing site, docs & Media Studio (`apps/landing`)
+
+Static [Astro](https://astro.build) + [Starlight](https://starlight.astro.build) site at [openaxe-site.pages.dev](https://openaxe-site.pages.dev) styled directly with `@openaxe/ui` tokens and components (see [apps/landing/README.md](./apps/landing/README.md)):
+
+- **Home & feature pages:** interactive `SignalRack` preview, 6-room `RoomsShowcase`, Capture steps, platform matrix, per-feature pages with param tables generated from the app's schema, and build-time OG images.
+- **Documentation (`/docs`):** Starlight user guide (one page per effect and guided tour, verified in CI) alongside a synced developer guide copied from repo docs (`scripts/sync-landing-docs.mjs`), with Pagefind search.
+- **Blog, changelog & downloads:** `/blog` (with tags and RSS), `/changelog` built from `CHANGELOG.md`, and `/download` driven by the release manifest.
+- **Automated media & dev Media Capture Studio:** Playwright screenshot/video pipelines (`capture:screenshots`, `capture:videos`, `media:audit`) plus a dev-only in-app Media Studio (`Alt+Shift+M` or `?media-studio=1` during `pnpm dev`, tree-shaken out of production builds) for capturing screenshots/videos and updating homepage sections, feature pages, blog covers, and docs pages directly.
 
 ## Project structure
 
@@ -251,12 +263,14 @@ OpenAxe/
 │   │   │   ├── audio/            # Metronome, mic feedback guard
 │   │   │   ├── capture/          # CAPTURE view: WAV pair / hardware re-amp, alignment UI, trainer/ (WebGPU + CPU WaveNet)
 │   │   │   ├── components/       # App-specific React UI (grid, global, scenes, midi, presets...)
+│   │   │   ├── dev/              # Dev-only in-app Media Capture Studio + Vite middleware (tree-shaken in prod)
 │   │   │   ├── effects/          # Effect param schema, generated block config, tempo sync
 │   │   │   ├── engine/           # Audio engine (GraphRig, AudioContext lifecycle)
 │   │   │   ├── hooks/            # React hooks
 │   │   │   ├── factory/          # Factory content pack download and setup
 │   │   │   ├── media/            # THEORY / TABS / PLAYER: library, transport, theory/, tabs/, turntable/
 │   │   │   ├── midi/             # MIDI message handling
+│   │   │   ├── motion/           # Camera control: MediaPipe hands/face/pose tracking, gestures, neck overlay
 │   │   │   ├── native/           # Desktop/plugin bridge facades (window.openAxe)
 │   │   │   ├── onboarding/       # Guided tours
 │   │   │   ├── presets/          # Preset capture, storage, sharing
@@ -267,9 +281,9 @@ OpenAxe/
 │   │   │   ├── test/             # Vitest setup
 │   │   │   ├── tone3000/         # Tone3000 API
 │   │   │   ├── tuner/            # Pitch detection
-│   │   │   └── visuals/          # VISUALS view: audio features, scene host, scenes/ (three.js TSL)
+│   │   │   └── visuals/          # VISUALS view: audio features, scene host, 18 scenes/ (three.js TSL)
 │   │   └── e2e/                  # Playwright E2E tests
-│   ├── landing/               # Marketing site (Vite); scripts/capture-screenshots.mjs regenerates its app screenshots
+│   ├── landing/               # Marketing site & docs (Astro + Starlight), see apps/landing/README.md
 │   ├── desktop/               # Native desktop shell — C++ + webview.h + miniaudio + React UI (#15), see apps/desktop/README.md
 │   ├── ios/                   # Placeholder — SwiftUI + C++ via ObjC++ bridge (#17)
 │   └── android/               # Placeholder — Jetpack Compose + C++ via JNI (#17)
@@ -278,15 +292,17 @@ OpenAxe/
 │   │   ├── include/openaxe/    # Graph engine, dsp/ wrappers, extern "C" lifecycle API
 │   │   ├── src/                   # Implementation + tests/ (CTest, all passing)
 │   │   └── third_party/           # NeuralAmpModelerCore, DSPark, DaisySP, Signalsmith Stretch/Linear, TinySoundFont
+│   ├── shared/                 # C++ shared by desktop + plugin: app_storage, secure_storage, monitor tap, UI URL rules
 │   ├── vst3/                   # VST3 + standalone plugin (iPlug2 + packages/core, WHOLE_ARCHIVE) — live/beta (#16), see packages/vst3/README.md
 │   ├── defaults/               # Factory presets/scenes shared by every front end
 │   └── ui/                     # Shared React component library + design tokens
-│       ├── src/primitives/         # ButtonGroup, Chip, ContextMenu, Fader, HardwareButton, HardwareKnob, IconButton, Knob, Led, Meter, Panel, Stepper, Toggle
-│       ├── src/shared/              # Badge, BottomSheet, Button, Card, Dialog, Drawer, FormField, OutlineButton, Pagination, Select, StatusText, Toaster, Wordmark
+│       ├── src/primitives/         # ButtonGroup, Chip, ContextMenu, Fader, HardwareButton, HardwareKnob, IconButton, Kbd, Knob, Led, LogoKnob, Meter, Panel, ParamGroup, StatusLed, Stepper, Toggle
+│       ├── src/shared/              # Badge, BottomSheet, Button, Callout, Card, Dialog, Drawer, FormField, OutlineButton, Pagination, RackCard, ScreenshotFrame, Select, StatusText, Toaster, Wordmark
 │       └── tokens/                  # CSS custom properties + design-tokens.json → generated/tokens.h
+├── brand/                     # Generated brand SVGs (logo, cap, lockups, wordmarks) from scripts/gen-brand-icons.mjs
 ├── .storybook/                # Storybook, scans packages/ui stories
-├── .github/workflows/         # ci, desktop, plugin, release, auto-release, release-pr-changelog, pages, labeler, stale
-├── scripts/                   # setup.mjs, drift guards, sync-version, auto-bump, build-core-wasm.sh
+├── .github/workflows/         # ci, desktop, plugin, release, auto-release, release-pr-changelog, pages, landing-screenshots, labeler, stale
+├── scripts/                   # setup.mjs, drift guards, gen-brand-icons, sync-landing-docs, sync-licenses, sync-version, auto-bump, build-core-wasm.sh
 ├── .vscode/tasks.json         # 71 tasks — mirrors every command below (⇧⌘B)
 ├── pnpm-workspace.yaml
 └── turbo.json
@@ -351,15 +367,19 @@ See [`.vscode/tasks.json`](./.vscode/tasks.json) for the full list and `AGENTS.m
 
 ### Drift guards (run if you touch duplicated values)
 
-| Check                                         | Command                                                                                                                        | Fix                                                                     | When                                                                                            |
-| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| Param schema (web ↔ core + plugin automation) | `node scripts/gen-param-schema.mjs --check` (+ `--target=automation-map` for `packages/vst3/generated/automation_param_map.h`) | remove `--check`                                                        | Edit `packages/core/param_schema.json` / `apps/web/src/effects/paramSchema.ts` / `api.h` ranges |
-| Grid dims (TS ↔ C++ `4×10`)                   | `node scripts/check-grid-dims.mjs --check`                                                                                     | `--fix`                                                                 | Edit `apps/web/src/engine/gridConfig.ts` or `packages/core/include/openaxe/grid_config.h`       |
-| WASM exports                                  | `node scripts/check-wasm-exports.mjs --check`                                                                                  | `--fix` rewrites `EXPORTED_FUNCTIONS` in `packages/core/CMakeLists.txt` | Add `_openaxe_*` symbol called from JS                                                          |
-| Version sync                                  | `node scripts/sync-version.mjs --check`                                                                                        | run without flag (syncs `VERSION` → 5 `package.json` + CMake)           | Bump version (don't edit `package.json` manually)                                               |
-| Design tokens                                 | `node packages/ui/scripts/generate-tokens.mjs --check` (`--target=css`/`cpp`)                                                  | run without flag                                                        | Edit `packages/ui/tokens/design-tokens.json`                                                    |
+| Check                                         | Command                                                                                       | Fix                                                                     | When                                                                                      |
+| --------------------------------------------- | --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Param schema (web ↔ core + plugin automation) | `node scripts/gen-param-schema.mjs --check` (+ `--target=automation-map`, `--target=effects`) | remove `--check`                                                        | Edit `packages/core/param_schema.json`, `effects.config.json`, or `api.h` ranges          |
+| Third-party licenses                          | `node scripts/sync-licenses.mjs --check`                                                      | remove `--check`                                                        | Bump or add a vendored or npm dependency                                                  |
+| Grid dims (TS ↔ C++ `4×10`)                   | `node scripts/check-grid-dims.mjs --check`                                                    | `--fix`                                                                 | Edit `apps/web/src/engine/gridConfig.ts` or `packages/core/include/openaxe/grid_config.h` |
+| Channel modes (TS ↔ desktop C++)              | `node scripts/check-channel-modes.mjs`                                                        | update matching constant                                                | Edit channel-routing modes or capture send masks                                          |
+| Landing docs & tours                          | `node scripts/sync-landing-docs.mjs --check`                                                  | remove `--check`                                                        | Edit `tourCatalog.ts` or any repo doc synced into `apps/landing/src/content/docs/dev/`    |
+| WASM exports                                  | `node scripts/check-wasm-exports.mjs --check`                                                 | `--fix` rewrites `EXPORTED_FUNCTIONS` in `packages/core/CMakeLists.txt` | Add `_openaxe_*` symbol called from JS                                                    |
+| Version sync                                  | `node scripts/sync-version.mjs --check`                                                       | run without flag (syncs `VERSION` → 5 `package.json` + CMake)           | Bump version (don't edit `package.json` manually)                                         |
+| Design tokens                                 | `node packages/ui/scripts/generate-tokens.mjs --check` (`--target=css`/`cpp`)                 | run without flag                                                        | Edit `packages/ui/tokens/design-tokens.json`                                              |
+| Accent & LED semantics                        | `node scripts/check-accent-usage.mjs`                                                         | fix CSS selector                                                        | Edit component CSS in `packages/ui`                                                       |
 
-CI runs all five on every push/PR (`ci.yml`). Locally run the `Drift: * --check` tasks or the commands above.
+CI runs all of these on every push/PR (`ci.yml`). Locally run the `Drift: * --check` tasks or the commands above.
 
 ### C++ DSP core (`packages/core`)
 
@@ -477,10 +497,15 @@ pnpm test:e2e           # needs: pnpm --filter @openaxe/web exec playwright inst
 pnpm build-storybook
 node scripts/gen-param-schema.mjs --check
 node scripts/gen-param-schema.mjs --check --target=automation-map
+node scripts/gen-param-schema.mjs --check --target=effects
+node scripts/sync-licenses.mjs --check
 node scripts/check-grid-dims.mjs --check
+node scripts/check-channel-modes.mjs
+node scripts/sync-landing-docs.mjs --check
 node scripts/check-wasm-exports.mjs --check
 node scripts/sync-version.mjs --check
 node packages/ui/scripts/generate-tokens.mjs --check
+node scripts/check-accent-usage.mjs
 ```
 
 Or **Run Task** `Full check (lint + format + build + test + e2e)` + `C++: Test` + `Desktop: Full check` + `VST: Full check`. Branch protection requires all green on `main`/`dev` PRs.

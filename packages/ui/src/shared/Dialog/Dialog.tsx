@@ -28,6 +28,8 @@ export interface DialogProps {
   fullScreenMobile?: boolean | undefined
   /** How the dialog adapts on mobile screens (<=920px). Overrides `fullScreenMobile`. */
   mobilePresentation?: DialogMobilePresentation | undefined
+  /** Optional onboarding tour target attribute attached to the dialog panel. */
+  'data-tour'?: string | undefined
 }
 
 export function Dialog({
@@ -45,6 +47,7 @@ export function Dialog({
   ariaLabel,
   fullScreenMobile = false,
   mobilePresentation,
+  'data-tour': dataTour,
 }: DialogProps) {
   const { hostRef, panelRef, rendered, closing } = useAnimatedPresence(open)
 
@@ -100,6 +103,7 @@ export function Dialog({
         ]
           .filter(Boolean)
           .join(' ')}
+        data-tour={dataTour}
         onClick={(e) => e.stopPropagation()}
       >
         {presentation === 'sheet' && <div className={styles.sheetHandle} aria-hidden="true" />}

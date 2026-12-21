@@ -78,3 +78,6 @@ apps/web/public/soundfont/
 
 # Self-hosted MediaPipe vision .task models downloaded via scripts/fetch-mediapipe-models.mjs (#663).
 apps/web/public/mediapipe/models/
+
+# Astro generated types (apps/landing)
+.astro/

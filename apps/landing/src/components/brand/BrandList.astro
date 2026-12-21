@@ -1,0 +1,63 @@
+---
+/**
+ * A row of brand marks, with or without their names. Hovering a mark shows
+ * its own colour.
+ */
+import type { BrandId } from '../../data/brands'
+import { BRANDS } from '../../data/brands'
+import { BrandIcon } from './BrandIcon'
+
+export interface BrandItem {
+  id: BrandId
+  /** Visible name; defaults to the brand's title. */
+  label?: string
+}
+
+interface Props {
+  items: readonly BrandItem[]
+  /** Show the names next to the marks. Without them each mark carries its name for screen readers. */
+  labels?: boolean
+  size?: number
+  /** Accessible name of the list. */
+  label?: string
+  class?: string
+}
+
+const { items, labels = true, size = 18, label, class: className } = Astro.props
+---
+
+<ul class:list={['brand-list', { 'brand-list--labels': labels }, className]} aria-label={label}>
+  {items.map((item) => {
+    const name = item.label ?? BRANDS[item.id].title
+    return (
+      <li class="brand-hover" title={labels ? undefined : name}>
+        <BrandIcon id={item.id} size={size} colorOnHover title={labels ? undefined : name} />
+        {labels && <span>{name}</span>}
+      </li>
+    )
+  })}
+</ul>
+
+<style>
+  .brand-list {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-2) var(--sp-4);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    color: var(--ink-2);
+  }
+
+  .brand-list:not(.brand-list--labels) {
+    gap: var(--sp-3);
+  }
+
+  li {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-2);
+    font-size: 14px;
+  }
+</style>
