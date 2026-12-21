@@ -439,6 +439,26 @@ class AudioEngine {
   // so it must not run concurrently with Process().
   void SetDelayModel(BlockId id, dsp::Delay::Model model);
 
+  // ── Prepared variants (issue #711, prototype) ─────────────────────────
+  // Several reverb algorithms or delay models held ready in one block, so a
+  // scene can change type while audio runs. Each has its own DSP object and
+  // params; a switch moves the input to the new one over 10 ms and the old one
+  // rings out, then stops costing CPU. `variant` is a ReverbAlgorithm for a
+  // reverb block and a dsp::Delay::Model for a delay block.
+  //
+  // PrepareVariant allocates, on the control thread, but may run while
+  // Process() does: the object is published whole, through one atomic. It must
+  // not run concurrently with other control-thread calls. False for other
+  // kinds, an unknown block or variant, or before Reset. No-op if prepared.
+  bool PrepareVariant(BlockId id, int variant);
+  // Lock-free. The value `variant` will have when selected (now, if active).
+  void SetVariantParam(BlockId id, int variant, int index, float value);
+  // Lock-free. Takes effect at the start of the next buffer; the last of
+  // several calls wins. False when `variant` was never prepared.
+  bool SelectVariant(BlockId id, int variant);
+  // How many of the block's variants the last buffer ran (0 = none prepared).
+  int RunningVariants(BlockId id) const;
+
   // ── Per-block state readers for serialization (issue #119) ───────────
   // The algorithm/model choices are not params - they decide which DSP object
   // backs the block - so they need their own getters. Defaults (kHall /
@@ -760,6 +780,11 @@ class AudioEngine {
   void AdoptLoadedModel(BlockState& state, dsp::NamAmp& amp);
   void ApplyRealtimeParams(BlockState& state);
   void RunDsp(BlockState& state, int start, int num_frames);
+  struct VariantSet;
+  static void DropVariants(BlockState& state);
+  static void TakeVariantRequest(BlockState& state);
+  static void SettleVariants(BlockState& state);
+  bool BeginVariants(BlockState& state, int num_frames);
   bool SplitTailBypass(BlockState& state, bool bypassed, int num_frames);
   void JoinTailBypass(BlockState& state, bool bypassed, int num_frames);
   bool BeginFadeBypass(BlockState& state, bool bypassed, int num_frames);

@@ -584,9 +584,60 @@ class PeakMeter {
 // (NamAmp, the reverb algorithms, ...) never need to be move/copy-constructed
 // - both delete their copy ops and neither declares a move op, so a variant
 // holding them can only ever be constructed in place (emplace), never moved.
+// One block's prepared reverb algorithms or delay models (issue #711). Built on
+// the control thread and published through BlockState::variants; after that the
+// audio thread owns every plain field. The lanes' params are atomics so the
+// control thread can edit a variant that is not selected.
+struct AudioEngine::VariantSet {
+  static constexpr int kMaxVariants = 5;  // the reverb algorithms; delay has 3
+  struct Lane {
+    DspVariant* dsp = nullptr;
+    std::unique_ptr<DspVariant> owned;  // null for the block's own DSP
+    int param_count = 0;
+    std::array<std::atomic<float>, kMaxParamsPerBlock> params{};
+    std::array<dsp::ParamSmoothing, kMaxParamsPerBlock> smoothing{};
+    std::array<double, kMaxParamsPerBlock> smoothed{};
+    struct ControlSlot {
+      int32_t index = -1;
+      float min = 0.0f;
+      float max = 0.0f;
+    };
+    std::array<ControlSlot, kReverbControlCount> controls{};
+    // Share of the input it hears. The lanes' shares always add up to 1, so a
+    // reverb's own dry signal stays level through a switch.
+    float send = 0.0f;
+    float wet = 1.0f;  // engine-level Mix x Level it left with (delay)
+    double silence_s = 0.0;
+    bool dormant = true;
+  };
+  std::array<std::unique_ptr<Lane>, kMaxVariants> owned;
+  std::array<std::atomic<Lane*>, kMaxVariants> lanes{};
+  std::atomic<int> request{-1};
+  std::atomic<int> active{0};  // written by the audio thread
+  std::atomic<int> running{1};
+  float dry = -1.0f;   // the engine-level dry gain, eased across a switch
+  float peak = 0.0f;   // loudest ringing lane this buffer, before `wet`
+  std::vector<float> in_l, in_r;    // the block's whole input
+  std::vector<float> lane_l, lane_r;  // one lane's share of it
+  std::vector<float> out_l, out_r;
+  std::vector<float> sum_l, sum_r;  // every ringing lane
+  void Size(int frames) {
+    for (auto* v : {&in_l, &in_r, &lane_l, &lane_r, &out_l, &out_r, &sum_l, &sum_r}) {
+      v->assign(static_cast<size_t>(frames), 0.0f);
+    }
+  }
+};
+
 struct AudioEngine::BlockState {
   graph::BlockKind kind = graph::BlockKind::kReverb;
-  DspVariant dsp;
+  DspVariant own_dsp;
+  // The DSP the block plays through: own_dsp, or a prepared variant's (#711),
+  // swapped by the audio thread.
+  std::atomic<DspVariant*> live_dsp{&own_dsp};
+  DspVariant& dsp() { return *live_dsp.load(std::memory_order_acquire); }
+  const DspVariant& dsp() const { return *live_dsp.load(std::memory_order_acquire); }
+  std::unique_ptr<VariantSet> variants_owner;
+  std::atomic<VariantSet*> variants{nullptr};
   // Logical param count; dynamic for Amp-family blocks (grows on model load)
   // and for the per-algorithm reverb tables. Atomic because SetParam/
   // GetParam/ParamInfo read it for bounds checks from threads that may run
@@ -888,12 +939,12 @@ void AudioEngine::EnsureBuffers(BlockState& state) {
 void AudioEngine::ConfigureDryDelay(BlockState& state) {
   int latency = 0;
 #if OPENAXE_BLOCK_PITCH_SHIFTER_COMPILED
-  if (const auto* pitch = std::get_if<dsp::PitchShifter>(&state.dsp)) {
+  if (const auto* pitch = std::get_if<dsp::PitchShifter>(&state.dsp())) {
     latency = pitch->LatencySamples();
   }
 #endif
 #if OPENAXE_BLOCK_FILTER_COMPILED
-  if (const auto* filter = std::get_if<dsp::Filter>(&state.dsp)) {
+  if (const auto* filter = std::get_if<dsp::Filter>(&state.dsp())) {
     latency = filter->LatencySamples();
   }
 #endif
@@ -940,7 +991,7 @@ void AudioEngine::SeedParamsFromDsp(BlockState& state) {
           }
         }
       },
-      state.dsp);
+      state.dsp());
 }
 
 // Copy the schema-derived smoothing policy for a block's current param surface
@@ -973,13 +1024,13 @@ void AudioEngine::SeedSmoothing(BlockState& state) {
       break;
 #if OPENAXE_BLOCK_REVERB_COMPILED
     case graph::BlockKind::kReverb: {
-      if (std::holds_alternative<dsp::HallReverb>(state.dsp)) {
+      if (std::holds_alternative<dsp::HallReverb>(state.dsp())) {
         table = kHallReverbSmoothing;
-      } else if (std::holds_alternative<dsp::RoomReverb>(state.dsp)) {
+      } else if (std::holds_alternative<dsp::RoomReverb>(state.dsp())) {
         table = kRoomReverbSmoothing;
-      } else if (std::holds_alternative<dsp::PlateReverb>(state.dsp)) {
+      } else if (std::holds_alternative<dsp::PlateReverb>(state.dsp())) {
         table = kPlateReverbSmoothing;
-      } else if (std::holds_alternative<dsp::EarlyReflections>(state.dsp)) {
+      } else if (std::holds_alternative<dsp::EarlyReflections>(state.dsp())) {
         table = kEarlyReflectionsSmoothing;
       } else {
         table = kSpringReverbSmoothing;
@@ -1192,19 +1243,19 @@ void AudioEngine::ComputeLatencyCompensation() {
 #if OPENAXE_BLOCK_SYNTH_COMPILED
     // The synth's oversampler delays its whole output (dry path included,
     // to keep blend phase-aligned), so it reports that as its own latency.
-    if (const auto* synth = std::get_if<dsp::SynthBlock>(&state.dsp)) own += synth->LatencySamples();
+    if (const auto* synth = std::get_if<dsp::SynthBlock>(&state.dsp())) own += synth->LatencySamples();
 #endif
 #if OPENAXE_BLOCK_PITCH_SHIFTER_COMPILED
     // The pitch shifter's vocoder delays its wet output; the dry side of its
     // own mix is delayed to match (ConfigureDryDelay), so the block as a whole
     // lags by that amount in every mode and at every mix.
-    if (const auto* pitch = std::get_if<dsp::PitchShifter>(&state.dsp)) {
+    if (const auto* pitch = std::get_if<dsp::PitchShifter>(&state.dsp())) {
       own += pitch->LatencySamples();
     }
 #endif
 #if OPENAXE_BLOCK_FILTER_COMPILED
     // Same for the filter's oversampler.
-    if (const auto* filter = std::get_if<dsp::Filter>(&state.dsp)) {
+    if (const auto* filter = std::get_if<dsp::Filter>(&state.dsp())) {
       own += filter->LatencySamples();
     }
 #endif
@@ -1333,12 +1384,12 @@ BlockId AudioEngine::AddBlock(graph::BlockKind kind, int row, int col) {
     state->relay_link.store(highest + 1, std::memory_order_relaxed);
   }
   if (IsAmpFamily(kind)) {
-    state->dsp.emplace<dsp::NamAmp>();
+    state->dsp().emplace<dsp::NamAmp>();
     state->param_count.store(kAmpParamCount, std::memory_order_relaxed);
   }
 #if OPENAXE_BLOCK_REVERB_COMPILED
   else if (kind == graph::BlockKind::kReverb) {
-    state->dsp.emplace<dsp::HallReverb>();  // default algorithm; see SetReverbAlgorithm
+    state->dsp().emplace<dsp::HallReverb>();  // default algorithm; see SetReverbAlgorithm
     state->param_count.store(dsp::HallReverb::ParamCount(), std::memory_order_relaxed);
     SeedParamsFromDsp(*state);
     RefreshReverbControlSlots(*state);
@@ -1346,98 +1397,98 @@ BlockId AudioEngine::AddBlock(graph::BlockKind kind, int row, int col) {
 #endif
 #if OPENAXE_BLOCK_CHORUS_COMPILED
   else if (kind == graph::BlockKind::kChorus) {
-    state->dsp.emplace<dsp::Chorus>();
+    state->dsp().emplace<dsp::Chorus>();
     state->param_count.store(dsp::Chorus::ParamCount(), std::memory_order_relaxed);
     SeedParamsFromDsp(*state);
   }
 #endif
 #if OPENAXE_BLOCK_FLANGER_COMPILED
   else if (kind == graph::BlockKind::kFlanger) {
-    state->dsp.emplace<dsp::Flanger>();
+    state->dsp().emplace<dsp::Flanger>();
     state->param_count.store(dsp::Flanger::ParamCount(), std::memory_order_relaxed);
     SeedParamsFromDsp(*state);
   }
 #endif
 #if OPENAXE_BLOCK_PHASER_COMPILED
   else if (kind == graph::BlockKind::kPhaser) {
-    state->dsp.emplace<dsp::Phaser>();
+    state->dsp().emplace<dsp::Phaser>();
     state->param_count.store(dsp::Phaser::ParamCount(), std::memory_order_relaxed);
     SeedParamsFromDsp(*state);
   }
 #endif
 #if OPENAXE_BLOCK_DELAY_COMPILED
   else if (kind == graph::BlockKind::kDelay) {
-    state->dsp.emplace<dsp::Delay>();
+    state->dsp().emplace<dsp::Delay>();
     state->param_count.store(dsp::Delay::ParamCount(), std::memory_order_relaxed);
     SeedParamsFromDsp(*state);
   }
 #endif
 #if OPENAXE_BLOCK_COMPRESSOR_COMPILED
   else if (kind == graph::BlockKind::kCompressor) {
-    state->dsp.emplace<dsp::Compressor>();
+    state->dsp().emplace<dsp::Compressor>();
     state->param_count.store(dsp::Compressor::ParamCount(), std::memory_order_relaxed);
     SeedParamsFromDsp(*state);
   }
 #endif
 #if OPENAXE_BLOCK_EQ_COMPILED
   else if (kind == graph::BlockKind::kEq) {
-    state->dsp.emplace<dsp::Equalizer>();
+    state->dsp().emplace<dsp::Equalizer>();
     state->param_count.store(dsp::Equalizer::ParamCount(), std::memory_order_relaxed);
     SeedParamsFromDsp(*state);
   }
 #endif
 #if OPENAXE_BLOCK_NOISE_GATE_COMPILED
   else if (kind == graph::BlockKind::kNoiseGate) {
-    state->dsp.emplace<dsp::NoiseGate>();
+    state->dsp().emplace<dsp::NoiseGate>();
     state->param_count.store(dsp::NoiseGate::ParamCount(), std::memory_order_relaxed);
     SeedParamsFromDsp(*state);
   }
 #endif
 #if OPENAXE_BLOCK_TREMOLO_COMPILED
   else if (kind == graph::BlockKind::kTremolo) {
-    state->dsp.emplace<dsp::Tremolo>();
+    state->dsp().emplace<dsp::Tremolo>();
     state->param_count.store(dsp::Tremolo::ParamCount(), std::memory_order_relaxed);
     SeedParamsFromDsp(*state);
   }
 #endif
 #if OPENAXE_BLOCK_RING_MOD_COMPILED
   else if (kind == graph::BlockKind::kRingMod) {
-    state->dsp.emplace<dsp::RingMod>();
+    state->dsp().emplace<dsp::RingMod>();
     state->param_count.store(dsp::RingMod::ParamCount(), std::memory_order_relaxed);
     SeedParamsFromDsp(*state);
   }
 #endif
 #if OPENAXE_BLOCK_FILTER_COMPILED
   else if (kind == graph::BlockKind::kFilter) {
-    state->dsp.emplace<dsp::Filter>();
+    state->dsp().emplace<dsp::Filter>();
     state->param_count.store(dsp::Filter::ParamCount(), std::memory_order_relaxed);
     SeedParamsFromDsp(*state);
   }
 #endif
 #if OPENAXE_BLOCK_PITCH_SHIFTER_COMPILED
   else if (kind == graph::BlockKind::kPitchShifter) {
-    state->dsp.emplace<dsp::PitchShifter>();
+    state->dsp().emplace<dsp::PitchShifter>();
     state->param_count.store(dsp::PitchShifter::ParamCount(), std::memory_order_relaxed);
     SeedParamsFromDsp(*state);
   }
 #endif
 #if OPENAXE_BLOCK_GRANULAR_DELAY_COMPILED
   else if (kind == graph::BlockKind::kGranularDelay) {
-    state->dsp.emplace<dsp::GranularDelay>();
+    state->dsp().emplace<dsp::GranularDelay>();
     state->param_count.store(dsp::GranularDelay::ParamCount(), std::memory_order_relaxed);
     SeedParamsFromDsp(*state);
   }
 #endif
 #if OPENAXE_BLOCK_ROTARY_COMPILED
   else if (kind == graph::BlockKind::kRotary) {
-    state->dsp.emplace<dsp::Rotary>();
+    state->dsp().emplace<dsp::Rotary>();
     state->param_count.store(dsp::Rotary::ParamCount(), std::memory_order_relaxed);
     SeedParamsFromDsp(*state);
   }
 #endif
 #if OPENAXE_BLOCK_SYNTH_COMPILED
   else if (kind == graph::BlockKind::kSynth) {
-    state->dsp.emplace<dsp::SynthBlock>();
+    state->dsp().emplace<dsp::SynthBlock>();
     state->param_count.store(dsp::SynthBlock::ParamCount(), std::memory_order_relaxed);
     SeedParamsFromDsp(*state);
     const dsp::SynthConfig defaults;
@@ -1510,7 +1561,7 @@ BlockId AudioEngine::AddBlock(graph::BlockKind kind, int row, int col) {
             d.Reset(sample_rate_);
           }
         },
-        state->dsp);
+        state->dsp());
     if (kind == graph::BlockKind::kCab) {
       state->cab_low_cut.Reset(sample_rate_);
       state->cab_high_cut.Reset(sample_rate_);
@@ -1842,7 +1893,23 @@ void AudioEngine::Reset(double sample_rate, int max_block_size) {
             d.Reset(sample_rate);
           }
         },
-        state->dsp);
+        state->dsp());
+    if (VariantSet* set = state->variants.load(std::memory_order_acquire)) {
+      set->Size(max_block_size);
+      for (auto& slot : set->lanes) {
+        VariantSet::Lane* lane = slot.load(std::memory_order_relaxed);
+        if (!lane || lane->dsp == &state->dsp()) continue;  // the live one is done above
+        std::visit(
+            [&](auto& d) {
+              using T = std::decay_t<decltype(d)>;
+              if constexpr (!std::is_same_v<T, std::monostate> && !std::is_same_v<T, dsp::NamAmp>) {
+                d.Reset(sample_rate);
+              }
+            },
+            *lane->dsp);
+      }
+      SettleVariants(*state);
+    }
     ConfigureDryDelay(*state);
   }
 
@@ -1919,7 +1986,7 @@ void AudioEngine::ApplyRealtimeParams(BlockState& state) {
           }
         }
       },
-      state.dsp);
+      state.dsp());
 }
 
 // Run a cab block's post-IR cuts over the wet signal (issue #373). They shape
@@ -1949,7 +2016,7 @@ bool AudioEngine::SplitTailBypass(BlockState& state, bool bypassed, int num_fram
   if (hold_s == 0.0) return false;
 #if OPENAXE_BLOCK_GRANULAR_DELAY_COMPILED
   // A frozen texture never dies away: stop it, and keep it for later.
-  if (const auto* granular = std::get_if<dsp::GranularDelay>(&state.dsp);
+  if (const auto* granular = std::get_if<dsp::GranularDelay>(&state.dsp());
       granular && granular->IsFrozen()) {
     return false;
   }
@@ -1998,7 +2065,7 @@ void AudioEngine::JoinTailBypass(BlockState& state, bool bypassed, int num_frame
 bool AudioEngine::BeginFadeBypass(BlockState& state, bool bypassed, int num_frames) {
   if (TailSilenceSecondsFor(state.kind) != 0.0) return false;
   const bool has_dsp =
-      !std::holds_alternative<std::monostate>(state.dsp) || state.cab[0].HasImpulseResponse();
+      !std::holds_alternative<std::monostate>(state.dsp()) || state.cab[0].HasImpulseResponse();
   if (state.bypass_send < 0.0f || !has_dsp) {
     state.bypass_send = state.bypass_feed = bypassed ? 0.0f : 1.0f;
     state.bypass_stopped = bypassed;
@@ -2202,7 +2269,7 @@ void AudioEngine::RunDsp(BlockState& state, int start, int num_frames) {
           d.Process(in_ptrs, out_ptrs, num_frames);
         }
       },
-      state.dsp);
+      state.dsp());
 }
 
 // The audio callback. Runs the whole graph for one buffer and must stay
@@ -2497,10 +2564,20 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
       }
     }
 
+    TakeVariantRequest(state);
     const bool bypassed = state.bypassed.load(std::memory_order_relaxed);
     const bool ring_out = SplitTailBypass(state, bypassed, num_frames);
     const bool fading = BeginFadeBypass(state, bypassed, num_frames);
-    state.stereo_out = stereo_in || ((!bypassed || ring_out) && MakesStereo(state, incoming_[bi]));
+    // Lanes of other variants still ringing (#711). A block whose bypass has
+    // settled is silent, so its switch needs no fade.
+    bool ringing = false;
+    if (bypassed && !ring_out && !fading) {
+      SettleVariants(state);
+    } else {
+      ringing = BeginVariants(state, num_frames);
+    }
+    VariantSet* const variants = state.variants.load(std::memory_order_relaxed);
+    state.stereo_out = stereo_in || ringing || ((!bypassed || ring_out) && MakesStereo(state, incoming_[bi]));
     if (IsAmpFamily(state.kind)) {
       // Not once bypass has settled: the input then is the output.
       if (!bypassed || fading) FoldAmpInput(state, stereo_in, num_frames);
@@ -2510,7 +2587,7 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
 #if OPENAXE_BLOCK_SYNTH_COMPILED
     // A bypassed synth would otherwise keep its notes held until it came
     // back - release them once, as the bypass starts.
-    if (auto* synth = std::get_if<dsp::SynthBlock>(&state.dsp);
+    if (auto* synth = std::get_if<dsp::SynthBlock>(&state.dsp());
         synth && bypassed && !state.synth_bypass_released) {
       synth->AllNotesOff(0);
       state.synth_bypass_released = true;
@@ -2530,7 +2607,7 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
       // don't sub-block. The SetParam-style wrappers and the amp tone stack
       // ramp per sub-block and re-apply the DSP, keeping reverb tails and
       // one-pole state continuous across the slice boundaries.
-      if (std::holds_alternative<std::monostate>(state.dsp)) {
+      if (std::holds_alternative<std::monostate>(state.dsp())) {
         ApplyRealtimeParams(state);
         RunDsp(state, 0, num_frames);
       } else {
@@ -2560,6 +2637,13 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
                                                  std::fabs(state.output_r[static_cast<size_t>(i)])});
             }
           }
+          if (ringing) {
+            // The DSP heard only its share; the mix below needs the whole input.
+            std::copy_n(&variants->in_l[static_cast<size_t>(start)], len,
+                        &state.input_l[0][static_cast<size_t>(start)]);
+            std::copy_n(&variants->in_r[static_cast<size_t>(start)], len,
+                        &state.input_r[0][static_cast<size_t>(start)]);
+          }
           // Line the dry side up with a wet path that lags it (pitch
           // shifter), in place: the DSP has consumed the input and nothing
           // reads it after the mix below. Runs at every mix so the ring keeps
@@ -2571,7 +2655,24 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
           // dominates above, so this only runs on the wet path. Fully wet
           // (mix==1) is the common case and keeps the fast path - pure DSP
           // output, identical for every law; fully dry copies input.
-          if (NeedsEngineMix(state.kind)) {
+          if (variants && NeedsEngineMix(state.kind)) {
+            // Two variants can differ in Mix and Level, and both scale the dry
+            // signal, which no lane fades. Ease its gain instead (delay only).
+            const double mix = std::clamp(
+                state.smoothed[static_cast<size_t>(EngineMixIndexFor(state.kind))], 0.0, 1.0);
+            const double level = std::clamp(
+                state.smoothed[static_cast<size_t>(EngineLevelIndexFor(state.kind))], 0.0, 1.5);
+            const float wet = static_cast<float>(mix * level);
+            const float dry_target = mix >= kAdditiveKillDryThreshold ? 0.0f : static_cast<float>(level);
+            if (variants->dry < 0.0f) variants->dry = dry_target;
+            const float step = static_cast<float>(1.0 / (kBypassFadeSeconds * sample_rate_));
+            for (int i = start; i < end; ++i) {
+              const size_t n = static_cast<size_t>(i);
+              variants->dry += std::clamp(dry_target - variants->dry, -step, step);
+              state.output_l[n] = state.input_l[0][n] * variants->dry + state.output_l[n] * wet;
+              state.output_r[n] = state.input_r[0][n] * variants->dry + state.output_r[n] * wet;
+            }
+          } else if (NeedsEngineMix(state.kind)) {
             const int mixIdx = EngineMixIndexFor(state.kind);
             const double mix = std::clamp(state.smoothed[static_cast<size_t>(mixIdx)], 0.0, 1.0);
             if (mix < 1.0) {
@@ -2626,7 +2727,7 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
           }
 #endif
           // Engine-level level (volume) for delay after mix
-          if (NeedsEngineLevel(state.kind)) {
+          if (!variants && NeedsEngineLevel(state.kind)) {
             const int levelIdx = EngineLevelIndexFor(state.kind);
             const double level = std::clamp(state.smoothed[static_cast<size_t>(levelIdx)], 0.0, 1.5);
             if (level != 1.0) {
@@ -2642,6 +2743,13 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
       }
     }
 
+    if (ringing) {
+      for (int i = 0; i < num_frames; ++i) {
+        state.output_l[static_cast<size_t>(i)] += variants->sum_l[static_cast<size_t>(i)];
+        state.output_r[static_cast<size_t>(i)] += variants->sum_r[static_cast<size_t>(i)];
+      }
+      state.bypass_tail_peak = std::max(state.bypass_tail_peak, variants->peak);
+    }
     if (ring_out) JoinTailBypass(state, bypassed, num_frames);
     if (fading) FadeBypass(state, bypassed, num_frames);
 
@@ -2817,7 +2925,7 @@ std::optional<ParamDescriptor> AudioEngine::ParamInfoOf(const BlockState& state,
           return ParamDescriptor{info.name, info.symbol, info.min_value, info.max_value, info.unit};
         }
       },
-      state.dsp);
+      state.dsp());
 }
 
 // Read one param from the atomic mirror (not from the DSP object, which may
@@ -2859,7 +2967,7 @@ void AudioEngine::SetParam(BlockId id, int index, float value) {
       // std::get_if here is a read of the variant's active alternative, which
       // for amp-family blocks is always NamAmp and never reconstructed, so
       // the read itself is safe.
-      if (auto* amp = std::get_if<dsp::NamAmp>(&state->dsp)) amp->SetSlimSize(value);
+      if (auto* amp = std::get_if<dsp::NamAmp>(&state->dsp())) amp->SetSlimSize(value);
     }
   }
 }
@@ -2877,7 +2985,7 @@ void AudioEngine::SetParam(BlockId id, int index, float value) {
 std::optional<dsp::NamLoadError> AudioEngine::LoadNamModel(BlockId id, const std::string& file_path) {
   BlockState* state = FindBlock(id);
   if (!state) return dsp::NamLoadError::kFileNotFound;
-  auto* amp = std::get_if<dsp::NamAmp>(&state->dsp);
+  auto* amp = std::get_if<dsp::NamAmp>(&state->dsp());
   if (!amp) return dsp::NamLoadError::kFileNotFound;
 
   // Issue #69's ceiling, enforced in-core: an oversized user file is rejected
@@ -2902,7 +3010,7 @@ std::optional<dsp::NamLoadError> AudioEngine::LoadNamModelJson(BlockId id,
                                                                const std::string& json_text) {
   BlockState* state = FindBlock(id);
   if (!state) return dsp::NamLoadError::kFileNotFound;
-  auto* amp = std::get_if<dsp::NamAmp>(&state->dsp);
+  auto* amp = std::get_if<dsp::NamAmp>(&state->dsp());
   if (!amp) return dsp::NamLoadError::kFileNotFound;
 
   // Same in-core ceiling as the path form; this is also the entry point the
@@ -2947,7 +3055,7 @@ void AudioEngine::AdoptLoadedModel(BlockState& state, dsp::NamAmp& amp) {
 void AudioEngine::UnloadNamModel(BlockId id) {
   BlockState* state = FindBlock(id);
   if (!state) return;
-  auto* amp = std::get_if<dsp::NamAmp>(&state->dsp);
+  auto* amp = std::get_if<dsp::NamAmp>(&state->dsp());
   if (!amp) return;
   amp->UnloadModel();
   state->amp_input_level_active.store(false, std::memory_order_relaxed);
@@ -2961,7 +3069,7 @@ void AudioEngine::UnloadNamModel(BlockId id) {
 bool AudioEngine::BlockHasModel(BlockId id) const {
   const BlockState* state = FindBlock(id);
   if (!state) return false;
-  const auto* amp = std::get_if<dsp::NamAmp>(&state->dsp);
+  const auto* amp = std::get_if<dsp::NamAmp>(&state->dsp());
   return amp && amp->HasModel();
 }
 
@@ -2971,7 +3079,7 @@ bool AudioEngine::BlockHasModel(BlockId id) const {
 std::optional<dsp::NamModelInfo> AudioEngine::BlockModelInfo(BlockId id) const {
   const BlockState* state = FindBlockThreadSafe(id);
   if (!state) return std::nullopt;
-  const auto* amp = std::get_if<dsp::NamAmp>(&state->dsp);
+  const auto* amp = std::get_if<dsp::NamAmp>(&state->dsp());
   if (!amp || !amp->HasModel()) return std::nullopt;
   return amp->ModelInfo();
 }
@@ -3099,7 +3207,7 @@ int AudioEngine::IrLength(BlockId id) const {
 std::optional<ModelAssetSource> AudioEngine::BlockModelAsset(BlockId id) const {
   const BlockState* state = FindBlock(id);
   if (!state || !IsAmpFamily(state->kind)) return std::nullopt;
-  const auto* amp = std::get_if<dsp::NamAmp>(&state->dsp);
+  const auto* amp = std::get_if<dsp::NamAmp>(&state->dsp());
   if (!amp || !amp->HasModel()) return std::nullopt;
   return ModelAssetSource{amp->SourceJson(), state->model_name, state->model_path};
 }
@@ -3561,6 +3669,263 @@ void AudioEngine::SetReverbControl(BlockId id, ReverbControl control, float valu
   SetParam(id, index, std::clamp(scaled, min, max));
 }
 
+namespace {
+
+// Install an algorithm's DSP object and return its param count. Allocates.
+int EmplaceReverb(DspVariant& target, ReverbAlgorithm algorithm) {
+  switch (algorithm) {
+    case ReverbAlgorithm::kHall: target.emplace<dsp::HallReverb>(); return dsp::HallReverb::ParamCount();
+    case ReverbAlgorithm::kRoom: target.emplace<dsp::RoomReverb>(); return dsp::RoomReverb::ParamCount();
+    case ReverbAlgorithm::kPlate: target.emplace<dsp::PlateReverb>(); return dsp::PlateReverb::ParamCount();
+    case ReverbAlgorithm::kEarlyReflections:
+      target.emplace<dsp::EarlyReflections>();
+      return dsp::EarlyReflections::ParamCount();
+    case ReverbAlgorithm::kSpring: target.emplace<dsp::SpringReverb>(); return dsp::SpringReverb::ParamCount();
+  }
+  return 0;
+}
+
+}  // namespace
+
+// ── Prepared variants (issue #711, prototype) ───────────────────────────
+
+// Back to the block's own DSP and nothing else. Tier 2.
+void AudioEngine::DropVariants(BlockState& state) {
+  state.live_dsp.store(&state.own_dsp, std::memory_order_release);
+  state.variants.store(nullptr, std::memory_order_release);
+  state.variants_owner.reset();
+}
+
+bool AudioEngine::PrepareVariant(BlockId id, int variant) {
+  BlockState* state = FindBlockThreadSafe(id);
+  if (!state || max_block_size_ <= 0) return false;
+  const bool reverb = state->kind == graph::BlockKind::kReverb;
+  if (!reverb && state->kind != graph::BlockKind::kDelay) return false;
+  if (variant < 0 || variant >= (reverb ? VariantSet::kMaxVariants : 3)) return false;
+
+  using Lane = VariantSet::Lane;
+  // The surface of a DSP that is not playing yet, read off a scratch block so
+  // the ordinary seeding code is the only place that knows each param table.
+  const auto capture = [](const BlockState& from, Lane& lane) {
+    lane.param_count = from.param_count.load(std::memory_order_relaxed);
+    lane.smoothing = from.smoothing;
+    for (size_t i = 0; i < lane.params.size(); ++i) {
+      const float v = from.params[i].load(std::memory_order_relaxed);
+      lane.params[i].store(v, std::memory_order_relaxed);
+      lane.smoothed[i] = v;
+    }
+    for (size_t i = 0; i < lane.controls.size(); ++i) {
+      const auto& slot = from.reverb_control_slots[i];
+      lane.controls[i] = {slot.index.load(std::memory_order_relaxed),
+                          slot.min.load(std::memory_order_relaxed),
+                          slot.max.load(std::memory_order_relaxed)};
+    }
+  };
+
+  VariantSet* set = state->variants.load(std::memory_order_acquire);
+  if (!set) {
+    // The type already playing becomes the first lane, untouched.
+    auto fresh = std::make_unique<VariantSet>();
+    fresh->Size(max_block_size_);
+    const int current = reverb ? static_cast<int>(GetReverbAlgorithm(id))
+                               : static_cast<int>(GetDelayModel(id));
+    auto lane = std::make_unique<Lane>();
+    lane->dsp = &state->own_dsp;
+    capture(*state, *lane);
+    lane->send = 1.0f;
+    lane->dormant = false;
+    fresh->active.store(current, std::memory_order_relaxed);
+    fresh->lanes[static_cast<size_t>(current)].store(lane.get(), std::memory_order_relaxed);
+    fresh->owned[static_cast<size_t>(current)] = std::move(lane);
+    set = fresh.get();
+    state->variants_owner = std::move(fresh);
+    state->variants.store(set, std::memory_order_release);
+  }
+  auto& slot = set->lanes[static_cast<size_t>(variant)];
+  if (slot.load(std::memory_order_relaxed)) return true;
+
+  auto lane = std::make_unique<Lane>();
+  lane->owned = std::make_unique<DspVariant>();
+  lane->dsp = lane->owned.get();
+  BlockState scratch;
+  scratch.kind = state->kind;
+  scratch.live_dsp.store(lane->dsp, std::memory_order_relaxed);
+  if (reverb) {
+    scratch.param_count.store(EmplaceReverb(*lane->dsp, static_cast<ReverbAlgorithm>(variant)),
+                              std::memory_order_relaxed);
+  } else {
+    lane->dsp->emplace<dsp::Delay>().SetModel(static_cast<dsp::Delay::Model>(variant));
+    scratch.param_count.store(state->param_count.load(std::memory_order_relaxed),
+                              std::memory_order_relaxed);
+    for (const int i : {EngineMixIndexFor(state->kind), EngineLevelIndexFor(state->kind)}) {
+      scratch.params[static_cast<size_t>(i)].store(
+          state->params[static_cast<size_t>(i)].load(std::memory_order_relaxed),
+          std::memory_order_relaxed);
+    }
+  }
+  std::visit(
+      [&](auto& d) {
+        using T = std::decay_t<decltype(d)>;
+        if constexpr (!std::is_same_v<T, std::monostate> && !std::is_same_v<T, dsp::NamAmp>) {
+          d.Reset(sample_rate_);
+        }
+      },
+      *lane->dsp);
+  SeedParamsFromDsp(scratch);
+  SeedSmoothing(scratch);
+  if (reverb) RefreshReverbControlSlots(scratch);
+  capture(scratch, *lane);
+  slot.store(lane.get(), std::memory_order_release);
+  set->owned[static_cast<size_t>(variant)] = std::move(lane);
+  return true;
+}
+
+void AudioEngine::SetVariantParam(BlockId id, int variant, int index, float value) {
+  BlockState* state = FindBlockThreadSafe(id);
+  VariantSet* set = state ? state->variants.load(std::memory_order_acquire) : nullptr;
+  if (!set || variant < 0 || variant >= VariantSet::kMaxVariants) return;
+  VariantSet::Lane* lane = set->lanes[static_cast<size_t>(variant)].load(std::memory_order_acquire);
+  if (!lane || index < 0 || index >= lane->param_count) return;
+  lane->params[static_cast<size_t>(index)].store(value, std::memory_order_relaxed);
+  if (set->active.load(std::memory_order_acquire) == variant) SetParam(id, index, value);
+}
+
+bool AudioEngine::SelectVariant(BlockId id, int variant) {
+  BlockState* state = FindBlockThreadSafe(id);
+  VariantSet* set = state ? state->variants.load(std::memory_order_acquire) : nullptr;
+  if (!set || variant < 0 || variant >= VariantSet::kMaxVariants) return false;
+  if (!set->lanes[static_cast<size_t>(variant)].load(std::memory_order_acquire)) return false;
+  set->request.store(variant, std::memory_order_release);
+  return true;
+}
+
+int AudioEngine::RunningVariants(BlockId id) const {
+  const BlockState* state = FindBlockThreadSafe(id);
+  const VariantSet* set = state ? state->variants.load(std::memory_order_acquire) : nullptr;
+  return set ? set->running.load(std::memory_order_relaxed) : 0;
+}
+
+// Start of a block's buffer, audio thread: make the requested variant the one
+// the block plays through. Pointers and param values only - no allocation.
+void AudioEngine::TakeVariantRequest(BlockState& state) {
+  VariantSet* set = state.variants.load(std::memory_order_acquire);
+  if (!set) return;
+  const int want = set->request.exchange(-1, std::memory_order_acquire);
+  const int from = set->active.load(std::memory_order_relaxed);
+  if (want < 0 || want == from) return;
+  VariantSet::Lane& old = *set->lanes[static_cast<size_t>(from)].load(std::memory_order_acquire);
+  VariantSet::Lane& next = *set->lanes[static_cast<size_t>(want)].load(std::memory_order_acquire);
+
+  for (int i = 0; i < old.param_count; ++i) {
+    const size_t n = static_cast<size_t>(i);
+    old.params[n].store(state.params[n].load(std::memory_order_relaxed), std::memory_order_relaxed);
+  }
+  old.smoothed = state.smoothed;
+  old.silence_s = 0.0;
+  if (NeedsEngineMix(state.kind)) {
+    const double mix = std::clamp(state.smoothed[static_cast<size_t>(EngineMixIndexFor(state.kind))], 0.0, 1.0);
+    const double level =
+        std::clamp(state.smoothed[static_cast<size_t>(EngineLevelIndexFor(state.kind))], 0.0, 1.5);
+    old.wet = static_cast<float>(mix * level);
+  }
+
+  for (int i = 0; i < next.param_count; ++i) {
+    const size_t n = static_cast<size_t>(i);
+    const float v = next.params[n].load(std::memory_order_relaxed);
+    state.params[n].store(v, std::memory_order_relaxed);
+    // An empty lane has nothing to click; one still ringing eases over.
+    if (next.dormant) next.smoothed[n] = v;
+  }
+  state.smoothed = next.smoothed;
+  state.smoothing = next.smoothing;
+  for (size_t i = 0; i < next.controls.size(); ++i) {
+    auto& slot = state.reverb_control_slots[i];
+    slot.index.store(next.controls[i].index, std::memory_order_relaxed);
+    slot.min.store(next.controls[i].min, std::memory_order_relaxed);
+    slot.max.store(next.controls[i].max, std::memory_order_relaxed);
+  }
+  state.param_count.store(next.param_count, std::memory_order_relaxed);
+  next.dormant = false;
+  state.live_dsp.store(next.dsp, std::memory_order_release);
+  set->active.store(want, std::memory_order_release);
+}
+
+// Nothing is sounding: the active variant takes the whole input at once.
+void AudioEngine::SettleVariants(BlockState& state) {
+  VariantSet* set = state.variants.load(std::memory_order_acquire);
+  if (!set) return;
+  const int active = set->active.load(std::memory_order_relaxed);
+  for (int v = 0; v < VariantSet::kMaxVariants; ++v) {
+    VariantSet::Lane* lane = set->lanes[static_cast<size_t>(v)].load(std::memory_order_acquire);
+    if (!lane) continue;
+    lane->send = v == active ? 1.0f : 0.0f;
+    lane->dormant = v != active;
+  }
+  set->dry = -1.0f;
+  set->running.store(0, std::memory_order_relaxed);
+}
+
+// Run every variant that is still ringing into sum_l/r, and leave the active one
+// its share of the input in input_l/r. Returns false when only the active one
+// runs, which then costs nothing extra. RT-safe.
+bool AudioEngine::BeginVariants(BlockState& state, int num_frames) {
+  VariantSet* set = state.variants.load(std::memory_order_acquire);
+  if (!set) return false;
+  const int active = set->active.load(std::memory_order_relaxed);
+  std::array<VariantSet::Lane*, VariantSet::kMaxVariants> ringing{};
+  int count = 0;
+  for (int v = 0; v < VariantSet::kMaxVariants; ++v) {
+    VariantSet::Lane* lane = set->lanes[static_cast<size_t>(v)].load(std::memory_order_acquire);
+    if (lane && v != active && !lane->dormant) ringing[static_cast<size_t>(count++)] = lane;
+  }
+  set->running.store(count + 1, std::memory_order_relaxed);
+  if (count == 0) return false;
+
+  const size_t frames = static_cast<size_t>(num_frames);
+  std::copy_n(state.input_l[0].data(), frames, set->in_l.data());
+  std::copy_n(state.input_r[0].data(), frames, set->in_r.data());
+  std::fill_n(set->sum_l.data(), frames, 0.0f);
+  std::fill_n(set->sum_r.data(), frames, 0.0f);
+  set->peak = 0.0f;
+  const float step = static_cast<float>(1.0 / (kBypassFadeSeconds * sample_rate_));
+  const double hold_s = TailSilenceSecondsFor(state.kind);
+  for (int k = 0; k < count; ++k) {
+    VariantSet::Lane& lane = *ringing[static_cast<size_t>(k)];
+    for (size_t i = 0; i < frames; ++i) {
+      lane.send = std::max(lane.send - step, 0.0f);
+      set->lane_l[i] = set->in_l[i] * lane.send;
+      set->lane_r[i] = set->in_r[i] * lane.send;
+      state.input_l[0][i] -= set->lane_l[i];
+      state.input_r[0][i] -= set->lane_r[i];
+    }
+    const float* in[2] = {set->lane_l.data(), set->lane_r.data()};
+    float* out[2] = {set->out_l.data(), set->out_r.data()};
+    std::visit(
+        [&](auto& d) {
+          using T = std::decay_t<decltype(d)>;
+          if constexpr (!std::is_same_v<T, std::monostate> && !std::is_same_v<T, dsp::NamAmp>) {
+            d.Process(in, out, num_frames);
+          }
+        },
+        *lane.dsp);
+    float peak = 0.0f;
+    for (size_t i = 0; i < frames; ++i) {
+      peak = std::max({peak, std::fabs(set->out_l[i]), std::fabs(set->out_r[i])});
+      set->sum_l[i] += set->out_l[i] * lane.wet;
+      set->sum_r[i] += set->out_r[i] * lane.wet;
+    }
+    set->peak = std::max(set->peak, peak);
+    lane.silence_s = lane.send <= 0.0f && peak < kTailSilencePeak
+                         ? lane.silence_s + num_frames / sample_rate_
+                         : 0.0;
+    lane.dormant = lane.silence_s >= hold_s;
+  }
+  float share = 1.0f;
+  for (int k = 0; k < count; ++k) share -= ringing[static_cast<size_t>(k)]->send;
+  set->lanes[static_cast<size_t>(active)].load(std::memory_order_relaxed)->send = share;
+  return true;
+}
+
 // Swap which reverb algorithm backs a block. This *replaces* the DSP
 // object, so it allocates and is Tier 2 (must not run concurrently with
 // Process()) - algorithm choice is a deliberate user action, not automation.
@@ -3576,29 +3941,8 @@ void AudioEngine::SetReverbAlgorithm(BlockId id, ReverbAlgorithm algorithm) {
   // and reseed every param to defaults, so it must be a no-op.
   if (GetReverbAlgorithm(id) == algorithm) return;
 
-  switch (algorithm) {
-    case ReverbAlgorithm::kHall:
-      state->dsp.emplace<dsp::HallReverb>();
-      state->param_count.store(dsp::HallReverb::ParamCount(), std::memory_order_relaxed);
-      break;
-    case ReverbAlgorithm::kRoom:
-      state->dsp.emplace<dsp::RoomReverb>();
-      state->param_count.store(dsp::RoomReverb::ParamCount(), std::memory_order_relaxed);
-      break;
-    case ReverbAlgorithm::kPlate:
-      state->dsp.emplace<dsp::PlateReverb>();
-      state->param_count.store(dsp::PlateReverb::ParamCount(), std::memory_order_relaxed);
-      break;
-    case ReverbAlgorithm::kEarlyReflections:
-      state->dsp.emplace<dsp::EarlyReflections>();
-      state->param_count.store(dsp::EarlyReflections::ParamCount(),
-                               std::memory_order_relaxed);
-      break;
-    case ReverbAlgorithm::kSpring:
-      state->dsp.emplace<dsp::SpringReverb>();
-      state->param_count.store(dsp::SpringReverb::ParamCount(), std::memory_order_relaxed);
-      break;
-  }
+  DropVariants(*state);
+  state->param_count.store(EmplaceReverb(state->dsp(), algorithm), std::memory_order_relaxed);
 
   if (max_block_size_ > 0) {
     std::visit(
@@ -3608,7 +3952,7 @@ void AudioEngine::SetReverbAlgorithm(BlockId id, ReverbAlgorithm algorithm) {
             d.Reset(sample_rate_);
           }
         },
-        state->dsp);
+        state->dsp());
   }
   SeedParamsFromDsp(*state);
   // The new algorithm has its own param table, hence its own smoothing policy
@@ -3627,7 +3971,7 @@ void AudioEngine::SetDelayModel(BlockId id, dsp::Delay::Model model) {
   BlockState* state = FindBlock(id);
   if (!state || state->kind != graph::BlockKind::kDelay) return;
 
-  auto* delay = std::get_if<dsp::Delay>(&state->dsp);
+  auto* delay = std::get_if<dsp::Delay>(&state->dsp());
   if (!delay) return;
 
   // Preserve engine mix/level across model switches (hybrid dry/wet, #263).
@@ -3649,6 +3993,8 @@ void AudioEngine::SetDelayModel(BlockId id, dsp::Delay::Model model) {
       }
     }
   }
+  DropVariants(*state);
+  delay = std::get_if<dsp::Delay>(&state->dsp());
   delay->SetModel(model);
   // Reset param_count in case it changes (it doesn't currently — same count
   // for all models — but kept for parity with other model-switch methods).
@@ -3784,7 +4130,7 @@ void AudioEngine::PrepareSynthMidi(int num_frames) {
 // this call, re-based onto that sub-block.
 void AudioEngine::DeliverSynthMidi(BlockState& state, int start, int end) {
 #if OPENAXE_BLOCK_SYNTH_COMPILED
-  auto* synth = std::get_if<dsp::SynthBlock>(&state.dsp);
+  auto* synth = std::get_if<dsp::SynthBlock>(&state.dsp());
   if (!synth) return;
   state.synth_bypass_released = false;
   for (int i = 0; i < synth_pending_count_; ++i) {
@@ -3808,16 +4154,16 @@ void AudioEngine::DeliverSynthMidi(BlockState& state, int start, int end) {
 ReverbAlgorithm AudioEngine::GetReverbAlgorithm(BlockId id) const {
   const BlockState* state = FindBlockThreadSafe(id);
   if (!state || state->kind != graph::BlockKind::kReverb) return ReverbAlgorithm::kHall;
-  if (std::holds_alternative<dsp::RoomReverb>(state->dsp)) {
+  if (std::holds_alternative<dsp::RoomReverb>(state->dsp())) {
     return ReverbAlgorithm::kRoom;
   }
-  if (std::holds_alternative<dsp::PlateReverb>(state->dsp)) {
+  if (std::holds_alternative<dsp::PlateReverb>(state->dsp())) {
     return ReverbAlgorithm::kPlate;
   }
-  if (std::holds_alternative<dsp::EarlyReflections>(state->dsp)) {
+  if (std::holds_alternative<dsp::EarlyReflections>(state->dsp())) {
     return ReverbAlgorithm::kEarlyReflections;
   }
-  if (std::holds_alternative<dsp::SpringReverb>(state->dsp)) {
+  if (std::holds_alternative<dsp::SpringReverb>(state->dsp())) {
     return ReverbAlgorithm::kSpring;
   }
   return ReverbAlgorithm::kHall;  // includes the kHall case above
@@ -4018,7 +4364,7 @@ float AudioEngine::GetGainReduction(BlockId id) const {
 #endif
         return 0.0f;
       },
-      state->dsp);
+      state->dsp());
 }
 
 // Gate openness 0..1 (1 = open), 0 if unknown or not a gate. Tier 1.
@@ -4033,7 +4379,7 @@ float AudioEngine::GetGateGain(BlockId id) const {
 #endif
         return 0.0f;
       },
-      state->dsp);
+      state->dsp());
 }
 
 }  // namespace openaxe::engine
