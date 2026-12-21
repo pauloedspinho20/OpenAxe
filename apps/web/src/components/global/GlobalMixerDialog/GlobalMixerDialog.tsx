@@ -1,5 +1,14 @@
 import { useEffect, useState } from 'react'
-import { Dialog, HardwareButton, HardwareFader, HardwareKnob, Led, SelectField } from '@openaxe/ui'
+import {
+  Dialog,
+  HardwareButton,
+  HardwareFader,
+  HardwareKnob,
+  Led,
+  levelToPeakDb,
+  Meter,
+  SelectField,
+} from '@openaxe/ui'
 import { gainDb } from '../../../effects/paramSchema'
 import {
   GLOBAL_MIXER_CHANNELS,
@@ -33,22 +42,17 @@ function formatPan(value: number): string {
   return `${value < 0 ? 'L' : 'R'}${percent}`
 }
 
-function PeakBar({ level, label }: { level: number; label: string }) {
-  const pct = Math.min(100, Math.max(0, Math.round(Math.sqrt(Math.max(0, level)) * 100)))
-  const hot = level >= 0.95
+function ChannelMeter({ level, label }: { level: number; label: string }) {
+  const clamped = Math.min(1, Math.max(0, level))
   return (
     <div
-      className={styles.meterTrack}
       role="meter"
       aria-label={`${label} level`}
       aria-valuemin={0}
       aria-valuemax={100}
-      aria-valuenow={pct}
+      aria-valuenow={Math.round(clamped * 100)}
     >
-      <div
-        className={`${styles.meterFill} ${hot ? styles.meterHot : ''}`}
-        style={{ height: `${pct}%` }}
-      />
+      <Meter level={clamped} valueLabel={levelToPeakDb(clamped)} />
     </div>
   )
 }
@@ -203,7 +207,7 @@ export function GlobalMixerDialog({ rig }: GlobalMixerDialogProps) {
                     }}
                   />
                 </div>
-                <PeakBar level={meters.channels[idx] ?? 0} label={name} />
+                <ChannelMeter level={meters.channels[idx] ?? 0} label={name} />
               </div>
             </div>
           )
@@ -242,7 +246,7 @@ export function GlobalMixerDialog({ rig }: GlobalMixerDialogProps) {
                 onChange={setMasterLevel}
               />
             </div>
-            <PeakBar level={meters.master} label="MASTER" />
+            <ChannelMeter level={meters.master} label="MASTER" />
           </div>
         </div>
       </div>

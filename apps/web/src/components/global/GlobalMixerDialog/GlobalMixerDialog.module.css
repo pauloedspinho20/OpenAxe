@@ -7,11 +7,11 @@
 
 .strip {
   display: flex;
-  flex: 1 1 112px;
+  flex: 1 1 124px;
   flex-direction: column;
   align-items: center;
   gap: var(--sp-3);
-  min-width: 112px;
+  min-width: 124px;
   padding: var(--sp-4) var(--sp-3);
   background: var(--panel-recessed);
   border-radius: var(--r-md);
@@ -58,28 +58,6 @@
   display: flex;
   justify-content: center;
   width: 52px;
-}
-
-.meterTrack {
-  position: relative;
-  width: 8px;
-  height: 120px;
-  background: var(--bg-0);
-  border: 1px solid var(--line-1);
-  border-radius: var(--r-sm);
-  overflow: hidden;
-  display: flex;
-  align-items: flex-end;
-}
-
-.meterFill {
-  width: 100%;
-  background: var(--led-on);
-  transition: height 45ms linear;
-}
-
-.meterHot {
-  background: var(--led-hot);
 }
 
 .output {
