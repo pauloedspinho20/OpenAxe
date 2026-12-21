@@ -240,7 +240,7 @@ export function SceneBar({ rig }: SceneBarProps) {
 
   const menuSlotBank = displaySlotMenu !== null ? scene.slots[displaySlotMenu] : null
   const menuPresetId = menuSlotBank != null ? (bankSlots[menuSlotBank] ?? null) : null
-  const menuSlotName = menuPresetId ? (names.get(menuPresetId) ?? '…') : null
+  const menuSlotName = menuPresetId ? (names.get(menuPresetId) ?? '') : null
 
   const clearSlotPress = () => {
     if (slotPressTimer.current !== null) {
@@ -281,7 +281,7 @@ export function SceneBar({ rig }: SceneBarProps) {
             {Array.from({ length: SLOTS_PER_SCENE }, (_, i) => {
               const bankSlot = scene.slots[i]
               const presetId = bankSlot != null ? (bankSlots[bankSlot] ?? null) : null
-              const name = presetId ? (names.get(presetId) ?? '…') : null
+              const name = presetId ? (names.get(presetId) ?? '') : null
               const isActive = i === activeSlot
               return (
                 <div
@@ -366,7 +366,7 @@ export function SceneBar({ rig }: SceneBarProps) {
                 {Array.from({ length: SLOTS_PER_SCENE }, (_, i) => {
                   const bankSlot = scene.slots[i]
                   const presetId = bankSlot != null ? (bankSlots[bankSlot] ?? null) : null
-                  const name = presetId ? (names.get(presetId) ?? '…') : null
+                  const name = presetId ? (names.get(presetId) ?? '') : null
                   const isActive = i === activeSlot
                   return (
                     <div
@@ -580,7 +580,7 @@ export function SceneBar({ rig }: SceneBarProps) {
             }}
           />
           <HardwareButton
-            label={saved ? 'SAVE & SWITCH' : 'SAVE…'}
+            label={saved ? 'SAVE & SWITCH' : 'SAVE'}
             variant="accent"
             fullWidth
             disabled={saveBusy}

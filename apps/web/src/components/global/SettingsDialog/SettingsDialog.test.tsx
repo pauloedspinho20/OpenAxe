@@ -61,7 +61,7 @@ function renderDialog(over: Record<string, unknown> = {}) {
 describe('components/SettingsDialog', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    // Explicit, not just clearAllMocks: these are vi.fn(() => …) from the
+    // Explicit, not just clearAllMocks: these are vi.fn(() => ) from the
     // module factory, so a return value set by one test survives into the
     // next one and quietly changes which branch renders.
     vi.mocked(getShellKind).mockReturnValue('web')
@@ -350,7 +350,7 @@ describe('components/SettingsDialog', () => {
 
       rerender(<SettingsDialog {...props} open={false} />)
       rerender(<SettingsDialog {...props} open />)
-      expect(screen.getByRole('button', { name: 'Downloading 2/9…' })).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Downloading 2/9' })).toBeDisabled()
 
       await act(async () => {
         finish({ downloaded: 9, skipped: 0, failed: [], placedPresets: 3 })

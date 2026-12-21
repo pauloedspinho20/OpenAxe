@@ -98,7 +98,7 @@ export default function CompatCheck() {
         <span>
           {result
             ? result.headline
-            : 'Checking this browser… (the check needs JavaScript). The web app needs:'}
+            : 'Checking this browser (the check needs JavaScript). The web app needs:'}
         </span>
       </p>
 

@@ -28,7 +28,7 @@ export const useCameraParamModal = create<CameraParamModalState>()((set) => ({
 }))
 
 /**
- * Right-click knob → "Control with camera…" modal (PRD §6.4 R1, R2, R5).
+ * Right-click knob → "Control with camera" modal (PRD §6.4 R1, R2, R5).
  */
 export function CameraParamModal() {
   const target = useCameraParamModal((s) => s.target)

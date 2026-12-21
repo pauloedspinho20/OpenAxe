@@ -286,7 +286,7 @@ function BlockCardImpl({
       ? [
           {
             id: 'more',
-            label: 'More actions…',
+            label: 'More actions',
             onSelect: () => onOpenMenu(instance.id),
           } satisfies ContextMenuItem,
         ]

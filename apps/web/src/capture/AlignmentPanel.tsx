@@ -131,7 +131,7 @@ export function AlignmentPanel({ onRunAnalysis }: AlignmentPanelProps) {
         <h2 className={styles.cardTitle}>2. Alignment & Diagnostics</h2>
         <div className={styles.actionsRow}>
           <HardwareButton
-            label={analyzing ? 'Analyzing…' : 'Re-Analyze'}
+            label={analyzing ? 'Analyzing' : 'Re-Analyze'}
             size="small"
             disabled={!hasPair || analyzing || isLocked}
             onClick={onRunAnalysis}

@@ -11,7 +11,7 @@ import { useIOStore } from '../state/ioStore'
 function mapDevice(device: MediaDeviceInfo) {
   return {
     deviceId: device.deviceId,
-    label: device.label || `Audio ${device.deviceId.slice(0, 6)}…`,
+    label: device.label || `Audio ${device.deviceId.slice(0, 6)}`,
     groupId: device.groupId,
   }
 }

@@ -274,7 +274,7 @@ export function PowerGate({
                 button starts muted and the small one is the way to start
                 live - the two swap roles rather than adding a third. */}
             <HardwareButton
-              label={starting ? 'Starting…' : 'POWER ON'}
+              label={starting ? 'Starting' : 'POWER ON'}
               iconOnly
               icon={<PowerIcon />}
               onClick={powerOnMuted ? startMuted : startLive}

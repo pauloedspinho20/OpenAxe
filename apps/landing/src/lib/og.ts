@@ -92,7 +92,7 @@ async function screenshotUri(file: string) {
 /** Shorten to `max` characters at a word boundary. */
 function clip(text: string, max: number) {
   if (text.length <= max) return text
-  return `${text.slice(0, text.lastIndexOf(' ', max - 1))}…`
+  return `${text.slice(0, text.lastIndexOf(' ', max - 1))}`
 }
 
 export async function renderOgImage(card: OgCard): Promise<Buffer> {

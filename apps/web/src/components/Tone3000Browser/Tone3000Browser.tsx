@@ -300,7 +300,7 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
         setImportError('No tones found for that scope in your Tone3000 account.')
       } else if (result.failed > 0) {
         setImportError(
-          `Import: ${result.ok} downloaded, ${result.skipped} already cached, ${result.failed} failed. ${result.errors.slice(0, 3).join('; ')}${result.errors.length > 3 ? '…' : ''}`,
+          `Import: ${result.ok} downloaded, ${result.skipped} already cached, ${result.failed} failed. ${result.errors.slice(0, 3).join('; ')}${result.errors.length > 3 ? '' : ''}`,
         )
       } else {
         setImportNotice(
@@ -673,7 +673,7 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
             <HardwareButton
               label={
                 accountProgress
-                  ? `Importing ${accountProgress.currentTone}/${accountProgress.totalTones}…`
+                  ? `Importing ${accountProgress.currentTone}/${accountProgress.totalTones}`
                   : 'IMPORT FROM TONE3000'
               }
               disabled={accountBusy || auth.status !== 'connected'}
@@ -686,9 +686,9 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
           {accountProgress && (
             <p className={styles.hint}>
               {accountProgress.status === 'fetching_models'
-                ? `Fetching models for ${accountProgress.toneTitle}…`
+                ? `Fetching models for ${accountProgress.toneTitle}`
                 : accountProgress.status === 'downloading'
-                  ? `Downloading ${accountProgress.toneTitle}…`
+                  ? `Downloading ${accountProgress.toneTitle}`
                   : `${accountProgress.toneTitle} — ${accountProgress.status}`}{' '}
               {accountProgress.currentTone}/{accountProgress.totalTones} tones
             </p>

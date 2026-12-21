@@ -260,7 +260,7 @@ export function MediaCenter({
         <div className={styles.sideActions} data-tour="media-import">
           <HardwareButton
             size="small"
-            label={busy ? 'Importing…' : 'Import'}
+            label={busy ? 'Importing' : 'Import'}
             disabled={busy}
             onClick={() => fileRef.current?.click()}
           />
@@ -413,7 +413,7 @@ export function MediaCenter({
                   <div className={styles.mobileEmptyCard}>
                     <p>
                       {view === 'player'
-                        ? 'Import backing tracks (mp3, wav, flac…) to play along with speed, pitch, and A-B loops.'
+                        ? 'Import backing tracks (mp3, wav, flac) to play along with speed, pitch, and A-B loops.'
                         : 'Import tabs (Guitar Pro, MusicXML, AlphaTex, MIDI) or create one from scratch.'}
                     </p>
                     <div className={styles.mobileEmptyActions}>
@@ -908,7 +908,7 @@ function AudioView({
             {item.artist && <span>{item.artist}</span>}
           </div>
           {loadState === 'loading' && (
-            <span className={tabStyles.footerNote}>Loading… {Math.round(progress * 100)}%</span>
+            <span className={tabStyles.footerNote}>Loading {Math.round(progress * 100)}%</span>
           )}
         </div>
         <div className={tabStyles.topRight}>

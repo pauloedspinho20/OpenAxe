@@ -198,7 +198,7 @@ export function CameraPanel() {
               markingNeck
                 ? CORNER_PROMPTS[pendingCorners.length]
                 : calibrating
-                  ? 'Start still, then turn, tilt, lean, open your mouth and move your hands…'
+                  ? 'Start still, then turn, tilt, lean, open your mouth and move your hands'
                   : `${fps} fps · ${latencyMs} ms · ${effectiveQuality} · ${backendName ?? ''}`
             }
           />
@@ -229,7 +229,7 @@ export function CameraPanel() {
           />
           <HardwareButton
             size="small"
-            label={calibrating ? 'Learning…' : 'Learn my range'}
+            label={calibrating ? 'Learning' : 'Learn my range'}
             active={calibrating}
             tone="on"
             disabled={!running || calibrating}
@@ -299,8 +299,14 @@ export function CameraPanel() {
         </div>
 
         <div className={styles.row}>
-          <HardwareSwitch label="Mirror preview" checked={mirrored} onChange={setMirrored} />
           <HardwareSwitch
+            labelPosition="left"
+            label="Mirror preview"
+            checked={mirrored}
+            onChange={setMirrored}
+          />
+          <HardwareSwitch
+            labelPosition="left"
             label="Left-handed player"
             checked={leftHanded}
             onChange={setLeftHanded}
@@ -336,6 +342,7 @@ export function CameraPanel() {
         <span className={`label ${settingsStyles.sectionLabel}`}>RIG control</span>
         <div className={styles.row}>
           <HardwareSwitch
+            labelPosition="left"
             label="Arm RIG sound control (per session)"
             checked={rigArmed}
             onChange={setRigArmed}
@@ -351,11 +358,13 @@ export function CameraPanel() {
         </div>
         <div className={styles.row}>
           <HardwareSwitch
+            labelPosition="left"
             label="Gesture preset switching"
             checked={rigPresetGesturesEnabled}
             onChange={setRigPresetGesturesEnabled}
           />
           <HardwareSwitch
+            labelPosition="left"
             label="Synth expression CC"
             checked={synthExpressionEnabled}
             onChange={(on) => setSynthExpression(on)}
@@ -467,6 +476,7 @@ export function CameraPanel() {
             />
           )}
           <HardwareSwitch
+            labelPosition="left"
             label="Hands-free THEORY gestures"
             checked={theoryNavEnabled}
             onChange={setTheoryNavEnabled}
@@ -489,6 +499,7 @@ export function CameraPanel() {
         )}
         <div className={styles.row}>
           <HardwareSwitch
+            labelPosition="left"
             label="Posture observations (non-medical)"
             checked={postureObservationsEnabled}
             onChange={setPostureObservationsEnabled}
@@ -513,13 +524,14 @@ export function CameraPanel() {
         <span className={`label ${settingsStyles.sectionLabel}`}>MIDI</span>
         <div className={styles.row}>
           <HardwareSwitch
+            labelPosition="left"
             label="Send gestures as MIDI"
             checked={midiEnabled}
             onChange={(on) => setDeviceEnabled(CAMERA_MIDI_DEVICE_ID, on)}
           />
           <HardwareButton
             size="small"
-            label="Open MIDI Mappings…"
+            label="Open MIDI Mappings"
             onClick={() => {
               closeSettings()
               openManager()

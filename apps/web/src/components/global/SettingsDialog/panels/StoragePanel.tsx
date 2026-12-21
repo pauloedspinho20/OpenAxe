@@ -124,7 +124,7 @@ export function StoragePanel({ cacheVersion }: { cacheVersion: number }) {
           <p className={styles.sectionHint}>
             {cacheStats
               ? `${cacheStats.count} file(s), ${formatBytes(cacheStats.bytes)} cached locally.`
-              : 'Loading…'}
+              : 'Loading'}
           </p>
           <HardwareButton
             label="Clear Cache"

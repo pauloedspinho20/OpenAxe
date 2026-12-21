@@ -97,6 +97,7 @@ export function GeneralPanel() {
           <span className={`label ${styles.sectionLabel}`}>Startup</span>
           <div className={styles.row}>
             <HardwareSwitch
+              labelPosition="left"
               label="Power on muted"
               checked={powerOnMuted}
               onChange={setPowerOnMuted}
@@ -120,7 +121,7 @@ export function GeneralPanel() {
             onChange={setCheckForUpdates}
           />
           <HardwareButton
-            label={checking ? 'Checking…' : 'Check now'}
+            label={checking ? 'Checking' : 'Check now'}
             disabled={checking}
             onClick={() => void handleCheckNow()}
           />

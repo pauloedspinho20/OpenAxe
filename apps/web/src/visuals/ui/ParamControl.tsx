@@ -53,7 +53,7 @@ export function ParamControl({
       >
         <HardwareButton
           size="small"
-          label={learning ? '…' : binding ? `CC${binding.match.number}` : 'MIDI'}
+          label={learning ? 'Listening' : binding ? `CC${binding.match.number}` : 'MIDI'}
           ariaLabel={`MIDI learn ${param.label}`}
           active={Boolean(binding) || learning}
           tone={binding && !learning ? 'on' : 'selected'}
@@ -62,7 +62,7 @@ export function ParamControl({
           onClick={learning ? onUnbind : onLearn}
           title={
             learning
-              ? 'Move a knob or fader on your MIDI controller… (click to cancel)'
+              ? 'Move a knob or fader on your MIDI controller (click to cancel)'
               : binding
                 ? `Bound to ${formatMidiMatch(binding.match)} - click to re-learn, right-click to remove`
                 : 'MIDI learn: click, then move a controller'

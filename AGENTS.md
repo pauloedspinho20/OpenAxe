@@ -210,6 +210,7 @@ Landing and docs screenshots are tracked in `apps/landing/src/data/mediaManifest
   `project()` version read it; see
   [CONTRIBUTING.md#releasing-desktop--plugin](./CONTRIBUTING.md#releasing-desktop--plugin)
   for the tag-and-release flow.
+- **Never use the Unicode ellipsis character (`…`, U+2026)** in UI copy, component labels, buttons, menu items, statuses, tooltips, or code. Write direct labels without trailing ellipses (for example `Downloading`, `MIDI Learn`, `Listening`, `Open MIDI Mappings`, `Export Video`).
 - **Releases run end to end on GitHub Actions.** A push to `main` runs
   `auto-release.yml` (bump + `CHANGELOG` + commit `chore(release): X.Y.Z` +
   tag `vX.Y.Z`, then back-merge into `dev`); the tag drives `release.yml` →

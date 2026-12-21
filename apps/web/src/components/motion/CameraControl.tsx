@@ -124,7 +124,7 @@ function CameraMenu({ onClose }: { onClose: () => void }) {
     s.status === 'running'
       ? `${s.fps} fps`
       : s.status === 'starting'
-        ? 'Starting…'
+        ? 'Starting'
         : s.status === 'error'
           ? 'Error'
           : 'Off'
@@ -188,7 +188,7 @@ function CameraMenu({ onClose }: { onClose: () => void }) {
       ))}
       <HardwareButton
         size="small"
-        label="Camera settings…"
+        label="Camera settings"
         onClick={() => {
           onClose()
           openSettings('camera')

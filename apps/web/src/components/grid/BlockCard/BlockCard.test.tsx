@@ -135,7 +135,7 @@ describe('BlockCard', () => {
       clientX: 50,
       clientY: 60,
     })
-    fireEvent.click(screen.getByRole('menuitem', { name: 'More actions…' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'More actions' }))
     expect(onOpenMenu).toHaveBeenCalledTimes(1)
   })
 })
