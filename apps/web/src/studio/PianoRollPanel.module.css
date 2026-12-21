@@ -1,0 +1,103 @@
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  background: var(--panel);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-md);
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.title {
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  color: var(--ink-1);
+  margin-right: auto;
+}
+
+.field {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  font-size: 11px;
+  color: var(--ink-2);
+}
+
+.field select {
+  padding: 2px 6px;
+  font-size: 11px;
+  color: var(--ink-1);
+  background: var(--bg-1);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-sm);
+}
+
+.gridWrap {
+  overflow-x: auto;
+  max-height: 240px;
+  overflow-y: auto;
+  border: 1px solid var(--line-1);
+  border-radius: var(--r-sm);
+  background: var(--bg-0);
+}
+
+.grid {
+  display: flex;
+  flex-direction: column;
+  min-width: 680px;
+}
+
+.row {
+  display: flex;
+  align-items: stretch;
+  height: 18px;
+  border-bottom: 1px solid var(--line-1);
+}
+
+.outOfScale {
+  opacity: 0.45;
+}
+
+.keyLabel {
+  width: 66px;
+  flex-shrink: 0;
+  padding: 0 6px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 18px;
+  color: var(--ink-2);
+  background: var(--panel-recessed);
+  border-right: 1px solid var(--line-2);
+  user-select: none;
+}
+
+.cells {
+  display: grid;
+  grid-template-columns: repeat(32, minmax(18px, 1fr));
+  flex: 1;
+}
+
+.cell {
+  border: none;
+  border-right: 1px solid var(--line-1);
+  background: transparent;
+  cursor: pointer;
+  padding: 0;
+}
+
+.barLine {
+  border-left: 1px solid var(--line-2);
+}
+
+.noteOn {
+  background: var(--led-on);
+}

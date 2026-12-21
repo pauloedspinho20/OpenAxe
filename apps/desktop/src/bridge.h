@@ -149,6 +149,12 @@ class StudioBridge {
   std::string HandleSetMasterLevel(const std::string& req);
   std::string HandleSetMasterMuted(const std::string& req);
   std::string HandleSetTunerMuted(const std::string& req);
+  // Multi-I/O rail ports (#697), core metronome & global mixer (#700, #701 M1/M2).
+  std::string HandleSetRailInputConfig(const std::string& req);
+  std::string HandleSetRailOutputConfig(const std::string& req);
+  std::string HandleMetronome(const std::string& req);
+  std::string HandleGlobalMixer(const std::string& req);
+  std::string HandleStudio(const std::string& req);
   // DI audition (issue #273): wavBase64 -> decoded/resampled mono, then play/stop.
   std::string HandleLoadDIWav(const std::string& req);
   std::string HandlePlayDI(const std::string& req);

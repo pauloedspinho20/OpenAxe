@@ -201,6 +201,72 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
           console.error('[rig] midi synth unavailable:', error)
         }
       }
+
+      // Core Metronome & Global Mixer (issues #700, #697, #701 M1/M2).
+      this.metronome = null
+      this.globalMixer = null
+      if (
+        typeof module._openaxe_metronome_create === 'function' &&
+        typeof module._openaxe_global_mixer_create === 'function'
+      ) {
+        try {
+          this.metronome = module._openaxe_metronome_create()
+          module._openaxe_metronome_reset(this.metronome, sampleRate)
+          this.globalMixer = module._openaxe_global_mixer_create()
+          module._openaxe_global_mixer_reset(this.globalMixer, sampleRate)
+          if (typeof module._openaxe_set_rail_aux_hw_bypass === 'function') {
+            module._openaxe_set_rail_aux_hw_bypass(this.graph, 1)
+          }
+          this.metL = module._malloc(FRAMES * BYTES_PER_FLOAT)
+          this.metR = module._malloc(FRAMES * BYTES_PER_FLOAT)
+          this.plrL = module._malloc(FRAMES * BYTES_PER_FLOAT)
+          this.plrR = module._malloc(FRAMES * BYTES_PER_FLOAT)
+          this.tabL = module._malloc(FRAMES * BYTES_PER_FLOAT)
+          this.tabR = module._malloc(FRAMES * BYTES_PER_FLOAT)
+          this.plrPtrs = module._malloc(8)
+          this.tabPtrs = module._malloc(8)
+          module.HEAPU32.set([this.plrL, this.plrR], this.plrPtrs >> 2)
+          module.HEAPU32.set([this.tabL, this.tabR], this.tabPtrs >> 2)
+
+          this.railPorts = 4
+          this.rigPortL = []
+          this.rigPortR = []
+          this.mixOutL = []
+          this.mixOutR = []
+          this.rigPortLPtrs = module._malloc(this.railPorts * 4)
+          this.rigPortRPtrs = module._malloc(this.railPorts * 4)
+          this.mixOutLPtrs = module._malloc(this.railPorts * 4)
+          this.mixOutRPtrs = module._malloc(this.railPorts * 4)
+          for (let p = 0; p < this.railPorts; p++) {
+            this.rigPortL.push(module._malloc(FRAMES * BYTES_PER_FLOAT))
+            this.rigPortR.push(module._malloc(FRAMES * BYTES_PER_FLOAT))
+            this.mixOutL.push(module._malloc(FRAMES * BYTES_PER_FLOAT))
+            this.mixOutR.push(module._malloc(FRAMES * BYTES_PER_FLOAT))
+          }
+          module.HEAPU32.set(this.rigPortL, this.rigPortLPtrs >> 2)
+          module.HEAPU32.set(this.rigPortR, this.rigPortRPtrs >> 2)
+          module.HEAPU32.set(this.mixOutL, this.mixOutLPtrs >> 2)
+          module.HEAPU32.set(this.mixOutR, this.mixOutRPtrs >> 2)
+        } catch (error) {
+          this.metronome = null
+          this.globalMixer = null
+          console.error('[rig] global mixer / metronome unavailable:', error)
+        }
+      }
+
+      // Studio Session multi-track engine (Epic #701).
+      this.session = null
+      if (typeof module._openaxe_session_create === 'function') {
+        try {
+          this.session = module._openaxe_session_create()
+          module._openaxe_session_reset(this.session, sampleRate, FRAMES)
+          this.sessL = module._malloc(FRAMES * BYTES_PER_FLOAT)
+          this.sessR = module._malloc(FRAMES * BYTES_PER_FLOAT)
+        } catch (error) {
+          this.session = null
+          console.error('[rig] studio session unavailable:', error)
+        }
+      }
     })
   }
 
@@ -609,6 +675,785 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
           module._openaxe_set_tuner_muted(this.graph, message.tunerMuted ? 1 : 0)
           if (reply) reply.ok = true
           break
+        case 'setRailInputConfig':
+          if (typeof module._openaxe_set_rail_input_config === 'function') {
+            module._openaxe_set_rail_input_config(
+              this.graph,
+              message.port | 0,
+              message.hwCode | 0,
+              +message.trim,
+              message.muted ? 1 : 0,
+            )
+          }
+          if (reply) reply.ok = true
+          break
+        case 'setRailOutputConfig':
+          if (typeof module._openaxe_set_rail_output_config === 'function') {
+            module._openaxe_set_rail_output_config(
+              this.graph,
+              message.port | 0,
+              message.hwCode | 0,
+              +message.level,
+              message.muted ? 1 : 0,
+            )
+          }
+          if (reply) reply.ok = true
+          break
+        case 'metronome': {
+          if (!this.metronome) {
+            if (reply) reply.ok = false
+            break
+          }
+          switch (message.op) {
+            case 'setEnabled':
+              module._openaxe_metronome_set_enabled(this.metronome, message.enabled ? 1 : 0)
+              if (reply) reply.ok = true
+              break
+            case 'setBpm':
+              module._openaxe_metronome_set_bpm(this.metronome, +message.bpm || 120)
+              if (reply) reply.ok = true
+              break
+            case 'setTimeSignature':
+              module._openaxe_metronome_set_time_signature(
+                this.metronome,
+                message.numerator | 0,
+                message.denominator | 0,
+              )
+              if (reply) reply.ok = true
+              break
+            case 'setVolume':
+              module._openaxe_metronome_set_volume(this.metronome, +message.volume)
+              if (reply) reply.ok = true
+              break
+            case 'status':
+              if (reply) {
+                reply.ok = true
+                reply.enabled = module._openaxe_metronome_is_enabled(this.metronome) !== 0
+                reply.meter = module._openaxe_metronome_get_meter(this.metronome)
+              }
+              break
+            default:
+              if (reply) reply.ok = false
+          }
+          break
+        }
+        case 'studio': {
+          if (!this.session) {
+            if (reply) reply.ok = false
+            break
+          }
+          switch (message.op) {
+            case 'play':
+              module._openaxe_session_play(this.session)
+              if (reply) reply.ok = true
+              break
+            case 'pause':
+              module._openaxe_session_pause(this.session)
+              if (reply) reply.ok = true
+              break
+            case 'stop':
+              module._openaxe_session_stop(this.session)
+              if (reply) reply.ok = true
+              break
+            case 'setRecording':
+              module._openaxe_session_set_recording(this.session, message.recording ? 1 : 0)
+              if (reply) reply.ok = true
+              break
+            case 'seek':
+              module._openaxe_session_seek(
+                this.session,
+                BigInt(Math.max(0, Math.floor(message.frame || 0))),
+              )
+              if (reply) reply.ok = true
+              break
+            case 'setBpm':
+              module._openaxe_session_set_bpm(this.session, +message.bpm || 120)
+              if (reply) reply.ok = true
+              break
+            case 'setTimeSignature':
+              module._openaxe_session_set_time_signature(
+                this.session,
+                message.numerator | 0,
+                message.denominator | 0,
+              )
+              if (reply) reply.ok = true
+              break
+            case 'setLoop':
+              module._openaxe_session_set_loop(
+                this.session,
+                BigInt(Math.max(0, Math.floor(message.startFrame || 0))),
+                BigInt(Math.max(0, Math.floor(message.endFrame || 0))),
+                message.enabled ? 1 : 0,
+              )
+              if (reply) reply.ok = true
+              break
+            case 'status':
+              if (reply) {
+                reply.ok = true
+                reply.playing = module._openaxe_session_is_playing(this.session) !== 0
+                reply.recording = module._openaxe_session_is_recording(this.session) !== 0
+                reply.position = Number(module._openaxe_session_position(this.session))
+              }
+              break
+            case 'addTrack': {
+              const trackId = module._openaxe_session_add_track(this.session, message.kind | 0)
+              if (reply) {
+                reply.ok = trackId > 0
+                reply.trackId = trackId
+              }
+              break
+            }
+            case 'removeTrack':
+              module._openaxe_session_remove_track(this.session, message.trackId | 0)
+              if (reply) reply.ok = true
+              break
+            case 'clearTracks':
+              module._openaxe_session_clear_tracks(this.session)
+              if (reply) reply.ok = true
+              break
+            case 'setTrackParams': {
+              const tid = message.trackId | 0
+              if (typeof message.volume === 'number') {
+                module._openaxe_session_set_track_volume(this.session, tid, message.volume)
+              }
+              if (typeof message.pan === 'number') {
+                module._openaxe_session_set_track_pan(this.session, tid, message.pan)
+              }
+              if (typeof message.mute === 'boolean') {
+                module._openaxe_session_set_track_mute(this.session, tid, message.mute ? 1 : 0)
+              }
+              if (typeof message.solo === 'boolean') {
+                module._openaxe_session_set_track_solo(this.session, tid, message.solo ? 1 : 0)
+              }
+              if (typeof message.armed === 'boolean') {
+                module._openaxe_session_set_track_armed(this.session, tid, message.armed ? 1 : 0)
+              }
+              if (typeof message.midiTarget === 'number') {
+                module._openaxe_session_set_track_midi_target(
+                  this.session,
+                  tid,
+                  message.midiTarget | 0,
+                )
+              }
+              if (reply) reply.ok = true
+              break
+            }
+            case 'drainRecorded': {
+              const max = Math.min(16384, Math.max(128, message.maxFrames | 0))
+              const ptrL = module._malloc(max * BYTES_PER_FLOAT)
+              const ptrR = module._malloc(max * BYTES_PER_FLOAT)
+              try {
+                const count = module._openaxe_session_drain_recorded(this.session, ptrL, ptrR, max)
+                const left = new Float32Array(count)
+                const right = new Float32Array(count)
+                if (count > 0) {
+                  left.set(module.HEAPF32.subarray(ptrL >> 2, (ptrL >> 2) + count))
+                  right.set(module.HEAPF32.subarray(ptrR >> 2, (ptrR >> 2) + count))
+                }
+                if (reply) {
+                  reply.ok = true
+                  reply.frames = count
+                  reply.left = left
+                  reply.right = right
+                }
+              } finally {
+                module._free(ptrL)
+                module._free(ptrR)
+              }
+              break
+            }
+            case 'putClip': {
+              const leftArr = message.left instanceof Float32Array ? message.left : null
+              const rightArr = message.right instanceof Float32Array ? message.right : leftArr
+              const n = leftArr ? leftArr.length : 0
+              if (!leftArr || n <= 0) {
+                if (reply) reply.ok = false
+                break
+              }
+              const ptrL = module._malloc(n * BYTES_PER_FLOAT)
+              const ptrR = module._malloc(n * BYTES_PER_FLOAT)
+              try {
+                module.HEAPF32.set(leftArr, ptrL >> 2)
+                module.HEAPF32.set(rightArr, ptrR >> 2)
+                const ok =
+                  module._openaxe_session_put_clip(
+                    this.session,
+                    message.clipId | 0,
+                    ptrL,
+                    ptrR,
+                    n,
+                    +message.sampleRate || sampleRate,
+                  ) === 1
+                if (reply) reply.ok = ok
+              } finally {
+                module._free(ptrL)
+                module._free(ptrR)
+              }
+              break
+            }
+            case 'removeClip':
+              module._openaxe_session_remove_clip(this.session, message.clipId | 0)
+              if (reply) reply.ok = true
+              break
+            case 'setTrackClips': {
+              const clips = Array.isArray(message.clips) ? message.clips : []
+              const stride = 48
+              const ptr = clips.length > 0 ? module._malloc(clips.length * stride) : 0
+              try {
+                const dv = new DataView(module.HEAPU8.buffer)
+                for (let i = 0; i < clips.length; i++) {
+                  const c = clips[i]
+                  const off = ptr + i * stride
+                  dv.setInt32(off + 0, c.placementId | 0, true)
+                  dv.setInt32(off + 4, c.clipId | 0, true)
+                  dv.setBigInt64(off + 8, BigInt(Math.max(0, Math.floor(c.startFrame || 0))), true)
+                  dv.setBigInt64(
+                    off + 16,
+                    BigInt(Math.max(0, Math.floor(c.offsetFrame || 0))),
+                    true,
+                  )
+                  dv.setBigInt64(
+                    off + 24,
+                    BigInt(Math.max(0, Math.floor(c.lengthFrames || 0))),
+                    true,
+                  )
+                  dv.setFloat32(off + 32, typeof c.gain === 'number' ? c.gain : 1, true)
+                  dv.setInt32(off + 36, c.fadeInFrames | 0, true)
+                  dv.setInt32(off + 40, c.fadeOutFrames | 0, true)
+                  dv.setInt32(off + 44, c.muted ? 1 : 0, true)
+                }
+                module._openaxe_session_set_track_clips(
+                  this.session,
+                  message.trackId | 0,
+                  ptr,
+                  clips.length,
+                )
+                if (reply) reply.ok = true
+              } finally {
+                if (ptr) module._free(ptr)
+              }
+              break
+            }
+            case 'setTrackMidiNotes': {
+              const notes = Array.isArray(message.notes) ? message.notes : []
+              const stride = 32
+              const ptr = notes.length > 0 ? module._malloc(notes.length * stride) : 0
+              try {
+                const dv = new DataView(module.HEAPU8.buffer)
+                for (let i = 0; i < notes.length; i++) {
+                  const n = notes[i]
+                  const off = ptr + i * stride
+                  dv.setBigInt64(off + 0, BigInt(Math.max(0, Math.floor(n.startFrame || 0))), true)
+                  dv.setBigInt64(
+                    off + 8,
+                    BigInt(Math.max(1, Math.floor(n.durationFrames || 1))),
+                    true,
+                  )
+                  dv.setInt32(off + 16, n.pitch | 0, true)
+                  dv.setInt32(off + 20, n.velocity | 0, true)
+                  dv.setInt32(off + 24, n.channel | 0, true)
+                }
+                module._openaxe_session_set_track_midi_notes(
+                  this.session,
+                  message.trackId | 0,
+                  ptr,
+                  notes.length,
+                )
+                if (reply) reply.ok = true
+              } finally {
+                if (ptr) module._free(ptr)
+              }
+              break
+            }
+            case 'loadTrackRigState': {
+              const jsonStr = typeof message.json === 'string' ? message.json : ''
+              const encoded = new TextEncoder().encode(jsonStr + '\0')
+              const ptr = module._malloc(encoded.length)
+              try {
+                module.HEAPU8.set(encoded, ptr)
+                const ok =
+                  module._openaxe_session_track_load_rig_state(
+                    this.session,
+                    message.trackId | 0,
+                    ptr,
+                  ) === 1
+                if (reply) reply.ok = ok
+              } finally {
+                module._free(ptr)
+              }
+              break
+            }
+            case 'setTrackFrozen':
+              module._openaxe_session_set_track_frozen(
+                this.session,
+                message.trackId | 0,
+                message.frozen ? 1 : 0,
+                message.frozenClipId | 0,
+              )
+              if (reply) reply.ok = true
+              break
+            case 'freezeTrack': {
+              const numFrames = Math.min(48000 * 120, Math.max(256, message.numFrames | 0))
+              const ptrL = module._malloc(numFrames * BYTES_PER_FLOAT)
+              const ptrR = module._malloc(numFrames * BYTES_PER_FLOAT)
+              try {
+                const rendered = module._openaxe_session_render_offline(
+                  this.session,
+                  BigInt(Math.max(0, Math.floor(message.startFrame || 0))),
+                  numFrames,
+                  message.trackId | 0,
+                  0,
+                  ptrL,
+                  ptrR,
+                )
+                const ok =
+                  rendered > 0 &&
+                  module._openaxe_session_put_clip(
+                    this.session,
+                    message.frozenClipId | 0,
+                    ptrL,
+                    ptrR,
+                    rendered,
+                    sampleRate,
+                  ) === 1
+                if (ok) {
+                  module._openaxe_session_set_track_frozen(
+                    this.session,
+                    message.trackId | 0,
+                    1,
+                    message.frozenClipId | 0,
+                  )
+                }
+                if (reply) reply.ok = ok
+              } finally {
+                module._free(ptrL)
+                module._free(ptrR)
+              }
+              break
+            }
+            case 'drainMidiOut': {
+              const maxEv = 64
+              const ptr = module._malloc(maxEv * 3)
+              try {
+                const count = module._openaxe_session_drain_midi_out(this.session, ptr, maxEv)
+                const events = []
+                for (let i = 0; i < count; i++) {
+                  events.push([
+                    module.HEAPU8[ptr + i * 3],
+                    module.HEAPU8[ptr + i * 3 + 1],
+                    module.HEAPU8[ptr + i * 3 + 2],
+                  ])
+                }
+                if (reply) {
+                  reply.ok = true
+                  reply.events = events
+                }
+              } finally {
+                module._free(ptr)
+              }
+              break
+            }
+            default:
+              if (reply) reply.ok = false
+          }
+          break
+        }
+        case 'globalMixer': {
+          if (!this.globalMixer) {
+            if (reply) reply.ok = false
+            break
+          }
+          switch (message.op) {
+            case 'setChannelLevel':
+              module._openaxe_global_mixer_set_channel_level(
+                this.globalMixer,
+                message.channel | 0,
+                +message.level,
+              )
+              if (reply) reply.ok = true
+              break
+            case 'setChannelPan':
+              module._openaxe_global_mixer_set_channel_pan(
+                this.globalMixer,
+                message.channel | 0,
+                +message.pan,
+              )
+              if (reply) reply.ok = true
+              break
+            case 'setChannelMute':
+              module._openaxe_global_mixer_set_channel_mute(
+                this.globalMixer,
+                message.channel | 0,
+                message.muted ? 1 : 0,
+              )
+              if (reply) reply.ok = true
+              break
+            case 'setChannelSolo':
+              module._openaxe_global_mixer_set_channel_solo(
+                this.globalMixer,
+                message.channel | 0,
+                message.solo ? 1 : 0,
+              )
+              if (reply) reply.ok = true
+              break
+            case 'setChannelOutputPort':
+              module._openaxe_global_mixer_set_channel_output_port(
+                this.globalMixer,
+                message.channel | 0,
+                message.port | 0,
+              )
+              if (reply) reply.ok = true
+              break
+            case 'setMasterLevel':
+              module._openaxe_global_mixer_set_master_level(this.globalMixer, +message.level)
+              if (reply) reply.ok = true
+              break
+            case 'setMasterMute':
+              module._openaxe_global_mixer_set_master_mute(this.globalMixer, message.muted ? 1 : 0)
+              if (reply) reply.ok = true
+              break
+            case 'reset':
+              module._openaxe_global_mixer_reset_params(this.globalMixer)
+              if (reply) reply.ok = true
+              break
+            case 'meters':
+              if (reply) {
+                reply.ok = true
+                reply.channels = [
+                  module._openaxe_global_mixer_get_channel_meter(this.globalMixer, 0),
+                  module._openaxe_global_mixer_get_channel_meter(this.globalMixer, 1),
+                  module._openaxe_global_mixer_get_channel_meter(this.globalMixer, 2),
+                  module._openaxe_global_mixer_get_channel_meter(this.globalMixer, 3),
+                ]
+                reply.master = module._openaxe_global_mixer_get_master_meter(this.globalMixer)
+              }
+              break
+            default:
+              if (reply) reply.ok = false
+          }
+          break
+        }
+        case 'studio': {
+          if (!this.session) {
+            if (reply) reply.ok = false
+            break
+          }
+          switch (message.op) {
+            case 'play':
+              module._openaxe_session_play(this.session)
+              if (reply) reply.ok = true
+              break
+            case 'pause':
+              module._openaxe_session_pause(this.session)
+              if (reply) reply.ok = true
+              break
+            case 'stop':
+              module._openaxe_session_stop(this.session)
+              if (reply) reply.ok = true
+              break
+            case 'setRecording':
+              module._openaxe_session_set_recording(this.session, message.recording ? 1 : 0)
+              if (reply) reply.ok = true
+              break
+            case 'seek':
+              module._openaxe_session_seek(
+                this.session,
+                BigInt(Math.max(0, Math.floor(message.frame || 0))),
+              )
+              if (reply) reply.ok = true
+              break
+            case 'setBpm':
+              module._openaxe_session_set_bpm(this.session, +message.bpm || 120)
+              if (reply) reply.ok = true
+              break
+            case 'setTimeSignature':
+              module._openaxe_session_set_time_signature(
+                this.session,
+                message.numerator | 0,
+                message.denominator | 0,
+              )
+              if (reply) reply.ok = true
+              break
+            case 'setLoop':
+              module._openaxe_session_set_loop(
+                this.session,
+                BigInt(Math.max(0, Math.floor(message.startFrame || 0))),
+                BigInt(Math.max(0, Math.floor(message.endFrame || 0))),
+                message.enabled ? 1 : 0,
+              )
+              if (reply) reply.ok = true
+              break
+            case 'status':
+              if (reply) {
+                reply.ok = true
+                reply.playing = module._openaxe_session_is_playing(this.session) !== 0
+                reply.recording = module._openaxe_session_is_recording(this.session) !== 0
+                reply.position = Number(module._openaxe_session_position(this.session))
+              }
+              break
+            case 'addTrack': {
+              const trackId = module._openaxe_session_add_track(this.session, message.kind | 0)
+              if (reply) {
+                reply.ok = trackId > 0
+                reply.trackId = trackId
+              }
+              break
+            }
+            case 'removeTrack':
+              module._openaxe_session_remove_track(this.session, message.trackId | 0)
+              if (reply) reply.ok = true
+              break
+            case 'clearTracks':
+              module._openaxe_session_clear_tracks(this.session)
+              if (reply) reply.ok = true
+              break
+            case 'setTrackParams': {
+              const tid = message.trackId | 0
+              if (typeof message.volume === 'number') {
+                module._openaxe_session_set_track_volume(this.session, tid, message.volume)
+              }
+              if (typeof message.pan === 'number') {
+                module._openaxe_session_set_track_pan(this.session, tid, message.pan)
+              }
+              if (typeof message.mute === 'boolean') {
+                module._openaxe_session_set_track_mute(this.session, tid, message.mute ? 1 : 0)
+              }
+              if (typeof message.solo === 'boolean') {
+                module._openaxe_session_set_track_solo(this.session, tid, message.solo ? 1 : 0)
+              }
+              if (typeof message.armed === 'boolean') {
+                module._openaxe_session_set_track_armed(this.session, tid, message.armed ? 1 : 0)
+              }
+              if (typeof message.midiTarget === 'number') {
+                module._openaxe_session_set_track_midi_target(
+                  this.session,
+                  tid,
+                  message.midiTarget | 0,
+                )
+              }
+              if (reply) reply.ok = true
+              break
+            }
+            case 'drainRecorded': {
+              const max = Math.min(16384, Math.max(128, message.maxFrames | 0))
+              const ptrL = module._malloc(max * BYTES_PER_FLOAT)
+              const ptrR = module._malloc(max * BYTES_PER_FLOAT)
+              try {
+                const count = module._openaxe_session_drain_recorded(this.session, ptrL, ptrR, max)
+                const left = new Float32Array(count)
+                const right = new Float32Array(count)
+                if (count > 0) {
+                  left.set(module.HEAPF32.subarray(ptrL >> 2, (ptrL >> 2) + count))
+                  right.set(module.HEAPF32.subarray(ptrR >> 2, (ptrR >> 2) + count))
+                }
+                if (reply) {
+                  reply.ok = true
+                  reply.frames = count
+                  reply.left = left
+                  reply.right = right
+                }
+              } finally {
+                module._free(ptrL)
+                module._free(ptrR)
+              }
+              break
+            }
+            case 'putClip': {
+              const leftArr = message.left instanceof Float32Array ? message.left : null
+              const rightArr = message.right instanceof Float32Array ? message.right : leftArr
+              const n = leftArr ? leftArr.length : 0
+              if (!leftArr || n <= 0) {
+                if (reply) reply.ok = false
+                break
+              }
+              const ptrL = module._malloc(n * BYTES_PER_FLOAT)
+              const ptrR = module._malloc(n * BYTES_PER_FLOAT)
+              try {
+                module.HEAPF32.set(leftArr, ptrL >> 2)
+                module.HEAPF32.set(rightArr, ptrR >> 2)
+                const ok =
+                  module._openaxe_session_put_clip(
+                    this.session,
+                    message.clipId | 0,
+                    ptrL,
+                    ptrR,
+                    n,
+                    +message.sampleRate || sampleRate,
+                  ) === 1
+                if (reply) reply.ok = ok
+              } finally {
+                module._free(ptrL)
+                module._free(ptrR)
+              }
+              break
+            }
+            case 'removeClip':
+              module._openaxe_session_remove_clip(this.session, message.clipId | 0)
+              if (reply) reply.ok = true
+              break
+            case 'setTrackClips': {
+              const clips = Array.isArray(message.clips) ? message.clips : []
+              const stride = 48
+              const ptr = clips.length > 0 ? module._malloc(clips.length * stride) : 0
+              try {
+                const dv = new DataView(module.HEAPU8.buffer)
+                for (let i = 0; i < clips.length; i++) {
+                  const c = clips[i]
+                  const off = ptr + i * stride
+                  dv.setInt32(off + 0, c.placementId | 0, true)
+                  dv.setInt32(off + 4, c.clipId | 0, true)
+                  dv.setBigInt64(off + 8, BigInt(Math.max(0, Math.floor(c.startFrame || 0))), true)
+                  dv.setBigInt64(
+                    off + 16,
+                    BigInt(Math.max(0, Math.floor(c.offsetFrame || 0))),
+                    true,
+                  )
+                  dv.setBigInt64(
+                    off + 24,
+                    BigInt(Math.max(0, Math.floor(c.lengthFrames || 0))),
+                    true,
+                  )
+                  dv.setFloat32(off + 32, typeof c.gain === 'number' ? c.gain : 1, true)
+                  dv.setInt32(off + 36, c.fadeInFrames | 0, true)
+                  dv.setInt32(off + 40, c.fadeOutFrames | 0, true)
+                  dv.setInt32(off + 44, c.muted ? 1 : 0, true)
+                }
+                module._openaxe_session_set_track_clips(
+                  this.session,
+                  message.trackId | 0,
+                  ptr,
+                  clips.length,
+                )
+                if (reply) reply.ok = true
+              } finally {
+                if (ptr) module._free(ptr)
+              }
+              break
+            }
+            case 'setTrackMidiNotes': {
+              const notes = Array.isArray(message.notes) ? message.notes : []
+              const stride = 32
+              const ptr = notes.length > 0 ? module._malloc(notes.length * stride) : 0
+              try {
+                const dv = new DataView(module.HEAPU8.buffer)
+                for (let i = 0; i < notes.length; i++) {
+                  const n = notes[i]
+                  const off = ptr + i * stride
+                  dv.setBigInt64(off + 0, BigInt(Math.max(0, Math.floor(n.startFrame || 0))), true)
+                  dv.setBigInt64(
+                    off + 8,
+                    BigInt(Math.max(1, Math.floor(n.durationFrames || 1))),
+                    true,
+                  )
+                  dv.setInt32(off + 16, n.pitch | 0, true)
+                  dv.setInt32(off + 20, n.velocity | 0, true)
+                  dv.setInt32(off + 24, n.channel | 0, true)
+                }
+                module._openaxe_session_set_track_midi_notes(
+                  this.session,
+                  message.trackId | 0,
+                  ptr,
+                  notes.length,
+                )
+                if (reply) reply.ok = true
+              } finally {
+                if (ptr) module._free(ptr)
+              }
+              break
+            }
+            case 'loadTrackRigState': {
+              const jsonStr = typeof message.json === 'string' ? message.json : ''
+              const encoded = new TextEncoder().encode(jsonStr + '\0')
+              const ptr = module._malloc(encoded.length)
+              try {
+                module.HEAPU8.set(encoded, ptr)
+                const ok =
+                  module._openaxe_session_track_load_rig_state(
+                    this.session,
+                    message.trackId | 0,
+                    ptr,
+                  ) === 1
+                if (reply) reply.ok = ok
+              } finally {
+                module._free(ptr)
+              }
+              break
+            }
+            case 'setTrackFrozen':
+              module._openaxe_session_set_track_frozen(
+                this.session,
+                message.trackId | 0,
+                message.frozen ? 1 : 0,
+                message.frozenClipId | 0,
+              )
+              if (reply) reply.ok = true
+              break
+            case 'freezeTrack': {
+              const numFrames = Math.min(48000 * 120, Math.max(256, message.numFrames | 0))
+              const ptrL = module._malloc(numFrames * BYTES_PER_FLOAT)
+              const ptrR = module._malloc(numFrames * BYTES_PER_FLOAT)
+              try {
+                const rendered = module._openaxe_session_render_offline(
+                  this.session,
+                  BigInt(Math.max(0, Math.floor(message.startFrame || 0))),
+                  numFrames,
+                  message.trackId | 0,
+                  0,
+                  ptrL,
+                  ptrR,
+                )
+                const ok =
+                  rendered > 0 &&
+                  module._openaxe_session_put_clip(
+                    this.session,
+                    message.frozenClipId | 0,
+                    ptrL,
+                    ptrR,
+                    rendered,
+                    sampleRate,
+                  ) === 1
+                if (ok) {
+                  module._openaxe_session_set_track_frozen(
+                    this.session,
+                    message.trackId | 0,
+                    1,
+                    message.frozenClipId | 0,
+                  )
+                }
+                if (reply) reply.ok = ok
+              } finally {
+                module._free(ptrL)
+                module._free(ptrR)
+              }
+              break
+            }
+            case 'drainMidiOut': {
+              const maxEv = 64
+              const ptr = module._malloc(maxEv * 3)
+              try {
+                const count = module._openaxe_session_drain_midi_out(this.session, ptr, maxEv)
+                const events = []
+                for (let i = 0; i < count; i++) {
+                  events.push([
+                    module.HEAPU8[ptr + i * 3],
+                    module.HEAPU8[ptr + i * 3 + 1],
+                    module.HEAPU8[ptr + i * 3 + 2],
+                  ])
+                }
+                if (reply) {
+                  reply.ok = true
+                  reply.events = events
+                }
+              } finally {
+                module._free(ptr)
+              }
+              break
+            }
+            default:
+              if (reply) reply.ok = false
+          }
+          break
+        }
         case 'loadModel': {
           const ctx = this.graphContext(message, reply)
           if (!ctx) break
@@ -1331,10 +2176,10 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
     // sees none; output 1 is overwritten every quantum either way.
     const hwInput = inputs[1] ?? []
     const hwOutput = outputs[1] ?? []
+    const hwOutCh = this.hasProcessIo ? Math.min(hwOutput.length, HW_CHANNELS) : 0
     if (this.hasProcessIo) {
       const hwInCh = Math.min(hwInput.length, HW_CHANNELS)
       for (let c = 0; c < hwInCh; c++) module.HEAPF32.set(hwInput[c], this.hwIn[c] >> 2)
-      const hwOutCh = Math.min(hwOutput.length, HW_CHANNELS)
       module._openaxe_process_io(
         this.graph,
         this.inPtrs,
@@ -1347,11 +2192,136 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
         hwOutCh,
         FRAMES,
       )
+    } else {
+      module._openaxe_process(this.graph, this.inPtrs, 2, this.outPtrs, 2, FRAMES)
+    }
+
+    if (this.globalMixer) {
+      if (this.metronome) {
+        module._openaxe_metronome_render(this.metronome, this.metL, this.metR, FRAMES)
+      } else {
+        module.HEAPF32.fill(0, this.metL >> 2, (this.metL >> 2) + FRAMES)
+        module.HEAPF32.fill(0, this.metR >> 2, (this.metR >> 2) + FRAMES)
+      }
+      module.HEAPF32.fill(0, this.plrL >> 2, (this.plrL >> 2) + FRAMES)
+      module.HEAPF32.fill(0, this.plrR >> 2, (this.plrR >> 2) + FRAMES)
+      if (this.player) {
+        try {
+          module._openaxe_player_render(this.player, this.plrPtrs, 2, FRAMES)
+        } catch (error) {
+          console.error('[rig] backing-track player render failed:', error)
+          this.player = null
+        }
+      }
+      module.HEAPF32.fill(0, this.tabL >> 2, (this.tabL >> 2) + FRAMES)
+      module.HEAPF32.fill(0, this.tabR >> 2, (this.tabR >> 2) + FRAMES)
+      if (this.synth) {
+        try {
+          module._openaxe_synth_render(this.synth, this.tabPtrs, 2, FRAMES)
+        } catch (error) {
+          console.error('[rig] midi synth render failed:', error)
+          this.synth = null
+        }
+      }
+      for (let p = 0; p < this.railPorts; p++) {
+        module._openaxe_copy_rail_output(this.graph, p, this.rigPortL[p], this.rigPortR[p], FRAMES)
+      }
+      module._openaxe_global_mixer_process_multi(
+        this.globalMixer,
+        this.rigPortLPtrs,
+        this.rigPortRPtrs,
+        this.metL,
+        this.metR,
+        this.plrL,
+        this.plrR,
+        this.tabL,
+        this.tabR,
+        this.mixOutLPtrs,
+        this.mixOutRPtrs,
+        FRAMES,
+      )
+      const output = outputs[0] ?? []
+      const mainOutL = module.HEAPF32.subarray(
+        this.mixOutL[0] >> 2,
+        (this.mixOutL[0] >> 2) + FRAMES,
+      )
+      const mainOutR = module.HEAPF32.subarray(
+        this.mixOutR[0] >> 2,
+        (this.mixOutR[0] >> 2) + FRAMES,
+      )
+      if (this.session) {
+        module._openaxe_session_process(
+          this.session,
+          this.inL,
+          this.inR,
+          this.sessL,
+          this.sessR,
+          FRAMES,
+        )
+        const sL = module.HEAPF32.subarray(this.sessL >> 2, (this.sessL >> 2) + FRAMES)
+        const sR = module.HEAPF32.subarray(this.sessR >> 2, (this.sessR >> 2) + FRAMES)
+        for (let i = 0; i < FRAMES; i++) {
+          mainOutL[i] += sL[i]
+          mainOutR[i] += sR[i]
+        }
+      }
+      output[0]?.set(mainOutL)
+      output[1]?.set(mainOutR)
+
+      if (hwOutCh > 0) {
+        for (let p = 1; p < this.railPorts; p++) {
+          const code = module._openaxe_get_rail_output_hw_code(this.graph, p)
+          let left = -1
+          let right = -1
+          if (code >= 1 && code <= HW_CHANNELS) {
+            left = right = code - 1
+          } else if (code > 100 && code - 100 < HW_CHANNELS) {
+            left = code - 100 - 1
+            right = left + 1
+          }
+          if (left < 0 || left >= hwOutCh || right >= hwOutCh) continue
+          const srcL = module.HEAPF32.subarray(
+            this.mixOutL[p] >> 2,
+            (this.mixOutL[p] >> 2) + FRAMES,
+          )
+          const srcR = module.HEAPF32.subarray(
+            this.mixOutR[p] >> 2,
+            (this.mixOutR[p] >> 2) + FRAMES,
+          )
+          if (left === right) {
+            const dst = module.HEAPF32.subarray(
+              this.hwOut[left] >> 2,
+              (this.hwOut[left] >> 2) + FRAMES,
+            )
+            for (let i = 0; i < FRAMES; i++) dst[i] += 0.5 * (srcL[i] + srcR[i])
+          } else {
+            const dstL = module.HEAPF32.subarray(
+              this.hwOut[left] >> 2,
+              (this.hwOut[left] >> 2) + FRAMES,
+            )
+            const dstR = module.HEAPF32.subarray(
+              this.hwOut[right] >> 2,
+              (this.hwOut[right] >> 2) + FRAMES,
+            )
+            for (let i = 0; i < FRAMES; i++) {
+              dstL[i] += srcL[i]
+              dstR[i] += srcR[i]
+            }
+          }
+        }
+        for (let c = 0; c < hwOutCh; c++) {
+          hwOutput[c].set(
+            module.HEAPF32.subarray(this.hwOut[c] >> 2, (this.hwOut[c] >> 2) + FRAMES),
+          )
+        }
+      }
+      return true
+    }
+
+    if (hwOutCh > 0) {
       for (let c = 0; c < hwOutCh; c++) {
         hwOutput[c].set(module.HEAPF32.subarray(this.hwOut[c] >> 2, (this.hwOut[c] >> 2) + FRAMES))
       }
-    } else {
-      module._openaxe_process(this.graph, this.inPtrs, 2, this.outPtrs, 2, FRAMES)
     }
     if (this.player) {
       try {

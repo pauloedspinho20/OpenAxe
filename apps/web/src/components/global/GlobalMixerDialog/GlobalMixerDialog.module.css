@@ -1,0 +1,102 @@
+.strips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: var(--sp-3);
+}
+
+.strip {
+  display: flex;
+  flex: 1 1 112px;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-3);
+  min-width: 112px;
+  padding: var(--sp-4) var(--sp-3);
+  background: var(--panel-recessed);
+  border-radius: var(--r-md);
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 44px;
+}
+
+.name {
+  font-family: var(--font-display);
+  text-transform: uppercase;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-1);
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.switches {
+  display: flex;
+  justify-content: center;
+  gap: var(--sp-2);
+}
+
+.cueSelect {
+  width: 100%;
+  max-width: 100px;
+  padding: 2px 4px;
+  font-size: 10px;
+  font-family: var(--font-mono);
+  color: var(--ink-1);
+  background: var(--bg-1);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-sm);
+}
+
+.levels {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: var(--sp-2);
+  margin-top: auto;
+}
+
+.fader {
+  display: flex;
+  justify-content: center;
+  width: 52px;
+}
+
+.meterTrack {
+  position: relative;
+  width: 8px;
+  height: 120px;
+  background: var(--bg-0);
+  border: 1px solid var(--line-1);
+  border-radius: var(--r-sm);
+  overflow: hidden;
+  display: flex;
+  align-items: flex-end;
+}
+
+.meterFill {
+  width: 100%;
+  background: var(--led-on);
+  transition: height 45ms linear;
+}
+
+.meterHot {
+  background: var(--led-hot);
+}
+
+.output {
+  border-left: 1px solid var(--line-2);
+  margin-left: var(--sp-1);
+}
+
+@media (max-width: var(--mw-lg)) {
+  .strip {
+    flex-basis: 140px;
+    min-width: 140px;
+  }
+}

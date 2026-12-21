@@ -1564,6 +1564,327 @@ std::string StudioBridge::HandleSetMasterLevel(const std::string& req) {
   }
 }
 
+std::string StudioBridge::HandleSetRailInputConfig(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json& o = args.empty() ? json::object() : args[0];
+    const int port = o.value("port", 0);
+    const int hw_code = o.value("hwCode", 0);
+    const float trim = o.value("trim", 1.0f);
+    const bool muted = o.value("muted", false);
+    openaxe_set_rail_input_config(graph_, port, hw_code, trim, muted ? 1 : 0);
+    return (json{{"ok", true}}).dump();
+  } catch (const std::exception& e) {
+    return JsonError(std::string("setRailInputConfig: ") + e.what());
+  }
+}
+
+std::string StudioBridge::HandleSetRailOutputConfig(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json& o = args.empty() ? json::object() : args[0];
+    const int port = o.value("port", 0);
+    const int hw_code = o.value("hwCode", 0);
+    const float level = o.value("level", 1.0f);
+    const bool muted = o.value("muted", false);
+    openaxe_set_rail_output_config(graph_, port, hw_code, level, muted ? 1 : 0);
+    return (json{{"ok", true}}).dump();
+  } catch (const std::exception& e) {
+    return JsonError(std::string("setRailOutputConfig: ") + e.what());
+  }
+}
+
+std::string StudioBridge::HandleMetronome(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json& o = args.empty() ? json::object() : args[0];
+    const std::string op = o.value("op", "");
+    OpenAxeMetronome* met = audio_.Metronome();
+    if (!met) return JsonError("metronome: unavailable");
+    if (op == "setEnabled") {
+      openaxe_metronome_set_enabled(met, o.value("enabled", false) ? 1 : 0);
+      return (json{{"ok", true}}).dump();
+    }
+    if (op == "setBpm") {
+      openaxe_metronome_set_bpm(met, o.value("bpm", 120.0f));
+      return (json{{"ok", true}}).dump();
+    }
+    if (op == "setTimeSignature") {
+      openaxe_metronome_set_time_signature(met, o.value("numerator", 4),
+                                           o.value("denominator", 4));
+      return (json{{"ok", true}}).dump();
+    }
+    if (op == "setVolume") {
+      openaxe_metronome_set_volume(met, o.value("volume", 0.5f));
+      return (json{{"ok", true}}).dump();
+    }
+    if (op == "status") {
+      return (json{{"ok", true},
+                   {"enabled", openaxe_metronome_is_enabled(met) != 0},
+                   {"meter", openaxe_metronome_get_meter(met)}})
+          .dump();
+    }
+    return JsonError("metronome: unknown op " + op);
+  } catch (const std::exception& e) {
+    return JsonError(std::string("metronome: ") + e.what());
+  }
+}
+
+std::string StudioBridge::HandleGlobalMixer(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json& o = args.empty() ? json::object() : args[0];
+    const std::string op = o.value("op", "");
+    OpenAxeGlobalMixer* mix = audio_.GlobalMixer();
+    if (!mix) return JsonError("globalMixer: unavailable");
+    if (op == "setChannelLevel") {
+      openaxe_global_mixer_set_channel_level(mix, o.value("channel", 0), o.value("level", 1.0f));
+      return (json{{"ok", true}}).dump();
+    }
+    if (op == "setChannelPan") {
+      openaxe_global_mixer_set_channel_pan(mix, o.value("channel", 0), o.value("pan", 0.0f));
+      return (json{{"ok", true}}).dump();
+    }
+    if (op == "setChannelMute") {
+      openaxe_global_mixer_set_channel_mute(mix, o.value("channel", 0),
+                                            o.value("muted", false) ? 1 : 0);
+      return (json{{"ok", true}}).dump();
+    }
+    if (op == "setChannelSolo") {
+      openaxe_global_mixer_set_channel_solo(mix, o.value("channel", 0),
+                                            o.value("solo", false) ? 1 : 0);
+      return (json{{"ok", true}}).dump();
+    }
+    if (op == "setChannelOutputPort") {
+      openaxe_global_mixer_set_channel_output_port(mix, o.value("channel", 0),
+                                                   o.value("port", 0));
+      return (json{{"ok", true}}).dump();
+    }
+    if (op == "setMasterLevel") {
+      openaxe_global_mixer_set_master_level(mix, o.value("level", 1.0f));
+      return (json{{"ok", true}}).dump();
+    }
+    if (op == "setMasterMute") {
+      openaxe_global_mixer_set_master_mute(mix, o.value("muted", false) ? 1 : 0);
+      return (json{{"ok", true}}).dump();
+    }
+    if (op == "reset") {
+      openaxe_global_mixer_reset_params(mix);
+      return (json{{"ok", true}}).dump();
+    }
+    if (op == "meters") {
+      return (json{{"ok", true},
+                   {"channels",
+                    {openaxe_global_mixer_get_channel_meter(mix, OPENAXE_GMIX_RIG),
+                     openaxe_global_mixer_get_channel_meter(mix, OPENAXE_GMIX_METRONOME),
+                     openaxe_global_mixer_get_channel_meter(mix, OPENAXE_GMIX_PLAYER),
+                     openaxe_global_mixer_get_channel_meter(mix, OPENAXE_GMIX_TABS)}},
+                   {"master", openaxe_global_mixer_get_master_meter(mix)}})
+          .dump();
+    }
+    return JsonError("globalMixer: unknown op " + op);
+  } catch (const std::exception& e) {
+    return JsonError(std::string("globalMixer: ") + e.what());
+  }
+}
+
+std::string StudioBridge::HandleStudio(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json& o = args.empty() ? json::object() : args[0];
+    const std::string op = o.value("op", "");
+    OpenAxeSession* sess = audio_.Session();
+    if (!sess) return JsonError("studio: unavailable");
+
+    if (op == "play") {
+      openaxe_session_play(sess);
+      return (json{{"ok", true}}).dump();
+    }
+    if (op == "pause") {
+      openaxe_session_pause(sess);
+      return (json{{"ok", true}}).dump();
+    }
+    if (op == "stop") {
+      openaxe_session_stop(sess);
+      return (json{{"ok", true}}).dump();
+    }
+    if (op == "setRecording") {
+      openaxe_session_set_recording(sess, o.value("recording", false) ? 1 : 0);
+      return (json{{"ok", true}}).dump();
+    }
+    if (op == "seek") {
+      openaxe_session_seek(sess, o.value("frame", int64_t{0}));
+      return (json{{"ok", true}}).dump();
+    }
+    if (op == "setBpm") {
+      openaxe_session_set_bpm(sess, o.value("bpm", 120.0f));
+      return (json{{"ok", true}}).dump();
+    }
+    if (op == "setTimeSignature") {
+      openaxe_session_set_time_signature(sess, o.value("numerator", 4),
+                                         o.value("denominator", 4));
+      return (json{{"ok", true}}).dump();
+    }
+    if (op == "setLoop") {
+      openaxe_session_set_loop(sess, o.value("startFrame", int64_t{0}),
+                               o.value("endFrame", int64_t{0}),
+                               o.value("enabled", false) ? 1 : 0);
+      return (json{{"ok", true}}).dump();
+    }
+    if (op == "status") {
+      return (json{{"ok", true},
+                   {"playing", openaxe_session_is_playing(sess) != 0},
+                   {"recording", openaxe_session_is_recording(sess) != 0},
+                   {"position", openaxe_session_position(sess)}})
+          .dump();
+    }
+    if (op == "addTrack") {
+      int32_t id = -1;
+      Call([&] {
+        audio_.BeginSuspend();
+        id = openaxe_session_add_track(sess, o.value("kind", 1));
+        audio_.EndSuspend();
+      });
+      return (json{{"ok", id > 0}, {"trackId", id}}).dump();
+    }
+    if (op == "removeTrack") {
+      const int32_t id = o.value("trackId", 0);
+      Call([&] {
+        audio_.BeginSuspend();
+        openaxe_session_remove_track(sess, id);
+        audio_.EndSuspend();
+      });
+      return (json{{"ok", true}}).dump();
+    }
+    if (op == "clearTracks") {
+      Call([&] {
+        audio_.BeginSuspend();
+        openaxe_session_clear_tracks(sess);
+        audio_.EndSuspend();
+      });
+      return (json{{"ok", true}}).dump();
+    }
+    if (op == "setTrackParams") {
+      const int32_t id = o.value("trackId", 0);
+      if (o.contains("volume")) openaxe_session_set_track_volume(sess, id, o.value("volume", 1.0f));
+      if (o.contains("pan")) openaxe_session_set_track_pan(sess, id, o.value("pan", 0.0f));
+      if (o.contains("mute")) openaxe_session_set_track_mute(sess, id, o.value("mute", false) ? 1 : 0);
+      if (o.contains("solo")) openaxe_session_set_track_solo(sess, id, o.value("solo", false) ? 1 : 0);
+      if (o.contains("armed")) openaxe_session_set_track_armed(sess, id, o.value("armed", false) ? 1 : 0);
+      if (o.contains("midiTarget")) openaxe_session_set_track_midi_target(sess, id, o.value("midiTarget", 0));
+      return (json{{"ok", true}}).dump();
+    }
+    if (op == "setTrackClips") {
+      const int32_t id = o.value("trackId", 0);
+      std::vector<OpenAxeStudioClipPlacement> clips;
+      if (o.contains("clips") && o["clips"].is_array()) {
+        for (const auto& c : o["clips"]) {
+          OpenAxeStudioClipPlacement p{};
+          p.placement_id = c.value("placementId", 0);
+          p.clip_id = c.value("clipId", 0);
+          p.start_frame = c.value("startFrame", int64_t{0});
+          p.offset_frame = c.value("offsetFrame", int64_t{0});
+          p.length_frames = c.value("lengthFrames", int64_t{0});
+          p.gain = c.value("gain", 1.0f);
+          p.fade_in_frames = c.value("fadeInFrames", 0);
+          p.fade_out_frames = c.value("fadeOutFrames", 0);
+          p.muted = c.value("muted", false) ? 1 : 0;
+          clips.push_back(p);
+        }
+      }
+      Call([&] {
+        audio_.BeginSuspend();
+        openaxe_session_set_track_clips(sess, id, clips.empty() ? nullptr : clips.data(),
+                                        static_cast<int32_t>(clips.size()));
+        audio_.EndSuspend();
+      });
+      return (json{{"ok", true}}).dump();
+    }
+    if (op == "setTrackMidiNotes") {
+      const int32_t id = o.value("trackId", 0);
+      std::vector<OpenAxeStudioMidiNote> notes;
+      if (o.contains("notes") && o["notes"].is_array()) {
+        for (const auto& n : o["notes"]) {
+          OpenAxeStudioMidiNote ev{};
+          ev.start_frame = n.value("startFrame", int64_t{0});
+          ev.duration_frames = n.value("durationFrames", int64_t{1});
+          ev.pitch = n.value("pitch", 60);
+          ev.velocity = n.value("velocity", 100);
+          ev.channel = n.value("channel", 0);
+          notes.push_back(ev);
+        }
+      }
+      Call([&] {
+        audio_.BeginSuspend();
+        openaxe_session_set_track_midi_notes(sess, id, notes.empty() ? nullptr : notes.data(),
+                                             static_cast<int32_t>(notes.size()));
+        audio_.EndSuspend();
+      });
+      return (json{{"ok", true}}).dump();
+    }
+    if (op == "loadTrackRigState") {
+      const int32_t id = o.value("trackId", 0);
+      const std::string state_json = o.value("json", "");
+      int32_t ok = 0;
+      Call([&] {
+        audio_.BeginSuspend();
+        ok = openaxe_session_track_load_rig_state(sess, id, state_json.c_str());
+        audio_.EndSuspend();
+      });
+      return (json{{"ok", ok == 1}}).dump();
+    }
+    if (op == "setTrackFrozen") {
+      openaxe_session_set_track_frozen(sess, o.value("trackId", 0),
+                                       o.value("frozen", false) ? 1 : 0,
+                                       o.value("frozenClipId", 0));
+      return (json{{"ok", true}}).dump();
+    }
+    if (op == "freezeTrack") {
+      const int32_t id = o.value("trackId", 0);
+      const int64_t start_frame = o.value("startFrame", int64_t{0});
+      const int32_t num_frames = std::min(48000 * 120, std::max(256, o.value("numFrames", 48000)));
+      const int32_t frozen_clip_id = o.value("frozenClipId", 1);
+      bool ok = false;
+      Call([&] {
+        audio_.BeginSuspend();
+        std::vector<float> buf_l(static_cast<size_t>(num_frames), 0.0f);
+        std::vector<float> buf_r(static_cast<size_t>(num_frames), 0.0f);
+        const int32_t rendered = openaxe_session_render_offline(
+            sess, start_frame, num_frames, id, 0, buf_l.data(), buf_r.data());
+        if (rendered > 0 &&
+            openaxe_session_put_clip(sess, frozen_clip_id, buf_l.data(), buf_r.data(), rendered,
+                                     audio_.SampleRate()) == 1) {
+          openaxe_session_set_track_frozen(sess, id, 1, frozen_clip_id);
+          ok = true;
+        }
+        audio_.EndSuspend();
+      });
+      return (json{{"ok", ok}}).dump();
+    }
+    if (op == "drainMidiOut") {
+      uint8_t packed[64 * 3]{};
+      const int32_t n = openaxe_session_drain_midi_out(sess, packed, 64);
+      json events = json::array();
+      for (int32_t i = 0; i < n; ++i) {
+        events.push_back({packed[i * 3], packed[i * 3 + 1], packed[i * 3 + 2]});
+      }
+      return (json{{"ok", true}, {"events", events}}).dump();
+    }
+    if (op == "drainRecorded") {
+      const int32_t max_frames = std::min(16384, std::max(128, o.value("maxFrames", 4096)));
+      std::vector<float> l(static_cast<size_t>(max_frames), 0.0f);
+      std::vector<float> r(static_cast<size_t>(max_frames), 0.0f);
+      const int32_t n = openaxe_session_drain_recorded(sess, l.data(), r.data(), max_frames);
+      l.resize(static_cast<size_t>(n));
+      r.resize(static_cast<size_t>(n));
+      return (json{{"ok", true}, {"frames", n}, {"left", l}, {"right", r}}).dump();
+    }
+    return JsonError("studio: unknown op " + op);
+  } catch (const std::exception& e) {
+    return JsonError(std::string("studio: ") + e.what());
+  }
+}
+
 // ── MIDI input (issue #594) ──────────────────────────────────────────────
 
 std::string StudioBridge::HandleMidiInputs(const std::string& /*req*/) {

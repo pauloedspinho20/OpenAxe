@@ -10,6 +10,7 @@ import {
   MIN_TIME_SIGNATURE_NUMERATOR,
   useTempoStore,
 } from '../../../state/tempoStore'
+import { useGlobalMixerStore } from '../../../state/globalMixerStore'
 import { useTriggerMenu } from '../useTriggerMenu'
 import styles from './TempoControl.module.css'
 
@@ -240,7 +241,10 @@ export function TempoControl({ isMobile = false }: { isMobile?: boolean }) {
                   max={1}
                   step={0.01}
                   length={184}
-                  onChange={setMetronomeVolume}
+                  onChange={(v) => {
+                    setMetronomeVolume(v)
+                    useGlobalMixerStore.getState().setChannelLevel('metronome', v)
+                  }}
                 />
               </div>
             </div>

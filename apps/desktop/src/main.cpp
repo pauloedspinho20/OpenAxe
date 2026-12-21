@@ -388,6 +388,13 @@ int main(int argc, char** argv) {
     Bind(w, bridge, "openAxe.setMasterLevel", &openaxe_desktop::StudioBridge::HandleSetMasterLevel);
     Bind(w, bridge, "openAxe.setMasterMuted", &openaxe_desktop::StudioBridge::HandleSetMasterMuted);
     Bind(w, bridge, "openAxe.setTunerMuted", &openaxe_desktop::StudioBridge::HandleSetTunerMuted);
+    Bind(w, bridge, "openAxe.setRailInputConfig",
+         &openaxe_desktop::StudioBridge::HandleSetRailInputConfig);
+    Bind(w, bridge, "openAxe.setRailOutputConfig",
+         &openaxe_desktop::StudioBridge::HandleSetRailOutputConfig);
+    Bind(w, bridge, "openAxe.metronome", &openaxe_desktop::StudioBridge::HandleMetronome);
+    Bind(w, bridge, "openAxe.globalMixer", &openaxe_desktop::StudioBridge::HandleGlobalMixer);
+    Bind(w, bridge, "openAxe.studio", &openaxe_desktop::StudioBridge::HandleStudio);
     Bind(w, bridge, "openAxe.secureStore", &openaxe_desktop::StudioBridge::HandleSecureStore);
     Bind(w, bridge, "openAxe.secureLoad", &openaxe_desktop::StudioBridge::HandleSecureLoad);
     Bind(w, bridge, "openAxe.secureDelete", &openaxe_desktop::StudioBridge::HandleSecureDelete);

@@ -115,6 +115,11 @@ struct RtCallbackState {
   OpenAxePlayer* player = nullptr;
   // Built-in C++20 SoundFont2 tab synth, rendered right after player.
   OpenAxeMidiSynth* synth = nullptr;
+  // Core metronome & global mixer (issues #700, #697, #701 M1/M2).
+  OpenAxeMetronome* metronome = nullptr;
+  OpenAxeGlobalMixer* global_mixer = nullptr;
+  // Mini-DAW Studio Session (Epic #701). Standalone only, never in plugins.
+  OpenAxeSession* session = nullptr;
   std::atomic<bool> graph_ready{false};
   // Pause flag set by the control thread while it mutates the graph (topology
   // edits, NAM model loads, algorithm swaps). The audio callback, on observing
@@ -173,6 +178,18 @@ struct RtCallbackState {
   // buffer per device output channel, which the callback then mixes into
   // the device output on top of the rig's main pair.
   std::array<std::vector<float>, kMaxIoChannels> hw_out_scratch;
+
+  // Scratch buffers for OpenAxeGlobalMixer (issues #700, #697): pre-allocated
+  // in SetGraph so the real-time callback never allocates.
+  static constexpr int kMaxRailOutputs = 4;
+  std::array<std::vector<float>, 2> met_scratch;
+  std::array<std::vector<float>, 2> plr_scratch;
+  std::array<std::vector<float>, 2> tab_scratch;
+  std::array<std::vector<float>, kMaxRailOutputs> rig_port_l;
+  std::array<std::vector<float>, kMaxRailOutputs> rig_port_r;
+  std::array<std::vector<float>, kMaxRailOutputs> mix_out_l;
+  std::array<std::vector<float>, kMaxRailOutputs> mix_out_r;
+  std::array<std::vector<float>, 2> session_out_scratch;
 
   // Input TRIM (the web UI's ioStore.inputGain), 1 = unity. The web engine
   // applies this with a GainNode between the input source and the rig; the
@@ -312,6 +329,9 @@ class AudioIO {
   OpenAxePlayer* Player() const { return state_.player; }
   // Built-in C++20 SoundFont2 tab synth. Same lifecycle/suspend contract as Player().
   OpenAxeMidiSynth* Synth() const { return state_.synth; }
+  OpenAxeMetronome* Metronome() const { return state_.metronome; }
+  OpenAxeGlobalMixer* GlobalMixer() const { return state_.global_mixer; }
+  OpenAxeSession* Session() const { return state_.session; }
 
   // Input TRIM applied to the incoming signal before the graph and before the
   // monitor tap (see RtCallbackState::input_gain). 1 = unity. Safe to call

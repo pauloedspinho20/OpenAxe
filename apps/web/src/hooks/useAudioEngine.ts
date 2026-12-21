@@ -194,8 +194,10 @@ export function useWebAudioEngine() {
   // reach the rig only while one is on the grid, so a plain rig never touches
   // the destination's channel layout (see the WebKitGTK note on
   // applyWebOutputRouting).
-  const hardwareIn = useGraphStore((s) => usesRelayHardware(s.blocks, 'in'))
-  const hardwareOut = useGraphStore((s) => usesRelayHardware(s.blocks, 'out'))
+  const multiRailIn = useIOStore((s) => s.railInputs.length > 1)
+  const multiRailOut = useIOStore((s) => s.railOutputs.length > 1)
+  const hardwareIn = useGraphStore((s) => usesRelayHardware(s.blocks, 'in')) || multiRailIn
+  const hardwareOut = useGraphStore((s) => usesRelayHardware(s.blocks, 'out')) || multiRailOut
   hardwareInRef.current = hardwareIn
 
   useEffect(() => {

@@ -1,0 +1,191 @@
+/**
+ * Global Mixer store (issues #700, #697, #701 M1): persistent app-level mixing
+ * console for Rig, Metronome, Player, Tabs, and Master, with per-bus Cue
+ * output port routing (OUT 1..4). Excluded from preset snapshots and rig
+ * undo/redo history; hidden in VST3/CLAP/AU plugin shells.
+ */
+import { create } from 'zustand'
+import { persist } from 'zustand/middleware'
+import { MAX_RAIL_OUTPUTS } from '../engine/gridConfig'
+
+export type GlobalMixerChannelKey = 'rig' | 'metronome' | 'player' | 'tabs'
+
+export const GLOBAL_MIXER_CHANNEL_INDEX: Record<GlobalMixerChannelKey, number> = {
+  rig: 0,
+  metronome: 1,
+  player: 2,
+  tabs: 3,
+}
+
+export const GLOBAL_MIXER_CHANNELS: readonly GlobalMixerChannelKey[] = [
+  'rig',
+  'metronome',
+  'player',
+  'tabs',
+]
+
+export interface GlobalMixerChannelState {
+  /** Linear gain 0.0..1.5 (1.0 = 0.0 dB unity). */
+  level: number
+  /** Stereo balance/pan -1.0 (L100) .. 0.0 (C) .. +1.0 (R100). */
+  pan: number
+  mute: boolean
+  solo: boolean
+  /** Destination logical rail output port 0..3 (OUT 1..4) for Cue/IEM routing. */
+  outputPort: number
+}
+
+export interface GlobalMixerState {
+  /** Ephemeral UI open state (not persisted). */
+  isOpen: boolean
+  channels: Record<GlobalMixerChannelKey, GlobalMixerChannelState>
+  master: {
+    level: number
+    mute: boolean
+  }
+}
+
+export interface GlobalMixerActions {
+  open: () => void
+  close: () => void
+  toggle: () => void
+  setChannelLevel: (channel: GlobalMixerChannelKey, level: number) => void
+  setChannelPan: (channel: GlobalMixerChannelKey, pan: number) => void
+  setChannelMute: (channel: GlobalMixerChannelKey, mute: boolean) => void
+  setChannelSolo: (channel: GlobalMixerChannelKey, solo: boolean) => void
+  setChannelOutputPort: (channel: GlobalMixerChannelKey, port: number) => void
+  setMasterLevel: (level: number) => void
+  setMasterMute: (mute: boolean) => void
+  reset: () => void
+}
+
+type GlobalMixerStore = GlobalMixerState & GlobalMixerActions
+
+const DEFAULT_CHANNEL: GlobalMixerChannelState = {
+  level: 1,
+  pan: 0,
+  mute: false,
+  solo: false,
+  outputPort: 0,
+}
+
+function createDefaultChannels(): Record<GlobalMixerChannelKey, GlobalMixerChannelState> {
+  return {
+    rig: { ...DEFAULT_CHANNEL },
+    metronome: { ...DEFAULT_CHANNEL },
+    player: { ...DEFAULT_CHANNEL },
+    tabs: { ...DEFAULT_CHANNEL },
+  }
+}
+
+const clamp = (v: number, lo: number, hi: number, fallback: number): number =>
+  Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : fallback
+
+export const useGlobalMixerStore = create<GlobalMixerStore>()(
+  persist(
+    (set) => ({
+      isOpen: false,
+      channels: createDefaultChannels(),
+      master: { level: 1, mute: false },
+
+      open: () => set({ isOpen: true }),
+      close: () => set({ isOpen: false }),
+      toggle: () => set((s) => ({ isOpen: !s.isOpen })),
+
+      setChannelLevel: (channel, level) =>
+        set((s) => ({
+          channels: {
+            ...s.channels,
+            [channel]: { ...s.channels[channel], level: clamp(level, 0, 1.5, 1) },
+          },
+        })),
+
+      setChannelPan: (channel, pan) =>
+        set((s) => ({
+          channels: {
+            ...s.channels,
+            [channel]: { ...s.channels[channel], pan: clamp(pan, -1, 1, 0) },
+          },
+        })),
+
+      setChannelMute: (channel, mute) =>
+        set((s) => ({
+          channels: {
+            ...s.channels,
+            [channel]: { ...s.channels[channel], mute },
+          },
+        })),
+
+      setChannelSolo: (channel, solo) =>
+        set((s) => ({
+          channels: {
+            ...s.channels,
+            [channel]: { ...s.channels[channel], solo },
+          },
+        })),
+
+      setChannelOutputPort: (channel, port) =>
+        set((s) => ({
+          channels: {
+            ...s.channels,
+            [channel]: {
+              ...s.channels[channel],
+              outputPort: Math.round(clamp(port, 0, MAX_RAIL_OUTPUTS - 1, 0)),
+            },
+          },
+        })),
+
+      setMasterLevel: (level) =>
+        set((s) => ({ master: { ...s.master, level: clamp(level, 0, 1.5, 1) } })),
+
+      setMasterMute: (mute) => set((s) => ({ master: { ...s.master, mute } })),
+
+      reset: () =>
+        set({
+          channels: createDefaultChannels(),
+          master: { level: 1, mute: false },
+        }),
+    }),
+    {
+      name: 'openaxe:global-mixer',
+      partialize: (s) => ({
+        channels: s.channels,
+        master: s.master,
+      }),
+      merge: (persisted, current) => {
+        const p = (persisted ?? {}) as Partial<GlobalMixerState>
+        const defaults = createDefaultChannels()
+        const mergedChannels = { ...defaults }
+        if (p.channels) {
+          for (const key of GLOBAL_MIXER_CHANNELS) {
+            const c = p.channels[key]
+            if (c) {
+              mergedChannels[key] = {
+                level: clamp(c.level, 0, 1.5, 1),
+                pan: clamp(c.pan, -1, 1, 0),
+                mute: Boolean(c.mute),
+                solo: Boolean(c.solo),
+                outputPort: Math.round(clamp(c.outputPort ?? 0, 0, MAX_RAIL_OUTPUTS - 1, 0)),
+              }
+            }
+          }
+        }
+        return {
+          ...current,
+          isOpen: false,
+          channels: mergedChannels,
+          master: {
+            level: clamp(p.master?.level ?? 1, 0, 1.5, 1),
+            mute: Boolean(p.master?.mute),
+          },
+        }
+      },
+    },
+  ),
+)
+
+/** True when any channel is muted/soloed or Master is muted — drives the header status cue. */
+export function hasGlobalMixerAlert(state: Pick<GlobalMixerState, 'channels' | 'master'>): boolean {
+  if (state.master.mute) return true
+  return GLOBAL_MIXER_CHANNELS.some((k) => state.channels[k].mute || state.channels[k].solo)
+}

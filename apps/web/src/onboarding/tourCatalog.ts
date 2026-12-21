@@ -1264,5 +1264,5 @@ export function getAvailableTours(ctx: TourRuntimeContext): TourDefinition[] {
 }
 
 export function getContextualTourForView(viewId: AppViewId): TourId {
-  return viewId
+  return viewId === 'studio' ? 'rig' : viewId
 }

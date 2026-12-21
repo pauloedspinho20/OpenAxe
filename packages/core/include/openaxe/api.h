@@ -527,6 +527,22 @@ int32_t openaxe_is_master_muted(OpenAxeGraph* graph);
 void openaxe_set_tuner_muted(OpenAxeGraph* graph, int32_t muted);
 int32_t openaxe_is_tuner_muted(OpenAxeGraph* graph);
 
+// ── Multi-I/O rail ports (issue #697) ──────────────────────────────────
+// Logical rail ports 0..3 (IN 1..4 / OUT 1..4). Lock-free (Tier 1).
+// hw_code follows OPENAXE_RELAY_HW_PAIR_BASE: 0 = default/unmapped,
+// 1..16 = mono channel (1-based), 100+N = stereo pair N,N+1 (1-based).
+void openaxe_set_rail_input_config(OpenAxeGraph* graph, int32_t port, int32_t hw_code, float trim,
+                                   int32_t muted);
+void openaxe_set_rail_output_config(OpenAxeGraph* graph, int32_t port, int32_t hw_code, float level,
+                                    int32_t muted);
+int32_t openaxe_get_rail_input_hw_code(OpenAxeGraph* graph, int32_t port);
+int32_t openaxe_get_rail_output_hw_code(OpenAxeGraph* graph, int32_t port);
+float openaxe_get_rail_input_meter(OpenAxeGraph* graph, int32_t port);
+float openaxe_get_rail_output_meter(OpenAxeGraph* graph, int32_t port);
+void openaxe_set_rail_aux_hw_bypass(OpenAxeGraph* graph, int32_t bypass);
+void openaxe_copy_rail_output(OpenAxeGraph* graph, int32_t port, float* out_l, float* out_r,
+                              int32_t num_frames);
+
 // ── Metering ────────────────────────────────────────────────────────────
 
 // Meters hold a peak for 75-150 ms, so polling every 50 ms catches all of them.
@@ -962,6 +978,159 @@ float openaxe_synth_get_meter(OpenAxeMidiSynth* synth);
 
 void openaxe_synth_render(OpenAxeMidiSynth* synth, float* const* output, int32_t output_channels,
                           int32_t num_frames);
+
+// ── Core Metronome (issues #700, #701 M2) ───────────────────────────────
+// Sample-accurate click generator in packages/core so Web (WASM) and Desktop
+// (miniaudio) share identical timing, feed OpenAxeGlobalMixer directly, and
+// support multi-output cue routing.
+// Tier 2: create/destroy/reset. Tier 1 (lock-free): everything else.
+typedef struct OpenAxeMetronome OpenAxeMetronome;
+
+OpenAxeMetronome* openaxe_metronome_create(void);
+void openaxe_metronome_destroy(OpenAxeMetronome* metronome);
+void openaxe_metronome_reset(OpenAxeMetronome* metronome, double sample_rate);
+void openaxe_metronome_set_enabled(OpenAxeMetronome* metronome, int32_t enabled);
+int32_t openaxe_metronome_is_enabled(OpenAxeMetronome* metronome);
+void openaxe_metronome_set_bpm(OpenAxeMetronome* metronome, float bpm);
+void openaxe_metronome_set_time_signature(OpenAxeMetronome* metronome, int32_t numerator,
+                                          int32_t denominator);
+void openaxe_metronome_set_volume(OpenAxeMetronome* metronome, float volume);
+float openaxe_metronome_get_meter(OpenAxeMetronome* metronome);
+void openaxe_metronome_render(OpenAxeMetronome* metronome, float* out_l, float* out_r,
+                              int32_t num_frames);
+
+// ── Global Mixer (issues #700, #697, #701 M1) ───────────────────────────
+// Sums Rig, Metronome, Player, and Tabs across up to 4 stereo output ports
+// (OUT 1..4) with per-channel level/pan/mute/solo/cue-port, Master level/mute,
+// de-zipper smoothing, and peak metering. Hidden/uninstantiated in plugins.
+// Tier 2: create/destroy/reset. Tier 1 (lock-free): everything else.
+typedef struct OpenAxeGlobalMixer OpenAxeGlobalMixer;
+
+#define OPENAXE_GMIX_RIG 0
+#define OPENAXE_GMIX_METRONOME 1
+#define OPENAXE_GMIX_PLAYER 2
+#define OPENAXE_GMIX_TABS 3
+#define OPENAXE_GMIX_CHANNEL_COUNT 4
+
+OpenAxeGlobalMixer* openaxe_global_mixer_create(void);
+void openaxe_global_mixer_destroy(OpenAxeGlobalMixer* mixer);
+void openaxe_global_mixer_reset(OpenAxeGlobalMixer* mixer, double sample_rate);
+void openaxe_global_mixer_reset_params(OpenAxeGlobalMixer* mixer);
+void openaxe_global_mixer_set_channel_level(OpenAxeGlobalMixer* mixer, int32_t channel,
+                                            float level);
+void openaxe_global_mixer_set_channel_pan(OpenAxeGlobalMixer* mixer, int32_t channel, float pan);
+void openaxe_global_mixer_set_channel_mute(OpenAxeGlobalMixer* mixer, int32_t channel,
+                                           int32_t muted);
+void openaxe_global_mixer_set_channel_solo(OpenAxeGlobalMixer* mixer, int32_t channel,
+                                           int32_t solo);
+void openaxe_global_mixer_set_channel_output_port(OpenAxeGlobalMixer* mixer, int32_t channel,
+                                                  int32_t port);
+void openaxe_global_mixer_set_master_level(OpenAxeGlobalMixer* mixer, float level);
+void openaxe_global_mixer_set_master_mute(OpenAxeGlobalMixer* mixer, int32_t muted);
+float openaxe_global_mixer_get_channel_meter(OpenAxeGlobalMixer* mixer, int32_t channel);
+float openaxe_global_mixer_get_master_meter(OpenAxeGlobalMixer* mixer);
+void openaxe_global_mixer_process(OpenAxeGlobalMixer* mixer,
+                                  const float* rig_l, const float* rig_r,
+                                  const float* met_l, const float* met_r,
+                                  const float* plr_l, const float* plr_r,
+                                  const float* tab_l, const float* tab_r,
+                                  float* out_l, float* out_r, int32_t num_frames);
+void openaxe_global_mixer_process_multi(OpenAxeGlobalMixer* mixer,
+                                        const float* const* rig_l_ports,
+                                        const float* const* rig_r_ports,
+                                        const float* met_l, const float* met_r,
+                                        const float* plr_l, const float* plr_r,
+                                        const float* tab_l, const float* tab_r,
+                                        float* const* out_l_ports,
+                                        float* const* out_r_ports,
+                                        int32_t num_frames);
+
+// ── Mini-DAW Studio Session & Offline Bounce (Epic #701 M2-M6) ──────────
+// Standalone only (Web + Desktop) — completely uninstantiated in plugins.
+typedef struct OpenAxeSession OpenAxeSession;
+
+#define OPENAXE_TRACK_RIG 0
+#define OPENAXE_TRACK_AUDIO 1
+#define OPENAXE_TRACK_MIDI 2
+
+#define OPENAXE_MIDI_TARGET_SOUNDFONT 0
+#define OPENAXE_MIDI_TARGET_SYNTH_BLOCK 1
+#define OPENAXE_MIDI_TARGET_EXTERNAL 2
+
+typedef struct OpenAxeStudioClipPlacement {
+  int32_t placement_id;
+  int32_t clip_id;
+  int64_t start_frame;
+  int64_t offset_frame;
+  int64_t length_frames;
+  float gain;
+  int32_t fade_in_frames;
+  int32_t fade_out_frames;
+  int32_t muted;
+} OpenAxeStudioClipPlacement;
+
+typedef struct OpenAxeStudioMidiNote {
+  int64_t start_frame;
+  int64_t duration_frames;
+  int32_t pitch;
+  int32_t velocity;
+  int32_t channel;
+} OpenAxeStudioMidiNote;
+
+OpenAxeSession* openaxe_session_create(void);
+void openaxe_session_destroy(OpenAxeSession* session);
+void openaxe_session_reset(OpenAxeSession* session, double sample_rate, int32_t max_block_size);
+void openaxe_session_play(OpenAxeSession* session);
+void openaxe_session_pause(OpenAxeSession* session);
+void openaxe_session_stop(OpenAxeSession* session);
+void openaxe_session_set_recording(OpenAxeSession* session, int32_t recording);
+int32_t openaxe_session_is_playing(OpenAxeSession* session);
+int32_t openaxe_session_is_recording(OpenAxeSession* session);
+void openaxe_session_seek(OpenAxeSession* session, int64_t frame);
+int64_t openaxe_session_position(OpenAxeSession* session);
+void openaxe_session_set_bpm(OpenAxeSession* session, float bpm);
+void openaxe_session_set_time_signature(OpenAxeSession* session, int32_t numerator,
+                                        int32_t denominator);
+void openaxe_session_set_loop(OpenAxeSession* session, int64_t start_frame, int64_t end_frame,
+                              int32_t enabled);
+int32_t openaxe_session_put_clip(OpenAxeSession* session, int32_t clip_id,
+                                 const float* left, const float* right,
+                                 int32_t num_frames, double source_rate);
+void openaxe_session_remove_clip(OpenAxeSession* session, int32_t clip_id);
+int32_t openaxe_session_add_track(OpenAxeSession* session, int32_t kind);
+void openaxe_session_remove_track(OpenAxeSession* session, int32_t track_id);
+void openaxe_session_clear_tracks(OpenAxeSession* session);
+void openaxe_session_set_track_volume(OpenAxeSession* session, int32_t track_id, float volume);
+void openaxe_session_set_track_pan(OpenAxeSession* session, int32_t track_id, float pan);
+void openaxe_session_set_track_mute(OpenAxeSession* session, int32_t track_id, int32_t muted);
+void openaxe_session_set_track_solo(OpenAxeSession* session, int32_t track_id, int32_t solo);
+void openaxe_session_set_track_armed(OpenAxeSession* session, int32_t track_id, int32_t armed);
+void openaxe_session_set_track_frozen(OpenAxeSession* session, int32_t track_id, int32_t frozen,
+                                      int32_t frozen_clip_id);
+void openaxe_session_set_track_midi_target(OpenAxeSession* session, int32_t track_id,
+                                           int32_t target);
+float openaxe_session_get_track_meter(OpenAxeSession* session, int32_t track_id);
+void openaxe_session_set_track_clips(OpenAxeSession* session, int32_t track_id,
+                                     const OpenAxeStudioClipPlacement* clips, int32_t count);
+void openaxe_session_set_track_midi_notes(OpenAxeSession* session, int32_t track_id,
+                                          const OpenAxeStudioMidiNote* notes, int32_t count);
+int32_t openaxe_session_track_load_rig_state(OpenAxeSession* session, int32_t track_id,
+                                             const char* json);
+void openaxe_session_process(OpenAxeSession* session,
+                             const float* in_l, const float* in_r,
+                             float* out_l, float* out_r, int32_t num_frames);
+int32_t openaxe_session_drain_recorded(OpenAxeSession* session,
+                                       float* out_l, float* out_r, int32_t max_frames);
+int32_t openaxe_session_drain_midi_out(OpenAxeSession* session,
+                                       uint8_t* out_packed_bytes, int32_t max_events);
+int32_t openaxe_session_render_offline(OpenAxeSession* session, int64_t start_frame,
+                                       int32_t num_frames, int32_t track_filter,
+                                       int32_t include_metronome,
+                                       float* out_l, float* out_r);
+int32_t openaxe_encode_stereo_wav(const float* left, const float* right,
+                                  int32_t num_frames, double sample_rate,
+                                  int32_t bit_depth, int32_t normalize,
+                                  uint8_t* out_bytes, int32_t capacity);
 
 // ── Capture / re-amping diagnostics & alignment (issue #503) ───────────
 // Pure control-thread helpers shared across Web (WASM), Desktop, and Plugin.

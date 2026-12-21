@@ -296,6 +296,31 @@ export interface OpenAxeBridge {
   setMasterLevel(args: { level: number }): Promise<OpenAxeOk>
   setMasterMuted(args: { muted: boolean }): Promise<OpenAxeOk>
   setTunerMuted(args: { muted: boolean }): Promise<OpenAxeOk>
+  /** Multi-I/O rail port config (issue #697). Desktop only in Phase 1. */
+  setRailInputConfig(args: {
+    port: number
+    hwCode: number
+    trim: number
+    muted: boolean
+  }): Promise<OpenAxeOk>
+  setRailOutputConfig(args: {
+    port: number
+    hwCode: number
+    level: number
+    muted: boolean
+  }): Promise<OpenAxeOk>
+  /** Core metronome (issues #700, #701 M2). Desktop standalone only. */
+  metronome(
+    args: { op: string } & Record<string, unknown>,
+  ): Promise<OpenAxeOk & { enabled?: boolean; meter?: number }>
+  /** Global Mixer (issues #700, #697, #701 M1). Desktop standalone only. */
+  globalMixer(
+    args: { op: string } & Record<string, unknown>,
+  ): Promise<OpenAxeOk & { channels?: number[]; master?: number }>
+  /** Mini-DAW Studio Session (Epic #701). Desktop standalone only. */
+  studio(
+    args: { op: string } & Record<string, unknown>,
+  ): Promise<OpenAxeOk & Record<string, unknown>>
   /** DI audition (issue #273) — wavBase64 is a RIFF/WAVE file, loop always true. */
   loadDIWav(args: { wavBase64: string }): Promise<OpenAxeOk & { frames?: number }>
   playDI(args: { loop?: boolean }): Promise<OpenAxeOk>
@@ -631,6 +656,21 @@ class NativeBridge implements OpenAxeBridge {
   }
   setTunerMuted(args: { muted: boolean }) {
     return this.call<OpenAxeOk>('setTunerMuted', args)
+  }
+  setRailInputConfig(args: { port: number; hwCode: number; trim: number; muted: boolean }) {
+    return this.call<OpenAxeOk>('setRailInputConfig', args)
+  }
+  setRailOutputConfig(args: { port: number; hwCode: number; level: number; muted: boolean }) {
+    return this.call<OpenAxeOk>('setRailOutputConfig', args)
+  }
+  metronome(args: { op: string } & Record<string, unknown>) {
+    return this.call<OpenAxeOk & { enabled?: boolean; meter?: number }>('metronome', args)
+  }
+  globalMixer(args: { op: string } & Record<string, unknown>) {
+    return this.call<OpenAxeOk & { channels?: number[]; master?: number }>('globalMixer', args)
+  }
+  studio(args: { op: string } & Record<string, unknown>) {
+    return this.call<OpenAxeOk & Record<string, unknown>>('studio', args)
   }
   loadDIWav(args: { wavBase64: string }) {
     return this.call<OpenAxeOk & { frames?: number }>('loadDIWav', args)

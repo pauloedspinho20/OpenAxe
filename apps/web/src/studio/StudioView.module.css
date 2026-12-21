@@ -1,0 +1,306 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-3);
+  height: 100%;
+  min-height: 520px;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--panel);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-md);
+}
+
+.projectInput {
+  width: 170px;
+  padding: 4px 8px;
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-1);
+  background: var(--bg-1);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-sm);
+}
+
+.transportGroup,
+.controlsGroup,
+.actionsGroup {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.actionsGroup {
+  margin-left: auto;
+}
+
+.clock {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--ink-1);
+  padding: 3px 8px;
+  background: var(--panel-recessed);
+  border: 1px solid var(--line-1);
+  border-radius: var(--r-sm);
+  min-width: 132px;
+  text-align: center;
+}
+
+.inlineField {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  font-size: 11px;
+  color: var(--ink-2);
+}
+
+.inlineField select {
+  padding: 3px 6px;
+  font-size: 11px;
+  color: var(--ink-1);
+  background: var(--bg-1);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-sm);
+}
+
+.clipBar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--panel-recessed);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-sm);
+}
+
+.clipBarTitle {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-1);
+  margin-right: var(--sp-2);
+}
+
+.arrangement {
+  display: flex;
+  flex: 1;
+  min-height: 260px;
+  background: var(--bg-0);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-md);
+  overflow: hidden;
+}
+
+.trackHeaders {
+  width: 248px;
+  flex-shrink: 0;
+  border-right: 1px solid var(--line-2);
+  background: var(--panel);
+  display: flex;
+  flex-direction: column;
+}
+
+.rulerCorner {
+  height: 28px;
+  display: flex;
+  align-items: center;
+  padding: 0 var(--sp-3);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--ink-2);
+  border-bottom: 1px solid var(--line-2);
+  background: var(--panel-recessed);
+}
+
+.trackHeader {
+  height: 88px;
+  padding: var(--sp-2);
+  border-left: 3px solid transparent;
+  border-bottom: 1px solid var(--line-1);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 4px;
+  cursor: pointer;
+}
+
+.trackHeaderSelected {
+  background: var(--panel-recessed);
+}
+
+.trackTop {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.trackKind {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  padding: 1px 4px;
+  border-radius: var(--r-sm);
+  background: var(--bg-1);
+  color: var(--ink-2);
+}
+
+.trackNameInput {
+  flex: 1;
+  min-width: 0;
+  padding: 2px 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-1);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+}
+
+.trackNameInput:focus {
+  background: var(--bg-1);
+  border-color: var(--line-2);
+}
+
+.trackControls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.trackSliders {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.trackSliders input[type='range'] {
+  flex: 1;
+}
+
+.portMini {
+  font-size: 10px;
+  font-family: var(--font-mono);
+  padding: 1px 4px;
+  color: var(--ink-1);
+  background: var(--bg-1);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-sm);
+}
+
+.timelineScroll {
+  flex: 1;
+  overflow-x: auto;
+  overflow-y: auto;
+  position: relative;
+}
+
+.timelineCanvas {
+  position: relative;
+  min-height: 100%;
+}
+
+.ruler {
+  position: relative;
+  height: 28px;
+  background: var(--panel-recessed);
+  border-bottom: 1px solid var(--line-2);
+  cursor: pointer;
+}
+
+.loopBand {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: color-mix(in srgb, var(--led-on) 22%, transparent);
+  pointer-events: none;
+}
+
+.barMarker {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  padding-left: 4px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 28px;
+  color: var(--ink-2);
+  border-left: 1px solid var(--line-2);
+  pointer-events: none;
+}
+
+.playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--led-hot);
+  z-index: 4;
+  pointer-events: none;
+}
+
+.lane {
+  position: relative;
+  height: 88px;
+  border-bottom: 1px solid var(--line-1);
+  background-image: linear-gradient(to right, var(--line-1) 1px, transparent 1px);
+}
+
+.clip,
+.midiSummaryClip {
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  border: 1px solid var(--line-2);
+  border-left-width: 3px;
+  border-radius: var(--r-sm);
+  background: var(--panel);
+  padding: 4px 6px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  cursor: pointer;
+}
+
+.clipSelected {
+  box-shadow: 0 0 0 2px var(--ink-1);
+}
+
+.clipMuted {
+  opacity: 0.45;
+}
+
+.clipLabel {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--ink-1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.waveform {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 36px;
+  opacity: 0.7;
+}
+
+.waveBar {
+  flex: 1;
+  border-radius: 1px;
+}

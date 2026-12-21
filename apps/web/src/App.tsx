@@ -17,12 +17,14 @@ import { SettingsDialog } from './components/global/SettingsDialog/SettingsDialo
 import { TempoControl } from './components/global/TempoControl/TempoControl'
 import { FactorySetupDialog } from './components/global/FactorySetupDialog/FactorySetupDialog'
 import { AboutDialog } from './components/global/AboutDialog/AboutDialog'
+import { GlobalMixerDialog } from './components/global/GlobalMixerDialog/GlobalMixerDialog'
 import {
   ButtonGroup,
   CaptureIcon,
   DotsHorizontalIcon,
   HardwareButton,
   MidiIcon,
+  MixerIcon,
   PlayerIcon,
   PowerIcon,
   RedoIcon,
@@ -59,6 +61,9 @@ import { useMidiStore } from './state/midiStore'
 import { useEngineVersion } from './state/engineVersion'
 import { useTempoSync } from './hooks/useTempoSync'
 import { useMetronome } from './hooks/useMetronome'
+import { useGlobalMixerSync } from './hooks/useGlobalMixerSync'
+import { useStudioEngineSync } from './studio/useStudioEngineSync'
+import { hasGlobalMixerAlert, useGlobalMixerStore } from './state/globalMixerStore'
 import { useIsMobile } from './hooks/useViewport'
 import { isEditableTarget } from './hooks/useSceneHotkeys'
 import { useUpdateCheck } from './hooks/useUpdateCheck'
@@ -75,6 +80,7 @@ import { useMediaShortcuts } from './media/useMediaShortcuts'
 import { useMediaTransport } from './media/useMediaTransport'
 import { useMediaStore, type AnalyserLike } from './media/mediaStore'
 import { useCaptureStore } from './capture/captureStore'
+import { useStudioStore } from './studio/studioStore'
 import { isMediaView, mediaViewForKind, type MediaViewId } from './media/mediaViews'
 import { takeSharedTheory } from './media/theory/shareLink'
 
@@ -84,6 +90,9 @@ const VisualsView = lazy(() =>
 )
 const CaptureView = lazy(() =>
   import('./capture/CaptureView').then((m) => ({ default: m.CaptureView })),
+)
+const StudioView = lazy(() =>
+  import('./studio/StudioView').then((m) => ({ default: m.StudioView })),
 )
 const MediaStudioOverlay = import.meta.env.DEV
   ? lazy(() =>
@@ -95,6 +104,7 @@ const MediaStudioOverlay = import.meta.env.DEV
 
 const VIEW_ICONS: Record<AppViewId, typeof RigIcon> = {
   rig: RigIcon,
+  studio: MixerIcon,
   theory: TheoryIcon,
   tabs: TabsIcon,
   player: PlayerIcon,
@@ -131,7 +141,12 @@ function App() {
   // graphStore doesn't track that, see engineVersion.ts.
   const engineVersion = useEngineVersion((s) => s.version)
   useTempoSync()
-  useMetronome()
+  useMetronome(engine.rig)
+  useGlobalMixerSync(engine.rig)
+  useStudioEngineSync(engine.rig)
+  const globalMixerOpen = useGlobalMixerStore((s) => s.isOpen)
+  const toggleGlobalMixer = useGlobalMixerStore((s) => s.toggle)
+  const globalMixerAlert = useGlobalMixerStore(hasGlobalMixerAlert)
   const isMobile = useIsMobile()
   const [mobileToolsOpen, setMobileToolsOpen] = useState(false)
   const [mobileHelpOpen, setMobileHelpOpen] = useState(false)
@@ -163,9 +178,15 @@ function App() {
   })
   const theoryPlaying = useMediaStore((s) => s.theoryPlaying)
   const captureTraining = useCaptureStore((s) => s.trainingStatus === 'training')
+  const studioActive = useStudioStore((s) => s.playing || s.recording)
+  const editingRigTrackId = useStudioStore((s) => s.editingRigTrackId)
+  const editingRigTrackName = useStudioStore(
+    (s) => s.tracks.find((t) => t.id === s.editingRigTrackId)?.name ?? null,
+  )
   const [visualsRecording, setVisualsRecording] = useState(false)
   const viewStatusActive = (id: AppViewId) =>
     (id === 'rig' && activeView === 'rig') ||
+    (id === 'studio' && studioActive) ||
     (id === 'theory' && theoryPlaying) ||
     (id === 'tabs' && playingKind === 'score') ||
     (id === 'player' && playingKind === 'audio') ||
@@ -273,6 +294,22 @@ function App() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [isMobile, isTourRunning])
+
+  // Global keyboard shortcut: M toggles Global Mixer (#700). Hidden in plugins.
+  useEffect(() => {
+    if (isPluginShell) return
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.key !== 'm' && e.key !== 'M') || e.metaKey || e.ctrlKey || e.altKey) return
+      if (e.repeat || e.isComposing || isTourRunning) return
+      if (isEditableTarget(e.target) || isEditableTarget(document.activeElement)) return
+      const targetEl = e.target as HTMLElement | null
+      if (targetEl?.closest?.('[data-tab-editor]')) return
+      e.preventDefault()
+      useGlobalMixerStore.getState().toggle()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [isPluginShell, isTourRunning])
 
   // Post-power-on update toast — PowerGate already shows the banner pre-power-on
   useEffect(() => {
@@ -471,6 +508,17 @@ function App() {
                 <TempoControl isMobile={isMobile} />
               </span>
               <CameraControl />
+              {!isPluginShell && (
+                <HardwareButton
+                  label="Global Mixer"
+                  icon={<MixerIcon size={17} />}
+                  iconOnly
+                  active={globalMixerOpen || globalMixerAlert}
+                  tone="on"
+                  onClick={toggleGlobalMixer}
+                  title="Global Mixer (M)"
+                />
+              )}
               <HardwareButton
                 label="Settings"
                 icon={<SettingsIcon size={17} />}
@@ -547,6 +595,19 @@ function App() {
           inert={activeView !== 'rig' ? true : undefined}
         >
           <SceneBar rig={engine.rig} context={engine.context} />
+          {!isPluginShell && editingRigTrackId && activeView === 'rig' && (
+            <div className={styles.updateBanner} role="status">
+              <span>Editing Studio track: {editingRigTrackName ?? 'Guitar Rig'}</span>
+              <HardwareButton
+                size="small"
+                label="Back to STUDIO"
+                onClick={() => {
+                  useStudioStore.getState().setEditingRigTrackId(null)
+                  selectView('studio')
+                }}
+              />
+            </div>
+          )}
 
           <main className={styles.main}>
             <GridEditor
@@ -563,6 +624,21 @@ function App() {
           </main>
         </div>
 
+        {!isPluginShell && mountedViews.has('studio') && (
+          <div
+            tabIndex={-1}
+            className={`${styles.viewPane} ${styles.learnPane} ${activeView !== 'studio' ? styles.viewPaneInactive : ''}`}
+            aria-hidden={activeView !== 'studio' || undefined}
+            inert={activeView !== 'studio' ? true : undefined}
+          >
+            <main className={styles.learnMain}>
+              <Suspense fallback={null}>
+                <StudioView onEditTrackInRig={() => selectView('rig')} />
+              </Suspense>
+            </main>
+          </div>
+        )}
+
         {showMedia && mediaMounted && (
           <div
             ref={mediaPaneRef}
@@ -576,6 +652,7 @@ function App() {
                 view={mediaView}
                 active={isMediaView(activeView)}
                 onSelectView={selectView}
+                onSendToStudio={isPluginShell ? undefined : () => selectView('studio')}
               />
             </main>
           </div>
@@ -653,6 +730,7 @@ function App() {
         onDone={() => setSetupStatus('done')}
       />
       <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} />
+      {!isPluginShell && <GlobalMixerDialog rig={engine.rig} />}
       {showMedia && activeView !== 'tabs' && activeView !== 'player' && (
         <MediaDock onOpen={(kind) => selectView(mediaViewForKind(kind))} />
       )}
@@ -685,6 +763,8 @@ function App() {
             midiStatusTitle={midiStatusTitle}
             onOpenSettings={() => openSettings()}
             onOpenMidi={openMidiManager}
+            onOpenMixer={isPluginShell ? undefined : toggleGlobalMixer}
+            mixerAlert={globalMixerAlert}
             onOpenHelp={() => setMobileHelpOpen(true)}
             onOpenAbout={() => setAboutOpen(true)}
           />
