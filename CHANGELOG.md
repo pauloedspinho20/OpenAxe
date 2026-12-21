@@ -7,6 +7,26 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-21
+### Added
+- feat: add factory theory/backing media, donations, nav status indicators, and dev tune panel (2ef9455)
+- feat(ui): add HardwareSwitch and HardwareFader primitives (0fcf00c)
+
+### Fixed
+- fix(desktop): support HTTP HEAD in loopback server so camera vision models load (73d88cf)
+- fix(storage): prevent pagehide flush from overwriting imported scenes and presets (3a4103c)
+- fix(e2e): fix CameraIcon strokeWidth prop and Settings tour step order (3a480f8)
+
+### Changed
+- test(e2e): use exact text match for Theory scale label (397f38d)
+- style(ui): smooth small/medium HardwareKnob caps, hover state, and recessed inspector params (4f5d135)
+- style: landing polish, accent text selection, and knob focus outline fix (c1def98)
+- chore(packaging): name desktop and standalone plugin apps OpenAxe (6656882)
+- chore(visuals): update hero cymatics backdrop settings (ad85c60)
+- chore(ui): remove Unicode ellipsis from components and add agent rule (88a527e)
+
+
+
 ## [0.22.0] - 2026-12-21
 
 ### Added
