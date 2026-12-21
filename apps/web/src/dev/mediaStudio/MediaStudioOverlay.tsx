@@ -742,16 +742,21 @@ export function MediaStudioOverlay() {
       />
 
       {!open ? (
-        <button
-          type="button"
-          className={styles.launcher}
-          data-media-studio-ui="true"
-          title="Open Dev Media Capture Studio (Alt+Shift+M)"
-          onClick={() => setOpen(true)}
-        >
-          <span className={styles.dot} />
-          MEDIA
-        </button>
+        // Hide the floating bottom-right pill under browser automation (Playwright E2E,
+        // screenshot capture) so it never intercepts clicks on mobile dialog buttons.
+        // Alt+Shift+M and ?media-studio=1 still open the drawer on demand.
+        typeof navigator !== 'undefined' && navigator.webdriver ? null : (
+          <button
+            type="button"
+            className={styles.launcher}
+            data-media-studio-ui="true"
+            title="Open Dev Media Capture Studio (Alt+Shift+M)"
+            onClick={() => setOpen(true)}
+          >
+            <span className={styles.dot} />
+            MEDIA
+          </button>
+        )
       ) : (
         <aside
           ref={drawerRef}
