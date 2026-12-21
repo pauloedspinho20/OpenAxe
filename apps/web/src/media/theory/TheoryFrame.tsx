@@ -72,10 +72,18 @@ export function RootPicker({ asKey = false }: { asKey?: boolean }) {
 /** Modes whose note names follow the Note names preference. */
 const SPELLED: readonly Mode[] = ['scales', 'chords', 'circle', 'progressions']
 
+const MODE_GROUP_TITLE: Record<Mode, string> = {
+  scales: 'Key & Scale',
+  chords: 'Root & Chord',
+  circle: 'Key',
+  progressions: 'Key & Progression',
+  sheet: 'Sheet',
+  ear: 'Ear Trainer',
+}
+
 /**
- * The selects several modes share, for the toolbar: instrument, its tuning,
- * and (for the neck modes) which frets are drawn. Compact, no visible label:
- * the chosen option says what it is, and the accessible name says the rest.
+ * The selects several modes share, in the right Controls sidebar: instrument,
+ * its tuning, and (for the neck modes) which frets are drawn.
  */
 export function SharedSelects({ instrument }: { instrument: boolean }) {
   const t = useTheory()
@@ -84,8 +92,6 @@ export function SharedSelects({ instrument }: { instrument: boolean }) {
   return (
     <>
       <Select
-        style={{ maxWidth: '120px', minWidth: '120px' }}
-        className={styles.toolSelect}
         value={t.instrumentId}
         onChange={(e) => {
           t.audition.stop()
@@ -103,8 +109,6 @@ export function SharedSelects({ instrument }: { instrument: boolean }) {
       </Select>
       {!t.keys && (
         <Select
-          style={{ maxWidth: '120px', minWidth: '120px' }}
-          className={styles.toolSelect}
           value={t.tuningKey || t.defaultPreset}
           onChange={(e) => t.setTuningKey(e.target.value)}
           aria-label="Tuning"
@@ -124,8 +128,6 @@ export function SharedSelects({ instrument }: { instrument: boolean }) {
       )}
       {neck && (
         <Select
-          style={{ maxWidth: '120px', minWidth: '120px' }}
-          className={styles.toolSelect}
           value={t.neckRange}
           onChange={(e) => t.setNeckRange(e.target.value as NeckRangeId)}
           label="Frets shown"
@@ -203,7 +205,7 @@ export function TheoryFrame({
   const [drawerOpen, setDrawerOpen] = useState(false)
   const open = narrow ? drawerOpen : dockOpen
   const setOpen = narrow ? setDrawerOpen : setDockOpen
-  const hasSide = !noRoots || !!controls || !!actions || (instrument && !t.keys)
+  const hasSide = !noRoots || !!controls || !!actions || instrument
   const docked = hasSide && open && !narrow
 
   return (
@@ -226,10 +228,7 @@ export function TheoryFrame({
         <div className={styles.modeScroll} data-tour="theory-modes">
           <ModeTabs />
         </div>
-        <div className={styles.toolExtras} data-tour="theory-instrument">
-          {SPELLED.includes(t.mode) && <SpellingToggle />}
-          <SharedSelects instrument={instrument} />
-        </div>
+        <div className={styles.toolExtras}>{SPELLED.includes(t.mode) && <SpellingToggle />}</div>
         <div className={styles.toolTail}>
           {hasSide && (
             <HardwareButton
@@ -284,16 +283,23 @@ export function TheoryFrame({
               data-tour="theory-controls"
               className={`${styles.controls} ${narrow ? styles.controlsInDrawer : ''}`}
             >
-              {(!noRoots || controls || instrument) && (
+              {(!noRoots || controls) && (
                 <div className={styles.controlCol}>
+                  <p className={`label ${styles.groupTitle}`}>{MODE_GROUP_TITLE[t.mode]}</p>
                   {!noRoots && <RootPicker asKey={asKey} />}
                   {controls}
+                </div>
+              )}
+              {instrument && (
+                <div className={styles.controlCol} data-tour="theory-instrument">
+                  <p className={`label ${styles.groupTitle}`}>Instrument</p>
+                  <SharedSelects instrument={instrument} />
                   <NeckControls instrument={instrument} />
                 </div>
               )}
               {actions && (
                 <div className={styles.controlCol}>
-                  <p className="label">Create Tab</p>
+                  <p className={`label ${styles.groupTitle}`}>Create Tab</p>
                   {actions}
                 </div>
               )}

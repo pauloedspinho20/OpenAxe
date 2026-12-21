@@ -177,7 +177,7 @@
 .controls {
   display: flex;
   flex-direction: column;
-  gap: 28px;
+  gap: 18px;
   padding: 14px;
   border: 1px solid var(--seam);
   border-radius: var(--r-md, 10px);
@@ -194,7 +194,17 @@
 .controlCol {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
+}
+
+.controlCol + .controlCol {
+  padding-top: 18px;
+  border-top: 1px solid var(--seam);
+}
+
+.groupTitle {
+  margin: 0;
+  color: var(--ink-2);
 }
 
 .controlCol > *,
