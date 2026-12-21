@@ -104,9 +104,15 @@
   }
 }
 
-/* Wide: the toolbar stays put and the stage scrolls beside the docked controls. */
+/* Wide: the toolbar stays put and the library, stage, and controls scroll independently below it. */
 @container (min-width: 641px) {
   .body {
+    grid-template-rows: minmax(0, 1fr);
+    overflow: hidden;
+  }
+
+  .stage {
+    height: 100%;
     overflow: auto;
   }
 }
@@ -117,7 +123,7 @@
   transform: scaleX(-1);
 }
 
-/* ── Body: stage, then the docked sidebar ─────────────────────────────── */
+/* ── Body: optional left library, stage, optional right controls ─────── */
 .body {
   flex: 1;
   min-height: 0;
@@ -127,8 +133,38 @@
   align-items: start;
 }
 
+.bodyLibrary {
+  grid-template-columns: 280px minmax(0, 1fr);
+}
+
 .bodyDocked {
   grid-template-columns: minmax(0, 1fr) minmax(260px, 330px);
+}
+
+.bodyLibrary.bodyDocked {
+  grid-template-columns: 280px minmax(0, 1fr) minmax(260px, 330px);
+}
+
+.libraryDock {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  max-height: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 14px;
+  border: 1px solid var(--seam);
+  border-radius: var(--r-md, 10px);
+  background: var(--panel-raised);
+  overflow: hidden;
+}
+
+.libraryDock > * {
+  flex: 1;
+  min-height: 0;
+  border-right: none;
+  padding-right: 0;
 }
 
 .dock {
@@ -169,12 +205,8 @@
 .sideRow {
   display: flex;
   flex-wrap: wrap;
-  align-items: end;
+  align-items: center;
   gap: 10px;
-}
-
-.sideRow > :first-child {
-  flex: 1 1 140px;
 }
 
 .stage {

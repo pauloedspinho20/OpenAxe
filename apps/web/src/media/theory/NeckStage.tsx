@@ -23,7 +23,7 @@ import type { ListenStep } from './listen'
 import { PianoKeys } from './PianoKeys'
 import { pc, ROOT_NAMES } from './pitch'
 import { scalesContaining } from './scales'
-import { CopyLinkButton, LabelsToggle, PlayButton } from './TheoryFrame'
+import { LabelsToggle, PlayButton } from './TheoryFrame'
 import { useTheory } from './theoryContext'
 import { NECK_RANGES, parsePos, plain, posId } from './theoryShared'
 import styles from './TheoryView.module.css'
@@ -229,7 +229,6 @@ export function NeckStage({
           }}
         />
         {tools}
-        <CopyLinkButton />
         {toolsEnd}
         <LabelsToggle />
       </div>

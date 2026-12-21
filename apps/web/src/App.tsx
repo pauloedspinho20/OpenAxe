@@ -63,6 +63,7 @@ import { useTempoSync } from './hooks/useTempoSync'
 import { useMetronome } from './hooks/useMetronome'
 import { useGlobalMixerSync } from './hooks/useGlobalMixerSync'
 import { useStudioEngineSync } from './studio/useStudioEngineSync'
+import { isStudioEnabled } from './studio/featureFlag'
 import { hasGlobalMixerAlert, useGlobalMixerStore } from './state/globalMixerStore'
 import { useIsMobile } from './hooks/useViewport'
 import { isEditableTarget } from './hooks/useSceneHotkeys'
@@ -140,10 +141,11 @@ function App() {
   // Re-render when the engine's live block state changes (model/IR loads) -
   // graphStore doesn't track that, see engineVersion.ts.
   const engineVersion = useEngineVersion((s) => s.version)
+  const studioEnabled = isStudioEnabled()
   useTempoSync()
   useMetronome(engine.rig)
   useGlobalMixerSync(engine.rig)
-  useStudioEngineSync(engine.rig)
+  useStudioEngineSync(studioEnabled ? engine.rig : null)
   const globalMixerOpen = useGlobalMixerStore((s) => s.isOpen)
   const toggleGlobalMixer = useGlobalMixerStore((s) => s.toggle)
   const globalMixerAlert = useGlobalMixerStore(hasGlobalMixerAlert)
@@ -595,7 +597,7 @@ function App() {
           inert={activeView !== 'rig' ? true : undefined}
         >
           <SceneBar rig={engine.rig} context={engine.context} />
-          {!isPluginShell && editingRigTrackId && activeView === 'rig' && (
+          {studioEnabled && !isPluginShell && editingRigTrackId && activeView === 'rig' && (
             <div className={styles.updateBanner} role="status">
               <span>Editing Studio track: {editingRigTrackName ?? 'Guitar Rig'}</span>
               <HardwareButton
@@ -624,7 +626,7 @@ function App() {
           </main>
         </div>
 
-        {!isPluginShell && mountedViews.has('studio') && (
+        {studioEnabled && !isPluginShell && mountedViews.has('studio') && (
           <div
             tabIndex={-1}
             className={`${styles.viewPane} ${styles.learnPane} ${activeView !== 'studio' ? styles.viewPaneInactive : ''}`}
@@ -652,7 +654,9 @@ function App() {
                 view={mediaView}
                 active={isMediaView(activeView)}
                 onSelectView={selectView}
-                onSendToStudio={isPluginShell ? undefined : () => selectView('studio')}
+                onSendToStudio={
+                  studioEnabled && !isPluginShell ? () => selectView('studio') : undefined
+                }
               />
             </main>
           </div>

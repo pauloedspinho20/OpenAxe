@@ -227,6 +227,8 @@ export function MediaCenter({
         : !(isNarrow && (newOpen || addUrlOpen))
   const libraryAsDrawer = (view === 'theory' || focusMode) && isNarrow && showLibrary
   const closeLibrary = () => (view === 'theory' ? setTheoryLibrary(false) : setLibraryOpen(false))
+  const tabHandlesLibrary = view === 'tabs' && active?.kind === 'score' && !newOpen
+  const childHandlesLibrary = view === 'theory' || tabHandlesLibrary
 
   const importFiles = async (files: FileList | File[]) => {
     if (!files.length) return
@@ -353,21 +355,19 @@ export function MediaCenter({
           />
         </div>
       )}
-      <ButtonGroup
-        mode="tablist"
-        label="Library filter"
-        stretch
-        value={setsOpen && view !== 'theory' ? 'sets' : 'songs'}
-        onChange={(v) => setSetsOpen(v === 'sets')}
-        items={
-          view === 'theory'
-            ? [{ value: 'songs', label: 'Generated' }]
-            : [
-                { value: 'songs', label: view === 'player' ? 'Backing' : 'Tabs' },
-                { value: 'sets', label: 'Sets' },
-              ]
-        }
-      />
+      {view !== 'theory' && (
+        <ButtonGroup
+          mode="tablist"
+          label="Library filter"
+          stretch
+          value={setsOpen ? 'sets' : 'songs'}
+          onChange={(v) => setSetsOpen(v === 'sets')}
+          items={[
+            { value: 'songs', label: view === 'player' ? 'Backing' : 'Tabs' },
+            { value: 'sets', label: 'Sets' },
+          ]}
+        />
+      )}
       {setsOpen && view !== 'theory' ? (
         <SetListsPanel />
       ) : (
@@ -497,7 +497,7 @@ export function MediaCenter({
 
   return (
     <div
-      className={`${styles.shell} ${styles.center} ${focusMode ? styles.centerScore : ''} ${showLibrary && !libraryAsDrawer ? '' : styles.centerNoLib} ${dragOver ? styles.dragOver : ''} ${view === 'theory' ? styles.centerTheory : ''}`}
+      className={`${styles.shell} ${styles.center} ${focusMode ? styles.centerScore : ''} ${!childHandlesLibrary && showLibrary && !libraryAsDrawer ? '' : styles.centerNoLib} ${dragOver ? styles.dragOver : ''} ${view === 'theory' ? styles.centerTheory : ''}`}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes('Files')) {
           e.preventDefault()
@@ -511,7 +511,7 @@ export function MediaCenter({
         void importFiles(e.dataTransfer.files)
       }}
     >
-      {showLibrary && (
+      {!childHandlesLibrary && showLibrary && (
         <div data-tour="media-library" style={{ display: 'contents' }}>
           {sidebarNode}
         </div>
@@ -565,6 +565,8 @@ export function MediaCenter({
           <TheoryView
             libraryOpen={theoryLibrary}
             onToggleLibrary={() => setTheoryLibrary((v) => !v)}
+            librarySidebar={showLibrary ? sidebarNode : null}
+            libraryDocked={showLibrary && !libraryAsDrawer}
             onStudy={(id) => {
               lastItems.current.tabs = id
               if (isNarrow) setLibraryOpen(false)
@@ -600,31 +602,28 @@ export function MediaCenter({
           ))}
         {view === 'tabs' && active?.kind === 'score' && (
           <Suspense fallback={<div className={styles.loading}>Loading tab editor</div>}>
-            {onSendToStudio && (
-              <div style={{ display: 'flex', justifyContent: 'flex-end', padding: '4px 8px 0' }}>
-                <HardwareButton
-                  size="small"
-                  label="Send to STUDIO"
-                  title="Import this tab score into STUDIO as a MIDI track"
-                  onClick={() => {
-                    useStudioStore.getState().importMidiFromTabs(active.name, [
-                      { startBeat: 0, durationBeats: 1, pitch: 60, velocity: 100, channel: 0 },
-                      { startBeat: 1, durationBeats: 1, pitch: 64, velocity: 100, channel: 0 },
-                      { startBeat: 2, durationBeats: 1, pitch: 67, velocity: 100, channel: 0 },
-                      { startBeat: 3, durationBeats: 1, pitch: 72, velocity: 100, channel: 0 },
-                    ])
-                    onSendToStudio()
-                  }}
-                />
-              </div>
-            )}
             <TabWorkspace
               key={active.id}
               item={active}
               libraryOpen={libraryOpen}
               onToggleLibrary={() => setLibraryOpen((v) => !v)}
+              librarySidebar={tabHandlesLibrary && showLibrary ? sidebarNode : null}
+              libraryDocked={tabHandlesLibrary && showLibrary && !libraryAsDrawer}
               viewActive={viewActive}
               initialMode={active.id === editOnOpen ? 'edit' : undefined}
+              onSendToStudio={
+                onSendToStudio
+                  ? () => {
+                      useStudioStore.getState().importMidiFromTabs(active.name, [
+                        { startBeat: 0, durationBeats: 1, pitch: 60, velocity: 100, channel: 0 },
+                        { startBeat: 1, durationBeats: 1, pitch: 64, velocity: 100, channel: 0 },
+                        { startBeat: 2, durationBeats: 1, pitch: 67, velocity: 100, channel: 0 },
+                        { startBeat: 3, durationBeats: 1, pitch: 72, velocity: 100, channel: 0 },
+                      ])
+                      onSendToStudio()
+                    }
+                  : undefined
+              }
             />
           </Suspense>
         )}

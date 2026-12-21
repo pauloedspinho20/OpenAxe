@@ -1,4 +1,5 @@
 import { mediaCenterAvailable } from './media/useMediaTransport'
+import { isStudioEnabled } from './studio/featureFlag'
 
 export type AppViewId = 'rig' | 'studio' | 'theory' | 'tabs' | 'player' | 'visuals' | 'capture'
 
@@ -23,7 +24,7 @@ export const APP_VIEWS: readonly AppViewDescriptor[] = [
     label: 'STUDIO',
     title: 'Studio — multi-rig recording, audio & MIDI editing, and export',
     fullWidth: true,
-    available: mediaCenterAvailable,
+    available: () => isStudioEnabled() && mediaCenterAvailable(),
   },
   {
     id: 'theory',

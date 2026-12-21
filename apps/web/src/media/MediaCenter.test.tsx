@@ -112,7 +112,8 @@ describe('MediaCenter', () => {
     expect(screen.queryByRole('tablist', { name: 'Learn view' })).not.toBeInTheDocument()
     expect(screen.getByRole('radiogroup', { name: 'Theory mode' })).toBeInTheDocument()
     expect(screen.getByText('A Minor pentatonic')).toBeInTheDocument()
-    expect(screen.getByRole('tab', { name: 'Generated' })).toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: 'Generated' })).not.toBeInTheDocument()
+    expect(screen.getByRole('searchbox', { name: 'Search library' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Import' })).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('radio', { name: 'Chords' }))

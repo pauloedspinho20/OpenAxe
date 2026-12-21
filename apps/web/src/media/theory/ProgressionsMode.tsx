@@ -24,7 +24,7 @@ import {
 import { ChartBuilder } from './ChartBuilder'
 import { chartText, parseChart, parseChord, transposeChart } from './chart'
 import { PROGRESSIONS, progressionChords } from './harmony'
-import { CopyLinkButton, PlayButton, StudyActions, TempoStepper, TheoryFrame } from './TheoryFrame'
+import { PlayButton, StudyActions, TempoStepper, TheoryFrame } from './TheoryFrame'
 import { useTheory } from './theoryContext'
 import { mmss, plain, type StudyPlan } from './theoryShared'
 import styles from './TheoryView.module.css'
@@ -287,7 +287,6 @@ export function ProgressionsMode() {
           label="Preview chords"
           title="Hear one pass of the chart"
         />
-        <CopyLinkButton />
       </div>
 
       <div className={styles.backing}>
