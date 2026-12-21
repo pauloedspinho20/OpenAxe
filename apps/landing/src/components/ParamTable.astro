@@ -1,0 +1,104 @@
+---
+/** One block's controls, straight from the app's param schema (see lib/params.ts). */
+import type { ParamRow } from '../lib/params'
+
+interface Props {
+  rows: readonly ParamRow[]
+  /** Accessible name, e.g. "Delay controls". */
+  caption: string
+}
+
+const { rows, caption } = Astro.props
+---
+
+<div class="wrap" tabindex="0" role="region" aria-label={caption}>
+  <table>
+    <caption class="visually-hidden">{caption}</caption>
+    <thead>
+      <tr>
+        <th scope="col">Control</th>
+        <th scope="col">Range</th>
+        <th scope="col">Default</th>
+        <th scope="col">What it does</th>
+      </tr>
+    </thead>
+    <tbody>
+      {rows.map((row) => (
+        <tr>
+          <th scope="row">
+            {row.label}
+            {row.conditional && <span class="note">some modes</span>}
+          </th>
+          <td class="range">{row.range}</td>
+          <td class="num">{row.defaultValue}</td>
+          <td>{row.description ?? ''}</td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+</div>
+
+<style>
+  .wrap {
+    overflow-x: auto;
+    border: 1px solid var(--seam);
+    border-radius: var(--r-md);
+    background: var(--panel-recessed);
+  }
+
+  table {
+    width: 100%;
+    min-width: 620px;
+    border-collapse: collapse;
+    font-size: 14px;
+  }
+
+  th,
+  td {
+    padding: var(--sp-2) var(--sp-4);
+    border-bottom: 1px solid var(--seam);
+    text-align: left;
+    vertical-align: top;
+  }
+
+  tbody tr:last-child > * {
+    border-bottom: 0;
+  }
+
+  thead th {
+    font-family: var(--font-display);
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--ink-2);
+  }
+
+  tbody th {
+    font-weight: 600;
+    white-space: nowrap;
+    color: var(--ink-1);
+  }
+
+  .note {
+    display: block;
+    font-family: var(--font-display);
+    font-size: 11px;
+    font-weight: 400;
+    color: var(--ink-2);
+  }
+
+  .range {
+    max-width: 22ch;
+  }
+
+  .range,
+  .num {
+    font-family: var(--font-display);
+    font-size: 13px;
+    color: var(--screen-text);
+  }
+
+  td {
+    color: var(--ink-2);
+  }
+</style>

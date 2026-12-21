@@ -1,0 +1,129 @@
+---
+/** /blog, /blog/2, …: every post, newest first, ten to a page. */
+import type { GetStaticPaths, Page } from 'astro'
+import { HardwareButton } from '@openaxe/ui'
+import Breadcrumbs from '../../components/Breadcrumbs.astro'
+import PostList from '../../components/PostList.astro'
+import TagList from '../../components/TagList.astro'
+import { BLOG_INDEX, getPosts, type Post } from '../../data/blog'
+import { ogImagePath } from '../../data/features'
+import Base from '../../layouts/Base.astro'
+import { POSTS_PER_PAGE, postPath, tagCounts } from '../../lib/blog'
+import { breadcrumbList, type Crumb } from '../../lib/breadcrumbs'
+
+export const getStaticPaths = (async ({ paginate }) => {
+  const posts = await getPosts()
+  const tags = tagCounts(posts).map(({ tag }) => tag)
+  return paginate(posts, { pageSize: POSTS_PER_PAGE, props: { tags } })
+}) satisfies GetStaticPaths
+
+interface Props {
+  page: Page<Post>
+  tags: string[]
+}
+
+const { page, tags } = Astro.props
+const site = Astro.site!
+const first = page.currentPage === 1
+const crumbs: Crumb[] = [
+  { name: 'Home', path: '/' },
+  { name: 'Blog', path: '/blog' },
+  ...(first ? [] : [{ name: `Page ${page.currentPage}`, path: page.url.current }]),
+]
+
+const blog = {
+  '@context': 'https://schema.org',
+  '@type': 'Blog',
+  name: 'OpenAxe Blog',
+  description: BLOG_INDEX.description,
+  url: new URL('/blog', site).href,
+  blogPost: page.data.map((post) => ({
+    '@type': 'BlogPosting',
+    headline: post.data.title,
+    url: new URL(postPath(post.id), site).href,
+    datePublished: post.data.date.toISOString().slice(0, 10),
+  })),
+}
+---
+
+<Base
+  title={first ? 'Blog — OpenAxe' : `Blog, page ${page.currentPage} — OpenAxe`}
+  description={BLOG_INDEX.description}
+  image={ogImagePath('/blog')}
+  imageAlt="The OpenAxe Blog"
+  jsonLd={[blog, breadcrumbList(crumbs, site)]}
+>
+  <link
+    slot="head"
+    rel="alternate"
+    type="application/rss+xml"
+    title="OpenAxe Blog"
+    href="/rss.xml"
+  />
+  <main id="main" class="section">
+    <div class="container">
+      <Breadcrumbs crumbs={crumbs} />
+      <div class="section-head intro">
+        <span class="kicker">Blog</span>
+        <h1>{first ? 'News and guides' : `News and guides, page ${page.currentPage}`}</h1>
+        <p>{BLOG_INDEX.description}</p>
+        <div class="actions">
+          <HardwareButton label="RSS feed" href="/rss.xml" size="small" />
+        </div>
+      </div>
+
+      {tags.length > 0 && <TagList tags={tags} label="Browse by tag" />}
+
+      <div class="list">
+        <PostList posts={page.data} eager />
+      </div>
+
+      {page.lastPage > 1 && (
+        <nav class="pages" aria-label="Blog pages">
+          {page.url.prev ? (
+            <HardwareButton label="← Newer posts" href={page.url.prev} size="small" rel="prev" />
+          ) : (
+            <span />
+          )}
+          <span class="count">
+            Page {page.currentPage} of {page.lastPage}
+          </span>
+          {page.url.next ? (
+            <HardwareButton label="Older posts →" href={page.url.next} size="small" rel="next" />
+          ) : (
+            <span />
+          )}
+        </nav>
+      )}
+    </div>
+  </main>
+</Base>
+
+<style>
+  h1 {
+    margin: 0;
+    font-size: clamp(32px, 5vw, 52px);
+  }
+
+  .list {
+    margin-top: var(--sp-6);
+  }
+
+  .pages {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: var(--sp-4);
+    margin-top: var(--sp-6);
+  }
+
+  .pages > :last-child {
+    justify-self: end;
+  }
+
+  .count {
+    font-family: var(--font-display);
+    font-size: 13px;
+    color: var(--ink-2);
+  }
+</style>

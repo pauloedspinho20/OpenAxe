@@ -7,8 +7,39 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 
 ## [Unreleased]
 
-## [0.21.0] - 2026-12-18
+## [0.22.0] - 2026-12-21
 ### Added
+- feat(web,ui): add Dialog data-tour prop, new visual scenes, and dialog updates (2fbf0db)
+- feat(landing): support homepage and landing sections in Media Studio (27dae78)
+- feat(landing): capture remaining docs screenshots and 6 automated demo videos (#679) (d678155)
+- feat(landing): section-aware multi-media docs and remove /for pages (#679) (e595da4)
+- feat(landing): automated component screenshots and dev media capture studio (#679) (6ec96c1)
+- feat(landing): playable rig, brand marks, motion and new pages (#679) (7ae7eb8)
+- feat(landing): add the blog and the changelog page (#678) (ee86c9b)
+- feat(landing): add the developer guide, split from the user guide (#677) (44cb0b7)
+- feat(landing): write the user guide, one page per tour and effect (#676) (296b374)
+- feat(landing): add the docs foundation with re-skinned Starlight (#675) (3800f7c)
+- feat(landing): add feature pages with OG images and an effects reference (451ab55)
+- feat(landing): redesign the home page with the design-system kit (0932683)
+- feat(landing): move the site to Astro (static) with shared layout and SEO (188d759)
+- feat(landing): match the 0.20 app and stop marketing the finishes (#681) (ab7341c)
+
+### Fixed
+- fix(web): hide dev Media Studio launcher pill under WebDriver automation (451a8cf)
+- fix(web): satisfy strict TypeScript checks in mediaStudioPlugin (adb0b23)
+- fix(visuals): stop inverting pointer Y in fluidSim and physarum (ab98766)
+- fix(licenses): leave the landing site out of the shipped npm notices (029a62e)
+
+### Changed
+- docs: update READMEs with Astro landing, Media Studio, new VISUALS scenes, and UI components (aeb6899)
+- chore(landing): polish hero/page title and refresh generated snapshots (#679) (bdd03c5)
+
+
+
+## [0.21.0] - 2026-12-18
+
+### Added
+
 - feat(web): open the last or first song in TABS and PLAYER instead of the empty screen (62d7e44)
 - feat(web): add missing help tour guides and expand tour coverage (76b3215)
 - feat(ui): lit skirt and spun-brass cap on the vintage knob and icons (d9708f6)
@@ -28,6 +59,7 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 - feat(dsp): replace DaisySP Chorus with native Lagrange3 quadrature stereo chorus (#622) (8e04f51)
 
 ### Fixed
+
 - fix(web): skip the hero backdrop on software-rendered GPUs (2dbf9aa)
 - fix(web): drop HeroKnob's unused readout leftovers (0a6b205)
 - fix(core): meter the mixer's raw input sum on its IN meter (7dba49d)
@@ -39,6 +71,7 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 - fix(dsp): fix Delay resonant feedback Q, add HPF/DC blocker, transparent Digital, and richer Tape (#623) (813a672)
 
 ### Changed
+
 - style(ui): fainter lathe rings on the knob cap (89359e4)
 - DCO Remediation Commit for Paulo Pinho <pauloedspinho20@gmail.com> (ef8655f)
 - Minor layout changes (9c1af85)
@@ -48,10 +81,10 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 - chore: drop regenerated landing release data from this branch (9deca5c)
 - DCO Remediation Commit for Paulo Pinho <pauloedspinho20@gmail.com> (40c68f8)
 
-
-
 ## [0.20.0] - 2026-12-16
+
 ### Added
+
 - feat(web): output volume on the mixer's main panel (#644) (31d7450)
 - feat(web,ui): give each mixer channel its own panel (#644) (dd5cb9a)
 - feat(core,web): per-input mixer delay and an Align button (#644) (7f563ad)
@@ -66,6 +99,7 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 - feat(dsp): upgrade hall/room/plate/ER reverbs to FDN and Dattorro plate (#618) (14444d3)
 
 ### Fixed
+
 - fix(core): stop block meters missing short peaks (#644) (dc166c7)
 - fix(core): keep both sides of a stereo signal in mixer pan and amps (#644) (66db8fa)
 - fix(core): crossfade block bypass and stop it replaying old audio (#644) (9430786)
@@ -78,6 +112,7 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 - fix(dsp): repair TPT SVF damping, upgrade Filter Wah/Env/Ladder with 2x oversampling (#619) (f0cef1d)
 
 ### Changed
+
 - test(web): follow the preset bar's renamed Save as button (b68600a)
 - style(web,ui): polish preset bar, dialogs, param labels and onboarding popover (9b34e3c)
 - revert: per-input mixer delay and the Align button (#644) (ff3f0f0)
@@ -87,16 +122,16 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 - test(web): measure the mobile details sheet in one frame (#618) (3a98576)
 - refactor(core): drop the Dragonfly name from the reverbs (#618) (31ac0ad)
 
-
-
 ## [0.19.0] - 2026-12-15
+
 ### Added
+
 - feat(ui): pill-rounded HardwareButton & ButtonGroup and header icon polish (5922254)
 
-
-
 ## [0.18.0] - 2026-12-15
+
 ### Added
+
 - feat(web): always show confirmation popup before closing tab or browser (393b306)
 - feat(ui): tuning fork icon for the pitch shifter block, block icon polish (0a0ae1b)
 - feat(dsp): rebuild the pitch shifter on Signalsmith Stretch and enable it (#320) (1a747df)
@@ -112,6 +147,7 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 - feat(core): Mono Synth voice engine (#590) (2515b08)
 
 ### Fixed
+
 - fix(e2e): resume the synth-midi AudioContext before module imports on Firefox (5a86b0e)
 - fix(ci): React strokeWidth in block icons, update stale e2e labels (3fec3d3)
 - fix(ci): update stale UI tests, skip non-portable whammy-up impulse golden (64df5e0)
@@ -122,6 +158,7 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 - fix(core): use std::numbers::pi in the pitch tracker for MSVC (776ad02)
 
 ### Changed
+
 - chore(dco): remediate missing sign-off on 393b3060 (97b5ec9)
 - chore(dco): rename config to lowercase dco.yml and allow remediation commits (811313b)
 - test(e2e): skip the audible synth-midi test where Firefox has no running AudioContext (192ce36)
@@ -131,13 +168,11 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 - docs(synth): plan, corpus recording guide and pitch_labeler tool (#589) (bdf01d9)
 - chore(deps-dev): bump fake-indexeddb from 6.2.5 to 6.2.8 (0bf2467)
 
-
-
 ## [0.17.1] - 2026-12-15
+
 ### Changed
+
 - chore(dco): rename config to lowercase dco.yml and allow remediation commits (46c1b6e)
-
-
 
 ## [0.17.0] - 2026-12-10
 

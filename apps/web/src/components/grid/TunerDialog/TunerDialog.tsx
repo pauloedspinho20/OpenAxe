@@ -25,6 +25,7 @@ export function TunerDialog({ open, onClose, analyser }: TunerDialogProps) {
       title="Tuner"
       width="min(480px, 90vw)"
       mobilePresentation="sheet"
+      data-tour="tuner-dialog"
       headerActions={
         <HardwareButton
           size="small"
@@ -36,12 +37,10 @@ export function TunerDialog({ open, onClose, analyser }: TunerDialogProps) {
         />
       }
     >
-      <div data-tour="tuner-dialog">
-        <Tuner analyser={analyser} size="full" />
-        <p className="label" style={{ color: 'var(--ink-3)', textAlign: 'center' }}>
-          Output muted while tuning
-        </p>
-      </div>
+      <Tuner analyser={analyser} size="full" />
+      <p className="label" style={{ color: 'var(--ink-3)', textAlign: 'center' }}>
+        Output muted while tuning
+      </p>
     </Dialog>
   )
 }
