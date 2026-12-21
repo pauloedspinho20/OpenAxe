@@ -1,4 +1,11 @@
-import { BottomSheet, HardwareButton, HelpIcon, MidiIcon, SettingsIcon, Toggle } from '@openaxe/ui'
+import {
+  BottomSheet,
+  HardwareButton,
+  HardwareSwitch,
+  HelpIcon,
+  MidiIcon,
+  SettingsIcon,
+} from '@openaxe/ui'
 import type { Theme } from '../../../hooks/useTheme'
 import { HeaderPerfWidget } from '../HeaderPerfWidget/HeaderPerfWidget'
 import styles from './MobileToolsSheet.module.css'
@@ -40,7 +47,7 @@ export function MobileToolsSheet({
         <span className={`label ${styles.sectionLabel}`}>Appearance</span>
         <div className={styles.row}>
           <span className={styles.rowLabel}>Chassis finish</span>
-          <Toggle
+          <HardwareSwitch
             label="Theme"
             checked={theme === 'light'}
             onChange={(checked) => onThemeChange(checked ? 'light' : 'dark')}

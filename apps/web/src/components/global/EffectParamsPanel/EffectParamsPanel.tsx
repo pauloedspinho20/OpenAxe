@@ -1,5 +1,11 @@
 import { memo, useCallback, useEffect, useMemo, useState } from 'react'
-import { Fader, HardwareKnob, ParamGroup, Select, type ContextMenuAnchor } from '@openaxe/ui'
+import {
+  HardwareFader,
+  HardwareKnob,
+  ParamGroup,
+  Select,
+  type ContextMenuAnchor,
+} from '@openaxe/ui'
 import type { Block } from '@/engine/blocks/Block'
 import {
   DEFAULT_KNOB_SIZE,
@@ -217,7 +223,7 @@ export function EffectParamsPanel({ blockId, block }: EffectParamsPanelProps) {
             })
           }}
         >
-          <Fader
+          <HardwareFader
             label={field.label}
             value={current}
             min={field.min}

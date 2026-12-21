@@ -13,6 +13,17 @@ export { Kbd } from './Kbd/Kbd'
 export type { KbdProps } from './Kbd/Kbd'
 export { Toggle } from './Toggle/Toggle'
 export type { ToggleProps } from './Toggle/Toggle'
+export { HardwareSwitch } from './HardwareSwitch/HardwareSwitch'
+export type { HardwareSwitchProps } from './HardwareSwitch/HardwareSwitch'
+export { HARDWARE_SWITCH_SIZES, computeSwitchLighting } from './HardwareSwitch/geometry'
+export type { HardwareSwitchSize, SwitchLighting } from './HardwareSwitch/geometry'
+export { HARDWARE_SWITCH_VARIANTS } from './HardwareSwitch/variants'
+export type {
+  BuiltinHardwareSwitchVariant,
+  HardwareSwitchVariant,
+  HardwareSwitchVariantRenderProps,
+  HardwareSwitchVariantRenderer,
+} from './HardwareSwitch/variants'
 export { HardwareButton } from './HardwareButton/HardwareButton'
 export type { HardwareButtonProps } from './HardwareButton/HardwareButton'
 export { ButtonGroup } from './ButtonGroup/ButtonGroup'
@@ -23,6 +34,25 @@ export { IconButton } from './IconButton/IconButton'
 export type { IconButtonProps } from './IconButton/IconButton'
 export { Fader } from './Fader/Fader'
 export type { FaderProps } from './Fader/Fader'
+export { HardwareFader } from './HardwareFader/HardwareFader'
+export type { HardwareFaderProps } from './HardwareFader/HardwareFader'
+export {
+  HARDWARE_FADER_SIZES,
+  computeFaderLighting,
+  normalizeValue,
+} from './HardwareFader/geometry'
+export type {
+  FaderLighting,
+  HardwareFaderOrientation,
+  HardwareFaderSize,
+} from './HardwareFader/geometry'
+export { HARDWARE_FADER_VARIANTS } from './HardwareFader/variants'
+export type {
+  BuiltinHardwareFaderVariant,
+  HardwareFaderVariant,
+  HardwareFaderVariantRenderProps,
+  HardwareFaderVariantRenderer,
+} from './HardwareFader/variants'
 export { Knob } from './Knob/Knob'
 export type { KnobProps } from './Knob/Knob'
 export { HardwareKnob } from './HardwareKnob/HardwareKnob'

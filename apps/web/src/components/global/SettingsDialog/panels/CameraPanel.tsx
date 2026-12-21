@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { HardwareButton, Select, Toggle, toast } from '@openaxe/ui'
+import { HardwareButton, HardwareSwitch, Select, toast } from '@openaxe/ui'
 import { cameraController, isCameraSupported } from '../../../../motion/cameraController'
 import type { LostTrackingBehavior, MotionFeatureId, QualityLevel } from '../../../../motion/types'
 import { MOTION_FEATURE_BY_ID, MOTION_FEATURES } from '../../../../motion/features'
@@ -299,8 +299,12 @@ export function CameraPanel() {
         </div>
 
         <div className={styles.row}>
-          <Toggle label="Mirror preview" checked={mirrored} onChange={setMirrored} />
-          <Toggle label="Left-handed player" checked={leftHanded} onChange={setLeftHanded} />
+          <HardwareSwitch label="Mirror preview" checked={mirrored} onChange={setMirrored} />
+          <HardwareSwitch
+            label="Left-handed player"
+            checked={leftHanded}
+            onChange={setLeftHanded}
+          />
         </div>
       </section>
 
@@ -331,7 +335,7 @@ export function CameraPanel() {
       <section className={settingsStyles.section}>
         <span className={`label ${settingsStyles.sectionLabel}`}>RIG control</span>
         <div className={styles.row}>
-          <Toggle
+          <HardwareSwitch
             label="Arm RIG sound control (per session)"
             checked={rigArmed}
             onChange={setRigArmed}
@@ -346,12 +350,12 @@ export function CameraPanel() {
           )}
         </div>
         <div className={styles.row}>
-          <Toggle
+          <HardwareSwitch
             label="Gesture preset switching"
             checked={rigPresetGesturesEnabled}
             onChange={setRigPresetGesturesEnabled}
           />
-          <Toggle
+          <HardwareSwitch
             label="Synth expression CC"
             checked={synthExpressionEnabled}
             onChange={(on) => setSynthExpression(on)}
@@ -462,7 +466,7 @@ export function CameraPanel() {
               onClick={() => clearNeckCalibration(calKey)}
             />
           )}
-          <Toggle
+          <HardwareSwitch
             label="Hands-free THEORY gestures"
             checked={theoryNavEnabled}
             onChange={setTheoryNavEnabled}
@@ -484,7 +488,7 @@ export function CameraPanel() {
           </p>
         )}
         <div className={styles.row}>
-          <Toggle
+          <HardwareSwitch
             label="Posture observations (non-medical)"
             checked={postureObservationsEnabled}
             onChange={setPostureObservationsEnabled}
@@ -508,7 +512,7 @@ export function CameraPanel() {
       <section className={settingsStyles.section}>
         <span className={`label ${settingsStyles.sectionLabel}`}>MIDI</span>
         <div className={styles.row}>
-          <Toggle
+          <HardwareSwitch
             label="Send gestures as MIDI"
             checked={midiEnabled}
             onChange={(on) => setDeviceEnabled(CAMERA_MIDI_DEVICE_ID, on)}

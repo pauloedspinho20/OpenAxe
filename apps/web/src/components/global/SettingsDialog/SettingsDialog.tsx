@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import type { GraphRig } from '../../../engine/GraphRig'
 import type { EngineStatus } from '../../../hooks/useAudioEngine'
-import { ButtonGroup, Dialog, HardwareButton, HelpIcon } from '@openaxe/ui'
+import { ButtonGroup, Dialog, HardwareButton, HardwareSwitch, HelpIcon } from '@openaxe/ui'
+import { useTheme } from '../../../hooks/useTheme'
 import { getShellKind } from '../../../native/openaxe'
 import { startTour } from '../../../onboarding/tourRunner'
 import { SETTINGS_TABS, useSettingsStore, type SettingsTab } from '../../../state/settingsStore'
+import { HeaderPerfWidget } from '../HeaderPerfWidget/HeaderPerfWidget'
 import styles from './SettingsDialog.module.css'
 import { AudioPanel } from './panels/AudioPanel'
 import { SoundPanel } from './panels/SoundPanel'
@@ -67,6 +69,7 @@ export function SettingsDialog({
   const tabs = SETTINGS_TABS.filter((id) => id !== 'camera' || getShellKind() !== 'plugin')
   const tab = tabs.includes(storedTab) ? storedTab : 'audio'
   const setTab = useSettingsStore((s) => s.setSettingsTab)
+  const { theme, setTheme } = useTheme()
 
   useEffect(() => {
     if (open) clearTone3000Messages()
@@ -100,14 +103,26 @@ export function SettingsDialog({
       className={styles.dialog}
       mobilePresentation="fullscreen"
       headerActions={
-        <HardwareButton
-          size="small"
-          icon={<HelpIcon size={14} />}
-          iconOnly
-          label="Tour this dialog"
-          title="Tour Settings & Audio I/O"
-          onClick={() => void startTour('settings')}
-        />
+        <>
+          <HardwareSwitch
+            label="Theme"
+            labelPosition="left"
+            led={false}
+            checked={theme === 'light'}
+            onChange={(checked) => setTheme(checked ? 'light' : 'dark')}
+          />
+          <span className={styles.headerDivider} aria-hidden="true" />
+          <HeaderPerfWidget context={context} />
+          <span className={styles.headerDivider} aria-hidden="true" />
+          <HardwareButton
+            size="small"
+            icon={<HelpIcon size={14} />}
+            iconOnly
+            label="Tour this dialog"
+            title="Tour Settings & Audio I/O"
+            onClick={() => void startTour('settings')}
+          />
+        </>
       }
     >
       <div ref={tabsRef} className={styles.tabs} data-tour="settings-tabs">

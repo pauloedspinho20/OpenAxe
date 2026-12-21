@@ -1,5 +1,5 @@
 import type { MouseEvent } from 'react'
-import { HardwareKnob, Select, Toggle } from '@openaxe/ui'
+import { HardwareKnob, HardwareSwitch, Select } from '@openaxe/ui'
 import { knobMapping } from '../../../effects/knobTaper'
 import type { ParamFieldSchema } from '../../../effects/paramSchema'
 import type { GraphRig } from '../../../engine/GraphRig'
@@ -105,7 +105,7 @@ export function SynthDetailsPanel({
         title={field.description}
         {...(blockId ? { onContextMenu: onOpenMidiMenu(field) } : {})}
       >
-        <Toggle
+        <HardwareSwitch
           label={labelOverride ?? field.label}
           checked={checked}
           onChange={(next) => setParam(field.key, next ? 1 : 0)}

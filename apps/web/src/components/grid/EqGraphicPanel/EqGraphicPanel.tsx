@@ -1,5 +1,5 @@
 import type { MouseEvent } from 'react'
-import { Fader, HardwareButton } from '@openaxe/ui'
+import { HardwareButton, HardwareFader } from '@openaxe/ui'
 import { EQ_GRAPHIC_BANDS, type ParamFieldSchema } from '../../../effects/paramSchema'
 import type { EffectParams } from '../../../engine/blocks/Block'
 import styles from './EqGraphicPanel.module.css'
@@ -24,7 +24,7 @@ export function EqGraphicPanel({ fields, values, setParam, onOpenMidiMenu }: Pro
           const value = values[field.key]
           return (
             <div key={field.key} onContextMenu={onOpenMidiMenu(field)}>
-              <Fader
+              <HardwareFader
                 label={field.label}
                 value={typeof value === 'number' ? value : 0}
                 min={field.min}

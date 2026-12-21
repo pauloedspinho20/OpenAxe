@@ -197,17 +197,6 @@ function buildRigSteps(ctx: TourRuntimeContext): TourStepSpec[] {
     beforeEnter: (h) => h.ensureView('rig'),
   })
 
-  if (!ctx.isMobile) {
-    steps.push({
-      element: T('header-perf'),
-      title: 'Performance & Latency Readout',
-      description:
-        'Keep an eye on live main-thread load (CPU), JS heap (MEM), and reported audio round-trip latency (LAT) right in the header.',
-      side: 'bottom',
-      skipIfMissing: true,
-    })
-  }
-
   return steps
 }
 
@@ -1059,6 +1048,15 @@ function buildSettingsSteps(ctx: TourRuntimeContext): TourStepSpec[] {
         'Settings are grouped into tabs: Audio, Sound, MIDI, Camera, General, Tone3000, and Storage. Settings reopens on the last tab you used.',
       side: 'bottom',
       waitForSelector: T('settings-tabs'),
+      beforeEnter: (h) => showSettingsTab(h, 'audio'),
+    },
+    {
+      element: T('header-perf'),
+      title: 'Performance & Latency Readout',
+      description:
+        'Keep an eye on live main-thread load (CPU), JS heap (MEM), and reported audio round-trip latency (LAT) right in the Settings header.',
+      side: 'bottom',
+      waitForSelector: T('header-perf'),
       beforeEnter: (h) => showSettingsTab(h, 'audio'),
     },
     {

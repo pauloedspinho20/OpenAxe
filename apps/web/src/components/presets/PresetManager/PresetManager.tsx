@@ -18,7 +18,7 @@ import {
   HardwareButton,
   HelpIcon,
   OutlineButton,
-  Toggle,
+  HardwareSwitch,
   toast,
 } from '@openaxe/ui'
 import { shouldWarnBeforeDiscarding } from '../../../presets/unsavedChanges'
@@ -836,7 +836,7 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
                 Loading "{displayConfirm.preset.name}" will lose them.
               </p>
               {/* Only DISCARD honours this, as in the preset bar's prompt. */}
-              <Toggle
+              <HardwareSwitch
                 labelPosition="left"
                 label="Don't ask again"
                 checked={dontAskAgain}

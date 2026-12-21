@@ -472,4 +472,17 @@ describe('components/SettingsDialog', () => {
       expect(screen.getByText(/Guided tours reset/)).toBeInTheDocument()
     })
   })
+
+  describe('header', () => {
+    it('renders the performance widget in the dialog header next to the help button', () => {
+      const { container } = renderDialog()
+      const perf = container.querySelector('[data-tour="header-perf"]')
+      const helpBtn = screen.getByRole('button', { name: 'Tour this dialog' })
+      expect(perf).toBeInTheDocument()
+      expect(perf?.parentElement).toBe(helpBtn.parentElement)
+      expect(perf).toHaveTextContent('CPU')
+      expect(perf).toHaveTextContent('MEM')
+      expect(perf).toHaveTextContent('LAT')
+    })
+  })
 })

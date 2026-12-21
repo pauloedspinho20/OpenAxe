@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { HardwareButton, Select, Toggle, toast } from '@openaxe/ui'
+import { HardwareButton, HardwareSwitch, Select, toast } from '@openaxe/ui'
 import { getShellKind } from '../../../../native/openaxe'
 import { requestMidiAccess, sendAllNotesOff } from '../../../../midi/midiAccess'
 import {
@@ -122,7 +122,7 @@ export function MidiPanel() {
                 onClick={() => removeDisconnectedDevice(cfg.id)}
               />
             )}
-            <Toggle
+            <HardwareSwitch
               label={`Enable ${displayName}`}
               checked={cfg.enabled}
               onChange={(checked) => setDeviceEnabled(cfg.id, checked)}

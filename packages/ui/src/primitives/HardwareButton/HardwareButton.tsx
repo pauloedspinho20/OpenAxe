@@ -7,7 +7,7 @@ export interface HardwareButtonProps {
   onClick?: ((e: MouseEvent<HTMLButtonElement>) => void) | undefined
   onContextMenu?: ((e: MouseEvent<HTMLButtonElement>) => void) | undefined
   type?: 'button' | 'submit' | 'reset' | undefined
-  variant?: 'default' | 'accent' | 'danger' | undefined
+  variant?: 'default' | 'accent' | 'danger' | 'success' | undefined
   /**
    * Semantic tone for pressed/active `default` buttons:
    * - `'selected'` (default): neutral raised (selected segment, tab, chosen option)

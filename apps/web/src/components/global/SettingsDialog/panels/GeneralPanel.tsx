@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { HardwareButton, Select, Toggle } from '@openaxe/ui'
+import { HardwareButton, HardwareSwitch, Select } from '@openaxe/ui'
 import pkg from '../../../../../package.json'
 import { useSettingsStore } from '../../../../state/settingsStore'
 import { THEME_LABELS, useTheme, type Theme } from '../../../../hooks/useTheme'
@@ -58,7 +58,7 @@ export function GeneralPanel() {
       <section className={styles.section} data-tour="settings-general">
         <span className={`label ${styles.sectionLabel}`}>Presets</span>
         <div className={styles.row}>
-          <Toggle
+          <HardwareSwitch
             label="Warn about unsaved changes"
             labelPosition="left"
             checked={warnUnsavedPreset}
@@ -96,7 +96,11 @@ export function GeneralPanel() {
         <section className={styles.section}>
           <span className={`label ${styles.sectionLabel}`}>Startup</span>
           <div className={styles.row}>
-            <Toggle label="Power on muted" checked={powerOnMuted} onChange={setPowerOnMuted} />
+            <HardwareSwitch
+              label="Power on muted"
+              checked={powerOnMuted}
+              onChange={setPowerOnMuted}
+            />
           </div>
           <p className={styles.sectionHint}>
             {powerOnMuted
@@ -109,7 +113,7 @@ export function GeneralPanel() {
       <section className={styles.section}>
         <span className={`label ${styles.sectionLabel}`}>Updates</span>
         <div className={styles.row}>
-          <Toggle
+          <HardwareSwitch
             label="Check for updates"
             labelPosition="left"
             checked={checkForUpdates}

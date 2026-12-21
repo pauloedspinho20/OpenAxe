@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { HardwareButton, Toggle, toast } from '@openaxe/ui'
+import { HardwareButton, HardwareSwitch, toast } from '@openaxe/ui'
 
 import { useCaptureStore } from './captureStore'
 import { applyCaptureAlignment, autoDelaySamples, driftCorrectionFor } from './captureWasm'
@@ -217,7 +217,7 @@ export function AlignmentPanel({ onRunAnalysis }: AlignmentPanelProps) {
               />
             </div>
 
-            <Toggle
+            <HardwareSwitch
               label={
                 analysis.polarityInverted
                   ? 'Invert Polarity (detected inverted)'
@@ -228,7 +228,7 @@ export function AlignmentPanel({ onRunAnalysis }: AlignmentPanelProps) {
               onChange={setInvertPolarity}
             />
             {driftCorrectionFor(analysis) && (
-              <Toggle
+              <HardwareSwitch
                 label={`Correct Clock Drift (${analysis.clockDriftSamples} smp)`}
                 checked={correctClockDrift}
                 disabled={isLocked}

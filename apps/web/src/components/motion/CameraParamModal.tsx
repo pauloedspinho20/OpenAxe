@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { create } from 'zustand'
-import { Dialog, HardwareButton, HelpIcon, Select, Toggle } from '@openaxe/ui'
+import { Dialog, HardwareButton, HardwareSwitch, HelpIcon, Select } from '@openaxe/ui'
 import { startTour } from '../../onboarding/tourRunner'
 import { MOTION_FEATURES } from '../../motion/features'
 import type { RigCurve } from '../../motion/rigControl'
@@ -146,7 +146,7 @@ function CameraParamModalBody({
             <option value="ease">Ease</option>
             <option value="expo">Exponential</option>
           </Select>
-          <Toggle label="Invert direction" checked={invert} onChange={setInvert} />
+          <HardwareSwitch label="Invert direction" checked={invert} onChange={setInvert} />
         </div>
 
         <p className={styles.hintText}>

@@ -9,7 +9,7 @@ import {
   readDataBundleFromFile,
   type DataBundle,
 } from '../../../../settings/dataBundle'
-import { HardwareButton, Toggle } from '@openaxe/ui'
+import { HardwareButton, HardwareSwitch } from '@openaxe/ui'
 import { PanelMessages } from './PanelMessages'
 import styles from '../SettingsDialog.module.css'
 
@@ -205,7 +205,7 @@ export function StoragePanel({ cacheVersion }: { cacheVersion: number }) {
               This permanently deletes every preset, scene, MIDI mapping, library entry, and cached
               file on this device, then reloads the app. This cannot be undone.
             </p>
-            <Toggle
+            <HardwareSwitch
               label="Also sign out of Tone3000"
               checked={signOutOnDelete}
               onChange={setSignOutOnDelete}

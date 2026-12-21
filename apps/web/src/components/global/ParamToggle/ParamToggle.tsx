@@ -1,5 +1,5 @@
 import type { MouseEvent } from 'react'
-import { HardwareButton } from '@openaxe/ui'
+import { HardwareButton, type HardwareButtonProps } from '@openaxe/ui'
 import type { ToggleField } from '@/effects/paramSchema'
 import styles from './ParamToggle.module.css'
 
@@ -10,6 +10,7 @@ interface ParamToggleProps {
   highlighted: boolean
   /** Small and uncaptioned, for a row of switches (the Mixer's channel strips). */
   compact?: boolean
+  variant?: HardwareButtonProps['variant']
   onChange: (value: number) => void
   onContextMenu?: ((e: MouseEvent<HTMLElement>) => void) | undefined
 }
@@ -20,6 +21,7 @@ export function ParamToggle({
   value,
   highlighted,
   compact = false,
+  variant = 'default',
   onChange,
   onContextMenu,
 }: ParamToggleProps) {
@@ -37,6 +39,7 @@ export function ParamToggle({
         ariaLabel={field.ariaLabel}
         title={field.description}
         active={on}
+        variant={variant}
         tone="on"
         size={compact ? 'small' : 'medium'}
         disabled={field.disabled}
