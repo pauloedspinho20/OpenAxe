@@ -71,6 +71,11 @@ body {
   outline-offset: 2px;
 }
 
+::selection {
+  background-color: var(--accent);
+  color: var(--ink-1);
+}
+
 /* The site header brings its own background, border and blur. */
 .page > .header {
   padding: 0;

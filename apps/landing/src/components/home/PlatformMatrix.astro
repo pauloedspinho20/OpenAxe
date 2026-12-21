@@ -22,120 +22,127 @@ const TELEMETRY: { value: string; count?: number; label: string; fill: number }[
 ]
 ---
 
-<CymaticsBand id="platforms" labelledby="platforms-title" score="riff" align="full">
-  {/* Old app builds link to /#download; land them here. */}
-  <span id="download" class="anchor" aria-hidden="true"></span>
-  <div class="section-head" data-reveal="mask">
-    <span class="kicker">One engine, everywhere</span>
-    <h2 id="platforms-title">Same C++ engine on web, desktop &amp; DAW</h2>
-    <p>
-      Every block runs on the same C++20 DSP engine — adding {STATS.engineLatencyMs} ms of its own
-      latency — with your rigs and captures working identically across targets.
-    </p>
-  </div>
-
-  <dl class="telemetry" data-reveal-stagger data-reveal-variant="led">
-    {TELEMETRY.map((item) => (
-      <div class="meter-cell" style={`--meter-fill: ${item.fill}%`}>
-        <dt>{item.label}</dt>
-        <dd data-count={item.count}>{item.value}</dd>
-        <span class="meter-bar" aria-hidden="true">
-          <span class="meter-fill"></span>
-        </span>
-      </div>
-    ))}
-  </dl>
-
-  <ul class="platforms" data-reveal-stagger data-reveal-variant="scale">
-    {PLATFORMS.map((p) => (
-      <li>
-        <RackCard title={p.name} status={p.status} headingLevel={3}>
-          <BrandList items={p.brands} label={`${p.name} runs on`} />
-          {p.cta && (
-            <HardwareButton
-              slot="footer"
-              label={p.cta.label}
-              href={p.cta.href}
-              size="small"
-              variant={p.id === 'web' ? 'accent' : 'default'}
-            />
-          )}
-        </RackCard>
-      </li>
-    ))}
-  </ul>
-
-  <details class="matrix-drawer" data-reveal="fade">
-    <summary>
-      <span>Compare capabilities by platform</span>
-      <span class="drawer-hint">Web · Desktop · VST3/CLAP/AU</span>
-    </summary>
-    <div class="table-wrap" tabindex="0" role="region" aria-labelledby="matrix-caption">
-      <table>
-        <caption id="matrix-caption" class="visually-hidden">
-          What each version can do
-        </caption>
-        <thead>
-          <tr>
-            <th scope="col">
-              <span class="visually-hidden">Capability</span>
-            </th>
-            {COLUMNS.map((p) => (
-              <th scope="col">
-                <span class="col-head">
-                  {p.name}
-                  <span class="col-marks" aria-hidden="true">
-                    {p.brands.map((b) => (
-                      <BrandIcon id={b.id} size={13} />
-                    ))}
-                  </span>
-                </span>
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {CAPABILITIES.map((row) => (
-            <tr>
-              <th scope="row">{row.label}</th>
-              {COLUMNS.map((p) => {
-                const v = row.support[p.id]
-                return (
-                  <td>
-                    {v === true ? (
-                      <span class="yes">
-                        <span aria-hidden="true">●</span>
-                        <span class="visually-hidden">Yes</span>
-                      </span>
-                    ) : v === false ? (
-                      <span class="no">
-                        <span aria-hidden="true">–</span>
-                        <span class="visually-hidden">No</span>
-                      </span>
-                    ) : (
-                      v
-                    )}
-                  </td>
-                )
-              })}
-            </tr>
-          ))}
-          <tr>
-            <th scope="row">Audio path</th>
-            {COLUMNS.map((p) => (
-              <td>{LATENCY[p.id]}</td>
-            ))}
-          </tr>
-        </tbody>
-      </table>
+<section id="platforms" class="section">
+  <div class="container">
+    {/* Old app builds link to /#download; land them here. */}
+    <span id="download" class="anchor" aria-hidden="true"></span>
+    <div class="section-head" data-reveal="mask">
+      <span class="kicker">One engine, everywhere</span>
+      <h2 id="platforms-title">Same C++ engine on web, desktop &amp; DAW</h2>
+      <p>
+        Every block runs on the same C++20 DSP engine — adding {STATS.engineLatencyMs} ms of its own
+        latency — with your rigs and captures working identically across targets.
+      </p>
     </div>
-  </details>
 
-  <div class="actions after" data-reveal="fade">
-    <HardwareButton label="Download desktop & plugin" href="/download" variant="accent" />
-    <HardwareButton label="Browser & DAW compatibility" href="/compatibility" />
+    <dl class="telemetry" data-reveal-stagger data-reveal-variant="led">
+      {TELEMETRY.map((item) => (
+        <div class="meter-cell" style={`--meter-fill: ${item.fill}%`}>
+          <dt>{item.label}</dt>
+          <dd data-count={item.count}>{item.value}</dd>
+          <span class="meter-bar" aria-hidden="true">
+            <span class="meter-fill"></span>
+          </span>
+        </div>
+      ))}
+    </dl>
+
+    <ul class="platforms" data-reveal-stagger data-reveal-variant="scale">
+      {PLATFORMS.map((p) => (
+        <li>
+          <RackCard title={p.name} status={p.status} headingLevel={3}>
+            <BrandList items={p.brands} label={`${p.name} runs on`} />
+            {p.cta && (
+              <HardwareButton
+                slot="footer"
+                label={p.cta.label}
+                href={p.cta.href}
+                size="small"
+                variant={p.id === 'web' ? 'accent' : 'default'}
+              />
+            )}
+          </RackCard>
+        </li>
+      ))}
+    </ul>
+
+    <details class="matrix-drawer" data-reveal="fade">
+      <summary>
+        <span>Compare capabilities by platform</span>
+        <span class="drawer-hint">Web · Desktop · VST3/CLAP/AU</span>
+      </summary>
+      <div class="table-wrap" tabindex="0" role="region" aria-labelledby="matrix-caption">
+        <table>
+          <caption id="matrix-caption" class="visually-hidden">
+            What each version can do
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">
+                <span class="visually-hidden">Capability</span>
+              </th>
+              {COLUMNS.map((p) => (
+                <th scope="col">
+                  <span class="col-head">
+                    {p.name}
+                    <span class="col-marks" aria-hidden="true">
+                      {p.brands.map((b) => (
+                        <BrandIcon id={b.id} size={13} />
+                      ))}
+                    </span>
+                  </span>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {CAPABILITIES.map((row) => (
+              <tr>
+                <th scope="row">{row.label}</th>
+                {COLUMNS.map((p) => {
+                  const v = row.support[p.id]
+                  return (
+                    <td>
+                      {v === true ? (
+                        <span class="yes">
+                          <span aria-hidden="true">●</span>
+                          <span class="visually-hidden">Yes</span>
+                        </span>
+                      ) : v === false ? (
+                        <span class="no">
+                          <span aria-hidden="true">–</span>
+                          <span class="visually-hidden">No</span>
+                        </span>
+                      ) : (
+                        v
+                      )}
+                    </td>
+                  )
+                })}
+              </tr>
+            ))}
+            <tr>
+              <th scope="row">Audio path</th>
+              {COLUMNS.map((p) => (
+                <td>{LATENCY[p.id]}</td>
+              ))}
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </details>
+
+    <div class="actions after" data-reveal="fade">
+      <HardwareButton
+        size="large"
+        label="Download desktop & plugin"
+        href="/download"
+        variant="accent"
+      />
+      <HardwareButton size="large" label="Browser & DAW compatibility" href="/compatibility" />
+    </div>
   </div>
-</CymaticsBand>
+</section>
 
 <style>
   section {

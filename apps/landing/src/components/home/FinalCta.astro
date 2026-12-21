@@ -6,16 +6,20 @@ import CymaticsBand from './CymaticsBand.astro'
 ---
 
 <CymaticsBand id="play" labelledby="play-title" score="tuning">
-  <div class="copy" data-reveal="scale">
+  <div class="section-head" data-reveal="scale">
     <span class="kicker">Ready when you are</span>
-    <h2 id="play-title">Plug in. Play.</h2>
     <p>
       Open OpenAxe in your browser now, or download the desktop app and the plugin. Free, open
       source, no account.
     </p>
     <div class="actions">
-      <HardwareButton label="Play in your browser" href={WEB_APP_URL} variant="accent" />
-      <HardwareButton label="Download" href="/download" />
+      <HardwareButton
+        size="large"
+        label="Play in your browser"
+        href={WEB_APP_URL}
+        variant="accent"
+      />
+      <HardwareButton size="large" label="Download" href="/download" />
     </div>
   </div>
 </CymaticsBand>
