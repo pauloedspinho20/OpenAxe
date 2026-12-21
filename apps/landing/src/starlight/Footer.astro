@@ -2,11 +2,34 @@
 /** Edit link and last-updated date, prev/next, then the site footer. */
 import EditLink from '@astrojs/starlight/components/EditLink.astro'
 import LastUpdated from '@astrojs/starlight/components/LastUpdated.astro'
+import { HardwareButton } from '@openaxe/ui'
 import SiteFooter from '../components/SiteFooter.astro'
+import { BUY_ME_A_COFFEE_URL, GITHUB_SPONSORS_URL, SUPPORT_PATH } from '../data/site'
 import Pagination from './Pagination.astro'
 ---
 
 <footer class="docs-footer">
+  <aside class="support-callout" aria-label="Support OpenAxe">
+    <p>
+      <strong>Support OpenAxe</strong> — free, open-source guitar &amp; bass rig. Help fund ongoing
+      development.
+    </p>
+    <div class="support-actions">
+      <HardwareButton
+        label="GitHub Sponsors"
+        href={GITHUB_SPONSORS_URL}
+        target="_blank"
+        size="small"
+      />
+      <HardwareButton
+        label="Buy Me a Coffee"
+        href={BUY_ME_A_COFFEE_URL}
+        target="_blank"
+        size="small"
+      />
+      <HardwareButton label="Learn more" href={SUPPORT_PATH} size="small" />
+    </div>
+  </aside>
   <div class="meta">
     <EditLink />
     <LastUpdated />
@@ -24,12 +47,42 @@ import Pagination from './Pagination.astro'
     gap: var(--sp-5);
   }
 
+  .support-callout {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-3);
+    margin-top: var(--sp-7);
+    padding: var(--sp-4);
+    border: 1px solid var(--seam-strong);
+    border-radius: var(--r-md);
+    background: var(--panel-recessed);
+  }
+
+  .support-callout p {
+    margin: 0;
+    font-size: 13.5px;
+    color: var(--ink-2);
+    line-height: 1.45;
+  }
+
+  .support-callout strong {
+    color: var(--ink-1);
+  }
+
+  .support-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-2);
+  }
+
   .meta {
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
     gap: var(--sp-2) var(--sp-6);
-    margin-top: var(--sp-7);
+    margin-top: var(--sp-2);
     font-size: 13px;
     color: var(--ink-2);
   }

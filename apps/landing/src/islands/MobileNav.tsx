@@ -11,11 +11,12 @@ export interface MobileNavProps {
   items: ReadonlyArray<{ label: string; href: string; current: 'page' | boolean }>
   appUrl: string
   githubUrl: string
+  supportUrl?: string
 }
 
 const noSubscription = () => () => {}
 
-export default function MobileNav({ items, appUrl, githubUrl }: MobileNavProps) {
+export default function MobileNav({ items, appUrl, githubUrl, supportUrl }: MobileNavProps) {
   const [open, setOpen] = useState(false)
   // The drawer goes to <body>: inside the header, whose backdrop-filter makes
   // it the containing block for `position: fixed`, it is clipped to the bar.
@@ -46,6 +47,7 @@ export default function MobileNav({ items, appUrl, githubUrl }: MobileNavProps) 
             className={styles.item}
           />
         ))}
+        {supportUrl && <HardwareButton label="Support" href={supportUrl} className={styles.item} />}
         <HardwareButton label="GitHub" href={githubUrl} target="_blank" className={styles.item} />
         <HardwareButton
           label="Open the app"

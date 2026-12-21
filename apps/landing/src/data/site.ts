@@ -14,6 +14,9 @@ export function appUrl(_view?: string): string {
 export const GITHUB_URL = 'https://github.com/pauloedspinho20/OpenAxe'
 export const ISSUES_URL = `${GITHUB_URL}/issues`
 export const LICENSE_URL = `${GITHUB_URL}/blob/main/LICENSE`
+export const GITHUB_SPONSORS_URL = 'https://github.com/sponsors/pauloedspinho20'
+export const BUY_ME_A_COFFEE_URL = 'https://buymeacoffee.com/hotdogtor'
+export const SUPPORT_PATH = '/support'
 /** Version of this source tree; the downloadable one is LATEST_VERSION in ./releases. */
 export const VERSION: string = pkg.version
 
@@ -85,6 +88,9 @@ export const FOOTER_COLUMNS: readonly FooterColumn[] = [
   {
     title: 'Community',
     links: [
+      { label: 'Support OpenAxe', href: SUPPORT_PATH },
+      { label: 'GitHub Sponsors', href: GITHUB_SPONSORS_URL, external: true },
+      { label: 'Buy Me a Coffee', href: BUY_ME_A_COFFEE_URL, external: true },
       { label: 'Community', href: '/community' },
       { label: 'GitHub', href: GITHUB_URL, external: true },
       { label: 'Discussions', href: `${GITHUB_URL}/discussions`, external: true },

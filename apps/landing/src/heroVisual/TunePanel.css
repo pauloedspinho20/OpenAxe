@@ -5,7 +5,7 @@
   bottom: 16px;
   z-index: 1000;
   width: 340px;
-  max-height: calc(100dvh - 32px);
+  max-height: calc(100dvh - var(--header-h, 64px) - 32px);
   display: flex;
   flex-direction: column;
   background: var(--panel);

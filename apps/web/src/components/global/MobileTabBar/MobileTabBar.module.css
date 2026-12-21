@@ -54,6 +54,14 @@
   background: var(--ink-1);
 }
 
+.tabStatusActive {
+  color: var(--led-on);
+}
+
+.tabStatusActive.tabActive::before {
+  background: var(--led-on);
+}
+
 .icon {
   display: inline-flex;
   align-items: center;

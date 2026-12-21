@@ -1,6 +1,70 @@
+import type { ComponentType } from 'react'
 import type { Meta, StoryObj } from '@storybook/react'
-import { BlockIcon, HelpIcon, MidiIcon, PowerIcon, SettingsIcon } from './index'
-import type { BlockKind } from './BlockIcons'
+import {
+  BlockIcon,
+  CameraIcon,
+  CaptureIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  CloseIcon,
+  DotsHorizontalIcon,
+  ExitFullscreenIcon,
+  FullscreenIcon,
+  HelpIcon,
+  InputIcon,
+  LearnIcon,
+  MetronomeIcon,
+  MidiIcon,
+  MixerIcon,
+  OutputIcon,
+  PauseIcon,
+  PlayerIcon,
+  PlayIcon,
+  PlusIcon,
+  PowerIcon,
+  RedoIcon,
+  RigIcon,
+  SettingsIcon,
+  TabsIcon,
+  TheoryIcon,
+  UndoIcon,
+  VisualsIcon,
+  type BlockKind,
+  type IconProps,
+} from './index'
+
+const headerIcons: [string, ComponentType<IconProps>][] = [
+  ['Rig', RigIcon],
+  ['Theory', TheoryIcon],
+  ['Tabs', TabsIcon],
+  ['Player', PlayerIcon],
+  ['Visuals', VisualsIcon],
+  ['Capture', CaptureIcon],
+  ['Input', InputIcon],
+  ['Output', OutputIcon],
+  ['MIDI', MidiIcon],
+  ['Camera', CameraIcon],
+  ['Settings', SettingsIcon],
+  ['Power', PowerIcon],
+  ['Help', HelpIcon],
+  ['Learn', LearnIcon],
+  ['Fullscreen', FullscreenIcon],
+  ['Exit Fullscreen', ExitFullscreenIcon],
+]
+
+const generalIcons: [string, ComponentType<IconProps>][] = [
+  ['Mixer', MixerIcon],
+  ['More', DotsHorizontalIcon],
+  ['Close', CloseIcon],
+  ['Chevron Left', ChevronLeftIcon],
+  ['Chevron Right', ChevronRightIcon],
+  ['Play', PlayIcon],
+  ['Pause', PauseIcon],
+  ['Plus', PlusIcon],
+  ['Metronome', MetronomeIcon],
+  ['Undo', UndoIcon],
+  ['Redo', RedoIcon],
+]
 
 const blockKinds: BlockKind[] = [
   'amp',
@@ -10,6 +74,8 @@ const blockKinds: BlockKind[] = [
   'outboard',
   'space',
   'mixer',
+  'send',
+  'return',
   'noise-gate',
   'compressor',
   'eq',
@@ -24,7 +90,24 @@ const blockKinds: BlockKind[] = [
   'pitch-shifter',
   'granular-delay',
   'rotary',
+  'synth',
 ]
+
+const gridStyle = {
+  display: 'grid',
+  gridTemplateColumns: 'repeat(6, minmax(0, 1fr))',
+  gap: 16,
+  color: 'var(--ink-1)',
+} as const
+
+const cellStyle = {
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'center',
+  gap: 6,
+  fontSize: 11,
+  fontFamily: 'var(--font-display)',
+} as const
 
 const meta = {
   title: 'Icons/Library',
@@ -36,49 +119,35 @@ export default meta
 
 export const Header: StoryObj = {
   render: () => (
-    <div style={{ display: 'flex', gap: 24, alignItems: 'center', color: 'var(--ink-1)' }}>
-      <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
-        <SettingsIcon size={24} />
-        <small>Settings</small>
-      </span>
-      <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
-        <MidiIcon size={24} />
-        <small>MIDI</small>
-      </span>
-      <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
-        <PowerIcon size={24} />
-        <small>Power</small>
-      </span>
-      <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
-        <HelpIcon size={24} />
-        <small>Help</small>
-      </span>
+    <div style={gridStyle}>
+      {headerIcons.map(([name, Glyph]) => (
+        <span key={name} style={cellStyle}>
+          <Glyph size={24} />
+          {name}
+        </span>
+      ))}
+    </div>
+  ),
+}
+
+export const General: StoryObj = {
+  render: () => (
+    <div style={gridStyle}>
+      {generalIcons.map(([name, Glyph]) => (
+        <span key={name} style={cellStyle}>
+          <Glyph size={24} />
+          {name}
+        </span>
+      ))}
     </div>
   ),
 }
 
 export const Blocks: StoryObj = {
   render: () => (
-    <div
-      style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(6, minmax(0, 1fr))',
-        gap: 16,
-        color: 'var(--ink-1)',
-      }}
-    >
+    <div style={gridStyle}>
       {blockKinds.map((k) => (
-        <span
-          key={k}
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            gap: 6,
-            fontSize: 11,
-            fontFamily: 'var(--font-display)',
-          }}
-        >
+        <span key={k} style={cellStyle}>
           <BlockIcon kind={k} size={24} />
           {k}
         </span>

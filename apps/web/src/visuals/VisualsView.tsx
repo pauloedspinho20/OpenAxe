@@ -45,6 +45,8 @@ export interface VisualsViewProps {
   outputAnalyser: AudioTap | null
   /** Dry input tap (4096-pt, the tuner's). */
   inputAnalyser: AudioTap | null
+  /** Notifies the shell when live visual recording starts or stops. */
+  onRecordingChange?: (recording: boolean) => void
 }
 
 const SOURCE_LABEL: Record<AudioSourceMode, string> = {
@@ -73,6 +75,7 @@ export function VisualsView({
   rig,
   outputAnalyser,
   inputAnalyser,
+  onRecordingChange,
 }: VisualsViewProps) {
   const canUndo = useVisualsHistory((s) => s.canUndo)
   const canRedo = useVisualsHistory((s) => s.canRedo)
@@ -406,14 +409,20 @@ export function VisualsView({
   }
 
   const recordingRef = useRef(recording)
+  const onRecordingChangeRef = useRef(onRecordingChange)
+  useEffect(() => {
+    onRecordingChangeRef.current = onRecordingChange
+  }, [onRecordingChange])
   useEffect(() => {
     recordingRef.current = recording
+    onRecordingChangeRef.current?.(Boolean(recording))
   }, [recording])
   useEffect(
     () => () => {
       // Unmount mid-recording: stop capture and drop it.
       recordingRef.current?.rec.cancel()
       recordingRef.current?.cleanup()
+      onRecordingChangeRef.current?.(false)
     },
     [],
   )

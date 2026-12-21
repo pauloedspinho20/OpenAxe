@@ -127,6 +127,12 @@
   flex-direction: column;
 }
 
+.viewNav .viewStatusActive,
+.viewNav .viewStatusActive:hover,
+.viewNav .viewStatusActive[aria-current='page'] {
+  color: var(--led-on);
+}
+
 .viewPane {
   flex: 1;
   min-height: 0;

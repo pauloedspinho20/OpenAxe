@@ -50,6 +50,9 @@ import type { MidiConfig } from '../midi/midiConfigStore'
 import { Tone3000Library } from '../tone3000/library'
 import type { Tone3000LibraryEntry } from '../tone3000/library'
 import { FACTORY_SETUP_KEY } from '../factory/factorySetup'
+import { clearFactoryMediaSeedState } from '../media/factoryMedia'
+import { clearFactorySetsSeedState } from '../media/factorySets'
+import { clearFactoryTheorySeedState } from '../media/theory/factoryExercises'
 import {
   useIOStore,
   type InputChannelMode,
@@ -444,6 +447,9 @@ export async function deleteAllData(options: { signOutTone3000: boolean }): Prom
   localStorage.removeItem(THEME_KEY)
   clearOnboardingProgress()
   localStorage.removeItem(FACTORY_SETUP_KEY)
+  clearFactoryTheorySeedState()
+  clearFactoryMediaSeedState()
+  clearFactorySetsSeedState()
   localStorage.removeItem(IO_STORAGE_KEY)
   localStorage.removeItem(SETTINGS_STORAGE_KEY)
   if (options.signOutTone3000) {
