@@ -32,7 +32,10 @@ body {
 }
 
 body {
-  background: var(--chassis);
+  background-color: var(--chassis);
+  background-image: url('../assets/chassis-texture.png');
+  background-repeat: repeat;
+  /*  background-size: 32px 36px; */
   color: var(--ink-1);
   overflow-x: hidden;
   user-select: none;
