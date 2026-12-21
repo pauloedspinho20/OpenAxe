@@ -1,3 +1,5 @@
+import { cinematicDof } from './scenes/cinematicDof/definition'
+import { cloudLab } from './scenes/cloudLab/definition'
 import { cymatics } from './scenes/cymatics/definition'
 import { digitalCore } from './scenes/digitalCore/definition'
 import { distilledCube } from './scenes/distilledCube/definition'
@@ -7,6 +9,7 @@ import { fractalStudio } from './scenes/fractalStudio/definition'
 import { holoGrid } from './scenes/holoGrid/definition'
 import { neonKaleidoscope } from './scenes/neonKaleidoscope/definition'
 import { neuralBrain } from './scenes/neuralBrain/definition'
+import { phaseTransition } from './scenes/phaseTransition/definition'
 import { physarum } from './scenes/physarum/definition'
 import { plasmaGlobe } from './scenes/plasmaGlobe/definition'
 import { playerOutlineScene } from './scenes/playerOutline/definition'
@@ -36,6 +39,9 @@ export const SCENES: readonly SceneDefinition[] = [
   physarum,
   ferrofluid,
   singularity,
+  cloudLab,
+  cinematicDof,
+  phaseTransition,
   playerOutlineScene,
 ]
 

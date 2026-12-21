@@ -74,6 +74,7 @@ export function InputDeviceDialog({ open, onClose, engine }: InputDeviceDialogPr
       title="Input"
       width="min(360px, 90vw)"
       mobilePresentation="sheet"
+      data-tour="input-dialog"
       headerActions={
         <HardwareButton
           size="small"
@@ -85,81 +86,79 @@ export function InputDeviceDialog({ open, onClose, engine }: InputDeviceDialogPr
         />
       }
     >
-      <div data-tour="input-dialog">
-        {!isPluginShell && (
-          <Select
-            label="Device"
-            value={io.inputDeviceId}
-            onChange={(e) => io.setInputDevice(e.target.value)}
-          >
-            <option value="">Default input</option>
-            {io.inputDevices.map((d) => (
-              <option key={d.deviceId} value={d.deviceId}>
-                {d.label}
-              </option>
-            ))}
-          </Select>
-        )}
-        {!isPluginShell && <MicFeedbackNotice />}
-
+      {!isPluginShell && (
         <Select
-          label="Channel"
-          value={io.inputChannel}
-          onChange={(e) => io.setInputChannel(e.target.value as InputChannelMode)}
+          label="Device"
+          value={io.inputDeviceId}
+          onChange={(e) => io.setInputDevice(e.target.value)}
         >
-          <option value="l">Ch 1</option>
-          <option value="r">Ch 2</option>
-          <option value="stereo">Stereo</option>
-          <option value="sum">Ch 1+2</option>
+          <option value="">Default input</option>
+          {io.inputDevices.map((d) => (
+            <option key={d.deviceId} value={d.deviceId}>
+              {d.label}
+            </option>
+          ))}
         </Select>
+      )}
+      {!isPluginShell && <MicFeedbackNotice />}
 
-        {/* DI audition — bundled samples that loop through the rig, muting live mic */}
+      <Select
+        label="Channel"
+        value={io.inputChannel}
+        onChange={(e) => io.setInputChannel(e.target.value as InputChannelMode)}
+      >
+        <option value="l">Ch 1</option>
+        <option value="r">Ch 2</option>
+        <option value="stereo">Stereo</option>
+        <option value="sum">Ch 1+2</option>
+      </Select>
 
-        <Select
-          label="DI Sample"
-          value={effectiveSelected}
-          onChange={handleSelectChange}
-          disabled={!engineReady}
-          title={DI_SAMPLES.find((s) => s.id === effectiveSelected)?.description}
-        >
-          <optgroup label="Guitar">
-            {guitarSamples.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.label}
-              </option>
-            ))}
-          </optgroup>
-          <optgroup label="Bass">
-            {bassSamples.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.label}
-              </option>
-            ))}
-          </optgroup>
-        </Select>
+      {/* DI audition — bundled samples that loop through the rig, muting live mic */}
 
-        <HardwareButton
-          label={diPlaying ? 'Pause' : 'Play'}
-          icon={diPlaying ? <PauseIcon /> : <PlayIcon />}
-          onClick={handlePlayPause}
-          disabled={!canPlay}
-          active={diPlaying}
-          tone="on"
-          aria-pressed={diPlaying}
-          aria-label={diPlaying ? 'Pause DI sample' : 'Play DI sample'}
-          title={
-            !engineReady
-              ? 'Engine not ready'
-              : diPlaying
-                ? 'Pause — restores live input'
-                : 'Play — mutes live input, loops through rig'
-          }
-        ></HardwareButton>
+      <Select
+        label="DI Sample"
+        value={effectiveSelected}
+        onChange={handleSelectChange}
+        disabled={!engineReady}
+        title={DI_SAMPLES.find((s) => s.id === effectiveSelected)?.description}
+      >
+        <optgroup label="Guitar">
+          {guitarSamples.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.label}
+            </option>
+          ))}
+        </optgroup>
+        <optgroup label="Bass">
+          {bassSamples.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.label}
+            </option>
+          ))}
+        </optgroup>
+      </Select>
 
-        {diPlaying && <Hint>Playing DI — live input muted</Hint>}
-        {diError && <ErrorText>{diError}</ErrorText>}
-        {io.micError && <ErrorText>{io.micError}</ErrorText>}
-      </div>
+      <HardwareButton
+        label={diPlaying ? 'Pause' : 'Play'}
+        icon={diPlaying ? <PauseIcon /> : <PlayIcon />}
+        onClick={handlePlayPause}
+        disabled={!canPlay}
+        active={diPlaying}
+        tone="on"
+        aria-pressed={diPlaying}
+        aria-label={diPlaying ? 'Pause DI sample' : 'Play DI sample'}
+        title={
+          !engineReady
+            ? 'Engine not ready'
+            : diPlaying
+              ? 'Pause — restores live input'
+              : 'Play — mutes live input, loops through rig'
+        }
+      ></HardwareButton>
+
+      {diPlaying && <Hint>Playing DI — live input muted</Hint>}
+      {diError && <ErrorText>{diError}</ErrorText>}
+      {io.micError && <ErrorText>{io.micError}</ErrorText>}
     </Dialog>
   )
 }
