@@ -45,6 +45,7 @@ std::string UiIndexPath(const std::string& argv0) {
       exe_dir / "ui" / "index.html",
       exe_dir / ".." / "ui" / "index.html",
       exe_dir / ".." / "Resources" / "ui" / "index.html",
+      exe_dir / ".." / "share" / "openaxe" / "ui" / "index.html",
       exe_dir / ".." / "share" / "openaxe-desktop" / "ui" / "index.html",
   };
   for (const auto& c : candidates) {

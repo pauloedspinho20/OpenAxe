@@ -624,7 +624,9 @@ if(IPLUG2_AVAILABLE AND VST3_SDK_AVAILABLE)
     target_link_libraries(openaxe_standalone PRIVATE iPlug2)
   endif()
   target_compile_definitions(openaxe_standalone PRIVATE APP_API=1 STANDALONE_APP=1)
-  set_target_properties(openaxe_standalone PROPERTIES EXCLUDE_FROM_ALL TRUE)
+  set_target_properties(openaxe_standalone PROPERTIES
+    EXCLUDE_FROM_ALL TRUE
+    OUTPUT_NAME "${OPENAXE_PLUG_NAME}")
   if(APPLE)
     # A real .app bundle, not a bare executable. SWELL brings up the host
     # window through NSApplication, which macOS only wires up properly for a
@@ -632,7 +634,6 @@ if(IPLUG2_AVAILABLE AND VST3_SDK_AVAILABLE)
     # window, which is exactly what it did.
     set_target_properties(openaxe_standalone PROPERTIES
       MACOSX_BUNDLE TRUE
-      OUTPUT_NAME "${OPENAXE_PLUG_NAME}"
       MACOSX_BUNDLE_INFO_PLIST "${OPENAXE_APP_PLIST}")
     openaxe_write_pkginfo(openaxe_standalone)
 

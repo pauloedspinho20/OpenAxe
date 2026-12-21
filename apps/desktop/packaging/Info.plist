@@ -9,7 +9,7 @@
   <key>CFBundleIdentifier</key>
   <string>com.openaxe.desktop</string>
   <key>CFBundleExecutable</key>
-  <string>openaxe_desktop</string>
+  <string>OpenAxe</string>
   <key>CFBundleIconFile</key>
   <string>openaxe.icns</string>
   <key>CFBundlePackageType</key>
