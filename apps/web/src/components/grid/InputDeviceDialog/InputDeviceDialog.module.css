@@ -42,25 +42,14 @@
   min-width: 34px;
 }
 
-.portSelect {
+.portSelectWrap {
   flex: 1 1 110px;
-  padding: 4px 6px;
-  font-size: 12px;
-  color: var(--ink-1);
-  background: var(--bg-1);
-  border: 1px solid var(--line-2);
-  border-radius: var(--r-sm);
+  min-width: 100px;
 }
 
 .portLabelInput {
   flex: 1 1 80px;
   min-width: 72px;
-  padding: 4px 6px;
-  font-size: 12px;
-  color: var(--ink-1);
-  background: var(--bg-1);
-  border: 1px solid var(--line-2);
-  border-radius: var(--r-sm);
 }
 
 .portSub {

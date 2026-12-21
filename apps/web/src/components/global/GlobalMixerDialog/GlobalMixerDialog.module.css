@@ -43,14 +43,7 @@
 
 .cueSelect {
   width: 100%;
-  max-width: 100px;
-  padding: 2px 4px;
-  font-size: 10px;
-  font-family: var(--font-mono);
-  color: var(--ink-1);
-  background: var(--bg-1);
-  border: 1px solid var(--line-2);
-  border-radius: var(--r-sm);
+  max-width: 108px;
 }
 
 .levels {

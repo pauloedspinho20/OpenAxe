@@ -8,7 +8,15 @@ import { getShellKind } from '../../../native/openaxe'
 import { buildInputChannelOptions, minRequiredChannels } from '../../../state/channelRouting'
 import { IN_RAIL, MAX_RAIL_INPUTS } from '../../../engine/gridConfig'
 import { MicFeedbackNotice } from '../../global/MicFeedbackNotice/MicFeedbackNotice'
-import { Dialog, Select, ErrorText, Hint, HardwareButton, HelpIcon } from '@openaxe/ui'
+import {
+  Dialog,
+  SelectField,
+  InputField,
+  ErrorText,
+  Hint,
+  HardwareButton,
+  HelpIcon,
+} from '@openaxe/ui'
 import { startTour } from '../../../onboarding/tourRunner'
 import { PauseIcon, PlayIcon } from '../../../../../../packages/ui/src/icons/GeneraIcons'
 import styles from './InputDeviceDialog.module.css'
@@ -100,7 +108,7 @@ export function InputDeviceDialog({ open, onClose, engine }: InputDeviceDialogPr
       }
     >
       {!isPluginShell && (
-        <Select
+        <SelectField
           label="Device"
           value={io.inputDeviceId}
           onChange={(e) => io.setInputDevice(e.target.value)}
@@ -111,12 +119,12 @@ export function InputDeviceDialog({ open, onClose, engine }: InputDeviceDialogPr
               {d.label}
             </option>
           ))}
-        </Select>
+        </SelectField>
       )}
       {!isPluginShell && <MicFeedbackNotice />}
 
       {isPluginShell ? (
-        <Select
+        <SelectField
           label="Channel"
           value={io.inputChannel}
           onChange={(e) => io.setInputChannel(e.target.value as InputChannelMode)}
@@ -125,7 +133,7 @@ export function InputDeviceDialog({ open, onClose, engine }: InputDeviceDialogPr
           <option value="r">Ch 2</option>
           <option value="stereo">Stereo</option>
           <option value="sum">Ch 1+2</option>
-        </Select>
+        </SelectField>
       ) : (
         <div className={styles.portsSection}>
           <div className={styles.portsHeader}>
@@ -143,23 +151,24 @@ export function InputDeviceDialog({ open, onClose, engine }: InputDeviceDialogPr
                 <div key={portCfg.port} className={styles.portRow}>
                   <div className={styles.portTop}>
                     <span className={styles.portBadge}>IN {portCfg.port + 1}</span>
-                    <select
-                      className={styles.portSelect}
-                      aria-label={`IN ${portCfg.port + 1} channel`}
-                      value={portCfg.channel}
-                      onChange={(e) =>
-                        io.updateRailInput(portCfg.port, {
-                          channel: e.target.value as InputChannelMode,
-                        })
-                      }
-                    >
-                      {channelOptions.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
-                    <input
+                    <div className={styles.portSelectWrap}>
+                      <SelectField
+                        aria-label={`IN ${portCfg.port + 1} channel`}
+                        value={portCfg.channel}
+                        onChange={(e) =>
+                          io.updateRailInput(portCfg.port, {
+                            channel: e.target.value as InputChannelMode,
+                          })
+                        }
+                      >
+                        {channelOptions.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </SelectField>
+                    </div>
+                    <InputField
                       type="text"
                       className={styles.portLabelInput}
                       placeholder="Label"
@@ -214,7 +223,7 @@ export function InputDeviceDialog({ open, onClose, engine }: InputDeviceDialogPr
             })}
           </div>
           {multiMode && (
-            <Select
+            <SelectField
               label="Tuner / DI Target"
               value={String(io.tunerInputPort)}
               onChange={(e) => io.setTunerInputPort(Number(e.target.value))}
@@ -224,13 +233,13 @@ export function InputDeviceDialog({ open, onClose, engine }: InputDeviceDialogPr
                   {p.label ? `IN ${p.port + 1} (${p.label})` : `IN ${p.port + 1}`}
                 </option>
               ))}
-            </Select>
+            </SelectField>
           )}
         </div>
       )}
 
       {/* DI audition — bundled samples that loop through the rig, muting live mic */}
-      <Select
+      <SelectField
         label="DI Sample"
         value={effectiveSelected}
         onChange={handleSelectChange}
@@ -251,7 +260,7 @@ export function InputDeviceDialog({ open, onClose, engine }: InputDeviceDialogPr
             </option>
           ))}
         </optgroup>
-      </Select>
+      </SelectField>
 
       <HardwareButton
         label={diPlaying ? 'Pause' : 'Play'}

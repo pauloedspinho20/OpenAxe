@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { HardwareButton } from '@openaxe/ui'
+import { HardwareButton, InputField, SelectField } from '@openaxe/ui'
 import { useStudioStore } from './studioStore'
 import { useTempoStore } from '../state/tempoStore'
 import { useIOStore } from '../state/ioStore'
@@ -134,7 +134,7 @@ export function StudioView({ onEditTrackInRig }: StudioViewProps) {
     <div className={styles.root} data-tour="studio-view">
       {/* Transport & Project Toolbar */}
       <div className={styles.toolbar}>
-        <input
+        <InputField
           type="text"
           className={styles.projectInput}
           aria-label="Project name"
@@ -174,19 +174,19 @@ export function StudioView({ onEditTrackInRig }: StudioViewProps) {
         <div className={styles.controlsGroup}>
           <label className={styles.inlineField}>
             <span>Rec</span>
-            <select
+            <SelectField
               aria-label="Record mode"
               value={recordMode}
               onChange={(e) => setRecordMode(e.target.value as 'di' | 'wet')}
             >
               <option value="di">Dry DI + Live Rig</option>
               <option value="wet">Print Wet</option>
-            </select>
+            </SelectField>
           </label>
 
           <label className={styles.inlineField}>
             <span>Snap</span>
-            <select
+            <SelectField
               aria-label="Grid snap"
               value={snapDivision}
               onChange={(e) => setSnapDivision(e.target.value as StudioSnapDivision)}
@@ -197,7 +197,7 @@ export function StudioView({ onEditTrackInRig }: StudioViewProps) {
               <option value="1/8">1/8</option>
               <option value="1/16">1/16</option>
               <option value="off">Off</option>
-            </select>
+            </SelectField>
           </label>
 
           <label className={styles.inlineField}>
@@ -290,7 +290,7 @@ export function StudioView({ onEditTrackInRig }: StudioViewProps) {
           {selectedClip.takes && selectedClip.takes.length > 1 && (
             <label className={styles.inlineField}>
               <span>Take</span>
-              <select
+              <SelectField
                 aria-label="Active clip take"
                 value={selectedClip.activeTakeId ?? selectedClip.takes[0]!.id}
                 onChange={(e) => selectClipTake(selectedTrack.id, selectedClip.id, e.target.value)}
@@ -300,7 +300,7 @@ export function StudioView({ onEditTrackInRig }: StudioViewProps) {
                     {tk.name}
                   </option>
                 ))}
-              </select>
+              </SelectField>
             </label>
           )}
           <HardwareButton
@@ -336,7 +336,7 @@ export function StudioView({ onEditTrackInRig }: StudioViewProps) {
               >
                 <div className={styles.trackTop}>
                   <span className={styles.trackKind}>{track.kind.toUpperCase()}</span>
-                  <input
+                  <InputField
                     type="text"
                     className={styles.trackNameInput}
                     aria-label="Track name"
@@ -430,19 +430,19 @@ export function StudioView({ onEditTrackInRig }: StudioViewProps) {
                     onChange={(e) => updateTrack(track.id, { volume: Number(e.target.value) })}
                   />
                   {railInputs.length > 1 && track.kind !== 'midi' && (
-                    <select
+                    <SelectField
                       className={styles.portMini}
                       aria-label={`${track.name} input port`}
-                      value={track.inputPort}
+                      value={String(track.inputPort)}
                       onClick={(e) => e.stopPropagation()}
                       onChange={(e) => updateTrack(track.id, { inputPort: Number(e.target.value) })}
                     >
                       {railInputs.map((inp) => (
-                        <option key={inp.port} value={inp.port}>
+                        <option key={inp.port} value={String(inp.port)}>
                           IN {inp.port + 1}
                         </option>
                       ))}
-                    </select>
+                    </SelectField>
                   )}
                 </div>
               </div>

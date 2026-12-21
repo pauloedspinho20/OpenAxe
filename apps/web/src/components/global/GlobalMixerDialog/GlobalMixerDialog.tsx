@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Dialog, HardwareButton, HardwareFader, HardwareKnob, Led } from '@openaxe/ui'
+import { Dialog, HardwareButton, HardwareFader, HardwareKnob, Led, SelectField } from '@openaxe/ui'
 import { gainDb } from '../../../effects/paramSchema'
 import {
   GLOBAL_MIXER_CHANNELS,
@@ -167,19 +167,20 @@ export function GlobalMixerDialog({ rig }: GlobalMixerDialogProps) {
               </div>
 
               {showCueRouting && key !== 'rig' && (
-                <select
-                  className={styles.cueSelect}
-                  aria-label={`${name} output bus`}
-                  title={`Route ${name} to an output bus`}
-                  value={ch.outputPort}
-                  onChange={(e) => setChannelOutputPort(key, Number(e.target.value))}
-                >
-                  {railOutputs.map((out) => (
-                    <option key={out.port} value={out.port}>
-                      {out.label ? `OUT ${out.port + 1} (${out.label})` : `OUT ${out.port + 1}`}
-                    </option>
-                  ))}
-                </select>
+                <div className={styles.cueSelect}>
+                  <SelectField
+                    aria-label={`${name} output bus`}
+                    title={`Route ${name} to an output bus`}
+                    value={String(ch.outputPort)}
+                    onChange={(e) => setChannelOutputPort(key, Number(e.target.value))}
+                  >
+                    {railOutputs.map((out) => (
+                      <option key={out.port} value={String(out.port)}>
+                        {out.label ? `OUT ${out.port + 1} (${out.label})` : `OUT ${out.port + 1}`}
+                      </option>
+                    ))}
+                  </SelectField>
+                </div>
               )}
 
               <div className={styles.levels}>

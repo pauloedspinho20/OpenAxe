@@ -1,5 +1,13 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { ButtonGroup, Drawer, HardwareButton, PlusIcon, Select, Stepper } from '@openaxe/ui'
+import {
+  ButtonGroup,
+  Drawer,
+  HardwareButton,
+  InputField,
+  PlusIcon,
+  Select,
+  Stepper,
+} from '@openaxe/ui'
 
 import { AUDIO_ACCEPT, formatTime } from './decode'
 import { LinkGlyph, NoteGlyph, SpotifyGlyph, TabGlyph, YouTubeGlyph } from './icons'
@@ -403,7 +411,7 @@ export function MediaCenter({
               </Select>
             )}
           </div>
-          <input
+          <InputField
             className={styles.search}
             type="search"
             placeholder="Search · 120 bpm · key:Am"
@@ -678,7 +686,7 @@ function LibraryRow({
             )}
           </span>
           {editing ? (
-            <input
+            <InputField
               className={styles.renameInput}
               value={name}
               autoFocus
@@ -757,7 +765,7 @@ function LibraryRow({
               </option>
             ))}
           </Select>
-          <input
+          <InputField
             value={tagText}
             placeholder="Tags: rock, easy, set 1"
             onChange={(e) => setTagText(e.target.value)}

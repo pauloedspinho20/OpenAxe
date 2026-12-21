@@ -5,7 +5,7 @@
  * on narrow/tablet viewports.
  */
 import type { model, Settings } from '@coderline/alphatab'
-import { ButtonGroup, Drawer, HardwareButton, Select } from '@openaxe/ui'
+import { ButtonGroup, Drawer, HardwareButton, InputField, Select } from '@openaxe/ui'
 import { useState, type ReactNode } from 'react'
 
 import styles from '../MediaCenter.module.css'
@@ -62,21 +62,19 @@ export interface TrackSidebarProps {
 
 function SongInfo({ score, apply }: { score: model.Score; apply: Apply }) {
   const field = (key: keyof ops.SongInfo, label: string) => (
-    <label className={t.field}>
-      <span>{label}</span>
-      <input
-        defaultValue={score[key]}
-        key={`${key}:${score[key]}`}
-        onBlur={(e) => {
-          if (e.target.value !== score[key])
-            apply((sc, s) => ops.setSongInfo(sc, { [key]: e.target.value }, s))
-        }}
-        onKeyDown={(e) => {
-          e.stopPropagation()
-          if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
-        }}
-      />
-    </label>
+    <InputField
+      label={label}
+      defaultValue={score[key]}
+      key={`${key}:${score[key]}`}
+      onBlur={(e) => {
+        if (e.target.value !== score[key])
+          apply((sc, s) => ops.setSongInfo(sc, { [key]: e.target.value }, s))
+      }}
+      onKeyDown={(e) => {
+        e.stopPropagation()
+        if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+      }}
+    />
   )
   return (
     <details className={t.sideSection}>
@@ -133,7 +131,7 @@ function TrackRow(p: TrackSidebarProps & { index: number }) {
           {staff.isPercussion ? <I.DrumIcon size={15} /> : <I.TabIcon size={15} />}
         </button>
         {renaming ? (
-          <input
+          <InputField
             className={t.cellInput}
             defaultValue={track.name}
             autoFocus

@@ -9,7 +9,7 @@ import {
 import { MAX_RAIL_OUTPUTS, OUT_RAIL } from '../../../engine/gridConfig'
 import { getShellKind } from '../../../native/openaxe'
 import styles from './OutputDeviceDialog.module.css'
-import { Dialog, HardwareButton, HelpIcon, Select } from '@openaxe/ui'
+import { Dialog, HardwareButton, HelpIcon, InputField, Select, SelectField } from '@openaxe/ui'
 import { startTour } from '../../../onboarding/tourRunner'
 import {
   BlockSpectrum,
@@ -132,8 +132,8 @@ export function OutputDeviceDialog({ open, onClose, rig }: OutputDeviceDialogPro
                 <div key={outCfg.port} className={styles.portRow}>
                   <div className={styles.portTop}>
                     <span className={styles.portBadge}>OUT {outCfg.port + 1}</span>
-                    <select
-                      className={styles.portSelect}
+                    <SelectField
+                      className={styles.portSelectWrap}
                       aria-label={`OUT ${outCfg.port + 1} channel`}
                       value={outCfg.channel}
                       onChange={(e) =>
@@ -147,8 +147,8 @@ export function OutputDeviceDialog({ open, onClose, rig }: OutputDeviceDialogPro
                           {opt.label}
                         </option>
                       ))}
-                    </select>
-                    <input
+                    </SelectField>
+                    <InputField
                       type="text"
                       className={styles.portLabelInput}
                       placeholder="Label"

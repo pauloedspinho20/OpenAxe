@@ -17,6 +17,7 @@ import {
   Dialog,
   HardwareButton,
   HelpIcon,
+  InputField,
   OutlineButton,
   HardwareSwitch,
   toast,
@@ -412,7 +413,7 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
       <div key={slot} className={styles.row}>
         <span className={styles.slotIndex}>{String(slot + 1).padStart(3, '0')}</span>
         {savingSlot === slot ? (
-          <input
+          <InputField
             autoFocus
             className={styles.nameInput}
             placeholder="Preset name"
@@ -425,7 +426,7 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
             onBlur={() => void commitSave(slot)}
           />
         ) : renamingSlot === slot ? (
-          <input
+          <InputField
             autoFocus
             className={styles.nameInput}
             value={renameValue}
@@ -661,7 +662,7 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
       >
         {!pickTarget && (
           <div className={styles.saveRow} data-tour="presets-io">
-            <input
+            <InputField
               type="text"
               className={styles.nameInput}
               placeholder="Preset name"
@@ -695,7 +696,7 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
 
         {isMobile && (
           <div className={styles.filterBar} data-tour="presets-search">
-            <input
+            <InputField
               type="search"
               className={styles.filterInput}
               placeholder="Filter presets"

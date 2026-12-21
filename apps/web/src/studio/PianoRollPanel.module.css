@@ -32,15 +32,6 @@
   color: var(--ink-2);
 }
 
-.field select {
-  padding: 2px 6px;
-  font-size: 11px;
-  color: var(--ink-1);
-  background: var(--bg-1);
-  border: 1px solid var(--line-2);
-  border-radius: var(--r-sm);
-}
-
 .gridWrap {
   overflow-x: auto;
   max-height: 240px;

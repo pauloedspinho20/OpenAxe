@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { HardwareButton } from '@openaxe/ui'
+import { HardwareButton, SelectField } from '@openaxe/ui'
 import { useStudioStore } from './studioStore'
 import type { StudioMidiTarget, StudioTrack } from './types'
 import styles from './PianoRollPanel.module.css'
@@ -89,9 +89,9 @@ export function PianoRollPanel({ track }: PianoRollPanelProps) {
           onClick={() => updateTrack(track.id, { drumMode: !track.drumMode })}
         />
 
-        <label className={styles.field}>
+        <div className={styles.field}>
           <span>Target</span>
-          <select
+          <SelectField
             aria-label="MIDI output target"
             value={track.midiTarget}
             onChange={(e) =>
@@ -101,28 +101,28 @@ export function PianoRollPanel({ track }: PianoRollPanelProps) {
             <option value="soundfont">SoundFont2 (GM)</option>
             <option value="synth">Core SynthBlock</option>
             <option value="external">External MIDI Out</option>
-          </select>
-        </label>
+          </SelectField>
+        </div>
 
         {!track.drumMode && (
           <>
-            <label className={styles.field}>
+            <div className={styles.field}>
               <span>Key</span>
-              <select
+              <SelectField
                 aria-label="Scale guide root"
-                value={scaleRoot}
+                value={String(scaleRoot)}
                 onChange={(e) => setScaleRoot(Number(e.target.value))}
               >
                 {NOTE_NAMES.map((name, i) => (
-                  <option key={name} value={i}>
+                  <option key={name} value={String(i)}>
                     {name}
                   </option>
                 ))}
-              </select>
-            </label>
-            <label className={styles.field}>
+              </SelectField>
+            </div>
+            <div className={styles.field}>
               <span>Scale</span>
-              <select
+              <SelectField
                 aria-label="Scale guide mode"
                 value={scaleKind}
                 onChange={(e) => setScaleKind(e.target.value as keyof typeof SCALE_INTERVALS)}
@@ -131,23 +131,23 @@ export function PianoRollPanel({ track }: PianoRollPanelProps) {
                 <option value="major">Major</option>
                 <option value="minor">Natural Minor</option>
                 <option value="pentatonicMinor">Minor Pentatonic</option>
-              </select>
-            </label>
+              </SelectField>
+            </div>
           </>
         )}
 
-        <label className={styles.field}>
+        <div className={styles.field}>
           <span>Grid</span>
-          <select
+          <SelectField
             aria-label="MIDI grid step"
-            value={stepBeats}
+            value={String(stepBeats)}
             onChange={(e) => setStepBeats(Number(e.target.value))}
           >
-            <option value={1}>1/4</option>
-            <option value={0.5}>1/8</option>
-            <option value={0.25}>1/16</option>
-          </select>
-        </label>
+            <option value="1">1/4</option>
+            <option value="0.5">1/8</option>
+            <option value="0.25">1/16</option>
+          </SelectField>
+        </div>
 
         <label className={styles.field}>
           <span>Vel</span>

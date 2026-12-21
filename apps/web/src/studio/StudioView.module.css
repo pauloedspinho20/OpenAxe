@@ -20,14 +20,9 @@
 
 .projectInput {
   width: 170px;
-  padding: 4px 8px;
   font-family: var(--font-display);
   font-size: 12px;
   font-weight: 600;
-  color: var(--ink-1);
-  background: var(--bg-1);
-  border: 1px solid var(--line-2);
-  border-radius: var(--r-sm);
 }
 
 .transportGroup,
@@ -61,15 +56,6 @@
   gap: var(--sp-1);
   font-size: 11px;
   color: var(--ink-2);
-}
-
-.inlineField select {
-  padding: 3px 6px;
-  font-size: 11px;
-  color: var(--ink-1);
-  background: var(--bg-1);
-  border: 1px solid var(--line-2);
-  border-radius: var(--r-sm);
 }
 
 .clipBar {
@@ -158,18 +144,10 @@
 .trackNameInput {
   flex: 1;
   min-width: 0;
-  padding: 2px 4px;
+  height: 24px;
+  padding: 0 6px;
   font-size: 12px;
   font-weight: 600;
-  color: var(--ink-1);
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: var(--r-sm);
-}
-
-.trackNameInput:focus {
-  background: var(--bg-1);
-  border-color: var(--line-2);
 }
 
 .trackControls {
@@ -190,13 +168,8 @@
 }
 
 .portMini {
-  font-size: 10px;
-  font-family: var(--font-mono);
-  padding: 1px 4px;
-  color: var(--ink-1);
-  background: var(--bg-1);
-  border: 1px solid var(--line-2);
-  border-radius: var(--r-sm);
+  width: 76px;
+  flex-shrink: 0;
 }
 
 .timelineScroll {
