@@ -44,7 +44,10 @@ export const usePresetBankStore = create<PresetBankStoreState>()((set) => ({
     })
   },
 
-  reset: () => set({ slots: [], hydrated: false }),
+  reset: () => {
+    scheduler.cancel()
+    set({ slots: [], hydrated: false })
+  },
 }))
 
 function toBank(state: PresetBankStoreState): PresetBank {
@@ -58,12 +61,18 @@ function toBank(state: PresetBankStoreState): PresetBank {
 
 const scheduler = createAutosaveScheduler<PresetBank>((bank) => savePresetBank(bank), 250)
 
-usePresetBankStore.subscribe((state) => {
-  if (state.hydrated) scheduler.schedule(toBank(state))
+usePresetBankStore.subscribe((state, prevState) => {
+  if (state.hydrated && prevState.hydrated && state.slots !== prevState.slots) {
+    scheduler.schedule(toBank(state))
+  }
 })
 
 if (typeof window !== 'undefined') {
-  window.addEventListener('pagehide', () => flushPresetBank())
+  window.addEventListener('pagehide', () => {
+    // Only flush if there is an unsaved mutation pending — an unconditional
+    // flush on reload overwrites a freshly imported or deleted bank on disk.
+    if (scheduler.hasPending()) flushPresetBank()
+  })
 }
 
 /** Forces any pending debounced write immediately - tests, or before the page unloads. */

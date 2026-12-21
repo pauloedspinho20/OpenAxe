@@ -387,7 +387,7 @@ export function SceneBar({ rig }: SceneBarProps) {
                         />
                       ) : (
                         <HardwareButton
-                          fullWidth
+                          size="small"
                           label={`${i + 1}`}
                           tone={isActive ? 'led-on' : undefined}
                           active={isActive}

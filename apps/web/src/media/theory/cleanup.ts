@@ -4,7 +4,7 @@
  * (theory-tagged) items to delete. Items you starred, gave a learning status
  * or practised are always kept. Pure.
  */
-import { THEORY_TAG } from '../mediaViews'
+import { FACTORY_TAG, THEORY_TAG } from '../mediaViews'
 
 export interface CleanupItem {
   id: string
@@ -15,7 +15,8 @@ export interface CleanupItem {
   runs?: readonly unknown[] | undefined
 }
 
-export const isGenerated = (i: CleanupItem) => (i.tags ?? []).includes(THEORY_TAG)
+export const isGenerated = (i: CleanupItem) =>
+  (i.tags ?? []).includes(THEORY_TAG) && !(i.tags ?? []).includes(FACTORY_TAG)
 
 /** Starred, tracked or practised: the user cares about it. */
 export const isKept = (i: CleanupItem) => !!i.favorite || !!i.status || (i.runs?.length ?? 0) > 0

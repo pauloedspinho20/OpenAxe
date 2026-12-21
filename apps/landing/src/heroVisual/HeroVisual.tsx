@@ -7,11 +7,15 @@
  * Mounted by Hero.astro as `client:only="react"`, so it never renders on the
  * server and the static logo is what crawlers and no-JS visitors see.
  */
-import { useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 
 import { HeroKnob } from '../../../web/src/visuals/hero/HeroKnob'
 import { hasHardwareGpu } from '../../../web/src/visuals/hero/gpu'
 import { heroStore } from '../../../web/src/visuals/hero/settings'
+
+const DevTunePanel = import.meta.env.DEV
+  ? lazy(() => import('./TunePanel').then((m) => ({ default: m.TunePanel })))
+  : null
 
 export default function HeroVisual() {
   useEffect(() => {
@@ -57,9 +61,21 @@ export default function HeroVisual() {
     }
   }, [])
 
+  const tuneRequested =
+    import.meta.env.DEV &&
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).has('tune')
+
   return (
-    <div className="hero-knob-host">
-      <HeroKnob />
-    </div>
+    <>
+      <div className="hero-knob-host">
+        <HeroKnob />
+      </div>
+      {DevTunePanel && (
+        <Suspense fallback={null}>
+          <DevTunePanel defaultOpen={tuneRequested} />
+        </Suspense>
+      )}
+    </>
   )
 }

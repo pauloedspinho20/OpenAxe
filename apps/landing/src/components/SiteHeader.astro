@@ -10,7 +10,7 @@
  */
 import { HardwareButton } from '@openaxe/ui'
 import { LATEST_VERSION } from '../data/releases'
-import { cleanPath, GITHUB_URL, PRIMARY_NAV, WEB_APP_URL } from '../data/site'
+import { cleanPath, GITHUB_URL, PRIMARY_NAV, SUPPORT_PATH, WEB_APP_URL } from '../data/site'
 import MobileNav from '../islands/MobileNav'
 import ThemeToggle from './ThemeToggle.astro'
 import { BrandButton } from './brand/BrandButton'
@@ -73,6 +73,14 @@ const items = PRIMARY_NAV.map((item) => ({
 
     <div class="tools">
       <span class="wide-only">
+        <HardwareButton
+          label="Support"
+          href={SUPPORT_PATH}
+          size="small"
+          ariaCurrent={path === SUPPORT_PATH ? 'page' : undefined}
+        />
+      </span>
+      <span class="wide-only">
         <BrandButton
           brand="github"
           iconSize={14}
@@ -99,6 +107,7 @@ const items = PRIMARY_NAV.map((item) => ({
               items={items}
               appUrl={WEB_APP_URL}
               githubUrl={GITHUB_URL}
+              supportUrl={SUPPORT_PATH}
             />
           </span>
         </>

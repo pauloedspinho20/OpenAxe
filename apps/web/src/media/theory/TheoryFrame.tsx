@@ -31,6 +31,7 @@ export function ModeTabs() {
       mode="radiogroup"
       label="Theory mode"
       size="small"
+      uppercase
       value={mode}
       onChange={(m: Mode) => switchMode(m)}
       items={[
