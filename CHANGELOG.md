@@ -7,6 +7,35 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-21
+### Added
+- feat(web,ui): add Dialog data-tour prop, new visual scenes, and dialog updates (2fbf0db)
+- feat(landing): support homepage and landing sections in Media Studio (27dae78)
+- feat(landing): capture remaining docs screenshots and 6 automated demo videos (#679) (d678155)
+- feat(landing): section-aware multi-media docs and remove /for pages (#679) (e595da4)
+- feat(landing): automated component screenshots and dev media capture studio (#679) (6ec96c1)
+- feat(landing): playable rig, brand marks, motion and new pages (#679) (7ae7eb8)
+- feat(landing): add the blog and the changelog page (#678) (ee86c9b)
+- feat(landing): add the developer guide, split from the user guide (#677) (44cb0b7)
+- feat(landing): write the user guide, one page per tour and effect (#676) (296b374)
+- feat(landing): add the docs foundation with re-skinned Starlight (#675) (3800f7c)
+- feat(landing): add feature pages with OG images and an effects reference (451ab55)
+- feat(landing): redesign the home page with the design-system kit (0932683)
+- feat(landing): move the site to Astro (static) with shared layout and SEO (188d759)
+- feat(landing): match the 0.20 app and stop marketing the finishes (#681) (ab7341c)
+
+### Fixed
+- fix(web): hide dev Media Studio launcher pill under WebDriver automation (451a8cf)
+- fix(web): satisfy strict TypeScript checks in mediaStudioPlugin (adb0b23)
+- fix(visuals): stop inverting pointer Y in fluidSim and physarum (ab98766)
+- fix(licenses): leave the landing site out of the shipped npm notices (029a62e)
+
+### Changed
+- docs: update READMEs with Astro landing, Media Studio, new VISUALS scenes, and UI components (aeb6899)
+- chore(landing): polish hero/page title and refresh generated snapshots (#679) (bdd03c5)
+
+
+
 ## [0.21.0] - 2026-12-18
 
 ### Added
