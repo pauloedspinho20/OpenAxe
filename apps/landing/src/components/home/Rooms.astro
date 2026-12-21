@@ -45,25 +45,27 @@ const slides: RoomSlide[] = await Promise.all(
 )
 ---
 
-<CymaticsBand id="rooms" labelledby="rooms-title" score="arpeggio" align="full">
-  <div class="head-row">
-    <div class="section-head" data-reveal="mask">
-      <span class="kicker">Six views, one workspace</span>
-      <h2 id="rooms-title">{STATS.views} rooms, one app</h2>
-      <p>
-        Play through the rig, learn and practice, light it up with audio-reactive visuals, and
-        capture your own gear — switch rooms below to see each view.
-      </p>
+<section id="platforms" class="section">
+  <div class="container">
+    <div class="head-row">
+      <div class="section-head" data-reveal="mask">
+        <span class="kicker">Your complete guitar & bass rig</span>
+        <h2 id="rooms-title">{STATS.views} views, one app</h2>
+        <p>
+          Play through the rig, learn and practice, light it up with audio-reactive visuals, and
+          capture your own gear — switch rooms below to see each view.
+        </p>
+      </div>
+      <div class="head-cta" data-reveal="fade">
+        <HardwareButton label="All features" href="/features" size="small" />
+      </div>
     </div>
-    <div class="head-cta" data-reveal="fade">
-      <HardwareButton label="All features" href="/features" size="small" />
-    </div>
-  </div>
 
-  <div data-reveal="scale">
-    <RoomsShowcase client:visible rooms={slides} appUrl={WEB_APP_URL} />
+    <div data-reveal="scale">
+      <RoomsShowcase client:visible rooms={slides} appUrl={WEB_APP_URL} />
+    </div>
   </div>
-</CymaticsBand>
+</section>
 
 <style>
   .head-row {

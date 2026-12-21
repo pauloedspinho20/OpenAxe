@@ -46,6 +46,11 @@ textarea {
   -webkit-user-select: text;
 }
 
+::selection {
+  background-color: var(--accent);
+  color: var(--ink-1);
+}
+
 /* Desktop shell note: WKWebView treats a mousedown on an <img> as the start
    of a native "drag this image out" gesture unless told otherwise, which
    swallows the click entirely - no click event, no console error. Any image

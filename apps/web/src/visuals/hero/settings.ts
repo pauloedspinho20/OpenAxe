@@ -55,8 +55,8 @@ export const HERO_SETTINGS: HeroSettings = {
   landing: {
     minHz: 40,
     maxHz: 5220,
-    knobStart: 1,
-    opacity: 1,
+    knobStart: 0.5,
+    opacity: 0.4,
     scrim: 0,
     mobileParticles: 1,
     autoRotateEvery: 3.5,

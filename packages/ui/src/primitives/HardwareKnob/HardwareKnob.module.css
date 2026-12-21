@@ -33,8 +33,11 @@
 }
 
 .viewport:focus-visible:not(.pointerFocus):not(.dragging)::after {
-  border-color: var(--accent);
   box-shadow: 0 0 6px var(--accent-dim);
+}
+
+.viewport:focus-visible {
+  outline: none;
 }
 
 .pointerFocus {
