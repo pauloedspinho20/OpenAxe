@@ -60,7 +60,7 @@ describe('MidiManager', () => {
     openManager()
     render(<MidiManager />)
     expect(screen.getByText('1 of 1 hardware device enabled')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'MIDI Device Settings…' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'MIDI Device Settings' })).toBeInTheDocument()
     // Slot 0 trigger row is present.
     expect(screen.getByRole('button', { name: 'Clear Slot 1' })).toBeInTheDocument()
   })
@@ -108,7 +108,7 @@ describe('MidiManager', () => {
       learning: { actionKey: 'slot:0', action: { kind: 'slot', slot: 0 } },
     })
     render(<MidiManager />)
-    fireEvent.click(screen.getByRole('button', { name: 'Listening…' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Listening' }))
     expect(cancelSpy).toHaveBeenCalled()
   })
 

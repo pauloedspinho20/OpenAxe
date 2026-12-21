@@ -31,6 +31,7 @@ export function ModeTabs() {
       mode="radiogroup"
       label="Theory mode"
       size="small"
+      uppercase
       value={mode}
       onChange={(m: Mode) => switchMode(m)}
       items={[
@@ -428,9 +429,7 @@ export function StudyActions({
       )}
       <HardwareButton
         variant="accent"
-        label={
-          busy ? 'Creating…' : (generateLabel ?? (existing ? 'Open in tabs' : 'Study in tabs'))
-        }
+        label={busy ? 'Creating' : (generateLabel ?? (existing ? 'Open in tabs' : 'Study in tabs'))}
         disabled={busy || !plan}
         title={
           keys

@@ -24,23 +24,25 @@ const planned = PLATFORMS.filter((p) => p.status === 'planned')
     <div class="grid">
       <div class="intro">
         <h1 id="hero-title" class="enter enter--lcp" style="--enter-i: 0">
-          One modular rig. <em>Everywhere</em> you play.
+          Free your <em>chains</em>
         </h1>
         <p class="sub enter" style="--enter-i: 1">
-          Neural amp captures, cab IRs, effects and a guitar synth, plus tabs, theory, a practice
-          player, visuals and capture training. Free and open source, in your browser, on your
-          desktop or in your DAW.
+          Neural Amp Modeler, IRs, 20+ effects, synthesizer, tabs, music theory, media player and
+          reactive visuals. Free and open source, in your browser, on your desktop or in your DAW.
         </p>
+
         <div class="actions enter" style="--enter-i: 2">
-          <HardwareButton label="Play in your browser" href={WEB_APP_URL} variant="accent" />
+          <HardwareButton
+            size="large"
+            label="Play in your browser"
+            href={WEB_APP_URL}
+            variant="accent"
+          />
           <span data-download-cta>
-            <HardwareButton label="Download" href="/download" />
+            <HardwareButton size="large" label="Download" href="/download" />
           </span>
         </div>
-        <p class="fine enter" style="--enter-i: 3">
-          No account · No install · GPLv3
-        </p>
-        <ul class="availability enter" style="--enter-i: 4" aria-label="Where OpenAxe runs">
+        <ul class="availability enter" style="--enter-i: 3" aria-label="Where OpenAxe runs">
           {live.map((p) => (
             <li>
               <StatusLed status={p.status} label={p.name} />
@@ -116,7 +118,7 @@ const planned = PLATFORMS.filter((p) => p.status === 'planned')
   }
 
   /* The VISUALS Cymatics scene (apps/web/src/visuals/hero), started by
-     HeroVisual. Until it runs, or where it can't, the grid above stays. */
+      HeroVisual. Until it runs, or where it can't, the grid above stays. */
   .hero-visual {
     position: absolute;
     inset: 0;
@@ -157,7 +159,7 @@ const planned = PLATFORMS.filter((p) => p.status === 'planned')
   }
 
   h1 {
-    font-size: clamp(36px, 6vw, 64px);
+    font-size: clamp(36px, 6vw, 48px);
     line-height: 1.05;
   }
 
@@ -169,8 +171,9 @@ const planned = PLATFORMS.filter((p) => p.status === 'planned')
   .sub {
     max-width: 56ch;
     margin: var(--sp-5) 0 var(--sp-6);
-    color: var(--ink-2);
-    font-size: clamp(16px, 1.6vw, 18px);
+    color: var(--ink-1);
+    font-size: clamp(22px, 1.6vw, 22px);
+    font-family: var(--font-display);
   }
 
   .fine {
@@ -279,7 +282,7 @@ const planned = PLATFORMS.filter((p) => p.status === 'planned')
     }
 
     /* The screenshot lies back like a rack seen from above and stands up as
-       it scrolls into view (scroll-driven; browsers without it show it flat). */
+        it scrolls into view (scroll-driven; browsers without it show it flat). */
     @supports (animation-timeline: view()) {
       .shot {
         perspective: 1600px;

@@ -1,0 +1,187 @@
+---
+/**
+ * /support: donation and sponsorship options for OpenAxe development.
+ */
+import { HardwareButton, RackCard } from '@openaxe/ui'
+import Breadcrumbs from '../components/Breadcrumbs.astro'
+import { BrandButton } from '../components/brand/BrandButton'
+import { BUY_ME_A_COFFEE_URL, GITHUB_SPONSORS_URL, GITHUB_URL, ISSUES_URL } from '../data/site'
+import Base from '../layouts/Base.astro'
+import { breadcrumbList, type Crumb } from '../lib/breadcrumbs'
+
+const site = Astro.site!
+const crumbs: Crumb[] = [
+  { name: 'Home', path: '/' },
+  { name: 'Support', path: '/support' },
+]
+const description =
+  'OpenAxe is free, open-source, and local-first. Support ongoing development with a one-time tip or monthly sponsorship.'
+---
+
+<Base
+  title="Support OpenAxe — Donate & Sponsor Development"
+  description={description}
+  jsonLd={[breadcrumbList(crumbs, site)]}
+>
+  <main id="main" class="section">
+    <div class="container">
+      <Breadcrumbs crumbs={crumbs} />
+      <div class="section-head intro">
+        <span class="kicker">Support development</span>
+        <h1>Keep OpenAxe free and open</h1>
+        <p>
+          OpenAxe has no paywalls, no accounts, and no feature tiers. Every web, desktop, and DAW
+          plugin release is GPLv3 and free for every player. If it earns a spot in your rig, you can
+          help fund its development.
+        </p>
+      </div>
+
+      <section aria-labelledby="ways-title" class="block">
+        <h2 id="ways-title" class="visually-hidden">
+          Ways to donate
+        </h2>
+        <div class="donate-grid" data-reveal-stagger>
+          <RackCard title="GitHub Sponsors" eyebrow="Monthly or one-time">
+            <p class="card-copy">
+              Sponsor directly on GitHub with zero platform fees on personal sponsorships. Great for
+              ongoing monthly backing or a one-time contribution.
+            </p>
+            <div class="card-actions">
+              <BrandButton
+                brand="github"
+                iconSize={16}
+                label="Sponsor on GitHub"
+                href={GITHUB_SPONSORS_URL}
+                target="_blank"
+                variant="accent"
+              />
+            </div>
+          </RackCard>
+
+          <RackCard title="Buy Me a Coffee" eyebrow="Quick tip">
+            <p class="card-copy">
+              Send a quick one-time coffee or monthly support without needing a GitHub account.
+            </p>
+            <div class="card-actions">
+              <HardwareButton
+                label="Buy Me a Coffee"
+                href={BUY_ME_A_COFFEE_URL}
+                target="_blank"
+                variant="accent"
+              />
+            </div>
+          </RackCard>
+        </div>
+      </section>
+
+      <section aria-labelledby="funds-title" class="block">
+        <div class="section-head" data-reveal>
+          <h2 id="funds-title">What your support helps cover</h2>
+          <p>Every contribution goes directly toward building and maintaining OpenAxe.</p>
+        </div>
+        <ul class="cards" data-reveal-stagger>
+          <li>
+            <RackCard title="DSP & new features" eyebrow="Engine">
+              <p>
+                New C++ effects, amp and synth improvements, tabs and theory tools, and capture
+                training workflows.
+              </p>
+            </RackCard>
+          </li>
+          <li>
+            <RackCard title="Cross-platform testing" eyebrow="Desktop & DAWs">
+              <p>
+                Hardware interfaces, macOS/Windows/Linux signing and testing, and VST3, CLAP, and AU
+                compatibility across DAWs.
+              </p>
+            </RackCard>
+          </li>
+          <li>
+            <RackCard title="Open releases & hosting" eyebrow="Infrastructure">
+              <p>
+                Keeping builds, installers, documentation, and the web app fast, reliable, and free
+                with no tracking or ads.
+              </p>
+            </RackCard>
+          </li>
+        </ul>
+      </section>
+
+      <section aria-labelledby="other-title" class="block">
+        <div class="section-head" data-reveal>
+          <h2 id="other-title">Other ways to help</h2>
+          <p>
+            Not able to donate? Starring the repo, testing betas, and filing clear bug reports help
+            just as much.
+          </p>
+        </div>
+        <div class="actions">
+          <BrandButton
+            brand="github"
+            iconSize={16}
+            label="Star on GitHub"
+            href={GITHUB_URL}
+            target="_blank"
+          />
+          <HardwareButton label="Community" href="/community" />
+          <HardwareButton label="Report a bug" href={ISSUES_URL} target="_blank" />
+          <HardwareButton label="Contributing guide" href="/docs/dev/contributing" />
+        </div>
+      </section>
+    </div>
+  </main>
+</Base>
+
+<style>
+  h1 {
+    margin: 0;
+    font-size: clamp(32px, 5vw, 52px);
+  }
+
+  .block {
+    margin-top: clamp(36px, 5vw, 64px);
+  }
+
+  .donate-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+    gap: var(--sp-5);
+  }
+
+  .card-copy {
+    margin: 0 0 var(--sp-4);
+    color: var(--ink-2);
+    font-size: 14px;
+    line-height: 1.6;
+  }
+
+  .card-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-2);
+  }
+
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+    gap: var(--sp-4);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .cards > li {
+    display: flex;
+  }
+
+  .cards > li > :global(*) {
+    flex: 1;
+  }
+
+  .cards p {
+    margin: 0;
+    color: var(--ink-2);
+    font-size: 14px;
+    line-height: 1.55;
+  }
+</style>

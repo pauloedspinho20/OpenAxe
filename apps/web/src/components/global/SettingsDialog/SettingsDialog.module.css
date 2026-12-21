@@ -141,6 +141,13 @@
   height: min(680px, calc(100svh - var(--sp-7)));
 }
 
+.headerDivider {
+  width: 1px;
+  height: 22px;
+  background: var(--seam);
+  flex-shrink: 0;
+}
+
 @media (max-width: var(--mw-lg)) {
   .dialog {
     height: 100dvh;

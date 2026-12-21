@@ -3,7 +3,7 @@ import {
   BottomSheet,
   HardwareButton,
   Select,
-  Toggle,
+  HardwareSwitch,
   toast,
   type BottomSheetDetent,
 } from '@openaxe/ui'
@@ -45,6 +45,8 @@ export interface VisualsViewProps {
   outputAnalyser: AudioTap | null
   /** Dry input tap (4096-pt, the tuner's). */
   inputAnalyser: AudioTap | null
+  /** Notifies the shell when live visual recording starts or stops. */
+  onRecordingChange?: (recording: boolean) => void
 }
 
 const SOURCE_LABEL: Record<AudioSourceMode, string> = {
@@ -73,6 +75,7 @@ export function VisualsView({
   rig,
   outputAnalyser,
   inputAnalyser,
+  onRecordingChange,
 }: VisualsViewProps) {
   const canUndo = useVisualsHistory((s) => s.canUndo)
   const canRedo = useVisualsHistory((s) => s.canRedo)
@@ -406,14 +409,20 @@ export function VisualsView({
   }
 
   const recordingRef = useRef(recording)
+  const onRecordingChangeRef = useRef(onRecordingChange)
+  useEffect(() => {
+    onRecordingChangeRef.current = onRecordingChange
+  }, [onRecordingChange])
   useEffect(() => {
     recordingRef.current = recording
+    onRecordingChangeRef.current?.(Boolean(recording))
   }, [recording])
   useEffect(
     () => () => {
       // Unmount mid-recording: stop capture and drop it.
       recordingRef.current?.rec.cancel()
       recordingRef.current?.cleanup()
+      onRecordingChangeRef.current?.(false)
     },
     [],
   )
@@ -507,7 +516,7 @@ export function VisualsView({
             value={store.analysis.gateDb}
             onChange={(v) => store.setAnalysis({ gateDb: v })}
           />
-          <Toggle
+          <HardwareSwitch
             label="Feature meters"
             checked={store.showMeters}
             onChange={store.setShowMeters}
@@ -523,12 +532,12 @@ export function VisualsView({
             <div className={styles.rowActions}>
               <HardwareButton
                 size="small"
-                label={cameraStatus === 'running' ? 'Camera settings (On)' : 'Camera settings…'}
+                label={cameraStatus === 'running' ? 'Camera settings (On)' : 'Camera settings'}
                 active={cameraStatus === 'running'}
                 tone="on"
                 onClick={() => openSettings('camera')}
               />
-              <Toggle
+              <HardwareSwitch
                 label="Gesture triggers"
                 checked={gestureTriggersEnabled}
                 onChange={setGestureTriggersEnabled}
@@ -604,7 +613,7 @@ export function VisualsView({
             <option value="0">{displayRateLabel}</option>
           </Select>
           <p className={styles.hint}>
-            Renderer: {backend ?? '…'}
+            Renderer: {backend ?? '—'}
             {backend === 'WebGL2' ? ' (WebGPU unavailable, using the fallback)' : ''}.
           </p>
         </div>

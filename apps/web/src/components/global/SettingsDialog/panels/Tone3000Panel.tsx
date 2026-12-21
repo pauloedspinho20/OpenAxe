@@ -56,7 +56,7 @@ export function Tone3000Panel({ jobs }: { jobs: Tone3000Jobs }) {
           <HardwareButton
             label={
               factoryProgress
-                ? `Downloading ${factoryProgress.done}/${factoryProgress.total}…`
+                ? `Downloading ${factoryProgress.done}/${factoryProgress.total}`
                 : 'Download Factory Pack'
             }
             disabled={
@@ -104,7 +104,7 @@ export function Tone3000Panel({ jobs }: { jobs: Tone3000Jobs }) {
               .slice(0, 3)
               .map((f) => `${f.name}: ${f.error}`)
               .join('; ')}
-            {factorySummary.failed.length > 3 ? '…' : ''}
+            {factorySummary.failed.length > 3 ? '' : ''}
           </p>
         )}
         {factoryError && <p className={styles.errorText}>{factoryError}</p>}
@@ -150,9 +150,9 @@ export function Tone3000Panel({ jobs }: { jobs: Tone3000Jobs }) {
         {accountProgress && (
           <p className={styles.sectionHint}>
             {accountProgress.status === 'fetching_models'
-              ? `Fetching models for ${accountProgress.toneTitle}…`
+              ? `Fetching models for ${accountProgress.toneTitle}`
               : accountProgress.status === 'downloading'
-                ? `Downloading ${accountProgress.toneTitle}…`
+                ? `Downloading ${accountProgress.toneTitle}`
                 : `${accountProgress.toneTitle} — ${accountProgress.status}`}{' '}
             {accountProgress.currentTone}/{accountProgress.totalTones} tones
           </p>
@@ -167,7 +167,7 @@ export function Tone3000Panel({ jobs }: { jobs: Tone3000Jobs }) {
         {accountSummary && accountSummary.errors.length > 0 && (
           <p className={styles.errorText}>
             {accountSummary.errors.slice(0, 3).join('; ')}
-            {accountSummary.errors.length > 3 ? '…' : ''}
+            {accountSummary.errors.length > 3 ? '' : ''}
           </p>
         )}
         <PanelMessages status={jobs.accountStatus} error={jobs.accountError} />

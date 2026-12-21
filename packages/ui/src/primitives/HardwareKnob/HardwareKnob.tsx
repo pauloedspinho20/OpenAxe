@@ -72,6 +72,7 @@ export const HardwareKnob = memo(function HardwareKnob({
   })
 
   const displaySize = typeof size === 'number' ? size : HARDWARE_KNOB_SIZES[size]
+  const showLatheRings = displaySize >= HARDWARE_KNOB_SIZES.big
   const angle = valueToAngle(value, min, max)
   const renderVariant = resolveVariant(variant, variantMap)
 
@@ -94,8 +95,9 @@ export const HardwareKnob = memo(function HardwareKnob({
         aria-labelledby={id}
         aria-describedby={description ? descId : undefined}
         data-variant={variant}
+        data-size={typeof size === 'string' ? size : undefined}
         style={{ width: displaySize, height: displaySize }}
-        className={`${styles.viewport} ${dragging ? styles.dragging : ''} ${pointerFocus ? styles.pointerFocus : ''} ${disabled ? styles.disabled : ''} ${highlighted ? styles.highlighted : ''}`}
+        className={`${styles.viewport} ${showLatheRings ? styles.latheRings : ''} ${dragging ? styles.dragging : ''} ${pointerFocus ? styles.pointerFocus : ''} ${disabled ? styles.disabled : ''} ${highlighted ? styles.highlighted : ''}`}
         {...sliderProps}
       >
         {renderVariant({ id, angle })}

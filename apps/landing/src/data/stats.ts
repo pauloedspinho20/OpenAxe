@@ -26,7 +26,7 @@ export const STATS = {
   gridCols: GRID_COLS,
   /** "4×10" */
   grid: `${GRID_ROWS}×${GRID_COLS}`,
-  /** Top-level views (RIG, THEORY, …). */
+  /** Top-level views (RIG, THEORY ). */
   views: ROOMS.length,
   /**
    * Latency the engine itself adds to the signal, in ms. Blocks process in

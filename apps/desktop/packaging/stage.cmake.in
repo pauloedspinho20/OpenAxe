@@ -12,10 +12,12 @@
 # notices, which their licenses require to travel with the binary).
 
 if(APPLE)
-  set(app "${CPACK_TEMPORARY_INSTALL_DIRECTORY}/openaxe-desktop.app")
+  set(app "${CPACK_TEMPORARY_INSTALL_DIRECTORY}/OpenAxe.app")
   file(MAKE_DIRECTORY "${app}/Contents/MacOS")
   file(MAKE_DIRECTORY "${app}/Contents/Resources")
-  file(COPY "@OPENAXE_DESKTOP_BINARY@" DESTINATION "${app}/Contents/MacOS")
+  file(COPY_FILE "@OPENAXE_DESKTOP_BINARY@" "${app}/Contents/MacOS/OpenAxe")
+  file(CHMOD "${app}/Contents/MacOS/OpenAxe"
+       PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
   # file(COPY <dir> DESTINATION <dest>) nests the dir under its basename -> Resources/ui
   file(COPY "@OPENAXE_DESKTOP_UI_DIR@" DESTINATION "${app}/Contents/Resources")
   file(COPY "@OPENAXE_DESKTOP_PLIST@" DESTINATION "${app}/Contents")
@@ -24,7 +26,7 @@ if(APPLE)
   file(COPY "@OPENAXE_REPO_ROOT@/licenses" DESTINATION "${app}/Contents/Resources")
   file(COPY_FILE "@OPENAXE_REPO_ROOT@/LICENSE" "${app}/Contents/Resources/LICENSE")
 elseif(WIN32)
-  file(COPY "@OPENAXE_DESKTOP_BINARY@" DESTINATION "${CPACK_TEMPORARY_INSTALL_DIRECTORY}")
+  file(COPY_FILE "@OPENAXE_DESKTOP_BINARY@" "${CPACK_TEMPORARY_INSTALL_DIRECTORY}/OpenAxe.exe")
   file(COPY "@OPENAXE_DESKTOP_UI_DIR@" DESTINATION "${CPACK_TEMPORARY_INSTALL_DIRECTORY}")
   # Explorer icon is compiled into the exe via openaxe_desktop.rc; this copy is
   # a convenience for shortcuts/installers that want a standalone .ico.
@@ -33,12 +35,17 @@ elseif(WIN32)
   file(COPY_FILE "@OPENAXE_REPO_ROOT@/LICENSE" "${CPACK_TEMPORARY_INSTALL_DIRECTORY}/LICENSE")
 else()
   file(MAKE_DIRECTORY "${CPACK_TEMPORARY_INSTALL_DIRECTORY}/bin")
-  file(MAKE_DIRECTORY "${CPACK_TEMPORARY_INSTALL_DIRECTORY}/share/openaxe-desktop")
+  file(MAKE_DIRECTORY "${CPACK_TEMPORARY_INSTALL_DIRECTORY}/share/openaxe")
+  file(MAKE_DIRECTORY "${CPACK_TEMPORARY_INSTALL_DIRECTORY}/share/applications")
   file(MAKE_DIRECTORY "${CPACK_TEMPORARY_INSTALL_DIRECTORY}/share/icons/hicolor/256x256/apps")
-  file(COPY "@OPENAXE_DESKTOP_BINARY@" DESTINATION "${CPACK_TEMPORARY_INSTALL_DIRECTORY}/bin")
-  file(COPY "@OPENAXE_DESKTOP_UI_DIR@" DESTINATION "${CPACK_TEMPORARY_INSTALL_DIRECTORY}/share/openaxe-desktop")
+  file(COPY_FILE "@OPENAXE_DESKTOP_BINARY@" "${CPACK_TEMPORARY_INSTALL_DIRECTORY}/bin/openaxe")
+  file(CHMOD "${CPACK_TEMPORARY_INSTALL_DIRECTORY}/bin/openaxe"
+       PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
+  file(COPY "@OPENAXE_DESKTOP_UI_DIR@" DESTINATION "${CPACK_TEMPORARY_INSTALL_DIRECTORY}/share/openaxe")
   file(COPY_FILE "@CMAKE_CURRENT_SOURCE_DIR@/packaging/openaxe-256.png"
         "${CPACK_TEMPORARY_INSTALL_DIRECTORY}/share/icons/hicolor/256x256/apps/openaxe.png")
+  file(WRITE "${CPACK_TEMPORARY_INSTALL_DIRECTORY}/share/applications/openaxe.desktop"
+       "[Desktop Entry]\nType=Application\nName=OpenAxe\nComment=Neural Amp Modeler guitar and bass rig\nExec=openaxe\nIcon=openaxe\nCategories=AudioVideo;Audio;Music;\nTerminal=false\n")
   # Debian policy puts copyright material under share/doc/<package>.
   file(COPY "@OPENAXE_REPO_ROOT@/licenses"
        DESTINATION "${CPACK_TEMPORARY_INSTALL_DIRECTORY}/share/doc/openaxe-desktop")

@@ -4,7 +4,7 @@
  * docs header has no room for there, plus the theme toggle and the app.
  */
 import { HardwareButton } from '@openaxe/ui'
-import { GITHUB_URL, PRIMARY_NAV, WEB_APP_URL } from '../data/site'
+import { GITHUB_URL, PRIMARY_NAV, SUPPORT_PATH, WEB_APP_URL } from '../data/site'
 import ThemeToggle from '../components/ThemeToggle.astro'
 
 const links = PRIMARY_NAV.filter((item) => item.match !== '/docs')
@@ -14,6 +14,7 @@ const links = PRIMARY_NAV.filter((item) => item.match !== '/docs')
   {links.map((item) => (
     <HardwareButton label={item.label} href={item.href} size="small" />
   ))}
+  <HardwareButton label="Support" href={SUPPORT_PATH} size="small" />
   <HardwareButton label="GitHub" href={GITHUB_URL} target="_blank" size="small" />
 </nav>
 <div class="row">

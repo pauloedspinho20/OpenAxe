@@ -339,7 +339,7 @@ export function NeckStage({
         ) : (
           <>
             <span>{pickedNotes}</span>
-            <strong>{pickedName ?? (pickedPitches.length < 2 ? '…' : 'No chord')}</strong>
+            <strong>{pickedName ?? (pickedPitches.length < 2 ? '' : 'No chord')}</strong>
             <HardwareButton
               size="small"
               label="Strum"

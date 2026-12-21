@@ -4,7 +4,13 @@
  * stats, contributors wall, and links to Community + Developer Guide.
  */
 import { HardwareButton } from '@openaxe/ui'
-import { GITHUB_URL, ISSUES_URL } from '../../data/site'
+import {
+  BUY_ME_A_COFFEE_URL,
+  GITHUB_SPONSORS_URL,
+  GITHUB_URL,
+  ISSUES_URL,
+  SUPPORT_PATH,
+} from '../../data/site'
 import { BrandButton } from '../brand/BrandButton'
 import ContributorsWall from '../ContributorsWall.astro'
 import GitHubStats from '../GitHubStats.astro'
@@ -50,10 +56,23 @@ const PILLARS = [
           target="_blank"
           variant="accent"
         />
+        <HardwareButton label="Support OpenAxe" href={SUPPORT_PATH} />
         <HardwareButton label="Developer guide" href="/docs/dev" />
         <HardwareButton label="Community" href="/community" />
         <HardwareButton label="Report a bug" href={ISSUES_URL} target="_blank" />
       </div>
+
+      <p class="support-note">
+        Enjoying OpenAxe? Support ongoing development on{' '}
+        <a href={GITHUB_SPONSORS_URL} target="_blank" rel="noopener">
+          GitHub Sponsors
+        </a>{' '}
+        or{' '}
+        <a href={BUY_ME_A_COFFEE_URL} target="_blank" rel="noopener">
+          Buy Me a Coffee
+        </a>
+        .
+      </p>
     </div>
   </div>
 </section>
@@ -107,5 +126,21 @@ const PILLARS = [
 
   .after {
     margin-top: var(--sp-6);
+  }
+
+  .support-note {
+    margin: var(--sp-4) 0 0;
+    font-size: 13.5px;
+    color: var(--ink-2);
+  }
+
+  .support-note a {
+    color: var(--accent);
+    text-decoration: none;
+  }
+
+  .support-note a:hover {
+    text-decoration: underline;
+    text-underline-offset: 2px;
   }
 </style>

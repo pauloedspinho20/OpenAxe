@@ -166,7 +166,7 @@ export function CameraPreview({
       />
       {!running && (
         <div className={styles.previewPlaceholder}>
-          <span>{starting ? 'Starting camera…' : offText}</span>
+          <span>{starting ? 'Starting camera' : offText}</span>
         </div>
       )}
       {running && badge != null && <div className={styles.overlayBadge}>{badge}</div>}

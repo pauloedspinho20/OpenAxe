@@ -98,6 +98,7 @@ describe('onboarding/tourCatalog', () => {
     expect(tabs).toEqual([
       'audio',
       'audio',
+      'audio',
       'sound',
       'midi',
       'camera',

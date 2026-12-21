@@ -219,7 +219,7 @@ std::string UrlDecode(const std::string& in) {
 // Sends one asset blob. The record file carries the key on its first line, so
 // the payload starts at the offset app_storage reports — sending from byte 0
 // would prefix every capture the UI loads with its own key.
-bool ServeAsset(int fd, const std::string& key, bool keep_alive) {
+bool ServeAsset(int fd, const std::string& key, bool keep_alive, bool head_only) {
   const std::string path = openaxe::app_storage::PathFor(openaxe::storage_bridge::kAssetStore, key);
   const auto offset = openaxe::app_storage::ValueOffsetInFile(
       openaxe::storage_bridge::kAssetStore, key);
@@ -233,6 +233,16 @@ bool ServeAsset(int fd, const std::string& key, bool keep_alive) {
     SendHeader(fd, 404, "Not Found", 0, "text/plain", {}, keep_alive);
     return keep_alive;
   }
+  std::string type =
+      openaxe::app_storage::Get(openaxe::storage_bridge::kAssetTypeStore, key).value_or("");
+  if (type.empty()) type = "application/octet-stream";
+  if (head_only) {
+    if (!SendHeader(fd, 200, "OK", static_cast<size_t>(file_size - *offset), type, "no-cache",
+                    keep_alive)) {
+      return false;
+    }
+    return keep_alive;
+  }
   std::ifstream ifs(path, std::ios::binary);
   if (!ifs) {
     SendHeader(fd, 404, "Not Found", 0, "text/plain", {}, keep_alive);
@@ -240,9 +250,6 @@ bool ServeAsset(int fd, const std::string& key, bool keep_alive) {
   }
   ifs.seekg(static_cast<std::streamoff>(*offset));
   std::string body((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
-  std::string type =
-      openaxe::app_storage::Get(openaxe::storage_bridge::kAssetTypeStore, key).value_or("");
-  if (type.empty()) type = "application/octet-stream";
   // Not immutable: an asset id can be re-downloaded and overwritten, and the
   // fetch is loopback anyway, so revalidation costs nothing worth saving.
   if (!SendHeader(fd, 200, "OK", body.size(), type, "no-cache", keep_alive)) return false;
@@ -261,8 +268,10 @@ bool HandleOneRequest(int fd, const std::string& root, const std::string& inject
     SendHeader(fd, 403, "Forbidden", 0, "text/plain");
     return false;
   }
+  const bool is_get = req.compare(0, 4, "GET ") == 0;
+  const bool is_head = req.compare(0, 5, "HEAD ") == 0;
   const size_t sp1 = req.find(' ');
-  if (req.compare(0, 4, "GET ") != 0 || sp1 == std::string::npos) {
+  if ((!is_get && !is_head) || sp1 == std::string::npos) {
     SendHeader(fd, 405, "Method Not Allowed", 0, "text/plain");
     return false;
   }
@@ -280,7 +289,7 @@ bool HandleOneRequest(int fd, const std::string& root, const std::string& inject
   // hands the webview one giant string; a plain GET streams and lets the
   // webview turn the response straight into a Blob.
   if (path.rfind("/__asset/", 0) == 0) {
-    return ServeAsset(fd, path.substr(9), keep_alive);
+    return ServeAsset(fd, path.substr(9), keep_alive, is_head);
   }
   std::error_code ec;
   const std::filesystem::path root_norm = std::filesystem::path(root).lexically_normal();
@@ -314,7 +323,7 @@ bool HandleOneRequest(int fd, const std::string& root, const std::string& inject
   if (!SendHeader(fd, 200, "OK", body.size(), content_type, CacheControlFor(path), keep_alive)) {
     return false;
   }
-  if (!SendAll(fd, body.data(), body.size())) return false;
+  if (!is_head && !SendAll(fd, body.data(), body.size())) return false;
   return keep_alive;
 }
 

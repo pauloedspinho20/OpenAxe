@@ -151,7 +151,7 @@ export function MidiSoundEnginePanel({ compact = false }: MidiSoundEnginePanelPr
             <span className={styles.subLabel}>SoundFont Library</span>
             <HardwareButton
               size="small"
-              label={importing ? 'Importing…' : 'Import .sf2 / .sf3'}
+              label={importing ? 'Importing' : 'Import .sf2 / .sf3'}
               disabled={importing}
               onClick={() => fileInputRef.current?.click()}
             />
@@ -187,7 +187,7 @@ export function MidiSoundEnginePanel({ compact = false }: MidiSoundEnginePanelPr
                         <span className={styles.presetMeta}>
                           {downloadProgress !== null
                             ? `${Math.round(downloadProgress * 100)}%`
-                            : 'Downloading…'}
+                            : 'Downloading'}
                         </span>
                         <HardwareButton
                           size="small"

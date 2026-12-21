@@ -3063,7 +3063,7 @@ export default function TabWorkspace({
                     setVideoOpen(true)
                   }}
                 >
-                  <I.DownloadIcon size={14} /> Export Video…
+                  <I.DownloadIcon size={14} /> Export Video
                 </button>
                 <button
                   type="button"
@@ -3072,7 +3072,7 @@ export default function TabWorkspace({
                     exportAs('print')
                   }}
                 >
-                  <I.PageLayoutIcon size={14} /> Print / PDF…
+                  <I.PageLayoutIcon size={14} /> Print / PDF
                 </button>
                 <hr className={tabStyles.popDivider} />
                 <button
@@ -3082,7 +3082,7 @@ export default function TabWorkspace({
                     openTex()
                   }}
                 >
-                  <I.CodeIcon size={14} /> Edit as AlphaTex…
+                  <I.CodeIcon size={14} /> Edit as AlphaTex
                 </button>
                 <button
                   type="button"
@@ -3685,7 +3685,7 @@ export default function TabWorkspace({
 
         {renderProgress !== null && (
           <span className={tabStyles.footerNote}>
-            Rendering… {Math.round(renderProgress * 100)}%
+            Rendering {Math.round(renderProgress * 100)}%
           </span>
         )}
 

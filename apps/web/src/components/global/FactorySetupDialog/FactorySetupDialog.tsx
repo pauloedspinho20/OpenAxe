@@ -121,7 +121,7 @@ export function FactorySetupDialog({ open, onDone }: FactorySetupDialogProps) {
       await Tone3000Library.refresh()
       if (result.failed > 0) {
         setAccountError(
-          `${result.ok} downloaded, ${result.skipped} already cached, ${result.failed} failed. ${result.errors.slice(0, 3).join('; ')}${result.errors.length > 3 ? '…' : ''}`,
+          `${result.ok} downloaded, ${result.skipped} already cached, ${result.failed} failed. ${result.errors.slice(0, 3).join('; ')}${result.errors.length > 3 ? '' : ''}`,
         )
       }
     } catch (err) {
@@ -301,7 +301,7 @@ export function FactorySetupDialog({ open, onDone }: FactorySetupDialogProps) {
                     <HardwareButton
                       label={
                         accountProgress
-                          ? `Importing ${accountProgress.currentTone}/${accountProgress.totalTones}…`
+                          ? `Importing ${accountProgress.currentTone}/${accountProgress.totalTones}`
                           : 'Import from account'
                       }
                       onClick={() => void handleAccountImport()}
@@ -312,9 +312,9 @@ export function FactorySetupDialog({ open, onDone }: FactorySetupDialogProps) {
                 {accountProgress && (
                   <p className={styles.hint} role="status">
                     {accountProgress.status === 'fetching_models'
-                      ? `Fetching models for ${accountProgress.toneTitle}…`
+                      ? `Fetching models for ${accountProgress.toneTitle}`
                       : accountProgress.status === 'downloading'
-                        ? `Downloading ${accountProgress.toneTitle}…`
+                        ? `Downloading ${accountProgress.toneTitle}`
                         : `${accountProgress.toneTitle} — ${accountProgress.status}`}
                     {' — '}
                     {accountProgress.currentTone}/{accountProgress.totalTones} tones
@@ -339,7 +339,7 @@ export function FactorySetupDialog({ open, onDone }: FactorySetupDialogProps) {
                       ))}
                     </ul>
                     {accountSummary.errors.length > 5 && (
-                      <p className={styles.hint}>…and {accountSummary.errors.length - 5} more</p>
+                      <p className={styles.hint}>and {accountSummary.errors.length - 5} more</p>
                     )}
                   </div>
                 )}
@@ -369,7 +369,7 @@ export function FactorySetupDialog({ open, onDone }: FactorySetupDialogProps) {
                 <HardwareButton
                   label={
                     progress
-                      ? `Downloading ${progress.done}/${progress.total}…`
+                      ? `Downloading ${progress.done}/${progress.total}`
                       : `Download ${FACTORY_PACK.models.length} models`
                   }
                   onClick={() => void handleDownload()}
@@ -389,7 +389,7 @@ export function FactorySetupDialog({ open, onDone }: FactorySetupDialogProps) {
             </div>
             {progress && (
               <p className={styles.hint} role="status" aria-live="polite">
-                Downloading {progress.done}/{progress.total}…
+                Downloading {progress.done}/{progress.total}
               </p>
             )}
             {needsConnect && (

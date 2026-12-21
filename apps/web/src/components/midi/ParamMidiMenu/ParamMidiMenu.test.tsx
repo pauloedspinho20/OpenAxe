@@ -36,13 +36,13 @@ describe('ParamMidiMenu', () => {
   it('offers MIDI Learn for an unmapped knob', () => {
     render(<ParamMidiMenu anchor={anchor} target={target} onClose={() => {}} />)
     expect(screen.getByRole('menu', { name: 'MIDI mapping for Drive' })).toBeInTheDocument()
-    expect(screen.getByRole('menuitem', { name: 'MIDI Learn…' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'MIDI Learn' })).toBeInTheDocument()
     expect(screen.queryByRole('menuitem', { name: 'Clear MIDI mapping' })).toBeNull()
   })
 
   it('Learn arms the param learn flow', () => {
     render(<ParamMidiMenu anchor={anchor} target={target} onClose={() => {}} />)
-    fireEvent.click(screen.getByRole('menuitem', { name: 'MIDI Learn…' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'MIDI Learn' }))
     expect(useMidiStore.getState().learning).toEqual({
       actionKey: 'param:b1:drive',
       action: { kind: 'param', blockId: 'b1', paramKey: 'drive' },
@@ -60,7 +60,7 @@ describe('ParamMidiMenu', () => {
       ],
     })
     render(<ParamMidiMenu anchor={anchor} target={target} onClose={() => {}} />)
-    expect(screen.getByRole('menuitem', { name: 'Re-learn MIDI…' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Re-learn MIDI' })).toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: 'Clear MIDI mapping' })).toBeInTheDocument()
   })
 
@@ -89,7 +89,7 @@ describe('ParamMidiMenu', () => {
   it('disables Learn when MIDI is not connected', () => {
     resetMidi({ supported: true, permission: 'unknown' })
     render(<ParamMidiMenu anchor={anchor} target={target} onClose={() => {}} />)
-    expect(screen.getByRole('menuitem', { name: 'MIDI Learn…' })).toBeDisabled()
+    expect(screen.getByRole('menuitem', { name: 'MIDI Learn' })).toBeDisabled()
   })
 
   it('shows Listening with cancel while learning this param', () => {

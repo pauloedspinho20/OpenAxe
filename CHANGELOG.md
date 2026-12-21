@@ -8,7 +8,9 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 ## [Unreleased]
 
 ## [0.22.0] - 2026-12-21
+
 ### Added
+
 - feat(web,ui): add Dialog data-tour prop, new visual scenes, and dialog updates (2fbf0db)
 - feat(landing): support homepage and landing sections in Media Studio (27dae78)
 - feat(landing): capture remaining docs screenshots and 6 automated demo videos (#679) (d678155)
@@ -25,16 +27,16 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 - feat(landing): match the 0.20 app and stop marketing the finishes (#681) (ab7341c)
 
 ### Fixed
+
 - fix(web): hide dev Media Studio launcher pill under WebDriver automation (451a8cf)
 - fix(web): satisfy strict TypeScript checks in mediaStudioPlugin (adb0b23)
 - fix(visuals): stop inverting pointer Y in fluidSim and physarum (ab98766)
 - fix(licenses): leave the landing site out of the shipped npm notices (029a62e)
 
 ### Changed
+
 - docs: update READMEs with Astro landing, Media Studio, new VISUALS scenes, and UI components (aeb6899)
 - chore(landing): polish hero/page title and refresh generated snapshots (#679) (bdd03c5)
-
-
 
 ## [0.21.0] - 2026-12-18
 

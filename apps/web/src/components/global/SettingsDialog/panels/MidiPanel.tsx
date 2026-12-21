@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { HardwareButton, Select, Toggle, toast } from '@openaxe/ui'
+import { HardwareButton, HardwareSwitch, Select, toast } from '@openaxe/ui'
 import { getShellKind } from '../../../../native/openaxe'
 import { requestMidiAccess, sendAllNotesOff } from '../../../../midi/midiAccess'
 import {
@@ -114,6 +114,12 @@ export function MidiPanel() {
             </span>
           </div>
           <div className={styles.actionsRow}>
+            <HardwareSwitch
+              labelPosition="left"
+              label={`Enable ${displayName}`}
+              checked={cfg.enabled}
+              onChange={(checked) => setDeviceEnabled(cfg.id, checked)}
+            />
             {!connected && (
               <HardwareButton
                 size="small"
@@ -122,11 +128,6 @@ export function MidiPanel() {
                 onClick={() => removeDisconnectedDevice(cfg.id)}
               />
             )}
-            <Toggle
-              label={`Enable ${displayName}`}
-              checked={cfg.enabled}
-              onChange={(checked) => setDeviceEnabled(cfg.id, checked)}
-            />
           </div>
         </div>
 
@@ -197,7 +198,7 @@ export function MidiPanel() {
           </p>
         )}
         <div className={styles.actionsRow}>
-          <HardwareButton label="Open MIDI Mappings…" onClick={handleOpenMappings} />
+          <HardwareButton label="Open MIDI Mappings" onClick={handleOpenMappings} />
           <HardwareButton label="All Notes Off" onClick={handleAllNotesOff} />
         </div>
       </section>

@@ -64,6 +64,14 @@ export function EmbedView({
   const [duration, setDuration] = useState(0)
   const [availableRates, setAvailableRates] = useState<readonly number[]>(DEFAULT_YOUTUBE_RATES)
 
+  useEffect(() => {
+    useMediaStore.getState().setEmbedPlaying(playing)
+  }, [playing])
+
+  useEffect(() => {
+    return () => useMediaStore.getState().setEmbedPlaying(false)
+  }, [item.id])
+
   const loopOn = practice.loopEnabled && practice.loopStart !== null
   const s = useMediaStore.getState()
 

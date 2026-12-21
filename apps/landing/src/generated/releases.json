@@ -1,7 +1,52 @@
 {
-  "generated_at": "2026-12-20T21:50:59.565Z",
+  "generated_at": "2026-12-21T17:31:42.026Z",
   "repo": "pauloedspinho20/OpenAxe",
   "releases": [
+    {
+      "tag_name": "v0.22.0",
+      "name": "v0.22.0",
+      "published_at": "2026-12-21T01:26:38.446Z",
+      "prerelease": false,
+      "html_url": "https://github.com/pauloedspinho20/OpenAxe/releases/tag/v0.22.0",
+      "body": "Downloads and checksums: https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.22.0/\n\nSee [CHANGELOG.md](https://github.com/pauloedspinho20/OpenAxe/blob/main/CHANGELOG.md) for what changed.",
+      "assets": [
+        {
+          "name": "openaxe-desktop-0.22.0.deb",
+          "size": 38171104,
+          "download_count": 0,
+          "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.22.0/openaxe-desktop-0.22.0.deb",
+          "content_type": "application/x-debian-package"
+        },
+        {
+          "name": "openaxe-desktop-0.22.0.dmg",
+          "size": 37727641,
+          "download_count": 0,
+          "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.22.0/openaxe-desktop-0.22.0.dmg",
+          "content_type": "application/x-apple-diskimage"
+        },
+        {
+          "name": "openaxe-desktop-0.22.0.zip",
+          "size": 37219473,
+          "download_count": 0,
+          "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.22.0/openaxe-desktop-0.22.0.zip",
+          "content_type": "application/zip"
+        },
+        {
+          "name": "openaxe-plugin-bundles-macos-v0.22.0.zip",
+          "size": 56063077,
+          "download_count": 0,
+          "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.22.0/openaxe-plugin-bundles-macos-v0.22.0.zip",
+          "content_type": "application/zip"
+        },
+        {
+          "name": "openaxe-plugin-bundles-windows-v0.22.0.zip",
+          "size": 3012673,
+          "download_count": 0,
+          "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.22.0/openaxe-plugin-bundles-windows-v0.22.0.zip",
+          "content_type": "application/zip"
+        }
+      ]
+    },
     {
       "tag_name": "v0.21.0",
       "name": "v0.21.0",

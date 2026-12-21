@@ -72,7 +72,7 @@ export function RelayHardwareControls({
   // One short status line; the long explanations live in the tooltips, so
   // the controls fit the inspector row beside the select and the knob.
   const status = pinging
-    ? 'Measuring…'
+    ? 'Measuring'
     : failed
       ? 'No echo came back: check the cables and the gear’s levels.'
       : !source

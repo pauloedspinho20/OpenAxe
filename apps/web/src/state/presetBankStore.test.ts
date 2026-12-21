@@ -61,4 +61,16 @@ describe('presetBankStore (zustand)', () => {
     flushPresetBank()
     expect(savePresetBankMock).toHaveBeenCalledTimes(1)
   })
+
+  it('hydrate() does not schedule a write and reset() cancels any pending write', () => {
+    usePresetBankStore.getState().hydrate(createEmptyPresetBank())
+    vi.advanceTimersByTime(1000)
+    expect(savePresetBankMock).not.toHaveBeenCalled()
+
+    usePresetBankStore.getState().setSlot(0, 'a')
+    usePresetBankStore.getState().reset()
+    vi.advanceTimersByTime(1000)
+    flushPresetBank()
+    expect(savePresetBankMock).not.toHaveBeenCalled()
+  })
 })

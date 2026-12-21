@@ -16,6 +16,7 @@ const ascii = (s: string) => s.replace(/♯/g, '#').replace(/♭/g, 'b')
 
 export interface TexHeader {
   title: string
+  artist?: string
   tempo: number
   /** alphaTab's list: highest string first. */
   tunings: readonly number[]
@@ -28,6 +29,7 @@ function header(h: TexHeader): string[] {
   const names = h.tunings.map((p) => model.Tuning.getTextForTuning(p, true))
   return [
     `\\title "${esc(h.title)}"`,
+    ...(h.artist ? [`\\artist "${esc(h.artist)}"`] : []),
     `\\tempo ${Math.round(Math.min(400, Math.max(20, h.tempo)))}`,
     `\\track "${esc(h.title)}" { instrument ${h.program} }`,
     '\\staff {score tabs}',
@@ -82,6 +84,8 @@ export function practiceOrder<T>(
 export interface ScaleExercise extends TexHeader {
   /** Boxes to play, in order (one box = one position). */
   boxes: readonly (readonly NeckNote[])[]
+  /** Optional section label for each box; when set, each box starts on a new bar. */
+  boxLabels?: readonly string[]
   rhythm: Rhythm
   direction: Direction
   pattern?: Pattern
@@ -96,18 +100,34 @@ export function scaleExerciseTex(o: ScaleExercise): string {
   const strings = o.tunings.length
   const perBar = o.rhythm
   const cell = (n: NeckNote) => `${n.fret}.${texString(n.string, strings)}`
-  const seq: string[] = []
-  for (const box of o.boxes) {
-    const up = [...box].sort(byPitch(open))
-    seq.push(...practiceOrder(up, o.direction, o.pattern).map(cell))
+  const packBars = (notes: readonly string[], section?: string, setDuration = false): string[] => {
+    const out: string[] = []
+    for (let i = 0; i < notes.length; i += perBar) {
+      const chunk = notes.slice(i, i + perBar)
+      while (chunk.length < perBar) chunk.push('r')
+      const prefix: string[] = []
+      if (i === 0 && section) prefix.push(`\\section "${esc(section)}"`)
+      if (i === 0 && setDuration) prefix.push(`:${o.rhythm}`)
+      out.push([...prefix, ...chunk].join(' '))
+    }
+    return out
   }
   const bars: string[] = []
-  for (let i = 0; i < seq.length; i += perBar) {
-    const chunk = seq.slice(i, i + perBar)
-    while (chunk.length < perBar) chunk.push('r')
-    bars.push(chunk.join(' '))
+  if (o.boxLabels && o.boxLabels.length > 0) {
+    o.boxes.forEach((box, idx) => {
+      const up = [...box].sort(byPitch(open))
+      const notes = practiceOrder(up, o.direction, o.pattern).map(cell)
+      bars.push(...packBars(notes, o.boxLabels?.[idx], idx === 0))
+    })
+  } else {
+    const seq: string[] = []
+    for (const box of o.boxes) {
+      const up = [...box].sort(byPitch(open))
+      seq.push(...practiceOrder(up, o.direction, o.pattern).map(cell))
+    }
+    bars.push(...packBars(seq, undefined, true))
   }
-  return [...header(o), `:${o.rhythm}`, bars.join(' |\n') || 'r'].join('\n')
+  return [...header(o), bars.join(' |\n') || `:${o.rhythm} r`].join('\n')
 }
 
 export type Strum = 'strum' | 'arpeggio' | 'whole'

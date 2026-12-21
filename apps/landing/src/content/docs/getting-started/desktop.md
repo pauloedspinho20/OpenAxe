@@ -24,7 +24,7 @@ You need a Mac with **Apple silicon** (M1 or later) running **macOS 12 or later*
 Later launches open normally.
 
 :::tip[If Open Anyway doesn't appear]
-In Terminal, remove the download quarantine from the app, then open it again: `xattr -dr com.apple.quarantine /Applications/openaxe-desktop.app` (use the app's name as it appears in Applications).
+In Terminal, remove the download quarantine from the app, then open it again: `xattr -dr com.apple.quarantine /Applications/OpenAxe.app` (use the app's name as it appears in Applications).
 :::
 
 ## Windows
@@ -32,7 +32,7 @@ In Terminal, remove the download quarantine from the app, then open it again: `x
 You need **64-bit Windows** with the **Microsoft Edge WebView2 Runtime**, which comes with Windows 11 and current Windows 10. If the app doesn't open or shows nothing, [install WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) from Microsoft.
 
 1. Download the `.zip` file and extract it to a folder you'll keep, for example `C:\Users\<you>\OpenAxe`. Keep the files together: the app needs the `ui` folder next to it.
-2. Open `openaxe_desktop.exe`.
+2. Open `OpenAxe.exe`.
 3. If Windows SmartScreen says it protected your PC, click **More info**, then **Run anyway**.
 
 There's no installer yet. To remove the app, delete the folder.
@@ -48,7 +48,7 @@ The current builds are a `.deb` package for Ubuntu, Debian and their derivatives
    sudo apt install ./openaxe-desktop-*.deb
    ```
 
-3. Run `openaxe_desktop` from a terminal. The package doesn't add an app-menu entry yet.
+3. Launch **OpenAxe** from your app menu, or run `openaxe` from a terminal.
 
 OpenAxe opens your devices through ALSA, PulseAudio (including PipeWire's PulseAudio service) or JACK.
 

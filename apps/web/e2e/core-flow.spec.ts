@@ -151,7 +151,7 @@ test('THEORY & TABS: generates a scale in Theory and opens it in Tabs (issue #51
   const nav = page.getByRole('navigation', { name: 'Views' })
   await nav.getByRole('button', { name: 'THEORY' }).click()
 
-  await expect(page.getByText('A Minor pentatonic')).toBeVisible()
+  await expect(page.getByText('A Minor pentatonic', { exact: true })).toBeVisible()
 
   await page.getByRole('radio', { name: 'Chords' }).click()
   await expect(page.getByRole('list', { name: 'Am7 voicings' })).toBeVisible()

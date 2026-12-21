@@ -120,7 +120,7 @@ export function NewSongForm({ onDone }: { onDone: (created?: boolean) => void })
         <HardwareButton
           type="submit"
           variant="accent"
-          label={busy ? 'Creating…' : 'Create'}
+          label={busy ? 'Creating' : 'Create'}
           disabled={busy}
         />
         <HardwareButton label="Cancel" onClick={() => onDone(false)} />

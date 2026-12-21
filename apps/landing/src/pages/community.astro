@@ -9,7 +9,13 @@ import ContributorsWall from '../components/ContributorsWall.astro'
 import GitHubStats from '../components/GitHubStats.astro'
 import { BrandButton } from '../components/brand/BrandButton'
 import { DISCUSSIONS_URL, GITHUB_DATA_DATE } from '../data/github'
-import { GITHUB_URL, ISSUES_URL } from '../data/site'
+import {
+  BUY_ME_A_COFFEE_URL,
+  GITHUB_SPONSORS_URL,
+  GITHUB_URL,
+  ISSUES_URL,
+  SUPPORT_PATH,
+} from '../data/site'
 import Base from '../layouts/Base.astro'
 import { formatDate } from '../lib/blog'
 import { breadcrumbList, type Crumb } from '../lib/breadcrumbs'
@@ -94,7 +100,40 @@ const goodFirstIssues = `${ISSUES_URL}?q=is%3Aissue+is%3Aopen+label%3A%22good+fi
               <p>What's being built, what's planned and what shipped this year.</p>
             </RackCard>
           </li>
+          <li>
+            <RackCard title="Support OpenAxe" eyebrow="Donate" href={SUPPORT_PATH}>
+              <p>Back ongoing development via GitHub Sponsors or Buy Me a Coffee.</p>
+            </RackCard>
+          </li>
         </ul>
+      </section>
+
+      <section aria-labelledby="support-title" class="block">
+        <div class="section-head" data-reveal>
+          <h2 id="support-title">Support development</h2>
+          <p>
+            OpenAxe is free and open source for everyone. If you want to back its development, you
+            can sponsor on GitHub or buy us a coffee.
+          </p>
+        </div>
+        <div class="actions">
+          <BrandButton
+            brand="github"
+            iconSize={16}
+            label="GitHub Sponsors"
+            href={GITHUB_SPONSORS_URL}
+            target="_blank"
+            variant="accent"
+            size="small"
+          />
+          <HardwareButton
+            label="Buy Me a Coffee"
+            href={BUY_ME_A_COFFEE_URL}
+            target="_blank"
+            size="small"
+          />
+          <HardwareButton label="Support page" href={SUPPORT_PATH} size="small" />
+        </div>
       </section>
     </div>
   </main>

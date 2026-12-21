@@ -187,7 +187,7 @@ function TrackRow(p: TrackSidebarProps & { index: number }) {
           type="button"
           className={`${t.expand} ${open ? t.expandOpen : ''}`}
           onClick={() => setOpen((v) => !v)}
-          title={open ? 'Fewer options' : 'Instrument, tuning, capo, order…'}
+          title={open ? 'Fewer options' : 'Instrument, tuning, capo, order'}
           aria-label={open ? 'Fewer options' : 'More options'}
           aria-expanded={open}
         >

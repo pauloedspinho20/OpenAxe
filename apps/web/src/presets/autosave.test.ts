@@ -56,4 +56,23 @@ describe('createAutosaveScheduler', () => {
     vi.advanceTimersByTime(1000)
     expect(save).toHaveBeenCalledTimes(1) // the original scheduled 'a' save never fires
   })
+
+  it('hasPending() tracks whether a debounced save is waiting', () => {
+    const scheduler = createAutosaveScheduler(vi.fn(), 1000)
+    expect(scheduler.hasPending()).toBe(false)
+
+    scheduler.schedule('a')
+    expect(scheduler.hasPending()).toBe(true)
+
+    scheduler.cancel()
+    expect(scheduler.hasPending()).toBe(false)
+
+    scheduler.schedule('b')
+    vi.advanceTimersByTime(1000)
+    expect(scheduler.hasPending()).toBe(false)
+
+    scheduler.schedule('c')
+    scheduler.flush('c')
+    expect(scheduler.hasPending()).toBe(false)
+  })
 })

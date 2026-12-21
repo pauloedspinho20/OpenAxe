@@ -68,8 +68,10 @@ export const useSceneStore = create<SceneStoreState>()((set) => ({
 
   setSwitching: (switching) => set({ switching }),
 
-  reset: () =>
-    set({ scenes: [], activeScene: 0, activeSlot: 0, hydrated: false, switching: false }),
+  reset: () => {
+    scheduler.cancel()
+    set({ scenes: [], activeScene: 0, activeSlot: 0, hydrated: false, switching: false })
+  },
 }))
 
 function toBank(state: SceneStoreState): SceneBank {
@@ -85,12 +87,24 @@ function toBank(state: SceneStoreState): SceneBank {
 
 const scheduler = createAutosaveScheduler<SceneBank>((bank) => saveSceneBank(bank), 250)
 
-useSceneStore.subscribe((state) => {
-  if (state.hydrated) scheduler.schedule(toBank(state))
+useSceneStore.subscribe((state, prevState) => {
+  if (
+    state.hydrated &&
+    prevState.hydrated &&
+    (state.scenes !== prevState.scenes ||
+      state.activeScene !== prevState.activeScene ||
+      state.activeSlot !== prevState.activeSlot)
+  ) {
+    scheduler.schedule(toBank(state))
+  }
 })
 
 if (typeof window !== 'undefined') {
-  window.addEventListener('pagehide', () => flushSceneBank())
+  window.addEventListener('pagehide', () => {
+    // Only flush if there is an unsaved mutation pending — an unconditional
+    // flush on reload overwrites a freshly imported or deleted bank on disk.
+    if (scheduler.hasPending()) flushSceneBank()
+  })
 }
 
 /** Forces any pending debounced write immediately - tests, or before the page unloads. */

@@ -460,7 +460,7 @@ test('Phase 4 mobile modals and browsers fit cleanly on small phone (375x812)', 
   await expect(t3kDialog).not.toBeVisible()
 })
 
-test('Phase 5 TABS view blank song and TabWorkspace fit cleanly on small phone (375x812)', async ({
+test('Phase 5 TABS view factory exercise and TabWorkspace fit cleanly on small phone (375x812)', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 375, height: 812 })
@@ -480,7 +480,7 @@ test('Phase 5 TABS view blank song and TabWorkspace fit cleanly on small phone (
   await tabBar.getByRole('button', { name: 'TABS' }).click()
   await assertZeroOverflow()
 
-  // An empty TABS library opens a blank song straight into edit mode, not an empty screen
+  // TABS opens the seeded factory exercise directly instead of an empty screen
   await expect(page.getByText('Practice with interactive tabs')).not.toBeVisible()
 
   // TabWorkspace toolbars and Play/Edit mode switch render cleanly without overflow
@@ -488,11 +488,11 @@ test('Phase 5 TABS view blank song and TabWorkspace fit cleanly on small phone (
   const transportToolbar = page.getByRole('toolbar', { name: 'Transport and practice controls' })
   await expect(wsToolbar).toBeVisible({ timeout: 20000 })
   await expect(transportToolbar).toBeVisible()
-  await expect(wsToolbar.getByRole('button', { name: 'Play', exact: true })).toBeVisible()
-  await expect(wsToolbar.getByRole('button', { name: 'Edit', exact: true })).toHaveAttribute(
+  await expect(wsToolbar.getByRole('button', { name: 'Play', exact: true })).toHaveAttribute(
     'aria-pressed',
     'true',
   )
+  await expect(wsToolbar.getByRole('button', { name: 'Edit', exact: true })).toBeVisible()
   await assertZeroOverflow()
 
   // Practice popover opens as a bottom sheet on mobile

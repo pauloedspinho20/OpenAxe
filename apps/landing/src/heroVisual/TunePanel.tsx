@@ -4,11 +4,11 @@
  * panel does, plus the hero's own settings, and copies the result as JSON in
  * HERO_SETTINGS' shape.
  *
- * Not mounted: kept for when the hero needs re-tuning. To bring it back,
- * render it from ./HeroVisual.tsx, e.g. behind
- * `import.meta.env.DEV || new URLSearchParams(location.search).has('tune')`.
+ * Mounted in local dev only (see ./HeroVisual.tsx), closed by default. Click
+ * "Tune hero", press Alt+Shift+T, or open the page with `?tune` to expand it.
  */
-import { useState, useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
+import { createPortal } from 'react-dom'
 import { HardwareButton, Select } from '@openaxe/ui'
 
 import './TunePanel.css'
@@ -136,11 +136,22 @@ function SceneControl({ param }: { param: SceneParam }) {
   }
 }
 
-export function TunePanel() {
+export function TunePanel({ defaultOpen = false }: { defaultOpen?: boolean }) {
   const state = useSyncExternalStore(heroStore.subscribe, heroStore.get)
-  const [open, setOpen] = useState(true)
+  const [open, setOpen] = useState(defaultOpen)
   const [copied, setCopied] = useState<string | null>(null)
   const json = JSON.stringify(exportSettings(state), null, 2)
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.altKey && e.shiftKey && e.code === 'KeyT') {
+        e.preventDefault()
+        setOpen((v) => !v)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
 
   const copy = async () => {
     try {
@@ -151,15 +162,11 @@ export function TunePanel() {
     }
   }
 
-  if (!open) {
-    return (
-      <div className="tune-panel tune-panel--closed">
-        <HardwareButton size="small" label="Tune hero" onClick={() => setOpen(true)} />
-      </div>
-    )
-  }
-
-  return (
+  const panel = !open ? (
+    <div className="tune-panel tune-panel--closed">
+      <HardwareButton size="small" label="Tune hero" onClick={() => setOpen(true)} />
+    </div>
+  ) : (
     <aside className="tune-panel" aria-label="Hero background tuning">
       <header className="tune-head">
         <strong>Hero tuning</strong>
@@ -199,4 +206,6 @@ export function TunePanel() {
       </footer>
     </aside>
   )
+
+  return typeof document !== 'undefined' ? createPortal(panel, document.body) : null
 }

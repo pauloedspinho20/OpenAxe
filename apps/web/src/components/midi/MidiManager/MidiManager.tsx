@@ -86,7 +86,7 @@ function MappingRow({ action, label }: { action: MidiAction; label?: string }) {
         </Select>
       )}
       <HardwareButton
-        label={isLearning ? 'Listening…' : 'Learn'}
+        label={isLearning ? 'Listening' : 'Learn'}
         active={isLearning}
         tone="on"
         onClick={() => (isLearning ? useMidiStore.getState().cancelLearn(key) : armLearn(action))}
@@ -189,7 +189,7 @@ function MidiManagerBody() {
         <div className={styles.addRow}>
           <HardwareButton
             size="small"
-            label="MIDI Device Settings…"
+            label="MIDI Device Settings"
             onClick={handleOpenDeviceSettings}
           />
           <p className={styles.hint}>

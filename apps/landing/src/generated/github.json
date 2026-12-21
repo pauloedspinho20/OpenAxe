@@ -1,10 +1,10 @@
 {
-  "generated_at": "2026-12-20T21:51:00.575Z",
+  "generated_at": "2026-12-21T17:31:43.320Z",
   "repo": "pauloedspinho20/OpenAxe",
   "stats": {
     "stars": 3,
     "forks": 0,
-    "openIssues": 156,
+    "openIssues": 146,
     "contributors": 1
   },
   "contributors": [
@@ -12,10 +12,23 @@
       "login": "pauloedspinho20",
       "avatarUrl": "https://avatars.githubusercontent.com/u/10761537?v=4",
       "url": "https://github.com/pauloedspinho20",
-      "contributions": 796
+      "contributions": 835
     }
   ],
   "epics": [
+    {
+      "number": 701,
+      "title": "Mini-DAW (STUDIO) — Multi-Rig Recording, Audio & MIDI Editing, and Export",
+      "url": "https://github.com/pauloedspinho20/OpenAxe/issues/701",
+      "state": "open",
+      "stateReason": null,
+      "labels": ["enhancement", "epic", "audio-engine", "ui-ux", "recorder"],
+      "closedAt": null,
+      "progress": {
+        "done": 0,
+        "total": 9
+      }
+    },
     {
       "number": 671,
       "title": "Landing overhaul — features, SEO, docs and blog on Astro + Cloudflare Pages",
