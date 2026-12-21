@@ -1,0 +1,69 @@
+---
+import { getCollection } from 'astro:content'
+import CaptureSteps from '../components/home/CaptureSteps.astro'
+import FaqList from '../components/home/FaqList.astro'
+import FinalCta from '../components/home/FinalCta.astro'
+import Hero from '../components/home/Hero.astro'
+import OpenSourcePanel from '../components/home/OpenSourcePanel.astro'
+import PlatformMatrix from '../components/home/PlatformMatrix.astro'
+import RigSection from '../components/home/RigSection.astro'
+import Rooms from '../components/home/Rooms.astro'
+import { LATEST_VERSION } from '../data/releases'
+import { STATS } from '../data/stats'
+import Base from '../layouts/Base.astro'
+import { markdownToText } from '../lib/text'
+
+const site = Astro.site!
+const allFaq = (await getCollection('faq')).sort((a, b) => a.data.order - b.data.order)
+const topFaq = allFaq.slice(0, 5)
+
+const softwareApplication = {
+  '@context': 'https://schema.org',
+  '@type': 'SoftwareApplication',
+  name: 'OpenAxe',
+  applicationCategory: 'MusicApplication',
+  operatingSystem: 'Web, Windows, macOS, Linux',
+  description: `Free, open-source guitar and bass rig built on Neural Amp Modeler: amp captures, cab IRs, ${STATS.effects} effects and a guitar synth, plus tabs, theory, a practice player, visuals and capture training. Web app, desktop app and VST3/CLAP/AU plugin.`,
+  url: new URL('/', site).href,
+  installUrl: new URL('/download', site).href,
+  downloadUrl: new URL('/download', site).href,
+  releaseNotes: new URL('/download', site).href,
+  screenshot: new URL('/og-image.png', site).href,
+  softwareVersion: LATEST_VERSION,
+  isAccessibleForFree: true,
+  license: 'https://www.gnu.org/licenses/gpl-3.0.html',
+  author: { '@type': 'Organization', name: 'OpenAxe' },
+  offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+}
+
+const faqPage = {
+  '@context': 'https://schema.org',
+  '@type': 'FAQPage',
+  mainEntity: topFaq.map((entry) => ({
+    '@type': 'Question',
+    name: entry.data.question,
+    acceptedAnswer: { '@type': 'Answer', text: markdownToText(entry.body ?? '') },
+  })),
+}
+---
+
+<Base
+  title="OpenAxe — Free Guitar & Bass Rig · NAM Amps, Cab IRs & Effects"
+  description={`Free, open-source guitar and bass rig: Neural Amp Modeler captures, cab IRs, ${STATS.effects} effects and a guitar synth, plus tabs, theory, a practice player, visuals and capture training. Browser, desktop or DAW.`}
+  ogDescription={`Neural Amp Modeler captures, cab IRs, a guitar synth and ${STATS.effects} C++ effects on a ${STATS.grid} grid, plus tabs, theory and capture training. Web, desktop and VST3/CLAP/AU.`}
+  jsonLd={[softwareApplication, faqPage]}
+  renderBlockingId="hero"
+>
+  <link slot="head" rel="preload" as="image" href="/logo.svg" fetchpriority="high" />
+  <div class="signal-rail" aria-hidden="true"></div>
+  <main id="main">
+    <Hero />
+    <Rooms />
+    <RigSection />
+    <CaptureSteps />
+    <PlatformMatrix />
+    <OpenSourcePanel />
+    <FaqList entries={topFaq} />
+    <FinalCta />
+  </main>
+</Base>

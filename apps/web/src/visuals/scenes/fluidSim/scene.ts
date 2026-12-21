@@ -75,6 +75,15 @@ export function hsvToRgb(h: number, s: number, v: number): [number, number, numb
   }
 }
 
+/**
+ * Canvas pointer coordinates -> QuadMesh UV space (0..1, top-down).
+ * THREE.QuadMesh's QuadGeometry maps v = 0 to the top of the viewport (NDC y = +1)
+ * and v = 1 to the bottom (NDC y = -1) on both WebGPU and WebGL2, matching DOM y.
+ */
+export function pointerToUv(x: number, y: number, width: number, height: number): [number, number] {
+  return [x / Math.max(1, width), y / Math.max(1, height)]
+}
+
 /** Sim grid for a resolution: the shorter side gets `res` cells. */
 export function gridSize(res: number, aspect: number): [number, number] {
   const a = aspect < 1 ? 1 / aspect : aspect
@@ -451,12 +460,13 @@ class FluidSim implements SceneInstance {
   }
 
   pointer(e: ScenePointerEvent) {
-    const w = Math.max(1, this.canvas.clientWidth)
-    const h = Math.max(1, this.canvas.clientHeight)
+    const w = this.canvas.clientWidth
+    const h = this.canvas.clientHeight
     if (e.type === 'down') {
+      const [x, y] = pointerToUv(e.x, e.y, w, h)
       this.pointers.set(e.id, {
-        x: e.x / w,
-        y: 1 - e.y / h,
+        x,
+        y,
         color: this.pickColor(),
         moved: false,
         dx: 0,
@@ -465,8 +475,7 @@ class FluidSim implements SceneInstance {
     } else if (e.type === 'move') {
       const p = this.pointers.get(e.id)
       if (!p) return
-      const nx = e.x / w
-      const ny = 1 - e.y / h
+      const [nx, ny] = pointerToUv(e.x, e.y, w, h)
       p.dx = (nx - p.x) * (this.aspect < 1 ? 1 : this.aspect)
       p.dy = (ny - p.y) * (this.aspect > 1 ? 1 : 1 / this.aspect)
       p.x = nx

@@ -16,6 +16,10 @@
   white-space: nowrap;
 }
 
+.button:is(a) {
+  text-decoration: none;
+}
+
 .button.round {
   border-radius: 100px;
 }

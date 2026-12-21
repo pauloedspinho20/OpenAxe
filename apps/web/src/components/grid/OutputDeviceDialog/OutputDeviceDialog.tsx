@@ -41,6 +41,7 @@ export function OutputDeviceDialog({ open, onClose, rig }: OutputDeviceDialogPro
       title="Output"
       width="min(720px, 94vw)"
       mobilePresentation="sheet"
+      data-tour="output-dialog"
       headerActions={
         <HardwareButton
           size="small"
@@ -52,30 +53,28 @@ export function OutputDeviceDialog({ open, onClose, rig }: OutputDeviceDialogPro
         />
       }
     >
-      <div data-tour="output-dialog">
-        <div className={styles.row}>
-          <Select
-            label="Device"
-            value={io.outputDeviceId}
-            onChange={(e) => io.setOutputDevice(e.target.value)}
-          >
-            <option value="">Default output</option>
-            {io.outputDevices.map((d) => (
-              <option key={d.deviceId} value={d.deviceId}>
-                {d.label}
-              </option>
-            ))}
-          </Select>
-          <HardwareButton
-            label="MUTE"
-            active={masterMuted}
-            tone="on"
-            title="Mute the output (the spectrum below keeps showing the signal)"
-            onClick={() => setMasterMuted(!masterMuted)}
-          />
-        </div>
-        {rig && <BlockSpectrum source={source} />}
+      <div className={styles.row}>
+        <Select
+          label="Device"
+          value={io.outputDeviceId}
+          onChange={(e) => io.setOutputDevice(e.target.value)}
+        >
+          <option value="">Default output</option>
+          {io.outputDevices.map((d) => (
+            <option key={d.deviceId} value={d.deviceId}>
+              {d.label}
+            </option>
+          ))}
+        </Select>
+        <HardwareButton
+          label="MUTE"
+          active={masterMuted}
+          tone="on"
+          title="Mute the output (the spectrum below keeps showing the signal)"
+          onClick={() => setMasterMuted(!masterMuted)}
+        />
       </div>
+      {rig && <BlockSpectrum source={source} />}
     </Dialog>
   )
 }

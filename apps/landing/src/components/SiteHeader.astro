@@ -1,0 +1,231 @@
+---
+/**
+ * Brand, primary nav as HardwareButton links, GitHub, theme toggle and the app
+ * CTA. Static HTML; from 900 px down the nav moves into MobileNav (a drawer).
+ *
+ * The docs use it too (`docs`): full width, with search in the `search` slot.
+ * There Starlight's own menu button opens the sidebar on narrow screens, and
+ * the site links sit at the bottom of that menu (starlight/MobileMenuFooter),
+ * so the header has no drawer of its own.
+ */
+import { HardwareButton } from '@openaxe/ui'
+import { LATEST_VERSION } from '../data/releases'
+import { cleanPath, GITHUB_URL, PRIMARY_NAV, WEB_APP_URL } from '../data/site'
+import MobileNav from '../islands/MobileNav'
+import ThemeToggle from './ThemeToggle.astro'
+import { BrandButton } from './brand/BrandButton'
+
+interface Props {
+  /** Render for the docs: full width, search slot, no drawer. */
+  docs?: boolean
+}
+
+const { docs = false } = Astro.props
+// Starlight already wraps its header slot in <header>; a second banner
+// landmark inside it would confuse screen readers.
+const Root = docs ? 'div' : 'header'
+const path = cleanPath(Astro.url.pathname)
+const items = PRIMARY_NAV.map((item) => ({
+  label: item.label,
+  href: item.href,
+  // "page" on the item's own page, true (in this section) on pages under it.
+  current:
+    item.match === undefined
+      ? false
+      : path === item.match
+        ? ('page' as const)
+        : path.startsWith(`${item.match}/`),
+}))
+---
+
+<Root class:list={['site-header', { docs }]}>
+  <div class:list={['inner', { container: !docs }]}>
+    <a class="brand" href="/" aria-label="OpenAxe home">
+      <img src="/logo.svg" alt="" width="28" height="28" />
+      <svg class="word" viewBox="0 0 598 100" aria-hidden="true">
+        <use href="/wordmark.svg#open"></use>
+        <use class="word-axe" href="/wordmark.svg#axe"></use>
+      </svg>
+      <span class="version">v{LATEST_VERSION}</span>
+      <span class="beta">Beta</span>
+    </a>
+
+    {docs && (
+      <a class="section-link" href="/docs">
+        Docs
+      </a>
+    )}
+
+    <div class="search">
+      <slot name="search" />
+    </div>
+
+    <nav class="nav" aria-label="Primary">
+      {items.map((item) => (
+        <HardwareButton
+          label={item.label}
+          href={item.href}
+          size="small"
+          ariaCurrent={item.current || undefined}
+        />
+      ))}
+    </nav>
+
+    <div class="tools">
+      <span class="wide-only">
+        <BrandButton
+          brand="github"
+          iconSize={14}
+          label="GitHub"
+          href={GITHUB_URL}
+          target="_blank"
+          size="small"
+        />
+      </span>
+      <span class="wide-only">
+        <ThemeToggle />
+      </span>
+      <span class="wide-only">
+        <HardwareButton label="Open the app" href={WEB_APP_URL} variant="accent" size="small" />
+      </span>
+      {!docs && (
+        <>
+          <span class="narrow-only">
+            <ThemeToggle />
+          </span>
+          <span class="narrow-only">
+            <MobileNav
+              client:media="(max-width: 899px)"
+              items={items}
+              appUrl={WEB_APP_URL}
+              githubUrl={GITHUB_URL}
+            />
+          </span>
+        </>
+      )}
+    </div>
+  </div>
+</Root>
+
+<style>
+  .site-header {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    border-bottom: 1px solid var(--seam);
+    background: color-mix(in srgb, var(--chassis) 88%, transparent);
+    backdrop-filter: blur(12px);
+  }
+
+  .inner {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-4);
+    min-height: var(--header-h);
+  }
+
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-2);
+    color: var(--ink-1);
+    text-decoration: none;
+  }
+
+  .search {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .search:empty {
+    display: block;
+  }
+
+  .docs .inner {
+    height: 100%;
+    padding-inline: var(--gutter);
+  }
+
+  .section-link {
+    padding-left: var(--sp-3);
+    border-left: 1px solid var(--seam-strong);
+    font-family: var(--font-display);
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-1);
+    text-decoration: none;
+  }
+
+  .word {
+    display: block;
+    width: auto;
+    height: 14px;
+    fill: currentColor;
+  }
+
+  .word-axe {
+    fill: var(--brand-gold);
+  }
+
+  .version {
+    font-family: var(--font-display);
+    font-size: 11px;
+    color: var(--ink-2);
+  }
+
+  .beta {
+    padding: 1px 6px;
+    border: 1px solid var(--accent);
+    border-radius: 999px;
+    font-family: var(--font-display);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+
+  .nav,
+  .tools {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+  }
+
+  .narrow-only {
+    display: none;
+  }
+
+  @media (max-width: 899px) {
+    .nav,
+    .wide-only {
+      display: none;
+    }
+
+    .narrow-only {
+      display: contents;
+    }
+  }
+
+  @media (max-width: 420px) {
+    .version {
+      display: none;
+    }
+  }
+
+  /* The docs header sits in Starlight's fixed bar; leave room for its menu
+     button, which is fixed to the right edge below 800 px (50rem). */
+  @media (max-width: 49.99rem) {
+    .docs .inner {
+      padding-right: calc(var(--sl-menu-button-size, 2rem) + var(--gutter) + var(--sp-3));
+    }
+
+    .docs .beta,
+    .docs .version {
+      display: none;
+    }
+  }
+</style>

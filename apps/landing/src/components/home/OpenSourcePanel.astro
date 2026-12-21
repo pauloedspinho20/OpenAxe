@@ -1,0 +1,111 @@
+---
+/**
+ * Streamlined Open Source & Community panel: high-trust pillars, live GitHub
+ * stats, contributors wall, and links to Community + Developer Guide.
+ */
+import { HardwareButton } from '@openaxe/ui'
+import { GITHUB_URL, ISSUES_URL } from '../../data/site'
+import { BrandButton } from '../brand/BrandButton'
+import ContributorsWall from '../ContributorsWall.astro'
+import GitHubStats from '../GitHubStats.astro'
+
+const PILLARS = [
+  'GPLv3 open source',
+  '100% local-first',
+  'No accounts or paid tiers',
+  'Built on NAM · DaisySP · miniaudio',
+]
+---
+
+<section id="open-source" class="section" aria-labelledby="oss-title">
+  <div class="container">
+    <div class="oss-panel" data-reveal="scale">
+      <div class="section-head" data-reveal="mask">
+        <span class="kicker">Free and open</span>
+        <h2 id="oss-title">Yours to play, read and change</h2>
+        <p>
+          OpenAxe is GPLv3 and free everywhere. Your rigs and captures stay on your device, and the
+          same C++20 engine is open to inspect, extend and build from source.
+        </p>
+      </div>
+
+      <ul class="pillars" aria-label="OpenAxe principles">
+        {PILLARS.map((item) => (
+          <li>{item}</li>
+        ))}
+      </ul>
+
+      <div class="people">
+        <h3 id="oss-people">Made by its players</h3>
+        <GitHubStats />
+        <ContributorsWall limit={24} size={38} labelledBy="oss-people" />
+      </div>
+
+      <div class="actions after">
+        <BrandButton
+          brand="github"
+          iconSize={16}
+          label="Star on GitHub"
+          href={GITHUB_URL}
+          target="_blank"
+          variant="accent"
+        />
+        <HardwareButton label="Developer guide" href="/docs/dev" />
+        <HardwareButton label="Community" href="/community" />
+        <HardwareButton label="Report a bug" href={ISSUES_URL} target="_blank" />
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  .oss-panel {
+    position: relative;
+    padding: clamp(24px, 4vw, 48px);
+    border: 1px solid var(--seam-strong);
+    border-radius: var(--r-lg);
+    background: color-mix(in srgb, var(--panel) 82%, transparent);
+    box-shadow: var(--shadow-panel);
+    backdrop-filter: blur(12px);
+    overflow: hidden;
+  }
+
+  .section-head {
+    margin-bottom: var(--sp-5);
+  }
+
+  .pillars {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-2);
+    margin: 0 0 var(--sp-6);
+    padding: 0;
+    list-style: none;
+  }
+
+  .pillars li {
+    padding: 6px 12px;
+    border: 1px solid var(--seam);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--panel-recessed) 85%, transparent);
+    font-family: var(--font-display);
+    font-size: 12px;
+    letter-spacing: 0.04em;
+    color: var(--ink-1);
+  }
+
+  .people {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-4);
+  }
+
+  .people h3 {
+    font-size: 16px;
+    color: var(--ink-2);
+  }
+
+  .after {
+    margin-top: var(--sp-6);
+  }
+</style>

@@ -1,0 +1,88 @@
+---
+title: Land a change
+description: 'From an issue to a merged pull request: branches, the DCO sign-off, Conventional Commits, the checks CI runs, and the drift guards.'
+---
+
+## 1. Pick or open an issue
+
+Work is organised into epics with a task checklist each. Comment on an issue before you start anything big, so nobody does it twice. Issues labelled `good first issue` are a good way in. See [Contributing](/docs/dev/contributing#before-you-start).
+
+## 2. Branch from `dev`
+
+Every pull request targets `dev` and is squash-merged into one commit. `main` only receives the release merge from `dev`.
+
+```bash
+git switch dev && git pull
+git switch -c fix/123-short-name
+```
+
+## 3. Commit with a sign-off
+
+OpenAxe uses the [Developer Certificate of Origin](https://developercertificate.org/), not a contributor agreement. Every commit needs a `Signed-off-by` line, which `-s` adds:
+
+```bash
+git commit -s -m "fix(web): keep the tuner muted when the dialog reopens"
+```
+
+Commit messages follow [Conventional Commits](https://www.conventionalcommits.org): `feat:` makes a minor release, `fix:` a patch, and `BREAKING CHANGE` a major one. The pre-commit hook fixes lint and formatting on the files you stage.
+
+:::caution
+An unsigned commit can reach `dev`, but it blocks the next release. Sign every commit.
+:::
+
+## 4. Run the checks
+
+Run what CI runs for the parts you touched:
+
+```bash
+pnpm lint
+pnpm format:check
+pnpm build
+pnpm test:run
+pnpm test:e2e    # for anything that needs a real browser
+```
+
+The engine, desktop app and plugin have their own CMake test suites: see [Testing](/docs/dev/testing).
+
+### Drift guards
+
+Some values are written in two languages on purpose (the engine's interface, the parameter schema, the grid size, the version). Scripts check that the copies agree, and CI runs all of them except the bridge check, which you run yourself. Run the ones for what you changed:
+
+| You changed                                                                | Run                                                                               |
+| -------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `packages/core/param_schema.json` or `apps/web/src/effects/paramSchema.ts` | `node scripts/gen-param-schema.mjs --check` and `--check --target=automation-map` |
+| The grid size                                                              | `node scripts/check-grid-dims.mjs`                                                |
+| Channel routing modes                                                      | `node scripts/check-channel-modes.mjs`                                            |
+| An `openaxe_*` call from the web app                                       | `node scripts/check-wasm-exports.mjs`                                             |
+| A `window.openAxe.*` call                                                  | `node scripts/check-bridge-methods.mjs`                                           |
+| An in-app tour, or a synced doc                                            | `node scripts/sync-landing-docs.mjs --check`                                      |
+| The version                                                                | `node scripts/sync-version.mjs --check`                                           |
+| Design tokens                                                              | `node packages/ui/scripts/generate-tokens.mjs --check`                            |
+| A dependency                                                               | `node scripts/sync-licenses.mjs --check`                                          |
+| Visible UI in `apps/web`/`packages/ui`, a new effect, or a docs page       | `pnpm --filter @openaxe/landing media:audit` and `capture:screenshots --only=...` |
+
+Each has a write mode that fixes the copy; you may still need to rebuild (the WASM, a CMake configure) for the fix to take effect. The full list, with the reasons, is in [Repo map and commands](/docs/dev/repo-map#drift-guard-scripts).
+
+### Updating screenshots and demo videos
+
+When a change alters the UI, adds a new effect/dialog, or adds a user-facing docs page:
+
+1. Run `pnpm --filter @openaxe/landing media:audit` to see which manifest shots or docs pages need images.
+2. Re-capture affected shots automatically with Playwright:
+   ```bash
+   pnpm --filter @openaxe/landing capture:screenshots --only=hero-rig,effect-delay
+   # or capture only missing files / a specific group:
+   pnpm --filter @openaxe/landing capture:screenshots --missing
+   pnpm --filter @openaxe/landing capture:screenshots --group=effects
+   ```
+3. For ad-hoc component crops, custom rig states, or **demo videos** (WebM/MP4), start `pnpm dev` and press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd> (or click the **MEDIA** button in the bottom-right) to open the local **Media Capture Studio**. Pick any page or DOM element, capture a screenshot or video, preview it against the current asset, and replace an existing spot or insert it straight into an unillustrated docs page. Videos are saved under `apps/landing/public/media/` and embedded with `DemoVideo.astro`.
+
+## 5. Open the pull request
+
+Open it against `dev`, reference the issue (`Fixes #123`), and fill in the template's checklist. If your change makes an effect sound different, re-bless the DSP references and say why: see [Changing how an effect sounds](/docs/dev/contributing#changing-how-an-effect-sounds).
+
+`ci.yml` must pass before merging. Native builds for macOS, Windows and Linux run in `desktop.yml` and `plugin.yml`.
+
+## What happens after the merge
+
+When `dev` is merged into `main`, a workflow bumps the version from the commit messages, writes the changelog, tags the release and builds every download. See [CI and releases](/docs/dev/ci-and-releases).

@@ -1,0 +1,33 @@
+---
+title: Filter
+description: Wah, envelope filter, LFO auto-wah and a resonant ladder filter.
+sidebar:
+  order: 10
+---
+
+import EffectParams from '../../../components/EffectParams.astro'
+
+![Filter Details console for wah, envelope filter and resonant sweeps](../../../assets/screenshots/effect-filter.webp)
+
+## Controls
+
+<EffectParams kind="filter" />
+
+## Choose a type and what moves it
+
+**Type**:
+
+- **Wah**: a bandpass sweep, in four **Voice**s: **Classic**, **Vocal**, **Full** and **Bandpass**.
+- **Envelope**: an envelope follower.
+- **Ladder**: a four-pole resonant filter, with a 12, 18 or 24 dB **Slope**.
+
+**Mode** sets what moves the filter:
+
+- **Pedal**: the **Frequency** knob. Map it to an expression pedal with [MIDI Learn](/docs/control/midi#map-a-knob-or-pedal-to-a-parameter), or to your mouth with the [camera](/docs/control/camera#ready-made-mappings).
+- **Env**: your picking. **Sensitivity** sets how easily it opens; **Direction** (in **Effect Details**) sweeps it up or down.
+- **LFO**: an automatic sweep at **LFO Rate**. Set **Sync** to a note value (1/1 to 1/16, dotted or triplet) to lock it to the metronome's tempo. Change the tempo, or **Tap** it, by right-clicking the metronome in the header.
+
+## Tips
+
+- **Q** sets how sharp the peak is, and **Drive** adds grit.
+- A wah or envelope filter usually goes before the amp.
