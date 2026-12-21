@@ -109,6 +109,8 @@ describe('media store', () => {
     const s = useMediaStore.getState()
     expect(s.loadState).toBe('ready')
     expect(s.duration).toBe(10)
+    // Audio decoded by TABS goes to the mixer's TABS channel, not PLAYER.
+    expect(t.load).toHaveBeenCalledWith(track, expect.any(Function), 'tabs')
     expect(t.setSpeed).toHaveBeenCalledWith(0.7)
     expect(t.setSemitones).toHaveBeenCalledWith(-2)
     await s.play()

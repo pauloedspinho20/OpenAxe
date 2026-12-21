@@ -12,7 +12,7 @@ struct OpenAxeGlobalMixer {
 
 extern "C" {
 
-// ── Core Metronome (issues #700, #701 M2) ───────────────────────────────
+// ── Core Metronome (issues #700) ───────────────────────────────
 
 OpenAxeMetronome* openaxe_metronome_create(void) { return new OpenAxeMetronome(); }
 
@@ -52,7 +52,7 @@ void openaxe_metronome_render(OpenAxeMetronome* metronome, float* out_l, float* 
   if (metronome) metronome->impl.Render(out_l, out_r, num_frames);
 }
 
-// ── Global Mixer (issues #700, #697, #701 M1) ───────────────────────────
+// ── Global Mixer (issues #700, #697) ───────────────────────────
 
 OpenAxeGlobalMixer* openaxe_global_mixer_create(void) { return new OpenAxeGlobalMixer(); }
 

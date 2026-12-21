@@ -315,6 +315,10 @@ export class NativeGraphRig implements GraphRigControls, PresetRig, StageCapable
     void this.bridge.setRailOutputConfig({ port, hwCode, level, muted })
   }
 
+  setRailLiveState(auditionPort: number, liveMuted: boolean, tunerPort: number): void {
+    void this.bridge.setRailLiveState({ auditionPort, liveMuted, tunerPort })
+  }
+
   setMetronomeEnabled(enabled: boolean): void {
     void this.bridge.metronome({ op: 'setEnabled', enabled })
   }
@@ -371,13 +375,6 @@ export class NativeGraphRig implements GraphRigControls, PresetRig, StageCapable
     } catch {
       return null
     }
-  }
-
-  async studioCall(
-    op: string,
-    payload: Record<string, unknown> = {},
-  ): Promise<Record<string, unknown>> {
-    return (await this.bridge.studio({ op, ...payload })) as Record<string, unknown>
   }
 
   // ── Facade meters ───────────────────────────────────────────────────────

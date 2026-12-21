@@ -1,5 +1,5 @@
 /**
- * Global Mixer store (issues #700, #697, #701 M1): persistent app-level mixing
+ * Global Mixer store (issues #700, #697): persistent app-level mixing
  * console for Rig, Metronome, Player, Tabs, and Master, with per-bus Cue
  * output port routing (OUT 1..4). Excluded from preset snapshots and rig
  * undo/redo history; hidden in VST3/CLAP/AU plugin shells.
@@ -7,6 +7,8 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { MAX_RAIL_OUTPUTS } from '../engine/gridConfig'
+import { useIOStore } from './ioStore'
+import { useTempoStore } from './tempoStore'
 
 export type GlobalMixerChannelKey = 'rig' | 'metronome' | 'player' | 'tabs'
 
@@ -72,7 +74,11 @@ const DEFAULT_CHANNEL: GlobalMixerChannelState = {
 function createDefaultChannels(): Record<GlobalMixerChannelKey, GlobalMixerChannelState> {
   return {
     rig: { ...DEFAULT_CHANNEL },
-    metronome: { ...DEFAULT_CHANNEL },
+    // The metronome fader and the tempo menu's volume are one value (see below).
+    metronome: {
+      ...DEFAULT_CHANNEL,
+      level: useTempoStore.getInitialState().metronomeVolume,
+    },
     player: { ...DEFAULT_CHANNEL },
     tabs: { ...DEFAULT_CHANNEL },
   }
@@ -183,6 +189,52 @@ export const useGlobalMixerStore = create<GlobalMixerStore>()(
     },
   ),
 )
+
+// ── Metronome level = tempo menu volume ─────────────────────────────────────
+// Both sliders show the same loudness: the core click runs at unity and this
+// channel sets its level. The saved tempo volume (0..1) wins on load; above
+// unity only the mixer fader has room, and the tempo slider stays at 100%.
+function syncMetronomeLevel(volume: number): void {
+  const store = useGlobalMixerStore.getState()
+  if (Math.min(1, store.channels.metronome.level) !== volume) {
+    store.setChannelLevel('metronome', volume)
+  }
+}
+syncMetronomeLevel(useTempoStore.getState().metronomeVolume)
+useTempoStore.subscribe((s, prev) => {
+  if (s.metronomeVolume !== prev.metronomeVolume) syncMetronomeLevel(s.metronomeVolume)
+})
+useGlobalMixerStore.subscribe((s, prev) => {
+  const level = s.channels.metronome.level
+  if (level !== prev.channels.metronome.level) {
+    useTempoStore.getState().setMetronomeVolume(Math.min(1, level))
+  }
+})
+
+// ── Cue buses follow the existing outputs ───────────────────────────────────
+// A bus left on a removed OUT would play into nothing, so send it to OUT 1.
+function dropMissingOutputPorts(): void {
+  const ports = new Set(useIOStore.getState().railOutputs.map((p) => p.port))
+  const store = useGlobalMixerStore.getState()
+  for (const key of GLOBAL_MIXER_CHANNELS) {
+    if (!ports.has(store.channels[key].outputPort)) store.setChannelOutputPort(key, 0)
+  }
+}
+dropMissingOutputPorts()
+useIOStore.subscribe((s, prev) => {
+  if (s.railOutputs !== prev.railOutputs) dropMissingOutputPorts()
+})
+
+/**
+ * What the PLAYER channel does to audio that never enters the engine (a YouTube
+ * iframe): level and master as a 0..1 volume, 0 when muted or another is soloed.
+ */
+export function playerEmbedGain(s: Pick<GlobalMixerState, 'channels' | 'master'>): number {
+  const { player } = s.channels
+  const soloed = GLOBAL_MIXER_CHANNELS.some((key) => s.channels[key].solo)
+  if (s.master.mute || player.mute || (soloed && !player.solo)) return 0
+  return Math.min(1, player.level * s.master.level)
+}
 
 /** True when any channel is muted/soloed or Master is muted — drives the header status cue. */
 export function hasGlobalMixerAlert(state: Pick<GlobalMixerState, 'channels' | 'master'>): boolean {

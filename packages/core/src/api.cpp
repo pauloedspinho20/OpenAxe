@@ -609,6 +609,15 @@ void openaxe_copy_rail_output(OpenAxeGraph* graph, int32_t port, float* out_l, f
   LiveEngine(graph)->CopyRailOutput(port, out_l, out_r, num_frames);
 }
 
+void openaxe_copy_rail_input(OpenAxeGraph* graph, int32_t port, float* out_l, float* out_r,
+                             int32_t num_frames) {
+  LiveEngine(graph)->CopyRailInput(port, out_l, out_r, num_frames);
+}
+
+void openaxe_set_rail_live_state(OpenAxeGraph* graph, int32_t audition_port, int32_t live_muted) {
+  LiveEngine(graph)->SetRailLiveState(audition_port, live_muted != 0);
+}
+
 // ── Metering ────────────────────────────────────────────────────────────
 // Recent peak |sample| of the block's output, 0 for unknown ids.
 float openaxe_get_meter(OpenAxeGraph* graph, int32_t block_id) {

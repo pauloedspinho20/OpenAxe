@@ -62,8 +62,6 @@ import { useEngineVersion } from './state/engineVersion'
 import { useTempoSync } from './hooks/useTempoSync'
 import { useMetronome } from './hooks/useMetronome'
 import { useGlobalMixerSync } from './hooks/useGlobalMixerSync'
-import { useStudioEngineSync } from './studio/useStudioEngineSync'
-import { isStudioEnabled } from './studio/featureFlag'
 import { hasGlobalMixerAlert, useGlobalMixerStore } from './state/globalMixerStore'
 import { useIsMobile } from './hooks/useViewport'
 import { isEditableTarget } from './hooks/useSceneHotkeys'
@@ -81,7 +79,6 @@ import { useMediaShortcuts } from './media/useMediaShortcuts'
 import { useMediaTransport } from './media/useMediaTransport'
 import { useMediaStore, type AnalyserLike } from './media/mediaStore'
 import { useCaptureStore } from './capture/captureStore'
-import { useStudioStore } from './studio/studioStore'
 import { isMediaView, mediaViewForKind, type MediaViewId } from './media/mediaViews'
 import { takeSharedTheory } from './media/theory/shareLink'
 
@@ -91,9 +88,6 @@ const VisualsView = lazy(() =>
 )
 const CaptureView = lazy(() =>
   import('./capture/CaptureView').then((m) => ({ default: m.CaptureView })),
-)
-const StudioView = lazy(() =>
-  import('./studio/StudioView').then((m) => ({ default: m.StudioView })),
 )
 const MediaStudioOverlay = import.meta.env.DEV
   ? lazy(() =>
@@ -105,7 +99,6 @@ const MediaStudioOverlay = import.meta.env.DEV
 
 const VIEW_ICONS: Record<AppViewId, typeof RigIcon> = {
   rig: RigIcon,
-  studio: MixerIcon,
   theory: TheoryIcon,
   tabs: TabsIcon,
   player: PlayerIcon,
@@ -141,11 +134,9 @@ function App() {
   // Re-render when the engine's live block state changes (model/IR loads) -
   // graphStore doesn't track that, see engineVersion.ts.
   const engineVersion = useEngineVersion((s) => s.version)
-  const studioEnabled = isStudioEnabled()
   useTempoSync()
   useMetronome(engine.rig)
-  useGlobalMixerSync(engine.rig)
-  useStudioEngineSync(studioEnabled ? engine.rig : null)
+  useGlobalMixerSync(engine.rig, engine.diPlaying)
   const globalMixerOpen = useGlobalMixerStore((s) => s.isOpen)
   const toggleGlobalMixer = useGlobalMixerStore((s) => s.toggle)
   const globalMixerAlert = useGlobalMixerStore(hasGlobalMixerAlert)
@@ -180,15 +171,9 @@ function App() {
   })
   const theoryPlaying = useMediaStore((s) => s.theoryPlaying)
   const captureTraining = useCaptureStore((s) => s.trainingStatus === 'training')
-  const studioActive = useStudioStore((s) => s.playing || s.recording)
-  const editingRigTrackId = useStudioStore((s) => s.editingRigTrackId)
-  const editingRigTrackName = useStudioStore(
-    (s) => s.tracks.find((t) => t.id === s.editingRigTrackId)?.name ?? null,
-  )
   const [visualsRecording, setVisualsRecording] = useState(false)
   const viewStatusActive = (id: AppViewId) =>
     (id === 'rig' && activeView === 'rig') ||
-    (id === 'studio' && studioActive) ||
     (id === 'theory' && theoryPlaying) ||
     (id === 'tabs' && playingKind === 'score') ||
     (id === 'player' && playingKind === 'audio') ||
@@ -597,19 +582,6 @@ function App() {
           inert={activeView !== 'rig' ? true : undefined}
         >
           <SceneBar rig={engine.rig} context={engine.context} />
-          {studioEnabled && !isPluginShell && editingRigTrackId && activeView === 'rig' && (
-            <div className={styles.updateBanner} role="status">
-              <span>Editing Studio track: {editingRigTrackName ?? 'Guitar Rig'}</span>
-              <HardwareButton
-                size="small"
-                label="Back to STUDIO"
-                onClick={() => {
-                  useStudioStore.getState().setEditingRigTrackId(null)
-                  selectView('studio')
-                }}
-              />
-            </div>
-          )}
 
           <main className={styles.main}>
             <GridEditor
@@ -626,21 +598,6 @@ function App() {
           </main>
         </div>
 
-        {studioEnabled && !isPluginShell && mountedViews.has('studio') && (
-          <div
-            tabIndex={-1}
-            className={`${styles.viewPane} ${styles.learnPane} ${activeView !== 'studio' ? styles.viewPaneInactive : ''}`}
-            aria-hidden={activeView !== 'studio' || undefined}
-            inert={activeView !== 'studio' ? true : undefined}
-          >
-            <main className={styles.learnMain}>
-              <Suspense fallback={null}>
-                <StudioView onEditTrackInRig={() => selectView('rig')} />
-              </Suspense>
-            </main>
-          </div>
-        )}
-
         {showMedia && mediaMounted && (
           <div
             ref={mediaPaneRef}
@@ -654,9 +611,6 @@ function App() {
                 view={mediaView}
                 active={isMediaView(activeView)}
                 onSelectView={selectView}
-                onSendToStudio={
-                  studioEnabled && !isPluginShell ? () => selectView('studio') : undefined
-                }
               />
             </main>
           </div>

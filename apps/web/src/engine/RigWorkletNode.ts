@@ -478,6 +478,11 @@ export class RigWorkletNode {
     this.send({ type: 'setRailOutputConfig', port, hwCode, level, muted })
   }
 
+  /** The tuner port stays in Web Audio (useAudioEngine), so it is not sent. */
+  setRailLiveState(auditionPort: number, liveMuted: boolean): void {
+    this.send({ type: 'setRailLiveState', auditionPort, liveMuted })
+  }
+
   metronomeSend(op: string, payload: Record<string, unknown> = {}): void {
     this.send({ type: 'metronome', op, ...payload })
   }
@@ -498,20 +503,6 @@ export class RigWorkletNode {
     } catch {
       return null
     }
-  }
-
-  studioSend(op: string, payload: Record<string, unknown> = {}): void {
-    this.send({ type: 'studio', op, ...payload })
-  }
-
-  async studioRequest(
-    op: string,
-    payload: Record<string, unknown> = {},
-  ): Promise<Record<string, unknown>> {
-    return (await this.request({ type: 'studio', op, ...payload })) as unknown as Record<
-      string,
-      unknown
-    >
   }
 
   // ── NAM models / IR ─────────────────────────────────────────────────────

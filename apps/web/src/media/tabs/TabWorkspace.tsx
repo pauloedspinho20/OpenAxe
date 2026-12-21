@@ -169,8 +169,6 @@ export interface TabWorkspaceProps {
   viewActive?: boolean | undefined
   /** Open straight into edit mode (a blank song made for an empty library). */
   initialMode?: WorkspaceMode | undefined
-  /** Optional action to send the active tab score to STUDIO as a MIDI track. */
-  onSendToStudio?: (() => void) | undefined
 }
 
 /**
@@ -215,7 +213,6 @@ export default function TabWorkspace({
   libraryDocked,
   viewActive = true,
   initialMode,
-  onSendToStudio,
 }: TabWorkspaceProps) {
   const viewportRef = useRef<HTMLDivElement | null>(null)
   const hostRef = useRef<HTMLDivElement | null>(null)
@@ -3123,16 +3120,6 @@ export default function TabWorkspace({
               }
             }}
           />
-
-          {onSendToStudio && (
-            <HardwareButton
-              size="small"
-              focusableWhenDisabled
-              label="Send to STUDIO"
-              title="Import this tab score into STUDIO as a MIDI track"
-              onClick={onSendToStudio}
-            />
-          )}
 
           <HardwareButton
             size="small"

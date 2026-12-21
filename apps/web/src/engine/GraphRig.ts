@@ -485,6 +485,10 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig {
     this.worklet.setRailOutputConfig(port, hwCode, level, muted)
   }
 
+  setRailLiveState(auditionPort: number, liveMuted: boolean): void {
+    this.worklet.setRailLiveState(auditionPort, liveMuted)
+  }
+
   setMetronomeEnabled(enabled: boolean): void {
     this.worklet.metronomeSend('setEnabled', { enabled })
   }
@@ -535,10 +539,6 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig {
 
   getGlobalMixerMeters(): Promise<{ channels: number[]; master: number } | null> {
     return this.worklet.globalMixerMeters()
-  }
-
-  studioCall(op: string, payload: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
-    return this.worklet.studioRequest(op, payload)
   }
 
   // ── Gapless staged switching (issue #367) ───────────────────────────

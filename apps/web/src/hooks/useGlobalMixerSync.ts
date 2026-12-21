@@ -5,13 +5,16 @@ import {
   GLOBAL_MIXER_CHANNEL_INDEX,
   GLOBAL_MIXER_CHANNELS,
   useGlobalMixerStore,
+  type GlobalMixerState,
 } from '../state/globalMixerStore'
 import { channelModeToHwCode } from '../state/channelRouting'
+import { isMicFeedbackMuted } from '../audio/micFeedbackGuard'
 import { MAX_RAIL_INPUTS, MAX_RAIL_OUTPUTS } from '../engine/gridConfig'
 
 export interface GlobalMixerAndRailTarget {
   setRailInputConfig?: (port: number, hwCode: number, trim: number, muted: boolean) => void
   setRailOutputConfig?: (port: number, hwCode: number, level: number, muted: boolean) => void
+  setRailLiveState?: (auditionPort: number, liveMuted: boolean, tunerPort: number) => void
   setGlobalMixerChannelLevel?: (channel: number, level: number) => void
   setGlobalMixerChannelPan?: (channel: number, pan: number) => void
   setGlobalMixerChannelMute?: (channel: number, muted: boolean) => void
@@ -26,12 +29,12 @@ export interface GlobalMixerAndRailTarget {
  * multi-I/O rail port configs (#697) and the Global Mixer store (#700).
  * Completely inactive in VST3/CLAP/AU plugin shells.
  */
-export function useGlobalMixerSync(rig: GlobalMixerAndRailTarget | null): void {
+export function useGlobalMixerSync(rig: GlobalMixerAndRailTarget | null, diPlaying = false): void {
   const isPluginShell = getShellKind() === 'plugin'
   const railInputs = useIOStore((s) => s.railInputs)
   const railOutputs = useIOStore((s) => s.railOutputs)
-  const channels = useGlobalMixerStore((s) => s.channels)
-  const master = useGlobalMixerStore((s) => s.master)
+  const tunerInputPort = useIOStore((s) => s.tunerInputPort)
+  const micMuted = useIOStore(isMicFeedbackMuted)
 
   // Push logical rail I/O configs (ports 0..3) to core.
   useEffect(() => {
@@ -66,19 +69,36 @@ export function useGlobalMixerSync(rig: GlobalMixerAndRailTarget | null): void {
     }
   }, [rig, isPluginShell, railInputs, railOutputs])
 
-  // Push Global Mixer channels + master to core.
+  // DI takes and the built-in mic guard. IN 2-4 read the interface directly, past
+  // the input trim that mutes IN 1, so the core has to silence them itself.
   useEffect(() => {
     if (!rig || isPluginShell) return
-    for (const key of GLOBAL_MIXER_CHANNELS) {
-      const idx = GLOBAL_MIXER_CHANNEL_INDEX[key]
-      const ch = channels[key]
-      rig.setGlobalMixerChannelLevel?.(idx, ch.level)
-      rig.setGlobalMixerChannelPan?.(idx, ch.pan)
-      rig.setGlobalMixerChannelMute?.(idx, ch.mute)
-      rig.setGlobalMixerChannelSolo?.(idx, ch.solo)
-      rig.setGlobalMixerChannelOutputPort?.(idx, ch.outputPort)
+    rig.setRailLiveState?.(diPlaying ? tunerInputPort : -1, micMuted, tunerInputPort)
+  }, [rig, isPluginShell, diPlaying, tunerInputPort, micMuted])
+
+  // Push the mixer to the core. This subscribes to the store directly, and sends
+  // only what changed: a fader drag must not re-render the app that hosts this
+  // hook, or resend every channel on each tick.
+  useEffect(() => {
+    if (!rig || isPluginShell) return
+    const push = (s: GlobalMixerState, prev: GlobalMixerState | null) => {
+      for (const key of GLOBAL_MIXER_CHANNELS) {
+        const idx = GLOBAL_MIXER_CHANNEL_INDEX[key]
+        const ch = s.channels[key]
+        const was = prev?.channels[key]
+        if (ch === was) continue
+        if (ch.level !== was?.level) rig.setGlobalMixerChannelLevel?.(idx, ch.level)
+        if (ch.pan !== was?.pan) rig.setGlobalMixerChannelPan?.(idx, ch.pan)
+        if (ch.mute !== was?.mute) rig.setGlobalMixerChannelMute?.(idx, ch.mute)
+        if (ch.solo !== was?.solo) rig.setGlobalMixerChannelSolo?.(idx, ch.solo)
+        if (ch.outputPort !== was?.outputPort) {
+          rig.setGlobalMixerChannelOutputPort?.(idx, ch.outputPort)
+        }
+      }
+      if (s.master.level !== prev?.master.level) rig.setGlobalMixerMasterLevel?.(s.master.level)
+      if (s.master.mute !== prev?.master.mute) rig.setGlobalMixerMasterMute?.(s.master.mute)
     }
-    rig.setGlobalMixerMasterLevel?.(master.level)
-    rig.setGlobalMixerMasterMute?.(master.mute)
-  }, [rig, isPluginShell, channels, master])
+    push(useGlobalMixerStore.getState(), null)
+    return useGlobalMixerStore.subscribe(push)
+  }, [rig, isPluginShell])
 }

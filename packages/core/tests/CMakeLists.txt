@@ -150,10 +150,6 @@ add_executable(multi_io_global_mixer_test multi_io_global_mixer_test.cpp)
 target_link_libraries(multi_io_global_mixer_test PRIVATE openaxe_core)
 add_test(NAME multi_io_global_mixer_test COMMAND multi_io_global_mixer_test)
 
-add_executable(studio_session_test studio_session_test.cpp)
-target_link_libraries(studio_session_test PRIVATE openaxe_core)
-add_test(NAME studio_session_test COMMAND studio_session_test)
-
 if(OPENAXE_HAS_NAM_CORE)
   add_executable(nam_amp_test nam_amp_test.cpp)
   # WHOLE_ARCHIVE: NAMCore's architecture parsers (LSTM, WaveNet, ConvNet,

@@ -35,7 +35,7 @@ import type { CoreSynthSong } from './tabs/scoreMidi'
 import { seedFactoryBackingTracks } from './factoryMedia'
 import { seedFactorySets } from './factorySets'
 import { seedFactoryTheoryExercises } from './theory/factoryExercises'
-import type { BackingTransport, DecodedTrack, PlayerStatus } from './transport'
+import type { PlayerBus, BackingTransport, DecodedTrack, PlayerStatus } from './transport'
 
 export type LoadState = 'idle' | 'loading' | 'ready' | 'error'
 
@@ -313,6 +313,7 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
     itemId: string,
     track: DecodedTrack,
     revision: number,
+    bus: PlayerBus,
     opts?: LoadDecodedOptions,
   ) => {
     const transport = get().transport
@@ -331,9 +332,13 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
       error: null,
       ...(isHotSwap ? {} : { playing: false }),
     })
-    const status = await transport.load(track, (p) => {
-      if (token === loadToken) set({ loadProgress: p })
-    })
+    const status = await transport.load(
+      track,
+      (p) => {
+        if (token === loadToken) set({ loadProgress: p })
+      },
+      bus,
+    )
     if (stale()) return
     trackRate = track.sampleRate
     const duration = track.frames / track.sampleRate
@@ -763,7 +768,7 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
         const track = await decodeAudio(await blob.arrayBuffer(), get().engineRate)
         set({ detail: computeDetailPeaks(track) })
         if (get().activeId !== id) return
-        await loadIntoPlayer(id, track, 0)
+        await loadIntoPlayer(id, track, 0, 'player')
         // Pick up where this track was left.
         const resume = get().items.find((i) => i.id === id)?.resume ?? 0
         if (resume > 0 && resume < track.frames / track.sampleRate - 1) await get().seek(resume)
@@ -775,7 +780,8 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
 
     async loadDecoded(itemId, track, revision, opts) {
       try {
-        await loadIntoPlayer(itemId, track, revision, opts)
+        // Only TABS decodes its own audio: a rendered score or a synced recording.
+        await loadIntoPlayer(itemId, track, revision, 'tabs', opts)
       } catch (err) {
         set({ loadState: 'error', playing: false })
         report(err)

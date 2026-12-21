@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -99,6 +100,85 @@ void TestMultiIoValidationAndRouting() {
   openaxe_graph_destroy(g);
 }
 
+// IN 1 -> OUT 1 and IN 2 -> OUT 2 on straight cables.
+void ConnectTwoRails(OpenAxeGraph* g) {
+  Check(openaxe_connect(g, OPENAXE_IN_RAIL, 0, OPENAXE_OUT_RAIL, 0) >= 0, "IN 1 -> OUT 1");
+  Check(openaxe_connect(g, OPENAXE_IN_RAIL, 1, OPENAXE_OUT_RAIL, 1) >= 0, "IN 2 -> OUT 2");
+}
+
+// A front end that mixes the rail port buffers itself must hear the same
+// gapless switch as one that plays the process output.
+void TestRailOutputsCrossfadeOnSwitch() {
+  constexpr int N = 64;
+  OpenAxeGraph* g = openaxe_graph_create();
+  openaxe_reset(g, 48000.0, N);
+  ConnectTwoRails(g);
+  openaxe_set_rail_input_config(g, 1, 3, 1.0f, 0);
+  openaxe_set_rail_aux_hw_bypass(g, 1);
+
+  std::vector<float> in(N, 0.5f), hw(N, 0.4f), out_l(N), out_r(N);
+  const float* ins[2] = {in.data(), in.data()};
+  float* outs[2] = {out_l.data(), out_r.data()};
+  const float* hw_in[4] = {hw.data(), hw.data(), hw.data(), hw.data()};
+  std::vector<float> l(N), r(N);
+  openaxe_process_io(g, ins, 2, outs, 2, hw_in, 4, nullptr, 0, N);
+
+  // The next rig is empty, so everything heard after the commit is the old one.
+  OpenAxeGraph* staged = openaxe_staged_graph_create(g);
+  openaxe_reset(staged, 48000.0, N);
+  Check(openaxe_staged_graph_commit(g, staged, 20, 0) == 1, "commit accepted");
+
+  float prev[2] = {0.5f, 0.4f};
+  float max_step = 0.0f;
+  for (int block = 0; block < 30; ++block) {
+    openaxe_process_io(g, ins, 2, outs, 2, hw_in, 4, nullptr, 0, N);
+    for (int port = 0; port < 2; ++port) {
+      openaxe_copy_rail_output(g, port, l.data(), r.data(), N);
+      if (block == 0) {
+        Check(l[0] > 0.9f * prev[port], "old rig still sounds right after the switch");
+      }
+      if (port == 0) Check(Near(l[N - 1], out_l[N - 1], 1e-5f), "OUT 1 port matches the output");
+      for (float v : l) {
+        max_step = std::max(max_step, std::fabs(v - prev[port]));
+        prev[port] = v;
+      }
+    }
+  }
+  Check(max_step < 0.01f, "rail outputs fade without a jump");
+  Check(Near(prev[0], 0.0f) && Near(prev[1], 0.0f), "old rig is gone after the fade");
+  openaxe_graph_destroy(g);
+}
+
+void TestRailLiveState() {
+  constexpr int N = 32;
+  OpenAxeGraph* g = openaxe_graph_create();
+  openaxe_reset(g, 48000.0, N);
+  ConnectTwoRails(g);
+  openaxe_set_rail_input_config(g, 1, 3, 0.5f, 0);
+
+  std::vector<float> in(N, 0.8f), hw(N, 0.6f), out_l(N), out_r(N), l(N), r(N);
+  const float* ins[2] = {in.data(), in.data()};
+  float* outs[2] = {out_l.data(), out_r.data()};
+  const float* hw_in[4] = {hw.data(), hw.data(), hw.data(), hw.data()};
+  const auto run = [&](float want1, float want2, const char* what) {
+    openaxe_process_io(g, ins, 2, outs, 2, hw_in, 4, nullptr, 0, N);
+    openaxe_copy_rail_output(g, 1, l.data(), r.data(), N);
+    Check(Near(out_l[N - 1], want1) && Near(l[N - 1], want2), what);
+    openaxe_copy_rail_input(g, 1, l.data(), r.data(), N);
+    Check(Near(l[N - 1], want2), "CopyRailInput matches what IN 2 fed the rig");
+  };
+  run(0.8f, 0.3f, "live: both inputs sound");
+  openaxe_set_rail_live_state(g, -1, 1);
+  run(0.8f, 0.0f, "live mute silences IN 2");
+  openaxe_set_rail_live_state(g, 0, 0);
+  run(0.8f, 0.0f, "DI on IN 1 silences live IN 2");
+  openaxe_set_rail_live_state(g, 1, 1);
+  run(0.0f, 0.4f, "DI on IN 2 plays there alone, through its trim, mic guard or not");
+  openaxe_set_rail_live_state(g, -1, 0);
+  run(0.8f, 0.3f, "live routing restored");
+  openaxe_graph_destroy(g);
+}
+
 void TestCoreMetronome() {
   OpenAxeMetronome* m = openaxe_metronome_create();
   openaxe_metronome_reset(m, 48000.0);
@@ -184,6 +264,8 @@ void TestGlobalMixerAndCueRouting() {
 
 int main() {
   TestMultiIoValidationAndRouting();
+  TestRailOutputsCrossfadeOnSwitch();
+  TestRailLiveState();
   TestCoreMetronome();
   TestGlobalMixerAndCueRouting();
   if (g_failures > 0) {

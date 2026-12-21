@@ -1,6 +1,8 @@
 import { ButtonGroup, HardwareButton, Stepper } from '@openaxe/ui'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 
+import { getShellKind } from '../native/openaxe'
+import { playerEmbedGain, useGlobalMixerStore } from '../state/globalMixerStore'
 import { useIsMobile } from '../hooks/useViewport'
 import { formatTime } from './decode'
 import {
@@ -33,6 +35,14 @@ interface YouTubeInfoPayload {
 interface YouTubeMessage {
   event?: string
   info?: YouTubeInfoPayload
+}
+
+/** YouTube volume (0..100): the track's own, scaled by the mixer's PLAYER channel. */
+function youtubeVolume(): number {
+  const own = Math.min(1, Math.max(0, useMediaStore.getState().practice.volume))
+  // Plugins have no Global Mixer.
+  const gain = getShellKind() === 'plugin' ? 1 : playerEmbedGain(useGlobalMixerStore.getState())
+  return Math.round(own * gain * 100)
 }
 
 export function EmbedView({
@@ -90,6 +100,25 @@ export function EmbedView({
     )
   }, [widgetId])
 
+  // The iframe's audio cannot be routed through the engine, so its volume follows
+  // both the track slider and the mixer's PLAYER and master strips.
+  useEffect(() => {
+    if (!isYouTube) return
+    let sent = youtubeVolume()
+    const push = () => {
+      const next = youtubeVolume()
+      if (next === sent || !readyRef.current) return
+      sent = next
+      sendYouTube('setVolume', [next])
+    }
+    const offMedia = useMediaStore.subscribe(push)
+    const offMixer = useGlobalMixerStore.subscribe(push)
+    return () => {
+      offMedia()
+      offMixer()
+    }
+  }, [isYouTube, sendYouTube])
+
   useEffect(() => {
     if (!isYouTube) return
     readyRef.current = false
@@ -119,7 +148,7 @@ export function EmbedView({
         const st = useMediaStore.getState()
         const snapped = nearestPlaybackRate(st.practice.speed, availableRates)
         if (snapped !== 1) sendYouTube('setPlaybackRate', [snapped])
-        const vol = Math.round(Math.min(1, Math.max(0, st.practice.volume)) * 100)
+        const vol = youtubeVolume()
         if (vol !== 100) sendYouTube('setVolume', [vol])
         return
       }
@@ -134,7 +163,7 @@ export function EmbedView({
             : availableRates,
         )
         if (snapped !== 1) sendYouTube('setPlaybackRate', [snapped])
-        const vol = Math.round(Math.min(1, Math.max(0, st.practice.volume)) * 100)
+        const vol = youtubeVolume()
         if (vol !== 100) sendYouTube('setVolume', [vol])
       }
       const info = msg.info
@@ -444,11 +473,9 @@ export function EmbedView({
                     onChange={(e) => {
                       const pct = Number(e.target.value)
                       s.setVolume(pct / 100)
-                      sendYouTube('setVolume', [pct])
                     }}
                     onDoubleClick={() => {
                       s.setVolume(1)
-                      sendYouTube('setVolume', [100])
                     }}
                     aria-label="Track volume"
                   />

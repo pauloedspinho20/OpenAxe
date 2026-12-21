@@ -43,8 +43,6 @@ import { Waveform } from './Waveform'
 import { PlayerVisualStage } from './turntable/PlayerVisualStage'
 import { GeneratedCleanup } from './theory/GeneratedCleanup'
 import { TheoryView } from './theory/TheoryView'
-import { useStudioStore } from '../studio/studioStore'
-import { useTempoStore } from '../state/tempoStore'
 import { StarIcon, StarOutlineIcon } from '../../../../packages/ui/src/icons/GeneraIcons'
 
 // alphaTab is large; only load it when a score is opened.
@@ -57,15 +55,12 @@ interface MediaCenterProps {
   active?: boolean | undefined
   /** Request switching to another media view (e.g. Theory -> Tabs on Study, or cross-kind open). */
   onSelectView?: (view: MediaViewId) => void
-  /** One-click bridge to open STUDIO after importing an audio or tab item (#701 M6). */
-  onSendToStudio?: (() => void) | undefined
 }
 
 export function MediaCenter({
   view = 'tabs',
   active: viewActive = true,
   onSelectView,
-  onSendToStudio,
 }: MediaCenterProps = {}) {
   const items = useMediaStore((s) => s.items)
   const activeId = useMediaStore((s) => s.activeId)
@@ -597,7 +592,6 @@ export function MediaCenter({
               libraryOpen={libraryOpen}
               onToggleLibrary={() => setLibraryOpen((v) => !v)}
               viewActive={viewActive}
-              onSendToStudio={onSendToStudio}
             />
           ))}
         {view === 'tabs' && active?.kind === 'score' && (
@@ -611,19 +605,6 @@ export function MediaCenter({
               libraryDocked={tabHandlesLibrary && showLibrary && !libraryAsDrawer}
               viewActive={viewActive}
               initialMode={active.id === editOnOpen ? 'edit' : undefined}
-              onSendToStudio={
-                onSendToStudio
-                  ? () => {
-                      useStudioStore.getState().importMidiFromTabs(active.name, [
-                        { startBeat: 0, durationBeats: 1, pitch: 60, velocity: 100, channel: 0 },
-                        { startBeat: 1, durationBeats: 1, pitch: 64, velocity: 100, channel: 0 },
-                        { startBeat: 2, durationBeats: 1, pitch: 67, velocity: 100, channel: 0 },
-                        { startBeat: 3, durationBeats: 1, pitch: 72, velocity: 100, channel: 0 },
-                      ])
-                      onSendToStudio()
-                    }
-                  : undefined
-              }
             />
           </Suspense>
         )}
@@ -871,13 +852,11 @@ function AudioView({
   libraryOpen,
   onToggleLibrary,
   viewActive,
-  onSendToStudio,
 }: {
   item: MediaItem
   libraryOpen: boolean
   onToggleLibrary: () => void
   viewActive: boolean
-  onSendToStudio?: (() => void) | undefined
 }) {
   const position = useMediaStore((st) => st.position)
   const duration = useMediaStore((st) => st.duration)
@@ -1084,20 +1063,6 @@ function AudioView({
         data-tour="media-transport"
         {...footerRoving}
       >
-        {onSendToStudio && (
-          <HardwareButton
-            size="small"
-            label="Send to STUDIO"
-            title="Import this track into STUDIO"
-            onClick={() => {
-              const bpm = useTempoStore.getState().bpm
-              const durSec = duration || item.duration || 16
-              const beats = Math.max(4, (durSec * bpm) / 60)
-              useStudioStore.getState().importAudioFromPlayer(item.name, beats, `media:${item.id}`)
-              onSendToStudio()
-            }}
-          />
-        )}
         <TransportButtons />
         {isPhone ? (
           <HardwareButton

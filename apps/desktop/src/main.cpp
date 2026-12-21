@@ -392,9 +392,10 @@ int main(int argc, char** argv) {
          &openaxe_desktop::StudioBridge::HandleSetRailInputConfig);
     Bind(w, bridge, "openAxe.setRailOutputConfig",
          &openaxe_desktop::StudioBridge::HandleSetRailOutputConfig);
+    Bind(w, bridge, "openAxe.setRailLiveState",
+         &openaxe_desktop::StudioBridge::HandleSetRailLiveState);
     Bind(w, bridge, "openAxe.metronome", &openaxe_desktop::StudioBridge::HandleMetronome);
     Bind(w, bridge, "openAxe.globalMixer", &openaxe_desktop::StudioBridge::HandleGlobalMixer);
-    Bind(w, bridge, "openAxe.studio", &openaxe_desktop::StudioBridge::HandleStudio);
     Bind(w, bridge, "openAxe.secureStore", &openaxe_desktop::StudioBridge::HandleSecureStore);
     Bind(w, bridge, "openAxe.secureLoad", &openaxe_desktop::StudioBridge::HandleSecureLoad);
     Bind(w, bridge, "openAxe.secureDelete", &openaxe_desktop::StudioBridge::HandleSecureDelete);

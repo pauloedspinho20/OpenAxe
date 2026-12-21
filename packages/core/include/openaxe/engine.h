@@ -152,6 +152,11 @@ struct HardwareIo {
   int in_channels = 0;
   float* const* out = nullptr;
   int out_channels = 0;
+  // Set by RigSwitch for the retiring engine: only the rail inputs read `in`
+  // (hardware Returns belong to the live engine), each frame scaled by
+  // rail_gain so they fade out with the rest of the old rig.
+  bool rails_only = false;
+  const float* rail_gain = nullptr;  // num_frames long, null = unity
 };
 
 // Outcome of a hardware latency ping (issue #566).
@@ -701,6 +706,16 @@ class AudioEngine {
   // Real-time safe copy of the last Process() call's rail output port buffer
   // (post per-port level/mute and preset level/mute).
   void CopyRailOutput(int port, float* out_l, float* out_r, int num_frames) const;
+  // The same for a rail input port (post trim and mutes), for the tuner tap.
+  void CopyRailInput(int port, float* out_l, float* out_r, int num_frames) const;
+  // Process thread only: the rail output buffers of the last Process() call,
+  // so RigSwitch can blend the retiring engine into them. False if out of range.
+  bool RailOutputBuffers(int port, int num_frames, float*& left, float*& right);
+  // Who feeds the rail inputs. audition_port >= 0 sends the primary `input`
+  // (a DI take) to that port alone and silences every other one; -1 is normal
+  // live routing. live_muted silences ports that read the interface directly,
+  // which the front end's own input trim cannot reach (issue #422).
+  void SetRailLiveState(int audition_port, bool live_muted);
   // Analysis tap: off by default. See BlockState::tap_enabled.
   void SetMasterTap(bool enabled);
   int GetMasterSamples(float* out, int count) const;
@@ -892,6 +907,8 @@ class AudioEngine {
   std::array<RailInputConfig, graph::kMaxRailInputs> rail_in_cfg_;
   std::array<RailOutputConfig, graph::kMaxRailOutputs> rail_out_cfg_;
   std::atomic<bool> rail_aux_hw_bypass_{false};
+  std::atomic<int> rail_audition_port_{-1};
+  std::atomic<bool> rail_live_muted_{false};
 
   // Synth MIDI (#593): the producer-side queue, and the audio thread's
   // offset-sorted list of drained events not yet past (offsets relative to

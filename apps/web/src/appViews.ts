@@ -1,7 +1,6 @@
 import { mediaCenterAvailable } from './media/useMediaTransport'
-import { isStudioEnabled } from './studio/featureFlag'
 
-export type AppViewId = 'rig' | 'studio' | 'theory' | 'tabs' | 'player' | 'visuals' | 'capture'
+export type AppViewId = 'rig' | 'theory' | 'tabs' | 'player' | 'visuals' | 'capture'
 
 export interface AppViewDescriptor {
   readonly id: AppViewId
@@ -18,13 +17,6 @@ export const APP_VIEWS: readonly AppViewDescriptor[] = [
     title: 'Signal rig and scenes',
     fullWidth: false,
     available: () => true,
-  },
-  {
-    id: 'studio',
-    label: 'STUDIO',
-    title: 'Studio — multi-rig recording, audio & MIDI editing, and export',
-    fullWidth: true,
-    available: () => isStudioEnabled() && mediaCenterAvailable(),
   },
   {
     id: 'theory',

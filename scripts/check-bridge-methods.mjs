@@ -102,12 +102,12 @@ const EXPECTED_ABSENT = {
       'desktop-only (Phase 1 of #697): multi-input rail routing; VST3/CLAP/AU multi-bus is Phase 2',
     setRailOutputConfig:
       'desktop-only (Phase 1 of #697): multi-output rail routing; VST3/CLAP/AU multi-bus is Phase 2',
+    setRailLiveState:
+      'desktop-only (#697): DI / tuner target port and the IN 2-4 feedback mute; the DAW owns inputs in plugins',
     metronome:
-      'standalone-only (#700, #701 M2): core metronome is hidden/uninstantiated in plugins (DAW owns click)',
+      'standalone-only (#700): core metronome is hidden/uninstantiated in plugins (DAW owns click)',
     globalMixer:
-      'standalone-only (#700, #701 M1): Global Mixer is hidden/uninstantiated in plugins (DAW owns mixing)',
-    studio:
-      'standalone-only (Epic #701): Mini-DAW Studio Session is completely absent in VST3/CLAP/AU plugins',
+      'standalone-only (#700): Global Mixer is hidden/uninstantiated in plugins (DAW owns mixing)',
   },
 }
 

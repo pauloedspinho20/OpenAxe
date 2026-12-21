@@ -54,7 +54,7 @@ describe('media transport', () => {
       'loadWrite',
       'loadEnd',
     ])
-    expect(calls[0]!.args).toEqual({ frames, channels: 2, sampleRate: 44100 })
+    expect(calls[0]!.args).toEqual({ frames, channels: 2, sampleRate: 44100, bus: 'player' })
     expect(calls[3]!.args!.offset).toBe(LOAD_CHUNK_FRAMES * 2)
     expect((calls[3]!.args!.data as Float32Array).length).toBe(20)
     expect(calls[1]!.transfer).toHaveLength(1)

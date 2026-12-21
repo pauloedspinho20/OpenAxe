@@ -9,7 +9,7 @@
 namespace openaxe::core {
 
 // Global mixing console for Rig, Metronome, Player, and Tabs plus Master
-// (issues #700, #697, #701 M1). Supports up to kMaxRailOutputs (4) stereo
+// (issues #700, #697). Supports up to kMaxRailOutputs (4) stereo
 // output buses so Metronome, Player, and Tabs can be cue-routed to OUT 1..4.
 //
 // Threading contract:

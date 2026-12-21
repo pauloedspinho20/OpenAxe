@@ -70,6 +70,12 @@ export function spell(root: Root, degree: Degree): string {
 export type Spelling = 'key' | 'sharps' | 'flats'
 
 export const SPELLINGS: readonly { id: Spelling; label: string; name: string; title: string }[] = [
+  {
+    id: 'key',
+    label: 'By key',
+    name: 'By key',
+    title: 'Spell notes the way the key does (B♭ in F, A♯ in B)',
+  },
   { id: 'sharps', label: '♯', name: 'Sharps', title: 'Always sharps: C♯ D♯ F♯ G♯ A♯' },
   { id: 'flats', label: '♭', name: 'Flats', title: 'Always flats: D♭ E♭ G♭ A♭ B♭' },
 ]

@@ -5,7 +5,7 @@
 
 namespace openaxe::core {
 
-// Real-time sample-accurate click generator (issues #700, #701 M2).
+// Real-time sample-accurate click generator (issues #700).
 // Runs in packages/core so both Web (WASM worklet) and Desktop (miniaudio)
 // share identical click timing, feed OpenAxeGlobalMixer directly, and support
 // multi-output cue routing.

@@ -135,6 +135,14 @@ export interface IOActions {
 
 type IOStore = IOState & IOActions
 
+/**
+ * Gain for a playing DI take. It plays into the input the tuner / DI target
+ * names; IN 2-4 apply their own trim in the core, so only IN 1 needs its here.
+ */
+export function diInputGain(state: Pick<IOState, 'tunerInputPort' | 'inputGain'>): number {
+  return state.tunerInputPort > 0 ? 1 : state.inputGain
+}
+
 const IDLE: IOState = {
   inputDeviceId: '',
   outputDeviceId: '',
