@@ -3,6 +3,7 @@
 #include <array>
 #include <atomic>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -408,6 +409,11 @@ class AudioIO {
   // first, so mutating the graph is still safe afterwards).
   bool BeginSuspend();
   void EndSuspend();
+
+  // Run `task` only if the stream is stopped, and keep it from starting until
+  // the task returns, so the task may call openaxe_process itself. Returns false,
+  // without running it, when audio is flowing. The task must not call AudioIO.
+  bool RunWhileStopped(const std::function<void()>& task);
 
   double SampleRate() const;
   // The device callback's clock (see RtCallbackState::clock_start_ns).
