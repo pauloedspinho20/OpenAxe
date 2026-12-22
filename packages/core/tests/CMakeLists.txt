@@ -212,6 +212,12 @@ if(OPENAXE_HAS_NAM_CORE AND OPENAXE_HAS_REVERB_ALGOS AND OPENAXE_HAS_DSPARK)
   add_test(NAME channel_dip_test COMMAND channel_test dip)
   add_test(NAME channel_timing_test COMMAND channel_test timing)
 
+  # Channels in the rig state document, version 3 (issue #729).
+  add_executable(api_channel_state_test api_channel_state_test.cpp)
+  target_link_libraries(api_channel_state_test PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,openaxe_core>")
+  target_compile_definitions(api_channel_state_test PRIVATE NAM_CORE_EXAMPLE_MODELS_DIR="${NAM_CORE_DIR}/example_models")
+  add_test(NAME api_channel_state_test COMMAND api_channel_state_test)
+
   # Eight scenes over every block kind and a full grid (issue #711).
   add_executable(scene_test scene_test.cpp)
   target_link_libraries(scene_test PRIVATE openaxe_core)

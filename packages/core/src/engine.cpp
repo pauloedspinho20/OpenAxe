@@ -3853,11 +3853,9 @@ int AudioEngine::IrLength(BlockId id) const {
 // name/path. Nullopt for unknown ids, non-amp kinds, and blocks with no model.
 std::optional<ModelAssetSource> AudioEngine::BlockModelAsset(BlockId id) const {
   const BlockState* state = FindBlock(id);
-  if (!state || !IsAmpFamily(state->kind)) return std::nullopt;
-  const auto* amp = std::get_if<dsp::NamAmp>(&state->Edit().lane.dsp);
-  if (!amp || !amp->HasModel()) return std::nullopt;
-  const ChannelSettings& model = state->Edit().model;
-  return ModelAssetSource{amp->SourceJson(), model.asset_name, model.asset_path};
+  if (!state) return std::nullopt;
+  const auto view = state->Edit();
+  return ModelAssetOf(view.lane, view.model);
 }
 
 // Same for a cab block's retained WAV bytes. Nullopt unless the block is a cab
@@ -3865,10 +3863,20 @@ std::optional<ModelAssetSource> AudioEngine::BlockModelAsset(BlockId id) const {
 // every loaded IR has them).
 std::optional<IrAssetSource> AudioEngine::BlockIrAsset(BlockId id) const {
   const BlockState* state = FindBlock(id);
-  if (!state || state->kind != graph::BlockKind::kCab) return std::nullopt;
+  if (!state) return std::nullopt;
   const auto view = state->Edit();
-  if (view.lane.cab->source_wav.empty()) return std::nullopt;
-  return IrAssetSource{view.lane.cab->source_wav, view.model.asset_name, view.model.asset_path};
+  return IrAssetOf(view.lane, view.model);
+}
+
+std::optional<ModelAssetSource> AudioEngine::ModelAssetOf(const Lane& lane, const ChannelSettings& settings) {
+  const auto* amp = std::get_if<dsp::NamAmp>(&lane.dsp);
+  if (!amp || !amp->HasModel()) return std::nullopt;
+  return ModelAssetSource{amp->SourceJson(), settings.asset_name, settings.asset_path};
+}
+
+std::optional<IrAssetSource> AudioEngine::IrAssetOf(const Lane& lane, const ChannelSettings& settings) {
+  if (!lane.cab || lane.cab->source_wav.empty()) return std::nullopt;
+  return IrAssetSource{lane.cab->source_wav, settings.asset_name, settings.asset_path};
 }
 
 // Record display name / source path alongside the current asset - the state
@@ -4740,6 +4748,41 @@ bool AudioEngine::ChannelUsed(BlockId id, int channel) const {
          (*state->channels)[static_cast<size_t>(channel)].voice.load(std::memory_order_acquire) >= 0;
 }
 
+bool AudioEngine::CopyChannel(BlockId id, int from, int to) {
+  BlockState* state = FindBlock(id);
+  if (!state || to < 0 || to >= kChannelCount || !ChannelUsed(id, from)) return false;
+  if (from == to) return true;
+  const ChannelSettings& source = (*state->channels)[static_cast<size_t>(from)];
+  ChannelSettings& copy = (*state->channels)[static_cast<size_t>(to)];
+  copy.CopyFrom(source);
+  copy.voice.store(source.voice.load(std::memory_order_relaxed), std::memory_order_release);
+  PrepareChannelLanes(*state);
+  RecomputeRouting();  // the model it had may have been the latest one
+  return true;
+}
+
+std::optional<AudioEngine::ChannelSnapshot> AudioEngine::ReadChannel(BlockId id, int channel) const {
+  if (!ChannelUsed(id, channel)) return std::nullopt;
+  const BlockState& state = *FindBlockThreadSafe(id);
+  const ChannelSettings& settings = (*state.channels)[static_cast<size_t>(channel)];
+  const Lane& lane = *state.LaneFor(channel);
+  ChannelSnapshot out;
+  out.input_trim = settings.input_trim.load(std::memory_order_relaxed);
+  out.output_trim = settings.output_trim.load(std::memory_order_relaxed);
+  const bool amp = IsAmpFamily(state.kind);
+  const int count = lane.param_count.load(std::memory_order_relaxed);
+  for (int i = 0; i < count; ++i) {
+    if (amp && i == kAmpInputLevelParam && !settings.input_level_active.load(std::memory_order_relaxed)) continue;
+    if (amp && i == kAmpOutputLevelParam && !settings.output_level_active.load(std::memory_order_relaxed)) continue;
+    const auto info = ParamInfoOf(state, lane, i);
+    if (!info || !info->symbol) continue;
+    out.params.emplace_back(info->symbol, settings.values[static_cast<size_t>(i)].load(std::memory_order_relaxed));
+  }
+  out.model = ModelAssetOf(lane, settings);
+  out.ir = IrAssetOf(lane, settings);
+  return out;
+}
+
 bool AudioEngine::BeginChannelEdit(BlockId id, int channel) {
   BlockState* state = FindBlockThreadSafe(id);
   if (!state || !state->channels || channel < 0 || channel >= kChannelCount) return false;
@@ -4854,6 +4897,7 @@ void AudioEngine::SetSlimSize(BlockState& state, float value) {
   amp->SetSlimSize(value);
   if (!state.channels) return;
   view.lane.cost = -1.0f;
+  ShareVoice(state);  // another channel may be at this size already
   PrepareChannelLanes(state);
 }
 
