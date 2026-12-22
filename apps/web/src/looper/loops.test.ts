@@ -151,8 +151,8 @@ describe('loading', () => {
   it('touches the Looper only once the file is known to be good', async () => {
     const { files, port } = fakePort(audio(5))
     await putCachedAsset('loop:bad', new Blob(['nonsense, but long enough']))
-    await expect(files.load('loop:none')).rejects.toMatchObject({ reason: 'missing' })
-    await expect(files.load('loop:bad')).rejects.toMatchObject({ reason: 'damaged' })
+    await expect(files.load('loop:none', null)).rejects.toMatchObject({ reason: 'missing' })
+    await expect(files.load('loop:bad', null)).rejects.toMatchObject({ reason: 'damaged' })
     expect(port.transfer).not.toHaveBeenCalled()
   })
 
@@ -164,7 +164,7 @@ describe('loading', () => {
       if (op === 'loadWrite') state.incoming = null
       return transfer(op, ...rest)
     })
-    await expect(files.load('loop:a')).rejects.toMatchObject({ reason: 'cancelled' })
+    await expect(files.load('loop:a', null)).rejects.toMatchObject({ reason: 'cancelled' })
   })
 })
 
@@ -177,7 +177,7 @@ describe('the loop of a preset', () => {
     const loaded: string[] = []
     const shown = new Set<string | undefined>()
     const stop = useLoopStore.subscribe((s) => shown.add(s.activity?.name))
-    const rig = rigWith(async (key, task) => {
+    const rig = rigWith(async (key, _meter, task) => {
       await settle()
       if (task?.signal?.aborted) throw new LoopFileError('cancelled')
       loaded.push(key)

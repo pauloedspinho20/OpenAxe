@@ -2739,7 +2739,7 @@
     },
     "looper": {
       "cppFile": "looper.cpp",
-      "comment": "Looper block (epic #710). Settings only: the transport is timed commands (openaxe_looper_command), and what it is doing is never saved. level is the loop's playback gain, 2 being +6 dB; the live signal always passes at unity. sync and count_in (bars) are stored for tempo sync, issue #718, and do nothing before it.",
+      "comment": "Looper block (epic #710). Settings only: the transport is timed commands (openaxe_looper_command), and what it is doing is never saved. level is the loop's playback gain, 2 being +6 dB; the live signal always passes at unity. sync and count_in (bars, before a recording) are tempo sync, issue #718: they need a bar clock, see openaxe_set_bar_clock.",
       "params": [
         {
           "symbol": "level",

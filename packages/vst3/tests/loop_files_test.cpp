@@ -205,6 +205,19 @@ int main() {
     float peak = 0.0f;
     for (const float v : shell.Process(500)) peak = std::max(peak, std::fabs(v));
     CHECK(std::fabs(peak - 0.8f) < 0.01f);
+    // What a loop recorded in time holds comes back with it (#718).
+    CHECK(shell.Field(OPENAXE_LOOPER_STATUS_BARS) == 0);
+    json timed = shell.Call({{"op", "start"}, {"task", "load"}, {"key", "loop:a"},
+                             {"bars", 2}, {"numerator", 7}, {"denominator", 8}});
+    while (timed["ok"] == true && timed["done"] == false) {
+      shell.Process(1);
+      timed = shell.Call({{"op", "poll"}});
+    }
+    CHECK(timed["done"] == true);
+    shell.Process(1);
+    CHECK(shell.Field(OPENAXE_LOOPER_STATUS_BARS) == 2);
+    CHECK(shell.Field(OPENAXE_LOOPER_STATUS_NUMERATOR) == 7);
+    CHECK(shell.Field(OPENAXE_LOOPER_STATUS_DENOMINATOR) == 8);
   }
 
   // What cannot be loaded leaves the loop that is there alone.

@@ -3188,6 +3188,7 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
     if (looper) {
       looper->SetMuted(bypassed);
       looper->SetStereoInput(stereo_in);
+      looper->SetClock(bar_clock_.load(std::memory_order_relaxed));
       DrainLooperCommands(looper);
       ServeLoopRequest(*looper, num_frames);
       bypassed = false;
@@ -4127,6 +4128,7 @@ void AudioEngine::ImportSessionStateFrom(const AudioEngine& other) {
   master_level_.store(other.master_level_.load(std::memory_order_relaxed), std::memory_order_relaxed);
   master_muted_.store(other.master_muted_.load(std::memory_order_relaxed), std::memory_order_relaxed);
   tuner_muted_.store(other.tuner_muted_.load(std::memory_order_relaxed), std::memory_order_relaxed);
+  bar_clock_.store(other.bar_clock_.load(std::memory_order_relaxed), std::memory_order_relaxed);
   rail_aux_hw_bypass_.store(other.rail_aux_hw_bypass_.load(std::memory_order_relaxed),
                             std::memory_order_relaxed);
   rail_audition_port_.store(other.rail_audition_port_.load(std::memory_order_relaxed),
@@ -5744,7 +5746,7 @@ void AudioEngine::PublishLooper(const dsp::Looper& looper) {
   const int32_t fields[kLooperStatusFieldCount] = {
       static_cast<int32_t>(s.state), static_cast<int32_t>(s.position), static_cast<int32_t>(s.length),
       static_cast<int32_t>(s.max_length), s.half_speed, s.reverse, s.once, s.can_undo, s.can_redo,
-      s.unsaved};
+      s.unsaved, s.beats_left, s.bars, s.beats, s.beat_unit, s.off_grid};
   for (size_t i = 0; i < looper_status_.size(); ++i) {
     looper_status_[i].store(fields[i], std::memory_order_relaxed);
   }

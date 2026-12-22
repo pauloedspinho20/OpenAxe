@@ -88,9 +88,17 @@ const REVERB_CONTROLS = [
 ]
 
 describe('paramSchema vs packages/core/param_schema.json', () => {
-  it('the looper shows its level, and leaves the settings that do nothing yet out', () => {
-    const { min, max } = coreParamsFor('looper').get('level')!
-    expect(BLOCK_PARAM_SCHEMAS.looper).toMatchObject([{ key: 'level', min, max, defaultValue: 1 }])
+  it("the looper's settings are the core's, and Count-in shows with Sync", () => {
+    const core = coreParamsFor('looper')
+    const fields = BLOCK_PARAM_SCHEMAS.looper!
+    expect(fields.map((field) => field.key)).toEqual(['level', 'sync', 'count_in'])
+    for (const field of fields) {
+      const { min, max } = core.get(field.key)!
+      expect(field).toMatchObject({ min, max })
+    }
+    const countIn = fields[2]!
+    expect(countIn.visible?.({})).toBe(false)
+    expect(countIn.visible?.({ sync: 1 })).toBe(true)
   })
 
   it("the amp's tone stack matches the core's own ToneStack params", () => {

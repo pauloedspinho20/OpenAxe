@@ -469,7 +469,7 @@ describe('applyPreset (staged)', () => {
       blocks: [{ id: 'l', kind: 'looper', row: 0, col: 0, params: {}, loop }],
     })
     await applyPreset(createMockContext(), preset, rig, useGraphStore)
-    await vi.waitFor(() => expect(load).toHaveBeenCalledWith('loop:x', expect.anything()))
+    await vi.waitFor(() => expect(load).toHaveBeenCalledWith('loop:x', null, expect.anything()))
     const captured = capturePreset('p1', 'Test', rig, useGraphStore)
     expect(captured.blocks[0]?.loop).toEqual(loop)
     expect(presetContentEquals(preset, captured)).toBe(true)

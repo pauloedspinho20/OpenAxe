@@ -8,16 +8,19 @@
 #include <cstdio>
 #include <cstdlib>
 #include <functional>
+#include <memory>
 #include <new>
 #include <random>
 #include <string>
 #include <thread>
+#include <tuple>
 #include <vector>
 
 #include "../src/serialization/rig_state.h"
 #include "openaxe/api.h"
 #include "openaxe/dsp/looper.h"
 #include "openaxe/engine.h"
+#include "openaxe/metronome.h"
 #include "test_harness.h"
 
 namespace {
@@ -764,6 +767,525 @@ void TestRealtime() {
   OPENAXE_EXPECT(g_allocs.load() == 0);
 }
 
+// ── Tempo sync (issue #718) ─────────────────────────────────────────────
+
+constexpr int kSyncParam = 1;
+constexpr int kCountInParam = 2;
+
+// A Looper with Sync on and the metronome whose bar it follows.
+struct SyncRig {
+  openaxe::core::Metronome metronome;
+  Looper looper;
+  int64_t now = 0;
+  int block = kBlock;
+  Source source = Noise;
+  double fs;
+  std::vector<int64_t> beats, bars;  // where a click started; a bar's is higher
+  std::vector<float> heard;          // the loop alone
+  std::function<void()> before_block = [] {};
+
+  SyncRig(double rate, float bpm, int numerator = 4, int denominator = 4, float count_in = 1.0f) : fs(rate) {
+    metronome.SetVolume(1.0f);
+    Tempo(bpm, numerator, denominator);
+    metronome.Reset(fs);
+    looper.Reset(fs);
+    looper.SetParam(kSyncParam, 1.0f);
+    looper.SetParam(kCountInParam, count_in);
+  }
+  void Tempo(float bpm, int numerator = 4, int denominator = 4) {
+    metronome.SetBpm(bpm);
+    metronome.SetTimeSignature(numerator, denominator);
+  }
+  void Run(int64_t frames) {
+    std::vector<float> l(static_cast<size_t>(block)), ol(l), orr(l), click(l);
+    while (frames > 0) {
+      const int n = static_cast<int>(std::min<int64_t>(frames, block));
+      for (int i = 0; i < n; ++i) l[static_cast<size_t>(i)] = source(now + i);
+      const float* in[2] = {l.data(), l.data()};
+      float* out[2] = {ol.data(), orr.data()};
+      before_block();
+      looper.SetClock(&metronome.Clock());
+      looper.Process(in, out, n);
+      metronome.Render(click.data(), nullptr, n);
+      for (int i = 0; i < n; ++i) {
+        const auto k = static_cast<size_t>(i);
+        heard.push_back(ol[k] - l[k]);
+        Listen(now + i, click[k]);
+      }
+      now += n;
+      frames -= n;
+    }
+  }
+  void RunTo(int64_t frame) { Run(frame - now); }
+  void Do(C command, int offset = 0) { looper.Command(offset, command); }
+  LooperStatus Status() const { return looper.Status(); }
+
+ private:
+  // A click starts on a zero, so its first frame that sounds is the one after.
+  float last_ = 0.0f;
+  int quiet_ = 1000;
+  void Listen(int64_t at, float v) {
+    if (v != 0.0f && quiet_ > 20) {
+      beats.push_back(at - 1);
+      // The first step of the sine says how high the click is.
+      const double step = std::sin(2.0 * 3.14159265358979 * 1250.0 / fs) * 2.0 / std::max(1, static_cast<int>(0.002f * fs));
+      if (v > step) bars.push_back(at - 1);
+    }
+    quiet_ = v == 0.0f ? quiet_ + 1 : 0;
+    last_ = v;
+  }
+};
+
+double BarFrames(double fs, double bpm, int numerator, int denominator) {
+  return fs * 60.0 / bpm * 4.0 / denominator * numerator;
+}
+
+// The count-in, the start and the length, with nothing playing, at every rate.
+void TestSyncRecord() {
+  for (const double fs : {44100.0, 48000.0, 96000.0}) {
+    for (const auto& [bpm, num, den] : {std::tuple{120.0f, 4, 4}, {97.0f, 4, 4}, {143.0f, 3, 4}, {88.0f, 7, 8}}) {
+      for (const float count_in : {0.0f, 1.0f, 2.0f}) {
+        SyncRig rig(fs, bpm, num, den, count_in);
+        const double bar = BarFrames(fs, bpm, num, den);
+        rig.Run(1000);
+        const int64_t press = rig.now + 37;
+        rig.Do(C::kRecord, 37);
+        rig.Run(256);
+        const int beats_in = static_cast<int>(count_in) * num;
+        OPENAXE_EXPECT(rig.Status().state == (beats_in > 0 ? S::kArmed : S::kRecording));
+        OPENAXE_EXPECT(rig.Status().beats_left == beats_in);
+        // Two bars and a third: too late, so it is cut to two.
+        const int64_t start = press + static_cast<int64_t>(std::ceil(count_in * bar - 0.01));
+        const int64_t late = start + static_cast<int64_t>(2.3 * bar);
+        rig.RunTo(late);
+        OPENAXE_EXPECT(rig.Status().state == S::kRecording && rig.Status().beats_left == 0);
+        OPENAXE_EXPECT(static_cast<int>(rig.beats.size()) == beats_in);
+        for (size_t i = 0; i < rig.beats.size(); ++i) {
+          OPENAXE_EXPECT(std::fabs(static_cast<double>(rig.beats[i] - press) - static_cast<double>(i) * bar / num) <= 1.0);
+        }
+        rig.Do(C::kRecord);
+        rig.Run(4 * kFade);
+        const LooperStatus s = rig.Status();
+        OPENAXE_EXPECT(s.state == S::kPlaying && s.bars == 2 && s.beats == num && s.beat_unit == den && !s.off_grid);
+        OPENAXE_EXPECT(std::fabs(static_cast<double>(s.length) - 2.0 * bar) <= 1.0);
+        // It joins where it would be had it been cut in time, and plays what was recorded.
+        rig.RunTo(late + s.length);
+        float worst = 0.0f;
+        const int fade = static_cast<int>(0.01 * fs) + 1;
+        for (int64_t at = late + fade; at < rig.now; ++at) {
+          const int64_t into = (at - start) % s.length;
+          if (into < fade) continue;
+          worst = std::max(worst, std::fabs(rig.heard[static_cast<size_t>(at)] - Noise(start + into)));
+        }
+        OPENAXE_EXPECT(worst < 1e-6f);
+      }
+    }
+  }
+}
+
+// Closed before the bar line: it records on to it, and a second press changes what follows.
+void TestSyncClose() {
+  const int64_t bar = 96000;
+  const auto recorded_for = [&](int64_t frames, std::vector<C> presses) {
+    auto made = std::make_unique<SyncRig>(kFs, 120.0f, 4, 4, 0.0f);
+    SyncRig& rig = *made;
+    rig.Do(C::kRecord);
+    rig.Run(frames);
+    for (const C c : presses) {
+      rig.Do(c);
+      rig.Run(1);
+    }
+    return made;
+  };
+  {
+    const auto made = recorded_for(bar + 60000, {C::kPlay});
+    SyncRig& rig = *made;
+    OPENAXE_EXPECT(rig.Status().state == S::kRecording && rig.Status().beats_left == 2);
+    rig.RunTo(2 * bar);
+    OPENAXE_EXPECT(rig.Status().state == S::kPlaying && rig.Status().length == 2 * bar);
+    OPENAXE_EXPECT(rig.Status().position == 0);
+  }
+  {
+    const auto made = recorded_for(bar + 60000, {C::kRecord, C::kStop});
+    SyncRig& rig = *made;
+    rig.RunTo(2 * bar + 1);
+    OPENAXE_EXPECT(rig.Status().state == S::kStopped && rig.Status().length == 2 * bar);
+  }
+  {
+    const auto made = recorded_for(bar + 60000, {C::kOverdub});
+    SyncRig& rig = *made;
+    rig.RunTo(2 * bar + 1);
+    OPENAXE_EXPECT(rig.Status().state == S::kOverdubbing && rig.Status().length == 2 * bar);
+  }
+  {
+    // At least a bar, however soon it is closed.
+    const auto made = recorded_for(3000, {C::kRecord});
+    SyncRig& rig = *made;
+    rig.RunTo(bar);
+    OPENAXE_EXPECT(rig.Status().state == S::kPlaying && rig.Status().length == bar);
+  }
+  {
+    const auto made = recorded_for(bar + 60000, {C::kRecord, C::kUndo});
+    SyncRig& rig = *made;
+    OPENAXE_EXPECT(rig.Status().state == S::kEmpty && rig.Status().beats_left == 0);
+  }
+  {
+    // The Cycle switch: a press closes, a second at once stops.
+    const auto made = recorded_for(bar + 60000, {C::kCyclePress, C::kCycleRelease, C::kCyclePress});
+    SyncRig& rig = *made;
+    rig.RunTo(2 * bar + 1);
+    OPENAXE_EXPECT(rig.Status().state == S::kStopped && rig.Status().bars == 2);
+  }
+  // Cut at every distance from the bar line without a jump.
+  for (const int late : {0, 1, 100, 479, 480, 481, 5000, 40000}) {
+    SyncRig rig(kFs, 120.0f, 4, 4, 0.0f);
+    rig.source = Sine;
+    rig.Do(C::kRecord);
+    rig.Run(bar + late);
+    rig.Do(C::kRecord);
+    rig.Run(3 * bar);
+    OPENAXE_EXPECT(rig.Status().length == bar);
+    OPENAXE_EXPECT(MaxJump(rig.heard) < 0.03f);
+  }
+}
+
+// Whatever cancels a start at the bar, and what it leaves.
+void TestSyncCancel() {
+  for (const C cancel : {C::kStop, C::kUndo, C::kClear}) {
+    SyncRig rig(kFs, 120.0f);
+    rig.Do(C::kRecord);
+    rig.Run(30000);
+    rig.Do(C::kRecord);  // pressed again: still waiting
+    rig.Run(128);
+    OPENAXE_EXPECT(rig.Status().state == S::kArmed && rig.Status().beats_left == 3);
+    rig.Do(cancel);
+    rig.Run(200000);
+    OPENAXE_EXPECT(rig.Status().state == S::kEmpty && rig.Status().beats_left == 0);
+    OPENAXE_EXPECT(rig.beats.size() == 2);
+  }
+  {
+    // A cleared loop can still be brought back.
+    SyncRig rig(kFs, 120.0f, 4, 4, 0.0f);
+    rig.Do(C::kRecord);
+    rig.Run(96000);
+    for (const C c : {C::kStop, C::kClear}) {
+      rig.Do(c);
+      rig.Run(2000);
+    }
+    rig.looper.SetParam(kCountInParam, 1.0f);
+    for (const C c : {C::kRecord, C::kUndo, C::kUndo}) {
+      rig.Do(c);
+      rig.Run(2000);
+    }
+    OPENAXE_EXPECT(rig.Status().state == S::kStopped && rig.Status().length == 96000 && rig.Status().bars == 1);
+  }
+  {
+    SyncRig rig(kFs, 120.0f);  // Cycle twice: never mind
+    for (int i = 0; i < 2; ++i) {
+      rig.Do(C::kCyclePress);
+      rig.Do(C::kCycleRelease, 64);
+      rig.Run(6000);
+    }
+    OPENAXE_EXPECT(rig.Status().state == S::kEmpty);
+    rig.Run(24000);
+    rig.Do(C::kCyclePress);  // held
+    rig.Run(60000);
+    OPENAXE_EXPECT(rig.Status().state == S::kEmpty);
+  }
+}
+
+// With the metronome on, everything starts on its bar and stays there.
+void TestSyncMetronome() {
+  for (const float bpm : {120.0f, 97.0f, 131.0f}) {
+    const double bar = BarFrames(kFs, bpm, 4, 4);
+    SyncRig rig(kFs, bpm);
+    rig.metronome.SetEnabled(true);
+    rig.Run(static_cast<int64_t>(0.6 * bar));
+    rig.Do(C::kRecord);
+    // The rest of this bar, a whole one, then the recording.
+    rig.RunTo(static_cast<int64_t>(1.9 * bar));
+    OPENAXE_EXPECT(rig.Status().state == S::kArmed && rig.Status().beats_left == 1);
+    rig.RunTo(static_cast<int64_t>(2.9 * bar));
+    OPENAXE_EXPECT(rig.Status().state == S::kRecording);
+    rig.Do(C::kRecord);
+    rig.RunTo(static_cast<int64_t>(3.5 * bar));
+    OPENAXE_EXPECT(rig.Status().state == S::kPlaying && rig.Status().bars == 1);
+    // An hour on, the clicks are still where the loop starts.
+    rig.source = kSilence;
+    rig.block = 4096;
+    rig.Run(static_cast<int64_t>(400 * bar));
+    const LooperStatus s = rig.Status();
+    int64_t off = (rig.now - s.position - rig.bars.back()) % s.length;
+    off = std::min(std::llabs(off), s.length - std::llabs(off));
+    OPENAXE_EXPECT(off <= 1);
+    OPENAXE_EXPECT(!s.off_grid);
+  }
+}
+
+// Play waits for the bar line, unless it was only just missed.
+void TestSyncPlay() {
+  const int64_t bar = 96000;
+  SyncRig rig(kFs, 120.0f, 4, 4, 0.0f);
+  rig.metronome.SetEnabled(true);
+  rig.Run(128);
+  rig.Do(C::kRecord);
+  rig.RunTo(2 * bar);
+  rig.Do(C::kStop);
+  rig.Run(5000);
+  OPENAXE_EXPECT(rig.Status().state == S::kStopped && rig.Status().length == bar);
+  rig.RunTo(2 * bar + 20000);
+  rig.Do(C::kPlay);
+  rig.RunTo(3 * bar - 128);
+  OPENAXE_EXPECT(rig.Status().state == S::kArmed && rig.Status().beats_left == 1);
+  rig.RunTo(3 * bar + 1);
+  OPENAXE_EXPECT(rig.Status().state == S::kPlaying && rig.Status().position == 1);
+  // A restart in the middle keeps playing until then.
+  rig.RunTo(3 * bar + 30000);
+  rig.Do(C::kPlay);
+  rig.Run(256);
+  OPENAXE_EXPECT(rig.Status().state == S::kPlaying && rig.Status().beats_left == 3);
+  rig.Do(C::kStop);
+  rig.Run(2 * bar);
+  OPENAXE_EXPECT(rig.Status().state == S::kStopped);
+  // 50 ms late: it joins as if it had been in time, in reverse and at half speed too.
+  const int64_t line = (rig.now / bar + 1) * bar;
+  rig.RunTo(line + 2400);
+  rig.Do(C::kPlay);
+  rig.Run(600);
+  OPENAXE_EXPECT(rig.Status().state == S::kPlaying && rig.Status().position == 3000);
+  rig.Do(C::kHalfSpeed);
+  rig.Do(C::kStop);
+  rig.RunTo(line + bar + 2400);
+  rig.Do(C::kPlay);
+  rig.Run(600);
+  OPENAXE_EXPECT(rig.Status().position == 1500);
+  rig.Do(C::kHalfSpeed);
+  rig.Do(C::kReverse);
+  rig.Do(C::kStop);
+  rig.RunTo(line + 2 * bar + 2400);
+  rig.Do(C::kPlay);
+  rig.Run(600);
+  OPENAXE_EXPECT(rig.Status().position == bar - 1 - 3000);
+  rig.Do(C::kReverse);
+  rig.Do(C::kStop);
+  rig.Run(20000);
+  rig.Do(C::kOverdub);
+  rig.RunTo(line + 3 * bar + 128);
+  OPENAXE_EXPECT(rig.Status().state == S::kOverdubbing);
+}
+
+// A metronome turned on while a loop plays joins it; without one Play does not wait.
+void TestSyncMetronomeJoins() {
+  SyncRig rig(kFs, 120.0f, 4, 4, 0.0f);
+  rig.Do(C::kRecord);
+  rig.RunTo(96000);
+  rig.Do(C::kStop);
+  rig.Run(33333);
+  rig.Do(C::kPlay);
+  const int64_t top = rig.now;
+  rig.Run(50000);
+  OPENAXE_EXPECT(rig.beats.empty());
+  rig.metronome.SetEnabled(true);
+  rig.Run(200000);
+  OPENAXE_EXPECT(!rig.beats.empty() && (rig.beats[0] - top) % 24000 == 0);
+  OPENAXE_EXPECT(!rig.bars.empty() && (rig.bars[0] - top) % 96000 == 0);
+  // On its own it starts at once, as ever.
+  SyncRig alone(kFs, 120.0f);
+  alone.Run(777);
+  alone.metronome.SetEnabled(true);
+  alone.Run(1000);
+  OPENAXE_EXPECT(alone.beats.size() == 1 && alone.beats[0] == 777);
+}
+
+void TestSyncTempoChange() {
+  SyncRig rig(kFs, 120.0f, 4, 4, 0.0f);
+  rig.Do(C::kRecord);
+  rig.RunTo(192000);
+  rig.Do(C::kPlay);
+  rig.Run(5000);
+  for (const auto& [bpm, num, off] : {std::tuple{121.0f, 4, true}, {120.0f, 3, true}, {240.0f, 4, true}, {120.0f, 4, false}}) {
+    rig.Tempo(bpm, num);
+    rig.Run(5000);
+    const LooperStatus s = rig.Status();
+    OPENAXE_EXPECT(s.length == 192000 && s.bars == 2 && s.beats == 4 && s.off_grid == off && s.state == S::kPlaying);
+  }
+  // Without Sync there is no grid to be off.
+  rig.Tempo(90.0f);
+  rig.looper.SetParam(kSyncParam, 0.0f);
+  rig.Run(5000);
+  OPENAXE_EXPECT(!rig.Status().off_grid);
+  // Changed while recording: the length is that of the tempo it began at.
+  SyncRig during(kFs, 120.0f, 4, 4, 0.0f);
+  during.Do(C::kRecord);
+  during.Run(50000);
+  during.Tempo(100.0f);
+  during.RunTo(200000);
+  during.Do(C::kRecord);
+  during.Run(1000);
+  OPENAXE_EXPECT(during.Status().length == 192000 && during.Status().off_grid);
+}
+
+void TestSyncOff() {
+  SyncRig rig(kFs, 120.0f);
+  rig.metronome.SetEnabled(true);
+  rig.looper.SetParam(kSyncParam, 0.0f);
+  rig.Run(1000);
+  rig.Do(C::kRecord, 7);
+  rig.Run(50000);
+  rig.Do(C::kRecord, 9);
+  rig.Run(1000);
+  const LooperStatus s = rig.Status();
+  OPENAXE_EXPECT(s.state == S::kPlaying && s.length == 50002 && s.bars == 0 && !s.off_grid);
+}
+
+// The longest loop is a whole number of bars; a bar longer than that is not one.
+void TestSyncLongest() {
+  SyncRig rig(kFs, 97.0f, 4, 4, 0.0f);
+  rig.block = 1024;
+  rig.source = kSilence;
+  rig.Do(C::kRecord);
+  rig.Run(static_cast<int64_t>(121 * kFs));
+  const double bar = BarFrames(kFs, 97.0, 4, 4);
+  const LooperStatus s = rig.Status();
+  OPENAXE_EXPECT(s.state == S::kPlaying && s.bars == 48);
+  OPENAXE_EXPECT(std::fabs(static_cast<double>(s.length) - 48 * bar) <= 1.0);
+  SyncRig free(kFs, 30.0f, 64, 1);
+  free.Do(C::kRecord);
+  free.Run(20000);
+  OPENAXE_EXPECT(free.Status().state == S::kRecording);
+  free.Do(C::kRecord);
+  free.Run(1000);
+  OPENAXE_EXPECT(free.Status().length == 20000 && free.Status().bars == 0);
+}
+
+// A loop from the library knows its bars; one whose rate changes keeps them.
+void TestSyncLoaded() {
+  SyncRig rig(kFs, 120.0f);
+  std::vector<float> audio(2 * 96000, 0.1f);
+  rig.looper.Transfer(T::kLoadBegin, 1, nullptr, 96000);
+  rig.looper.Transfer(T::kLoadWrite, 0, audio.data(), 96000);
+  rig.looper.Transfer(T::kLoadEnd, 1, nullptr, 4 * 256 + 4);
+  rig.Run(1000);
+  LooperStatus s = rig.Status();
+  OPENAXE_EXPECT(s.bars == 1 && s.beats == 4 && s.beat_unit == 4 && !s.off_grid);
+  rig.Tempo(110.0f);
+  rig.Run(1000);
+  OPENAXE_EXPECT(rig.Status().off_grid);
+  rig.Tempo(120.0f);
+  rig.looper.Reset(44100.0);
+  rig.metronome.Reset(44100.0);
+  rig.Run(1000);
+  s = rig.Status();
+  OPENAXE_EXPECT(s.length == 88200 && s.bars == 1 && !s.off_grid);
+}
+
+// A plugin's host: its bar while it plays, its tempo and a count-in while it does not.
+void TestSyncHost() {
+  constexpr double kBpm = 97.0;
+  const double quarter = kFs * 60.0 / kBpm;
+  const auto host = [&](SyncRig& rig, bool& playing, int64_t& song) {
+    rig.before_block = [&] {
+      // A song that started with two bars of 3/4, then 4/4 from quarter 6; as a host
+      // tells it, in single precision and with its own rounding.
+      const double q = static_cast<double>(song) / quarter;
+      const double bar = q < 6.0 ? std::floor(q / 3.0) * 3.0 : 6.0 + std::floor((q - 6.0) / 4.0) * 4.0;
+      rig.metronome.SetHost(playing, kBpm, q < 6.0 ? 3 : 4, 4, static_cast<float>(q), bar);
+      if (playing) song += rig.block;
+    };
+  };
+  {
+    SyncRig rig(kFs, 200.0f);  // the app's own tempo is not used
+    bool playing = true;
+    int64_t song = 0;
+    host(rig, playing, song);
+    rig.RunTo(static_cast<int64_t>(7 * quarter) / kBlock * kBlock);
+    rig.Do(C::kRecord);
+    rig.Run(kBlock);
+    // No count-in on top of the song: the next bar line, at quarter 10.
+    OPENAXE_EXPECT(rig.Status().state == S::kArmed && rig.Status().beats_left == 3);
+    rig.RunTo(static_cast<int64_t>(17.5 * quarter) / kBlock * kBlock);
+    rig.Do(C::kRecord);
+    rig.RunTo(static_cast<int64_t>(20 * quarter) / kBlock * kBlock);
+    const LooperStatus s = rig.Status();
+    OPENAXE_EXPECT(s.state == S::kPlaying && s.bars == 2 && s.beats == 4 && !s.off_grid);
+    OPENAXE_EXPECT(std::fabs(static_cast<double>(s.length) - 8 * quarter) <= 1.0);
+    OPENAXE_EXPECT(std::fabs(static_cast<double>(rig.now - s.position) - 18 * quarter) <= 2.0);
+    OPENAXE_EXPECT(rig.beats.empty());
+    // The host stops, and the loop plays on. Then Play need not wait for a bar.
+    playing = false;
+    rig.Run(50 * kBlock);
+    OPENAXE_EXPECT(rig.Status().state == S::kPlaying);
+    rig.Do(C::kPlay);
+    rig.Run(kBlock);
+    OPENAXE_EXPECT(rig.Status().position == kBlock);
+  }
+  {
+    SyncRig rig(kFs, 200.0f);
+    bool playing = false;
+    int64_t song = static_cast<int64_t>(8 * quarter);
+    host(rig, playing, song);
+    rig.Run(1024);
+    rig.Do(C::kRecord);
+    rig.RunTo(1024 + static_cast<int64_t>(4.5 * quarter));
+    OPENAXE_EXPECT(rig.Status().state == S::kRecording && rig.beats.size() == 4);
+    OPENAXE_EXPECT(std::fabs(static_cast<double>(rig.beats.back()) - 1024 - 3 * quarter) <= 1.0);
+    OPENAXE_EXPECT(std::fabs(static_cast<double>(rig.now - rig.Status().length) - 1024 - 4 * quarter) <= 1.0);
+  }
+  {
+    // Stopped while waiting: it still starts where the bar would have been.
+    SyncRig rig(kFs, 200.0f);
+    bool playing = true;
+    int64_t song = static_cast<int64_t>(6 * quarter);
+    host(rig, playing, song);
+    rig.Run(kBlock);
+    rig.Run(100 * kBlock);
+    rig.Do(C::kRecord);
+    rig.Run(kBlock);
+    playing = false;
+    rig.Run(static_cast<int64_t>(4.2 * quarter));
+    OPENAXE_EXPECT(rig.Status().state == S::kRecording);
+  }
+  {
+    // Every bar line is passed once, wherever it falls in a buffer.
+    openaxe::core::Metronome metronome;
+    metronome.Reset(kFs);
+    int lines = 0;
+    for (int64_t at = 0; at < static_cast<int64_t>(400.5 * quarter); at += 64) {
+      const double q = static_cast<double>(at) / quarter;
+      metronome.SetHost(true, kBpm, 4, 4, static_cast<float>(q), 4.0 * std::floor(q / 4.0));
+      if (metronome.Clock().BarLine(0) < 64) ++lines;
+      metronome.Render(nullptr, nullptr, 64);
+    }
+    OPENAXE_EXPECT(lines == 101);
+  }
+}
+
+void TestSyncRealtime() {
+  SyncRig rig(kFs, 250.0f, 1, 8);
+  float l[kBlock] = {}, ol[kBlock], orr[kBlock];
+  const float* in[2] = {l, l};
+  float* out[2] = {ol, orr};
+  std::mt19937 random(5);
+  g_allocs = 0;
+  g_count_allocs = true;
+  for (int i = 0; i < 60000; ++i) {
+    if (random() % 40 == 0) rig.Do(static_cast<C>(random() % 11), static_cast<int>(random() % 128));
+    if (random() % 300 == 0) rig.metronome.SetEnabled(random() % 2 == 0);
+    if (random() % 500 == 0) rig.looper.SetParam(kSyncParam, static_cast<float>(random() % 2));
+    if (random() % 500 == 0) rig.Tempo(static_cast<float>(30 + random() % 270), 1 + static_cast<int>(random() % 7), 8);
+    rig.looper.SetClock(random() % 1000 == 0 ? nullptr : &rig.metronome.Clock());
+    rig.looper.Process(in, out, kBlock);
+    rig.metronome.Render(nullptr, nullptr, kBlock);
+    const LooperStatus s = rig.Status();
+    if (s.length > s.max_length || s.position > s.length || s.beats_left < 0) {
+      OPENAXE_EXPECT(false);
+      break;
+    }
+  }
+  g_count_allocs = false;
+  OPENAXE_EXPECT(g_allocs.load() == 0);
+}
+
 // ── In the engine ───────────────────────────────────────────────────────
 
 using openaxe::engine::AudioEngine;
@@ -897,6 +1419,59 @@ void TestApi() {
   OPENAXE_EXPECT(status[OPENAXE_LOOPER_STATUS_LENGTH] == kBlock - 28);
   OPENAXE_EXPECT(status[OPENAXE_LOOPER_STATUS_MAX_LENGTH] == 120 * 48000);
   openaxe_graph_destroy(graph);
+}
+
+// Through the ABI: the count-in clicks, a new preset ends it, and its Looper syncs too.
+void TestSyncApi() {
+  OpenAxeGraph* graph = openaxe_graph_create();
+  OpenAxeMetronome* metronome = openaxe_metronome_create();
+  openaxe_reset(graph, kFs, kBlock);
+  openaxe_metronome_reset(metronome, kFs);
+  openaxe_set_bar_clock(graph, metronome);
+  const auto wire = [](OpenAxeGraph* g) {
+    const int32_t block = openaxe_add_block(g, OPENAXE_BLOCK_LOOPER, 0, 0);
+    openaxe_connect(g, -1, 0, block, 0);
+    openaxe_connect(g, block, 0, -2, 0);
+    openaxe_set_param(g, block, kSyncParam, 1.0f);
+  };
+  wire(graph);
+  const auto run = [&](int buffers) {
+    float click = 0.0f;
+    for (int b = 0; b < buffers; ++b) {
+      float l[kBlock] = {}, r[kBlock] = {}, m[kBlock];
+      const float* in[2] = {l, r};
+      float* out[2] = {l, r};
+      openaxe_process(graph, in, 2, out, 2, kBlock);
+      openaxe_metronome_render(metronome, m, nullptr, kBlock);
+      for (const float v : m) click = std::max(click, std::fabs(v));
+    }
+    return click;
+  };
+  const auto field = [&](OpenAxeLooperStatusField f) {
+    int32_t status[OPENAXE_LOOPER_STATUS_FIELD_COUNT] = {};
+    openaxe_looper_status(graph, status, OPENAXE_LOOPER_STATUS_FIELD_COUNT);
+    return status[f];
+  };
+  OPENAXE_EXPECT(run(4) == 0.0f);
+  openaxe_looper_command(graph, OPENAXE_LOOPER_RECORD, 0);
+  OPENAXE_EXPECT(run(4) > 0.1f);
+  OPENAXE_EXPECT(field(OPENAXE_LOOPER_STATUS_STATE) == OPENAXE_LOOPER_ARMED);
+  OPENAXE_EXPECT(field(OPENAXE_LOOPER_STATUS_BEATS_LEFT) == 4);
+  OpenAxeGraph* staged = openaxe_staged_graph_create(graph);
+  wire(staged);
+  openaxe_reset(staged, kFs, kBlock);
+  OPENAXE_EXPECT(openaxe_staged_graph_commit(graph, staged, 25, 400) == 1);
+  run(20);
+  OPENAXE_EXPECT(run(1000) == 0.0f);
+  openaxe_looper_command(graph, OPENAXE_LOOPER_RECORD, 0);
+  OPENAXE_EXPECT(run(4) > 0.1f);
+  run(static_cast<int>(3 * 96000 / kBlock));
+  openaxe_looper_command(graph, OPENAXE_LOOPER_PLAY, 0);
+  run(4);
+  OPENAXE_EXPECT(field(OPENAXE_LOOPER_STATUS_BARS) == 2 && field(OPENAXE_LOOPER_STATUS_LENGTH) == 192000);
+  OPENAXE_EXPECT(field(OPENAXE_LOOPER_STATUS_NUMERATOR) == 4 && field(OPENAXE_LOOPER_STATUS_OFF_GRID) == 0);
+  openaxe_graph_destroy(graph);
+  openaxe_metronome_destroy(metronome);
 }
 
 // A footswitch, as the host hands it over: raw bytes at their place in the buffer.
@@ -1178,12 +1753,25 @@ int main() {
   TestLoad();
   TestResamplePieces();
   TestRealtime();
+  TestSyncRecord();
+  TestSyncClose();
+  TestSyncCancel();
+  TestSyncMetronome();
+  TestSyncPlay();
+  TestSyncMetronomeJoins();
+  TestSyncTempoChange();
+  TestSyncOff();
+  TestSyncLongest();
+  TestSyncLoaded();
+  TestSyncHost();
+  TestSyncRealtime();
   TestEngineOnePerRig();
   TestEngineTransport();
   TestEngineCommandQueue();
   TestEngineTransfer();
   TestEngineScenes();
   TestApi();
+  TestSyncApi();
   TestPedal();
   TestPresetChange();
   if (openaxe::test::g_failures > 0) {

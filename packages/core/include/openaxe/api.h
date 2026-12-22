@@ -522,6 +522,7 @@ typedef enum OpenAxeLooperState {
   OPENAXE_LOOPER_PLAYING = 2,
   OPENAXE_LOOPER_OVERDUBBING = 3,
   OPENAXE_LOOPER_STOPPED = 4,
+  OPENAXE_LOOPER_ARMED = 5,  // with Sync on: starts at a bar line to come
 } OpenAxeLooperState;
 
 // The fields openaxe_looper_status fills, in order.
@@ -536,7 +537,16 @@ typedef enum OpenAxeLooperStatusField {
   OPENAXE_LOOPER_STATUS_CAN_UNDO = 7,
   OPENAXE_LOOPER_STATUS_CAN_REDO = 8,
   OPENAXE_LOOPER_STATUS_UNSAVED = 9,  // holds audio that was neither saved nor loaded
-  OPENAXE_LOOPER_STATUS_FIELD_COUNT = 10,
+  // Beats until what was asked for happens at the bar line: the count-in or a start
+  // (state ARMED), or the end of the loop (state RECORDING). 0 when nothing waits.
+  OPENAXE_LOOPER_STATUS_BEATS_LEFT = 10,
+  // What a loop recorded with Sync holds; 0 bars for any other.
+  OPENAXE_LOOPER_STATUS_BARS = 11,
+  OPENAXE_LOOPER_STATUS_NUMERATOR = 12,
+  OPENAXE_LOOPER_STATUS_DENOMINATOR = 13,
+  // Sync is on, and those bars are not as long as the loop at the tempo there is now.
+  OPENAXE_LOOPER_STATUS_OFF_GRID = 14,
+  OPENAXE_LOOPER_STATUS_FIELD_COUNT = 15,
 } OpenAxeLooperStatusField;
 
 // Sends the rig's Looper an OpenAxeLooperCommand, to act `sample_offset` frames
@@ -566,7 +576,9 @@ typedef enum OpenAxeLoopTransfer {
   // `offset` is 1. Returns 1, or 0 for a length the Looper cannot hold.
   OPENAXE_LOOP_LOAD_BEGIN = 3,
   OPENAXE_LOOP_LOAD_WRITE = 4,  // `frames` to `offset`; returns `frames`, or 0
-  OPENAXE_LOOP_LOAD_END = 5,    // the loop is there, stopped at the top
+  // The loop is there, stopped at the top. `offset` is the bars it holds, 0 when not
+  // known, and `frames` its meter: numerator * 256 + denominator.
+  OPENAXE_LOOP_LOAD_END = 5,
   OPENAXE_LOOP_LOAD_CANCEL = 6,
   OPENAXE_LOOP_TRANSFER_COUNT = 7,
 } OpenAxeLoopTransfer;
@@ -1203,6 +1215,18 @@ void openaxe_metronome_set_volume(OpenAxeMetronome* metronome, float volume);
 float openaxe_metronome_get_meter(OpenAxeMetronome* metronome);
 void openaxe_metronome_render(OpenAxeMetronome* metronome, float* out_l, float* out_r,
                               int32_t num_frames);
+
+// In a plugin: the host's transport at the start of the next buffer, on the audio
+// thread. `quarters` is the song position and `bar_start` where its bar began, both in
+// quarter notes. From then on it replaces set_bpm and set_time_signature. The clicks
+// stay off, apart from the Looper's count-in.
+void openaxe_metronome_set_host(OpenAxeMetronome* metronome, int32_t playing, double bpm, int32_t numerator,
+                                int32_t denominator, double quarters, double bar_start);
+// Gives the rig's Looper the metronome's bar to follow (issue #718), also in the rigs
+// that replace this one. Render the metronome once after every openaxe_process, also
+// while it is off: that moves the bar on, and clicks the count-in. NULL, or never
+// called: Sync does nothing. Not together with processing; outlive the graph's use of it.
+void openaxe_set_bar_clock(OpenAxeGraph* graph, OpenAxeMetronome* metronome);
 
 // ── Global Mixer (issues #700, #697) ───────────────────────────
 // Sums Rig, Metronome, Player, and Tabs across up to 4 stereo output ports

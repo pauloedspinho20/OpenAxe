@@ -1266,6 +1266,7 @@ void AudioIO::SetGraph(OpenAxeGraph* graph, double sample_rate, unsigned int max
   if (graph) {
     openaxe_reset(graph, sample_rate, static_cast<int32_t>(max_block_size));
     openaxe_set_rail_aux_hw_bypass(graph, state_.global_mixer ? 1 : 0);
+    openaxe_set_bar_clock(graph, state_.metronome);
   }
   // The player clamps to its reset block size, so cover the largest chunk
   // the callback can hand it (see DataCallback's kMaScratchCap chunking).

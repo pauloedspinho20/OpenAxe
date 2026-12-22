@@ -19,9 +19,22 @@ export const LOOPER_ACTIONS = [
 ] as const
 export type LooperAction = (typeof LOOPER_ACTIONS)[number]
 
-/** OpenAxeLooperState, then the wait for a bar line that tempo sync adds (issue #718). */
+/** OpenAxeLooperState. 'armed' waits for a bar line, with Sync on (issue #718). */
 const LOOPER_STATES = ['empty', 'recording', 'playing', 'overdubbing', 'stopped', 'armed'] as const
 export type LooperState = (typeof LOOPER_STATES)[number]
+
+/** What a loop recorded in time with a bar holds. */
+export interface LoopMeter {
+  bars: number
+  numerator: number
+  denominator: number
+}
+
+/** The tempo a loop of `seconds` was recorded at. */
+export function loopBpm({ bars, numerator, denominator }: LoopMeter, seconds: number): number {
+  const quarters = (bars * numerator * 4) / denominator
+  return Math.round((quarters * 600) / seconds) / 10
+}
 
 export interface LooperStatus {
   state: LooperState
@@ -38,6 +51,12 @@ export interface LooperStatus {
   canRedo: boolean
   /** The loop has something in it that is not in the library. */
   unsaved: boolean
+  /** Beats until the count-in, or the recording, ends at the bar line; 0 when nothing waits. */
+  beatsLeft: number
+  /** Null for a loop that was not recorded with Sync. */
+  meter: LoopMeter | null
+  /** Sync is on, and the tempo or time signature is no longer the loop's. */
+  offGrid: boolean
 }
 
 /** Reads the core's OpenAxeLooperStatusField values. */
@@ -48,6 +67,7 @@ export function parseLooperStatus(
   if (!fields || !(sampleRate > 0)) return null
   const [state = 0, position = 0, length = 0, max = 0, half, reverse, once, undo, redo, unsaved] =
     fields
+  const [beatsLeft = 0, bars = 0, numerator = 4, denominator = 4, offGrid] = fields.slice(10)
   return {
     state: LOOPER_STATES[state] ?? 'empty',
     position: position / sampleRate,
@@ -59,6 +79,9 @@ export function parseLooperStatus(
     canUndo: Boolean(undo),
     canRedo: Boolean(redo),
     unsaved: Boolean(unsaved),
+    beatsLeft,
+    meter: bars > 0 ? { bars, numerator, denominator } : null,
+    offGrid: Boolean(offGrid),
   }
 }
 

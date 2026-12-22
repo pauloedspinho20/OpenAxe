@@ -32,7 +32,8 @@ class LoopFiles {
   ~LoopFiles();
 
   // window.openAxe.looperFile. {op: "start", task: "save" | "load" | "export", key, name},
-  // {op: "poll"} or {op: "cancel"}. Exporting with a key exports that saved loop, else
+  // {op: "poll"} or {op: "cancel"}. A load also takes the loop's bars, numerator and
+  // denominator, where they are known. Exporting with a key exports that saved loop, else
   // the one in the Looper. Answers {ok, done, progress, frames, sampleRate, path}, or
   // {ok: false, reason, error} where reason is "missing", "empty", "changed", "length",
   // "damaged", "write" or "cancelled".
@@ -72,6 +73,8 @@ class LoopFiles {
   std::string task_;
   std::string key_;
   std::string name_;
+  int bars_ = 0;
+  int meter_ = 0;  // as OPENAXE_LOOP_LOAD_END takes it
   std::shared_ptr<Audio> audio_;
   std::future<FileResult> file_;
   int32_t at_ = 0;       // frames moved so far
