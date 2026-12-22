@@ -656,6 +656,10 @@ export class RigWorkletNode {
     this.send({ type: 'setChannelLoading', block: blockId, channel, loading, stage })
   }
 
+  clearChannel(blockId: string, channel: number, stage: boolean): void {
+    this.send({ type: 'clearChannel', block: blockId, channel, stage })
+  }
+
   recallScene(scene: number, stage: boolean): void {
     // Knob moves still waiting for a frame belong to the scene being left.
     if (!stage) this.flushParams()

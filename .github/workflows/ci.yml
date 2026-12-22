@@ -170,6 +170,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # Tests load real NAM captures from this submodule's example_models. The
+      # other submodules are C++ sources these jobs don't build.
+      - name: Fetch NAM example models
+        run: git submodule update --init --depth 1 packages/core/third_party/nam-core
+
       - uses: ./.github/actions/setup-js
 
       - name: Test
@@ -181,6 +186,11 @@ jobs:
     needs: checks
     steps:
       - uses: actions/checkout@v7
+
+      # Tests load real NAM captures from this submodule's example_models. The
+      # other submodules are C++ sources these jobs don't build.
+      - name: Fetch NAM example models
+        run: git submodule update --init --depth 1 packages/core/third_party/nam-core
 
       - uses: ./.github/actions/setup-js
 

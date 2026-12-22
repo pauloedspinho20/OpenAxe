@@ -280,6 +280,51 @@ void TestOtherChannelAndUnload() {
   rig.Run(5);
 }
 
+// Emptied while nobody hears it, a channel is unused again and its model is let go.
+void TestClear() {
+  Rig rig, still;
+  for (Rig* r : {&rig, &still}) {
+    r->e.EnableScenes();
+    OPENAXE_EXPECT(!r->e.LoadNamModelJson(r->block, Json("wavenet.nam")));
+    r->Run(50);
+  }
+  OPENAXE_EXPECT(!rig.e.ClearChannel(rig.block, 0));  // a scene is on it
+  OPENAXE_EXPECT(!rig.e.ClearChannel(rig.block, 1));  // never used
+  OPENAXE_EXPECT(!rig.e.ClearChannel(rig.block, 4));
+  for (int i = 0; i < 12; ++i) {  // more often than there is room for models
+    auto asset = rig.Model("lstm.nam");
+    asset->Finish();
+    OPENAXE_EXPECT(rig.e.CommitAsset(rig.block, 2, asset, false) == Commit::kDone);
+    OPENAXE_EXPECT(rig.e.ClearChannel(rig.block, 2));
+    OPENAXE_EXPECT(!rig.e.ChannelUsed(rig.block, 2));
+    rig.Run(3);
+    still.Run(3);
+  }
+  OPENAXE_EXPECT(Tail(rig, still, 36) == 0.0f);
+  // Chosen again, it is a copy of the one that plays.
+  OPENAXE_EXPECT(rig.e.SelectChannel(rig.block, 2));
+  rig.Run(60);
+  still.Run(60);
+  OPENAXE_EXPECT(Tail(rig, still, 5) < 1e-3f);
+
+  // The one that plays on because the next is still loading can go too.
+  rig.e.SetChannelLoading(rig.block, 1, true);
+  rig.e.SelectChannel(rig.block, 1);
+  rig.Run(5);
+  OPENAXE_EXPECT(rig.e.ClearChannel(rig.block, 2));
+  rig.Run(60);
+  still.Run(65);
+  OPENAXE_EXPECT(Tail(rig, still, 20) < 1e-3f);
+  auto asset = rig.Model("lstm.nam");
+  asset->Finish();
+  OPENAXE_EXPECT(rig.e.CommitAsset(rig.block, 1, asset, false) == Commit::kDone);
+  rig.Run(60);
+  Rig want;
+  OPENAXE_EXPECT(!want.e.LoadNamModelJson(want.block, Json("lstm.nam")));
+  want.Run(static_cast<int>(rig.out.size()) / kFrames);
+  OPENAXE_EXPECT(Tail(rig, want, 5) < 1e-3f);
+}
+
 // A control thread that loads, switches and turns knobs beside a running audio thread.
 void TestThreads(BlockKind kind, double seconds) {
   Rig rig(kind);
@@ -320,6 +365,17 @@ void TestThreads(BlockKind kind, double seconds) {
       std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
     OPENAXE_EXPECT(result == Commit::kDone);
+    if (i % 3 == 0) {
+      // Move every scene off one channel, and empty it. The next round uses it again.
+      for (int s = 0; s < 8; ++s) {
+        OPENAXE_EXPECT(rig.e.BeginSceneEdit(s));
+        rig.e.SelectChannel(rig.block, channel);
+        rig.e.EndSceneEdit();
+      }
+      const int gone = (channel + 1) % 4;
+      const bool used = rig.e.ChannelUsed(rig.block, gone);
+      OPENAXE_EXPECT(rig.e.ClearChannel(rig.block, gone) == used);
+    }
     ++commits;
   }
   stop.store(true);
@@ -343,6 +399,7 @@ int main(int argc, char** argv) {
     }
     TestStillLoading();
     TestOtherChannelAndUnload();
+    TestClear();
   } else if (what == "threads") {
     TestThreads(BlockKind::kAmp, 2.0);
     TestThreads(BlockKind::kCab, 2.0);

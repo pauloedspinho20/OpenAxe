@@ -1233,6 +1233,7 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
         }
         case 'selectChannel':
         case 'setChannelLoading':
+        case 'clearChannel':
         case 'writeChannel': {
           const ctx = this.graphContext(message, reply)
           if (!ctx) break
@@ -1243,6 +1244,8 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
           } else if (type === 'setChannelLoading') {
             const loading = message.loading ? 1 : 0
             reply.ok = module._openaxe_set_channel_loading(ctx.graph, block, channel, loading) === 1
+          } else if (type === 'clearChannel') {
+            reply.ok = module._openaxe_clear_channel(ctx.graph, block, channel) === 1
           } else if (module._openaxe_begin_channel_edit(ctx.graph, block, channel) === 1) {
             for (const write of message.writes) {
               this.dispatch(module, { ...write, stage: message.stage }, { ok: false })
