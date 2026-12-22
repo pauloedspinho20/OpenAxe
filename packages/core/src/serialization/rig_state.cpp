@@ -3,6 +3,7 @@
 #include "openaxe/dsp/synth_block.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -208,15 +209,36 @@ std::string StemOfPath(const std::string& path) {
 // The "model"/"ir" object a block carries (#120): display name and content
 // hash always (hash lets a UI verify a relinked file is the same capture),
 // source path best-effort for relinking, and the asset itself as base64 only
-// when the caller asked for embedding.
+// when the caller asked for embedding. With `assets`, the document's table by
+// hash (#729), the asset goes there, once for all who use it.
 json::Value BuildAssetObject(const std::string& name, const std::string& path,
-                             const uint8_t* bytes, size_t size, bool embed) {
+                             const uint8_t* bytes, size_t size, bool embed, Value* assets) {
   json::Value asset = json::Value::Object();
   asset.Set("name", json::Value::String(name));
-  asset.Set("hash", json::Value::String(Sha256Hex(bytes, size)));
+  const std::string hash = Sha256Hex(bytes, size);
+  asset.Set("hash", json::Value::String(hash));
   asset.Set("path", json::Value::String(path));
-  if (embed) asset.Set("payload", json::Value::String(Base64Encode(bytes, size)));
+  if (!embed) return asset;
+  if (assets == nullptr) {
+    asset.Set("payload", json::Value::String(Base64Encode(bytes, size)));
+  } else if (assets->Find(hash) == nullptr) {
+    assets->Set(hash, json::Value::String(Base64Encode(bytes, size)));
+  }
   return asset;
+}
+
+// The "model" or "ir" of a block or channel, whichever it has.
+void SetAsset(json::Value& entry, const std::optional<engine::ModelAssetSource>& model,
+              const std::optional<engine::IrAssetSource>& ir, bool embed, Value* assets) {
+  if (model) {
+    entry.Set("model", BuildAssetObject(model->name.empty() ? StemOfPath(model->path) : model->name, model->path,
+                                        reinterpret_cast<const uint8_t*>(model->json.data()), model->json.size(),
+                                        embed, assets));
+  }
+  if (ir) {
+    entry.Set("ir", BuildAssetObject(ir->name.empty() ? StemOfPath(ir->path) : ir->name, ir->path,
+                                     ir->wav_bytes.data(), ir->wav_bytes.size(), embed, assets));
+  }
 }
 
 bool IsAmpFamilyKind(graph::BlockKind kind) {
@@ -298,12 +320,53 @@ Value SerializeScene(const AudioEngine::SceneSnapshot& scene, graph::BlockKind k
   return out;
 }
 
+// A block with channels (#729): "channels" holds what belongs to each, null for
+// one never used. The scenes, or the block itself in a rig without any, keep only
+// the letter of the channel they use and the bypass.
+void SerializeChannels(const AudioEngine& engine, const engine::BlockSnapshot& snap, bool embed_assets,
+                       Value* assets, Value& block) {
+  const auto use = [&](Value& entry, int channel, bool bypassed) {
+    entry.Set("channel", Value::String(std::string(1, static_cast<char>('A' + channel))));
+    if (KindHasBypass(snap.kind) || bypassed) entry.Set("bypass", Value::Bool(bypassed));
+  };
+  if (engine.ScenesEnabled()) {
+    Value list = Value::Array();
+    for (int s = 0; s < engine::kSceneCount; ++s) {
+      const auto scene = engine.ReadScene(snap.id, s);
+      Value entry = Value::Object();
+      use(entry, scene->type, scene->bypassed);
+      list.items().push_back(std::move(entry));
+    }
+    block.Set("scenes", std::move(list));
+  } else {
+    use(block, engine.GetChannel(snap.id), engine.IsBypassed(snap.id));
+  }
+  Value list = Value::Array();
+  for (int c = 0; c < engine::kChannelCount; ++c) {
+    const auto channel = engine.ReadChannel(snap.id, c);
+    if (!channel) {
+      list.items().push_back(Value());
+      continue;
+    }
+    Value entry = Value::Object();
+    entry.Set("inputTrim", Value::Number(channel->input_trim));
+    entry.Set("outputTrim", Value::Number(channel->output_trim));
+    SetAsset(entry, channel->model, channel->ir, embed_assets, assets);
+    Value params = Value::Object();
+    for (const auto& [symbol, value] : channel->params) params.Set(symbol, Value::Number(value));
+    entry.Set("params", std::move(params));
+    list.items().push_back(std::move(entry));
+  }
+  block.Set("channels", std::move(list));
+}
+
 }  // namespace
 
 std::string SerializeState(const AudioEngine& engine, bool embed_assets) {
   Value root = Value::Object();
   const bool scenes = engine.ScenesEnabled();
-  root.Set("schemaVersion", Value::Number(scenes ? kCurrentSchemaVersion : 1));
+  const bool channels = engine.ChannelsEnabled();
+  root.Set("schemaVersion", Value::Number(channels ? kCurrentSchemaVersion : scenes ? 2 : 1));
   if (scenes) {
     root.Set("activeScene", Value::Number(engine.CurrentScene()));
     Value list = Value::Array();
@@ -318,6 +381,8 @@ std::string SerializeState(const AudioEngine& engine, bool embed_assets) {
     root.Set("scenes", std::move(list));
   }
 
+  Value assets = Value::Object();
+  Value* const table = channels ? &assets : nullptr;
   Value blocks = Value::Array();
   for (const engine::BlockSnapshot& snap : engine.ListBlocks()) {
     Value block = Value::Object();
@@ -325,6 +390,11 @@ std::string SerializeState(const AudioEngine& engine, bool embed_assets) {
     block.Set("kind", Value::String(BlockKindToString(snap.kind)));
     block.Set("row", Value::Number(snap.row));
     block.Set("col", Value::Number(snap.col));
+    if (engine.GetChannel(snap.id) >= 0) {
+      SerializeChannels(engine, snap, embed_assets, table, block);
+      blocks.items().push_back(std::move(block));
+      continue;
+    }
     if (scenes) {
       Value list = Value::Array();
       for (int s = 0; s < engine::kSceneCount; ++s) {
@@ -368,29 +438,13 @@ std::string SerializeState(const AudioEngine& engine, bool embed_assets) {
     // capture's .nam JSON; cab blocks their IR's WAV bytes. Written whenever
     // an asset is loaded: name/hash/path as relinkable references always,
     // the payload itself only under embed_assets.
-    if (IsAmpFamilyKind(snap.kind)) {
-      if (const auto model = engine.BlockModelAsset(snap.id)) {
-        const std::string name =
-            model->name.empty() ? StemOfPath(model->path) : model->name;
-        block.Set("model", BuildAssetObject(
-                               name, model->path,
-                               reinterpret_cast<const uint8_t*>(model->json.data()),
-                               model->json.size(), embed_assets));
-      }
-    }
-    if (snap.kind == graph::BlockKind::kCab) {
-      if (const auto ir = engine.BlockIrAsset(snap.id)) {
-        const std::string name = ir->name.empty() ? StemOfPath(ir->path) : ir->name;
-        block.Set("ir",
-                  BuildAssetObject(name, ir->path, ir->wav_bytes.data(), ir->wav_bytes.size(),
-                                   embed_assets));
-      }
-    }
+    SetAsset(block, engine.BlockModelAsset(snap.id), engine.BlockIrAsset(snap.id), embed_assets, table);
 
     block.Set("params", SerializeParams(engine, snap.id, IsAmpFamilyKind(snap.kind), scenes));
     blocks.items().push_back(std::move(block));
   }
   root.Set("blocks", std::move(blocks));
+  if (!assets.members().empty()) root.Set("assets", std::move(assets));
 
   Value edges = Value::Array();
   for (const engine::EdgeSnapshot& edge : engine.ListEdges()) {
@@ -694,6 +748,18 @@ std::vector<uint8_t> ReadFileBytesCapped(const std::string& path, size_t limit) 
   return bytes;
 }
 
+// The base64 of a "model" or "ir" object: its own, or from the document's table by
+// hash (#729). Null when neither has it.
+const std::string* PayloadOf(const Value& asset, const Value* assets) {
+  const Value* payload = asset.Find("payload");
+  if (payload == nullptr && assets != nullptr) {
+    if (const Value* hash = asset.Find("hash"); hash != nullptr && hash->IsString()) {
+      payload = assets->Find(*hash->AsString());
+    }
+  }
+  return payload != nullptr && payload->IsString() && !payload->AsString()->empty() ? payload->AsString() : nullptr;
+}
+
 // Restore one amp-family block's model from a document's "model" object.
 // Order: embedded payload first (the point of #120 - the payload is
 // self-contained), then the recorded source path (relinking when the same
@@ -702,7 +768,8 @@ std::vector<uint8_t> ReadFileBytesCapped(const std::string& path, size_t limit) 
 // base64, oversized, not a valid .nam - falls through to the path attempt
 // rather than giving up. Never a hard failure: partial-failure tolerance
 // applies to assets like everything else.
-void RestoreAmpAsset(AudioEngine& engine, BlockId id, const Value& entry, LoadOutcome& outcome) {
+void RestoreAmpAsset(AudioEngine& engine, BlockId id, const Value& entry, const Value* assets,
+                     LoadOutcome& outcome) {
   const Value* model_obj = entry.Find("model");
   if (model_obj == nullptr || !model_obj->IsObject()) return;
 
@@ -716,12 +783,11 @@ void RestoreAmpAsset(AudioEngine& engine, BlockId id, const Value& entry, LoadOu
   }
 
   bool restored = false;
-  if (const Value* payload = model_obj->Find("payload");
-      payload != nullptr && payload->IsString() && !payload->AsString()->empty()) {
+  if (const std::string* payload = PayloadOf(*model_obj, assets)) {
     std::vector<uint8_t> bytes;
     // The decode cap runs before allocation - the payload is untrusted input
     // arriving from a project file (issue #69's limits apply on load too).
-    if (Base64Decode(payload->AsString()->data(), payload->AsString()->size(),
+    if (Base64Decode(payload->data(), payload->size(),
                      engine::kMaxModelBytes, bytes)) {
       restored = !engine.LoadNamModelJson(id, std::string(bytes.begin(), bytes.end())).has_value();
     }
@@ -743,7 +809,8 @@ void RestoreAmpAsset(AudioEngine& engine, BlockId id, const Value& entry, LoadOu
 
 // Same for a cab block's "ir" object: WAV bytes embedded as base64, else the
 // source file read back from disk, else missing.
-void RestoreIrAsset(AudioEngine& engine, BlockId id, const Value& entry, LoadOutcome& outcome) {
+void RestoreIrAsset(AudioEngine& engine, BlockId id, const Value& entry, const Value* assets,
+                    LoadOutcome& outcome) {
   const Value* ir_obj = entry.Find("ir");
   if (ir_obj == nullptr || !ir_obj->IsObject()) return;
 
@@ -757,10 +824,9 @@ void RestoreIrAsset(AudioEngine& engine, BlockId id, const Value& entry, LoadOut
   }
 
   bool restored = false;
-  if (const Value* payload = ir_obj->Find("payload");
-      payload != nullptr && payload->IsString() && !payload->AsString()->empty()) {
+  if (const std::string* payload = PayloadOf(*ir_obj, assets)) {
     std::vector<uint8_t> bytes;
-    if (Base64Decode(payload->AsString()->data(), payload->AsString()->size(),
+    if (Base64Decode(payload->data(), payload->size(),
                      engine::kMaxIrBytes, bytes)) {
       restored =
           !bytes.empty() && engine.LoadIrWav(id, bytes.data(), bytes.size()) != 0;
@@ -798,15 +864,18 @@ void ApplyTypeChoice(AudioEngine& engine, BlockId id, graph::BlockKind kind, con
   }
 }
 
+void ApplyBypass(AudioEngine& engine, BlockId id, const Value& entry) {
+  if (const Value* bypass = entry.Find("bypass"); bypass != nullptr && bypass->IsBool()) {
+    engine.SetBypass(id, bypass->AsBool(false));
+  }
+}
+
 // Params (by symbol), bypass and trims of a block, or of one of its scenes.
 // Anything that doesn't resolve - unknown symbol, non-numeric value - is skipped
 // and counted, never a reason to abort the restore.
 void ApplySettings(AudioEngine& engine, BlockId id, graph::BlockKind kind, const Value& entry, bool legacy,
                    LoadOutcome& outcome) {
-  if (const Value* bypass = entry.Find("bypass");
-      bypass != nullptr && bypass->IsBool()) {
-    engine.SetBypass(id, bypass->AsBool(false));
-  }
+  ApplyBypass(engine, id, entry);
   if (const Value* trims_in = entry.Find("inputTrim"); trims_in != nullptr &&
                                                                trims_in->IsNumber()) {
     engine.SetInputTrim(id,
@@ -867,6 +936,84 @@ void ApplySettings(AudioEngine& engine, BlockId id, graph::BlockKind kind, const
     if (!SetParamBySymbol(engine, id, key,
                           static_cast<float>(value.AsNumber()))) {
       ++outcome.stats.params_skipped;  // unknown symbol: warning, not failure
+    }
+  }
+}
+
+// The channel a scene, or a block without scenes, says it uses. One the document
+// does not hold leaves it on the first.
+void ApplyChannelChoice(AudioEngine& engine, BlockId id, const Value& entry) {
+  const Value* letter = entry.Find("channel");
+  if (letter == nullptr || !letter->IsString() || letter->AsString()->size() != 1) return;
+  const int channel = letter->AsString()->front() - 'A';
+  if (engine.ChannelUsed(id, channel)) engine.SelectChannel(id, channel);
+}
+
+// A block's "channels" (#729). Assets first, as for a whole block; a model that
+// several channels use is loaded once and shared.
+void RestoreChannels(AudioEngine& engine, BlockId id, graph::BlockKind kind, const Value& list, const Value* assets,
+                     LoadOutcome& outcome) {
+  const char* const asset_key = kind == graph::BlockKind::kCab ? "ir" : "model";
+  const auto entry_of = [&](int c) -> const Value* {
+    const auto index = static_cast<size_t>(c);
+    return index < list.items().size() && list.items()[index].IsObject() ? &list.items()[index] : nullptr;
+  };
+  const auto hash_of = [&](int c) {
+    const Value* entry = entry_of(c);
+    const Value* asset = entry != nullptr ? entry->Find(asset_key) : nullptr;
+    const Value* hash = asset != nullptr ? asset->Find("hash") : nullptr;
+    return hash != nullptr && hash->IsString() ? *hash->AsString() : std::string();
+  };
+  const auto edit = [&](int c, auto&& fn) {
+    if (!engine.BeginChannelEdit(id, c)) return;
+    fn(*entry_of(c));
+    engine.EndChannelEdit();
+  };
+  // Start all while the block is still untouched, so that whatever an entry leaves
+  // out is the default and not another channel's.
+  for (int c = 0; c < engine::kChannelCount; ++c) {
+    if (entry_of(c) != nullptr) edit(c, [](const Value&) {});
+  }
+  std::vector<std::string> missing;
+  std::array<bool, engine::kChannelCount> loaded{};
+  for (int c = 0; c < engine::kChannelCount; ++c) {
+    if (entry_of(c) == nullptr) continue;
+    int same = 0;
+    while (same < c && !(loaded[static_cast<size_t>(same)] && hash_of(same) == hash_of(c))) ++same;
+    LoadOutcome result;
+    if (same < c && !hash_of(c).empty() && engine.CopyChannel(id, same, c)) {
+      ++result.stats.assets_restored;
+      edit(c, [&](const Value& entry) {
+        const auto text = [&](const char* key) {
+          const Value* value = entry.Find(asset_key)->Find(key);
+          return value != nullptr && value->IsString() ? *value->AsString() : std::string();
+        };
+        if (kind == graph::BlockKind::kCab) {
+          engine.SetIrSourceInfo(id, text("name"), text("path"));
+        } else {
+          engine.SetModelSourceInfo(id, text("name"), text("path"));
+        }
+      });
+    } else {
+      edit(c, [&](const Value& entry) {
+        if (kind == graph::BlockKind::kCab) {
+          RestoreIrAsset(engine, id, entry, assets, result);
+        } else {
+          RestoreAmpAsset(engine, id, entry, assets, result);
+        }
+      });
+    }
+    loaded[static_cast<size_t>(c)] = result.stats.assets_restored > 0;
+    outcome.stats.assets_restored += result.stats.assets_restored;
+    outcome.stats.assets_missing += result.stats.assets_missing;
+    for (const std::string& name : result.missing_assets) {  // once per block
+      if (std::find(missing.begin(), missing.end(), name) == missing.end()) missing.push_back(name);
+    }
+  }
+  outcome.missing_assets.insert(outcome.missing_assets.end(), missing.begin(), missing.end());
+  for (int c = 0; c < engine::kChannelCount; ++c) {
+    if (entry_of(c) != nullptr) {
+      edit(c, [&](const Value& entry) { ApplySettings(engine, id, kind, entry, false, outcome); });
     }
   }
 }
@@ -938,7 +1085,10 @@ LoadOutcome LoadState(AudioEngine& engine, const char* json_text) {
   engine.ClearTopology();
   engine.ClearMidiMappings();
   engine.DisableScenes();
-  engine.DisableChannels();  // the document has none (#727)
+  engine.DisableChannels();
+  const bool channels = version >= 3;
+  if (channels) engine.EnableChannels();
+  const Value* const assets = channels ? root.Find("assets") : nullptr;
 
   // Pass 1 - place every well-formed block, recording doc-id -> new id so
   // edges can reference blocks regardless of how ids renumber.
@@ -1060,17 +1210,29 @@ LoadOutcome LoadState(AudioEngine& engine, const char* json_text) {
   // on top afterwards - exactly why pass 2's choices run first too. Assets
   // that can't be resolved leave their block empty and land in the outcome's
   // missing list; they never abort the restore.
+  const auto channels_of = [&](const DocBlock& doc_block) -> const Value* {
+    const Value* list = engine.GetChannel(doc_block.new_id) >= 0 ? doc_block.entry->Find("channels") : nullptr;
+    return list != nullptr && list->IsArray() ? list : nullptr;
+  };
   for (const DocBlock& doc_block : placed) {
+    if (channels_of(doc_block)) continue;  // pass 3
     if (IsAmpFamilyKind(doc_block.kind)) {
-      RestoreAmpAsset(engine, doc_block.new_id, *doc_block.entry, outcome);
+      RestoreAmpAsset(engine, doc_block.new_id, *doc_block.entry, assets, outcome);
     }
     if (doc_block.kind == graph::BlockKind::kCab) {
-      RestoreIrAsset(engine, doc_block.new_id, *doc_block.entry, outcome);
+      RestoreIrAsset(engine, doc_block.new_id, *doc_block.entry, assets, outcome);
     }
   }
 
   // Pass 3 - params (by symbol), bypass and trims per block.
+  // Those with channels have them per channel (#729).
   for (const DocBlock& doc_block : placed) {
+    if (const Value* list = channels_of(doc_block)) {
+      RestoreChannels(engine, doc_block.new_id, doc_block.kind, *list, assets, outcome);
+      ApplyBypass(engine, doc_block.new_id, *doc_block.entry);
+      ApplyChannelChoice(engine, doc_block.new_id, *doc_block.entry);
+      continue;
+    }
     ApplySettings(engine, doc_block.new_id, doc_block.kind, *doc_block.entry, legacy, outcome);
   }
 
@@ -1096,6 +1258,11 @@ LoadOutcome LoadState(AudioEngine& engine, const char* json_text) {
         const Value* list = doc_block.entry->Find("scenes");
         if (list == nullptr || !list->IsArray() || index >= list->items().size()) continue;
         const Value& scene = list->items()[index];
+        if (engine.GetChannel(doc_block.new_id) >= 0) {
+          ApplyBypass(engine, doc_block.new_id, scene);
+          ApplyChannelChoice(engine, doc_block.new_id, scene);
+          continue;
+        }
         ApplyTypeChoice(engine, doc_block.new_id, doc_block.kind, scene);
         ApplySettings(engine, doc_block.new_id, doc_block.kind, scene, false, outcome);
         if (const Value* muted = scene.Find("relayMuted"); muted != nullptr && muted->IsBool()) {

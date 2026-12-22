@@ -522,6 +522,19 @@ class AudioEngine {
   bool SelectChannel(BlockId id, int channel);
   int GetChannel(BlockId id) const;  // of the scene being edited; -1 = has none
   bool ChannelUsed(BlockId id, int channel) const;
+  // Make `to` the same as `from`, sharing its model or IR. Tier 2. False for other
+  // kinds, out of range, or when `from` was never used.
+  bool CopyChannel(BlockId id, int from, int to);
+  // What a saved rig keeps of one channel; nullopt for one never used. An amp's
+  // calibration is among the params only while it is set.
+  struct ChannelSnapshot {
+    float input_trim = 1.0f;
+    float output_trim = 1.0f;
+    std::vector<std::pair<const char*, float>> params;  // by symbol
+    std::optional<ModelAssetSource> model;
+    std::optional<IrAssetSource> ir;
+  };
+  std::optional<ChannelSnapshot> ReadChannel(BlockId id, int channel) const;
   // Like BeginSceneEdit, for one channel of one block, heard or not. Also fills a
   // channel never used before. One at a time, and not inside another.
   bool BeginChannelEdit(BlockId id, int channel);
@@ -1016,6 +1029,8 @@ class AudioEngine {
   static bool FillChannel(BlockState& state, int channel);
   void InstallIr(BlockState& state, const std::vector<float>& samples, std::vector<uint8_t> source_wav);
   bool GiveOwnVoice(BlockState& state);
+  static std::optional<ModelAssetSource> ModelAssetOf(const Lane& lane, const ChannelSettings& settings);
+  static std::optional<IrAssetSource> IrAssetOf(const Lane& lane, const ChannelSettings& settings);
   static int FreeVoiceFor(const BlockState& state, int channel);
   std::unique_ptr<Lane> NewVoice(const Lane& like) const;
   template <typename Load>

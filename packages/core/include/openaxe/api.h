@@ -798,8 +798,8 @@ void openaxe_release_unused_types(OpenAxeGraph* graph);
 // the block is on and its bypass, and an edit is heard in every scene on that
 // channel. Model, IR, param and trim calls work on the current scene's channel.
 //
-// openaxe_serialize_state does not store the channels yet (#729): it writes each
-// scene as it sounds, with one model or IR per block. openaxe_load_state turns channels off.
+// openaxe_serialize_state stores all channels, as schemaVersion 3. openaxe_load_state
+// turns channels on for such a document and off for an older one.
 #define OPENAXE_CHANNEL_COUNT 4
 
 // Tier 2: suspend audio around it. Before openaxe_enable_scenes: returns 0, with
@@ -831,7 +831,8 @@ void openaxe_end_channel_edit(OpenAxeGraph* graph);
 
 // Serializes the entire graph: blocks (kind, row/col, every param by SYMBOL,
 // bypass, in/out trim, reverb algorithm, delay model), edges, master
-// level/mute, and all eight scenes with the current one when scenes are on.
+// level/mute, all eight scenes with the current one when scenes are on, and all
+// four channels of a block when channels are on.
 // Writes a NUL-terminated JSON document into out_json (capacity
 // bytes) and returns the number of bytes written INCLUDING the terminator.
 // When out_json is NULL, returns the required capacity instead and writes
@@ -1051,7 +1052,7 @@ typedef enum OpenAxeLoadStateResult {
 // mirroring applyPreset's partial-failure tolerance (#64). Unknown param
 // symbols and dangling edges skip the same way. Block assets (models/IRs)
 // restore from their embedded payload first, then their recorded path; ones
-// that resolve neither leave their block empty and are reported through
+// that resolve neither leave their block or channel empty and are reported through
 // openaxe_state_missing_asset_count / _missing_asset. Not real-time safe -
 // suspend audio around it.
 OpenAxeLoadStateResult openaxe_load_state(OpenAxeGraph* graph, const char* json);
