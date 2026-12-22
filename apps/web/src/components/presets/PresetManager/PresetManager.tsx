@@ -8,6 +8,7 @@ import { capturePreset } from '../../../presets/capture'
 import { applyPreset } from '../../../presets/apply'
 import { deletePreset, getPreset, listPresets, savePreset } from '../../../presets/presetStore'
 import { downloadPresetAsFile, readPresetFromFile } from '../../../presets/presetIO'
+import { presetScenesEnabled } from '../../../config/presetScenes'
 import { PRESET_SLOT_COUNT } from '../../../presets/presetBank'
 import type { Preset } from '../../../presets/types'
 import type { GraphRig } from '../../../engine/GraphRig'
@@ -31,6 +32,12 @@ import { StarIcon, StarOutlineIcon } from '../../../../../../packages/ui/src/ico
 export interface PresetManagerProps {
   rig: GraphRig | null
   context: AudioContext | null
+}
+
+/** Keeps the loaded preset's saved copy in step, so its next Save does not undo a change made here. */
+function refreshCurrent(preset: Preset): void {
+  const { saved, setSaved } = useCurrentPresetStore.getState()
+  if (saved?.id === preset.id) setSaved(preset)
 }
 
 type ConfirmState =
@@ -219,6 +226,7 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
       createdAt: existing.createdAt,
     })
     await savePreset(updated)
+    refreshCurrent(updated)
     toast.info(`Updated preset in slot ${slot + 1}`, {
       description: `"${existing.name}" now holds the current rig`,
     })
@@ -298,13 +306,17 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
       // the SceneBar's Save button diffs against.
       const bankSlot = bankSlots.indexOf(preset.id)
       const { activeScene, activeSlot } = useSceneStore.getState()
+      const makeCurrent = (slot: number) => {
+        if (presetScenesEnabled()) usePresetBankStore.getState().setActive(slot)
+        else useSceneStore.getState().assignSlot(activeScene, activeSlot, slot)
+      }
       if (bankSlot >= 0) {
-        useSceneStore.getState().assignSlot(activeScene, activeSlot, bankSlot)
+        makeCurrent(bankSlot)
       } else {
         const firstEmpty = bankSlots.findIndex((s) => s == null)
         if (firstEmpty >= 0) {
           setBankSlot(firstEmpty, preset.id)
-          useSceneStore.getState().assignSlot(activeScene, activeSlot, firstEmpty)
+          makeCurrent(firstEmpty)
         } else {
           toast.warning(
             `Loaded "${preset.name}", but every preset slot is full - not added to the scene`,
@@ -374,13 +386,16 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
     if (existing) {
       const renamed = { ...existing, name: trimmed, updatedAt: Date.now() }
       await savePreset(renamed)
+      refreshCurrent(renamed)
       await refresh()
       toast.info(`Renamed to "${trimmed}"`)
     }
   }
 
   const handleToggleFavorite = async (preset: Preset) => {
-    await savePreset({ ...preset, favorite: !preset.favorite, updatedAt: Date.now() })
+    const updated = { ...preset, favorite: !preset.favorite, updatedAt: Date.now() }
+    await savePreset(updated)
+    refreshCurrent(updated)
     await refresh()
   }
 

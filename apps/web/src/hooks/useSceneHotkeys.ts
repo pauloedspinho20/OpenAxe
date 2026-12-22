@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { SceneNavigator } from '../scenes/sceneNavigator'
-import { useGraphStore } from '../state/graphStore'
+import { presetScenesEnabled } from '../config/presetScenes'
 
 const EDITABLE_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT'])
 
@@ -30,8 +30,7 @@ export function useSceneHotkeys(enabled = true): void {
       if (e.key < '1' || e.key > '8') return
       e.preventDefault()
       const index = Number(e.key) - 1
-      const { scenes, selectScene } = useGraphStore.getState()
-      if (scenes) selectScene(index)
+      if (presetScenesEnabled()) SceneNavigator.selectPresetScene(index)
       else void SceneNavigator.goToSlot(index, { source: 'keyboard' })
     }
     window.addEventListener('keydown', onKey)

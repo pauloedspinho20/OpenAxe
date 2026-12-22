@@ -61,6 +61,10 @@
 }
 
 @media (max-width: 768px) {
+  .bar {
+    margin: var(--sp-2) var(--sp-2) 0;
+  }
+
   .title {
     display: none;
   }

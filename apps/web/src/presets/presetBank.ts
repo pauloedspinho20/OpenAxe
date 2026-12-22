@@ -15,5 +15,7 @@ export interface PresetBank {
   version: 1
   /** Exactly PRESET_SLOT_COUNT entries. A value is a presetStore id; null is an empty slot. */
   slots: (string | null)[]
+  /** The slot that is loaded, once presets hold scenes (issue #712). */
+  active?: number
   updatedAt: number
 }

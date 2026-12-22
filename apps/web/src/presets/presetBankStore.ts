@@ -50,5 +50,8 @@ export function normalizePresetBank(raw: unknown): PresetBank | null {
       typeof rawSlots[i] === 'string' ? (rawSlots[i] as string) : null,
     ),
     updatedAt: typeof r.updatedAt === 'number' ? r.updatedAt : 0,
+    ...(Number.isInteger(r.active) &&
+      r.active! >= 0 &&
+      r.active! < PRESET_SLOT_COUNT && { active: r.active! }),
   }
 }

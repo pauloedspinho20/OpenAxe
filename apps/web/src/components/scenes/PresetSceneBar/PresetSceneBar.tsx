@@ -9,11 +9,14 @@ import {
 } from '@openaxe/ui'
 import {
   currentScenes,
+  expandPreset,
   MAX_SCENE_LEVEL,
   SCENE_COLORS,
   type SceneColor,
 } from '../../../presets/scenes'
 import type { PresetScene } from '../../../presets/types'
+import { SceneNavigator } from '../../../scenes/sceneNavigator'
+import { useCurrentPresetStore } from '../../../state/currentPresetStore'
 import { useGraphStore } from '../../../state/graphStore'
 import styles from './PresetSceneBar.module.css'
 
@@ -43,6 +46,7 @@ export function PresetSceneBar() {
   const scenes = useGraphStore((s) => s.scenes)
   const active = useGraphStore((s) => s.activeScene)
   const blocks = useGraphStore((s) => s.blocks)
+  const saved = useCurrentPresetStore((s) => s.saved)
   const [menu, setMenu] = useState<{ scene: number; anchor: ContextMenuAnchor } | null>(null)
   const [editing, setEditing] = useState<number | null>(null)
   const [copied, setCopied] = useState<CopiedScene | null>(null)
@@ -55,7 +59,7 @@ export function PresetSceneBar() {
   const edited = editing === null ? undefined : scenes[editing]
 
   return (
-    <div className={styles.bar} role="group" aria-label="Preset scenes">
+    <div className={styles.bar} role="group" aria-label="Preset scenes" data-tour="scene-slots">
       <span className={`label ${styles.title}`}>Scene</span>
       <div className={styles.scenes}>
         {scenes.map((scene, i) => (
@@ -75,7 +79,7 @@ export function PresetSceneBar() {
             title={label(i)}
             tone="led-on"
             active={i === active}
-            onClick={() => store().selectScene(i)}
+            onClick={() => SceneNavigator.selectPresetScene(i)}
             onContextMenu={(e) => {
               e.preventDefault()
               setMenu({ scene: i, anchor: { x: e.clientX, y: e.clientY } })
@@ -125,6 +129,14 @@ export function PresetSceneBar() {
                 ? 'The copied scene has different blocks from this preset'
                 : 'Replaces this scene',
             onSelect: () => copied && store().pasteScene(target, copied.scene),
+          },
+          {
+            id: 'revert',
+            label: 'Revert scene',
+            disabled: !saved,
+            title: 'Go back to the last saved version of this scene',
+            onSelect: () =>
+              saved && store().pasteScene(target, expandPreset(saved).scenes[target]!),
           },
           ...(target === active
             ? []

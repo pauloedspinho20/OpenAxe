@@ -6,6 +6,7 @@ import { CameraWindow } from './components/motion/CameraWindow'
 import { GestureIndicator } from './components/motion/GestureIndicator'
 import { CameraParamModal } from './components/motion/CameraParamModal'
 import { PresetManager } from './components/presets/PresetManager/PresetManager'
+import { PresetBar } from './components/presets/PresetBar/PresetBar'
 import { SceneBar } from './components/scenes/SceneBar/SceneBar'
 import { PresetSceneBar } from './components/scenes/PresetSceneBar/PresetSceneBar'
 import { presetScenesEnabled } from './config/presetScenes'
@@ -585,8 +586,14 @@ function App() {
           aria-hidden={activeView !== 'rig' || undefined}
           inert={activeView !== 'rig' ? true : undefined}
         >
-          <SceneBar rig={engine.rig} context={engine.context} />
-          {presetScenesEnabled() && <PresetSceneBar />}
+          {presetScenesEnabled() ? (
+            <>
+              <PresetBar rig={engine.rig} />
+              <PresetSceneBar />
+            </>
+          ) : (
+            <SceneBar rig={engine.rig} context={engine.context} />
+          )}
 
           <main className={styles.main}>
             <GridEditor
@@ -668,7 +675,7 @@ function App() {
 
       <Tone3000Browser target={tone3000Target} context={engine.context} rig={engine.rig} />
       <PresetManager rig={engine.rig} context={engine.context} />
-      <SceneManager />
+      {!presetScenesEnabled() && <SceneManager />}
       <MidiManager />
       <SettingsDialog
         open={settingsOpen}

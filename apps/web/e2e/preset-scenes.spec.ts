@@ -105,3 +105,51 @@ test("copies a block's settings to other scenes, and keys change scene", async (
   await page.getByRole('menuitem', { name: 'Remove block' }).click()
   await expect(page.getByText('It was also on in Scene 1.')).toBeVisible()
 })
+
+test('steps through the preset list, saves into it and reverts', async ({ page }) => {
+  await page.goto('/?preset-scenes=1')
+  await powerOn(page)
+  const preset = page.getByRole('group', { name: 'Preset', exact: true })
+  await expect(page.getByRole('group', { name: 'Scenes', exact: true })).toHaveCount(0)
+
+  // Two presets in the list to move between.
+  await page.getByRole('button', { name: 'Add a block at row 1, column 5' }).click()
+  await page.getByRole('menuitem', { name: 'Chorus', exact: true }).click()
+  await preset.getByRole('button', { name: 'SAVE', exact: true }).click()
+  const naming = page.getByRole('dialog', { name: 'Save preset' })
+  if (await naming.isVisible()) {
+    await naming.getByRole('textbox', { name: 'Preset name' }).fill('First')
+    await naming.getByRole('button', { name: 'SAVE' }).click()
+  }
+  await expect(preset.getByRole('button', { name: 'SAVE', exact: true })).toBeDisabled()
+
+  // Revert goes back to the saved version and stays on the scene.
+  await bar(page).getByRole('button', { name: '4 Scene 4' }).click()
+  await chorus(page).click()
+  const mix = page.getByRole('slider', { name: 'Mix', exact: true })
+  const before = await mix.getAttribute('aria-valuenow')
+  await mix.press('End')
+  await expect(mix).not.toHaveAttribute('aria-valuenow', before!)
+  await preset.getByRole('button', { name: 'REVERT', exact: true }).click()
+  await page.getByRole('button', { name: 'REVERT PRESET' }).click()
+  await expect(preset.getByRole('button', { name: 'REVERT', exact: true })).toBeDisabled()
+  await expect(bar(page).getByRole('button', { name: '4 Scene 4' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await chorus(page).click()
+  await expect(mix).toHaveAttribute('aria-valuenow', before!)
+
+  // Revert one scene from its menu.
+  await mix.press('End')
+  await bar(page).getByRole('button', { name: '4 Scene 4' }).click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Revert scene' }).click()
+  await expect(mix).toHaveAttribute('aria-valuenow', before!)
+  await expect(preset.getByRole('button', { name: 'SAVE', exact: true })).toBeDisabled()
+
+  if (process.env.SCENE_SHOTS) {
+    await page.screenshot({ path: `${process.env.SCENE_SHOTS}/preset-bar.png` })
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.screenshot({ path: `${process.env.SCENE_SHOTS}/preset-bar-phone.png` })
+  }
+})

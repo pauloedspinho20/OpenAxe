@@ -11,6 +11,7 @@ import {
   applyReadyMadeRigSetup,
   READY_MADE_RIG_SETUPS,
   RIG_GESTURE_ACTIONS,
+  rigGestureActionLabel,
   type RigGestureAction,
 } from '../../../../motion/rigControl'
 import { CAMERA_MIDI_DEVICE_ID } from '../../../../midi/types'
@@ -385,7 +386,7 @@ export function CameraPanel() {
                 <option value="">Nothing</option>
                 {RIG_GESTURE_ACTIONS.map((a) => (
                   <option key={a.value} value={a.value}>
-                    {a.label}
+                    {rigGestureActionLabel(a.value)}
                   </option>
                 ))}
               </Select>

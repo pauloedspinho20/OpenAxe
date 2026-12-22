@@ -36,6 +36,7 @@
  *   registered, and the store either way) rather than leaving whatever the
  *   previous slot loaded still sitting there.
  */
+import { presetScenesEnabled } from '../config/presetScenes'
 import { applyPreset, type MissingAsset } from '../presets/apply'
 import { getPreset } from '../presets/presetStore'
 import type { Preset, PresetRig } from '../presets/types'
@@ -69,6 +70,11 @@ export interface SceneNavResult {
   missingAssets?: MissingAsset[]
 }
 
+/** Same, for the 512 preset slots (issue #712). */
+export interface PresetNavResult extends Omit<SceneNavResult, 'scene' | 'slot'> {
+  bankSlot: number
+}
+
 export interface SceneNavOptions {
   source?: SceneNavSource
 }
@@ -82,9 +88,11 @@ let target: SceneNavigatorTarget | null = null
 let seq = 0
 /** Serializes every apply so two overlapping calls can never interleave `applyPreset` on the same rig. */
 let chain: Promise<unknown> = Promise.resolve()
+let queued = 0
 
 function enqueue<T>(fn: () => Promise<T>): Promise<T> {
-  const result = chain.then(fn, fn)
+  queued++
+  const result = chain.then(fn, fn).finally(() => queued--)
   chain = result.then(
     () => undefined,
     () => undefined,
@@ -151,6 +159,19 @@ async function applySlot(scene: number, slot: number, mySeq: number): Promise<Sc
   // Resolve the scene slot's preset-bank reference to an actual preset id.
   const presetId = bankSlot != null ? (usePresetBankStore.getState().slots[bankSlot] ?? null) : null
 
+  // Once presets hold scenes, the slot in the 512 list is what is current.
+  if (presetScenesEnabled() && bankSlot != null) usePresetBankStore.getState().setActive(bankSlot)
+  const result = await loadPreset(presetId, mySeq)
+  // Prefetch siblings for the next switch - deliberately not awaited.
+  if (result.ok) void prefetchSceneSiblings(scene, slot)
+  return { ...result, scene, slot }
+}
+
+/** Load a preset, or clear the grid when there is none, unless a newer request came in. */
+async function loadPreset(
+  presetId: string | null,
+  mySeq: number,
+): Promise<Omit<SceneNavResult, 'scene' | 'slot'>> {
   if (!presetId) {
     useCurrentPresetStore.getState().setSaved(null)
     // Mark the switch in flight so the Save button doesn't read the
@@ -161,15 +182,15 @@ async function applySlot(scene: number, slot: number, mySeq: number): Promise<Sc
     } finally {
       if (mySeq === seq) useSceneStore.getState().setSwitching(false)
     }
-    if (mySeq !== seq) return { ok: false, reason: 'superseded', scene, slot, presetId: null }
-    return { ok: false, reason: 'empty-slot', scene, slot, presetId: null }
+    if (mySeq !== seq) return { ok: false, reason: 'superseded', presetId: null }
+    return { ok: false, reason: 'empty-slot', presetId: null }
   }
 
   const preset = await getPreset(presetId)
-  if (mySeq !== seq) return { ok: false, reason: 'superseded', scene, slot, presetId }
+  if (mySeq !== seq) return { ok: false, reason: 'superseded', presetId }
   if (!preset) {
     useCurrentPresetStore.getState().setSaved(null)
-    return { ok: false, reason: 'missing-preset', scene, slot, presetId }
+    return { ok: false, reason: 'missing-preset', presetId }
   }
 
   // The "current preset" baseline the Save button diffs against - resolved
@@ -177,12 +198,12 @@ async function applySlot(scene: number, slot: number, mySeq: number): Promise<Sc
   // the engine comes up.
   useCurrentPresetStore.getState().setSaved(preset)
 
-  if (!target) return { ok: false, reason: 'no-engine', scene, slot, presetId }
+  if (!target) return { ok: false, reason: 'no-engine', presetId }
 
   useSceneStore.getState().setSwitching(true)
   try {
     const result = await applyPreset(target.context, preset, target.rig, useGraphStore)
-    if (mySeq !== seq) return { ok: false, reason: 'superseded', scene, slot, presetId }
+    if (mySeq !== seq) return { ok: false, reason: 'superseded', presetId }
     useEngineVersion.getState().bump()
     if (result.missingAssets.length > 0) {
       toast.warning(
@@ -191,15 +212,64 @@ async function applySlot(scene: number, slot: number, mySeq: number): Promise<Sc
         { description: 'The scene loaded, but those assets are missing locally.' },
       )
     }
-    // Prefetch siblings for the next switch - deliberately not awaited.
-    void prefetchSceneSiblings(scene, slot)
-    return { ok: true, scene, slot, presetId, missingAssets: result.missingAssets }
+    return { ok: true, presetId, missingAssets: result.missingAssets }
   } catch (err) {
     toast.error(err instanceof Error ? err.message : String(err))
-    return { ok: false, reason: 'error', scene, slot, presetId }
+    return { ok: false, reason: 'error', presetId }
   } finally {
     useSceneStore.getState().setSwitching(false)
   }
+}
+
+/** The preset that is or was loaded: before one is chosen, what the old scene slot points at. */
+function activePreset(): number {
+  const { active, slots } = usePresetBankStore.getState()
+  if (active !== null) return active
+  const { scenes, activeScene, activeSlot } = useSceneStore.getState()
+  return (
+    scenes[activeScene]?.slots[activeSlot] ??
+    Math.max(
+      0,
+      slots.findIndex((id) => id !== null),
+    )
+  )
+}
+
+/** The nearest filled slot in a direction, going round the ends. */
+function neighbour(from: number, step: 1 | -1): number {
+  const { slots } = usePresetBankStore.getState()
+  for (let i = 1; i < slots.length; i++) {
+    const at = wrap(from + i * step, slots.length)
+    if (slots[at] != null) return at
+  }
+  return from
+}
+
+async function applyBankSlot(bankSlot: number, mySeq: number): Promise<PresetNavResult> {
+  const bank = usePresetBankStore.getState()
+  const failed = { ok: false, bankSlot, presetId: null }
+  if (mySeq !== seq) return { ...failed, reason: 'superseded' }
+  if (!bank.hydrated) return { ...failed, reason: 'not-hydrated' }
+  if (!(bankSlot in bank.slots)) return { ...failed, reason: 'out-of-range' }
+  bank.setActive(bankSlot)
+  const result = await loadPreset(bank.slots[bankSlot] ?? null, mySeq)
+  if (result.ok) {
+    const near = [neighbour(bankSlot, 1), neighbour(bankSlot, -1)].map((i) => bank.slots[i])
+    // Best effort, and not awaited: a miss is only read when it is chosen.
+    void Promise.all(near.map((id) => (id ? getPreset(id) : null)))
+      .then(preloadPresets)
+      .catch(() => {})
+  }
+  return { ...result, bankSlot }
+}
+
+function requestPreset(bankSlot: number): Promise<PresetNavResult> {
+  const mySeq = ++seq
+  // The bar follows at once, so quick presses of "next" count from the latest one.
+  if (bankSlot in usePresetBankStore.getState().slots) {
+    usePresetBankStore.getState().setActive(bankSlot)
+  }
+  return enqueue(() => applyBankSlot(bankSlot, mySeq))
 }
 
 function requestSlot(scene: number, slot: number): Promise<SceneNavResult> {
@@ -263,7 +333,44 @@ export const SceneNavigator = {
     return requestSlot(state.activeScene, wrap(state.activeSlot - 1, SLOTS_PER_SCENE))
   },
 
-  reloadActive(_opts?: SceneNavOptions): Promise<SceneNavResult> {
+  getActivePreset(): number {
+    return activePreset()
+  },
+
+  goToPreset(bankSlot: number): Promise<PresetNavResult> {
+    return requestPreset(bankSlot)
+  },
+
+  nextPreset(): Promise<PresetNavResult> {
+    return requestPreset(neighbour(activePreset(), 1))
+  },
+
+  prevPreset(): Promise<PresetNavResult> {
+    return requestPreset(neighbour(activePreset(), -1))
+  },
+
+  /**
+   * Choose one of the current preset's eight scenes. One chosen while a preset is
+   * loading belongs to that preset: footswitches often send both together.
+   */
+  selectPresetScene(scene: number): void {
+    const select = () => useGraphStore.getState().selectScene(scene)
+    if (queued === 0) select()
+    else void enqueue(async () => select())
+  },
+
+  stepPresetScene(step: 1 | -1): void {
+    const go = () => {
+      const { scenes, activeScene, selectScene } = useGraphStore.getState()
+      if (scenes) selectScene(wrap(activeScene + step, scenes.length))
+    }
+    if (queued === 0) go()
+    else void enqueue(async () => go())
+  },
+
+  /** Load the current preset again as it was last saved. */
+  reloadActive(_opts?: SceneNavOptions): Promise<SceneNavResult | PresetNavResult> {
+    if (presetScenesEnabled()) return requestPreset(activePreset())
     const state = useSceneStore.getState()
     return requestSlot(state.activeScene, state.activeSlot)
   },
