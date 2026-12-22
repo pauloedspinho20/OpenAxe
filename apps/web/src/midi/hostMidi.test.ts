@@ -58,6 +58,19 @@ describe('MIDI from the DAW', () => {
     expect(sentMaps().at(-1)).toEqual([])
   })
 
+  it('gives the engine the Looper pedals too (#716)', async () => {
+    useMidiStore.setState({
+      mappings: [map('l', 30, { kind: 'looper', command: 'cycle' })] as never,
+    })
+    const pedal = { type: 'cc', channel: 0, number: 30, action: 'looper', command: 9 }
+    expect(sentMaps().at(-1)).toEqual([{ ...pedal, hasRelease: false }])
+    events = [
+      [0xb0, 30, 127],
+      [0xb0, 30, 0],
+    ]
+    await vi.waitFor(() => expect(sentMaps().at(-1)).toEqual([{ ...pedal, hasRelease: true }]))
+  })
+
   it('follows the scene the engine changed to, without changing it a second time', async () => {
     const select = vi.spyOn(SceneNavigator, 'selectPresetScene')
     engine = { sceneChanges: 5, scene: 2 }

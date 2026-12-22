@@ -1,5 +1,7 @@
 #include "midi_input.h"
 
+#include "openaxe/midi.h"
+
 #include <libremidi/libremidi.hpp>
 
 #include <algorithm>
@@ -111,12 +113,37 @@ void MidiRouter::OnMessage(const std::string& id, const uint8_t* data, size_t si
   // each port's messages arrive on its own backend thread.
   if (rule.to_synth && sinks_.synth) sinks_.synth(data, static_cast<int>(size), ns);
   if (rule.to_ui) {
+    RouteLooperLocked(id, data, size, ns);
     if (events_.size() >= kMaxUiEvents) {
       events_.pop_front();
       ++dropped_;
     }
     events_.push_back({id, std::vector<uint8_t>(data, data + size), ns});
   }
+}
+
+void MidiRouter::RouteLooperLocked(const std::string& id, const uint8_t* data, size_t size, int64_t ns) const {
+  if (looper_pedals_.empty() || !sinks_.looper) return;
+  namespace midi = openaxe::midi;
+  const auto released = midi::ParseMidiRelease(data, size);
+  const auto message = midi::ParseMidiMessage(data, size);
+  if (!released && (!message || !midi::IsTriggerEdge(*message))) return;
+  const midi::MidiMatch from = released ? *released : midi::MidiMatch{message->type, message->channel, message->number};
+  // A mapping for this port comes before one for any port, as in the UI.
+  const LooperPedal* hit = nullptr;
+  for (const LooperPedal& pedal : looper_pedals_) {
+    if (pedal.type != static_cast<int>(from.type) || pedal.channel != from.channel || pedal.number != from.number) {
+      continue;
+    }
+    if (pedal.input == id || (pedal.input.empty() && !hit)) hit = &pedal;
+    if (pedal.input == id) break;
+  }
+  if (hit && hit->command >= 0) sinks_.looper(*hit, !released, ns);
+}
+
+void MidiRouter::SetLooperPedals(std::vector<LooperPedal> pedals) {
+  std::lock_guard<std::mutex> lock(mutex_);
+  looper_pedals_ = std::move(pedals);
 }
 
 std::vector<MidiPortInfo> MidiRouter::Ports() const {

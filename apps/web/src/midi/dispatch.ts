@@ -1,9 +1,13 @@
 import { SceneNavigator } from '../scenes/sceneNavigator'
 import type { MidiAction } from './actions'
+import { sendLooperPedal } from './looperPedal'
 import { applyMidiParamValue } from './params'
 
 /** Runs a matched action against the live scene navigator. Never throws - SceneNavigator itself never does. */
-export function executeMidiAction(action: MidiAction): void {
+export function executeMidiAction(
+  action: MidiAction,
+  press: { hasRelease?: boolean | undefined; timeStamp?: number | undefined } = {},
+): void {
   switch (action.kind) {
     case 'slot':
       void SceneNavigator.selectPresetScene(action.slot)
@@ -22,6 +26,14 @@ export function executeMidiAction(action: MidiAction): void {
       break
     case 'prevScene':
       void SceneNavigator.prevPreset()
+      break
+    case 'looper':
+      sendLooperPedal({
+        action: action.command,
+        pressed: true,
+        hasRelease: press.hasRelease ?? false,
+        timeStamp: press.timeStamp,
+      })
       break
     case 'param':
       // Discrete dispatch has no CC value to map - the live path in midiAccess calls

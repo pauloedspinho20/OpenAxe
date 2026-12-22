@@ -74,8 +74,8 @@ class Looper {
   Looper(const Looper&) = delete;
   Looper& operator=(const Looper&) = delete;
 
-  // Reserves the memory. At an unchanged sample rate a loop is kept, stopped; at
-  // another one it is dropped (resampling it is issue #716).
+  // Reserves the memory. A loop is kept, stopped, and resampled when the rate has
+  // changed; its last layer can then no longer be undone.
   void Reset(double sample_rate);
 
   // Act `offset` frames into the next Process call.
@@ -153,6 +153,7 @@ class Looper {
   int64_t Top() const;
   void Tick(float in_l, float in_r, float& loop_l, float& loop_r);
   void SettleForReset();
+  Buffer ResampleLoop(int64_t frames);
 
   std::array<Buffer, 2> buffers_;
   std::vector<uint8_t> pages_;  // which buffer is current, per page

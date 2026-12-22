@@ -257,6 +257,10 @@ export interface OpenAxeBridge {
   }): Promise<OpenAxeOk>
   /** The synth's pitch-tracking readout (#595); live graph only. */
   synthTracking(args: { blockId: string }): Promise<OpenAxeSynthTracking>
+  /** A press on the rig's Looper, or its release (issue #716); `command` as in engine/looper.ts. */
+  looperPedal(args: { command: number; pressed: boolean; hasRelease: boolean }): Promise<OpenAxeOk>
+  /** The core's OpenAxeLooperStatusField values, or null without a Looper. */
+  looperStatus(): Promise<OpenAxeOk & { status: number[] | null }>
   /** Send/Return relay link (issue #566): a Send's bus, or the bus a Return reads (0 = unlinked). */
   setRelayLink(args: { blockId: string; link: number; stage?: boolean }): Promise<OpenAxeOk>
   /** Hardware I/O of a relay (issue #566): 0 = none, 1..16 mono channel, 100 + N pair N/N+1. */
@@ -467,6 +471,19 @@ export interface OpenAxeMidiDeviceRule {
 export interface OpenAxeMidiDeviceRules {
   defaultEnabled: boolean
   devices: OpenAxeMidiDeviceRule[]
+  looper: OpenAxeLooperPedal[]
+}
+
+/** A footswitch mapped to the Looper, which the shell acts on by itself (issue #716). */
+export interface OpenAxeLooperPedal {
+  type: 'noteon' | 'cc' | 'pc'
+  channel: number
+  number: number
+  /** A position in engine/looper.ts's LOOPER_ACTIONS; -1 when this input's switch does something else. */
+  command: number
+  hasRelease: boolean
+  /** One input only; any when left out. */
+  input?: string
 }
 
 export interface OpenAxeHostMidi extends OpenAxeOk {
@@ -479,8 +496,11 @@ export interface OpenAxeSceneMapping {
   type: 'noteon' | 'cc' | 'pc'
   channel: number
   number: number
-  action: 'slot' | 'nextSlot' | 'prevSlot'
+  action: 'slot' | 'nextSlot' | 'prevSlot' | 'looper'
   slot?: number
+  /** For 'looper': see OpenAxeLooperPedal. */
+  command?: number
+  hasRelease?: boolean
 }
 
 export interface OpenAxeMidiPoll extends OpenAxeOk {
@@ -645,6 +665,12 @@ class NativeBridge implements OpenAxeBridge {
   synthTracking(args: { blockId: string }) {
     return this.call<OpenAxeSynthTracking>('synthTracking', args)
   }
+  looperPedal(args: { command: number; pressed: boolean; hasRelease: boolean }) {
+    return this.call<OpenAxeOk>('looperPedal', args)
+  }
+  looperStatus() {
+    return this.call<OpenAxeOk & { status: number[] | null }>('looperStatus')
+  }
   setRelayLink(args: { blockId: string; link: number; stage?: boolean }) {
     return this.call<OpenAxeOk>('setRelayLink', args)
   }
@@ -760,6 +786,7 @@ class NativeBridge implements OpenAxeBridge {
     return this.call<OpenAxeOk>('midiSetDevices', {
       defaultEnabled: args.defaultEnabled,
       devices: args.devices,
+      looper: args.looper,
     })
   }
   midiAllNotesOff() {

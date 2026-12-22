@@ -33,6 +33,7 @@ let capturedClass: any = null
   capturedClass = klass
 }
 ;(globalThis as unknown as Record<string, unknown>).sampleRate = 48000
+;(globalThis as unknown as Record<string, unknown>).currentFrame = 0
 
 // The committed WASM was built with an Emscripten that calls
 // Memory.prototype.toResizableBuffer() unconditionally; some Node builds lack
@@ -56,6 +57,7 @@ interface RigProc {
   edgeByJs: Map<string, number>
   port: { postMessage: (m: unknown) => void }
   handleMessage: (m: Record<string, unknown>) => Promise<void>
+  process: (inputs: Float32Array[][], outputs: Float32Array[][]) => boolean
 }
 
 async function makeProcessor(): Promise<{ proc: RigProc; replies: any[] }> {
@@ -82,6 +84,38 @@ describe('Web->WASM ABI boundary (real core)', () => {
   it('addBlock message creates a real core block', async () => {
     await proc.handleMessage({ id: 1, type: 'addBlock', block: 'd1', kind: 7, row: 0, col: 0 })
     expect(proc.blockByJs.get('d1')).toBeGreaterThanOrEqual(0)
+  })
+
+  it('places Looper presses at the frame they name, across blocks', async () => {
+    const { proc: rig, replies: out } = await makeProcessor()
+    const status = async () => {
+      await rig.handleMessage({ id: 9, type: 'looperStatus' })
+      return out.at(-1).looperStatus as number[] | null
+    }
+    const scope = globalThis as unknown as { currentFrame: number }
+    const run = (blocks: number) => {
+      for (let i = 0; i < blocks; i++) {
+        const buffer = () => [new Float32Array(128), new Float32Array(128)]
+        rig.process([buffer()], [buffer()])
+        scope.currentFrame += 128
+      }
+    }
+    expect(await status()).toBeNull()
+    // 24: OPENAXE_BLOCK_LOOPER
+    await rig.handleMessage({ id: 1, type: 'addBlock', block: 'l', kind: 24, row: 0, col: 0 })
+    run(4)
+    const press = (command: number, frame?: number) =>
+      rig.handleMessage({ type: 'looperPedal', command, pressed: true, hasRelease: false, frame })
+    await press(0, 512 + 300)
+    run(20)
+    await press(1, 512 + 300 + 10_007)
+    run(100)
+    expect((await status())?.slice(0, 1)).toEqual([2])
+    expect((await status())?.[2]).toBe(10_007)
+    await press(5) // clear, at once
+    run(10)
+    expect((await status())?.[0]).toBe(0)
+    scope.currentFrame = 0
   })
 
   it('connect message drives a real core edge and round-trips', async () => {

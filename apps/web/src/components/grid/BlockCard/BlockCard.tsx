@@ -22,6 +22,7 @@ import { MIXER_INPUT_COUNT } from '@/engine/blocks/MixerBlock'
 import { blockInstanceLabel } from '../blockOptions'
 import { DotsHorizontalIcon } from '@openaxe/ui'
 import { blockColorVar } from '../blockColors'
+import { LiveLooperReadout, useLooperDescription } from '../../looper/LooperReadout'
 import { JackDisconnect } from '../JackDisconnect/JackDisconnect'
 import { jackElementId } from '../jackId'
 import styles from './BlockCard.module.css'
@@ -109,6 +110,8 @@ function BlockCardImpl({
     blockInstanceLabel(s.blocks.find((b) => b.id === instance.id) ?? instance, s.blocks),
   )
   const isSelected = selectedBlockId === instance.id
+  const isLooper = instance.kind === 'looper'
+  const looperState = useLooperDescription(isLooper ? rig : null)
 
   const handleCardPointerDown = (e: React.PointerEvent) => {
     // Right/middle mouse presses must not start a drag or arm the mobile
@@ -368,7 +371,7 @@ function BlockCardImpl({
       role="button"
       title={label}
       aria-pressed={isSelected}
-      aria-label={`${label} block - click or Enter to edit, arrow keys to move`}
+      aria-label={`${label} block${looperState && `, ${looperState}`} - click or Enter to edit, arrow keys to move`}
       onPointerDown={handleCardPointerDown}
       onPointerMove={handleCardPointerMove}
       onPointerUp={handleCardPointerUp}
@@ -412,7 +415,9 @@ function BlockCardImpl({
         </div>
       </div>
 
-      {!bypassed ? (
+      {isLooper && block ? (
+        <LiveLooperReadout rig={rig} muted={bypassed} />
+      ) : !bypassed ? (
         <div className={styles.blockIconWrapper}>
           <BlockIcon kind={instance.kind} size={32} className={styles.blockIcon} />
         </div>

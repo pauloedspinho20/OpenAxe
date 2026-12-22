@@ -36,6 +36,10 @@ struct MidiMatch {
 //   - pitch bend / aftertouch dropped
 std::optional<MidiMessage> ParseMidiMessage(const uint8_t* data, size_t size);
 
+// The switch that was let go: a note-off, a velocity-0 note-on, or a CC below 64.
+// A program change has no such message.
+std::optional<MidiMatch> ParseMidiRelease(const uint8_t* data, size_t size);
+
 // Whether this message counts as a "press" for learn/dispatch.
 // CC only counts at >=64 (momentary footswitch sends 127 on press, 0 on release).
 bool IsTriggerEdge(const MidiMessage& message);
@@ -60,12 +64,20 @@ enum class ActionKind {
   kPrevScene,
   kNextSlot,
   kPrevSlot,
+  kLooper,     // a press on the rig's Looper, whichever block that is (issue #716)
 };
+
+// What a Looper action can do, in dsp::LooperCommand's order. The last one is
+// the one-switch Cycle, which also acts on release.
+inline constexpr const char* kLooperActionNames[] = {
+    "record", "play", "overdub", "stop", "undo", "clear", "halfSpeed", "reverse", "once", "cycle"};
+inline constexpr int kLooperActionCount = 10;
 
 struct MidiAction {
   ActionKind kind = ActionKind::kSlot;
   int slot = 0;   // valid when kind == kSlot (0-7)
   int scene = 0;  // valid when kind == kScene (0-63)
+  int looper = 0;  // valid when kind == kLooper, an index of kLooperActionNames
 };
 
 std::string ActionKey(const MidiAction& action);
@@ -79,6 +91,9 @@ bool IsValidAction(const MidiAction& action);
 struct MidiMapping {
   MidiMatch match;
   MidiAction action;
+  // The switch is known to send a message when let go. Until it is, a hold cannot
+  // be told from a press, so each press counts as let go at once.
+  bool has_release = false;
 };
 
 }  // namespace openaxe::midi
