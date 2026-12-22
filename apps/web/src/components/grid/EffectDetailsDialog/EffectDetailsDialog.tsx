@@ -241,7 +241,7 @@ function EffectDetailsDialogBody({
   // The knob armed for MIDI learn glows accent (see HardwareKnob's `highlighted`).
   const learningKey = useMidiStore((s) => s.learning?.actionKey)
 
-  const renderField = (field: ParamFieldSchema, size = 62, mappable = true) => {
+  const renderField = (field: ParamFieldSchema, size = 52, mappable = true) => {
     const description =
       field.description ??
       RAW_DESCRIPTION_OVERRIDES[reverbAlgorithm]?.[field.key] ??

@@ -23,7 +23,7 @@
 .fields {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--fields-gap, var(--sp-4));
+  gap: var(--fields-gap, var(--sp-5));
   align-items: flex-end;
 }
 
