@@ -696,10 +696,11 @@ int OpenAxePlugin::LoadIrWavFromPath(int32_t block_id, const std::string& path, 
   const auto live = Live();
   return static_cast<int>(openaxe_vst3::assets::LoadIrWavFromPath(graph_, block_id, path, error, &live));
 }
-int OpenAxePlugin::LoadIrWavFromBytes(int32_t block_id, const std::vector<uint8_t>& wav_bytes, std::string* error) {
+int OpenAxePlugin::LoadIrWavFromBytes(int32_t block_id, const std::vector<uint8_t>& wav_bytes, std::string* error,
+                                      int32_t channel, const openaxe::AssetSource& source) {
   const auto live = Live();
   return static_cast<int>(openaxe_vst3::assets::LoadIrWavFromBytes(graph_, block_id, wav_bytes.data(),
-                                                                   wav_bytes.size(), error, &live));
+                                                                   wav_bytes.size(), error, &live, channel, source));
 }
 int OpenAxePlugin::PickAndLoadNamModel(int32_t block_id, std::string* error) {
   auto path = openaxe_vst3::assets::PickNamFile();

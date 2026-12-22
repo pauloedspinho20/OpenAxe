@@ -16,7 +16,15 @@ import {
   RELAY_MUTED_KEY,
 } from '../engine/blocks/relays'
 import { getParamSchema } from '../effects/paramSchema'
-import type { Preset, PresetScene, SceneBlockSettings } from './types'
+import {
+  channelOf,
+  currentChannels,
+  readChannels,
+  showChannel,
+  startChannels,
+  usableChannel,
+} from './channels'
+import type { Preset, PresetBlockChannel, PresetScene, SceneBlockSettings } from './types'
 
 export const PRESET_SCENE_COUNT = 8
 
@@ -50,6 +58,8 @@ interface SceneBlock {
   kind: BlockKind
   bypass?: boolean
   params: EffectParams
+  channel?: number
+  channels?: (PresetBlockChannel | null)[]
 }
 
 /** An amp, cab, mixer, relay or Looper is on everywhere; anything else is new to one scene only. */
@@ -74,9 +84,13 @@ function sharedParams(params: EffectParams): EffectParams {
   return Object.fromEntries(Object.entries(params).filter(([key]) => SHARED_KEYS.includes(key)))
 }
 
+const NO_PARAMS: EffectParams = {}
+
 export function settingsOf(block: SceneBlock): SceneBlockSettings {
+  const channel = channelOf(block)
   return {
-    params: block.params,
+    params: channel === undefined ? block.params : NO_PARAMS,
+    ...(channel !== undefined && { channel }),
     ...(block.bypass !== undefined && { bypass: block.bypass }),
   }
 }
@@ -84,6 +98,11 @@ export function settingsOf(block: SceneBlock): SceneBlockSettings {
 /** The block as another scene has it. Keeps the params object when nothing is shared. */
 function withSettings<B extends SceneBlock>(block: B, settings: SceneBlockSettings | undefined): B {
   if (!settings) return block
+  if (block.channels) {
+    const { bypass: _old, ...shown } = showChannel(block, usableChannel(block, settings.channel))
+    void _old
+    return { ...shown, ...(settings.bypass !== undefined && { bypass: settings.bypass }) } as B
+  }
   const shared = sharedParams(block.params)
   const own = ownParams(settings.params)
   const params = Object.keys(shared).length > 0 ? { ...own, ...shared } : own
@@ -131,6 +150,13 @@ export function sceneSettings<B extends SceneBlock>(
   return scene === state.activeScene ? settingsOf(block) : state.scenes[scene]?.blocks[block.id]
 }
 
+/** A scene's settings with the knobs its channel has, for an engine without channels. */
+export function soundOf(block: SceneBlock, settings: SceneBlockSettings): SceneBlockSettings {
+  if (!block.channels) return settings
+  const { params } = currentChannels(block)[usableChannel(block, settings.channel)]!
+  return { params, ...(settings.bypass !== undefined && { bypass: settings.bypass }) }
+}
+
 /** Replace the scenes and show one of them. */
 export function showScenes<B extends SceneBlock>(
   blocks: B[],
@@ -154,11 +180,14 @@ export function defaultParams(kind: BlockKind, params: EffectParams): EffectPara
  * A block's settings to write over another scene's. Every setting is spelled out,
  * because a missing one means "the default" here and "leave it as it is" to the engine.
  */
-function completeSettings(kind: BlockKind, settings: SceneBlockSettings): SceneBlockSettings {
-  return {
-    params: { ...ownParams(defaultParams(kind, settings.params)), ...ownParams(settings.params) },
-    bypass: settings.bypass ?? false,
+function completeSettings(block: SceneBlock, settings: SceneBlockSettings): SceneBlockSettings {
+  const bypass = settings.bypass ?? false
+  if (block.channels) {
+    return { params: NO_PARAMS, channel: usableChannel(block, settings.channel), bypass }
   }
+  // A scene copied from a rig with channels says nothing about these knobs.
+  const from = settings.channel === undefined ? settings.params : block.params
+  return { params: { ...ownParams(defaultParams(block.kind, from)), ...ownParams(from) }, bypass }
 }
 
 /** A scene to write over another one. */
@@ -166,23 +195,23 @@ export function completeScene(scene: PresetScene, blocks: readonly SceneBlock[])
   return {
     ...scene,
     blocks: Object.fromEntries(
-      blocks.map((b) => [b.id, completeSettings(b.kind, scene.blocks[b.id] ?? settingsOf(b))]),
+      blocks.map((b) => [b.id, completeSettings(b, scene.blocks[b.id] ?? settingsOf(b))]),
     ),
   }
 }
 
-/** Give other scenes the settings a block has now; each keeps its own bypass unless told not to. */
+/** Give other scenes the settings, or the channel, a block has now; each keeps its own bypass unless told not to. */
 export function copyBlockSettings<B extends SceneBlock>(
   state: SceneState<B>,
   block: B,
   targets: readonly number[],
   withBypass: boolean,
 ): PresetScene[] {
-  const { params, bypass: current = false } = completeSettings(block.kind, settingsOf(block))
+  const { bypass: current = false, ...own } = completeSettings(block, settingsOf(block))
   return state.scenes.map((scene, i) => {
     if (i === state.activeScene || !targets.includes(i)) return scene
     const bypass = withBypass ? current : (scene.blocks[block.id]?.bypass ?? false)
-    return { ...scene, blocks: { ...scene.blocks, [block.id]: { params, bypass } } }
+    return { ...scene, blocks: { ...scene.blocks, [block.id]: { ...own, bypass } } }
   })
 }
 
@@ -193,7 +222,10 @@ export function bypassInOtherScenes<B extends SceneBlock>(
 ): PresetScene[] {
   return state.scenes.map((scene, i) => {
     if (i === state.activeScene) return scene
-    const settings = scene.blocks[block.id] ?? { params: ownParams(block.params) }
+    const settings = scene.blocks[block.id] ?? {
+      ...settingsOf(block),
+      ...(!block.channels && { params: ownParams(block.params) }),
+    }
     return { ...scene, blocks: { ...scene.blocks, [block.id]: { ...settings, bypass: true } } }
   })
 }
@@ -259,17 +291,33 @@ export function readScenes(
       blocks: Object.fromEntries(
         blocks.map((b) => {
           const own = Object.hasOwn(saved, b.id) ? saved[b.id] : undefined
-          if (!isObject(own) || !isObject(own.params)) return [b.id, settingsOf(b)]
+          if (!isObject(own) || !(b.channels || isObject(own.params))) return [b.id, settingsOf(b)]
           return [
             b.id,
             {
-              params: own.params as EffectParams,
+              ...(b.channels
+                ? { params: NO_PARAMS, channel: usableChannel(b, own.channel as number) }
+                : { params: own.params as EffectParams }),
               ...(typeof own.bypass === 'boolean' && { bypass: own.bypass }),
             },
           ]
         }),
       ),
     }
+  })
+}
+
+/** The preset's blocks, each with channels or without as the preset says. */
+export function withChannels({
+  blocks,
+  hasChannels,
+}: Pick<Preset, 'blocks' | 'hasChannels'>): Preset['blocks'] {
+  return blocks.map((b) => {
+    if (hasChannels) return readChannels(startChannels(b))
+    if (!b.channels) return b
+    const { channel: _channel, channels: _channels, ...rest } = readChannels(b)
+    void [_channel, _channels]
+    return rest
   })
 }
 
@@ -285,11 +333,12 @@ const expanded = new WeakMap<Preset, PresetWithScenes>()
 export function expandPreset(preset: Preset): PresetWithScenes {
   let result = expanded.get(preset)
   if (!result) {
-    const scenes = readScenes(preset.scenes, preset.blocks) ?? createScenes(preset.blocks)
+    const blocks = withChannels(preset)
+    const scenes = readScenes(preset.scenes, blocks) ?? createScenes(blocks)
     const active = preset.activeScene ?? 0
     result = {
       ...preset,
-      ...showScenes(preset.blocks, scenes, scenes[active] ? active : 0),
+      ...showScenes(blocks, scenes, scenes[active] ? active : 0),
     }
     expanded.set(preset, result)
   }

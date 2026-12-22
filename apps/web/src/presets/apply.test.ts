@@ -6,7 +6,10 @@ import { useCurrentPresetStore } from '../state/currentPresetStore'
 import type { Preset, PresetBlock, PresetRig, StageCapableRig, StagedPresetRig } from './types'
 
 const { getCachedAssetMock } = vi.hoisted(() => ({ getCachedAssetMock: vi.fn() }))
-vi.mock('../engine/assetCache', () => ({ getCachedAsset: getCachedAssetMock }))
+vi.mock('../engine/assetCache', () => ({
+  getCachedAsset: getCachedAssetMock,
+  hasCachedAsset: async (id: string) => (await getCachedAssetMock(id)) != null,
+}))
 
 const { applyPreset } = await import('./apply')
 const { capturePreset } = await import('./capture')
@@ -150,10 +153,15 @@ describe('applyPreset', () => {
     const result = await applyPreset(createMockContext(), preset, rig, useGraphStore)
 
     expect(result.missingAssets).toEqual([])
-    expect(rig.blocks.amp1?.loadModel).toHaveBeenCalledWith('{"id":"model-1"}', undefined, {
-      id: 'model-1',
-      name: 'Deluxe',
-    })
+    expect(rig.blocks.amp1?.loadModel).toHaveBeenCalledWith(
+      '{"id":"model-1"}',
+      undefined,
+      {
+        id: 'model-1',
+        name: 'Deluxe',
+      },
+      undefined,
+    )
   })
 
   it.each(['amp-cab', 'pedal', 'outboard', 'space'] as const)(
@@ -178,10 +186,15 @@ describe('applyPreset', () => {
       const result = await applyPreset(createMockContext(), preset, rig, useGraphStore)
 
       expect(result.missingAssets).toEqual([])
-      expect(rig.blocks.blk1?.loadModel).toHaveBeenCalledWith('{"id":"model-1"}', undefined, {
-        id: 'model-1',
-        name: 'Deluxe',
-      })
+      expect(rig.blocks.blk1?.loadModel).toHaveBeenCalledWith(
+        '{"id":"model-1"}',
+        undefined,
+        {
+          id: 'model-1',
+          name: 'Deluxe',
+        },
+        undefined,
+      )
     },
   )
 
@@ -408,6 +421,7 @@ describe('applyPreset (staged)', () => {
       '{"preloaded":true}',
       undefined,
       { id: 'model-1', name: 'Deluxe' },
+      undefined,
     )
   })
 

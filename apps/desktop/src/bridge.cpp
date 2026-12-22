@@ -929,7 +929,7 @@ std::string StudioBridge::HandleLoadModel(const std::string& req) {
     int result = OPENAXE_LOAD_FILE_NOT_FOUND;
     if (std::ifstream file(path, std::ios::binary); file) {
       const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-      result = openaxe::LoadModelLive(Live(stage), core_id, o.value("channel", -1), text, path);
+      result = openaxe::LoadModelLive(Live(stage), core_id, o.value("channel", -1), text, {"", path});
     }
     return (json{{"ok", result == 0}, {"result", result}}).dump();
   } catch (const std::exception& e) {
@@ -957,7 +957,8 @@ std::string StudioBridge::HandleLoadModelJson(const std::string& req) {
     if (core_id == kUnknownBlock)
       return JsonError(stage ? "no staged graph - call stageBegin first" : "unknown block: " + js_id);
 
-    const int result = openaxe::LoadModelLive(Live(stage), core_id, o.value("channel", -1), content);
+    const int result = openaxe::LoadModelLive(Live(stage), core_id, o.value("channel", -1), content,
+                                              {o.value("name", ""), o.value("path", "")});
     return (json{{"ok", result == 0}, {"result", result}}).dump();
   } catch (const std::exception& e) {
     return JsonError(std::string("loadModelJson: ") + e.what());
@@ -1428,7 +1429,8 @@ std::string StudioBridge::HandleLoadIrWav(const std::string& req) {
       return JsonError(stage ? "no staged graph - call stageBegin first" : "unknown block: " + js_id);
 
     const int frames =
-        openaxe::LoadIrLive(Live(stage), core_id, o.value("channel", -1), bytes.data(), bytes.size());
+        openaxe::LoadIrLive(Live(stage), core_id, o.value("channel", -1), bytes.data(), bytes.size(),
+                            {o.value("name", ""), o.value("path", "")});
     if (frames == 0) return JsonError("loadIrWav: the core could not decode this file");
     return (json{{"ok", true}, {"frames", frames}}).dump();
   } catch (const std::exception& e) {
@@ -1571,6 +1573,17 @@ std::string StudioBridge::HandleScenes(const std::string& req) {
       {"setSynthConfig", &StudioBridge::HandleSetSynthConfig},
       {"setRelayMuted", &StudioBridge::HandleSetRelayMuted},
   };
+  // Channels (issue #730): which one the block is on, and the settings of one.
+  const auto run_writes = [this](const json& writes, bool stage) {
+    for (json write : writes) {
+      if (!write.is_object()) continue;
+      const auto handler = kWrites.find(write.value("method", ""));
+      if (handler == kWrites.end()) continue;
+      write["stage"] = stage;
+      // The handlers answer errors in JSON, so this always reaches the end.
+      (this->*handler->second)(json::array({write}).dump());
+    }
+  };
   try {
     const json args = ParseArgs(req);
     const json& o = args.empty() ? json::object() : args[0];
@@ -1585,15 +1598,36 @@ std::string StudioBridge::HandleScenes(const std::string& req) {
       OpenAxeGraph* graph = target.graph;
       if (op == "enable") {
         if (!openaxe_scenes_enabled(graph)) {
-          MutateOn(target, [&] { openaxe_enable_scenes(graph); }, /*reset_after=*/false);
+          const bool channels = o.value("channels", false);
+          MutateOn(target, [&] {
+            if (channels) openaxe_enable_channels(graph);
+            openaxe_enable_scenes(graph);
+          }, /*reset_after=*/false);
         }
+        out["channels"] = openaxe_channels_enabled(graph) == 1;
         out["current"] = openaxe_current_scene(graph);
         for (int32_t s = 0; s < OPENAXE_SCENE_COUNT; ++s) {
           out["levels"].push_back(openaxe_get_scene_level(graph, s));
         }
         return;
       }
-      if (!openaxe_scenes_enabled(graph) || scene < 0 || scene >= OPENAXE_SCENE_COUNT) {
+      if (op == "selectChannel" || op == "writeChannel" || op == "setChannelLoading") {
+        const auto it = target.blocks->find(o.value("blockId", ""));
+        const int32_t channel = o.value("channel", -1);
+        const int32_t block = it != target.blocks->end() ? it->second.core_id : kUnknownBlock;
+        int32_t ok = 0;
+        if (block == kUnknownBlock) {
+          ok = 0;
+        } else if (op == "selectChannel") {
+          ok = openaxe_select_channel(graph, block, channel);
+        } else if (op == "setChannelLoading") {
+          ok = openaxe_set_channel_loading(graph, block, channel, o.value("loading", false) ? 1 : 0);
+        } else if ((ok = openaxe_begin_channel_edit(graph, block, channel)) == 1) {
+          run_writes(o.value("writes", json::array()), stage);
+          openaxe_end_channel_edit(graph);
+        }
+        if (ok != 1) error = "no such channel";
+      } else if (!openaxe_scenes_enabled(graph) || scene < 0 || scene >= OPENAXE_SCENE_COUNT) {
         error = "no such scene";
       } else if (op == "recall") {
         openaxe_recall_scene(graph, scene);
@@ -1607,13 +1641,12 @@ std::string StudioBridge::HandleScenes(const std::string& req) {
           error = "another scene is being written";
           return;
         }
-        // The handlers answer errors in JSON, so this always reaches the end.
-        for (json write : o.value("writes", json::array())) {
-          if (!write.is_object()) continue;
-          const auto handler = kWrites.find(write.value("method", ""));
-          if (handler == kWrites.end()) continue;
-          write["stage"] = stage;
-          (this->*handler->second)(json::array({write}).dump());
+        run_writes(o.value("writes", json::array()), stage);
+        for (const json& choice : o.value("channels", json::array())) {
+          const auto it = target.blocks->find(choice.value("blockId", ""));
+          if (it != target.blocks->end()) {
+            openaxe_select_channel(graph, it->second.core_id, choice.value("channel", -1));
+          }
         }
         openaxe_end_scene_edit(graph);
       } else {

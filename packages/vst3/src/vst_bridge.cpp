@@ -337,6 +337,21 @@ std::string VstBridge::HandleScenes(const std::string& req) {
       {"setSynthConfig", &VstBridge::HandleSetSynthConfig},
       {"setRelayMuted", &VstBridge::HandleSetRelayMuted},
   };
+  const auto runWrites = [this](const json& writes) {
+    writingScene_ = true;
+    // The handlers answer errors in JSON, so this always reaches the end.
+    for (const json& write : writes) {
+      if (!write.is_object()) continue;
+      const auto handler = kWrites.find(write.value("method", ""));
+      if (handler != kWrites.end()) (this->*handler->second)(write.dump());
+    }
+    writingScene_ = false;
+  };
+  const auto blockOf = [this](const json& o) -> int32_t {
+    std::lock_guard<std::mutex> lock(mutex_);
+    const auto it = blockIds_.find(o.value("blockId", ""));
+    return it != blockIds_.end() ? it->second : -1;
+  };
   try {
     if (!graph_) return JsonError("scenes: no graph");
     const json args = ParseArgs(req);
@@ -345,12 +360,35 @@ std::string VstBridge::HandleScenes(const std::string& req) {
     const int32_t scene = o.value("scene", -1);
     if (op == "enable") {
       if (!openaxe_scenes_enabled(graph_)) {
-        if (plugin_) plugin_->WithSuspend([&] { openaxe_enable_scenes(graph_); });
-        else openaxe_enable_scenes(graph_);
+        const bool channels = o.value("channels", false);
+        const auto enable = [&] {
+          if (channels) openaxe_enable_channels(graph_);
+          openaxe_enable_scenes(graph_);
+        };
+        if (plugin_) plugin_->WithSuspend(enable);
+        else enable();
       }
       json levels = json::array();
       for (int32_t s = 0; s < OPENAXE_SCENE_COUNT; ++s) levels.push_back(openaxe_get_scene_level(graph_, s));
-      return (json{{"ok", true}, {"current", openaxe_current_scene(graph_)}, {"levels", levels}}).dump();
+      return (json{{"ok", true}, {"current", openaxe_current_scene(graph_)}, {"levels", levels},
+                    {"channels", openaxe_channels_enabled(graph_) == 1}}).dump();
+    }
+    // Channels (issue #730): which one the block is on, and the settings of one.
+    if (op == "selectChannel" || op == "writeChannel" || op == "setChannelLoading") {
+      const int32_t block = blockOf(o);
+      const int32_t channel = o.value("channel", -1);
+      int32_t ok = 0;
+      if (block < 0) {
+        ok = 0;
+      } else if (op == "selectChannel") {
+        ok = openaxe_select_channel(graph_, block, channel);
+      } else if (op == "setChannelLoading") {
+        ok = openaxe_set_channel_loading(graph_, block, channel, o.value("loading", false) ? 1 : 0);
+      } else if ((ok = openaxe_begin_channel_edit(graph_, block, channel)) == 1) {
+        runWrites(o.value("writes", json::array()));
+        openaxe_end_channel_edit(graph_);
+      }
+      return ok == 1 ? json{{"ok", true}}.dump() : JsonError("scenes: no such channel");
     }
     if (!openaxe_scenes_enabled(graph_) || scene < 0 || scene >= OPENAXE_SCENE_COUNT) {
       return JsonError("scenes: no such scene");
@@ -363,14 +401,10 @@ std::string VstBridge::HandleScenes(const std::string& req) {
       openaxe_set_scene_label(graph_, scene, o.value("name", "").c_str(), o.value("color", "").c_str());
     } else if (op == "write") {
       if (!openaxe_begin_scene_edit(graph_, scene)) return JsonError("scenes: another scene is being written");
-      writingScene_ = true;
-      // The handlers answer errors in JSON, so this always reaches the end.
-      for (const json& write : o.value("writes", json::array())) {
-        if (!write.is_object()) continue;
-        const auto handler = kWrites.find(write.value("method", ""));
-        if (handler != kWrites.end()) (this->*handler->second)(write.dump());
+      runWrites(o.value("writes", json::array()));
+      for (const json& choice : o.value("channels", json::array())) {
+        openaxe_select_channel(graph_, blockOf(choice), choice.value("channel", -1));
       }
-      writingScene_ = false;
       openaxe_end_scene_edit(graph_);
     } else {
       return JsonError("scenes: unknown op: " + op);
@@ -535,7 +569,7 @@ std::string VstBridge::HandleSetBlockTrim(const std::string& req){ try{ json arg
 std::string VstBridge::HandleMeters(const std::string&){ std::lock_guard<std::mutex> lock(mutex_); json out=json::array(); for(auto& [jsId, coreId]: blockIds_){ json meter={{"id", jsId}, {"value", openaxe_get_meter(graph_, coreId)}, {"input", openaxe_get_input_meter(graph_, coreId)}}; for(int32_t i=0;;++i){ const float peak=openaxe_get_mixer_input_meter(graph_, coreId, i); if(peak<0.0f) break; meter["inputs"].push_back(peak); } out.push_back(std::move(meter)); } return out.dump(); }
 std::string VstBridge::HandleCpuLoad(const std::string&){ float v=graph_? openaxe_get_cpu_load(graph_):0.0f; return json(v).dump(); }
 std::string VstBridge::HandleLoadModel(const std::string&){ return (json{{"ok", false}, {"canceled", true}}).dump(); }
-std::string VstBridge::HandleLoadModelJson(const std::string& req){ try{ json args=ParseArgs(req); json o=args.empty()?json::object():args[0]; std::string jsId=o.value("blockId",""); std::string content=o.value("json",""); int32_t coreId=-1; { std::lock_guard<std::mutex> lock(mutex_); auto it=blockIds_.find(jsId); if(it==blockIds_.end()) return JsonError("unknown block"); coreId=it->second; } int r=-1; if(plugin_) r=openaxe::LoadModelLive(plugin_->Live(), coreId, o.value("channel",-1), content); else r=openaxe_load_nam_model_json(graph_, coreId, content.c_str()); return (json{{"ok", r==0}, {"result", r}}).dump(); }catch(std::exception& e){ return JsonError(e.what()); } }
+std::string VstBridge::HandleLoadModelJson(const std::string& req){ try{ json args=ParseArgs(req); json o=args.empty()?json::object():args[0]; std::string jsId=o.value("blockId",""); std::string content=o.value("json",""); int32_t coreId=-1; { std::lock_guard<std::mutex> lock(mutex_); auto it=blockIds_.find(jsId); if(it==blockIds_.end()) return JsonError("unknown block"); coreId=it->second; } int r=-1; if(plugin_) r=openaxe::LoadModelLive(plugin_->Live(), coreId, o.value("channel",-1), content, {o.value("name",""), o.value("path","")}); else r=openaxe_load_nam_model_json(graph_, coreId, content.c_str()); return (json{{"ok", r==0}, {"result", r}}).dump(); }catch(std::exception& e){ return JsonError(e.what()); } }
 std::string VstBridge::HandleUnloadModel(const std::string& req){ try{ json args=ParseArgs(req); json o=args.empty()?json::object():args[0]; std::string jsId=o.value("blockId",""); int32_t coreId=-1; { std::lock_guard<std::mutex> lock(mutex_); auto it=blockIds_.find(jsId); if(it==blockIds_.end()) return JsonError("unknown block"); coreId=it->second; } if(plugin_) openaxe::UnloadModelLive(plugin_->Live(), coreId, o.value("channel",-1)); else openaxe_unload_nam_model(graph_, coreId); return (json{{"ok", true}}).dump(); }catch(...){ return JsonError("unloadModel failed"); } }
 // Hardware Send/Return I/O (issue #566) is a standalone-app feature: in a
 // plugin the host owns the audio interface, and the plugin's process call
@@ -719,7 +753,8 @@ std::string VstBridge::HandleLoadIrWav(const std::string& req) {
     if (!plugin_) return JsonError("loadIrWav: no plugin");
     std::string error;
     // LoadIrWavFromBytes pauses audio itself, if it must.
-    const int result = plugin_->LoadIrWavFromBytes(coreId, bytes, &error);
+    const int result = plugin_->LoadIrWavFromBytes(
+        coreId, bytes, &error, o.value("channel", -1), {o.value("name", ""), o.value("path", "")});
     if (result != 0) {
       const char* why = assets::ToString(static_cast<assets::LoadResult>(result));
       return JsonError(error.empty() ? std::string("loadIrWav: ") + (why ? why : "failed") : error);

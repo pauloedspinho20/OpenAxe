@@ -439,17 +439,15 @@ export function useNativeAudioEngine() {
           if (adopted && adopted.blocks.length > 0) {
             useGraphStore
               .getState()
-              .loadGraph(
-                adopted.blocks,
-                adopted.edges,
-                adopted.masterLevel,
-                adopted.masterMuted,
-                adopted.scenes,
-              )
+              .loadGraph(adopted.blocks, adopted.edges, adopted.masterLevel, adopted.masterMuted, {
+                ...adopted.scenes,
+                hasChannels: adopted.hasChannels,
+              })
             known = adopted.scenes?.scenes
           }
         }
-        await rig.enableScenes(known)
+        const { hasChannels, blocks } = useGraphStore.getState()
+        await rig.enableScenes(known, hasChannels, known && blocks)
 
         unbindRef.current = bindGraphRig(useGraphStore, rig)
 

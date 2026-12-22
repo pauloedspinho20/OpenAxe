@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { IN_RAIL, OUT_RAIL, jack } from '../engine/gridConfig'
+import type { NativeBlock } from './NativeBlock'
 import { NativeGraphRig } from './NativeGraphRig'
 import type { OpenAxeBridge, OpenAxeIdResult } from './openaxe'
 
@@ -103,12 +104,12 @@ describe('NativeGraphRig', () => {
     const { bridge } = makeBridge()
     const rig = new NativeGraphRig(bridge)
     await rig.addBlock('cab', 0, 1, 'c1')
-    const block = rig.getBlock('c1') as unknown as { loadedIr: unknown }
+    const block = rig.getBlock('c1') as unknown as NativeBlock
 
     expect(rig.countActiveHeavyBlocks()).toBe(0)
-    block.loadedIr = { id: 'ir1', name: 'IR' }
+    block.assets.set({ id: 'ir1', name: 'IR', state: 'loaded' })
     expect(rig.countActiveHeavyBlocks()).toBe(1)
-    block.loadedIr = null
+    block.assets.set(null)
     expect(rig.countActiveHeavyBlocks()).toBe(0)
   })
 
@@ -453,5 +454,75 @@ describe('preset scenes (issue #712)', () => {
       rig.scenes!.writeBlock(i, '0', 'delay', s.blocks['0']!),
     )
     expect(calls).toEqual([])
+  })
+
+  it("adopts a DAW project's channels with what each has loaded (#730)", async () => {
+    const { bridge, calls } = fakeShell()
+    const channel = (inputTrim: number, id: string) => ({
+      inputTrim,
+      outputTrim: 1,
+      params: {},
+      model: { name: `Name of ${id}`, path: id, hash: id },
+    })
+    const state = {
+      schemaVersion: 3,
+      activeScene: 1,
+      scenes: Array.from({ length: 8 }, () => ({})),
+      blocks: [
+        {
+          id: '0',
+          kind: 'amp',
+          row: 0,
+          col: 0,
+          channels: [channel(0.5, 'one'), channel(0.25, 'two'), null, null],
+          scenes: Array.from({ length: 8 }, (_, i) => ({
+            channel: i === 1 ? 'B' : 'A',
+            bypass: false,
+          })),
+        },
+      ],
+      edges: [],
+    }
+    const rig = new NativeGraphRig(
+      new Proxy(bridge, {
+        get: (target, method: string) =>
+          method === 'getState'
+            ? () => Promise.resolve({ ok: true, state })
+            : method === 'scenes'
+              ? (args: { op: string }) => {
+                  calls.push({ call: 'scenes', ...args })
+                  return Promise.resolve({ ok: true, current: 1, levels: [], channels: true })
+                }
+              : Reflect.get(target, method),
+      }),
+    )
+    const adopted = (await rig.adoptFromCore())!
+    expect(adopted.hasChannels).toBe(true)
+    const block = adopted.blocks[0]!
+    expect(block).toMatchObject({ channel: 1, params: { input_level: 0.25 } })
+    expect(block.channels!.map((c) => c?.params.input_level)).toEqual([
+      0.5,
+      0.25,
+      undefined,
+      undefined,
+    ])
+    expect(adopted.scenes!.scenes.map((s) => s.blocks['0']!.channel)).toEqual([
+      0, 1, 0, 0, 0, 0, 0, 0,
+    ])
+    const live = rig.getBlock('0') as unknown as NativeBlock
+    expect(live.getLoadedModel()).toEqual({ id: 'two', name: 'Name of two' })
+    expect(live.assets.get(0)?.id).toBe('one')
+
+    await rig.enableScenes(adopted.scenes!.scenes, true, adopted.blocks)
+    calls.length = 0
+    adopted.scenes!.scenes.forEach((s, i) => rig.scenes!.writeBlock(i, '0', 'amp', s.blocks['0']!))
+    block.channels!.forEach((c, i) => c && rig.scenes!.writeChannel('0', 'amp', i, c.params))
+    expect(calls).toEqual([])
+    rig.scenes!.selectChannel('0', 0)
+    rig.scenes!.writeChannel('0', 'amp', 0, { ...block.channels![0]!.params, input_level: 0.75 })
+    expect(calls).toMatchObject([
+      { op: 'selectChannel', blockId: '0', channel: 0 },
+      { op: 'writeChannel', blockId: '0', channel: 0 },
+    ])
   })
 })

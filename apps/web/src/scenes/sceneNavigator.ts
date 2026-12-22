@@ -95,7 +95,10 @@ async function clearGrid(mark: number): Promise<void> {
   }
   const { masterLevel, masterMuted } = useGraphStore.getState()
   const kept = replaceKeepingPlaced(useGraphStore, mark, () =>
-    useGraphStore.getState().loadGraph([], [], masterLevel, masterMuted),
+    useGraphStore.getState().loadGraph([], [], masterLevel, masterMuted, {
+      // The engine keeps the kind of rig it has.
+      hasChannels: target?.rig.scenes?.channels,
+    }),
   )
   if (!kept.has(useSelection.getState().selectedBlockId ?? '')) useSelection.getState().clear()
 }
