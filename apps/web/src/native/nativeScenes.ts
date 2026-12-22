@@ -87,6 +87,9 @@ class BridgeScenes implements SceneTarget {
   setChannelLoading(blockId: string, channel: number, loading: boolean): void {
     this.send({ op: 'setChannelLoading', blockId, channel, loading })
   }
+  clearChannel(blockId: string, channel: number): void {
+    this.send({ op: 'clearChannel', blockId, channel })
+  }
 }
 
 /**

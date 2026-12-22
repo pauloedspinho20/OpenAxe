@@ -79,6 +79,18 @@
   }
 }
 
+.thumbnail {
+  display: contents;
+}
+
+/* The details button does the same, and the channels need the room to keep the knobs on
+   one row (issue #731). */
+@media (max-width: 1023px) {
+  .thumbnail {
+    display: none;
+  }
+}
+
 /* The knobs' recessed inner panel, matching the Mixer's channels (ParamGroup). */
 .params {
   min-width: 0;

@@ -10,7 +10,7 @@ import { sceneUi } from '../../../state/sceneUi'
 import { useGraphStore, type BlockInstance } from '../../../state/graphStore'
 import { useEngineVersion } from '../../../state/engineVersion'
 import { useSelection } from '../../../state/selection'
-import { useCopyToScenes } from '../CopyToScenesDialog/CopyToScenesDialog'
+import { copyToScenesLabel, useCopyToScenes } from '../CopyToScenesDialog/CopyToScenesDialog'
 import { removeBlockFromPreset } from '../sceneBlockMessages'
 import { canMoveTo } from '../../../engine/graphValidation'
 import type { GraphRig } from '../../../engine/GraphRig'
@@ -25,6 +25,7 @@ import { blockColorVar } from '../blockColors'
 import { LiveLooperReadout, useLooperDescription } from '../../looper/LooperReadout'
 import { JackDisconnect } from '../JackDisconnect/JackDisconnect'
 import { jackElementId } from '../jackId'
+import { cardLetter } from '../ChannelSelector/channelText'
 import styles from './BlockCard.module.css'
 
 export interface BlockCardProps {
@@ -244,6 +245,7 @@ function BlockCardImpl({
   }
 
   const bypassed = instance.bypass ?? false
+  const channel = sceneUi.visible ? cardLetter(instance) : null
 
   /**
    * Right-click (Ctrl-click on macOS trackpads) opens the block's context
@@ -280,7 +282,7 @@ function BlockCardImpl({
       ? [
           {
             id: 'copy-to-scenes',
-            label: 'Copy settings to scenes',
+            label: copyToScenesLabel(instance),
             onSelect: () => useCopyToScenes.setState({ blockId: instance.id }),
           } satisfies ContextMenuItem,
         ]
@@ -371,7 +373,7 @@ function BlockCardImpl({
       role="button"
       title={label}
       aria-pressed={isSelected}
-      aria-label={`${label} block${looperState && `, ${looperState}`} - click or Enter to edit, arrow keys to move`}
+      aria-label={`${label} block${channel ? `, channel ${channel}` : ''}${looperState && `, ${looperState}`} - click or Enter to edit, arrow keys to move`}
       onPointerDown={handleCardPointerDown}
       onPointerMove={handleCardPointerMove}
       onPointerUp={handleCardPointerUp}
@@ -397,6 +399,12 @@ function BlockCardImpl({
             </button>
           ) : (
             <div />
+          )}
+
+          {channel && (
+            <span className={styles.channel} title={`Channel ${channel}`} aria-hidden="true">
+              {channel}
+            </span>
           )}
 
           <button

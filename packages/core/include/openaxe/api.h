@@ -815,8 +815,11 @@ void openaxe_release_unused_types(OpenAxeGraph* graph);
 #define OPENAXE_CHANNEL_COUNT 4
 
 // Tier 2: suspend audio around it. Before openaxe_enable_scenes: returns 0, with
-// nothing changed, if the rig has scenes. What a block has now becomes channel 0.
+// nothing changed, if the rig has scenes and blocks. What a block has now becomes
+// channel 0.
 int32_t openaxe_enable_channels(OpenAxeGraph* graph);
+// Tier 2. Only for a rig without blocks: returns 0, with nothing changed, otherwise.
+int32_t openaxe_disable_channels(OpenAxeGraph* graph);
 int32_t openaxe_channels_enabled(OpenAxeGraph* graph);
 // Put the block on another channel in the current scene. The switch is over within
 // 50 ms, without a gap, or with a short fade out and in where two models would take
@@ -879,6 +882,10 @@ OpenAxeCommitResult openaxe_asset_commit(OpenAxeGraph* graph, int32_t block_id, 
 // sound until the commit, or until this clears the mark. Tier 1. Returns 0 for a
 // block without channels.
 int32_t openaxe_set_channel_loading(OpenAxeGraph* graph, int32_t block_id, int32_t channel, int32_t loading);
+// Empty a channel (issue #731): it is unused again, and choosing it starts a new copy.
+// Returns 0 if it was unused, or while a scene is on it. A control-thread call that
+// needs no suspend.
+int32_t openaxe_clear_channel(OpenAxeGraph* graph, int32_t block_id, int32_t channel);
 
 // ── Rig state (de)serialization (issue #119) ─────────────────────────────
 // The one preset/scene model for host chunks, preset files, and (eventually)

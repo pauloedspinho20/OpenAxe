@@ -3,6 +3,7 @@ import { useCallback, useMemo, useRef, useState } from 'react'
 
 import type { AudioEngineActions, AudioEngineState } from '@/hooks/useAudioEngine'
 import { useGraphStore } from '../../../state/graphStore'
+import { cardLetter } from '../ChannelSelector/channelText'
 import { useIOStore } from '../../../state/ioStore'
 import { minRequiredChannels } from '../../../state/channelRouting'
 import type { GraphRig } from '../../../engine/GraphRig'
@@ -94,7 +95,12 @@ export function GridEditor({
   engine,
 }: GridEditorProps) {
   const blocksLayoutKey = useGraphStore((s) =>
-    s.blocks.map((b) => `${b.id}:${b.kind}:${b.row}:${b.col}:${b.bypass ? 1 : 0}`).join('|'),
+    s.blocks
+      .map((b) => {
+        const channel = b.channels ? `${b.channel ?? 0}${cardLetter(b) ?? ''}` : ''
+        return `${b.id}:${b.kind}:${b.row}:${b.col}:${b.bypass ? 1 : 0}:${channel}`
+      })
+      .join('|'),
   )
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const blocks = useMemo(() => useGraphStore.getState().blocks, [blocksLayoutKey])

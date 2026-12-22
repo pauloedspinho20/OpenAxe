@@ -1597,10 +1597,12 @@ std::string StudioBridge::HandleScenes(const std::string& req) {
       if (!(error = ResolveTarget(stage, &target)).empty()) return;
       OpenAxeGraph* graph = target.graph;
       if (op == "enable") {
-        if (!openaxe_scenes_enabled(graph)) {
-          const bool channels = o.value("channels", false);
+        const bool channels = o.value("channels", false);
+        if (!openaxe_scenes_enabled(graph) || channels != (openaxe_channels_enabled(graph) == 1)) {
           MutateOn(target, [&] {
+            // A rig that is empty again, after a power off, can change; one with blocks stays.
             if (channels) openaxe_enable_channels(graph);
+            else openaxe_disable_channels(graph);
             openaxe_enable_scenes(graph);
           }, /*reset_after=*/false);
         }
@@ -1611,7 +1613,7 @@ std::string StudioBridge::HandleScenes(const std::string& req) {
         }
         return;
       }
-      if (op == "selectChannel" || op == "writeChannel" || op == "setChannelLoading") {
+      if (op == "selectChannel" || op == "writeChannel" || op == "setChannelLoading" || op == "clearChannel") {
         const auto it = target.blocks->find(o.value("blockId", ""));
         const int32_t channel = o.value("channel", -1);
         const int32_t block = it != target.blocks->end() ? it->second.core_id : kUnknownBlock;
@@ -1622,6 +1624,8 @@ std::string StudioBridge::HandleScenes(const std::string& req) {
           ok = openaxe_select_channel(graph, block, channel);
         } else if (op == "setChannelLoading") {
           ok = openaxe_set_channel_loading(graph, block, channel, o.value("loading", false) ? 1 : 0);
+        } else if (op == "clearChannel") {
+          ok = openaxe_clear_channel(graph, block, channel);
         } else if ((ok = openaxe_begin_channel_edit(graph, block, channel)) == 1) {
           run_writes(o.value("writes", json::array()), stage);
           openaxe_end_channel_edit(graph);

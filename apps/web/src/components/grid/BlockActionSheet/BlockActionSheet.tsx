@@ -8,7 +8,7 @@ import { BlockChip } from '../BlockPalette/BlockChip'
 import { jack } from '../../../engine/gridConfig'
 import type { BlockKind } from '../../../engine/blocks/Block'
 import { whyNotAdd } from '../../../engine/blocks/onePerRig'
-import { useCopyToScenes } from '../CopyToScenesDialog/CopyToScenesDialog'
+import { copyToScenesLabel, useCopyToScenes } from '../CopyToScenesDialog/CopyToScenesDialog'
 import { openCatalogForNewBlock } from '../openCatalogForNewBlock'
 import { removeBlockFromPreset } from '../sceneBlockMessages'
 import { sceneUi } from '../../../state/sceneUi'
@@ -236,7 +236,7 @@ export function BlockActionSheet({ open, label, blockId, onClose }: BlockActionS
             />
             {sceneUi.visible && (
               <HardwareButton
-                label="COPY SETTINGS TO SCENES"
+                label={copyToScenesLabel(displayInstance).toUpperCase()}
                 onClick={() => {
                   onClose()
                   useCopyToScenes.setState({ blockId })

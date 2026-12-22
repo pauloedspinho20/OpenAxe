@@ -933,9 +933,10 @@ struct AudioEngine::BlockState {
     return {scene, type, *LaneFor(type), scene.values[static_cast<size_t>(type)],
             scene.input_trim, scene.output_trim, *block_model};
   }
-  // The lane a type, or a used channel, plays through.
+  // The lane a type, or a used channel, plays through; null for an unused channel.
   Lane* LaneFor(int type) const {
     const int slot = channels ? (*channels)[static_cast<size_t>(type)].voice.load(std::memory_order_acquire) : type;
+    if (slot < 0) return nullptr;
     return lanes[LaneIndex(slot)].load(std::memory_order_acquire);
   }
   // Put a new lane in place, where there is none.
@@ -4715,7 +4716,7 @@ bool AudioEngine::SetBlockType(BlockId id, int type) {
 
 bool AudioEngine::EnableChannels() {
   if (ChannelsEnabled()) return true;
-  if (ScenesEnabled()) return false;
+  if (ScenesEnabled() && !block_states_.empty()) return false;
   for (auto& [id, state] : block_states_) AllocateChannels(*state);
   channels_enabled_.store(true, std::memory_order_release);
   RecomputeRouting();
@@ -5162,6 +5163,24 @@ bool AudioEngine::SetChannelLoading(BlockId id, int channel, bool loading) {
   return true;
 }
 
+bool AudioEngine::ClearChannel(BlockId id, int channel) {
+  BlockState* const state = FindBlock(id);
+  if (!state || !ChannelUsed(id, channel)) return false;
+  for (const SceneSettings* scene : state->scenes) {
+    if (scene->type.load(std::memory_order_acquire) == channel) return false;
+  }
+  RetireLanes(*state);
+  ChannelSettings& settings = (*state->channels)[static_cast<size_t>(channel)];
+  const int slot = settings.voice.load(std::memory_order_relaxed);
+  settings.voice.store(-1, std::memory_order_seq_cst);
+  settings.loading.store(false, std::memory_order_release);
+  const bool in_use = std::any_of(state->channels->begin(), state->channels->end(), [&](const ChannelSettings& c) {
+    return c.voice.load(std::memory_order_relaxed) == slot;
+  });
+  if (!in_use) state->retired.push_back({slot, process_count_.load()});
+  return true;
+}
+
 // Empty the slots of replaced lanes that the audio thread can no longer reach: it has
 // run a whole buffer since, and was not on them at its end.
 void AudioEngine::RetireLanes(BlockState& state) {
@@ -5288,7 +5307,9 @@ void AudioEngine::TakeChannel(BlockState& state, int scene, int num_frames) {
     want = state.playing_type;
   }
   const bool bypass = next->bypassed.load(std::memory_order_relaxed);
-  Lane* const lane = state.LaneFor(want);
+  Lane* lane = state.LaneFor(want);
+  // Cleared (#731) while it plays on, for a channel that is still loading.
+  if (lane == nullptr) lane = state.lane;
   state.scene_changed = false;
   state.playing = next;
 

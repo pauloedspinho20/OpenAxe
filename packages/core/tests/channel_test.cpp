@@ -111,6 +111,29 @@ struct Rig {
 
 // ── What belongs to a channel ───────────────────────────────────────────
 
+// A knob the host moves is the one of the channel that plays (issue #731).
+void TestAutomationFollowsTheChannel() {
+  Rig rig;
+  OPENAXE_EXPECT(rig.engine.EnableChannels());
+  rig.engine.EnableScenes();
+  OPENAXE_EXPECT(rig.engine.BindAutomationSlot(1, rig.amp));
+  const auto bass = [&](int channel) {
+    rig.engine.BeginChannelEdit(rig.amp, channel);
+    const float value = rig.engine.GetParam(rig.amp, kBass);
+    rig.engine.EndChannelEdit();
+    return value;
+  };
+  rig.engine.SetAutomationParamNormalized(1, kBass, 0.25f);
+  const float a = bass(0);
+  OPENAXE_EXPECT(rig.engine.SelectChannel(rig.amp, 2));
+  rig.engine.SetAutomationParamNormalized(1, kBass, 0.75f);
+  OPENAXE_EXPECT(bass(0) == a);
+  OPENAXE_EXPECT(bass(2) > a);
+  OPENAXE_EXPECT(std::fabs(rig.engine.GetAutomationParamNormalized(1, kBass) - 0.75f) < 1e-5f);
+  rig.engine.RecallScene(1);  // still on A
+  OPENAXE_EXPECT(std::fabs(rig.engine.GetAutomationParamNormalized(1, kBass) - 0.25f) < 1e-5f);
+}
+
 void TestWhichKindsHaveChannels() {
   for (const BlockKind kind :
        {BlockKind::kAmp, BlockKind::kAmpCab, BlockKind::kPedal, BlockKind::kOutboard, BlockKind::kSpace,
@@ -136,6 +159,22 @@ void TestWhichKindsHaveChannels() {
   Rig scenes;
   scenes.engine.EnableScenes();
   OPENAXE_EXPECT(!scenes.engine.EnableChannels());
+
+  // Without blocks a rig with scenes can become one with channels, and back.
+  AudioEngine empty;
+  empty.Reset(48000.0, 128);
+  empty.EnableScenes();
+  OPENAXE_EXPECT(empty.EnableChannels());
+  empty.DisableChannels();
+  OPENAXE_EXPECT(!empty.ChannelsEnabled() && empty.EnableChannels());
+  const auto amp = empty.AddBlock(BlockKind::kAmp, 0, 0);
+  empty.DisableChannels();
+  OPENAXE_EXPECT(empty.ChannelsEnabled());
+  empty.RecallScene(2);
+  OPENAXE_EXPECT(empty.SelectChannel(amp, 3));
+  OPENAXE_EXPECT(empty.GetChannel(amp) == 3);
+  empty.RecallScene(0);
+  OPENAXE_EXPECT(empty.GetChannel(amp) == 0);
 }
 
 void TestEditsBelongToTheChannel() {
@@ -705,6 +744,7 @@ int main(int argc, char** argv) {
   const int switches = argc > 2 ? std::atoi(argv[2]) : 1000;
   if (what == "rules") {
     TestWhichKindsHaveChannels();
+    TestAutomationFollowsTheChannel();
     TestEditsBelongToTheChannel();
     TestCabEditsBelongToTheChannel();
     TestSlimSizeStaysWithItsChannel();

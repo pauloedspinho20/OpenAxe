@@ -13,12 +13,17 @@ vi.mock('./assetCache', () => ({
     Promise.resolve(cached.has(id) ? new Blob([cached.get(id)!]) : undefined),
 }))
 
+import { applyMidiParamValue } from '../midi/params'
+import { useBlockPresetStore } from '../blockPresets/blockPresetStore'
 import { applyPreset } from '../presets/apply'
+import { clearChannel, pasteChannel, readChannel, swapChannels } from '../presets/channelActions'
 import { capturePreset } from '../presets/capture'
 import { presetFromJson } from '../presets/presetIO'
 import type { Preset, PresetBlockChannel } from '../presets/types'
 import { hasUnsavedChanges } from '../presets/unsavedChanges'
+import { SceneNavigator } from '../scenes/sceneNavigator'
 import { useGraphStore } from '../state/graphStore'
+import { usePresetBankStore } from '../state/presetBankStore'
 import {
   flushHistoryForTests,
   resetHistoryForTests,
@@ -392,6 +397,115 @@ describe('channels, from a preset to the engine', () => {
       expect(proc.module._openaxe_current_scene(proc.graph)).toBe(0)
       play(2000)
     }
+  })
+
+  const gains = () => engineBlock('a').channels.map((c: any) => c && Number(c.inputTrim.toFixed(3)))
+  const letters = () =>
+    engineBlock('a')
+      .scenes.map((s: any) => s.channel)
+      .join('')
+  const ids = () => [0, 1, 2, 3].map((i) => amp().assets.get(i)?.id ?? null)
+
+  it('pastes a channel into another, model and knobs, playing or not', async () => {
+    await open(four()) // on B
+    const a = readChannel(rig, 'a', 0)!
+    await pasteChannel({ rig, context }, 'a', 3, a)
+    await settle()
+    expect(gains()).toEqual([0.1, 0.2, 0.3, 0.1])
+    expect(ids()).toEqual(['one', 'two', 'one', 'one'])
+    // What was copied is what is pasted, though A has changed since.
+    await pasteChannel({ rig, context }, 'a', 0, readChannel(rig, 'a', 1)!)
+    await pasteChannel({ rig, context }, 'a', 1, a)
+    await settle()
+    expect(gains()).toEqual([0.2, 0.1, 0.3, 0.1])
+    expect(ids()).toEqual(['two', 'one', 'one', 'one'])
+    expect(store.getState().blocks[0]!.params.input_level).toBe(0.1)
+    expect(amp().getLoadedModel()?.id).toBe('one')
+    const { channels } = engineBlock('a')
+    expect(channels[1].model.hash).toBe(channels[3].model.hash)
+    expect(channels[0].model.hash).not.toBe(channels[1].model.hash)
+    expect(letters()).toBe('BACDAAAA')
+  })
+
+  it('swaps two channels, also one without a model, and undoes it in one step', async () => {
+    await open(four())
+    resetHistoryForTests()
+    await swapChannels({ rig, context }, 'a', 3, 1)
+    await settle()
+    flushHistoryForTests()
+    expect(gains()).toEqual([0.1, 0.4, 0.3, 0.2])
+    expect(ids()).toEqual(['one', null, 'one', 'two'])
+    expect(engineBlock('a').channels.map((c: any) => !!c.model)).toEqual([true, false, true, true])
+    await useHistoryStore.getState().undo()
+    await settle()
+    await vi.waitFor(() => expect(states()).toEqual(['loaded', 'loaded', 'loaded', null]))
+    expect(gains()).toEqual([0.1, 0.2, 0.3, 0.4])
+    expect(ids()).toEqual(['one', 'two', 'one', null])
+  })
+
+  it('clears a channel no scene is on, which then starts as a copy again', async () => {
+    await open(four())
+    clearChannel('a', 3) // scene 4 is on it
+    await settle()
+    expect(gains()).toEqual([0.1, 0.2, 0.3, 0.4])
+    store.getState().copyBlockToScenes('a', [3, 2], false)
+    clearChannel('a', 3)
+    clearChannel('a', 2)
+    await settle()
+    expect(letters()).toBe('BABBAAAA')
+    expect(gains()).toEqual([0.1, 0.2, null, null])
+    const saved = capturePreset('p', 'P', rig, store)
+    expect(saved.blocks[0]!.channels!.map(Boolean)).toEqual([true, true, false, false])
+    store.getState().selectChannel('a', 2)
+    await settle()
+    expect(gains()).toEqual([0.1, 0.2, 0.2, null])
+    expect(ids()[2]).toBe('two')
+    const { channels } = engineBlock('a')
+    expect(channels[2].model.hash).toBe(channels[1].model.hash)
+  })
+
+  it('swaps in a rig with channels when the grid is emptied after an old preset', async () => {
+    const { hasChannels: _hasChannels, scenes: _scenes, ...plain } = preset([])
+    await open({ ...plain, blocks: [{ id: 'a', kind: 'amp', row: 0, col: 0, params: {} }] })
+    expect(rig.scenes!.channels).toBe(false)
+    usePresetBankStore.setState({ slots: [null, null], hydrated: true, active: 0 })
+    SceneNavigator.setTarget({ rig, context })
+    await SceneNavigator.goToPreset(1)
+    await settle()
+    expect(rig.scenes!.channels).toBe(true)
+    expect(store.getState()).toMatchObject({ hasChannels: true, blocks: [] })
+    const id = store.getState().addBlock('amp', 0, 0)
+    await settle()
+    store.getState().selectChannel(id, 1)
+    await settle()
+    expect(engineBlock(id).channels.map(Boolean)).toEqual([true, true, false, false])
+    // Emptied again, there is nothing to swap.
+    const stage = vi.spyOn(rig, 'beginStage')
+    await SceneNavigator.goToPreset(0)
+    await settle()
+    expect(stage).not.toHaveBeenCalled()
+    expect(store.getState()).toMatchObject({ hasChannels: true, blocks: [] })
+    SceneNavigator.setTarget(null)
+  })
+
+  it('moves the knobs of the current channel from MIDI, the camera and a block preset', async () => {
+    await open(four())
+    // The camera uses the same call as MIDI, with a finer value.
+    expect(applyMidiParamValue('a', 'input_level', 127)).toBe(true)
+    const full = store.getState().blocks[0]!.params.input_level as number
+    await settle()
+    expect(full).toBeGreaterThan(1)
+    expect(gains()).toEqual([0.1, Number(full.toFixed(3)), 0.3, 0.4])
+    store.getState().selectScene(2)
+    useBlockPresetStore.getState().applyPreset('a', {
+      id: 'x',
+      name: 'X',
+      kind: 'amp',
+      params: { input_level: 0.55 },
+    } as never)
+    await settle()
+    expect(gains()).toEqual([0.1, Number(full.toFixed(3)), 0.55, 0.4])
+    expect(amp().getLoadedModel()?.id).toBe('one')
   })
 
   it('stays in step through random edits', async () => {
