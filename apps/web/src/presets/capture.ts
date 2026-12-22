@@ -1,7 +1,20 @@
 import type { UseBoundStore, StoreApi } from 'zustand'
 import type { GraphState, BlockInstance } from '../state/graphStore'
+import type { EffectParams } from '../engine/blocks/Block'
 import type { Preset, PresetBlockData, PresetRig } from './types'
 import { currentScenes } from './scenes'
+
+/**
+ * The store's params, not the live block's: those follow a moment later, so an edit
+ * just made would be missed. The hidden Slim setting is never saved, as in RigBlock.
+ */
+function storedParams(params: EffectParams): EffectParams {
+  if (!('slim_size' in params) && !('slimSize' in params)) return params
+  const { slim_size: _snake, slimSize: _camel, ...rest } = params as Record<string, unknown>
+  void _snake
+  void _camel
+  return rest as EffectParams
+}
 
 function captureBlock(rig: PresetRig, stored: BlockInstance): PresetBlockData {
   const block = rig.getBlock(stored.id)
@@ -13,7 +26,7 @@ function captureBlock(rig: PresetRig, stored: BlockInstance): PresetBlockData {
     row: stored.row,
     col: stored.col,
     ...(stored.bypass !== undefined && { bypass: stored.bypass }),
-    params: block?.getParams() ?? stored.params,
+    params: storedParams(stored.params),
     modelId: model?.id ?? null,
     modelName: model?.name ?? null,
     irId: ir?.id ?? null,

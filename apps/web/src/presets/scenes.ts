@@ -140,19 +140,22 @@ export function showScenes<B extends SceneBlock>(
   return { blocks: blocks.map((b) => withSettings(b, shown.blocks[b.id])), scenes, activeScene }
 }
 
+/** What a block's settings are when nothing says otherwise. */
+export function defaultParams(kind: BlockKind, params: EffectParams): EffectParams {
+  // Every block has input and output trims, listed in its schema or not.
+  const defaults: EffectParams = { input_level: 1, output_level: 1 }
+  if (kind === 'reverb') defaults.reverbAlgorithm = 'hall'
+  for (const field of getParamSchema(kind, params)) defaults[field.key] = field.defaultValue
+  return defaults
+}
+
 /**
  * A block's settings to write over another scene's. Every setting is spelled out,
  * because a missing one means "the default" here and "leave it as it is" to the engine.
  */
 function completeSettings(kind: BlockKind, settings: SceneBlockSettings): SceneBlockSettings {
-  // Every block has input and output trims, listed in its schema or not.
-  const params: EffectParams = { input_level: 1, output_level: 1 }
-  if (kind === 'reverb') params.reverbAlgorithm = 'hall'
-  for (const field of getParamSchema(kind, settings.params)) {
-    params[field.key] = field.defaultValue
-  }
   return {
-    params: { ...ownParams(params), ...ownParams(settings.params) },
+    params: { ...ownParams(defaultParams(kind, settings.params)), ...ownParams(settings.params) },
     bypass: settings.bypass ?? false,
   }
 }

@@ -9,9 +9,8 @@ import { useCurrentPresetStore } from '../state/currentPresetStore'
 import { useSceneStore } from '../state/sceneStore'
 import { useSettingsStore } from '../state/settingsStore'
 import { capturePreset } from './capture'
-import { getParamSchema } from '../effects/paramSchema'
 import type { Preset, PresetBlockData, PresetScene } from './types'
-import { expandPreset, ownParams } from './scenes'
+import { defaultParams, expandPreset, ownParams } from './scenes'
 
 /**
  * Numbers read back from Web Audio params are 32-bit floats, so a saved 0.7
@@ -32,9 +31,7 @@ function sameValue(a: unknown, b: unknown): boolean {
 function paramsWithDefaults(
   block: Pick<PresetBlockData, 'kind' | 'params'>,
 ): Record<string, unknown> {
-  const out: Record<string, unknown> = {}
-  for (const field of getParamSchema(block.kind, block.params)) out[field.key] = field.defaultValue
-  return { ...out, ...block.params }
+  return { ...defaultParams(block.kind, block.params), ...block.params }
 }
 
 function sameBlock(a: PresetBlockData, b: PresetBlockData): boolean {
