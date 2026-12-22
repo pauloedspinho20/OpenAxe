@@ -18,16 +18,16 @@ a second front end would have to reimplement.
 
 pnpm + Turborepo workspace (`apps/*`, `packages/*`):
 
-| Package                    | What it owns                                                                                                                                                                                               |
-| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `packages/core`            | The C++20 DSP/graph engine — the single source of truth for signal routing, params, model/IR loading. Its own CMake/CTest build, separate from the JS toolchain (see below).                               |
-| `apps/web`                 | The live product: Vite + React SPA, AudioWorklet + WASM (built from `packages/core`, committed under `apps/web/public/wasm-core/`).                                                                        |
-| `apps/desktop`             | Native shell (C++ + `webview.h` + miniaudio) reusing `apps/web`'s built UI, calling `packages/core` directly (no WASM, no FFI).                                                                            |
-| `packages/ui`              | Shared React component/design-system library, consumed by `apps/web` and the desktop webview. Has its own Vitest config (`packages/ui/vite.config.ts`).                                                    |
-| `apps/landing`             | Marketing site & docs (Astro + Starlight, static), deployed to Cloudflare Pages by the release; `apps/landing/scripts/capture-screenshots.mjs` and the dev Media Studio manage its screenshots and videos. |
-| `packages/vst3`            | VST3 / CLAP / AU + standalone plugin (iPlug2 + `packages/core`, `WHOLE_ARCHIVE`), beta (issue #16). Same React UI in a webview, bridged over loopback HTTP + `window.openAxe`.                             |
-| `packages/shared`          | C++ shared by the desktop app and the plugin: the on-disk store (`app_storage`) and its bridge, the OS keychain (`secure_storage`), the monitor tap and the UI URL rules. Built by their CMake projects.   |
-| `apps/ios`, `apps/android` | Scaffolding only (a README each) for planned targets — issues [#17](https://github.com/pauloedspinho20/OpenAxe/issues/17), [#16](https://github.com/pauloedspinho20/OpenAxe/issues/16).                    |
+| Package                    | What it owns                                                                                                                                                                                                                                                                                              |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/core`            | The C++20 DSP/graph engine — the single source of truth for signal routing, params, model/IR loading. Its own CMake/CTest build, separate from the JS toolchain (see below).                                                                                                                              |
+| `apps/web`                 | The live product: Vite + React SPA, AudioWorklet + WASM (built from `packages/core`, committed under `apps/web/public/wasm-core/`).                                                                                                                                                                       |
+| `apps/desktop`             | Native shell (C++ + `webview.h` + miniaudio) reusing `apps/web`'s built UI, calling `packages/core` directly (no WASM, no FFI).                                                                                                                                                                           |
+| `packages/ui`              | Shared React component/design-system library, consumed by `apps/web` and the desktop webview. Has its own Vitest config (`packages/ui/vite.config.ts`).                                                                                                                                                   |
+| `apps/landing`             | Marketing site & docs (Astro + Starlight, static), deployed to Cloudflare Pages by the release; `apps/landing/scripts/capture-screenshots.mjs` and the dev Media Studio manage its screenshots and videos.                                                                                                |
+| `packages/vst3`            | VST3 / CLAP / AU + standalone plugin (iPlug2 + `packages/core`, `WHOLE_ARCHIVE`), beta (issue #16). Same React UI in a webview, bridged over loopback HTTP + `window.openAxe`.                                                                                                                            |
+| `packages/shared`          | C++ shared by the desktop app and the plugin: the on-disk store (`app_storage`) and its bridge, the OS keychain (`secure_storage`), the monitor tap and the UI URL rules. Built by their CMake projects.                                                                                                  |
+| `apps/ios`, `apps/android` | Placeholders (README and icons) for the planned mobile apps: webview shells hosting the same React UI over `packages/core`, Android first. Epic [#17](https://github.com/pauloedspinho20/OpenAxe/issues/17), Android phases #559–#565, iOS [#208](https://github.com/pauloedspinho20/OpenAxe/issues/208). |
 
 ## Verification commands
 
@@ -55,6 +55,7 @@ graph for building/testing — they're plain CMake/CTest:
 cmake -S packages/core -B packages/core/build -DOPENAXE_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Debug
 cmake --build packages/core/build
 ctest --test-dir packages/core/build --output-on-failure
+bash scripts/android-core-test.sh   # same suite on an Android device over adb (issue #559); --build-only, --bench
 
 cmake -S apps/desktop -B apps/desktop/build -DOPENAXE_DESKTOP_BUILD_TESTS=ON
 cmake --build apps/desktop/build
