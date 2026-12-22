@@ -114,7 +114,7 @@ test("copies a block's settings to other scenes, and keys change scene", async (
   await expect(page.getByText('It was also on in Flat.')).toBeVisible()
 })
 
-test('steps through the preset list, saves into it and reverts', async ({ page }) => {
+test('steps through the preset list, saves into it and reverts', async ({ page, isMobile }) => {
   await page.goto('/?preset-scenes=1')
   await powerOn(page)
   await openToneShaper(page)
@@ -166,24 +166,42 @@ test('steps through the preset list, saves into it and reverts', async ({ page }
   // The list: tag the preset, move it to slot 1, and stay on it.
   await preset.getByRole('button', { name: 'PRESETS' }).click()
   const list = page.getByRole('dialog', { name: 'PRESETS' })
-  await list
-    .getByRole('button', { name: /^Edit tags of/ })
-    .first()
-    .click()
+  // Phones keep these two behind each preset's menu.
+  if (isMobile) {
+    await list.getByRole('button', { name: 'Actions for Effects Rig' }).click()
+    await page.getByRole('button', { name: 'Edit tags', exact: true }).click()
+  } else {
+    await list
+      .getByRole('button', { name: /^Edit tags of/ })
+      .first()
+      .click()
+  }
   await page.keyboard.type(', live')
   await page.keyboard.press('Enter')
   await expect(list.getByText('factory, live')).toBeVisible()
   if (process.env.SCENE_SHOTS) {
     await page.screenshot({ path: `${process.env.SCENE_SHOTS}/preset-list.png` })
   }
-  await list.getByRole('button', { name: 'Move Tone Shaper' }).first().click()
+  if (isMobile) {
+    await list.getByRole('button', { name: 'Actions for Tone Shaper' }).click()
+    await page.getByRole('button', { name: 'Move', exact: true }).click()
+  } else {
+    await list.getByRole('button', { name: 'Move Tone Shaper' }).first().click()
+  }
   await list.getByRole('button', { name: 'Swap with Effects Rig' }).click()
-  await page.keyboard.press('Escape')
+  await list.getByRole('button', { name: 'Close', exact: true }).click()
   await expect(preset.getByText(/^0*1\b/)).toBeVisible()
 
   // Settings that all scenes share say so: the preset's level, and a Send's link.
   await expect(page.getByText('All scenes', { exact: true })).toHaveCount(1)
-  await page.getByRole('button', { name: 'Add a block at row 2, column 5' }).click()
+  if (isMobile) {
+    // With a block selected, tapping an empty cell on a phone moves the block there.
+    const sheet = page.getByRole('dialog', { name: 'Chorus inspector' })
+    await sheet.getByRole('button', { name: 'Close', exact: true }).click()
+    await page.getByRole('button', { name: '+ Add', exact: true }).click()
+  } else {
+    await page.getByRole('button', { name: 'Add a block at row 2, column 5' }).click()
+  }
   await page.getByRole('menuitem', { name: /^Send/ }).first().click({ timeout: 5000 })
   await expect(page.getByText('All scenes', { exact: true })).toHaveCount(2)
   if (process.env.SCENE_SHOTS) {
@@ -193,6 +211,7 @@ test('steps through the preset list, saves into it and reverts', async ({ page }
 
 test('moves presets from before scenes, reports it, and can restore the old copy', async ({
   page,
+  isMobile,
 }) => {
   // The version users have: eight different starter presets in scene 1.
   await page.goto('/')
@@ -220,16 +239,15 @@ test('moves presets from before scenes, reports it, and can restore the old copy
   await page.getByRole('button', { name: 'Add a block at row 3, column 5' }).click()
   await page.getByRole('menuitem', { name: 'Chorus', exact: true }).click()
   await preset.getByRole('button', { name: 'SAVE', exact: true }).click()
-  await expect(preset.getByRole('button', { name: 'SAVE', exact: true })).toBeDisabled()
+  // SAVE is also disabled while saving, so wait for the message before reloading.
+  await expect(page.getByText('Saved changes to "Clean"')).toBeVisible()
   await page.reload()
   await powerOn(page)
   await expect(chorus(page)).toHaveCount(1)
   await expect(report).toHaveCount(0)
 
-  await page
-    .getByRole('button', { name: /settings/i })
-    .first()
-    .click()
+  if (isMobile) await page.getByRole('button', { name: 'Tools & settings' }).click()
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
   await page.getByRole('tab', { name: 'Storage' }).click()
   const settings = page.getByRole('dialog', { name: /settings/i })
   await settings.getByRole('button', { name: 'Restore', exact: true }).click()
