@@ -9,7 +9,7 @@ The web app is at **[openaxe.pages.dev](https://openaxe.pages.dev)**. There's no
 
 ## What you need
 
-- A recent version of **Chrome, Edge, Firefox or Safari**. Chromium browsers (Chrome, Edge, Brave, Arc) support the most: MIDI controllers and multichannel interfaces.
+- A recent version of **Chrome, Edge, Firefox or Safari** (16.4 or later). Chromium browsers (Chrome, Edge, Brave, Arc) support the most: MIDI controllers and multichannel interfaces.
 - A way to get your guitar in: an **audio interface** is best. The built-in microphone works for trying things out, with headphones on.
 - An internet connection, the first time the app loads its audio engine.
 

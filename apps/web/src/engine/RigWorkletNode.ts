@@ -1,4 +1,5 @@
 import type { SceneWrite } from './SceneWriter'
+import { engineCompileError } from './wasmSimd'
 import { COMPILED_BLOCK_KINDS } from '../effects/generatedBlockConfig'
 import type { BlockKind } from './blocks/Block'
 import { relayPingStateName, type RelayPingStatus } from './relayPing'
@@ -180,7 +181,11 @@ function fetchWasmModule(context: AudioContext): Promise<WebAssembly.Module> {
           // Fall through to the buffered path below.
         }
       }
-      return WebAssembly.compile(await response.arrayBuffer())
+      try {
+        return await WebAssembly.compile(await response.arrayBuffer())
+      } catch (cause) {
+        throw engineCompileError(cause)
+      }
     })()
     wasmModuleByContext.set(context, promise)
   }

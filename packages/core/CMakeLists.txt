@@ -187,6 +187,11 @@ if(EMSCRIPTEN)
   # universally supported, and the cost lands on unwinding paths, not on
   # openaxe_process.
   target_compile_options(openaxe_core PRIVATE -fexceptions)
+  # WASM SIMD (issue #726). -msimd128 lets the compiler vectorise; -msse4.1 makes
+  # Emscripten's SSE headers available, so Eigen (the matrix maths in every NAM
+  # model) uses its hand-written kernels instead of scalar code. Every browser the
+  # web app's bundle targets has it (Safari 16.4, Chrome 91, Firefox 89).
+  target_compile_options(openaxe_core PRIVATE -msimd128 -msse4.1)
   add_executable(openaxe_core_wasm src/wasm_entry.cpp)
   target_compile_options(openaxe_core_wasm PRIVATE -fexceptions)
   # WHOLE_ARCHIVE for the same reason the desktop app and the tests need it:
