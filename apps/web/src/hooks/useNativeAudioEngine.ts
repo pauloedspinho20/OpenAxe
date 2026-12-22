@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from '@openaxe/ui'
 import { bindGraphRig } from '../engine/bindGraphRig'
 import { useGraphStore } from '../state/graphStore'
-import { useIOStore } from '../state/ioStore'
+import { diInputGain, useIOStore } from '../state/ioStore'
 import { liveInputGain } from '../audio/micFeedbackGuard'
 import type { EngineStatus } from '../hooks/useAudioEngine'
 import { NativeGraphRig } from '../native/NativeGraphRig'
@@ -20,6 +20,8 @@ export interface NativeAudioEngineState {
   /** Right-channel tap of the rig output for the stereo rail meter (issue #385). */
   analyserR: NativeAnalyser | null
   tunerAnalyser: NativeAnalyser | null
+  /** Left-channel tap of the trimmed main input, for the stereo rail meter. */
+  tunerAnalyserL: NativeAnalyser | null
   /** Right-channel tap of the trimmed input for the stereo rail meter (issue #385). */
   tunerAnalyserR: NativeAnalyser | null
   micGranted: boolean
@@ -45,6 +47,7 @@ const IDLE: NativeAudioEngineState = {
   analyser: null,
   analyserR: null,
   tunerAnalyser: null,
+  tunerAnalyserL: null,
   tunerAnalyserR: null,
   micGranted: false,
   noSound: false,
@@ -85,6 +88,8 @@ export function useNativeAudioEngine() {
   const bridgeRef = useRef<OpenAxeBridge | null>(null)
   const inputTapRef = useRef<Float32Array>(new Float32Array(0))
   const outputTapRef = useRef<Float32Array>(new Float32Array(0))
+  /** Null while the tuner follows IN 1, whose signal is the input tap. */
+  const tunerTapRef = useRef<Float32Array | null>(null)
   const inputTapRRef = useRef<Float32Array>(new Float32Array(0))
   const outputTapRRef = useRef<Float32Array>(new Float32Array(0))
   const pollIntervalRef = useRef<number | null>(null)
@@ -137,6 +142,7 @@ export function useNativeAudioEngine() {
                 analyser: null,
                 analyserR: null,
                 tunerAnalyser: null,
+                tunerAnalyserL: null,
                 tunerAnalyserR: null,
                 micGranted: false,
                 noSound: true,
@@ -170,7 +176,7 @@ export function useNativeAudioEngine() {
     const bridge = bridgeRef.current
     if (!bridge) return
     const gainFor = (io: Parameters<typeof liveInputGain>[0]) =>
-      diPlaying ? io.inputGain : liveInputGain(io)
+      diPlaying ? diInputGain(useIOStore.getState()) : liveInputGain(io)
     const pushGain = (gain: number) => {
       void bridge.setInputGain({ gain }).catch(() => {})
     }
@@ -281,6 +287,16 @@ export function useNativeAudioEngine() {
           inputTapRRef.current = new Float32Array(t.r ?? [])
         })
         .catch(() => {})
+      if (useIOStore.getState().tunerInputPort > 0 && shellOwnsAudioDevice()) {
+        void bridge
+          .getTap({ side: 'tuner', frames: TAP_FRAMES })
+          .then((t) => {
+            tunerTapRef.current = new Float32Array(t.l)
+          })
+          .catch(() => {})
+      } else {
+        tunerTapRef.current = null
+      }
       void bridge
         .getTap({ side: 'out', frames: TAP_FRAMES })
         .then((t) => {
@@ -377,6 +393,11 @@ export function useNativeAudioEngine() {
         const tunerAnalyser = new NativeAnalyser({
           fftSize: 4096,
           sampleRate: actualRate,
+          read: () => tunerTapRef.current ?? inputTapRef.current,
+        })
+        const tunerAnalyserL = new NativeAnalyser({
+          fftSize: 4096,
+          sampleRate: actualRate,
           read: () => inputTapRef.current,
         })
         const tunerAnalyserR = new NativeAnalyser({
@@ -384,7 +405,7 @@ export function useNativeAudioEngine() {
           sampleRate: actualRate,
           read: () => inputTapRRef.current,
         })
-        return { context, analyser, analyserR, tunerAnalyser, tunerAnalyserR }
+        return { context, analyser, analyserR, tunerAnalyser, tunerAnalyserL, tunerAnalyserR }
       }),
     [runExclusive],
   )
@@ -433,6 +454,7 @@ export function useNativeAudioEngine() {
             analyser: null,
             analyserR: null,
             tunerAnalyser: null,
+            tunerAnalyserL: null,
             tunerAnalyserR: null,
             micGranted: false,
             noSound: true,
@@ -444,11 +466,12 @@ export function useNativeAudioEngine() {
         }
 
         const io = useIOStore.getState()
-        const { context, analyser, analyserR, tunerAnalyser, tunerAnalyserR } = await openAndStart(
-          bridge,
-          resolveDeviceId(io.inputDeviceId),
-          resolveDeviceId(io.outputDeviceId),
-        )
+        const { context, analyser, analyserR, tunerAnalyser, tunerAnalyserL, tunerAnalyserR } =
+          await openAndStart(
+            bridge,
+            resolveDeviceId(io.inputDeviceId),
+            resolveDeviceId(io.outputDeviceId),
+          )
 
         setState({
           status: 'ready',
@@ -458,6 +481,7 @@ export function useNativeAudioEngine() {
           analyser,
           analyserR,
           tunerAnalyser,
+          tunerAnalyserL,
           tunerAnalyserR,
           micGranted: true, // native input is always available (device, not permission)
           noSound: false,
@@ -494,11 +518,12 @@ export function useNativeAudioEngine() {
       recoveringRef.current = true
       try {
         const io = useIOStore.getState()
-        const { context, analyser, analyserR, tunerAnalyser, tunerAnalyserR } = await openAndStart(
-          bridge,
-          resolveDeviceId(io.inputDeviceId),
-          resolveDeviceId(io.outputDeviceId),
-        )
+        const { context, analyser, analyserR, tunerAnalyser, tunerAnalyserL, tunerAnalyserR } =
+          await openAndStart(
+            bridge,
+            resolveDeviceId(io.inputDeviceId),
+            resolveDeviceId(io.outputDeviceId),
+          )
         setState((s) =>
           s.rig === rig
             ? {
@@ -507,6 +532,7 @@ export function useNativeAudioEngine() {
                 analyser,
                 analyserR,
                 tunerAnalyser,
+                tunerAnalyserL,
                 tunerAnalyserR,
                 micGranted: true,
                 noSound: false,
@@ -535,6 +561,7 @@ export function useNativeAudioEngine() {
     unbindRef.current = null
     inputTapRef.current = new Float32Array(0)
     outputTapRef.current = new Float32Array(0)
+    tunerTapRef.current = null
     inputTapRRef.current = new Float32Array(0)
     outputTapRRef.current = new Float32Array(0)
     const bridge = bridgeRef.current
@@ -552,15 +579,14 @@ export function useNativeAudioEngine() {
 
   // The shared UI (App/GridEditor) reads the stereo rail meters as
   // analyserL/analyserR (issue #385) - the same names the web engine provides.
-  // This hook's historic singular fields (analyser/tunerAnalyser) predate the
-  // stereo meters and stay for their existing consumers (e.g. Tuner); without
-  // these aliases analyserL/tunerAnalyserL are undefined on desktop, and
-  // LiveStereoMeter renders a missing side as silence - a centered signal
-  // then shows only its right bar.
+  // This hook's historic singular `analyser` predates the stereo meters and
+  // stays for its existing consumers; without this alias analyserL is undefined
+  // on desktop, and LiveStereoMeter renders a missing side as silence - a
+  // centered signal then shows only its right bar. (tunerAnalyserL is its own
+  // tap: the tuner can follow IN 2-4 while the meter stays on IN 1.)
   return {
     ...state,
     analyserL: state.analyser,
-    tunerAnalyserL: state.tunerAnalyser,
     powerOn,
     powerOff,
     playDI,

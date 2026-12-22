@@ -573,6 +573,51 @@ int32_t openaxe_is_tuner_muted(OpenAxeGraph* graph) {
   return LiveEngine(graph)->IsTunerMuted() ? 1 : 0;
 }
 
+// ── Multi-I/O rail ports (issue #697) ───────────────────────────────────
+void openaxe_set_rail_input_config(OpenAxeGraph* graph, int32_t port, int32_t hw_code, float trim,
+                                   int32_t muted) {
+  LiveEngine(graph)->SetRailInputConfig(port, hw_code, trim, muted != 0);
+}
+
+void openaxe_set_rail_output_config(OpenAxeGraph* graph, int32_t port, int32_t hw_code, float level,
+                                    int32_t muted) {
+  LiveEngine(graph)->SetRailOutputConfig(port, hw_code, level, muted != 0);
+}
+
+int32_t openaxe_get_rail_input_hw_code(OpenAxeGraph* graph, int32_t port) {
+  return LiveEngine(graph)->GetRailInputHwCode(port);
+}
+
+int32_t openaxe_get_rail_output_hw_code(OpenAxeGraph* graph, int32_t port) {
+  return LiveEngine(graph)->GetRailOutputHwCode(port);
+}
+
+float openaxe_get_rail_input_meter(OpenAxeGraph* graph, int32_t port) {
+  return LiveEngine(graph)->GetRailInputMeter(port);
+}
+
+float openaxe_get_rail_output_meter(OpenAxeGraph* graph, int32_t port) {
+  return LiveEngine(graph)->GetRailOutputMeter(port);
+}
+
+void openaxe_set_rail_aux_hw_bypass(OpenAxeGraph* graph, int32_t bypass) {
+  LiveEngine(graph)->SetRailAuxHwBypass(bypass != 0);
+}
+
+void openaxe_copy_rail_output(OpenAxeGraph* graph, int32_t port, float* out_l, float* out_r,
+                              int32_t num_frames) {
+  LiveEngine(graph)->CopyRailOutput(port, out_l, out_r, num_frames);
+}
+
+void openaxe_copy_rail_input(OpenAxeGraph* graph, int32_t port, float* out_l, float* out_r,
+                             int32_t num_frames) {
+  LiveEngine(graph)->CopyRailInput(port, out_l, out_r, num_frames);
+}
+
+void openaxe_set_rail_live_state(OpenAxeGraph* graph, int32_t audition_port, int32_t live_muted) {
+  LiveEngine(graph)->SetRailLiveState(audition_port, live_muted != 0);
+}
+
 // ── Metering ────────────────────────────────────────────────────────────
 // Recent peak |sample| of the block's output, 0 for unknown ids.
 float openaxe_get_meter(OpenAxeGraph* graph, int32_t block_id) {

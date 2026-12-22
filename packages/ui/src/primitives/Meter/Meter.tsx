@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import styles from './Meter.module.css'
 
 const SEGMENT_COUNT = 12
@@ -84,7 +85,9 @@ export function Meter({ label, level, valueLabel }: MeterProps) {
   return (
     <div className={styles.wrap}>
       {valueLabel !== undefined && <span className={styles.peakLabel}>{valueLabel}</span>}
-      <div className={styles.segments}>{renderSegments(level)}</div>
+      <div className={styles.segments}>
+        <Segments litCount={litSegments(level)} />
+      </div>
       {label && <span className="label">{label}</span>}
     </div>
   )
@@ -164,11 +167,15 @@ export function StereoMeter({
       </div>
       <div className={styles.stereoPair}>
         <div className={styles.slimCol}>
-          <div className={styles.slimSegments}>{renderSegments(levelL, true)}</div>
+          <div className={styles.slimSegments}>
+            <Segments litCount={litSegments(levelL)} slim />
+          </div>
           <span className={styles.slimCaption}>L</span>
         </div>
         <div className={styles.slimCol}>
-          <div className={styles.slimSegments}>{renderSegments(levelR, true)}</div>
+          <div className={styles.slimSegments}>
+            <Segments litCount={litSegments(levelR)} slim />
+          </div>
           <span className={styles.slimCaption}>R</span>
         </div>
       </div>
@@ -177,10 +184,19 @@ export function StereoMeter({
   )
 }
 
-/** The 12 VU segments for a level in [0, 1]; slim renders the narrow stereo-column style. */
-function renderSegments(level: number, slim = false) {
-  const clamped = Math.min(1, Math.max(0, level))
-  const litCount = Math.round(clamped * SEGMENT_COUNT)
+/** How many of the 12 VU segments a level in [0, 1] lights. */
+function litSegments(level: number): number {
+  return Math.round(Math.min(1, Math.max(0, level)) * SEGMENT_COUNT)
+}
+
+/** The 12 VU segments. Memoized on the lit count: meters poll far faster than it changes. */
+const Segments = memo(function Segments({
+  litCount,
+  slim = false,
+}: {
+  litCount: number
+  slim?: boolean
+}) {
   return Array.from({ length: SEGMENT_COUNT }, (_, i) => {
     const index = SEGMENT_COUNT - 1 - i
     const threshold = (index + 1) / SEGMENT_COUNT
@@ -194,4 +210,4 @@ function renderSegments(level: number, slim = false) {
       />
     )
   })
-}
+})

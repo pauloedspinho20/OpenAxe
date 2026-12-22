@@ -1846,8 +1846,16 @@ void AudioEngine::Reset(double sample_rate, int max_block_size) {
     ConfigureDryDelay(*state);
   }
 
-  ext_in_l_.assign(static_cast<size_t>(max_block_size), 0.0f);
-  ext_in_r_.assign(static_cast<size_t>(max_block_size), 0.0f);
+  for (int p = 0; p < graph::kMaxRailInputs; ++p) {
+    rail_in_l_[static_cast<size_t>(p)].assign(static_cast<size_t>(max_block_size), 0.0f);
+    rail_in_r_[static_cast<size_t>(p)].assign(static_cast<size_t>(max_block_size), 0.0f);
+    rail_in_cfg_[static_cast<size_t>(p)].meter_hold = 0;
+  }
+  for (int p = 0; p < graph::kMaxRailOutputs; ++p) {
+    rail_out_l_[static_cast<size_t>(p)].assign(static_cast<size_t>(max_block_size), 0.0f);
+    rail_out_r_[static_cast<size_t>(p)].assign(static_cast<size_t>(max_block_size), 0.0f);
+    rail_out_cfg_[static_cast<size_t>(p)].meter_hold = 0;
+  }
   RecomputeRouting();
 }
 
@@ -2231,21 +2239,10 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
   if (num_frames > max_block_size_) num_frames = max_block_size_;  // defensive clamp, no OOB writes
   if (num_frames < 0) num_frames = 0;
 
-  for (int i = 0; i < num_frames; ++i) {
-    float l = 0.0f, r = 0.0f;
-    if (input_channels == 1 && input && input[0]) {
-      l = r = input[0][i];
-    } else if (input_channels >= 2 && input && input[0] && input[1]) {
-      l = input[0][i];
-      r = input[1][i];
-    }
-    ext_in_l_[static_cast<size_t>(i)] = l;
-    ext_in_r_[static_cast<size_t>(i)] = r;
-  }
-  PrepareSynthMidi(num_frames);
-
   // Hardware Sends sum into hardware.out below, so start it silent.
-  const int hw_in_channels = hardware.in ? std::min(hardware.in_channels, kMaxHardwareChannels) : 0;
+  const int rail_hw_channels =
+      hardware.in ? std::min(hardware.in_channels, kMaxHardwareChannels) : 0;
+  const int hw_in_channels = hardware.rails_only ? 0 : rail_hw_channels;
   const int hw_out_channels =
       hardware.out ? std::min(hardware.out_channels, kMaxHardwareChannels) : 0;
   for (int c = 0; c < hw_out_channels; ++c) {
@@ -2253,8 +2250,62 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
   }
   // A latency ping owns the interface while it runs (see StartRelayPing).
   const bool pinging = ping_state_.load(std::memory_order_acquire) == kPingRunning;
-
   const int meter_window = static_cast<int>(kMeterHoldSeconds * sample_rate_);
+
+  // Populate logical rail inputs 0..kMaxRailInputs-1 (issue #697).
+  // Port 0 reads hardware.in when mapped to a valid channel, otherwise falls
+  // back to the primary `input` buffer (100% backward compatible). Ports 1..3
+  // read hardware.in when mapped and stay silent when unmapped/unavailable.
+  // A DI audition replaces all of that: see SetRailLiveState.
+  const int audition_port = rail_audition_port_.load(std::memory_order_relaxed);
+  const bool live_muted = rail_live_muted_.load(std::memory_order_relaxed);
+  const float* rail_gain = hardware.rail_gain;
+  for (int p = 0; p < graph::kMaxRailInputs; ++p) {
+    auto& cfg = rail_in_cfg_[static_cast<size_t>(p)];
+    auto& dst_l = rail_in_l_[static_cast<size_t>(p)];
+    auto& dst_r = rail_in_r_[static_cast<size_t>(p)];
+    const int hw_code = cfg.hw_code.load(std::memory_order_relaxed);
+    const bool muted = cfg.muted.load(std::memory_order_relaxed);
+    const float trim = muted ? 0.0f : cfg.trim.load(std::memory_order_relaxed);
+
+    int left = 0;
+    int right = 0;
+    const bool use_hw = audition_port < 0 && !live_muted && !pinging && hw_code != 0 &&
+                        DecodeRelayHardware(hw_code, left, right) && left < rail_hw_channels &&
+                        right < rail_hw_channels && hardware.in[left] && hardware.in[right];
+    const bool use_primary = audition_port < 0 ? p == 0 : p == audition_port;
+
+    float peak = 0.0f;
+    for (int i = 0; i < num_frames; ++i) {
+      float l = 0.0f;
+      float r = 0.0f;
+      if (use_hw) {
+        const float g = rail_gain ? trim * rail_gain[i] : trim;
+        l = hardware.in[left][i] * g;
+        r = hardware.in[right][i] * g;
+      } else if (use_primary) {
+        if (input_channels == 1 && input && input[0]) {
+          l = r = input[0][i] * trim;
+        } else if (input_channels >= 2 && input && input[0] && input[1]) {
+          l = input[0][i] * trim;
+          r = input[1][i] * trim;
+        }
+      }
+      dst_l[static_cast<size_t>(i)] = l;
+      dst_r[static_cast<size_t>(i)] = r;
+      const float m = std::max(std::abs(l), std::abs(r));
+      if (m > peak) peak = m;
+    }
+
+    const float held = cfg.meter.load(std::memory_order_relaxed);
+    if (peak >= held || cfg.meter_hold >= meter_window) {
+      cfg.meter.store(peak, std::memory_order_relaxed);
+      cfg.meter_hold = 0;
+    } else {
+      cfg.meter_hold += num_frames;
+    }
+  }
+  PrepareSynthMidi(num_frames);
   for (size_t bi = 0; bi < exec_order_.size(); ++bi) {
     const BlockId id = exec_order_[bi];
     BlockState& state = *block_states_.at(id);
@@ -2274,8 +2325,9 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
       const float* src_l = nullptr;
       const float* src_r = nullptr;
       if (edge.from == kInRailId) {
-        src_l = ext_in_l_.data();
-        src_r = ext_in_r_.data();
+        const int in_port = std::clamp(edge.from_port, 0, graph::kMaxRailInputs - 1);
+        src_l = rail_in_l_[static_cast<size_t>(in_port)].data();
+        src_r = rail_in_r_[static_cast<size_t>(in_port)].data();
       } else {
         source = FindBlock(edge.from);
         if (!source || static_cast<int>(source->output_l.size()) < num_frames) continue;
@@ -2696,45 +2748,103 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
 
   if (pinging) RunRelayPing(hardware, hw_in_channels, hw_out_channels, num_frames);
 
-  const float* final_l = nullptr;
-  const float* final_r = nullptr;
+  std::array<const float*, graph::kMaxRailOutputs> final_l{};
+  std::array<const float*, graph::kMaxRailOutputs> final_r{};
   for (const RoutingEdge& edge : routing_) {
-    if (edge.to != kOutRailId) continue;  // at most one edge targets OUT_RAIL, enforced by validation
+    if (edge.to != kOutRailId) continue;
+    const int out_port = std::clamp(edge.to_port, 0, graph::kMaxRailOutputs - 1);
     if (edge.from == kInRailId) {
-      final_l = ext_in_l_.data();
-      final_r = ext_in_r_.data();
+      const int in_port = std::clamp(edge.from_port, 0, graph::kMaxRailInputs - 1);
+      final_l[static_cast<size_t>(out_port)] = rail_in_l_[static_cast<size_t>(in_port)].data();
+      final_r[static_cast<size_t>(out_port)] = rail_in_r_[static_cast<size_t>(in_port)].data();
     } else if (const BlockState* source = FindBlock(edge.from);
                source && static_cast<int>(source->output_l.size()) >= num_frames) {
-      final_l = source->output_l.data();
-      final_r = source->output_r.data();
+      final_l[static_cast<size_t>(out_port)] = source->output_l.data();
+      final_r[static_cast<size_t>(out_port)] = source->output_r.data();
     }
-    break;
   }
 
   const bool silent = master_muted_.load(std::memory_order_relaxed) ||
                       tuner_muted_.load(std::memory_order_relaxed);
-  const float master_gain = silent ? 0.0f : master_level_.load(std::memory_order_relaxed);
+  const float master_level = master_level_.load(std::memory_order_relaxed);
+  const float master_gain = silent ? 0.0f : master_level;
 
   if (master_tap_enabled_.load(std::memory_order_relaxed)) {
-    // Pre-mute: the level knob still applies, the mute does not.
-    const float level = master_level_.load(std::memory_order_relaxed);
+    // Pre-mute: the preset level knob still applies, the mute does not.
+    const float port0_level = rail_out_cfg_[0].level.load(std::memory_order_relaxed);
+    const float level = master_level * port0_level;
     const uint32_t start_pos = master_tap_pos_.load(std::memory_order_relaxed);
     for (int i = 0; i < num_frames; ++i) {
-      const float l = final_l ? final_l[i] : 0.0f;
-      const float r = final_r ? final_r[i] : 0.0f;
+      const float l = final_l[0] ? final_l[0][i] : 0.0f;
+      const float r = final_r[0] ? final_r[0][i] : 0.0f;
       master_tap_[(start_pos + static_cast<uint32_t>(i)) & (kBlockTapSize - 1)] = 0.5f * (l + r) * level;
     }
     master_tap_pos_.store(start_pos + static_cast<uint32_t>(num_frames), std::memory_order_release);
   }
 
-  for (int i = 0; i < num_frames; ++i) {
-    const float l = (final_l ? final_l[i] : 0.0f) * master_gain;
-    const float r = (final_r ? final_r[i] : 0.0f) * master_gain;
-    if (output_channels == 1 && output && output[0]) {
-      output[0][i] = 0.5f * (l + r);
-    } else if (output_channels >= 2 && output && output[0] && output[1]) {
-      output[0][i] = l;
-      output[1][i] = r;
+  const bool aux_bypass = rail_aux_hw_bypass_.load(std::memory_order_relaxed);
+  for (int p = 0; p < graph::kMaxRailOutputs; ++p) {
+    auto& cfg = rail_out_cfg_[static_cast<size_t>(p)];
+    auto& dst_l = rail_out_l_[static_cast<size_t>(p)];
+    auto& dst_r = rail_out_r_[static_cast<size_t>(p)];
+    const bool port_muted = cfg.muted.load(std::memory_order_relaxed);
+    const float port_level = cfg.level.load(std::memory_order_relaxed);
+    // A latency ping owns the interface outputs, so OUT 2..4 stay off them.
+    const bool port_silent = silent || port_muted || (pinging && p > 0);
+    const float gain = port_silent ? 0.0f : (master_gain * port_level);
+    const float* src_l = final_l[static_cast<size_t>(p)];
+    const float* src_r = final_r[static_cast<size_t>(p)];
+
+    float peak = 0.0f;
+    for (int i = 0; i < num_frames; ++i) {
+      const float l = (src_l ? src_l[i] : 0.0f) * gain;
+      const float r = (src_r ? src_r[i] : 0.0f) * gain;
+      dst_l[static_cast<size_t>(i)] = l;
+      dst_r[static_cast<size_t>(i)] = r;
+      const float m = std::max(std::abs(l), std::abs(r));
+      if (m > peak) peak = m;
+    }
+
+    const float held = cfg.meter.load(std::memory_order_relaxed);
+    if (peak >= held || cfg.meter_hold >= meter_window) {
+      cfg.meter.store(peak, std::memory_order_relaxed);
+      cfg.meter_hold = 0;
+    } else {
+      cfg.meter_hold += num_frames;
+    }
+
+    if (p == 0) {
+      for (int i = 0; i < num_frames; ++i) {
+        const float l = dst_l[static_cast<size_t>(i)];
+        const float r = dst_r[static_cast<size_t>(i)];
+        if (output_channels == 1 && output && output[0]) {
+          output[0][i] = 0.5f * (l + r);
+        } else if (output_channels >= 2 && output && output[0] && output[1]) {
+          output[0][i] = l;
+          output[1][i] = r;
+        }
+      }
+    } else if (!aux_bypass && hw_out_channels > 0 && !pinging) {
+      int left = 0;
+      int right = 0;
+      const int hw_code = cfg.hw_code.load(std::memory_order_relaxed);
+      if (hw_code != 0 && DecodeRelayHardware(hw_code, left, right) &&
+          left < hw_out_channels && right < hw_out_channels) {
+        if (left == right) {
+          if (hardware.out[left]) {
+            for (int i = 0; i < num_frames; ++i) {
+              hardware.out[left][i] += 0.5f * (dst_l[static_cast<size_t>(i)] + dst_r[static_cast<size_t>(i)]);
+            }
+          }
+        } else {
+          if (hardware.out[left]) {
+            for (int i = 0; i < num_frames; ++i) hardware.out[left][i] += dst_l[static_cast<size_t>(i)];
+          }
+          if (hardware.out[right]) {
+            for (int i = 0; i < num_frames; ++i) hardware.out[right][i] += dst_r[static_cast<size_t>(i)];
+          }
+        }
+      }
     }
   }
 
@@ -3299,6 +3409,26 @@ void AudioEngine::ImportSessionStateFrom(const AudioEngine& other) {
   master_level_.store(other.master_level_.load(std::memory_order_relaxed), std::memory_order_relaxed);
   master_muted_.store(other.master_muted_.load(std::memory_order_relaxed), std::memory_order_relaxed);
   tuner_muted_.store(other.tuner_muted_.load(std::memory_order_relaxed), std::memory_order_relaxed);
+  rail_aux_hw_bypass_.store(other.rail_aux_hw_bypass_.load(std::memory_order_relaxed),
+                            std::memory_order_relaxed);
+  rail_audition_port_.store(other.rail_audition_port_.load(std::memory_order_relaxed),
+                            std::memory_order_relaxed);
+  rail_live_muted_.store(other.rail_live_muted_.load(std::memory_order_relaxed),
+                         std::memory_order_relaxed);
+  for (int p = 0; p < graph::kMaxRailInputs; ++p) {
+    auto& dst = rail_in_cfg_[static_cast<size_t>(p)];
+    const auto& src = other.rail_in_cfg_[static_cast<size_t>(p)];
+    dst.hw_code.store(src.hw_code.load(std::memory_order_relaxed), std::memory_order_relaxed);
+    dst.trim.store(src.trim.load(std::memory_order_relaxed), std::memory_order_relaxed);
+    dst.muted.store(src.muted.load(std::memory_order_relaxed), std::memory_order_relaxed);
+  }
+  for (int p = 0; p < graph::kMaxRailOutputs; ++p) {
+    auto& dst = rail_out_cfg_[static_cast<size_t>(p)];
+    const auto& src = other.rail_out_cfg_[static_cast<size_t>(p)];
+    dst.hw_code.store(src.hw_code.load(std::memory_order_relaxed), std::memory_order_relaxed);
+    dst.level.store(src.level.load(std::memory_order_relaxed), std::memory_order_relaxed);
+    dst.muted.store(src.muted.load(std::memory_order_relaxed), std::memory_order_relaxed);
+  }
 
   // Wholesale copy, then unbind slots whose block is missing here or is a
   // different kind. other.FindBlock is an unguarded map read of an engine
@@ -3930,6 +4060,97 @@ void AudioEngine::SetTunerMuted(bool muted) { tuner_muted_.store(muted, std::mem
 
 // Whether the tuner mute is engaged.
 bool AudioEngine::IsTunerMuted() const { return tuner_muted_.load(std::memory_order_relaxed); }
+
+// ── Multi-I/O rail ports (issue #697) ───────────────────────────────────
+
+void AudioEngine::SetRailInputConfig(int port, int hw_code, float trim, bool muted) {
+  if (port < 0 || port >= graph::kMaxRailInputs) return;
+  int l = 0, r = 0;
+  const int valid_code = (hw_code == 0 || DecodeRelayHardware(hw_code, l, r)) ? hw_code : 0;
+  auto& cfg = rail_in_cfg_[static_cast<size_t>(port)];
+  cfg.hw_code.store(valid_code, std::memory_order_relaxed);
+  cfg.trim.store(std::clamp(trim, 0.0f, 4.0f), std::memory_order_relaxed);
+  cfg.muted.store(muted, std::memory_order_relaxed);
+}
+
+void AudioEngine::SetRailOutputConfig(int port, int hw_code, float level, bool muted) {
+  if (port < 0 || port >= graph::kMaxRailOutputs) return;
+  int l = 0, r = 0;
+  const int valid_code = (hw_code == 0 || DecodeRelayHardware(hw_code, l, r)) ? hw_code : 0;
+  auto& cfg = rail_out_cfg_[static_cast<size_t>(port)];
+  cfg.hw_code.store(valid_code, std::memory_order_relaxed);
+  cfg.level.store(std::clamp(level, 0.0f, 2.0f), std::memory_order_relaxed);
+  cfg.muted.store(muted, std::memory_order_relaxed);
+}
+
+int AudioEngine::GetRailInputHwCode(int port) const {
+  if (port < 0 || port >= graph::kMaxRailInputs) return 0;
+  return rail_in_cfg_[static_cast<size_t>(port)].hw_code.load(std::memory_order_relaxed);
+}
+
+int AudioEngine::GetRailOutputHwCode(int port) const {
+  if (port < 0 || port >= graph::kMaxRailOutputs) return 0;
+  return rail_out_cfg_[static_cast<size_t>(port)].hw_code.load(std::memory_order_relaxed);
+}
+
+float AudioEngine::GetRailInputMeter(int port) const {
+  if (port < 0 || port >= graph::kMaxRailInputs) return 0.0f;
+  return rail_in_cfg_[static_cast<size_t>(port)].meter.load(std::memory_order_relaxed);
+}
+
+float AudioEngine::GetRailOutputMeter(int port) const {
+  if (port < 0 || port >= graph::kMaxRailOutputs) return 0.0f;
+  return rail_out_cfg_[static_cast<size_t>(port)].meter.load(std::memory_order_relaxed);
+}
+
+void AudioEngine::SetRailAuxHwBypass(bool bypass) {
+  rail_aux_hw_bypass_.store(bypass, std::memory_order_relaxed);
+}
+
+namespace {
+void CopyRailPort(const std::vector<float>& src_l, const std::vector<float>& src_r, float* out_l,
+                  float* out_r, int num_frames) {
+  const int n = std::min(num_frames, static_cast<int>(src_l.size()));
+  if (out_l) {
+    if (n > 0) std::memcpy(out_l, src_l.data(), static_cast<size_t>(n) * sizeof(float));
+    if (n < num_frames) std::fill_n(out_l + n, num_frames - n, 0.0f);
+  }
+  if (out_r) {
+    if (n > 0) std::memcpy(out_r, src_r.data(), static_cast<size_t>(n) * sizeof(float));
+    if (n < num_frames) std::fill_n(out_r + n, num_frames - n, 0.0f);
+  }
+}
+}  // namespace
+
+void AudioEngine::CopyRailOutput(int port, float* out_l, float* out_r, int num_frames) const {
+  if (port < 0 || port >= graph::kMaxRailOutputs || num_frames <= 0) return;
+  CopyRailPort(rail_out_l_[static_cast<size_t>(port)], rail_out_r_[static_cast<size_t>(port)],
+               out_l, out_r, num_frames);
+}
+
+void AudioEngine::CopyRailInput(int port, float* out_l, float* out_r, int num_frames) const {
+  if (port < 0 || port >= graph::kMaxRailInputs || num_frames <= 0) return;
+  CopyRailPort(rail_in_l_[static_cast<size_t>(port)], rail_in_r_[static_cast<size_t>(port)],
+               out_l, out_r, num_frames);
+}
+
+bool AudioEngine::RailOutputBuffers(int port, int num_frames, float*& left, float*& right) {
+  if (port < 0 || port >= graph::kMaxRailOutputs) return false;
+  auto& l = rail_out_l_[static_cast<size_t>(port)];
+  auto& r = rail_out_r_[static_cast<size_t>(port)];
+  if (static_cast<int>(l.size()) < num_frames || static_cast<int>(r.size()) < num_frames) {
+    return false;
+  }
+  left = l.data();
+  right = r.data();
+  return true;
+}
+
+void AudioEngine::SetRailLiveState(int audition_port, bool live_muted) {
+  rail_audition_port_.store(std::clamp(audition_port, -1, graph::kMaxRailInputs - 1),
+                            std::memory_order_relaxed);
+  rail_live_muted_.store(live_muted, std::memory_order_relaxed);
+}
 
 // ── Metering ────────────────────────────────────────────────────────────
 

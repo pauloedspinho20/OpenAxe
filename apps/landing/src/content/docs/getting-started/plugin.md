@@ -11,7 +11,7 @@ The plugin puts the OpenAxe rig in your DAW, with the same interface as the app.
 | Windows | VST3, CLAP                                                                                                                         |
 | Linux   | Not in the current releases. Use the [desktop app](/docs/getting-started/desktop) or the [web app](/docs/getting-started/browser). |
 
-The plugin has the **RIG**, **VISUALS** and **CAPTURE** views (Capture imports a WAV pair; it can't re-amp through your DAW). THEORY, TABS and PLAYER are in the app only. Your DAW owns the audio devices, sample rate and buffer size, so the plugin has no settings for them.
+The plugin has the **RIG**, **VISUALS** and **CAPTURE** views (Capture imports a WAV pair; it can't re-amp through your DAW). THEORY, TABS, PLAYER and the [Global Mixer](/docs/rig/global-mixer) are in the app only, and the plugin has one input and one output. Your DAW owns the audio devices, sample rate and buffer size, so the plugin has no settings for them.
 
 ## Install
 

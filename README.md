@@ -58,14 +58,14 @@ per-target status of that split, the migration order, and the latency budget).
 The app has six views, switched from the header (`apps/web/src/appViews.ts`).
 They share the engine, so the rig keeps running whichever one is open.
 
-| View        | What it is                                                                                               | Where           |
-| ----------- | -------------------------------------------------------------------------------------------------------- | --------------- |
-| **RIG**     | The 4×10 block grid, scenes, presets, tuner, metronome, MIDI and the Tone3000 model library              | every front end |
-| **THEORY**  | Scales, chords, circle of fifths, chord progressions with backing tracks, printable sheets, ear training | web, desktop    |
-| **TABS**    | Guitar Pro / MusicXML / MIDI / AlphaTex viewer and editor with practice tools, played through the rig    | web, desktop    |
-| **PLAYER**  | Backing tracks with speed, pitch and A-B loops, YouTube/Spotify embeds and a 3D turntable                | web, desktop    |
-| **VISUALS** | Audio-reactive WebGPU scenes driven by your playing, with presets and recording                          | every front end |
-| **CAPTURE** | Record your own amp, pedal or outboard gear and train a `.nam` model locally                             | every front end |
+| View        | What it is                                                                                                     | Where           |
+| ----------- | -------------------------------------------------------------------------------------------------------------- | --------------- |
+| **RIG**     | The 4×10 block grid, up to 4 inputs and 4 outputs, scenes, presets, tuner, MIDI and the Tone3000 model library | every front end |
+| **THEORY**  | Scales, chords, circle of fifths, chord progressions with backing tracks, printable sheets, ear training       | web, desktop    |
+| **TABS**    | Guitar Pro / MusicXML / MIDI / AlphaTex viewer and editor with practice tools, played through the rig          | web, desktop    |
+| **PLAYER**  | Backing tracks with speed, pitch and A-B loops, YouTube/Spotify embeds and a 3D turntable                      | web, desktop    |
+| **VISUALS** | Audio-reactive WebGPU scenes driven by your playing, with presets and recording                                | every front end |
+| **CAPTURE** | Record your own amp, pedal or outboard gear and train a `.nam` model locally                                   | every front end |
 
 THEORY, TABS and PLAYER are the Media Center: one library and transport,
 three views. The plugin doesn't offer them: in a DAW, the host is the
@@ -77,8 +77,9 @@ Code: `apps/web/src/media/` (library, transport, waveform, embeds,
 turntable), `apps/web/src/media/tabs/` (the tab workspace) and
 `apps/web/src/media/theory/` (see its [README](./apps/web/src/media/theory/README.md)).
 Audio goes through the core `BackingPlayer` (`openaxe_player_*`), rendered
-after the rig into the same output, so a backing track plays on the rig's
-device. Issues #205, #206, #459, #519.
+after the rig and mixed in the Global Mixer (`openaxe_global_mixer_*`), which
+also carries the metronome and can send each source to its own output. Issues
+#205, #206, #459, #519, #697, #700.
 
 - **Library:** import audio, Guitar Pro (GP3–8, GPX), MusicXML, MIDI or
   AlphaTex by picker or drag-and-drop, or add a YouTube or Spotify link.

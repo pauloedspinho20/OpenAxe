@@ -152,6 +152,11 @@ struct HardwareIo {
   int in_channels = 0;
   float* const* out = nullptr;
   int out_channels = 0;
+  // Set by RigSwitch for the retiring engine: only the rail inputs read `in`
+  // (hardware Returns belong to the live engine), each frame scaled by
+  // rail_gain so they fade out with the rest of the old rig.
+  bool rails_only = false;
+  const float* rail_gain = nullptr;  // num_frames long, null = unity
 };
 
 // Outcome of a hardware latency ping (issue #566).
@@ -681,6 +686,36 @@ class AudioEngine {
   float GetInputMeter(BlockId id) const;  // peak |sample| at the block's input (post input trim), 0 if unknown
   // Peak of one mixer input after its strip, before the sum; -1 if there is none.
   float GetMixerInputMeter(BlockId id, int input) const;
+
+  // ── Multi-I/O rail ports (issue #697) ────────────────────────────────
+  // Logical ports 0..kMaxRailInputs-1 (IN 1..4) and 0..kMaxRailOutputs-1
+  // (OUT 1..4). All setters/getters are Tier 1 (lock-free atomics) and
+  // carried across gapless switches in ImportSessionStateFrom.
+  // hw_code follows DecodeRelayHardware: 0 = default/unmapped, 1..16 = mono
+  // interface channel (1-based), 100+N = stereo pair N,N+1 (1-based).
+  void SetRailInputConfig(int port, int hw_code, float trim, bool muted);
+  void SetRailOutputConfig(int port, int hw_code, float level, bool muted);
+  int GetRailInputHwCode(int port) const;
+  int GetRailOutputHwCode(int port) const;
+  float GetRailInputMeter(int port) const;
+  float GetRailOutputMeter(int port) const;
+  // When true, Process() populates rail_out_{l,r}_[0..3] without summing
+  // ports 1..3 directly into hardware.out (used when OpenAxeGlobalMixer owns
+  // final multi-port mixing + hardware output summing). Default false.
+  void SetRailAuxHwBypass(bool bypass);
+  // Real-time safe copy of the last Process() call's rail output port buffer
+  // (post per-port level/mute and preset level/mute).
+  void CopyRailOutput(int port, float* out_l, float* out_r, int num_frames) const;
+  // The same for a rail input port (post trim and mutes), for the tuner tap.
+  void CopyRailInput(int port, float* out_l, float* out_r, int num_frames) const;
+  // Process thread only: the rail output buffers of the last Process() call,
+  // so RigSwitch can blend the retiring engine into them. False if out of range.
+  bool RailOutputBuffers(int port, int num_frames, float*& left, float*& right);
+  // Who feeds the rail inputs. audition_port >= 0 sends the primary `input`
+  // (a DI take) to that port alone and silences every other one; -1 is normal
+  // live routing. live_muted silences ports that read the interface directly,
+  // which the front end's own input trim cannot reach (issue #422).
+  void SetRailLiveState(int audition_port, bool live_muted);
   // Analysis tap: off by default. See BlockState::tap_enabled.
   void SetMasterTap(bool enabled);
   int GetMasterSamples(float* out, int count) const;
@@ -850,8 +885,30 @@ class AudioEngine {
   // guarantees as routing_: only ever read by Process(), rebuilt under the
   // suspend handshake on every topology change.
   std::vector<std::vector<RoutingEdge>> incoming_;
-  std::vector<float> ext_in_l_;
-  std::vector<float> ext_in_r_;
+  std::array<std::vector<float>, graph::kMaxRailInputs> rail_in_l_;
+  std::array<std::vector<float>, graph::kMaxRailInputs> rail_in_r_;
+  std::array<std::vector<float>, graph::kMaxRailOutputs> rail_out_l_;
+  std::array<std::vector<float>, graph::kMaxRailOutputs> rail_out_r_;
+
+  struct RailInputConfig {
+    std::atomic<int> hw_code{0};
+    std::atomic<float> trim{1.0f};
+    std::atomic<bool> muted{false};
+    std::atomic<float> meter{0.0f};
+    int meter_hold = 0;
+  };
+  struct RailOutputConfig {
+    std::atomic<int> hw_code{0};
+    std::atomic<float> level{1.0f};
+    std::atomic<bool> muted{false};
+    std::atomic<float> meter{0.0f};
+    int meter_hold = 0;
+  };
+  std::array<RailInputConfig, graph::kMaxRailInputs> rail_in_cfg_;
+  std::array<RailOutputConfig, graph::kMaxRailOutputs> rail_out_cfg_;
+  std::atomic<bool> rail_aux_hw_bypass_{false};
+  std::atomic<int> rail_audition_port_{-1};
+  std::atomic<bool> rail_live_muted_{false};
 
   // Synth MIDI (#593): the producer-side queue, and the audio thread's
   // offset-sorted list of drained events not yet past (offsets relative to

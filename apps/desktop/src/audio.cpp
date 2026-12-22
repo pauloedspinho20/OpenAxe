@@ -32,12 +32,14 @@ namespace {
 void InitTap(RtCallbackState& state) {
   for (auto& ch : state.tap_in) ch.assign(RtCallbackState::kTapCapacity, 0.0f);
   for (auto& ch : state.tap_out) ch.assign(RtCallbackState::kTapCapacity, 0.0f);
+  for (auto& ch : state.tap_tuner) ch.assign(RtCallbackState::kTapCapacity, 0.0f);
 }
 
 // Captures the most recent in/out frames into the ring buffer. Runs on the
 // audio thread; wait-free (seqlock write side - see RtCallbackState::tap_seq).
+// `tuner` is the input the tuner follows; null means the primary input.
 void CaptureTap(RtCallbackState& state, const float* const* in, float* const* out,
-                unsigned int n_frames) {
+                unsigned int n_frames, const float* const* tuner = nullptr) {
   // Uninitialized tap buffers (e.g. in unit tests that don't go through
   // SetGraph) are never written - the audio thread must not allocate.
   if (state.tap_in[0].size() != RtCallbackState::kTapCapacity) return;
@@ -47,12 +49,16 @@ void CaptureTap(RtCallbackState& state, const float* const* in, float* const* ou
   // observes an even sequence either side of its own read is guaranteed a
   // consistent snapshot. No lock is ever taken here - this thread never waits
   // on a reader, no matter how long the reader takes.
+  const float* const* tuner_src = tuner ? tuner : in;
+  const bool has_tuner = state.tap_tuner[0].size() == RtCallbackState::kTapCapacity;
   state.tap_seq.fetch_add(1, std::memory_order_release);
   const unsigned int cap = RtCallbackState::kTapCapacity;
   for (unsigned int i = 0; i < n_frames; ++i) {
     const unsigned int idx = (state.tap_write_pos + i) % cap;
     if (in && in[0]) state.tap_in[0][idx] = in[0][i];
     if (in && in[1]) state.tap_in[1][idx] = in[1][i];
+    if (has_tuner && tuner_src && tuner_src[0]) state.tap_tuner[0][idx] = tuner_src[0][i];
+    if (has_tuner && tuner_src && tuner_src[1]) state.tap_tuner[1][idx] = tuner_src[1][i];
     if (out && out[0]) state.tap_out[0][idx] = out[0][i];
     if (out && out[1]) state.tap_out[1][idx] = out[1][i];
   }
@@ -293,9 +299,10 @@ std::string FormatOutputChannelRoute(OutputChannelMode mode, int ch_l, int ch_r)
 }
 }  // namespace
 
-TapFrame ReadTap(const RtCallbackState& state, bool input, unsigned int max_frames) {
+static TapFrame ReadTapRing(const RtCallbackState& state,
+                            const std::array<std::vector<float>, 2>& src,
+                            unsigned int max_frames) {
   const unsigned int cap = RtCallbackState::kTapCapacity;
-  const auto& src = input ? state.tap_in : state.tap_out;
   TapFrame out;
   // Seqlock read side: retry if the writer (the audio thread) was mid-update
   // either at the start or end of this copy. The writer never sees or waits
@@ -318,6 +325,15 @@ TapFrame ReadTap(const RtCallbackState& state, bool input, unsigned int max_fram
     if (s1 == s2) break;
   }
   return out;
+}
+
+TapFrame ReadTap(const RtCallbackState& state, bool input, unsigned int max_frames) {
+  return ReadTapRing(state, input ? state.tap_in : state.tap_out, max_frames);
+}
+
+TapFrame ReadTunerTap(const RtCallbackState& state, unsigned int max_frames) {
+  if (state.tap_tuner[0].size() != RtCallbackState::kTapCapacity) return {};
+  return ReadTapRing(state, state.tap_tuner, max_frames);
 }
 
 int RtProcessCallback(void* output_buffer, void* input_buffer, unsigned int n_frames,
@@ -556,6 +572,8 @@ int RtProcessCallback(void* output_buffer, void* input_buffer, unsigned int n_fr
     for (int c = 0; c < hw_out_ch; ++c) hw_out[c] = state->hw_out_scratch[static_cast<size_t>(c)].data();
   }
   bool hw_written = false;
+  const float* tuner_tap[2]{};
+  bool has_tuner_tap = false;
 
   if (state->graph_ready.load(std::memory_order_acquire) && state->graph && n_frames > 0 &&
       rig_out_ptrs[0]) {
@@ -568,15 +586,116 @@ int RtProcessCallback(void* output_buffer, void* input_buffer, unsigned int n_fr
                          hw_out_ch, static_cast<int32_t>(n_frames));
     }
     hw_written = hw_out_ch > 0;
-    // Backing track (issue #205): added after the rig, before the output tap
-    // so the output meters see what the user hears.
-    if (state->player) {
-      openaxe_player_render(state->player, rig_out_ptrs, rig_out_ch,
-                            static_cast<int32_t>(n_frames));
+
+    // The tuner can follow IN 2..4 instead of the primary input.
+    const int tuner_port = state->tuner_port.load(std::memory_order_relaxed);
+    if (tuner_port > 0 && state->tuner_scratch[0].size() >= n_frames) {
+      openaxe_copy_rail_input(state->graph, tuner_port, state->tuner_scratch[0].data(),
+                              state->tuner_scratch[1].data(), static_cast<int32_t>(n_frames));
+      tuner_tap[0] = state->tuner_scratch[0].data();
+      tuner_tap[1] = state->tuner_scratch[1].data();
+      has_tuner_tap = true;
     }
-    if (state->synth) {
-      openaxe_synth_render(state->synth, rig_out_ptrs, rig_out_ch,
-                           static_cast<int32_t>(n_frames));
+    const bool has_gmix = state->global_mixer != nullptr &&
+                          state->mix_out_l[0].size() >= n_frames;
+    if (has_gmix) {
+      // Render Metronome, Player, and Tabs into isolated stereo scratch buffers
+      // and sum all 4 rig output ports + buses through OpenAxeGlobalMixer
+      // (issues #700, #697).
+      float* met_l = state->met_scratch[0].data();
+      float* met_r = state->met_scratch[1].data();
+      if (state->metronome) {
+        openaxe_metronome_render(state->metronome, met_l, met_r, static_cast<int32_t>(n_frames));
+      } else {
+        std::memset(met_l, 0, static_cast<size_t>(n_frames) * sizeof(float));
+        std::memset(met_r, 0, static_cast<size_t>(n_frames) * sizeof(float));
+      }
+
+      float* plr_ptrs[2] = {state->plr_scratch[0].data(), state->plr_scratch[1].data()};
+      std::memset(plr_ptrs[0], 0, static_cast<size_t>(n_frames) * sizeof(float));
+      std::memset(plr_ptrs[1], 0, static_cast<size_t>(n_frames) * sizeof(float));
+      float* tab_ptrs[2] = {state->tab_scratch[0].data(), state->tab_scratch[1].data()};
+      std::memset(tab_ptrs[0], 0, static_cast<size_t>(n_frames) * sizeof(float));
+      std::memset(tab_ptrs[1], 0, static_cast<size_t>(n_frames) * sizeof(float));
+      if (state->player) {
+        const bool on_tabs = state->player_on_tabs.load(std::memory_order_relaxed);
+        openaxe_player_render(state->player, on_tabs ? tab_ptrs : plr_ptrs, 2,
+                              static_cast<int32_t>(n_frames));
+      }
+      if (state->synth) {
+        openaxe_synth_render(state->synth, tab_ptrs, 2, static_cast<int32_t>(n_frames));
+      }
+
+      const float* rig_l_ports[RtCallbackState::kMaxRailOutputs]{};
+      const float* rig_r_ports[RtCallbackState::kMaxRailOutputs]{};
+      float* out_l_ports[RtCallbackState::kMaxRailOutputs]{};
+      float* out_r_ports[RtCallbackState::kMaxRailOutputs]{};
+      for (int p = 0; p < RtCallbackState::kMaxRailOutputs; ++p) {
+        openaxe_copy_rail_output(state->graph, p, state->rig_port_l[static_cast<size_t>(p)].data(),
+                                 state->rig_port_r[static_cast<size_t>(p)].data(),
+                                 static_cast<int32_t>(n_frames));
+        rig_l_ports[p] = state->rig_port_l[static_cast<size_t>(p)].data();
+        rig_r_ports[p] = state->rig_port_r[static_cast<size_t>(p)].data();
+        out_l_ports[p] = state->mix_out_l[static_cast<size_t>(p)].data();
+        out_r_ports[p] = state->mix_out_r[static_cast<size_t>(p)].data();
+      }
+
+      openaxe_global_mixer_process_multi(state->global_mixer, rig_l_ports, rig_r_ports,
+                                         met_l, met_r, plr_ptrs[0], plr_ptrs[1],
+                                         tab_ptrs[0], tab_ptrs[1],
+                                         out_l_ports, out_r_ports, static_cast<int32_t>(n_frames));
+
+      // Port 0 (Main OUT 1) -> rig_out_ptrs (handled by use_routed_output below).
+      if (rig_out_ch == 1 && rig_out_ptrs[0]) {
+        for (unsigned int i = 0; i < n_frames; ++i) {
+          rig_out_ptrs[0][i] = 0.5f * (out_l_ports[0][i] + out_r_ports[0][i]);
+        }
+      } else if (rig_out_ch >= 2 && rig_out_ptrs[0] && rig_out_ptrs[1]) {
+        std::memcpy(rig_out_ptrs[0], out_l_ports[0], static_cast<size_t>(n_frames) * sizeof(float));
+        std::memcpy(rig_out_ptrs[1], out_r_ports[0], static_cast<size_t>(n_frames) * sizeof(float));
+      }
+
+      // Ports 1..3 (Aux / Cue OUT 2..4) -> sum into hw_out according to each port's hw_code.
+      if (hw_out_ch > 0) {
+        for (int p = 1; p < RtCallbackState::kMaxRailOutputs; ++p) {
+          const int code = openaxe_get_rail_output_hw_code(state->graph, p);
+          int left = -1;
+          int right = -1;
+          if (code >= 1 && code <= RtCallbackState::kMaxIoChannels) {
+            left = right = code - 1;
+          } else if (code > OPENAXE_RELAY_HW_PAIR_BASE &&
+                     code - OPENAXE_RELAY_HW_PAIR_BASE < RtCallbackState::kMaxIoChannels) {
+            left = (code - OPENAXE_RELAY_HW_PAIR_BASE) - 1;
+            right = left + 1;
+          }
+          if (left < 0 || left >= hw_out_ch || right >= hw_out_ch) continue;
+          if (left == right) {
+            if (hw_out[left]) {
+              for (unsigned int i = 0; i < n_frames; ++i) {
+                hw_out[left][i] += 0.5f * (out_l_ports[p][i] + out_r_ports[p][i]);
+              }
+            }
+          } else {
+            if (hw_out[left]) {
+              for (unsigned int i = 0; i < n_frames; ++i) hw_out[left][i] += out_l_ports[p][i];
+            }
+            if (hw_out[right]) {
+              for (unsigned int i = 0; i < n_frames; ++i) hw_out[right][i] += out_r_ports[p][i];
+            }
+          }
+        }
+      }
+    } else {
+      // Backing track (issue #205): added after the rig, before the output tap
+      // so the output meters see what the user hears.
+      if (state->player) {
+        openaxe_player_render(state->player, rig_out_ptrs, rig_out_ch,
+                              static_cast<int32_t>(n_frames));
+      }
+      if (state->synth) {
+        openaxe_synth_render(state->synth, rig_out_ptrs, rig_out_ch,
+                             static_cast<int32_t>(n_frames));
+      }
     }
   } else {
     if (rig_out_ptrs[0])
@@ -624,7 +743,7 @@ int RtProcessCallback(void* output_buffer, void* input_buffer, unsigned int n_fr
     }
   }
 
-  CaptureTap(*state, tap_in, rig_out_ptrs, n_frames);
+  CaptureTap(*state, tap_in, rig_out_ptrs, n_frames, has_tuner_tap ? tuner_tap : nullptr);
   return 0;
 }
 
@@ -701,17 +820,9 @@ void AudioIO::DataCallback(struct ma_device* p_device, void* p_output, const voi
     const float* chunk_in[RtCallbackState::kMaxIoChannels]{};
     float* chunk_out[RtCallbackState::kMaxIoChannels]{};
     if (in_interleaved && in_ch >= 1) {
-      // Only de-interleave channels something reads this block: the first two
-      // (default routing), the routed L/R sources and the capture return.
-      uint32_t needed = 0x3u;
-      const int rl = state.input_channel_l.load(std::memory_order_relaxed);
-      const int rr = state.input_channel_r.load(std::memory_order_relaxed);
-      const int rc = state.capture_return_channel.load(std::memory_order_relaxed);
-      if (rl >= 0 && rl < 32) needed |= 1u << rl;
-      if (rr >= 0 && rr < 32) needed |= 1u << rr;
-      if (rc >= 0 && rc < 32) needed |= 1u << rc;
+      // Every channel: besides the routed main input, IN 2..4 and hardware
+      // Return blocks can each read any of them.
       for (int c = 0; c < in_ch; ++c) {
-        if (!((needed >> c) & 1u)) continue;
         for (unsigned int i = 0; i < n; ++i) {
           self->ma_in_[c][i] = in_interleaved[(static_cast<size_t>(done) + i) * in_ch + c];
         }
@@ -785,6 +896,8 @@ AudioIO::AudioIO() {
   for (auto& v : ma_out_) v.assign(kMaScratchCap, 0.0f);
   state_.player = openaxe_player_create();
   state_.synth = openaxe_synth_create();
+  state_.metronome = openaxe_metronome_create();
+  state_.global_mixer = openaxe_global_mixer_create();
 }
 
 AudioIO::~AudioIO() {
@@ -801,6 +914,10 @@ AudioIO::~AudioIO() {
   state_.player = nullptr;
   openaxe_synth_destroy(state_.synth);
   state_.synth = nullptr;
+  openaxe_metronome_destroy(state_.metronome);
+  state_.metronome = nullptr;
+  openaxe_global_mixer_destroy(state_.global_mixer);
+  state_.global_mixer = nullptr;
 }
 
 void AudioIO::HandleStreamError(const std::string& text) {
@@ -1134,11 +1251,22 @@ void AudioIO::SetGraph(OpenAxeGraph* graph, double sample_rate, unsigned int max
   for (auto& ch : state_.in_scratch) ch.assign(scratch, 0.0f);
   for (auto& ch : state_.out_scratch) ch.assign(scratch, 0.0f);
   for (auto& ch : state_.hw_out_scratch) ch.assign(scratch, 0.0f);
+  for (auto& ch : state_.tuner_scratch) ch.assign(scratch, 0.0f);
+  for (auto& ch : state_.met_scratch) ch.assign(scratch, 0.0f);
+  for (auto& ch : state_.plr_scratch) ch.assign(scratch, 0.0f);
+  for (auto& ch : state_.tab_scratch) ch.assign(scratch, 0.0f);
+  for (auto& ch : state_.rig_port_l) ch.assign(scratch, 0.0f);
+  for (auto& ch : state_.rig_port_r) ch.assign(scratch, 0.0f);
+  for (auto& ch : state_.mix_out_l) ch.assign(scratch, 0.0f);
+  for (auto& ch : state_.mix_out_r) ch.assign(scratch, 0.0f);
   // openaxe_reset is documented not real-time safe - this must be called
   // from a non-audio thread before Start(). Rebuild the graph while the
   // stream is stopped (or before it starts), then publish the pointer via
   // the acquire/release pair the callback reads.
-  if (graph) openaxe_reset(graph, sample_rate, static_cast<int32_t>(max_block_size));
+  if (graph) {
+    openaxe_reset(graph, sample_rate, static_cast<int32_t>(max_block_size));
+    openaxe_set_rail_aux_hw_bypass(graph, state_.global_mixer ? 1 : 0);
+  }
   // The player clamps to its reset block size, so cover the largest chunk
   // the callback can hand it (see DataCallback's kMaScratchCap chunking).
   if (state_.player && sample_rate > 0) {
@@ -1149,12 +1277,22 @@ void AudioIO::SetGraph(OpenAxeGraph* graph, double sample_rate, unsigned int max
     openaxe_synth_reset(state_.synth, sample_rate,
                         static_cast<int32_t>(std::max(max_block_size, kMaScratchCap)));
   }
+  if (state_.metronome && sample_rate > 0) {
+    openaxe_metronome_reset(state_.metronome, sample_rate);
+  }
+  if (state_.global_mixer && sample_rate > 0) {
+    openaxe_global_mixer_reset(state_.global_mixer, sample_rate);
+  }
   state_.graph = graph;
   state_.graph_ready.store(graph != nullptr, std::memory_order_release);
 }
 
 void AudioIO::SetInputGain(float gain) {
   state_.input_gain.store(gain, std::memory_order_relaxed);
+}
+
+void AudioIO::SetTunerPort(int port) {
+  state_.tuner_port.store(port, std::memory_order_relaxed);
 }
 
 float AudioIO::InputGain() const { return state_.input_gain.load(std::memory_order_relaxed); }

@@ -1,5 +1,13 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { ButtonGroup, Drawer, HardwareButton, PlusIcon, Select, Stepper } from '@openaxe/ui'
+import {
+  ButtonGroup,
+  Drawer,
+  HardwareButton,
+  InputField,
+  PlusIcon,
+  Select,
+  Stepper,
+} from '@openaxe/ui'
 
 import { AUDIO_ACCEPT, formatTime } from './decode'
 import { LinkGlyph, NoteGlyph, SpotifyGlyph, TabGlyph, YouTubeGlyph } from './icons'
@@ -214,6 +222,8 @@ export function MediaCenter({
         : !(isNarrow && (newOpen || addUrlOpen))
   const libraryAsDrawer = (view === 'theory' || focusMode) && isNarrow && showLibrary
   const closeLibrary = () => (view === 'theory' ? setTheoryLibrary(false) : setLibraryOpen(false))
+  const tabHandlesLibrary = view === 'tabs' && active?.kind === 'score' && !newOpen
+  const childHandlesLibrary = view === 'theory' || tabHandlesLibrary
 
   const importFiles = async (files: FileList | File[]) => {
     if (!files.length) return
@@ -340,21 +350,19 @@ export function MediaCenter({
           />
         </div>
       )}
-      <ButtonGroup
-        mode="tablist"
-        label="Library filter"
-        stretch
-        value={setsOpen && view !== 'theory' ? 'sets' : 'songs'}
-        onChange={(v) => setSetsOpen(v === 'sets')}
-        items={
-          view === 'theory'
-            ? [{ value: 'songs', label: 'Generated' }]
-            : [
-                { value: 'songs', label: view === 'player' ? 'Backing' : 'Tabs' },
-                { value: 'sets', label: 'Sets' },
-              ]
-        }
-      />
+      {view !== 'theory' && (
+        <ButtonGroup
+          mode="tablist"
+          label="Library filter"
+          stretch
+          value={setsOpen ? 'sets' : 'songs'}
+          onChange={(v) => setSetsOpen(v === 'sets')}
+          items={[
+            { value: 'songs', label: view === 'player' ? 'Backing' : 'Tabs' },
+            { value: 'sets', label: 'Sets' },
+          ]}
+        />
+      )}
       {setsOpen && view !== 'theory' ? (
         <SetListsPanel />
       ) : (
@@ -398,7 +406,7 @@ export function MediaCenter({
               </Select>
             )}
           </div>
-          <input
+          <InputField
             className={styles.search}
             type="search"
             placeholder="Search · 120 bpm · key:Am"
@@ -484,7 +492,7 @@ export function MediaCenter({
 
   return (
     <div
-      className={`${styles.shell} ${styles.center} ${focusMode ? styles.centerScore : ''} ${showLibrary && !libraryAsDrawer ? '' : styles.centerNoLib} ${dragOver ? styles.dragOver : ''} ${view === 'theory' ? styles.centerTheory : ''}`}
+      className={`${styles.shell} ${styles.center} ${focusMode ? styles.centerScore : ''} ${!childHandlesLibrary && showLibrary && !libraryAsDrawer ? '' : styles.centerNoLib} ${dragOver ? styles.dragOver : ''} ${view === 'theory' ? styles.centerTheory : ''}`}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes('Files')) {
           e.preventDefault()
@@ -498,7 +506,7 @@ export function MediaCenter({
         void importFiles(e.dataTransfer.files)
       }}
     >
-      {showLibrary && (
+      {!childHandlesLibrary && showLibrary && (
         <div data-tour="media-library" style={{ display: 'contents' }}>
           {sidebarNode}
         </div>
@@ -552,6 +560,8 @@ export function MediaCenter({
           <TheoryView
             libraryOpen={theoryLibrary}
             onToggleLibrary={() => setTheoryLibrary((v) => !v)}
+            librarySidebar={showLibrary ? sidebarNode : null}
+            libraryDocked={showLibrary && !libraryAsDrawer}
             onStudy={(id) => {
               lastItems.current.tabs = id
               if (isNarrow) setLibraryOpen(false)
@@ -591,6 +601,8 @@ export function MediaCenter({
               item={active}
               libraryOpen={libraryOpen}
               onToggleLibrary={() => setLibraryOpen((v) => !v)}
+              librarySidebar={tabHandlesLibrary && showLibrary ? sidebarNode : null}
+              libraryDocked={tabHandlesLibrary && showLibrary && !libraryAsDrawer}
               viewActive={viewActive}
               initialMode={active.id === editOnOpen ? 'edit' : undefined}
             />
@@ -654,7 +666,7 @@ function LibraryRow({
             )}
           </span>
           {editing ? (
-            <input
+            <InputField
               className={styles.renameInput}
               value={name}
               autoFocus
@@ -733,7 +745,7 @@ function LibraryRow({
               </option>
             ))}
           </Select>
-          <input
+          <InputField
             value={tagText}
             placeholder="Tags: rock, easy, set 1"
             onChange={(e) => setTagText(e.target.value)}

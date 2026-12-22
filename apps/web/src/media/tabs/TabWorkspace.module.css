@@ -1195,6 +1195,27 @@
   color: var(--ink-3);
 }
 
+.libraryDock {
+  width: 280px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  padding: 8px;
+  border: 1px solid var(--seam);
+  border-radius: var(--r-md);
+  background: var(--panel-recessed);
+  overflow: hidden;
+}
+
+.libraryDock > * {
+  flex: 1;
+  min-height: 0;
+  border-right: none;
+  padding-right: 0;
+}
+
 .sidebar {
   width: 308px;
   flex-shrink: 0;

@@ -1564,6 +1564,143 @@ std::string StudioBridge::HandleSetMasterLevel(const std::string& req) {
   }
 }
 
+std::string StudioBridge::HandleSetRailInputConfig(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json& o = args.empty() ? json::object() : args[0];
+    const int port = o.value("port", 0);
+    const int hw_code = o.value("hwCode", 0);
+    const float trim = o.value("trim", 1.0f);
+    const bool muted = o.value("muted", false);
+    openaxe_set_rail_input_config(graph_, port, hw_code, trim, muted ? 1 : 0);
+    return (json{{"ok", true}}).dump();
+  } catch (const std::exception& e) {
+    return JsonError(std::string("setRailInputConfig: ") + e.what());
+  }
+}
+
+std::string StudioBridge::HandleSetRailOutputConfig(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json& o = args.empty() ? json::object() : args[0];
+    const int port = o.value("port", 0);
+    const int hw_code = o.value("hwCode", 0);
+    const float level = o.value("level", 1.0f);
+    const bool muted = o.value("muted", false);
+    openaxe_set_rail_output_config(graph_, port, hw_code, level, muted ? 1 : 0);
+    return (json{{"ok", true}}).dump();
+  } catch (const std::exception& e) {
+    return JsonError(std::string("setRailOutputConfig: ") + e.what());
+  }
+}
+
+std::string StudioBridge::HandleSetRailLiveState(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json& o = args.empty() ? json::object() : args[0];
+    openaxe_set_rail_live_state(graph_, o.value("auditionPort", -1),
+                                o.value("liveMuted", false) ? 1 : 0);
+    audio_.SetTunerPort(o.value("tunerPort", 0));
+    return (json{{"ok", true}}).dump();
+  } catch (const std::exception& e) {
+    return JsonError(std::string("setRailLiveState: ") + e.what());
+  }
+}
+
+std::string StudioBridge::HandleMetronome(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json& o = args.empty() ? json::object() : args[0];
+    const std::string op = o.value("op", "");
+    OpenAxeMetronome* met = audio_.Metronome();
+    if (!met) return JsonError("metronome: unavailable");
+    if (op == "setEnabled") {
+      openaxe_metronome_set_enabled(met, o.value("enabled", false) ? 1 : 0);
+      return (json{{"ok", true}}).dump();
+    }
+    if (op == "setBpm") {
+      openaxe_metronome_set_bpm(met, o.value("bpm", 120.0f));
+      return (json{{"ok", true}}).dump();
+    }
+    if (op == "setTimeSignature") {
+      openaxe_metronome_set_time_signature(met, o.value("numerator", 4),
+                                           o.value("denominator", 4));
+      return (json{{"ok", true}}).dump();
+    }
+    if (op == "setVolume") {
+      openaxe_metronome_set_volume(met, o.value("volume", 0.5f));
+      return (json{{"ok", true}}).dump();
+    }
+    if (op == "status") {
+      return (json{{"ok", true},
+                   {"enabled", openaxe_metronome_is_enabled(met) != 0},
+                   {"meter", openaxe_metronome_get_meter(met)}})
+          .dump();
+    }
+    return JsonError("metronome: unknown op " + op);
+  } catch (const std::exception& e) {
+    return JsonError(std::string("metronome: ") + e.what());
+  }
+}
+
+std::string StudioBridge::HandleGlobalMixer(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json& o = args.empty() ? json::object() : args[0];
+    const std::string op = o.value("op", "");
+    OpenAxeGlobalMixer* mix = audio_.GlobalMixer();
+    if (!mix) return JsonError("globalMixer: unavailable");
+    if (op == "setChannelLevel") {
+      openaxe_global_mixer_set_channel_level(mix, o.value("channel", 0), o.value("level", 1.0f));
+      return (json{{"ok", true}}).dump();
+    }
+    if (op == "setChannelPan") {
+      openaxe_global_mixer_set_channel_pan(mix, o.value("channel", 0), o.value("pan", 0.0f));
+      return (json{{"ok", true}}).dump();
+    }
+    if (op == "setChannelMute") {
+      openaxe_global_mixer_set_channel_mute(mix, o.value("channel", 0),
+                                            o.value("muted", false) ? 1 : 0);
+      return (json{{"ok", true}}).dump();
+    }
+    if (op == "setChannelSolo") {
+      openaxe_global_mixer_set_channel_solo(mix, o.value("channel", 0),
+                                            o.value("solo", false) ? 1 : 0);
+      return (json{{"ok", true}}).dump();
+    }
+    if (op == "setChannelOutputPort") {
+      openaxe_global_mixer_set_channel_output_port(mix, o.value("channel", 0),
+                                                   o.value("port", 0));
+      return (json{{"ok", true}}).dump();
+    }
+    if (op == "setMasterLevel") {
+      openaxe_global_mixer_set_master_level(mix, o.value("level", 1.0f));
+      return (json{{"ok", true}}).dump();
+    }
+    if (op == "setMasterMute") {
+      openaxe_global_mixer_set_master_mute(mix, o.value("muted", false) ? 1 : 0);
+      return (json{{"ok", true}}).dump();
+    }
+    if (op == "reset") {
+      openaxe_global_mixer_reset_params(mix);
+      return (json{{"ok", true}}).dump();
+    }
+    if (op == "meters") {
+      return (json{{"ok", true},
+                   {"channels",
+                    {openaxe_global_mixer_get_channel_meter(mix, OPENAXE_GMIX_RIG),
+                     openaxe_global_mixer_get_channel_meter(mix, OPENAXE_GMIX_METRONOME),
+                     openaxe_global_mixer_get_channel_meter(mix, OPENAXE_GMIX_PLAYER),
+                     openaxe_global_mixer_get_channel_meter(mix, OPENAXE_GMIX_TABS)}},
+                   {"master", openaxe_global_mixer_get_master_meter(mix)}})
+          .dump();
+    }
+    return JsonError("globalMixer: unknown op " + op);
+  } catch (const std::exception& e) {
+    return JsonError(std::string("globalMixer: ") + e.what());
+  }
+}
+
 // ── MIDI input (issue #594) ──────────────────────────────────────────────
 
 std::string StudioBridge::HandleMidiInputs(const std::string& /*req*/) {
@@ -1853,6 +1990,7 @@ std::string StudioBridge::HandlePlayer(const std::string& req) {
       // Tier 2: reallocates the buffer the audio thread reads.
       Mutate([&] { ok = openaxe_player_load_begin(player, frames, channels, rate); }, false);
       if (!ok) return JsonError("player: track too long or unsupported format");
+      audio_.SetPlayerOnTabs(o.value("bus", "player") == "tabs");
       return (json{{"ok", true}}).dump();
     }
     if (op == "loadWrite") {
@@ -1939,7 +2077,8 @@ std::string StudioBridge::HandleGetTap(const std::string& req) {
     const json& o = args.empty() ? json::object() : args[0];
     const std::string side = o.value("side", "out");
     const unsigned int frames = o.value("frames", 2048u);
-    const TapFrame tap = audio_.GetTap(side == "in", frames);
+    const TapFrame tap =
+        side == "tuner" ? audio_.GetTunerTap(frames) : audio_.GetTap(side == "in", frames);
     return (json{{"l", tap.l}, {"r", tap.r}, {"frames", tap.frames}}).dump();
   } catch (const std::exception& e) {
     return JsonError(std::string("getTap: ") + e.what());

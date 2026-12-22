@@ -19,7 +19,7 @@ Where each setting lives depends on how you run OpenAxe:
 Click **INPUT** on the input rail (left of the grid) to choose:
 
 - **Device**: your audio interface.
-- **Channel**: which input your guitar is plugged into.
+- **IN 1**: the channel your guitar is plugged into. In the plugin this menu is called **Channel**.
 
 | Channel              | What OpenAxe gets                                               |
 | -------------------- | --------------------------------------------------------------- |
@@ -42,7 +42,7 @@ Safari only offers stereo, so **Ch 3** and above don't appear. Firefox usually o
 
 ![The Output dialog for routing the rig to audio interface output channels](../../assets/screenshots/doc-output-dialog.webp)
 
-Click **OUTPUT** on the output rail (right of the grid) to choose the device and see the live spectrum of the master. Turn **Master** for the overall level, and press **MUTE** to silence everything at once.
+Click **OUTPUT** on the output rail (right of the grid) to choose the device and see the live spectrum of the rig. The **Preset** knob sets the rig's level and is saved with each preset. **MUTE** silences the rig; to silence the metronome and backing tracks too, use **MASTER** in the [Global Mixer](/docs/rig/global-mixer).
 
 | Output                                | What plays                                         |
 | ------------------------------------- | -------------------------------------------------- |
@@ -52,6 +52,22 @@ Click **OUTPUT** on the output rail (right of the grid) to choose the device and
 | **Stereo (Ch 3+4)**, **Ch 3 (Mono)**… | Further outputs, when your interface has them.     |
 
 In Firefox and Safari the browser plays through your system's output device: change it in your operating system's sound settings.
+
+## More than one input or output
+
+In the browser and the desktop app, one rig can use up to four inputs and four outputs. Use this to run two instruments at once, or to send a click or a second amp to its own output.
+
+1. Click **INPUT** and press **+ Add Input**, or click **OUTPUT** and press **+ Add Output**.
+2. Choose the interface channel for the new port. You can also give it a label.
+3. On the grid, the rail now shows a numbered jack for each port. Drag a cable from **IN 2** to its own amp, or from a block to **OUT 2**. A new port makes no sound until you cable it.
+
+Each input has its own **Trim** and mute, and each output its own level (**Lvl**) and mute. The trim for **IN 1** is the knob on the input rail.
+
+- **Tuner / DI Target** chooses which input the [tuner](/docs/control/tuner) listens to and which one the DI samples play into. It appears once you have two inputs.
+- **Unavailable on current device** means your interface, or your browser, doesn't offer that channel.
+- **Shared physical channel (summed)** means two outputs play through the same channel, mixed together.
+
+The metronome, PLAYER and TABS can go to any output from the [Global Mixer](/docs/rig/global-mixer#send-the-click-to-its-own-output). The plugin has one input and one output.
 
 ## Latency
 
@@ -78,7 +94,7 @@ Then press **Restart Audio Engine**: the change takes effect after a restart.
 ## Monitoring safely
 
 - **Built-in mic and speakers feed back.** OpenAxe mutes the live input when it detects this combination. Use headphones or an interface, or press **Unmute anyway** if you know it's safe.
-- **Start muted.** **Settings → General → Power on muted** makes **POWER ON** start silent; press **MUTE** on the output rail when you're ready.
+- **Start muted.** **Settings → General → Power on muted** makes **POWER ON** start silent; press **MUTE** on the output rail when you're ready. This mutes the rig, not the metronome or backing tracks.
 - **The tuner mutes the output** while the full-size tuner is open.
 
 ## CPU use

@@ -17,12 +17,14 @@ import { SettingsDialog } from './components/global/SettingsDialog/SettingsDialo
 import { TempoControl } from './components/global/TempoControl/TempoControl'
 import { FactorySetupDialog } from './components/global/FactorySetupDialog/FactorySetupDialog'
 import { AboutDialog } from './components/global/AboutDialog/AboutDialog'
+import { GlobalMixerDialog } from './components/global/GlobalMixerDialog/GlobalMixerDialog'
 import {
   ButtonGroup,
   CaptureIcon,
   DotsHorizontalIcon,
   HardwareButton,
   MidiIcon,
+  MixerIcon,
   PlayerIcon,
   PowerIcon,
   RedoIcon,
@@ -59,6 +61,8 @@ import { useMidiStore } from './state/midiStore'
 import { useEngineVersion } from './state/engineVersion'
 import { useTempoSync } from './hooks/useTempoSync'
 import { useMetronome } from './hooks/useMetronome'
+import { useGlobalMixerSync } from './hooks/useGlobalMixerSync'
+import { hasGlobalMixerAlert, useGlobalMixerStore } from './state/globalMixerStore'
 import { useIsMobile } from './hooks/useViewport'
 import { isEditableTarget } from './hooks/useSceneHotkeys'
 import { useUpdateCheck } from './hooks/useUpdateCheck'
@@ -131,7 +135,11 @@ function App() {
   // graphStore doesn't track that, see engineVersion.ts.
   const engineVersion = useEngineVersion((s) => s.version)
   useTempoSync()
-  useMetronome()
+  useMetronome(engine.rig)
+  useGlobalMixerSync(engine.rig, engine.diPlaying)
+  const globalMixerOpen = useGlobalMixerStore((s) => s.isOpen)
+  const toggleGlobalMixer = useGlobalMixerStore((s) => s.toggle)
+  const globalMixerAlert = useGlobalMixerStore(hasGlobalMixerAlert)
   const isMobile = useIsMobile()
   const [mobileToolsOpen, setMobileToolsOpen] = useState(false)
   const [mobileHelpOpen, setMobileHelpOpen] = useState(false)
@@ -273,6 +281,22 @@ function App() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [isMobile, isTourRunning])
+
+  // Global keyboard shortcut: M toggles Global Mixer (#700). Hidden in plugins.
+  useEffect(() => {
+    if (isPluginShell) return
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.key !== 'm' && e.key !== 'M') || e.metaKey || e.ctrlKey || e.altKey) return
+      if (e.repeat || e.isComposing || isTourRunning) return
+      if (isEditableTarget(e.target) || isEditableTarget(document.activeElement)) return
+      const targetEl = e.target as HTMLElement | null
+      if (targetEl?.closest?.('[data-tab-editor]')) return
+      e.preventDefault()
+      useGlobalMixerStore.getState().toggle()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [isPluginShell, isTourRunning])
 
   // Post-power-on update toast — PowerGate already shows the banner pre-power-on
   useEffect(() => {
@@ -471,6 +495,19 @@ function App() {
                 <TempoControl isMobile={isMobile} />
               </span>
               <CameraControl />
+              {!isPluginShell && (
+                <span data-tour="header-mixer" style={{ display: 'inline-flex' }}>
+                  <HardwareButton
+                    label="Global Mixer"
+                    icon={<MixerIcon size={17} />}
+                    iconOnly
+                    active={globalMixerOpen || globalMixerAlert}
+                    tone="on"
+                    onClick={toggleGlobalMixer}
+                    title="Global Mixer (M)"
+                  />
+                </span>
+              )}
               <HardwareButton
                 label="Settings"
                 icon={<SettingsIcon size={17} />}
@@ -653,6 +690,7 @@ function App() {
         onDone={() => setSetupStatus('done')}
       />
       <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} />
+      {!isPluginShell && <GlobalMixerDialog rig={engine.rig} />}
       {showMedia && activeView !== 'tabs' && activeView !== 'player' && (
         <MediaDock onOpen={(kind) => selectView(mediaViewForKind(kind))} />
       )}
@@ -685,6 +723,8 @@ function App() {
             midiStatusTitle={midiStatusTitle}
             onOpenSettings={() => openSettings()}
             onOpenMidi={openMidiManager}
+            onOpenMixer={isPluginShell ? undefined : toggleGlobalMixer}
+            mixerAlert={globalMixerAlert}
             onOpenHelp={() => setMobileHelpOpen(true)}
             onOpenAbout={() => setAboutOpen(true)}
           />

@@ -57,6 +57,8 @@ class RigSwitch {
   // described above.
   // `hardware` goes to the live (incoming) engine only: the retiring rig's
   // hardware Sends fall silent at the switch, its hardware Returns go unread.
+  // Rail inputs IN 2..4 fade out with the primary input, and every rail output
+  // port buffer (CopyRailOutput) holds the same old+new blend as `output`.
   void Process(const float* const* input, int input_channels, float* const* output,
                int output_channels, int num_frames, const engine::HardwareIo& hardware = {});
 

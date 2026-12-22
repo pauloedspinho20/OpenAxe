@@ -170,6 +170,7 @@ export default defineConfig({
                 'docs/rig',
                 'docs/rig/grid-and-cabling',
                 'docs/rig/block-details',
+                'docs/rig/global-mixer',
                 'docs/presets-and-scenes',
               ],
             },

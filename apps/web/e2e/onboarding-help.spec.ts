@@ -242,3 +242,36 @@ test('supports mobile Help & Tours via MobileToolsSheet', async ({ page }, testI
   await popover.getByRole('button', { name: 'Close' }).click()
   await expect(popover).not.toBeVisible()
 })
+
+test('walks the Global Mixer tour from the Help menu and closes the mixer', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, 'Desktop header Help menu')
+  await resetBrowserState(page, { dismissOnboarding: true })
+  await powerOn(page)
+
+  await page.getByRole('button', { name: 'Help & interactive tours' }).click()
+  await page.getByRole('menuitem', { name: /Global Mixer/i }).click()
+
+  const mixer = page.getByRole('dialog', { name: 'GLOBAL MIXER' })
+  const popover = page.locator('.driver-popover.openaxe-driver-popover')
+  const steps = [
+    { title: 'One Strip per Source', target: 'mixer-strips' },
+    { title: 'Pan, Mute, Solo & Level', target: 'mixer-rig' },
+    { title: 'Metronome & Separate Outputs', target: 'mixer-metronome' },
+    { title: 'PLAYER, YouTube & Spotify', target: 'mixer-player' },
+    { title: 'Master Level & Mute', target: 'mixer-master' },
+  ]
+  for (const [i, step] of steps.entries()) {
+    await expect(popover.locator('.driver-popover-title')).toContainText(step.title)
+    await expect(mixer.locator(`[data-tour="${step.target}"]`)).toHaveClass(/driver-active-element/)
+    const next = popover.locator('.driver-popover-next-btn')
+    await expect(next).toHaveText(i === steps.length - 1 ? 'Done' : 'Next')
+    await next.click()
+  }
+
+  await expect(popover).not.toBeVisible()
+  // The tour opened the mixer, so it closes it again.
+  await expect(mixer).not.toBeVisible()
+})

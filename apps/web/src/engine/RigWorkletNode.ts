@@ -470,6 +470,41 @@ export class RigWorkletNode {
     this.send({ type: 'setTunerMuted', tunerMuted: muted })
   }
 
+  setRailInputConfig(port: number, hwCode: number, trim: number, muted: boolean): void {
+    this.send({ type: 'setRailInputConfig', port, hwCode, trim, muted })
+  }
+
+  setRailOutputConfig(port: number, hwCode: number, level: number, muted: boolean): void {
+    this.send({ type: 'setRailOutputConfig', port, hwCode, level, muted })
+  }
+
+  /** The tuner port stays in Web Audio (useAudioEngine), so it is not sent. */
+  setRailLiveState(auditionPort: number, liveMuted: boolean): void {
+    this.send({ type: 'setRailLiveState', auditionPort, liveMuted })
+  }
+
+  metronomeSend(op: string, payload: Record<string, unknown> = {}): void {
+    this.send({ type: 'metronome', op, ...payload })
+  }
+
+  globalMixerSend(op: string, payload: Record<string, unknown> = {}): void {
+    this.send({ type: 'globalMixer', op, ...payload })
+  }
+
+  async globalMixerMeters(): Promise<{ channels: number[]; master: number } | null> {
+    try {
+      const reply = (await this.request({ type: 'globalMixer', op: 'meters' })) as {
+        ok?: boolean
+        channels?: number[]
+        master?: number
+      }
+      if (!reply.ok || !Array.isArray(reply.channels)) return null
+      return { channels: reply.channels, master: reply.master ?? 0 }
+    } catch {
+      return null
+    }
+  }
+
   // ── NAM models / IR ─────────────────────────────────────────────────────
 
   /** Load a capture from its .nam JSON content. Rejects if the core refuses it. */

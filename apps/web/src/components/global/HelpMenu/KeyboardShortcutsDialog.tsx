@@ -23,6 +23,7 @@ export function KeyboardShortcutsDialog({
   const globalRows: ShortcutRow[] = [
     { keys: [`${mod}Z`], description: 'Undo active view change' },
     { keys: [isMac ? '⇧⌘Z' : 'Ctrl+Shift+Z', 'Ctrl+Y'], description: 'Redo active view change' },
+    ...(showMedia ? [{ keys: ['M'], description: 'Toggle Global Mixer' }] : []),
     { keys: ['?'], description: 'Open Help & Tours menu' },
     { keys: ['Esc'], description: 'Close active tour or dialog' },
   ]

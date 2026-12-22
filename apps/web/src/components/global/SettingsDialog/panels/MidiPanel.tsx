@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { HardwareButton, HardwareSwitch, Select, toast } from '@openaxe/ui'
+import { HardwareButton, HardwareSwitch, InputField, Select, toast } from '@openaxe/ui'
 import { getShellKind } from '../../../../native/openaxe'
 import { requestMidiAccess, sendAllNotesOff } from '../../../../midi/midiAccess'
 import {
@@ -132,17 +132,15 @@ export function MidiPanel() {
         </div>
 
         <div className={styles.deviceControls}>
-          <label className={styles.fieldLabel}>
-            <span>Label</span>
-            <input
-              type="text"
-              className={styles.nameInput}
-              value={cfg.customName ?? ''}
-              placeholder={cfg.name}
-              aria-label={`Custom name for ${cfg.name}`}
-              onChange={(e) => setDeviceCustomName(cfg.id, e.target.value)}
-            />
-          </label>
+          <InputField
+            label="Label"
+            type="text"
+            className={styles.nameInput}
+            value={cfg.customName ?? ''}
+            placeholder={cfg.name}
+            aria-label={`Custom name for ${cfg.name}`}
+            onChange={(e) => setDeviceCustomName(cfg.id, e.target.value)}
+          />
 
           <Select
             label="Channel"

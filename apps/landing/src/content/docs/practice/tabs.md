@@ -40,6 +40,8 @@ The footer has the transport, and:
 - **Click**: the metronome.
 - **Count**: a count-in of one or two bars.
 
+To balance the tab with your rig, use the **TABS** strip in the [Global Mixer](/docs/rig/global-mixer).
+
 **Practice** in the top bar has more: speed presets from 50% to 125%, an A–B loop, pitch, volume, and the **Speed trainer**, which raises the speed a little every few loops up to a target. With **Only clean passes**, it only speeds up when you played the loop at least 90% right.
 
 **View** sets tab, notation or both, zoom, page or single-line layout, a dark sheet, a chord strip, and **Focus view**.
