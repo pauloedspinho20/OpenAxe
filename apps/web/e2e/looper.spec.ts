@@ -30,6 +30,25 @@ test.beforeEach(async ({ page }) => {
   await page.goto('/')
 })
 
+/**
+ * The Looper only moves while audio runs, and CI's Firefox runner has no output device,
+ * so an AudioContext never starts there (see synth-midi.spec.ts).
+ */
+async function skipWithoutAudio(page: Page, browserName: string) {
+  if (browserName !== 'firefox') return
+  await page.mouse.click(2, 2)
+  const running = await page.evaluate(async () => {
+    const ctx = new AudioContext()
+    const started = await Promise.race([
+      ctx.resume().then(() => true),
+      new Promise<false>((resolve) => setTimeout(() => resolve(false), 10_000)),
+    ])
+    void ctx.close()
+    return started
+  })
+  test.skip(!running, 'no audio output device on this runner')
+}
+
 /** Powers on, puts a Looper in the rig and maps CC 20, 21, ... to COMMANDS. */
 async function setUp(page: Page) {
   await page
@@ -71,7 +90,9 @@ const card = (page: Page, state: string) =>
 
 test('a whole loop from the floor: record, two layers, undo, scene change, stop, clear', async ({
   page,
+  browserName,
 }) => {
+  await skipWithoutAudio(page, browserName)
   await setUp(page)
   await expect(card(page, 'empty')).toBeVisible()
   await step(page, 'record')
@@ -111,8 +132,10 @@ test('a whole loop from the floor: record, two layers, undo, scene change, stop,
 test('the inspector buttons work by keyboard and say why one is unavailable', async ({
   page,
   isMobile,
+  browserName,
 }, testInfo) => {
   test.skip(isMobile, 'keyboard')
+  await skipWithoutAudio(page, browserName)
   await setUp(page)
   await card(page, 'empty').click()
   const looper = page.getByRole('group', { name: 'Looper' })

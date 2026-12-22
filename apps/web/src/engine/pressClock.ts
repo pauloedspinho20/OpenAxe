@@ -19,7 +19,13 @@ const MIN_LATE_S = 0.002
 const MAX_LATE_S = 0.025
 /** A browser that reports nonsense must not make the pedals useless. */
 const MAX_AHEAD_S = 0.25
-const READINGS = 15
+/** About three seconds of them while the Looper is on screen. */
+const READINGS = 64
+/**
+ * Firefox's audio clock stands still between two bursts, so a reading is anything from
+ * right to one burst too low. Near the top they agree; the very top is for odd ones.
+ */
+const NEAR_TOP = 0.9
 /** A step like this is another audio device or a suspended page, not noise. */
 const JUMP_S = 0.05
 
@@ -69,6 +75,6 @@ export class PressClock {
 
   private offset(): number {
     const sorted = [...this.offsets].sort((a, b) => a - b)
-    return sorted[sorted.length >> 1] ?? 0
+    return sorted[Math.floor(sorted.length * NEAR_TOP)] ?? 0
   }
 }

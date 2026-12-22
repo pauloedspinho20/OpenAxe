@@ -5,7 +5,7 @@ import { PressClock } from './pressClock'
 const RATE = 48000
 
 /** A sound card that renders `buffer` frames at a time, seen from a page that is often busy. */
-function device(buffer: number, latency = 0.012) {
+function device(buffer: number, latency = 0.012, steps = false) {
   const state = { now: 5000, started: 1000 }
   const period = buffer / RATE
   const context = {
@@ -15,6 +15,8 @@ function device(buffer: number, latency = 0.012) {
     },
     getOutputTimestamp: () => {
       const rendered = Math.floor((state.now - state.started) / 1000 / period) * period
+      // Firefox: both times are "now", and the audio one moves a burst at a time.
+      if (steps) return { contextTime: rendered, performanceTime: state.now }
       return {
         contextTime: rendered - latency,
         performanceTime: state.started + rendered * 1000 + Math.random() * 0.6,
@@ -25,16 +27,21 @@ function device(buffer: number, latency = 0.012) {
 }
 
 describe('PressClock', () => {
-  it.each([128, 512, 2048])('keeps the time between two presses, %i frames at a time', (buffer) => {
-    const { state, clock, context } = device(buffer)
+  it.each([
+    [128, false],
+    [512, false],
+    [2048, false],
+    [256, true],
+  ])('keeps the time between two presses, %i frames at a time (steps: %s)', (buffer, steps) => {
+    const { state, clock, context } = device(buffer, undefined, steps)
     const press = (at: number) => {
       state.now = at + 1 + Math.random() * 20 // the page gets to it late
       const frame = clock.frameOf(at)
       // What the worklet does with one that comes too late.
       return Math.max(frame, context.currentTime * RATE)
     }
-    for (let i = 0; i < 20; i++) {
-      state.now += 50
+    for (let i = 0; i < 40; i++) {
+      state.now += 45 + Math.random() * 10
       clock.sample()
     }
     const off: number[] = []
