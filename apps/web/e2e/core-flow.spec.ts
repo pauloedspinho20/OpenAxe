@@ -62,10 +62,9 @@ test('gates the app behind a power-on overlay until started', async ({ page }) =
 test('places a block, auto-opens the Tone3000 catalog, and powers on', async ({ page }) => {
   await powerOn(page)
 
-  // Scene slot 1 ("Clean") is the factory default and loads a Compressor +
-  // EQ (+ auto Mixer) into columns 1-3 on every fresh session (see
-  // factoryScenes.ts) - column 4 is the first actually-empty cell.
-  await page.getByRole('button', { name: 'Add a block at row 1, column 4' }).click()
+  // A fresh session loads the first starter preset, whose five blocks fill
+  // columns 1-5 (see factoryRigs.ts) - column 6 is the first empty cell.
+  await page.getByRole('button', { name: 'Add a block at row 1, column 6' }).click()
   await page.getByRole('menuitem', { name: 'Amp', exact: true }).click()
 
   // A freshly placed core block never has a model loaded yet - the catalog
@@ -85,13 +84,10 @@ test('saves the current grid as a preset and reloads it', async ({ page }) => {
 
   await powerOn(page)
 
-  // Scene slot 1 ("Clean") is the factory default and loads a Compressor +
-  // EQ (+ auto Mixer) into columns 1-3 on every fresh session (see
-  // factoryScenes.ts) - column 4 is the first actually-empty cell. Reverb
-  // is used (rather than Compressor) so the new block's accessible name
-  // doesn't collide with the factory Compressor already on the grid.
-  await page.getByRole('button', { name: 'Add a block at row 1, column 4' }).click()
-  await page.getByRole('menuitem', { name: 'Reverb' }).click()
+  // Column 6 is the first empty cell, as above. A Phaser, because the starter
+  // preset has none and its accessible name must be the only one.
+  await page.getByRole('button', { name: 'Add a block at row 1, column 6' }).click()
+  await page.getByRole('menuitem', { name: 'Phaser' }).click()
   await page.getByRole('dialog', { name: 'Tone3000 catalog' }).waitFor({ state: 'hidden' })
 
   await page.getByRole('button', { name: 'PRESETS' }).click()
@@ -115,13 +111,13 @@ test('saves the current grid as a preset and reloads it', async ({ page }) => {
   await expect(reopenedDialog.getByText(presetName)).toBeVisible()
   await reopenedDialog.getByRole('button', { name: `Load ${presetName}` }).click()
 
-  // Reverb is backed by packages/core compiled to WASM - restoring it from a preset re-fetches and
+  // Phaser is backed by packages/core compiled to WASM - restoring it from a preset re-fetches and
   // re-instantiates that WASM module, same "generous under parallel
   // cross-browser CI load" category as POWER_ON_TIMEOUT above, so it needs
   // the same headroom rather than Playwright's 5s default.
   await expect(
     page.getByRole('button', {
-      name: 'Reverb block - click or Enter to edit, arrow keys to move',
+      name: 'Phaser block - click or Enter to edit, arrow keys to move',
     }),
   ).toBeVisible({ timeout: POWER_ON_TIMEOUT })
 })

@@ -3,12 +3,11 @@ import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { getPreset, deletePreset, listPresets } from '../presets/presetStore'
 import { loadPresetBank } from '../presets/presetBankStore'
-import { loadSceneBank } from '../scenes/sceneBankStore'
-import { clearStore, STORE_SCENES, STORE_PRESET_BANK, STORE_LIBRARY } from '../storage/db'
+import { clearStore, STORE_RIG_LIST, STORE_LIBRARY } from '../storage/db'
 import type { Tone, Tone3000Model } from '../tone3000/types'
-import { setPresetScenesForTests } from '../config/presetScenes'
 import { downloadFactoryPack } from './factoryDownload'
 import type { FactoryPack } from './factoryPack'
+import type { FactoryRig } from './factoryRigs'
 
 const { apiGetToneMock, apiListModelsMock, hasMock, importAssetMock } = vi.hoisted(() => ({
   apiGetToneMock: vi.fn(),
@@ -66,21 +65,20 @@ const pack: FactoryPack = {
   models: [
     { toneId: 1, slot: 'model', name: 'Deluxe', creator: 'maker', gear: 'amp', license: 't3k' },
   ],
-  presets: [
-    {
-      id: 'factory-deluxe',
-      name: 'Deluxe Lead',
-      bankSlot: 0,
-      blocks: [{ modelRef: 0, kind: 'amp' }],
-    },
-  ],
-  scenes: [{ name: 'Default', slots: [0, 1, 2, 3, 4, 5, 6, 7] }],
 }
+
+const rigs: FactoryRig[] = [
+  {
+    id: 'factory-deluxe',
+    name: 'Deluxe Lead',
+    blocks: { amp: { kind: 'amp', modelRef: 0 } },
+    scenes: [{ name: 'Lead', color: 'blue', on: ['amp'] }],
+  },
+]
 
 beforeEach(async () => {
   for (const preset of await listPresets()) await deletePreset(preset.id)
-  await clearStore(STORE_SCENES)
-  await clearStore(STORE_PRESET_BANK)
+  await clearStore(STORE_RIG_LIST)
   await clearStore(STORE_LIBRARY)
   apiGetToneMock.mockReset()
   apiListModelsMock.mockReset()
@@ -100,7 +98,7 @@ describe('downloadFactoryPack', () => {
       total_pages: 1,
     })
 
-    const summary = await downloadFactoryPack(undefined, pack)
+    const summary = await downloadFactoryPack(undefined, pack, rigs)
 
     expect(summary.downloaded).toBe(1)
     expect(summary.skipped).toBe(0)
@@ -114,35 +112,6 @@ describe('downloadFactoryPack', () => {
     expect(preset?.blocks[0]?.modelName).toBe('Deluxe (small)')
 
     expect((await loadPresetBank())?.slots[0]).toBe('factory-deluxe')
-    expect((await loadSceneBank())?.scenes[0]?.slots[0]).toBe(0)
-  })
-
-  it('wires every scene of the pack, naming empty scenes', async () => {
-    apiGetToneMock.mockResolvedValue(tone(1))
-    apiListModelsMock.mockResolvedValue({
-      data: [model(1)],
-      page: 1,
-      page_size: 50,
-      total: 1,
-      total_pages: 1,
-    })
-    const twoScenes: FactoryPack = {
-      ...pack,
-      presets: [
-        ...pack.presets,
-        { id: 'factory-b', name: 'B', bankSlot: 4, blocks: [{ modelRef: 0, kind: 'amp' }] },
-      ],
-      scenes: [
-        { name: 'First', slots: [0] },
-        { name: 'Second', slots: [4] },
-      ],
-    }
-    await downloadFactoryPack(undefined, twoScenes)
-    const bank = await loadSceneBank()
-    expect(bank?.scenes[0]?.name).toBe('First')
-    expect(bank?.scenes[0]?.slots[0]).toBe(0)
-    expect(bank?.scenes[1]?.name).toBe('Second')
-    expect(bank?.scenes[1]?.slots[0]).toBe(4)
   })
 
   it('skips models already cached', async () => {
@@ -156,7 +125,7 @@ describe('downloadFactoryPack', () => {
     })
     hasMock.mockResolvedValue(true)
 
-    const summary = await downloadFactoryPack(undefined, pack)
+    const summary = await downloadFactoryPack(undefined, pack, rigs)
 
     expect(summary.downloaded).toBe(0)
     expect(summary.skipped).toBe(1)
@@ -167,7 +136,7 @@ describe('downloadFactoryPack', () => {
   it('keeps going when a model fails, reporting it and skipping its preset', async () => {
     apiGetToneMock.mockRejectedValue(new Error('tone gone'))
 
-    const summary = await downloadFactoryPack(undefined, pack)
+    const summary = await downloadFactoryPack(undefined, pack, rigs)
 
     expect(summary.downloaded).toBe(0)
     expect(summary.failed).toHaveLength(1)
@@ -194,7 +163,6 @@ describe('downloadFactoryPack', () => {
   })
 
   it('places presets with scenes, and completes them when a failed model arrives later', async () => {
-    setPresetScenesForTests(true)
     try {
       const two: FactoryPack = {
         ...pack,
@@ -234,7 +202,6 @@ describe('downloadFactoryPack', () => {
       expect(saved.scenes!.map((s) => s.name).slice(0, 3)).toEqual(['A', 'B', ''])
       expect((await loadPresetBank())!.slots.filter(Boolean)).toEqual(['rig'])
     } finally {
-      setPresetScenesForTests(false)
     }
   })
 })

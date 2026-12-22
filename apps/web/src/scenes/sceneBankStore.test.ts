@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { clearStore, STORE_SCENES } from '../storage/db'
-import { createEmptyBank, loadSceneBank, normalizeBank, saveSceneBank } from './sceneBankStore'
+import { kvPut } from '../storage/kv'
+import { loadSceneBank, normalizeBank } from './sceneBankStore'
 import { SCENE_COUNT, SLOTS_PER_SCENE } from './types'
 
 beforeEach(async () => {
@@ -12,32 +13,12 @@ describe('sceneBankStore', () => {
     expect(await loadSceneBank()).toBeNull()
   })
 
-  it('round-trips a bank', async () => {
-    const bank = createEmptyBank()
+  it('reads what an older version saved', async () => {
+    const bank = normalizeBank({})!
     bank.scenes[0]!.name = 'Default'
     bank.scenes[0]!.slots[0] = 5
-    await saveSceneBank(bank)
-    const loaded = await loadSceneBank()
-    expect(loaded?.scenes[0]?.name).toBe('Default')
-    expect(loaded?.scenes[0]?.slots[0]).toBe(5)
-  })
-
-  it('overwrites the singleton rather than accumulating rows', async () => {
-    await saveSceneBank(createEmptyBank())
-    const second = createEmptyBank()
-    second.activeScene = 5
-    await saveSceneBank(second)
-    const loaded = await loadSceneBank()
-    expect(loaded?.activeScene).toBe(5)
-  })
-
-  it('createEmptyBank has exactly SCENE_COUNT scenes of SLOTS_PER_SCENE null slots', () => {
-    const bank = createEmptyBank()
-    expect(bank.scenes).toHaveLength(SCENE_COUNT)
-    for (const scene of bank.scenes) {
-      expect(scene.slots).toHaveLength(SLOTS_PER_SCENE)
-      expect(scene.slots.every((s) => s === null)).toBe(true)
-    }
+    await kvPut(STORE_SCENES, bank)
+    expect(await loadSceneBank()).toEqual(bank)
   })
 })
 

@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { HardwareButton } from '@openaxe/ui'
-import { presetScenesEnabled } from '../../../../config/presetScenes'
 import {
   deleteOldPresets,
   hasOldPresets,
@@ -25,7 +24,6 @@ export function OldPresetsSection() {
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    if (!presetScenesEnabled()) return
     let cancelled = false
     void Promise.all([hasOldPresets(), loadMoveReport()]).then(([has, stored]) => {
       if (cancelled) return

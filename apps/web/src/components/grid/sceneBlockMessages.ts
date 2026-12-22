@@ -2,6 +2,7 @@ import { toast } from '@openaxe/ui'
 import type { BlockKind } from '../../engine/blocks/Block'
 import { otherScenesUsing } from '../../presets/scenes'
 import { useGraphStore } from '../../state/graphStore'
+import { sceneUi } from '../../state/sceneUi'
 import { blockInstanceLabel } from './blockOptions'
 
 /** Removes a block, naming the other scenes that lose it (issue #712). */
@@ -9,7 +10,7 @@ export function removeBlockFromPreset(id: string): void {
   const { blocks, scenes, activeScene, removeBlock } = useGraphStore.getState()
   const block = blocks.find((b) => b.id === id)
   removeBlock(id)
-  if (!block || !scenes) return
+  if (!block || !sceneUi.visible) return
   const names = otherScenesUsing({ blocks, scenes, activeScene }, id).map(
     (i) => scenes[i]!.name || `Scene ${i + 1}`,
   )
@@ -31,9 +32,9 @@ const PARTS: Partial<Record<BlockKind, readonly string[]>> = {
  * changes scenes the player is not hearing, so offer to undo it there (issue #712).
  */
 export function offerBypassInOtherScenes(id: string, kind: BlockKind): void {
-  const { blocks, scenes } = useGraphStore.getState()
+  const { blocks } = useGraphStore.getState()
   const parts = PARTS[kind]
-  if (!scenes || !parts) return
+  if (!parts || !sceneUi.visible) return
   const hadOne = blocks.some((b) => b.id !== id && PARTS[b.kind]?.some((p) => parts.includes(p)))
   if (!hadOne) return
   const block = blocks.find((b) => b.id === id)

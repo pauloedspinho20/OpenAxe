@@ -7,21 +7,17 @@ import {
   clearStore,
   STORE_ASSETS,
   STORE_LIBRARY,
-  STORE_PRESETS,
-  STORE_PRESET_BANK,
-  STORE_SCENES,
-  STORE_MIDI,
+  STORE_RIGS,
+  STORE_RIG_LIST,
+  STORE_RIG_MIDI,
 } from '../storage/db'
 import { putCachedAsset, getCachedAsset } from '../engine/assetCache'
 import { listPresets, savePreset } from '../presets/presetStore'
 import type { Preset } from '../presets/types'
 import { createEmptyPresetBank, loadPresetBank, savePresetBank } from '../presets/presetBankStore'
-import { loadSceneBank, saveSceneBank } from '../scenes/sceneBankStore'
-import type { SceneBank } from '../scenes/types'
 import { DEFAULT_MIDI_CONFIG, loadMidiConfig, saveMidiConfig } from '../midi/midiConfigStore'
 import type { MidiConfig } from '../midi/midiConfigStore'
 import { flushPresetBank, usePresetBankStore } from '../state/presetBankStore'
-import { flushSceneBank, useSceneStore } from '../state/sceneStore'
 import { useIOStore } from '../state/ioStore'
 import { useSettingsStore, type StoredSoundFont } from '../state/settingsStore'
 import { useTempoStore } from '../state/tempoStore'
@@ -64,24 +60,12 @@ function makePreset(id = 'p1', name = 'Clean'): Preset {
   }
 }
 
-function makeSceneBank(): SceneBank {
-  return {
-    id: 'default',
-    version: 1,
-    scenes: [],
-    activeScene: 0,
-    activeSlot: 0,
-    updatedAt: 2000,
-  }
-}
-
 function makeMidiConfig(): MidiConfig {
   return { ...DEFAULT_MIDI_CONFIG, selectedInputId: 'input-1' }
 }
 
 async function seed() {
   await savePreset(makePreset())
-  await saveSceneBank(makeSceneBank())
   const presetBank = createEmptyPresetBank()
   presetBank.slots[0] = 'p1'
   await savePresetBank(presetBank)
@@ -132,10 +116,9 @@ describe('dataBundle', () => {
     // Reset every persisted store so tests don't leak into each other.
     await clearStore(STORE_ASSETS)
     await clearStore(STORE_LIBRARY)
-    await clearStore(STORE_PRESETS)
-    await clearStore(STORE_SCENES)
-    await clearStore(STORE_MIDI)
-    await clearStore(STORE_PRESET_BANK)
+    await clearStore(STORE_RIGS)
+    await clearStore(STORE_RIG_MIDI)
+    await clearStore(STORE_RIG_LIST)
   })
 
   afterEach(async () => {
@@ -150,10 +133,10 @@ describe('dataBundle', () => {
       await seed()
       const bundle = await buildDataBundle()
 
-      expect(bundle.version).toBe(1)
+      expect(bundle.version).toBe(2)
       expect(bundle.presets).toHaveLength(1)
       expect(bundle.presets[0]!.name).toBe('Clean')
-      expect(bundle.sceneBank?.id).toBe('default')
+      expect(bundle.sceneBank).toBeNull()
       expect(bundle.presetBank?.slots[0]).toBe('p1')
       expect(bundle.midiConfig.selectedInputId).toBe('input-1')
       expect(bundle.library).toHaveLength(1)
@@ -182,7 +165,7 @@ describe('dataBundle', () => {
       const bundle = await buildDataBundle()
       const file = new File([JSON.stringify(bundle)], 'backup.json', { type: 'application/json' })
       const parsed = await readDataBundleFromFile(file)
-      expect(parsed.version).toBe(1)
+      expect(parsed.version).toBe(2)
       expect(parsed.presets).toHaveLength(bundle.presets.length)
     })
 
@@ -301,9 +284,6 @@ describe('dataBundle', () => {
       const presets = await listPresets()
       expect(presets.map((p) => p.name).sort()).toEqual(['Clean'])
 
-      const bank = await loadSceneBank()
-      expect(bank?.id).toBe('default')
-
       const presetBank = await loadPresetBank()
       expect(presetBank?.slots[0]).toBe('p1')
 
@@ -319,26 +299,18 @@ describe('dataBundle', () => {
 
     it('resets hydrated bank stores so reload pagehide/flush cannot overwrite imported banks', async () => {
       const bundle = await seededBundle()
-      // Simulate a hydrated app with a different (empty) scene & preset bank
+      // Simulate a hydrated app with a different (empty) preset list
       // plus a pending debounced edit right before importing a backup.
       usePresetBankStore.getState().hydrate(createEmptyPresetBank())
       usePresetBankStore.getState().setSlot(0, 'stale-preset')
-      useSceneStore.getState().hydrate({
-        ...makeSceneBank(),
-        activeScene: 5,
-      })
-      useSceneStore.getState().renameScene(0, 'Stale Scene')
 
       await importDataBundle(bundle)
 
       // Simulate the pagehide flush that fires on window.location.reload().
       flushPresetBank()
-      flushSceneBank()
 
       expect(usePresetBankStore.getState().hydrated).toBe(false)
-      expect(useSceneStore.getState().hydrated).toBe(false)
       expect((await loadPresetBank())?.slots[0]).toBe('p1')
-      expect((await loadSceneBank())?.activeScene).toBe(0)
     })
 
     it('writes theme, onboarding, io, and namQuality side state', async () => {

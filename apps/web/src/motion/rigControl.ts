@@ -3,8 +3,6 @@ import { getParamSchema } from '../effects/paramSchema'
 import { applyMidiParamValue } from '../midi/params'
 import { forwardSynthMidi } from '../midi/synthMidi'
 import { executeMidiAction } from '../midi/dispatch'
-import { actionLabel } from '../midi/actions'
-import { presetScenesEnabled } from '../config/presetScenes'
 import { useGraphStore } from '../state/graphStore'
 import { useMotionStore } from '../state/motionStore'
 import { clamp01 } from './calibration'
@@ -28,16 +26,15 @@ export interface CameraRigMapping {
 
 export type RigGestureAction = 'nextScene' | 'prevScene' | 'nextSlot' | 'prevSlot'
 
+/** As in midi/actions.ts, a `slot` is a scene and a `scene` a preset. */
 export const RIG_GESTURE_ACTIONS: readonly { value: RigGestureAction; label: string }[] = [
-  { value: 'nextSlot', label: 'Next preset' },
-  { value: 'prevSlot', label: 'Previous preset' },
-  { value: 'nextScene', label: 'Next scene' },
-  { value: 'prevScene', label: 'Previous scene' },
+  { value: 'nextSlot', label: 'Next scene' },
+  { value: 'prevSlot', label: 'Previous scene' },
+  { value: 'nextScene', label: 'Next preset' },
+  { value: 'prevScene', label: 'Previous preset' },
 ]
 
-/** Once presets hold scenes (issue #712), a slot is a scene and a scene is a preset. */
 export function rigGestureActionLabel(value: RigGestureAction): string {
-  if (presetScenesEnabled()) return actionLabel({ kind: value })
   return RIG_GESTURE_ACTIONS.find((a) => a.value === value)?.label ?? value
 }
 

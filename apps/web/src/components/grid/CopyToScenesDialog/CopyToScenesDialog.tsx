@@ -32,7 +32,6 @@ function CopyForm({ blockId }: { blockId: string }) {
   const active = useGraphStore((s) => s.activeScene)
   const [chosen, setChosen] = useState<readonly number[]>([])
   const [withBypass, setWithBypass] = useState(false)
-  if (!scenes) return null
   const others = scenes.flatMap((scene, i) =>
     i === active ? [] : [{ i, name: scene.name || `Scene ${i + 1}` }],
   )

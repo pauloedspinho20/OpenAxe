@@ -18,7 +18,7 @@ import { useMediaStore } from './mediaStore'
 import * as I from './tabs/tabIcons'
 import tabStyles from './tabs/TabWorkspace.module.css'
 import { useRovingToolbar, WorkspacePopover } from './tabs/WorkspaceControls'
-import { START_KEY, type ToneSection } from './tone'
+import { linkCount, START_KEY, type ToneSection } from './tone'
 import { ToneLink, useToneFollower } from './ToneLink'
 
 const YOUTUBE_ORIGINS = new Set(['https://www.youtube.com', 'https://www.youtube-nocookie.com'])
@@ -281,16 +281,16 @@ export function EmbedView({
           <span data-tour="media-tonelink" style={{ display: 'inline-flex' }}>
             <WorkspacePopover
               label="Tone"
-              triggerText={live.tone?.scene != null ? `Tone · S${live.tone.scene + 1}` : 'Tone'}
+              triggerText="Tone"
               icon={<I.ToneIcon size={15} />}
-              active={live.tone?.scene != null}
+              active={linkCount(live.tone) > 0}
               tone="on"
               width="tone"
               sheetOnMobile
               title={
                 isYouTube
-                  ? 'Rig tone for this video: a scene, and a slot per marker'
-                  : 'Rig tone for this link: switches your rig scene when opened'
+                  ? 'Rig tone for this video: a preset and scene per marker'
+                  : 'Rig tone for this link: switches your preset and scene when opened'
               }
             >
               <ToneLink

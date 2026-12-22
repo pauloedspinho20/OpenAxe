@@ -95,11 +95,12 @@ export type LearnStatus = 'wishlist' | 'learning' | 'learned'
  * marker id - to a slot (0-7) of that scene.
  */
 export interface SongTone {
+  /** From before presets held scenes; kept, but only read by the move (presets/move/). */
   scene: number | null
   sections: Record<string, number>
   /** Switch slots automatically at sections during playback. */
   follow: boolean
-  /** The same links once presets hold eight scenes (issue #712), by section key. */
+  /** The preset and scene of each section, by the same keys (issue #712). */
   rig?: Record<string, RigTone>
 }
 

@@ -50,7 +50,6 @@ export function PresetSceneBar() {
   const [menu, setMenu] = useState<{ scene: number; anchor: ContextMenuAnchor } | null>(null)
   const [editing, setEditing] = useState<number | null>(null)
   const [copied, setCopied] = useState<CopiedScene | null>(null)
-  if (!scenes) return null
 
   const store = useGraphStore.getState
   const label = (i: number) => scenes[i]?.name || `Scene ${i + 1}`
@@ -114,8 +113,7 @@ export function PresetSceneBar() {
             label: 'Copy scene',
             onSelect: () => {
               const state = store()
-              if (!state.scenes) return
-              const scene = currentScenes({ ...state, scenes: state.scenes })[target]!
+              const scene = currentScenes(state)[target]!
               setCopied({ scene, blockIds: idsOf(state.blocks) })
               toast.info(`Copied ${label(target)}`)
             },

@@ -11,10 +11,10 @@ import type { GestureId } from './types'
 const fire = (g: GestureId) => cameraController.dispatchGesture(g, getLatestMotionFrame())
 
 describe('one gesture does one thing', () => {
-  const nextSlot = vi.spyOn(SceneNavigator, 'nextSlot').mockResolvedValue(undefined as never)
+  const stepScene = vi.spyOn(SceneNavigator, 'stepPresetScene').mockReturnValue(undefined as never)
 
   beforeEach(() => {
-    nextSlot.mockClear()
+    stepScene.mockClear()
     useMotionStore.setState({
       rigArmed: true,
       rigPresetGesturesEnabled: true,
@@ -37,11 +37,11 @@ describe('one gesture does one thing', () => {
     expect(cameraController.describeGesture('openPalm')).toBe('Next')
     fire('openPalm')
     expect(onNext).toHaveBeenCalledTimes(1)
-    expect(nextSlot).not.toHaveBeenCalled()
+    expect(stepScene).not.toHaveBeenCalled()
     // Nothing to play here: it does nothing rather than change the sound.
     expect(cameraController.describeGesture('raisedHand')).toBeNull()
     fire('raisedHand')
-    expect(nextSlot).not.toHaveBeenCalled()
+    expect(stepScene).not.toHaveBeenCalled()
     unmount()
   })
 
@@ -57,10 +57,10 @@ describe('one gesture does one thing', () => {
     const onNext = vi.fn()
     const { unmount } = renderHook(() => useTheoryCameraNav({ onNext }))
     useViewHistoryStore.setState({ activeView: 'rig' })
-    expect(cameraController.describeGesture('openPalm')).toBe('Next preset')
+    expect(cameraController.describeGesture('openPalm')).toBe('Next scene')
     fire('openPalm')
     expect(onNext).not.toHaveBeenCalled()
-    expect(nextSlot).toHaveBeenCalledTimes(1)
+    expect(stepScene).toHaveBeenCalledTimes(1)
     unmount()
   })
 
@@ -71,9 +71,9 @@ describe('one gesture does one thing', () => {
     )
     useViewHistoryStore.setState({ activeView: 'visuals' })
     fire('openPalm')
-    expect(nextSlot).not.toHaveBeenCalled()
+    expect(stepScene).not.toHaveBeenCalled()
     fire('raisedHand')
-    expect(nextSlot).toHaveBeenCalledTimes(1)
+    expect(stepScene).toHaveBeenCalledTimes(1)
     off()
   })
 

@@ -2,15 +2,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, fireEvent, waitFor, act, within, configure } from '@testing-library/react'
 import { PresetManager } from './PresetManager'
-import { setPresetScenesForTests } from '../../../config/presetScenes'
 import { usePresetManager } from '../../../state/presetManager'
-import { useSceneStore } from '../../../state/sceneStore'
 import { usePresetBankStore } from '../../../state/presetBankStore'
 import { useCurrentPresetStore } from '../../../state/currentPresetStore'
 import { savePreset, listPresets } from '../../../presets/presetStore'
 import { createEmptyPresetBank } from '../../../presets/presetBankStore'
-import { createEmptyBank } from '../../../scenes/sceneBankStore'
-import { clearStore, STORE_PRESETS } from '../../../storage/db'
+import { clearStore, STORE_RIGS } from '../../../storage/db'
 import type { GraphRig } from '../../../engine/GraphRig'
 import type { Preset } from '../../../presets/types'
 import { useGraphStore } from '../../../state/graphStore'
@@ -43,11 +40,10 @@ describe('PresetManager', () => {
   const originalMatchMedia = window.matchMedia
 
   beforeEach(async () => {
-    await clearStore(STORE_PRESETS)
+    await clearStore(STORE_RIGS)
     applyPresetMock.mockReset()
     applyPresetMock.mockResolvedValue({ missingAssets: [] })
-    usePresetManager.setState({ open: false, pickTarget: null })
-    useSceneStore.setState({ scenes: [], activeScene: 0, activeSlot: 0 })
+    usePresetManager.setState({ open: false })
     usePresetBankStore.getState().reset()
     usePresetBankStore.getState().hydrate(createEmptyPresetBank())
     useCurrentPresetStore.getState().setSaved(null)
@@ -67,8 +63,8 @@ describe('PresetManager', () => {
     })
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
-    await clearStore(STORE_PRESETS)
-    usePresetManager.setState({ open: false, pickTarget: null })
+    await clearStore(STORE_RIGS)
+    usePresetManager.setState({ open: false })
     usePresetBankStore.getState().reset()
   })
 
@@ -192,11 +188,9 @@ describe('PresetManager', () => {
     expect(await screen.findByText('Power on before loading a preset.')).toBeInTheDocument()
   })
 
-  it('loading a placed preset assigns it to the current scene slot and sets the save baseline', async () => {
+  it('loading a placed preset makes it the active one and sets the save baseline', async () => {
     await savePreset(makePreset('p1', 'Clean'))
     usePresetBankStore.getState().setSlot(4, 'p1')
-    useSceneStore.getState().hydrate(createEmptyBank())
-    useSceneStore.getState().setActive(2, 3)
     act(() => usePresetManager.setState({ open: true }))
     render(<PresetManager rig={fakeRig} context={{} as AudioContext} />)
     await waitFor(() => expect(screen.getByText('Clean')).toBeInTheDocument(), {
@@ -205,17 +199,13 @@ describe('PresetManager', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Load Clean' }))
 
-    await waitFor(() => expect(useSceneStore.getState().scenes[2]?.slots[3]).toBe(4), {
-      timeout: 5000,
-    })
+    await waitFor(() => expect(usePresetBankStore.getState().active).toBe(4), { timeout: 5000 })
     expect(useCurrentPresetStore.getState().saved?.id).toBe('p1')
     expect(applyPresetMock).toHaveBeenCalledTimes(1)
   })
 
-  it('loading an unplaced preset places it into the bank and assigns it to the current scene slot', async () => {
+  it('loading an unplaced preset places it in the list and makes it the active one', async () => {
     await savePreset(makePreset('p1', 'Clean'))
-    useSceneStore.getState().hydrate(createEmptyBank())
-    useSceneStore.getState().setActive(1, 2)
     act(() => usePresetManager.setState({ open: true }))
     render(<PresetManager rig={fakeRig} context={{} as AudioContext} />)
     await waitFor(() => expect(screen.getByText('Clean')).toBeInTheDocument(), {
@@ -227,7 +217,7 @@ describe('PresetManager', () => {
     await waitFor(() => expect(usePresetBankStore.getState().slots[0]).toBe('p1'), {
       timeout: 5000,
     })
-    expect(useSceneStore.getState().scenes[1]?.slots[2]).toBe(0)
+    expect(usePresetBankStore.getState().active).toBe(0)
     expect(useCurrentPresetStore.getState().saved?.id).toBe('p1')
   })
 
@@ -241,36 +231,8 @@ describe('PresetManager', () => {
     ).not.toThrow()
   })
 
-  it('assigns an unplaced preset to a scene slot via the first free bank slot', async () => {
-    const assignSpy = vi.spyOn(useSceneStore.getState(), 'assignSlot')
-    await savePreset(makePreset('p1', 'Clean'))
-    act(() => usePresetManager.setState({ open: true, pickTarget: { scene: 2, slot: 3 } }))
-    render(<PresetManager rig={null} context={null} />)
-    await waitFor(() => expect(screen.getByText('Clean')).toBeInTheDocument(), {
-      timeout: 5000,
-    })
-    expect(screen.getByText('ASSIGN TO SCENE 3 · SLOT 4')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Assign Clean' }))
-    expect(usePresetBankStore.getState().slots[0]).toBe('p1')
-    expect(assignSpy).toHaveBeenCalledWith(2, 3, 0)
-  })
-
-  it('assigns a placed preset by pointing the scene slot at its bank slot', async () => {
-    const assignSpy = vi.spyOn(useSceneStore.getState(), 'assignSlot')
-    await savePreset(makePreset('p1', 'Clean'))
-    usePresetBankStore.getState().setSlot(7, 'p1')
-    act(() => usePresetManager.setState({ open: true, pickTarget: { scene: 1, slot: 0 } }))
-    render(<PresetManager rig={null} context={null} />)
-    await waitFor(() => expect(screen.getByText('Clean')).toBeInTheDocument(), {
-      timeout: 5000,
-    })
-    fireEvent.click(screen.getByRole('button', { name: 'Assign Clean' }))
-    expect(assignSpy).toHaveBeenCalledWith(1, 0, 7)
-  })
-
   describe('with preset scenes', () => {
     beforeEach(async () => {
-      setPresetScenesForTests(true)
       await savePreset(makePreset('p1', 'Clean', true))
       await savePreset(makePreset('p2', 'Lead'))
       usePresetBankStore.getState().setSlot(0, 'p1')
@@ -282,7 +244,6 @@ describe('PresetManager', () => {
       fireEvent.click(screen.getByRole('button', { name: 'All slots' }))
       await waitFor(() => expect(screen.getByText('Clean')).toBeInTheDocument())
     })
-    afterEach(() => setPresetScenesForTests(false))
 
     it('swaps two presets and keeps the loaded one active', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Move Clean' }))
@@ -365,7 +326,6 @@ describe('PresetManager', () => {
     async function renderWithUnsavedRig() {
       await savePreset(makePreset('p1', 'Clean'))
       usePresetBankStore.getState().setSlot(0, 'p1')
-      useSceneStore.getState().hydrate(createEmptyBank())
       useGraphStore.getState().addBlock('compressor', 0, 0)
       act(() => usePresetManager.setState({ open: true }))
       render(<PresetManager rig={fakeRig} context={{} as AudioContext} />)

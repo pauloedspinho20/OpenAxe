@@ -34,6 +34,7 @@ function makeWorklet() {
     meters: vi.fn(async () => ({})),
     inputMeters: vi.fn(async () => ({})),
     mixerInputMeters: vi.fn(async () => ({})),
+    enableScenes: vi.fn(async () => false),
     dispose: vi.fn(async () => undefined),
   }
   const worklet = { node, ...calls } as unknown as RigWorkletNode

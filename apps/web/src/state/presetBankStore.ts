@@ -1,6 +1,6 @@
 /**
  * In-memory zustand mirror of the persisted preset bank (see
- * presetBankStore.ts), the scene store's sibling for the 512 preset slots.
+ * presetBankStore.ts): the 512 preset slots.
  * Everything that reads "what's in preset slot N" or writes a placement goes
  * through this store so the UI re-renders and persistence stays centralized.
  */
@@ -12,7 +12,7 @@ import { PRESET_SLOT_COUNT, type PresetBank } from '../presets/presetBank'
 export interface PresetBankStoreState {
   /** Exactly PRESET_SLOT_COUNT entries; a value is a presetStore id, null is empty. */
   slots: (string | null)[]
-  /** The slot that is loaded, once presets hold scenes (issue #712); null until one is chosen. */
+  /** The slot that is loaded; null until one is chosen. */
   active: number | null
   /** False until the bank has been read from IndexedDB - gates persistence and boot restore. */
   hydrated: boolean

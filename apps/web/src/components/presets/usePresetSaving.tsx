@@ -7,7 +7,6 @@ import { hasUnsavedChanges } from '../../presets/unsavedChanges'
 import { useCurrentPresetStore } from '../../state/currentPresetStore'
 import { useGraphStore } from '../../state/graphStore'
 import { usePresetBankStore } from '../../state/presetBankStore'
-import { useSceneStore } from '../../state/sceneStore'
 import { useSettingsStore } from '../../state/settingsStore'
 import styles from './usePresetSaving.module.css'
 
@@ -40,7 +39,7 @@ export function usePresetSaving(
   { place, preferredSlot, onSaved }: PresetSavingOptions,
 ): PresetSaving {
   const saved = useCurrentPresetStore((s) => s.saved)
-  const switching = useSceneStore((s) => s.switching)
+  const switching = useCurrentPresetStore((s) => s.switching)
   const warnUnsavedPreset = useSettingsStore((s) => s.warnUnsavedPreset)
   const [saveBusy, setSaveBusy] = useState(false)
   const [namingOpen, setNamingOpen] = useState(false)

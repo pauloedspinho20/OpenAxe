@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { MidiMapping } from '../../midi/midiConfigStore'
-import { createEmptyBank } from '../../scenes/sceneBankStore'
+import { normalizeBank } from '../../scenes/sceneBankStore'
 import { createEmptyPresetBank } from '../presetBankStore'
 import type { Preset, PresetBlockData } from '../types'
 import { moveTone, planMove, rigKey, type OldRigData } from './planMove'
@@ -43,7 +43,7 @@ function old(
 ): OldRigData {
   const bank = createEmptyPresetBank()
   presets.forEach((p, i) => (bank.slots[i] = p.id))
-  const sceneBank = createEmptyBank()
+  const sceneBank = normalizeBank({})!
   scenes.forEach((s, i) => {
     sceneBank.scenes[i]!.name = s.name ?? ''
     s.slots.forEach((v, slot) => (sceneBank.scenes[i]!.slots[slot] = v))

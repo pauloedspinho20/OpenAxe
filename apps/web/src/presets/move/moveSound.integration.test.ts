@@ -4,14 +4,13 @@
 // the difference has to stay below -90 dBFS.
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { setPresetScenesForTests } from '../../config/presetScenes'
+import { beforeAll, describe, expect, it } from 'vitest'
 import type { BlockKind, EffectParams } from '../../engine/blocks/Block'
 import { GraphRig } from '../../engine/GraphRig'
 import { cacheModelText } from '../../engine/modelPreloader'
 import { RigWorkletNode } from '../../engine/RigWorkletNode'
 import { SceneWriter, WorkletScenes } from '../../engine/SceneWriter'
-import { createEmptyBank } from '../../scenes/sceneBankStore'
+import { normalizeBank } from '../../scenes/sceneBankStore'
 import { useGraphStore } from '../../state/graphStore'
 import { applyPreset } from '../apply'
 import { createEmptyPresetBank } from '../presetBankStore'
@@ -49,14 +48,12 @@ beforeAll(async () => {
   await import(WORKLET.href)
   cacheModelText('wavenet', readFileSync(MODEL, 'utf8'))
 })
-afterAll(() => setPresetScenesForTests(false))
 
 const QUIET = 300
 const LOUD = 700
 
 /** Load a preset into a new engine and play a plucked note through it, at its master level. */
 async function render(preset: Preset, scenes: boolean): Promise<Float32Array> {
-  setPresetScenesForTests(scenes)
   const proc = new Processor({ processorOptions: { wasmModule, reverbKind: 8 } })
   const port: any = {
     onmessage: null,
@@ -161,7 +158,7 @@ describe('moved presets', () => {
     ]
     const bank = createEmptyPresetBank()
     presets.forEach((p, i) => (bank.slots[i] = p.id))
-    const scenes = createEmptyBank()
+    const scenes = normalizeBank({})!
     scenes.scenes[0]!.slots = [0, 4, 1, 2, 5, 3, null, null]
     const plan = planMove({ presets, bank, scenes, mappings: [] })
     expect(plan.presets).toHaveLength(2)

@@ -1,4 +1,3 @@
-import { presetScenesEnabled } from '../config/presetScenes'
 import { ensureMigrated } from './migration'
 
 /**
@@ -35,15 +34,15 @@ const DB_VERSION = 10
 
 /** Blob store: downloaded .nam/IR files, keyed by an explicit id (see assetCache.ts). */
 export const STORE_ASSETS = 'assets'
-/** Preset store: keyPath 'id', so put() uses each preset's own id as the key (see presetStore.ts). */
+/** Presets from before they had scenes: keyPath 'id'. Only read (see presets/move/). */
 export const STORE_PRESETS = 'presets'
 /** Tone3000 library metadata (what's been imported, who made it) - see src/tone3000/library.ts. */
 export const STORE_LIBRARY = 'library'
-/** Scene bank: keyPath 'id', a single row keyed 'default' (see scenes/sceneBankStore.ts). */
+/** The 64 scenes from before: keyPath 'id', a single row keyed 'default'. Only read. */
 export const STORE_SCENES = 'scenes'
-/** MIDI mapping config: keyPath 'id', a single row keyed 'midi-config' (see midi/midiConfigStore.ts). */
+/** MIDI mappings from before: keyPath 'id', a single row keyed 'midi-config'. Only read. */
 export const STORE_MIDI = 'midi'
-/** Preset bank: keyPath 'id', a single 512-slot row keyed 'default' (see presets/presetBankStore.ts). */
+/** Preset bank from before: keyPath 'id', a single 512-slot row keyed 'default'. Only read. */
 export const STORE_PRESET_BANK = 'presetBank'
 /** Media-center library (backing tracks + scores): keyPath 'id'; file bytes live in assets as `media:<id>` (see media/mediaDb.ts). */
 export const STORE_MEDIA = 'media'
@@ -51,18 +50,12 @@ export const STORE_MEDIA = 'media'
 export const STORE_SETLISTS = 'setlists'
 /** Per-block user presets: keyPath 'id' (see blockPresets/blockPresetStore.ts). Lowercase kebab-case so native app_storage accepts the store name directly. */
 export const STORE_BLOCK_PRESETS = 'block-presets'
-/** Presets with eight scenes (issue #713): keyPath 'id', the successor of `presets`. */
+/** Presets with eight scenes (issue #713): keyPath 'id' (see presets/presetStore.ts). */
 export const STORE_RIGS = 'rigs'
-/** Their 512 places, and the report of the move: the successor of `presetBank`. */
+/** Their 512 places, and the report of the move (see presets/presetBankStore.ts). */
 export const STORE_RIG_LIST = 'rig-list'
-/** MIDI mappings to those presets and scenes: the successor of `midi`. */
+/** MIDI mappings to those presets and scenes (see midi/midiConfigStore.ts). */
 export const STORE_RIG_MIDI = 'rig-midi'
-
-/** Where presets, their places and the MIDI mappings are, before or after the move to scenes. */
-export const presetStoreName = () => (presetScenesEnabled() ? STORE_RIGS : STORE_PRESETS)
-export const presetBankStoreName = () =>
-  presetScenesEnabled() ? STORE_RIG_LIST : STORE_PRESET_BANK
-export const midiStoreName = () => (presetScenesEnabled() ? STORE_RIG_MIDI : STORE_MIDI)
 
 /**
  * Which stores declare a keyPath, and what it is. `null` means an out-of-line

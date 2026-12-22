@@ -2,7 +2,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { Toaster } from '@openaxe/ui'
-import { setPresetScenesForTests } from '../../../config/presetScenes'
 import { useGraphStore } from '../../../state/graphStore'
 import { offerBypassInOtherScenes, removeBlockFromPreset } from '../sceneBlockMessages'
 import { CopyToScenesDialog, useCopyToScenes } from './CopyToScenesDialog'
@@ -11,12 +10,10 @@ const store = () => useGraphStore.getState()
 const button = (name: string) => screen.getByRole('button', { name })
 
 beforeEach(() => {
-  setPresetScenesForTests(true)
   store().loadGraph([], [], 1, false)
 })
 afterEach(() => {
   cleanup()
-  setPresetScenesForTests(false)
   store().loadGraph([], [], 1, false)
 })
 

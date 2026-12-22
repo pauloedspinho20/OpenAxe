@@ -6,6 +6,7 @@ import {
   type ContextMenuAnchor,
   type ContextMenuItem,
 } from '@openaxe/ui'
+import { sceneUi } from '../../../state/sceneUi'
 import { useGraphStore, type BlockInstance } from '../../../state/graphStore'
 import { useEngineVersion } from '../../../state/engineVersion'
 import { useSelection } from '../../../state/selection'
@@ -101,7 +102,6 @@ function BlockCardImpl({
   const block = rig?.getBlock(instance.id) ?? null
   const isEffect = EFFECT_KINDS.has(instance.kind)
   const hasBypass = isEffect || instance.kind === 'cab' || NAM_MODEL_KINDS.has(instance.kind)
-  const hasScenes = useGraphStore((s) => s.scenes !== null)
   // A string selector: the card re-renders only when its own name changes
   // (a second Send placed elsewhere turns this one into "Send 1"), never on
   // another block's knob drag.
@@ -273,7 +273,7 @@ function BlockCardImpl({
           } satisfies ContextMenuItem,
         ]
       : []),
-    ...(hasScenes
+    ...(sceneUi.visible
       ? [
           {
             id: 'copy-to-scenes',

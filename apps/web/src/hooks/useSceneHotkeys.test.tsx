@@ -2,39 +2,26 @@
 import { render, renderHook } from '@testing-library/react'
 import { fireEvent } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { setPresetScenesForTests } from '../config/presetScenes'
 import { useSceneHotkeys } from './useSceneHotkeys'
 
-const { goToSlotMock, selectPresetScene } = vi.hoisted(() => ({
-  goToSlotMock: vi.fn(),
-  selectPresetScene: vi.fn(),
-}))
+const { selectPresetScene } = vi.hoisted(() => ({ selectPresetScene: vi.fn() }))
 vi.mock('../scenes/sceneNavigator', () => ({
-  SceneNavigator: { goToSlot: goToSlotMock, selectPresetScene },
+  SceneNavigator: { selectPresetScene },
 }))
 
 describe('useSceneHotkeys', () => {
   beforeEach(() => {
-    goToSlotMock.mockClear()
+    selectPresetScene.mockClear()
   })
 
-  it('digit keys 1-8 switch to the matching slot (0-indexed)', () => {
+  it('digit keys 1-8 switch to the matching scene (0-indexed)', () => {
     renderHook(() => useSceneHotkeys())
 
     fireEvent.keyDown(window, { key: '3' })
-    expect(goToSlotMock).toHaveBeenCalledWith(2, { source: 'keyboard' })
+    expect(selectPresetScene).toHaveBeenCalledWith(2)
 
     fireEvent.keyDown(window, { key: '8' })
-    expect(goToSlotMock).toHaveBeenCalledWith(7, { source: 'keyboard' })
-  })
-
-  it('selects a scene of the preset when presets hold scenes', () => {
-    setPresetScenesForTests(true)
-    renderHook(() => useSceneHotkeys())
-    fireEvent.keyDown(window, { key: '6' })
-    expect(selectPresetScene).toHaveBeenCalledWith(5)
-    expect(goToSlotMock).not.toHaveBeenCalled()
-    setPresetScenesForTests(false)
+    expect(selectPresetScene).toHaveBeenCalledWith(7)
   })
 
   it('ignores keys outside 1-8', () => {
@@ -42,7 +29,7 @@ describe('useSceneHotkeys', () => {
     fireEvent.keyDown(window, { key: '9' })
     fireEvent.keyDown(window, { key: '0' })
     fireEvent.keyDown(window, { key: 'a' })
-    expect(goToSlotMock).not.toHaveBeenCalled()
+    expect(selectPresetScene).not.toHaveBeenCalled()
   })
 
   it('ignores the key while a modifier is held', () => {
@@ -51,13 +38,13 @@ describe('useSceneHotkeys', () => {
     fireEvent.keyDown(window, { key: '1', metaKey: true })
     fireEvent.keyDown(window, { key: '1', shiftKey: true })
     fireEvent.keyDown(window, { key: '1', altKey: true })
-    expect(goToSlotMock).not.toHaveBeenCalled()
+    expect(selectPresetScene).not.toHaveBeenCalled()
   })
 
   it('ignores a repeated key (held down)', () => {
     renderHook(() => useSceneHotkeys())
     fireEvent.keyDown(window, { key: '1', repeat: true })
-    expect(goToSlotMock).not.toHaveBeenCalled()
+    expect(selectPresetScene).not.toHaveBeenCalled()
   })
 
   it('does nothing while a text input is focused', () => {
@@ -66,7 +53,7 @@ describe('useSceneHotkeys', () => {
     const input = getByTestId('name')
     input.focus()
     fireEvent.keyDown(input, { key: '1' })
-    expect(goToSlotMock).not.toHaveBeenCalled()
+    expect(selectPresetScene).not.toHaveBeenCalled()
   })
 
   it('does nothing while a select is focused', () => {
@@ -79,19 +66,19 @@ describe('useSceneHotkeys', () => {
     const select = getByTestId('sel')
     select.focus()
     fireEvent.keyDown(select, { key: '1' })
-    expect(goToSlotMock).not.toHaveBeenCalled()
+    expect(selectPresetScene).not.toHaveBeenCalled()
   })
 
   it('removes the listener on unmount', () => {
     const { unmount } = renderHook(() => useSceneHotkeys())
     unmount()
     fireEvent.keyDown(window, { key: '1' })
-    expect(goToSlotMock).not.toHaveBeenCalled()
+    expect(selectPresetScene).not.toHaveBeenCalled()
   })
 
   it('ignores keys when disabled', () => {
     renderHook(() => useSceneHotkeys(false))
     fireEvent.keyDown(window, { key: '3' })
-    expect(goToSlotMock).not.toHaveBeenCalled()
+    expect(selectPresetScene).not.toHaveBeenCalled()
   })
 })

@@ -36,9 +36,9 @@ function buildWelcomeSteps(ctx: TourRuntimeContext): TourStepSpec[] {
   steps.push(
     {
       element: T('scene-bar'),
-      title: 'Scenes & Preset Slots',
+      title: 'Presets & Scenes',
       description:
-        'Each scene holds 8 live preset slots you can switch from the bar, with keys 1–8, or via MIDI. Hit SAVE whenever you tweak your rig.',
+        'A preset is one rig with 8 scenes: 8 sounds you can switch from the bar below, with keys 1–8, or via MIDI. Hit SAVE to keep your changes in all 8.',
       side: 'bottom',
       beforeEnter: (h) => h.ensureView('rig'),
     },
@@ -144,9 +144,9 @@ function buildRigSteps(ctx: TourRuntimeContext): TourStepSpec[] {
   const steps: TourStepSpec[] = [
     {
       element: T('scene-bar'),
-      title: 'Scenes & 8 Preset Slots',
+      title: 'Presets & 8 Scenes',
       description:
-        'Click SCENES to jump across scenes, tap slots 1–8 (or press keys 1–8) to switch presets, and use SAVE to store changes.',
+        'Click PRESETS for the full list or step with the arrows, tap scenes 1–8 (or press keys 1–8) to change sound, and use SAVE to store changes.',
       side: 'bottom',
       beforeEnter: (h) => h.ensureView('rig'),
     },
@@ -291,9 +291,9 @@ function buildScenesPresetsSteps(): TourStepSpec[] {
   return [
     {
       element: T('scene-slots'),
-      title: '8 Live Preset Slots',
+      title: '8 Scenes per Preset',
       description:
-        'Each scene holds 8 preset slots. Click a slot or press keys 1–8 to switch tones instantaneously.',
+        'Scenes share the preset’s blocks, cables and models, and each keeps its own knobs and bypass. Click one or press keys 1–8 to switch without a gap. EDIT names, colours, copies and levels it.',
       side: 'bottom',
       beforeEnter: (h) => h.ensureView('rig'),
     },
@@ -301,7 +301,7 @@ function buildScenesPresetsSteps(): TourStepSpec[] {
       element: T('scene-save'),
       title: 'Save & Browse Presets',
       description:
-        'SAVE turns active whenever your grid differs from the loaded preset. Click PRESETS to manage your full bank.',
+        'SAVE turns active whenever something differs from the saved preset, and stores all 8 scenes. REVERT goes back to the last save. Click PRESETS for the full list.',
       side: 'bottom',
       beforeEnter: (h) => h.ensureView('rig'),
     },
@@ -310,7 +310,7 @@ function buildScenesPresetsSteps(): TourStepSpec[] {
       fallbackElement: T('presets-list'),
       title: 'Preset Library & JSON Export',
       description:
-        'Save snapshots of your entire rig (blocks, cables, and parameters), or import and export individual presets as JSON.',
+        'Save snapshots of your entire rig (blocks, cables, and all 8 scenes), or import and export individual presets as JSON.',
       side: 'bottom',
       waitForSelector: T('presets-list'),
       beforeEnter: async (h) => {
@@ -333,26 +333,14 @@ function buildScenesPresetsSteps(): TourStepSpec[] {
     },
     {
       element: T('presets-list'),
-      title: 'Bank Slots & Unplaced Presets',
+      title: '512 Preset Places',
       description:
-        'Assign presets into bank slots or load unplaced presets directly onto the grid.',
+        'Every preset has a number that MIDI can call. Tag presets, or MOVE one to swap places with another.',
       side: 'top',
       waitForSelector: T('presets-list'),
       beforeEnter: async (h) => {
         await h.ensureView('rig')
         await h.ensureDialog('presets')
-      },
-    },
-    {
-      element: T('scenes-list'),
-      title: 'Scene Manager',
-      description:
-        'Name your scenes (e.g., setlist songs or amp families) and jump between them in one click.',
-      side: 'top',
-      waitForSelector: T('scenes-list'),
-      beforeEnter: async (h) => {
-        await h.ensureView('rig')
-        await h.ensureDialog('scenes')
       },
     },
   ]
@@ -417,7 +405,7 @@ function buildMidiSteps(): TourStepSpec[] {
       fallbackElement: T('midi-status'),
       title: 'Footswitch & Parameter Bindings',
       description:
-        'Map Note On, CC, or Program Change messages to preset slots 1–8, scene navigation, or any effect knob.',
+        'Map Note On, CC, or Program Change messages to scenes 1–8, presets, or any effect knob.',
       side: 'top',
       waitForSelector: T('midi-status'),
       beforeEnter: (h) => h.ensureDialog('midi'),
@@ -625,7 +613,7 @@ function buildTabsSteps(): TourStepSpec[] {
       fallbackElement: T('media-stage'),
       title: 'ToneLink Auto-Switching',
       description:
-        'Link a scene and per-section preset slots to a tab so OpenAxe switches from clean to lead automatically as it plays.',
+        'Give each section of a tab a preset and scene, so OpenAxe switches from clean to lead automatically as it plays.',
       side: 'bottom',
       skipIfMissing: true,
       beforeEnter: (h) => h.ensureView('tabs'),
@@ -720,7 +708,7 @@ function buildPlayerSteps(): TourStepSpec[] {
       fallbackElement: T('media-stage'),
       title: 'ToneLink Auto-Switching',
       description:
-        'Link a scene and per-marker preset slots to a track so OpenAxe switches from clean to lead automatically as it plays.',
+        'Give each marker of a track a preset and scene, so OpenAxe switches from clean to lead automatically as it plays.',
       side: 'bottom',
       skipIfMissing: true,
       beforeEnter: (h) => h.ensureView('player'),
@@ -1317,8 +1305,8 @@ export const TOUR_CATALOG: readonly TourDefinition[] = [
   },
   {
     id: 'scenes-presets',
-    title: 'Scenes & Presets',
-    description: '8-slot scenes, live switching, bank management, and JSON export',
+    title: 'Presets & Scenes',
+    description: '8 scenes per preset, live switching, the preset list, and JSON export',
     category: 'dialog',
     buildSteps: buildScenesPresetsSteps,
   },
@@ -1332,7 +1320,7 @@ export const TOUR_CATALOG: readonly TourDefinition[] = [
   {
     id: 'midi',
     title: 'MIDI Control',
-    description: 'Footswitch slots, scene jumps, and MIDI Learn knob bindings',
+    description: 'Footswitch scenes, preset changes, and MIDI Learn knob bindings',
     category: 'dialog',
     buildSteps: buildMidiSteps,
   },

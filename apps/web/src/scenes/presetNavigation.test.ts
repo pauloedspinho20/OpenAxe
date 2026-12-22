@@ -1,13 +1,10 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { setPresetScenesForTests } from '../config/presetScenes'
 import { actionLabel } from '../midi/actions'
 import { createEmptyPresetBank, normalizePresetBank } from '../presets/presetBankStore'
 import type { Preset, PresetRig } from '../presets/types'
 import { useGraphStore } from '../state/graphStore'
 import { usePresetBankStore } from '../state/presetBankStore'
-import { useSceneStore } from '../state/sceneStore'
-import { createEmptyBank } from './sceneBankStore'
 
 const { applyPresetMock } = vi.hoisted(() => ({ applyPresetMock: vi.fn() }))
 vi.mock('../presets/apply', () => ({ applyPreset: applyPresetMock }))
@@ -25,7 +22,6 @@ const loaded = () => applyPresetMock.mock.calls.map(([, preset]) => (preset as P
 /** Presets with eight scenes (issue #712): what MIDI, keys and gestures drive. */
 describe('preset navigation', () => {
   beforeEach(() => {
-    setPresetScenesForTests(true)
     applyPresetMock.mockReset()
     applyPresetMock.mockImplementation(async () => {
       await new Promise((r) => setTimeout(r, 5))
@@ -33,15 +29,11 @@ describe('preset navigation', () => {
       return { missingAssets: [] }
     })
     useGraphStore.getState().loadGraph([], [], 1, false)
-    const scenes = createEmptyBank()
-    scenes.scenes[2]!.slots[1] = 7
-    scenes.activeScene = 2
-    scenes.activeSlot = 1
-    useSceneStore.getState().hydrate(scenes)
     const bank = createEmptyPresetBank()
     bank.slots[0] = 'a'
     bank.slots[7] = 'b'
     bank.slots[500] = 'c'
+    bank.active = 7
     usePresetBankStore.getState().hydrate(bank)
     SceneNavigator.setTarget({
       rig: { listBlockIds: () => [] } as unknown as PresetRig,
@@ -50,11 +42,10 @@ describe('preset navigation', () => {
   })
   afterEach(() => {
     SceneNavigator.setTarget(null)
-    setPresetScenesForTests(false)
     useGraphStore.getState().loadGraph([], [], 1, false)
   })
 
-  it('starts on the preset the old scene slot pointed at', async () => {
+  it('starts on the preset that was loaded last', async () => {
     await SceneNavigator.reloadActive()
     expect([active(), loaded()]).toEqual([7, ['b']])
   })

@@ -36,7 +36,6 @@ import {
   bypassInOtherScenes,
   copyBlockSettings,
 } from '../presets/scenes'
-import { presetScenesEnabled } from '../config/presetScenes'
 
 export interface BlockInstance {
   id: string
@@ -63,8 +62,8 @@ export interface GraphState {
   masterMuted: boolean
   /** Programmatic output silence while the tuner dialog is open - separate from the user's saved mute. */
   tunerMuted: boolean
-  /** The preset's eight scenes (issue #712), or null while the feature is off. See presets/scenes.ts. */
-  scenes: PresetScene[] | null
+  /** The preset's eight scenes (issue #712). See presets/scenes.ts. */
+  scenes: PresetScene[]
   /** The scene the blocks show and edits go to. */
   activeScene: number
 
@@ -125,11 +124,8 @@ function toValidatable(blocks: BlockInstance[]): Map<string, ValidatableBlock> {
   return map
 }
 
-function relayMutes(
-  state: GraphState,
-  blocks: BlockInstance[],
-): { scenes: PresetScene[] } | undefined {
-  return state.scenes ? { scenes: shareRelayMutes(state.blocks, blocks, state.scenes) } : undefined
+function relayMutes(state: GraphState, blocks: BlockInstance[]): { scenes: PresetScene[] } {
+  return { scenes: shareRelayMutes(state.blocks, blocks, state.scenes) }
 }
 
 function newEdgeId(): string {
@@ -254,34 +250,34 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
   masterLevel: 1,
   masterMuted: false,
   tunerMuted: false,
-  scenes: presetScenesEnabled() ? createScenes([]) : null,
+  scenes: createScenes([]),
   activeScene: 0,
 
   selectScene: (scene) =>
     set((state) => {
       const { scenes, activeScene } = state
-      if (!scenes?.[scene] || scene === activeScene) return state
-      return showScenes(state.blocks, currentScenes({ ...state, scenes }), scene)
+      if (!scenes[scene] || scene === activeScene) return state
+      return showScenes(state.blocks, currentScenes(state), scene)
     }),
 
   updateScene: (scene, change) =>
     set((state) => {
-      if (!state.scenes?.[scene]) return state
+      if (!state.scenes[scene]) return state
       return { scenes: state.scenes.map((s, i) => (i === scene ? { ...s, ...change } : s)) }
     }),
 
   pasteScene: (scene, copied) =>
     set((state) => {
-      if (!state.scenes?.[scene]) return state
-      const scenes = currentScenes({ ...state, scenes: state.scenes })
+      if (!state.scenes[scene]) return state
+      const scenes = currentScenes(state)
       scenes[scene] = completeScene(copied, state.blocks)
       return showScenes(state.blocks, scenes, state.activeScene)
     }),
 
   swapScenes: (a, b) =>
     set((state) => {
-      if (!state.scenes?.[a] || !state.scenes[b] || a === b) return state
-      const scenes = currentScenes({ ...state, scenes: state.scenes })
+      if (!state.scenes[a] || !state.scenes[b] || a === b) return state
+      const scenes = currentScenes(state)
       const [first, second] = [scenes[a]!, scenes[b]!]
       scenes[a] = completeScene(second, state.blocks)
       scenes[b] = completeScene(first, state.blocks)
@@ -291,17 +287,17 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
   copyBlockToScenes: (id, targets, withBypass) =>
     set((state) => {
       const block = state.blocks.find((b) => b.id === id)
-      if (!state.scenes || !block) return state
+      if (!block) return state
       return {
-        scenes: copyBlockSettings({ ...state, scenes: state.scenes }, block, targets, withBypass),
+        scenes: copyBlockSettings(state, block, targets, withBypass),
       }
     }),
 
   bypassBlockInOtherScenes: (id) =>
     set((state) => {
       const block = state.blocks.find((b) => b.id === id)
-      if (!state.scenes || !block) return state
-      return { scenes: bypassInOtherScenes({ ...state, scenes: state.scenes }, block) }
+      if (!block) return state
+      return { scenes: bypassInOtherScenes(state, block) }
     }),
 
   addBlock: (kind, row, col) => {
@@ -328,8 +324,7 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
       params: block.params,
       ...(!startsOnInEveryScene(kind) && { bypass: true }),
     }
-    const scenes =
-      state.scenes?.map((s) => ({ ...s, blocks: { ...s.blocks, [id]: elsewhere } })) ?? null
+    const scenes = state.scenes.map((s) => ({ ...s, blocks: { ...s.blocks, [id]: elsewhere } }))
     set({ blocks, edges, scenes })
     return id
   },
@@ -365,12 +360,11 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
         }
       }
     }
-    const scenes =
-      state.scenes?.map((s) => {
-        const { [id]: _removed, ...kept } = s.blocks
-        void _removed
-        return { ...s, blocks: kept }
-      }) ?? null
+    const scenes = state.scenes.map((s) => {
+      const { [id]: _removed, ...kept } = s.blocks
+      void _removed
+      return { ...s, blocks: kept }
+    })
     set({ blocks, edges: next, scenes })
   },
 
@@ -537,14 +531,14 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
     // Legacy send-1..return-2 kinds migrate here, and relay numbering is
     // repaired, so every caller (presets, scenes, undo snapshots) gets it.
     const normalized = normalizeRelays(blocks)
-    const scenes = presetScenesEnabled() ? (saved?.scenes ?? createScenes(normalized)) : null
+    const scenes = saved?.scenes ?? createScenes(normalized)
     set({
       blocks: normalized,
       edges,
       masterLevel,
       masterMuted,
       scenes,
-      activeScene: scenes ? (saved?.activeScene ?? 0) : 0,
+      activeScene: saved?.activeScene ?? 0,
     })
     // Reconcile no longer bumps on param-only passes, but a loaded graph can
     // reuse live block ids while their models/IRs changed underneath.

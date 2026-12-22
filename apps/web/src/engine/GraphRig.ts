@@ -12,7 +12,6 @@ import { messageAgeMs, scheduleOffsetFrames, setSynthMidiSink } from '../midi/sy
 import { RigBlock } from './RigBlock'
 import { StagedRig } from './StagedRig'
 import { SceneWriter, WorkletScenes } from './SceneWriter'
-import { presetScenesEnabled } from '../config/presetScenes'
 import { NativeAnalyser, peakSineSource } from '../native/NativeAnalyser'
 import type { PresetRig, StageCapableRig, StagedPresetRig } from '../presets/types'
 import type { RelayPingStatus } from './relayPing'
@@ -84,7 +83,7 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig {
   static async create(context: AudioContext): Promise<GraphRig> {
     const worklet = await RigWorkletNode.create(context)
     const rig = new GraphRig(context, worklet)
-    if (presetScenesEnabled() && (await worklet.enableScenes(false))) {
+    if (await worklet.enableScenes(false)) {
       rig.scenes = new SceneWriter(new WorkletScenes(worklet, false))
     }
     rig.startMeterPolling()

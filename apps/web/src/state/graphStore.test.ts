@@ -1,6 +1,5 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { setPresetScenesForTests } from '../config/presetScenes'
 import { useGraphStore, type BlockInstance, type EdgeInstance } from './graphStore'
 import { jack } from '../engine/gridConfig'
 
@@ -431,11 +430,9 @@ describe('graphStore', () => {
 
 describe('scenes and relays (issue #712)', () => {
   beforeEach(() => {
-    setPresetScenesForTests(true)
     useGraphStore.getState().loadGraph([], [], 1, false)
   })
   afterEach(() => {
-    setPresetScenesForTests(false)
     useGraphStore.getState().loadGraph([], [], 1, false)
   })
 

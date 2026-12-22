@@ -88,17 +88,14 @@ real validation - malformed/hand-edited preset files fail with a specific messag
 is wrong, not a generic parse error) for the portable format, plus thin browser-only
 `downloadPresetAsFile`/`readPresetFromFile` helpers the UI/UX epic wires to buttons.
 
-## Factory presets (`factoryPresets.ts`)
+## Starter presets
 
-Three bundled starter presets (Clean Boost, Bedroom Overdrive, Ambient Swell) - FX-chain-only, no
-`modelId`/`irId`. Same reasoning as the effects suite's licensing note, applied to sample content
-instead of code: we don't bundle any third-party `.nam`/IR files, so a factory pack that also
-recommends a specific amp model isn't possible yet. `installFactoryPresets()` seeds whichever ones
-aren't already saved (by id), and never overwrites one a user has customized.
+The app's starters are in `src/factory/factoryRigs.ts`: two effects-only presets that work offline, and three
+that use the curated Tone3000 pack. `factoryPresets.ts` only builds the rig embedded in the landing page.
 
 ## Presets with eight scenes, and moving the old ones (`move/`)
 
-While `presetScenesEnabled()` is on, presets, their 512 places and the MIDI mappings live in the
+Presets, their 512 places and the MIDI mappings live in the
 `rigs`, `rig-list` and `rig-midi` stores (issue #713). `movePresetsOnce()` fills them on the first
 start from the old `presets`, `presetBank`, `scenes` and `midi` stores:
 

@@ -34,7 +34,7 @@ test('Synth is in the palette as Synth, with block presets and the structured si
   page,
 }) => {
   await powerOn(page)
-  await page.getByRole('button', { name: 'Add a block at row 1, column 4' }).click()
+  await page.getByRole('button', { name: 'Add a block at row 1, column 6' }).click()
   await page.getByRole('menuitem', { name: 'Synth', exact: true }).click()
   const card = page.getByRole('button', {
     name: 'Synth block - click or Enter to edit, arrow keys to move',
