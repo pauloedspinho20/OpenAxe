@@ -9,7 +9,7 @@
  */
 import type { BlockKind, EffectParams } from '../engine/blocks/Block'
 import { NAM_MODEL_KINDS } from '../engine/blocks/blockRegistry'
-import type { PresetBlockChannel } from './types'
+import type { PresetBlockChannel, PresetScene } from './types'
 
 /** Mirrors OPENAXE_CHANNEL_COUNT. */
 export const CHANNEL_COUNT = 4
@@ -66,6 +66,38 @@ export function showChannel<B extends ChannelBlock>(block: B, channel: number): 
 export function startChannels<B extends ChannelBlock>(block: B): B {
   if (block.channels || !hasChannelsKind(block.kind)) return block
   return { ...block, channel: 0, channels: [contentOf(block), null, null, null] }
+}
+
+/** For each channel, the scenes that are on it. `now` is the scene the block shows. */
+export function scenesOnChannels(
+  block: ChannelBlock & { id: string },
+  scenes: readonly PresetScene[],
+  now: number,
+): number[][] {
+  const users: number[][] = Array.from({ length: CHANNEL_COUNT }, () => [])
+  if (!block.channels) return users
+  scenes.forEach((scene, i) => {
+    const own = i === now ? undefined : scene.blocks[block.id]?.channel
+    users[usableChannel(block, own)]!.push(i)
+  })
+  return users
+}
+
+/**
+ * Put settings into some of a block's channels; null empties one, which must not be
+ * in use by a scene.
+ */
+export function fillChannels<B extends ChannelBlock>(
+  block: B,
+  contents: ReadonlyMap<number, EffectParams | null>,
+): B {
+  const now = channelOf(block)
+  if (now === undefined) return block
+  const channels = currentChannels(block)
+  for (const [i, params] of contents) {
+    if (params || i !== now) channels[i] = params && { ...channels[i], params }
+  }
+  return { ...block, params: contents.get(now) ?? block.params, channels }
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null

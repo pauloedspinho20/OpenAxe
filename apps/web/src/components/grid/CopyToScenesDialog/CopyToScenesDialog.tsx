@@ -3,10 +3,17 @@ import { create } from 'zustand'
 import { Dialog, HardwareButton, toast } from '@openaxe/ui'
 import { useGraphStore } from '../../../state/graphStore'
 import { blockInstanceLabel } from '../blockOptions'
+import { channelLetter } from '../ChannelSelector/channelText'
 import styles from './CopyToScenesDialog.module.css'
 
 /** Which block's settings are being copied; opened from the block's menus. */
 export const useCopyToScenes = create<{ blockId: string | null }>(() => ({ blockId: null }))
+
+/** A block with channels gives other scenes its letter, not its settings (issue #731). */
+export const copyToScenesLabel = (block: { channel?: number; channels?: unknown }): string =>
+  block.channels
+    ? `Use channel ${channelLetter(block.channel ?? 0)} in scenes`
+    : 'Copy settings to scenes'
 
 const close = () => useCopyToScenes.setState({ blockId: null })
 
@@ -15,19 +22,28 @@ export function CopyToScenesDialog() {
   const blockId = useCopyToScenes((s) => s.blockId)
   const blocks = useGraphStore((s) => s.blocks)
   const block = blocks.find((b) => b.id === blockId)
+  const letter = block?.channels ? channelLetter(block.channel ?? 0) : null
   return (
     <Dialog
       open={block !== undefined}
       onClose={close}
-      title={block ? `Copy ${blockInstanceLabel(block, blocks)} settings` : ''}
+      title={
+        !block
+          ? ''
+          : letter
+            ? `Use ${blockInstanceLabel(block, blocks)} channel ${letter}`
+            : `Copy ${blockInstanceLabel(block, blocks)} settings`
+      }
+      // Above the block's details, where it can be opened from.
+      zIndex={330}
       mobilePresentation="sheet"
     >
-      {block && <CopyForm key={block.id} blockId={block.id} />}
+      {block && <CopyForm key={block.id} blockId={block.id} letter={letter} />}
     </Dialog>
   )
 }
 
-function CopyForm({ blockId }: { blockId: string }) {
+function CopyForm({ blockId, letter }: { blockId: string; letter: string | null }) {
   const scenes = useGraphStore((s) => s.scenes)
   const active = useGraphStore((s) => s.activeScene)
   const [chosen, setChosen] = useState<readonly number[]>([])
@@ -44,11 +60,16 @@ function CopyForm({ blockId }: { blockId: string }) {
       onSubmit={(e) => {
         e.preventDefault()
         useGraphStore.getState().copyBlockToScenes(blockId, targets, withBypass)
-        toast.success(`Copied to ${targets.length === 1 ? '1 scene' : `${targets.length} scenes`}`)
+        const where = targets.length === 1 ? '1 scene' : `${targets.length} scenes`
+        toast.success(letter ? `${where} now on channel ${letter}` : `Copied to ${where}`)
         close()
       }}
     >
-      <div className={styles.scenes} role="group" aria-label="Scenes to copy to">
+      <div
+        className={styles.scenes}
+        role="group"
+        aria-label={letter ? 'Scenes to change' : 'Scenes to copy to'}
+      >
         {others.map(({ i, name }) => (
           <HardwareButton
             key={i}
@@ -75,7 +96,11 @@ function CopyForm({ blockId }: { blockId: string }) {
         active={withBypass}
         onClick={() => setWithBypass(!withBypass)}
       />
-      <HardwareButton label="Copy" type="submit" disabled={targets.length === 0} />
+      <HardwareButton
+        label={letter ? `Use ${letter}` : 'Copy'}
+        type="submit"
+        disabled={targets.length === 0}
+      />
     </form>
   )
 }

@@ -986,6 +986,11 @@ static_assert(OPENAXE_CHANNEL_COUNT == openaxe::engine::kChannelCount);
 
 int32_t openaxe_enable_channels(OpenAxeGraph* graph) { return LiveEngine(graph)->EnableChannels() ? 1 : 0; }
 
+int32_t openaxe_disable_channels(OpenAxeGraph* graph) {
+  LiveEngine(graph)->DisableChannels();
+  return LiveEngine(graph)->ChannelsEnabled() ? 0 : 1;
+}
+
 int32_t openaxe_channels_enabled(OpenAxeGraph* graph) { return LiveEngine(graph)->ChannelsEnabled() ? 1 : 0; }
 
 int32_t openaxe_select_channel(OpenAxeGraph* graph, int32_t block_id, int32_t channel) {
@@ -1110,6 +1115,10 @@ OpenAxeCommitResult openaxe_asset_commit(OpenAxeGraph* graph, int32_t block_id, 
 
 int32_t openaxe_set_channel_loading(OpenAxeGraph* graph, int32_t block_id, int32_t channel, int32_t loading) {
   return LiveEngine(graph)->SetChannelLoading(block_id, channel, loading != 0) ? 1 : 0;
+}
+
+int32_t openaxe_clear_channel(OpenAxeGraph* graph, int32_t block_id, int32_t channel) {
+  return LiveEngine(graph)->ClearChannel(block_id, channel) ? 1 : 0;
 }
 
 int32_t openaxe_serialize_state(OpenAxeGraph* graph, char* out_json, int32_t capacity) {

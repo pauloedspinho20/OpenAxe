@@ -78,6 +78,11 @@ static void TestLoads() {
       CHECK(block["channels"][1]["inputTrim"] == 0.5);
       CHECK(block["channels"][2].is_null());
       CHECK(block["scenes"][0]["channel"] == "A" && block["scenes"][3]["channel"] == "B");
+      CHECK(call("scenes", {{"op", "clearChannel"}, {"blockId", "a"}, {"channel", 1}})["ok"] == false);
+      CHECK(call("scenes", {{"op", "write"}, {"scene", 3}, {"channels", json::array({
+          {{"blockId", "a"}, {"channel", 0}}})}})["ok"] == true);
+      CHECK(call("scenes", {{"op", "clearChannel"}, {"blockId", "a"}, {"channel", 1}})["ok"] == true);
+      CHECK(json::parse(bridge.GetStateJson())["blocks"][0]["channels"][1].is_null());
     }
     openaxe_graph_destroy(graph);
   }

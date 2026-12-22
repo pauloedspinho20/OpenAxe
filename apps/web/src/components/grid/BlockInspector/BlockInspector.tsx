@@ -1,4 +1,4 @@
-import { AllScenesLabel } from '../../scenes/AllScenesLabel/AllScenesLabel'
+import { ChannelSelector } from '../ChannelSelector/ChannelSelector'
 import { useEffect, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import {
@@ -264,6 +264,15 @@ export function BlockInspector({
     </>
   )
 
+  const channelLetters = (
+    <ChannelSelector
+      blockId={blockId}
+      rig={rig}
+      context={context}
+      variant={isMobile ? 'letters' : 'column'}
+    />
+  )
+
   const modelDetailsNode = isAssetKind && (
     <NamModelDetails
       open={detailsOpen}
@@ -391,9 +400,9 @@ export function BlockInspector({
                 onClick={() => fileInputRef.current?.click()}
                 label={`UPLOAD ${isIr ? 'IR' : 'NAM'}`}
               />
-              <AllScenesLabel />
             </div>
           )}
+          {isAssetKind && channelLetters}
 
           {!block && <p className={styles.empty}>Power on to edit this block.</p>}
 
@@ -452,7 +461,6 @@ export function BlockInspector({
         onClick={() => fileInputRef.current?.click()}
         label={`UPLOAD ${isIr ? 'IR' : 'NAM'}`}
       />
-      <AllScenesLabel />
     </div>
   )
 
@@ -470,6 +478,7 @@ export function BlockInspector({
             {!block && (
               <div className={styles.meterAndParams}>
                 <p className={styles.empty}>Power on to edit this block.</p>
+                {isAssetKind && channelLetters}
                 {desktopAssetButtons}
               </div>
             )}
@@ -486,12 +495,14 @@ export function BlockInspector({
                   </>
                 )}
                 {loaded && (
-                  <ModelThumbnail
-                    kind={instance.kind}
-                    name={loaded.name}
-                    imageUrl={libraryEntry?.tone?.images?.[0] ?? libraryEntry?.imageUrl ?? null}
-                    onClick={() => setDetailsOpen(true)}
-                  />
+                  <span className={styles.thumbnail}>
+                    <ModelThumbnail
+                      kind={instance.kind}
+                      name={loaded.name}
+                      imageUrl={libraryEntry?.tone?.images?.[0] ?? libraryEntry?.imageUrl ?? null}
+                      onClick={() => setDetailsOpen(true)}
+                    />
+                  </span>
                 )}
                 {rig && instance.kind === 'looper' && <LooperControls rig={rig} muted={bypassed} />}
                 {/* The Mixer already puts each channel in an inner panel of its own. */}
@@ -504,6 +515,7 @@ export function BlockInspector({
                   block={block}
                   variant="compact"
                 />
+                {isAssetKind && channelLetters}
                 {desktopAssetButtons}
                 <div className={styles.buttons}>
                   {isAssetKind && (
