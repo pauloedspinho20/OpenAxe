@@ -31,6 +31,7 @@ function captureBlock(rig: PresetRig, stored: BlockInstance): PresetBlockData {
     modelName: model?.name ?? null,
     irId: ir?.id ?? null,
     irName: ir?.name ?? null,
+    ...(stored.loop && { loop: stored.loop }),
   }
 }
 

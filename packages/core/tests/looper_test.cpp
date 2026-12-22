@@ -576,6 +576,172 @@ void TestResample() {
   }
 }
 
+using T = openaxe::dsp::LoopTransfer;
+
+// The loop as it would be saved, read in pieces with `between` called after each.
+std::vector<float> ReadOut(Rig& rig, const std::function<void(int)>& between = [](int) {}) {
+  const int length = rig.looper.Transfer(T::kReadBegin, 0, nullptr, 0);
+  std::vector<float> audio(static_cast<size_t>(std::max(length, 0)) * 2);
+  for (int at = 0, piece = 0; at < length; at += 1000, ++piece) {
+    const int frames = std::min(1000, length - at);
+    if (rig.looper.Transfer(T::kRead, at, &audio[2 * static_cast<size_t>(at)], frames) != frames) return {};
+    between(piece);
+  }
+  return audio;
+}
+
+int LoadIn(Rig& rig, std::vector<float> audio) {
+  const int length = static_cast<int>(audio.size() / 2);
+  int begun = rig.looper.Transfer(T::kLoadBegin, 0, nullptr, length);
+  for (int tries = 0; begun == openaxe::dsp::kLoopTransferBusy && tries < 10; ++tries) {
+    rig.Run(kBlock);
+    begun = rig.looper.Transfer(T::kLoadBegin, 0, nullptr, length);
+  }
+  if (begun != 1) return begun;
+  for (int at = 0; at < length; at += 1000) {
+    rig.looper.Transfer(T::kLoadWrite, at, &audio[2 * static_cast<size_t>(at)], std::min(1000, length - at));
+    rig.Run(kBlock);
+  }
+  return rig.looper.Transfer(T::kLoadEnd, 0, nullptr, 0);
+}
+
+// Issue #717: what is saved is the loop as it was when Save was pressed.
+void TestSave() {
+  Rig rig;
+  OPENAXE_EXPECT(ReadOut(rig).empty() && !rig.looper.Status().unsaved);
+  rig.source = Noise;
+  rig.Do(C::kRecord);
+  rig.Run(5000);
+  OPENAXE_EXPECT(ReadOut(rig).empty() && rig.looper.Status().unsaved);  // not closed yet
+  rig.Do(C::kRecord);
+  rig.Run(1);
+  OPENAXE_EXPECT(rig.looper.Transfer(T::kReadBegin, 0, nullptr, 0) == openaxe::dsp::kLoopTransferBusy);
+  rig.Run(9999);
+  const std::vector<float> first = ReadOut(rig);
+  OPENAXE_EXPECT(first.size() == 10000);
+  OPENAXE_EXPECT(first[2 * 3000] == Noise(3000) && first[2 * 3000 + 1] == -Noise(3000));
+  rig.looper.Transfer(T::kReadEnd, 0, nullptr, 0);  // an export
+  OPENAXE_EXPECT(rig.looper.Status().unsaved);
+  rig.looper.Transfer(T::kReadEnd, 1, nullptr, 0);
+  OPENAXE_EXPECT(!rig.looper.Status().unsaved);
+
+  // A layer that starts, ends, is undone and brought back meanwhile is not in it.
+  const std::vector<float> during = ReadOut(rig, [&](int piece) {
+    if (piece == 0) rig.Do(C::kOverdub);
+    if (piece == 2) rig.Do(C::kPlay);
+    if (piece == 3) rig.Do(C::kUndo);
+    rig.Run(1500);
+  });
+  OPENAXE_EXPECT(during == first);
+  OPENAXE_EXPECT(!rig.looper.Status().unsaved);  // undone: the saved loop again
+  rig.Press(C::kUndo);
+  OPENAXE_EXPECT(rig.looper.Status().unsaved);
+  const std::vector<float> layered = ReadOut(rig);
+  OPENAXE_EXPECT(layered.size() == first.size() && layered != first);
+  // Started during a layer: without it.
+  rig.Press(C::kOverdub);
+  OPENAXE_EXPECT(ReadOut(rig, [&](int) { rig.Run(700); }) == layered);
+  rig.looper.Transfer(T::kReadEnd, 1, nullptr, 0);
+  OPENAXE_EXPECT(rig.looper.Status().unsaved);
+  rig.Press(C::kUndo);
+  OPENAXE_EXPECT(!rig.looper.Status().unsaved);
+  // Over an undone layer, and with the read taken from either side of it.
+  OPENAXE_EXPECT(ReadOut(rig, [&](int piece) {
+                   if (piece == 0) rig.Do(C::kOverdub);
+                   rig.Run(700);
+                 }) == layered);
+  // A second layer takes the memory the read depends on: it ends, never mixes.
+  rig.Press(C::kPlay);
+  OPENAXE_EXPECT(ReadOut(rig, [&](int piece) {
+                   if (piece == 0 || piece == 2) rig.Do(C::kOverdub);
+                   if (piece == 1) rig.Do(C::kPlay);
+                   rig.Run(2000);
+                 }).empty());
+  rig.Press(C::kPlay);
+  OPENAXE_EXPECT(ReadOut(rig, [&](int piece) {
+                   if (piece == 0) rig.Do(C::kClear);
+                   if (piece == 1) rig.Do(C::kRecord);
+                   rig.Run(600);
+                 }).empty());
+}
+
+void TestLoad() {
+  Rig rig;
+  rig.source = Noise;
+  rig.Do(C::kRecord);
+  rig.Do(C::kRecord, 30011);
+  rig.Run(31000);
+  const std::vector<float> saved = ReadOut(rig);
+  rig.Press(C::kOverdub);
+  rig.source = kSilence;
+  rig.Press(C::kHalfSpeed);
+
+  // Loading fades out what plays, and nothing but Clear does anything until it is there.
+  const std::vector<float> before = rig.Run(1);
+  std::vector<float> tail;
+  OPENAXE_EXPECT(rig.looper.Transfer(T::kLoadBegin, 0, nullptr, 30011) == openaxe::dsp::kLoopTransferBusy);
+  tail = rig.Run(2 * kFade);
+  OPENAXE_EXPECT(Peak(std::vector<float>(tail.begin(), tail.begin() + 100)) > 0.05f && tail.back() == 0.0f);
+  rig.Press(C::kRecord);
+  OPENAXE_EXPECT(rig.State() == S::kEmpty);
+  OPENAXE_EXPECT(LoadIn(rig, saved) == 1);
+  LooperStatus status = rig.looper.Status();
+  OPENAXE_EXPECT(status.state == S::kStopped && status.length == 30011 && status.position == 0);
+  OPENAXE_EXPECT(!status.unsaved && !status.half_speed && !status.can_undo && !status.can_redo);
+  OPENAXE_EXPECT(ReadOut(rig) == saved);  // to the last bit
+  rig.Do(C::kPlay);
+  const std::vector<float> heard = rig.Run(2 * 30011);
+  float worst = 0.0f;
+  for (size_t i = kFade; i < heard.size(); ++i) worst = std::max(worst, std::fabs(heard[i] - saved[2 * (i % 30011)]));
+  OPENAXE_EXPECT(worst < 1e-6f);
+  OPENAXE_EXPECT(rig.looper.PlaysStereo());
+
+  // A mono loop stays mono; a layer on a loaded loop can be undone to exactly it.
+  std::vector<float> mono(saved);
+  for (size_t i = 0; i < mono.size(); i += 2) mono[i + 1] = mono[i];
+  OPENAXE_EXPECT(LoadIn(rig, mono) == 1);
+  rig.Press(C::kPlay);
+  OPENAXE_EXPECT(!rig.looper.PlaysStereo());
+  rig.source = Noise;
+  rig.Press(C::kOverdub);
+  OPENAXE_EXPECT(rig.looper.Status().unsaved);
+  rig.Press(C::kUndo);
+  OPENAXE_EXPECT(ReadOut(rig) == mono && !rig.looper.Status().unsaved);
+
+  // Given up, by Clear or by the one who loads.
+  for (const bool clear : {true, false}) {
+    rig.looper.Transfer(T::kLoadBegin, 1, nullptr, 9000);
+    if (clear) {
+      rig.Press(C::kClear);
+    } else {
+      rig.looper.Transfer(T::kLoadCancel, 0, nullptr, 0);
+    }
+    OPENAXE_EXPECT(rig.looper.Transfer(T::kLoadWrite, 0, mono.data(), 100) == 0);
+    OPENAXE_EXPECT(rig.looper.Transfer(T::kLoadEnd, 0, nullptr, 0) == 0);
+    rig.Press(C::kRecord);
+    OPENAXE_EXPECT(rig.State() == S::kRecording);
+  }
+  // Too short, too long and out of bounds.
+  OPENAXE_EXPECT(rig.looper.Transfer(T::kLoadBegin, 1, nullptr, 100) == 0);
+  OPENAXE_EXPECT(rig.looper.Transfer(T::kLoadBegin, 1, nullptr, 120 * 48000 + 1) == 0);
+  OPENAXE_EXPECT(rig.State() == S::kRecording);
+  OPENAXE_EXPECT(rig.looper.Transfer(T::kLoadBegin, 1, nullptr, 9000) == 1);
+  OPENAXE_EXPECT(rig.looper.Transfer(T::kLoadWrite, 8950, mono.data(), 100) == 0);
+  OPENAXE_EXPECT(rig.looper.Transfer(T::kLoadWrite, -1, mono.data(), 100) == 0);
+}
+
+// In pieces, the resampled loop is the same as in one go.
+void TestResamplePieces() {
+  std::vector<float> loop(2 * 9600);
+  for (size_t i = 0; i < loop.size(); ++i) loop[i] = Noise(static_cast<int64_t>(i));
+  std::vector<float> whole(2 * 8820), pieces(whole.size());
+  openaxe_loop_resample(loop.data(), 9600, 8820, 0, whole.data(), 8820);
+  for (int at = 0; at < 8820; at += 500) {
+    openaxe_loop_resample(loop.data(), 9600, 8820, at, &pieces[2 * static_cast<size_t>(at)], std::min(500, 8820 - at));
+  }
+  OPENAXE_EXPECT(whole == pieces && Peak(whole) > 0.1f);
+}
+
 void TestRealtime() {
   Rig rig;
   float l[kBlock] = {}, r[kBlock] = {}, ol[kBlock], orr[kBlock];
@@ -588,6 +754,12 @@ void TestRealtime() {
     if (random() % 40 == 0) rig.looper.Command(static_cast<int>(random() % 128), static_cast<C>(random() % 11));
     rig.looper.Process(in, out, kBlock);
   }
+  static float audio[2 * 4096];
+  rig.looper.Transfer(T::kLoadBegin, 1, nullptr, 4096);
+  rig.looper.Transfer(T::kLoadWrite, 0, audio, 4096);
+  rig.looper.Transfer(T::kLoadEnd, 0, nullptr, 0);
+  rig.looper.Transfer(T::kReadBegin, 0, nullptr, 0);
+  OPENAXE_EXPECT(rig.looper.Transfer(T::kRead, 0, audio, 4096) == 4096);
   g_count_allocs = false;
   OPENAXE_EXPECT(g_allocs.load() == 0);
 }
@@ -895,6 +1067,50 @@ void TestEngineCommandQueue() {
   OPENAXE_EXPECT(rig.Field(0) == static_cast<int32_t>(S::kRecording));
 }
 
+// Saved and loaded from another thread while audio runs, and with none running.
+void TestEngineTransfer() {
+  EngineRig rig;
+  int result = 7;
+  OPENAXE_EXPECT(!rig.engine.TransferLoopWhileProcessing(T::kReadBegin, 0, nullptr, 0, 5, &result));
+  OPENAXE_EXPECT(rig.engine.TransferLoop(T::kReadBegin, 0, nullptr, 0) == 0);
+  rig.engine.PushLooperCommand(C::kRecord, 0);
+  rig.engine.PushLooperCommand(C::kPlay, 90000);
+  rig.Run(900);
+  std::vector<float> quiet(2 * 90000), busy(quiet.size());
+  OPENAXE_EXPECT(rig.engine.TransferLoop(T::kReadBegin, 0, nullptr, 0) == 90000);
+  OPENAXE_EXPECT(rig.engine.TransferLoop(T::kRead, 0, quiet.data(), 90000) == 90000);
+
+  std::atomic<bool> stop{false};
+  std::thread audio([&] {
+    while (!stop.load()) rig.Run(1);
+  });
+  const auto move = [&](T op, int offset, float* data, int frames) {
+    int out = -9;
+    OPENAXE_EXPECT(rig.engine.TransferLoopWhileProcessing(op, offset, data, frames, 20000, &out));
+    return out;
+  };
+  OPENAXE_EXPECT(move(T::kReadBegin, 0, nullptr, 0) == 90000);
+  rig.engine.PushLooperCommand(C::kOverdub, 0);
+  OPENAXE_EXPECT(move(T::kRead, 0, busy.data(), 60000) == 60000);
+  OPENAXE_EXPECT(move(T::kRead, 60000, &busy[2 * 60000], 30000) == 30000);
+  OPENAXE_EXPECT(move(T::kRead, 60000, &busy[2 * 60000], 30001) == 0);
+  OPENAXE_EXPECT(move(T::kReadEnd, 1, nullptr, 0) == 1);
+  OPENAXE_EXPECT(busy == quiet);
+  int begun = openaxe::dsp::kLoopTransferBusy;
+  while (begun == openaxe::dsp::kLoopTransferBusy) begun = move(T::kLoadBegin, 0, nullptr, 50000);
+  OPENAXE_EXPECT(begun == 1);
+  OPENAXE_EXPECT(move(T::kLoadWrite, 0, quiet.data(), 50000) == 50000);
+  OPENAXE_EXPECT(move(T::kLoadEnd, 0, nullptr, 0) == 1);
+  stop = true;
+  audio.join();
+  OPENAXE_EXPECT(rig.Field(0) == static_cast<int32_t>(S::kStopped) && rig.Field(2) == 50000 && rig.Field(9) == 0);
+
+  AudioEngine none;
+  none.Reset(kFs, kBlock);
+  OPENAXE_EXPECT(none.TransferLoop(T::kReadBegin, 0, nullptr, 0) == 0);
+  OPENAXE_EXPECT(none.TransferLoopWhileProcessing(T::kReadBegin, 0, nullptr, 0, 0, &result) && result == 0);
+}
+
 // The loop itself does not notice a scene change.
 void TestEngineScenes() {
   EngineRig rig;
@@ -958,10 +1174,14 @@ int main() {
   TestDrift();
   TestResetAndMemory();
   TestResample();
+  TestSave();
+  TestLoad();
+  TestResamplePieces();
   TestRealtime();
   TestEngineOnePerRig();
   TestEngineTransport();
   TestEngineCommandQueue();
+  TestEngineTransfer();
   TestEngineScenes();
   TestApi();
   TestPedal();

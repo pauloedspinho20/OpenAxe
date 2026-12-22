@@ -41,7 +41,8 @@ function sameBlock(a: PresetBlockData, b: PresetBlockData): boolean {
     a.col !== b.col ||
     (a.bypass ?? false) !== (b.bypass ?? false) ||
     (a.modelId ?? null) !== (b.modelId ?? null) ||
-    (a.irId ?? null) !== (b.irId ?? null)
+    (a.irId ?? null) !== (b.irId ?? null) ||
+    a.loop?.id !== b.loop?.id
   ) {
     return false
   }

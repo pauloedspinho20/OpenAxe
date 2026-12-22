@@ -1063,9 +1063,19 @@ void TestSecureStorageRoundTrip() {
   CHECK(bad["ok"] == false);
 }
 
+// The Looper's files (#717) reach the graph with no audio running. What they do is
+// tested in packages/vst3/tests/loop_files_test.cpp.
+void TestLooperFile() {
+  openaxe_desktop::StudioBridge bridge;
+  CHECK(Parse(bridge.HandleAddBlock(Arr(R"([{"kind":"looper","row":0,"col":0,"id":"l"}])")))["ok"] == true);
+  CHECK(Parse(bridge.HandleLooperFile(Arr(R"([{"op":"start","task":"export","name":"x"}])")))["ok"] == true);
+  CHECK(Parse(bridge.HandleLooperFile(Arr(R"([{"op":"poll"}])")))["reason"] == "empty");
+}
+
 }  // namespace
 
 int main() {
+  TestLooperFile();
   TestVersion();
   TestPlayerOps();
   TestAddBlockAndInfo();

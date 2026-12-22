@@ -80,6 +80,7 @@ function getSnapshotFromGraph(
           modelName: null,
           irId: null,
           irName: null,
+          ...(b.loop && { loop: b.loop }),
         } satisfies PresetBlockData
       }
       const asset = assets.get(b.id)
@@ -94,6 +95,7 @@ function getSnapshotFromGraph(
         modelName: asset?.modelName ?? null,
         irId: asset?.irId ?? null,
         irName: asset?.irName ?? null,
+        ...(b.loop && { loop: b.loop }),
       } satisfies PresetBlockData
     }),
     edges: g.edges.map((e) => ({ id: e.id, from: { ...e.from }, to: { ...e.to } })),
@@ -117,7 +119,7 @@ function isParamOnlyChange(prev: GraphSnapshot, next: GraphSnapshot): boolean {
     const pb = prevById.get(nb.id)
     if (!pb) return false
     if (pb.kind !== nb.kind || pb.row !== nb.row || pb.col !== nb.col) return false
-    if (pb.bypass !== nb.bypass) return false
+    if (pb.bypass !== nb.bypass || pb.loop?.id !== nb.loop?.id) return false
     if (pb.modelId !== nb.modelId || pb.irId !== nb.irId) return false
     if (pb.modelName !== nb.modelName || pb.irName !== nb.irName) return false
   }
@@ -162,7 +164,8 @@ function isParamOnlyStoreChange(next: GraphState, prev: GraphState): boolean {
       o.kind === b.kind &&
       o.row === b.row &&
       o.col === b.col &&
-      o.bypass === b.bypass
+      o.bypass === b.bypass &&
+      o.loop === b.loop
     )
   })
 }
@@ -319,6 +322,7 @@ async function restoreSnapshot(snapshot: GraphSnapshot): Promise<void> {
         col: b.col,
         ...(b.bypass !== undefined ? { bypass: b.bypass } : {}),
         params: { ...b.params },
+        ...(b.loop && { loop: b.loop }),
       })),
       snapshot.edges.map((e) => ({ id: e.id, from: e.from, to: e.to })),
       snapshot.masterLevel,

@@ -89,7 +89,10 @@ const HW_CHANNELS = 16
 // the main thread never forwards SysEx.
 const MIDI_BYTES = 16
 // OPENAXE_LOOPER_STATUS_FIELD_COUNT in openaxe/api.h.
-const LOOPER_FIELDS = 9
+const LOOPER_FIELDS = 10
+// OPENAXE_LOOP_READ and OPENAXE_LOOP_LOAD_WRITE.
+const LOOP_READ = 1
+const LOOP_LOAD_WRITE = 4
 
 // The single render-quantum scratch: one pair of stereo in/out buffers shared
 // across the whole graph, sized for FRAMES. The graph's internal stereo pair is
@@ -361,7 +364,7 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
     }
 
     this.dispatch(module, message, reply)
-    if (reply) this.port.postMessage(reply)
+    if (reply) this.port.postMessage(reply, reply.loop?.audio ? [reply.loop.audio.buffer] : [])
   }
 
   dispatch(module, message, reply) {
@@ -636,6 +639,23 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
           reply.looperStatus = module._openaxe_looper_status(this.graph, p, LOOPER_FIELDS)
             ? Array.from(module.HEAP32.subarray(p >> 2, (p >> 2) + LOOPER_FIELDS))
             : null
+          reply.ok = true
+          break
+        }
+        case 'loopTransfer': {
+          // A piece of a loop on its way to or from the library (#717).
+          if (!reply) break
+          const { op, offset, frames, audio } = message
+          const samples = op === LOOP_READ || op === LOOP_LOAD_WRITE ? frames * 2 : 0
+          const ptr = samples > 0 ? module._malloc(samples * BYTES_PER_FLOAT) : 0
+          if (samples > 0 && !ptr) break
+          if (op === LOOP_LOAD_WRITE) module.HEAPF32.set(audio.subarray(0, samples), ptr >> 2)
+          const result = module._openaxe_looper_transfer(this.graph, op, offset, ptr, frames)
+          reply.loop = { result }
+          if (op === LOOP_READ && result > 0) {
+            reply.loop.audio = module.HEAPF32.slice(ptr >> 2, (ptr >> 2) + result * 2)
+          }
+          if (ptr) module._free(ptr)
           reply.ok = true
           break
         }

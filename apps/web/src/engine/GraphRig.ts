@@ -25,6 +25,7 @@ import { SceneWriter, WorkletScenes } from './SceneWriter'
 import { NativeAnalyser, peakSineSource } from '../native/NativeAnalyser'
 import type { PresetRig, StageCapableRig, StagedPresetRig } from '../presets/types'
 import type { RelayPingStatus } from './relayPing'
+import { LOOP_TRANSFER, WebLoopFiles, type LoopFiles } from '../looper/loopFiles'
 
 export { GRID_ROWS, GRID_COLS, IN_RAIL, OUT_RAIL, jack, type Jack } from './gridConfig'
 
@@ -195,6 +196,15 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig, L
   async getLooperStatus(): Promise<LooperStatus | null> {
     this.pressClock.sample()
     return parseLooperStatus(await this.worklet.looperStatus(), this.context.sampleRate)
+  }
+
+  /** Saving and loading the loop (#717). */
+  get loopFiles(): LoopFiles {
+    return new WebLoopFiles({
+      sampleRate: this.context.sampleRate,
+      transfer: (op, offset = 0, frames = 0, audio) =>
+        this.worklet.loopTransfer(LOOP_TRANSFER[op], offset, frames, audio),
+    })
   }
 
   /** A synth block's config field (#592; see RigWorkletNode.setSynthConfig). */

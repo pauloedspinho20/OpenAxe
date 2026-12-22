@@ -355,6 +355,7 @@ int main(int argc, char** argv) {
     Bind(w, bridge, "openAxe.synthTracking", &openaxe_desktop::StudioBridge::HandleSynthTracking);
     Bind(w, bridge, "openAxe.looperPedal", &openaxe_desktop::StudioBridge::HandleLooperPedal);
     Bind(w, bridge, "openAxe.looperStatus", &openaxe_desktop::StudioBridge::HandleLooperStatus);
+    Bind(w, bridge, "openAxe.looperFile", &openaxe_desktop::StudioBridge::HandleLooperFile);
     Bind(w, bridge, "openAxe.setDelayModel", &openaxe_desktop::StudioBridge::HandleSetDelayModel);
     Bind(w, bridge, "openAxe.setRelayLink", &openaxe_desktop::StudioBridge::HandleSetRelayLink);
     Bind(w, bridge, "openAxe.setRelayHardware",

@@ -38,6 +38,7 @@ import {
   bypassInOtherScenes,
   copyBlockSettings,
 } from '../presets/scenes'
+import type { LoopLink } from '../looper/loopStore'
 
 export interface BlockInstance {
   id: string
@@ -47,6 +48,8 @@ export interface BlockInstance {
   /** Meaningful for the 11 effect kinds and the 5 NAM model kinds - Cab/Tone Stack/Mixer have no bypass concept. */
   bypass?: boolean
   params: EffectParams
+  /** Looper: the saved loop that opens with the preset (issue #717). */
+  loop?: LoopLink
 }
 
 export interface EdgeInstance {
@@ -83,6 +86,8 @@ export interface GraphState {
   removeBlock: (id: string) => void
   moveBlock: (id: string, row: number, col: number) => ConnectResult
   setBlockParams: (id: string, params: EffectParams) => void
+  /** The saved loop that opens with the preset, or null for none. */
+  setBlockLoop: (id: string, loop: LoopLink | null) => void
   setBlockBypass: (id: string, bypass: boolean) => void
   /**
    * Point a Send at one Return (issue #566): that Return reads this Send and
@@ -396,6 +401,17 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
       blocks[idx] = { ...target, params: { ...target.params, ...params } }
       return { blocks, ...relayMutes(state, blocks) }
     })
+  },
+
+  setBlockLoop: (id, loop) => {
+    set((state) => ({
+      blocks: state.blocks.map((b) => {
+        if (b.id !== id) return b
+        const { loop: _old, ...rest } = b
+        void _old
+        return loop ? { ...rest, loop: { id: loop.id, name: loop.name } } : rest
+      }),
+    }))
   },
 
   setBlockBypass: (id, bypass) => {

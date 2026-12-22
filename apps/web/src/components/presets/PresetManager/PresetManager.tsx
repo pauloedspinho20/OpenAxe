@@ -77,6 +77,16 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [missingAssetsNote, setMissingAssetsNote] = useState<string | null>(null)
+
+  const exportPreset = (preset: Preset) => {
+    downloadPresetAsFile(preset)
+    const loop = preset.blocks.find((b) => b.loop)?.loop
+    setMissingAssetsNote(
+      loop
+        ? `“${preset.name}” was exported without the audio of its loop, “${loop.name}”. To share the loop too, export it from the Looper's details.`
+        : null,
+    )
+  }
   const [filterQuery, setFilterQuery] = useState('')
   const [filledOnly, setFilledOnly] = useState(false)
   const [actionSheetTarget, setActionSheetTarget] = useState<{
@@ -534,7 +544,7 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
                   size="small"
                   label="Export"
                   ariaLabel={`Export ${preset.name}`}
-                  onClick={() => downloadPresetAsFile(preset)}
+                  onClick={() => exportPreset(preset)}
                 />
                 <HardwareButton
                   size="small"
@@ -626,7 +636,7 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
                     size="small"
                     label="Export"
                     ariaLabel={`Export ${preset.name}`}
-                    onClick={() => downloadPresetAsFile(preset)}
+                    onClick={() => exportPreset(preset)}
                   />
                   <HardwareButton
                     size="small"
@@ -833,7 +843,7 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
               onClick={() => {
                 const preset = displayActionSheet.preset
                 setActionSheetTarget(null)
-                downloadPresetAsFile(preset)
+                exportPreset(preset)
               }}
             />
             <HardwareButton

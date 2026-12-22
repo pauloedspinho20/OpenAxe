@@ -221,6 +221,16 @@ describe('PresetManager', () => {
     expect(useCurrentPresetStore.getState().saved?.id).toBe('p1')
   })
 
+  it('says that an exported preset does not include the audio of its loop (#717)', async () => {
+    const preset = makePreset('p1', 'Clean')
+    preset.blocks[0] = { ...preset.blocks[0]!, kind: 'looper', loop: { id: 'x', name: 'Riff' } }
+    await savePreset(preset)
+    act(() => usePresetManager.setState({ open: true }))
+    render(<PresetManager rig={null} context={null} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Export Clean' }))
+    expect(screen.getByText(/exported without the audio of its loop, “Riff”/)).toBeInTheDocument()
+  })
+
   it('exports a preset without throwing', async () => {
     await savePreset(makePreset('p1', 'Clean'))
     act(() => usePresetManager.setState({ open: true }))

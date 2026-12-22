@@ -44,6 +44,14 @@ describe('presetToJson / presetFromJson', () => {
     expect(presetFromJson(presetToJson(preset))).toEqual(preset)
   })
 
+  it('keeps the link to a loop, and drops one that is not readable', () => {
+    const looper = { id: 'l', kind: 'looper' as const, row: 0, col: 2, params: {} }
+    const linked = makePreset({ blocks: [{ ...looper, loop: { id: 'x', name: 'Riff' } }] })
+    expect(presetFromJson(presetToJson(linked))).toEqual(linked)
+    const broken = makePreset({ blocks: [{ ...looper, loop: { id: 3 } as never }] })
+    expect(presetFromJson(presetToJson(broken)).blocks).toEqual([looper])
+  })
+
   it('throws a clear error on invalid JSON', () => {
     expect(() => presetFromJson('{not json')).toThrow(/not valid JSON/)
   })

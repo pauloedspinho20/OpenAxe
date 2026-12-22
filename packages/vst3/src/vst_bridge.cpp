@@ -83,7 +83,21 @@ bool IsValidSecretKey(const std::string& key) {
 
 }  // namespace
 
-VstBridge::VstBridge(OpenAxePlugin* plugin, OpenAxeGraph* graph) : plugin_(plugin), graph_(graph) {}
+VstBridge::VstBridge(OpenAxePlugin* plugin, OpenAxeGraph* graph)
+    : plugin_(plugin),
+      graph_(graph),
+      loop_files_({[graph] { return graph; },
+                   [plugin] {
+                     const double rate = plugin ? plugin->GetSampleRate() : 0.0;
+                     return rate > 0.0 ? rate : 48000.0;
+                   },
+                   [plugin](const std::function<void()>& fn) {
+                     if (plugin) {
+                       plugin->WithSuspend(fn);
+                     } else {
+                       fn();
+                     }
+                   }}) {}
 
 std::string VstBridge::HandleMessage(const std::string& jsonStr) {
   json j = json::parse(jsonStr, nullptr, false);
@@ -143,6 +157,7 @@ std::string VstBridge::HandleMessage(const std::string& jsonStr) {
   else if (method == "openAxe.synthTracking") result = HandleSynthTracking(args.dump());
   else if (method == "openAxe.looperPedal") result = HandleLooperPedal(args.dump());
   else if (method == "openAxe.looperStatus") result = HandleLooperStatus();
+  else if (method == "openAxe.looperFile") result = loop_files_.Handle(args.dump());
   else if (method == "openAxe.loadIrWav") result = HandleLoadIrWav(args.dump());
   else if (method == "openAxe.unloadIr") result = HandleUnloadIr(args.dump());
   else if (method == "openAxe.secureStore") result = HandleSecureStore(args.dump());
