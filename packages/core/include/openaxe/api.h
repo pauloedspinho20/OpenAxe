@@ -620,9 +620,9 @@ float openaxe_get_automation_param_normalized(OpenAxeGraph* graph, int32_t slot,
 
 // ── Scenes (issue #711) ─────────────────────────────────────────────────
 // Eight versions of one rig. Each scene keeps its own params, bypass, I/O trims,
-// relay mute, reverb algorithm / delay model and output level. Blocks, cables,
-// models, IRs, relay links, the Synth's openaxe_synth_block config and an amp's
-// calibration and slim size are shared by all of them.
+// relay mute, reverb algorithm / delay model, Synth config and output level.
+// Blocks, cables, models, IRs, relay links and an amp's calibration and slim size
+// are shared by all of them.
 //
 // Every per-block setter and getter in this header works on the current scene,
 // from the moment openaxe_recall_scene returns. A block added while scenes are on

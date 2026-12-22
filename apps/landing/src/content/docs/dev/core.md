@@ -214,9 +214,9 @@ Field notes:
   still written as 1, and both load. The root gains `"activeScene": 0..7` and
   `"scenes"`, eight `{"level": 1.0}` objects. Each block gains `"scenes"` too:
   eight objects with that scene's `bypass`, `inputTrim`, `outputTrim`,
-  `relayMuted`, `reverbAlgorithm` / `delayModel` and `params`, which then no
-  longer appear on the block itself. What all scenes share stays there: the
-  asset, relay link, `synthConfig` and an amp's `input_level`, `output_level` and
+  `relayMuted`, `reverbAlgorithm` / `delayModel`, `synthConfig` and `params`,
+  which then no longer appear on the block itself. What all scenes share stays
+  there: the asset, relay link and an amp's `input_level`, `output_level` and
   `slim_size`. On load the block's own fields apply to every scene first, so a
   missing or damaged entry falls back to them. Builds from before scenes refuse
   version 2 rather than load it wrongly.

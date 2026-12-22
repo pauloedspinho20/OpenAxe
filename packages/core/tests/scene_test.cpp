@@ -1,6 +1,7 @@
 // Eight scenes of one rig (issue #711): a recall restores every value exactly,
 // changes all blocks in one buffer without a click, dropout or allocation, and a
 // rig that never asks for scenes is the same to the bit.
+#include "openaxe/dsp/synth_block.h"
 #include "openaxe/engine.h"
 
 #include <algorithm>
@@ -63,7 +64,7 @@ const Kind kKinds[] = {
     {"rotary", BlockKind::kRotary},      {"granular", BlockKind::kGranularDelay},
     {"reverb", BlockKind::kReverb},      {"delay", BlockKind::kDelay},
     {"cab", BlockKind::kCab},            {"mixer", BlockKind::kMixer},
-    {"amp", BlockKind::kAmp},
+    {"amp", BlockKind::kAmp},            {"synth", BlockKind::kSynth},
 };
 
 struct Rig {
@@ -130,6 +131,9 @@ std::vector<float> Snapshot(const Rig& rig) {
     all.push_back(rig.engine.GetOutputTrim(id));
     all.push_back(static_cast<float>(rig.engine.GetReverbAlgorithm(id)));
     all.push_back(static_cast<float>(rig.engine.GetDelayModel(id)));
+    for (int f = 0; f < openaxe::dsp::kSynthConfigFieldCount; ++f) {
+      all.push_back(static_cast<float>(rig.engine.GetSynthConfigField(id, f)));
+    }
   }
   return all;
 }
@@ -147,6 +151,14 @@ void Randomize(Rig& rig, const std::vector<BlockKind>& kinds, std::mt19937& rng)
       const BlockId id = rig.blocks[b];
       if (kinds[b] == BlockKind::kReverb) rig.engine.SetBlockType(id, static_cast<int>(rng() % 5));
       if (kinds[b] == BlockKind::kDelay) rig.engine.SetBlockType(id, static_cast<int>(rng() % 3));
+      if (kinds[b] == BlockKind::kSynth) {
+        // Every mode setting; it brings an impossible value back into range.
+        for (int f = 0; f < openaxe::dsp::kSynthConfigFieldCount; ++f) {
+          if (f != static_cast<int>(openaxe::dsp::SynthConfigField::kSource)) {
+            rig.engine.SetSynthConfigField(id, f, static_cast<int>(rng() % 6));
+          }
+        }
+      }
       for (int i = 0; i < rig.engine.ParamCount(id); ++i) {
         if (IsShared(kinds[b], i)) continue;
         const auto info = *rig.engine.ParamInfo(id, i);
@@ -219,7 +231,8 @@ void TestEachKindChangesCleanly() {
 // quietest scene. With noise, since a tone can cancel against its own echo.
 void TestNoDropouts() {
   for (const Kind& k : kKinds) {
-    if (k.kind == BlockKind::kNoiseGate) continue;  // gaps are its job
+    // Gaps are a gate's job, and a synth's when noise gives it no note to follow.
+    if (k.kind == BlockKind::kNoiseGate || k.kind == BlockKind::kSynth) continue;
     const std::vector<BlockKind> kinds{k.kind};
     Rig rig(kinds);
     if (rig.blocks.empty()) continue;

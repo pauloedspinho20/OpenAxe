@@ -661,6 +661,8 @@ struct AudioEngine::SceneSettings {
   std::atomic<float> input_trim{1.0f};
   std::atomic<float> output_trim{1.0f};
   std::atomic<bool> relay_muted{false};
+  // Synth blocks only: the structured settings, by dsp::SynthConfigField.
+  std::array<std::atomic<int32_t>, dsp::kSynthConfigFieldCount> synth_config{};
 
   void CopyFrom(const SceneSettings& other) {
     const auto copy = [](auto& to, const auto& from) {
@@ -673,6 +675,7 @@ struct AudioEngine::SceneSettings {
     copy(input_trim, other.input_trim);
     copy(output_trim, other.output_trim);
     copy(relay_muted, other.relay_muted);
+    for (size_t i = 0; i < synth_config.size(); ++i) copy(synth_config[i], other.synth_config[i]);
     copy(type, other.type);
   }
 };
@@ -889,9 +892,9 @@ struct AudioEngine::BlockState {
   // thread and bumps the version; the audio thread rebuilds the SynthConfig
   // when the version moved, see ApplyRealtimeParams). synth_config_applied is
   // audio-thread only. The tracking readout is published back the same way.
-  std::array<std::atomic<int32_t>, dsp::kSynthConfigFieldCount> synth_config{};
   std::atomic<uint32_t> synth_config_version{0};
   uint32_t synth_config_applied = 0;
+  const SceneSettings* synth_config_scene = nullptr;  // whose settings those were
   std::atomic<float> synth_hz{0.0f};
   std::atomic<float> synth_confidence{0.0f};
   std::atomic<bool> synth_gate{false};
@@ -1622,7 +1625,7 @@ BlockId AudioEngine::AddBlock(graph::BlockKind kind, int row, int col) {
     SeedParamsFromDsp(*state);
     const dsp::SynthConfig defaults;
     for (int f = 0; f < dsp::kSynthConfigFieldCount; ++f) {
-      state->synth_config[static_cast<size_t>(f)].store(dsp::GetSynthConfigField(defaults, f),
+      state->Edit().scene.synth_config[static_cast<size_t>(f)].store(dsp::GetSynthConfigField(defaults, f),
                                                         std::memory_order_relaxed);
     }
     state->synth_config_version.fetch_add(1, std::memory_order_release);
@@ -2084,14 +2087,15 @@ void AudioEngine::ApplyRealtimeParams(BlockState& state) {
 #if OPENAXE_BLOCK_SYNTH_COMPILED
           if constexpr (std::is_same_v<T, dsp::SynthBlock>) {
             const uint32_t version = state.synth_config_version.load(std::memory_order_acquire);
-            if (version != state.synth_config_applied) {
+            if (version != state.synth_config_applied || state.playing != state.synth_config_scene) {
               dsp::SynthConfig config;
               for (int f = 0; f < dsp::kSynthConfigFieldCount; ++f) {
                 dsp::SetSynthConfigField(
-                    config, f, state.synth_config[static_cast<size_t>(f)].load(std::memory_order_relaxed));
+                    config, f, state.playing->synth_config[static_cast<size_t>(f)].load(std::memory_order_relaxed));
               }
               d.SetConfig(config);
               state.synth_config_applied = version;
+              state.synth_config_scene = state.playing;
             }
             // Publish the previous sub-block's tracking (one block behind -
             // a UI readout, not a control path).
@@ -4092,6 +4096,11 @@ std::optional<AudioEngine::SceneSnapshot> AudioEngine::ReadScene(BlockId id, int
   out.relay_muted = settings.relay_muted.load(std::memory_order_relaxed);
   out.input_trim = settings.input_trim.load(std::memory_order_relaxed);
   out.output_trim = settings.output_trim.load(std::memory_order_relaxed);
+  if (state->kind == graph::BlockKind::kSynth) {
+    for (const auto& field : settings.synth_config) {
+      out.synth_config.push_back(field.load(std::memory_order_relaxed));
+    }
+  }
   const Lane& lane = *state->lanes[LaneIndex(out.type)].load(std::memory_order_acquire);
   const int count = lane.param_count.load(std::memory_order_relaxed);
   for (int i = IsAmpFamily(state->kind) ? kAmpSlimSizeParam + 1 : 0; i < count; ++i) {
@@ -4541,17 +4550,18 @@ void AudioEngine::SetSynthConfigField(BlockId id, int field, int32_t value) {
     return;
   }
 #if OPENAXE_BLOCK_SYNTH_COMPILED
+  auto& stored = state->Edit().scene.synth_config;
   dsp::SynthConfig config;
   for (int f = 0; f < dsp::kSynthConfigFieldCount; ++f) {
     dsp::SetSynthConfigField(config, f,
-                             state->synth_config[static_cast<size_t>(f)].load(std::memory_order_relaxed));
+                             stored[static_cast<size_t>(f)].load(std::memory_order_relaxed));
   }
   dsp::SetSynthConfigField(config, field, value);
   dsp::SanitizeSynthConfig(config);
   bool changed = false;
   for (int f = 0; f < dsp::kSynthConfigFieldCount; ++f) {
     const int32_t v = dsp::GetSynthConfigField(config, f);
-    auto& slot = state->synth_config[static_cast<size_t>(f)];
+    auto& slot = stored[static_cast<size_t>(f)];
     if (slot.load(std::memory_order_relaxed) != v) {
       slot.store(v, std::memory_order_relaxed);
       changed = true;
@@ -4569,7 +4579,7 @@ int32_t AudioEngine::GetSynthConfigField(BlockId id, int field) const {
       field >= dsp::kSynthConfigFieldCount) {
     return 0;
   }
-  return state->synth_config[static_cast<size_t>(field)].load(std::memory_order_relaxed);
+  return state->Edit().scene.synth_config[static_cast<size_t>(field)].load(std::memory_order_relaxed);
 }
 
 bool AudioEngine::GetSynthTracking(BlockId id, float* hz, float* confidence, bool* gate) const {

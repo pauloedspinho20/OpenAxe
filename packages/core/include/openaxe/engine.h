@@ -447,9 +447,9 @@ class AudioEngine {
 
   // ── Scenes (issue #711) ───────────────────────────────────────────────
   // Eight versions of the same rig: each scene keeps its own values, bypass,
-  // I/O trims, relay mute, reverb algorithm / delay model and output level.
-  // Blocks, cables, models, IRs, relay links, the Synth's discrete settings
-  // and an amp's calibration and slim size are shared by all of them.
+  // I/O trims, relay mute, reverb algorithm / delay model, Synth config and output
+  // level. Blocks, cables, models, IRs, relay links and an amp's calibration and
+  // slim size are shared by all of them.
   //
   // Every per-block setter and getter here works on the current scene, from the
   // moment RecallScene returns - also while no audio runs, so a loader can walk
@@ -499,6 +499,7 @@ class AudioEngine {
     float input_trim = 1.0f;
     float output_trim = 1.0f;
     std::vector<std::pair<const char*, float>> params;  // by symbol, without shared ones
+    std::vector<int32_t> synth_config;  // Synth only, by dsp::SynthConfigField
   };
   std::optional<SceneSnapshot> ReadScene(BlockId id, int scene) const;
 

@@ -270,6 +270,9 @@ Value SerializeParams(const AudioEngine& engine, BlockId id, bool amp_family, bo
   return params;
 }
 
+// Mono Synth config (#592); defined with the loader helpers below.
+Value SerializeSynthConfig(const std::vector<int32_t>& fields);
+
 // One of a block's eight scenes (#711): the fields a rig without scenes keeps on
 // the block itself.
 Value SerializeScene(const AudioEngine::SceneSnapshot& scene, graph::BlockKind kind) {
@@ -285,15 +288,13 @@ Value SerializeScene(const AudioEngine::SceneSnapshot& scene, graph::BlockKind k
     out.Set("delayModel",
             Value::String(DelayModelToString(static_cast<dsp::Delay::Model>(scene.type))));
   }
+  if (kind == graph::BlockKind::kSynth) out.Set("synthConfig", SerializeSynthConfig(scene.synth_config));
   if (scene.relay_muted) out.Set("relayMuted", Value::Bool(true));
   Value params = Value::Object();
   for (const auto& [symbol, value] : scene.params) params.Set(symbol, Value::Number(value));
   out.Set("params", std::move(params));
   return out;
 }
-
-// Mono Synth config (#592); defined with the loader helpers below.
-Value SerializeSynthConfig(const engine::AudioEngine& engine, BlockId id);
 
 }  // namespace
 
@@ -343,8 +344,8 @@ std::string SerializeState(const AudioEngine& engine, bool embed_assets) {
     if (!scenes && snap.kind == graph::BlockKind::kDelay) {
       block.Set("delayModel", Value::String(DelayModelToString(engine.GetDelayModel(snap.id))));
     }
-    if (snap.kind == graph::BlockKind::kSynth) {
-      block.Set("synthConfig", SerializeSynthConfig(engine, snap.id));
+    if (!scenes && snap.kind == graph::BlockKind::kSynth) {
+      block.Set("synthConfig", SerializeSynthConfig(engine.ReadScene(snap.id, 0)->synth_config));
     }
     // Send/Return relay link (#566): a Send's bus, the bus a Return reads.
     if (graph::IsRelayKind(snap.kind)) {
@@ -548,11 +549,11 @@ bool SetParamBySymbol(AudioEngine& engine, BlockId id, const std::string& symbol
 // numbers and the hex-pickup channel map as a 6-number `hexChannels` array.
 constexpr int kSynthHexFirst = static_cast<int>(dsp::SynthConfigField::kHexChannel1);
 
-Value SerializeSynthConfig(const engine::AudioEngine& engine, BlockId id) {
+Value SerializeSynthConfig(const std::vector<int32_t>& fields) {
   Value config = Value::Object();
   Value hex = Value::Array();
-  for (int f = 0; f < dsp::kSynthConfigFieldCount; ++f) {
-    const int32_t v = engine.GetSynthConfigField(id, f);
+  for (int f = 0; f < static_cast<int>(fields.size()); ++f) {
+    const int32_t v = fields[static_cast<size_t>(f)];
     if (f >= kSynthHexFirst) {
       hex.items().push_back(Value::Number(v));
     } else if (f == static_cast<int>(dsp::SynthConfigField::kOsc3KeyTrack)) {
@@ -763,7 +764,7 @@ void RestoreIrAsset(AudioEngine& engine, BlockId id, const Value& entry, LoadOut
   }
 }
 
-// The reverb algorithm or delay model of a block, or of one of its scenes. No-op
+// The reverb algorithm, delay model or Synth config of a block, or of one scene. No-op
 // for other kinds and when the entry names none.
 void ApplyTypeChoice(AudioEngine& engine, BlockId id, graph::BlockKind kind, const Value& entry) {
   const Value* params = entry.Find("params");
@@ -773,6 +774,11 @@ void ApplyTypeChoice(AudioEngine& engine, BlockId id, graph::BlockKind kind, con
   } else if (kind == graph::BlockKind::kDelay) {
     dsp::Delay::Model model;
     if (ResolveDelayModelChoice(entry, params, model)) engine.SetDelayModel(id, model);
+  } else if (kind == graph::BlockKind::kSynth) {
+    // Absent (or partial) synthConfig: the block keeps its defaults.
+    if (const Value* config = entry.Find("synthConfig"); config && config->IsObject()) {
+      ApplySynthConfig(engine, id, *config);
+    }
   }
 }
 
@@ -1025,12 +1031,6 @@ LoadOutcome LoadState(AudioEngine& engine, const char* json_text) {
   // would wipe values restored around them.
   for (const DocBlock& doc_block : placed) {
     ApplyTypeChoice(engine, doc_block.new_id, doc_block.kind, *doc_block.entry);
-    if (doc_block.kind == graph::BlockKind::kSynth) {
-      // Absent (or partial) synthConfig: the block keeps its defaults.
-      if (const Value* config = doc_block.entry->Find("synthConfig"); config && config->IsObject()) {
-        ApplySynthConfig(engine, doc_block.new_id, *config);
-      }
-    }
   }
 
   // Pass 2.5 - assets (#120), also before params: loading a model seeds its

@@ -243,6 +243,37 @@ void TestRoundTrip() {
   }
 }
 
+// The Synth's mode settings are a scene's own, and are saved with it.
+void TestSynthModes() {
+  Graph g;
+  openaxe_enable_scenes(g);
+  const int32_t synth = openaxe_add_block(g, OPENAXE_BLOCK_SYNTH, 0, 0);
+  if (synth < 0) return;
+  const auto octave = [](int s) { return s % 5 - 2; };
+  for (int s = 0; s < OPENAXE_SCENE_COUNT; ++s) {
+    openaxe_recall_scene(g, s);
+    openaxe_set_synth_block_config(g, synth, OPENAXE_SYNTH_OCTAVE, octave(s));
+    openaxe_set_synth_block_config(g, synth, OPENAXE_SYNTH_MIDI_CHANNEL, s + 1);
+  }
+  Graph loaded;
+  const std::string saved = Save(g);
+  OPENAXE_EXPECT(openaxe_load_state(loaded, saved.c_str()) == OPENAXE_LOAD_STATE_OK);
+  OPENAXE_EXPECT(Save(loaded) == saved);
+  for (OpenAxeGraph* rig : {g.g, loaded.g}) {
+    for (int s = 0; s < OPENAXE_SCENE_COUNT; ++s) {
+      openaxe_recall_scene(rig, s);
+      OPENAXE_EXPECT(openaxe_get_synth_block_config(rig, synth, OPENAXE_SYNTH_OCTAVE) == octave(s));
+      OPENAXE_EXPECT(openaxe_get_synth_block_config(rig, synth, OPENAXE_SYNTH_MIDI_CHANNEL) == s + 1);
+    }
+  }
+  // Written on the block itself, they apply to every scene.
+  Graph shared;
+  openaxe_load_state(shared, R"({"schemaVersion": 2, "scenes": [], "edges": [], "blocks": [
+    {"id": "0", "kind": "synth", "row": 0, "col": 0, "synthConfig": {"octave": 2}, "scenes": [{}]}]})");
+  openaxe_recall_scene(shared, 4);
+  OPENAXE_EXPECT(openaxe_get_synth_block_config(shared, 0, OPENAXE_SYNTH_OCTAVE) == 2);
+}
+
 // A preset from before scenes: the same sound, and eight copies when asked.
 void TestOldDocuments() {
   Graph source;
@@ -378,6 +409,7 @@ int main() {
   TestCalls();
   TestAddingABlock();
   TestRoundTrip();
+  TestSynthModes();
   TestOldDocuments();
   TestDamagedDocuments();
   TestAutomation();
