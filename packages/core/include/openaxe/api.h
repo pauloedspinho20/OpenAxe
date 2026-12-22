@@ -91,6 +91,8 @@ typedef enum OpenAxeBlockKind {
   // documents name kinds by string, so no saved rig can mean send-2 by it. Not the SoundFont tab-playback synth
   // (openaxe_synth_*, OpenAxeMidiSynth) - that one is not a grid block.
   OPENAXE_BLOCK_SYNTH,
+  // Looper (epic #710). A rig holds one at most: adding a second returns -1.
+  OPENAXE_BLOCK_LOOPER,
 } OpenAxeBlockKind;
 
 // Only meaningful for OPENAXE_BLOCK_REVERB blocks - selects which of the
@@ -369,7 +371,7 @@ int32_t openaxe_relay_ping_poll(OpenAxeGraph* graph, int32_t* out_latency_sample
 // so a caller with a 44.1kHz IR in a 48kHz graph should resample first. Passing
 // null/0 clears it (the block returns to passthrough), and it is a no-op for
 // every other block kind. The samples are copied, so the caller may free them
-// immediately.
+// immediately. An IR longer than 10 seconds is cut there, with a short fade.
 //
 // Not real-time safe - it allocates and transforms the IR - so suspend audio
 // around it, exactly like model loading. Convolution itself adds no latency.
@@ -380,7 +382,7 @@ void openaxe_load_ir(OpenAxeGraph* graph, int32_t block_id, const float* samples
 // the graph's rate when they differ, so every front end gets the same result from
 // the same file. Returns the number of samples installed, or 0 if the block isn't
 // a cab or the file can't be decoded - which is also how an unsupported or
-// corrupt file reports itself, rather than by throwing.
+// corrupt file reports itself, rather than by throwing. Cut at 10 seconds, as above.
 //
 // This is what a desktop app or plugin uses: only a browser has
 // AudioContext.decodeAudioData to hand it float samples instead. Not real-time
@@ -493,6 +495,63 @@ void openaxe_synth_block_midi(OpenAxeGraph* graph, const uint8_t* data, int32_t 
 void openaxe_synth_block_all_notes_off(OpenAxeGraph* graph);
 // Messages dropped to overflow so far (saturates at INT32_MAX). Diagnostics.
 int32_t openaxe_synth_block_midi_dropped(OpenAxeGraph* graph);
+
+// ── Looper (epic #710) ──────────────────────────────────────────────────
+// What each command does depends on the state; the table is in
+// docs/plans/looper-block.md, section 5.2.
+typedef enum OpenAxeLooperCommand {
+  OPENAXE_LOOPER_RECORD = 0,
+  OPENAXE_LOOPER_PLAY = 1,
+  OPENAXE_LOOPER_OVERDUB = 2,
+  OPENAXE_LOOPER_STOP = 3,
+  OPENAXE_LOOPER_UNDO = 4,  // and redo
+  OPENAXE_LOOPER_CLEAR = 5,
+  OPENAXE_LOOPER_HALF_SPEED = 6,  // these three switch over at each command
+  OPENAXE_LOOPER_REVERSE = 7,
+  OPENAXE_LOOPER_ONCE = 8,
+  // One footswitch for everything. Send the release too: a switch held for a
+  // second clears. One that has no release message sends both at once.
+  OPENAXE_LOOPER_CYCLE_PRESS = 9,
+  OPENAXE_LOOPER_CYCLE_RELEASE = 10,
+  OPENAXE_LOOPER_COMMAND_COUNT = 11,
+} OpenAxeLooperCommand;
+
+typedef enum OpenAxeLooperState {
+  OPENAXE_LOOPER_EMPTY = 0,
+  OPENAXE_LOOPER_RECORDING = 1,
+  OPENAXE_LOOPER_PLAYING = 2,
+  OPENAXE_LOOPER_OVERDUBBING = 3,
+  OPENAXE_LOOPER_STOPPED = 4,
+} OpenAxeLooperState;
+
+// The fields openaxe_looper_status fills, in order.
+typedef enum OpenAxeLooperStatusField {
+  OPENAXE_LOOPER_STATUS_STATE = 0,       // OpenAxeLooperState
+  OPENAXE_LOOPER_STATUS_POSITION = 1,    // frames into the loop
+  OPENAXE_LOOPER_STATUS_LENGTH = 2,      // frames; grows while recording
+  OPENAXE_LOOPER_STATUS_MAX_LENGTH = 3,  // frames; 0: no memory for a loop
+  OPENAXE_LOOPER_STATUS_HALF_SPEED = 4,
+  OPENAXE_LOOPER_STATUS_REVERSE = 5,
+  OPENAXE_LOOPER_STATUS_ONCE = 6,
+  OPENAXE_LOOPER_STATUS_CAN_UNDO = 7,
+  OPENAXE_LOOPER_STATUS_CAN_REDO = 8,
+  OPENAXE_LOOPER_STATUS_FIELD_COUNT = 9,
+} OpenAxeLooperStatusField;
+
+// Sends the rig's Looper an OpenAxeLooperCommand, to act `sample_offset` frames
+// into the next openaxe_process call, or into a later one (up to 2 s ahead).
+// Does nothing in a rig without a Looper. Real-time safe, from any thread.
+void openaxe_looper_command(OpenAxeGraph* graph, int32_t command, int32_t sample_offset);
+// The same for a footswitch: `pressed` 1 when it goes down, 0 when it is let go,
+// with a command from OPENAXE_LOOPER_RECORD to OPENAXE_LOOPER_CYCLE_PRESS.
+// `has_release` says that this switch is known to send a message when let go; for
+// one that is not, a press counts as let go at once, and it cannot be held to clear.
+void openaxe_looper_pedal(OpenAxeGraph* graph, int32_t command, int32_t pressed, int32_t has_release,
+                          int32_t sample_offset);
+// The Looper as of the last processed buffer: fills the first `count` fields of
+// OpenAxeLooperStatusField. Returns 0, leaving `out` alone, in a rig without
+// one. Real-time safe, from any thread.
+int32_t openaxe_looper_status(OpenAxeGraph* graph, int32_t* out, int32_t count);
 
 // ── Bypass / master bus ─────────────────────────────────────────────────
 // Real-time safe (lock-free atomics) - no graph mutation, safe to call from
@@ -815,10 +874,8 @@ int32_t openaxe_frequency_to_note(float frequency, double reference_a4,
 // (Tier 2): it mutates the mapping vector. Handle is safe from any thread
 // (takes a shared lock) — a host's process callback forwards raw MIDI bytes
 // plus a per-event sample offset and lets core resolve and apply the binding.
-// `sample_offset` is accepted for sample-accurate scheduling; this build
-// dispatches immediately (offset unused, since slot/scene actions are
-// control-thread work — a future build can queue per offset without changing
-// the ABI).
+// A Looper action lands `sample_offset` frames into the next openaxe_process
+// call; a scene change happens at once.
 
 typedef enum OpenAxeMidiMessageType {
   OPENAXE_MIDI_NOTEON = 0,
@@ -833,6 +890,9 @@ typedef enum OpenAxeMidiActionKind {
   OPENAXE_MIDI_ACTION_PREV_SCENE = 3,
   OPENAXE_MIDI_ACTION_NEXT_SLOT = 4,
   OPENAXE_MIDI_ACTION_PREV_SLOT = 5,
+  // A press on the rig's Looper; `slot` carries the OpenAxeLooperCommand, from
+  // OPENAXE_LOOPER_RECORD to OPENAXE_LOOPER_CYCLE_PRESS.
+  OPENAXE_MIDI_ACTION_LOOPER = 6,
 } OpenAxeMidiActionKind;
 
 // How many mappings are stored.
@@ -853,6 +913,11 @@ int32_t openaxe_midi_add_mapping(OpenAxeGraph* graph,
                                     int32_t channel, int32_t number,
                                     OpenAxeMidiActionKind kind,
                                     int32_t slot, int32_t scene);
+// The same for a Looper action, with whether the switch sends a message when let
+// go (see openaxe_looper_pedal). Control-thread only.
+int32_t openaxe_midi_add_looper_mapping(OpenAxeGraph* graph, OpenAxeMidiMessageType type,
+                                        int32_t channel, int32_t number, int32_t command,
+                                        int32_t has_release);
 // Removes the mapping at `index`; returns 1 on success, 0 for out-of-range. Control-thread only.
 int32_t openaxe_midi_remove_mapping(OpenAxeGraph* graph, int32_t index);
 // Removes every mapping and cancels any active learn. Control-thread only.
@@ -880,15 +945,15 @@ int32_t openaxe_midi_message_matches(OpenAxeMidiMessageType msg_type,
                                         int32_t match_channel, int32_t match_number);
 
 // Feeds raw MIDI bytes through the mapping. `sample_offset` is the per-event
-// offset within the current audio block (0 = block start). Currently
-// dispatched immediately; a future build may schedule per offset without ABI
-// change. Returns 0 for "no match / not trigger / not parseable", 1 for
+// offset within the current audio block (0 = block start), which a Looper
+// action keeps to. Returns 0 for "no match / not trigger / not parseable", 1 for
 // "dispatched a bound action", 2 for "learn completed" (the message was
 // consumed to create a binding, not dispatched). When it returns 1 or 2,
 // out params (all optional) echo what fired or was learned.
 //
 // While the rig has its eight scenes, a slot action is a scene change, and this
 // makes it: SLOT recalls that scene, NEXT_SLOT / PREV_SLOT step round the eight.
+// A Looper action is carried out here too, with or without a Looper in the rig.
 int32_t openaxe_midi_handle_message(OpenAxeGraph* graph,
                                        const uint8_t* data, int32_t size,
                                        int32_t sample_offset,

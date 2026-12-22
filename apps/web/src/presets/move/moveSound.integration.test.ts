@@ -5,6 +5,9 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { beforeAll, describe, expect, it } from 'vitest'
+import { initWaveNetWeights } from '../../capture/trainer/cpuTrainer'
+import { serializeWaveNetToNamJson } from '../../capture/trainer/namSerializer'
+import { WAVENET_PRESETS } from '../../capture/trainer/wavenetConfig'
 import type { BlockKind, EffectParams } from '../../engine/blocks/Block'
 import { GraphRig } from '../../engine/GraphRig'
 import { cacheModelText } from '../../engine/modelPreloader'
@@ -19,15 +22,25 @@ import { planMove } from './planMove'
 
 const WASM = fileURLToPath(new URL('../../../public/wasm-core/openaxe_core.wasm', import.meta.url))
 const WORKLET = new URL('../../../public/wasm-core/openAxeRigWorklet.js', import.meta.url)
-const MODEL = fileURLToPath(
-  new URL(
-    '../../../../../packages/core/third_party/nam-core/example_models/wavenet.nam',
-    import.meta.url,
-  ),
-)
+/** A small amp model with fixed weights: CI's unit job has no submodules, so no example model. */
+function ampModel(): string {
+  // Untrained weights play very quietly: bring the output up to an amp's level.
+  const config = { ...WAVENET_PRESETS.nano.config, head_scale: 0.4 }
+  return serializeWaveNetToNamJson(config, initWaveNetWeights(config, 3), 48000, {
+    name: 'Wavenet',
+    modeledBy: 'test',
+    gearType: 'amp',
+    gearMake: 'test',
+    gearModel: 'test',
+    toneType: 'clean',
+    loudnessDb: -18,
+    validationEsr: 0,
+  })
+}
 
 let Processor: any
 const scope = globalThis as unknown as Record<string, unknown>
+scope.currentFrame = 0
 scope.AudioWorkletProcessor = class {
   port = { onmessage: null, postMessage: () => {} }
 }
@@ -46,7 +59,7 @@ let wasmModule: WebAssembly.Module
 beforeAll(async () => {
   wasmModule = await WebAssembly.compile(readFileSync(WASM))
   await import(WORKLET.href)
-  cacheModelText('wavenet', readFileSync(MODEL, 'utf8'))
+  cacheModelText('wavenet', ampModel())
 })
 
 const QUIET = 300

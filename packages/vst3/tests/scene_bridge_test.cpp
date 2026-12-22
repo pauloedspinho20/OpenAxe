@@ -87,6 +87,26 @@ int main() {
   heard = call("hostMidi", {{"op", "poll"}});
   CHECK(heard["scene"] == 4 && heard["sceneChanges"] == quiet["sceneChanges"].get<int>() + 3);
 
+  // The Looper: its pedals work in the engine, its buttons and readout over the bridge.
+  CHECK(call("looperStatus", json::object())["status"].is_null());
+  CHECK(call("addBlock", {{"kind", "looper"}, {"row", 1}, {"col", 0}, {"id", "l"}})["ok"] == true);
+  CHECK(call("hostMidi", {{"op", "map"}, {"mappings", json::array({
+      {{"type", "cc"}, {"channel", 0}, {"number", 20}, {"action", "slot"}, {"slot", 6}},
+      {{"type", "cc"}, {"channel", 0}, {"number", 30}, {"action", "looper"}, {"command", 0}, {"hasRelease", true}},
+  })}})["ok"] == true);
+  float silence[2][128] = {};
+  const float* ins[2] = {silence[0], silence[1]};
+  float* outs[2] = {silence[0], silence[1]};
+  const auto looper = [&] {
+    openaxe_process(graph, ins, 2, outs, 2, 128);
+    return call("looperStatus", json::object())["status"];
+  };
+  press({0xB0, 30, 127});
+  CHECK(looper()[0] == OPENAXE_LOOPER_RECORDING);
+  CHECK(call("looperPedal", {{"command", OPENAXE_LOOPER_CLEAR}, {"pressed", true}, {"hasRelease", false}})["ok"] == true);
+  CHECK(looper()[0] == OPENAXE_LOOPER_EMPTY);
+  CHECK(call("removeBlock", {{"blockId", "l"}})["ok"] == true);
+
   openaxe_vst3::HostMidiQueue queue;
   for (int i = 0; i < 300; ++i) queue.Push(0xB0, static_cast<uint8_t>(i % 128), 1);
   const auto kept = queue.Drain();

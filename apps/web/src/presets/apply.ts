@@ -6,6 +6,7 @@ import { getCachedAsset } from '../engine/assetCache'
 import { cacheModelText, getPreloadedModelText } from '../engine/modelPreloader'
 import { NAM_MODEL_KINDS } from '../engine/blocks/blockRegistry'
 import type { Preset, PresetBlockData, PresetBlock, PresetRig, StageCapableRig } from './types'
+import { dropExtraLoopers } from '../engine/blocks/onePerRig'
 import { normalizeRelays } from '../engine/blocks/relays'
 import type { SceneWriter } from '../engine/SceneWriter'
 import { expandPreset } from './scenes'
@@ -135,7 +136,7 @@ export async function applyPreset(
   // Presets saved before #566 name send-1..return-2; the rig only knows
   // send/return now, so migrate before anything reaches it.
   preset = { ...preset, blocks: normalizeRelays(preset.blocks) }
-  preset = expandPreset(preset)
+  preset = dropExtraLoopers(expandPreset(preset))
   if (isStageCapable(rig)) {
     try {
       return await applyPresetStaged(context, preset, rig, store)

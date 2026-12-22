@@ -55,7 +55,9 @@ choice **and** the user-facing reverb control mapping (`set_reverb_control`),
 delay models, the subtractive Synth block's structured config, sample-accurate
 MIDI note queue and live audio-to-MIDI pitch-tracking readout
 (`openaxe_set_synth_block_config`, `openaxe_synth_block_midi`,
-`openaxe_get_synth_block_tracking`, epic #588), per-block bypass and I/O trims,
+`openaxe_get_synth_block_tracking`, epic #588), the Looper's timed commands
+and status (`openaxe_looper_command`, `openaxe_looper_pedal`, `openaxe_looper_status`, epic #710; one
+Looper per rig, hidden from the palette until its release), per-block bypass and I/O trims,
 master level/mute, per-block meters, and CPU load. Next to the graph, a separate `OpenAxePlayer` handle
 (`openaxe_player_*`, issue #205) plays a backing track with pitch-preserving
 speed, transposition and an A-B loop (Signalsmith Stretch). It has no routing
@@ -117,6 +119,7 @@ and ESR, used by the CAPTURE view on every shell (see
 | DSP effects                  | core via the rig worklet                                                                                                   | core, in-process                                                                      | core, in-process                                                       | core ✅                                         |
 | Synth + audio-to-MIDI        | core (`SynthBlock`: `MonoSynth` + `PitchTracker`) via the rig worklet                                                      | core, in-process                                                                      | core, in-process                                                       | core ✅                                         |
 | MIDI note input (Synth)      | Web MIDI timestamps → worklet frame offsets (`openaxe_synth_block_midi`; Chromium/Firefox)                                 | native `libremidi` hot-plug + timestamps → `openaxe_synth_block_midi`                 | host MIDI bus → `openaxe_synth_block_midi` (sample-accurate `mOffset`) | core ✅                                         |
+| Looper footswitches          | Web MIDI timestamps → audio clock (`engine/pressClock.ts`) → worklet frame offsets                                         | native MIDI thread (`midi_input.h`) → `openaxe_looper_pedal`, one period later        | host MIDI bus → core mapping model (sample-accurate `mOffset`)         | core ✅                                         |
 | Amp (NAM inference)          | core's `NamAmp` via the rig worklet                                                                                        | core's `NamAmp`                                                                       | core's `NamAmp`                                                        | core ✅                                         |
 | Amp tone stack               | core (`tone_stack.cpp`) via the rig worklet                                                                                | core                                                                                  | core                                                                   | core ✅                                         |
 | Signal graph + routing rules | core `graph_rig` (single rig worklet)                                                                                      | core `graph_rig`                                                                      | core `graph_rig`                                                       | core ✅                                         |

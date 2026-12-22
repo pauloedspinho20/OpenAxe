@@ -1,0 +1,651 @@
+#include "openaxe/dsp/looper.h"
+
+#include <algorithm>
+#include <cmath>
+#include <new>
+
+namespace openaxe::dsp {
+
+namespace {
+
+constexpr int kLevelParam = 0;
+constexpr int kSyncParam = 1;
+constexpr int kCountInParam = 2;
+constexpr int kParamCount = 3;
+
+const Looper::ParamInfo kParamInfo[kParamCount] = {
+#include "generated/looper_params.inc"
+};
+
+}  // namespace
+
+Looper::Looper() {
+  // Half speed needs the value midway between two frames: a windowed sinc.
+  constexpr double kPi = 3.14159265358979323846;
+  double sum = 0.0;
+  std::array<double, kHalfTaps> taps{};
+  for (int k = 0; k < kHalfTaps; ++k) {
+    const double x = k + 0.5;
+    const double window = 0.42 + 0.5 * std::cos(kPi * x / kHalfTaps) + 0.08 * std::cos(2.0 * kPi * x / kHalfTaps);
+    taps[static_cast<size_t>(k)] = std::sin(kPi * x) / (kPi * x) * window;
+    sum += 2.0 * taps[static_cast<size_t>(k)];
+  }
+  for (size_t k = 0; k < taps.size(); ++k) half_taps_[k] = static_cast<float>(taps[k] / sum);
+}
+
+// ── Memory ──────────────────────────────────────────────────────────────
+
+void Looper::Reset(double sample_rate) {
+  if (sample_rate == sample_rate_ && capacity_ > 0) {
+    SettleForReset();
+    return;
+  }
+  // Take the loop out before its memory goes.
+  Buffer kept;
+  int64_t kept_length = 0;
+  const bool kept_half = half_, kept_reverse = reverse_, kept_stereo = loop_stereo_;
+  int64_t frames = std::llround(kMaxSeconds * sample_rate);
+#ifdef __EMSCRIPTEN__
+  // A page never gets its memory back, so a fast interface shortens the loop instead.
+  frames = std::min<int64_t>(frames, std::llround(kMaxSeconds * 48000.0));
+#endif
+  if (capacity_ > 0 && sample_rate > 0.0) {
+    SettleForReset();
+    if (state_ == LooperState::kStopped) {
+      kept_length = std::min<int64_t>(
+          frames, std::llround(static_cast<double>(length_) * sample_rate / sample_rate_));
+      kept = ResampleLoop(kept_length);
+    }
+  }
+  sample_rate_ = sample_rate;
+  fade_ = std::max(1, static_cast<int>(std::lround(kFadeSeconds * sample_rate)));
+  min_length_ = std::max<int64_t>(2 * fade_, std::llround(kMinSeconds * sample_rate));
+  state_ = LooperState::kEmpty;
+  length_ = recorded_ = layer_length_ = 0;
+  cleared_ = undone_ = layering_ = half_ = reverse_ = false;
+  layer_faded_ = 0;
+  seam_ = -1;
+  capacity_ = 0;
+  SettleForReset();
+
+  for (Buffer& buffer : buffers_) buffer.reset();
+  // Left as it comes: nothing is read before it was written, and on the web
+  // clearing it would hold up the audio.
+  const size_t bytes = static_cast<size_t>(frames) * sizeof(Frame);
+  for (Buffer& buffer : buffers_) buffer.reset(static_cast<Frame*>(std::malloc(bytes)));
+  if (!buffers_[0] || !buffers_[1]) {
+    for (Buffer& buffer : buffers_) buffer.reset();
+    return;
+  }
+#ifndef __EMSCRIPTEN__
+  // Take the memory from the system now rather than on the audio thread.
+  for (Buffer& buffer : buffers_) {
+    volatile char* const raw = reinterpret_cast<volatile char*>(buffer.get());
+    for (size_t i = 0; i < bytes; i += 4096) raw[i] = 0;
+  }
+#endif
+  pages_.assign(static_cast<size_t>((frames + kPageFrames - 1) >> kPageBits), 0);
+  capacity_ = frames;
+  if (kept && kept_length >= min_length_) {
+    std::copy(kept.get(), kept.get() + kept_length, buffers_[0].get());
+    length_ = kept_length;
+    half_ = kept_half;
+    reverse_ = kept_reverse;
+    loop_stereo_ = kept_stereo;
+    state_ = LooperState::kStopped;
+  }
+}
+
+// The loop as it plays, stretched to `frames` at the new sample rate: a windowed
+// sinc that reads across the seam, so the loop stays seamless.
+Looper::Buffer Looper::ResampleLoop(int64_t frames) {
+  Buffer out(static_cast<Frame*>(std::malloc(static_cast<size_t>(frames) * sizeof(Frame))));
+  if (!out || frames <= 0) return nullptr;
+  constexpr double kPi = 3.14159265358979323846;
+  constexpr int kPhases = 512;
+  constexpr double kZeros = 16.0;
+  const double step = static_cast<double>(length_) / static_cast<double>(frames);
+  const double cutoff = std::min(1.0, 1.0 / step);
+  const int side = static_cast<int>(std::ceil(kZeros / cutoff));
+  // kernel[phase][k] weighs the frame k - side + 1 away from the one before the read point.
+  const size_t taps = static_cast<size_t>(2 * side);
+  std::vector<float> kernel(taps * (kPhases + 1));
+  for (int phase = 0; phase <= kPhases; ++phase) {
+    float* row = &kernel[taps * static_cast<size_t>(phase)];
+    double sum = 0.0;
+    std::vector<double> exact(taps);
+    for (size_t k = 0; k < taps; ++k) {
+      const double x = (static_cast<double>(k) - side + 1 - static_cast<double>(phase) / kPhases) * cutoff;
+      const double edge = std::min(1.0, std::fabs(x) / kZeros);
+      const double window = 0.42 + 0.5 * std::cos(kPi * edge) + 0.08 * std::cos(2.0 * kPi * edge);
+      exact[k] = (std::fabs(x) < 1e-9 ? 1.0 : std::sin(kPi * x) / (kPi * x)) * window;
+      sum += exact[k];
+    }
+    for (size_t k = 0; k < taps; ++k) row[k] = static_cast<float>(exact[k] / sum);
+  }
+  for (int64_t i = 0; i < frames; ++i) {
+    const double at = static_cast<double>(i) * step;
+    const int64_t before = static_cast<int64_t>(at);
+    const double phase = (at - static_cast<double>(before)) * kPhases;
+    const size_t row = static_cast<size_t>(phase);
+    const float between = static_cast<float>(phase - static_cast<double>(row));
+    const float* a = &kernel[taps * row];
+    const float* b = a + taps;
+    int64_t p = (before - side + 1) % length_;
+    if (p < 0) p += length_;
+    Frame sum{0.0f, 0.0f};
+    for (size_t k = 0; k < taps; ++k) {
+      const float w = a[k] + between * (b[k] - a[k]);
+      const Frame f = ReadFrame(p, undone_);
+      sum.l += w * f.l;
+      sum.r += w * f.r;
+      if (++p == length_) p = 0;
+    }
+    out[static_cast<size_t>(i)] = sum;
+  }
+  return out;
+}
+
+// The audio was interrupted: stop, and leave no edge where it was cut.
+void Looper::SettleForReset() {
+  for (Voice& voice : voices_) voice.active = false;
+  voice_ = -1;
+  incoming_count_ = queue_count_ = 0;
+  cycle_down_ = cycle_recent_ = false;
+  first_press_ = FirstPress::kNone;
+  unmuted_ = muted_ ? 0 : fade_;
+  if (state_ == LooperState::kRecording) {
+    if (recorded_ >= min_length_) {
+      length_ = recorded_;
+      seam_ = 0;
+      state_ = LooperState::kStopped;
+      for (int i = 0; i < fade_; ++i) {
+        Frame& f = Current(length_ - 1 - i);
+        f.l *= Smooth(i);
+        f.r *= Smooth(i);
+      }
+    } else {
+      length_ = 0;
+      state_ = LooperState::kEmpty;
+    }
+  }
+  while (seam_ >= 0) {
+    Frame& f = Current(seam_);
+    const float w = Smooth(static_cast<int>(seam_));
+    f.l *= w;
+    f.r *= w;
+    if (++seam_ >= fade_) seam_ = -1;
+  }
+  if (layer_faded_ > 0) {
+    for (int i = 0; i < std::min<int64_t>(fade_, layer_length_); ++i) {
+      const int64_t p = (layer_at_ - 1 - i + length_) % length_;
+      Frame& f = Current(p);
+      const Frame& before = Previous(p);
+      f.l = before.l + (f.l - before.l) * Smooth(i);
+      f.r = before.r + (f.r - before.r) * Smooth(i);
+    }
+  }
+  layering_ = false;
+  layer_faded_ = 0;
+  if (state_ == LooperState::kPlaying || state_ == LooperState::kOverdubbing) state_ = LooperState::kStopped;
+}
+
+// ── Reading ─────────────────────────────────────────────────────────────
+
+// An S-shaped fade: 0 at step 0, 1 at step fade_, and mirrored, so that the two
+// halves of a crossfade always add up to 1.
+float Looper::Smooth(int step) const {
+  const float t = static_cast<float>(step) / static_cast<float>(fade_);
+  return t * t * (3.0f - 2.0f * t);
+}
+
+bool Looper::InLayer(int64_t p) const {
+  int64_t from = p - layer_start_;
+  if (from < 0) from += length_;
+  return from < layer_length_;
+}
+
+Looper::Frame Looper::ReadFrame(int64_t p, bool undone) {
+  return undone && InLayer(p) ? Previous(p) : Current(p);
+}
+
+Looper::Frame Looper::ReadVoice(const Voice& voice) {
+  const int64_t p = voice.at >> 1;
+  if ((voice.at & 1) == 0) return ReadFrame(p, voice.undone);
+  Frame out{0.0f, 0.0f};
+  for (int k = 0; k < kHalfTaps; ++k) {
+    int64_t before = p - k;
+    if (before < 0) before += length_;
+    int64_t after = p + 1 + k;
+    if (after >= length_) after -= length_;
+    const Frame a = ReadFrame(before, voice.undone);
+    const Frame b = ReadFrame(after, voice.undone);
+    out.l += half_taps_[static_cast<size_t>(k)] * (a.l + b.l);
+    out.r += half_taps_[static_cast<size_t>(k)] * (a.r + b.r);
+  }
+  return out;
+}
+
+bool Looper::AnyVoice() const {
+  return std::any_of(voices_.begin(), voices_.end(), [](const Voice& v) { return v.active; });
+}
+
+// ── Commands ────────────────────────────────────────────────────────────
+
+void Looper::Command(int offset, LooperCommand command) {
+  if (incoming_count_ == kQueue) return;
+  int at = incoming_count_++;
+  for (; at > 0 && incoming_[static_cast<size_t>(at - 1)].offset > offset; --at) {
+    incoming_[static_cast<size_t>(at)] = incoming_[static_cast<size_t>(at - 1)];
+  }
+  incoming_[static_cast<size_t>(at)] = {offset, command};
+}
+
+void Looper::RunQueue() {
+  int done = 0;
+  while (done < queue_count_ && Ready(queue_[static_cast<size_t>(done)])) {
+    Apply(queue_[static_cast<size_t>(done++)]);
+  }
+  if (done == 0) return;
+  std::copy(queue_.begin() + done, queue_.begin() + queue_count_, queue_.begin());
+  queue_count_ -= done;
+}
+
+// Whether a command can act now. The few that would write over audio still fading
+// out wait for it, 10 ms at most; closing a loop waits for its shortest length.
+bool Looper::Ready(LooperCommand command) const {
+  const bool too_short = state_ == LooperState::kRecording && recorded_ < min_length_;
+  switch (command) {
+    case LooperCommand::kRecord:
+      if (state_ == LooperState::kEmpty) return !AnyVoice() && layer_faded_ == 0 && seam_ < 0;
+      return !too_short;
+    case LooperCommand::kPlay:
+    case LooperCommand::kStop: return !too_short;
+    case LooperCommand::kOverdub:
+      if (half_ || reverse_ || state_ == LooperState::kEmpty || state_ == LooperState::kOverdubbing) return true;
+      return state_ == LooperState::kRecording ? !too_short : ReadyForLayer();
+    case LooperCommand::kCyclePress: {
+      if (IsDoublePress()) return true;
+      bool acts = false;
+      const LooperCommand action = CycleAction(acts);
+      return !acts || Ready(action);
+    }
+    default: return true;
+  }
+}
+
+// The last layer has to be finished, and no head may still be playing the other
+// side of an undo, before a new layer takes the undo buffer.
+bool Looper::ReadyForLayer() const {
+  if (layer_faded_ > 0) return false;
+  return std::none_of(voices_.begin(), voices_.end(),
+                      [this](const Voice& v) { return v.active && v.undone != undone_; });
+}
+
+void Looper::Apply(LooperCommand command) {
+  if (capacity_ == 0) return;
+  using S = LooperState;
+  switch (command) {
+    case LooperCommand::kRecord:
+      if (state_ == S::kEmpty) {
+        StartRecording();
+      } else if (state_ == S::kRecording) {
+        CloseLoop();
+        state_ = S::kPlaying;
+        StartVoice(Top());
+      }
+      break;
+    case LooperCommand::kPlay:
+      if (state_ == S::kEmpty) break;
+      if (state_ == S::kRecording) CloseLoop();
+      if (state_ == S::kOverdubbing) {
+        EndLayer();
+      } else {
+        state_ = S::kPlaying;
+        StartVoice(Top());
+      }
+      break;
+    case LooperCommand::kOverdub:
+      if (state_ == S::kEmpty) break;
+      if (state_ == S::kOverdubbing) {
+        EndLayer();
+        break;
+      }
+      if (half_ || reverse_) break;
+      if (state_ == S::kRecording) CloseLoop();
+      if (state_ != S::kPlaying) {
+        state_ = S::kPlaying;
+        StartVoice(Top());
+      }
+      StartLayer();
+      break;
+    case LooperCommand::kStop:
+      if (state_ == S::kEmpty || state_ == S::kStopped) break;
+      if (state_ == S::kRecording) CloseLoop();
+      if (state_ == S::kOverdubbing) EndLayer();
+      StopVoices();
+      state_ = S::kStopped;
+      break;
+    case LooperCommand::kUndo:
+      if (state_ == S::kEmpty) {
+        if (cleared_) state_ = S::kStopped;
+        cleared_ = false;
+      } else if (state_ == S::kRecording) {
+        ClearLoop();
+      } else {
+        if (state_ == S::kOverdubbing) EndLayer();
+        ToggleUndo();
+      }
+      break;
+    case LooperCommand::kClear: ClearLoop(); break;
+    case LooperCommand::kHalfSpeed:
+    case LooperCommand::kReverse:
+      if (state_ == S::kEmpty || state_ == S::kRecording) break;
+      if (state_ == S::kOverdubbing) EndLayer();
+      if (command == LooperCommand::kHalfSpeed) {
+        half_ = !half_;
+      } else {
+        reverse_ = !reverse_;
+      }
+      SwitchVoice();
+      break;
+    case LooperCommand::kOnce: once_ = !once_; break;
+    case LooperCommand::kCyclePress: ApplyCyclePress(); break;
+    case LooperCommand::kCycleRelease:
+      if (cycle_down_ && first_press_ == FirstPress::kPlaysOnRelease) Apply(LooperCommand::kPlay);
+      cycle_down_ = false;
+      break;
+  }
+}
+
+// What the first press of the Cycle switch does. Nothing yet when stopped: it
+// plays on release, so that holding the switch to clear stays silent.
+LooperCommand Looper::CycleAction(bool& acts) const {
+  acts = state_ != LooperState::kStopped;
+  switch (state_) {
+    case LooperState::kEmpty: return LooperCommand::kRecord;
+    case LooperState::kRecording: return LooperCommand::kPlay;
+    default: return LooperCommand::kOverdub;
+  }
+}
+
+bool Looper::IsDoublePress() const {
+  return cycle_recent_ && now_ - cycle_at_ <= static_cast<int64_t>(kDoublePressSeconds * sample_rate_);
+}
+
+void Looper::ApplyCyclePress() {
+  if (IsDoublePress()) {
+    cycle_recent_ = cycle_down_ = false;
+    // Take back what the first press began, then stop.
+    if (first_press_ == FirstPress::kStartedRecording && state_ == LooperState::kRecording) {
+      ClearLoop();
+      return;
+    }
+    if (first_press_ == FirstPress::kStartedLayer && state_ == LooperState::kOverdubbing) {
+      Apply(LooperCommand::kUndo);
+    }
+    Apply(LooperCommand::kStop);
+    return;
+  }
+  cycle_recent_ = cycle_down_ = true;
+  cycle_at_ = now_;
+  bool acts = false;
+  const LooperCommand action = CycleAction(acts);
+  const LooperState before = state_;
+  if (acts) Apply(action);
+  first_press_ = !acts                                          ? FirstPress::kPlaysOnRelease
+                 : before == state_                             ? FirstPress::kNone
+                 : state_ == LooperState::kRecording            ? FirstPress::kStartedRecording
+                 : state_ == LooperState::kOverdubbing          ? FirstPress::kStartedLayer
+                                                                : FirstPress::kNone;
+}
+
+// ── Transport ───────────────────────────────────────────────────────────
+
+void Looper::StartRecording() {
+  state_ = LooperState::kRecording;
+  length_ = recorded_ = 0;
+  layer_length_ = 0;
+  cleared_ = undone_ = half_ = reverse_ = false;
+  loop_stereo_ = false;
+  std::fill(pages_.begin(), pages_.end(), uint8_t{0});
+}
+
+void Looper::CloseLoop() {
+  length_ = recorded_;
+  seam_ = 0;
+}
+
+void Looper::StartLayer() {
+  DropUndoneLayer();
+  layer_start_ = layer_at_ = voices_[static_cast<size_t>(voice_)].at >> 1;
+  layer_length_ = 0;
+  layering_ = true;
+  state_ = LooperState::kOverdubbing;
+}
+
+void Looper::EndLayer() {
+  layering_ = false;
+  state_ = LooperState::kPlaying;
+}
+
+// The undone layer can no longer be brought back: what plays without it becomes
+// the loop. Whole pages change sides; only the ends of the layer are copied.
+void Looper::DropUndoneLayer() {
+  if (!undone_) return;
+  undone_ = false;
+  for (Voice& voice : voices_) voice.undone = false;
+  const auto settle = [this](int64_t from, int64_t to) {
+    while (from < to) {
+      const int64_t page_end = std::min(length_, ((from >> kPageBits) + 1) << kPageBits);
+      if ((from & (kPageFrames - 1)) == 0 && to >= page_end) {
+        pages_[static_cast<size_t>(from >> kPageBits)] ^= 1;
+        from = page_end;
+        continue;
+      }
+      for (const int64_t end = std::min(to, page_end); from < end; ++from) Current(from) = Previous(from);
+    }
+  };
+  settle(layer_start_, std::min(length_, layer_start_ + layer_length_));
+  settle(0, layer_start_ + layer_length_ - length_);
+}
+
+void Looper::ToggleUndo() {
+  if (layer_length_ == 0) return;
+  undone_ = !undone_;
+  SwitchVoice();
+}
+
+void Looper::ClearLoop() {
+  if (state_ == LooperState::kEmpty) return;
+  cleared_ = state_ != LooperState::kRecording;
+  layering_ = false;
+  StopVoices();
+  half_ = reverse_ = false;
+  state_ = LooperState::kEmpty;
+}
+
+int64_t Looper::Top() const { return reverse_ ? 2 * length_ - 2 : 0; }
+
+void Looper::StopVoices() {
+  for (Voice& voice : voices_) voice.rising = false;
+  voice_ = -1;
+}
+
+// Play from `at`, fading out whatever plays now.
+void Looper::StartVoice(int64_t at) {
+  StopVoices();
+  int pick = 0;
+  for (int i = 0; i < kVoices; ++i) {
+    const Voice& voice = voices_[static_cast<size_t>(i)];
+    if (!voice.active) {
+      pick = i;
+      break;
+    }
+    if (voice.faded < voices_[static_cast<size_t>(pick)].faded) pick = i;
+  }
+  Voice& voice = voices_[static_cast<size_t>(pick)];
+  voice.active = voice.rising = true;
+  voice.undone = undone_;
+  voice.step = (half_ ? 1 : 2) * (reverse_ ? -1 : 1);
+  voice.at = half_ ? at : at & ~int64_t{1};  // back on a frame, where the loop plays as recorded
+  voice.faded = 0;
+  voice_ = pick;
+}
+
+// Carry on from the same place with the settings as they are now.
+void Looper::SwitchVoice() {
+  if (voice_ >= 0) StartVoice(voices_[static_cast<size_t>(voice_)].at);
+}
+
+// ── Audio ───────────────────────────────────────────────────────────────
+
+void Looper::Tick(float in_l, float in_r, float& loop_l, float& loop_r) {
+  if (cycle_down_ && now_ - cycle_at_ >= static_cast<int64_t>(kHoldSeconds * sample_rate_)) {
+    cycle_down_ = cycle_recent_ = false;
+    // The layer that this same press began was not meant.
+    if (first_press_ == FirstPress::kStartedLayer && state_ == LooperState::kOverdubbing) {
+      Apply(LooperCommand::kUndo);
+    }
+    ClearLoop();
+  }
+  ++now_;
+
+  // Once: be silent by the end of the loop.
+  if (once_ && state_ == LooperState::kPlaying && voice_ >= 0) {
+    const Voice& voice = voices_[static_cast<size_t>(voice_)];
+    const int64_t left = voice.step > 0 ? (2 * length_ - voice.at) / voice.step : voice.at / -voice.step + 1;
+    if (left <= fade_) {
+      StopVoices();
+      state_ = LooperState::kStopped;
+    }
+  }
+
+  for (Voice& voice : voices_) {
+    if (!voice.active) continue;
+    voice.faded = voice.rising ? std::min(voice.faded + 1, fade_) : voice.faded - 1;
+    if (voice.faded <= 0) {
+      voice.active = false;
+      continue;
+    }
+    const Frame f = ReadVoice(voice);
+    const float gain = voice.faded == fade_ ? 1.0f : Smooth(voice.faded);
+    loop_l += f.l * gain;
+    loop_r += f.r * gain;
+    voice.at += voice.step;
+    if (voice.at >= 2 * length_) voice.at -= 2 * length_;
+    if (voice.at < 0) voice.at += 2 * length_;
+  }
+
+  if (state_ == LooperState::kRecording) {
+    Current(recorded_) = {in_l, in_r};
+    loop_stereo_ = loop_stereo_ || stereo_input_;
+    if (++recorded_ == capacity_) {
+      CloseLoop();
+      state_ = LooperState::kPlaying;
+      StartVoice(Top());
+    }
+    return;
+  }
+  // After the heads, so that the first pass starts from what was recorded.
+  if (seam_ >= 0) {
+    Frame& f = Current(seam_);
+    const float w = Smooth(static_cast<int>(seam_) + 1);
+    f.l = in_l + w * (f.l - in_l);
+    f.r = in_r + w * (f.r - in_r);
+    if (++seam_ >= fade_) seam_ = -1;
+  }
+  if (layering_ || layer_faded_ > 0) {
+    layer_faded_ = layering_ ? std::min(layer_faded_ + 1, fade_) : layer_faded_ - 1;
+    const float gain = layer_faded_ == fade_ ? 1.0f : Smooth(layer_faded_);
+    if (layer_length_ < length_) {
+      Previous(layer_at_) = Current(layer_at_);
+      ++layer_length_;
+    }
+    Frame& f = Current(layer_at_);
+    f.l += in_l * gain;
+    f.r += in_r * gain;
+    loop_stereo_ = loop_stereo_ || stereo_input_;
+    if (++layer_at_ == length_) layer_at_ = 0;
+  }
+}
+
+void Looper::Process(const float* const* input, float* const* output, int num_frames) {
+  const float level_step = num_frames > 0 ? (level_ - played_level_) / static_cast<float>(num_frames) : 0.0f;
+  int next = 0;
+  for (int i = 0; i < num_frames; ++i) {
+    while (next < incoming_count_ && incoming_[static_cast<size_t>(next)].offset <= i) {
+      if (queue_count_ < kQueue) {
+        queue_[static_cast<size_t>(queue_count_++)] = incoming_[static_cast<size_t>(next)].command;
+      }
+      ++next;
+    }
+    if (queue_count_ > 0) RunQueue();
+
+    const float in_l = input[0][i];
+    const float in_r = input[1][i];
+    float loop_l = 0.0f;
+    float loop_r = 0.0f;
+    if (capacity_ > 0) Tick(in_l, in_r, loop_l, loop_r);
+    unmuted_ = muted_ ? std::max(unmuted_ - 1, 0) : std::min(unmuted_ + 1, fade_);
+    const float gain = (played_level_ + level_step * static_cast<float>(i + 1)) *
+                       (unmuted_ == fade_ ? 1.0f : Smooth(unmuted_));
+    output[0][i] = in_l + loop_l * gain;
+    output[1][i] = in_r + loop_r * gain;
+  }
+  played_level_ = level_;
+  std::copy(incoming_.begin() + next, incoming_.begin() + incoming_count_, incoming_.begin());
+  incoming_count_ -= next;
+  for (int k = 0; k < incoming_count_; ++k) incoming_[static_cast<size_t>(k)].offset -= num_frames;
+}
+
+LooperStatus Looper::Status() const {
+  LooperStatus s;
+  s.state = state_;
+  s.max_length = capacity_;
+  s.half_speed = half_;
+  s.reverse = reverse_;
+  s.once = once_;
+  if (state_ == LooperState::kRecording) {
+    s.position = s.length = recorded_;
+    s.can_undo = true;
+  } else if (state_ == LooperState::kEmpty) {
+    s.can_undo = cleared_;
+  } else {
+    s.length = length_;
+    if (voice_ >= 0) s.position = voices_[static_cast<size_t>(voice_)].at >> 1;
+    s.can_undo = layer_length_ > 0 && !undone_;
+    s.can_redo = layer_length_ > 0 && undone_;
+  }
+  return s;
+}
+
+// ── Params ──────────────────────────────────────────────────────────────
+
+int Looper::ParamCount() { return kParamCount; }
+
+const Looper::ParamInfo& Looper::GetParamInfo(int index) {
+  return kParamInfo[std::clamp(index, 0, kParamCount - 1)];
+}
+
+float Looper::GetParam(int index) const {
+  switch (index) {
+    case kLevelParam: return level_;
+    case kSyncParam: return sync_;
+    case kCountInParam: return count_in_;
+    default: return 0.0f;
+  }
+}
+
+void Looper::SetParam(int index, float value) {
+  if (index < 0 || index >= kParamCount || !std::isfinite(value)) return;
+  value = std::clamp(value, kParamInfo[index].min_value, kParamInfo[index].max_value);
+  switch (index) {
+    case kLevelParam: level_ = value; break;
+    // Stored for tempo sync (issue #718), which is what will read them.
+    case kSyncParam: sync_ = value; break;
+    case kCountInParam: count_in_ = value; break;
+  }
+}
+
+}  // namespace openaxe::dsp

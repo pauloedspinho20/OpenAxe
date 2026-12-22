@@ -141,6 +141,8 @@ std::string VstBridge::HandleMessage(const std::string& jsonStr) {
   else if (method == "openAxe.setDelayModel") result = HandleSetDelayModel(args.dump());
   else if (method == "openAxe.setSynthConfig") result = HandleSetSynthConfig(args.dump());
   else if (method == "openAxe.synthTracking") result = HandleSynthTracking(args.dump());
+  else if (method == "openAxe.looperPedal") result = HandleLooperPedal(args.dump());
+  else if (method == "openAxe.looperStatus") result = HandleLooperStatus();
   else if (method == "openAxe.loadIrWav") result = HandleLoadIrWav(args.dump());
   else if (method == "openAxe.unloadIr") result = HandleUnloadIr(args.dump());
   else if (method == "openAxe.secureStore") result = HandleSecureStore(args.dump());
@@ -186,7 +188,8 @@ std::string VstBridge::HandleMessage(const std::string& jsonStr) {
 
 
 // The DAW's MIDI (issue #712). "poll" hands over what arrived since the last call and
-// the last scene change the engine made from it; "map" replaces the pedals that change scene.
+// the last scene change the engine made from it; "map" replaces the pedals that change
+// scene or work the Looper, which the engine does by itself.
 std::string VstBridge::HandleHostMidi(const std::string& argsJson) {
   try {
     const json args = json::parse(argsJson);
@@ -203,10 +206,16 @@ std::string VstBridge::HandleHostMidi(const std::string& argsJson) {
       for (const json& m : args.at("mappings")) {
         const std::string type = m.at("type");
         const std::string action = m.at("action");
+        const OpenAxeMidiMessageType message = type == "noteon" ? OPENAXE_MIDI_NOTEON
+                                               : type == "pc"   ? OPENAXE_MIDI_PC
+                                                                : OPENAXE_MIDI_CC;
+        if (action == "looper") {
+          openaxe_midi_add_looper_mapping(graph_, message, m.at("channel"), m.at("number"), m.at("command"),
+                                          m.value("hasRelease", false));
+          continue;
+        }
         openaxe_midi_add_mapping(
-            graph_,
-            type == "noteon" ? OPENAXE_MIDI_NOTEON : type == "pc" ? OPENAXE_MIDI_PC : OPENAXE_MIDI_CC,
-            m.at("channel"), m.at("number"),
+            graph_, message, m.at("channel"), m.at("number"),
             action == "nextSlot"   ? OPENAXE_MIDI_ACTION_NEXT_SLOT
             : action == "prevSlot" ? OPENAXE_MIDI_ACTION_PREV_SLOT
                                    : OPENAXE_MIDI_ACTION_SLOT,
@@ -619,6 +628,26 @@ std::string VstBridge::HandleSetSynthConfig(const std::string& req) {
   } catch (...) {
     return JsonError("setSynthConfig failed");
   }
+}
+
+// The Looper's buttons on screen (issue #716).
+std::string VstBridge::HandleLooperPedal(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json o = args.empty() ? json::object() : args[0];
+    openaxe_looper_pedal(graph_, o.value("command", -1), o.value("pressed", true), o.value("hasRelease", false), 0);
+    return (json{{"ok", true}}).dump();
+  } catch (...) {
+    return JsonError("looperPedal failed");
+  }
+}
+
+std::string VstBridge::HandleLooperStatus() {
+  std::vector<int32_t> fields(OPENAXE_LOOPER_STATUS_FIELD_COUNT);
+  if (!openaxe_looper_status(graph_, fields.data(), OPENAXE_LOOPER_STATUS_FIELD_COUNT)) {
+    return (json{{"ok", true}, {"status", nullptr}}).dump();
+  }
+  return (json{{"ok", true}, {"status", fields}}).dump();
 }
 
 std::string VstBridge::HandleSynthTracking(const std::string& req) {

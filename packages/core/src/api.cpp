@@ -12,6 +12,7 @@
 #include "openaxe/dsp/fingerprint.h"
 #include "openaxe/dsp/note_utils.h"
 #include "openaxe/dsp/pitch_detect.h"
+#include "openaxe/dsp/looper.h"
 #include "openaxe/dsp/synth_block.h"
 #include "openaxe/engine.h"
 #include "openaxe/generated/enabled_blocks.h"
@@ -74,6 +75,8 @@ openaxe::graph::BlockKind ToBlockKind(OpenAxeBlockKind kind) {
       return BlockKind::kReturn;
     case OPENAXE_BLOCK_SYNTH:
       return BlockKind::kSynth;
+    case OPENAXE_BLOCK_LOOPER:
+      return BlockKind::kLooper;
   }
   return BlockKind::kCab;  // unreachable for a valid enum value
 }
@@ -182,7 +185,8 @@ void openaxe_graph_destroy(OpenAxeGraph* graph) { delete graph; }
 //
 // Returns the new block's id, which is never reused - or -1 if this build has
 // no DSP for `kind` (effects.config.json's compiled:false; ask
-// openaxe_block_kind_compiled first, or just don't offer the kind).
+// openaxe_block_kind_compiled first, or just don't offer the kind), or if the
+// rig already has its one Looper.
 int32_t openaxe_add_block(OpenAxeGraph* graph, OpenAxeBlockKind kind, int32_t row, int32_t col) {
   return LiveEngine(graph)->AddBlock(ToBlockKind(kind), row, col);
 }
@@ -480,6 +484,31 @@ int32_t openaxe_synth_block_midi_dropped(OpenAxeGraph* graph) {
   return dropped > 0x7FFFFFFFu ? 0x7FFFFFFF : static_cast<int32_t>(dropped);
 }
 
+static_assert(OPENAXE_LOOPER_COMMAND_COUNT == openaxe::dsp::kLooperCommandCount);
+static_assert(OPENAXE_LOOPER_CYCLE_RELEASE == static_cast<int>(openaxe::dsp::LooperCommand::kCycleRelease));
+static_assert(OPENAXE_LOOPER_STOPPED == static_cast<int>(openaxe::dsp::LooperState::kStopped));
+static_assert(OPENAXE_LOOPER_STATUS_FIELD_COUNT == openaxe::engine::kLooperStatusFieldCount);
+
+void openaxe_looper_command(OpenAxeGraph* graph, int32_t command, int32_t sample_offset) {
+  if (command < 0 || command >= OPENAXE_LOOPER_COMMAND_COUNT) return;
+  LiveEngine(graph)->PushLooperCommand(static_cast<openaxe::dsp::LooperCommand>(command), sample_offset);
+}
+
+void openaxe_looper_pedal(OpenAxeGraph* graph, int32_t command, int32_t pressed, int32_t has_release,
+                          int32_t sample_offset) {
+  if (command < 0 || command > OPENAXE_LOOPER_CYCLE_PRESS) return;
+  const auto looper = static_cast<openaxe::dsp::LooperCommand>(command);
+  if (pressed) {
+    LiveEngine(graph)->PressLooperPedal(looper, has_release != 0, sample_offset);
+  } else if (has_release) {
+    LiveEngine(graph)->ReleaseLooperPedal(looper, sample_offset);
+  }
+}
+
+int32_t openaxe_looper_status(OpenAxeGraph* graph, int32_t* out, int32_t count) {
+  return LiveEngine(graph)->GetLooperStatus(out, count) ? 1 : 0;
+}
+
 // Metadata of the block's loaded capture; every out-param is optional. See
 // api.h for what each field means and when it is meaningful.
 int32_t openaxe_block_model_info(OpenAxeGraph* graph, int32_t block_id, double* out_sample_rate,
@@ -694,6 +723,7 @@ openaxe::midi::ActionKind ToMidiActionKind(OpenAxeMidiActionKind k) {
     case OPENAXE_MIDI_ACTION_PREV_SCENE: return openaxe::midi::ActionKind::kPrevScene;
     case OPENAXE_MIDI_ACTION_NEXT_SLOT: return openaxe::midi::ActionKind::kNextSlot;
     case OPENAXE_MIDI_ACTION_PREV_SLOT: return openaxe::midi::ActionKind::kPrevSlot;
+    case OPENAXE_MIDI_ACTION_LOOPER: return openaxe::midi::ActionKind::kLooper;
   }
   return openaxe::midi::ActionKind::kSlot;
 }
@@ -705,8 +735,22 @@ OpenAxeMidiActionKind FromMidiActionKind(openaxe::midi::ActionKind k) {
     case openaxe::midi::ActionKind::kPrevScene: return OPENAXE_MIDI_ACTION_PREV_SCENE;
     case openaxe::midi::ActionKind::kNextSlot: return OPENAXE_MIDI_ACTION_NEXT_SLOT;
     case openaxe::midi::ActionKind::kPrevSlot: return OPENAXE_MIDI_ACTION_PREV_SLOT;
+    case openaxe::midi::ActionKind::kLooper: return OPENAXE_MIDI_ACTION_LOOPER;
   }
   return OPENAXE_MIDI_ACTION_SLOT;
+}
+
+// A Looper action travels in the ABI's `slot`.
+openaxe::midi::MidiAction ToMidiAction(OpenAxeMidiActionKind kind, int32_t slot, int32_t scene) {
+  openaxe::midi::MidiAction action;
+  action.kind = ToMidiActionKind(kind);
+  action.slot = slot;
+  action.scene = scene;
+  action.looper = slot;
+  return action;
+}
+int32_t SlotOf(const openaxe::midi::MidiAction& action) {
+  return action.kind == openaxe::midi::ActionKind::kLooper ? action.looper : action.slot;
 }
 
 }  // namespace
@@ -726,7 +770,7 @@ int32_t openaxe_midi_get_mapping(OpenAxeGraph* graph, int32_t index,
   if (out_channel) *out_channel = m->match.channel;
   if (out_number) *out_number = m->match.number;
   if (out_kind) *out_kind = FromMidiActionKind(m->action.kind);
-  if (out_slot) *out_slot = m->action.slot;
+  if (out_slot) *out_slot = SlotOf(m->action);
   if (out_scene) *out_scene = m->action.scene;
   return 1;
 }
@@ -737,11 +781,15 @@ int32_t openaxe_midi_add_mapping(OpenAxeGraph* graph,
                                     OpenAxeMidiActionKind kind,
                                     int32_t slot, int32_t scene) {
   openaxe::midi::MidiMatch match{ToMidiMessageType(type), channel, number};
-  openaxe::midi::MidiAction action;
-  action.kind = ToMidiActionKind(kind);
-  action.slot = slot;
-  action.scene = scene;
-  return LiveEngine(graph)->AddMidiMapping(match, action) ? 1 : 0;
+  return LiveEngine(graph)->AddMidiMapping(match, ToMidiAction(kind, slot, scene)) ? 1 : 0;
+}
+
+int32_t openaxe_midi_add_looper_mapping(OpenAxeGraph* graph, OpenAxeMidiMessageType type,
+                                        int32_t channel, int32_t number, int32_t command,
+                                        int32_t has_release) {
+  const openaxe::midi::MidiMatch match{ToMidiMessageType(type), channel, number};
+  return LiveEngine(graph)->AddMidiMapping(match, ToMidiAction(OPENAXE_MIDI_ACTION_LOOPER, command, 0),
+                                           has_release != 0) ? 1 : 0;
 }
 
 int32_t openaxe_midi_remove_mapping(OpenAxeGraph* graph, int32_t index) {
@@ -752,11 +800,7 @@ void openaxe_midi_clear_mappings(OpenAxeGraph* graph) { LiveEngine(graph)->Clear
 
 int32_t openaxe_midi_arm_learn(OpenAxeGraph* graph, OpenAxeMidiActionKind kind,
                                   int32_t slot, int32_t scene) {
-  openaxe::midi::MidiAction action;
-  action.kind = ToMidiActionKind(kind);
-  action.slot = slot;
-  action.scene = scene;
-  return LiveEngine(graph)->ArmMidiLearn(action) ? 1 : 0;
+  return LiveEngine(graph)->ArmMidiLearn(ToMidiAction(kind, slot, scene)) ? 1 : 0;
 }
 
 void openaxe_midi_cancel_learn(OpenAxeGraph* graph) { LiveEngine(graph)->CancelMidiLearn(); }
@@ -771,7 +815,7 @@ int32_t openaxe_midi_get_learn_target(OpenAxeGraph* graph,
   const auto target = LiveEngine(graph)->MidiLearnTarget();
   if (!target) return 0;
   if (out_kind) *out_kind = FromMidiActionKind(target->kind);
-  if (out_slot) *out_slot = target->slot;
+  if (out_slot) *out_slot = SlotOf(*target);
   if (out_scene) *out_scene = target->scene;
   return 1;
 }
@@ -818,7 +862,7 @@ int32_t openaxe_midi_handle_message(OpenAxeGraph* graph,
   if (result.kind == openaxe::engine::AudioEngine::MidiHandleResult::kNone) return 0;
   if (result.action) {
     if (out_kind) *out_kind = FromMidiActionKind(result.action->kind);
-    if (out_slot) *out_slot = result.action->slot;
+    if (out_slot) *out_slot = SlotOf(*result.action);
     if (out_scene) *out_scene = result.action->scene;
   }
   if (result.match) {
@@ -1052,7 +1096,7 @@ const char* openaxe_state_unsupported_block(OpenAxeGraph* graph, int32_t index) 
 // Graph-free: it answers a property of the build, not of a rig, so a front end
 // can ask before it has created one.
 int32_t openaxe_block_kind_compiled(OpenAxeBlockKind kind) {
-  if (kind < 0 || kind > OPENAXE_BLOCK_SYNTH) return 0;
+  if (kind < 0 || kind > OPENAXE_BLOCK_LOOPER) return 0;
   return openaxe::blocks::IsCompiled(ToBlockKind(kind)) ? 1 : 0;
 }
 
@@ -1089,6 +1133,7 @@ constexpr BlockKindName kBlockKindNames[] = {
     {"send", OPENAXE_BLOCK_SEND},
     {"return", OPENAXE_BLOCK_RETURN},
     {"synth", OPENAXE_BLOCK_SYNTH},
+    {"looper", OPENAXE_BLOCK_LOOPER},
 };
 }  // namespace
 

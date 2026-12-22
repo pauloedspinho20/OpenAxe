@@ -122,6 +122,8 @@ class StudioBridge {
   // stage-capable) and the pitch tracker's live readout for its panel.
   std::string HandleSetSynthConfig(const std::string& req);
   std::string HandleSynthTracking(const std::string& req);
+  std::string HandleLooperPedal(const std::string& req);
+  std::string HandleLooperStatus(const std::string& req);
   std::string HandleSetDelayModel(const std::string& req);
   std::string HandleSetRelayLink(const std::string& req);
   std::string HandleSetRelayHardware(const std::string& req);

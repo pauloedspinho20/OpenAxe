@@ -52,13 +52,14 @@ interface SceneBlock {
   params: EffectParams
 }
 
-/** An amp, cab, mixer or relay is on everywhere; anything else is new to one scene only. */
+/** An amp, cab, mixer, relay or Looper is on everywhere; anything else is new to one scene only. */
 export function startsOnInEveryScene(kind: BlockKind): boolean {
   return (
     kind === 'amp' ||
     kind === 'amp-cab' ||
     kind === 'cab' ||
     kind === 'mixer' ||
+    kind === 'looper' || // silent until asked to record, and a loop spans scenes
     SEND_RETURN_KINDS.has(kind)
   )
 }

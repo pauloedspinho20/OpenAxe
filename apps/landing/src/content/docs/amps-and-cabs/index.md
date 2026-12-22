@@ -24,7 +24,7 @@ Pair an **Amp** with a **Cab**. An **Amp/Cab** already includes one.
 - **From TONE3000**: press **MODELS** in the inspector to search thousands of free community captures. See [TONE3000](/docs/amps-and-cabs/tone3000).
 - **From a file**: press **UPLOAD NAM** (or **UPLOAD IR** on a cab) and choose a file.
   - Models: `.nam`, up to 32 MB. Standard WaveNet (A1), A2, LSTM and other Neural Amp Modeler architectures load.
-  - IRs: `.wav`, up to 8 MB. Any sample rate; stereo IRs are mixed to mono. Every IR is levelled, so switching cabs doesn't jump in volume.
+  - IRs: `.wav`, up to 8 MB. Any sample rate; stereo IRs are mixed to mono, and anything past 10 seconds is trimmed. Every IR is levelled, so switching cabs doesn't jump in volume.
 
 Models captured at any sample rate are converted to yours. Files you load are saved on your computer and travel in your [backup](/docs/your-data#back-up-and-restore).
 

@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { useEngineVersion } from './engineVersion'
+import { isOnePerRig } from '../engine/blocks/onePerRig'
 import type { BlockKind, EffectParams } from '../engine/blocks/Block'
 import { SEND_RETURN_KINDS } from '../engine/blocks/blockRegistry'
 import {
@@ -302,6 +303,8 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
 
   addBlock: (kind, row, col) => {
     const state = get()
+    const only = isOnePerRig(kind) && state.blocks.find((b) => b.kind === kind)
+    if (only) return only.id
     const id = crypto.randomUUID()
     // A new Send takes the next bus; a new Return links to the newest Send no
     // Return reads yet (issue #566). Every other kind starts with no params.

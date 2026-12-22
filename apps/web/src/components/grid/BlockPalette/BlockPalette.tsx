@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { BlockIcon } from '@openaxe/ui'
 import type { BlockKind } from '../../../engine/blocks/Block'
+import { whyNotAdd } from '../../../engine/blocks/onePerRig'
 import { useGraphStore } from '../../../state/graphStore'
 import { BLOCK_OPTIONS } from '../blockOptions'
 import { findGridElement, isPointOverGrid, resolveGridCell } from '../gridGeometry'
@@ -49,6 +50,7 @@ export interface BlockPaletteProps {
  * target grid cell size while dragging onto the grid.
  */
 export function BlockPalette({ tunerAnalyser, onDragChange }: BlockPaletteProps) {
+  const blocks = useGraphStore((s) => s.blocks)
   const [drag, setDrag] = useState<DragState | null>(null)
   const [tunerOpen, setTunerOpen] = useState(false)
   const dragRef = useRef<DragState | null>(null)
@@ -149,27 +151,31 @@ export function BlockPalette({ tunerAnalyser, onDragChange }: BlockPaletteProps)
         >
           <span className={`label ${styles.groupLabel}`}>{group}</span>
           <div className={styles.chips}>
-            {items.map((option) => (
-              <BlockChip
-                key={option.kind}
-                kind={option.kind}
-                label={option.label}
-                disabled={option.disabled}
-                dragging={drag?.kind === option.kind}
-                aria-label={
-                  option.disabled
-                    ? `${option.label} - not yet available (${option.vendor})`
-                    : `Drag ${option.label} onto the grid`
-                }
-                title={option.disabled ? option.vendor : option.label}
-                onPointerDown={(e) =>
-                  handlePointerDown(e, option.kind, option.label, option.disabled)
-                }
-                onPointerMove={handlePointerMove}
-                onPointerUp={handlePointerUp}
-                onPointerCancel={handlePointerCancel}
-              />
-            ))}
+            {items.map((option) => {
+              const taken = whyNotAdd(option.kind, blocks)
+              const disabled = option.disabled || taken !== null
+              return (
+                <BlockChip
+                  key={option.kind}
+                  kind={option.kind}
+                  label={option.label}
+                  disabled={disabled}
+                  dragging={drag?.kind === option.kind}
+                  aria-label={
+                    taken
+                      ? `${option.label} - ${taken}`
+                      : option.disabled
+                        ? `${option.label} - not yet available (${option.vendor})`
+                        : `Drag ${option.label} onto the grid`
+                  }
+                  title={taken ?? (option.disabled ? option.vendor : option.label)}
+                  onPointerDown={(e) => handlePointerDown(e, option.kind, option.label, disabled)}
+                  onPointerMove={handlePointerMove}
+                  onPointerUp={handlePointerUp}
+                  onPointerCancel={handlePointerCancel}
+                />
+              )
+            })}
           </div>
         </div>
       ))}

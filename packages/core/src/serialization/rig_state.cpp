@@ -64,6 +64,7 @@ const char* BlockKindToString(graph::BlockKind kind) {
     case graph::BlockKind::kSend: return "send";
     case graph::BlockKind::kReturn: return "return";
     case graph::BlockKind::kSynth: return "synth";
+    case graph::BlockKind::kLooper: return "looper";
   }
   return nullptr;  // unreachable for a valid enum value
 }
@@ -94,6 +95,7 @@ bool StringToBlockKind(const std::string& text, graph::BlockKind& out) {
       {"send", graph::BlockKind::kSend},
       {"return", graph::BlockKind::kReturn},
       {"synth", graph::BlockKind::kSynth},
+      {"looper", graph::BlockKind::kLooper},
   };
   const auto it = kMap.find(text);
   if (it == kMap.end()) return false;
@@ -471,8 +473,13 @@ std::string SerializeState(const AudioEngine& engine, bool embed_assets) {
           case midi::ActionKind::kPrevSlot:
             action.Set("kind", Value::String("prevSlot"));
             break;
+          case midi::ActionKind::kLooper:
+            action.Set("kind", Value::String("looper"));
+            action.Set("command", Value::String(midi::kLooperActionNames[m.action.looper]));
+            break;
         }
         entry.Set("action", std::move(action));
+        if (m.has_release) entry.Set("hasRelease", Value::Bool(true));
         midi.items().push_back(std::move(entry));
       }
       root.Set("midiMappings", std::move(midi));
@@ -980,6 +987,10 @@ LoadOutcome LoadState(AudioEngine& engine, const char* json_text) {
     }
     const BlockId new_id = engine.AddBlock(kind, static_cast<int>(row_field->AsNumber()),
                                            static_cast<int>(col_field->AsNumber()));
+    if (new_id == engine::kInvalidBlockId) {
+      ++outcome.stats.blocks_skipped;  // a second Looper: the first one stays
+      continue;
+    }
     if (graph::IsRelayKind(kind) && relay_link < 0) {
       if (const Value* link = entry.Find("relayLink"); link != nullptr && link->IsNumber()) {
         relay_link = static_cast<int>(link->AsNumber());
@@ -1252,6 +1263,13 @@ LoadOutcome LoadState(AudioEngine& engine, const char* json_text) {
           action.kind = midi::ActionKind::kNextSlot;
         } else if (kind_str == "prevSlot") {
           action.kind = midi::ActionKind::kPrevSlot;
+        } else if (kind_str == "looper") {
+          action.kind = midi::ActionKind::kLooper;
+          action.looper = -1;  // refused below unless it is a command we know
+          const Value* command_v = action_obj->Find("command");
+          for (int i = 0; command_v && command_v->IsString() && i < midi::kLooperActionCount; ++i) {
+            if (*command_v->AsString() == midi::kLooperActionNames[i]) action.looper = i;
+          }
         } else {
           ++outcome.stats.midi_skipped;
           continue;
@@ -1262,7 +1280,8 @@ LoadOutcome LoadState(AudioEngine& engine, const char* json_text) {
           continue;
         }
 
-        if (engine.AddMidiMapping(match, action)) {
+        const Value* release_v = entry.Find("hasRelease");
+        if (engine.AddMidiMapping(match, action, release_v && release_v->AsBool(false))) {
           ++outcome.stats.midi_restored;
         } else {
           ++outcome.stats.midi_skipped;
