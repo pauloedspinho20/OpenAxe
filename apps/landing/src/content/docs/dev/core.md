@@ -492,6 +492,7 @@ cmake --build build/native
 # apps/web/public/wasm-core/
 emcmake cmake -B build/wasm -DCMAKE_BUILD_TYPE=Release
 cmake --build build/wasm --target openaxe_core_wasm
+# Built with WASM SIMD (-msimd128 -msse4.1, #726): needs Chrome 91, Firefox 89 or Safari 16.4
 
 # iOS - unverified
 cmake -B build/ios -G Xcode -DCMAKE_SYSTEM_NAME=iOS
