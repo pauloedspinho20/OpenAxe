@@ -1,0 +1,293 @@
+// @vitest-environment node
+//
+// The store, the rig, the real worklet and the committed WASM together (issue #712):
+// after any sequence of edits, each of the engine's eight scenes must hold what the
+// app shows for it.
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { setPresetScenesForTests } from '../config/presetScenes'
+import { applyPreset } from '../presets/apply'
+import { capturePreset } from '../presets/capture'
+import { completeScene, currentScenes } from '../presets/scenes'
+import { hasUnsavedChanges } from '../presets/unsavedChanges'
+import { useGraphStore } from '../state/graphStore'
+import {
+  flushHistoryForTests,
+  resetHistoryForTests,
+  setHistoryTarget,
+  useHistoryStore,
+} from '../state/historyStore'
+import { bindGraphRig } from './bindGraphRig'
+import { GraphRig } from './GraphRig'
+import { RigWorkletNode } from './RigWorkletNode'
+import { SceneWriter } from './SceneWriter'
+
+const WORKLET_URL = new URL('../../public/wasm-core/openAxeRigWorklet.js', import.meta.url)
+const WASM_PATH = fileURLToPath(
+  new URL('../../public/wasm-core/openaxe_core.wasm', import.meta.url),
+)
+
+let Processor: any = null
+const scope = globalThis as unknown as Record<string, unknown>
+scope.AudioWorkletProcessor = class {
+  port = { onmessage: null, postMessage: () => {} }
+}
+scope.registerProcessor = (_name: string, klass: any) => {
+  Processor = klass
+}
+scope.sampleRate = 48000
+const memory = WebAssembly.Memory.prototype as unknown as { toResizableBuffer?: unknown }
+if (typeof memory.toResizableBuffer !== 'function') {
+  memory.toResizableBuffer = function (this: WebAssembly.Memory) {
+    return this.buffer
+  }
+}
+
+const context = { sampleRate: 48000 } as unknown as AudioContext
+const store = useGraphStore
+let wasmModule: WebAssembly.Module
+let proc: any
+let rig: GraphRig
+let unbind: () => void
+
+/** Let queued messages, awaited replies and the 0 ms parameter flush run. */
+const settle = async () => {
+  for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 1))
+}
+
+/** Play a little: a preset change completes on the audio thread. */
+function play(buffers = 300): void {
+  const stereo = () => [new Float32Array(128), new Float32Array(128)]
+  const hardware = Array.from({ length: 16 }, () => new Float32Array(128))
+  for (let i = 0; i < buffers; i++) proc.process([stereo(), []], [stereo(), hardware])
+}
+
+function engineState(): any {
+  play()
+  const { module, graph } = proc
+  const size = module._openaxe_serialize_state(graph, 0, 0)
+  const ptr = module._malloc(size)
+  module._openaxe_serialize_state(graph, ptr, size)
+  const json = module.UTF8ToString(ptr)
+  module._free(ptr)
+  return JSON.parse(json)
+}
+
+function expectEngineMatchesStore(): void {
+  const state = store.getState()
+  const engine = engineState()
+  expect(engine.activeScene).toBe(state.activeScene)
+  const scenes = currentScenes({ ...state, scenes: state.scenes! })
+  expect(engine.blocks).toHaveLength(state.blocks.length)
+  scenes.forEach((scene, i) => {
+    expect(engine.scenes[i].level).toBeCloseTo(scene.level, 5)
+    const full = completeScene(scene, state.blocks)
+    for (const block of state.blocks) {
+      const core = engine.blocks.find((b: any) => Number(b.id) === proc.blockByJs.get(block.id))
+      const mine = full.blocks[block.id]!
+      const theirs = core.scenes[i]
+      const where = `scene ${i + 1}, ${block.kind}`
+      expect(theirs.bypass ?? false, `${where} bypass`).toBe(mine.bypass ?? false)
+      expect(theirs.inputTrim ?? 1, `${where} input`).toBeCloseTo(
+        Number(mine.params.input_level ?? 1),
+        4,
+      )
+      if (block.kind === 'delay') {
+        expect(theirs.delayModel ?? 'digital', where).toBe(mine.params.model ?? 'digital')
+      }
+      if (block.kind === 'reverb') {
+        expect(theirs.reverbAlgorithm ?? 'hall', where).toBe(mine.params.reverbAlgorithm)
+      }
+      for (const [key, value] of Object.entries(mine.params)) {
+        if (typeof value !== 'number' || !(key in theirs.params)) continue
+        if (key === 'input_level' || key === 'output_level') continue
+        expect(theirs.params[key], `${where} ${key}`).toBeCloseTo(value, 3)
+      }
+    }
+  })
+}
+
+beforeAll(async () => {
+  wasmModule = await WebAssembly.compile(readFileSync(WASM_PATH))
+  await import(WORKLET_URL.href)
+})
+
+beforeEach(async () => {
+  setPresetScenesForTests(true)
+  proc = new Processor({ processorOptions: { wasmModule, reverbKind: 8 } })
+  const port: any = {
+    onmessage: null,
+    postMessage: (m: unknown) => void proc.handleMessage(structuredClone(m)),
+  }
+  proc.port.postMessage = (data: unknown) => port.onmessage?.({ data })
+  await proc.ready
+  const worklet = new (RigWorkletNode as any)({ port }) as RigWorkletNode
+  rig = new (GraphRig as any)(context, worklet) as GraphRig
+  expect(await worklet.enableScenes(false)).toBe(true)
+  rig.scenes = new SceneWriter(worklet, false)
+  store.getState().loadGraph([], [], 1, false)
+  setHistoryTarget({ rig, context })
+  resetHistoryForTests()
+  unbind = bindGraphRig(store, rig)
+  await settle()
+})
+
+afterEach(() => {
+  unbind()
+  setHistoryTarget(null)
+})
+afterAll(() => setPresetScenesForTests(false))
+
+describe('scenes, from the store to the engine', () => {
+  it('keeps edits in the scene they were made in', async () => {
+    const id = store.getState().addBlock('compressor', 0, 0)
+    store.getState().setBlockParams(id, { threshold: -30 })
+    // Straight on to another scene, before the edit had time to be sent.
+    store.getState().selectScene(3)
+    expect(store.getState().blocks[0]).toMatchObject({ bypass: true, params: {} })
+    store.getState().setBlockBypass(id, false)
+    store.getState().setBlockParams(id, { threshold: -12 })
+    store.getState().selectScene(0)
+    await settle()
+    expect(store.getState().blocks[0]!.params.threshold).toBe(-30)
+    expect((rig.getBlock(id) as any).getParams().threshold).toBe(-30)
+    const block = engineState().blocks[0]
+    expect(block.scenes[0].params.threshold).toBeCloseTo(-30)
+    expect(block.scenes[3].params.threshold).toBeCloseTo(-12)
+    expectEngineMatchesStore()
+  })
+
+  it('pastes over settings the copied scene never touched', async () => {
+    const id = store.getState().addBlock('compressor', 0, 0)
+    const untouched = currentScenes({ ...store.getState(), scenes: store.getState().scenes! })[0]!
+    store.getState().selectScene(1)
+    store.getState().setBlockParams(id, { threshold: -40 })
+    await settle()
+    store.getState().pasteScene(1, untouched)
+    await settle()
+    expect(engineState().blocks[0].scenes[1].params.threshold).toBeCloseTo(
+      engineState().blocks[0].scenes[0].params.threshold,
+    )
+    expectEngineMatchesStore()
+  })
+
+  it('undoes an edit without flattening the scenes or leaving the scene', async () => {
+    const id = store.getState().addBlock('compressor', 0, 0)
+    store.getState().setBlockParams(id, { threshold: -30 })
+    store.getState().selectScene(2)
+    store.getState().setBlockParams(id, { threshold: -5 })
+    flushHistoryForTests()
+    store.getState().setBlockParams(id, { threshold: -8 })
+    flushHistoryForTests()
+    await settle()
+    await useHistoryStore.getState().undo()
+    await settle()
+    expect(store.getState().activeScene).toBe(2)
+    expect(store.getState().blocks[0]!.params.threshold).toBe(-5)
+    expect(engineState().blocks[0].scenes[0].params.threshold).toBeCloseTo(-30)
+    expectEngineMatchesStore()
+  })
+
+  it('saves and loads all eight scenes, and a scene change is not an unsaved edit', async () => {
+    const id = store.getState().addBlock('delay', 0, 0)
+    for (let i = 0; i < 8; i++) {
+      store.getState().selectScene(i)
+      store.getState().setBlockBypass(id, i % 2 === 1)
+      store
+        .getState()
+        .setBlockParams(id, { model: ['digital', 'analog', 'tape'][i % 3]!, mix: i / 10 })
+      store.getState().updateScene(i, { name: `S${i}`, level: 0.5 + i / 10 })
+    }
+    await settle()
+    const saved = structuredClone(capturePreset('p', 'P', rig, store))
+    expect(hasUnsavedChanges(rig, saved, false, 1)).toBe(false)
+    store.getState().selectScene(2)
+    await settle()
+    expect(hasUnsavedChanges(rig, saved, false, 1)).toBe(false)
+    store.getState().setBlockParams(id, { mix: 0.93 })
+    await settle()
+    expect(hasUnsavedChanges(rig, saved, false, 1)).toBe(true)
+
+    await applyPreset(context, saved, rig, store)
+    await settle()
+    expect(store.getState().activeScene).toBe(7)
+    expect(store.getState().scenes![5]!.name).toBe('S5')
+    expect(hasUnsavedChanges(rig, saved, false, 1)).toBe(false)
+    expectEngineMatchesStore()
+  })
+
+  it('opens a preset from before scenes as eight equal ones', async () => {
+    await applyPreset(
+      context,
+      {
+        id: 'old',
+        name: 'Old',
+        tags: [],
+        favorite: false,
+        createdAt: 0,
+        updatedAt: 0,
+        blocks: [
+          {
+            id: 'c',
+            kind: 'compressor',
+            row: 0,
+            col: 0,
+            bypass: false,
+            params: { threshold: -33 },
+          },
+        ],
+        edges: [],
+        masterLevel: 1,
+        masterMuted: false,
+      },
+      rig,
+      store,
+    )
+    await settle()
+    for (const scene of engineState().blocks[0].scenes) {
+      expect(scene.params.threshold).toBeCloseTo(-33)
+      expect(scene.bypass ?? false).toBe(false)
+    }
+    expectEngineMatchesStore()
+  })
+
+  it('stays in step through random edits', async () => {
+    let seed = 12345
+    const pick = (n: number) => {
+      seed = (seed * 1103515245 + 12345) % 2147483648
+      return Math.floor((seed / 2147483648) * n)
+    }
+    const g = () => store.getState()
+    for (let step = 0; step < 250; step++) {
+      const block = g().blocks[pick(Math.max(1, g().blocks.length))]
+      const action = pick(12)
+      if (action === 0 && g().blocks.length < 6) {
+        const kind = (['compressor', 'delay', 'chorus', 'reverb'] as const)[pick(4)]!
+        g().addBlock(kind, pick(4), g().blocks.length)
+      } else if (action === 1 && block && pick(3) === 0) g().removeBlock(block.id)
+      else if (action === 2) g().swapScenes(pick(8), pick(8))
+      else if (action === 3 && g().scenes) {
+        g().pasteScene(pick(8), currentScenes({ ...g(), scenes: g().scenes! })[pick(8)]!)
+      } else if (action === 4) g().updateScene(pick(8), { level: pick(20) / 10 })
+      else if (action <= 7) g().selectScene(pick(8))
+      else if (block && action === 8) g().setBlockBypass(block.id, pick(2) === 1)
+      else if (block?.kind === 'compressor') g().setBlockParams(block.id, { threshold: -pick(50) })
+      else if (block?.kind === 'chorus')
+        g().setBlockParams(block.id, { input_level: pick(15) / 10 })
+      else if (block?.kind === 'delay') {
+        g().setBlockParams(block.id, {
+          model: ['digital', 'analog', 'tape'][pick(3)]!,
+          time: 50 + pick(400),
+        })
+      } else if (block) {
+        g().setBlockParams(block.id, { reverbAlgorithm: ['hall', 'plate', 'spring'][pick(3)]! })
+      }
+      if (pick(3) === 0) await settle()
+      if (step % 10 === 9) {
+        await settle()
+        expectEngineMatchesStore()
+      }
+    }
+  }, 30_000)
+})

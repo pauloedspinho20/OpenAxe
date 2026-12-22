@@ -25,6 +25,16 @@ import {
   type ConnectResult,
   type ValidatableBlock,
 } from '../engine/graphValidation'
+import type { PresetScene } from '../presets/types'
+import {
+  completeScene,
+  createScenes,
+  currentScenes,
+  shareRelayMutes,
+  showScenes,
+  startsOnInEveryScene,
+} from '../presets/scenes'
+import { presetScenesEnabled } from '../config/presetScenes'
 
 export interface BlockInstance {
   id: string
@@ -51,7 +61,17 @@ export interface GraphState {
   masterMuted: boolean
   /** Programmatic output silence while the tuner dialog is open - separate from the user's saved mute. */
   tunerMuted: boolean
+  /** The preset's eight scenes (issue #712), or null while the feature is off. See presets/scenes.ts. */
+  scenes: PresetScene[] | null
+  /** The scene the blocks show and edits go to. */
+  activeScene: number
 
+  /** Show another scene; edits to the one being left are kept. */
+  selectScene: (scene: number) => void
+  updateScene: (scene: number, change: Partial<Omit<PresetScene, 'blocks'>>) => void
+  /** Put a copied scene over another one. */
+  pasteScene: (scene: number, copied: PresetScene) => void
+  swapScenes: (a: number, b: number) => void
   addBlock: (kind: BlockKind, row: number, col: number) => string
   removeBlock: (id: string) => void
   moveBlock: (id: string, row: number, col: number) => ConnectResult
@@ -90,6 +110,7 @@ export interface GraphState {
     edges: EdgeInstance[],
     masterLevel: number,
     masterMuted: boolean,
+    scenes?: { scenes: PresetScene[]; activeScene: number },
   ) => void
 }
 
@@ -97,6 +118,13 @@ function toValidatable(blocks: BlockInstance[]): Map<string, ValidatableBlock> {
   const map = new Map<string, ValidatableBlock>()
   for (const b of blocks) map.set(b.id, { id: b.id, kind: b.kind, col: b.col })
   return map
+}
+
+function relayMutes(
+  state: GraphState,
+  blocks: BlockInstance[],
+): { scenes: PresetScene[] } | undefined {
+  return state.scenes ? { scenes: shareRelayMutes(state.blocks, blocks, state.scenes) } : undefined
 }
 
 function newEdgeId(): string {
@@ -221,6 +249,39 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
   masterLevel: 1,
   masterMuted: false,
   tunerMuted: false,
+  scenes: presetScenesEnabled() ? createScenes([]) : null,
+  activeScene: 0,
+
+  selectScene: (scene) =>
+    set((state) => {
+      const { scenes, activeScene } = state
+      if (!scenes?.[scene] || scene === activeScene) return state
+      return showScenes(state.blocks, currentScenes({ ...state, scenes }), scene)
+    }),
+
+  updateScene: (scene, change) =>
+    set((state) => {
+      if (!state.scenes?.[scene]) return state
+      return { scenes: state.scenes.map((s, i) => (i === scene ? { ...s, ...change } : s)) }
+    }),
+
+  pasteScene: (scene, copied) =>
+    set((state) => {
+      if (!state.scenes?.[scene]) return state
+      const scenes = currentScenes({ ...state, scenes: state.scenes })
+      scenes[scene] = completeScene(copied, state.blocks)
+      return showScenes(state.blocks, scenes, state.activeScene)
+    }),
+
+  swapScenes: (a, b) =>
+    set((state) => {
+      if (!state.scenes?.[a] || !state.scenes[b] || a === b) return state
+      const scenes = currentScenes({ ...state, scenes: state.scenes })
+      const [first, second] = [scenes[a]!, scenes[b]!]
+      scenes[a] = completeScene(second, state.blocks)
+      scenes[b] = completeScene(first, state.blocks)
+      return showScenes(state.blocks, scenes, state.activeScene)
+    }),
 
   addBlock: (kind, row, col) => {
     const state = get()
@@ -242,7 +303,13 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
     const edges = SEND_RETURN_KINDS.has(kind)
       ? state.edges
       : autoWireEdges(state.blocks, blocks, state.edges, id, row, col)
-    set({ blocks, edges })
+    const elsewhere = {
+      params: block.params,
+      ...(!startsOnInEveryScene(kind) && { bypass: true }),
+    }
+    const scenes =
+      state.scenes?.map((s) => ({ ...s, blocks: { ...s.blocks, [id]: elsewhere } })) ?? null
+    set({ blocks, edges, scenes })
     return id
   },
 
@@ -277,7 +344,13 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
         }
       }
     }
-    set({ blocks, edges: next })
+    const scenes =
+      state.scenes?.map((s) => {
+        const { [id]: _removed, ...kept } = s.blocks
+        void _removed
+        return { ...s, blocks: kept }
+      }) ?? null
+    set({ blocks, edges: next, scenes })
   },
 
   moveBlock: (id, row, col) => {
@@ -301,7 +374,7 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
       if (entries.every(([k, v]) => Object.is(target.params[k], v))) return state
       const blocks = state.blocks.slice()
       blocks[idx] = { ...target, params: { ...target.params, ...params } }
-      return { blocks }
+      return { blocks, ...relayMutes(state, blocks) }
     })
   },
 
@@ -341,7 +414,7 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
         }
         return { ...b, params }
       })
-      return changed ? { blocks } : state
+      return changed ? { blocks, ...relayMutes(state, blocks) } : state
     })
   },
 
@@ -394,7 +467,7 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
         }
         return b
       })
-      return { blocks }
+      return { blocks, ...relayMutes(state, blocks) }
     })
   },
 
@@ -439,10 +512,19 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
   setMasterMuted: (muted) => set({ masterMuted: muted }),
   setTunerMuted: (muted) => set({ tunerMuted: muted }),
 
-  loadGraph: (blocks, edges, masterLevel, masterMuted) => {
+  loadGraph: (blocks, edges, masterLevel, masterMuted, saved) => {
     // Legacy send-1..return-2 kinds migrate here, and relay numbering is
     // repaired, so every caller (presets, scenes, undo snapshots) gets it.
-    set({ blocks: normalizeRelays(blocks), edges, masterLevel, masterMuted })
+    const normalized = normalizeRelays(blocks)
+    const scenes = presetScenesEnabled() ? (saved?.scenes ?? createScenes(normalized)) : null
+    set({
+      blocks: normalized,
+      edges,
+      masterLevel,
+      masterMuted,
+      scenes,
+      activeScene: scenes ? (saved?.activeScene ?? 0) : 0,
+    })
     // Reconcile no longer bumps on param-only passes, but a loaded graph can
     // reuse live block ids while their models/IRs changed underneath.
     useEngineVersion.getState().bump()

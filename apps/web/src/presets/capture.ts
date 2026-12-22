@@ -1,6 +1,7 @@
 import type { UseBoundStore, StoreApi } from 'zustand'
 import type { GraphState, BlockInstance } from '../state/graphStore'
 import type { Preset, PresetBlockData, PresetRig } from './types'
+import { currentScenes } from './scenes'
 
 function captureBlock(rig: PresetRig, stored: BlockInstance): PresetBlockData {
   const block = rig.getBlock(stored.id)
@@ -37,6 +38,8 @@ export function capturePreset(
 ): Preset {
   const state = store.getState()
   const now = Date.now()
+  const blocks = state.blocks.map((b) => captureBlock(rig, b))
+  const { scenes, activeScene } = state
   return {
     id,
     name,
@@ -44,9 +47,10 @@ export function capturePreset(
     favorite: meta.favorite ?? false,
     createdAt: meta.createdAt ?? now,
     updatedAt: now,
-    blocks: state.blocks.map((b) => captureBlock(rig, b)),
+    blocks,
     edges: state.edges.map((e) => ({ id: e.id, from: e.from, to: e.to })),
     masterLevel: state.masterLevel,
     masterMuted: state.masterMuted,
+    ...(scenes && { scenes: currentScenes({ blocks, scenes, activeScene }), activeScene }),
   }
 }

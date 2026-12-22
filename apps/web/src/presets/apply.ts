@@ -7,6 +7,9 @@ import { cacheModelText, getPreloadedModelText } from '../engine/modelPreloader'
 import { NAM_MODEL_KINDS } from '../engine/blocks/blockRegistry'
 import type { Preset, PresetBlockData, PresetBlock, PresetRig, StageCapableRig } from './types'
 import { normalizeRelays } from '../engine/blocks/relays'
+import { presetScenesEnabled } from '../config/presetScenes'
+import type { SceneWriter } from '../engine/SceneWriter'
+import { expandPreset } from './scenes'
 
 export interface MissingAsset {
   blockId: string
@@ -133,6 +136,7 @@ export async function applyPreset(
   // Presets saved before #566 name send-1..return-2; the rig only knows
   // send/return now, so migrate before anything reaches it.
   preset = { ...preset, blocks: normalizeRelays(preset.blocks) }
+  if (presetScenesEnabled()) preset = expandPreset(preset)
   if (isStageCapable(rig)) {
     try {
       return await applyPresetStaged(context, preset, rig, store)
@@ -148,6 +152,19 @@ function isStageCapable(rig: PresetRig): rig is StageCapableRig {
   return typeof candidate.beginStage === 'function' && typeof candidate.adoptStage === 'function'
 }
 
+/** Fill the scenes the preset does not open on. Its blocks already hold the one it does. */
+function applyOtherScenes(engine: SceneWriter | null | undefined, preset: Preset): void {
+  if (!engine) return
+  preset.scenes?.forEach((scene, i) => {
+    engine.setLevel(i, scene.level)
+    if (i === engine.live) return
+    for (const { id, kind } of preset.blocks) {
+      const settings = scene.blocks[id]
+      if (settings) engine.writeBlock(i, id, kind, settings)
+    }
+  })
+}
+
 async function applyPresetStaged(
   context: AudioContext,
   preset: Preset,
@@ -156,6 +173,7 @@ async function applyPresetStaged(
 ): Promise<ApplyPresetResult> {
   const staged = await rig.beginStage()
   try {
+    if (preset.scenes) (await staged.enableScenes?.())?.recall(preset.activeScene ?? 0)
     for (const data of preset.blocks) {
       await staged.addBlock(data.kind, data.row, data.col, data.id)
     }
@@ -168,6 +186,8 @@ async function applyPresetStaged(
       if (data.bypass !== undefined) block.setBypass?.(data.bypass)
       await applyBlockAsset(context, data, block, missingAssets)
     }
+
+    applyOtherScenes(staged.scenes, preset)
 
     // Awaited against the core (unlike the live rig's fire-and-forget
     // connect): a rejection is known before the commit.
@@ -205,6 +225,7 @@ function syncStore(store: UseBoundStore<StoreApi<GraphState>>, preset: Preset): 
     preset.edges.map((e) => ({ id: e.id, from: e.from, to: e.to })),
     preset.masterLevel,
     preset.masterMuted || isStartMuted(),
+    preset.scenes && { scenes: preset.scenes, activeScene: preset.activeScene ?? 0 },
   )
 }
 
@@ -226,6 +247,7 @@ async function applyPresetLegacy(
   for (const id of [...rig.listBlockIds()]) {
     await rig.removeBlock(id)
   }
+  if (preset.scenes) rig.scenes?.recall(preset.activeScene ?? 0)
   for (const data of preset.blocks) {
     await rig.addBlock(data.kind, data.row, data.col, data.id)
   }
@@ -238,6 +260,7 @@ async function applyPresetLegacy(
     if (data.bypass !== undefined) block.setBypass?.(data.bypass)
     await applyBlockAsset(context, data, block, missingAssets)
   }
+  applyOtherScenes(rig.scenes, preset)
 
   for (const edge of preset.edges) {
     rig.connect(edge.from, edge.to, edge.id)

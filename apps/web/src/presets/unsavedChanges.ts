@@ -10,7 +10,8 @@ import { useSceneStore } from '../state/sceneStore'
 import { useSettingsStore } from '../state/settingsStore'
 import { capturePreset } from './capture'
 import { getParamSchema } from '../effects/paramSchema'
-import type { Preset, PresetBlockData } from './types'
+import type { Preset, PresetBlockData, PresetScene } from './types'
+import { expandPreset, ownParams } from './scenes'
 
 /**
  * Numbers read back from Web Audio params are 32-bit floats, so a saved 0.7
@@ -28,7 +29,9 @@ function sameValue(a: unknown, b: unknown): boolean {
  * some of them (the factory scenes store a Mixer as `{}`), while the live
  * rig reports all of them. A missing field means its default.
  */
-function paramsWithDefaults(block: PresetBlockData): Record<string, unknown> {
+function paramsWithDefaults(
+  block: Pick<PresetBlockData, 'kind' | 'params'>,
+): Record<string, unknown> {
   const out: Record<string, unknown> = {}
   for (const field of getParamSchema(block.kind, block.params)) out[field.key] = field.defaultValue
   return { ...out, ...block.params }
@@ -46,6 +49,14 @@ function sameBlock(a: PresetBlockData, b: PresetBlockData): boolean {
   ) {
     return false
   }
+  return sameParams(a, b)
+}
+
+function sameParams(
+  a: Pick<PresetBlockData, 'kind' | 'params'>,
+  b: Pick<PresetBlockData, 'kind' | 'params'>,
+): boolean {
+  if (a.params === b.params) return true
   const pa = paramsWithDefaults(a)
   const pb = paramsWithDefaults(b)
   const keys = new Set([...Object.keys(pa), ...Object.keys(pb)])
@@ -63,6 +74,42 @@ function sameBlock(a: PresetBlockData, b: PresetBlockData): boolean {
  * every preset switch ask about changes nobody made. A save still records it.
  */
 export function presetContentEquals(a: Preset, b: Preset): boolean {
+  if (b.scenes) {
+    const [x, y] = [expandPreset(a), expandPreset(b)]
+    // The scene that is showing is not an edit, so the blocks are compared for
+    // what the scenes share and each scene for its own settings.
+    return (
+      sameRig({ ...x, blocks: x.blocks.map(shared) }, { ...y, blocks: y.blocks.map(shared) }) &&
+      x.scenes.every((scene, i) => sameScene(scene, y.scenes[i]!, y.blocks))
+    )
+  }
+  return sameRig(a, b)
+}
+
+function shared(block: PresetBlockData): PresetBlockData {
+  const own = ownParams(block.params)
+  const params = Object.fromEntries(Object.entries(block.params).filter(([key]) => !(key in own)))
+  return { ...block, bypass: false, params }
+}
+
+function sameScene(a: PresetScene, b: PresetScene, blocks: PresetBlockData[]): boolean {
+  return (
+    a.name === b.name &&
+    a.color === b.color &&
+    sameValue(a.level, b.level) &&
+    blocks.every(({ id, kind }) => {
+      const [x, y] = [a.blocks[id], b.blocks[id]]
+      if (!x || !y) return x === y
+      return (
+        !!x.bypass === !!y.bypass &&
+        (x.params === y.params ||
+          sameParams({ kind, params: ownParams(x.params) }, { kind, params: ownParams(y.params) }))
+      )
+    })
+  )
+}
+
+function sameRig(a: Preset, b: Preset): boolean {
   return (
     a.blocks.length === b.blocks.length &&
     a.blocks.every((block, i) => sameBlock(block, b.blocks[i]!)) &&

@@ -7,6 +7,8 @@ import { GestureIndicator } from './components/motion/GestureIndicator'
 import { CameraParamModal } from './components/motion/CameraParamModal'
 import { PresetManager } from './components/presets/PresetManager/PresetManager'
 import { SceneBar } from './components/scenes/SceneBar/SceneBar'
+import { PresetSceneBar } from './components/scenes/PresetSceneBar/PresetSceneBar'
+import { presetScenesEnabled } from './config/presetScenes'
 import { SceneManager } from './components/scenes/SceneManager/SceneManager'
 import { Tone3000Browser } from './components/Tone3000Browser/Tone3000Browser'
 import { PowerGate } from './components/global/PowerGate/PowerGate'
@@ -547,6 +549,7 @@ function App() {
           inert={activeView !== 'rig' ? true : undefined}
         >
           <SceneBar rig={engine.rig} context={engine.context} />
+          {presetScenesEnabled() && <PresetSceneBar />}
 
           <main className={styles.main}>
             <GridEditor

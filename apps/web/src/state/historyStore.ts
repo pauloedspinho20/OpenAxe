@@ -3,13 +3,16 @@ import { UndoStack } from './undoStack'
 import { useGraphStore, type GraphState } from './graphStore'
 import { applyPreset } from '../presets/apply'
 import type { Preset, PresetBlockData, PresetEdgeData, PresetRig } from '../presets/types'
-import type { PresetBlock } from '../presets/types'
+import type { PresetBlock, PresetScene } from '../presets/types'
+import { currentScenes } from '../presets/scenes'
 
 export interface GraphSnapshot {
   blocks: PresetBlockData[]
   edges: PresetEdgeData[]
   masterLevel: number
   masterMuted: boolean
+  scenes?: PresetScene[]
+  activeScene?: number
 }
 
 export interface HistoryTarget {
@@ -62,6 +65,7 @@ function getSnapshotFromGraph(
   g: GraphState = useGraphStore.getState(),
   assets: AssetMap | null = captureAssets(g),
 ): GraphSnapshot {
+  const { blocks, scenes, activeScene } = g
   return {
     blocks: g.blocks.map((b) => {
       if (!assets) {
@@ -95,6 +99,7 @@ function getSnapshotFromGraph(
     edges: g.edges.map((e) => ({ id: e.id, from: { ...e.from }, to: { ...e.to } })),
     masterLevel: g.masterLevel,
     masterMuted: g.masterMuted,
+    ...(scenes && { scenes: currentScenes({ blocks, scenes, activeScene }), activeScene }),
   }
 }
 
@@ -223,6 +228,13 @@ function ensureSubscription(): void {
   if (unsubscribeGraph) return
   unsubscribeGraph = useGraphStore.subscribe((state, prevState) => {
     if (isRestoring) return
+    // Changing scene is not an edit (issue #712). Undo then returns to the scene
+    // the undone edit was made in.
+    if (state.activeScene !== prevState.activeScene && state.edges === prevState.edges) {
+      flushPending()
+      stack.replace(getSnapshotFromGraph())
+      return
+    }
     if (isParamOnlyStoreChange(state, prevState)) {
       // Cheap path for knob drags: remember the state, build the snapshot once
       // when the burst settles (see `deferred`).
@@ -311,6 +323,7 @@ async function restoreSnapshot(snapshot: GraphSnapshot): Promise<void> {
       snapshot.edges.map((e) => ({ id: e.id, from: e.from, to: e.to })),
       snapshot.masterLevel,
       snapshot.masterMuted,
+      snapshot.scenes && { scenes: snapshot.scenes, activeScene: snapshot.activeScene ?? 0 },
     )
     return
   }
@@ -325,6 +338,10 @@ async function restoreSnapshot(snapshot: GraphSnapshot): Promise<void> {
     edges: snapshot.edges,
     masterLevel: snapshot.masterLevel,
     masterMuted: snapshot.masterMuted,
+    ...(snapshot.scenes && {
+      scenes: snapshot.scenes,
+      activeScene: snapshot.activeScene ?? 0,
+    }),
   }
   await applyPreset(t.context, preset, t.rig, useGraphStore)
 }

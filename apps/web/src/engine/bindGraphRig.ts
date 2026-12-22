@@ -4,6 +4,9 @@ import { useEngineVersion } from '../state/engineVersion'
 import type { Block, BlockKind, EffectParams } from './blocks/Block'
 import type { Jack } from './gridConfig'
 import type { ConnectResult } from './GraphRig'
+import type { PresetBlock } from '../presets/types'
+import { sceneSettings } from '../presets/scenes'
+import type { SceneWriter } from './SceneWriter'
 import type { ConnectResult as ValidatableConnectResult } from './graphValidation'
 
 /**
@@ -25,6 +28,8 @@ export interface GraphRigControls {
   setTunerMuted(muted: boolean): void
   listBlockIds(): string[]
   listEdgeIds(): string[]
+  /** The engine's own scenes (issue #712); without them a scene is sent as ordinary edits. */
+  readonly scenes?: SceneWriter | null
 }
 
 /** Anything with an optional `setBypass` - the 11 effect kinds and the 5 NAM model kinds have one; Cab/Tone Stack/Mixer don't. */
@@ -43,6 +48,68 @@ interface AppliedBlockState {
   params?: EffectParams
   bypass?: boolean | undefined
   instance?: Block | null
+}
+
+/**
+ * Bring the engine's scenes in line with the store's, ending on the store's current
+ * scene. Returns true when the scene changed.
+ */
+function syncScenes(
+  rig: GraphRigControls,
+  engine: SceneWriter,
+  state: GraphState,
+  positions: Map<string, AppliedBlockState>,
+): boolean {
+  const { scenes, activeScene, blocks } = state
+  if (!scenes) return false
+  const from = engine.live
+  const leaving = from !== activeScene
+  for (const block of blocks) {
+    for (let i = 0; i < scenes.length; i++) {
+      const settings = sceneSettings({ blocks, scenes, activeScene }, i, block)
+      if (!settings) continue
+      if (i !== from) {
+        engine.writeBlock(i, block.id, block.kind, settings)
+      } else if (leaving) {
+        // Edits made just before the change that have not been sent yet.
+        const applied = positions.get(block.id)
+        const instance = rig.getBlock(block.id)
+        const fresh = applied?.instance !== instance
+        if (fresh || applied?.params !== settings.params) {
+          rig.setBlockParams(block.id, settings.params)
+        }
+        if (settings.bypass !== undefined && (fresh || applied?.bypass !== settings.bypass)) {
+          ;(instance as MaybeBypassable | null)?.setBypass?.(settings.bypass)
+        }
+        engine.note(i, block.id, settings)
+      }
+    }
+  }
+  scenes.forEach((scene, i) => engine.setLevel(i, scene.level))
+  if (!leaving) return false
+
+  engine.recall(activeScene)
+  // The engine has these settings already: only the app's copies need to follow.
+  for (const block of blocks) {
+    const instance = rig.getBlock(block.id)
+    const live = instance as unknown as PresetBlock | null
+    const snapshot = live?.snapshotBlockState?.()
+    if (snapshot) {
+      live?.restoreBlockState?.({
+        ...snapshot,
+        params: block.params,
+        bypassed: block.bypass ?? false,
+      })
+    }
+    positions.set(block.id, {
+      row: block.row,
+      col: block.col,
+      params: block.params,
+      bypass: block.bypass,
+      instance,
+    })
+  }
+  return true
 }
 
 async function reconcile(
@@ -72,6 +139,8 @@ async function reconcile(
       positions.set(block.id, { row: block.row, col: block.col })
     }
   }
+
+  const sceneChanged = rig.scenes ? syncScenes(rig, rig.scenes, state, positions) : false
 
   for (const block of state.blocks) {
     const prev = positions.get(block.id)
@@ -130,7 +199,7 @@ async function reconcile(
   // imperatively during render (BlockCard) have nothing else to subscribe
   // to that would tell them it just finished. Bump when blocks/edges changed;
   // bypass flips also change what those components show.
-  if (structural || bypassChanged) useEngineVersion.getState().bump()
+  if (structural || bypassChanged || sceneChanged) useEngineVersion.getState().bump()
 }
 
 /**

@@ -11,6 +11,8 @@ import { RigWorkletNode, type SynthTracking } from './RigWorkletNode'
 import { messageAgeMs, scheduleOffsetFrames, setSynthMidiSink } from '../midi/synthMidi'
 import { RigBlock } from './RigBlock'
 import { StagedRig } from './StagedRig'
+import { SceneWriter } from './SceneWriter'
+import { presetScenesEnabled } from '../config/presetScenes'
 import { NativeAnalyser, peakSineSource } from '../native/NativeAnalyser'
 import type { PresetRig, StageCapableRig, StagedPresetRig } from '../presets/types'
 import type { RelayPingStatus } from './relayPing'
@@ -66,6 +68,8 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig {
   private inputSource: AudioNode | null = null
   private hardwareInput: AudioNode | null = null
   private hardwareOutput: AudioNode | null = null
+  /** The engine's scenes (issue #712); null when they are off. */
+  scenes: SceneWriter | null = null
   private disposed = false
   private nextId = 0
   private pollTimer: ReturnType<typeof setInterval> | null = null
@@ -80,6 +84,9 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig {
   static async create(context: AudioContext): Promise<GraphRig> {
     const worklet = await RigWorkletNode.create(context)
     const rig = new GraphRig(context, worklet)
+    if (presetScenesEnabled() && (await worklet.enableScenes(false))) {
+      rig.scenes = new SceneWriter(worklet, false)
+    }
     rig.startMeterPolling()
     rig.unregisterSynthMidi = setSynthMidiSink((data, timeStamp) => {
       const age = messageAgeMs(timeStamp, performance.now())
@@ -190,6 +197,7 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig {
     }
     this.gateGains.delete(id)
     this.blocks.delete(id)
+    this.scenes?.forget(id)
     await this.worklet.removeBlock(id)
   }
 
@@ -496,6 +504,12 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig {
    */
   adoptStage(staged: StagedPresetRig): void {
     const { blocks, edges } = staged.takeEntries()
+    // The live graph is the staged one now, with or without scenes.
+    this.scenes = null
+    if (staged.scenes) {
+      this.scenes = new SceneWriter(this.worklet, false)
+      this.scenes.adopt(staged.scenes)
+    }
     const seen = new Set<string>()
     for (const [id, entry] of blocks) {
       seen.add(id)

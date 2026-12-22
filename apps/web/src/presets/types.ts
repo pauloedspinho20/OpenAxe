@@ -1,5 +1,7 @@
 import type { BlockKind, EffectParams } from '../engine/blocks/Block'
 import type { Jack } from '../engine/gridConfig'
+import type { SceneColor } from './scenes'
+import type { SceneWriter } from '../engine/SceneWriter'
 
 export interface PresetBlockData {
   id: string
@@ -23,6 +25,22 @@ export interface PresetEdgeData {
   to: Jack
 }
 
+/** What one scene has a block set to (issue #712). */
+export interface SceneBlockSettings {
+  params: EffectParams
+  bypass?: boolean
+}
+
+export interface PresetScene {
+  /** Empty for "Scene N". */
+  name: string
+  color: SceneColor | null
+  /** Linear output gain. */
+  level: number
+  /** By block id. */
+  blocks: Record<string, SceneBlockSettings>
+}
+
 export interface Preset {
   id: string
   name: string
@@ -34,6 +52,9 @@ export interface Preset {
   edges: PresetEdgeData[]
   masterLevel: number
   masterMuted: boolean
+  /** Eight, or absent in a preset from before scenes. `blocks` holds the active one's settings. */
+  scenes?: PresetScene[]
+  activeScene?: number
 }
 
 /**
@@ -91,6 +112,8 @@ export interface PresetRig {
   removeBlock(id: string): Promise<void>
   listEdgeIds(): string[]
   connect(from: Jack, to: Jack, id?: string): { ok: boolean; reason?: string }
+  /** The engine's scenes, or null when it has none and a scene is sent as ordinary edits. */
+  readonly scenes?: SceneWriter | null
 }
 
 /**
@@ -113,6 +136,9 @@ export interface StagedEdgeSnapshot {
 
 export interface StagedPresetRig {
   getBlock(id: string): PresetBlock | null
+  /** Give the staged rig eight scenes; null when the engine cannot. Before any block. */
+  enableScenes?(): Promise<SceneWriter | null>
+  readonly scenes?: SceneWriter | null
   addBlock(kind: BlockKind, row: number, col: number, id: string): Promise<string>
   /** Connect awaited against the core (unlike PresetRig's fire-and-forget). */
   connectAndWait(from: Jack, to: Jack, id: string): Promise<{ ok: boolean; reason?: string }>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Block, EffectParams } from '@/engine/blocks/Block'
 import { useGraphStore } from '@/state/graphStore'
 
@@ -54,6 +54,16 @@ export function useBlockParamValues(blockId: string | null, block: Block | null)
       : undefined
     setValues({ ...(block?.getParams() ?? {}), ...(latest ?? {}) })
   }, [block, blockId])
+
+  // So does another scene (issue #712): a param it never set shows its default,
+  // not the last scene's value.
+  const activeScene = useGraphStore((s) => s.activeScene)
+  const shownScene = useRef(activeScene)
+  useEffect(() => {
+    if (shownScene.current === activeScene) return
+    shownScene.current = activeScene
+    setValues({ ...storeParams })
+  }, [activeScene, storeParams])
 
   const setParam = useCallback(
     (key: string, value: number | string) => {

@@ -1,3 +1,4 @@
+import type { SceneWrite } from './SceneWriter'
 import { COMPILED_BLOCK_KINDS } from '../effects/generatedBlockConfig'
 import type { BlockKind } from './blocks/Block'
 import { relayPingStateName, type RelayPingStatus } from './relayPing'
@@ -511,6 +512,28 @@ export class RigWorkletNode {
   // The staged graph is built with the same messages as the live rig plus
   // `stage: true`, then made live by stageCommit's crossfade. Staged param
   // writes skip the rAF coalescing buffer (see RigBlockPort).
+
+  // ── Scenes (issue #712) ───────────────────────────────────────────────
+
+  /** Give the live or staged graph its eight scenes. False when the WASM is too old. */
+  async enableScenes(stage: boolean): Promise<boolean> {
+    return (await this.request({ type: 'enableScenes', stage })).ok
+  }
+
+  recallScene(scene: number, stage: boolean): void {
+    // Knob moves still waiting for a frame belong to the scene being left.
+    if (!stage) this.flushParams()
+    this.send({ type: 'recallScene', scene, stage })
+  }
+
+  setSceneLevel(scene: number, level: number, stage: boolean): void {
+    this.send({ type: 'setSceneLevel', scene, level, stage })
+  }
+
+  /** Apply block writes to a scene that is not playing, without a sound. */
+  writeScene(scene: number, writes: SceneWrite[], stage: boolean): void {
+    this.send({ type: 'writeScene', scene, writes, stage })
+  }
 
   /** Open a staged graph for the next rig. Throws when the WASM is too old. */
   async stageBegin(): Promise<void> {
