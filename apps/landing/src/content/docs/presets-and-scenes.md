@@ -46,6 +46,7 @@ If you load another preset with unsaved changes, OpenAxe asks first: **CANCEL**,
 
 - **Save Current** the rig as a new preset.
 - **Load**, **Save** (replace with the current rig), **Rename**, **Delete** and ★ favourite a preset.
+- The loaded preset's name is green, and its button reads **Loaded**.
 - Add **Tags**, and find presets by name or tag.
 - **Move** a preset to another place, or swap it with the one that is there. MIDI calls presets by their place.
 - **Export** a preset as a `.json` file, and **Import** one.

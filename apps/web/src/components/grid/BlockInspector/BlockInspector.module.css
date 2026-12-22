@@ -100,6 +100,18 @@
   box-shadow: var(--shadow-recessed);
 }
 
+/* Always one row: the buttons beside it wrap instead. Its long labels need the wider gap. */
+.looperParams {
+  flex-shrink: 0;
+  --fields-gap: var(--sp-5);
+}
+
+@media (max-width: 1099px) {
+  .looperParams {
+    --fields-gap: var(--sp-4);
+  }
+}
+
 /* The inspector's per-block IN/OUT meter pair - two medium bars side by side. */
 .meters {
   display: flex;

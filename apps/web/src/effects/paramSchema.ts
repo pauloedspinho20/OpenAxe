@@ -35,6 +35,8 @@ interface KnobField {
   description?: string
   /** If set, the knob renders disabled - used by the Mixer for inputs with no block connected (issue #428). */
   disabled?: boolean
+  /** The knob stays in place, but renders disabled unless this returns true for the current values. */
+  enabled?: (values: EffectParams) => boolean
   /** Non-linear knob travel (see effects/knobTaper.ts); the stored value stays in the param's unit. */
   taper?: KnobTaper
   /** The knob steps through exactly these values instead of sweeping min..max. */
@@ -2078,6 +2080,19 @@ export const BLOCK_PARAM_SCHEMAS: Partial<Record<BlockKind, ParamFieldSchema[]>>
       description: 'How loud the loop plays. Your live signal is not changed.',
     },
     {
+      key: 'count_in',
+      label: 'Count-in',
+      control: 'knob',
+      ...range('looper', 'count_in'),
+      step: 1,
+      detents: [0, 1, 2],
+      defaultValue: 1,
+      formatValue: (v) => (v < 0.5 ? 'Off' : v < 1.5 ? '1 bar' : '2 bars'),
+      enabled: (values) => Number(values.sync ?? 0) >= 0.5,
+      description:
+        'With Sync on, the bars counted before a recording starts. While your DAW plays there is no count-in: the recording starts at its next bar.',
+    },
+    {
       key: 'sync',
       label: 'Sync',
       control: 'toggle',
@@ -2087,19 +2102,6 @@ export const BLOCK_PARAM_SCHEMAS: Partial<Record<BlockKind, ParamFieldSchema[]>>
       defaultValue: 0,
       description:
         'Starts and ends the loop on the bar, at the tempo and time signature of the metronome. In a plugin, those of your DAW.',
-    },
-    {
-      key: 'count_in',
-      label: 'Count-in',
-      control: 'knob',
-      ...range('looper', 'count_in'),
-      step: 1,
-      detents: [0, 1, 2],
-      defaultValue: 1,
-      formatValue: (v) => (v < 0.5 ? 'Off' : v < 1.5 ? '1 bar' : '2 bars'),
-      visible: (values) => Number(values.sync ?? 0) >= 0.5,
-      description:
-        'Bars counted before a recording starts. While your DAW plays there is no count-in: the recording starts at its next bar.',
     },
   ],
   // Send/Return relays (issue #566): their only knobs are the block I/O
@@ -2270,6 +2272,18 @@ const REVERB_SCHEMAS: ReadonlyMap<string, ParamFieldSchema[]> = new Map(
     ],
   ),
 )
+
+/** The fields to render for these values, with `visible` and `enabled` applied. */
+export function shownFields(
+  schema: readonly ParamFieldSchema[],
+  values: EffectParams,
+): ParamFieldSchema[] {
+  return schema
+    .filter((f) => !f.visible || f.visible(values))
+    .map((f) =>
+      f.control === 'knob' && f.enabled?.(values) === false ? { ...f, disabled: true } : f,
+    )
+}
 
 /**
  * Looks up the field schema for any grid block kind - the 11 effect kinds plus the 4 new ones.

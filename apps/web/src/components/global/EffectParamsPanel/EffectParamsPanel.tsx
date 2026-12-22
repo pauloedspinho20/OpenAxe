@@ -12,6 +12,7 @@ import {
   GROUP_PANEL_KINDS,
   KNOB_SIZE_BY_KIND,
   getParamSchema,
+  shownFields,
   type ParamFieldSchema,
 } from '@/effects/paramSchema'
 import { ParamToggle } from '@/components/global/ParamToggle/ParamToggle'
@@ -135,7 +136,7 @@ export function EffectParamsPanel({ blockId, block }: EffectParamsPanelProps) {
     [mixer, block.kind, reverbAlgorithm],
   )
   // Fields marked detailsOnly live in the block's details dialog instead.
-  const schema = baseSchema.filter((f) => !f.detailsOnly && (!f.visible || f.visible(values)))
+  const schema = shownFields(baseSchema, values).filter((f) => !f.detailsOnly)
   // Right-click MIDI menu target - one menu per panel, retargeted per knob.
   const [midiMenu, setMidiMenu] = useState<{
     anchor: ContextMenuAnchor
