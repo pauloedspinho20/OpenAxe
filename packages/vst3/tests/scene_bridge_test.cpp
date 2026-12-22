@@ -103,6 +103,8 @@ int main() {
   };
   press({0xB0, 30, 127});
   CHECK(looper()[0] == OPENAXE_LOOPER_RECORDING);
+  CHECK(call("looperFile", {{"op", "start"}, {"task", "export"}, {"name", "x"}})["ok"] == true);
+  CHECK(call("looperFile", {{"op", "poll"}})["reason"] == "empty");  // still being recorded
   CHECK(call("looperPedal", {{"command", OPENAXE_LOOPER_CLEAR}, {"pressed", true}, {"hasRelease", false}})["ok"] == true);
   CHECK(looper()[0] == OPENAXE_LOOPER_EMPTY);
   CHECK(call("removeBlock", {{"blockId", "l"}})["ok"] == true);

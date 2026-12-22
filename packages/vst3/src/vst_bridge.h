@@ -6,6 +6,8 @@
 #include <mutex>
 #include <string>
 
+#include "openaxe/loop_files.h"
+
 struct OpenAxeGraph;
 class OpenAxePlugin;
 
@@ -97,6 +99,7 @@ class VstBridge {
 
   OpenAxePlugin* plugin_ = nullptr;
   OpenAxeGraph* graph_ = nullptr;
+  openaxe::LoopFiles loop_files_;
 
   std::mutex mutex_;
   // jsId -> core
