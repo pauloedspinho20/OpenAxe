@@ -33,6 +33,7 @@ const WASM_PATH = fileURLToPath(
 
 let Processor: any = null
 const scope = globalThis as unknown as Record<string, unknown>
+scope.currentFrame = 0
 scope.AudioWorkletProcessor = class {
   port = { onmessage: null, postMessage: () => {} }
 }

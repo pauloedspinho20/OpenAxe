@@ -11,7 +11,8 @@ import { PRESET_SLOT_COUNT } from '../../../presets/presetBank'
 import { PRESET_SCENE_COUNT } from '../../../presets/scenes'
 import { getParamSchema } from '../../../effects/paramSchema'
 import { useGraphStore, type BlockInstance } from '../../../state/graphStore'
-import { blockInstanceLabel } from '../../grid/blockOptions'
+import { LOOPER_ACTIONS } from '../../../engine/looper'
+import { BLOCK_OPTIONS, blockInstanceLabel } from '../../grid/blockOptions'
 import { Dialog, HardwareButton, HelpIcon, Select } from '@openaxe/ui'
 import { startTour } from '../../../onboarding/tourRunner'
 import styles from './MidiManager.module.css'
@@ -41,6 +42,24 @@ function paramRowLabel(
     fieldLabel = undefined
   }
   return `${blockLabel} · ${fieldLabel ?? action.paramKey}`
+}
+
+/** Whether the switch learned for Cycle can be held to clear, which takes a release message. */
+function HoldNote() {
+  const cycle = useMidiStore((s) =>
+    s.mappings.find((m) => m.action.kind === 'looper' && m.action.command === 'cycle'),
+  )
+  return (
+    <p className={styles.hint} role="status">
+      Cycle is one switch for everything: press to record, play and overdub, press twice to stop,
+      hold for a second to clear.{' '}
+      {cycle?.match.type === 'pc'
+        ? 'Hold is not available with this switch: a Program Change has no release message. Use a Note or CC switch for it, or learn Clear on another one.'
+        : cycle && !cycle.hasRelease
+          ? 'Hold is not available yet: this switch has not sent a release message. Set it to momentary on your controller, then press and let go once.'
+          : ''}
+    </p>
+  )
 }
 
 function MappingRow({ action, label }: { action: MidiAction; label?: string }) {
@@ -143,6 +162,11 @@ function MidiManagerBody() {
     .flatMap((m) => (m.action.kind === 'scene' ? [{ ...m, scene: m.action.scene }] : []))
     .sort((a, b) => a.scene - b.scene)
   const paramMappings = mappings.filter((m) => m.action.kind === 'param')
+  // Until the Looper is in the palette (issue #719), only for a rig that has one.
+  const showLooper =
+    BLOCK_OPTIONS.some((o) => o.kind === 'looper') ||
+    blocks.some((b) => b.kind === 'looper') ||
+    mappings.some((m) => m.action.kind === 'looper')
 
   const handleOpenDeviceSettings = () => {
     closeManager()
@@ -217,6 +241,16 @@ function MidiManagerBody() {
             <MappingRow action={{ kind: 'prevSlot' }} />
           </div>
 
+          {showLooper && (
+            <div className={styles.section}>
+              <span className={styles.sectionTitle}>Looper</span>
+              {LOOPER_ACTIONS.map((command) => (
+                <MappingRow key={command} action={{ kind: 'looper', command }} />
+              ))}
+              <HoldNote />
+            </div>
+          )}
+
           <div className={styles.section} data-tour="midi-learn">
             <span className={styles.sectionTitle}>Preset Triggers</span>
             <div className={styles.addRow}>
@@ -260,8 +294,8 @@ function MidiManagerBody() {
       )}
 
       <p className={styles.hint}>
-        Only Note On, Control Change, and Program Change are used. Clock, note-off, and other
-        messages are ignored. Presses are detected on CC values 64 and above.
+        Only Note On, Control Change, and Program Change are used. Clock and other messages are
+        ignored. Presses are detected on CC values 64 and above.
       </p>
       <HardwareButton
         label="Reset all mappings"

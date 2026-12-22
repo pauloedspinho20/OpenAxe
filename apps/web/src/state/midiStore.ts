@@ -93,6 +93,8 @@ export interface MidiState {
   cancelLearn: (actionKey?: string) => void
   /** Completes active learn and returns any existing mapping that was displaced by match collision (#397). */
   completeLearn: (match: MidiMatch) => MidiMapping | null
+  /** A mapped Looper switch was let go, so it is one that can be held. */
+  noteRelease: (mappingId: string) => void
   clearMapping: (id: string) => void
   clearMappingForAction: (actionKey: string) => void
   setLastMessage: (message: MidiMessage) => void
@@ -376,6 +378,13 @@ export const useMidiStore = create<MidiState>()((set, get) => ({
     })
     persist(get())
     return displaced
+  },
+
+  noteRelease: (mappingId) => {
+    set((state) => ({
+      mappings: state.mappings.map((m) => (m.id === mappingId ? { ...m, hasRelease: true } : m)),
+    }))
+    persist(get())
   },
 
   clearMapping: (id) => {

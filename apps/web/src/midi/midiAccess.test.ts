@@ -13,6 +13,7 @@ vi.mock('./dispatch', () => ({
 const { useMidiStore } = await import('../state/midiStore')
 const { useMidiManager } = await import('../state/midiManager')
 const { requestMidiAccess, disconnectMidi, isMidiSupported } = await import('./midiAccess')
+const { setLooperRig } = await import('./looperPedal')
 const { setSynthMidiSink } = await import('./synthMidi')
 
 class FakeInput {
@@ -84,6 +85,47 @@ describe('midiAccess', () => {
     expect(sink).toHaveBeenCalledTimes(2)
   })
 
+  it('tells the Looper when a pedal went down and up, once it is known to do both (#716)', () => {
+    const looperPedal = vi.fn()
+    const unregister = setLooperRig({ looperPedal })
+    useMidiStore.setState({
+      mappings: [
+        {
+          id: 'l',
+          match: { type: 'cc', channel: 0, number: 20 },
+          action: { kind: 'looper', command: 'cycle' },
+        },
+      ],
+    })
+    const input = fakeInputs[0]!
+    const send = (value: number, timeStamp: number) =>
+      input.onmidimessage?.({ data: new Uint8Array([0xb0, 20, value]), timeStamp })
+    const pressed = { hasRelease: undefined as boolean | undefined, timeStamp: 100 }
+
+    send(127, 100)
+    expect(executeMidiActionMock).toHaveBeenLastCalledWith(
+      { kind: 'looper', command: 'cycle' },
+      pressed,
+    )
+    // The first release only shows that this switch has one.
+    send(0, 200)
+    expect(looperPedal).not.toHaveBeenCalled()
+    expect(useMidiStore.getState().mappings[0]?.hasRelease).toBe(true)
+
+    send(127, 300)
+    expect(executeMidiActionMock.mock.lastCall?.[1]).toEqual({ hasRelease: true, timeStamp: 300 })
+    // Even with the mapping screen open, or the switch would count as held.
+    useMidiManager.setState({ open: true })
+    send(127, 350)
+    expect(executeMidiActionMock).toHaveBeenCalledTimes(2)
+    send(0, 400)
+    useMidiManager.setState({ open: false })
+    expect(looperPedal.mock.calls).toEqual([
+      [{ action: 'cycle', pressed: false, hasRelease: true, timeStamp: 400 }],
+    ])
+    unregister()
+  })
+
   it('connects and enumerates the fake input', () => {
     expect(useMidiStore.getState().permission).toBe('granted')
     expect(useMidiStore.getState().inputs).toEqual([{ id: 'in-1', name: 'FCB1010' }])
@@ -100,7 +142,7 @@ describe('midiAccess', () => {
       ],
     })
     fireMessage(fakeInputs[0]!, 0xc0, 3)
-    expect(executeMidiActionMock).toHaveBeenCalledWith({ kind: 'slot', slot: 3 })
+    expect(executeMidiActionMock).toHaveBeenCalledWith({ kind: 'slot', slot: 3 }, expect.anything())
   })
 
   it('with a learn pending, the first eligible message completes it without dispatching', () => {
@@ -165,7 +207,7 @@ describe('midiAccess', () => {
     expect(executeMidiActionMock).not.toHaveBeenCalled()
 
     fireMessage(fakeInputs[0]!, 0xc0, 3)
-    expect(executeMidiActionMock).toHaveBeenCalledWith({ kind: 'slot', slot: 3 })
+    expect(executeMidiActionMock).toHaveBeenCalledWith({ kind: 'slot', slot: 3 }, expect.anything())
   })
 
   it('onstatechange re-enumerates inputs', () => {

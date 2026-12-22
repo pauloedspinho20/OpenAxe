@@ -10,6 +10,16 @@ import type { GraphRigControls } from './bindGraphRig'
 import { RigWorkletNode, type SynthTracking } from './RigWorkletNode'
 import { messageAgeMs, scheduleOffsetFrames, setSynthMidiSink } from '../midi/synthMidi'
 import { RigBlock } from './RigBlock'
+import {
+  fadeOutLooper,
+  LOOPER_ACTIONS,
+  parseLooperStatus,
+  type LooperPedal,
+  type LooperRig,
+  type LooperStatus,
+} from './looper'
+import { PressClock } from './pressClock'
+import { setLooperRig } from '../midi/looperPedal'
 import { StagedRig } from './StagedRig'
 import { SceneWriter, WorkletScenes } from './SceneWriter'
 import { NativeAnalyser, peakSineSource } from '../native/NativeAnalyser'
@@ -51,7 +61,7 @@ export type ConnectResult = { ok: true; id: string } | { ok: false; reason: stri
  * presented through a Web-Audio-free `NativeAnalyser` facade fed a sine scaled
  * to each block's real peak - identical to the desktop path.
  */
-export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig {
+export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig, LooperRig {
   private readonly worklet: RigWorkletNode
   private readonly context: AudioContext
   private readonly blocks = new Map<string, { block: RigBlock; row: number; col: number }>()
@@ -74,10 +84,13 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig {
   private pollTimer: ReturnType<typeof setInterval> | null = null
   /** Undoes this rig's registration as the synth MIDI sink (#593). */
   private unregisterSynthMidi: () => void = () => {}
+  private unregisterLooper: () => void = () => {}
+  private readonly pressClock: PressClock
 
   private constructor(context: AudioContext, worklet: RigWorkletNode) {
     this.context = context
     this.worklet = worklet
+    this.pressClock = new PressClock(context)
   }
 
   static async create(context: AudioContext): Promise<GraphRig> {
@@ -91,6 +104,7 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig {
       const age = messageAgeMs(timeStamp, performance.now())
       worklet.synthMidi(data, scheduleOffsetFrames(age, context.sampleRate))
     })
+    rig.unregisterLooper = setLooperRig(rig)
     return rig
   }
 
@@ -173,6 +187,16 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig {
     return this.worklet.synthTracking(id)
   }
 
+  looperPedal({ action, pressed, hasRelease, timeStamp }: LooperPedal): void {
+    const frame = timeStamp === undefined ? undefined : this.pressClock.frameOf(timeStamp)
+    this.worklet.looperPedal(LOOPER_ACTIONS.indexOf(action), pressed, hasRelease, frame)
+  }
+
+  async getLooperStatus(): Promise<LooperStatus | null> {
+    this.pressClock.sample()
+    return parseLooperStatus(await this.worklet.looperStatus(), this.context.sampleRate)
+  }
+
   /** A synth block's config field (#592; see RigWorkletNode.setSynthConfig). */
   setSynthConfig(id: string, field: number, value: number): void {
     if (this.blocks.get(id)?.block.kind !== 'synth') return
@@ -197,6 +221,7 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig {
     this.gateGains.delete(id)
     this.blocks.delete(id)
     this.scenes?.forget(id)
+    if (entry.block.kind === 'looper') await fadeOutLooper(this)
     await this.worklet.removeBlock(id)
   }
 
@@ -604,6 +629,7 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig {
     if (this.disposed) return
     this.disposed = true
     this.unregisterSynthMidi()
+    this.unregisterLooper()
     if (this.pollTimer !== null) clearInterval(this.pollTimer)
     this.pollTimer = null
     this.disconnectInput()

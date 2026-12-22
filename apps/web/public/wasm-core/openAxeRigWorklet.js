@@ -88,6 +88,8 @@ const HW_CHANNELS = 16
 // Longest synth MIDI message forwarded (#593): channel messages are 3 bytes;
 // the main thread never forwards SysEx.
 const MIDI_BYTES = 16
+// OPENAXE_LOOPER_STATUS_FIELD_COUNT in openaxe/api.h.
+const LOOPER_FIELDS = 9
 
 // The single render-quantum scratch: one pair of stereo in/out buffers shared
 // across the whole graph, sized for FRAMES. The graph's internal stereo pair is
@@ -159,6 +161,7 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
       this.midiBytes = module._malloc(MIDI_BYTES)
       // Out-params of openaxe_get_synth_block_tracking (#595): hz, confidence, gate.
       this.trackingPtr = module._malloc(12)
+      this.looperPtr = module._malloc(LOOPER_FIELDS * 4)
       module.HEAPU32.set([this.inL, this.inR], this.inPtrs >> 2)
       module.HEAPU32.set([this.outL, this.outR], this.outPtrs >> 2)
       // Audio-interface channels for hardware Send/Return relays (issue #566).
@@ -612,6 +615,28 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
           } else {
             reply.error = 'not a synth block'
           }
+          break
+        }
+        case 'looperPedal': {
+          // The rig's Looper (#716). `frame` is when it takes effect, on this
+          // context's clock (src/engine/pressClock.ts); without one, now.
+          const offset = Number.isFinite(message.frame) ? message.frame - this.nextFrame : 0
+          module._openaxe_looper_pedal(
+            this.graph,
+            message.command | 0,
+            message.pressed ? 1 : 0,
+            message.hasRelease ? 1 : 0,
+            Math.max(0, offset) | 0,
+          )
+          break
+        }
+        case 'looperStatus': {
+          if (!reply) break
+          const p = this.looperPtr
+          reply.looperStatus = module._openaxe_looper_status(this.graph, p, LOOPER_FIELDS)
+            ? Array.from(module.HEAP32.subarray(p >> 2, (p >> 2) + LOOPER_FIELDS))
+            : null
+          reply.ok = true
           break
         }
         case 'setSynthConfig': {
@@ -1588,6 +1613,7 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
   process(inputs, outputs) {
     if (!this.module || this.disposed) return !this.disposed
     const module = this.module
+    this.nextFrame = currentFrame + FRAMES
 
     const input = inputs[0] ?? []
     module.HEAPF32.set(input[0] ?? this.silence, this.inL >> 2)
