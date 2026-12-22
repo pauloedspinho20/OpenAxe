@@ -135,7 +135,7 @@ describe('dataBundle', () => {
       await seed()
       const bundle = await buildDataBundle()
 
-      expect(bundle.version).toBe(2)
+      expect(bundle.version).toBe(3)
       expect(bundle.presets).toHaveLength(1)
       expect(bundle.presets[0]!.name).toBe('Clean')
       expect(bundle.sceneBank).toBeNull()
@@ -167,7 +167,7 @@ describe('dataBundle', () => {
       const bundle = await buildDataBundle()
       const file = new File([JSON.stringify(bundle)], 'backup.json', { type: 'application/json' })
       const parsed = await readDataBundleFromFile(file)
-      expect(parsed.version).toBe(2)
+      expect(parsed.version).toBe(3)
       expect(parsed.presets).toHaveLength(bundle.presets.length)
     })
 

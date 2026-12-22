@@ -65,7 +65,7 @@ std::vector<float> Render(OpenAxeGraph* g, int buffers = 150) {
   const float* inputs[] = {in.data()};
   float* outputs[] = {l.data(), r.data()};
   // From rest, with the knobs already where they belong.
-  for (int b = 0; b < 100; ++b) openaxe_process(g, inputs, 1, outputs, 2, kFrames);
+  for (int b = 0; b < 250; ++b) openaxe_process(g, inputs, 1, outputs, 2, kFrames);
   openaxe_reset(g, kRate, kFrames);
   for (int b = 0; b < buffers; ++b) {
     for (float& v : in) v = 0.2f * (static_cast<float>(rng() % 2001) / 1000.0f - 1.0f);
@@ -274,16 +274,46 @@ void TestOlderVersions() {
     const std::string saved = Save(source);
     OPENAXE_EXPECT(Count(saved, scenes ? "\"schemaVersion\": 2" : "\"schemaVersion\": 1") == 1);
     OPENAXE_EXPECT(Count(saved, "\"assets\"") == 0 && Count(saved, "\"payload\"") == 1);
-    Graph used;  // loading into a rig with channels leaves none behind
+    Graph used;  // loading into a rig with channels leaves nothing of them behind
     Fill(used, true);
     OPENAXE_EXPECT(Load(used, saved));
-    OPENAXE_EXPECT(openaxe_channels_enabled(used) == 0 && openaxe_get_channel(used, kAmp) == -1);
+    OPENAXE_EXPECT(openaxe_channels_enabled(used) == 1 && openaxe_scenes_enabled(used) == (scenes ? 1 : 0));
     OPENAXE_EXPECT(Difference(Render(source), Render(used)) < 3.2e-5f);
+    // One setting: channel A in every scene, and no other in use (issue #732).
     Graph fresh;  // ids start at 0 again, as in the document
-    OPENAXE_EXPECT(Load(fresh, saved) && Save(fresh) == saved);
-    if (scenes) continue;
-    OPENAXE_EXPECT(openaxe_enable_channels(used) == 1);
-    OPENAXE_EXPECT(Difference(Render(source), Render(used)) < 3.2e-5f);
+    OPENAXE_EXPECT(Load(fresh, saved));
+    for (const int32_t block : {kAmp, kPedal, kCab}) {
+      for (int s = 0; s < (scenes ? 8 : 1); ++s) {
+        if (scenes) openaxe_recall_scene(fresh, s);
+        OPENAXE_EXPECT(openaxe_get_channel(fresh, block) == 0);
+      }
+      for (int c = 1; c < 4; ++c) OPENAXE_EXPECT(openaxe_channel_used(fresh, block, c) == 0);
+    }
+    if (scenes) openaxe_recall_scene(fresh, 0);
+    const std::string again = Save(fresh);
+    OPENAXE_EXPECT(Count(again, "\"schemaVersion\": 3") == 1);
+    Graph reopened;
+    OPENAXE_EXPECT(Load(reopened, again) && Save(reopened) == again);
+  }
+}
+
+// Every knob of a cab, with another channel on the same IR.
+void TestCabKnobs() {
+  Graph g;
+  Build(g);
+  OPENAXE_EXPECT(openaxe_enable_channels(g) == 1);
+  std::vector<float> ir(400, 0.0f);
+  ir[0] = 1.0f;
+  openaxe_load_ir(g, kCab, ir.data(), static_cast<int32_t>(ir.size()));
+  Edit(g, kCab, 1, [] {});
+  for (int i = 0; i < openaxe_block_param_count(g, kCab); ++i) {
+    float low = 0.0f, high = 0.0f;
+    openaxe_block_param_info(g, kCab, i, nullptr, nullptr, &low, &high, nullptr);
+    const float before = openaxe_get_param(g, kCab, i);
+    const float middle = low + 0.4f * (high - low);
+    openaxe_set_param(g, kCab, i, middle);
+    OPENAXE_EXPECT(openaxe_get_param(g, kCab, i) == middle);
+    Edit(g, kCab, 1, [&] { OPENAXE_EXPECT(openaxe_get_param(g, kCab, i) == before); });
   }
 }
 
@@ -332,6 +362,7 @@ int main() {
   TestRoundTripWithoutScenes();
   TestMissingModel();
   TestOlderVersions();
+  TestCabKnobs();
   TestDamagedDocuments();
   return openaxe::test::g_failures == 0 ? 0 : 1;
 }

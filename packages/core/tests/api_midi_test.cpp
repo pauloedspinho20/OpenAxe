@@ -292,6 +292,7 @@ int main() {
   // ── Serialization round-trip ──────────────────────────────────────
   {
     OpenAxeGraph* g = openaxe_graph_create();
+    openaxe_enable_channels(g);  // as every loaded rig has them (#732)
     openaxe_midi_add_mapping(g, OPENAXE_MIDI_CC, 0, 20, OPENAXE_MIDI_ACTION_SLOT, 3, 0);
     openaxe_midi_add_mapping(g, OPENAXE_MIDI_PC, 1, 5, OPENAXE_MIDI_ACTION_SCENE, 0, 12);
     openaxe_midi_add_mapping(g, OPENAXE_MIDI_NOTEON, 9, 36, OPENAXE_MIDI_ACTION_NEXT_SCENE, 0, 0);

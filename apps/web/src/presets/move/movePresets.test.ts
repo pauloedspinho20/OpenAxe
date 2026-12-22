@@ -8,7 +8,7 @@ import {
 } from '../../factory/factorySetup'
 import { STARTER_RIGS } from '../../factory/factoryRigs'
 import { listMedia, saveMedia, type MediaItem } from '../../media/mediaDb'
-import { DEFAULT_MIDI_CONFIG, loadMidiConfig } from '../../midi/midiConfigStore'
+import { DEFAULT_MIDI_CONFIG, loadMidiConfig, saveMidiConfig } from '../../midi/midiConfigStore'
 import { normalizeBank } from '../../scenes/sceneBankStore'
 import {
   buildDataBundle,
@@ -26,16 +26,23 @@ import {
   STORE_SCENES,
 } from '../../storage/db'
 import * as kv from '../../storage/kv'
-import { createEmptyPresetBank, loadPresetBank } from '../presetBankStore'
+import { createEmptyPresetBank, loadPresetBank, savePresetBank } from '../presetBankStore'
 import { getPreset, listPresets, savePreset } from '../presetStore'
 import type { Preset } from '../types'
+import { createScenes } from '../scenes'
 import {
+  addChannelsOnce,
+  deleteChannelCopy,
   deleteOldPresets,
   hasOldPresets,
+  loadChannelReport,
   loadMoveReport,
+  markChannelReportSeen,
   markMoveReportSeen,
   movePresetsOnce,
+  readChannelCopy,
   readOldStores,
+  restoreChannelCopy,
   restoreOldPresets,
 } from './movePresets'
 
@@ -203,7 +210,7 @@ describe('the copy of the old data', () => {
     await seedOld()
     await movePresetsOnce()
     const moved = await current()
-    const file = JSON.stringify(await buildDataBundle({ old: true }))
+    const file = JSON.stringify(await buildDataBundle({ old: 'scenes' }))
     const inOld = await readDataBundleFromFile(new File([file], 'old.json'))
     expect(inOld).toMatchObject({ version: 1, presets: [{ id: 'solo' }, { id: 'verse' }] })
     expect(inOld.sceneBank!.scenes[0]!.name).toBe('Song')
@@ -226,6 +233,161 @@ describe('backups of presets with scenes', () => {
     await bootstrapFactorySetup()
     expect(await current()).toEqual(before)
     expect(await hasOldPresets()).toBe(true)
+  })
+})
+
+/** Two presets with eight scenes and no channels. The first has to become two. */
+async function seedScenes() {
+  for (const width of [10, 1]) {
+    const blocks = Array.from({ length: width }, (_, col) => ({
+      id: col ? `c${col}` : 'amp',
+      kind: col ? ('chorus' as const) : ('amp' as const),
+      row: 0,
+      col,
+      params: {},
+      bypass: false,
+    }))
+    const path = ['IN', ...blocks.map((b) => b.id), 'OUT']
+    const scenes = createScenes(blocks)
+    scenes.forEach((s, i) => (s.blocks.amp = { params: { bass: i % width }, bypass: false }))
+    await savePreset({
+      ...preset(width > 1 ? 'big' : 'small', 0),
+      blocks,
+      edges: path.slice(1).map((to, i) => ({
+        id: `e${i}`,
+        from: { blockId: path[i]!, port: 0 },
+        to: { blockId: to, port: 0 },
+      })),
+      scenes,
+      activeScene: 0,
+    })
+  }
+  const bank = createEmptyPresetBank()
+  bank.slots[0] = 'big'
+  bank.slots[1] = 'small'
+  await savePresetBank(bank)
+  await saveMidiConfig({
+    ...DEFAULT_MIDI_CONFIG,
+    mappings: [
+      {
+        id: 'm',
+        match: { type: 'cc', channel: 0, number: 1 },
+        action: { kind: 'scene', scene: 1 },
+      },
+    ],
+  })
+  await saveMedia({
+    ...song('tune'),
+    tone: {
+      scene: null,
+      sections: {},
+      follow: true,
+      rig: { start: { presetId: 'big', scene: 6 } },
+    },
+  })
+}
+
+describe('giving presets channels on start', () => {
+  it('converts them once, keeps the old ones and reports it', async () => {
+    await seedScenes()
+    const before = await listPresets()
+    await bootstrapFactorySetup()
+    const after = await current()
+    expect(after.presets.map((p) => [p.id, p.hasChannels])).toEqual([
+      ['big', true],
+      ['big~2', true],
+      ['small', true],
+    ])
+    expect(after.slots!.slice(0, 4)).toEqual(['big', 'big~2', 'small', null])
+    expect(after.midi[0]!.action).toEqual({ kind: 'scene', scene: 2 })
+    expect(after.songs[0]!.rig).toEqual({ start: { presetId: 'big~2', scene: 6 } })
+    expect((await readChannelCopy())!.presets).toEqual(before)
+    expect(await loadChannelReport()).toMatchObject({
+      seen: false,
+      report: { presets: 2, songs: ['tune'], split: [{ secondPlace: 1 }] },
+    })
+    await markChannelReportSeen()
+    expect((await loadChannelReport())!.seen).toBe(true)
+
+    await savePreset({ ...(await getPreset('small'))!, name: 'Renamed' })
+    await bootstrapFactorySetup()
+    expect((await getPreset('small'))!.name).toBe('Renamed')
+    expect((await loadChannelReport())!.seen).toBe(true)
+  })
+
+  it('gives the same result when it is interrupted at any write', async () => {
+    await seedScenes()
+    await addChannelsOnce()
+    const whole = await current()
+    const { report } = (await loadChannelReport())!
+
+    const put = kv.kvPut
+    let finished = false
+    let stopAt = 0
+    for (; !finished; stopAt++) {
+      await deleteAllData({ signOutTone3000: false })
+      await kv.kvClear(STORE_MEDIA)
+      await seedScenes()
+      let writes = 0
+      const spy = vi.spyOn(kv, 'kvPut').mockImplementation(async (...args) => {
+        if (writes++ === stopAt) throw new Error('interrupted')
+        return put(...args)
+      })
+      finished = await addChannelsOnce().then(
+        () => true,
+        () => false,
+      )
+      spy.mockRestore()
+      await addChannelsOnce()
+      expect(await current(), `write ${stopAt}`).toEqual(whole)
+      expect((await loadChannelReport())!.report.presets).toBe(report.presets)
+      expect((await loadChannelReport())!.report.songs).toEqual(report.songs)
+    }
+    // The copy, three presets, MIDI, the song, the report, the list and the end.
+    expect(stopAt).toBe(10)
+  })
+
+  it('has nothing to do or to say with no old presets', async () => {
+    await addChannelsOnce()
+    expect(await readChannelCopy()).toBeNull()
+    expect(await loadChannelReport()).toBeNull()
+  })
+
+  it('can restore the old copy without losing presets made since', async () => {
+    await seedScenes()
+    await addChannelsOnce()
+    const converted = await current()
+    await savePreset({ ...(await getPreset('small'))!, name: 'Edited' })
+    await savePreset({ ...preset('new', 0), hasChannels: true })
+    await restoreChannelCopy()
+    const { presets, ...rest } = await current()
+    expect(presets.filter((p) => p.id !== 'new')).toEqual(converted.presets)
+    expect(presets.map((p) => p.id)).toContain('new')
+    expect(rest).toEqual({ slots: converted.slots, midi: converted.midi, songs: converted.songs })
+  })
+
+  it('can delete the old copy, and does not convert again', async () => {
+    await seedScenes()
+    await addChannelsOnce()
+    const converted = await current()
+    await deleteChannelCopy()
+    expect(await readChannelCopy()).toBeNull()
+    await expect(restoreChannelCopy()).rejects.toThrow('no old presets')
+    await bootstrapFactorySetup()
+    expect(await current()).toEqual(converted)
+  })
+
+  it('exports the old copy, and imports it by the same rules', async () => {
+    await seedScenes()
+    await addChannelsOnce()
+    const converted = await current()
+    const file = new File([JSON.stringify(await buildDataBundle({ old: 'channels' }))], 'old.json')
+    const bundle = await readDataBundleFromFile(file)
+    expect(bundle.version).toBe(2)
+    expect(bundle.presets.every((p) => !p.hasChannels)).toBe(true)
+    await savePreset(preset('new', 0))
+    await importDataBundle(bundle)
+    expect(await current()).toEqual(converted)
   })
 })
 

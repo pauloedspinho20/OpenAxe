@@ -1,0 +1,523 @@
+{
+  "about": [
+    "Presets from before channels and what they become (issue #732). Tests packages/core/src/serialization/channel_convert.cpp (channel_convert_test.cpp) and apps/web/src/presets/toChannels.ts (toChannels.test.ts).",
+    "blocks: id, kind, row, col, and for a model or cab block the number of its setting in each scene; negative when it is bypassed there. \"3@0.5\" is setting 3 with an output level of 0.5.",
+    "presets: id, row, col, the settings in channels A to D, and the channel in each scene, with a minus when bypassed. presetOf: which preset has each scene, when there are two.",
+    "document: what a rig document becomes when that differs, as it cannot split, and the scenes that change."
+  ],
+  "cases": [
+    {
+      "name": "one setting is channel A everywhere",
+      "blocks": [["amp", "amp", 0, 1, [1, 1, 1, 1, 1, 1, 1, 1]]],
+      "edges": ["IN>amp", "amp>OUT"],
+      "presets": [
+        {
+          "blocks": [
+            ["amp", 0, 1, [1, null, null, null], ["A", "A", "A", "A", "A", "A", "A", "A"]]
+          ],
+          "edges": ["IN>amp", "amp>OUT"]
+        }
+      ]
+    },
+    {
+      "name": "three settings, in scene order",
+      "blocks": [["amp", "amp", 0, 1, [7, 2, 7, 5, 2, 7, 7, 5]]],
+      "edges": ["IN>amp", "amp>OUT"],
+      "presets": [
+        {
+          "blocks": [["amp", 0, 1, [7, 2, 5, null], ["A", "B", "A", "C", "B", "A", "A", "C"]]],
+          "edges": ["IN>amp", "amp>OUT"]
+        }
+      ]
+    },
+    {
+      "name": "a bypassed scene takes a match, else A",
+      "blocks": [["cab", "cab", 0, 1, [1, -2, 2, -9, -1, 2, 3, -3]]],
+      "edges": ["IN>cab", "cab>OUT"],
+      "presets": [
+        {
+          "blocks": [["cab", 0, 1, [1, 2, 3, null], ["A", "-B", "B", "-A", "-A", "B", "C", "-C"]]],
+          "edges": ["IN>cab", "cab>OUT"]
+        }
+      ]
+    },
+    {
+      "name": "bypassed scenes do not count towards four",
+      "blocks": [["amp", "pedal", 0, 1, [-6, 1, 2, -7, 3, 4, -8, 1]]],
+      "edges": ["IN>amp", "amp>OUT"],
+      "presets": [
+        {
+          "blocks": [["amp", 0, 1, [1, 2, 3, 4], ["-A", "A", "B", "-A", "C", "D", "-A", "A"]]],
+          "edges": ["IN>amp", "amp>OUT"]
+        }
+      ]
+    },
+    {
+      "name": "bypassed in every scene keeps the first setting",
+      "blocks": [["amp", "amp", 0, 1, [-3, -4, -3, -5, -3, -3, -3, -3]]],
+      "edges": ["IN>amp", "amp>OUT"],
+      "presets": [
+        {
+          "blocks": [
+            ["amp", 0, 1, [3, null, null, null], ["-A", "-A", "-A", "-A", "-A", "-A", "-A", "-A"]]
+          ],
+          "edges": ["IN>amp", "amp>OUT"]
+        }
+      ]
+    },
+    {
+      "name": "six settings, with a free cell after the block",
+      "blocks": [
+        ["amp", "amp", 0, 1, [1, 2, 3, 4, 5, 6, 1, -6]],
+        ["cab", "cab", 0, 4, [1, 1, 1, 1, 1, 1, 1, 1]]
+      ],
+      "edges": ["IN>amp", "amp>cab", "cab>OUT"],
+      "presets": [
+        {
+          "blocks": [
+            ["amp", 0, 1, [1, 2, 3, 4], ["A", "B", "C", "D", "-A", "-A", "A", "-A"]],
+            ["cab", 0, 4, [1, null, null, null], ["A", "A", "A", "A", "A", "A", "A", "A"]],
+            ["amp~2", 0, 2, [5, 6, null, null], ["-A", "-A", "-A", "-A", "A", "B", "-A", "-B"]]
+          ],
+          "edges": ["IN>amp", "amp>amp~2", "amp~2>cab", "cab>OUT"]
+        }
+      ]
+    },
+    {
+      "name": "six settings, moving the blocks after it",
+      "blocks": [
+        ["amp", "amp-cab", 0, 0, [1, 2, 3, 4, 5, 6, 1, 1]],
+        ["eq", "eq", 0, 1],
+        ["delay", "delay", 1, 2]
+      ],
+      "edges": ["IN>amp", "amp>eq", "eq>delay", "delay>OUT"],
+      "presets": [
+        {
+          "blocks": [
+            ["amp", 0, 0, [1, 2, 3, 4], ["A", "B", "C", "D", "-A", "-A", "A", "A"]],
+            ["eq", 0, 2],
+            ["delay", 1, 3],
+            ["amp~2", 0, 1, [5, 6, null, null], ["-A", "-A", "-A", "-A", "A", "B", "-A", "-A"]]
+          ],
+          "edges": ["IN>amp", "amp>amp~2", "amp~2>eq", "eq>delay", "delay>OUT"]
+        }
+      ]
+    },
+    {
+      "name": "the free cell is in another row",
+      "blocks": [
+        ["amp", "amp", 1, 1, [1, 2, 3, 4, 5, 5, 5, 5]],
+        ["eq", "eq", 1, 2],
+        ["cab", "cab", 0, 3, [1, 1, 1, 1, 1, 1, 1, 1]]
+      ],
+      "edges": ["IN>amp", "amp>cab", "IN>eq", "cab>OUT", "eq>OUT"],
+      "presets": [
+        {
+          "blocks": [
+            ["amp", 1, 1, [1, 2, 3, 4], ["A", "B", "C", "D", "-A", "-A", "-A", "-A"]],
+            ["eq", 1, 2],
+            ["cab", 0, 3, [1, null, null, null], ["A", "A", "A", "A", "A", "A", "A", "A"]],
+            ["amp~2", 0, 2, [5, null, null, null], ["-A", "-A", "-A", "-A", "A", "A", "A", "A"]]
+          ],
+          "edges": ["IN>amp", "amp>amp~2", "amp~2>cab", "IN>eq", "cab>OUT", "eq>OUT"]
+        }
+      ]
+    },
+    {
+      "name": "the free cell is before the block",
+      "blocks": [
+        ["eq", "eq", 0, 7],
+        ["amp", "amp", 0, 9, [1, 2, 3, 4, 5, 1, 1, 1]]
+      ],
+      "edges": ["IN>eq", "eq>amp", "amp>OUT"],
+      "presets": [
+        {
+          "blocks": [
+            ["eq", 0, 7],
+            ["amp", 0, 9, [1, 2, 3, 4], ["A", "B", "C", "D", "-A", "A", "A", "A"]],
+            ["amp~2", 0, 8, [5, null, null, null], ["-A", "-A", "-A", "-A", "A", "-A", "-A", "-A"]]
+          ],
+          "edges": ["IN>eq", "eq>amp~2", "amp~2>amp", "amp>OUT"]
+        }
+      ]
+    },
+    {
+      "name": "moving the blocks before it",
+      "blocks": [
+        ["eq", "eq", 0, 8],
+        ["amp", "amp", 0, 9, [1, 2, 3, 4, 5, 1, 1, 1]]
+      ],
+      "edges": ["IN>eq", "eq>amp", "amp>OUT"],
+      "presets": [
+        {
+          "blocks": [
+            ["eq", 0, 7],
+            ["amp", 0, 8, [1, 2, 3, 4], ["A", "B", "C", "D", "-A", "A", "A", "A"]],
+            ["amp~2", 0, 9, [5, null, null, null], ["-A", "-A", "-A", "-A", "A", "-A", "-A", "-A"]]
+          ],
+          "edges": ["IN>eq", "eq>amp", "amp>amp~2", "amp~2>OUT"]
+        }
+      ]
+    },
+    {
+      "name": "several cables out follow the second copy",
+      "blocks": [
+        ["amp", "amp", 0, 0, [1, 2, 3, 4, 5, 1, 1, 1]],
+        ["l", "eq", 0, 2],
+        ["r", "delay", 1, 2]
+      ],
+      "edges": ["IN>amp", "amp>l", "amp>r", "l>OUT", "r>OUT"],
+      "presets": [
+        {
+          "blocks": [
+            ["amp", 0, 0, [1, 2, 3, 4], ["A", "B", "C", "D", "-A", "A", "A", "A"]],
+            ["l", 0, 2],
+            ["r", 1, 2],
+            ["amp~2", 0, 1, [5, null, null, null], ["-A", "-A", "-A", "-A", "A", "-A", "-A", "-A"]]
+          ],
+          "edges": ["IN>amp", "amp>amp~2", "amp~2>l", "amp~2>r", "l>OUT", "r>OUT"]
+        }
+      ]
+    },
+    {
+      "name": "two blocks with more than four",
+      "blocks": [
+        ["amp", "amp", 0, 0, [1, 2, 3, 4, 5, 6, 7, 8]],
+        ["cab", "cab", 0, 1, [1, 1, 2, 3, 4, 5, -6, 1]]
+      ],
+      "edges": ["IN>amp", "amp>cab", "cab>OUT"],
+      "presets": [
+        {
+          "blocks": [
+            ["amp", 0, 0, [1, 2, 3, 4], ["A", "B", "C", "D", "-A", "-A", "-A", "-A"]],
+            ["cab", 0, 2, [1, 2, 3, 4], ["A", "A", "B", "C", "D", "-A", "-A", "A"]],
+            ["amp~2", 0, 1, [5, 6, 7, 8], ["-A", "-A", "-A", "-A", "A", "B", "C", "D"]],
+            ["cab~2", 0, 3, [5, null, null, null], ["-A", "-A", "-A", "-A", "-A", "A", "-A", "-A"]]
+          ],
+          "edges": ["IN>amp", "amp>amp~2", "amp~2>cab", "cab>cab~2", "cab~2>OUT"]
+        }
+      ]
+    },
+    {
+      "name": "a full grid splits after scene 4",
+      "blocks": [
+        ["b0", "eq", 0, 0],
+        ["b1", "eq", 0, 1],
+        ["b2", "eq", 0, 2],
+        ["b3", "eq", 0, 3],
+        ["b4", "amp", 0, 4, [1, 2, 3, 4, 5, 6, 1, -6]],
+        ["b5", "eq", 0, 5],
+        ["b6", "eq", 0, 6],
+        ["b7", "eq", 0, 7],
+        ["b8", "eq", 0, 8],
+        ["b9", "eq", 0, 9]
+      ],
+      "edges": [
+        "IN>b0",
+        "b0>b1",
+        "b1>b2",
+        "b2>b3",
+        "b3>b4",
+        "b4>b5",
+        "b5>b6",
+        "b6>b7",
+        "b7>b8",
+        "b8>b9",
+        "b9>OUT"
+      ],
+      "presets": [
+        {
+          "blocks": [
+            ["b0", 0, 0],
+            ["b1", 0, 1],
+            ["b2", 0, 2],
+            ["b3", 0, 3],
+            ["b4", 0, 4, [1, 2, 3, 4], ["A", "B", "C", "D", "A", "A", "A", "A"]],
+            ["b5", 0, 5],
+            ["b6", 0, 6],
+            ["b7", 0, 7],
+            ["b8", 0, 8],
+            ["b9", 0, 9]
+          ],
+          "edges": [
+            "IN>b0",
+            "b0>b1",
+            "b1>b2",
+            "b2>b3",
+            "b3>b4",
+            "b4>b5",
+            "b5>b6",
+            "b6>b7",
+            "b7>b8",
+            "b8>b9",
+            "b9>OUT"
+          ]
+        },
+        {
+          "blocks": [
+            ["b0", 0, 0],
+            ["b1", 0, 1],
+            ["b2", 0, 2],
+            ["b3", 0, 3],
+            ["b4", 0, 4, [5, 6, 1, null], ["A", "A", "A", "A", "A", "B", "C", "-B"]],
+            ["b5", 0, 5],
+            ["b6", 0, 6],
+            ["b7", 0, 7],
+            ["b8", 0, 8],
+            ["b9", 0, 9]
+          ],
+          "edges": [
+            "IN>b0",
+            "b0>b1",
+            "b1>b2",
+            "b2>b3",
+            "b3>b4",
+            "b4>b5",
+            "b5>b6",
+            "b6>b7",
+            "b7>b8",
+            "b8>b9",
+            "b9>OUT"
+          ]
+        }
+      ],
+      "presetOf": [0, 0, 0, 0, 1, 1, 1, 1],
+      "document": {
+        "blocks": [
+          ["b0", 0, 0],
+          ["b1", 0, 1],
+          ["b2", 0, 2],
+          ["b3", 0, 3],
+          ["b4", 0, 4, [1, 2, 3, 4], ["A", "B", "C", "D", "A", "A", "A", "-A"]],
+          ["b5", 0, 5],
+          ["b6", 0, 6],
+          ["b7", 0, 7],
+          ["b8", 0, 8],
+          ["b9", 0, 9]
+        ],
+        "edges": [
+          "IN>b0",
+          "b0>b1",
+          "b1>b2",
+          "b2>b3",
+          "b3>b4",
+          "b4>b5",
+          "b5>b6",
+          "b6>b7",
+          "b7>b8",
+          "b8>b9",
+          "b9>OUT"
+        ],
+        "changed": [4, 5]
+      }
+    },
+    {
+      "name": "a full grid splits as late as it can",
+      "blocks": [
+        ["b0", "eq", 0, 0],
+        ["b1", "eq", 0, 1],
+        ["b2", "eq", 0, 2],
+        ["b3", "eq", 0, 3],
+        ["b4", "amp", 0, 4, [1, 1, 1, 2, 3, 4, 5, 6]],
+        ["b5", "eq", 0, 5],
+        ["b6", "eq", 0, 6],
+        ["b7", "eq", 0, 7],
+        ["b8", "eq", 0, 8],
+        ["b9", "eq", 0, 9]
+      ],
+      "edges": [
+        "IN>b0",
+        "b0>b1",
+        "b1>b2",
+        "b2>b3",
+        "b3>b4",
+        "b4>b5",
+        "b5>b6",
+        "b6>b7",
+        "b7>b8",
+        "b8>b9",
+        "b9>OUT"
+      ],
+      "presets": [
+        {
+          "blocks": [
+            ["b0", 0, 0],
+            ["b1", 0, 1],
+            ["b2", 0, 2],
+            ["b3", 0, 3],
+            ["b4", 0, 4, [1, 2, 3, 4], ["A", "A", "A", "B", "C", "D", "A", "A"]],
+            ["b5", 0, 5],
+            ["b6", 0, 6],
+            ["b7", 0, 7],
+            ["b8", 0, 8],
+            ["b9", 0, 9]
+          ],
+          "edges": [
+            "IN>b0",
+            "b0>b1",
+            "b1>b2",
+            "b2>b3",
+            "b3>b4",
+            "b4>b5",
+            "b5>b6",
+            "b6>b7",
+            "b7>b8",
+            "b8>b9",
+            "b9>OUT"
+          ]
+        },
+        {
+          "blocks": [
+            ["b0", 0, 0],
+            ["b1", 0, 1],
+            ["b2", 0, 2],
+            ["b3", 0, 3],
+            ["b4", 0, 4, [5, 6, null, null], ["A", "A", "A", "A", "A", "A", "A", "B"]],
+            ["b5", 0, 5],
+            ["b6", 0, 6],
+            ["b7", 0, 7],
+            ["b8", 0, 8],
+            ["b9", 0, 9]
+          ],
+          "edges": [
+            "IN>b0",
+            "b0>b1",
+            "b1>b2",
+            "b2>b3",
+            "b3>b4",
+            "b4>b5",
+            "b5>b6",
+            "b6>b7",
+            "b7>b8",
+            "b8>b9",
+            "b9>OUT"
+          ]
+        }
+      ],
+      "presetOf": [0, 0, 0, 0, 0, 0, 1, 1],
+      "document": {
+        "blocks": [
+          ["b0", 0, 0],
+          ["b1", 0, 1],
+          ["b2", 0, 2],
+          ["b3", 0, 3],
+          ["b4", 0, 4, [1, 2, 3, 4], ["A", "A", "A", "B", "C", "D", "A", "A"]],
+          ["b5", 0, 5],
+          ["b6", 0, 6],
+          ["b7", 0, 7],
+          ["b8", 0, 8],
+          ["b9", 0, 9]
+        ],
+        "edges": [
+          "IN>b0",
+          "b0>b1",
+          "b1>b2",
+          "b2>b3",
+          "b3>b4",
+          "b4>b5",
+          "b5>b6",
+          "b6>b7",
+          "b7>b8",
+          "b8>b9",
+          "b9>OUT"
+        ],
+        "changed": [6, 7]
+      }
+    },
+    {
+      "name": "the level of a bypassed block is heard, so it needs a channel",
+      "blocks": [["amp", "amp", 0, 1, [1, "-2@0.5", 1, "-3@0.5", -4, 1, 1, 1]]],
+      "edges": ["IN>amp", "amp>OUT"],
+      "presets": [
+        {
+          "blocks": [
+            ["amp", 0, 1, [1, "2@0.5", null, null], ["A", "-B", "A", "-B", "-A", "A", "A", "A"]]
+          ],
+          "edges": ["IN>amp", "amp>OUT"]
+        }
+      ]
+    },
+    {
+      "name": "a bypassed block takes a channel with the same level",
+      "blocks": [["amp", "amp", 0, 1, [1, "2@0.5", "-3@0.5", -3, 1, 1, 1, 1]]],
+      "edges": ["IN>amp", "amp>OUT"],
+      "presets": [
+        {
+          "blocks": [
+            ["amp", 0, 1, [1, "2@0.5", null, null], ["A", "B", "-B", "-A", "A", "A", "A", "A"]]
+          ],
+          "edges": ["IN>amp", "amp>OUT"]
+        }
+      ]
+    },
+    {
+      "name": "an unused copy is on a channel that leaves the level alone",
+      "blocks": [
+        ["amp", "amp", 0, 1, ["1@0.5", "2@0.5", "3@0.5", "4@0.5", 5, "1@0.5", "1@0.5", "1@0.5"]]
+      ],
+      "edges": ["IN>amp", "amp>OUT"],
+      "presets": [
+        {
+          "blocks": [
+            [
+              "amp",
+              0,
+              1,
+              ["1@0.5", "2@0.5", "3@0.5", 1],
+              ["A", "B", "C", "-D", "-D", "A", "A", "A"]
+            ],
+            [
+              "amp~2",
+              0,
+              2,
+              ["4@0.5", 5, null, null],
+              ["-B", "-B", "-B", "A", "B", "-B", "-B", "-B"]
+            ]
+          ],
+          "edges": ["IN>amp", "amp>amp~2", "amp~2>OUT"]
+        }
+      ]
+    },
+    {
+      "name": "a third copy, when no channel is left to leave the level alone",
+      "blocks": [
+        [
+          "amp",
+          "amp",
+          0,
+          1,
+          ["1@0.5", "2@0.5", "3@0.5", "4@0.5", "5@0.5", "6@0.5", "7@0.5", "8@0.5"]
+        ]
+      ],
+      "edges": ["IN>amp", "amp>OUT"],
+      "presets": [
+        {
+          "blocks": [
+            [
+              "amp",
+              0,
+              1,
+              ["1@0.5", "2@0.5", "3@0.5", 1],
+              ["A", "B", "C", "-D", "-D", "-D", "-D", "-D"]
+            ],
+            [
+              "amp~2",
+              0,
+              2,
+              ["4@0.5", "5@0.5", "6@0.5", 4],
+              ["-D", "-D", "-D", "A", "B", "C", "-D", "-D"]
+            ],
+            [
+              "amp~3",
+              0,
+              0,
+              ["7@0.5", "8@0.5", 7, null],
+              ["-C", "-C", "-C", "-C", "-C", "-C", "A", "B"]
+            ]
+          ],
+          "edges": ["IN>amp~3", "amp~3>amp", "amp>amp~2", "amp~2>OUT"]
+        }
+      ]
+    }
+  ]
+}

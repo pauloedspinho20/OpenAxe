@@ -6,7 +6,7 @@ import { usePresetBankStore } from '../../../state/presetBankStore'
 import { capturePreset } from '../../../presets/capture'
 import { applyPreset } from '../../../presets/apply'
 import { deletePreset, getPreset, listPresets, savePreset } from '../../../presets/presetStore'
-import { downloadPresetAsFile, readPresetFromFile } from '../../../presets/presetIO'
+import { downloadPresetAsFile, readPresetsFromFile } from '../../../presets/presetIO'
 import { PRESET_SLOT_COUNT } from '../../../presets/presetBank'
 import type { Preset } from '../../../presets/types'
 import type { GraphRig } from '../../../engine/GraphRig'
@@ -397,16 +397,27 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
     setBusy(true)
     setError(null)
     try {
-      const preset = await readPresetFromFile(file)
-      await savePreset(preset)
-      const firstEmpty = bankSlots.findIndex((s) => s == null)
-      if (firstEmpty >= 0) setBankSlot(firstEmpty, preset.id)
+      const imported = await readPresetsFromFile(file)
+      for (const preset of imported) await savePreset(preset)
+      // Side by side if there is room for that.
+      const free = (i: number) => i < bankSlots.length && bankSlots[i] == null
+      const start = bankSlots.findIndex((_, i) => imported.every((_p, n) => free(i + n)))
+      const empty = bankSlots.flatMap((_, i) => (free(i) ? [i] : []))
+      const places = imported.flatMap((_, n) => (start >= 0 ? start + n : (empty[n] ?? [])))
+      places.forEach((place, n) => setBankSlot(place, imported[n]!.id))
       await refresh()
-      toast.success(`Imported "${preset.name}"`, {
+      const [first, second] = places.map((p) => p + 1)
+      const placed =
+        first === undefined
+          ? 'No free bank slot - kept unplaced'
+          : second === undefined
+            ? `Placed in preset slot ${first}`
+            : `Placed in preset slots ${first} and ${second}`
+      toast.success(`Imported "${imported[0]!.name}"`, {
         description:
-          firstEmpty >= 0
-            ? `Placed in preset slot ${firstEmpty + 1}`
-            : 'No free bank slot - kept unplaced',
+          imported.length > 1
+            ? `A block needed more than 4 settings, so it became 2 presets. ${placed}`
+            : placed,
       })
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))

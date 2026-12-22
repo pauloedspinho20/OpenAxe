@@ -8,7 +8,7 @@
  * is written the app treats itself as having an established session.
  */
 import { toast } from '@openaxe/ui'
-import { movePresetsOnce } from '../presets/move/movePresets'
+import { addChannelsOnce, movePresetsOnce } from '../presets/move/movePresets'
 import { loadPresetBank } from '../presets/presetBankStore'
 import { hydratePresetBankStore } from '../state/presetBankStore'
 import { buildRig, placeRigs, STARTER_RIGS } from './factoryRigs'
@@ -57,6 +57,7 @@ export async function installOfflineFactorySetup(): Promise<void> {
 export async function bootstrapFactorySetup(): Promise<'pending' | 'done'> {
   try {
     await movePresetsOnce()
+    await addChannelsOnce()
   } catch (err) {
     // The store stays unhydrated: an empty list saved now would count as moved.
     console.error('[presets] move failed:', err)
