@@ -6,6 +6,7 @@ import {
   syncPopoverHardwareButtons,
   unmountPopoverButtons,
 } from './driverPopoverButtons'
+import { useGlobalMixerStore } from '../state/globalMixerStore'
 import { useMidiManager } from '../state/midiManager'
 import { usePresetManager } from '../state/presetManager'
 import { useSceneManager } from '../state/sceneManager'
@@ -125,6 +126,9 @@ function closeTrackedDialogs(): void {
       case 'settings':
         useSettingsStore.getState().closeSettings()
         break
+      case 'global-mixer':
+        useGlobalMixerStore.getState().close()
+        break
     }
   }
   openedDialogs.clear()
@@ -240,6 +244,14 @@ export async function startTour(
           if (!state.open) {
             state.openSettings()
             openedDialogs.add('settings')
+          }
+          break
+        }
+        case 'global-mixer': {
+          const state = useGlobalMixerStore.getState()
+          if (!state.isOpen) {
+            state.open()
+            openedDialogs.add('global-mixer')
           }
           break
         }

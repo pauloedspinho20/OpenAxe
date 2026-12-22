@@ -91,7 +91,7 @@ function buildWelcomeSteps(ctx: TourRuntimeContext): TourStepSpec[] {
           'Right-click the metronome for BPM, tap tempo, and time signature. Undo/Redo, MIDI Learn, and Audio Settings live right beside it.',
         side: 'bottom',
       },
-      ...(ctx.isPluginShell ? [] : [cameraStep()]),
+      ...(ctx.isPluginShell ? [] : [cameraStep(), mixerStep()]),
       {
         element: T('header-help'),
         title: 'Contextual Help Anytime',
@@ -115,6 +115,17 @@ function buildWelcomeSteps(ctx: TourRuntimeContext): TourStepSpec[] {
   }
 
   return steps
+}
+
+function mixerStep(): TourStepSpec {
+  return {
+    element: T('header-mixer'),
+    title: 'Global Mixer',
+    description:
+      'Balance your rig against the metronome, backing tracks, and tabs, or mute everything at once. Click here or press M.',
+    side: 'bottom',
+    skipIfMissing: true,
+  }
 }
 
 /** Skipped where there is no camera button. */
@@ -790,6 +801,14 @@ function buildAudioIoSteps(ctx: TourRuntimeContext): TourStepSpec[] {
       skipIfMissing: true,
     },
     {
+      element: T('input-ports'),
+      title: 'Up to 4 Inputs',
+      description:
+        'Press + Add Input to run a second instrument, then cable its numbered jack on the grid. Each input has its own channel, trim, and mute. With two or more, Tuner / DI Target picks which one the tuner and DI samples use.',
+      side: 'bottom',
+      skipIfMissing: true,
+    },
+    {
       element: T('output-dialog'),
       title: 'Output Device, Mute & Live Spectrum',
       description:
@@ -798,21 +817,84 @@ function buildAudioIoSteps(ctx: TourRuntimeContext): TourStepSpec[] {
       skipIfMissing: true,
     },
     {
+      element: T('output-ports'),
+      title: 'Up to 4 Outputs',
+      description:
+        'Press + Add Output to feed a second amp, or to keep the click in your headphones. Cable blocks to its numbered jack, or pick it for the metronome, PLAYER, or TABS in the Global Mixer.',
+      side: 'bottom',
+      skipIfMissing: true,
+    },
+    {
       element: T('rail-input'),
       title: 'Input Rail & Trim',
       description: ctx.isPluginShell
         ? 'Click INPUT to adjust channel routing or play DI loops, dial Input Trim, and tap the Tuner display anytime.'
-        : 'Click INPUT to pick your audio device, channel mode, or DI audition loops, adjust Trim, and tap the Tuner display anytime.',
+        : 'Click INPUT to pick your audio device, add up to 4 inputs, or play DI audition loops. Adjust Trim, and tap the Tuner display anytime.',
       side: 'right',
       beforeEnter: (h) => h.ensureView('rig'),
     },
     {
       element: T('rail-output'),
       title: 'Output Rail & Preset Level',
-      description:
-        'Click OUTPUT for device selection and the live spectrum, adjust the Preset level, or hit MUTE instantly.',
+      description: ctx.isPluginShell
+        ? 'Click OUTPUT for the live spectrum, adjust the Preset level, or hit MUTE instantly.'
+        : 'Click OUTPUT to pick your device, add up to 4 outputs, and see the live spectrum. Adjust the Preset level, or hit MUTE to silence the rig.',
       side: 'left',
       beforeEnter: (h) => h.ensureView('rig'),
+    },
+  ]
+}
+
+function buildGlobalMixerSteps(): TourStepSpec[] {
+  const inMixer = {
+    waitForSelector: T('global-mixer-dialog'),
+    beforeEnter: (h: TourHelpers) => h.ensureDialog('global-mixer'),
+  }
+  return [
+    {
+      element: T('mixer-strips'),
+      fallbackElement: T('global-mixer-dialog'),
+      title: 'One Strip per Source',
+      description:
+        'Balance your rig, the metronome, PLAYER, and TABS. These settings stay put when you change preset, while the Preset knob on the output rail is saved with each preset.',
+      side: 'top',
+      ...inMixer,
+    },
+    {
+      element: T('mixer-rig'),
+      fallbackElement: T('global-mixer-dialog'),
+      title: 'Pan, Mute, Solo & Level',
+      description:
+        'Every source has the same controls: pan, M to mute, S to solo, and a fader with a live meter. Solo as many strips as you like.',
+      side: 'right',
+      ...inMixer,
+    },
+    {
+      element: T('mixer-metronome'),
+      fallbackElement: T('global-mixer-dialog'),
+      title: 'Metronome & Separate Outputs',
+      description:
+        'Start and stop the click here. Once you add a second output in the OUTPUT dialog, the metronome, PLAYER, and TABS strips get a menu to choose where they play, so you can keep the click in your headphones.',
+      side: 'right',
+      ...inMixer,
+    },
+    {
+      element: T('mixer-player'),
+      fallbackElement: T('global-mixer-dialog'),
+      title: 'PLAYER, YouTube & Spotify',
+      description:
+        'Backing tracks play through this strip. YouTube follows its level, mute, and solo, but has no meter, pan, or output choice. Spotify keeps its own volume.',
+      side: 'left',
+      ...inMixer,
+    },
+    {
+      element: T('mixer-master'),
+      fallbackElement: T('global-mixer-dialog'),
+      title: 'Master Level & Mute',
+      description:
+        'Sets the level of everything on every output. MUTE silences it all at once, while MUTE on the output rail only silences the rig.',
+      side: 'left',
+      ...inMixer,
     },
   ]
 }
@@ -1199,9 +1281,17 @@ export const TOUR_CATALOG: readonly TourDefinition[] = [
     id: 'audio-io',
     title: 'Audio I/O & Tuner',
     description:
-      'Input/output devices, channel routing, DI guitar audition, spectrum, and silent tuner',
+      'Input/output devices, up to 4 inputs and outputs, DI guitar audition, spectrum, and silent tuner',
     category: 'topic',
     buildSteps: buildAudioIoSteps,
+  },
+  {
+    id: 'global-mixer',
+    title: 'Global Mixer',
+    description: 'Rig, metronome, PLAYER, and TABS levels, separate outputs, and master mute',
+    category: 'dialog',
+    available: (ctx) => !ctx.isPluginShell,
+    buildSteps: buildGlobalMixerSteps,
   },
   {
     id: 'block-details',

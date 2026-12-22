@@ -113,7 +113,7 @@ export function OutputDeviceDialog({ open, onClose, rig }: OutputDeviceDialogPro
       </div>
 
       {!isPluginShell && (
-        <div className={styles.portsSection}>
+        <div className={styles.portsSection} data-tour="output-ports">
           <div className={styles.portsHeader}>
             <span className="label">
               Outputs ({io.railOutputs.length}/{MAX_RAIL_OUTPUTS})

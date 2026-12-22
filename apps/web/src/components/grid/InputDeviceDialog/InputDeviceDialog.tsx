@@ -135,7 +135,7 @@ export function InputDeviceDialog({ open, onClose, engine }: InputDeviceDialogPr
           <option value="sum">Ch 1+2</option>
         </SelectField>
       ) : (
-        <div className={styles.portsSection}>
+        <div className={styles.portsSection} data-tour="input-ports">
           <div className={styles.portsHeader}>
             <span className="label">
               Inputs ({io.railInputs.length}/{MAX_RAIL_INPUTS})

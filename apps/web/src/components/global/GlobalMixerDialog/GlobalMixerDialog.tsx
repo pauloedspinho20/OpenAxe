@@ -5,6 +5,7 @@ import {
   HardwareButton,
   HardwareFader,
   HardwareKnob,
+  HelpIcon,
   Led,
   levelToPeakDb,
   Meter,
@@ -19,6 +20,7 @@ import {
 import { useMediaStore } from '../../../media/mediaStore'
 import { useIOStore } from '../../../state/ioStore'
 import { useTempoStore } from '../../../state/tempoStore'
+import { startTour } from '../../../onboarding/tourRunner'
 import styles from './GlobalMixerDialog.module.css'
 
 export interface GlobalMixerMeterRig {
@@ -82,7 +84,7 @@ const ChannelStrip = memo(function ChannelStrip({
   const name = CHANNEL_LABELS[key]
 
   return (
-    <div role="group" aria-label={name} className={styles.strip}>
+    <div role="group" aria-label={name} className={styles.strip} data-tour={`mixer-${key}`}>
       <div className={styles.header}>
         <span className={styles.name}>{name}</span>
         {key === 'metronome' && (
@@ -176,7 +178,12 @@ function MasterStrip() {
   const { setMasterLevel, setMasterMute } = useGlobalMixerStore.getState()
 
   return (
-    <div role="group" aria-label="MASTER" className={`${styles.strip} ${styles.output}`}>
+    <div
+      role="group"
+      aria-label="MASTER"
+      className={`${styles.strip} ${styles.output}`}
+      data-tour="mixer-master"
+    >
       <div className={styles.header}>
         <span className={styles.name}>MASTER</span>
         <Led on color={master.mute ? 'statusRed' : 'statusGreen'} />
@@ -260,15 +267,25 @@ export function GlobalMixerDialog({ rig }: GlobalMixerDialogProps) {
       mobilePresentation="sheet"
       data-tour="global-mixer-dialog"
       headerActions={
-        <HardwareButton
-          size="small"
-          label="Reset"
-          title="Reset all Global Mixer faders, pans, mutes, solos, and cue outputs"
-          onClick={reset}
-        />
+        <>
+          <HardwareButton
+            size="small"
+            label="Reset"
+            title="Reset all Global Mixer faders, pans, mutes, solos, and cue outputs"
+            onClick={reset}
+          />
+          <HardwareButton
+            size="small"
+            icon={<HelpIcon size={14} />}
+            iconOnly
+            label="Tour this dialog"
+            title="Tour Global Mixer"
+            onClick={() => void startTour('global-mixer')}
+          />
+        </>
       }
     >
-      <div className={styles.strips}>
+      <div className={styles.strips} data-tour="mixer-strips">
         {GLOBAL_MIXER_CHANNELS.map((key, index) => (
           <ChannelStrip key={key} channel={key} index={index} />
         ))}

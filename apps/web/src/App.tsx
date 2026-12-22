@@ -496,15 +496,17 @@ function App() {
               </span>
               <CameraControl />
               {!isPluginShell && (
-                <HardwareButton
-                  label="Global Mixer"
-                  icon={<MixerIcon size={17} />}
-                  iconOnly
-                  active={globalMixerOpen || globalMixerAlert}
-                  tone="on"
-                  onClick={toggleGlobalMixer}
-                  title="Global Mixer (M)"
-                />
+                <span data-tour="header-mixer" style={{ display: 'inline-flex' }}>
+                  <HardwareButton
+                    label="Global Mixer"
+                    icon={<MixerIcon size={17} />}
+                    iconOnly
+                    active={globalMixerOpen || globalMixerAlert}
+                    tone="on"
+                    onClick={toggleGlobalMixer}
+                    title="Global Mixer (M)"
+                  />
+                </span>
               )}
               <HardwareButton
                 label="Settings"
