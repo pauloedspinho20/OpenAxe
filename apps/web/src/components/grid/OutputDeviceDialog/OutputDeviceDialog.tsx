@@ -1,9 +1,16 @@
 import { useEffect, useMemo } from 'react'
-import { useIOStore } from '../../../state/ioStore'
-import styles from './OutputDeviceDialog.module.css'
-import { Dialog, HardwareButton, HelpIcon, Select } from '@openaxe/ui'
-import { startTour } from '../../../onboarding/tourRunner'
+import { useIOStore, type OutputChannelMode } from '../../../state/ioStore'
 import { useGraphStore } from '../../../state/graphStore'
+import {
+  buildOutputChannelOptions,
+  channelModeUsedChannels,
+  minRequiredChannels,
+} from '../../../state/channelRouting'
+import { MAX_RAIL_OUTPUTS, OUT_RAIL } from '../../../engine/gridConfig'
+import { getShellKind } from '../../../native/openaxe'
+import styles from './OutputDeviceDialog.module.css'
+import { Dialog, HardwareButton, HelpIcon, InputField, Select, SelectField } from '@openaxe/ui'
+import { startTour } from '../../../onboarding/tourRunner'
 import {
   BlockSpectrum,
   masterSpectrumSource,
@@ -20,8 +27,10 @@ export interface OutputDeviceDialogProps {
 
 export function OutputDeviceDialog({ open, onClose, rig }: OutputDeviceDialogProps) {
   const io = useIOStore()
+  const edges = useGraphStore((s) => s.edges)
   const masterMuted = useGraphStore((s) => s.masterMuted)
   const setMasterMuted = useGraphStore((s) => s.setMasterMuted)
+  const isPluginShell = getShellKind() === 'plugin'
 
   useEffect(() => {
     if (!open) return
@@ -33,6 +42,33 @@ export function OutputDeviceDialog({ open, onClose, rig }: OutputDeviceDialogPro
   }, [open, onClose])
 
   const source = useMemo(() => (open && rig ? masterSpectrumSource(rig) : null), [open, rig])
+  const channelOptions = buildOutputChannelOptions(io.maxOutputChannels)
+
+  // Detect shared physical output channels across active output ports.
+  const sharedChannels = useMemo(() => {
+    const counts = new Map<number, number>()
+    for (const out of io.railOutputs) {
+      for (const ch of channelModeUsedChannels(out.channel)) {
+        counts.set(ch, (counts.get(ch) ?? 0) + 1)
+      }
+    }
+    const dupes = new Set<number>()
+    for (const [ch, count] of counts) {
+      if (count > 1) dupes.add(ch)
+    }
+    return dupes
+  }, [io.railOutputs])
+
+  const handleRemoveOutput = (port: number) => {
+    const isCabled = edges.some((e) => e.to.blockId === OUT_RAIL && e.to.port === port)
+    if (
+      isCabled &&
+      !window.confirm(`OUT ${port + 1} has a cable attached. Remove this output port?`)
+    ) {
+      return
+    }
+    io.removeRailOutput(port)
+  }
 
   return (
     <Dialog
@@ -68,12 +104,109 @@ export function OutputDeviceDialog({ open, onClose, rig }: OutputDeviceDialogPro
         </Select>
         <HardwareButton
           label="MUTE"
+          variant="danger"
           active={masterMuted}
           tone="on"
-          title="Mute the output (the spectrum below keeps showing the signal)"
+          title="Mute preset output (the spectrum below keeps showing the signal)"
           onClick={() => setMasterMuted(!masterMuted)}
         />
       </div>
+
+      {!isPluginShell && (
+        <div className={styles.portsSection} data-tour="output-ports">
+          <div className={styles.portsHeader}>
+            <span className="label">
+              Outputs ({io.railOutputs.length}/{MAX_RAIL_OUTPUTS})
+            </span>
+            {io.railOutputs.length < MAX_RAIL_OUTPUTS && (
+              <HardwareButton size="small" label="+ Add Output" onClick={io.addRailOutput} />
+            )}
+          </div>
+          <div className={styles.portList}>
+            {io.railOutputs.map((outCfg) => {
+              const unavailable = minRequiredChannels(outCfg.channel) > io.maxOutputChannels
+              const hasShared = channelModeUsedChannels(outCfg.channel).some((ch) =>
+                sharedChannels.has(ch),
+              )
+              return (
+                <div key={outCfg.port} className={styles.portRow}>
+                  <div className={styles.portTop}>
+                    <span className={styles.portBadge}>OUT {outCfg.port + 1}</span>
+                    <SelectField
+                      className={styles.portSelectWrap}
+                      aria-label={`OUT ${outCfg.port + 1} channel`}
+                      value={outCfg.channel}
+                      onChange={(e) =>
+                        io.updateRailOutput(outCfg.port, {
+                          channel: e.target.value as OutputChannelMode,
+                        })
+                      }
+                    >
+                      {channelOptions.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </SelectField>
+                    <InputField
+                      type="text"
+                      className={styles.portLabelInput}
+                      placeholder="Label"
+                      maxLength={18}
+                      aria-label={`OUT ${outCfg.port + 1} label`}
+                      value={outCfg.label}
+                      onChange={(e) => io.updateRailOutput(outCfg.port, { label: e.target.value })}
+                    />
+                    <label className={styles.levelWrap}>
+                      <span>Lvl</span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={1.5}
+                        step={0.01}
+                        aria-label={`OUT ${outCfg.port + 1} level`}
+                        value={outCfg.level}
+                        onChange={(e) =>
+                          io.updateRailOutput(outCfg.port, { level: Number(e.target.value) })
+                        }
+                      />
+                      <span>{Math.round(outCfg.level * 100)}%</span>
+                    </label>
+                    <HardwareButton
+                      size="small"
+                      label="M"
+                      variant="danger"
+                      active={outCfg.muted}
+                      tone="on"
+                      aria-label={`Mute OUT ${outCfg.port + 1}`}
+                      onClick={() => io.updateRailOutput(outCfg.port, { muted: !outCfg.muted })}
+                    />
+                    {outCfg.port > 0 && (
+                      <HardwareButton
+                        size="small"
+                        label="×"
+                        aria-label={`Remove OUT ${outCfg.port + 1}`}
+                        onClick={() => handleRemoveOutput(outCfg.port)}
+                      />
+                    )}
+                  </div>
+                  {(unavailable || hasShared) && (
+                    <div className={styles.portSub}>
+                      {unavailable && (
+                        <span className={styles.warnBadge}>Unavailable on current device</span>
+                      )}
+                      {hasShared && (
+                        <span className={styles.warnBadge}>Shared physical channel (summed)</span>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      )}
+
       {rig && <BlockSpectrum source={source} />}
     </Dialog>
   )

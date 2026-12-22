@@ -56,10 +56,9 @@ describe('useNativeAudioEngine stereo analyser aliases', () => {
       expect(result.current.analyserR).not.toBeNull()
       expect(result.current.tunerAnalyserL).not.toBeNull()
       expect(result.current.tunerAnalyserR).not.toBeNull()
-      // Aliases, not copies: one tap object per side, shared with the
-      // historic singular fields their older consumers still read.
+      // An alias, not a copy: shared with the historic singular field its
+      // older consumers still read. The tuner has its own tap (IN 2-4).
       expect(result.current.analyserL).toBe(result.current.analyser)
-      expect(result.current.tunerAnalyserL).toBe(result.current.tunerAnalyser)
     } finally {
       unmount()
     }

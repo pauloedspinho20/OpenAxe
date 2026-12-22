@@ -188,6 +188,9 @@ a control thread. Rail jacks are the numbers `-1` (IN) / `-2` (OUT).
   family's `input_level`/`output_level` params, which hold the loaded model's
   dBu calibration)
 - `meters()`, `cpuLoad()`
+- `setRailInputConfig()` / `setRailOutputConfig()` (per-port interface channel,
+  trim or level, mute), `setRailLiveState()` (mic guard and DI mute for IN 2-4)
+- `metronome()`, `globalMixer()` (each takes an `op`)
 
 ## Native engine caveats (M3)
 

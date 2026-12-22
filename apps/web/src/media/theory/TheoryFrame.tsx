@@ -5,7 +5,7 @@
  * settings, capo, then its actions), docked when wide and a drawer when narrow. Plus the pieces several modes reuse: Play,
  * Copy link, the Degrees/Notes toggle and the Study-in-tabs actions.
  */
-import { ButtonGroup, Drawer, HardwareButton, Select, Stepper } from '@openaxe/ui'
+import { ButtonGroup, Drawer, HardwareButton, PlayIcon, Select, Stepper } from '@openaxe/ui'
 import { useState, type ReactNode } from 'react'
 
 import { STATUSES } from '../library'
@@ -30,7 +30,7 @@ export function ModeTabs() {
     <ButtonGroup
       mode="radiogroup"
       label="Theory mode"
-      size="small"
+      size="medium"
       uppercase
       value={mode}
       onChange={(m: Mode) => switchMode(m)}
@@ -57,6 +57,7 @@ export function RootPicker({ asKey = false }: { asKey?: boolean }) {
           size="small"
           label={say(r)}
           active={r === root}
+          tone="led-on"
           title={asKey ? `Key of ${say(r)}` : `Root ${say(r)}`}
           onClick={() => {
             audition.stop()
@@ -71,10 +72,18 @@ export function RootPicker({ asKey = false }: { asKey?: boolean }) {
 /** Modes whose note names follow the Note names preference. */
 const SPELLED: readonly Mode[] = ['scales', 'chords', 'circle', 'progressions']
 
+const MODE_GROUP_TITLE: Record<Mode, string> = {
+  scales: 'Key & Scale',
+  chords: 'Root & Chord',
+  circle: 'Key',
+  progressions: 'Key & Progression',
+  sheet: 'Sheet',
+  ear: 'Ear Trainer',
+}
+
 /**
- * The selects several modes share, for the toolbar: instrument, its tuning,
- * and (for the neck modes) which frets are drawn. Compact, no visible label:
- * the chosen option says what it is, and the accessible name says the rest.
+ * The selects several modes share, in the right Controls sidebar: instrument,
+ * its tuning, and (for the neck modes) which frets are drawn.
  */
 export function SharedSelects({ instrument }: { instrument: boolean }) {
   const t = useTheory()
@@ -83,12 +92,12 @@ export function SharedSelects({ instrument }: { instrument: boolean }) {
   return (
     <>
       <Select
-        className={styles.toolSelect}
         value={t.instrumentId}
         onChange={(e) => {
           t.audition.stop()
           t.chooseInstrument(e.target.value)
         }}
+        label="Instrument"
         aria-label="Instrument"
         title="Instrument"
       >
@@ -100,10 +109,10 @@ export function SharedSelects({ instrument }: { instrument: boolean }) {
       </Select>
       {!t.keys && (
         <Select
-          className={styles.toolSelect}
           value={t.tuningKey || t.defaultPreset}
           onChange={(e) => t.setTuningKey(e.target.value)}
           aria-label="Tuning"
+          label="Tuning"
           title="Tuning"
         >
           {t.tuningGroups.map((g) => (
@@ -119,9 +128,9 @@ export function SharedSelects({ instrument }: { instrument: boolean }) {
       )}
       {neck && (
         <Select
-          className={styles.toolSelect}
           value={t.neckRange}
           onChange={(e) => t.setNeckRange(e.target.value as NeckRangeId)}
+          label="Frets shown"
           aria-label="Frets shown"
           title="Frets shown"
         >
@@ -196,7 +205,7 @@ export function TheoryFrame({
   const [drawerOpen, setDrawerOpen] = useState(false)
   const open = narrow ? drawerOpen : dockOpen
   const setOpen = narrow ? setDrawerOpen : setDockOpen
-  const hasSide = !noRoots || !!controls || !!actions || (instrument && !t.keys)
+  const hasSide = !noRoots || !!controls || !!actions || instrument
   const docked = hasSide && open && !narrow
 
   return (
@@ -219,10 +228,7 @@ export function TheoryFrame({
         <div className={styles.modeScroll} data-tour="theory-modes">
           <ModeTabs />
         </div>
-        <div className={styles.toolExtras} data-tour="theory-instrument">
-          {SPELLED.includes(t.mode) && <SpellingToggle />}
-          <SharedSelects instrument={instrument} />
-        </div>
+        <div className={styles.toolExtras}>{SPELLED.includes(t.mode) && <SpellingToggle />}</div>
         <div className={styles.toolTail}>
           {hasSide && (
             <HardwareButton
@@ -244,7 +250,19 @@ export function TheoryFrame({
           )}
         </div>
       </header>
-      <div className={`${styles.body} ${docked ? styles.bodyDocked : ''}`}>
+      <div
+        className={`${styles.body} ${t.libraryDocked ? styles.bodyLibrary : ''} ${docked ? styles.bodyDocked : ''}`}
+      >
+        {t.librarySidebar &&
+          (t.libraryDocked ? (
+            <div className={styles.libraryDock} data-tour="media-library">
+              {t.librarySidebar}
+            </div>
+          ) : (
+            <div data-tour="media-library" style={{ display: 'contents' }}>
+              {t.librarySidebar}
+            </div>
+          ))}
         <section className={styles.stage} aria-label="Theory" data-tour="theory-stage">
           {children}
         </section>
@@ -265,14 +283,26 @@ export function TheoryFrame({
               data-tour="theory-controls"
               className={`${styles.controls} ${narrow ? styles.controlsInDrawer : ''}`}
             >
-              {(!noRoots || controls || instrument) && (
+              {(!noRoots || controls) && (
                 <div className={styles.controlCol}>
+                  <p className={`label ${styles.groupTitle}`}>{MODE_GROUP_TITLE[t.mode]}</p>
                   {!noRoots && <RootPicker asKey={asKey} />}
                   {controls}
+                </div>
+              )}
+              {instrument && (
+                <div className={styles.controlCol} data-tour="theory-instrument">
+                  <p className={`label ${styles.groupTitle}`}>Instrument</p>
+                  <SharedSelects instrument={instrument} />
                   <NeckControls instrument={instrument} />
                 </div>
               )}
-              {actions && <div className={styles.controlCol}>{actions}</div>}
+              {actions && (
+                <div className={styles.controlCol}>
+                  <p className={`label ${styles.groupTitle}`}>Create Tab</p>
+                  {actions}
+                </div>
+              )}
             </div>
           </Drawer>
         )}
@@ -295,10 +325,11 @@ export function PlayButton({
   const { audition } = useTheory()
   return (
     <HardwareButton
-      size="small"
       label={audition.playing ? 'Stop' : label}
       active={audition.playing}
-      tone="on"
+      icon={<PlayIcon />}
+      iconOnly
+      tone="led-on"
       disabled={!canPlay}
       title={title}
       onClick={() => (audition.playing ? audition.stop() : onPlay())}
@@ -374,16 +405,18 @@ export function TempoStepper({
   max?: number
 }) {
   return (
-    <Stepper
-      label="Tempo"
-      value={`${tempo} bpm`}
-      onDecrement={() => setTempo((t) => Math.max(40, t - 5))}
-      onIncrement={() => setTempo((t) => Math.min(max, t + 5))}
-      decrementLabel="Slower"
-      incrementLabel="Faster"
-      decrementDisabled={tempo <= 40}
-      incrementDisabled={tempo >= max}
-    />
+    <div className={styles.sideRow}>
+      <Stepper
+        label="Tempo"
+        value={`${tempo} bpm`}
+        onDecrement={() => setTempo((t) => Math.max(40, t - 5))}
+        onIncrement={() => setTempo((t) => Math.min(max, t + 5))}
+        decrementLabel="Slower"
+        incrementLabel="Faster"
+        decrementDisabled={tempo <= 40}
+        incrementDisabled={tempo >= max}
+      />
+    </div>
   )
 }
 

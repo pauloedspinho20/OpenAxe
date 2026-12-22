@@ -178,6 +178,8 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
       // after the rig into the same output buffers. Optional so an older
       // WASM artifact without the symbols still runs the rig.
       this.player = null
+      // Mixer channel of the loaded track: rendered tabs share this player.
+      this.playerOnTabs = false
       if (typeof module._openaxe_player_create === 'function') {
         // Never let the player take the rig down with it.
         try {
@@ -199,6 +201,58 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
         } catch (error) {
           this.synth = null
           console.error('[rig] midi synth unavailable:', error)
+        }
+      }
+
+      // Core Metronome & Global Mixer (issues #700, #697).
+      this.metronome = null
+      this.globalMixer = null
+      if (
+        typeof module._openaxe_metronome_create === 'function' &&
+        typeof module._openaxe_global_mixer_create === 'function'
+      ) {
+        try {
+          this.metronome = module._openaxe_metronome_create()
+          module._openaxe_metronome_reset(this.metronome, sampleRate)
+          this.globalMixer = module._openaxe_global_mixer_create()
+          module._openaxe_global_mixer_reset(this.globalMixer, sampleRate)
+          if (typeof module._openaxe_set_rail_aux_hw_bypass === 'function') {
+            module._openaxe_set_rail_aux_hw_bypass(this.graph, 1)
+          }
+          this.metL = module._malloc(FRAMES * BYTES_PER_FLOAT)
+          this.metR = module._malloc(FRAMES * BYTES_PER_FLOAT)
+          this.plrL = module._malloc(FRAMES * BYTES_PER_FLOAT)
+          this.plrR = module._malloc(FRAMES * BYTES_PER_FLOAT)
+          this.tabL = module._malloc(FRAMES * BYTES_PER_FLOAT)
+          this.tabR = module._malloc(FRAMES * BYTES_PER_FLOAT)
+          this.plrPtrs = module._malloc(8)
+          this.tabPtrs = module._malloc(8)
+          module.HEAPU32.set([this.plrL, this.plrR], this.plrPtrs >> 2)
+          module.HEAPU32.set([this.tabL, this.tabR], this.tabPtrs >> 2)
+
+          this.railPorts = 4
+          this.rigPortL = []
+          this.rigPortR = []
+          this.mixOutL = []
+          this.mixOutR = []
+          this.rigPortLPtrs = module._malloc(this.railPorts * 4)
+          this.rigPortRPtrs = module._malloc(this.railPorts * 4)
+          this.mixOutLPtrs = module._malloc(this.railPorts * 4)
+          this.mixOutRPtrs = module._malloc(this.railPorts * 4)
+          for (let p = 0; p < this.railPorts; p++) {
+            this.rigPortL.push(module._malloc(FRAMES * BYTES_PER_FLOAT))
+            this.rigPortR.push(module._malloc(FRAMES * BYTES_PER_FLOAT))
+            this.mixOutL.push(module._malloc(FRAMES * BYTES_PER_FLOAT))
+            this.mixOutR.push(module._malloc(FRAMES * BYTES_PER_FLOAT))
+          }
+          module.HEAPU32.set(this.rigPortL, this.rigPortLPtrs >> 2)
+          module.HEAPU32.set(this.rigPortR, this.rigPortRPtrs >> 2)
+          module.HEAPU32.set(this.mixOutL, this.mixOutLPtrs >> 2)
+          module.HEAPU32.set(this.mixOutR, this.mixOutRPtrs >> 2)
+        } catch (error) {
+          this.metronome = null
+          this.globalMixer = null
+          console.error('[rig] global mixer / metronome unavailable:', error)
         }
       }
     })
@@ -627,6 +681,153 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
           module._openaxe_set_tuner_muted(this.graph, message.tunerMuted ? 1 : 0)
           if (reply) reply.ok = true
           break
+        case 'setRailInputConfig':
+          if (typeof module._openaxe_set_rail_input_config === 'function') {
+            module._openaxe_set_rail_input_config(
+              this.graph,
+              message.port | 0,
+              message.hwCode | 0,
+              +message.trim,
+              message.muted ? 1 : 0,
+            )
+          }
+          if (reply) reply.ok = true
+          break
+        case 'setRailOutputConfig':
+          if (typeof module._openaxe_set_rail_output_config === 'function') {
+            module._openaxe_set_rail_output_config(
+              this.graph,
+              message.port | 0,
+              message.hwCode | 0,
+              +message.level,
+              message.muted ? 1 : 0,
+            )
+          }
+          if (reply) reply.ok = true
+          break
+        case 'setRailLiveState':
+          if (typeof module._openaxe_set_rail_live_state === 'function') {
+            module._openaxe_set_rail_live_state(
+              this.graph,
+              message.auditionPort | 0,
+              message.liveMuted ? 1 : 0,
+            )
+          }
+          if (reply) reply.ok = true
+          break
+        case 'metronome': {
+          if (!this.metronome) {
+            if (reply) reply.ok = false
+            break
+          }
+          switch (message.op) {
+            case 'setEnabled':
+              module._openaxe_metronome_set_enabled(this.metronome, message.enabled ? 1 : 0)
+              if (reply) reply.ok = true
+              break
+            case 'setBpm':
+              module._openaxe_metronome_set_bpm(this.metronome, +message.bpm || 120)
+              if (reply) reply.ok = true
+              break
+            case 'setTimeSignature':
+              module._openaxe_metronome_set_time_signature(
+                this.metronome,
+                message.numerator | 0,
+                message.denominator | 0,
+              )
+              if (reply) reply.ok = true
+              break
+            case 'setVolume':
+              module._openaxe_metronome_set_volume(this.metronome, +message.volume)
+              if (reply) reply.ok = true
+              break
+            case 'status':
+              if (reply) {
+                reply.ok = true
+                reply.enabled = module._openaxe_metronome_is_enabled(this.metronome) !== 0
+                reply.meter = module._openaxe_metronome_get_meter(this.metronome)
+              }
+              break
+            default:
+              if (reply) reply.ok = false
+          }
+          break
+        }
+        case 'globalMixer': {
+          if (!this.globalMixer) {
+            if (reply) reply.ok = false
+            break
+          }
+          switch (message.op) {
+            case 'setChannelLevel':
+              module._openaxe_global_mixer_set_channel_level(
+                this.globalMixer,
+                message.channel | 0,
+                +message.level,
+              )
+              if (reply) reply.ok = true
+              break
+            case 'setChannelPan':
+              module._openaxe_global_mixer_set_channel_pan(
+                this.globalMixer,
+                message.channel | 0,
+                +message.pan,
+              )
+              if (reply) reply.ok = true
+              break
+            case 'setChannelMute':
+              module._openaxe_global_mixer_set_channel_mute(
+                this.globalMixer,
+                message.channel | 0,
+                message.muted ? 1 : 0,
+              )
+              if (reply) reply.ok = true
+              break
+            case 'setChannelSolo':
+              module._openaxe_global_mixer_set_channel_solo(
+                this.globalMixer,
+                message.channel | 0,
+                message.solo ? 1 : 0,
+              )
+              if (reply) reply.ok = true
+              break
+            case 'setChannelOutputPort':
+              module._openaxe_global_mixer_set_channel_output_port(
+                this.globalMixer,
+                message.channel | 0,
+                message.port | 0,
+              )
+              if (reply) reply.ok = true
+              break
+            case 'setMasterLevel':
+              module._openaxe_global_mixer_set_master_level(this.globalMixer, +message.level)
+              if (reply) reply.ok = true
+              break
+            case 'setMasterMute':
+              module._openaxe_global_mixer_set_master_mute(this.globalMixer, message.muted ? 1 : 0)
+              if (reply) reply.ok = true
+              break
+            case 'reset':
+              module._openaxe_global_mixer_reset_params(this.globalMixer)
+              if (reply) reply.ok = true
+              break
+            case 'meters':
+              if (reply) {
+                reply.ok = true
+                reply.channels = [
+                  module._openaxe_global_mixer_get_channel_meter(this.globalMixer, 0),
+                  module._openaxe_global_mixer_get_channel_meter(this.globalMixer, 1),
+                  module._openaxe_global_mixer_get_channel_meter(this.globalMixer, 2),
+                  module._openaxe_global_mixer_get_channel_meter(this.globalMixer, 3),
+                ]
+                reply.master = module._openaxe_global_mixer_get_master_meter(this.globalMixer)
+              }
+              break
+            default:
+              if (reply) reply.ok = false
+          }
+          break
+        }
         case 'loadModel': {
           const ctx = this.graphContext(message, reply)
           if (!ctx) break
@@ -1034,6 +1235,7 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
           if (reply) reply.error = 'track too long or unsupported format'
           return
         }
+        this.playerOnTabs = message.bus === 'tabs'
         break
       case 'loadWrite': {
         const data = message.data
@@ -1397,10 +1599,10 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
     // sees none; output 1 is overwritten every quantum either way.
     const hwInput = inputs[1] ?? []
     const hwOutput = outputs[1] ?? []
+    const hwOutCh = this.hasProcessIo ? Math.min(hwOutput.length, HW_CHANNELS) : 0
     if (this.hasProcessIo) {
       const hwInCh = Math.min(hwInput.length, HW_CHANNELS)
       for (let c = 0; c < hwInCh; c++) module.HEAPF32.set(hwInput[c], this.hwIn[c] >> 2)
-      const hwOutCh = Math.min(hwOutput.length, HW_CHANNELS)
       module._openaxe_process_io(
         this.graph,
         this.inPtrs,
@@ -1413,11 +1615,121 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
         hwOutCh,
         FRAMES,
       )
+    } else {
+      module._openaxe_process(this.graph, this.inPtrs, 2, this.outPtrs, 2, FRAMES)
+    }
+
+    if (this.globalMixer) {
+      if (this.metronome) {
+        module._openaxe_metronome_render(this.metronome, this.metL, this.metR, FRAMES)
+      } else {
+        module.HEAPF32.fill(0, this.metL >> 2, (this.metL >> 2) + FRAMES)
+        module.HEAPF32.fill(0, this.metR >> 2, (this.metR >> 2) + FRAMES)
+      }
+      module.HEAPF32.fill(0, this.plrL >> 2, (this.plrL >> 2) + FRAMES)
+      module.HEAPF32.fill(0, this.plrR >> 2, (this.plrR >> 2) + FRAMES)
+      module.HEAPF32.fill(0, this.tabL >> 2, (this.tabL >> 2) + FRAMES)
+      module.HEAPF32.fill(0, this.tabR >> 2, (this.tabR >> 2) + FRAMES)
+      if (this.player) {
+        try {
+          const ptrs = this.playerOnTabs ? this.tabPtrs : this.plrPtrs
+          module._openaxe_player_render(this.player, ptrs, 2, FRAMES)
+        } catch (error) {
+          console.error('[rig] backing-track player render failed:', error)
+          this.player = null
+        }
+      }
+      if (this.synth) {
+        try {
+          module._openaxe_synth_render(this.synth, this.tabPtrs, 2, FRAMES)
+        } catch (error) {
+          console.error('[rig] midi synth render failed:', error)
+          this.synth = null
+        }
+      }
+      for (let p = 0; p < this.railPorts; p++) {
+        module._openaxe_copy_rail_output(this.graph, p, this.rigPortL[p], this.rigPortR[p], FRAMES)
+      }
+      module._openaxe_global_mixer_process_multi(
+        this.globalMixer,
+        this.rigPortLPtrs,
+        this.rigPortRPtrs,
+        this.metL,
+        this.metR,
+        this.plrL,
+        this.plrR,
+        this.tabL,
+        this.tabR,
+        this.mixOutLPtrs,
+        this.mixOutRPtrs,
+        FRAMES,
+      )
+      const output = outputs[0] ?? []
+      const mainOutL = module.HEAPF32.subarray(
+        this.mixOutL[0] >> 2,
+        (this.mixOutL[0] >> 2) + FRAMES,
+      )
+      const mainOutR = module.HEAPF32.subarray(
+        this.mixOutR[0] >> 2,
+        (this.mixOutR[0] >> 2) + FRAMES,
+      )
+      output[0]?.set(mainOutL)
+      output[1]?.set(mainOutR)
+
+      if (hwOutCh > 0) {
+        for (let p = 1; p < this.railPorts; p++) {
+          const code = module._openaxe_get_rail_output_hw_code(this.graph, p)
+          let left = -1
+          let right = -1
+          if (code >= 1 && code <= HW_CHANNELS) {
+            left = right = code - 1
+          } else if (code > 100 && code - 100 < HW_CHANNELS) {
+            left = code - 100 - 1
+            right = left + 1
+          }
+          if (left < 0 || left >= hwOutCh || right >= hwOutCh) continue
+          const srcL = module.HEAPF32.subarray(
+            this.mixOutL[p] >> 2,
+            (this.mixOutL[p] >> 2) + FRAMES,
+          )
+          const srcR = module.HEAPF32.subarray(
+            this.mixOutR[p] >> 2,
+            (this.mixOutR[p] >> 2) + FRAMES,
+          )
+          if (left === right) {
+            const dst = module.HEAPF32.subarray(
+              this.hwOut[left] >> 2,
+              (this.hwOut[left] >> 2) + FRAMES,
+            )
+            for (let i = 0; i < FRAMES; i++) dst[i] += 0.5 * (srcL[i] + srcR[i])
+          } else {
+            const dstL = module.HEAPF32.subarray(
+              this.hwOut[left] >> 2,
+              (this.hwOut[left] >> 2) + FRAMES,
+            )
+            const dstR = module.HEAPF32.subarray(
+              this.hwOut[right] >> 2,
+              (this.hwOut[right] >> 2) + FRAMES,
+            )
+            for (let i = 0; i < FRAMES; i++) {
+              dstL[i] += srcL[i]
+              dstR[i] += srcR[i]
+            }
+          }
+        }
+        for (let c = 0; c < hwOutCh; c++) {
+          hwOutput[c].set(
+            module.HEAPF32.subarray(this.hwOut[c] >> 2, (this.hwOut[c] >> 2) + FRAMES),
+          )
+        }
+      }
+      return true
+    }
+
+    if (hwOutCh > 0) {
       for (let c = 0; c < hwOutCh; c++) {
         hwOutput[c].set(module.HEAPF32.subarray(this.hwOut[c] >> 2, (this.hwOut[c] >> 2) + FRAMES))
       }
-    } else {
-      module._openaxe_process(this.graph, this.inPtrs, 2, this.outPtrs, 2, FRAMES)
     }
     if (this.player) {
       try {

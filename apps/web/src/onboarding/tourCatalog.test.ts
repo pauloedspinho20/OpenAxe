@@ -21,7 +21,7 @@ function makeCtx(overrides: Partial<TourRuntimeContext> = {}): TourRuntimeContex
 }
 
 describe('onboarding/tourCatalog', () => {
-  it('defines all 16 tours and resolves contextual view ids', () => {
+  it('defines all 17 tours and resolves contextual view ids', () => {
     expect(TOUR_CATALOG.map((t) => t.id)).toEqual([
       'welcome',
       'rig',
@@ -32,6 +32,7 @@ describe('onboarding/tourCatalog', () => {
       'capture',
       'grid-routing',
       'audio-io',
+      'global-mixer',
       'block-details',
       'synth',
       'camera-control',
@@ -54,9 +55,21 @@ describe('onboarding/tourCatalog', () => {
     expect(tours.some((t) => t.id === 'tabs')).toBe(false)
     expect(tours.some((t) => t.id === 'player')).toBe(false)
     expect(tours.some((t) => t.id === 'camera-control')).toBe(false)
+    expect(tours.some((t) => t.id === 'global-mixer')).toBe(false)
     expect(tours.some((t) => t.id === 'rig')).toBe(true)
     expect(tours.some((t) => t.id === 'visuals')).toBe(true)
     expect(tours.some((t) => t.id === 'capture')).toBe(true)
+  })
+
+  it('only points the plugin at controls it has', () => {
+    const ctx = makeCtx({ isPluginShell: true, showMedia: false })
+    const text = getAvailableTours(ctx)
+      .filter((t) => t.id === 'welcome' || t.id === 'audio-io')
+      .flatMap((t) => t.buildSteps(ctx))
+      .filter((s) => !s.skipIfMissing)
+      .map((s) => `${s.title} ${s.description}`)
+      .join(' ')
+    expect(text).not.toMatch(/Global Mixer|4 inputs|4 outputs/)
   })
 
   it('adapts welcome and rig steps for mobile vs desktop', () => {

@@ -296,6 +296,34 @@ export interface OpenAxeBridge {
   setMasterLevel(args: { level: number }): Promise<OpenAxeOk>
   setMasterMuted(args: { muted: boolean }): Promise<OpenAxeOk>
   setTunerMuted(args: { muted: boolean }): Promise<OpenAxeOk>
+  /** Multi-I/O rail port config (issue #697). Desktop only in Phase 1. */
+  setRailInputConfig(args: {
+    port: number
+    hwCode: number
+    trim: number
+    muted: boolean
+  }): Promise<OpenAxeOk>
+  setRailOutputConfig(args: {
+    port: number
+    hwCode: number
+    level: number
+    muted: boolean
+  }): Promise<OpenAxeOk>
+  /** `auditionPort` 0..3 plays a DI take into that input alone (-1 = live);
+   * `liveMuted` silences IN 2-4; `tunerPort` is the input the tuner tap follows. */
+  setRailLiveState(args: {
+    auditionPort: number
+    liveMuted: boolean
+    tunerPort: number
+  }): Promise<OpenAxeOk>
+  /** Core metronome (issues #700). Desktop standalone only. */
+  metronome(
+    args: { op: string } & Record<string, unknown>,
+  ): Promise<OpenAxeOk & { enabled?: boolean; meter?: number }>
+  /** Global Mixer (issues #700, #697). Desktop standalone only. */
+  globalMixer(
+    args: { op: string } & Record<string, unknown>,
+  ): Promise<OpenAxeOk & { channels?: number[]; master?: number }>
   /** DI audition (issue #273) — wavBase64 is a RIFF/WAVE file, loop always true. */
   loadDIWav(args: { wavBase64: string }): Promise<OpenAxeOk & { frames?: number }>
   playDI(args: { loop?: boolean }): Promise<OpenAxeOk>
@@ -308,7 +336,7 @@ export interface OpenAxeBridge {
 
   meters(): Promise<OpenAxeMeter[]>
   cpuLoad(): Promise<number>
-  getTap(args: { side: 'in' | 'out'; frames?: number }): Promise<OpenAxeTap>
+  getTap(args: { side: 'in' | 'out' | 'tuner'; frames?: number }): Promise<OpenAxeTap>
   /** Reports (and clears) a pending RtAudio stream-level error - e.g. a
    * second process forcing a mid-stream reconfiguration on a shared device.
    * `error` is null when nothing is pending. */
@@ -632,6 +660,21 @@ class NativeBridge implements OpenAxeBridge {
   setTunerMuted(args: { muted: boolean }) {
     return this.call<OpenAxeOk>('setTunerMuted', args)
   }
+  setRailInputConfig(args: { port: number; hwCode: number; trim: number; muted: boolean }) {
+    return this.call<OpenAxeOk>('setRailInputConfig', args)
+  }
+  setRailOutputConfig(args: { port: number; hwCode: number; level: number; muted: boolean }) {
+    return this.call<OpenAxeOk>('setRailOutputConfig', args)
+  }
+  setRailLiveState(args: { auditionPort: number; liveMuted: boolean; tunerPort: number }) {
+    return this.call<OpenAxeOk>('setRailLiveState', args)
+  }
+  metronome(args: { op: string } & Record<string, unknown>) {
+    return this.call<OpenAxeOk & { enabled?: boolean; meter?: number }>('metronome', args)
+  }
+  globalMixer(args: { op: string } & Record<string, unknown>) {
+    return this.call<OpenAxeOk & { channels?: number[]; master?: number }>('globalMixer', args)
+  }
   loadDIWav(args: { wavBase64: string }) {
     return this.call<OpenAxeOk & { frames?: number }>('loadDIWav', args)
   }
@@ -653,7 +696,7 @@ class NativeBridge implements OpenAxeBridge {
   cpuLoad() {
     return this.call<number>('cpuLoad')
   }
-  getTap(args: { side: 'in' | 'out'; frames?: number }) {
+  getTap(args: { side: 'in' | 'out' | 'tuner'; frames?: number }) {
     return this.call<OpenAxeTap>('getTap', args)
   }
   takeStreamError() {

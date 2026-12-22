@@ -1,0 +1,82 @@
+.strips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: var(--sp-3);
+}
+
+.strip {
+  display: flex;
+  flex: 1 1 124px;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-3);
+  min-width: 124px;
+  padding: var(--sp-4) var(--sp-3);
+  background: var(--panel-recessed);
+  border-radius: var(--r-md);
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 44px;
+}
+
+.name {
+  font-family: var(--font-display);
+  text-transform: uppercase;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-1);
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.switches {
+  display: flex;
+  justify-content: center;
+  gap: var(--sp-2);
+}
+
+.cueSelect {
+  width: 100%;
+  max-width: 108px;
+}
+
+.levels {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: var(--sp-2);
+  margin-top: auto;
+}
+
+.fader {
+  display: flex;
+  justify-content: center;
+  width: 52px;
+}
+
+.output {
+  border-left: 1px solid var(--line-2);
+  margin-left: var(--sp-1);
+}
+
+@media (max-width: var(--mw-lg)) {
+  .strip {
+    flex-basis: 140px;
+    min-width: 140px;
+  }
+}
+
+/* Zero basis keeps the text from widening the fit-content dialog */
+.note {
+  width: 0;
+  min-width: 100%;
+  margin: var(--sp-3) 0 0;
+  font-size: 12px;
+  color: var(--ink-2);
+}

@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstring>
 #include <thread>
+#include <vector>
 
 #include "audio.h"
 #include "openaxe/api.h"
@@ -75,6 +76,85 @@ void TestCallbackPassthrough() {
     CHECK(out1[i] == in1[i]);
   }
 
+  openaxe_graph_destroy(graph);
+}
+
+// The tuner can follow IN 2..4: its tap then carries that rail input while the
+// input meter's tap stays on the primary input.
+void TestTunerTapFollowsRailInput() {
+  constexpr int kFrames = 64;
+  constexpr int kBlock = 512;
+  OpenAxeGraph* graph = MakePassthroughGraph(48000.0, kBlock);
+  openaxe_set_rail_input_config(graph, 1, 3, 0.5f, 0);  // IN 2 = Ch 3 at half trim
+  openaxe_desktop::RtCallbackState state;
+  constexpr auto kCap = openaxe_desktop::RtCallbackState::kTapCapacity;
+  for (auto& ch : state.tap_in) ch.assign(kCap, 0.0f);
+  for (auto& ch : state.tap_out) ch.assign(kCap, 0.0f);
+  for (auto& ch : state.tap_tuner) ch.assign(kCap, 0.0f);
+  for (auto& ch : state.tuner_scratch) ch.assign(kBlock, 0.0f);
+  for (auto& ch : state.in_scratch) ch.assign(kBlock, 0.0f);
+  state.graph = graph;
+  state.graph_ready.store(true, std::memory_order_release);
+  state.input_channels = 4;
+
+  float in_data[4][kFrames], out0[kFrames], out1[kFrames];
+  for (int c = 0; c < 4; ++c) {
+    for (float& v : in_data[c]) v = 0.1f * static_cast<float>(c + 1);
+  }
+  float* in[4] = {in_data[0], in_data[1], in_data[2], in_data[3]};
+  float* out[2] = {out0, out1};
+
+  openaxe_desktop::RtProcessCallback(out, in, kFrames, &state);
+  CHECK(std::fabs(openaxe_desktop::ReadTunerTap(state, kFrames).l[kFrames - 1] - 0.1f) < 1e-6f);
+
+  state.tuner_port.store(1, std::memory_order_relaxed);
+  openaxe_desktop::RtProcessCallback(out, in, kFrames, &state);
+  CHECK(std::fabs(openaxe_desktop::ReadTunerTap(state, kFrames).l[kFrames - 1] - 0.15f) < 1e-6f);
+  CHECK(std::fabs(openaxe_desktop::ReadTap(state, true, kFrames).l[kFrames - 1] - 0.1f) < 1e-6f);
+  openaxe_graph_destroy(graph);
+}
+
+// Rendered tabs and backing tracks share one player; the load's bus decides
+// which mixer channel it plays on.
+void TestPlayerBusFollowsLoadedTrack() {
+  constexpr int kFrames = 512;
+  OpenAxeGraph* graph = MakePassthroughGraph(48000.0, kFrames);
+  openaxe_desktop::RtCallbackState state;
+  for (auto* bufs : {&state.met_scratch, &state.plr_scratch, &state.tab_scratch}) {
+    for (auto& ch : *bufs) ch.assign(kFrames, 0.0f);
+  }
+  for (auto* bufs : {&state.rig_port_l, &state.rig_port_r, &state.mix_out_l, &state.mix_out_r}) {
+    for (auto& ch : *bufs) ch.assign(kFrames, 0.0f);
+  }
+  state.graph = graph;
+  state.player = openaxe_player_create();
+  state.global_mixer = openaxe_global_mixer_create();
+  openaxe_player_reset(state.player, 48000.0, kFrames);
+  openaxe_global_mixer_reset(state.global_mixer, 48000.0);
+  const std::vector<float> pcm(48000, 0.5f);
+  openaxe_player_load_begin(state.player, 48000, 1, 48000.0);
+  openaxe_player_load_write(state.player, 0, pcm.data(), 48000);
+  openaxe_player_load_end(state.player);
+  openaxe_player_play(state.player);
+  state.graph_ready.store(true, std::memory_order_release);
+
+  std::vector<float> silence(kFrames, 0.0f), out_l(kFrames), out_r(kFrames);
+  float* in[2] = {silence.data(), silence.data()};
+  float* out[2] = {out_l.data(), out_r.data()};
+  constexpr int kPlayer = 2, kTabs = 3;
+
+  state.player_on_tabs.store(true);
+  for (int i = 0; i < 8; ++i) openaxe_desktop::RtProcessCallback(out, in, kFrames, &state);
+  CHECK(openaxe_global_mixer_get_channel_meter(state.global_mixer, kTabs) > 0.1f);
+  CHECK(openaxe_global_mixer_get_channel_meter(state.global_mixer, kPlayer) < 1e-4f);
+
+  openaxe_global_mixer_reset(state.global_mixer, 48000.0);
+  state.player_on_tabs.store(false);
+  for (int i = 0; i < 8; ++i) openaxe_desktop::RtProcessCallback(out, in, kFrames, &state);
+  CHECK(openaxe_global_mixer_get_channel_meter(state.global_mixer, kPlayer) > 0.1f);
+
+  openaxe_player_destroy(state.player);
+  openaxe_global_mixer_destroy(state.global_mixer);
   openaxe_graph_destroy(graph);
 }
 
@@ -772,6 +852,8 @@ void TestMultiChannelRoutingAndCapture() {
 
 int main() {
   TestCallbackPassthrough();
+  TestTunerTapFollowsRailInput();
+  TestPlayerBusFollowsLoadedTrack();
   TestCallbackAppliesInputGain();
   TestCallbackInputGainEdgeCases();
   TestCallbackSilenceWhenNoGraph();

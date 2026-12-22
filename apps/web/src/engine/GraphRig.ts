@@ -483,6 +483,72 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig {
     this.worklet.setTunerMuted(muted)
   }
 
+  // ── Multi-I/O rail ports (#697), Core Metronome & Global Mixer (#700) ──
+
+  setRailInputConfig(port: number, hwCode: number, trim: number, muted: boolean): void {
+    this.worklet.setRailInputConfig(port, hwCode, trim, muted)
+  }
+
+  setRailOutputConfig(port: number, hwCode: number, level: number, muted: boolean): void {
+    this.worklet.setRailOutputConfig(port, hwCode, level, muted)
+  }
+
+  setRailLiveState(auditionPort: number, liveMuted: boolean): void {
+    this.worklet.setRailLiveState(auditionPort, liveMuted)
+  }
+
+  setMetronomeEnabled(enabled: boolean): void {
+    this.worklet.metronomeSend('setEnabled', { enabled })
+  }
+
+  setMetronomeBpm(bpm: number): void {
+    this.worklet.metronomeSend('setBpm', { bpm })
+  }
+
+  setMetronomeTimeSignature(numerator: number, denominator: number): void {
+    this.worklet.metronomeSend('setTimeSignature', { numerator, denominator })
+  }
+
+  setMetronomeVolume(volume: number): void {
+    this.worklet.metronomeSend('setVolume', { volume })
+  }
+
+  setGlobalMixerChannelLevel(channel: number, level: number): void {
+    this.worklet.globalMixerSend('setChannelLevel', { channel, level })
+  }
+
+  setGlobalMixerChannelPan(channel: number, pan: number): void {
+    this.worklet.globalMixerSend('setChannelPan', { channel, pan })
+  }
+
+  setGlobalMixerChannelMute(channel: number, muted: boolean): void {
+    this.worklet.globalMixerSend('setChannelMute', { channel, muted })
+  }
+
+  setGlobalMixerChannelSolo(channel: number, solo: boolean): void {
+    this.worklet.globalMixerSend('setChannelSolo', { channel, solo })
+  }
+
+  setGlobalMixerChannelOutputPort(channel: number, port: number): void {
+    this.worklet.globalMixerSend('setChannelOutputPort', { channel, port })
+  }
+
+  setGlobalMixerMasterLevel(level: number): void {
+    this.worklet.globalMixerSend('setMasterLevel', { level })
+  }
+
+  setGlobalMixerMasterMute(muted: boolean): void {
+    this.worklet.globalMixerSend('setMasterMute', { muted })
+  }
+
+  resetGlobalMixer(): void {
+    this.worklet.globalMixerSend('reset')
+  }
+
+  getGlobalMixerMeters(): Promise<{ channels: number[]; master: number } | null> {
+    return this.worklet.globalMixerMeters()
+  }
+
   // ── Gapless staged switching (issue #367) ───────────────────────────
 
   /**

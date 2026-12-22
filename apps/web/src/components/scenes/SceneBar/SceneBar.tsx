@@ -12,7 +12,7 @@ import { useSettingsStore } from '../../../state/settingsStore'
 import { capturePreset } from '../../../presets/capture'
 import { hasUnsavedChanges } from '../../../presets/unsavedChanges'
 import { getPreset, listPresets, savePreset } from '../../../presets/presetStore'
-import { BottomSheet, Dialog, HardwareButton, HardwareSwitch, toast } from '@openaxe/ui'
+import { BottomSheet, Dialog, HardwareButton, HardwareSwitch, InputField, toast } from '@openaxe/ui'
 import { useIsMobile } from '../../../hooks/useViewport'
 import styles from './SceneBar.module.css'
 
@@ -374,7 +374,7 @@ export function SceneBar({ rig }: SceneBarProps) {
                       className={`${styles.slot} ${switching && isActive ? styles.pending : ''}`}
                     >
                       {renamingSlot === i ? (
-                        <input
+                        <InputField
                           autoFocus
                           className={styles.renameInput}
                           value={renameValue}
@@ -521,7 +521,7 @@ export function SceneBar({ rig }: SceneBarProps) {
               void commitRename(slot)
             }}
           >
-            <input
+            <InputField
               autoFocus
               type="text"
               className={styles.renameInput}
@@ -605,7 +605,7 @@ export function SceneBar({ rig }: SceneBarProps) {
             void handleSaveNew()
           }}
         >
-          <input
+          <InputField
             autoFocus
             type="text"
             className={styles.renameInput}

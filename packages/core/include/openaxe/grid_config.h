@@ -15,6 +15,11 @@ namespace openaxe::graph {
 inline constexpr int kGridRows = 4;
 inline constexpr int kGridCols = 10;
 
+// Logical multi-I/O port counts on the fixed IN / OUT rails (issue #697),
+// aligned 1:1 with the 4 grid rows. Default single-port mode uses port 0.
+inline constexpr int kMaxRailInputs = 4;
+inline constexpr int kMaxRailOutputs = 4;
+
 // The fixed rail sentinels - not real blocks, never occupy a grid cell.
 inline constexpr const char* kInRail = "IN";
 inline constexpr const char* kOutRail = "OUT";

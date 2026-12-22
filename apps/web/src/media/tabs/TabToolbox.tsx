@@ -7,7 +7,7 @@
  *   Text tabs and collapse toggle so the sheet keeps the screen.
  */
 import { model, type Settings } from '@coderline/alphatab'
-import { ButtonGroup, HardwareButton, type IconProps, Select } from '@openaxe/ui'
+import { ButtonGroup, HardwareButton, type IconProps, InputField, Select } from '@openaxe/ui'
 import { useRef, useState, type ComponentType, type ReactNode } from 'react'
 
 import { ChordLibrary } from './ChordLibrary'
@@ -346,7 +346,7 @@ function TextField({
   return (
     <label className={t.textField} title={label}>
       <Icon size={16} />
-      <input
+      <InputField
         value={draft ?? value}
         placeholder={placeholder}
         aria-label={label}

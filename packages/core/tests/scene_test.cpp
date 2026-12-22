@@ -325,6 +325,31 @@ void TestSceneLevel() {
   OPENAXE_EXPECT(rig.Roughness(0, rig.out.size()) < 10.0f * steady);
 }
 
+// A scene's level reaches OUT 1-4 alike (#697), and leaves the inputs alone.
+void TestSceneLevelOnEveryOutput() {
+  openaxe::engine::AudioEngine engine;
+  engine.Reset(48000.0, kFrames);
+  engine.EnableScenes();
+  for (int port = 0; port < openaxe::graph::kMaxRailOutputs; ++port) {
+    engine.Connect(kInRailId, 0, kOutRailId, port);
+  }
+  engine.SetSceneLevel(5, 2.0f);
+  std::vector<float> in(kFrames, 0.1f), l(kFrames), r(kFrames);
+  const float* inputs[] = {in.data()};
+  float* outputs[] = {l.data(), r.data()};
+  for (const int scene : {0, 5}) {
+    engine.RecallScene(scene);
+    for (int i = 0; i < 100; ++i) engine.Process(inputs, 1, outputs, 2, kFrames);
+    for (int port = 0; port < openaxe::graph::kMaxRailOutputs; ++port) {
+      engine.CopyRailOutput(port, l.data(), r.data(), kFrames);
+      OPENAXE_EXPECT(std::fabs(l.back() - (scene == 5 ? 0.2f : 0.1f)) < 1e-6f);
+      OPENAXE_EXPECT(l.back() == r.back());
+    }
+    engine.CopyRailInput(0, l.data(), r.data(), kFrames);
+    OPENAXE_EXPECT(l.back() == 0.1f);
+  }
+}
+
 void TestSharedSettings() {
   Rig rig({BlockKind::kAmp});
   rig.engine.EnableScenes();
@@ -401,6 +426,7 @@ int main(int argc, char** argv) {
     TestRecallIsExact(all);
     TestOneSceneSoundsTheSame(all);
     TestSceneLevel();
+    TestSceneLevelOnEveryOutput();
     TestSharedSettings();
     TestEditsRacingRecalls();
     TestEachKindChangesCleanly();

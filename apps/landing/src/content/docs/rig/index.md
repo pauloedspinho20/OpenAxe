@@ -13,7 +13,7 @@ RIG is where your sound lives. Your guitar comes in on the left, runs through th
 | **Input rail** (left)   | Your input level and the [tuner](/docs/control/tuner).                                                                |
 | **Grid** (middle)       | Four rows by ten columns of blocks, joined by cables. See [Grid & cabling](/docs/rig/grid-and-cabling).               |
 | **Inspector**           | The knobs, meters and presets of the selected block. See [Block details](/docs/rig/block-details).                    |
-| **Output rail** (right) | The master level and **MUTE**.                                                                                        |
+| **Output rail** (right) | The preset's level (**Preset**) and **MUTE**.                                                                         |
 
 On a phone, the grid turns on its side so the signal runs top to bottom, and the inspector opens as a sheet from the bottom.
 
@@ -38,6 +38,11 @@ The block shelf groups what you can place:
 
 ## Stereo and mono
 
-![The output rail with stereo L/R meters, master level, mute and output selector](../../../assets/screenshots/rig-rails.webp)
+![The output rail with stereo L/R meters, preset level, mute and output selector](../../../assets/screenshots/rig-rails.webp)
 
-Your input comes in mono and the output is always stereo. Neural Amp Modeler blocks are mono: anything stereo that reaches an amp is folded to mono. Put stereo effects (chorus, ping-pong delay, reverb) after the amp to keep them wide. Cabs keep stereo.
+By default your input comes in mono and the output is stereo. Neural Amp Modeler blocks are mono: anything stereo that reaches an amp is folded to mono. Put stereo effects (chorus, ping-pong delay, reverb) after the amp to keep them wide. Cabs keep stereo.
+
+## Related
+
+- [Global Mixer](/docs/rig/global-mixer): balance the rig with the metronome, backing tracks and tabs.
+- [More than one input or output](/docs/audio-setup#more-than-one-input-or-output)

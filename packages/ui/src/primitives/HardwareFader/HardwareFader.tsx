@@ -1,4 +1,4 @@
-import { memo, useId, useRef } from 'react'
+import { memo, useDeferredValue, useId, useMemo, useRef } from 'react'
 import styles from './HardwareFader.module.css'
 import { normalizeValue, type HardwareFaderOrientation, type HardwareFaderSize } from './geometry'
 import {
@@ -83,6 +83,13 @@ export const HardwareFader = memo(function HardwareFader({
   const snapPct = snapTo === undefined ? null : normalizeValue(snapTo, min, max) * 100
   const axis = length ?? (horizontal ? 72 : undefined)
   const renderVariant = resolveVariant(variant, variantMap)
+  // The cap's position is urgent, its lighting is not: deferring the SVG lets a fast
+  // drag move the cap at once and skip the lighting of positions already passed.
+  const litAt = useDeferredValue(normalized)
+  const cap = useMemo(
+    () => renderVariant({ id, normalized: litAt, orientation, size }),
+    [renderVariant, id, litAt, orientation, size],
+  )
   const sizeClass = size === 'small' ? styles.sizeSmall : size === 'large' ? styles.sizeLarge : ''
 
   return (
@@ -119,7 +126,7 @@ export const HardwareFader = memo(function HardwareFader({
             data-testid="hardware-fader-cap"
             style={horizontal ? { left: `${pct}%` } : { bottom: `${pct}%` }}
           >
-            {renderVariant({ id, normalized, orientation, size })}
+            {cap}
           </div>
         </div>
         <input
