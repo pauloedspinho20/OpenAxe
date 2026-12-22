@@ -90,6 +90,10 @@
   white-space: nowrap;
 }
 
+.loadedName {
+  color: var(--led-on);
+}
+
 .rowMeta {
   color: var(--ink-3);
   font-family: var(--font-display);

@@ -81,6 +81,21 @@ describe('PresetManager', () => {
     expect(screen.getByRole('button', { name: 'Import' })).toBeInTheDocument()
   })
 
+  it('marks the loaded preset and disables its Load button', async () => {
+    const preset = makePreset('a', 'Lead')
+    await savePreset(preset)
+    await savePreset(makePreset('b', 'Clean'))
+    usePresetBankStore.getState().setSlot(0, 'a')
+    usePresetBankStore.getState().setSlot(1, 'b')
+    useCurrentPresetStore.getState().setSaved(preset)
+    act(() => usePresetManager.setState({ open: true }))
+    render(<PresetManager rig={null} context={null} />)
+    const loaded = await screen.findByRole('button', { name: 'Lead is loaded' })
+    expect(loaded).toBeDisabled()
+    expect(loaded).toHaveTextContent('Loaded')
+    expect(screen.getByRole('button', { name: 'Load Clean' })).toBeEnabled()
+  })
+
   it('renders the 512-slot bank grid with empty slots', async () => {
     act(() => usePresetManager.setState({ open: true }))
     render(<PresetManager rig={null} context={null} />)
