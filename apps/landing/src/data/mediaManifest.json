@@ -233,7 +233,7 @@
       "group": "docs",
       "selector": "[data-tour=\"rail-output\"]",
       "padding": 12,
-      "alt": "The output rail with stereo L/R meters, master level, mute and output selector",
+      "alt": "The output rail with stereo L/R meters, preset level, mute and output selector",
       "spots": [
         {
           "file": "apps/landing/src/content/docs/rig/index.md",
@@ -294,6 +294,18 @@
           "section": "## 3. Check your input"
         }
       ]
+    },
+    {
+      "id": "doc-global-mixer",
+      "file": "apps/landing/src/assets/screenshots/doc-global-mixer.webp",
+      "mediaType": "image",
+      "scope": "modal",
+      "view": "rig",
+      "group": "docs",
+      "selector": "[role=\"dialog\"][aria-label=\"GLOBAL MIXER\"]",
+      "padding": 16,
+      "alt": "The Global Mixer with RIG, METRONOME, PLAYER, TABS and MASTER strips",
+      "spots": [{ "file": "apps/landing/src/content/docs/rig/global-mixer.md", "kind": "markdown" }]
     },
     {
       "id": "doc-output-dialog",

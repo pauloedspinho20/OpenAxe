@@ -74,10 +74,10 @@ function buildWelcomeSteps(ctx: TourRuntimeContext): TourStepSpec[] {
 
   steps.push({
     element: T('rail-output'),
-    title: 'Output Rail & Master',
+    title: 'Output Rail & Preset Level',
     description: ctx.isPluginShell
-      ? 'Check stereo output metering, control Master level, or hit MUTE before your signal returns to the DAW.'
-      : 'Check stereo output metering, set Master volume or MUTE, and choose your output device.',
+      ? 'Check stereo output metering, set the Preset level, or hit MUTE before your signal returns to the DAW.'
+      : 'Check stereo output metering, set the Preset level or MUTE the rig, and choose your output device.',
     side: 'left',
     beforeEnter: (h) => h.ensureView('rig'),
   })
@@ -190,9 +190,9 @@ function buildRigSteps(ctx: TourRuntimeContext): TourStepSpec[] {
 
   steps.push({
     element: T('rail-output'),
-    title: 'Output & Master Bus',
+    title: 'Output & Preset Level',
     description:
-      'Watch stereo output clipping on the meter, adjust Master level, or hit MUTE instantly.',
+      'Watch stereo output clipping on the meter, adjust the Preset level, or hit MUTE instantly.',
     side: 'left',
     beforeEnter: (h) => h.ensureView('rig'),
   })
@@ -266,9 +266,9 @@ function buildGridRoutingSteps(ctx: TourRuntimeContext): TourStepSpec[] {
 
   steps.push({
     element: T('rail-output'),
-    title: '7. Output & Master Mute',
+    title: '7. Output & Mute',
     description:
-      'Set your final Master gain and monitor stereo output meters before audio reaches your speakers or DAW.',
+      'Set the Preset level and monitor stereo output meters before audio reaches your speakers or DAW.',
     side: 'left',
     beforeEnter: (h) => h.ensureView('rig'),
   })
@@ -791,9 +791,9 @@ function buildAudioIoSteps(ctx: TourRuntimeContext): TourStepSpec[] {
     },
     {
       element: T('output-dialog'),
-      title: 'Output Device, Master Mute & Live Spectrum',
+      title: 'Output Device, Mute & Live Spectrum',
       description:
-        'Select your output device, mute output while keeping the real-time master spectrum visible, and verify tonal balance.',
+        'Select your output device, mute the rig while keeping its real-time spectrum visible, and verify tonal balance.',
       side: 'bottom',
       skipIfMissing: true,
     },
@@ -808,9 +808,9 @@ function buildAudioIoSteps(ctx: TourRuntimeContext): TourStepSpec[] {
     },
     {
       element: T('rail-output'),
-      title: 'Output Rail & Master Bus',
+      title: 'Output Rail & Preset Level',
       description:
-        'Click OUTPUT for device selection and the live master spectrum, adjust Master volume, or hit MUTE instantly.',
+        'Click OUTPUT for device selection and the live spectrum, adjust the Preset level, or hit MUTE instantly.',
       side: 'left',
       beforeEnter: (h) => h.ensureView('rig'),
     },

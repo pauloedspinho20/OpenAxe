@@ -7,13 +7,14 @@ In the app, open **Help** (**?**) → **Keyboard Shortcuts** for this list. On a
 
 ## Everywhere
 
-| Keys                                                                          | Action                                            |
-| ----------------------------------------------------------------------------- | ------------------------------------------------- |
-| <kbd>Ctrl</kbd>+<kbd>Z</kbd>                                                  | Undo                                              |
-| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> or <kbd>Ctrl</kbd>+<kbd>Y</kbd> | Redo                                              |
-| <kbd>?</kbd>                                                                  | Open or close the Help & Tours menu               |
-| <kbd>Esc</kbd>                                                                | Close the open dialog or tour                     |
-| <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>X</kbd>                                  | Stop camera control of the rig (while it's armed) |
+| Keys                                                                          | Action                                             |
+| ----------------------------------------------------------------------------- | -------------------------------------------------- |
+| <kbd>Ctrl</kbd>+<kbd>Z</kbd>                                                  | Undo                                               |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> or <kbd>Ctrl</kbd>+<kbd>Y</kbd> | Redo                                               |
+| <kbd>?</kbd>                                                                  | Open or close the Help & Tours menu                |
+| <kbd>M</kbd>                                                                  | Open or close the Global Mixer (not in the plugin) |
+| <kbd>Esc</kbd>                                                                | Close the open dialog or tour                      |
+| <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>X</kbd>                                  | Stop camera control of the rig (while it's armed)  |
 
 ## RIG
 

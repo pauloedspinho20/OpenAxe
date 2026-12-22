@@ -128,6 +128,7 @@ const RIG_PHASE_IDS = [
   'doc-camera-mapping',
   'tuner-mini-rail',
   'doc-output-dialog',
+  'doc-global-mixer',
   'doc-header-perf',
   'doc-amp-inspector',
   'doc-cab-inspector',
@@ -874,6 +875,24 @@ async function captureRigShots(page) {
         await outputDialog.waitFor({ state: 'hidden' })
       },
       { settleMs: 220, cropTarget: outputDialog, padding: 16 },
+    )
+  }
+
+  // Global Mixer, with the rig meter showing the DI sample
+  if (want('doc-global-mixer')) {
+    const mixerDialog = page.getByRole('dialog', { name: 'GLOBAL MIXER' })
+    await captureModalShot(
+      page,
+      'doc-global-mixer',
+      async () => {
+        await page.getByRole('button', { name: 'Global Mixer', exact: true }).click()
+        await mixerDialog.waitFor({ state: 'visible' })
+      },
+      async () => {
+        await mixerDialog.getByRole('button', { name: 'Close', exact: true }).click()
+        await mixerDialog.waitFor({ state: 'hidden' })
+      },
+      { settleMs: 350, cropTarget: mixerDialog, padding: 16 },
     )
   }
 
