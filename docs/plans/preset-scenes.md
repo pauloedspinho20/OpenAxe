@@ -1,7 +1,11 @@
 # PRD: Presets with 8 scenes
 
-Status: draft for review, 2026-12-21, tracked in #709. Nothing here is implemented. Prerequisite for the
-[Looper block](./looper-block.md).
+Status: built, and released together with channels (#733). Written 2026-12-21, tracked in #709. Prerequisite for
+the [Looper block](./looper-block.md).
+
+> **Partly replaced on 2026-12-22 by [Channels A to D](./amp-channels.md) (#725).** Blocks that load a model or
+> an IR now hold 4 channels, each with its own model and knobs, and a scene picks one. The places below that
+> this changes say so. Everything else stands.
 
 A preset becomes one grid of blocks holding 8 scenes. Scenes share the blocks, cables and models, and
 differ in block settings and bypass. This follows the Fractal FM3.
@@ -46,15 +50,15 @@ Looper.
 
 ## 4. Non-goals for v1
 
-| Not doing                               | Why                                                                                   |
-| --------------------------------------- | ------------------------------------------------------------------------------------- |
-| Different models or IRs per scene       | **[decided]** One model per block. A second amp sound uses a second amp block.        |
-| Channels A to D per block               | **[decided]** Each scene stores its own settings; copy actions cover repeated sounds. |
-| Different cables or positions per scene | That would be a different rig, which is what presets are for.                         |
-| Setlists in the preset list             | Not chosen for v1. Song set lists already exist in PLAYER and TABS.                   |
-| Tempo per scene                         | Not chosen. BPM stays global.                                                         |
-| Sending MIDI on a scene change          | Not chosen. It would need MIDI output.                                                |
-| More or fewer than 8 scenes             | A fixed count keeps footswitch layouts the same in every preset.                      |
+| Not doing                               | Why                                                                                                               |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Different models or IRs per scene       | **Replaced by [Channels A to D](./amp-channels.md).** Was: one model per block, a second block for a second sound |
+| Channels A to D per block               | **Replaced by [Channels A to D](./amp-channels.md)** for blocks that load a model or an IR                        |
+| Different cables or positions per scene | That would be a different rig, which is what presets are for.                                                     |
+| Setlists in the preset list             | Not chosen for v1. Song set lists already exist in PLAYER and TABS.                                               |
+| Tempo per scene                         | Not chosen. BPM stays global.                                                                                     |
+| Sending MIDI on a scene change          | Not chosen. It would need MIDI output.                                                                            |
+| More or fewer than 8 scenes             | A fixed count keeps footswitch layouts the same in every preset.                                                  |
 
 ## 5. User stories
 
@@ -77,6 +81,9 @@ Looper.
 - I want to know what moved, so that I can fix my footswitches before I need them.
 
 ## 6. What belongs to the preset and what belongs to the scene
+
+**Changed by [Channels A to D](./amp-channels.md), section 5:** models, IRs, Slim Size, knobs and trims of amp, model and cab
+blocks belong to a channel. A scene stores the channel's letter and the bypass.
 
 | Shared by all 8 scenes           | Stored per scene                                                 |
 | -------------------------------- | ---------------------------------------------------------------- |
@@ -125,7 +132,8 @@ the scene that was active when it was last saved **[proposed]**.
 | **Save**                              | Stores the whole preset, including all 8 scenes                                                    |
 | Leave the preset with unsaved edits   | Asks to cancel, discard or save, following today's setting and rules. Never asks on a scene change |
 | **Revert scene** or **Revert preset** | Returns to the last saved version                                                                  |
-| Load a model or IR, move, rewire      | Changes all 8 scenes                                                                               |
+| Move, rewire                          | Changes all 8 scenes                                                                               |
+| Load a model or IR                    | Changes the block's channel, in the scenes that use it ([Channels A to D](./amp-channels.md))      |
 | Remove a block                        | Removes it from all 8 scenes, and a message names the other scenes that had it switched on         |
 | **Copy block settings to scenes**     | Copies this block's settings, with or without bypass, to chosen scenes                             |
 | **Copy, paste or swap scene**         | Works on the whole scene, within one preset                                                        |
@@ -143,6 +151,9 @@ amp or cab to a preset that already has one, a message offers **Bypass in other 
 
 ### 7.5 Several amps in one preset
 
+**Changed by [Channels A to D](./amp-channels.md):** two amps that never play at once now fit in one block. The layouts below
+are still the way to play two together, or to have more than 4.
+
 With one model per block, a clean and a lead amp are two blocks. Two layouts work:
 
 - **In series:** bypass the amp not in use. Its input passes straight through.
@@ -156,6 +167,9 @@ Bypassed amps are not processed, so unused amps cost memory but almost no CPU.
 Today each of the 64 scenes points at up to 8 presets that may be completely different rigs.
 
 ### 8.1 Rules
+
+**Changed by [Channels A to D](./amp-channels.md), section 7:** presets that differ only in model, IR or knobs also match, up to
+4 settings for a block. The example below now becomes one preset if the four rigs have the same blocks.
 
 1. For each old scene in order, slots whose presets **match** become scenes of one new preset. Match
    means the same block types in the same cells, the same cables, the same models and IRs, and the same

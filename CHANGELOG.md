@@ -7,16 +7,22 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 
 ## [Unreleased]
 
-### Presets now hold 8 scenes
+### Presets now hold 8 scenes, and amps and cabs have 4 channels
 
 - **Preset:** your whole rig (blocks, cables and models), with 8 scenes inside. There is room for 512.
-- **Scene:** one sound of that rig. The 8 scenes share the blocks and cables, and each has its own knobs,
-  bypasses, name, colour and output level. Changing scene has no gap, and delays and reverbs ring on.
+- **Scene:** one sound of that rig. The 8 scenes share the blocks and cables, and each has its own bypasses,
+  effect settings, name, colour and output level. Changing scene has no gap, and delays and reverbs ring on.
+- **Channel:** amp, amp/cab, pedal, outboard and cab blocks have 4, A to D. Each has its own model or IR and
+  its own knobs, and each scene picks one, so one block can be your clean and your lead amp.
 - **What was a scene before** was a list of 8 preset slots. Those lists are gone.
 
 Your presets move to the new format the first time you open this version, and they sound the same. An old
-scene whose presets had the same blocks and models becomes one preset. An old scene that mixed different
-rigs is split into several presets.
+scene whose presets had the same blocks becomes one preset, with different models or IRs on channels, up to 4
+for a block. An old scene that mixed different rigs, or more models than that, is split into
+several presets.
+
+**Knobs on amps and cabs belong to the channel.** Turning one changes every scene that uses that channel, also
+from MIDI or the camera. To change one scene only, pick another channel for it first.
 
 **Check your footswitches before you play live.** Switches for slots 1 to 8 now choose scenes 1 to 8 of the
 current preset. Where an old scene was split, some of its sounds are in another preset, so the same switch

@@ -78,7 +78,7 @@
   {
     "id": "scenes-presets",
     "title": "Presets & Scenes",
-    "description": "8 scenes per preset, live switching, the preset list, and JSON export"
+    "description": "8 scenes per preset, channels A to D, live switching, the preset list, and JSON export"
   },
   {
     "id": "tone3000",

@@ -1,6 +1,6 @@
 # PRD: Channels A to D for amp, model and cab blocks
 
-Status: draft for review, 2026-12-22. Phases 1 to 7 are built, except for sharing resamplers (#727). Tracked in #725. Builds on
+Status: built, except for sharing resamplers (#727). Written 2026-12-22. Tracked in #725. Builds on
 [Presets with 8 scenes](./preset-scenes.md) (#709), and starts after the [Looper engine](./looper-block.md)
 (#715) lands.
 
@@ -190,7 +190,21 @@ models. **Not measured:** Safari, Firefox, phones, slow laptops, or Windows.
   | A1      | 25.9%  | 15.1% | 30%                      | 34 and 25 ms           |
   | A2      | 15.4%  | 4.9%  | 10%                      | 44 and 31 ms           |
 
-  Amp output differs by less than -138 dB from before. A phone or slow laptop is still not measured.
+  Amp output differs by less than -138 dB from before.
+
+- **On a slow machine (phase 8, #733).** The committed web engine in Node on an Apple M3, one 128-sample buffer at
+  48 kHz as a share of its 2.67 ms. The efficiency cores, at background priority, stand in for a slow laptop: about
+  3.5 times slower, and noisier than a real audio thread. Median values:
+
+  | Amps switching together | Fast cores, playing | Fast, switching | Slow cores, playing | Slow, switching |
+  | ----------------------- | ------------------- | --------------- | ------------------- | --------------- |
+  | 1 A1                    | 13%                 | 18%             | 46%                 | 65%             |
+  | 2 A1                    | 29%                 | 41%             | 97%                 | 135%            |
+  | 1 A2                    | 5%                  | 15%             | 15%                 | 37%             |
+  | 2 A2                    | 11%                 | 28%             | 30%                 | 85%             |
+
+  So one amp switches in time on the slow cores, and two together may crackle there. Two A1 amps nearly fill that
+  machine without switching. A real phone and a real slow laptop are still to be checked by ear.
 
 - A stereo 2048-sample cab costs 1.8% native and 2.9% web, so its switch is cheap. Cost grows with length: a
   half-second IR costs 22% and 33%, and a 2-second one 95% and 122%. That problem exists today.

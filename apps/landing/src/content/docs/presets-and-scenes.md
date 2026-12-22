@@ -3,9 +3,9 @@ title: Presets & scenes
 description: Save your rig as a preset, give it eight scenes with their own settings, and switch between them live without a gap.
 ---
 
-A **preset** is your whole rig: blocks, cables, models and 8 scenes. A **scene** is one sound of that rig. All 8 scenes share the blocks and cables, and each has its own knob settings, bypasses, name, colour and level. There is room for 512 presets.
+A **preset** is your whole rig: blocks, cables, models and 8 scenes. A **scene** is one sound of that rig. All 8 scenes share the blocks and cables, and each has its own bypasses, effect settings, name, colour and level, and picks one of 4 [channels](/docs/amps-and-cabs#channels-a-to-d) on every amp and cab. There is room for 512 presets.
 
-Use scenes for the sounds of one song, such as clean, crunch and solo. Use another preset when you need other amps or a different layout.
+Use scenes for the sounds of one song, such as clean, crunch and solo. Use another preset when you need a different layout, or more than 4 amps in one block.
 
 ## Switch
 
@@ -21,16 +21,25 @@ Changing scene has no gap: the rig keeps running, and delays and reverbs ring on
 
 ## Set up a scene
 
-Whatever you turn or bypass belongs to the scene you're on. **Edit**, or a right-click on a scene, opens its menu:
+What you change belongs to the scene you're on, except on blocks that load a model or an IR:
+
+| Block                                                  | Bypass     | Knobs                                                                               |
+| ------------------------------------------------------ | ---------- | ----------------------------------------------------------------------------------- |
+| **Effects**, **Mixer**, **Synth**                      | This scene | This scene                                                                          |
+| **Amp**, **Amp/Cab**, **Pedal**, **Outboard**, **Cab** | This scene | The [channel](/docs/amps-and-cabs#channels-a-to-d), and so every scene that uses it |
+
+So to give a scene its own amp sound, first pick another channel, then turn the knobs or load a model.
+
+**Edit**, or a right-click on a scene, opens its menu:
 
 - **Name, colour and level** also sets the scene's output level, for example to lift a solo.
 - **Copy scene** and **Paste scene** copy every setting to another scene of the preset.
 - **Revert scene** goes back to its last saved version.
 - **Swap with** exchanges the scene you're on and the one you right-clicked.
 
-To give several scenes the same settings for one block, right-click the block and choose **Copy settings to scenes**.
+To give several scenes the same settings for one block, right-click the block and choose **Copy settings to scenes**. On an amp or cab it's **Use channel A in scenes**, which puts those scenes on the same channel.
 
-Adding, moving or removing a block changes all 8 scenes. A new block is on in all of them. When you add a second amp or cab, a message offers **Bypass in other scenes**, so each scene can use its own. Settings that all scenes share, such as the preset's level and the link of a [Send and Return](/docs/rig/grid-and-cabling), are marked **All scenes**.
+Adding, moving or removing a block changes all 8 scenes. A new block is on in all of them. When you add a second amp or cab, a message offers **Bypass in other scenes**, so each scene can use its own. You only need a second amp to play two at once: for one at a time, use channels. Settings that all scenes share, such as the preset's level and the link of a [Send and Return](/docs/rig/grid-and-cabling), are marked **All scenes**.
 
 ## Save
 
@@ -55,7 +64,7 @@ Presets without a place are listed under **Unplaced**; **Place** puts one in the
 
 ## What a preset includes
 
-A preset stores which model or IR each block uses, not the files themselves. On another computer, OpenAxe warns when a preset's models aren't downloaded there; load them again from the [catalog](/docs/amps-and-cabs/tone3000) or your files. The [backup](/docs/your-data#back-up-and-restore) carries everything.
+A preset stores which models and IRs each block uses, up to 4 for each amp or cab, not the files themselves. On another computer, OpenAxe warns when a preset's models aren't downloaded there; load them again from the [catalog](/docs/amps-and-cabs/tone3000) or your files. The [backup](/docs/your-data#back-up-and-restore) carries everything.
 
 ## Starting points
 
@@ -78,8 +87,9 @@ Before a gig:
 
 Before version 0.24, a scene was a list of 8 preset slots, and every slot loaded a whole preset. Now the 8 scenes are inside the preset. OpenAxe moves your presets the first time you open the new version, and they sound the same:
 
-- **An old scene whose presets had the same blocks and models** is now one preset. Its slots are the scenes.
-- **An old scene that mixed different rigs** is split into several presets, one for each rig.
+- **An old scene whose presets had the same blocks** is now one preset. Its slots are the scenes, and different amps, models or IRs become [channels](/docs/amps-and-cabs#channels-a-to-d) of one block, up to 4.
+- **More than 4 settings of the same amp or cab** need a second copy of the block next to the first. Each scene switches on one of the two.
+- **An old scene that mixed different rigs**, or more than 4 models in one block, is split into several presets, one for each rig.
 
 A report shows where everything went.
 

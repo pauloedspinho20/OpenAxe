@@ -275,3 +275,38 @@ test('walks the Global Mixer tour from the Help menu and closes the mixer', asyn
   // The tour opened the mixer, so it closes it again.
   await expect(mixer).not.toBeVisible()
 })
+
+test('the scenes tour, started from the preset list, shows the channel letters', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('openaxe:factory-setup-dismissed', '1')
+    localStorage.setItem('openaxe:onboarding-dismissed', '1')
+  })
+  await page.goto('/')
+  await page
+    .getByRole('dialog', { name: 'Power on' })
+    .getByRole('button', { name: 'Power on' })
+    .click()
+  await expect(page.getByRole('button', { name: 'Power off' })).toBeVisible({ timeout: 30000 })
+  await page.evaluate(async () => {
+    const { useGraphStore } = await import('/src/state/graphStore.ts')
+    useGraphStore.getState().addBlock('amp', 3, 3)
+  })
+  await page.getByRole('button', { name: /^Amp block/ }).click()
+
+  await page.getByRole('button', { name: 'PRESETS', exact: true }).click()
+  const list = page.getByRole('dialog', { name: 'PRESETS', exact: true })
+  await list.getByRole('button', { name: 'Tour this dialog' }).click()
+  const step = page.locator('.driver-popover')
+  await expect(step).toContainText('8 Scenes per Preset')
+  // It would cover the rig.
+  await expect(list).toBeHidden()
+  await step.getByRole('button', { name: /next/i }).click()
+  await expect(step).toContainText('Channels A to D')
+  await expect(page.locator('[data-tour="channel-selector"]')).toHaveClass(/driver-active-element/)
+  await step.getByRole('button', { name: /next/i }).click()
+  await expect(step).toContainText('Save & Browse Presets')
+  await step.getByRole('button', { name: /next/i }).click()
+  await expect(list).toBeVisible()
+})
