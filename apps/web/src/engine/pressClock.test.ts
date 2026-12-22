@@ -5,7 +5,7 @@ import { PressClock } from './pressClock'
 const RATE = 48000
 
 /** A sound card that renders `buffer` frames at a time, seen from a page that is often busy. */
-function device(buffer: number, latency = 0.012, steps = false) {
+function device(buffer: number, latency = 0.012, steps = false, webkit = false) {
   const state = { now: 5000, started: 1000 }
   const period = buffer / RATE
   const context = {
@@ -15,6 +15,8 @@ function device(buffer: number, latency = 0.012, steps = false) {
     },
     getOutputTimestamp: () => {
       const rendered = Math.floor((state.now - state.started) / 1000 / period) * period
+      // WebKit: divided by the sample rate once too often.
+      if (webkit) return { contextTime: rendered / RATE, performanceTime: Math.floor(state.now) }
       // Firefox: both times are "now", and the audio one moves a burst at a time.
       if (steps) return { contextTime: rendered, performanceTime: state.now }
       return {
@@ -28,12 +30,21 @@ function device(buffer: number, latency = 0.012, steps = false) {
 
 describe('PressClock', () => {
   it.each([
-    [128, false],
-    [512, false],
-    [2048, false],
-    [256, true],
-  ])('keeps the time between two presses, %i frames at a time (steps: %s)', (buffer, steps) => {
-    const { state, clock, context } = device(buffer, undefined, steps)
+    [128, 'exact'],
+    [512, 'exact'],
+    [2048, 'exact'],
+    [256, 'steps'],
+    [128, 'webkit'],
+    [1024, 'webkit'],
+    [4096, 'webkit'],
+    [4800, 'webkit'],
+  ])('keeps the time between two presses, %i frames at a time (%s)', (buffer, stamps) => {
+    const { state, clock, context } = device(
+      buffer,
+      undefined,
+      stamps === 'steps',
+      stamps === 'webkit',
+    )
     const press = (at: number) => {
       state.now = at + 1 + Math.random() * 20 // the page gets to it late
       const frame = clock.frameOf(at)

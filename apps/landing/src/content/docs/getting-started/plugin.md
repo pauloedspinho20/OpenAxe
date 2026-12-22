@@ -48,7 +48,7 @@ Get the plugin from the **[download page](/download)**: pick your operating syst
 
 OpenAxe is an **audio effect** (an amp), not an instrument. Put it on the track your guitar or bass is recorded on, and turn on input monitoring to play through it.
 
-To play the synth or control OpenAxe from a MIDI keyboard or controller, send MIDI to the plugin. Each DAW does this differently:
+To play the synth, or to control OpenAxe and its [Looper](/docs/looper) from a MIDI keyboard or controller, send MIDI to the plugin. Each DAW does this differently:
 
 - **REAPER**: insert OpenAxe on the guitar track. Arm a MIDI input on that track, or drag a **Route** from a MIDI track to it.
 - **Ableton Live**: put OpenAxe on the audio track. On a MIDI track, set **MIDI To** to that audio track, then **OpenAxe**.

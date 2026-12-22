@@ -1,7 +1,7 @@
 ---
 name: Rig
 title: A modular guitar rig on a 4×10 grid
-description: Place amps, cabs, effects and a synth anywhere on the grid, cable them in series or in parallel, and hear every change live.
+description: Place amps, cabs, effects, a synth and a looper anywhere on the grid, cable them in series or in parallel, and hear every change live.
 view: rig
 order: 1
 screenshot: ../../assets/screenshots/workflow-grid.webp
@@ -13,14 +13,15 @@ highlights:
     text: The Mixer takes four inputs, each with level, pan, phase invert, mute and solo.
   - title: Sends and returns
     text: A Send reaches every Return on its bus without a cable. Point one at your interface's channels for a hardware effects loop, with a latency ping and dry alignment.
-  - title: Look inside a block
-    text: Each block's details show input and output meters, bypass, and a live curve and spectrum view.
-  - title: Undo anything
-    text: Fifty steps of undo and redo for every edit to the grid, on the usual shortcuts.
+  - title: Loop it live
+    text: Record a loop, stack layers on it and run it from your footswitches, free or in time with the song. Save the good ones.
+  - title: Look inside a block, undo anything
+    text: Each block's details show meters, bypass, and a live curve and spectrum view. Every edit to the grid has fifty steps of undo and redo.
   - title: Any channel, any interface
     text: Route inputs and outputs as left, right, stereo, summed, or any of up to 16 channels or channel pairs.
 related: [amps-and-cabs, effects, control]
 docs:
+  - { label: Looper, href: /docs/looper }
   - { label: Your first sound, href: /docs/getting-started/first-sound }
   - { label: Audio setup, href: /docs/audio-setup }
 ---

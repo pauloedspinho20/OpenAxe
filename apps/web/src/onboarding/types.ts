@@ -8,6 +8,7 @@ export type TourId =
   | 'global-mixer'
   | 'block-details'
   | 'synth'
+  | 'looper'
   | 'camera-control'
   | 'scenes-presets'
   | 'tone3000'

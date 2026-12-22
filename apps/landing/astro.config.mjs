@@ -196,7 +196,10 @@ export default defineConfig({
                 'docs/practice/shortcuts',
               ],
             },
-            { label: 'Create', items: ['docs/synth', 'docs/visuals', 'docs/capture'] },
+            {
+              label: 'Create',
+              items: ['docs/synth', 'docs/looper', 'docs/visuals', 'docs/capture'],
+            },
             {
               label: 'Help',
               items: ['docs/help', 'docs/help/troubleshooting', 'docs/help/report-a-bug'],

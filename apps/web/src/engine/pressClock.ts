@@ -19,15 +19,26 @@ const MIN_LATE_S = 0.002
 const MAX_LATE_S = 0.025
 /** A browser that reports nonsense must not make the pedals useless. */
 const MAX_AHEAD_S = 0.25
-/** About three seconds of them while the Looper is on screen. */
-const READINGS = 64
+/** About six seconds of them while the Looper is on screen. */
+const READINGS = 128
 /**
- * Firefox's audio clock stands still between two bursts, so a reading is anything from
- * right to one burst too low. Near the top they agree; the very top is for odd ones.
+ * An audio clock can stand still between two bursts (Firefox, WebKit), so a reading is
+ * anything from right to one burst too low. Near the top they agree; the very top is for
+ * odd ones.
  */
-const NEAR_TOP = 0.9
-/** A step like this is another audio device or a suspended page, not noise. */
-const JUMP_S = 0.05
+const NEAR_TOP = 0.97
+/**
+ * A step like this is another audio device or a suspended page, not noise. Downwards it
+ * has to be more than a burst, which is about 0.1 s in WebKit on Linux.
+ */
+const JUMP_UP_S = 0.05
+const JUMP_DOWN_S = 0.2
+
+/**
+ * WebKit divides contextTime by the sample rate once too often, so it hardly moves. A
+ * reading this far from currentTime is not the time (see docs/known-issues.md).
+ */
+const MAX_STAMP_OFF_S = 0.5
 
 type Clock = Pick<BaseAudioContext, 'currentTime' | 'sampleRate'> & {
   getOutputTimestamp?: () => AudioTimestamp
@@ -52,9 +63,12 @@ export class PressClock {
     const stamp = this.context.getOutputTimestamp?.()
     const at = stamp?.performanceTime
     const heard = stamp?.contextTime
-    // Without the browser's own pair of times: the render time, read now.
-    const offset = at && heard ? heard - at / 1000 : this.context.currentTime - this.now() / 1000
-    if (this.offsets.length > 0 && Math.abs(offset - this.offset()) > JUMP_S) {
+    // Without the browser's own pair of times, or a wrong one: the render time, read now.
+    const rendered = this.context.currentTime - this.now() / 1000
+    const stamped = at && heard ? heard - at / 1000 : rendered
+    const offset = Math.abs(stamped - rendered) < MAX_STAMP_OFF_S ? stamped : rendered
+    const step = this.offsets.length > 0 ? offset - this.offset() : 0
+    if (step > JUMP_UP_S || step < -JUMP_DOWN_S) {
       this.offsets = []
       this.ahead = 0
     }

@@ -1,6 +1,6 @@
 # PRD: Looper block
 
-Status: draft for review, 2026-12-21, tracked in #710. Nothing here is implemented. Depends on
+Status: built, all phases of #710; the results are in [section 11](#phase-5-results-issue-719). Depends on
 [Presets with 8 scenes](./preset-scenes.md), and uses its words: a **preset** is one grid of blocks and
 holds 8 **scenes**.
 
@@ -314,6 +314,27 @@ No deadline has been set. Phase order follows the dependencies.
 - Tested against a simulated host transport only. A real DAW is in
   [the hands-free test](../looper-hands-free-test.md).
 - Not in this phase: the plugin's own BPM, which tempo-synced effects use, does not follow the host.
+
+### Phase 5 results (issue #719)
+
+The block is in the palette, with a guided tour, a [user guide page](../../apps/landing/src/content/docs/looper.mdx)
+that includes the footswitch setup, screenshots and a demo video. Nothing had to be cut.
+
+The quality targets of section 8, on 2026-12-22 (development Mac, macOS 14):
+
+| Area                  | Result                                                                                                                                                         |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Drift                 | Pass, core test                                                                                                                                                |
+| Overdub timing        | Pass, core test                                                                                                                                                |
+| Seams and transitions | Pass, core test. **Listening: open**                                                                                                                           |
+| Scene change          | Pass, core test                                                                                                                                                |
+| Press timing          | Core test passes. Chromium and Firefox p95 under 2 ms. Safari's engine had a fault, now fixed; on a busy Mac 4 of 6 runs were under 2 ms. **Real pedal: open** |
+| Sync                  | Pass, core test. **Real DAW: open**                                                                                                                            |
+| Real-time safety      | Pass: realtime test, and RealtimeSanitizer (LLVM 21) over 87,200 blocks in all six states                                                                      |
+| CPU                   | Pass: 0.09% mean in the most expensive state                                                                                                                   |
+| Memory                | Pass: 92 MB at 48 kHz                                                                                                                                          |
+| Save and reload       | Pass, core, web and native tests                                                                                                                               |
+| Hands-free use        | Pass in a browser with a simulated pedal. **[Manual script](../looper-hands-free-test.md) on the three platforms: open**                                       |
 
 If scope must shrink, cut in this order: preset-linked loops (R9), then sync (R6).
 

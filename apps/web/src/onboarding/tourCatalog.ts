@@ -982,6 +982,56 @@ function buildSynthSteps(): TourStepSpec[] {
   ]
 }
 
+function buildLooperSteps(ctx: TourRuntimeContext): TourStepSpec[] {
+  return [
+    {
+      element: T('looper-controls'),
+      fallbackElement: ctx.isMobile ? T('signal-grid') : T('block-palette'),
+      title: '1. Record a Loop',
+      description:
+        'Add a Looper from Effects and select it. Press Record, play, then press Play to repeat it or Overdub to add a layer straight away. Undo takes the last layer off.',
+      side: 'bottom',
+      beforeEnter: (h) => h.ensureView('rig'),
+    },
+    {
+      element: T('signal-grid'),
+      title: '2. Place It in the Chain',
+      description:
+        'The Looper records what reaches it. After the amp and cab, the loop keeps its sound while you change scenes. Before the amp, it changes with your tone. One fits in a rig.',
+      side: 'bottom',
+      beforeEnter: (h) => h.ensureView('rig'),
+    },
+    {
+      element: T('looper-controls'),
+      fallbackElement: ctx.isMobile ? T('signal-grid') : T('header-tempo'),
+      title: '3. Play in Time',
+      description: ctx.isPluginShell
+        ? 'Turn on Sync to start and end loops on your DAW’s bars. When the DAW is stopped, Count-in clicks before recording.'
+        : 'Turn on Sync to start and end loops on the bar, at the metronome’s tempo, with a Count-in before recording.',
+      side: 'bottom',
+      beforeEnter: (h) => h.ensureView('rig'),
+    },
+    {
+      element: T('looper-library'),
+      fallbackElement: ctx.isMobile ? T('signal-grid') : T('block-inspector'),
+      title: '4. Keep a Loop',
+      description:
+        'A loop is lost when you change the preset. Open Looper Details to save it, export it as a WAV, or have it open with a preset.',
+      side: 'top',
+    },
+    {
+      element: T('midi-looper'),
+      fallbackElement: T('midi-status'),
+      title: '5. Play It with Your Feet',
+      description:
+        'Learn a footswitch for each action, or use Cycle to run the whole Looper from one switch: press to record, play and overdub, press twice to stop, hold to clear.',
+      side: 'top',
+      waitForSelector: T('midi-status'),
+      beforeEnter: (h) => h.ensureDialog('midi'),
+    },
+  ]
+}
+
 function buildCameraControlSteps(ctx: TourRuntimeContext): TourStepSpec[] {
   return [
     {
@@ -1294,6 +1344,13 @@ export const TOUR_CATALOG: readonly TourDefinition[] = [
     description: 'Guitar pitch tracking, 3 VCOs, 24 dB Ladder Filter, envelopes, and modulation',
     category: 'topic',
     buildSteps: buildSynthSteps,
+  },
+  {
+    id: 'looper',
+    title: 'Looper',
+    description: 'Record, overdub, tempo sync, saved loops, and footswitch control',
+    category: 'topic',
+    buildSteps: buildLooperSteps,
   },
   {
     id: 'camera-control',

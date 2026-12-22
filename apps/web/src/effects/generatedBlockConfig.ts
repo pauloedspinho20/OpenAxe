@@ -58,4 +58,5 @@ export const PALETTE_BLOCK_KINDS: ReadonlySet<BlockKind> = new Set<BlockKind>([
   'send',
   'return',
   'synth',
+  'looper',
 ])

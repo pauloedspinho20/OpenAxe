@@ -3,7 +3,7 @@ import { test, expect, type Page } from '@playwright/test'
 /**
  * The Looper from a footswitch and on screen (issue #716), in a real browser: a mocked
  * Web MIDI pedal -> midiAccess -> the rig -> the worklet -> the WASM core, and back to
- * the card. The block is not in the palette yet (issue #719), so the store adds it.
+ * the card.
  */
 
 declare global {
@@ -50,7 +50,7 @@ async function skipWithoutAudio(page: Page, browserName: string) {
 }
 
 /** Powers on, puts a Looper in the rig and maps CC 20, 21, ... to COMMANDS. */
-async function setUp(page: Page) {
+async function setUp(page: Page, withLooper = true) {
   await page
     .getByRole('dialog', { name: 'Power on' })
     .getByRole('button', { name: 'Power on' })
@@ -59,20 +59,23 @@ async function setUp(page: Page) {
   // The preset loads after that, and would replace a block added before it.
   await expect(page.getByText('Effects Rig')).toBeVisible()
   await expect(page.getByRole('button', { name: /^Reverb block/ })).toBeVisible()
-  await page.evaluate(async (commands) => {
-    const { useGraphStore } = await import('/src/state/graphStore.ts')
-    const { useMidiStore } = await import('/src/state/midiStore.ts')
-    const { requestMidiAccess } = await import('/src/midi/midiAccess.ts')
-    useGraphStore.getState().addBlock('looper', 1, 6)
-    await requestMidiAccess()
-    useMidiStore.setState({
-      mappings: commands.map((command, i) => ({
-        id: command,
-        match: { type: 'cc' as const, channel: 0, number: 20 + i },
-        action: { kind: 'looper' as const, command },
-      })),
-    })
-  }, COMMANDS)
+  await page.evaluate(
+    async ([commands, add]) => {
+      const { useGraphStore } = await import('/src/state/graphStore.ts')
+      const { useMidiStore } = await import('/src/state/midiStore.ts')
+      const { requestMidiAccess } = await import('/src/midi/midiAccess.ts')
+      if (add) useGraphStore.getState().addBlock('looper', 1, 6)
+      await requestMidiAccess()
+      useMidiStore.setState({
+        mappings: commands.map((command, i) => ({
+          id: command,
+          match: { type: 'cc' as const, channel: 0, number: 20 + i },
+          action: { kind: 'looper' as const, command },
+        })),
+      })
+    },
+    [COMMANDS, withLooper] as const,
+  )
 }
 
 const step = (page: Page, command: (typeof COMMANDS)[number], value = 127) =>
@@ -136,7 +139,14 @@ test('the inspector buttons work by keyboard and say why one is unavailable', as
 }, testInfo) => {
   test.skip(isMobile, 'keyboard')
   await skipWithoutAudio(page, browserName)
-  await setUp(page)
+  await setUp(page, false)
+  // From the palette's menu, which offers one Looper for each rig.
+  const add = page.getByRole('button', { name: 'Add a block at row 2, column 7', exact: true })
+  await add.click()
+  await page.getByRole('menuitem', { name: 'Looper', exact: true }).click()
+  await expect(
+    page.getByRole('button', { name: /^Looper - This rig already has a Looper/ }),
+  ).toBeDisabled()
   await card(page, 'empty').click()
   const looper = page.getByRole('group', { name: 'Looper' })
   await looper.getByRole('button', { name: 'Record', exact: true }).focus()
@@ -287,7 +297,8 @@ test('a loop is saved, exported, linked to the preset and there again after a re
   await testInfo.attach('library', { body: await page.screenshot(), contentType: 'image/png' })
   await dialog.getByRole('button', { name: 'Close' }).last().click()
   await page.getByRole('button', { name: 'SAVE', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'REVERT' })).toBeDisabled()
+  // Not REVERT going grey: it does that while the preset is still being written.
+  await expect(page.getByText(/^Saved changes to/)).toBeVisible()
 
   await page.reload()
   await page
