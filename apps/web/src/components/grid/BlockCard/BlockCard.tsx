@@ -423,9 +423,7 @@ function BlockCardImpl({
         </div>
       </div>
 
-      {isLooper && block ? (
-        <LiveLooperReadout rig={rig} muted={bypassed} />
-      ) : !bypassed ? (
+      {!bypassed ? (
         <div className={styles.blockIconWrapper}>
           <BlockIcon kind={instance.kind} size={32} className={styles.blockIcon} />
         </div>

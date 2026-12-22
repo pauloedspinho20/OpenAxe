@@ -109,6 +109,7 @@
 .subtitle {
   display: -webkit-box;
   -webkit-box-orient: vertical;
+  line-clamp: 2;
   -webkit-line-clamp: 2;
   font-weight: 600;
   color: var(--ink-1);
@@ -116,8 +117,8 @@
 
 .sublabel {
   color: var(--ink-2);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-clamp: 2;
+  -webkit-line-clamp: 2;
 }
 
 .body {

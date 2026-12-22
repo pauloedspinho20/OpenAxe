@@ -93,11 +93,27 @@ export function LooperControls({ rig, muted }: { rig: LooperRig; muted: boolean 
   const list = status.maxLength === 0 ? [] : buttons(status)
   return (
     <div className={styles.looper} data-tour="looper-controls">
-      <LooperReadout status={status} muted={muted} size="panel" />
+      <div>
+        {/* Always there, so that the panel keeps its height. */}
+        <p className={styles.note} aria-live="polite">
+          <LooperReadout status={status} muted={muted} size="panel" />
+          {busy ? (
+            <LoopActivityText />
+          ) : status.state === 'empty' && notice ? (
+            notice
+          ) : (
+            ((status.halfSpeed || status.reverse) &&
+              list.find((b) => b.action === 'overdub')?.blocked) ||
+            (status.offGrid && offGridText(status))
+          )}
+        </p>
+      </div>
+
       {list.length > 0 && (
         <div className={styles.buttons} role="group" aria-label="Looper">
           {list.map(({ action, label, active, blocked }) => (
             <HardwareButton
+              size="small"
               key={action}
               label={label}
               active={active}
@@ -118,18 +134,6 @@ export function LooperControls({ rig, muted }: { rig: LooperRig; muted: boolean 
           ))}
         </div>
       )}
-      {/* Always there, so that the panel keeps its height. */}
-      <p className={styles.note} aria-live="polite">
-        {busy ? (
-          <LoopActivityText />
-        ) : status.state === 'empty' && notice ? (
-          notice
-        ) : (
-          ((status.halfSpeed || status.reverse) &&
-            list.find((b) => b.action === 'overdub')?.blocked) ||
-          (status.offGrid && offGridText(status))
-        )}
-      </p>
     </div>
   )
 }

@@ -3,7 +3,6 @@
   display: grid;
   justify-items: center;
   align-content: center;
-  gap: 2px;
   width: 100%;
   min-width: 0;
   color: var(--ink-1);
@@ -97,17 +96,11 @@
 
 .readout[data-size='panel'] {
   grid-template-columns: auto auto;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: var(--sp-2);
 }
-.readout[data-size='panel'] .state {
-  font-size: 28px;
-}
-.readout[data-size='panel'] .time {
-  min-height: 1.1em;
-  font-size: 18px;
-}
+
 .readout[data-size='panel'] .time:empty {
   display: block;
 }

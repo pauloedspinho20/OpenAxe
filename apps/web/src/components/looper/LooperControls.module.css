@@ -1,7 +1,5 @@
 .looper {
-  /* A width of its own: it must not move as the state word gets longer or shorter. */
   flex: 0 1 auto;
-  width: 580px;
   max-width: 100%;
   min-width: 0;
   display: grid;
@@ -9,8 +7,7 @@
 }
 
 .buttons {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(108px, 1fr));
+  display: flex;
   gap: var(--sp-2);
 }
 
