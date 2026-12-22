@@ -4,6 +4,7 @@ import { actionLabel } from '../midi/actions'
 import { createEmptyPresetBank, normalizePresetBank } from '../presets/presetBankStore'
 import type { Preset, PresetRig } from '../presets/types'
 import { useGraphStore } from '../state/graphStore'
+import { placementMark } from '../state/placedBlocks'
 import { usePresetBankStore } from '../state/presetBankStore'
 
 const { applyPresetMock } = vi.hoisted(() => ({ applyPresetMock: vi.fn() }))
@@ -48,6 +49,24 @@ describe('preset navigation', () => {
   it('starts on the preset that was loaded last', async () => {
     await SceneNavigator.reloadActive()
     expect([active(), loaded()]).toEqual([7, ['b']])
+  })
+
+  it('counts a block as placed during the load from the moment it was asked for', async () => {
+    const mark = placementMark()
+    useGraphStore.getState().addBlock('phaser', 0, 3)
+    await SceneNavigator.reloadActive()
+    await SceneNavigator.reloadActive(mark)
+    const marks = applyPresetMock.mock.calls.map((call) => call[4])
+    expect(marks).toEqual([mark + 1, mark])
+  })
+
+  it('keeps a block placed while an empty slot clears the grid', async () => {
+    usePresetBankStore.getState().setActive(3)
+    useGraphStore.getState().addBlock('chorus', 0, 0)
+    const cleared = SceneNavigator.reloadActive()
+    const id = useGraphStore.getState().addBlock('phaser', 0, 3)
+    await cleared
+    expect(useGraphStore.getState().blocks.map((b) => b.id)).toEqual([id])
   })
 
   it('steps over empty slots and round the ends', async () => {

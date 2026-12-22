@@ -597,9 +597,14 @@ export class RigWorkletNode {
    * Crossfade the staged rig live. Returns 'committed', or 'busy' when a
    * previous switch is still fading/draining (the staged graph is kept -
    * retry). Throws on any other failure.
+   *
+   * `idle` tells the worklet that nothing is being rendered (audio not started
+   * yet, no output device, interrupted): it then completes the switch at once
+   * instead of leaving it for a process() call that may never come.
    */
   async stageCommit(fadeMs: number, drainMs: number): Promise<'committed' | 'busy'> {
-    const reply = await this.request({ type: 'stageCommit', fadeMs, drainMs })
+    const idle = this.node.context.state !== 'running'
+    const reply = await this.request({ type: 'stageCommit', fadeMs, drainMs, idle })
     if (reply.ok) return 'committed'
     if (reply.busy) return 'busy'
     throw new Error(reply.error ?? 'stageCommit failed')

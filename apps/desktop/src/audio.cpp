@@ -1534,4 +1534,11 @@ void AudioIO::EndSuspend() {
   state_.suspend.store(false, std::memory_order_release);
 }
 
+bool AudioIO::RunWhileStopped(const std::function<void()>& task) {
+  std::lock_guard<std::mutex> lock(io_mutex_);
+  if (device_ && ma_device_is_started(device_.get()) == MA_TRUE) return false;
+  task();
+  return true;
+}
+
 }  // namespace openaxe_desktop

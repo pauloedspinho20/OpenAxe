@@ -89,6 +89,20 @@ constexpr int32_t kUnknownBlock = -3;
 constexpr size_t kMaxNamModelJsonBytes = 32 * 1024 * 1024;  // 32 MB
 constexpr size_t kMaxIrWavBytes = 8 * 1024 * 1024;          // 8 MB
 
+// Run the graph on silence until no rig switch is pending or in flight. Only
+// for a stopped stream (AudioIO::RunWhileStopped).
+void FinishSwitch(OpenAxeGraph* graph, double sample_rate, int32_t block) {
+  const std::vector<float> silence(static_cast<size_t>(block), 0.0f);
+  std::vector<float> left(silence), right(silence);
+  const float* in[2] = {silence.data(), silence.data()};
+  float* out[2] = {left.data(), right.data()};
+  // The bound is past the core's longest fade and drain (5.5 s).
+  for (double frames = 0; frames < 6.0 * sample_rate; frames += block) {
+    openaxe_process(graph, in, 2, out, 2, block);
+    if (openaxe_switch_active(graph) == 0) return;
+  }
+}
+
 }  // namespace
 
 bool IsTrustedUiUrl(const std::string& url) {
@@ -1493,7 +1507,16 @@ std::string StudioBridge::HandleStageCommit(const std::string& req) {
         error = "no staged graph - call stageBegin first";
         return;
       }
-      rc = openaxe_staged_graph_commit(graph_, staged_, fade_ms, drain_ms);
+      // With no stream running, process() is not there to pick the new rig up:
+      // edits would go to the old one, the next commit would be busy, and opening
+      // a stream (which resets the graph) would drop the switch. Finish it here
+      // instead - there is nothing to crossfade.
+      const bool stopped = audio_.RunWhileStopped([&] {
+        FinishSwitch(graph_, graph_sample_rate_, graph_block_);
+        rc = openaxe_staged_graph_commit(graph_, staged_, 1, 0);
+        if (rc == 1) FinishSwitch(graph_, graph_sample_rate_, graph_block_);
+      });
+      if (!stopped) rc = openaxe_staged_graph_commit(graph_, staged_, fade_ms, drain_ms);
       if (rc == 1) {
         // The commit consumed the staged handle: the live core graph IS the
         // staged engine now, so adopt the staged bookkeeping wholesale.
