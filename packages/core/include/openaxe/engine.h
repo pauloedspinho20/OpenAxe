@@ -81,6 +81,10 @@ inline constexpr int kAutomationSlotCount = 16;
 // FFT the real-time analyser can run.
 inline constexpr uint32_t kBlockTapSize = 4096;
 inline constexpr int kAutomationParamsPerSlot = 32;
+
+// Scenes per preset (issue #711), and the loudest a scene's output level goes.
+inline constexpr int kSceneCount = 8;
+inline constexpr float kMaxSceneLevel = 3.9810717f;  // +12 dB
 // Slot 0 is permanently the master bus - it never binds to a block.
 inline constexpr int kMasterAutomationSlot = 0;
 
@@ -330,6 +334,8 @@ class AudioEngine {
   // All four are safe to call from any thread, concurrently with Process().
   // The one exception is SetParam on an Amp-family block's slim-size param,
   // which forwards synchronously into NAMCore and is Tier 2.
+  // Nullopt for an unknown block. Thread-safe, like the accessors below.
+  std::optional<graph::BlockKind> KindOf(BlockId id) const;
   int ParamCount(BlockId id) const;
   std::optional<ParamDescriptor> ParamInfo(BlockId id, int index) const;
   float GetParam(BlockId id, int index) const;
@@ -443,6 +449,64 @@ class AudioEngine {
   // param_count and re-seeds the smoothing policy / ramp state (issue #211),
   // so it must not run concurrently with Process().
   void SetDelayModel(BlockId id, dsp::Delay::Model model);
+
+  // ── Scenes (issue #711) ───────────────────────────────────────────────
+  // Eight versions of the same rig: each scene keeps its own values, bypass,
+  // I/O trims, relay mute, reverb algorithm / delay model, Synth config and output
+  // level. Blocks, cables, models, IRs, relay links and an amp's calibration and
+  // slim size are shared by all of them.
+  //
+  // Every per-block setter and getter here works on the current scene, from the
+  // moment RecallScene returns - also while no audio runs, so a loader can walk
+  // through the scenes and fill them in. An edit that races a recall lands whole
+  // in one scene or the other, never on another type's param.
+  //
+  // A block added later is the same in every scene, but an effect, pedal,
+  // outboard, space or synth is on in the current one only.
+
+  // Give the rig its eight scenes, all copies of how it is now. Tier 2; until
+  // then there is one, and it costs nothing extra. Idempotent.
+  void EnableScenes();
+  bool ScenesEnabled() const { return scenes_enabled_.load(std::memory_order_acquire); }
+  // Back to a rig with one scene, for a document that holds none. Only when it
+  // has no blocks (after ClearTopology). Tier 2.
+  void DisableScenes();
+  // Lock-free, any thread. Process() moves every block over at the start of its
+  // next buffer: effects crossfade to the new values, bypass and trims fade, tails
+  // ring out. The last of several calls wins. False before EnableScenes or out of range.
+  bool RecallScene(int scene);
+  int CurrentScene() const { return scene_.load(std::memory_order_acquire); }
+  // Linear gain after the rig and before the master level, 0..kMaxSceneLevel.
+  // Lock-free; glides over 10 ms. No-op before EnableScenes.
+  void SetSceneLevel(int scene, float gain);
+  float GetSceneLevel(int scene) const;
+
+  // Change the current scene's ReverbAlgorithm or dsp::Delay::Model without
+  // interrupting the sound: the old type rings out while the new one plays.
+  // Each scene remembers the values it gave each type. Allocates when no scene
+  // has used the type yet, on the control thread, but may run while Process()
+  // does; not concurrently with other control-thread calls. False for other
+  // kinds, an unknown type, or before EnableScenes and Reset.
+  bool SetBlockType(BlockId id, int type);
+  // Free the types no scene uses any more. Tier 2: it cuts their tails.
+  void ReleaseUnusedTypes();
+  // How many DSPs the block's last buffer ran, counting the ones ringing or
+  // fading out under the current one. 0 = bypassed and silent, or a kind that
+  // never needs more than one.
+  int RunningLanes(BlockId id) const;
+
+  // One scene of one block, whichever scene is current. Allocates; reads only
+  // what SetParam and friends write, so audio may keep running.
+  struct SceneSnapshot {
+    int type = 0;  // ReverbAlgorithm or dsp::Delay::Model; 0 for other kinds
+    bool bypassed = false;
+    bool relay_muted = false;
+    float input_trim = 1.0f;
+    float output_trim = 1.0f;
+    std::vector<std::pair<const char*, float>> params;  // by symbol, without shared ones
+    std::vector<int32_t> synth_config;  // Synth only, by dsp::SynthConfigField
+  };
+  std::optional<SceneSnapshot> ReadScene(BlockId id, int scene) const;
 
   // ── Per-block state readers for serialization (issue #119) ───────────
   // The algorithm/model choices are not params - they decide which DSP object
@@ -567,7 +631,13 @@ class AudioEngine {
   struct AutomationSlotSnapshot {
     int slot;
     BlockId block;
+    int type;  // see SetAutomationSlotType
   };
+  // With scenes, a reverb or delay slot's entries keep the meaning they had when
+  // it was bound: they are the params of that type, found by symbol in whichever
+  // type the current scene uses. One that type lacks does nothing (issue #711).
+  // This picks another type, for a loader; false for other kinds.
+  bool SetAutomationSlotType(int slot, int type);
   std::vector<AutomationSlotSnapshot> ListBoundAutomationSlots() const;
 
   // ── Bypass / master bus (real-time safe, lock-free) ──────────────────
@@ -760,6 +830,35 @@ class AudioEngine {
   void ComputeLatencyCompensation();
   std::vector<EdgeDelayLine> edge_lines_;
 
+  // A gain on its way to a new value, audio thread only.
+  struct GainGlide {
+    float now = -1.0f;  // negative: not processed yet, start at the target
+    float target = 0.0f;
+    float step = 0.0f;
+    // Aim at `to`, `frames` samples away; at once when not `gliding` already.
+    void Aim(float to, bool glide, int frames) {
+      if (now < 0.0f || (!glide && now == target)) {
+        now = target = to;
+      } else if (to != target) {
+        target = to;
+        step = (to > now ? to - now : now - to) / static_cast<float>(frames > 0 ? frames : 1);
+      }
+    }
+    bool Unity() const { return now == 1.0f && target == 1.0f; }
+    float Next() {
+      if (now < target) now = now + step < target ? now + step : target;
+      else if (now > target) now = now - step > target ? now - step : target;
+      return now;
+    }
+  };
+
+  // Scenes (issue #711).
+  std::atomic<int> scene_{0};
+  std::atomic<bool> scenes_enabled_{false};
+  std::array<std::atomic<float>, kSceneCount> scene_levels_{1.0f, 1.0f, 1.0f, 1.0f,
+                                                            1.0f, 1.0f, 1.0f, 1.0f};
+  GainGlide scene_glide_;
+
   // Unguarded: only for Process()'s routing loop (the audio thread), which
   // relies on the suspend handshake around AddBlock/RemoveBlock (not this
   // mutex) to guarantee block_states_ never mutates while Process() runs.
@@ -795,6 +894,29 @@ class AudioEngine {
   void AdoptLoadedModel(BlockState& state, dsp::NamAmp& amp);
   void ApplyRealtimeParams(BlockState& state);
   void RunDsp(BlockState& state, int start, int num_frames);
+  struct SceneSettings;
+  struct Lane;
+  struct TailMix;
+  void AllocateScenes(BlockState& state);
+  bool PrepareLane(BlockState& state, int type);
+  static void SelectType(BlockState& state, int type);
+  static void DropUnusedLanes(BlockState& state);
+  static std::unique_ptr<Lane> CloneLane(const Lane& lane, double sample_rate);
+  void TakeScene(BlockState& state, int scene);
+  static void SettleLanes(BlockState& state);
+  // One pass of the playing lane over the block's buffers: params eased and
+  // applied, DSP, engine mix and level. `dry_l/r`, if given, is the input already
+  // delayed to meet a wet path that lags it.
+  struct RunOptions {
+    bool bypassed = false;
+    bool measure_tail = false;
+    bool ringing = false;
+    const float* dry_l = nullptr;
+    const float* dry_r = nullptr;
+  };
+  void RunLane(BlockState& state, int num_frames, const RunOptions& options);
+  void CrossfadeLanes(BlockState& state, int num_frames, RunOptions options);
+  bool RunRingingLanes(BlockState& state, int num_frames);
   bool SplitTailBypass(BlockState& state, bool bypassed, int num_frames);
   void JoinTailBypass(BlockState& state, bool bypassed, int num_frames);
   bool BeginFadeBypass(BlockState& state, bool bypassed, int num_frames);
@@ -814,6 +936,7 @@ class AudioEngine {
   // (index assumed valid). Shares the single std::visit over the live
   // DspVariant between ParamInfo and RefreshReverbControlSlots.
   static std::optional<ParamDescriptor> ParamInfoOf(const BlockState& state, int index);
+  static std::optional<ParamDescriptor> ParamInfoOf(const BlockState& state, const Lane& lane, int index);
   // How many sub-blocks to split a buffer into for the SetParam-style ramp
   // (generic DSP wrappers and the amp tone stack). See definition in engine.cpp.
   static int SubBlocksForSmoothing(int num_frames, double sample_rate, const BlockState& state);
@@ -831,12 +954,19 @@ class AudioEngine {
   struct AutomationSlotState {
     bool bound = false;
     BlockId block = -1;
+    int type = 0;  // the block's type when bound
     mutable float mirror[kAutomationParamsPerSlot] = {};
     bool dirty[kAutomationParamsPerSlot] = {};
   };
   // Pushes the slot's remembered values into its bound block (no-op entries:
-  // unbound, param index beyond the block's table). Shared by Bind and Set.
+  // unbound, param index beyond the block's table), for Bind.
   void ApplySlotMirror(AutomationSlotState& state);
+  // Just one of them, for Set: a scene keeps its own values for the others.
+  void ApplySlotEntry(const AutomationSlotState& state, int entry);
+  // What an entry is called, and which param of the bound block it reaches now
+  // (-1 = none). They differ only when a scene uses another type.
+  std::optional<ParamDescriptor> SlotEntryInfo(const AutomationSlotState& state, int entry) const;
+  int SlotEntryParam(const AutomationSlotState& state, int entry) const;
 
   // Rebuilds exec_order_ (blocks sorted by column) and routing_ (flattened
   // edges) from rig_'s current topology. Called after every topology
@@ -889,6 +1019,7 @@ class AudioEngine {
   std::array<std::vector<float>, graph::kMaxRailInputs> rail_in_r_;
   std::array<std::vector<float>, graph::kMaxRailOutputs> rail_out_l_;
   std::array<std::vector<float>, graph::kMaxRailOutputs> rail_out_r_;
+  std::vector<float> scene_gain_;  // the scene's output level, per sample
 
   struct RailInputConfig {
     std::atomic<int> hw_code{0};

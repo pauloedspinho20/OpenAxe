@@ -203,6 +203,15 @@ struct MonoSynth::Impl {
   float in_env_attack = 0.0f;
   float in_env_release = 0.0f;
   float drift_coeff = 0.0f;
+  // How far the volume follows the input (AmpSource::kInput), and how much of the
+  // note-free external path is heard. Both ease, so a scene can change them.
+  float input_amp = 0.0f;
+  float free_gain = 0.0f;
+  float ease_step = 1.0f;
+
+  static float Ease(float now, bool on, float step) {
+    return on ? std::min(now + step, 1.0f) : std::max(now - step, 0.0f);
+  }
   int drift_period = 1;
   float glide_coeff = 0.0f;   // 0 = no glide
   float level = 1.0f;
@@ -485,7 +494,10 @@ struct MonoSynth::Impl {
     const float filtered = v.filter.processSample(mix, 0);
 
     float amp = v.aenv.getNextValue();
-    if (p.amp_source == AmpSource::kInput) amp *= std::min(1.0f, in_env * kInputVcaGain);
+    if (input_amp > 0.0f) {
+      const float follow = std::min(1.0f, in_env * kInputVcaGain);
+      amp *= input_amp < 1.0f ? 1.0f + input_amp * (follow - 1.0f) : follow;
+    }
     return filtered * amp * vel_scale;
   }
 
@@ -496,17 +508,25 @@ struct MonoSynth::Impl {
     float* h = hi.getChannel(0);
     const float mod_amount = wheel_set ? wheel : std::clamp(p.mod_amount, 0.0f, 1.0f);
     const bool ext_free = IsExtFree();
+    const bool from_input = p.amp_source == AmpSource::kInput;
+    // Nothing sounding: no need to ease.
+    if (std::all_of(voices.begin(), voices.begin() + voice_count, [](const Voice& v) { return v.Silent(); })) {
+      input_amp = from_input ? 1.0f : 0.0f;
+    }
+    if (in_env == 0.0f) free_gain = ext_free ? 1.0f : 0.0f;
     for (int i = 0; i < n * kFactor; ++i) {
       const float ext = h[i];
       const float a = std::fabs(ext);
       in_env += (a > in_env ? in_env_attack : in_env_release) * (a - in_env);
       if (in_env < 1e-8f && a == 0.0f) in_env = 0.0f;
+      input_amp = Ease(input_amp, from_input, ease_step);
+      free_gain = Ease(free_gain, ext_free, ease_step);
       float sum = 0.0f;
       for (int vi = 0; vi < voice_count; ++vi) {
         Voice& v = voices[vi];
         if (v.Silent()) {
-          if (vi == 0 && ext_free && (in_env > 0.0f || a > 0.0f)) {
-            sum += VoiceSample(v, ext, mod_amount, true);
+          if (vi == 0 && free_gain > 0.0f && (in_env > 0.0f || a > 0.0f)) {
+            sum += free_gain * VoiceSample(v, ext, mod_amount, true);
           }
           continue;
         }
@@ -577,6 +597,7 @@ void MonoSynth::Reset(double sample_rate, int max_block_size) {
     std::fill(std::begin(v.pink), std::end(v.pink), 0.0f);
   }
   m.in_env = 0.0f;
+  m.ease_step = static_cast<float>(1.0 / (0.010 * m.fs_hi));
   m.in_env_attack = static_cast<float>(1.0 - std::exp(-1.0 / (0.001 * m.fs_hi)));
   m.in_env_release = static_cast<float>(1.0 - std::exp(-1.0 / (0.060 * m.fs_hi)));
   m.drift_period = static_cast<int>(m.fs_hi * 0.7);

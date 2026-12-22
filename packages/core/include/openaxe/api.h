@@ -641,6 +641,52 @@ void openaxe_set_automation_param_normalized(OpenAxeGraph* graph, int32_t slot,
 float openaxe_get_automation_param_normalized(OpenAxeGraph* graph, int32_t slot,
                                                  int32_t entry);
 
+// ── Scenes (issue #711) ─────────────────────────────────────────────────
+// Eight versions of one rig. Each scene keeps its own params, bypass, I/O trims,
+// relay mute, reverb algorithm / delay model, Synth config and output level.
+// Blocks, cables, models, IRs, relay links and an amp's calibration and slim size
+// are shared by all of them.
+//
+// Every per-block setter and getter in this header works on the current scene,
+// from the moment openaxe_recall_scene returns. A block added while scenes are on
+// is the same in all of them, except that an effect, pedal, outboard, space or
+// synth starts bypassed in the other seven.
+#define OPENAXE_SCENE_COUNT 8
+
+// Give the rig its eight scenes, all copies of how it is now. Tier 2: suspend
+// audio around it. No-op when it has them. openaxe_load_state turns scenes on or
+// off to match the document, so call this after loading one from before scenes.
+void openaxe_enable_scenes(OpenAxeGraph* graph);
+int32_t openaxe_scenes_enabled(OpenAxeGraph* graph);
+
+// Switch scene, 0..OPENAXE_SCENE_COUNT-1. Real-time safe, any thread, also while
+// openaxe_process runs: the next buffer starts the change, tails ring out, and the
+// last of several calls wins. Returns 0 if out of range or scenes are off.
+int32_t openaxe_recall_scene(OpenAxeGraph* graph, int32_t scene);
+// 0 while scenes are off.
+int32_t openaxe_current_scene(OpenAxeGraph* graph);
+
+// Linear gain after the rig and before the master level, 0 to about 3.98 (+12 dB),
+// 1 by default. Real-time safe. No-op while scenes are off.
+void openaxe_set_scene_level(OpenAxeGraph* graph, int32_t scene, float level);
+float openaxe_get_scene_level(OpenAxeGraph* graph, int32_t scene);
+
+// Give the current scene another reverb algorithm or delay model without
+// interrupting the sound, unlike openaxe_set_reverb_algorithm and
+// openaxe_set_delay_model: the old one rings out, and going back to a type finds
+// its params as this scene left them. Control thread: may allocate, but needs no
+// suspend. Returns 0 for another kind of block, while scenes are off, or before
+// openaxe_reset.
+int32_t openaxe_select_reverb_algorithm(OpenAxeGraph* graph, int32_t block_id,
+                                        OpenAxeReverbAlgorithm algorithm);
+int32_t openaxe_select_delay_model(OpenAxeGraph* graph, int32_t block_id, OpenAxeDelayModel model);
+// What the current scene uses, to show after a recall. Real-time safe. Hall or
+// Digital for another kind of block.
+OpenAxeReverbAlgorithm openaxe_get_reverb_algorithm(OpenAxeGraph* graph, int32_t block_id);
+OpenAxeDelayModel openaxe_get_delay_model(OpenAxeGraph* graph, int32_t block_id);
+// Free the types no scene uses any more. Tier 2: it cuts their tails.
+void openaxe_release_unused_types(OpenAxeGraph* graph);
+
 // ── Rig state (de)serialization (issue #119) ─────────────────────────────
 // The one preset/scene model for host chunks, preset files, and (eventually)
 // IndexedDB - see packages/core/README.md's "Rig state wire format" for the
@@ -649,7 +695,8 @@ float openaxe_get_automation_param_normalized(OpenAxeGraph* graph, int32_t slot,
 
 // Serializes the entire graph: blocks (kind, row/col, every param by SYMBOL,
 // bypass, in/out trim, reverb algorithm, delay model), edges, master
-// level/mute. Writes a NUL-terminated JSON document into out_json (capacity
+// level/mute, and all eight scenes with the current one when scenes are on.
+// Writes a NUL-terminated JSON document into out_json (capacity
 // bytes) and returns the number of bytes written INCLUDING the terminator.
 // When out_json is NULL, returns the required capacity instead and writes
 // nothing - the usual two-call sizing pattern:

@@ -67,6 +67,8 @@ void Flanger::Reset(double sample_rate) {
   impl_->ApplySampleRate();
 }
 
+void Flanger::Mute() { impl_->ApplySampleRate(); }
+
 // Flanging is chorus' close relative: the same LFO-modulated delay line, but
 // a much shorter base delay and a stronger feedback path, so summing the wet
 // output with the dry signal produces a moving comb filter rather than a
