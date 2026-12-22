@@ -10,6 +10,8 @@ struct OpenAxeGlobalMixer {
   openaxe::core::GlobalMixer impl;
 };
 
+openaxe::core::BarClock& openaxe::core::ClockOf(OpenAxeMetronome& metronome) { return metronome.impl.Clock(); }
+
 extern "C" {
 
 // ── Core Metronome (issues #700) ───────────────────────────────
@@ -50,6 +52,11 @@ float openaxe_metronome_get_meter(OpenAxeMetronome* metronome) {
 void openaxe_metronome_render(OpenAxeMetronome* metronome, float* out_l, float* out_r,
                               int32_t num_frames) {
   if (metronome) metronome->impl.Render(out_l, out_r, num_frames);
+}
+
+void openaxe_metronome_set_host(OpenAxeMetronome* metronome, int32_t playing, double bpm, int32_t numerator,
+                                int32_t denominator, double quarters, double bar_start) {
+  if (metronome) metronome->impl.SetHost(playing != 0, bpm, numerator, denominator, quarters, bar_start);
 }
 
 // ── Global Mixer (issues #700, #697) ───────────────────────────

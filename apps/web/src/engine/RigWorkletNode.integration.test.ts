@@ -141,16 +141,36 @@ describe('Web->WASM ABI boundary (real core)', () => {
     expect((await status())?.[0]).toBe(0)
     await expect(files.save('loop:b')).rejects.toMatchObject({ reason: 'empty' })
 
-    await files.load('loop:a')
+    await files.load('loop:a', { bars: 3, numerator: 7, denominator: 8 })
     run(1)
     // Stopped, at the top, as long as it was and in the library.
     expect((await status())?.slice(0, 3)).toEqual([4, 0, 10_007])
     expect((await status())?.[9]).toBe(0)
+    expect((await status())?.slice(10)).toEqual([0, 3, 7, 8, 0])
     await files.save('loop:b')
     const bytes = async (id: string) =>
       new Uint8Array(await (await getCachedAsset(id))!.arrayBuffer())
     expect(await bytes('loop:b')).toEqual(await bytes('loop:a'))
     expect((await bytes('loop:a')).subarray(3000, 3400).some(Boolean)).toBe(true)
+    await press(5)
+    run(10)
+
+    // With Sync (#718): one bar at 240 BPM is 48000 frames, counted in, then recorded.
+    await rig.handleMessage({ type: 'setParam', block: 'l', key: 'sync', value: 1 })
+    await rig.handleMessage({ type: 'metronome', op: 'setBpm', bpm: 240 })
+    run(2)
+    await press(0)
+    run(1)
+    expect((await status())?.[0]).toBe(5)
+    expect((await status())?.[10]).toBe(4)
+    run(375) // to the bar line, and 128 frames past it
+    expect((await status())?.slice(0, 3)).toEqual([1, 128, 128])
+    run(300)
+    await press(1)
+    run(100)
+    expect((await status())?.[0]).toBe(2)
+    expect((await status())?.[2]).toBe(48_000)
+    expect((await status())?.slice(11)).toEqual([1, 4, 4, 0])
     scope.currentFrame = 0
   })
 

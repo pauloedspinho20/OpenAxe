@@ -3,6 +3,10 @@
 #include <atomic>
 #include <cstdint>
 
+#include "openaxe/bar_clock.h"
+
+struct OpenAxeMetronome;
+
 namespace openaxe::core {
 
 // Real-time sample-accurate click generator (issues #700).
@@ -27,8 +31,18 @@ class Metronome {
 
   float GetMeter() const;
 
+  // The bar the clicks are on, for the Looper (issue #718). Audio thread only, and
+  // before Render, which moves it on to the next buffer.
+  BarClock& Clock() { return clock_; }
+
+  // A plugin's host sets tempo, meter and place instead of the setters above. Audio
+  // thread, before the buffer that starts at `quarters`, in a bar that began at
+  // `bar_start` (both in quarter notes from the start of the song).
+  void SetHost(bool playing, double bpm, int numerator, int denominator, double quarters, double bar_start);
+
   // Real-time safe, zero allocations. Overwrites out_l / out_r with the
-  // mono-to-stereo click signal (either pointer may be null).
+  // mono-to-stereo click signal (either pointer may be null). Also clicks for the
+  // Looper's count-in while disabled. Call it once per buffer, after the rig.
   void Render(float* out_l, float* out_r, int num_frames);
 
  private:
@@ -44,9 +58,9 @@ class Metronome {
   std::atomic<float> meter_{0.0f};
 
   // Audio-thread state (never touched off the audio thread after Reset).
-  bool was_enabled_ = false;
-  int beat_index_ = 0;
-  double samples_until_beat_ = 0.0;
+  void ApplyMeter();
+  BarClock clock_;
+  bool host_ = false;
 
   // Active click oscillator + envelope state.
   int click_samples_left_ = 0;
@@ -59,5 +73,8 @@ class Metronome {
 
   int meter_hold_ = 0;
 };
+
+// The clock behind the C handle.
+BarClock& ClockOf(OpenAxeMetronome& metronome);
 
 }  // namespace openaxe::core

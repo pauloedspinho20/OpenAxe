@@ -27,11 +27,14 @@ function fakeRig(status: Partial<LooperStatus>) {
     canUndo: false,
     canRedo: false,
     unsaved: true,
+    beatsLeft: 0,
+    meter: null,
+    offGrid: false,
     ...status,
   }
   const loopFiles = {
     save: vi.fn(async () => ({ frames: 96_000, sampleRate: 48_000 })),
-    load: vi.fn(async () => {}),
+    load: vi.fn(async (..._args: unknown[]) => {}),
     export: vi.fn(async () => null),
   }
   return { getLooperStatus: vi.fn(async () => now), looperPedal: vi.fn(), loopFiles }
@@ -62,6 +65,25 @@ describe('LooperLibrary', () => {
     expect(within(row).getByText('Verse')).toBeInTheDocument()
     expect(within(row).getByText(/^2\.0 s · 48 kHz · /)).toBeInTheDocument()
     expect(rig.loopFiles.save).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the bars and the tempo of a loop recorded with Sync', async () => {
+    const meter = { bars: 1, numerator: 4, denominator: 4 }
+    const rig = fakeRig({ meter })
+    render(<LooperLibrary blockId="l" rig={rig} />)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save Loop' })).toBeEnabled())
+    click('Save Loop')
+    click('Save')
+    const row = await screen.findByRole('listitem')
+    expect(
+      within(row).getByText(/^2\.0 s · 1 bar · 120 BPM · 4\/4 · 48 kHz · /),
+    ).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Load Loop 1' })).toBeEnabled())
+    click('Load Loop 1')
+    await screen.findByRole('alertdialog')
+    click('Load')
+    await waitFor(() => expect(rig.loopFiles.load).toHaveBeenCalledTimes(1))
+    expect(rig.loopFiles.load.mock.lastCall?.slice(1, 2)).toEqual([meter])
   })
 
   it('says why a loop cannot be saved', async () => {
@@ -144,6 +166,7 @@ describe('LooperLibrary', () => {
     openLinkedLoop(rig, riff)
     expect(await screen.findByText('Loading')).toBeInTheDocument()
     expect(screen.getByText(/Loading “Riff”/)).toBeInTheDocument()
+    await waitFor(() => expect(rig.loopFiles.load).toHaveBeenCalled())
     fail()
     expect(await screen.findByText('Loop missing')).toBeInTheDocument()
     expect(screen.getByText(/“Riff”, is not on this device/)).toBeInTheDocument()

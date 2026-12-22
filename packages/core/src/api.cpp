@@ -13,6 +13,7 @@
 #include "openaxe/dsp/note_utils.h"
 #include "openaxe/dsp/pitch_detect.h"
 #include "openaxe/dsp/looper.h"
+#include "openaxe/metronome.h"
 #include "openaxe/dsp/synth_block.h"
 #include "openaxe/engine.h"
 #include "openaxe/generated/enabled_blocks.h"
@@ -486,11 +487,16 @@ int32_t openaxe_synth_block_midi_dropped(OpenAxeGraph* graph) {
 
 static_assert(OPENAXE_LOOPER_COMMAND_COUNT == openaxe::dsp::kLooperCommandCount);
 static_assert(OPENAXE_LOOPER_CYCLE_RELEASE == static_cast<int>(openaxe::dsp::LooperCommand::kCycleRelease));
+static_assert(OPENAXE_LOOPER_ARMED == static_cast<int>(openaxe::dsp::LooperState::kArmed));
 static_assert(OPENAXE_LOOPER_STOPPED == static_cast<int>(openaxe::dsp::LooperState::kStopped));
 static_assert(OPENAXE_LOOPER_STATUS_FIELD_COUNT == openaxe::engine::kLooperStatusFieldCount);
 static_assert(OPENAXE_LOOP_TRANSFER_COUNT == openaxe::dsp::kLoopTransferCount);
 static_assert(OPENAXE_LOOP_LOAD_CANCEL == static_cast<int>(openaxe::dsp::LoopTransfer::kLoadCancel));
 static_assert(OPENAXE_LOOP_BUSY == openaxe::dsp::kLoopTransferBusy);
+
+void openaxe_set_bar_clock(OpenAxeGraph* graph, OpenAxeMetronome* metronome) {
+  LiveEngine(graph)->SetBarClock(metronome ? &openaxe::core::ClockOf(*metronome) : nullptr);
+}
 
 void openaxe_looper_command(OpenAxeGraph* graph, int32_t command, int32_t sample_offset) {
   if (command < 0 || command >= OPENAXE_LOOPER_COMMAND_COUNT) return;

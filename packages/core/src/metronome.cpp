@@ -18,15 +18,34 @@ constexpr double kMeterHoldSeconds = 0.12;
 
 void Metronome::Reset(double sample_rate) {
   sample_rate_ = sample_rate > 0.0 ? sample_rate : 48000.0;
-  was_enabled_ = false;
-  beat_index_ = 0;
-  samples_until_beat_ = 0.0;
+  clock_.Reset(sample_rate_);
+  ApplyMeter();
   click_samples_left_ = 0;
   click_sample_pos_ = 0;
   click_env_ = 0.0f;
   click_phase_ = 0.0f;
   meter_hold_ = 0;
   meter_.store(0.0f, std::memory_order_relaxed);
+}
+
+void Metronome::ApplyMeter() {
+  if (host_) return;
+  clock_.SetMeter(bpm_.load(std::memory_order_relaxed), numerator_.load(std::memory_order_relaxed),
+                  denominator_.load(std::memory_order_relaxed));
+}
+
+void Metronome::SetHost(bool playing, double bpm, int numerator, int denominator, double quarters,
+                        double bar_start) {
+  // A host that leaves something out leaves it as it was.
+  host_ = true;
+  if (!std::isfinite(bpm) || bpm <= 0.0) bpm = 60.0 / clock_.BeatFrames() * 4.0 / clock_.BeatUnit() * sample_rate_;
+  if (numerator < 1 || denominator < 1) {
+    numerator = clock_.Beats();
+    denominator = clock_.BeatUnit();
+  }
+  clock_.SetMeter(bpm, std::min(numerator, 64), std::min(denominator, 64));
+  const double into = quarters - bar_start;
+  clock_.SetHost(playing && std::isfinite(into), into);
 }
 
 void Metronome::SetEnabled(bool enabled) {
@@ -75,31 +94,17 @@ void Metronome::Render(float* out_l, float* out_r, int num_frames) {
 
   const bool enabled = enabled_.load(std::memory_order_relaxed);
   const float volume = volume_.load(std::memory_order_relaxed);
-  const float bpm = bpm_.load(std::memory_order_relaxed);
-  const int beats_per_bar = std::max(1, numerator_.load(std::memory_order_relaxed));
-  const int beat_unit = std::max(1, denominator_.load(std::memory_order_relaxed));
 
-  if (enabled && !was_enabled_) {
-    beat_index_ = 0;
-    samples_until_beat_ = 0.0;
+  if (!clock_.Running()) {
+    ApplyMeter();
+    if (enabled) clock_.StartAt(0);
   }
-  was_enabled_ = enabled;
-
-  const double beat_sec = std::max(0.01, (60.0 / static_cast<double>(bpm)) *
-                                             (4.0 / static_cast<double>(beat_unit)));
-  const double beat_samples = beat_sec * sample_rate_;
 
   float peak = 0.0f;
   for (int i = 0; i < num_frames; ++i) {
-    if (enabled) {
-      if (samples_until_beat_ <= 0.0) {
-        const bool accent = (beat_index_ % beats_per_bar) == 0;
-        TriggerClick(accent);
-        beat_index_ = (beat_index_ + 1) % beats_per_bar;
-        samples_until_beat_ += beat_samples;
-        if (samples_until_beat_ <= 0.0) samples_until_beat_ = beat_samples;
-      }
-      samples_until_beat_ -= 1.0;
+    if (clock_.Running()) {
+      const int starts = clock_.Tick();
+      if (starts > 0 && (enabled || clock_.Counts(i))) TriggerClick(starts == 2);
     }
 
     float sample = 0.0f;
@@ -124,6 +129,10 @@ void Metronome::Render(float* out_l, float* out_r, int num_frames) {
     const float a = std::abs(sample);
     if (a > peak) peak = a;
   }
+
+  clock_.EndBuffer(enabled);
+  // Not sooner: this buffer's bar lines are where the Looper found them.
+  ApplyMeter();
 
   const int meter_window = static_cast<int>(kMeterHoldSeconds * sample_rate_);
   const float held = meter_.load(std::memory_order_relaxed);

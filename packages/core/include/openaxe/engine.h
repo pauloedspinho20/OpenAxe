@@ -16,6 +16,7 @@
 
 #include "openaxe/block.h"
 #include "openaxe/dsp/delay.h"
+#include "openaxe/bar_clock.h"
 #include "openaxe/dsp/looper.h"
 #include "openaxe/dsp/nam_amp.h"
 #include "openaxe/dsp/synth_midi_queue.h"
@@ -143,7 +144,7 @@ enum class ReverbControl {
   kDuck,       // percent: turn the reverb down while the input plays
 };
 
-inline constexpr int kLooperStatusFieldCount = 10;  // api.h's OpenAxeLooperStatusField
+inline constexpr int kLooperStatusFieldCount = 15;  // api.h's OpenAxeLooperStatusField
 
 inline constexpr int kReverbControlCount = 10;  // one per ReverbControl value
 
@@ -604,6 +605,9 @@ class AudioEngine {
   // Fills the first `count` fields, in api.h's OpenAxeLooperStatusField order,
   // as of the last processed buffer. False without a Looper. Tier 1.
   bool GetLooperStatus(int32_t* out, int count) const;
+  // The bar the Looper follows when its Sync is on (#718), or null. Goes on to the
+  // next rig with the session state. Not while Process() runs.
+  void SetBarClock(core::BarClock* clock) { bar_clock_.store(clock, std::memory_order_relaxed); }
   // Moves a loop out of or into the Looper (#717); see dsp::LoopTransfer. On the
   // audio thread between Process() calls, or while nothing is processed.
   int TransferLoop(dsp::LoopTransfer op, int offset, float* audio, int frames);
@@ -1189,6 +1193,7 @@ class AudioEngine {
   std::atomic<uint32_t> looper_written_{0};
   std::atomic<uint32_t> looper_read_{0};
   std::atomic<bool> has_looper_{false};
+  std::atomic<core::BarClock*> bar_clock_{nullptr};
   std::array<std::atomic<int32_t>, kLooperStatusFieldCount> looper_status_{};
   void DrainLooperCommands(dsp::Looper* looper);
   void PublishLooper(const dsp::Looper& looper);

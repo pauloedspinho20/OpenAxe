@@ -56,3 +56,19 @@ You should be able to read the state from the card at every step.
 3. Choose it under **Opens with this preset**, save the preset, open another preset, then come
    back. You can play at once, and the loop waits, stopped at its start.
 4. Save a loop in the desktop app and open the plugin: it is in the plugin's list too.
+
+## Tempo sync
+
+Turn **Sync** on in the Looper's panel and leave **Count-in** at 1 bar.
+
+1. Press Record. You hear one bar of clicks and the card counts down the beats; it records from the
+   next bar.
+2. Press Overdub or Play a little before the fourth bar ends: the card says **Ends in** and the loop
+   closes on the bar. Do it again a little late: it joins in time, four bars long.
+3. Turn the metronome on: it clicks with the loop, and still does after a few minutes.
+4. Change the tempo: the loop plays on as it was, and the block says **Off tempo**.
+5. Press Record on an empty Looper, then Stop during the count-in: nothing is recorded.
+6. In a DAW, set 97 BPM and 7/8 and press play. Record and close a loop: it starts and ends on the
+   DAW's bars, with no count-in. Stop the DAW and record another: this time there is a count-in, at
+   the DAW's tempo.
+7. Try a tempo change in the DAW while a loop plays, a DAW cycle range, and a jump to another bar.

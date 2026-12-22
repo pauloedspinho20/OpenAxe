@@ -138,7 +138,11 @@ std::string LoopFiles::Handle(const std::string& args_json) {
     json args = json::parse(args_json);
     if (args.is_array()) args = args.empty() ? json::object() : args[0];
     const std::string op = args.value("op", "");
-    if (op == "start") return Start(args.value("task", ""), args.value("key", ""), args.value("name", ""));
+    if (op == "start") {
+      bars_ = std::max(args.value("bars", 0), 0);
+      meter_ = std::clamp(args.value("numerator", 4), 1, 64) * 256 + std::clamp(args.value("denominator", 4), 1, 64);
+      return Start(args.value("task", ""), args.value("key", ""), args.value("name", ""));
+    }
     if (op == "poll") return Poll();
     if (op == "cancel") {
       Cancel();
@@ -240,7 +244,7 @@ std::string LoopFiles::Poll() {
       }
       at_ += frames;
       if (at_ < audio_->Frames()) return Working();
-      if (Transfer(OPENAXE_LOOP_LOAD_END, 0, nullptr, 0) != 1) return Fail("cancelled", "the load was given up");
+      if (Transfer(OPENAXE_LOOP_LOAD_END, bars_, nullptr, meter_) != 1) return Fail("cancelled", "the load was given up");
       phase_ = Phase::kIdle;
       audio_.reset();
       return json{{"ok", true}, {"done", true}, {"progress", 1.0}}.dump();

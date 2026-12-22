@@ -2,10 +2,11 @@
  * The loop library (issue #717): a record per loop, its audio as an asset. The
  * desktop app and the plugin share one on disk; the browser keeps its own.
  */
+import type { LoopMeter } from '../engine/looper'
 import { deleteCachedAsset } from '../engine/assetCache'
 import { listPresets } from '../presets/presetStore'
 import { STORE_LOOPS } from '../storage/db'
-import { kvDelete, kvGetAll, kvPut } from '../storage/kv'
+import { kvDelete, kvGet, kvGetAll, kvPut } from '../storage/kv'
 
 export interface SavedLoop {
   id: string
@@ -13,6 +14,8 @@ export interface SavedLoop {
   createdAt: number
   frames: number
   sampleRate: number
+  /** For a loop recorded with Sync (issue #718). */
+  meter?: LoopMeter
 }
 
 const ASSET_PREFIX = 'loop:'
@@ -24,6 +27,10 @@ export const loopSeconds = (loop: SavedLoop): number => loop.frames / loop.sampl
 /** Newest first. */
 export async function listLoops(): Promise<SavedLoop[]> {
   return (await kvGetAll<SavedLoop>(STORE_LOOPS)).sort((a, b) => b.createdAt - a.createdAt)
+}
+
+export async function getLoop(id: string): Promise<SavedLoop | undefined> {
+  return kvGet<SavedLoop>(STORE_LOOPS, id)
 }
 
 /** Its audio must be there already. */
