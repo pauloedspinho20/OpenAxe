@@ -3526,6 +3526,21 @@ void NormalizeIrLevel(std::vector<float>& samples) {
   for (float& sample : samples) sample *= scale;
 }
 
+// Copy an IR, cut to kMaxIrSeconds at `rate`. A cut one ends in a fade, so a tail
+// that was still ringing doesn't stop with a click.
+std::vector<float> CopyIrWithinLimit(const float* samples, size_t length, double rate) {
+  constexpr double kFadeSeconds = 0.05;
+  if (!(rate > 0.0)) rate = 48000.0;  // an engine not given a rate yet
+  const auto limit = static_cast<size_t>(kMaxIrSeconds * rate);
+  if (length <= limit) return std::vector<float>(samples, samples + length);
+  std::vector<float> cut(samples, samples + limit);
+  const auto fade = static_cast<size_t>(kFadeSeconds * rate);
+  for (size_t i = 0; i < fade; ++i) {
+    cut[limit - 1 - i] *= static_cast<float>(i) / static_cast<float>(fade);
+  }
+  return cut;
+}
+
 }  // namespace
 
 // Install one IR on both of a cab block's channels. The two convolvers share the
@@ -3539,21 +3554,21 @@ void NormalizeIrLevel(std::vector<float>& samples) {
 void AudioEngine::LoadIr(BlockId id, const float* samples, int length) {
   BlockState* state = FindBlock(id);
   if (!state || state->kind != graph::BlockKind::kCab) return;
+  std::vector<float> source;
   std::vector<float> leveled;
-  const float* installed = samples;
-  int installed_length = length;
   if (samples != nullptr && length > 0) {
     // Level what the convolvers hear; the retained source below stays the
-    // caller's original samples so save/restore re-runs this same pipeline.
-    leveled.assign(samples, samples + length);
+    // caller's samples (cut to the length limit) so save/restore re-runs this
+    // same pipeline.
+    source = CopyIrWithinLimit(samples, static_cast<size_t>(length), sample_rate_);
+    leveled = source;
     NormalizeIrLevel(leveled);
-    installed = leveled.data();
-    installed_length = static_cast<int>(leveled.size());
   }
-  for (auto& conv : state->cab) conv.SetImpulseResponse(installed, installed_length);
-  if (samples != nullptr && length > 0) {
-    state->ir_source_wav =
-        dsp::EncodeWavF32(std::vector<float>(samples, samples + length), sample_rate_);
+  for (auto& conv : state->cab) {
+    conv.SetImpulseResponse(leveled.data(), static_cast<int>(leveled.size()));
+  }
+  if (!source.empty()) {
+    state->ir_source_wav = dsp::EncodeWavF32(source, sample_rate_);
     state->ir_name.clear();
     state->ir_path.clear();
   } else {
@@ -3578,14 +3593,14 @@ int AudioEngine::LoadIrWav(BlockId id, const uint8_t* bytes, size_t size) {
   const auto decoded = dsp::DecodeWav(bytes, size);
   if (!decoded || decoded->samples.empty()) return 0;
 
-  const std::vector<float> decoded_or_resampled =
-      sample_rate_ > 0.0 ? dsp::ResampleMono(decoded->samples, decoded->sample_rate, sample_rate_)
-                         : decoded->samples;
-  if (decoded_or_resampled.empty()) return 0;
+  // Cut before resampling, so the limit also bounds the resampler's output.
+  const std::vector<float> source =
+      CopyIrWithinLimit(decoded->samples.data(), decoded->samples.size(), decoded->sample_rate);
+  std::vector<float> samples =
+      sample_rate_ > 0.0 ? dsp::ResampleMono(source, decoded->sample_rate, sample_rate_) : source;
 
   // Same leveling as LoadIr (issue #365); the retained bytes below stay the
   // original file so restore re-runs this exact pipeline from them.
-  std::vector<float> samples = decoded_or_resampled;
   NormalizeIrLevel(samples);
   if (samples.empty()) return 0;
 

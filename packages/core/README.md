@@ -272,6 +272,10 @@ they hit the issue #69 size ceilings on load, now enforced inside the core
 WAV) rather than only in each front end. The decoder checks the decoded size
 before allocating.
 
+A small WAV can still describe a long IR, so its length is bounded too. A cab IR is
+cut at `kMaxIrSeconds` (10 s) with a short fade, however it arrives, and `DecodeWav`
+refuses header sample rates outside 8 to 768 kHz.
+
 Cost: every amp-family block retains its capture's full source JSON and every
 cab block its WAV bytes - a few MB per block. That is the price of a saved rig
 that restores self-contained on a machine that has never seen the files, and

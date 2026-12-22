@@ -185,6 +185,12 @@ if(OPENAXE_HAS_NAM_CORE AND OPENAXE_HAS_REVERB_ALGOS AND OPENAXE_HAS_DSPARK)
   target_link_libraries(cab_ir_level_test PRIVATE openaxe_core)
   add_test(NAME cab_ir_level_test COMMAND cab_ir_level_test)
 
+  # How long an IR may be, and which WAV header rates are believed. Same guard
+  # as above.
+  add_executable(cab_ir_limit_test cab_ir_limit_test.cpp)
+  target_link_libraries(cab_ir_limit_test PRIVATE openaxe_core)
+  add_test(NAME cab_ir_limit_test COMMAND cab_ir_limit_test)
+
   # Cab post-IR low/high cuts (issue #373): param surface, bit-identical
   # defaults, stopband attenuation, and a truly dry dry-path. Same guard as
   # engine_test - it drives AudioEngine, which needs all three DSP families.
