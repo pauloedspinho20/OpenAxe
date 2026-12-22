@@ -11,7 +11,14 @@ import {
 import type { PresetRig, StageCapableRig, StagedPresetRig } from '../presets/types'
 import type { PresetScene, StagedBlockSnapshot, StagedEdgeSnapshot } from '../presets/types'
 import type { SceneWriter } from '../engine/SceneWriter'
-import { liveSceneWriter, openNativeScenes, scenesFromCore } from './nativeScenes'
+import type { BlockInstance } from '../state/graphStore'
+import {
+  liveSceneWriter,
+  openNativeScenes,
+  scenesFromCore,
+  assetsFromCore,
+  channelsFromCore,
+} from './nativeScenes'
 import { NativeAnalyser, peakSineSource } from './NativeAnalyser'
 import { NativeBlock } from './NativeBlock'
 import { type OpenAxeBridge, stagedBridgeView } from './openaxe'
@@ -79,10 +86,20 @@ export class NativeGraphRig implements LooperRig, GraphRigControls, PresetRig, S
 
   /**
    * Turn on the engine's scenes. `known` is what they were
-   * just read to hold, so that it is not all written back.
+   * just read to hold, so that it is not all written back. `channels`: whether the
+   * rig it will hold has them; one the engine holds already keeps what it is.
    */
-  async enableScenes(known?: readonly PresetScene[]): Promise<void> {
-    this.scenes = await openNativeScenes(this.bridge)
+  async enableScenes(
+    known?: readonly PresetScene[],
+    channels = false,
+    blocks: readonly BlockInstance[] = [],
+  ): Promise<void> {
+    this.scenes = await openNativeScenes(this.bridge, channels)
+    for (const block of blocks) {
+      block.channels?.forEach((c, i) => {
+        if (c) this.scenes?.noteChannel(block.id, i, c.params)
+      })
+    }
     known?.forEach((scene, i) => {
       for (const [id, settings] of Object.entries(scene.blocks)) this.scenes?.note(i, id, settings)
     })
@@ -105,7 +122,9 @@ export class NativeGraphRig implements LooperRig, GraphRigControls, PresetRig, S
     const jsId = id ?? this.genId('block')
     const result = await this.bridge.addBlock({ kind, row, col, id: jsId })
     if (!result.ok) throw new Error(result.error ?? 'addBlock failed')
-    this.blocks.set(jsId, { block: new NativeBlock(this.bridge, jsId, kind), row, col })
+    const block = new NativeBlock(this.bridge, jsId, kind)
+    block.assets.addressed = this.scenes?.hasChannels(kind) ?? false
+    this.blocks.set(jsId, { block, row, col })
     return jsId
   }
 
@@ -123,18 +142,12 @@ export class NativeGraphRig implements LooperRig, GraphRigControls, PresetRig, S
    * block. Returns the blocks and edges in the shape graphStore.loadGraph wants.
    */
   async adoptFromCore(): Promise<{
-    blocks: {
-      id: string
-      kind: BlockKind
-      row: number
-      col: number
-      bypass?: boolean
-      params: EffectParams
-    }[]
+    blocks: BlockInstance[]
     edges: { id: string; from: Jack; to: Jack }[]
     masterLevel: number
     masterMuted: boolean
     scenes?: { scenes: PresetScene[]; activeScene: number }
+    hasChannels: boolean
   } | null> {
     const result = await this.bridge.getState()
     if (!result.ok || !result.state) return null
@@ -156,11 +169,13 @@ export class NativeGraphRig implements LooperRig, GraphRigControls, PresetRig, S
       // With scenes, a block's own fields hold only what all of them share.
       const own = scenes?.scenes[scenes.activeScene]?.blocks[b.id]
       const bypass = own ? own.bypass : b.bypass
-      this.blocks.set(b.id, {
-        block: new NativeBlock(this.bridge, b.id, kind),
-        row: b.row,
-        col: b.col,
-      })
+      const block = new NativeBlock(this.bridge, b.id, kind)
+      const saved = channelsFromCore(b)
+      if (saved.channels) saved.channel = own?.channel ?? saved.channel ?? 0
+      const shown = saved.channels?.[saved.channel ?? 0]
+      assetsFromCore(b, block.assets)
+      block.assets.channel = saved.channel ?? 0
+      this.blocks.set(b.id, { block, row: b.row, col: b.col })
       // The core reports params by symbol with real (not normalised) values,
       // which is the same shape the store holds.
       // exactOptionalPropertyTypes: omit `bypass` entirely when the core did
@@ -171,10 +186,11 @@ export class NativeGraphRig implements LooperRig, GraphRigControls, PresetRig, S
         row: b.row,
         col: b.col,
         ...(bypass === undefined ? {} : { bypass }),
+        ...saved,
         // A relay's link rides as a block field in the core document; the
         // store keeps it as the `relayLink` param (issue #566).
         params: {
-          ...(own ? own.params : b.params),
+          ...(shown ?? own ?? b).params,
           ...(b.relayLink === undefined ? {} : { [RELAY_LINK_KEY]: b.relayLink }),
           ...(b.relayHardware === undefined ? {} : { [RELAY_HARDWARE_KEY]: b.relayHardware }),
           ...(b.relayMuted === undefined ? {} : { [RELAY_MUTED_KEY]: b.relayMuted ? 1 : 0 }),
@@ -205,6 +221,7 @@ export class NativeGraphRig implements LooperRig, GraphRigControls, PresetRig, S
       masterLevel: result.state.masterLevel ?? 1,
       masterMuted: result.state.masterMuted ?? false,
       ...(scenes && { scenes }),
+      hasChannels: result.state.schemaVersion >= 3,
     }
   }
 
@@ -671,9 +688,9 @@ class NativeStagedRig implements StagedPresetRig {
     this.staged = stagedBridgeView(bridge)
   }
 
-  async enableScenes(): Promise<SceneWriter | null> {
+  async enableScenes(channels = false): Promise<SceneWriter | null> {
     this.assertOpen()
-    this.scenes = await openNativeScenes(this.staged)
+    this.scenes = await openNativeScenes(this.staged, channels)
     return this.scenes
   }
 
@@ -681,7 +698,9 @@ class NativeStagedRig implements StagedPresetRig {
     this.assertOpen()
     const result = await this.staged.addBlock({ kind, row, col, id })
     if (!result.ok) throw new Error(result.error ?? 'addBlock (staged) failed')
-    this.blocks.set(id, { block: new NativeBlock(this.staged, id, kind), kind, row, col })
+    const block = new NativeBlock(this.staged, id, kind)
+    block.assets.addressed = this.scenes?.hasChannels(kind) ?? false
+    this.blocks.set(id, { block, kind, row, col })
     return id
   }
 

@@ -176,8 +176,8 @@ LoadResult LoadNamModelFromPath(OpenAxeGraph* graph, int32_t block_id,
 
 LoadResult LoadIrWavFromBytes(OpenAxeGraph* graph, int32_t block_id,
                               const uint8_t* wav_bytes, size_t wav_size,
-                              std::string* error,
-                                const openaxe::LiveGraph* live) {
+                              std::string* error, const openaxe::LiveGraph* live,
+                              int32_t channel, const openaxe::AssetSource& source) {
   if (!graph || block_id < 0 || !BlockExists(graph, block_id)) {
     if (error) *error = "unknown block";
     return LoadResult::UnknownBlock;
@@ -190,7 +190,7 @@ LoadResult LoadIrWavFromBytes(OpenAxeGraph* graph, int32_t block_id,
     if (error) *error = "loadIrWav: not a WAV file";
     return LoadResult::NotWav;
   }
-  const int32_t n = live ? openaxe::LoadIrLive(*live, block_id, -1, wav_bytes, wav_size)
+  const int32_t n = live ? openaxe::LoadIrLive(*live, block_id, channel, wav_bytes, wav_size, source)
                          : openaxe_load_ir_wav(graph, block_id, wav_bytes, static_cast<int32_t>(wav_size));
   if (n == 0) {
     if (error) *error = "loadIrWav: the core could not decode this file";

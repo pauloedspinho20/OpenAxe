@@ -623,7 +623,7 @@ export function useWebAudioEngine() {
         }
         // No NAM engine to attach any more: amp blocks run packages/core's own
         // inference in their own worklet (see NamAmpNode), same as every effect.
-        const rig = await GraphRig.create(context)
+        const rig = await GraphRig.create(context, useGraphStore.getState().hasChannels)
         contextRef.current = context
         rigRef.current = rig
 

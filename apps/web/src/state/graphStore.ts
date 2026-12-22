@@ -27,7 +27,8 @@ import {
   type ConnectResult,
   type ValidatableBlock,
 } from '../engine/graphValidation'
-import type { PresetScene } from '../presets/types'
+import type { PresetBlockChannel, PresetScene } from '../presets/types'
+import { CHANNEL_COUNT, showChannel, startChannels } from '../presets/channels'
 import {
   completeScene,
   createScenes,
@@ -37,6 +38,7 @@ import {
   startsOnInEveryScene,
   bypassInOtherScenes,
   copyBlockSettings,
+  settingsOf,
 } from '../presets/scenes'
 import type { LoopLink } from '../looper/loopStore'
 
@@ -50,6 +52,9 @@ export interface BlockInstance {
   params: EffectParams
   /** Looper: the saved loop that opens with the preset (issue #717). */
   loop?: LoopLink
+  /** The channel `params` belong to, and the settings of all four (presets/channels.ts). */
+  channel?: number
+  channels?: (Pick<PresetBlockChannel, 'params'> | null)[]
 }
 
 export interface EdgeInstance {
@@ -71,7 +76,11 @@ export interface GraphState {
   scenes: PresetScene[]
   /** The scene the blocks show and edits go to. */
   activeScene: number
+  /** Whether model and cab blocks have channels; fixed while a rig is loaded (issue #730). */
+  hasChannels: boolean
 
+  /** Put a block on another of its channels, in the current scene. */
+  selectChannel: (id: string, channel: number) => void
   /** Show another scene; edits to the one being left are kept. */
   selectScene: (scene: number) => void
   updateScene: (scene: number, change: Partial<Omit<PresetScene, 'blocks'>>) => void
@@ -122,7 +131,7 @@ export interface GraphState {
     edges: EdgeInstance[],
     masterLevel: number,
     masterMuted: boolean,
-    scenes?: { scenes: PresetScene[]; activeScene: number },
+    saved?: { scenes?: PresetScene[]; activeScene?: number; hasChannels?: boolean | undefined },
   ) => void
 }
 
@@ -260,6 +269,16 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
   tunerMuted: false,
   scenes: createScenes([]),
   activeScene: 0,
+  hasChannels: false,
+
+  selectChannel: (id, channel) =>
+    set((state) => {
+      const block = state.blocks.find((b) => b.id === id)
+      if (!block?.channels || block.channel === channel) return state
+      if (!Number.isInteger(channel) || channel < 0 || channel >= CHANNEL_COUNT) return state
+      const shown = showChannel(block, channel)
+      return { blocks: state.blocks.map((b) => (b === block ? shown : b)) }
+    }),
 
   selectScene: (scene) =>
     set((state) => {
@@ -315,13 +334,14 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
     notePlaced(id)
     // A new Send takes the next bus; a new Return links to the newest Send no
     // Return reads yet (issue #566). Every other kind starts with no params.
-    const block: BlockInstance = {
+    const plain: BlockInstance = {
       id,
       kind,
       row,
       col,
       params: initialRelayParams(kind, state.blocks),
     }
+    const block = state.hasChannels ? startChannels(plain) : plain
     const blocks = [...state.blocks, block]
     // Send/Return relays skip semi-auto wiring: a Send has no output jack and
     // a Return has no input jack, so the generic IN->block->OUT/anchor/splice
@@ -331,7 +351,7 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
       ? state.edges
       : autoWireEdges(state.blocks, blocks, state.edges, id, row, col)
     const elsewhere = {
-      params: block.params,
+      ...settingsOf(block),
       ...(!startsOnInEveryScene(kind) && { bypass: true }),
     }
     const scenes = state.scenes.map((s) => ({ ...s, blocks: { ...s.blocks, [id]: elsewhere } }))
@@ -560,6 +580,7 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
       masterMuted,
       scenes,
       activeScene: saved?.activeScene ?? 0,
+      hasChannels: saved?.hasChannels ?? false,
     })
     // Reconcile no longer bumps on param-only passes, but a loaded graph can
     // reuse live block ids while their models/IRs changed underneath.

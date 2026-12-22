@@ -73,6 +73,12 @@ export interface OpenAxeCoreState {
     /** A hardware Return's delay compensation, ms (issue #566). */
     relayCompensationMs?: number
     scenes?: OpenAxeCoreScene[]
+    /** With channels (issue #730, schemaVersion 3): A to D, null where never used. */
+    channels?: (OpenAxeCoreChannel | null)[]
+    /** Its letter, for a rig without scenes. */
+    channel?: string
+    model?: OpenAxeCoreAsset
+    ir?: OpenAxeCoreAsset
   }[]
   edges: {
     id: string
@@ -86,8 +92,23 @@ export interface OpenAxeCoreState {
   scenes?: { level?: number; name?: string; color?: string }[]
 }
 
+/** A model or IR in the core's document. `path` is the asset cache's id, if the app loaded it. */
+export interface OpenAxeCoreAsset {
+  name?: string
+  path?: string
+}
+
+export interface OpenAxeCoreChannel {
+  inputTrim?: number
+  outputTrim?: number
+  params?: Record<string, number>
+  model?: OpenAxeCoreAsset
+  ir?: OpenAxeCoreAsset
+}
+
 /** One of a block's eight scenes in the core's document. */
 export interface OpenAxeCoreScene {
+  channel?: string
   bypass?: boolean
   inputTrim?: number
   outputTrim?: number
@@ -236,12 +257,16 @@ export interface OpenAxeBridge {
   listEdges(): Promise<OpenAxeEdgeRecord[]>
 
   loadModel(args: { blockId: string; stage?: boolean }): Promise<OpenAxeLoadModelResult>
+  /** `name` and `path` (here the asset cache's id) are how a saved rig refers to it. */
   loadModelJson(args: {
     blockId: string
     json: string
     stage?: boolean
+    channel?: number
+    name?: string
+    path?: string
   }): Promise<OpenAxeLoadModelResult>
-  unloadModel(args: { blockId: string; stage?: boolean }): Promise<OpenAxeOk>
+  unloadModel(args: { blockId: string; stage?: boolean; channel?: number }): Promise<OpenAxeOk>
   setReverbAlgorithm(args: {
     blockId: string
     algorithm: string
@@ -302,8 +327,11 @@ export interface OpenAxeBridge {
     blockId: string
     wavBase64: string
     stage?: boolean
+    channel?: number
+    name?: string
+    path?: string
   }): Promise<OpenAxeOk & { frames?: number }>
-  unloadIr(args: { blockId: string; stage?: boolean }): Promise<OpenAxeOk>
+  unloadIr(args: { blockId: string; stage?: boolean; channel?: number }): Promise<OpenAxeOk>
   /**
    * Gapless staged switching (issue #367). stageBegin opens a second core
    * graph (built with the same calls plus `stage: true`); stageCommit
@@ -348,7 +376,7 @@ export interface OpenAxeBridge {
    */
   scenes(
     args: { op: string; stage?: boolean } & Record<string, unknown>,
-  ): Promise<OpenAxeOk & { current?: number; levels?: number[] }>
+  ): Promise<OpenAxeOk & { current?: number; levels?: number[]; channels?: boolean }>
   /** Core metronome (issues #700). Desktop standalone only. */
   metronome(
     args: { op: string } & Record<string, unknown>,
@@ -677,10 +705,10 @@ class NativeBridge implements OpenAxeBridge {
   loadModel(args: { blockId: string; stage?: boolean }) {
     return this.call<OpenAxeLoadModelResult>('loadModel', args)
   }
-  loadModelJson(args: { blockId: string; json: string; stage?: boolean }) {
+  loadModelJson(args: Parameters<OpenAxeBridge['loadModelJson']>[0]) {
     return this.call<OpenAxeLoadModelResult>('loadModelJson', args)
   }
-  unloadModel(args: { blockId: string; stage?: boolean }) {
+  unloadModel(args: { blockId: string; stage?: boolean; channel?: number }) {
     return this.call<OpenAxeOk>('unloadModel', args)
   }
   setReverbAlgorithm(args: { blockId: string; algorithm: string; stage?: boolean }) {
@@ -734,10 +762,10 @@ class NativeBridge implements OpenAxeBridge {
   setBlockTrim(args: { blockId: string; input?: number; output?: number; stage?: boolean }) {
     return this.call<OpenAxeOk>('setBlockTrim', args)
   }
-  loadIrWav(args: { blockId: string; wavBase64: string; stage?: boolean }) {
+  loadIrWav(args: Parameters<OpenAxeBridge['loadIrWav']>[0]) {
     return this.call<OpenAxeOk & { frames?: number }>('loadIrWav', args)
   }
-  unloadIr(args: { blockId: string; stage?: boolean }) {
+  unloadIr(args: { blockId: string; stage?: boolean; channel?: number }) {
     return this.call<OpenAxeOk>('unloadIr', args)
   }
   stageBegin() {
@@ -774,7 +802,10 @@ class NativeBridge implements OpenAxeBridge {
     return this.call<OpenAxeOk>('setRailLiveState', args)
   }
   scenes(args: { op: string; stage?: boolean } & Record<string, unknown>) {
-    return this.call<OpenAxeOk & { current?: number; levels?: number[] }>('scenes', args)
+    return this.call<OpenAxeOk & { current?: number; levels?: number[]; channels?: boolean }>(
+      'scenes',
+      args,
+    )
   }
   metronome(args: { op: string } & Record<string, unknown>) {
     return this.call<OpenAxeOk & { enabled?: boolean; meter?: number }>('metronome', args)

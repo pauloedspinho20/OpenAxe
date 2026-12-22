@@ -21,7 +21,7 @@ import {
 import { PressClock } from './pressClock'
 import { setLooperRig } from '../midi/looperPedal'
 import { StagedRig } from './StagedRig'
-import { SceneWriter, WorkletScenes } from './SceneWriter'
+import { openWorkletScenes, SceneWriter, WorkletScenes } from './SceneWriter'
 import { NativeAnalyser, peakSineSource } from '../native/NativeAnalyser'
 import type { PresetRig, StageCapableRig, StagedPresetRig } from '../presets/types'
 import type { RelayPingStatus } from './relayPing'
@@ -94,12 +94,11 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig, L
     this.pressClock = new PressClock(context)
   }
 
-  static async create(context: AudioContext): Promise<GraphRig> {
+  /** `channels`: whether the rig it will hold has them (issue #730). */
+  static async create(context: AudioContext, channels = false): Promise<GraphRig> {
     const worklet = await RigWorkletNode.create(context)
     const rig = new GraphRig(context, worklet)
-    if (await worklet.enableScenes(false)) {
-      rig.scenes = new SceneWriter(new WorkletScenes(worklet, false))
-    }
+    rig.scenes = await openWorkletScenes(worklet, false, channels)
     rig.startMeterPolling()
     rig.unregisterSynthMidi = setSynthMidiSink((data, timeStamp) => {
       const age = messageAgeMs(timeStamp, performance.now())
@@ -178,7 +177,9 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig, L
   async addBlock(kind: BlockKind, row: number, col: number, id?: string): Promise<string> {
     const blockId = id ?? this.genId('block')
     await this.worklet.addBlock(blockId, kind, row, col)
-    this.blocks.set(blockId, { block: new RigBlock(this.worklet, blockId, kind), row, col })
+    const block = new RigBlock(this.worklet, blockId, kind)
+    block.assets.addressed = this.scenes?.hasChannels(kind) ?? false
+    this.blocks.set(blockId, { block, row, col })
     return blockId
   }
 

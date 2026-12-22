@@ -5,7 +5,7 @@
  * actual file download/upload (the UI/UX epic wires these to buttons).
  */
 import type { PresetBlockData, PresetEdgeData, Preset } from './types'
-import { readScenes } from './scenes'
+import { readScenes, withChannels } from './scenes'
 
 export function presetToJson(preset: Preset): string {
   return JSON.stringify(preset, null, 2)
@@ -52,7 +52,11 @@ function validatePreset(value: unknown): Preset {
     validateEdge(edge)
   }
 
-  const blocks = (preset.blocks as PresetBlockData[]).map(withReadableLoop)
+  const hasChannels = preset.hasChannels === true
+  const blocks = withChannels({
+    blocks: (preset.blocks as PresetBlockData[]).map(withReadableLoop),
+    hasChannels,
+  })
   const scenes = readScenes(preset.scenes, blocks)
   const active = preset.activeScene as number
 
@@ -68,6 +72,7 @@ function validatePreset(value: unknown): Preset {
     masterLevel: preset.masterLevel as number,
     masterMuted: preset.masterMuted as boolean,
     ...(scenes && { scenes, activeScene: scenes[active] ? active : 0 }),
+    ...(hasChannels && { hasChannels }),
   }
 }
 

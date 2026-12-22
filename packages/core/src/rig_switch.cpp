@@ -355,6 +355,10 @@ std::unique_ptr<engine::AudioEngine> RigSwitch::TakeStagedEngine() {
     // id AND kind, so stale ids degrade to unbound-with-memory, never to a
     // wrong binding. Control thread, engine not processed - Tier-2 safe.
     engine->ClearTopology();
+    // Nor may it start on its last rig's scene, or with channels nobody asked for:
+    // each rig turns these on for itself, and channels have to come first (#730).
+    engine->DisableScenes();
+    engine->DisableChannels();
     return engine;
   }
   return std::make_unique<engine::AudioEngine>();

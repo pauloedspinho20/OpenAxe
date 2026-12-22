@@ -109,14 +109,14 @@ describe('engine/RigBlock', () => {
     const result = await block.loadModel('{}', undefined, { id: 'm1', name: 'Model' })
     expect(result).toEqual({ status: 'ok' })
     expect(block.getLoadedModel()).toEqual({ id: 'm1', name: 'Model' })
-    expect(worklet.loadModel).toHaveBeenCalledWith('b1', '{}', undefined)
+    expect(worklet.loadModel).toHaveBeenCalledWith('b1', '{}', undefined, undefined)
   })
 
   it('clears the loaded model on unload', async () => {
     await block.loadModel('{}', undefined, { id: 'm1', name: 'Model' })
     await block.unloadModel()
     expect(block.getLoadedModel()).toBeNull()
-    expect(worklet.unloadModel).toHaveBeenCalledWith('b1')
+    expect(worklet.unloadModel).toHaveBeenCalledWith('b1', undefined)
   })
 
   it('forwards slim-size changes to the worklet', async () => {
@@ -125,6 +125,7 @@ describe('engine/RigBlock', () => {
   })
 
   it('folds a mono IR down to its single channel', () => {
+    block = new RigBlock(worklet as unknown as RigWorkletNode, 'b1', 'cab')
     block.loadIR(fakeBuffer([1], 4), undefined, { id: 'ir1', name: 'IR' })
     expect(block.getLoadedIr()).toEqual({ id: 'ir1', name: 'IR' })
     const samples = worklet.loadIr.mock.calls[0]![1] as Float32Array
@@ -133,6 +134,7 @@ describe('engine/RigBlock', () => {
   })
 
   it('averages a multi-channel IR and scales by 1/channels', () => {
+    block = new RigBlock(worklet as unknown as RigWorkletNode, 'b1', 'cab')
     block.loadIR(fakeBuffer([2], 2), undefined, { id: 'ir2', name: 'Stereo IR' })
     const samples = worklet.loadIr.mock.calls[0]![1] as Float32Array
     // 2 channels of all-ones averaged and scaled by 1/2 -> 1.
@@ -140,6 +142,7 @@ describe('engine/RigBlock', () => {
   })
 
   it('clears the IR record if the worklet rejects the load', async () => {
+    block = new RigBlock(worklet as unknown as RigWorkletNode, 'b1', 'cab')
     worklet.loadIr.mockRejectedValueOnce(new Error('bad ir'))
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
     block.loadIR(fakeBuffer([1], 2), undefined, { id: 'ir3', name: 'IR' })
@@ -150,10 +153,30 @@ describe('engine/RigBlock', () => {
   })
 
   it('clears the IR on clearIR', () => {
+    block = new RigBlock(worklet as unknown as RigWorkletNode, 'b1', 'cab')
     block.loadIR(fakeBuffer([1], 2), undefined, { id: 'ir4', name: 'IR' })
     block.clearIR()
     expect(block.getLoadedIr()).toBeNull()
-    expect(worklet.unloadIr).toHaveBeenCalledWith('b1')
+    expect(worklet.unloadIr).toHaveBeenCalledWith('b1', undefined)
+  })
+})
+
+describe('RigBlock channels (#730)', () => {
+  it("names the channel, and keeps each one's model", async () => {
+    const worklet = makeWorklet()
+    const block = new RigBlock(worklet as unknown as RigWorkletNode, 'b1', 'amp')
+    block.assets.addressed = true
+    await block.loadModel('{}', undefined, { id: 'm1', name: 'One' })
+    await block.loadModel('{}', undefined, { id: 'm2', name: 'Two' }, 2)
+    expect(worklet.loadModel.mock.calls.map((c) => c[3])).toEqual([0, 2])
+    expect(block.getLoadedModel()?.id).toBe('m1')
+    // B was never used, so it shows what it would start with.
+    expect(block.assets.get(1)?.id).toBe('m1')
+    block.assets.channel = 2
+    expect(block.getLoadedModel()?.id).toBe('m2')
+    await block.unloadModel()
+    expect(block.getLoadedModel()).toBeNull()
+    expect(block.assets.get(0)?.id).toBe('m1')
   })
 })
 

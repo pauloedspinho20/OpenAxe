@@ -4,8 +4,11 @@ import { unmapStringParam } from '../effects/stringParamMaps'
 import type { BlockKind, EffectParams } from '../engine/blocks/Block'
 import { RELAY_MUTED_KEY } from '../engine/blocks/relays'
 import { SceneWriter, type SceneTarget } from '../engine/SceneWriter'
+import { hasChannelsKind } from '../presets/channels'
 import { readScenes } from '../presets/scenes'
 import type { PresetScene, SceneBlockSettings } from '../presets/types'
+import type { BlockAssets } from '../engine/BlockAssets'
+import type { BlockInstance } from '../state/graphStore'
 import { NativeBlock } from './NativeBlock'
 import type { OpenAxeBridge, OpenAxeCoreScene, OpenAxeCoreState } from './openaxe'
 
@@ -40,7 +43,7 @@ class BridgeScenes implements SceneTarget {
     this.bridge = bridge
   }
 
-  private send(args: { op: string; scene: number } & Record<string, unknown>): void {
+  private send(args: { op: string } & Record<string, unknown>): void {
     void this.bridge
       .scenes(args)
       .catch((error: unknown) => ({ ok: false, error: String(error) }))
@@ -64,22 +67,42 @@ class BridgeScenes implements SceneTarget {
     kind: BlockKind,
     params: EffectParams | null,
     bypass: boolean,
+    channel?: number,
   ): void {
     const writes: SceneCall[] = []
     const block = new NativeBlock(collectingBridge(writes), blockId, kind)
     if (params) block.setParams(params)
     block.setBypass(bypass)
-    this.send({ op: 'write', scene, writes })
+    const channels = channel === undefined ? undefined : [{ blockId, channel }]
+    this.send({ op: 'write', scene, writes, ...(channels && { channels }) })
+  }
+  selectChannel(blockId: string, channel: number): void {
+    this.send({ op: 'selectChannel', blockId, channel })
+  }
+  writeChannel(blockId: string, kind: BlockKind, channel: number, params: EffectParams): void {
+    const writes: SceneCall[] = []
+    new NativeBlock(collectingBridge(writes), blockId, kind).setParams(params)
+    this.send({ op: 'writeChannel', blockId, channel, writes })
+  }
+  setChannelLoading(blockId: string, channel: number, loading: boolean): void {
+    this.send({ op: 'setChannelLoading', blockId, channel, loading })
   }
 }
 
-/** Turn scenes on; null when the shell is too old to have them. */
-export async function openNativeScenes(bridge: OpenAxeBridge): Promise<SceneWriter | null> {
-  const reply = await bridge.scenes({ op: 'enable' }).catch(() => null)
+/**
+ * Turn scenes on, with channels if asked and the graph has no scenes yet; null when
+ * the shell is too old to have them.
+ */
+export async function openNativeScenes(
+  bridge: OpenAxeBridge,
+  channels = false,
+): Promise<SceneWriter | null> {
+  const reply = await bridge.scenes({ op: 'enable', channels }).catch(() => null)
   if (!reply?.ok) return null
   return new SceneWriter(new BridgeScenes(bridge), {
     live: reply.current ?? 0,
     levels: reply.levels ?? [],
+    channels: reply.channels ?? false,
   })
 }
 
@@ -137,20 +160,58 @@ export function settingsFromCore(kind: BlockKind, core: OpenAxeCoreScene): Scene
   return { params, ...(core.bypass !== undefined && { bypass: core.bypass }) }
 }
 
+const channelIndex = (letter: string | undefined): number =>
+  Math.max(0, 'ABCD'.indexOf(letter || 'A'))
+
+type CoreBlock = OpenAxeCoreState['blocks'][number]
+
+/** A block's channels in the core's document, for the store; {} for a block without. */
+export function channelsFromCore(b: CoreBlock): Pick<BlockInstance, 'channel' | 'channels'> {
+  if (!b.channels || !hasChannelsKind(b.kind as BlockKind)) return {}
+  return {
+    channel: channelIndex(b.channel),
+    channels: b.channels.map(
+      (c) => c && { params: settingsFromCore(b.kind as BlockKind, c as OpenAxeCoreScene).params },
+    ),
+  }
+}
+
+/** Which model or IR the block has, in each channel; so that a save keeps them. */
+export function assetsFromCore(b: CoreBlock, assets: BlockAssets): void {
+  assets.addressed = b.channels !== undefined
+  ;(b.channels ?? [b]).forEach((c, i) => {
+    if (!c) return
+    const { name, path } = c.model ?? c.ir ?? {}
+    assets.set(path ? { id: path, name: name || path, state: 'loaded' } : null, i)
+  })
+}
+
 /** The scenes in the core's document; undefined for a rig without any. */
 export function scenesFromCore(
   state: OpenAxeCoreState,
 ): { scenes: PresetScene[]; activeScene: number } | undefined {
   if (!state.scenes) return undefined
-  const blocks = state.blocks.map((b) => ({ id: b.id, kind: b.kind as BlockKind, params: {} }))
+  const blocks = state.blocks.map((b) => ({
+    id: b.id,
+    kind: b.kind as BlockKind,
+    params: {},
+    ...channelsFromCore(b),
+  }))
   const scenes = readScenes(
     state.scenes.map((scene, i) => ({
       ...scene,
       blocks: Object.fromEntries(
-        state.blocks.map((b) => [
-          b.id,
-          settingsFromCore(b.kind as BlockKind, b.scenes?.[i] ?? { params: b.params ?? {} }),
-        ]),
+        state.blocks.map((b) => {
+          const own = b.scenes?.[i] ?? { params: b.params ?? {} }
+          const { params, bypass } = settingsFromCore(b.kind as BlockKind, own)
+          const shown = { ...(bypass !== undefined && { bypass }) }
+          return [
+            b.id,
+            b.channels
+              ? { params: {}, channel: channelIndex(own.channel), ...shown }
+              : { params, ...shown },
+          ]
+        }),
       ),
     })),
     blocks,

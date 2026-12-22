@@ -32,7 +32,8 @@ void OpenAxePlugin::EndSuspend() const {}
 bool OpenAxePlugin::NotifyHostParamChangedFromUI(int32_t, int32_t, float) { ++g_host_notices; return true; }
 void OpenAxePlugin::SetInputChannelModeName(const std::string&) {}
 std::string OpenAxePlugin::InputChannelModeNameValue() const { return "stereo"; }
-int OpenAxePlugin::LoadIrWavFromBytes(int32_t, const std::vector<uint8_t>&, std::string*) { return -1; }
+int OpenAxePlugin::LoadIrWavFromBytes(int32_t, const std::vector<uint8_t>&, std::string*, int32_t,
+                                      const openaxe::AssetSource&) { return -1; }
 
 // Loading a model (issue #730) pauses audio once, for a moment, and never on a rig
 // with channels.
@@ -56,6 +57,28 @@ static void TestLoads() {
     CHECK(call("loadModelJson", {{"blockId", "a"}, {"json", "{}"}})["result"] == 2);
     CHECK(call("unloadModel", {{"blockId", "a"}})["ok"] == true);
     CHECK(g_suspends == (channels ? 0 : 2));
+    if (channels) {
+      // Each channel has a model, knobs and a name to find the model again by.
+      CHECK(call("scenes", {{"op", "enable"}})["channels"] == true);
+      g_suspends = 0;
+      g_host_notices = 0;
+      CHECK(call("scenes", {{"op", "writeChannel"}, {"blockId", "a"}, {"channel", 1}, {"writes", json::array({
+          {{"method", "setBlockTrim"}, {"blockId", "a"}, {"input", 0.5}}})}})["ok"] == true);
+      CHECK(call("scenes", {{"op", "setChannelLoading"}, {"blockId", "a"}, {"channel", 1}, {"loading", true}})["ok"] == true);
+      CHECK(call("loadModelJson", {{"blockId", "a"}, {"json", model}, {"channel", 1}, {"name", "Clean"}, {"path", "id-1"}})["ok"] == true);
+      CHECK(call("scenes", {{"op", "write"}, {"scene", 3}, {"channels", json::array({
+          {{"blockId", "a"}, {"channel", 1}}})}})["ok"] == true);
+      CHECK(call("scenes", {{"op", "selectChannel"}, {"blockId", "a"}, {"channel", 4}})["ok"] == false);
+      CHECK(call("scenes", {{"op", "selectChannel"}, {"blockId", "x"}, {"channel", 1}})["ok"] == false);
+      CHECK(g_suspends == 0 && g_host_notices == 0);
+      const json block = json::parse(bridge.GetStateJson())["blocks"][0];
+      CHECK(!block["channels"][0].contains("model"));
+      CHECK(block["channels"][1]["model"]["name"] == "Clean");
+      CHECK(block["channels"][1]["model"]["path"] == "id-1");
+      CHECK(block["channels"][1]["inputTrim"] == 0.5);
+      CHECK(block["channels"][2].is_null());
+      CHECK(block["scenes"][0]["channel"] == "A" && block["scenes"][3]["channel"] == "B");
+    }
     openaxe_graph_destroy(graph);
   }
 }
