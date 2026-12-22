@@ -101,6 +101,7 @@ describe('onboarding/tourCatalog', () => {
     const helpers: TourHelpers = {
       ensureView: vi.fn().mockResolvedValue(undefined),
       ensureDialog: vi.fn().mockResolvedValue(undefined),
+      closeDialog: vi.fn().mockResolvedValue(undefined),
       waitForElement: vi.fn().mockResolvedValue(null),
     } as unknown as TourHelpers
     const tabs: string[] = []

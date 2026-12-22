@@ -20,11 +20,11 @@ For the full layout, press **Effect Details** (or **Mixer Details**) in the insp
 - **Reverb**: an **Expert** section with the algorithm's own settings.
 - **Mixer**: a channel strip per input, with pan, phase, mute, solo and a fader, plus the output.
 - **Synth**: the whole [synth console](/docs/synth).
-- **Looper**: your [saved loops](/docs/looper#keep-a-loop), under **Looper Details**.
+- **Looper**: its controls and your [saved loops](/docs/looper#keep-a-loop), under **Looper Details**.
 
 ![The Mixer Details console with per-input channel strips, pan, phase, mute, solo and faders](../../../assets/screenshots/rig-mixer.webp)
 
-Amp, pedal, outboard and cab blocks open **Model Details** instead: see [Amps & cabs](/docs/amps-and-cabs#model-details).
+Amp, pedal, outboard and cab blocks open **Model Details** instead, with their 4 [channels](/docs/amps-and-cabs#channels-a-to-d): see [Amps & cabs](/docs/amps-and-cabs#model-details).
 
 ## Block presets
 
@@ -32,6 +32,7 @@ Amp, pedal, outboard and cab blocks open **Model Details** instead: see [Amps & 
 
 Every block with settings, except the Mixer and Send/Return, has its own preset menu, in the inspector and in Details. Block presets are separate from rig presets: save a delay you like once and use it in any rig.
 
+- Loading one on an amp or cab sets the knobs of the current [channel](/docs/amps-and-cabs#channels-a-to-d), not its model.
 - **Save as** saves the block's settings as a new preset.
 - **Save** updates the preset you loaded; **Revert** goes back to it.
 - **Rename** and **Delete** manage your own.

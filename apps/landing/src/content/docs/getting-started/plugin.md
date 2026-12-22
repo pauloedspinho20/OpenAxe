@@ -58,9 +58,9 @@ Factory presets appear in your DAW's preset menu, and your DAW can automate Open
 
 ## Presets and scenes in the plugin
 
-Your DAW project stores the whole rig with its 8 [scenes](/docs/presets-and-scenes), and reopens on the scene that was active.
+Your DAW project stores the whole rig with its 8 [scenes](/docs/presets-and-scenes) and the [channels](/docs/amps-and-cabs#channels-a-to-d) of its amps and cabs, and reopens on the scene that was active.
 
-To change scene from the timeline or a footswitch, send the plugin MIDI and [map it](/docs/control/midi#map-a-footswitch-to-a-scene-or-preset). Scenes change with the plugin's window closed too. Presets need the window open, and take a moment because another rig loads.
+To change scene from the timeline or a footswitch, send the plugin MIDI and [map it](/docs/control/midi#map-a-footswitch-to-a-scene-or-preset). Scenes change with the plugin's window closed too, and so do the channels they use. There is no separate MIDI or automation control for channels. Presets need the window open, and take a moment because another rig loads.
 
 ## Your data in the plugin
 
