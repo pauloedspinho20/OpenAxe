@@ -58,14 +58,14 @@ per-target status of that split, the migration order, and the latency budget).
 The app has six views, switched from the header (`apps/web/src/appViews.ts`).
 They share the engine, so the rig keeps running whichever one is open.
 
-| View        | What it is                                                                                                     | Where           |
-| ----------- | -------------------------------------------------------------------------------------------------------------- | --------------- |
-| **RIG**     | The 4×10 block grid, up to 4 inputs and 4 outputs, scenes, presets, tuner, MIDI and the Tone3000 model library | every front end |
-| **THEORY**  | Scales, chords, circle of fifths, chord progressions with backing tracks, printable sheets, ear training       | web, desktop    |
-| **TABS**    | Guitar Pro / MusicXML / MIDI / AlphaTex viewer and editor with practice tools, played through the rig          | web, desktop    |
-| **PLAYER**  | Backing tracks with speed, pitch and A-B loops, YouTube/Spotify embeds and a 3D turntable                      | web, desktop    |
-| **VISUALS** | Audio-reactive WebGPU scenes driven by your playing, with presets and recording                                | every front end |
-| **CAPTURE** | Record your own amp, pedal or outboard gear and train a `.nam` model locally                                   | every front end |
+| View        | What it is                                                                                                           | Where           |
+| ----------- | -------------------------------------------------------------------------------------------------------------------- | --------------- |
+| **RIG**     | The 4×10 block grid, up to 4 inputs and 4 outputs, presets with 8 scenes, tuner, MIDI and the Tone3000 model library | every front end |
+| **THEORY**  | Scales, chords, circle of fifths, chord progressions with backing tracks, printable sheets, ear training             | web, desktop    |
+| **TABS**    | Guitar Pro / MusicXML / MIDI / AlphaTex viewer and editor with practice tools, played through the rig                | web, desktop    |
+| **PLAYER**  | Backing tracks with speed, pitch and A-B loops, YouTube/Spotify embeds and a 3D turntable                            | web, desktop    |
+| **VISUALS** | Audio-reactive WebGPU scenes driven by your playing, with presets and recording                                      | every front end |
+| **CAPTURE** | Record your own amp, pedal or outboard gear and train a `.nam` model locally                                         | every front end |
 
 THEORY, TABS and PLAYER are the Media Center: one library and transport,
 three views. The plugin doesn't offer them: in a DAW, the host is the
@@ -100,7 +100,7 @@ also carries the metronome and can send each source to its own output. Issues
   SoundFonts) through the core player, with per-track mute/solo and a
   metronome. Practice: wait mode, count-in, scored runs with a bar heat-map
   and a progress chart, recordings paired to the tab by tapping bar starts,
-  and song-to-scene tone switching that changes the rig section by section.
+  and a preset and scene per section, so the rig changes with the song.
   Export: `.gp`/`.atex`/`.mid`, print (PDF via the browser) and video of the
   scrolling tab (`tabs/videoExport.ts`).
 - **PLAYER:** pitch-preserving speed 0.25–2× (Signalsmith Stretch), ±12
@@ -274,8 +274,8 @@ OpenAxe/
 │   │   │   ├── motion/           # Camera control: MediaPipe hands/face/pose tracking, gestures, neck overlay
 │   │   │   ├── native/           # Desktop/plugin bridge facades (window.openAxe)
 │   │   │   ├── onboarding/       # Guided tours
-│   │   │   ├── presets/          # Preset capture, storage, sharing
-│   │   │   ├── scenes/           # Scene bank
+│   │   │   ├── presets/          # Presets and their 8 scenes: capture, storage, sharing, the move from old data
+│   │   │   ├── scenes/           # Switching presets and scenes; reading the old scene bank
 │   │   │   ├── settings/         # App settings
 │   │   │   ├── state/            # Zustand stores
 │   │   │   ├── storage/          # IndexedDB

@@ -18,11 +18,11 @@ In the app, open **Help** (**?**) → **Keyboard Shortcuts** for this list. On a
 
 ## RIG
 
-| Keys                                 | Action                                         |
-| ------------------------------------ | ---------------------------------------------- |
-| <kbd>1</kbd> to <kbd>8</kbd>         | Switch to preset slot 1–8 in the current scene |
-| Arrow keys                           | Move the focused block to the next free cell   |
-| <kbd>Enter</kbd> or <kbd>Space</kbd> | Select the focused block                       |
+| Keys                                 | Action                                       |
+| ------------------------------------ | -------------------------------------------- |
+| <kbd>1</kbd> to <kbd>8</kbd>         | Switch to scene 1–8 of the current preset    |
+| Arrow keys                           | Move the focused block to the next free cell |
+| <kbd>Enter</kbd> or <kbd>Space</kbd> | Select the focused block                     |
 
 On an EQ curve, the arrow keys and <kbd>Page Up</kbd> / <kbd>Page Down</kbd> move the focused band, and <kbd>Delete</kbd> resets it.
 

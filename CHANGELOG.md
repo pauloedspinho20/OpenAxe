@@ -7,25 +7,45 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 
 ## [Unreleased]
 
+### Presets now hold 8 scenes
+
+- **Preset:** your whole rig (blocks, cables and models), with 8 scenes inside. There is room for 512.
+- **Scene:** one sound of that rig. The 8 scenes share the blocks and cables, and each has its own knobs,
+  bypasses, name, colour and output level. Changing scene has no gap, and delays and reverbs ring on.
+- **What was a scene before** was a list of 8 preset slots. Those lists are gone.
+
+Your presets move to the new format the first time you open this version, and they sound the same. An old
+scene whose presets had the same blocks and models becomes one preset. An old scene that mixed different
+rigs is split into several presets.
+
+**Check your footswitches before you play live.** Switches for slots 1 to 8 now choose scenes 1 to 8 of the
+current preset. Where an old scene was split, some of its sounds are in another preset, so the same switch
+can give a different sound. The report shown after the update lists where every slot went.
+
+Your old presets are kept: Settings → Storage → Presets from before 8 scenes exports, restores or deletes
+them. Backups from this version don't open in older ones, so update the desktop app and the plugin together.
+
 ## [0.23.0] - 2026-12-21
+
 ### Added
+
 - feat: add factory theory/backing media, donations, nav status indicators, and dev tune panel (2ef9455)
 - feat(ui): add HardwareSwitch and HardwareFader primitives (0fcf00c)
 
 ### Fixed
+
 - fix(desktop): support HTTP HEAD in loopback server so camera vision models load (73d88cf)
 - fix(storage): prevent pagehide flush from overwriting imported scenes and presets (3a4103c)
 - fix(e2e): fix CameraIcon strokeWidth prop and Settings tour step order (3a480f8)
 
 ### Changed
+
 - test(e2e): use exact text match for Theory scale label (397f38d)
 - style(ui): smooth small/medium HardwareKnob caps, hover state, and recessed inspector params (4f5d135)
 - style: landing polish, accent text selection, and knob focus outline fix (c1def98)
 - chore(packaging): name desktop and standalone plugin apps OpenAxe (6656882)
 - chore(visuals): update hero cymatics backdrop settings (ad85c60)
 - chore(ui): remove Unicode ellipsis from components and add agent rule (88a527e)
-
-
 
 ## [0.22.0] - 2026-12-21
 

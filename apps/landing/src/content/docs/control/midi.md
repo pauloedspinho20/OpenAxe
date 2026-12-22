@@ -1,11 +1,11 @@
 ---
 title: MIDI control
-description: Switch presets and scenes from a footswitch, and turn any knob from a MIDI controller, with MIDI Learn.
+description: Switch scenes and presets from a footswitch, and turn any knob from a MIDI controller, with MIDI Learn.
 ---
 
 ![MIDI CONTROL dialog with hardware controller and Learn mappings](../../../assets/screenshots/workflow-midi.webp)
 
-OpenAxe listens to MIDI footswitches, pedals and controllers. Map a button to a preset slot or a scene, or a knob or expression pedal to any knob in the rig, by pressing **Learn** and moving the control.
+OpenAxe listens to MIDI footswitches, pedals and controllers. Map a button to a scene or a preset, or a knob or expression pedal to any knob in the rig, by pressing **Learn** and moving the control.
 
 | Where       | Where MIDI comes from                                                                                                |
 | ----------- | -------------------------------------------------------------------------------------------------------------------- |
@@ -30,13 +30,17 @@ Each device card has:
 
 The **Activity Monitor** below them shows the last 100 messages received. Use it to check what your controller sends.
 
-## Map a footswitch to a preset or scene
+## Map a footswitch to a scene or preset
 
 In **MIDI CONTROL**:
 
-- **Preset Slot Triggers**: **Slot 1** to **Slot 8** of the current scene.
-- **Navigation**: **Next Scene** and **Previous Scene**.
-- **Scene Jump Triggers**: type a scene number and press **Add & Learn** to jump straight to that scene.
+- **Scene Triggers**: **Scene 1** to **Scene 8** of the current preset.
+- **Navigation**: **Next** and **Previous Preset**, **Next** and **Previous Scene**.
+- **Preset Triggers**: type a preset's number in the list, 1 to 512, and press **Add & Learn** to jump straight to it.
+
+Scene mappings work in every preset. If you send a preset change and a scene change together, the scene applies to the new preset.
+
+Mappings made before version 0.24 were moved with your presets. [Check them](/docs/presets-and-scenes#coming-from-an-older-version) before you play live.
 
 Press **Learn** on a row (it says **Listening…**), then press the switch. The binding saves straight away, for example **CC 20 (ch 1)**. Learn gives up after 15 seconds if nothing arrives.
 

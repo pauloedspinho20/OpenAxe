@@ -46,7 +46,7 @@ If you connect TONE3000, OpenAxe keeps a sign-in token so you stay connected:
 
 Open **Settings → Storage → User Data**.
 
-- **Export** saves everything to one file, `openaxe-backup-<date>.json`: presets, scenes, preset slots, MIDI mappings, your TONE3000 library, the downloaded models and impulse responses, and your preferences. Media files (backing tracks, tabs) and your TONE3000 sign-in aren't included.
+- **Export** saves everything to one file, `openaxe-backup-<date>.json`: presets with their scenes, the preset list, MIDI mappings, your TONE3000 library, the downloaded models and impulse responses, and your preferences. Media files (backing tracks, tabs) and your TONE3000 sign-in aren't included.
 - **Import** loads a backup and **replaces everything** currently in the app, after you confirm with **Yes, Import & Replace Everything**. The app reloads when it's done.
 
 Use this to move to another browser or computer, or between the web app and the desktop app.
@@ -62,6 +62,10 @@ To share or keep one preset, open the **Preset Manager** and use **Export**. You
 ### Captures
 
 A model you train in CAPTURE can be **Saved to Library** (kept with your other models), **Loaded into Rig**, or saved as a file with **Download .nam**.
+
+### Presets from before 8 scenes
+
+When version 0.24 moved your presets into the new format, it kept the old ones. **Settings → Storage → Presets from before 8 scenes** can export, restore or delete that copy. See [Coming from an older version](/docs/presets-and-scenes#coming-from-an-older-version).
 
 ## Free up space or start over
 

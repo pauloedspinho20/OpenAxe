@@ -26,7 +26,7 @@ export const ROOMS: readonly Room[] = [
     name: 'Rig',
     title: 'Amps, cabs and effects on a grid',
     summary:
-      'Load NAM captures and cab IRs, add effects and a guitar synth, and route them in parallel. Save scenes and banks, map MIDI, tune up.',
+      'Load NAM captures and cab IRs, add effects and a guitar synth, and route them in parallel. Save presets with eight scenes, map MIDI, tune up.',
     image: rig,
     alt: 'The RIG view: amp, cab and effect blocks on the grid with the master section',
   },

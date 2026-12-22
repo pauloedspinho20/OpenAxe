@@ -8,7 +8,7 @@
       "scope": "page",
       "view": "rig",
       "group": "rig",
-      "alt": "The RIG view: scene bar, input rail, signal grid, inspector and output rail",
+      "alt": "The RIG view: preset and scene bar, input rail, signal grid, inspector and output rail",
       "spots": [
         { "file": "apps/landing/src/components/home/Hero.astro", "kind": "astro-import" },
         { "file": "apps/landing/src/data/rooms.ts", "kind": "data" },
@@ -251,7 +251,7 @@
       "group": "docs",
       "selector": "[data-tour=\"scene-bar\"]",
       "padding": 12,
-      "alt": "The scene bar with eight preset slots, scene selector, and SAVE/PRESETS controls",
+      "alt": "The preset bar with the preset's name, REVERT and SAVE, above its eight scenes",
       "spots": [
         {
           "file": "apps/landing/src/content/docs/presets-and-scenes.md",
@@ -676,7 +676,7 @@
       "group": "media",
       "selector": "[data-tour=\"media-setlists\"]",
       "padding": 12,
-      "alt": "Set lists panel in PLAYER for organizing songs and ToneLink scenes",
+      "alt": "Set lists panel in PLAYER for organizing songs and their tones",
       "spots": [
         {
           "file": "apps/landing/src/content/docs/practice/player.md",
@@ -1034,7 +1034,7 @@
       "view": "player",
       "group": "media",
       "padding": 16,
-      "alt": "ToneLink popover in PLAYER linking a song and its section markers to a rig scene",
+      "alt": "ToneLink popover in PLAYER linking the sections of a song to presets and scenes",
       "spots": [
         {
           "file": "apps/landing/src/content/docs/practice/player.md",

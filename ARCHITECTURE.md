@@ -169,9 +169,10 @@ Each step is useful on its own and unblocks the plugin target.
 5. **Preset/scene model in core**, with front ends supplying only storage.
    Half done: the _rig_ state document is core's
    (`openaxe_load_state`/`save`), which is what the plugin writes into the
-   host chunk and what makes the core graph authoritative in a DAW. The
-   preset bank, scene bank and their slot semantics are still the TS model in
-   `apps/web/src/presets` and `apps/web/src/scenes`.
+   host chunk and what makes the core graph authoritative in a DAW. A preset's
+   eight scenes are in that document, and core switches between them (issue
+   #711). The list of 512 presets is still the TS model in
+   `apps/web/src/presets`.
 6. ~~**Generate the UI's param ranges.**~~ Done (issue #72): every
    symbol-mapped knob's min/max comes from `generatedParamRanges.ts`, which
    `scripts/gen-param-schema.mjs` writes from `packages/core/param_schema.json`.
@@ -251,7 +252,7 @@ What lives where:
 
 | Data                                       | Web                                     | Desktop + plugins                     |
 | ------------------------------------------ | --------------------------------------- | ------------------------------------- |
-| Presets, scene bank, preset bank, MIDI map | IndexedDB                               | shared store, one record per key      |
+| Presets, preset list, MIDI map             | IndexedDB                               | shared store, one record per key      |
 | Tone3000 library metadata                  | IndexedDB                               | shared store                          |
 | Cached `.nam` / IR blobs                   | IndexedDB                               | shared store, fetched via `/__asset/` |
 | Trained captures (CAPTURE → Save)          | IndexedDB asset cache                   | shared store                          |

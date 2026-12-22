@@ -56,7 +56,7 @@ Each needs the right block on the grid first.
 
 Five gestures are recognised: **Open Palm**, **Fist**, **Point**, **Head Nod** and **Raised Hand**. Hold one briefly to trigger it.
 
-- **Switch presets**: turn on **Gesture preset switching** and choose what each gesture does: **Next preset**, **Previous preset**, **Next scene**, **Previous scene** or **Nothing**. By default an open palm goes forward and a fist goes back.
+- **Switch scenes and presets**: turn on **Gesture scene & preset switching** and choose what each gesture does: **Next scene**, **Previous scene**, **Next preset**, **Previous preset** or **Nothing**. By default an open palm goes to the next scene and a fist to the previous one.
 - **As MIDI**: with **Send gestures as MIDI** on, gestures arrive in [MIDI CONTROL](/docs/control/midi) as a **Camera** device. Press **Learn** and make the gesture to map it like a footswitch.
 - **Synth expression**: **Synth expression CC** sends a movement to the synth as expression (CC 11) or mod wheel (CC 1).
 

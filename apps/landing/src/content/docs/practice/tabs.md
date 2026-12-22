@@ -60,7 +60,7 @@ Pair a recording with the tab in the inspector's **Sync** tab, tap the bar lines
 
 ### Switch your tone with the song
 
-Link a song to a rig scene in the inspector's **Tone** tab, and the rig switches slots as the song reaches each section. See [ToneLink](/docs/practice/player#tonelink).
+Link the sections of a song to presets and scenes in the inspector's **Tone** tab, and the rig switches as the song reaches each one. See [ToneLink](/docs/practice/player#tonelink).
 
 ## Write and edit
 

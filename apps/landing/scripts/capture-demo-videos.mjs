@@ -241,11 +241,17 @@ async function main() {
 
     if (want('scenes-switch')) {
       await recordClip(browser, tmpDir, 'scenes-switch', async (page, nowSec) => {
+        // The starter preset's Delay is off, a slapback or a longer echo, so its knobs
+        // and the bypassed blocks show what each scene changes.
+        await page
+          .getByRole('button', { name: 'Delay block - click or Enter to edit, arrow keys to move' })
+          .click()
+        await page.evaluate(() => document.activeElement?.blur())
         const startSec = nowSec()
-        await page.waitForTimeout(400)
-        for (const slot of ['2', '3', '4', '1']) {
-          await page.keyboard.press(slot)
-          await page.waitForTimeout(950)
+        await page.waitForTimeout(500)
+        for (const scene of ['3', '4', '5', '6', '1']) {
+          await page.keyboard.press(scene)
+          await page.waitForTimeout(1000)
         }
         return { startSec, endSec: nowSec() }
       })
@@ -253,6 +259,9 @@ async function main() {
 
     if (want('grid-place-block')) {
       await recordClip(browser, tmpDir, 'grid-place-block', async (page, nowSec) => {
+        // The second starter preset leaves room on the grid.
+        await page.getByRole('button', { name: 'Next preset', exact: true }).click()
+        await page.getByRole('button', { name: '1 Flat', exact: true }).waitFor()
         const startSec = nowSec()
         await page.waitForTimeout(300)
         for (const [row, col, name] of [

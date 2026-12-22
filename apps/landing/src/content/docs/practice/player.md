@@ -32,13 +32,13 @@ Press **Import**, or drop files on the view: MP3, WAV, FLAC, OGG, M4A, AAC, Opus
 
 ## ToneLink
 
-![ToneLink popover in PLAYER linking a song and its section markers to a rig scene](../../../assets/screenshots/player-tonelink.webp)
+![ToneLink popover in PLAYER linking the sections of a song to presets and scenes](../../../assets/screenshots/player-tonelink.webp)
 
-**Tone** links the song to a scene of your rig. Opening the song switches to that scene, and with **Follow sections** on, each marker can switch to a different slot as the song reaches it: clean for the verse, drive for the chorus. **Apply now** switches straight away.
+**Tone** links the song to your rig. Choose a preset and one of its scenes for **Start**, and opening the song switches to it. With **Follow sections** on, each marker can switch to another scene or preset as the song reaches it: clean for the verse, drive for the chorus. Scenes of one preset change without a gap. **Apply now** switches straight away.
 
 ## Set lists
 
-![Set lists panel in PLAYER for organizing songs and ToneLink scenes](../../../assets/screenshots/player-setlists.webp)
+![Set lists panel in PLAYER for organizing songs and their tones](../../../assets/screenshots/player-setlists.webp)
 
 In the library, **Sets** holds your set lists:
 
@@ -50,7 +50,7 @@ Deleting a set keeps its songs in the library.
 
 ## Share a practice pack
 
-From a song's **⋯** menu in the library, **Share as practice pack** saves one `.oapack` file with the song, its paired recording, loops, markers, notes and practice settings. Import the file to open it on another computer, or send it to a friend. Your play history and favourites stay with you, and the receiver links their own scene under **Tone**. YouTube and Spotify links can't be packed.
+From a song's **⋯** menu in the library, **Share as practice pack** saves one `.oapack` file with the song, its paired recording, loops, markers, notes and practice settings. Import the file to open it on another computer, or send it to a friend. Your play history and favourites stay with you, and the receiver links their own presets under **Tone**. YouTube and Spotify links can't be packed.
 
 ## The mini player
 
