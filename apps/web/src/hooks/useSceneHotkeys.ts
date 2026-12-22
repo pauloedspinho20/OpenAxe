@@ -30,7 +30,7 @@ export function useSceneHotkeys(enabled = true): void {
       if (e.key < '1' || e.key > '8') return
       e.preventDefault()
       const index = Number(e.key) - 1
-      if (presetScenesEnabled()) SceneNavigator.selectPresetScene(index)
+      if (presetScenesEnabled()) void SceneNavigator.selectPresetScene(index)
       else void SceneNavigator.goToSlot(index, { source: 'keyboard' })
     }
     window.addEventListener('keydown', onKey)

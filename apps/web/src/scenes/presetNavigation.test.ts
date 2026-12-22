@@ -98,6 +98,15 @@ describe('preset navigation', () => {
     expect(loaded()).toEqual(['c'])
   })
 
+  it('goes to a scene of a preset, loading it only when it is not the current one', async () => {
+    await SceneNavigator.goToRig('c', 3)
+    await vi.waitFor(() => expect(scene()).toBe(3))
+    await SceneNavigator.goToRig('c', 5)
+    expect([active(), scene(), loaded()]).toEqual([500, 5, ['c']])
+    await SceneNavigator.goToRig('deleted', 1)
+    expect([active(), scene()]).toEqual([500, 5])
+  })
+
   it('refuses a number outside the list and keeps the current preset', async () => {
     await SceneNavigator.goToPreset(7)
     expect(await SceneNavigator.goToPreset(512)).toMatchObject({ ok: false })

@@ -353,10 +353,11 @@ export const SceneNavigator = {
    * Choose one of the current preset's eight scenes. One chosen while a preset is
    * loading belongs to that preset: footswitches often send both together.
    */
-  selectPresetScene(scene: number): void {
+  selectPresetScene(scene: number): Promise<void> {
     const select = () => useGraphStore.getState().selectScene(scene)
-    if (queued === 0) select()
-    else void enqueue(async () => select())
+    if (queued > 0) return enqueue(async () => select())
+    select()
+    return Promise.resolve()
   },
 
   stepPresetScene(step: 1 | -1): void {
@@ -366,6 +367,17 @@ export const SceneNavigator = {
     }
     if (queued === 0) go()
     else void enqueue(async () => go())
+  },
+
+  /** One scene of a preset, loading the preset only when another one is current. */
+  goToRig(presetId: string, scene: number): Promise<void> {
+    const { slots } = usePresetBankStore.getState()
+    const bankSlot = slots.indexOf(presetId)
+    if (bankSlot < 0) return Promise.resolve()
+    const loaded = useCurrentPresetStore.getState().saved?.id === presetId
+    const ready =
+      loaded && activePreset() === bankSlot ? Promise.resolve() : requestPreset(bankSlot)
+    return Promise.all([ready, SceneNavigator.selectPresetScene(scene)]).then(() => undefined)
   },
 
   /** Load the current preset again as it was last saved. */

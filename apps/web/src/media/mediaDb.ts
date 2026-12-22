@@ -99,6 +99,15 @@ export interface SongTone {
   sections: Record<string, number>
   /** Switch slots automatically at sections during playback. */
   follow: boolean
+  /** The same links once presets hold eight scenes (issue #712), by section key. */
+  rig?: Record<string, RigTone>
+}
+
+/** One of a preset's eight scenes. The preset is a presetStore id, so moving it in the list is safe. */
+export interface RigTone {
+  presetId: string
+  /** 0-7 */
+  scene: number
 }
 
 export interface TabViewState {

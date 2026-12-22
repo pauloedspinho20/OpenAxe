@@ -79,7 +79,7 @@ export function PresetSceneBar() {
             title={label(i)}
             tone="led-on"
             active={i === active}
-            onClick={() => SceneNavigator.selectPresetScene(i)}
+            onClick={() => void SceneNavigator.selectPresetScene(i)}
             onContextMenu={(e) => {
               e.preventDefault()
               setMenu({ scene: i, anchor: { x: e.clientX, y: e.clientY } })

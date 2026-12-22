@@ -40,7 +40,7 @@ export function executeMidiAction(action: MidiAction): void {
 function executePresetSceneAction(action: MidiAction): void {
   switch (action.kind) {
     case 'slot':
-      SceneNavigator.selectPresetScene(action.slot)
+      void SceneNavigator.selectPresetScene(action.slot)
       break
     case 'nextSlot':
       SceneNavigator.stepPresetScene(1)

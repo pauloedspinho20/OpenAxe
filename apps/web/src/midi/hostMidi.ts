@@ -80,7 +80,7 @@ export async function openHostMidi(
         const reply = await bridge.hostMidi({ op: 'poll' })
         if (reply.ok && reply.sceneChanges !== sceneChanges) {
           sceneChanges = reply.sceneChanges
-          SceneNavigator.selectPresetScene(reply.scene)
+          void SceneNavigator.selectPresetScene(reply.scene)
         }
         return {
           ok: reply.ok,

@@ -42,7 +42,7 @@ export function PresetBar({ rig }: { rig: GraphRig | null }) {
     setReverting(false)
     const scene = useGraphStore.getState().activeScene
     void SceneNavigator.reloadActive()
-    SceneNavigator.selectPresetScene(scene)
+    void SceneNavigator.selectPresetScene(scene)
   }
 
   return (

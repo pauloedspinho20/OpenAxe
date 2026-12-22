@@ -1586,6 +1586,12 @@
   color: var(--ink-2);
 }
 
+.toneRig {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
 .toneList [data-openaxe-select] {
   min-width: 0;
 }
