@@ -322,19 +322,19 @@ that includes the footswitch setup, screenshots and a demo video. Nothing had to
 
 The quality targets of section 8, on 2026-12-22 (development Mac, macOS 14):
 
-| Area                  | Result                                                                                                                                                         |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Drift                 | Pass, core test                                                                                                                                                |
-| Overdub timing        | Pass, core test                                                                                                                                                |
-| Seams and transitions | Pass, core test. **Listening: open**                                                                                                                           |
-| Scene change          | Pass, core test                                                                                                                                                |
-| Press timing          | Core test passes. Chromium and Firefox p95 under 2 ms. Safari's engine had a fault, now fixed; on a busy Mac 4 of 6 runs were under 2 ms. **Real pedal: open** |
-| Sync                  | Pass, core test. **Real DAW: open**                                                                                                                            |
-| Real-time safety      | Pass: realtime test, and RealtimeSanitizer (LLVM 21) over 87,200 blocks in all six states                                                                      |
-| CPU                   | Pass: 0.09% mean in the most expensive state                                                                                                                   |
-| Memory                | Pass: 92 MB at 48 kHz                                                                                                                                          |
-| Save and reload       | Pass, core, web and native tests                                                                                                                               |
-| Hands-free use        | Pass in a browser with a simulated pedal. **[Manual script](../looper-hands-free-test.md) on the three platforms: open**                                       |
+| Area                  | Result                                                                                                                                                                                                                                      |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Drift                 | Pass, core test                                                                                                                                                                                                                             |
+| Overdub timing        | Pass, core test                                                                                                                                                                                                                             |
+| Seams and transitions | Pass, core test. **Listening: open**                                                                                                                                                                                                        |
+| Scene change          | Pass, core test                                                                                                                                                                                                                             |
+| Press timing          | Core test passes. Browser p95 under 2 ms in 14 of 16 runs of Chromium and Firefox, and in 6 of 6 of macOS WebKit after a fix. The two misses (3 and 16 ms) were on a very busy Mac. WebKit on Linux is measured by CI. **Real pedal: open** |
+| Sync                  | Pass, core test. **Real DAW: open**                                                                                                                                                                                                         |
+| Real-time safety      | Pass: realtime test, and RealtimeSanitizer (LLVM 21) over 87,200 blocks in all six states                                                                                                                                                   |
+| CPU                   | Pass: 0.09% mean in the most expensive state                                                                                                                                                                                                |
+| Memory                | Pass: 92 MB at 48 kHz                                                                                                                                                                                                                       |
+| Save and reload       | Pass, core, web and native tests                                                                                                                                                                                                            |
+| Hands-free use        | Pass in a browser with a simulated pedal. **[Manual script](../looper-hands-free-test.md) on the three platforms: open**                                                                                                                    |
 
 If scope must shrink, cut in this order: preset-linked loops (R9), then sync (R6).
 

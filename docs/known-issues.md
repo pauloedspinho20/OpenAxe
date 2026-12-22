@@ -193,6 +193,8 @@ not found` when a scene compiles. A `Fn().setLayout()` function becomes one
   to 25 ms wrong on macOS and about 100 ms on Linux.
 - **Workaround:** `apps/web/src/engine/pressClock.ts` ignores a timestamp that is
   not near `currentTime`, and reads the render time instead (`pressClock.test.ts`).
+  That time moves a whole audio burst at a time, so it takes more readings (`RENDERED`).
+  Keep those settings away from the other browsers: they let in Firefox's odd readings.
 
 ## MediaPipe Tasks Vision (`@mediapipe/tasks-vision`, camera control)
 

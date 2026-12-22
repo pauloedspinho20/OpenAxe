@@ -6,7 +6,7 @@ const RATE = 48000
 
 /** A sound card that renders `buffer` frames at a time, seen from a page that is often busy. */
 function device(buffer: number, latency = 0.012, steps = false, webkit = false) {
-  const state = { now: 5000, started: 1000 }
+  const state = { now: 5000, started: 1000, odd: 0 }
   const period = buffer / RATE
   const context = {
     sampleRate: RATE,
@@ -18,7 +18,7 @@ function device(buffer: number, latency = 0.012, steps = false, webkit = false) 
       // WebKit: divided by the sample rate once too often.
       if (webkit) return { contextTime: rendered / RATE, performanceTime: Math.floor(state.now) }
       // Firefox: both times are "now", and the audio one moves a burst at a time.
-      if (steps) return { contextTime: rendered, performanceTime: state.now }
+      if (steps) return { contextTime: rendered + state.odd, performanceTime: state.now }
       return {
         contextTime: rendered - latency,
         performanceTime: state.started + rendered * 1000 + Math.random() * 0.6,
@@ -65,6 +65,24 @@ describe('PressClock', () => {
     }
     off.sort((a, b) => a - b)
     expect(off[189]).toBeLessThan(2)
+  })
+
+  it('is not moved by a few readings that are too high, as Firefox has', () => {
+    const { state, clock } = device(128, undefined, true)
+    const read = (times: number) => {
+      for (let i = 0; i < times; i++) {
+        state.now += 50.3
+        clock.sample()
+      }
+    }
+    read(150)
+    const start = state.now
+    const before = clock.frameOf(start)
+    state.odd = 0.015
+    read(5)
+    state.odd = 0
+    const off = (clock.frameOf(state.now) - before) / (RATE / 1000) - (state.now - start)
+    expect(Math.abs(off)).toBeLessThan(1)
   })
 
   it('starts over when the audio clock jumps, as after a suspend', () => {
