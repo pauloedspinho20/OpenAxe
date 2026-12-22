@@ -48,6 +48,10 @@ Switches can send a **Note On**, a **Program Change** or a **Control Change**. F
 
 While the dialog is open, your mappings don't change the rig, so you can test your switches safely.
 
+## Map footswitches to the Looper
+
+Under **Looper**, **Learn** a switch for each action: **Record**, **Play**, **Overdub**, **Stop**, **Undo / Redo**, **Clear**, **Half Speed**, **Reverse**, **Once** and **Cycle**, which runs the whole Looper from one switch. They work in every preset that has a Looper, and do nothing in the others. See [Looper: set up your footswitches](/docs/looper#set-up-your-footswitches).
+
 ## Map a knob or pedal to a parameter
 
 <video src="/media/midi-learn-knob.webm" autoplay muted loop controls playsinline style="width: 100%; border-radius: 8px;"></video>

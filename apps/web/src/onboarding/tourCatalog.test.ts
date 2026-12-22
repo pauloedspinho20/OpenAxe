@@ -21,7 +21,7 @@ function makeCtx(overrides: Partial<TourRuntimeContext> = {}): TourRuntimeContex
 }
 
 describe('onboarding/tourCatalog', () => {
-  it('defines all 17 tours and resolves contextual view ids', () => {
+  it('defines all 18 tours and resolves contextual view ids', () => {
     expect(TOUR_CATALOG.map((t) => t.id)).toEqual([
       'welcome',
       'rig',
@@ -35,6 +35,7 @@ describe('onboarding/tourCatalog', () => {
       'global-mixer',
       'block-details',
       'synth',
+      'looper',
       'camera-control',
       'scenes-presets',
       'tone3000',

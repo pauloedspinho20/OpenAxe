@@ -942,6 +942,57 @@
       ]
     },
     {
+      "id": "feature-looper",
+      "file": "apps/landing/src/assets/screenshots/feature-looper.webp",
+      "mediaType": "image",
+      "scope": "page",
+      "view": "rig",
+      "group": "docs",
+      "alt": "The Looper playing a loop, with its transport buttons, Loop Level, Sync and Count-in",
+      "spots": [
+        {
+          "file": "apps/landing/src/content/docs/looper.mdx",
+          "kind": "markdown"
+        }
+      ]
+    },
+    {
+      "id": "looper-library",
+      "file": "apps/landing/src/assets/screenshots/looper-library.webp",
+      "mediaType": "image",
+      "scope": "modal",
+      "view": "rig",
+      "group": "docs",
+      "selector": "[role=\"dialog\"][aria-label=\"Looper Details\"]",
+      "padding": 16,
+      "alt": "Looper Details with saved loops, their length and tempo, and the loop that opens with the preset",
+      "spots": [
+        {
+          "file": "apps/landing/src/content/docs/looper.mdx",
+          "kind": "markdown",
+          "section": "## Keep a loop"
+        }
+      ]
+    },
+    {
+      "id": "looper-midi",
+      "file": "apps/landing/src/assets/screenshots/looper-midi.webp",
+      "mediaType": "image",
+      "scope": "component",
+      "view": "rig",
+      "group": "docs",
+      "selector": "[data-tour=\"midi-looper\"]",
+      "padding": 12,
+      "alt": "The Looper actions in MIDI CONTROL, each with a Learn button",
+      "spots": [
+        {
+          "file": "apps/landing/src/content/docs/looper.mdx",
+          "kind": "markdown",
+          "section": "## Set up your footswitches"
+        }
+      ]
+    },
+    {
       "id": "synth-factory-patches",
       "file": "apps/landing/src/assets/screenshots/synth-factory-patches.webp",
       "mediaType": "image",

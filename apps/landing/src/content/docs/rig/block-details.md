@@ -20,6 +20,7 @@ For the full layout, press **Effect Details** (or **Mixer Details**) in the insp
 - **Reverb**: an **Expert** section with the algorithm's own settings.
 - **Mixer**: a channel strip per input, with pan, phase, mute, solo and a fader, plus the output.
 - **Synth**: the whole [synth console](/docs/synth).
+- **Looper**: your [saved loops](/docs/looper#keep-a-loop), under **Looper Details**.
 
 ![The Mixer Details console with per-input channel strips, pan, phase, mute, solo and faders](../../../assets/screenshots/rig-mixer.webp)
 

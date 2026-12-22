@@ -188,7 +188,7 @@ test('picks, copies, swaps and clears channels by keyboard', async ({ page }) =>
 
   // Down the side, between the knobs and the buttons, in the height the panel had anyway.
   const panel = page.locator('[data-tour="block-inspector"]')
-  for (const width of [1440, 1280, 1100, 1024, 960]) {
+  for (const width of [1440, 1280, 1100, 1099, 1024, 1023, 960]) {
     await page.setViewportSize({ width, height: 720 })
     const box = async (of: Locator) => (await of.boundingBox())!
     const [a, d] = [

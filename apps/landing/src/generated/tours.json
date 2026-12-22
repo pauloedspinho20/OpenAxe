@@ -66,6 +66,11 @@
     "description": "Guitar pitch tracking, 3 VCOs, 24 dB Ladder Filter, envelopes, and modulation"
   },
   {
+    "id": "looper",
+    "title": "Looper",
+    "description": "Record, overdub, tempo sync, saved loops, and footswitch control"
+  },
+  {
     "id": "camera-control",
     "title": "Camera & Motion Control",
     "description": "On-device head, mouth & hand tracking for knobs, VISUALS, and THEORY"

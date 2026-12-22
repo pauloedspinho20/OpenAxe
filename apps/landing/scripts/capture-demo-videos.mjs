@@ -280,6 +280,35 @@ async function main() {
       })
     }
 
+    if (want('looper-live')) {
+      await recordClip(browser, tmpDir, 'looper-live', async (page, nowSec) => {
+        await page
+          .getByRole('button', { name: 'Add a block at row 1, column 7', exact: true })
+          .click()
+        await page.getByRole('menuitem', { name: 'Looper', exact: true }).click()
+        await page.getByRole('button', { name: /^Looper block/ }).click()
+        const press = (name) =>
+          page
+            .getByRole('group', { name: 'Looper' })
+            .getByRole('button', { name, exact: true })
+            .click()
+        await page.waitForTimeout(300)
+        const startSec = nowSec()
+        await page.waitForTimeout(500)
+        await press('Record')
+        await page.waitForTimeout(2500)
+        await press('Overdub')
+        await page.waitForTimeout(2500)
+        await press('Overdub')
+        await page.waitForTimeout(1500)
+        await press('Undo')
+        await page.waitForTimeout(1500)
+        await press('Stop')
+        await page.waitForTimeout(700)
+        return { startSec, endSec: nowSec() }
+      })
+    }
+
     if (want('midi-learn-knob')) {
       await recordClip(browser, tmpDir, 'midi-learn-knob', async (page, nowSec) => {
         // Enable MIDI once so right-click "MIDI Learn…" is available on knobs

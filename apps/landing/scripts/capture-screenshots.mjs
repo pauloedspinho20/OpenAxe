@@ -125,6 +125,9 @@ const RIG_PHASE_IDS = [
   'rig-eq-graphic',
   'rig-send-return',
   'synth-factory-patches',
+  'feature-looper',
+  'looper-library',
+  'looper-midi',
   'doc-camera-mapping',
   'tuner-mini-rail',
   'doc-output-dialog',
@@ -777,6 +780,59 @@ async function main() {
 }
 
 /** The RIG view shots (hero, workflow, docs components, settings, and all 12 effects). */
+/** A Looper at the end of row 1, with a two-bar loop of the DI sample and a library. */
+async function captureLooperShots(page) {
+  if (!['feature-looper', 'looper-library', 'looper-midi'].some(want)) return
+  await setFinish(page, 'dark')
+  await addBlockAt(page, 1, 9, 'Looper')
+  await page.getByRole('button', { name: /^Looper block/ }).click()
+  const looper = page.getByRole('group', { name: 'Looper' })
+  const press = (name) => looper.getByRole('button', { name, exact: true }).click()
+  await page.getByRole('button', { name: 'Sync the loop to the tempo' }).click()
+  await press('Record')
+  await page.getByRole('button', { name: /^Looper block, recording/ }).waitFor({ timeout: 10000 })
+  await page.waitForTimeout(3400)
+  await press('Play')
+  await page.getByRole('button', { name: /^Looper block, playing/ }).waitFor({ timeout: 10000 })
+
+  const details = page.getByRole('dialog', { name: 'Looper Details' })
+  await page.getByRole('button', { name: 'Looper Details', exact: true }).click()
+  await details.waitFor({ state: 'visible' })
+  for (const name of ['Verse Riff', 'Chorus Chords']) {
+    await details.getByRole('button', { name: 'Save Loop', exact: true }).click()
+    await details.getByRole('textbox').last().fill(name)
+    await details.getByRole('button', { name: 'Save', exact: true }).click()
+    await details.getByRole('button', { name: `Load ${name}`, exact: true }).waitFor()
+  }
+  await details.getByRole('combobox', { name: 'Loop that opens with this preset' }).click()
+  await page.getByRole('option', { name: 'Verse Riff', exact: true }).click()
+  if (want('looper-library')) {
+    await details.locator('[data-tour="looper-library"]').scrollIntoViewIfNeeded()
+    // The panel alone, once the notices about the saves are gone.
+    await page
+      .getByText(/^Saved loop “/)
+      .first()
+      .waitFor({ state: 'hidden', timeout: 15000 })
+    await captureElementShot(page, 'looper-library', details.locator(':scope > *').last(), 16, 300)
+  }
+  await page.keyboard.press('Escape')
+  await details.waitFor({ state: 'hidden' })
+  if (want('feature-looper')) await capturePageShot(page, 'feature-looper', 900)
+
+  if (want('looper-midi')) {
+    const midiDialog = page.getByRole('dialog', { name: 'MIDI CONTROL' })
+    await page.getByRole('button', { name: 'MIDI', exact: true }).click()
+    await midiDialog.waitFor({ state: 'visible' })
+    const enable = midiDialog.getByRole('button', { name: 'Enable MIDI', exact: true })
+    if (await enable.isVisible().catch(() => false)) await enable.click()
+    const section = midiDialog.locator('[data-tour="midi-looper"]')
+    await section.scrollIntoViewIfNeeded()
+    await captureElementShot(page, 'looper-midi', section, 12, 250)
+    await midiDialog.getByRole('button', { name: 'Close', exact: true }).click()
+    await midiDialog.waitFor({ state: 'hidden' })
+  }
+}
+
 async function captureRigShots(page) {
   // Enrich the second starter preset, Tone Shaper (row 1: Comp col 1, EQ col 2), into a
   // realistic studio rig:
@@ -1094,6 +1150,8 @@ async function captureRigShots(page) {
       { settleMs: 200 },
     )
   }
+
+  await captureLooperShots(page)
 
   // 6. Settings tabs (all 7 tabs)
   const settingsShots = [
