@@ -150,7 +150,7 @@ therefore still filling up after the fade, as if the notes before the switch had
 not been played into it. An amp and a cab that change in the same scene change
 fade over the same samples.
 
-The rig document does not store channels yet (#729).
+The rig document stores all four as version 3, see below.
 
 ## Rig state wire format (issues #119, #120)
 
@@ -234,6 +234,18 @@ Field notes:
   `slim_size`. On load the block's own fields apply to every scene first, so a
   missing or damaged entry falls back to them. Builds from before scenes refuse
   version 2 rather than load it wrongly.
+- **Channels** (issue #729) make it `"schemaVersion": 3`; a rig without them is
+  still written as 1 or 2, and all three load. Each block that has channels gains
+  `"channels"`, four entries for A to D with that channel's `inputTrim`,
+  `outputTrim`, `model` or `ir`, and all its `params`, calibration and slim size
+  included. An entry is `null` for a channel never used. Its `"scenes"` then hold
+  only `"channel": "A".."D"` and `bypass`; in a rig without scenes, those two are
+  on the block. Embedded assets move to the root's `"assets"`, base64 by SHA-256:
+  `{"<hash>": "<payload>"}`, once for every channel and block whose `hash` names
+  it. A letter the document has no channel for plays A, and an asset that cannot be
+  found leaves only its own channel empty. Builds from before channels refuse
+  version 3. Version 1 and 2 documents load with channels off; turning the eight
+  scenes of a version 2 document into channels is #732.
 - **`automationSlots`** (issue #121, optional) maps automation slots to the
   blocks they are bound to: `{"3": {"blockId": "0"}, "11": {"blockId": "1"}}`.
   Slot 0 is permanently the master bus and never appears; values don't ride

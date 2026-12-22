@@ -24,7 +24,8 @@ namespace openaxe::state {
 //                              an unknown future format
 // 2 adds scenes (issue #711). A rig without them is still written as 1, so
 // builds from before scenes keep opening it.
-inline constexpr int kCurrentSchemaVersion = 2;
+// 3 adds channels (issue #729). A rig without them is still written as 1 or 2.
+inline constexpr int kCurrentSchemaVersion = 3;
 
 // Serializes the engine's entire rig - blocks (kind, row/col, params by
 // symbol, bypass, I/O trims, reverb algorithm / delay model choice), edges,
