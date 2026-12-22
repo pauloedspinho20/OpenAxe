@@ -72,6 +72,7 @@ export interface OpenAxeCoreState {
     relayMuted?: boolean
     /** A hardware Return's delay compensation, ms (issue #566). */
     relayCompensationMs?: number
+    scenes?: OpenAxeCoreScene[]
   }[]
   edges: {
     id: string
@@ -80,6 +81,21 @@ export interface OpenAxeCoreState {
   }[]
   masterLevel?: number
   masterMuted?: boolean
+  /** With scenes (issue #712): each block's settings are in its own `scenes` instead. */
+  activeScene?: number
+  scenes?: { level?: number; name?: string; color?: string }[]
+}
+
+/** One of a block's eight scenes in the core's document. */
+export interface OpenAxeCoreScene {
+  bypass?: boolean
+  inputTrim?: number
+  outputTrim?: number
+  reverbAlgorithm?: string
+  delayModel?: string
+  synthConfig?: Record<string, unknown>
+  relayMuted?: boolean
+  params?: Record<string, number>
 }
 
 export interface OpenAxeBlockParam {
@@ -316,6 +332,14 @@ export interface OpenAxeBridge {
     liveMuted: boolean
     tunerPort: number
   }): Promise<OpenAxeOk>
+  /**
+   * Scenes (issue #712), by `op`: `enable` answers with the current scene and the
+   * levels, `recall`, `setLevel` and `setLabel` take a `scene`, and `write` applies
+   * block calls (`writes`, each with its `method`) to a scene that is not playing.
+   */
+  scenes(
+    args: { op: string; stage?: boolean } & Record<string, unknown>,
+  ): Promise<OpenAxeOk & { current?: number; levels?: number[] }>
   /** Core metronome (issues #700). Desktop standalone only. */
   metronome(
     args: { op: string } & Record<string, unknown>,
@@ -668,6 +692,9 @@ class NativeBridge implements OpenAxeBridge {
   }
   setRailLiveState(args: { auditionPort: number; liveMuted: boolean; tunerPort: number }) {
     return this.call<OpenAxeOk>('setRailLiveState', args)
+  }
+  scenes(args: { op: string; stage?: boolean } & Record<string, unknown>) {
+    return this.call<OpenAxeOk & { current?: number; levels?: number[] }>('scenes', args)
   }
   metronome(args: { op: string } & Record<string, unknown>) {
     return this.call<OpenAxeOk & { enabled?: boolean; meter?: number }>('metronome', args)

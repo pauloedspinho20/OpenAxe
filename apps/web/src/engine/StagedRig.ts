@@ -2,7 +2,7 @@ import type { BlockKind } from './blocks/Block'
 import type { Jack } from './gridConfig'
 import { canConnect, type ValidatableBlock } from './graphValidation'
 import { RigBlock } from './RigBlock'
-import { SceneWriter } from './SceneWriter'
+import { SceneWriter, WorkletScenes } from './SceneWriter'
 import {
   type RigBlockPort,
   type RigConnectResult,
@@ -127,7 +127,9 @@ export class StagedRig implements StagedPresetRig {
 
   async enableScenes(): Promise<SceneWriter | null> {
     this.assertOpen()
-    if (await this.worklet.enableScenes(true)) this.scenes = new SceneWriter(this.worklet, true)
+    if (await this.worklet.enableScenes(true)) {
+      this.scenes = new SceneWriter(new WorkletScenes(this.worklet, true))
+    }
     return this.scenes
   }
 

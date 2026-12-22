@@ -5,6 +5,7 @@ import { useGraphStore } from '../state/graphStore'
 import { diInputGain, useIOStore } from '../state/ioStore'
 import { liveInputGain } from '../audio/micFeedbackGuard'
 import type { EngineStatus } from '../hooks/useAudioEngine'
+import type { PresetScene } from '../presets/types'
 import { NativeGraphRig } from '../native/NativeGraphRig'
 import { NativeAnalyser } from '../native/NativeAnalyser'
 import { NativeAudioContext } from '../native/NativeAudioContext'
@@ -432,14 +433,23 @@ export function useNativeAudioEngine() {
         // what is there and push it into the store, rather than letting
         // bindGraphRig reconcile the store's (browser-storage) idea of the rig
         // onto the core and duplicate or clobber it (issue #300 D1/D2).
+        let known: PresetScene[] | undefined
         if (!shellOwnsAudioDevice()) {
           const adopted = await rig.adoptFromCore()
           if (adopted && adopted.blocks.length > 0) {
             useGraphStore
               .getState()
-              .loadGraph(adopted.blocks, adopted.edges, adopted.masterLevel, adopted.masterMuted)
+              .loadGraph(
+                adopted.blocks,
+                adopted.edges,
+                adopted.masterLevel,
+                adopted.masterMuted,
+                adopted.scenes,
+              )
+            known = adopted.scenes?.scenes
           }
         }
+        await rig.enableScenes(known)
 
         unbindRef.current = bindGraphRig(useGraphStore, rig)
 

@@ -1,0 +1,92 @@
+// The plugin bridge's preset scenes (issue #712): writing a scene that is not playing
+// changes neither what plays nor the host's automation, and the host's document holds
+// every scene with its name. No SDK: tests/stubs stands in for iPlug2.
+#include <cstdio>
+#include <string>
+
+#include <nlohmann/json.hpp>
+
+#include "openaxe/api.h"
+#include "plugin.h"
+#include "plugin_state.h"
+#include "vst_bridge.h"
+
+using nlohmann::json;
+
+static int g_failures = 0;
+#define CHECK(cond) do { if (!(cond)) { std::fprintf(stderr, "CHECK failed: %s (%s:%d)\n", #cond, __FILE__, __LINE__); ++g_failures; } } while (0)
+
+static int g_host_notices = 0;
+static int g_suspends = 0;
+
+OpenAxePlugin::OpenAxePlugin(const iplug::InstanceInfo&) {}
+OpenAxePlugin::~OpenAxePlugin() = default;
+bool OpenAxePlugin::BeginSuspend() const { ++g_suspends; return true; }
+void OpenAxePlugin::EndSuspend() const {}
+bool OpenAxePlugin::NotifyHostParamChangedFromUI(int32_t, int32_t, float) { ++g_host_notices; return true; }
+void OpenAxePlugin::SetInputChannelModeName(const std::string&) {}
+std::string OpenAxePlugin::InputChannelModeNameValue() const { return "stereo"; }
+int OpenAxePlugin::LoadIrWavFromBytes(int32_t, const std::vector<uint8_t>&, std::string*) { return -1; }
+
+int main() {
+  OpenAxeGraph* graph = openaxe_graph_create();
+  openaxe_reset(graph, 48000.0, 128);
+  OpenAxePlugin plugin{iplug::InstanceInfo{}};
+  openaxe_vst3::VstBridge bridge(&plugin, graph);
+  const auto call = [&](const std::string& method, const json& args) {
+    return json::parse(bridge.HandleMessage(json{{"method", "openAxe." + method}, {"args", args}, {"id", 1}}.dump()));
+  };
+  const auto feedback = [&] {
+    return call("getParam", {{"blockId", "d"}, {"key", "feedback"}})["value"].get<float>();
+  };
+
+  CHECK(call("scenes", {{"op", "recall"}, {"scene", 1}})["ok"] == false);
+  const json on = call("scenes", {{"op", "enable"}});
+  CHECK(on["ok"] == true && on["current"] == 0 && on["levels"].size() == 8);
+  CHECK(call("addBlock", {{"kind", "delay"}, {"row", 0}, {"col", 0}, {"id", "d"}})["ok"] == true);
+  CHECK(call("addBlock", {{"kind", "reverb"}, {"row", 0}, {"col", 1}, {"id", "r"}})["ok"] == true);
+  openaxe_reset(graph, 48000.0, 128);
+
+  const float before = feedback();
+  g_suspends = 0;
+  CHECK(call("scenes", {{"op", "write"}, {"scene", 4}, {"writes", json::array({
+      {{"method", "setDelayModel"}, {"blockId", "d"}, {"model", "tape"}},
+      {{"method", "setParam"}, {"blockId", "d"}, {"key", "feedback"}, {"value", 0.125}},
+      {{"method", "setReverbAlgorithm"}, {"blockId", "r"}, {"algorithm", "plate"}},
+      {{"method", "setBypass"}, {"blockId", "d"}, {"bypassed", false}},
+      {{"method", "removeBlock"}, {"blockId", "d"}},
+  })}})["ok"] == true);
+  CHECK(g_host_notices == 0);
+  CHECK(g_suspends == 0);  // audio never pauses for it
+  CHECK(feedback() == before);
+  CHECK(call("setParam", {{"blockId", "d"}, {"key", "feedback"}, {"value", 0.5}})["ok"] == true);
+  CHECK(g_host_notices == 1);
+
+  CHECK(call("scenes", {{"op", "setLevel"}, {"scene", 4}, {"level", 0.5}})["ok"] == true);
+  CHECK(call("scenes", {{"op", "setLabel"}, {"scene", 4}, {"name", "Solo"}, {"color", "blue"}})["ok"] == true);
+  CHECK(call("scenes", {{"op", "recall"}, {"scene", 4}})["ok"] == true);
+  CHECK(feedback() == 0.125f);
+  CHECK(call("scenes", {{"op", "recall"}, {"scene", 8}})["ok"] == false);
+
+  // What the DAW saves, opened in another instance.
+  OpenAxeGraph* opened = openaxe_graph_create();
+  CHECK(openaxe_vst3::state::Restore(opened, openaxe_vst3::state::SerializeForHost(graph), 48000.0, 128) ==
+        OPENAXE_LOAD_STATE_OK);
+  openaxe_vst3::VstBridge second(&plugin, opened);
+  const json state = json::parse(second.HandleMessage(R"({"method":"openAxe.getState","args":{},"id":1})"))["state"];
+  CHECK(state["activeScene"] == 4);
+  CHECK(state["scenes"][4]["name"] == "Solo" && state["scenes"][4]["color"] == "blue");
+  CHECK(state["scenes"][4]["level"] == 0.5);
+  for (const json& block : state["blocks"]) {
+    if (block["kind"] != "delay") continue;
+    CHECK(block["scenes"][0]["params"]["feedback"] == 0.5);
+    CHECK(block["scenes"][4]["params"]["feedback"] == 0.125);
+    CHECK(block["scenes"][4]["delayModel"] == "tape");
+  }
+
+  openaxe_graph_destroy(opened);
+  openaxe_graph_destroy(graph);
+  if (g_failures) { std::fprintf(stderr, "%d failure(s)\n", g_failures); return 1; }
+  std::printf("scene_bridge_test: all checks passed\n");
+  return 0;
+}

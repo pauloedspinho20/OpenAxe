@@ -11,7 +11,7 @@ import { RigWorkletNode, type SynthTracking } from './RigWorkletNode'
 import { messageAgeMs, scheduleOffsetFrames, setSynthMidiSink } from '../midi/synthMidi'
 import { RigBlock } from './RigBlock'
 import { StagedRig } from './StagedRig'
-import { SceneWriter } from './SceneWriter'
+import { SceneWriter, WorkletScenes } from './SceneWriter'
 import { presetScenesEnabled } from '../config/presetScenes'
 import { NativeAnalyser, peakSineSource } from '../native/NativeAnalyser'
 import type { PresetRig, StageCapableRig, StagedPresetRig } from '../presets/types'
@@ -85,7 +85,7 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig {
     const worklet = await RigWorkletNode.create(context)
     const rig = new GraphRig(context, worklet)
     if (presetScenesEnabled() && (await worklet.enableScenes(false))) {
-      rig.scenes = new SceneWriter(worklet, false)
+      rig.scenes = new SceneWriter(new WorkletScenes(worklet, false))
     }
     rig.startMeterPolling()
     rig.unregisterSynthMidi = setSynthMidiSink((data, timeStamp) => {
@@ -573,7 +573,7 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig {
     // The live graph is the staged one now, with or without scenes.
     this.scenes = null
     if (staged.scenes) {
-      this.scenes = new SceneWriter(this.worklet, false)
+      this.scenes = new SceneWriter(new WorkletScenes(this.worklet, false))
       this.scenes.adopt(staged.scenes)
     }
     const seen = new Set<string>()

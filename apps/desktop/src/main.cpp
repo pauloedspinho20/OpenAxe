@@ -379,6 +379,7 @@ int main(int argc, char** argv) {
     Bind(w, bridge, "openAxe.stageBegin", &openaxe_desktop::StudioBridge::HandleStageBegin);
     Bind(w, bridge, "openAxe.stageCommit", &openaxe_desktop::StudioBridge::HandleStageCommit);
     Bind(w, bridge, "openAxe.stageDiscard", &openaxe_desktop::StudioBridge::HandleStageDiscard);
+    Bind(w, bridge, "openAxe.scenes", &openaxe_desktop::StudioBridge::HandleScenes);
     Bind(w, bridge, "openAxe.switchActive", &openaxe_desktop::StudioBridge::HandleSwitchActive);
     Bind(w, bridge, "openAxe.setInputGain", &openaxe_desktop::StudioBridge::HandleSetInputGain);
     Bind(w, bridge, "openAxe.setInputChannel",

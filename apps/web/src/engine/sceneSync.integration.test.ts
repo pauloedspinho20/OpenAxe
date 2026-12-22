@@ -5,11 +5,11 @@
 // app shows for it.
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setPresetScenesForTests } from '../config/presetScenes'
 import { applyPreset } from '../presets/apply'
 import { capturePreset } from '../presets/capture'
-import { completeScene, currentScenes } from '../presets/scenes'
+import { completeScene, currentScenes, startsOnInEveryScene } from '../presets/scenes'
 import { hasUnsavedChanges } from '../presets/unsavedChanges'
 import { useGraphStore } from '../state/graphStore'
 import {
@@ -18,10 +18,14 @@ import {
   setHistoryTarget,
   useHistoryStore,
 } from '../state/historyStore'
+import { COMPILED_BLOCK_KINDS } from '../effects/generatedBlockConfig'
+import { getParamSchema } from '../effects/paramSchema'
+import type { BlockKind } from './blocks/Block'
+import { settingsFromCore } from '../native/nativeScenes'
 import { bindGraphRig } from './bindGraphRig'
 import { GraphRig } from './GraphRig'
 import { RigWorkletNode } from './RigWorkletNode'
-import { SceneWriter } from './SceneWriter'
+import { SceneWriter, WorkletScenes } from './SceneWriter'
 
 const WORKLET_URL = new URL('../../public/wasm-core/openAxeRigWorklet.js', import.meta.url)
 const WASM_PATH = fileURLToPath(
@@ -99,6 +103,18 @@ function expectEngineMatchesStore(): void {
       if (block.kind === 'reverb') {
         expect(theirs.reverbAlgorithm ?? 'hall', where).toBe(mine.params.reverbAlgorithm)
       }
+      // Reading it back gives the app's own knob values (the plugin's editor does this).
+      const read = settingsFromCore(block.kind, theirs)
+      expect(read.bypass ?? false, `${where} read bypass`).toBe(mine.bypass ?? false)
+      for (const [key, value] of Object.entries(read.params)) {
+        const shown = mine.params[key]
+        if (shown === undefined || typeof shown === 'boolean') continue
+        if (typeof value === 'number' && typeof shown === 'number') {
+          expect(value, `${where} read ${key}`).toBeCloseTo(shown, 3)
+        } else {
+          expect(value, `${where} read ${key}`).toBe(shown)
+        }
+      }
       for (const [key, value] of Object.entries(mine.params)) {
         if (typeof value !== 'number' || !(key in theirs.params)) continue
         if (key === 'input_level' || key === 'output_level') continue
@@ -125,7 +141,7 @@ beforeEach(async () => {
   const worklet = new (RigWorkletNode as any)({ port }) as RigWorkletNode
   rig = new (GraphRig as any)(context, worklet) as GraphRig
   expect(await worklet.enableScenes(false)).toBe(true)
-  rig.scenes = new SceneWriter(worklet, false)
+  rig.scenes = new SceneWriter(new WorkletScenes(worklet, false))
   store.getState().loadGraph([], [], 1, false)
   setHistoryTarget({ rig, context })
   resetHistoryForTests()
@@ -290,4 +306,42 @@ describe('scenes, from the store to the engine', () => {
       }
     }
   }, 30_000)
+
+  it('reads every choice of every block back as the app names it', async () => {
+    // Every effect in this build, and the synth.
+    const kinds = ([...COMPILED_BLOCK_KINDS] as BlockKind[]).filter(
+      (kind) => !startsOnInEveryScene(kind),
+    )
+    const { addBlock, setBlockParams, selectScene } = store.getState()
+    const ids = kinds.map((kind, i) => addBlock(kind, i % 4, Math.floor(i / 4)))
+    const choices = kinds.map((kind) =>
+      getParamSchema(kind, {}).flatMap((f) =>
+        f.control === 'select' && f.key !== 'tempoSync' ? [f] : [],
+      ),
+    )
+    expect(choices.flat().length).toBeGreaterThan(20)
+    for (let scene = 0; scene < 8; scene++) {
+      selectScene(scene)
+      kinds.forEach((_, i) => {
+        const params = choices[i]!.map((f) => [f.key, f.options[scene % f.options.length]!.value])
+        setBlockParams(ids[i]!, Object.fromEntries(params))
+      })
+    }
+    // Blocks are added one after another.
+    await vi.waitFor(() => expect(proc.blockByJs.size).toBe(kinds.length))
+    await settle()
+    const engine = engineState()
+    const scenes = currentScenes({ ...store.getState(), scenes: store.getState().scenes! })
+    kinds.forEach((kind, i) => {
+      const block = engine.blocks.find((b: any) => Number(b.id) === proc.blockByJs.get(ids[i]!))
+      scenes.forEach((scene, s) => {
+        const read = settingsFromCore(kind, block.scenes[s]).params
+        for (const { key } of choices[i]!) {
+          expect(read[key], `scene ${s + 1}, ${kind} ${key}`).toBe(
+            scene.blocks[ids[i]!]!.params[key],
+          )
+        }
+      })
+    })
+  })
 })

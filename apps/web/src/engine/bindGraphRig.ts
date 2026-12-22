@@ -85,7 +85,10 @@ function syncScenes(
       }
     }
   }
-  scenes.forEach((scene, i) => engine.setLevel(i, scene.level))
+  scenes.forEach((scene, i) => {
+    engine.setLevel(i, scene.level)
+    engine.setLabel(i, scene.name, scene.color ?? '')
+  })
   if (!leaving) return false
 
   engine.recall(activeScene)

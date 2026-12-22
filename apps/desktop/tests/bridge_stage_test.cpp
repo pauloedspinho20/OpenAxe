@@ -112,6 +112,44 @@ static void TestStagedConnectCommitsEdges() {
   CHECK(edges.is_array() && edges.size() == 1 && edges[0]["id"] == "e1");
 }
 
+// Preset scenes (issue #712): writing another scene leaves the playing one alone,
+// for the live and the staged graph, and the commit brings all eight along.
+static void TestScenes() {
+  openaxe_desktop::StudioBridge bridge;
+  using B = openaxe_desktop::StudioBridge;
+  using H = std::string (B::*)(const std::string&);
+  const auto call = [&](H handler, const std::string& args) { return Call(bridge, handler, args.c_str()); };
+  for (const std::string stage : {"false", "true"}) {
+    const std::string tail = ",\"stage\":" + stage + "}]";
+    if (stage == "true") CHECK(call(&B::HandleStageBegin, "")["ok"] == true);
+    CHECK(call(&B::HandleScenes, "[{\"op\":\"recall\",\"scene\":1" + tail)["ok"] == false);
+    const auto on = call(&B::HandleScenes, "[{\"op\":\"enable\"" + tail);
+    CHECK(on["ok"] == true && on["current"] == 0 && on["levels"].size() == 8);
+    for (const std::string kind : {"delay", "reverb"}) {
+      CHECK(call(&B::HandleAddBlock, "[{\"kind\":\"" + kind + "\",\"row\":0,\"col\":" +
+                                         (kind == "delay" ? "0" : "1") + ",\"id\":\"" + kind + "\"" + tail)["ok"] == true);
+    }
+    const auto feedback = [&] {
+      return call(&B::HandleGetParam, "[{\"blockId\":\"delay\",\"key\":\"feedback\"" + tail)["value"].get<float>();
+    };
+    const float before = feedback();
+    CHECK(call(&B::HandleScenes, "[{\"op\":\"write\",\"scene\":2,\"writes\":["
+                                 "{\"method\":\"setDelayModel\",\"blockId\":\"delay\",\"model\":\"tape\"},"
+                                 "{\"method\":\"setParam\",\"blockId\":\"delay\",\"key\":\"feedback\",\"value\":0.125},"
+                                 "{\"method\":\"setReverbAlgorithm\",\"blockId\":\"reverb\",\"algorithm\":\"plate\"},"
+                                 "{\"method\":\"setBypass\",\"blockId\":\"delay\",\"bypassed\":false},"
+                                 "{\"method\":\"removeBlock\",\"blockId\":\"delay\"}]" + tail)["ok"] == true);
+    CHECK(feedback() == before);
+    CHECK(call(&B::HandleScenes, "[{\"op\":\"recall\",\"scene\":2" + tail)["ok"] == true);
+    CHECK(feedback() == 0.125f);
+    CHECK(call(&B::HandleScenes, "[{\"op\":\"setLevel\",\"scene\":2,\"level\":0.5" + tail)["ok"] == true);
+    CHECK(call(&B::HandleScenes, "[{\"op\":\"recall\",\"scene\":8" + tail)["ok"] == false);
+  }
+  CHECK(call(&B::HandleStageCommit, R"([{"fadeMs":5,"drainMs":20}])")["ok"] == true);
+  const auto on = call(&B::HandleScenes, R"([{"op":"enable"}])");
+  CHECK(on["current"] == 2 && on["levels"][2] == 0.5f);
+}
+
 // Discarding abandons the staged build; the live rig is untouched and a fresh
 // stage works afterwards.
 static void TestStageDiscard() {
@@ -298,6 +336,7 @@ mkdir -p "$4/stamp" && echo '{"fake":true}' > "$4/stamp/model.nam"
 int main() {
   TestStageLifecycleAdoptsBookkeeping();
   TestStagedConnectCommitsEdges();
+  TestScenes();
   TestStageDiscard();
   TestStagedWithoutBegin();
   TestCommitWhileUnpickedIsBusy();

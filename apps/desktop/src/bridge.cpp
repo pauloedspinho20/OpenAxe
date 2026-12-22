@@ -150,6 +150,10 @@ void StudioBridge::Submit(std::function<void()> task) {
 }
 
 void StudioBridge::Call(std::function<void()> task) {
+  if (std::this_thread::get_id() == control_thread_.get_id()) {
+    task();
+    return;
+  }
   // Heap-allocated completion object, captured by *value* into the submitted
   // lambda so the control thread never depends on this stack frame's lifetime.
   // The previous design captured stack-local done_mutex/done_cv/done by
@@ -1039,6 +1043,10 @@ std::string StudioBridge::HandleSetReverbAlgorithm(const std::string& req) {
       // but the suspend handshake here would still fire - a silent dropout on
       // every knob move. Track the last-applied value and skip the mutation
       // (and its suspend) entirely when it hasn't changed.
+      if (openaxe_scenes_enabled(target.graph) &&
+          openaxe_select_reverb_algorithm(target.graph, it->second.core_id, *algo)) {
+        return;  // per scene, and without a gap: no suspend, nothing to remember
+      }
       if (it->second.reverb_algorithm == static_cast<int32_t>(*algo)) return;
       MutateOn(target,
                [&] { openaxe_set_reverb_algorithm(target.graph, it->second.core_id, *algo); },
@@ -1073,6 +1081,10 @@ std::string StudioBridge::HandleSetDelayModel(const std::string& req) {
       // Same redundant-resend guard as setReverbAlgorithm: skip the mutation
       // (and its suspend handshake) when the model didn't change, instead of
       // dropping a silent silence-gap on every knob move.
+      if (openaxe_scenes_enabled(target.graph) &&
+          openaxe_select_delay_model(target.graph, it->second.core_id, *model)) {
+        return;
+      }
       if (it->second.delay_model == static_cast<int32_t>(*model)) return;
       MutateOn(target, [&] { openaxe_set_delay_model(target.graph, it->second.core_id, *model); },
              /*reset_after=*/false);
@@ -1498,6 +1510,73 @@ std::string StudioBridge::HandleStageDiscard(const std::string&) {
     return (json{{"ok", true}}).dump();
   } catch (const std::exception& e) {
     return JsonError(std::string("stageDiscard: ") + e.what());
+  }
+}
+
+std::string StudioBridge::HandleScenes(const std::string& req) {
+  using Handler = std::string (StudioBridge::*)(const std::string&);
+  // What a scene has settings for. Everything else is shared by all scenes.
+  static const std::map<std::string, Handler> kWrites = {
+      {"setParam", &StudioBridge::HandleSetParam},
+      {"setBypass", &StudioBridge::HandleSetBypass},
+      {"setBlockTrim", &StudioBridge::HandleSetBlockTrim},
+      {"setReverbAlgorithm", &StudioBridge::HandleSetReverbAlgorithm},
+      {"setDelayModel", &StudioBridge::HandleSetDelayModel},
+      {"setSynthConfig", &StudioBridge::HandleSetSynthConfig},
+      {"setRelayMuted", &StudioBridge::HandleSetRelayMuted},
+  };
+  try {
+    const json args = ParseArgs(req);
+    const json& o = args.empty() ? json::object() : args[0];
+    const std::string op = o.value("op", "");
+    const int32_t scene = o.value("scene", -1);
+    const bool stage = o.value("stage", false);
+    std::string error;
+    json out{{"ok", true}};
+    Call([&] {
+      MutationTarget target;
+      if (!(error = ResolveTarget(stage, &target)).empty()) return;
+      OpenAxeGraph* graph = target.graph;
+      if (op == "enable") {
+        if (!openaxe_scenes_enabled(graph)) {
+          MutateOn(target, [&] { openaxe_enable_scenes(graph); }, /*reset_after=*/false);
+        }
+        out["current"] = openaxe_current_scene(graph);
+        for (int32_t s = 0; s < OPENAXE_SCENE_COUNT; ++s) {
+          out["levels"].push_back(openaxe_get_scene_level(graph, s));
+        }
+        return;
+      }
+      if (!openaxe_scenes_enabled(graph) || scene < 0 || scene >= OPENAXE_SCENE_COUNT) {
+        error = "no such scene";
+      } else if (op == "recall") {
+        openaxe_recall_scene(graph, scene);
+      } else if (op == "setLevel") {
+        openaxe_set_scene_level(graph, scene, o.value("level", 1.0f));
+      } else if (op == "setLabel") {
+        openaxe_set_scene_label(graph, scene, o.value("name", "").c_str(),
+                                o.value("color", "").c_str());
+      } else if (op == "write") {
+        if (!openaxe_begin_scene_edit(graph, scene)) {
+          error = "another scene is being written";
+          return;
+        }
+        // The handlers answer errors in JSON, so this always reaches the end.
+        for (json write : o.value("writes", json::array())) {
+          if (!write.is_object()) continue;
+          const auto handler = kWrites.find(write.value("method", ""));
+          if (handler == kWrites.end()) continue;
+          write["stage"] = stage;
+          (this->*handler->second)(json::array({write}).dump());
+        }
+        openaxe_end_scene_edit(graph);
+      } else {
+        error = "unknown op: " + op;
+      }
+    });
+    return error.empty() ? out.dump() : JsonError("scenes: " + error);
+  } catch (const std::exception& e) {
+    return JsonError(std::string("scenes: ") + e.what());
   }
 }
 
