@@ -106,7 +106,7 @@ test("copies a block's settings to other scenes, and keys change scene", async (
   await expect(page.getByText('It was also on in Scene 1.')).toBeVisible()
 })
 
-test('steps through the preset list, saves into it and reverts', async ({ page }) => {
+test('steps through the preset list, saves into it and reverts', async ({ page, isMobile }) => {
   await page.goto('/?preset-scenes=1')
   await powerOn(page)
   const preset = page.getByRole('group', { name: 'Preset', exact: true })
@@ -157,27 +157,46 @@ test('steps through the preset list, saves into it and reverts', async ({ page }
   // The list: tag the preset, move it to slot 2, and stay on it.
   await preset.getByRole('button', { name: 'PRESETS' }).click()
   const list = page.getByRole('dialog', { name: 'PRESETS' })
-  await list
-    .getByRole('button', { name: /^Edit tags of/ })
-    .first()
-    .click()
+  // Phones keep these two behind each preset's menu.
+  const menu = list.getByRole('button', { name: /^Actions for / }).first()
+  if (isMobile) {
+    await menu.click()
+    await page.getByRole('button', { name: 'Edit tags', exact: true }).click()
+  } else {
+    await list
+      .getByRole('button', { name: /^Edit tags of/ })
+      .first()
+      .click()
+  }
   await page.keyboard.type(', live')
   await page.keyboard.press('Enter')
   await expect(list.getByText('factory, live')).toBeVisible()
   if (process.env.SCENE_SHOTS) {
     await page.screenshot({ path: `${process.env.SCENE_SHOTS}/preset-list.png` })
   }
-  await list
-    .getByRole('button', { name: /^Move / })
-    .first()
-    .click()
+  if (isMobile) {
+    await menu.click()
+    await page.getByRole('button', { name: 'Move', exact: true }).click()
+  } else {
+    await list
+      .getByRole('button', { name: /^Move / })
+      .first()
+      .click()
+  }
   await list.getByRole('button', { name: 'Swap with Crunch' }).click()
-  await page.keyboard.press('Escape')
+  await list.getByRole('button', { name: 'Close', exact: true }).click()
   await expect(preset.getByText(/^0*2\b/)).toBeVisible()
 
   // Settings that all scenes share say so: the preset's level, and a Send's link.
   await expect(page.getByText('All scenes', { exact: true })).toHaveCount(1)
-  await page.getByRole('button', { name: 'Add a block at row 2, column 5' }).click()
+  if (isMobile) {
+    // With a block selected, tapping an empty cell on a phone moves the block there.
+    const sheet = page.getByRole('dialog', { name: 'Chorus inspector' })
+    await sheet.getByRole('button', { name: 'Close', exact: true }).click()
+    await page.getByRole('button', { name: '+ Add', exact: true }).click()
+  } else {
+    await page.getByRole('button', { name: 'Add a block at row 2, column 5' }).click()
+  }
   await page.getByRole('menuitem', { name: /^Send/ }).first().click({ timeout: 5000 })
   await expect(page.getByText('All scenes', { exact: true })).toHaveCount(2)
   if (process.env.SCENE_SHOTS) {
