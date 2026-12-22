@@ -2,6 +2,9 @@
  * The move from 64 scenes of eight presets to presets that hold eight scenes (issue
  * #713). Pure: old data in, new data and a report out. The same input always gives
  * the same output, ids included, so an interrupted move can simply run again.
+ *
+ * Presets that differ only in model, IR or knobs become scenes on the channels of one
+ * preset (issue #732).
  */
 import {
   normalizeRelays,
@@ -13,9 +16,12 @@ import type { RigTone, SongTone } from '../../media/mediaDb'
 import { START_KEY } from '../../media/tone'
 import type { MidiMapping } from '../../midi/midiConfigStore'
 import type { SceneBank } from '../../scenes/types'
+import { CHANNEL_COUNT, hasChannelsKind } from '../channels'
 import { PRESET_SLOT_COUNT, type PresetBank } from '../presetBank'
 import { createScenes, expandPreset, settingsOf } from '../scenes'
+import { settingsFor, toChannels, type Converted } from '../toChannels'
 import type { Preset, PresetBlockData } from '../types'
+import { knobsOnOneBlock, reportAdded, type AddedReport, type SplitReport } from './planChannels'
 
 export interface OldRigData {
   presets: readonly Preset[]
@@ -47,6 +53,13 @@ export interface MovedScene {
   slots: MovedSlot[]
 }
 
+export interface LostKnob {
+  knob: string
+  presetName: string
+  /** 0-7, the only scenes it is lost in. Absent when it is lost in all. */
+  scenes?: number[]
+}
+
 export interface MoveReport {
   presetsBefore: number
   presetsAfter: number
@@ -57,7 +70,11 @@ export interface MoveReport {
   /** MIDI mappings that chose an old scene, and the place they choose now; null when removed. */
   sceneMappings: { from: number; to: number | null }[]
   /** Knobs a mapping no longer reaches in one of the new presets. */
-  lostKnobs: { knob: string; presetName: string }[]
+  lostKnobs: LostKnob[]
+  /** Blocks that needed a second copy, for more than 4 settings. */
+  added: AddedReport[]
+  /** Presets that had no room for one. */
+  split: SplitReport[]
   /** Names of the songs whose links changed. */
   songs: string[]
   /** Songs with a section on an empty slot, which has nothing to link to. */
@@ -96,7 +113,7 @@ function readable(preset: Preset): boolean {
   )
 }
 
-/** Equal for presets that differ only in what a scene can hold. Block ids do not count. */
+/** Equal for presets that differ only in what a scene or a channel can hold. Block ids do not count. */
 export function rigKey(preset: Preset): string {
   // Already has its own scenes, so it cannot become one.
   if (preset.scenes) return `own:${preset.id}`
@@ -106,8 +123,6 @@ export function rigKey(preset: Preset): string {
     JSON.stringify([
       cell(b),
       b.kind,
-      b.modelId ?? null,
-      b.irId ?? null,
       relayLinkOf(b),
       relayHardwareOf(b),
       b.params[RELAY_COMPENSATION_KEY] ?? 0,
@@ -120,9 +135,33 @@ export function rigKey(preset: Preset): string {
   return JSON.stringify([blocks.sort(), edges.sort(), preset.masterMuted ?? false])
 }
 
+interface Sound {
+  slot: number
+  preset: Preset
+}
+
+const assetsOf = (p: Preset) =>
+  JSON.stringify(p.blocks.map((b) => [cell(b), b.modelId ?? null, b.irId ?? null]).sort())
+
+/**
+ * Whether presets on the same blocks can be scenes of one: with the same models always,
+ * and else when no block needs more settings than it has channels.
+ */
+function fitTogether(presets: readonly Preset[]): boolean {
+  if (new Set(presets.map(assetsOf)).size === 1) return true
+  return presets[0]!.blocks.every((block) => {
+    if (!hasChannelsKind(block.kind)) return true
+    const scenes = presets.map((p) => {
+      const content = p.blocks.find((b) => cell(b) === cell(block))!
+      return { content, bypassed: content.bypass ?? false }
+    })
+    return settingsFor(block.kind, scenes).settings.length <= CHANNEL_COUNT
+  })
+}
+
 /** One preset whose scenes are all the same sound, the old one. */
 function fromOne(preset: Preset, id: string): Preset {
-  if (preset.scenes) return { ...expandPreset(preset), id }
+  if (preset.scenes) return { ...preset, id }
   const scenes = createScenes(preset.blocks)
   scenes[0]!.name = preset.name
   return { ...preset, id, scenes, activeScene: 0 }
@@ -133,12 +172,12 @@ function fromOne(preset: Preset, id: string): Preset {
  * number, so a footswitch still finds it, and unused numbers repeat the first sound.
  */
 function fromMany(
-  sounds: { slot: number; preset: Preset }[],
+  sounds: Sound[],
   id: string,
   name: string,
   mapped: ReadonlySet<string>,
   aliases: Alias[],
-): Preset {
+): Converted {
   const base = sounds[0]!.preset
   const byCell = sounds.map(({ preset }) => new Map(preset.blocks.map((b) => [cell(b), b])))
   const baseIds = new Set(base.blocks.map((b) => b.id))
@@ -195,7 +234,13 @@ function fromMany(
       if (old !== b.id) aliases.push({ from: old, to: b.id, preset: merged })
     }
   }
-  return merged
+  const soundIn = scenes.map((_, i) =>
+    Math.max(
+      0,
+      sounds.findIndex((s) => s.slot === i),
+    ),
+  )
+  return toChannels(merged, (scene, block) => byCell[soundIn[scene]!]!.get(cell(block))!)
 }
 
 export function planMove(old: OldRigData): MovePlan {
@@ -223,54 +268,100 @@ export function planMove(old: OldRigData): MovePlan {
     ids.add(id)
     return id
   }
-  /** Place by old preset, for one that became a preset of its own. */
-  const alone = new Map<string, number>()
-  const addAlone = (preset: Preset): number => {
-    let place = alone.get(preset.id)
-    if (place === undefined) {
-      place = presets.push(fromOne(preset, newId(preset.id))) - 1
-      alone.set(preset.id, place)
+  const report: MoveReport = {
+    presetsBefore: byId.size,
+    presetsAfter: 0,
+    unplaced: 0,
+    scenes: [],
+    sceneMappings: [],
+    lostKnobs: [],
+    added: [],
+    split: [],
+    songs: [],
+    songsWithGaps: [],
+    unreadable,
+  }
+  const knobs = [
+    ...old.mappings.flatMap(({ action }) =>
+      action.kind === 'param' ? [{ blockId: action.blockId, knob: action.paramKey }] : [],
+    ),
+    ...(old.cameraTargets ?? []).map((t) => ({ blockId: t.blockId, knob: t.paramLabel })),
+  ]
+  /** Add what an old preset or scene became, and give the place of its first preset. */
+  const add = (result: Converted): number => {
+    const place = presets.length
+    const [first, second] = result.presets
+    presets.push(first!)
+    if (second) {
+      presets.push({ ...second, id: newId(second.id) })
+      report.split.push({
+        presetName: first!.name,
+        place,
+        secondName: second.name,
+        secondPlace: place + 1,
+        scenes: result.presetOf.flatMap((p, i) => (p === 1 ? [i] : [])),
+      })
     }
+    report.added.push(...reportAdded(result))
+    report.lostKnobs.push(...knobsOnOneBlock(result, knobs))
     return place
+  }
+  /** Place and conversion by old preset, for one that became a preset of its own. */
+  const alone = new Map<string, { place: number; result: Converted }>()
+  const addAlone = (preset: Preset) => {
+    let own = alone.get(preset.id)
+    if (!own) {
+      const result = toChannels(fromOne(preset, newId(preset.id)))
+      own = { place: add(result), result }
+      alone.set(preset.id, own)
+    }
+    return own
   }
 
   const used = new Set<string>()
   const moved: MovedScene[] = []
   const slotMap = (old.scenes?.scenes ?? []).map((scene) => {
-    const groups = new Map<string, { slot: number; preset: Preset }[]>()
+    const groups: { key: string; sounds: Sound[] }[] = []
     scene.slots.forEach((bankSlot, slot) => {
       const preset = bankSlot === null ? undefined : byId.get(bank[bankSlot] ?? '')
       if (!preset) return
       used.add(preset.id)
       const key = rigKey(preset)
-      const group = groups.get(key)
-      if (group) group.push({ slot, preset })
-      else groups.set(key, [{ slot, preset }])
+      const group = groups.find(
+        (g) => g.key === key && fitTogether([...g.sounds.map((s) => s.preset), preset]),
+      )
+      if (group) group.sounds.push({ slot, preset })
+      else groups.push({ key, sounds: [{ slot, preset }] })
     })
 
     const sceneName = scene.name.trim() || `Scene ${scene.index + 1}`
     const slots: MovedSlot[] = []
     let merged = 0
-    for (const sounds of groups.values()) {
+    for (const { sounds } of groups) {
       const several = new Set(sounds.map((s) => s.preset.id)).size > 1
       let place: number
+      let result: Converted
       if (several) {
         merged++
         const name = merged > 1 ? `${sceneName} ${merged}` : sceneName
         const id = newId(sounds[0]!.preset.id)
-        place = presets.push(fromMany(sounds, id, name, mapped, aliases)) - 1
+        result = fromMany(sounds, id, name, mapped, aliases)
+        place = add(result)
       } else {
-        place = addAlone(sounds[0]!.preset)
+        ;({ place, result } = addAlone(sounds[0]!.preset))
       }
-      const preset = presets[place]!
       for (const s of sounds) {
+        const own = s.preset.activeScene ?? 0
+        const at = several ? s.slot : s.preset.scenes?.[own] ? own : 0
+        const part = result.presetOf[at]!
+        const preset = presets[place + part]!
         slots.push({
           slot: s.slot,
           name: s.preset.name,
           presetId: preset.id,
           presetName: preset.name,
-          place,
-          scene: several ? s.slot : (preset.activeScene ?? 0),
+          place: place + part,
+          scene: at,
         })
       }
     }
@@ -296,17 +387,9 @@ export function planMove(old: OldRigData): MovePlan {
     presets[active] = expandPreset({ ...presets[active]!, activeScene: openOn })
   }
 
-  const report: MoveReport = {
-    presetsBefore: byId.size,
-    presetsAfter: presets.length,
-    unplaced: Math.max(0, presets.length - PRESET_SLOT_COUNT),
-    scenes: moved,
-    sceneMappings: [],
-    lostKnobs: [],
-    songs: [],
-    songsWithGaps: [],
-    unreadable,
-  }
+  report.presetsAfter = presets.length
+  report.unplaced = Math.max(0, presets.length - PRESET_SLOT_COUNT)
+  report.scenes = moved
   return {
     presets: presets.map((p) => expandPreset(p)),
     slots: Array.from({ length: PRESET_SLOT_COUNT }, (_, i) => presets[i]?.id ?? null),
@@ -322,12 +405,15 @@ function activeAfter(
   old: OldRigData,
   slotMap: SlotMap,
   presets: readonly Preset[],
-  alone: ReadonlyMap<string, number>,
+  alone: ReadonlyMap<string, { place: number; result: Converted }>,
 ): { active: number | null; openOn: number | null } {
   const at = old.scenes && slotMap[old.scenes.activeScene]?.[old.scenes.activeSlot]
   if (at) return { active: presets.findIndex((p) => p.id === at.presetId), openOn: at.scene }
   const loaded = old.bank?.active === undefined ? null : old.bank.slots[old.bank.active]
-  const place = loaded ? alone.get(loaded) : undefined
+  const own = loaded ? alone.get(loaded) : undefined
+  // Split, it opens on the one that has the scene it was on.
+  const wasOn = old.presets.find((p) => p.id === loaded)?.activeScene ?? 0
+  const place = own && own.place + (own.result.presetOf[wasOn] ?? 0)
   return { active: place ?? (presets.length > 0 ? 0 : null), openOn: null }
 }
 

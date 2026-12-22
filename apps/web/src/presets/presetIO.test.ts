@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { presetFromJson, presetToJson, sanitizeFilename } from './presetIO'
+import { createScenes } from './scenes'
+import { presetFromJson, presetToJson, readPresetsFromFile, sanitizeFilename } from './presetIO'
 import type { Preset } from './types'
 
 function makePreset(overrides: Partial<Preset> = {}): Preset {
@@ -100,5 +101,42 @@ describe('sanitizeFilename', () => {
 
   it('falls back to a default name when nothing safe remains', () => {
     expect(sanitizeFilename('///???')).toBe('preset')
+  })
+})
+
+describe('readPresetsFromFile', () => {
+  const read = (preset: Preset) => readPresetsFromFile(new File([presetToJson(preset)], 'p.json'))
+
+  it('gives a preset from before channels what it had, on channel A', async () => {
+    const [preset, more] = await read(makePreset())
+    expect(more).toBeUndefined()
+    expect(preset!.hasChannels).toBe(true)
+    expect(preset!.blocks[0]).toMatchObject({ channel: 0, modelId: 'm1' })
+    expect(preset!.blocks[0]!.channels!.slice(1)).toEqual([null, null, null])
+    expect(await read(preset!)).toEqual([preset])
+  })
+
+  it('gives two presets when one block has more settings than there is room for', async () => {
+    const amp = makePreset().blocks[0]!
+    const blocks = [
+      amp,
+      ...Array.from({ length: 9 }, (_, i) => ({
+        id: `c${i}`,
+        kind: 'chorus' as const,
+        row: 0,
+        col: i + 1,
+        params: {},
+      })),
+    ]
+    const path = ['IN', ...blocks.map((b) => b.id), 'OUT']
+    const edges = path.slice(1).map((to, i) => ({
+      id: `e${i}`,
+      from: { blockId: path[i]!, port: 0 },
+      to: { blockId: to, port: 0 },
+    }))
+    const scenes = createScenes(blocks)
+    scenes.forEach((s, i) => (s.blocks.b1 = { params: { bass: i }, bypass: false }))
+    const presets = await read(makePreset({ blocks, edges, scenes }))
+    expect(presets.map((p) => p.name)).toEqual(['Ambient Pad', 'Ambient Pad 2'])
   })
 })

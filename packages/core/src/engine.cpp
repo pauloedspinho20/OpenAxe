@@ -3567,7 +3567,7 @@ void AudioEngine::SetParam(BlockId id, int index, float value) {
     return;
   }
 #endif
-  if (state->channels && index == kAmpSlimSizeParam &&
+  if (state->channels && IsAmpFamily(state->kind) && index == kAmpSlimSizeParam &&
       value != view.values[kAmpSlimSizeParam].load(std::memory_order_relaxed)) {
     SplitVoice(*state);  // another channel may share this model at its own size
     // `view` may name the lane this channel has just left.

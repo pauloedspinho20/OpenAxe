@@ -130,6 +130,7 @@ struct OpenAxeGraph {
   // The missing-asset list (#120) from the most recent load_state, kept for
   // the query ABI below. Control-thread data like everything else here.
   std::vector<std::string> missing_assets;
+  int32_t changed_scenes = 0;
   // Likewise the unsupported-kind list (#313) - kinds the document named that
   // this build cannot place.
   std::vector<std::string> unsupported_blocks;
@@ -1144,6 +1145,7 @@ OpenAxeLoadStateResult openaxe_load_state(OpenAxeGraph* graph, const char* json)
   // wholesale on every load, hard failures included (they restore nothing).
   graph->missing_assets = std::move(outcome.missing_assets);
   graph->unsupported_blocks = std::move(outcome.unsupported_blocks);
+  graph->changed_scenes = static_cast<int32_t>(outcome.changed_scenes);
   switch (outcome.error) {
     case openaxe::state::LoadError::kNone: return OPENAXE_LOAD_STATE_OK;
     case openaxe::state::LoadError::kParseError: return OPENAXE_LOAD_STATE_PARSE_ERROR;
@@ -1219,6 +1221,8 @@ const char* openaxe_state_unsupported_block(OpenAxeGraph* graph, int32_t index) 
   if (index < 0 || static_cast<size_t>(index) >= graph->unsupported_blocks.size()) return nullptr;
   return graph->unsupported_blocks[static_cast<size_t>(index)].c_str();
 }
+
+int32_t openaxe_state_changed_scenes(OpenAxeGraph* graph) { return graph->changed_scenes; }
 
 // Graph-free: it answers a property of the build, not of a rig, so a front end
 // can ask before it has created one.

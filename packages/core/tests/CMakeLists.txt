@@ -218,6 +218,14 @@ if(OPENAXE_HAS_NAM_CORE AND OPENAXE_HAS_REVERB_ALGOS AND OPENAXE_HAS_DSPARK)
   target_compile_definitions(api_channel_state_test PRIVATE NAM_CORE_EXAMPLE_MODELS_DIR="${NAM_CORE_DIR}/example_models")
   add_test(NAME api_channel_state_test COMMAND api_channel_state_test)
 
+  # Documents from before channels, with the examples the web app's converter has too (issue #732).
+  add_executable(channel_convert_test channel_convert_test.cpp)
+  target_link_libraries(channel_convert_test PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,openaxe_core>")
+  target_include_directories(channel_convert_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src/serialization)
+  target_compile_definitions(channel_convert_test PRIVATE NAM_CORE_EXAMPLE_MODELS_DIR="${NAM_CORE_DIR}/example_models"
+                             CORE_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
+  add_test(NAME channel_convert_test COMMAND channel_convert_test)
+
   # Models and IRs loaded in steps while audio plays (issue #730).
   find_package(Threads REQUIRED)
   add_executable(asset_load_test asset_load_test.cpp)

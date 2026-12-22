@@ -402,7 +402,9 @@ export interface OpenAxeBridge {
    * second process forcing a mid-stream reconfiguration on a shared device.
    * `error` is null when nothing is pending. */
   takeStreamError(): Promise<{ error: string | null }>
-  getState(): Promise<OpenAxeOk & { state?: OpenAxeCoreState }>
+  /** `changedScenes` (plugin only) are the scenes, from 0, that sound different because a
+   * project from before channels had more settings for a block than there was room for. */
+  getState(): Promise<OpenAxeOk & { state?: OpenAxeCoreState; changedScenes?: number[] }>
 
   /** Native MIDI input (issue #594, desktop only - the plugin's MIDI comes
    * from the host's bus). Starts the OS MIDI backend on first call and lists
@@ -868,7 +870,7 @@ class NativeBridge implements OpenAxeBridge {
    * desktop shell's own state lives in the same graph but the app there
    * restores from its stores as before. */
   getState() {
-    return this.call<OpenAxeOk & { state?: OpenAxeCoreState }>('getState')
+    return this.call<OpenAxeOk & { state?: OpenAxeCoreState; changedScenes?: number[] }>('getState')
   }
   secureStore(args: { key: string; value: string }) {
     return this.call<OpenAxeOk>('secureStore', args)
