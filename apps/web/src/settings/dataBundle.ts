@@ -13,15 +13,7 @@
  * The Tone3000 OAuth refresh token is deliberately excluded - it's a live
  * credential, not app data.
  */
-import {
-  STORE_LIBRARY,
-  STORE_MEDIA,
-  STORE_SETLISTS,
-  STORE_MIDI,
-  STORE_PRESETS,
-  STORE_PRESET_BANK,
-  STORE_SCENES,
-} from '../storage/db'
+import { STORE_LIBRARY, STORE_MEDIA, STORE_SETLISTS } from '../storage/db'
 import {
   clearCachedAssets,
   deleteCachedAsset,
@@ -34,11 +26,23 @@ import { isMediaAssetId } from '../media/mediaDb'
 import { isSoundFontAssetId } from '../media/tabs/soundfonts'
 import { base64ToBlob, blobToBase64 } from '../storage/base64'
 import { kvClear, kvPut } from '../storage/kv'
+import { presetScenesEnabled } from '../config/presetScenes'
+import {
+  clearRigStores,
+  deleteOldPresets,
+  readOldStores,
+  writeMoved,
+} from '../presets/move/movePresets'
 import { listPresets, savePreset } from '../presets/presetStore'
 import type { Preset } from '../presets/types'
-import { loadPresetBank, savePresetBank } from '../presets/presetBankStore'
+import {
+  createEmptyPresetBank,
+  loadPresetBank,
+  normalizePresetBank,
+  savePresetBank,
+} from '../presets/presetBankStore'
 import type { PresetBank } from '../presets/presetBank'
-import { loadSceneBank, saveSceneBank } from '../scenes/sceneBankStore'
+import { loadSceneBank, normalizeBank, saveSceneBank } from '../scenes/sceneBankStore'
 import type { SceneBank } from '../scenes/types'
 import {
   loadMidiConfig,
@@ -73,7 +77,9 @@ import {
 } from '../onboarding/progress'
 import type { OnboardingProgress } from '../onboarding/types'
 
-const BUNDLE_VERSION = 1
+/** 2 = presets hold eight scenes (issue #713), and there is no scene bank. */
+const OLD_BUNDLE_VERSION = 1
+const SCENES_BUNDLE_VERSION = 2
 const THEME_KEY = 'openaxe:theme'
 /** The VISUALS view's persisted state (zustand `persist` entry, version included). */
 const VISUALS_KEY = 'openaxe-visuals'
@@ -205,13 +211,24 @@ function validateVisuals(v: unknown): DataBundle['visuals'] {
   return { version: v.version, state: v.state }
 }
 
-/** Gathers every store into one in-memory bundle, ready to serialize. */
-export async function buildDataBundle(): Promise<DataBundle> {
-  const [presets, sceneBank, presetBank, midiConfig, library, assetIds] = await Promise.all([
+async function readCurrentStores() {
+  const [presets, sceneBank, presetBank, midiConfig] = await Promise.all([
     listPresets(),
-    loadSceneBank(),
+    presetScenesEnabled() ? null : loadSceneBank(),
     loadPresetBank(),
     loadMidiConfig(),
+  ])
+  return { presets, sceneBank, presetBank, midiConfig }
+}
+
+/**
+ * Gathers every store into one in-memory bundle, ready to serialize. `old` takes the
+ * presets, scenes and MIDI mappings from the copy kept by the move to eight scenes, in
+ * the form older versions read.
+ */
+export async function buildDataBundle({ old = false } = {}): Promise<DataBundle> {
+  const [{ presets, sceneBank, presetBank, midiConfig }, library, assetIds] = await Promise.all([
+    old ? readOldStores() : readCurrentStores(),
     Tone3000Library.list(),
     listCachedAssetIds(),
   ])
@@ -236,7 +253,7 @@ export async function buildDataBundle(): Promise<DataBundle> {
   const onboardingProgress = readOnboardingProgress()
   const hasProgressStored = localStorage.getItem(ONBOARDING_PROGRESS_KEY) !== null
   return {
-    version: BUNDLE_VERSION,
+    version: presetScenesEnabled() && !old ? SCENES_BUNDLE_VERSION : OLD_BUNDLE_VERSION,
     exportedAt: Date.now(),
     presets,
     sceneBank,
@@ -276,13 +293,13 @@ export async function buildDataBundle(): Promise<DataBundle> {
 }
 
 /** Triggers a browser download of the bundle as a `.json` file. */
-export function downloadDataBundle(bundle: DataBundle): void {
+export function downloadDataBundle(bundle: DataBundle, name = 'openaxe-backup'): void {
   const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' })
   const url = URL.createObjectURL(blob)
   try {
     const link = document.createElement('a')
     link.href = url
-    link.download = `openaxe-backup-${new Date(bundle.exportedAt).toISOString().slice(0, 10)}.json`
+    link.download = `${name}-${new Date(bundle.exportedAt).toISOString().slice(0, 10)}.json`
     link.click()
   } finally {
     URL.revokeObjectURL(url)
@@ -296,6 +313,9 @@ function validateBundle(value: unknown): DataBundle {
   const v = value as Record<string, unknown>
   if (typeof v.version !== 'number') {
     throw new Error("Backup file is missing a required number field 'version'")
+  }
+  if (v.version > (presetScenesEnabled() ? SCENES_BUNDLE_VERSION : OLD_BUNDLE_VERSION)) {
+    throw new Error('This backup is from a newer version of OpenAxe. Update the app to import it.')
   }
   return {
     version: v.version,
@@ -355,19 +375,32 @@ export async function importDataBundle(bundle: DataBundle): Promise<void> {
   for (const id of await listCachedAssetIds()) {
     if (!isMediaAssetId(id)) await deleteCachedAsset(id)
   }
-  await kvClear(STORE_PRESETS)
   await kvClear(STORE_LIBRARY)
-  await kvClear(STORE_SCENES)
-  await kvClear(STORE_MIDI)
-  await kvClear(STORE_PRESET_BANK)
+  if (presetScenesEnabled()) {
+    // The copy of the old data is not part of a backup, so it stays.
+    await clearRigStores()
+  } else {
+    await deleteOldPresets()
+  }
 
   for (const asset of bundle.assets) {
     await putCachedAsset(asset.id, base64ToBlob(asset.base64, asset.type))
   }
-  for (const preset of bundle.presets) await savePreset(preset)
-  if (bundle.sceneBank) await saveSceneBank(bundle.sceneBank)
-  if (bundle.presetBank) await savePresetBank(bundle.presetBank)
-  await saveMidiConfig(bundle.midiConfig)
+  if (presetScenesEnabled() && bundle.version === OLD_BUNDLE_VERSION) {
+    await writeMoved({
+      presets: bundle.presets,
+      presetBank: normalizePresetBank(bundle.presetBank),
+      sceneBank: normalizeBank(bundle.sceneBank),
+      midiConfig: bundle.midiConfig,
+    })
+  } else {
+    for (const preset of bundle.presets) await savePreset(preset)
+    await saveMidiConfig(bundle.midiConfig)
+    if (bundle.sceneBank) await saveSceneBank(bundle.sceneBank)
+    // Without a list the next start would convert the kept copy over this backup.
+    const list = bundle.presetBank ?? (presetScenesEnabled() ? createEmptyPresetBank() : null)
+    if (list) await savePresetBank(list)
+  }
   for (const entry of bundle.library) {
     await kvPut(STORE_LIBRARY, entry)
   }
@@ -450,11 +483,9 @@ export async function deleteAllData(options: { signOutTone3000: boolean }): Prom
   await clearCachedAssets()
   await kvClear(STORE_MEDIA)
   await kvClear(STORE_SETLISTS)
-  await kvClear(STORE_PRESETS)
   await kvClear(STORE_LIBRARY)
-  await kvClear(STORE_SCENES)
-  await kvClear(STORE_MIDI)
-  await kvClear(STORE_PRESET_BANK)
+  await deleteOldPresets()
+  await clearRigStores()
 
   localStorage.removeItem(THEME_KEY)
   clearOnboardingProgress()

@@ -10,6 +10,7 @@ import { PresetBar } from './components/presets/PresetBar/PresetBar'
 import { SceneBar } from './components/scenes/SceneBar/SceneBar'
 import { PresetSceneBar } from './components/scenes/PresetSceneBar/PresetSceneBar'
 import { presetScenesEnabled } from './config/presetScenes'
+import { MoveReportOnStart } from './components/presets/MoveReport/MoveReportDialog'
 import { SceneManager } from './components/scenes/SceneManager/SceneManager'
 import { Tone3000Browser } from './components/Tone3000Browser/Tone3000Browser'
 import { PowerGate } from './components/global/PowerGate/PowerGate'
@@ -699,6 +700,7 @@ function App() {
         open={setupStatus === 'pending' && isReady}
         onDone={() => setSetupStatus('done')}
       />
+      {presetScenesEnabled() && <MoveReportOnStart ready={setupStatus === 'done' && isReady} />}
       <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} />
       {!isPluginShell && <GlobalMixerDialog rig={engine.rig} />}
       {showMedia && activeView !== 'tabs' && activeView !== 'player' && (

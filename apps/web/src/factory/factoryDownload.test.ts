@@ -6,6 +6,7 @@ import { loadPresetBank } from '../presets/presetBankStore'
 import { loadSceneBank } from '../scenes/sceneBankStore'
 import { clearStore, STORE_SCENES, STORE_PRESET_BANK, STORE_LIBRARY } from '../storage/db'
 import type { Tone, Tone3000Model } from '../tone3000/types'
+import { setPresetScenesForTests } from '../config/presetScenes'
 import { downloadFactoryPack } from './factoryDownload'
 import type { FactoryPack } from './factoryPack'
 
@@ -190,5 +191,50 @@ describe('downloadFactoryPack', () => {
     expect(seen).toHaveLength(2)
     expect(seen[0]).toEqual({ done: 0, total: 1 })
     expect(seen[1]).toEqual({ done: 1, total: 1 })
+  })
+
+  it('places presets with scenes, and completes them when a failed model arrives later', async () => {
+    setPresetScenesForTests(true)
+    try {
+      const two: FactoryPack = {
+        ...pack,
+        models: [pack.models[0]!, { ...pack.models[0]!, toneId: 2 }],
+      }
+      const rigs = [
+        {
+          id: 'rig',
+          name: 'Rig',
+          blocks: { a: { kind: 'amp', modelRef: 0 }, b: { kind: 'amp', modelRef: 1 } },
+          scenes: [
+            { name: 'A', color: 'red', on: ['a'] },
+            { name: 'B', color: 'blue', on: ['b'] },
+          ],
+        },
+      ] as const
+      const page = (id: number) => ({
+        data: [model(id)],
+        page: 1,
+        page_size: 50,
+        total: 1,
+        total_pages: 1,
+      })
+      apiListModelsMock.mockImplementation(async (id: number) => page(id))
+      apiGetToneMock.mockImplementation(async (id: number) => {
+        if (id === 2) throw new Error('offline')
+        return tone(id)
+      })
+      const first = await downloadFactoryPack(undefined, two, rigs)
+      expect(first).toMatchObject({ placedPresets: 1, failed: [{ error: 'offline' }] })
+      expect((await getPreset('rig'))!.blocks.map((b) => b.id)).toEqual(['a'])
+
+      apiGetToneMock.mockImplementation(async (id: number) => tone(id))
+      expect((await downloadFactoryPack(undefined, two, rigs)).failed).toEqual([])
+      const saved = (await getPreset('rig'))!
+      expect(saved.blocks.map((b) => b.modelId)).toEqual(['tone3000:model:1', 'tone3000:model:2'])
+      expect(saved.scenes!.map((s) => s.name).slice(0, 3)).toEqual(['A', 'B', ''])
+      expect((await loadPresetBank())!.slots.filter(Boolean)).toEqual(['rig'])
+    } finally {
+      setPresetScenesForTests(false)
+    }
   })
 })

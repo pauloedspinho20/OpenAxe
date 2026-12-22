@@ -6,6 +6,7 @@
  * wire the pack's scenes. Runs strictly on a user-initiated "Download factory pack"
  * click in the first-run dialog - never silently.
  */
+import { presetScenesEnabled } from '../config/presetScenes'
 import { apiGetTone, apiListModels } from '../tone3000/client'
 import { Tone3000Library } from '../tone3000/library'
 import type { Tone, Tone3000Model } from '../tone3000/types'
@@ -22,6 +23,7 @@ import {
   type FactoryPackModel,
   type ResolvedPackModel,
 } from './factoryPack'
+import { buildRig, FACTORY_RIGS, placeRigs, type FactoryRig } from './factoryRigs'
 
 export interface FactoryDownloadProgress {
   done: number
@@ -138,6 +140,7 @@ async function seedFactoryPack(
 export async function downloadFactoryPack(
   onProgress?: (progress: FactoryDownloadProgress) => void,
   pack: FactoryPack = FACTORY_PACK,
+  rigs: readonly FactoryRig[] = FACTORY_RIGS,
 ): Promise<FactoryDownloadSummary> {
   const summary: FactoryDownloadSummary = {
     downloaded: 0,
@@ -171,6 +174,8 @@ export async function downloadFactoryPack(
     onProgress?.({ done, total, name: ref.name })
   }
 
-  summary.placedPresets = await seedFactoryPack(pack, resolved)
+  summary.placedPresets = presetScenesEnabled()
+    ? await placeRigs(rigs.flatMap((rig) => buildRig(rig, resolved) ?? []))
+    : await seedFactoryPack(pack, resolved)
   return summary
 }

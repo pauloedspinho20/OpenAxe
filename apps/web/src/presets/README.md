@@ -96,6 +96,20 @@ instead of code: we don't bundle any third-party `.nam`/IR files, so a factory p
 recommends a specific amp model isn't possible yet. `installFactoryPresets()` seeds whichever ones
 aren't already saved (by id), and never overwrites one a user has customized.
 
+## Presets with eight scenes, and moving the old ones (`move/`)
+
+While `presetScenesEnabled()` is on, presets, their 512 places and the MIDI mappings live in the
+`rigs`, `rig-list` and `rig-midi` stores (issue #713). `movePresetsOnce()` fills them on the first
+start from the old `presets`, `presetBank`, `scenes` and `midi` stores:
+
+- `planMove.ts` holds the rules and is pure. The same input gives the same output, ids included.
+- `movePresets.ts` writes the result, the list last. A list in `rig-list` means the move is done, so an
+  interrupted one runs again.
+- The old stores are never written. They are the copy that Settings exports, restores or deletes, and
+  an older desktop app or plugin on the same disk keeps using them without touching the new ones.
+- Old backup files go through the same rules. Song links are added next to the old ones, in
+  `SongTone.rig`.
+
 ## Undo/redo and autosave (`src/state/undoStack.ts`, `autosave.ts`)
 
 Both are generic, unwired utilities - infrastructure for the UI/UX epic rather than features with
