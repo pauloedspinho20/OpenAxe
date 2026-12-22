@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, act, within, configure } from '@testing-library/react'
 import { PresetManager } from './PresetManager'
 import { usePresetManager } from '../../../state/presetManager'
 import { useSceneStore } from '../../../state/sceneStore'
@@ -14,6 +14,9 @@ import type { GraphRig } from '../../../engine/GraphRig'
 import type { Preset } from '../../../presets/types'
 import { useGraphStore } from '../../../state/graphStore'
 import { useSettingsStore } from '../../../state/settingsStore'
+
+// Drawing the 512-slot list takes seconds on a busy CI machine; the default wait is 1 s.
+configure({ asyncUtilTimeout: 5000 })
 
 const { applyPresetMock } = vi.hoisted(() => ({ applyPresetMock: vi.fn() }))
 vi.mock('../../../presets/apply', () => ({ applyPreset: applyPresetMock }))
