@@ -479,8 +479,8 @@ Re-blessing is documented in [`CONTRIBUTING.md`](../../CONTRIBUTING.md#changing-
   (add/remove/connect/disconnect) and NAM model loading are not claimed safe
   to call concurrently with `Process()` — no real host drives this from an
   audio thread yet (native tests + two browser AudioWorklets, see below).
-- iOS/Android: still unverified, those toolchains aren't installed in this
-  environment.
+- iOS is still unverified. Android builds but hasn't run on a device yet (issue
+  #559).
 
 ## Build verification status
 
@@ -506,9 +506,24 @@ output into `apps/web/public/wasm-core/`, where
 The exported functions are `CMakeLists.txt`'s `EXPORTED_FUNCTIONS` list;
 extend it as more of the ABI gets used from the browser.
 
-**iOS/Android: still unverified** — those toolchains aren't installed in
-this environment. The iOS/Android branches in `CMakeLists.txt` are unchanged
-from #13's scaffold and remain authored-but-untested.
+**Android: builds, not yet run on a device (issue #559).** NDK r30 compiles the
+full engine and every test for `arm64-v8a` and `x86_64`, and the archive links
+into a shared library the way the app's JNI library will. With a phone or an
+emulator connected through `adb`:
+
+```bash
+bash scripts/android-core-test.sh              # build, push, run every test
+bash scripts/android-core-test.sh nam_amp api_ # only the tests matching a name
+bash scripts/android-core-test.sh --bench      # CPU time of NAM models per buffer
+bash scripts/android-core-test.sh --build-only # no device needed
+```
+
+The Android build sets `-fsigned-char`: `char` is unsigned by default on ARM
+Android, unlike every other target, and NAM's resampler refuses to compile that
+way.
+
+**iOS: still unverified.** The iOS branch in `CMakeLists.txt` is unchanged from
+#13's scaffold.
 
 ### A gotcha worth knowing if you extend this
 
@@ -524,7 +539,7 @@ semantics, e.g. `$<LINK_LIBRARY:WHOLE_ARCHIVE,openaxe_core>` (CMake
 3.24+, portable across GNU/Apple/MSVC linkers) — see `tests/CMakeLists.txt`
 for the pattern `nam_amp_test` uses.
 
-## Build targets (native verified; others authored, not yet buildable here)
+## Build targets
 
 ```bash
 # Native desktop (macOS, Windows, Linux) - the one verified above
@@ -542,8 +557,6 @@ cmake --build build/wasm --target openaxe_core_wasm
 cmake -B build/ios -G Xcode -DCMAKE_SYSTEM_NAME=iOS
 cmake --build build/ios
 
-# Android (via NDK) - unverified
-cmake -B build/android -DCMAKE_TOOLCHAIN_FILE=$NDK/build/cmake/android.toolchain.cmake \
-      -DANDROID_ABI=arm64-v8a
-cmake --build build/android
+# Android (via NDK) - see "Build verification status"
+ABI=arm64-v8a bash ../../scripts/android-core-test.sh --build-only
 ```

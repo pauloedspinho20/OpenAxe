@@ -20,10 +20,10 @@ the DSP does.
 ```
 ┌──────────────────────────────────────────────────────────────────────────┐
 │ Presentation      apps/web (React) · desktop webview · VST3 editor ·     │
-│                   iOS/Android views — all sharing packages/ui tokens     │
+│                   mobile webview (planned) — one shared React UI         │
 ├──────────────────────────────────────────────────────────────────────────┤
 │ Integration       Web Audio worklet · miniaudio + window.openAxe bridge  │
-│                   · iPlug2 processor · JNI / AVAudioEngine               │
+│                   · iPlug2 processor · mobile: miniaudio + JNI / Swift   │
 ├──────────────────────────────────────────────────────────────────────────┤
 │ Engine ABI        packages/core/include/openaxe/api.h — extern "C",   │
 │                   int ids, float params, no exceptions, no allocation on │
@@ -319,7 +319,7 @@ flowchart TB
         WEB["apps/web<br/>React SPA<br/>AudioWorklet + WASM"]
         DESK["apps/desktop<br/>C++ webview shell<br/>miniaudio"]
         VST["packages/vst3<br/>plugin editor + processor"]
-        MOBILE["apps/ios · apps/android<br/>SwiftUI / Compose"]
+        MOBILE["apps/ios · apps/android<br/>webview shells + miniaudio (planned)"]
     end
 
     ABI["packages/core/include/openaxe/api.h<br/>extern 'C' ABI<br/>int ids · float params · no exceptions"]
@@ -335,7 +335,7 @@ flowchart TB
     WEB -- "rig worklet calls _openaxe_*" --> ABI
     DESK -- "in-process calls" --> ABI
     VST -- "in-process calls" --> ABI
-    MOBILE --> ABI
+    MOBILE -- "in-process calls" --> ABI
     ABI --> GR --> ENG --> DSP
     ABI --> MEDIA
     GR --> VAL
@@ -429,11 +429,9 @@ flowchart TB
     CPP["packages/vst3/generated/tokens.h<br/>C++ colours + sizes"]
     UI["packages/ui components<br/>primitives: Knob · Fader · Led · Meter · Toggle ·<br/>HardwareButton · ButtonGroup · Stepper · Panel"]
     SB[".storybook<br/>(component workbench)"]
-    FUT["future generators:<br/>Kotlin (Android) · Swift (iOS)"]
 
     DT --> GEN
     GEN --> CSS
     GEN -- "--target=cpp" --> CPP
     CSS --> UI --> SB
-    DT -.-> FUT
 ```
