@@ -1,7 +1,8 @@
 import { isStartMuted } from '../state/startMuted'
 import type { UseBoundStore, StoreApi } from 'zustand'
 import type { GraphState } from '../state/graphStore'
-import { applyPresetSelection } from '../state/selection'
+import { applyPresetSelection, useSelection } from '../state/selection'
+import { placementMark, replaceKeepingPlaced } from '../state/placedBlocks'
 import { getCachedAsset } from '../engine/assetCache'
 import { cacheModelText, getPreloadedModelText } from '../engine/modelPreloader'
 import { NAM_MODEL_KINDS } from '../engine/blocks/blockRegistry'
@@ -126,12 +127,16 @@ async function applyBlockAsset(
  * predates staged switching) falls back to the legacy teardown-and-rebuild,
  * so a failed stage never leaves the rig half-built: the staged graph is
  * discarded and the live rig is untouched.
+ *
+ * Blocks the user placed after `mark` are kept in the new rig: loading must not
+ * throw away what someone adds while it runs.
  */
 export async function applyPreset(
   context: AudioContext,
   preset: Preset,
   rig: PresetRig,
   store: UseBoundStore<StoreApi<GraphState>>,
+  mark: number = placementMark(),
 ): Promise<ApplyPresetResult> {
   // Presets saved before #566 name send-1..return-2; the rig only knows
   // send/return now, so migrate before anything reaches it.
@@ -139,12 +144,12 @@ export async function applyPreset(
   preset = dropExtraLoopers(expandPreset(preset))
   if (isStageCapable(rig)) {
     try {
-      return await applyPresetStaged(context, preset, rig, store)
+      return await applyPresetStaged(context, preset, rig, store, mark)
     } catch (err) {
       console.warn('[presets] staged apply failed, falling back to rebuild:', err)
     }
   }
-  return applyPresetLegacy(context, preset, rig, store)
+  return applyPresetLegacy(context, preset, rig, store, mark)
 }
 
 function isStageCapable(rig: PresetRig): rig is StageCapableRig {
@@ -170,6 +175,7 @@ async function applyPresetStaged(
   preset: Preset,
   rig: StageCapableRig,
   store: UseBoundStore<StoreApi<GraphState>>,
+  mark: number,
 ): Promise<ApplyPresetResult> {
   const staged = await rig.beginStage()
   try {
@@ -201,10 +207,7 @@ async function applyPresetStaged(
     // Retries while a previous switch is still draining; throws past that.
     await staged.commit()
     rig.adoptStage(staged)
-    syncStore(store, preset)
-    // Same selection behavior as the legacy path: input-first block on open,
-    // last explicitly-selected block when revisiting.
-    applyPresetSelection(preset.id, preset.blocks, preset.edges)
+    syncStore(store, preset, mark)
     return { missingAssets }
   } catch (err) {
     await staged.discard()
@@ -212,21 +215,33 @@ async function applyPresetStaged(
   }
 }
 
-function syncStore(store: UseBoundStore<StoreApi<GraphState>>, preset: Preset): void {
-  store.getState().loadGraph(
-    preset.blocks.map((b) => ({
-      id: b.id,
-      kind: b.kind,
-      row: b.row,
-      col: b.col,
-      ...(b.bypass !== undefined && { bypass: b.bypass }),
-      params: b.params,
-    })),
-    preset.edges.map((e) => ({ id: e.id, from: e.from, to: e.to })),
-    preset.masterLevel,
-    preset.masterMuted || isStartMuted(),
-    preset.scenes && { scenes: preset.scenes, activeScene: preset.activeScene ?? 0 },
+/**
+ * Load the preset into the store, keeping blocks the user placed since `mark`
+ * (bindGraphRig then adds those to the new rig).
+ */
+function syncStore(store: UseBoundStore<StoreApi<GraphState>>, preset: Preset, mark: number): void {
+  const kept = replaceKeepingPlaced(store, mark, () =>
+    store.getState().loadGraph(
+      preset.blocks.map((b) => ({
+        id: b.id,
+        kind: b.kind,
+        row: b.row,
+        col: b.col,
+        ...(b.bypass !== undefined && { bypass: b.bypass }),
+        params: b.params,
+      })),
+      preset.edges.map((e) => ({ id: e.id, from: e.from, to: e.to })),
+      preset.masterLevel,
+      preset.masterMuted || isStartMuted(),
+      preset.scenes && { scenes: preset.scenes, activeScene: preset.activeScene ?? 0 },
+    ),
   )
+  // Opening a preset selects the input-first block by default (even on a cold
+  // boot), or the last explicitly-selected block when revisiting mid-session.
+  // A block just placed stays selected.
+  if (!kept.has(useSelection.getState().selectedBlockId ?? '')) {
+    applyPresetSelection(preset.id, preset.blocks, preset.edges)
+  }
 }
 
 /**
@@ -243,6 +258,7 @@ async function applyPresetLegacy(
   preset: Preset,
   rig: PresetRig,
   store: UseBoundStore<StoreApi<GraphState>>,
+  mark: number,
 ): Promise<ApplyPresetResult> {
   for (const id of [...rig.listBlockIds()]) {
     await rig.removeBlock(id)
@@ -266,11 +282,7 @@ async function applyPresetLegacy(
     rig.connect(edge.from, edge.to, edge.id)
   }
 
-  syncStore(store, preset)
-
-  // Opening a preset selects the input-first block by default (even on a cold
-  // boot), or the last explicitly-selected block when revisiting mid-session.
-  applyPresetSelection(preset.id, preset.blocks, preset.edges)
+  syncStore(store, preset, mark)
 
   return { missingAssets }
 }

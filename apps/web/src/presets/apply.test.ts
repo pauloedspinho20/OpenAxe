@@ -458,4 +458,59 @@ describe('applyPreset (staged)', () => {
     expect(rig.adoptStage).toHaveBeenCalled()
     expect(useSelection.getState().selectedBlockId).toBe('a')
   })
+
+  describe('when a block is placed while the preset loads', () => {
+    const preset = emptyPreset({
+      blocks: [{ id: 'b1', kind: 'compressor', row: 0, col: 0, params: {} }],
+    })
+
+    /** Load `preset`, placing a phaser once the staged build is about to commit. */
+    async function placeDuringLoad(rig: ReturnType<typeof createMockStagedRig>, col: number) {
+      let id = ''
+      vi.mocked(rig.staged.commit).mockImplementationOnce(async () => {
+        id = useGraphStore.getState().addBlock('phaser', 0, col)
+        useGraphStore.getState().setBlockParams(id, { rate: 0.7 })
+        useSelection.getState().selectNew(id)
+      })
+      await applyPreset(createMockContext(), preset, rig, useGraphStore)
+      return id
+    }
+
+    it('keeps it, wired up, edited and selected', async () => {
+      const id = await placeDuringLoad(createMockStagedRig(), 3)
+
+      const { blocks, edges } = useGraphStore.getState()
+      expect(blocks).toMatchObject([
+        { id: 'b1', row: 0, col: 0 },
+        { id, kind: 'phaser', row: 0, col: 3, params: { rate: 0.7 } },
+      ])
+      expect(edges.some((e) => e.to.blockId === id)).toBe(true)
+      expect(useSelection.getState().selectedBlockId).toBe(id)
+    })
+
+    it('moves it to a free cell when the preset uses its place', async () => {
+      const id = await placeDuringLoad(createMockStagedRig(), 0)
+      expect(useGraphStore.getState().blocks).toMatchObject([
+        { id: 'b1', row: 0, col: 0 },
+        { id, row: 0, col: 1 },
+      ])
+    })
+
+    it('keeps it when the stage fails and the rig is rebuilt', async () => {
+      const rig = createMockStagedRig()
+      let id = ''
+      vi.mocked(rig.staged.commit).mockImplementationOnce(async () => {
+        id = useGraphStore.getState().addBlock('phaser', 0, 3)
+        throw new Error('commit exploded')
+      })
+      await applyPreset(createMockContext(), preset, rig, useGraphStore)
+      expect(useGraphStore.getState().blocks.map((b) => b.id)).toEqual(['b1', id])
+    })
+
+    it('still replaces blocks placed before', async () => {
+      useGraphStore.getState().addBlock('phaser', 0, 3)
+      await applyPreset(createMockContext(), preset, createMockStagedRig(), useGraphStore)
+      expect(useGraphStore.getState().blocks.map((b) => b.id)).toEqual(['b1'])
+    })
+  })
 })
