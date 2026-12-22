@@ -562,6 +562,10 @@ class AudioEngine {
   // Process() call, or a later one (up to 2 s ahead), and are dropped in a rig
   // without one. Tier 1, lock-free, from any number of threads.
   void PushLooperCommand(dsp::LooperCommand command, int sample_offset);
+  // The same from a footswitch, which may or may not say when it is let go; only
+  // the Cycle action cares. Any thread.
+  void PressLooperPedal(dsp::LooperCommand command, bool has_release, int sample_offset);
+  void ReleaseLooperPedal(dsp::LooperCommand command, int sample_offset);
   // Fills the first `count` fields, in api.h's OpenAxeLooperStatusField order,
   // as of the last processed buffer. False without a Looper. Tier 1.
   bool GetLooperStatus(int32_t* out, int count) const;
@@ -723,7 +727,8 @@ class AudioEngine {
   // Adds a binding, deduping as midiStore does: any existing mapping whose
   // action key == the new action's key, or whose match key == the new match's
   // key, is removed first. Returns true on success (false for invalid match/action).
-  bool AddMidiMapping(const midi::MidiMatch& match, const midi::MidiAction& action);
+  bool AddMidiMapping(const midi::MidiMatch& match, const midi::MidiAction& action,
+                      bool has_release = false);
   // Removes the mapping at `index`; false if out-of-range.
   bool RemoveMidiMapping(size_t index);
   // Removes every mapping and cancels any active learn.

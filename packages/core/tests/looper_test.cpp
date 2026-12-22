@@ -529,7 +529,10 @@ void TestResetAndMemory() {
     OPENAXE_EXPECT(MaxJump(kept, kept.back()) < 0.04f);
   }
   rig.looper.Reset(44100.0);
-  OPENAXE_EXPECT(rig.State() == S::kEmpty && rig.looper.Status().max_length == 120 * 44100);
+  OPENAXE_EXPECT(rig.State() == S::kStopped && rig.looper.Status().max_length == 120 * 44100);
+  rig.Press(C::kClear);
+  rig.looper.Reset(48000.0);
+  OPENAXE_EXPECT(rig.State() == S::kEmpty && !rig.looper.Status().can_undo);
 
   // No memory for a loop: the live signal passes and every press is ignored.
   Rig broke(1e11);
@@ -538,6 +541,39 @@ void TestResetAndMemory() {
   for (const C command : {C::kRecord, C::kCyclePress, C::kPlay, C::kUndo}) broke.Do(command);
   OPENAXE_EXPECT(Peak(broke.Run(4800)) == 0.0f);
   OPENAXE_EXPECT(broke.State() == S::kEmpty);
+}
+
+// Another audio device, at another sample rate: the same loop, stopped, at the same
+// pitch and length, with no edge at its seam.
+void TestResample() {
+  for (const double to : {44100.0, 96000.0, 192000.0}) {
+    constexpr int kCycles = 20;
+    constexpr int kLength = 48000;
+    const auto tone = [](int64_t n, double length) {
+      return 0.4f * static_cast<float>(std::sin(2.0 * 3.14159265358979 * kCycles * static_cast<double>(n) / length));
+    };
+    Rig rig;
+    rig.source = [&](int64_t n) { return tone(n, kLength); };
+    rig.Do(C::kRecord);
+    rig.Do(C::kRecord, kLength);
+    rig.Run(kLength + 4 * kBlock);
+    rig.source = kSilence;
+    rig.Press(C::kOverdub);  // a silent layer, that is taken back
+    rig.Press(C::kUndo);
+    rig.Press(C::kReverse);
+    rig.Press(C::kReverse);
+    rig.looper.Reset(to);
+    const LooperStatus status = rig.looper.Status();
+    OPENAXE_EXPECT(status.state == S::kStopped && status.length == static_cast<int64_t>(to));
+    OPENAXE_EXPECT(!status.can_undo && !status.can_redo);
+    rig.Do(C::kPlay);
+    const std::vector<float> twice = rig.Run(2 * static_cast<int64_t>(to));
+    float worst = 0.0f;
+    for (size_t i = static_cast<size_t>(to / 50.0); i < twice.size(); ++i) {
+      worst = std::max(worst, std::fabs(twice[i] - tone(static_cast<int64_t>(i), to)));
+    }
+    OPENAXE_EXPECT(worst < 2e-4f);
+  }
 }
 
 void TestRealtime() {
@@ -691,6 +727,143 @@ void TestApi() {
   openaxe_graph_destroy(graph);
 }
 
+// A footswitch, as the host hands it over: raw bytes at their place in the buffer.
+void TestPedal() {
+  OpenAxeGraph* graph = openaxe_graph_create();
+  openaxe_reset(graph, kFs, kBlock);
+  float l[kBlock] = {}, r[kBlock] = {};
+  const float* in[2] = {l, r};
+  float* out[2] = {l, r};
+  const auto run = [&](int64_t frames) {
+    for (; frames > 0; frames -= kBlock) openaxe_process(graph, in, 2, out, 2, kBlock);
+  };
+  const auto send = [&](uint8_t status, uint8_t number, uint8_t value, int offset) {
+    const uint8_t bytes[3] = {status, number, value};
+    return openaxe_midi_handle_message(graph, bytes, (status & 0xF0) == 0xC0 ? 2 : 3, offset, nullptr, nullptr,
+                                       nullptr, nullptr, nullptr, nullptr);
+  };
+  int32_t status[OPENAXE_LOOPER_STATUS_FIELD_COUNT] = {};
+  const auto state = [&] {
+    openaxe_looper_status(graph, status, OPENAXE_LOOPER_STATUS_FIELD_COUNT);
+    return status[OPENAXE_LOOPER_STATUS_STATE];
+  };
+  OPENAXE_EXPECT(openaxe_midi_add_looper_mapping(graph, OPENAXE_MIDI_CC, 0, 20, OPENAXE_LOOPER_RECORD, 1) == 1);
+  OPENAXE_EXPECT(openaxe_midi_add_looper_mapping(graph, OPENAXE_MIDI_NOTEON, 0, 21, OPENAXE_LOOPER_CYCLE_PRESS, 1) == 1);
+  OPENAXE_EXPECT(openaxe_midi_add_looper_mapping(graph, OPENAXE_MIDI_PC, 0, 22, OPENAXE_LOOPER_CLEAR, 0) == 1);
+  OPENAXE_EXPECT(openaxe_midi_add_looper_mapping(graph, OPENAXE_MIDI_CC, 0, 23, OPENAXE_LOOPER_CYCLE_RELEASE, 0) == 0);
+  OpenAxeMidiActionKind kind = OPENAXE_MIDI_ACTION_SLOT;
+  int32_t command = -1;
+  OPENAXE_EXPECT(openaxe_midi_get_mapping(graph, 1, nullptr, nullptr, nullptr, &kind, &command, nullptr) == 1);
+  OPENAXE_EXPECT(kind == OPENAXE_MIDI_ACTION_LOOPER && command == OPENAXE_LOOPER_CYCLE_PRESS);
+
+  // No Looper in the rig: nothing happens, now or when one is added.
+  OPENAXE_EXPECT(send(0xB0, 20, 127, 0) == 1);
+  run(kBlock);
+  const int32_t block = openaxe_add_block(graph, OPENAXE_BLOCK_LOOPER, 0, 0);
+  openaxe_connect(graph, -1, 0, block, 0);
+  openaxe_connect(graph, block, 0, -2, 0);
+  run(kBlock);
+  OPENAXE_EXPECT(state() == OPENAXE_LOOPER_EMPTY);
+
+  // The loop is as long as the time between the presses, wherever they fall.
+  std::mt19937 random(7);
+  for (int i = 0; i < 200; ++i) {
+    const int first = static_cast<int>(random() % kBlock), second = static_cast<int>(random() % kBlock);
+    const int buffers = 30 + static_cast<int>(random() % 40);
+    send(0xB0, 20, 127, first);
+    send(0xB0, 20, 0, std::min(first + 40, kBlock - 1));  // the release is not a second press
+    run(int64_t{buffers} * kBlock);
+    send(0xB0, 20, 127, second);
+    run(kBlock);
+    OPENAXE_EXPECT(state() == OPENAXE_LOOPER_PLAYING);
+    OPENAXE_EXPECT(status[OPENAXE_LOOPER_STATUS_LENGTH] == buffers * kBlock + second - first);
+    send(0xC0, 22, 0, 0);
+    run(8 * kBlock);
+    OPENAXE_EXPECT(state() == OPENAXE_LOOPER_EMPTY);
+  }
+
+  // Cycle: held for a second it clears, let go in time it does not.
+  const auto cycle = [&](int64_t held, bool velocity_zero) {
+    send(0x90, 21, 100, 0);
+    run(held);
+    send(velocity_zero ? 0x90 : 0x80, 21, 0, 0);
+    run(48000);
+  };
+  cycle(9600, false);
+  OPENAXE_EXPECT(state() == OPENAXE_LOOPER_RECORDING);
+  cycle(9600, true);
+  OPENAXE_EXPECT(state() == OPENAXE_LOOPER_PLAYING);
+  cycle(72000, false);
+  OPENAXE_EXPECT(state() == OPENAXE_LOOPER_EMPTY);
+
+  // A project keeps the switches, and how they behave.
+  std::vector<char> doc(static_cast<size_t>(openaxe_serialize_state(graph, nullptr, 0)) + 1);
+  openaxe_serialize_state(graph, doc.data(), static_cast<int32_t>(doc.size()));
+  openaxe_load_state(graph, doc.data());
+  openaxe_reset(graph, kFs, kBlock);
+  OPENAXE_EXPECT(openaxe_midi_mapping_count(graph) == 3);
+  cycle(9600, false);
+  cycle(9600, false);
+  cycle(72000, false);
+  OPENAXE_EXPECT(state() == OPENAXE_LOOPER_EMPTY);
+
+  // A switch not known to send a release is not taken for a held one.
+  openaxe_midi_add_looper_mapping(graph, OPENAXE_MIDI_CC, 0, 30, OPENAXE_LOOPER_CYCLE_PRESS, 0);
+  send(0xB0, 30, 127, 0);
+  run(96000);
+  OPENAXE_EXPECT(state() == OPENAXE_LOOPER_RECORDING);
+  openaxe_looper_pedal(graph, OPENAXE_LOOPER_STOP, 1, 1, 0);
+  openaxe_looper_pedal(graph, OPENAXE_LOOPER_CYCLE_RELEASE, 1, 1, 0);  // not an action: ignored
+  run(kBlock);
+  OPENAXE_EXPECT(state() == OPENAXE_LOOPER_STOPPED);
+  openaxe_graph_destroy(graph);
+}
+
+// Another preset: the loop goes with the old one, inside the crossfade, and does not
+// play on while the old rig's tails ring out.
+void TestPresetChange() {
+  OpenAxeGraph* graph = openaxe_graph_create();
+  openaxe_reset(graph, kFs, kBlock);
+  const auto wire = [](OpenAxeGraph* g) {
+    const int32_t block = openaxe_add_block(g, OPENAXE_BLOCK_LOOPER, 0, 0);
+    openaxe_connect(g, -1, 0, block, 0);
+    openaxe_connect(g, block, 0, -2, 0);
+  };
+  wire(graph);
+  int64_t now = 0;
+  Source source = Sine;
+  const auto run = [&](int buffers) {
+    std::vector<float> heard;
+    for (int b = 0; b < buffers; ++b, now += kBlock) {
+      float l[kBlock], r[kBlock];
+      for (int i = 0; i < kBlock; ++i) l[i] = r[i] = source(now + i);
+      const float* in[2] = {l, r};
+      float* out[2] = {l, r};
+      openaxe_process(graph, in, 2, out, 2, kBlock);
+      heard.insert(heard.end(), l, l + kBlock);
+    }
+    return heard;
+  };
+  openaxe_looper_command(graph, OPENAXE_LOOPER_RECORD, 0);
+  run(100);
+  openaxe_looper_command(graph, OPENAXE_LOOPER_RECORD, 0);
+  source = kSilence;
+  std::vector<float> heard = run(20);
+  OPENAXE_EXPECT(Peak(heard) > 0.4f);
+  OpenAxeGraph* staged = openaxe_staged_graph_create(graph);
+  wire(staged);
+  openaxe_reset(staged, kFs, kBlock);
+  OPENAXE_EXPECT(openaxe_staged_graph_commit(graph, staged, 25, 400) == 1);
+  const std::vector<float> after = run(200);
+  OPENAXE_EXPECT(MaxJump(after, heard.back()) < 0.04f);
+  OPENAXE_EXPECT(Peak(after) > 0.1f);
+  OPENAXE_EXPECT(Peak({after.begin() + 1200, after.end()}) == 0.0f);
+  int32_t state = -1;
+  openaxe_looper_status(graph, &state, 1);
+  OPENAXE_EXPECT(state == OPENAXE_LOOPER_EMPTY);
+  openaxe_graph_destroy(graph);
+}
+
 // Commands from several threads at once, and more than fit while no audio runs:
 // some are dropped, but none get stuck.
 void TestEngineCommandQueue() {
@@ -735,10 +908,31 @@ void TestEngineScenes() {
   rig.source = kSilence;
   rig.Run(50);
   const std::vector<float> loop = rig.Run(50);
+  std::vector<float> heard;
   for (int i = 0; i < 1000; ++i) {
     rig.engine.RecallScene(i % 8);
-    rig.Run(1);
+    const std::vector<float> now = rig.Run(1);
+    heard.insert(heard.end(), now.begin(), now.end());
   }
+  // Not one sample dropped or repeated.
+  float worst = 0.0f;
+  for (size_t i = 0; i < heard.size(); ++i) worst = std::max(worst, std::fabs(heard[i] - loop[i % loop.size()]));
+  OPENAXE_EXPECT(worst < 1e-6f);
+  OPENAXE_EXPECT(MaxDiff(rig.Run(50), loop) < 1e-6f);
+  // Loop Level goes to the scene's own value; a scene that bypasses it is silent,
+  // and the loop is back in time after it.
+  rig.engine.RecallScene(1);
+  rig.engine.SetParam(rig.looper, 0, 0.5f);
+  rig.Run(300);
+  std::vector<float> half = rig.Run(50);
+  for (float& v : half) v *= 2.0f;
+  OPENAXE_EXPECT(MaxDiff(half, loop) < 1e-3f);
+  rig.engine.RecallScene(2);
+  rig.engine.SetBypass(rig.looper, true);
+  rig.Run(50);
+  OPENAXE_EXPECT(Peak(rig.Run(50)) == 0.0f);
+  rig.engine.RecallScene(4);
+  rig.Run(350);
   OPENAXE_EXPECT(MaxDiff(rig.Run(50), loop) < 1e-6f);
   // A Looper added to a rig with scenes is on in all of them.
   AudioEngine engine;
@@ -763,12 +957,15 @@ int main() {
   TestNoClicks();
   TestDrift();
   TestResetAndMemory();
+  TestResample();
   TestRealtime();
   TestEngineOnePerRig();
   TestEngineTransport();
   TestEngineCommandQueue();
   TestEngineScenes();
   TestApi();
+  TestPedal();
+  TestPresetChange();
   if (openaxe::test::g_failures > 0) {
     std::fprintf(stderr, "%d check(s) failed\n", openaxe::test::g_failures);
     return 1;
