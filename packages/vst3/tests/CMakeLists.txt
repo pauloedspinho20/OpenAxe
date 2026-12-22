@@ -38,7 +38,8 @@ add_test(NAME vst3_state COMMAND openaxe_vst3_state_test)
 add_executable(openaxe_vst3_scene_bridge_test scene_bridge_test.cpp ../src/vst_bridge.cpp
   ../src/plugin_state.cpp ../src/asset_loading.cpp ../src/editor.cpp
   ../../shared/src/secure_storage.cpp ../../shared/src/app_storage.cpp
-  ../../shared/src/storage_bridge.cpp ../../shared/src/monitor_tap.cpp ../../shared/src/ui_url.cpp)
+  ../../shared/src/storage_bridge.cpp ../../shared/src/loop_files.cpp
+  ../../shared/src/monitor_tap.cpp ../../shared/src/ui_url.cpp)
 target_link_libraries(openaxe_vst3_scene_bridge_test PRIVATE $<LINK_LIBRARY:WHOLE_ARCHIVE,openaxe_core>)
 if(TARGET nlohmann_json)
   target_link_libraries(openaxe_vst3_scene_bridge_test PRIVATE nlohmann_json::nlohmann_json)
@@ -50,6 +51,16 @@ elseif(WIN32)
 endif()
 target_include_directories(openaxe_vst3_scene_bridge_test PRIVATE stubs ../src ${CMAKE_CURRENT_SOURCE_DIR}/.. ${CMAKE_CURRENT_SOURCE_DIR}/../../shared/include)
 add_test(NAME vst3_scene_bridge COMMAND openaxe_vst3_scene_bridge_test)
+
+# Saving, loading and exporting loops (issue #717), which the desktop app shares.
+add_executable(openaxe_vst3_loop_files_test loop_files_test.cpp ../../shared/src/loop_files.cpp
+  ../../shared/src/app_storage.cpp ../../shared/src/storage_bridge.cpp)
+target_link_libraries(openaxe_vst3_loop_files_test PRIVATE $<LINK_LIBRARY:WHOLE_ARCHIVE,openaxe_core>)
+if(TARGET nlohmann_json)
+  target_link_libraries(openaxe_vst3_loop_files_test PRIVATE nlohmann_json::nlohmann_json)
+endif()
+target_include_directories(openaxe_vst3_loop_files_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../shared/include)
+add_test(NAME vst3_loop_files COMMAND openaxe_vst3_loop_files_test)
 
 add_executable(openaxe_vst3_asset_test asset_loading_test.cpp ../src/asset_loading.cpp)
 target_link_libraries(openaxe_vst3_asset_test PRIVATE $<LINK_LIBRARY:WHOLE_ARCHIVE,openaxe_core>)

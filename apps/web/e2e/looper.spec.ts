@@ -206,3 +206,85 @@ test('a loop is as long as the time between the presses (p95 within 2 ms)', asyn
   )
   expect(result?.[37]).toBeLessThan(2)
 })
+
+test('a loop is saved, exported, linked to the preset and there again after a reload (#717)', async ({
+  page,
+  isMobile,
+  browserName,
+}, testInfo) => {
+  test.skip(isMobile, 'the same dialog, driven by the keyboard and mouse here')
+  await skipWithoutAudio(page, browserName)
+  await setUp(page)
+  await step(page, 'record')
+  await page.waitForTimeout(700)
+  await step(page, 'play')
+  await card(page, 'playing').click()
+  await page.getByRole('button', { name: 'Looper Details' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Looper Details' })
+  await expect(dialog.getByText('This loop is not saved.')).toBeVisible()
+  await dialog.getByRole('button', { name: 'Save Loop' }).click()
+  await dialog.getByRole('textbox', { name: 'Loop name' }).fill('Verse')
+  await page.keyboard.press('Enter')
+  await expect(dialog.getByText('This loop is in the library.')).toBeVisible()
+  await expect(card(page, 'playing')).toBeAttached()
+
+  // Without a Save dialog, as in Firefox and Safari, the file is downloaded.
+  await page.evaluate(() => Reflect.deleteProperty(window, 'showSaveFilePicker'))
+  const download = page.waitForEvent('download')
+  await dialog.getByRole('button', { name: 'Export Verse' }).click()
+  expect((await download).suggestedFilename()).toBe('Verse.wav')
+
+  await dialog.getByRole('combobox', { name: 'Loop that opens with this preset' }).click()
+  await page.getByRole('option', { name: 'Verse' }).click()
+  await testInfo.attach('library', { body: await page.screenshot(), contentType: 'image/png' })
+  await dialog.getByRole('button', { name: 'Close' }).last().click()
+  await page.getByRole('button', { name: 'SAVE', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'REVERT' })).toBeDisabled()
+
+  await page.reload()
+  await page
+    .getByRole('dialog', { name: 'Power on' })
+    .getByRole('button', { name: 'Power on' })
+    .click()
+  await expect(card(page, 'stopped')).toBeVisible({ timeout: 30_000 })
+  await expect(card(page, 'stopped')).toContainText(/^.*0\.0 \/ 0\.\d s/)
+})
+
+test('a loop from another sample rate loads as long as it was, two minutes included (#717)', async ({
+  page,
+  browserName,
+}) => {
+  await skipWithoutAudio(page, browserName)
+  const result = await page.evaluate(async () => {
+    const { GraphRig } = await import('/src/engine/GraphRig.ts')
+    const { loopToWav } = await import('/src/looper/loopWav.ts')
+    const { putCachedAsset } = await import('/src/engine/assetCache.ts')
+    const ctx = new AudioContext()
+    await ctx.resume()
+    const rig = await GraphRig.create(ctx)
+    await rig.addBlock('looper', 0, 0)
+    const sampleRate = ctx.sampleRate === 44100 ? 48000 : 44100
+    const samples = Float32Array.from({ length: sampleRate * 240 }, (_, i) => Math.sin(i / 50))
+    await putCachedAsset('loop:long', loopToWav({ samples, sampleRate }))
+    let longestBlock = 0
+    let last = performance.now()
+    const timer = setInterval(() => {
+      longestBlock = Math.max(longestBlock, performance.now() - last)
+      last = performance.now()
+    }, 5)
+    const start = performance.now()
+    await rig.loopFiles.load('loop:long')
+    const loadMs = performance.now() - start
+    await rig.loopFiles.save('loop:again')
+    const saveMs = performance.now() - start - loadMs
+    clearInterval(timer)
+    await new Promise((r) => setTimeout(r, 100))
+    const status = await rig.getLooperStatus()
+    await rig.dispose()
+    await ctx.close()
+    return { status, loadMs, saveMs, longestBlock }
+  })
+  console.log(JSON.stringify(result))
+  expect(result.status).toMatchObject({ state: 'stopped', position: 0, unsaved: false })
+  expect(result.status?.length).toBeCloseTo(120, 3)
+})

@@ -15,6 +15,7 @@
 
 #include "audio.h"
 #include "midi_input.h"
+#include "openaxe/loop_files.h"
 
 // The window.openAxe.* JS<->C++ bridge (issue #15 M2). Exposes the shared
 // DSP core's extern "C" ABI plus the desktop audio I/O to the webview UI as
@@ -124,6 +125,8 @@ class StudioBridge {
   std::string HandleSynthTracking(const std::string& req);
   std::string HandleLooperPedal(const std::string& req);
   std::string HandleLooperStatus(const std::string& req);
+  // Saving, loading and exporting a loop (#717); see openaxe/loop_files.h.
+  std::string HandleLooperFile(const std::string& req) { return loop_files_.Handle(req); }
   std::string HandleSetDelayModel(const std::string& req);
   std::string HandleSetRelayLink(const std::string& req);
   std::string HandleSetRelayHardware(const std::string& req);
@@ -243,6 +246,8 @@ class StudioBridge {
   // State -----------------------------------------------------------------
   AudioIO audio_;
   OpenAxeGraph* graph_ = nullptr;
+  openaxe::LoopFiles loop_files_{{[this] { return graph_; }, [this] { return graph_sample_rate_; },
+                                  [this](const std::function<void()>& fn) { Call([&] { Mutate(fn, false); }); }}};
   // Staged graph under construction (issue #367) plus its own bookkeeping.
   // Only ever touched on the control thread, like the live maps. A
   // successful StageCommit adopts these maps into the live ones and clears

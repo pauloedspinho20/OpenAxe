@@ -535,7 +535,8 @@ typedef enum OpenAxeLooperStatusField {
   OPENAXE_LOOPER_STATUS_ONCE = 6,
   OPENAXE_LOOPER_STATUS_CAN_UNDO = 7,
   OPENAXE_LOOPER_STATUS_CAN_REDO = 8,
-  OPENAXE_LOOPER_STATUS_FIELD_COUNT = 9,
+  OPENAXE_LOOPER_STATUS_UNSAVED = 9,  // holds audio that was neither saved nor loaded
+  OPENAXE_LOOPER_STATUS_FIELD_COUNT = 10,
 } OpenAxeLooperStatusField;
 
 // Sends the rig's Looper an OpenAxeLooperCommand, to act `sample_offset` frames
@@ -552,6 +553,40 @@ void openaxe_looper_pedal(OpenAxeGraph* graph, int32_t command, int32_t pressed,
 // OpenAxeLooperStatusField. Returns 0, leaving `out` alone, in a rig without
 // one. Real-time safe, from any thread.
 int32_t openaxe_looper_status(OpenAxeGraph* graph, int32_t* out, int32_t count);
+
+// Saving and loading a loop (issue #717), a piece at a time and without a stop in
+// what plays. `audio` is interleaved stereo at the engine's sample rate.
+typedef enum OpenAxeLoopTransfer {
+  // Returns the loop's length, 0 without one. A layer still being played is left out.
+  // A layer started while reading does not change what is read; a second one ends it.
+  OPENAXE_LOOP_READ_BEGIN = 0,
+  OPENAXE_LOOP_READ = 1,      // `frames` from `offset`; returns `frames`, or 0
+  OPENAXE_LOOP_READ_END = 2,  // `offset` 1: the loop is saved now
+  // Discards the loop for one of `frames`, fading it out, or cutting it off when
+  // `offset` is 1. Returns 1, or 0 for a length the Looper cannot hold.
+  OPENAXE_LOOP_LOAD_BEGIN = 3,
+  OPENAXE_LOOP_LOAD_WRITE = 4,  // `frames` to `offset`; returns `frames`, or 0
+  OPENAXE_LOOP_LOAD_END = 5,    // the loop is there, stopped at the top
+  OPENAXE_LOOP_LOAD_CANCEL = 6,
+  OPENAXE_LOOP_TRANSFER_COUNT = 7,
+} OpenAxeLoopTransfer;
+// The two BEGINs: a fade of a few milliseconds is still running, ask again.
+#define OPENAXE_LOOP_BUSY (-1)
+// openaxe_looper_transfer_wait: nothing is processing audio.
+#define OPENAXE_LOOP_NOT_RUN (-2)
+
+// On the audio thread between openaxe_process calls, or while nothing is processed.
+// Returns 0 in a rig without a Looper.
+int32_t openaxe_looper_transfer(OpenAxeGraph* graph, int32_t op, int32_t offset, float* audio, int32_t frames);
+// The same from the control thread while audio runs: openaxe_process does it, a part
+// per buffer, and this waits. OPENAXE_LOOP_NOT_RUN after `timeout_ms`; then nothing
+// is processed, so suspend processing and call openaxe_looper_transfer.
+int32_t openaxe_looper_transfer_wait(OpenAxeGraph* graph, int32_t op, int32_t offset, float* audio, int32_t frames,
+                                     int32_t timeout_ms);
+// Frames [from, from + count) of a loop stretched from `frames` to `out_frames`, for a
+// Looper at another sample rate. Reads across the seam. Any thread, not real-time safe.
+void openaxe_loop_resample(const float* audio, int32_t frames, int32_t out_frames, int32_t from, float* out,
+                           int32_t count);
 
 // ── Bypass / master bus ─────────────────────────────────────────────────
 // Real-time safe (lock-free atomics) - no graph mutation, safe to call from

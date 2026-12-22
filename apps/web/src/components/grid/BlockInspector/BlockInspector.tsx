@@ -180,11 +180,18 @@ export function BlockInspector({
   const isNamCore = NAM_MODEL_KINDS.has(instance.kind)
   // The Synth's schema lives with the block kinds, but it has a details
   // dialog like any effect (#595): most of its controls live only there.
-  // The Mixer's channel strips live there too (#644).
+  // The Mixer's channel strips live there too (#644), and the Looper's saved loops (#717).
   const isMixer = instance.kind === 'mixer'
   const isEffectBlock =
-    instance.kind in EFFECT_PARAM_SCHEMAS || instance.kind === 'synth' || isMixer
-  const effectDetailsLabel = isMixer ? 'Mixer Details' : 'Effect Details'
+    instance.kind in EFFECT_PARAM_SCHEMAS ||
+    instance.kind === 'synth' ||
+    instance.kind === 'looper' ||
+    isMixer
+  const effectDetailsLabel = isMixer
+    ? 'Mixer Details'
+    : instance.kind === 'looper'
+      ? 'Looper Details'
+      : 'Effect Details'
   const loaded = isNamCore
     ? ((block as AmpBlock | null)?.getLoadedModel?.() ?? null)
     : isIr

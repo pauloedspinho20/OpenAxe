@@ -17,6 +17,7 @@ const status = (over: Partial<LooperStatus> = {}): LooperStatus => ({
   once: false,
   canUndo: false,
   canRedo: false,
+  unsaved: false,
   ...over,
 })
 
@@ -41,7 +42,7 @@ describe('Looper readout and controls', () => {
   })
 
   it('reads the fields the core reports', () => {
-    expect(parseLooperStatus([3, 24000, 96000, 5760000, 1, 0, 1, 0, 1], 48000)).toEqual(
+    expect(parseLooperStatus([3, 24000, 96000, 5760000, 1, 0, 1, 0, 1, 1], 48000)).toEqual(
       status({
         state: 'overdubbing',
         position: 0.5,
@@ -49,6 +50,7 @@ describe('Looper readout and controls', () => {
         halfSpeed: true,
         once: true,
         canRedo: true,
+        unsaved: true,
       }),
     )
     expect(parseLooperStatus(null, 48000)).toBeNull()

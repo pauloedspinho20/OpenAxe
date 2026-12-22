@@ -122,6 +122,8 @@ interface WorkletReply {
   synthTracking?: SynthTracking
   /** The core's OpenAxeLooperStatusField values, or null without a Looper. */
   looperStatus?: number[] | null
+  /** loopTransfer's result, and what it read. */
+  loop?: { result: number; audio?: Float32Array }
   /** Latest analyser-tap samples (mono), or absent while the tap is filling / off. */
   samples?: { in?: Float32Array; out: Float32Array }
   gateGains?: Record<string, number>
@@ -428,6 +430,17 @@ export class RigWorkletNode {
 
   async looperStatus(): Promise<number[] | null> {
     return (await this.request({ type: 'looperStatus' })).looperStatus ?? null
+  }
+
+  /** One step of moving a loop in or out (issue #717); see looper/loopFiles.ts. */
+  async loopTransfer(
+    op: number,
+    offset: number,
+    frames: number,
+    audio?: Float32Array<ArrayBuffer>,
+  ): Promise<{ result: number; audio?: Float32Array } | null> {
+    const message = { type: 'loopTransfer', op, offset, frames, audio }
+    return (await this.request(message, audio && [audio.buffer])).loop ?? null
   }
 
   /** Set a reverb block's algorithm (hall/room/plate/early-reflections). */

@@ -45,3 +45,14 @@ You should be able to read the state from the card at every step.
 - Record a loop and change the audio device or sample rate in Settings: the loop is still
   there. On desktop it is stopped, and plays at the right pitch.
 - Press the switches in a preset without a Looper: nothing happens, and no error shows.
+
+## Saved loops
+
+1. Record a loop, open **Looper Details** and press **Save Loop** while it plays: it carries on
+   without a hiccup.
+2. **Export** it, put the WAV on a track in your DAW and repeat it: no gap or click at the seam.
+   The desktop app and the plugin write to `Music/OpenAxe` and show the path; the browser
+   downloads it.
+3. Choose it under **Opens with this preset**, save the preset, open another preset, then come
+   back. You can play at once, and the loop waits, stopped at its start.
+4. Save a loop in the desktop app and open the plugin: it is in the plugin's list too.

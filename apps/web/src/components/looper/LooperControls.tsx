@@ -1,5 +1,7 @@
 import { HardwareButton } from '@openaxe/ui'
 import type { LooperAction, LooperRig, LooperStatus } from '../../engine/looper'
+import { useLoopStore } from '../../looper/loopStore'
+import { LoopActivityText } from './LoopActivityText'
 import styles from './LooperControls.module.css'
 import { LooperReadout } from './LooperReadout'
 import { useLooperStatus } from './useLooperStatus'
@@ -64,6 +66,8 @@ function buttons(s: LooperStatus): Button[] {
 /** The Looper's readout and buttons, for the inspector. A footswitch does the same (MIDI Control). */
 export function LooperControls({ rig, muted }: { rig: LooperRig; muted: boolean }) {
   const status = useLooperStatus(rig)
+  const busy = useLoopStore((s) => s.activity !== null)
+  const notice = useLoopStore((s) => s.notice)
   if (!status) return null
   const list = status.maxLength === 0 ? [] : buttons(status)
   return (
@@ -94,8 +98,14 @@ export function LooperControls({ rig, muted }: { rig: LooperRig; muted: boolean 
         </div>
       )}
       {/* Always there, so that the panel keeps its height. */}
-      <p className={styles.note}>
-        {(status.halfSpeed || status.reverse) && list.find((b) => b.action === 'overdub')?.blocked}
+      <p className={styles.note} aria-live="polite">
+        {busy ? (
+          <LoopActivityText />
+        ) : status.state === 'empty' && notice ? (
+          notice
+        ) : (
+          (status.halfSpeed || status.reverse) && list.find((b) => b.action === 'overdub')?.blocked
+        )}
       </p>
     </div>
   )

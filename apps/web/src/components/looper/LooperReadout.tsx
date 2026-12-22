@@ -1,4 +1,5 @@
 import type { LooperRig, LooperState, LooperStatus } from '../../engine/looper'
+import { useLoopStore } from '../../looper/loopStore'
 import styles from './LooperReadout.module.css'
 import { useLooperStatus, useLooperValue } from './useLooperStatus'
 
@@ -59,7 +60,23 @@ function describe(status: LooperStatus | null): string {
 
 /** For the accessible name of whatever holds the readout. Renders again with the state only. */
 export function useLooperDescription(rig: LooperRig | null): string {
-  return useLooperValue(rig, describe)
+  const state = useLooperValue(rig, describe)
+  const note = useLoopNote()
+  return state && note ? `${state}, ${NOTE_NAMES[note]}` : state
+}
+
+type LoopNote = 'loading' | 'missing'
+const NOTE_NAMES: Record<LoopNote, string> = {
+  loading: 'loading its loop',
+  missing: 'its linked loop did not load',
+}
+
+/** What the card adds about the loop that comes with the preset (issue #717). */
+function useLoopNote(): LoopNote | null {
+  return useLoopStore((s) => {
+    if (s.activity?.kind === 'load') return 'loading'
+    return s.notice ? 'missing' : null
+  })
 }
 
 interface Props {
@@ -67,10 +84,11 @@ interface Props {
   /** The block is bypassed: the loop runs on, silent. */
   muted?: boolean
   size?: 'card' | 'panel'
+  note?: LoopNote | null
 }
 
 /** The Looper at a glance: state, position and length. Meant to be read from standing height. */
-export function LooperReadout({ status, muted = false, size = 'card' }: Props) {
+export function LooperReadout({ status, muted = false, size = 'card', note = null }: Props) {
   if (!status) return null
   if (status.maxLength === 0) {
     return (
@@ -91,7 +109,10 @@ export function LooperReadout({ status, muted = false, size = 'card' }: Props) {
         {STATE_WORDS[state]}
       </span>
       <span className={styles.time}>
-        {muted ? 'Muted' : timeText(status)}
+        {note === 'loading' && 'Loading'}
+        {note === 'missing' && state === 'empty' && 'Loop missing'}
+        {(!note || (note === 'missing' && state !== 'empty')) &&
+          (muted ? 'Muted' : timeText(status))}
         {muted && size === 'panel' ? ` · ${timeText(status)}` : ''}
       </span>
       <span className={styles.track} aria-hidden="true">
@@ -106,5 +127,5 @@ export function LiveLooperReadout({
   rig,
   ...rest
 }: Omit<Props, 'status'> & { rig: LooperRig | null }) {
-  return <LooperReadout status={useLooperStatus(rig)} {...rest} />
+  return <LooperReadout status={useLooperStatus(rig)} note={useLoopNote()} {...rest} />
 }

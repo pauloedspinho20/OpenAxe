@@ -36,6 +36,8 @@ export interface LooperStatus {
   once: boolean
   canUndo: boolean
   canRedo: boolean
+  /** The loop has something in it that is not in the library. */
+  unsaved: boolean
 }
 
 /** Reads the core's OpenAxeLooperStatusField values. */
@@ -44,7 +46,8 @@ export function parseLooperStatus(
   sampleRate: number,
 ): LooperStatus | null {
   if (!fields || !(sampleRate > 0)) return null
-  const [state = 0, position = 0, length = 0, max = 0, half, reverse, once, undo, redo] = fields
+  const [state = 0, position = 0, length = 0, max = 0, half, reverse, once, undo, redo, unsaved] =
+    fields
   return {
     state: LOOPER_STATES[state] ?? 'empty',
     position: position / sampleRate,
@@ -55,6 +58,7 @@ export function parseLooperStatus(
     once: Boolean(once),
     canUndo: Boolean(undo),
     canRedo: Boolean(redo),
+    unsaved: Boolean(unsaved),
   }
 }
 

@@ -11,6 +11,8 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { beforeAll, describe, expect, it } from 'vitest'
+import { LOOP_TRANSFER, WebLoopFiles } from '../looper/loopFiles'
+import { getCachedAsset } from './assetCache'
 
 const WORKLET_URL = new URL('../../public/wasm-core/openAxeRigWorklet.js', import.meta.url)
 const WASM_PATH = fileURLToPath(
@@ -95,14 +97,19 @@ describe('Web->WASM ABI boundary (real core)', () => {
     const scope = globalThis as unknown as { currentFrame: number }
     const run = (blocks: number) => {
       for (let i = 0; i < blocks; i++) {
-        const buffer = () => [new Float32Array(128), new Float32Array(128)]
-        rig.process([buffer()], [buffer()])
+        const wave = Float32Array.from({ length: 128 }, (_, n) =>
+          Math.sin((scope.currentFrame + n) * 0.05),
+        )
+        rig.process([[wave, wave.map((v) => -v)]], [[new Float32Array(128), new Float32Array(128)]])
         scope.currentFrame += 128
       }
     }
     expect(await status()).toBeNull()
     // 24: OPENAXE_BLOCK_LOOPER
     await rig.handleMessage({ id: 1, type: 'addBlock', block: 'l', kind: 24, row: 0, col: 0 })
+    const wire = { type: 'connect', fromPort: 0, toPort: 0 }
+    await rig.handleMessage({ ...wire, id: 2, fromId: 'IN', toId: 'l', edgeId: 'a' })
+    await rig.handleMessage({ ...wire, id: 3, fromId: 'l', toId: 'OUT', edgeId: 'b' })
     run(4)
     const press = (command: number, frame?: number) =>
       rig.handleMessage({ type: 'looperPedal', command, pressed: true, hasRelease: false, frame })
@@ -112,9 +119,38 @@ describe('Web->WASM ABI boundary (real core)', () => {
     run(100)
     expect((await status())?.slice(0, 1)).toEqual([2])
     expect((await status())?.[2]).toBe(10_007)
+
+    // Out in pieces and back in, bit for bit (#717), as looper/loopFiles.ts does it.
+    const files = new WebLoopFiles({
+      sampleRate: 48000,
+      transfer: async (op, offset = 0, frames = 0, audio) => {
+        const type = 'loopTransfer'
+        await rig.handleMessage({ id: 9, type, op: LOOP_TRANSFER[op], offset, frames, audio })
+        run(4) // a fade in the Looper goes on
+        return out.at(-1).loop
+      },
+    })
+    expect((await status())?.[9]).toBe(1) // not saved
+    expect(await files.save('loop:a')).toEqual({ frames: 10_007, sampleRate: 48000 })
+    run(1)
+    expect((await status())?.[9]).toBe(0)
+    expect((await status())?.[0]).toBe(2) // still playing
+
     await press(5) // clear, at once
     run(10)
     expect((await status())?.[0]).toBe(0)
+    await expect(files.save('loop:b')).rejects.toMatchObject({ reason: 'empty' })
+
+    await files.load('loop:a')
+    run(1)
+    // Stopped, at the top, as long as it was and in the library.
+    expect((await status())?.slice(0, 3)).toEqual([4, 0, 10_007])
+    expect((await status())?.[9]).toBe(0)
+    await files.save('loop:b')
+    const bytes = async (id: string) =>
+      new Uint8Array(await (await getCachedAsset(id))!.arrayBuffer())
+    expect(await bytes('loop:b')).toEqual(await bytes('loop:a'))
+    expect((await bytes('loop:a')).subarray(3000, 3400).some(Boolean)).toBe(true)
     scope.currentFrame = 0
   })
 

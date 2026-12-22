@@ -10,7 +10,7 @@
 // never copies the loop.
 //
 // Threads: Reset allocates and must not run together with Process. Command,
-// Process and the other setters belong to the audio thread, which never
+// Process, the other setters and Transfer belong to the audio thread, which never
 // allocates, locks or frees.
 
 #include <array>
@@ -50,7 +50,33 @@ struct LooperStatus {
   bool once = false;
   bool can_undo = false;  // a press of Undo takes something back (a layer, or a Clear)
   bool can_redo = false;  // ...or brings the last layer back
+  bool unsaved = false;   // holds audio that was neither saved nor loaded
 };
+
+// Moving a loop out of and into a Looper, a piece at a time (issue #717). Audio is
+// interleaved stereo at the Looper's own rate.
+enum class LoopTransfer : uint8_t {
+  // Starts reading the loop as it is now, without a layer still being played, and
+  // returns its length. What is played or undone meanwhile does not change what is
+  // read, up to the start of a second layer.
+  kReadBegin,
+  kRead,     // copies `frames` from `offset`; 0 once the loop read from is gone
+  kReadEnd,  // done; `offset` 1 when the loop is now saved
+  // Fades out and discards the loop, for one of `frames` to come. `offset` 1 cuts it
+  // off instead, for when no audio is running. Until kLoadEnd only Clear does anything.
+  kLoadBegin,
+  kLoadWrite,  // copies `frames` to `offset`; 0 when the load was given up
+  kLoadEnd,    // the loop is there, stopped at the top
+  kLoadCancel,
+};
+inline constexpr int kLoopTransferCount = 7;
+// kReadBegin and kLoadBegin: a fade is still running, ask again in a moment.
+inline constexpr int kLoopTransferBusy = -1;
+
+// Frames [from, from + count) of the `frames` long loop `in` stretched to `out_frames`
+// (both interleaved stereo): a windowed sinc that reads across the seam, so the loop
+// stays seamless. Not real-time safe.
+void ResampleLoop(const float* in, int64_t frames, int64_t out_frames, int64_t from, float* out, int64_t count);
 
 class Looper {
  public:
@@ -89,6 +115,8 @@ class Looper {
 
   void Process(const float* const* input, float* const* output, int num_frames);
   LooperStatus Status() const;
+  // Returns what LoopTransfer says, or 0 when it cannot be done.
+  int Transfer(LoopTransfer op, int offset, float* audio, int frames);
 
   static int ParamCount();
   static const ParamInfo& GetParamInfo(int index);
@@ -153,7 +181,9 @@ class Looper {
   int64_t Top() const;
   void Tick(float in_l, float in_r, float& loop_l, float& loop_r);
   void SettleForReset();
-  Buffer ResampleLoop(int64_t frames);
+  Buffer Resampled(int64_t frames);
+  int BeginRead();
+  int BeginLoad(int64_t frames, bool now);
 
   std::array<Buffer, 2> buffers_;
   std::vector<uint8_t> pages_;  // which buffer is current, per page
@@ -185,6 +215,19 @@ class Looper {
   bool layering_ = false;  // still being played
   int layer_faded_ = 0;
   int64_t layer_at_ = 0;  // the writing head
+
+  // Every recording and layer has a number, to tell whether what is here was saved.
+  int take_ = 0;         // the last number given
+  int with_layer_ = 0;   // the loop with its last layer...
+  int without_layer_ = 0;  // ...and without
+  int saved_ = 0;
+  int Content() const { return undone_ ? without_layer_ : with_layer_; }
+
+  // The loop being read out: kCurrent as it is in Current, kBefore without its last layer.
+  enum class Reading : uint8_t { kNone, kCurrent, kBefore };
+  Reading reading_ = Reading::kNone;
+  int reading_take_ = 0;
+  int64_t loading_ = 0;  // length of the loop on its way in, 0 for none
 
   // Cycle switch.
   enum class FirstPress : uint8_t { kNone, kStartedRecording, kStartedLayer, kPlaysOnRelease };

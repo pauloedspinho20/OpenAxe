@@ -488,6 +488,9 @@ static_assert(OPENAXE_LOOPER_COMMAND_COUNT == openaxe::dsp::kLooperCommandCount)
 static_assert(OPENAXE_LOOPER_CYCLE_RELEASE == static_cast<int>(openaxe::dsp::LooperCommand::kCycleRelease));
 static_assert(OPENAXE_LOOPER_STOPPED == static_cast<int>(openaxe::dsp::LooperState::kStopped));
 static_assert(OPENAXE_LOOPER_STATUS_FIELD_COUNT == openaxe::engine::kLooperStatusFieldCount);
+static_assert(OPENAXE_LOOP_TRANSFER_COUNT == openaxe::dsp::kLoopTransferCount);
+static_assert(OPENAXE_LOOP_LOAD_CANCEL == static_cast<int>(openaxe::dsp::LoopTransfer::kLoadCancel));
+static_assert(OPENAXE_LOOP_BUSY == openaxe::dsp::kLoopTransferBusy);
 
 void openaxe_looper_command(OpenAxeGraph* graph, int32_t command, int32_t sample_offset) {
   if (command < 0 || command >= OPENAXE_LOOPER_COMMAND_COUNT) return;
@@ -507,6 +510,25 @@ void openaxe_looper_pedal(OpenAxeGraph* graph, int32_t command, int32_t pressed,
 
 int32_t openaxe_looper_status(OpenAxeGraph* graph, int32_t* out, int32_t count) {
   return LiveEngine(graph)->GetLooperStatus(out, count) ? 1 : 0;
+}
+
+int32_t openaxe_looper_transfer(OpenAxeGraph* graph, int32_t op, int32_t offset, float* audio, int32_t frames) {
+  if (op < 0 || op >= OPENAXE_LOOP_TRANSFER_COUNT) return 0;
+  return LiveEngine(graph)->TransferLoop(static_cast<openaxe::dsp::LoopTransfer>(op), offset, audio, frames);
+}
+
+int32_t openaxe_looper_transfer_wait(OpenAxeGraph* graph, int32_t op, int32_t offset, float* audio, int32_t frames,
+                                     int32_t timeout_ms) {
+  if (op < 0 || op >= OPENAXE_LOOP_TRANSFER_COUNT) return 0;
+  int result = 0;
+  const bool ran = LiveEngine(graph)->TransferLoopWhileProcessing(static_cast<openaxe::dsp::LoopTransfer>(op), offset,
+                                                                  audio, frames, timeout_ms, &result);
+  return ran ? result : OPENAXE_LOOP_NOT_RUN;
+}
+
+void openaxe_loop_resample(const float* audio, int32_t frames, int32_t out_frames, int32_t from, float* out,
+                           int32_t count) {
+  openaxe::dsp::ResampleLoop(audio, frames, out_frames, from, out, count);
 }
 
 // Metadata of the block's loaded capture; every out-param is optional. See
