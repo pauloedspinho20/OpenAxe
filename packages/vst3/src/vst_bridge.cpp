@@ -535,8 +535,8 @@ std::string VstBridge::HandleSetBlockTrim(const std::string& req){ try{ json arg
 std::string VstBridge::HandleMeters(const std::string&){ std::lock_guard<std::mutex> lock(mutex_); json out=json::array(); for(auto& [jsId, coreId]: blockIds_){ json meter={{"id", jsId}, {"value", openaxe_get_meter(graph_, coreId)}, {"input", openaxe_get_input_meter(graph_, coreId)}}; for(int32_t i=0;;++i){ const float peak=openaxe_get_mixer_input_meter(graph_, coreId, i); if(peak<0.0f) break; meter["inputs"].push_back(peak); } out.push_back(std::move(meter)); } return out.dump(); }
 std::string VstBridge::HandleCpuLoad(const std::string&){ float v=graph_? openaxe_get_cpu_load(graph_):0.0f; return json(v).dump(); }
 std::string VstBridge::HandleLoadModel(const std::string&){ return (json{{"ok", false}, {"canceled", true}}).dump(); }
-std::string VstBridge::HandleLoadModelJson(const std::string& req){ try{ json args=ParseArgs(req); json o=args.empty()?json::object():args[0]; std::string jsId=o.value("blockId",""); std::string content=o.value("json",""); int32_t coreId=-1; { std::lock_guard<std::mutex> lock(mutex_); auto it=blockIds_.find(jsId); if(it==blockIds_.end()) return JsonError("unknown block"); coreId=it->second; } int r=-1; if(plugin_) plugin_->WithSuspend([&]{ r=openaxe_load_nam_model_json(graph_, coreId, content.c_str()); }); else r=openaxe_load_nam_model_json(graph_, coreId, content.c_str()); return (json{{"ok", r==0}, {"result", r}}).dump(); }catch(std::exception& e){ return JsonError(e.what()); } }
-std::string VstBridge::HandleUnloadModel(const std::string& req){ try{ json args=ParseArgs(req); json o=args.empty()?json::object():args[0]; std::string jsId=o.value("blockId",""); int32_t coreId=-1; { std::lock_guard<std::mutex> lock(mutex_); auto it=blockIds_.find(jsId); if(it==blockIds_.end()) return JsonError("unknown block"); coreId=it->second; } if(plugin_) plugin_->WithSuspend([&]{ openaxe_unload_nam_model(graph_, coreId); }); else openaxe_unload_nam_model(graph_, coreId); return (json{{"ok", true}}).dump(); }catch(...){ return JsonError("unloadModel failed"); } }
+std::string VstBridge::HandleLoadModelJson(const std::string& req){ try{ json args=ParseArgs(req); json o=args.empty()?json::object():args[0]; std::string jsId=o.value("blockId",""); std::string content=o.value("json",""); int32_t coreId=-1; { std::lock_guard<std::mutex> lock(mutex_); auto it=blockIds_.find(jsId); if(it==blockIds_.end()) return JsonError("unknown block"); coreId=it->second; } int r=-1; if(plugin_) r=openaxe::LoadModelLive(plugin_->Live(), coreId, o.value("channel",-1), content); else r=openaxe_load_nam_model_json(graph_, coreId, content.c_str()); return (json{{"ok", r==0}, {"result", r}}).dump(); }catch(std::exception& e){ return JsonError(e.what()); } }
+std::string VstBridge::HandleUnloadModel(const std::string& req){ try{ json args=ParseArgs(req); json o=args.empty()?json::object():args[0]; std::string jsId=o.value("blockId",""); int32_t coreId=-1; { std::lock_guard<std::mutex> lock(mutex_); auto it=blockIds_.find(jsId); if(it==blockIds_.end()) return JsonError("unknown block"); coreId=it->second; } if(plugin_) openaxe::UnloadModelLive(plugin_->Live(), coreId, o.value("channel",-1)); else openaxe_unload_nam_model(graph_, coreId); return (json{{"ok", true}}).dump(); }catch(...){ return JsonError("unloadModel failed"); } }
 // Hardware Send/Return I/O (issue #566) is a standalone-app feature: in a
 // plugin the host owns the audio interface, and the plugin's process call
 // carries no device channels. The UI hides the hardware entries here; this
@@ -691,7 +691,7 @@ std::string VstBridge::HandleSetDelayModel(const std::string& req){ try{ json ar
 std::string VstBridge::HandleLoadIrWav(const std::string& req) {
   // Was a hard error string, so cab IRs could not be loaded from the plugin UI
   // at all (issue #300 E4). Mirrors the desktop bridge: decode, sanity-check the
-  // container, then hand the bytes to the plugin's Tier-2 loader, which applies
+  // container, then hand the bytes to the plugin's loader, which applies
   // the size guard and suspends around the core call.
   try {
     json args = ParseArgs(req);
@@ -718,7 +718,7 @@ std::string VstBridge::HandleLoadIrWav(const std::string& req) {
     }
     if (!plugin_) return JsonError("loadIrWav: no plugin");
     std::string error;
-    // LoadIrWavFromBytes already wraps the core call in WithSuspend.
+    // LoadIrWavFromBytes pauses audio itself, if it must.
     const int result = plugin_->LoadIrWavFromBytes(coreId, bytes, &error);
     if (result != 0) {
       const char* why = assets::ToString(static_cast<assets::LoadResult>(result));
@@ -729,7 +729,7 @@ std::string VstBridge::HandleLoadIrWav(const std::string& req) {
     return JsonError(std::string("loadIrWav: ") + e.what());
   }
 }
-std::string VstBridge::HandleUnloadIr(const std::string& req){ try{ json args=ParseArgs(req); json o=args.empty()?json::object():args[0]; std::string jsId=o.value("blockId",""); int32_t coreId=-1; { std::lock_guard<std::mutex> lock(mutex_); auto it=blockIds_.find(jsId); if(it==blockIds_.end()) return JsonError("unknown block"); coreId=it->second; } if(plugin_) plugin_->WithSuspend([&]{ openaxe_unload_ir(graph_, coreId); }); else openaxe_unload_ir(graph_, coreId); return (json{{"ok", true}}).dump(); }catch(...){ return JsonError("unloadIr failed"); } }
+std::string VstBridge::HandleUnloadIr(const std::string& req){ try{ json args=ParseArgs(req); json o=args.empty()?json::object():args[0]; std::string jsId=o.value("blockId",""); int32_t coreId=-1; { std::lock_guard<std::mutex> lock(mutex_); auto it=blockIds_.find(jsId); if(it==blockIds_.end()) return JsonError("unknown block"); coreId=it->second; } if(plugin_) openaxe::UnloadIrLive(plugin_->Live(), coreId, o.value("channel",-1)); else openaxe_unload_ir(graph_, coreId); return (json{{"ok", true}}).dump(); }catch(...){ return JsonError("unloadIr failed"); } }
 // The Tone3000 refresh token goes to the platform keychain, the same module and
 // service name the desktop shell uses — so signing in once covers both, and the
 // token survives closing the plugin. It used to live in a std::map that died

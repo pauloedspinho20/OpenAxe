@@ -51,6 +51,8 @@ struct NamModelInfo {
 // real-time safe (allocate, parse JSON, may run prewarm - call them off the
 // audio thread). Process is real-time safe once a model is loaded and
 // Reset() has been called with a large enough max_buffer_size.
+class NamModelLoader;
+
 class NamAmp {
  public:
   NamAmp();
@@ -105,6 +107,8 @@ class NamAmp {
   // Delay in engine-rate samples the converter adds (0 when not resampling).
   // It is on top of whatever the capture itself does.
   int ResamplingLatency() const;
+  // The same for a capture at kNamAssumedSampleRate, without needing one. Allocates.
+  static int UsualLatency(double sample_rate, int max_buffer_size);
 
   // The rate the model itself runs at after the last Reset(): the capture's
   // rate when resampling, otherwise the engine rate. 0 before any Reset().
@@ -121,6 +125,10 @@ class NamAmp {
   void SetOutputLevel(double dbu);
 
  private:
+  friend class NamModelLoader;
+  // Reset, but leave a model that settles on silence to do so afterwards.
+  void Prepare(double sample_rate, int max_buffer_size, bool settle);
+
   // Shared tail of both load paths: adopt the parsed model and snapshot its
   // metadata into info_.
   void AdoptModel(std::unique_ptr<nam::DSP> loaded, const nam::dspData& config);
@@ -133,6 +141,25 @@ class NamAmp {
   double slim_size_ = 1.0;
   // The exact .nam JSON the current model came from (see SourceJson).
   std::string source_json_;
+};
+
+// Loads a .nam model in small steps (issue #730), so that the web can do it on the
+// audio thread, a little in every buffer. The result is what LoadModelFromJson and
+// Reset give. Any thread, one at a time; not real-time safe, as it allocates.
+class NamModelLoader {
+ public:
+  enum class Status { kMore, kReady, kFailed };
+
+  // `into` must be empty and outlive this. `slim_size` < 0 keeps the model's own.
+  NamModelLoader(NamAmp& into, std::string json_text, double sample_rate, int max_buffer_size, double slim_size);
+  ~NamModelLoader();
+  Status Step();
+  // Once ready: the share of real time the model takes.
+  float Cost() const;
+
+ private:
+  struct State;
+  std::unique_ptr<State> state_;
 };
 
 }  // namespace openaxe::dsp

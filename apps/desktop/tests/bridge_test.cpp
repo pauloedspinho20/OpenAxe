@@ -927,6 +927,28 @@ void TestLoadIrWav() {
   CHECK(r["ok"] == false);
 }
 
+// Into the live rig and into one being built (issue #730).
+void TestLoadModelJson() {
+  std::ifstream file(std::string(NAM_CORE_EXAMPLE_MODELS_DIR) + "/wavenet.nam", std::ios::binary);
+  const std::string model((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+  openaxe_desktop::StudioBridge bridge;
+  for (const bool stage : {false, true}) {
+    if (stage) CHECK(Parse(bridge.HandleStageBegin("[{}]"))["ok"] == true);
+    const auto args = [&](nlohmann::json more) {
+      more["stage"] = stage;
+      more["blockId"] = more.value("blockId", "m1");
+      return nlohmann::json::array({more}).dump();
+    };
+    CHECK(Parse(bridge.HandleAddBlock(args({{"kind", "amp"}, {"row", 0}, {"col", 0}, {"id", "m1"}})))["ok"] == true);
+    CHECK(Parse(bridge.HandleAddBlock(args({{"kind", "cab"}, {"row", 0}, {"col", 1}, {"id", "c1"}})))["ok"] == true);
+    CHECK(Parse(bridge.HandleLoadModelJson(args({{"json", model}})))["ok"] == true);
+    CHECK(Parse(bridge.HandleLoadModelJson(args({{"json", "{}"}})))["result"] == 2);
+    CHECK(Parse(bridge.HandleLoadModelJson(args({{"json", model}, {"blockId", "c1"}})))["ok"] == false);
+    CHECK(Parse(bridge.HandleLoadModelJson(args({{"json", model}, {"blockId", "x"}})))["ok"] == false);
+    CHECK(Parse(bridge.HandleUnloadModel(args({})))["ok"] == true);
+  }
+}
+
 // issue #69: a cab IR payload larger than the cap must be rejected before the
 // core tries to decode it (TestLoadIrWav already covers a valid small IR and a
 // garbage-but-small one).
@@ -1093,6 +1115,7 @@ int main() {
   TestReverbControlKeys();
   TestAmpToneStackAndSlimSizeKeys();
   TestLoadIrWav();
+  TestLoadModelJson();
   TestConcurrentMutationsWhileStreamRunning();
   TestSlimSizeMutationsWhileStreamRunning();
   TestReopenWhileStreamRunning();

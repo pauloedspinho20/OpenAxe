@@ -20,6 +20,7 @@
 #include <atomic>
 #include <chrono>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <thread>
 #include <vector>
@@ -27,6 +28,7 @@
 #include "IPlug_include_in_plug_hdr.h"
 
 #include "openaxe/api.h"
+#include "openaxe/live_load.h"
 #include "openaxe/monitor_tap.h"
 
 #include "editor.h"
@@ -157,15 +159,33 @@ class OpenAxePlugin final : public iplug::Plugin {
   void WithSuspend(Fn&& fn) const {
     const bool suspended = BeginSuspend();
     (void)suspended;
-    fn();
+    {
+      std::lock_guard<std::recursive_mutex> lock(graph_mutex_);
+      fn();
+    }
     EndSuspend();
   }
   template <typename Fn>
   void WithSuspend(Fn&& fn) {
-    const bool suspended = BeginSuspend();
-    (void)suspended;
-    fn();
-    EndSuspend();
+    static_cast<const OpenAxePlugin*>(this)->WithSuspend(std::forward<Fn>(fn));
+  }
+
+  // For loading into the graph while it plays (issue #730).
+  openaxe::LiveGraph Live() const {
+    openaxe::LiveGraph live;
+    live.format = [this](double* rate, int32_t* block) {
+      *rate = sample_rate_.load(std::memory_order_acquire);
+      *block = max_block_size_.load(std::memory_order_acquire);
+    };
+    live.run = [this](bool pause, const std::function<void(OpenAxeGraph*)>& call) {
+      if (pause) {
+        WithSuspend([&] { call(graph_); });
+      } else {
+        std::lock_guard<std::recursive_mutex> lock(graph_mutex_);
+        call(graph_);
+      }
+    };
+    return live;
   }
 
   private:
@@ -187,6 +207,9 @@ class OpenAxePlugin final : public iplug::Plugin {
    void DrainDeferredParamWrites();
 
    mutable OpenAxeGraph* graph_ = nullptr;
+   // A host may reset the graph from another thread than the one that changes it.
+   // Never taken by ProcessBlock.
+   mutable std::recursive_mutex graph_mutex_;
    // Audio thread only: the host transport's state at the last ProcessBlock,
    // to release synth notes on a stop edge (#593).
    bool transport_was_running_ = false;

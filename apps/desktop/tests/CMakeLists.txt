@@ -22,6 +22,15 @@ target_compile_definitions(bridge_test PRIVATE
 )
 add_test(NAME bridge COMMAND bridge_test)
 
+# Loading models and IRs into a graph that plays (issue #730).
+add_executable(live_load_test live_load_test.cpp)
+target_link_libraries(live_load_test PRIVATE openaxe_desktop_lib)
+target_include_directories(live_load_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../../packages/shared/include)
+target_compile_definitions(live_load_test PRIVATE
+  NAM_CORE_EXAMPLE_MODELS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../../packages/core/third_party/nam-core/example_models"
+)
+add_test(NAME live_load COMMAND live_load_test)
+
 # Gapless staged switching (issue #367) through the bridge's Handle*
 # interface: staged lifecycle, bookkeeping adoption, discard, busy, and
 # error paths. No audio hardware needed (staging never suspends audio).

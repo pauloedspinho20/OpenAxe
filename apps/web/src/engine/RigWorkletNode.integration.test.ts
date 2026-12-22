@@ -10,7 +10,7 @@
 // touches, instantiates the committed WASM, and calls handleMessage directly.
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { LOOP_TRANSFER, WebLoopFiles } from '../looper/loopFiles'
 import { getCachedAsset } from './assetCache'
 
@@ -262,5 +262,169 @@ describe('preset switch with no audio running', () => {
     for (const id of ids) {
       expect(proc.module._openaxe_block_param_count(proc.graph, id)).toBeGreaterThan(0)
     }
+  })
+})
+
+describe('loading while audio runs (issue #730)', () => {
+  const model = (name: string) =>
+    new Uint8Array(
+      readFileSync(
+        fileURLToPath(
+          new URL(
+            `../../../../packages/core/third_party/nam-core/example_models/${name}`,
+            import.meta.url,
+          ),
+        ),
+      ),
+    )
+  const load = (id: number, name: string, extra = {}) => {
+    const bytes = model(name)
+    return {
+      ...{ id, type: 'loadModel', block: 'amp', live: true },
+      ...{ bytes: bytes.buffer, byteLength: bytes.byteLength, ...extra },
+    }
+  }
+
+  type Made = Awaited<ReturnType<typeof makeProcessor>> & {
+    n: number
+    run: (quanta: number) => Float32Array
+  }
+
+  async function makeRig(): Promise<Made> {
+    const made = (await makeProcessor()) as Made
+    made.n = 0
+    made.run = (quanta) => {
+      const all = new Float32Array(quanta * 128)
+      for (let q = 0; q < quanta; q++) {
+        const input = new Float32Array(128).map(() => 0.1 * Math.sin(made.n++ * 0.03))
+        const out = [new Float32Array(128), new Float32Array(128)]
+        made.proc.process([[input], []], [out, []])
+        all.set(out[0]!, q * 128)
+      }
+      return all
+    }
+    const kind = 9 // OPENAXE_BLOCK_AMP
+    const { proc } = made
+    await proc.handleMessage({ id: 1, type: 'addBlock', block: 'amp', kind, row: 0, col: 0 })
+    await proc.handleMessage({
+      ...{ id: 2, type: 'connect', edgeId: 'a', fromId: 'IN', fromPort: 0 },
+      ...{ toId: 'amp', toPort: 0 },
+    })
+    await proc.handleMessage({
+      ...{ id: 3, type: 'connect', edgeId: 'b', fromId: 'amp', fromPort: 0 },
+      ...{ toId: 'OUT', toPort: 0 },
+    })
+    return made
+  }
+  const reply = (made: Made, id: number) => made.replies.findLast((r) => r.id === id)
+  const untilReply = (made: Made, id: number) => {
+    let quanta = 0
+    while (!reply(made, id) && quanta < 1000) {
+      made.run(1)
+      quanta++
+    }
+    return quanta
+  }
+
+  it('loads over many buffers, and ends up like a load done at once', async () => {
+    const live = await makeRig()
+    const direct = await makeRig()
+    await live.proc.handleMessage(load(10, 'A2.nam', { slimSize: 0.3 }))
+    await direct.proc.handleMessage(load(10, 'A2.nam', { slimSize: 0.3, live: false }))
+    expect(reply(live, 10)).toBeUndefined()
+    expect(untilReply(live, 10)).toBeGreaterThan(20)
+    expect(reply(live, 10)).toMatchObject({ ok: true })
+    expect(reply(live, 10).info).toEqual(reply(direct, 10).info)
+    direct.n = live.n
+    live.run(200)
+    direct.run(200)
+    const a = live.run(20)
+    direct.n = live.n - 20 * 128
+    const b = direct.run(20)
+    expect(Math.max(...a.map((v, i) => Math.abs(v - b[i]!)))).toBeLessThan(1e-4)
+    expect(Math.max(...a.map(Math.abs))).toBeGreaterThan(1e-3)
+  })
+
+  it('leaves the sound alone until the new model fades in', async () => {
+    const rig = await makeRig()
+    const still = await makeRig()
+    for (const made of [rig, still]) {
+      await made.proc.handleMessage(load(10, 'wavenet.nam', { live: false }))
+      expect(made.proc.module._openaxe_enable_channels(made.proc.graph)).toBe(1)
+      made.run(50)
+    }
+    await rig.proc.handleMessage(load(11, 'A2.nam', { channel: 2 }))
+    for (let i = 0; i < 300; i++) expect(rig.run(1)).toEqual(still.run(1))
+    expect(reply(rig, 11)).toMatchObject({ ok: true })
+    await rig.proc.handleMessage(load(12, 'lstm.nam'))
+    let steepest = 0
+    let last = rig.run(1)[127]!
+    while (!reply(rig, 12)) last = rig.run(1)[127]!
+    for (const v of rig.run(60)) {
+      steepest = Math.max(steepest, Math.abs(v - last))
+      last = v
+    }
+    expect(steepest).toBeLessThan(0.02)
+  })
+
+  it('answers in order, refuses a bad file, and holds a rig switch until loads are in', async () => {
+    const rig = await makeRig()
+    const { proc } = rig
+    const bad = new TextEncoder().encode('{"weights": [1,')
+    await proc.handleMessage(load(10, 'wavenet.nam'))
+    await proc.handleMessage(load(11, '../example_models/lstm.nam', { block: 'nobody' }))
+    await proc.handleMessage({
+      ...{ id: 12, type: 'loadModel', block: 'amp', live: true },
+      ...{ bytes: bad.buffer, byteLength: bad.byteLength },
+    })
+    await proc.handleMessage({ id: 13, type: 'unloadModel', block: 'amp', live: true })
+    await proc.handleMessage({ id: 14, type: 'stageBegin' })
+    await proc.handleMessage({
+      ...{ id: 15, type: 'addBlock', stage: true, block: 'amp', kind: 9, row: 0, col: 3 },
+    })
+    await proc.handleMessage(load(16, 'lstm.nam', { stage: true }))
+    await proc.handleMessage({ id: 17, type: 'stageCommit', fadeMs: 25, drainMs: 0 })
+    expect(reply(rig, 17)).toBeUndefined()
+    untilReply(rig, 17)
+    const order = rig.replies.map((r) => r.id).filter((id) => id >= 10)
+    expect(order).toEqual([11, 14, 15, 10, 12, 13, 16, 17])
+    expect(rig.replies.filter((r) => r.id >= 10 && !r.ok).map((r) => r.id)).toEqual([11, 12])
+    rig.run(100)
+    expect(proc.module._openaxe_block_has_model(proc.graph, proc.blockByJs.get('amp')!)).toBe(1)
+  })
+
+  it('loads at once when audio has stopped, and lets go of loads with their rig', async () => {
+    const rig = await makeRig()
+    const { proc } = rig
+    const now = vi.spyOn(Date, 'now')
+    now.mockReturnValue(1000)
+    await proc.handleMessage(load(10, 'wavenet.nam'))
+    rig.run(1)
+    await proc.handleMessage({ type: 'nudgeLoads' })
+    rig.run(1)
+    now.mockReturnValue(1250)
+    await proc.handleMessage({ type: 'nudgeLoads' }) // audio ran since
+    now.mockReturnValue(1251)
+    await proc.handleMessage({ type: 'nudgeLoads' }) // two that arrive together
+    expect(reply(rig, 10)).toBeUndefined()
+    now.mockReturnValue(1500)
+    await proc.handleMessage({ type: 'nudgeLoads' })
+    expect(reply(rig, 10)).toMatchObject({ ok: true })
+    now.mockRestore()
+
+    await proc.handleMessage({ id: 11, type: 'stageBegin' })
+    await proc.handleMessage({
+      ...{ id: 12, type: 'addBlock', stage: true, block: 'amp', kind: 9, row: 0, col: 0 },
+    })
+    await proc.handleMessage(load(13, 'wavenet.nam', { stage: true }))
+    await proc.handleMessage(load(14, 'lstm.nam'))
+    rig.run(3)
+    await proc.handleMessage({ id: 15, type: 'stageDiscard' })
+    expect(reply(rig, 13)).toMatchObject({ ok: false })
+    untilReply(rig, 14)
+    expect(reply(rig, 14)).toMatchObject({ ok: true })
+    await proc.handleMessage(load(16, 'lstm.nam'))
+    await proc.handleMessage({ id: 17, type: 'dispose' })
+    expect(reply(rig, 16)).toMatchObject({ ok: false })
   })
 })

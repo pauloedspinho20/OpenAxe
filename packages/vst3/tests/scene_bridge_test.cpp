@@ -2,6 +2,8 @@
 // changes neither what plays nor the host's automation, and the host's document holds
 // every scene with its name. No SDK: tests/stubs stands in for iPlug2.
 #include <cstdio>
+#include <fstream>
+#include <iterator>
 #include <string>
 
 #include <nlohmann/json.hpp>
@@ -18,8 +20,12 @@ static int g_failures = 0;
 
 static int g_host_notices = 0;
 static int g_suspends = 0;
+static OpenAxeGraph* g_graph = nullptr;  // the next plugin's
 
-OpenAxePlugin::OpenAxePlugin(const iplug::InstanceInfo&) {}
+OpenAxePlugin::OpenAxePlugin(const iplug::InstanceInfo&) {
+  graph_ = g_graph;
+  max_block_size_ = 512;
+}
 OpenAxePlugin::~OpenAxePlugin() = default;
 bool OpenAxePlugin::BeginSuspend() const { ++g_suspends; return true; }
 void OpenAxePlugin::EndSuspend() const {}
@@ -28,7 +34,34 @@ void OpenAxePlugin::SetInputChannelModeName(const std::string&) {}
 std::string OpenAxePlugin::InputChannelModeNameValue() const { return "stereo"; }
 int OpenAxePlugin::LoadIrWavFromBytes(int32_t, const std::vector<uint8_t>&, std::string*) { return -1; }
 
+// Loading a model (issue #730) pauses audio once, for a moment, and never on a rig
+// with channels.
+static void TestLoads() {
+  std::ifstream file(std::string(NAM_CORE_EXAMPLE_MODELS_DIR) + "/wavenet.nam", std::ios::binary);
+  const std::string model((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+  for (const bool channels : {false, true}) {
+    OpenAxeGraph* graph = openaxe_graph_create();
+    openaxe_reset(graph, 48000.0, 512);
+    if (channels) CHECK(openaxe_enable_channels(graph) == 1);
+    g_graph = graph;
+    OpenAxePlugin plugin{iplug::InstanceInfo{}};
+    openaxe_vst3::VstBridge bridge(&plugin, graph);
+    const auto call = [&](const std::string& method, const json& args) {
+      return json::parse(bridge.HandleMessage(json{{"method", "openAxe." + method}, {"args", args}, {"id", 1}}.dump()));
+    };
+    CHECK(call("addBlock", {{"kind", "amp"}, {"row", 0}, {"col", 0}, {"id", "a"}})["ok"] == true);
+    g_suspends = 0;
+    CHECK(call("loadModelJson", {{"blockId", "a"}, {"json", model}})["ok"] == true);
+    CHECK(g_suspends == (channels ? 0 : 1));
+    CHECK(call("loadModelJson", {{"blockId", "a"}, {"json", "{}"}})["result"] == 2);
+    CHECK(call("unloadModel", {{"blockId", "a"}})["ok"] == true);
+    CHECK(g_suspends == (channels ? 0 : 2));
+    openaxe_graph_destroy(graph);
+  }
+}
+
 int main() {
+  TestLoads();
   OpenAxeGraph* graph = openaxe_graph_create();
   openaxe_reset(graph, 48000.0, 128);
   OpenAxePlugin plugin{iplug::InstanceInfo{}};

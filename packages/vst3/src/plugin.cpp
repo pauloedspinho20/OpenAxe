@@ -397,6 +397,7 @@ void OpenAxePlugin::OnReset() {
   // touches the heap or a large stack frame (issue #300 C2).
   EnsureScratch(bs);
   tap_.Clear();  // the retained window is from the previous configuration
+  std::lock_guard<std::recursive_mutex> lock(graph_mutex_);
   openaxe_reset(graph_, sr, bs);
 }
 
@@ -425,6 +426,7 @@ void OpenAxePlugin::OnActivate(bool enable) {
   sample_rate_.store(sr, std::memory_order_release);
   max_block_size_.store(effective_bs, std::memory_order_release);
   EnsureScratch(effective_bs);
+  std::lock_guard<std::recursive_mutex> lock(graph_mutex_);
   openaxe_reset(graph_, sr, effective_bs);
 }
 
@@ -652,27 +654,23 @@ std::vector<std::string> OpenAxePlugin::GetMissingAssets() const {
   return openaxe_vst3::state::MissingAssets(graph_);
 }
 
+// The loaders pause audio themselves, and only if they must (issue #730).
 int OpenAxePlugin::LoadNamModelFromPath(int32_t block_id, const std::string& path, std::string* error) {
-  int res = static_cast<int>(openaxe_vst3::assets::LoadResult::UnknownBlock);
-  WithSuspend([&] { res = static_cast<int>(openaxe_vst3::assets::LoadNamModelFromPath(graph_, block_id, path, error)); });
-  return res;
+  const auto live = Live();
+  return static_cast<int>(openaxe_vst3::assets::LoadNamModelFromPath(graph_, block_id, path, error, &live));
 }
 int OpenAxePlugin::LoadNamModelFromJson(int32_t block_id, const std::string& json, std::string* error) {
-  int res = static_cast<int>(openaxe_vst3::assets::LoadResult::UnknownBlock);
-  WithSuspend([&] { res = static_cast<int>(openaxe_vst3::assets::LoadNamModelFromJson(graph_, block_id, json, error)); });
-  return res;
+  const auto live = Live();
+  return static_cast<int>(openaxe_vst3::assets::LoadNamModelFromJson(graph_, block_id, json, error, &live));
 }
 int OpenAxePlugin::LoadIrWavFromPath(int32_t block_id, const std::string& path, std::string* error) {
-  int res = static_cast<int>(openaxe_vst3::assets::LoadResult::UnknownBlock);
-  WithSuspend([&] { res = static_cast<int>(openaxe_vst3::assets::LoadIrWavFromPath(graph_, block_id, path, error)); });
-  return res;
+  const auto live = Live();
+  return static_cast<int>(openaxe_vst3::assets::LoadIrWavFromPath(graph_, block_id, path, error, &live));
 }
 int OpenAxePlugin::LoadIrWavFromBytes(int32_t block_id, const std::vector<uint8_t>& wav_bytes, std::string* error) {
-  int res = static_cast<int>(openaxe_vst3::assets::LoadResult::UnknownBlock);
-  WithSuspend([&] {
-    res = static_cast<int>(openaxe_vst3::assets::LoadIrWavFromBytes(graph_, block_id, wav_bytes.data(), wav_bytes.size(), error));
-  });
-  return res;
+  const auto live = Live();
+  return static_cast<int>(openaxe_vst3::assets::LoadIrWavFromBytes(graph_, block_id, wav_bytes.data(),
+                                                                   wav_bytes.size(), error, &live));
 }
 int OpenAxePlugin::PickAndLoadNamModel(int32_t block_id, std::string* error) {
   auto path = openaxe_vst3::assets::PickNamFile();

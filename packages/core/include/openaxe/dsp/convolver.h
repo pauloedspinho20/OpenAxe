@@ -46,6 +46,10 @@ class Convolver {
   // 48kHz graph should resample first). Passing length <= 0 or nullptr clears
   // it, which makes Process a passthrough. Not real-time safe.
   void SetImpulseResponse(const float* samples, int length);
+  // The same in small parts (issue #730): call LoadStep until it returns true, and
+  // only then Process.
+  void BeginImpulseResponse(const float* samples, int length);
+  bool LoadStep();
 
   // True once an IR is installed.
   bool HasImpulseResponse() const;

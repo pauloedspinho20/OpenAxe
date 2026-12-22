@@ -18,9 +18,9 @@
  * Threading: AudioWorklet delivers port messages and process() on the same
  * audio thread, never concurrently, so graph mutations are serialised against
  * process() by construction - no suspend handshake is needed on the web path
- * (contrast the desktop bridge, which suspends RtAudio around mutations). The
- * one cost is that parsing a multi-megabyte NAM model or IR on the port handler
- * briefly blocks rendering, exactly as the old per-effect worklets did.
+ * (contrast the desktop bridge, which suspends RtAudio around mutations). Models
+ * and IRs take many buffers' time to load, so while audio runs process() does it
+ * one small step per buffer (issue #730, see stepLoads).
  *
  * Every operation that must return a result (connect rejection reasons, model
  * info) is a request-reply: the message carries an `id` and the worklet posts a
@@ -99,6 +99,13 @@ const LOOP_LOAD_WRITE = 4
 // what openaxe_process reads/writes.
 const MAX_BLOCKS = 64
 
+// packages/core/include/openaxe/api.h OpenAxeCommitResult.
+const COMMIT_DONE = 0
+const COMMIT_BUSY = 2
+const COMMIT_NEEDS_SUSPEND = 3
+// A fade takes 50 ms; never hold a load up for longer than about a second.
+const MAX_BUSY_QUANTA = 400
+
 class OpenAxeRigProcessor extends AudioWorkletProcessor {
   constructor(options) {
     super()
@@ -119,6 +126,11 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
     this.stagedBlockByJs = new Map()
     this.stagedKindByJs = new Map()
     this.stagedEdgeByJs = new Map()
+    // Loads waiting for process() to do them, in order (issue #730), and how many
+    // buffers it has rendered.
+    this.loads = []
+    this.quanta = 0
+    this.lastNudge = null
     // Last reported peak per js block id, read by the meter poll.
     this.meters = new Map()
     // The graph's block count is bounded by the store, but we keep it under a
@@ -364,6 +376,7 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
     }
 
     this.dispatch(module, message, reply)
+    if (reply?.later) return // the load answers when it is done
     if (reply) this.port.postMessage(reply, reply.loop?.audio ? [reply.loop.audio.buffer] : [])
   }
 
@@ -875,7 +888,7 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
         }
         case 'loadModel': {
           const ctx = this.graphContext(message, reply)
-          if (!ctx) break
+          if (!ctx || this.queueLoad(module, ctx, message, reply)) break
           const coreBlock = this.toCoreBlock(message.block, ctx.blocks)
           if (coreBlock === null || coreBlock < 0) {
             reply.error = 'unknown block'
@@ -897,7 +910,7 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
         }
         case 'unloadModel': {
           const ctx = this.graphContext(message, reply)
-          if (!ctx) break
+          if (!ctx || this.queueLoad(module, ctx, message, reply)) break
           const coreBlock = this.toCoreBlock(message.block, ctx.blocks)
           if (coreBlock !== null && coreBlock >= 0) {
             module._openaxe_unload_nam_model(ctx.graph, coreBlock)
@@ -918,7 +931,7 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
         }
         case 'loadIr': {
           const ctx = this.graphContext(message, reply)
-          if (!ctx) break
+          if (!ctx || this.queueLoad(module, ctx, message, reply)) break
           const coreBlock = this.toCoreBlock(message.block, ctx.blocks)
           if (coreBlock === null || coreBlock < 0) {
             reply.error = 'unknown block'
@@ -946,12 +959,22 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
         }
         case 'unloadIr': {
           const ctx = this.graphContext(message, reply)
-          if (!ctx) break
+          if (!ctx || this.queueLoad(module, ctx, message, reply)) break
           const coreBlock = this.toCoreBlock(message.block, ctx.blocks)
           if (coreBlock !== null && coreBlock >= 0) {
             module._openaxe_unload_ir(ctx.graph, coreBlock)
           }
           reply.ok = true
+          break
+        }
+        // Sent now and then while a load is out. If nothing was rendered since
+        // the last one, audio has stopped: load here, as nobody hears it.
+        case 'nudgeLoads': {
+          const last = this.lastNudge
+          const now = Date.now()
+          if (last && now - last.at < 200) break
+          this.lastNudge = { at: now, quanta: this.quanta }
+          if (last?.quanta === this.quanta) this.finishLoads(module)
           break
         }
         // Which block kinds this WASM was built with (issue #313). The core
@@ -1109,6 +1132,7 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
             reply.error = 'staged switching unsupported by this WASM build'
             break
           }
+          this.dropLoads(module, this.stagedBlockByJs)
           if (this.staged !== null) module._openaxe_graph_destroy(this.staged)
           this.staged = module._openaxe_staged_graph_create(this.graph)
           this.stagedBlockByJs = new Map()
@@ -1122,6 +1146,15 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
           if (this.staged === null) {
             reply.error = 'no staged graph - call stageBegin first'
             break
+          }
+          // Loads go first, into the rigs they were meant for.
+          if (this.loads.length > 0) {
+            if (message.idle !== true) {
+              this.loads.push({ message, reply })
+              reply.later = true
+              break
+            }
+            this.finishLoads(module)
           }
           // With no audio running, process() is not there to pick the new rig
           // up. The core would stay on the old one: later edits would go to
@@ -1160,6 +1193,7 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
           break
         }
         case 'stageDiscard': {
+          this.dropLoads(module, this.stagedBlockByJs)
           if (this.staged !== null) {
             module._openaxe_graph_destroy(this.staged)
             this.staged = null
@@ -1222,6 +1256,7 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
           break
         }
         case 'dispose': {
+          this.dropLoads(module)
           if (this.player) {
             module._openaxe_player_destroy(this.player)
             this.player = null
@@ -1245,6 +1280,123 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
       }
     } catch (error) {
       if (reply) reply.error = String(error)
+    }
+  }
+
+  // ── Loading without a pause (issue #730) ──────────────────────────────
+
+  /**
+   * Leave a load or unload to process(), if the message says audio is running.
+   * False when it should be done right here.
+   */
+  queueLoad(module, ctx, message, reply) {
+    if (message.live !== true || !reply) return false
+    if (typeof module._openaxe_asset_begin_model !== 'function') return false
+    if (message.type === 'loadIr' && !message.samples?.length) return false
+    if ((this.toCoreBlock(message.block, ctx.blocks) ?? -1) < 0) return false
+    this.loads.push({ message, reply, graph: ctx.graph, blocks: ctx.blocks, asset: 0, waited: 0 })
+    reply.later = true
+    return true
+  }
+
+  /** Hand the core the bytes of a queued load, for it to work through. */
+  beginLoad(module, message) {
+    const ir = message.type === 'loadIr' || message.type === 'unloadIr'
+    const data = message.bytes
+      ? new Uint8Array(message.bytes, 0, message.byteLength)
+      : (message.samples ?? new Uint8Array(0))
+    const ptr = module._malloc(Math.max(4, data.byteLength))
+    try {
+      if (ir) {
+        if (data.length > 0) module.HEAPF32.set(data, ptr >> 2)
+        return module._openaxe_asset_begin_ir(ptr, data.length, sampleRate, FRAMES)
+      }
+      module.HEAPU8.set(data, ptr)
+      const slim = typeof message.slimSize === 'number' ? message.slimSize : -1
+      return module._openaxe_asset_begin_model(ptr, data.length, sampleRate, FRAMES, slim)
+    } finally {
+      module._free(ptr)
+    }
+  }
+
+  /** Do one small step of the oldest load. `idle`: no audio is running. */
+  stepLoads(module, idle = false) {
+    const load = this.loads[0]
+    if (!load) return
+    const { message, reply } = load
+    const done = (error) => {
+      this.loads.shift()
+      if (load.asset) module._openaxe_asset_destroy(load.asset)
+      if (error) reply.error = error
+      else reply.ok = true
+      delete reply.later
+      this.port.postMessage(reply)
+    }
+    try {
+      if (load.graph === undefined) {
+        // A commit that waited for the loads before it.
+        this.loads.shift()
+        delete reply.later
+        this.dispatch(module, message, reply)
+        this.port.postMessage(reply)
+        return
+      }
+      if (!load.asset) {
+        load.asset = this.beginLoad(module, message)
+        if (!load.asset) done('the core rejected this file')
+        return
+      }
+      const status = module._openaxe_asset_step(load.asset)
+      if (status === 0) return
+      if (status < 0) {
+        done('the core rejected this model file')
+        return
+      }
+      const block = this.toCoreBlock(message.block, load.blocks)
+      if (block === null || block < 0) {
+        done('unknown block')
+        return
+      }
+      const channel = message.channel ?? -1
+      // Messages and process() share a thread, so the core may always be told that
+      // it is suspended. It crossfades only when it is not, so that goes first.
+      // A rig still being built plays nothing.
+      const silent = idle || load.graph !== this.graph
+      let result = silent
+        ? COMMIT_NEEDS_SUSPEND
+        : module._openaxe_asset_commit(load.graph, block, channel, load.asset, 0)
+      if (result === COMMIT_BUSY && ++load.waited < MAX_BUSY_QUANTA) return
+      if (result === COMMIT_BUSY || result === COMMIT_NEEDS_SUSPEND) {
+        result = module._openaxe_asset_commit(load.graph, block, channel, load.asset, 1)
+      }
+      if (result !== COMMIT_DONE) {
+        done('the core rejected this file for this block')
+        return
+      }
+      if (message.type === 'loadModel') {
+        const other =
+          channel >= 0 && module._openaxe_begin_channel_edit(load.graph, block, channel) === 1
+        reply.info = this.readModelInfo(module, load.graph, block)
+        if (other) module._openaxe_end_channel_edit(load.graph)
+      }
+      done()
+    } catch (error) {
+      if (this.loads[0] === load) done(String(error))
+    }
+  }
+
+  finishLoads(module) {
+    while (this.loads.length > 0) this.stepLoads(module, true)
+  }
+
+  /** Forget the loads into one rig, or all of them. */
+  dropLoads(module, blocks) {
+    const dropped = this.loads.filter((load) => !blocks || load.blocks === blocks)
+    this.loads = this.loads.filter((load) => !dropped.includes(load))
+    for (const { asset, reply } of dropped) {
+      if (asset) module._openaxe_asset_destroy(asset)
+      delete reply.later
+      this.port.postMessage({ ...reply, error: 'the rig it was for is gone' })
     }
   }
 
@@ -1657,6 +1809,8 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
     if (!this.module || this.disposed) return !this.disposed
     const module = this.module
     this.nextFrame = currentFrame + FRAMES
+    this.quanta++
+    this.stepLoads(module)
 
     const input = inputs[0] ?? []
     module.HEAPF32.set(input[0] ?? this.silence, this.inL >> 2)
