@@ -12,6 +12,7 @@ import type { Block } from '../../../engine/blocks/Block'
 import type { GraphRig } from '../../../engine/GraphRig'
 import { BlockMonitorControls } from '../BlockMonitorControls/BlockMonitorControls'
 import { LiveBlockPresetBar } from '../BlockPresetBar/BlockPresetBar'
+import { ChannelSelector } from '../ChannelSelector/ChannelSelector'
 import styles from './NamModelDetails.module.css'
 
 export interface NamModelDetailsProps {
@@ -316,6 +317,12 @@ export function NamModelDetails({
     >
       {open && block && blockId && (
         <>
+          <ChannelSelector
+            blockId={blockId}
+            rig={rig ?? null}
+            context={audioContext ?? null}
+            variant="list"
+          />
           <div data-tour="block-preset-bar">
             <LiveBlockPresetBar kind={block.kind} blockId={blockId} block={block} variant="full" />
           </div>

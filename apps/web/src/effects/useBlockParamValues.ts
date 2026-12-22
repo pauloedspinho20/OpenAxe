@@ -55,15 +55,17 @@ export function useBlockParamValues(blockId: string | null, block: Block | null)
     setValues({ ...(block?.getParams() ?? {}), ...(latest ?? {}) })
   }, [block, blockId])
 
-  // So does another scene (issue #712): a param it never set shows its default,
-  // not the last scene's value.
-  const activeScene = useGraphStore((s) => s.activeScene)
-  const shownScene = useRef(activeScene)
+  // So does another scene (issue #712) or channel (#731): a param it never set shows
+  // its default, not the last one's value.
+  const shown = useGraphStore(
+    (s) => `${s.activeScene}:${s.blocks.find((b) => b.id === blockId)?.channel ?? ''}`,
+  )
+  const lastShown = useRef(shown)
   useEffect(() => {
-    if (shownScene.current === activeScene) return
-    shownScene.current = activeScene
+    if (lastShown.current === shown) return
+    lastShown.current = shown
     setValues({ ...storeParams })
-  }, [activeScene, storeParams])
+  }, [shown, storeParams])
 
   const setParam = useCallback(
     (key: string, value: number | string) => {

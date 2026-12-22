@@ -359,10 +359,12 @@ std::string VstBridge::HandleScenes(const std::string& req) {
     const std::string op = o.value("op", "");
     const int32_t scene = o.value("scene", -1);
     if (op == "enable") {
-      if (!openaxe_scenes_enabled(graph_)) {
-        const bool channels = o.value("channels", false);
+      const bool channels = o.value("channels", false);
+      if (!openaxe_scenes_enabled(graph_) || channels != (openaxe_channels_enabled(graph_) == 1)) {
         const auto enable = [&] {
+          // A rig that is empty when the editor opens can change; one with blocks stays.
           if (channels) openaxe_enable_channels(graph_);
+          else openaxe_disable_channels(graph_);
           openaxe_enable_scenes(graph_);
         };
         if (plugin_) plugin_->WithSuspend(enable);
@@ -374,7 +376,7 @@ std::string VstBridge::HandleScenes(const std::string& req) {
                     {"channels", openaxe_channels_enabled(graph_) == 1}}).dump();
     }
     // Channels (issue #730): which one the block is on, and the settings of one.
-    if (op == "selectChannel" || op == "writeChannel" || op == "setChannelLoading") {
+    if (op == "selectChannel" || op == "writeChannel" || op == "setChannelLoading" || op == "clearChannel") {
       const int32_t block = blockOf(o);
       const int32_t channel = o.value("channel", -1);
       int32_t ok = 0;
@@ -384,6 +386,8 @@ std::string VstBridge::HandleScenes(const std::string& req) {
         ok = openaxe_select_channel(graph_, block, channel);
       } else if (op == "setChannelLoading") {
         ok = openaxe_set_channel_loading(graph_, block, channel, o.value("loading", false) ? 1 : 0);
+      } else if (op == "clearChannel") {
+        ok = openaxe_clear_channel(graph_, block, channel);
       } else if ((ok = openaxe_begin_channel_edit(graph_, block, channel)) == 1) {
         runWrites(o.value("writes", json::array()));
         openaxe_end_channel_edit(graph_);

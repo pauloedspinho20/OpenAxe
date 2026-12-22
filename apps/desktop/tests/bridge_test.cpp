@@ -961,9 +961,13 @@ void TestChannels() {
       if (!more.contains("blockId")) more["blockId"] = "m1";
       return nlohmann::json::array({more}).dump();
     };
-    const auto on = Parse(bridge.HandleScenes(args({{"op", "enable"}, {"channels", true}})));
-    CHECK(on["ok"] == true && on["channels"] == true);
+    // An empty rig takes the kind asked for, whatever it was; one with blocks keeps its own.
+    for (const bool channels : {false, true, false, true}) {
+      const auto on = Parse(bridge.HandleScenes(args({{"op", "enable"}, {"channels", channels}})));
+      CHECK(on["ok"] == true && on["channels"] == channels);
+    }
     CHECK(Parse(bridge.HandleAddBlock(args({{"kind", "amp"}, {"row", 0}, {"col", 0}, {"id", "m1"}})))["ok"] == true);
+    CHECK(Parse(bridge.HandleScenes(args({{"op", "enable"}, {"channels", false}})))["channels"] == true);
     CHECK(Parse(bridge.HandleScenes(args({{"op", "writeChannel"}, {"channel", 2}, {"writes", nlohmann::json::array({
         {{"method", "setBlockTrim"}, {"blockId", "m1"}, {"input", 0.25}}})}})))["ok"] == true);
     CHECK(Parse(bridge.HandleScenes(args({{"op", "setChannelLoading"}, {"channel", 2}, {"loading", true}})))["ok"] == true);
@@ -979,6 +983,10 @@ void TestChannels() {
     CHECK(has_model());
     CHECK(Parse(bridge.HandleScenes(args({{"op", "selectChannel"}, {"channel", 0}})))["ok"] == true);
     CHECK(!has_model());
+    // No scene is on C now, so it can be cleared, once. A is in use.
+    CHECK(Parse(bridge.HandleScenes(args({{"op", "clearChannel"}, {"channel", 0}})))["ok"] == false);
+    CHECK(Parse(bridge.HandleScenes(args({{"op", "clearChannel"}, {"channel", 2}})))["ok"] == true);
+    CHECK(Parse(bridge.HandleScenes(args({{"op", "clearChannel"}, {"channel", 2}})))["ok"] == false);
   }
 }
 

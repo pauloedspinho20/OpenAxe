@@ -30,6 +30,11 @@ export class BlockAssets {
     this.slots[channel] = asset
   }
 
+  /** Follow the engine, where a channel was emptied. */
+  forget(channel: number): void {
+    delete this.slots[channel]
+  }
+
   /** The current channel's, if it is in the engine. */
   loaded(): AssetRef | null {
     const asset = this.get()

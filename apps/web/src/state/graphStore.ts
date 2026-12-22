@@ -28,7 +28,13 @@ import {
   type ValidatableBlock,
 } from '../engine/graphValidation'
 import type { PresetBlockChannel, PresetScene } from '../presets/types'
-import { CHANNEL_COUNT, showChannel, startChannels } from '../presets/channels'
+import {
+  CHANNEL_COUNT,
+  fillChannels,
+  scenesOnChannels,
+  showChannel,
+  startChannels,
+} from '../presets/channels'
 import {
   completeScene,
   createScenes,
@@ -81,6 +87,8 @@ export interface GraphState {
 
   /** Put a block on another of its channels, in the current scene. */
   selectChannel: (id: string, channel: number) => void
+  /** Replace the settings of some channels, or empty those (null) that no scene is on. */
+  setChannels: (id: string, contents: ReadonlyMap<number, EffectParams | null>) => void
   /** Show another scene; edits to the one being left are kept. */
   selectScene: (scene: number) => void
   updateScene: (scene: number, change: Partial<Omit<PresetScene, 'blocks'>>) => void
@@ -269,7 +277,8 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
   tunerMuted: false,
   scenes: createScenes([]),
   activeScene: 0,
-  hasChannels: false,
+  // A rig built from nothing has them; a preset from before channels does not (#731).
+  hasChannels: true,
 
   selectChannel: (id, channel) =>
     set((state) => {
@@ -278,6 +287,16 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
       if (!Number.isInteger(channel) || channel < 0 || channel >= CHANNEL_COUNT) return state
       const shown = showChannel(block, channel)
       return { blocks: state.blocks.map((b) => (b === block ? shown : b)) }
+    }),
+
+  setChannels: (id, contents) =>
+    set((state) => {
+      const block = state.blocks.find((b) => b.id === id)
+      if (!block?.channels) return state
+      const users = scenesOnChannels(block, state.scenes, state.activeScene)
+      if ([...contents].some(([i, params]) => !params && users[i]!.length > 0)) return state
+      const filled = fillChannels(block, contents)
+      return { blocks: state.blocks.map((b) => (b === block ? filled : b)) }
     }),
 
   selectScene: (scene) =>

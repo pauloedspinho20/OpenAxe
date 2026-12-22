@@ -29,7 +29,7 @@
  */
 import { applyPreset, type MissingAsset } from '../presets/apply'
 import { getPreset } from '../presets/presetStore'
-import type { PresetRig } from '../presets/types'
+import type { Preset, PresetRig } from '../presets/types'
 import { preloadPresets } from '../engine/modelPreloader'
 import { useCurrentPresetStore } from '../state/currentPresetStore'
 import { useGraphStore } from '../state/graphStore'
@@ -81,23 +81,44 @@ function wrap(n: number, count: number): number {
   return ((n % count) + count) % count
 }
 
+const EMPTY_PRESET: Preset = {
+  id: '',
+  name: '',
+  tags: [],
+  favorite: false,
+  createdAt: 0,
+  updatedAt: 0,
+  blocks: [],
+  edges: [],
+  masterLevel: 1,
+  masterMuted: false,
+  hasChannels: true,
+}
+
 /**
  * Empties the grid - every live block on the rig (if one's registered) and
  * the store's block/edge list either way, keeping master level/mute as-is.
  * Mirrors applyPreset's own teardown loop, just with nothing to rebuild.
  */
 async function clearGrid(mark: number): Promise<void> {
+  const { masterLevel, masterMuted } = useGraphStore.getState()
+  if (target?.rig.scenes?.channels === false) {
+    // The last preset was from before channels. What is built here gets them, and an
+    // engine can only turn them on for a new rig.
+    const empty = { ...EMPTY_PRESET, masterLevel, masterMuted }
+    await applyPreset(target.context, empty, target.rig, useGraphStore, mark)
+    useEngineVersion.getState().bump()
+    return
+  }
   if (target) {
     for (const id of [...target.rig.listBlockIds()]) {
       await target.rig.removeBlock(id)
     }
     useEngineVersion.getState().bump()
   }
-  const { masterLevel, masterMuted } = useGraphStore.getState()
   const kept = replaceKeepingPlaced(useGraphStore, mark, () =>
     useGraphStore.getState().loadGraph([], [], masterLevel, masterMuted, {
-      // The engine keeps the kind of rig it has.
-      hasChannels: target?.rig.scenes?.channels,
+      hasChannels: true,
     }),
   )
   if (!kept.has(useSelection.getState().selectedBlockId ?? '')) useSelection.getState().clear()

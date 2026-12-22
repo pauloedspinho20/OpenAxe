@@ -161,6 +161,7 @@ the web build (0.7 ms at most on an M-series Mac, for A1, A2 and a 10 second IR)
 plays crossfades to it. It asks for a suspend only where channels are off, or where the
 block would come out later than before. `openaxe_set_channel_loading` marks a channel
 whose asset is on its way: choosing it keeps the old sound until the commit.
+`openaxe_clear_channel` empties one that no scene is on.
 
 - **Web:** the worklet does one step per buffer while audio runs, so a model takes 170 to
   240 ms instead of stopping the sound for 30 to 50.
