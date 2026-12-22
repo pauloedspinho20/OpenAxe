@@ -1,3 +1,4 @@
+import { AllScenesLabel } from '../../scenes/AllScenesLabel/AllScenesLabel'
 import { useEffect, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import {
@@ -382,6 +383,7 @@ export function BlockInspector({
                 onClick={() => fileInputRef.current?.click()}
                 label={`UPLOAD ${isIr ? 'IR' : 'NAM'}`}
               />
+              <AllScenesLabel />
             </div>
           )}
 
@@ -438,6 +440,7 @@ export function BlockInspector({
         onClick={() => fileInputRef.current?.click()}
         label={`UPLOAD ${isIr ? 'IR' : 'NAM'}`}
       />
+      <AllScenesLabel />
     </div>
   )
 

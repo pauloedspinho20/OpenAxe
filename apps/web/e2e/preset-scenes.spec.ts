@@ -151,5 +151,36 @@ test('steps through the preset list, saves into it and reverts', async ({ page }
     await page.screenshot({ path: `${process.env.SCENE_SHOTS}/preset-bar.png` })
     await page.setViewportSize({ width: 390, height: 844 })
     await page.screenshot({ path: `${process.env.SCENE_SHOTS}/preset-bar-phone.png` })
+    await page.setViewportSize({ width: 1280, height: 800 })
+  }
+
+  // The list: tag the preset, move it to slot 2, and stay on it.
+  await preset.getByRole('button', { name: 'PRESETS' }).click()
+  const list = page.getByRole('dialog', { name: 'PRESETS' })
+  await list
+    .getByRole('button', { name: /^Edit tags of/ })
+    .first()
+    .click()
+  await page.keyboard.type(', live')
+  await page.keyboard.press('Enter')
+  await expect(list.getByText('factory, live')).toBeVisible()
+  if (process.env.SCENE_SHOTS) {
+    await page.screenshot({ path: `${process.env.SCENE_SHOTS}/preset-list.png` })
+  }
+  await list
+    .getByRole('button', { name: /^Move / })
+    .first()
+    .click()
+  await list.getByRole('button', { name: 'Swap with Crunch' }).click()
+  await page.keyboard.press('Escape')
+  await expect(preset.getByText(/^0*2\b/)).toBeVisible()
+
+  // Settings that all scenes share say so: the preset's level, and a Send's link.
+  await expect(page.getByText('All scenes', { exact: true })).toHaveCount(1)
+  await page.getByRole('button', { name: 'Add a block at row 2, column 5' }).click()
+  await page.getByRole('menuitem', { name: /^Send/ }).first().click({ timeout: 5000 })
+  await expect(page.getByText('All scenes', { exact: true })).toHaveCount(2)
+  if (process.env.SCENE_SHOTS) {
+    await page.screenshot({ path: `${process.env.SCENE_SHOTS}/all-scenes.png` })
   }
 })

@@ -1,3 +1,4 @@
+import { AllScenesLabel } from '../../scenes/AllScenesLabel/AllScenesLabel'
 import { Select } from '@openaxe/ui'
 import { useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
@@ -97,6 +98,7 @@ export function RelayLinkSelect({ blockId }: { blockId: string }) {
           </option>
         ))}
       </Select>
+      <AllScenesLabel />
       {hint && <p className={styles.hint}>{hint}</p>}
     </div>
   )

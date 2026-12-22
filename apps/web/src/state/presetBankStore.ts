@@ -20,6 +20,8 @@ export interface PresetBankStoreState {
   hydrate: (bank: PresetBank) => void
   /** Place (or unplace, with null) a preset into a specific bank slot. */
   setSlot: (index: number, presetId: string | null) => void
+  /** Swap two places of the list. The rest keep their numbers, and the loaded preset stays active. */
+  swapSlots: (a: number, b: number) => void
   setActive: (index: number) => void
   reset: () => void
 }
@@ -46,6 +48,16 @@ export const usePresetBankStore = create<PresetBankStoreState>()((set) => ({
       const slots = [...s.slots]
       slots[index] = presetId
       return { slots }
+    })
+  },
+
+  swapSlots: (a, b) => {
+    if (!inRange(a, PRESET_SLOT_COUNT) || !inRange(b, PRESET_SLOT_COUNT)) return
+    set((s) => {
+      const slots = [...s.slots]
+      slots[a] = s.slots[b] ?? null
+      slots[b] = s.slots[a] ?? null
+      return { slots, active: s.active === a ? b : s.active === b ? a : s.active }
     })
   },
 
