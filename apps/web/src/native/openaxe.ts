@@ -960,16 +960,18 @@ export function stagedBridgeView(bridge: OpenAxeBridge): OpenAxeBridge {
  *
  * The plugin publishes `window.openAxe.shell` from its injected bridge
  * polyfill, so this resolves synchronously at module scope, the same way
- * `isNativeShell` does - no awaiting getConfig() before the first render. The
- * desktop shell binds its handlers natively and injects no polyfill, so an
- * absent tag means desktop.
+ * `isNativeShell` does - no awaiting getConfig() before the first render. So
+ * does the Android app ('mobile', issue #561), which owns its audio device like
+ * desktop. The desktop shell binds its handlers natively and injects no
+ * polyfill, so an absent tag means desktop.
  */
-export type ShellKind = 'web' | 'desktop' | 'plugin'
+export type ShellKind = 'web' | 'desktop' | 'plugin' | 'mobile'
 
 export function getShellKind(): ShellKind {
   if (getOpenAxe() === null) return 'web'
   const w = window as unknown as { openAxe?: { shell?: unknown } }
-  return w.openAxe?.shell === 'plugin' ? 'plugin' : 'desktop'
+  const shell = w.openAxe?.shell
+  return shell === 'plugin' || shell === 'mobile' ? shell : 'desktop'
 }
 
 /**
@@ -980,7 +982,8 @@ export function getShellKind(): ShellKind {
  * This - not "is there a bridge?" - is what audio-device UI should branch on.
  */
 export function shellOwnsAudioDevice(): boolean {
-  return getShellKind() === 'desktop'
+  const shell = getShellKind()
+  return shell === 'desktop' || shell === 'mobile'
 }
 
 export function getOpenAxe(): OpenAxeBridge | null {

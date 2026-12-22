@@ -8,6 +8,7 @@
 // third one is the MidiInput class in midi_input.h.
 //
 //   desktop  apps/desktop/src/{debug_log,file_dialog,midi_input}.cpp
+//   android  apps/android/app/src/main/cpp/platform_android.cpp
 //   tests    packages/shared/tests/platform_stub.cpp
 
 namespace openaxe_desktop {

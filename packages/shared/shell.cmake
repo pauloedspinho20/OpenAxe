@@ -1,5 +1,5 @@
 # The audio layer and the window.openAxe bridge, for shells that own an audio
-# device: desktop, and the planned mobile apps (issue #560). The plugin gets its
+# device: desktop and Android (issue #560). The plugin gets its
 # audio from the host and has its own bridge.
 #
 #   include(packages/shared/shell.cmake)

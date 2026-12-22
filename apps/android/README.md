@@ -1,17 +1,43 @@
 # apps/android
 
-Placeholder — no code lives here yet.
+The Android app (epic #17), in development and not released. It shows the same
+React UI as the web and desktop apps in a WebView, and runs the C++ engine
+natively.
 
-Planned as a fifth shell around `packages/core`, built like the desktop app
-(epic #17):
+- **UI:** `MainActivity.kt` serves the built `apps/web/dist` from the APK's
+  assets through `WebViewAssetLoader`.
+- **Bridge:** `res/raw/bridge_polyfill.js` defines `window.openAxe.*` for every
+  method in `packages/shared/bridge/methods.cpp`. Calls go over a message channel
+  that only our own page can use, not the video embeds in PLAYER, then through
+  `jni_bridge.cpp` as strings, one at a time and off the main thread.
+- **Audio:** miniaudio in `packages/shared/audio` (AAudio, falling back to
+  OpenSL ES). The audio thread never touches JNI or the JVM.
+- **In the web app:** `getShellKind()` is `'mobile'`.
 
-- **UI:** one Kotlin Activity with a WebView serving the bundled `apps/web/dist`
-  through `WebViewAssetLoader`. A polyfill maps `window.openAxe.*` to a thin JNI
-  bridge that passes strings only.
-- **Audio:** miniaudio in C++ (AAudio, falling back to OpenSL ES). The audio
-  thread never touches JNI or the JVM.
-- **Shared code:** the bridge and audio layer are extracted from `apps/desktop`
-  into `packages/shared`, not copied.
+## Build
+
+You need:
+
+- JDK 17 or newer, CMake 3.24+ and Ninja on the `PATH`
+- the Android SDK, with `ANDROID_HOME` pointing at it, and these packages:
+
+```bash
+sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;30.0.16248370" "platform-tools"
+```
+
+Then, from the repo root:
+
+```bash
+pnpm build
+cd apps/android && ./gradlew :app:assembleDebug
+```
+
+The APK is `app/build/outputs/apk/debug/app-debug.apk`. With a phone connected
+and USB debugging on, `./gradlew :app:installDebug` builds and installs it. Debug
+builds can be inspected at `chrome://inspect`, and the engine logs under the
+`OpenAxe` tag in `adb logcat`.
+
+## Status
 
 | Order | Issue | Work                                                   |
 | ----- | ----- | ------------------------------------------------------ |
@@ -23,11 +49,12 @@ Planned as a fifth shell around `packages/core`, built like the desktop app
 | 6     | #565  | CI, signing, Play internal track, sideload APK         |
 | Any   | #564  | MIDI through `MidiManager` (any time after #561)       |
 
-Link `openaxe_core` into the JNI library with `WHOLE_ARCHIVE`: NAM's
-architecture parsers self-register through static initializers, and a plain
-link drops them, so every model load fails.
+Not checked yet: the app on a real phone, and WebView performance on a low-end one.
 
-`OpenAxe/res/` already carries the adaptive launcher icon
-(`mipmap-anydpi-v26/ic_launcher.xml` + vector foreground) generated from the
-brand mark in `packages/ui/assets/brand/` (issue #151), so branding is in
-place before the shell is built out.
+## Good to know
+
+- Link `openaxe_core` into the JNI library with `WHOLE_ARCHIVE`: NAM's
+  architecture parsers self-register through static initializers, and a plain
+  link drops them, so every model load fails.
+- `OpenAxe/res/` holds the launcher icons. `scripts/gen-brand-icons.mjs` writes
+  them; don't edit them by hand.

@@ -56,6 +56,16 @@ They ship unmodified.
 | portable-file-dialogs `0.1.0` | CMake `FetchContent`                          | WTFPL                      | https://github.com/samhocevar/portable-file-dialogs |
 | libremidi `v5.4.3`            | CMake `FetchContent`                          | BSD-2-Clause + MIT         | https://github.com/celtera/libremidi                |
 
+## Android app
+
+Not released yet. The first APK we ship must include these notices (issue #565).
+
+| Component                                                       | Source                        | License    | Upstream                             |
+| --------------------------------------------------------------- | ----------------------------- | ---------- | ------------------------------------ |
+| AndroidX Core `1.17.0`, WebKit `1.15.0` and what they depend on | Gradle                        | Apache-2.0 | https://github.com/androidx/androidx |
+| Kotlin standard library                                         | Gradle                        | Apache-2.0 | https://github.com/JetBrains/kotlin  |
+| Gradle wrapper `9.9.4` (build only)                             | `apps/android/gradle/wrapper` | Apache-2.0 | https://github.com/gradle/gradle     |
+
 ## Plugin (VST3 / CLAP / AU)
 
 | Component             | Source                         | License                                     | Upstream                           |

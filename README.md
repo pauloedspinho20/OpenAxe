@@ -30,15 +30,15 @@ per-target status of that split, the migration order, and the latency budget).
 
 ## Platform targets
 
-| Target            | Status  | Tech                                                                                                                     | Latency Target          | Issue                                                         |
-| ----------------- | ------- | ------------------------------------------------------------------------------------------------------------------------ | ----------------------- | ------------------------------------------------------------- |
-| **Web**           | Live    | Vite + React + AudioWorklet running the C++ core as WASM (one `RigWorkletNode` owns the whole graph)                     | ~15ms round-trip        | [#22](https://github.com/pauloedspinho20/OpenAxe/issues/22)   |
-| **Desktop**       | Live    | C++ + webview.h + miniaudio + React UI (webview)                                                                         | <5ms round-trip         | [#15](https://github.com/pauloedspinho20/OpenAxe/issues/15)   |
-| **VST3/CLAP/AU**  | Beta    | iPlug2 (C++) + webview (React) + `packages/core` — same React UI as web/desktop, loopback HTTP + `window.openAxe` bridge | <5ms (DAW audio thread) | [#16](https://github.com/pauloedspinho20/OpenAxe/issues/16)   |
-| **iOS**           | Planned | Swift + WKWebView (same React UI) + miniaudio (CoreAudio) + `packages/core`; after Android                               | 5-8ms round-trip        | [#208](https://github.com/pauloedspinho20/OpenAxe/issues/208) |
-| **Android**       | Planned | Kotlin + WebView (same React UI) + miniaudio (AAudio, OpenSL ES fallback) + `packages/core` via JNI                      | ~20ms round-trip        | [#17](https://github.com/pauloedspinho20/OpenAxe/issues/17)   |
-| **Shared DSP**    | Live    | C++ library with extern "C" API (`packages/core`) — drives web (WASM), desktop and plugin                                | —                       | [#14](https://github.com/pauloedspinho20/OpenAxe/issues/14)   |
-| **Design System** | Live    | Storybook + `packages/ui/` + token pipeline (`design-tokens.json` → CSS + `packages/vst3/generated/tokens.h`)            | —                       | [#21](https://github.com/pauloedspinho20/OpenAxe/issues/21)   |
+| Target            | Status         | Tech                                                                                                                     | Latency Target          | Issue                                                         |
+| ----------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------ | ----------------------- | ------------------------------------------------------------- |
+| **Web**           | Live           | Vite + React + AudioWorklet running the C++ core as WASM (one `RigWorkletNode` owns the whole graph)                     | ~15ms round-trip        | [#22](https://github.com/pauloedspinho20/OpenAxe/issues/22)   |
+| **Desktop**       | Live           | C++ + webview.h + miniaudio + React UI (webview)                                                                         | <5ms round-trip         | [#15](https://github.com/pauloedspinho20/OpenAxe/issues/15)   |
+| **VST3/CLAP/AU**  | Beta           | iPlug2 (C++) + webview (React) + `packages/core` — same React UI as web/desktop, loopback HTTP + `window.openAxe` bridge | <5ms (DAW audio thread) | [#16](https://github.com/pauloedspinho20/OpenAxe/issues/16)   |
+| **iOS**           | Planned        | Swift + WKWebView (same React UI) + miniaudio (CoreAudio) + `packages/core`; after Android                               | 5-8ms round-trip        | [#208](https://github.com/pauloedspinho20/OpenAxe/issues/208) |
+| **Android**       | In development | Kotlin + WebView (same React UI) + miniaudio (AAudio, OpenSL ES fallback) + `packages/core` via JNI                      | ~20ms round-trip        | [#17](https://github.com/pauloedspinho20/OpenAxe/issues/17)   |
+| **Shared DSP**    | Live           | C++ library with extern "C" API (`packages/core`) — drives web (WASM), desktop and plugin                                | —                       | [#14](https://github.com/pauloedspinho20/OpenAxe/issues/14)   |
+| **Design System** | Live           | Storybook + `packages/ui/` + token pipeline (`design-tokens.json` → CSS + `packages/vst3/generated/tokens.h`)            | —                       | [#21](https://github.com/pauloedspinho20/OpenAxe/issues/21)   |
 
 ### Why these choices
 
@@ -254,7 +254,7 @@ Static [Astro](https://astro.build) + [Starlight](https://starlight.astro.build)
 
 ## Project structure
 
-pnpm + Turborepo monorepo (#13). `apps/ios` and `apps/android` are placeholders (README + issue #17). Everything else is live/built.
+pnpm + Turborepo monorepo (#13). `apps/ios` is a placeholder (README + icons), and `apps/android` builds but has no release yet (issue #17). Everything else is live/built.
 
 ```
 OpenAxe/
@@ -287,7 +287,7 @@ OpenAxe/
 │   ├── landing/               # Marketing site & docs (Astro + Starlight), see apps/landing/README.md
 │   ├── desktop/               # Native desktop shell — C++ + webview.h + miniaudio + React UI (#15), see apps/desktop/README.md
 │   ├── ios/                   # Placeholder — WKWebView shell + C++ core, after Android (#208)
-│   └── android/               # Placeholder — Kotlin WebView shell + C++ core via JNI (#17)
+│   └── android/               # In development — Kotlin WebView shell + C++ core via JNI (#17), see apps/android/README.md
 ├── packages/
 │   ├── core/                  # C++ DSP library — graph engine, NAM, permissive reverb done (#14, #372)
 │   │   ├── include/openaxe/    # Graph engine, dsp/ wrappers, extern "C" lifecycle API

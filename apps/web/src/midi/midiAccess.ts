@@ -57,9 +57,9 @@ function usesHostMidi(): boolean {
   return getShellKind() === 'plugin'
 }
 
-/** The desktop shell reads MIDI natively (its webview has no Web MIDI). */
+/** Every shell reads MIDI natively (their webviews have no Web MIDI). */
 function usesNativeMidi(): boolean {
-  return getShellKind() === 'desktop' || usesHostMidi()
+  return getShellKind() !== 'web'
 }
 
 export function isMidiSupported(): boolean {
@@ -339,7 +339,10 @@ function handleHardwareMessage(inputId: string, inputName: string, event: MidiMe
 function doneByShell(deviceId: string | undefined, action: MidiAction): boolean {
   if (doneByEngine(deviceId, action)) return true
   return (
-    action.kind === 'looper' && getShellKind() === 'desktop' && deviceId !== CAMERA_MIDI_DEVICE_ID
+    action.kind === 'looper' &&
+    usesNativeMidi() &&
+    !usesHostMidi() &&
+    deviceId !== CAMERA_MIDI_DEVICE_ID
   )
 }
 
