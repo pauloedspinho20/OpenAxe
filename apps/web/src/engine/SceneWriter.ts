@@ -73,6 +73,8 @@ export interface SceneTarget {
   writeChannel(blockId: string, kind: BlockKind, channel: number, params: EffectParams): void
   /** While its model or IR is on its way, choosing the channel keeps the old sound. */
   setChannelLoading(blockId: string, channel: number, loading: boolean): void
+  /** Make a channel no scene is on unused again (issue #731). */
+  clearChannel(blockId: string, channel: number): void
 }
 
 /** The scenes of the live or staged graph in the AudioWorklet. */
@@ -116,6 +118,9 @@ export class WorkletScenes implements SceneTarget {
   }
   setChannelLoading(blockId: string, channel: number, loading: boolean): void {
     this.worklet.setChannelLoading(blockId, channel, loading, this.stage)
+  }
+  clearChannel(blockId: string, channel: number): void {
+    this.worklet.clearChannel(blockId, channel, this.stage)
   }
 }
 
@@ -236,6 +241,15 @@ export class SceneWriter {
 
   setChannelLoading(blockId: string, channel: number, loading: boolean): void {
     this.target.setChannelLoading(blockId, channel, loading)
+  }
+
+  /** True if it was in use. Only once no scene in the engine is on it. */
+  clearChannel(blockId: string, channel: number): boolean {
+    const known = this.writtenChannels.get(blockId)
+    if (!known?.[channel]) return false
+    this.target.clearChannel(blockId, channel)
+    known[channel] = undefined
+    return true
   }
 
   forget(blockId: string): void {

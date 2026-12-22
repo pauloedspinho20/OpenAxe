@@ -1,0 +1,148 @@
+.compact {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.letters {
+  display: flex;
+  gap: var(--sp-1);
+}
+
+.column {
+  position: relative;
+  display: flex;
+  align-self: stretch;
+  align-items: center;
+  flex-shrink: 0;
+  width: 92px;
+  padding-left: 36px;
+}
+
+/* Out of the flow, so that the buttons share the panel's height and never add to it. */
+.column .letters {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 28px;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.column .scenes {
+  overflow-wrap: anywhere;
+}
+
+/* Leaves the knobs their one row on small desktop windows. */
+@media (max-width: 1099px) {
+  .column {
+    width: 66px;
+    padding-left: 32px;
+  }
+
+  .column .scenes {
+    font-size: 9px;
+  }
+}
+
+.column .slot,
+.column .current {
+  flex: 1;
+  min-height: 0;
+}
+
+.column .letters .letter {
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+}
+
+.column .current::after {
+  bottom: 3px;
+}
+
+.letter {
+  min-width: 28px;
+  justify-content: center;
+}
+
+.slot,
+.current {
+  position: relative;
+  display: inline-flex;
+}
+
+/* A bar under the letter, as colour alone would not do. */
+.current::after {
+  content: '';
+  position: absolute;
+  bottom: 5px;
+  left: calc(50% - 5px);
+  width: 10px;
+  height: 2px;
+  background: currentColor;
+  color: var(--ink-1);
+  pointer-events: none;
+}
+
+/* Never used: outlined with dashes, so that it does not depend on colour. */
+.empty {
+  border-style: dashed;
+  box-shadow: none;
+  color: var(--ink-3);
+}
+
+.scenes {
+  font-family: var(--font-display);
+  font-size: 10px;
+  line-height: 1.2;
+  color: var(--ink-2);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--panel-recessed);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-recessed);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.what {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 var(--sp-3);
+  min-width: 0;
+}
+
+.name,
+.none {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  color: var(--ink-1);
+}
+
+.none {
+  color: var(--ink-3);
+}
+
+/* Fingers need more room than a mouse. */
+@media (pointer: coarse) {
+  .letter {
+    min-width: 40px;
+    min-height: 40px;
+  }
+}

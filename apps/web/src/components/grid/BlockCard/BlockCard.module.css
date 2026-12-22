@@ -136,6 +136,14 @@
   width: 100%;
 }
 
+.channel {
+  font-family: var(--font-display);
+  font-size: clamp(8px, 18cqi, 12px);
+  font-weight: 700;
+  line-height: 1;
+  color: var(--ink-1);
+}
+
 .bypassBtn {
   display: inline-flex;
   align-items: center;

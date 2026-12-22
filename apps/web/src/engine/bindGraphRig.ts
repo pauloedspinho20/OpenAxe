@@ -122,6 +122,14 @@ function syncScenes(
       }
     }
   }
+  // Last, when no scene is on them any more.
+  for (const block of blocks) {
+    if (!engine.channels || !block.channels) continue
+    currentChannels(block).forEach((content, i) => {
+      if (content || !engine.clearChannel(block.id, i)) return
+      ;(rig.getBlock(block.id) as unknown as PresetBlock | null)?.assets?.forget(i)
+    })
+  }
   scenes.forEach((scene, i) => {
     engine.setLevel(i, scene.level)
     engine.setLabel(i, scene.name, scene.color ?? '')
