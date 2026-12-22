@@ -381,6 +381,13 @@ export interface OpenAxeBridge {
   /** Messages received since the last poll, oldest first. Notes have already
    * reached the synth blocks natively; these are for the UI's mappings. */
   midiPoll(): Promise<OpenAxeMidiPoll>
+  /**
+   * The DAW's MIDI in the plugin (issue #712). `poll`: what arrived since the last
+   * call, and the scene the engine last changed to because of it (`sceneChanges`
+   * counts those). `map`: the pedals that change scene, also with the window closed.
+   */
+  hostMidi(args: { op: 'poll' }): Promise<OpenAxeHostMidi>
+  hostMidi(args: { op: 'map'; mappings: OpenAxeSceneMapping[] }): Promise<OpenAxeOk>
 
   /** Small secret store (issue #146) backed by the OS keychain (macOS/
    * Windows) or a permission-restricted file (Linux, until Secret Service
@@ -460,6 +467,20 @@ export interface OpenAxeMidiDeviceRule {
 export interface OpenAxeMidiDeviceRules {
   defaultEnabled: boolean
   devices: OpenAxeMidiDeviceRule[]
+}
+
+export interface OpenAxeHostMidi extends OpenAxeOk {
+  events: number[][]
+  sceneChanges: number
+  scene: number
+}
+
+export interface OpenAxeSceneMapping {
+  type: 'noteon' | 'cc' | 'pc'
+  channel: number
+  number: number
+  action: 'slot' | 'nextSlot' | 'prevSlot'
+  slot?: number
 }
 
 export interface OpenAxeMidiPoll extends OpenAxeOk {
@@ -746,6 +767,11 @@ class NativeBridge implements OpenAxeBridge {
   }
   midiPoll() {
     return this.call<OpenAxeMidiPoll>('midiPoll')
+  }
+  hostMidi(
+    args: { op: 'poll' } | { op: 'map'; mappings: OpenAxeSceneMapping[] },
+  ): Promise<OpenAxeHostMidi> {
+    return this.call<OpenAxeHostMidi>('hostMidi', args)
   }
   /** The core's current rig. Only the plugin implements this today — the
    * desktop shell's own state lives in the same graph but the app there

@@ -50,12 +50,16 @@ std::string FormatMidiMatch(const MidiMatch& match);
 
 // ── Action model ───────────────────────────────────────────────────────
 // Mirrors apps/web/src/midi/actions.ts. The closed set of actions a mapping
-// can target.
+// can target. While the rig has its eight scenes (issue #712), a slot is one of
+// them and the engine changes to it by itself; a "scene" is a preset, which only
+// a front end can load.
 enum class ActionKind {
   kSlot,       // 0-7
   kScene,      // 0-63
   kNextScene,
   kPrevScene,
+  kNextSlot,
+  kPrevSlot,
 };
 
 struct MidiAction {

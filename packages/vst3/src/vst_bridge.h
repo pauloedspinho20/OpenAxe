@@ -90,6 +90,7 @@ class VstBridge {
   std::string HandleGetState(const std::string& argsJson);
   // Preset scenes (issue #712); the same ops as the desktop bridge's.
   std::string HandleScenes(const std::string& argsJson);
+  std::string HandleHostMidi(const std::string& argsJson);
   std::string HandleGetTap(const std::string& argsJson);
 
   OpenAxePlugin* plugin_ = nullptr;

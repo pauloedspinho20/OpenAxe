@@ -692,6 +692,8 @@ openaxe::midi::ActionKind ToMidiActionKind(OpenAxeMidiActionKind k) {
     case OPENAXE_MIDI_ACTION_SCENE: return openaxe::midi::ActionKind::kScene;
     case OPENAXE_MIDI_ACTION_NEXT_SCENE: return openaxe::midi::ActionKind::kNextScene;
     case OPENAXE_MIDI_ACTION_PREV_SCENE: return openaxe::midi::ActionKind::kPrevScene;
+    case OPENAXE_MIDI_ACTION_NEXT_SLOT: return openaxe::midi::ActionKind::kNextSlot;
+    case OPENAXE_MIDI_ACTION_PREV_SLOT: return openaxe::midi::ActionKind::kPrevSlot;
   }
   return openaxe::midi::ActionKind::kSlot;
 }
@@ -701,6 +703,8 @@ OpenAxeMidiActionKind FromMidiActionKind(openaxe::midi::ActionKind k) {
     case openaxe::midi::ActionKind::kScene: return OPENAXE_MIDI_ACTION_SCENE;
     case openaxe::midi::ActionKind::kNextScene: return OPENAXE_MIDI_ACTION_NEXT_SCENE;
     case openaxe::midi::ActionKind::kPrevScene: return OPENAXE_MIDI_ACTION_PREV_SCENE;
+    case openaxe::midi::ActionKind::kNextSlot: return OPENAXE_MIDI_ACTION_NEXT_SLOT;
+    case openaxe::midi::ActionKind::kPrevSlot: return OPENAXE_MIDI_ACTION_PREV_SLOT;
   }
   return OPENAXE_MIDI_ACTION_SLOT;
 }
@@ -824,6 +828,8 @@ int32_t openaxe_midi_handle_message(OpenAxeGraph* graph,
   }
   return result.kind == openaxe::engine::AudioEngine::MidiHandleResult::kDispatched ? 1 : 2;
 }
+
+int32_t openaxe_midi_scene_changes(OpenAxeGraph* graph) { return LiveEngine(graph)->MidiSceneChanges(); }
 
 // ── Automation slot map (issue #121) ────────────────────────────────────
 // Thin forwarders onto AudioEngine's slot machinery - see api.h for the

@@ -78,6 +78,8 @@ const desktopBinds = namesMatching(DESKTOP_BINDS, /"openAxe\.([a-zA-Z]+)"/g)
  */
 const EXPECTED_ABSENT = {
   desktop: {
+    hostMidi:
+      "plugin-only (#712): the DAW's MIDI for the plugin window; the desktop shell reads MIDI ports itself",
     getState:
       'plugin-only: useNativeAudioEngine calls adoptFromCore() behind ' +
       '!shellOwnsAudioDevice(), so the desktop shell never reaches it — there ' +

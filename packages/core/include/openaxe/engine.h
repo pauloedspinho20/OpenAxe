@@ -739,6 +739,7 @@ class AudioEngine {
   // kLearnCompleted when learn mode was active and consumed the message.
   MidiHandleResult HandleMidiMessage(const uint8_t* data, size_t size,
                                      int32_t sample_offset = 0);
+  int32_t MidiSceneChanges() const { return midi_scene_changes_.load(std::memory_order_acquire); }
 
   // ── Session-state carryover for gapless switching (issue #367) ──────
   // Copies session-level (non-preset) state from `other` into this engine:
@@ -1111,6 +1112,7 @@ class AudioEngine {
   // reading and, when learning, upgrades to exclusive to bind.
   mutable std::shared_mutex midi_mutex_;
   std::vector<midi::MidiMapping> midi_mappings_;
+  std::atomic<int32_t> midi_scene_changes_{0};
   std::optional<midi::MidiAction> midi_learn_target_;
 };
 

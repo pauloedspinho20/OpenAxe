@@ -3999,9 +3999,19 @@ AudioEngine::MidiHandleResult AudioEngine::HandleMidiMessage(const uint8_t* data
         result.kind = MidiHandleResult::kDispatched;
         result.action = mapping.action;
         result.match = mapping.match;
-        return result;
+        break;
       }
     }
+  }
+  if (result.action && ScenesEnabled()) {
+    int scene = -1;
+    switch (result.action->kind) {
+      case midi::ActionKind::kSlot: scene = result.action->slot; break;
+      case midi::ActionKind::kNextSlot: scene = (CurrentScene() + 1) % kSceneCount; break;
+      case midi::ActionKind::kPrevSlot: scene = (CurrentScene() + kSceneCount - 1) % kSceneCount; break;
+      default: break;
+    }
+    if (RecallScene(scene)) midi_scene_changes_.fetch_add(1, std::memory_order_release);
   }
   return result;
 }

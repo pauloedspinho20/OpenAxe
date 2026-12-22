@@ -166,6 +166,7 @@ std::string VstBridge::HandleMessage(const std::string& jsonStr) {
   else if (method == "openAxe.takeStreamError") result = HandleTakeStreamError(args.dump());
   else if (method == "openAxe.getState") result = HandleGetState(args.dump());
   else if (method == "openAxe.scenes") result = HandleScenes(args.dump());
+  else if (method == "openAxe.hostMidi") result = HandleHostMidi(args.dump());
   else if (method == "openAxe.getTap") result = HandleGetTap(args.dump());
   else if (method == "openAxe.setInputGain") result = (json{{"ok", true}}).dump();
   else if (method == "openAxe.setInputChannel") result = HandleSetInputChannel(args.dump());
@@ -183,6 +184,41 @@ std::string VstBridge::HandleMessage(const std::string& jsonStr) {
 }
 
 
+
+// The DAW's MIDI (issue #712). "poll" hands over what arrived since the last call and
+// the last scene change the engine made from it; "map" replaces the pedals that change scene.
+std::string VstBridge::HandleHostMidi(const std::string& argsJson) {
+  try {
+    const json args = json::parse(argsJson);
+    const std::string op = args.value("op", "");
+    if (op == "poll") {
+      json events = json::array();
+      for (const auto& bytes : plugin_->DrainHostMidi()) events.push_back(bytes);
+      const int32_t changes = openaxe_midi_scene_changes(graph_);
+      return json{{"ok", true}, {"events", events}, {"sceneChanges", changes},
+                  {"scene", openaxe_current_scene(graph_)}}.dump();
+    }
+    if (op == "map") {
+      openaxe_midi_clear_mappings(graph_);
+      for (const json& m : args.at("mappings")) {
+        const std::string type = m.at("type");
+        const std::string action = m.at("action");
+        openaxe_midi_add_mapping(
+            graph_,
+            type == "noteon" ? OPENAXE_MIDI_NOTEON : type == "pc" ? OPENAXE_MIDI_PC : OPENAXE_MIDI_CC,
+            m.at("channel"), m.at("number"),
+            action == "nextSlot"   ? OPENAXE_MIDI_ACTION_NEXT_SLOT
+            : action == "prevSlot" ? OPENAXE_MIDI_ACTION_PREV_SLOT
+                                   : OPENAXE_MIDI_ACTION_SLOT,
+            m.value("slot", 0), 0);
+      }
+      return R"({"ok":true})";
+    }
+    return R"({"ok":false,"error":"hostMidi: unknown op"})";
+  } catch (const std::exception& e) {
+    return json{{"ok", false}, {"error", e.what()}}.dump();
+  }
+}
 
 std::string VstBridge::HandleGetTap(const std::string& req) {
   // Waveform window for the meters, scope and tuner (issue #300 E4c). This

@@ -465,6 +465,12 @@ std::string SerializeState(const AudioEngine& engine, bool embed_assets) {
           case midi::ActionKind::kPrevScene:
             action.Set("kind", Value::String("prevScene"));
             break;
+          case midi::ActionKind::kNextSlot:
+            action.Set("kind", Value::String("nextSlot"));
+            break;
+          case midi::ActionKind::kPrevSlot:
+            action.Set("kind", Value::String("prevSlot"));
+            break;
         }
         entry.Set("action", std::move(action));
         midi.items().push_back(std::move(entry));
@@ -1242,6 +1248,10 @@ LoadOutcome LoadState(AudioEngine& engine, const char* json_text) {
           action.kind = midi::ActionKind::kNextScene;
         } else if (kind_str == "prevScene") {
           action.kind = midi::ActionKind::kPrevScene;
+        } else if (kind_str == "nextSlot") {
+          action.kind = midi::ActionKind::kNextSlot;
+        } else if (kind_str == "prevSlot") {
+          action.kind = midi::ActionKind::kPrevSlot;
         } else {
           ++outcome.stats.midi_skipped;
           continue;

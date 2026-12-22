@@ -68,6 +68,33 @@ int main() {
   CHECK(feedback() == 0.125f);
   CHECK(call("scenes", {{"op", "recall"}, {"scene", 8}})["ok"] == false);
 
+  // The DAW's MIDI: a mapped pedal changes scene, and the window hears about it.
+  CHECK(call("hostMidi", {{"op", "map"}, {"mappings", json::array({
+      {{"type", "cc"}, {"channel", 0}, {"number", 20}, {"action", "slot"}, {"slot", 6}},
+      {{"type", "pc"}, {"channel", 1}, {"number", 3}, {"action", "prevSlot"}},
+  })}})["ok"] == true);
+  const json quiet = call("hostMidi", {{"op", "poll"}});
+  CHECK(quiet["events"].empty());
+  const auto press = [&](std::initializer_list<uint8_t> bytes) {
+    openaxe_midi_handle_message(graph, bytes.begin(), static_cast<int32_t>(bytes.size()), 0, nullptr, nullptr, nullptr,
+                                nullptr, nullptr, nullptr);
+  };
+  press({0xB0, 20, 127});
+  json heard = call("hostMidi", {{"op", "poll"}});
+  CHECK(heard["scene"] == 6 && heard["sceneChanges"] == quiet["sceneChanges"].get<int>() + 1);
+  press({0xC1, 3});
+  press({0xC1, 3});
+  heard = call("hostMidi", {{"op", "poll"}});
+  CHECK(heard["scene"] == 4 && heard["sceneChanges"] == quiet["sceneChanges"].get<int>() + 3);
+
+  openaxe_vst3::HostMidiQueue queue;
+  for (int i = 0; i < 300; ++i) queue.Push(0xB0, static_cast<uint8_t>(i % 128), 1);
+  const auto kept = queue.Drain();
+  CHECK(kept.size() == 256 && kept[0][1] == 0 && kept[255][1] == 127);
+  CHECK(queue.Drain().empty());
+  queue.Push(0x90, 60, 100);
+  CHECK(queue.Drain().size() == 1);
+
   // What the DAW saves, opened in another instance.
   OpenAxeGraph* opened = openaxe_graph_create();
   CHECK(openaxe_vst3::state::Restore(opened, openaxe_vst3::state::SerializeForHost(graph), 48000.0, 128) ==
