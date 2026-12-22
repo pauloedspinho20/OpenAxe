@@ -129,13 +129,13 @@ a band boost measurably louder than a cut, silence measurably crushed), and
 run all four kinds in a chain through the engine and the full `extern "C"`
 surface.
 
-## Channels (issue #727)
+## Channels (issues #727, #728)
 
-After `openaxe_enable_channels`, every amp, amp+cab, pedal, outboard and space
-block holds four channels, each with its own model, params, calibration and I/O
-trims. A scene keeps only the block's channel and bypass, so an edit is heard in
+After `openaxe_enable_channels`, every amp, amp+cab, pedal, outboard, space and
+cab block holds four channels, each with its own model or IR, params, calibration
+and I/O trims. A scene keeps only the block's channel and bypass, so an edit is heard in
 every scene on that channel. A channel never used before starts as a copy and
-shares the loaded model until it gets another.
+shares the loaded model or IR until it gets another.
 
 A switch is over within 50 ms, counted from the buffer that sees it: the new
 model listens unheard for 40 ms, because an idle one still holds old audio, then
@@ -144,6 +144,11 @@ more than 80% of the time available, as measured, the block fades out and back
 in over the same 50 ms instead. Channels that share a model only move their
 knobs. All channels of a block come out equally late, bypass included, however
 many of them run behind a resampler, and that delay counts in the routing.
+
+A cab starts a switch with its tails cleared. An IR longer than the 40 ms is
+therefore still filling up after the fade, as if the notes before the switch had
+not been played into it. An amp and a cab that change in the same scene change
+fade over the same samples.
 
 The rig document does not store channels yet (#729).
 

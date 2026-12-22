@@ -250,13 +250,17 @@ class Stage {
   void Step(int step, const float* previous, const float* current, float* out) {
     const int fft_steps = fft_.Steps();
     if (step < fft_steps) {
-      if (step == 0) newest_ = (newest_ + 1) % partitions_;
+      if (step == 0) {
+        newest_ = (newest_ + 1) % partitions_;
+        filled_ = std::min(filled_ + 1, partitions_);
+      }
       fft_.ForwardStep(step, previous, current, history_[static_cast<size_t>(newest_)]);
       return;
     }
     step -= fft_steps;
     if (step < partitions_) {
       if (step == 0) sum_.Zero();
+      if (step >= filled_) return;  // no input that long ago
       // IR partition k pairs with the input block from k blocks back.
       const int slot = newest_ >= step ? newest_ - step : newest_ - step + partitions_;
       Accumulate(history_[static_cast<size_t>(slot)], ir_[static_cast<size_t>(step)]);
@@ -265,9 +269,10 @@ class Stage {
     fft_.InverseStep(step - partitions_, sum_, work_, out);
   }
 
+  // Forgets the history without touching it: a long IR has megabytes of it.
   void Reset() {
-    for (Spectrum& spectrum : history_) spectrum.Zero();
     newest_ = 0;
+    filled_ = 0;
   }
 
  private:
@@ -293,6 +298,7 @@ class Stage {
   std::vector<Spectrum> ir_;
   std::vector<Spectrum> history_;  // ring of input spectra, one per partition
   int newest_ = 0;                 // slot of the latest one
+  int filled_ = 0;                 // how many hold input from since the last Reset
   Spectrum sum_;
   Spectrum work_;
 };
