@@ -1,4 +1,4 @@
-// Four channels in one amp block (issue #727): what belongs to a channel and what
+// Four channels in one amp or cab block (issues #727, #728): what belongs to a channel and what
 // to a scene, and switching between them while audio plays. A switch is checked
 // against rigs that sat on each channel all along.
 #include "openaxe/engine.h"
@@ -111,9 +111,10 @@ struct Rig {
 
 // ── What belongs to a channel ───────────────────────────────────────────
 
-void TestEveryModelKindHasChannelsAndOthersDoNot() {
+void TestWhichKindsHaveChannels() {
   for (const BlockKind kind :
-       {BlockKind::kAmp, BlockKind::kAmpCab, BlockKind::kPedal, BlockKind::kOutboard, BlockKind::kSpace}) {
+       {BlockKind::kAmp, BlockKind::kAmpCab, BlockKind::kPedal, BlockKind::kOutboard, BlockKind::kSpace,
+        BlockKind::kCab}) {
     Rig rig(kind);
     OPENAXE_EXPECT(rig.engine.GetChannel(rig.amp) == -1);
     OPENAXE_EXPECT(!rig.engine.SelectChannel(rig.amp, 1));
@@ -126,7 +127,7 @@ void TestEveryModelKindHasChannelsAndOthersDoNot() {
     const BlockId added = rig.engine.AddBlock(kind, 0, 1);  // later blocks have them too
     OPENAXE_EXPECT(rig.engine.GetChannel(added) == 0);
   }
-  Rig rig(BlockKind::kCab);
+  Rig rig(BlockKind::kReverb);
   OPENAXE_EXPECT(rig.engine.EnableChannels());
   OPENAXE_EXPECT(rig.engine.GetChannel(rig.amp) == -1);
   OPENAXE_EXPECT(!rig.engine.SelectChannel(rig.amp, 1));
@@ -205,6 +206,51 @@ void TestEditsBelongToTheChannel() {
   OPENAXE_EXPECT(e.BlockHasModel(rig.amp));
 }
 
+// Decaying noise, `length` samples long.
+std::vector<float> Ir(unsigned seed, int length) {
+  std::mt19937 rng(seed);
+  std::vector<float> ir(static_cast<size_t>(length));
+  for (size_t i = 0; i < ir.size(); ++i) {
+    const float noise = static_cast<float>(rng() % 2001) / 1000.0f - 1.0f;
+    ir[i] = noise * std::exp(-5.0f * static_cast<float>(i) / static_cast<float>(length));
+  }
+  return ir;
+}
+
+void TestCabEditsBelongToTheChannel() {
+  Rig rig(BlockKind::kCab);
+  AudioEngine& e = rig.engine;
+  const auto load = [&](const std::vector<float>& ir) { e.LoadIr(rig.amp, ir.data(), static_cast<int>(ir.size())); };
+  load(Ir(1, 500));
+  e.SetIrSourceInfo(rig.amp, "Room", "room.wav");
+  e.SetParam(rig.amp, 1, 90.0f);
+  OPENAXE_EXPECT(e.EnableChannels());
+  e.EnableScenes();
+  OPENAXE_EXPECT(e.GetParam(rig.amp, 1) == 90.0f);
+  OPENAXE_EXPECT(e.BlockIrAsset(rig.amp)->name == "Room");
+  e.RecallScene(3);
+  OPENAXE_EXPECT(e.SelectChannel(rig.amp, 2));
+  OPENAXE_EXPECT(e.IrLength(rig.amp) == 500);
+  OPENAXE_EXPECT(e.BlockIrAsset(rig.amp)->name == "Room");
+  e.SetParam(rig.amp, 0, 0.5f);
+  load(Ir(2, 700));
+  e.SetIrSourceInfo(rig.amp, "Hall", "hall.wav");
+  e.RecallScene(0);
+  OPENAXE_EXPECT(e.IrLength(rig.amp) == 500);
+  OPENAXE_EXPECT(e.GetParam(rig.amp, 0) == 1.0f);
+  OPENAXE_EXPECT(e.BlockIrAsset(rig.amp)->name == "Room");
+  e.RecallScene(5);
+  e.SelectChannel(rig.amp, 2);
+  OPENAXE_EXPECT(e.IrLength(rig.amp) == 700);
+  OPENAXE_EXPECT(e.GetParam(rig.amp, 0) == 0.5f);
+  OPENAXE_EXPECT(e.BlockIrAsset(rig.amp)->path == "hall.wav");
+  e.UnloadIr(rig.amp);
+  OPENAXE_EXPECT(e.IrLength(rig.amp) == 0);
+  OPENAXE_EXPECT(!e.BlockIrAsset(rig.amp));
+  e.RecallScene(0);
+  OPENAXE_EXPECT(e.IrLength(rig.amp) == 500);
+}
+
 // Slim size changes the model itself, so a channel that shares one gets its own.
 void TestSlimSizeStaysWithItsChannel() {
   Rig rig;
@@ -250,13 +296,22 @@ void TestCApi() {
 // Models, knobs and trims that all differ.
 void Fill(Rig& rig) {
   AudioEngine& e = rig.engine;
+  const bool cab = e.KindOf(rig.amp) == BlockKind::kCab;
   OPENAXE_EXPECT(e.EnableChannels());
   const std::array<const char*, kChannelCount> models{"wavenet.nam", "slimmable_container.nam",
                                                           "slimmable_wavenet.nam", "wavenet_condition_dsp.nam"};
   for (int c = 0; c < kChannelCount; ++c) {
-    rig.Load(c, Json(models[static_cast<size_t>(c)]));
+    if (!cab) rig.Load(c, Json(models[static_cast<size_t>(c)]));
     OPENAXE_EXPECT(e.BeginChannelEdit(rig.amp, c));
-    e.SetParam(rig.amp, kBass, 3.0f * static_cast<float>(c) - 4.0f);
+    if (cab) {  // shorter than the warm-up, so that a switch can settle completely
+      const auto ir = Ir(static_cast<unsigned>(c) + 1, 600 + 400 * c);
+      e.LoadIr(rig.amp, ir.data(), static_cast<int>(ir.size()));
+      e.SetParam(rig.amp, 0, 1.0f - 0.2f * static_cast<float>(c));
+      e.SetParam(rig.amp, 1, 20.0f + 60.0f * static_cast<float>(c));
+      e.SetParam(rig.amp, 2, 20000.0f - 4000.0f * static_cast<float>(c));
+    } else {
+      e.SetParam(rig.amp, kBass, 3.0f * static_cast<float>(c) - 4.0f);
+    }
     e.SetInputTrim(rig.amp, 1.0f - 0.15f * static_cast<float>(c));
     e.EndChannelEdit();
   }
@@ -315,17 +370,17 @@ float PlainBypassOvershoot() {
 // no room for a gap or a click, and 50 ms after the last change it is that rig's.
 // A model coming out of bypass overshoots that a little, with or without channels
 // (see PlainBypassOvershoot), so runs with bypassed scenes are allowed as much.
-void TestRandomSwitching(float load_limit, int switches, bool bypasses) {
+void TestRandomSwitching(float load_limit, int switches, bool bypasses, BlockKind kind = BlockKind::kAmp) {
   const bool dip = load_limit <= 0.0f;
   std::array<float, kChannelCount> trim{};
   {
-    Rig probe;
+    Rig probe(kind);
     Fill(probe);
     for (int c = 0; c < kChannelCount; ++c) trim[static_cast<size_t>(c)] = 0.1f / SteadyPeak("probe", probe, c);
   }
   // Every channel as loud as the others, so that none hides a fault in another.
   const auto make = [&](int scene) {
-    auto rig = std::make_unique<Rig>();
+    auto rig = std::make_unique<Rig>(kind);
     Fill(*rig);
     for (int c = 0; c < kChannelCount; ++c) {
       rig->engine.BeginChannelEdit(rig->amp, c);
@@ -385,8 +440,8 @@ void TestRandomSwitching(float load_limit, int switches, bool bypasses) {
       if (since > kSettle) OPENAXE_EXPECT(rig->engine.RunningLanes(rig->amp) <= 1);
     }
   }
-  std::printf("%s%s: %d switches, outside by %.5f, off by %.5f once settled, %d running at most, %d allocations\n",
-              dip ? "dip" : "crossfade", bypasses ? " and bypass" : "", switches, static_cast<double>(outside), static_cast<double>(settled),
+  std::printf("%s %s%s: %d switches, outside by %.5f, off by %.5f once settled, %d running at most, %d allocations\n",
+              kind == BlockKind::kCab ? "cab" : "amp", dip ? "dip" : "crossfade", bypasses ? " and bypass" : "", switches, static_cast<double>(outside), static_cast<double>(settled),
               most_running, g_allocs);
   OPENAXE_EXPECT(settled_checks > 1000);
   OPENAXE_EXPECT(outside < std::max(0.005f, bypasses ? PlainBypassOvershoot() : 0.0f));
@@ -440,6 +495,115 @@ void TestSharedModelGlides() {
               static_cast<double>(worst / steady), static_cast<double>(off), static_cast<double>(peak));
   OPENAXE_EXPECT(worst < 1.2f * steady);
   OPENAXE_EXPECT(off < 0.01f * peak);
+}
+
+// A cab left alone still holds what it last heard. Coming back to it, even much later
+// and in silence, must not play that.
+void TestNoTailFromLastTime() {
+  Rig rig(BlockKind::kCab);
+  AudioEngine& e = rig.engine;
+  OPENAXE_EXPECT(e.EnableChannels());
+  for (int c = 0; c < 2; ++c) {
+    e.BeginChannelEdit(rig.amp, c);
+    const auto ir = Ir(static_cast<unsigned>(c) + 1, c == 0 ? 500 : 96000);  // 2 s, for all partition sizes
+    e.LoadIr(rig.amp, ir.data(), static_cast<int>(ir.size()));
+    e.EndChannelEdit();
+  }
+  e.SelectChannel(rig.amp, 1);
+  rig.Run(1500);
+  OPENAXE_EXPECT(rig.Peak(0, rig.out.size()) > 0.01f);
+  e.SelectChannel(rig.amp, 0);
+  rig.Run(100);
+  rig.level = 0.0f;
+  rig.Run(100);
+  const size_t from = rig.out.size();
+  e.SelectChannel(rig.amp, 1);
+  rig.Run(1600);
+  std::printf("long IR, back in silence: %g\n", static_cast<double>(rig.Peak(from, rig.out.size())));
+  OPENAXE_EXPECT(rig.Peak(from, rig.out.size()) < 1e-6f);
+
+  // Loading into another channel leaves the one that plays alone.
+  rig.level = 0.2f;
+  Rig still(BlockKind::kCab);
+  const auto room = Ir(2, 96000);
+  still.engine.LoadIr(still.amp, room.data(), static_cast<int>(room.size()));
+  still.level = rig.level;
+  still.n = rig.n;
+  rig.Run(800);
+  still.Run(800);
+  e.BeginChannelEdit(rig.amp, 3);
+  const auto other = Ir(3, 900), another = Ir(4, 900);
+  e.LoadIr(rig.amp, other.data(), static_cast<int>(other.size()));
+  e.LoadIr(rig.amp, another.data(), static_cast<int>(another.size()));
+  e.EndChannelEdit();
+  rig.Run(400);
+  still.Run(400);
+  float off = 0.0f;
+  for (size_t i = 1; i <= static_cast<size_t>(400 * kFrames); ++i) {
+    off = std::max(off, std::fabs(rig.out[rig.out.size() - i] - still.out[still.out.size() - i]));
+  }
+  OPENAXE_EXPECT(off < 1e-5f);
+}
+
+// An amp and a cab after it that both change in one scene change fade over the very
+// same samples: from the first that moves to the last.
+void TestAmpAndCabFadeTogether() {
+  const auto spans = [](bool amp_moves, bool cab_moves) {
+    AudioEngine e;
+    const BlockId amp = e.AddBlock(BlockKind::kAmp, 0, 0), cab = e.AddBlock(BlockKind::kCab, 0, 1);
+    OPENAXE_EXPECT(e.Connect(kInRailId, 0, amp, 0).ok);
+    OPENAXE_EXPECT(e.Connect(amp, 0, cab, 0).ok);
+    OPENAXE_EXPECT(e.Connect(cab, 0, kOutRailId, 0).ok);
+    e.Reset(kRate, kFrames);
+    OPENAXE_EXPECT(e.EnableChannels());
+    e.EnableScenes();
+    // Gains only, so that the output shows nothing but the fade: channel 1 has a
+    // model-less amp voice of its own, and a one-sample IR.
+    const float one = 1.0f, half = 0.5f;
+    e.LoadIr(cab, &one, 1);
+    OPENAXE_EXPECT(!e.LoadNamModelJson(amp, Json("wavenet.nam")));
+    e.UnloadNamModel(amp);
+    e.RecallScene(1);
+    if (amp_moves) {
+      e.SelectChannel(amp, 1);
+      OPENAXE_EXPECT(!e.LoadNamModelJson(amp, Json("wavenet.nam")));
+      e.UnloadNamModel(amp);
+      e.SetOutputTrim(amp, 0.5f);
+    }
+    if (cab_moves) {
+      e.SelectChannel(cab, 1);
+      e.LoadIr(cab, &half, 1);
+    }
+    e.RecallScene(0);
+    std::vector<float> out;
+    const auto run = [&](int buffers) {
+      float dc[kFrames], o_buf[kFrames];
+      std::fill_n(dc, kFrames, 0.2f);
+      const float* i[1] = {dc};
+      float* o[1] = {o_buf};
+      for (int b = 0; b < buffers; ++b) {
+        e.Process(i, 1, o, 1, kFrames);
+        out.insert(out.end(), o_buf, o_buf + kFrames);
+      }
+    };
+    run(100);
+    const size_t at = out.size();
+    e.RecallScene(1);
+    run(100);
+    const float before = out[at - 1], after = out.back();
+    std::pair<int, int> span{0, 0};
+    for (size_t i = at; i < out.size(); ++i) {
+      if (span.first == 0 && std::fabs(out[i] - before) > 1e-6f) span.first = static_cast<int>(i - at);
+      if (std::fabs(out[i] - after) > 1e-6f) span.second = static_cast<int>(i - at);
+    }
+    std::printf("fade of%s%s: samples %d to %d, %.3f to %.3f\n", amp_moves ? " amp" : "", cab_moves ? " cab" : "",
+                span.first, span.second, static_cast<double>(before), static_cast<double>(after));
+    return span;
+  };
+  const auto amp = spans(true, false), cab = spans(false, true), both = spans(true, true);
+  OPENAXE_EXPECT(cab.second - cab.first > 300);
+  OPENAXE_EXPECT(both.first == cab.first && std::abs(both.second - cab.second) <= 3);
+  OPENAXE_EXPECT(amp.first == cab.first && std::abs(amp.second - cab.second) <= 3);
 }
 
 // Channels may be edited and copied from another thread while audio switches.
@@ -540,8 +704,9 @@ int main(int argc, char** argv) {
   // `channel_test switch 10000` is the full run of #727; it takes a minute.
   const int switches = argc > 2 ? std::atoi(argv[2]) : 1000;
   if (what == "rules") {
-    TestEveryModelKindHasChannelsAndOthersDoNot();
+    TestWhichKindsHaveChannels();
     TestEditsBelongToTheChannel();
+    TestCabEditsBelongToTheChannel();
     TestSlimSizeStaysWithItsChannel();
     TestCApi();
   } else if (what == "switch") {
@@ -549,13 +714,19 @@ int main(int argc, char** argv) {
     TestRandomSwitching(1e9f, switches, true);
     TestSharedModelGlides();
     TestEditsWhileSwitching();
+  } else if (what == "cab") {
+    TestRandomSwitching(1e9f, switches, false, BlockKind::kCab);
+    TestRandomSwitching(1e9f, switches, true, BlockKind::kCab);
+    TestRandomSwitching(-1.0f, switches, false, BlockKind::kCab);
+    TestNoTailFromLastTime();
+    TestAmpAndCabFadeTogether();
   } else if (what == "dip") {
     TestRandomSwitching(-1.0f, switches, false);
     TestRandomSwitching(-1.0f, switches, true);
   } else if (what == "timing") {
     TestResampledChannelsAreInTime();
   } else {
-    OPENAXE_EXPECT(!"usage: channel_test rules|switch|dip|timing [switches]");
+    OPENAXE_EXPECT(!"usage: channel_test rules|switch|cab|dip|timing [switches]");
   }
   return openaxe::test::g_failures == 0 ? 0 : 1;
 }

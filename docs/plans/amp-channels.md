@@ -1,7 +1,7 @@
 # PRD: Channels A to D for amp, model and cab blocks
 
-Status: draft for review, 2026-12-22. Phase 1 is merged, phase 2 is built except for sharing
-resamplers (#727). Tracked in #725. Builds on
+Status: draft for review, 2026-12-22. Phases 1 to 3 are built, except for sharing resamplers
+(#727). Tracked in #725. Builds on
 [Presets with 8 scenes](./preset-scenes.md) (#709), and starts after the [Looper engine](./looper-block.md)
 (#715) lands.
 

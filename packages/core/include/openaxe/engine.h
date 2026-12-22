@@ -94,7 +94,7 @@ inline constexpr int kAutomationParamsPerSlot = 32;
 
 // Scenes per preset (issue #711), and the loudest a scene's output level goes.
 inline constexpr int kSceneCount = 8;
-// Channels of an amp, amp+cab, pedal, outboard or space block (issue #727).
+// Channels of an amp, amp+cab, pedal, outboard, space or cab block (issue #725).
 inline constexpr int kChannelCount = 4;
 inline constexpr float kMaxSceneLevel = 3.9810717f;  // +12 dB
 // Slot 0 is permanently the master bus - it never binds to a block.
@@ -505,8 +505,8 @@ class AudioEngine {
   float GetSceneLevel(int scene) const;
 
   // ── Channels (issue #727) ─────────────────────────────────────────────
-  // Four models, each with its own knobs, calibration and I/O trims, in every
-  // block that holds a NAM model. A scene then stores which channel a block is on
+  // Four models or IRs, each with its own knobs, calibration and I/O trims, in
+  // every block that holds one. A scene then stores which channel a block is on
   // and its bypass, and an edit is heard in every scene on that channel. Switching
   // is over within 50 ms, without a gap, unless there is no time to run two models
   // at once: then the block fades out and back in.
@@ -997,6 +997,7 @@ class AudioEngine {
   void RunDsp(BlockState& state, int start, int num_frames);
   struct SceneSettings;
   struct ChannelSettings;
+  struct CabVoice;
   struct Lane;
   struct TailMix;
   void AllocateScenes(BlockState& state);
@@ -1006,6 +1007,8 @@ class AudioEngine {
   static std::unique_ptr<Lane> CloneLane(const Lane& lane, double sample_rate);
   void AllocateChannels(BlockState& state);
   static bool FillChannel(BlockState& state, int channel);
+  void InstallIr(BlockState& state, const std::vector<float>& samples, std::vector<uint8_t> source_wav);
+  bool GiveOwnVoice(BlockState& state);
   static int FreeVoiceFor(const BlockState& state, int channel);
   std::unique_ptr<Lane> NewVoice(const Lane& like) const;
   template <typename Load>
