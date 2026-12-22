@@ -218,6 +218,8 @@ export function buildRig(
   const blocks: PresetBlockData[] = []
   /** By block, the place of each of its channels in the preset; -1 for one left out. */
   const channelOf = new Map<string, number[]>()
+  /** By block, the channel for the scenes that have it off. */
+  const idleOf = new Map<string, number>()
   for (const [id, part] of Object.entries(rig.blocks)) {
     const place = { id, kind: part.kind, row: 0, col: blocks.length, bypass: false }
     if ('params' in part) {
@@ -240,6 +242,11 @@ export function buildRig(
     })
     channelOf.set(id, places)
     if (channels.length === 0) continue
+    // A bypassed block still applies its output level, and a cab's default is below
+    // unity: give the scenes that leave it off a channel that changes nothing.
+    if (part.kind === 'cab' && rig.scenes.some((s) => !s.on.includes(id))) {
+      idleOf.set(id, channels.push({ ...channels[0]!, params: { output_level: 1 } }) - 1)
+    }
     blocks.push({
       ...place,
       ...channels[0]!,
@@ -267,7 +274,9 @@ export function buildRig(
           {
             params: scene.params?.[b.id] ?? b.params,
             bypass: !scene.on.includes(b.id),
-            ...(b.channels && { channel: channelFor(scene, b.id) }),
+            ...(b.channels && {
+              channel: (!scene.on.includes(b.id) && idleOf.get(b.id)) || channelFor(scene, b.id),
+            }),
           },
         ]),
       ),

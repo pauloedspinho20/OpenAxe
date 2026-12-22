@@ -67,6 +67,17 @@ describe('starter presets with scenes', () => {
     expect(amp).toMatchObject({ channel: 0, modelId: 'asset-0' })
   })
 
+  it('puts a cab that a scene leaves off on a channel that keeps the level', () => {
+    const heavy = FACTORY_RIGS.find((r) => r.id === 'factory-rig-heavy')!
+    const preset = buildRig(heavy, all)!
+    const cab = preset.blocks.find((b) => b.id === 'cab')!
+    for (const scene of preset.scenes!) {
+      const { bypass, channel } = scene.blocks.cab!
+      const level = cab.channels![channel!]!.params.output_level
+      expect(level).toBe(bypass ? 1 : undefined)
+    }
+  })
+
   it('moves the other channels up when the first did not download', () => {
     const partial = new Map(all)
     partial.delete(0)
