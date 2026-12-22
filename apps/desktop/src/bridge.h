@@ -15,6 +15,7 @@
 
 #include "audio.h"
 #include "midi_input.h"
+#include "openaxe/live_load.h"
 #include "openaxe/loop_files.h"
 
 // The window.openAxe.* JS<->C++ bridge (issue #15 M2). Exposes the shared
@@ -234,6 +235,9 @@ class StudioBridge {
   // Returns "" on success or an error string (no staged graph open). Control
   // thread only (reads the bookkeeping maps).
   std::string ResolveTarget(bool stage, MutationTarget* out);
+  // For loading into it from the calling thread, which must not be the control
+  // thread (issue #730, see openaxe/live_load.h).
+  openaxe::LiveGraph Live(bool stage);
 
   // Id/position bookkeeping (control-thread only) ------------------------
   std::string GenBlockId();

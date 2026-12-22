@@ -835,6 +835,51 @@ int32_t openaxe_channel_used(OpenAxeGraph* graph, int32_t block_id, int32_t chan
 int32_t openaxe_begin_channel_edit(OpenAxeGraph* graph, int32_t block_id, int32_t channel);
 void openaxe_end_channel_edit(OpenAxeGraph* graph);
 
+// ── Loading without a pause (issue #730) ────────────────────────────────
+// A model or IR made ready away from the rig, then put in place at once. A desktop
+// shell or plugin does the first part on a thread of its own while audio plays; the
+// web, which has only the audio thread, does one openaxe_asset_step per buffer.
+//
+//   OpenAxeAsset* a = openaxe_asset_begin_model(json, size, rate, block, -1.0);
+//   if (openaxe_asset_finish(a) == 1) openaxe_asset_commit(g, block_id, -1, a, 0);
+//   openaxe_asset_destroy(a);
+typedef struct OpenAxeAsset OpenAxeAsset;
+
+// `sample_rate` and `max_block_size` must be the graph's. The data is copied; size 0
+// makes an asset that unloads. `slim_size` < 0 keeps the model's own. NULL for a bad
+// argument or a file over the size limit.
+OpenAxeAsset* openaxe_asset_begin_model(const char* json, int32_t size, double sample_rate, int32_t max_block_size,
+                                        double slim_size);
+OpenAxeAsset* openaxe_asset_begin_ir_wav(const uint8_t* bytes, int32_t size, double sample_rate,
+                                         int32_t max_block_size);
+// Mono samples at `sample_rate`.
+OpenAxeAsset* openaxe_asset_begin_ir(const float* samples, int32_t length, double sample_rate,
+                                     int32_t max_block_size);
+// What openaxe_load_state's documents and relinking know it by. Either may be NULL.
+void openaxe_asset_set_source(OpenAxeAsset* asset, const char* name, const char* path);
+// 0 = more to do, 1 = ready, -1 = not a usable file. Any thread, one at a time.
+int32_t openaxe_asset_step(OpenAxeAsset* asset);
+int32_t openaxe_asset_finish(OpenAxeAsset* asset);  // all the steps left
+void openaxe_asset_destroy(OpenAxeAsset* asset);    // committed or not; NULL is a no-op
+
+typedef enum OpenAxeCommitResult {
+  OPENAXE_COMMIT_DONE = 0,
+  OPENAXE_COMMIT_REJECTED = 1,       // not ready, wrong block, or another rate or block size
+  OPENAXE_COMMIT_BUSY = 2,           // an earlier one is still fading: try again in a few ms
+  OPENAXE_COMMIT_NEEDS_SUSPEND = 3,  // call again with `suspended`
+} OpenAxeCommitResult;
+// Put it in a channel, or in the one the current scene uses (-1); a block without
+// channels takes only -1. With `suspended` 0 this is a control-thread call that needs
+// no suspend, and a channel that plays crossfades to it. It answers NEEDS_SUSPEND
+// while channels are off, or where the block's delay grows. With `suspended` 1 it is
+// Tier 2, quick, and never BUSY.
+OpenAxeCommitResult openaxe_asset_commit(OpenAxeGraph* graph, int32_t block_id, int32_t channel, OpenAxeAsset* asset,
+                                         int32_t suspended);
+// Mark a channel whose asset is on its way: a scene that chooses it keeps its old
+// sound until the commit, or until this clears the mark. Tier 1. Returns 0 for a
+// block without channels.
+int32_t openaxe_set_channel_loading(OpenAxeGraph* graph, int32_t block_id, int32_t channel, int32_t loading);
+
 // ── Rig state (de)serialization (issue #119) ─────────────────────────────
 // The one preset/scene model for host chunks, preset files, and (eventually)
 // IndexedDB - see packages/core/README.md's "Rig state wire format" for the

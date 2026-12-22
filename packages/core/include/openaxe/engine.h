@@ -275,6 +275,11 @@ struct IrAssetSource {
 //   serialized against Process(): the caller must ensure no Process() call
 //   is in flight and none begins until the mutation is done.
 //
+//   CommitAsset without `suspended` is the exception (#730): it changes which model
+//   a channel plays while Process() runs, on the thread that makes the Tier-2 calls.
+//   It fills a lane nobody reads yet, publishes it through an atomic, and frees the
+//   old one only after process_count_ shows that Process() has moved off it.
+//
 //   The two front ends that exist today each guarantee that in their own
 //   way, and no code inside this class assumes one over the other:
 //     - apps/web: the core runs inside the AudioWorklet; every control
@@ -540,6 +545,45 @@ class AudioEngine {
   // channel never used before. One at a time, and not inside another.
   bool BeginChannelEdit(BlockId id, int channel);
   void EndChannelEdit();
+  // A channel whose model or IR is still on its way (#730). A scene that chooses it
+  // goes on playing what it has until CommitAsset or this clears the mark. Tier 1.
+  bool SetChannelLoading(BlockId id, int channel, bool loading);
+
+  // ── Loading without a pause (issue #730) ──────────────────────────────
+  // A model or IR made ready on its own, away from any rig: in small steps, on any
+  // thread, while Process() runs. CommitAsset then only has to put it in place.
+  class PreparedAsset {
+   public:
+    // For this sample rate and block size only. An empty document or IR unloads.
+    static std::unique_ptr<PreparedAsset> Model(std::string json, double sample_rate, int max_block_size,
+                                                double slim_size = -1.0);
+    static std::unique_ptr<PreparedAsset> IrWav(std::vector<uint8_t> bytes, double sample_rate, int max_block_size);
+    static std::unique_ptr<PreparedAsset> Ir(std::vector<float> samples, double sample_rate, int max_block_size);
+    ~PreparedAsset();
+    enum class Status { kMore, kReady, kFailed };
+    Status Step();
+    Status Finish();  // all steps left
+    std::string name, path;  // kept with the asset, see SetModelSourceInfo
+
+   private:
+    friend class AudioEngine;
+    struct State;
+    explicit PreparedAsset(std::unique_ptr<State> state);
+    std::unique_ptr<State> state_;
+  };
+  enum class CommitResult {
+    kDone,
+    kRejected,      // not ready, the wrong kind of block, or another rate or block size
+    kBusy,          // an earlier one is still fading: try again in a few ms
+    kNeedsSuspend,  // call again with `suspended`
+  };
+  // Put a ready asset into a channel, or into a block without channels (-1: the one
+  // being edited). Without `suspended` this may run while Process() does, on the
+  // control thread: a channel that plays then crossfades to it, as in a switch. It
+  // needs channels, and answers kNeedsSuspend where the block's delay would grow.
+  // With `suspended` it is Tier 2 and always works. Takes the asset only on kDone.
+  CommitResult CommitAsset(BlockId id, int channel, std::unique_ptr<PreparedAsset>& asset, bool suspended);
+
   // Share of real time the whole rig may take, as measured, before a switch fades
   // out and in instead of running both models. Any thread; mostly for tests.
   void SetChannelLoadLimit(float share) { channel_load_limit_.store(share, std::memory_order_relaxed); }
@@ -972,6 +1016,11 @@ class AudioEngine {
   };
   ChannelEdit channel_edit_;
   std::atomic<bool> channels_enabled_{false};
+  // Odd while Process() runs; tells the control thread when a lane is out of use.
+  std::atomic<uint64_t> process_count_{0};
+  // What a capture at the usual rate is late by here. Every block with channels is at
+  // least this late, so that its first model can arrive without shifting the timing.
+  int usual_model_latency_ = 0;
   std::atomic<float> channel_load_limit_{0.8f};
   // Audio thread only, as shares of real time: the rig without any second model
   // (negative = not measured), and the second models running in this buffer.
@@ -1017,6 +1066,7 @@ class AudioEngine {
   void RefreshReverbControlSlots(BlockState& state);
   // Shared tail of LoadNamModel/LoadNamModelJson - see the definition.
   void AdoptLoadedModel(BlockState& state, dsp::NamAmp& amp);
+  static void SeedModelParams(BlockState& state, const dsp::NamAmp& amp);
   void ApplyRealtimeParams(BlockState& state);
   void RunDsp(BlockState& state, int start, int num_frames);
   struct SceneSettings;
@@ -1033,6 +1083,8 @@ class AudioEngine {
   static bool FillChannel(BlockState& state, int channel);
   void InstallIr(BlockState& state, const std::vector<float>& samples, std::vector<uint8_t> source_wav);
   bool GiveOwnVoice(BlockState& state);
+  static bool SameAsset(const Lane& a, const Lane& b);
+  void RetireLanes(BlockState& state);
   static std::optional<ModelAssetSource> ModelAssetOf(const Lane& lane, const ChannelSettings& settings);
   static std::optional<IrAssetSource> IrAssetOf(const Lane& lane, const ChannelSettings& settings);
   static int FreeVoiceFor(const BlockState& state, int channel);

@@ -162,6 +162,21 @@ fade over the same samples.
 
 The rig document stores all four as version 3, see below.
 
+### Loading while it plays (issue #730)
+
+`openaxe_asset_begin_model` / `_ir_wav` / `_ir` make a model or IR ready away from the
+rig, in small steps: `openaxe_asset_step` never takes much of a 128-frame buffer in
+the web build (0.7 ms at most on an M-series Mac, for A1, A2 and a 10 second IR).
+`openaxe_asset_commit` then puts it in a channel, without a suspend, and a channel that
+plays crossfades to it. It asks for a suspend only where channels are off, or where the
+block would come out later than before. `openaxe_set_channel_loading` marks a channel
+whose asset is on its way: choosing it keeps the old sound until the commit.
+
+- **Web:** the worklet does one step per buffer while audio runs, so a model takes 170 to
+  240 ms instead of stopping the sound for 30 to 50.
+- **Desktop and plugin:** `packages/shared/include/openaxe/live_load.h` does the steps on
+  the calling thread. A rig without channels still pauses, for the commit alone.
+
 ## Rig state wire format (issues #119, #120)
 
 `openaxe_serialize_state` / `openaxe_serialize_state_ex` /

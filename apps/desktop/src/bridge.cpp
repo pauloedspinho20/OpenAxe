@@ -33,6 +33,7 @@ extern char** environ;
 #include "openaxe/core.h"
 #include "openaxe/dsp/capture_align.h"
 #include "openaxe/dsp/wav.h"
+#include "openaxe/live_load.h"
 #include "openaxe/secure_storage.h"
 #include "openaxe/ui_url.h"
 
@@ -335,6 +336,29 @@ std::string StudioBridge::ResolveTarget(bool stage, MutationTarget* out) {
   }
   if (!StagedTarget(out)) return "no staged graph - call stageBegin first";
   return "";
+}
+
+openaxe::LiveGraph StudioBridge::Live(bool stage) {
+  openaxe::LiveGraph live;
+  live.silent = stage;
+  live.format = [this](double* rate, int32_t* block) {
+    Call([&] {
+      *rate = graph_sample_rate_;
+      *block = graph_block_;
+    });
+  };
+  live.run = [this, stage](bool pause, const std::function<void(OpenAxeGraph*)>& call) {
+    Call([&] {
+      MutationTarget target;
+      if (!ResolveTarget(stage, &target).empty()) return;
+      if (pause) {
+        MutateOn(target, [&] { call(target.graph); }, /*reset_after=*/false);
+      } else {
+        call(target.graph);
+      }
+    });
+  };
+  return live;
 }
 
 // ── Handlers ────────────────────────────────────────────────────────────
@@ -902,16 +926,11 @@ std::string StudioBridge::HandleLoadModel(const std::string& req) {
     if (!ec && size > kMaxNamModelJsonBytes)
       return JsonError("loadModel: file too large (max 32 MB)");
 
-    int result = -1;
-    Call([&] {
-      MutationTarget target;
-      if (!ResolveTarget(stage, &target).empty()) return;
-      MutateOn(target,
-               [&] {
-                 result = static_cast<int>(openaxe_load_nam_model(target.graph, core_id, path.c_str()));
-               },
-               /*reset_after=*/false);
-    });
+    int result = OPENAXE_LOAD_FILE_NOT_FOUND;
+    if (std::ifstream file(path, std::ios::binary); file) {
+      const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+      result = openaxe::LoadModelLive(Live(stage), core_id, o.value("channel", -1), text, path);
+    }
     return (json{{"ok", result == 0}, {"result", result}}).dump();
   } catch (const std::exception& e) {
     return JsonError(std::string("loadModel: ") + e.what());
@@ -938,19 +957,7 @@ std::string StudioBridge::HandleLoadModelJson(const std::string& req) {
     if (core_id == kUnknownBlock)
       return JsonError(stage ? "no staged graph - call stageBegin first" : "unknown block: " + js_id);
 
-    int result = -1;
-    Call([&] {
-      MutationTarget target;
-      if (!ResolveTarget(stage, &target).empty()) return;
-      MutateOn(target, [&] {
-        // Straight into the core from memory. This used to stage `content` in a
-        // temp file because the core could only load by path; it now has a JSON
-        // entry point (the one the web app's WASM build needs, since a browser
-        // has no filesystem), so the round-trip through disk is gone.
-        result =
-            static_cast<int>(openaxe_load_nam_model_json(target.graph, core_id, content.c_str()));
-      }, /*reset_after=*/false);
-    });
+    const int result = openaxe::LoadModelLive(Live(stage), core_id, o.value("channel", -1), content);
     return (json{{"ok", result == 0}, {"result", result}}).dump();
   } catch (const std::exception& e) {
     return JsonError(std::string("loadModelJson: ") + e.what());
@@ -963,14 +970,14 @@ std::string StudioBridge::HandleUnloadModel(const std::string& req) {
     const json& o = args.empty() ? json::object() : args[0];
     const std::string js_id = o.value("blockId", "");
     const bool stage = o.value("stage", false);
+    int32_t core_id = kUnknownBlock;
     Call([&] {
       MutationTarget target;
       if (!ResolveTarget(stage, &target).empty()) return;
       const auto it = target.blocks->find(js_id);
-      if (it == target.blocks->end()) return;
-      MutateOn(target, [&] { openaxe_unload_nam_model(target.graph, it->second.core_id); },
-             /*reset_after=*/false);
+      if (it != target.blocks->end()) core_id = it->second.core_id;
     });
+    if (core_id != kUnknownBlock) openaxe::UnloadModelLive(Live(stage), core_id, o.value("channel", -1));
     return (json{{"ok", true}}).dump();
   } catch (...) {
     return JsonError("unloadModel failed");
@@ -1420,15 +1427,8 @@ std::string StudioBridge::HandleLoadIrWav(const std::string& req) {
     if (core_id == kUnknownBlock)
       return JsonError(stage ? "no staged graph - call stageBegin first" : "unknown block: " + js_id);
 
-    int frames = 0;
-    Call([&] {
-      MutationTarget target;
-      if (!ResolveTarget(stage, &target).empty()) return;
-      MutateOn(target, [&] {
-        frames = static_cast<int>(openaxe_load_ir_wav(target.graph, core_id, bytes.data(),
-                                                      static_cast<int32_t>(bytes.size())));
-      }, /*reset_after=*/false);
-    });
+    const int frames =
+        openaxe::LoadIrLive(Live(stage), core_id, o.value("channel", -1), bytes.data(), bytes.size());
     if (frames == 0) return JsonError("loadIrWav: the core could not decode this file");
     return (json{{"ok", true}, {"frames", frames}}).dump();
   } catch (const std::exception& e) {
@@ -1443,17 +1443,15 @@ std::string StudioBridge::HandleUnloadIr(const std::string& req) {
     const json& o = args.empty() ? json::object() : args[0];
     const std::string js_id = o.value("blockId", "");
     const bool stage = o.value("stage", false);
-    bool found = false;
+    int32_t core_id = kUnknownBlock;
     Call([&] {
       MutationTarget target;
       if (!ResolveTarget(stage, &target).empty()) return;
       const auto it = target.blocks->find(js_id);
-      if (it == target.blocks->end()) return;
-      found = true;
-      MutateOn(target, [&] { openaxe_unload_ir(target.graph, it->second.core_id); },
-             /*reset_after=*/false);
+      if (it != target.blocks->end()) core_id = it->second.core_id;
     });
-    if (!found) return JsonError("unloadIr: unknown block " + js_id);
+    if (core_id == kUnknownBlock) return JsonError("unloadIr: unknown block " + js_id);
+    openaxe::UnloadIrLive(Live(stage), core_id, o.value("channel", -1));
     return (json{{"ok", true}}).dump();
   } catch (const std::exception& e) {
     return JsonError(std::string("unloadIr: ") + e.what());

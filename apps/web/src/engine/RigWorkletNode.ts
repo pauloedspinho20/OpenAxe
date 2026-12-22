@@ -194,6 +194,8 @@ function fetchWasmModule(context: AudioContext): Promise<WebAssembly.Module> {
   return promise
 }
 
+const NUDGE_MS = 250
+
 /** Interface channels the worklet's hardware input/output carry (issue #566). */
 export const HARDWARE_CHANNELS = 16
 
@@ -298,6 +300,34 @@ export class RigWorkletNode {
       this.pending.set(id, resolve)
       this.node.port.postMessage({ ...message, id }, transfer ?? [])
     })
+  }
+
+  private loadsOut = 0
+  private nudgeTimer: ReturnType<typeof setInterval> | undefined
+
+  /**
+   * A model or IR load. While audio runs the worklet does it a little per buffer
+   * (issue #730). It cannot tell on its own that audio has stopped, so it is
+   * nudged now and then until every load is in.
+   */
+  private async load(
+    message: Record<string, unknown>,
+    transfer?: Transferable[],
+  ): Promise<WorkletReply> {
+    if (this.node.context?.state !== 'running') return this.request(message, transfer)
+    this.loadsOut++
+    this.nudgeTimer ??= setInterval(
+      () => this.node.port.postMessage({ type: 'nudgeLoads' }),
+      NUDGE_MS,
+    )
+    try {
+      return await this.request({ ...message, live: true }, transfer)
+    } finally {
+      if (--this.loadsOut === 0) {
+        clearInterval(this.nudgeTimer)
+        this.nudgeTimer = undefined
+      }
+    }
   }
 
   /** Fire-and-forget write; failures surface as a console warning, not a throw. */
@@ -541,7 +571,7 @@ export class RigWorkletNode {
   /** Load a capture from its .nam JSON content. Rejects if the core refuses it. */
   async loadModel(blockId: string, json: string, slimSize?: number): Promise<RigModelInfo> {
     const bytes = new TextEncoder().encode(json)
-    const reply = await this.request(
+    const reply = await this.load(
       {
         type: 'loadModel',
         block: blockId,
@@ -557,7 +587,7 @@ export class RigWorkletNode {
   }
 
   async unloadModel(blockId: string): Promise<void> {
-    await this.request({ type: 'unloadModel', block: blockId })
+    await this.load({ type: 'unloadModel', block: blockId })
   }
 
   async setSlimSize(blockId: string, slimSize: number): Promise<void> {
@@ -566,11 +596,11 @@ export class RigWorkletNode {
 
   /** Install a decoded (mono, context-rate) IR on a cab block. */
   async loadIr(blockId: string, samples: Float32Array): Promise<void> {
-    await this.request({ type: 'loadIr', block: blockId, samples }, [samples.buffer])
+    await this.load({ type: 'loadIr', block: blockId, samples }, [samples.buffer])
   }
 
   async unloadIr(blockId: string): Promise<void> {
-    await this.request({ type: 'unloadIr', block: blockId })
+    await this.load({ type: 'unloadIr', block: blockId })
   }
 
   // ── Gapless staged switching (issue #367) ─────────────────────────────
@@ -708,7 +738,7 @@ export class RigWorkletNode {
 
   async loadModelStaged(blockId: string, json: string, slimSize?: number): Promise<RigModelInfo> {
     const bytes = new TextEncoder().encode(json)
-    const reply = await this.request(
+    const reply = await this.load(
       {
         type: 'loadModel',
         block: blockId,
@@ -725,7 +755,7 @@ export class RigWorkletNode {
   }
 
   async unloadModelStaged(blockId: string): Promise<void> {
-    await this.request({ type: 'unloadModel', block: blockId, stage: true })
+    await this.load({ type: 'unloadModel', block: blockId, stage: true })
   }
 
   async setSlimSizeStaged(blockId: string, slimSize: number): Promise<void> {
@@ -733,11 +763,11 @@ export class RigWorkletNode {
   }
 
   async loadIrStaged(blockId: string, samples: Float32Array): Promise<void> {
-    await this.request({ type: 'loadIr', block: blockId, samples, stage: true }, [samples.buffer])
+    await this.load({ type: 'loadIr', block: blockId, samples, stage: true }, [samples.buffer])
   }
 
   async unloadIrStaged(blockId: string): Promise<void> {
-    await this.request({ type: 'unloadIr', block: blockId, stage: true })
+    await this.load({ type: 'unloadIr', block: blockId, stage: true })
   }
 
   // ── Meters ──────────────────────────────────────────────────────────────

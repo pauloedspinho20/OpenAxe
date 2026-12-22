@@ -1048,6 +1048,70 @@ void openaxe_release_unused_types(OpenAxeGraph* graph) { LiveEngine(graph)->Rele
 // this file entirely. Both are control-thread calls - see api.h for the
 // contracts and packages/core/README.md for the wire format.
 
+// ── Loading without a pause (issue #730) ─────────────────────────────────
+struct OpenAxeAsset {
+  std::unique_ptr<openaxe::engine::AudioEngine::PreparedAsset> asset;
+};
+
+namespace {
+OpenAxeAsset* WrapAsset(std::unique_ptr<openaxe::engine::AudioEngine::PreparedAsset> asset) {
+  return asset ? new OpenAxeAsset{std::move(asset)} : nullptr;
+}
+int32_t AssetStatus(openaxe::engine::AudioEngine::PreparedAsset::Status status) {
+  using Status = openaxe::engine::AudioEngine::PreparedAsset::Status;
+  return status == Status::kReady ? 1 : status == Status::kFailed ? -1 : 0;
+}
+}  // namespace
+
+OpenAxeAsset* openaxe_asset_begin_model(const char* json, int32_t size, double sample_rate, int32_t max_block_size,
+                                        double slim_size) {
+  if (size < 0 || (size > 0 && !json)) return nullptr;
+  return WrapAsset(openaxe::engine::AudioEngine::PreparedAsset::Model(
+      size > 0 ? std::string(json, static_cast<size_t>(size)) : std::string(), sample_rate, max_block_size,
+      slim_size));
+}
+
+OpenAxeAsset* openaxe_asset_begin_ir_wav(const uint8_t* bytes, int32_t size, double sample_rate,
+                                         int32_t max_block_size) {
+  if (size < 0 || (size > 0 && !bytes)) return nullptr;
+  return WrapAsset(openaxe::engine::AudioEngine::PreparedAsset::IrWav(std::vector<uint8_t>(bytes, bytes + size),
+                                                                      sample_rate, max_block_size));
+}
+
+OpenAxeAsset* openaxe_asset_begin_ir(const float* samples, int32_t length, double sample_rate,
+                                     int32_t max_block_size) {
+  if (length < 0 || (length > 0 && !samples)) return nullptr;
+  return WrapAsset(openaxe::engine::AudioEngine::PreparedAsset::Ir(std::vector<float>(samples, samples + length),
+                                                                   sample_rate, max_block_size));
+}
+
+void openaxe_asset_set_source(OpenAxeAsset* asset, const char* name, const char* path) {
+  if (!asset || !asset->asset) return;
+  asset->asset->name = name ? name : "";
+  asset->asset->path = path ? path : "";
+}
+
+int32_t openaxe_asset_step(OpenAxeAsset* asset) {
+  return asset && asset->asset ? AssetStatus(asset->asset->Step()) : -1;
+}
+
+int32_t openaxe_asset_finish(OpenAxeAsset* asset) {
+  return asset && asset->asset ? AssetStatus(asset->asset->Finish()) : -1;
+}
+
+void openaxe_asset_destroy(OpenAxeAsset* asset) { delete asset; }
+
+OpenAxeCommitResult openaxe_asset_commit(OpenAxeGraph* graph, int32_t block_id, int32_t channel, OpenAxeAsset* asset,
+                                         int32_t suspended) {
+  if (!graph || !asset) return OPENAXE_COMMIT_REJECTED;
+  return static_cast<OpenAxeCommitResult>(
+      LiveEngine(graph)->CommitAsset(block_id, channel, asset->asset, suspended != 0));
+}
+
+int32_t openaxe_set_channel_loading(OpenAxeGraph* graph, int32_t block_id, int32_t channel, int32_t loading) {
+  return LiveEngine(graph)->SetChannelLoading(block_id, channel, loading != 0) ? 1 : 0;
+}
+
 int32_t openaxe_serialize_state(OpenAxeGraph* graph, char* out_json, int32_t capacity) {
   return openaxe_serialize_state_ex(graph, 0, out_json, capacity);
 }

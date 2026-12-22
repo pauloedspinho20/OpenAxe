@@ -214,32 +214,34 @@ class RealFft {
 // (the smallest partitions) or a share at a time (the large ones).
 class Stage {
  public:
-  // `taps` is the part of the IR this stage covers.
-  Stage(int size, const float* taps, int count)
-      : size_(size), partitions_((count + size - 1) / size), fft_(size) {
+  // `count` is how many taps of the IR this stage covers. Every partition of them
+  // needs a call of LoadPartition before the first Step.
+  Stage(int size, int count) : size_(size), partitions_((count + size - 1) / size), fft_(size) {
     const auto n = static_cast<size_t>(size);
     ir_.resize(static_cast<size_t>(partitions_));
     history_.resize(static_cast<size_t>(partitions_));
-    // The inverse FFT's scale, folded into the IR.
-    const float scale = 1.0f / static_cast<float>(size);
-    std::vector<float> block(n);
-    const std::vector<float> zeros(n, 0.0f);
-    for (int k = 0; k < partitions_; ++k) {
-      const int offset = k * size;
-      const int used = std::min(size, count - offset);
-      std::fill(block.begin(), block.end(), 0.0f);
-      for (int i = 0; i < used; ++i) block[static_cast<size_t>(i)] = taps[offset + i] * scale;
-      Spectrum& spectrum = ir_[static_cast<size_t>(k)];
-      spectrum.Assign(n);
-      // Zeros in the second half keep the products linear convolutions, not
-      // circular ones.
-      for (int step = 0; step < fft_.Steps(); ++step) {
-        fft_.ForwardStep(step, block.data(), zeros.data(), spectrum);
-      }
-      history_[static_cast<size_t>(k)].Assign(n);
-    }
     sum_.Assign(n);
     work_.Assign(n);
+  }
+
+  // `taps` is the part of the IR this stage covers, `count` of them.
+  void LoadPartition(int k, const float* taps, int count) {
+    const auto n = static_cast<size_t>(size_);
+    // The inverse FFT's scale, folded into the IR.
+    const float scale = 1.0f / static_cast<float>(size_);
+    std::vector<float> block(n, 0.0f);
+    const std::vector<float> zeros(n, 0.0f);
+    const int offset = k * size_;
+    const int used = std::min(size_, count - offset);
+    for (int i = 0; i < used; ++i) block[static_cast<size_t>(i)] = taps[offset + i] * scale;
+    Spectrum& spectrum = ir_[static_cast<size_t>(k)];
+    spectrum.Assign(n);
+    // Zeros in the second half keep the products linear convolutions, not
+    // circular ones.
+    for (int step = 0; step < fft_.Steps(); ++step) {
+      fft_.ForwardStep(step, block.data(), zeros.data(), spectrum);
+    }
+    history_[static_cast<size_t>(k)].Assign(n);
   }
 
   int size() const { return size_; }
@@ -310,12 +312,13 @@ class Stage {
 // that time, which is what keeps a large FFT from landing in one audio buffer.
 class SpreadStage {
  public:
-  SpreadStage(int size, const float* taps, int count)
-      : stage_(size, taps, count), slots_(size / kSlot) {
+  SpreadStage(int size, int count) : stage_(size, count), slots_(size / kSlot) {
     for (auto* buffer : {&input_[0], &input_[1], &ready_, &pending_}) {
       buffer->assign(static_cast<size_t>(size), 0.0f);
     }
   }
+
+  void LoadPartition(int k, const float* taps, int count) { stage_.LoadPartition(k, taps, count); }
 
   // Take the slot of input just completed, do one share of the work, and add this
   // stage's part of the next slot of output to `out`.
@@ -392,6 +395,16 @@ struct Convolver::Impl {
   std::array<float, kSlot> tail{};
   int ir_length = 0;
 
+  // An IR on its way in: the partitions still to transform.
+  struct Part {
+    int stage;  // of `spread`, or -1 for `small`
+    int size, start, count;
+  };
+  std::vector<float> loading;
+  std::vector<Part> parts;
+  size_t part = 0;
+  int partition = 0;
+
   void CrossSlotBoundary() {
     const float* previous = input.data();
     const float* current = input.data() + kSlot;
@@ -429,6 +442,12 @@ Convolver::~Convolver() = default;
 // Split the IR as described above Impl, transforming every partition once here so
 // Process() only ever multiplies spectra.
 void Convolver::SetImpulseResponse(const float* samples, int length) {
+  BeginImpulseResponse(samples, length);
+  while (!LoadStep()) {
+  }
+}
+
+void Convolver::BeginImpulseResponse(const float* samples, int length) {
   Clear();
   if (!samples || length <= 0) return;
 
@@ -441,9 +460,11 @@ void Convolver::SetImpulseResponse(const float* samples, int length) {
   const auto add_until = [&](int end) {
     if (end <= start) return;
     if (size == kPartitionFrames) {
-      impl_->small.emplace_back(size, samples + start, end - start);
+      impl_->small.emplace_back(size, end - start);
+      impl_->parts.push_back({-1, size, start, end - start});
     } else {
-      impl_->spread.emplace_back(size, samples + start, end - start);
+      impl_->spread.emplace_back(size, end - start);
+      impl_->parts.push_back({static_cast<int>(impl_->spread.size()) - 1, size, start, end - start});
     }
     start = end;
   };
@@ -453,7 +474,34 @@ void Convolver::SetImpulseResponse(const float* samples, int length) {
     size = larger;
   }
   add_until(length);
-  impl_->ir_length = length;
+  impl_->loading.assign(samples, samples + length);
+}
+
+// Transform some more of it, `kTapsPerStep` or so. True once all is in.
+bool Convolver::LoadStep() {
+  constexpr int kTapsPerStep = 1 << 16;
+  Impl& impl = *impl_;
+  int taps = 0;
+  while (impl.part < impl.parts.size()) {
+    if (taps >= kTapsPerStep) return false;
+    const Impl::Part& part = impl.parts[impl.part];
+    const float* const from = impl.loading.data() + part.start;
+    if (part.stage < 0) {
+      impl.small.front().LoadPartition(impl.partition, from, part.count);
+    } else {
+      impl.spread[static_cast<size_t>(part.stage)].LoadPartition(impl.partition, from, part.count);
+    }
+    taps += part.size;
+    if (++impl.partition * part.size >= part.count) {
+      impl.partition = 0;
+      ++impl.part;
+    }
+  }
+  if (!impl.loading.empty()) {
+    impl.ir_length = static_cast<int>(impl.loading.size());
+    std::vector<float>().swap(impl.loading);
+  }
+  return true;
 }
 
 bool Convolver::HasImpulseResponse() const { return impl_->ir_length > 0; }
@@ -466,6 +514,10 @@ void Convolver::Clear() {
   impl_->small.clear();
   impl_->spread.clear();
   impl_->ir_length = 0;
+  std::vector<float>().swap(impl_->loading);
+  impl_->parts.clear();
+  impl_->part = 0;
+  impl_->partition = 0;
   ResetState();
 }
 
