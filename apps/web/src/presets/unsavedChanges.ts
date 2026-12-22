@@ -6,7 +6,6 @@
 import type { GraphRig } from '../engine/GraphRig'
 import { useGraphStore } from '../state/graphStore'
 import { useCurrentPresetStore } from '../state/currentPresetStore'
-import { useSceneStore } from '../state/sceneStore'
 import { useSettingsStore } from '../state/settingsStore'
 import { capturePreset } from './capture'
 import type { Preset, PresetBlockData, PresetScene } from './types'
@@ -138,7 +137,7 @@ export function currentRigHasUnsavedChanges(rig: GraphRig | null): boolean {
   return hasUnsavedChanges(
     rig,
     useCurrentPresetStore.getState().saved,
-    useSceneStore.getState().switching,
+    useCurrentPresetStore.getState().switching,
     useGraphStore.getState().blocks.length,
   )
 }

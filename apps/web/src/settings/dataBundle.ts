@@ -26,7 +26,6 @@ import { isMediaAssetId } from '../media/mediaDb'
 import { isSoundFontAssetId } from '../media/tabs/soundfonts'
 import { base64ToBlob, blobToBase64 } from '../storage/base64'
 import { kvClear, kvPut } from '../storage/kv'
-import { presetScenesEnabled } from '../config/presetScenes'
 import {
   clearRigStores,
   deleteOldPresets,
@@ -42,7 +41,7 @@ import {
   savePresetBank,
 } from '../presets/presetBankStore'
 import type { PresetBank } from '../presets/presetBank'
-import { loadSceneBank, normalizeBank, saveSceneBank } from '../scenes/sceneBankStore'
+import { normalizeBank } from '../scenes/sceneBankStore'
 import type { SceneBank } from '../scenes/types'
 import {
   loadMidiConfig,
@@ -64,7 +63,6 @@ import {
   type OutputChannelMode,
 } from '../state/ioStore'
 import { usePresetBankStore } from '../state/presetBankStore'
-import { useSceneStore } from '../state/sceneStore'
 import { useSettingsStore, type MidiEngineId, type StoredSoundFont } from '../state/settingsStore'
 import { useTempoStore } from '../state/tempoStore'
 import {
@@ -212,13 +210,12 @@ function validateVisuals(v: unknown): DataBundle['visuals'] {
 }
 
 async function readCurrentStores() {
-  const [presets, sceneBank, presetBank, midiConfig] = await Promise.all([
+  const [presets, presetBank, midiConfig] = await Promise.all([
     listPresets(),
-    presetScenesEnabled() ? null : loadSceneBank(),
     loadPresetBank(),
     loadMidiConfig(),
   ])
-  return { presets, sceneBank, presetBank, midiConfig }
+  return { presets, sceneBank: null, presetBank, midiConfig }
 }
 
 /**
@@ -253,7 +250,7 @@ export async function buildDataBundle({ old = false } = {}): Promise<DataBundle>
   const onboardingProgress = readOnboardingProgress()
   const hasProgressStored = localStorage.getItem(ONBOARDING_PROGRESS_KEY) !== null
   return {
-    version: presetScenesEnabled() && !old ? SCENES_BUNDLE_VERSION : OLD_BUNDLE_VERSION,
+    version: old ? OLD_BUNDLE_VERSION : SCENES_BUNDLE_VERSION,
     exportedAt: Date.now(),
     presets,
     sceneBank,
@@ -314,7 +311,7 @@ function validateBundle(value: unknown): DataBundle {
   if (typeof v.version !== 'number') {
     throw new Error("Backup file is missing a required number field 'version'")
   }
-  if (v.version > (presetScenesEnabled() ? SCENES_BUNDLE_VERSION : OLD_BUNDLE_VERSION)) {
+  if (v.version > SCENES_BUNDLE_VERSION) {
     throw new Error('This backup is from a newer version of OpenAxe. Update the app to import it.')
   }
   return {
@@ -369,24 +366,19 @@ export async function importDataBundle(bundle: DataBundle): Promise<void> {
   // so neither a timer firing mid-import nor the `pagehide` event on reload
   // can overwrite the imported banks with stale pre-import state.
   usePresetBankStore.getState().reset()
-  useSceneStore.getState().reset()
 
   // Clear everything but the media library (see buildDataBundle).
   for (const id of await listCachedAssetIds()) {
     if (!isMediaAssetId(id)) await deleteCachedAsset(id)
   }
   await kvClear(STORE_LIBRARY)
-  if (presetScenesEnabled()) {
-    // The copy of the old data is not part of a backup, so it stays.
-    await clearRigStores()
-  } else {
-    await deleteOldPresets()
-  }
+  // The copy of the old data is not part of a backup, so it stays.
+  await clearRigStores()
 
   for (const asset of bundle.assets) {
     await putCachedAsset(asset.id, base64ToBlob(asset.base64, asset.type))
   }
-  if (presetScenesEnabled() && bundle.version === OLD_BUNDLE_VERSION) {
+  if (bundle.version === OLD_BUNDLE_VERSION) {
     await writeMoved({
       presets: bundle.presets,
       presetBank: normalizePresetBank(bundle.presetBank),
@@ -396,10 +388,8 @@ export async function importDataBundle(bundle: DataBundle): Promise<void> {
   } else {
     for (const preset of bundle.presets) await savePreset(preset)
     await saveMidiConfig(bundle.midiConfig)
-    if (bundle.sceneBank) await saveSceneBank(bundle.sceneBank)
     // Without a list the next start would convert the kept copy over this backup.
-    const list = bundle.presetBank ?? (presetScenesEnabled() ? createEmptyPresetBank() : null)
-    if (list) await savePresetBank(list)
+    await savePresetBank(bundle.presetBank ?? createEmptyPresetBank())
   }
   for (const entry of bundle.library) {
     await kvPut(STORE_LIBRARY, entry)
@@ -478,7 +468,6 @@ const SETTINGS_STORAGE_KEY = 'openaxe-settings'
 export async function deleteAllData(options: { signOutTone3000: boolean }): Promise<void> {
   // Prevent pending autosaves or `pagehide` on reload from re-writing deleted banks.
   usePresetBankStore.getState().reset()
-  useSceneStore.getState().reset()
 
   await clearCachedAssets()
   await kvClear(STORE_MEDIA)

@@ -5,7 +5,6 @@ import type { GraphRig } from '../engine/GraphRig'
 import { getShellKind } from '../native/openaxe'
 import { useGraphStore } from '../state/graphStore'
 import { useCurrentPresetStore } from '../state/currentPresetStore'
-import { useSceneStore } from '../state/sceneStore'
 import { useSettingsStore } from '../state/settingsStore'
 import { useUnsavedChangesUnloadGuard } from './useUnsavedChangesUnloadGuard'
 
@@ -28,7 +27,7 @@ describe('useUnsavedChangesUnloadGuard', () => {
     vi.mocked(getShellKind).mockReturnValue('web')
     useGraphStore.setState({ blocks: [], edges: [], masterLevel: 1, masterMuted: false })
     useCurrentPresetStore.getState().setSaved(null)
-    useSceneStore.setState({ switching: false })
+    useCurrentPresetStore.setState({ switching: false })
     useSettingsStore.setState({ warnUnsavedPreset: true })
   })
   afterEach(() => vi.clearAllMocks())

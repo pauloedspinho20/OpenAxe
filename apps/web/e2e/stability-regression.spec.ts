@@ -94,14 +94,13 @@ test('builds a full FX chain, toggles every bypass, and tears it down without er
   // "+" button can move mid-click), so give it a real budget. It passes in
   // ~6s in isolation; this is headroom, not a per-test norm.
   test.setTimeout(180_000)
-  // Scene applies are async end to end and only *start* once the engine is
+  // Preset loads are async end to end and only *start* once the engine is
   // ready: useSceneEngine fires reloadActive when status becomes 'ready'
   // (== the "Power off" button flips visible), then applyPreset reads the
   // preset from IndexedDB, tears down + rebuilds the worklet, and loadGraph
-  // renders the blocks. The initial 3-block wait and the slot-8 switch below
-  // race that apply, so give them the same generous budget this heavy test
-  // already runs under.
-  const SCENE_LOAD_TIMEOUT = 90_000
+  // renders the blocks. The initial wait for them races that, so give it the
+  // same generous budget this heavy test already runs under.
+  const PRESET_LOAD_TIMEOUT = 90_000
   const pageErrors: string[] = []
   const consoleErrors: string[] = []
   page.on('pageerror', (err) => pageErrors.push(err.message))
@@ -140,9 +139,8 @@ test('builds a full FX chain, toggles every bypass, and tears it down without er
   // reload) was racy: the first goto boots the app, which opens an IndexedDB
   // connection, so deleteDatabase() fired onblocked and resolved WITHOUT
   // deleting. The reloaded page then saw the first boot's *partial* seeding as
-  // an established session and never re-seeded the factory scene - the grid
-  // came up empty ("Clean" missing, every slot "Empty") and this test's
-  // 3-block wait failed intermittently on mobile under parallel load.
+  // an established session and never re-seeded the starter presets - the grid
+  // came up empty and this test's wait for blocks failed intermittently on mobile under parallel load.
   await context.addInitScript(() => {
     localStorage.clear()
     localStorage.setItem('openaxe:factory-setup-dismissed', '1')
@@ -153,37 +151,17 @@ test('builds a full FX chain, toggles every bypass, and tears it down without er
   await page.getByRole('button', { name: 'Power on' }).click()
   await expect(page.getByRole('button', { name: 'Power off' })).toBeVisible({ timeout: 30000 })
 
-  // Scene slot 1 ("Clean") is the factory default and loads a Compressor +
-  // EQ (+ auto Mixer) into row 1, columns 1-3, on every fresh session (see
-  // factoryScenes.ts). This test wants a genuinely empty grid to build its
-  // own full chain on (and needs the Compressor/EQ kinds free of name
-  // collisions for the bypass/enable/remove steps below), so it switches to
-  // slot 8 ("Bypass") - the factory scene with an empty chain. Even an
-  // "empty" chain still gets a merge Mixer (see buildFactoryPreset), so that
-  // one block is removed before the grid is truly empty.
+  // A fresh session loads the first starter preset (see factoryRigs.ts). This test
+  // wants an empty grid to build its own chain on, so it waits for the preset's
+  // five blocks - loadGraph renders them all at once - and removes them.
   //
-  // Wait for the switch to actually land before removing anything. Slot
-  // switching is async end to end - sceneNavigator.applySlot awaits the
-  // IndexedDB preset read and then applyPreset's worklet teardown/rebuild,
-  // and the grid only re-renders on that final loadGraph. Clicking straight
-  // through leaves a window where the DOM still shows Clean's three blocks,
-  // so "Remove Mixer" removes *Clean's* Mixer and scene 8's own Mixer then
-  // arrives into a grid this test believes it just emptied - which is how
-  // this flaked on CI (run 33339848912: count went 2, then 1, never 0).
-  // Counts are unambiguous here because applyPreset calls loadGraph exactly
-  // once, after the rebuild: 3 is Clean, 1 is scene 8, there is no
-  // intermediate state to race against.
-  const blocks = page.getByRole('button', { name: /block - click or Enter to edit/ })
-  await expect(blocks).toHaveCount(3, { timeout: SCENE_LOAD_TIMEOUT })
-  await page.getByRole('button', { name: /^(8|Slot 8\b)/ }).click()
-  // The SceneBar now guards preset switches behind an "Unsaved changes" dialog
-  // when the loaded preset reads as dirty; this test doesn't care about the edits.
-  const discard = page.getByRole('button', { name: 'DISCARD' })
-  if (await discard.isVisible({ timeout: 2000 }).catch(() => false)) await discard.click()
-  await expect(blocks).toHaveCount(1, { timeout: SCENE_LOAD_TIMEOUT })
-  // Mixer removal lives in the block's actions sheet (⋯ menu) on desktop and
+  // Block removal lives in the block's actions sheet (⋯ menu) on desktop and
   // in the card's context menu on <=640px mobile where card buttons collapse.
-  await removeBlock(page, 'Mixer', isMobile)
+  const blocks = page.getByRole('button', { name: /block - click or Enter to edit/ })
+  await expect(blocks).toHaveCount(5, { timeout: PRESET_LOAD_TIMEOUT })
+  for (const label of ['Comp', 'EQ', 'Chorus', 'Delay', 'Reverb']) {
+    await removeBlock(page, label, isMobile)
+  }
   await expect(blocks).toHaveCount(0)
 
   // All 10 compiled effect kinds (effects.config.json #313): the four

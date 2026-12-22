@@ -9,7 +9,6 @@ import {
 import { useGlobalMixerStore } from '../state/globalMixerStore'
 import { useMidiManager } from '../state/midiManager'
 import { usePresetManager } from '../state/presetManager'
-import { useSceneManager } from '../state/sceneManager'
 import { useSettingsStore } from '../state/settingsStore'
 import { useTone3000Browser } from '../tone3000/browserStore'
 import { getTourDefinition } from './tourCatalog'
@@ -117,9 +116,6 @@ function closeTrackedDialogs(): void {
       case 'presets':
         usePresetManager.getState().closeManager()
         break
-      case 'scenes':
-        useSceneManager.getState().closeManager()
-        break
       case 'midi':
         useMidiManager.getState().closeManager()
         break
@@ -220,14 +216,6 @@ export async function startTour(
           if (!state.open) {
             state.openManager()
             openedDialogs.add('presets')
-          }
-          break
-        }
-        case 'scenes': {
-          const state = useSceneManager.getState()
-          if (!state.open) {
-            state.openManager()
-            openedDialogs.add('scenes')
           }
           break
         }

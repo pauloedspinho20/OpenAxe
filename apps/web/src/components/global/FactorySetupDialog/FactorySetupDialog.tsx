@@ -5,7 +5,6 @@ import { Tone3000Library } from '../../../tone3000/library'
 import { downloadFactoryPack, type FactoryDownloadSummary } from '../../../factory/factoryDownload'
 import { FACTORY_PACK } from '../../../factory/factoryPack'
 import { STARTER_RIGS, starterRigContents } from '../../../factory/factoryRigs'
-import { presetScenesEnabled } from '../../../config/presetScenes'
 import {
   importAccountTones,
   type AccountImportProgress,
@@ -19,7 +18,6 @@ import {
 } from '../../../factory/factorySetup'
 import { importDataBundle, readDataBundleFromFile } from '../../../settings/dataBundle'
 import { flushPresetBank } from '../../../state/presetBankStore'
-import { flushSceneBank } from '../../../state/sceneStore'
 import { useMidiStore } from '../../../state/midiStore'
 import { FactoryPackDisclosure } from './FactoryPackDisclosure'
 import styles from './FactorySetupDialog.module.css'
@@ -173,7 +171,6 @@ export function FactorySetupDialog({ open, onDone }: FactorySetupDialogProps) {
   const handleStartEmpty = async () => {
     // The empty banks were only hydrated in memory - persist them before
     // closing so the next boot sees a real (empty) session.
-    flushSceneBank()
     flushPresetBank()
     await finish()
   }
@@ -271,8 +268,8 @@ export function FactorySetupDialog({ open, onDone }: FactorySetupDialogProps) {
               <summary className={styles.moreSummary}>More options</summary>
               <div className={styles.actions}>
                 <p className={styles.hint}>
-                  Effects-only starters: {presetScenesEnabled() ? STARTER_RIGS.length : 10} presets
-                  with built-in effects and no amp models. Works fully offline.
+                  Effects-only starters: {STARTER_RIGS.length} presets with built-in effects and no
+                  amp models. Works fully offline.
                 </p>
                 <OutlineButton onClick={() => void handleSkip()} disabled={busy}>
                   Use effects-only starters

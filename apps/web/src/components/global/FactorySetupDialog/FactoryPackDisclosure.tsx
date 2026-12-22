@@ -28,7 +28,7 @@ export function FactoryPackDisclosure({ pack = FACTORY_PACK }: Props) {
   return (
     <div className={styles.disclosure}>
       <p className={styles.copy}>
-        The starter rig is {starterRigContents(pack)}, built from {pack.models.length} community
+        The starter rig is {starterRigContents()}, built from {pack.models.length} community
         captures chosen by OpenAxe as popular starting points. They are made by TONE3000 members and
         hosted by{' '}
         <a href="https://www.tone3000.com" target="_blank" rel="noreferrer">

@@ -3,8 +3,10 @@ import { createRef } from 'react'
 import { act, render } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { AllScenesLabel } from '@/components/scenes/AllScenesLabel/AllScenesLabel'
 import { useGraphStore } from '@/state/graphStore'
 import { DI_SAMPLES } from '@/diSamples'
+import { removeBlockFromPreset } from '@/components/grid/sceneBlockMessages'
 import { DEMO_RIG } from './demoRig'
 import { RigEmbed, type RigEmbedHandle } from './RigEmbed'
 
@@ -41,6 +43,14 @@ describe('RigEmbed', () => {
     useGraphStore.getState().addBlock('reverb', 2, 3)
     render(<RigEmbed />)
     expect(useGraphStore.getState().blocks).toHaveLength(1)
+  })
+
+  it('says nothing about scenes, which it cannot change', () => {
+    render(<RigEmbed />)
+    const { container } = render(<AllScenesLabel />)
+    expect(container.innerHTML).toBe('')
+    act(() => removeBlockFromPreset(useGraphStore.getState().blocks[0]!.id))
+    expect(document.body.textContent).not.toMatch(/scene/i)
   })
 
   it('powers on with live input for Play', () => {

@@ -19,8 +19,7 @@ export type TourId =
   | 'capture'
   | 'settings'
 
-export type TourDialogKind =
-  'tone3000' | 'presets' | 'scenes' | 'midi' | 'settings' | 'global-mixer'
+export type TourDialogKind = 'tone3000' | 'presets' | 'midi' | 'settings' | 'global-mixer'
 
 export type TourCategory = 'view' | 'topic' | 'dialog'
 

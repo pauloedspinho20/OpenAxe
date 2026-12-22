@@ -29,7 +29,7 @@ export function KeyboardShortcutsDialog({
   ]
 
   const rigRows: ShortcutRow[] = [
-    { keys: ['1', '–', '8'], description: 'Switch preset slot in current scene' },
+    { keys: ['1', '–', '8'], description: 'Switch scene of the current preset' },
     { keys: ['Arrow keys'], description: 'Move selected block across grid cells' },
   ]
 

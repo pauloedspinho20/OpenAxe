@@ -62,7 +62,7 @@ describe('MidiManager', () => {
     expect(screen.getByText('1 of 1 hardware device enabled')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'MIDI Device Settings' })).toBeInTheDocument()
     // Slot 0 trigger row is present.
-    expect(screen.getByRole('button', { name: 'Clear Slot 1' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Clear Scene 1' })).toBeInTheDocument()
   })
 
   it('cancels active learn when closed (#396)', () => {
@@ -96,7 +96,7 @@ describe('MidiManager', () => {
     render(<MidiManager />)
     // formatMidiMatch renders 'CC 10 (ch 1)' for the slot 0 binding.
     expect(screen.getByText('CC 10 (ch 1)')).toBeInTheDocument()
-    const clear = screen.getByRole('button', { name: 'Clear Slot 1' })
+    const clear = screen.getByRole('button', { name: 'Clear Scene 1' })
     expect(clear).toBeEnabled()
     fireEvent.click(clear)
     expect(clearSpy).toHaveBeenCalled()

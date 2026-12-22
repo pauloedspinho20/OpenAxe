@@ -7,9 +7,8 @@ import { actionKey, actionLabel, type MidiAction } from '../../../midi/actions'
 import { formatMidiMatch, messageMatches } from '../../../midi/message'
 import { CAMERA_MIDI_DEVICE_ID } from '../../../midi/types'
 import { getShellKind } from '../../../native/openaxe'
-import { presetScenesEnabled } from '../../../config/presetScenes'
 import { PRESET_SLOT_COUNT } from '../../../presets/presetBank'
-import { SCENE_COUNT, SLOTS_PER_SCENE } from '../../../scenes/types'
+import { PRESET_SCENE_COUNT } from '../../../presets/scenes'
 import { getParamSchema } from '../../../effects/paramSchema'
 import { useGraphStore, type BlockInstance } from '../../../state/graphStore'
 import { blockInstanceLabel } from '../../grid/blockOptions'
@@ -115,7 +114,7 @@ function MidiManagerBody() {
   const lastMessage = useMidiStore((s) => s.lastMessage)
   const mappings = useMidiStore((s) => s.mappings)
   const blocks = useGraphStore((s) => s.blocks)
-  const [jumpSceneInput, setJumpSceneInput] = useState('1')
+  const [jumpInput, setJumpInput] = useState('1')
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -135,15 +134,12 @@ function MidiManagerBody() {
   }, [])
 
   const isPlugin = getShellKind() === 'plugin'
-  // Issue #712: slots are the preset's scenes, and a jump goes to a preset.
-  const withScenes = presetScenesEnabled()
-  const jumpCount = withScenes ? PRESET_SLOT_COUNT : SCENE_COUNT
   const connected = supported && permission === 'granted'
   const cameraEnabled = !isPlugin && (devices[CAMERA_MIDI_DEVICE_ID]?.enabled ?? true)
   const canMap = connected || cameraEnabled
 
   const enabledHardwareCount = inputs.filter((i) => devices[i.id]?.enabled ?? true).length
-  const sceneMappings = mappings
+  const presetMappings = mappings
     .flatMap((m) => (m.action.kind === 'scene' ? [{ ...m, scene: m.action.scene }] : []))
     .sort((a, b) => a.scene - b.scene)
   const paramMappings = mappings.filter((m) => m.action.kind === 'param')
@@ -207,10 +203,8 @@ function MidiManagerBody() {
       {canMap && (
         <>
           <div className={styles.section} data-tour="midi-mappings">
-            <span className={styles.sectionTitle}>
-              {withScenes ? 'Scene Triggers' : 'Preset Slot Triggers'}
-            </span>
-            {Array.from({ length: SLOTS_PER_SCENE }, (_, i) => (
+            <span className={styles.sectionTitle}>Scene Triggers</span>
+            {Array.from({ length: PRESET_SCENE_COUNT }, (_, i) => (
               <MappingRow key={i} action={{ kind: 'slot', slot: i }} />
             ))}
           </div>
@@ -219,33 +213,31 @@ function MidiManagerBody() {
             <span className={styles.sectionTitle}>Navigation</span>
             <MappingRow action={{ kind: 'nextScene' }} />
             <MappingRow action={{ kind: 'prevScene' }} />
-            {withScenes && <MappingRow action={{ kind: 'nextSlot' }} />}
-            {withScenes && <MappingRow action={{ kind: 'prevSlot' }} />}
+            <MappingRow action={{ kind: 'nextSlot' }} />
+            <MappingRow action={{ kind: 'prevSlot' }} />
           </div>
 
           <div className={styles.section} data-tour="midi-learn">
-            <span className={styles.sectionTitle}>
-              {withScenes ? 'Preset Triggers' : 'Scene Jump Triggers'}
-            </span>
+            <span className={styles.sectionTitle}>Preset Triggers</span>
             <div className={styles.addRow}>
               <input
                 type="number"
                 min={1}
-                max={jumpCount}
-                value={jumpSceneInput}
-                onChange={(e) => setJumpSceneInput(e.target.value)}
+                max={PRESET_SLOT_COUNT}
+                value={jumpInput}
+                onChange={(e) => setJumpInput(e.target.value)}
                 className={styles.numberInput}
-                aria-label={withScenes ? 'Preset number' : 'Scene number'}
+                aria-label="Preset number"
               />
               <HardwareButton
                 label="Add & Learn"
                 onClick={() => {
-                  const n = Math.min(jumpCount, Math.max(1, Number(jumpSceneInput) || 1))
+                  const n = Math.min(PRESET_SLOT_COUNT, Math.max(1, Number(jumpInput) || 1))
                   armLearn({ kind: 'scene', scene: n - 1 })
                 }}
               />
             </div>
-            {sceneMappings.map((m) => (
+            {presetMappings.map((m) => (
               <MappingRow key={m.id} action={m.action} />
             ))}
           </div>

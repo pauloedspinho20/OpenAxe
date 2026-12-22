@@ -44,7 +44,9 @@ const card = (page: Page, label: string) =>
 test('places numbered Sends/Returns and links them through the select', async ({ page }) => {
   await powerOn(page)
 
-  // Factory scene slot 1 ("Clean") occupies row 1 columns 1-3; column 4+ is free.
+  // The second starter preset occupies row 1 columns 1-2; column 3+ is free.
+  await page.getByRole('button', { name: 'Next preset' }).click()
+  await expect(card(page, 'Reverb')).toHaveCount(0)
   await page.getByRole('button', { name: 'Add a block at row 1, column 4' }).click()
   await page.getByRole('menuitem', { name: 'Send', exact: true }).click()
   await expect(card(page, 'Send')).toBeVisible()

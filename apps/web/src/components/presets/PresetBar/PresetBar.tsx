@@ -6,7 +6,6 @@ import { useCurrentPresetStore } from '../../../state/currentPresetStore'
 import { useGraphStore } from '../../../state/graphStore'
 import { usePresetBankStore } from '../../../state/presetBankStore'
 import { usePresetManager } from '../../../state/presetManager'
-import { useSceneStore } from '../../../state/sceneStore'
 import { usePresetSaving } from '../usePresetSaving'
 import styles from './PresetBar.module.css'
 
@@ -18,8 +17,7 @@ export function PresetBar({ rig }: { rig: GraphRig | null }) {
   const hydrated = usePresetBankStore((s) => s.hydrated)
   // Read so the bar follows the active slot; the navigator resolves the first one.
   usePresetBankStore((s) => s.active)
-  useSceneStore((s) => s.hydrated)
-  const switching = useSceneStore((s) => s.switching)
+  const switching = useCurrentPresetStore((s) => s.switching)
   const saved = useCurrentPresetStore((s) => s.saved)
   const openLibrary = usePresetManager((s) => s.openManager)
   const [reverting, setReverting] = useState(false)

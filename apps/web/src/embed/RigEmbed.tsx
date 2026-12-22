@@ -19,7 +19,10 @@ import { DI_SAMPLES } from '../diSamples'
 import { useAudioEngine, type EngineStatus } from '../hooks/useAudioEngine'
 import { useAudioIO } from '../hooks/useAudioIO'
 import { useGraphStore } from '../state/graphStore'
+import { sceneUi } from '../state/sceneUi'
 import { DEMO_RIG } from './demoRig'
+
+sceneUi.visible = false
 
 export type RigEmbedMode = 'live' | 'di'
 

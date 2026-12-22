@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { setPresetScenesForTests } from '../../../config/presetScenes'
 import { useGraphStore } from '../../../state/graphStore'
 import { PresetSceneBar } from './PresetSceneBar'
 
@@ -9,20 +8,11 @@ const store = () => useGraphStore.getState()
 
 describe('PresetSceneBar', () => {
   beforeEach(() => {
-    setPresetScenesForTests(true)
     store().loadGraph([], [], 1, false)
   })
   afterEach(() => {
     cleanup()
-    setPresetScenesForTests(false)
     store().loadGraph([], [], 1, false)
-  })
-
-  it('shows nothing while scenes are off', () => {
-    setPresetScenesForTests(false)
-    store().loadGraph([], [], 1, false)
-    const { container } = render(<PresetSceneBar />)
-    expect(container.innerHTML).toBe('')
   })
 
   it('selects a scene and marks it for assistive technology', () => {

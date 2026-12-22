@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
-import { setPresetScenesForTests } from '../config/presetScenes'
 import { usePresetBankStore } from '../state/presetBankStore'
 import { createEmptyPresetBank } from '../presets/presetBankStore'
 import type { SongTone } from './mediaDb'
@@ -32,7 +31,6 @@ const tone: SongTone = {
 
 describe('song tone with preset scenes', () => {
   beforeEach(() => {
-    setPresetScenesForTests(true)
     goToRig.mockClear()
     const bank = createEmptyPresetBank()
     bank.slots[2] = 'clean'
@@ -41,7 +39,6 @@ describe('song tone with preset scenes', () => {
   })
   afterEach(() => {
     cleanup()
-    setPresetScenesForTests(false)
   })
 
   it('links a section to a preset, then to one of its scenes', async () => {

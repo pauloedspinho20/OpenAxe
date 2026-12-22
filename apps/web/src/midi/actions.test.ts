@@ -17,10 +17,10 @@ describe('actionKey', () => {
 
 describe('actionLabel', () => {
   it('renders 1-based labels', () => {
-    expect(actionLabel({ kind: 'slot', slot: 0 })).toBe('Slot 1')
-    expect(actionLabel({ kind: 'slot', slot: 7 })).toBe('Slot 8')
-    expect(actionLabel({ kind: 'scene', scene: 11 })).toBe('Scene 12')
-    expect(actionLabel({ kind: 'nextScene' })).toBe('Next Scene')
-    expect(actionLabel({ kind: 'prevScene' })).toBe('Previous Scene')
+    expect(actionLabel({ kind: 'slot', slot: 0 })).toBe('Scene 1')
+    expect(actionLabel({ kind: 'slot', slot: 7 })).toBe('Scene 8')
+    expect(actionLabel({ kind: 'scene', scene: 11 })).toBe('Preset 12')
+    expect(actionLabel({ kind: 'nextScene' })).toBe('Next Preset')
+    expect(actionLabel({ kind: 'prevScene' })).toBe('Previous Preset')
   })
 })

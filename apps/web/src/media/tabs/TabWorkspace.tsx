@@ -55,7 +55,7 @@ import { appendRun, barHeat, ListenTracker, RunScorer, type ListenBeat } from '.
 import { PracticePanel } from './PracticePanel'
 import { routineSections, sectionDone, type RoutineSection } from './routine'
 import { ToneLink, useToneFollower } from '../ToneLink'
-import { START_KEY, type ToneSection } from '../tone'
+import { linkCount, START_KEY, type ToneSection } from '../tone'
 import type { PracticeRun } from '../mediaDb'
 import { audioToScore, extractScoreSections, mixGuide, scoreToAudio, upsertPoint } from './sync'
 import { RecordingPanel } from './RecordingPanel'
@@ -2279,7 +2279,7 @@ export default function TabWorkspace({
     remapTracks((x) => x, at)
   }
 
-  // ── Song tone (rig scene + slot per section) ──────────────────────────
+  // ── Song tone (preset + scene per section) ──────────────────────────
   const toneSections = useMemo<ToneSection[]>(() => {
     const out: ToneSection[] = [{ key: START_KEY, label: 'Start', at: 0 }]
     score?.masterBars.forEach((mb, i) => {
@@ -3382,7 +3382,7 @@ export default function TabWorkspace({
                   : undefined
             }
             syncBadge={sync ? `${sync.points.length}` : undefined}
-            toneBadge={liveItem.tone?.scene != null ? `S${liveItem.tone.scene + 1}` : undefined}
+            toneBadge={linkCount(liveItem.tone) || undefined}
             practiceTab={
               <PracticePanel
                 bare

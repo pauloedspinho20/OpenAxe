@@ -24,11 +24,11 @@ test('flips a mixer input phase, and undo puts it back', async ({ page }) => {
     timeout: POWER_ON_TIMEOUT,
   })
 
-  // The factory scene can land just after power-on and would replace a block
+  // The starter preset can land just after power-on and would replace a block
   // added before it.
   await expect(page.locator('[aria-label^="Comp block"]')).toBeVisible()
 
-  await page.getByRole('button', { name: 'Add a block at row 1, column 5' }).click()
+  await page.getByRole('button', { name: 'Add a block at row 1, column 6' }).click()
   await page.getByRole('menuitem', { name: 'Mixer', exact: true }).click()
 
   // Auto-wiring feeds the first input; the rest have no cable.
@@ -50,8 +50,7 @@ test('flips a mixer input phase, and undo puts it back', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Close' }).last().click()
   await expect(details).toContainText('Ø')
   await page.getByRole('button', { name: 'Undo', exact: true }).first().click()
-  // Undo rebuilds the rig, which closes the inspector. The factory scene has a
-  // Mixer of its own, so reopen the one added above (the first in row 1).
+  // Undo rebuilds the rig, which closes the inspector.
   await expect(details).toHaveCount(0)
   await page.locator('[aria-label^="Mixer block"]').last().click()
   await expect(details).not.toContainText('Ø')
@@ -95,16 +94,17 @@ test('mutes a mixer input from its channel strip', async ({ page, browserName })
   })
   test.skip(browserName === 'firefox' && !audioRuns, 'Firefox has no audio output device here')
 
-  // The factory scene's own Mixer, fed by its EQ.
-  await page.locator('[aria-label^="Mixer block"]').first().click()
+  // A Mixer fed by the last block of the starter preset.
+  await page.getByRole('button', { name: 'Add a block at row 1, column 6' }).click()
+  await page.getByRole('menuitem', { name: 'Mixer', exact: true }).click()
   await page.getByRole('button', { name: 'Mixer Details' }).click()
   const dialog = page.getByRole('dialog', { name: 'Mixer Details' })
-  const strip = dialog.getByRole('group', { name: 'EQ', exact: true })
+  const strip = dialog.getByRole('group', { name: 'Reverb', exact: true })
   await expect(dialog.getByRole('button', { name: 'Mute, Input 2' })).toBeDisabled()
 
   const silent = strip.getByText('−∞', { exact: true })
   await expect(silent).toHaveCount(0)
-  const mute = strip.getByRole('button', { name: 'Mute, EQ' })
+  const mute = strip.getByRole('button', { name: 'Mute, Reverb' })
   await mute.click()
   await expect(mute).toHaveAttribute('aria-pressed', 'true')
   await expect(silent).toBeVisible()

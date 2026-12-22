@@ -5,15 +5,15 @@ description: How the RIG view is laid out, and how a sound is built from blocks 
 
 RIG is where your sound lives. Your guitar comes in on the left, runs through the blocks you place on the grid, and leaves on the right.
 
-![The RIG view: scene bar, input rail, signal grid, inspector and output rail](../../../assets/screenshots/hero-rig.webp)
+![The RIG view: preset and scene bar, input rail, signal grid, inspector and output rail](../../../assets/screenshots/hero-rig.webp)
 
-| Part                    | What it does                                                                                                          |
-| ----------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| **Scene bar** (top)     | Eight preset slots per scene, **SCENES**, **PRESETS** and **SAVE**. See [Presets & scenes](/docs/presets-and-scenes). |
-| **Input rail** (left)   | Your input level and the [tuner](/docs/control/tuner).                                                                |
-| **Grid** (middle)       | Four rows by ten columns of blocks, joined by cables. See [Grid & cabling](/docs/rig/grid-and-cabling).               |
-| **Inspector**           | The knobs, meters and presets of the selected block. See [Block details](/docs/rig/block-details).                    |
-| **Output rail** (right) | The preset's level (**Preset**) and **MUTE**.                                                                         |
+| Part                    | What it does                                                                                                                          |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| **Preset bar** (top)    | **PRESETS**, the current preset with **REVERT** and **SAVE**, and its eight scenes. See [Presets & scenes](/docs/presets-and-scenes). |
+| **Input rail** (left)   | Your input level and the [tuner](/docs/control/tuner).                                                                                |
+| **Grid** (middle)       | Four rows by ten columns of blocks, joined by cables. See [Grid & cabling](/docs/rig/grid-and-cabling).                               |
+| **Inspector**           | The knobs, meters and presets of the selected block. See [Block details](/docs/rig/block-details).                                    |
+| **Output rail** (right) | The preset's level (**Preset**) and **MUTE**.                                                                                         |
 
 On a phone, the grid turns on its side so the signal runs top to bottom, and the inspector opens as a sheet from the bottom.
 
@@ -32,7 +32,7 @@ The block shelf groups what you can place:
 1. Drag an **Amp** onto the grid. OpenAxe wires it between IN and OUT for you, and opens the TONE3000 catalog to pick a model.
 2. Add a **Cab** to its right, unless the capture already includes one (an **Amp/Cab**). It splices into the cable.
 3. Put a **Gate** or **Comp** before the amp, and **Delay** and **Reverb** after the cab.
-4. Press **SAVE** to keep it in the current slot.
+4. Press **SAVE** to keep it in the current preset.
 
 <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes the last 50 changes to the rig (<kbd>⌘</kbd>+<kbd>Z</kbd> on a Mac). A whole knob turn counts as one change.
 

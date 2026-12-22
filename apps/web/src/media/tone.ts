@@ -1,6 +1,6 @@
 /**
- * Song -> rig tone (issue #205): which scene a song uses and which of its
- * slots each section plays. Pure helpers; the follower and UI build on them.
+ * Song -> rig tone (issue #205): the preset and scene each section of
+ * a song plays. Pure helpers; the follower and UI build on them.
  */
 import type { RigTone, SongTone } from './mediaDb'
 
@@ -14,20 +14,15 @@ export interface ToneSection {
 
 export const START_KEY = 'start'
 
-/**
- * The slot to play at `at` (same unit as the sections): the slot of the last
- * section starting at or before it that has one, else the start slot.
- */
-export function slotAt(
-  tone: SongTone | null | undefined,
-  sections: ToneSection[],
-  at: number,
-): number | null {
-  if (!tone || tone.scene === null) return null
-  return assignedAt(tone.sections, sections, at)
+/** How many sections of the song have a preset. */
+export function linkCount(tone: SongTone | null | undefined): number {
+  return Object.keys(tone?.rig ?? {}).length
 }
 
-/** The preset and scene to play at `at`, by the same rule (issue #712). */
+/**
+ * The preset and scene to play at `at` (same unit as the sections): those of the last
+ * section starting at or before it that has them, else the start's.
+ */
 export function rigAt(
   tone: SongTone | null | undefined,
   sections: ToneSection[],
@@ -60,16 +55,4 @@ export function withRig(
   if (value === null) delete rig[key]
   else rig[key] = value
   return { ...base, rig }
-}
-
-export function withSection(
-  tone: SongTone | null | undefined,
-  key: string,
-  slot: number | null,
-): SongTone {
-  const base: SongTone = tone ?? { scene: null, sections: {}, follow: true }
-  const sections = { ...base.sections }
-  if (slot === null) delete sections[key]
-  else sections[key] = slot
-  return { ...base, sections }
 }

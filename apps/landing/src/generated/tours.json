@@ -72,8 +72,8 @@
   },
   {
     "id": "scenes-presets",
-    "title": "Scenes & Presets",
-    "description": "8-slot scenes, live switching, bank management, and JSON export"
+    "title": "Presets & Scenes",
+    "description": "8 scenes per preset, live switching, the preset list, and JSON export"
   },
   {
     "id": "tone3000",
@@ -83,7 +83,7 @@
   {
     "id": "midi",
     "title": "MIDI Control",
-    "description": "Footswitch slots, scene jumps, and MIDI Learn knob bindings"
+    "description": "Footswitch scenes, preset changes, and MIDI Learn knob bindings"
   },
   {
     "id": "settings",

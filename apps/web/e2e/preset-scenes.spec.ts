@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 
-/** Presets with eight scenes (issue #712), behind the development-only switch. */
+/** Presets with eight scenes (issues #712 and #714). */
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     if (sessionStorage.getItem('__openaxe_e2e_init')) return
@@ -28,18 +28,12 @@ async function openToneShaper(page: Page) {
 const bar = (page: Page) => page.getByRole('group', { name: 'Preset scenes' })
 const chorus = (page: Page) => page.getByRole('button', { name: /^Chorus block/ })
 
-test('is hidden without the switch', async ({ page }) => {
-  await page.goto('/')
-  await powerOn(page)
-  await expect(bar(page)).toHaveCount(0)
-})
-
 test('keeps, names and saves settings per scene', async ({ page }) => {
   const problems: string[] = []
   page.on('console', (m) => {
     if (/\[rig\]|\[bindGraphRig\]|staged apply failed/.test(m.text())) problems.push(m.text())
   })
-  await page.goto('/?preset-scenes=1')
+  await page.goto('/')
   await powerOn(page)
   await openToneShaper(page)
 
@@ -82,7 +76,7 @@ test('keeps, names and saves settings per scene', async ({ page }) => {
 })
 
 test("copies a block's settings to other scenes, and keys change scene", async ({ page }) => {
-  await page.goto('/?preset-scenes=1')
+  await page.goto('/')
   await powerOn(page)
   await openToneShaper(page)
   await page.getByRole('button', { name: 'Add a block at row 1, column 5' }).click()
@@ -115,7 +109,7 @@ test("copies a block's settings to other scenes, and keys change scene", async (
 })
 
 test('steps through the preset list, saves into it and reverts', async ({ page, isMobile }) => {
-  await page.goto('/?preset-scenes=1')
+  await page.goto('/')
   await powerOn(page)
   await openToneShaper(page)
   const preset = page.getByRole('group', { name: 'Preset', exact: true })
@@ -209,21 +203,85 @@ test('steps through the preset list, saves into it and reverts', async ({ page, 
   }
 })
 
+const oldPreset = (id: string, name: string, kinds: string[], params = {}) => {
+  const path = ['IN', ...kinds.map((k) => `${id}-${k}`), 'OUT']
+  return {
+    id,
+    name,
+    tags: [],
+    favorite: false,
+    createdAt: 1,
+    updatedAt: 1,
+    blocks: kinds.map((kind, col) => ({ id: `${id}-${kind}`, kind, row: 0, col, params })),
+    edges: path.slice(1).map((to, i) => ({
+      id: `${id}-e${i}`,
+      from: { blockId: path[i], port: 0 },
+      to: { blockId: to, port: 0 },
+    })),
+    masterLevel: 1,
+    masterMuted: false,
+  }
+}
+
+/** The database as 0.x left it: one scene with two sounds of one rig, and one of another. */
+async function seedOldDatabase(page: Page) {
+  await page.goto('/favicon.svg')
+  await page.evaluate(
+    async ({ presets, slots }) => {
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const open = indexedDB.open('openaxe', 9)
+        open.onupgradeneeded = () => {
+          open.result.createObjectStore('assets')
+          for (const name of [
+            ...['presets', 'library', 'scenes', 'midi', 'presetBank'],
+            ...['media', 'setlists', 'block-presets'],
+          ]) {
+            open.result.createObjectStore(name, { keyPath: 'id' })
+          }
+        }
+        open.onsuccess = () => resolve(open.result)
+        open.onerror = () => reject(open.error)
+      })
+      const tx = db.transaction(['presets', 'scenes', 'presetBank'], 'readwrite')
+      for (const preset of presets) tx.objectStore('presets').put(preset)
+      const bank = Array.from({ length: 512 }, (_, i) => presets[i]?.id ?? null)
+      tx.objectStore('presetBank').put({ id: 'default', version: 1, slots: bank, updatedAt: 1 })
+      const scenes = Array.from({ length: 64 }, (_, index) => ({
+        index,
+        name: index === 0 ? 'My Set' : '',
+        slots: index === 0 ? slots : Array(8).fill(null),
+      }))
+      tx.objectStore('scenes').put({
+        ...{ id: 'default', version: 1, scenes, activeScene: 0, activeSlot: 0, updatedAt: 1 },
+      })
+      await new Promise((resolve, reject) => {
+        tx.oncomplete = resolve
+        tx.onerror = () => reject(tx.error)
+      })
+      db.close()
+    },
+    {
+      presets: [
+        oldPreset('verse', 'Verse', ['compressor', 'delay'], { mix: 0.1 }),
+        oldPreset('solo', 'Solo', ['compressor', 'delay'], { mix: 0.5 }),
+        oldPreset('hall', 'Hall', ['reverb']),
+      ],
+      slots: [0, 1, 2, null, null, null, null, null],
+    },
+  )
+}
+
 test('moves presets from before scenes, reports it, and can restore the old copy', async ({
   page,
   isMobile,
 }) => {
-  // The version users have: eight different starter presets in scene 1.
+  await seedOldDatabase(page)
   await page.goto('/')
   await powerOn(page)
-  await expect(page.getByRole('group', { name: 'Scenes', exact: true })).toBeVisible()
-
-  await page.goto('/?preset-scenes=1')
-  await powerOn(page)
   const report = page.getByRole('dialog', { name: 'Your presets have moved' })
-  await expect(report.getByText('Your 10 presets became 10 presets')).toBeVisible()
-  await report.getByText('split into 8 presets').click()
-  await expect(report.getByText('Slot 3, Lead: preset 3 (Lead), scene 1')).toBeVisible()
+  await expect(report.getByText('Your 3 presets became 2 presets')).toBeVisible()
+  await report.getByText('split into 2 presets').click()
+  await expect(report.getByText('Slot 3, Hall: preset 2 (Hall), scene 1')).toBeVisible()
   if (process.env.SCENE_SHOTS) {
     await page.screenshot({ path: `${process.env.SCENE_SHOTS}/move-report.png` })
     await page.setViewportSize({ width: 390, height: 844 })
@@ -233,14 +291,14 @@ test('moves presets from before scenes, reports it, and can restore the old copy
   await report.getByRole('button', { name: 'Done' }).click()
 
   const preset = page.getByRole('group', { name: 'Preset', exact: true })
-  await expect(preset.getByText(/^001\s+Clean$/)).toBeVisible()
+  await expect(preset.getByText(/^001\s+My Set$/)).toBeVisible()
 
   // Change something, then bring the old presets back.
   await page.getByRole('button', { name: 'Add a block at row 3, column 5' }).click()
   await page.getByRole('menuitem', { name: 'Chorus', exact: true }).click()
   await preset.getByRole('button', { name: 'SAVE', exact: true }).click()
   // SAVE is also disabled while saving, so wait for the message before reloading.
-  await expect(page.getByText('Saved changes to "Clean"')).toBeVisible()
+  await expect(page.getByText('Saved changes to "My Set"')).toBeVisible()
   await page.reload()
   await powerOn(page)
   await expect(chorus(page)).toHaveCount(1)
@@ -257,6 +315,6 @@ test('moves presets from before scenes, reports it, and can restore the old copy
   await settings.getByRole('button', { name: 'Yes, Restore Old Presets' }).click()
   await powerOn(page)
   await report.getByRole('button', { name: 'Done' }).click()
-  await expect(preset.getByText(/^001\s+Clean$/)).toBeVisible()
+  await expect(preset.getByText(/^001\s+My Set$/)).toBeVisible()
   await expect(chorus(page)).toHaveCount(0)
 })

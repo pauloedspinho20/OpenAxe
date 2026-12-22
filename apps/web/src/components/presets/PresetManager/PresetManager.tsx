@@ -1,14 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { usePresetManager } from '../../../state/presetManager'
 import { useGraphStore } from '../../../state/graphStore'
-import { useSceneStore } from '../../../state/sceneStore'
 import { useCurrentPresetStore } from '../../../state/currentPresetStore'
 import { usePresetBankStore } from '../../../state/presetBankStore'
 import { capturePreset } from '../../../presets/capture'
 import { applyPreset } from '../../../presets/apply'
 import { deletePreset, getPreset, listPresets, savePreset } from '../../../presets/presetStore'
 import { downloadPresetAsFile, readPresetFromFile } from '../../../presets/presetIO'
-import { presetScenesEnabled } from '../../../config/presetScenes'
 import { PRESET_SLOT_COUNT } from '../../../presets/presetBank'
 import type { Preset } from '../../../presets/types'
 import type { GraphRig } from '../../../engine/GraphRig'
@@ -49,18 +47,13 @@ type ConfirmState =
 /**
  * The preset bank surface: a fixed 512-slot grid (see presets/presetBank.ts)
  * where every saved preset lives in a numbered slot, plus the save-as-new /
- * import / export / delete actions around it. Scenes reference bank slots,
- * so in "pick" mode (opened from a scene slot's "PICK" action) each filled
- * slot offers Assign, which points the targeted scene slot at this bank slot.
- * Presets that aren't placed in the bank yet (e.g. imported files, legacy
- * rows) are listed under "Unplaced" and can be placed or assigned from there.
+ * import / export / delete actions around it.
+ * Presets that aren't placed in the bank yet (e.g. imported files) are listed
+ * under "Unplaced" and can be placed from there.
  */
 export function PresetManager({ rig, context }: PresetManagerProps) {
   const isMobile = useIsMobile()
-  const withScenes = presetScenesEnabled()
-  const filterable = isMobile || withScenes
   const open = usePresetManager((s) => s.open)
-  const pickTarget = usePresetManager((s) => s.pickTarget)
   const closeManager = usePresetManager((s) => s.closeManager)
   const bankSlots = usePresetBankStore((s) => s.slots)
   const setBankSlot = usePresetBankStore((s) => s.setSlot)
@@ -124,7 +117,7 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
   const normalizedQuery = filterQuery.trim().toLowerCase()
   const visibleBankSlots = useMemo(() => {
     const all = Array.from({ length: PRESET_SLOT_COUNT }, (_, i) => i)
-    if (!filterable || (!filledOnly && !normalizedQuery)) return all
+    if (!filledOnly && !normalizedQuery) return all
     return all.filter((slot) => {
       const presetId = bankSlots[slot]
       const preset = presetId ? (presetsById.get(presetId) ?? null) : null
@@ -138,15 +131,15 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
         preset.tags.some((t) => t.toLowerCase().includes(normalizedQuery))
       )
     })
-  }, [filterable, filledOnly, normalizedQuery, bankSlots, presetsById])
+  }, [filledOnly, normalizedQuery, bankSlots, presetsById])
   const visibleUnplaced = useMemo(() => {
-    if (!filterable || !normalizedQuery) return unplaced
+    if (!normalizedQuery) return unplaced
     return unplaced.filter(
       (preset) =>
         preset.name.toLowerCase().includes(normalizedQuery) ||
         preset.tags.some((t) => t.toLowerCase().includes(normalizedQuery)),
     )
-  }, [filterable, normalizedQuery, unplaced])
+  }, [normalizedQuery, unplaced])
 
   if (!open) return null
 
@@ -308,28 +301,14 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
             result.missingAssets.map((a) => a.name).join(', '),
         )
       }
-      // Make the loaded preset part of the current scene slot: point the
-      // active scene slot at this preset's bank slot (placing it into the
-      // first free slot if it wasn't placed yet), and set it as the baseline
-      // the SceneBar's Save button diffs against.
-      const bankSlot = bankSlots.indexOf(preset.id)
-      const { activeScene, activeSlot } = useSceneStore.getState()
-      const makeCurrent = (slot: number) => {
-        if (presetScenesEnabled()) usePresetBankStore.getState().setActive(slot)
-        else useSceneStore.getState().assignSlot(activeScene, activeSlot, slot)
-      }
-      if (bankSlot >= 0) {
-        makeCurrent(bankSlot)
+      // Its place in the list is what is current; one that has none gets the first empty place.
+      const placed = bankSlots.indexOf(preset.id)
+      const place = placed >= 0 ? placed : bankSlots.findIndex((s) => s == null)
+      if (place >= 0) {
+        if (placed < 0) setBankSlot(place, preset.id)
+        usePresetBankStore.getState().setActive(place)
       } else {
-        const firstEmpty = bankSlots.findIndex((s) => s == null)
-        if (firstEmpty >= 0) {
-          setBankSlot(firstEmpty, preset.id)
-          makeCurrent(firstEmpty)
-        } else {
-          toast.warning(
-            `Loaded "${preset.name}", but every preset slot is full - not added to the scene`,
-          )
-        }
+        toast.warning(`Loaded "${preset.name}", but every preset slot is full - not placed`)
       }
       useCurrentPresetStore.getState().setSaved(preset)
       closeManager()
@@ -339,32 +318,6 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
     } finally {
       setBusy(false)
     }
-  }
-
-  /** Pick mode: point the targeted scene slot at an existing bank slot. */
-  const handleAssignBankSlot = (bankSlot: number) => {
-    if (!pickTarget || bankSlots[bankSlot] == null) return
-    useSceneStore.getState().assignSlot(pickTarget.scene, pickTarget.slot, bankSlot)
-    closeManager()
-    toast.info(
-      `Assigned preset slot ${bankSlot + 1} to scene ${pickTarget.scene + 1} · slot ${pickTarget.slot + 1}`,
-    )
-  }
-
-  /** Pick mode: place an unplaced preset into the first free bank slot, then point the scene slot at it. */
-  const handleAssignPreset = (preset: Preset) => {
-    if (!pickTarget) return
-    const firstEmpty = bankSlots.findIndex((s) => s == null)
-    if (firstEmpty < 0) {
-      setError('No free preset bank slots.')
-      return
-    }
-    setBankSlot(firstEmpty, preset.id)
-    useSceneStore.getState().assignSlot(pickTarget.scene, pickTarget.slot, firstEmpty)
-    closeManager()
-    toast.info(
-      `Assigned "${preset.name}" to scene ${pickTarget.scene + 1} · slot ${pickTarget.slot + 1}`,
-    )
   }
 
   const handlePlace = (preset: Preset) => {
@@ -524,17 +477,6 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
               }
               onClick={() => moveHere(slot)}
             />
-          ) : pickTarget ? (
-            preset ? (
-              <HardwareButton
-                size="small"
-                label="Assign"
-                ariaLabel={`Assign ${preset.name}`}
-                onClick={() => handleAssignBankSlot(slot)}
-              />
-            ) : (
-              <span className={styles.emptyLabel}>—</span>
-            )
           ) : preset ? (
             isMobile ? (
               <>
@@ -575,23 +517,19 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
                   ariaLabel={`Rename ${preset.name}`}
                   onClick={() => startRename(slot)}
                 />
-                {withScenes && (
-                  <>
-                    <HardwareButton
-                      size="small"
-                      label="Tags"
-                      ariaLabel={`Edit tags of ${preset.name}`}
-                      onClick={() => startTagging(slot, preset)}
-                    />
-                    <HardwareButton
-                      size="small"
-                      label="Move"
-                      ariaLabel={`Move ${preset.name}`}
-                      title="Swap places with another preset or an empty slot"
-                      onClick={() => setMovingSlot(slot)}
-                    />
-                  </>
-                )}
+                <HardwareButton
+                  size="small"
+                  label="Tags"
+                  ariaLabel={`Edit tags of ${preset.name}`}
+                  onClick={() => startTagging(slot, preset)}
+                />
+                <HardwareButton
+                  size="small"
+                  label="Move"
+                  ariaLabel={`Move ${preset.name}`}
+                  title="Swap places with another preset or an empty slot"
+                  onClick={() => setMovingSlot(slot)}
+                />
                 <HardwareButton
                   size="small"
                   label="Export"
@@ -652,14 +590,7 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
               </span>
             </div>
             <div className={styles.rowActions}>
-              {pickTarget ? (
-                <HardwareButton
-                  size="small"
-                  label="Assign"
-                  ariaLabel={`Assign ${preset.name}`}
-                  onClick={() => handleAssignPreset(preset)}
-                />
-              ) : isMobile ? (
+              {isMobile ? (
                 <>
                   <HardwareButton
                     size="small"
@@ -730,12 +661,8 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
       <Dialog
         open={true}
         onClose={closeManager}
-        title={
-          pickTarget
-            ? `ASSIGN TO SCENE ${pickTarget.scene + 1} · SLOT ${pickTarget.slot + 1}`
-            : 'PRESETS'
-        }
-        width={withScenes ? 'min(860px, 92vw)' : 'min(680px, 92vw)'}
+        title="PRESETS"
+        width="min(860px, 92vw)"
         maxHeight="min(80svh, 720px)"
         zIndex={300}
         mobilePresentation="fullscreen"
@@ -745,67 +672,61 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
             icon={<HelpIcon size={14} />}
             iconOnly
             label="Tour this dialog"
-            title="Tour scenes & presets"
+            title="Tour presets & scenes"
             onClick={() => void startTour('scenes-presets')}
           />
         }
       >
-        {!pickTarget && (
-          <div className={styles.saveRow} data-tour="presets-io">
-            <InputField
-              type="text"
-              className={styles.nameInput}
-              placeholder="Preset name"
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              disabled={busy || !rig}
-            />
-            <HardwareButton
-              label="Save Current"
-              onClick={() => void handleSave()}
-              disabled={busy || !rig || newName.trim().length === 0}
-            />
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="application/json"
-              className="srOnly"
-              onChange={(e) => {
-                const file = e.target.files?.[0]
-                if (file) void handleImportFile(file)
-                e.target.value = ''
-              }}
-            />
-            <HardwareButton
-              label="Import"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={busy}
-            />
-          </div>
-        )}
+        <div className={styles.saveRow} data-tour="presets-io">
+          <InputField
+            type="text"
+            className={styles.nameInput}
+            placeholder="Preset name"
+            value={newName}
+            onChange={(e) => setNewName(e.target.value)}
+            disabled={busy || !rig}
+          />
+          <HardwareButton
+            label="Save Current"
+            onClick={() => void handleSave()}
+            disabled={busy || !rig || newName.trim().length === 0}
+          />
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="application/json"
+            className="srOnly"
+            onChange={(e) => {
+              const file = e.target.files?.[0]
+              if (file) void handleImportFile(file)
+              e.target.value = ''
+            }}
+          />
+          <HardwareButton
+            label="Import"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={busy}
+          />
+        </div>
 
-        {filterable && (
-          <div className={styles.filterBar} data-tour="presets-search">
-            <InputField
-              type="search"
-              className={styles.filterInput}
-              placeholder="Filter presets"
-              aria-label="Filter presets"
-              value={filterQuery}
-              onChange={(e) => setFilterQuery(e.target.value)}
-            />
-            <HardwareButton
-              size="small"
-              label={filledOnly ? 'Used only' : 'All slots'}
-              active={filledOnly}
-              onClick={() => setFilledOnly((v) => !v)}
-            />
-          </div>
-        )}
+        <div className={styles.filterBar} data-tour="presets-search">
+          <InputField
+            type="search"
+            className={styles.filterInput}
+            placeholder="Filter presets"
+            aria-label="Filter presets"
+            value={filterQuery}
+            onChange={(e) => setFilterQuery(e.target.value)}
+          />
+          <HardwareButton
+            size="small"
+            label={filledOnly ? 'Used only' : 'All slots'}
+            active={filledOnly}
+            onClick={() => setFilledOnly((v) => !v)}
+          />
+        </div>
 
-        {!pickTarget && !rig && (
-          <p className={styles.hint}>Power on to save the current grid as a preset.</p>
-        )}
+        {!rig && <p className={styles.hint}>Power on to save the current grid as a preset.</p>}
         {movingSlot !== null && (
           <p className={styles.hint} role="status">
             Choose the new place for "{presetsById.get(bankSlots[movingSlot] ?? '')?.name}". A
@@ -862,7 +783,7 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
                 }}
               />
             )}
-            {displayActionSheet.slot !== null && withScenes && (
+            {displayActionSheet.slot !== null && (
               <>
                 <HardwareButton
                   label="Edit tags"

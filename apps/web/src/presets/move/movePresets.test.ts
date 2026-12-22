@@ -1,7 +1,6 @@
 // @vitest-environment node
 import 'fake-indexeddb/auto'
-import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { setPresetScenesForTests } from '../../config/presetScenes'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   bootstrapFactorySetup,
   installOfflineFactorySetup,
@@ -9,8 +8,8 @@ import {
 } from '../../factory/factorySetup'
 import { STARTER_RIGS } from '../../factory/factoryRigs'
 import { listMedia, saveMedia, type MediaItem } from '../../media/mediaDb'
-import { DEFAULT_MIDI_CONFIG, loadMidiConfig, saveMidiConfig } from '../../midi/midiConfigStore'
-import { createEmptyBank, loadSceneBank, saveSceneBank } from '../../scenes/sceneBankStore'
+import { DEFAULT_MIDI_CONFIG, loadMidiConfig } from '../../midi/midiConfigStore'
+import { normalizeBank } from '../../scenes/sceneBankStore'
 import {
   buildDataBundle,
   deleteAllData,
@@ -18,10 +17,16 @@ import {
   readDataBundleFromFile,
 } from '../../settings/dataBundle'
 import { flushPresetBank, usePresetBankStore } from '../../state/presetBankStore'
-import { flushSceneBank, useSceneStore } from '../../state/sceneStore'
-import { STORE_MEDIA, STORE_RIG_LIST } from '../../storage/db'
+import {
+  STORE_MEDIA,
+  STORE_MIDI,
+  STORE_PRESET_BANK,
+  STORE_PRESETS,
+  STORE_RIG_LIST,
+  STORE_SCENES,
+} from '../../storage/db'
 import * as kv from '../../storage/kv'
-import { createEmptyPresetBank, loadPresetBank, savePresetBank } from '../presetBankStore'
+import { createEmptyPresetBank, loadPresetBank } from '../presetBankStore'
 import { getPreset, listPresets, savePreset } from '../presetStore'
 import type { Preset } from '../types'
 import {
@@ -55,19 +60,19 @@ const song = (id: string): MediaItem =>
     tone: { scene: 0, sections: { start: 1 }, follow: true },
   }) as unknown as MediaItem
 
+/** What a version from before scenes left behind, written as it wrote it. */
 async function seedOld() {
-  setPresetScenesForTests(false)
-  await savePreset(preset('verse', -10))
-  await savePreset(preset('solo', -20))
+  await kv.kvPut(STORE_PRESETS, preset('verse', -10))
+  await kv.kvPut(STORE_PRESETS, preset('solo', -20))
   const bank = createEmptyPresetBank()
   bank.slots[4] = 'verse'
   bank.slots[9] = 'solo'
-  await savePresetBank(bank)
-  const scenes = createEmptyBank()
+  await kv.kvPut(STORE_PRESET_BANK, bank)
+  const scenes = normalizeBank({})!
   scenes.scenes[0]!.name = 'Song'
   scenes.scenes[0]!.slots = [4, 9, null, null, null, null, null, null]
-  await saveSceneBank(scenes)
-  await saveMidiConfig({
+  await kv.kvPut(STORE_SCENES, scenes)
+  await kv.kvPut(STORE_MIDI, {
     ...DEFAULT_MIDI_CONFIG,
     mappings: [
       {
@@ -78,7 +83,6 @@ async function seedOld() {
     ],
   })
   await saveMedia(song('tune'))
-  setPresetScenesForTests(true)
 }
 
 /** Everything the app reads after the move. */
@@ -92,11 +96,9 @@ const current = async () => ({
 beforeEach(async () => {
   vi.restoreAllMocks()
   localStorage.clear()
-  setPresetScenesForTests(true)
   await deleteAllData({ signOutTone3000: false })
   await kv.kvClear(STORE_MEDIA)
 })
-afterAll(() => setPresetScenesForTests(false))
 
 describe('moving presets on start', () => {
   it('moves them once, leaves the old data as it was and reports it', async () => {
@@ -162,17 +164,15 @@ describe('moving presets on start', () => {
     expect(usePresetBankStore.getState().slots[0]).toBe('verse')
   })
 
-  it('never writes the old scenes again', async () => {
+  it('never writes the old data again', async () => {
     await seedOld()
     await bootstrapFactorySetup()
-    const before = await loadSceneBank()
-    useSceneStore.getState().renameScene(0, 'Changed')
-    flushSceneBank()
+    const before = await readOldStores()
     usePresetBankStore.getState().setActive(3)
     flushPresetBank()
     await new Promise((r) => setTimeout(r, 300))
-    expect(await loadSceneBank()).toEqual(before)
-    expect((await readOldStores()).presetBank!.active).toBeUndefined()
+    expect((await loadPresetBank())!.active).toBe(3)
+    expect(await readOldStores()).toEqual(before)
   })
 })
 
@@ -204,12 +204,10 @@ describe('the copy of the old data', () => {
     await movePresetsOnce()
     const moved = await current()
     const file = JSON.stringify(await buildDataBundle({ old: true }))
-    setPresetScenesForTests(false)
     const inOld = await readDataBundleFromFile(new File([file], 'old.json'))
     expect(inOld).toMatchObject({ version: 1, presets: [{ id: 'solo' }, { id: 'verse' }] })
     expect(inOld.sceneBank!.scenes[0]!.name).toBe('Song')
 
-    setPresetScenesForTests(true)
     await savePreset(preset('new', 0))
     await importDataBundle(await readDataBundleFromFile(new File([file], 'old.json')))
     expect(await current()).toEqual(moved)
@@ -228,12 +226,6 @@ describe('backups of presets with scenes', () => {
     await bootstrapFactorySetup()
     expect(await current()).toEqual(before)
     expect(await hasOldPresets()).toBe(true)
-  })
-
-  it('are refused by a version that would lose the scenes', async () => {
-    const file = new File([JSON.stringify(await buildDataBundle())], 'new.json')
-    setPresetScenesForTests(false)
-    await expect(readDataBundleFromFile(file)).rejects.toThrow('newer version')
   })
 })
 

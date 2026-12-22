@@ -10,7 +10,6 @@ import {
 } from '../engine/graphValidation'
 import type { PresetRig, StageCapableRig, StagedPresetRig } from '../presets/types'
 import type { PresetScene, StagedBlockSnapshot, StagedEdgeSnapshot } from '../presets/types'
-import { presetScenesEnabled } from '../config/presetScenes'
 import type { SceneWriter } from '../engine/SceneWriter'
 import { liveSceneWriter, openNativeScenes, scenesFromCore } from './nativeScenes'
 import { NativeAnalyser, peakSineSource } from './NativeAnalyser'
@@ -67,11 +66,10 @@ export class NativeGraphRig implements GraphRigControls, PresetRig, StageCapable
   }
 
   /**
-   * Turn on the engine's scenes, if this build uses them. `known` is what they were
+   * Turn on the engine's scenes. `known` is what they were
    * just read to hold, so that it is not all written back.
    */
   async enableScenes(known?: readonly PresetScene[]): Promise<void> {
-    if (!presetScenesEnabled()) return
     this.scenes = await openNativeScenes(this.bridge)
     known?.forEach((scene, i) => {
       for (const [id, settings] of Object.entries(scene.blocks)) this.scenes?.note(i, id, settings)

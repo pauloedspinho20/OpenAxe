@@ -21,9 +21,9 @@ test('drags an EQ band on the curve', async ({ page }, testInfo) => {
   await expect(page.getByRole('button', { name: 'Power off' })).toBeVisible({
     timeout: POWER_ON_TIMEOUT,
   })
-  // The factory scene can land just after power-on and would replace a block added before it.
+  // The starter preset can land just after power-on and would replace a block added before it.
   await expect(page.locator('[aria-label^="Comp block"]')).toBeVisible()
-  await page.getByRole('button', { name: 'Add a block at row 1, column 5' }).click()
+  await page.getByRole('button', { name: 'Add a block at row 1, column 6' }).click()
   await page.getByRole('menuitem', { name: 'EQ', exact: true }).click()
   await page.getByRole('button', { name: 'Effect Details' }).click()
 

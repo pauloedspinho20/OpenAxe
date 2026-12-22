@@ -778,9 +778,13 @@ async function main() {
 
 /** The RIG view shots (hero, workflow, docs components, settings, and all 12 effects). */
 async function captureRigShots(page) {
-  // Enrich Clean (row 1: Comp col 1, EQ col 2, Mixer col 3) into a realistic studio rig:
+  // Enrich the second starter preset, Tone Shaper (row 1: Comp col 1, EQ col 2), into a
+  // realistic studio rig:
   // Row 1: Comp (1,1) -> EQ (1,2) -> Mixer (1,3) -> Delay (1,5) -> Reverb (1,7)
   // Row 2: Gate (2,1) -> Pedal (2,2) -> Amp (2,4) -> Cab (2,5) -> Chorus (2,6)
+  await page.getByRole('button', { name: 'Next preset', exact: true }).click()
+  await page.getByRole('button', { name: '1 Flat', exact: true }).waitFor({ state: 'visible' })
+  await addBlockAt(page, 1, 3, 'Mixer')
   await addBlockAt(page, 1, 5, 'Delay')
   await addBlockAt(page, 1, 7, 'Reverb')
   await addBlockAt(page, 2, 1, 'Gate')
@@ -863,7 +867,12 @@ async function captureRigShots(page) {
   }
   if (want('rig-scene-bar')) {
     await setFinish(page, 'dark')
-    await captureElementShot(page, 'rig-scene-bar', '[data-tour="scene-bar"]', 12, 180)
+    // The preset bar and, right under it, its scenes.
+    await page.waitForTimeout(180)
+    const top = await page.locator('[data-tour="scene-bar"]').boundingBox()
+    const scenes = await page.locator('[data-tour="scene-slots"]').boundingBox()
+    const clip = { x: 0, y: top.y, width: VIEWPORT.width, height: scenes.y + scenes.height - top.y }
+    await writeWebp(await page.screenshot({ type: 'png', clip }), 'rig-scene-bar')
   }
   if (want('tuner-mini-rail')) {
     await setFinish(page, 'dark')
@@ -1002,7 +1011,7 @@ async function captureRigShots(page) {
     })
   }
 
-  // 3. Workflow Tab 2: Presets & 8-Slot Scenes
+  // 3. Workflow Tab 2: Presets & Scenes
   if (want('workflow-presets')) {
     await setFinish(page, 'dark')
     await page.getByRole('button', { name: 'PRESETS', exact: true }).click()
@@ -1073,7 +1082,7 @@ async function captureRigShots(page) {
         if (await enableBtn.isVisible().catch(() => false)) {
           await enableBtn.click()
           await midiDialog
-            .getByText('Preset Slot Triggers')
+            .getByText('Scene Triggers')
             .waitFor({ state: 'visible', timeout: 3000 })
             .catch(() => {})
         }
@@ -1215,7 +1224,18 @@ async function capturePlayer(page) {
     await captureElementShot(page, 'player-setlists', '[data-tour="media-setlists"]', 12, 300)
   }
   if (want('player-tonelink')) {
+    await page.locator('button', { hasText: '+ Marker' }).first().click()
     await page.locator('[data-tour="media-tonelink"] button').first().click()
+    // The start on one scene of a preset, the marker on another.
+    for (const [section, scene] of [
+      ['Start', '1 · Clean'],
+      ['Marker A', '6 · Lead'],
+    ]) {
+      await page.getByRole('combobox', { name: `Preset for ${section}` }).click()
+      await page.getByRole('option', { name: 'Effects Rig' }).click()
+      await page.getByRole('combobox', { name: `Scene for ${section}` }).click()
+      await page.getByRole('option', { name: scene }).click()
+    }
     await page.waitForTimeout(250)
     const popover = page.locator('[role="dialog"], [data-popover-panel]').last()
     if (await popover.isVisible().catch(() => false)) {

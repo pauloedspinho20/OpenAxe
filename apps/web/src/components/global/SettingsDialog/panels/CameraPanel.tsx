@@ -360,7 +360,7 @@ export function CameraPanel() {
         <div className={styles.row}>
           <HardwareSwitch
             labelPosition="left"
-            label="Gesture preset switching"
+            label="Gesture scene & preset switching"
             checked={rigPresetGesturesEnabled}
             onChange={setRigPresetGesturesEnabled}
           />

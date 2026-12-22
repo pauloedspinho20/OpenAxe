@@ -10,6 +10,7 @@ import type { BlockKind } from '../../../engine/blocks/Block'
 import { useCopyToScenes } from '../CopyToScenesDialog/CopyToScenesDialog'
 import { openCatalogForNewBlock } from '../openCatalogForNewBlock'
 import { removeBlockFromPreset } from '../sceneBlockMessages'
+import { sceneUi } from '../../../state/sceneUi'
 import styles from './BlockActionSheet.module.css'
 
 export interface BlockActionSheetProps {
@@ -23,7 +24,6 @@ export function BlockActionSheet({ open, label, blockId, onClose }: BlockActionS
   const blocks = useGraphStore((s) => s.blocks)
   const edges = useGraphStore((s) => s.edges)
   const instance = blockId ? (blocks.find((b) => b.id === blockId) ?? null) : null
-  const hasScenes = useGraphStore((s) => s.scenes !== null)
   const [lastInstance, setLastInstance] = useState<BlockInstance | null>(null)
   if (instance && instance !== lastInstance) {
     setLastInstance(instance)
@@ -228,7 +228,7 @@ export function BlockActionSheet({ open, label, blockId, onClose }: BlockActionS
               onClick={handleBypass}
               fullWidth
             />
-            {hasScenes && (
+            {sceneUi.visible && (
               <HardwareButton
                 label="COPY SETTINGS TO SCENES"
                 onClick={() => {

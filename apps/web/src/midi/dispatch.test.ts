@@ -1,40 +1,35 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest'
 
-const { goToSlotMock, goToSceneMock, nextSceneMock, prevSceneMock } = vi.hoisted(() => ({
-  goToSlotMock: vi.fn(),
-  goToSceneMock: vi.fn(),
-  nextSceneMock: vi.fn(),
-  prevSceneMock: vi.fn(),
+const nav = vi.hoisted(() => ({
+  selectPresetScene: vi.fn(),
+  stepPresetScene: vi.fn(),
+  goToPreset: vi.fn(),
+  nextPreset: vi.fn(),
+  prevPreset: vi.fn(),
 }))
-vi.mock('../scenes/sceneNavigator', () => ({
-  SceneNavigator: {
-    goToSlot: goToSlotMock,
-    goToScene: goToSceneMock,
-    nextScene: nextSceneMock,
-    prevScene: prevSceneMock,
-  },
-}))
+vi.mock('../scenes/sceneNavigator', () => ({ SceneNavigator: nav }))
 
 const { executeMidiAction, executeMidiParamAction } = await import('./dispatch')
 const { useGraphStore } = await import('../state/graphStore')
 
 describe('executeMidiAction', () => {
-  it('calls goToSlot for a slot action', () => {
+  it('selects and steps scenes for the slot actions', () => {
     executeMidiAction({ kind: 'slot', slot: 3 })
-    expect(goToSlotMock).toHaveBeenCalledWith(3, { source: 'midi' })
+    expect(nav.selectPresetScene.mock.lastCall?.[0]).toBe(3)
+    executeMidiAction({ kind: 'nextSlot' })
+    expect(nav.stepPresetScene.mock.lastCall?.[0]).toBe(1)
+    executeMidiAction({ kind: 'prevSlot' })
+    expect(nav.stepPresetScene.mock.lastCall?.[0]).toBe(-1)
   })
 
-  it('calls goToScene for a scene action', () => {
+  it('selects and steps presets for the scene actions', () => {
     executeMidiAction({ kind: 'scene', scene: 12 })
-    expect(goToSceneMock).toHaveBeenCalledWith(12, { source: 'midi' })
-  })
-
-  it('calls nextScene/prevScene', () => {
+    expect(nav.goToPreset.mock.lastCall?.[0]).toBe(12)
     executeMidiAction({ kind: 'nextScene' })
-    expect(nextSceneMock).toHaveBeenCalledWith({ source: 'midi' })
+    expect(nav.nextPreset).toHaveBeenCalledTimes(1)
     executeMidiAction({ kind: 'prevScene' })
-    expect(prevSceneMock).toHaveBeenCalledWith({ source: 'midi' })
+    expect(nav.prevPreset).toHaveBeenCalledTimes(1)
   })
 })
 

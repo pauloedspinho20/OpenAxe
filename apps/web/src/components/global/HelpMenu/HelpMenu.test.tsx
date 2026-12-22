@@ -57,7 +57,7 @@ describe('HelpMenu & HelpSheet', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: /Keyboard Shortcuts/i }))
 
     expect(screen.getByRole('dialog', { name: 'KEYBOARD SHORTCUTS' })).toBeInTheDocument()
-    expect(screen.getByText(/Switch preset slot in current scene/i)).toBeInTheDocument()
+    expect(screen.getByText(/Switch scene of the current preset/i)).toBeInTheDocument()
   })
 
   it('renders mobile HelpSheet with contextual tour and shortcuts actions', () => {

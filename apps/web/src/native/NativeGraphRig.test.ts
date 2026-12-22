@@ -1,5 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { setPresetScenesForTests } from '../config/presetScenes'
+import { describe, expect, it, vi } from 'vitest'
 import { IN_RAIL, OUT_RAIL, jack } from '../engine/gridConfig'
 import { NativeGraphRig } from './NativeGraphRig'
 import type { OpenAxeBridge, OpenAxeIdResult } from './openaxe'
@@ -357,8 +356,6 @@ describe('NativeGraphRig', () => {
 })
 
 describe('preset scenes (issue #712)', () => {
-  afterEach(() => setPresetScenesForTests(false))
-
   function fakeShell() {
     const calls: Record<string, unknown>[] = []
     const ok = (extra = {}) => Promise.resolve({ ok: true, ...extra })
@@ -374,7 +371,6 @@ describe('preset scenes (issue #712)', () => {
   }
 
   it('writes a silent scene in one message, and none of what scenes share', async () => {
-    setPresetScenesForTests(true)
     const { bridge, calls } = fakeShell()
     const rig = new NativeGraphRig(bridge)
     await rig.enableScenes()
@@ -400,12 +396,7 @@ describe('preset scenes (issue #712)', () => {
     ])
   })
 
-  it('stays without scenes when the switch is off or the shell is too old', async () => {
-    const { bridge, calls } = fakeShell()
-    const off = new NativeGraphRig(bridge)
-    await off.enableScenes()
-    expect([off.scenes, calls.length]).toEqual([null, 0])
-    setPresetScenesForTests(true)
+  it('stays without scenes when the shell is too old', async () => {
     const old = new NativeGraphRig({
       scenes: () => Promise.reject(new Error('missing')),
     } as unknown as OpenAxeBridge)
@@ -414,7 +405,6 @@ describe('preset scenes (issue #712)', () => {
   })
 
   it("adopts a DAW project's scenes, and does not write them back", async () => {
-    setPresetScenesForTests(true)
     const { bridge, calls } = fakeShell()
     const scene = (feedback: number) => ({ bypass: false, params: { feedback } })
     const state = {

@@ -87,7 +87,7 @@ The Synth block ships with **14 built-in factory patches** in the **Per-Block Pr
 - **Guitar Filter / EXT**: _Ladder Auto-Wah (EXT)_, _Ladder LFO Wah (EXT)_
 - **MIDI Keys**: _Classic Pluck Keys_, _70s Prog Solo_, _Acid Squelch_, _Noise & LFO Mod FX_
 
-Block presets are **independent of Rig Presets and 8-slot Scenes**: you can load or save per-block presets on any tunable block (Synth, Delay, Reverb, EQ, Compressor, etc.) and reuse them across different rigs. On Desktop and in DAW plugins, user block presets live in the shared `block-presets` store on disk so standalone and plugin instances see the same presets.
+Block presets are **independent of Rig Presets and their 8 Scenes**: you can load or save per-block presets on any tunable block (Synth, Delay, Reverb, EQ, Compressor, etc.) and reuse them across different rigs. On Desktop and in DAW plugins, user block presets live in the shared `block-presets` store on disk so standalone and plugin instances see the same presets.
 
 ---
 

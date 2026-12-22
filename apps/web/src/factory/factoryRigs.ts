@@ -9,13 +9,12 @@
 import type { NamModelBlockKind } from '../engine/blocks/AmpBlock'
 import type { EffectParams } from '../engine/blocks/Block'
 import { IN_RAIL, OUT_RAIL } from '../engine/gridConfig'
-import { presetScenesEnabled } from '../config/presetScenes'
 import type { EffectKind } from '../effects/Effect'
 import { createEmptyPresetBank, loadPresetBank, savePresetBank } from '../presets/presetBankStore'
 import { getPreset, savePreset } from '../presets/presetStore'
 import { createScenes, expandPreset, type SceneColor } from '../presets/scenes'
 import type { Preset, PresetBlockData } from '../presets/types'
-import { FACTORY_PACK, type FactoryPack, type ResolvedPackModel } from './factoryPack'
+import type { ResolvedPackModel } from './factoryPack'
 
 type RigPart =
   | { kind: NamModelBlockKind; modelRef: number }
@@ -180,10 +179,7 @@ export const FACTORY_RIGS: readonly FactoryRig[] = [
 ]
 
 /** "3 presets with 14 scenes", for the text about the download. */
-export function starterRigContents(pack: FactoryPack = FACTORY_PACK): string {
-  if (!presetScenesEnabled()) {
-    return `${pack.presets.length} presets in ${pack.scenes.length} scenes`
-  }
+export function starterRigContents(): string {
   const scenes = FACTORY_RIGS.reduce((sum, rig) => sum + rig.scenes.length, 0)
   return `${FACTORY_RIGS.length} presets with ${scenes} scenes`
 }

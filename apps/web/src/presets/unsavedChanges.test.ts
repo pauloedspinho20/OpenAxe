@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { GraphRig } from '../engine/GraphRig'
 import { useGraphStore } from '../state/graphStore'
 import { useCurrentPresetStore } from '../state/currentPresetStore'
-import { useSceneStore } from '../state/sceneStore'
 import { useSettingsStore } from '../state/settingsStore'
 import type { Preset } from './types'
 import { MIXER_INPUT_COUNT } from '../engine/blocks/MixerBlock'
@@ -35,7 +34,7 @@ describe('presets/unsavedChanges', () => {
   beforeEach(() => {
     useGraphStore.setState({ blocks: [], edges: [], masterLevel: 1, masterMuted: false })
     useCurrentPresetStore.getState().setSaved(null)
-    useSceneStore.setState({ switching: false })
+    useCurrentPresetStore.setState({ switching: false })
     useSettingsStore.setState({ warnUnsavedPreset: true })
   })
 

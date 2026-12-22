@@ -35,7 +35,7 @@ import { NewSongForm } from './tabs/NewSongForm'
 import { createBlankSong } from './tabs/newSong'
 import { syncedScoreSections } from './tabs/sync'
 import { ToneLink, tonePresetNames, useToneFollower } from './ToneLink'
-import { START_KEY, type ToneSection } from './tone'
+import { linkCount, START_KEY, type ToneSection } from './tone'
 import { WorkspacePopover, useRovingToolbar } from './tabs/WorkspaceControls'
 import * as I from './tabs/tabIcons'
 import tabStyles from './tabs/TabWorkspace.module.css'
@@ -943,13 +943,13 @@ function AudioView({
           <span data-tour="media-tonelink" style={{ display: 'inline-flex' }}>
             <WorkspacePopover
               label="Tone"
-              triggerText={live.tone?.scene != null ? `Tone · S${live.tone.scene + 1}` : 'Tone'}
+              triggerText="Tone"
               icon={<I.ToneIcon size={15} />}
-              active={live.tone?.scene != null}
+              active={linkCount(live.tone) > 0}
               tone="on"
               width="tone"
               sheetOnMobile
-              title="Rig tone for this song: a scene, and a slot per marker"
+              title="Rig tone for this song: a preset and scene per marker"
             >
               <ToneLink
                 tone={live.tone ?? null}

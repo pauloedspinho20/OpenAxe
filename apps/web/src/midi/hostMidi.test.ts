@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { setPresetScenesForTests } from '../config/presetScenes'
 import { useGraphStore } from '../state/graphStore'
 import { useMidiStore } from '../state/midiStore'
 
@@ -27,7 +26,6 @@ const map = (id: string, number: number, action: object, match = {}) => ({
 
 describe('MIDI from the DAW', () => {
   beforeEach(async () => {
-    setPresetScenesForTests(true)
     vi.spyOn(SceneNavigator, 'nextPreset').mockImplementation(nextPreset)
     nextPreset.mockReset()
     events = []
@@ -51,7 +49,6 @@ describe('MIDI from the DAW', () => {
   })
   afterEach(() => {
     disconnectMidi()
-    setPresetScenesForTests(false)
     useGraphStore.getState().loadGraph([], [], 1, false)
   })
 

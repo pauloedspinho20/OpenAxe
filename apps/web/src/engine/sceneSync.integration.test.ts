@@ -5,8 +5,7 @@
 // app shows for it.
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { setPresetScenesForTests } from '../config/presetScenes'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { applyPreset } from '../presets/apply'
 import { capturePreset } from '../presets/capture'
 import { completeScene, currentScenes, startsOnInEveryScene } from '../presets/scenes'
@@ -130,7 +129,6 @@ beforeAll(async () => {
 })
 
 beforeEach(async () => {
-  setPresetScenesForTests(true)
   proc = new Processor({ processorOptions: { wasmModule, reverbKind: 8 } })
   const port: any = {
     onmessage: null,
@@ -153,7 +151,6 @@ afterEach(() => {
   unbind()
   setHistoryTarget(null)
 })
-afterAll(() => setPresetScenesForTests(false))
 
 describe('scenes, from the store to the engine', () => {
   it('keeps edits in the scene they were made in', async () => {

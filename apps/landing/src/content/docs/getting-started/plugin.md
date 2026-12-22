@@ -56,9 +56,15 @@ To play the synth or control OpenAxe from a MIDI keyboard or controller, send MI
 
 Factory presets appear in your DAW's preset menu, and your DAW can automate OpenAxe's master level and mute.
 
+## Presets and scenes in the plugin
+
+Your DAW project stores the whole rig with its 8 [scenes](/docs/presets-and-scenes), and reopens on the scene that was active.
+
+To change scene from the timeline or a footswitch, send the plugin MIDI and [map it](/docs/control/midi#map-a-footswitch-to-a-scene-or-preset). Scenes change with the plugin's window closed too. Presets need the window open, and take a moment because another rig loads.
+
 ## Your data in the plugin
 
-The plugin and the desktop app share one data folder, so presets, scenes and models you make in one are in the other. Small preferences, like the theme, are kept separately by each. See [Your data](/docs/your-data).
+The plugin and the desktop app share one data folder, so presets, scenes and models you make in one are in the other. Update both at the same time: an older one can't open presets saved by a newer one. Small preferences, like the theme, are kept separately by each. See [Your data](/docs/your-data).
 
 ## Next
 
