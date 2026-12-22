@@ -349,6 +349,31 @@ static void TestStagedDiscard() {
   openaxe_graph_destroy(parent);
 }
 
+// Old rigs are used again (issue #730). None may bring its scenes or channels along.
+static void TestEveryStagedRigStartsPlain() {
+  OpenAxeGraph* parent = openaxe_graph_create();
+  openaxe_enable_scenes(parent);
+  openaxe_reset(parent, kSampleRate, kMaxBlock);
+  Sine sine;
+  StereoBuffers bufs;
+  for (int i = 0; i < 6; ++i) {
+    OpenAxeGraph* staged = openaxe_staged_graph_create(parent);
+    OPENAXE_EXPECT(openaxe_scenes_enabled(staged) == 0);
+    OPENAXE_EXPECT(openaxe_channels_enabled(staged) == 0);
+    const bool channels = i % 2 == 0;
+    if (channels) OPENAXE_EXPECT(openaxe_enable_channels(staged) == 1);
+    openaxe_enable_scenes(staged);
+    OPENAXE_EXPECT(openaxe_current_scene(staged) == 0);
+    openaxe_recall_scene(staged, 5);
+    const int32_t amp = AddWiredBlock(staged, OPENAXE_BLOCK_AMP);
+    OPENAXE_EXPECT(openaxe_get_channel(staged, amp) == (channels ? 0 : -1));
+    openaxe_reset(staged, kSampleRate, kMaxBlock);
+    OPENAXE_EXPECT(openaxe_staged_graph_commit(parent, staged, 5, 20) == 1);
+    RunUntilIdle(parent, sine, bufs);
+  }
+  openaxe_graph_destroy(parent);
+}
+
 // Two threads: audio (process) vs control (Tier-1 writes + one commit).
 // Mirrors api_threading_test's pattern; run this binary under TSan too.
 static void TestConcurrentProcessAndControl() {
@@ -415,6 +440,7 @@ int main() {
   TestValidationAndBusy();
   TestDrainTiming();
   TestStagedDiscard();
+  TestEveryStagedRigStartsPlain();
   TestConcurrentProcessAndControl();
 
   if (openaxe::test::g_failures == 0) std::printf("rig_switch_test: all passed\n");

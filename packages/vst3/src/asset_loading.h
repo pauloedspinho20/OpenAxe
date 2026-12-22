@@ -15,10 +15,9 @@
 #include <string>
 #include <vector>
 
+#include "openaxe/live_load.h"
+
 struct OpenAxeGraph;
-namespace openaxe {
-struct LiveGraph;
-}
 
 namespace openaxe_vst3::assets {
 
@@ -75,7 +74,8 @@ LoadResult LoadNamModelFromJson(OpenAxeGraph* graph, int32_t block_id,
 LoadResult LoadIrWavFromBytes(OpenAxeGraph* graph, int32_t block_id,
                               const uint8_t* wav_bytes, size_t wav_size,
                               std::string* error = nullptr,
-                                const openaxe::LiveGraph* live = nullptr);
+                              const openaxe::LiveGraph* live = nullptr, int32_t channel = -1,
+                              const openaxe::AssetSource& source = {});
 
 // ── Model info surfaced to the editor (so users can trade fidelity for CPU) ──
 struct ModelInfo {

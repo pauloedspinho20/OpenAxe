@@ -90,7 +90,8 @@ class OpenAxePlugin final : public iplug::Plugin {
   int LoadNamModelFromPath(int32_t block_id, const std::string& path, std::string* error = nullptr);
   int LoadNamModelFromJson(int32_t block_id, const std::string& json, std::string* error = nullptr);
   int LoadIrWavFromPath(int32_t block_id, const std::string& path, std::string* error = nullptr);
-  int LoadIrWavFromBytes(int32_t block_id, const std::vector<uint8_t>& wav_bytes, std::string* error = nullptr);
+  int LoadIrWavFromBytes(int32_t block_id, const std::vector<uint8_t>& wav_bytes, std::string* error = nullptr,
+                         int32_t channel = -1, const openaxe::AssetSource& source = {});
   // Dialog → load (returns LoadResult as int; *error has readable message).
   // Empty path / cancel returns Cancelled without touching the graph.
   int PickAndLoadNamModel(int32_t block_id, std::string* error = nullptr);

@@ -46,7 +46,20 @@ function sameBlock(a: PresetBlockData, b: PresetBlockData): boolean {
   ) {
     return false
   }
-  return sameParams(a, b)
+  return sameParams(a, b) && sameChannels(a, b)
+}
+
+function sameChannels(a: PresetBlockData, b: PresetBlockData): boolean {
+  if (!a.channels || !b.channels) return a.channels === b.channels
+  return b.channels.every((y, i) => {
+    const x = a.channels![i] ?? null
+    if (!x || !y) return x === y
+    return (
+      (x.modelId ?? null) === (y.modelId ?? null) &&
+      (x.irId ?? null) === (y.irId ?? null) &&
+      sameParams({ kind: a.kind, params: x.params }, { kind: a.kind, params: y.params })
+    )
+  })
 }
 
 function sameParams(
@@ -84,6 +97,8 @@ export function presetContentEquals(a: Preset, b: Preset): boolean {
 }
 
 function shared(block: PresetBlockData): PresetBlockData {
+  // Which channel shows is the scene's; the channels themselves are compared whole.
+  if (block.channels) return { ...block, bypass: false, params: {}, modelId: null, irId: null }
   const own = ownParams(block.params)
   const params = Object.fromEntries(Object.entries(block.params).filter(([key]) => !(key in own)))
   return { ...block, bypass: false, params }
@@ -99,6 +114,7 @@ function sameScene(a: PresetScene, b: PresetScene, blocks: PresetBlockData[]): b
       if (!x || !y) return x === y
       return (
         !!x.bypass === !!y.bypass &&
+        x.channel === y.channel &&
         (x.params === y.params ||
           sameParams({ kind, params: ownParams(x.params) }, { kind, params: ownParams(y.params) }))
       )

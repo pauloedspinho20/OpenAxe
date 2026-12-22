@@ -1,11 +1,12 @@
 import type { StoreApi, UseBoundStore } from 'zustand'
-import type { GraphState } from '../state/graphStore'
+import type { BlockInstance, GraphState } from '../state/graphStore'
 import { useEngineVersion } from '../state/engineVersion'
 import type { Block, BlockKind, EffectParams } from './blocks/Block'
 import type { Jack } from './gridConfig'
 import type { ConnectResult } from './GraphRig'
 import type { PresetBlock } from '../presets/types'
-import { sceneSettings } from '../presets/scenes'
+import { currentChannels } from '../presets/channels'
+import { sceneSettings, soundOf } from '../presets/scenes'
 import type { SceneWriter } from './SceneWriter'
 import type { ConnectResult as ValidatableConnectResult } from './graphValidation'
 
@@ -51,8 +52,33 @@ interface AppliedBlockState {
 }
 
 /**
+ * Bring a block's channels in line with the store's, and put it on the one it should
+ * be on unless the scene is about to change. Returns true when it moved.
+ */
+function syncChannels(
+  rig: GraphRigControls,
+  engine: SceneWriter,
+  block: BlockInstance,
+  leaving: boolean,
+): boolean {
+  const now = engine.channelOf(block.id)
+  const next = block.channel ?? 0
+  const stays = !leaving && now === next
+  const live = rig.getBlock(block.id) as unknown as PresetBlock | null
+  currentChannels(block).forEach((content, i) => {
+    // The one that plays gets its knob moves as ordinary block writes.
+    if (!content || (stays && i === now)) return
+    engine.writeChannel(block.id, block.kind, i, content.params)
+    if (live?.assets?.startAsCopy(i)) engine.setChannelLoading(block.id, i, true)
+  })
+  if (leaving || stays) return false
+  engine.selectChannel(block.id, next)
+  return true
+}
+
+/**
  * Bring the engine's scenes in line with the store's, ending on the store's current
- * scene. Returns true when the scene changed.
+ * scene. Returns true when the scene, or a block's channel, changed.
  */
 function syncScenes(
   rig: GraphRigControls,
@@ -64,10 +90,19 @@ function syncScenes(
   if (!scenes) return false
   const from = engine.live
   const leaving = from !== activeScene
+  const moved = new Set<string>()
   for (const block of blocks) {
+    const byChannel = engine.channels && block.channels !== undefined
+    if (byChannel && syncChannels(rig, engine, block, leaving)) {
+      moved.add(block.id)
+      if (block.bypass !== undefined) {
+        ;(rig.getBlock(block.id) as MaybeBypassable | null)?.setBypass?.(block.bypass)
+      }
+    }
     for (let i = 0; i < scenes.length; i++) {
-      const settings = sceneSettings({ blocks, scenes, activeScene }, i, block)
-      if (!settings) continue
+      const own = sceneSettings({ blocks, scenes, activeScene }, i, block)
+      if (!own) continue
+      const settings = byChannel ? own : soundOf(block, own)
       if (i !== from) {
         engine.writeBlock(i, block.id, block.kind, settings)
       } else if (leaving) {
@@ -75,7 +110,9 @@ function syncScenes(
         const applied = positions.get(block.id)
         const instance = rig.getBlock(block.id)
         const fresh = applied?.instance !== instance
-        if (fresh || applied?.params !== settings.params) {
+        if (byChannel) {
+          engine.selectChannel(block.id, settings.channel ?? 0)
+        } else if (fresh || applied?.params !== settings.params) {
           rig.setBlockParams(block.id, settings.params)
         }
         if (settings.bypass !== undefined && (fresh || applied?.bypass !== settings.bypass)) {
@@ -89,13 +126,15 @@ function syncScenes(
     engine.setLevel(i, scene.level)
     engine.setLabel(i, scene.name, scene.color ?? '')
   })
-  if (!leaving) return false
+  if (!leaving && moved.size === 0) return false
 
   engine.recall(activeScene)
   // The engine has these settings already: only the app's copies need to follow.
   for (const block of blocks) {
+    if (!leaving && !moved.has(block.id)) continue
     const instance = rig.getBlock(block.id)
     const live = instance as unknown as PresetBlock | null
+    if (live?.assets) live.assets.channel = block.channel ?? 0
     const snapshot = live?.snapshotBlockState?.()
     if (snapshot) {
       live?.restoreBlockState?.({
@@ -167,6 +206,7 @@ async function reconcile(
     const sameInstance = 'instance' in applied && applied.instance === instance
     if (!sameInstance || applied.params !== block.params) {
       rig.setBlockParams(block.id, block.params)
+      if (block.channels) rig.scenes?.noteChannel(block.id, block.channel ?? 0, block.params)
       applied.params = block.params
     }
     if (block.bypass !== undefined && (!sameInstance || applied.bypass !== block.bypass)) {

@@ -103,11 +103,17 @@ export interface RigBlockPort {
   /** A hardware Return's latency for delay compensation, ms (0 = off) - issue #566. */
   setRelayCompensation(blockId: string, ms: number): void
   setTrim(blockId: string, input?: number, output?: number): void
-  loadModel(blockId: string, json: string, slimSize?: number): Promise<RigModelInfo>
-  unloadModel(blockId: string): Promise<void>
+  /** `channel`: for a block with channels (issue #730). */
+  loadModel(
+    blockId: string,
+    json: string,
+    slimSize?: number,
+    channel?: number,
+  ): Promise<RigModelInfo>
+  unloadModel(blockId: string, channel?: number): Promise<void>
   setSlimSize(blockId: string, slimSize: number): Promise<void>
-  loadIr(blockId: string, samples: Float32Array): Promise<void>
-  unloadIr(blockId: string): Promise<void>
+  loadIr(blockId: string, samples: Float32Array, channel?: number): Promise<void>
+  unloadIr(blockId: string, channel?: number): Promise<void>
 }
 
 interface WorkletReply {
@@ -314,7 +320,13 @@ export class RigWorkletNode {
     message: Record<string, unknown>,
     transfer?: Transferable[],
   ): Promise<WorkletReply> {
-    if (this.node.context?.state !== 'running') return this.request(message, transfer)
+    if (this.node.context?.state !== 'running') {
+      if (message.channel === undefined) return this.request(message, transfer)
+      // Only the queued way knows channels; with nothing playing it can run at once.
+      const reply = this.request({ ...message, live: true }, transfer)
+      this.node.port.postMessage({ type: 'finishLoads' })
+      return reply
+    }
     this.loadsOut++
     this.nudgeTimer ??= setInterval(
       () => this.node.port.postMessage({ type: 'nudgeLoads' }),
@@ -569,12 +581,18 @@ export class RigWorkletNode {
   // ── NAM models / IR ─────────────────────────────────────────────────────
 
   /** Load a capture from its .nam JSON content. Rejects if the core refuses it. */
-  async loadModel(blockId: string, json: string, slimSize?: number): Promise<RigModelInfo> {
+  async loadModel(
+    blockId: string,
+    json: string,
+    slimSize?: number,
+    channel?: number,
+  ): Promise<RigModelInfo> {
     const bytes = new TextEncoder().encode(json)
     const reply = await this.load(
       {
         type: 'loadModel',
         block: blockId,
+        channel,
         bytes: bytes.buffer,
         byteLength: bytes.byteLength,
         ...(slimSize === undefined ? {} : { slimSize }),
@@ -586,8 +604,8 @@ export class RigWorkletNode {
     return reply.info
   }
 
-  async unloadModel(blockId: string): Promise<void> {
-    await this.load({ type: 'unloadModel', block: blockId })
+  async unloadModel(blockId: string, channel?: number): Promise<void> {
+    await this.load({ type: 'unloadModel', block: blockId, channel })
   }
 
   async setSlimSize(blockId: string, slimSize: number): Promise<void> {
@@ -595,12 +613,12 @@ export class RigWorkletNode {
   }
 
   /** Install a decoded (mono, context-rate) IR on a cab block. */
-  async loadIr(blockId: string, samples: Float32Array): Promise<void> {
-    await this.load({ type: 'loadIr', block: blockId, samples }, [samples.buffer])
+  async loadIr(blockId: string, samples: Float32Array, channel?: number): Promise<void> {
+    await this.load({ type: 'loadIr', block: blockId, samples, channel }, [samples.buffer])
   }
 
-  async unloadIr(blockId: string): Promise<void> {
-    await this.load({ type: 'unloadIr', block: blockId })
+  async unloadIr(blockId: string, channel?: number): Promise<void> {
+    await this.load({ type: 'unloadIr', block: blockId, channel })
   }
 
   // ── Gapless staged switching (issue #367) ─────────────────────────────
@@ -613,6 +631,29 @@ export class RigWorkletNode {
   /** Give the live or staged graph its eight scenes. False when the WASM is too old. */
   async enableScenes(stage: boolean): Promise<boolean> {
     return (await this.request({ type: 'enableScenes', stage })).ok
+  }
+
+  // ── Channels (issue #730) ─────────────────────────────────────────────
+
+  /** Give the live or staged graph channels. Before enableScenes; false when it cannot. */
+  async enableChannels(stage: boolean): Promise<boolean> {
+    return (await this.request({ type: 'enableChannels', stage })).ok
+  }
+
+  selectChannel(blockId: string, channel: number, stage: boolean): void {
+    // Knob moves still waiting for a frame belong to the channel being left.
+    if (!stage) this.flushParams()
+    this.send({ type: 'selectChannel', block: blockId, channel, stage })
+  }
+
+  /** Apply block writes to one channel, whether or not it plays. */
+  writeChannel(blockId: string, channel: number, writes: SceneWrite[], stage: boolean): void {
+    if (!stage) this.flushParams()
+    this.send({ type: 'writeChannel', block: blockId, channel, writes, stage })
+  }
+
+  setChannelLoading(blockId: string, channel: number, loading: boolean, stage: boolean): void {
+    this.send({ type: 'setChannelLoading', block: blockId, channel, loading, stage })
   }
 
   recallScene(scene: number, stage: boolean): void {
@@ -736,12 +777,18 @@ export class RigWorkletNode {
     this.send({ type: 'setTrim', block: blockId, input, output, stage: true })
   }
 
-  async loadModelStaged(blockId: string, json: string, slimSize?: number): Promise<RigModelInfo> {
+  async loadModelStaged(
+    blockId: string,
+    json: string,
+    slimSize?: number,
+    channel?: number,
+  ): Promise<RigModelInfo> {
     const bytes = new TextEncoder().encode(json)
     const reply = await this.load(
       {
         type: 'loadModel',
         block: blockId,
+        channel,
         bytes: bytes.buffer,
         byteLength: bytes.byteLength,
         ...(slimSize === undefined ? {} : { slimSize }),
@@ -754,20 +801,22 @@ export class RigWorkletNode {
     return reply.info
   }
 
-  async unloadModelStaged(blockId: string): Promise<void> {
-    await this.load({ type: 'unloadModel', block: blockId, stage: true })
+  async unloadModelStaged(blockId: string, channel?: number): Promise<void> {
+    await this.load({ type: 'unloadModel', block: blockId, channel, stage: true })
   }
 
   async setSlimSizeStaged(blockId: string, slimSize: number): Promise<void> {
     await this.request({ type: 'setSlimSize', block: blockId, value: slimSize, stage: true })
   }
 
-  async loadIrStaged(blockId: string, samples: Float32Array): Promise<void> {
-    await this.load({ type: 'loadIr', block: blockId, samples, stage: true }, [samples.buffer])
+  async loadIrStaged(blockId: string, samples: Float32Array, channel?: number): Promise<void> {
+    await this.load({ type: 'loadIr', block: blockId, samples, channel, stage: true }, [
+      samples.buffer,
+    ])
   }
 
-  async unloadIrStaged(blockId: string): Promise<void> {
-    await this.load({ type: 'unloadIr', block: blockId, stage: true })
+  async unloadIrStaged(blockId: string, channel?: number): Promise<void> {
+    await this.load({ type: 'unloadIr', block: blockId, channel, stage: true })
   }
 
   // ── Meters ──────────────────────────────────────────────────────────────

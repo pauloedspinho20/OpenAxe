@@ -67,14 +67,20 @@ LiveLoad LoadLive(const LiveGraph& live, int32_t block_id, int32_t channel, Begi
   return LiveLoad::kRejected;
 }
 
-// `path` is where the model came from, or empty.
+// What a saved rig calls a model or IR, and how it finds it again: a file's path, or
+// the web app's id for it. Either may be empty.
+struct AssetSource {
+  std::string name;
+  std::string path;
+};
+
 inline OpenAxeLoadResult LoadModelLive(const LiveGraph& live, int32_t block_id, int32_t channel,
-                                       const std::string& json, const std::string& path = {}) {
+                                       const std::string& json, const AssetSource& source = {}) {
   if (json.empty()) return OPENAXE_LOAD_INVALID_FORMAT;
   const LiveLoad done = LoadLive(live, block_id, channel, [&](double rate, int32_t block) {
     OpenAxeAsset* const asset =
         openaxe_asset_begin_model(json.data(), static_cast<int32_t>(json.size()), rate, block, -1.0);
-    openaxe_asset_set_source(asset, nullptr, path.c_str());
+    openaxe_asset_set_source(asset, source.name.empty() ? nullptr : source.name.c_str(), source.path.c_str());
     return asset;
   });
   if (done == LiveLoad::kDone) return OPENAXE_LOAD_OK;
@@ -88,10 +94,13 @@ inline OpenAxeLoadResult LoadModelLive(const LiveGraph& live, int32_t block_id, 
 }
 
 // The IR's length in samples, or 0 if it could not be loaded.
-inline int32_t LoadIrLive(const LiveGraph& live, int32_t block_id, int32_t channel, const uint8_t* wav, size_t size) {
+inline int32_t LoadIrLive(const LiveGraph& live, int32_t block_id, int32_t channel, const uint8_t* wav, size_t size,
+                          const AssetSource& source = {}) {
   if (size == 0) return 0;
   const LiveLoad done = LoadLive(live, block_id, channel, [&](double rate, int32_t block) {
-    return openaxe_asset_begin_ir_wav(wav, static_cast<int32_t>(size), rate, block);
+    OpenAxeAsset* const asset = openaxe_asset_begin_ir_wav(wav, static_cast<int32_t>(size), rate, block);
+    openaxe_asset_set_source(asset, source.name.empty() ? nullptr : source.name.c_str(), source.path.c_str());
+    return asset;
   });
   int32_t length = 0;
   if (done == LiveLoad::kDone) {

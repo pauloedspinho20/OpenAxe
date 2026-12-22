@@ -75,6 +75,18 @@ if (saved) {
 only; it doesn't fetch from Tone3000 when an asset is missing locally. Wiring that fallback in is
 the Tone3000 Integration epic's job.
 
+## Channels (`channels.ts`)
+
+A preset with `hasChannels` gives each amp, cab and other model block four channels, A to D. Each has
+its own knobs and its own model or IR, in the block's `channels` list; `null` is a channel nobody has
+used, which starts as a copy of the current one. A scene stores only which channel a block is on and
+whether it is bypassed. Presets without the flag keep their knobs per scene.
+
+The channel a block is on also shows in its own `params`, `modelId` and `irId`, so code that knows
+nothing about channels reads the right values. `applyPreset` returns once the current scene's channels
+are loaded; `loadWaitingChannels` loads the rest while the preset plays. A model that is not on this
+device keeps its reference, so saving again does not lose it.
+
 ## Storage (`presetStore.ts`) and sharing (`presetIO.ts`)
 
 `presetStore.ts` is plain CRUD (`savePreset`/`getPreset`/`deletePreset`/`listPresets`) against a
