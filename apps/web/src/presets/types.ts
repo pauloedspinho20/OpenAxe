@@ -2,6 +2,7 @@ import type { BlockKind, EffectParams } from '../engine/blocks/Block'
 import type { Jack } from '../engine/gridConfig'
 import type { SceneColor } from './scenes'
 import type { SceneWriter } from '../engine/SceneWriter'
+import type { LoopLink } from '../looper/loopStore'
 
 export interface PresetBlockData {
   id: string
@@ -17,6 +18,8 @@ export interface PresetBlockData {
   /** Cab blocks only. */
   irId?: string | null
   irName?: string | null
+  /** Looper: the saved loop that opens with the preset, by reference (issue #717). */
+  loop?: LoopLink
 }
 
 export interface PresetEdgeData {

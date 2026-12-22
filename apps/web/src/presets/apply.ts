@@ -10,6 +10,7 @@ import { dropExtraLoopers } from '../engine/blocks/onePerRig'
 import { normalizeRelays } from '../engine/blocks/relays'
 import type { SceneWriter } from '../engine/SceneWriter'
 import { expandPreset } from './scenes'
+import { openLinkedLoop } from '../looper/loopStore'
 
 export interface MissingAsset {
   blockId: string
@@ -137,6 +138,17 @@ export async function applyPreset(
   // send/return now, so migrate before anything reaches it.
   preset = { ...preset, blocks: normalizeRelays(preset.blocks) }
   preset = dropExtraLoopers(expandPreset(preset))
+  const result = await applyToRig(context, preset, rig, store)
+  openLinkedLoop(rig, preset.blocks.find((b) => b.kind === 'looper')?.loop)
+  return result
+}
+
+async function applyToRig(
+  context: AudioContext,
+  preset: Preset,
+  rig: PresetRig,
+  store: UseBoundStore<StoreApi<GraphState>>,
+): Promise<ApplyPresetResult> {
   if (isStageCapable(rig)) {
     try {
       return await applyPresetStaged(context, preset, rig, store)
@@ -221,6 +233,7 @@ function syncStore(store: UseBoundStore<StoreApi<GraphState>>, preset: Preset): 
       col: b.col,
       ...(b.bypass !== undefined && { bypass: b.bypass }),
       params: b.params,
+      ...(b.loop && { loop: b.loop }),
     })),
     preset.edges.map((e) => ({ id: e.id, from: e.from, to: e.to })),
     preset.masterLevel,

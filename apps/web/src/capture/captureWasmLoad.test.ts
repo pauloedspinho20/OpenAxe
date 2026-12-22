@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
 
-import { instantiateGuarded } from './captureWasm'
+import { instantiateGuarded } from '../engine/coreModule'
 
 /** Like an Emscripten factory: calls instantiateWasm and resolves only via `success`. */
 function fakeFactory(onReady: () => void) {

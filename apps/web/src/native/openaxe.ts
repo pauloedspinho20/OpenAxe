@@ -261,6 +261,11 @@ export interface OpenAxeBridge {
   looperPedal(args: { command: number; pressed: boolean; hasRelease: boolean }): Promise<OpenAxeOk>
   /** The core's OpenAxeLooperStatusField values, or null without a Looper. */
   looperStatus(): Promise<OpenAxeOk & { status: number[] | null }>
+  /**
+   * Saving, loading and exporting a loop (issue #717): `start` one, then `poll` until
+   * it is done. The audio stays in the shell; see packages/shared's loop_files.h.
+   */
+  looperFile(args: OpenAxeLoopFileArgs): Promise<OpenAxeLoopFileReply>
   /** Send/Return relay link (issue #566): a Send's bus, or the bus a Return reads (0 = unlinked). */
   setRelayLink(args: { blockId: string; link: number; stage?: boolean }): Promise<OpenAxeOk>
   /** Hardware I/O of a relay (issue #566): 0 = none, 1..16 mono channel, 100 + N pair N/N+1. */
@@ -453,6 +458,22 @@ export interface OpenAxeMidiInputs extends OpenAxeOk {
 }
 
 /** openAxe.synthTracking (#595): Hz (0 = nothing confident), confidence 0..1, note on. */
+export type OpenAxeLoopFileArgs =
+  | { op: 'start'; task: 'save' | 'load' | 'export'; key?: string; name?: string }
+  | { op: 'poll' | 'cancel' }
+
+export interface OpenAxeLoopFileReply {
+  ok: boolean
+  done?: boolean
+  progress?: number
+  frames?: number
+  sampleRate?: number
+  /** Where an export went. */
+  path?: string
+  reason?: string
+  error?: string
+}
+
 export interface OpenAxeSynthTracking {
   ok: true
   hz: number
@@ -670,6 +691,9 @@ class NativeBridge implements OpenAxeBridge {
   }
   looperStatus() {
     return this.call<OpenAxeOk & { status: number[] | null }>('looperStatus')
+  }
+  looperFile(args: OpenAxeLoopFileArgs) {
+    return this.call<OpenAxeLoopFileReply>('looperFile', args)
   }
   setRelayLink(args: { blockId: string; link: number; stage?: boolean }) {
     return this.call<OpenAxeOk>('setRelayLink', args)

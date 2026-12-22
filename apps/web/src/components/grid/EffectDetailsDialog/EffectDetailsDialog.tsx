@@ -25,6 +25,7 @@ import { BlockPresetBar } from '../BlockPresetBar/BlockPresetBar'
 import { EqCurve } from '../EqCurve/EqCurve'
 import { EqGraphicPanel } from '../EqGraphicPanel/EqGraphicPanel'
 import { SynthDetailsPanel } from '../SynthPanel/SynthDetailsPanel'
+import { LooperLibrary } from '../../looper/LooperLibrary'
 import { knobMapping } from '../../../effects/knobTaper'
 import { ParamToggle } from '../../global/ParamToggle/ParamToggle'
 import { ParamMidiMenu } from '../../midi/ParamMidiMenu/ParamMidiMenu'
@@ -430,6 +431,12 @@ function EffectDetailsDialogBody({
                   </div>
                 )}
               </>
+            )}
+            {open && kind === 'looper' && blockId && (
+              <div className={styles.section}>
+                <span className={styles.sectionTitle}>Saved loops</span>
+                <LooperLibrary blockId={blockId} rig={rig} />
+              </div>
             )}
           </>
         )}

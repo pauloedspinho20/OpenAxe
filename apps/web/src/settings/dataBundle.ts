@@ -13,7 +13,7 @@
  * The Tone3000 OAuth refresh token is deliberately excluded - it's a live
  * credential, not app data.
  */
-import { STORE_LIBRARY, STORE_MEDIA, STORE_SETLISTS } from '../storage/db'
+import { STORE_LIBRARY, STORE_LOOPS, STORE_MEDIA, STORE_SETLISTS } from '../storage/db'
 import {
   clearCachedAssets,
   deleteCachedAsset,
@@ -22,6 +22,7 @@ import {
   listCachedAssetIds,
   putCachedAsset,
 } from '../engine/assetCache'
+import { isLoopAssetId } from '../looper/loopLibrary'
 import { isMediaAssetId } from '../media/mediaDb'
 import { isSoundFontAssetId } from '../media/tabs/soundfonts'
 import { base64ToBlob, blobToBase64 } from '../storage/base64'
@@ -233,7 +234,7 @@ export async function buildDataBundle({ old = false } = {}): Promise<DataBundle>
   const assets: DataBundleAsset[] = []
   // Media-center files (backing tracks, scores) are user files of their own,
   // often hundreds of MB - they stay out of the settings backup.
-  for (const id of assetIds.filter((a) => !isMediaAssetId(a))) {
+  for (const id of assetIds.filter((a) => !isMediaAssetId(a) && !isLoopAssetId(a))) {
     const blob = await getCachedAsset(id)
     if (!blob) continue
     assets.push({
@@ -367,9 +368,9 @@ export async function importDataBundle(bundle: DataBundle): Promise<void> {
   // can overwrite the imported banks with stale pre-import state.
   usePresetBankStore.getState().reset()
 
-  // Clear everything but the media library (see buildDataBundle).
+  // Clear everything but the media and loop libraries (see buildDataBundle).
   for (const id of await listCachedAssetIds()) {
-    if (!isMediaAssetId(id)) await deleteCachedAsset(id)
+    if (!isMediaAssetId(id) && !isLoopAssetId(id)) await deleteCachedAsset(id)
   }
   await kvClear(STORE_LIBRARY)
   // The copy of the old data is not part of a backup, so it stays.
@@ -452,11 +453,13 @@ export async function getAssetCacheStats(): Promise<{ count: number; bytes: numb
 
 /** Clears only the downloaded model/IR cache - library metadata/presets/scenes are untouched. */
 export async function clearAssetCache(): Promise<void> {
-  // The media library's files are the user's own, not a re-downloadable cache.
+  // Media files and saved loops are the user's own, not a re-downloadable cache.
   for (const id of await listCachedAssetIds()) {
     // SoundFonts are listed in the settings store (and imports can't be re-downloaded):
     // wiping their bytes would leave them shown as installed but unloadable.
-    if (!isMediaAssetId(id) && !isSoundFontAssetId(id)) await deleteCachedAsset(id)
+    if (!isMediaAssetId(id) && !isLoopAssetId(id) && !isSoundFontAssetId(id)) {
+      await deleteCachedAsset(id)
+    }
   }
 }
 
@@ -471,6 +474,7 @@ export async function deleteAllData(options: { signOutTone3000: boolean }): Prom
 
   await clearCachedAssets()
   await kvClear(STORE_MEDIA)
+  await kvClear(STORE_LOOPS)
   await kvClear(STORE_SETLISTS)
   await kvClear(STORE_LIBRARY)
   await deleteOldPresets()

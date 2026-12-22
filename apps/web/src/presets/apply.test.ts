@@ -9,6 +9,8 @@ const { getCachedAssetMock } = vi.hoisted(() => ({ getCachedAssetMock: vi.fn() }
 vi.mock('../engine/assetCache', () => ({ getCachedAsset: getCachedAssetMock }))
 
 const { applyPreset } = await import('./apply')
+const { capturePreset } = await import('./capture')
+const { presetContentEquals } = await import('./unsavedChanges')
 
 function createMockBlock(overrides: Partial<PresetBlock> = {}): PresetBlock {
   return {
@@ -457,5 +459,21 @@ describe('applyPreset (staged)', () => {
 
     expect(rig.adoptStage).toHaveBeenCalled()
     expect(useSelection.getState().selectedBlockId).toBe('a')
+  })
+
+  it('brings the linked loop along without waiting for it, and captures it again (#717)', async () => {
+    const load = vi.fn(() => new Promise<void>(() => {}))
+    const rig = Object.assign(createMockStagedRig(), { loopFiles: { load } })
+    const loop = { id: 'x', name: 'Riff' }
+    const preset = emptyPreset({
+      blocks: [{ id: 'l', kind: 'looper', row: 0, col: 0, params: {}, loop }],
+    })
+    await applyPreset(createMockContext(), preset, rig, useGraphStore)
+    await vi.waitFor(() => expect(load).toHaveBeenCalledWith('loop:x', expect.anything()))
+    const captured = capturePreset('p1', 'Test', rig, useGraphStore)
+    expect(captured.blocks[0]?.loop).toEqual(loop)
+    expect(presetContentEquals(preset, captured)).toBe(true)
+    useGraphStore.getState().setBlockLoop('l', null)
+    expect(presetContentEquals(preset, capturePreset('p1', 'Test', rig, useGraphStore))).toBe(false)
   })
 })

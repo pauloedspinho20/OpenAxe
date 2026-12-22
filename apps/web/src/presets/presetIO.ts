@@ -52,7 +52,7 @@ function validatePreset(value: unknown): Preset {
     validateEdge(edge)
   }
 
-  const blocks = preset.blocks as PresetBlockData[]
+  const blocks = (preset.blocks as PresetBlockData[]).map(withReadableLoop)
   const scenes = readScenes(preset.scenes, blocks)
   const active = preset.activeScene as number
 
@@ -69,6 +69,13 @@ function validatePreset(value: unknown): Preset {
     masterMuted: preset.masterMuted as boolean,
     ...(scenes && { scenes, activeScene: scenes[active] ? active : 0 }),
   }
+}
+
+function withReadableLoop(block: PresetBlockData): PresetBlockData {
+  if (!('loop' in block)) return block
+  const { loop, ...rest } = block
+  if (typeof loop?.id !== 'string' || typeof loop.name !== 'string') return rest
+  return { ...rest, loop: { id: loop.id, name: loop.name } }
 }
 
 function validateBlock(value: unknown): asserts value is PresetBlockData {

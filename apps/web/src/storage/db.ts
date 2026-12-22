@@ -29,8 +29,9 @@ import { ensureMigrated } from './migration'
  *     issue #713). The old presets, presetBank, scenes and midi stores stay as they
  *     are: they are the copy of the old data, and an older desktop app or plugin on
  *     the same disk store keeps to them, so it cannot overwrite the new ones.
+ * v11: adds the loops store (the Looper's library, issue #717).
  */
-const DB_VERSION = 10
+const DB_VERSION = 11
 
 /** Blob store: downloaded .nam/IR files, keyed by an explicit id (see assetCache.ts). */
 export const STORE_ASSETS = 'assets'
@@ -56,6 +57,8 @@ export const STORE_RIGS = 'rigs'
 export const STORE_RIG_LIST = 'rig-list'
 /** MIDI mappings to those presets and scenes (see midi/midiConfigStore.ts). */
 export const STORE_RIG_MIDI = 'rig-midi'
+/** Saved loops: keyPath 'id'; their audio is in assets as `loop:<id>` (see looper/loopLibrary.ts). */
+export const STORE_LOOPS = 'loops'
 
 /**
  * Which stores declare a keyPath, and what it is. `null` means an out-of-line
@@ -78,6 +81,7 @@ export const STORE_KEY_PATHS: Record<string, string | null> = {
   [STORE_RIGS]: 'id',
   [STORE_RIG_LIST]: 'id',
   [STORE_RIG_MIDI]: 'id',
+  [STORE_LOOPS]: 'id',
 }
 
 async function openDb(): Promise<IDBDatabase> {
@@ -115,7 +119,7 @@ async function openDb(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(STORE_BLOCK_PRESETS)) {
         db.createObjectStore(STORE_BLOCK_PRESETS, { keyPath: 'id' })
       }
-      for (const name of [STORE_RIGS, STORE_RIG_LIST, STORE_RIG_MIDI]) {
+      for (const name of [STORE_RIGS, STORE_RIG_LIST, STORE_RIG_MIDI, STORE_LOOPS]) {
         if (!db.objectStoreNames.contains(name)) db.createObjectStore(name, { keyPath: 'id' })
       }
     }
@@ -133,7 +137,10 @@ export async function clearStore(storeName: string): Promise<void> {
   )
 }
 
-/** Run one request against a store inside its own transaction, opening/closing the db each time. */
+/**
+ * Run one request against a store inside its own transaction, opening/closing the db each time.
+ * A write counts once its transaction is complete: a full disk can show only then.
+ */
 export async function withStore<T>(
   storeName: string,
   mode: IDBTransactionMode,
@@ -144,8 +151,10 @@ export async function withStore<T>(
     return await new Promise<T>((resolve, reject) => {
       const tx = db.transaction(storeName, mode)
       const request = run(tx.objectStore(storeName))
-      request.onsuccess = () => resolve(request.result)
+      if (mode === 'readonly') request.onsuccess = () => resolve(request.result)
+      else tx.oncomplete = () => resolve(request.result)
       request.onerror = () => reject(request.error)
+      tx.onabort = () => reject(tx.error ?? new Error('the write was given up'))
     })
   } finally {
     db.close()

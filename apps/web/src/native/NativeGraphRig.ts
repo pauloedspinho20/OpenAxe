@@ -32,6 +32,7 @@ import {
 import { setLooperRig } from '../midi/looperPedal'
 import { STAGE_COMMIT_DRAIN_MS, STAGE_COMMIT_FADE_MS } from '../engine/StagedRig'
 import { relayPingStateName, type RelayPingStatus } from '../engine/relayPing'
+import { NativeLoopFiles, type LoopFiles } from '../looper/loopFiles'
 
 export type ConnectResult = { ok: true; id: string } | { ok: false; reason: string }
 
@@ -534,6 +535,11 @@ export class NativeGraphRig implements LooperRig, GraphRigControls, PresetRig, S
   async getLooperStatus(): Promise<LooperStatus | null> {
     const reply = await this.bridge.looperStatus().catch(() => null)
     return parseLooperStatus(reply?.status, this.sampleRate)
+  }
+
+  /** Saving and loading the loop (#717); the shell does it. */
+  get loopFiles(): LoopFiles {
+    return new NativeLoopFiles(this.bridge)
   }
 
   getGainReduction(id: string): number {

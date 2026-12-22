@@ -7,10 +7,12 @@ import {
   clearStore,
   STORE_ASSETS,
   STORE_LIBRARY,
+  STORE_LOOPS,
   STORE_RIGS,
   STORE_RIG_LIST,
   STORE_RIG_MIDI,
 } from '../storage/db'
+import { kvGetAll, kvPut } from '../storage/kv'
 import { putCachedAsset, getCachedAsset } from '../engine/assetCache'
 import { listPresets, savePreset } from '../presets/presetStore'
 import type { Preset } from '../presets/types'
@@ -447,6 +449,20 @@ describe('dataBundle', () => {
       const stats = await getAssetCacheStats()
       expect(stats.count).toBe(2)
       expect(stats.bytes).toBe(7)
+    })
+
+    it('saved loops stay out of a backup and survive an import and a cache clear (#717)', async () => {
+      await putCachedAsset('loop:x', new Blob(['loop']))
+      await kvPut(STORE_LOOPS, { id: 'x', name: 'Riff' })
+      const bundle = await buildDataBundle()
+      expect(bundle.assets.map((a) => a.id)).not.toContain('loop:x')
+      await importDataBundle(bundle)
+      await clearAssetCache()
+      expect(await getCachedAsset('loop:x')).not.toBeNull()
+      expect(await kvGetAll(STORE_LOOPS)).toHaveLength(1)
+      await deleteAllData({ signOutTone3000: false })
+      expect(await getCachedAsset('loop:x')).toBeNull()
+      expect(await kvGetAll(STORE_LOOPS)).toEqual([])
     })
 
     it('clearAssetCache keeps SoundFonts, which settings still list as installed', async () => {
