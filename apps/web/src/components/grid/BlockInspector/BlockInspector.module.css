@@ -84,8 +84,8 @@
 }
 
 /* The details button does the same, and the channels need the room to keep the knobs on
-   one row (issue #731). */
-@media (max-width: 1023px) {
+   one row (issue #731). Touch screens run out sooner, as their buttons are larger. */
+@media (max-width: 1023px), (pointer: coarse) and (max-width: 1099px) {
   .thumbnail {
     display: none;
   }
