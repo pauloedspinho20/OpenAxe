@@ -141,7 +141,7 @@ enum class ReverbControl {
   kDuck,       // percent: turn the reverb down while the input plays
 };
 
-inline constexpr int kLooperStatusFieldCount = 9;  // api.h's OpenAxeLooperStatusField
+inline constexpr int kLooperStatusFieldCount = 10;  // api.h's OpenAxeLooperStatusField
 
 inline constexpr int kReverbControlCount = 10;  // one per ReverbControl value
 
@@ -576,6 +576,13 @@ class AudioEngine {
   // Fills the first `count` fields, in api.h's OpenAxeLooperStatusField order,
   // as of the last processed buffer. False without a Looper. Tier 1.
   bool GetLooperStatus(int32_t* out, int count) const;
+  // Moves a loop out of or into the Looper (#717); see dsp::LoopTransfer. On the
+  // audio thread between Process() calls, or while nothing is processed.
+  int TransferLoop(dsp::LoopTransfer op, int offset, float* audio, int frames);
+  // The same from one other thread, which waits while Process() does it. False when
+  // that did not happen within `timeout_ms`: nothing is processing audio.
+  bool TransferLoopWhileProcessing(dsp::LoopTransfer op, int offset, float* audio, int frames, int timeout_ms,
+                                   int* result);
 
   // Whether an amp-family block's input/output-level param currently holds a
   // value worth serializing: true when the loaded model itself defined the
@@ -1116,6 +1123,20 @@ class AudioEngine {
   std::array<std::atomic<int32_t>, kLooperStatusFieldCount> looper_status_{};
   void DrainLooperCommands(dsp::Looper* looper);
   void PublishLooper(const dsp::Looper& looper);
+  // A transfer handed to the audio thread, which takes it (kPosted to kRunning), does
+  // a part of it per buffer, and hands it back (kPosted, or kDone).
+  enum class LoopRequestState : uint8_t { kIdle, kPosted, kRunning, kDone };
+  struct LoopRequest {
+    dsp::LoopTransfer op = dsp::LoopTransfer::kReadBegin;
+    int offset = 0;
+    float* audio = nullptr;
+    int frames = 0;
+    int moved = 0;
+    int result = 0;
+  };
+  std::atomic<LoopRequestState> loop_request_state_{LoopRequestState::kIdle};
+  LoopRequest loop_request_;
+  void ServeLoopRequest(dsp::Looper& looper, int num_frames);
 
   // Hardware latency ping (issue #566). Start allocates and arms (Tier 2);
   // Process() plays/records while ping_state_ is kRunning and flips it to

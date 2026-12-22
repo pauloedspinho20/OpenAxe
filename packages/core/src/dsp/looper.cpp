@@ -44,6 +44,7 @@ void Looper::Reset(double sample_rate) {
   Buffer kept;
   int64_t kept_length = 0;
   const bool kept_half = half_, kept_reverse = reverse_, kept_stereo = loop_stereo_;
+  const int kept_take = Content();
   int64_t frames = std::llround(kMaxSeconds * sample_rate);
 #ifdef __EMSCRIPTEN__
   // A page never gets its memory back, so a fast interface shortens the loop instead.
@@ -54,7 +55,7 @@ void Looper::Reset(double sample_rate) {
     if (state_ == LooperState::kStopped) {
       kept_length = std::min<int64_t>(
           frames, std::llround(static_cast<double>(length_) * sample_rate / sample_rate_));
-      kept = ResampleLoop(kept_length);
+      kept = Resampled(kept_length);
     }
   }
   sample_rate_ = sample_rate;
@@ -66,6 +67,8 @@ void Looper::Reset(double sample_rate) {
   layer_faded_ = 0;
   seam_ = -1;
   capacity_ = 0;
+  reading_ = Reading::kNone;
+  loading_ = 0;
   SettleForReset();
 
   for (Buffer& buffer : buffers_) buffer.reset();
@@ -92,19 +95,31 @@ void Looper::Reset(double sample_rate) {
     half_ = kept_half;
     reverse_ = kept_reverse;
     loop_stereo_ = kept_stereo;
+    with_layer_ = kept_take;
     state_ = LooperState::kStopped;
   }
 }
 
-// The loop as it plays, stretched to `frames` at the new sample rate: a windowed
-// sinc that reads across the seam, so the loop stays seamless.
-Looper::Buffer Looper::ResampleLoop(int64_t frames) {
-  Buffer out(static_cast<Frame*>(std::malloc(static_cast<size_t>(frames) * sizeof(Frame))));
-  if (!out || frames <= 0) return nullptr;
+// The loop as it plays, stretched to `frames` at the new sample rate.
+Looper::Buffer Looper::Resampled(int64_t frames) {
+  const auto take = [](int64_t count) {
+    return Buffer(static_cast<Frame*>(std::malloc(static_cast<size_t>(count) * sizeof(Frame))));
+  };
+  if (frames <= 0) return nullptr;
+  Buffer out = take(frames);
+  Buffer in = take(length_);
+  if (!out || !in) return nullptr;
+  for (int64_t i = 0; i < length_; ++i) in[static_cast<size_t>(i)] = ReadFrame(i, undone_);
+  ResampleLoop(&in[0].l, length_, frames, 0, &out[0].l, frames);
+  return out;
+}
+
+void ResampleLoop(const float* in, int64_t in_frames, int64_t out_frames, int64_t from, float* out, int64_t count) {
+  if (in_frames <= 0 || out_frames <= 0) return;
   constexpr double kPi = 3.14159265358979323846;
   constexpr int kPhases = 512;
   constexpr double kZeros = 16.0;
-  const double step = static_cast<double>(length_) / static_cast<double>(frames);
+  const double step = static_cast<double>(in_frames) / static_cast<double>(out_frames);
   const double cutoff = std::min(1.0, 1.0 / step);
   const int side = static_cast<int>(std::ceil(kZeros / cutoff));
   // kernel[phase][k] weighs the frame k - side + 1 away from the one before the read point.
@@ -123,27 +138,27 @@ Looper::Buffer Looper::ResampleLoop(int64_t frames) {
     }
     for (size_t k = 0; k < taps; ++k) row[k] = static_cast<float>(exact[k] / sum);
   }
-  for (int64_t i = 0; i < frames; ++i) {
-    const double at = static_cast<double>(i) * step;
+  for (int64_t i = 0; i < count; ++i) {
+    const double at = static_cast<double>(from + i) * step;
     const int64_t before = static_cast<int64_t>(at);
     const double phase = (at - static_cast<double>(before)) * kPhases;
     const size_t row = static_cast<size_t>(phase);
     const float between = static_cast<float>(phase - static_cast<double>(row));
     const float* a = &kernel[taps * row];
     const float* b = a + taps;
-    int64_t p = (before - side + 1) % length_;
-    if (p < 0) p += length_;
-    Frame sum{0.0f, 0.0f};
+    int64_t p = (before - side + 1) % in_frames;
+    if (p < 0) p += in_frames;
+    float left = 0.0f;
+    float right = 0.0f;
     for (size_t k = 0; k < taps; ++k) {
       const float w = a[k] + between * (b[k] - a[k]);
-      const Frame f = ReadFrame(p, undone_);
-      sum.l += w * f.l;
-      sum.r += w * f.r;
-      if (++p == length_) p = 0;
+      left += w * in[2 * p];
+      right += w * in[2 * p + 1];
+      if (++p == in_frames) p = 0;
     }
-    out[static_cast<size_t>(i)] = sum;
+    out[2 * i] = left;
+    out[2 * i + 1] = right;
   }
-  return out;
 }
 
 // The audio was interrupted: stop, and leave no edge where it was cut.
@@ -284,6 +299,10 @@ bool Looper::ReadyForLayer() const {
 
 void Looper::Apply(LooperCommand command) {
   if (capacity_ == 0) return;
+  if (loading_ > 0) {
+    if (command == LooperCommand::kClear) loading_ = 0;
+    return;
+  }
   using S = LooperState;
   switch (command) {
     case LooperCommand::kRecord:
@@ -408,6 +427,8 @@ void Looper::StartRecording() {
   layer_length_ = 0;
   cleared_ = undone_ = half_ = reverse_ = false;
   loop_stereo_ = false;
+  reading_ = Reading::kNone;
+  with_layer_ = ++take_;
   std::fill(pages_.begin(), pages_.end(), uint8_t{0});
 }
 
@@ -417,6 +438,14 @@ void Looper::CloseLoop() {
 }
 
 void Looper::StartLayer() {
+  // What plays now is what will be left without the new layer. The other side of the
+  // last undo goes, and with it a loop being read from there.
+  if (reading_ != Reading::kNone) {
+    const bool kept = layer_length_ == 0 || (reading_ == Reading::kBefore) == undone_;
+    reading_ = kept ? Reading::kBefore : Reading::kNone;
+  }
+  without_layer_ = Content();
+  with_layer_ = ++take_;
   DropUndoneLayer();
   layer_start_ = layer_at_ = voices_[static_cast<size_t>(voice_)].at >> 1;
   layer_length_ = 0;
@@ -496,6 +525,77 @@ void Looper::StartVoice(int64_t at) {
 // Carry on from the same place with the settings as they are now.
 void Looper::SwitchVoice() {
   if (voice_ >= 0) StartVoice(voices_[static_cast<size_t>(voice_)].at);
+}
+
+// ── Saving and loading ──────────────────────────────────────────────────
+
+int Looper::BeginRead() {
+  if (capacity_ == 0 || loading_ > 0) return 0;
+  if (state_ == LooperState::kEmpty || state_ == LooperState::kRecording) return 0;
+  // The last frames of the loop or of its last layer are still being written.
+  if (seam_ >= 0 || (!layering_ && layer_faded_ > 0)) return kLoopTransferBusy;
+  const bool before = layering_ || undone_;
+  reading_ = before ? Reading::kBefore : Reading::kCurrent;
+  reading_take_ = before ? without_layer_ : with_layer_;
+  return static_cast<int>(length_);
+}
+
+int Looper::BeginLoad(int64_t frames, bool now) {
+  if (frames < min_length_ || frames > capacity_) return 0;
+  ClearLoop();
+  cleared_ = false;
+  loading_ = frames;
+  if (now) {
+    for (Voice& voice : voices_) voice.active = false;
+    layer_faded_ = 0;
+    seam_ = -1;
+  }
+  // Its memory is free once nothing plays from it any more.
+  if (AnyVoice() || layer_faded_ > 0 || seam_ >= 0) return kLoopTransferBusy;
+  reading_ = Reading::kNone;
+  undone_ = loop_stereo_ = false;
+  length_ = recorded_ = layer_length_ = 0;
+  std::fill(pages_.begin(), pages_.end(), uint8_t{0});
+  return 1;
+}
+
+int Looper::Transfer(LoopTransfer op, int offset, float* audio, int frames) {
+  const auto fits = [&](int64_t length) {
+    return audio && offset >= 0 && frames >= 0 && int64_t{offset} + frames <= length;
+  };
+  switch (op) {
+    case LoopTransfer::kReadBegin: return BeginRead();
+    case LoopTransfer::kRead:
+      if (reading_ == Reading::kNone || !fits(length_)) return 0;
+      for (int i = 0; i < frames; ++i) {
+        const Frame f = ReadFrame(offset + i, reading_ == Reading::kBefore);
+        audio[2 * i] = f.l;
+        audio[2 * i + 1] = f.r;
+      }
+      return frames;
+    case LoopTransfer::kReadEnd:
+      reading_ = Reading::kNone;
+      if (offset == 1) saved_ = reading_take_;
+      return 1;
+    case LoopTransfer::kLoadBegin: return BeginLoad(frames, offset == 1);
+    case LoopTransfer::kLoadWrite:
+      if (loading_ == 0 || !fits(loading_)) return 0;
+      for (int i = 0; i < frames; ++i) {
+        const Frame f{audio[2 * i], audio[2 * i + 1]};
+        buffers_[0][static_cast<size_t>(offset + i)] = f;
+        loop_stereo_ = loop_stereo_ || f.l != f.r;
+      }
+      return frames;
+    case LoopTransfer::kLoadEnd:
+      if (loading_ == 0) return 0;
+      length_ = loading_;
+      loading_ = 0;
+      with_layer_ = saved_ = ++take_;
+      state_ = LooperState::kStopped;
+      return 1;
+    case LoopTransfer::kLoadCancel: loading_ = 0; return 1;
+  }
+  return 0;
 }
 
 // ── Audio ───────────────────────────────────────────────────────────────
@@ -606,6 +706,7 @@ LooperStatus Looper::Status() const {
   s.half_speed = half_;
   s.reverse = reverse_;
   s.once = once_;
+  s.unsaved = state_ != LooperState::kEmpty && Content() != saved_;
   if (state_ == LooperState::kRecording) {
     s.position = s.length = recorded_;
     s.can_undo = true;

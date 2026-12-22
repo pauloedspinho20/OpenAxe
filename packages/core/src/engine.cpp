@@ -9,6 +9,7 @@
 #include <mutex>
 #include <span>
 #include <system_error>
+#include <thread>
 #include <type_traits>
 #include <unordered_set>
 #include <variant>
@@ -3010,6 +3011,7 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
       looper->SetMuted(bypassed);
       looper->SetStereoInput(stereo_in);
       DrainLooperCommands(looper);
+      ServeLoopRequest(*looper, num_frames);
       bypassed = false;
     }
 #endif
@@ -4958,12 +4960,75 @@ void AudioEngine::PublishLooper(const dsp::Looper& looper) {
   const dsp::LooperStatus s = looper.Status();
   const int32_t fields[kLooperStatusFieldCount] = {
       static_cast<int32_t>(s.state), static_cast<int32_t>(s.position), static_cast<int32_t>(s.length),
-      static_cast<int32_t>(s.max_length), s.half_speed, s.reverse, s.once, s.can_undo, s.can_redo};
+      static_cast<int32_t>(s.max_length), s.half_speed, s.reverse, s.once, s.can_undo, s.can_redo,
+      s.unsaved};
   for (size_t i = 0; i < looper_status_.size(); ++i) {
     looper_status_[i].store(fields[i], std::memory_order_relaxed);
   }
 }
+
+// Audio thread. Copies at most 64 times as fast as the audio runs, so that saving a
+// long loop costs each buffer next to nothing.
+void AudioEngine::ServeLoopRequest(dsp::Looper& looper, int num_frames) {
+  LoopRequestState expected = LoopRequestState::kPosted;
+  if (!loop_request_state_.compare_exchange_strong(expected, LoopRequestState::kRunning,
+                                                   std::memory_order_acquire, std::memory_order_relaxed)) {
+    return;
+  }
+  LoopRequest& r = loop_request_;
+  LoopRequestState next = LoopRequestState::kDone;
+  if (r.op == dsp::LoopTransfer::kRead || r.op == dsp::LoopTransfer::kLoadWrite) {
+    const int frames = std::min(r.frames - r.moved, 64 * num_frames);
+    const int moved = looper.Transfer(r.op, r.offset + r.moved, r.audio + 2 * static_cast<ptrdiff_t>(r.moved), frames);
+    r.moved += moved;
+    r.result = moved == frames ? r.moved : 0;
+    if (moved == frames && r.moved < r.frames) next = LoopRequestState::kPosted;
+  } else {
+    r.result = looper.Transfer(r.op, r.offset, r.audio, r.frames);
+  }
+  loop_request_state_.store(next, std::memory_order_release);
+}
 #endif
+
+int AudioEngine::TransferLoop(dsp::LoopTransfer op, int offset, float* audio, int frames) {
+#if OPENAXE_BLOCK_LOOPER_COMPILED
+  for (auto& [id, state] : block_states_) {
+    if (state->kind != graph::BlockKind::kLooper) continue;
+    dsp::Looper& looper = std::get<dsp::Looper>(state->Edit().lane.dsp);
+    const int result = looper.Transfer(op, offset, audio, frames);
+    PublishLooper(looper);
+    return result;
+  }
+#else
+  (void)op, (void)offset, (void)audio, (void)frames;
+#endif
+  return 0;
+}
+
+bool AudioEngine::TransferLoopWhileProcessing(dsp::LoopTransfer op, int offset, float* audio, int frames,
+                                              int timeout_ms, int* result) {
+  if (!has_looper_.load(std::memory_order_relaxed)) {
+    *result = 0;
+    return true;
+  }
+  loop_request_ = {op, offset, audio, frames, 0, 0};
+  loop_request_state_.store(LoopRequestState::kPosted, std::memory_order_release);
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
+  for (;;) {
+    if (loop_request_state_.load(std::memory_order_acquire) == LoopRequestState::kDone) break;
+    if (std::chrono::steady_clock::now() >= deadline) {
+      // Take it back, unless the audio thread has it right now.
+      LoopRequestState expected = LoopRequestState::kPosted;
+      if (loop_request_state_.compare_exchange_strong(expected, LoopRequestState::kIdle, std::memory_order_acquire)) {
+        return false;
+      }
+    }
+    std::this_thread::sleep_for(std::chrono::microseconds(500));
+  }
+  *result = loop_request_.result;
+  loop_request_state_.store(LoopRequestState::kIdle, std::memory_order_relaxed);
+  return true;
+}
 
 bool AudioEngine::GetLooperStatus(int32_t* out, int count) const {
   if (!out || !has_looper_.load(std::memory_order_relaxed)) return false;
