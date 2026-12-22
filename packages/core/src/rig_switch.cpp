@@ -136,6 +136,9 @@ struct RigSwitch::Impl {
     old_ = std::move(live_);
     live_.reset(staged);
     current_.store(staged, std::memory_order_release);
+    // The loop belongs to the preset being left: it fades out inside the crossfade
+    // instead of playing on through the drain, which is for tails.
+    old_->PushLooperCommand(dsp::LooperCommand::kClear, 0);
     fade_pos_ = 0;
     drain_pos_ = 0;
     active_.store(true, std::memory_order_release);

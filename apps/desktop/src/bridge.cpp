@@ -109,6 +109,11 @@ StudioBridge::StudioBridge() {
         openaxe_synth_block_midi(graph_, data, size, ScheduleMidiOffset(ns, clock));
       },
       [this] { openaxe_synth_block_all_notes_off(graph_); },
+      [this](const LooperPedal& pedal, bool pressed, int64_t ns) {
+        AudioCallbackClock clock;
+        audio_.CallbackClock(&clock.start_ns, &clock.frames, &clock.rate);
+        openaxe_looper_pedal(graph_, pedal.command, pressed, pedal.has_release, ScheduleMidiOffset(ns, clock));
+      },
   });
   control_thread_ = std::thread(&StudioBridge::ControlLoop, this);
 }
@@ -987,6 +992,26 @@ std::string StudioBridge::HandleSetSynthConfig(const std::string& req) {
   }
 }
 
+// The Looper's buttons on screen, and a pedal only the UI can hear (the camera).
+std::string StudioBridge::HandleLooperPedal(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json& o = args.empty() ? json::object() : args[0];
+    openaxe_looper_pedal(graph_, o.value("command", -1), o.value("pressed", true), o.value("hasRelease", false), 0);
+    return (json{{"ok", true}}).dump();
+  } catch (const std::exception& e) {
+    return JsonError(std::string("looperPedal: ") + e.what());
+  }
+}
+
+std::string StudioBridge::HandleLooperStatus(const std::string& /*req*/) {
+  std::vector<int32_t> fields(OPENAXE_LOOPER_STATUS_FIELD_COUNT);
+  if (!openaxe_looper_status(graph_, fields.data(), OPENAXE_LOOPER_STATUS_FIELD_COUNT)) {
+    return (json{{"ok", true}, {"status", nullptr}}).dump();
+  }
+  return (json{{"ok", true}, {"status", fields}}).dump();
+}
+
 std::string StudioBridge::HandleSynthTracking(const std::string& req) {
   try {
     const json args = ParseArgs(req);
@@ -1849,7 +1874,20 @@ std::string StudioBridge::HandleMidiSetDevices(const std::string& req) {
         rules[id] = rule;
       }
     }
+    std::vector<LooperPedal> pedals;
+    for (const json& p : o.value("looper", json::array())) {
+      LooperPedal pedal;
+      const std::string type = p.value("type", "cc");
+      pedal.input = p.value("input", "");
+      pedal.type = type == "noteon" ? OPENAXE_MIDI_NOTEON : type == "pc" ? OPENAXE_MIDI_PC : OPENAXE_MIDI_CC;
+      pedal.channel = p.value("channel", 0);
+      pedal.number = p.value("number", 0);
+      pedal.command = p.value("command", -1);
+      pedal.has_release = p.value("hasRelease", false);
+      pedals.push_back(std::move(pedal));
+    }
     midi_router_->SetDeviceRules(default_enabled, std::move(rules));
+    midi_router_->SetLooperPedals(std::move(pedals));
     return (json{{"ok", true}}).dump();
   } catch (const std::exception& e) {
     return JsonError(std::string("midiSetDevices: ") + e.what());

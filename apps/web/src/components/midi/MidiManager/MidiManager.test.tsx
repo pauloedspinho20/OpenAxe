@@ -43,6 +43,34 @@ describe('MidiManager', () => {
     expect(screen.queryByText('MIDI CONTROL')).toBeNull()
   })
 
+  it('has the Looper actions for a rig with a Looper, and says when hold will not work', () => {
+    openManager()
+    render(<MidiManager />)
+    expect(screen.queryByText('Looper Cycle')).toBeNull()
+    const learnCycle = (type: 'cc' | 'pc', hasRelease = false) =>
+      act(() =>
+        useMidiStore.setState({
+          mappings: [
+            {
+              id: 'l',
+              match: { type, channel: 0, number: 1 },
+              action: { kind: 'looper', command: 'cycle' },
+              hasRelease,
+            },
+          ],
+        }),
+      )
+    learnCycle('pc')
+    for (const label of ['Record', 'Undo / Redo', 'Half Speed', 'Cycle']) {
+      expect(screen.getByText(`Looper ${label}`)).toBeInTheDocument()
+    }
+    expect(screen.getByText(/a Program Change has no release message/)).toBeInTheDocument()
+    learnCycle('cc')
+    expect(screen.getByText(/has not sent a release message/)).toBeInTheDocument()
+    learnCycle('cc', true)
+    expect(screen.queryByText(/Hold is not available/)).toBeNull()
+  })
+
   it('prompts to use a supported browser when Web MIDI is unsupported', () => {
     openManager({ supported: false })
     render(<MidiManager />)

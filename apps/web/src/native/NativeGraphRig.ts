@@ -21,6 +21,15 @@ import {
   RELAY_LINK_KEY,
   RELAY_MUTED_KEY,
 } from '../engine/blocks/relays'
+import {
+  fadeOutLooper,
+  LOOPER_ACTIONS,
+  parseLooperStatus,
+  type LooperPedal,
+  type LooperRig,
+  type LooperStatus,
+} from '../engine/looper'
+import { setLooperRig } from '../midi/looperPedal'
 import { STAGE_COMMIT_DRAIN_MS, STAGE_COMMIT_FADE_MS } from '../engine/StagedRig'
 import { relayPingStateName, type RelayPingStatus } from '../engine/relayPing'
 
@@ -43,7 +52,7 @@ export type ConnectResult = { ok: true; id: string } | { ok: false; reason: stri
  * `NativeAnalyser` (fed a sine scaled to the block's real native meter peak by
  * the native engine, so the existing meter widgets animate from true levels).
  */
-export class NativeGraphRig implements GraphRigControls, PresetRig, StageCapableRig {
+export class NativeGraphRig implements LooperRig, GraphRigControls, PresetRig, StageCapableRig {
   private readonly bridge: OpenAxeBridge
   private readonly blocks = new Map<string, { block: NativeBlock; row: number; col: number }>()
   private readonly edges = new Map<string, { from: Jack; to: Jack }>()
@@ -60,9 +69,11 @@ export class NativeGraphRig implements GraphRigControls, PresetRig, StageCapable
   scenes: SceneWriter | null = null
   private disposed = false
   private nextId = 0
+  private readonly unregisterLooper: () => void
 
   constructor(bridge: OpenAxeBridge) {
     this.bridge = bridge
+    this.unregisterLooper = setLooperRig(this)
   }
 
   /**
@@ -214,6 +225,7 @@ export class NativeGraphRig implements GraphRigControls, PresetRig, StageCapable
     this.gateGains.delete(id)
     this.blocks.delete(id)
     this.scenes?.forget(id)
+    if (entry.block.kind === 'looper') await fadeOutLooper(this)
     await this.bridge.removeBlock({ blockId: id })
   }
 
@@ -513,6 +525,17 @@ export class NativeGraphRig implements GraphRigControls, PresetRig, StageCapable
     }
   }
 
+  /** The shell reads the pedals itself (midi_input.h, plugin.cpp); this is for what it cannot hear. */
+  looperPedal({ action, pressed, hasRelease }: LooperPedal): void {
+    const command = LOOPER_ACTIONS.indexOf(action)
+    void this.bridge.looperPedal({ command, pressed, hasRelease }).catch(() => {})
+  }
+
+  async getLooperStatus(): Promise<LooperStatus | null> {
+    const reply = await this.bridge.looperStatus().catch(() => null)
+    return parseLooperStatus(reply?.status, this.sampleRate)
+  }
+
   getGainReduction(id: string): number {
     return this.gainReductions.get(id) ?? 0
   }
@@ -589,6 +612,7 @@ export class NativeGraphRig implements GraphRigControls, PresetRig, StageCapable
   async dispose(): Promise<void> {
     if (this.disposed) return
     this.disposed = true
+    this.unregisterLooper()
     // Tear down the C++ graph before clearing the JS mirrors. The next power-on
     // replays the same graphStore ids through bindGraphRig, so if the core's
     // blocks/edges survive here its HandleAddBlock returns "block id already

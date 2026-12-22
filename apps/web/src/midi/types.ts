@@ -45,6 +45,8 @@ export interface MidiMessage {
   normalizedValue?: number
   /** Wall-clock ms timestamp when received. */
   timestamp?: number
+  /** When it was played, on performance.now()'s clock. */
+  eventTime?: number
 }
 
 /**

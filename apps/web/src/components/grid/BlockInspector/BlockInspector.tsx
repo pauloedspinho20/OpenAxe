@@ -45,6 +45,7 @@ import { blockInstanceLabel } from '../blockOptions'
 import { RelayLinkSelect } from '../RelayLinkSelect/RelayLinkSelect'
 import { RelayHardwareControls } from '../RelayHardwareControls/RelayHardwareControls'
 import { isRelayKind } from '../../../engine/blocks/relays'
+import { LooperControls } from '../../looper/LooperControls'
 import { ModelThumbnail } from './ModelThumbnail'
 import styles from './BlockInspector.module.css'
 import { useTone3000Browser } from '@/tone3000/browserStore'
@@ -389,6 +390,10 @@ export function BlockInspector({
 
           {!block && <p className={styles.empty}>Power on to edit this block.</p>}
 
+          {block && rig && instance.kind === 'looper' && (
+            <LooperControls rig={rig} muted={bypassed} />
+          )}
+
           {block && (analyser || inputAnalyser) && (
             <div className={styles.mobileMeters}>
               {showDynamicsMeter && <DynamicsMeter rig={rig} blockId={blockId} kind={block.kind} />}
@@ -481,6 +486,7 @@ export function BlockInspector({
                     onClick={() => setDetailsOpen(true)}
                   />
                 )}
+                {rig && instance.kind === 'looper' && <LooperControls rig={rig} muted={bypassed} />}
                 {/* The Mixer already puts each channel in an inner panel of its own. */}
                 <div className={GROUP_PANEL_KINDS.has(instance.kind) ? undefined : styles.params}>
                   <EffectParamsPanel key={instance.id} blockId={instance.id} block={block} />

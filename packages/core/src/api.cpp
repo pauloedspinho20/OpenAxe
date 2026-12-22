@@ -494,6 +494,17 @@ void openaxe_looper_command(OpenAxeGraph* graph, int32_t command, int32_t sample
   LiveEngine(graph)->PushLooperCommand(static_cast<openaxe::dsp::LooperCommand>(command), sample_offset);
 }
 
+void openaxe_looper_pedal(OpenAxeGraph* graph, int32_t command, int32_t pressed, int32_t has_release,
+                          int32_t sample_offset) {
+  if (command < 0 || command > OPENAXE_LOOPER_CYCLE_PRESS) return;
+  const auto looper = static_cast<openaxe::dsp::LooperCommand>(command);
+  if (pressed) {
+    LiveEngine(graph)->PressLooperPedal(looper, has_release != 0, sample_offset);
+  } else if (has_release) {
+    LiveEngine(graph)->ReleaseLooperPedal(looper, sample_offset);
+  }
+}
+
 int32_t openaxe_looper_status(OpenAxeGraph* graph, int32_t* out, int32_t count) {
   return LiveEngine(graph)->GetLooperStatus(out, count) ? 1 : 0;
 }
@@ -712,6 +723,7 @@ openaxe::midi::ActionKind ToMidiActionKind(OpenAxeMidiActionKind k) {
     case OPENAXE_MIDI_ACTION_PREV_SCENE: return openaxe::midi::ActionKind::kPrevScene;
     case OPENAXE_MIDI_ACTION_NEXT_SLOT: return openaxe::midi::ActionKind::kNextSlot;
     case OPENAXE_MIDI_ACTION_PREV_SLOT: return openaxe::midi::ActionKind::kPrevSlot;
+    case OPENAXE_MIDI_ACTION_LOOPER: return openaxe::midi::ActionKind::kLooper;
   }
   return openaxe::midi::ActionKind::kSlot;
 }
@@ -723,8 +735,22 @@ OpenAxeMidiActionKind FromMidiActionKind(openaxe::midi::ActionKind k) {
     case openaxe::midi::ActionKind::kPrevScene: return OPENAXE_MIDI_ACTION_PREV_SCENE;
     case openaxe::midi::ActionKind::kNextSlot: return OPENAXE_MIDI_ACTION_NEXT_SLOT;
     case openaxe::midi::ActionKind::kPrevSlot: return OPENAXE_MIDI_ACTION_PREV_SLOT;
+    case openaxe::midi::ActionKind::kLooper: return OPENAXE_MIDI_ACTION_LOOPER;
   }
   return OPENAXE_MIDI_ACTION_SLOT;
+}
+
+// A Looper action travels in the ABI's `slot`.
+openaxe::midi::MidiAction ToMidiAction(OpenAxeMidiActionKind kind, int32_t slot, int32_t scene) {
+  openaxe::midi::MidiAction action;
+  action.kind = ToMidiActionKind(kind);
+  action.slot = slot;
+  action.scene = scene;
+  action.looper = slot;
+  return action;
+}
+int32_t SlotOf(const openaxe::midi::MidiAction& action) {
+  return action.kind == openaxe::midi::ActionKind::kLooper ? action.looper : action.slot;
 }
 
 }  // namespace
@@ -744,7 +770,7 @@ int32_t openaxe_midi_get_mapping(OpenAxeGraph* graph, int32_t index,
   if (out_channel) *out_channel = m->match.channel;
   if (out_number) *out_number = m->match.number;
   if (out_kind) *out_kind = FromMidiActionKind(m->action.kind);
-  if (out_slot) *out_slot = m->action.slot;
+  if (out_slot) *out_slot = SlotOf(m->action);
   if (out_scene) *out_scene = m->action.scene;
   return 1;
 }
@@ -755,11 +781,15 @@ int32_t openaxe_midi_add_mapping(OpenAxeGraph* graph,
                                     OpenAxeMidiActionKind kind,
                                     int32_t slot, int32_t scene) {
   openaxe::midi::MidiMatch match{ToMidiMessageType(type), channel, number};
-  openaxe::midi::MidiAction action;
-  action.kind = ToMidiActionKind(kind);
-  action.slot = slot;
-  action.scene = scene;
-  return LiveEngine(graph)->AddMidiMapping(match, action) ? 1 : 0;
+  return LiveEngine(graph)->AddMidiMapping(match, ToMidiAction(kind, slot, scene)) ? 1 : 0;
+}
+
+int32_t openaxe_midi_add_looper_mapping(OpenAxeGraph* graph, OpenAxeMidiMessageType type,
+                                        int32_t channel, int32_t number, int32_t command,
+                                        int32_t has_release) {
+  const openaxe::midi::MidiMatch match{ToMidiMessageType(type), channel, number};
+  return LiveEngine(graph)->AddMidiMapping(match, ToMidiAction(OPENAXE_MIDI_ACTION_LOOPER, command, 0),
+                                           has_release != 0) ? 1 : 0;
 }
 
 int32_t openaxe_midi_remove_mapping(OpenAxeGraph* graph, int32_t index) {
@@ -770,11 +800,7 @@ void openaxe_midi_clear_mappings(OpenAxeGraph* graph) { LiveEngine(graph)->Clear
 
 int32_t openaxe_midi_arm_learn(OpenAxeGraph* graph, OpenAxeMidiActionKind kind,
                                   int32_t slot, int32_t scene) {
-  openaxe::midi::MidiAction action;
-  action.kind = ToMidiActionKind(kind);
-  action.slot = slot;
-  action.scene = scene;
-  return LiveEngine(graph)->ArmMidiLearn(action) ? 1 : 0;
+  return LiveEngine(graph)->ArmMidiLearn(ToMidiAction(kind, slot, scene)) ? 1 : 0;
 }
 
 void openaxe_midi_cancel_learn(OpenAxeGraph* graph) { LiveEngine(graph)->CancelMidiLearn(); }
@@ -789,7 +815,7 @@ int32_t openaxe_midi_get_learn_target(OpenAxeGraph* graph,
   const auto target = LiveEngine(graph)->MidiLearnTarget();
   if (!target) return 0;
   if (out_kind) *out_kind = FromMidiActionKind(target->kind);
-  if (out_slot) *out_slot = target->slot;
+  if (out_slot) *out_slot = SlotOf(*target);
   if (out_scene) *out_scene = target->scene;
   return 1;
 }
@@ -836,7 +862,7 @@ int32_t openaxe_midi_handle_message(OpenAxeGraph* graph,
   if (result.kind == openaxe::engine::AudioEngine::MidiHandleResult::kNone) return 0;
   if (result.action) {
     if (out_kind) *out_kind = FromMidiActionKind(result.action->kind);
-    if (out_slot) *out_slot = result.action->slot;
+    if (out_slot) *out_slot = SlotOf(*result.action);
     if (out_scene) *out_scene = result.action->scene;
   }
   if (result.match) {

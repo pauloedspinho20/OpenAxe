@@ -3954,7 +3954,7 @@ std::optional<midi::MidiMapping> AudioEngine::MidiMappingAt(size_t index) const 
   return midi_mappings_[index];
 }
 
-bool AudioEngine::AddMidiMapping(const midi::MidiMatch& match, const midi::MidiAction& action) {
+bool AudioEngine::AddMidiMapping(const midi::MidiMatch& match, const midi::MidiAction& action, bool has_release) {
   if (!midi::IsValidMatch(match) || !midi::IsValidAction(action)) return false;
   std::unique_lock lock(midi_mutex_);
   const std::string action_key = midi::ActionKey(action);
@@ -3968,7 +3968,7 @@ bool AudioEngine::AddMidiMapping(const midi::MidiMatch& match, const midi::MidiA
                               midi::MatchKey(m.match) == match_key;
                      }),
       midi_mappings_.end());
-  midi_mappings_.push_back(midi::MidiMapping{match, action});
+  midi_mappings_.push_back(midi::MidiMapping{match, action, has_release});
   return true;
 }
 
@@ -4009,8 +4009,19 @@ std::optional<midi::MidiAction> AudioEngine::MidiLearnTarget() const {
 
 AudioEngine::MidiHandleResult AudioEngine::HandleMidiMessage(const uint8_t* data, size_t size,
                                                              int32_t sample_offset) {
-  (void)sample_offset;  // accepted for ABI-level sample-accurate scheduling; dispatched immediately today
+  // A scene change happens now; a Looper press at its own place in the buffer.
   MidiHandleResult result;
+  if (const auto released = midi::ParseMidiRelease(data, size)) {
+    std::shared_lock lock(midi_mutex_);
+    for (const auto& mapping : midi_mappings_) {
+      if (mapping.has_release && mapping.action.kind == midi::ActionKind::kLooper &&
+          mapping.match.type == released->type && mapping.match.channel == released->channel &&
+          mapping.match.number == released->number) {
+        ReleaseLooperPedal(static_cast<dsp::LooperCommand>(mapping.action.looper), sample_offset);
+      }
+    }
+    return result;
+  }
   const auto maybe_msg = midi::ParseMidiMessage(data, size);
   if (!maybe_msg) return result;
   if (!midi::IsTriggerEdge(*maybe_msg)) return result;
@@ -4051,6 +4062,9 @@ AudioEngine::MidiHandleResult AudioEngine::HandleMidiMessage(const uint8_t* data
         result.kind = MidiHandleResult::kDispatched;
         result.action = mapping.action;
         result.match = mapping.match;
+        if (mapping.action.kind == midi::ActionKind::kLooper) {
+          PressLooperPedal(static_cast<dsp::LooperCommand>(mapping.action.looper), mapping.has_release, sample_offset);
+        }
         break;
       }
     }
@@ -4893,6 +4907,15 @@ void AudioEngine::PushLooperCommand(dsp::LooperCommand command, int sample_offse
   } while (!looper_written_.compare_exchange_weak(written, written + 1, std::memory_order_relaxed));
   looper_queue_[written % kLooperQueue].store((uint64_t{offset} << 8) | (static_cast<uint64_t>(command) + 1),
                             std::memory_order_release);
+}
+
+void AudioEngine::PressLooperPedal(dsp::LooperCommand command, bool has_release, int sample_offset) {
+  PushLooperCommand(command, sample_offset);
+  if (!has_release) ReleaseLooperPedal(command, sample_offset);
+}
+
+void AudioEngine::ReleaseLooperPedal(dsp::LooperCommand command, int sample_offset) {
+  if (command == dsp::LooperCommand::kCyclePress) PushLooperCommand(dsp::LooperCommand::kCycleRelease, sample_offset);
 }
 
 // Audio thread, once per Process(). Without a Looper the commands are dropped.

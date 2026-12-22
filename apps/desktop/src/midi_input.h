@@ -1,12 +1,15 @@
 #pragma once
 // Native MIDI input for the desktop shell (issue #594). WKWebView/WebView2/
 // WebKitGTK have no Web MIDI, so the desktop app reads MIDI ports itself with
-// libremidi and splits each message two ways:
+// libremidi and splits each message three ways:
 //
 //   - into the core's synth blocks (openaxe_synth_block_midi) straight from
 //     the MIDI thread, scheduled against the audio callback's clock so a note
 //     lands a constant one audio period after it arrived - no UI round trip,
 //     no jitter from where in the period it happened to arrive;
+//   - to the Looper (openaxe_looper_pedal) for the footswitches mapped to it, on
+//     the same clock, so that a loop is as long as the time between two presses
+//     and not between two UI polls (issue #716);
 //   - into a queue the UI drains over the bridge (midiPoll), so the web app's
 //     own MIDI module (mappings, learn, the tab editor's step entry, VISUALS)
 //     works unchanged on desktop.
@@ -68,6 +71,16 @@ struct MidiPortRouting {
   bool to_ui = true;
 };
 
+// A footswitch mapped to the Looper. The UI owns the mappings and sends these.
+struct LooperPedal {
+  std::string input;          // MidiPortInfo::id, or "" for any port
+  int type = 1;               // OpenAxeMidiMessageType
+  int channel = 0;
+  int number = 0;
+  int command = -1;           // OpenAxeLooperCommand; -1: this port's switch does something else
+  bool has_release = false;   // known to send a message when let go
+};
+
 class MidiRouter {
  public:
   struct Sinks {
@@ -78,6 +91,8 @@ class MidiRouter {
     // A port that was feeding the synth stopped doing so (unplugged, or the
     // selection moved off it): release whatever it was holding.
     std::function<void()> all_notes_off;
+    // A footswitch mapped to the Looper went down (or was let go).
+    std::function<void(const LooperPedal& pedal, bool pressed, int64_t ns)> looper = {};
   };
   static constexpr size_t kMaxUiEvents = 512;
 
@@ -99,6 +114,7 @@ class MidiRouter {
   std::string Selected() const;
   // Multi-device routing rules: enabled set, channel filter, synth/rig split.
   void SetDeviceRules(bool default_enabled, std::unordered_map<std::string, MidiPortRouting> rules);
+  void SetLooperPedals(std::vector<LooperPedal> pedals);
   // Releases any stuck synth notes immediately (PRD §6.2 I6).
   void AllNotesOff();
   // Oldest first, at most `max`. When the UI falls behind, the oldest events
@@ -113,6 +129,7 @@ class MidiRouter {
   };
   MidiPortRouting RuleForLocked(const std::string& id) const;
   bool RoutesSynthLocked(const std::string& id) const;
+  void RouteLooperLocked(const std::string& id, const uint8_t* data, size_t size, int64_t ns) const;
 
   Sinks sinks_;
   mutable std::mutex mutex_;
@@ -121,6 +138,7 @@ class MidiRouter {
   bool use_device_rules_ = false;
   bool default_enabled_ = true;
   std::unordered_map<std::string, MidiPortRouting> device_rules_;
+  std::vector<LooperPedal> looper_pedals_;
   std::deque<MidiUiEvent> events_;
   uint64_t dropped_ = 0;
   std::atomic<uint64_t> version_{0};

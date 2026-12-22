@@ -1,3 +1,5 @@
+import type { LooperAction } from '../engine/looper'
+
 /**
  * The closed set of actions a mapping can target. "Any incoming MIDI
  * message can be learned and bound to any scene/preset action" means the
@@ -20,6 +22,20 @@ export type MidiAction =
   | { kind: 'nextSlot' } // the next scene
   | { kind: 'prevSlot' }
   | { kind: 'param'; blockId: string; paramKey: string }
+  | { kind: 'looper'; command: LooperAction } // the rig's Looper, in every preset
+
+const LOOPER_LABELS: Record<LooperAction, string> = {
+  record: 'Record',
+  play: 'Play',
+  overdub: 'Overdub',
+  stop: 'Stop',
+  undo: 'Undo / Redo',
+  clear: 'Clear',
+  halfSpeed: 'Half Speed',
+  reverse: 'Reverse',
+  once: 'Once',
+  cycle: 'Cycle',
+}
 
 /** Stable string identity - the learn-in-progress marker and the one-binding-per-action rule. */
 export function actionKey(action: MidiAction): string {
@@ -35,6 +51,8 @@ export function actionKey(action: MidiAction): string {
       return action.kind
     case 'param':
       return `param:${action.blockId}:${action.paramKey}`
+    case 'looper':
+      return `looper:${action.command}`
   }
 }
 
@@ -55,5 +73,7 @@ export function actionLabel(action: MidiAction): string {
       return 'Previous Scene'
     case 'param':
       return `Param ${action.paramKey}`
+    case 'looper':
+      return `Looper ${LOOPER_LABELS[action.command]}`
   }
 }

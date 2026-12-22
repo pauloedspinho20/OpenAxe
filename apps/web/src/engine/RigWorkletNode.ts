@@ -119,6 +119,8 @@ interface WorkletReply {
   mixerInputMeters?: Record<string, number[]>
   gainReductions?: Record<string, number>
   synthTracking?: SynthTracking
+  /** The core's OpenAxeLooperStatusField values, or null without a Looper. */
+  looperStatus?: number[] | null
   /** Latest analyser-tap samples (mono), or absent while the tap is filling / off. */
   samples?: { in?: Float32Array; out: Float32Array }
   gateGains?: Record<string, number>
@@ -412,6 +414,15 @@ export class RigWorkletNode {
    */
   synthMidi(bytes: Uint8Array, offset: number): void {
     this.node.port.postMessage({ type: 'synthMidi', bytes: Array.from(bytes), offset })
+  }
+
+  /** A press on the rig's Looper, at `frame` of the context's clock or at once. No reply. */
+  looperPedal(command: number, pressed: boolean, hasRelease: boolean, frame?: number): void {
+    this.node.port.postMessage({ type: 'looperPedal', command, pressed, hasRelease, frame })
+  }
+
+  async looperStatus(): Promise<number[] | null> {
+    return (await this.request({ type: 'looperStatus' })).looperStatus ?? null
   }
 
   /** Set a reverb block's algorithm (hall/room/plate/early-reflections). */

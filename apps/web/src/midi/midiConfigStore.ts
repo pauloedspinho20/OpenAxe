@@ -12,6 +12,11 @@ export interface MidiMapping {
   id: string
   match: MidiMatch
   action: MidiAction
+  /**
+   * The switch has been seen to send a message when let go. Only noted for Looper
+   * actions, where holding one can mean something.
+   */
+  hasRelease?: boolean
 }
 
 export interface MidiConfig {

@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { OpenAxeMidiPoll } from '../native/openaxe'
 
-const { executeMidiActionMock, bridge, state } = vi.hoisted(() => {
+const { executeMidiActionMock, bridge, state, midiSetDevices } = vi.hoisted(() => {
   const state = {
     available: true,
     queue: [] as Array<{ input: string; bytes: number[]; ageMs: number }>,
@@ -30,7 +30,9 @@ const { executeMidiActionMock, bridge, state } = vi.hoisted(() => {
       return { ok: true, version: 1, events, dropped: 0 }
     }),
   }
-  return { executeMidiActionMock: vi.fn(), bridge, state }
+  // Older shells have no device rules, so a test that needs them adds this.
+  const midiSetDevices = vi.fn(async (_rules: { looper: unknown[] }) => ({ ok: true }))
+  return { executeMidiActionMock: vi.fn(), bridge, state, midiSetDevices }
 })
 vi.mock('./dispatch', () => ({
   executeMidiAction: executeMidiActionMock,
@@ -92,8 +94,44 @@ describe('midiAccess on the desktop shell', () => {
     await requestMidiAccess()
     queue('Board', 0xc0, 3)
     await vi.advanceTimersByTimeAsync(20)
-    expect(executeMidiActionMock).toHaveBeenCalledWith({ kind: 'slot', slot: 3 })
+    expect(executeMidiActionMock).toHaveBeenCalledWith({ kind: 'slot', slot: 3 }, expect.anything())
     expect(useMidiStore.getState().lastMessage).toMatchObject({ type: 'pc', number: 3 })
+  })
+
+  it('leaves the Looper pedals to the shell, and says which they are (#716)', async () => {
+    const mapping = (id: string, number: number, action: object, match = {}) => ({
+      id,
+      match: { type: 'cc', channel: 0, number, ...match },
+      action,
+    })
+    Object.assign(bridge, { midiSetDevices })
+    await requestMidiAccess()
+    const sent = () => midiSetDevices.mock.lastCall?.[0].looper
+    useMidiStore.setState({
+      mappings: [
+        mapping('a', 20, { kind: 'looper', command: 'record' }),
+        mapping('b', 20, { kind: 'slot', slot: 1 }, { deviceId: 'Keys' }),
+        mapping('c', 21, { kind: 'slot', slot: 2 }),
+      ] as never,
+    })
+    const record = { type: 'cc', channel: 0, number: 20, command: 0, hasRelease: false }
+    // The Keys' own switch 20 does something else, so there it is not the Looper's.
+    const pedals = [record, { ...record, command: -1, input: 'Keys' }]
+    expect(sent()).toEqual(pedals)
+
+    executeMidiActionMock.mockClear()
+    queue('Board', 0xb0, 20, 127)
+    queue('Board', 0xb0, 20, 0)
+    await vi.advanceTimersByTimeAsync(20)
+    expect(executeMidiActionMock).not.toHaveBeenCalled()
+    expect(sent()?.[0]).toEqual({ ...record, hasRelease: true })
+
+    // Pressing a switch to see or learn what it sends must not touch the loop.
+    useMidiManager.setState({ open: true })
+    expect(sent()).toEqual([])
+    useMidiManager.setState({ open: false })
+    expect(sent()).toHaveLength(2)
+    Reflect.deleteProperty(bridge, 'midiSetDevices')
   })
 
   it('tells the shell which input to feed the synth from, and filters the UI the same way', async () => {

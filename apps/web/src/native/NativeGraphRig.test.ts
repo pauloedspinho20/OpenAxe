@@ -149,6 +149,18 @@ describe('NativeGraphRig', () => {
     expect(calls.removeBlock).toHaveBeenCalledWith({ blockId: 'm1' })
   })
 
+  it('fades the loop out before it removes the Looper (#716)', async () => {
+    const { calls, bridge } = makeBridge()
+    const looperPedal = vi.fn(async () => ({ ok: true }))
+    const rig = new NativeGraphRig(Object.assign(bridge, { looperPedal }))
+    await rig.addBlock('looper', 0, 0, 'l')
+    const removed = rig.removeBlock('l')
+    expect(looperPedal).toHaveBeenCalledWith({ command: 5, pressed: true, hasRelease: false })
+    expect(calls.removeBlock).not.toHaveBeenCalled()
+    await removed
+    expect(calls.removeBlock).toHaveBeenCalledWith({ blockId: 'l' })
+  })
+
   it('moveBlock validates against cable ordering before mirroring', async () => {
     const { calls, bridge } = makeBridge()
     const rig = new NativeGraphRig(bridge)

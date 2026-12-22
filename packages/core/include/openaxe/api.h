@@ -542,6 +542,12 @@ typedef enum OpenAxeLooperStatusField {
 // into the next openaxe_process call, or into a later one (up to 2 s ahead).
 // Does nothing in a rig without a Looper. Real-time safe, from any thread.
 void openaxe_looper_command(OpenAxeGraph* graph, int32_t command, int32_t sample_offset);
+// The same for a footswitch: `pressed` 1 when it goes down, 0 when it is let go,
+// with a command from OPENAXE_LOOPER_RECORD to OPENAXE_LOOPER_CYCLE_PRESS.
+// `has_release` says that this switch is known to send a message when let go; for
+// one that is not, a press counts as let go at once, and it cannot be held to clear.
+void openaxe_looper_pedal(OpenAxeGraph* graph, int32_t command, int32_t pressed, int32_t has_release,
+                          int32_t sample_offset);
 // The Looper as of the last processed buffer: fills the first `count` fields of
 // OpenAxeLooperStatusField. Returns 0, leaving `out` alone, in a rig without
 // one. Real-time safe, from any thread.
@@ -868,10 +874,8 @@ int32_t openaxe_frequency_to_note(float frequency, double reference_a4,
 // (Tier 2): it mutates the mapping vector. Handle is safe from any thread
 // (takes a shared lock) — a host's process callback forwards raw MIDI bytes
 // plus a per-event sample offset and lets core resolve and apply the binding.
-// `sample_offset` is accepted for sample-accurate scheduling; this build
-// dispatches immediately (offset unused, since slot/scene actions are
-// control-thread work — a future build can queue per offset without changing
-// the ABI).
+// A Looper action lands `sample_offset` frames into the next openaxe_process
+// call; a scene change happens at once.
 
 typedef enum OpenAxeMidiMessageType {
   OPENAXE_MIDI_NOTEON = 0,
@@ -886,6 +890,9 @@ typedef enum OpenAxeMidiActionKind {
   OPENAXE_MIDI_ACTION_PREV_SCENE = 3,
   OPENAXE_MIDI_ACTION_NEXT_SLOT = 4,
   OPENAXE_MIDI_ACTION_PREV_SLOT = 5,
+  // A press on the rig's Looper; `slot` carries the OpenAxeLooperCommand, from
+  // OPENAXE_LOOPER_RECORD to OPENAXE_LOOPER_CYCLE_PRESS.
+  OPENAXE_MIDI_ACTION_LOOPER = 6,
 } OpenAxeMidiActionKind;
 
 // How many mappings are stored.
@@ -906,6 +913,11 @@ int32_t openaxe_midi_add_mapping(OpenAxeGraph* graph,
                                     int32_t channel, int32_t number,
                                     OpenAxeMidiActionKind kind,
                                     int32_t slot, int32_t scene);
+// The same for a Looper action, with whether the switch sends a message when let
+// go (see openaxe_looper_pedal). Control-thread only.
+int32_t openaxe_midi_add_looper_mapping(OpenAxeGraph* graph, OpenAxeMidiMessageType type,
+                                        int32_t channel, int32_t number, int32_t command,
+                                        int32_t has_release);
 // Removes the mapping at `index`; returns 1 on success, 0 for out-of-range. Control-thread only.
 int32_t openaxe_midi_remove_mapping(OpenAxeGraph* graph, int32_t index);
 // Removes every mapping and cancels any active learn. Control-thread only.
@@ -933,15 +945,15 @@ int32_t openaxe_midi_message_matches(OpenAxeMidiMessageType msg_type,
                                         int32_t match_channel, int32_t match_number);
 
 // Feeds raw MIDI bytes through the mapping. `sample_offset` is the per-event
-// offset within the current audio block (0 = block start). Currently
-// dispatched immediately; a future build may schedule per offset without ABI
-// change. Returns 0 for "no match / not trigger / not parseable", 1 for
+// offset within the current audio block (0 = block start), which a Looper
+// action keeps to. Returns 0 for "no match / not trigger / not parseable", 1 for
 // "dispatched a bound action", 2 for "learn completed" (the message was
 // consumed to create a binding, not dispatched). When it returns 1 or 2,
 // out params (all optional) echo what fired or was learned.
 //
 // While the rig has its eight scenes, a slot action is a scene change, and this
 // makes it: SLOT recalls that scene, NEXT_SLOT / PREV_SLOT step round the eight.
+// A Looper action is carried out here too, with or without a Looper in the rig.
 int32_t openaxe_midi_handle_message(OpenAxeGraph* graph,
                                        const uint8_t* data, int32_t size,
                                        int32_t sample_offset,

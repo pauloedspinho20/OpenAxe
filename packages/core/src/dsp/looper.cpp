@@ -40,6 +40,23 @@ void Looper::Reset(double sample_rate) {
     SettleForReset();
     return;
   }
+  // Take the loop out before its memory goes.
+  Buffer kept;
+  int64_t kept_length = 0;
+  const bool kept_half = half_, kept_reverse = reverse_, kept_stereo = loop_stereo_;
+  int64_t frames = std::llround(kMaxSeconds * sample_rate);
+#ifdef __EMSCRIPTEN__
+  // A page never gets its memory back, so a fast interface shortens the loop instead.
+  frames = std::min<int64_t>(frames, std::llround(kMaxSeconds * 48000.0));
+#endif
+  if (capacity_ > 0 && sample_rate > 0.0) {
+    SettleForReset();
+    if (state_ == LooperState::kStopped) {
+      kept_length = std::min<int64_t>(
+          frames, std::llround(static_cast<double>(length_) * sample_rate / sample_rate_));
+      kept = ResampleLoop(kept_length);
+    }
+  }
   sample_rate_ = sample_rate;
   fade_ = std::max(1, static_cast<int>(std::lround(kFadeSeconds * sample_rate)));
   min_length_ = std::max<int64_t>(2 * fade_, std::llround(kMinSeconds * sample_rate));
@@ -52,11 +69,6 @@ void Looper::Reset(double sample_rate) {
   SettleForReset();
 
   for (Buffer& buffer : buffers_) buffer.reset();
-  int64_t frames = std::llround(kMaxSeconds * sample_rate);
-#ifdef __EMSCRIPTEN__
-  // A page never gets its memory back, so a fast interface shortens the loop instead.
-  frames = std::min<int64_t>(frames, std::llround(kMaxSeconds * 48000.0));
-#endif
   // Left as it comes: nothing is read before it was written, and on the web
   // clearing it would hold up the audio.
   const size_t bytes = static_cast<size_t>(frames) * sizeof(Frame);
@@ -74,6 +86,64 @@ void Looper::Reset(double sample_rate) {
 #endif
   pages_.assign(static_cast<size_t>((frames + kPageFrames - 1) >> kPageBits), 0);
   capacity_ = frames;
+  if (kept && kept_length >= min_length_) {
+    std::copy(kept.get(), kept.get() + kept_length, buffers_[0].get());
+    length_ = kept_length;
+    half_ = kept_half;
+    reverse_ = kept_reverse;
+    loop_stereo_ = kept_stereo;
+    state_ = LooperState::kStopped;
+  }
+}
+
+// The loop as it plays, stretched to `frames` at the new sample rate: a windowed
+// sinc that reads across the seam, so the loop stays seamless.
+Looper::Buffer Looper::ResampleLoop(int64_t frames) {
+  Buffer out(static_cast<Frame*>(std::malloc(static_cast<size_t>(frames) * sizeof(Frame))));
+  if (!out || frames <= 0) return nullptr;
+  constexpr double kPi = 3.14159265358979323846;
+  constexpr int kPhases = 512;
+  constexpr double kZeros = 16.0;
+  const double step = static_cast<double>(length_) / static_cast<double>(frames);
+  const double cutoff = std::min(1.0, 1.0 / step);
+  const int side = static_cast<int>(std::ceil(kZeros / cutoff));
+  // kernel[phase][k] weighs the frame k - side + 1 away from the one before the read point.
+  const size_t taps = static_cast<size_t>(2 * side);
+  std::vector<float> kernel(taps * (kPhases + 1));
+  for (int phase = 0; phase <= kPhases; ++phase) {
+    float* row = &kernel[taps * static_cast<size_t>(phase)];
+    double sum = 0.0;
+    std::vector<double> exact(taps);
+    for (size_t k = 0; k < taps; ++k) {
+      const double x = (static_cast<double>(k) - side + 1 - static_cast<double>(phase) / kPhases) * cutoff;
+      const double edge = std::min(1.0, std::fabs(x) / kZeros);
+      const double window = 0.42 + 0.5 * std::cos(kPi * edge) + 0.08 * std::cos(2.0 * kPi * edge);
+      exact[k] = (std::fabs(x) < 1e-9 ? 1.0 : std::sin(kPi * x) / (kPi * x)) * window;
+      sum += exact[k];
+    }
+    for (size_t k = 0; k < taps; ++k) row[k] = static_cast<float>(exact[k] / sum);
+  }
+  for (int64_t i = 0; i < frames; ++i) {
+    const double at = static_cast<double>(i) * step;
+    const int64_t before = static_cast<int64_t>(at);
+    const double phase = (at - static_cast<double>(before)) * kPhases;
+    const size_t row = static_cast<size_t>(phase);
+    const float between = static_cast<float>(phase - static_cast<double>(row));
+    const float* a = &kernel[taps * row];
+    const float* b = a + taps;
+    int64_t p = (before - side + 1) % length_;
+    if (p < 0) p += length_;
+    Frame sum{0.0f, 0.0f};
+    for (size_t k = 0; k < taps; ++k) {
+      const float w = a[k] + between * (b[k] - a[k]);
+      const Frame f = ReadFrame(p, undone_);
+      sum.l += w * f.l;
+      sum.r += w * f.r;
+      if (++p == length_) p = 0;
+    }
+    out[static_cast<size_t>(i)] = sum;
+  }
+  return out;
 }
 
 // The audio was interrupted: stop, and leave no edge where it was cut.
