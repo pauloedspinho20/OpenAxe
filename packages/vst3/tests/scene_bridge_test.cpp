@@ -88,8 +88,46 @@ static void TestLoads() {
   }
 }
 
+// A project from before channels, with a full row and five settings for its amp: the
+// editor is told which scenes lost theirs (issue #732).
+static void TestChangedScenes() {
+  json blocks = json::array(), edges = json::array();
+  std::string last = "-1";
+  const auto connect = [&](const std::string& to) {
+    edges.push_back({{"from", {{"blockId", last}, {"port", 0}}}, {"to", {{"blockId", to}, {"port", 0}}}});
+    last = to;
+  };
+  for (int c = 0; c < 10; ++c) {
+    json block = {{"id", std::to_string(c)}, {"kind", c == 0 ? "amp" : "chorus"}, {"row", 0}, {"col", c}};
+    block["scenes"] = json::array();
+    for (int s = 0; s < 8; ++s) {
+      block["scenes"].push_back(c == 0 ? json{{"params", {{"bass", s < 5 ? s : 0}}}} : json::object());
+    }
+    blocks.push_back(block);
+    connect(block["id"]);
+  }
+  connect("-2");
+  OpenAxeGraph* graph = openaxe_graph_create();
+  openaxe_reset(graph, 48000.0, 512);
+  const std::string project = json{{"schemaVersion", 2}, {"scenes", json::array()}, {"blocks", blocks}, {"edges", edges}}.dump();
+  CHECK(openaxe_load_state(graph, project.c_str()) == OPENAXE_LOAD_STATE_OK);
+  g_graph = graph;
+  OpenAxePlugin plugin{iplug::InstanceInfo{}};
+  openaxe_vst3::VstBridge bridge(&plugin, graph);
+  const auto state = [&] {
+    return json::parse(bridge.HandleMessage(R"({"method": "openAxe.getState", "args": {}, "id": 1})"));
+  };
+  CHECK(state()["changedScenes"] == json::array({4}));
+  // Saved and opened again, there is nothing to tell.
+  const std::string saved = bridge.GetStateJson();
+  CHECK(openaxe_load_state(graph, saved.c_str()) == OPENAXE_LOAD_STATE_OK);
+  CHECK(state()["changedScenes"].empty());
+  openaxe_graph_destroy(graph);
+}
+
 int main() {
   TestLoads();
+  TestChangedScenes();
   OpenAxeGraph* graph = openaxe_graph_create();
   openaxe_reset(graph, 48000.0, 128);
   OpenAxePlugin plugin{iplug::InstanceInfo{}};

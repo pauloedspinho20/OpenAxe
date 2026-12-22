@@ -167,6 +167,7 @@ void ExpectParamMatches(OpenAxeGraph* a, OpenAxeGraph* b, int32_t block,
 
 int main() {
   OpenAxeGraph* source = openaxe_graph_create();
+  openaxe_enable_channels(source);  // as every loaded rig has them (#732)
   BuildRig(source);
 
   // ── Two-call sizing pattern ────────────────────────────────────────────
@@ -183,7 +184,7 @@ int main() {
   const std::string document(buffer.data());
 
   // The document carries the schema stamp and symbol-keyed params.
-  OPENAXE_EXPECT(document.find("\"schemaVersion\": 1") != std::string::npos);
+  OPENAXE_EXPECT(document.find("\"schemaVersion\": 3") != std::string::npos);
   // The ping-pong block is a Delay carrying stereo_mode = 1 now (#314).
   OPENAXE_EXPECT(document.find("\"stereo_mode\": 1") != std::string::npos);
   OPENAXE_EXPECT(document.find("\"time\": 333") != std::string::npos);

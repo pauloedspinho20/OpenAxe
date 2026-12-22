@@ -48,12 +48,41 @@ describe('starter presets with scenes', () => {
     for (const rig of FACTORY_RIGS) {
       for (const part of Object.values(rig.blocks)) {
         if ('params' in part) continue
-        const ref = 'irRef' in part ? part.irRef : part.modelRef
-        expect(FACTORY_PACK.models[ref]!.gear).toBe(part.kind)
-        used.add(ref)
+        for (const ref of 'irRefs' in part ? part.irRefs : part.modelRefs) {
+          expect(FACTORY_PACK.models[ref]!.gear).toBe(part.kind)
+          used.add(ref)
+        }
       }
     }
     expect(used.size).toBe(FACTORY_PACK.models.length)
+  })
+
+  it('gives each scene the capture it is named for', () => {
+    const [clean] = FACTORY_RIGS
+    const preset = buildRig(clean!, all)!
+    expect(preset.hasChannels).toBe(true)
+    const amp = preset.blocks.find((b) => b.id === 'amp')!
+    const heard = preset.scenes!.slice(0, 3).map((s) => amp.channels![s.blocks.amp!.channel!])
+    expect(heard.map((c) => c!.modelId)).toEqual(['asset-0', 'asset-1', 'asset-2'])
+    expect(amp).toMatchObject({ channel: 0, modelId: 'asset-0' })
+  })
+
+  it('moves the other channels up when the first did not download', () => {
+    const partial = new Map(all)
+    partial.delete(0)
+    const preset = buildRig(FACTORY_RIGS[0]!, partial)!
+    const amp = preset.blocks.find((b) => b.id === 'amp')!
+    expect(amp.channels!.map((c) => c?.modelId)).toEqual([
+      'asset-1',
+      'asset-2',
+      undefined,
+      undefined,
+    ])
+    expect(preset.scenes!.slice(0, 2).map((s) => [s.name, s.blocks.amp!.channel])).toEqual([
+      ['Deluxe Clean', 0],
+      ['Crunch', 1],
+    ])
+    expect(preset.scenes!.some((s) => s.name === 'Clean')).toBe(false)
   })
 
   it('leaves out what did not download, and the scenes that need it', () => {
