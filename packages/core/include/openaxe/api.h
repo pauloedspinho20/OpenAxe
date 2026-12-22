@@ -793,13 +793,13 @@ OpenAxeDelayModel openaxe_get_delay_model(OpenAxeGraph* graph, int32_t block_id)
 void openaxe_release_unused_types(OpenAxeGraph* graph);
 
 // ── Channels (issue #727) ───────────────────────────────────────────────
-// Four models, each with its own params, calibration and I/O trims, in every amp,
-// amp+cab, pedal, outboard and space block. A scene then keeps only which channel
+// Four models or IRs, each with its own params, calibration and I/O trims, in every
+// amp, amp+cab, pedal, outboard, space and cab block. A scene then keeps only which channel
 // the block is on and its bypass, and an edit is heard in every scene on that
-// channel. Model, param and trim calls work on the current scene's channel.
+// channel. Model, IR, param and trim calls work on the current scene's channel.
 //
 // openaxe_serialize_state does not store the channels yet (#729): it writes each
-// scene as it sounds, with one model per block. openaxe_load_state turns channels off.
+// scene as it sounds, with one model or IR per block. openaxe_load_state turns channels off.
 #define OPENAXE_CHANNEL_COUNT 4
 
 // Tier 2: suspend audio around it. Before openaxe_enable_scenes: returns 0, with
@@ -809,7 +809,7 @@ int32_t openaxe_channels_enabled(OpenAxeGraph* graph);
 // Put the block on another channel in the current scene. The switch is over within
 // 50 ms, without a gap, or with a short fade out and in where two models would take
 // too long to run. A channel never used before starts as a copy of the one it was
-// on, sharing its model. Control thread: may allocate, but needs no suspend.
+// on, sharing its model or IR. Control thread: may allocate, but needs no suspend.
 // Returns 0 for another kind of block, out of range, or while channels are off.
 int32_t openaxe_select_channel(OpenAxeGraph* graph, int32_t block_id, int32_t channel);
 // The current scene's channel; -1 for a block without. Real-time safe.
@@ -817,7 +817,7 @@ int32_t openaxe_get_channel(OpenAxeGraph* graph, int32_t block_id);
 // 0 = it would start as a copy. Real-time safe.
 int32_t openaxe_channel_used(OpenAxeGraph* graph, int32_t block_id, int32_t channel);
 // Until openaxe_end_channel_edit, calls on this thread for this block work on
-// `channel`, whatever its scene is on; loading a model there still needs a suspend.
+// `channel`, whatever its scene is on; loading a model or IR there still needs a suspend.
 // Returns 0, with nothing begun, where openaxe_select_channel would, or while
 // another edit is open. Not for the audio thread.
 int32_t openaxe_begin_channel_edit(OpenAxeGraph* graph, int32_t block_id, int32_t channel);

@@ -57,7 +57,8 @@ class Convolver {
   void Clear();
 
   // Clear the tail without touching the IR - used when the graph is rewired
-  // underneath the block so a previous route's tail can't bleed through.
+  // underneath the block so a previous route's tail can't bleed through. Real-time
+  // safe, and quick whatever the IR's length.
   void ResetState();
 
   // Convolve num_frames samples in place. Passthrough (untouched buffer) while

@@ -661,8 +661,10 @@ constexpr double kChannelWarmupSeconds = 0.040;
 constexpr double kChannelMaxHeldSeconds = 0.010;
 // Two channels with the same model only move the knobs and trims, over this long.
 constexpr double kChannelRampSeconds = 0.040;
-// How much audio to time a freshly loaded model on.
-constexpr int kChannelCostFrames = 2048;
+// How much audio to time a freshly loaded model or IR on. A convolver spreads its
+// largest FFT over 4096 samples.
+constexpr int kModelCostFrames = 2048;
+constexpr int kIrCostFrames = 8192;
 // How fast the measured loads follow the real ones.
 constexpr double kLoadAverageSeconds = 0.25;
 
@@ -704,7 +706,7 @@ struct AudioEngine::SceneSettings {
   }
 };
 
-// What belongs to one amp model and its knobs (issue #727). A block has one, or
+// What belongs to one amp model or cab IR and its knobs (issues #727, #728). A block has one, or
 // four when it has channels: then `values` and the trims are used instead of the
 // scenes' own, so every scene on the channel hears an edit. Copied channels play
 // through the same lane until one of them gets a model of its own.
@@ -725,9 +727,9 @@ struct AudioEngine::ChannelSettings {
   std::atomic<bool> input_level_active{false};
   std::atomic<bool> output_level_active{false};
 
-  // Control thread only (see the asset-source retention note in BlockState).
-  std::string model_name;  // explicit name, may be empty
-  std::string model_path;  // source path, empty for JSON loads
+  // Control thread only (where the asset came from, issue #120).
+  std::string asset_name;  // explicit name, may be empty
+  std::string asset_path;  // source path, empty for JSON loads
 
   // Everything but the voice.
   void CopyFrom(const ChannelSettings& other) {
@@ -739,14 +741,40 @@ struct AudioEngine::ChannelSettings {
     copy(output_trim, other.output_trim);
     copy(input_level_active, other.input_level_active);
     copy(output_level_active, other.output_level_active);
-    model_name = other.model_name;
-    model_path = other.model_path;
+    asset_name = other.asset_name;
+    asset_path = other.asset_path;
+  }
+};
+
+// A cab's sound (its lane's `dsp` stays std::monostate, like every kind that is
+// not a single DSP object).
+struct AudioEngine::CabVoice {
+  // One convolver per side: the IR is mono, but the two sides carry independent
+  // audio and so need independent tails.
+  std::array<dsp::Convolver, 2> ir;
+  // Post-IR low-cut (HPF) + high-cut (LPF), stereo (issue #373). Audio-thread
+  // state: their targets are read from the params in ApplyCabCuts, so the control
+  // thread never touches them outside Reset. At the schema defaults both are
+  // skipped outright, so a fresh block is bit-identical to the pre-cut path.
+  dsp::internal::SmoothedCut low_cut{dsp::internal::SmoothedCut::Type::kLowCut};
+  dsp::internal::SmoothedCut high_cut{dsp::internal::SmoothedCut::Type::kHighCut};
+  // What a saved rig needs to carry its own IR (issue #120): the original WAV
+  // bytes, or synthesized ones when the caller installed raw samples. An amp's
+  // counterpart is NamAmp::SourceJson. Control thread only.
+  std::vector<uint8_t> source_wav;
+
+  // Drop the tails; the cuts then start where the params are. RT-safe.
+  void Reset(double sample_rate) {
+    for (auto& conv : ir) conv.ResetState();
+    low_cut.Reset(sample_rate);
+    high_cut.Reset(sample_rate);
   }
 };
 
 // One DSP object a block can play through, and what belongs to its param table.
 struct AudioEngine::Lane {
   DspVariant dsp;
+  std::unique_ptr<CabVoice> cab;  // cab blocks only
 
   // Amp-family only: the 4-band tone stack that runs after the model, driven
   // from the bass/mid/treble/presence params. Held here rather than inside
@@ -850,6 +878,8 @@ struct AudioEngine::TailMix {
   int dip_wait = 0;         // how long the new one will warm up in silence
   // The lane was taken while nobody heard it, so it still holds old audio.
   bool stale = false;
+  // What played before a load or Reset interrupted it, and can go on.
+  const Lane* resume = nullptr;
   GainGlide from_in, from_out;  // the old channel's trims; the block has the new one's
   void Size(int frames) {
     for (auto* v : {&in_l, &in_r, &lane_l, &lane_r, &out_l, &out_r, &sum_l, &sum_r}) {
@@ -965,31 +995,6 @@ struct AudioEngine::BlockState {
   // (params, trims, bypass, meter, the amp calibration gates, param_count,
   // reverb_control_slots) are the only fields shared across threads without
   // the protocol.
-
-  // Cab blocks only: one convolver per channel (the IR is mono, but the two
-  // channels carry independent audio and so need independent tails). Same
-  // reasoning as the tone stack for living here rather than in DspVariant - a
-  // cab is convolution plus a dry blend, not a single DSP object.
-  std::array<dsp::Convolver, 2> cab;
-
-  // Cab blocks only: post-IR low-cut (HPF) + high-cut (LPF), stereo (issue
-  // #373). Audio-thread state: their targets are read from the params in
-  // ApplyCabCuts, so the control thread never touches them outside Reset. At
-  // the schema defaults both are skipped outright, so a fresh block is
-  // bit-identical to the pre-cut path.
-  dsp::internal::SmoothedCut cab_low_cut{dsp::internal::SmoothedCut::Type::kLowCut};
-  dsp::internal::SmoothedCut cab_high_cut{dsp::internal::SmoothedCut::Type::kHighCut};
-
-  // ── Asset-source retention (issue #120) ────────────────────────────────
-  // What a saved rig needs so it can carry its own assets. The IR keeps its
-  // original WAV bytes (a synthesized one when the caller installed raw
-  // samples); both families keep whatever display name / source path travelled
-  // with the asset. Costs a few MB per loaded model - traded deliberately for
-  // a serialized rig that restores self-contained on a machine that has never
-  // seen the files.
-  std::vector<uint8_t> ir_source_wav;  // cab only
-  std::string ir_name;                 // cab
-  std::string ir_path;                 // cab
 
   // Send/Return relays (issue #566): a Send's bus number, or the bus a Return
   // reads (0 = unlinked). Written on the control thread under the Tier-2
@@ -1790,10 +1795,11 @@ BlockId AudioEngine::AddBlock(graph::BlockKind kind, int row, int col) {
     }
   }
   if (kind == graph::BlockKind::kCab) {
-    // Cab stays std::monostate - its DSP is the pair of convolvers above, not a
-    // DspVariant alternative - but it does have params, and its blend starts
+    // Cab stays std::monostate - its DSP is a CabVoice, not a DspVariant
+    // alternative - but it does have params, and its blend starts
     // fully wet so loading an IR is immediately audible. The cuts start at
     // their transparent defaults (see kCabLowCutDefaultHz).
+    state->Edit().lane.cab = std::make_unique<CabVoice>();
     state->Edit().lane.param_count.store(kCabParamCount, std::memory_order_relaxed);
     state->Edit().values[kCabMixParam].store(1.0f, std::memory_order_relaxed);
     state->Edit().values[kCabLowCutParam].store(kCabLowCutDefaultHz, std::memory_order_relaxed);
@@ -1831,8 +1837,7 @@ BlockId AudioEngine::AddBlock(graph::BlockKind kind, int row, int col) {
         },
         state->Edit().lane.dsp);
     if (kind == graph::BlockKind::kCab) {
-      state->cab_low_cut.Reset(sample_rate_);
-      state->cab_high_cut.Reset(sample_rate_);
+      state->Edit().lane.cab->Reset(sample_rate_);
     }
   }
 
@@ -2164,17 +2169,12 @@ void AudioEngine::Reset(double sample_rate, int max_block_size) {
 
   for (auto& [id, state] : block_states_) {
     EnsureBuffers(*state);
-    if (state->kind == graph::BlockKind::kCab) {
-      // The IR itself is rate-independent data the caller supplied; only the
-      // tail state has to go. The cuts hold previous samples the same way,
-      // so their memory goes too.
-      for (auto& conv : state->cab) conv.ResetState();
-      state->cab_low_cut.Reset(sample_rate);
-      state->cab_high_cut.Reset(sample_rate);
-    }
     for (auto& lane : state->lane_owners) {
       if (!lane) continue;
       if (IsAmpFamily(state->kind)) lane->tone.Reset(sample_rate);
+      // The IR itself is rate-independent data the caller supplied; only the
+      // tails and the cuts' memory have to go.
+      if (lane->cab) lane->cab->Reset(sample_rate);
       std::visit(
           [&](auto& d) {
             using T = std::decay_t<decltype(d)>;
@@ -2296,10 +2296,11 @@ void AudioEngine::ApplyCabCuts(AudioEngine::BlockState& state, float* out_l, flo
       state.values()[static_cast<size_t>(kCabLowCutParam)].load(std::memory_order_relaxed);
   const float high_cut =
       state.values()[static_cast<size_t>(kCabHighCutParam)].load(std::memory_order_relaxed);
-  state.cab_low_cut.SetTarget(low_cut, low_cut > kCabLowCutDefaultHz);
-  state.cab_high_cut.SetTarget(high_cut, high_cut < kCabHighCutDefaultHz);
-  state.cab_low_cut.Process(out_l, out_r, num_frames);
-  state.cab_high_cut.Process(out_l, out_r, num_frames);
+  CabVoice& cab = *state.lane->cab;
+  cab.low_cut.SetTarget(low_cut, low_cut > kCabLowCutDefaultHz);
+  cab.high_cut.SetTarget(high_cut, high_cut < kCabHighCutDefaultHz);
+  cab.low_cut.Process(out_l, out_r, num_frames);
+  cab.high_cut.Process(out_l, out_r, num_frames);
 }
 
 // Before the DSP of a block with a tail runs: take the bypassed share of the
@@ -2361,7 +2362,8 @@ void AudioEngine::JoinTailBypass(BlockState& state, bool bypassed, int num_frame
 bool AudioEngine::BeginFadeBypass(BlockState& state, bool bypassed, int num_frames) {
   if (TailSilenceSecondsFor(state.kind) != 0.0) return false;
   const bool has_dsp =
-      !std::holds_alternative<std::monostate>(state.lane->dsp) || state.cab[0].HasImpulseResponse();
+      !std::holds_alternative<std::monostate>(state.lane->dsp) ||
+      (state.lane->cab && state.lane->cab->ir[0].HasImpulseResponse());
   if (state.bypass_send < 0.0f || !has_dsp) {
     state.bypass_send = state.bypass_feed = bypassed ? 0.0f : 1.0f;
     state.bypass_stopped = bypassed;
@@ -2432,7 +2434,7 @@ void AudioEngine::FadeBypass(BlockState& state, bool bypassed, int num_frames) {
   }
   if (state.kind == graph::BlockKind::kCab) {
     // An IR may hold gaps, so wait out its whole length.
-    state.bypass_stopped = state.bypass_drain_s >= state.cab[0].ImpulseResponseLength() / sample_rate_ +
+    state.bypass_stopped = state.bypass_drain_s >= state.lane->cab->ir[0].ImpulseResponseLength() / sample_rate_ +
                                                        kBypassDrainSilenceSeconds;
     return;
   }
@@ -2532,13 +2534,13 @@ void AudioEngine::RunDsp(BlockState& state, int start, int num_frames) {
                       &state.output_l[static_cast<size_t>(start)]);
           std::copy_n(&state.input_r[0][static_cast<size_t>(start)], num_frames,
                       &state.output_r[static_cast<size_t>(start)]);
-          if (state.kind == graph::BlockKind::kCab && state.cab[0].HasImpulseResponse()) {
+          if (CabVoice* const cab = state.lane->cab.get(); cab && cab->ir[0].HasImpulseResponse()) {
             // Convolve into the output buffers and blend the dry signal back in.
             // The wet/dry blend (ir_mix) is ramped per-sample below so a host
             // automating the cab level gets no zipper noise (issue #122); the
             // fully-wet common case skips the per-sample blend entirely.
-            state.cab[0].Process(&state.output_l[static_cast<size_t>(start)], num_frames);
-            state.cab[1].Process(&state.output_r[static_cast<size_t>(start)], num_frames);
+            cab->ir[0].Process(&state.output_l[static_cast<size_t>(start)], num_frames);
+            cab->ir[1].Process(&state.output_r[static_cast<size_t>(start)], num_frames);
             // Post-IR cuts (issue #373) shape the wet signal before the dry
             // blend below, so ir_mix < 1 keeps a truly dry direct path.
             ApplyCabCuts(state, &state.output_l[static_cast<size_t>(start)],
@@ -2553,8 +2555,10 @@ void AudioEngine::RunDsp(BlockState& state, int start, int num_frames) {
               // wet signal and nothing needs advancing.
             } else {
               for (int i = 0; i < num_frames; ++i) {
-                smoothed_mix =
-                    dsp::RampStep(smoothed_mix, target, state.lane->smoothing[kCabMixParam], inv_sr);
+                const int left = state.lane->ramp_left - i;
+                smoothed_mix = left > 0 ? smoothed_mix + (target - smoothed_mix) / left
+                                        : dsp::RampStep(smoothed_mix, target,
+                                                        state.lane->smoothing[kCabMixParam], inv_sr);
                 const double m = std::clamp(smoothed_mix, 0.0, 1.0);
                 const float dry = 1.0f - m;
                 state.output_l[static_cast<size_t>(start + i)] =
@@ -2597,6 +2601,7 @@ void AudioEngine::RunLane(BlockState& state, int num_frames, const RunOptions& o
   if (std::holds_alternative<std::monostate>(state.lane->dsp)) {
     ApplyRealtimeParams(state);
     RunDsp(state, 0, num_frames);
+    state.lane->ramp_left = std::max(0, state.lane->ramp_left - num_frames);
   } else {
     const int n_sub = SubBlocksForSmoothing(num_frames, sample_rate_, state);
     const int sub_len = num_frames / n_sub;
@@ -3628,8 +3633,8 @@ std::optional<dsp::NamLoadError> AudioEngine::LoadModelInto(BlockState& state, c
     return err;
   }
   // Forget any name the previous asset had rather than mislabelling the new one.
-  view.model.model_path = path;
-  view.model.model_name.clear();
+  view.model.asset_path = path;
+  view.model.asset_name.clear();
   AdoptLoadedModel(state, std::get<dsp::NamAmp>(state.Edit().lane.dsp));
   return std::nullopt;
 }
@@ -3680,17 +3685,11 @@ void AudioEngine::UnloadNamModel(BlockId id) {
   auto* amp = std::get_if<dsp::NamAmp>(&state->Edit().lane.dsp);
   if (!amp) return;
   ChannelSettings& model = state->Edit().model;
-  if (const int slot = FreeVoiceFor(*state, state->Edit().type); slot >= 0) {
-    state->Install(LaneIndex(slot), NewVoice(state->Edit().lane));
-    model.voice.store(slot, std::memory_order_release);
-    SeedSmoothing(*state);
-  } else {
-    amp->UnloadModel();
-  }
+  if (!GiveOwnVoice(*state)) amp->UnloadModel();
   model.input_level_active.store(false, std::memory_order_relaxed);
   model.output_level_active.store(false, std::memory_order_relaxed);
-  model.model_name.clear();
-  model.model_path.clear();
+  model.asset_name.clear();
+  model.asset_path.clear();
   if (state->channels) {
     PrepareChannelLanes(*state);
     RecomputeRouting();
@@ -3781,19 +3780,26 @@ void AudioEngine::LoadIr(BlockId id, const float* samples, int length) {
     leveled = source;
     NormalizeIrLevel(leveled);
   }
-  for (auto& conv : state->cab) {
-    conv.SetImpulseResponse(leveled.data(), static_cast<int>(leveled.size()));
+  // Clearing with no samples forgets the retained source along with the IR.
+  InstallIr(*state, leveled, source.empty() ? std::vector<uint8_t>() : dsp::EncodeWavF32(source, sample_rate_));
+}
+
+// Put an IR, already leveled and at the engine's rate, into the block or into the
+// channel being edited; an empty one unloads. Tier 2.
+void AudioEngine::InstallIr(BlockState& state, const std::vector<float>& samples,
+                            std::vector<uint8_t> source_wav) {
+  GiveOwnVoice(state);
+  const auto view = state.Edit();
+  for (auto& conv : view.lane.cab->ir) {
+    conv.SetImpulseResponse(samples.data(), static_cast<int>(samples.size()));
   }
-  if (!source.empty()) {
-    state->ir_source_wav = dsp::EncodeWavF32(source, sample_rate_);
-    state->ir_name.clear();
-    state->ir_path.clear();
-  } else {
-    // A clearing call - forget the retained source along with the IR.
-    state->ir_source_wav.clear();
-    state->ir_name.clear();
-    state->ir_path.clear();
-  }
+  view.lane.cab->source_wav = std::move(source_wav);
+  view.model.asset_name.clear();
+  view.model.asset_path.clear();
+  if (!state.channels) return;
+  view.lane.cost = -1.0f;
+  ShareVoice(state);
+  PrepareChannelLanes(state);
 }
 
 // Decode a WAV file, match it to the engine's sample rate, and install it. The
@@ -3821,12 +3827,7 @@ int AudioEngine::LoadIrWav(BlockId id, const uint8_t* bytes, size_t size) {
   NormalizeIrLevel(samples);
   if (samples.empty()) return 0;
 
-  for (auto& conv : state->cab) {
-    conv.SetImpulseResponse(samples.data(), static_cast<int>(samples.size()));
-  }
-  state->ir_source_wav.assign(bytes, bytes + size);
-  state->ir_name.clear();
-  state->ir_path.clear();
+  InstallIr(*state, samples, std::vector<uint8_t>(bytes, bytes + size));
   return static_cast<int>(samples.size());
 }
 
@@ -3835,17 +3836,14 @@ int AudioEngine::LoadIrWav(BlockId id, const uint8_t* bytes, size_t size) {
 void AudioEngine::UnloadIr(BlockId id) {
   BlockState* state = FindBlock(id);
   if (!state || state->kind != graph::BlockKind::kCab) return;
-  for (auto& conv : state->cab) conv.Clear();
-  state->ir_source_wav.clear();
-  state->ir_name.clear();
-  state->ir_path.clear();
+  InstallIr(*state, {}, {});
 }
 
 // Length of the installed IR in samples, 0 when there is none.
 int AudioEngine::IrLength(BlockId id) const {
   const BlockState* state = FindBlockThreadSafe(id);
   if (!state || state->kind != graph::BlockKind::kCab) return 0;
-  return state->cab[0].ImpulseResponseLength();
+  return state->Edit().lane.cab->ir[0].ImpulseResponseLength();
 }
 
 // ── Asset-source retention (issue #120) ────────────────────────────────
@@ -3858,7 +3856,7 @@ std::optional<ModelAssetSource> AudioEngine::BlockModelAsset(BlockId id) const {
   const auto* amp = std::get_if<dsp::NamAmp>(&state->Edit().lane.dsp);
   if (!amp || !amp->HasModel()) return std::nullopt;
   const ChannelSettings& model = state->Edit().model;
-  return ModelAssetSource{amp->SourceJson(), model.model_name, model.model_path};
+  return ModelAssetSource{amp->SourceJson(), model.asset_name, model.asset_path};
 }
 
 // Same for a cab block's retained WAV bytes. Nullopt unless the block is a cab
@@ -3867,8 +3865,9 @@ std::optional<ModelAssetSource> AudioEngine::BlockModelAsset(BlockId id) const {
 std::optional<IrAssetSource> AudioEngine::BlockIrAsset(BlockId id) const {
   const BlockState* state = FindBlock(id);
   if (!state || state->kind != graph::BlockKind::kCab) return std::nullopt;
-  if (state->ir_source_wav.empty()) return std::nullopt;
-  return IrAssetSource{state->ir_source_wav, state->ir_name, state->ir_path};
+  const auto view = state->Edit();
+  if (view.lane.cab->source_wav.empty()) return std::nullopt;
+  return IrAssetSource{view.lane.cab->source_wav, view.model.asset_name, view.model.asset_path};
 }
 
 // Record display name / source path alongside the current asset - the state
@@ -3879,15 +3878,16 @@ void AudioEngine::SetModelSourceInfo(BlockId id, const std::string& name,
   BlockState* state = FindBlock(id);
   if (!state || !IsAmpFamily(state->kind)) return;
   ChannelSettings& model = state->Edit().model;
-  model.model_name = name;
-  model.model_path = path;
+  model.asset_name = name;
+  model.asset_path = path;
 }
 
 void AudioEngine::SetIrSourceInfo(BlockId id, const std::string& name, const std::string& path) {
   BlockState* state = FindBlock(id);
   if (!state || state->kind != graph::BlockKind::kCab) return;
-  state->ir_name = name;
-  state->ir_path = path;
+  ChannelSettings& ir = state->Edit().model;
+  ir.asset_name = name;
+  ir.asset_path = path;
 }
 
 // ── Automation slots (issue #121) ──────────────────────────────────────
@@ -4691,7 +4691,7 @@ void AudioEngine::DisableChannels() {
 
 // Turn what the block has into its first channel. Tier 2.
 void AudioEngine::AllocateChannels(BlockState& state) {
-  if (!IsAmpFamily(state.kind) || state.channels) return;
+  if ((!IsAmpFamily(state.kind) && state.kind != graph::BlockKind::kCab) || state.channels) return;
   const SceneSettings& scene = *state.scenes[0];
   auto channels = std::make_unique<std::array<ChannelSettings, kChannelCount>>();
   ChannelSettings& first = (*channels)[0];
@@ -4778,11 +4778,28 @@ int AudioEngine::FreeVoiceFor(const BlockState& state, int channel) {
   return static_cast<int>(std::find(taken.begin(), taken.end(), false) - taken.begin());
 }
 
-// A voice without a model, for the same block as `like`.
+// Before a load or unload in place: a channel that shares its voice gets an empty
+// one. Returns whether it did. Tier 2.
+bool AudioEngine::GiveOwnVoice(BlockState& state) {
+  const auto view = state.Edit();
+  const int slot = FreeVoiceFor(state, view.type);
+  if (slot < 0) return false;
+  state.Install(LaneIndex(slot), NewVoice(view.lane));
+  view.model.voice.store(slot, std::memory_order_release);
+  SeedSmoothing(state);
+  return true;
+}
+
+// A voice without a model or IR, for the same block as `like`.
 std::unique_ptr<AudioEngine::Lane> AudioEngine::NewVoice(const Lane& like) const {
   auto lane = std::make_unique<Lane>();
-  lane->dsp.emplace<dsp::NamAmp>();
-  if (sample_rate_ > 0.0) lane->tone.Reset(sample_rate_);
+  if (like.cab) {
+    lane->cab = std::make_unique<CabVoice>();
+    if (sample_rate_ > 0.0) lane->cab->Reset(sample_rate_);
+  } else {
+    lane->dsp.emplace<dsp::NamAmp>();
+    if (sample_rate_ > 0.0) lane->tone.Reset(sample_rate_);
+  }
   lane->param_count.store(like.param_count.load(std::memory_order_relaxed), std::memory_order_relaxed);
   lane->smoothing = like.smoothing;
   return lane;
@@ -4806,16 +4823,20 @@ void AudioEngine::SplitVoice(BlockState& state) {
   SeedSmoothing(state);
 }
 
-// After a load: if another channel has the very same model, play through that one.
+// After a load: if another channel has the very same model or IR, play through that one.
 // Tier 2; PrepareChannelLanes frees the spare copy.
 void AudioEngine::ShareVoice(BlockState& state) {
   const auto view = state.Edit();
-  const auto& loaded = std::get<dsp::NamAmp>(view.lane.dsp);
+  const auto same = [](const Lane& a, const Lane& b) {
+    if (a.cab) return a.cab->source_wav == b.cab->source_wav;
+    const auto& x = std::get<dsp::NamAmp>(a.dsp);
+    const auto& y = std::get<dsp::NamAmp>(b.dsp);
+    return x.SlimSize() == y.SlimSize() && x.SourceJson() == y.SourceJson();
+  };
   for (int c = 0; c < kChannelCount; ++c) {
     const int voice = (*state.channels)[static_cast<size_t>(c)].voice.load(std::memory_order_relaxed);
     if (voice < 0 || state.LaneFor(c) == &view.lane) continue;
-    const auto& other = std::get<dsp::NamAmp>(state.LaneFor(c)->dsp);
-    if (other.SlimSize() == loaded.SlimSize() && other.SourceJson() == loaded.SourceJson()) {
+    if (same(*state.LaneFor(c), view.lane)) {
       view.model.voice.store(voice, std::memory_order_release);
       return;
     }
@@ -4857,12 +4878,15 @@ void AudioEngine::DropUnusedVoices(BlockState& state) {
 // time the new ones. Tier 2; the next buffer starts on its channel without a fade.
 void AudioEngine::PrepareChannelLanes(BlockState& state) {
   DropUnusedVoices(state);
+  if (state.lane) state.tails->resume = state.lane;
   state.lane = nullptr;
   state.tails->from_lane = nullptr;
   state.tails->phase = TailMix::Switch::kNone;
   if (max_block_size_ <= 0) return;
 
-  const auto latency_of = [](const Lane& lane) { return std::get<dsp::NamAmp>(lane.dsp).ResamplingLatency(); };
+  const auto latency_of = [](const Lane& lane) {
+    return lane.cab ? 0 : std::get<dsp::NamAmp>(lane.dsp).ResamplingLatency();
+  };
   int latest = 0;
   for (const auto& lane : state.lane_owners) {
     if (lane) latest = std::max(latest, latency_of(*lane));
@@ -4880,22 +4904,32 @@ void AudioEngine::PrepareChannelLanes(BlockState& state) {
     if (!lane) continue;
     size(lane->pad, latest - latency_of(*lane), lane->pad_pos);
     if (lane->cost >= 0.0f) continue;
-    auto& amp = std::get<dsp::NamAmp>(lane->dsp);
-    if (!amp.HasModel()) {
+    auto* const amp = std::get_if<dsp::NamAmp>(&lane->dsp);
+    if (amp ? !amp->HasModel() : !lane->cab->ir[0].HasImpulseResponse()) {
       lane->cost = 0.0f;
       continue;
     }
-    if (in.empty()) {
-      in.resize(static_cast<size_t>(max_block_size_));
-      out.resize(in.size());
-      for (size_t i = 0; i < in.size(); ++i) in[i] = (i & 1) ? 1e-3f : -1e-3f;
-    }
-    const auto start = std::chrono::steady_clock::now();
+    in.resize(static_cast<size_t>(max_block_size_));
+    out.resize(in.size());
+    const int length = amp ? kModelCostFrames : kIrCostFrames;
     int frames = 0;
-    for (; frames < kChannelCostFrames; frames += max_block_size_) amp.Process(in.data(), out.data(), max_block_size_);
+    const auto start = std::chrono::steady_clock::now();
+    for (; frames < length; frames += max_block_size_) {
+      for (size_t i = 0; i < in.size(); ++i) in[i] = (i & 1) ? 1e-3f : -1e-3f;
+      if (amp) {
+        amp->Process(in.data(), out.data(), max_block_size_);
+      } else {
+        for (auto& conv : lane->cab->ir) conv.Process(in.data(), max_block_size_);
+      }
+    }
     const std::chrono::duration<double> spent = std::chrono::steady_clock::now() - start;
     lane->cost = static_cast<float>(spent.count() * sample_rate_ / frames);
-    amp.Reset(sample_rate_, max_block_size_);  // forget that test signal
+    // Forget that test signal.
+    if (amp) {
+      amp->Reset(sample_rate_, max_block_size_);
+    } else {
+      lane->cab->Reset(sample_rate_);
+    }
   }
 }
 
@@ -4914,7 +4948,10 @@ void AudioEngine::TakeChannel(BlockState& state, int scene, int num_frames) {
   state.playing = next;
 
   // Point the block at the channel, its knobs already where they belong.
-  const auto start_on = [&] {
+  // Unless it goes on where it was, a cab also forgets its tails: they would play
+  // back whatever it heard last time, as late as its IR is long.
+  const auto start_on = [&](bool goes_on = false) {
+    if (lane->cab && !goes_on) lane->cab->Reset(sample_rate_);
     state.playing_type = want;
     state.lane = lane;
     lane->ramp_left = 0;
@@ -4941,7 +4978,8 @@ void AudioEngine::TakeChannel(BlockState& state, int scene, int num_frames) {
   };
 
   if (state.lane == nullptr) {
-    start_on();
+    start_on(lane == mix.resume);
+    mix.resume = nullptr;
     mix.phase = Switch::kNone;
     mix.from_lane = nullptr;
     mix.held = 0;
@@ -4990,7 +5028,7 @@ void AudioEngine::TakeChannel(BlockState& state, int scene, int num_frames) {
     case Switch::kDipIn:
       if (mix.fade <= 0.0f && mix.wait > 0) {  // silent: anything can take over
         const bool same = lane == state.lane;
-        start_on();
+        start_on(same);
         state.in_gain = state.out_gain = {};
         if (bypass) {  // the output trim fades the input in
           mix.phase = Switch::kNone;
@@ -5060,21 +5098,29 @@ void AudioEngine::TakeChannel(BlockState& state, int scene, int num_frames) {
 void AudioEngine::SwitchChannels(BlockState& state, int num_frames) {
   using Switch = TailMix::Switch;
   TailMix& mix = *state.tails;
-  float* const in = state.input_l[0].data();
-  float* const out = state.output_l.data();
+  const int sides = IsAmpFamily(state.kind) ? 1 : 2;  // a model is mono
+  float* const in[2] = {state.input_l[0].data(), state.input_r[0].data()};
+  float* const out[2] = {state.output_l.data(), state.output_r.data()};
+  float* const kept_in[2] = {mix.in_l.data(), mix.in_r.data()};
+  float* const kept_out[2] = {mix.out_l.data(), mix.out_r.data()};
   const float step = static_cast<float>(1.0 / (kBypassFadeSeconds * sample_rate_));
   const auto curve = [](float x) { return x * x * (3.0f - 2.0f * x); };
+  const auto scale = [&](float* const* audio, auto next) {
+    for (int i = 0; i < num_frames; ++i) {
+      const float gain = next();
+      for (int s = 0; s < sides; ++s) audio[s][i] *= gain;
+    }
+  };
+  const auto copy = [&](float* const* from, float* const* to) {
+    for (int s = 0; s < sides; ++s) std::copy_n(from[s], num_frames, to[s]);
+  };
   const auto run = [&](GainGlide& in_gain, GainGlide& out_gain) {
     const int glide = static_cast<int>(kBypassFadeSeconds * sample_rate_);
     in_gain.Aim(state.InputTrim(), false, glide);
     out_gain.Aim(state.OutputTrim(), false, glide);
-    if (!in_gain.Unity()) {
-      for (int i = 0; i < num_frames; ++i) in[i] *= in_gain.Next();
-    }
+    if (!in_gain.Unity()) scale(in, [&] { return in_gain.Next(); });
     RunLane(state, num_frames, {});
-    if (!out_gain.Unity()) {
-      for (int i = 0; i < num_frames; ++i) out[i] *= out_gain.Next();
-    }
+    if (!out_gain.Unity()) scale(out, [&] { return out_gain.Next(); });
   };
   const auto run_old = [&] {
     std::swap(state.playing_type, mix.from_type);
@@ -5095,29 +5141,29 @@ void AudioEngine::SwitchChannels(BlockState& state, int num_frames) {
   switch (mix.phase) {
     case Switch::kNone: return;
     case Switch::kCrossfade: {
-      std::copy_n(in, num_frames, mix.in_l.data());
+      copy(in, kept_in);
       run_old();
-      std::copy_n(out, num_frames, mix.out_l.data());
-      std::copy_n(mix.in_l.data(), num_frames, in);
+      copy(out, kept_out);
+      copy(kept_in, in);
       run(state.in_gain, state.out_gain);
       for (int i = 0; i < num_frames; ++i) {
         const float share = advance();
-        const float old = mix.out_l[static_cast<size_t>(i)];
-        out[i] = share >= 1.0f ? out[i] : old + share * (out[i] - old);
+        if (share >= 1.0f) continue;
+        for (int s = 0; s < sides; ++s) out[s][i] = kept_out[s][i] + share * (out[s][i] - kept_out[s][i]);
       }
       break;
     }
     case Switch::kDipOut:
       run_old();
       mix.wait = 0;
-      for (int i = 0; i < num_frames; ++i) out[i] *= 1.0f - advance();
+      scale(out, [&] { return 1.0f - advance(); });
       break;
     case Switch::kDipIn:
       run(state.in_gain, state.out_gain);
-      for (int i = 0; i < num_frames; ++i) out[i] *= advance();
+      scale(out, advance);
       break;
   }
-  std::copy_n(out, num_frames, state.output_r.data());
+  if (sides == 1) std::copy_n(out[0], num_frames, out[1]);
   mix.running.store(mix.phase == Switch::kCrossfade ? 2 : 1, std::memory_order_relaxed);
   if (mix.fade < 1.0f) return;
   mix.from_lane = nullptr;
