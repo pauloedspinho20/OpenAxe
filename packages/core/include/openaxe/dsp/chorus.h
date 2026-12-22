@@ -46,6 +46,9 @@ class Chorus {
   // (Re)allocates the delay lines for the given sample rate. Must be
   // called at least once before Process().
   void Reset(double sample_rate);
+  // Forget all audio, as after Reset, but at the same rate: the buffers keep their
+  // size, so this does not allocate and is real-time safe.
+  void Mute();
 
   // Real-time safe (no allocation). input/output are interleaved stereo
   // float buffers of num_frames samples each.

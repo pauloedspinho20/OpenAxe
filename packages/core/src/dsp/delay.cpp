@@ -209,6 +209,8 @@ void Delay::Reset(double sample_rate) {
   impl_->ApplySampleRate();
 }
 
+void Delay::Mute() { impl_->ApplySampleRate(); }
+
 // Switch model (Digital / Analog / Tape). Clears the filters so the previous
 // model's state can't ring into the new one; the delay buffer contents are
 // deliberately kept, so switching mid-repeat doesn't cut the tail.

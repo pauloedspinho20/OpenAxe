@@ -210,11 +210,24 @@ Field notes:
   params carry its loaded model's dBu calibration. They are serialized only
   while actually set (model-defined or user-written); restoring them cannot
   fabricate an override over whatever model gets loaded later.
+- **Scenes** (issue #711) make it `"schemaVersion": 2`; a rig without them is
+  still written as 1, and both load. The root gains `"activeScene": 0..7` and
+  `"scenes"`, eight `{"level": 1.0}` objects. Each block gains `"scenes"` too:
+  eight objects with that scene's `bypass`, `inputTrim`, `outputTrim`,
+  `relayMuted`, `reverbAlgorithm` / `delayModel` and `params`, which then no
+  longer appear on the block itself. What all scenes share stays there: the
+  asset, relay link, `synthConfig` and an amp's `input_level`, `output_level` and
+  `slim_size`. On load the block's own fields apply to every scene first, so a
+  missing or damaged entry falls back to them. Builds from before scenes refuse
+  version 2 rather than load it wrongly.
 - **`automationSlots`** (issue #121, optional) maps automation slots to the
   blocks they are bound to: `{"3": {"blockId": "0"}, "11": {"blockId": "1"}}`.
   Slot 0 is permanently the master bus and never appears; values don't ride
   here (they live in each block's own symbol-keyed params). Restored after
-  blocks exist; dangling or malformed entries skip with a count. See
+  blocks exist; dangling or malformed entries skip with a count. With scenes, a
+  reverb's entry also names the `reverbAlgorithm` whose knobs the slot moves:
+  they reach the same knobs of whichever algorithm a scene uses, by symbol, and
+  do nothing where it has none. See
   packages/vst3/README.md's design note for the slot model itself.
 
 ### Embedded assets (issue #120)

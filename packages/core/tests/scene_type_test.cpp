@@ -79,8 +79,14 @@ struct Rig {
     }
     return -1;
   }
-  void PrepareAll() {
-    for (int v = 0; v < Variants(kind); ++v) OPENAXE_EXPECT(engine.PrepareVariant(block, v));
+  // Scene v plays type v from here on; ends on scene `current`.
+  void PrepareAll(int current = 0) {
+    engine.EnableScenes();
+    for (int v = 0; v < Variants(kind); ++v) {
+      OPENAXE_EXPECT(engine.RecallScene(v));
+      OPENAXE_EXPECT(engine.SetBlockType(block, v));
+    }
+    engine.RecallScene(current);
   }
   // `gain(n)` scales the test tone, sample by sample.
   template <typename Gain>
@@ -129,7 +135,10 @@ void TestSwitchEqualsTwoSeparateRigs(BlockKind kind) {
           rigs[i]->engine.SetDelayModel(rigs[i]->block, static_cast<openaxe::dsp::Delay::Model>(models[i]));
         }
       }
-      OPENAXE_EXPECT(both.engine.PrepareVariant(both.block, b));
+      both.engine.EnableScenes();
+      both.engine.RecallScene(1);
+      OPENAXE_EXPECT(both.engine.SetBlockType(both.block, b));
+      both.engine.RecallScene(0);
       const int warm = kSecond;
       both.Run(warm);
       old_type.Run(warm);
@@ -138,7 +147,7 @@ void TestSwitchEqualsTwoSeparateRigs(BlockKind kind) {
       const auto send = [at](size_t n) {
         return n < at ? 1.0f : std::max(0.0f, 1.0f - static_cast<float>(n - at + 1) / kFade);
       };
-      OPENAXE_EXPECT(both.engine.SelectVariant(both.block, b));
+      OPENAXE_EXPECT(both.engine.RecallScene(1));
       // Still playing for a second, then silence: both tails are in the sum.
       const auto playing = [at](size_t n) { return n < at + static_cast<size_t>(kRate) ? 1.0f : 0.0f; };
       both.Run(3 * kSecond, playing);
@@ -172,12 +181,11 @@ void TestRandomSwitchingDoesNotClick(BlockKind kind, bool same_levels) {
   rig.PrepareAll();
   for (int v = 0; v < Variants(kind) && !same_levels; ++v) {
     // A different Mix (and the delay's Level) per type, so a switch moves them too.
-    rig.engine.SelectVariant(rig.block, v);
-    rig.Run(1);
+    rig.engine.RecallScene(v);
     const int mix = rig.Param("mix");
-    if (mix >= 0) rig.engine.SetVariantParam(rig.block, v, mix, 0.2f + 0.15f * static_cast<float>(v));
+    if (mix >= 0) rig.engine.SetParam(rig.block, mix, 0.2f + 0.15f * static_cast<float>(v));
     if (kind == BlockKind::kDelay) {
-      rig.engine.SetVariantParam(rig.block, v, mix + 1, 1.2f - 0.3f * static_cast<float>(v));
+      rig.engine.SetParam(rig.block, mix + 1, 1.2f - 0.3f * static_cast<float>(v));
     }
   }
   rig.Run(2 * kSecond);
@@ -187,10 +195,10 @@ void TestRandomSwitchingDoesNotClick(BlockKind kind, bool same_levels) {
   g_allocs = 0;
   for (int i = 0; i < 10000; ++i) {
     t_count_allocs = true;
-    rig.engine.SelectVariant(rig.block, static_cast<int>(rng() % static_cast<unsigned>(Variants(kind))));
+    rig.engine.RecallScene(static_cast<int>(rng() % static_cast<unsigned>(Variants(kind))));
     t_count_allocs = false;
     rig.Run(1 + static_cast<int>(rng() % 7));
-    most = std::max(most, rig.engine.RunningVariants(rig.block));
+    most = std::max(most, rig.engine.RunningLanes(rig.block));
   }
   bool finite = true;
   for (float v : rig.out) finite = finite && std::isfinite(v);
@@ -223,7 +231,7 @@ void TestEachVariantKeepsItsOwnSettings(BlockKind kind) {
   rig.PrepareAll();
   std::vector<std::vector<float>> want(static_cast<size_t>(Variants(kind)));
   for (int v = 0; v < Variants(kind); ++v) {
-    rig.engine.SelectVariant(rig.block, v);
+    rig.engine.RecallScene(v);
     rig.Run(1);
     if (kind == BlockKind::kReverb) {
       OPENAXE_EXPECT(static_cast<int>(rig.engine.GetReverbAlgorithm(rig.block)) == v);
@@ -243,7 +251,7 @@ void TestEachVariantKeepsItsOwnSettings(BlockKind kind) {
   }
   for (int round = 0; round < 20; ++round) {
     const int v = (round * 7) % Variants(kind);
-    rig.engine.SelectVariant(rig.block, v);
+    rig.engine.RecallScene(v);
     rig.Run(2);
     const auto& w = want[static_cast<size_t>(v)];
     OPENAXE_EXPECT(rig.engine.ParamCount(rig.block) == static_cast<int>(w.size()));
@@ -255,21 +263,21 @@ void TestEachVariantKeepsItsOwnSettings(BlockKind kind) {
 
 void TestSilentVariantsStop(BlockKind kind) {
   Rig rig(kind, 0);
-  OPENAXE_EXPECT(rig.engine.RunningVariants(rig.block) == 0);
+  OPENAXE_EXPECT(rig.engine.RunningLanes(rig.block) == 0);
   rig.PrepareAll();
   rig.Run(kSecond);
-  OPENAXE_EXPECT(rig.engine.RunningVariants(rig.block) == 1);
-  rig.engine.SelectVariant(rig.block, 1);
+  OPENAXE_EXPECT(rig.engine.RunningLanes(rig.block) == 1);
+  rig.engine.RecallScene(1);
   rig.Run(4);
-  OPENAXE_EXPECT(rig.engine.RunningVariants(rig.block) == 2);
+  OPENAXE_EXPECT(rig.engine.RunningLanes(rig.block) == 2);
   int blocks = 0;
-  while (rig.engine.RunningVariants(rig.block) > 1 && blocks < 60 * kSecond) {
+  while (rig.engine.RunningLanes(rig.block) > 1 && blocks < 60 * kSecond) {
     rig.Run(1);  // still playing through the new type
     ++blocks;
   }
   std::printf("%-6s old type stops %.1f s after the switch\n", Name(kind),
               static_cast<double>(blocks) / kSecond);
-  OPENAXE_EXPECT(rig.engine.RunningVariants(rig.block) == 1);
+  OPENAXE_EXPECT(rig.engine.RunningLanes(rig.block) == 1);
 }
 
 // A scene can change type and bypass together.
@@ -282,15 +290,13 @@ void TestSwitchWithBypass(BlockKind kind) {
   const float bound = 3.0f * std::max(rig.Roughness(rig.out.size() / 2, rig.out.size()),
                                       steady.Roughness(steady.out.size() / 2, steady.out.size()));
   const size_t from = rig.out.size();
-  rig.engine.SelectVariant(rig.block, 1);
+  rig.engine.RecallScene(1);
   rig.engine.SetBypass(rig.block, true);
   rig.Run(30 * kSecond);
-  OPENAXE_EXPECT(rig.engine.RunningVariants(rig.block) == 0);  // all of it stopped
-  rig.engine.SelectVariant(rig.block, 2);
-  rig.Run(4);
-  rig.engine.SetBypass(rig.block, false);
+  OPENAXE_EXPECT(rig.engine.RunningLanes(rig.block) == 0);  // all of it stopped
+  rig.engine.RecallScene(2);  // on, unlike scene 1: starts clean, nothing left to ring
   rig.Run(kSecond);
-  OPENAXE_EXPECT(rig.engine.RunningVariants(rig.block) == 1);
+  OPENAXE_EXPECT(rig.engine.RunningLanes(rig.block) == 1);
   OPENAXE_EXPECT(rig.Roughness(from, rig.out.size()) < bound);
 }
 
@@ -298,6 +304,7 @@ void TestSwitchWithBypass(BlockKind kind) {
 // assertion is ThreadSanitizer's.
 void TestPrepareWhilePlaying(BlockKind kind) {
   Rig rig(kind, 0);
+  rig.engine.EnableScenes();  // before audio starts; only the types come later
   std::atomic<bool> stop{false};
   std::thread audio([&] {
     while (!stop.load()) {
@@ -307,8 +314,9 @@ void TestPrepareWhilePlaying(BlockKind kind) {
   });
   rig.PrepareAll();
   for (int i = 0; i < 400; ++i) {
-    rig.engine.SelectVariant(rig.block, i % Variants(kind));
-    rig.engine.SetVariantParam(rig.block, (i + 1) % Variants(kind), 0, 0.5f);
+    rig.engine.RecallScene(i % Variants(kind));
+    rig.engine.SetParam(rig.block, 0, 0.5f);
+    if (i % 50 == 0) rig.engine.SetBlockType(rig.block, (i / 50) % Variants(kind));
     std::this_thread::sleep_for(std::chrono::microseconds(200));
   }
   stop.store(true);
@@ -317,20 +325,50 @@ void TestPrepareWhilePlaying(BlockKind kind) {
 
 void TestRefusals() {
   Rig rig(BlockKind::kReverb, 0);
-  OPENAXE_EXPECT(!rig.engine.SelectVariant(rig.block, 1));
-  OPENAXE_EXPECT(!rig.engine.PrepareVariant(rig.block, 5));
-  OPENAXE_EXPECT(!rig.engine.PrepareVariant(rig.block, -1));
-  OPENAXE_EXPECT(!rig.engine.PrepareVariant(12345, 1));
+  OPENAXE_EXPECT(!rig.engine.RecallScene(1));  // no scenes yet
+  OPENAXE_EXPECT(!rig.engine.SetBlockType(rig.block, 1));
+  rig.engine.EnableScenes();
+  OPENAXE_EXPECT(!rig.engine.RecallScene(8));
+  OPENAXE_EXPECT(!rig.engine.RecallScene(-1));
+  OPENAXE_EXPECT(!rig.engine.SetBlockType(rig.block, 5));
+  OPENAXE_EXPECT(!rig.engine.SetBlockType(rig.block, -1));
+  OPENAXE_EXPECT(!rig.engine.SetBlockType(12345, 1));
   const BlockId chorus = rig.engine.AddBlock(BlockKind::kChorus, 0, 2);
-  OPENAXE_EXPECT(!rig.engine.PrepareVariant(chorus, 1));
-  // The ordinary, audio-suspended switch still works and drops the prepared set.
+  OPENAXE_EXPECT(!rig.engine.SetBlockType(chorus, 1));
+  // The ordinary, audio-suspended switch still works, on the current scene only,
+  // and frees what no scene plays any more.
   rig.PrepareAll();
-  rig.engine.SelectVariant(rig.block, 3);
+  rig.engine.RecallScene(3);
   rig.Run(4);
   rig.engine.SetReverbAlgorithm(rig.block, ReverbAlgorithm::kPlate);
   OPENAXE_EXPECT(rig.engine.GetReverbAlgorithm(rig.block) == ReverbAlgorithm::kPlate);
-  OPENAXE_EXPECT(rig.engine.RunningVariants(rig.block) == 0);
+  rig.engine.RecallScene(1);
+  OPENAXE_EXPECT(rig.engine.GetReverbAlgorithm(rig.block) == ReverbAlgorithm::kRoom);
   rig.Run(4);
+  rig.engine.ReleaseUnusedTypes();
+  rig.Run(4);
+}
+
+// Turning a delay's model knob before and after the rig gets scenes.
+void TestDelayModelParam() {
+  Rig rig(BlockKind::kDelay, 0);
+  const int model = rig.Param("model");
+  rig.engine.SetParam(rig.block, model, 2.0f);
+  rig.engine.SetParam(rig.block, 0, 333.0f);
+  rig.Run(10);
+  rig.engine.EnableScenes();
+  OPENAXE_EXPECT(rig.engine.GetDelayModel(rig.block) == openaxe::dsp::Delay::Model::kTape);
+  OPENAXE_EXPECT(rig.engine.GetParam(rig.block, 0) == 333.0f);
+  rig.Run(10);
+  rig.engine.SetParam(rig.block, model, 1.0f);  // no scene has it: nothing happens
+  OPENAXE_EXPECT(rig.engine.GetDelayModel(rig.block) == openaxe::dsp::Delay::Model::kTape);
+  rig.engine.RecallScene(1);
+  OPENAXE_EXPECT(rig.engine.SetBlockType(rig.block, 1));
+  rig.engine.RecallScene(0);
+  rig.engine.SetParam(rig.block, model, 1.0f);
+  OPENAXE_EXPECT(rig.engine.GetDelayModel(rig.block) == openaxe::dsp::Delay::Model::kAnalog);
+  OPENAXE_EXPECT(rig.engine.GetParam(rig.block, model) == 1.0f);
+  rig.Run(10);
 }
 
 }  // namespace
@@ -353,5 +391,6 @@ int main(int argc, char** argv) {
     TestPrepareWhilePlaying(kind);
   }
   TestRefusals();
+  TestDelayModelParam();
   return openaxe::test::g_failures == 0 ? 0 : 1;
 }

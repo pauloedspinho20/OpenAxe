@@ -22,7 +22,9 @@ namespace openaxe::state {
 //  - version == kCurrent    -> accepted
 //  - version > kCurrent     -> rejected (kUnsupportedVersion): never guess at
 //                              an unknown future format
-inline constexpr int kCurrentSchemaVersion = 1;
+// 2 adds scenes (issue #711). A rig without them is still written as 1, so
+// builds from before scenes keep opening it.
+inline constexpr int kCurrentSchemaVersion = 2;
 
 // Serializes the engine's entire rig - blocks (kind, row/col, params by
 // symbol, bypass, I/O trims, reverb algorithm / delay model choice), edges,

@@ -64,6 +64,9 @@ class Delay {
   Delay& operator=(const Delay&) = delete;
 
   void Reset(double sample_rate);
+  // Forget all audio, as after Reset, but at the same rate: the buffers keep their
+  // size, so this does not allocate and is real-time safe.
+  void Mute();
   void Process(const float* const* input, float* const* output, int num_frames);
 
   static int ParamCount();

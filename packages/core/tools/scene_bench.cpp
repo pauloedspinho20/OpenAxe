@@ -1,4 +1,4 @@
-// CPU and memory of prepared reverb algorithms / delay models (issue #711).
+// CPU and memory of scenes using several reverb algorithms / delay models (issue #711).
 // Not part of any build: compile it against libopenaxe_core.a, natively or with
 // em++ for node.
 #include "openaxe/engine.h"
@@ -66,16 +66,16 @@ int main() {
     std::printf("%s\n", reverb ? "REVERB" : "DELAY");
     for (int v = 0; v < count; ++v) {
       Rig rig(kind);
-      if (v == 0) rig.e.PrepareVariant(rig.id, 1);  // creates the set, so the next is one type
+      rig.e.EnableScenes();
       const long before = g_bytes;
       const auto t0 = std::chrono::steady_clock::now();
-      if (v > 0) rig.e.PrepareVariant(rig.id, v);
+      if (v > 0) rig.e.SetBlockType(rig.id, v);
       const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
       const long bytes = g_bytes - before;
-      rig.e.SelectVariant(rig.id, v);
-      for (int i = 0; i < 40 * 375 && (i < 400 || rig.e.RunningVariants(rig.id) > 1); ++i) rig.Buffer();
+      rig.e.SetBlockType(rig.id, v);
+      for (int i = 0; i < 40 * 375 && (i < 400 || rig.e.RunningLanes(rig.id) > 1); ++i) rig.Buffer();
       std::printf("  %-8s alone %.3f%%  (%d running)", reverb ? reverbs[v] : delays[v], rig.Load(200, 15),
-                  rig.e.RunningVariants(rig.id));
+                  rig.e.RunningLanes(rig.id));
       if (v > 0) std::printf("  +%.2f MB, prepared in %.2f ms", static_cast<double>(bytes) / 1048576.0, ms);
       std::printf("\n");
     }
@@ -83,16 +83,62 @@ int main() {
     for (int i = 0; i < 400; ++i) rig.Buffer();
     const double plain = rig.Load(200, 15);
     const long before = g_bytes;
-    for (int v = 0; v < count; ++v) rig.e.PrepareVariant(rig.id, v);
+    rig.e.EnableScenes();
+    for (int v = count - 1; v >= 0; --v) {
+      rig.e.RecallScene(v);
+      rig.e.SetBlockType(rig.id, v);
+    }
     const double mb = static_cast<double>(g_bytes - before) / 1048576.0;
     const double idle = rig.Load(200, 15);
     // Walk through every type while playing, so all of them ring at once.
     for (int v = 1; v <= count; ++v) {
-      rig.e.SelectVariant(rig.id, v % count);
+      rig.e.SetBlockType(rig.id, v % count);
       for (int i = 0; i < 20; ++i) rig.Buffer();
     }
     const double all = rig.Load(20, 10);
     std::printf("  first type, nothing prepared %.3f%%; all prepared and silent %.3f%% (+%.2f MB); all %d ringing %.3f%%\n",
-                plain, idle, mb, rig.e.RunningVariants(rig.id), all);
+                plain, idle, mb, rig.e.RunningLanes(rig.id), all);
   }
+
+  // A full grid: what scenes cost standing still, and the worst single buffer
+  // while every block changes at once. The amps have no model loaded.
+  const BlockKind row[] = {BlockKind::kNoiseGate, BlockKind::kCompressor, BlockKind::kAmp,   BlockKind::kCab,
+                           BlockKind::kEq,        BlockKind::kChorus,     BlockKind::kPhaser, BlockKind::kDelay,
+                           BlockKind::kReverb,    BlockKind::kTremolo};
+  Rig grid(BlockKind::kReverb);
+  std::vector<BlockId> ids;
+  for (int i = 1; i < 40; ++i) ids.push_back(grid.e.AddBlock(row[i % 10], i / 10, i % 10));
+  for (int i = 0; i < 400; ++i) grid.Buffer();
+  const double plain = grid.Load(100, 10);
+  const long before = g_bytes;
+  auto t0 = std::chrono::steady_clock::now();
+  grid.e.EnableScenes();
+  const auto ms = [&] { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count(); };
+  const double enable_ms = ms();
+  const double mb = static_cast<double>(g_bytes - before) / 1048576.0;
+  const double still = grid.Load(100, 10);
+  for (int s = 0; s < 8; ++s) {
+    grid.e.RecallScene(s);
+    for (const BlockId id : ids) {
+      for (int p = 3; p < grid.e.ParamCount(id); ++p) {
+        const auto info = *grid.e.ParamInfo(id, p);
+        grid.e.SetParam(id, p, info.min_value + (0.3f + 0.05f * static_cast<float>(s)) * (info.max_value - info.min_value));
+      }
+    }
+  }
+  // The same buffer after a change, best of many tries, for each of the first 20.
+  std::vector<double> best(20, 1e9);
+  for (int n = 0; n < 60; ++n) {
+    grid.e.RecallScene(n % 8);
+    for (int b = 0; b < 150; ++b) {
+      t0 = std::chrono::steady_clock::now();
+      grid.Buffer();
+      if (b < 20) best[static_cast<size_t>(b)] = std::min(best[static_cast<size_t>(b)], ms());
+    }
+  }
+  const double budget = 1000.0 * kFrames / kRate;
+  std::printf("GRID of 40: no scenes %.1f%%, with scenes %.1f%%, +%.1f MB, set up in %.1f ms\n", plain, still, mb, enable_ms);
+  std::printf("  buffers after a change:");
+  for (const double b : best) std::printf(" %.0f%%", 100.0 * b / budget);
+  std::printf("\n");
 }

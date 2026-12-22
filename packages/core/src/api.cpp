@@ -152,6 +152,16 @@ openaxe::engine::AudioEngine* LiveEngine(OpenAxeGraph* graph) {
   return graph->switch_->Current();
 }
 
+static openaxe::dsp::Delay::Model ToDelayModel(OpenAxeDelayModel model) {
+  using openaxe::dsp::Delay;
+  switch (model) {
+    case OPENAXE_DELAY_DIGITAL: return Delay::Model::kDigital;
+    case OPENAXE_DELAY_ANALOG: return Delay::Model::kAnalog;
+    case OPENAXE_DELAY_TAPE: return Delay::Model::kTape;
+  }
+  return Delay::Model::kDigital;
+}
+
 extern "C" {
 
 OpenAxeGraph* openaxe_graph_create(void) {
@@ -430,14 +440,7 @@ void openaxe_set_reverb_control(OpenAxeGraph* graph, int32_t block_id,
 
 void openaxe_set_delay_model(OpenAxeGraph* graph, int32_t block_id,
                                  OpenAxeDelayModel model) {
-  using openaxe::dsp::Delay;
-  Delay::Model m = Delay::Model::kDigital;
-  switch (model) {
-    case OPENAXE_DELAY_DIGITAL: m = Delay::Model::kDigital; break;
-    case OPENAXE_DELAY_ANALOG:  m = Delay::Model::kAnalog; break;
-    case OPENAXE_DELAY_TAPE:    m = Delay::Model::kTape; break;
-  }
-  LiveEngine(graph)->SetDelayModel(block_id, m);
+  LiveEngine(graph)->SetDelayModel(block_id, ToDelayModel(model));
 }
 
 static_assert(OPENAXE_SYNTH_CONFIG_FIELD_COUNT == openaxe::dsp::kSynthConfigFieldCount);
@@ -821,6 +824,65 @@ float openaxe_get_automation_param_normalized(OpenAxeGraph* graph, int32_t slot,
                                                  int32_t entry) {
   return LiveEngine(graph)->GetAutomationParamNormalized(slot, entry);
 }
+
+// ── Scenes (issue #711) ─────────────────────────────────────────────────
+
+static_assert(OPENAXE_SCENE_COUNT == openaxe::engine::kSceneCount);
+
+void openaxe_enable_scenes(OpenAxeGraph* graph) { LiveEngine(graph)->EnableScenes(); }
+
+int32_t openaxe_scenes_enabled(OpenAxeGraph* graph) { return LiveEngine(graph)->ScenesEnabled() ? 1 : 0; }
+
+int32_t openaxe_recall_scene(OpenAxeGraph* graph, int32_t scene) {
+  return LiveEngine(graph)->RecallScene(scene) ? 1 : 0;
+}
+
+int32_t openaxe_current_scene(OpenAxeGraph* graph) { return LiveEngine(graph)->CurrentScene(); }
+
+void openaxe_set_scene_level(OpenAxeGraph* graph, int32_t scene, float level) {
+  LiveEngine(graph)->SetSceneLevel(scene, level);
+}
+
+float openaxe_get_scene_level(OpenAxeGraph* graph, int32_t scene) {
+  return LiveEngine(graph)->GetSceneLevel(scene);
+}
+
+int32_t openaxe_select_reverb_algorithm(OpenAxeGraph* graph, int32_t block_id,
+                                        OpenAxeReverbAlgorithm algorithm) {
+  auto* engine = LiveEngine(graph);
+  if (engine->KindOf(block_id) != openaxe::graph::BlockKind::kReverb) return 0;
+  return engine->SetBlockType(block_id, static_cast<int>(ToReverbAlgorithm(algorithm))) ? 1 : 0;
+}
+
+int32_t openaxe_select_delay_model(OpenAxeGraph* graph, int32_t block_id, OpenAxeDelayModel model) {
+  auto* engine = LiveEngine(graph);
+  if (engine->KindOf(block_id) != openaxe::graph::BlockKind::kDelay) return 0;
+  return engine->SetBlockType(block_id, static_cast<int>(ToDelayModel(model))) ? 1 : 0;
+}
+
+OpenAxeReverbAlgorithm openaxe_get_reverb_algorithm(OpenAxeGraph* graph, int32_t block_id) {
+  using openaxe::engine::ReverbAlgorithm;
+  switch (LiveEngine(graph)->GetReverbAlgorithm(block_id)) {
+    case ReverbAlgorithm::kHall: return OPENAXE_REVERB_HALL;
+    case ReverbAlgorithm::kRoom: return OPENAXE_REVERB_ROOM;
+    case ReverbAlgorithm::kPlate: return OPENAXE_REVERB_PLATE;
+    case ReverbAlgorithm::kEarlyReflections: return OPENAXE_REVERB_EARLY_REFLECTIONS;
+    case ReverbAlgorithm::kSpring: return OPENAXE_REVERB_SPRING;
+  }
+  return OPENAXE_REVERB_HALL;
+}
+
+OpenAxeDelayModel openaxe_get_delay_model(OpenAxeGraph* graph, int32_t block_id) {
+  using openaxe::dsp::Delay;
+  switch (LiveEngine(graph)->GetDelayModel(block_id)) {
+    case Delay::Model::kDigital: return OPENAXE_DELAY_DIGITAL;
+    case Delay::Model::kAnalog: return OPENAXE_DELAY_ANALOG;
+    case Delay::Model::kTape: return OPENAXE_DELAY_TAPE;
+  }
+  return OPENAXE_DELAY_DIGITAL;
+}
+
+void openaxe_release_unused_types(OpenAxeGraph* graph) { LiveEngine(graph)->ReleaseUnusedTypes(); }
 
 // ── Rig state (de)serialization (issue #119) ────────────────────────────
 // Thin forwarders onto openaxe::state, keeping the JSON machinery out of

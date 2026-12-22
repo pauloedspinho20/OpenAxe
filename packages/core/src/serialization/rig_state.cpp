@@ -235,10 +235,18 @@ bool IsAmpFamilyKind(graph::BlockKind kind) {
 // GraphIdOf form); their grid names load too.
 std::string BlockIdToString(int64_t id) { return std::to_string(id); }
 
+bool IsSharedAmpParam(const char* symbol) {
+  return std::strcmp(symbol, "input_level") == 0 || std::strcmp(symbol, "output_level") == 0 ||
+         std::strcmp(symbol, "slim_size") == 0;
+}
+
 // Every param by SYMBOL, never by index - index order is a core
 // implementation detail (GetParamInfo tables) and a reorder must not silently
 // remap a user's saved rig (the issue's headline requirement).
-Value SerializeParams(const AudioEngine& engine, BlockId id, bool amp_family) {
+//
+// `shared_only` leaves out what each scene has for itself (#711): only an amp's
+// calibration and slim size remain.
+Value SerializeParams(const AudioEngine& engine, BlockId id, bool amp_family, bool shared_only) {
   Value params = Value::Object();
   const int count = engine.ParamCount(id);
   for (int i = 0; i < count; ++i) {
@@ -256,9 +264,32 @@ Value SerializeParams(const AudioEngine& engine, BlockId id, bool amp_family) {
         !engine.IsAmpOutputLevelActive(id)) {
       continue;
     }
+    if (shared_only && !(amp_family && IsSharedAmpParam(info->symbol))) continue;
     params.Set(info->symbol, Value::Number(engine.GetParam(id, i)));
   }
   return params;
+}
+
+// One of a block's eight scenes (#711): the fields a rig without scenes keeps on
+// the block itself.
+Value SerializeScene(const AudioEngine::SceneSnapshot& scene, graph::BlockKind kind) {
+  Value out = Value::Object();
+  if (KindHasBypass(kind) || scene.bypassed) out.Set("bypass", Value::Bool(scene.bypassed));
+  out.Set("inputTrim", Value::Number(scene.input_trim));
+  out.Set("outputTrim", Value::Number(scene.output_trim));
+  if (kind == graph::BlockKind::kReverb) {
+    out.Set("reverbAlgorithm", Value::String(ReverbAlgorithmToString(
+                                   static_cast<engine::ReverbAlgorithm>(scene.type))));
+  }
+  if (kind == graph::BlockKind::kDelay) {
+    out.Set("delayModel",
+            Value::String(DelayModelToString(static_cast<dsp::Delay::Model>(scene.type))));
+  }
+  if (scene.relay_muted) out.Set("relayMuted", Value::Bool(true));
+  Value params = Value::Object();
+  for (const auto& [symbol, value] : scene.params) params.Set(symbol, Value::Number(value));
+  out.Set("params", std::move(params));
+  return out;
 }
 
 // Mono Synth config (#592); defined with the loader helpers below.
@@ -268,7 +299,18 @@ Value SerializeSynthConfig(const engine::AudioEngine& engine, BlockId id);
 
 std::string SerializeState(const AudioEngine& engine, bool embed_assets) {
   Value root = Value::Object();
-  root.Set("schemaVersion", Value::Number(kCurrentSchemaVersion));
+  const bool scenes = engine.ScenesEnabled();
+  root.Set("schemaVersion", Value::Number(scenes ? kCurrentSchemaVersion : 1));
+  if (scenes) {
+    root.Set("activeScene", Value::Number(engine.CurrentScene()));
+    Value list = Value::Array();
+    for (int s = 0; s < engine::kSceneCount; ++s) {
+      Value scene = Value::Object();
+      scene.Set("level", Value::Number(engine.GetSceneLevel(s)));
+      list.items().push_back(std::move(scene));
+    }
+    root.Set("scenes", std::move(list));
+  }
 
   Value blocks = Value::Array();
   for (const engine::BlockSnapshot& snap : engine.ListBlocks()) {
@@ -277,20 +319,28 @@ std::string SerializeState(const AudioEngine& engine, bool embed_assets) {
     block.Set("kind", Value::String(BlockKindToString(snap.kind)));
     block.Set("row", Value::Number(snap.row));
     block.Set("col", Value::Number(snap.col));
-    if (KindHasBypass(snap.kind)) {
-      block.Set("bypass", Value::Bool(engine.IsBypassed(snap.id)));
+    if (scenes) {
+      Value list = Value::Array();
+      for (int s = 0; s < engine::kSceneCount; ++s) {
+        list.items().push_back(SerializeScene(*engine.ReadScene(snap.id, s), snap.kind));
+      }
+      block.Set("scenes", std::move(list));
+    } else {
+      if (KindHasBypass(snap.kind)) {
+        block.Set("bypass", Value::Bool(engine.IsBypassed(snap.id)));
+      }
+      block.Set("inputTrim", Value::Number(engine.GetInputTrim(snap.id)));
+      block.Set("outputTrim", Value::Number(engine.GetOutputTrim(snap.id)));
     }
-    block.Set("inputTrim", Value::Number(engine.GetInputTrim(snap.id)));
-    block.Set("outputTrim", Value::Number(engine.GetOutputTrim(snap.id)));
 
     // Core extensions beyond the TS Preset shape: which algorithm/model backs
     // reverb/delay blocks. These aren't params - they choose the DSP object -
     // so they ride as block fields (the loader also accepts the legacy homes).
-    if (snap.kind == graph::BlockKind::kReverb) {
+    if (!scenes && snap.kind == graph::BlockKind::kReverb) {
       block.Set("reverbAlgorithm",
                 Value::String(ReverbAlgorithmToString(engine.GetReverbAlgorithm(snap.id))));
     }
-    if (snap.kind == graph::BlockKind::kDelay) {
+    if (!scenes && snap.kind == graph::BlockKind::kDelay) {
       block.Set("delayModel", Value::String(DelayModelToString(engine.GetDelayModel(snap.id))));
     }
     if (snap.kind == graph::BlockKind::kSynth) {
@@ -302,7 +352,7 @@ std::string SerializeState(const AudioEngine& engine, bool embed_assets) {
       if (const int hw = engine.GetRelayHardware(snap.id); hw != 0) {
         block.Set("relayHardware", Value::Number(hw));
       }
-      if (engine.GetRelayMuted(snap.id)) block.Set("relayMuted", Value::Bool(true));
+      if (!scenes && engine.GetRelayMuted(snap.id)) block.Set("relayMuted", Value::Bool(true));
       if (const float comp = engine.GetRelayCompensation(snap.id); comp > 0.0f) {
         block.Set("relayCompensationMs", Value::Number(comp));
       }
@@ -331,7 +381,7 @@ std::string SerializeState(const AudioEngine& engine, bool embed_assets) {
       }
     }
 
-    block.Set("params", SerializeParams(engine, snap.id, IsAmpFamilyKind(snap.kind)));
+    block.Set("params", SerializeParams(engine, snap.id, IsAmpFamilyKind(snap.kind), scenes));
     blocks.items().push_back(std::move(block));
   }
   root.Set("blocks", std::move(blocks));
@@ -366,6 +416,11 @@ std::string SerializeState(const AudioEngine& engine, bool embed_assets) {
       for (const auto& entry : bound) {
         Value binding = Value::Object();
         binding.Set("blockId", Value::String(BlockIdToString(entry.block)));
+        // Which algorithm's knobs the slot moves, as scenes may differ (#711).
+        if (scenes && engine.KindOf(entry.block) == graph::BlockKind::kReverb) {
+          binding.Set("reverbAlgorithm", Value::String(ReverbAlgorithmToString(
+                                             static_cast<engine::ReverbAlgorithm>(entry.type))));
+        }
         slots.Set(BlockIdToString(entry.slot), std::move(binding));
       }
       root.Set("automationSlots", std::move(slots));
@@ -708,6 +763,92 @@ void RestoreIrAsset(AudioEngine& engine, BlockId id, const Value& entry, LoadOut
   }
 }
 
+// The reverb algorithm or delay model of a block, or of one of its scenes. No-op
+// for other kinds and when the entry names none.
+void ApplyTypeChoice(AudioEngine& engine, BlockId id, graph::BlockKind kind, const Value& entry) {
+  const Value* params = entry.Find("params");
+  if (kind == graph::BlockKind::kReverb) {
+    engine::ReverbAlgorithm algorithm;
+    if (ResolveReverbAlgorithmChoice(entry, params, algorithm)) engine.SetReverbAlgorithm(id, algorithm);
+  } else if (kind == graph::BlockKind::kDelay) {
+    dsp::Delay::Model model;
+    if (ResolveDelayModelChoice(entry, params, model)) engine.SetDelayModel(id, model);
+  }
+}
+
+// Params (by symbol), bypass and trims of a block, or of one of its scenes.
+// Anything that doesn't resolve - unknown symbol, non-numeric value - is skipped
+// and counted, never a reason to abort the restore.
+void ApplySettings(AudioEngine& engine, BlockId id, graph::BlockKind kind, const Value& entry, bool legacy,
+                   LoadOutcome& outcome) {
+  if (const Value* bypass = entry.Find("bypass");
+      bypass != nullptr && bypass->IsBool()) {
+    engine.SetBypass(id, bypass->AsBool(false));
+  }
+  if (const Value* trims_in = entry.Find("inputTrim"); trims_in != nullptr &&
+                                                               trims_in->IsNumber()) {
+    engine.SetInputTrim(id,
+                        static_cast<float>(trims_in->AsNumber()));
+  }
+  if (const Value* trims_out = entry.Find("outputTrim");
+      trims_out != nullptr && trims_out->IsNumber()) {
+    engine.SetOutputTrim(id,
+                         static_cast<float>(trims_out->AsNumber()));
+  }
+
+  const Value* params = entry.Find("params");
+  if (params == nullptr || !params->IsObject()) return;
+
+  for (const auto& [key, value] : params->members()) {
+    // Legacy web meaning first: in documents WITHOUT a schemaVersion (the
+    // web app's existing preset files), these two keys are the I/O trims on
+    // every kind - RigBlock.setParams routes them to setTrim. In canonical
+    // core documents they are what they say: the amp family's dBu
+    // calibration symbols, and they fall through to the by-symbol path
+    // below.
+    if (legacy && (key == "input_level" || key == "output_level") && value.IsNumber()) {
+      const float gain = static_cast<float>(value.AsNumber());
+      if (key == "input_level") {
+        engine.SetInputTrim(id, gain);
+      } else {
+        engine.SetOutputTrim(id, gain);
+      }
+      continue;
+    }
+    // Legacy reverb abstractions -> the core's ReverbControl mapping, same
+    // special case the rig worklet makes for kind == reverb.
+    if (kind == graph::BlockKind::kReverb) {
+      if (const ReverbControlKey* control = FindReverbControlKey(key);
+          control != nullptr && value.IsNumber()) {
+        engine.SetReverbControl(id, control->control,
+                                static_cast<float>(value.AsNumber()));
+        continue;
+      }
+      if (key == "reverbAlgorithm") continue;  // handled in pass 2
+    }
+    if (kind == graph::BlockKind::kDelay && key == "model") {
+      continue;  // handled in pass 2 (string select or numeric param)
+    }
+    // The web app stores the EQ's choices by name; core's slots are numbers (#644).
+    if (kind == graph::BlockKind::kEq && value.IsString()) {
+      if (const std::optional<float> choice = EqChoice(key, *value.AsString())) {
+        SetParamBySymbol(engine, id, key, *choice);
+      } else {
+        ++outcome.stats.params_skipped;
+      }
+      continue;
+    }
+    if (!value.IsNumber()) {
+      ++outcome.stats.params_skipped;  // booleans/strings have no core slot
+      continue;
+    }
+    if (!SetParamBySymbol(engine, id, key,
+                          static_cast<float>(value.AsNumber()))) {
+      ++outcome.stats.params_skipped;  // unknown symbol: warning, not failure
+    }
+  }
+}
+
 }  // namespace
 
 LoadOutcome LoadState(AudioEngine& engine, const char* json_text) {
@@ -774,6 +915,7 @@ LoadOutcome LoadState(AudioEngine& engine, const char* json_text) {
   // ── Rebuild: clear first, exactly like applyPreset (#64) ────────────────
   engine.ClearTopology();
   engine.ClearMidiMappings();
+  engine.DisableScenes();
 
   // Pass 1 - place every well-formed block, recording doc-id -> new id so
   // edges can reference blocks regardless of how ids renumber.
@@ -882,18 +1024,8 @@ LoadOutcome LoadState(AudioEngine& engine, const char* json_text) {
   // replace or re-seed the block's whole param table, so applying them after
   // would wipe values restored around them.
   for (const DocBlock& doc_block : placed) {
-    const Value* params = doc_block.entry->Find("params");
-    if (doc_block.kind == graph::BlockKind::kReverb) {
-      engine::ReverbAlgorithm algorithm;
-      if (ResolveReverbAlgorithmChoice(*doc_block.entry, params, algorithm)) {
-        engine.SetReverbAlgorithm(doc_block.new_id, algorithm);
-      }
-    } else if (doc_block.kind == graph::BlockKind::kDelay) {
-      dsp::Delay::Model model;
-      if (ResolveDelayModelChoice(*doc_block.entry, params, model)) {
-        engine.SetDelayModel(doc_block.new_id, model);
-      }
-    } else if (doc_block.kind == graph::BlockKind::kSynth) {
+    ApplyTypeChoice(engine, doc_block.new_id, doc_block.kind, *doc_block.entry);
+    if (doc_block.kind == graph::BlockKind::kSynth) {
       // Absent (or partial) synthConfig: the block keeps its defaults.
       if (const Value* config = doc_block.entry->Find("synthConfig"); config && config->IsObject()) {
         ApplySynthConfig(engine, doc_block.new_id, *config);
@@ -916,76 +1048,41 @@ LoadOutcome LoadState(AudioEngine& engine, const char* json_text) {
     }
   }
 
-  // Pass 3 - params (by symbol), bypass and trims per block. Anything that
-  // doesn't resolve - unknown symbol, non-numeric value - is skipped and
-  // counted, never a reason to abort the restore.
+  // Pass 3 - params (by symbol), bypass and trims per block.
   for (const DocBlock& doc_block : placed) {
-    if (const Value* bypass = doc_block.entry->Find("bypass");
-        bypass != nullptr && bypass->IsBool()) {
-      engine.SetBypass(doc_block.new_id, bypass->AsBool(false));
-    }
-    if (const Value* trims_in = doc_block.entry->Find("inputTrim"); trims_in != nullptr &&
-                                                                 trims_in->IsNumber()) {
-      engine.SetInputTrim(doc_block.new_id,
-                          static_cast<float>(trims_in->AsNumber()));
-    }
-    if (const Value* trims_out = doc_block.entry->Find("outputTrim");
-        trims_out != nullptr && trims_out->IsNumber()) {
-      engine.SetOutputTrim(doc_block.new_id,
-                           static_cast<float>(trims_out->AsNumber()));
-    }
+    ApplySettings(engine, doc_block.new_id, doc_block.kind, *doc_block.entry, legacy, outcome);
+  }
 
-    const Value* params = doc_block.entry->Find("params");
-    if (params == nullptr || !params->IsObject()) continue;
-
-    for (const auto& [key, value] : params->members()) {
-      // Legacy web meaning first: in documents WITHOUT a schemaVersion (the
-      // web app's existing preset files), these two keys are the I/O trims on
-      // every kind - RigBlock.setParams routes them to setTrim. In canonical
-      // core documents they are what they say: the amp family's dBu
-      // calibration symbols, and they fall through to the by-symbol path
-      // below.
-      if (legacy && (key == "input_level" || key == "output_level") && value.IsNumber()) {
-        const float gain = static_cast<float>(value.AsNumber());
-        if (key == "input_level") {
-          engine.SetInputTrim(doc_block.new_id, gain);
-        } else {
-          engine.SetOutputTrim(doc_block.new_id, gain);
+  // Pass 3.5 - scenes (#711). They start as eight copies of what the blocks have
+  // so far; each block's own list then says how they differ. A document without
+  // any leaves the rig with its one scene.
+  if (const Value* scenes = root.Find("scenes"); version >= 2 && scenes != nullptr && scenes->IsArray()) {
+    engine.EnableScenes();
+    for (int s = 0; s < engine::kSceneCount; ++s) {
+      const size_t index = static_cast<size_t>(s);
+      engine.RecallScene(s);
+      if (index < scenes->items().size()) {
+        if (const Value* level = scenes->items()[index].Find("level"); level != nullptr && level->IsNumber()) {
+          engine.SetSceneLevel(s, static_cast<float>(level->AsNumber()));
         }
-        continue;
       }
-      // Legacy reverb abstractions -> the core's ReverbControl mapping, same
-      // special case the rig worklet makes for kind == reverb.
-      if (doc_block.kind == graph::BlockKind::kReverb) {
-        if (const ReverbControlKey* control = FindReverbControlKey(key);
-            control != nullptr && value.IsNumber()) {
-          engine.SetReverbControl(doc_block.new_id, control->control,
-                                  static_cast<float>(value.AsNumber()));
-          continue;
+      for (const DocBlock& doc_block : placed) {
+        const Value* list = doc_block.entry->Find("scenes");
+        if (list == nullptr || !list->IsArray() || index >= list->items().size()) continue;
+        const Value& scene = list->items()[index];
+        ApplyTypeChoice(engine, doc_block.new_id, doc_block.kind, scene);
+        ApplySettings(engine, doc_block.new_id, doc_block.kind, scene, false, outcome);
+        if (const Value* muted = scene.Find("relayMuted"); muted != nullptr && muted->IsBool()) {
+          engine.SetRelayMuted(doc_block.new_id, muted->AsBool(false));
         }
-        if (key == "reverbAlgorithm") continue;  // handled in pass 2
-      }
-      if (doc_block.kind == graph::BlockKind::kDelay && key == "model") {
-        continue;  // handled in pass 2 (string select or numeric param)
-      }
-      // The web app stores the EQ's choices by name; core's slots are numbers (#644).
-      if (doc_block.kind == graph::BlockKind::kEq && value.IsString()) {
-        if (const std::optional<float> choice = EqChoice(key, *value.AsString())) {
-          SetParamBySymbol(engine, doc_block.new_id, key, *choice);
-        } else {
-          ++outcome.stats.params_skipped;
-        }
-        continue;
-      }
-      if (!value.IsNumber()) {
-        ++outcome.stats.params_skipped;  // booleans/strings have no core slot
-        continue;
-      }
-      if (!SetParamBySymbol(engine, doc_block.new_id, key,
-                            static_cast<float>(value.AsNumber()))) {
-        ++outcome.stats.params_skipped;  // unknown symbol: warning, not failure
       }
     }
+    int active = 0;
+    if (const Value* value = root.Find("activeScene"); value != nullptr && value->IsNumber()) {
+      const double wanted = value->AsNumber();
+      if (wanted >= 0.0 && wanted < engine::kSceneCount) active = static_cast<int>(wanted);
+    }
+    engine.RecallScene(active);
   }
 
   // ── Edges ───────────────────────────────────────────────────────────────
@@ -1057,6 +1154,11 @@ LoadOutcome LoadState(AudioEngine& engine, const char* json_text) {
         continue;
       }
       if (engine.BindAutomationSlot(slot, it->second)) {
+        engine::ReverbAlgorithm algorithm;
+        if (const Value* type = binding.Find("reverbAlgorithm");
+            type != nullptr && type->IsString() && StringToReverbAlgorithm(*type->AsString(), algorithm)) {
+          engine.SetAutomationSlotType(slot, static_cast<int>(algorithm));
+        }
         ++outcome.stats.slots_restored;
       } else {
         ++outcome.stats.slots_skipped;

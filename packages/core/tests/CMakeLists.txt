@@ -186,11 +186,21 @@ if(OPENAXE_HAS_NAM_CORE AND OPENAXE_HAS_REVERB_ALGOS AND OPENAXE_HAS_DSPARK)
   # engine_test - it drives AudioEngine, which needs all three DSP families.
   # Reverb algorithm / delay model switches while playing (issue #711).
   if(OPENAXE_BLOCK_REVERB AND OPENAXE_BLOCK_DELAY)
-    add_executable(variant_switch_test variant_switch_test.cpp)
-    target_link_libraries(variant_switch_test PRIVATE openaxe_core)
-    add_test(NAME variant_switch_reverb_test COMMAND variant_switch_test reverb)
-    add_test(NAME variant_switch_delay_test COMMAND variant_switch_test delay)
+    add_executable(scene_type_test scene_type_test.cpp)
+    target_link_libraries(scene_type_test PRIVATE openaxe_core)
+    add_test(NAME scene_reverb_test COMMAND scene_type_test reverb)
+    add_test(NAME scene_delay_test COMMAND scene_type_test delay)
   endif()
+
+  # Eight scenes over every block kind and a full grid (issue #711).
+  add_executable(scene_test scene_test.cpp)
+  target_link_libraries(scene_test PRIVATE openaxe_core)
+  add_test(NAME scene_kinds_test COMMAND scene_test kinds)
+  add_test(NAME scene_grid_test COMMAND scene_test grid)
+  # Scenes through the C API and the rig state document (issue #711).
+  add_executable(api_scene_test api_scene_test.cpp)
+  target_link_libraries(api_scene_test PRIVATE openaxe_core)
+  add_test(NAME api_scene_test COMMAND api_scene_test)
 
   # Bypass toggles without clicks or replayed audio, over every effect kind
   # (issue #644). WHOLE_ARCHIVE: one case loads a real NAM model.
