@@ -26,6 +26,7 @@ import {
   Dialog,
   HardwareButton,
   HelpIcon,
+  InputField,
   MixerIcon,
   OutlineButton,
   Pagination,
@@ -510,7 +511,7 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
         <div className={styles.content}>
           <div className={styles.filters} data-tour="t3k-filters">
             <div className={styles.searchRow} data-tour="t3k-search">
-              <input
+              <InputField
                 type="text"
                 placeholder="Search tones"
                 value={search.query}
@@ -694,7 +695,7 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
             </p>
           )}
           <div className={styles.filters}>
-            <input
+            <InputField
               type="text"
               placeholder="Filter your library"
               value={search.query}

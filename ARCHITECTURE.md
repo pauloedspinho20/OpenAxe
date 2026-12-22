@@ -49,12 +49,29 @@ MIDI note queue and live audio-to-MIDI pitch-tracking readout
 master level/mute, per-block meters, and CPU load. Next to the graph, a separate `OpenAxePlayer` handle
 (`openaxe_player_*`, issue #205) plays a backing track with pitch-preserving
 speed, transposition and an A-B loop (Signalsmith Stretch). It has no routing
-path into the rig: shells render it right after `openaxe_process` into the same
-output buffers, so it reaches the user's device and survives staged rig
-switches. Decoding stays in the UI (`decodeAudioData`), which every webview has.
+path into the rig: shells render it after the graph and mix it in the Global
+Mixer, so it reaches the user's device and survives staged rig switches. Decoding stays in the UI (`decodeAudioData`), which every webview has.
 A third handle, `OpenAxeMidiSynth` (`midi_synth.h`, TinySoundFont), plays a
 tab's score from a SoundFont with per-track mute/solo/volume/pan, metronome
 and count-in, rendered the same way.
+
+**Rail ports (issue #697).** The IN and OUT rails have up to four ports each
+(`openaxe_set_rail_input_config` / `openaxe_set_rail_output_config`: interface
+channel, trim or level, mute). The shell passes every hardware input channel
+in; core picks each port's channel and renders one stereo bus per OUT port
+(`openaxe_copy_rail_output`). `RigSwitch` blends all four buses on a preset
+switch, so read them only after `openaxe_process*`.
+`openaxe_set_rail_live_state` applies the built-in-mic guard and the DI
+audition mute to IN 2-4.
+
+**Global Mixer (issue #700).** `OpenAxeMetronome` (sample-accurate click) and
+`OpenAxeGlobalMixer` are separate handles that outlive rig switches. The mixer
+takes the four OUT buses plus metronome, player and tabs, applies level, pan,
+mute, solo and a per-source OUT port, then the master, and returns four stereo
+buses that the shell maps to hardware channels. The player and the tab synth
+share a transport, so the shell routes a loaded track to the `player` or `tabs`
+channel by the `bus` it was loaded with. YouTube and Spotify embeds never reach
+it: they play in a cross-origin iframe.
 
 The rest of the surface: Send/Return relays (`openaxe_set_relay_*`, bus
 links, interface channels, mute, delay compensation and a round-trip ping,
@@ -96,6 +113,8 @@ and ESR, used by the CAPTURE view on every shell (see
 | Reverb control mapping       | core (`set_reverb_control`)                                                                                                | core                                                                                  | core                                                                   | core ✅                                         |
 | Block I/O trims              | core trims via the rig worklet                                                                                             | core trims                                                                            | core trims                                                             | core ✅                                         |
 | Send/Return relays           | core relays; interface channels via the worklet's I/O                                                                      | core relays + miniaudio channels                                                      | core relays                                                            | core ✅                                         |
+| Rail ports (4 IN / 4 OUT)    | core; the worklet passes every interface channel                                                                           | core; miniaudio passes every device channel                                           | one stereo IN / OUT (host bus)                                         | core ✅                                         |
+| Global Mixer + metronome     | core `GlobalMixer` / `Metronome` in the worklet                                                                            | core, in the miniaudio callback                                                       | no mixer (the DAW mixes); the metronome is a Web Audio click           | core ✅                                         |
 | Bypass / master bus          | core via the rig worklet                                                                                                   | core                                                                                  | core                                                                   | core ✅                                         |
 | Cab / IR convolution         | core (`convolver.cpp`) via the rig worklet                                                                                 | core, IR decoded by `wav.cpp`                                                         | core, via `loadIrWav`                                                  | core ✅                                         |
 | Tuner pitch detection        | core via WASM, TS fallback kept for tests                                                                                  | core (`openaxe_detect_pitch`)                                                         | core, fed by the monitor tap                                           | core ✅                                         |

@@ -98,6 +98,16 @@ const EXPECTED_ABSENT = {
       'desktop-only: native all-notes-off release (issue #663); the DAW owns MIDI in a plugin',
     midiPoll:
       'desktop-only: drains natively received MIDI for the UI (issue #594); plugins have no MIDI ports',
+    setRailInputConfig:
+      'desktop-only (Phase 1 of #697): multi-input rail routing; VST3/CLAP/AU multi-bus is Phase 2',
+    setRailOutputConfig:
+      'desktop-only (Phase 1 of #697): multi-output rail routing; VST3/CLAP/AU multi-bus is Phase 2',
+    setRailLiveState:
+      'desktop-only (#697): DI / tuner target port and the IN 2-4 feedback mute; the DAW owns inputs in plugins',
+    metronome:
+      'standalone-only (#700): core metronome is hidden/uninstantiated in plugins (DAW owns click)',
+    globalMixer:
+      'standalone-only (#700): Global Mixer is hidden/uninstantiated in plugins (DAW owns mixing)',
   },
 }
 

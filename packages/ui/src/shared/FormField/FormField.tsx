@@ -1,4 +1,4 @@
-import type { InputHTMLAttributes } from 'react'
+import { forwardRef, useId, type InputHTMLAttributes } from 'react'
 import { Select, type SelectProps } from '../Select/Select'
 import styles from './FormField.module.css'
 
@@ -9,15 +9,26 @@ export function SelectField(props: SelectFieldProps) {
 }
 
 export interface InputFieldProps extends InputHTMLAttributes<HTMLInputElement> {
-  label: string
+  /** Optional visible label rendered above the input. Omit for standalone inputs (pass aria-label). */
+  label?: string | undefined
 }
 
-export function InputField({ label, id, ...props }: InputFieldProps) {
-  const fieldId = id ?? label.toLowerCase().replace(/\s+/g, '-')
+export const InputField = forwardRef<HTMLInputElement, InputFieldProps>(function InputField(
+  { label, id, className, ...props },
+  ref,
+) {
+  const autoId = useId()
+  const fieldId = id ?? (label ? label.toLowerCase().replace(/\s+/g, '-') : autoId)
+  const inputClass = className ? `${styles.input} ${className}` : styles.input
+
+  if (!label) {
+    return <input ref={ref} className={inputClass} id={id} {...props} />
+  }
+
   return (
     <label className={styles.field} htmlFor={fieldId}>
       <span className={styles.label}>{label}</span>
-      <input className={styles.input} id={fieldId} {...props} />
+      <input ref={ref} className={inputClass} id={fieldId} {...props} />
     </label>
   )
-}
+})

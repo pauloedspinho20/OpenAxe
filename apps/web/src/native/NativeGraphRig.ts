@@ -305,6 +305,78 @@ export class NativeGraphRig implements GraphRigControls, PresetRig, StageCapable
     void this.bridge.setTunerMuted({ muted })
   }
 
+  // ── Multi-I/O rail ports (#697), Core Metronome & Global Mixer (#700) ──
+
+  setRailInputConfig(port: number, hwCode: number, trim: number, muted: boolean): void {
+    void this.bridge.setRailInputConfig({ port, hwCode, trim, muted })
+  }
+
+  setRailOutputConfig(port: number, hwCode: number, level: number, muted: boolean): void {
+    void this.bridge.setRailOutputConfig({ port, hwCode, level, muted })
+  }
+
+  setRailLiveState(auditionPort: number, liveMuted: boolean, tunerPort: number): void {
+    void this.bridge.setRailLiveState({ auditionPort, liveMuted, tunerPort })
+  }
+
+  setMetronomeEnabled(enabled: boolean): void {
+    void this.bridge.metronome({ op: 'setEnabled', enabled })
+  }
+
+  setMetronomeBpm(bpm: number): void {
+    void this.bridge.metronome({ op: 'setBpm', bpm })
+  }
+
+  setMetronomeTimeSignature(numerator: number, denominator: number): void {
+    void this.bridge.metronome({ op: 'setTimeSignature', numerator, denominator })
+  }
+
+  setMetronomeVolume(volume: number): void {
+    void this.bridge.metronome({ op: 'setVolume', volume })
+  }
+
+  setGlobalMixerChannelLevel(channel: number, level: number): void {
+    void this.bridge.globalMixer({ op: 'setChannelLevel', channel, level })
+  }
+
+  setGlobalMixerChannelPan(channel: number, pan: number): void {
+    void this.bridge.globalMixer({ op: 'setChannelPan', channel, pan })
+  }
+
+  setGlobalMixerChannelMute(channel: number, muted: boolean): void {
+    void this.bridge.globalMixer({ op: 'setChannelMute', channel, muted })
+  }
+
+  setGlobalMixerChannelSolo(channel: number, solo: boolean): void {
+    void this.bridge.globalMixer({ op: 'setChannelSolo', channel, solo })
+  }
+
+  setGlobalMixerChannelOutputPort(channel: number, port: number): void {
+    void this.bridge.globalMixer({ op: 'setChannelOutputPort', channel, port })
+  }
+
+  setGlobalMixerMasterLevel(level: number): void {
+    void this.bridge.globalMixer({ op: 'setMasterLevel', level })
+  }
+
+  setGlobalMixerMasterMute(muted: boolean): void {
+    void this.bridge.globalMixer({ op: 'setMasterMute', muted })
+  }
+
+  resetGlobalMixer(): void {
+    void this.bridge.globalMixer({ op: 'reset' })
+  }
+
+  async getGlobalMixerMeters(): Promise<{ channels: number[]; master: number } | null> {
+    try {
+      const reply = await this.bridge.globalMixer({ op: 'meters' })
+      if (!reply.ok || !Array.isArray(reply.channels)) return null
+      return { channels: reply.channels, master: reply.master ?? 0 }
+    } catch {
+      return null
+    }
+  }
+
   // ── Facade meters ───────────────────────────────────────────────────────
 
   /**

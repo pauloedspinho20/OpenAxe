@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { HardwareButton, Select, toast } from '@openaxe/ui'
+import { HardwareButton, InputField, Select, toast } from '@openaxe/ui'
 import {
   blockParamsEqual,
   defaultBlockParams,
@@ -170,7 +170,7 @@ export function BlockPresetBar({ kind, blockId, values, variant = 'full' }: Bloc
           <span className={styles.prefixLabel}>
             {editing.mode === 'new' ? 'New Preset' : 'Rename Preset'}
           </span>
-          <input
+          <InputField
             className={styles.nameInput}
             type="text"
             name="blockPresetName"

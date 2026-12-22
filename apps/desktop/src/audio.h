@@ -113,8 +113,14 @@ struct RtCallbackState {
   // Backing-track player (issue #205), owned by AudioIO. Rendered after the
   // graph into the same output buffers; null in unit tests that don't set it.
   OpenAxePlayer* player = nullptr;
+  // Mixer channel of the loaded track: true = TABS (a rendered score or its
+  // recording shares this player), false = PLAYER.
+  std::atomic<bool> player_on_tabs{false};
   // Built-in C++20 SoundFont2 tab synth, rendered right after player.
   OpenAxeMidiSynth* synth = nullptr;
+  // Core metronome & global mixer (issues #700, #697).
+  OpenAxeMetronome* metronome = nullptr;
+  OpenAxeGlobalMixer* global_mixer = nullptr;
   std::atomic<bool> graph_ready{false};
   // Pause flag set by the control thread while it mutates the graph (topology
   // edits, NAM model loads, algorithm swaps). The audio callback, on observing
@@ -174,6 +180,17 @@ struct RtCallbackState {
   // the device output on top of the rig's main pair.
   std::array<std::vector<float>, kMaxIoChannels> hw_out_scratch;
 
+  // Scratch buffers for OpenAxeGlobalMixer (issues #700, #697): pre-allocated
+  // in SetGraph so the real-time callback never allocates.
+  static constexpr int kMaxRailOutputs = 4;
+  std::array<std::vector<float>, 2> met_scratch;
+  std::array<std::vector<float>, 2> plr_scratch;
+  std::array<std::vector<float>, 2> tab_scratch;
+  std::array<std::vector<float>, kMaxRailOutputs> rig_port_l;
+  std::array<std::vector<float>, kMaxRailOutputs> rig_port_r;
+  std::array<std::vector<float>, kMaxRailOutputs> mix_out_l;
+  std::array<std::vector<float>, kMaxRailOutputs> mix_out_r;
+
   // Input TRIM (the web UI's ioStore.inputGain), 1 = unity. The web engine
   // applies this with a GainNode between the input source and the rig; the
   // desktop shell owns its own device I/O, so it applies the same scalar here
@@ -214,6 +231,11 @@ struct RtCallbackState {
   std::atomic<uint64_t> tap_seq{0};
   std::array<std::vector<float>, 2> tap_in;   // [0]=L, [1]=R, pre-graph
   std::array<std::vector<float>, 2> tap_out;  // [0]=L, [1]=R, post-graph
+  // What the tuner listens to: tap_in's signal, or rail input `tuner_port`
+  // when the UI points the tuner at IN 2..4.
+  std::array<std::vector<float>, 2> tap_tuner;
+  std::array<std::vector<float>, 2> tuner_scratch;
+  std::atomic<int> tuner_port{0};
   unsigned int tap_write_pos = 0;             // ring write index
   unsigned int tap_count = 0;                 // min(total written, capacity)
 
@@ -248,6 +270,8 @@ struct TapFrame {
 // (seqlock): never blocks, and never blocks the audio thread either - it only
 // retries its own copy if the writer was mid-update.
 TapFrame ReadTap(const RtCallbackState& state, bool input, unsigned int max_frames);
+// The tuner's input (see RtCallbackState::tap_tuner), read the same way.
+TapFrame ReadTunerTap(const RtCallbackState& state, unsigned int max_frames);
 
 // The real-time audio callback. Runs on the audio thread: allocates nothing,
 // only calls openaxe_process(). If no graph is attached yet it writes
@@ -310,14 +334,21 @@ class AudioIO {
   // Tier-2 calls (load_begin/unload) need the same suspend handshake as
   // graph mutations - see StudioBridge::HandlePlayer.
   OpenAxePlayer* Player() const { return state_.player; }
+  void SetPlayerOnTabs(bool on_tabs) {
+    state_.player_on_tabs.store(on_tabs, std::memory_order_relaxed);
+  }
   // Built-in C++20 SoundFont2 tab synth. Same lifecycle/suspend contract as Player().
   OpenAxeMidiSynth* Synth() const { return state_.synth; }
+  OpenAxeMetronome* Metronome() const { return state_.metronome; }
+  OpenAxeGlobalMixer* GlobalMixer() const { return state_.global_mixer; }
 
   // Input TRIM applied to the incoming signal before the graph and before the
   // monitor tap (see RtCallbackState::input_gain). 1 = unity. Safe to call
   // from any thread at any time, including while the stream is running -
   // it's a single atomic store, no suspend handshake needed.
   void SetInputGain(float gain);
+  // Rail input (0..3) the tuner tap follows. Safe from any thread.
+  void SetTunerPort(int port);
   float InputGain() const;
 
   // Input channel routing: which of the device's input channels feed the rig
@@ -402,6 +433,7 @@ class AudioIO {
   TapFrame GetTap(bool input, unsigned int max_frames) const {
     return ReadTap(state_, input, max_frames);
   }
+  TapFrame GetTunerTap(unsigned int max_frames) const { return ReadTunerTap(state_, max_frames); }
 
   // The OS/device-reported I/O latency in frames (0 if no stream is open).
   long StreamLatencyFrames() const;

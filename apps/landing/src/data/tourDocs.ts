@@ -10,6 +10,7 @@ export const TOUR_DOCS: Readonly<Record<string, string>> = {
   'grid-routing': '/docs/rig/grid-and-cabling',
   'block-details': '/docs/rig/block-details',
   'audio-io': '/docs/audio-setup',
+  'global-mixer': '/docs/rig/global-mixer',
   tone3000: '/docs/amps-and-cabs/tone3000',
   'scenes-presets': '/docs/presets-and-scenes',
   synth: '/docs/synth',

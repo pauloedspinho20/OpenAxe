@@ -9,7 +9,7 @@ Every front end talks to the engine through one C interface: `packages/core/incl
 
 - **C only.** The header is wrapped in `extern "C"` and includes only C headers such as `stdint.h`.
 - **Names.** Functions are `openaxe_*`, types `OpenAxe*`, constants `OPENAXE_*`. Renaming one means changing `api.h`, the WASM export list, the export check and the committed WASM together.
-- **Handles.** The engine is used through opaque handles: `OpenAxeGraph`, `OpenAxePlayer`, `OpenAxeMidiSynth`. `openaxe_graph_create` never returns NULL, and destroying NULL does nothing.
+- **Handles.** The engine is used through opaque handles: `OpenAxeGraph`, `OpenAxePlayer`, `OpenAxeMidiSynth`, `OpenAxeMetronome`, `OpenAxeGlobalMixer`. `openaxe_graph_create` never returns NULL, and destroying NULL does nothing.
 - **Enums.** The C enums map to the C++ ones through explicit switches, not by ordinal. Append new values; never reorder them.
 - **Threads.** Every declaration says which tier it belongs to: what may be called from the audio thread and what must not. Read the comment at the top of `api.h` before adding one.
 

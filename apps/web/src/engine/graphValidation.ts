@@ -1,4 +1,12 @@
-import { GRID_COLS, IN_RAIL, OUT_RAIL, jackKey, type Jack } from './gridConfig'
+import {
+  GRID_COLS,
+  IN_RAIL,
+  MAX_RAIL_INPUTS,
+  MAX_RAIL_OUTPUTS,
+  OUT_RAIL,
+  jackKey,
+  type Jack,
+} from './gridConfig'
 import { MIXER_INPUT_COUNT } from './blocks/MixerBlock'
 import type { BlockKind } from './blocks/Block'
 
@@ -41,12 +49,12 @@ function maxPortFor(
   side: 'from' | 'to',
 ): number {
   if (side === 'to') {
-    if (blockId === OUT_RAIL) return 0
+    if (blockId === OUT_RAIL) return MAX_RAIL_OUTPUTS - 1
     const kind = blocks.get(blockId)?.kind
     if (kind === 'return') return -1
     return kind === 'mixer' ? MIXER_INPUT_COUNT - 1 : 0
   }
-  if (blockId === IN_RAIL) return 0
+  if (blockId === IN_RAIL) return MAX_RAIL_INPUTS - 1
   const kind = blocks.get(blockId)?.kind
   if (kind === 'send') return -1
   // No kind has a second output port since the splitter was removed.

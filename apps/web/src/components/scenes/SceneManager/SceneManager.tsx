@@ -3,7 +3,7 @@ import { useSceneManager } from '../../../state/sceneManager'
 import { useSceneStore } from '../../../state/sceneStore'
 import { SceneNavigator } from '../../../scenes/sceneNavigator'
 import { SLOTS_PER_SCENE } from '../../../scenes/types'
-import { Dialog, HardwareButton, HelpIcon, toast } from '@openaxe/ui'
+import { Dialog, HardwareButton, HelpIcon, InputField, toast } from '@openaxe/ui'
 import { startTour } from '../../../onboarding/tourRunner'
 import styles from './SceneManager.module.css'
 
@@ -70,7 +70,7 @@ export function SceneManager() {
               className={`${styles.row} ${isActive ? styles.rowActive : ''}`}
             >
               <span className={styles.sceneIndex}>{String(scene.index + 1).padStart(2, '0')}</span>
-              <input
+              <InputField
                 type="text"
                 className={styles.nameInput}
                 placeholder={`Scene ${scene.index + 1}`}

@@ -3,7 +3,7 @@ title: PLAYER
 description: Play along with backing tracks and songs, slowed down or transposed without changing pitch or speed, with A–B loops, markers, set lists and practice packs.
 ---
 
-PLAYER plays audio files through the same output as your rig, so you can play along with a song or a backing track. It's in the browser and the desktop app, not in the plugin.
+PLAYER plays audio files alongside your rig, so you can play along with a song or a backing track. It's in the browser and the desktop app, not in the plugin.
 
 ![PLAYER with a backing track's waveform, a loop and markers](../../../assets/screenshots/feature-player.webp)
 
@@ -11,14 +11,14 @@ PLAYER plays audio files through the same output as your rig, so you can play al
 
 Press **Import**, or drop files on the view: MP3, WAV, FLAC, OGG, M4A, AAC, Opus and WebM, up to 200 MB each.
 
-**Add URL** adds a YouTube or Spotify link. They play inside OpenAxe with fewer tools: YouTube speed only snaps to YouTube's own steps with no pitch change, and Spotify has neither.
+**Add URL** adds a YouTube or Spotify link. They play inside OpenAxe with fewer tools: YouTube speed only snaps to YouTube's own steps with no pitch change, and Spotify has neither. The [Global Mixer](/docs/rig/global-mixer#youtube-and-spotify) sets YouTube's volume, but not Spotify's.
 
 ## Slow it down, change the key
 
 - **Speed** from 25% to 200%, in 5% steps, without changing the pitch.
 - **Transpose** up to 12 semitones up or down, without changing the speed.
 - **Count**: one or two bars of count-in.
-- **Track volume** up to 200%. Double-click to reset it.
+- **Track volume** up to 200%. Double-click to reset it. To balance the track with your rig, use the **PLAYER** strip in the [Global Mixer](/docs/rig/global-mixer).
 
 **Practice** has speed presets, the speed trainer, pitch and volume: the same as in [TABS](/docs/practice/tabs#play-and-practise).
 

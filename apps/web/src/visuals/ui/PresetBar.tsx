@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { HardwareButton, Select, toast } from '@openaxe/ui'
+import { HardwareButton, InputField, Select, toast } from '@openaxe/ui'
 
 import { presetIsDirty, useVisualsStore, type SceneState } from '../visualsStore'
 import styles from './Visuals.module.css'
@@ -49,7 +49,7 @@ export function PresetBar({
           commit()
         }}
       >
-        <input
+        <InputField
           className={styles.presetName}
           autoFocus
           value={editing.name}

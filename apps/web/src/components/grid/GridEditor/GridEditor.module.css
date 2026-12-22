@@ -336,6 +336,33 @@
     0 0 8px var(--ink-1);
 }
 
+.railJackInactive {
+  border-color: var(--ink-3);
+  opacity: 0.55;
+}
+
+.railJackBadge,
+.railJackBadgeOut {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--ink-2);
+  pointer-events: none;
+  user-select: none;
+}
+
+.railJackBadge {
+  right: 16px;
+}
+
+.railJackBadgeOut {
+  left: 16px;
+}
+
 /* Mobile: keep labels readable — don't shrink below usable */
 @media (max-width: var(--mw-lg)) {
   .pendingBar {

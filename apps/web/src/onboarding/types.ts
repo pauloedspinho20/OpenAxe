@@ -5,6 +5,7 @@ export type TourId =
   | 'rig'
   | 'grid-routing'
   | 'audio-io'
+  | 'global-mixer'
   | 'block-details'
   | 'synth'
   | 'camera-control'
@@ -18,7 +19,8 @@ export type TourId =
   | 'capture'
   | 'settings'
 
-export type TourDialogKind = 'tone3000' | 'presets' | 'scenes' | 'midi' | 'settings'
+export type TourDialogKind =
+  'tone3000' | 'presets' | 'scenes' | 'midi' | 'settings' | 'global-mixer'
 
 export type TourCategory = 'view' | 'topic' | 'dialog'
 

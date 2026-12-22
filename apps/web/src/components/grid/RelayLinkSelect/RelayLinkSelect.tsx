@@ -43,11 +43,15 @@ function useRelayHardware(send: boolean): RelayHardwareContext | undefined {
     const reported = send ? device?.outputChannels : device?.inputChannels
     return Math.max(known, reported ?? 0)
   })
-  const mode = useIOStore((s) => (send ? s.outputChannel : s.inputChannel))
-  return useMemo(
-    () => (shell === 'plugin' ? undefined : { channels, used: channelsUsedBy(mode) }),
-    [shell, channels, mode],
-  )
+  const ports = useIOStore((s) => (send ? s.railOutputs : s.railInputs))
+  return useMemo(() => {
+    if (shell === 'plugin') return undefined
+    const used = new Set<number>()
+    for (const p of ports) {
+      for (const ch of channelsUsedBy(p.channel)) used.add(ch)
+    }
+    return { channels, used }
+  }, [shell, channels, ports])
 }
 
 /**

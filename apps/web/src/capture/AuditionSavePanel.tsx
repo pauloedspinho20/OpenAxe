@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ButtonGroup, HardwareButton, Select, toast } from '@openaxe/ui'
+import { ButtonGroup, HardwareButton, InputField, Select, toast } from '@openaxe/ui'
 
 import { putCachedAsset } from '../engine/assetCache'
 import type { AmpBlock } from '../engine/blocks/AmpBlock'
@@ -269,47 +269,35 @@ export function AuditionSavePanel({ rig, context, onSwitchToRig }: AuditionSaveP
       </p>
 
       <div className={styles.formGrid}>
-        <label className={styles.field}>
-          <span className={styles.fieldLabel}>Model Name</span>
-          <input
-            type="text"
-            className={styles.textInput}
-            value={metadata.name}
-            onChange={(e) => updateMetadata({ name: e.target.value })}
-          />
-        </label>
+        <InputField
+          label="Model Name"
+          type="text"
+          value={metadata.name}
+          onChange={(e) => updateMetadata({ name: e.target.value })}
+        />
 
-        <label className={styles.field}>
-          <span className={styles.fieldLabel}>Modeled By</span>
-          <input
-            type="text"
-            className={styles.textInput}
-            value={metadata.modeledBy}
-            onChange={(e) => updateMetadata({ modeledBy: e.target.value })}
-          />
-        </label>
+        <InputField
+          label="Modeled By"
+          type="text"
+          value={metadata.modeledBy}
+          onChange={(e) => updateMetadata({ modeledBy: e.target.value })}
+        />
 
-        <label className={styles.field}>
-          <span className={styles.fieldLabel}>Gear Make</span>
-          <input
-            type="text"
-            placeholder="e.g. Marshall"
-            className={styles.textInput}
-            value={metadata.gearMake}
-            onChange={(e) => updateMetadata({ gearMake: e.target.value })}
-          />
-        </label>
+        <InputField
+          label="Gear Make"
+          type="text"
+          placeholder="e.g. Marshall"
+          value={metadata.gearMake}
+          onChange={(e) => updateMetadata({ gearMake: e.target.value })}
+        />
 
-        <label className={styles.field}>
-          <span className={styles.fieldLabel}>Gear Model</span>
-          <input
-            type="text"
-            placeholder="e.g. JCM800 2203"
-            className={styles.textInput}
-            value={metadata.gearModel}
-            onChange={(e) => updateMetadata({ gearModel: e.target.value })}
-          />
-        </label>
+        <InputField
+          label="Gear Model"
+          type="text"
+          placeholder="e.g. JCM800 2203"
+          value={metadata.gearModel}
+          onChange={(e) => updateMetadata({ gearModel: e.target.value })}
+        />
 
         <Select
           label="Gear Type"
@@ -421,21 +409,19 @@ function DbuField({
   }
   const invalid = parsed != null && !Number.isFinite(parsed)
   return (
-    <label className={styles.field} title={title}>
-      <span className={styles.fieldLabel}>{label}</span>
-      <input
-        type="text"
-        inputMode="decimal"
-        placeholder="e.g. 12.2"
-        aria-invalid={invalid || undefined}
-        className={styles.textInput}
-        value={text}
-        onChange={(e) => {
-          setText(e.target.value)
-          const next = e.target.value.trim() === '' ? null : Number(e.target.value)
-          if (next == null || Number.isFinite(next)) onChange(next)
-        }}
-      />
-    </label>
+    <InputField
+      label={label}
+      title={title}
+      type="text"
+      inputMode="decimal"
+      placeholder="e.g. 12.2"
+      aria-invalid={invalid || undefined}
+      value={text}
+      onChange={(e) => {
+        setText(e.target.value)
+        const next = e.target.value.trim() === '' ? null : Number(e.target.value)
+        if (next == null || Number.isFinite(next)) onChange(next)
+      }}
+    />
   )
 }

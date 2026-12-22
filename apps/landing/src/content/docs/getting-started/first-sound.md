@@ -48,7 +48,7 @@ An **Amp/Cab** capture includes the speaker cabinet. A plain **Amp** capture sou
 
 ## 5. Set the level
 
-The output rail is on the right. Turn up **Master**, and check **MUTE** isn't lit. If you chose **Start muted**, press **MUTE** to hear the rig.
+The output rail is on the right. Turn up **Preset**, and check **MUTE** isn't lit. If you chose **Start muted**, press **MUTE** to hear the rig.
 
 That's it: you should hear your amp.
 

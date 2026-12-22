@@ -16,6 +16,8 @@ The tuner sits on the input rail, on the left of the RIG view. It's always on: t
 3. Tune until the needle centres and turns green: that's within 5 cents.
 4. Close the tuner. The output comes back on.
 
+With [more than one input](/docs/audio-setup#more-than-one-input-or-output), choose the one it listens to with **Tuner / DI Target** in the **INPUT** dialog.
+
 The tuner hears your input after the **Trim** knob, before any effects, so a pitch shifter or synth on the grid doesn't confuse it.
 
 ## Reference pitch

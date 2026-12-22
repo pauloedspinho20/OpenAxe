@@ -8,13 +8,13 @@ description: The common problems, and how to fix them, in the browser, the deskt
 Work through these in order:
 
 1. **Is the engine on?** In the browser and the desktop app, press **POWER ON** on the start screen. The browser needs this click every time the page loads.
-2. **Is it muted?** Check the **MUTE** button on the output rail, and that **Master** is turned up. If **Power on muted** is set in **Settings → General**, the app always starts muted.
+2. **Is it muted?** Check the **MUTE** button on the output rail, and that **Preset** is turned up. In the browser and the desktop app, open the [Global Mixer](/docs/rig/global-mixer) (<kbd>M</kbd>) too: a mute, a solo on another strip or a low fader there silences the rig. If **Power on muted** is set in **Settings → General**, the app always starts muted.
 3. **Is your input arriving?** Play and watch the input rail's meter. If it doesn't move, click **INPUT** and check the **Device** and **Channel**. A guitar in input 2 needs **Ch 2**.
 4. **Did the browser get the microphone?** If you see **Mic access denied**, allow the microphone in the site settings (the icon left of the address bar) and reload.
 5. **Did OpenAxe mute your input to stop feedback?** With a built-in mic and speakers, the live input is muted on purpose. Use headphones or an interface, or press **Unmute anyway**.
 6. **Is the tuner open?** The full-size tuner mutes the output while it's open.
 7. **Does your amp have a model?** An amp block that says **NO MODEL LOADED** makes no amp sound until you load one. See [Your first sound](/docs/getting-started/first-sound).
-8. **Is the output going where you're listening?** Click **OUTPUT** and check the device and channels. In Firefox and Safari, change the output in your system's sound settings.
+8. **Is the output going where you're listening?** Click **OUTPUT** and check the device and channels. If you use more than one output, check that the rig is cabled to the one you hear. In Firefox and Safari, change the output in your system's sound settings.
 
 If the app says **Couldn't load the audio engine — check your connection and press Power On again**, the web app couldn't download its engine: check your connection and try again.
 
