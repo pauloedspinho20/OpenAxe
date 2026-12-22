@@ -141,6 +141,13 @@
       "compiled": true,
       "inPalette": true,
       "cppFile": "synth_block.cpp"
+    },
+    "$comment_looper": "The Looper block (epic #710) is hidden until its release phase (issue #719).",
+    "looper": {
+      "enumName": "kLooper",
+      "compiled": true,
+      "inPalette": false,
+      "cppFile": "looper.cpp"
     }
   }
 }

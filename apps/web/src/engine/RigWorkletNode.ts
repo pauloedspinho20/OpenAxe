@@ -53,6 +53,7 @@ export const KIND_TO_CORE: Record<BlockKind, number> = {
   // Reuses send-2's old ordinal: kinds are saved by name, never by ordinal,
   // and this map ships with its own WASM build.
   synth: 23,
+  looper: 24,
 }
 
 /** What the core reports about a loaded capture (`openaxe_block_model_info`). */

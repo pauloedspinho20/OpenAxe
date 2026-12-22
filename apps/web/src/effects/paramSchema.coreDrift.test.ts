@@ -67,7 +67,8 @@ function webFieldsFor(kind: EffectKind): Map<string, { min?: number; max?: numbe
 // - `mixer`, which is a grid block kind, not an effect, so it lives in
 //   BLOCK_PARAM_SCHEMAS. Covered by its own case below.
 // 'synth' (#592) has no UI param schema until its panel lands (#595).
-const EXCLUDED_KINDS = ['amp', 'reverb', 'cab', 'mixer', 'synth']
+// - `looper` (#715), a grid block kind like the mixer. Covered by its own case.
+const EXCLUDED_KINDS = ['amp', 'reverb', 'cab', 'mixer', 'synth', 'looper']
 const SYMBOL_KINDS = Object.keys(coreEffects).filter(
   (kind): kind is EffectKind => !EXCLUDED_KINDS.includes(kind) && kind in EFFECT_PARAM_SCHEMAS,
 )
@@ -87,6 +88,11 @@ const REVERB_CONTROLS = [
 ]
 
 describe('paramSchema vs packages/core/param_schema.json', () => {
+  it('the looper shows its level, and leaves the settings that do nothing yet out', () => {
+    const { min, max } = coreParamsFor('looper').get('level')!
+    expect(BLOCK_PARAM_SCHEMAS.looper).toMatchObject([{ key: 'level', min, max, defaultValue: 1 }])
+  })
+
   it("the amp's tone stack matches the core's own ToneStack params", () => {
     const core = coreParamsFor('amp')
     const web = new Map(

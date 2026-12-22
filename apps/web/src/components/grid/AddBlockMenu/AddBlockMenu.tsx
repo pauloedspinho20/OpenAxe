@@ -1,4 +1,6 @@
 import type { BlockKind } from '../../../engine/blocks/Block'
+import { whyNotAdd } from '../../../engine/blocks/onePerRig'
+import { useGraphStore } from '../../../state/graphStore'
 import { BLOCK_OPTIONS } from '../blockOptions'
 import { Dialog } from '@openaxe/ui'
 import { BlockChip } from '../BlockPalette/BlockChip'
@@ -11,6 +13,7 @@ export interface AddBlockMenuProps {
 }
 
 export function AddBlockMenu({ open, onPick, onClose }: AddBlockMenuProps) {
+  const blocks = useGraphStore((s) => s.blocks)
   const groups = Array.from(new Set(BLOCK_OPTIONS.map((o) => o.group)))
 
   return (
@@ -19,31 +22,37 @@ export function AddBlockMenu({ open, onPick, onClose }: AddBlockMenuProps) {
         <div key={group} className={styles.group}>
           <span className={`label ${styles.groupLabel}`}>{group}</span>
           <div className={styles.options}>
-            {BLOCK_OPTIONS.filter((o) => o.group === group).map((option) => (
-              <BlockChip
-                key={option.kind}
-                kind={option.kind}
-                label={option.label}
-                size={64}
-                role="menuitem"
-                disabled={option.disabled}
-                aria-label={
-                  option.disabled
-                    ? `${option.label} - not yet available (${option.vendor})`
-                    : option.label
-                }
-                title={option.disabled ? option.vendor : undefined}
-                onClick={() => {
-                  if (!option.disabled) onPick(option.kind)
-                }}
-                onKeyDown={(e) => {
-                  if (!option.disabled && (e.key === 'Enter' || e.key === ' ')) {
-                    e.preventDefault()
-                    onPick(option.kind)
+            {BLOCK_OPTIONS.filter((o) => o.group === group).map((option) => {
+              const taken = whyNotAdd(option.kind, blocks)
+              const disabled = option.disabled || taken !== null
+              return (
+                <BlockChip
+                  key={option.kind}
+                  kind={option.kind}
+                  label={option.label}
+                  size={64}
+                  role="menuitem"
+                  disabled={disabled}
+                  aria-label={
+                    taken
+                      ? `${option.label} - ${taken}`
+                      : option.disabled
+                        ? `${option.label} - not yet available (${option.vendor})`
+                        : option.label
                   }
-                }}
-              />
-            ))}
+                  title={taken ?? (option.disabled ? option.vendor : undefined)}
+                  onClick={() => {
+                    if (!disabled) onPick(option.kind)
+                  }}
+                  onKeyDown={(e) => {
+                    if (!disabled && (e.key === 'Enter' || e.key === ' ')) {
+                      e.preventDefault()
+                      onPick(option.kind)
+                    }
+                  }}
+                />
+              )
+            })}
           </div>
         </div>
       ))}

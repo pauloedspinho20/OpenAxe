@@ -1,0 +1,211 @@
+#pragma once
+
+// The Looper block (issue #715, docs/plans/looper-block.md): records what passes
+// through it, repeats it, and stacks layers on top. The live signal always passes
+// at unity gain, with no latency; the loop is added to it.
+//
+// Memory: two buffers as long as the longest loop. One holds what plays, the other
+// what was there before the last layer, which is what makes undo and redo exact.
+// Which is which is kept per page, so that starting a layer over an undone one
+// never copies the loop.
+//
+// Threads: Reset allocates and must not run together with Process. Command,
+// Process and the other setters belong to the audio thread, which never
+// allocates, locks or frees.
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
+#include <memory>
+#include <vector>
+
+namespace openaxe::dsp {
+
+enum class LooperCommand : uint8_t {
+  kRecord,
+  kPlay,
+  kOverdub,
+  kStop,
+  kUndo,  // and redo
+  kClear,
+  kHalfSpeed,
+  kReverse,
+  kOnce,
+  // One footswitch for everything: a press, and when it is let go.
+  kCyclePress,
+  kCycleRelease,
+};
+inline constexpr int kLooperCommandCount = 11;
+
+enum class LooperState : uint8_t { kEmpty, kRecording, kPlaying, kOverdubbing, kStopped };
+
+struct LooperStatus {
+  LooperState state = LooperState::kEmpty;
+  int64_t position = 0;    // frames into the loop (the frames recorded so far, while recording)
+  int64_t length = 0;      // frames, 0 when empty
+  int64_t max_length = 0;  // frames; 0 when the memory for a loop could not be reserved
+  bool half_speed = false;
+  bool reverse = false;
+  bool once = false;
+  bool can_undo = false;  // a press of Undo takes something back (a layer, or a Clear)
+  bool can_redo = false;  // ...or brings the last layer back
+};
+
+class Looper {
+ public:
+  struct ParamInfo {
+    const char* name;
+    const char* symbol;
+    float min_value;
+    float max_value;
+    const char* unit;
+  };
+
+  static constexpr double kMaxSeconds = 120.0;
+  // A press that would close a shorter loop waits until it is this long.
+  static constexpr double kMinSeconds = 0.05;
+  // Every start, stop and switch, and the loop's own seam, is a crossfade this long.
+  static constexpr double kFadeSeconds = 0.010;
+  static constexpr double kDoublePressSeconds = 0.4;
+  static constexpr double kHoldSeconds = 1.0;
+
+  Looper();
+  Looper(const Looper&) = delete;
+  Looper& operator=(const Looper&) = delete;
+
+  // Reserves the memory. At an unchanged sample rate a loop is kept, stopped; at
+  // another one it is dropped (resampling it is issue #716).
+  void Reset(double sample_rate);
+
+  // Act `offset` frames into the next Process call.
+  void Command(int offset, LooperCommand command);
+  // Silence the loop without stopping it (the block is bypassed).
+  void SetMuted(bool muted) { muted_ = muted; }
+  // Whether the input is stereo right now; see PlaysStereo.
+  void SetStereoInput(bool stereo) { stereo_input_ = stereo; }
+  // Whether the loop being played was recorded from a stereo signal.
+  bool PlaysStereo() const { return loop_stereo_ && AnyVoice(); }
+
+  void Process(const float* const* input, float* const* output, int num_frames);
+  LooperStatus Status() const;
+
+  static int ParamCount();
+  static const ParamInfo& GetParamInfo(int index);
+  float GetParam(int index) const;
+  void SetParam(int index, float value);
+
+ private:
+  struct Frame {
+    float l;
+    float r;
+  };
+  struct Free {
+    void operator()(void* p) const { std::free(p); }
+  };
+  using Buffer = std::unique_ptr<Frame[], Free>;
+
+  // One reading head. A switch fades a new one in while the old fades out.
+  struct Voice {
+    bool active = false;
+    bool rising = false;
+    bool undone = false;  // plays the loop without its last layer
+    int step = 2;         // half frames per frame: 2, 1, -1 or -2
+    int64_t at = 0;       // half frames into the loop, so half speed stays exact
+    int faded = 0;        // 0 silent .. fade_ full
+  };
+  static constexpr int kVoices = 8;
+  static constexpr int kHalfTaps = 8;  // per side of the half-speed interpolator
+  static constexpr int kPageBits = 8;
+  static constexpr int kPageFrames = 1 << kPageBits;
+  static constexpr int kQueue = 32;
+
+  struct TimedCommand {
+    int offset;
+    LooperCommand command;
+  };
+
+  float Smooth(int step) const;
+  Frame& Current(int64_t p) { return buffers_[pages_[static_cast<size_t>(p >> kPageBits)]][p]; }
+  Frame& Previous(int64_t p) { return buffers_[pages_[static_cast<size_t>(p >> kPageBits)] ^ 1][p]; }
+  bool InLayer(int64_t p) const;
+  Frame ReadFrame(int64_t p, bool undone);
+  Frame ReadVoice(const Voice& voice);
+  bool AnyVoice() const;
+
+  void RunQueue();
+  bool Ready(LooperCommand command) const;
+  bool ReadyForLayer() const;
+  void Apply(LooperCommand command);
+  void ApplyCyclePress();
+  LooperCommand CycleAction(bool& acts) const;
+  bool IsDoublePress() const;
+  void StartRecording();
+  void CloseLoop();
+  void StartLayer();
+  void EndLayer();
+  void DropUndoneLayer();
+  void ToggleUndo();
+  void ClearLoop();
+  void StartVoice(int64_t at);
+  void StopVoices();
+  void SwitchVoice();
+  int64_t Top() const;
+  void Tick(float in_l, float in_r, float& loop_l, float& loop_r);
+  void SettleForReset();
+
+  std::array<Buffer, 2> buffers_;
+  std::vector<uint8_t> pages_;  // which buffer is current, per page
+  int64_t capacity_ = 0;        // frames; 0 without memory
+  double sample_rate_ = 0.0;
+  int fade_ = 1;
+  int64_t min_length_ = 1;
+
+  LooperState state_ = LooperState::kEmpty;
+  int64_t length_ = 0;  // of the loop, also while it can still be brought back after Clear
+  int64_t recorded_ = 0;
+  bool cleared_ = false;
+  bool half_ = false;
+  bool reverse_ = false;
+  bool once_ = false;
+  bool stereo_input_ = false;
+  bool loop_stereo_ = false;
+
+  std::array<Voice, kVoices> voices_{};
+  int voice_ = -1;  // the head that plays the loop, -1 when stopped
+
+  // The start of the loop is blended with what was played right after its end.
+  int64_t seam_ = -1;
+
+  // The last layer: what was recorded from layer_start_ on, up to a full loop.
+  int64_t layer_start_ = 0;
+  int64_t layer_length_ = 0;
+  bool undone_ = false;
+  bool layering_ = false;  // still being played
+  int layer_faded_ = 0;
+  int64_t layer_at_ = 0;  // the writing head
+
+  // Cycle switch.
+  enum class FirstPress : uint8_t { kNone, kStartedRecording, kStartedLayer, kPlaysOnRelease };
+  int64_t now_ = 0;
+  bool cycle_down_ = false;
+  bool cycle_recent_ = false;
+  int64_t cycle_at_ = 0;
+  FirstPress first_press_ = FirstPress::kNone;
+
+  std::array<TimedCommand, kQueue> incoming_{};
+  int incoming_count_ = 0;
+  // Commands whose turn has come. One can wait a few milliseconds for a fade.
+  std::array<LooperCommand, kQueue> queue_{};
+  int queue_count_ = 0;
+
+  bool muted_ = false;
+  int unmuted_ = 0;      // 0 muted .. fade_
+  float level_ = 1.0f;   // the Loop Level param
+  float played_level_ = 1.0f;
+  float sync_ = 0.0f;
+  float count_in_ = 1.0f;
+  std::array<float, kHalfTaps> half_taps_{};
+};
+
+}  // namespace openaxe::dsp

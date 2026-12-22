@@ -321,6 +321,7 @@ bool StartsBypassedInOtherScenes(graph::BlockKind kind) {
     case graph::BlockKind::kMixer:
     case graph::BlockKind::kSend:
     case graph::BlockKind::kReturn:
+    case graph::BlockKind::kLooper:  // silent until asked to record, and a loop spans scenes
       return false;
     default:
       return true;
@@ -408,6 +409,9 @@ using DspVariant = std::variant<std::monostate, dsp::NamAmp
 #endif
 #if OPENAXE_BLOCK_SYNTH_COMPILED
                                 , dsp::SynthBlock
+#endif
+#if OPENAXE_BLOCK_LOOPER_COMPILED
+                                , dsp::Looper
 #endif
                                 >;
 
@@ -526,6 +530,11 @@ constexpr dsp::ParamSmoothing kRotarySmoothing[] = {
 #if OPENAXE_BLOCK_SYNTH_COMPILED
 constexpr dsp::ParamSmoothing kSynthSmoothing[] = {
 #include "dsp/generated/synth_block_smoothing.inc"
+};
+#endif
+#if OPENAXE_BLOCK_LOOPER_COMPILED
+constexpr dsp::ParamSmoothing kLooperSmoothing[] = {
+#include "dsp/generated/looper_smoothing.inc"
 };
 #endif
 
@@ -1253,6 +1262,12 @@ void AudioEngine::SeedSmoothing(BlockState& state) {
       count = dsp::SynthBlock::ParamCount();
       break;
 #endif
+#if OPENAXE_BLOCK_LOOPER_COMPILED
+    case graph::BlockKind::kLooper:
+      table = kLooperSmoothing;
+      count = dsp::Looper::ParamCount();
+      break;
+#endif
     default:
       break;
   }
@@ -1497,6 +1512,10 @@ BlockId AudioEngine::AddBlock(graph::BlockKind kind, int row, int col) {
   // or a caller that bypasses the palette. state::LoadState checks the same
   // predicate and reports what it dropped rather than failing the document.
   if (!blocks::IsCompiled(kind)) return kInvalidBlockId;
+  if (kind == graph::BlockKind::kLooper) {
+    if (has_looper_.load(std::memory_order_relaxed)) return kInvalidBlockId;
+    has_looper_.store(true, std::memory_order_relaxed);
+  }
 
   const BlockId id = next_block_id_++;
   rig_.AddBlock(kind, row, col, GraphIdOf(id));
@@ -1631,6 +1650,13 @@ BlockId AudioEngine::AddBlock(graph::BlockKind kind, int row, int col) {
     state->synth_config_version.fetch_add(1, std::memory_order_release);
   }
 #endif
+#if OPENAXE_BLOCK_LOOPER_COMPILED
+  else if (kind == graph::BlockKind::kLooper) {
+    state->Edit().lane.dsp.emplace<dsp::Looper>();
+    state->Edit().lane.param_count.store(dsp::Looper::ParamCount(), std::memory_order_relaxed);
+    SeedParamsFromDsp(*state);
+  }
+#endif
   // Engine-level mix for the wet-only effects (hybrid, issue #263): append a
   // 0..1 mix after the DSP's own table. Chorus/flanger/phaser/tremolo/eq/gate
   // default 40% wet for a subtle effect, delay 10% per user feedback.
@@ -1700,6 +1726,10 @@ BlockId AudioEngine::AddBlock(graph::BlockKind kind, int row, int col) {
     }
   }
 
+#if OPENAXE_BLOCK_LOOPER_COMPILED
+  if (const auto* looper = std::get_if<dsp::Looper>(&state->Edit().lane.dsp)) PublishLooper(*looper);
+#endif
+
   if (sample_rate_ > 0.0 && max_block_size_ > 0) ConfigureDryDelay(*state);
   // Seed the smoothing policy + live ramp state from the just-initialised param
   // mirror (issue #122) so the first Process() eases from the current value.
@@ -1736,6 +1766,9 @@ void AudioEngine::RemoveBlock(BlockId id) {
       slot.bound = false;
       slot.block = -1;
     }
+  }
+  if (const BlockState* removed = FindBlock(id); removed && removed->kind == graph::BlockKind::kLooper) {
+    has_looper_.store(false, std::memory_order_relaxed);
   }
   // Removing a Send unlinks every Return that read its bus, so a later Send
   // that reuses the number never silently re-attaches an old Return (#566).
@@ -2001,6 +2034,7 @@ void AudioEngine::ClearTopology() {
     std::unique_lock lock(block_states_mutex_);
     block_states_.clear();
   }
+  has_looper_.store(false, std::memory_order_relaxed);
   RecomputeRouting();
 }
 
@@ -2295,6 +2329,9 @@ bool AudioEngine::MakesStereo(const BlockState& state, const std::vector<Routing
   switch (state.kind) {
     case graph::BlockKind::kReverb:
     case graph::BlockKind::kGranularDelay: return true;
+#if OPENAXE_BLOCK_LOOPER_COMPILED
+    case graph::BlockKind::kLooper: return std::get<dsp::Looper>(state.lane->dsp).PlaysStereo();
+#endif
     case graph::BlockKind::kDelay:
       return state.values()[kDelayStereoModeParam].load(std::memory_order_relaxed) >= 0.5f;
     case graph::BlockKind::kMixer:
@@ -2716,6 +2753,7 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
     }
   }
   PrepareSynthMidi(num_frames);
+  if (!has_looper_.load(std::memory_order_relaxed)) DrainLooperCommands(nullptr);
   for (size_t bi = 0; bi < exec_order_.size(); ++bi) {
     const BlockId id = exec_order_[bi];
     BlockState& state = *block_states_.at(id);
@@ -2964,7 +3002,17 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
       }
     }
 
-    const bool bypassed = state.playing->bypassed.load(std::memory_order_relaxed);
+    bool bypassed = state.playing->bypassed.load(std::memory_order_relaxed);
+#if OPENAXE_BLOCK_LOOPER_COMPILED
+    // A bypassed Looper is only muted: it runs on, to come back in time.
+    dsp::Looper* const looper = std::get_if<dsp::Looper>(&state.lane->dsp);
+    if (looper) {
+      looper->SetMuted(bypassed);
+      looper->SetStereoInput(stereo_in);
+      DrainLooperCommands(looper);
+      bypassed = false;
+    }
+#endif
     const bool ring_out = SplitTailBypass(state, bypassed, num_frames);
     const bool fading = BeginFadeBypass(state, bypassed, num_frames);
     // Lanes of other types still ringing (#711). A block whose bypass has
@@ -3003,6 +3051,10 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
         RunLane(state, num_frames, options);
       }
     }
+
+#if OPENAXE_BLOCK_LOOPER_COMPILED
+    if (looper) PublishLooper(*looper);
+#endif
 
     if (ringing) {
       for (int i = 0; i < num_frames; ++i) {
@@ -4829,6 +4881,58 @@ void AudioEngine::DeliverSynthMidi(BlockState& state, int start, int end) {
   (void)start;
   (void)end;
 #endif
+}
+
+// ── Looper (#715) ───────────────────────────────────────────────────────
+
+void AudioEngine::PushLooperCommand(dsp::LooperCommand command, int sample_offset) {
+  const uint32_t offset = static_cast<uint32_t>(std::max(sample_offset, 0));
+  uint32_t written = looper_written_.load(std::memory_order_relaxed);
+  do {
+    if (written - looper_read_.load(std::memory_order_acquire) >= kLooperQueue) return;
+  } while (!looper_written_.compare_exchange_weak(written, written + 1, std::memory_order_relaxed));
+  looper_queue_[written % kLooperQueue].store((uint64_t{offset} << 8) | (static_cast<uint64_t>(command) + 1),
+                            std::memory_order_release);
+}
+
+// Audio thread, once per Process(). Without a Looper the commands are dropped.
+void AudioEngine::DrainLooperCommands(dsp::Looper* looper) {
+  const double horizon = 2.0 * sample_rate_;
+  for (uint32_t n = 0; n < kLooperQueue; ++n) {
+    const uint32_t read = looper_read_.load(std::memory_order_relaxed);
+    const uint64_t packed = looper_queue_[read % kLooperQueue].exchange(0, std::memory_order_acquire);
+    if (packed == 0) return;
+    looper_read_.store(read + 1, std::memory_order_release);
+#if OPENAXE_BLOCK_LOOPER_COMPILED
+    if (looper) {
+      looper->Command(static_cast<int>(std::min(static_cast<double>(packed >> 8), horizon)),
+                      static_cast<dsp::LooperCommand>((packed & 0xFF) - 1));
+    }
+#else
+    (void)looper;
+    (void)horizon;
+#endif
+  }
+}
+
+#if OPENAXE_BLOCK_LOOPER_COMPILED
+void AudioEngine::PublishLooper(const dsp::Looper& looper) {
+  const dsp::LooperStatus s = looper.Status();
+  const int32_t fields[kLooperStatusFieldCount] = {
+      static_cast<int32_t>(s.state), static_cast<int32_t>(s.position), static_cast<int32_t>(s.length),
+      static_cast<int32_t>(s.max_length), s.half_speed, s.reverse, s.once, s.can_undo, s.can_redo};
+  for (size_t i = 0; i < looper_status_.size(); ++i) {
+    looper_status_[i].store(fields[i], std::memory_order_relaxed);
+  }
+}
+#endif
+
+bool AudioEngine::GetLooperStatus(int32_t* out, int count) const {
+  if (!out || !has_looper_.load(std::memory_order_relaxed)) return false;
+  for (int i = 0; i < std::min(count, kLooperStatusFieldCount); ++i) {
+    out[i] = looper_status_[static_cast<size_t>(i)].load(std::memory_order_relaxed);
+  }
+  return true;
 }
 
 // ── Per-block state readers for serialization (issue #119) ──────────────
