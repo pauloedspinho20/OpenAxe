@@ -202,6 +202,15 @@ if(OPENAXE_HAS_NAM_CORE AND OPENAXE_HAS_REVERB_ALGOS AND OPENAXE_HAS_DSPARK)
     add_test(NAME scene_delay_test COMMAND scene_type_test delay)
   endif()
 
+  # Four channels in the blocks that hold a NAM model (issue #727).
+  add_executable(channel_test channel_test.cpp)
+  target_link_libraries(channel_test PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,openaxe_core>")
+  target_compile_definitions(channel_test PRIVATE NAM_CORE_EXAMPLE_MODELS_DIR="${NAM_CORE_DIR}/example_models")
+  add_test(NAME channel_rules_test COMMAND channel_test rules)
+  add_test(NAME channel_switch_test COMMAND channel_test switch)
+  add_test(NAME channel_dip_test COMMAND channel_test dip)
+  add_test(NAME channel_timing_test COMMAND channel_test timing)
+
   # Eight scenes over every block kind and a full grid (issue #711).
   add_executable(scene_test scene_test.cpp)
   target_link_libraries(scene_test PRIVATE openaxe_core)

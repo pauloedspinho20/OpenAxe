@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { useEngineVersion } from './engineVersion'
+import { notePlaced } from './placedBlocks'
 import { isOnePerRig } from '../engine/blocks/onePerRig'
 import type { BlockKind, EffectParams } from '../engine/blocks/Block'
 import { SEND_RETURN_KINDS } from '../engine/blocks/blockRegistry'
@@ -80,7 +81,8 @@ export interface GraphState {
   /** Give other scenes this block's current settings (issue #712). */
   copyBlockToScenes: (id: string, scenes: readonly number[], withBypass: boolean) => void
   bypassBlockInOtherScenes: (id: string) => void
-  addBlock: (kind: BlockKind, row: number, col: number) => string
+  /** Place a block, under a given id only to put back one that already had it. */
+  addBlock: (kind: BlockKind, row: number, col: number, id?: string) => string
   removeBlock: (id: string) => void
   moveBlock: (id: string, row: number, col: number) => ConnectResult
   setBlockParams: (id: string, params: EffectParams) => void
@@ -306,11 +308,11 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
       return { scenes: bypassInOtherScenes(state, block) }
     }),
 
-  addBlock: (kind, row, col) => {
+  addBlock: (kind, row, col, id = crypto.randomUUID()) => {
     const state = get()
     const only = isOnePerRig(kind) && state.blocks.find((b) => b.kind === kind)
     if (only) return only.id
-    const id = crypto.randomUUID()
+    notePlaced(id)
     // A new Send takes the next bus; a new Return links to the newest Send no
     // Return reads yet (issue #566). Every other kind starts with no params.
     const block: BlockInstance = {

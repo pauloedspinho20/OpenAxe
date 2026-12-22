@@ -974,6 +974,32 @@ void openaxe_set_scene_label(OpenAxeGraph* graph, int32_t scene, const char* nam
   LiveEngine(graph)->SetSceneLabel(scene, name ? name : "", color ? color : "");
 }
 
+// ── Channels (issue #727) ───────────────────────────────────────────────
+
+static_assert(OPENAXE_CHANNEL_COUNT == openaxe::engine::kChannelCount);
+
+int32_t openaxe_enable_channels(OpenAxeGraph* graph) { return LiveEngine(graph)->EnableChannels() ? 1 : 0; }
+
+int32_t openaxe_channels_enabled(OpenAxeGraph* graph) { return LiveEngine(graph)->ChannelsEnabled() ? 1 : 0; }
+
+int32_t openaxe_select_channel(OpenAxeGraph* graph, int32_t block_id, int32_t channel) {
+  return LiveEngine(graph)->SelectChannel(block_id, channel) ? 1 : 0;
+}
+
+int32_t openaxe_get_channel(OpenAxeGraph* graph, int32_t block_id) {
+  return LiveEngine(graph)->GetChannel(block_id);
+}
+
+int32_t openaxe_channel_used(OpenAxeGraph* graph, int32_t block_id, int32_t channel) {
+  return LiveEngine(graph)->ChannelUsed(block_id, channel) ? 1 : 0;
+}
+
+int32_t openaxe_begin_channel_edit(OpenAxeGraph* graph, int32_t block_id, int32_t channel) {
+  return LiveEngine(graph)->BeginChannelEdit(block_id, channel) ? 1 : 0;
+}
+
+void openaxe_end_channel_edit(OpenAxeGraph* graph) { LiveEngine(graph)->EndChannelEdit(); }
+
 int32_t openaxe_select_reverb_algorithm(OpenAxeGraph* graph, int32_t block_id,
                                         OpenAxeReverbAlgorithm algorithm) {
   auto* engine = LiveEngine(graph);

@@ -269,7 +269,7 @@ void NamAmp::SetSlimSize(double value) {
 // Override the capture's input calibration, in dBu. Note NAMCore flips its own
 // "has input level" flag as a side effect, which is why the engine only forwards
 // this when the value is genuinely the model's or was explicitly set - see
-// BlockState::amp_input_level_active. This is calibration, not a volume knob.
+// ChannelSettings::input_level_active. This is calibration, not a volume knob.
 void NamAmp::SetInputLevel(double dbu) {
   if (!dsp_) return;
   dsp_->SetInputLevel(dbu);

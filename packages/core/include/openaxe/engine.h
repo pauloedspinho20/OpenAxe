@@ -94,6 +94,8 @@ inline constexpr int kAutomationParamsPerSlot = 32;
 
 // Scenes per preset (issue #711), and the loudest a scene's output level goes.
 inline constexpr int kSceneCount = 8;
+// Channels of an amp, amp+cab, pedal, outboard or space block (issue #727).
+inline constexpr int kChannelCount = 4;
 inline constexpr float kMaxSceneLevel = 3.9810717f;  // +12 dB
 // Slot 0 is permanently the master bus - it never binds to a block.
 inline constexpr int kMasterAutomationSlot = 0;
@@ -501,6 +503,32 @@ class AudioEngine {
   // Lock-free; glides over 10 ms. No-op before EnableScenes.
   void SetSceneLevel(int scene, float gain);
   float GetSceneLevel(int scene) const;
+
+  // ── Channels (issue #727) ─────────────────────────────────────────────
+  // Four models, each with its own knobs, calibration and I/O trims, in every
+  // block that holds a NAM model. A scene then stores which channel a block is on
+  // and its bypass, and an edit is heard in every scene on that channel. Switching
+  // is over within 50 ms, without a gap, unless there is no time to run two models
+  // at once: then the block fades out and back in.
+  //
+  // Tier 2. For a rig without scenes yet: returns false if it has them. What each
+  // block has now becomes channel 0. ClearTopology, then DisableChannels, undoes it.
+  bool EnableChannels();
+  void DisableChannels();  // no-op while the rig has blocks
+  bool ChannelsEnabled() const { return channels_enabled_.load(std::memory_order_acquire); }
+  // Put the scene being edited on another channel. One never used before starts as
+  // a copy of the one it was on, model included. Control thread, but may run while
+  // Process() does. False for other kinds, out of range, or before EnableChannels.
+  bool SelectChannel(BlockId id, int channel);
+  int GetChannel(BlockId id) const;  // of the scene being edited; -1 = has none
+  bool ChannelUsed(BlockId id, int channel) const;
+  // Like BeginSceneEdit, for one channel of one block, heard or not. Also fills a
+  // channel never used before. One at a time, and not inside another.
+  bool BeginChannelEdit(BlockId id, int channel);
+  void EndChannelEdit();
+  // Share of real time the whole rig may take, as measured, before a switch fades
+  // out and in instead of running both models. Any thread; mostly for tests.
+  void SetChannelLoadLimit(float share) { channel_load_limit_.store(share, std::memory_order_relaxed); }
 
   // Change the current scene's ReverbAlgorithm or dsp::Delay::Model without
   // interrupting the sound: the old type rings out while the new one plays.
@@ -910,6 +938,28 @@ class AudioEngine {
     }
   };
   SceneSelection scene_;
+  // Which channel of which block one thread edits, whatever its scene is on.
+  // `block` and `editor` are set before `edited`.
+  struct ChannelEdit {
+    std::atomic<int> edited{SceneSelection::kNoEdit};
+    std::atomic<std::thread::id> editor{};
+    std::atomic<const BlockState*> block{nullptr};
+    // -1 unless the calling thread edits a channel of `of`.
+    int ForThisThread(const BlockState* of) const {
+      const int channel = edited.load(std::memory_order_acquire);
+      return channel >= 0 && block.load(std::memory_order_relaxed) == of &&
+                     editor.load(std::memory_order_relaxed) == std::this_thread::get_id()
+                 ? channel
+                 : -1;
+    }
+  };
+  ChannelEdit channel_edit_;
+  std::atomic<bool> channels_enabled_{false};
+  std::atomic<float> channel_load_limit_{0.8f};
+  // Audio thread only, as shares of real time: the rig without any second model
+  // (negative = not measured), and the second models running in this buffer.
+  float steady_load_ = -1.0f;
+  float switch_load_ = 0.0f;
   mutable std::mutex scene_labels_mutex_;
   std::array<std::pair<std::string, std::string>, kSceneCount> scene_labels_;
   std::atomic<bool> scenes_enabled_{false};
@@ -953,6 +1003,7 @@ class AudioEngine {
   void ApplyRealtimeParams(BlockState& state);
   void RunDsp(BlockState& state, int start, int num_frames);
   struct SceneSettings;
+  struct ChannelSettings;
   struct Lane;
   struct TailMix;
   void AllocateScenes(BlockState& state);
@@ -960,6 +1011,21 @@ class AudioEngine {
   static void SelectType(BlockState& state, int type);
   static void DropUnusedLanes(BlockState& state);
   static std::unique_ptr<Lane> CloneLane(const Lane& lane, double sample_rate);
+  void AllocateChannels(BlockState& state);
+  static bool FillChannel(BlockState& state, int channel);
+  static int FreeVoiceFor(const BlockState& state, int channel);
+  std::unique_ptr<Lane> NewVoice(const Lane& like) const;
+  template <typename Load>
+  std::optional<dsp::NamLoadError> LoadModelInto(BlockState& state, const std::string& path, Load&& load);
+  void SplitVoice(BlockState& state);
+  static void ShareVoice(BlockState& state);
+  void SetSlimSize(BlockState& state, float value);
+  static void DropUnusedVoices(BlockState& state);
+  void PrepareChannelLanes(BlockState& state);
+  void TakeChannel(BlockState& state, int scene, int num_frames);
+  void SwitchChannels(BlockState& state, int num_frames);
+  static void DelayBypassed(BlockState& state, float gain, int num_frames);
+  void Follow(float& load, double spent_s, int num_frames) const;
   void TakeScene(BlockState& state, int scene);
   static void SettleLanes(BlockState& state);
   // One pass of the playing lane over the block's buffers: params eased and

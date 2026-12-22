@@ -1123,15 +1123,22 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
             reply.error = 'no staged graph - call stageBegin first'
             break
           }
+          // With no audio running, process() is not there to pick the new rig
+          // up. The core would stay on the old one: later edits would go to
+          // it, and every later commit would be busy. Finish the switch here
+          // instead - there is nothing to crossfade.
+          const idle = message.idle === true
+          if (idle) this.finishSwitch(module)
           // 1 committed, 0 rejected, -1 busy (a previous switch still
           // fading/draining) - see openaxe_staged_graph_commit.
           const rc = module._openaxe_staged_graph_commit(
             this.graph,
             this.staged,
-            message.fadeMs ?? 25,
-            message.drainMs ?? 500,
+            idle ? 1 : (message.fadeMs ?? 25),
+            idle ? 0 : (message.drainMs ?? 500),
           )
           if (rc === 1) {
+            if (idle) this.finishSwitch(module)
             // Adopt the staged id maps: the live graph IS the staged engine
             // now (same js ids, new core ids). The commit consumed the staged
             // handle, so just drop our reference to it.
@@ -1238,6 +1245,22 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
       }
     } catch (error) {
       if (reply) reply.error = String(error)
+    }
+  }
+
+  /**
+   * Run the rig on silence until no switch is pending or in flight. Only for
+   * when audio is not running; messages and process() share one thread, so the
+   * scratch buffers are free here.
+   */
+  finishSwitch(module) {
+    if (typeof module._openaxe_switch_active !== 'function') return
+    module.HEAPF32.set(this.silence, this.inL >> 2)
+    module.HEAPF32.set(this.silence, this.inR >> 2)
+    // The bound covers the core's longest fade and drain (5.5 s) at 192 kHz.
+    for (let i = 0; i < 8250; i++) {
+      module._openaxe_process(this.graph, this.inPtrs, 2, this.outPtrs, 2, FRAMES)
+      if (module._openaxe_switch_active(this.graph) !== 1) return
     }
   }
 

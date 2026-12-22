@@ -139,6 +139,24 @@ a band boost measurably louder than a cut, silence measurably crushed), and
 run all four kinds in a chain through the engine and the full `extern "C"`
 surface.
 
+## Channels (issue #727)
+
+After `openaxe_enable_channels`, every amp, amp+cab, pedal, outboard and space
+block holds four channels, each with its own model, params, calibration and I/O
+trims. A scene keeps only the block's channel and bypass, so an edit is heard in
+every scene on that channel. A channel never used before starts as a copy and
+shares the loaded model until it gets another.
+
+A switch is over within 50 ms, counted from the buffer that sees it: the new
+model listens unheard for 40 ms, because an idle one still holds old audio, then
+fades in over 10 ms. Only then do two models run at once. If that would take
+more than 80% of the time available, as measured, the block fades out and back
+in over the same 50 ms instead. Channels that share a model only move their
+knobs. All channels of a block come out equally late, bypass included, however
+many of them run behind a resampler, and that delay counts in the routing.
+
+The rig document does not store channels yet (#729).
+
 ## Rig state wire format (issues #119, #120)
 
 `openaxe_serialize_state` / `openaxe_serialize_state_ex` /

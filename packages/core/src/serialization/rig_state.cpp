@@ -938,6 +938,7 @@ LoadOutcome LoadState(AudioEngine& engine, const char* json_text) {
   engine.ClearTopology();
   engine.ClearMidiMappings();
   engine.DisableScenes();
+  engine.DisableChannels();  // the document has none (#727)
 
   // Pass 1 - place every well-formed block, recording doc-id -> new id so
   // edges can reference blocks regardless of how ids renumber.
