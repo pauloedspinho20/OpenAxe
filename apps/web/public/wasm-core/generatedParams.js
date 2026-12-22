@@ -271,3 +271,5 @@ export const SYNTH_PARAMS = Object.freeze({
   blend: 29,
   level: 30,
 })
+
+export const LOOPER_PARAMS = Object.freeze({ level: 0, sync: 1, count_in: 2 })

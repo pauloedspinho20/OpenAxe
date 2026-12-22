@@ -384,6 +384,14 @@ if(OPENAXE_BLOCK_SYNTH)
   add_test(NAME synth_block_test COMMAND synth_block_test)
 endif()
 
+# Looper block (issue #715): the state table, timing, seams, undo, real-time
+# safety, and its place in the engine.
+if(OPENAXE_BLOCK_LOOPER)
+  add_executable(looper_test looper_test.cpp)
+  target_link_libraries(looper_test PRIVATE openaxe_core)
+  add_test(NAME looper_test COMMAND looper_test)
+endif()
+
 # MIDI into synth blocks (issue #593): parser, lock-free queue, engine
 # placement/carry-over, channel filter, all-notes-off, overflow.
 add_executable(synth_midi_test synth_midi_test.cpp)

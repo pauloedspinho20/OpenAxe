@@ -64,6 +64,7 @@ const char* BlockKindToString(graph::BlockKind kind) {
     case graph::BlockKind::kSend: return "send";
     case graph::BlockKind::kReturn: return "return";
     case graph::BlockKind::kSynth: return "synth";
+    case graph::BlockKind::kLooper: return "looper";
   }
   return nullptr;  // unreachable for a valid enum value
 }
@@ -94,6 +95,7 @@ bool StringToBlockKind(const std::string& text, graph::BlockKind& out) {
       {"send", graph::BlockKind::kSend},
       {"return", graph::BlockKind::kReturn},
       {"synth", graph::BlockKind::kSynth},
+      {"looper", graph::BlockKind::kLooper},
   };
   const auto it = kMap.find(text);
   if (it == kMap.end()) return false;
@@ -980,6 +982,10 @@ LoadOutcome LoadState(AudioEngine& engine, const char* json_text) {
     }
     const BlockId new_id = engine.AddBlock(kind, static_cast<int>(row_field->AsNumber()),
                                            static_cast<int>(col_field->AsNumber()));
+    if (new_id == engine::kInvalidBlockId) {
+      ++outcome.stats.blocks_skipped;  // a second Looper: the first one stays
+      continue;
+    }
     if (graph::IsRelayKind(kind) && relay_link < 0) {
       if (const Value* link = entry.Find("relayLink"); link != nullptr && link->IsNumber()) {
         relay_link = static_cast<int>(link->AsNumber());

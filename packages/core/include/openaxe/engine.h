@@ -16,6 +16,7 @@
 
 #include "openaxe/block.h"
 #include "openaxe/dsp/delay.h"
+#include "openaxe/dsp/looper.h"
 #include "openaxe/dsp/nam_amp.h"
 #include "openaxe/dsp/synth_midi_queue.h"
 #include "openaxe/graph_rig.h"
@@ -47,7 +48,7 @@ using BlockId = int32_t;
 // What AddBlock returns when it refuses: today only for a kind this build has
 // no DSP for (effects.config.json's compiled:false - see generated/
 // enabled_blocks.h). Negative, so it can never collide with a real id, and it
-// matches Connect's existing -1-on-failure convention.
+// matches Connect's existing -1-on-failure convention. Also for a second Looper.
 inline constexpr BlockId kInvalidBlockId = -1;
 using EdgeId = int32_t;
 
@@ -133,6 +134,8 @@ enum class ReverbControl {
   kWetLevel,   // percent, 0..150: the reverb itself, dry untouched
   kDuck,       // percent: turn the reverb down while the input plays
 };
+
+inline constexpr int kLooperStatusFieldCount = 9;  // api.h's OpenAxeLooperStatusField
 
 inline constexpr int kReverbControlCount = 10;  // one per ReverbControl value
 
@@ -554,6 +557,14 @@ class AudioEngine {
   // (transport stop, panic). Tier 1, same producer rule.
   void SynthAllNotesOff();
   uint64_t SynthMidiDropped() const;
+
+  // The rig's Looper (#715). Commands act `sample_offset` frames into the next
+  // Process() call, or a later one (up to 2 s ahead), and are dropped in a rig
+  // without one. Tier 1, lock-free, from any number of threads.
+  void PushLooperCommand(dsp::LooperCommand command, int sample_offset);
+  // Fills the first `count` fields, in api.h's OpenAxeLooperStatusField order,
+  // as of the last processed buffer. False without a Looper. Tier 1.
+  bool GetLooperStatus(int32_t* out, int count) const;
 
   // Whether an amp-family block's input/output-level param currently holds a
   // value worth serializing: true when the loaded model itself defined the
@@ -1081,6 +1092,18 @@ class AudioEngine {
   std::atomic<uint64_t> synth_pending_dropped_pub_{0};
   void PrepareSynthMidi(int num_frames);
   void DeliverSynthMidi(BlockState& state, int start, int end);
+
+  // Looper commands (#715) on their way to the audio thread, one per slot, 0 when
+  // free. Several threads may send them (screen, MIDI), unlike synth MIDI. A full
+  // queue (nothing is processing audio) drops the new one.
+  static constexpr uint32_t kLooperQueue = 64;
+  std::array<std::atomic<uint64_t>, kLooperQueue> looper_queue_{};
+  std::atomic<uint32_t> looper_written_{0};
+  std::atomic<uint32_t> looper_read_{0};
+  std::atomic<bool> has_looper_{false};
+  std::array<std::atomic<int32_t>, kLooperStatusFieldCount> looper_status_{};
+  void DrainLooperCommands(dsp::Looper* looper);
+  void PublishLooper(const dsp::Looper& looper);
 
   // Hardware latency ping (issue #566). Start allocates and arms (Tier 2);
   // Process() plays/records while ping_state_ is kRunning and flips it to

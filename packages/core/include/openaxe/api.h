@@ -91,6 +91,8 @@ typedef enum OpenAxeBlockKind {
   // documents name kinds by string, so no saved rig can mean send-2 by it. Not the SoundFont tab-playback synth
   // (openaxe_synth_*, OpenAxeMidiSynth) - that one is not a grid block.
   OPENAXE_BLOCK_SYNTH,
+  // Looper (epic #710). A rig holds one at most: adding a second returns -1.
+  OPENAXE_BLOCK_LOOPER,
 } OpenAxeBlockKind;
 
 // Only meaningful for OPENAXE_BLOCK_REVERB blocks - selects which of the
@@ -493,6 +495,57 @@ void openaxe_synth_block_midi(OpenAxeGraph* graph, const uint8_t* data, int32_t 
 void openaxe_synth_block_all_notes_off(OpenAxeGraph* graph);
 // Messages dropped to overflow so far (saturates at INT32_MAX). Diagnostics.
 int32_t openaxe_synth_block_midi_dropped(OpenAxeGraph* graph);
+
+// ── Looper (epic #710) ──────────────────────────────────────────────────
+// What each command does depends on the state; the table is in
+// docs/plans/looper-block.md, section 5.2.
+typedef enum OpenAxeLooperCommand {
+  OPENAXE_LOOPER_RECORD = 0,
+  OPENAXE_LOOPER_PLAY = 1,
+  OPENAXE_LOOPER_OVERDUB = 2,
+  OPENAXE_LOOPER_STOP = 3,
+  OPENAXE_LOOPER_UNDO = 4,  // and redo
+  OPENAXE_LOOPER_CLEAR = 5,
+  OPENAXE_LOOPER_HALF_SPEED = 6,  // these three switch over at each command
+  OPENAXE_LOOPER_REVERSE = 7,
+  OPENAXE_LOOPER_ONCE = 8,
+  // One footswitch for everything. Send the release too: a switch held for a
+  // second clears. One that has no release message sends both at once.
+  OPENAXE_LOOPER_CYCLE_PRESS = 9,
+  OPENAXE_LOOPER_CYCLE_RELEASE = 10,
+  OPENAXE_LOOPER_COMMAND_COUNT = 11,
+} OpenAxeLooperCommand;
+
+typedef enum OpenAxeLooperState {
+  OPENAXE_LOOPER_EMPTY = 0,
+  OPENAXE_LOOPER_RECORDING = 1,
+  OPENAXE_LOOPER_PLAYING = 2,
+  OPENAXE_LOOPER_OVERDUBBING = 3,
+  OPENAXE_LOOPER_STOPPED = 4,
+} OpenAxeLooperState;
+
+// The fields openaxe_looper_status fills, in order.
+typedef enum OpenAxeLooperStatusField {
+  OPENAXE_LOOPER_STATUS_STATE = 0,       // OpenAxeLooperState
+  OPENAXE_LOOPER_STATUS_POSITION = 1,    // frames into the loop
+  OPENAXE_LOOPER_STATUS_LENGTH = 2,      // frames; grows while recording
+  OPENAXE_LOOPER_STATUS_MAX_LENGTH = 3,  // frames; 0: no memory for a loop
+  OPENAXE_LOOPER_STATUS_HALF_SPEED = 4,
+  OPENAXE_LOOPER_STATUS_REVERSE = 5,
+  OPENAXE_LOOPER_STATUS_ONCE = 6,
+  OPENAXE_LOOPER_STATUS_CAN_UNDO = 7,
+  OPENAXE_LOOPER_STATUS_CAN_REDO = 8,
+  OPENAXE_LOOPER_STATUS_FIELD_COUNT = 9,
+} OpenAxeLooperStatusField;
+
+// Sends the rig's Looper an OpenAxeLooperCommand, to act `sample_offset` frames
+// into the next openaxe_process call, or into a later one (up to 2 s ahead).
+// Does nothing in a rig without a Looper. Real-time safe, from any thread.
+void openaxe_looper_command(OpenAxeGraph* graph, int32_t command, int32_t sample_offset);
+// The Looper as of the last processed buffer: fills the first `count` fields of
+// OpenAxeLooperStatusField. Returns 0, leaving `out` alone, in a rig without
+// one. Real-time safe, from any thread.
+int32_t openaxe_looper_status(OpenAxeGraph* graph, int32_t* out, int32_t count);
 
 // ── Bypass / master bus ─────────────────────────────────────────────────
 // Real-time safe (lock-free atomics) - no graph mutation, safe to call from

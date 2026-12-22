@@ -2066,6 +2066,19 @@ const SYNTH_FIELDS: ParamFieldSchema[] = [
 
 export const BLOCK_PARAM_SCHEMAS: Partial<Record<BlockKind, ParamFieldSchema[]>> = {
   synth: SYNTH_FIELDS,
+  // Sync and Count-in join it with tempo sync (issue #718).
+  looper: [
+    {
+      key: 'level',
+      label: 'Loop Level',
+      control: 'knob',
+      ...range('looper', 'level'),
+      step: 0.01,
+      defaultValue: 1,
+      formatValue: trimDb,
+      description: 'How loud the loop plays. Your live signal is not changed.',
+    },
+  ],
   // Send/Return relays (issue #566): their only knobs are the block I/O
   // trims - a Send's level into its Returns / the interface, a Return's trim
   // on what comes back.

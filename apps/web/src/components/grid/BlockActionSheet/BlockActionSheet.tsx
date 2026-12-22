@@ -7,6 +7,7 @@ import { BLOCK_OPTIONS } from '../blockOptions'
 import { BlockChip } from '../BlockPalette/BlockChip'
 import { jack } from '../../../engine/gridConfig'
 import type { BlockKind } from '../../../engine/blocks/Block'
+import { whyNotAdd } from '../../../engine/blocks/onePerRig'
 import { useCopyToScenes } from '../CopyToScenesDialog/CopyToScenesDialog'
 import { openCatalogForNewBlock } from '../openCatalogForNewBlock'
 import { removeBlockFromPreset } from '../sceneBlockMessages'
@@ -113,6 +114,8 @@ export function BlockActionSheet({ open, label, blockId, onClose }: BlockActionS
               <div className={styles.options}>
                 {BLOCK_OPTIONS.filter((o) => o.group === group).map((option) => {
                   const isCurrent = option.kind === displayInstance.kind
+                  const taken = isCurrent ? null : whyNotAdd(option.kind, blocks)
+                  const disabled = option.disabled || taken !== null
                   return (
                     <BlockChip
                       key={option.kind}
@@ -120,21 +123,24 @@ export function BlockActionSheet({ open, label, blockId, onClose }: BlockActionS
                       label={option.label}
                       size={64}
                       role="menuitem"
-                      disabled={option.disabled}
+                      disabled={disabled}
                       aria-label={
-                        option.disabled
-                          ? `${option.label} - not yet available (${option.vendor})`
-                          : isCurrent
-                            ? `${option.label} (current)`
-                            : option.label
+                        taken
+                          ? `${option.label} - ${taken}`
+                          : option.disabled
+                            ? `${option.label} - not yet available (${option.vendor})`
+                            : isCurrent
+                              ? `${option.label} (current)`
+                              : option.label
                       }
                       aria-current={isCurrent || undefined}
                       title={
-                        option.disabled
+                        taken ??
+                        (option.disabled
                           ? option.vendor
                           : isCurrent
                             ? 'Current block type'
-                            : undefined
+                            : undefined)
                       }
                       style={
                         isCurrent
@@ -145,10 +151,10 @@ export function BlockActionSheet({ open, label, blockId, onClose }: BlockActionS
                           : undefined
                       }
                       onClick={() => {
-                        if (!option.disabled) handleChangeKind(option.kind)
+                        if (!disabled) handleChangeKind(option.kind)
                       }}
                       onKeyDown={(e) => {
-                        if (!option.disabled && (e.key === 'Enter' || e.key === ' ')) {
+                        if (!disabled && (e.key === 'Enter' || e.key === ' ')) {
                           e.preventDefault()
                           handleChangeKind(option.kind)
                         }

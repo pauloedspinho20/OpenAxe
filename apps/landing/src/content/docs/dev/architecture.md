@@ -55,7 +55,9 @@ choice **and** the user-facing reverb control mapping (`set_reverb_control`),
 delay models, the subtractive Synth block's structured config, sample-accurate
 MIDI note queue and live audio-to-MIDI pitch-tracking readout
 (`openaxe_set_synth_block_config`, `openaxe_synth_block_midi`,
-`openaxe_get_synth_block_tracking`, epic #588), per-block bypass and I/O trims,
+`openaxe_get_synth_block_tracking`, epic #588), the Looper's timed commands
+and status (`openaxe_looper_command`, `openaxe_looper_status`, epic #710; one
+Looper per rig, hidden from the palette until its release), per-block bypass and I/O trims,
 master level/mute, per-block meters, and CPU load. Next to the graph, a separate `OpenAxePlayer` handle
 (`openaxe_player_*`, issue #205) plays a backing track with pitch-preserving
 speed, transposition and an A-B loop (Signalsmith Stretch). It has no routing

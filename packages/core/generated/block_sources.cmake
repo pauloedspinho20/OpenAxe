@@ -21,6 +21,7 @@ set(OPENAXE_BLOCK_SOURCES
   src/dsp/pitch_shifter.cpp
   src/dsp/rotary.cpp
   src/dsp/synth_block.cpp
+  src/dsp/looper.cpp
 )
 
 # The four algorithmic reverbs (hall/room/plate/early-reflections, issue #372)
@@ -54,3 +55,4 @@ set(OPENAXE_BLOCK_MIXER ON)
 set(OPENAXE_BLOCK_SEND ON)
 set(OPENAXE_BLOCK_RETURN ON)
 set(OPENAXE_BLOCK_SYNTH ON)
+set(OPENAXE_BLOCK_LOOPER ON)
