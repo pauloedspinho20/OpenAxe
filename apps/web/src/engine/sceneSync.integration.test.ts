@@ -307,6 +307,41 @@ describe('scenes, from the store to the engine', () => {
     }
   }, 30_000)
 
+  it("copies a block's settings over ones the target scenes changed", async () => {
+    const id = store.getState().addBlock('compressor', 0, 0)
+    store.getState().selectScene(2)
+    store.getState().setBlockParams(id, { threshold: -50, ratio: 12 })
+    store.getState().selectScene(0)
+    store.getState().setBlockParams(id, { threshold: -21 })
+    await settle()
+    store.getState().copyBlockToScenes(id, [2], false)
+    store.getState().copyBlockToScenes(id, [5], true)
+    await settle()
+    const { scenes } = engineState().blocks[0]
+    expect(scenes[2].params).toEqual(scenes[0].params)
+    expect(scenes.map((s: any) => s.bypass)).toEqual([
+      false,
+      true,
+      true,
+      true,
+      true,
+      false,
+      true,
+      true,
+    ])
+    expect(scenes[4].params.threshold).not.toBeCloseTo(-21)
+    expectEngineMatchesStore()
+    store.getState().bypassBlockInOtherScenes(id)
+    await settle()
+    expect(
+      engineState()
+        .blocks[0].scenes.map((s: any) => s.bypass)
+        .indexOf(false),
+    ).toBe(0)
+    expect(engineState().blocks[0].scenes[5].bypass).toBe(true)
+    expectEngineMatchesStore()
+  })
+
   it('reads every choice of every block back as the app names it', async () => {
     // Every effect in this build, and the synth.
     const kinds = ([...COMPILED_BLOCK_KINDS] as BlockKind[]).filter(

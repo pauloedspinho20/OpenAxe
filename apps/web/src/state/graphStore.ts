@@ -33,6 +33,8 @@ import {
   shareRelayMutes,
   showScenes,
   startsOnInEveryScene,
+  bypassInOtherScenes,
+  copyBlockSettings,
 } from '../presets/scenes'
 import { presetScenesEnabled } from '../config/presetScenes'
 
@@ -72,6 +74,9 @@ export interface GraphState {
   /** Put a copied scene over another one. */
   pasteScene: (scene: number, copied: PresetScene) => void
   swapScenes: (a: number, b: number) => void
+  /** Give other scenes this block's current settings (issue #712). */
+  copyBlockToScenes: (id: string, scenes: readonly number[], withBypass: boolean) => void
+  bypassBlockInOtherScenes: (id: string) => void
   addBlock: (kind: BlockKind, row: number, col: number) => string
   removeBlock: (id: string) => void
   moveBlock: (id: string, row: number, col: number) => ConnectResult
@@ -281,6 +286,22 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
       scenes[a] = completeScene(second, state.blocks)
       scenes[b] = completeScene(first, state.blocks)
       return showScenes(state.blocks, scenes, state.activeScene)
+    }),
+
+  copyBlockToScenes: (id, targets, withBypass) =>
+    set((state) => {
+      const block = state.blocks.find((b) => b.id === id)
+      if (!state.scenes || !block) return state
+      return {
+        scenes: copyBlockSettings({ ...state, scenes: state.scenes }, block, targets, withBypass),
+      }
+    }),
+
+  bypassBlockInOtherScenes: (id) =>
+    set((state) => {
+      const block = state.blocks.find((b) => b.id === id)
+      if (!state.scenes || !block) return state
+      return { scenes: bypassInOtherScenes({ ...state, scenes: state.scenes }, block) }
     }),
 
   addBlock: (kind, row, col) => {

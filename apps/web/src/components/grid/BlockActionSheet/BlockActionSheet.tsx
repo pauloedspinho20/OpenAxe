@@ -7,7 +7,9 @@ import { BLOCK_OPTIONS } from '../blockOptions'
 import { BlockChip } from '../BlockPalette/BlockChip'
 import { jack } from '../../../engine/gridConfig'
 import type { BlockKind } from '../../../engine/blocks/Block'
+import { useCopyToScenes } from '../CopyToScenesDialog/CopyToScenesDialog'
 import { openCatalogForNewBlock } from '../openCatalogForNewBlock'
+import { removeBlockFromPreset } from '../sceneBlockMessages'
 import styles from './BlockActionSheet.module.css'
 
 export interface BlockActionSheetProps {
@@ -21,6 +23,7 @@ export function BlockActionSheet({ open, label, blockId, onClose }: BlockActionS
   const blocks = useGraphStore((s) => s.blocks)
   const edges = useGraphStore((s) => s.edges)
   const instance = blockId ? (blocks.find((b) => b.id === blockId) ?? null) : null
+  const hasScenes = useGraphStore((s) => s.scenes !== null)
   const [lastInstance, setLastInstance] = useState<BlockInstance | null>(null)
   if (instance && instance !== lastInstance) {
     setLastInstance(instance)
@@ -34,7 +37,7 @@ export function BlockActionSheet({ open, label, blockId, onClose }: BlockActionS
   const hasConnections = incoming.length > 0 || outgoing.length > 0
 
   const handleRemove = () => {
-    useGraphStore.getState().removeBlock(blockId)
+    removeBlockFromPreset(blockId)
     useSelection.getState().clear()
     onClose()
   }
@@ -225,6 +228,16 @@ export function BlockActionSheet({ open, label, blockId, onClose }: BlockActionS
               onClick={handleBypass}
               fullWidth
             />
+            {hasScenes && (
+              <HardwareButton
+                label="COPY SETTINGS TO SCENES"
+                onClick={() => {
+                  onClose()
+                  useCopyToScenes.setState({ blockId })
+                }}
+                fullWidth
+              />
+            )}
             <HardwareButton
               label="REMOVE BLOCK"
               onClick={handleRemove}

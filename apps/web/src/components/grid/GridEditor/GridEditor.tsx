@@ -24,6 +24,7 @@ import { TunerDialog } from '../TunerDialog/TunerDialog'
 import { Tuner } from '@/components/Tuner/Tuner'
 import { blockInstanceLabel } from '../blockOptions'
 import { BlockActionSheet } from '../BlockActionSheet/BlockActionSheet'
+import { CopyToScenesDialog } from '../CopyToScenesDialog/CopyToScenesDialog'
 import { useSelection } from '../../../state/selection'
 import { useIsMobile } from '../../../hooks/useViewport'
 
@@ -678,6 +679,8 @@ export function GridEditor({
           onMobileClose={() => setInspectorOpen(false)}
         />
       )}
+
+      <CopyToScenesDialog />
 
       {displayActionSheet && (
         <BlockActionSheet

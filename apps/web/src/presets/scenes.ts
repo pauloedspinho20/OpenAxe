@@ -141,25 +141,64 @@ export function showScenes<B extends SceneBlock>(
 }
 
 /**
- * A scene to write over another one. Every setting is spelled out, because a
- * missing one means "the default" here and "leave it as it is" to the engine.
+ * A block's settings to write over another scene's. Every setting is spelled out,
+ * because a missing one means "the default" here and "leave it as it is" to the engine.
  */
-export function completeScene(scene: PresetScene, blocks: readonly SceneBlock[]): PresetScene {
-  const complete: Record<string, SceneBlockSettings> = {}
-  for (const block of blocks) {
-    const settings = scene.blocks[block.id] ?? settingsOf(block)
-    // Every block has input and output trims, listed in its schema or not.
-    const params: EffectParams = { input_level: 1, output_level: 1 }
-    if (block.kind === 'reverb') params.reverbAlgorithm = 'hall'
-    for (const field of getParamSchema(block.kind, settings.params)) {
-      params[field.key] = field.defaultValue
-    }
-    complete[block.id] = {
-      params: { ...ownParams(params), ...ownParams(settings.params) },
-      bypass: settings.bypass ?? false,
-    }
+function completeSettings(kind: BlockKind, settings: SceneBlockSettings): SceneBlockSettings {
+  // Every block has input and output trims, listed in its schema or not.
+  const params: EffectParams = { input_level: 1, output_level: 1 }
+  if (kind === 'reverb') params.reverbAlgorithm = 'hall'
+  for (const field of getParamSchema(kind, settings.params)) {
+    params[field.key] = field.defaultValue
   }
-  return { ...scene, blocks: complete }
+  return {
+    params: { ...ownParams(params), ...ownParams(settings.params) },
+    bypass: settings.bypass ?? false,
+  }
+}
+
+/** A scene to write over another one. */
+export function completeScene(scene: PresetScene, blocks: readonly SceneBlock[]): PresetScene {
+  return {
+    ...scene,
+    blocks: Object.fromEntries(
+      blocks.map((b) => [b.id, completeSettings(b.kind, scene.blocks[b.id] ?? settingsOf(b))]),
+    ),
+  }
+}
+
+/** Give other scenes the settings a block has now; each keeps its own bypass unless told not to. */
+export function copyBlockSettings<B extends SceneBlock>(
+  state: SceneState<B>,
+  block: B,
+  targets: readonly number[],
+  withBypass: boolean,
+): PresetScene[] {
+  const { params, bypass: current = false } = completeSettings(block.kind, settingsOf(block))
+  return state.scenes.map((scene, i) => {
+    if (i === state.activeScene || !targets.includes(i)) return scene
+    const bypass = withBypass ? current : (scene.blocks[block.id]?.bypass ?? false)
+    return { ...scene, blocks: { ...scene.blocks, [block.id]: { params, bypass } } }
+  })
+}
+
+/** Bypass a block in every scene but the current one. */
+export function bypassInOtherScenes<B extends SceneBlock>(
+  state: SceneState<B>,
+  block: B,
+): PresetScene[] {
+  return state.scenes.map((scene, i) => {
+    if (i === state.activeScene) return scene
+    const settings = scene.blocks[block.id] ?? { params: ownParams(block.params) }
+    return { ...scene, blocks: { ...scene.blocks, [block.id]: { ...settings, bypass: true } } }
+  })
+}
+
+/** The other scenes that have this block switched on. */
+export function otherScenesUsing<B extends SceneBlock>(state: SceneState<B>, id: string): number[] {
+  return state.scenes.flatMap((scene, i) =>
+    i !== state.activeScene && scene.blocks[id] && !scene.blocks[id].bypass ? [i] : [],
+  )
 }
 
 /**

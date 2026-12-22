@@ -2,6 +2,8 @@
 import { render, renderHook } from '@testing-library/react'
 import { fireEvent } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { setPresetScenesForTests } from '../config/presetScenes'
+import { useGraphStore } from '../state/graphStore'
 import { useSceneHotkeys } from './useSceneHotkeys'
 
 const { goToSlotMock } = vi.hoisted(() => ({ goToSlotMock: vi.fn() }))
@@ -20,6 +22,17 @@ describe('useSceneHotkeys', () => {
 
     fireEvent.keyDown(window, { key: '8' })
     expect(goToSlotMock).toHaveBeenCalledWith(7, { source: 'keyboard' })
+  })
+
+  it('selects a scene of the preset when presets hold scenes', () => {
+    setPresetScenesForTests(true)
+    useGraphStore.getState().loadGraph([], [], 1, false)
+    renderHook(() => useSceneHotkeys())
+    fireEvent.keyDown(window, { key: '6' })
+    expect(useGraphStore.getState().activeScene).toBe(5)
+    expect(goToSlotMock).not.toHaveBeenCalled()
+    setPresetScenesForTests(false)
+    useGraphStore.getState().loadGraph([], [], 1, false)
   })
 
   it('ignores keys outside 1-8', () => {

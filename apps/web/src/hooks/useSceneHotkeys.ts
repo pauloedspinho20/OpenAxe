@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { SceneNavigator } from '../scenes/sceneNavigator'
+import { useGraphStore } from '../state/graphStore'
 
 const EDITABLE_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT'])
 
@@ -13,7 +14,8 @@ export function isEditableTarget(el: EventTarget | null): boolean {
 
 /**
  * Global keyboard shortcut: digits 1-8 switch to that preset slot in the
- * current scene, mirroring the always-visible SceneBar's 8 buttons. Follows
+ * current scene, mirroring the always-visible SceneBar's 8 buttons, or to that
+ * scene of the preset when presets hold scenes (issue #712). Follows
  * the same useEffect+window.addEventListener('keydown', ...) shape as
  * OnboardingModal/TunerDialog's Escape handlers, just unconditional (no
  * `open` gate) since this shortcut is meant to work anywhere in the app.
@@ -27,7 +29,10 @@ export function useSceneHotkeys(enabled = true): void {
       if (isEditableTarget(e.target) || isEditableTarget(document.activeElement)) return
       if (e.key < '1' || e.key > '8') return
       e.preventDefault()
-      void SceneNavigator.goToSlot(Number(e.key) - 1, { source: 'keyboard' })
+      const index = Number(e.key) - 1
+      const { scenes, selectScene } = useGraphStore.getState()
+      if (scenes) selectScene(index)
+      else void SceneNavigator.goToSlot(index, { source: 'keyboard' })
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
