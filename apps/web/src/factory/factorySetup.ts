@@ -7,6 +7,9 @@
  * "Fresh browser" is defined as "no scene bank exists yet" - once any bank
  * row is written the app treats itself as having an established session.
  */
+import { toast } from '@openaxe/ui'
+import { presetScenesEnabled } from '../config/presetScenes'
+import { movePresetsOnce } from '../presets/move/movePresets'
 import { getPreset, savePreset } from '../presets/presetStore'
 import { FACTORY_PRESETS } from '../presets/factoryPresets'
 import { createEmptyPresetBank, loadPresetBank, savePresetBank } from '../presets/presetBankStore'
@@ -15,6 +18,7 @@ import { createEmptyBank, loadSceneBank, saveSceneBank } from '../scenes/sceneBa
 import { SLOTS_PER_SCENE } from '../scenes/types'
 import { hydratePresetBankStore } from '../state/presetBankStore'
 import { hydrateSceneStore } from '../state/sceneStore'
+import { buildRig, placeRigs, STARTER_RIGS } from './factoryRigs'
 
 export const FACTORY_SETUP_KEY = 'openaxe:factory-setup-dismissed'
 
@@ -29,6 +33,7 @@ export function setFactorySetupDone(): void {
 
 /** A fresh browser has no scene bank yet - the first-run factory dialog is for those only. */
 export async function hasExistingSession(): Promise<boolean> {
+  if (presetScenesEnabled()) return (await loadPresetBank()) !== null
   return (await loadSceneBank()) !== null
 }
 
@@ -52,6 +57,10 @@ export async function refreshBanks(): Promise<void> {
  * brand-new browser hydrates before the first-run dialog is dismissed).
  */
 export async function installOfflineFactorySetup(): Promise<void> {
+  if (presetScenesEnabled()) {
+    await placeRigs(STARTER_RIGS.map((rig) => buildRig(rig)!))
+    return
+  }
   for (const preset of [...STARTER_PRESETS, ...FACTORY_PRESETS]) {
     const existing = await getPreset(preset.id)
     if (!existing) await savePreset(preset)
@@ -93,6 +102,19 @@ export async function installOfflineFactorySetup(): Promise<void> {
  *   ever required.
  */
 export async function bootstrapFactorySetup(): Promise<'pending' | 'done'> {
+  if (presetScenesEnabled()) {
+    try {
+      await movePresetsOnce()
+    } catch (err) {
+      // The stores stay unhydrated: an empty list saved now would count as moved.
+      console.error('[presets] move failed:', err)
+      toast.error('Your presets could not be moved to the new format', {
+        description: 'Nothing was deleted. Reload to try again.',
+        duration: 24 * 60 * 60 * 1000,
+      })
+      return 'done'
+    }
+  }
   if (await hasExistingSession()) {
     // Preset bank first: SceneBar resolves scene slots through it, so hydrating
     // it before the scene store avoids a frame of "Empty" slot labels.

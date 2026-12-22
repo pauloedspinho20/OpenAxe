@@ -10,6 +10,7 @@ import {
   type DataBundle,
 } from '../../../../settings/dataBundle'
 import { HardwareButton, HardwareSwitch } from '@openaxe/ui'
+import { OldPresetsSection } from './OldPresetsSection'
 import { PanelMessages } from './PanelMessages'
 import styles from '../SettingsDialog.module.css'
 
@@ -224,6 +225,8 @@ export function StoragePanel({ cacheVersion }: { cacheVersion: number }) {
 
         <PanelMessages status={dataStatus} error={dataError} />
       </section>
+
+      <OldPresetsSection />
     </>
   )
 }

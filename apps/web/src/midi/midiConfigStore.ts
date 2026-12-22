@@ -3,7 +3,7 @@
  * whole config is at most ~80 tiny objects, always read/written as a unit),
  * mirroring presetStore.ts's thin-CRUD style.
  */
-import { STORE_MIDI } from '../storage/db'
+import { midiStoreName } from '../storage/db'
 import { kvDelete, kvGet, kvPut } from '../storage/kv'
 import type { MidiAction } from './actions'
 import type { MidiDeviceConfig, MidiMatch } from './types'
@@ -100,15 +100,15 @@ export function migrateMidiConfig(raw: StoredMidiConfig | null | undefined): Mid
 }
 
 export async function loadMidiConfig(): Promise<MidiConfig> {
-  const result = await kvGet<StoredMidiConfig>(STORE_MIDI, MIDI_CONFIG_ID)
+  const result = await kvGet<StoredMidiConfig>(midiStoreName(), MIDI_CONFIG_ID)
   if (!result) return { ...DEFAULT_MIDI_CONFIG, devices: {}, mappings: [] }
   return migrateMidiConfig(result)
 }
 
 export async function saveMidiConfig(config: MidiConfig): Promise<void> {
-  await kvPut(STORE_MIDI, config)
+  await kvPut(midiStoreName(), config)
 }
 
 export async function clearMidiConfig(): Promise<void> {
-  await kvDelete(STORE_MIDI, MIDI_CONFIG_ID)
+  await kvDelete(midiStoreName(), MIDI_CONFIG_ID)
 }

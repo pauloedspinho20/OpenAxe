@@ -1,3 +1,4 @@
+import { presetScenesEnabled } from '../config/presetScenes'
 import { ensureMigrated } from './migration'
 
 /**
@@ -25,8 +26,12 @@ import { ensureMigrated } from './migration'
  *     #459); all existing stores are untouched.
  * v9: adds the block-presets store (per-block presets shared across rigs and
  *     scenes, issue #596); all existing stores are untouched.
+ * v10: adds the rigs, rig-list and rig-midi stores (presets with eight scenes,
+ *     issue #713). The old presets, presetBank, scenes and midi stores stay as they
+ *     are: they are the copy of the old data, and an older desktop app or plugin on
+ *     the same disk store keeps to them, so it cannot overwrite the new ones.
  */
-const DB_VERSION = 9
+const DB_VERSION = 10
 
 /** Blob store: downloaded .nam/IR files, keyed by an explicit id (see assetCache.ts). */
 export const STORE_ASSETS = 'assets'
@@ -46,6 +51,18 @@ export const STORE_MEDIA = 'media'
 export const STORE_SETLISTS = 'setlists'
 /** Per-block user presets: keyPath 'id' (see blockPresets/blockPresetStore.ts). Lowercase kebab-case so native app_storage accepts the store name directly. */
 export const STORE_BLOCK_PRESETS = 'block-presets'
+/** Presets with eight scenes (issue #713): keyPath 'id', the successor of `presets`. */
+export const STORE_RIGS = 'rigs'
+/** Their 512 places, and the report of the move: the successor of `presetBank`. */
+export const STORE_RIG_LIST = 'rig-list'
+/** MIDI mappings to those presets and scenes: the successor of `midi`. */
+export const STORE_RIG_MIDI = 'rig-midi'
+
+/** Where presets, their places and the MIDI mappings are, before or after the move to scenes. */
+export const presetStoreName = () => (presetScenesEnabled() ? STORE_RIGS : STORE_PRESETS)
+export const presetBankStoreName = () =>
+  presetScenesEnabled() ? STORE_RIG_LIST : STORE_PRESET_BANK
+export const midiStoreName = () => (presetScenesEnabled() ? STORE_RIG_MIDI : STORE_MIDI)
 
 /**
  * Which stores declare a keyPath, and what it is. `null` means an out-of-line
@@ -65,6 +82,9 @@ export const STORE_KEY_PATHS: Record<string, string | null> = {
   [STORE_MEDIA]: 'id',
   [STORE_SETLISTS]: 'id',
   [STORE_BLOCK_PRESETS]: 'id',
+  [STORE_RIGS]: 'id',
+  [STORE_RIG_LIST]: 'id',
+  [STORE_RIG_MIDI]: 'id',
 }
 
 async function openDb(): Promise<IDBDatabase> {
@@ -101,6 +121,9 @@ async function openDb(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains(STORE_BLOCK_PRESETS)) {
         db.createObjectStore(STORE_BLOCK_PRESETS, { keyPath: 'id' })
+      }
+      for (const name of [STORE_RIGS, STORE_RIG_LIST, STORE_RIG_MIDI]) {
+        if (!db.objectStoreNames.contains(name)) db.createObjectStore(name, { keyPath: 'id' })
       }
     }
     request.onsuccess = () => resolve(request.result)

@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { presetScenesEnabled } from '../config/presetScenes'
 import { createAutosaveScheduler } from '../presets/autosave'
 import { PRESET_SLOT_COUNT } from '../presets/presetBank'
 import { createEmptyBank, loadSceneBank, saveSceneBank } from '../scenes/sceneBankStore'
@@ -89,6 +90,8 @@ const scheduler = createAutosaveScheduler<SceneBank>((bank) => saveSceneBank(ban
 
 useSceneStore.subscribe((state, prevState) => {
   if (
+    // With eight scenes per preset the old scenes are only a kept copy (issue #713).
+    !presetScenesEnabled() &&
     state.hydrated &&
     prevState.hydrated &&
     (state.scenes !== prevState.scenes ||
@@ -110,11 +113,12 @@ if (typeof window !== 'undefined') {
 /** Forces any pending debounced write immediately - tests, or before the page unloads. */
 export function flushSceneBank(): void {
   const state = useSceneStore.getState()
-  if (state.hydrated) scheduler.flush(toBank(state))
+  if (state.hydrated && !presetScenesEnabled()) scheduler.flush(toBank(state))
 }
 
 /** Loads the bank into the store, seeding a fresh one first if none exists yet. Call once on boot. */
 export async function hydrateSceneStore(): Promise<void> {
-  const bank = (await loadSceneBank()) ?? createEmptyBank()
+  const saved = presetScenesEnabled() ? null : await loadSceneBank()
+  const bank = saved ?? createEmptyBank()
   useSceneStore.getState().hydrate(bank)
 }
