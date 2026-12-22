@@ -350,6 +350,42 @@ void TestSceneLevelOnEveryOutput() {
   }
 }
 
+// Another scene can be edited while this one plays, without a trace in the sound.
+void TestEditingASilentScene() {
+  Rig rig({BlockKind::kMixer, BlockKind::kReverb});
+  rig.engine.EnableScenes();
+  const BlockId mixer = rig.blocks[0];
+  const auto before = rig.engine.ReadScene(mixer, 0);
+  OPENAXE_EXPECT(!rig.engine.BeginSceneEdit(-1) && !rig.engine.BeginSceneEdit(kSceneCount));
+  OPENAXE_EXPECT(rig.engine.BeginSceneEdit(3));
+  OPENAXE_EXPECT(!rig.engine.BeginSceneEdit(4));
+  rig.engine.SetParam(mixer, 0, 0.0f);
+  rig.engine.SetOutputTrim(mixer, 0.0f);
+  rig.engine.SetBypass(rig.blocks[1], true);
+  OPENAXE_EXPECT(rig.engine.SetBlockType(rig.blocks[1], 2));
+  OPENAXE_EXPECT(rig.engine.CurrentScene() == 0);
+  std::thread other([&] {
+    // Elsewhere the current scene is still the one being edited.
+    OPENAXE_EXPECT(!rig.engine.BeginSceneEdit(5));
+    rig.engine.EndSceneEdit();
+    rig.engine.SetInputTrim(mixer, 0.5f);
+  });
+  other.join();
+  rig.engine.SetInputTrim(mixer, 0.25f);
+  rig.engine.EndSceneEdit();
+
+  OPENAXE_EXPECT(rig.engine.ReadScene(mixer, 0)->params == before->params);
+  OPENAXE_EXPECT(rig.engine.ReadScene(mixer, 0)->output_trim == 1.0f);
+  OPENAXE_EXPECT(rig.engine.ReadScene(mixer, 0)->input_trim == 0.5f);
+  OPENAXE_EXPECT(rig.engine.ReadScene(rig.blocks[1], 0)->type == 0);
+  OPENAXE_EXPECT(rig.engine.ReadScene(mixer, 3)->output_trim == 0.0f);
+  OPENAXE_EXPECT(rig.engine.ReadScene(mixer, 3)->input_trim == 0.25f);
+  OPENAXE_EXPECT(rig.engine.ReadScene(rig.blocks[1], 3)->type == 2);
+  OPENAXE_EXPECT(rig.engine.ReadScene(rig.blocks[1], 3)->bypassed);
+  rig.engine.SetOutputTrim(mixer, 0.75f);
+  OPENAXE_EXPECT(rig.engine.ReadScene(mixer, 0)->output_trim == 0.75f);
+}
+
 void TestSharedSettings() {
   Rig rig({BlockKind::kAmp});
   rig.engine.EnableScenes();
@@ -405,6 +441,11 @@ void TestEditsRacingRecalls() {
     }
     rig.engine.SetReverbControl(rig.blocks[1], openaxe::engine::ReverbControl::kRoomSize, 0.5f);
     rig.engine.SetSceneLevel(i % kSceneCount, 0.8f);
+    if (rig.engine.BeginSceneEdit(i % kSceneCount)) {
+      rig.engine.SetParam(rig.blocks[0], i % 12, 0.25f);
+      rig.engine.SetBlockType(rig.blocks[1], i % 5);
+      rig.engine.EndSceneEdit();
+    }
   }
   stop.store(true);
   audio.join();
@@ -427,6 +468,7 @@ int main(int argc, char** argv) {
     TestOneSceneSoundsTheSame(all);
     TestSceneLevel();
     TestSceneLevelOnEveryOutput();
+    TestEditingASilentScene();
     TestSharedSettings();
     TestEditsRacingRecalls();
     TestEachKindChangesCleanly();

@@ -892,6 +892,16 @@ float openaxe_get_scene_level(OpenAxeGraph* graph, int32_t scene) {
   return LiveEngine(graph)->GetSceneLevel(scene);
 }
 
+int32_t openaxe_begin_scene_edit(OpenAxeGraph* graph, int32_t scene) {
+  return LiveEngine(graph)->BeginSceneEdit(scene) ? 1 : 0;
+}
+
+void openaxe_end_scene_edit(OpenAxeGraph* graph) { LiveEngine(graph)->EndSceneEdit(); }
+
+void openaxe_set_scene_label(OpenAxeGraph* graph, int32_t scene, const char* name, const char* color) {
+  LiveEngine(graph)->SetSceneLabel(scene, name ? name : "", color ? color : "");
+}
+
 int32_t openaxe_select_reverb_algorithm(OpenAxeGraph* graph, int32_t block_id,
                                         OpenAxeReverbAlgorithm algorithm) {
   auto* engine = LiveEngine(graph);

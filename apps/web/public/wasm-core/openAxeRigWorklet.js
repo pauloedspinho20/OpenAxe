@@ -1146,17 +1146,15 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
         case 'writeScene': {
           const ctx = this.graphContext(message, reply)
           if (!ctx) break
-          // Block writes go to the current scene. This runs between two buffers and
-          // the last recall wins, so the scene that is playing never changes.
-          const current = module._openaxe_current_scene(ctx.graph)
-          if (module._openaxe_recall_scene(ctx.graph, message.scene) !== 1) {
+          // The scene that is playing never changes.
+          if (module._openaxe_begin_scene_edit(ctx.graph, message.scene) !== 1) {
             reply.error = `no scene ${message.scene}`
             break
           }
           for (const write of message.writes) {
             this.dispatch(module, { ...write, stage: message.stage }, { ok: false })
           }
-          module._openaxe_recall_scene(ctx.graph, current)
+          module._openaxe_end_scene_edit(ctx.graph)
           reply.ok = true
           break
         }
