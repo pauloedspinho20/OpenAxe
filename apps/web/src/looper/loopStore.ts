@@ -11,7 +11,8 @@ import {
   type LoopFilesRig,
   type LoopTask,
 } from './loopFiles'
-import { listLoops, loopAssetId, putLoop, removeLoop, type SavedLoop } from './loopLibrary'
+import type { LoopMeter } from '../engine/looper'
+import { getLoop, listLoops, loopAssetId, putLoop, removeLoop, type SavedLoop } from './loopLibrary'
 
 /** A preset's reference to a saved loop. The name is for when the loop is not there. */
 export interface LoopLink {
@@ -66,11 +67,15 @@ function run<T>(
 }
 
 /** Saves the loop as it is now. Rejects with a LoopFileError, the loop untouched. */
-export async function saveLoop(files: LoopFiles, name: string): Promise<SavedLoop> {
+export async function saveLoop(
+  files: LoopFiles,
+  name: string,
+  meter: LoopMeter | null = null,
+): Promise<SavedLoop> {
   const loop = await run('save', name, async (task) => {
     const id = crypto.randomUUID()
     const audio = await files.save(loopAssetId(id), task)
-    const saved: SavedLoop = { id, name, createdAt: Date.now(), ...audio }
+    const saved: SavedLoop = { id, name, createdAt: Date.now(), ...audio, ...(meter && { meter }) }
     try {
       await putLoop(saved)
     } catch (e) {
@@ -89,7 +94,15 @@ export async function loadLoop(files: LoopFiles, { id, name }: LoopLink): Promis
   loading = mine
   setState({ notice: null })
   try {
-    await run('load', name, (task) => files.load(loopAssetId(id), task), mine.signal)
+    await run(
+      'load',
+      name,
+      async (task) => {
+        const saved = await getLoop(id).catch(() => undefined)
+        await files.load(loopAssetId(id), saved?.meter ?? null, task)
+      },
+      mine.signal,
+    )
   } finally {
     if (loading === mine) loading = null
   }

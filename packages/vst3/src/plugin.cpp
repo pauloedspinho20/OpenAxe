@@ -195,6 +195,16 @@ class OpenAxeWebViewControl : public iplug::igraphics::IWebViewControl {
 OpenAxePlugin::OpenAxePlugin(const iplug::InstanceInfo& info)
     : iplug::Plugin(info, iplug::MakeConfig(openaxe_vst3::params::HostParamCount(), kNumPresets)) {
   graph_ = openaxe_graph_create();
+  metronome_ = openaxe_metronome_create();
+  openaxe_set_bar_clock(graph_, metronome_);
+#ifdef VST3_API
+  // iPlug2 asks for nothing, and since VST 3.7 a host may then leave these out.
+  processContextRequirements.needTransportState()
+      .needTempo()
+      .needTimeSignature()
+      .needProjectTimeMusic()
+      .needBarPositionMusic();
+#endif
   editor_ = std::make_unique<openaxe_vst3::editor::Editor>(graph_);
 #ifdef OPENAXE_HAS_WEBVIEW
   bridge_ = std::make_unique<openaxe_vst3::VstBridge>(this, graph_);
@@ -301,6 +311,7 @@ OpenAxePlugin::~OpenAxePlugin() {
   bridge_.reset();
 #endif
   openaxe_graph_destroy(graph_);
+  openaxe_metronome_destroy(metronome_);
 }
 
 #if defined(WEBVIEW_EDITOR_DELEGATE) && defined(OPENAXE_HAS_WEBVIEW)
@@ -399,6 +410,7 @@ void OpenAxePlugin::OnReset() {
   tap_.Clear();  // the retained window is from the previous configuration
   std::lock_guard<std::recursive_mutex> lock(graph_mutex_);
   openaxe_reset(graph_, sr, bs);
+  openaxe_metronome_reset(metronome_, sr);
 }
 
 void OpenAxePlugin::EnsureScratch(int frames) const {
@@ -406,6 +418,7 @@ void OpenAxePlugin::EnsureScratch(int frames) const {
   if (frames <= scratch_frames_) return;
   scratch_frames_ = frames;
   scratch_in_.assign(static_cast<size_t>(kMaxChans) * static_cast<size_t>(frames), 0.0f);
+  scratch_click_.assign(static_cast<size_t>(frames), 0.0f);
   scratch_out_.assign(static_cast<size_t>(kMaxChans) * static_cast<size_t>(frames), 0.0f);
 }
 
@@ -428,6 +441,15 @@ void OpenAxePlugin::OnActivate(bool enable) {
   EnsureScratch(effective_bs);
   std::lock_guard<std::recursive_mutex> lock(graph_mutex_);
   openaxe_reset(graph_, sr, effective_bs);
+  openaxe_metronome_reset(metronome_, sr);
+}
+
+void OpenAxePlugin::FollowHostTransport() {
+  const iplug::ITimeInfo& time = mTimeInfo;
+  // iPlug2 leaves -1 where the host said nothing; bars then count from the song's start.
+  const bool placed = time.mPPQPos != -1.0 || time.mLastBar != -1.0;
+  openaxe_metronome_set_host(metronome_, time.mTransportIsRunning && placed, time.mTempo, time.mNumerator,
+                             time.mDenominator, time.mPPQPos, time.mLastBar == -1.0 ? 0.0 : time.mLastBar);
 }
 
 void OpenAxePlugin::SetInputChannelModeName(const std::string& name) {
@@ -479,6 +501,7 @@ void OpenAxePlugin::ProcessBlock(iplug::sample** inputs, iplug::sample** outputs
     if (outputs[c]) std::memset(outputs[c], 0, static_cast<size_t>(nFrames) * sizeof(iplug::sample));
   }
   ScopedDenormalDisable denormalGuard;
+  FollowHostTransport();
 
   // iplug::sample is double on macOS, core expects float. Convert through the
   // preallocated scratch — the per-chunk ceiling is min(host block size,
@@ -517,6 +540,12 @@ void OpenAxePlugin::ProcessBlock(iplug::sample** inputs, iplug::sample** outputs
     }
 
     openaxe_process(graph_, inPtrs, coreChansIn, outPtrs, nChansOut, frames);
+    // The Looper's count-in; silent at any other time, as the metronome itself is off.
+    openaxe_metronome_render(metronome_, scratch_click_.data(), nullptr, frames);
+    for (int c = 0; c < nChansOut; ++c) {
+      if (!outPtrs[c]) continue;
+      for (int i = 0; i < frames; ++i) outPtrs[c][i] += scratch_click_[static_cast<size_t>(i)];
+    }
 
     // Capture the window the UI's meters/scope/tuner read (issue #300 E4c).
     // Both sides come from the float scratch, so this is a straight copy into a

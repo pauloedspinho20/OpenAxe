@@ -18,6 +18,9 @@ const status = (over: Partial<LooperStatus> = {}): LooperStatus => ({
   canUndo: false,
   canRedo: false,
   unsaved: false,
+  beatsLeft: 0,
+  meter: null,
+  offGrid: false,
   ...over,
 })
 
@@ -53,6 +56,10 @@ describe('Looper readout and controls', () => {
         unsaved: true,
       }),
     )
+    const meter = { bars: 2, numerator: 7, denominator: 8 }
+    expect(
+      parseLooperStatus([5, 0, 96000, 5760000, 0, 0, 0, 1, 0, 0, 3, 2, 7, 8, 1], 48000),
+    ).toMatchObject({ state: 'armed', beatsLeft: 3, meter, offGrid: true })
     expect(parseLooperStatus(null, 48000)).toBeNull()
   })
 
@@ -102,6 +109,38 @@ describe('Looper readout and controls', () => {
     await tick()
     await tick()
     expect(rig.getLooperStatus.mock.calls.length).toBeLessThanOrEqual(1)
+  })
+
+  it('counts down to the bar, and says when a loop is off tempo or not saved', () => {
+    const { rerender } = render(<LooperReadout status={status({ state: 'armed', beatsLeft: 3 })} />)
+    expect(screen.getByText('In 3')).toBeInTheDocument()
+    rerender(<LooperReadout status={status({ state: 'recording', beatsLeft: 2, unsaved: true })} />)
+    expect(screen.getByText('Ends in 2')).toBeInTheDocument()
+    expect(screen.queryByText('Not saved')).toBeNull()
+    rerender(<LooperReadout status={status({ unsaved: true })} />)
+    expect(screen.getByText('Not saved')).toBeInTheDocument()
+    rerender(<LooperReadout status={status({ unsaved: true, offGrid: true })} />)
+    expect(screen.getByText('Off tempo')).toBeInTheDocument()
+    rerender(<LooperReadout status={status({ unsaved: true, offGrid: true })} size="panel" />)
+    expect(screen.getByText('Off tempo · Not saved')).toBeInTheDocument()
+  })
+
+  it('can be cancelled while it waits for the bar', async () => {
+    const rig = fakeRig(status({ state: 'armed', length: 0, beatsLeft: 4, canUndo: true }))
+    render(<LooperControls rig={rig} muted={false} />)
+    await tick()
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }))
+    expect(rig.looperPedal.mock.lastCall?.[0]).toMatchObject({ action: 'stop' })
+    expect(
+      screen.getByRole('button', {
+        name: 'Record. Recording starts at the bar. Press Stop to cancel.',
+      }),
+    ).toBeInTheDocument()
+
+    rig.status = status({ offGrid: true, meter: { bars: 2, numerator: 4, denominator: 4 } })
+    await tick()
+    // Two bars of 4/4 in 4 seconds.
+    expect(screen.getByText(/^This loop is 120 BPM in 4\/4\./)).toBeInTheDocument()
   })
 
   it('has a button for each action, and says why one is unavailable', async () => {

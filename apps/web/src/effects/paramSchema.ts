@@ -2066,7 +2066,6 @@ const SYNTH_FIELDS: ParamFieldSchema[] = [
 
 export const BLOCK_PARAM_SCHEMAS: Partial<Record<BlockKind, ParamFieldSchema[]>> = {
   synth: SYNTH_FIELDS,
-  // Sync and Count-in join it with tempo sync (issue #718).
   looper: [
     {
       key: 'level',
@@ -2077,6 +2076,30 @@ export const BLOCK_PARAM_SCHEMAS: Partial<Record<BlockKind, ParamFieldSchema[]>>
       defaultValue: 1,
       formatValue: trimDb,
       description: 'How loud the loop plays. Your live signal is not changed.',
+    },
+    {
+      key: 'sync',
+      label: 'Sync',
+      control: 'toggle',
+      buttonLabel: 'Sync',
+      ariaLabel: 'Sync the loop to the tempo',
+      ...range('looper', 'sync'),
+      defaultValue: 0,
+      description:
+        'Starts and ends the loop on the bar, at the tempo and time signature of the metronome. In a plugin, those of your DAW.',
+    },
+    {
+      key: 'count_in',
+      label: 'Count-in',
+      control: 'knob',
+      ...range('looper', 'count_in'),
+      step: 1,
+      detents: [0, 1, 2],
+      defaultValue: 1,
+      formatValue: (v) => (v < 0.5 ? 'Off' : v < 1.5 ? '1 bar' : '2 bars'),
+      visible: (values) => Number(values.sync ?? 0) >= 0.5,
+      description:
+        'Bars counted before a recording starts. While your DAW plays there is no count-in: the recording starts at its next bar.',
     },
   ],
   // Send/Return relays (issue #566): their only knobs are the block I/O

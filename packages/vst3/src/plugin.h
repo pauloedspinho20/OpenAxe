@@ -213,6 +213,9 @@ class OpenAxePlugin final : public iplug::Plugin {
    // Audio thread only: the host transport's state at the last ProcessBlock,
    // to release synth notes on a stop edge (#593).
    bool transport_was_running_ = false;
+   // The host's bar, for the Looper's Sync, and the clicks of its count-in (#718).
+   OpenAxeMetronome* metronome_ = nullptr;
+   void FollowHostTransport();
    // Read by ProcessBlock on the audio thread, written by OnReset/OnActivate,
    // read by UnserializeState/LoadPortableJson on the main thread — so they
    // must be atomic rather than plain scalars (issue #300 C4).
@@ -235,6 +238,7 @@ class OpenAxePlugin final : public iplug::Plugin {
 
    mutable std::vector<float> scratch_in_;
    mutable std::vector<float> scratch_out_;
+   mutable std::vector<float> scratch_click_;
    mutable int scratch_frames_ = 0;
    void EnsureScratch(int frames) const;
 

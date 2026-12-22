@@ -42,9 +42,11 @@ export function formatLoopTime(seconds: number): string {
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`
 }
 
-/** What the time line says: how much is left while recording, else where the loop is. */
+/** What the time line says: beats to the bar line, how much is left to record, or where the loop is. */
 function timeText(status: LooperStatus): string {
-  if (status.state === 'empty' || status.state === 'armed') return ''
+  if (status.state === 'empty') return ''
+  if (status.state === 'armed') return `In ${status.beatsLeft}`
+  if (status.state === 'recording' && status.beatsLeft > 0) return `Ends in ${status.beatsLeft}`
   if (status.state === 'recording') {
     return `${formatLoopTime(Math.ceil(status.maxLength - status.length))} left`
   }
@@ -53,9 +55,16 @@ function timeText(status: LooperStatus): string {
   return `${formatLoopTime(status.position)} / ${formatLoopTime(status.length)}`
 }
 
+/** What needs saying about a loop that is there, the most urgent first. */
+function flags(status: LooperStatus): string[] {
+  if (status.state === 'recording' || status.length === 0) return []
+  return [status.offGrid && 'Off tempo', status.unsaved && 'Not saved'].filter((f) => f !== false)
+}
+
 function describe(status: LooperStatus | null): string {
   if (!status) return ''
-  return status.maxLength === 0 ? 'not enough memory for a loop' : STATE_NAMES[status.state]
+  if (status.maxLength === 0) return 'not enough memory for a loop'
+  return [STATE_NAMES[status.state], ...flags(status).map((f) => f.toLowerCase())].join(', ')
 }
 
 /** For the accessible name of whatever holds the readout. Renders again with the state only. */
@@ -113,10 +122,13 @@ export function LooperReadout({ status, muted = false, size = 'card', note = nul
         {note === 'missing' && state === 'empty' && 'Loop missing'}
         {(!note || (note === 'missing' && state !== 'empty')) &&
           (muted ? 'Muted' : timeText(status))}
-        {muted && size === 'panel' ? ` · ${timeText(status)}` : ''}
+        {muted && size === 'panel' && timeText(status) ? ` · ${timeText(status)}` : ''}
       </span>
       <span className={styles.track} aria-hidden="true">
         <span className={styles.fill} style={{ transform: `scaleX(${Math.min(1, progress)})` }} />
+      </span>
+      <span className={styles.flags}>
+        {(size === 'card' ? flags(status).slice(0, 1) : flags(status)).join(' · ')}
       </span>
     </div>
   )

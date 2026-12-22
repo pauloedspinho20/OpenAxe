@@ -173,14 +173,14 @@ The Looper needs three guarantees from that work:
 
 **R6. Optional tempo sync**
 
-- [ ] With Sync off, press timing defines the loop.
-- [ ] With Sync on, the first Record gives the count-in and starts on the bar. Closing rounds to the
+- [x] With Sync off, press timing defines the loop.
+- [x] With Sync on, the first Record gives the count-in and starts on the bar. Closing rounds to the
       nearest whole bar, with a minimum of one.
-- [ ] If the nearest bar has already passed, the loop is trimmed to it and playback joins in time.
-- [ ] Web and desktop follow the global BPM and time signature, in phase with the metronome.
-- [ ] The plugin follows the host's tempo, time signature and bar position. If the host is stopped, it
+- [x] If the nearest bar has already passed, the loop is trimmed to it and playback joins in time.
+- [x] Web and desktop follow the global BPM and time signature, in phase with the metronome.
+- [x] The plugin follows the host's tempo, time signature and bar position. If the host is stopped, it
       uses the host tempo with its own count-in.
-- [ ] Changing tempo leaves the loop's length alone and shows that it no longer matches the grid.
+- [x] Changing tempo leaves the loop's length alone and shows that it no longer matches the grid.
 
 **R7. Loop library**
 
@@ -299,6 +299,21 @@ No deadline has been set. Phase order follows the dependencies.
   copied. Safari has not been measured.
 - Still open: during a preset switch the old and the new rig exist together, so two presets that both
   have a Looper need 184 MB for that moment, and on web the page keeps it. For phase 2.
+
+### Phase 4 results (issue #718)
+
+- Q4 was built as recommended: a DAW project does not hold an unsaved loop, and the block says
+  "Not saved" until it is in the library.
+- One bar clock (`openaxe/bar_clock.h`) belongs to the core metronome and the Looper reads it, on web,
+  desktop and plugin alike. In the plugin the host drives it.
+- With the metronome off, the count-in starts at the press. With it on, the rest of the bar comes
+  first. While a DAW plays there is no count-in: recording starts at its next bar line.
+- Loop lengths are whole bars to within one sample at 44.1, 48 and 96 kHz. The app's own metronome is
+  put back on the loop's start each pass, so the two never drift. A DAW's bar cannot be moved: where a
+  bar is not a whole number of samples, the loop can drift by up to half a sample per pass.
+- Tested against a simulated host transport only. A real DAW is in
+  [the hands-free test](../looper-hands-free-test.md).
+- Not in this phase: the plugin's own BPM, which tempo-synced effects use, does not follow the host.
 
 If scope must shrink, cut in this order: preset-linked loops (R9), then sync (R6).
 

@@ -459,7 +459,16 @@ export interface OpenAxeMidiInputs extends OpenAxeOk {
 
 /** openAxe.synthTracking (#595): Hz (0 = nothing confident), confidence 0..1, note on. */
 export type OpenAxeLoopFileArgs =
-  | { op: 'start'; task: 'save' | 'load' | 'export'; key?: string; name?: string }
+  | {
+      op: 'start'
+      task: 'save' | 'load' | 'export'
+      key?: string
+      name?: string
+      /** For a load: what the loop holds, where that is known (issue #718). */
+      bars?: number
+      numerator?: number
+      denominator?: number
+    }
   | { op: 'poll' | 'cancel' }
 
 export interface OpenAxeLoopFileReply {

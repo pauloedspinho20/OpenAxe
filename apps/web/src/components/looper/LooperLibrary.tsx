@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { HardwareButton, InputField, Select, toast } from '@openaxe/ui'
-import type { LooperRig } from '../../engine/looper'
+import { loopBpm, type LooperRig } from '../../engine/looper'
 import { LoopFileError, type LoopFilesRig } from '../../looper/loopFiles'
 import { loopSeconds, presetsUsingLoop, type SavedLoop } from '../../looper/loopLibrary'
 import {
@@ -30,7 +30,18 @@ function describeLoop(loop: SavedLoop): string {
   const seconds = loopSeconds(loop)
   const length = seconds < 10 ? `${seconds.toFixed(1)} s` : formatLoopTime(seconds)
   const date = new Date(loop.createdAt).toLocaleDateString()
-  return `${length} · ${loop.sampleRate / 1000} kHz · ${date}`
+  const parts = [length, `${loop.sampleRate / 1000} kHz`, date]
+  if (loop.meter) {
+    const { bars, numerator, denominator } = loop.meter
+    parts.splice(
+      1,
+      0,
+      `${bars} ${bars === 1 ? 'bar' : 'bars'}`,
+      `${loopBpm(loop.meter, seconds)} BPM`,
+      `${numerator}/${denominator}`,
+    )
+  }
+  return parts.join(' · ')
 }
 
 /** The loop library (issue #717): keep the loop, bring one back, export, link to the preset. */
@@ -93,7 +104,9 @@ export function LooperLibrary({
       void run(`“${loop.name}” was not renamed.`, () => renameLoop(loop, trimmed))
     } else if (rig) {
       void run(`“${trimmed}” was not saved.`, async () => {
-        await saveLoop(rig.loopFiles, trimmed)
+        // Asked first: the loop that is saved is the one there is now.
+        const now = await rig.getLooperStatus()
+        await saveLoop(rig.loopFiles, trimmed, now?.meter)
         toast.success(`Saved loop “${trimmed}”`)
       })
     }

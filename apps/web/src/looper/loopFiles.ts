@@ -3,6 +3,7 @@
  * the rig's worklet, in the desktop app and the plugin by the shell itself, which
  * keeps the audio out of the webview (packages/shared/src/loop_files.cpp).
  */
+import type { LoopMeter } from '../engine/looper'
 import { loadCoreModule } from '../engine/coreModule'
 import { getCachedAsset, putCachedAsset } from '../engine/assetCache'
 import { saveFile } from '../media/theory/saveFile'
@@ -37,7 +38,7 @@ export interface LoopFiles {
   /** Saves the loop as it is now, without the layer being played, under an asset id. */
   save(key: string, task?: LoopTask): Promise<{ frames: number; sampleRate: number }>
   /** Replaces the loop in the Looper, which then is stopped at the top. */
-  load(key: string, task?: LoopTask): Promise<void>
+  load(key: string, meter: LoopMeter | null, task?: LoopTask): Promise<void>
   /** Exports a saved loop, or the one in the Looper. Resolves with the path where the shell chose it. */
   export(name: string, key: string | null, task?: LoopTask): Promise<string | null>
 }
@@ -134,7 +135,7 @@ export class WebLoopFiles implements LoopFiles {
     return null
   }
 
-  async load(key: string, task: LoopTask = {}): Promise<void> {
+  async load(key: string, meter: LoopMeter | null, task: LoopTask = {}): Promise<void> {
     const { port } = this
     const { signal } = task
     if (!port) throw new LoopFileError('failed')
@@ -171,7 +172,8 @@ export class WebLoopFiles implements LoopFiles {
         },
         task,
       )
-      const ended = await port.transfer('loadEnd')
+      const { bars, numerator, denominator } = meter ?? { bars: 0, numerator: 4, denominator: 4 }
+      const ended = await port.transfer('loadEnd', bars, numerator * 256 + denominator)
       if (ended?.result !== 1) throw new LoopFileError('cancelled')
     } finally {
       signal?.removeEventListener('abort', cancel)
@@ -268,8 +270,8 @@ export class NativeLoopFiles implements LoopFiles {
     return { frames, sampleRate }
   }
 
-  async load(key: string, task?: LoopTask): Promise<void> {
-    await this.run({ task: 'load', key }, task)
+  async load(key: string, meter: LoopMeter | null, task?: LoopTask): Promise<void> {
+    await this.run({ task: 'load', key, ...meter }, task)
   }
 
   async export(name: string, key: string | null, task?: LoopTask): Promise<string | null> {
@@ -277,7 +279,7 @@ export class NativeLoopFiles implements LoopFiles {
   }
 
   private async run(
-    start: { task: 'save' | 'load' | 'export'; key?: string; name?: string },
+    start: { task: 'save' | 'load' | 'export'; key?: string; name?: string } & Partial<LoopMeter>,
     { onProgress, signal }: LoopTask = {},
   ) {
     checkpoint(signal)

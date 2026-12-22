@@ -89,7 +89,7 @@ const HW_CHANNELS = 16
 // the main thread never forwards SysEx.
 const MIDI_BYTES = 16
 // OPENAXE_LOOPER_STATUS_FIELD_COUNT in openaxe/api.h.
-const LOOPER_FIELDS = 10
+const LOOPER_FIELDS = 15
 // OPENAXE_LOOP_READ and OPENAXE_LOOP_LOAD_WRITE.
 const LOOP_READ = 1
 const LOOP_LOAD_WRITE = 4
@@ -237,6 +237,8 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
           if (typeof module._openaxe_set_rail_aux_hw_bypass === 'function') {
             module._openaxe_set_rail_aux_hw_bypass(this.graph, 1)
           }
+          // The Looper's Sync follows the metronome's bar (#718).
+          module._openaxe_set_bar_clock?.(this.graph, this.metronome)
           this.metL = module._malloc(FRAMES * BYTES_PER_FLOAT)
           this.metR = module._malloc(FRAMES * BYTES_PER_FLOAT)
           this.plrL = module._malloc(FRAMES * BYTES_PER_FLOAT)

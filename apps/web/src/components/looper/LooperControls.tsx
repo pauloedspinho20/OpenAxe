@@ -1,5 +1,5 @@
 import { HardwareButton } from '@openaxe/ui'
-import type { LooperAction, LooperRig, LooperStatus } from '../../engine/looper'
+import { loopBpm, type LooperAction, type LooperRig, type LooperStatus } from '../../engine/looper'
 import { useLoopStore } from '../../looper/loopStore'
 import { LoopActivityText } from './LoopActivityText'
 import styles from './LooperControls.module.css'
@@ -15,7 +15,8 @@ interface Button {
 }
 
 function buttons(s: LooperStatus): Button[] {
-  const empty = s.state === 'empty'
+  const armed = s.state === 'armed'
+  const empty = s.state === 'empty' || (armed && s.length === 0)
   const recording = s.state === 'recording'
   const overdubbing = s.state === 'overdubbing'
   const noLoop = empty ? 'Record a loop first.' : null
@@ -26,10 +27,20 @@ function buttons(s: LooperStatus): Button[] {
     {
       action: 'record',
       label: 'Record',
-      active: recording,
-      blocked: empty || recording ? null : 'Clear the loop to record a new one.',
+      active: recording || (armed && empty),
+      blocked:
+        armed && empty
+          ? 'Recording starts at the bar. Press Stop to cancel.'
+          : empty || recording
+            ? null
+            : 'Clear the loop to record a new one.',
     },
-    { action: 'play', label: 'Play', active: s.state === 'playing', blocked: noLoop },
+    {
+      action: 'play',
+      label: 'Play',
+      active: s.state === 'playing' || (armed && !empty),
+      blocked: noLoop,
+    },
     {
       action: 'overdub',
       label: 'Overdub',
@@ -39,14 +50,18 @@ function buttons(s: LooperStatus): Button[] {
     {
       action: 'stop',
       label: 'Stop',
-      blocked: noLoop ?? (s.state === 'stopped' ? 'The loop is stopped.' : null),
+      blocked: armed ? null : (noLoop ?? (s.state === 'stopped' ? 'The loop is stopped.' : null)),
     },
     {
       action: 'undo',
       label: s.canRedo ? 'Redo' : 'Undo',
       blocked: s.canUndo || s.canRedo || overdubbing ? null : 'There is nothing to undo.',
     },
-    { action: 'clear', label: 'Clear', blocked: empty ? 'There is no loop to clear.' : null },
+    {
+      action: 'clear',
+      label: 'Clear',
+      blocked: empty && !armed ? 'There is no loop to clear.' : null,
+    },
     {
       action: 'halfSpeed',
       label: 'Half Speed',
@@ -61,6 +76,12 @@ function buttons(s: LooperStatus): Button[] {
     },
     { action: 'once', label: 'Once', active: s.once, blocked: null },
   ]
+}
+
+function offGridText({ meter, length }: LooperStatus): string | null {
+  if (!meter) return null
+  const { numerator, denominator } = meter
+  return `This loop is ${loopBpm(meter, length)} BPM in ${numerator}/${denominator}. The tempo is different now, so it no longer lines up with the bar.`
 }
 
 /** The Looper's readout and buttons, for the inspector. A footswitch does the same (MIDI Control). */
@@ -104,7 +125,9 @@ export function LooperControls({ rig, muted }: { rig: LooperRig; muted: boolean 
         ) : status.state === 'empty' && notice ? (
           notice
         ) : (
-          (status.halfSpeed || status.reverse) && list.find((b) => b.action === 'overdub')?.blocked
+          ((status.halfSpeed || status.reverse) &&
+            list.find((b) => b.action === 'overdub')?.blocked) ||
+          (status.offGrid && offGridText(status))
         )}
       </p>
     </div>

@@ -86,7 +86,7 @@ const step = (page: Page, command: (typeof COMMANDS)[number], value = 127) =>
   )
 
 const card = (page: Page, state: string) =>
-  page.getByRole('button', { name: new RegExp(`^Looper block, ${state} - `) })
+  page.getByRole('button', { name: new RegExp(`^Looper block, ${state}(, [^-]*)? - `) })
 
 test('a whole loop from the floor: record, two layers, undo, scene change, stop, clear', async ({
   page,
@@ -151,6 +151,54 @@ test('the inspector buttons work by keyboard and say why one is unavailable', as
     looper.getByRole('button', { name: 'Overdub. Turn off Half Speed to overdub.' }),
   ).toHaveAttribute('aria-disabled', 'true')
   await testInfo.attach('looper', { body: await page.screenshot(), contentType: 'image/png' })
+})
+
+test('with Sync, a loop is counted in, ends on the bar and says when the tempo leaves it (#718)', async ({
+  page,
+  isMobile,
+  browserName,
+}, testInfo) => {
+  await skipWithoutAudio(page, browserName)
+  await setUp(page)
+  const tempo = (bpm: number) =>
+    page.evaluate(async (value) => {
+      const { useTempoStore } = await import('/src/state/tempoStore.ts')
+      useTempoStore.getState().setBpm(value)
+    }, bpm)
+  await tempo(120) // a bar is two seconds
+  await card(page, 'empty').click()
+  await page.getByRole('button', { name: 'Sync the loop to the tempo' }).click()
+  await expect(page.getByRole('slider', { name: /Count-in/ })).toBeVisible()
+  await step(page, 'record')
+  await expect(card(page, 'armed')).toContainText(/In [1-4]/)
+  if (!isMobile) await testInfo.attach('armed', { body: await page.screenshot() })
+  await expect(card(page, 'recording')).toBeVisible()
+  await page.waitForTimeout(400) // the shortest loop is one bar
+  await step(page, 'record')
+  await expect(card(page, 'recording')).toContainText(/Ends in [1-4]/)
+  await expect(card(page, 'playing')).toBeVisible()
+  await expect(card(page, 'playing')).toContainText('/ 2.0 s')
+  await expect(card(page, 'playing')).toContainText('Not saved')
+  await tempo(200)
+  await expect(card(page, 'playing')).toContainText('Off tempo')
+  await expect(page.getByText(/^This loop is 120 BPM in 4\/4\./).first()).toBeVisible()
+  await testInfo.attach('off-tempo', { body: await page.screenshot(), contentType: 'image/png' })
+  await tempo(120)
+  await expect(card(page, 'playing')).toContainText('Not saved')
+
+  // With the metronome on, Play waits for its bar.
+  await step(page, 'stop')
+  await expect(card(page, 'stopped')).toBeVisible()
+  await tempo(60)
+  await page.evaluate(async () => {
+    const { useTempoStore } = await import('/src/state/tempoStore.ts')
+    useTempoStore.getState().setMetronomeOn(true)
+  })
+  await page.waitForTimeout(1200)
+  await step(page, 'play')
+  await expect(card(page, 'armed')).toBeVisible()
+  await step(page, 'stop')
+  await expect(card(page, 'stopped')).toBeVisible()
 })
 
 test('a loop is as long as the time between the presses (p95 within 2 ms)', async ({
