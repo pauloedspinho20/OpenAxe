@@ -18,6 +18,7 @@ on:
     paths:
       - packages/vst3/**
       - packages/core/**
+      - packages/shared/**
       - packages/ui/tokens/**
       - .github/workflows/plugin.yml
 

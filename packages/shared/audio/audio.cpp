@@ -22,7 +22,7 @@
 #include <thread>
 #include <utility>
 
-#include "debug_log.h"
+#include "platform.h"
 
 namespace openaxe_desktop {
 
@@ -878,6 +878,9 @@ AudioIO::AudioIO() {
   const ma_backend backends[] = {ma_backend_coreaudio};
 #elif defined(_WIN32)
   const ma_backend backends[] = {ma_backend_wasapi};
+#elif defined(__ANDROID__)
+  // OpenSL ES only where AAudio is missing or broken.
+  const ma_backend backends[] = {ma_backend_aaudio, ma_backend_opensl};
 #else
   const ma_backend backends[] = {ma_backend_alsa, ma_backend_pulseaudio, ma_backend_jack};
 #endif

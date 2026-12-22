@@ -9,7 +9,7 @@
  * (where the shell injects it). NativeGraphRig and the native useAudioEngine
  * build on this.
  *
- * Method/argument names mirror the C++ handlers in apps/desktop/src/bridge.cpp
+ * Method/argument names mirror the C++ handlers in packages/shared/bridge/bridge.cpp
  * exactly. Block/edge ids are the web app's strings; rail jacks are the
  * numbers -1 (IN) / -2 (OUT).
  */
@@ -440,7 +440,7 @@ export interface OpenAxeBridge {
   /** No-op success if there was nothing stored under `key`. */
   /** Route the host's input channels into the rig. Honored by the plugin
    * and desktop shells, a no-op elsewhere. Mirrors the web's channel modes
-   * — see input_routing.h (plugin) and apps/desktop/src/audio.h (desktop). */
+   * — see input_routing.h (plugin) and packages/shared/audio/audio.h (desktop). */
   setInputChannel(args: { mode: string }): Promise<OpenAxeOk>
   /** Route the rig's stereo output onto physical device output channels (desktop only). */
   setOutputChannel(args: { mode: string }): Promise<OpenAxeOk>

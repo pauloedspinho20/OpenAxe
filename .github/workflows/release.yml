@@ -95,7 +95,7 @@ jobs:
             ~/.cache/ccache
             ~/Library/Caches/ccache
             C:/ccache
-          key: ccache-release-${{ matrix.os }}-${{ hashFiles('packages/core/CMakeLists.txt', 'apps/desktop/CMakeLists.txt', 'packages/core/src/**', 'apps/desktop/src/**') }}
+          key: ccache-release-${{ matrix.os }}-${{ hashFiles('packages/core/CMakeLists.txt', 'apps/desktop/CMakeLists.txt', 'packages/core/src/**', 'apps/desktop/src/**', 'packages/shared/**') }}
           restore-keys: |
             ccache-release-${{ matrix.os }}-
             ccache-desktop-${{ matrix.os }}-

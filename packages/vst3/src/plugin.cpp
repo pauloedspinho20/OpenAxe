@@ -466,7 +466,7 @@ void OpenAxePlugin::ProcessBlock(iplug::sample** inputs, iplug::sample** outputs
   // Suspend handshake: control thread raised suspend_requested_ before
   // mutating the graph. Acknowledge and silence this block so no
   // openaxe_process runs concurrently with that mutation (port of
-  // RtProcessCallback's suspend branch in apps/desktop/src/audio.cpp).
+  // RtProcessCallback's suspend branch in packages/shared/audio/audio.cpp).
   if (suspend_requested_.load(std::memory_order_acquire)) {
     suspend_ack_.fetch_add(1, std::memory_order_release);
     ZeroOutputs(outputs, NOutChansConnected(), nFrames);

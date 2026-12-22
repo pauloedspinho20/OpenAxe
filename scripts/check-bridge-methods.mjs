@@ -5,8 +5,8 @@
 // The two shells expose the bridge in completely different ways, and only one
 // of them fails loudly when a method is missing:
 //
-//   - The desktop shell calls webview::bind() per method in
-//     apps/desktop/src/main.cpp, so a missing bind leaves the function
+//   - The desktop shell calls webview::bind() for each entry of the table in
+//     packages/shared/bridge/methods.cpp, so a missing one leaves the function
 //     undefined and the call rejects with a clear error.
 //   - The plugin has no such API. Its webview gets a hand-written polyfill
 //     (packages/vst3/src/bridge_polyfill.cpp) that walks a literal array of
@@ -31,7 +31,7 @@ const ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
 const TS_BRIDGE = join(ROOT, 'apps/web/src/native/openaxe.ts')
 const POLYFILL = join(ROOT, 'packages/vst3/src/bridge_polyfill.cpp')
 const VST_DISPATCH = join(ROOT, 'packages/vst3/src/vst_bridge.cpp')
-const DESKTOP_BINDS = join(ROOT, 'apps/desktop/src/main.cpp')
+const DESKTOP_BINDS = join(ROOT, 'packages/shared/bridge/methods.cpp')
 
 /** Every method the TS bridge actually invokes: this.call<...>('name', ...). */
 function methodsCalledByTheApp() {
@@ -131,7 +131,7 @@ report(
 report(
   'missing from the desktop binds',
   [...called].filter((m) => !desktopBinds.has(m) && !EXPECTED_ABSENT.desktop[m]).sort(),
-  `add a Bind/BindShared call in apps/desktop/src/main.cpp`,
+  `add it to BridgeMethods() in packages/shared/bridge/methods.cpp`,
 )
 // The reverse direction is worth knowing about but is not a failure: a shell
 // may expose something the current UI has no use for yet.

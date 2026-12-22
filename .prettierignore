@@ -10,6 +10,7 @@ blob-report
 # CMake/CPack build trees (gitignored, same reason as above).
 packages/core/build
 apps/desktop/build
+packages/shared/build
 apps/desktop/_CPack_Packages
 # Generated C++ fragments (scripts/gen-param-schema.mjs). Prettier mangles
 # these - it has no C++ parser and reformats them as prose - and the

@@ -1,7 +1,6 @@
 #include "bridge.h"
 
 #include <nlohmann/json.hpp>
-#include <portable-file-dialogs.h>
 
 #include <algorithm>
 #include <cctype>
@@ -28,7 +27,6 @@
 extern char** environ;
 #endif
 
-#include "debug_log.h"
 #include "openaxe/api.h"
 #include "openaxe/core.h"
 #include "openaxe/dsp/capture_align.h"
@@ -36,6 +34,7 @@ extern char** environ;
 #include "openaxe/live_load.h"
 #include "openaxe/secure_storage.h"
 #include "openaxe/ui_url.h"
+#include "platform.h"
 
 namespace openaxe_desktop {
 
@@ -912,12 +911,8 @@ std::string StudioBridge::HandleLoadModel(const std::string& req) {
 
     // Native modal picker (Win32 / AppleScript / zenity-kdialog). Runs on the
 
-    // Native modal picker (Win32 / AppleScript / zenity-kdialog). Runs on the
-    // webview thread like any modal dialog; an empty result means cancelled.
-    pfd::open_file selector("Load NAM model", "", std::vector<std::string>{"NAM model", "*.nam"});
-    const auto chosen = selector.result();
-    if (chosen.empty()) return (json{{"ok", false}, {"canceled", true}}).dump();
-    const std::string path = chosen.front();
+    const std::string path = PickModelFile();
+    if (path.empty()) return (json{{"ok", false}, {"canceled", true}}).dump();
 
     // issue #69: reject an oversized model before the core reads it from disk
     // (mirrors the 32 MB web/native-IR caps - there is no native IR picker).
@@ -2333,6 +2328,8 @@ struct NamCliLookup {
 NamCliLookup FindNamCli() {
 #if defined(_WIN32)
   return {std::nullopt, "the local NAM CLI runner is not supported on Windows yet"};
+#elif defined(__ANDROID__)
+  return {std::nullopt, "the local NAM CLI runner needs the desktop app"};
 #else
   namespace fs = std::filesystem;
   const auto is_exec = [](const fs::path& p) {

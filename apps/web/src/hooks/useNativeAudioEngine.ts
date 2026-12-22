@@ -327,7 +327,7 @@ export function useNativeAudioEngine() {
   /**
    * Opens + starts the native stream with independent input/output device
    * ids (the C++ core opens them as separate createDevice(output, input)
-   * names - see apps/desktop/src/audio.cpp's Open()) and builds the
+   * names - see packages/shared/audio/audio.cpp's Open()) and builds the
    * Web-Audio-free context/analyser shims. Shared by the explicit "Power On"
    * path and the no-sound recovery poll below, since both need the identical
    * sequence.

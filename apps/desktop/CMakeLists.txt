@@ -9,8 +9,8 @@ cmake_minimum_required(VERSION 3.24)
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/../../VERSION" OPENAXE_VERSION)
 string(STRIP "${OPENAXE_VERSION}" OPENAXE_VERSION)
 
-# miniaudio is compiled as C++ inside audio.cpp (MINIAUDIO_IMPLEMENTATION in
-# that TU), so no C language is needed - CXX alone covers core + shell.
+# miniaudio is compiled as C++ inside packages/shared/audio/audio.cpp, so no C
+# language is needed - CXX alone covers core + shell.
 project(openaxe_desktop VERSION ${OPENAXE_VERSION} LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
@@ -52,19 +52,6 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(webview)
 
-# ── Audio I/O (miniaudio 0.11.25, public domain / MIT-0) ─────────────────
-# Low-latency duplex audio via miniaudio's own from-scratch per-platform
-# backends: CoreAudio (macOS), WASAPI shared (Windows; exclusive opt-in
-# later), ALSA + PulseAudio + JACK (Linux, same order miniaudio probes).
-# Single C header vendored at third_party/miniaudio/miniaudio.h (no
-# FetchContent, no dependencies); MINIAUDIO_IMPLEMENTATION lives in exactly
-# one TU (src/audio.cpp). Replaces JUCE juce_audio_devices (AGPLv3/
-# commercial - issue #374) and, before that, RtAudio, whose CoreAudio backend
-# had a reproducible bug (garbage input pointer during its internal duplex
-# bridging - see audio.cpp's Open()).
-#
-# miniaudio's AAudio backend is the future apps/android answer.
-
 # ── Bridge JSON + native file dialogs (M2) ──────────────────────────────
 # nlohmann/json (MIT, header-only): request/response marshalling for the
 # window.openAxe bridge. portable-file-dialogs (MIT, single header): native
@@ -92,7 +79,7 @@ FetchContent_MakeAvailable(nlohmann_json portable_file_dialogs)
 
 # ── MIDI input (libremidi v5.4.3, BSD-2-Clause + MIT for its RtMidi parts) ──
 # The system webviews have no Web MIDI, so the shell reads MIDI ports itself
-# (issue #594; see src/midi_input.h). Chosen over RtMidi for hot-plug
+# (issue #594; see packages/shared/bridge/midi_input.h). Chosen over RtMidi for hot-plug
 # observers, stable port metadata and monotonic timestamps. Only the native
 # backends are built: CoreMIDI, the ALSA sequencer, WinMM. Off: JACK and
 # PipeWire (extra runtime deps), network/keyboard (not hardware), Windows MIDI
@@ -117,28 +104,19 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(libremidi)
 
 # ── The desktop app ──────────────────────────────────────────────────────
-# openaxe_desktop_lib: the app logic (audio I/O now; the JS bridge in M2), built
-# independently of the webview so the C++ tests can link it without pulling
-# in an Objective-C++ window. openaxe_desktop is the thin WIN32 entry point.
+# openaxe_desktop_lib: the app logic, built independently of the webview so the
+# C++ tests can link it without pulling in an Objective-C++ window. The audio
+# I/O and the window.openAxe bridge are shared with the mobile shells and live in
+# packages/shared; this adds what platform.h asks of the desktop.
+# openaxe_desktop is the thin WIN32 entry point.
+include("${CMAKE_CURRENT_SOURCE_DIR}/../../packages/shared/shell.cmake")
 add_library(openaxe_desktop_lib STATIC
-  src/audio.cpp
-  src/bridge.cpp
-  src/latency.cpp
   src/debug_log.cpp
+  src/file_dialog.cpp
   src/midi_input.cpp
-  ${CMAKE_CURRENT_SOURCE_DIR}/../../packages/shared/src/secure_storage.cpp
-  ${CMAKE_CURRENT_SOURCE_DIR}/../../packages/shared/src/app_storage.cpp
-  ${CMAKE_CURRENT_SOURCE_DIR}/../../packages/shared/src/storage_bridge.cpp
-  ${CMAKE_CURRENT_SOURCE_DIR}/../../packages/shared/src/loop_files.cpp
-  ${CMAKE_CURRENT_SOURCE_DIR}/../../packages/shared/src/ui_url.cpp
 )
-
-# Shared with packages/vst3 so both shells hit the same keychain item and one
-# Tone3000 login covers desktop and plugin (issue #300 D4). PUBLIC so the
-# executable that links this library inherits it too — secure_storage.cpp is
-# compiled here, not in the executable.
-target_include_directories(openaxe_desktop_lib PUBLIC
-  "${CMAKE_CURRENT_SOURCE_DIR}/../../packages/shared/include")
+openaxe_add_shell_sources(openaxe_desktop_lib)
+target_include_directories(openaxe_desktop_lib PUBLIC src)
 
 add_executable(openaxe_desktop WIN32 src/main.cpp src/http_server.cpp)
 
@@ -154,27 +132,6 @@ target_link_libraries(openaxe_desktop_lib PUBLIC
   portable_file_dialogs
   libremidi
 )
-# miniaudio is vendored (third_party/miniaudio/miniaudio.h, header-only with
-# MINIAUDIO_IMPLEMENTATION in src/audio.cpp) - only its include dir is needed.
-# Nothing outside audio.cpp needs miniaudio symbols.
-target_include_directories(openaxe_desktop_lib PRIVATE
-  "${CMAKE_CURRENT_SOURCE_DIR}/third_party/miniaudio")
-if(UNIX AND NOT APPLE)
-  # miniaudio Linux backends (ALSA/Pulse/JACK): pthreads, libm, dlopen.
-  target_link_libraries(openaxe_desktop_lib PRIVATE pthread m dl)
-endif()
-if(WIN32)
-  # miniaudio.h pulls in windows.h, whose function-like min/max macros break
-  # std::min/std::max on MSVC (error C2589 in audio.cpp). JUCE's CMake setup
-  # used to define NOMINMAX for us; now we do it ourselves (audio.cpp has a
-  # matching #define guard as belt-and-braces).
-  target_compile_definitions(openaxe_desktop_lib PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
-endif()
-if(APPLE)
-  # miniaudio CoreAudio backend frameworks.
-  target_link_libraries(openaxe_desktop_lib PRIVATE "-framework CoreAudio" "-framework AudioToolbox")
-endif()
-
 if(APPLE)
   # webview's Cocoa backend is Objective-C++; the TU that includes
   # webview.h must compile as OBJCXX on macOS.
@@ -186,18 +143,8 @@ if(APPLE)
   # provides a no-op definition off Apple, so no #ifdef at the call site.
   target_sources(openaxe_desktop PRIVATE src/mac_menu.mm src/camera_permission_mac.mm)
   target_link_libraries(openaxe_desktop PRIVATE "-framework Cocoa" "-framework WebKit")
-  # secure_storage.cpp's macOS branch persists the Tone3000 refresh token in
-  # the Keychain (issue #146) - Security.framework is the Keychain Services
-  # API, CoreFoundation is its CFString/CFData/CFDictionary plumbing.
-  find_library(SECURITY_FRAMEWORK Security REQUIRED)
-  find_library(COREFOUNDATION_FRAMEWORK CoreFoundation REQUIRED)
-  target_link_libraries(openaxe_desktop_lib PRIVATE ${SECURITY_FRAMEWORK} ${COREFOUNDATION_FRAMEWORK})
 elseif(WIN32)
   target_sources(openaxe_desktop PRIVATE src/camera_permission.cpp)
-  # secure_storage.cpp's Windows branch persists the Tone3000 refresh token
-  # via Credential Manager (wincred.h) - CredWrite/Read/DeleteW live in
-  # Advapi32.
-  target_link_libraries(openaxe_desktop_lib PRIVATE Advapi32)
 else()
   target_sources(openaxe_desktop PRIVATE src/camera_permission.cpp)
 endif()

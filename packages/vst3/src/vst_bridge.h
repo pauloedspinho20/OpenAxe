@@ -13,7 +13,7 @@ class OpenAxePlugin;
 
 namespace openaxe_vst3 {
 
-// VST bridge — mirrors apps/desktop/src/bridge.h but for the plugin's
+// VST bridge — mirrors packages/shared/bridge/bridge.h but for the plugin's
 // OpenAxeGraph that the host's ProcessBlock also drives. Exposes the same
 // window.openAxe.* surface the React app expects (NativeGraphRig, etc.).
 // Each handler takes the raw JSON string the webview posted and returns a JSON

@@ -45,7 +45,7 @@ inline constexpr int kMaxWidth = PLUG_MAX_WIDTH;
 inline constexpr int kMaxHeight = PLUG_MAX_HEIGHT;
 inline constexpr int kFps = PLUG_FPS;
 
-// ── URL trust (issue #71, same as apps/desktop/src/bridge.cpp) ───────
+// ── URL trust (issue #71, same as packages/shared/bridge/bridge.cpp) ───────
 // Only loopback http(s) origins are allowed for OPENAXE_UI_URL. Anything
 // else is refused and the editor falls back to the bundled UI.
 bool IsTrustedUiUrl(const std::string& url);

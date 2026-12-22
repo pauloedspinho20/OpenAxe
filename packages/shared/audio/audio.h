@@ -25,7 +25,8 @@
 struct ma_context;
 struct ma_device;
 
-// The desktop shell's audio I/O layer (issue #15 M1): a thin wrapper over
+// The audio I/O layer of the shells that own a device (desktop, and the planned
+// mobile apps; issue #15 M1, shared since #560): a thin wrapper over
 // miniaudio (public domain / MIT-0, single header, no dependencies) that
 // opens a low-latency full-duplex stream and drives the shared C++ DSP
 // core's openaxe_graph directly from the real-time callback - same process,
@@ -44,6 +45,7 @@ struct ma_device;
 //   macOS   CoreAudio
 //   Windows WASAPI (shared mode; exclusive is a future opt-in)
 //   Linux   ALSA + PulseAudio + JACK (same order miniaudio probes)
+//   Android AAudio, then OpenSL ES
 //
 // Real-time thread priority is handled by the backend itself.
 
