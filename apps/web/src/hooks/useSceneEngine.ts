@@ -3,6 +3,7 @@ import type { GraphRig } from '../engine/GraphRig'
 import type { EngineStatus } from './useAudioEngine'
 import { SceneNavigator } from '../scenes/sceneNavigator'
 import { usePresetBankStore } from '../state/presetBankStore'
+import { placementMark } from '../state/placedBlocks'
 import { clearStartMuted } from '../state/startMuted'
 
 /**
@@ -19,6 +20,7 @@ export function useSceneEngine(
 ): void {
   const hydrated = usePresetBankStore((s) => s.hydrated)
   const restoredForRef = useRef<AudioContext | null>(null)
+  const readyRef = useRef<{ context: AudioContext; mark: number } | null>(null)
 
   useEffect(() => {
     SceneNavigator.setTarget(rig && context ? { rig, context } : null)
@@ -26,11 +28,17 @@ export function useSceneEngine(
   }, [rig, context])
 
   useEffect(() => {
-    if (status !== 'ready' || !hydrated || !context) return
+    if (status !== 'ready' || !context) return
+    // The grid is usable from here on, though the preset list may still be
+    // loading: blocks placed in between are kept.
+    if (readyRef.current?.context !== context) readyRef.current = { context, mark: placementMark() }
+    if (!hydrated) return
     if (restoredForRef.current === context) return
     restoredForRef.current = context
     // Disarm the one-shot start-muted request once the boot restore (which
     // re-applies the active preset's mute) has settled.
-    void Promise.resolve(SceneNavigator.reloadActive()).finally(clearStartMuted)
+    void Promise.resolve(SceneNavigator.reloadActive(readyRef.current.mark)).finally(
+      clearStartMuted,
+    )
   }, [status, context, hydrated])
 }

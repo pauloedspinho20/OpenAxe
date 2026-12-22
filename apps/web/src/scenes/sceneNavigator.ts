@@ -16,6 +16,8 @@
  *   times fast applies only the last preset instead of racing `applyPreset`'s
  *   rig-teardown-and-rebuild against itself.
  * - Next and previous skip empty slots and go round the ends.
+ * - A block placed after a load was asked for is kept: it belongs to the preset
+ *   being loaded, like a scene chosen then.
  * - Changing scene is immediate: the engine already holds all eight.
  * - Never throws - `applyPreset` errors are caught, returned as
  *   `reason: 'error'`, and surfaced via toast.
@@ -31,6 +33,7 @@ import type { PresetRig } from '../presets/types'
 import { preloadPresets } from '../engine/modelPreloader'
 import { useCurrentPresetStore } from '../state/currentPresetStore'
 import { useGraphStore } from '../state/graphStore'
+import { placementMark, replaceKeepingPlaced } from '../state/placedBlocks'
 import { useSelection } from '../state/selection'
 import { toast } from '@openaxe/ui'
 import { usePresetBankStore } from '../state/presetBankStore'
@@ -83,7 +86,7 @@ function wrap(n: number, count: number): number {
  * the store's block/edge list either way, keeping master level/mute as-is.
  * Mirrors applyPreset's own teardown loop, just with nothing to rebuild.
  */
-async function clearGrid(): Promise<void> {
+async function clearGrid(mark: number): Promise<void> {
   if (target) {
     for (const id of [...target.rig.listBlockIds()]) {
       await target.rig.removeBlock(id)
@@ -91,14 +94,17 @@ async function clearGrid(): Promise<void> {
     useEngineVersion.getState().bump()
   }
   const { masterLevel, masterMuted } = useGraphStore.getState()
-  useGraphStore.getState().loadGraph([], [], masterLevel, masterMuted)
-  useSelection.getState().clear()
+  const kept = replaceKeepingPlaced(useGraphStore, mark, () =>
+    useGraphStore.getState().loadGraph([], [], masterLevel, masterMuted),
+  )
+  if (!kept.has(useSelection.getState().selectedBlockId ?? '')) useSelection.getState().clear()
 }
 
 /** Load a preset, or clear the grid when there is none, unless a newer request came in. */
 async function loadPreset(
   presetId: string | null,
   mySeq: number,
+  mark: number,
 ): Promise<Omit<PresetNavResult, 'bankSlot'>> {
   if (!presetId) {
     useCurrentPresetStore.getState().setSaved(null)
@@ -106,7 +112,7 @@ async function loadPreset(
     // not-yet-cleared grid as unsaved work against the empty baseline.
     useCurrentPresetStore.getState().setSwitching(true)
     try {
-      await clearGrid()
+      await clearGrid(mark)
     } finally {
       if (mySeq === seq) useCurrentPresetStore.getState().setSwitching(false)
     }
@@ -130,7 +136,7 @@ async function loadPreset(
 
   useCurrentPresetStore.getState().setSwitching(true)
   try {
-    const result = await applyPreset(target.context, preset, target.rig, useGraphStore)
+    const result = await applyPreset(target.context, preset, target.rig, useGraphStore, mark)
     if (mySeq !== seq) return { ok: false, reason: 'superseded', presetId }
     useEngineVersion.getState().bump()
     if (result.missingAssets.length > 0) {
@@ -171,14 +177,18 @@ function neighbour(from: number, step: 1 | -1): number {
   return from
 }
 
-async function applyBankSlot(bankSlot: number, mySeq: number): Promise<PresetNavResult> {
+async function applyBankSlot(
+  bankSlot: number,
+  mySeq: number,
+  mark: number,
+): Promise<PresetNavResult> {
   const bank = usePresetBankStore.getState()
   const failed = { ok: false, bankSlot, presetId: null }
   if (mySeq !== seq) return { ...failed, reason: 'superseded' }
   if (!bank.hydrated) return { ...failed, reason: 'not-hydrated' }
   if (!(bankSlot in bank.slots)) return { ...failed, reason: 'out-of-range' }
   bank.setActive(bankSlot)
-  const result = await loadPreset(bank.slots[bankSlot] ?? null, mySeq)
+  const result = await loadPreset(bank.slots[bankSlot] ?? null, mySeq, mark)
   if (result.ok) {
     const near = [neighbour(bankSlot, 1), neighbour(bankSlot, -1)].map((i) => bank.slots[i])
     // Best effort, and not awaited: a miss is only read when it is chosen.
@@ -189,13 +199,13 @@ async function applyBankSlot(bankSlot: number, mySeq: number): Promise<PresetNav
   return { ...result, bankSlot }
 }
 
-function requestPreset(bankSlot: number): Promise<PresetNavResult> {
+function requestPreset(bankSlot: number, mark = placementMark()): Promise<PresetNavResult> {
   const mySeq = ++seq
   // The bar follows at once, so quick presses of "next" count from the latest one.
   if (bankSlot in usePresetBankStore.getState().slots) {
     usePresetBankStore.getState().setActive(bankSlot)
   }
-  return enqueue(() => applyBankSlot(bankSlot, mySeq))
+  return enqueue(() => applyBankSlot(bankSlot, mySeq, mark))
 }
 
 export const SceneNavigator = {
@@ -254,8 +264,11 @@ export const SceneNavigator = {
     return Promise.all([ready, SceneNavigator.selectPresetScene(scene)]).then(() => undefined)
   },
 
-  /** Load the current preset again as it was last saved. */
-  reloadActive(): Promise<PresetNavResult> {
-    return requestPreset(activePreset())
+  /**
+   * Load the current preset again as it was last saved. `mark` is when that was
+   * called for, if earlier than now (see useSceneEngine).
+   */
+  reloadActive(mark?: number): Promise<PresetNavResult> {
+    return requestPreset(activePreset(), mark)
   },
 }

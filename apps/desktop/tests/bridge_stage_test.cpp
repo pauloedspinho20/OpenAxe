@@ -209,32 +209,31 @@ static void TestStagedWithoutBegin() {
              R"([{"blockId":"abandoned","stage":true}])")["ok"] == false);
 }
 
-// A second commit while the first is still unpublished reports busy (no audio
-// stream runs here, so the first commit is never picked up by process()).
-static void TestCommitWhileUnpickedIsBusy() {
+// No audio stream runs here, so process() never picks a committed rig up. Each
+// commit must still take effect at once: a second one is not busy, and edits
+// reach the new rig instead of the one it replaced.
+static void TestCommitWithoutStream() {
   openaxe_desktop::StudioBridge bridge;
-  using H = std::string (openaxe_desktop::StudioBridge::*)(const std::string&);
+  using B = openaxe_desktop::StudioBridge;
+  using H = std::string (B::*)(const std::string&);
+  const auto call = [&](H handler, const char* args) { return Call(bridge, handler, args); };
 
-  CHECK(Call(bridge, static_cast<H>(&openaxe_desktop::StudioBridge::HandleStageBegin), "")["ok"] ==
-        true);
-  CHECK(Call(bridge, static_cast<H>(&openaxe_desktop::StudioBridge::HandleAddBlock),
-             R"([{"kind":"eq","row":0,"col":0,"id":"e1","stage":true}])")["ok"] == true);
-  CHECK(Call(bridge, static_cast<H>(&openaxe_desktop::StudioBridge::HandleStageCommit),
-             R"([{"fadeMs":5,"drainMs":20}])")["ok"] == true);
+  for (int i = 0; i < 2; ++i) {
+    CHECK(call(&B::HandleStageBegin, "")["ok"] == true);
+    CHECK(call(&B::HandleAddBlock,
+               R"([{"kind":"eq","row":0,"col":0,"id":"e1","stage":true}])")["ok"] == true);
+    CHECK(call(&B::HandleSetParam,
+               R"([{"blockId":"e1","key":"band0_gain","value":3.0,"stage":true}])")["ok"] == true);
+    // The app's own fade and drain (STAGE_COMMIT_* in StagedRig.ts).
+    CHECK(call(&B::HandleStageCommit, R"([{"fadeMs":25,"drainMs":500}])")["ok"] == true);
+    CHECK(call(&B::HandleSwitchActive, "")["active"] == false);
+    CHECK(call(&B::HandleGetParam, R"([{"blockId":"e1","key":"band0_gain"}])")["value"] == 3.0f);
+  }
 
-  // The staged handle is consumed, so begin a new stage and try to commit it
-  // while the first commit is still unpublished (no process() call picks it
-  // up without a running stream).
-  CHECK(Call(bridge, static_cast<H>(&openaxe_desktop::StudioBridge::HandleStageBegin), "")["ok"] ==
-        true);
-  CHECK(Call(bridge, static_cast<H>(&openaxe_desktop::StudioBridge::HandleAddBlock),
-             R"([{"kind":"delay","row":0,"col":0,"id":"d1","stage":true}])")["ok"] == true);
-  auto second = Call(bridge, static_cast<H>(&openaxe_desktop::StudioBridge::HandleStageCommit),
-                     R"([{"fadeMs":5,"drainMs":20}])");
-  CHECK(second["ok"] == false && second["busy"] == true);
-  // The staged build survives the busy reply - discarding still works.
-  CHECK(Call(bridge, static_cast<H>(&openaxe_desktop::StudioBridge::HandleStageDiscard),
-             "")["ok"] == true);
+  // Both blocks are in one engine only if the new one went to the new rig.
+  CHECK(call(&B::HandleAddBlock, R"([{"kind":"delay","row":0,"col":1,"id":"d1"}])")["ok"] == true);
+  CHECK(call(&B::HandleConnect,
+             R"([{"fromId":"e1","fromPort":0,"toId":"d1","toPort":0,"id":"c1"}])")["ok"] == true);
 }
 
 // switchActive reflects the core with no stream running (no switch in
@@ -339,7 +338,7 @@ int main() {
   TestScenes();
   TestStageDiscard();
   TestStagedWithoutBegin();
-  TestCommitWhileUnpickedIsBusy();
+  TestCommitWithoutStream();
   TestSwitchActive();
 
   {

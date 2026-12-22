@@ -193,3 +193,38 @@ describe('Web->WASM ABI boundary (real core)', () => {
     expect(proc.edgeByJs.has('e2')).toBe(false)
   })
 })
+
+describe('preset switch with no audio running', () => {
+  /** Stage a rig holding one block and commit it, without ever calling process(). */
+  async function stageAndCommit(
+    { proc, replies }: Awaited<ReturnType<typeof makeProcessor>>,
+    block: string,
+    idle: boolean,
+  ) {
+    await proc.handleMessage({ id: 100, type: 'stageBegin' })
+    await proc.handleMessage({
+      ...{ id: 101, type: 'addBlock', stage: true },
+      ...{ block, kind: 7, row: 0, col: 0 },
+    })
+    await proc.handleMessage({ id: 102, type: 'stageCommit', fadeMs: 25, drainMs: 500, idle })
+    return replies.findLast((r) => r.id === 102)
+  }
+
+  it('completes every switch, and sends later edits to the new rig', async () => {
+    const made = await makeProcessor()
+    const { proc } = made
+    // The third follows one that was left in flight when audio stopped.
+    expect(await stageAndCommit(made, 'a', true)).toMatchObject({ ok: true })
+    expect(await stageAndCommit(made, 'b', false)).toMatchObject({ ok: true })
+    expect(await stageAndCommit(made, 'c', false)).toMatchObject({ ok: false, busy: true })
+    expect(await stageAndCommit(made, 'c', true)).toMatchObject({ ok: true })
+
+    await proc.handleMessage({ id: 103, type: 'addBlock', block: 'd', kind: 7, row: 0, col: 1 })
+    const ids = ['c', 'd'].map((js) => proc.blockByJs.get(js)!)
+    // One engine holds both: on the old one, 'd' would take the id 'c' has.
+    expect(new Set(ids).size).toBe(2)
+    for (const id of ids) {
+      expect(proc.module._openaxe_block_param_count(proc.graph, id)).toBeGreaterThan(0)
+    }
+  })
+})
