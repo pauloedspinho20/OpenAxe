@@ -96,6 +96,7 @@ void Build(OpenAxeGraph* g) {
   OPENAXE_EXPECT(openaxe_add_block(g, OPENAXE_BLOCK_AMP, 0, 0) == kAmp);
   OPENAXE_EXPECT(openaxe_add_block(g, OPENAXE_BLOCK_PEDAL, 0, 1) == kPedal);
   OPENAXE_EXPECT(openaxe_add_block(g, OPENAXE_BLOCK_CAB, 0, 2) == kCab);
+  openaxe_set_block_output_trim(g, kCab, 1.0f);
   OPENAXE_EXPECT(openaxe_connect(g, OPENAXE_IN_RAIL, 0, kAmp, 0) >= 0);
   OPENAXE_EXPECT(openaxe_connect(g, kAmp, 0, kPedal, 0) >= 0);
   OPENAXE_EXPECT(openaxe_connect(g, kPedal, 0, kCab, 0) >= 0);

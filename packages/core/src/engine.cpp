@@ -122,6 +122,9 @@ constexpr int kCabParamCount = 3;
 // param_schema.json's cab low_cut min / high_cut max.
 constexpr float kCabLowCutDefaultHz = 20.0f;
 constexpr float kCabHighCutDefaultHz = 20000.0f;
+// A new cab starts 6 dB down: at unity it is much louder than the rest of the
+// rig. Keep in sync with the web's cab Output knob default (paramSchema.ts).
+constexpr float kCabDefaultOutputTrim = 0.5f;
 
 // Mixer blocks expose per-input level and stereo pan for each of their
 // kMixerInputCount independent input jacks (interleaved: in{p}_level at p*2,
@@ -681,7 +684,8 @@ struct AudioEngine::SceneSettings {
   // for this block entirely and passes port-0 input straight to output. A
   // reverb or delay keeps running, with no input, until its tail has died away.
   std::atomic<bool> bypassed{false};
-  // Per-block I/O staging gain (see SetInputTrim). Unity by default, and
+  // Per-block I/O staging gain (see SetInputTrim). Unity by default (but see
+  // kCabDefaultOutputTrim), and
   // Process() skips the multiply entirely at exactly 1.0f so an untouched
   // block costs nothing.
   std::atomic<float> input_trim{1.0f};
@@ -1818,6 +1822,7 @@ BlockId AudioEngine::AddBlock(graph::BlockKind kind, int row, int col) {
     state->Edit().values[kCabMixParam].store(1.0f, std::memory_order_relaxed);
     state->Edit().values[kCabLowCutParam].store(kCabLowCutDefaultHz, std::memory_order_relaxed);
     state->Edit().values[kCabHighCutParam].store(kCabHighCutDefaultHz, std::memory_order_relaxed);
+    state->Edit().output_trim.store(kCabDefaultOutputTrim, std::memory_order_relaxed);
   }
   if (kind == graph::BlockKind::kMixer) {
     // The mixer stays std::monostate - it is not a DSP effect kind -

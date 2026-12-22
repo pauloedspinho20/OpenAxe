@@ -63,8 +63,10 @@ export function settingKey(kind: BlockKind, { params, modelId, irId }: PresetBlo
 }
 
 /** What a bypassed block does to the level. */
-const gainOf = ({ params }: PresetBlockChannel): number =>
-  Number(params.input_level ?? 1) * Number(params.output_level ?? 1)
+const gainOf = (kind: BlockKind, { params }: PresetBlockChannel): number => {
+  const all = { ...defaultParams(kind, params), ...params }
+  return Number(all.input_level) * Number(all.output_level)
+}
 
 const sameGain = (a: number, b: number) => Math.abs(a - b) <= 1e-6
 
@@ -90,16 +92,16 @@ export function settingsFor(kind: BlockKind, scenes: readonly SceneSetting[]) {
   const uses = scenes.map((s, i) => {
     const same = found.indexOf(keys[i]!)
     if (same >= 0) return same
-    const level = settings.findIndex((c) => sameGain(gainOf(c), gainOf(s.content)))
+    const level = settings.findIndex((c) => sameGain(gainOf(kind, c), gainOf(kind, s.content)))
     return level >= 0 ? level : add(s.content, keys[i]!)
   })
   return { settings, uses }
 }
 
 /** Channels for one of several copies, with the one it is on while another plays; null if they do not fit. */
-function copyChannels(settings: readonly PresetBlockChannel[]) {
+function copyChannels(kind: BlockKind, settings: readonly PresetBlockChannel[]) {
   const channels = [...settings]
-  let idle = channels.findIndex((c) => sameGain(gainOf(c), 1))
+  let idle = channels.findIndex((c) => sameGain(gainOf(kind, c), 1))
   if (idle < 0) {
     const [first] = channels
     idle =
@@ -217,9 +219,9 @@ function convert(preset: PresetWithScenes, from: readonly number[], contentOf: C
     // Four each, or three and a channel to be on while another copy plays.
     const copies: { id: string; start: number; end: number; idle: number }[] = []
     for (let start = 0; start < settings.length; start = copies.at(-1)!.end) {
-      const all = copyChannels(settings.slice(start, start + CHANNEL_COUNT))
+      const all = copyChannels(block.kind, settings.slice(start, start + CHANNEL_COUNT))
       const end = Math.min(settings.length, start + (all ? CHANNEL_COUNT : CHANNEL_COUNT - 1))
-      const { channels, idle } = all ?? copyChannels(settings.slice(start, end))!
+      const { channels, idle } = all ?? copyChannels(block.kind, settings.slice(start, end))!
       if (start === 0) {
         put(channels)
         copies.push({ id: block.id, start, end, idle })

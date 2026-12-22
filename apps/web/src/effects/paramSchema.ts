@@ -94,7 +94,7 @@ export interface ToggleField {
 export type ParamFieldSchema = KnobField | SelectField | ToggleField
 
 /** Knob diameter used when neither the field nor its kind sets one. */
-export const DEFAULT_KNOB_SIZE = 50
+export const DEFAULT_KNOB_SIZE = 54
 
 /**
  * Per-kind knob diameter (px). Kinds listed here are also laid out tighter
@@ -2160,7 +2160,9 @@ export const BLOCK_PARAM_SCHEMAS: Partial<Record<BlockKind, ParamFieldSchema[]>>
       formatValue: hz,
       description: 'Low-pass on the IR output. Trims fizz and harsh highs.',
     },
-    ...IN_OUT_LEVEL_FIELDS,
+    IN_OUT_LEVEL_FIELDS[0]!,
+    // -6 dB, matching the core's kCabDefaultOutputTrim.
+    { ...IN_OUT_LEVEL_FIELDS[1]!, defaultValue: 0.5 },
   ],
   mixer: [
     ...Array.from({ length: MIXER_INPUT_COUNT }, (_, i) => mixerInputFields(i)).flat(),

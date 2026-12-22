@@ -38,6 +38,7 @@ void BuildRig(OpenAxeGraph* g) {
   const int32_t comp = openaxe_add_block(g, OPENAXE_BLOCK_COMPRESSOR, 2, 0);
   const int32_t amp = openaxe_add_block(g, OPENAXE_BLOCK_AMP, 0, 1);
   const int32_t cab = openaxe_add_block(g, OPENAXE_BLOCK_CAB, 0, 3);
+  openaxe_set_block_output_trim(g, cab, 1.0f);
   const int32_t reverb = openaxe_add_block(g, OPENAXE_BLOCK_REVERB, 1, 3);
   const int32_t delay = openaxe_add_block(g, OPENAXE_BLOCK_DELAY, 2, 3);
   // A second Delay, put into ping-pong mode below - the standalone
@@ -709,10 +710,12 @@ int main() {
   {
     OpenAxeGraph* g = openaxe_graph_create();
     const int32_t src = openaxe_add_block(g, OPENAXE_BLOCK_CAB, 0, 0);
+    openaxe_set_block_output_trim(g, src, 1.0f);
     const int32_t decoy = openaxe_add_block(g, OPENAXE_BLOCK_SEND, 1, 1);  // bus 1
     const int32_t send = openaxe_add_block(g, OPENAXE_BLOCK_SEND, 0, 1);   // bus 2
     const int32_t ret = openaxe_add_block(g, OPENAXE_BLOCK_RETURN, 0, 4);
     const int32_t sink = openaxe_add_block(g, OPENAXE_BLOCK_CAB, 0, 5);
+    openaxe_set_block_output_trim(g, sink, 1.0f);
     // Swap the buses so the saved numbers are not creation order.
     OPENAXE_EXPECT(openaxe_set_relay_link(g, decoy, 9) == 1);
     OPENAXE_EXPECT(openaxe_set_relay_link(g, send, 1) == 1);

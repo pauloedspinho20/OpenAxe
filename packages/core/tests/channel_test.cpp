@@ -590,6 +590,7 @@ void TestAmpAndCabFadeTogether() {
   const auto spans = [](bool amp_moves, bool cab_moves) {
     AudioEngine e;
     const BlockId amp = e.AddBlock(BlockKind::kAmp, 0, 0), cab = e.AddBlock(BlockKind::kCab, 0, 1);
+    e.SetOutputTrim(cab, 1.0f);
     OPENAXE_EXPECT(e.Connect(kInRailId, 0, amp, 0).ok);
     OPENAXE_EXPECT(e.Connect(amp, 0, cab, 0).ok);
     OPENAXE_EXPECT(e.Connect(cab, 0, kOutRailId, 0).ok);
