@@ -548,6 +548,9 @@ class AudioEngine {
   // A channel whose model or IR is still on its way (#730). A scene that chooses it
   // goes on playing what it has until CommitAsset or this clears the mark. Tier 1.
   bool SetChannelLoading(BlockId id, int channel, bool loading);
+  // Back to never used (#731), so that choosing it starts a new copy. Refused while a
+  // scene is on it. Control thread, no suspend needed.
+  bool ClearChannel(BlockId id, int channel);
 
   // ── Loading without a pause (issue #730) ──────────────────────────────
   // A model or IR made ready on its own, away from any rig: in small steps, on any

@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Locator, type Page } from '@playwright/test'
 
-/** A preset whose amp has four channels (issue #730). There are no controls for them yet. */
+/** A preset whose amp has four channels (issue #730). */
 const model = (name: string) =>
   readFileSync(
     fileURLToPath(
@@ -89,7 +89,10 @@ const shown = (page: Page) =>
 
 const LOADED = ['Clean Amp: loaded', 'Lead Amp: loaded', 'Clean Amp: loaded', 'Gone Amp: missing']
 
-test('opens, switches and saves a preset with four channels', async ({ page }) => {
+const scenes = (page: Page) => page.getByRole('group', { name: 'Preset scenes' })
+
+/** Power on with the preset open. Returns what went wrong, filled in as it happens. */
+async function openPreset(page: Page): Promise<string[]> {
   const problems: string[] = []
   page.on('console', (m) => {
     if (/\[rig\]|\[bindGraphRig\]|staged apply failed/.test(m.text())) problems.push(m.text())
@@ -113,7 +116,6 @@ test('opens, switches and saves a preset with four channels', async ({ page }) =
   await watchRig(page)
   await powerOn(page)
 
-  const bar = page.getByRole('group', { name: 'Preset scenes' })
   await page.getByRole('button', { name: 'PRESETS' }).click()
   const list = page.getByRole('dialog', { name: 'PRESETS' })
   await list.locator('input[type=file]').setInputFiles({
@@ -126,11 +128,16 @@ test('opens, switches and saves a preset with four channels', async ({ page }) =
     .getByRole('button', { name: /^Load Four Channels|^Four Channels/ })
     .first()
     .click()
-  await expect(bar.getByRole('button', { name: '1 Clean' })).toBeVisible()
+  await expect(scenes(page).getByRole('button', { name: '1 Clean' })).toBeVisible()
   await expect.poll(() => assets(page)).toEqual(LOADED)
   expect(await shown(page)).toEqual([0, 0.5])
   await expect(page.getByRole('button', { name: 'SAVE', exact: true })).toBeDisabled()
+  return problems
+}
 
+test('opens, switches and saves a preset with four channels', async ({ page }) => {
+  const problems = await openPreset(page)
+  const bar = scenes(page)
   await bar.getByRole('button', { name: '2 Lead' }).click()
   await expect.poll(() => shown(page)).toEqual([1, 0.75])
   await expect(page.getByRole('button', { name: 'SAVE', exact: true })).toBeDisabled()
@@ -153,4 +160,146 @@ test('opens, switches and saves a preset with four channels', async ({ page }) =
   await expect.poll(() => shown(page)).toEqual([0, 0.5])
   await expect(page.getByRole('button', { name: 'SAVE', exact: true })).toBeDisabled()
   expect(problems).toEqual([])
+})
+
+const channels = (page: Page) =>
+  page.evaluate(() =>
+    (window as any).store
+      .getState()
+      .blocks[0].channels.map((c: any) => c && (c.params.input_level ?? null)),
+  )
+
+/** Every scene's letter, the current one's included. */
+const letters = (page: Page) =>
+  page.evaluate(() => {
+    const { blocks, scenes: all, activeScene } = (window as any).store.getState()
+    return all
+      .map((s: any, i: number) => (i === activeScene ? blocks[0] : s.blocks.a)?.channel)
+      .map((c: number) => 'ABCD'[c])
+      .join('')
+  })
+
+test('picks, copies, swaps and clears channels by keyboard', async ({ page }) => {
+  const problems = await openPreset(page)
+  const card = page.getByRole('button', { name: /channel A - / })
+  await card.click()
+  const quick = page.getByRole('group', { name: 'Channels' })
+  await expect(quick.getByText('Scenes 1, 3, 4, 5, 6, 7, 8')).toBeVisible()
+
+  // Down the side, between the knobs and the buttons, in the height the panel had anyway.
+  const panel = page.locator('[data-tour="block-inspector"]')
+  for (const width of [1440, 1280, 1100, 1024, 960]) {
+    await page.setViewportSize({ width, height: 720 })
+    const box = async (of: Locator) => (await of.boundingBox())!
+    const [a, d] = [
+      await box(quick.getByRole('button', { name: /^Channel A,/ })),
+      await box(quick.getByRole('button', { name: /^Channel D,/ })),
+    ]
+    expect(d.x).toBe(a.x)
+    expect(d.y).toBeGreaterThan(a.y + 3 * a.height)
+    const output = await box(panel.getByText('Output', { exact: true }))
+    const models = await box(panel.getByRole('button', { name: 'MODELS' }))
+    expect(a.x).toBeGreaterThan(output.x + output.width)
+    expect((await box(quick)).x + (await box(quick)).width).toBeLessThanOrEqual(models.x)
+    expect((await box(quick)).height).toBeLessThanOrEqual((await box(panel)).height)
+    const { height } = await box(panel)
+    expect(height).toBeLessThanOrEqual(121)
+    await panel
+      .locator('[data-tour="channel-selector"]')
+      .evaluate((e: HTMLElement) => (e.style.display = 'none'))
+    expect((await box(panel)).height).toBe(height)
+    await panel
+      .locator('[data-tour="channel-selector"]')
+      .evaluate((e: HTMLElement) => (e.style.display = ''))
+  }
+  await page.setViewportSize({ width: 1280, height: 720 })
+
+  await quick.getByRole('button', { name: /^Channel A,/ }).focus()
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Enter')
+  await expect(quick.getByRole('button', { name: /^Channel B, Lead Amp/ })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await expect(quick.getByText('Scenes 1, 2')).toBeVisible()
+  await expect(page.getByRole('button', { name: /channel B - / })).toBeVisible()
+  expect(await letters(page)).toBe('BBAAAAAA')
+
+  await page.getByRole('button', { name: 'Model Details', exact: true }).click()
+  const details = page.getByRole('dialog', { name: 'Model Details' })
+  const list = details.getByRole('group', { name: 'Channels' })
+  await expect(list.getByText('Gone Amp (not on this device)')).toBeVisible()
+
+  /** Open a row's menu and choose, with the keyboard alone. */
+  const choose = async (row: string, item: string) => {
+    await list.getByRole('button', { name: `Channel ${row} actions` }).focus()
+    await page.keyboard.press('Enter')
+    const entry = page.getByRole('menuitem', { name: item })
+    await expect(entry).toBeVisible()
+    for (let i = 0; i < 6; i++) {
+      if (await entry.evaluate((e) => e === document.activeElement)) break
+      await page.keyboard.press('ArrowDown')
+    }
+    await expect(entry).toBeFocused()
+    await page.keyboard.press('Enter')
+  }
+  await choose('A', 'Copy A')
+  await choose('D', 'Paste A into D')
+  await expect.poll(() => channels(page)).toEqual([0.5, 0.75, 1, 0.5])
+  await expect.poll(async () => (await assets(page))[3]).toBe('Clean Amp: loaded')
+  await choose('C', 'Swap with B')
+  await expect.poll(() => channels(page)).toEqual([0.5, 1, 0.75, 0.5])
+  await expect
+    .poll(async () => (await assets(page)).slice(1, 3))
+    .toEqual(['Clean Amp: loaded', 'Lead Amp: loaded'])
+  await choose('D', 'Clear D')
+  await expect(list.getByRole('button', { name: 'Channel D, empty' })).toBeVisible()
+
+  await list.getByRole('button', { name: 'Channel A actions' }).click()
+  await expect(page.getByRole('menuitem', { name: 'Clear A (in use)' })).toBeDisabled()
+  // Escape closes the menu, not the details behind it.
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  await expect(details).toBeVisible()
+
+  await choose('B', 'Use B in scenes')
+  const use = page.getByRole('dialog', { name: /channel B$/ })
+  await use.getByRole('button', { name: /^(Scene )?4/ }).click()
+  await use.getByRole('button', { name: 'Use B', exact: true }).click()
+  await expect.poll(() => letters(page)).toBe('BBABAAAA')
+  await details.getByRole('button', { name: 'Close' }).click()
+
+  await page.getByRole('button', { name: 'SAVE', exact: true }).click()
+  await expect(page.getByText(/^Saved changes to/)).toBeVisible()
+  await page.reload()
+  await watchRig(page)
+  await powerOn(page)
+  await expect.poll(() => letters(page)).toBe('BBABAAAA')
+  expect(await channels(page)).toEqual([0.5, 1, 0.75, null])
+  expect(problems).toEqual([])
+})
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
+  test('fits, and picks a channel by touch', async ({ page }) => {
+    const problems = await openPreset(page)
+    await page.getByRole('button', { name: /channel A - / }).tap()
+    const quick = page.getByRole('group', { name: 'Channels' })
+    const third = quick.getByRole('button', { name: /^Channel C,/ })
+    await third.scrollIntoViewIfNeeded()
+    await third.tap()
+    await expect(third).toHaveAttribute('aria-pressed', 'true')
+    await page.getByRole('button', { name: 'Model Details', exact: true }).tap()
+    const list = page
+      .getByRole('dialog', { name: 'Model Details' })
+      .getByRole('group', { name: 'Channels' })
+    for (const box of [
+      await list.boundingBox(),
+      await list.getByRole('button', { name: 'Channel D actions' }).boundingBox(),
+    ]) {
+      expect(box!.x).toBeGreaterThanOrEqual(0)
+      expect(box!.x + box!.width).toBeLessThanOrEqual(390)
+    }
+    expect(problems).toEqual([])
+  })
 })
