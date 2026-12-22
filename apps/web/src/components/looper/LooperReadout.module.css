@@ -1,10 +1,9 @@
 .readout {
   --state-color: var(--ink-2);
   display: grid;
-  justify-items: center;
-  align-content: center;
-  width: 100%;
-  min-width: 0;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
   color: var(--ink-1);
   font-family: var(--font-display);
   font-variant-numeric: tabular-nums;
@@ -29,8 +28,7 @@
   display: inline-flex;
   align-items: center;
   gap: 0.3em;
-  max-width: 100%;
-  font-size: clamp(8px, min(20cqi, 24cqb), 18px);
+  font-size: 18px;
   font-weight: 700;
   line-height: 1;
   text-transform: uppercase;
@@ -50,38 +48,26 @@
   stroke-width: 2;
 }
 
-.time {
-  max-width: 100%;
-  overflow: hidden;
-  font-size: clamp(7px, min(13cqi, 16cqb), 12px);
-  line-height: 1.1;
-  white-space: nowrap;
-}
-.time:empty {
-  display: none;
-}
-
-/* The count-in is read while playing, from standing height. */
-.readout[data-size='card'][data-state='armed'] .time {
-  font-size: clamp(8px, min(20cqi, 24cqb), 18px);
-  font-weight: 700;
-}
-
-.flags {
-  max-width: 100%;
+/* Takes the room that is left: it never adds a row, nor makes the panel wider. */
+.message {
+  contain: inline-size;
   overflow: hidden;
   color: var(--ink-2);
-  font-size: clamp(7px, min(11cqi, 13cqb), 10px);
-  line-height: 1.1;
+  font-size: 12px;
+  line-height: 18px;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
-.flags:empty {
-  display: none;
+
+.time {
+  font-size: 12px;
+  line-height: 1.1;
+  white-space: nowrap;
 }
 
 .track {
-  width: 86%;
-  height: 4px;
+  grid-column: 1 / -1;
+  height: 8px;
   overflow: hidden;
   background: var(--panel);
   border: 1px solid var(--ink-3);
@@ -94,37 +80,8 @@
   transform-origin: left;
 }
 
-.readout[data-size='panel'] {
-  grid-template-columns: auto auto;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-2);
-}
-
-.readout[data-size='panel'] .time:empty {
-  display: block;
-}
-
-.readout[data-size='panel'] .track {
-  grid-column: 1 / -1;
-  width: 100%;
-  height: 8px;
-}
-
-/* Always there, so that the panel keeps its height. */
-.readout[data-size='panel'] .flags {
-  display: block;
-  grid-column: 1 / -1;
-  min-height: 1.2em;
-  font-size: 12px;
-}
-
 .noMemory {
   margin: 0;
   color: var(--led-hot);
   font-size: 13px;
-}
-.noMemory[data-size='card'] {
-  font-size: clamp(7px, 14cqi, 11px);
-  text-align: center;
 }

@@ -17,12 +17,11 @@ import type { GraphRig } from '../../../engine/GraphRig'
 import { GRID_ROWS, GRID_COLS, jack } from '../../../engine/gridConfig'
 import { resolveGridCell } from '../gridGeometry'
 import type { BlockKind } from '../../../engine/blocks/Block'
-import { EFFECT_KINDS, NAM_MODEL_KINDS } from '../../../engine/blocks/blockRegistry'
 import { MIXER_INPUT_COUNT } from '@/engine/blocks/MixerBlock'
 import { blockInstanceLabel } from '../blockOptions'
 import { DotsHorizontalIcon } from '@openaxe/ui'
 import { blockColorVar } from '../blockColors'
-import { LiveLooperReadout, useLooperDescription } from '../../looper/LooperReadout'
+import { useLooperDescription } from '../../looper/LooperReadout'
 import { JackDisconnect } from '../JackDisconnect/JackDisconnect'
 import { jackElementId } from '../jackId'
 import { cardLetter } from '../ChannelSelector/channelText'
@@ -102,8 +101,7 @@ function BlockCardImpl({
   // nothing else would trigger this component to look again.
   useEngineVersion((s) => s.version)
   const block = rig?.getBlock(instance.id) ?? null
-  const isEffect = EFFECT_KINDS.has(instance.kind)
-  const hasBypass = isEffect || instance.kind === 'cab' || NAM_MODEL_KINDS.has(instance.kind)
+  const hasBypass = !['mixer', 'send', 'return'].includes(instance.kind)
   // A string selector: the card re-renders only when its own name changes
   // (a second Send placed elsewhere turns this one into "Send 1"), never on
   // another block's knob drag.
@@ -383,10 +381,9 @@ function BlockCardImpl({
     >
       <div className={styles.header}>
         <div className={styles.headerActions}>
-          {!['mixer', 'send', 'return'].includes(instance.kind) ? (
+          {hasBypass ? (
             <button
               type="button"
-              disabled={!hasBypass}
               className={`${styles.bypassBtn} ${bypassed ? '' : styles.bypassBtnOn}`}
               onClick={() => {
                 useGraphStore.getState().setBlockBypass(instance.id, !bypassed)

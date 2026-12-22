@@ -54,7 +54,7 @@ describe('ChannelSelector', () => {
     show('letters')
     fireEvent.click(button(/^Channel B, empty$/))
     expect(store().blocks[0]!.channel).toBe(1)
-    expect(screen.getByText('Scene 1')).toBeInTheDocument()
+    expect(button(/^Channel B, .*Scene 1$/)).toHaveAttribute('aria-pressed', 'true')
     expect(button(/^Channel A, .*Scenes 2, 3, 4, 5, 6, 7, 8$/)).toBeInTheDocument()
   })
 

@@ -6,7 +6,7 @@ description: Record what you play, repeat it and stack layers on top, from your 
 import ParamTable from '../../components/ParamTable.astro'
 import { paramRows } from '../../lib/params'
 
-The **Looper** block records what passes through it, repeats it and lets you stack layers on top. It's made for playing live: every button works from a footswitch, and the block shows what it's doing in large type.
+The **Looper** block records what passes through it, repeats it and lets you stack layers on top. It's made for playing live: every button works from a footswitch, and the inspector shows what it's doing.
 
 ![The Looper playing a loop, with its transport buttons, Loop Level, Sync and Count-in](../../assets/screenshots/feature-looper.webp)
 
@@ -40,7 +40,7 @@ The **Looper** block records what passes through it, repeats it and lets you sta
 | **Reverse**    | Plays the loop backwards.                                                                |
 | **Once**       | Plays the loop once, then stops.                                                         |
 
-A loop can be two minutes long. In the browser, at sample rates above 48 kHz, it's shorter: one minute at 96 kHz. The block shows the time left while you record.
+A loop can be two minutes long. In the browser, at sample rates above 48 kHz, it's shorter: one minute at 96 kHz. The inspector shows the time left while you record.
 
 **Record** does nothing while there's a loop, so a wrong step can't lose it: **Clear** it first. To overdub, turn **Half Speed** and **Reverse** off.
 
@@ -67,7 +67,7 @@ With **Sync** off, the loop is as long as the time between your two presses.
 
 With **Sync** on, loops start and end on the bar:
 
-1. Press **Record**. The block counts down the beats while you hear the clicks, then records from the bar.
+1. Press **Record**. The inspector counts down the beats while you hear the clicks, then records from the bar.
 2. Press **Play** or **Overdub** near the end of a bar. The loop closes on the nearest bar line. A little early or a little late are both fine.
 
 | Where                   | What it follows                                                                                                                                    |
@@ -75,7 +75,7 @@ With **Sync** on, loops start and end on the bar:
 | Browser and desktop app | The metronome's BPM and time signature. If the metronome is on, the count-in starts at its next bar.                                               |
 | Plugin                  | Your DAW's tempo, time signature and bars. While the DAW plays there's no count-in: recording starts at the next bar. When it's stopped, there is. |
 
-A loop keeps its length. If you change the tempo afterwards, the block says **Off tempo**.
+A loop keeps its length. If you change the tempo afterwards, the inspector says **Off tempo**.
 
 ## Set up your footswitches
 
@@ -114,7 +114,7 @@ Set switches for Looper actions to send one message for each press. A **latching
 
 ![Looper Details with saved loops, their length and tempo, and the loop that opens with the preset](../../assets/screenshots/looper-library.webp)
 
-The block says **Not saved** until the loop is in your library. Press **Looper Details** in the inspector:
+The inspector says **Not saved** until the loop is in your library. Press **Looper Details** in the inspector. It has the same controls, and your saved loops:
 
 - **Save Loop** names it and adds it to the library, without stopping it.
 - **Export WAV** gives you a file that repeats without a gap in your DAW. The browser downloads it; the desktop app and the plugin put it in `Music/OpenAxe`.

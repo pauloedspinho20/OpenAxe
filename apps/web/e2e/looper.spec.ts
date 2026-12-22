@@ -91,16 +91,19 @@ const step = (page: Page, command: (typeof COMMANDS)[number], value = 127) =>
 const card = (page: Page, state: string) =>
   page.getByRole('button', { name: new RegExp(`^Looper block, ${state}(, [^-]*)? - `) })
 
+/** The inspector's readout. Its Looper has to be selected. */
+const readout = (page: Page) => page.locator('[data-tour="looper-controls"]').first()
+
 test('a whole loop from the floor: record, two layers, undo, scene change, stop, clear', async ({
   page,
   browserName,
 }) => {
   await skipWithoutAudio(page, browserName)
   await setUp(page)
-  await expect(card(page, 'empty')).toBeVisible()
+  await card(page, 'empty').click()
   await step(page, 'record')
   await expect(card(page, 'recording')).toBeVisible()
-  await expect(card(page, 'recording')).toContainText(/1:\d\d left/)
+  await expect(readout(page)).toContainText(/1:\d\d left/)
   await page.waitForTimeout(600)
   await step(page, 'overdub')
   await expect(card(page, 'overdubbing')).toBeVisible()
@@ -177,24 +180,25 @@ test('with Sync, a loop is counted in, ends on the bar and says when the tempo l
     }, bpm)
   await tempo(120) // a bar is two seconds
   await card(page, 'empty').click()
+  const countIn = page.getByRole('slider', { name: /Count-in/ })
+  await expect(countIn).toHaveAttribute('aria-disabled', 'true')
   await page.getByRole('button', { name: 'Sync the loop to the tempo' }).click()
-  await expect(page.getByRole('slider', { name: /Count-in/ })).toBeVisible()
+  await expect(countIn).toHaveAttribute('aria-disabled', 'false')
   await step(page, 'record')
-  await expect(card(page, 'armed')).toContainText(/In [1-4]/)
+  await expect(readout(page)).toContainText(/In [1-4]/)
   if (!isMobile) await testInfo.attach('armed', { body: await page.screenshot() })
   await expect(card(page, 'recording')).toBeVisible()
   await page.waitForTimeout(400) // the shortest loop is one bar
   await step(page, 'record')
-  await expect(card(page, 'recording')).toContainText(/Ends in [1-4]/)
+  await expect(readout(page)).toContainText(/Ends in [1-4]/)
   await expect(card(page, 'playing')).toBeVisible()
-  await expect(card(page, 'playing')).toContainText('/ 2.0 s')
-  await expect(card(page, 'playing')).toContainText('Not saved')
+  await expect(readout(page)).toContainText('/ 2.0 s')
+  await expect(readout(page)).toContainText('Not saved')
   await tempo(200)
-  await expect(card(page, 'playing')).toContainText('Off tempo')
-  await expect(page.getByText(/^This loop is 120 BPM in 4\/4\./).first()).toBeVisible()
+  await expect(readout(page)).toContainText('Off tempo: loop is 120 BPM in 4/4')
   await testInfo.attach('off-tempo', { body: await page.screenshot(), contentType: 'image/png' })
   await tempo(120)
-  await expect(card(page, 'playing')).toContainText('Not saved')
+  await expect(readout(page)).not.toContainText('Off tempo')
 
   // With the metronome on, Play waits for its bar.
   await step(page, 'stop')
@@ -280,6 +284,14 @@ test('a loop is saved, exported, linked to the preset and there again after a re
   await page.getByRole('button', { name: 'Looper Details' }).click()
   const dialog = page.getByRole('dialog', { name: 'Looper Details' })
   await expect(dialog.getByText('This loop is not saved.')).toBeVisible()
+  // Everything the inspector has is here too.
+  await expect(dialog.getByText('Not saved', { exact: true })).toBeVisible()
+  await dialog.getByRole('button', { name: 'Reverse', exact: true }).click()
+  await expect(dialog.getByRole('button', { name: 'Reverse', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await dialog.getByRole('button', { name: 'Reverse', exact: true }).click()
   await dialog.getByRole('button', { name: 'Save Loop' }).click()
   await dialog.getByRole('textbox', { name: 'Loop name' }).fill('Verse')
   await page.keyboard.press('Enter')
@@ -306,7 +318,8 @@ test('a loop is saved, exported, linked to the preset and there again after a re
     .getByRole('button', { name: 'Power on' })
     .click()
   await expect(card(page, 'stopped')).toBeVisible({ timeout: 30_000 })
-  await expect(card(page, 'stopped')).toContainText(/^.*0\.0 \/ 0\.\d s/)
+  await card(page, 'stopped').click()
+  await expect(readout(page)).toContainText(/0\.0 \/ 0\.\d s/)
 })
 
 test('a loop from another sample rate loads as long as it was, two minutes included (#717)', async ({

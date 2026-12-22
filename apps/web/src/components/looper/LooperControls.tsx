@@ -78,10 +78,29 @@ function buttons(s: LooperStatus): Button[] {
   ]
 }
 
-function offGridText({ meter, length }: LooperStatus): string | null {
-  if (!meter) return null
-  const { numerator, denominator } = meter
-  return `This loop is ${loopBpm(meter, length)} BPM in ${numerator}/${denominator}. The tempo is different now, so it no longer lines up with the bar.`
+/** What needs saying about the loop, on one line, and in full for the tooltip. */
+function messages(status: LooperStatus, list: readonly Button[]): { text: string; full: string } {
+  const { state, meter, length, halfSpeed, reverse, offGrid, unsaved } = status
+  const blocked = list.find((b) => b.action === 'overdub')?.blocked
+  const parts: { short: string; full: string }[] = []
+  if ((halfSpeed || reverse) && blocked) {
+    parts.push({ short: blocked.replace(/\.$/, ''), full: blocked })
+  }
+  if (state !== 'recording' && length > 0) {
+    if (offGrid) {
+      const tempo =
+        meter && `${loopBpm(meter, length)} BPM in ${meter.numerator}/${meter.denominator}`
+      parts.push({
+        short: tempo ? `Off tempo: loop is ${tempo}` : 'Off tempo',
+        full: `${tempo ? `This loop is ${tempo}. ` : ''}The tempo is different now, so it no longer lines up with the bar.`,
+      })
+    }
+    if (unsaved) parts.push({ short: 'Not saved', full: 'Not saved.' })
+  }
+  return {
+    text: parts.map((p) => p.short).join(' · '),
+    full: parts.map((p) => p.full).join(' '),
+  }
 }
 
 /** The Looper's readout and buttons, for the inspector. A footswitch does the same (MIDI Control). */
@@ -91,24 +110,14 @@ export function LooperControls({ rig, muted }: { rig: LooperRig; muted: boolean 
   const notice = useLoopStore((s) => s.notice)
   if (!status) return null
   const list = status.maxLength === 0 ? [] : buttons(status)
+  const said = messages(status, list)
+  const missing = status.state === 'empty' ? notice : null
+  const title = busy ? undefined : missing || said.full || undefined
   return (
     <div className={styles.looper} data-tour="looper-controls">
-      <div>
-        {/* Always there, so that the panel keeps its height. */}
-        <p className={styles.note} aria-live="polite">
-          <LooperReadout status={status} muted={muted} size="panel" />
-          {busy ? (
-            <LoopActivityText />
-          ) : status.state === 'empty' && notice ? (
-            notice
-          ) : (
-            ((status.halfSpeed || status.reverse) &&
-              list.find((b) => b.action === 'overdub')?.blocked) ||
-            (status.offGrid && offGridText(status))
-          )}
-        </p>
-      </div>
-
+      <LooperReadout status={status} muted={muted} title={title}>
+        {busy ? <LoopActivityText /> : missing || said.text}
+      </LooperReadout>
       {list.length > 0 && (
         <div className={styles.buttons} role="group" aria-label="Looper">
           {list.map(({ action, label, active, blocked }) => (

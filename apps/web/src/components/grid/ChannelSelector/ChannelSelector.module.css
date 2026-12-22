@@ -11,51 +11,10 @@
   flex-wrap: wrap;
 }
 
+/* Two by two. */
 .column {
-  position: relative;
-  display: flex;
+  flex-shrink: 0;
   max-width: 66px;
-}
-
-.column .scenes {
-  overflow-wrap: anywhere;
-}
-
-/* Leaves the knobs their one row on small desktop windows. */
-@media (max-width: 1099px) {
-  .column {
-    width: 66px;
-    padding-left: 32px;
-  }
-
-  .column .scenes {
-    font-size: 9px;
-  }
-}
-
-.column .slot,
-.column .current {
-  flex: 1;
-  min-height: 0;
-}
-
-.slot,
-.current {
-  position: relative;
-  display: inline-flex;
-}
-
-/* A bar under the letter, as colour alone would not do. */
-.current::after {
-  content: '';
-  position: absolute;
-  bottom: 5px;
-  left: calc(50% - 5px);
-  width: 10px;
-  height: 2px;
-  background: currentColor;
-  color: var(--ink-1);
-  pointer-events: none;
 }
 
 /* Never used: outlined with dashes, so that it does not depend on colour. */
@@ -115,5 +74,9 @@
   .letter {
     min-width: 40px;
     min-height: 40px;
+  }
+
+  .column {
+    max-width: 96px;
   }
 }
