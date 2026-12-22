@@ -65,6 +65,12 @@ inline constexpr BlockId kOutRailId = -2;
 inline constexpr size_t kMaxModelBytes = 32u * 1024u * 1024u;
 inline constexpr size_t kMaxIrBytes = 8u * 1024u * 1024u;
 
+// Longest IR a cab block installs; the rest is cut, with a short fade. File size
+// alone does not bound an IR, since resampling can multiply its length. Ten seconds
+// is longer than a large hall's decay, and at 192 kHz it still fits kMaxIrBytes as
+// the 32-bit float WAV that LoadIr keeps for saving.
+inline constexpr double kMaxIrSeconds = 10.0;
+
 // ── Automation slot map (issue #121) ─────────────────────────────────────
 // VST3/AU/CLAP hosts require a fixed parameter list declared once at
 // construction with ids that persist across sessions, but rigs are dynamic
@@ -374,7 +380,8 @@ class AudioEngine {
   // (attenuate-only, issue #365): peak-normalized commercial IRs otherwise
   // carry ~+20 dB of broadband convolution gain into the block. Quiet IRs
   // install verbatim. The retained save/restore source keeps the original
-  // samples; restore re-runs this same leveling.
+  // samples; restore re-runs this same leveling. An IR longer than kMaxIrSeconds
+  // is cut to that length, in the retained source too.
   void LoadIr(BlockId id, const float* samples, int length);
 
   // Install an IR from the bytes of a WAV file, decoding and - if the file's rate
@@ -383,7 +390,7 @@ class AudioEngine {
   // decoded. This is the entry point for every platform without an
   // AudioContext.decodeAudioData to lean on (desktop, plugin, mobile). Not
   // real-time safe. Same unit-energy leveling as LoadIr; the retained bytes
-  // stay the original file.
+  // stay the original file. An IR longer than kMaxIrSeconds is cut to that length.
   int LoadIrWav(BlockId id, const uint8_t* bytes, size_t size);
   void UnloadIr(BlockId id);
   // Length of the IR installed on the block, 0 if none (or not a cab).

@@ -371,7 +371,7 @@ int32_t openaxe_relay_ping_poll(OpenAxeGraph* graph, int32_t* out_latency_sample
 // so a caller with a 44.1kHz IR in a 48kHz graph should resample first. Passing
 // null/0 clears it (the block returns to passthrough), and it is a no-op for
 // every other block kind. The samples are copied, so the caller may free them
-// immediately.
+// immediately. An IR longer than 10 seconds is cut there, with a short fade.
 //
 // Not real-time safe - it allocates and transforms the IR - so suspend audio
 // around it, exactly like model loading. Convolution itself adds no latency.
@@ -382,7 +382,7 @@ void openaxe_load_ir(OpenAxeGraph* graph, int32_t block_id, const float* samples
 // the graph's rate when they differ, so every front end gets the same result from
 // the same file. Returns the number of samples installed, or 0 if the block isn't
 // a cab or the file can't be decoded - which is also how an unsupported or
-// corrupt file reports itself, rather than by throwing.
+// corrupt file reports itself, rather than by throwing. Cut at 10 seconds, as above.
 //
 // This is what a desktop app or plugin uses: only a browser has
 // AudioContext.decodeAudioData to hand it float samples instead. Not real-time

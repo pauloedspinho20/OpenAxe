@@ -225,6 +225,12 @@ void TestRejectsMalformedInput() {
   const auto adpcm = BuildWav(0x0011, 1, 48000, 4, data);
   OPENAXE_EXPECT(!DecodeWav(adpcm.data(), adpcm.size()).has_value());
 
+  // Sample rates nothing records at, which would ask a resampler for a huge output.
+  for (const uint32_t rate : {0u, 1u, 7999u, 768001u}) {
+    const auto odd_rate = BuildWav(1, 1, rate, 16, data);
+    OPENAXE_EXPECT(!DecodeWav(odd_rate.data(), odd_rate.size()).has_value());
+  }
+
   // No data chunk at all.
   const auto empty = BuildWav(1, 1, 48000, 16, {});
   OPENAXE_EXPECT(!DecodeWav(empty.data(), empty.size()).has_value());
