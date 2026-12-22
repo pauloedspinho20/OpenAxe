@@ -9,6 +9,8 @@ import {
 import { useGraphStore, type BlockInstance } from '../../../state/graphStore'
 import { useEngineVersion } from '../../../state/engineVersion'
 import { useSelection } from '../../../state/selection'
+import { useCopyToScenes } from '../CopyToScenesDialog/CopyToScenesDialog'
+import { removeBlockFromPreset } from '../sceneBlockMessages'
 import { canMoveTo } from '../../../engine/graphValidation'
 import type { GraphRig } from '../../../engine/GraphRig'
 import { GRID_ROWS, GRID_COLS, jack } from '../../../engine/gridConfig'
@@ -98,7 +100,8 @@ function BlockCardImpl({
   useEngineVersion((s) => s.version)
   const block = rig?.getBlock(instance.id) ?? null
   const isEffect = EFFECT_KINDS.has(instance.kind)
-  const hasBypass = isEffect || NAM_MODEL_KINDS.has(instance.kind)
+  const hasBypass = isEffect || instance.kind === 'cab' || NAM_MODEL_KINDS.has(instance.kind)
+  const hasScenes = useGraphStore((s) => s.scenes !== null)
   // A string selector: the card re-renders only when its own name changes
   // (a second Send placed elsewhere turns this one into "Send 1"), never on
   // another block's knob drag.
@@ -270,6 +273,15 @@ function BlockCardImpl({
           } satisfies ContextMenuItem,
         ]
       : []),
+    ...(hasScenes
+      ? [
+          {
+            id: 'copy-to-scenes',
+            label: 'Copy settings to scenes',
+            onSelect: () => useCopyToScenes.setState({ blockId: instance.id }),
+          } satisfies ContextMenuItem,
+        ]
+      : []),
     {
       id: 'disconnect',
       label: 'Disconnect all cables',
@@ -296,7 +308,7 @@ function BlockCardImpl({
       label: 'Remove block',
       danger: true,
       onSelect: () => {
-        useGraphStore.getState().removeBlock(instance.id)
+        removeBlockFromPreset(instance.id)
         useSelection.getState().clear()
       },
     },

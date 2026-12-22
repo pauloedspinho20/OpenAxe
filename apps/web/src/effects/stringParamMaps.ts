@@ -39,40 +39,50 @@ const MODE_MAP: Record<string, Record<string, number>> = {
   'pitch-shifter': { detune: 0, whammy: 1 },
 }
 
-/** Map a UI string value to the core's numeric enum, or undefined if not one. */
-export function mapStringParam(kind: BlockKind, key: string, value: string): number | undefined {
+function enumFor(kind: BlockKind, key: string): Record<string, number> | undefined {
   switch (key) {
     case 'stereo':
-      return STEREO_MAP[value]
+      return STEREO_MAP
     case 'type':
-      return FILTER_TYPE_MAP[value]
+      return FILTER_TYPE_MAP
     case 'env_direction':
-      return ENV_DIRECTION_MAP[value]
+      return ENV_DIRECTION_MAP
     case 'wah_voice':
-      return WAH_VOICE_MAP[value]
+      return WAH_VOICE_MAP
     case 'slope':
-      return SLOPE_MAP[value]
+      return SLOPE_MAP
     case 'low_slope':
     case 'high_slope':
-      return EQ_SLOPE_MAP[value]
+      return EQ_SLOPE_MAP
     case 'band1_type':
     case 'band2_type':
-      return EQ_BAND_TYPE_MAP[value]
+      return EQ_BAND_TYPE_MAP
     case 'freeze':
-      return FREEZE_MAP[value]
+      return FREEZE_MAP
     case 'speed':
-      return SPEED_MAP[value]
+      return SPEED_MAP
     case 'shape':
-      return SHAPE_MAP[value]
+      return SHAPE_MAP
     case 'stereo_mode':
-      return STEREO_MODE_MAP[value]
+      return STEREO_MODE_MAP
     case 'script':
-      return SCRIPT_MAP[value]
+      return SCRIPT_MAP
     case 'character':
-      return CHARACTER_MAP[value]
+      return CHARACTER_MAP
     case 'mode':
-      return MODE_MAP[kind]?.[value]
+      return MODE_MAP[kind]
     default:
       return undefined
   }
+}
+
+/** Map a UI string value to the core's numeric enum, or undefined if not one. */
+export function mapStringParam(kind: BlockKind, key: string, value: string): number | undefined {
+  return enumFor(kind, key)?.[value]
+}
+
+/** The UI string for a value read back from the core, or undefined if it has none. */
+export function unmapStringParam(kind: BlockKind, key: string, value: number): string | undefined {
+  const names = enumFor(kind, key)
+  return names && Object.keys(names).find((name) => names[name] === Math.round(value))
 }

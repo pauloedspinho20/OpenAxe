@@ -369,6 +369,42 @@ int main() {
     openaxe_graph_destroy(g);
   }
 
+  // ── Scenes (issue #712): slot actions change scene ────────────────
+  {
+    OpenAxeGraph* g = openaxe_graph_create();
+    const auto press = [&](int number) {
+      const auto bytes = Bytes({0xB0, number, 127});
+      return openaxe_midi_handle_message(g, bytes.data(), 3, 0, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
+    };
+    OPENAXE_EXPECT(openaxe_midi_add_mapping(g, OPENAXE_MIDI_CC, 0, 20, OPENAXE_MIDI_ACTION_SLOT, 5, 0) == 1);
+    OPENAXE_EXPECT(openaxe_midi_add_mapping(g, OPENAXE_MIDI_CC, 0, 21, OPENAXE_MIDI_ACTION_NEXT_SLOT, 0, 0) == 1);
+    OPENAXE_EXPECT(openaxe_midi_add_mapping(g, OPENAXE_MIDI_CC, 0, 22, OPENAXE_MIDI_ACTION_PREV_SLOT, 0, 0) == 1);
+    OPENAXE_EXPECT(openaxe_midi_add_mapping(g, OPENAXE_MIDI_CC, 0, 23, OPENAXE_MIDI_ACTION_NEXT_SCENE, 0, 0) == 1);
+    OPENAXE_EXPECT(press(20) == 1);  // no scenes yet: only reported
+    OPENAXE_EXPECT(openaxe_midi_scene_changes(g) == 0);
+    openaxe_enable_scenes(g);
+    OPENAXE_EXPECT(press(20) == 1 && openaxe_current_scene(g) == 5);
+    press(21); press(21); press(21);
+    OPENAXE_EXPECT(openaxe_current_scene(g) == 0);
+    press(22);
+    OPENAXE_EXPECT(openaxe_current_scene(g) == 7);
+    OPENAXE_EXPECT(openaxe_midi_scene_changes(g) == 5);
+    OPENAXE_EXPECT(press(23) == 1);  // a preset change is the front end's
+    OPENAXE_EXPECT(press(99) == 0);
+    OPENAXE_EXPECT(openaxe_current_scene(g) == 7 && openaxe_midi_scene_changes(g) == 5);
+
+    std::vector<char> doc(static_cast<size_t>(openaxe_serialize_state(g, nullptr, 0)) + 1);
+    openaxe_serialize_state(g, doc.data(), static_cast<int32_t>(doc.size()));
+    OpenAxeGraph* h = openaxe_graph_create();
+    OPENAXE_EXPECT(openaxe_load_state(h, doc.data()) == OPENAXE_LOAD_STATE_OK);
+    OPENAXE_EXPECT(openaxe_midi_mapping_count(h) == 4);
+    std::swap(g, h);
+    press(21);
+    OPENAXE_EXPECT(openaxe_current_scene(g) == 0);
+    openaxe_graph_destroy(g);
+    openaxe_graph_destroy(h);
+  }
+
   if (::openaxe::test::g_failures == 0) {
     std::printf("api_midi_test passed\n");
     return 0;

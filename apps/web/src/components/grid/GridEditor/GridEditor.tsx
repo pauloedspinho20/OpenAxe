@@ -1,3 +1,4 @@
+import { AllScenesLabel } from '../../scenes/AllScenesLabel/AllScenesLabel'
 import { useCallback, useMemo, useRef, useState } from 'react'
 
 import type { AudioEngineActions, AudioEngineState } from '@/hooks/useAudioEngine'
@@ -24,6 +25,7 @@ import { TunerDialog } from '../TunerDialog/TunerDialog'
 import { Tuner } from '@/components/Tuner/Tuner'
 import { blockInstanceLabel } from '../blockOptions'
 import { BlockActionSheet } from '../BlockActionSheet/BlockActionSheet'
+import { CopyToScenesDialog } from '../CopyToScenesDialog/CopyToScenesDialog'
 import { useSelection } from '../../../state/selection'
 import { useIsMobile } from '../../../hooks/useViewport'
 
@@ -580,6 +582,7 @@ export function GridEditor({
             />
 
             <RailMasterKnob />
+            <AllScenesLabel stacked />
 
             <LiveStereoMeter
               label="Output"
@@ -678,6 +681,8 @@ export function GridEditor({
           onMobileClose={() => setInspectorOpen(false)}
         />
       )}
+
+      <CopyToScenesDialog />
 
       {displayActionSheet && (
         <BlockActionSheet

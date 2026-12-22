@@ -9,6 +9,8 @@ import { toast } from '@openaxe/ui'
 import { actionKey, actionLabel } from './actions'
 import { executeMidiAction, executeMidiParamAction } from './dispatch'
 import { formatMidiMatch, isTriggerEdge, messageMatches, parseMidiMessage } from './message'
+import { presetScenesEnabled } from '../config/presetScenes'
+import { doneByEngine, openHostMidi } from './hostMidi'
 import { openNativeMidi } from './nativeMidi'
 import { forwardSynthMidi } from './synthMidi'
 import { getOpenAxe, getShellKind, type OpenAxeMidiDeviceRules } from '../native/openaxe'
@@ -32,10 +34,14 @@ let nativeSession: NativeMidiSession | null = null
 const boundInputs = new Set<MidiInputLike>()
 const learnTimeouts = new Map<string, ReturnType<typeof setTimeout>>()
 
-/** The desktop shell reads MIDI natively (its webview has no Web MIDI). The
- * plugin doesn't: its MIDI arrives on the host's event bus instead. */
+/** The plugin's MIDI comes from the DAW (issue #712, with preset scenes). */
+function usesHostMidi(): boolean {
+  return getShellKind() === 'plugin' && presetScenesEnabled()
+}
+
+/** The desktop shell reads MIDI natively (its webview has no Web MIDI). */
 function usesNativeMidi(): boolean {
-  return getShellKind() === 'desktop'
+  return getShellKind() === 'desktop' || usesHostMidi()
 }
 
 export function isMidiSupported(): boolean {
@@ -97,7 +103,7 @@ async function connectNativeMidi(): Promise<void> {
   if (!bridge) return
   if (nativeSession) return
   try {
-    nativeSession = await openNativeMidi(bridge)
+    nativeSession = await (usesHostMidi() ? openHostMidi(bridge) : openNativeMidi(bridge))
     access = nativeSession.access
     access.onstatechange = refreshInputs
     refreshInputs()
@@ -403,7 +409,7 @@ function dispatchDecodedMessage(
     }
     return
   }
-  if (!isTriggerEdge(message)) return
+  if (!isTriggerEdge(message) || doneByEngine(message.deviceId, hit.action)) return
   executeMidiAction(hit.action)
 }
 

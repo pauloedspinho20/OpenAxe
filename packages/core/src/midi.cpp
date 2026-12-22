@@ -66,6 +66,8 @@ std::string ActionKey(const MidiAction& action) {
     case ActionKind::kScene: return "scene:" + std::to_string(action.scene);
     case ActionKind::kNextScene: return "nextScene";
     case ActionKind::kPrevScene: return "prevScene";
+    case ActionKind::kNextSlot: return "nextSlot";
+    case ActionKind::kPrevSlot: return "prevSlot";
   }
   return "";
 }
@@ -76,6 +78,8 @@ std::string ActionLabel(const MidiAction& action) {
     case ActionKind::kScene: return "Scene " + std::to_string(action.scene + 1);
     case ActionKind::kNextScene: return "Next Scene";
     case ActionKind::kPrevScene: return "Previous Scene";
+    case ActionKind::kNextSlot: return "Next Slot";
+    case ActionKind::kPrevSlot: return "Previous Slot";
   }
   return "";
 }
@@ -91,7 +95,9 @@ bool IsValidAction(const MidiAction& action) {
     case ActionKind::kSlot: return action.slot >= 0 && action.slot < 8;
     case ActionKind::kScene: return action.scene >= 0 && action.scene < 64;
     case ActionKind::kNextScene:
-    case ActionKind::kPrevScene: return true;
+    case ActionKind::kPrevScene:
+    case ActionKind::kNextSlot:
+    case ActionKind::kPrevSlot: return true;
   }
   return false;
 }

@@ -5,10 +5,13 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <shared_mutex>
 #include <string>
+#include <thread>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "openaxe/block.h"
@@ -475,7 +478,15 @@ class AudioEngine {
   // next buffer: effects crossfade to the new values, bypass and trims fade, tails
   // ring out. The last of several calls wins. False before EnableScenes or out of range.
   bool RecallScene(int scene);
-  int CurrentScene() const { return scene_.load(std::memory_order_acquire); }
+  int CurrentScene() const { return scene_.current.load(std::memory_order_acquire); }
+  // Make the calling thread's per-block setters and getters work on `scene`, while
+  // the current one plays on and every other thread keeps editing that. Lock-free.
+  // One thread at a time: false while another holds it. End it from the same thread.
+  bool BeginSceneEdit(int scene);
+  void EndSceneEdit();
+  // What to call a scene, for the UI and the rig document. Any thread but audio.
+  void SetSceneLabel(int scene, std::string name, std::string color);
+  std::pair<std::string, std::string> GetSceneLabel(int scene) const;  // name, colour
   // Linear gain after the rig and before the master level, 0..kMaxSceneLevel.
   // Lock-free; glides over 10 ms. No-op before EnableScenes.
   void SetSceneLevel(int scene, float gain);
@@ -728,6 +739,7 @@ class AudioEngine {
   // kLearnCompleted when learn mode was active and consumed the message.
   MidiHandleResult HandleMidiMessage(const uint8_t* data, size_t size,
                                      int32_t sample_offset = 0);
+  int32_t MidiSceneChanges() const { return midi_scene_changes_.load(std::memory_order_acquire); }
 
   // ── Session-state carryover for gapless switching (issue #367) ──────
   // Copies session-level (non-preset) state from `other` into this engine:
@@ -853,7 +865,23 @@ class AudioEngine {
   };
 
   // Scenes (issue #711).
-  std::atomic<int> scene_{0};
+  struct SceneSelection {
+    std::atomic<int> current{0};
+    // Who edits another scene, and which. `editor` is set before `edited`.
+    std::atomic<int> edited{kNoEdit};
+    std::atomic<std::thread::id> editor{};
+    static constexpr int kNoEdit = -1;
+    static constexpr int kClaimed = -2;
+    // The scene the calling thread edits.
+    int ForThisThread() const {
+      const int other = edited.load(std::memory_order_acquire);
+      if (other >= 0 && editor.load(std::memory_order_relaxed) == std::this_thread::get_id()) return other;
+      return current.load(std::memory_order_acquire);
+    }
+  };
+  SceneSelection scene_;
+  mutable std::mutex scene_labels_mutex_;
+  std::array<std::pair<std::string, std::string>, kSceneCount> scene_labels_;
   std::atomic<bool> scenes_enabled_{false};
   std::array<std::atomic<float>, kSceneCount> scene_levels_{1.0f, 1.0f, 1.0f, 1.0f,
                                                             1.0f, 1.0f, 1.0f, 1.0f};
@@ -1084,6 +1112,7 @@ class AudioEngine {
   // reading and, when learning, upgrades to exclusive to bind.
   mutable std::shared_mutex midi_mutex_;
   std::vector<midi::MidiMapping> midi_mappings_;
+  std::atomic<int32_t> midi_scene_changes_{0};
   std::optional<midi::MidiAction> midi_learn_target_;
 };
 

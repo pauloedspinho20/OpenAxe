@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { setPresetScenesForTests } from '../config/presetScenes'
 import { IN_RAIL, OUT_RAIL, jack } from '../engine/gridConfig'
 import { NativeGraphRig } from './NativeGraphRig'
 import type { OpenAxeBridge, OpenAxeIdResult } from './openaxe'
@@ -352,5 +353,103 @@ describe('NativeGraphRig', () => {
 
     rig.setTunerMuted(true)
     expect(calls.setTunerMuted).toHaveBeenCalledWith({ muted: true })
+  })
+})
+
+describe('preset scenes (issue #712)', () => {
+  afterEach(() => setPresetScenesForTests(false))
+
+  function fakeShell() {
+    const calls: Record<string, unknown>[] = []
+    const ok = (extra = {}) => Promise.resolve({ ok: true, ...extra })
+    const bridge = new Proxy({} as OpenAxeBridge, {
+      get:
+        (_target, method: string) =>
+        (args: Record<string, unknown> = {}) => {
+          calls.push({ call: method, ...args })
+          return ok(method === 'scenes' ? { current: 0, levels: Array(8).fill(1) } : {})
+        },
+    })
+    return { bridge, calls }
+  }
+
+  it('writes a silent scene in one message, and none of what scenes share', async () => {
+    setPresetScenesForTests(true)
+    const { bridge, calls } = fakeShell()
+    const rig = new NativeGraphRig(bridge)
+    await rig.enableScenes()
+    calls.length = 0
+    rig.scenes!.writeBlock(3, 'd', 'delay', {
+      params: { model: 'tape', feedback: 0.25, input_level: 0.5 },
+      bypass: true,
+    })
+    rig.scenes!.writeBlock(3, 'r', 'return', { params: { relayMuted: 1, relayLink: 2 } })
+    expect(calls.map((c) => [c.call, c.op, c.scene])).toEqual([
+      ['scenes', 'write', 3],
+      ['scenes', 'write', 3],
+    ])
+    expect(calls[0]!.writes).toEqual([
+      { method: 'setBlockTrim', blockId: 'd', input: 0.5 },
+      { method: 'setDelayModel', blockId: 'd', model: 'tape' },
+      { method: 'setParam', blockId: 'd', key: 'feedback', value: 0.25 },
+      { method: 'setBypass', blockId: 'd', bypassed: true },
+    ])
+    expect(calls[1]!.writes).toEqual([
+      { method: 'setRelayMuted', blockId: 'r', muted: true },
+      { method: 'setBypass', blockId: 'r', bypassed: false },
+    ])
+  })
+
+  it('stays without scenes when the switch is off or the shell is too old', async () => {
+    const { bridge, calls } = fakeShell()
+    const off = new NativeGraphRig(bridge)
+    await off.enableScenes()
+    expect([off.scenes, calls.length]).toEqual([null, 0])
+    setPresetScenesForTests(true)
+    const old = new NativeGraphRig({
+      scenes: () => Promise.reject(new Error('missing')),
+    } as unknown as OpenAxeBridge)
+    await old.enableScenes()
+    expect(old.scenes).toBeNull()
+  })
+
+  it("adopts a DAW project's scenes, and does not write them back", async () => {
+    setPresetScenesForTests(true)
+    const { bridge, calls } = fakeShell()
+    const scene = (feedback: number) => ({ bypass: false, params: { feedback } })
+    const state = {
+      schemaVersion: 2,
+      activeScene: 4,
+      scenes: Array.from({ length: 8 }, (_, i) => (i === 4 ? { name: 'Solo', color: 'blue' } : {})),
+      blocks: [
+        {
+          id: '0',
+          kind: 'delay',
+          row: 0,
+          col: 0,
+          params: {},
+          scenes: Array.from({ length: 8 }, (_, i) => scene(i / 10)),
+        },
+      ],
+      edges: [],
+    }
+    const rig = new NativeGraphRig(
+      new Proxy(bridge, {
+        get: (target, method: string) =>
+          method === 'getState'
+            ? () => Promise.resolve({ ok: true, state })
+            : Reflect.get(target, method),
+      }),
+    )
+    const adopted = (await rig.adoptFromCore())!
+    expect(adopted.blocks[0]!.params.feedback).toBe(0.4)
+    expect(adopted.scenes!.activeScene).toBe(4)
+    expect(adopted.scenes!.scenes[4]).toMatchObject({ name: 'Solo', color: 'blue' })
+    await rig.enableScenes(adopted.scenes!.scenes)
+    calls.length = 0
+    adopted.scenes!.scenes.forEach((s, i) =>
+      rig.scenes!.writeBlock(i, '0', 'delay', s.blocks['0']!),
+    )
+    expect(calls).toEqual([])
   })
 })

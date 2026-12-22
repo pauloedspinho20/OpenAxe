@@ -30,6 +30,7 @@
 #include "openaxe/monitor_tap.h"
 
 #include "editor.h"
+#include "host_midi_queue.h"
 
 namespace openaxe_vst3 {
 class VstBridge;
@@ -126,6 +127,9 @@ class OpenAxePlugin final : public iplug::Plugin {
   // plugin's getTap used to return empty arrays, so anything fed by waveform
   // data read flat inside a DAW. Written by ProcessBlock, read by the bridge on
   // the UI thread; the seqlock inside means the audio thread never waits.
+  // The DAW's MIDI since the last call, for the plugin window.
+  std::vector<std::array<uint8_t, 3>> DrainHostMidi() { return host_midi_.Drain(); }
+
   openaxe::TapFrame ReadTap(bool input, unsigned int max_frames) const {
     return tap_.Read(input, max_frames);
   }
@@ -204,6 +208,7 @@ class OpenAxePlugin final : public iplug::Plugin {
    // (openaxe/api.h), and PLUG_CHANNEL_IO is "1-1 2-2".
    static constexpr int kMaxChans = 2;
    mutable openaxe::MonitorTap tap_;
+   openaxe_vst3::HostMidiQueue host_midi_;
 
    mutable std::vector<float> scratch_in_;
    mutable std::vector<float> scratch_out_;

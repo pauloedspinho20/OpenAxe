@@ -5,6 +5,7 @@
  * actual file download/upload (the UI/UX epic wires these to buttons).
  */
 import type { PresetBlockData, PresetEdgeData, Preset } from './types'
+import { readScenes } from './scenes'
 
 export function presetToJson(preset: Preset): string {
   return JSON.stringify(preset, null, 2)
@@ -51,6 +52,10 @@ function validatePreset(value: unknown): Preset {
     validateEdge(edge)
   }
 
+  const blocks = preset.blocks as PresetBlockData[]
+  const scenes = readScenes(preset.scenes, blocks)
+  const active = preset.activeScene as number
+
   return {
     id: preset.id as string,
     name: preset.name as string,
@@ -58,10 +63,11 @@ function validatePreset(value: unknown): Preset {
     favorite: typeof preset.favorite === 'boolean' ? preset.favorite : false,
     createdAt: typeof preset.createdAt === 'number' ? preset.createdAt : Date.now(),
     updatedAt: typeof preset.updatedAt === 'number' ? preset.updatedAt : Date.now(),
-    blocks: preset.blocks as PresetBlockData[],
+    blocks,
     edges: preset.edges as PresetEdgeData[],
     masterLevel: preset.masterLevel as number,
     masterMuted: preset.masterMuted as boolean,
+    ...(scenes && { scenes, activeScene: scenes[active] ? active : 0 }),
   }
 }
 

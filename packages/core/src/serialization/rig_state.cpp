@@ -308,6 +308,9 @@ std::string SerializeState(const AudioEngine& engine, bool embed_assets) {
     for (int s = 0; s < engine::kSceneCount; ++s) {
       Value scene = Value::Object();
       scene.Set("level", Value::Number(engine.GetSceneLevel(s)));
+      const auto [name, color] = engine.GetSceneLabel(s);
+      if (!name.empty()) scene.Set("name", Value::String(name));
+      if (!color.empty()) scene.Set("color", Value::String(color));
       list.items().push_back(std::move(scene));
     }
     root.Set("scenes", std::move(list));
@@ -461,6 +464,12 @@ std::string SerializeState(const AudioEngine& engine, bool embed_assets) {
             break;
           case midi::ActionKind::kPrevScene:
             action.Set("kind", Value::String("prevScene"));
+            break;
+          case midi::ActionKind::kNextSlot:
+            action.Set("kind", Value::String("nextSlot"));
+            break;
+          case midi::ActionKind::kPrevSlot:
+            action.Set("kind", Value::String("prevSlot"));
             break;
         }
         entry.Set("action", std::move(action));
@@ -1065,6 +1074,11 @@ LoadOutcome LoadState(AudioEngine& engine, const char* json_text) {
         if (const Value* level = scenes->items()[index].Find("level"); level != nullptr && level->IsNumber()) {
           engine.SetSceneLevel(s, static_cast<float>(level->AsNumber()));
         }
+        const auto text = [&](const char* key) {
+          const Value* value = scenes->items()[index].Find(key);
+          return value != nullptr && value->IsString() ? *value->AsString() : std::string();
+        };
+        engine.SetSceneLabel(s, text("name"), text("color"));
       }
       for (const DocBlock& doc_block : placed) {
         const Value* list = doc_block.entry->Find("scenes");
@@ -1234,6 +1248,10 @@ LoadOutcome LoadState(AudioEngine& engine, const char* json_text) {
           action.kind = midi::ActionKind::kNextScene;
         } else if (kind_str == "prevScene") {
           action.kind = midi::ActionKind::kPrevScene;
+        } else if (kind_str == "nextSlot") {
+          action.kind = midi::ActionKind::kNextSlot;
+        } else if (kind_str == "prevSlot") {
+          action.kind = midi::ActionKind::kPrevSlot;
         } else {
           ++outcome.stats.midi_skipped;
           continue;

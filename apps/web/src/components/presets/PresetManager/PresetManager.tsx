@@ -8,6 +8,7 @@ import { capturePreset } from '../../../presets/capture'
 import { applyPreset } from '../../../presets/apply'
 import { deletePreset, getPreset, listPresets, savePreset } from '../../../presets/presetStore'
 import { downloadPresetAsFile, readPresetFromFile } from '../../../presets/presetIO'
+import { presetScenesEnabled } from '../../../config/presetScenes'
 import { PRESET_SLOT_COUNT } from '../../../presets/presetBank'
 import type { Preset } from '../../../presets/types'
 import type { GraphRig } from '../../../engine/GraphRig'
@@ -33,6 +34,12 @@ export interface PresetManagerProps {
   context: AudioContext | null
 }
 
+/** Keeps the loaded preset's saved copy in step, so its next Save does not undo a change made here. */
+function refreshCurrent(preset: Preset): void {
+  const { saved, setSaved } = useCurrentPresetStore.getState()
+  if (saved?.id === preset.id) setSaved(preset)
+}
+
 type ConfirmState =
   | { kind: 'delete'; slot: number | null; presetId: string; name: string }
   | { kind: 'overwrite'; slot: number; name: string }
@@ -50,6 +57,8 @@ type ConfirmState =
  */
 export function PresetManager({ rig, context }: PresetManagerProps) {
   const isMobile = useIsMobile()
+  const withScenes = presetScenesEnabled()
+  const filterable = isMobile || withScenes
   const open = usePresetManager((s) => s.open)
   const pickTarget = usePresetManager((s) => s.pickTarget)
   const closeManager = usePresetManager((s) => s.closeManager)
@@ -59,6 +68,10 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
   const [newName, setNewName] = useState('')
   const [renamingSlot, setRenamingSlot] = useState<number | null>(null)
   const [renameValue, setRenameValue] = useState('')
+  const [taggingSlot, setTaggingSlot] = useState<number | null>(null)
+  const [tagsValue, setTagsValue] = useState('')
+  /** The preset waiting for its new place in the list. */
+  const [movingSlot, setMovingSlot] = useState<number | null>(null)
   const [savingSlot, setSavingSlot] = useState<number | null>(null)
   const [saveName, setSaveName] = useState('')
   const [confirm, setConfirm] = useState<ConfirmState | null>(null)
@@ -98,6 +111,8 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
       setFilterQuery('')
       setFilledOnly(false)
       setActionSheetTarget(null)
+      setTaggingSlot(null)
+      setMovingSlot(null)
     }
   }, [open])
 
@@ -109,7 +124,7 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
   const normalizedQuery = filterQuery.trim().toLowerCase()
   const visibleBankSlots = useMemo(() => {
     const all = Array.from({ length: PRESET_SLOT_COUNT }, (_, i) => i)
-    if (!isMobile || (!filledOnly && !normalizedQuery)) return all
+    if (!filterable || (!filledOnly && !normalizedQuery)) return all
     return all.filter((slot) => {
       const presetId = bankSlots[slot]
       const preset = presetId ? (presetsById.get(presetId) ?? null) : null
@@ -123,15 +138,15 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
         preset.tags.some((t) => t.toLowerCase().includes(normalizedQuery))
       )
     })
-  }, [isMobile, filledOnly, normalizedQuery, bankSlots, presetsById])
+  }, [filterable, filledOnly, normalizedQuery, bankSlots, presetsById])
   const visibleUnplaced = useMemo(() => {
-    if (!isMobile || !normalizedQuery) return unplaced
+    if (!filterable || !normalizedQuery) return unplaced
     return unplaced.filter(
       (preset) =>
         preset.name.toLowerCase().includes(normalizedQuery) ||
         preset.tags.some((t) => t.toLowerCase().includes(normalizedQuery)),
     )
-  }, [isMobile, normalizedQuery, unplaced])
+  }, [filterable, normalizedQuery, unplaced])
 
   if (!open) return null
 
@@ -219,6 +234,7 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
       createdAt: existing.createdAt,
     })
     await savePreset(updated)
+    refreshCurrent(updated)
     toast.info(`Updated preset in slot ${slot + 1}`, {
       description: `"${existing.name}" now holds the current rig`,
     })
@@ -298,13 +314,17 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
       // the SceneBar's Save button diffs against.
       const bankSlot = bankSlots.indexOf(preset.id)
       const { activeScene, activeSlot } = useSceneStore.getState()
+      const makeCurrent = (slot: number) => {
+        if (presetScenesEnabled()) usePresetBankStore.getState().setActive(slot)
+        else useSceneStore.getState().assignSlot(activeScene, activeSlot, slot)
+      }
       if (bankSlot >= 0) {
-        useSceneStore.getState().assignSlot(activeScene, activeSlot, bankSlot)
+        makeCurrent(bankSlot)
       } else {
         const firstEmpty = bankSlots.findIndex((s) => s == null)
         if (firstEmpty >= 0) {
           setBankSlot(firstEmpty, preset.id)
-          useSceneStore.getState().assignSlot(activeScene, activeSlot, firstEmpty)
+          makeCurrent(firstEmpty)
         } else {
           toast.warning(
             `Loaded "${preset.name}", but every preset slot is full - not added to the scene`,
@@ -374,13 +394,39 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
     if (existing) {
       const renamed = { ...existing, name: trimmed, updatedAt: Date.now() }
       await savePreset(renamed)
+      refreshCurrent(renamed)
       await refresh()
       toast.info(`Renamed to "${trimmed}"`)
     }
   }
 
+  const startTagging = (slot: number, preset: Preset) => {
+    setTaggingSlot(slot)
+    setTagsValue(preset.tags.join(', '))
+  }
+
+  const commitTags = async (slot: number) => {
+    const id = bankSlots[slot]
+    setTaggingSlot(null)
+    const existing = id ? await getPreset(id) : null
+    if (!existing) return
+    const tags = [...new Set(tagsValue.split(',').map((tag) => tag.trim()))].filter(Boolean)
+    if (tags.join() === existing.tags.join()) return
+    const updated = { ...existing, tags, updatedAt: Date.now() }
+    await savePreset(updated)
+    refreshCurrent(updated)
+    await refresh()
+  }
+
+  const moveHere = (slot: number) => {
+    if (movingSlot !== null) usePresetBankStore.getState().swapSlots(movingSlot, slot)
+    setMovingSlot(null)
+  }
+
   const handleToggleFavorite = async (preset: Preset) => {
-    await savePreset({ ...preset, favorite: !preset.favorite, updatedAt: Date.now() })
+    const updated = { ...preset, favorite: !preset.favorite, updatedAt: Date.now() }
+    await savePreset(updated)
+    refreshCurrent(updated)
     await refresh()
   }
 
@@ -437,6 +483,20 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
             }}
             onBlur={() => void commitRename(slot)}
           />
+        ) : taggingSlot === slot ? (
+          <InputField
+            autoFocus
+            className={styles.nameInput}
+            aria-label={`Tags for ${preset?.name ?? 'preset'}`}
+            placeholder="Tags, separated by commas"
+            value={tagsValue}
+            onChange={(e) => setTagsValue(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') void commitTags(slot)
+              if (e.key === 'Escape') setTaggingSlot(null)
+            }}
+            onBlur={() => void commitTags(slot)}
+          />
         ) : preset ? (
           <div className={styles.rowInfo}>
             <span className={styles.rowName}>{preset.name}</span>
@@ -451,7 +511,20 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
           </div>
         )}
         <div className={styles.rowActions}>
-          {pickTarget ? (
+          {movingSlot !== null ? (
+            <HardwareButton
+              size="small"
+              label={movingSlot === slot ? 'Cancel' : preset ? 'Swap' : 'Move here'}
+              ariaLabel={
+                movingSlot === slot
+                  ? 'Cancel moving'
+                  : preset
+                    ? `Swap with ${preset.name}`
+                    : `Move to slot ${slot + 1}`
+              }
+              onClick={() => moveHere(slot)}
+            />
+          ) : pickTarget ? (
             preset ? (
               <HardwareButton
                 size="small"
@@ -502,6 +575,23 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
                   ariaLabel={`Rename ${preset.name}`}
                   onClick={() => startRename(slot)}
                 />
+                {withScenes && (
+                  <>
+                    <HardwareButton
+                      size="small"
+                      label="Tags"
+                      ariaLabel={`Edit tags of ${preset.name}`}
+                      onClick={() => startTagging(slot, preset)}
+                    />
+                    <HardwareButton
+                      size="small"
+                      label="Move"
+                      ariaLabel={`Move ${preset.name}`}
+                      title="Swap places with another preset or an empty slot"
+                      onClick={() => setMovingSlot(slot)}
+                    />
+                  </>
+                )}
                 <HardwareButton
                   size="small"
                   label="Export"
@@ -645,7 +735,7 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
             ? `ASSIGN TO SCENE ${pickTarget.scene + 1} · SLOT ${pickTarget.slot + 1}`
             : 'PRESETS'
         }
-        width="min(680px, 92vw)"
+        width={withScenes ? 'min(860px, 92vw)' : 'min(680px, 92vw)'}
         maxHeight="min(80svh, 720px)"
         zIndex={300}
         mobilePresentation="fullscreen"
@@ -694,7 +784,7 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
           </div>
         )}
 
-        {isMobile && (
+        {filterable && (
           <div className={styles.filterBar} data-tour="presets-search">
             <InputField
               type="search"
@@ -715,6 +805,12 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
 
         {!pickTarget && !rig && (
           <p className={styles.hint}>Power on to save the current grid as a preset.</p>
+        )}
+        {movingSlot !== null && (
+          <p className={styles.hint} role="status">
+            Choose the new place for "{presetsById.get(bankSlots[movingSlot] ?? '')?.name}". A
+            preset already there takes slot {movingSlot + 1}.
+          </p>
         )}
         {error && <p className={styles.error}>{error}</p>}
         {missingAssetsNote && <p className={styles.hint}>{missingAssetsNote}</p>}
@@ -765,6 +861,27 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
                   startRename(slot)
                 }}
               />
+            )}
+            {displayActionSheet.slot !== null && withScenes && (
+              <>
+                <HardwareButton
+                  label="Edit tags"
+                  fullWidth
+                  onClick={() => {
+                    const { slot, preset } = displayActionSheet
+                    setActionSheetTarget(null)
+                    startTagging(slot!, preset)
+                  }}
+                />
+                <HardwareButton
+                  label="Move"
+                  fullWidth
+                  onClick={() => {
+                    setMovingSlot(displayActionSheet.slot)
+                    setActionSheetTarget(null)
+                  }}
+                />
+              </>
             )}
             {displayActionSheet.slot === null && (
               <HardwareButton

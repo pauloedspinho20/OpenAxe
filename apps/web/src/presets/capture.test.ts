@@ -41,12 +41,12 @@ describe('capturePreset', () => {
     expect(preset.favorite).toBe(false)
   })
 
-  it('captures each block from the store with its position and live params', () => {
+  it('captures each block from the store with its position and params, ahead of a live block that lags', () => {
     const rig = createMockRig({
-      b1: createMockBlock({ getParams: () => ({ drive: 0.8 }) }),
+      b1: createMockBlock({ getParams: () => ({ drive: 0.1 }) }),
     })
     useGraphStore.setState({
-      blocks: [{ id: 'b1', kind: 'compressor', row: 1, col: 2, params: {} }],
+      blocks: [{ id: 'b1', kind: 'compressor', row: 1, col: 2, params: { drive: 0.8 } }],
     })
 
     const preset = capturePreset('p1', 'My Tone', rig, useGraphStore)

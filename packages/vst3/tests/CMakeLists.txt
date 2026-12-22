@@ -34,6 +34,23 @@ target_link_libraries(openaxe_vst3_state_test PRIVATE $<LINK_LIBRARY:WHOLE_ARCHI
 target_include_directories(openaxe_vst3_state_test PRIVATE ../src ${CMAKE_CURRENT_SOURCE_DIR}/..)
 add_test(NAME vst3_state COMMAND openaxe_vst3_state_test)
 
+# The plugin bridge's preset scenes (issue #712), with a stand-in for iPlug2.
+add_executable(openaxe_vst3_scene_bridge_test scene_bridge_test.cpp ../src/vst_bridge.cpp
+  ../src/plugin_state.cpp ../src/asset_loading.cpp ../src/editor.cpp
+  ../../shared/src/secure_storage.cpp ../../shared/src/app_storage.cpp
+  ../../shared/src/storage_bridge.cpp ../../shared/src/monitor_tap.cpp ../../shared/src/ui_url.cpp)
+target_link_libraries(openaxe_vst3_scene_bridge_test PRIVATE $<LINK_LIBRARY:WHOLE_ARCHIVE,openaxe_core>)
+if(TARGET nlohmann_json)
+  target_link_libraries(openaxe_vst3_scene_bridge_test PRIVATE nlohmann_json::nlohmann_json)
+endif()
+if(APPLE)
+  target_link_libraries(openaxe_vst3_scene_bridge_test PRIVATE "-framework Security" "-framework CoreFoundation")
+elseif(WIN32)
+  target_link_libraries(openaxe_vst3_scene_bridge_test PRIVATE crypt32)
+endif()
+target_include_directories(openaxe_vst3_scene_bridge_test PRIVATE stubs ../src ${CMAKE_CURRENT_SOURCE_DIR}/.. ${CMAKE_CURRENT_SOURCE_DIR}/../../shared/include)
+add_test(NAME vst3_scene_bridge COMMAND openaxe_vst3_scene_bridge_test)
+
 add_executable(openaxe_vst3_asset_test asset_loading_test.cpp ../src/asset_loading.cpp)
 target_link_libraries(openaxe_vst3_asset_test PRIVATE $<LINK_LIBRARY:WHOLE_ARCHIVE,openaxe_core>)
 target_include_directories(openaxe_vst3_asset_test PRIVATE ../src ${CMAKE_CURRENT_SOURCE_DIR}/..)

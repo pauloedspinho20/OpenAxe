@@ -2,7 +2,9 @@ import type { BlockKind } from '../engine/blocks/Block'
 import { getParamSchema } from '../effects/paramSchema'
 import { applyMidiParamValue } from '../midi/params'
 import { forwardSynthMidi } from '../midi/synthMidi'
-import { SceneNavigator } from '../scenes/sceneNavigator'
+import { executeMidiAction } from '../midi/dispatch'
+import { actionLabel } from '../midi/actions'
+import { presetScenesEnabled } from '../config/presetScenes'
 import { useGraphStore } from '../state/graphStore'
 import { useMotionStore } from '../state/motionStore'
 import { clamp01 } from './calibration'
@@ -32,6 +34,12 @@ export const RIG_GESTURE_ACTIONS: readonly { value: RigGestureAction; label: str
   { value: 'nextScene', label: 'Next scene' },
   { value: 'prevScene', label: 'Previous scene' },
 ]
+
+/** Once presets hold scenes (issue #712), a slot is a scene and a scene is a preset. */
+export function rigGestureActionLabel(value: RigGestureAction): string {
+  if (presetScenesEnabled()) return actionLabel({ kind: value })
+  return RIG_GESTURE_ACTIONS.find((a) => a.value === value)?.label ?? value
+}
 
 export type ReadyMadeRigSetupId = 'mouth-wah' | 'head-tilt-volume' | 'neck-up-boost'
 
@@ -200,7 +208,7 @@ export function describeRigGesture(gesture: GestureId): string | null {
   const state = useMotionStore.getState()
   if (!state.rigArmed || !state.rigPresetGesturesEnabled) return null
   const action = state.rigGestureBindings[gesture]
-  return RIG_GESTURE_ACTIONS.find((a) => a.value === action)?.label ?? null
+  return action ? rigGestureActionLabel(action) : null
 }
 
 /**
@@ -213,18 +221,5 @@ export function dispatchRigGesture(gesture: GestureId): void {
   const action = state.rigGestureBindings[gesture]
   if (!action) return
 
-  switch (action) {
-    case 'nextScene':
-      void SceneNavigator.nextScene({ source: 'midi' })
-      break
-    case 'prevScene':
-      void SceneNavigator.prevScene({ source: 'midi' })
-      break
-    case 'nextSlot':
-      void SceneNavigator.nextSlot({ source: 'midi' })
-      break
-    case 'prevSlot':
-      void SceneNavigator.prevSlot({ source: 'midi' })
-      break
-  }
+  executeMidiAction({ kind: action })
 }

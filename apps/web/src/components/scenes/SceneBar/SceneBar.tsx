@@ -2,18 +2,15 @@ import { useEffect, useRef, useState } from 'react'
 import type { GraphRig } from '../../../engine/GraphRig'
 import { SceneNavigator } from '../../../scenes/sceneNavigator'
 import { SLOTS_PER_SCENE } from '../../../scenes/types'
-import { useGraphStore } from '../../../state/graphStore'
 import { useCurrentPresetStore } from '../../../state/currentPresetStore'
 import { usePresetBankStore } from '../../../state/presetBankStore'
 import { useSceneStore } from '../../../state/sceneStore'
 import { useSceneManager } from '../../../state/sceneManager'
 import { usePresetManager } from '../../../state/presetManager'
-import { useSettingsStore } from '../../../state/settingsStore'
-import { capturePreset } from '../../../presets/capture'
-import { hasUnsavedChanges } from '../../../presets/unsavedChanges'
 import { getPreset, listPresets, savePreset } from '../../../presets/presetStore'
-import { BottomSheet, Dialog, HardwareButton, HardwareSwitch, InputField, toast } from '@openaxe/ui'
+import { BottomSheet, Dialog, HardwareButton, InputField, toast } from '@openaxe/ui'
 import { useIsMobile } from '../../../hooks/useViewport'
+import { usePresetSaving } from '../../presets/usePresetSaving'
 import styles from './SceneBar.module.css'
 
 export interface SceneBarProps {
@@ -48,14 +45,6 @@ export function SceneBar({ rig }: SceneBarProps) {
   const [names, setNames] = useState<Map<string, string>>(new Map())
   const [renamingSlot, setRenamingSlot] = useState<number | null>(null)
   const [renameValue, setRenameValue] = useState('')
-  const [saveBusy, setSaveBusy] = useState(false)
-  const [namingOpen, setNamingOpen] = useState(false)
-  const [confirmOpen, setConfirmOpen] = useState(false)
-  const [dontAskAgain, setDontAskAgain] = useState(false)
-  const warnUnsavedPreset = useSettingsStore((s) => s.warnUnsavedPreset)
-  // Preset switch waiting on the user's decision about unsaved edits.
-  const pendingRef = useRef<(() => void) | null>(null)
-  const [newName, setNewName] = useState('')
   const wasPresetManagerOpen = useRef(false)
   const isMobile = useIsMobile()
   const [mobileSlotMenu, setMobileSlotMenu] = useState<number | null>(null)
@@ -94,102 +83,14 @@ export function SceneBar({ rig }: SceneBarProps) {
     wasPresetManagerOpen.current = presetManagerOpen
   }, [presetManagerOpen])
 
-  // Recomputed in the selector so SceneBar only re-renders when dirty state flips.
-  const isDirty = useGraphStore((s) => hasUnsavedChanges(rig, saved, switching, s.blocks.length))
-
-  const handleSaveNew = async (): Promise<boolean> => {
-    if (!rig) return false
-    const { activeScene: sceneIdx, activeSlot: slotIdx } = useSceneStore.getState()
-    const bank = usePresetBankStore.getState()
-    const firstEmpty = bank.slots.findIndex((s) => s == null)
-    if (firstEmpty < 0) {
-      toast.warning('Every preset slot is full', {
-        description: 'Free one in the Presets library first.',
-      })
-      return false
-    }
-    const name = newName.trim() || `Preset ${firstEmpty + 1}`
-    setSaveBusy(true)
-    try {
-      const created = capturePreset(crypto.randomUUID(), name, rig, useGraphStore, { tags: [] })
-      await savePreset(created)
-      bank.setSlot(firstEmpty, created.id)
-      useSceneStore.getState().assignSlot(sceneIdx, slotIdx, firstEmpty)
-      useCurrentPresetStore.getState().setSaved(created)
-      await refreshNames()
-      setNamingOpen(false)
-      setNewName('')
-      finishPending()
-      toast.success(`Saved "${created.name}"`, {
-        description: `Placed in slot ${slotIdx + 1} of scene ${sceneIdx + 1}`,
-      })
-      return true
-    } finally {
-      setSaveBusy(false)
-    }
-  }
-
-  const handleSaveCurrent = async (): Promise<boolean> => {
-    if (!rig) return false
-    if (!saved) {
-      setNewName('')
-      setNamingOpen(true)
-      return false
-    }
-    setSaveBusy(true)
-    try {
-      const updated = capturePreset(saved.id, saved.name, rig, useGraphStore, {
-        tags: saved.tags,
-        favorite: saved.favorite,
-        createdAt: saved.createdAt,
-      })
-      await savePreset(updated)
-      useCurrentPresetStore.getState().setSaved(updated)
-      await refreshNames()
-      toast.success(`Saved changes to "${updated.name}"`)
-      return true
-    } finally {
-      setSaveBusy(false)
-    }
-  }
-
-  /**
-   * Run a preset switch, first asking what to do with unsaved edits - unless
-   * the user turned that question off (Settings → General), in which case the
-   * edits are discarded, as DISCARD would.
-   */
-  const guardUnsaved = (action: () => void) => {
-    if (!isDirty || !warnUnsavedPreset) {
-      action()
-      return
-    }
-    pendingRef.current = action
-    setDontAskAgain(false)
-    setConfirmOpen(true)
-  }
-
-  const finishPending = () => {
-    const action = pendingRef.current
-    pendingRef.current = null
-    action?.()
-  }
-
-  const cancelPending = () => {
-    pendingRef.current = null
-    setConfirmOpen(false)
-  }
-
-  const handleConfirmSave = async () => {
-    setConfirmOpen(false)
-    if (!saved) {
-      // Empty slot: needs a name first; the switch continues once it's saved.
-      setNewName('')
-      setNamingOpen(true)
-      return
-    }
-    if (await handleSaveCurrent()) finishPending()
-    else pendingRef.current = null
-  }
+  const saving = usePresetSaving(rig, {
+    onSaved: refreshNames,
+    place: (bankSlot) => {
+      useSceneStore.getState().assignSlot(activeScene, activeSlot, bankSlot)
+      return `Placed in slot ${activeSlot + 1} of scene ${activeScene + 1}`
+    },
+  })
+  const { isDirty, saveBusy, saveTitle, guardUnsaved, saveCurrent } = saving
 
   if (!hydrated) return null
   const scene = scenes[activeScene]
@@ -228,16 +129,6 @@ export function SceneBar({ rig }: SceneBarProps) {
   }
 
   const sceneLabel = scene.name || `Scene ${activeScene + 1}`
-  const saveTitle = !rig
-    ? 'Power on to save'
-    : !saved
-      ? isDirty
-        ? 'Save the grid as a new preset in this slot'
-        : 'Add a block to save a new preset'
-      : isDirty
-        ? 'Save changes to the current preset'
-        : 'No changes to save'
-
   const menuSlotBank = displaySlotMenu !== null ? scene.slots[displaySlotMenu] : null
   const menuPresetId = menuSlotBank != null ? (bankSlots[menuSlotBank] ?? null) : null
   const menuSlotName = menuPresetId ? (names.get(menuPresetId) ?? '') : null
@@ -329,7 +220,7 @@ export function SceneBar({ rig }: SceneBarProps) {
               label="SAVE"
               variant={isDirty ? 'accent' : 'default'}
               disabled={!isDirty || saveBusy}
-              onClick={() => void handleSaveCurrent()}
+              onClick={() => void saveCurrent()}
               title={saveTitle}
             />
           </div>
@@ -447,7 +338,7 @@ export function SceneBar({ rig }: SceneBarProps) {
                   label="SAVE"
                   variant={isDirty ? 'accent' : 'default'}
                   disabled={!isDirty || saveBusy}
-                  onClick={() => void handleSaveCurrent()}
+                  onClick={() => void saveCurrent()}
                   title={saveTitle}
                 />
               </div>
@@ -542,81 +433,7 @@ export function SceneBar({ rig }: SceneBarProps) {
         )}
       </Dialog>
 
-      <Dialog
-        open={confirmOpen}
-        onClose={cancelPending}
-        title="Unsaved changes"
-        mobilePresentation="sheet"
-      >
-        <p>
-          {saved
-            ? `"${saved.name}" has changes that haven't been saved.`
-            : 'This slot has a rig that has not been saved as a preset.'}{' '}
-          Switching presets will lose them.
-        </p>
-        {/* Only DISCARD honours this: turning the warning off means "switch and
-            discard", so saving or cancelling must not quietly change it. */}
-        <HardwareSwitch
-          labelPosition="left"
-          label="Don't ask again"
-          checked={dontAskAgain}
-          onChange={setDontAskAgain}
-        />
-        {dontAskAgain && (
-          <p className={styles.confirmHint}>
-            Applies when you discard. Turn the warning back on in Settings → General.
-          </p>
-        )}
-        <div className={styles.nameForm}>
-          <HardwareButton label="CANCEL" onClick={cancelPending} fullWidth />
-          <HardwareButton
-            label="DISCARD"
-            variant="danger"
-            fullWidth
-            onClick={() => {
-              if (dontAskAgain) useSettingsStore.getState().setWarnUnsavedPreset(false)
-              setConfirmOpen(false)
-              finishPending()
-            }}
-          />
-          <HardwareButton
-            label={saved ? 'SAVE & SWITCH' : 'SAVE'}
-            variant="accent"
-            fullWidth
-            disabled={saveBusy}
-            onClick={() => void handleConfirmSave()}
-          />
-        </div>
-      </Dialog>
-
-      <Dialog
-        open={namingOpen}
-        onClose={() => {
-          setNamingOpen(false)
-          pendingRef.current = null
-        }}
-        title="Save preset"
-        mobilePresentation="sheet"
-      >
-        <form
-          className={styles.nameForm}
-          onSubmit={(e) => {
-            e.preventDefault()
-            void handleSaveNew()
-          }}
-        >
-          <InputField
-            autoFocus
-            type="text"
-            className={styles.renameInput}
-            placeholder="Preset name"
-            aria-label="Preset name"
-            value={newName}
-            onChange={(e) => setNewName(e.target.value)}
-          />
-          <HardwareButton label="SAVE" onClick={() => void handleSaveNew()} disabled={saveBusy} />
-        </form>
-      </Dialog>
+      {saving.dialogs}
     </>
   )
 }

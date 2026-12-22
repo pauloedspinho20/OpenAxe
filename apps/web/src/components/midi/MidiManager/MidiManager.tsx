@@ -7,6 +7,8 @@ import { actionKey, actionLabel, type MidiAction } from '../../../midi/actions'
 import { formatMidiMatch, messageMatches } from '../../../midi/message'
 import { CAMERA_MIDI_DEVICE_ID } from '../../../midi/types'
 import { getShellKind } from '../../../native/openaxe'
+import { presetScenesEnabled } from '../../../config/presetScenes'
+import { PRESET_SLOT_COUNT } from '../../../presets/presetBank'
 import { SCENE_COUNT, SLOTS_PER_SCENE } from '../../../scenes/types'
 import { getParamSchema } from '../../../effects/paramSchema'
 import { useGraphStore, type BlockInstance } from '../../../state/graphStore'
@@ -133,6 +135,9 @@ function MidiManagerBody() {
   }, [])
 
   const isPlugin = getShellKind() === 'plugin'
+  // Issue #712: slots are the preset's scenes, and a jump goes to a preset.
+  const withScenes = presetScenesEnabled()
+  const jumpCount = withScenes ? PRESET_SLOT_COUNT : SCENE_COUNT
   const connected = supported && permission === 'granted'
   const cameraEnabled = !isPlugin && (devices[CAMERA_MIDI_DEVICE_ID]?.enabled ?? true)
   const canMap = connected || cameraEnabled
@@ -202,7 +207,9 @@ function MidiManagerBody() {
       {canMap && (
         <>
           <div className={styles.section} data-tour="midi-mappings">
-            <span className={styles.sectionTitle}>Preset Slot Triggers</span>
+            <span className={styles.sectionTitle}>
+              {withScenes ? 'Scene Triggers' : 'Preset Slot Triggers'}
+            </span>
             {Array.from({ length: SLOTS_PER_SCENE }, (_, i) => (
               <MappingRow key={i} action={{ kind: 'slot', slot: i }} />
             ))}
@@ -212,24 +219,28 @@ function MidiManagerBody() {
             <span className={styles.sectionTitle}>Navigation</span>
             <MappingRow action={{ kind: 'nextScene' }} />
             <MappingRow action={{ kind: 'prevScene' }} />
+            {withScenes && <MappingRow action={{ kind: 'nextSlot' }} />}
+            {withScenes && <MappingRow action={{ kind: 'prevSlot' }} />}
           </div>
 
           <div className={styles.section} data-tour="midi-learn">
-            <span className={styles.sectionTitle}>Scene Jump Triggers</span>
+            <span className={styles.sectionTitle}>
+              {withScenes ? 'Preset Triggers' : 'Scene Jump Triggers'}
+            </span>
             <div className={styles.addRow}>
               <input
                 type="number"
                 min={1}
-                max={SCENE_COUNT}
+                max={jumpCount}
                 value={jumpSceneInput}
                 onChange={(e) => setJumpSceneInput(e.target.value)}
                 className={styles.numberInput}
-                aria-label="Scene number"
+                aria-label={withScenes ? 'Preset number' : 'Scene number'}
               />
               <HardwareButton
                 label="Add & Learn"
                 onClick={() => {
-                  const n = Math.min(SCENE_COUNT, Math.max(1, Number(jumpSceneInput) || 1))
+                  const n = Math.min(jumpCount, Math.max(1, Number(jumpSceneInput) || 1))
                   armLearn({ kind: 'scene', scene: n - 1 })
                 }}
               />

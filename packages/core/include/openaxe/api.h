@@ -671,6 +671,17 @@ int32_t openaxe_current_scene(OpenAxeGraph* graph);
 void openaxe_set_scene_level(OpenAxeGraph* graph, int32_t scene, float level);
 float openaxe_get_scene_level(OpenAxeGraph* graph, int32_t scene);
 
+// Edit a scene that is not playing: until openaxe_end_scene_edit, the per-block
+// setters and getters called on this thread work on `scene`. What plays, and what
+// other threads edit, does not change. Returns 0, with nothing begun, if another
+// thread is doing this, out of range, or while scenes are off. Not for the audio thread.
+int32_t openaxe_begin_scene_edit(OpenAxeGraph* graph, int32_t scene);
+void openaxe_end_scene_edit(OpenAxeGraph* graph);
+
+// A scene's name and colour id, UTF-8, kept for the UI in openaxe_serialize_state.
+// Not for the audio thread. No-op while scenes are off.
+void openaxe_set_scene_label(OpenAxeGraph* graph, int32_t scene, const char* name, const char* color);
+
 // Give the current scene another reverb algorithm or delay model without
 // interrupting the sound, unlike openaxe_set_reverb_algorithm and
 // openaxe_set_delay_model: the old one rings out, and going back to a type finds
@@ -820,6 +831,8 @@ typedef enum OpenAxeMidiActionKind {
   OPENAXE_MIDI_ACTION_SCENE = 1,       // scene 0-63, absolute jump
   OPENAXE_MIDI_ACTION_NEXT_SCENE = 2,
   OPENAXE_MIDI_ACTION_PREV_SCENE = 3,
+  OPENAXE_MIDI_ACTION_NEXT_SLOT = 4,
+  OPENAXE_MIDI_ACTION_PREV_SLOT = 5,
 } OpenAxeMidiActionKind;
 
 // How many mappings are stored.
@@ -873,6 +886,9 @@ int32_t openaxe_midi_message_matches(OpenAxeMidiMessageType msg_type,
 // "dispatched a bound action", 2 for "learn completed" (the message was
 // consumed to create a binding, not dispatched). When it returns 1 or 2,
 // out params (all optional) echo what fired or was learned.
+//
+// While the rig has its eight scenes, a slot action is a scene change, and this
+// makes it: SLOT recalls that scene, NEXT_SLOT / PREV_SLOT step round the eight.
 int32_t openaxe_midi_handle_message(OpenAxeGraph* graph,
                                        const uint8_t* data, int32_t size,
                                        int32_t sample_offset,
@@ -881,6 +897,9 @@ int32_t openaxe_midi_handle_message(OpenAxeGraph* graph,
                                        OpenAxeMidiMessageType* out_match_type,
                                        int32_t* out_match_channel,
                                        int32_t* out_match_number);
+// How many scene changes openaxe_midi_handle_message has made. A front end that
+// polls it reads openaxe_current_scene when it moves. Safe from any thread.
+int32_t openaxe_midi_scene_changes(OpenAxeGraph* graph);
 
 // openaxe_load_state's result.
 typedef enum OpenAxeLoadStateResult {

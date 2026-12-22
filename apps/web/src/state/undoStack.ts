@@ -26,6 +26,11 @@ export class UndoStack<T> {
     this.future = []
   }
 
+  /** Swap the current state for one that is not a step of its own. Keeps both histories. */
+  replace(current: T): void {
+    this.current = current
+  }
+
   /** Step back one state, or return null if there's nothing to undo. */
   undo(): T | null {
     const previous = this.past.pop()

@@ -357,6 +357,11 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
       return
     }
 
+    this.dispatch(module, message, reply)
+    if (reply) this.port.postMessage(reply)
+  }
+
+  dispatch(module, message, reply) {
     try {
       switch (message.type) {
         case 'addBlock': {
@@ -453,6 +458,14 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
             if (reverbControl !== undefined && ctx.kinds.get(message.block) === this.reverbKind) {
               module._openaxe_set_reverb_control(ctx.graph, coreBlock, reverbControl, message.value)
             } else {
+              // With scenes on, a model this scene has not used yet has to be prepared.
+              if (message.key === 'model' && this.scenesOn(module, ctx.graph)) {
+                const model = Math.round(message.value)
+                if (module._openaxe_select_delay_model(ctx.graph, coreBlock, model) === 1) {
+                  if (reply) reply.ok = true
+                  break
+                }
+              }
               const index = this.paramIndex(module, ctx.graph, coreBlock, message.key)
               if (index >= 0) module._openaxe_set_param(ctx.graph, coreBlock, index, message.value)
             }
@@ -467,7 +480,12 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
           if (coreBlock !== null && coreBlock >= 0) {
             const algo = REVERB_ALGORITHM[message.algorithm]
             if (algo !== undefined && ctx.kinds.get(message.block) === this.reverbKind) {
-              module._openaxe_set_reverb_algorithm(ctx.graph, coreBlock, algo)
+              // With scenes on, the old algorithm rings out instead of being cut.
+              if (this.scenesOn(module, ctx.graph)) {
+                module._openaxe_select_reverb_algorithm(ctx.graph, coreBlock, algo)
+              } else {
+                module._openaxe_set_reverb_algorithm(ctx.graph, coreBlock, algo)
+              }
             }
           }
           if (reply) reply.ok = true
@@ -1100,6 +1118,46 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
           reply.ok = true
           break
         }
+        // Scenes (issue #712): eight sets of settings held by the core.
+        case 'enableScenes': {
+          const ctx = this.graphContext(message, reply)
+          if (!ctx) break
+          if (typeof module._openaxe_enable_scenes !== 'function') {
+            reply.error = 'scenes unsupported by this WASM build'
+            break
+          }
+          module._openaxe_enable_scenes(ctx.graph)
+          reply.ok = true
+          break
+        }
+        case 'recallScene': {
+          const ctx = this.graphContext(message, reply)
+          if (!ctx) break
+          reply.ok = module._openaxe_recall_scene(ctx.graph, message.scene) === 1
+          break
+        }
+        case 'setSceneLevel': {
+          const ctx = this.graphContext(message, reply)
+          if (!ctx) break
+          module._openaxe_set_scene_level(ctx.graph, message.scene, message.level)
+          reply.ok = true
+          break
+        }
+        case 'writeScene': {
+          const ctx = this.graphContext(message, reply)
+          if (!ctx) break
+          // The scene that is playing never changes.
+          if (module._openaxe_begin_scene_edit(ctx.graph, message.scene) !== 1) {
+            reply.error = `no scene ${message.scene}`
+            break
+          }
+          for (const write of message.writes) {
+            this.dispatch(module, { ...write, stage: message.stage }, { ok: false })
+          }
+          module._openaxe_end_scene_edit(ctx.graph)
+          reply.ok = true
+          break
+        }
         case 'switchActive': {
           reply.active =
             typeof module._openaxe_switch_active === 'function' &&
@@ -1134,9 +1192,15 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
           reply.error = `unknown message type "${message.type}"`
       }
     } catch (error) {
-      reply.error = String(error)
+      if (reply) reply.error = String(error)
     }
-    if (reply) this.port.postMessage(reply)
+  }
+
+  scenesOn(module, graph) {
+    return (
+      typeof module._openaxe_scenes_enabled === 'function' &&
+      module._openaxe_scenes_enabled(graph) === 1
+    )
   }
 
   /**

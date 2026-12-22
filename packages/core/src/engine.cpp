@@ -775,7 +775,7 @@ struct AudioEngine::BlockState {
   // Eight scenes, or one that all eight entries point at before EnableScenes.
   std::array<std::unique_ptr<SceneSettings>, kSceneCount> scene_owners;
   std::array<SceneSettings*, kSceneCount> scenes{};
-  const std::atomic<int>* selected_scene = nullptr;  // the engine's scene_
+  const SceneSelection* selected_scene = nullptr;  // the engine's scene_
 
   // What a caller on any thread edits: the selected scene's settings and its
   // type's lane, both picked once, so one edit can never straddle two scenes.
@@ -787,7 +787,7 @@ struct AudioEngine::BlockState {
     SceneSettings::Values& values;
   };
   EditView Edit() const {
-    const int index = selected_scene ? selected_scene->load(std::memory_order_acquire) : 0;
+    const int index = selected_scene ? selected_scene->ForThisThread() : 0;
     SceneSettings& scene = *scenes[static_cast<size_t>(index)];
     const int type = scene.type.load(std::memory_order_acquire);
     return {scene, type, *lanes[LaneIndex(type)].load(std::memory_order_acquire),
@@ -2659,7 +2659,7 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
   const bool pinging = ping_state_.load(std::memory_order_acquire) == kPingRunning;
   const int meter_window = static_cast<int>(kMeterHoldSeconds * sample_rate_);
   // Read once, so that every block changes scene in the same buffer (#711).
-  const int scene = scene_.load(std::memory_order_acquire);
+  const int scene = CurrentScene();
   const int glide_frames = static_cast<int>(kBypassFadeSeconds * sample_rate_);
 
   // Populate logical rail inputs 0..kMaxRailInputs-1 (issue #697).
@@ -3999,9 +3999,19 @@ AudioEngine::MidiHandleResult AudioEngine::HandleMidiMessage(const uint8_t* data
         result.kind = MidiHandleResult::kDispatched;
         result.action = mapping.action;
         result.match = mapping.match;
-        return result;
+        break;
       }
     }
+  }
+  if (result.action && ScenesEnabled()) {
+    int scene = -1;
+    switch (result.action->kind) {
+      case midi::ActionKind::kSlot: scene = result.action->slot; break;
+      case midi::ActionKind::kNextSlot: scene = (CurrentScene() + 1) % kSceneCount; break;
+      case midi::ActionKind::kPrevSlot: scene = (CurrentScene() + kSceneCount - 1) % kSceneCount; break;
+      default: break;
+    }
+    if (RecallScene(scene)) midi_scene_changes_.fetch_add(1, std::memory_order_release);
   }
   return result;
 }
@@ -4208,9 +4218,11 @@ void AudioEngine::EnableScenes() {
 void AudioEngine::DisableScenes() {
   if (!block_states_.empty()) return;
   scenes_enabled_.store(false, std::memory_order_release);
-  scene_.store(0, std::memory_order_release);
+  scene_.current.store(0, std::memory_order_release);
   for (auto& level : scene_levels_) level.store(1.0f, std::memory_order_relaxed);
   scene_glide_ = {};
+  std::lock_guard<std::mutex> lock(scene_labels_mutex_);
+  scene_labels_ = {};
 }
 
 std::optional<AudioEngine::SceneSnapshot> AudioEngine::ReadScene(BlockId id, int scene) const {
@@ -4242,8 +4254,36 @@ std::optional<AudioEngine::SceneSnapshot> AudioEngine::ReadScene(BlockId id, int
 
 bool AudioEngine::RecallScene(int scene) {
   if (scene < 0 || scene >= kSceneCount || !scenes_enabled_.load(std::memory_order_acquire)) return false;
-  scene_.store(scene, std::memory_order_release);
+  scene_.current.store(scene, std::memory_order_release);
   return true;
+}
+
+bool AudioEngine::BeginSceneEdit(int scene) {
+  if (scene < 0 || scene >= kSceneCount || !ScenesEnabled()) return false;
+  int free = SceneSelection::kNoEdit;
+  if (!scene_.edited.compare_exchange_strong(free, SceneSelection::kClaimed, std::memory_order_acquire)) return false;
+  scene_.editor.store(std::this_thread::get_id(), std::memory_order_relaxed);
+  scene_.edited.store(scene, std::memory_order_release);
+  return true;
+}
+
+void AudioEngine::EndSceneEdit() {
+  if (scene_.edited.load(std::memory_order_acquire) >= 0 &&
+      scene_.editor.load(std::memory_order_relaxed) == std::this_thread::get_id()) {
+    scene_.edited.store(SceneSelection::kNoEdit, std::memory_order_release);
+  }
+}
+
+void AudioEngine::SetSceneLabel(int scene, std::string name, std::string color) {
+  if (scene < 0 || scene >= kSceneCount || !ScenesEnabled()) return;
+  std::lock_guard<std::mutex> lock(scene_labels_mutex_);
+  scene_labels_[static_cast<size_t>(scene)] = {std::move(name), std::move(color)};
+}
+
+std::pair<std::string, std::string> AudioEngine::GetSceneLabel(int scene) const {
+  if (scene < 0 || scene >= kSceneCount) return {};
+  std::lock_guard<std::mutex> lock(scene_labels_mutex_);
+  return scene_labels_[static_cast<size_t>(scene)];
 }
 
 void AudioEngine::SetSceneLevel(int scene, float gain) {

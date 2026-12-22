@@ -2,10 +2,16 @@
 import { render, renderHook } from '@testing-library/react'
 import { fireEvent } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { setPresetScenesForTests } from '../config/presetScenes'
 import { useSceneHotkeys } from './useSceneHotkeys'
 
-const { goToSlotMock } = vi.hoisted(() => ({ goToSlotMock: vi.fn() }))
-vi.mock('../scenes/sceneNavigator', () => ({ SceneNavigator: { goToSlot: goToSlotMock } }))
+const { goToSlotMock, selectPresetScene } = vi.hoisted(() => ({
+  goToSlotMock: vi.fn(),
+  selectPresetScene: vi.fn(),
+}))
+vi.mock('../scenes/sceneNavigator', () => ({
+  SceneNavigator: { goToSlot: goToSlotMock, selectPresetScene },
+}))
 
 describe('useSceneHotkeys', () => {
   beforeEach(() => {
@@ -20,6 +26,15 @@ describe('useSceneHotkeys', () => {
 
     fireEvent.keyDown(window, { key: '8' })
     expect(goToSlotMock).toHaveBeenCalledWith(7, { source: 'keyboard' })
+  })
+
+  it('selects a scene of the preset when presets hold scenes', () => {
+    setPresetScenesForTests(true)
+    renderHook(() => useSceneHotkeys())
+    fireEvent.keyDown(window, { key: '6' })
+    expect(selectPresetScene).toHaveBeenCalledWith(5)
+    expect(goToSlotMock).not.toHaveBeenCalled()
+    setPresetScenesForTests(false)
   })
 
   it('ignores keys outside 1-8', () => {

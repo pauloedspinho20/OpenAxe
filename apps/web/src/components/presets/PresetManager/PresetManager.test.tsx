@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, fireEvent, waitFor, act, within, configure } from '@testing-library/react'
 import { PresetManager } from './PresetManager'
+import { setPresetScenesForTests } from '../../../config/presetScenes'
 import { usePresetManager } from '../../../state/presetManager'
 import { useSceneStore } from '../../../state/sceneStore'
 import { usePresetBankStore } from '../../../state/presetBankStore'
@@ -265,6 +266,50 @@ describe('PresetManager', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: 'Assign Clean' }))
     expect(assignSpy).toHaveBeenCalledWith(1, 0, 7)
+  })
+
+  describe('with preset scenes', () => {
+    beforeEach(async () => {
+      setPresetScenesForTests(true)
+      await savePreset(makePreset('p1', 'Clean', true))
+      await savePreset(makePreset('p2', 'Lead'))
+      usePresetBankStore.getState().setSlot(0, 'p1')
+      usePresetBankStore.getState().setSlot(3, 'p2')
+      usePresetBankStore.getState().setActive(0)
+      act(() => usePresetManager.setState({ open: true }))
+      render(<PresetManager rig={null} context={null} />)
+      // Few rows, and proof that the search works on a wide screen.
+      fireEvent.click(screen.getByRole('button', { name: 'All slots' }))
+      await waitFor(() => expect(screen.getByText('Clean')).toBeInTheDocument())
+    })
+    afterEach(() => setPresetScenesForTests(false))
+
+    it('swaps two presets and keeps the loaded one active', () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Move Clean' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Swap with Lead' }))
+      const { slots, active } = usePresetBankStore.getState()
+      expect([slots[0], slots[3], active]).toEqual(['p2', 'p1', 3])
+      expect(screen.getByRole('button', { name: 'Move Clean' })).toBeInTheDocument()
+    })
+
+    it('moves nothing when cancelled', () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Move Clean' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel moving' }))
+      expect(usePresetBankStore.getState().slots[0]).toBe('p1')
+      expect(screen.getByRole('button', { name: 'Move Clean' })).toBeInTheDocument()
+    })
+
+    it('edits tags and finds presets by them', async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Edit tags of Lead' }))
+      const input = screen.getByLabelText('Tags for Lead')
+      fireEvent.change(input, { target: { value: ' solo, loud,, solo ' } })
+      fireEvent.keyDown(input, { key: 'Enter' })
+      await waitFor(() => expect(screen.getByText(/solo, loud/)).toBeInTheDocument())
+      expect((await listPresets()).find((p) => p.id === 'p2')?.tags).toEqual(['solo', 'loud'])
+      fireEvent.change(screen.getByLabelText('Filter presets'), { target: { value: 'loud' } })
+      expect(screen.queryByText('Clean')).toBeNull()
+      expect(screen.getByText('Lead')).toBeInTheDocument()
+    })
   })
 
   it('uses mobile filter bar and BottomSheet overflow actions on narrow screens', async () => {

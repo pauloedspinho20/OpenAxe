@@ -212,7 +212,8 @@ Field notes:
   fabricate an override over whatever model gets loaded later.
 - **Scenes** (issue #711) make it `"schemaVersion": 2`; a rig without them is
   still written as 1, and both load. The root gains `"activeScene": 0..7` and
-  `"scenes"`, eight `{"level": 1.0}` objects. Each block gains `"scenes"` too:
+  `"scenes"`, eight `{"level": 1.0}` objects, with a `"name"` and `"color"`
+  when the UI gave them one. Each block gains `"scenes"` too:
   eight objects with that scene's `bypass`, `inputTrim`, `outputTrim`,
   `relayMuted`, `reverbAlgorithm` / `delayModel`, `synthConfig` and `params`,
   which then no longer appear on the block itself. What all scenes share stays

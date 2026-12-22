@@ -844,8 +844,10 @@ void OpenAxePlugin::ProcessMidiMsg(const iplug::IMidiMsg& msg) {
   int size = 3;
   // PC has only 2 bytes; the third is unused but core's parser tolerates it.
   if ((msg.mStatus & 0xF0) == 0xC0) size = 2;
-  // Core returns 0 = not a trigger / no binding, 1 = dispatched, 2 = learn
-  // completed — we don't need to act on it here (the core already applied).
+  // Core changes scene by itself (issue #712), so a pedal works with the window
+  // closed. What it cannot do, such as loading a preset, the window does with
+  // the copy it gets here.
+  if (msg.mStatus >= 0x80 && msg.mStatus < 0xF0) host_midi_.Push(msg.mStatus, msg.mData1, msg.mData2);
   openaxe_midi_handle_message(graph_, data, size, msg.mOffset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
   // The note path into synth blocks (#593), alongside the mapping path. The
   // exact byte count matters here (it parses with running status):

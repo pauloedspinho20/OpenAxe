@@ -9,7 +9,10 @@ import {
   type ValidatableBlock,
 } from '../engine/graphValidation'
 import type { PresetRig, StageCapableRig, StagedPresetRig } from '../presets/types'
-import type { StagedBlockSnapshot, StagedEdgeSnapshot } from '../presets/types'
+import type { PresetScene, StagedBlockSnapshot, StagedEdgeSnapshot } from '../presets/types'
+import { presetScenesEnabled } from '../config/presetScenes'
+import type { SceneWriter } from '../engine/SceneWriter'
+import { liveSceneWriter, openNativeScenes, scenesFromCore } from './nativeScenes'
 import { NativeAnalyser, peakSineSource } from './NativeAnalyser'
 import { NativeBlock } from './NativeBlock'
 import { type OpenAxeBridge, stagedBridgeView } from './openaxe'
@@ -54,11 +57,25 @@ export class NativeGraphRig implements GraphRigControls, PresetRig, StageCapable
   private readonly mixerInputAnalysers = new Map<string, NativeAnalyser>()
   private readonly gainReductions = new Map<string, number>()
   private readonly gateGains = new Map<string, number>()
+  /** The engine's scenes (issue #712); null when they are off. */
+  scenes: SceneWriter | null = null
   private disposed = false
   private nextId = 0
 
   constructor(bridge: OpenAxeBridge) {
     this.bridge = bridge
+  }
+
+  /**
+   * Turn on the engine's scenes, if this build uses them. `known` is what they were
+   * just read to hold, so that it is not all written back.
+   */
+  async enableScenes(known?: readonly PresetScene[]): Promise<void> {
+    if (!presetScenesEnabled()) return
+    this.scenes = await openNativeScenes(this.bridge)
+    known?.forEach((scene, i) => {
+      for (const [id, settings] of Object.entries(scene.blocks)) this.scenes?.note(i, id, settings)
+    })
   }
 
   private genId(prefix: string): string {
@@ -107,6 +124,7 @@ export class NativeGraphRig implements GraphRigControls, PresetRig, StageCapable
     edges: { id: string; from: Jack; to: Jack }[]
     masterLevel: number
     masterMuted: boolean
+    scenes?: { scenes: PresetScene[]; activeScene: number }
   } | null> {
     const result = await this.bridge.getState()
     if (!result.ok || !result.state) return null
@@ -122,8 +140,12 @@ export class NativeGraphRig implements GraphRigControls, PresetRig, StageCapable
     this.gainReductions.clear()
     this.gateGains.clear()
 
+    const scenes = scenesFromCore(result.state)
     const blocks = result.state.blocks.map((b) => {
       const kind = b.kind as BlockKind
+      // With scenes, a block's own fields hold only what all of them share.
+      const own = scenes?.scenes[scenes.activeScene]?.blocks[b.id]
+      const bypass = own ? own.bypass : b.bypass
       this.blocks.set(b.id, {
         block: new NativeBlock(this.bridge, b.id, kind),
         row: b.row,
@@ -138,11 +160,11 @@ export class NativeGraphRig implements GraphRigControls, PresetRig, StageCapable
         kind,
         row: b.row,
         col: b.col,
-        ...(b.bypass === undefined ? {} : { bypass: b.bypass }),
+        ...(bypass === undefined ? {} : { bypass }),
         // A relay's link rides as a block field in the core document; the
         // store keeps it as the `relayLink` param (issue #566).
         params: {
-          ...b.params,
+          ...(own ? own.params : b.params),
           ...(b.relayLink === undefined ? {} : { [RELAY_LINK_KEY]: b.relayLink }),
           ...(b.relayHardware === undefined ? {} : { [RELAY_HARDWARE_KEY]: b.relayHardware }),
           ...(b.relayMuted === undefined ? {} : { [RELAY_MUTED_KEY]: b.relayMuted ? 1 : 0 }),
@@ -172,6 +194,7 @@ export class NativeGraphRig implements GraphRigControls, PresetRig, StageCapable
       edges,
       masterLevel: result.state.masterLevel ?? 1,
       masterMuted: result.state.masterMuted ?? false,
+      ...(scenes && { scenes }),
     }
   }
 
@@ -192,6 +215,7 @@ export class NativeGraphRig implements GraphRigControls, PresetRig, StageCapable
     }
     this.gateGains.delete(id)
     this.blocks.delete(id)
+    this.scenes?.forget(id)
     await this.bridge.removeBlock({ blockId: id })
   }
 
@@ -534,6 +558,8 @@ export class NativeGraphRig implements GraphRigControls, PresetRig, StageCapable
    */
   adoptStage(staged: StagedPresetRig): void {
     const { blocks, edges } = staged.takeEntries()
+    // The live graph is the staged one now, with or without scenes.
+    const scenes = staged.scenes ?? null
     const seen = new Set<string>()
     for (const [id, entry] of blocks) {
       seen.add(id)
@@ -557,6 +583,7 @@ export class NativeGraphRig implements GraphRigControls, PresetRig, StageCapable
     for (const [id, edge] of edges) {
       this.edges.set(id, { from: edge.from, to: edge.to })
     }
+    this.scenes = scenes && liveSceneWriter(this.bridge, scenes)
   }
 
   // ── Teardown ────────────────────────────────────────────────────────────
@@ -610,9 +637,16 @@ class NativeStagedRig implements StagedPresetRig {
   >()
   private readonly edges = new Map<string, { from: Jack; to: Jack }>()
   private settled = false
+  scenes: SceneWriter | null = null
 
   constructor(bridge: OpenAxeBridge) {
     this.staged = stagedBridgeView(bridge)
+  }
+
+  async enableScenes(): Promise<SceneWriter | null> {
+    this.assertOpen()
+    this.scenes = await openNativeScenes(this.staged)
+    return this.scenes
   }
 
   async addBlock(kind: BlockKind, row: number, col: number, id: string): Promise<string> {

@@ -72,6 +72,7 @@ export interface OpenAxeCoreState {
     relayMuted?: boolean
     /** A hardware Return's delay compensation, ms (issue #566). */
     relayCompensationMs?: number
+    scenes?: OpenAxeCoreScene[]
   }[]
   edges: {
     id: string
@@ -80,6 +81,21 @@ export interface OpenAxeCoreState {
   }[]
   masterLevel?: number
   masterMuted?: boolean
+  /** With scenes (issue #712): each block's settings are in its own `scenes` instead. */
+  activeScene?: number
+  scenes?: { level?: number; name?: string; color?: string }[]
+}
+
+/** One of a block's eight scenes in the core's document. */
+export interface OpenAxeCoreScene {
+  bypass?: boolean
+  inputTrim?: number
+  outputTrim?: number
+  reverbAlgorithm?: string
+  delayModel?: string
+  synthConfig?: Record<string, unknown>
+  relayMuted?: boolean
+  params?: Record<string, number>
 }
 
 export interface OpenAxeBlockParam {
@@ -316,6 +332,14 @@ export interface OpenAxeBridge {
     liveMuted: boolean
     tunerPort: number
   }): Promise<OpenAxeOk>
+  /**
+   * Scenes (issue #712), by `op`: `enable` answers with the current scene and the
+   * levels, `recall`, `setLevel` and `setLabel` take a `scene`, and `write` applies
+   * block calls (`writes`, each with its `method`) to a scene that is not playing.
+   */
+  scenes(
+    args: { op: string; stage?: boolean } & Record<string, unknown>,
+  ): Promise<OpenAxeOk & { current?: number; levels?: number[] }>
   /** Core metronome (issues #700). Desktop standalone only. */
   metronome(
     args: { op: string } & Record<string, unknown>,
@@ -357,6 +381,13 @@ export interface OpenAxeBridge {
   /** Messages received since the last poll, oldest first. Notes have already
    * reached the synth blocks natively; these are for the UI's mappings. */
   midiPoll(): Promise<OpenAxeMidiPoll>
+  /**
+   * The DAW's MIDI in the plugin (issue #712). `poll`: what arrived since the last
+   * call, and the scene the engine last changed to because of it (`sceneChanges`
+   * counts those). `map`: the pedals that change scene, also with the window closed.
+   */
+  hostMidi(args: { op: 'poll' }): Promise<OpenAxeHostMidi>
+  hostMidi(args: { op: 'map'; mappings: OpenAxeSceneMapping[] }): Promise<OpenAxeOk>
 
   /** Small secret store (issue #146) backed by the OS keychain (macOS/
    * Windows) or a permission-restricted file (Linux, until Secret Service
@@ -436,6 +467,20 @@ export interface OpenAxeMidiDeviceRule {
 export interface OpenAxeMidiDeviceRules {
   defaultEnabled: boolean
   devices: OpenAxeMidiDeviceRule[]
+}
+
+export interface OpenAxeHostMidi extends OpenAxeOk {
+  events: number[][]
+  sceneChanges: number
+  scene: number
+}
+
+export interface OpenAxeSceneMapping {
+  type: 'noteon' | 'cc' | 'pc'
+  channel: number
+  number: number
+  action: 'slot' | 'nextSlot' | 'prevSlot'
+  slot?: number
 }
 
 export interface OpenAxeMidiPoll extends OpenAxeOk {
@@ -669,6 +714,9 @@ class NativeBridge implements OpenAxeBridge {
   setRailLiveState(args: { auditionPort: number; liveMuted: boolean; tunerPort: number }) {
     return this.call<OpenAxeOk>('setRailLiveState', args)
   }
+  scenes(args: { op: string; stage?: boolean } & Record<string, unknown>) {
+    return this.call<OpenAxeOk & { current?: number; levels?: number[] }>('scenes', args)
+  }
   metronome(args: { op: string } & Record<string, unknown>) {
     return this.call<OpenAxeOk & { enabled?: boolean; meter?: number }>('metronome', args)
   }
@@ -719,6 +767,11 @@ class NativeBridge implements OpenAxeBridge {
   }
   midiPoll() {
     return this.call<OpenAxeMidiPoll>('midiPoll')
+  }
+  hostMidi(
+    args: { op: 'poll' } | { op: 'map'; mappings: OpenAxeSceneMapping[] },
+  ): Promise<OpenAxeHostMidi> {
+    return this.call<OpenAxeHostMidi>('hostMidi', args)
   }
   /** The core's current rig. Only the plugin implements this today — the
    * desktop shell's own state lives in the same graph but the app there

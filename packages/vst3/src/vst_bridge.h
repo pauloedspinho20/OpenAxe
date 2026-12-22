@@ -88,6 +88,9 @@ class VstBridge {
   std::string HandleSecureDelete(const std::string& argsJson);
   std::string HandleTakeStreamError(const std::string& argsJson);
   std::string HandleGetState(const std::string& argsJson);
+  // Preset scenes (issue #712); the same ops as the desktop bridge's.
+  std::string HandleScenes(const std::string& argsJson);
+  std::string HandleHostMidi(const std::string& argsJson);
   std::string HandleGetTap(const std::string& argsJson);
 
   OpenAxePlugin* plugin_ = nullptr;
@@ -119,6 +122,8 @@ class VstBridge {
   // (issue #300 D3).
   int nextBlockId_ = 0;
   int nextEdgeId_ = 0;
+  // Writing to a scene that is not playing: not news for the host. UI thread only.
+  bool writingScene_ = false;
 };
 
 }  // namespace openaxe_vst3

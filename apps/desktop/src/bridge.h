@@ -176,6 +176,12 @@ class StudioBridge {
   std::string HandleStageDiscard(const std::string& req);
   std::string HandleSwitchActive(const std::string& req);
 
+  // Preset scenes (issue #712), dispatched on "op": enable / recall {scene} /
+  // setLevel {scene, level} / setLabel {scene, name, color} / write {scene,
+  // writes: [{method, ...that handler's args}]}, which leaves the playing scene
+  // alone. All take "stage".
+  std::string HandleScenes(const std::string& req);
+
   // Small secret store (issue #146) backing the Tone3000 refresh token so it
   // survives an app restart - see secure_storage.h. Independent of the
   // graph/audio state above, so these run straight on the webview thread
@@ -199,8 +205,8 @@ class StudioBridge {
   // Control executor ------------------------------------------------------
   // Submit a task to the control thread (fire-and-forget).
   void Submit(std::function<void()> task);
-  // Submit and block until the task has run on the control thread. Must not
-  // be called from the control thread itself (no nested calls today).
+  // Submit and block until the task has run on the control thread. Runs it at
+  // once when called from there (a handler inside HandleScenes' write).
   void Call(std::function<void()> task);
   void ControlLoop();
 
