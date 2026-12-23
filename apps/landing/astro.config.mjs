@@ -130,7 +130,6 @@ export default defineConfig({
       head: [
         { tag: 'meta', attrs: { name: 'color-scheme', content: 'dark light' } },
         { tag: 'meta', attrs: { name: 'theme-color', content: '#101010' } },
-        { tag: 'meta', attrs: { property: 'og:image', content: `${SITE}/og-image.png` } },
         { tag: 'link', attrs: { rel: 'apple-touch-icon', href: '/icons/openaxe-180.png' } },
       ],
       components: {

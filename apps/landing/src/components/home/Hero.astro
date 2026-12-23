@@ -8,6 +8,7 @@ import { HardwareButton, ScreenshotFrame, StatusLed } from '@openaxe/ui'
 import rig from '../../assets/screenshots/hero-rig.webp'
 import { PLATFORMS } from '../../data/platforms'
 import { WEB_APP_URL } from '../../data/site'
+import { STATS } from '../../data/stats'
 import BrandList from '../brand/BrandList.astro'
 import DemoVideo from '../DemoVideo.astro'
 import HeroVisual from '../../heroVisual/HeroVisual'
@@ -27,8 +28,9 @@ const planned = PLATFORMS.filter((p) => p.status === 'planned')
           Free your <em>chains</em>
         </h1>
         <p class="sub enter" style="--enter-i: 1">
-          Neural Amp Modeler, IRs, 20+ effects, synthesizer, tabs, music theory, media player and
-          reactive visuals. Free and open source, in your browser, on your desktop or in your DAW.
+          Neural Amp Modeler, IRs, {STATS.effects} effects, synthesizer, tabs, music theory, media
+          player and reactive visuals. Free and open source, in your browser, on your desktop or in
+          your DAW.
         </p>
 
         <div class="actions enter" style="--enter-i: 2">

@@ -1,4 +1,7 @@
 /**
+ * Two things happen to every docs page's data here: its search and sharing tags
+ * are completed (see fixHead), and its sidebar is cut down to its own guide.
+ *
  * The docs are two guides, the user guide and the developer guide, each a
  * top-level group in the sidebar config (astro.config.mjs). A page shows only
  * the sidebar of the guide it belongs to, and its previous/next links stay
@@ -7,6 +10,7 @@
 import { defineRouteMiddleware, type StarlightRouteData } from '@astrojs/starlight/route-data'
 // Starlight's main entry declares `Astro.locals.starlightRoute`; route-data alone doesn't.
 import type {} from '@astrojs/starlight'
+import { DEFAULT_OG_IMAGE, DEFAULT_OG_IMAGE_ALT } from '../data/site'
 
 type Entry = StarlightRouteData['sidebar'][number]
 type Link = Extract<Entry, { type: 'link' }>
@@ -15,8 +19,35 @@ function links(entries: Entry[]): Link[] {
   return entries.flatMap((entry) => (entry.type === 'link' ? [entry] : links(entry.entries)))
 }
 
+// build.format 'file' gives `/docs/rig.html`; pages are served at `/docs/rig`.
+const withoutHtml = (href: string) => href.replace(/\.html(?=#|$)/, '')
+
+/**
+ * Starlight builds the canonical and og:url from the file name, so they end in
+ * `.html`, an address that redirects to the one the sitemap lists. Name the
+ * served address instead, and add the image tags Seo.astro gives other pages.
+ */
+function fixHead(head: StarlightRouteData['head'], site: URL | undefined) {
+  for (const { attrs } of head) {
+    if (attrs?.rel === 'canonical') attrs.href = withoutHtml(String(attrs.href))
+    if (attrs?.property === 'og:url') attrs.content = withoutHtml(String(attrs.content))
+  }
+  const image = new URL(DEFAULT_OG_IMAGE, site).href
+  const og = {
+    'og:image': image,
+    'og:image:width': '1200',
+    'og:image:height': '630',
+    'og:image:alt': DEFAULT_OG_IMAGE_ALT,
+  }
+  for (const [property, content] of Object.entries(og))
+    head.push({ tag: 'meta', attrs: { property, content }, content: '' })
+  head.push({ tag: 'meta', attrs: { name: 'twitter:image', content: image }, content: '' })
+}
+
 export const onRequest = defineRouteMiddleware((context) => {
   const route = context.locals.starlightRoute
+  fixHead(route.head, context.site)
+
   const guide = route.sidebar.find(
     (entry) => entry.type === 'group' && links(entry.entries).some((link) => link.isCurrent),
   )
@@ -24,8 +55,7 @@ export const onRequest = defineRouteMiddleware((context) => {
   route.sidebar = guide.entries
 
   const pages = links(guide.entries)
-  // build.format 'file' gives `/docs/rig.html`; pages are served at `/docs/rig`.
-  for (const link of pages) link.href = link.href.replace(/\.html(?=#|$)/, '')
+  for (const link of pages) link.href = withoutHtml(link.href)
   const index = pages.findIndex((link) => link.isCurrent)
   route.pagination = {
     prev: index > 0 ? pages[index - 1] : undefined,

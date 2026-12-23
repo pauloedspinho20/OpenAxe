@@ -130,6 +130,10 @@ will catch it:
   `docs/{ci-github-actions,known-issues,capture-training,synth-guide}.md` and the
   core, desktop, plugin and VISUALS READMEs in `apps/landing/src/content/docs/dev/`
   (#677). Editing any of those means re-running it and committing the copy
+- `node scripts/check-page-meta.mjs [landing|web]` — run after `pnpm build`:
+  every built page has one title, description, canonical and sharing image, and
+  the canonical, `og:url` and sitemap agree on its address (issue #770). It has
+  no fix mode. The web app's tags are written by hand in `apps/web/index.html`
 - `node scripts/sync-version.mjs --check` — every `package.json`'s
   `"version"` matches the root `VERSION` file (issue #54)
 - `node packages/ui/scripts/generate-tokens.mjs --check` — `packages/ui/tokens/design-tokens.json` → `packages/ui/tokens/{colors,spacing,typography,shadows}.css` and optionally `packages/vst3/generated/tokens.h` (`--target=cpp`; issue #131)
