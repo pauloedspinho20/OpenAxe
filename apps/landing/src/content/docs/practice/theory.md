@@ -7,6 +7,10 @@ THEORY shows music theory on the neck of the instrument you play, in your tuning
 
 ![THEORY showing a scale on the guitar neck](../../../assets/screenshots/feature-theory.webp)
 
+On a phone, THEORY runs in the browser with the neck under the toolbar.
+
+![THEORY in the browser on a phone, showing the A minor pentatonic scale](../../../assets/screenshots/device-iphone-theory.webp)
+
 ## The toolbar
 
 - **Library**: your generated exercises.

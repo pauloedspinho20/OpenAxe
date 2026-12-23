@@ -10,7 +10,7 @@
 //   node scripts/check-page-meta.mjs           # the landing site and the web app
 //   node scripts/check-page-meta.mjs landing   # apps/landing/dist
 //   node scripts/check-page-meta.mjs web       # apps/web/dist
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -18,10 +18,14 @@ const ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
 const LANDING_DIST = join(ROOT, 'apps/landing/dist')
 const WEB_DIST = join(ROOT, 'apps/web/dist')
 const WEB_URL = 'https://openaxe.pages.dev/'
+const WEB_IMAGE = 'https://openaxe-site.pages.dev/og/app.png'
 
 // Our own limits: search engines cut by width and publish no fixed number.
 const MAX_TITLE = 60
 const MAX_DESCRIPTION = 160
+const MAX_IMAGE_BYTES = 300 * 1024
+/** Pages that may share the blog's card: its later pages and its tags. */
+const SHARES_CARD = /^blog(?:\.html|\/(?:\d+|tags\/.+)\.html)$/
 
 const TARGETS = ['landing', 'web']
 const targets = process.argv.length > 2 ? process.argv.slice(2) : TARGETS
@@ -64,6 +68,18 @@ function readHead(html) {
   return { titles, canonicals, meta }
 }
 
+/** Checks a sharing image's file: a 1200x630 PNG that chat apps will load. */
+function checkImage(label, file) {
+  if (!existsSync(file)) return problems.push(`${label}: ${relative(ROOT, file)} was not built`)
+  const { size } = statSync(file)
+  if (size > MAX_IMAGE_BYTES)
+    problems.push(`${label}: its image is ${Math.round(size / 1024)} KB, over 300 KB`)
+  const png = readFileSync(file)
+  const isPng = png.subarray(1, 4).toString('latin1') === 'PNG'
+  if (!isPng || png.readUInt32BE(16) !== 1200 || png.readUInt32BE(20) !== 630)
+    problems.push(`${label}: its image is not a 1200x630 PNG`)
+}
+
 /** Checks one page and returns its title, description and canonical. */
 function checkPage(label, html) {
   const { titles, canonicals, meta } = readHead(html)
@@ -89,7 +105,14 @@ function checkPage(label, html) {
   const ogUrl = only('og:url')
   if (ogUrl !== canonical) fail(`og:url (${ogUrl}) differs from the canonical (${canonical})`)
 
-  for (const key of ['og:title', 'og:description', 'og:type', 'og:image:alt', 'twitter:card'])
+  for (const key of [
+    'og:title',
+    'og:description',
+    'og:type',
+    'og:image:alt',
+    'twitter:card',
+    'twitter:image:alt',
+  ])
     only(key)
   for (const key of ['og:image', 'twitter:image']) {
     const image = only(key)
@@ -137,6 +160,7 @@ function checkLanding() {
       ),
     )
   const listed = new Set(sitemap)
+  const images = new Map()
   const origin = sitemap[0] ? new URL(sitemap[0]).origin : ''
   if (!origin) problems.push('landing: the sitemap lists no pages')
   for (const page of pages) {
@@ -146,10 +170,16 @@ function checkLanding() {
     if (!listed.has(page.canonical))
       problems.push(`${page.label}: ${page.canonical} is not in the sitemap`)
     if (page.image.startsWith(`${origin}/`)) {
-      const file = join(LANDING_DIST, new URL(page.image).pathname)
-      if (!existsSync(file)) problems.push(`${page.label}: og:image ${page.image} was not built`)
+      const first = images.get(page.image)
+      if (!first) {
+        images.set(page.image, page)
+        checkImage(page.label, join(LANDING_DIST, new URL(page.image).pathname))
+      } else if (!SHARES_CARD.test(page.file) || !SHARES_CARD.test(first.file))
+        problems.push(`${page.label}: has the same sharing image as ${first.label}`)
     }
   }
+  // The web app's own image, which its index.html names.
+  checkImage('landing: the web app', join(LANDING_DIST, 'og/app.png'))
   return pages.length
 }
 
@@ -158,6 +188,9 @@ function checkWeb() {
   const page = checkPage('web/index.html', readFileSync(join(WEB_DIST, 'index.html'), 'utf8'))
   if (page.canonical !== WEB_URL)
     problems.push(`${page.label}: canonical is ${page.canonical}, expected ${WEB_URL}`)
+  // The landing build draws it and checks it (checkLanding).
+  if (page.image !== WEB_IMAGE)
+    problems.push(`${page.label}: og:image is ${page.image}, expected ${WEB_IMAGE}`)
   // Without the file, the host answers /robots.txt with the app's HTML.
   const robots = join(WEB_DIST, 'robots.txt')
   if (!existsSync(robots) || !/^User-agent:/m.test(readFileSync(robots, 'utf8')))

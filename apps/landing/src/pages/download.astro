@@ -2,6 +2,7 @@
 import { Callout, HardwareButton } from '@openaxe/ui'
 import { LATEST, RELEASES, RELEASES_URL } from '../data/releases'
 import { WEB_APP_URL } from '../data/site'
+import DeviceShot from '../components/DeviceShot.astro'
 import DownloadPicker from '../islands/DownloadPicker'
 import Base from '../layouts/Base.astro'
 import {
@@ -70,6 +71,14 @@ const apk = LATEST ? androidApk(LATEST) : null
           No release is published yet. Follow <a href={RELEASES_URL}>the releases on GitHub</a>.
         </p>
       )}
+
+      <div class="mockup">
+        <DeviceShot
+          id="device-mac-rig"
+          widths={[640, 960, 1440, 2000]}
+          sizes="(max-width: 960px) calc(100vw - 2 * var(--gutter)), 900px"
+        />
+      </div>
 
       <section class="notes" aria-labelledby="install-title">
         <h2 id="install-title">Installing</h2>
@@ -166,6 +175,11 @@ const apk = LATEST ? androidApk(LATEST) : null
 <style>
   h1 {
     font-size: clamp(32px, 5vw, 52px);
+  }
+
+  .mockup {
+    max-width: 900px;
+    margin: clamp(40px, 6vw, 72px) auto 0;
   }
 
   .notes,

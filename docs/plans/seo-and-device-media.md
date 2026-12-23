@@ -1,6 +1,6 @@
 # PRD: Search and sharing refresh, with device mockups
 
-Status: proposal, tracked in [#769](https://github.com/pauloedspinho20/OpenAxe/issues/769). Phase 1 (#770) is built; the rest is not. Section 1 describes the sites before it. Written 2026-12-23 against v0.24.0. Part of the landing epic
+Status: proposal, tracked in [#769](https://github.com/pauloedspinho20/OpenAxe/issues/769). All five phases (#770 to #774) are built, with the answers recommended in section 10 for Q1 to Q4. Still open: the check on a real iPhone and iPad (R9), the previews in the five chat apps, uploading `/og/github.png` in the repository settings, and the plugin picture (P1), which needs a capture of the native plugin. Section 1 describes the sites before it. Written 2026-12-23 against v0.24.0. Part of the landing epic
 [#671](https://github.com/pauloedspinho20/OpenAxe/issues/671); splits work with
 [#679](https://github.com/pauloedspinho20/OpenAxe/issues/679) (see [section 4](#4-non-goals)).
 

@@ -174,7 +174,7 @@
       "label": "Landing: Capture screenshots (all)",
       "type": "shell",
       "command": "pnpm --filter @openaxe/landing capture:screenshots",
-      "detail": "Regenerates all manifest screenshots (full pages + cropped components/modals) and public/og-image.png",
+      "detail": "Regenerates all manifest screenshots (full pages + cropped components/modals) and the device mockups",
       "group": "build",
       "presentation": {
         "reveal": "always",

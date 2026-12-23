@@ -6,6 +6,9 @@ view: visuals
 order: 9
 screenshot: ../../assets/screenshots/feature-visuals-cube.webp
 screenshotAlt: The VISUALS view showing the Distilled Cube scene reacting to the guitar
+mockup: ../../assets/screenshots/device-ipad-visuals.webp
+mockupAlt: 'The VISUALS view in a tablet browser: a glowing cube with the scene list and audio meters'
+mockupCaption: Visuals on an iPad, in the browser.
 highlights:
   - title: 15 scenes
     text: Cymatics, Plasma Globe, Fluid Simulation, Procedural Fire, Ferrofluid, Singularity and more.

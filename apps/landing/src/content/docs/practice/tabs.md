@@ -7,6 +7,10 @@ TABS plays and edits guitar tablature and notation, with your rig as the sound o
 
 ![TABS playing a score with the fretboard below](../../../assets/screenshots/feature-tabs.webp)
 
+On a tablet, TABS runs in the browser with the library, score and inspector side by side.
+
+![TABS in the browser on a tablet, with a score open](../../../assets/screenshots/device-ipad-tabs.webp)
+
 ## Open a tab
 
 Press **Import**, or drop files anywhere on the view. TABS opens:

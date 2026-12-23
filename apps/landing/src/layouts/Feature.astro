@@ -9,7 +9,6 @@ import type { CollectionEntry } from 'astro:content'
 import { HardwareButton, RackCard, ScreenshotFrame } from '@openaxe/ui'
 import Breadcrumbs from '../components/Breadcrumbs.astro'
 import DemoVideo from '../components/DemoVideo.astro'
-import { ogImagePath } from '../data/features'
 import { appUrl } from '../data/site'
 import { breadcrumbList, type Crumb } from '../lib/breadcrumbs'
 import Base from './Base.astro'
@@ -44,13 +43,13 @@ const webPage = {
     applicationCategory: 'MusicApplication',
   },
 }
+/** A phone rather than a tablet or laptop. */
+const isTall = (image: { width: number; height: number }) => image.height > image.width
 ---
 
 <Base
   title={`${data.title} — OpenAxe`}
   description={data.description}
-  image={ogImagePath(pagePath)}
-  imageAlt={`${data.title}: OpenAxe`}
   jsonLd={[webPage, breadcrumbList(crumbs, site)]}
   renderBlockingId="feature-head"
 >
@@ -113,6 +112,23 @@ const webPage = {
         <div class="prose">
           <slot />
         </div>
+        {data.mockup && data.mockupAlt && (
+          <figure class:list={['mockup', { tall: isTall(data.mockup) }]}>
+            <Picture
+              src={data.mockup}
+              alt={data.mockupAlt}
+              widths={[400, 800, 1200, 1600]}
+              sizes={
+                isTall(data.mockup)
+                  ? '300px'
+                  : '(max-width: 860px) calc(100vw - 2 * var(--gutter)), 800px'
+              }
+              formats={['avif', 'webp']}
+              fallbackFormat="webp"
+            />
+            <figcaption>{data.mockupCaption}</figcaption>
+          </figure>
+        )}
         <slot name="after" />
       </div>
     </section>
@@ -200,6 +216,29 @@ const webPage = {
 
   .intro .actions {
     margin-top: var(--sp-6);
+  }
+
+  .mockup {
+    margin: clamp(32px, 5vw, 56px) auto 0;
+    text-align: center;
+  }
+
+  .mockup :global(img) {
+    display: block;
+    width: 100%;
+    max-width: 800px;
+    height: auto;
+    margin-inline: auto;
+  }
+
+  .mockup.tall :global(img) {
+    max-width: 300px;
+  }
+
+  .mockup figcaption {
+    margin-top: var(--sp-3);
+    color: var(--ink-2);
+    font-size: 13px;
   }
 
   .shot {

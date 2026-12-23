@@ -10,8 +10,8 @@
  * the same geometry from its generated logoGeometry.ts. The
  * SVG sources land in brand/; PNG/ICO/ICNS files are rendered from them with
  * the Playwright Chromium that apps/web installs. Never edit the outputs by
- * hand: change the geometry here and re-run. The landing's og-image.png is
- * separate: `node apps/landing/scripts/capture-screenshots.mjs --only=og`.
+ * hand: change the geometry here and re-run. The landing's sharing
+ * cards are separate: its build draws them (apps/landing/src/lib/og.ts).
  */
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'

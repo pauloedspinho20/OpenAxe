@@ -10,7 +10,7 @@
 import { defineRouteMiddleware, type StarlightRouteData } from '@astrojs/starlight/route-data'
 // Starlight's main entry declares `Astro.locals.starlightRoute`; route-data alone doesn't.
 import type {} from '@astrojs/starlight'
-import { DEFAULT_OG_IMAGE, DEFAULT_OG_IMAGE_ALT } from '../data/site'
+import { ogImageFor } from '../lib/ogCards'
 
 type Entry = StarlightRouteData['sidebar'][number]
 type Link = Extract<Entry, { type: 'link' }>
@@ -27,26 +27,31 @@ const withoutHtml = (href: string) => href.replace(/\.html(?=#|$)/, '')
  * `.html`, an address that redirects to the one the sitemap lists. Name the
  * served address instead, and add the image tags Seo.astro gives other pages.
  */
-function fixHead(head: StarlightRouteData['head'], site: URL | undefined) {
+async function fixHead(id: string, head: StarlightRouteData['head'], site: URL | undefined) {
   for (const { attrs } of head) {
     if (attrs?.rel === 'canonical') attrs.href = withoutHtml(String(attrs.href))
     if (attrs?.property === 'og:url') attrs.content = withoutHtml(String(attrs.content))
   }
-  const image = new URL(DEFAULT_OG_IMAGE, site).href
+  const card = await ogImageFor(id)
+  const image = new URL(card.image, site).href
   const og = {
     'og:image': image,
     'og:image:width': '1200',
     'og:image:height': '630',
-    'og:image:alt': DEFAULT_OG_IMAGE_ALT,
+    'og:image:alt': card.alt,
   }
   for (const [property, content] of Object.entries(og))
     head.push({ tag: 'meta', attrs: { property, content }, content: '' })
-  head.push({ tag: 'meta', attrs: { name: 'twitter:image', content: image }, content: '' })
+  for (const [name, content] of Object.entries({
+    'twitter:image': image,
+    'twitter:image:alt': card.alt,
+  }))
+    head.push({ tag: 'meta', attrs: { name, content }, content: '' })
 }
 
-export const onRequest = defineRouteMiddleware((context) => {
+export const onRequest = defineRouteMiddleware(async (context) => {
   const route = context.locals.starlightRoute
-  fixHead(route.head, context.site)
+  await fixHead(route.id, route.head, context.site)
 
   const guide = route.sidebar.find(
     (entry) => entry.type === 'group' && links(entry.entries).some((link) => link.isCurrent),

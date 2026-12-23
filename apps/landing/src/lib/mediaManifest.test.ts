@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { existsSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
@@ -26,6 +26,20 @@ describe('mediaManifest', () => {
           true,
         )
       }
+    }
+  })
+
+  it('has an app screen for every device mockup, small enough to ship', () => {
+    const mockups = shotsByGroup('devices')
+    expect(mockups.length).toBeGreaterThan(0)
+    for (const { id, file, device } of mockups) {
+      expect(device?.length, id).toBeGreaterThan(0)
+      for (const { screen } of device ?? [])
+        expect(
+          existsSync(path.join(repoRoot, 'apps/landing/src/assets/devices', `${screen}.webp`)),
+          `${id} needs ${screen}.webp`,
+        ).toBe(true)
+      expect(statSync(path.join(repoRoot, file)).size, id).toBeLessThanOrEqual(250 * 1024)
     }
   })
 
