@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { useIOStore, type InputChannelMode } from '../../../state/ioStore'
 import { useGraphStore } from '../../../state/graphStore'
 import { useDIAuditionStore } from '../../../state/diAuditionStore'
-import { DI_SAMPLES } from '../../../diSamples'
+import { DI_SAMPLES, getDISample } from '../../../diSamples'
 import type { AudioEngineState, AudioEngineActions } from '../../../hooks/useAudioEngine'
 import { getShellKind } from '../../../native/openaxe'
 import { buildInputChannelOptions, minRequiredChannels } from '../../../state/channelRouting'
@@ -34,7 +34,6 @@ export function InputDeviceDialog({ open, onClose, engine }: InputDeviceDialogPr
   const { selectedId, setSelectedId } = useDIAuditionStore()
   const diPlaying = engine.diPlaying ?? false
   const diError = engine.diError ?? null
-  const diSampleId = engine.diSampleId ?? null
   const engineReady = engine.status === 'ready'
   const playDI = engine.playDI
   const stopDI = engine.stopDI
@@ -57,24 +56,22 @@ export function InputDeviceDialog({ open, onClose, engine }: InputDeviceDialogPr
   const guitarSamples = DI_SAMPLES.filter((s) => s.instrument === 'guitar')
   const bassSamples = DI_SAMPLES.filter((s) => s.instrument === 'bass')
 
-  const effectiveSelected = selectedId ?? diSampleId ?? 'guitar-clean'
-  const canPlay = engineReady && !!effectiveSelected && !!playDI && !!stopDI
+  const canPlay = engineReady && !!playDI && !!stopDI
   const channelOptions = buildInputChannelOptions(io.maxInputChannels)
   const multiMode = !isPluginShell && io.railInputs.length > 1
 
   const handleSelectChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const id = e.target.value || null
-    setSelectedId(id as typeof selectedId)
-    if (diPlaying && id && playDI) {
-      void playDI(id)
-    }
+    const id = getDISample(e.target.value)?.id
+    if (!id) return
+    setSelectedId(id)
+    if (diPlaying) void playDI?.(id)
   }
 
   const handlePlayPause = () => {
     if (diPlaying) {
       stopDI?.()
-    } else if (effectiveSelected && playDI) {
-      void playDI(effectiveSelected)
+    } else {
+      void playDI?.(selectedId)
     }
   }
 
@@ -242,10 +239,10 @@ export function InputDeviceDialog({ open, onClose, engine }: InputDeviceDialogPr
       {/* DI audition — bundled samples that loop through the rig, muting live mic */}
       <SelectField
         label="DI Sample"
-        value={effectiveSelected}
+        value={selectedId}
         onChange={handleSelectChange}
         disabled={!engineReady}
-        title={DI_SAMPLES.find((s) => s.id === effectiveSelected)?.description}
+        title={getDISample(selectedId)?.description}
       >
         <optgroup label="Guitar">
           {guitarSamples.map((s) => (

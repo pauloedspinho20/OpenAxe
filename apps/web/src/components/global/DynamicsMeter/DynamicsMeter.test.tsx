@@ -13,11 +13,10 @@ function makeRig(): TestRig {
   }
 }
 
-// The red-only fill is revealed by a vertical clip-path; the visible bottom
-// fraction is (1 - inset-top), i.e. `inset(0%)` = full, `inset(100%)` = empty.
-function fillClipPath(container: HTMLElement): string {
-  const fill = container.querySelector('[class*="mediumFill"]') as HTMLElement | null
-  return fill?.style.clipPath ?? ''
+/** How much of the red bar shows, in percent. */
+function shownPercent(container: HTMLElement): number {
+  const fill = container.querySelector('[class*="mediumFill"]') as HTMLElement
+  return Math.round(100 - Number(fill.style.getPropertyValue('--unlit')) * 100)
 }
 
 // The live value label above the bar.
@@ -58,7 +57,7 @@ describe('DynamicsMeter', () => {
       <DynamicsMeter rig={rig as never} blockId="c1" kind="compressor" />,
     )
     tick()
-    expect(fillClipPath(container)).toBe('inset(50% 0 0 0)') // -10 dB of the -20..0 range
+    expect(shownPercent(container)).toBe(50) // -10 dB of the -20..0 range
   })
 
   it('compressor at zero reduction shows an empty bar', () => {
@@ -67,7 +66,7 @@ describe('DynamicsMeter', () => {
       <DynamicsMeter rig={rig as never} blockId="c1" kind="compressor" />,
     )
     tick()
-    expect(fillClipPath(container)).toBe('inset(100% 0 0 0)')
+    expect(shownPercent(container)).toBe(0)
   })
 
   it('gate is inverted: a closed gate fills the bar', () => {
@@ -77,7 +76,7 @@ describe('DynamicsMeter', () => {
       <DynamicsMeter rig={rig as never} blockId="g1" kind="noise-gate" />,
     )
     tick()
-    expect(fillClipPath(container)).toBe('inset(0% 0 0 0)')
+    expect(shownPercent(container)).toBe(100)
   })
 
   it('gate is inverted: an open gate shows an empty bar', () => {
@@ -87,7 +86,7 @@ describe('DynamicsMeter', () => {
       <DynamicsMeter rig={rig as never} blockId="g1" kind="noise-gate" />,
     )
     tick()
-    expect(fillClipPath(container)).toBe('inset(100% 0 0 0)')
+    expect(shownPercent(container)).toBe(0)
   })
 
   it('gate inverts partial openness into the gated amount', () => {
@@ -97,7 +96,7 @@ describe('DynamicsMeter', () => {
       <DynamicsMeter rig={rig as never} blockId="g1" kind="noise-gate" />,
     )
     tick()
-    expect(fillClipPath(container)).toBe('inset(70% 0 0 0)')
+    expect(shownPercent(container)).toBe(30)
   })
 
   it('renders a GR caption under the meter', () => {

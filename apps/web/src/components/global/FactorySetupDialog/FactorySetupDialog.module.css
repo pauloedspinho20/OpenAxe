@@ -57,6 +57,18 @@
   flex-wrap: wrap;
 }
 
+.options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-3);
+}
+
+@media (max-width: var(--mw-md)) {
+  .options {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .option {
   display: flex;
   flex-direction: column;
@@ -65,6 +77,11 @@
   background: var(--panel-recessed);
   border: 1px solid var(--seam-strong);
   border-radius: var(--r-md);
+}
+
+/* Line the buttons up along the bottom, however long each text is. */
+.option > :last-child {
+  margin-top: auto;
 }
 
 .optionTitle {

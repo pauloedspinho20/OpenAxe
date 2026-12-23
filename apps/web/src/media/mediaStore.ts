@@ -1112,5 +1112,16 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
   }
 })
 
+/**
+ * Calls `run` with the playback position now and each time it moves (20 times a second),
+ * without rendering anything. Returns the function that stops it.
+ */
+export function onPosition(run: (position: number) => void): () => void {
+  run(useMediaStore.getState().position)
+  return useMediaStore.subscribe((state, prev) => {
+    if (state.position !== prev.position) run(state.position)
+  })
+}
+
 /** Practice presets for the speed trainer. */
 export const SPEED_PRESETS = [0.5, 0.6, 0.7, 0.75, 0.8, 0.9, 1, 1.1, 1.25]

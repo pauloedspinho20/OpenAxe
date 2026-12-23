@@ -5,11 +5,7 @@
 import { hashFile } from '../library'
 import { DEFAULT_PRACTICE, saveMedia, saveMediaFile, type MediaItem } from '../mediaDb'
 import { FACTORY_TAG, THEORY_TAG } from '../mediaViews'
-import { scaleExerciseTex, type Direction, type Pattern, type Rhythm } from './generate'
-import { pitchSet, positionBoxes } from './neck'
-import { parseRoot } from './pitch'
-import { scaleById, scaleNotes } from './scales'
-import { FRETS, GUITARS } from './theoryShared'
+import type { Direction, Pattern, Rhythm } from './generate'
 
 export const FACTORY_THEORY_EXERCISES_KEY = 'openaxe:factory-theory-exercises-seeded'
 
@@ -55,36 +51,6 @@ export const FACTORY_THEORY_EXERCISES: readonly FactoryTheoryExerciseSpec[] = [
     pattern: 'straight',
   },
 ]
-
-/** Build the AlphaTex score for a factory scale exercise on standard 6-string guitar. */
-export function buildFactoryExerciseTex(spec: FactoryTheoryExerciseSpec): string {
-  const guitar = GUITARS[0]!
-  const scale = scaleById(spec.scaleId)
-  const root = parseRoot(spec.root)
-  if (!scale || !root) {
-    throw new Error(`Invalid factory theory exercise spec: ${spec.id}`)
-  }
-  const notes = scaleNotes(spec.root, scale)
-  const set = pitchSet(
-    root.pc,
-    notes.map((n) => ({ pc: n.pc, label: n.degree.label })),
-  )
-  const perString = scale.degrees.length <= 6 ? 2 : 3
-  const boxes = positionBoxes(guitar.tunings, set, perString, FRETS)
-  return scaleExerciseTex({
-    title: spec.name,
-    artist: spec.artist,
-    tempo: spec.tempo,
-    tunings: guitar.tunings,
-    capo: 0,
-    program: guitar.program,
-    boxes,
-    boxLabels: boxes.map((_, i) => `Position ${i + 1}`),
-    rhythm: spec.rhythm,
-    direction: spec.direction,
-    pattern: spec.pattern,
-  })
-}
 
 function readSeededIds(): Set<string> {
   if (typeof localStorage === 'undefined') return new Set()
@@ -142,7 +108,13 @@ export function seedFactoryTheoryExercises(
         seededIds.add(spec.id)
         continue
       }
-      const tex = buildFactoryExerciseTex(spec)
+      // Loaded only when there is an exercise to add, to keep the generator out of startup.
+      const generator = await import('./factoryExerciseTex').catch((error: unknown) => {
+        console.warn('[media] factory exercises not added, will try again next time', error)
+        return null
+      })
+      if (!generator) break
+      const tex = generator.buildFactoryExerciseTex(spec)
       const blob = new Blob([tex], { type: 'text/plain' })
       const hash = await hashFile(blob)
       const item: MediaItem = {

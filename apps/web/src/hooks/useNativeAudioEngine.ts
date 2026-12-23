@@ -32,7 +32,6 @@ export interface NativeAudioEngineState {
    * device is found and the stream opens for real - see the recovery effect. */
   noSound: boolean
   diPlaying: boolean
-  diSampleId: string | null
   diError: string | null
 }
 
@@ -54,7 +53,6 @@ const IDLE: NativeAudioEngineState = {
   micGranted: false,
   noSound: false,
   diPlaying: false,
-  diSampleId: null,
   diError: null,
 }
 
@@ -244,7 +242,7 @@ export function useNativeAudioEngine() {
         const played = await bridge.playDI({ loop: true })
         if (!played.ok) throw new Error(played.error ?? 'playDI failed')
         diPlayingRef.current = true
-        setState((s) => ({ ...s, diPlaying: true, diSampleId: sampleId, diError: null }))
+        setState((s) => ({ ...s, diPlaying: true, diError: null }))
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : String(err)
         setState((s) => ({ ...s, diError: msg }))
@@ -480,7 +478,6 @@ export function useNativeAudioEngine() {
             micGranted: false,
             noSound: true,
             diPlaying: false,
-            diSampleId: null,
             diError: null,
           })
           return
@@ -507,7 +504,6 @@ export function useNativeAudioEngine() {
           micGranted: true, // native input is always available (device, not permission)
           noSound: false,
           diPlaying: false,
-          diSampleId: null,
           diError: null,
         })
       } catch (error) {

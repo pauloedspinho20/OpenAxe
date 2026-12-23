@@ -19,15 +19,18 @@ function fakeFactory(onReady: () => void) {
 }
 
 // The smallest valid module: magic + version.
-const VALID_WASM = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]).buffer
+const VALID_WASM = new WebAssembly.Module(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]))
+// Imports a function that the fake factory does not provide.
+const NEEDS_IMPORT = new WebAssembly.Module(
+  new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 4, 1, 96, 0, 0, 2, 7, 1, 1, 97, 1, 98, 0, 0]),
+)
 
 describe('instantiateGuarded', () => {
   it('rejects when instantiation fails instead of hanging', async () => {
-    const bad = new Uint8Array([1, 2, 3, 4]).buffer
     await expect(
       instantiateGuarded(
         fakeFactory(() => {}),
-        bad,
+        NEEDS_IMPORT,
         60000,
       ),
     ).rejects.toThrow()

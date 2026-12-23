@@ -4,10 +4,9 @@
  * `newSongTex` so the normal import path and the tabs engine take them from
  * there. Pure.
  */
-import { model } from '@coderline/alphatab'
-
 import { QUALITIES, ROOTS, voicings, type Voicing } from '../tabs/chords'
 import { openPitches } from '../tabs/fretboard'
+import { tuningName } from '../tabs/tuningName'
 import { texPitch } from './backing'
 import type { NeckNote } from './neck'
 
@@ -26,7 +25,7 @@ export interface TexHeader {
 }
 
 function header(h: TexHeader): string[] {
-  const names = h.tunings.map((p) => model.Tuning.getTextForTuning(p, true))
+  const names = h.tunings.map((p) => tuningName(p, true))
   return [
     `\\title "${esc(h.title)}"`,
     ...(h.artist ? [`\\artist "${esc(h.artist)}"`] : []),

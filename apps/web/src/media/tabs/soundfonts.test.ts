@@ -16,7 +16,7 @@ vi.mock('../../engine/assetCache', () => ({
 
 const BUILTIN_BYTES = makeSfHeader('RIFF', 'sfbk', 128)
 
-vi.mock('./scoreAudio', () => ({
+vi.mock('./bundledSoundFont', () => ({
   loadSoundFont: vi.fn(async () => BUILTIN_BYTES),
 }))
 

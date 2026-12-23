@@ -67,5 +67,4 @@ export interface TourDefinition {
   category: TourCategory
   viewId?: AppViewId
   available?: (ctx: TourRuntimeContext) => boolean
-  buildSteps: (ctx: TourRuntimeContext) => TourStepSpec[]
 }
