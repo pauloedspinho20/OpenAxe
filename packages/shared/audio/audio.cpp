@@ -144,7 +144,31 @@ double FallbackRate(double want, const ma_device_info& info) {
   if (SupportsRate(info, want)) return want;
   return static_cast<double>(PreferredRateOf(info));
 }
+
+std::mutex g_android_audio_mutex;
+AndroidAudioProperties g_android_audio_props;
+std::vector<AndroidAudioDevice> g_android_audio_devices;
 }  // namespace
+
+void SetAndroidAudioProperties(const AndroidAudioProperties& props) {
+  std::lock_guard<std::mutex> lock(g_android_audio_mutex);
+  g_android_audio_props = props;
+}
+
+AndroidAudioProperties GetAndroidAudioProperties() {
+  std::lock_guard<std::mutex> lock(g_android_audio_mutex);
+  return g_android_audio_props;
+}
+
+void SetAndroidAudioDevices(std::vector<AndroidAudioDevice> devices) {
+  std::lock_guard<std::mutex> lock(g_android_audio_mutex);
+  g_android_audio_devices = std::move(devices);
+}
+
+std::vector<AndroidAudioDevice> GetAndroidAudioDevices() {
+  std::lock_guard<std::mutex> lock(g_android_audio_mutex);
+  return g_android_audio_devices;
+}
 
 // Maps the UI's ioStore strings to a routing mode. Unknown names (including
 // "") degrade to kStereo: passthrough is the safe answer when the two sides
@@ -999,6 +1023,50 @@ bool AudioIO::ResolveDeviceName(unsigned int id, bool input, std::string* name) 
 std::vector<AudioDeviceInfo> AudioIO::ListDevices() const {
   std::vector<AudioDeviceInfo> devices;
   if (!context_ok_ || !context_) return devices;
+  const std::string api = BackendApiName(context_->backend);
+
+#if defined(__ANDROID__)
+  // On Android, AAudio does not enumerate devices natively in C++; Kotlin
+  // supplies the AudioManager.getDevices() table (issue #562).
+  const auto android_devs = GetAndroidAudioDevices();
+  if (!android_devs.empty()) {
+    std::map<std::string, AudioDeviceInfo> by_name;
+    for (const auto& ad : android_devs) {
+      if (ad.name.empty()) continue;
+      auto it = by_name.find(ad.name);
+      if (it == by_name.end()) {
+        AudioDeviceInfo d;
+        d.id = HashDeviceId(ad.name);
+        d.name = ad.name;
+        d.api = api;
+        d.is_input = false;
+        d.is_output = false;
+        d.preferred_sample_rate = ad.preferred_sample_rate > 0 ? ad.preferred_sample_rate : 48000;
+        it = by_name.emplace(ad.name, std::move(d)).first;
+      }
+      if (ad.is_input) {
+        it->second.is_input = true;
+        it->second.input_channels =
+            std::max(it->second.input_channels,
+                     std::clamp(ad.input_channels > 0 ? ad.input_channels : 1, 1,
+                                RtCallbackState::kMaxIoChannels));
+      }
+      if (ad.is_output) {
+        it->second.is_output = true;
+        it->second.output_channels =
+            std::max(it->second.output_channels,
+                     std::clamp(ad.output_channels > 0 ? ad.output_channels : 2, 1,
+                                RtCallbackState::kMaxIoChannels));
+      }
+      if (ad.is_default) it->second.is_default = true;
+    }
+    for (auto& [name, d] : by_name) {
+      devices.push_back(std::move(d));
+    }
+    return devices;
+  }
+#endif
+
   ma_device_info* p_playback = nullptr;
   ma_uint32 playback_count = 0;
   ma_device_info* p_capture = nullptr;
@@ -1007,7 +1075,6 @@ std::vector<AudioDeviceInfo> AudioIO::ListDevices() const {
                              &capture_count) != MA_SUCCESS) {
     return devices;
   }
-  const std::string api = BackendApiName(context_->backend);
 
   // A single physical interface may be reported by the backend under one
   // shared name for both directions (a true duplex device) or under separate
@@ -1122,6 +1189,103 @@ bool AudioIO::Open(unsigned int input_device, unsigned int output_device, double
 
   const ma_device_info* in_info = nullptr;
   const ma_device_info* out_info = nullptr;
+  ma_device_id in_id{};
+  ma_device_id out_id{};
+  bool has_explicit_in_id = false;
+  bool has_explicit_out_id = false;
+  std::string in_name;
+  std::string out_name;
+  int in_ch = 2;
+  int out_ch = 2;
+  double rate = sample_rate > 0.0 ? sample_rate : 48000.0;
+  unsigned int frames =
+      (buffer_frames == kLowestLatencyBuffer) ? kMinPeriodFrames : buffer_frames;
+
+#if defined(__ANDROID__)
+  const auto android_props = GetAndroidAudioProperties();
+  const auto android_devs = GetAndroidAudioDevices();
+  auto find_android = [&](unsigned int id, bool input, AndroidAudioDevice* out) -> bool {
+    if (android_devs.empty()) return false;
+    if (id == kDefaultDevice) {
+      for (const auto& d : android_devs) {
+        if ((input ? d.is_input : d.is_output) && d.is_default) {
+          *out = d;
+          return true;
+        }
+      }
+      for (const auto& d : android_devs) {
+        if (input ? d.is_input : d.is_output) {
+          *out = d;
+          return true;
+        }
+      }
+      return false;
+    }
+    for (const auto& d : android_devs) {
+      if ((input ? d.is_input : d.is_output) && HashDeviceId(d.name) == id) {
+        *out = d;
+        return true;
+      }
+    }
+    return false;
+  };
+
+  AndroidAudioDevice android_in{};
+  AndroidAudioDevice android_out{};
+  if (!android_devs.empty()) {
+    if (find_android(input_device, true, &android_in)) {
+      in_name = android_in.name;
+      in_ch = std::clamp(android_in.input_channels > 0 ? android_in.input_channels : 1, 1,
+                         RtCallbackState::kMaxIoChannels);
+      if (input_device != kDefaultDevice && android_in.android_id > 0) {
+        in_id.aaudio = android_in.android_id;
+        has_explicit_in_id = true;
+      }
+    } else if (input_device != kDefaultDevice) {
+      last_error_ = "requested audio input device not found";
+      return false;
+    }
+    if (find_android(output_device, false, &android_out)) {
+      out_name = android_out.name;
+      out_ch = std::clamp(android_out.output_channels > 0 ? android_out.output_channels : 2, 1,
+                          RtCallbackState::kMaxIoChannels);
+      if (output_device != kDefaultDevice && android_out.android_id > 0) {
+        out_id.aaudio = android_out.android_id;
+        has_explicit_out_id = true;
+      }
+    } else if (output_device != kDefaultDevice) {
+      last_error_ = "requested audio output device not found";
+      return false;
+    }
+  } else {
+    if (!find(input_device, true, &in_info) || !find(output_device, false, &out_info)) {
+      last_error_ = "requested audio device not found";
+      return false;
+    }
+    in_id = in_info->id;
+    out_id = out_info->id;
+    has_explicit_in_id = (input_device != kDefaultDevice);
+    has_explicit_out_id = (output_device != kDefaultDevice);
+    in_name = in_info->name;
+    out_name = out_info->name;
+    in_ch = std::min(RtCallbackState::kMaxIoChannels, MaxChannelsOf(*in_info));
+    out_ch = std::min(RtCallbackState::kMaxIoChannels, MaxChannelsOf(*out_info));
+  }
+
+  // Prefer the device-native sample rate and burst size for AAudio's fast path (issue #562).
+  if (android_props.native_sample_rate > 0) {
+    rate = static_cast<double>(android_props.native_sample_rate);
+  }
+  if (android_props.frames_per_buffer > 0) {
+    const unsigned int burst = android_props.frames_per_buffer;
+    if (buffer_frames == kLowestLatencyBuffer || frames <= burst) {
+      frames = burst;
+    } else {
+      // Snap up to an integer multiple of the AAudio burst size.
+      frames = ((frames + burst - 1) / burst) * burst;
+    }
+  }
+#else
   if (!find(input_device, true, &in_info) || !find(output_device, false, &out_info)) {
     last_error_ = "requested audio device not found";
     return false;
@@ -1135,29 +1299,29 @@ bool AudioIO::Open(unsigned int input_device, unsigned int output_device, double
   // one genuine hazard is an acoustic feedback loop (live mic straight into
   // open speakers); that's a user-facing choice we no longer try to police
   // here.
-  ma_device_id in_id = in_info->id;
-  ma_device_id out_id = out_info->id;
+  in_id = in_info->id;
+  out_id = out_info->id;
+  has_explicit_in_id = (input_device != kDefaultDevice);
+  has_explicit_out_id = (output_device != kDefaultDevice);
+  in_name = in_info->name;
+  out_name = out_info->name;
 
   // Open the full physical channel count (up to kMaxIoChannels) so users on
   // multi-channel interfaces (e.g. FM3 USB Ch 1-4) can select arbitrary
   // input/output channels or pairs. Falls back to stereo if multi-channel init
   // is refused by an OS/driver quirk.
-  int in_ch = std::min(RtCallbackState::kMaxIoChannels, MaxChannelsOf(*in_info));
-  int out_ch = std::min(RtCallbackState::kMaxIoChannels, MaxChannelsOf(*out_info));
+  in_ch = std::min(RtCallbackState::kMaxIoChannels, MaxChannelsOf(*in_info));
+  out_ch = std::min(RtCallbackState::kMaxIoChannels, MaxChannelsOf(*out_info));
   if (in_ch <= 0 || out_ch <= 0) {
     last_error_ = "input/output device has no usable channels";
     return false;
   }
 
-  const double rate = FallbackRate(sample_rate, *out_info);
+  rate = FallbackRate(sample_rate, *out_info);
+#endif
 
-  // buffer_frames == 0 means "as small as this device allows" - opt-in,
-  // since a heavy NAM model can overrun a block that small (see the header).
-  const unsigned int frames =
-      (buffer_frames == kLowestLatencyBuffer) ? kMinPeriodFrames : buffer_frames;
-
-  auto try_init = [&](int try_in, int try_out, std::unique_ptr<ma_device>* out_dev,
-                      ma_result* out_res) -> bool {
+  auto try_init = [&](int try_in, int try_out, ma_share_mode share_mode,
+                      std::unique_ptr<ma_device>* out_dev, ma_result* out_res) -> bool {
     ma_device_config config = ma_device_config_init(ma_device_type_duplex);
     config.sampleRate = static_cast<ma_uint32>(rate);
     config.periodSizeInFrames = frames;
@@ -1170,14 +1334,21 @@ bool AudioIO::Open(unsigned int input_device, unsigned int output_device, double
     config.pUserData = this;
     config.playback.format = ma_format_f32;
     config.playback.channels = static_cast<ma_uint32>(try_out);
-    config.playback.shareMode = ma_share_mode_shared;
+    config.playback.shareMode = share_mode;
     config.capture.format = ma_format_f32;
     config.capture.channels = static_cast<ma_uint32>(try_in);
-    config.capture.shareMode = ma_share_mode_shared;
-    ma_device_id* p_in_id = (input_device == kDefaultDevice) ? nullptr : &in_id;
-    ma_device_id* p_out_id = (output_device == kDefaultDevice) ? nullptr : &out_id;
-    config.capture.pDeviceID = p_in_id;
-    config.playback.pDeviceID = p_out_id;
+    config.capture.shareMode = share_mode;
+    config.capture.pDeviceID = has_explicit_in_id ? &in_id : nullptr;
+    config.playback.pDeviceID = has_explicit_out_id ? &out_id : nullptr;
+#if defined(__ANDROID__)
+    config.periods = 2;
+    config.aaudio.usage = ma_aaudio_usage_media;
+    config.aaudio.contentType = ma_aaudio_content_type_music;
+    config.aaudio.inputPreset = android_props.supports_unprocessed
+                                    ? ma_aaudio_input_preset_unprocessed
+                                    : ma_aaudio_input_preset_voice_performance;
+    config.aaudio.noAutoStartAfterReroute = MA_TRUE;
+#endif
     state_.input_channels = try_in;
     state_.output_channels = try_out;
     auto dev = std::make_unique<ma_device>();
@@ -1192,22 +1363,46 @@ bool AudioIO::Open(unsigned int input_device, unsigned int output_device, double
 
   std::unique_ptr<ma_device> dev;
   ma_result res = MA_ERROR;
-  if (!try_init(in_ch, out_ch, &dev, &res) && (in_ch > 2 || out_ch > 2)) {
+#if defined(__ANDROID__)
+  // Prefer AAudio exclusive mode for lowest latency; fall back to shared when
+  // the device or route (e.g. Bluetooth) refuses exclusive access (issue #562).
+  ma_share_mode opened_mode = ma_share_mode_exclusive;
+  if (!try_init(in_ch, out_ch, ma_share_mode_exclusive, &dev, &res)) {
+    opened_mode = ma_share_mode_shared;
+    if (!try_init(in_ch, out_ch, ma_share_mode_shared, &dev, &res) && (in_ch > 2 || out_ch > 2)) {
+      const int fb_in = std::min(2, in_ch);
+      const int fb_out = std::min(2, out_ch);
+      if (try_init(fb_in, fb_out, ma_share_mode_shared, &dev, &res)) {
+        in_ch = fb_in;
+        out_ch = fb_out;
+      }
+    }
+  }
+  if (dev) {
+    WriteLog("audio: AAudio opened rate=" + std::to_string(dev->sampleRate) +
+             " period=" + std::to_string(frames) +
+             " share=" + (opened_mode == ma_share_mode_exclusive ? "exclusive" : "shared") +
+             " preset=" + (android_props.supports_unprocessed ? "unprocessed" : "voice_performance") +
+             " in=" + std::to_string(in_ch) + "ch out=" + std::to_string(out_ch) + "ch");
+  }
+#else
+  if (!try_init(in_ch, out_ch, ma_share_mode_shared, &dev, &res) && (in_ch > 2 || out_ch > 2)) {
     const int fb_in = std::min(2, in_ch);
     const int fb_out = std::min(2, out_ch);
-    if (try_init(fb_in, fb_out, &dev, &res)) {
+    if (try_init(fb_in, fb_out, ma_share_mode_shared, &dev, &res)) {
       in_ch = fb_in;
       out_ch = fb_out;
     }
   }
+#endif
   if (!dev) {
     last_error_ = std::string("failed to open audio device: ") + ma_result_description(res);
     return false;
   }
 
   device_ = std::move(dev);
-  input_device_id_ = HashDeviceId(in_info->name);
-  output_device_id_ = HashDeviceId(out_info->name);
+  input_device_id_ = HashDeviceId(in_name);
+  output_device_id_ = HashDeviceId(out_name);
   sample_rate_ = static_cast<double>(device_->sampleRate);
   buffer_frames_ = frames;
   // Conversion scratch: sized here (non-audio thread) so the callback never

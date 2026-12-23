@@ -5,7 +5,11 @@
 #include <cstdlib>
 #include <exception>
 #include <string>
+#include <vector>
 
+#include <nlohmann/json.hpp>
+
+#include "audio.h"
 #include "methods.h"
 #include "platform.h"
 
@@ -72,4 +76,45 @@ Java_com_openaxe_android_NativeBridge_call(JNIEnv* env, jobject, jstring method,
   env->SetByteArrayRegion(bytes, 0, static_cast<jsize>(result.size()),
                           reinterpret_cast<const jbyte*>(result.data()));
   return bytes;
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_openaxe_android_NativeBridge_setAudioProperties(JNIEnv*, jobject, jint native_sample_rate,
+                                                         jint frames_per_buffer,
+                                                         jboolean supports_unprocessed) {
+  openaxe_desktop::AndroidAudioProperties props;
+  props.native_sample_rate = native_sample_rate > 0 ? static_cast<unsigned int>(native_sample_rate) : 0;
+  props.frames_per_buffer = frames_per_buffer > 0 ? static_cast<unsigned int>(frames_per_buffer) : 0;
+  props.supports_unprocessed = (supports_unprocessed == JNI_TRUE);
+  openaxe_desktop::SetAndroidAudioProperties(props);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_openaxe_android_NativeBridge_setAudioDevices(JNIEnv* env, jobject, jbyteArray json_bytes) {
+  if (json_bytes == nullptr) return;
+  std::string raw(static_cast<size_t>(env->GetArrayLength(json_bytes)), '\0');
+  env->GetByteArrayRegion(json_bytes, 0, static_cast<jsize>(raw.size()),
+                          reinterpret_cast<jbyte*>(raw.data()));
+  try {
+    const auto arr = nlohmann::json::parse(raw);
+    if (!arr.is_array()) return;
+    std::vector<openaxe_desktop::AndroidAudioDevice> devices;
+    devices.reserve(arr.size());
+    for (const auto& item : arr) {
+      if (!item.is_object()) continue;
+      openaxe_desktop::AndroidAudioDevice d;
+      d.android_id = item.value("id", 0);
+      d.name = item.value("name", "");
+      d.is_input = item.value("isInput", false);
+      d.is_output = item.value("isOutput", false);
+      d.is_default = item.value("isDefault", false);
+      d.input_channels = item.value("inputChannels", 0);
+      d.output_channels = item.value("outputChannels", 0);
+      d.preferred_sample_rate = item.value("preferredSampleRate", 48000u);
+      if (!d.name.empty()) devices.push_back(std::move(d));
+    }
+    openaxe_desktop::SetAndroidAudioDevices(std::move(devices));
+  } catch (const std::exception& e) {
+    openaxe_desktop::WriteLog(std::string("setAudioDevices failed: ") + e.what());
+  }
 }

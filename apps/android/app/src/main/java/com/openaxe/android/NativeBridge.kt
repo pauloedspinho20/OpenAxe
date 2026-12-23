@@ -18,4 +18,14 @@ object NativeBridge {
      * until the method is done, so never call it on the main thread.
      */
     external fun call(method: String, args: ByteArray): ByteArray
+
+    /** Supplies AudioManager's native rate, burst size, and UNPROCESSED support to AAudio (#562). */
+    external fun setAudioProperties(
+        nativeSampleRate: Int,
+        framesPerBuffer: Int,
+        supportsUnprocessed: Boolean,
+    )
+
+    /** Pushes the current AudioManager.getDevices() table into the C++ AudioIO layer (#562). */
+    external fun setAudioDevices(devicesJson: ByteArray)
 }

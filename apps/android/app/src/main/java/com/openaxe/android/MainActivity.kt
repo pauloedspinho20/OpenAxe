@@ -24,11 +24,15 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executors
 
 /** Shows the web app from the APK's assets and connects it to the C++ bridge. */
 class MainActivity : Activity() {
     private var webView: WebView? = null
+    private var audioDevices: AndroidAudioDevices? = null
+    @Volatile
+    private var pendingMicPermission: CompletableFuture<Boolean>? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -61,16 +65,45 @@ class MainActivity : Activity() {
         }
 
         NativeBridge.setDirs(filesDir.path, cacheDir.path)
+        audioDevices = AndroidAudioDevices(this).also { it.start() }
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
         webView = WebView(this).also {
             root.addView(it, MATCH_PARENT, MATCH_PARENT)
             setUp(it)
             it.loadUrl("$ORIGIN/index.html")
         }
-        // The engine opens input and output together, so without this POWER ON
-        // fails. #562 moves the question to that button, with an explanation.
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 0)
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_RECORD_AUDIO) {
+            val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+            pendingMicPermission?.complete(granted)
+            pendingMicPermission = null
+        }
+    }
+
+    private fun ensureRecordAudioPermission(): Boolean {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            return true
+        }
+        val future = CompletableFuture<Boolean>()
+        pendingMicPermission = future
+        runOnUiThread {
+            if (isDestroyed) {
+                future.complete(false)
+            } else {
+                requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_RECORD_AUDIO)
+            }
+        }
+        return try {
+            future.get()
+        } catch (_: Exception) {
+            false
         }
     }
 
@@ -97,10 +130,9 @@ class MainActivity : Activity() {
             if (isMainFrame && data != null) {
                 bridgeThread.execute {
                     val call = JSONObject(data)
-                    val result = NativeBridge.call(
-                        call.getString("method"),
-                        call.getJSONArray("args").toString().toByteArray(),
-                    )
+                    val method = call.getString("method")
+                    val argsBytes = call.getJSONArray("args").toString().toByteArray()
+                    val result = dispatchBridgeCall(method, argsBytes)
                     val answer = "${call.getLong("id")}\n${String(result, Charsets.UTF_8)}"
                     runOnUiThread { if (!isDestroyed) reply.postMessage(answer) }
                 }
@@ -121,9 +153,48 @@ class MainActivity : Activity() {
         moveTaskToBack(true)
     }
 
+    private fun dispatchBridgeCall(method: String, argsBytes: ByteArray): ByteArray {
+        if (method == "openAxe.open") {
+            if (!ensureRecordAudioPermission()) {
+                val err = JSONObject()
+                    .put("ok", false)
+                    .put(
+                        "error",
+                        "Microphone permission is required for guitar input. Allow Microphone access and try again.",
+                    )
+                    .toString()
+                return err.toByteArray(Charsets.UTF_8)
+            }
+            audioDevices?.sync()
+        } else if (method == "openAxe.listDevices") {
+            audioDevices?.sync()
+        }
+
+        val result = NativeBridge.call(method, argsBytes)
+
+        if (method == "openAxe.start") {
+            val ok = try {
+                JSONObject(String(result, Charsets.UTF_8)).optBoolean("ok", false)
+            } catch (_: Exception) {
+                false
+            }
+            if (ok) AudioForegroundService.start(applicationContext)
+        } else if (method == "openAxe.stop" || method == "openAxe.close") {
+            AudioForegroundService.stop(applicationContext)
+        }
+        return result
+    }
+
     override fun onDestroy() {
+        audioDevices?.stop()
+        audioDevices = null
+        pendingMicPermission?.complete(false)
+        pendingMicPermission = null
         // The engine outlives the activity; without a page nothing could stop it.
-        if (isFinishing) bridgeThread.execute { NativeBridge.call("openAxe.stop", "[]".toByteArray()) }
+        if (isFinishing) {
+            AudioForegroundService.stop(applicationContext)
+            bridgeThread.execute { NativeBridge.call("openAxe.stop", "[]".toByteArray()) }
+        }
         webView?.destroy()
         webView = null
         super.onDestroy()
@@ -165,6 +236,7 @@ class MainActivity : Activity() {
         // Reserved by Google for this use, so it can never be a real site.
         const val HOST = WebViewAssetLoader.DEFAULT_DOMAIN
         const val ORIGIN = "https://$HOST"
+        const val REQ_RECORD_AUDIO = 1001
 
         // One thread, so calls reach the engine in the order the page made them.
         // Shared by every activity, like the engine.
