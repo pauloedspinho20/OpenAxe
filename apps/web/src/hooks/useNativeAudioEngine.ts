@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from '@openaxe/ui'
 import { bindGraphRig } from '../engine/bindGraphRig'
 import { useGraphStore } from '../state/graphStore'
+import { useSettingsStore } from '../state/settingsStore'
 import { diInputGain, useIOStore } from '../state/ioStore'
 import { liveInputGain } from '../audio/micFeedbackGuard'
 import type { EngineStatus } from '../hooks/useAudioEngine'
@@ -338,7 +339,7 @@ export function useNativeAudioEngine() {
   /**
    * Opens + starts the native stream with independent input/output device
    * ids (the C++ core opens them as separate createDevice(output, input)
-   * names - see apps/desktop/src/audio.cpp's Open()) and builds the
+   * names - see packages/shared/audio/audio.cpp's Open()) and builds the
    * Web-Audio-free context/analyser shims. Shared by the explicit "Power On"
    * path and the no-sound recovery poll below, since both need the identical
    * sequence.
@@ -521,6 +522,55 @@ export function useNativeAudioEngine() {
     },
     [state.status, openAndStart],
   )
+
+  // Low-power mode offer (issue #562): when the device's DSP CPU load stays
+  // above 80% for several seconds, offer to switch loaded slimmable NAM models
+  // to 50% slim size so audio stays glitch-free under thermal throttling.
+  const lowPowerOfferedRef = useRef(false)
+  useEffect(() => {
+    if (state.status !== 'ready' || state.noSound) return
+    const bridge = bridgeRef.current
+    const rig = rigRef.current
+    if (!bridge || !rig) return
+
+    let highLoadStreak = 0
+    const checkLoad = async () => {
+      if (lowPowerOfferedRef.current) return
+      try {
+        const cfg = await bridge.getConfig()
+        if (cfg.running && typeof cfg.cpuLoad === 'number' && cfg.cpuLoad >= 0.8) {
+          highLoadStreak += 1
+        } else {
+          highLoadStreak = 0
+        }
+        if (highLoadStreak >= 3 && useSettingsStore.getState().namQuality > 0.5) {
+          lowPowerOfferedRef.current = true
+          toast.warning('High audio CPU load', {
+            description:
+              'The device is running near its real-time budget. Switch slimmable NAM models to low-power (50%) mode to avoid glitches?',
+            duration: 12_000,
+            action: {
+              label: 'Use slim models',
+              onClick: () => {
+                useSettingsStore.getState().setNamQuality(0.5)
+                for (const id of rig.listBlockIds()) {
+                  const block = rig.getBlock(id) as {
+                    setModelSlimSize?: (n: number) => Promise<void>
+                  } | null
+                  void block?.setModelSlimSize?.(0.5)
+                }
+              },
+            },
+          })
+        }
+      } catch {
+        // Ignore transient bridge errors; next poll retries.
+      }
+    }
+
+    const id = window.setInterval(() => void checkLoad(), 2000)
+    return () => window.clearInterval(id)
+  }, [state.status, state.noSound])
 
   // No-sound recovery: periodically try to open the stream with the user's
   // chosen (or default) input + output devices and switch to normal mode the

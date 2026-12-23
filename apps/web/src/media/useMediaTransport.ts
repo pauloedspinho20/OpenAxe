@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 
 import type { GraphRig } from '../engine/GraphRig'
-import { getOpenAxe, getShellKind } from '../native/openaxe'
+import { getOpenAxe, getShellKind, shellOwnsAudioDevice } from '../native/openaxe'
 import { useMediaStore, type AnalyserLike } from './mediaStore'
 import { createBridgeTransport, createWorkletTransport } from './transport'
 
@@ -22,9 +22,8 @@ export function useMediaTransport(
       store.setTransport(null)
       return
     }
-    const shell = getShellKind()
-    if (shell === 'plugin') return
-    if (shell === 'desktop') {
+    if (getShellKind() === 'plugin') return
+    if (shellOwnsAudioDevice()) {
       const bridge = getOpenAxe()
       if (!bridge) return
       const transport = createBridgeTransport(bridge)

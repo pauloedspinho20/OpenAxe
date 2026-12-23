@@ -50,11 +50,12 @@ export function HeaderPerfWidget({ context }: HeaderPerfWidgetProps) {
     let lastReport = lastFrame
     let load = 0
     let nativeLatency: number | null = null
+    let nativeCpuPercent: number | null = null
     let nativePoll: number | null = null
 
-    // For desktop (native), poll getConfig() for the real device round-trip latency.
-    // The NativeAudioContext shim always reports 0 for baseLatency/outputLatency,
-    // so the web path's ctx.baseLatency would always show 0ms on desktop.
+    // For desktop/mobile (native), poll getConfig() for the real device round-trip
+    // latency and C++ DSP CPU load (issue #562). The NativeAudioContext shim always
+    // reports 0 for baseLatency/outputLatency.
     const isNative =
       typeof window !== 'undefined' &&
       !!(window as unknown as Record<string, unknown>)['openAxe.getConfig']
@@ -68,6 +69,10 @@ export function HeaderPerfWidget({ context }: HeaderPerfWidgetProps) {
             nativeLatency =
               typeof cfg.latencyMs === 'number' && cfg.latencyMs >= 0
                 ? Math.round(cfg.latencyMs)
+                : null
+            nativeCpuPercent =
+              cfg.running && typeof cfg.cpuLoad === 'number' && Number.isFinite(cfg.cpuLoad)
+                ? Math.round(Math.min(1, Math.max(0, cfg.cpuLoad)) * 100)
                 : null
           }
         } catch {
@@ -92,7 +97,9 @@ export function HeaderPerfWidget({ context }: HeaderPerfWidgetProps) {
           : ctx
             ? Math.round((ctx.baseLatency + (ctx.outputLatency || 0)) * 1000)
             : null
-        setStats({ cpuPercent: Math.round(load * 100), memMB: readMemoryMB(), latencyMs })
+        const cpuPercent =
+          isNative && nativeCpuPercent !== null ? nativeCpuPercent : Math.round(load * 100)
+        setStats({ cpuPercent, memMB: readMemoryMB(), latencyMs })
       }
       raf = requestAnimationFrame(tick)
     }

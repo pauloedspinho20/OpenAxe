@@ -6,7 +6,7 @@
 // access to the DSP graph, the filesystem pickers and the keychain. Only our
 // own loopback origins may ever receive that.
 //
-// This lived in three places: apps/desktop/src/bridge.cpp,
+// This lived in three places: packages/shared/bridge/bridge.cpp,
 // packages/vst3/src/editor.cpp, and again as an inline lambda inside
 // packages/vst3/src/plugin.cpp's layout function. The copies had already
 // drifted on userinfo handling (one stripped it, one rejected it), which is

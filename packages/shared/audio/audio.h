@@ -25,7 +25,8 @@
 struct ma_context;
 struct ma_device;
 
-// The desktop shell's audio I/O layer (issue #15 M1): a thin wrapper over
+// The audio I/O layer of the shells that own a device (desktop, and the planned
+// mobile apps; issue #15 M1, shared since #560): a thin wrapper over
 // miniaudio (public domain / MIT-0, single header, no dependencies) that
 // opens a low-latency full-duplex stream and drives the shared C++ DSP
 // core's openaxe_graph directly from the real-time callback - same process,
@@ -44,6 +45,7 @@ struct ma_device;
 //   macOS   CoreAudio
 //   Windows WASAPI (shared mode; exclusive is a future opt-in)
 //   Linux   ALSA + PulseAudio + JACK (same order miniaudio probes)
+//   Android AAudio, then OpenSL ES
 //
 // Real-time thread priority is handled by the backend itself.
 
@@ -71,6 +73,32 @@ struct AudioDeviceInfo {
   bool is_input = true;
   bool is_output = true;
 };
+
+// Android-specific audio properties from AudioManager (issue #562).
+struct AndroidAudioProperties {
+  unsigned int native_sample_rate = 0;  // PROPERTY_OUTPUT_SAMPLE_RATE
+  unsigned int frames_per_buffer = 0;   // PROPERTY_OUTPUT_FRAMES_PER_BUFFER
+  bool supports_unprocessed = false;    // PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED
+};
+
+// One audio endpoint reported by Android's AudioManager.getDevices() (issue #562).
+// AAudio cannot enumerate devices natively in C++; Kotlin pushes this table and
+// AudioIO::Open() passes android_id through ma_device_id.aaudio.
+struct AndroidAudioDevice {
+  int32_t android_id = 0;
+  std::string name;
+  bool is_input = false;
+  bool is_output = false;
+  bool is_default = false;
+  int input_channels = 0;
+  int output_channels = 0;
+  unsigned int preferred_sample_rate = 48000;
+};
+
+void SetAndroidAudioProperties(const AndroidAudioProperties& props);
+AndroidAudioProperties GetAndroidAudioProperties();
+void SetAndroidAudioDevices(std::vector<AndroidAudioDevice> devices);
+std::vector<AndroidAudioDevice> GetAndroidAudioDevices();
 
 // Which of the input device's channels actually feed the rig.
 //
@@ -519,6 +547,17 @@ class AudioIO {
   mutable std::mutex error_mutex_;
   bool has_pending_stream_error_ = false;
   std::string pending_stream_error_;
+
+#if defined(__ANDROID__)
+  // Dynamic ADPF performance hint session (API 33+, loaded via dlsym) plus
+  // BIG-core CPU affinity mask computed in Open() so the AAudio callback
+  // thread runs on performance cores instead of little cores (issue #562).
+  std::atomic<void*> adpf_session_{nullptr};
+  std::atomic<int32_t> adpf_tid_{0};
+  int64_t adpf_target_ns_ = 0;
+  std::vector<int> big_core_ids_;
+  void CloseAdpfSession();
+#endif
 };
 
 }  // namespace openaxe_desktop

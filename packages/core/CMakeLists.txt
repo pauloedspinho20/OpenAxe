@@ -241,9 +241,14 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     MACOSX_FRAMEWORK_IDENTIFIER "io.miew.openaxe.core"
   )
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Android")
-  # Android target (issue #17): shared lib for the JNI bridge.
-  add_library(openaxe_core_jni SHARED src/core.cpp)
-  target_include_directories(openaxe_core_jni PUBLIC include)
+  # Android target (issue #559): the full static engine, like desktop and the
+  # plugin. The app's JNI library (apps/android, issue #561) is a shared object,
+  # so the archive must be position-independent, and it must link the archive
+  # WHOLE_ARCHIVE or NAM's self-registering parsers are dropped.
+  set_target_properties(openaxe_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
+  # char is unsigned by default on ARM Android, and signed on every other target
+  # we build. NAM's resampler (WDL) refuses to compile with it unsigned.
+  target_compile_options(openaxe_core PUBLIC -fsigned-char)
 else()
   # Native desktop (issue #15) and VST3 plugin (issue #16) both link
   # against the static openaxe_core target directly.

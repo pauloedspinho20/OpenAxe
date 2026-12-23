@@ -9,7 +9,7 @@
  * (where the shell injects it). NativeGraphRig and the native useAudioEngine
  * build on this.
  *
- * Method/argument names mirror the C++ handlers in apps/desktop/src/bridge.cpp
+ * Method/argument names mirror the C++ handlers in packages/shared/bridge/bridge.cpp
  * exactly. Block/edge ids are the web app's strings; rail jacks are the
  * numbers -1 (IN) / -2 (OUT).
  */
@@ -442,7 +442,7 @@ export interface OpenAxeBridge {
   /** No-op success if there was nothing stored under `key`. */
   /** Route the host's input channels into the rig. Honored by the plugin
    * and desktop shells, a no-op elsewhere. Mirrors the web's channel modes
-   * — see input_routing.h (plugin) and apps/desktop/src/audio.h (desktop). */
+   * — see input_routing.h (plugin) and packages/shared/audio/audio.h (desktop). */
   setInputChannel(args: { mode: string }): Promise<OpenAxeOk>
   /** Route the rig's stereo output onto physical device output channels (desktop only). */
   setOutputChannel(args: { mode: string }): Promise<OpenAxeOk>
@@ -962,16 +962,18 @@ export function stagedBridgeView(bridge: OpenAxeBridge): OpenAxeBridge {
  *
  * The plugin publishes `window.openAxe.shell` from its injected bridge
  * polyfill, so this resolves synchronously at module scope, the same way
- * `isNativeShell` does - no awaiting getConfig() before the first render. The
- * desktop shell binds its handlers natively and injects no polyfill, so an
- * absent tag means desktop.
+ * `isNativeShell` does - no awaiting getConfig() before the first render. So
+ * does the Android app ('mobile', issue #561), which owns its audio device like
+ * desktop. The desktop shell binds its handlers natively and injects no
+ * polyfill, so an absent tag means desktop.
  */
-export type ShellKind = 'web' | 'desktop' | 'plugin'
+export type ShellKind = 'web' | 'desktop' | 'plugin' | 'mobile'
 
 export function getShellKind(): ShellKind {
   if (getOpenAxe() === null) return 'web'
   const w = window as unknown as { openAxe?: { shell?: unknown } }
-  return w.openAxe?.shell === 'plugin' ? 'plugin' : 'desktop'
+  const shell = w.openAxe?.shell
+  return shell === 'plugin' || shell === 'mobile' ? shell : 'desktop'
 }
 
 /**
@@ -982,7 +984,8 @@ export function getShellKind(): ShellKind {
  * This - not "is there a bridge?" - is what audio-device UI should branch on.
  */
 export function shellOwnsAudioDevice(): boolean {
-  return getShellKind() === 'desktop'
+  const shell = getShellKind()
+  return shell === 'desktop' || shell === 'mobile'
 }
 
 export function getOpenAxe(): OpenAxeBridge | null {

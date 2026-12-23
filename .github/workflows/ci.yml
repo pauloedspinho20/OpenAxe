@@ -69,6 +69,14 @@ jobs:
       - name: Test
         run: ctest --test-dir packages/core/build --output-on-failure -j2
 
+      # The shells' audio layer and window.openAxe bridge, with no webview and no
+      # desktop headers (issue #560). ccache already holds the core objects.
+      - name: Shared bridge - build and test
+        run: |
+          cmake -S packages/shared -B packages/shared/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          cmake --build packages/shared/build -j
+          ctest --test-dir packages/shared/build --output-on-failure
+
       - name: ccache stats (post)
         if: always()
         run: ccache -s

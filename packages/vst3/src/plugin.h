@@ -6,7 +6,7 @@
 //     FTZ/DAZ guard and openaxe_process are on the hot path.
 //   - All Tier-2 mutations (topology, model/IR loads, algorithm switches,
 //     openaxe_reset) are serialized against ProcessBlock via the suspend
-//     handshake below — ported from apps/desktop/src/audio.cpp's
+//     handshake below — ported from packages/shared/audio/audio.cpp's
 //     AudioIO::BeginSuspend/EndSuspend (fix for #43/#53/#59). ProcessBlock
 //     observes suspend_requested_ and silences + bumps suspend_ack_; the
 //     control thread waits for that ack before touching the graph.
@@ -144,7 +144,7 @@ class OpenAxePlugin final : public iplug::Plugin {
   const openaxe_vst3::editor::Editor& GetEditor() const;
 
   // Suspend handshake — control thread only. Mirrors
-  // apps/desktop/src/audio.cpp's BeginSuspend/EndSuspend contract (see
+  // packages/shared/audio/audio.cpp's BeginSuspend/EndSuspend contract (see
   // AudioEngine's Tier 2 docs): BeginSuspend raises suspend_requested_ and
   // waits for ProcessBlock to observe it (bump suspend_ack_), guaranteeing no
   // openaxe_process is in flight before the caller mutates the graph.
@@ -244,7 +244,7 @@ class OpenAxePlugin final : public iplug::Plugin {
    void EnsureScratch(int frames) const;
 
    // Suspend handshake state — same shape as RtCallbackState::suspend +
-   // suspended_callbacks in apps/desktop/src/audio.h. Audio thread only reads
+   // suspended_callbacks in packages/shared/audio/audio.h. Audio thread only reads
    // suspend_requested_ and bumps suspend_ack_; control thread only writes
    // suspend_requested_ and waits on suspend_ack_.
    mutable std::atomic<bool> suspend_requested_{false};

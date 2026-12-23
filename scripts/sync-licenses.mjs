@@ -95,7 +95,7 @@ const SOURCES = [
     name: 'miniaudio',
     file: 'miniaudio.txt',
     header: {
-      file: 'apps/desktop/third_party/miniaudio/miniaudio.h',
+      file: 'packages/shared/audio/third_party/miniaudio/miniaudio.h',
       marker: 'This software is available as a choice of the following licenses.',
     },
   },

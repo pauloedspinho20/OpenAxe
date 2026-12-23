@@ -13,7 +13,7 @@ import {
   type RelayHardwareContext,
 } from '../../../engine/blocks/relays'
 import { isWebKitEngine } from '../../../hooks/destinationChannels'
-import { getShellKind } from '../../../native/openaxe'
+import { getShellKind, shellOwnsAudioDevice } from '../../../native/openaxe'
 import { useGraphStore } from '../../../state/graphStore'
 import { useIOStore } from '../../../state/ioStore'
 import styles from './RelayLinkSelect.module.css'
@@ -36,8 +36,8 @@ function useRelayHardware(send: boolean): RelayHardwareContext | undefined {
   const shell = getShellKind()
   const channels = useIOStore((s) => {
     const known = send ? s.maxOutputChannels : s.maxInputChannels
-    if (shell !== 'desktop') return known
-    // Desktop knows the open device's real channel counts up front.
+    if (!shellOwnsAudioDevice()) return known
+    // The shell knows the open device's real channel counts up front.
     const id = send ? s.outputDeviceId : s.inputDeviceId
     const list = send ? s.outputDevices : s.inputDevices
     const device = id ? list.find((d) => d.deviceId === id) : list[0]

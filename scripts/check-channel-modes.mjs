@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Drift guard for the channel-routing mode strings that are parsed in two
 // languages: TS (apps/web/src/state/channelRouting.ts) and the desktop C++
-// shell (apps/desktop/src/audio.{h,cpp}). The UI persists strings such as
+// shell (packages/shared/audio/audio.{h,cpp}). The UI persists strings such as
 // 'l' | 'r' | 'stereo' | 'sum' | 'chN' | 'pairA-B' and the desktop bridge
 // re-parses them, so the grammar and the channel cap must agree.
 // Also: the Send/Return relay hardware codes (issue #566) - TS relays.ts vs
@@ -14,8 +14,8 @@ import { fileURLToPath } from 'node:url'
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
 const ts = readFileSync(join(ROOT, 'apps/web/src/state/channelRouting.ts'), 'utf8')
-const h = readFileSync(join(ROOT, 'apps/desktop/src/audio.h'), 'utf8')
-const cpp = readFileSync(join(ROOT, 'apps/desktop/src/audio.cpp'), 'utf8')
+const h = readFileSync(join(ROOT, 'packages/shared/audio/audio.h'), 'utf8')
+const cpp = readFileSync(join(ROOT, 'packages/shared/audio/audio.cpp'), 'utf8')
 
 const errors = []
 const tsMax = Number(ts.match(/MAX_EXPOSED_CHANNELS\s*=\s*(\d+)/)?.[1])

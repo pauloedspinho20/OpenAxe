@@ -6,6 +6,7 @@ import { useIOStore, type LatencyHint } from '@/state/ioStore'
 import { useGraphStore } from '@/state/graphStore'
 import { armStartMuted, clearStartMuted } from '@/state/startMuted'
 import { MicFeedbackNotice } from '@/components/global/MicFeedbackNotice/MicFeedbackNotice'
+import { BluetoothLatencyNotice } from '@/components/global/BluetoothLatencyNotice/BluetoothLatencyNotice'
 import { builtinFeedbackPair } from '@/audio/micFeedbackGuard'
 import { getShellKind, shellOwnsAudioDevice } from '@/native/openaxe'
 import { useTone3000Auth } from '@/tone3000/authStore'
@@ -258,6 +259,7 @@ export function PowerGate({
         )}
 
         {!hostOwnsTransport && <MicFeedbackNotice variant="gate" />}
+        {!hostOwnsTransport && <BluetoothLatencyNotice />}
 
         {isPluginShell ? (
           <HardwareButton

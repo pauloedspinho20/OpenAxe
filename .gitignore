@@ -24,6 +24,9 @@ packages/core/build/
 
 # VST3 build tree (repopulated on every build)
 packages/vst3/build/
+
+# packages/shared test build (packages/shared/CMakeLists.txt)
+packages/shared/build/
 packages/vst3/build-tsan/
 
 # Native desktop build tree (apps/desktop/CMakeLists.txt + FetchContent deps)

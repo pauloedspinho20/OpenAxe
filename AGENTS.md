@@ -18,16 +18,17 @@ a second front end would have to reimplement.
 
 pnpm + Turborepo workspace (`apps/*`, `packages/*`):
 
-| Package                    | What it owns                                                                                                                                                                                               |
-| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `packages/core`            | The C++20 DSP/graph engine — the single source of truth for signal routing, params, model/IR loading. Its own CMake/CTest build, separate from the JS toolchain (see below).                               |
-| `apps/web`                 | The live product: Vite + React SPA, AudioWorklet + WASM (built from `packages/core`, committed under `apps/web/public/wasm-core/`).                                                                        |
-| `apps/desktop`             | Native shell (C++ + `webview.h` + miniaudio) reusing `apps/web`'s built UI, calling `packages/core` directly (no WASM, no FFI).                                                                            |
-| `packages/ui`              | Shared React component/design-system library, consumed by `apps/web` and the desktop webview. Has its own Vitest config (`packages/ui/vite.config.ts`).                                                    |
-| `apps/landing`             | Marketing site & docs (Astro + Starlight, static), deployed to Cloudflare Pages by the release; `apps/landing/scripts/capture-screenshots.mjs` and the dev Media Studio manage its screenshots and videos. |
-| `packages/vst3`            | VST3 / CLAP / AU + standalone plugin (iPlug2 + `packages/core`, `WHOLE_ARCHIVE`), beta (issue #16). Same React UI in a webview, bridged over loopback HTTP + `window.openAxe`.                             |
-| `packages/shared`          | C++ shared by the desktop app and the plugin: the on-disk store (`app_storage`) and its bridge, the OS keychain (`secure_storage`), the monitor tap and the UI URL rules. Built by their CMake projects.   |
-| `apps/ios`, `apps/android` | Scaffolding only (a README each) for planned targets — issues [#17](https://github.com/pauloedspinho20/OpenAxe/issues/17), [#16](https://github.com/pauloedspinho20/OpenAxe/issues/16).                    |
+| Package           | What it owns                                                                                                                                                                                                                                                                                                                      |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/core`   | The C++20 DSP/graph engine — the single source of truth for signal routing, params, model/IR loading. Its own CMake/CTest build, separate from the JS toolchain (see below).                                                                                                                                                      |
+| `apps/web`        | The live product: Vite + React SPA, AudioWorklet + WASM (built from `packages/core`, committed under `apps/web/public/wasm-core/`).                                                                                                                                                                                               |
+| `apps/desktop`    | Native shell (C++ + `webview.h` + miniaudio) reusing `apps/web`'s built UI, calling `packages/core` directly (no WASM, no FFI).                                                                                                                                                                                                   |
+| `packages/ui`     | Shared React component/design-system library, consumed by `apps/web` and the desktop webview. Has its own Vitest config (`packages/ui/vite.config.ts`).                                                                                                                                                                           |
+| `apps/landing`    | Marketing site & docs (Astro + Starlight, static), deployed to Cloudflare Pages by the release; `apps/landing/scripts/capture-screenshots.mjs` and the dev Media Studio manage its screenshots and videos.                                                                                                                        |
+| `packages/vst3`   | VST3 / CLAP / AU + standalone plugin (iPlug2 + `packages/core`, `WHOLE_ARCHIVE`), beta (issue #16). Same React UI in a webview, bridged over loopback HTTP + `window.openAxe`.                                                                                                                                                    |
+| `packages/shared` | C++ shared by the desktop app and the plugin: the on-disk store (`app_storage`) and its bridge, the OS keychain (`secure_storage`), the monitor tap and the UI URL rules. Also the audio layer and `window.openAxe` bridge for shells that own a device (desktop, planned mobile; see its README). Built by their CMake projects. |
+| `apps/android`    | Android app, in development: Kotlin `Activity` + WebView over `packages/core` and `packages/shared` through JNI (Gradle, see its README). Epic [#17](https://github.com/pauloedspinho20/OpenAxe/issues/17), phases #559–#565.                                                                                                     |
+| `apps/ios`        | Placeholder (README and icons) for a WKWebView shell, after Android. Issue [#208](https://github.com/pauloedspinho20/OpenAxe/issues/208).                                                                                                                                                                                         |
 
 ## Verification commands
 
@@ -55,10 +56,16 @@ graph for building/testing — they're plain CMake/CTest:
 cmake -S packages/core -B packages/core/build -DOPENAXE_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Debug
 cmake --build packages/core/build
 ctest --test-dir packages/core/build --output-on-failure
+(cd apps/android && ./gradlew :app:assembleDebug)   # debug APK; needs `pnpm build` first and the tools in apps/android/README.md
+bash scripts/android-core-test.sh   # same suite on an Android device over adb (issue #559); --build-only, --bench
 
 cmake -S apps/desktop -B apps/desktop/build -DOPENAXE_DESKTOP_BUILD_TESTS=ON
 cmake --build apps/desktop/build
 ctest --test-dir apps/desktop/build --output-on-failure   # audio_io, bridge, bridge_stage, latency, teardown_race, http_server, midi_input
+
+cmake -S packages/shared -B packages/shared/build   # the shared bridge without a webview (issue #560)
+cmake --build packages/shared/build
+ctest --test-dir packages/shared/build --output-on-failure
 
 cmake -S packages/vst3 -B packages/vst3/build -DCMAKE_BUILD_TYPE=Release
 cmake --build packages/vst3/build
@@ -102,7 +109,8 @@ will catch it:
   app calls is actually in `packages/core/CMakeLists.txt`'s
   `EXPORTED_FUNCTIONS` (issue #70)
 - `node scripts/check-bridge-methods.mjs` — every `window.openAxe.*` method
-  the app calls is bound by the desktop shell and named in the plugin's
+  the app calls is in the shared table desktop binds
+  (`packages/shared/bridge/methods.cpp`) and named in the plugin's
   `bridge_polyfill.cpp`; a missing name there silently falls back to
   browser storage
 - `node scripts/sync-landing-docs.mjs --check` — `apps/landing/src/generated/tours.json`
@@ -156,7 +164,7 @@ Landing and docs screenshots are tracked in `apps/landing/src/data/mediaManifest
 | `OPENAXE_DATA_DIR`           | `packages/shared/src/app_storage.cpp`                        | Overrides where the desktop app and plugin keep the shared on-disk store (tests, a clean profile).                                                                                                                                 |
 | `OPENAXE_EXPORT_DIR`         | `packages/shared/src/loop_files.cpp`                         | Where the desktop app and plugin put exported loops, instead of `Music/OpenAxe` in the user's folder.                                                                                                                              |
 | `OPENAXE_DESKTOP_LOG`        | `apps/desktop/src/debug_log.cpp`                             | Path of the desktop log file, instead of the default next to the executable.                                                                                                                                                       |
-| `OPENAXE_NAM_CLI`            | `apps/desktop/src/bridge.cpp`                                | Path to `nam-full` for CAPTURE's local Python trainer; otherwise it's looked up on `PATH` and in the usual pip/conda/pyenv/Homebrew dirs.                                                                                          |
+| `OPENAXE_NAM_CLI`            | `packages/shared/bridge/bridge.cpp`                          | Path to `nam-full` for CAPTURE's local Python trainer; otherwise it's looked up on `PATH` and in the usual pip/conda/pyenv/Homebrew dirs.                                                                                          |
 | `CLOUDFLARE_API_TOKEN`       | `scripts/release-local.sh`                                   | Cloudflare Pages deploy token (`Account → Cloudflare Pages → Edit`) for the landing step of a hand-run release. Read from the env or a gitignored `.env` at the repo root; in CI it is the GitHub Actions secret of the same name. |
 
 ## Key decisions worth knowing before you edit
@@ -185,7 +193,7 @@ Landing and docs screenshots are tracked in `apps/landing/src/data/mediaManifest
 - **One C++ engine, four shells** (see ARCHITECTURE.md) — if you're adding
   behavior a second front end would need too (routing rules, param
   semantics, model/IR handling), it belongs in `packages/core`, not a front
-  end. `apps/desktop`'s bridge (`apps/desktop/src/bridge.cpp`) and the web
+  end. The desktop bridge (`packages/shared/bridge/bridge.cpp`) and the web
   worklet are both thin translation layers over the same `extern "C"` ABI
   (`packages/core/include/openaxe/api.h`) — they should stay thin.
 - **No backend, no accounts** — the web app runs entirely client-side

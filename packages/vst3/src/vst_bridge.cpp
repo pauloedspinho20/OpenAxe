@@ -534,7 +534,7 @@ std::string VstBridge::HandleSetParam(const std::string& req){
     // in-flight ProcessBlock. The editor runs on the UI thread, where the
     // suspend handshake is safe; every other param stays on the lock-free path
     // (suspending on every knob move would stall audio needlessly). This
-    // mirrors apps/desktop/src/bridge.cpp's `slim_size` special case.
+    // mirrors packages/shared/bridge/bridge.cpp's `slim_size` special case.
     if (IsSlimSizeParam(graph_, coreId, idx)) {
       if (plugin_) plugin_->WithSuspend([&]{ openaxe_set_param(graph_, coreId, idx, value); });
       else openaxe_set_param(graph_, coreId, idx, value);
