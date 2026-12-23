@@ -858,7 +858,6 @@ function AudioView({
   onToggleLibrary: () => void
   viewActive: boolean
 }) {
-  const position = useMediaStore((st) => st.position)
   const duration = useMediaStore((st) => st.duration)
   const practice = useMediaStore((st) => st.practice)
   const loadState = useMediaStore((st) => st.loadState)
@@ -885,11 +884,18 @@ function AudioView({
     { key: START_KEY, label: 'Start', at: 0 },
     ...item.markers.map((m) => ({ key: m.id, label: `Marker ${m.label}`, at: m.time })),
   ]
-  useToneFollower(live.tone, toneSections, position + 0.15 * practice.speed, playing)
+  // Selected as the section that has started (looking a little ahead), so that this large
+  // component renders when the section changes rather than on every position update.
+  const toneAt = useMediaStore((st) => {
+    const now = st.position + 0.15 * st.practice.speed
+    return Math.max(0, ...item.markers.map((m) => m.time).filter((time) => time <= now))
+  })
+  useToneFollower(live.tone, toneSections, toneAt, playing)
 
   const addMarker = () => {
     const label = String.fromCharCode(65 + (item.markers.length % 26))
-    const markers = [...item.markers, { id: newMediaId(), label, time: position }].sort(
+    const time = useMediaStore.getState().position
+    const markers = [...item.markers, { id: newMediaId(), label, time }].sort(
       (a, b) => a.time - b.time,
     )
     void s.updateItem(item.id, { markers })
@@ -1034,7 +1040,6 @@ function AudioView({
           <Waveform
             peaks={item.peaks}
             duration={total}
-            position={position}
             loopStart={practice.loopStart}
             loopEnd={practice.loopEnd}
             loopEnabled={practice.loopEnabled}
@@ -1092,14 +1097,14 @@ function AudioView({
               focusableWhenDisabled
               label="A"
               ariaLabel="Set loop start here ([)"
-              onClick={() => s.setLoopPoint('start', position)}
+              onClick={() => s.setLoopPoint('start', useMediaStore.getState().position)}
             />
             <HardwareButton
               size="small"
               focusableWhenDisabled
               label="B"
               ariaLabel="Set loop end here (])"
-              onClick={() => s.setLoopPoint('end', position)}
+              onClick={() => s.setLoopPoint('end', useMediaStore.getState().position)}
             />
           </ButtonGroup>
         )}
