@@ -345,14 +345,17 @@ remove_shared_mem`, then `Trace/breakpoint trap`) as soon as GTK draws.
 
 ## Browsers
 
-### A failed dynamic `import()` stays failed until the page reloads (Chromium)
+### A failed dynamic `import()` stays failed until the page reloads
 
 - **Symptom:** a part of the app that loads on demand (a dialog, a media view, the
   tours) fails to download once, for example during a short loss of connection. Opening
-  it again with the connection back fails at once, without a new request: Chromium
-  keeps the failed module.
+  it again with the connection back fails at once, without a new request for the script:
+  Chromium, Firefox and WebKit all keep the failed module. WebKit keeps it even after a
+  reload or a new navigation.
 - **Workaround:** the message offers a **Reload** button instead of asking the user to
-  try again, and nothing is fetched ahead of time while `navigator.onLine` is false
+  try again. It fetches the on-demand files with `cache: 'reload'` before it reloads,
+  which is what makes WebKit recover. Nothing is fetched ahead of time while
+  `navigator.onLine` is false
   (`apps/web/src/components/global/OnDemand/loadFailure.ts`).
 
 ### `std::random_device` aborts inside an AudioWorklet (Emscripten / WASM)
