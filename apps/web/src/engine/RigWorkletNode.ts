@@ -1,4 +1,5 @@
 import type { SceneWrite } from './SceneWriter'
+import { reseeds } from '../effects/paramOrder'
 import { engineCompileError } from './wasmSimd'
 import { COMPILED_BLOCK_KINDS } from '../effects/generatedBlockConfig'
 import type { BlockKind } from './blocks/Block'
@@ -81,6 +82,13 @@ export type RigConnectResult = { ok: true } | { ok: false; reason: string }
  * and sharing the buffer would collide live/staged writes for the same
  * block id.
  */
+/** Global Mixer levels: the post-fader peak of each side, [left, right]. */
+export interface GlobalMixerPeaks {
+  /** RIG, METRONOME, PLAYER, TABS. */
+  channels: Array<[number, number]>
+  master: [number, number]
+}
+
 /** What a synth block's pitch tracker hears (#595): Hz (0 = nothing confident), 0..1, note on. */
 export interface SynthTracking {
   hz: number
@@ -436,7 +444,10 @@ export class RigWorkletNode {
 
   private flushParams(): void {
     if (this.paramBuffer.size === 0) return
-    for (const { blockId, key, value } of this.paramBuffer.values()) {
+    // A delay's model first: the engine resets its other params with it.
+    const changes = [...this.paramBuffer.values()]
+    changes.sort((a, b) => Number(reseeds(b.key)) - Number(reseeds(a.key)))
+    for (const { blockId, key, value } of changes) {
       this.send({ type: 'setParam', block: blockId, key, value })
     }
     this.paramBuffer.clear()
@@ -564,15 +575,15 @@ export class RigWorkletNode {
     this.send({ type: 'globalMixer', op, ...payload })
   }
 
-  async globalMixerMeters(): Promise<{ channels: number[]; master: number } | null> {
+  async globalMixerMeters(): Promise<GlobalMixerPeaks | null> {
     try {
       const reply = (await this.request({ type: 'globalMixer', op: 'meters' })) as {
         ok?: boolean
-        channels?: number[]
-        master?: number
+        channels?: GlobalMixerPeaks['channels']
+        master?: GlobalMixerPeaks['master']
       }
       if (!reply.ok || !Array.isArray(reply.channels)) return null
-      return { channels: reply.channels, master: reply.master ?? 0 }
+      return { channels: reply.channels, master: reply.master ?? [0, 0] }
     } catch {
       return null
     }

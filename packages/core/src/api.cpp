@@ -977,8 +977,8 @@ int32_t openaxe_begin_scene_edit(OpenAxeGraph* graph, int32_t scene) {
 
 void openaxe_end_scene_edit(OpenAxeGraph* graph) { LiveEngine(graph)->EndSceneEdit(); }
 
-void openaxe_set_scene_label(OpenAxeGraph* graph, int32_t scene, const char* name, const char* color) {
-  LiveEngine(graph)->SetSceneLabel(scene, name ? name : "", color ? color : "");
+void openaxe_set_scene_label(OpenAxeGraph* graph, int32_t scene, const char* name) {
+  LiveEngine(graph)->SetSceneLabel(scene, name ? name : "");
 }
 
 // ── Channels (issue #727) ───────────────────────────────────────────────

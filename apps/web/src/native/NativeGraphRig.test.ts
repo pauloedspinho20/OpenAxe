@@ -423,7 +423,7 @@ describe('preset scenes (issue #712)', () => {
     const state = {
       schemaVersion: 2,
       activeScene: 4,
-      scenes: Array.from({ length: 8 }, (_, i) => (i === 4 ? { name: 'Solo', color: 'blue' } : {})),
+      scenes: Array.from({ length: 8 }, (_, i) => (i === 4 ? { name: 'Solo' } : {})),
       blocks: [
         {
           id: '0',
@@ -447,7 +447,7 @@ describe('preset scenes (issue #712)', () => {
     const adopted = (await rig.adoptFromCore())!
     expect(adopted.blocks[0]!.params.feedback).toBe(0.4)
     expect(adopted.scenes!.activeScene).toBe(4)
-    expect(adopted.scenes!.scenes[4]).toMatchObject({ name: 'Solo', color: 'blue' })
+    expect(adopted.scenes!.scenes[4]).toMatchObject({ name: 'Solo' })
     await rig.enableScenes(adopted.scenes!.scenes)
     calls.length = 0
     adopted.scenes!.scenes.forEach((s, i) =>

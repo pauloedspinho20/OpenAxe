@@ -156,6 +156,12 @@ export function downloadMatrix(release: ReleaseRecord): DownloadMatrix {
   return matrix
 }
 
+/** The Android app, in releases that have it. */
+export function androidApk(release: ReleaseRecord): Download | null {
+  const apk = release.assets.find((asset) => asset.name.toLowerCase().endsWith('.apk'))
+  return apk ? { ...toDownload(apk), description: 'Android app' } : null
+}
+
 /** The visitor's OS from a user-agent string; `null` for phones, tablets and the unknown. */
 export function detectOs(userAgent: string): Os | null {
   const ua = userAgent.toLowerCase()

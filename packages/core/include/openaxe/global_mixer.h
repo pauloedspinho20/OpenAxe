@@ -38,8 +38,9 @@ class GlobalMixer {
   void SetMasterLevel(float level);
   void SetMasterMute(bool muted);
 
-  float GetChannelMeter(int channel) const;
-  float GetMasterMeter() const;
+  // Post-fader peak of one side: 0 = left, 1 = right.
+  float GetChannelMeter(int channel, int side) const;
+  float GetMasterMeter(int side) const;
 
   // Single stereo output convenience mix (OUT 1 only). Any input pointer may
   // be null (treated as silence). Real-time safe, zero allocations.
@@ -62,19 +63,27 @@ class GlobalMixer {
                     int num_frames);
 
  private:
+  // One side's peak, held so that a slow reader still sees a short one.
+  struct PeakHold {
+    std::atomic<float> value{0.0f};
+    int held_frames = 0;
+
+    void Reset();
+    void Update(float peak, int num_frames, int window);
+  };
+
   struct ChannelParams {
     std::atomic<float> level{1.0f};
     std::atomic<float> pan{0.0f};
     std::atomic<bool> mute{false};
     std::atomic<bool> solo{false};
     std::atomic<int> output_port{0};
-    std::atomic<float> meter{0.0f};
+    std::array<PeakHold, 2> meter;
   };
 
   struct ChannelState {
     float smooth_l = 1.0f;
     float smooth_r = 1.0f;
-    int meter_hold = 0;
   };
 
   double sample_rate_ = 48000.0;
@@ -85,11 +94,10 @@ class GlobalMixer {
 
   std::atomic<float> master_level_{1.0f};
   std::atomic<bool> master_mute_{false};
-  std::atomic<float> master_meter_{0.0f};
+  std::array<PeakHold, 2> master_meter_;
 
   float smooth_master_ = 1.0f;
   float smooth_master_unmuted_ = 1.0f;
-  int master_meter_hold_ = 0;
 };
 
 }  // namespace openaxe::core

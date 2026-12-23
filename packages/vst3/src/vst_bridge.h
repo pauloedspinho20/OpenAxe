@@ -44,6 +44,9 @@ class VstBridge {
   // read on editor open, not a save.
   std::string GetStateJson() const;
 
+  // The page is going: end what it was doing, as nobody will finish it.
+  void WindowClosed();
+
   // Dispatch a message from the webview: expects JSON like
   // {"method":"openAxe.addBlock","args":{...},"id":123}
   // Returns JSON string for the response which the caller should deliver back
@@ -96,6 +99,7 @@ class VstBridge {
   std::string HandleScenes(const std::string& argsJson);
   std::string HandleHostMidi(const std::string& argsJson);
   std::string HandleGetTap(const std::string& argsJson);
+  std::unique_lock<std::recursive_mutex> LockGraph() const;
 
   OpenAxePlugin* plugin_ = nullptr;
   OpenAxeGraph* graph_ = nullptr;

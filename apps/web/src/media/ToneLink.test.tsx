@@ -23,8 +23,6 @@ const sections: ToneSection[] = [
   { key: 'm1', label: 'Solo', at: 10 },
 ]
 const tone: SongTone = {
-  scene: null,
-  sections: {},
   follow: true,
   rig: { [START_KEY]: { presetId: 'clean', scene: 0 }, m1: { presetId: 'lead', scene: 2 } },
 }

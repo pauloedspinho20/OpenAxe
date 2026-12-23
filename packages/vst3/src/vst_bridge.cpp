@@ -238,10 +238,26 @@ std::string VstBridge::HandleHostMidi(const std::string& argsJson) {
       }
       return R"({"ok":true})";
     }
+    if (op == "hold") {
+      const std::string what = args.value("what", "");
+      plugin_->SetMidiHold(what == "all" ? MidiHold::kAll : what == "notes" ? MidiHold::kNotes : MidiHold::kNone);
+      return R"({"ok":true})";
+    }
     return R"({"ok":false,"error":"hostMidi: unknown op"})";
   } catch (const std::exception& e) {
     return json{{"ok", false}, {"error", e.what()}}.dump();
   }
+}
+
+void VstBridge::WindowClosed() {
+  // A load is written piece by piece as the page asks for it. Left unfinished it would
+  // keep the Looper waiting for the rest.
+  loop_files_.Handle(R"({"op":"cancel"})");
+  if (plugin_) plugin_->SetMidiHold(MidiHold::kNone);
+}
+
+std::unique_lock<std::recursive_mutex> VstBridge::LockGraph() const {
+  return plugin_ ? plugin_->LockGraph() : std::unique_lock<std::recursive_mutex>();
 }
 
 std::string VstBridge::HandleGetTap(const std::string& req) {
@@ -381,6 +397,8 @@ std::string VstBridge::HandleScenes(const std::string& req) {
       return (json{{"ok", true}, {"current", openaxe_current_scene(graph_)}, {"levels", levels},
                     {"channels", openaxe_channels_enabled(graph_) == 1}}).dump();
     }
+    // From here on audio goes on. After "enable", which waits for it, so not before.
+    const auto lock = LockGraph();
     // Channels (issue #730): which one the block is on, and the settings of one.
     if (op == "selectChannel" || op == "writeChannel" || op == "setChannelLoading" || op == "clearChannel") {
       const int32_t block = blockOf(o);
@@ -408,7 +426,7 @@ std::string VstBridge::HandleScenes(const std::string& req) {
     } else if (op == "setLevel") {
       openaxe_set_scene_level(graph_, scene, o.value("level", 1.0f));
     } else if (op == "setLabel") {
-      openaxe_set_scene_label(graph_, scene, o.value("name", "").c_str(), o.value("color", "").c_str());
+      openaxe_set_scene_label(graph_, scene, o.value("name", "").c_str());
     } else if (op == "write") {
       if (!openaxe_begin_scene_edit(graph_, scene)) return JsonError("scenes: another scene is being written");
       runWrites(o.value("writes", json::array()));
@@ -665,7 +683,7 @@ std::string VstBridge::HandleSetRelayMuted(const std::string& req) {
   }
 }
 
-std::string VstBridge::HandleSetReverbAlgorithm(const std::string& req){ try{ json args=ParseArgs(req); json o=args.empty()?json::object():args[0]; std::string jsId=o.value("blockId",""); std::string alg=o.value("algorithm",""); OpenAxeReverbAlgorithm a=OPENAXE_REVERB_HALL; if(alg=="hall") a=OPENAXE_REVERB_HALL; else if(alg=="room") a=OPENAXE_REVERB_ROOM; else if(alg=="plate") a=OPENAXE_REVERB_PLATE; else if(alg=="earlyReflections"||alg=="early-reflections") a=OPENAXE_REVERB_EARLY_REFLECTIONS; else if(alg=="spring") a=OPENAXE_REVERB_SPRING; else return JsonError("unknown alg"); int32_t coreId=-1; { std::lock_guard<std::mutex> lock(mutex_); auto it=blockIds_.find(jsId); if(it==blockIds_.end()) return JsonError("unknown block"); coreId=it->second; } if(openaxe_scenes_enabled(graph_) && openaxe_select_reverb_algorithm(graph_, coreId, a)) return (json{{"ok", true}}).dump(); if(plugin_) plugin_->WithSuspend([&]{ openaxe_set_reverb_algorithm(graph_, coreId, a); }); else openaxe_set_reverb_algorithm(graph_, coreId, a); return (json{{"ok", true}}).dump(); }catch(...){ return JsonError("setReverbAlgorithm failed"); } }
+std::string VstBridge::HandleSetReverbAlgorithm(const std::string& req){ try{ json args=ParseArgs(req); json o=args.empty()?json::object():args[0]; std::string jsId=o.value("blockId",""); std::string alg=o.value("algorithm",""); OpenAxeReverbAlgorithm a=OPENAXE_REVERB_HALL; if(alg=="hall") a=OPENAXE_REVERB_HALL; else if(alg=="room") a=OPENAXE_REVERB_ROOM; else if(alg=="plate") a=OPENAXE_REVERB_PLATE; else if(alg=="earlyReflections"||alg=="early-reflections") a=OPENAXE_REVERB_EARLY_REFLECTIONS; else if(alg=="spring") a=OPENAXE_REVERB_SPRING; else return JsonError("unknown alg"); int32_t coreId=-1; { std::lock_guard<std::mutex> lock(mutex_); auto it=blockIds_.find(jsId); if(it==blockIds_.end()) return JsonError("unknown block"); coreId=it->second; } { const auto lock = LockGraph(); if(openaxe_scenes_enabled(graph_) && openaxe_select_reverb_algorithm(graph_, coreId, a)) return (json{{"ok", true}}).dump(); } if(plugin_) plugin_->WithSuspend([&]{ openaxe_set_reverb_algorithm(graph_, coreId, a); }); else openaxe_set_reverb_algorithm(graph_, coreId, a); return (json{{"ok", true}}).dump(); }catch(...){ return JsonError("setReverbAlgorithm failed"); } }
 // Mono Synth (#595). The core applies a config field at its next buffer, so
 // unlike the reverb/delay swaps above no suspend is needed.
 std::string VstBridge::HandleSetSynthConfig(const std::string& req) {
@@ -731,7 +749,7 @@ std::string VstBridge::HandleSynthTracking(const std::string& req) {
     return JsonError("synthTracking failed");
   }
 }
-std::string VstBridge::HandleSetDelayModel(const std::string& req){ try{ json args=ParseArgs(req); json o=args.empty()?json::object():args[0]; std::string jsId=o.value("blockId",""); std::string m=o.value("model",""); OpenAxeDelayModel dm=OPENAXE_DELAY_DIGITAL; if(m=="digital") dm=OPENAXE_DELAY_DIGITAL; else if(m=="analog") dm=OPENAXE_DELAY_ANALOG; else if(m=="tape") dm=OPENAXE_DELAY_TAPE; else return JsonError("unknown model"); int32_t coreId=-1; { std::lock_guard<std::mutex> lock(mutex_); auto it=blockIds_.find(jsId); if(it==blockIds_.end()) return JsonError("unknown block"); coreId=it->second; } if(openaxe_scenes_enabled(graph_) && openaxe_select_delay_model(graph_, coreId, dm)) return (json{{"ok", true}}).dump(); if(plugin_) plugin_->WithSuspend([&]{ openaxe_set_delay_model(graph_, coreId, dm); }); else openaxe_set_delay_model(graph_, coreId, dm); return (json{{"ok", true}}).dump(); }catch(...){ return JsonError("setDelayModel failed"); } }
+std::string VstBridge::HandleSetDelayModel(const std::string& req){ try{ json args=ParseArgs(req); json o=args.empty()?json::object():args[0]; std::string jsId=o.value("blockId",""); std::string m=o.value("model",""); OpenAxeDelayModel dm=OPENAXE_DELAY_DIGITAL; if(m=="digital") dm=OPENAXE_DELAY_DIGITAL; else if(m=="analog") dm=OPENAXE_DELAY_ANALOG; else if(m=="tape") dm=OPENAXE_DELAY_TAPE; else return JsonError("unknown model"); int32_t coreId=-1; { std::lock_guard<std::mutex> lock(mutex_); auto it=blockIds_.find(jsId); if(it==blockIds_.end()) return JsonError("unknown block"); coreId=it->second; } { const auto lock = LockGraph(); if(openaxe_scenes_enabled(graph_) && openaxe_select_delay_model(graph_, coreId, dm)) return (json{{"ok", true}}).dump(); } if(plugin_) plugin_->WithSuspend([&]{ openaxe_set_delay_model(graph_, coreId, dm); }); else openaxe_set_delay_model(graph_, coreId, dm); return (json{{"ok", true}}).dump(); }catch(...){ return JsonError("setDelayModel failed"); } }
 std::string VstBridge::HandleLoadIrWav(const std::string& req) {
   // Was a hard error string, so cab IRs could not be loaded from the plugin UI
   // at all (issue #300 E4). Mirrors the desktop bridge: decode, sanity-check the

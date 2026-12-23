@@ -9,7 +9,7 @@
   gap: var(--sp-2);
   padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-5);
   border-radius: var(--r-lg);
-  border: 1px solid var(--seam-strong);
+  border: 0;
   background-color: var(--panel);
   box-shadow: var(--shadow-panel);
 }

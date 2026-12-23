@@ -9,7 +9,7 @@
 #
 # Flow:
 #   dev → main → auto-release.yml bumps VERSION + tags vX.Y.Z
-#              → THIS workflow: guard → build ×3 → R2 → publish → landing
+#              → THIS workflow: guard → build ×3 (+ Android APK) → R2 → publish → landing
 #
 # All the real work lives in plain Node under scripts/, exactly as it did for
 # Woodpecker, so the pipelines stayed interchangeable and this file is mostly a
@@ -43,6 +43,8 @@ jobs:
   # version the installers don't carry. Cheap, and fails before any build.
   guard:
     runs-on: ubuntu-latest
+    outputs:
+      android: ${{ steps.android.outputs.signed }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -56,6 +58,19 @@ jobs:
             exit 1
           fi
           echo "tag $RELEASE_TAG matches VERSION $version"
+      # An `if:` cannot read secrets. Android installs no unsigned APK, so without the
+      # signing key there is nothing to release.
+      - name: Is there an Android signing key
+        id: android
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::ANDROID_KEYSTORE_BASE64 is not set, so this release has no Android APK"
+          fi
 
   build:
     needs: guard
@@ -199,11 +214,12 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
-  # Android release build (issue #565): builds signed AAB + sideload APK when
-  # signing secrets are configured, uploads the APK to R2 + GitHub Release, and
-  # pushes the AAB to the Google Play internal-testing track when configured.
+  # Android (issue #565): a signed APK to download, next to the desktop files on R2 and
+  # the GitHub Release. It is not in the Play Store. Skipped without a signing key, and
+  # neither that nor a failure here holds back the desktop release.
   android:
     needs: guard
+    if: needs.guard.outputs.android == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -235,58 +251,37 @@ jobs:
       - name: Build web UI
         run: pnpm --filter @openaxe/web build
 
-      - name: Decode release keystore (when configured)
-        id: keystore
-        env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-        run: |
-          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
-            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/openaxe-release.jks"
-            echo "path=$RUNNER_TEMP/openaxe-release.jks" >> "$GITHUB_OUTPUT"
-            echo "signed=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "signed=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::ANDROID_KEYSTORE_BASE64 not set — building unsigned release artifacts"
-          fi
-
-      - name: Build Android release APK & AAB
+      - name: Build signed APK
         working-directory: apps/android
         env:
-          OPENAXE_KEYSTORE_PATH: ${{ steps.keystore.outputs.path }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           OPENAXE_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           OPENAXE_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           OPENAXE_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./gradlew :app:assembleRelease :app:bundleRelease
-
-      - name: Stage sideload APK
         run: |
-          ver="${RELEASE_TAG#v}"
-          mkdir -p apps/android/build/release
-          apk="$(ls apps/android/app/build/outputs/apk/release/*.apk | head -n 1)"
-          cp "$apk" "apps/android/build/release/openaxe-android-${ver}.apk"
+          export OPENAXE_KEYSTORE_PATH="$RUNNER_TEMP/openaxe-release.jks"
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$OPENAXE_KEYSTORE_PATH"
+          ./gradlew :app:assembleRelease
+          rm "$OPENAXE_KEYSTORE_PATH"
+          # Fails unless the APK is signed.
+          apk=app/build/outputs/apk/release/app-release.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$apk"
+          mkdir -p build/release
+          cp "$apk" "build/release/openaxe-android-${RELEASE_TAG#v}.apk"
 
-      - name: Upload sideload APK to R2
+      - name: Upload APK to R2
         env:
           R2_ACCESS_KEY: ${{ secrets.R2_ACCESS_KEY }}
           R2_SECRET_KEY: ${{ secrets.R2_SECRET_KEY }}
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
         run: node scripts/r2-upload.mjs --tag="$RELEASE_TAG" "apps/android/build/release/openaxe-android-*.apk"
 
-      - name: Upload AAB to Google Play internal track
-        if: steps.keystore.outputs.signed == 'true' && secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON != ''
-        uses: r0adkll/upload-google-play@v1
-        with:
-          serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
-          packageName: com.openaxe.android
-          releaseFiles: apps/android/app/build/outputs/bundle/release/*.aab
-          track: internal
-          status: completed
-
-      - name: Stash Android APK for GitHub Release
+      - name: Stash APK for the GitHub Release
         uses: actions/upload-artifact@v7
         with:
           name: release-android
           path: apps/android/build/release/openaxe-android-*.apk
+          if-no-files-found: error
           retention-days: 7
 
   # Polls R2 until every leg has landed, writes sha256sums.txt and the root
@@ -294,6 +289,8 @@ jobs:
   # the same artifacts onto a GitHub Release.
   publish:
     needs: [build, android]
+    # Without this, a skipped or failed android job would skip the release.
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -316,7 +313,7 @@ jobs:
           R2_ACCESS_KEY: ${{ secrets.R2_ACCESS_KEY }}
           R2_SECRET_KEY: ${{ secrets.R2_SECRET_KEY }}
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
-        run: node scripts/r2-publish.mjs --tag="$RELEASE_TAG" --expect=macos,linux,windows
+        run: node scripts/r2-publish.mjs --tag="$RELEASE_TAG" --expect="macos,linux,windows${{ needs.android.result == 'success' && ',android' || '' }}"
 
       - name: Download built artifacts
         uses: actions/download-artifact@v8
@@ -359,6 +356,8 @@ jobs:
   # so the releases page and the app's update check see the new version.
   landing:
     needs: publish
+    # Likewise: the jobs before publish count too.
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

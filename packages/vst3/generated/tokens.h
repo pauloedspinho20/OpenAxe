@@ -17,6 +17,11 @@ namespace dark {
   inline constexpr IColor seam = IColor(15, 255, 255, 255);
   inline constexpr IColor seamStrong = IColor(31, 255, 255, 255);
   inline constexpr IColor highlight = IColor(10, 255, 255, 255);
+  inline constexpr IColor ledOn = IColor(255, 95, 220, 122);
+  inline constexpr IColor ledWarn = IColor(255, 255, 176, 32);
+  inline constexpr IColor ledHot = IColor(255, 255, 59, 48);
+  inline constexpr IColor ledHotBright = IColor(255, 255, 106, 87);
+  inline constexpr IColor ledOff = IColor(255, 42, 42, 40);
   inline constexpr IColor ink1 = IColor(255, 238, 236, 230);
   inline constexpr IColor ink2 = IColor(255, 143, 141, 134);
   inline constexpr IColor ink3 = IColor(255, 87, 86, 79);
@@ -39,6 +44,11 @@ namespace light {
   inline constexpr IColor seam = IColor(20, 0, 0, 0);
   inline constexpr IColor seamStrong = IColor(41, 0, 0, 0);
   inline constexpr IColor highlight = IColor(153, 255, 255, 255);
+  inline constexpr IColor ledOn = IColor(255, 39, 181, 70);
+  inline constexpr IColor ledWarn = IColor(255, 255, 176, 32);
+  inline constexpr IColor ledHot = IColor(255, 255, 59, 48);
+  inline constexpr IColor ledHotBright = IColor(255, 255, 106, 87);
+  inline constexpr IColor ledOff = IColor(255, 42, 42, 40);
   inline constexpr IColor ink1 = IColor(255, 32, 31, 26);
   inline constexpr IColor ink2 = IColor(255, 107, 106, 98);
   inline constexpr IColor ink3 = IColor(255, 166, 162, 151);
@@ -51,7 +61,7 @@ namespace light {
   inline constexpr IColor stateSelected = IColor(255, 255, 255, 255);
   inline constexpr IColor stateSelectedBorder = IColor(82, 0, 0, 0);
   inline constexpr IColor stateHover = IColor(255, 250, 247, 240);
-  inline constexpr IColor brandGold = IColor(255, 128, 107, 70);
+  inline constexpr IColor brandGold = IColor(255, 210, 188, 150);
 } // namespace light
 namespace shared {
   inline constexpr IColor screenBg = IColor(255, 6, 7, 10);
@@ -65,11 +75,6 @@ namespace shared {
   inline constexpr IColor noticeBorder = IColor(77, 255, 90, 31);
   inline constexpr IColor dangerSurface = IColor(31, 255, 59, 48);
   inline constexpr IColor dangerBorder = IColor(102, 255, 59, 48);
-  inline constexpr IColor ledOn = IColor(255, 95, 220, 122);
-  inline constexpr IColor ledWarn = IColor(255, 255, 176, 32);
-  inline constexpr IColor ledHot = IColor(255, 255, 59, 48);
-  inline constexpr IColor ledHotBright = IColor(255, 255, 106, 87);
-  inline constexpr IColor ledOff = IColor(255, 42, 42, 40);
   inline constexpr IColor stateOn = IColor(255, 95, 220, 122);
   inline constexpr IColor stateOnDim = IColor(41, 95, 220, 122);
   inline constexpr IColor stateOnBorder = IColor(115, 95, 220, 122);

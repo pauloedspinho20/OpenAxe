@@ -11,25 +11,34 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 
 - **Preset:** your whole rig (blocks, cables and models), with 8 scenes inside. There is room for 512.
 - **Scene:** one sound of that rig. The 8 scenes share the blocks and cables, and each has its own bypasses,
-  effect settings, name, colour and output level. Changing scene has no gap, and delays and reverbs ring on.
+  effect settings, name and output level. Changing scene has no gap, and delays and reverbs ring on.
 - **Channel:** amp, amp/cab, pedal, outboard and cab blocks have 4, A to D. Each has its own model or IR and
   its own knobs, and each scene picks one, so one block can be your clean and your lead amp.
 - **What was a scene before** was a list of 8 preset slots. Those lists are gone.
 
-Your presets move to the new format the first time you open this version, and they sound the same. An old
-scene whose presets had the same blocks becomes one preset, with different models or IRs on channels, up to 4
-for a block. An old scene that mixed different rigs, or more models than that, is split into
-several presets.
+**This is a fresh start.** Presets, scenes and MIDI mappings from older versions are not carried over, and
+backups and preset files from them don't import. Your captures, IRs and media stay in your library.
 
 **Knobs on amps and cabs belong to the channel.** Turning one changes every scene that uses that channel, also
 from MIDI or the camera. To change one scene only, pick another channel for it first.
 
-**Check your footswitches before you play live.** Switches for slots 1 to 8 now choose scenes 1 to 8 of the
-current preset. Where an old scene was split, some of its sounds are in another preset, so the same switch
-can give a different sound. The report shown after the update lists where every slot went.
+**Map your footswitches again before you play live.** Switches for slots 1 to 8 now choose scenes 1 to 8 of the
+current preset.
 
-Your old presets are kept: Settings → Storage → Presets from before 8 scenes exports, restores or deletes
-them. Backups from this version don't open in older ones, so update the desktop app and the plugin together.
+Backups from this version don't open in older ones, so update the desktop app and the plugin together.
+
+### Fixed
+
+- Undo and redo keep the loop in the Looper.
+- Importing a backup restores the input gain and the input and output channels.
+- A delay's time and other knobs survive a change of its model, and loading a preset.
+- Loading a WaveNet model at 88.2, 96 or 192 kHz could write past a buffer and crash.
+- Moving a knob or DAW automation at the moment a model or IR finished loading could crash.
+- Knobs no longer lag while you turn them.
+- Desktop and plugin: "Use slim models" and the quality knob in Settings change the loaded models.
+- Plugin: a loop saves and loads without a long pause while the DAW is not processing audio, closing the
+  window during a load no longer blocks the Looper, and learning a pedal or playing notes into the tab editor
+  no longer changes scenes.
 
 ## [0.23.0] - 2026-12-21
 

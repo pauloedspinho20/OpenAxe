@@ -2,41 +2,24 @@
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-  padding: var(--sp-2);
-  margin: var(--sp-2) var(--sp-4) 0;
-  border: 1px solid var(--seam-strong);
-  border-radius: var(--r-lg);
-  background: var(--panel);
-  box-shadow: var(--shadow-panel);
-}
-
-.title {
-  flex-shrink: 0;
-}
-
-.scenes {
-  display: grid;
-  flex: 1;
-  grid-template-columns: repeat(8, minmax(0, 1fr));
-  gap: var(--sp-2);
   min-width: 0;
 }
 
-.scene {
+.scenes {
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--sp-1);
+}
+
+.current {
+  flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.swatch {
-  display: inline-block;
-  flex-shrink: 0;
-  width: 8px;
-  height: 8px;
-  border: 1px solid var(--seam-strong);
-  border-radius: 50%;
-  background: var(--scene-color);
+  color: var(--led-on);
+  font-family: var(--font-display);
+  font-size: 14px;
 }
 
 .form {
@@ -45,31 +28,55 @@
   gap: var(--sp-3);
 }
 
-.name {
-  padding: var(--sp-2);
-  border: 1px solid var(--seam-strong);
-  border-radius: var(--r-sm);
-  background: var(--panel-recessed);
-  color: var(--ink-1);
-  font: inherit;
+.fields {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  /* Room for the knob's lines, which are drawn outside it. */
+  padding-right: var(--sp-2);
 }
 
-.colors {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-2);
+.name {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Touch makes buttons 44px wide, which here would leave no room for the name. */
+@media (min-width: 901px) and (max-width: 1200px) {
+  .bar .scenes .scene:not(:disabled) {
+    min-inline-size: 28px;
+  }
 }
 
 @media (max-width: 768px) {
+  /* See RigBar.module.css. */
   .bar {
-    margin: var(--sp-2) var(--sp-2) 0;
+    display: contents;
   }
 
-  .title {
-    display: none;
+  .current {
+    grid-area: scene;
+    text-align: right;
   }
 
+  .scenes,
+  .edit {
+    grid-area: scene-buttons;
+  }
+
+  /* All eight in one row, sharing what EDIT leaves. */
   .scenes {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    margin-right: 60px;
+  }
+
+  .bar .scenes .scene:not(:disabled) {
+    flex: 1 1 0;
+    min-inline-size: 0;
+    padding-inline: 0;
+  }
+
+  .edit {
+    justify-self: end;
+    width: 52px;
   }
 }

@@ -172,8 +172,8 @@ export function TempoControl({ isMobile = false }: { isMobile?: boolean }) {
             tone="on"
             title={
               metronomeOn
-                ? 'Stop metronome (right-click for tempo, volume & time signature)'
-                : 'Start metronome (right-click for tempo, volume & time signature)'
+                ? 'Stop metronome (C; right-click for tempo, volume & time signature)'
+                : 'Start metronome (C; right-click for tempo, volume & time signature)'
             }
             onClick={() => {
               if (consumeLongPress()) return
@@ -219,7 +219,7 @@ export function TempoControl({ isMobile = false }: { isMobile?: boolean }) {
                 <HardwareButton
                   label="Tap"
                   size="small"
-                  title="Tap tempo — tap at least twice in rhythm"
+                  title="Tap tempo (Shift+C) — tap at least twice in rhythm"
                   onClick={() => tap(performance.now())}
                 />
               </div>

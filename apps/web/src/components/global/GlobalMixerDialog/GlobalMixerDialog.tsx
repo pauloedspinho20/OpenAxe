@@ -8,8 +8,8 @@ import {
   HelpIcon,
   Led,
   levelToPeakDb,
-  Meter,
   SelectField,
+  UltraLargeMeter,
 } from '@openaxe/ui'
 import { gainDb } from '../../../effects/paramSchema'
 import {
@@ -21,10 +21,13 @@ import { useMediaStore } from '../../../media/mediaStore'
 import { useIOStore } from '../../../state/ioStore'
 import { useTempoStore } from '../../../state/tempoStore'
 import { startTour } from '../../../onboarding/tourRunner'
+import type { GlobalMixerPeaks } from '../../../engine/RigWorkletNode'
+import { createMeterBallistics } from '../LiveMeter/meterBallistics'
+import { createStereoDetector } from './stereoDetector'
 import styles from './GlobalMixerDialog.module.css'
 
 export interface GlobalMixerMeterRig {
-  getGlobalMixerMeters?: () => Promise<{ channels: number[]; master: number } | null>
+  getGlobalMixerMeters?: () => Promise<GlobalMixerPeaks | null>
 }
 
 export interface GlobalMixerDialogProps {
@@ -38,10 +41,42 @@ const CHANNEL_LABELS: Record<GlobalMixerChannelKey, string> = {
   tabs: 'TABS',
 }
 
-const ZERO_METERS = { channels: [0, 0, 0, 0], master: 0 }
+interface StripReading {
+  left: number
+  /** Undefined while the channel is mono. */
+  right: number | undefined
+  /** The loudest peak of the last second, on either side. */
+  held: number
+}
 
-// Polled at 20 Hz, so only the meters themselves subscribe to it.
-const useMixerMeters = create<{ channels: number[]; master: number }>()(() => ZERO_METERS)
+const SILENT: StripReading = { left: 0, right: undefined, held: 0 }
+const SILENT_METERS = {
+  channels: GLOBAL_MIXER_CHANNELS.map(() => SILENT),
+  // The master is the stereo output, so it always shows both sides.
+  master: { ...SILENT, right: 0 } as StripReading,
+}
+
+const clampLevel = (level: number) => Math.min(1, Math.max(0, level))
+
+/** One strip's meter: feed it both peaks on every frame. */
+function createStripMeter(alwaysStereo = false) {
+  const nextLeft = createMeterBallistics()
+  const nextRight = createMeterBallistics()
+  const isStereo = createStereoDetector()
+  return ([left, right]: [number, number], now: number): StripReading => {
+    const l = nextLeft(left, now)
+    const r = nextRight(right, now)
+    const held = Math.max(l.held, r.held)
+    return isStereo(left, right, now) || alwaysStereo
+      ? { left: l.level, right: r.level, held }
+      : { left: Math.max(l.level, r.level), right: undefined, held }
+  }
+}
+
+// Updated on every frame, so only the meters themselves subscribe to it.
+const useMixerMeters = create<{ channels: StripReading[]; master: StripReading }>()(
+  () => SILENT_METERS,
+)
 
 function formatPan(value: number): string {
   const percent = Math.round(Math.abs(value) * 100)
@@ -50,17 +85,25 @@ function formatPan(value: number): string {
 }
 
 function ChannelMeter({ index, label }: { index: number | 'master'; label: string }) {
-  const level = useMixerMeters((s) => (index === 'master' ? s.master : (s.channels[index] ?? 0)))
-  const clamped = Math.min(1, Math.max(0, level))
+  const { left, right, held } = useMixerMeters((s) =>
+    index === 'master' ? s.master : (s.channels[index] ?? SILENT),
+  )
+  const percent = (level: number) => Math.round(clampLevel(level) * 100)
   return (
     <div
+      className={styles.meter}
       role="meter"
       aria-label={`${label} level`}
       aria-valuemin={0}
       aria-valuemax={100}
-      aria-valuenow={Math.round(clamped * 100)}
+      aria-valuenow={percent(Math.max(left, right ?? 0))}
+      aria-valuetext={
+        right === undefined
+          ? `${percent(left)}%`
+          : `Left ${percent(left)}%, right ${percent(right)}%`
+      }
     >
-      <Meter level={clamped} valueLabel={levelToPeakDb(clamped)} />
+      <UltraLargeMeter level={left} levelR={right} valueLabel={levelToPeakDb(Math.min(1, held))} />
     </div>
   )
 }
@@ -108,7 +151,7 @@ const ChannelStrip = memo(function ChannelStrip({
         step={0.01}
         defaultValue={0}
         formatValue={formatPan}
-        size={40}
+        size={56}
         onChange={setPan}
       />
 
@@ -242,19 +285,33 @@ export function GlobalMixerDialog({ rig }: GlobalMixerDialogProps) {
 
   useEffect(() => {
     if (!isOpen || !rig?.getGlobalMixerMeters) {
-      useMixerMeters.setState(ZERO_METERS)
+      useMixerMeters.setState(SILENT_METERS)
       return
     }
     let cancelled = false
+    // The engine is asked 20 times a second; the bars move on every frame in between.
+    let peaks: GlobalMixerPeaks = { channels: [], master: [0, 0] }
     const poll = async () => {
       const m = await rig.getGlobalMixerMeters?.()
-      if (!cancelled && m) useMixerMeters.setState(m)
+      if (!cancelled && m) peaks = m
     }
     void poll()
     const id = window.setInterval(() => void poll(), 50)
+    const nextChannels = GLOBAL_MIXER_CHANNELS.map(() => createStripMeter())
+    const nextMaster = createStripMeter(true)
+    const draw = () => {
+      const now = performance.now()
+      useMixerMeters.setState({
+        channels: nextChannels.map((next, i) => next(peaks.channels[i] ?? [0, 0], now)),
+        master: nextMaster(peaks.master, now),
+      })
+      frame = requestAnimationFrame(draw)
+    }
+    let frame = requestAnimationFrame(draw)
     return () => {
       cancelled = true
       window.clearInterval(id)
+      cancelAnimationFrame(frame)
     }
   }, [isOpen, rig])
 

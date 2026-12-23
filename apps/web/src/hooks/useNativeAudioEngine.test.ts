@@ -74,4 +74,16 @@ describe('useNativeAudioEngine stereo analyser aliases', () => {
       unmount()
     }
   })
+
+  it("powers off when Android's notification has stopped the engine", async () => {
+    const { result, unmount } = await renderReadyHook()
+    try {
+      await act(async () => {
+        window.dispatchEvent(new Event('openaxe-audio-stopped'))
+      })
+      await waitFor(() => expect(result.current.status).toBe('off'))
+    } finally {
+      unmount()
+    }
+  })
 })

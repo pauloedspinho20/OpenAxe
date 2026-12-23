@@ -86,6 +86,16 @@ const EXPECTED_ABSENT = {
       'the browser store, not the core graph, is the source of truth',
   },
   plugin: {
+    stageBegin:
+      'desktop and Android only (#367): beginStage() finds it missing and applyPreset rebuilds the live rig',
+    stageCommit: 'desktop and Android only (#367): only reached after stageBegin succeeded',
+    stageDiscard: 'desktop and Android only (#367): only reached after stageBegin succeeded',
+    switchActive:
+      'desktop and Android only (#367): reports a staged switch, which a plugin never has',
+    loadDIWav: 'needs an own audio device: the DI player is hidden in plugins, where the DAW plays',
+    playDI: 'needs an own audio device: the DI player is hidden in plugins, where the DAW plays',
+    stopDI: 'needs an own audio device: power-off clean-up, whose rejection is caught',
+    player: 'needs an own audio device: PLAYER and TABS audio, views the plugin does not have',
     capture:
       'desktop-only: hardware duplex re-amping and optional local nam CLI bridge; DAW owns I/O in plugins',
     setOutputChannel:

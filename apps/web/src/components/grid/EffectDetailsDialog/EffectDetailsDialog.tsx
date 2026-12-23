@@ -1,12 +1,5 @@
-import { useEffect, useMemo, useState, type MouseEvent } from 'react'
-import {
-  Dialog,
-  HardwareButton,
-  HardwareKnob,
-  HelpIcon,
-  Select,
-  type ContextMenuAnchor,
-} from '@openaxe/ui'
+import { useCallback, useEffect, useMemo, useState, type MouseEvent } from 'react'
+import { Dialog, HardwareButton, HelpIcon, Select, type ContextMenuAnchor } from '@openaxe/ui'
 import { startTour } from '../../../onboarding/tourRunner'
 import type { GraphRig } from '../../../engine/GraphRig'
 import type { BlockKind } from '../../../engine/blocks/Block'
@@ -28,7 +21,7 @@ import { EqGraphicPanel } from '../EqGraphicPanel/EqGraphicPanel'
 import { SynthDetailsPanel } from '../SynthPanel/SynthDetailsPanel'
 import { LooperControls } from '../../looper/LooperControls'
 import { LooperLibrary } from '../../looper/LooperLibrary'
-import { knobMapping } from '../../../effects/knobTaper'
+import { ParamKnobField } from '../../global/ParamKnobField/ParamKnobField'
 import { ParamToggle } from '../../global/ParamToggle/ParamToggle'
 import { ParamMidiMenu } from '../../midi/ParamMidiMenu/ParamMidiMenu'
 import { BLOCK_KIND_LABELS } from '../blockOptions'
@@ -214,11 +207,15 @@ function EffectDetailsDialogBody({
   }, [blockId])
 
   // Raw per-algorithm symbols, minus everything the abstraction already owns.
-  const rawSchemas = isReverb
-    ? getReverbRawSchemas(reverbAlgorithm).filter(
-        (f) => f.control !== 'select' && !REVERB_CONTROL_OWNED_SYMBOLS.has(f.key),
-      )
-    : []
+  const rawSchemas = useMemo(
+    () =>
+      isReverb
+        ? getReverbRawSchemas(reverbAlgorithm).filter(
+            (f) => f.control !== 'select' && !REVERB_CONTROL_OWNED_SYMBOLS.has(f.key),
+          )
+        : [],
+    [isReverb, reverbAlgorithm],
+  )
 
   // Right-click MIDI menu target - one menu per dialog, retargeted per knob.
   // Only schema knobs are mappable: the raw core symbols below have no
@@ -229,13 +226,14 @@ function EffectDetailsDialogBody({
     paramLabel: string
   } | null>(null)
 
+  const openKnobMidiMenu = useCallback(
+    (field: ParamFieldSchema, anchor: ContextMenuAnchor) =>
+      setMidiMenu({ anchor, paramKey: field.key, paramLabel: field.label }),
+    [],
+  )
   const openMidiMenu = (field: ParamFieldSchema) => (e: MouseEvent) => {
     e.preventDefault()
-    setMidiMenu({
-      anchor: { x: e.clientX, y: e.clientY },
-      paramKey: field.key,
-      paramLabel: field.label,
-    })
+    openKnobMidiMenu(field, { x: e.clientX, y: e.clientY })
   }
 
   // The knob armed for MIDI learn glows accent (see HardwareKnob's `highlighted`).
@@ -285,29 +283,20 @@ function EffectDetailsDialogBody({
         </div>
       )
     }
-    // Tapered / detented knobs (the synth's times, cutoff, detune) travel over
-    // a position; the store keeps the param's own unit.
-    const m = knobMapping(field)
     return (
       <div key={field.key} className={styles.fieldCard}>
-        <HardwareKnob
-          label={field.label}
-          value={m.toKnob(current)}
-          min={m.min}
-          max={m.max}
-          step={m.step}
-          defaultValue={m.defaultValue}
-          formatValue={m.formatValue}
+        <ParamKnobField
+          field={field}
+          value={current}
           size={size}
           description={description}
-          {...(field.disabled ? { disabled: true } : {})}
-          onChange={(v) => setParam(field.key, m.fromKnob(v))}
           highlighted={
             mappable &&
             blockId !== null &&
             learningKey === actionKey({ kind: 'param', blockId, paramKey: field.key })
           }
-          {...(mappable && blockId ? { onContextMenu: openMidiMenu(field) } : {})}
+          setParam={setParam}
+          onOpenMidiMenu={mappable && blockId ? openKnobMidiMenu : undefined}
         />
       </div>
     )
@@ -332,6 +321,7 @@ function EffectDetailsDialogBody({
             setParam={setParam}
             learningKey={learningKey}
             onOpenMidiMenu={openMidiMenu}
+            onOpenKnobMidiMenu={openKnobMidiMenu}
           />
         ) : kind === 'mixer' && blockId ? (
           <MixerPanel

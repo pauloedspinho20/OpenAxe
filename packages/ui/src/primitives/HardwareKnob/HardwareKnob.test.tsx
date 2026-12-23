@@ -51,6 +51,22 @@ describe('HardwareKnob', () => {
     expect(pointerLayer.style.transform).toBe('rotate(135deg)')
   })
 
+  it('draws lines from exactly where the knob points at min to where it points at max', () => {
+    const { container, rerender } = render(
+      <HardwareKnob label="Pan" value={0} min={-1} max={1} onChange={() => {}} />,
+    )
+    const angles = Array.from(container.querySelectorAll('line'), (line) =>
+      Number(/rotate\((.+)\)/.exec(line.getAttribute('transform') ?? '')?.[1]),
+    )
+    expect(angles).toHaveLength(11)
+    expect(angles[0]).toBe(valueToAngle(-1, -1, 1))
+    expect(angles[5]).toBe(valueToAngle(0, -1, 1))
+    expect(angles[10]).toBe(valueToAngle(1, -1, 1))
+
+    rerender(<HardwareKnob label="Pan" value={0} ticks={false} onChange={() => {}} />)
+    expect(container.querySelector('line')).toBeNull()
+  })
+
   it('varies size presets and built-in variants independently', () => {
     const { container, rerender } = render(
       <HardwareKnob label="Gain" value={0.5} size="small" variant="default" onChange={() => {}} />,
@@ -343,4 +359,22 @@ describe('HardwareKnob', () => {
       )
     },
   )
+
+  it('relights the same skirt faces as it turns, as if drawn at the new angle', () => {
+    const knob = (value: number) => <HardwareKnob label="Drive" value={value} onChange={() => {}} />
+    const faces = (root: HTMLElement) =>
+      Array.from(root.querySelectorAll('[data-facet]'), (path) => ({
+        opacity: path.getAttribute('opacity'),
+        // An unlit face keeps its last colour.
+        stroke: path.getAttribute('opacity') === '0' ? null : path.getAttribute('stroke'),
+      }))
+    const turned = render(knob(0))
+    const before = faces(turned.container)
+    const first = turned.container.querySelector('[data-facet]')
+    turned.rerender(knob(0.37))
+    const drawn = render(knob(0.37))
+    expect(faces(turned.container)).toEqual(faces(drawn.container))
+    expect(faces(turned.container)).not.toEqual(before)
+    expect(turned.container.querySelector('[data-facet]')).toBe(first)
+  })
 })

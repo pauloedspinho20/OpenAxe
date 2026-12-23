@@ -64,6 +64,12 @@ export interface AudioEngineActions {
   stopDI: () => void
 }
 
+/**
+ * The rail meters read once per animation frame, so their window has to be longer than a
+ * frame (17 ms) at any sample rate: a shorter one misses most metronome clicks.
+ */
+const METER_FFT_SIZE = 2048
+
 const IDLE_STATE: AudioEngineState = {
   status: 'off',
   error: null,
@@ -645,8 +651,8 @@ export function useWebAudioEngine() {
         // its real channel instead of a mono mix.
         const outputSplitter = new ChannelSplitterNode(context, { numberOfOutputs: 2 })
         rig.outputNode.connect(outputSplitter)
-        const analyserL = new AnalyserNode(context, { fftSize: 256, smoothingTimeConstant: 0.6 })
-        const analyserR = new AnalyserNode(context, { fftSize: 256, smoothingTimeConstant: 0.6 })
+        const analyserL = new AnalyserNode(context, { fftSize: METER_FFT_SIZE })
+        const analyserR = new AnalyserNode(context, { fftSize: METER_FFT_SIZE })
         outputSplitter.connect(analyserL, 0)
         outputSplitter.connect(analyserR, 1)
         outputSplitterRef.current = outputSplitter
@@ -661,14 +667,8 @@ export function useWebAudioEngine() {
         // trim/gain node fans into this splitter on every (re)connect, so the
         // pair reads post-trim L/R exactly like the mono tuner tap does.
         const tunerSplitter = new ChannelSplitterNode(context, { numberOfOutputs: 2 })
-        const tunerAnalyserL = new AnalyserNode(context, {
-          fftSize: 256,
-          smoothingTimeConstant: 0.6,
-        })
-        const tunerAnalyserR = new AnalyserNode(context, {
-          fftSize: 256,
-          smoothingTimeConstant: 0.6,
-        })
+        const tunerAnalyserL = new AnalyserNode(context, { fftSize: METER_FFT_SIZE })
+        const tunerAnalyserR = new AnalyserNode(context, { fftSize: METER_FFT_SIZE })
         tunerSplitter.connect(tunerAnalyserL, 0)
         tunerSplitter.connect(tunerAnalyserR, 1)
         tunerSplitterRef.current = tunerSplitter

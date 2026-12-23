@@ -6,7 +6,6 @@
  */
 import type { PresetBlockData, PresetEdgeData, Preset } from './types'
 import { readScenes, withChannels } from './scenes'
-import { toChannels } from './toChannels'
 
 export function presetToJson(preset: Preset): string {
   return JSON.stringify(preset, null, 2)
@@ -34,6 +33,9 @@ function validatePreset(value: unknown): Preset {
       throw new Error(`Preset is missing required string field '${key}'`)
     }
   }
+  if (preset.hasChannels !== true || !Array.isArray(preset.scenes)) {
+    throw new Error('This preset is from an older version of OpenAxe and cannot be imported')
+  }
   if (typeof preset.masterLevel !== 'number') {
     throw new Error("Preset is missing required number field 'masterLevel'")
   }
@@ -53,10 +55,9 @@ function validatePreset(value: unknown): Preset {
     validateEdge(edge)
   }
 
-  const hasChannels = preset.hasChannels === true
   const blocks = withChannels({
     blocks: (preset.blocks as PresetBlockData[]).map(withReadableLoop),
-    hasChannels,
+    hasChannels: true,
   })
   const scenes = readScenes(preset.scenes, blocks)
   const active = preset.activeScene as number
@@ -73,7 +74,7 @@ function validatePreset(value: unknown): Preset {
     masterLevel: preset.masterLevel as number,
     masterMuted: preset.masterMuted as boolean,
     ...(scenes && { scenes, activeScene: scenes[active] ? active : 0 }),
-    ...(hasChannels && { hasChannels }),
+    hasChannels: true,
   }
 }
 
@@ -141,12 +142,9 @@ export function downloadPresetAsFile(preset: Preset): void {
   }
 }
 
-/**
- * Read and validate a preset from a File (e.g. from a file input's change event). One
- * from before channels gets them, and may need two presets for that (see toChannels.ts).
- */
-export async function readPresetsFromFile(file: File): Promise<Preset[]> {
-  return toChannels(presetFromJson(await file.text())).presets
+/** Read and validate a preset from a File (e.g. from a file input's change event). */
+export async function readPresetFromFile(file: File): Promise<Preset> {
+  return presetFromJson(await file.text())
 }
 
 /** Exported for testing; also used by downloadPresetAsFile. */

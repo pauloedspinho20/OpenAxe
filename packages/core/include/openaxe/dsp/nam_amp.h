@@ -137,6 +137,7 @@ class NamAmp {
   // Non-null only while the engine rate differs from the capture's (see Reset).
   std::unique_ptr<NamResampler> resampler_;
   double processing_sample_rate_ = 0.0;
+  int model_max_block_ = 0;  // the most frames dsp_ was prepared for in one call
   NamModelInfo info_;
   double slim_size_ = 1.0;
   // The exact .nam JSON the current model came from (see SourceJson).

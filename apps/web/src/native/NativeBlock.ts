@@ -125,11 +125,12 @@ export class NativeBlock implements PresetBlock {
       })
     }
 
-    // Switching the reverb algorithm resets its params in the core, so values
-    // that did not change here still have to be sent again.
+    // Switching the reverb algorithm or the delay model resets the params in the
+    // core, so values that did not change here still have to be sent again.
+    const switched = (key: string, initial: string) =>
+      rest[key] !== undefined && rest[key] !== (prev[key] ?? initial)
     const reseeded =
-      rest.reverbAlgorithm !== undefined &&
-      rest.reverbAlgorithm !== (prev.reverbAlgorithm ?? 'hall')
+      switched('reverbAlgorithm', 'hall') || (this.kind === 'delay' && switched('model', 'digital'))
 
     for (const [key, value] of orderedParamEntries(rest)) {
       if (key === 'input_level' || key === 'output_level') continue
@@ -259,6 +260,13 @@ export class NativeBlock implements PresetBlock {
       // Best-effort quality setting; ignored if the model isn't slimmable.
       void this.bridge.setParam({ blockId: this.id, key: 'slim_size', value: slimSize })
     }
+  }
+
+  /** Re-slim the loaded model. The bridge pauses audio for it, so not without one. */
+  async setModelSlimSize(slimSize: number): Promise<void> {
+    if (!this.getLoadedModel()) return
+    // Refused if the model isn't slimmable, which is fine.
+    await this.bridge.setParam({ blockId: this.id, key: 'slim_size', value: slimSize })
   }
 
   async unloadModel(channel = this.assets.channel): Promise<void> {

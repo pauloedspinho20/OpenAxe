@@ -85,6 +85,59 @@ describe('PowerGate', () => {
     clearStartMuted()
   })
 
+  describe('Enter', () => {
+    beforeEach(() => useGraphStore.getState().setMasterMuted(false))
+    afterEach(() => {
+      clearStartMuted()
+      useGraphStore.getState().setMasterMuted(false)
+    })
+    const muted = () => useGraphStore.getState().masterMuted
+
+    it('powers on, and with Shift starts muted', () => {
+      const onPowerOn = vi.fn()
+      render(<PowerGate {...baseProps} onPowerOn={onPowerOn} />)
+      fireEvent.keyDown(document.body, { key: 'Enter' })
+      expect(onPowerOn).toHaveBeenCalledTimes(1)
+      expect(muted()).toBe(false)
+      fireEvent.keyDown(document.body, { key: 'Enter', shiftKey: true })
+      expect(onPowerOn).toHaveBeenCalledTimes(2)
+      expect(muted()).toBe(true)
+      expect(isStartMuted()).toBe(true)
+    })
+
+    it('follows the "Power on muted" setting', () => {
+      useSettingsStore.setState({ powerOnMuted: true })
+      render(<PowerGate {...baseProps} />)
+      fireEvent.keyDown(document.body, { key: 'Enter' })
+      expect(muted()).toBe(true)
+    })
+
+    it('leaves Enter to a focused control, and Shift+Enter on POWER ON starts muted', () => {
+      const onPowerOn = vi.fn()
+      render(<PowerGate {...baseProps} onPowerOn={onPowerOn} />)
+      fireEvent.keyDown(screen.getByRole('button', { name: 'Connect TONE3000' }), { key: 'Enter' })
+      fireEvent.keyDown(screen.getByRole('combobox', { name: 'Input device' }), { key: 'Enter' })
+      expect(onPowerOn).not.toHaveBeenCalled()
+      fireEvent.keyDown(screen.getByRole('button', { name: 'POWER ON' }), {
+        key: 'Enter',
+        shiftKey: true,
+      })
+      expect(onPowerOn).toHaveBeenCalledTimes(1)
+      expect(muted()).toBe(true)
+    })
+
+    it('does nothing while starting, once ready, or when held down', () => {
+      const onPowerOn = vi.fn()
+      const { rerender } = render(<PowerGate {...baseProps} onPowerOn={onPowerOn} />)
+      fireEvent.keyDown(document.body, { key: 'Enter', repeat: true })
+      rerender(<PowerGate {...baseProps} status="starting" onPowerOn={onPowerOn} />)
+      fireEvent.keyDown(document.body, { key: 'Enter' })
+      rerender(<PowerGate {...baseProps} status="ready" onPowerOn={onPowerOn} />)
+      fireEvent.keyDown(document.body, { key: 'Enter' })
+      expect(onPowerOn).not.toHaveBeenCalled()
+    })
+  })
+
   describe('built-in mic + speakers (issue #422)', () => {
     const builtIn = () =>
       useIOStore.setState({

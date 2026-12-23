@@ -61,7 +61,7 @@ class BarClock {
     sample_rate_ = sample_rate;
     until_ = 0.0;
     next_ = 0;
-    running_ = external_ = held_ = was_held_ = host_playing_ = false;
+    running_ = external_ = held_ = was_held_ = host_playing_ = driven_ = false;
     count_from_ = count_to_ = 0;
   }
   // A new tempo keeps the place in the beat.
@@ -75,8 +75,9 @@ class BarClock {
   }
   // The host's transport at the start of this buffer, `quarters` into the bar.
   void SetHost(bool playing, double quarters) {
-    host_playing_ = external_ = playing;
-    running_ = playing || was_held_;
+    host_playing_ = playing;
+    external_ = playing || driven_;
+    running_ = external_ || was_held_;
     if (!playing) return;
     const double bar = BarFrames();
     double into = quarters * unit_ / 4.0 * beat_frames_;
@@ -104,6 +105,7 @@ class BarClock {
     return starts;
   }
   void EndBuffer(bool driven) {
+    driven_ = driven;
     external_ = driven || host_playing_;
     running_ = external_ || held_;
     was_held_ = held_;
@@ -128,6 +130,7 @@ class BarClock {
   bool running_ = false;
   bool external_ = false;
   bool host_playing_ = false;
+  bool driven_ = false;  // by the metronome, in the last buffer
   bool held_ = false;
   bool was_held_ = false;
   int count_from_ = 0;

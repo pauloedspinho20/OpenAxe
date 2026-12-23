@@ -2,13 +2,10 @@ import { sceneUi } from '../../../state/sceneUi'
 import styles from './AllScenesLabel.module.css'
 
 /** Marks a control whose setting the eight scenes share (issue #712), next to the ones each scene keeps. */
-export function AllScenesLabel({ stacked = false }: { stacked?: boolean }) {
+export function AllScenesLabel() {
   if (!sceneUi.visible) return null
   return (
-    <span
-      className={stacked ? `${styles.label} ${styles.stacked}` : styles.label}
-      title="Changing this changes it in all 8 scenes of the preset"
-    >
+    <span className={styles.label} title="Changing this changes it in all 8 scenes of the preset">
       All scenes
     </span>
   )

@@ -168,13 +168,13 @@ export function StereoMeter({
       <div className={styles.stereoPair}>
         <div className={styles.slimCol}>
           <div className={styles.slimSegments}>
-            <Segments litCount={litSegments(levelL)} slim />
+            <Segments litCount={litSegments(levelL)} className={styles.slimSegment} />
           </div>
           <span className={styles.slimCaption}>L</span>
         </div>
         <div className={styles.slimCol}>
           <div className={styles.slimSegments}>
-            <Segments litCount={litSegments(levelR)} slim />
+            <Segments litCount={litSegments(levelR)} className={styles.slimSegment} />
           </div>
           <span className={styles.slimCaption}>R</span>
         </div>
@@ -184,30 +184,70 @@ export function StereoMeter({
   )
 }
 
-/** How many of the 12 VU segments a level in [0, 1] lights. */
-function litSegments(level: number): number {
-  return Math.round(Math.min(1, Math.max(0, level)) * SEGMENT_COUNT)
+export interface UltraLargeMeterProps {
+  /** Signal level in [0, 1], 1 = clipping. The left side when `levelR` is given. */
+  level: number
+  /** Right level. Given, the meter splits into two columns, left and right. */
+  levelR?: number | undefined
+  /** Optional value readout (e.g. a peak in dB) rendered above the segments. */
+  valueLabel?: string | undefined
+  /** Segments per column. 28 suits the large fader's height; use fewer for a shorter meter. */
+  segments?: number | undefined
+  title?: string | undefined
 }
 
-/** The 12 VU segments. Memoized on the lit count: meters poll far faster than it changes. */
+/**
+ * The tallest segmented meter, to stand beside a large `HardwareFader` or a plot. It has
+ * no height of its own: put it in a flex row that stretches its items, and it takes the
+ * row's height. One and two columns are equally wide, so nothing moves when a channel
+ * turns stereo.
+ */
+export function UltraLargeMeter({
+  level,
+  levelR,
+  valueLabel,
+  segments = 28,
+  title,
+}: UltraLargeMeterProps) {
+  return (
+    <div className={styles.ultraWrap} title={title}>
+      {valueLabel !== undefined && <span className={styles.ultraValue}>{valueLabel}</span>}
+      <div className={styles.ultraColumns}>
+        {(levelR === undefined ? [level] : [level, levelR]).map((l, side) => (
+          <div key={side} className={styles.ultraColumn}>
+            <Segments
+              litCount={litSegments(l, segments)}
+              count={segments}
+              className={styles.ultraSegment}
+            />
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** How many VU segments a level in [0, 1] lights. */
+function litSegments(level: number, count = SEGMENT_COUNT): number {
+  return Math.round(Math.min(1, Math.max(0, level)) * count)
+}
+
+/** A column of VU segments. Memoized on the lit count: meters poll far faster than it changes. */
 const Segments = memo(function Segments({
   litCount,
-  slim = false,
+  count = SEGMENT_COUNT,
+  className = styles.segment,
 }: {
   litCount: number
-  slim?: boolean
+  count?: number
+  className?: string | undefined
 }) {
-  return Array.from({ length: SEGMENT_COUNT }, (_, i) => {
-    const index = SEGMENT_COUNT - 1 - i
-    const threshold = (index + 1) / SEGMENT_COUNT
+  return Array.from({ length: count }, (_, i) => {
+    const index = count - 1 - i
+    const threshold = (index + 1) / count
     const lit = index < litCount
     const color =
       threshold > RED_FROM ? 'statusRed' : threshold > AMBER_FROM ? 'statusAmber' : 'statusGreen'
-    return (
-      <span
-        key={index}
-        className={`${slim ? styles.slimSegment : styles.segment} ${lit ? styles.lit : ''} ${styles[color]}`}
-      />
-    )
+    return <span key={index} className={`${className} ${lit ? styles.lit : ''} ${styles[color]}`} />
   })
 })

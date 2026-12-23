@@ -1,11 +1,5 @@
-import { memo, useCallback, useEffect, useMemo, useState } from 'react'
-import {
-  HardwareFader,
-  HardwareKnob,
-  ParamGroup,
-  Select,
-  type ContextMenuAnchor,
-} from '@openaxe/ui'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { HardwareFader, ParamGroup, Select, type ContextMenuAnchor } from '@openaxe/ui'
 import type { Block } from '@/engine/blocks/Block'
 import {
   DEFAULT_KNOB_SIZE,
@@ -15,13 +9,13 @@ import {
   shownFields,
   type ParamFieldSchema,
 } from '@/effects/paramSchema'
+import { ParamKnobField } from '@/components/global/ParamKnobField/ParamKnobField'
 import { ParamToggle } from '@/components/global/ParamToggle/ParamToggle'
 import { ParamMidiMenu } from '@/components/midi/ParamMidiMenu/ParamMidiMenu'
 import { actionKey } from '@/midi/actions'
 import { useMidiStore } from '@/state/midiStore'
 import { useMixerSchema } from '@/effects/useMixerSchema'
 import { useBlockParamValues } from '@/effects/useBlockParamValues'
-import { knobMapping } from '@/effects/knobTaper'
 import styles from './EffectParamsPanel.module.css'
 
 export interface EffectParamsPanelProps {
@@ -64,62 +58,6 @@ function sortFaderGroupsFirst(
     g[1].some((f) => f.control === 'knob' && f.fader)
   return [...groups].sort((a, b) => Number(hasFader(b)) - Number(hasFader(a)))
 }
-
-type KnobField = Extract<ParamFieldSchema, { control: 'knob' }>
-
-interface ParamKnobFieldProps {
-  field: KnobField
-  value: number
-  size: number
-  /** Inside a titled group, which already says what the knob belongs to. */
-  short: boolean
-  highlighted: boolean
-  setParam: (key: string, value: number | string) => void
-  onOpenMidiMenu: (field: KnobField, anchor: ContextMenuAnchor) => void
-}
-
-const ParamKnobField = memo(function ParamKnobField({
-  field,
-  value,
-  size,
-  short,
-  highlighted,
-  setParam,
-  onOpenMidiMenu,
-}: ParamKnobFieldProps) {
-  // Tapered / detented knobs travel over a position, not the param's unit.
-  const mapping = useMemo(() => knobMapping(field), [field])
-  const handleChange = useCallback(
-    (next: number) => setParam(field.key, mapping.fromKnob(next)),
-    [setParam, field.key, mapping],
-  )
-  const handleContextMenu = useCallback(
-    (e: React.MouseEvent<HTMLDivElement>) => {
-      e.preventDefault()
-      if (field.disabled) return
-      onOpenMidiMenu(field, { x: e.clientX, y: e.clientY })
-    },
-    [field, onOpenMidiMenu],
-  )
-
-  return (
-    <HardwareKnob
-      label={(short && field.shortLabel) || field.label}
-      value={mapping.toKnob(value)}
-      min={mapping.min}
-      max={mapping.max}
-      step={mapping.step}
-      defaultValue={mapping.defaultValue}
-      formatValue={mapping.formatValue}
-      size={size}
-      description={field.description}
-      {...(field.disabled !== undefined ? { disabled: field.disabled } : {})}
-      onChange={handleChange}
-      highlighted={highlighted}
-      onContextMenu={handleContextMenu}
-    />
-  )
-})
 
 export function EffectParamsPanel({ blockId, block }: EffectParamsPanelProps) {
   // Shared with EffectDetailsDialog - see useBlockParamValues for why local

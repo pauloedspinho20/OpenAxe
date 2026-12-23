@@ -49,8 +49,13 @@ function sceneMappings(): OpenAxeSceneMapping[] {
   })
 }
 
+/** What the engine must not act on: all of it, or the notes the tab editor or THEORY take. */
+export type HostMidiHold = 'none' | 'notes' | 'all'
+
+/** `holding` is asked at the start and again by each setDevices. */
 export async function openHostMidi(
   bridge: Pick<OpenAxeBridge, 'hostMidi'>,
+  holding: () => HostMidiHold,
 ): Promise<NativeMidiSession> {
   const ok = () => Promise.resolve({ ok: true })
   // Reading once also drops what piled up before the window was there to hear it.
@@ -68,6 +73,16 @@ export async function openHostMidi(
   }
   const unsubscribe = useMidiStore.subscribe(sendMappings)
   sendMappings()
+
+  // Held rather than taken off the engine's list, which the DAW saves in the project.
+  let held: HostMidiHold | null = null
+  const sendHold = () => {
+    const what = holding()
+    if (what === held) return
+    held = what
+    void bridge.hostMidi({ op: 'hold', what }).catch(() => {})
+  }
+  sendHold()
 
   const session = await openNativeMidi(
     {
@@ -100,6 +115,7 @@ export async function openHostMidi(
   )
   return {
     ...session,
+    setDevices: sendHold,
     close() {
       unsubscribe()
       session.close()

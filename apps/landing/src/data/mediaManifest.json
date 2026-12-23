@@ -353,7 +353,7 @@
       "group": "docs",
       "selector": "[data-tour=\"scene-bar\"]",
       "padding": 12,
-      "alt": "The preset bar with the preset's name, REVERT and SAVE, above its eight scenes",
+      "alt": "The preset bar with the preset's name, REVERT and SAVE, and its eight scenes on the right",
       "spots": [
         {
           "file": "apps/landing/src/content/docs/presets-and-scenes.md",
@@ -1283,24 +1283,6 @@
           "file": "apps/landing/src/content/docs/practice/player.md",
           "kind": "markdown",
           "section": "## ToneLink"
-        }
-      ]
-    },
-    {
-      "id": "player-media-dock",
-      "file": "apps/landing/src/assets/screenshots/player-media-dock.webp",
-      "mediaType": "image",
-      "scope": "component",
-      "view": "rig",
-      "group": "media",
-      "selector": "[data-tour=\"media-dock\"]",
-      "padding": 12,
-      "alt": "The mini player dock pinned to the bottom of the RIG view while a backing track plays",
-      "spots": [
-        {
-          "file": "apps/landing/src/content/docs/practice/player.md",
-          "kind": "markdown",
-          "section": "## The mini player"
         }
       ]
     },

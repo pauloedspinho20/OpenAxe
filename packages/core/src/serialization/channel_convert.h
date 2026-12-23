@@ -2,10 +2,8 @@
 // document keeps the settings of an amp or cab in each of its eight scenes; now they
 // are channels A to D of the block, and a scene keeps a letter.
 //
-// The presets of the web app have the same rules in apps/web/src/presets/toChannels.ts,
-// and tests/data/channel_conversion.json tests both. One thing differs: a document
-// cannot split in two. A block that needs more than four settings and has no room for a
-// second copy keeps its first four.
+// tests/data/channel_conversion.json has examples. A block that needs more than four
+// settings and has no room for a second copy keeps its first four.
 #pragma once
 
 #include <cstdint>

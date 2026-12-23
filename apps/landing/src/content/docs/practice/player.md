@@ -52,8 +52,6 @@ Deleting a set keeps its songs in the library.
 
 From a song's **⋯** menu in the library, **Share as practice pack** saves one `.oapack` file with the song, its paired recording, loops, markers, notes and practice settings. Import the file to open it on another computer, or send it to a friend. Your play history and favourites stay with you, and the receiver links their own presets under **Tone**. YouTube and Spotify links can't be packed.
 
-## The mini player
+## Playing along
 
-![The mini player dock pinned to the bottom of the RIG view while a backing track plays](../../../assets/screenshots/player-media-dock.webp)
-
-While a song plays, a small player stays at the bottom of the other views, with seek, loop and a button back to PLAYER or TABS. You can keep practising along while you change your rig.
+A song keeps playing when you switch views, so you can change your rig while you practise. Go back to PLAYER or TABS to pause or seek.

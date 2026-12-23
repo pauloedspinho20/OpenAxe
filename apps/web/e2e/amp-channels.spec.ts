@@ -27,7 +27,6 @@ const PRESET = {
   activeScene: 0,
   scenes: Array.from({ length: 8 }, (_, i) => ({
     name: ['Clean', 'Lead'][i] ?? '',
-    color: null,
     level: 1,
     blocks: { a: { params: {}, bypass: false, channel: i === 1 ? 1 : 0 } },
   })),
@@ -203,7 +202,8 @@ test('picks, copies, swaps and clears channels by keyboard', async ({ page }) =>
     expect((await box(quick)).x + (await box(quick)).width).toBeLessThanOrEqual(models.x)
     expect((await box(quick)).height).toBeLessThanOrEqual((await box(panel)).height)
     const { height } = await box(panel)
-    expect(height, `panel height at width ${width}`).toBeLessThanOrEqual(121)
+    // One row of knobs, with the scale lines round them. A second row would be over 200.
+    expect(height, `panel height at width ${width}`).toBeLessThanOrEqual(126)
     await panel
       .locator('[data-tour="channel-selector"]')
       .evaluate((e: HTMLElement) => (e.style.display = 'none'))

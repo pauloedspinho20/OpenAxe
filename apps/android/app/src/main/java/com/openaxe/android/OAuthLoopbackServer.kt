@@ -1,6 +1,7 @@
 package com.openaxe.android
 
 import android.net.Uri
+import android.util.Log
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.net.InetAddress
@@ -45,47 +46,54 @@ class OAuthLoopbackServer {
                         break
                     }
 
-                    val handled = client.use { conn ->
-                        conn.soTimeout = 5_000
-                        val reader = BufferedReader(InputStreamReader(conn.getInputStream()))
-                        val requestLine = reader.readLine() ?: return@use false
-                        val parts = requestLine.split(" ")
-                        val rawPath = parts.getOrNull(1) ?: "/"
+                    // Any app or browser tab can connect here, and a browser may open a
+                    // connection and drop it. Only the callback itself ends the wait.
+                    var handled = false
+                    try {
+                        client.use { conn ->
+                            conn.soTimeout = 5_000
+                            val reader = BufferedReader(InputStreamReader(conn.getInputStream()))
+                            val requestLine = reader.readLine() ?: return@use
+                            val parts = requestLine.split(" ")
+                            val rawPath = parts.getOrNull(1) ?: "/"
 
-                        val uri = Uri.parse("http://127.0.0.1$rawPath")
-                        if (uri.path != "/callback") {
-                            val notFound = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-                            conn.getOutputStream().write(notFound.toByteArray(Charsets.UTF_8))
+                            val uri = Uri.parse("http://127.0.0.1$rawPath")
+                            if (uri.path != "/callback") {
+                                val notFound = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                                conn.getOutputStream().write(notFound.toByteArray(Charsets.UTF_8))
+                                conn.getOutputStream().flush()
+                                return@use
+                            }
+
+                            val code = uri.getQueryParameter("code")
+                            val state = uri.getQueryParameter("state")
+                            val error = uri.getQueryParameter("error")
+
+                            handled = true
+                            onCallback(code, state, error)
+
+                            val html = """
+                                <!doctype html>
+                                <html><head><meta charset="utf-8"><title>OpenAxe</title></head>
+                                <body style="font-family:sans-serif;background:#111;color:#eee;padding:2rem;text-align:center;">
+                                <h2>Returning to OpenAxe</h2>
+                                <p><a href="$RETURN_SCHEME" style="color:#f59e0b;">Tap here if OpenAxe did not open automatically</a></p>
+                                </body></html>
+                            """.trimIndent().toByteArray(Charsets.UTF_8)
+
+                            val headers = buildString {
+                                append("HTTP/1.1 302 Found\r\n")
+                                append("Location: $RETURN_SCHEME\r\n")
+                                append("Content-Type: text/html; charset=utf-8\r\n")
+                                append("Content-Length: ${html.size}\r\n")
+                                append("Connection: close\r\n\r\n")
+                            }
+                            conn.getOutputStream().write(headers.toByteArray(Charsets.UTF_8))
+                            conn.getOutputStream().write(html)
                             conn.getOutputStream().flush()
-                            return@use false
                         }
-
-                        val code = uri.getQueryParameter("code")
-                        val state = uri.getQueryParameter("state")
-                        val error = uri.getQueryParameter("error")
-
-                        onCallback(code, state, error)
-
-                        val html = """
-                            <!doctype html>
-                            <html><head><meta charset="utf-8"><title>OpenAxe</title></head>
-                            <body style="font-family:sans-serif;background:#111;color:#eee;padding:2rem;text-align:center;">
-                            <h2>Returning to OpenAxe…</h2>
-                            <p><a href="$RETURN_SCHEME" style="color:#f59e0b;">Tap here if OpenAxe did not open automatically</a></p>
-                            </body></html>
-                        """.trimIndent().toByteArray(Charsets.UTF_8)
-
-                        val headers = buildString {
-                            append("HTTP/1.1 302 Found\r\n")
-                            append("Location: $RETURN_SCHEME\r\n")
-                            append("Content-Type: text/html; charset=utf-8\r\n")
-                            append("Content-Length: ${html.size}\r\n")
-                            append("Connection: close\r\n\r\n")
-                        }
-                        conn.getOutputStream().write(headers.toByteArray(Charsets.UTF_8))
-                        conn.getOutputStream().write(html)
-                        conn.getOutputStream().flush()
-                        true
+                    } catch (e: Exception) {
+                        Log.w("OpenAxe", "sign-in connection failed", e)
                     }
                     if (handled) break
                 }

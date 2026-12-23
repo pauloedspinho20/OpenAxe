@@ -24,13 +24,18 @@ function tryToLeave(): boolean {
 
 describe('useUnsavedChangesUnloadGuard', () => {
   beforeEach(() => {
+    // Vitest runs with DEV on, where the guard is off.
+    vi.stubEnv('DEV', false)
     vi.mocked(getShellKind).mockReturnValue('web')
     useGraphStore.setState({ blocks: [], edges: [], masterLevel: 1, masterMuted: false })
     useCurrentPresetStore.getState().setSaved(null)
     useCurrentPresetStore.setState({ switching: false })
     useSettingsStore.setState({ warnUnsavedPreset: true })
   })
-  afterEach(() => vi.clearAllMocks())
+  afterEach(() => {
+    vi.clearAllMocks()
+    vi.unstubAllEnvs()
+  })
 
   it('always asks before leaving on the web, even when nothing is unsaved', () => {
     const { unmount } = renderHook(() => useUnsavedChangesUnloadGuard(fakeRig))
@@ -49,6 +54,12 @@ describe('useUnsavedChangesUnloadGuard', () => {
     useSettingsStore.setState({ warnUnsavedPreset: false })
     renderHook(() => useUnsavedChangesUnloadGuard(fakeRig))
     expect(tryToLeave()).toBe(true)
+  })
+
+  it('never asks on the dev server', () => {
+    vi.stubEnv('DEV', true)
+    renderHook(() => useUnsavedChangesUnloadGuard(fakeRig))
+    expect(tryToLeave()).toBe(false)
   })
 
   it('stays out of the desktop and plugin shells', () => {

@@ -27,6 +27,36 @@ describe('useGlobalMixerSync mixer', () => {
   })
 })
 
+describe('useGlobalMixerSync rails', () => {
+  it('sends every port once, then only a changed one, and nothing for the Trim knob', () => {
+    useIOStore.setState({
+      inputGain: 1,
+      railInputs: [
+        { port: 0, channel: 'l', label: '', trim: 1, muted: false },
+        { port: 1, channel: 'l', label: '', trim: 1, muted: false },
+      ],
+    })
+    const rig = { setRailInputConfig: vi.fn(), setRailOutputConfig: vi.fn() }
+    let renders = 0
+    const { unmount } = renderHook(() => {
+      renders++
+      useGlobalMixerSync(rig)
+    })
+    expect(rig.setRailInputConfig).toHaveBeenCalledTimes(4)
+    expect(rig.setRailOutputConfig).toHaveBeenCalledTimes(4)
+    act(() => useIOStore.getState().setInputGain(0.4))
+    expect(rig.setRailInputConfig).toHaveBeenCalledTimes(4)
+    act(() => useIOStore.getState().updateRailInput(1, { trim: 0.5 }))
+    expect(rig.setRailInputConfig).toHaveBeenCalledTimes(5)
+    expect(rig.setRailInputConfig).toHaveBeenLastCalledWith(1, expect.any(Number), 0.5, false)
+    act(() => useIOStore.getState().removeRailInput(1))
+    expect(rig.setRailInputConfig).toHaveBeenLastCalledWith(1, 0, 1, false)
+    expect(rig.setRailOutputConfig).toHaveBeenCalledTimes(4)
+    expect(renders).toBe(1)
+    unmount()
+  })
+})
+
 describe('useGlobalMixerSync live state', () => {
   beforeEach(() => {
     useIOStore.setState({

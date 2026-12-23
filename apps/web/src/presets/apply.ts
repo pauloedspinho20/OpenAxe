@@ -66,7 +66,7 @@ async function modelTextFor(modelId: string): Promise<string | null> {
 type AssetSource = Pick<PresetBlockData, 'kind'> & PresetBlockChannel
 
 /** The model or IR a block, or one of its channels, refers to. */
-function assetOf(data: AssetSource): { id: string; name: string } | null {
+export function assetOf(data: AssetSource): { id: string; name: string } | null {
   const [id, name] = data.kind === 'cab' ? [data.irId, data.irName] : [data.modelId, data.modelName]
   return id && hasChannelsKind(data.kind) ? { id, name: name ?? id } : null
 }
@@ -75,7 +75,7 @@ function assetOf(data: AssetSource): { id: string; name: string } | null {
  * Load one model or IR from this device. False when it is not here or is unusable,
  * which must not abort the whole preset. `wanted` is asked again just before.
  */
-async function loadAsset(
+export async function loadAsset(
   context: AudioContext,
   block: PresetBlock,
   { id, name }: { id: string; name: string },
@@ -100,7 +100,7 @@ async function loadAsset(
 }
 
 /** Give a new block its settings and what it needs to play; other channels may load later. */
-async function fillBlock(
+export async function fillBlock(
   context: AudioContext,
   data: PresetBlockData,
   block: PresetBlock,
@@ -160,12 +160,12 @@ async function fillBlock(
   }
 }
 
-async function isOnDevice(kind: MissingAsset['kind'], id: string): Promise<boolean> {
+export async function isOnDevice(kind: MissingAsset['kind'], id: string): Promise<boolean> {
   if (kind === 'model' && getPreloadedModelText(id) !== null) return true
   return hasCachedAsset(id).catch(() => false)
 }
 
-async function emptyChannel(block: PresetBlock, channel: number): Promise<void> {
+export async function emptyChannel(block: PresetBlock, channel: number): Promise<void> {
   if (block.kind === 'cab') block.clearIR?.(channel)
   else await block.unloadModel?.(channel)
 }
@@ -349,7 +349,11 @@ export function toInstance(b: PresetBlockData): BlockInstance {
  * Load the preset into the store, keeping blocks the user placed since `mark`
  * (bindGraphRig then adds those to the new rig).
  */
-function syncStore(store: UseBoundStore<StoreApi<GraphState>>, preset: Preset, mark: number): void {
+export function syncStore(
+  store: UseBoundStore<StoreApi<GraphState>>,
+  preset: Preset,
+  mark: number,
+): void {
   const kept = replaceKeepingPlaced(store, mark, () =>
     store.getState().loadGraph(
       preset.blocks.map(toInstance),

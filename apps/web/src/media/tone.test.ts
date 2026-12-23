@@ -11,16 +11,15 @@ const sections: ToneSection[] = [
 ]
 
 describe('song tone', () => {
-  it('picks the preset and scene of the section playing, and keeps the old links', () => {
-    const old = { scene: 7, sections: { [START_KEY]: 0 }, follow: true }
+  it('picks the preset and scene of the section playing', () => {
+    const none = { follow: true }
     const a = { presetId: 'a', scene: 0 }
     const b = { presetId: 'b', scene: 4 }
-    let tone = withRig(withRig(old, START_KEY, a), 'bar:12', b)
+    let tone = withRig(withRig(none, START_KEY, a), 'bar:12', b)
     expect([rigAt(tone, sections, 5), rigAt(tone, sections, 25)]).toEqual([a, b])
-    expect(tone).toMatchObject(old)
     tone = withRig(tone, 'bar:12', null)
     expect(rigAt(tone, sections, 25)).toEqual(a)
-    expect(rigAt(old, sections, 25)).toBeNull()
-    expect([linkCount(null), linkCount(old), linkCount(tone)]).toEqual([0, 0, 1])
+    expect(rigAt(none, sections, 25)).toBeNull()
+    expect([linkCount(null), linkCount(none), linkCount(tone)]).toEqual([0, 0, 1])
   })
 })

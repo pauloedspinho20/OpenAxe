@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { HelpMenu, HelpSheet } from './HelpMenu'
 import { useTourStore } from '../../../onboarding/tourStore'
+import { SHORTCUTS } from '../../../shortcuts/shortcuts'
 import * as tourRunner from '../../../onboarding/tourRunner'
 
 describe('HelpMenu & HelpSheet', () => {
@@ -58,6 +59,39 @@ describe('HelpMenu & HelpSheet', () => {
 
     expect(screen.getByRole('dialog', { name: 'KEYBOARD SHORTCUTS' })).toBeInTheDocument()
     expect(screen.getByText(/Switch scene of the current preset/i)).toBeInTheDocument()
+    for (const { description } of SHORTCUTS) {
+      expect(screen.getByText(description)).toBeInTheDocument()
+    }
+  })
+
+  it('searches the shortcuts by key and by words, and forgets the search when closed', () => {
+    render(
+      <HelpMenu activeView="rig" selectView={vi.fn()} isPluginShell={false} showMedia={true} />,
+    )
+    const open = () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Help & interactive tours' }))
+      fireEvent.click(screen.getByRole('menuitem', { name: /Keyboard Shortcuts/i }))
+    }
+    const search = (value: string) => {
+      fireEvent.change(screen.getByRole('searchbox', { name: 'Search shortcuts' }), {
+        target: { value },
+      })
+      return screen.queryAllByRole('definition').map((row) => row.textContent)
+    }
+    open()
+    const all = search('').length
+    expect(search('c')).toEqual(['Metronome on / off', 'Tap tempo'])
+    expect(search('Shift+C')).toContain('Tap tempo')
+    expect(search('Shift+C')).not.toContain('Metronome on / off')
+    expect(search('theme')).toEqual(['Switch theme: dark / light'])
+    expect(search('player speed')).toEqual(['Adjust playback speed (±5%)'])
+    expect(search('banjo')).toEqual([])
+    expect(screen.getByRole('status')).toHaveTextContent('No shortcuts match "banjo".')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    open()
+    expect(search('')).toHaveLength(all)
+    expect(screen.getByRole('searchbox')).toHaveValue('')
   })
 
   it('renders mobile HelpSheet with contextual tour and shortcuts actions', () => {

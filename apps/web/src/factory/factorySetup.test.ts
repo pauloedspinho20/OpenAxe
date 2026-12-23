@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { deletePreset, listPresets } from '../presets/presetStore'
 import { createEmptyPresetBank, loadPresetBank, savePresetBank } from '../presets/presetBankStore'
 import { clearStore, STORE_RIG_LIST } from '../storage/db'
+import { kvPut } from '../storage/kv'
 import { STARTER_RIGS } from './factoryRigs'
 import {
   bootstrapFactorySetup,
@@ -54,6 +55,15 @@ describe('bootstrapFactorySetup', () => {
     setFactorySetupDone()
     expect(await bootstrapFactorySetup()).toBe('done')
     expect(await loadPresetBank()).not.toBeNull()
+  })
+
+  it('starts fresh after an update from before presets had scenes', async () => {
+    await kvPut('presets', { id: 'old', name: 'Old' })
+    setFactorySetupDone()
+    expect(await bootstrapFactorySetup()).toBe('done')
+    expect((await listPresets()).map((p) => p.id).sort()).toEqual(
+      STARTER_RIGS.map((r) => r.id).sort(),
+    )
   })
 
   it('returns done when a session already exists, regardless of the flag', async () => {

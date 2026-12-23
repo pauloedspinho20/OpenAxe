@@ -503,8 +503,8 @@ class AudioEngine {
   bool BeginSceneEdit(int scene);
   void EndSceneEdit();
   // What to call a scene, for the UI and the rig document. Any thread but audio.
-  void SetSceneLabel(int scene, std::string name, std::string color);
-  std::pair<std::string, std::string> GetSceneLabel(int scene) const;  // name, colour
+  void SetSceneLabel(int scene, std::string name);
+  std::string GetSceneLabel(int scene) const;
   // Linear gain after the rig and before the master level, 0..kMaxSceneLevel.
   // Lock-free; glides over 10 ms. No-op before EnableScenes.
   void SetSceneLevel(int scene, float gain);
@@ -1030,7 +1030,7 @@ class AudioEngine {
   float steady_load_ = -1.0f;
   float switch_load_ = 0.0f;
   mutable std::mutex scene_labels_mutex_;
-  std::array<std::pair<std::string, std::string>, kSceneCount> scene_labels_;
+  std::array<std::string, kSceneCount> scene_labels_;
   std::atomic<bool> scenes_enabled_{false};
   std::array<std::atomic<float>, kSceneCount> scene_levels_{1.0f, 1.0f, 1.0f, 1.0f,
                                                             1.0f, 1.0f, 1.0f, 1.0f};

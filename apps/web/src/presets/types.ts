@@ -1,6 +1,5 @@
 import type { BlockKind, EffectParams } from '../engine/blocks/Block'
 import type { Jack } from '../engine/gridConfig'
-import type { SceneColor } from './scenes'
 import type { SceneWriter } from '../engine/SceneWriter'
 import type { LoopLink } from '../looper/loopStore'
 import type { BlockAssets } from '../engine/BlockAssets'
@@ -53,7 +52,6 @@ export interface SceneBlockSettings {
 export interface PresetScene {
   /** Empty for "Scene N". */
   name: string
-  color: SceneColor | null
   /** Linear output gain. */
   level: number
   /** By block id. */

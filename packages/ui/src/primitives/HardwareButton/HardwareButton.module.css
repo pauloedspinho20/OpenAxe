@@ -36,7 +36,7 @@
 
 .default {
   background: var(--panel-raised);
-  border: 1px solid var(--seam-strong);
+  border: 1px solid var(--seam);
 }
 
 .danger {
@@ -186,7 +186,7 @@
 .default[data-tone='led-on'][aria-selected='true'],
 .default[data-tone='led-on'][aria-current='page'] {
   color: var(--state-on);
-  border-color: var(--state-on-border);
+  border-color: var(--state-on);
   background: var(--state-on-dim);
   box-shadow: 0 0 8px var(--state-on-dim);
 }

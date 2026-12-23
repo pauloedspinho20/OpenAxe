@@ -132,7 +132,7 @@ function syncScenes(
   }
   scenes.forEach((scene, i) => {
     engine.setLevel(i, scene.level)
-    engine.setLabel(i, scene.name, scene.color ?? '')
+    engine.setLabel(i, scene.name)
   })
   if (!leaving && moved.size === 0) return false
 
@@ -253,6 +253,13 @@ async function reconcile(
   if (structural || bypassChanged || sceneChanged) useEngineVersion.getState().bump()
 }
 
+const passes = new WeakMap<object, () => Promise<void>>()
+
+/** Resolves once the edits made so far have been sent to `rig`. */
+export async function editsSent(rig: object): Promise<void> {
+  await passes.get(rig)?.()
+}
+
 /**
  * Keep a live GraphRig in sync with the reactive graphStore. Unlike
  * bindDualChainRig (which only ever pushes scalar values onto a fixed
@@ -293,6 +300,7 @@ export function bindGraphRig(
   }
 
   let chain: Promise<void> = safeReconcile()
+  passes.set(rig, () => chain)
 
   const unsubscribe = store.subscribe(() => {
     if (unbound) return
@@ -301,6 +309,7 @@ export function bindGraphRig(
 
   return () => {
     unbound = true
+    passes.delete(rig)
     unsubscribe()
   }
 }

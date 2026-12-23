@@ -29,6 +29,9 @@ OpenAxePlugin::OpenAxePlugin(const iplug::InstanceInfo&) {
 OpenAxePlugin::~OpenAxePlugin() = default;
 bool OpenAxePlugin::BeginSuspend() const { ++g_suspends; return true; }
 void OpenAxePlugin::EndSuspend() const {}
+#ifdef OPENAXE_HAS_WEBVIEW
+void OpenAxePlugin::OnUIClose() {}
+#endif
 bool OpenAxePlugin::NotifyHostParamChangedFromUI(int32_t, int32_t, float) { ++g_host_notices; return true; }
 void OpenAxePlugin::SetInputChannelModeName(const std::string&) {}
 std::string OpenAxePlugin::InputChannelModeNameValue() const { return "stereo"; }
@@ -162,7 +165,7 @@ int main() {
   CHECK(g_host_notices == 1);
 
   CHECK(call("scenes", {{"op", "setLevel"}, {"scene", 4}, {"level", 0.5}})["ok"] == true);
-  CHECK(call("scenes", {{"op", "setLabel"}, {"scene", 4}, {"name", "Solo"}, {"color", "blue"}})["ok"] == true);
+  CHECK(call("scenes", {{"op", "setLabel"}, {"scene", 4}, {"name", "Solo"}})["ok"] == true);
   CHECK(call("scenes", {{"op", "recall"}, {"scene", 4}})["ok"] == true);
   CHECK(feedback() == 0.125f);
   CHECK(call("scenes", {{"op", "recall"}, {"scene", 8}})["ok"] == false);
@@ -216,6 +219,20 @@ int main() {
   queue.Push(0x90, 60, 100);
   CHECK(queue.Drain().size() == 1);
 
+  // Learning a pedal or playing notes into the editor leaves the rig alone (#712), but a
+  // switch let go always counts. Closing the window ends it.
+  using openaxe_vst3::IsHeldBack;
+  using openaxe_vst3::MidiHold;
+  CHECK(!IsHeldBack(MidiHold::kNone, 0xB0, 127) && !IsHeldBack(MidiHold::kNone, 0x90, 100));
+  CHECK(IsHeldBack(MidiHold::kNotes, 0x93, 100) && !IsHeldBack(MidiHold::kNotes, 0xB0, 127));
+  CHECK(IsHeldBack(MidiHold::kAll, 0xB2, 127) && IsHeldBack(MidiHold::kAll, 0xC0, 0));
+  CHECK(!IsHeldBack(MidiHold::kAll, 0xB2, 0) && !IsHeldBack(MidiHold::kAll, 0x90, 0) &&
+        !IsHeldBack(MidiHold::kAll, 0x80, 64));
+  CHECK(call("hostMidi", {{"op", "hold"}, {"what", "all"}})["ok"] == true);
+  CHECK(plugin.HeldMidi() == MidiHold::kAll);
+  bridge.WindowClosed();
+  CHECK(plugin.HeldMidi() == MidiHold::kNone);
+
   // What the DAW saves, opened in another instance.
   OpenAxeGraph* opened = openaxe_graph_create();
   CHECK(openaxe_vst3::state::Restore(opened, openaxe_vst3::state::SerializeForHost(graph), 48000.0, 128) ==
@@ -223,7 +240,7 @@ int main() {
   openaxe_vst3::VstBridge second(&plugin, opened);
   const json state = json::parse(second.HandleMessage(R"({"method":"openAxe.getState","args":{},"id":1})"))["state"];
   CHECK(state["activeScene"] == 4);
-  CHECK(state["scenes"][4]["name"] == "Solo" && state["scenes"][4]["color"] == "blue");
+  CHECK(state["scenes"][4]["name"] == "Solo");
   CHECK(state["scenes"][4]["level"] == 0.5);
   for (const json& block : state["blocks"]) {
     if (block["kind"] != "delay") continue;

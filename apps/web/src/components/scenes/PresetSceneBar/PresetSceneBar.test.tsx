@@ -24,16 +24,26 @@ describe('PresetSceneBar', () => {
     )
   })
 
-  it('renames and colours a scene', () => {
+  it("shows numbers on the buttons and the current scene's name beside them", () => {
     render(<PresetSceneBar />)
     fireEvent.contextMenu(screen.getByRole('button', { name: '2 Scene 2' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Name, colour and level' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Name and level' }))
     fireEvent.change(screen.getByRole('textbox', { name: 'Scene name' }), {
       target: { value: 'Lead' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'blue' }))
-    expect(store().scenes![1]).toMatchObject({ name: 'Lead', color: 'blue' })
-    expect(screen.getByText('2 Lead')).toBeTruthy()
+    const level = screen.getByRole('slider', { name: 'Level' })
+    expect(level.getAttribute('aria-valuenow')).toBe('0')
+    fireEvent.keyDown(level, { key: 'End' })
+    expect(store().scenes![1]!.level).toBeCloseTo(10 ** (12 / 20))
+    fireEvent.doubleClick(level)
+    expect(store().scenes![1]!.level).toBe(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(store().scenes![1]).toMatchObject({ name: 'Lead' })
+    const button = screen.getByRole('button', { name: '2 Lead' })
+    expect(button.textContent).toBe('2')
+    expect(screen.getByLabelText('Current scene: Scene 1')).toBeTruthy()
+    fireEvent.click(button)
+    expect(screen.getByLabelText('Current scene: Lead').textContent).toBe('Lead')
   })
 
   it('copies one scene over another', () => {

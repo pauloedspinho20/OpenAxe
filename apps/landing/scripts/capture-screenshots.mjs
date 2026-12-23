@@ -159,12 +159,7 @@ const THEORY_PHASE_IDS = [
   'theory-sheet',
 ]
 const TABS_PHASE_IDS = ['feature-tabs', 'tabs-fretboard', 'tabs-toolbox', 'tabs-export-video']
-const PLAYER_PHASE_IDS = [
-  'feature-player',
-  'player-setlists',
-  'player-tonelink',
-  'player-media-dock',
-]
+const PLAYER_PHASE_IDS = ['feature-player', 'player-setlists', 'player-tonelink']
 const CAPTURE_PHASE_IDS = ['feature-capture', 'capture-source']
 const VISUALS_PHASE_IDS = [
   'feature-visuals-cube',
@@ -964,12 +959,7 @@ async function captureRigShots(page) {
   }
   if (want('rig-scene-bar')) {
     await setFinish(page, 'dark')
-    // The preset bar and, right under it, its scenes.
-    await page.waitForTimeout(180)
-    const top = await page.locator('[data-tour="scene-bar"]').boundingBox()
-    const scenes = await page.locator('[data-tour="scene-slots"]').boundingBox()
-    const clip = { x: 0, y: top.y, width: VIEWPORT.width, height: scenes.y + scenes.height - top.y }
-    await writeWebp(await page.screenshot({ type: 'png', clip }), 'rig-scene-bar')
+    await captureElementShot(page, 'rig-scene-bar', '[data-tour="scene-bar"]', 8, 180)
   }
   if (want('tuner-mini-rail')) {
     await setFinish(page, 'dark')
@@ -1342,16 +1332,6 @@ async function capturePlayer(page) {
       await capturePageShot(page, 'player-tonelink', 200)
     }
     await page.keyboard.press('Escape')
-  }
-  if (want('player-media-dock')) {
-    const playBtn = page.getByRole('button', { name: /^Play$/i }).first()
-    if (await playBtn.isVisible().catch(() => false)) {
-      await playBtn.click()
-      await page.waitForTimeout(300)
-    }
-    await page.getByTitle('Signal rig and scenes').click()
-    await page.locator('[data-tour="media-dock"]').waitFor({ state: 'visible', timeout: 10000 })
-    await captureElementShot(page, 'player-media-dock', '[data-tour="media-dock"]', 12, 250)
   }
 }
 

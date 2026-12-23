@@ -1,19 +1,14 @@
-import { useState, type CSSProperties } from 'react'
+import { useState } from 'react'
 import {
   ContextMenu,
   Dialog,
   HardwareButton,
-  HardwareFader,
+  HardwareKnob,
+  InputField,
   toast,
   type ContextMenuAnchor,
 } from '@openaxe/ui'
-import {
-  currentScenes,
-  expandPreset,
-  MAX_SCENE_LEVEL,
-  SCENE_COLORS,
-  type SceneColor,
-} from '../../../presets/scenes'
+import { currentScenes, expandPreset, MAX_SCENE_LEVEL } from '../../../presets/scenes'
 import type { PresetScene } from '../../../presets/types'
 import { SceneNavigator } from '../../../scenes/sceneNavigator'
 import { useCurrentPresetStore } from '../../../state/currentPresetStore'
@@ -39,13 +34,15 @@ const idsOf = (blocks: readonly { id: string }[]) =>
 
 /**
  * The eight scenes of the current preset (issue #712). Selecting one changes the
- * sound at once and keeps edits to the one being left. Rename, colour, level, copy,
- * paste and swap are in each scene's menu: right-click, or the Edit button.
+ * sound at once and keeps edits to the one being left. Rename, level, copy,
+ * paste and swap are in each scene's menu: right-click, or the Edit button. The right
+ * half of RigBar.
  */
 export function PresetSceneBar() {
   const scenes = useGraphStore((s) => s.scenes)
   const active = useGraphStore((s) => s.activeScene)
-  const blocks = useGraphStore((s) => s.blocks)
+  // Just the ids, so that knob moves don't re-render the bar.
+  const blockIds = useGraphStore((s) => idsOf(s.blocks))
   const saved = useCurrentPresetStore((s) => s.saved)
   const [menu, setMenu] = useState<{ scene: number; anchor: ContextMenuAnchor } | null>(null)
   const [editing, setEditing] = useState<number | null>(null)
@@ -54,27 +51,26 @@ export function PresetSceneBar() {
   const store = useGraphStore.getState
   const label = (i: number) => scenes[i]?.name || `Scene ${i + 1}`
   const target = menu?.scene ?? active
-  const canPaste = copied !== null && copied.blockIds === idsOf(blocks)
+  const canPaste = copied !== null && copied.blockIds === blockIds
   const edited = editing === null ? undefined : scenes[editing]
 
   return (
-    <div className={styles.bar} role="group" aria-label="Preset scenes" data-tour="scene-slots">
-      <span className={`label ${styles.title}`}>Scene</span>
-      <div className={styles.scenes}>
-        {scenes.map((scene, i) => (
+    <div className={styles.bar} role="group" aria-label="Preset scenes">
+      <span
+        className={styles.current}
+        title={label(active)}
+        aria-label={`Current scene: ${label(active)}`}
+      >
+        {label(active)}
+      </span>
+      <div className={styles.scenes} data-tour="scene-slots">
+        {scenes.map((_, i) => (
           <HardwareButton
             key={i}
             size="small"
             className={styles.scene}
-            style={
-              {
-                '--scene-color': scene.color ? SCENE_COLORS[scene.color] : 'transparent',
-              } as CSSProperties
-            }
-            icon={<span className={styles.swatch} aria-hidden="true" />}
-            label={scene.name ? `${i + 1} ${scene.name}` : `${i + 1}`}
+            label={String(i + 1)}
             ariaLabel={`${i + 1} ${label(i)}`}
-            uppercase={false}
             title={label(i)}
             tone="led-on"
             active={i === active}
@@ -89,8 +85,9 @@ export function PresetSceneBar() {
       <HardwareButton
         size="small"
         label="Edit"
+        className={styles.edit}
         ariaLabel={`Edit ${label(active)}`}
-        title="Rename, colour, level, copy, paste or swap this scene"
+        title="Rename, level, copy, paste or swap this scene"
         onClick={(e) => {
           const box = e.currentTarget.getBoundingClientRect()
           setMenu({ scene: active, anchor: { x: box.left, y: box.bottom } })
@@ -105,7 +102,7 @@ export function PresetSceneBar() {
         items={[
           {
             id: 'edit',
-            label: 'Name, colour and level',
+            label: 'Name and level',
             onSelect: () => setEditing(target),
           },
           {
@@ -162,48 +159,29 @@ export function PresetSceneBar() {
               setEditing(null)
             }}
           >
-            <input
-              autoFocus
-              type="text"
-              className={styles.name}
-              maxLength={24}
-              placeholder={`Scene ${editing + 1}`}
-              aria-label="Scene name"
-              value={edited.name}
-              onChange={(e) => store().updateScene(editing, { name: e.target.value })}
-            />
-            <div className={styles.colors} role="group" aria-label="Scene colour">
-              {[null, ...(Object.keys(SCENE_COLORS) as SceneColor[])].map((color) => (
-                <HardwareButton
-                  key={color ?? 'none'}
-                  size="small"
-                  className={styles.scene}
-                  style={
-                    {
-                      '--scene-color': color ? SCENE_COLORS[color] : 'transparent',
-                    } as CSSProperties
-                  }
-                  icon={<span className={styles.swatch} aria-hidden="true" />}
-                  label={color ?? 'none'}
-                  uppercase={false}
-                  active={edited.color === color}
-                  onClick={() => store().updateScene(editing, { color })}
-                />
-              ))}
+            <div className={styles.fields}>
+              <InputField
+                autoFocus
+                type="text"
+                className={styles.name}
+                maxLength={24}
+                placeholder={`Scene ${editing + 1}`}
+                aria-label="Scene name"
+                value={edited.name}
+                onChange={(e) => store().updateScene(editing, { name: e.target.value })}
+              />
+              <HardwareKnob
+                label="Level"
+                description="This scene's output level. Double-click for 0 dB."
+                min={MIN_DB}
+                max={12}
+                step={0.1}
+                defaultValue={0}
+                value={toDb(edited.level)}
+                formatValue={formatDb}
+                onChange={(db) => store().updateScene(editing, { level: fromDb(db) })}
+              />
             </div>
-            <HardwareFader
-              label="Output level"
-              orientation="horizontal"
-              length={180}
-              min={MIN_DB}
-              max={12}
-              step={0.1}
-              snapTo={0}
-              snapThreshold={1}
-              value={toDb(edited.level)}
-              formatValue={formatDb}
-              onChange={(db) => store().updateScene(editing, { level: fromDb(db) })}
-            />
             <HardwareButton label="Done" type="submit" />
           </form>
         )}

@@ -314,6 +314,13 @@ OpenAxePlugin::~OpenAxePlugin() {
   openaxe_metronome_destroy(metronome_);
 }
 
+#ifdef OPENAXE_HAS_WEBVIEW
+// Every editor shell ends up here, before its page is gone.
+void OpenAxePlugin::OnUIClose() {
+  if (bridge_) bridge_->WindowClosed();
+}
+#endif
+
 #if defined(WEBVIEW_EDITOR_DELEGATE) && defined(OPENAXE_HAS_WEBVIEW)
 // The editor runs inside a GDK X-error trap for its whole lifetime - see
 // x11_error_trap.h. iPlug2's Linux webview is a GtkPlug in the host's X11
@@ -347,6 +354,7 @@ void* OpenAxePlugin::OpenWindow(void* pParent) {
 
 void OpenAxePlugin::CloseWindow() {
   VstLog("CloseWindow (delegate)");
+  OnUIClose();
   {
     openaxe_vst3::ScopedX11ErrorTrap trap;
     iplug::WebViewEditorDelegate::CloseWindow();
@@ -463,11 +471,16 @@ std::string OpenAxePlugin::InputChannelModeNameValue() const {
 }
 
 void OpenAxePlugin::ProcessBlock(iplug::sample** inputs, iplug::sample** outputs, int nFrames) {
+  struct Inside {
+    std::atomic<uint64_t>& steps;
+    explicit Inside(std::atomic<uint64_t>& s) : steps(s) { steps.fetch_add(1); }
+    ~Inside() { steps.fetch_add(1); }
+  } const inside(process_steps_);
   // Suspend handshake: control thread raised suspend_requested_ before
   // mutating the graph. Acknowledge and silence this block so no
   // openaxe_process runs concurrently with that mutation (port of
   // RtProcessCallback's suspend branch in packages/shared/audio/audio.cpp).
-  if (suspend_requested_.load(std::memory_order_acquire)) {
+  if (suspend_requested_.load()) {
     suspend_ack_.fetch_add(1, std::memory_order_release);
     ZeroOutputs(outputs, NOutChansConnected(), nFrames);
     return;
@@ -575,8 +588,13 @@ bool OpenAxePlugin::BeginSuspend() const {
   // idle (host stopped), we'll time out — mutation is still safe because
   // no process() is running anyway. Timeout mirrors desktop's 2s window.
   const unsigned before = suspend_ack_.load(std::memory_order_acquire);
-  suspend_requested_.store(true, std::memory_order_release);
-  for (int i = 0; i < 2000; ++i) {
+  suspend_requested_.store(true);
+  // A host found idle before that has not called since: do not sit out the whole
+  // timeout for every change. If it starts now, ProcessBlock sees the flag; this and
+  // its counter are sequentially consistent, so one of the two always notices.
+  const uint64_t steps = process_steps_.load();
+  const int tries = steps == idle_at_.load() ? 25 : 2000;
+  for (int i = 0; i < tries; ++i) {
     if (suspend_ack_.load(std::memory_order_acquire) > before) return true;
     // First few spins are cheap (hosts call ProcessBlock every few ms); yield
     // before sleeping so sub-ms handoffs don't burn 1ms each.
@@ -587,6 +605,8 @@ bool OpenAxePlugin::BeginSuspend() const {
   // (desktop's fallback stops the stream first; there's no stream to stop
   // here, but the guarantee "no process() in flight" holds as long as the
   // host honourably doesn't call ProcessBlock while suspended).
+  const uint64_t now = process_steps_.load();
+  idle_at_.store(now == steps && now % 2 == 0 ? now : kNotIdle);
   return false;
 }
 
@@ -876,7 +896,9 @@ void OpenAxePlugin::ProcessMidiMsg(const iplug::IMidiMsg& msg) {
   // closed. What it cannot do, such as loading a preset, the window does with
   // the copy it gets here.
   if (msg.mStatus >= 0x80 && msg.mStatus < 0xF0) host_midi_.Push(msg.mStatus, msg.mData1, msg.mData2);
-  openaxe_midi_handle_message(graph_, data, size, msg.mOffset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
+  if (!openaxe_vst3::IsHeldBack(HeldMidi(), msg.mStatus, msg.mData2)) {
+    openaxe_midi_handle_message(graph_, data, size, msg.mOffset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
+  }
   // The note path into synth blocks (#593), alongside the mapping path. The
   // exact byte count matters here (it parses with running status):
   // program change and channel pressure carry one data byte, system

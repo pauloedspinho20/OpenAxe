@@ -46,7 +46,7 @@ builds can be inspected at `chrome://inspect`, and the engine logs under the
 | 3     | #561  | Gradle project, WebView, polyfill, JNI                 |
 | 4     | #562  | Low-latency audio, USB routing, permissions            |
 | 5     | #563  | File import, persistence, Tone3000 redirect, mobile UX |
-| 6     | #565  | CI, signing, Play internal track, sideload APK         |
+| 6     | #565  | CI, signing, APK download                              |
 | Any   | #564  | MIDI through `MidiManager` (any time after #561)       |
 
 Not checked yet: the app on a real phone, and WebView performance on a low-end one.
@@ -70,25 +70,29 @@ Not checked yet: the app on a real phone, and WebView performance on a low-end o
 - `OpenAxe/res/` holds the launcher icons. `scripts/gen-brand-icons.mjs` writes
   them; don't edit them by hand.
 
-## CI, signing & Play Console (#565)
+## CI, signing & download (#565)
+
+The app is a downloadable APK. It is not in the Play Store.
 
 - **PR / push CI:** `.github/workflows/android.yml` builds the web UI, runs
   `:app:testDebugUnitTest`, and builds `:app:assembleRelease` on `ubuntu-24.04`.
 - **Versioning:** `app/build.gradle.kts` reads the root `VERSION` file directly
   (`versionName = x.y.z`, `versionCode = major * 1_000_000 + minor * 1_000 + patch`),
   guarded by `node scripts/sync-version.mjs --check`.
-- **Release signing & distribution (`.github/workflows/release.yml`):**
-  Set these repository secrets to enable signed builds and Play internal-track
-  uploads (without them, release builds still produce an unsigned sideload APK):
-  - `ANDROID_KEYSTORE_BASE64` — base64-encoded release `.jks` keystore
+- **Releases (`.github/workflows/release.yml`):** a signed
+  `openaxe-android-<version>.apk` goes to R2, the GitHub Release and the site's
+  download page. Android installs no unsigned APK, so without these repository
+  secrets a release has none:
+  - `ANDROID_KEYSTORE_BASE64`: the `.jks` keystore, base64-encoded
   - `ANDROID_KEYSTORE_PASSWORD`
   - `ANDROID_KEY_ALIAS`
   - `ANDROID_KEY_PASSWORD`
-  - `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` — Play Developer API service account JSON
-    for `track: internal` uploads
-- **Play Console policy declarations:**
-  - **Microphone (`RECORD_AUDIO`):** real-time guitar/instrument audio input for
-    amp & effects processing; requested only when the user taps POWER ON.
-  - **Foreground service (`mediaPlayback` | `microphone`):** keeps low-latency
-    guitar audio processing alive while the screen is off during live play or
-    practice, with a persistent notification and a one-tap **Stop** button.
+
+To make the keystore, once:
+
+```bash
+keytool -genkeypair -v -keystore openaxe-release.jks -alias openaxe -keyalg RSA -keysize 4096 -validity 10000
+```
+
+Keep it and its password somewhere safe, outside the repo: an update signed with
+another key does not install over the app.

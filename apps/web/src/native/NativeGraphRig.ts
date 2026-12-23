@@ -1,4 +1,4 @@
-import type { SynthTracking } from '../engine/RigWorkletNode'
+import type { GlobalMixerPeaks, SynthTracking } from '../engine/RigWorkletNode'
 import type { GraphRigControls } from '../engine/bindGraphRig'
 import type { Block, BlockKind, EffectParams } from '../engine/blocks/Block'
 import { IN_RAIL, OUT_RAIL, jack, type Jack } from '../engine/gridConfig'
@@ -421,11 +421,11 @@ export class NativeGraphRig implements LooperRig, GraphRigControls, PresetRig, S
     void this.bridge.globalMixer({ op: 'reset' })
   }
 
-  async getGlobalMixerMeters(): Promise<{ channels: number[]; master: number } | null> {
+  async getGlobalMixerMeters(): Promise<GlobalMixerPeaks | null> {
     try {
       const reply = await this.bridge.globalMixer({ op: 'meters' })
       if (!reply.ok || !Array.isArray(reply.channels)) return null
-      return { channels: reply.channels, master: reply.master ?? 0 }
+      return { channels: reply.channels, master: reply.master ?? [0, 0] }
     } catch {
       return null
     }

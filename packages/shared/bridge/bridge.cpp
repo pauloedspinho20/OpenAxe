@@ -1633,8 +1633,7 @@ std::string StudioBridge::HandleScenes(const std::string& req) {
       } else if (op == "setLevel") {
         openaxe_set_scene_level(graph, scene, o.value("level", 1.0f));
       } else if (op == "setLabel") {
-        openaxe_set_scene_label(graph, scene, o.value("name", "").c_str(),
-                                o.value("color", "").c_str());
+        openaxe_set_scene_label(graph, scene, o.value("name", "").c_str());
       } else if (op == "write") {
         if (!openaxe_begin_scene_edit(graph, scene)) {
           error = "another scene is being written";
@@ -1843,13 +1842,15 @@ std::string StudioBridge::HandleGlobalMixer(const std::string& req) {
       return (json{{"ok", true}}).dump();
     }
     if (op == "meters") {
+      json channels = json::array();
+      for (int c = 0; c < OPENAXE_GMIX_CHANNEL_COUNT; ++c) {
+        channels.push_back(json::array({openaxe_global_mixer_get_channel_meter(mix, c, 0),
+                                        openaxe_global_mixer_get_channel_meter(mix, c, 1)}));
+      }
       return (json{{"ok", true},
-                   {"channels",
-                    {openaxe_global_mixer_get_channel_meter(mix, OPENAXE_GMIX_RIG),
-                     openaxe_global_mixer_get_channel_meter(mix, OPENAXE_GMIX_METRONOME),
-                     openaxe_global_mixer_get_channel_meter(mix, OPENAXE_GMIX_PLAYER),
-                     openaxe_global_mixer_get_channel_meter(mix, OPENAXE_GMIX_TABS)}},
-                   {"master", openaxe_global_mixer_get_master_meter(mix)}})
+                   {"channels", std::move(channels)},
+                   {"master", json::array({openaxe_global_mixer_get_master_meter(mix, 0),
+                                           openaxe_global_mixer_get_master_meter(mix, 1)})}})
           .dump();
     }
     return JsonError("globalMixer: unknown op " + op);

@@ -784,9 +784,9 @@ float openaxe_get_scene_level(OpenAxeGraph* graph, int32_t scene);
 int32_t openaxe_begin_scene_edit(OpenAxeGraph* graph, int32_t scene);
 void openaxe_end_scene_edit(OpenAxeGraph* graph);
 
-// A scene's name and colour id, UTF-8, kept for the UI in openaxe_serialize_state.
+// A scene's name, UTF-8, kept for the UI in openaxe_serialize_state.
 // Not for the audio thread. No-op while scenes are off.
-void openaxe_set_scene_label(OpenAxeGraph* graph, int32_t scene, const char* name, const char* color);
+void openaxe_set_scene_label(OpenAxeGraph* graph, int32_t scene, const char* name);
 
 // Give the current scene another reverb algorithm or delay model without
 // interrupting the sound, unlike openaxe_set_reverb_algorithm and
@@ -1314,8 +1314,10 @@ void openaxe_global_mixer_set_channel_output_port(OpenAxeGlobalMixer* mixer, int
                                                   int32_t port);
 void openaxe_global_mixer_set_master_level(OpenAxeGlobalMixer* mixer, float level);
 void openaxe_global_mixer_set_master_mute(OpenAxeGlobalMixer* mixer, int32_t muted);
-float openaxe_global_mixer_get_channel_meter(OpenAxeGlobalMixer* mixer, int32_t channel);
-float openaxe_global_mixer_get_master_meter(OpenAxeGlobalMixer* mixer);
+// Post-fader peak of one side: 0 = left, 1 = right.
+float openaxe_global_mixer_get_channel_meter(OpenAxeGlobalMixer* mixer, int32_t channel,
+                                             int32_t side);
+float openaxe_global_mixer_get_master_meter(OpenAxeGlobalMixer* mixer, int32_t side);
 void openaxe_global_mixer_process(OpenAxeGlobalMixer* mixer,
                                   const float* rig_l, const float* rig_r,
                                   const float* met_l, const float* met_r,

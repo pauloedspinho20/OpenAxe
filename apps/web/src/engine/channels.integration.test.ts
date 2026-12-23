@@ -118,7 +118,6 @@ function preset(channels: (PresetBlockChannel | null)[], letters: number[] = [])
     activeScene: 0,
     scenes: Array.from({ length: 8 }, (_, i) => ({
       name: '',
-      color: null,
       level: 1,
       blocks: { a: { params: {}, bypass: false, channel: letters[i] ?? 0 } },
     })),

@@ -1,3 +1,4 @@
+import { useShallow } from 'zustand/react/shallow'
 import type { BlockKind } from '../../../engine/blocks/Block'
 import { whyNotAdd } from '../../../engine/blocks/onePerRig'
 import { useGraphStore } from '../../../state/graphStore'
@@ -13,7 +14,8 @@ export interface AddBlockMenuProps {
 }
 
 export function AddBlockMenu({ open, onPick, onClose }: AddBlockMenuProps) {
-  const blocks = useGraphStore((s) => s.blocks)
+  // The kinds alone, so that knob moves don't re-render this.
+  const kinds = useGraphStore(useShallow((s) => s.blocks.map((b) => b.kind)))
   const groups = Array.from(new Set(BLOCK_OPTIONS.map((o) => o.group)))
 
   return (
@@ -23,7 +25,7 @@ export function AddBlockMenu({ open, onPick, onClose }: AddBlockMenuProps) {
           <span className={`label ${styles.groupLabel}`}>{group}</span>
           <div className={styles.options}>
             {BLOCK_OPTIONS.filter((o) => o.group === group).map((option) => {
-              const taken = whyNotAdd(option.kind, blocks)
+              const taken = whyNotAdd(option.kind, kinds)
               const disabled = option.disabled || taken !== null
               return (
                 <BlockChip

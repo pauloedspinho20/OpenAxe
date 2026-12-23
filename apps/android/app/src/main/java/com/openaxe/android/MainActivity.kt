@@ -7,6 +7,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -28,7 +29,6 @@ import androidx.webkit.WebViewFeature
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.CompletableFuture
-import java.util.concurrent.Executors
 
 /** Shows the web app from the APK's assets and connects it to the C++ bridge. */
 class MainActivity : Activity() {
@@ -39,6 +39,16 @@ class MainActivity : Activity() {
     private var pendingFileCallback: ValueCallback<Array<Uri>>? = null
     @Volatile
     private var pendingMicPermission: CompletableFuture<Boolean>? = null
+
+    /** The notification's Stop button has stopped the engine: the page powers off too. */
+    private val audioStopped: () -> Unit = {
+        runOnUiThread {
+            if (!isDestroyed) {
+                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                webView?.evaluateJavascript("window.dispatchEvent(new Event('openaxe-audio-stopped'));", null)
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -71,6 +81,7 @@ class MainActivity : Activity() {
         }
 
         NativeBridge.setDirs(filesDir.path, cacheDir.path)
+        AudioForegroundService.onStopped = audioStopped
         audioDevices = AndroidAudioDevices(this).also { it.start() }
         midiInput = AndroidMidiInput(this).also { it.start() }
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
@@ -140,7 +151,8 @@ class MainActivity : Activity() {
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == REQ_RECORD_AUDIO) {
-            val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+            val granted = grantResults.getOrNull(permissions.indexOf(Manifest.permission.RECORD_AUDIO)) ==
+                PackageManager.PERMISSION_GRANTED
             pendingMicPermission?.complete(granted)
             pendingMicPermission = null
         }
@@ -156,7 +168,14 @@ class MainActivity : Activity() {
             if (isDestroyed) {
                 future.complete(false)
             } else {
-                requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_RECORD_AUDIO)
+                // Android 13 hides the notification with the Stop button unless it may show it.
+                // In one request, as a second would be dropped while the first is open.
+                val wanted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    arrayOf(Manifest.permission.RECORD_AUDIO)
+                }
+                requestPermissions(wanted, REQ_RECORD_AUDIO)
             }
         }
         return try {
@@ -188,7 +207,7 @@ class MainActivity : Activity() {
         WebViewCompat.addWebMessageListener(view, "openAxeNative", ours) { _, message, _, isMainFrame, reply ->
             val data = message.data
             if (isMainFrame && data != null) {
-                bridgeThread.execute {
+                NativeBridge.thread.execute {
                     val call = JSONObject(data)
                     val method = call.getString("method")
                     val argsBytes = call.getJSONArray("args").toString().toByteArray()
@@ -269,6 +288,8 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        // Unless a newer activity has taken over already.
+        if (AudioForegroundService.onStopped === audioStopped) AudioForegroundService.onStopped = null
         oauthServer.stop()
         pendingFileCallback?.onReceiveValue(null)
         pendingFileCallback = null
@@ -281,7 +302,7 @@ class MainActivity : Activity() {
         // The engine outlives the activity; without a page nothing could stop it.
         if (isFinishing) {
             AudioForegroundService.stop(applicationContext)
-            bridgeThread.execute { NativeBridge.call("openAxe.stop", "[]".toByteArray()) }
+            NativeBridge.thread.execute { NativeBridge.call("openAxe.stop", "[]".toByteArray()) }
         }
         webView?.destroy()
         webView = null
@@ -365,9 +386,5 @@ class MainActivity : Activity() {
         const val ORIGIN = "https://$HOST"
         const val REQ_RECORD_AUDIO = 1001
         const val REQ_FILE_CHOOSER = 1002
-
-        // One thread, so calls reach the engine in the order the page made them.
-        // Shared by every activity, like the engine.
-        val bridgeThread = Executors.newSingleThreadExecutor { Thread(it, "openaxe-bridge") }
     }
 }

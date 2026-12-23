@@ -80,7 +80,7 @@ the Tone3000 Integration epic's job.
 A preset with `hasChannels` gives each amp, cab and other model block four channels, A to D. Each has
 its own knobs and its own model or IR, in the block's `channels` list; `null` is a channel nobody has
 used, which starts as a copy of the current one. A scene stores only which channel a block is on and
-whether it is bypassed. Presets without the flag keep their knobs per scene.
+whether it is bypassed. A rig without the flag keeps its knobs per scene; preset files without it are refused.
 
 The channel a block is on also shows in its own `params`, `modelId` and `irId`, so code that knows
 nothing about channels reads the right values. `applyPreset` returns once the current scene's channels
@@ -98,40 +98,19 @@ version-conflict errors.
 `presetIO.ts` covers sharing, since there's no cloud sync: `presetToJson`/`presetFromJson` (with
 real validation - malformed/hand-edited preset files fail with a specific message about which field
 is wrong, not a generic parse error) for the portable format, plus thin browser-only
-`downloadPresetAsFile`/`readPresetsFromFile` helpers the UI/UX epic wires to buttons.
+`downloadPresetAsFile`/`readPresetFromFile` helpers the UI/UX epic wires to buttons.
 
 ## Starter presets
 
 The app's starters are in `src/factory/factoryRigs.ts`: two effects-only presets that work offline, and three
 that use the curated Tone3000 pack. `factoryPresets.ts` only builds the rig embedded in the landing page.
 
-## Presets with eight scenes, and moving the old ones (`move/`)
+## Presets with eight scenes
 
-Presets, their 512 places and the MIDI mappings live in the
-`rigs`, `rig-list` and `rig-midi` stores (issue #713). `movePresetsOnce()` fills them on the first
-start from the old `presets`, `presetBank`, `scenes` and `midi` stores:
-
-- `planMove.ts` holds the rules and is pure. The same input gives the same output, ids included.
-- `movePresets.ts` writes the result, the list last. A list in `rig-list` means the move is done, so an
-  interrupted one runs again.
-- The old stores are never written. They are the copy that Settings exports, restores or deletes, and
-  an older desktop app or plugin on the same disk keeps using them without touching the new ones.
-- Old backup files go through the same rules. Song links are added next to the old ones, in
-  `SongTone.rig`.
-
-## Giving old presets channels (`toChannels.ts`, `move/planChannels.ts`)
-
-A preset without `hasChannels` is converted once (issue #732): on start by `addChannelsOnce()`, and when a
-backup or a preset file is imported.
-
-- `toChannels.ts` holds the rules for one preset. Up to 4 different settings of a block become its channels.
-  More need a copy of the block in series, and without room for that the preset splits in two. A bypassed
-  block still applies its input and output level, so those count and its other knobs do not.
-- `packages/core/src/serialization/channel_convert.cpp` has the same rules for DAW projects. Both run the
-  examples in `packages/core/tests/data/channel_conversion.json`: change the three together.
-- `planChannels.ts` moves the list, MIDI mappings and song links along. It is pure.
-- The presets, list and mappings from before are kept as `before-channels` in `rig-list`. That copy is written
-  first and stays `pending` until the last write, so an interrupted conversion starts again from it.
+Presets, their 512 places and the MIDI mappings live in the `rigs`, `rig-list` and `rig-midi` stores
+(issue #713). The `presets`, `presetBank`, `scenes` and `midi` stores from before are not read: this
+format started fresh. Only deleting all data clears them. Backups and preset files from before channels
+are refused with a message.
 
 ## Undo/redo and autosave (`src/state/undoStack.ts`, `autosave.ts`)
 

@@ -1,5 +1,5 @@
 // Rig documents from before channels (issue #732): the settings of each scene become
-// channels, by the rules in data/channel_conversion.json that the web app has too, and
+// channels, by the rules in data/channel_conversion.json, and
 // every scene sounds as it did.
 #include "channel_convert.h"
 

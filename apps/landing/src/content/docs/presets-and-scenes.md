@@ -3,17 +3,17 @@ title: Presets & scenes
 description: Save your rig as a preset, give it eight scenes with their own settings, and switch between them live without a gap.
 ---
 
-A **preset** is your whole rig: blocks, cables, models and 8 scenes. A **scene** is one sound of that rig. All 8 scenes share the blocks and cables, and each has its own bypasses, effect settings, name, colour and level, and picks one of 4 [channels](/docs/amps-and-cabs#channels-a-to-d) on every amp and cab. There is room for 512 presets.
+A **preset** is your whole rig: blocks, cables, models and 8 scenes. A **scene** is one sound of that rig. All 8 scenes share the blocks and cables, and each has its own bypasses, effect settings, name and level, and picks one of 4 [channels](/docs/amps-and-cabs#channels-a-to-d) on every amp and cab. There is room for 512 presets.
 
 Use scenes for the sounds of one song, such as clean, crunch and solo. Use another preset when you need a different layout, or more than 4 amps in one block.
 
 ## Switch
 
-![The preset bar with the preset's name, REVERT and SAVE, above its eight scenes](../../assets/screenshots/rig-scene-bar.webp)
+![The preset bar with the preset's name, REVERT and SAVE, and its eight scenes on the right](../../assets/screenshots/rig-scene-bar.webp)
 
 <video src="/media/scenes-switch.webm" autoplay muted loop controls playsinline style="width: 100%; border-radius: 8px;"></video>
 
-- **Scenes**: click **1** to **8** under the preset's name, or press the keys <kbd>1</kbd> to <kbd>8</kbd>.
+- **Scenes**: click **1** to **8** on the right of the preset bar, or press the keys <kbd>1</kbd> to <kbd>8</kbd>.
 - **Presets**: click the arrows, or open **PRESETS** for the full list.
 - **Hands-free**: [map scenes and presets to a footswitch](/docs/control/midi#map-a-footswitch-to-a-scene-or-preset), or switch with a [hand gesture](/docs/control/camera#gestures).
 
@@ -32,7 +32,7 @@ So to give a scene its own amp sound, first pick another channel, then turn the 
 
 **Edit**, or a right-click on a scene, opens its menu:
 
-- **Name, colour and level** also sets the scene's output level, for example to lift a solo.
+- **Name and level** also sets the scene's output level, for example to lift a solo.
 - **Copy scene** and **Paste scene** copy every setting to another scene of the preset.
 - **Revert scene** goes back to its last saved version.
 - **Swap with** exchanges the scene you're on and the one you right-clicked.
@@ -85,23 +85,14 @@ Before a gig:
 
 ## Coming from an older version
 
-Before version 0.24, a scene was a list of 8 preset slots, and every slot loaded a whole preset. Now the 8 scenes are inside the preset. OpenAxe moves your presets the first time you open the new version, and they sound the same:
+Before version 0.24, a scene was a list of 8 preset slots, and every slot loaded a whole preset. Now the 8 scenes are inside the preset, and version 0.24 starts fresh:
 
-- **An old scene whose presets had the same blocks** is now one preset. Its slots are the scenes, and different amps, models or IRs become [channels](/docs/amps-and-cabs#channels-a-to-d) of one block, up to 4.
-- **More than 4 settings of the same amp or cab** need a second copy of the block next to the first. Each scene switches on one of the two.
-- **An old scene that mixed different rigs**, or more than 4 models in one block, is split into several presets, one for each rig.
+- **Presets, scenes and MIDI mappings from older versions aren't carried over.** You start with the starter presets.
+- **Backups and preset files from older versions don't import.** OpenAxe tells you so and changes nothing.
+- **Your captures, IRs and media stay** in your library.
 
-A report shows where everything went.
+Backups from the new version don't open in older ones, so update the desktop app and the plugin together.
 
 :::caution[Check your footswitches]
-A switch that chose slots 1 to 8 now chooses scenes 1 to 8 of the current preset. Where an old scene was split, some of its sounds are in another preset, so the same switch can give a different sound. Look up those scenes in the report before you play live, and map a switch to **Next Preset** or to the preset's number.
+Map your switches again before you play live. A switch for slots 1 to 8 now chooses scenes 1 to 8 of the current preset. To change preset, map one to **Next Preset** or to a preset's number.
 :::
-
-Your old presets, scenes and MIDI mappings are kept. In **Settings → Storage → Presets from before 8 scenes** you can:
-
-- **What Moved** shows the report again.
-- **Export Old Copy** saves a file that older versions can import.
-- **Restore** converts the old copy again. This replaces the presets you have now.
-- **Delete Old Copy** removes it for good.
-
-Old backups and preset files still import. Backups from the new version don't open in older ones, so update the desktop app and the plugin together.

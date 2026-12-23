@@ -61,6 +61,10 @@ class OpenAxePlugin final : public iplug::Plugin {
   void OnIdle() override;
 #endif
 
+#ifdef OPENAXE_HAS_WEBVIEW
+  void OnUIClose() override;
+#endif
+
 #if defined(WEBVIEW_EDITOR_DELEGATE) && defined(OPENAXE_HAS_WEBVIEW)
   // Linux editor shell: iPlug2 hosts its webview only as an editor delegate
   // there (WebKitGTK in a GtkPlug; no IWebViewControl), so the plugin itself
@@ -132,6 +136,17 @@ class OpenAxePlugin final : public iplug::Plugin {
   // the UI thread; the seqlock inside means the audio thread never waits.
   // The DAW's MIDI since the last call, for the plugin window.
   std::vector<std::array<uint8_t, 3>> DrainHostMidi() { return host_midi_.Drain(); }
+
+  // What the window asked the engine not to act on; nothing once it closes.
+  void SetMidiHold(openaxe_vst3::MidiHold hold) { midi_hold_.store(hold, std::memory_order_relaxed); }
+
+  openaxe_vst3::MidiHold HeldMidi() const { return midi_hold_.load(std::memory_order_relaxed); }
+
+  // For what the bridge does to the graph while audio goes on: a host may reset it from
+  // another thread. Never held while waiting for ProcessBlock.
+  std::unique_lock<std::recursive_mutex> LockGraph() const {
+    return std::unique_lock<std::recursive_mutex>(graph_mutex_);
+  }
 
   openaxe::TapFrame ReadTap(bool input, unsigned int max_frames) const {
     return tap_.Read(input, max_frames);
@@ -236,6 +251,7 @@ class OpenAxePlugin final : public iplug::Plugin {
    static constexpr int kMaxChans = 2;
    mutable openaxe::MonitorTap tap_;
    openaxe_vst3::HostMidiQueue host_midi_;
+   std::atomic<openaxe_vst3::MidiHold> midi_hold_{openaxe_vst3::MidiHold::kNone};
 
    mutable std::vector<float> scratch_in_;
    mutable std::vector<float> scratch_out_;
@@ -249,6 +265,11 @@ class OpenAxePlugin final : public iplug::Plugin {
    // suspend_requested_ and waits on suspend_ack_.
    mutable std::atomic<bool> suspend_requested_{false};
    mutable std::atomic<unsigned> suspend_ack_{0};
+   // Up by one when ProcessBlock is entered and again when it returns, so odd inside it.
+   std::atomic<uint64_t> process_steps_{0};
+   // process_steps_ when a suspend last found the host not processing.
+   static constexpr uint64_t kNotIdle = ~uint64_t{0};
+   mutable std::atomic<uint64_t> idle_at_{kNotIdle};
 
    // Editor shell — owned here, borrowed graph pointer (no audio thread touch
    // on open/close). Mutable so SerializeState (const) can read editor size

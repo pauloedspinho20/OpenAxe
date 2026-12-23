@@ -7,6 +7,7 @@ import type { QualityLevel } from '../../motion/types'
 import { getShellKind } from '../../native/openaxe'
 import { useMotionStore } from '../../state/motionStore'
 import { useSettingsStore } from '../../state/settingsStore'
+import { useShortcutAction } from '../../shortcuts/useAppShortcuts'
 import { useTriggerMenu } from '../global/useTriggerMenu'
 import styles from './CameraControl.module.css'
 
@@ -59,6 +60,11 @@ function CameraControlBody({ isMobile }: { isMobile: boolean }) {
   const running = status === 'running'
   const starting = status === 'starting'
   const supported = isCameraSupported()
+  useShortcutAction('camera', {
+    run: () => {
+      if (supported) void toggleCamera()
+    },
+  })
 
   return (
     <div ref={triggerRef} className={styles.group} role="group" aria-label="Camera control">
@@ -79,10 +85,10 @@ function CameraControlBody({ isMobile }: { isMobile: boolean }) {
             !supported
               ? 'This browser gives no access to a camera'
               : running
-                ? `${hint ? `${FRAMING_HINT_TEXT[hint]} ` : ''}Turn the camera off (right-click for options)`
+                ? `${hint ? `${FRAMING_HINT_TEXT[hint]} ` : ''}Turn the camera off (V; right-click for options)`
                 : starting
                   ? 'Starting the camera — click to cancel'
-                  : 'Turn the camera on (right-click for options)'
+                  : 'Turn the camera on (V; right-click for options)'
           }
           onClick={() => {
             if (!consumeLongPress()) void toggleCamera()

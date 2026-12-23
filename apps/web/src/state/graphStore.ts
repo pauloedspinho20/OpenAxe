@@ -277,7 +277,7 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
   tunerMuted: false,
   scenes: createScenes([]),
   activeScene: 0,
-  // A rig built from nothing has them; a preset from before channels does not (#731).
+  // A rig built from nothing has them; a DAW project may hold one without (#731).
   hasChannels: true,
 
   selectChannel: (id, channel) =>

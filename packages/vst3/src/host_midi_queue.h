@@ -7,6 +7,20 @@
 
 namespace openaxe_vst3 {
 
+// What the engine leaves alone while the window is open: a pedal pressed to learn or
+// edit a mapping, and notes played into the tab editor or THEORY, must not act on the
+// rig as well.
+enum class MidiHold : int { kNone, kNotes, kAll };
+
+// Only presses. A switch let go always counts, or one pressed just before would stay held.
+inline bool IsHeldBack(MidiHold hold, uint8_t status, uint8_t value) {
+  const int type = status & 0xF0;
+  if (hold == MidiHold::kNone) return false;
+  if (type == 0x90) return value > 0;
+  if (hold == MidiHold::kNotes) return false;
+  return type == 0xC0 || (type == 0xB0 && value >= 64);
+}
+
 // The DAW's MIDI on its way to the plugin window (issue #712), for MIDI Learn, knobs
 // and preset changes. One writer (the audio thread, which never waits) and one reader.
 // Messages that arrive while it is full are dropped: a window that is not reading has

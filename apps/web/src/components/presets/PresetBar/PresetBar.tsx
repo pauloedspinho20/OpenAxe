@@ -6,12 +6,14 @@ import { useCurrentPresetStore } from '../../../state/currentPresetStore'
 import { useGraphStore } from '../../../state/graphStore'
 import { usePresetBankStore } from '../../../state/presetBankStore'
 import { usePresetManager } from '../../../state/presetManager'
+import { useShortcutAction } from '../../../shortcuts/useAppShortcuts'
 import { usePresetSaving } from '../usePresetSaving'
 import styles from './PresetBar.module.css'
 
 /**
  * The current preset, by number and name, with the ones either side of it, the full
- * list, Revert and Save (issue #712). Its eight scenes are in PresetSceneBar.
+ * list, Revert and Save (issue #712). The left half of RigBar; the preset's eight scenes
+ * are the right one.
  */
 export function PresetBar({ rig }: { rig: GraphRig | null }) {
   const hydrated = usePresetBankStore((s) => s.hydrated)
@@ -32,6 +34,10 @@ export function PresetBar({ rig }: { rig: GraphRig | null }) {
       },
     },
   )
+  const goPrevious = () => guardUnsaved(() => void SceneNavigator.prevPreset())
+  const goNext = () => guardUnsaved(() => void SceneNavigator.nextPreset())
+  useShortcutAction('prevPreset', { run: goPrevious })
+  useShortcutAction('nextPreset', { run: goNext })
   if (!hydrated) return null
 
   const number = String(active + 1).padStart(3, '0')
@@ -44,27 +50,31 @@ export function PresetBar({ rig }: { rig: GraphRig | null }) {
   }
 
   return (
-    <div className={styles.bar} role="group" aria-label="Preset" data-tour="scene-bar">
-      <HardwareButton
-        size="small"
-        label="PRESETS"
-        onClick={openLibrary}
-        title="Browse, save as new, import, export or delete presets"
-      />
-      <HardwareButton
-        size="small"
-        iconOnly
-        icon={<ChevronLeftIcon size={14} />}
-        label="Previous preset"
-        onClick={() => guardUnsaved(() => void SceneNavigator.prevPreset())}
-      />
-      <HardwareButton
-        size="small"
-        iconOnly
-        icon={<ChevronRightIcon size={14} />}
-        label="Next preset"
-        onClick={() => guardUnsaved(() => void SceneNavigator.nextPreset())}
-      />
+    <div className={styles.bar} role="group" aria-label="Preset">
+      <div className={styles.browse}>
+        <HardwareButton
+          size="small"
+          label="PRESETS"
+          onClick={openLibrary}
+          title="Browse, save as new, import, export or delete presets (P)"
+        />
+        <HardwareButton
+          size="small"
+          iconOnly
+          icon={<ChevronLeftIcon size={14} />}
+          label="Previous preset"
+          title="Previous preset ([)"
+          onClick={goPrevious}
+        />
+        <HardwareButton
+          size="small"
+          iconOnly
+          icon={<ChevronRightIcon size={14} />}
+          label="Next preset"
+          title="Next preset (])"
+          onClick={goNext}
+        />
+      </div>
       <span
         className={`${styles.name} ${switching ? styles.loading : ''}`}
         title={name}

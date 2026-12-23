@@ -58,8 +58,8 @@ class BridgeScenes implements SceneTarget {
   setLevel(scene: number, level: number): void {
     this.send({ op: 'setLevel', scene, level })
   }
-  setLabel(scene: number, name: string, color: string): void {
-    this.send({ op: 'setLabel', scene, name, color })
+  setLabel(scene: number, name: string): void {
+    this.send({ op: 'setLabel', scene, name })
   }
   writeBlock(
     scene: number,

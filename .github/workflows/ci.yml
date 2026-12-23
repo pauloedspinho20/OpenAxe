@@ -114,6 +114,9 @@ jobs:
         # names packages/core/effects.config.json in the failure (issue #313).
         run: node scripts/gen-param-schema.mjs --check --target=effects
 
+      - name: Bridge method drift check
+        run: node scripts/check-bridge-methods.mjs
+
       - name: Grid dimensions drift check
         run: node scripts/check-grid-dims.mjs
 

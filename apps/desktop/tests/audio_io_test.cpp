@@ -145,13 +145,13 @@ void TestPlayerBusFollowsLoadedTrack() {
 
   state.player_on_tabs.store(true);
   for (int i = 0; i < 8; ++i) openaxe_desktop::RtProcessCallback(out, in, kFrames, &state);
-  CHECK(openaxe_global_mixer_get_channel_meter(state.global_mixer, kTabs) > 0.1f);
-  CHECK(openaxe_global_mixer_get_channel_meter(state.global_mixer, kPlayer) < 1e-4f);
+  CHECK(openaxe_global_mixer_get_channel_meter(state.global_mixer, kTabs, 0) > 0.1f);
+  CHECK(openaxe_global_mixer_get_channel_meter(state.global_mixer, kPlayer, 0) < 1e-4f);
 
   openaxe_global_mixer_reset(state.global_mixer, 48000.0);
   state.player_on_tabs.store(false);
   for (int i = 0; i < 8; ++i) openaxe_desktop::RtProcessCallback(out, in, kFrames, &state);
-  CHECK(openaxe_global_mixer_get_channel_meter(state.global_mixer, kPlayer) > 0.1f);
+  CHECK(openaxe_global_mixer_get_channel_meter(state.global_mixer, kPlayer, 0) > 0.1f);
 
   openaxe_player_destroy(state.player);
   openaxe_global_mixer_destroy(state.global_mixer);

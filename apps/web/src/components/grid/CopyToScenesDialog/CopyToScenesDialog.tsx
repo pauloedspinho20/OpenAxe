@@ -20,7 +20,8 @@ const close = () => useCopyToScenes.setState({ blockId: null })
 /** Copies one block's settings from the current scene to chosen ones (issue #712). */
 export function CopyToScenesDialog() {
   const blockId = useCopyToScenes((s) => s.blockId)
-  const blocks = useGraphStore((s) => s.blocks)
+  // Nothing while closed, so that knob moves don't re-render this.
+  const blocks = useGraphStore((s) => (blockId ? s.blocks : null)) ?? []
   const block = blocks.find((b) => b.id === blockId)
   const letter = block?.channels ? channelLetter(block.channel ?? 0) : null
   return (
