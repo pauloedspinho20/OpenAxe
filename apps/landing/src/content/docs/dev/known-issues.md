@@ -391,6 +391,16 @@ remove_shared_mem`, then `Trace/breakpoint trap`) as soon as GTK draws.
   `apps/web/src/capture/trainer/wgslShaders.ts`. `wgslShaders.test.ts`
   checks every `tanh()` call in the shaders is clamped.
 
+### Safari can draw an SVG image without its masks
+
+- **Symptom:** the header logo's gold cap turns flat brown in Safari. A colour layer
+  that should show only through a `<mask>` covers everything. It comes and goes, and was
+  not reproduced in Playwright's WebKit or a `WKWebView`; removing the masks from the SVG
+  gives the same picture.
+- **Workaround:** the logo has no masks. `scripts/gen-brand-icons.mjs` draws the cap's
+  streak as opaque wedges (`capStreak`). Its blurred bevels are still filters, which only
+  cost a little shading if they go missing.
+
 ### WebKit refuses to store a Blob/File in IndexedDB
 
 - **Symptom:** "Error preparing Blob/File data to be stored in object store".
