@@ -53,6 +53,17 @@ Not checked yet: the app on a real phone, and WebView performance on a low-end o
 
 ## Good to know
 
+- **Persistence:** App state and cached models/IRs use the shared native store
+  (`packages/shared` under `filesDir`, plus WebView IndexedDB at the stable
+  `https://appassets.androidplatform.net` origin). Tone3000 refresh tokens live
+  in `filesDir/openaxe/secrets` (`0600`, `allowBackup="false"`).
+- **Tone3000 OAuth:** Launches in the system browser with a short-lived RFC 8252
+  loopback listener on `127.0.0.1:54010` (`OAuthLoopbackServer.kt`), delivers
+  the callback straight to the WebView without reloading it, and bounces back
+  to the app via `openaxe://oauth/callback`.
+- **File import:** `WebChromeClient.onShowFileChooser` opens Android's Storage
+  Access Framework (`ACTION_OPEN_DOCUMENT`) for `.nam`, IR `.wav`, tabs,
+  backing tracks, and preset bundles.
 - Link `openaxe_core` into the JNI library with `WHOLE_ARCHIVE`: NAM's
   architecture parsers self-register through static initializers, and a plain
   link drops them, so every model load fails.
