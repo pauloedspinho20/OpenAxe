@@ -11,6 +11,7 @@ import {
 } from '../../../../state/channelRouting'
 import { getOpenAxe, getShellKind, shellOwnsAudioDevice } from '../../../../native/openaxe'
 import { MicFeedbackNotice } from '../../MicFeedbackNotice/MicFeedbackNotice'
+import { BluetoothLatencyNotice } from '../../BluetoothLatencyNotice/BluetoothLatencyNotice'
 import { HardwareButton, Select } from '@openaxe/ui'
 import { PanelMessages } from './PanelMessages'
 import styles from '../SettingsDialog.module.css'
@@ -268,6 +269,7 @@ export function AudioPanel({
               )}
               {outputChannelSelect}
             </div>
+            <BluetoothLatencyNotice />
           </section>
         </>
       )}

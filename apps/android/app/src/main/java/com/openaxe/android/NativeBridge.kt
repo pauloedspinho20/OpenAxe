@@ -18,4 +18,23 @@ object NativeBridge {
      * until the method is done, so never call it on the main thread.
      */
     external fun call(method: String, args: ByteArray): ByteArray
+
+    /** Supplies AudioManager's native rate, burst size, and UNPROCESSED support to AAudio (#562). */
+    external fun setAudioProperties(
+        nativeSampleRate: Int,
+        framesPerBuffer: Int,
+        supportsUnprocessed: Boolean,
+    )
+
+    /** Pushes the current AudioManager.getDevices() table into the C++ AudioIO layer (#562). */
+    external fun setAudioDevices(devicesJson: ByteArray)
+
+    /** Registers a connected Android MidiManager input port and returns its deduplicated id (#564). */
+    external fun midiPortAdded(handle: Long, name: String): String
+
+    /** Unregisters a disconnected Android MidiManager input port (#564). */
+    external fun midiPortRemoved(handle: Long, name: String)
+
+    /** Forwards a raw MIDI 1.0 packet from Android MidiReceiver into MidiRouter (#564). */
+    external fun midiMessage(portId: String, data: ByteArray, offset: Int, count: Int)
 }

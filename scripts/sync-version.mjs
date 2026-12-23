@@ -8,12 +8,13 @@
 // Usage:
 //   node scripts/sync-version.mjs          # rewrite in place
 //   node scripts/sync-version.mjs --check  # exit 1 if any package.json is stale, no writes
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
 const VERSION_PATH = join(ROOT, 'VERSION')
+const ANDROID_GRADLE_PATH = join(ROOT, 'apps/android/app/build.gradle.kts')
 const PACKAGE_JSON_PATHS = [
   'package.json',
   'apps/web/package.json',
@@ -42,9 +43,25 @@ for (const path of PACKAGE_JSON_PATHS) {
   writeFileSync(path, next)
 }
 
+// Verify Android Gradle reads the root VERSION file and derives versionName/versionCode (issue #565).
+if (existsSync(ANDROID_GRADLE_PATH)) {
+  const gradle = readFileSync(ANDROID_GRADLE_PATH, 'utf8')
+  const readsVersion =
+    gradle.includes('file("../../../VERSION")') &&
+    gradle.includes('versionName = appVersion') &&
+    gradle.includes('versionCode = major * 1_000_000 + minor * 1_000 + patch')
+  if (!readsVersion) {
+    console.error(
+      `sync-version: ${ANDROID_GRADLE_PATH} must derive versionName and versionCode from the root VERSION file.`,
+    )
+    process.exit(1)
+  }
+}
+
 if (stale.length === 0) {
   console.log(
-    `Versions in sync: ${version} across ${PACKAGE_JSON_PATHS.length} package.json file(s).`,
+    `Versions in sync: ${version} across ${PACKAGE_JSON_PATHS.length} package.json file(s)` +
+      (existsSync(ANDROID_GRADLE_PATH) ? ' + apps/android Gradle.' : '.'),
   )
   process.exit(0)
 }
