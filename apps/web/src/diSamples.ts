@@ -20,7 +20,7 @@ export interface DISample {
   description: string
 }
 
-export const DI_SAMPLES: readonly DISample[] = [
+const SAMPLES = [
   {
     id: 'fender-stratocaster-neck-solo',
     label: 'Fender Stratocaster - Neck Pickup Solo',
@@ -49,10 +49,15 @@ export const DI_SAMPLES: readonly DISample[] = [
     url: '/di-samples/fender-stratocaster-neck-pickup-fingerstyle.wav',
     description: 'Fender Stratocaster - Neck Pickup Fingerstyle',
   },
-] as const
+] as const satisfies readonly DISample[]
 
-export type DISampleId = (typeof DI_SAMPLES)[number]['id']
+export type DISampleId = (typeof SAMPLES)[number]['id']
 
-export function getDISample(id: string): DISample | undefined {
+export const DI_SAMPLES: readonly (DISample & { id: DISampleId })[] = SAMPLES
+
+/** Selected until the user picks another. */
+export const DEFAULT_DI_SAMPLE_ID: DISampleId = SAMPLES[0].id
+
+export function getDISample(id: string): (typeof DI_SAMPLES)[number] | undefined {
   return DI_SAMPLES.find((s) => s.id === id)
 }
