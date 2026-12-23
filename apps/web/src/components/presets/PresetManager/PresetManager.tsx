@@ -6,7 +6,7 @@ import { usePresetBankStore } from '../../../state/presetBankStore'
 import { capturePreset } from '../../../presets/capture'
 import { applyPreset } from '../../../presets/apply'
 import { deletePreset, getPreset, listPresets, savePreset } from '../../../presets/presetStore'
-import { downloadPresetAsFile, readPresetFromFile } from '../../../presets/presetIO'
+import { downloadPresetAsFile, readPresetsFromFile } from '../../../presets/presetIO'
 import { PRESET_SLOT_COUNT } from '../../../presets/presetBank'
 import type { Preset } from '../../../presets/types'
 import type { GraphRig } from '../../../engine/GraphRig'
@@ -56,6 +56,7 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
   const open = usePresetManager((s) => s.open)
   const closeManager = usePresetManager((s) => s.closeManager)
   const bankSlots = usePresetBankStore((s) => s.slots)
+  const loadedId = useCurrentPresetStore((s) => s.saved?.id)
   const setBankSlot = usePresetBankStore((s) => s.setSlot)
   const [presets, setPresets] = useState<Preset[]>([])
   const [newName, setNewName] = useState('')
@@ -397,22 +398,52 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
     setBusy(true)
     setError(null)
     try {
-      const preset = await readPresetFromFile(file)
-      await savePreset(preset)
-      const firstEmpty = bankSlots.findIndex((s) => s == null)
-      if (firstEmpty >= 0) setBankSlot(firstEmpty, preset.id)
+      const imported = await readPresetsFromFile(file)
+      for (const preset of imported) await savePreset(preset)
+      // Side by side if there is room for that.
+      const free = (i: number) => i < bankSlots.length && bankSlots[i] == null
+      const start = bankSlots.findIndex((_, i) => imported.every((_p, n) => free(i + n)))
+      const empty = bankSlots.flatMap((_, i) => (free(i) ? [i] : []))
+      const places = imported.flatMap((_, n) => (start >= 0 ? start + n : (empty[n] ?? [])))
+      places.forEach((place, n) => setBankSlot(place, imported[n]!.id))
       await refresh()
-      toast.success(`Imported "${preset.name}"`, {
+      const [first, second] = places.map((p) => p + 1)
+      const placed =
+        first === undefined
+          ? 'No free bank slot - kept unplaced'
+          : second === undefined
+            ? `Placed in preset slot ${first}`
+            : `Placed in preset slots ${first} and ${second}`
+      toast.success(`Imported "${imported[0]!.name}"`, {
         description:
-          firstEmpty >= 0
-            ? `Placed in preset slot ${firstEmpty + 1}`
-            : 'No free bank slot - kept unplaced',
+          imported.length > 1
+            ? `A block needed more than 4 settings, so it became 2 presets. ${placed}`
+            : placed,
       })
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
       setBusy(false)
     }
+  }
+
+  const renderName = (preset: Preset) => (
+    <span className={`${styles.rowName} ${preset.id === loadedId ? styles.loadedName : ''}`}>
+      {preset.name}
+    </span>
+  )
+
+  const renderLoadButton = (preset: Preset) => {
+    const loaded = preset.id === loadedId
+    return (
+      <HardwareButton
+        size="small"
+        label={loaded ? 'Loaded' : 'Load'}
+        ariaLabel={loaded ? `${preset.name} is loaded` : `Load ${preset.name}`}
+        disabled={busy || loaded}
+        onClick={() => void handleLoad(preset)}
+      />
+    )
   }
 
   const renderBankSlotRow = (slot: number) => {
@@ -462,7 +493,7 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
           />
         ) : preset ? (
           <div className={styles.rowInfo}>
-            <span className={styles.rowName}>{preset.name}</span>
+            {renderName(preset)}
             <span className={styles.rowMeta}>
               {preset.blocks.length} block{preset.blocks.length === 1 ? '' : 's'}
               {preset.tags.length > 0 ? ` · ${preset.tags.join(', ')}` : ''}
@@ -490,13 +521,7 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
           ) : preset ? (
             isMobile ? (
               <>
-                <HardwareButton
-                  size="small"
-                  label="Load"
-                  ariaLabel={`Load ${preset.name}`}
-                  disabled={busy}
-                  onClick={() => void handleLoad(preset)}
-                />
+                {renderLoadButton(preset)}
                 <HardwareButton
                   size="small"
                   label="•••"
@@ -506,13 +531,7 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
               </>
             ) : (
               <>
-                <HardwareButton
-                  size="small"
-                  label="Load"
-                  ariaLabel={`Load ${preset.name}`}
-                  disabled={busy}
-                  onClick={() => void handleLoad(preset)}
-                />
+                {renderLoadButton(preset)}
                 <HardwareButton
                   size="small"
                   label="Save"
@@ -593,7 +612,7 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
           <div key={preset.id} className={styles.row}>
             <span className={styles.slotIndex}>—</span>
             <div className={styles.rowInfo}>
-              <span className={styles.rowName}>{preset.name}</span>
+              {renderName(preset)}
               <span className={styles.rowMeta}>
                 {preset.blocks.length} block{preset.blocks.length === 1 ? '' : 's'}
                 {preset.tags.length > 0 ? ` · ${preset.tags.join(', ')}` : ''}
@@ -602,13 +621,7 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
             <div className={styles.rowActions}>
               {isMobile ? (
                 <>
-                  <HardwareButton
-                    size="small"
-                    label="Load"
-                    ariaLabel={`Load ${preset.name}`}
-                    disabled={busy}
-                    onClick={() => void handleLoad(preset)}
-                  />
+                  {renderLoadButton(preset)}
                   <HardwareButton
                     size="small"
                     label="•••"
@@ -625,13 +638,7 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
                     title="Put this preset in the first free bank slot"
                     onClick={() => handlePlace(preset)}
                   />
-                  <HardwareButton
-                    size="small"
-                    label="Load"
-                    ariaLabel={`Load ${preset.name}`}
-                    disabled={busy}
-                    onClick={() => void handleLoad(preset)}
-                  />
+                  {renderLoadButton(preset)}
                   <HardwareButton
                     size="small"
                     label="Export"
@@ -761,9 +768,9 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
         >
           <div className={styles.sheetActions}>
             <HardwareButton
-              label="Load"
+              label={displayActionSheet.preset.id === loadedId ? 'Loaded' : 'Load'}
               fullWidth
-              disabled={busy}
+              disabled={busy || displayActionSheet.preset.id === loadedId}
               onClick={() => {
                 const targetPreset = displayActionSheet.preset
                 setActionSheetTarget(null)

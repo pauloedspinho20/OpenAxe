@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import coreSchema from '../../../../packages/core/param_schema.json'
-import { BLOCK_PARAM_SCHEMAS, EFFECT_PARAM_SCHEMAS, getParamSchema } from './paramSchema'
+import {
+  BLOCK_PARAM_SCHEMAS,
+  EFFECT_PARAM_SCHEMAS,
+  getParamSchema,
+  shownFields,
+} from './paramSchema'
 import type { EffectKind } from './Effect'
 
 /**
@@ -88,17 +93,16 @@ const REVERB_CONTROLS = [
 ]
 
 describe('paramSchema vs packages/core/param_schema.json', () => {
-  it("the looper's settings are the core's, and Count-in shows with Sync", () => {
+  it("the looper's settings are the core's, and Count-in needs Sync", () => {
     const core = coreParamsFor('looper')
     const fields = BLOCK_PARAM_SCHEMAS.looper!
-    expect(fields.map((field) => field.key)).toEqual(['level', 'sync', 'count_in'])
+    expect(fields.map((field) => field.key)).toEqual(['level', 'count_in', 'sync'])
     for (const field of fields) {
       const { min, max } = core.get(field.key)!
       expect(field).toMatchObject({ min, max })
     }
-    const countIn = fields[2]!
-    expect(countIn.visible?.({})).toBe(false)
-    expect(countIn.visible?.({ sync: 1 })).toBe(true)
+    expect(shownFields(fields, {})[1]).toMatchObject({ key: 'count_in', disabled: true })
+    expect(shownFields(fields, { sync: 1 })[1]).not.toHaveProperty('disabled')
   })
 
   it("the amp's tone stack matches the core's own ToneStack params", () => {

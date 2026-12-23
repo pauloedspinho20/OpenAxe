@@ -100,19 +100,17 @@ export function ChannelSelector({ blockId, rig, context, variant }: ChannelSelec
     const name = channelLetter(channel)
     const what = used ? `${assetName(channel)}, ${texts[channel]}` : 'empty'
     return (
-      <span key={channel} className={channel === current ? styles.current : styles.slot}>
-        <HardwareButton
-          size="small"
-          label={name}
-          ariaLabel={`Channel ${name}, ${what}`}
-          title={used ? what : `Empty - starts as a copy of ${channelLetter(current)}`}
-          tone="led-on"
-          active={channel === current}
-          className={used ? styles.letter : `${styles.letter} ${styles.empty}`}
-          onClick={() => pick(channel)}
-          onContextMenu={openMenu(channel)}
-        />
-      </span>
+      <HardwareButton
+        size="small"
+        label={name}
+        ariaLabel={`Channel ${name}, ${what}`}
+        title={used ? what : `Empty - starts as a copy of ${channelLetter(current)}`}
+        tone="led-on"
+        active={channel === current}
+        className={used ? styles.letter : `${styles.letter} ${styles.empty}`}
+        onClick={() => pick(channel)}
+        onContextMenu={openMenu(channel)}
+      />
     )
   }
 
@@ -131,12 +129,6 @@ export function ChannelSelector({ blockId, rig, context, variant }: ChannelSelec
       {variant !== 'list' ? (
         <>
           <div className={styles.letters}>{texts.map((_, i) => letterButton(i))}</div>
-          <span
-            className={styles.scenes}
-            title={`Changing a knob or the ${isIr ? 'IR' : 'model'} changes channel ${channelLetter(current)}, in every scene that uses it`}
-          >
-            {texts[current]}
-          </span>
         </>
       ) : (
         texts.map((text, i) => (

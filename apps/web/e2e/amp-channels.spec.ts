@@ -184,26 +184,26 @@ test('picks, copies, swaps and clears channels by keyboard', async ({ page }) =>
   const card = page.getByRole('button', { name: /channel A - / })
   await card.click()
   const quick = page.getByRole('group', { name: 'Channels' })
-  await expect(quick.getByText('Scenes 1, 3, 4, 5, 6, 7, 8')).toBeVisible()
+  await expect(quick.getByRole('button', { name: /Scenes 1, 3, 4, 5, 6, 7, 8$/ })).toBeVisible()
 
-  // Down the side, between the knobs and the buttons, in the height the panel had anyway.
+  // Two by two, between the knobs and the buttons, in the height the panel had anyway.
   const panel = page.locator('[data-tour="block-inspector"]')
-  for (const width of [1440, 1280, 1100, 1024, 960]) {
+  for (const width of [1440, 1280, 1100, 1099, 1024, 1023, 960]) {
     await page.setViewportSize({ width, height: 720 })
     const box = async (of: Locator) => (await of.boundingBox())!
     const [a, d] = [
       await box(quick.getByRole('button', { name: /^Channel A,/ })),
       await box(quick.getByRole('button', { name: /^Channel D,/ })),
     ]
-    expect(d.x).toBe(a.x)
-    expect(d.y).toBeGreaterThan(a.y + 3 * a.height)
+    expect(d.x).toBeGreaterThanOrEqual(a.x + a.width)
+    expect(d.y).toBeGreaterThanOrEqual(a.y + a.height)
     const output = await box(panel.getByText('Output', { exact: true }))
     const models = await box(panel.getByRole('button', { name: 'MODELS' }))
     expect(a.x).toBeGreaterThan(output.x + output.width)
     expect((await box(quick)).x + (await box(quick)).width).toBeLessThanOrEqual(models.x)
     expect((await box(quick)).height).toBeLessThanOrEqual((await box(panel)).height)
     const { height } = await box(panel)
-    expect(height).toBeLessThanOrEqual(121)
+    expect(height, `panel height at width ${width}`).toBeLessThanOrEqual(121)
     await panel
       .locator('[data-tour="channel-selector"]')
       .evaluate((e: HTMLElement) => (e.style.display = 'none'))
@@ -221,7 +221,7 @@ test('picks, copies, swaps and clears channels by keyboard', async ({ page }) =>
     'aria-pressed',
     'true',
   )
-  await expect(quick.getByText('Scenes 1, 2')).toBeVisible()
+  await expect(quick.getByRole('button', { name: /^Channel B, .*Scenes 1, 2$/ })).toBeVisible()
   await expect(page.getByRole('button', { name: /channel B - / })).toBeVisible()
   expect(await letters(page)).toBe('BBAAAAAA')
 

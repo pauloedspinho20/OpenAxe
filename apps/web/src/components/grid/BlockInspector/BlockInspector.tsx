@@ -506,7 +506,13 @@ export function BlockInspector({
                 )}
                 {rig && instance.kind === 'looper' && <LooperControls rig={rig} muted={bypassed} />}
                 {/* The Mixer already puts each channel in an inner panel of its own. */}
-                <div className={GROUP_PANEL_KINDS.has(instance.kind) ? undefined : styles.params}>
+                <div
+                  className={
+                    GROUP_PANEL_KINDS.has(instance.kind)
+                      ? undefined
+                      : `${styles.params} ${instance.kind === 'looper' ? styles.looperParams : ''}`
+                  }
+                >
                   <EffectParamsPanel key={instance.id} blockId={instance.id} block={block} />
                 </div>
                 <LiveBlockPresetBar

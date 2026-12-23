@@ -3,22 +3,25 @@
  * are different sounds. The effects-only ones work offline; the others use the captures
  * of FACTORY_PACK, which the user downloads (see factoryDownload.ts).
  *
- * Blocks run in one row, IN to OUT. A bypassed block passes its input through, so the
- * amps and cabs a scene does not use are simply off.
+ * Blocks run in one row, IN to OUT. The captures of one kind share a block, a channel
+ * each, and a scene picks the channel (issue #732). A bypassed block passes its input
+ * through, so what a scene does not use is simply off.
  */
 import type { NamModelBlockKind } from '../engine/blocks/AmpBlock'
 import type { EffectParams } from '../engine/blocks/Block'
 import { IN_RAIL, OUT_RAIL } from '../engine/gridConfig'
 import type { EffectKind } from '../effects/Effect'
+import { CHANNEL_COUNT } from '../presets/channels'
 import { createEmptyPresetBank, loadPresetBank, savePresetBank } from '../presets/presetBankStore'
 import { getPreset, savePreset } from '../presets/presetStore'
 import { createScenes, expandPreset, type SceneColor } from '../presets/scenes'
-import type { Preset, PresetBlockData } from '../presets/types'
+import type { Preset, PresetBlockChannel, PresetBlockData } from '../presets/types'
 import type { ResolvedPackModel } from './factoryPack'
 
 type RigPart =
-  | { kind: NamModelBlockKind; modelRef: number }
-  | { kind: 'cab'; irRef: number }
+  /** One for each channel, A first. */
+  | { kind: NamModelBlockKind; modelRefs: readonly number[] }
+  | { kind: 'cab'; irRefs: readonly number[] }
   | { kind: EffectKind; params: EffectParams }
 
 interface RigScene {
@@ -28,6 +31,8 @@ interface RigScene {
   level?: number
   /** The blocks that are on. */
   on: readonly string[]
+  /** The channel of a block that is not on A. */
+  channels?: Record<string, 'B' | 'C' | 'D'>
   /** Settings this scene has different. */
   params?: Record<string, EffectParams>
 }
@@ -118,48 +123,63 @@ export const FACTORY_RIGS: readonly FactoryRig[] = [
     id: 'factory-rig-clean-crunch',
     name: 'Clean & Crunch',
     blocks: {
-      boost: { kind: 'pedal', modelRef: 3 },
-      super: { kind: 'amp-cab', modelRef: 0 },
-      deluxe: { kind: 'amp-cab', modelRef: 1 },
-      marshall: { kind: 'amp-cab', modelRef: 2 },
+      boost: { kind: 'pedal', modelRefs: [3] },
+      // Super, Deluxe, Marshall
+      amp: { kind: 'amp-cab', modelRefs: [0, 1, 2] },
       delay: DELAY,
       reverb: REVERB,
     },
     scenes: [
-      { name: 'Clean', color: 'blue', on: ['super'] },
-      { name: 'Deluxe Clean', color: 'teal', on: ['deluxe'] },
-      { name: 'Crunch', color: 'orange', on: ['marshall'] },
-      { name: 'Crunch Boost', color: 'red', on: ['boost', 'marshall'] },
-      { name: 'Ambient', color: 'purple', on: ['deluxe', 'delay', 'reverb'] },
-      { name: 'Solo', color: 'yellow', level: 1.4, on: ['boost', 'marshall', 'delay', 'reverb'] },
+      { name: 'Clean', color: 'blue', on: ['amp'] },
+      { name: 'Deluxe Clean', color: 'teal', on: ['amp'], channels: { amp: 'B' } },
+      { name: 'Crunch', color: 'orange', on: ['amp'], channels: { amp: 'C' } },
+      { name: 'Crunch Boost', color: 'red', on: ['boost', 'amp'], channels: { amp: 'C' } },
+      {
+        name: 'Ambient',
+        color: 'purple',
+        on: ['amp', 'delay', 'reverb'],
+        channels: { amp: 'B' },
+      },
+      {
+        name: 'Solo',
+        color: 'yellow',
+        level: 1.4,
+        on: ['boost', 'amp', 'delay', 'reverb'],
+        channels: { amp: 'C' },
+      },
     ],
   },
   {
     id: 'factory-rig-heavy',
     name: 'Heavy',
     blocks: {
-      boost: { kind: 'pedal', modelRef: 7 },
-      jcm: { kind: 'amp', modelRef: 4 },
-      evh: { kind: 'amp', modelRef: 8 },
-      cab: { kind: 'cab', irRef: 5 },
-      mesa: { kind: 'cab', irRef: 9 },
-      peavey: { kind: 'amp-cab', modelRef: 6 },
+      boost: { kind: 'pedal', modelRefs: [7] },
+      // EVH, JCM
+      amp: { kind: 'amp', modelRefs: [8, 4] },
+      cab: { kind: 'cab', irRefs: [9, 5] },
+      peavey: { kind: 'amp-cab', modelRefs: [6] },
       delay: DELAY,
       reverb: REVERB,
     },
     scenes: [
       { name: 'Rhythm', color: 'red', on: ['peavey'] },
-      { name: 'Tight Rhythm', color: 'orange', on: ['boost', 'evh', 'mesa'] },
-      { name: 'Lead', color: 'yellow', on: ['jcm', 'cab'] },
-      { name: 'Solo', color: 'pink', level: 1.4, on: ['boost', 'jcm', 'cab', 'delay', 'reverb'] },
+      { name: 'Tight Rhythm', color: 'orange', on: ['boost', 'amp', 'cab'] },
+      { name: 'Lead', color: 'yellow', on: ['amp', 'cab'], channels: { amp: 'B', cab: 'B' } },
+      {
+        name: 'Solo',
+        color: 'pink',
+        level: 1.4,
+        on: ['boost', 'amp', 'cab', 'delay', 'reverb'],
+        channels: { amp: 'B', cab: 'B' },
+      },
     ],
   },
   {
     id: 'factory-rig-chime',
     name: 'Chime',
     blocks: {
-      ac30: { kind: 'amp', modelRef: 10 },
-      cab: { kind: 'cab', irRef: 5 },
+      ac30: { kind: 'amp', modelRefs: [10] },
+      cab: { kind: 'cab', irRefs: [5] },
       chorus: CHORUS,
       delay: DELAY,
       reverb: REVERB,
@@ -184,30 +204,62 @@ export function starterRigContents(): string {
   return `${FACTORY_RIGS.length} presets with ${scenes} scenes`
 }
 
+const letterIndex = (scene: RigScene, block: string) =>
+  'ABCD'.indexOf(scene.channels?.[block] ?? 'A')
+
 /**
- * The rig as a preset. Blocks whose model did not download are left out, and so are
- * the scenes that need them; null when that leaves no scene.
+ * The rig as a preset. Channels whose model did not download are left out, as are blocks
+ * with none and the scenes that need them; null when that leaves no scene.
  */
 export function buildRig(
   rig: FactoryRig,
   resolved: ReadonlyMap<number, ResolvedPackModel> = new Map(),
 ): Preset | null {
   const blocks: PresetBlockData[] = []
+  /** By block, the place of each of its channels in the preset; -1 for one left out. */
+  const channelOf = new Map<string, number[]>()
+  /** By block, the channel for the scenes that have it off. */
+  const idleOf = new Map<string, number>()
   for (const [id, part] of Object.entries(rig.blocks)) {
     const place = { id, kind: part.kind, row: 0, col: blocks.length, bypass: false }
     if ('params' in part) {
       blocks.push({ ...place, params: part.params })
-    } else if ('irRef' in part) {
-      const ir = resolved.get(part.irRef)
-      if (ir) blocks.push({ ...place, params: {}, irId: ir.assetId, irName: ir.name })
-    } else {
-      const model = resolved.get(part.modelRef)
-      if (model)
-        blocks.push({ ...place, params: {}, modelId: model.assetId, modelName: model.name })
+      continue
     }
+    const channels: PresetBlockChannel[] = []
+    const places = ('irRefs' in part ? part.irRefs : part.modelRefs).map((ref) => {
+      const asset = resolved.get(ref)
+      if (!asset) return -1
+      const { assetId, name } = asset
+      return (
+        channels.push({
+          params: {},
+          ...('irRefs' in part
+            ? { irId: assetId, irName: name }
+            : { modelId: assetId, modelName: name }),
+        }) - 1
+      )
+    })
+    channelOf.set(id, places)
+    if (channels.length === 0) continue
+    // A bypassed block still applies its output level, and a cab's default is below
+    // unity: give the scenes that leave it off a channel that changes nothing.
+    if (part.kind === 'cab' && rig.scenes.some((s) => !s.on.includes(id))) {
+      idleOf.set(id, channels.push({ ...channels[0]!, params: { output_level: 1 } }) - 1)
+    }
+    blocks.push({
+      ...place,
+      ...channels[0]!,
+      channel: 0,
+      channels: Array.from({ length: CHANNEL_COUNT }, (_, i) => channels[i] ?? null),
+    })
   }
   const present = new Set(blocks.map((b) => b.id))
-  const playable = rig.scenes.filter((s) => s.on.every((id) => present.has(id)))
+  const channelFor = (scene: RigScene, id: string) =>
+    channelOf.get(id)?.[letterIndex(scene, id)] ?? 0
+  const playable = rig.scenes.filter((s) =>
+    s.on.every((id) => present.has(id) && channelFor(s, id) >= 0),
+  )
   if (playable.length === 0) return null
 
   const scenes = createScenes(blocks).map((empty, i) => {
@@ -219,7 +271,13 @@ export function buildRig(
       blocks: Object.fromEntries(
         blocks.map((b) => [
           b.id,
-          { params: scene.params?.[b.id] ?? b.params, bypass: !scene.on.includes(b.id) },
+          {
+            params: scene.params?.[b.id] ?? b.params,
+            bypass: !scene.on.includes(b.id),
+            ...(b.channels && {
+              channel: (!scene.on.includes(b.id) && idleOf.get(b.id)) || channelFor(scene, b.id),
+            }),
+          },
         ]),
       ),
     }
@@ -243,6 +301,7 @@ export function buildRig(
     masterMuted: false,
     scenes,
     activeScene: 0,
+    hasChannels: true,
   })
 }
 

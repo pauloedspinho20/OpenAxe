@@ -41,6 +41,7 @@ std::vector<float> DiracIr() {
 float SettledSinePeak(float freq_hz, std::vector<std::pair<int, float>> writes, int buffers) {
   AudioEngine engine;
   const BlockId cab = engine.AddBlock(BlockKind::kCab, 0, 0);
+  engine.SetOutputTrim(cab, 1.0f);
   OPENAXE_EXPECT(engine.Connect(kInRailId, 0, cab, 0).ok);
   OPENAXE_EXPECT(engine.Connect(cab, 0, kOutRailId, 0).ok);
   engine.Reset(kSampleRate, kFrames);
@@ -72,6 +73,7 @@ float SettledSinePeak(float freq_hz, std::vector<std::pair<int, float>> writes, 
 void TestParamSurface() {
   AudioEngine engine;
   const BlockId cab = engine.AddBlock(BlockKind::kCab, 0, 0);
+  engine.SetOutputTrim(cab, 1.0f);
   OPENAXE_EXPECT(engine.ParamCount(cab) == 3);
   const auto mix = engine.ParamInfo(cab, 0);
   const auto low = engine.ParamInfo(cab, 1);
@@ -91,6 +93,7 @@ void TestDefaultsAreBitIdentical() {
   // cuts at defaults the output must equal the input bit-for-bit.
   AudioEngine engine;
   const BlockId cab = engine.AddBlock(BlockKind::kCab, 0, 0);
+  engine.SetOutputTrim(cab, 1.0f);
   OPENAXE_EXPECT(engine.Connect(kInRailId, 0, cab, 0).ok);
   OPENAXE_EXPECT(engine.Connect(cab, 0, kOutRailId, 0).ok);
   engine.Reset(kSampleRate, kFrames);
@@ -147,6 +150,7 @@ void TestCutsDoNotClickOrReplay() {
   for (const auto& c : cases) {
     AudioEngine engine;
     const BlockId cab = engine.AddBlock(BlockKind::kCab, 0, 0);
+    engine.SetOutputTrim(cab, 1.0f);
     OPENAXE_EXPECT(engine.Connect(kInRailId, 0, cab, 0).ok);
     OPENAXE_EXPECT(engine.Connect(cab, 0, kOutRailId, 0).ok);
     engine.Reset(kSampleRate, kFrames);
@@ -210,6 +214,7 @@ void TestCabAddedLiveUsesEngineRate() {
     AudioEngine engine;
     if (live) engine.Reset(96000.0, kFrames);
     const BlockId cab = engine.AddBlock(BlockKind::kCab, 0, 0);
+    engine.SetOutputTrim(cab, 1.0f);
     OPENAXE_EXPECT(engine.Connect(kInRailId, 0, cab, 0).ok);
     OPENAXE_EXPECT(engine.Connect(cab, 0, kOutRailId, 0).ok);
     if (!live) engine.Reset(96000.0, kFrames);

@@ -19,15 +19,35 @@ const MIN_LATE_S = 0.002
 const MAX_LATE_S = 0.025
 /** A browser that reports nonsense must not make the pedals useless. */
 const MAX_AHEAD_S = 0.25
-/** About three seconds of them while the Looper is on screen. */
-const READINGS = 64
 /**
- * Firefox's audio clock stands still between two bursts, so a reading is anything from
- * right to one burst too low. Near the top they agree; the very top is for odd ones.
+ * How the readings, taken while the Looper is on screen, become one offset.
+ *
+ * An audio clock can stand still between two bursts, so a reading is anything from right
+ * to one burst too low. Near the top they agree; above `nearTop` are the odd ones that
+ * are too high, which Firefox has now and then. A step of `up` or `down` seconds is
+ * another audio device or a suspended page, not noise.
  */
-const NEAR_TOP = 0.9
-/** A step like this is another audio device or a suspended page, not noise. */
-const JUMP_S = 0.05
+interface Reading {
+  count: number
+  nearTop: number
+  up: number
+  down: number
+}
+/** With the browser's own pair of times. */
+const STAMPED: Reading = { count: 64, nearTop: 0.9, up: 0.05, down: 0.05 }
+/**
+ * With the render time only, which moves a whole burst at a time: about 0.1 s in WebKit
+ * on Linux. It takes more readings, and ones nearer the top, to find the end of a burst.
+ * Both `up` and `down` must clear a full burst so a reading late in a burst followed by
+ * the next burst does not wipe the window.
+ */
+const RENDERED: Reading = { count: 128, nearTop: 0.99, up: 0.2, down: 0.2 }
+
+/**
+ * WebKit divides contextTime by the sample rate once too often, so it hardly moves. A
+ * reading this far from currentTime is not the time (see docs/known-issues.md).
+ */
+const MAX_STAMP_OFF_S = 0.5
 
 type Clock = Pick<BaseAudioContext, 'currentTime' | 'sampleRate'> & {
   getOutputTimestamp?: () => AudioTimestamp
@@ -38,6 +58,7 @@ export class PressClock {
   private readonly now: () => number
   /** Audio time minus performance time, the last few readings. */
   private offsets: number[] = []
+  private reading = STAMPED
   /** How far ahead of the speakers the audio is rendered, at most. */
   private ahead = 0
   private late = MIN_LATE_S
@@ -52,14 +73,22 @@ export class PressClock {
     const stamp = this.context.getOutputTimestamp?.()
     const at = stamp?.performanceTime
     const heard = stamp?.contextTime
-    // Without the browser's own pair of times: the render time, read now.
-    const offset = at && heard ? heard - at / 1000 : this.context.currentTime - this.now() / 1000
-    if (this.offsets.length > 0 && Math.abs(offset - this.offset()) > JUMP_S) {
+    // Without the browser's own pair of times, or a wrong one: the render time, read now.
+    const rendered = this.context.currentTime - this.now() / 1000
+    const stamped = at && heard ? heard - at / 1000 : rendered
+    const plausible =
+      this.context.currentTime < 0.05 || (heard ?? 0) > this.context.currentTime * 0.1
+    const usable =
+      Boolean(at && heard) && plausible && Math.abs(stamped - rendered) < MAX_STAMP_OFF_S
+    const offset = usable ? stamped : rendered
+    this.reading = usable ? STAMPED : RENDERED
+    const step = this.offsets.length > 0 ? offset - this.offset() : 0
+    if (step > this.reading.up || step < -this.reading.down) {
       this.offsets = []
       this.ahead = 0
     }
     this.offsets.push(offset)
-    if (this.offsets.length > READINGS) this.offsets.shift()
+    this.offsets = this.offsets.slice(-this.reading.count)
     const ahead = this.context.currentTime - (this.now() / 1000 + this.offset())
     this.ahead = Math.min(MAX_AHEAD_S, Math.max(this.ahead, ahead))
   }
@@ -75,6 +104,6 @@ export class PressClock {
 
   private offset(): number {
     const sorted = [...this.offsets].sort((a, b) => a - b)
-    return sorted[Math.floor(sorted.length * NEAR_TOP)] ?? 0
+    return sorted[Math.floor(sorted.length * this.reading.nearTop)] ?? 0
   }
 }

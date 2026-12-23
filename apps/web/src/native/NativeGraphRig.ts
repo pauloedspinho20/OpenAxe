@@ -148,6 +148,7 @@ export class NativeGraphRig implements LooperRig, GraphRigControls, PresetRig, S
     masterMuted: boolean
     scenes?: { scenes: PresetScene[]; activeScene: number }
     hasChannels: boolean
+    changedScenes: number[]
   } | null> {
     const result = await this.bridge.getState()
     if (!result.ok || !result.state) return null
@@ -222,6 +223,7 @@ export class NativeGraphRig implements LooperRig, GraphRigControls, PresetRig, S
       masterMuted: result.state.masterMuted ?? false,
       ...(scenes && { scenes }),
       hasChannels: result.state.schemaVersion >= 3,
+      changedScenes: result.changedScenes ?? [],
     }
   }
 

@@ -1,0 +1,128 @@
+---
+title: Looper
+description: Record what you play, repeat it and stack layers on top, from your footswitches or on screen. Free or in time with the song.
+---
+
+import ParamTable from '../../components/ParamTable.astro'
+import { paramRows } from '../../lib/params'
+
+The **Looper** block records what passes through it, repeats it and lets you stack layers on top. It's made for playing live: every button works from a footswitch, and the inspector shows what it's doing.
+
+![The Looper playing a loop, with its transport buttons, Loop Level, Sync and Count-in](../../assets/screenshots/feature-looper.webp)
+
+## Record your first loop
+
+<video
+  src="/media/looper-live.webm"
+  autoplay
+  muted
+  loop
+  controls
+  playsinline
+  style="width: 100%; border-radius: 8px;"
+></video>
+
+1. Add a **Looper** to the grid from **Effects**, and select it.
+2. Press **Record** and play.
+3. Press **Play** to end the recording and repeat it, or **Overdub** to repeat it and record a layer on top straight away.
+4. Press **Overdub** again to stop adding, and once more for another layer.
+5. **Stop** stops the loop. **Clear** empties the Looper, so you can record a new one.
+
+| Button         | What it does                                                                             |
+| -------------- | ---------------------------------------------------------------------------------------- |
+| **Record**     | Records a new loop. Press it again to end the recording and play. Needs an empty Looper. |
+| **Play**       | Ends the recording and plays, or starts the loop from the top.                           |
+| **Overdub**    | Adds what you play to the loop, until you press it again.                                |
+| **Stop**       | Stops the loop, and keeps it.                                                            |
+| **Undo**       | Takes the last layer off. **Redo** puts it back.                                         |
+| **Clear**      | Empties the Looper.                                                                      |
+| **Half Speed** | Plays the loop at half speed, an octave lower.                                           |
+| **Reverse**    | Plays the loop backwards.                                                                |
+| **Once**       | Plays the loop once, then stops.                                                         |
+
+A loop can be two minutes long. In the browser, at sample rates above 48 kHz, it's shorter: one minute at 96 kHz. The inspector shows the time left while you record.
+
+**Record** does nothing while there's a loop, so a wrong step can't lose it: **Clear** it first. To overdub, turn **Half Speed** and **Reverse** off.
+
+## Where to put it
+
+A rig can hold one Looper, in any cell. It records the sound that reaches it:
+
+- **After the amp and cab** (the usual place): the loop keeps the sound it was recorded with. Change to a lead [scene](/docs/presets-and-scenes) and the loop plays on as it was, under your solo.
+- **Before the amp**: the loop runs through the amp again each time, so it changes with your tone and your scenes. Use it to dial in a sound with both hands on the knobs.
+
+The loop carries on across scene changes. When you open another preset, it fades out and is gone, unless you [saved it](#keep-a-loop).
+
+Bypassing the block mutes the loop but keeps it running, so it comes back in time.
+
+## Settings
+
+<div class="not-content">
+  <ParamTable rows={paramRows('looper')} caption="Looper settings" />
+</div>
+
+## Play in time
+
+With **Sync** off, the loop is as long as the time between your two presses.
+
+With **Sync** on, loops start and end on the bar:
+
+1. Press **Record**. The inspector counts down the beats while you hear the clicks, then records from the bar.
+2. Press **Play** or **Overdub** near the end of a bar. The loop closes on the nearest bar line. A little early or a little late are both fine.
+
+| Where                   | What it follows                                                                                                                                    |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Browser and desktop app | The metronome's BPM and time signature. If the metronome is on, the count-in starts at its next bar.                                               |
+| Plugin                  | Your DAW's tempo, time signature and bars. While the DAW plays there's no count-in: recording starts at the next bar. When it's stopped, there is. |
+
+A loop keeps its length. If you change the tempo afterwards, the inspector says **Off tempo**.
+
+## Set up your footswitches
+
+You need a MIDI footswitch: see [MIDI control](/docs/control/midi) to connect it. In the browser, use Chrome, Edge or Firefox, as Safari has no MIDI. In the plugin, [send MIDI to OpenAxe's track](/docs/getting-started/plugin#load-it-in-your-daw).
+
+![The Looper actions in MIDI CONTROL, each with a Learn button](../../assets/screenshots/looper-midi.webp)
+
+1. Open **MIDI CONTROL** and find **Looper**.
+2. Press **Learn** next to an action, then press the switch.
+3. Close the dialog. Your switches don't control the rig while it's open.
+
+Which actions to learn depends on how many switches you can spare:
+
+| Switches | Learn                                                                      |
+| -------- | -------------------------------------------------------------------------- |
+| 1        | **Cycle**                                                                  |
+| 2        | **Cycle** and **Undo / Redo**                                              |
+| 4        | **Cycle**, **Undo / Redo**, **Stop** and **Clear**                         |
+| 6        | **Record**, **Play**, **Overdub**, **Undo / Redo**, **Stop** and **Clear** |
+
+### One switch for everything
+
+**Cycle** does the next sensible thing:
+
+- **Press**: record, then play, then overdub, then play again. When the loop is stopped, play it from the top.
+- **Press twice, quickly**: stop.
+- **Hold for a second**: clear.
+
+Holding needs a switch that sends a message when you let go. Set it to **momentary** on your controller, as a Control Change or a note. A Program Change has no release message, so learn **Clear** on another switch. **MIDI CONTROL** tells you if holding won't work with the switch you chose.
+
+:::tip[Before you play live]
+Set switches for Looper actions to send one message for each press. A **latching** switch that only sends every second press will miss half of them.
+:::
+
+## Keep a loop
+
+![Looper Details with saved loops, their length and tempo, and the loop that opens with the preset](../../assets/screenshots/looper-library.webp)
+
+The inspector says **Not saved** until the loop is in your library. Press **Looper Details** in the inspector. It has the same controls, and your saved loops:
+
+- **Save Loop** names it and adds it to the library, without stopping it.
+- **Export WAV** gives you a file that repeats without a gap in your DAW. The browser downloads it; the desktop app and the plugin put it in `Music/OpenAxe`.
+- **Load**, **Export**, **Rename** and **Delete** are on each saved loop. Loading asks first if the loop in the Looper isn't saved.
+- **Opens with this preset** loads a saved loop whenever you open the preset. It waits, stopped at its start. Press **SAVE** to keep the link in the preset.
+
+The desktop app and the plugin share one library. The browser keeps its own. Saved loops aren't part of the [backup](/docs/your-data#back-up-and-restore) or of an exported preset, so export the ones you want to keep or share.
+
+:::caution[In a DAW]
+Your DAW project doesn't contain the loop itself. Save it to the library before you close the project.
+:::

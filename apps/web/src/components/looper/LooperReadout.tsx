@@ -1,7 +1,8 @@
+import type { ReactNode } from 'react'
 import type { LooperRig, LooperState, LooperStatus } from '../../engine/looper'
 import { useLoopStore } from '../../looper/loopStore'
 import styles from './LooperReadout.module.css'
-import { useLooperStatus, useLooperValue } from './useLooperStatus'
+import { useLooperValue } from './useLooperStatus'
 
 const STATE_WORDS: Record<LooperState, string> = {
   empty: 'Empty',
@@ -55,56 +56,46 @@ function timeText(status: LooperStatus): string {
   return `${formatLoopTime(status.position)} / ${formatLoopTime(status.length)}`
 }
 
-/** What needs saying about a loop that is there, the most urgent first. */
-function flags(status: LooperStatus): string[] {
-  if (status.state === 'recording' || status.length === 0) return []
-  return [status.offGrid && 'Off tempo', status.unsaved && 'Not saved'].filter((f) => f !== false)
-}
-
 function describe(status: LooperStatus | null): string {
   if (!status) return ''
   if (status.maxLength === 0) return 'not enough memory for a loop'
-  return [STATE_NAMES[status.state], ...flags(status).map((f) => f.toLowerCase())].join(', ')
+  const loop = status.state !== 'recording' && status.length > 0
+  return [
+    STATE_NAMES[status.state],
+    loop && status.offGrid && 'off tempo',
+    loop && status.unsaved && 'not saved',
+  ]
+    .filter(Boolean)
+    .join(', ')
 }
 
-/** For the accessible name of whatever holds the readout. Renders again with the state only. */
+/** For the accessible name of the card. Renders again with the state only. */
 export function useLooperDescription(rig: LooperRig | null): string {
   const state = useLooperValue(rig, describe)
-  const note = useLoopNote()
-  return state && note ? `${state}, ${NOTE_NAMES[note]}` : state
-}
-
-type LoopNote = 'loading' | 'missing'
-const NOTE_NAMES: Record<LoopNote, string> = {
-  loading: 'loading its loop',
-  missing: 'its linked loop did not load',
-}
-
-/** What the card adds about the loop that comes with the preset (issue #717). */
-function useLoopNote(): LoopNote | null {
-  return useLoopStore((s) => {
-    if (s.activity?.kind === 'load') return 'loading'
-    return s.notice ? 'missing' : null
+  const note = useLoopStore((s) => {
+    if (s.activity?.kind === 'load') return 'loading its loop'
+    return s.notice ? 'its linked loop did not load' : null
   })
+  return state && note ? `${state}, ${note}` : state
 }
 
 interface Props {
-  status: LooperStatus | null
+  status: LooperStatus
   /** The block is bypassed: the loop runs on, silent. */
   muted?: boolean
-  size?: 'card' | 'panel'
-  note?: LoopNote | null
+  /** A message, between the state and the time. */
+  children?: ReactNode
+  /** The message in full, as a long one is cut off. */
+  title?: string | undefined
 }
 
-/** The Looper at a glance: state, position and length. Meant to be read from standing height. */
-export function LooperReadout({ status, muted = false, size = 'card', note = null }: Props) {
-  if (!status) return null
+/** The Looper at a glance, in two rows: state, message and time, then the place in the loop. */
+export function LooperReadout({ status, muted = false, children, title }: Props) {
   if (status.maxLength === 0) {
     return (
-      <p className={styles.noMemory} data-size={size} role={size === 'panel' ? 'alert' : undefined}>
-        {size === 'card'
-          ? 'No memory'
-          : 'There is not enough free memory for a loop, so the Looper cannot record. Your sound passes through unchanged. Close other apps or tabs, then add the Looper again.'}
+      <p className={styles.noMemory} role="alert">
+        There is not enough free memory for a loop, so the Looper cannot record. Your sound passes
+        through unchanged. Close other apps or tabs, then add the Looper again.
       </p>
     )
   }
@@ -112,32 +103,20 @@ export function LooperReadout({ status, muted = false, size = 'card', note = nul
   const span = state === 'recording' ? status.maxLength : status.length
   const progress = span > 0 ? (state === 'recording' ? status.length : status.position) / span : 0
   return (
-    <div className={styles.readout} data-size={size} data-state={state} data-muted={muted}>
-      <span className={styles.state} role={size === 'panel' ? 'status' : undefined}>
+    <div className={styles.readout} data-state={state} data-muted={muted}>
+      <span className={styles.state} role="status">
         <StateShape state={state} />
         {STATE_WORDS[state]}
       </span>
+      <span className={styles.message} aria-live="polite" title={title}>
+        {children}
+      </span>
       <span className={styles.time}>
-        {note === 'loading' && 'Loading'}
-        {note === 'missing' && state === 'empty' && 'Loop missing'}
-        {(!note || (note === 'missing' && state !== 'empty')) &&
-          (muted ? 'Muted' : timeText(status))}
-        {muted && size === 'panel' && timeText(status) ? ` · ${timeText(status)}` : ''}
+        {[muted && 'Muted', timeText(status)].filter(Boolean).join(' · ')}
       </span>
       <span className={styles.track} aria-hidden="true">
         <span className={styles.fill} style={{ transform: `scaleX(${Math.min(1, progress)})` }} />
       </span>
-      <span className={styles.flags}>
-        {(size === 'card' ? flags(status).slice(0, 1) : flags(status)).join(' · ')}
-      </span>
     </div>
   )
-}
-
-/** The readout with its own subscription, so a card re-renders nothing else as the loop moves. */
-export function LiveLooperReadout({
-  rig,
-  ...rest
-}: Omit<Props, 'status'> & { rig: LooperRig | null }) {
-  return <LooperReadout status={useLooperStatus(rig)} note={useLoopNote()} {...rest} />
 }

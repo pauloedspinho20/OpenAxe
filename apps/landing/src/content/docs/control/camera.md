@@ -34,7 +34,7 @@ Then open **Settings → Camera** to set it up properly:
 3. Set **Min range** and **Max range**, a **Curve** (**Linear**, **Ease** or **Exponential**) and, if needed, **Invert direction**.
 4. Press **Save mapping**.
 
-Each knob can have one camera mapping.
+Each knob can have one camera mapping. On an amp or cab it moves the current [channel](/docs/amps-and-cabs#channels-a-to-d), and you hear the change in every scene that uses it.
 
 ### Arm it
 

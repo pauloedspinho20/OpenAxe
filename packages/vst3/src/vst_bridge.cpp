@@ -323,7 +323,13 @@ std::string VstBridge::HandleGetState(const std::string&) {
   if (doc.empty()) return JsonError("no graph");
   json parsed = json::parse(doc, nullptr, false);
   if (parsed.is_discarded()) return JsonError("bad state document");
-  return (json{{"ok", true}, {"state", parsed}}).dump();
+  // Scenes that lost a setting when a project from before channels was opened (#732).
+  json changed = json::array();
+  const int32_t mask = openaxe_state_changed_scenes(graph_);
+  for (int s = 0; s < OPENAXE_SCENE_COUNT; ++s) {
+    if (mask >> s & 1) changed.push_back(s);
+  }
+  return (json{{"ok", true}, {"state", parsed}, {"changedScenes", changed}}).dump();
 }
 
 std::string VstBridge::HandleScenes(const std::string& req) {

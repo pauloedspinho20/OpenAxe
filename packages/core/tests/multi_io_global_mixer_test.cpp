@@ -27,7 +27,9 @@ void TestMultiIoValidationAndRouting() {
 
   // Port 0..3 valid on IN and OUT; port 4 rejected.
   int32_t cab0 = openaxe_add_block(g, OPENAXE_BLOCK_CAB, 0, 1);
+  openaxe_set_block_output_trim(g, cab0, 1.0f);
   int32_t cab1 = openaxe_add_block(g, OPENAXE_BLOCK_CAB, 1, 1);
+  openaxe_set_block_output_trim(g, cab1, 1.0f);
   Check(openaxe_connect(g, OPENAXE_IN_RAIL, 0, cab0, 0) >= 0, "IN:0 -> cab0 accepted");
   Check(openaxe_connect(g, OPENAXE_IN_RAIL, 3, cab1, 0) >= 0, "IN:3 -> cab1 accepted");
   Check(openaxe_connect(g, OPENAXE_IN_RAIL, 4, cab1, 0) < 0, "IN:4 rejected");

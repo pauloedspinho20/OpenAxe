@@ -18,6 +18,8 @@ import { useGraphStore } from '../../state/graphStore'
 import { applyPreset } from '../apply'
 import { createEmptyPresetBank } from '../presetBankStore'
 import type { Preset } from '../types'
+import { createScenes } from '../scenes'
+import { toChannels } from '../toChannels'
 import { planMove } from './planMove'
 
 const WASM = fileURLToPath(new URL('../../../public/wasm-core/openaxe_core.wasm', import.meta.url))
@@ -66,7 +68,7 @@ const QUIET = 300
 const LOUD = 700
 
 /** Load a preset into a new engine and play a plucked note through it, at its master level. */
-async function render(preset: Preset, scenes: boolean): Promise<Float32Array> {
+async function render(preset: Preset, scenes: boolean, channels = false): Promise<Float32Array> {
   const proc = new Processor({ processorOptions: { wasmModule, reverbKind: 8 } })
   const port: any = {
     onmessage: null,
@@ -79,7 +81,8 @@ async function render(preset: Preset, scenes: boolean): Promise<Float32Array> {
   const rig = new (GraphRig as any)(context, worklet) as GraphRig
   if (scenes) {
     expect(await worklet.enableScenes(false)).toBe(true)
-    rig.scenes = new SceneWriter(new WorkletScenes(worklet, false))
+    if (channels) expect(await worklet.enableChannels(false)).toBe(true)
+    rig.scenes = new SceneWriter(new WorkletScenes(worklet, false), { channels })
   }
   const { missingAssets } = await applyPreset(context, preset, rig, useGraphStore)
   expect(missingAssets).toEqual([])
@@ -183,7 +186,7 @@ describe('moved presets', () => {
       const to = plan.slotMap[0]![slot]!
       const after = { ...plan.presets.find((p) => p.id === to.presetId)!, activeScene: to.scene }
       const was = await render(before, false)
-      const is = await render(after, true)
+      const is = await render(after, true, true)
       const difference = peak(was.map((v, i) => v - is[i]!))
       expect(peak(was), before.name).toBeGreaterThan(0.01)
       expect(20 * Math.log10(difference + 1e-12), before.name).toBeLessThan(-90)
@@ -192,4 +195,76 @@ describe('moved presets', () => {
     // Guard against comparing nothing: the sounds do differ from one another.
     expect(peak(renders[0]!.map((v, i) => v - renders[2]![i]!))).toBeGreaterThan(0.01)
   }, 60_000)
+})
+
+describe('presets with eight scenes given channels', () => {
+  /** A repeatable generator, so a failure can be looked at again. */
+  function random(seed: number) {
+    let s = seed
+    return (n: number) => {
+      s = (Math.imul(s, 1103515245) + 12345) >>> 0
+      return Math.floor((s / 2 ** 32) * n)
+    }
+  }
+
+  // Up to eight settings of two blocks that take channels, some bypassed. The second has
+  // room for another copy only by moving the blocks, and the last needs a second preset.
+  it.each([
+    [1, 0],
+    [2, 0],
+    [3, 7],
+  ])(
+    'sound as they did, seed %i with %i blocks more',
+    async (seed, more) => {
+      const pick = random(seed)
+      const rows: Row[] = [
+        ['amp', {}],
+        ...Array.from({ length: more }, (): Row => ['chorus', {}, true]),
+        ['amp', {}],
+        ['delay', { mix: 0.3 }],
+      ]
+      const old = preset(`seed${seed}`, 0.8, [['amp', {}]])
+      old.blocks = rows.map(([kind, params, bypass = false], col) => ({
+        id: `b${col}`,
+        kind,
+        row: 0,
+        col,
+        params,
+        bypass,
+        ...(kind === 'amp' && { modelId: 'wavenet', modelName: 'Wavenet' }),
+      }))
+      const path = ['IN', ...old.blocks.map((b) => b.id), 'OUT']
+      old.edges = path.slice(1).map((to, i) => ({
+        id: `e${i}`,
+        from: { blockId: path[i]!, port: 0 },
+        to: { blockId: to, port: 0 },
+      }))
+      const scenes = createScenes(old.blocks)
+      for (const scene of scenes) {
+        for (const block of old.blocks.filter((b) => b.kind === 'amp')) {
+          scene.blocks[block.id] = {
+            params: {
+              bass: pick(21) - 10,
+              treble: pick(21) - 10,
+              input_level: 0.5 + pick(6) / 10,
+              output_level: 0.5 + pick(6) / 10,
+            },
+            bypass: pick(4) === 0,
+          }
+        }
+      }
+      const { presets, presetOf, added } = toChannels({ ...old, scenes })
+      expect(presets.length).toBe(more ? 2 : 1)
+      expect(added.length > 0).toBe(more === 0)
+
+      for (let scene = 0; scene < 8; scene++) {
+        const was = await render({ ...old, scenes, activeScene: scene }, true)
+        const is = await render({ ...presets[presetOf[scene]!]!, activeScene: scene }, true, true)
+        const difference = peak(was.map((v, i) => v - is[i]!))
+        expect(peak(was), `scene ${scene}`).toBeGreaterThan(0.001)
+        expect(20 * Math.log10(difference + 1e-12), `scene ${scene}`).toBeLessThan(-90)
+      }
+    },
+    120_000,
+  )
 })

@@ -3,7 +3,7 @@ import { test, expect, type Page } from '@playwright/test'
 /**
  * The Looper from a footswitch and on screen (issue #716), in a real browser: a mocked
  * Web MIDI pedal -> midiAccess -> the rig -> the worklet -> the WASM core, and back to
- * the card. The block is not in the palette yet (issue #719), so the store adds it.
+ * the card.
  */
 
 declare global {
@@ -50,7 +50,7 @@ async function skipWithoutAudio(page: Page, browserName: string) {
 }
 
 /** Powers on, puts a Looper in the rig and maps CC 20, 21, ... to COMMANDS. */
-async function setUp(page: Page) {
+async function setUp(page: Page, withLooper = true) {
   await page
     .getByRole('dialog', { name: 'Power on' })
     .getByRole('button', { name: 'Power on' })
@@ -59,20 +59,23 @@ async function setUp(page: Page) {
   // The preset loads after that, and would replace a block added before it.
   await expect(page.getByText('Effects Rig')).toBeVisible()
   await expect(page.getByRole('button', { name: /^Reverb block/ })).toBeVisible()
-  await page.evaluate(async (commands) => {
-    const { useGraphStore } = await import('/src/state/graphStore.ts')
-    const { useMidiStore } = await import('/src/state/midiStore.ts')
-    const { requestMidiAccess } = await import('/src/midi/midiAccess.ts')
-    useGraphStore.getState().addBlock('looper', 1, 6)
-    await requestMidiAccess()
-    useMidiStore.setState({
-      mappings: commands.map((command, i) => ({
-        id: command,
-        match: { type: 'cc' as const, channel: 0, number: 20 + i },
-        action: { kind: 'looper' as const, command },
-      })),
-    })
-  }, COMMANDS)
+  await page.evaluate(
+    async ([commands, add]) => {
+      const { useGraphStore } = await import('/src/state/graphStore.ts')
+      const { useMidiStore } = await import('/src/state/midiStore.ts')
+      const { requestMidiAccess } = await import('/src/midi/midiAccess.ts')
+      if (add) useGraphStore.getState().addBlock('looper', 1, 6)
+      await requestMidiAccess()
+      useMidiStore.setState({
+        mappings: commands.map((command, i) => ({
+          id: command,
+          match: { type: 'cc' as const, channel: 0, number: 20 + i },
+          action: { kind: 'looper' as const, command },
+        })),
+      })
+    },
+    [COMMANDS, withLooper] as const,
+  )
 }
 
 const step = (page: Page, command: (typeof COMMANDS)[number], value = 127) =>
@@ -88,16 +91,19 @@ const step = (page: Page, command: (typeof COMMANDS)[number], value = 127) =>
 const card = (page: Page, state: string) =>
   page.getByRole('button', { name: new RegExp(`^Looper block, ${state}(, [^-]*)? - `) })
 
+/** The inspector's readout. Its Looper has to be selected. */
+const readout = (page: Page) => page.locator('[data-tour="looper-controls"]').first()
+
 test('a whole loop from the floor: record, two layers, undo, scene change, stop, clear', async ({
   page,
   browserName,
 }) => {
   await skipWithoutAudio(page, browserName)
   await setUp(page)
-  await expect(card(page, 'empty')).toBeVisible()
+  await card(page, 'empty').click()
   await step(page, 'record')
   await expect(card(page, 'recording')).toBeVisible()
-  await expect(card(page, 'recording')).toContainText(/1:\d\d left/)
+  await expect(readout(page)).toContainText(/1:\d\d left/)
   await page.waitForTimeout(600)
   await step(page, 'overdub')
   await expect(card(page, 'overdubbing')).toBeVisible()
@@ -136,7 +142,14 @@ test('the inspector buttons work by keyboard and say why one is unavailable', as
 }, testInfo) => {
   test.skip(isMobile, 'keyboard')
   await skipWithoutAudio(page, browserName)
-  await setUp(page)
+  await setUp(page, false)
+  // From the palette's menu, which offers one Looper for each rig.
+  const add = page.getByRole('button', { name: 'Add a block at row 2, column 7', exact: true })
+  await add.click()
+  await page.getByRole('menuitem', { name: 'Looper', exact: true }).click()
+  await expect(
+    page.getByRole('button', { name: /^Looper - This rig already has a Looper/ }),
+  ).toBeDisabled()
   await card(page, 'empty').click()
   const looper = page.getByRole('group', { name: 'Looper' })
   await looper.getByRole('button', { name: 'Record', exact: true }).focus()
@@ -167,24 +180,25 @@ test('with Sync, a loop is counted in, ends on the bar and says when the tempo l
     }, bpm)
   await tempo(120) // a bar is two seconds
   await card(page, 'empty').click()
+  const countIn = page.getByRole('slider', { name: /Count-in/ })
+  await expect(countIn).toHaveAttribute('aria-disabled', 'true')
   await page.getByRole('button', { name: 'Sync the loop to the tempo' }).click()
-  await expect(page.getByRole('slider', { name: /Count-in/ })).toBeVisible()
+  await expect(countIn).toHaveAttribute('aria-disabled', 'false')
   await step(page, 'record')
-  await expect(card(page, 'armed')).toContainText(/In [1-4]/)
+  await expect(readout(page)).toContainText(/In [1-4]/)
   if (!isMobile) await testInfo.attach('armed', { body: await page.screenshot() })
   await expect(card(page, 'recording')).toBeVisible()
   await page.waitForTimeout(400) // the shortest loop is one bar
   await step(page, 'record')
-  await expect(card(page, 'recording')).toContainText(/Ends in [1-4]/)
+  await expect(readout(page)).toContainText(/Ends in [1-4]/)
   await expect(card(page, 'playing')).toBeVisible()
-  await expect(card(page, 'playing')).toContainText('/ 2.0 s')
-  await expect(card(page, 'playing')).toContainText('Not saved')
+  await expect(readout(page)).toContainText('/ 2.0 s')
+  await expect(readout(page)).toContainText('Not saved')
   await tempo(200)
-  await expect(card(page, 'playing')).toContainText('Off tempo')
-  await expect(page.getByText(/^This loop is 120 BPM in 4\/4\./).first()).toBeVisible()
+  await expect(readout(page)).toContainText('Off tempo: loop is 120 BPM in 4/4')
   await testInfo.attach('off-tempo', { body: await page.screenshot(), contentType: 'image/png' })
   await tempo(120)
-  await expect(card(page, 'playing')).toContainText('Not saved')
+  await expect(readout(page)).not.toContainText('Off tempo')
 
   // With the metronome on, Play waits for its bar.
   await step(page, 'stop')
@@ -270,6 +284,14 @@ test('a loop is saved, exported, linked to the preset and there again after a re
   await page.getByRole('button', { name: 'Looper Details' }).click()
   const dialog = page.getByRole('dialog', { name: 'Looper Details' })
   await expect(dialog.getByText('This loop is not saved.')).toBeVisible()
+  // Everything the inspector has is here too.
+  await expect(dialog.getByText('Not saved', { exact: true })).toBeVisible()
+  await dialog.getByRole('button', { name: 'Reverse', exact: true }).click()
+  await expect(dialog.getByRole('button', { name: 'Reverse', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await dialog.getByRole('button', { name: 'Reverse', exact: true }).click()
   await dialog.getByRole('button', { name: 'Save Loop' }).click()
   await dialog.getByRole('textbox', { name: 'Loop name' }).fill('Verse')
   await page.keyboard.press('Enter')
@@ -287,7 +309,8 @@ test('a loop is saved, exported, linked to the preset and there again after a re
   await testInfo.attach('library', { body: await page.screenshot(), contentType: 'image/png' })
   await dialog.getByRole('button', { name: 'Close' }).last().click()
   await page.getByRole('button', { name: 'SAVE', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'REVERT' })).toBeDisabled()
+  // Not REVERT going grey: it does that while the preset is still being written.
+  await expect(page.getByText(/^Saved changes to/)).toBeVisible()
 
   await page.reload()
   await page
@@ -295,7 +318,8 @@ test('a loop is saved, exported, linked to the preset and there again after a re
     .getByRole('button', { name: 'Power on' })
     .click()
   await expect(card(page, 'stopped')).toBeVisible({ timeout: 30_000 })
-  await expect(card(page, 'stopped')).toContainText(/^.*0\.0 \/ 0\.\d s/)
+  await card(page, 'stopped').click()
+  await expect(readout(page)).toContainText(/0\.0 \/ 0\.\d s/)
 })
 
 test('a loop from another sample rate loads as long as it was, two minutes included (#717)', async ({
