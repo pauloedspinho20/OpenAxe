@@ -8,7 +8,7 @@ import { useState } from 'react'
 
 import { useMediaStore } from '../mediaStore'
 import { createSong } from './newSong'
-import { INSTRUMENTS } from './scoreOps'
+import { INSTRUMENTS } from './instruments'
 import tabStyles from './TabWorkspace.module.css'
 
 export function NewSongForm({ onDone }: { onDone: (created?: boolean) => void }) {

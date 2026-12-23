@@ -1,4 +1,4 @@
-import { memo } from 'react'
+import { memo, type CSSProperties } from 'react'
 import styles from './Meter.module.css'
 
 const SEGMENT_COUNT = 12
@@ -34,16 +34,33 @@ export interface MiniMeterProps {
   label?: string
 }
 
+/**
+ * The bar itself: a window over a fixed gradient. The window slides by the unlit part and
+ * the gradient slides back by as much, so only the edge between them moves. Transforms,
+ * because the browser can animate those without repainting the page.
+ */
+function BarFill({
+  className,
+  level,
+  variant = 'level',
+}: {
+  className: string | undefined
+  level: number
+  variant?: MeterVariant
+}) {
+  const unlit = 1 - Math.min(1, Math.max(0, level))
+  return (
+    <span className={className} style={{ '--unlit': unlit } as CSSProperties}>
+      <span className={variant === 'gainReduction' ? styles.gainReduction : styles.gradient} />
+    </span>
+  )
+}
+
 /** A single-bar meter for tight spaces (e.g. a grid block card). The bar shows a fixed green→amber→red gradient, revealed by the level. */
 export function MiniMeter({ level, title, variant = 'level' }: MiniMeterProps) {
-  const clamped = Math.min(1, Math.max(0, level))
-  const gainReduction = variant === 'gainReduction'
   return (
     <span className={styles.miniWrap} title={title}>
-      <span
-        className={`${styles.miniFill} ${gainReduction ? styles.gainReduction : styles.gradient}`}
-        style={{ clipPath: `inset(0 ${(1 - clamped) * 100}% 0 0)` }}
-      />
+      <BarFill className={styles.miniFill} level={level} variant={variant} />
     </span>
   )
 }
@@ -56,16 +73,11 @@ export function MediumMeter({
   valueLabel,
   label,
 }: MiniMeterProps) {
-  const clamped = Math.min(1, Math.max(0, level))
-  const gainReduction = variant === 'gainReduction'
   return (
     <span className={styles.mediumGroup} title={title}>
       {valueLabel !== undefined && <span className={styles.peakLabel}>{valueLabel}</span>}
       <span className={styles.mediumWrap}>
-        <span
-          className={`${styles.mediumFill} ${gainReduction ? styles.gainReduction : styles.gradient}`}
-          style={{ clipPath: `inset(${(1 - clamped) * 100}% 0 0 0)` }}
-        />
+        <BarFill className={styles.mediumFill} level={level} variant={variant} />
       </span>
       {label !== undefined && <span className={styles.meterLabel}>{label}</span>}
     </span>
@@ -124,8 +136,6 @@ export function StereoMeter({
   variant = 'segments',
 }: StereoMeterProps) {
   if (variant === 'medium') {
-    const clampedL = Math.min(1, Math.max(0, levelL))
-    const clampedR = Math.min(1, Math.max(0, levelR))
     return (
       <div className={styles.stereoWrap} title={title}>
         {(valueLabelL !== undefined || valueLabelR !== undefined) && (
@@ -137,19 +147,13 @@ export function StereoMeter({
         <div className={styles.stereoMediumPair}>
           <div className={styles.slimCol}>
             <span className={styles.stereoMediumBar}>
-              <span
-                className={`${styles.mediumFill} ${styles.gradient}`}
-                style={{ clipPath: `inset(${(1 - clampedL) * 100}% 0 0 0)` }}
-              />
+              <BarFill className={styles.mediumFill} level={levelL} />
             </span>
             <span className={styles.slimCaption}>L</span>
           </div>
           <div className={styles.slimCol}>
             <span className={styles.stereoMediumBar}>
-              <span
-                className={`${styles.mediumFill} ${styles.gradient}`}
-                style={{ clipPath: `inset(${(1 - clampedR) * 100}% 0 0 0)` }}
-              />
+              <BarFill className={styles.mediumFill} level={levelR} />
             </span>
             <span className={styles.slimCaption}>R</span>
           </div>

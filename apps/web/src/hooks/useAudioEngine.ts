@@ -51,7 +51,6 @@ export interface AudioEngineState {
   /** DI audition: true while a DI sample is looping through the rig. */
   diPlaying: boolean
   /** Which DI sample is currently playing (or last selected while stopped). */
-  diSampleId: string | null
   diError: string | null
 }
 
@@ -84,7 +83,6 @@ const IDLE_STATE: AudioEngineState = {
   micGranted: false,
   noSound: false,
   diPlaying: false,
-  diSampleId: null,
   diError: null,
 }
 
@@ -517,7 +515,7 @@ export function useWebAudioEngine() {
         diGainRef.current = gain
         diPlayingRef.current = true
         routeTuner()
-        setState((s) => ({ ...s, diPlaying: true, diSampleId: sampleId, diError: null }))
+        setState((s) => ({ ...s, diPlaying: true, diError: null }))
 
         source.start()
         source.onended = () => {
@@ -550,23 +548,6 @@ export function useWebAudioEngine() {
     if (diPlayingRef.current) stopDI()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inputDeviceId, inputChannel])
-
-  // Keep diSampleId in state even when stopped so the UI remembers selection.
-  // Initialise from the persisted DI store's selection if engine has none yet.
-  useEffect(() => {
-    if (state.diSampleId) return
-    try {
-      const raw = localStorage.getItem('openaxe-di-audition')
-      if (!raw) return
-      const parsed = JSON.parse(raw) as { state?: { selectedId?: string } }
-      const id = parsed?.state?.selectedId ?? null
-      if (id && getDISample(id)) setState((s) => ({ ...s, diSampleId: id }))
-      else if (!id) {
-        // Fallback to default guitar-clean if nothing persisted.
-        setState((s) => ({ ...s, diSampleId: 'guitar-clean' }))
-      }
-    } catch {}
-  }, [state.diSampleId])
 
   // Reconnect mic when the input device or channel routing changes live.
   // Skipped once right after a no-sound power-on (see powerOn below) so

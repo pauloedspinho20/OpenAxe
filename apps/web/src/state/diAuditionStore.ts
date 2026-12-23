@@ -1,13 +1,13 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import type { DISampleId } from '../diSamples'
+import { DEFAULT_DI_SAMPLE_ID, getDISample, type DISampleId } from '../diSamples'
 
 interface DIAuditionState {
-  selectedId: DISampleId | null
+  selectedId: DISampleId
 }
 
 interface DIAuditionActions {
-  setSelectedId: (id: DISampleId | null) => void
+  setSelectedId: (id: DISampleId) => void
 }
 
 type DIAuditionStore = DIAuditionState & DIAuditionActions
@@ -15,12 +15,17 @@ type DIAuditionStore = DIAuditionState & DIAuditionActions
 export const useDIAuditionStore = create<DIAuditionStore>()(
   persist(
     (set) => ({
-      selectedId: 'guitar-clean' as DISampleId,
+      selectedId: DEFAULT_DI_SAMPLE_ID,
       setSelectedId: (selectedId) => set({ selectedId }),
     }),
     {
       name: 'openaxe-di-audition',
       partialize: (s) => ({ selectedId: s.selectedId }),
+      // The saved sample may have been removed since.
+      merge: (saved, initial) => {
+        const id = (saved as Partial<DIAuditionState> | undefined)?.selectedId
+        return { ...initial, selectedId: getDISample(id ?? '')?.id ?? initial.selectedId }
+      },
     },
   ),
 )

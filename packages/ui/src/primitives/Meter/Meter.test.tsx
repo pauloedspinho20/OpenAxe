@@ -3,6 +3,9 @@ import { describe, expect, it } from 'vitest'
 import { levelToPeakDb, MediumMeter, Meter, MiniMeter, StereoMeter, UltraLargeMeter } from './Meter'
 import styles from './Meter.module.css'
 
+/** The part of a single-bar meter that is out of view, 0..1. */
+const unlit = (fill: Element) => Number((fill as HTMLElement).style.getPropertyValue('--unlit'))
+
 describe('levelToPeakDb', () => {
   it('formats a level as dBFS, floored at −60', () => {
     expect(levelToPeakDb(1)).toBe('0.0')
@@ -18,17 +21,17 @@ describe('levelToPeakDb', () => {
 })
 
 describe('MiniMeter', () => {
-  it('clips the gradient fill to the level width', () => {
+  it('hides the unlit part of the gradient', () => {
     const { container } = render(<MiniMeter level={0.5} />)
     const fill = container.querySelector(`.${styles.miniFill}`) as HTMLElement
-    expect(fill).toHaveClass(styles.gradient)
-    expect(fill.style.clipPath).toBe('inset(0 50% 0 0)')
+    expect(fill.firstElementChild).toHaveClass(styles.gradient)
+    expect(unlit(fill)).toBe(0.5)
   })
 
   it('clamps level to [0, 1]', () => {
     const { container } = render(<MiniMeter level={2} />)
     const fill = container.querySelector(`.${styles.miniFill}`) as HTMLElement
-    expect(fill.style.clipPath).toBe('inset(0 0% 0 0)')
+    expect(unlit(fill)).toBe(0)
   })
 
   it('forwards title for a tooltip', () => {
@@ -40,8 +43,8 @@ describe('MiniMeter', () => {
     for (const level of [0.1, 0.5, 0.95]) {
       const { container } = render(<MiniMeter level={level} variant="gainReduction" />)
       const fill = container.querySelector(`.${styles.miniFill}`) as HTMLElement
-      expect(fill).toHaveClass(styles.gainReduction)
-      expect(fill).not.toHaveClass(styles.gradient)
+      expect(fill.firstElementChild).toHaveClass(styles.gainReduction)
+      expect(fill.firstElementChild).not.toHaveClass(styles.gradient)
     }
   })
 
@@ -52,25 +55,25 @@ describe('MiniMeter', () => {
 })
 
 describe('MediumMeter', () => {
-  it('clips the gradient fill to the level height', () => {
+  it('hides the unlit part of the gradient', () => {
     const { container } = render(<MediumMeter level={0.5} />)
     const fill = container.querySelector(`.${styles.mediumFill}`) as HTMLElement
-    expect(fill).toHaveClass(styles.gradient)
-    expect(fill.style.clipPath).toBe('inset(50% 0 0 0)')
+    expect(fill.firstElementChild).toHaveClass(styles.gradient)
+    expect(unlit(fill)).toBe(0.5)
   })
 
   it('clamps level to [0, 1]', () => {
     const { container } = render(<MediumMeter level={2} />)
     const fill = container.querySelector(`.${styles.mediumFill}`) as HTMLElement
-    expect(fill.style.clipPath).toBe('inset(0% 0 0 0)')
+    expect(unlit(fill)).toBe(0)
   })
 
   it('gainReduction variant always shows solid red regardless of level', () => {
     for (const level of [0.1, 0.5, 0.95]) {
       const { container } = render(<MediumMeter level={level} variant="gainReduction" />)
       const fill = container.querySelector(`.${styles.mediumFill}`) as HTMLElement
-      expect(fill).toHaveClass(styles.gainReduction)
-      expect(fill).not.toHaveClass(styles.gradient)
+      expect(fill.firstElementChild).toHaveClass(styles.gainReduction)
+      expect(fill.firstElementChild).not.toHaveClass(styles.gradient)
     }
   })
 
@@ -198,8 +201,8 @@ describe('StereoMeter', () => {
     expect(container.querySelectorAll(`.${styles.slimSegment}`)).toHaveLength(0)
     const bars = container.querySelectorAll(`.${styles.stereoMediumBar} .${styles.mediumFill}`)
     expect(bars).toHaveLength(2)
-    expect((bars[0] as HTMLElement).style.clipPath).toBe('inset(50% 0 0 0)')
-    expect((bars[1] as HTMLElement).style.clipPath).toBe('inset(75% 0 0 0)')
+    expect(unlit(bars[0]!)).toBe(0.5)
+    expect(unlit(bars[1]!)).toBe(0.75)
     expect(screen.getByText('L')).toBeInTheDocument()
     expect(screen.getByText('R')).toBeInTheDocument()
     expect(screen.getByText('−6.0')).toBeInTheDocument()

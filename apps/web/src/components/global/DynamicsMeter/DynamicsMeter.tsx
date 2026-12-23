@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { MediumMeter } from '@openaxe/ui'
+import { onFrame } from '@/hooks/frameLoop'
+import { useViewActive } from '@/hooks/viewActive'
 import type { GraphRig } from '@/engine/GraphRig'
 import type { NativeGraphRig } from '@/native/NativeGraphRig'
 
@@ -42,6 +44,7 @@ export function DynamicsMeter({ rig, blockId, kind }: DynamicsMeterProps) {
   const [level, setLevel] = useState(0)
   const [title, setTitle] = useState<string | undefined>(undefined)
   const [valueLabel, setValueLabel] = useState<string | undefined>(undefined)
+  const active = useViewActive()
   const peakWindowRef = useRef<Array<[number, number]>>([])
 
   useEffect(() => {
@@ -50,9 +53,8 @@ export function DynamicsMeter({ rig, blockId, kind }: DynamicsMeterProps) {
       setValueLabel(undefined)
       return
     }
+    if (!active) return
     peakWindowRef.current = []
-    let raf: number
-    let alive = true
 
     // Push one dB reading into the rolling window and return the deepest cut
     // in the trailing 1 s (dB ≤ 0, so the peak is the minimum). The label only
@@ -68,8 +70,7 @@ export function DynamicsMeter({ rig, blockId, kind }: DynamicsMeterProps) {
       return deepest
     }
 
-    const tick = () => {
-      if (!alive) return
+    return onFrame(() => {
       if (kind === 'compressor') {
         const grDb =
           (rig as unknown as { getGainReduction: (id: string) => number }).getGainReduction?.(
@@ -93,14 +94,8 @@ export function DynamicsMeter({ rig, blockId, kind }: DynamicsMeterProps) {
         setLevel(gated)
         setValueLabel(dbLabel(pushPeakDb(grDb)))
       }
-      raf = requestAnimationFrame(tick)
-    }
-    raf = requestAnimationFrame(tick)
-    return () => {
-      alive = false
-      cancelAnimationFrame(raf)
-    }
-  }, [rig, blockId, kind])
+    })
+  }, [rig, blockId, kind, active])
 
   if (kind !== 'compressor' && kind !== 'noise-gate') return null
 

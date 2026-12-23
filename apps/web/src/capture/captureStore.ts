@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 
+import { useCaptureActivity } from './captureActivity'
 import { autoDelaySamples, type CaptureAnalysisResult } from './captureWasm'
 import type { TrainProgress } from './trainer/cpuTrainer'
 import type { NamLoudnessMetadata } from './trainer/namLoudness'
@@ -360,3 +361,8 @@ export const useCaptureStore = create<CaptureState>((set, get) => ({
       metadata: { ...DEFAULT_METADATA },
     }),
 }))
+
+useCaptureStore.subscribe(({ trainingStatus }) => {
+  const training = trainingStatus === 'training'
+  if (useCaptureActivity.getState().training !== training) useCaptureActivity.setState({ training })
+})

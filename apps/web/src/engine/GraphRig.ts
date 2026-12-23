@@ -27,6 +27,9 @@ import type { PresetRig, StageCapableRig, StagedPresetRig } from '../presets/typ
 import type { RelayPingStatus } from './relayPing'
 import { LOOP_TRANSFER, WebLoopFiles, type LoopFiles } from '../looper/loopFiles'
 
+/** The meters are polled for this long after the last time one was read. */
+const METER_IDLE_MS = 1000
+
 export { GRID_ROWS, GRID_COLS, IN_RAIL, OUT_RAIL, jack, type Jack } from './gridConfig'
 
 export interface BlockEntry {
@@ -70,6 +73,7 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig, L
   private readonly analysers = new Map<string, NativeAnalyser>()
   private readonly inputAnalysers = new Map<string, NativeAnalyser>()
   private readonly peaks = new Map<string, number>()
+  private lastMeterRead = -Infinity
   private readonly inputPeaks = new Map<string, number>()
   private readonly mixerInputPeaks = new Map<string, readonly number[]>()
   private readonly mixerInputAnalysers = new Map<string, NativeAnalyser>()
@@ -129,47 +133,40 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig, L
 
   private startMeterPolling(): void {
     this.pollTimer = setInterval(() => {
+      // Nothing on screen shows a meter: leave the audio thread alone.
+      if (performance.now() - this.lastMeterRead > METER_IDLE_MS) {
+        if (this.lastMeterRead !== -Infinity) this.forgetMeters()
+        return
+      }
       void this.worklet
         .meters()
         .then((meters) => {
-          for (const [id, peak] of Object.entries(meters)) this.peaks.set(id, peak)
+          for (const [id, peak] of Object.entries(meters.peaks)) this.peaks.set(id, peak)
+          for (const [id, peak] of Object.entries(meters.inputPeaks)) this.inputPeaks.set(id, peak)
+          for (const [id, peaks] of Object.entries(meters.mixerInputPeaks))
+            this.mixerInputPeaks.set(id, peaks)
+          for (const [id, db] of Object.entries(meters.gainReductions))
+            this.gainReductions.set(id, db)
+          for (const [id, gain] of Object.entries(meters.gateGains)) this.gateGains.set(id, gain)
         })
         .catch(() => {})
-      void this.worklet
-        .inputMeters()
-        .then((meters) => {
-          for (const [id, peak] of Object.entries(meters)) this.inputPeaks.set(id, peak)
-        })
-        .catch(() => {})
-      if ([...this.blocks.values()].some(({ block }) => block.kind === 'mixer')) {
-        void this.worklet
-          .mixerInputMeters()
-          .then((meters) => {
-            for (const [id, peaks] of Object.entries(meters)) this.mixerInputPeaks.set(id, peaks)
-          })
-          .catch(() => {})
-      }
-      const w = this.worklet as unknown as {
-        gainReductions?: () => Promise<Record<string, number>>
-        gateGains?: () => Promise<Record<string, number>>
-      }
-      if (typeof w.gainReductions === 'function') {
-        void w
-          .gainReductions()
-          .then((grs) => {
-            for (const [id, gr] of Object.entries(grs)) this.gainReductions.set(id, gr)
-          })
-          .catch(() => {})
-      }
-      if (typeof w.gateGains === 'function') {
-        void w
-          .gateGains()
-          .then((gains) => {
-            for (const [id, gain] of Object.entries(gains)) this.gateGains.set(id, gain)
-          })
-          .catch(() => {})
-      }
     }, 50)
+  }
+
+  /** So that the next reader starts from silence, not from an old peak. */
+  private forgetMeters(): void {
+    this.lastMeterRead = -Infinity
+    this.peaks.clear()
+    this.inputPeaks.clear()
+    this.mixerInputPeaks.clear()
+    this.gainReductions.clear()
+    this.gateGains.clear()
+  }
+
+  /** A meter's current value. Reading one is what keeps the polling going. */
+  private readMeter<T>(values: ReadonlyMap<string, T>, id: string): T | undefined {
+    this.lastMeterRead = performance.now()
+    return values.get(id)
   }
 
   // ── Blocks ──────────────────────────────────────────────────────────────
@@ -275,7 +272,7 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig, L
         read: peakSineSource(
           256,
           this.context.sampleRate,
-          () => this.mixerInputPeaks.get(id)?.[input] ?? 0,
+          () => this.readMeter(this.mixerInputPeaks, id)?.[input] ?? 0,
         ),
       })
       this.mixerInputAnalysers.set(key, cached)
@@ -319,12 +316,12 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig, L
 
   /** Current gain reduction in dB (≤0) for a block, 0 if unknown/not a dynamics block. */
   getGainReduction(id: string): number {
-    return this.gainReductions.get(id) ?? 0
+    return this.readMeter(this.gainReductions, id) ?? 0
   }
 
   /** Current gate openness 0..1 (1 = open) for a gate block, 0 if unknown/not a gate. */
   getGateGain(id: string): number {
-    return this.gateGains.get(id) ?? 0
+    return this.readMeter(this.gateGains, id) ?? 0
   }
 
   /** Update helpers for tests / NativeGraphRig path. */
@@ -352,7 +349,11 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig, L
       cached = new NativeAnalyser({
         fftSize: 256,
         sampleRate: this.context.sampleRate,
-        read: peakSineSource(256, this.context.sampleRate, () => this.peaks.get(id) ?? 0),
+        read: peakSineSource(
+          256,
+          this.context.sampleRate,
+          () => this.readMeter(this.peaks, id) ?? 0,
+        ),
       })
       this.analysers.set(id, cached)
     }
@@ -373,7 +374,11 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig, L
       cached = new NativeAnalyser({
         fftSize: 256,
         sampleRate: this.context.sampleRate,
-        read: peakSineSource(256, this.context.sampleRate, () => this.inputPeaks.get(id) ?? 0),
+        read: peakSineSource(
+          256,
+          this.context.sampleRate,
+          () => this.readMeter(this.inputPeaks, id) ?? 0,
+        ),
       })
       this.inputAnalysers.set(id, cached)
     }
