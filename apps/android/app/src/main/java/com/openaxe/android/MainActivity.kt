@@ -10,7 +10,10 @@ import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.WindowManager
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -31,6 +34,9 @@ import java.util.concurrent.Executors
 class MainActivity : Activity() {
     private var webView: WebView? = null
     private var audioDevices: AndroidAudioDevices? = null
+    private var midiInput: AndroidMidiInput? = null
+    private val oauthServer = OAuthLoopbackServer()
+    private var pendingFileCallback: ValueCallback<Array<Uri>>? = null
     @Volatile
     private var pendingMicPermission: CompletableFuture<Boolean>? = null
 
@@ -66,11 +72,64 @@ class MainActivity : Activity() {
 
         NativeBridge.setDirs(filesDir.path, cacheDir.path)
         audioDevices = AndroidAudioDevices(this).also { it.start() }
+        midiInput = AndroidMidiInput(this).also { it.start() }
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
         webView = WebView(this).also {
             root.addView(it, MATCH_PARENT, MATCH_PARENT)
             setUp(it)
             it.loadUrl("$ORIGIN/index.html")
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val data = intent.data ?: return
+        if (data.scheme == "openaxe" && data.host == "oauth") {
+            val code = data.getQueryParameter("code")
+            val state = data.getQueryParameter("state")
+            val error = data.getQueryParameter("error")
+            if (code != null || error != null) {
+                deliverOAuthCallback(code, state, error)
+            }
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_FILE_CHOOSER) {
+            val callback = pendingFileCallback
+            pendingFileCallback = null
+            if (callback == null) return
+            if (resultCode != RESULT_OK || data == null) {
+                callback.onReceiveValue(null)
+                return
+            }
+            val clip = data.clipData
+            val uris = when {
+                clip != null -> Array(clip.itemCount) { i -> clip.getItemAt(i).uri }
+                data.data != null -> arrayOf(data.data!!)
+                else -> null
+            }
+            callback.onReceiveValue(uris)
+        }
+    }
+
+    private fun deliverOAuthCallback(code: String?, state: String?, error: String?) {
+        val payload = JSONObject()
+            .put("source", "openaxe-t3k-auth")
+            .put("code", code ?: JSONObject.NULL)
+            .put("state", state ?: JSONObject.NULL)
+            .put("error", error ?: JSONObject.NULL)
+            .toString()
+        runOnUiThread {
+            if (!isDestroyed) {
+                webView?.evaluateJavascript(
+                    "window.postMessage($payload, window.location.origin);",
+                    null,
+                )
+            }
         }
     }
 
@@ -121,6 +180,7 @@ class MainActivity : Activity() {
             textZoom = 100
         }
         view.webViewClient = Client()
+        view.webChromeClient = ChromeClient()
 
         // A message listener rather than addJavascriptInterface, which every frame
         // could call, including the YouTube and SoundCloud players in PLAYER.
@@ -146,11 +206,26 @@ class MainActivity : Activity() {
         )
     }
 
-    // Stay alive on Back: closing the activity would drop the page and unsaved edits.
+    // Dismiss an open modal/dialog first; otherwise stay alive in the background
+    // so closing the activity doesn't drop the page and unsaved edits (#563).
     @Deprecated("Deprecated in Java")
     @SuppressLint("GestureBackNavigation")
     override fun onBackPressed() {
-        moveTaskToBack(true)
+        val view = webView
+        if (view == null) {
+            moveTaskToBack(true)
+            return
+        }
+        view.evaluateJavascript(
+            "(function(){var d=document.querySelector('[role=\"dialog\"],[aria-modal=\"true\"]');" +
+                "if(!d)return false;" +
+                "document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',bubbles:true}));" +
+                "return true;})()",
+        ) { result ->
+            if (result != "true") {
+                moveTaskToBack(true)
+            }
+        }
     }
 
     private fun dispatchBridgeCall(method: String, argsBytes: ByteArray): ByteArray {
@@ -178,14 +253,27 @@ class MainActivity : Activity() {
             } catch (_: Exception) {
                 false
             }
-            if (ok) AudioForegroundService.start(applicationContext)
+            if (ok) {
+                AudioForegroundService.start(applicationContext)
+                runOnUiThread {
+                    if (!isDestroyed) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
+            }
         } else if (method == "openAxe.stop" || method == "openAxe.close") {
             AudioForegroundService.stop(applicationContext)
+            runOnUiThread {
+                if (!isDestroyed) window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
         }
         return result
     }
 
     override fun onDestroy() {
+        oauthServer.stop()
+        pendingFileCallback?.onReceiveValue(null)
+        pendingFileCallback = null
+        midiInput?.stop()
+        midiInput = null
         audioDevices?.stop()
         audioDevices = null
         pendingMicPermission?.complete(false)
@@ -198,6 +286,34 @@ class MainActivity : Activity() {
         webView?.destroy()
         webView = null
         super.onDestroy()
+    }
+
+    private inner class ChromeClient : WebChromeClient() {
+        // Storage Access Framework picker for .nam, IR .wav, tabs/GP, backing tracks, and presets (#563).
+        override fun onShowFileChooser(
+            webView: WebView?,
+            filePathCallback: ValueCallback<Array<Uri>>?,
+            fileChooserParams: FileChooserParams?,
+        ): Boolean {
+            pendingFileCallback?.onReceiveValue(null)
+            pendingFileCallback = filePathCallback
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+                if (fileChooserParams?.mode == FileChooserParams.MODE_OPEN_MULTIPLE) {
+                    putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                }
+            }
+            return try {
+                @Suppress("DEPRECATION")
+                startActivityForResult(intent, REQ_FILE_CHOOSER)
+                true
+            } catch (_: ActivityNotFoundException) {
+                pendingFileCallback?.onReceiveValue(null)
+                pendingFileCallback = null
+                false
+            }
+        }
     }
 
     private inner class Client : WebViewClient() {
@@ -213,7 +329,18 @@ class MainActivity : Activity() {
         // Links to other sites open in the browser, never in place of the app.
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             if (!request.isForMainFrame || request.url.host == HOST) return false
-            if (request.url.scheme == "https" || request.url.scheme == "http") openInBrowser(request.url)
+            val url = request.url
+            if (url.scheme == "https" || url.scheme == "http") {
+                // Start the RFC 8252 loopback bounce listener before launching Tone3000 OAuth (#563).
+                if (url.host?.endsWith("tone3000.com") == true &&
+                    url.path?.contains("/oauth/authorize") == true
+                ) {
+                    oauthServer.start { code, state, error ->
+                        deliverOAuthCallback(code, state, error)
+                    }
+                }
+                openInBrowser(url)
+            }
             return true
         }
 
@@ -237,6 +364,7 @@ class MainActivity : Activity() {
         const val HOST = WebViewAssetLoader.DEFAULT_DOMAIN
         const val ORIGIN = "https://$HOST"
         const val REQ_RECORD_AUDIO = 1001
+        const val REQ_FILE_CHOOSER = 1002
 
         // One thread, so calls reach the engine in the order the page made them.
         // Shared by every activity, like the engine.
