@@ -13,6 +13,12 @@
 #include "methods.h"
 #include "platform.h"
 
+namespace openaxe_desktop {
+std::string AndroidMidiAddPort(uint64_t handle, const std::string& name);
+void AndroidMidiRemovePort(uint64_t handle, const std::string& name);
+void AndroidMidiOnPacket(const std::string& port_id, const uint8_t* data, size_t count);
+}  // namespace openaxe_desktop
+
 namespace {
 
 using openaxe_desktop::BridgeMethods;
@@ -117,4 +123,31 @@ Java_com_openaxe_android_NativeBridge_setAudioDevices(JNIEnv* env, jobject, jbyt
   } catch (const std::exception& e) {
     openaxe_desktop::WriteLog(std::string("setAudioDevices failed: ") + e.what());
   }
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_openaxe_android_NativeBridge_midiPortAdded(JNIEnv* env, jobject, jlong handle,
+                                                    jstring name) {
+  // Ensure StudioBridge (and its MidiRouter) exists before registering a port.
+  (void)Bridge();
+  const std::string id =
+      openaxe_desktop::AndroidMidiAddPort(static_cast<uint64_t>(handle), FromString(env, name));
+  return env->NewStringUTF(id.c_str());
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_openaxe_android_NativeBridge_midiPortRemoved(JNIEnv* env, jobject, jlong handle,
+                                                      jstring name) {
+  openaxe_desktop::AndroidMidiRemovePort(static_cast<uint64_t>(handle), FromString(env, name));
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_openaxe_android_NativeBridge_midiMessage(JNIEnv* env, jobject, jstring port_id,
+                                                  jbyteArray data, jint offset, jint count) {
+  if (data == nullptr || count <= 0 || offset < 0) return;
+  const jsize total = env->GetArrayLength(data);
+  if (offset + count > total) return;
+  std::vector<uint8_t> buf(static_cast<size_t>(count));
+  env->GetByteArrayRegion(data, offset, count, reinterpret_cast<jbyte*>(buf.data()));
+  openaxe_desktop::AndroidMidiOnPacket(FromString(env, port_id), buf.data(), buf.size());
 }
