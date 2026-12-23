@@ -289,12 +289,13 @@ async function addBlockAt(page, row, col, menuName) {
     .getByRole('button', { name: `Add a block at row ${row}, column ${col}`, exact: true })
     .click()
   await page.getByRole('menuitem', { name: menuName, exact: true }).click()
-  // Amp/Cab auto-open Tone3000 catalog when newly placed
+  // Placing a block that loads a model opens the TONE3000 catalog. The dialog is
+  // loaded on demand, so wait for it: checking at once would miss it.
+  if (!['Pedal', 'Amp', 'Amp/Cab', 'Cab'].includes(menuName)) return
   const catalog = page.getByRole('dialog', { name: 'Tone3000 catalog' })
-  if (await catalog.isVisible().catch(() => false)) {
-    await catalog.getByRole('button', { name: 'Close', exact: true }).click()
-    await catalog.waitFor({ state: 'hidden' })
-  }
+  await catalog.waitFor({ state: 'visible', timeout: 10_000 })
+  await catalog.getByRole('button', { name: 'Close', exact: true }).click()
+  await catalog.waitFor({ state: 'hidden' })
 }
 
 async function waitForMiniTunerSignal(page) {
