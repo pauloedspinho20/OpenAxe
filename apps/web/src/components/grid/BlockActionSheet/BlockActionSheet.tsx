@@ -223,11 +223,7 @@ export function BlockActionSheet({ open, label, blockId, onClose }: BlockActionS
           )}
           <div className={styles.footerActions}>
             {hasConnections && (
-              <HardwareButton
-                label="Disconnect all cables"
-                onClick={handleDisconnectAll}
-                fullWidth
-              />
+              <HardwareButton label="Disconnect cables" onClick={handleDisconnectAll} fullWidth />
             )}
             <HardwareButton
               label={displayInstance.bypass ? 'ENABLE BLOCK' : 'BYPASS BLOCK'}

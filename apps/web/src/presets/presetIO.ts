@@ -6,6 +6,7 @@
  */
 import type { PresetBlockData, PresetEdgeData, Preset } from './types'
 import { readScenes, withChannels } from './scenes'
+import { toChannels } from './toChannels'
 
 export function presetToJson(preset: Preset): string {
   return JSON.stringify(preset, null, 2)
@@ -140,9 +141,12 @@ export function downloadPresetAsFile(preset: Preset): void {
   }
 }
 
-/** Read and validate a preset from a File (e.g. from a file input's change event). */
-export async function readPresetFromFile(file: File): Promise<Preset> {
-  return presetFromJson(await file.text())
+/**
+ * Read and validate a preset from a File (e.g. from a file input's change event). One
+ * from before channels gets them, and may need two presets for that (see toChannels.ts).
+ */
+export async function readPresetsFromFile(file: File): Promise<Preset[]> {
+  return toChannels(presetFromJson(await file.text())).presets
 }
 
 /** Exported for testing; also used by downloadPresetAsFile. */

@@ -1,6 +1,6 @@
 # PRD: Channels A to D for amp, model and cab blocks
 
-Status: draft for review, 2026-12-22. Phases 1 to 6 are built, except for sharing resamplers (#727). Tracked in #725. Builds on
+Status: built, except for sharing resamplers (#727). Written 2026-12-22. Tracked in #725. Builds on
 [Presets with 8 scenes](./preset-scenes.md) (#709), and starts after the [Looper engine](./looper-block.md)
 (#715) lands.
 
@@ -125,21 +125,24 @@ channels [decided]**, so users' data moves once. `dev` cannot go to `main` until
 2. Up to 4 become channels A to D, in scene order, all with the same model. Each scene picks its match.
 3. **More than 4: a second copy of the block is added next to it, in series [decided].** It holds settings 5
    to 8. Each scene switches on only one of the two; where the original was bypassed, both are.
-4. If no free cell allows that, the preset splits in two, placed next to each other.
+4. If no free cell allows that, the preset splits in two, placed next to each other. A DAW project cannot, so
+   it keeps the first 4 and the plugin names the scenes that changed.
 5. A scene in which the block is bypassed does not need a channel of its own. It takes a matching one, else A.
-   Its unheard knob values are dropped **[proposed]**.
+   Its unheard knob values are dropped **[decided]**. A bypassed block still applies its input and output
+   level, so the channel it takes has the same level, and the copy that a scene does not use is on one that
+   leaves the level alone. Where no channel does, one is added, which can take a third copy.
 6. Presets from before scenes use channel A everywhere.
 7. Mappings and song links follow to the new place. The report lists any that cannot.
 
 **Example.** A preset with one amp and 3 knob settings over 8 scenes becomes one amp using channels A, B and
 C. One with 6 settings becomes two amps in series, using A to D and A to B.
 
-### 7.2 Merging old presets with different amps **[proposed]**
+### 7.2 Merging old presets with different amps **[decided]**
 
-The move from the old 64 scenes (`planMove.ts`) only joins presets whose models match, so an old scene of four
-different amps becomes four presets, and its footswitches change meaning. With channels, slots that differ
-only in model, IR or knobs, and need at most 4 of them per block, could stay one preset. That removes the main
-cost the scene PRD accepted. See Q1.
+Before channels, the move from the old 64 scenes (`planMove.ts`) only joined presets whose models match, so an
+old scene of four different amps became four presets, and its footswitches changed meaning. Now slots that
+differ only in model, IR or knobs, and need at most 4 of them per block, stay one preset. That removes the
+main cost the scene PRD accepted.
 
 ### 7.3 Safety
 
@@ -187,7 +190,21 @@ models. **Not measured:** Safari, Firefox, phones, slow laptops, or Windows.
   | A1      | 25.9%  | 15.1% | 30%                      | 34 and 25 ms           |
   | A2      | 15.4%  | 4.9%  | 10%                      | 44 and 31 ms           |
 
-  Amp output differs by less than -138 dB from before. A phone or slow laptop is still not measured.
+  Amp output differs by less than -138 dB from before.
+
+- **On a slow machine (phase 8, #733).** The committed web engine in Node on an Apple M3, one 128-sample buffer at
+  48 kHz as a share of its 2.67 ms. The efficiency cores, at background priority, stand in for a slow laptop: about
+  3.5 times slower, and noisier than a real audio thread. Median values:
+
+  | Amps switching together | Fast cores, playing | Fast, switching | Slow cores, playing | Slow, switching |
+  | ----------------------- | ------------------- | --------------- | ------------------- | --------------- |
+  | 1 A1                    | 13%                 | 18%             | 46%                 | 65%             |
+  | 2 A1                    | 29%                 | 41%             | 97%                 | 135%            |
+  | 1 A2                    | 5%                  | 15%             | 15%                 | 37%             |
+  | 2 A2                    | 11%                 | 28%             | 30%                 | 85%             |
+
+  So one amp switches in time on the slow cores, and two together may crackle there. Two A1 amps nearly fill that
+  machine without switching. A real phone and a real slow laptop are still to be checked by ear.
 
 - A stereo 2048-sample cab costs 1.8% native and 2.9% web, so its switch is cheap. Cost grows with length: a
   half-second IR costs 22% and 33%, and a 2-second one 95% and 122%. That problem exists today.
@@ -283,13 +300,13 @@ of the web audio thread. R4 deals with that.
 
 ## 11. Open questions
 
-| #   | Question                                                                       | Recommendation                                                 | Who         | Blocks  |
-| --- | ------------------------------------------------------------------------------ | -------------------------------------------------------------- | ----------- | ------- |
-| Q1  | Should the move from the old 64 scenes join presets that differ only in model? | Yes. Footswitches keep their meaning, and data moves only once | Maintainer  | Phase 7 |
-| Q2  | Is dropping unheard knob values of bypassed scenes acceptable (7.1, rule 5)?   | Yes. It avoids extra blocks that no one hears                  | Maintainer  | Phase 7 |
-| Q3  | Should a slow device get a short dip instead of a dropout (R3)?                | Yes, chosen automatically                                      | Maintainer  | Phase 2 |
-| Q4  | Can the web build require WASM SIMD?                                           | Yes. The app's own bundle already needs Safari 16.4 or later   | Engineering | Phase 1 |
-| Q5  | Does a 40 ms warm-up sound right on high-gain captures?                        | Listen in phase 2, before the C calls are fixed                | Maintainer  | Phase 2 |
+| #   | Question                                                                       | Recommendation                                               | Who         | Blocks  |
+| --- | ------------------------------------------------------------------------------ | ------------------------------------------------------------ | ----------- | ------- |
+| Q1  | Should the move from the old 64 scenes join presets that differ only in model? | **Decided: yes.** Footswitches keep their meaning            | Maintainer  | Phase 7 |
+| Q2  | Is dropping unheard knob values of bypassed scenes acceptable (7.1, rule 5)?   | **Decided: yes.** Levels, which are heard, are kept          | Maintainer  | Phase 7 |
+| Q3  | Should a slow device get a short dip instead of a dropout (R3)?                | Yes, chosen automatically                                    | Maintainer  | Phase 2 |
+| Q4  | Can the web build require WASM SIMD?                                           | Yes. The app's own bundle already needs Safari 16.4 or later | Engineering | Phase 1 |
+| Q5  | Does a 40 ms warm-up sound right on high-gain captures?                        | Listen in phase 2, before the C calls are fixed              | Maintainer  | Phase 2 |
 
 ## 12. Phases
 

@@ -43,10 +43,10 @@ describe('MidiManager', () => {
     expect(screen.queryByText('MIDI CONTROL')).toBeNull()
   })
 
-  it('has the Looper actions for a rig with a Looper, and says when hold will not work', () => {
+  it('has the Looper actions, and says when hold will not work', () => {
     openManager()
     render(<MidiManager />)
-    expect(screen.queryByText('Looper Cycle')).toBeNull()
+    expect(screen.queryByText(/Hold is not available/)).toBeNull()
     const learnCycle = (type: 'cc' | 'pc', hasRelease = false) =>
       act(() =>
         useMidiStore.setState({

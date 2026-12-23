@@ -63,6 +63,7 @@ struct RunStats {
 RunStats RunThroughCab(const std::vector<float>& ir, const std::vector<float>& input, int buffers) {
   AudioEngine engine;
   const BlockId cab = engine.AddBlock(BlockKind::kCab, 0, 0);
+  engine.SetOutputTrim(cab, 1.0f);
   OPENAXE_EXPECT(engine.Connect(kInRailId, 0, cab, 0).ok);
   OPENAXE_EXPECT(engine.Connect(cab, 0, kOutRailId, 0).ok);
   engine.Reset(kSampleRate, kFrames);
@@ -130,6 +131,7 @@ void TestQuietIrInstallsVerbatim() {
 
   AudioEngine engine;
   const BlockId cab = engine.AddBlock(BlockKind::kCab, 0, 0);
+  engine.SetOutputTrim(cab, 1.0f);
   OPENAXE_EXPECT(engine.Connect(kInRailId, 0, cab, 0).ok);
   OPENAXE_EXPECT(engine.Connect(cab, 0, kOutRailId, 0).ok);
   engine.Reset(kSampleRate, kFrames);
@@ -159,6 +161,7 @@ void TestHotIrScaleIsExactlyUnitEnergy() {
 
   AudioEngine engine;
   const BlockId cab = engine.AddBlock(BlockKind::kCab, 0, 0);
+  engine.SetOutputTrim(cab, 1.0f);
   OPENAXE_EXPECT(engine.Connect(kInRailId, 0, cab, 0).ok);
   OPENAXE_EXPECT(engine.Connect(cab, 0, kOutRailId, 0).ok);
   engine.Reset(kSampleRate, kFrames);
@@ -185,6 +188,7 @@ void TestHotIrScaleIsExactlyUnitEnergy() {
 void TestClearStillPassesThrough() {
   AudioEngine engine;
   const BlockId cab = engine.AddBlock(BlockKind::kCab, 0, 0);
+  engine.SetOutputTrim(cab, 1.0f);
   OPENAXE_EXPECT(engine.Connect(kInRailId, 0, cab, 0).ok);
   OPENAXE_EXPECT(engine.Connect(cab, 0, kOutRailId, 0).ok);
   engine.Reset(kSampleRate, kFrames);
@@ -203,9 +207,18 @@ void TestClearStillPassesThrough() {
   for (float sample : out) OPENAXE_EXPECT(sample == 0.5f);
 }
 
+// A new cab starts 6 dB down, on every channel and scene it gets.
+void TestNewCabStartsAtMinusSixDb() {
+  AudioEngine engine;
+  const BlockId cab = engine.AddBlock(BlockKind::kCab, 0, 0);
+  OPENAXE_EXPECT(engine.GetOutputTrim(cab) == 0.5f);
+  OPENAXE_EXPECT(engine.GetInputTrim(cab) == 1.0f);
+}
+
 }  // namespace
 
 int main() {
+  TestNewCabStartsAtMinusSixDb();
   TestHotIrNoLongerClipsBroadbandInput();
   TestQuietIrInstallsVerbatim();
   TestHotIrScaleIsExactlyUnitEnergy();

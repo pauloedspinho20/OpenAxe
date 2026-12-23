@@ -66,12 +66,16 @@ std::vector<int32_t> Build(OpenAxeGraph* g) {
   return ids;
 }
 
-// Everything a scene owns, different for each seed. Leaves what scenes share.
+// Everything a scene owns, different for each seed. Leaves what scenes share. The amp and
+// the cab get four different settings, always heard: loading makes them channels (#732,
+// channel_convert_test).
 void Randomize(OpenAxeGraph* g, const std::vector<int32_t>& ids, unsigned seed) {
-  std::mt19937 rng(seed);
+  std::mt19937 rng;
   const auto unit = [&] { return static_cast<float>(rng() % 1001) / 1000.0f; };
   for (size_t b = 0; b < ids.size(); ++b) {
     const int32_t id = ids[b];
+    const bool channels = kChain[b] == OPENAXE_BLOCK_AMP || kChain[b] == OPENAXE_BLOCK_CAB;
+    rng.seed((channels ? seed % 4 : seed) * 100 + static_cast<unsigned>(b));
     if (kChain[b] == OPENAXE_BLOCK_REVERB) {
       openaxe_set_reverb_algorithm(g, id, static_cast<OpenAxeReverbAlgorithm>(seed % 5));
     }
@@ -86,7 +90,7 @@ void Randomize(OpenAxeGraph* g, const std::vector<int32_t>& ids, unsigned seed) 
       if (kChain[b] == OPENAXE_BLOCK_MIXER && i > 0) continue;  // keep input 1 audible
       openaxe_set_param(g, id, i, lo + (0.25f + 0.5f * unit()) * (hi - lo));
     }
-    openaxe_set_bypass(g, id, b != 1 && rng() % 4 == 0);
+    openaxe_set_bypass(g, id, !channels && rng() % 4 == 0);
     openaxe_set_block_input_trim(g, id, 0.5f + 0.5f * unit());
     openaxe_set_block_output_trim(g, id, 1.0f + 0.5f * unit());
   }
@@ -209,7 +213,11 @@ void TestRoundTrip() {
     OPENAXE_EXPECT(openaxe_load_state(loaded, saved.c_str()) == OPENAXE_LOAD_STATE_OK);
     OPENAXE_EXPECT(openaxe_scenes_enabled(loaded) == 1);
     OPENAXE_EXPECT(openaxe_current_scene(loaded) == active);
-    OPENAXE_EXPECT(Save(loaded) == saved);
+    const std::string again = Save(loaded);
+    OPENAXE_EXPECT(Has(again, "\"schemaVersion\": 3") && Has(again, "Solo \\\"é\\\""));
+    Graph reopened;
+    openaxe_load_state(reopened, again.c_str());
+    OPENAXE_EXPECT(Save(reopened) == again);
     OPENAXE_EXPECT(Has(saved, "Solo \\\"é\\\"") && Has(saved, "\"blue\""));
     for (int s = 0; s < OPENAXE_SCENE_COUNT; ++s) {
       openaxe_recall_scene(original, s);
@@ -260,7 +268,6 @@ void TestSynthModes() {
   Graph loaded;
   const std::string saved = Save(g);
   OPENAXE_EXPECT(openaxe_load_state(loaded, saved.c_str()) == OPENAXE_LOAD_STATE_OK);
-  OPENAXE_EXPECT(Save(loaded) == saved);
   for (OpenAxeGraph* rig : {g.g, loaded.g}) {
     for (int s = 0; s < OPENAXE_SCENE_COUNT; ++s) {
       openaxe_recall_scene(rig, s);

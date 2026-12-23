@@ -288,14 +288,28 @@ function buildGridRoutingSteps(ctx: TourRuntimeContext): TourStepSpec[] {
 }
 
 function buildScenesPresetsSteps(): TourStepSpec[] {
+  // The tour can start from the PRESETS dialog, which covers the rig.
+  const showRig: TourStepSpec['beforeEnter'] = async (h) => {
+    await h.closeDialog('presets')
+    await h.ensureView('rig')
+  }
   return [
     {
       element: T('scene-slots'),
       title: '8 Scenes per Preset',
       description:
-        'Scenes share the preset’s blocks, cables and models, and each keeps its own knobs and bypass. Click one or press keys 1–8 to switch without a gap. EDIT names, colours, copies and levels it.',
+        'Scenes share the preset’s blocks and cables. Each has its own bypasses and effect settings, and picks a channel on every amp and cab. Click one or press keys 1–8 to switch without a gap. EDIT names, colours, copies and levels it.',
       side: 'bottom',
-      beforeEnter: (h) => h.ensureView('rig'),
+      beforeEnter: showRig,
+    },
+    {
+      element: T('channel-selector'),
+      fallbackElement: T('signal-grid'),
+      title: 'Channels A to D',
+      description:
+        'Select an amp, pedal or cab: it holds 4 models or IRs, each with its own knobs. The letter you pick is for this scene. Knobs belong to the channel, so a change is heard in every scene that uses it.',
+      side: 'bottom',
+      beforeEnter: showRig,
     },
     {
       element: T('scene-save'),
@@ -303,7 +317,7 @@ function buildScenesPresetsSteps(): TourStepSpec[] {
       description:
         'SAVE turns active whenever something differs from the saved preset, and stores all 8 scenes. REVERT goes back to the last save. Click PRESETS for the full list.',
       side: 'bottom',
-      beforeEnter: (h) => h.ensureView('rig'),
+      beforeEnter: showRig,
     },
     {
       element: T('presets-io'),
@@ -909,7 +923,7 @@ function buildBlockDetailsSteps(): TourStepSpec[] {
       element: T('nam-model-details'),
       title: 'NAM Model Details & Variants',
       description:
-        'Inspect Tone3000 capture metadata, switch between tone variants, tweak amp/cab parameters, or load local .nam and .wav IR files.',
+        'See channels A to D with their models and the scenes that use them, inspect Tone3000 capture metadata, or switch between tone variants.',
       side: 'top',
       skipIfMissing: true,
     },
@@ -978,6 +992,56 @@ function buildSynthSteps(): TourStepSpec[] {
       description:
         'Dial Filter and Loudness envelopes, route Osc 3/Noise modulation to pitch or cutoff, and balance dry/synth blend with live block metering.',
       side: 'top',
+    },
+  ]
+}
+
+function buildLooperSteps(ctx: TourRuntimeContext): TourStepSpec[] {
+  return [
+    {
+      element: T('looper-controls'),
+      fallbackElement: ctx.isMobile ? T('signal-grid') : T('block-palette'),
+      title: '1. Record a Loop',
+      description:
+        'Add a Looper from Effects and select it. Press Record, play, then press Play to repeat it or Overdub to add a layer straight away. Undo takes the last layer off.',
+      side: 'bottom',
+      beforeEnter: (h) => h.ensureView('rig'),
+    },
+    {
+      element: T('signal-grid'),
+      title: '2. Place It in the Chain',
+      description:
+        'The Looper records what reaches it. After the amp and cab, the loop keeps its sound while you change scenes. Before the amp, it changes with your tone. One fits in a rig.',
+      side: 'bottom',
+      beforeEnter: (h) => h.ensureView('rig'),
+    },
+    {
+      element: T('looper-controls'),
+      fallbackElement: ctx.isMobile ? T('signal-grid') : T('header-tempo'),
+      title: '3. Play in Time',
+      description: ctx.isPluginShell
+        ? 'Turn on Sync to start and end loops on your DAW’s bars. When the DAW is stopped, Count-in clicks before recording.'
+        : 'Turn on Sync to start and end loops on the bar, at the metronome’s tempo, with a Count-in before recording.',
+      side: 'bottom',
+      beforeEnter: (h) => h.ensureView('rig'),
+    },
+    {
+      element: T('looper-library'),
+      fallbackElement: ctx.isMobile ? T('signal-grid') : T('block-inspector'),
+      title: '4. Keep a Loop',
+      description:
+        'A loop is lost when you change the preset. Open Looper Details to save it, export it as a WAV, or have it open with a preset.',
+      side: 'top',
+    },
+    {
+      element: T('midi-looper'),
+      fallbackElement: T('midi-status'),
+      title: '5. Play It with Your Feet',
+      description:
+        'Learn a footswitch for each action, or use Cycle to run the whole Looper from one switch: press to record, play and overdub, press twice to stop, hold to clear.',
+      side: 'top',
+      waitForSelector: T('midi-status'),
+      beforeEnter: (h) => h.ensureDialog('midi'),
     },
   ]
 }
@@ -1296,6 +1360,13 @@ export const TOUR_CATALOG: readonly TourDefinition[] = [
     buildSteps: buildSynthSteps,
   },
   {
+    id: 'looper',
+    title: 'Looper',
+    description: 'Record, overdub, tempo sync, saved loops, and footswitch control',
+    category: 'topic',
+    buildSteps: buildLooperSteps,
+  },
+  {
     id: 'camera-control',
     title: 'Camera & Motion Control',
     description: 'On-device head, mouth & hand tracking for knobs, VISUALS, and THEORY',
@@ -1306,7 +1377,8 @@ export const TOUR_CATALOG: readonly TourDefinition[] = [
   {
     id: 'scenes-presets',
     title: 'Presets & Scenes',
-    description: '8 scenes per preset, live switching, the preset list, and JSON export',
+    description:
+      '8 scenes per preset, channels A to D, live switching, the preset list, and JSON export',
     category: 'dialog',
     buildSteps: buildScenesPresetsSteps,
   },

@@ -38,6 +38,8 @@ In **MIDI CONTROL**:
 - **Navigation**: **Next** and **Previous Preset**, **Next** and **Previous Scene**.
 - **Preset Triggers**: type a preset's number in the list, 1 to 512, and press **Add & Learn** to jump straight to it.
 
+There are no switches for the [channels](/docs/amps-and-cabs#channels-a-to-d) of an amp or cab. Map a scene that uses the channel instead.
+
 Scene mappings work in every preset. If you send a preset change and a scene change together, the scene applies to the new preset.
 
 Mappings made before version 0.24 were moved with your presets. [Check them](/docs/presets-and-scenes#coming-from-an-older-version) before you play live.
@@ -47,6 +49,10 @@ Press **Learn** on a row (it says **Listening…**), then press the switch. The 
 Switches can send a **Note On**, a **Program Change** or a **Control Change**. For a CC, a value of 64 or more counts as a press.
 
 While the dialog is open, your mappings don't change the rig, so you can test your switches safely.
+
+## Map footswitches to the Looper
+
+Under **Looper**, **Learn** a switch for each action: **Record**, **Play**, **Overdub**, **Stop**, **Undo / Redo**, **Clear**, **Half Speed**, **Reverse**, **Once** and **Cycle**, which runs the whole Looper from one switch. They work in every preset that has a Looper, and do nothing in the others. See [Looper: set up your footswitches](/docs/looper#set-up-your-footswitches).
 
 ## Map a knob or pedal to a parameter
 
@@ -65,6 +71,7 @@ To change or remove a mapping, right-click the knob again: **Re-learn MIDI…** 
 - **One message, one job.** Learning a message that's already in use moves it, and a notice says so: **Reassigned … from … to …**.
 - **Any controller, or one.** With one controller enabled, mappings answer to **Any hardware**, so they keep working if you swap pedals. With two or more, a new mapping remembers which device it came from. Change this with the device menu on each row.
 - **Mappings belong to the app, not to a preset.** They stay the same whatever you load, and they're included in the [backup](/docs/your-data#back-up-and-restore).
+- **On an amp or cab, a mapped knob moves the current channel.** You hear the change in every scene that uses the [channel](/docs/amps-and-cabs#channels-a-to-d).
 - **What OpenAxe ignores:** note-offs, MIDI clock and other system messages. There's no MIDI clock sync; set the tempo with the metronome's **Tap** button.
 - **Reset all mappings** at the bottom of **MIDI CONTROL** clears every mapping at once, without asking.
 

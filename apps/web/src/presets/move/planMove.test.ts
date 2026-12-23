@@ -81,13 +81,6 @@ describe('what counts as the same rig', () => {
       ]),
     ],
     [
-      'model',
-      preset('x', [
-        ['a1', 'compressor', { modelId: 'm' }],
-        ['a2', 'delay'],
-      ]),
-    ],
-    [
       'position',
       preset('x', [
         ['a1', 'compressor'],
@@ -126,6 +119,47 @@ describe('planMove', () => {
       null,
       { presetId: 'verse', scene: 2 },
     ])
+  })
+
+  it('joins presets that differ only in their models, a channel for each', () => {
+    const amp = (id: string, modelId: string, bass: number) =>
+      preset(id, [[`${id}-a`, 'amp', { modelId, modelName: modelId, params: { bass } }]])
+    const songs = [amp('p', 'clean', 0), amp('q', 'lead', 0), amp('r', 'clean', 0)]
+    const { presets, report } = planMove(old(songs, [{ slots: [0, 1, 2] }]))
+    expect(presets).toHaveLength(1)
+    const [block] = presets[0]!.blocks
+    expect(block!.channels!.map((c) => c?.modelId)).toEqual(['clean', 'lead', undefined, undefined])
+    expect(presets[0]!.scenes!.map((s) => s.blocks['p-a']!.channel)).toEqual([
+      0, 1, 0, 0, 0, 0, 0, 0,
+    ])
+    expect(report.added).toEqual([])
+  })
+
+  it('does not join a fifth model, but does give one model more than 4 settings', () => {
+    const amps = (model: (i: number) => string) =>
+      Array.from({ length: 6 }, (_, i) =>
+        preset(`p${i}`, [[`a${i}`, 'amp', { modelId: model(i), params: { bass: i } }]]),
+      )
+    const slots = [0, 1, 2, 3, 4, 5]
+    const models = planMove(old(amps(String), [{ slots }]))
+    expect(models.presets).toHaveLength(2)
+    expect(models.report.added).toEqual([])
+    expect(models.slotMap[0]!.slice(0, 6).map((t) => t!.presetId)).toEqual([
+      'p0',
+      'p0',
+      'p0',
+      'p0',
+      'p4',
+      'p4',
+    ])
+    const settings = planMove(
+      old(
+        amps(() => 'same'),
+        [{ slots }],
+      ),
+    )
+    expect(settings.presets).toHaveLength(1)
+    expect(settings.report.added).toEqual([{ presetName: 'Scene 1', kind: 'amp', scenes: [4, 5] }])
   })
 
   it('splits what does not match into presets next to each other', () => {
