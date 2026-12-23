@@ -1,6 +1,6 @@
 ---
 title: VISUALS
-description: Fifteen 3D scenes that react to your playing and your movement, with modulation routes, MIDI Learn, presets and video recording.
+description: Twenty-five 3D scenes that react to your playing and your movement, with modulation routes, MIDI Learn, presets and video recording.
 ---
 
 VISUALS turns your playing into 3D scenes: glass cubes, plasma, fluid, fire, a black hole. They follow your pitch, attack, dynamics and tone, and can follow your movement through the camera. VISUALS is in the browser, the desktop app and the plugin.
@@ -31,6 +31,16 @@ Pick a scene from the list on the left:
 | Physarum              | A slime-mould network carried by a swirling fluid                      |
 | Ferrofluid            | Spikes that rise and fall with your pitch                              |
 | Singularity           | A black hole with a lensed accretion disk and starfield                |
+| Cloud Lab             | Volumetric clouds with light shafts                                    |
+| Cinematic DoF         | Streams of light through a cinema lens with soft bokeh                 |
+| Phase Transition      | A sphere of water that freezes, cracks and shatters                    |
+| Aura Smoke            | Coloured smoke that pours in from the edges of the screen              |
+| Layered Matter        | A lacquered solid carved open to silk layers and gold leaf             |
+| Holo Fish             | A pearlescent betta that swims to your playing and follows you         |
+| Liquid Blobs          | Iridescent glass around liquid chrome                                  |
+| Armillary             | Heat-tinted titanium rings around a burning core                       |
+| Glass Cube Fractal    | A holographic glass cube crossed within itself                         |
+| Folded Glass Fractal  | Holographic glass that folds and twists into itself                    |
 | Player Outline        | A neon wireframe of you, from camera tracking (never the picture)      |
 
 Some scenes also respond to the mouse or touch.

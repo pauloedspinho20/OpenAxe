@@ -13,7 +13,10 @@ fallback), one global control panel, presets, MIDI learn and recording.
 | `motionPresets.ts`        | Tuned opt-in starting motion routes for flagship scenes (PRD §6.3 V4)                 |
 | `engine/VisualsEngine.ts` | Owns the renderer and the frame loop, loads scenes, catches shader errors             |
 | `engine/recorder.ts`      | Live recording of the canvas plus the monitor mix (MediaRecorder)                     |
+| `engine/glslStage.ts`     | Runs scenes written in plain GLSL and copies their frame to the host canvas           |
+| `engine/dragSpin.ts`      | Turns an object by dragging, with inertia                                             |
 | `types.ts`                | The scene contract                                                                    |
+| `sceneParams.ts`          | Short builders for `definition.ts`, and a typed reader for the values                 |
 | `registry.ts`             | The list of scenes shown in the view                                                  |
 | `visualsStore.ts`         | Persisted state: per-scene params and routes, presets, audio settings, MIDI           |
 | `VisualsView.tsx`, `ui/`  | The view and the generic control panel                                                |
@@ -46,6 +49,16 @@ fallback), one global control panel, presets, MIDI learn and recording.
    [docs/known-issues.md](../../../../docs/known-issues.md) first: most
    shader mistakes only show up when WebGPU compiles the WGSL, and the view
    shows that error over the stage.
+
+### Scenes in plain GLSL
+
+`WebGPURenderer` can't run GLSL shaders. Prefer TSL; for a scene that is mostly
+large hand-written GLSL (ray marchers, fluid solvers), use `GlslStage`. It draws
+with a private WebGL2 renderer and `present()` copies the frame to the host
+canvas, so sizing, recording and the frame loop work as usual. Hand every GPU
+resource to `stage.own()`, call `stage.assertShaders()` after the first frame so
+a broken shader reaches the view, and never read the pointer or window size
+directly. `scenes/liquidBlobs/` is a small example.
 
 Scenes ported from someone else's work keep the author's credit and licence
 in `credit`, and the PR notes the source.
