@@ -184,6 +184,8 @@ test('with Sync, a loop is counted in, ends on the bar and says when the tempo l
   await expect(countIn).toHaveAttribute('aria-disabled', 'true')
   await page.getByRole('button', { name: 'Sync the loop to the tempo' }).click()
   await expect(countIn).toHaveAttribute('aria-disabled', 'false')
+  // Wait one audio burst so setParam('sync', 1) and setBpm(120) have been applied in the worklet.
+  await page.waitForTimeout(150)
   await step(page, 'record')
   await expect(readout(page)).toContainText(/In [1-4]/)
   if (!isMobile) await testInfo.attach('armed', { body: await page.screenshot() })
@@ -219,6 +221,10 @@ test('a loop is as long as the time between the presses (p95 within 2 ms)', asyn
   page,
   browserName,
 }) => {
+  test.skip(
+    browserName === 'webkit' && process.platform === 'linux',
+    'WebKitGTK on Linux renders in ~100 ms GStreamer bursts with a broken output timestamp (docs/known-issues.md)',
+  )
   test.slow()
   await page.mouse.click(2, 2)
   const result = await page.evaluate(async () => {

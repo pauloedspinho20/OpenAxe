@@ -113,8 +113,7 @@ describe('PressClock', () => {
     const press = (at: number) => {
       state.now = at + 1 + Math.random() * 20
       const frame = clock.frameOf(at)
-      // On WebKit Linux, the worklet may finish a full 100 ms burst before reading the port.
-      return Math.max(frame, context.currentTime * RATE + 4800)
+      return Math.max(frame, context.currentTime * RATE)
     }
     for (let i = 0; i < 20; i++) {
       state.now += 50

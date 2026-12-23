@@ -62,8 +62,6 @@ export class PressClock {
   /** How far ahead of the speakers the audio is rendered, at most. */
   private ahead = 0
   private late = MIN_LATE_S
-  private lastAudio = -1
-  private lastWall = -1
 
   constructor(context: Clock, now: () => number = () => performance.now()) {
     this.context = context
@@ -89,22 +87,10 @@ export class PressClock {
     if (step > this.reading.up || step < -this.reading.down) {
       this.offsets = []
       this.ahead = 0
-      this.lastAudio = -1
     }
     this.offsets.push(offset)
     this.offsets = this.offsets.slice(-this.reading.count)
-    // On a burst-rendered clock without output timestamps (WebKit on Linux), a burst
-    // advances currentTime by more than the elapsed wall time; `ahead` must cover that
-    // burst so scheduled presses do not arrive behind the worklet's current frame.
-    let burst = 0
-    if (this.reading === RENDERED && this.lastAudio >= 0) {
-      const dAudio = audioS - this.lastAudio
-      const dWall = nowS - this.lastWall
-      if (dAudio > dWall + 0.01 && dAudio <= MAX_AHEAD_S) burst = dAudio
-    }
-    this.lastAudio = audioS
-    this.lastWall = nowS
-    const ahead = Math.max(audioS - (nowS + this.offset()), burst)
+    const ahead = audioS - (nowS + this.offset())
     this.ahead = Math.min(MAX_AHEAD_S, Math.max(this.ahead, ahead))
   }
 
