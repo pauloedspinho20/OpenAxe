@@ -1,19 +1,21 @@
 /** An instance of the core's WASM on the page's own thread, for work that is not audio. */
 
+import { loadCoreWasm } from './coreWasm'
+
 /** Past this, a load that hasn't settled is treated as failed. */
 const LOAD_TIMEOUT_MS = 20_000
 
 type EmscriptenFactory<M> = (opts: Record<string, unknown>) => Promise<M>
 
 /**
- * Runs an Emscripten module factory with our own wasm bytes. The factory's
+ * Runs an Emscripten module factory with our own compiled wasm. The factory's
  * promise never settles if instantiation fails (the failure only reaches the
  * instantiateWasm callback), so this rejects on that failure, or after
  * `timeoutMs`, instead of leaving every caller waiting forever.
  */
 export async function instantiateGuarded<M>(
   factory: EmscriptenFactory<M>,
-  wasmBytes: ArrayBuffer,
+  wasm: WebAssembly.Module,
   timeoutMs: number,
 ): Promise<M> {
   let failInstantiate: (e: unknown) => void = () => {}
@@ -31,10 +33,7 @@ export async function instantiateGuarded<M>(
           imports: WebAssembly.Imports,
           success: (instance: WebAssembly.Instance) => void,
         ) {
-          WebAssembly.instantiate(wasmBytes, imports).then(
-            (r) => success(r.instance),
-            (e) => failInstantiate(e),
-          )
+          WebAssembly.instantiate(wasm, imports).then(success, (e) => failInstantiate(e))
           return {}
         },
       }),
@@ -50,16 +49,14 @@ export async function instantiateGuarded<M>(
 export async function loadCoreModule<M>(): Promise<M | null> {
   if (typeof window === 'undefined' || typeof fetch !== 'function') return null
   try {
-    const wasmBytes = await fetch('/wasm-core/openaxe_core.wasm').then((r) =>
-      r.ok ? r.arrayBuffer() : Promise.reject(new Error(`wasm fetch ${r.status}`)),
-    )
+    const wasm = await loadCoreWasm()
     const wasmJsUrl = '/wasm-core/' + 'openaxe_core.js'
     type GlueModule = { default: EmscriptenFactory<M> }
     // @ts-ignore - wasm-core is a generated Emscripten output, not a TS module
     const glue: GlueModule = await (import.meta.env.DEV
       ? Function('u', 'return import(u)')(wasmJsUrl)
       : import(/* @vite-ignore */ wasmJsUrl))
-    return await instantiateGuarded(glue.default, wasmBytes, LOAD_TIMEOUT_MS)
+    return await instantiateGuarded(glue.default, wasm, LOAD_TIMEOUT_MS)
   } catch (e) {
     console.warn('[coreModule] load failed', e)
     return null

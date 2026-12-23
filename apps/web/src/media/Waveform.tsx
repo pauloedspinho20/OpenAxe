@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { DetailPeaks } from './decode'
 import styles from './MediaCenter.module.css'
 import type { MediaMarker } from './mediaDb'
+import { onPosition, useMediaStore } from './mediaStore'
 import { LoopIcon, MinusIcon, PlusIcon } from './tabs/tabIcons'
 
 interface WaveformProps {
@@ -12,7 +13,6 @@ interface WaveformProps {
   /** High-resolution peaks of the loaded track, used when zoomed in. */
   detail?: DetailPeaks | null
   duration: number
-  position: number
   playing?: boolean
   loopStart: number | null
   loopEnd: number | null
@@ -46,6 +46,32 @@ function rulerLabel(t: number, step: number): string {
 }
 
 /**
+ * The played part and the playhead. On their own, so that the waveform does not render
+ * with the position 20 times a second.
+ */
+function PlayedWave({ start, view }: { start: number; view: number }) {
+  const played = useMediaStore((s) => (view > 0 ? (s.position - start) / view : 0))
+  return played > 0 ? (
+    <div className={styles.wavePlayed} style={{ width: `${Math.min(1, played) * 100}%` }} />
+  ) : null
+}
+
+function Playhead({
+  className,
+  start,
+  view,
+}: {
+  className: string | undefined
+  start: number
+  view: number
+}) {
+  const at = useMediaStore((s) => (view > 0 ? (s.position - start) / view : 0))
+  return at >= -1e-6 && at <= 1 + 1e-6 ? (
+    <div className={className} style={{ left: `${at * 100}%` }} />
+  ) : null
+}
+
+/**
  * The backing-track waveform: zoom (Ctrl/Cmd + wheel, pinch, or the buttons),
  * scroll (wheel / Shift + wheel, or drag the minimap), a time ruler, the
  * playhead (followed while playing), markers and the A-B loop region.
@@ -55,7 +81,6 @@ export function Waveform({
   peaks,
   detail = null,
   duration,
-  position,
   playing = false,
   loopStart,
   loopEnd,
@@ -99,10 +124,13 @@ export function Waveform({
 
   // Follow the playhead: page forward when it leaves the visible window.
   useEffect(() => {
-    if (!playing || zoom <= 1 || dragRef.current) return
-    if (position < start || position > start + view * 0.92)
-      setStart(clampStart(position - view * 0.08))
-  }, [position, playing, zoom, start, view, clampStart])
+    if (!playing || zoom <= 1) return
+    return onPosition((position) => {
+      if (dragRef.current) return
+      if (position < start || position > start + view * 0.92)
+        setStart(clampStart(position - view * 0.08))
+    })
+  }, [playing, zoom, start, view, clampStart])
 
   // Overall gain, from the loudest overview peak, so quiet tracks fill the view.
   const gain = useMemo(() => {
@@ -222,6 +250,9 @@ export function Waveform({
     return () => el.removeEventListener('wheel', onWheel)
   }, [zoomable, zoomAround, timeAt, zoom, width, view, clampStart])
 
+  /** In whole seconds, for screen readers. */
+  const seconds = useMediaStore((s) => Math.round(s.position))
+
   // ── Pointer ───────────────────────────────────────────────────────────
   const pct = (t: number) => (view > 0 ? `${((t - start) / view) * 100}%` : '0%')
   const visible = (t: number) => t >= start - 1e-6 && t <= start + view + 1e-6
@@ -264,6 +295,7 @@ export function Waveform({
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const step = e.shiftKey ? 10 : 2
+    const { position } = useMediaStore.getState()
     if (e.key === 'ArrowLeft') onSeek(Math.max(0, position - step))
     else if (e.key === 'ArrowRight') onSeek(Math.min(duration, position + step))
     else return
@@ -320,7 +352,7 @@ export function Waveform({
       aria-label="Track position"
       aria-valuemin={0}
       aria-valuemax={Math.round(duration)}
-      aria-valuenow={Math.round(position)}
+      aria-valuenow={seconds}
       title={
         zoomable
           ? 'Click to seek · drag to set an A-B loop · Ctrl/⌘ + wheel to zoom'
@@ -328,12 +360,7 @@ export function Waveform({
       }
     >
       <canvas ref={canvasRef} className={styles.waveCanvas} style={{ width: '100%', height }} />
-      {position > start && (
-        <div
-          className={styles.wavePlayed}
-          style={{ width: visible(position) ? pct(position) : '100%' }}
-        />
-      )}
+      <PlayedWave start={start} view={view} />
       {hasRegion && loopEnd! > start && loopStart! < start + view && (
         <div
           className={`${styles.loopRegion} ${loopEnabled ? styles.loopOn : ''}`}
@@ -365,7 +392,7 @@ export function Waveform({
             <span>{m.label}</span>
           </div>
         ))}
-      {visible(position) && <div className={styles.playhead} style={{ left: pct(position) }} />}
+      <Playhead className={styles.playhead} start={start} view={view} />
     </div>
   )
 
@@ -396,8 +423,8 @@ export function Waveform({
             incrementTitle="Zoom in (Ctrl/⌘ + wheel)"
             decrementDisabled={zoom <= 1}
             incrementDisabled={zoom >= maxZoom}
-            onDecrement={() => zoomAround(1 / 1.6, position)}
-            onIncrement={() => zoomAround(1.6, position)}
+            onDecrement={() => zoomAround(1 / 1.6, useMediaStore.getState().position)}
+            onIncrement={() => zoomAround(1.6, useMediaStore.getState().position)}
           />
           <ButtonGroup label="Zoom shortcuts">
             <HardwareButton
@@ -441,10 +468,7 @@ export function Waveform({
             className={styles.miniWindow}
             style={{ left: `${(start / duration) * 100}%`, width: `${(view / duration) * 100}%` }}
           />
-          <div
-            className={styles.miniPlayhead}
-            style={{ left: `${(position / duration) * 100}%` }}
-          />
+          <Playhead className={styles.miniPlayhead} start={0} view={duration} />
         </div>
       )}
     </div>

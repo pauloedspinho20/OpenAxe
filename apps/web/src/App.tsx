@@ -1,22 +1,17 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { GridEditor } from './components/grid/GridEditor/GridEditor'
-import { MidiManager } from './components/midi/MidiManager/MidiManager'
 import { CameraControl } from './components/motion/CameraControl'
 import { CameraWindow } from './components/motion/CameraWindow'
 import { GestureIndicator } from './components/motion/GestureIndicator'
 import { CameraParamModal } from './components/motion/CameraParamModal'
-import { PresetManager } from './components/presets/PresetManager/PresetManager'
 import { RigBar } from './components/presets/RigBar/RigBar'
-import { Tone3000Browser } from './components/Tone3000Browser/Tone3000Browser'
+import { onDemand } from './components/global/OnDemand/onDemand'
 import { PowerGate } from './components/global/PowerGate/PowerGate'
 import { HelpMenu, HelpSheet } from './components/global/HelpMenu/HelpMenu'
+import { preloadTours } from './onboarding/tourRunner'
 import { useOnboardingController } from './onboarding/useOnboardingController'
 import { useTourStore } from './onboarding/tourStore'
-import { SettingsDialog } from './components/global/SettingsDialog/SettingsDialog'
 import { TempoControl } from './components/global/TempoControl/TempoControl'
-import { FactorySetupDialog } from './components/global/FactorySetupDialog/FactorySetupDialog'
-import { AboutDialog } from './components/global/AboutDialog/AboutDialog'
-import { GlobalMixerDialog } from './components/global/GlobalMixerDialog/GlobalMixerDialog'
 import {
   ButtonGroup,
   CaptureIcon,
@@ -57,6 +52,7 @@ import { bootstrapFactorySetup } from './factory/factorySetup'
 import { useIOStore } from './state/ioStore'
 import { useSettingsStore } from './state/settingsStore'
 import { useMidiManager } from './state/midiManager'
+import { usePresetManager } from './state/presetManager'
 import { useMidiStore } from './state/midiStore'
 import { useEngineVersion } from './state/engineVersion'
 import { useTempoSync } from './hooks/useTempoSync'
@@ -64,6 +60,7 @@ import { useMetronome } from './hooks/useMetronome'
 import { useGlobalMixerSync } from './hooks/useGlobalMixerSync'
 import { hasGlobalMixerAlert, useGlobalMixerStore } from './state/globalMixerStore'
 import { useIsMobile } from './hooks/useViewport'
+import { ViewActiveContext } from './hooks/viewActive'
 import { isEditableTarget } from './hooks/useSceneHotkeys'
 import { useUpdateCheck } from './hooks/useUpdateCheck'
 import { LANDING_DOWNLOAD_URL } from './config/landing'
@@ -73,13 +70,43 @@ import { MobileToolsSheet } from './components/global/MobileToolsSheet/MobileToo
 import { getShellKind } from '@/native/openaxe'
 import { APP_VIEWS, type AppViewId } from './appViews'
 import styles from './App.module.css'
-import { MediaCenter } from './media/MediaCenter'
 import { useMediaShortcuts } from './media/useMediaShortcuts'
 import { useMediaTransport } from './media/useMediaTransport'
 import { useMediaStore, type AnalyserLike } from './media/mediaStore'
-import { useCaptureStore } from './capture/captureStore'
+import { useCaptureActivity } from './capture/captureActivity'
 import { isMediaView, type MediaViewId } from './media/mediaViews'
 import { takeSharedTheory } from './media/theory/shareLink'
+
+const MediaCenter = onDemand('This view', () =>
+  import('./media/MediaCenter').then((m) => m.MediaCenter),
+)
+const Tone3000Browser = onDemand('The Tone3000 browser', () =>
+  import('./components/Tone3000Browser/Tone3000Browser').then((m) => m.Tone3000Browser),
+)
+const PresetManager = onDemand('The preset manager', () =>
+  import('./components/presets/PresetManager/PresetManager').then((m) => m.PresetManager),
+)
+const MidiManager = onDemand('The MIDI manager', () =>
+  import('./components/midi/MidiManager/MidiManager').then((m) => m.MidiManager),
+)
+const SettingsDialog = onDemand('Settings', () =>
+  import('./components/global/SettingsDialog/SettingsDialog').then((m) => m.SettingsDialog),
+)
+const GlobalMixerDialog = onDemand('The Global Mixer', () =>
+  import('./components/global/GlobalMixerDialog/GlobalMixerDialog').then(
+    (m) => m.GlobalMixerDialog,
+  ),
+)
+const FactorySetupDialog = onDemand('The first-run setup', () =>
+  import('./components/global/FactorySetupDialog/FactorySetupDialog').then(
+    (m) => m.FactorySetupDialog,
+  ),
+)
+const AboutDialog = onDemand('About', () =>
+  import('./components/global/AboutDialog/AboutDialog').then((m) => m.AboutDialog),
+)
+/** How long after power-on the dialogs' code is fetched, so that they then open at once. */
+const DIALOG_PRELOAD_MS = 2000
 
 // three.js + the scenes load only once VISUALS is first opened.
 const VisualsView = lazy(() =>
@@ -138,6 +165,7 @@ function App() {
   useGlobalMixerSync(engine.rig, engine.diPlaying)
   const globalMixerOpen = useGlobalMixerStore((s) => s.isOpen)
   const toggleGlobalMixer = useGlobalMixerStore((s) => s.toggle)
+  const closeGlobalMixer = useGlobalMixerStore((s) => s.close)
   const globalMixerAlert = useGlobalMixerStore(hasGlobalMixerAlert)
   const isMobile = useIsMobile()
   const [mobileToolsOpen, setMobileToolsOpen] = useState(false)
@@ -145,6 +173,10 @@ function App() {
   const [desktopHelpOpen, setDesktopHelpOpen] = useState(false)
   const isTourRunning = useTourStore((s) => s.isRunning)
   const openMidiManager = useMidiManager((s) => s.openManager)
+  const midiManagerOpen = useMidiManager((s) => s.open)
+  const closeMidiManager = useMidiManager((s) => s.closeManager)
+  const presetManagerOpen = usePresetManager((s) => s.open)
+  const closePresetManager = usePresetManager((s) => s.closeManager)
   const settingsOpen = useSettingsStore((s) => s.open)
   const openSettings = useSettingsStore((s) => s.openSettings)
   const closeSettings = useSettingsStore((s) => s.closeSettings)
@@ -169,7 +201,7 @@ function App() {
     return s.playing ? item.kind : null
   })
   const theoryPlaying = useMediaStore((s) => s.theoryPlaying)
-  const captureTraining = useCaptureStore((s) => s.trainingStatus === 'training')
+  const captureTraining = useCaptureActivity((s) => s.training)
   const [visualsRecording, setVisualsRecording] = useState(false)
   const viewStatusActive = (id: AppViewId) =>
     (id === 'rig' && activeView === 'rig') ||
@@ -185,10 +217,38 @@ function App() {
   // leave everything unhydrated so the first-run factory dialog can present
   // its options. Network-free when Tone3000 isn't configured.
   useEffect(() => {
+    let current = true
     void handleTone3000CallbackOnLoad()
     void Tone3000Library.refresh()
-    void bootstrapFactorySetup().then(setSetupStatus)
+    void bootstrapFactorySetup().then((status) => {
+      if (current) setSetupStatus(status)
+    })
+    return () => {
+      current = false
+    }
   }, [])
+
+  useEffect(() => {
+    if (!isReady) return
+    const timer = window.setTimeout(() => {
+      for (const dialog of [
+        PresetManager,
+        Tone3000Browser,
+        SettingsDialog,
+        MidiManager,
+        GlobalMixerDialog,
+        AboutDialog,
+      ])
+        dialog.preload()
+      preloadTours()
+    }, DIALOG_PRELOAD_MS)
+    return () => window.clearTimeout(timer)
+  }, [isReady])
+
+  // Shown as soon as the power is on, so fetched while the user is still at the power dialog.
+  useEffect(() => {
+    if (setupStatus === 'pending') FactorySetupDialog.preload()
+  }, [setupStatus])
 
   useSceneEngine(engine.rig, engine.context, engine.status)
   // Views (RIG | THEORY | TABS | PLAYER | VISUALS | CAPTURE): shared header, independent view containers.
@@ -561,21 +621,23 @@ function App() {
           aria-hidden={activeView !== 'rig' || undefined}
           inert={activeView !== 'rig' ? true : undefined}
         >
-          <RigBar rig={engine.rig} />
+          <ViewActiveContext value={activeView === 'rig'}>
+            <RigBar rig={engine.rig} />
 
-          <main className={styles.main}>
-            <GridEditor
-              rig={engine.rig}
-              tunerAnalyser={engine.tunerAnalyser}
-              tunerAnalyserL={engine.tunerAnalyserL}
-              tunerAnalyserR={engine.tunerAnalyserR}
-              analyserL={engine.analyserL}
-              analyserR={engine.analyserR}
-              outputSelectionSupported={outputSelectionSupported}
-              context={engine.context}
-              engine={engine}
-            />
-          </main>
+            <main className={styles.main}>
+              <GridEditor
+                rig={engine.rig}
+                tunerAnalyser={engine.tunerAnalyser}
+                tunerAnalyserL={engine.tunerAnalyserL}
+                tunerAnalyserR={engine.tunerAnalyserR}
+                analyserL={engine.analyserL}
+                analyserR={engine.analyserR}
+                outputSelectionSupported={outputSelectionSupported}
+                context={engine.context}
+                engine={engine}
+              />
+            </main>
+          </ViewActiveContext>
         </div>
 
         {showMedia && mediaMounted && (
@@ -588,6 +650,8 @@ function App() {
           >
             <main className={styles.learnMain}>
               <MediaCenter
+                when={isMediaView(activeView)}
+                onLoadError={() => selectView('rig')}
                 view={mediaView}
                 active={isMediaView(activeView)}
                 onSelectView={selectView}
@@ -641,10 +705,23 @@ function App() {
         )}
       </div>
 
-      <Tone3000Browser target={tone3000Target} context={engine.context} rig={engine.rig} />
-      <PresetManager rig={engine.rig} context={engine.context} />
-      <MidiManager />
+      <Tone3000Browser
+        when={browser.open}
+        onLoadError={browser.closeBrowser}
+        target={tone3000Target}
+        context={engine.context}
+        rig={engine.rig}
+      />
+      <PresetManager
+        when={presetManagerOpen}
+        onLoadError={closePresetManager}
+        rig={engine.rig}
+        context={engine.context}
+      />
+      <MidiManager when={midiManagerOpen} onLoadError={closeMidiManager} />
       <SettingsDialog
+        when={settingsOpen}
+        onLoadError={closeSettings}
         open={settingsOpen}
         onClose={closeSettings}
         rig={engine.rig}
@@ -663,11 +740,21 @@ function App() {
         onPowerOn={(opts) => void engine.powerOn(opts)}
       />
       <FactorySetupDialog
+        when={setupStatus === 'pending' && isReady}
+        // Not marked as done, so it is offered again at the next start.
+        onLoadError={() => setSetupStatus('done')}
         open={setupStatus === 'pending' && isReady}
         onDone={() => setSetupStatus('done')}
       />
-      <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} />
-      {!isPluginShell && <GlobalMixerDialog rig={engine.rig} />}
+      <AboutDialog
+        when={aboutOpen}
+        onLoadError={() => setAboutOpen(false)}
+        open={aboutOpen}
+        onClose={() => setAboutOpen(false)}
+      />
+      {!isPluginShell && (
+        <GlobalMixerDialog when={globalMixerOpen} onLoadError={closeGlobalMixer} rig={engine.rig} />
+      )}
       {hasMobileTabBar && (
         <MobileTabBar
           value={activeView}

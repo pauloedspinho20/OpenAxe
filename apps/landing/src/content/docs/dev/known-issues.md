@@ -355,6 +355,19 @@ remove_shared_mem`, then `Trace/breakpoint trap`) as soon as GTK draws.
 
 ## Browsers
 
+### A failed dynamic `import()` stays failed until the page reloads
+
+- **Symptom:** a part of the app that loads on demand (a dialog, a media view, the
+  tours) fails to download once, for example during a short loss of connection. Opening
+  it again with the connection back fails at once, without a new request for the script:
+  Chromium, Firefox and WebKit all keep the failed module. WebKit keeps it even after a
+  reload or a new navigation.
+- **Workaround:** the message offers a **Reload** button instead of asking the user to
+  try again. It fetches the on-demand files with `cache: 'reload'` before it reloads,
+  which is what makes WebKit recover. Nothing is fetched ahead of time while
+  `navigator.onLine` is false
+  (`apps/web/src/components/global/OnDemand/loadFailure.ts`).
+
 ### `std::random_device` aborts inside an AudioWorklet (Emscripten / WASM)
 
 - **Symptom:** the rig worklet died as soon as the backing player was
@@ -377,6 +390,16 @@ remove_shared_mem`, then `Trace/breakpoint trap`) as soon as GTK draws.
   ±15 first (`tanh(15)` is already 1.0 in f32), in
   `apps/web/src/capture/trainer/wgslShaders.ts`. `wgslShaders.test.ts`
   checks every `tanh()` call in the shaders is clamped.
+
+### Safari can draw an SVG image without its masks
+
+- **Symptom:** the header logo's gold cap turns flat brown in Safari. A colour layer
+  that should show only through a `<mask>` covers everything. It comes and goes, and was
+  not reproduced in Playwright's WebKit or a `WKWebView`; removing the masks from the SVG
+  gives the same picture.
+- **Workaround:** the logo has no masks. `scripts/gen-brand-icons.mjs` draws the cap's
+  streak as opaque wedges (`capStreak`). Its blurred bevels are still filters, which only
+  cost a little shading if they go missing.
 
 ### WebKit refuses to store a Blob/File in IndexedDB
 

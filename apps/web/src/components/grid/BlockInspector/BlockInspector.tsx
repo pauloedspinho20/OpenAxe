@@ -29,8 +29,7 @@ import type { AmpBlock } from '../../../engine/blocks/AmpBlock'
 import type { CabBlock } from '../../../engine/blocks/CabBlock'
 import { EffectParamsPanel } from '@/components/global/EffectParamsPanel/EffectParamsPanel'
 import { LiveMeter } from '@/components/global/LiveMeter/LiveMeter'
-import { NamModelDetails } from '../NamModelDetails/NamModelDetails'
-import { EffectDetailsDialog } from '../EffectDetailsDialog/EffectDetailsDialog'
+import { onDemand } from '../../global/OnDemand/onDemand'
 import { LiveBlockPresetBar } from '../BlockPresetBar/BlockPresetBar'
 import {
   EFFECT_PARAM_SCHEMAS,
@@ -51,6 +50,13 @@ import styles from './BlockInspector.module.css'
 import { useTone3000Browser } from '@/tone3000/browserStore'
 import type { Gear } from '@/tone3000/types'
 import { DynamicsMeter } from '@/components/global/DynamicsMeter/DynamicsMeter'
+
+const NamModelDetails = onDemand('Model details', () =>
+  import('../NamModelDetails/NamModelDetails').then((m) => m.NamModelDetails),
+)
+const EffectDetailsDialog = onDemand('Block details', () =>
+  import('../EffectDetailsDialog/EffectDetailsDialog').then((m) => m.EffectDetailsDialog),
+)
 
 export interface BlockInspectorProps {
   rig: GraphRig | null
@@ -124,6 +130,14 @@ export function BlockInspector({
       setEffectDetailsOpen(false)
     }
   }, [instance?.id])
+
+  // A selected block shows its Details button: have the dialog ready for it.
+  const kind = instance?.kind
+  useEffect(() => {
+    if (!kind) return
+    if (NAM_MODEL_KINDS.has(kind) || kind === 'cab') NamModelDetails.preload()
+    else EffectDetailsDialog.preload()
+  }, [kind])
 
   /** Places the new block in the first free cell (row-major), i.e. the top-left of an empty grid. */
   const addToFirstCell = (kind: BlockKind) => {
@@ -275,6 +289,8 @@ export function BlockInspector({
 
   const modelDetailsNode = isAssetKind && (
     <NamModelDetails
+      when={detailsOpen}
+      onLoadError={() => setDetailsOpen(false)}
       open={detailsOpen}
       onClose={() => setDetailsOpen(false)}
       kindLabel={label}
@@ -316,6 +332,8 @@ export function BlockInspector({
 
   const effectDetailsNode = !isNamCore && isEffectBlock && (
     <EffectDetailsDialog
+      when={effectDetailsOpen}
+      onLoadError={() => setEffectDetailsOpen(false)}
       open={effectDetailsOpen}
       onClose={() => setEffectDetailsOpen(false)}
       kind={instance.kind}

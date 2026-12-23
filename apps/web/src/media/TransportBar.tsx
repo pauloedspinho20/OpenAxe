@@ -6,6 +6,11 @@ import { SPEED_PRESETS, useMediaStore } from './mediaStore'
 
 const pctLabel = (v: number) => `${Math.round(v * 100)}%`
 
+/** On its own, so that the buttons do not render with it 20 times a second. */
+function Position() {
+  return formatTime(useMediaStore((s) => s.position))
+}
+
 /** Play/seek row: shared by the Media Center and the dock. */
 export function TransportButtons({ compact = false }: { compact?: boolean }) {
   const playing = useMediaStore((s) => s.playing)
@@ -13,7 +18,6 @@ export function TransportButtons({ compact = false }: { compact?: boolean }) {
   const ready = useMediaStore(
     (s) => s.loadState === 'ready' || (s.prepare !== null && s.transport !== null),
   )
-  const position = useMediaStore((s) => s.position)
   const duration = useMediaStore((s) => s.duration)
   const loopStart = useMediaStore((s) => s.practice.loopStart)
   const loopEnabled = useMediaStore((s) => s.practice.loopEnabled)
@@ -66,7 +70,7 @@ export function TransportButtons({ compact = false }: { compact?: boolean }) {
         <ForwardGlyph size={iconSize} />
       </button>
       <span className={styles.time} aria-live="off">
-        {formatTime(position)} <span className={styles.timeDim}>/ {formatTime(duration)}</span>
+        <Position /> <span className={styles.timeDim}>/ {formatTime(duration)}</span>
       </span>
       {counting && <span className={styles.countBadge}>count-in</span>}
     </div>
@@ -76,7 +80,6 @@ export function TransportButtons({ compact = false }: { compact?: boolean }) {
 /** Speed, transpose, volume, A-B loop and the speed trainer. */
 export function PracticeControls() {
   const practice = useMediaStore((s) => s.practice)
-  const position = useMediaStore((s) => s.position)
   const trainer = useMediaStore((s) => s.trainer)
   const loopCount = useMediaStore((s) => s.loopCount)
   const lastPass = useMediaStore((s) => s.lastPass)
@@ -222,13 +225,13 @@ export function PracticeControls() {
             size="small"
             label={`A ${practice.loopStart !== null ? formatTime(practice.loopStart) : '—'}`}
             title="Set loop start here ([)"
-            onClick={() => s.setLoopPoint('start', position)}
+            onClick={() => s.setLoopPoint('start', useMediaStore.getState().position)}
           />
           <HardwareButton
             size="small"
             label={`B ${practice.loopEnd !== null ? formatTime(practice.loopEnd) : '—'}`}
             title="Set loop end here (])"
-            onClick={() => s.setLoopPoint('end', position)}
+            onClick={() => s.setLoopPoint('end', useMediaStore.getState().position)}
           />
           <HardwareButton
             size="small"

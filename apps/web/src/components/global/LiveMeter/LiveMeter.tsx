@@ -7,6 +7,8 @@ import {
   UltraLargeMeter,
   levelToPeakDb,
 } from '@openaxe/ui'
+import { onFrame } from '../../../hooks/frameLoop'
+import { useViewActive } from '../../../hooks/viewActive'
 import { createMeterBallistics } from './meterBallistics'
 
 /**
@@ -44,16 +46,20 @@ function readPeak(analyser: MeterAnalyser, buffer: Uint8Array): number {
   return peak
 }
 
+/** To half a percent, finer than a bar or its segments can show: a steady level renders nothing. */
+const shown = (level: number): number => Math.round(level * 200) / 200
+
 /**
- * Drives the presentational Meter from a live AnalyserNode via its own
- * requestAnimationFrame loop and local state, so the ~60fps updates don't
- * re-render anything outside this component. The bar's release and the 1-second
+ * Drives the presentational Meter from a live AnalyserNode with local state, on
+ * the shared frame loop, so the ~60fps updates don't re-render anything outside
+ * this component. It rests while its view is hidden. The bar's release and the 1-second
  * peak in dB above it come from createMeterBallistics; the presentational
  * Meter/MediumMeter stay passive.
  */
 export function LiveMeter({ label, analyser, variant = 'segments' }: LiveMeterProps) {
   const [level, setLevel] = useState(0)
   const [valueLabel, setValueLabel] = useState<string | undefined>(undefined)
+  const active = useViewActive()
 
   useEffect(() => {
     if (!analyser) {
@@ -61,19 +67,15 @@ export function LiveMeter({ label, analyser, variant = 'segments' }: LiveMeterPr
       setValueLabel(undefined)
       return
     }
+    if (!active) return
     const buffer = new Uint8Array(METER_FRAMES)
     const next = createMeterBallistics()
-    let frame: number
-
-    const tick = () => {
-      const { level, held } = next(readPeak(analyser, buffer), performance.now())
-      setLevel(level)
+    return onFrame((now) => {
+      const { level, held } = next(readPeak(analyser, buffer), now)
+      setLevel(shown(level))
       setValueLabel(levelToPeakDb(held))
-      frame = requestAnimationFrame(tick)
-    }
-    frame = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(frame)
-  }, [analyser])
+    })
+  }, [analyser, active])
 
   if (variant === 'mini') return <MiniMeter level={level} title={label} />
   if (variant === 'medium') {
@@ -112,8 +114,7 @@ export interface LiveStereoMeterProps {
 
 /**
  * Stereo sibling of `LiveMeter`: drives the slim L/R `StereoMeter` pair from
- * two per-channel analysers through a single shared requestAnimationFrame
- * loop, with an independent rolling 1-second peak-hold readout per side.
+ * two per-channel analysers on the shared frame loop, with an independent rolling 1-second peak-hold readout per side.
  * A missing side renders as silence (same as `LiveMeter` with no analyser).
  */
 export function LiveStereoMeter({
@@ -127,6 +128,7 @@ export function LiveStereoMeter({
   const [levelR, setLevelR] = useState(0)
   const [valueLabelL, setValueLabelL] = useState<string | undefined>(undefined)
   const [valueLabelR, setValueLabelR] = useState<string | undefined>(undefined)
+  const active = useViewActive()
 
   useEffect(() => {
     if (!analyserL && !analyserR) {
@@ -136,28 +138,23 @@ export function LiveStereoMeter({
       setValueLabelR(undefined)
       return
     }
+    if (!active) return
     const buffer = new Uint8Array(METER_FRAMES)
     const nextL = createMeterBallistics()
     const nextR = createMeterBallistics()
-    let frame: number
-
-    const tick = () => {
-      const now = performance.now()
+    return onFrame((now) => {
       if (analyserL) {
         const { level, held } = nextL(readPeak(analyserL, buffer), now)
-        setLevelL(level)
+        setLevelL(shown(level))
         setValueLabelL(levelToPeakDb(held))
       }
       if (analyserR) {
         const { level, held } = nextR(readPeak(analyserR, buffer), now)
-        setLevelR(level)
+        setLevelR(shown(level))
         setValueLabelR(levelToPeakDb(held))
       }
-      frame = requestAnimationFrame(tick)
-    }
-    frame = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(frame)
-  }, [analyserL, analyserR])
+    })
+  }, [analyserL, analyserR, active])
 
   if (variant === 'ultraLarge') {
     return <UltraLargeMeter level={levelL} levelR={levelR} segments={segments} title={label} />

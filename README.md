@@ -129,15 +129,18 @@ when the view is opened, and each scene is its own chunk.
   `motionPresets.ts`), live feature meters, per-scene saved presets, MIDI CC
   learn, fullscreen, and live recording at preset sizes with the monitor mix
   (MediaRecorder).
-- **Scenes shipped (18):** Digital Core, Distilled Cube, Holographic Cube
-  Grid, Inside Quantum Core, Neon Kaleidoscope and Neural Brain by
+- **Scenes shipped (25):** Armillary, Aura Smoke, Digital Core, Distilled
+  Cube, Folded Glass Fractal, Glass Cube Fractal, Holo Fish, Holographic Cube
+  Grid, Inside Quantum Core, Layered Matter, Liquid Blobs, Neon Kaleidoscope
+  and Neural Brain by
   [Sabo Sugi](https://codepen.io/sabosugi); Cymatics (Sidmaz666);
   Ferrofluid and Phase Transition (Robert Leitl); Fluid Simulation (Pavel
   Dobryakov); Fractal Studio (Bianca Dogareci); Physarum (Domenicobrz);
   Plasma Globe (Adam Chernick); Procedural Fire (Leon Lin); Singularity
   (MisterPrada); Cloud Lab (Lovis Odin); Cinematic DoF (kajukabla); and
   Player Outline (built-in camera-landmark silhouette, no camera pixels).
-  Ported scenes are adapted to TSL and credited in their `definition.ts`.
+  Ported scenes are adapted to TSL, or run their original GLSL through
+  `engine/glslStage.ts`, and are credited in their `definition.ts`.
 
 ### Camera control
 
@@ -283,7 +286,7 @@ OpenAxe/
 │   │   │   ├── test/             # Vitest setup
 │   │   │   ├── tone3000/         # Tone3000 API
 │   │   │   ├── tuner/            # Pitch detection
-│   │   │   └── visuals/          # VISUALS view: audio features, scene host, 18 scenes/ (three.js TSL)
+│   │   │   └── visuals/          # VISUALS view: audio features, scene host, 25 scenes/ (three.js TSL and GLSL)
 │   │   └── e2e/                  # Playwright E2E tests
 │   ├── landing/               # Marketing site & docs (Astro + Starlight), see apps/landing/README.md
 │   ├── desktop/               # Native desktop shell — C++ + webview.h + miniaudio + React UI (#15), see apps/desktop/README.md

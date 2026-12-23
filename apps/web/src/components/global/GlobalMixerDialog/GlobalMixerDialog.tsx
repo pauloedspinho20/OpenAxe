@@ -17,6 +17,7 @@ import {
   useGlobalMixerStore,
   type GlobalMixerChannelKey,
 } from '../../../state/globalMixerStore'
+import { onFrame } from '../../../hooks/frameLoop'
 import { useMediaStore } from '../../../media/mediaStore'
 import { useIOStore } from '../../../state/ioStore'
 import { useTempoStore } from '../../../state/tempoStore'
@@ -299,19 +300,16 @@ export function GlobalMixerDialog({ rig }: GlobalMixerDialogProps) {
     const id = window.setInterval(() => void poll(), 50)
     const nextChannels = GLOBAL_MIXER_CHANNELS.map(() => createStripMeter())
     const nextMaster = createStripMeter(true)
-    const draw = () => {
-      const now = performance.now()
+    const stopDrawing = onFrame((now) => {
       useMixerMeters.setState({
         channels: nextChannels.map((next, i) => next(peaks.channels[i] ?? [0, 0], now)),
         master: nextMaster(peaks.master, now),
       })
-      frame = requestAnimationFrame(draw)
-    }
-    let frame = requestAnimationFrame(draw)
+    })
     return () => {
       cancelled = true
       window.clearInterval(id)
-      cancelAnimationFrame(frame)
+      stopDrawing()
     }
   }, [isOpen, rig])
 

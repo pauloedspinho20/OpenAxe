@@ -12,7 +12,7 @@ import {
 } from 'react'
 import type { Spelling } from './pitch'
 
-import type { INSTRUMENTS } from '../tabs/scoreOps'
+import type { INSTRUMENTS } from '../tabs/instruments'
 import type { TuningGroup, TuningPreset } from './tunings'
 import type { useAudition } from './useAudition'
 import type { Labels, Mode, StudyPlan, NeckRangeId } from './theoryShared'

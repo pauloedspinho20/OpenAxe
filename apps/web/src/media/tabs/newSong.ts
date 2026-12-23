@@ -1,6 +1,7 @@
 import type { MediaItem } from '../mediaDb'
 import { useMediaStore } from '../mediaStore'
-import { INSTRUMENTS, newSongTex, type NewSongOptions } from './scoreOps'
+import { INSTRUMENTS } from './instruments'
+import { newSongTex, type NewSongOptions } from './scoreOps'
 
 /** Build a song as AlphaTex and import it through the normal library path. */
 export async function createSong(o: NewSongOptions): Promise<MediaItem | null> {
