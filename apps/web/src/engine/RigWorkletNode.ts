@@ -1,6 +1,6 @@
 import type { SceneWrite } from './SceneWriter'
 import { reseeds } from '../effects/paramOrder'
-import { engineCompileError } from './wasmSimd'
+import { loadCoreWasm } from './coreWasm'
 import { COMPILED_BLOCK_KINDS } from '../effects/generatedBlockConfig'
 import type { BlockKind } from './blocks/Block'
 import { relayPingStateName, type RelayPingStatus } from './relayPing'
@@ -24,7 +24,6 @@ import { relayPingStateName, type RelayPingStatus } from './relayPing'
 const PROCESSOR_NAME = 'nam-studio-rig-processor'
 
 const registeredContexts = new WeakMap<BaseAudioContext, Promise<void>>()
-const wasmModuleByContext = new WeakMap<BaseAudioContext, Promise<WebAssembly.Module>>()
 
 /** packages/core/include/openaxe/api.h's OpenAxeBlockKind, indexed by web BlockKind. */
 export const KIND_TO_CORE: Record<BlockKind, number> = {
@@ -124,6 +123,20 @@ export interface RigBlockPort {
   unloadIr(blockId: string, channel?: number): Promise<void>
 }
 
+/** What the core meters for each block, by block id. */
+export interface BlockMeters {
+  /** Output peak (openaxe_get_meter). */
+  peaks: Record<string, number>
+  /** Peak after the input trim (openaxe_get_input_meter). */
+  inputPeaks: Record<string, number>
+  /** One peak per input, for mixers only (openaxe_get_mixer_input_meter). */
+  mixerInputPeaks: Record<string, number[]>
+  /** In dB, 0 or below (openaxe_get_gain_reduction). */
+  gainReductions: Record<string, number>
+  /** How open a gate is, 0 to 1 (openaxe_get_gate_gain). */
+  gateGains: Record<string, number>
+}
+
 interface WorkletReply {
   id: number
   ok: boolean
@@ -173,41 +186,6 @@ function ensureWorkletRegistered(context: AudioContext): Promise<void> {
   return promise
 }
 
-/**
- * Compile the core WASM on the main thread, streaming, so compilation starts
- * as the ~1MB download arrives instead of only after it lands in memory.
- * AudioWorkletGlobalScope can't be trusted to have fetch(), so the fetch stays
- * here; the compiled `WebAssembly.Module` (structured-cloneable) is what gets
- * handed to the worklet, which skips its own compile.
- *
- * `compileStreaming` rejects when the host doesn't send `application/wasm`, so
- * the same response is buffered as a fallback - a MIME gap costs only the
- * streaming overlap, not correctness. `response.clone()` lets the fallback
- * reuse the already in-flight download rather than fetching twice.
- */
-function fetchWasmModule(context: AudioContext): Promise<WebAssembly.Module> {
-  let promise = wasmModuleByContext.get(context)
-  if (!promise) {
-    promise = (async () => {
-      const response = await fetch('/wasm-core/openaxe_core.wasm')
-      if (typeof WebAssembly.compileStreaming === 'function') {
-        try {
-          return await WebAssembly.compileStreaming(response.clone())
-        } catch {
-          // Fall through to the buffered path below.
-        }
-      }
-      try {
-        return await WebAssembly.compile(await response.arrayBuffer())
-      } catch (cause) {
-        throw engineCompileError(cause)
-      }
-    })()
-    wasmModuleByContext.set(context, promise)
-  }
-  return promise
-}
-
 const NUDGE_MS = 250
 
 /** Interface channels the worklet's hardware input/output carry (issue #566). */
@@ -238,10 +216,7 @@ export class RigWorkletNode {
   }
 
   static async create(context: AudioContext): Promise<RigWorkletNode> {
-    const [, wasmModule] = await Promise.all([
-      ensureWorkletRegistered(context),
-      fetchWasmModule(context),
-    ])
+    const [, wasmModule] = await Promise.all([ensureWorkletRegistered(context), loadCoreWasm()])
     const node = new AudioWorkletNode(context, PROCESSOR_NAME, {
       // Input/output 1 carry the audio interface's raw channels for hardware
       // Send/Return relays (issue #566). They stay unconnected - and cost a
@@ -836,22 +811,16 @@ export class RigWorkletNode {
 
   // ── Meters ──────────────────────────────────────────────────────────────
 
-  /** Peak per block id from the core's own meters (openaxe_get_meter). */
-  async meters(): Promise<Record<string, number>> {
+  /** Every block's meters, read together. */
+  async meters(): Promise<BlockMeters> {
     const reply = await this.request({ type: 'meters' })
-    return reply.meters ?? {}
-  }
-
-  /** Post-input-trim peak per block id (openaxe_get_input_meter). */
-  async inputMeters(): Promise<Record<string, number>> {
-    const reply = await this.request({ type: 'inputMeters' })
-    return reply.inputMeters ?? {}
-  }
-
-  /** Per-input peaks of every mixer block (openaxe_get_mixer_input_meter). */
-  async mixerInputMeters(): Promise<Record<string, number[]>> {
-    const reply = await this.request({ type: 'mixerInputMeters' })
-    return reply.mixerInputMeters ?? {}
+    return {
+      peaks: reply.meters ?? {},
+      inputPeaks: reply.inputMeters ?? {},
+      mixerInputPeaks: reply.mixerInputMeters ?? {},
+      gainReductions: reply.gainReductions ?? {},
+      gateGains: reply.gateGains ?? {},
+    }
   }
 
   /** Switch a block's analysis tap on or off (openaxe_set_block_tap). Off by default. */
@@ -878,18 +847,6 @@ export class RigWorkletNode {
     const reply = await this.request({ type: 'blockSamples', block: blockId, count })
     const samples = reply.samples
     return samples?.in ? { in: samples.in, out: samples.out } : null
-  }
-
-  /** Gain reduction in dB (≤0) per block id from openaxe_get_gain_reduction. */
-  async gainReductions(): Promise<Record<string, number>> {
-    const reply = await this.request({ type: 'gainReductions' })
-    return (reply as unknown as { gainReductions?: Record<string, number> }).gainReductions ?? {}
-  }
-
-  /** Gate openness 0..1 per block id from openaxe_get_gate_gain. */
-  async gateGains(): Promise<Record<string, number>> {
-    const reply = await this.request({ type: 'gateGains' })
-    return (reply as unknown as { gateGains?: Record<string, number> }).gateGains ?? {}
   }
 
   // ── Teardown ────────────────────────────────────────────────────────────

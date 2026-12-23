@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { HardwareButton } from '@openaxe/ui'
+import { useViewActive } from '../../../hooks/viewActive'
 import { SpectrumAnalyzer } from '../../../visuals/audio/fft'
 import { MAX_HZ, MIN_DB, MIN_HZ, dbToY, hzToX, smoothDb, spectrumColumnsDb } from './spectrumMath'
 import styles from './BlockSpectrum.module.css'
@@ -88,12 +89,13 @@ export function BlockSpectrum({ source, overlay, meter }: Props) {
   const [hasSignal, setHasSignal] = useState(false)
   const frozenRef = useRef(frozen)
   const tiltRef = useRef(tilt)
+  const active = useViewActive()
   frozenRef.current = frozen
   tiltRef.current = tilt
 
   useEffect(() => {
     const canvas = canvasRef.current
-    if (!source || !canvas) return
+    if (!source || !canvas || !active) return
     const ctx2d = canvas.getContext('2d')
     if (!ctx2d) return
 
@@ -207,7 +209,7 @@ export function BlockSpectrum({ source, overlay, meter }: Props) {
       window.clearInterval(timer)
       source.stop()
     }
-  }, [source])
+  }, [source, active])
 
   return (
     <div className={styles.wrap}>

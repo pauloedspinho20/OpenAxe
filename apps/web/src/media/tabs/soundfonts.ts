@@ -8,7 +8,7 @@ import {
   type MidiEngineId,
   type StoredSoundFont,
 } from '../../state/settingsStore'
-import { loadSoundFont } from './scoreAudio'
+import { loadSoundFont } from './bundledSoundFont'
 
 export interface SoundFontPreset {
   id: string

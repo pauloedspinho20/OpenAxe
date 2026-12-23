@@ -61,7 +61,7 @@ export function MediaCenter({
   view = 'tabs',
   active: viewActive = true,
   onSelectView,
-}: MediaCenterProps = {}) {
+}: MediaCenterProps) {
   const items = useMediaStore((s) => s.items)
   const activeId = useMediaStore((s) => s.activeId)
   const playing = useMediaStore((s) => s.playing)

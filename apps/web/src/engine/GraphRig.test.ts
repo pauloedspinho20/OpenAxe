@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GraphRig, jack } from './GraphRig'
 import { IN_RAIL, OUT_RAIL } from './gridConfig'
-import { RigWorkletNode, type RigModelInfo } from './RigWorkletNode'
+import { RigWorkletNode, type BlockMeters, type RigModelInfo } from './RigWorkletNode'
 
 /**
  * The web GraphRig is a thin driver over the single rig worklet (issue #55) -
@@ -31,9 +31,13 @@ function makeWorklet() {
     setSlimSize: vi.fn(async () => undefined),
     loadIr: vi.fn(async () => undefined),
     unloadIr: vi.fn(async () => undefined),
-    meters: vi.fn(async () => ({})),
-    inputMeters: vi.fn(async () => ({})),
-    mixerInputMeters: vi.fn(async () => ({})),
+    meters: vi.fn(async (): Promise<BlockMeters> => ({
+      peaks: {},
+      inputPeaks: {},
+      mixerInputPeaks: {},
+      gainReductions: {},
+      gateGains: {},
+    })),
     enableScenes: vi.fn(async () => false),
     dispose: vi.fn(async () => undefined),
   }
@@ -271,5 +275,41 @@ describe('GraphRig', () => {
     expect(rig.listBlockIds()).toEqual([])
     expect(rig.listEdgeIds()).toEqual([])
     expect(calls.dispose).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('GraphRig meters (issue #767)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('asks the audio thread only while something reads a meter, once per poll', async () => {
+    const { calls, rig } = await createRig()
+    calls.meters.mockResolvedValue({
+      peaks: { a: 0.5 },
+      inputPeaks: { a: 0.25 },
+      mixerInputPeaks: {},
+      gainReductions: { a: -6 },
+      gateGains: { a: 0.75 },
+    })
+    await vi.advanceTimersByTimeAsync(500)
+    expect(calls.meters).not.toHaveBeenCalled()
+
+    expect(rig.getGainReduction('a')).toBe(0)
+    await vi.advanceTimersByTimeAsync(50)
+    expect(calls.meters).toHaveBeenCalledOnce()
+    expect(rig.getGainReduction('a')).toBe(-6)
+    expect(rig.getGateGain('a')).toBe(0.75)
+
+    await vi.advanceTimersByTimeAsync(2000)
+    calls.meters.mockClear()
+    await vi.advanceTimersByTimeAsync(500)
+    expect(calls.meters).not.toHaveBeenCalled()
+    // The next reader starts from silence, not from the old value.
+    expect(rig.getGainReduction('a')).toBe(0)
+    await rig.dispose()
   })
 })

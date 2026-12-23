@@ -998,50 +998,46 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
           reply.ok = true
           break
         }
+        // Every block's meters in one reply: the app asks 20 times a second.
+        // typeof-guards: a wasm binary older than one of these exports reports
+        // nothing for it rather than throwing on the audio thread.
         case 'meters': {
-          const out = {}
+          const meters = {}
+          const inputMeters = {}
+          const mixerInputMeters = {}
+          const gainReductions = {}
+          const gateGains = {}
+          const hasInput = typeof module._openaxe_get_input_meter === 'function'
+          const hasMixer = typeof module._openaxe_get_mixer_input_meter === 'function'
+          const hasReduction = typeof module._openaxe_get_gain_reduction === 'function'
+          const hasGate = typeof module._openaxe_get_gate_gain === 'function'
           for (const [jsId, coreBlock] of this.blockByJs) {
-            out[jsId] = module._openaxe_get_meter(this.graph, coreBlock)
-          }
-          reply.meters = out
-          reply.ok = true
-          break
-        }
-        case 'inputMeters': {
-          const out = {}
-          for (const [jsId, coreBlock] of this.blockByJs) {
-            // typeof-guard: a wasm binary predating the input-meter ABI
-            // (see openaxe_get_input_meter) has no such export - report
-            // nothing rather than throwing on the audio thread. A rebuild
-            // (scripts/build-core-wasm.sh) lights the meters up.
-            if (typeof module._openaxe_get_input_meter === 'function') {
-              out[jsId] = module._openaxe_get_input_meter(this.graph, coreBlock)
+            meters[jsId] = module._openaxe_get_meter(this.graph, coreBlock)
+            if (hasInput) {
+              inputMeters[jsId] = module._openaxe_get_input_meter(this.graph, coreBlock)
             }
-          }
-          reply.inputMeters = out
-          reply.ok = true
-          break
-        }
-        // Per-input peaks of every mixer, after each input's own strip. The core
-        // answers -1 for a block that is not a mixer, or past the last input.
-        case 'mixerInputMeters': {
-          const out = {}
-          if (typeof module._openaxe_get_mixer_input_meter === 'function') {
-            for (const [jsId, coreBlock] of this.blockByJs) {
-              const peaks = []
-              for (;;) {
-                const peak = module._openaxe_get_mixer_input_meter(
-                  this.graph,
-                  coreBlock,
-                  peaks.length,
-                )
-                if (peak < 0) break
-                peaks.push(peak)
-              }
-              if (peaks.length > 0) out[jsId] = peaks
+            if (hasReduction) {
+              gainReductions[jsId] = module._openaxe_get_gain_reduction(this.graph, coreBlock)
             }
+            if (hasGate) gateGains[jsId] = module._openaxe_get_gate_gain(this.graph, coreBlock)
+            if (!hasMixer) continue
+            // Per-input peaks, after each input's own strip. The core answers -1
+            // for a block that is not a mixer, or past the last input.
+            let peaks = null
+            for (;;) {
+              const input = peaks ? peaks.length : 0
+              const peak = module._openaxe_get_mixer_input_meter(this.graph, coreBlock, input)
+              if (peak < 0) break
+              if (peaks) peaks.push(peak)
+              else peaks = [peak]
+            }
+            if (peaks) mixerInputMeters[jsId] = peaks
           }
-          reply.mixerInputMeters = out
+          reply.meters = meters
+          reply.inputMeters = inputMeters
+          reply.mixerInputMeters = mixerInputMeters
+          reply.gainReductions = gainReductions
+          reply.gateGains = gateGains
           reply.ok = true
           break
         }
@@ -1104,28 +1100,6 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
               }
             }
           }
-          reply.ok = true
-          break
-        }
-        case 'gainReductions': {
-          const out = {}
-          for (const [jsId, coreBlock] of this.blockByJs) {
-            if (typeof module._openaxe_get_gain_reduction === 'function') {
-              out[jsId] = module._openaxe_get_gain_reduction(this.graph, coreBlock)
-            }
-          }
-          reply.gainReductions = out
-          reply.ok = true
-          break
-        }
-        case 'gateGains': {
-          const out = {}
-          for (const [jsId, coreBlock] of this.blockByJs) {
-            if (typeof module._openaxe_get_gate_gain === 'function') {
-              out[jsId] = module._openaxe_get_gate_gain(this.graph, coreBlock)
-            }
-          }
-          reply.gateGains = out
           reply.ok = true
           break
         }
