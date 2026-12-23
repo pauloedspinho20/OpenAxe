@@ -127,6 +127,16 @@ class AndroidAudioDevices(context: Context) {
         }
 
         val maxCh = info.channelCounts.maxOrNull() ?: if (isInput) 1 else 2
+        // Built-in mic and wired headset mic only get Android's FastCapture path
+        // (AUDIO_INPUT_FLAG_FAST) in mono (1ch); requesting 2ch forces AudioFlinger
+        // onto the slow 60 ms normal-capture path, starving the 5.3 ms FastPlayback
+        // duplex ring buffer and causing periodic cracks (issue #562).
+        val inputCh = when {
+            !isInput -> 0
+            info.type == AudioDeviceInfo.TYPE_BUILTIN_MIC ||
+                info.type == AudioDeviceInfo.TYPE_WIRED_HEADSET -> 1
+            else -> maxCh
+        }
         val rate = info.sampleRates.let { rates ->
             when {
                 rates.isEmpty() -> nativeRate
@@ -141,7 +151,7 @@ class AndroidAudioDevices(context: Context) {
             name = label,
             isInput = isInput,
             isOutput = isOutput,
-            inputChannels = if (isInput) maxCh else 0,
+            inputChannels = inputCh,
             outputChannels = if (isOutput) maxCh else 0,
             preferredSampleRate = rate,
             priority = priority,

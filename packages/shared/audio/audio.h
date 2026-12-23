@@ -547,6 +547,17 @@ class AudioIO {
   mutable std::mutex error_mutex_;
   bool has_pending_stream_error_ = false;
   std::string pending_stream_error_;
+
+#if defined(__ANDROID__)
+  // Dynamic ADPF performance hint session (API 33+, loaded via dlsym) plus
+  // BIG-core CPU affinity mask computed in Open() so the AAudio callback
+  // thread runs on performance cores instead of little cores (issue #562).
+  std::atomic<void*> adpf_session_{nullptr};
+  std::atomic<int32_t> adpf_tid_{0};
+  int64_t adpf_target_ns_ = 0;
+  std::vector<int> big_core_ids_;
+  void CloseAdpfSession();
+#endif
 };
 
 }  // namespace openaxe_desktop

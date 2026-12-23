@@ -35,8 +35,14 @@ android {
     buildTypes {
         debug {
             externalNativeBuild {
-                // An unoptimised engine can't keep up with real-time audio.
-                cmake { arguments += "-DCMAKE_BUILD_TYPE=RelWithDebInfo" }
+                // An unoptimised engine can't keep up with real-time audio;
+                // match Release's -O3 for Eigen/NAM WaveNet while keeping symbols.
+                cmake {
+                    arguments += listOf(
+                        "-DCMAKE_BUILD_TYPE=RelWithDebInfo",
+                        "-DCMAKE_CXX_FLAGS_RELWITHDEBINFO=-O3 -g -DNDEBUG",
+                    )
+                }
             }
         }
     }

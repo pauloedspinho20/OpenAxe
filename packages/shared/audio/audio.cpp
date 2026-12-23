@@ -22,6 +22,13 @@
 #include <thread>
 #include <utility>
 
+#if defined(__ANDROID__)
+#include <dlfcn.h>
+#include <fstream>
+#include <sched.h>
+#include <unistd.h>
+#endif
+
 #include "platform.h"
 
 namespace openaxe_desktop {
@@ -148,6 +155,85 @@ double FallbackRate(double want, const ma_device_info& info) {
 std::mutex g_android_audio_mutex;
 AndroidAudioProperties g_android_audio_props;
 std::vector<AndroidAudioDevice> g_android_audio_devices;
+
+#if defined(__ANDROID__)
+struct AdpfApi {
+  using GetManagerFn = void* (*)();
+  using CreateSessionFn = void* (*)(void*, const int32_t*, size_t, int64_t);
+  using ReportActualFn = int (*)(void*, int64_t);
+  using CloseSessionFn = void (*)(void*);
+
+  GetManagerFn get_manager = nullptr;
+  CreateSessionFn create_session = nullptr;
+  ReportActualFn report_actual = nullptr;
+  CloseSessionFn close_session = nullptr;
+  bool loaded = false;
+
+  bool Ready() const {
+    return get_manager && create_session && report_actual && close_session;
+  }
+};
+
+const AdpfApi& GetAdpfApi() {
+  static AdpfApi api = [] {
+    AdpfApi a;
+    if (void* lib = dlopen("libandroid.so", RTLD_NOW | RTLD_LOCAL)) {
+      a.get_manager = reinterpret_cast<AdpfApi::GetManagerFn>(
+          dlsym(lib, "APerformanceHint_getManager"));
+      a.create_session = reinterpret_cast<AdpfApi::CreateSessionFn>(
+          dlsym(lib, "APerformanceHint_createSession"));
+      a.report_actual = reinterpret_cast<AdpfApi::ReportActualFn>(
+          dlsym(lib, "APerformanceHint_reportActualWorkDuration"));
+      a.close_session = reinterpret_cast<AdpfApi::CloseSessionFn>(
+          dlsym(lib, "APerformanceHint_closeSession"));
+    }
+    a.loaded = true;
+    return a;
+  }();
+  return api;
+}
+
+// Finds the highest-clocked (BIG / performance) CPU cores on Android so the
+// real-time AAudio thread isn't scheduled on a slow little core (e.g. Cortex-A55).
+// Called in Open() on a non-audio thread — never touches the filesystem on the RT thread.
+std::vector<int> DetectBigCores() {
+  std::vector<std::pair<int, long long>> freqs;
+  long long max_freq = 0;
+  for (int cpu = 0; cpu < 64; ++cpu) {
+    std::ifstream f("/sys/devices/system/cpu/cpu" + std::to_string(cpu) +
+                    "/cpufreq/cpuinfo_max_freq");
+    long long khz = 0;
+    if (f >> khz && khz > 0) {
+      freqs.emplace_back(cpu, khz);
+      if (khz > max_freq) max_freq = khz;
+    }
+  }
+  std::vector<int> big;
+  if (max_freq <= 0 || freqs.size() <= 1) return big;
+  // Treat cores within 90% of max_freq as performance cores (handles 1+3+4 and 2+6 topologies).
+  const long long threshold = (max_freq * 9) / 10;
+  for (const auto& [cpu, khz] : freqs) {
+    if (khz >= threshold) big.push_back(cpu);
+  }
+  // If every core is identical, skip pinning so the OS has full freedom.
+  if (big.size() == freqs.size()) big.clear();
+  return big;
+}
+
+// Enable ARM64 Flush-to-Zero (FPCR.FZ, bit 24) so denormal floats in IIR filters
+// and neural layers never cause microarchitectural slowdowns on the audio thread.
+inline void EnableArm64FlushToZero() {
+#if defined(__aarch64__)
+  uint64_t fpcr = 0;
+  asm volatile("mrs %0, fpcr" : "=r"(fpcr));
+  constexpr uint64_t kFzBit = 1ull << 24;
+  if ((fpcr & kFzBit) == 0) {
+    fpcr |= kFzBit;
+    asm volatile("msr fpcr, %0" : : "r"(fpcr));
+  }
+#endif
+}
+#endif
 }  // namespace
 
 void SetAndroidAudioProperties(const AndroidAudioProperties& props) {
@@ -785,12 +871,39 @@ void AudioIO::DataCallback(struct ma_device* p_device, void* p_output, const voi
   // Stamp before anything else, so the MIDI thread measures from where this
   // period's audio starts. steady_clock::now() is a vDSO/commpage read, no
   // syscall or lock.
+  const auto cb_start = std::chrono::steady_clock::now();
   state.clock_frames.store(frame_count, std::memory_order_relaxed);
   state.clock_rate.store(p_device->sampleRate, std::memory_order_relaxed);
-  state.clock_start_ns.store(std::chrono::duration_cast<std::chrono::nanoseconds>(
-                                 std::chrono::steady_clock::now().time_since_epoch())
-                                 .count(),
-                             std::memory_order_release);
+  state.clock_start_ns.store(
+      std::chrono::duration_cast<std::chrono::nanoseconds>(cb_start.time_since_epoch()).count(),
+      std::memory_order_release);
+#if defined(__ANDROID__)
+  EnableArm64FlushToZero();
+  // Bind the AAudio callback thread to BIG cores + ADPF session on first run
+  // so Android's scheduler keeps DSP work off little cores (issue #562).
+  const auto& adpf = GetAdpfApi();
+  void* adpf_session = self->adpf_session_.load(std::memory_order_acquire);
+  if (self->adpf_tid_.load(std::memory_order_acquire) == 0) {
+    const int32_t tid = static_cast<int32_t>(gettid());
+    int32_t expected = 0;
+    if (self->adpf_tid_.compare_exchange_strong(expected, tid, std::memory_order_acq_rel)) {
+      if (!self->big_core_ids_.empty()) {
+        cpu_set_t mask;
+        CPU_ZERO(&mask);
+        for (int cpu : self->big_core_ids_) CPU_SET(cpu, &mask);
+        sched_setaffinity(0, sizeof(mask), &mask);
+      }
+      if (adpf.Ready() && self->adpf_target_ns_ > 0) {
+        if (void* mgr = adpf.get_manager()) {
+          if (void* sess = adpf.create_session(mgr, &tid, 1, self->adpf_target_ns_)) {
+            self->adpf_session_.store(sess, std::memory_order_release);
+            adpf_session = sess;
+          }
+        }
+      }
+    }
+  }
+#endif
   const int in_ch = std::clamp(state.input_channels, 0, RtCallbackState::kMaxIoChannels);
   const int out_ch = std::clamp(state.output_channels, 0, RtCallbackState::kMaxIoChannels);
   const float* in_interleaved = static_cast<const float*>(p_input);
@@ -872,6 +985,14 @@ void AudioIO::DataCallback(struct ma_device* p_device, void* p_output, const voi
     }
     done += n;
   }
+#if defined(__ANDROID__)
+  if (adpf.Ready() && adpf_session != nullptr) {
+    const int64_t actual_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                  std::chrono::steady_clock::now() - cb_start)
+                                  .count();
+    if (actual_ns > 0) adpf.report_actual(adpf_session, actual_ns);
+  }
+#endif
 }
 
 void AudioIO::NotificationCallback(const void* p_notification_void) {
@@ -932,6 +1053,9 @@ AudioIO::~AudioIO() {
     ma_device_uninit(device_.get());
     device_.reset();
   }
+#if defined(__ANDROID__)
+  CloseAdpfSession();
+#endif
   if (context_) {
     ma_context_uninit(context_.get());
     context_.reset();
@@ -1321,7 +1445,8 @@ bool AudioIO::Open(unsigned int input_device, unsigned int output_device, double
 #endif
 
   auto try_init = [&](int try_in, int try_out, ma_share_mode share_mode,
-                      std::unique_ptr<ma_device>* out_dev, ma_result* out_res) -> bool {
+                      bool set_aaudio_buf_cap, std::unique_ptr<ma_device>* out_dev,
+                      ma_result* out_res) -> bool {
     ma_device_config config = ma_device_config_init(ma_device_type_duplex);
     config.sampleRate = static_cast<ma_uint32>(rate);
     config.periodSizeInFrames = frames;
@@ -1341,13 +1466,16 @@ bool AudioIO::Open(unsigned int input_device, unsigned int output_device, double
     config.capture.pDeviceID = has_explicit_in_id ? &in_id : nullptr;
     config.playback.pDeviceID = has_explicit_out_id ? &out_id : nullptr;
 #if defined(__ANDROID__)
-    config.periods = 2;
+    config.periods = 4;
     config.aaudio.usage = ma_aaudio_usage_media;
     config.aaudio.contentType = ma_aaudio_content_type_music;
     config.aaudio.inputPreset = android_props.supports_unprocessed
                                     ? ma_aaudio_input_preset_unprocessed
                                     : ma_aaudio_input_preset_voice_performance;
     config.aaudio.noAutoStartAfterReroute = MA_TRUE;
+    config.aaudio.allowSetBufferCapacity = set_aaudio_buf_cap ? MA_TRUE : MA_FALSE;
+#else
+    (void)set_aaudio_buf_cap;
 #endif
     state_.input_channels = try_in;
     state_.output_channels = try_out;
@@ -1364,32 +1492,52 @@ bool AudioIO::Open(unsigned int input_device, unsigned int output_device, double
   std::unique_ptr<ma_device> dev;
   ma_result res = MA_ERROR;
 #if defined(__ANDROID__)
-  // Prefer AAudio exclusive mode for lowest latency; fall back to shared when
-  // the device or route (e.g. Bluetooth) refuses exclusive access (issue #562).
+  // Prefer AAudio exclusive mode + explicit buffer capacity for lowest latency
+  // (without allowSetBufferCapacity miniaudio leaves AAudio at its multi-thousand-frame
+  // default capacity, pushing round-trip latency over 100 ms). Fall back to
+  // shared / driver-default capacity if refused by the device (issue #562).
   ma_share_mode opened_mode = ma_share_mode_exclusive;
-  if (!try_init(in_ch, out_ch, ma_share_mode_exclusive, &dev, &res)) {
+  bool used_buf_cap = true;
+  if (!try_init(in_ch, out_ch, ma_share_mode_exclusive, true, &dev, &res)) {
     opened_mode = ma_share_mode_shared;
-    if (!try_init(in_ch, out_ch, ma_share_mode_shared, &dev, &res) && (in_ch > 2 || out_ch > 2)) {
-      const int fb_in = std::min(2, in_ch);
-      const int fb_out = std::min(2, out_ch);
-      if (try_init(fb_in, fb_out, ma_share_mode_shared, &dev, &res)) {
-        in_ch = fb_in;
-        out_ch = fb_out;
+    if (!try_init(in_ch, out_ch, ma_share_mode_shared, true, &dev, &res)) {
+      used_buf_cap = false;
+      opened_mode = ma_share_mode_exclusive;
+      if (!try_init(in_ch, out_ch, ma_share_mode_exclusive, false, &dev, &res)) {
+        opened_mode = ma_share_mode_shared;
+        if (!try_init(in_ch, out_ch, ma_share_mode_shared, false, &dev, &res) &&
+            (in_ch > 2 || out_ch > 2)) {
+          const int fb_in = std::min(2, in_ch);
+          const int fb_out = std::min(2, out_ch);
+          if (try_init(fb_in, fb_out, ma_share_mode_shared, false, &dev, &res)) {
+            in_ch = fb_in;
+            out_ch = fb_out;
+          }
+        }
       }
     }
   }
   if (dev) {
+    const unsigned int cap_p = dev->capture.internalPeriodSizeInFrames;
+    const unsigned int play_p = dev->playback.internalPeriodSizeInFrames;
+    const double est_ms =
+        dev->sampleRate > 0 ? 1000.0 * static_cast<double>(cap_p + play_p) / dev->sampleRate : 0.0;
     WriteLog("audio: AAudio opened rate=" + std::to_string(dev->sampleRate) +
-             " period=" + std::to_string(frames) +
+             " reqPeriod=" + std::to_string(frames) +
+             " inPeriod=" + std::to_string(cap_p) +
+             " outPeriod=" + std::to_string(play_p) +
+             " estLatMs=" + std::to_string(static_cast<int>(est_ms + 0.5)) +
+             " bufCap=" + (used_buf_cap ? "set" : "default") +
              " share=" + (opened_mode == ma_share_mode_exclusive ? "exclusive" : "shared") +
              " preset=" + (android_props.supports_unprocessed ? "unprocessed" : "voice_performance") +
              " in=" + std::to_string(in_ch) + "ch out=" + std::to_string(out_ch) + "ch");
   }
 #else
-  if (!try_init(in_ch, out_ch, ma_share_mode_shared, &dev, &res) && (in_ch > 2 || out_ch > 2)) {
+  if (!try_init(in_ch, out_ch, ma_share_mode_shared, false, &dev, &res) &&
+      (in_ch > 2 || out_ch > 2)) {
     const int fb_in = std::min(2, in_ch);
     const int fb_out = std::min(2, out_ch);
-    if (try_init(fb_in, fb_out, ma_share_mode_shared, &dev, &res)) {
+    if (try_init(fb_in, fb_out, ma_share_mode_shared, false, &dev, &res)) {
       in_ch = fb_in;
       out_ch = fb_out;
     }
@@ -1405,6 +1553,21 @@ bool AudioIO::Open(unsigned int input_device, unsigned int output_device, double
   output_device_id_ = HashDeviceId(out_name);
   sample_rate_ = static_cast<double>(device_->sampleRate);
   buffer_frames_ = frames;
+#if defined(__ANDROID__)
+  CloseAdpfSession();
+  big_core_ids_ = DetectBigCores();
+  adpf_target_ns_ = sample_rate_ > 0.0
+                        ? static_cast<int64_t>(1e9 * static_cast<double>(frames) / sample_rate_)
+                        : 0;
+  if (!big_core_ids_.empty()) {
+    std::string cores;
+    for (size_t i = 0; i < big_core_ids_.size(); ++i) {
+      if (i > 0) cores += ",";
+      cores += std::to_string(big_core_ids_[i]);
+    }
+    WriteLog("audio: will pin AAudio callback thread to BIG core(s) [" + cores + "]");
+  }
+#endif
   // Conversion scratch: sized here (non-audio thread) so the callback never
   // allocates. Generous headroom over the requested period.
   const unsigned int scratch = std::max(frames * 2u, kMaScratchCap);
@@ -1424,7 +1587,20 @@ void AudioIO::Close() {
     device_.reset();
     state_.graph_ready.store(false, std::memory_order_release);
   }
+#if defined(__ANDROID__)
+  CloseAdpfSession();
+#endif
 }
+
+#if defined(__ANDROID__)
+void AudioIO::CloseAdpfSession() {
+  if (void* sess = adpf_session_.exchange(nullptr, std::memory_order_acq_rel)) {
+    const auto& adpf = GetAdpfApi();
+    if (adpf.Ready()) adpf.close_session(sess);
+  }
+  adpf_tid_.store(0, std::memory_order_release);
+}
+#endif
 
 bool AudioIO::IsOpen() const {
   std::lock_guard<std::mutex> lock(io_mutex_);
