@@ -57,12 +57,14 @@ build="$core/build/android-$abi"
 cmake -S "$core" -B "$build" \
   -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
   -DANDROID_ABI="$abi" -DANDROID_PLATFORM=android-29 -DANDROID_STL=c++_static \
-  -DCMAKE_BUILD_TYPE=Release -DOPENAXE_BUILD_TESTS=ON
+  -DCMAKE_BUILD_TYPE=Release -DOPENAXE_BUILD_TESTS=ON \
+  -DCMAKE_EXE_LINKER_FLAGS="-s"
 cmake --build "$build" -j "${JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)}"
 if [[ "$mode" == build ]]; then exit 0; fi
 
+trap '"$adb" shell "rm -rf $remote" </dev/null >/dev/null 2>&1 || true' EXIT
 "$adb" shell "rm -rf $remote && mkdir -p $remote/data $remote/tmp" </dev/null
-"$adb" push "$core/third_party/nam-core/example_models" "$core/tests/golden" \
+"$adb" push "$core/third_party/nam-core/example_models" "$core/tests/golden" "$core/tests/data" \
   "$core/param_schema.json" "$remote/data/" >/dev/null
 
 if [[ "$mode" == bench ]]; then
