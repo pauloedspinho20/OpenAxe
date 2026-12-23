@@ -110,21 +110,21 @@ describe('PressClock', () => {
     // Fresh AudioContext: currentTime starts at 0, first reading lands 80 ms into a 100 ms burst.
     state.started = 1000
     state.now = 1080
-    const press = (at: number) => {
-      state.now = at + 1 + Math.random() * 20
+    const press = (at: number, late: number) => {
+      state.now = at + late
       const frame = clock.frameOf(at)
       return Math.max(frame, context.currentTime * RATE)
     }
-    for (let i = 0; i < 20; i++) {
-      state.now += 50
+    for (let i = 0; i < 40; i++) {
+      state.now += 47
       clock.sample()
     }
     const off: number[] = []
     for (let i = 0; i < 40; i++) {
       const start = state.now + 30
-      const length = 200 + Math.random() * 200
-      const a = press(start)
-      const b = press(start + length)
+      const length = 200 + ((i * 73) % 200)
+      const a = press(start, 1 + ((i * 17) % 19))
+      const b = press(start + length, 1 + ((i * 23) % 19))
       off.push(Math.abs((b - a) / (RATE / 1000) - length))
       state.now += 360
     }
