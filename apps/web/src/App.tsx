@@ -217,9 +217,15 @@ function App() {
   // leave everything unhydrated so the first-run factory dialog can present
   // its options. Network-free when Tone3000 isn't configured.
   useEffect(() => {
+    let current = true
     void handleTone3000CallbackOnLoad()
     void Tone3000Library.refresh()
-    void bootstrapFactorySetup().then(setSetupStatus)
+    void bootstrapFactorySetup().then((status) => {
+      if (current) setSetupStatus(status)
+    })
+    return () => {
+      current = false
+    }
   }, [])
 
   useEffect(() => {
