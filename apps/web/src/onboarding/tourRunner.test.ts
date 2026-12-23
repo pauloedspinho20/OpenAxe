@@ -4,6 +4,7 @@ import type { Config, Driver } from 'driver.js'
 import { setTourRuntimeContext, startTour, stopActiveTour } from './tourRunner'
 import { useTourStore } from './tourStore'
 import { useSettingsStore } from '../state/settingsStore'
+import { useGlobalMixerStore } from '../state/globalMixerStore'
 import { useMidiManager } from '../state/midiManager'
 
 function createMockDriver() {
@@ -154,6 +155,15 @@ describe('onboarding/tourRunner', () => {
     stopActiveTour('close')
     expect(useSettingsStore.getState().open).toBe(false)
     expect(useTourStore.getState().isRunning).toBe(false)
+  })
+
+  it('opens the Global Mixer for its tour and closes it afterwards', async () => {
+    useGlobalMixerStore.getState().close()
+    const { factory } = createMockDriver()
+    await startTour('global-mixer', { driverFactory: factory })
+    expect(useGlobalMixerStore.getState().isOpen).toBe(true)
+    stopActiveTour()
+    expect(useGlobalMixerStore.getState().isOpen).toBe(false)
   })
 
   it('ignores elements inside inert view panes and falls back cleanly', async () => {

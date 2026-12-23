@@ -18,7 +18,7 @@ per-target status of that split, the migration order, and the latency budget).
 | Area             | Decision                                                                                                                                                                                 |
 | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Distribution     | Free & open source, licensed [GPLv3](./LICENSE)                                                                                                                                          |
-| Stack            | Vite + React + TypeScript SPA (web) / C++ + webview.h + miniaudio (desktop) / iPlug2 (VST3) / native (mobile)                                                                            |
+| Stack            | Vite + React + TypeScript SPA (web) / C++ + webview.h + miniaudio (desktop) / iPlug2 (VST3) / webview shells + miniaudio (mobile, planned)                                               |
 | Signal graph     | **Modular grid (GraphRig)** — blocks placed on a 4×10 grid, cabled left-to-right                                                                                                         |
 | Audio (web)      | AudioWorklet + WASM — the same C++ core as native, compiled via Emscripten (#22 shipped)                                                                                                 |
 | Audio (native)   | C++ DSP core → direct call (no FFI, no language bridge)                                                                                                                                  |
@@ -30,42 +30,42 @@ per-target status of that split, the migration order, and the latency budget).
 
 ## Platform targets
 
-| Target            | Status  | Tech                                                                                                                     | Latency Target          | Issue                                                       |
-| ----------------- | ------- | ------------------------------------------------------------------------------------------------------------------------ | ----------------------- | ----------------------------------------------------------- |
-| **Web**           | Live    | Vite + React + AudioWorklet running the C++ core as WASM (one `RigWorkletNode` owns the whole graph)                     | ~15ms round-trip        | [#22](https://github.com/pauloedspinho20/OpenAxe/issues/22) |
-| **Desktop**       | Live    | C++ + webview.h + miniaudio + React UI (webview)                                                                         | <5ms round-trip         | [#15](https://github.com/pauloedspinho20/OpenAxe/issues/15) |
-| **VST3/CLAP/AU**  | Beta    | iPlug2 (C++) + webview (React) + `packages/core` — same React UI as web/desktop, loopback HTTP + `window.openAxe` bridge | <5ms (DAW audio thread) | [#16](https://github.com/pauloedspinho20/OpenAxe/issues/16) |
-| **iOS**           | Planned | SwiftUI + CoreAudio + C++ via ObjC++ bridge                                                                              | 5-8ms round-trip        | [#17](https://github.com/pauloedspinho20/OpenAxe/issues/17) |
-| **Android**       | Planned | Jetpack Compose + AAudio/Oboe + C++ via JNI                                                                              | ~20ms round-trip        | [#17](https://github.com/pauloedspinho20/OpenAxe/issues/17) |
-| **Shared DSP**    | Live    | C++ library with extern "C" API (`packages/core`) — drives web (WASM), desktop and plugin                                | —                       | [#14](https://github.com/pauloedspinho20/OpenAxe/issues/14) |
-| **Design System** | Live    | Storybook + `packages/ui/` + token pipeline (`design-tokens.json` → CSS + `packages/vst3/generated/tokens.h`)            | —                       | [#21](https://github.com/pauloedspinho20/OpenAxe/issues/21) |
+| Target            | Status         | Tech                                                                                                                     | Latency Target          | Issue                                                         |
+| ----------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------ | ----------------------- | ------------------------------------------------------------- |
+| **Web**           | Live           | Vite + React + AudioWorklet running the C++ core as WASM (one `RigWorkletNode` owns the whole graph)                     | ~15ms round-trip        | [#22](https://github.com/pauloedspinho20/OpenAxe/issues/22)   |
+| **Desktop**       | Live           | C++ + webview.h + miniaudio + React UI (webview)                                                                         | <5ms round-trip         | [#15](https://github.com/pauloedspinho20/OpenAxe/issues/15)   |
+| **VST3/CLAP/AU**  | Beta           | iPlug2 (C++) + webview (React) + `packages/core` — same React UI as web/desktop, loopback HTTP + `window.openAxe` bridge | <5ms (DAW audio thread) | [#16](https://github.com/pauloedspinho20/OpenAxe/issues/16)   |
+| **iOS**           | Planned        | Swift + WKWebView (same React UI) + miniaudio (CoreAudio) + `packages/core`; after Android                               | 5-8ms round-trip        | [#208](https://github.com/pauloedspinho20/OpenAxe/issues/208) |
+| **Android**       | In development | Kotlin + WebView (same React UI) + miniaudio (AAudio, OpenSL ES fallback) + `packages/core` via JNI                      | ~20ms round-trip        | [#17](https://github.com/pauloedspinho20/OpenAxe/issues/17)   |
+| **Shared DSP**    | Live           | C++ library with extern "C" API (`packages/core`) — drives web (WASM), desktop and plugin                                | —                       | [#14](https://github.com/pauloedspinho20/OpenAxe/issues/14)   |
+| **Design System** | Live           | Storybook + `packages/ui/` + token pipeline (`design-tokens.json` → CSS + `packages/vst3/generated/tokens.h`)            | —                       | [#21](https://github.com/pauloedspinho20/OpenAxe/issues/21)   |
 
 ### Why these choices
 
 - **C++ for DSP core** — All vendored DSP libraries are C++ (DSPark, NAMCore, DaisySP). Wrapping them in Rust requires FFI layers for no algorithmic benefit. C++ compiles natively everywhere — desktop, VST3, iOS, Android, and WASM (via Emscripten). One language, no bridges between DSP and platform APIs.
 - **Desktop: C++ + webview.h** — React UI runs in a native system webview, same process as audio engine. Zero IPC overhead for parameter changes. 5-10MB binary vs 150MB+. miniaudio after the RtAudio CoreAudio crash and the JUCE AGPL removal (issue #374; see `apps/desktop/CMakeLists.txt`). webview.h ships no menu bar, so `src/mac_menu.mm` installs the standard App/Edit/Window menus — without an Edit menu macOS gives you no ⌘C/⌘V in text fields (#300 H1).
 - **VST3: iPlug2 (C++, zlib-style), not JUCE** — Direct C++ DSP integration. Its permissive license avoids JUCE's proprietary/AGPL restrictions. Supports VST3, CLAP, AU, AAX Native. Editor is the same React SPA as web/desktop via `IWebViewControl` + loopback HTTP + `window.openAxe` bridge (no IGraphics fork).
-- **Mobile: Native shells** — C++ DSP runs directly on the device's audio hardware via JNI (Android) and ObjC++ bridge (iOS). No WASM runtime, no webview, no JS bridge in the audio path.
+- **Mobile: webview shells, like desktop** (planned, Android first) — the same React UI runs in a WebView (Android) or WKWebView (iOS) and controls the engine over `window.openAxe`. The C++ DSP runs in a native miniaudio callback, so the audio thread never touches the webview, JNI, the JVM or Swift.
 
 ### What every platform shares
 
 - **C++ DSP core** (`packages/core/`) — NAM inference, 14 effects, audio graph logic, capture alignment. Exposed via `extern "C"` API for maximum portability. Wraps best-in-class C++ libraries.
 - **Design tokens** — Single source of truth (`packages/ui/tokens/design-tokens.json`) generating CSS custom properties (web/desktop) and `packages/vst3/generated/tokens.h` (C++ `IColor`/`constexpr float`) via `node packages/ui/scripts/generate-tokens.mjs [--target=css|cpp]`.
-- **React components** — Shared between web, desktop _and_ VST3 plugin (all via webview). Mobile reimplements primitives natively (Compose/SwiftUI) consuming the same design tokens.
+- **React components** — Shared between web, desktop _and_ VST3 plugin (native shells host them in a webview). The planned mobile apps reuse the same UI.
 
 ## App views
 
 The app has six views, switched from the header (`apps/web/src/appViews.ts`).
 They share the engine, so the rig keeps running whichever one is open.
 
-| View        | What it is                                                                                               | Where           |
-| ----------- | -------------------------------------------------------------------------------------------------------- | --------------- |
-| **RIG**     | The 4×10 block grid, scenes, presets, tuner, metronome, MIDI and the Tone3000 model library              | every front end |
-| **THEORY**  | Scales, chords, circle of fifths, chord progressions with backing tracks, printable sheets, ear training | web, desktop    |
-| **TABS**    | Guitar Pro / MusicXML / MIDI / AlphaTex viewer and editor with practice tools, played through the rig    | web, desktop    |
-| **PLAYER**  | Backing tracks with speed, pitch and A-B loops, YouTube/Spotify embeds and a 3D turntable                | web, desktop    |
-| **VISUALS** | Audio-reactive WebGPU scenes driven by your playing, with presets and recording                          | every front end |
-| **CAPTURE** | Record your own amp, pedal or outboard gear and train a `.nam` model locally                             | every front end |
+| View        | What it is                                                                                                           | Where           |
+| ----------- | -------------------------------------------------------------------------------------------------------------------- | --------------- |
+| **RIG**     | The 4×10 block grid, up to 4 inputs and 4 outputs, presets with 8 scenes, tuner, MIDI and the Tone3000 model library | every front end |
+| **THEORY**  | Scales, chords, circle of fifths, chord progressions with backing tracks, printable sheets, ear training             | web, desktop    |
+| **TABS**    | Guitar Pro / MusicXML / MIDI / AlphaTex viewer and editor with practice tools, played through the rig                | web, desktop    |
+| **PLAYER**  | Backing tracks with speed, pitch and A-B loops, YouTube/Spotify embeds and a 3D turntable                            | web, desktop    |
+| **VISUALS** | Audio-reactive WebGPU scenes driven by your playing, with presets and recording                                      | every front end |
+| **CAPTURE** | Record your own amp, pedal or outboard gear and train a `.nam` model locally                                         | every front end |
 
 THEORY, TABS and PLAYER are the Media Center: one library and transport,
 three views. The plugin doesn't offer them: in a DAW, the host is the
@@ -77,8 +77,9 @@ Code: `apps/web/src/media/` (library, transport, waveform, embeds,
 turntable), `apps/web/src/media/tabs/` (the tab workspace) and
 `apps/web/src/media/theory/` (see its [README](./apps/web/src/media/theory/README.md)).
 Audio goes through the core `BackingPlayer` (`openaxe_player_*`), rendered
-after the rig into the same output, so a backing track plays on the rig's
-device. Issues #205, #206, #459, #519.
+after the rig and mixed in the Global Mixer (`openaxe_global_mixer_*`), which
+also carries the metronome and can send each source to its own output. Issues
+#205, #206, #459, #519, #697, #700.
 
 - **Library:** import audio, Guitar Pro (GP3–8, GPX), MusicXML, MIDI or
   AlphaTex by picker or drag-and-drop, or add a YouTube or Spotify link.
@@ -99,7 +100,7 @@ device. Issues #205, #206, #459, #519.
   SoundFonts) through the core player, with per-track mute/solo and a
   metronome. Practice: wait mode, count-in, scored runs with a bar heat-map
   and a progress chart, recordings paired to the tab by tapping bar starts,
-  and song-to-scene tone switching that changes the rig section by section.
+  and a preset and scene per section, so the rig changes with the song.
   Export: `.gp`/`.atex`/`.mid`, print (PDF via the browser) and video of the
   scrolling tab (`tabs/videoExport.ts`).
 - **PLAYER:** pitch-preserving speed 0.25–2× (Signalsmith Stretch), ±12
@@ -227,6 +228,7 @@ cab IR are the exceptions — they wrap vendored libraries.
 | Delay          | `delay.h` — digital / analog / tape models, each stereo or ping-pong (#314)                                                                                                                                                 |
 | Reverb         | Permissive clean-room DSP (#372) — hall / room / plate / early reflections + spring tank                                                                                                                                    |
 | Synth          | `synth_block.h` / `mono_synth.h` / `pitch_tracker.h` — 3-VCO + 24 dB ladder monosynth played by guitar/bass audio-to-MIDI pitch tracking or MIDI, with 14 factory block presets ([user guide](./docs/synth-guide.md), #588) |
+| Looper         | `looper.h` / `bar_clock.h` — one stereo loop of up to 2 minutes with overdubs and undo, sample-timed presses, bar sync to the metronome or DAW, and a saved loop library ([plan](./docs/plans/looper-block.md), #710)       |
 
 Vendored libraries and their licences: [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md).
 
@@ -253,7 +255,7 @@ Static [Astro](https://astro.build) + [Starlight](https://starlight.astro.build)
 
 ## Project structure
 
-pnpm + Turborepo monorepo (#13). `apps/ios` and `apps/android` are placeholders (README + issue #17). Everything else is live/built.
+pnpm + Turborepo monorepo (#13). `apps/ios` is a placeholder (README + icons), and `apps/android` builds but has no release yet (issue #17). Everything else is live/built.
 
 ```
 OpenAxe/
@@ -273,8 +275,8 @@ OpenAxe/
 │   │   │   ├── motion/           # Camera control: MediaPipe hands/face/pose tracking, gestures, neck overlay
 │   │   │   ├── native/           # Desktop/plugin bridge facades (window.openAxe)
 │   │   │   ├── onboarding/       # Guided tours
-│   │   │   ├── presets/          # Preset capture, storage, sharing
-│   │   │   ├── scenes/           # Scene bank
+│   │   │   ├── presets/          # Presets and their 8 scenes: capture, storage, sharing, the move from old data
+│   │   │   ├── scenes/           # Switching presets and scenes; reading the old scene bank
 │   │   │   ├── settings/         # App settings
 │   │   │   ├── state/            # Zustand stores
 │   │   │   ├── storage/          # IndexedDB
@@ -285,8 +287,8 @@ OpenAxe/
 │   │   └── e2e/                  # Playwright E2E tests
 │   ├── landing/               # Marketing site & docs (Astro + Starlight), see apps/landing/README.md
 │   ├── desktop/               # Native desktop shell — C++ + webview.h + miniaudio + React UI (#15), see apps/desktop/README.md
-│   ├── ios/                   # Placeholder — SwiftUI + C++ via ObjC++ bridge (#17)
-│   └── android/               # Placeholder — Jetpack Compose + C++ via JNI (#17)
+│   ├── ios/                   # Placeholder — WKWebView shell + C++ core, after Android (#208)
+│   └── android/               # In development — Kotlin WebView shell + C++ core via JNI (#17), see apps/android/README.md
 ├── packages/
 │   ├── core/                  # C++ DSP library — graph engine, NAM, permissive reverb done (#14, #372)
 │   │   ├── include/openaxe/    # Graph engine, dsp/ wrappers, extern "C" lifecycle API
@@ -516,28 +518,28 @@ Or **Run Task** `Full check (lint + format + build + test + e2e)` + `C++: Test` 
 
 ## Roadmap
 
-| #   | Epic                                                | Status   |
-| --- | --------------------------------------------------- | -------- |
-| 1   | Project scaffolding, tooling & licensing            | ✓ Closed |
-| 2   | Audio engine core — NAM WASM integration            | ✓ Closed |
-| 3   | Dual signal-chain / stereo architecture             | ✓ Closed |
-| 4   | Effects suite                                       | ✓ Closed |
-| 5   | Preset management (local-first)                     | ✓ Closed |
-| 6   | Tone3000 integration                                | ✓ Closed |
-| 7   | Guitar/bass tuner                                   | ✓ Closed |
-| 8   | UI/UX & design system                               | ✓ Closed |
-| 9   | Audio I/O management                                | ✓ Closed |
-| 10  | Offline / PWA support                               | ✓ Closed |
-| 11  | Testing, performance & QA                           | Open     |
-| 12  | Deployment & release                                | Open     |
-| 13  | Monorepo scaffold                                   | ✓ Closed |
-| 14  | Shared C++ DSP core + best-in-class DSP libraries   | ✓ Closed |
-| 15  | Desktop app (C++ + webview.h + miniaudio)           | Live     |
-| 16  | VST3/CLAP/AU/AAX Plugin (iPlug2, C++)               | Beta     |
-| 17  | Mobile apps (native Kotlin/Swift + C++ shared core) | Open     |
-| 18  | CI/CD cross-platform build pipeline                 | Live     |
-| 21  | Design system: Storybook + CSS deduplication        | ✓ Closed |
-| 22  | Web: WASM DSP migration (C++ Emscripten + SAB)      | ✓ Closed |
+| #   | Epic                                              | Status   |
+| --- | ------------------------------------------------- | -------- |
+| 1   | Project scaffolding, tooling & licensing          | ✓ Closed |
+| 2   | Audio engine core — NAM WASM integration          | ✓ Closed |
+| 3   | Dual signal-chain / stereo architecture           | ✓ Closed |
+| 4   | Effects suite                                     | ✓ Closed |
+| 5   | Preset management (local-first)                   | ✓ Closed |
+| 6   | Tone3000 integration                              | ✓ Closed |
+| 7   | Guitar/bass tuner                                 | ✓ Closed |
+| 8   | UI/UX & design system                             | ✓ Closed |
+| 9   | Audio I/O management                              | ✓ Closed |
+| 10  | Offline / PWA support                             | ✓ Closed |
+| 11  | Testing, performance & QA                         | Open     |
+| 12  | Deployment & release                              | Open     |
+| 13  | Monorepo scaffold                                 | ✓ Closed |
+| 14  | Shared C++ DSP core + best-in-class DSP libraries | ✓ Closed |
+| 15  | Desktop app (C++ + webview.h + miniaudio)         | Live     |
+| 16  | VST3/CLAP/AU/AAX Plugin (iPlug2, C++)             | Beta     |
+| 17  | Mobile apps (webview shells + C++ shared core)    | Open     |
+| 18  | CI/CD cross-platform build pipeline               | Live     |
+| 21  | Design system: Storybook + CSS deduplication      | ✓ Closed |
+| 22  | Web: WASM DSP migration (C++ Emscripten + SAB)    | ✓ Closed |
 
 ## License
 

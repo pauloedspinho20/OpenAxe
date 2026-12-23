@@ -274,8 +274,8 @@
 }
 
 .sizeLarge {
-  width: 34px;
-  height: 184px;
+  width: 40px;
+  height: 244px;
 }
 
 .sizeLarge.trackH {
@@ -292,8 +292,8 @@
 }
 
 .sizeLarge .capLayer {
-  width: 24px;
-  height: 40px;
+  width: 40px;
+  height: 60px;
 }
 
 .sizeLarge .capLayerH {

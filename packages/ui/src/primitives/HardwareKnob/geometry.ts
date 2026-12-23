@@ -27,6 +27,15 @@ export function valueToAngle(value: number, min: number, max: number): number {
   return MIN_KNOB_ANGLE + normalized * KNOB_SWEEP_DEG
 }
 
+/** Lines round the knob, evenly spaced: the first is at min and the last at max. */
+export const KNOB_TICK_COUNT = 11
+
+export const KNOB_TICKS = Array.from({ length: KNOB_TICK_COUNT }, (_, i) => ({
+  angle: MIN_KNOB_ANGLE + (i / (KNOB_TICK_COUNT - 1)) * KNOB_SWEEP_DEG,
+  /** Min, centre and max are longer. */
+  major: i % ((KNOB_TICK_COUNT - 1) / 2) === 0,
+}))
+
 type Point = readonly [number, number]
 
 function polarPoint(angleRad: number, radius: number): Point {

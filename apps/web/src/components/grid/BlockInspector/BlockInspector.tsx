@@ -1,3 +1,4 @@
+import { ChannelSelector } from '../ChannelSelector/ChannelSelector'
 import { useEffect, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import {
@@ -44,6 +45,7 @@ import { blockInstanceLabel } from '../blockOptions'
 import { RelayLinkSelect } from '../RelayLinkSelect/RelayLinkSelect'
 import { RelayHardwareControls } from '../RelayHardwareControls/RelayHardwareControls'
 import { isRelayKind } from '../../../engine/blocks/relays'
+import { LooperControls } from '../../looper/LooperControls'
 import { ModelThumbnail } from './ModelThumbnail'
 import styles from './BlockInspector.module.css'
 import { useTone3000Browser } from '@/tone3000/browserStore'
@@ -178,11 +180,18 @@ export function BlockInspector({
   const isNamCore = NAM_MODEL_KINDS.has(instance.kind)
   // The Synth's schema lives with the block kinds, but it has a details
   // dialog like any effect (#595): most of its controls live only there.
-  // The Mixer's channel strips live there too (#644).
+  // The Mixer's channel strips live there too (#644), and the Looper's saved loops (#717).
   const isMixer = instance.kind === 'mixer'
   const isEffectBlock =
-    instance.kind in EFFECT_PARAM_SCHEMAS || instance.kind === 'synth' || isMixer
-  const effectDetailsLabel = isMixer ? 'Mixer Details' : 'Effect Details'
+    instance.kind in EFFECT_PARAM_SCHEMAS ||
+    instance.kind === 'synth' ||
+    instance.kind === 'looper' ||
+    isMixer
+  const effectDetailsLabel = isMixer
+    ? 'Mixer Details'
+    : instance.kind === 'looper'
+      ? 'Looper Details'
+      : 'Effect Details'
   const loaded = isNamCore
     ? ((block as AmpBlock | null)?.getLoadedModel?.() ?? null)
     : isIr
@@ -253,6 +262,15 @@ export function BlockInspector({
       />
       {loadError && <p className={styles.loadError}>{loadError}</p>}
     </>
+  )
+
+  const channelLetters = (
+    <ChannelSelector
+      blockId={blockId}
+      rig={rig}
+      context={context}
+      variant={isMobile ? 'letters' : 'column'}
+    />
   )
 
   const modelDetailsNode = isAssetKind && (
@@ -384,8 +402,13 @@ export function BlockInspector({
               />
             </div>
           )}
+          {isAssetKind && channelLetters}
 
           {!block && <p className={styles.empty}>Power on to edit this block.</p>}
+
+          {block && rig && instance.kind === 'looper' && (
+            <LooperControls rig={rig} muted={bypassed} />
+          )}
 
           {block && (analyser || inputAnalyser) && (
             <div className={styles.mobileMeters}>
@@ -455,6 +478,7 @@ export function BlockInspector({
             {!block && (
               <div className={styles.meterAndParams}>
                 <p className={styles.empty}>Power on to edit this block.</p>
+                {isAssetKind && channelLetters}
                 {desktopAssetButtons}
               </div>
             )}
@@ -471,15 +495,24 @@ export function BlockInspector({
                   </>
                 )}
                 {loaded && (
-                  <ModelThumbnail
-                    kind={instance.kind}
-                    name={loaded.name}
-                    imageUrl={libraryEntry?.tone?.images?.[0] ?? libraryEntry?.imageUrl ?? null}
-                    onClick={() => setDetailsOpen(true)}
-                  />
+                  <span className={styles.thumbnail}>
+                    <ModelThumbnail
+                      kind={instance.kind}
+                      name={loaded.name}
+                      imageUrl={libraryEntry?.tone?.images?.[0] ?? libraryEntry?.imageUrl ?? null}
+                      onClick={() => setDetailsOpen(true)}
+                    />
+                  </span>
                 )}
+                {rig && instance.kind === 'looper' && <LooperControls rig={rig} muted={bypassed} />}
                 {/* The Mixer already puts each channel in an inner panel of its own. */}
-                <div className={GROUP_PANEL_KINDS.has(instance.kind) ? undefined : styles.params}>
+                <div
+                  className={
+                    GROUP_PANEL_KINDS.has(instance.kind)
+                      ? undefined
+                      : `${styles.params} ${instance.kind === 'looper' ? styles.looperParams : ''}`
+                  }
+                >
                   <EffectParamsPanel key={instance.id} blockId={instance.id} block={block} />
                 </div>
                 <LiveBlockPresetBar
@@ -488,6 +521,7 @@ export function BlockInspector({
                   block={block}
                   variant="compact"
                 />
+                {isAssetKind && channelLetters}
                 {desktopAssetButtons}
                 <div className={styles.buttons}>
                   {isAssetKind && (

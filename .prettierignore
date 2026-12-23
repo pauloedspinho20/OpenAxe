@@ -9,7 +9,14 @@ playwright-report
 blob-report
 # CMake/CPack build trees (gitignored, same reason as above).
 packages/core/build
+# Git submodules: vendor code, never reformatted (it leaves them all "modified").
+packages/core/third_party
 apps/desktop/build
+packages/shared/build
+apps/android/build
+apps/android/.gradle
+apps/android/app/build
+apps/android/app/.cxx
 apps/desktop/_CPack_Packages
 # Generated C++ fragments (scripts/gen-param-schema.mjs). Prettier mangles
 # these - it has no C++ parser and reformats them as prose - and the

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
 import { NativeBlock } from './NativeBlock'
+import type { BlockKind } from '../engine/blocks/Block'
 import type { OpenAxeBridge } from './openaxe'
 
 // bindGraphRig replays each block's FULL stored params object on every
@@ -13,7 +14,7 @@ import type { OpenAxeBridge } from './openaxe'
 // audio. These tests pin the fix: setParams forwards only the keys whose value
 // actually changed, and never forwards the hidden slim_size/slimSize keys.
 describe('NativeBlock.setParams diffing', () => {
-  function makeBlock() {
+  function makeBlock(kind: BlockKind = 'reverb') {
     const calls: Record<string, unknown[]> = {}
     const bridge = new Proxy(
       {},
@@ -27,7 +28,7 @@ describe('NativeBlock.setParams diffing', () => {
         },
       },
     ) as unknown as OpenAxeBridge
-    const block = new NativeBlock(bridge, 'block-1', 'reverb')
+    const block = new NativeBlock(bridge, 'block-1', kind)
     return { block, bridge, calls }
   }
 
@@ -65,6 +66,24 @@ describe('NativeBlock.setParams diffing', () => {
     )
     expect(sentKeys).not.toContain('slim_size')
     expect(sentKeys).not.toContain('slimSize')
+  })
+
+  it('re-sends every value, after the switch, when the delay model changes', () => {
+    const { block, calls } = makeBlock('delay')
+    block.setParams({ time: 400, feedback: 0.5 })
+    calls['setParam'] = []
+    block.setParams({ time: 400, feedback: 0.5, model: 'tape' })
+    expect(calls['setDelayModel']).toHaveLength(1)
+    expect(calls['setParam']).toHaveLength(2)
+  })
+
+  it('re-slims a loaded model, and leaves a block without one alone', async () => {
+    const { block, calls } = makeBlock('amp')
+    await block.setModelSlimSize(0.5)
+    expect(calls['setParam']).toBeUndefined()
+    await block.loadModel('{}', undefined, { id: 'm', name: 'Model' })
+    await block.setModelSlimSize(0.5)
+    expect(calls['setParam']).toEqual([{ blockId: 'block-1', key: 'slim_size', value: 0.5 }])
   })
 
   it('re-sends every value, after the switch, when the reverb algorithm changes', () => {

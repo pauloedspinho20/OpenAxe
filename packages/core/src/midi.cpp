@@ -30,6 +30,16 @@ std::optional<MidiMessage> ParseMidiMessage(const uint8_t* data, size_t size) {
   return std::nullopt;
 }
 
+std::optional<MidiMatch> ParseMidiRelease(const uint8_t* data, size_t size) {
+  if (!data || size < 3) return std::nullopt;
+  const uint8_t kind = data[0] & 0xf0;
+  const int channel = data[0] & 0x0f;
+  const int number = static_cast<int>(data[1]);
+  if (kind == 0x80 || (kind == 0x90 && data[2] == 0)) return MidiMatch{MessageType::kNoteOn, channel, number};
+  if (kind == 0xb0 && data[2] < 64) return MidiMatch{MessageType::kCc, channel, number};
+  return std::nullopt;
+}
+
 bool IsTriggerEdge(const MidiMessage& message) {
   if (message.type == MessageType::kCc) return message.value >= 64;
   return true;
@@ -66,6 +76,9 @@ std::string ActionKey(const MidiAction& action) {
     case ActionKind::kScene: return "scene:" + std::to_string(action.scene);
     case ActionKind::kNextScene: return "nextScene";
     case ActionKind::kPrevScene: return "prevScene";
+    case ActionKind::kNextSlot: return "nextSlot";
+    case ActionKind::kPrevSlot: return "prevSlot";
+    case ActionKind::kLooper: return IsValidAction(action) ? std::string("looper:") + kLooperActionNames[action.looper] : "";
   }
   return "";
 }
@@ -76,6 +89,9 @@ std::string ActionLabel(const MidiAction& action) {
     case ActionKind::kScene: return "Scene " + std::to_string(action.scene + 1);
     case ActionKind::kNextScene: return "Next Scene";
     case ActionKind::kPrevScene: return "Previous Scene";
+    case ActionKind::kNextSlot: return "Next Slot";
+    case ActionKind::kPrevSlot: return "Previous Slot";
+    case ActionKind::kLooper: return IsValidAction(action) ? std::string("Looper ") + kLooperActionNames[action.looper] : "";
   }
   return "";
 }
@@ -91,7 +107,10 @@ bool IsValidAction(const MidiAction& action) {
     case ActionKind::kSlot: return action.slot >= 0 && action.slot < 8;
     case ActionKind::kScene: return action.scene >= 0 && action.scene < 64;
     case ActionKind::kNextScene:
-    case ActionKind::kPrevScene: return true;
+    case ActionKind::kPrevScene:
+    case ActionKind::kNextSlot:
+    case ActionKind::kPrevSlot: return true;
+    case ActionKind::kLooper: return action.looper >= 0 && action.looper < kLooperActionCount;
   }
   return false;
 }

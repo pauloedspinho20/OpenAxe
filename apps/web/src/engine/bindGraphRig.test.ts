@@ -6,7 +6,7 @@ import { jack } from './gridConfig'
 import { useEngineVersion } from '../state/engineVersion'
 
 function createMockRig(): {
-  [K in keyof GraphRigControls]: ReturnType<typeof vi.fn<GraphRigControls[K]>>
+  [K in Exclude<keyof GraphRigControls, 'scenes'>]: ReturnType<typeof vi.fn<GraphRigControls[K]>>
 } {
   let nextId = 0
   return {

@@ -69,6 +69,14 @@ jobs:
       - name: Test
         run: ctest --test-dir packages/core/build --output-on-failure -j2
 
+      # The shells' audio layer and window.openAxe bridge, with no webview and no
+      # desktop headers (issue #560). ccache already holds the core objects.
+      - name: Shared bridge - build and test
+        run: |
+          cmake -S packages/shared -B packages/shared/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          cmake --build packages/shared/build -j
+          ctest --test-dir packages/shared/build --output-on-failure
+
       - name: ccache stats (post)
         if: always()
         run: ccache -s
@@ -105,6 +113,9 @@ jobs:
         # enabled_blocks.h / block_sources.cmake / generatedBlockConfig.ts
         # names packages/core/effects.config.json in the failure (issue #313).
         run: node scripts/gen-param-schema.mjs --check --target=effects
+
+      - name: Bridge method drift check
+        run: node scripts/check-bridge-methods.mjs
 
       - name: Grid dimensions drift check
         run: node scripts/check-grid-dims.mjs
@@ -162,6 +173,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # Tests load real NAM captures from this submodule's example_models. The
+      # other submodules are C++ sources these jobs don't build.
+      - name: Fetch NAM example models
+        run: git submodule update --init --depth 1 packages/core/third_party/nam-core
+
       - uses: ./.github/actions/setup-js
 
       - name: Test
@@ -173,6 +189,11 @@ jobs:
     needs: checks
     steps:
       - uses: actions/checkout@v7
+
+      # Tests load real NAM captures from this submodule's example_models. The
+      # other submodules are C++ sources these jobs don't build.
+      - name: Fetch NAM example models
+        run: git submodule update --init --depth 1 packages/core/third_party/nam-core
 
       - uses: ./.github/actions/setup-js
 

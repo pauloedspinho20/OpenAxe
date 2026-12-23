@@ -252,15 +252,12 @@ describe('components/SettingsDialog', () => {
       expect(container.textContent).toContain('Connect your Tone3000 account above to download')
     })
 
-    it('confirms before overwriting bank slots rather than doing it on one click', async () => {
-      // seedFactoryPack assigns the pack's bank slots unconditionally, so from
-      // Settings — unlike first run, where the banks are empty — this can
-      // replace slots the user has customised. Say so, and make them confirm.
+    it('says where the presets go and asks before downloading', async () => {
       connect()
       renderDialog()
       fireEvent.click(screen.getByRole('button', { name: 'Download Factory Pack' }))
 
-      expect(screen.getByText(/replacing whatever is in those slots/i)).toBeInTheDocument()
+      expect(screen.getByText(/first empty places of your preset list/i)).toBeInTheDocument()
       expect(downloadFactoryPack).not.toHaveBeenCalled()
     })
 

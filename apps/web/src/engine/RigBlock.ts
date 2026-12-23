@@ -3,7 +3,8 @@ import type { EffectParams } from '../effects/Effect'
 import { orderedParamEntries } from '../effects/paramOrder'
 import { mapStringParam } from '../effects/stringParamMaps'
 import type { BlockKind } from './blocks/Block'
-import type { PresetBlock } from '../presets/types'
+import type { BlockSnapshot, PresetBlock } from '../presets/types'
+import { BlockAssets } from './BlockAssets'
 import type { RigBlockPort, RigModelInfo } from './RigWorkletNode'
 
 /**
@@ -25,8 +26,7 @@ export class RigBlock implements PresetBlock {
   private readonly id: string
   private params: EffectParams = {}
   private bypassed = false
-  private loadedModel: { id: string; name: string } | null = null
-  private loadedIr: { id: string; name: string } | null = null
+  assets = new BlockAssets()
 
   constructor(worklet: RigBlockPort, id: string, kind: BlockKind) {
     this.worklet = worklet
@@ -145,30 +145,24 @@ export class RigBlock implements PresetBlock {
   }
 
   getLoadedModel(): { id: string; name: string } | null {
-    return this.loadedModel
+    return this.kind === 'cab' ? null : this.assets.loaded()
   }
 
-  loadModel(
+  async loadModel(
     json: string,
     slimSize: number | undefined,
     info: { id: string; name: string },
+    channel = this.assets.channel,
   ): Promise<RigModelInfo> {
-    return this.doLoadModel(json, slimSize, info)
-  }
-
-  private async doLoadModel(
-    json: string,
-    slimSize: number | undefined,
-    info: { id: string; name: string },
-  ): Promise<RigModelInfo> {
-    const result = await this.worklet.loadModel(this.id, json, slimSize)
-    this.loadedModel = info
+    const target = this.assets.target(channel)
+    const result = await this.worklet.loadModel(this.id, json, slimSize, target)
+    this.assets.set(info ? { ...info, state: 'loaded' } : null, channel)
     return result
   }
 
-  async unloadModel(): Promise<void> {
-    await this.worklet.unloadModel(this.id)
-    this.loadedModel = null
+  async unloadModel(channel = this.assets.channel): Promise<void> {
+    await this.worklet.unloadModel(this.id, this.assets.target(channel))
+    this.assets.set(null, channel)
   }
 
   /** Re-slim the currently loaded model (see AmpBlock.setModelSlimSize). */
@@ -177,25 +171,34 @@ export class RigBlock implements PresetBlock {
   }
 
   getLoadedIr(): { id: string; name: string } | null {
-    return this.loadedIr
+    return this.kind === 'cab' ? this.assets.loaded() : null
   }
 
   /** Install a cab IR from a decoded AudioBuffer (folded to mono, at context rate). */
-  loadIR(buffer: AudioBuffer, mix?: number, info?: { id: string; name: string }): void {
-    this.loadedIr = info ?? null
+  async loadIR(
+    buffer: AudioBuffer,
+    mix?: number,
+    info?: { id: string; name: string },
+    channel = this.assets.channel,
+  ): Promise<boolean> {
+    const asset = info ? ({ ...info, state: 'loaded' } as const) : null
+    this.assets.set(asset, channel)
     if (typeof mix === 'number') {
       this.params = { ...this.params, irMix: mix }
       this.worklet.setParam(this.id, 'irMix', mix)
     }
-    const samples = toMonoSamples(buffer)
-    void this.worklet.loadIr(this.id, samples).catch(() => {
-      this.loadedIr = null
-    })
+    try {
+      await this.worklet.loadIr(this.id, toMonoSamples(buffer), this.assets.target(channel))
+      return true
+    } catch {
+      if (this.assets.get(channel) === asset) this.assets.set(null, channel)
+      return false
+    }
   }
 
-  clearIR(): void {
-    this.loadedIr = null
-    void this.worklet.unloadIr(this.id)
+  clearIR(channel = this.assets.channel): void {
+    this.assets.set(null, channel)
+    void this.worklet.unloadIr(this.id, this.assets.target(channel))
   }
 
   /**
@@ -203,30 +206,14 @@ export class RigBlock implements PresetBlock {
    * the already-live values, restore replays them onto a fresh live facade
    * WITHOUT touching the worklet (the commit already made them live).
    */
-  snapshotBlockState(): {
-    params: EffectParams
-    bypassed: boolean
-    loadedModel: { id: string; name: string } | null
-    loadedIr: { id: string; name: string } | null
-  } {
-    return {
-      params: { ...this.params },
-      bypassed: this.bypassed,
-      loadedModel: this.loadedModel ? { ...this.loadedModel } : null,
-      loadedIr: this.loadedIr ? { ...this.loadedIr } : null,
-    }
+  snapshotBlockState(): BlockSnapshot {
+    return { params: { ...this.params }, bypassed: this.bypassed, assets: this.assets.clone() }
   }
 
-  restoreBlockState(snapshot: {
-    params: EffectParams
-    bypassed: boolean
-    loadedModel: { id: string; name: string } | null
-    loadedIr: { id: string; name: string } | null
-  }): void {
+  restoreBlockState(snapshot: BlockSnapshot): void {
     this.params = { ...snapshot.params }
     this.bypassed = snapshot.bypassed
-    this.loadedModel = snapshot.loadedModel ? { ...snapshot.loadedModel } : null
-    this.loadedIr = snapshot.loadedIr ? { ...snapshot.loadedIr } : null
+    this.assets = snapshot.assets.clone()
   }
 }
 

@@ -2,9 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from '@openaxe/ui'
 import { bindGraphRig } from '../engine/bindGraphRig'
 import { useGraphStore } from '../state/graphStore'
-import { useIOStore } from '../state/ioStore'
+import { useSettingsStore } from '../state/settingsStore'
+import { diInputGain, useIOStore } from '../state/ioStore'
 import { liveInputGain } from '../audio/micFeedbackGuard'
 import type { EngineStatus } from '../hooks/useAudioEngine'
+import type { PresetScene } from '../presets/types'
 import { NativeGraphRig } from '../native/NativeGraphRig'
 import { NativeAnalyser } from '../native/NativeAnalyser'
 import { NativeAudioContext } from '../native/NativeAudioContext'
@@ -20,6 +22,8 @@ export interface NativeAudioEngineState {
   /** Right-channel tap of the rig output for the stereo rail meter (issue #385). */
   analyserR: NativeAnalyser | null
   tunerAnalyser: NativeAnalyser | null
+  /** Left-channel tap of the trimmed main input, for the stereo rail meter. */
+  tunerAnalyserL: NativeAnalyser | null
   /** Right-channel tap of the trimmed input for the stereo rail meter (issue #385). */
   tunerAnalyserR: NativeAnalyser | null
   micGranted: boolean
@@ -45,12 +49,24 @@ const IDLE: NativeAudioEngineState = {
   analyser: null,
   analyserR: null,
   tunerAnalyser: null,
+  tunerAnalyserL: null,
   tunerAnalyserR: null,
   micGranted: false,
   noSound: false,
   diPlaying: false,
   diSampleId: null,
   diError: null,
+}
+
+/** A project from before channels cannot become two, as a preset can (issue #732). */
+function warnChangedScenes(scenes: readonly number[]): void {
+  if (scenes.length === 0) return
+  const list = scenes.map((s) => s + 1).join(', ')
+  toast.error(`Check ${scenes.length === 1 ? 'scene' : 'scenes'} ${list}`, {
+    description:
+      'A block in this project had more than 4 settings, and there was no room for a second one. These scenes now use channel A of it.',
+    duration: 60_000,
+  })
 }
 
 const LATENCY_BUFFER: Record<string, number> = { interactive: 128, balanced: 256, playback: 512 }
@@ -85,6 +101,8 @@ export function useNativeAudioEngine() {
   const bridgeRef = useRef<OpenAxeBridge | null>(null)
   const inputTapRef = useRef<Float32Array>(new Float32Array(0))
   const outputTapRef = useRef<Float32Array>(new Float32Array(0))
+  /** Null while the tuner follows IN 1, whose signal is the input tap. */
+  const tunerTapRef = useRef<Float32Array | null>(null)
   const inputTapRRef = useRef<Float32Array>(new Float32Array(0))
   const outputTapRRef = useRef<Float32Array>(new Float32Array(0))
   const pollIntervalRef = useRef<number | null>(null)
@@ -137,6 +155,7 @@ export function useNativeAudioEngine() {
                 analyser: null,
                 analyserR: null,
                 tunerAnalyser: null,
+                tunerAnalyserL: null,
                 tunerAnalyserR: null,
                 micGranted: false,
                 noSound: true,
@@ -170,7 +189,7 @@ export function useNativeAudioEngine() {
     const bridge = bridgeRef.current
     if (!bridge) return
     const gainFor = (io: Parameters<typeof liveInputGain>[0]) =>
-      diPlaying ? io.inputGain : liveInputGain(io)
+      diPlaying ? diInputGain(useIOStore.getState()) : liveInputGain(io)
     const pushGain = (gain: number) => {
       void bridge.setInputGain({ gain }).catch(() => {})
     }
@@ -281,6 +300,16 @@ export function useNativeAudioEngine() {
           inputTapRRef.current = new Float32Array(t.r ?? [])
         })
         .catch(() => {})
+      if (useIOStore.getState().tunerInputPort > 0 && shellOwnsAudioDevice()) {
+        void bridge
+          .getTap({ side: 'tuner', frames: TAP_FRAMES })
+          .then((t) => {
+            tunerTapRef.current = new Float32Array(t.l)
+          })
+          .catch(() => {})
+      } else {
+        tunerTapRef.current = null
+      }
       void bridge
         .getTap({ side: 'out', frames: TAP_FRAMES })
         .then((t) => {
@@ -310,7 +339,7 @@ export function useNativeAudioEngine() {
   /**
    * Opens + starts the native stream with independent input/output device
    * ids (the C++ core opens them as separate createDevice(output, input)
-   * names - see apps/desktop/src/audio.cpp's Open()) and builds the
+   * names - see packages/shared/audio/audio.cpp's Open()) and builds the
    * Web-Audio-free context/analyser shims. Shared by the explicit "Power On"
    * path and the no-sound recovery poll below, since both need the identical
    * sequence.
@@ -377,6 +406,11 @@ export function useNativeAudioEngine() {
         const tunerAnalyser = new NativeAnalyser({
           fftSize: 4096,
           sampleRate: actualRate,
+          read: () => tunerTapRef.current ?? inputTapRef.current,
+        })
+        const tunerAnalyserL = new NativeAnalyser({
+          fftSize: 4096,
+          sampleRate: actualRate,
           read: () => inputTapRef.current,
         })
         const tunerAnalyserR = new NativeAnalyser({
@@ -384,7 +418,7 @@ export function useNativeAudioEngine() {
           sampleRate: actualRate,
           read: () => inputTapRRef.current,
         })
-        return { context, analyser, analyserR, tunerAnalyser, tunerAnalyserR }
+        return { context, analyser, analyserR, tunerAnalyser, tunerAnalyserL, tunerAnalyserR }
       }),
     [runExclusive],
   )
@@ -411,14 +445,22 @@ export function useNativeAudioEngine() {
         // what is there and push it into the store, rather than letting
         // bindGraphRig reconcile the store's (browser-storage) idea of the rig
         // onto the core and duplicate or clobber it (issue #300 D1/D2).
+        let known: PresetScene[] | undefined
         if (!shellOwnsAudioDevice()) {
           const adopted = await rig.adoptFromCore()
           if (adopted && adopted.blocks.length > 0) {
             useGraphStore
               .getState()
-              .loadGraph(adopted.blocks, adopted.edges, adopted.masterLevel, adopted.masterMuted)
+              .loadGraph(adopted.blocks, adopted.edges, adopted.masterLevel, adopted.masterMuted, {
+                ...adopted.scenes,
+                hasChannels: adopted.hasChannels,
+              })
+            known = adopted.scenes?.scenes
+            warnChangedScenes(adopted.changedScenes)
           }
         }
+        const { hasChannels, blocks } = useGraphStore.getState()
+        await rig.enableScenes(known, hasChannels, known && blocks)
 
         unbindRef.current = bindGraphRig(useGraphStore, rig)
 
@@ -433,6 +475,7 @@ export function useNativeAudioEngine() {
             analyser: null,
             analyserR: null,
             tunerAnalyser: null,
+            tunerAnalyserL: null,
             tunerAnalyserR: null,
             micGranted: false,
             noSound: true,
@@ -444,11 +487,12 @@ export function useNativeAudioEngine() {
         }
 
         const io = useIOStore.getState()
-        const { context, analyser, analyserR, tunerAnalyser, tunerAnalyserR } = await openAndStart(
-          bridge,
-          resolveDeviceId(io.inputDeviceId),
-          resolveDeviceId(io.outputDeviceId),
-        )
+        const { context, analyser, analyserR, tunerAnalyser, tunerAnalyserL, tunerAnalyserR } =
+          await openAndStart(
+            bridge,
+            resolveDeviceId(io.inputDeviceId),
+            resolveDeviceId(io.outputDeviceId),
+          )
 
         setState({
           status: 'ready',
@@ -458,6 +502,7 @@ export function useNativeAudioEngine() {
           analyser,
           analyserR,
           tunerAnalyser,
+          tunerAnalyserL,
           tunerAnalyserR,
           micGranted: true, // native input is always available (device, not permission)
           noSound: false,
@@ -478,6 +523,55 @@ export function useNativeAudioEngine() {
     [state.status, openAndStart],
   )
 
+  // Low-power mode offer (issue #562): when the device's DSP CPU load stays
+  // above 80% for several seconds, offer to switch loaded slimmable NAM models
+  // to 50% slim size so audio stays glitch-free under thermal throttling.
+  const lowPowerOfferedRef = useRef(false)
+  useEffect(() => {
+    if (state.status !== 'ready' || state.noSound) return
+    const bridge = bridgeRef.current
+    const rig = rigRef.current
+    if (!bridge || !rig) return
+
+    let highLoadStreak = 0
+    const checkLoad = async () => {
+      if (lowPowerOfferedRef.current) return
+      try {
+        const cfg = await bridge.getConfig()
+        if (cfg.running && typeof cfg.cpuLoad === 'number' && cfg.cpuLoad >= 0.8) {
+          highLoadStreak += 1
+        } else {
+          highLoadStreak = 0
+        }
+        if (highLoadStreak >= 3 && useSettingsStore.getState().namQuality > 0.5) {
+          lowPowerOfferedRef.current = true
+          toast.warning('High audio CPU load', {
+            description:
+              'The device is running near its real-time budget. Switch slimmable NAM models to low-power (50%) mode to avoid glitches?',
+            duration: 12_000,
+            action: {
+              label: 'Use slim models',
+              onClick: () => {
+                useSettingsStore.getState().setNamQuality(0.5)
+                for (const id of rig.listBlockIds()) {
+                  const block = rig.getBlock(id) as {
+                    setModelSlimSize?: (n: number) => Promise<void>
+                  } | null
+                  void block?.setModelSlimSize?.(0.5)
+                }
+              },
+            },
+          })
+        }
+      } catch {
+        // Ignore transient bridge errors; next poll retries.
+      }
+    }
+
+    const id = window.setInterval(() => void checkLoad(), 2000)
+    return () => window.clearInterval(id)
+  }, [state.status, state.noSound])
+
   // No-sound recovery: periodically try to open the stream with the user's
   // chosen (or default) input + output devices and switch to normal mode the
   // moment it opens - no user confirmation. Input and output are opened
@@ -494,11 +588,12 @@ export function useNativeAudioEngine() {
       recoveringRef.current = true
       try {
         const io = useIOStore.getState()
-        const { context, analyser, analyserR, tunerAnalyser, tunerAnalyserR } = await openAndStart(
-          bridge,
-          resolveDeviceId(io.inputDeviceId),
-          resolveDeviceId(io.outputDeviceId),
-        )
+        const { context, analyser, analyserR, tunerAnalyser, tunerAnalyserL, tunerAnalyserR } =
+          await openAndStart(
+            bridge,
+            resolveDeviceId(io.inputDeviceId),
+            resolveDeviceId(io.outputDeviceId),
+          )
         setState((s) =>
           s.rig === rig
             ? {
@@ -507,6 +602,7 @@ export function useNativeAudioEngine() {
                 analyser,
                 analyserR,
                 tunerAnalyser,
+                tunerAnalyserL,
                 tunerAnalyserR,
                 micGranted: true,
                 noSound: false,
@@ -535,6 +631,7 @@ export function useNativeAudioEngine() {
     unbindRef.current = null
     inputTapRef.current = new Float32Array(0)
     outputTapRef.current = new Float32Array(0)
+    tunerTapRef.current = null
     inputTapRRef.current = new Float32Array(0)
     outputTapRRef.current = new Float32Array(0)
     const bridge = bridgeRef.current
@@ -550,17 +647,24 @@ export function useNativeAudioEngine() {
     setState(IDLE)
   }, [runExclusive])
 
+  // Android's notification has a Stop button, which stops the engine without the page.
+  useEffect(() => {
+    if (state.status !== 'ready') return
+    const onStopped = () => void powerOff()
+    window.addEventListener('openaxe-audio-stopped', onStopped)
+    return () => window.removeEventListener('openaxe-audio-stopped', onStopped)
+  }, [state.status, powerOff])
+
   // The shared UI (App/GridEditor) reads the stereo rail meters as
   // analyserL/analyserR (issue #385) - the same names the web engine provides.
-  // This hook's historic singular fields (analyser/tunerAnalyser) predate the
-  // stereo meters and stay for their existing consumers (e.g. Tuner); without
-  // these aliases analyserL/tunerAnalyserL are undefined on desktop, and
-  // LiveStereoMeter renders a missing side as silence - a centered signal
-  // then shows only its right bar.
+  // This hook's historic singular `analyser` predates the stereo meters and
+  // stays for its existing consumers; without this alias analyserL is undefined
+  // on desktop, and LiveStereoMeter renders a missing side as silence - a
+  // centered signal then shows only its right bar. (tunerAnalyserL is its own
+  // tap: the tuner can follow IN 2-4 while the meter stays on IN 1.)
   return {
     ...state,
     analyserL: state.analyser,
-    tunerAnalyserL: state.tunerAnalyser,
     powerOn,
     powerOff,
     playDI,

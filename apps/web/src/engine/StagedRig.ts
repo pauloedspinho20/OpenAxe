@@ -2,6 +2,7 @@ import type { BlockKind } from './blocks/Block'
 import type { Jack } from './gridConfig'
 import { canConnect, type ValidatableBlock } from './graphValidation'
 import { RigBlock } from './RigBlock'
+import { openWorkletScenes, type SceneWriter } from './SceneWriter'
 import {
   type RigBlockPort,
   type RigConnectResult,
@@ -65,24 +66,29 @@ class StagedWorkletPort implements RigBlockPort {
     this.worklet.setTrimStaged(blockId, input, output)
   }
 
-  loadModel(blockId: string, json: string, slimSize?: number): Promise<RigModelInfo> {
-    return this.worklet.loadModelStaged(blockId, json, slimSize)
+  loadModel(
+    blockId: string,
+    json: string,
+    slimSize?: number,
+    channel?: number,
+  ): Promise<RigModelInfo> {
+    return this.worklet.loadModelStaged(blockId, json, slimSize, channel)
   }
 
-  unloadModel(blockId: string): Promise<void> {
-    return this.worklet.unloadModelStaged(blockId)
+  unloadModel(blockId: string, channel?: number): Promise<void> {
+    return this.worklet.unloadModelStaged(blockId, channel)
   }
 
   setSlimSize(blockId: string, slimSize: number): Promise<void> {
     return this.worklet.setSlimSizeStaged(blockId, slimSize)
   }
 
-  loadIr(blockId: string, samples: Float32Array): Promise<void> {
-    return this.worklet.loadIrStaged(blockId, samples)
+  loadIr(blockId: string, samples: Float32Array, channel?: number): Promise<void> {
+    return this.worklet.loadIrStaged(blockId, samples, channel)
   }
 
-  unloadIr(blockId: string): Promise<void> {
-    return this.worklet.unloadIrStaged(blockId)
+  unloadIr(blockId: string, channel?: number): Promise<void> {
+    return this.worklet.unloadIrStaged(blockId, channel)
   }
 }
 
@@ -111,6 +117,7 @@ export class StagedRig implements StagedPresetRig {
   private readonly blocks = new Map<string, StagedBlockEntry>()
   private readonly edges = new Map<string, StagedEdge>()
   private settled = false
+  scenes: SceneWriter | null = null
 
   private constructor(worklet: RigWorkletNode) {
     this.worklet = worklet
@@ -123,10 +130,18 @@ export class StagedRig implements StagedPresetRig {
     return new StagedRig(worklet)
   }
 
+  async enableScenes(channels = false): Promise<SceneWriter | null> {
+    this.assertOpen()
+    this.scenes = await openWorkletScenes(this.worklet, true, channels)
+    return this.scenes
+  }
+
   async addBlock(kind: BlockKind, row: number, col: number, id: string): Promise<string> {
     this.assertOpen()
     await this.worklet.addBlockStaged(id, kind, row, col)
-    this.blocks.set(id, { block: new RigBlock(this.port, id, kind), kind, row, col })
+    const block = new RigBlock(this.port, id, kind)
+    block.assets.addressed = this.scenes?.hasChannels(kind) ?? false
+    this.blocks.set(id, { block, kind, row, col })
     return id
   }
 

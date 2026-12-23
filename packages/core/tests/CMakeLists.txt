@@ -1,3 +1,19 @@
+# Where the tests find their data files at run time. An Android build runs them
+# on a device (issue #559), which cannot see this checkout: there the paths point
+# at the copy scripts/android-core-test.sh pushes with adb.
+if(ANDROID)
+  set(OPENAXE_TEST_DATA_DIR "/data/local/tmp/openaxe-core-test/data")
+  set(OPENAXE_TEST_MODELS_DIR "${OPENAXE_TEST_DATA_DIR}/example_models")
+  set(OPENAXE_TEST_GOLDEN_DIR "${OPENAXE_TEST_DATA_DIR}/golden")
+  set(OPENAXE_TEST_FIXTURES_DIR "${OPENAXE_TEST_DATA_DIR}/data")
+  set(OPENAXE_TEST_PARAM_SCHEMA "${OPENAXE_TEST_DATA_DIR}/param_schema.json")
+else()
+  set(OPENAXE_TEST_MODELS_DIR "${NAM_CORE_DIR}/example_models")
+  set(OPENAXE_TEST_GOLDEN_DIR "${CMAKE_CURRENT_SOURCE_DIR}/golden")
+  set(OPENAXE_TEST_FIXTURES_DIR "${CMAKE_CURRENT_SOURCE_DIR}/data")
+  set(OPENAXE_TEST_PARAM_SCHEMA "${CMAKE_CURRENT_SOURCE_DIR}/../param_schema.json")
+endif()
+
 add_executable(graph_validation_test graph_validation_test.cpp)
 target_link_libraries(graph_validation_test PRIVATE openaxe_core)
 add_test(NAME graph_validation_test COMMAND graph_validation_test)
@@ -118,7 +134,7 @@ if(OPENAXE_HAS_NAM_CORE AND OPENAXE_HAS_REVERB_ALGOS AND OPENAXE_HAS_DSPARK)
   target_include_directories(api_state_assets_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src)
   target_link_libraries(api_state_assets_test PRIVATE $<LINK_LIBRARY:WHOLE_ARCHIVE,openaxe_core>)
   target_compile_definitions(api_state_assets_test PRIVATE
-    NAM_CORE_EXAMPLE_MODELS_DIR="${NAM_CORE_DIR}/example_models")
+    NAM_CORE_EXAMPLE_MODELS_DIR="${OPENAXE_TEST_MODELS_DIR}")
   add_test(NAME api_state_assets_test COMMAND api_state_assets_test)
 else()
   message(WARNING "Skipping api_state_assets_test - nam-core/dspark submodules must all be initialized (reverb algorithms need no submodule since #372)")
@@ -136,7 +152,7 @@ if(OPENAXE_HAS_NAM_CORE AND OPENAXE_HAS_REVERB_ALGOS AND OPENAXE_HAS_DSPARK)
   # The slim-size Tier-2 guard case loads a real slimmable capture from the
   # NAM example models, so it needs the same dir define as api_realtime_test.
   target_compile_definitions(api_automation_slots_test PRIVATE
-    NAM_CORE_EXAMPLE_MODELS_DIR="${NAM_CORE_DIR}/example_models")
+    NAM_CORE_EXAMPLE_MODELS_DIR="${OPENAXE_TEST_MODELS_DIR}")
   add_test(NAME api_automation_slots_test COMMAND api_automation_slots_test)
 else()
   message(WARNING "Skipping api_automation_slots_test - nam-core/dspark submodules must all be initialized (reverb algorithms need no submodule since #372)")
@@ -145,6 +161,10 @@ endif()
 add_executable(api_midi_test api_midi_test.cpp)
 target_link_libraries(api_midi_test PRIVATE openaxe_core)
 add_test(NAME api_midi_test COMMAND api_midi_test)
+
+add_executable(multi_io_global_mixer_test multi_io_global_mixer_test.cpp)
+target_link_libraries(multi_io_global_mixer_test PRIVATE openaxe_core)
+add_test(NAME multi_io_global_mixer_test COMMAND multi_io_global_mixer_test)
 
 if(OPENAXE_HAS_NAM_CORE)
   add_executable(nam_amp_test nam_amp_test.cpp)
@@ -157,8 +177,12 @@ if(OPENAXE_HAS_NAM_CORE)
   # whole openaxe_core archive in so every registration actually runs.
   target_link_libraries(nam_amp_test PRIVATE $<LINK_LIBRARY:WHOLE_ARCHIVE,openaxe_core>)
   target_compile_definitions(nam_amp_test PRIVATE
-    NAM_CORE_EXAMPLE_MODELS_DIR="${NAM_CORE_DIR}/example_models")
+    NAM_CORE_EXAMPLE_MODELS_DIR="${OPENAXE_TEST_MODELS_DIR}")
   add_test(NAME nam_amp_test COMMAND nam_amp_test)
+
+  # CPU time per buffer (issue #559). A measurement, so not a CTest test.
+  add_executable(nam_bench ${CMAKE_CURRENT_SOURCE_DIR}/../tools/nam_bench.cpp)
+  target_link_libraries(nam_bench PRIVATE $<LINK_LIBRARY:WHOLE_ARCHIVE,openaxe_core>)
 else()
   message(WARNING "Skipping nam_amp_test - packages/core/third_party/nam-core not initialized")
 endif()
@@ -181,15 +205,72 @@ if(OPENAXE_HAS_NAM_CORE AND OPENAXE_HAS_REVERB_ALGOS AND OPENAXE_HAS_DSPARK)
   target_link_libraries(cab_ir_level_test PRIVATE openaxe_core)
   add_test(NAME cab_ir_level_test COMMAND cab_ir_level_test)
 
+  # How long an IR may be, and which WAV header rates are believed. Same guard
+  # as above.
+  add_executable(cab_ir_limit_test cab_ir_limit_test.cpp)
+  target_link_libraries(cab_ir_limit_test PRIVATE openaxe_core)
+  add_test(NAME cab_ir_limit_test COMMAND cab_ir_limit_test)
+
   # Cab post-IR low/high cuts (issue #373): param surface, bit-identical
   # defaults, stopband attenuation, and a truly dry dry-path. Same guard as
   # engine_test - it drives AudioEngine, which needs all three DSP families.
+  # Reverb algorithm / delay model switches while playing (issue #711).
+  if(OPENAXE_BLOCK_REVERB AND OPENAXE_BLOCK_DELAY)
+    add_executable(scene_type_test scene_type_test.cpp)
+    target_link_libraries(scene_type_test PRIVATE openaxe_core)
+    add_test(NAME scene_reverb_test COMMAND scene_type_test reverb)
+    add_test(NAME scene_delay_test COMMAND scene_type_test delay)
+  endif()
+
+  # Four channels in the blocks that hold a NAM model or an IR (issue #725).
+  add_executable(channel_test channel_test.cpp)
+  target_link_libraries(channel_test PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,openaxe_core>")
+  target_compile_definitions(channel_test PRIVATE NAM_CORE_EXAMPLE_MODELS_DIR="${OPENAXE_TEST_MODELS_DIR}")
+  add_test(NAME channel_rules_test COMMAND channel_test rules)
+  add_test(NAME channel_switch_test COMMAND channel_test switch)
+  add_test(NAME channel_cab_test COMMAND channel_test cab)
+  add_test(NAME channel_dip_test COMMAND channel_test dip)
+  add_test(NAME channel_timing_test COMMAND channel_test timing)
+
+  # Channels in the rig state document, version 3 (issue #729).
+  add_executable(api_channel_state_test api_channel_state_test.cpp)
+  target_link_libraries(api_channel_state_test PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,openaxe_core>")
+  target_compile_definitions(api_channel_state_test PRIVATE NAM_CORE_EXAMPLE_MODELS_DIR="${OPENAXE_TEST_MODELS_DIR}")
+  add_test(NAME api_channel_state_test COMMAND api_channel_state_test)
+
+  # Documents from before channels, with the examples the web app's converter has too (issue #732).
+  add_executable(channel_convert_test channel_convert_test.cpp)
+  target_link_libraries(channel_convert_test PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,openaxe_core>")
+  target_include_directories(channel_convert_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src/serialization)
+  target_compile_definitions(channel_convert_test PRIVATE NAM_CORE_EXAMPLE_MODELS_DIR="${OPENAXE_TEST_MODELS_DIR}"
+                             CORE_TEST_DATA_DIR="${OPENAXE_TEST_FIXTURES_DIR}")
+  add_test(NAME channel_convert_test COMMAND channel_convert_test)
+
+  # Models and IRs loaded in steps while audio plays (issue #730).
+  find_package(Threads REQUIRED)
+  add_executable(asset_load_test asset_load_test.cpp)
+  target_link_libraries(asset_load_test PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,openaxe_core>" Threads::Threads)
+  target_compile_definitions(asset_load_test PRIVATE NAM_CORE_EXAMPLE_MODELS_DIR="${OPENAXE_TEST_MODELS_DIR}")
+  add_test(NAME asset_load_same_test COMMAND asset_load_test same)
+  add_test(NAME asset_load_swap_test COMMAND asset_load_test swap)
+  add_test(NAME asset_load_threads_test COMMAND asset_load_test threads)
+
+  # Eight scenes over every block kind and a full grid (issue #711).
+  add_executable(scene_test scene_test.cpp)
+  target_link_libraries(scene_test PRIVATE openaxe_core)
+  add_test(NAME scene_kinds_test COMMAND scene_test kinds)
+  add_test(NAME scene_grid_test COMMAND scene_test grid)
+  # Scenes through the C API and the rig state document (issue #711).
+  add_executable(api_scene_test api_scene_test.cpp)
+  target_link_libraries(api_scene_test PRIVATE openaxe_core)
+  add_test(NAME api_scene_test COMMAND api_scene_test)
+
   # Bypass toggles without clicks or replayed audio, over every effect kind
   # (issue #644). WHOLE_ARCHIVE: one case loads a real NAM model.
   add_executable(bypass_test bypass_test.cpp)
   target_link_libraries(bypass_test PRIVATE $<LINK_LIBRARY:WHOLE_ARCHIVE,openaxe_core>)
   target_compile_definitions(bypass_test PRIVATE
-    NAM_CORE_EXAMPLE_MODELS_DIR="${NAM_CORE_DIR}/example_models")
+    NAM_CORE_EXAMPLE_MODELS_DIR="${OPENAXE_TEST_MODELS_DIR}")
   add_test(NAME bypass_test COMMAND bypass_test)
 
   add_executable(cab_cuts_test cab_cuts_test.cpp)
@@ -206,7 +287,7 @@ if(OPENAXE_HAS_NAM_CORE AND OPENAXE_HAS_REVERB_ALGOS AND OPENAXE_HAS_DSPARK)
   target_include_directories(dsp_regression_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src)
   target_link_libraries(dsp_regression_test PRIVATE $<LINK_LIBRARY:WHOLE_ARCHIVE,openaxe_core>)
   target_compile_definitions(dsp_regression_test PRIVATE
-    OPENAXE_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden")
+    OPENAXE_GOLDEN_DIR="${OPENAXE_TEST_GOLDEN_DIR}")
   add_test(NAME dsp_regression_test COMMAND dsp_regression_test)
 
   add_executable(smoothing_test smoothing_test.cpp)
@@ -228,7 +309,7 @@ if(OPENAXE_HAS_NAM_CORE AND OPENAXE_HAS_REVERB_ALGOS AND OPENAXE_HAS_DSPARK)
   add_executable(api_realtime_test api_realtime_test.cpp)
   target_link_libraries(api_realtime_test PRIVATE $<LINK_LIBRARY:WHOLE_ARCHIVE,openaxe_core>)
   target_compile_definitions(api_realtime_test PRIVATE
-    NAM_CORE_EXAMPLE_MODELS_DIR="${NAM_CORE_DIR}/example_models")
+    NAM_CORE_EXAMPLE_MODELS_DIR="${OPENAXE_TEST_MODELS_DIR}")
   add_test(NAME api_realtime_test COMMAND api_realtime_test)
 
   # Gapless staged switching (issue #367): drives the C ABI (commit, fade,
@@ -281,7 +362,7 @@ if(OPENAXE_BLOCK_REVERB)
     target_link_libraries(reverb_quality_test PRIVATE openaxe_core)
     target_include_directories(reverb_quality_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src)
     target_compile_definitions(reverb_quality_test PRIVATE
-      OPENAXE_PARAM_SCHEMA="${CMAKE_CURRENT_SOURCE_DIR}/../param_schema.json")
+      OPENAXE_PARAM_SCHEMA="${OPENAXE_TEST_PARAM_SCHEMA}")
     add_test(NAME reverb_quality_test COMMAND reverb_quality_test)
   endif()
 endif()
@@ -360,6 +441,14 @@ if(OPENAXE_BLOCK_SYNTH)
   add_executable(synth_block_test synth_block_test.cpp)
   target_link_libraries(synth_block_test PRIVATE openaxe_core)
   add_test(NAME synth_block_test COMMAND synth_block_test)
+endif()
+
+# Looper block (issue #715): the state table, timing, seams, undo, real-time
+# safety, and its place in the engine.
+if(OPENAXE_BLOCK_LOOPER)
+  add_executable(looper_test looper_test.cpp)
+  target_link_libraries(looper_test PRIVATE openaxe_core)
+  add_test(NAME looper_test COMMAND looper_test)
 endif()
 
 # MIDI into synth blocks (issue #593): parser, lock-free queue, engine

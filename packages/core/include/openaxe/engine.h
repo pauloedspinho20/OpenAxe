@@ -5,14 +5,19 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <shared_mutex>
 #include <string>
+#include <thread>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "openaxe/block.h"
 #include "openaxe/dsp/delay.h"
+#include "openaxe/bar_clock.h"
+#include "openaxe/dsp/looper.h"
 #include "openaxe/dsp/nam_amp.h"
 #include "openaxe/dsp/synth_midi_queue.h"
 #include "openaxe/graph_rig.h"
@@ -44,7 +49,7 @@ using BlockId = int32_t;
 // What AddBlock returns when it refuses: today only for a kind this build has
 // no DSP for (effects.config.json's compiled:false - see generated/
 // enabled_blocks.h). Negative, so it can never collide with a real id, and it
-// matches Connect's existing -1-on-failure convention.
+// matches Connect's existing -1-on-failure convention. Also for a second Looper.
 inline constexpr BlockId kInvalidBlockId = -1;
 using EdgeId = int32_t;
 
@@ -60,6 +65,12 @@ inline constexpr BlockId kOutRailId = -2;
 // 32 MiB; a cab IR WAV 8 MiB. Loaders reject anything larger.
 inline constexpr size_t kMaxModelBytes = 32u * 1024u * 1024u;
 inline constexpr size_t kMaxIrBytes = 8u * 1024u * 1024u;
+
+// Longest IR a cab block installs; the rest is cut, with a short fade. File size
+// alone does not bound an IR, since resampling can multiply its length. Ten seconds
+// is longer than a large hall's decay, and at 192 kHz it still fits kMaxIrBytes as
+// the 32-bit float WAV that LoadIr keeps for saving.
+inline constexpr double kMaxIrSeconds = 10.0;
 
 // ── Automation slot map (issue #121) ─────────────────────────────────────
 // VST3/AU/CLAP hosts require a fixed parameter list declared once at
@@ -81,6 +92,12 @@ inline constexpr int kAutomationSlotCount = 16;
 // FFT the real-time analyser can run.
 inline constexpr uint32_t kBlockTapSize = 4096;
 inline constexpr int kAutomationParamsPerSlot = 32;
+
+// Scenes per preset (issue #711), and the loudest a scene's output level goes.
+inline constexpr int kSceneCount = 8;
+// Channels of an amp, amp+cab, pedal, outboard, space or cab block (issue #725).
+inline constexpr int kChannelCount = 4;
+inline constexpr float kMaxSceneLevel = 3.9810717f;  // +12 dB
 // Slot 0 is permanently the master bus - it never binds to a block.
 inline constexpr int kMasterAutomationSlot = 0;
 
@@ -127,6 +144,8 @@ enum class ReverbControl {
   kDuck,       // percent: turn the reverb down while the input plays
 };
 
+inline constexpr int kLooperStatusFieldCount = 15;  // api.h's OpenAxeLooperStatusField
+
 inline constexpr int kReverbControlCount = 10;  // one per ReverbControl value
 
 struct ParamDescriptor {
@@ -152,6 +171,11 @@ struct HardwareIo {
   int in_channels = 0;
   float* const* out = nullptr;
   int out_channels = 0;
+  // Set by RigSwitch for the retiring engine: only the rail inputs read `in`
+  // (hardware Returns belong to the live engine), each frame scaled by
+  // rail_gain so they fade out with the rest of the old rig.
+  bool rails_only = false;
+  const float* rail_gain = nullptr;  // num_frames long, null = unity
 };
 
 // Outcome of a hardware latency ping (issue #566).
@@ -251,6 +275,11 @@ struct IrAssetSource {
 //   serialized against Process(): the caller must ensure no Process() call
 //   is in flight and none begins until the mutation is done.
 //
+//   CommitAsset without `suspended` is the exception (#730): it changes which model
+//   a channel plays while Process() runs, on the thread that makes the Tier-2 calls.
+//   It fills a lane nobody reads yet, publishes it through an atomic, and frees the
+//   old one only after process_count_ shows that Process() has moved off it.
+//
 //   The two front ends that exist today each guarantee that in their own
 //   way, and no code inside this class assumes one over the other:
 //     - apps/web: the core runs inside the AudioWorklet; every control
@@ -325,6 +354,8 @@ class AudioEngine {
   // All four are safe to call from any thread, concurrently with Process().
   // The one exception is SetParam on an Amp-family block's slim-size param,
   // which forwards synchronously into NAMCore and is Tier 2.
+  // Nullopt for an unknown block. Thread-safe, like the accessors below.
+  std::optional<graph::BlockKind> KindOf(BlockId id) const;
   int ParamCount(BlockId id) const;
   std::optional<ParamDescriptor> ParamInfo(BlockId id, int index) const;
   float GetParam(BlockId id, int index) const;
@@ -357,7 +388,8 @@ class AudioEngine {
   // (attenuate-only, issue #365): peak-normalized commercial IRs otherwise
   // carry ~+20 dB of broadband convolution gain into the block. Quiet IRs
   // install verbatim. The retained save/restore source keeps the original
-  // samples; restore re-runs this same leveling.
+  // samples; restore re-runs this same leveling. An IR longer than kMaxIrSeconds
+  // is cut to that length, in the retained source too.
   void LoadIr(BlockId id, const float* samples, int length);
 
   // Install an IR from the bytes of a WAV file, decoding and - if the file's rate
@@ -366,7 +398,7 @@ class AudioEngine {
   // decoded. This is the entry point for every platform without an
   // AudioContext.decodeAudioData to lean on (desktop, plugin, mobile). Not
   // real-time safe. Same unit-energy leveling as LoadIr; the retained bytes
-  // stay the original file.
+  // stay the original file. An IR longer than kMaxIrSeconds is cut to that length.
   int LoadIrWav(BlockId id, const uint8_t* bytes, size_t size);
   void UnloadIr(BlockId id);
   // Length of the IR installed on the block, 0 if none (or not a cab).
@@ -439,6 +471,153 @@ class AudioEngine {
   // so it must not run concurrently with Process().
   void SetDelayModel(BlockId id, dsp::Delay::Model model);
 
+  // ── Scenes (issue #711) ───────────────────────────────────────────────
+  // Eight versions of the same rig: each scene keeps its own values, bypass,
+  // I/O trims, relay mute, reverb algorithm / delay model, Synth config and output
+  // level. Blocks, cables, models, IRs, relay links and an amp's calibration and
+  // slim size are shared by all of them.
+  //
+  // Every per-block setter and getter here works on the current scene, from the
+  // moment RecallScene returns - also while no audio runs, so a loader can walk
+  // through the scenes and fill them in. An edit that races a recall lands whole
+  // in one scene or the other, never on another type's param.
+  //
+  // A block added later is the same in every scene, but an effect, pedal,
+  // outboard, space or synth is on in the current one only.
+
+  // Give the rig its eight scenes, all copies of how it is now. Tier 2; until
+  // then there is one, and it costs nothing extra. Idempotent.
+  void EnableScenes();
+  bool ScenesEnabled() const { return scenes_enabled_.load(std::memory_order_acquire); }
+  // Back to a rig with one scene, for a document that holds none. Only when it
+  // has no blocks (after ClearTopology). Tier 2.
+  void DisableScenes();
+  // Lock-free, any thread. Process() moves every block over at the start of its
+  // next buffer: effects crossfade to the new values, bypass and trims fade, tails
+  // ring out. The last of several calls wins. False before EnableScenes or out of range.
+  bool RecallScene(int scene);
+  int CurrentScene() const { return scene_.current.load(std::memory_order_acquire); }
+  // Make the calling thread's per-block setters and getters work on `scene`, while
+  // the current one plays on and every other thread keeps editing that. Lock-free.
+  // One thread at a time: false while another holds it. End it from the same thread.
+  bool BeginSceneEdit(int scene);
+  void EndSceneEdit();
+  // What to call a scene, for the UI and the rig document. Any thread but audio.
+  void SetSceneLabel(int scene, std::string name);
+  std::string GetSceneLabel(int scene) const;
+  // Linear gain after the rig and before the master level, 0..kMaxSceneLevel.
+  // Lock-free; glides over 10 ms. No-op before EnableScenes.
+  void SetSceneLevel(int scene, float gain);
+  float GetSceneLevel(int scene) const;
+
+  // ── Channels (issue #727) ─────────────────────────────────────────────
+  // Four models or IRs, each with its own knobs, calibration and I/O trims, in
+  // every block that holds one. A scene then stores which channel a block is on
+  // and its bypass, and an edit is heard in every scene on that channel. Switching
+  // is over within 50 ms, without a gap, unless there is no time to run two models
+  // at once: then the block fades out and back in.
+  //
+  // Tier 2. For a rig without scenes yet: returns false if it has them. What each
+  // block has now becomes channel 0. ClearTopology, then DisableChannels, undoes it.
+  bool EnableChannels();
+  void DisableChannels();  // no-op while the rig has blocks
+  bool ChannelsEnabled() const { return channels_enabled_.load(std::memory_order_acquire); }
+  // Put the scene being edited on another channel. One never used before starts as
+  // a copy of the one it was on, model included. Control thread, but may run while
+  // Process() does. False for other kinds, out of range, or before EnableChannels.
+  bool SelectChannel(BlockId id, int channel);
+  int GetChannel(BlockId id) const;  // of the scene being edited; -1 = has none
+  bool ChannelUsed(BlockId id, int channel) const;
+  // Make `to` the same as `from`, sharing its model or IR. Tier 2. False for other
+  // kinds, out of range, or when `from` was never used.
+  bool CopyChannel(BlockId id, int from, int to);
+  // What a saved rig keeps of one channel; nullopt for one never used. An amp's
+  // calibration is among the params only while it is set.
+  struct ChannelSnapshot {
+    float input_trim = 1.0f;
+    float output_trim = 1.0f;
+    std::vector<std::pair<const char*, float>> params;  // by symbol
+    std::optional<ModelAssetSource> model;
+    std::optional<IrAssetSource> ir;
+  };
+  std::optional<ChannelSnapshot> ReadChannel(BlockId id, int channel) const;
+  // Like BeginSceneEdit, for one channel of one block, heard or not. Also fills a
+  // channel never used before. One at a time, and not inside another.
+  bool BeginChannelEdit(BlockId id, int channel);
+  void EndChannelEdit();
+  // A channel whose model or IR is still on its way (#730). A scene that chooses it
+  // goes on playing what it has until CommitAsset or this clears the mark. Tier 1.
+  bool SetChannelLoading(BlockId id, int channel, bool loading);
+  // Back to never used (#731), so that choosing it starts a new copy. Refused while a
+  // scene is on it. Control thread, no suspend needed.
+  bool ClearChannel(BlockId id, int channel);
+
+  // ── Loading without a pause (issue #730) ──────────────────────────────
+  // A model or IR made ready on its own, away from any rig: in small steps, on any
+  // thread, while Process() runs. CommitAsset then only has to put it in place.
+  class PreparedAsset {
+   public:
+    // For this sample rate and block size only. An empty document or IR unloads.
+    static std::unique_ptr<PreparedAsset> Model(std::string json, double sample_rate, int max_block_size,
+                                                double slim_size = -1.0);
+    static std::unique_ptr<PreparedAsset> IrWav(std::vector<uint8_t> bytes, double sample_rate, int max_block_size);
+    static std::unique_ptr<PreparedAsset> Ir(std::vector<float> samples, double sample_rate, int max_block_size);
+    ~PreparedAsset();
+    enum class Status { kMore, kReady, kFailed };
+    Status Step();
+    Status Finish();  // all steps left
+    std::string name, path;  // kept with the asset, see SetModelSourceInfo
+
+   private:
+    friend class AudioEngine;
+    struct State;
+    explicit PreparedAsset(std::unique_ptr<State> state);
+    std::unique_ptr<State> state_;
+  };
+  enum class CommitResult {
+    kDone,
+    kRejected,      // not ready, the wrong kind of block, or another rate or block size
+    kBusy,          // an earlier one is still fading: try again in a few ms
+    kNeedsSuspend,  // call again with `suspended`
+  };
+  // Put a ready asset into a channel, or into a block without channels (-1: the one
+  // being edited). Without `suspended` this may run while Process() does, on the
+  // control thread: a channel that plays then crossfades to it, as in a switch. It
+  // needs channels, and answers kNeedsSuspend where the block's delay would grow.
+  // With `suspended` it is Tier 2 and always works. Takes the asset only on kDone.
+  CommitResult CommitAsset(BlockId id, int channel, std::unique_ptr<PreparedAsset>& asset, bool suspended);
+
+  // Share of real time the whole rig may take, as measured, before a switch fades
+  // out and in instead of running both models. Any thread; mostly for tests.
+  void SetChannelLoadLimit(float share) { channel_load_limit_.store(share, std::memory_order_relaxed); }
+
+  // Change the current scene's ReverbAlgorithm or dsp::Delay::Model without
+  // interrupting the sound: the old type rings out while the new one plays.
+  // Each scene remembers the values it gave each type. Allocates when no scene
+  // has used the type yet, on the control thread, but may run while Process()
+  // does; not concurrently with other control-thread calls. False for other
+  // kinds, an unknown type, or before EnableScenes and Reset.
+  bool SetBlockType(BlockId id, int type);
+  // Free the types no scene uses any more. Tier 2: it cuts their tails.
+  void ReleaseUnusedTypes();
+  // How many DSPs the block's last buffer ran, counting the ones ringing or
+  // fading out under the current one. 0 = bypassed and silent, or a kind that
+  // never needs more than one.
+  int RunningLanes(BlockId id) const;
+
+  // One scene of one block, whichever scene is current. Allocates; reads only
+  // what SetParam and friends write, so audio may keep running.
+  struct SceneSnapshot {
+    int type = 0;  // ReverbAlgorithm or dsp::Delay::Model; 0 for other kinds
+    bool bypassed = false;
+    bool relay_muted = false;
+    float input_trim = 1.0f;
+    float output_trim = 1.0f;
+    std::vector<std::pair<const char*, float>> params;  // by symbol, without shared ones
+    std::vector<int32_t> synth_config;  // Synth only, by dsp::SynthConfigField
+  };
+  std::optional<SceneSnapshot> ReadScene(BlockId id, int scene) const;
+
   // ── Per-block state readers for serialization (issue #119) ───────────
   // The algorithm/model choices are not params - they decide which DSP object
   // backs the block - so they need their own getters. Defaults (kHall /
@@ -474,6 +653,28 @@ class AudioEngine {
   // (transport stop, panic). Tier 1, same producer rule.
   void SynthAllNotesOff();
   uint64_t SynthMidiDropped() const;
+
+  // The rig's Looper (#715). Commands act `sample_offset` frames into the next
+  // Process() call, or a later one (up to 2 s ahead), and are dropped in a rig
+  // without one. Tier 1, lock-free, from any number of threads.
+  void PushLooperCommand(dsp::LooperCommand command, int sample_offset);
+  // The same from a footswitch, which may or may not say when it is let go; only
+  // the Cycle action cares. Any thread.
+  void PressLooperPedal(dsp::LooperCommand command, bool has_release, int sample_offset);
+  void ReleaseLooperPedal(dsp::LooperCommand command, int sample_offset);
+  // Fills the first `count` fields, in api.h's OpenAxeLooperStatusField order,
+  // as of the last processed buffer. False without a Looper. Tier 1.
+  bool GetLooperStatus(int32_t* out, int count) const;
+  // The bar the Looper follows when its Sync is on (#718), or null. Goes on to the
+  // next rig with the session state. Not while Process() runs.
+  void SetBarClock(core::BarClock* clock) { bar_clock_.store(clock, std::memory_order_relaxed); }
+  // Moves a loop out of or into the Looper (#717); see dsp::LoopTransfer. On the
+  // audio thread between Process() calls, or while nothing is processed.
+  int TransferLoop(dsp::LoopTransfer op, int offset, float* audio, int frames);
+  // The same from one other thread, which waits while Process() does it. False when
+  // that did not happen within `timeout_ms`: nothing is processing audio.
+  bool TransferLoopWhileProcessing(dsp::LoopTransfer op, int offset, float* audio, int frames, int timeout_ms,
+                                   int* result);
 
   // Whether an amp-family block's input/output-level param currently holds a
   // value worth serializing: true when the loaded model itself defined the
@@ -562,7 +763,13 @@ class AudioEngine {
   struct AutomationSlotSnapshot {
     int slot;
     BlockId block;
+    int type;  // see SetAutomationSlotType
   };
+  // With scenes, a reverb or delay slot's entries keep the meaning they had when
+  // it was bound: they are the params of that type, found by symbol in whichever
+  // type the current scene uses. One that type lacks does nothing (issue #711).
+  // This picks another type, for a loader; false for other kinds.
+  bool SetAutomationSlotType(int slot, int type);
   std::vector<AutomationSlotSnapshot> ListBoundAutomationSlots() const;
 
   // ── Bypass / master bus (real-time safe, lock-free) ──────────────────
@@ -626,7 +833,8 @@ class AudioEngine {
   // Adds a binding, deduping as midiStore does: any existing mapping whose
   // action key == the new action's key, or whose match key == the new match's
   // key, is removed first. Returns true on success (false for invalid match/action).
-  bool AddMidiMapping(const midi::MidiMatch& match, const midi::MidiAction& action);
+  bool AddMidiMapping(const midi::MidiMatch& match, const midi::MidiAction& action,
+                      bool has_release = false);
   // Removes the mapping at `index`; false if out-of-range.
   bool RemoveMidiMapping(size_t index);
   // Removes every mapping and cancels any active learn.
@@ -653,6 +861,7 @@ class AudioEngine {
   // kLearnCompleted when learn mode was active and consumed the message.
   MidiHandleResult HandleMidiMessage(const uint8_t* data, size_t size,
                                      int32_t sample_offset = 0);
+  int32_t MidiSceneChanges() const { return midi_scene_changes_.load(std::memory_order_acquire); }
 
   // ── Session-state carryover for gapless switching (issue #367) ──────
   // Copies session-level (non-preset) state from `other` into this engine:
@@ -681,6 +890,36 @@ class AudioEngine {
   float GetInputMeter(BlockId id) const;  // peak |sample| at the block's input (post input trim), 0 if unknown
   // Peak of one mixer input after its strip, before the sum; -1 if there is none.
   float GetMixerInputMeter(BlockId id, int input) const;
+
+  // ── Multi-I/O rail ports (issue #697) ────────────────────────────────
+  // Logical ports 0..kMaxRailInputs-1 (IN 1..4) and 0..kMaxRailOutputs-1
+  // (OUT 1..4). All setters/getters are Tier 1 (lock-free atomics) and
+  // carried across gapless switches in ImportSessionStateFrom.
+  // hw_code follows DecodeRelayHardware: 0 = default/unmapped, 1..16 = mono
+  // interface channel (1-based), 100+N = stereo pair N,N+1 (1-based).
+  void SetRailInputConfig(int port, int hw_code, float trim, bool muted);
+  void SetRailOutputConfig(int port, int hw_code, float level, bool muted);
+  int GetRailInputHwCode(int port) const;
+  int GetRailOutputHwCode(int port) const;
+  float GetRailInputMeter(int port) const;
+  float GetRailOutputMeter(int port) const;
+  // When true, Process() populates rail_out_{l,r}_[0..3] without summing
+  // ports 1..3 directly into hardware.out (used when OpenAxeGlobalMixer owns
+  // final multi-port mixing + hardware output summing). Default false.
+  void SetRailAuxHwBypass(bool bypass);
+  // Real-time safe copy of the last Process() call's rail output port buffer
+  // (post per-port level/mute and preset level/mute).
+  void CopyRailOutput(int port, float* out_l, float* out_r, int num_frames) const;
+  // The same for a rail input port (post trim and mutes), for the tuner tap.
+  void CopyRailInput(int port, float* out_l, float* out_r, int num_frames) const;
+  // Process thread only: the rail output buffers of the last Process() call,
+  // so RigSwitch can blend the retiring engine into them. False if out of range.
+  bool RailOutputBuffers(int port, int num_frames, float*& left, float*& right);
+  // Who feeds the rail inputs. audition_port >= 0 sends the primary `input`
+  // (a DI take) to that port alone and silences every other one; -1 is normal
+  // live routing. live_muted silences ports that read the interface directly,
+  // which the front end's own input trim cannot reach (issue #422).
+  void SetRailLiveState(int audition_port, bool live_muted);
   // Analysis tap: off by default. See BlockState::tap_enabled.
   void SetMasterTap(bool enabled);
   int GetMasterSamples(float* out, int count) const;
@@ -725,6 +964,78 @@ class AudioEngine {
   void ComputeLatencyCompensation();
   std::vector<EdgeDelayLine> edge_lines_;
 
+  // A gain on its way to a new value, audio thread only.
+  struct GainGlide {
+    float now = -1.0f;  // negative: not processed yet, start at the target
+    float target = 0.0f;
+    float step = 0.0f;
+    // Aim at `to`, `frames` samples away; at once when not `gliding` already.
+    void Aim(float to, bool glide, int frames) {
+      if (now < 0.0f || (!glide && now == target)) {
+        now = target = to;
+      } else if (to != target) {
+        target = to;
+        step = (to > now ? to - now : now - to) / static_cast<float>(frames > 0 ? frames : 1);
+      }
+    }
+    bool Unity() const { return now == 1.0f && target == 1.0f; }
+    float Next() {
+      if (now < target) now = now + step < target ? now + step : target;
+      else if (now > target) now = now - step > target ? now - step : target;
+      return now;
+    }
+  };
+
+  // Scenes (issue #711).
+  struct SceneSelection {
+    std::atomic<int> current{0};
+    // Who edits another scene, and which. `editor` is set before `edited`.
+    std::atomic<int> edited{kNoEdit};
+    std::atomic<std::thread::id> editor{};
+    static constexpr int kNoEdit = -1;
+    static constexpr int kClaimed = -2;
+    // The scene the calling thread edits.
+    int ForThisThread() const {
+      const int other = edited.load(std::memory_order_acquire);
+      if (other >= 0 && editor.load(std::memory_order_relaxed) == std::this_thread::get_id()) return other;
+      return current.load(std::memory_order_acquire);
+    }
+  };
+  SceneSelection scene_;
+  // Which channel of which block one thread edits, whatever its scene is on.
+  // `block` and `editor` are set before `edited`.
+  struct ChannelEdit {
+    std::atomic<int> edited{SceneSelection::kNoEdit};
+    std::atomic<std::thread::id> editor{};
+    std::atomic<const BlockState*> block{nullptr};
+    // -1 unless the calling thread edits a channel of `of`.
+    int ForThisThread(const BlockState* of) const {
+      const int channel = edited.load(std::memory_order_acquire);
+      return channel >= 0 && block.load(std::memory_order_relaxed) == of &&
+                     editor.load(std::memory_order_relaxed) == std::this_thread::get_id()
+                 ? channel
+                 : -1;
+    }
+  };
+  ChannelEdit channel_edit_;
+  std::atomic<bool> channels_enabled_{false};
+  // Odd while Process() runs; tells the control thread when a lane is out of use.
+  std::atomic<uint64_t> process_count_{0};
+  // What a capture at the usual rate is late by here. Every block with channels is at
+  // least this late, so that its first model can arrive without shifting the timing.
+  int usual_model_latency_ = 0;
+  std::atomic<float> channel_load_limit_{0.8f};
+  // Audio thread only, as shares of real time: the rig without any second model
+  // (negative = not measured), and the second models running in this buffer.
+  float steady_load_ = -1.0f;
+  float switch_load_ = 0.0f;
+  mutable std::mutex scene_labels_mutex_;
+  std::array<std::string, kSceneCount> scene_labels_;
+  std::atomic<bool> scenes_enabled_{false};
+  std::array<std::atomic<float>, kSceneCount> scene_levels_{1.0f, 1.0f, 1.0f, 1.0f,
+                                                            1.0f, 1.0f, 1.0f, 1.0f};
+  GainGlide scene_glide_;
+
   // Unguarded: only for Process()'s routing loop (the audio thread), which
   // relies on the suspend handshake around AddBlock/RemoveBlock (not this
   // mutex) to guarantee block_states_ never mutates while Process() runs.
@@ -758,8 +1069,55 @@ class AudioEngine {
   void RefreshReverbControlSlots(BlockState& state);
   // Shared tail of LoadNamModel/LoadNamModelJson - see the definition.
   void AdoptLoadedModel(BlockState& state, dsp::NamAmp& amp);
+  static void SeedModelParams(BlockState& state, const dsp::NamAmp& amp);
   void ApplyRealtimeParams(BlockState& state);
   void RunDsp(BlockState& state, int start, int num_frames);
+  struct SceneSettings;
+  struct ChannelSettings;
+  struct CabVoice;
+  struct Lane;
+  struct TailMix;
+  void AllocateScenes(BlockState& state);
+  bool PrepareLane(BlockState& state, int type);
+  static void SelectType(BlockState& state, int type);
+  static void DropUnusedLanes(BlockState& state);
+  static std::unique_ptr<Lane> CloneLane(const Lane& lane, double sample_rate);
+  void AllocateChannels(BlockState& state);
+  static bool FillChannel(BlockState& state, int channel);
+  void InstallIr(BlockState& state, const std::vector<float>& samples, std::vector<uint8_t> source_wav);
+  bool GiveOwnVoice(BlockState& state);
+  static bool SameAsset(const Lane& a, const Lane& b);
+  void RetireLanes(BlockState& state);
+  static std::optional<ModelAssetSource> ModelAssetOf(const Lane& lane, const ChannelSettings& settings);
+  static std::optional<IrAssetSource> IrAssetOf(const Lane& lane, const ChannelSettings& settings);
+  static int FreeVoiceFor(const BlockState& state, int channel);
+  std::unique_ptr<Lane> NewVoice(const Lane& like) const;
+  template <typename Load>
+  std::optional<dsp::NamLoadError> LoadModelInto(BlockState& state, const std::string& path, Load&& load);
+  void SplitVoice(BlockState& state);
+  static void ShareVoice(BlockState& state);
+  void SetSlimSize(BlockState& state, float value);
+  static void DropUnusedVoices(BlockState& state);
+  void PrepareChannelLanes(BlockState& state);
+  void TakeChannel(BlockState& state, int scene, int num_frames);
+  void SwitchChannels(BlockState& state, int num_frames);
+  static void DelayBypassed(BlockState& state, float gain, int num_frames);
+  void Follow(float& load, double spent_s, int num_frames) const;
+  void TakeScene(BlockState& state, int scene);
+  static void SettleLanes(BlockState& state);
+  // One pass of the playing lane over the block's buffers: params eased and
+  // applied, DSP, engine mix and level. `dry_l/r`, if given, is the input already
+  // delayed to meet a wet path that lags it.
+  struct RunOptions {
+    bool bypassed = false;
+    bool measure_tail = false;
+    bool ringing = false;
+    const float* dry_l = nullptr;
+    const float* dry_r = nullptr;
+  };
+  void RunLane(BlockState& state, int num_frames, const RunOptions& options);
+  void CrossfadeLanes(BlockState& state, int num_frames, RunOptions options);
+  bool RunRingingLanes(BlockState& state, int num_frames);
   bool SplitTailBypass(BlockState& state, bool bypassed, int num_frames);
   void JoinTailBypass(BlockState& state, bool bypassed, int num_frames);
   bool BeginFadeBypass(BlockState& state, bool bypassed, int num_frames);
@@ -779,6 +1137,7 @@ class AudioEngine {
   // (index assumed valid). Shares the single std::visit over the live
   // DspVariant between ParamInfo and RefreshReverbControlSlots.
   static std::optional<ParamDescriptor> ParamInfoOf(const BlockState& state, int index);
+  static std::optional<ParamDescriptor> ParamInfoOf(const BlockState& state, const Lane& lane, int index);
   // How many sub-blocks to split a buffer into for the SetParam-style ramp
   // (generic DSP wrappers and the amp tone stack). See definition in engine.cpp.
   static int SubBlocksForSmoothing(int num_frames, double sample_rate, const BlockState& state);
@@ -796,12 +1155,19 @@ class AudioEngine {
   struct AutomationSlotState {
     bool bound = false;
     BlockId block = -1;
+    int type = 0;  // the block's type when bound
     mutable float mirror[kAutomationParamsPerSlot] = {};
     bool dirty[kAutomationParamsPerSlot] = {};
   };
   // Pushes the slot's remembered values into its bound block (no-op entries:
-  // unbound, param index beyond the block's table). Shared by Bind and Set.
+  // unbound, param index beyond the block's table), for Bind.
   void ApplySlotMirror(AutomationSlotState& state);
+  // Just one of them, for Set: a scene keeps its own values for the others.
+  void ApplySlotEntry(const AutomationSlotState& state, int entry);
+  // What an entry is called, and which param of the bound block it reaches now
+  // (-1 = none). They differ only when a scene uses another type.
+  std::optional<ParamDescriptor> SlotEntryInfo(const AutomationSlotState& state, int entry) const;
+  int SlotEntryParam(const AutomationSlotState& state, int entry) const;
 
   // Rebuilds exec_order_ (blocks sorted by column) and routing_ (flattened
   // edges) from rig_'s current topology. Called after every topology
@@ -850,8 +1216,31 @@ class AudioEngine {
   // guarantees as routing_: only ever read by Process(), rebuilt under the
   // suspend handshake on every topology change.
   std::vector<std::vector<RoutingEdge>> incoming_;
-  std::vector<float> ext_in_l_;
-  std::vector<float> ext_in_r_;
+  std::array<std::vector<float>, graph::kMaxRailInputs> rail_in_l_;
+  std::array<std::vector<float>, graph::kMaxRailInputs> rail_in_r_;
+  std::array<std::vector<float>, graph::kMaxRailOutputs> rail_out_l_;
+  std::array<std::vector<float>, graph::kMaxRailOutputs> rail_out_r_;
+  std::vector<float> scene_gain_;  // the scene's output level, per sample
+
+  struct RailInputConfig {
+    std::atomic<int> hw_code{0};
+    std::atomic<float> trim{1.0f};
+    std::atomic<bool> muted{false};
+    std::atomic<float> meter{0.0f};
+    int meter_hold = 0;
+  };
+  struct RailOutputConfig {
+    std::atomic<int> hw_code{0};
+    std::atomic<float> level{1.0f};
+    std::atomic<bool> muted{false};
+    std::atomic<float> meter{0.0f};
+    int meter_hold = 0;
+  };
+  std::array<RailInputConfig, graph::kMaxRailInputs> rail_in_cfg_;
+  std::array<RailOutputConfig, graph::kMaxRailOutputs> rail_out_cfg_;
+  std::atomic<bool> rail_aux_hw_bypass_{false};
+  std::atomic<int> rail_audition_port_{-1};
+  std::atomic<bool> rail_live_muted_{false};
 
   // Synth MIDI (#593): the producer-side queue, and the audio thread's
   // offset-sorted list of drained events not yet past (offsets relative to
@@ -865,6 +1254,33 @@ class AudioEngine {
   std::atomic<uint64_t> synth_pending_dropped_pub_{0};
   void PrepareSynthMidi(int num_frames);
   void DeliverSynthMidi(BlockState& state, int start, int end);
+
+  // Looper commands (#715) on their way to the audio thread, one per slot, 0 when
+  // free. Several threads may send them (screen, MIDI), unlike synth MIDI. A full
+  // queue (nothing is processing audio) drops the new one.
+  static constexpr uint32_t kLooperQueue = 64;
+  std::array<std::atomic<uint64_t>, kLooperQueue> looper_queue_{};
+  std::atomic<uint32_t> looper_written_{0};
+  std::atomic<uint32_t> looper_read_{0};
+  std::atomic<bool> has_looper_{false};
+  std::atomic<core::BarClock*> bar_clock_{nullptr};
+  std::array<std::atomic<int32_t>, kLooperStatusFieldCount> looper_status_{};
+  void DrainLooperCommands(dsp::Looper* looper);
+  void PublishLooper(const dsp::Looper& looper);
+  // A transfer handed to the audio thread, which takes it (kPosted to kRunning), does
+  // a part of it per buffer, and hands it back (kPosted, or kDone).
+  enum class LoopRequestState : uint8_t { kIdle, kPosted, kRunning, kDone };
+  struct LoopRequest {
+    dsp::LoopTransfer op = dsp::LoopTransfer::kReadBegin;
+    int offset = 0;
+    float* audio = nullptr;
+    int frames = 0;
+    int moved = 0;
+    int result = 0;
+  };
+  std::atomic<LoopRequestState> loop_request_state_{LoopRequestState::kIdle};
+  LoopRequest loop_request_;
+  void ServeLoopRequest(dsp::Looper& looper, int num_frames);
 
   // Hardware latency ping (issue #566). Start allocates and arms (Tier 2);
   // Process() plays/records while ping_state_ is kRunning and flips it to
@@ -896,6 +1312,7 @@ class AudioEngine {
   // reading and, when learning, upgrades to exclusive to bind.
   mutable std::shared_mutex midi_mutex_;
   std::vector<midi::MidiMapping> midi_mappings_;
+  std::atomic<int32_t> midi_scene_changes_{0};
   std::optional<midi::MidiAction> midi_learn_target_;
 };
 

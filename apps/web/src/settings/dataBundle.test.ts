@@ -5,23 +5,22 @@ import { Tone3000Library, useTone3000Library } from '../tone3000/library'
 import { clearTokens, setTokens } from '../tone3000/client'
 import {
   clearStore,
+  LEGACY_STORES,
   STORE_ASSETS,
   STORE_LIBRARY,
-  STORE_PRESETS,
-  STORE_PRESET_BANK,
-  STORE_SCENES,
-  STORE_MIDI,
+  STORE_LOOPS,
+  STORE_RIGS,
+  STORE_RIG_LIST,
+  STORE_RIG_MIDI,
 } from '../storage/db'
+import { kvGetAll, kvPut } from '../storage/kv'
 import { putCachedAsset, getCachedAsset } from '../engine/assetCache'
 import { listPresets, savePreset } from '../presets/presetStore'
 import type { Preset } from '../presets/types'
 import { createEmptyPresetBank, loadPresetBank, savePresetBank } from '../presets/presetBankStore'
-import { loadSceneBank, saveSceneBank } from '../scenes/sceneBankStore'
-import type { SceneBank } from '../scenes/types'
 import { DEFAULT_MIDI_CONFIG, loadMidiConfig, saveMidiConfig } from '../midi/midiConfigStore'
 import type { MidiConfig } from '../midi/midiConfigStore'
 import { flushPresetBank, usePresetBankStore } from '../state/presetBankStore'
-import { flushSceneBank, useSceneStore } from '../state/sceneStore'
 import { useIOStore } from '../state/ioStore'
 import { useSettingsStore, type StoredSoundFont } from '../state/settingsStore'
 import { useTempoStore } from '../state/tempoStore'
@@ -64,24 +63,12 @@ function makePreset(id = 'p1', name = 'Clean'): Preset {
   }
 }
 
-function makeSceneBank(): SceneBank {
-  return {
-    id: 'default',
-    version: 1,
-    scenes: [],
-    activeScene: 0,
-    activeSlot: 0,
-    updatedAt: 2000,
-  }
-}
-
 function makeMidiConfig(): MidiConfig {
   return { ...DEFAULT_MIDI_CONFIG, selectedInputId: 'input-1' }
 }
 
 async function seed() {
   await savePreset(makePreset())
-  await saveSceneBank(makeSceneBank())
   const presetBank = createEmptyPresetBank()
   presetBank.slots[0] = 'p1'
   await savePresetBank(presetBank)
@@ -132,10 +119,9 @@ describe('dataBundle', () => {
     // Reset every persisted store so tests don't leak into each other.
     await clearStore(STORE_ASSETS)
     await clearStore(STORE_LIBRARY)
-    await clearStore(STORE_PRESETS)
-    await clearStore(STORE_SCENES)
-    await clearStore(STORE_MIDI)
-    await clearStore(STORE_PRESET_BANK)
+    await clearStore(STORE_RIGS)
+    await clearStore(STORE_RIG_MIDI)
+    await clearStore(STORE_RIG_LIST)
   })
 
   afterEach(async () => {
@@ -150,10 +136,9 @@ describe('dataBundle', () => {
       await seed()
       const bundle = await buildDataBundle()
 
-      expect(bundle.version).toBe(1)
+      expect(bundle.version).toBe(3)
       expect(bundle.presets).toHaveLength(1)
       expect(bundle.presets[0]!.name).toBe('Clean')
-      expect(bundle.sceneBank?.id).toBe('default')
       expect(bundle.presetBank?.slots[0]).toBe('p1')
       expect(bundle.midiConfig.selectedInputId).toBe('input-1')
       expect(bundle.library).toHaveLength(1)
@@ -182,7 +167,7 @@ describe('dataBundle', () => {
       const bundle = await buildDataBundle()
       const file = new File([JSON.stringify(bundle)], 'backup.json', { type: 'application/json' })
       const parsed = await readDataBundleFromFile(file)
-      expect(parsed.version).toBe(1)
+      expect(parsed.version).toBe(3)
       expect(parsed.presets).toHaveLength(bundle.presets.length)
     })
 
@@ -201,11 +186,15 @@ describe('dataBundle', () => {
       await expect(readDataBundleFromFile(file)).rejects.toThrow(/version/)
     })
 
+    it.each([1, 2])('refuses a backup from before channels (version %i)', async (version) => {
+      const file = new File([JSON.stringify({ version, presets: [] })], 'old.json')
+      await expect(readDataBundleFromFile(file)).rejects.toThrow(/older version of OpenAxe/)
+    })
+
     it('fills defaults for optional fields', async () => {
-      const file = new File([JSON.stringify({ version: 1 })], 'min.json')
+      const file = new File([JSON.stringify({ version: 3 })], 'min.json')
       const parsed = await readDataBundleFromFile(file)
       expect(parsed.presets).toEqual([])
-      expect(parsed.sceneBank).toBeNull()
       expect(parsed.presetBank).toBeNull()
       expect(parsed.midiConfig).toEqual(DEFAULT_MIDI_CONFIG)
       expect(parsed.library).toEqual([])
@@ -228,7 +217,7 @@ describe('dataBundle', () => {
       const file = new File(
         [
           JSON.stringify({
-            version: 1,
+            version: 3,
             sound: {
               midiEngine: 'core',
               activeSoundFontId: 'gone',
@@ -257,7 +246,7 @@ describe('dataBundle', () => {
 
     it('coerces onboardingDismissed to a boolean and preserves a string theme', async () => {
       const file = new File(
-        [JSON.stringify({ version: 1, onboardingDismissed: 'yes', theme: 'light' })],
+        [JSON.stringify({ version: 3, onboardingDismissed: 'yes', theme: 'light' })],
         'min.json',
       )
       const parsed = await readDataBundleFromFile(file)
@@ -268,10 +257,9 @@ describe('dataBundle', () => {
 
   function minimalBundle(): DataBundle {
     return {
-      version: 1,
+      version: 3,
       exportedAt: Date.now(),
       presets: [],
-      sceneBank: null,
       presetBank: null,
       midiConfig: { ...DEFAULT_MIDI_CONFIG },
       library: [],
@@ -301,9 +289,6 @@ describe('dataBundle', () => {
       const presets = await listPresets()
       expect(presets.map((p) => p.name).sort()).toEqual(['Clean'])
 
-      const bank = await loadSceneBank()
-      expect(bank?.id).toBe('default')
-
       const presetBank = await loadPresetBank()
       expect(presetBank?.slots[0]).toBe('p1')
 
@@ -319,26 +304,18 @@ describe('dataBundle', () => {
 
     it('resets hydrated bank stores so reload pagehide/flush cannot overwrite imported banks', async () => {
       const bundle = await seededBundle()
-      // Simulate a hydrated app with a different (empty) scene & preset bank
+      // Simulate a hydrated app with a different (empty) preset list
       // plus a pending debounced edit right before importing a backup.
       usePresetBankStore.getState().hydrate(createEmptyPresetBank())
       usePresetBankStore.getState().setSlot(0, 'stale-preset')
-      useSceneStore.getState().hydrate({
-        ...makeSceneBank(),
-        activeScene: 5,
-      })
-      useSceneStore.getState().renameScene(0, 'Stale Scene')
 
       await importDataBundle(bundle)
 
       // Simulate the pagehide flush that fires on window.location.reload().
       flushPresetBank()
-      flushSceneBank()
 
       expect(usePresetBankStore.getState().hydrated).toBe(false)
-      expect(useSceneStore.getState().hydrated).toBe(false)
       expect((await loadPresetBank())?.slots[0]).toBe('p1')
-      expect((await loadSceneBank())?.activeScene).toBe(0)
     })
 
     it('writes theme, onboarding, io, and namQuality side state', async () => {
@@ -350,6 +327,11 @@ describe('dataBundle', () => {
       expect(useIOStore.getState().inputChannel).toBe('stereo')
       expect(useIOStore.getState().latencyHint).toBe('balanced')
       expect(useSettingsStore.getState().namQuality).toBe(0.75)
+    })
+
+    it('writes an empty preset list, so that no starters are added on the next start', async () => {
+      await importDataBundle(minimalBundle())
+      expect((await loadPresetBank())?.slots.every((slot) => slot === null)).toBe(true)
     })
 
     it('round-trips the General tab, sound engine, output channel, tempo and VISUALS', async () => {
@@ -477,6 +459,20 @@ describe('dataBundle', () => {
       expect(stats.bytes).toBe(7)
     })
 
+    it('saved loops stay out of a backup and survive an import and a cache clear (#717)', async () => {
+      await putCachedAsset('loop:x', new Blob(['loop']))
+      await kvPut(STORE_LOOPS, { id: 'x', name: 'Riff' })
+      const bundle = await buildDataBundle()
+      expect(bundle.assets.map((a) => a.id)).not.toContain('loop:x')
+      await importDataBundle(bundle)
+      await clearAssetCache()
+      expect(await getCachedAsset('loop:x')).not.toBeNull()
+      expect(await kvGetAll(STORE_LOOPS)).toHaveLength(1)
+      await deleteAllData({ signOutTone3000: false })
+      expect(await getCachedAsset('loop:x')).toBeNull()
+      expect(await kvGetAll(STORE_LOOPS)).toEqual([])
+    })
+
     it('clearAssetCache keeps SoundFonts, which settings still list as installed', async () => {
       await putCachedAsset('soundfont:custom-1', new Blob([new Uint8Array([1, 2])]))
       await putCachedAsset('model-1', new Blob([new Uint8Array([1])]))
@@ -507,9 +503,11 @@ describe('dataBundle', () => {
           seenViewHints: { learn: true },
         }),
       )
+      for (const store of LEGACY_STORES) await kvPut(store, { id: 'old' })
       await deleteAllData({ signOutTone3000: false })
 
       expect(await listPresets()).toEqual([])
+      for (const store of LEGACY_STORES) expect(await kvGetAll(store)).toEqual([])
       expect(await getAssetCacheStats()).toEqual({ count: 0, bytes: 0 })
       expect(await loadPresetBank()).toBeNull()
       expect(localStorage.getItem(THEME_KEY)).toBeNull()

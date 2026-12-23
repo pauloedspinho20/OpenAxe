@@ -2,7 +2,9 @@ import { useCallback, useMemo, useRef, useState } from 'react'
 
 import type { AudioEngineActions, AudioEngineState } from '@/hooks/useAudioEngine'
 import { useGraphStore } from '../../../state/graphStore'
+import { cardLetter } from '../ChannelSelector/channelText'
 import { useIOStore } from '../../../state/ioStore'
+import { minRequiredChannels } from '../../../state/channelRouting'
 import type { GraphRig } from '../../../engine/GraphRig'
 import { GRID_ROWS, GRID_COLS, IN_RAIL, OUT_RAIL, jack, jackKey } from '../../../engine/gridConfig'
 import type { BlockKind } from '../../../engine/blocks/Block'
@@ -23,7 +25,9 @@ import { TunerDialog } from '../TunerDialog/TunerDialog'
 import { Tuner } from '@/components/Tuner/Tuner'
 import { blockInstanceLabel } from '../blockOptions'
 import { BlockActionSheet } from '../BlockActionSheet/BlockActionSheet'
+import { CopyToScenesDialog } from '../CopyToScenesDialog/CopyToScenesDialog'
 import { useSelection } from '../../../state/selection'
+import { useShortcutAction } from '../../../shortcuts/useAppShortcuts'
 import { useIsMobile } from '../../../hooks/useViewport'
 
 import styles from './GridEditor.module.css'
@@ -67,7 +71,8 @@ function RailMasterKnob() {
   const setMasterLevel = useGraphStore((s) => s.setMasterLevel)
   return (
     <HardwareKnob
-      label="Master"
+      label="Output"
+      description="Changing this changes it in all 8 scenes of the preset"
       value={masterLevel}
       max={1.5}
       defaultValue={1}
@@ -90,7 +95,12 @@ export function GridEditor({
   engine,
 }: GridEditorProps) {
   const blocksLayoutKey = useGraphStore((s) =>
-    s.blocks.map((b) => `${b.id}:${b.kind}:${b.row}:${b.col}:${b.bypass ? 1 : 0}`).join('|'),
+    s.blocks
+      .map((b) => {
+        const channel = b.channels ? `${b.channel ?? 0}${cardLetter(b) ?? ''}` : ''
+        return `${b.id}:${b.kind}:${b.row}:${b.col}:${b.bypass ? 1 : 0}:${channel}`
+      })
+      .join('|'),
   )
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const blocks = useMemo(() => useGraphStore.getState().blocks, [blocksLayoutKey])
@@ -100,6 +110,15 @@ export function GridEditor({
   // The output rail is always stereo; the input rail only when a stereo
   // input channel feeds the rig (issue #385).
   const isStereoInput = useIOStore((s) => s.inputChannel) === 'stereo'
+  // Without the trims, which the grid doesn't show: a Trim drag must not re-render it.
+  const railInputsKey = useIOStore((s) =>
+    s.railInputs.map((p) => [p.port, p.channel, p.muted, p.label].join()).join(';'),
+  )
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const railInputs = useMemo(() => useIOStore.getState().railInputs, [railInputsKey])
+  const railOutputs = useIOStore((s) => s.railOutputs)
+  const maxInputChannels = useIOStore((s) => s.maxInputChannels)
+  const maxOutputChannels = useIOStore((s) => s.maxOutputChannels)
   const [addMenuCell, setAddMenuCell] = useState<{ row: number; col: number } | null>(null)
   const [dragPreview, setDragPreview] = useState<DragPreview | null>(null)
   const [blockDrag, setBlockDrag] = useState<BlockDragInfo | null>(null)
@@ -109,6 +128,7 @@ export function GridEditor({
   const isPluginShell = getShellKind() === 'plugin'
   const draggingJackRef = useRef<string | null>(null)
   const [tunerOpen, setTunerOpen] = useState(false)
+  useShortcutAction('tuner', { run: () => setTunerOpen((open) => !open), isOpen: () => tunerOpen })
   const isMobile = useIsMobile()
   const selectedBlockId = useSelection((s) => s.selectedBlockId)
   const selectionSource = useSelection((s) => s.selectionSource)
@@ -279,7 +299,33 @@ export function GridEditor({
     useGraphStore.getState().disconnect(edgeId)
   }, [])
 
-  const cableRecomputeKey = `${blocksLayoutKey}|${blockDrag?.id ?? ''}|${blockDrag?.offset.x ?? ''},${blockDrag?.offset.y ?? ''}|${isMobile ? 1 : 0}`
+  // Multi-I/O visible rail ports (issue #697): union of configured ports and any
+  // ports referenced by loaded rig cables (never silently dropping cables).
+  const visibleInPorts = useMemo(() => {
+    const ports = new Set<number>(railInputs.map((p) => p.port))
+    for (const e of edges) {
+      if (e.from.blockId === IN_RAIL && e.from.port >= 0 && e.from.port < GRID_ROWS) {
+        ports.add(e.from.port)
+      }
+    }
+    ports.add(0)
+    return [...ports].sort((a, b) => a - b)
+  }, [railInputs, edges])
+
+  const visibleOutPorts = useMemo(() => {
+    const ports = new Set<number>(railOutputs.map((p) => p.port))
+    for (const e of edges) {
+      if (e.to.blockId === OUT_RAIL && e.to.port >= 0 && e.to.port < GRID_ROWS) {
+        ports.add(e.to.port)
+      }
+    }
+    ports.add(0)
+    return [...ports].sort((a, b) => a - b)
+  }, [railOutputs, edges])
+
+  const multiIn = !isPluginShell && visibleInPorts.length > 1
+  const multiOut = !isPluginShell && visibleOutPorts.length > 1
+  const cableRecomputeKey = `${blocksLayoutKey}|${blockDrag?.id ?? ''}|${blockDrag?.offset.x ?? ''},${blockDrag?.offset.y ?? ''}|${isMobile ? 1 : 0}|in:${visibleInPorts.join(',')}|out:${visibleOutPorts.join(',')}`
 
   const activeDrag = blockDrag ?? paletteDrag
 
@@ -470,14 +516,51 @@ export function GridEditor({
                 variant={isMobile ? 'medium' : 'segments'}
               />
             )}
-            <span className={`${styles.railJackWrap} ${styles.railJackWrapRight}`}>
-              <span
-                className={`${styles.railJack} ${pendingJackId === jackElementId(IN_RAIL, 'out', 0) ? styles.railJackArmed : ''}`}
-                data-jack-id={jackElementId(IN_RAIL, 'out', 0)}
-                data-jack-side="out"
-                title="Output — tap then tap input, or drag"
-              />
-            </span>
+            {multiIn ? (
+              visibleInPorts.map((port) => {
+                const cfg = railInputs.find((p) => p.port === port)
+                const unavailable = !cfg || minRequiredChannels(cfg.channel) > maxInputChannels
+                const muted = cfg?.muted ?? false
+                const pct = `${((port + 0.5) / GRID_ROWS) * 100}%`
+                const posStyle = isMobile ? { left: pct } : { top: pct }
+                const portTitle = cfg?.label
+                  ? `IN ${port + 1} (${cfg.label}) — tap then tap input, or drag`
+                  : `IN ${port + 1} — tap then tap input, or drag`
+                return (
+                  <span
+                    key={port}
+                    className={`${styles.railJackWrap} ${styles.railJackWrapRight}`}
+                    style={posStyle}
+                  >
+                    <span
+                      className={`${styles.railJack} ${pendingJackId === jackElementId(IN_RAIL, 'out', port) ? styles.railJackArmed : ''} ${muted || unavailable ? styles.railJackInactive : ''}`}
+                      data-jack-id={jackElementId(IN_RAIL, 'out', port)}
+                      data-jack-side="out"
+                      aria-label={`IN ${port + 1}${cfg?.label ? ` ${cfg.label}` : ''}`}
+                      title={
+                        unavailable
+                          ? `${portTitle} (unavailable on current device)`
+                          : muted
+                            ? `${portTitle} (muted)`
+                            : portTitle
+                      }
+                    />
+                    <span className={styles.railJackBadge} aria-hidden="true">
+                      {port + 1}
+                    </span>
+                  </span>
+                )
+              })
+            ) : (
+              <span className={`${styles.railJackWrap} ${styles.railJackWrapRight}`}>
+                <span
+                  className={`${styles.railJack} ${pendingJackId === jackElementId(IN_RAIL, 'out', 0) ? styles.railJackArmed : ''}`}
+                  data-jack-id={jackElementId(IN_RAIL, 'out', 0)}
+                  data-jack-side="out"
+                  title="Output — tap then tap input, or drag"
+                />
+              </span>
+            )}
           </div>
 
           <div
@@ -519,26 +602,70 @@ export function GridEditor({
               variant={isMobile ? 'medium' : 'segments'}
             />
 
-            <span className={`${styles.railJackWrap} ${styles.railJackWrapLeft}`}>
-              <span
-                className={`${styles.railJack} ${pendingTargetId === jackElementId(OUT_RAIL, 'in', 0) ? styles.railJackArmed : ''}`}
-                data-jack-id={jackElementId(OUT_RAIL, 'in', 0)}
-                data-jack-side="in"
-                title={
-                  outHasCable
-                    ? 'Tap to rewire or click badge to disconnect — or drag'
-                    : 'Input — tap output then here, or drag'
-                }
-              />
-              {outHasCable && (
-                <JackDisconnect
-                  label="Disconnect output from the grid"
-                  onDisconnect={() =>
-                    useGraphStore.getState().disconnectConnections(jack(OUT_RAIL, 0), 'in')
+            {multiOut ? (
+              visibleOutPorts.map((port) => {
+                const cfg = railOutputs.find((p) => p.port === port)
+                const unavailable = !cfg || minRequiredChannels(cfg.channel) > maxOutputChannels
+                const muted = cfg?.muted ?? false
+                const portHasCable = edges.some(
+                  (e) => e.to.blockId === OUT_RAIL && e.to.port === port,
+                )
+                const pct = `${((port + 0.5) / GRID_ROWS) * 100}%`
+                const posStyle = isMobile ? { left: pct } : { top: pct }
+                const portTitle = cfg?.label ? `OUT ${port + 1} (${cfg.label})` : `OUT ${port + 1}`
+                return (
+                  <span
+                    key={port}
+                    className={`${styles.railJackWrap} ${styles.railJackWrapLeft}`}
+                    style={posStyle}
+                  >
+                    <span
+                      className={`${styles.railJack} ${pendingTargetId === jackElementId(OUT_RAIL, 'in', port) ? styles.railJackArmed : ''} ${muted || unavailable ? styles.railJackInactive : ''}`}
+                      data-jack-id={jackElementId(OUT_RAIL, 'in', port)}
+                      data-jack-side="in"
+                      aria-label={portTitle}
+                      title={
+                        portHasCable
+                          ? `${portTitle} — tap to rewire or click badge to disconnect`
+                          : `${portTitle} — tap output then here, or drag`
+                      }
+                    />
+                    <span className={styles.railJackBadgeOut} aria-hidden="true">
+                      {port + 1}
+                    </span>
+                    {portHasCable && (
+                      <JackDisconnect
+                        label={`Disconnect ${portTitle} from the grid`}
+                        onDisconnect={() =>
+                          useGraphStore.getState().disconnectConnections(jack(OUT_RAIL, port), 'in')
+                        }
+                      />
+                    )}
+                  </span>
+                )
+              })
+            ) : (
+              <span className={`${styles.railJackWrap} ${styles.railJackWrapLeft}`}>
+                <span
+                  className={`${styles.railJack} ${pendingTargetId === jackElementId(OUT_RAIL, 'in', 0) ? styles.railJackArmed : ''}`}
+                  data-jack-id={jackElementId(OUT_RAIL, 'in', 0)}
+                  data-jack-side="in"
+                  title={
+                    outHasCable
+                      ? 'Tap to rewire or click badge to disconnect — or drag'
+                      : 'Input — tap output then here, or drag'
                   }
                 />
-              )}
-            </span>
+                {outHasCable && (
+                  <JackDisconnect
+                    label="Disconnect output from the grid"
+                    onDisconnect={() =>
+                      useGraphStore.getState().disconnectConnections(jack(OUT_RAIL, 0), 'in')
+                    }
+                  />
+                )}
+              </span>
+            )}
           </div>
         </div>
       </div>
@@ -566,6 +693,8 @@ export function GridEditor({
         />
       )}
 
+      <CopyToScenesDialog />
+
       {displayActionSheet && (
         <BlockActionSheet
           open={!!actionSheetBlock}
@@ -587,6 +716,8 @@ export function GridEditor({
           onClose={() => setOutputDialogOpen(false)}
           outputSelectionSupported={outputSelectionSupported}
           rig={rig}
+          analyserL={analyserL}
+          analyserR={analyserR}
         />
       )}
       <TunerDialog open={tunerOpen} onClose={() => setTunerOpen(false)} analyser={tunerAnalyser} />

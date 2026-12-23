@@ -114,6 +114,8 @@ Chorus::~Chorus() = default;
 
 void Chorus::Reset(double sample_rate) { impl_->Prepare(static_cast<float>(sample_rate)); }
 
+void Chorus::Mute() { impl_->Prepare(impl_->sample_rate); }
+
 void Chorus::Process(const float* const* input, float* const* output, int num_frames) {
   if (num_frames <= 0) return;
   Impl& st = *impl_;

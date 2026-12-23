@@ -64,6 +64,7 @@ std::vector<float> RunMono(AudioEngine& engine, float input_value) {
 void TestPassthroughForUnwrappedKind() {
   AudioEngine engine;
   const BlockId block = engine.AddBlock(BlockKind::kCab, 0, 0);
+  engine.SetOutputTrim(block, 1.0f);
   OPENAXE_EXPECT(engine.Connect(kInRailId, 0, block, 0).ok);
   OPENAXE_EXPECT(engine.Connect(block, 0, kOutRailId, 0).ok);
   engine.Reset(48000.0, kFrames);
@@ -75,7 +76,9 @@ void TestPassthroughForUnwrappedKind() {
 void TestMixerSumsBothConnectedPorts() {
   AudioEngine engine;
   const BlockId a = engine.AddBlock(BlockKind::kCab, 0, 0);
+  engine.SetOutputTrim(a, 1.0f);
   const BlockId b = engine.AddBlock(BlockKind::kCab, 1, 0);
+  engine.SetOutputTrim(b, 1.0f);
   const BlockId mixer = engine.AddBlock(BlockKind::kMixer, 0, 1);
   OPENAXE_EXPECT(engine.Connect(kInRailId, 0, a, 0).ok);
   OPENAXE_EXPECT(engine.Connect(kInRailId, 0, b, 0).ok);
@@ -391,6 +394,7 @@ void TestBypassHoldsFrozenGranularDelay() {
 void TestBlockTrimsScaleInputAndOutput() {
   AudioEngine engine;
   const BlockId cab = engine.AddBlock(BlockKind::kCab, 0, 0);  // pure passthrough
+  engine.SetOutputTrim(cab, 1.0f);
   OPENAXE_EXPECT(engine.Connect(kInRailId, 0, cab, 0).ok);
   OPENAXE_EXPECT(engine.Connect(cab, 0, kOutRailId, 0).ok);
   engine.Reset(48000.0, kFrames);
@@ -498,6 +502,7 @@ void TestReverbControlsResolvePerAlgorithm() {
 
   // Non-reverb blocks ignore reverb controls.
   const BlockId cab = engine.AddBlock(BlockKind::kCab, 1, 0);
+  engine.SetOutputTrim(cab, 1.0f);
   engine.SetReverbControl(cab, ReverbControl::kRoomSize, 0.5f);  // must not crash
 }
 
@@ -591,6 +596,7 @@ std::pair<std::vector<float>, std::vector<float>> RunStereoSettled(AudioEngine& 
 void TestMixerPerInputLevelAndPan() {
   AudioEngine engine;
   const BlockId a = engine.AddBlock(BlockKind::kCab, 0, 0);
+  engine.SetOutputTrim(a, 1.0f);
   const BlockId mixer = engine.AddBlock(BlockKind::kMixer, 0, 1);
   OPENAXE_EXPECT(engine.Connect(kInRailId, 0, a, 0).ok);
   OPENAXE_EXPECT(engine.Connect(a, 0, mixer, 0).ok);
@@ -662,8 +668,11 @@ void TestMixerPerInputLevelAndPan() {
 void TestFanOutAndMixerFanInRouting() {
   AudioEngine engine;
   const BlockId source = engine.AddBlock(BlockKind::kCab, 0, 0);
+  engine.SetOutputTrim(source, 1.0f);
   const BlockId cab_a = engine.AddBlock(BlockKind::kCab, 0, 1);
+  engine.SetOutputTrim(cab_a, 1.0f);
   const BlockId cab_b = engine.AddBlock(BlockKind::kCab, 1, 1);
+  engine.SetOutputTrim(cab_b, 1.0f);
   const BlockId mixer = engine.AddBlock(BlockKind::kMixer, 0, 2);  // fans in from a and b
   OPENAXE_EXPECT(engine.Connect(kInRailId, 0, source, 0).ok);
   OPENAXE_EXPECT(engine.Connect(source, 0, cab_a, 0).ok);
@@ -701,7 +710,9 @@ void TestFanOutAndMixerFanInRouting() {
 void TestMixerPhaseInvert() {
   AudioEngine engine;
   const BlockId a = engine.AddBlock(BlockKind::kCab, 0, 0);
+  engine.SetOutputTrim(a, 1.0f);
   const BlockId b = engine.AddBlock(BlockKind::kCab, 1, 0);
+  engine.SetOutputTrim(b, 1.0f);
   const BlockId mixer = engine.AddBlock(BlockKind::kMixer, 0, 1);
   OPENAXE_EXPECT(engine.Connect(kInRailId, 0, a, 0).ok);
   OPENAXE_EXPECT(engine.Connect(kInRailId, 0, b, 0).ok);
@@ -770,7 +781,9 @@ std::pair<float, float> SettledLevels(AudioEngine& engine, float left, float rig
 void TestMixerMuteSoloAndMeters() {
   AudioEngine engine;
   const BlockId a = engine.AddBlock(BlockKind::kCab, 0, 0);
+  engine.SetOutputTrim(a, 1.0f);
   const BlockId b = engine.AddBlock(BlockKind::kCab, 1, 0);
+  engine.SetOutputTrim(b, 1.0f);
   const BlockId mixer = engine.AddBlock(BlockKind::kMixer, 0, 1);
   OPENAXE_EXPECT(engine.Connect(kInRailId, 0, a, 0).ok);
   OPENAXE_EXPECT(engine.Connect(kInRailId, 0, b, 0).ok);
@@ -961,6 +974,7 @@ void TestAmpHearsBothSidesOfAStereoSource() {
     const BlockId amp = engine.AddBlock(BlockKind::kAmp, 0, 2);
     if (through_block) {
       const BlockId cab = engine.AddBlock(BlockKind::kCab, 0, 0);
+      engine.SetOutputTrim(cab, 1.0f);
       OPENAXE_EXPECT(engine.Connect(kInRailId, 0, cab, 0).ok);
       OPENAXE_EXPECT(engine.Connect(cab, 0, amp, 0).ok);
     } else {
@@ -976,6 +990,7 @@ void TestAmpHearsBothSidesOfAStereoSource() {
     AudioEngine engine;
     const BlockId delay = engine.AddBlock(BlockKind::kDelay, 0, 0);
     const BlockId cab = engine.AddBlock(BlockKind::kCab, 0, 1);  // and through a block between
+    engine.SetOutputTrim(cab, 1.0f);
     const BlockId amp = engine.AddBlock(BlockKind::kAmp, 0, 2);
     OPENAXE_EXPECT(engine.Connect(kInRailId, 0, delay, 0).ok);
     OPENAXE_EXPECT(engine.Connect(delay, 0, cab, 0).ok);
@@ -1001,6 +1016,7 @@ void TestAmpHearsBothSidesOfAStereoSource() {
 void TestMasterLevelScalesOutput() {
   AudioEngine engine;
   const BlockId cab = engine.AddBlock(BlockKind::kCab, 0, 0);  // pure passthrough
+  engine.SetOutputTrim(cab, 1.0f);
   OPENAXE_EXPECT(engine.Connect(kInRailId, 0, cab, 0).ok);
   OPENAXE_EXPECT(engine.Connect(cab, 0, kOutRailId, 0).ok);
   engine.Reset(48000.0, kFrames);
@@ -1018,6 +1034,7 @@ void TestMasterLevelScalesOutput() {
 void TestMasterAndTunerMuteAreIndependentAndBothSilence() {
   AudioEngine engine;
   const BlockId cab = engine.AddBlock(BlockKind::kCab, 0, 0);
+  engine.SetOutputTrim(cab, 1.0f);
   OPENAXE_EXPECT(engine.Connect(kInRailId, 0, cab, 0).ok);
   OPENAXE_EXPECT(engine.Connect(cab, 0, kOutRailId, 0).ok);
   engine.Reset(48000.0, kFrames);
@@ -1387,6 +1404,7 @@ void TestDynamicsMetering() {
   const BlockId compressor = engine.AddBlock(BlockKind::kCompressor, 0, 0);
   const BlockId gate = engine.AddBlock(BlockKind::kNoiseGate, 0, 1);
   const BlockId cab = engine.AddBlock(BlockKind::kCab, 0, 2);  // no dynamics DSP
+  engine.SetOutputTrim(cab, 1.0f);
   OPENAXE_EXPECT(engine.Connect(kInRailId, 0, compressor, 0).ok);
   OPENAXE_EXPECT(engine.Connect(compressor, 0, gate, 0).ok);
   OPENAXE_EXPECT(engine.Connect(gate, 0, cab, 0).ok);
@@ -1438,9 +1456,11 @@ void Link(AudioEngine& engine, BlockId send, BlockId ret) {
 void TestSendReturnRoutesImplicitlyAcrossColumns() {
   AudioEngine engine;
   const BlockId src = engine.AddBlock(BlockKind::kCab, 0, 0);
+  engine.SetOutputTrim(src, 1.0f);
   const BlockId send = engine.AddBlock(BlockKind::kSend, 0, 1);
   const BlockId ret = AddReturn(engine, 0, 4);
   const BlockId sink = engine.AddBlock(BlockKind::kCab, 0, 5);
+  engine.SetOutputTrim(sink, 1.0f);
   Link(engine, send, ret);
   OPENAXE_EXPECT(engine.Connect(kInRailId, 0, src, 0).ok);
   OPENAXE_EXPECT(engine.Connect(src, 0, send, 0).ok);
@@ -1464,9 +1484,11 @@ void TestSendReturnRoutesImplicitlyAcrossColumns() {
 void TestSendReturnWorksWithReturnLeftOfSend() {
   AudioEngine engine;
   const BlockId src = engine.AddBlock(BlockKind::kCab, 0, 0);
+  engine.SetOutputTrim(src, 1.0f);
   const BlockId ret = AddReturn(engine, 0, 1);  // left of the send
   const BlockId send = engine.AddBlock(BlockKind::kSend, 0, 3);
   const BlockId sink = engine.AddBlock(BlockKind::kCab, 0, 5);
+  engine.SetOutputTrim(sink, 1.0f);
   Link(engine, send, ret);
   OPENAXE_EXPECT(engine.Connect(kInRailId, 0, src, 0).ok);
   OPENAXE_EXPECT(engine.Connect(src, 0, send, 0).ok);
@@ -1483,11 +1505,13 @@ void TestSendReturnWorksWithReturnLeftOfSend() {
 void TestSendReturnSecondPairRoutesIndependently() {
   AudioEngine engine;
   const BlockId src = engine.AddBlock(BlockKind::kCab, 0, 0);
+  engine.SetOutputTrim(src, 1.0f);
   const BlockId send1 = engine.AddBlock(BlockKind::kSend, 0, 1);
   const BlockId ret1 = AddReturn(engine, 0, 2);
   const BlockId send2 = engine.AddBlock(BlockKind::kSend, 0, 3);
   const BlockId ret2 = AddReturn(engine, 0, 4);
   const BlockId sink = engine.AddBlock(BlockKind::kCab, 0, 5);
+  engine.SetOutputTrim(sink, 1.0f);
   Link(engine, send1, ret1);
   Link(engine, send2, ret2);
   OPENAXE_EXPECT(engine.Connect(kInRailId, 0, src, 0).ok);
@@ -1506,9 +1530,11 @@ void TestSendReturnSecondPairRoutesIndependently() {
 void TestUnpairedSendAndReturnSilent() {
   AudioEngine engine;
   const BlockId src = engine.AddBlock(BlockKind::kCab, 0, 0);
+  engine.SetOutputTrim(src, 1.0f);
   const BlockId send = engine.AddBlock(BlockKind::kSend, 0, 1);  // nothing reads it
   const BlockId orphan_ret = AddReturn(engine, 0, 3);  // unlinked
   const BlockId sink = engine.AddBlock(BlockKind::kCab, 0, 5);
+  engine.SetOutputTrim(sink, 1.0f);
   OPENAXE_EXPECT(engine.Connect(kInRailId, 0, src, 0).ok);
   OPENAXE_EXPECT(engine.Connect(src, 0, send, 0).ok);
   OPENAXE_EXPECT(engine.Connect(orphan_ret, 0, sink, 0).ok);
@@ -1528,11 +1554,13 @@ void TestUnpairedSendAndReturnSilent() {
 void TestSendReturnCycleIsBrokenNotDeadlocked() {
   AudioEngine engine;
   const BlockId src = engine.AddBlock(BlockKind::kCab, 0, 0);
+  engine.SetOutputTrim(src, 1.0f);
   const BlockId ret1 = AddReturn(engine, 0, 1);
   const BlockId send2 = engine.AddBlock(BlockKind::kSend, 0, 2);
   const BlockId send1 = engine.AddBlock(BlockKind::kSend, 0, 4);
   const BlockId ret2 = AddReturn(engine, 0, 5);
   const BlockId sink = engine.AddBlock(BlockKind::kCab, 0, 6);
+  engine.SetOutputTrim(sink, 1.0f);
   // Pair 1 forms a cycle: send1 -> ret1 (implicit) plus ret1 -> send1 (cable).
   Link(engine, send1, ret1);
   Link(engine, send2, ret2);
@@ -1554,9 +1582,11 @@ void TestSendReturnCycleIsBrokenNotDeadlocked() {
 void TestSendReturnInSameColumnStillRoutes() {
   AudioEngine engine;
   const BlockId src = engine.AddBlock(BlockKind::kCab, 0, 0);
+  engine.SetOutputTrim(src, 1.0f);
   const BlockId send = engine.AddBlock(BlockKind::kSend, 0, 2);
   const BlockId ret = AddReturn(engine, 1, 2);  // same column as the send
   const BlockId sink = engine.AddBlock(BlockKind::kCab, 0, 3);
+  engine.SetOutputTrim(sink, 1.0f);
   Link(engine, send, ret);
   OPENAXE_EXPECT(engine.Connect(kInRailId, 0, src, 0).ok);
   OPENAXE_EXPECT(engine.Connect(src, 0, send, 0).ok);
@@ -1615,6 +1645,7 @@ void TestRelayLinkRules() {
   const BlockId send_b = engine.AddBlock(BlockKind::kSend, 1, 1);
   const BlockId ret = AddReturn(engine, 0, 4);
   const BlockId cab = engine.AddBlock(BlockKind::kCab, 2, 2);
+  engine.SetOutputTrim(cab, 1.0f);
   OPENAXE_EXPECT(engine.GetRelayLink(send_a) == 1);
   OPENAXE_EXPECT(engine.GetRelayLink(send_b) == 2);
   OPENAXE_EXPECT(engine.GetRelayLink(ret) == 0);
@@ -1640,7 +1671,9 @@ void TestRelayLinkRules() {
 void TestInputMeterTracksPostTrimInput() {
   AudioEngine engine;
   const BlockId first = engine.AddBlock(BlockKind::kCab, 0, 0);  // pure passthrough
+  engine.SetOutputTrim(first, 1.0f);
   const BlockId second = engine.AddBlock(BlockKind::kCab, 0, 1);
+  engine.SetOutputTrim(second, 1.0f);
   OPENAXE_EXPECT(engine.Connect(kInRailId, 0, first, 0).ok);
   OPENAXE_EXPECT(engine.Connect(first, 0, second, 0).ok);
   OPENAXE_EXPECT(engine.Connect(second, 0, kOutRailId, 0).ok);
@@ -1751,6 +1784,7 @@ void TestRelayHardwareRules() {
   const BlockId send = engine.AddBlock(BlockKind::kSend, 0, 1);
   const BlockId ret = engine.AddBlock(BlockKind::kReturn, 0, 4);
   const BlockId cab = engine.AddBlock(BlockKind::kCab, 1, 1);
+  engine.SetOutputTrim(cab, 1.0f);
   OPENAXE_EXPECT(engine.SetRelayLink(ret, engine.GetRelayLink(send)));
   OPENAXE_EXPECT(engine.SetRelayHardware(ret, 4));
   OPENAXE_EXPECT(engine.GetRelayLink(ret) == 0);
@@ -1783,6 +1817,7 @@ void TestMutedReturnKeepsItsInputMeter() {
     OPENAXE_EXPECT(std::fabs(sample - 0.2f) < 1e-6f);
   }
   const BlockId cab = engine.AddBlock(BlockKind::kCab, 1, 1);
+  engine.SetOutputTrim(cab, 1.0f);
   OPENAXE_EXPECT(!engine.SetRelayMuted(cab, true));
 }
 
@@ -1969,7 +2004,23 @@ void TestFilterReportsAndAlignsLatency() {
 }
 #endif
 
+// A rig switch keeps what is known of each footswitch: without it a held one counts as
+// let go at once.
+static void TestSessionStateKeepsHasRelease() {
+  using namespace openaxe::midi;
+  openaxe::engine::AudioEngine live, next;
+  MidiAction cycle;
+  cycle.kind = ActionKind::kLooper;
+  cycle.looper = kLooperActionCount - 1;
+  live.AddMidiMapping({MessageType::kCc, 0, 30}, cycle, true);
+  live.AddMidiMapping({MessageType::kCc, 0, 31}, {}, false);
+  next.ImportSessionStateFrom(live);
+  const auto mappings = next.ListMidiMappings();
+  OPENAXE_EXPECT(mappings.size() == 2 && mappings[0].has_release && !mappings[1].has_release);
+}
+
 int main() {
+  TestSessionStateKeepsHasRelease();
 #if OPENAXE_BLOCK_FILTER_COMPILED
   TestFilterReportsAndAlignsLatency();
 #endif

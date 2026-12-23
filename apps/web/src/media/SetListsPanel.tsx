@@ -2,7 +2,7 @@
  * Set lists in the library sidebar (issue #459): make a set, add songs in
  * order with their own speed and transpose, then play it song by song.
  */
-import { HardwareButton, PlusIcon, Select } from '@openaxe/ui'
+import { HardwareButton, InputField, PlusIcon, Select } from '@openaxe/ui'
 import { useState } from 'react'
 
 import styles from './MediaCenter.module.css'
@@ -27,7 +27,7 @@ export function SetListsPanel() {
   return (
     <div className={styles.sets} data-tour="media-setlists">
       <div className={styles.setCreate}>
-        <input
+        <InputField
           value={name}
           placeholder="Set name, e.g. Friday gig"
           onChange={(e) => setName(e.target.value)}
@@ -80,7 +80,7 @@ function SetEditor({ list, onBack }: { list: SetList; onBack: () => void }) {
     <div className={styles.sets} data-tour="media-setlists">
       <div className={styles.setHead}>
         <HardwareButton size="small" label="◀ Sets" onClick={onBack} />
-        <input
+        <InputField
           className={styles.setName}
           value={name}
           onChange={(e) => setName(e.target.value)}

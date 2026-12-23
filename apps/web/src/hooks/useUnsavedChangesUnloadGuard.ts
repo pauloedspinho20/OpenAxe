@@ -8,11 +8,12 @@ import { getShellKind } from '../native/openaxe'
  *
  * Web only. The desktop shell and the plugin host their UI in a webview
  * whose window close does not go through `beforeunload`'s prompt, so they
- * stay out of this listener.
+ * stay out of this listener. The Vite dev server is left out too, where the
+ * prompt would interrupt every full reload after a code change.
  */
 export function useUnsavedChangesUnloadGuard(_rig: GraphRig | null): void {
   useEffect(() => {
-    if (getShellKind() !== 'web') return
+    if (import.meta.env.DEV || getShellKind() !== 'web') return
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       e.preventDefault()
       // Cross-browser compatibility: Chromium/Safari/older browsers require

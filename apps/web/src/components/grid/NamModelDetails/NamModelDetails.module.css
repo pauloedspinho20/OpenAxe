@@ -13,6 +13,7 @@
   grid-template-columns: 1fr 1fr;
   gap: var(--sp-4);
   padding: var(--sp-4);
+  box-shadow: var(--shadow-recessed);
 }
 
 .heroSingle {
@@ -25,6 +26,25 @@
   width: 100%;
   object-fit: contain;
   border-radius: var(--r-md);
+}
+
+.group {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--panel-recessed);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-recessed);
+}
+
+.groupTitle {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-2);
 }
 
 .imageWrapper {
@@ -368,6 +388,7 @@
   padding: var(--sp-3) var(--sp-4);
   background: var(--panel-recessed);
   border-radius: var(--r-md);
+  box-shadow: var(--shadow-recessed);
 }
 
 @media (max-width: var(--mw-lg)) {

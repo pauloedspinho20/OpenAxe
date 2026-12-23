@@ -5,7 +5,7 @@
 #include "debug_log.h"
 #include "http_server.h"
 #include "mac_menu.h"
-#include "openaxe/storage_bridge.h"
+#include "methods.h"
 
 #include <cstdlib>
 #include <filesystem>
@@ -257,20 +257,6 @@ constexpr const char* kPlaceholderHtml = R"(<!doctype html>
 </body>
 </html>)";
 
-template <typename Method>
-void Bind(webview::webview& w, openaxe_desktop::StudioBridge& bridge, const char* name,
-          Method method) {
-  w.bind(name, [&bridge, method](const std::string& req) { return (bridge.*method)(req); });
-}
-
-// Same, for handlers that need no bridge state. The shared on-disk library
-// (issue #300 follow-up) is pure filesystem work, so the plugin and the
-// desktop shell bind the identical functions rather than each growing their
-// own copy — that is what makes a preset saved here show up in the VST3.
-void BindShared(webview::webview& w, const char* name, std::string (*fn)(const std::string&)) {
-  w.bind(name, [fn](const std::string& req) { return fn(req); });
-}
-
 }  // namespace
 
 #ifdef _WIN32
@@ -321,93 +307,12 @@ int main(int argc, char** argv) {
     // window.openAxe.* bridge surface (issue #15 M2). Each bind exposes a
     // global JS function; webview marshals its JSON args here and resolves
     // the JS promise with the returned JSON.
-    Bind(w, bridge, "openAxe.version", &openaxe_desktop::StudioBridge::HandleVersion);
-    Bind(w, bridge, "openAxe.listDevices", &openaxe_desktop::StudioBridge::HandleListDevices);
-    Bind(w, bridge, "openAxe.getConfig", &openaxe_desktop::StudioBridge::HandleGetConfig);
-    Bind(w, bridge, "openAxe.midiInputs", &openaxe_desktop::StudioBridge::HandleMidiInputs);
-    Bind(w, bridge, "openAxe.midiSelectInput",
-         &openaxe_desktop::StudioBridge::HandleMidiSelectInput);
-    Bind(w, bridge, "openAxe.midiSetDevices",
-         &openaxe_desktop::StudioBridge::HandleMidiSetDevices);
-    Bind(w, bridge, "openAxe.midiAllNotesOff",
-         &openaxe_desktop::StudioBridge::HandleMidiAllNotesOff);
-    Bind(w, bridge, "openAxe.midiPoll", &openaxe_desktop::StudioBridge::HandleMidiPoll);
-    Bind(w, bridge, "openAxe.open", &openaxe_desktop::StudioBridge::HandleOpen);
-    Bind(w, bridge, "openAxe.close", &openaxe_desktop::StudioBridge::HandleClose);
-    Bind(w, bridge, "openAxe.start", &openaxe_desktop::StudioBridge::HandleStart);
-    Bind(w, bridge, "openAxe.stop", &openaxe_desktop::StudioBridge::HandleStop);
-    Bind(w, bridge, "openAxe.addBlock", &openaxe_desktop::StudioBridge::HandleAddBlock);
-    Bind(w, bridge, "openAxe.removeBlock", &openaxe_desktop::StudioBridge::HandleRemoveBlock);
-    Bind(w, bridge, "openAxe.moveBlock", &openaxe_desktop::StudioBridge::HandleMoveBlock);
-    Bind(w, bridge, "openAxe.connect", &openaxe_desktop::StudioBridge::HandleConnect);
-    Bind(w, bridge, "openAxe.disconnect", &openaxe_desktop::StudioBridge::HandleDisconnect);
-    Bind(w, bridge, "openAxe.setParam", &openaxe_desktop::StudioBridge::HandleSetParam);
-    Bind(w, bridge, "openAxe.getParam", &openaxe_desktop::StudioBridge::HandleGetParam);
-    Bind(w, bridge, "openAxe.blockInfo", &openaxe_desktop::StudioBridge::HandleBlockInfo);
-    Bind(w, bridge, "openAxe.listBlocks", &openaxe_desktop::StudioBridge::HandleListBlocks);
-    Bind(w, bridge, "openAxe.listEdges", &openaxe_desktop::StudioBridge::HandleListEdges);
-    Bind(w, bridge, "openAxe.loadModel", &openaxe_desktop::StudioBridge::HandleLoadModel);
-    Bind(w, bridge, "openAxe.loadModelJson", &openaxe_desktop::StudioBridge::HandleLoadModelJson);
-    Bind(w, bridge, "openAxe.unloadModel", &openaxe_desktop::StudioBridge::HandleUnloadModel);
-    Bind(w, bridge, "openAxe.setReverbAlgorithm",
-         &openaxe_desktop::StudioBridge::HandleSetReverbAlgorithm);
-    Bind(w, bridge, "openAxe.setSynthConfig", &openaxe_desktop::StudioBridge::HandleSetSynthConfig);
-    Bind(w, bridge, "openAxe.synthTracking", &openaxe_desktop::StudioBridge::HandleSynthTracking);
-    Bind(w, bridge, "openAxe.setDelayModel", &openaxe_desktop::StudioBridge::HandleSetDelayModel);
-    Bind(w, bridge, "openAxe.setRelayLink", &openaxe_desktop::StudioBridge::HandleSetRelayLink);
-    Bind(w, bridge, "openAxe.setRelayHardware",
-         &openaxe_desktop::StudioBridge::HandleSetRelayHardware);
-    Bind(w, bridge, "openAxe.setRelayMuted", &openaxe_desktop::StudioBridge::HandleSetRelayMuted);
-    Bind(w, bridge, "openAxe.setRelayCompensation",
-         &openaxe_desktop::StudioBridge::HandleSetRelayCompensation);
-    Bind(w, bridge, "openAxe.relayPingStart",
-         &openaxe_desktop::StudioBridge::HandleRelayPingStart);
-    Bind(w, bridge, "openAxe.relayPingPoll", &openaxe_desktop::StudioBridge::HandleRelayPingPoll);
-    Bind(w, bridge, "openAxe.meters", &openaxe_desktop::StudioBridge::HandleMeters);
-    Bind(w, bridge, "openAxe.cpuLoad", &openaxe_desktop::StudioBridge::HandleCpuLoad);
-    Bind(w, bridge, "openAxe.getTap", &openaxe_desktop::StudioBridge::HandleGetTap);
-    Bind(w, bridge, "openAxe.takeStreamError", &openaxe_desktop::StudioBridge::HandleTakeStreamError);
-    Bind(w, bridge, "openAxe.setBypass", &openaxe_desktop::StudioBridge::HandleSetBypass);
-    Bind(w, bridge, "openAxe.setBlockTrim", &openaxe_desktop::StudioBridge::HandleSetBlockTrim);
-    Bind(w, bridge, "openAxe.loadIrWav", &openaxe_desktop::StudioBridge::HandleLoadIrWav);
-    Bind(w, bridge, "openAxe.unloadIr", &openaxe_desktop::StudioBridge::HandleUnloadIr);
-    Bind(w, bridge, "openAxe.loadDIWav", &openaxe_desktop::StudioBridge::HandleLoadDIWav);
-    Bind(w, bridge, "openAxe.playDI", &openaxe_desktop::StudioBridge::HandlePlayDI);
-    Bind(w, bridge, "openAxe.stopDI", &openaxe_desktop::StudioBridge::HandleStopDI);
-    Bind(w, bridge, "openAxe.player", &openaxe_desktop::StudioBridge::HandlePlayer);
-    Bind(w, bridge, "openAxe.capture", &openaxe_desktop::StudioBridge::HandleCapture);
-    Bind(w, bridge, "openAxe.stageBegin", &openaxe_desktop::StudioBridge::HandleStageBegin);
-    Bind(w, bridge, "openAxe.stageCommit", &openaxe_desktop::StudioBridge::HandleStageCommit);
-    Bind(w, bridge, "openAxe.stageDiscard", &openaxe_desktop::StudioBridge::HandleStageDiscard);
-    Bind(w, bridge, "openAxe.switchActive", &openaxe_desktop::StudioBridge::HandleSwitchActive);
-    Bind(w, bridge, "openAxe.setInputGain", &openaxe_desktop::StudioBridge::HandleSetInputGain);
-    Bind(w, bridge, "openAxe.setInputChannel",
-         &openaxe_desktop::StudioBridge::HandleSetInputChannel);
-    Bind(w, bridge, "openAxe.setOutputChannel",
-         &openaxe_desktop::StudioBridge::HandleSetOutputChannel);
-    Bind(w, bridge, "openAxe.setMasterLevel", &openaxe_desktop::StudioBridge::HandleSetMasterLevel);
-    Bind(w, bridge, "openAxe.setMasterMuted", &openaxe_desktop::StudioBridge::HandleSetMasterMuted);
-    Bind(w, bridge, "openAxe.setTunerMuted", &openaxe_desktop::StudioBridge::HandleSetTunerMuted);
-    Bind(w, bridge, "openAxe.secureStore", &openaxe_desktop::StudioBridge::HandleSecureStore);
-    Bind(w, bridge, "openAxe.secureLoad", &openaxe_desktop::StudioBridge::HandleSecureLoad);
-    Bind(w, bridge, "openAxe.secureDelete", &openaxe_desktop::StudioBridge::HandleSecureDelete);
-
-    // Shared library: presets, scenes, the preset bank, MIDI maps, Tone3000
-    // metadata and the factory pack's blobs, all in one place on disk that
-    // the plugin reads too.
-    BindShared(w, "openAxe.storageGet", &openaxe::storage_bridge::HandleGet);
-    BindShared(w, "openAxe.storagePut", &openaxe::storage_bridge::HandlePut);
-    BindShared(w, "openAxe.storageDelete", &openaxe::storage_bridge::HandleDelete);
-    BindShared(w, "openAxe.storageKeys", &openaxe::storage_bridge::HandleKeys);
-    BindShared(w, "openAxe.storageValues", &openaxe::storage_bridge::HandleValues);
-    BindShared(w, "openAxe.storageClear", &openaxe::storage_bridge::HandleClear);
-    BindShared(w, "openAxe.assetPut", &openaxe::storage_bridge::HandleAssetPut);
-    BindShared(w, "openAxe.assetGet", &openaxe::storage_bridge::HandleAssetGet);
-    BindShared(w, "openAxe.assetDelete", &openaxe::storage_bridge::HandleAssetDelete);
-    BindShared(w, "openAxe.assetHas", &openaxe::storage_bridge::HandleAssetHas);
-    BindShared(w, "openAxe.assetKeys", &openaxe::storage_bridge::HandleAssetKeys);
-    BindShared(w, "openAxe.assetStats", &openaxe::storage_bridge::HandleAssetStats);
-    BindShared(w, "openAxe.assetClear", &openaxe::storage_bridge::HandleAssetClear);
+    // The methods themselves are listed in packages/shared/bridge/methods.cpp.
+    for (const openaxe_desktop::BridgeMethod& method : openaxe_desktop::BridgeMethods()) {
+      w.bind(method.name, [&bridge, &method](const std::string& req) {
+        return openaxe_desktop::CallMethod(bridge, method, req);
+      });
+    }
 
     // OPENAXE_UI_URL wins over the bundled copy: it points the webview at
     // an already-running dev server (Vite, http://127.0.0.1:5173) so the

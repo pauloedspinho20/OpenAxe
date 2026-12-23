@@ -5,12 +5,12 @@
   justify-content: space-between;
   gap: var(--sp-2);
   min-inline-size: 0;
+  box-shadow: var(--shadow-recessed);
 }
 
 .barFull {
   padding: var(--sp-2) var(--sp-3);
   background: var(--panel-recessed);
-  border: 1px solid var(--seam);
   border-radius: var(--r-md);
 }
 

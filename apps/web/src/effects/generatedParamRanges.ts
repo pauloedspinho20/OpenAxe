@@ -287,4 +287,9 @@ export const PARAM_RANGES = Object.freeze({
     blend: { min: 0, max: 1 },
     level: { min: -60, max: 12 },
   }),
+  looper: Object.freeze({
+    level: { min: 0, max: 2 },
+    sync: { min: 0, max: 1 },
+    count_in: { min: 0, max: 2 },
+  }),
 })

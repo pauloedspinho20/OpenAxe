@@ -7,25 +7,60 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 
 ## [Unreleased]
 
+### Presets now hold 8 scenes, and amps and cabs have 4 channels
+
+- **Preset:** your whole rig (blocks, cables and models), with 8 scenes inside. There is room for 512.
+- **Scene:** one sound of that rig. The 8 scenes share the blocks and cables, and each has its own bypasses,
+  effect settings, name and output level. Changing scene has no gap, and delays and reverbs ring on.
+- **Channel:** amp, amp/cab, pedal, outboard and cab blocks have 4, A to D. Each has its own model or IR and
+  its own knobs, and each scene picks one, so one block can be your clean and your lead amp.
+- **What was a scene before** was a list of 8 preset slots. Those lists are gone.
+
+**This is a fresh start.** Presets, scenes and MIDI mappings from older versions are not carried over, and
+backups and preset files from them don't import. Your captures, IRs and media stay in your library.
+
+**Knobs on amps and cabs belong to the channel.** Turning one changes every scene that uses that channel, also
+from MIDI or the camera. To change one scene only, pick another channel for it first.
+
+**Map your footswitches again before you play live.** Switches for slots 1 to 8 now choose scenes 1 to 8 of the
+current preset.
+
+Backups from this version don't open in older ones, so update the desktop app and the plugin together.
+
+### Fixed
+
+- Undo and redo keep the loop in the Looper.
+- Importing a backup restores the input gain and the input and output channels.
+- A delay's time and other knobs survive a change of its model, and loading a preset.
+- Loading a WaveNet model at 88.2, 96 or 192 kHz could write past a buffer and crash.
+- Moving a knob or DAW automation at the moment a model or IR finished loading could crash.
+- Knobs no longer lag while you turn them.
+- Desktop and plugin: "Use slim models" and the quality knob in Settings change the loaded models.
+- Plugin: a loop saves and loads without a long pause while the DAW is not processing audio, closing the
+  window during a load no longer blocks the Looper, and learning a pedal or playing notes into the tab editor
+  no longer changes scenes.
+
 ## [0.23.0] - 2026-12-21
+
 ### Added
+
 - feat: add factory theory/backing media, donations, nav status indicators, and dev tune panel (2ef9455)
 - feat(ui): add HardwareSwitch and HardwareFader primitives (0fcf00c)
 
 ### Fixed
+
 - fix(desktop): support HTTP HEAD in loopback server so camera vision models load (73d88cf)
 - fix(storage): prevent pagehide flush from overwriting imported scenes and presets (3a4103c)
 - fix(e2e): fix CameraIcon strokeWidth prop and Settings tour step order (3a480f8)
 
 ### Changed
+
 - test(e2e): use exact text match for Theory scale label (397f38d)
 - style(ui): smooth small/medium HardwareKnob caps, hover state, and recessed inspector params (4f5d135)
 - style: landing polish, accent text selection, and knob focus outline fix (c1def98)
 - chore(packaging): name desktop and standalone plugin apps OpenAxe (6656882)
 - chore(visuals): update hero cymatics backdrop settings (ad85c60)
 - chore(ui): remove Unicode ellipsis from components and add agent rule (88a527e)
-
-
 
 ## [0.22.0] - 2026-12-21
 

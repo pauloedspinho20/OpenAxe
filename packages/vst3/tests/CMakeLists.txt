@@ -34,9 +34,39 @@ target_link_libraries(openaxe_vst3_state_test PRIVATE $<LINK_LIBRARY:WHOLE_ARCHI
 target_include_directories(openaxe_vst3_state_test PRIVATE ../src ${CMAKE_CURRENT_SOURCE_DIR}/..)
 add_test(NAME vst3_state COMMAND openaxe_vst3_state_test)
 
+# The plugin bridge's preset scenes (issue #712), with a stand-in for iPlug2.
+add_executable(openaxe_vst3_scene_bridge_test scene_bridge_test.cpp ../src/vst_bridge.cpp
+  ../src/plugin_state.cpp ../src/asset_loading.cpp ../src/editor.cpp
+  ../../shared/src/secure_storage.cpp ../../shared/src/app_storage.cpp
+  ../../shared/src/storage_bridge.cpp ../../shared/src/loop_files.cpp
+  ../../shared/src/monitor_tap.cpp ../../shared/src/ui_url.cpp)
+target_link_libraries(openaxe_vst3_scene_bridge_test PRIVATE $<LINK_LIBRARY:WHOLE_ARCHIVE,openaxe_core>)
+if(TARGET nlohmann_json)
+  target_link_libraries(openaxe_vst3_scene_bridge_test PRIVATE nlohmann_json::nlohmann_json)
+endif()
+if(APPLE)
+  target_link_libraries(openaxe_vst3_scene_bridge_test PRIVATE "-framework Security" "-framework CoreFoundation")
+elseif(WIN32)
+  target_link_libraries(openaxe_vst3_scene_bridge_test PRIVATE crypt32)
+endif()
+target_include_directories(openaxe_vst3_scene_bridge_test PRIVATE stubs ../src ${CMAKE_CURRENT_SOURCE_DIR}/.. ${CMAKE_CURRENT_SOURCE_DIR}/../../shared/include)
+target_compile_definitions(openaxe_vst3_scene_bridge_test PRIVATE
+  NAM_CORE_EXAMPLE_MODELS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../core/third_party/nam-core/example_models")
+add_test(NAME vst3_scene_bridge COMMAND openaxe_vst3_scene_bridge_test)
+
+# Saving, loading and exporting loops (issue #717), which the desktop app shares.
+add_executable(openaxe_vst3_loop_files_test loop_files_test.cpp ../../shared/src/loop_files.cpp
+  ../../shared/src/app_storage.cpp ../../shared/src/storage_bridge.cpp)
+target_link_libraries(openaxe_vst3_loop_files_test PRIVATE $<LINK_LIBRARY:WHOLE_ARCHIVE,openaxe_core>)
+if(TARGET nlohmann_json)
+  target_link_libraries(openaxe_vst3_loop_files_test PRIVATE nlohmann_json::nlohmann_json)
+endif()
+target_include_directories(openaxe_vst3_loop_files_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../shared/include)
+add_test(NAME vst3_loop_files COMMAND openaxe_vst3_loop_files_test)
+
 add_executable(openaxe_vst3_asset_test asset_loading_test.cpp ../src/asset_loading.cpp)
 target_link_libraries(openaxe_vst3_asset_test PRIVATE $<LINK_LIBRARY:WHOLE_ARCHIVE,openaxe_core>)
-target_include_directories(openaxe_vst3_asset_test PRIVATE ../src ${CMAKE_CURRENT_SOURCE_DIR}/..)
+target_include_directories(openaxe_vst3_asset_test PRIVATE ../src ${CMAKE_CURRENT_SOURCE_DIR}/.. ${CMAKE_CURRENT_SOURCE_DIR}/../../shared/include)
 add_test(NAME vst3_asset COMMAND openaxe_vst3_asset_test)
 
 # Real-time safety: must not allocate/lock/syscall on the audio thread (#43/#53).

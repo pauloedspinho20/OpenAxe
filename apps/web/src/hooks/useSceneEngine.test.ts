@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderHook } from '@testing-library/react'
 import { useSceneEngine } from './useSceneEngine'
-import { useSceneStore } from '../state/sceneStore'
+import { usePresetBankStore } from '../state/presetBankStore'
 
 const { setTarget, reloadActive } = vi.hoisted(() => ({
   setTarget: vi.fn(),
@@ -23,7 +23,7 @@ function fakeContext() {
 describe('hooks/useSceneEngine', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    useSceneStore.setState({ hydrated: true })
+    usePresetBankStore.setState({ hydrated: true })
   })
   afterEach(() => {
     vi.restoreAllMocks()
@@ -41,7 +41,7 @@ describe('hooks/useSceneEngine', () => {
     expect(setTarget).toHaveBeenCalledWith(null)
   })
 
-  it('restores the active scene once the engine is ready and hydrated', () => {
+  it('restores the active preset once the engine is ready and hydrated', () => {
     renderHook(() => useSceneEngine(fakeRig(), fakeContext(), 'ready'))
     expect(reloadActive).toHaveBeenCalled()
   })
@@ -51,8 +51,8 @@ describe('hooks/useSceneEngine', () => {
     expect(reloadActive).not.toHaveBeenCalled()
   })
 
-  it('does not restore until the scene store is hydrated', () => {
-    useSceneStore.setState({ hydrated: false })
+  it('does not restore until the preset list is hydrated', () => {
+    usePresetBankStore.setState({ hydrated: false })
     renderHook(() => useSceneEngine(fakeRig(), fakeContext(), 'ready'))
     expect(reloadActive).not.toHaveBeenCalled()
   })

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { act, render, screen, fireEvent } from '@testing-library/react'
 import { GridEditor } from './GridEditor'
 import { useGraphStore } from '../../../state/graphStore'
 import { useIOStore } from '../../../state/ioStore'
@@ -52,6 +52,17 @@ describe('components/GridEditor', () => {
     expect(container.textContent).toContain('Cab')
     expect(container.textContent).toContain('Add a block to start')
     expect(screen.getByRole('button', { name: 'MUTE' })).toBeInTheDocument()
+  })
+
+  it('shows the letter of the channel a block is on, once there is a choice (#731)', () => {
+    useGraphStore.getState().loadGraph([], [], 1, false, { hasChannels: true })
+    const id = useGraphStore.getState().addBlock('amp', 0, 0)
+    render(<GridEditor {...baseProps} />)
+    expect(screen.getByRole('button', { name: /^Amp block - / })).toBeInTheDocument()
+    act(() => useGraphStore.getState().selectChannel(id, 2))
+    expect(screen.getByRole('button', { name: /^Amp block, channel C - / })).toBeInTheDocument()
+    act(() => useGraphStore.getState().selectScene(1))
+    expect(screen.getByRole('button', { name: /^Amp block, channel A - / })).toBeInTheDocument()
   })
 
   it('toggles master mute through the graph store', () => {
@@ -111,7 +122,7 @@ describe('components/GridEditor', () => {
   describe('the IN/OUT rail meters (issue #385)', () => {
     it('always shows the output rail as a stereo L/R pair', () => {
       render(<GridEditor {...baseProps} />)
-      expect(screen.getByText('Output')).toBeInTheDocument()
+      expect(screen.getAllByText('Output')).toHaveLength(2) // the knob and the meter
       // One stereo pair on the output rail only (input is mono 'l' here).
       expect(screen.getAllByText('L')).toHaveLength(1)
       expect(screen.getAllByText('R')).toHaveLength(1)
@@ -128,7 +139,7 @@ describe('components/GridEditor', () => {
       useIOStore.setState({ inputChannel: 'stereo' })
       render(<GridEditor {...baseProps} />)
       expect(screen.getByText('Input')).toBeInTheDocument()
-      expect(screen.getByText('Output')).toBeInTheDocument()
+      expect(screen.getAllByText('Output')).toHaveLength(2) // the knob and the meter
       // Input pair + output pair.
       expect(screen.getAllByText('L')).toHaveLength(2)
       expect(screen.getAllByText('R')).toHaveLength(2)
@@ -173,7 +184,7 @@ describe('components/GridEditor', () => {
         expect(container.querySelectorAll('[class*="mediumWrap"]')).toHaveLength(1)
         expect(container.querySelectorAll('[class*="stereoMediumBar"]')).toHaveLength(2)
         expect(screen.getByText('Input')).toBeInTheDocument()
-        expect(screen.getByText('Output')).toBeInTheDocument()
+        expect(screen.getAllByText('Output')).toHaveLength(2) // the knob and the meter
         expect(screen.getByText('L')).toBeInTheDocument()
         expect(screen.getByText('R')).toBeInTheDocument()
       } finally {

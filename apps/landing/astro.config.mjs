@@ -170,6 +170,7 @@ export default defineConfig({
                 'docs/rig',
                 'docs/rig/grid-and-cabling',
                 'docs/rig/block-details',
+                'docs/rig/global-mixer',
                 'docs/presets-and-scenes',
               ],
             },
@@ -195,7 +196,10 @@ export default defineConfig({
                 'docs/practice/shortcuts',
               ],
             },
-            { label: 'Create', items: ['docs/synth', 'docs/visuals', 'docs/capture'] },
+            {
+              label: 'Create',
+              items: ['docs/synth', 'docs/looper', 'docs/visuals', 'docs/capture'],
+            },
             {
               label: 'Help',
               items: ['docs/help', 'docs/help/troubleshooting', 'docs/help/report-a-bug'],

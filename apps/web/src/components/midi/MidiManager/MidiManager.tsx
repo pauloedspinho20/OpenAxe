@@ -7,9 +7,11 @@ import { actionKey, actionLabel, type MidiAction } from '../../../midi/actions'
 import { formatMidiMatch, messageMatches } from '../../../midi/message'
 import { CAMERA_MIDI_DEVICE_ID } from '../../../midi/types'
 import { getShellKind } from '../../../native/openaxe'
-import { SCENE_COUNT, SLOTS_PER_SCENE } from '../../../scenes/types'
+import { PRESET_SLOT_COUNT } from '../../../presets/presetBank'
+import { PRESET_SCENE_COUNT } from '../../../presets/scenes'
 import { getParamSchema } from '../../../effects/paramSchema'
 import { useGraphStore, type BlockInstance } from '../../../state/graphStore'
+import { LOOPER_ACTIONS } from '../../../engine/looper'
 import { blockInstanceLabel } from '../../grid/blockOptions'
 import { Dialog, HardwareButton, HelpIcon, Select } from '@openaxe/ui'
 import { startTour } from '../../../onboarding/tourRunner'
@@ -40,6 +42,24 @@ function paramRowLabel(
     fieldLabel = undefined
   }
   return `${blockLabel} · ${fieldLabel ?? action.paramKey}`
+}
+
+/** Whether the switch learned for Cycle can be held to clear, which takes a release message. */
+function HoldNote() {
+  const cycle = useMidiStore((s) =>
+    s.mappings.find((m) => m.action.kind === 'looper' && m.action.command === 'cycle'),
+  )
+  return (
+    <p className={styles.hint} role="status">
+      Cycle is one switch for everything: press to record, play and overdub, press twice to stop,
+      hold for a second to clear.{' '}
+      {cycle?.match.type === 'pc'
+        ? 'Hold is not available with this switch: a Program Change has no release message. Use a Note or CC switch for it, or learn Clear on another one.'
+        : cycle && !cycle.hasRelease
+          ? 'Hold is not available yet: this switch has not sent a release message. Set it to momentary on your controller, then press and let go once.'
+          : ''}
+    </p>
+  )
 }
 
 function MappingRow({ action, label }: { action: MidiAction; label?: string }) {
@@ -113,7 +133,7 @@ function MidiManagerBody() {
   const lastMessage = useMidiStore((s) => s.lastMessage)
   const mappings = useMidiStore((s) => s.mappings)
   const blocks = useGraphStore((s) => s.blocks)
-  const [jumpSceneInput, setJumpSceneInput] = useState('1')
+  const [jumpInput, setJumpInput] = useState('1')
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -138,7 +158,7 @@ function MidiManagerBody() {
   const canMap = connected || cameraEnabled
 
   const enabledHardwareCount = inputs.filter((i) => devices[i.id]?.enabled ?? true).length
-  const sceneMappings = mappings
+  const presetMappings = mappings
     .flatMap((m) => (m.action.kind === 'scene' ? [{ ...m, scene: m.action.scene }] : []))
     .sort((a, b) => a.scene - b.scene)
   const paramMappings = mappings.filter((m) => m.action.kind === 'param')
@@ -202,8 +222,8 @@ function MidiManagerBody() {
       {canMap && (
         <>
           <div className={styles.section} data-tour="midi-mappings">
-            <span className={styles.sectionTitle}>Preset Slot Triggers</span>
-            {Array.from({ length: SLOTS_PER_SCENE }, (_, i) => (
+            <span className={styles.sectionTitle}>Scene Triggers</span>
+            {Array.from({ length: PRESET_SCENE_COUNT }, (_, i) => (
               <MappingRow key={i} action={{ kind: 'slot', slot: i }} />
             ))}
           </div>
@@ -212,29 +232,39 @@ function MidiManagerBody() {
             <span className={styles.sectionTitle}>Navigation</span>
             <MappingRow action={{ kind: 'nextScene' }} />
             <MappingRow action={{ kind: 'prevScene' }} />
+            <MappingRow action={{ kind: 'nextSlot' }} />
+            <MappingRow action={{ kind: 'prevSlot' }} />
+          </div>
+
+          <div className={styles.section} data-tour="midi-looper">
+            <span className={styles.sectionTitle}>Looper</span>
+            {LOOPER_ACTIONS.map((command) => (
+              <MappingRow key={command} action={{ kind: 'looper', command }} />
+            ))}
+            <HoldNote />
           </div>
 
           <div className={styles.section} data-tour="midi-learn">
-            <span className={styles.sectionTitle}>Scene Jump Triggers</span>
+            <span className={styles.sectionTitle}>Preset Triggers</span>
             <div className={styles.addRow}>
               <input
                 type="number"
                 min={1}
-                max={SCENE_COUNT}
-                value={jumpSceneInput}
-                onChange={(e) => setJumpSceneInput(e.target.value)}
+                max={PRESET_SLOT_COUNT}
+                value={jumpInput}
+                onChange={(e) => setJumpInput(e.target.value)}
                 className={styles.numberInput}
-                aria-label="Scene number"
+                aria-label="Preset number"
               />
               <HardwareButton
                 label="Add & Learn"
                 onClick={() => {
-                  const n = Math.min(SCENE_COUNT, Math.max(1, Number(jumpSceneInput) || 1))
+                  const n = Math.min(PRESET_SLOT_COUNT, Math.max(1, Number(jumpInput) || 1))
                   armLearn({ kind: 'scene', scene: n - 1 })
                 }}
               />
             </div>
-            {sceneMappings.map((m) => (
+            {presetMappings.map((m) => (
               <MappingRow key={m.id} action={m.action} />
             ))}
           </div>
@@ -257,8 +287,8 @@ function MidiManagerBody() {
       )}
 
       <p className={styles.hint}>
-        Only Note On, Control Change, and Program Change are used. Clock, note-off, and other
-        messages are ignored. Presses are detected on CC values 64 and above.
+        Only Note On, Control Change, and Program Change are used. Clock and other messages are
+        ignored. Presses are detected on CC values 64 and above.
       </p>
       <HardwareButton
         label="Reset all mappings"

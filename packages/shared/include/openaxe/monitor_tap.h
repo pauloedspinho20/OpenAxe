@@ -6,7 +6,7 @@
 // autocorrelation. The plugin's getTap was returning empty arrays, which is why
 // the tuner and scope read flat inside a DAW.
 //
-// The design is lifted from apps/desktop/src/audio.cpp, where it was worked out
+// The design is lifted from packages/shared/audio/audio.cpp, where it was worked out
 // and is covered by that shell's own concurrency test. NOTE: the desktop has
 // NOT been migrated onto this class yet — its ring is woven into
 // RtCallbackState and its tests reach into those members directly, so moving it

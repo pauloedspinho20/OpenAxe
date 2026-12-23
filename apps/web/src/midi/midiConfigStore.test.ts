@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { clearStore, STORE_MIDI } from '../storage/db'
+import { clearStore, STORE_RIG_MIDI } from '../storage/db'
 import { kvPut } from '../storage/kv'
 import {
   DEFAULT_MIDI_CONFIG,
@@ -10,7 +10,7 @@ import {
 } from './midiConfigStore'
 
 beforeEach(async () => {
-  await clearStore(STORE_MIDI)
+  await clearStore(STORE_RIG_MIDI)
 })
 
 describe('midiConfigStore', () => {
@@ -46,7 +46,7 @@ describe('midiConfigStore', () => {
   })
 
   it('migrates a v1 row (predates knob mappings) to v3 on load', async () => {
-    await kvPut(STORE_MIDI, {
+    await kvPut(STORE_RIG_MIDI, {
       id: 'midi-config',
       version: 1,
       selectedInputId: null,
@@ -56,7 +56,7 @@ describe('midiConfigStore', () => {
   })
 
   it('migrates a v2 row with a specific selectedInputId to v3 without changing behavior', async () => {
-    await kvPut(STORE_MIDI, {
+    await kvPut(STORE_RIG_MIDI, {
       id: 'midi-config',
       version: 2,
       selectedInputId: 'pedal-1',

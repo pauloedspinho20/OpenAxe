@@ -5,8 +5,10 @@ export type TourId =
   | 'rig'
   | 'grid-routing'
   | 'audio-io'
+  | 'global-mixer'
   | 'block-details'
   | 'synth'
+  | 'looper'
   | 'camera-control'
   | 'scenes-presets'
   | 'tone3000'
@@ -18,7 +20,7 @@ export type TourId =
   | 'capture'
   | 'settings'
 
-export type TourDialogKind = 'tone3000' | 'presets' | 'scenes' | 'midi' | 'settings'
+export type TourDialogKind = 'tone3000' | 'presets' | 'midi' | 'settings' | 'global-mixer'
 
 export type TourCategory = 'view' | 'topic' | 'dialog'
 
@@ -40,6 +42,8 @@ export interface TourRuntimeContext {
 export interface TourHelpers {
   ensureView: (view: AppViewId) => Promise<void>
   ensureDialog: (dialog: TourDialogKind) => Promise<void>
+  /** Close a dialog that would cover the step, also one the user opened. */
+  closeDialog: (dialog: TourDialogKind) => Promise<void>
   waitForElement: (selector: string, timeoutMs?: number) => Promise<Element | null>
 }
 

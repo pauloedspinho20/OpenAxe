@@ -6,9 +6,14 @@ import { useCurrentPresetStore } from '../state/currentPresetStore'
 import type { Preset, PresetBlock, PresetRig, StageCapableRig, StagedPresetRig } from './types'
 
 const { getCachedAssetMock } = vi.hoisted(() => ({ getCachedAssetMock: vi.fn() }))
-vi.mock('../engine/assetCache', () => ({ getCachedAsset: getCachedAssetMock }))
+vi.mock('../engine/assetCache', () => ({
+  getCachedAsset: getCachedAssetMock,
+  hasCachedAsset: async (id: string) => (await getCachedAssetMock(id)) != null,
+}))
 
 const { applyPreset } = await import('./apply')
+const { capturePreset } = await import('./capture')
+const { presetContentEquals } = await import('./unsavedChanges')
 
 function createMockBlock(overrides: Partial<PresetBlock> = {}): PresetBlock {
   return {
@@ -148,10 +153,15 @@ describe('applyPreset', () => {
     const result = await applyPreset(createMockContext(), preset, rig, useGraphStore)
 
     expect(result.missingAssets).toEqual([])
-    expect(rig.blocks.amp1?.loadModel).toHaveBeenCalledWith('{"id":"model-1"}', undefined, {
-      id: 'model-1',
-      name: 'Deluxe',
-    })
+    expect(rig.blocks.amp1?.loadModel).toHaveBeenCalledWith(
+      '{"id":"model-1"}',
+      undefined,
+      {
+        id: 'model-1',
+        name: 'Deluxe',
+      },
+      undefined,
+    )
   })
 
   it.each(['amp-cab', 'pedal', 'outboard', 'space'] as const)(
@@ -176,10 +186,15 @@ describe('applyPreset', () => {
       const result = await applyPreset(createMockContext(), preset, rig, useGraphStore)
 
       expect(result.missingAssets).toEqual([])
-      expect(rig.blocks.blk1?.loadModel).toHaveBeenCalledWith('{"id":"model-1"}', undefined, {
-        id: 'model-1',
-        name: 'Deluxe',
-      })
+      expect(rig.blocks.blk1?.loadModel).toHaveBeenCalledWith(
+        '{"id":"model-1"}',
+        undefined,
+        {
+          id: 'model-1',
+          name: 'Deluxe',
+        },
+        undefined,
+      )
     },
   )
 
@@ -406,6 +421,7 @@ describe('applyPreset (staged)', () => {
       '{"preloaded":true}',
       undefined,
       { id: 'model-1', name: 'Deluxe' },
+      undefined,
     )
   })
 
@@ -457,5 +473,76 @@ describe('applyPreset (staged)', () => {
 
     expect(rig.adoptStage).toHaveBeenCalled()
     expect(useSelection.getState().selectedBlockId).toBe('a')
+  })
+
+  it('brings the linked loop along without waiting for it, and captures it again (#717)', async () => {
+    const load = vi.fn(() => new Promise<void>(() => {}))
+    const rig = Object.assign(createMockStagedRig(), { loopFiles: { load } })
+    const loop = { id: 'x', name: 'Riff' }
+    const preset = emptyPreset({
+      blocks: [{ id: 'l', kind: 'looper', row: 0, col: 0, params: {}, loop }],
+    })
+    await applyPreset(createMockContext(), preset, rig, useGraphStore)
+    await vi.waitFor(() => expect(load).toHaveBeenCalledWith('loop:x', null, expect.anything()))
+    const captured = capturePreset('p1', 'Test', rig, useGraphStore)
+    expect(captured.blocks[0]?.loop).toEqual(loop)
+    expect(presetContentEquals(preset, captured)).toBe(true)
+    useGraphStore.getState().setBlockLoop('l', null)
+    expect(presetContentEquals(preset, capturePreset('p1', 'Test', rig, useGraphStore))).toBe(false)
+  })
+
+  describe('when a block is placed while the preset loads', () => {
+    const preset = emptyPreset({
+      blocks: [{ id: 'b1', kind: 'compressor', row: 0, col: 0, params: {} }],
+    })
+
+    /** Load `preset`, placing a phaser once the staged build is about to commit. */
+    async function placeDuringLoad(rig: ReturnType<typeof createMockStagedRig>, col: number) {
+      let id = ''
+      vi.mocked(rig.staged.commit).mockImplementationOnce(async () => {
+        id = useGraphStore.getState().addBlock('phaser', 0, col)
+        useGraphStore.getState().setBlockParams(id, { rate: 0.7 })
+        useSelection.getState().selectNew(id)
+      })
+      await applyPreset(createMockContext(), preset, rig, useGraphStore)
+      return id
+    }
+
+    it('keeps it, wired up, edited and selected', async () => {
+      const id = await placeDuringLoad(createMockStagedRig(), 3)
+
+      const { blocks, edges } = useGraphStore.getState()
+      expect(blocks).toMatchObject([
+        { id: 'b1', row: 0, col: 0 },
+        { id, kind: 'phaser', row: 0, col: 3, params: { rate: 0.7 } },
+      ])
+      expect(edges.some((e) => e.to.blockId === id)).toBe(true)
+      expect(useSelection.getState().selectedBlockId).toBe(id)
+    })
+
+    it('moves it to a free cell when the preset uses its place', async () => {
+      const id = await placeDuringLoad(createMockStagedRig(), 0)
+      expect(useGraphStore.getState().blocks).toMatchObject([
+        { id: 'b1', row: 0, col: 0 },
+        { id, row: 0, col: 1 },
+      ])
+    })
+
+    it('keeps it when the stage fails and the rig is rebuilt', async () => {
+      const rig = createMockStagedRig()
+      let id = ''
+      vi.mocked(rig.staged.commit).mockImplementationOnce(async () => {
+        id = useGraphStore.getState().addBlock('phaser', 0, 3)
+        throw new Error('commit exploded')
+      })
+      await applyPreset(createMockContext(), preset, rig, useGraphStore)
+      expect(useGraphStore.getState().blocks.map((b) => b.id)).toEqual(['b1', id])
+    })
+
+    it('still replaces blocks placed before', async () => {
+      useGraphStore.getState().addBlock('phaser', 0, 3)
+      await applyPreset(createMockContext(), preset, createMockStagedRig(), useGraphStore)
+      expect(useGraphStore.getState().blocks.map((b) => b.id)).toEqual(['b1'])
+    })
   })
 })

@@ -1,10 +1,10 @@
 import type { MouseEvent } from 'react'
-import { HardwareKnob, HardwareSwitch, Select } from '@openaxe/ui'
-import { knobMapping } from '../../../effects/knobTaper'
+import { HardwareSwitch, Select, type ContextMenuAnchor } from '@openaxe/ui'
 import type { ParamFieldSchema } from '../../../effects/paramSchema'
 import type { GraphRig } from '../../../engine/GraphRig'
 import type { Block, EffectParams } from '../../../engine/blocks/Block'
 import { actionKey } from '../../../midi/actions'
+import { ParamKnobField } from '../../global/ParamKnobField/ParamKnobField'
 import { BlockMonitorControls } from '../BlockMonitorControls/BlockMonitorControls'
 import { SynthPanel } from './SynthPanel'
 import styles from './SynthDetailsPanel.module.css'
@@ -23,6 +23,8 @@ export interface SynthDetailsPanelProps {
   setParam: (key: string, value: number | string) => void
   learningKey: string | undefined
   onOpenMidiMenu: (field: ParamFieldSchema) => (e: MouseEvent) => void
+  /** For the knobs, which are memos: keep it the same between renders. */
+  onOpenKnobMidiMenu: (field: ParamFieldSchema, anchor: ContextMenuAnchor) => void
 }
 
 /**
@@ -44,6 +46,7 @@ export function SynthDetailsPanel({
   setParam,
   learningKey,
   onOpenMidiMenu,
+  onOpenKnobMidiMenu,
 }: SynthDetailsPanelProps) {
   const byKey = new Map<string, ParamFieldSchema>()
   for (const f of schema) byKey.set(f.key, f)
@@ -71,22 +74,16 @@ export function SynthDetailsPanel({
     if (!field) return null
     const current =
       typeof values[field.key] === 'number' ? (values[field.key] as number) : field.defaultValue
-    const m = knobMapping(field)
     return (
       <div key={field.key} className={styles.knobCell}>
-        <HardwareKnob
-          label={labelOverride ?? field.label}
-          value={m.toKnob(current)}
-          min={m.min}
-          max={m.max}
-          step={m.step}
-          defaultValue={m.defaultValue}
-          formatValue={m.formatValue}
+        <ParamKnobField
+          field={field}
+          value={current}
           size={size}
-          description={field.description}
-          onChange={(v) => setParam(field.key, m.fromKnob(v))}
+          label={labelOverride}
           highlighted={isHighlighted(field.key)}
-          {...(blockId ? { onContextMenu: onOpenMidiMenu(field) } : {})}
+          setParam={setParam}
+          onOpenMidiMenu={blockId ? onOpenKnobMidiMenu : undefined}
         />
       </div>
     )

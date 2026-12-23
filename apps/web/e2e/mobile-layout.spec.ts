@@ -166,7 +166,7 @@ test('powers on without root overflow and syncs theme-color meta tag via Tools s
   await expect(toolsDialog).not.toBeVisible()
 })
 
-test('RIG view uses vertical pedalboard, 1-row SceneBar, and docked inspector sheet', async ({
+test('RIG view uses vertical pedalboard, two-row scene bar, and docked inspector sheet', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 375, height: 812 })
@@ -204,14 +204,21 @@ test('RIG view uses vertical pedalboard, 1-row SceneBar, and docked inspector sh
   await inspector.getByRole('button', { name: 'Close' }).click()
   await expect(inspector).not.toBeVisible()
 
-  // Tapping active scene slot opens the slot actions BottomSheet
-  const activeSlot = page.getByRole('button', { name: /Slot 1.*tap for slot actions/ })
-  await activeSlot.tap()
-  const slotSheet = page.getByRole('dialog', { name: /Slot 1 —/ })
-  await expect(slotSheet).toBeVisible()
-  await expect(slotSheet.getByRole('button', { name: 'Pick preset' })).toBeVisible()
-  await slotSheet.getByRole('button', { name: 'Close' }).click()
-  await expect(slotSheet).not.toBeVisible()
+  // The eight scenes are one row, and the scene's actions open from EDIT
+  const sceneBar = page.getByRole('group', { name: 'Preset scenes' })
+  const tops = await sceneBar
+    .getByRole('button', { name: /^[1-8] / })
+    .evaluateAll((all) => all.map((b) => Math.round(b.getBoundingClientRect().top)))
+  expect(tops).toHaveLength(8)
+  expect(new Set(tops).size).toBe(1)
+  await sceneBar.getByRole('button', { name: /^Edit / }).tap()
+  const rename = page.getByRole('menuitem', { name: 'Name and level' })
+  await expect(rename).toBeVisible()
+  await rename.tap()
+  const sceneSheet = page.getByRole('dialog', { name: 'Scene 1' })
+  await expect(sceneSheet.getByRole('textbox', { name: 'Scene name' })).toBeVisible()
+  await sceneSheet.getByRole('button', { name: 'Done' }).click()
+  await expect(sceneSheet).not.toBeVisible()
 
   const dims = await page.evaluate(() => ({
     scrollWidth: document.documentElement.scrollWidth,
@@ -297,14 +304,6 @@ test('Phase 4 mobile modals and browsers fit cleanly on small phone (375x812)', 
   await assertZeroOverflow()
   await presetsDialog.getByRole('button', { name: 'Close' }).click()
   await expect(presetsDialog).not.toBeVisible()
-
-  // SceneManager opens fullscreen cleanly
-  await page.getByRole('button', { name: /open scene list/ }).click()
-  const scenesDialog = page.getByRole('dialog', { name: 'SCENES' })
-  await expect(scenesDialog).toBeVisible()
-  await assertZeroOverflow()
-  await scenesDialog.getByRole('button', { name: 'Close' }).click()
-  await expect(scenesDialog).not.toBeVisible()
 
   // Tone3000Browser opens fullscreen above the docked inspector & tab bar with legible mobile cards
   await page.route('**/api/v1/**', async (route) => {

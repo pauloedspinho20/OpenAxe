@@ -1,0 +1,82 @@
+.compact {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.letters {
+  display: flex;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+
+/* Two by two. */
+.column {
+  flex-shrink: 0;
+  max-width: 66px;
+}
+
+/* Never used: outlined with dashes, so that it does not depend on colour. */
+.empty {
+  border-style: dashed;
+  box-shadow: none;
+  color: var(--ink-3);
+}
+
+.scenes {
+  font-family: var(--font-display);
+  font-size: 10px;
+  line-height: 1.2;
+  color: var(--ink-2);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--panel-recessed);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-recessed);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.what {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 var(--sp-3);
+  min-width: 0;
+}
+
+.name,
+.none {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  color: var(--ink-1);
+}
+
+.none {
+  color: var(--ink-3);
+}
+
+/* Fingers need more room than a mouse. */
+@media (pointer: coarse) {
+  .letter {
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  .column {
+    max-width: 96px;
+  }
+}

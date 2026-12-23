@@ -1,26 +1,44 @@
 import { SceneNavigator } from '../scenes/sceneNavigator'
 import type { MidiAction } from './actions'
+import { sendLooperPedal } from './looperPedal'
 import { applyMidiParamValue } from './params'
 
 /** Runs a matched action against the live scene navigator. Never throws - SceneNavigator itself never does. */
-export function executeMidiAction(action: MidiAction): void {
+export function executeMidiAction(
+  action: MidiAction,
+  press: { hasRelease?: boolean | undefined; timeStamp?: number | undefined } = {},
+): void {
   switch (action.kind) {
     case 'slot':
-      void SceneNavigator.goToSlot(action.slot, { source: 'midi' })
+      void SceneNavigator.selectPresetScene(action.slot)
+      break
+    case 'nextSlot':
+      SceneNavigator.stepPresetScene(1)
+      break
+    case 'prevSlot':
+      SceneNavigator.stepPresetScene(-1)
       break
     case 'scene':
-      void SceneNavigator.goToScene(action.scene, { source: 'midi' })
+      void SceneNavigator.goToPreset(action.scene)
       break
     case 'nextScene':
-      void SceneNavigator.nextScene({ source: 'midi' })
+      void SceneNavigator.nextPreset()
       break
     case 'prevScene':
-      void SceneNavigator.prevScene({ source: 'midi' })
+      void SceneNavigator.prevPreset()
+      break
+    case 'looper':
+      sendLooperPedal({
+        action: action.command,
+        pressed: true,
+        hasRelease: press.hasRelease ?? false,
+        timeStamp: press.timeStamp,
+      })
       break
     case 'param':
-      // Discrete dispatch has no CC value to map - the live path in
-      // midiAccess calls executeMidiParamAction directly. Reaching here
-      // would be a programming error, so do nothing rather than guess.
+      // Discrete dispatch has no CC value to map - the live path in midiAccess calls
+      // executeMidiParamAction directly. Reaching here would be a programming error,
+      // so do nothing rather than guess.
       break
   }
 }

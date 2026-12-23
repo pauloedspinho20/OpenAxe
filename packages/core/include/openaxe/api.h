@@ -91,6 +91,8 @@ typedef enum OpenAxeBlockKind {
   // documents name kinds by string, so no saved rig can mean send-2 by it. Not the SoundFont tab-playback synth
   // (openaxe_synth_*, OpenAxeMidiSynth) - that one is not a grid block.
   OPENAXE_BLOCK_SYNTH,
+  // Looper (epic #710). A rig holds one at most: adding a second returns -1.
+  OPENAXE_BLOCK_LOOPER,
 } OpenAxeBlockKind;
 
 // Only meaningful for OPENAXE_BLOCK_REVERB blocks - selects which of the
@@ -369,7 +371,7 @@ int32_t openaxe_relay_ping_poll(OpenAxeGraph* graph, int32_t* out_latency_sample
 // so a caller with a 44.1kHz IR in a 48kHz graph should resample first. Passing
 // null/0 clears it (the block returns to passthrough), and it is a no-op for
 // every other block kind. The samples are copied, so the caller may free them
-// immediately.
+// immediately. An IR longer than 10 seconds is cut there, with a short fade.
 //
 // Not real-time safe - it allocates and transforms the IR - so suspend audio
 // around it, exactly like model loading. Convolution itself adds no latency.
@@ -380,7 +382,7 @@ void openaxe_load_ir(OpenAxeGraph* graph, int32_t block_id, const float* samples
 // the graph's rate when they differ, so every front end gets the same result from
 // the same file. Returns the number of samples installed, or 0 if the block isn't
 // a cab or the file can't be decoded - which is also how an unsupported or
-// corrupt file reports itself, rather than by throwing.
+// corrupt file reports itself, rather than by throwing. Cut at 10 seconds, as above.
 //
 // This is what a desktop app or plugin uses: only a browser has
 // AudioContext.decodeAudioData to hand it float samples instead. Not real-time
@@ -494,6 +496,110 @@ void openaxe_synth_block_all_notes_off(OpenAxeGraph* graph);
 // Messages dropped to overflow so far (saturates at INT32_MAX). Diagnostics.
 int32_t openaxe_synth_block_midi_dropped(OpenAxeGraph* graph);
 
+// ── Looper (epic #710) ──────────────────────────────────────────────────
+// What each command does depends on the state; the table is in
+// docs/plans/looper-block.md, section 5.2.
+typedef enum OpenAxeLooperCommand {
+  OPENAXE_LOOPER_RECORD = 0,
+  OPENAXE_LOOPER_PLAY = 1,
+  OPENAXE_LOOPER_OVERDUB = 2,
+  OPENAXE_LOOPER_STOP = 3,
+  OPENAXE_LOOPER_UNDO = 4,  // and redo
+  OPENAXE_LOOPER_CLEAR = 5,
+  OPENAXE_LOOPER_HALF_SPEED = 6,  // these three switch over at each command
+  OPENAXE_LOOPER_REVERSE = 7,
+  OPENAXE_LOOPER_ONCE = 8,
+  // One footswitch for everything. Send the release too: a switch held for a
+  // second clears. One that has no release message sends both at once.
+  OPENAXE_LOOPER_CYCLE_PRESS = 9,
+  OPENAXE_LOOPER_CYCLE_RELEASE = 10,
+  OPENAXE_LOOPER_COMMAND_COUNT = 11,
+} OpenAxeLooperCommand;
+
+typedef enum OpenAxeLooperState {
+  OPENAXE_LOOPER_EMPTY = 0,
+  OPENAXE_LOOPER_RECORDING = 1,
+  OPENAXE_LOOPER_PLAYING = 2,
+  OPENAXE_LOOPER_OVERDUBBING = 3,
+  OPENAXE_LOOPER_STOPPED = 4,
+  OPENAXE_LOOPER_ARMED = 5,  // with Sync on: starts at a bar line to come
+} OpenAxeLooperState;
+
+// The fields openaxe_looper_status fills, in order.
+typedef enum OpenAxeLooperStatusField {
+  OPENAXE_LOOPER_STATUS_STATE = 0,       // OpenAxeLooperState
+  OPENAXE_LOOPER_STATUS_POSITION = 1,    // frames into the loop
+  OPENAXE_LOOPER_STATUS_LENGTH = 2,      // frames; grows while recording
+  OPENAXE_LOOPER_STATUS_MAX_LENGTH = 3,  // frames; 0: no memory for a loop
+  OPENAXE_LOOPER_STATUS_HALF_SPEED = 4,
+  OPENAXE_LOOPER_STATUS_REVERSE = 5,
+  OPENAXE_LOOPER_STATUS_ONCE = 6,
+  OPENAXE_LOOPER_STATUS_CAN_UNDO = 7,
+  OPENAXE_LOOPER_STATUS_CAN_REDO = 8,
+  OPENAXE_LOOPER_STATUS_UNSAVED = 9,  // holds audio that was neither saved nor loaded
+  // Beats until what was asked for happens at the bar line: the count-in or a start
+  // (state ARMED), or the end of the loop (state RECORDING). 0 when nothing waits.
+  OPENAXE_LOOPER_STATUS_BEATS_LEFT = 10,
+  // What a loop recorded with Sync holds; 0 bars for any other.
+  OPENAXE_LOOPER_STATUS_BARS = 11,
+  OPENAXE_LOOPER_STATUS_NUMERATOR = 12,
+  OPENAXE_LOOPER_STATUS_DENOMINATOR = 13,
+  // Sync is on, and those bars are not as long as the loop at the tempo there is now.
+  OPENAXE_LOOPER_STATUS_OFF_GRID = 14,
+  OPENAXE_LOOPER_STATUS_FIELD_COUNT = 15,
+} OpenAxeLooperStatusField;
+
+// Sends the rig's Looper an OpenAxeLooperCommand, to act `sample_offset` frames
+// into the next openaxe_process call, or into a later one (up to 2 s ahead).
+// Does nothing in a rig without a Looper. Real-time safe, from any thread.
+void openaxe_looper_command(OpenAxeGraph* graph, int32_t command, int32_t sample_offset);
+// The same for a footswitch: `pressed` 1 when it goes down, 0 when it is let go,
+// with a command from OPENAXE_LOOPER_RECORD to OPENAXE_LOOPER_CYCLE_PRESS.
+// `has_release` says that this switch is known to send a message when let go; for
+// one that is not, a press counts as let go at once, and it cannot be held to clear.
+void openaxe_looper_pedal(OpenAxeGraph* graph, int32_t command, int32_t pressed, int32_t has_release,
+                          int32_t sample_offset);
+// The Looper as of the last processed buffer: fills the first `count` fields of
+// OpenAxeLooperStatusField. Returns 0, leaving `out` alone, in a rig without
+// one. Real-time safe, from any thread.
+int32_t openaxe_looper_status(OpenAxeGraph* graph, int32_t* out, int32_t count);
+
+// Saving and loading a loop (issue #717), a piece at a time and without a stop in
+// what plays. `audio` is interleaved stereo at the engine's sample rate.
+typedef enum OpenAxeLoopTransfer {
+  // Returns the loop's length, 0 without one. A layer still being played is left out.
+  // A layer started while reading does not change what is read; a second one ends it.
+  OPENAXE_LOOP_READ_BEGIN = 0,
+  OPENAXE_LOOP_READ = 1,      // `frames` from `offset`; returns `frames`, or 0
+  OPENAXE_LOOP_READ_END = 2,  // `offset` 1: the loop is saved now
+  // Discards the loop for one of `frames`, fading it out, or cutting it off when
+  // `offset` is 1. Returns 1, or 0 for a length the Looper cannot hold.
+  OPENAXE_LOOP_LOAD_BEGIN = 3,
+  OPENAXE_LOOP_LOAD_WRITE = 4,  // `frames` to `offset`; returns `frames`, or 0
+  // The loop is there, stopped at the top. `offset` is the bars it holds, 0 when not
+  // known, and `frames` its meter: numerator * 256 + denominator.
+  OPENAXE_LOOP_LOAD_END = 5,
+  OPENAXE_LOOP_LOAD_CANCEL = 6,
+  OPENAXE_LOOP_TRANSFER_COUNT = 7,
+} OpenAxeLoopTransfer;
+// The two BEGINs: a fade of a few milliseconds is still running, ask again.
+#define OPENAXE_LOOP_BUSY (-1)
+// openaxe_looper_transfer_wait: nothing is processing audio.
+#define OPENAXE_LOOP_NOT_RUN (-2)
+
+// On the audio thread between openaxe_process calls, or while nothing is processed.
+// Returns 0 in a rig without a Looper.
+int32_t openaxe_looper_transfer(OpenAxeGraph* graph, int32_t op, int32_t offset, float* audio, int32_t frames);
+// The same from the control thread while audio runs: openaxe_process does it, a part
+// per buffer, and this waits. OPENAXE_LOOP_NOT_RUN after `timeout_ms`; then nothing
+// is processed, so suspend processing and call openaxe_looper_transfer.
+int32_t openaxe_looper_transfer_wait(OpenAxeGraph* graph, int32_t op, int32_t offset, float* audio, int32_t frames,
+                                     int32_t timeout_ms);
+// Frames [from, from + count) of a loop stretched from `frames` to `out_frames`, for a
+// Looper at another sample rate. Reads across the seam. Any thread, not real-time safe.
+void openaxe_loop_resample(const float* audio, int32_t frames, int32_t out_frames, int32_t from, float* out,
+                           int32_t count);
+
 // ── Bypass / master bus ─────────────────────────────────────────────────
 // Real-time safe (lock-free atomics) - no graph mutation, safe to call from
 // any thread including concurrently with openaxe_process.
@@ -526,6 +632,29 @@ void openaxe_set_master_muted(OpenAxeGraph* graph, int32_t muted);
 int32_t openaxe_is_master_muted(OpenAxeGraph* graph);
 void openaxe_set_tuner_muted(OpenAxeGraph* graph, int32_t muted);
 int32_t openaxe_is_tuner_muted(OpenAxeGraph* graph);
+
+// ── Multi-I/O rail ports (issue #697) ──────────────────────────────────
+// Logical rail ports 0..3 (IN 1..4 / OUT 1..4). Lock-free (Tier 1).
+// hw_code follows OPENAXE_RELAY_HW_PAIR_BASE: 0 = default/unmapped,
+// 1..16 = mono channel (1-based), 100+N = stereo pair N,N+1 (1-based).
+void openaxe_set_rail_input_config(OpenAxeGraph* graph, int32_t port, int32_t hw_code, float trim,
+                                   int32_t muted);
+void openaxe_set_rail_output_config(OpenAxeGraph* graph, int32_t port, int32_t hw_code, float level,
+                                    int32_t muted);
+int32_t openaxe_get_rail_input_hw_code(OpenAxeGraph* graph, int32_t port);
+int32_t openaxe_get_rail_output_hw_code(OpenAxeGraph* graph, int32_t port);
+float openaxe_get_rail_input_meter(OpenAxeGraph* graph, int32_t port);
+float openaxe_get_rail_output_meter(OpenAxeGraph* graph, int32_t port);
+void openaxe_set_rail_aux_hw_bypass(OpenAxeGraph* graph, int32_t bypass);
+void openaxe_copy_rail_output(OpenAxeGraph* graph, int32_t port, float* out_l, float* out_r,
+                              int32_t num_frames);
+// Audio thread only, after openaxe_process*: what the rig heard on that input.
+void openaxe_copy_rail_input(OpenAxeGraph* graph, int32_t port, float* out_l, float* out_r,
+                             int32_t num_frames);
+// Tier 1. audition_port 0..3 plays the primary input (a DI take) into that rail
+// port alone and silences the rest; -1 restores live routing. live_muted
+// silences the ports that read the interface directly (IN 2..4).
+void openaxe_set_rail_live_state(OpenAxeGraph* graph, int32_t audition_port, int32_t live_muted);
 
 // ── Metering ────────────────────────────────────────────────────────────
 
@@ -618,6 +747,147 @@ void openaxe_set_automation_param_normalized(OpenAxeGraph* graph, int32_t slot,
 float openaxe_get_automation_param_normalized(OpenAxeGraph* graph, int32_t slot,
                                                  int32_t entry);
 
+// ── Scenes (issue #711) ─────────────────────────────────────────────────
+// Eight versions of one rig. Each scene keeps its own params, bypass, I/O trims,
+// relay mute, reverb algorithm / delay model, Synth config and output level.
+// Blocks, cables, models, IRs, relay links and an amp's calibration and slim size
+// are shared by all of them.
+//
+// Every per-block setter and getter in this header works on the current scene,
+// from the moment openaxe_recall_scene returns. A block added while scenes are on
+// is the same in all of them, except that an effect, pedal, outboard, space or
+// synth starts bypassed in the other seven.
+#define OPENAXE_SCENE_COUNT 8
+
+// Give the rig its eight scenes, all copies of how it is now. Tier 2: suspend
+// audio around it. No-op when it has them. openaxe_load_state turns scenes on or
+// off to match the document, so call this after loading one from before scenes.
+void openaxe_enable_scenes(OpenAxeGraph* graph);
+int32_t openaxe_scenes_enabled(OpenAxeGraph* graph);
+
+// Switch scene, 0..OPENAXE_SCENE_COUNT-1. Real-time safe, any thread, also while
+// openaxe_process runs: the next buffer starts the change, tails ring out, and the
+// last of several calls wins. Returns 0 if out of range or scenes are off.
+int32_t openaxe_recall_scene(OpenAxeGraph* graph, int32_t scene);
+// 0 while scenes are off.
+int32_t openaxe_current_scene(OpenAxeGraph* graph);
+
+// Linear gain after the rig and before the master level, 0 to about 3.98 (+12 dB),
+// 1 by default. Real-time safe. No-op while scenes are off.
+void openaxe_set_scene_level(OpenAxeGraph* graph, int32_t scene, float level);
+float openaxe_get_scene_level(OpenAxeGraph* graph, int32_t scene);
+
+// Edit a scene that is not playing: until openaxe_end_scene_edit, the per-block
+// setters and getters called on this thread work on `scene`. What plays, and what
+// other threads edit, does not change. Returns 0, with nothing begun, if another
+// thread is doing this, out of range, or while scenes are off. Not for the audio thread.
+int32_t openaxe_begin_scene_edit(OpenAxeGraph* graph, int32_t scene);
+void openaxe_end_scene_edit(OpenAxeGraph* graph);
+
+// A scene's name, UTF-8, kept for the UI in openaxe_serialize_state.
+// Not for the audio thread. No-op while scenes are off.
+void openaxe_set_scene_label(OpenAxeGraph* graph, int32_t scene, const char* name);
+
+// Give the current scene another reverb algorithm or delay model without
+// interrupting the sound, unlike openaxe_set_reverb_algorithm and
+// openaxe_set_delay_model: the old one rings out, and going back to a type finds
+// its params as this scene left them. Control thread: may allocate, but needs no
+// suspend. Returns 0 for another kind of block, while scenes are off, or before
+// openaxe_reset.
+int32_t openaxe_select_reverb_algorithm(OpenAxeGraph* graph, int32_t block_id,
+                                        OpenAxeReverbAlgorithm algorithm);
+int32_t openaxe_select_delay_model(OpenAxeGraph* graph, int32_t block_id, OpenAxeDelayModel model);
+// What the current scene uses, to show after a recall. Real-time safe. Hall or
+// Digital for another kind of block.
+OpenAxeReverbAlgorithm openaxe_get_reverb_algorithm(OpenAxeGraph* graph, int32_t block_id);
+OpenAxeDelayModel openaxe_get_delay_model(OpenAxeGraph* graph, int32_t block_id);
+// Free the types no scene uses any more. Tier 2: it cuts their tails.
+void openaxe_release_unused_types(OpenAxeGraph* graph);
+
+// ── Channels (issue #727) ───────────────────────────────────────────────
+// Four models or IRs, each with its own params, calibration and I/O trims, in every
+// amp, amp+cab, pedal, outboard, space and cab block. A scene then keeps only which channel
+// the block is on and its bypass, and an edit is heard in every scene on that
+// channel. Model, IR, param and trim calls work on the current scene's channel.
+//
+// openaxe_serialize_state stores all channels, as schemaVersion 3. openaxe_load_state
+// turns channels on. The settings an older document has for each scene become channels,
+// with a second copy of a block that needs more than four (issue #732).
+#define OPENAXE_CHANNEL_COUNT 4
+
+// Tier 2: suspend audio around it. Before openaxe_enable_scenes: returns 0, with
+// nothing changed, if the rig has scenes and blocks. What a block has now becomes
+// channel 0.
+int32_t openaxe_enable_channels(OpenAxeGraph* graph);
+// Tier 2. Only for a rig without blocks: returns 0, with nothing changed, otherwise.
+int32_t openaxe_disable_channels(OpenAxeGraph* graph);
+int32_t openaxe_channels_enabled(OpenAxeGraph* graph);
+// Put the block on another channel in the current scene. The switch is over within
+// 50 ms, without a gap, or with a short fade out and in where two models would take
+// too long to run. A channel never used before starts as a copy of the one it was
+// on, sharing its model or IR. Control thread: may allocate, but needs no suspend.
+// Returns 0 for another kind of block, out of range, or while channels are off.
+int32_t openaxe_select_channel(OpenAxeGraph* graph, int32_t block_id, int32_t channel);
+// The current scene's channel; -1 for a block without. Real-time safe.
+int32_t openaxe_get_channel(OpenAxeGraph* graph, int32_t block_id);
+// 0 = it would start as a copy. Real-time safe.
+int32_t openaxe_channel_used(OpenAxeGraph* graph, int32_t block_id, int32_t channel);
+// Until openaxe_end_channel_edit, calls on this thread for this block work on
+// `channel`, whatever its scene is on; loading a model or IR there still needs a suspend.
+// Returns 0, with nothing begun, where openaxe_select_channel would, or while
+// another edit is open. Not for the audio thread.
+int32_t openaxe_begin_channel_edit(OpenAxeGraph* graph, int32_t block_id, int32_t channel);
+void openaxe_end_channel_edit(OpenAxeGraph* graph);
+
+// ── Loading without a pause (issue #730) ────────────────────────────────
+// A model or IR made ready away from the rig, then put in place at once. A desktop
+// shell or plugin does the first part on a thread of its own while audio plays; the
+// web, which has only the audio thread, does one openaxe_asset_step per buffer.
+//
+//   OpenAxeAsset* a = openaxe_asset_begin_model(json, size, rate, block, -1.0);
+//   if (openaxe_asset_finish(a) == 1) openaxe_asset_commit(g, block_id, -1, a, 0);
+//   openaxe_asset_destroy(a);
+typedef struct OpenAxeAsset OpenAxeAsset;
+
+// `sample_rate` and `max_block_size` must be the graph's. The data is copied; size 0
+// makes an asset that unloads. `slim_size` < 0 keeps the model's own. NULL for a bad
+// argument or a file over the size limit.
+OpenAxeAsset* openaxe_asset_begin_model(const char* json, int32_t size, double sample_rate, int32_t max_block_size,
+                                        double slim_size);
+OpenAxeAsset* openaxe_asset_begin_ir_wav(const uint8_t* bytes, int32_t size, double sample_rate,
+                                         int32_t max_block_size);
+// Mono samples at `sample_rate`.
+OpenAxeAsset* openaxe_asset_begin_ir(const float* samples, int32_t length, double sample_rate,
+                                     int32_t max_block_size);
+// What openaxe_load_state's documents and relinking know it by. Either may be NULL.
+void openaxe_asset_set_source(OpenAxeAsset* asset, const char* name, const char* path);
+// 0 = more to do, 1 = ready, -1 = not a usable file. Any thread, one at a time.
+int32_t openaxe_asset_step(OpenAxeAsset* asset);
+int32_t openaxe_asset_finish(OpenAxeAsset* asset);  // all the steps left
+void openaxe_asset_destroy(OpenAxeAsset* asset);    // committed or not; NULL is a no-op
+
+typedef enum OpenAxeCommitResult {
+  OPENAXE_COMMIT_DONE = 0,
+  OPENAXE_COMMIT_REJECTED = 1,       // not ready, wrong block, or another rate or block size
+  OPENAXE_COMMIT_BUSY = 2,           // an earlier one is still fading: try again in a few ms
+  OPENAXE_COMMIT_NEEDS_SUSPEND = 3,  // call again with `suspended`
+} OpenAxeCommitResult;
+// Put it in a channel, or in the one the current scene uses (-1); a block without
+// channels takes only -1. With `suspended` 0 this is a control-thread call that needs
+// no suspend, and a channel that plays crossfades to it. It answers NEEDS_SUSPEND
+// while channels are off, or where the block's delay grows. With `suspended` 1 it is
+// Tier 2, quick, and never BUSY.
+OpenAxeCommitResult openaxe_asset_commit(OpenAxeGraph* graph, int32_t block_id, int32_t channel, OpenAxeAsset* asset,
+                                         int32_t suspended);
+// Mark a channel whose asset is on its way: a scene that chooses it keeps its old
+// sound until the commit, or until this clears the mark. Tier 1. Returns 0 for a
+// block without channels.
+int32_t openaxe_set_channel_loading(OpenAxeGraph* graph, int32_t block_id, int32_t channel, int32_t loading);
+// Empty a channel (issue #731): it is unused again, and choosing it starts a new copy.
+// Returns 0 if it was unused, or while a scene is on it. A control-thread call that
+// needs no suspend.
+int32_t openaxe_clear_channel(OpenAxeGraph* graph, int32_t block_id, int32_t channel);
+
 // ── Rig state (de)serialization (issue #119) ─────────────────────────────
 // The one preset/scene model for host chunks, preset files, and (eventually)
 // IndexedDB - see packages/core/README.md's "Rig state wire format" for the
@@ -626,7 +896,9 @@ float openaxe_get_automation_param_normalized(OpenAxeGraph* graph, int32_t slot,
 
 // Serializes the entire graph: blocks (kind, row/col, every param by SYMBOL,
 // bypass, in/out trim, reverb algorithm, delay model), edges, master
-// level/mute. Writes a NUL-terminated JSON document into out_json (capacity
+// level/mute, all eight scenes with the current one when scenes are on, and all
+// four channels of a block when channels are on.
+// Writes a NUL-terminated JSON document into out_json (capacity
 // bytes) and returns the number of bytes written INCLUDING the terminator.
 // When out_json is NULL, returns the required capacity instead and writes
 // nothing - the usual two-call sizing pattern:
@@ -673,6 +945,11 @@ const char* openaxe_state_missing_asset(OpenAxeGraph* graph, int32_t index);
 // list: valid until the next load on this graph.
 int32_t openaxe_state_unsupported_block_count(OpenAxeGraph* graph);
 const char* openaxe_state_unsupported_block(OpenAxeGraph* graph, int32_t index);
+
+// The scenes that sound different after the most recent openaxe_load_state, bit s for
+// scene s, because a document from before channels had more than four settings for a
+// block and its grid was full. 0 for any other document. A UI should name them.
+int32_t openaxe_state_changed_scenes(OpenAxeGraph* graph);
 
 // Whether this build contains the DSP for `kind` - the runtime view of
 // effects.config.json. A front end asserts its own generated block list
@@ -734,10 +1011,8 @@ int32_t openaxe_frequency_to_note(float frequency, double reference_a4,
 // (Tier 2): it mutates the mapping vector. Handle is safe from any thread
 // (takes a shared lock) — a host's process callback forwards raw MIDI bytes
 // plus a per-event sample offset and lets core resolve and apply the binding.
-// `sample_offset` is accepted for sample-accurate scheduling; this build
-// dispatches immediately (offset unused, since slot/scene actions are
-// control-thread work — a future build can queue per offset without changing
-// the ABI).
+// A Looper action lands `sample_offset` frames into the next openaxe_process
+// call; a scene change happens at once.
 
 typedef enum OpenAxeMidiMessageType {
   OPENAXE_MIDI_NOTEON = 0,
@@ -750,6 +1025,11 @@ typedef enum OpenAxeMidiActionKind {
   OPENAXE_MIDI_ACTION_SCENE = 1,       // scene 0-63, absolute jump
   OPENAXE_MIDI_ACTION_NEXT_SCENE = 2,
   OPENAXE_MIDI_ACTION_PREV_SCENE = 3,
+  OPENAXE_MIDI_ACTION_NEXT_SLOT = 4,
+  OPENAXE_MIDI_ACTION_PREV_SLOT = 5,
+  // A press on the rig's Looper; `slot` carries the OpenAxeLooperCommand, from
+  // OPENAXE_LOOPER_RECORD to OPENAXE_LOOPER_CYCLE_PRESS.
+  OPENAXE_MIDI_ACTION_LOOPER = 6,
 } OpenAxeMidiActionKind;
 
 // How many mappings are stored.
@@ -770,6 +1050,11 @@ int32_t openaxe_midi_add_mapping(OpenAxeGraph* graph,
                                     int32_t channel, int32_t number,
                                     OpenAxeMidiActionKind kind,
                                     int32_t slot, int32_t scene);
+// The same for a Looper action, with whether the switch sends a message when let
+// go (see openaxe_looper_pedal). Control-thread only.
+int32_t openaxe_midi_add_looper_mapping(OpenAxeGraph* graph, OpenAxeMidiMessageType type,
+                                        int32_t channel, int32_t number, int32_t command,
+                                        int32_t has_release);
 // Removes the mapping at `index`; returns 1 on success, 0 for out-of-range. Control-thread only.
 int32_t openaxe_midi_remove_mapping(OpenAxeGraph* graph, int32_t index);
 // Removes every mapping and cancels any active learn. Control-thread only.
@@ -797,12 +1082,15 @@ int32_t openaxe_midi_message_matches(OpenAxeMidiMessageType msg_type,
                                         int32_t match_channel, int32_t match_number);
 
 // Feeds raw MIDI bytes through the mapping. `sample_offset` is the per-event
-// offset within the current audio block (0 = block start). Currently
-// dispatched immediately; a future build may schedule per offset without ABI
-// change. Returns 0 for "no match / not trigger / not parseable", 1 for
+// offset within the current audio block (0 = block start), which a Looper
+// action keeps to. Returns 0 for "no match / not trigger / not parseable", 1 for
 // "dispatched a bound action", 2 for "learn completed" (the message was
 // consumed to create a binding, not dispatched). When it returns 1 or 2,
 // out params (all optional) echo what fired or was learned.
+//
+// While the rig has its eight scenes, a slot action is a scene change, and this
+// makes it: SLOT recalls that scene, NEXT_SLOT / PREV_SLOT step round the eight.
+// A Looper action is carried out here too, with or without a Looper in the rig.
 int32_t openaxe_midi_handle_message(OpenAxeGraph* graph,
                                        const uint8_t* data, int32_t size,
                                        int32_t sample_offset,
@@ -811,6 +1099,9 @@ int32_t openaxe_midi_handle_message(OpenAxeGraph* graph,
                                        OpenAxeMidiMessageType* out_match_type,
                                        int32_t* out_match_channel,
                                        int32_t* out_match_number);
+// How many scene changes openaxe_midi_handle_message has made. A front end that
+// polls it reads openaxe_current_scene when it moves. Safe from any thread.
+int32_t openaxe_midi_scene_changes(OpenAxeGraph* graph);
 
 // openaxe_load_state's result.
 typedef enum OpenAxeLoadStateResult {
@@ -831,7 +1122,7 @@ typedef enum OpenAxeLoadStateResult {
 // mirroring applyPreset's partial-failure tolerance (#64). Unknown param
 // symbols and dangling edges skip the same way. Block assets (models/IRs)
 // restore from their embedded payload first, then their recorded path; ones
-// that resolve neither leave their block empty and are reported through
+// that resolve neither leave their block or channel empty and are reported through
 // openaxe_state_missing_asset_count / _missing_asset. Not real-time safe -
 // suspend audio around it.
 OpenAxeLoadStateResult openaxe_load_state(OpenAxeGraph* graph, const char* json);
@@ -962,6 +1253,86 @@ float openaxe_synth_get_meter(OpenAxeMidiSynth* synth);
 
 void openaxe_synth_render(OpenAxeMidiSynth* synth, float* const* output, int32_t output_channels,
                           int32_t num_frames);
+
+// ── Core Metronome (issues #700) ───────────────────────────────
+// Sample-accurate click generator in packages/core so Web (WASM) and Desktop
+// (miniaudio) share identical timing, feed OpenAxeGlobalMixer directly, and
+// support multi-output cue routing.
+// Tier 2: create/destroy/reset. Tier 1 (lock-free): everything else.
+typedef struct OpenAxeMetronome OpenAxeMetronome;
+
+OpenAxeMetronome* openaxe_metronome_create(void);
+void openaxe_metronome_destroy(OpenAxeMetronome* metronome);
+void openaxe_metronome_reset(OpenAxeMetronome* metronome, double sample_rate);
+void openaxe_metronome_set_enabled(OpenAxeMetronome* metronome, int32_t enabled);
+int32_t openaxe_metronome_is_enabled(OpenAxeMetronome* metronome);
+void openaxe_metronome_set_bpm(OpenAxeMetronome* metronome, float bpm);
+void openaxe_metronome_set_time_signature(OpenAxeMetronome* metronome, int32_t numerator,
+                                          int32_t denominator);
+void openaxe_metronome_set_volume(OpenAxeMetronome* metronome, float volume);
+float openaxe_metronome_get_meter(OpenAxeMetronome* metronome);
+void openaxe_metronome_render(OpenAxeMetronome* metronome, float* out_l, float* out_r,
+                              int32_t num_frames);
+
+// In a plugin: the host's transport at the start of the next buffer, on the audio
+// thread. `quarters` is the song position and `bar_start` where its bar began, both in
+// quarter notes. From then on it replaces set_bpm and set_time_signature. The clicks
+// stay off, apart from the Looper's count-in.
+void openaxe_metronome_set_host(OpenAxeMetronome* metronome, int32_t playing, double bpm, int32_t numerator,
+                                int32_t denominator, double quarters, double bar_start);
+// Gives the rig's Looper the metronome's bar to follow (issue #718), also in the rigs
+// that replace this one. Render the metronome once after every openaxe_process, also
+// while it is off: that moves the bar on, and clicks the count-in. NULL, or never
+// called: Sync does nothing. Not together with processing; outlive the graph's use of it.
+void openaxe_set_bar_clock(OpenAxeGraph* graph, OpenAxeMetronome* metronome);
+
+// ── Global Mixer (issues #700, #697) ───────────────────────────
+// Sums Rig, Metronome, Player, and Tabs across up to 4 stereo output ports
+// (OUT 1..4) with per-channel level/pan/mute/solo/cue-port, Master level/mute,
+// de-zipper smoothing, and peak metering. Hidden/uninstantiated in plugins.
+// Tier 2: create/destroy/reset. Tier 1 (lock-free): everything else.
+typedef struct OpenAxeGlobalMixer OpenAxeGlobalMixer;
+
+#define OPENAXE_GMIX_RIG 0
+#define OPENAXE_GMIX_METRONOME 1
+#define OPENAXE_GMIX_PLAYER 2
+#define OPENAXE_GMIX_TABS 3
+#define OPENAXE_GMIX_CHANNEL_COUNT 4
+
+OpenAxeGlobalMixer* openaxe_global_mixer_create(void);
+void openaxe_global_mixer_destroy(OpenAxeGlobalMixer* mixer);
+void openaxe_global_mixer_reset(OpenAxeGlobalMixer* mixer, double sample_rate);
+void openaxe_global_mixer_reset_params(OpenAxeGlobalMixer* mixer);
+void openaxe_global_mixer_set_channel_level(OpenAxeGlobalMixer* mixer, int32_t channel,
+                                            float level);
+void openaxe_global_mixer_set_channel_pan(OpenAxeGlobalMixer* mixer, int32_t channel, float pan);
+void openaxe_global_mixer_set_channel_mute(OpenAxeGlobalMixer* mixer, int32_t channel,
+                                           int32_t muted);
+void openaxe_global_mixer_set_channel_solo(OpenAxeGlobalMixer* mixer, int32_t channel,
+                                           int32_t solo);
+void openaxe_global_mixer_set_channel_output_port(OpenAxeGlobalMixer* mixer, int32_t channel,
+                                                  int32_t port);
+void openaxe_global_mixer_set_master_level(OpenAxeGlobalMixer* mixer, float level);
+void openaxe_global_mixer_set_master_mute(OpenAxeGlobalMixer* mixer, int32_t muted);
+// Post-fader peak of one side: 0 = left, 1 = right.
+float openaxe_global_mixer_get_channel_meter(OpenAxeGlobalMixer* mixer, int32_t channel,
+                                             int32_t side);
+float openaxe_global_mixer_get_master_meter(OpenAxeGlobalMixer* mixer, int32_t side);
+void openaxe_global_mixer_process(OpenAxeGlobalMixer* mixer,
+                                  const float* rig_l, const float* rig_r,
+                                  const float* met_l, const float* met_r,
+                                  const float* plr_l, const float* plr_r,
+                                  const float* tab_l, const float* tab_r,
+                                  float* out_l, float* out_r, int32_t num_frames);
+void openaxe_global_mixer_process_multi(OpenAxeGlobalMixer* mixer,
+                                        const float* const* rig_l_ports,
+                                        const float* const* rig_r_ports,
+                                        const float* met_l, const float* met_r,
+                                        const float* plr_l, const float* plr_r,
+                                        const float* tab_l, const float* tab_r,
+                                        float* const* out_l_ports,
+                                        float* const* out_r_ports,
+                                        int32_t num_frames);
 
 // ── Capture / re-amping diagnostics & alignment (issue #503) ───────────
 // Pure control-thread helpers shared across Web (WASM), Desktop, and Plugin.

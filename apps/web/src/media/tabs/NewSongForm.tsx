@@ -3,7 +3,7 @@
  * length and the first instrument, turned into AlphaTex and imported through
  * the normal library path.
  */
-import { HardwareButton, Select } from '@openaxe/ui'
+import { HardwareButton, InputField, Select } from '@openaxe/ui'
 import { useState } from 'react'
 
 import { useMediaStore } from '../mediaStore'
@@ -50,14 +50,13 @@ export function NewSongForm({ onDone }: { onDone: (created?: boolean) => void })
       }}
       aria-label="New song"
     >
-      <label className={tabStyles.field}>
-        <span>Title</span>
-        <input value={title} onChange={(e) => setTitle(e.target.value)} autoFocus />
-      </label>
-      <label className={tabStyles.field}>
-        <span>Artist</span>
-        <input value={artist} onChange={(e) => setArtist(e.target.value)} />
-      </label>
+      <InputField
+        label="Title"
+        value={title}
+        onChange={(e) => setTitle(e.target.value)}
+        autoFocus
+      />
+      <InputField label="Artist" value={artist} onChange={(e) => setArtist(e.target.value)} />
       <div className={tabStyles.songInfo}>
         <label className={tabStyles.field}>
           <span>Tempo (BPM)</span>

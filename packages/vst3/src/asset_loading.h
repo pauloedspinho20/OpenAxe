@@ -15,6 +15,8 @@
 #include <string>
 #include <vector>
 
+#include "openaxe/live_load.h"
+
 struct OpenAxeGraph;
 
 namespace openaxe_vst3::assets {
@@ -48,26 +50,32 @@ const char* ToString(LoadResult r);
 std::vector<uint8_t> DecodeBase64(const std::string& in);
 
 // ── File-backed loads (preferred: read file, then call in-memory core entry) ──
-// All three are Tier 2 (not real-time safe) — caller must hold the suspend
-// handshake (Plugin::WithSuspend) around them. They return the mapped
-// LoadResult and optionally fill *error with a readable message.
+// With `live` (Plugin::Live) audio may go on, and they pause it only if they must
+// (issue #730): do not hold the suspend handshake. Without, they are Tier 2, for a
+// graph that plays nothing. They return the mapped LoadResult and optionally fill
+// *error with a readable message.
 
 LoadResult LoadNamModelFromPath(OpenAxeGraph* graph, int32_t block_id,
-                                const std::string& file_path, std::string* error = nullptr);
+                                const std::string& file_path, std::string* error = nullptr,
+                                const openaxe::LiveGraph* live = nullptr);
 
 LoadResult LoadIrWavFromPath(OpenAxeGraph* graph, int32_t block_id,
-                             const std::string& file_path, std::string* error = nullptr);
+                             const std::string& file_path, std::string* error = nullptr,
+                                const openaxe::LiveGraph* live = nullptr);
 
 // ── In-memory loads (what the webview bridge and state restore use) ──
 // `json` is the .nam file's JSON text; `wav_bytes` are the raw WAV file bytes.
-// Same guards, same Tier-2 contract, but no filesystem.
+// Same guards, same contract, but no filesystem.
 
 LoadResult LoadNamModelFromJson(OpenAxeGraph* graph, int32_t block_id,
-                                const std::string& json, std::string* error = nullptr);
+                                const std::string& json, std::string* error = nullptr,
+                                const openaxe::LiveGraph* live = nullptr);
 
 LoadResult LoadIrWavFromBytes(OpenAxeGraph* graph, int32_t block_id,
                               const uint8_t* wav_bytes, size_t wav_size,
-                              std::string* error = nullptr);
+                              std::string* error = nullptr,
+                              const openaxe::LiveGraph* live = nullptr, int32_t channel = -1,
+                              const openaxe::AssetSource& source = {});
 
 // ── Model info surfaced to the editor (so users can trade fidelity for CPU) ──
 struct ModelInfo {

@@ -19,8 +19,10 @@ export type { EffectParams } from '../../effects/Effect'
  *
  * 'synth' is the Mono Synth (epic #588): played from MIDI or from the input's
  * pitch. Its UI is effects/synthConfig.ts plus the details dialog's SynthPanel.
+ *
+ * 'looper' (epic #710): only one fits in a rig (see engine/blocks/onePerRig.ts).
  */
-export type BlockKind = EffectKind | Gear | 'mixer' | 'send' | 'return' | 'synth'
+export type BlockKind = EffectKind | Gear | 'mixer' | 'send' | 'return' | 'synth' | 'looper'
 
 /**
  * The minimal shape the graph engine needs from any block - a strict subset

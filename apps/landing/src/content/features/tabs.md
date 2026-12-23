@@ -14,7 +14,7 @@ highlights:
   - title: Practise properly
     text: Wait mode holds the playback until you play the right note. Scored practice and a speed trainer are built in.
   - title: Change tone with the song
-    text: Link sections of the song to rig scenes, so your tone changes from verse to chorus.
+    text: Link sections of the song to presets and scenes, so your tone changes from verse to chorus.
   - title: Export anything
     text: Save as Guitar Pro, AlphaTex or MIDI, print to PDF, or export a video of the score as MP4 or WebM.
 availability: Web and desktop.

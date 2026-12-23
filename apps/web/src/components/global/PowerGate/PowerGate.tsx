@@ -1,11 +1,12 @@
-import { useState, useSyncExternalStore } from 'react'
-import { HardwareButton, Panel, PowerIcon, Select, Wordmark } from '@openaxe/ui'
+import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
+import { HardwareButton, PowerIcon, Select, Wordmark } from '@openaxe/ui'
 import pkg from '../../../../package.json'
 import type { AudioEnginePowerOnOptions, EngineStatus } from '@/hooks/useAudioEngine'
 import { useIOStore, type LatencyHint } from '@/state/ioStore'
 import { useGraphStore } from '@/state/graphStore'
 import { armStartMuted, clearStartMuted } from '@/state/startMuted'
 import { MicFeedbackNotice } from '@/components/global/MicFeedbackNotice/MicFeedbackNotice'
+import { BluetoothLatencyNotice } from '@/components/global/BluetoothLatencyNotice/BluetoothLatencyNotice'
 import { builtinFeedbackPair } from '@/audio/micFeedbackGuard'
 import { getShellKind, shellOwnsAudioDevice } from '@/native/openaxe'
 import { useTone3000Auth } from '@/tone3000/authStore'
@@ -35,6 +36,35 @@ const LATENCY_OPTIONS: Array<{ value: LatencyHint; label: string }> = [
   { value: 'playback', label: 'Safe' },
 ]
 
+/** Enter powers on, as the big button does; Shift+Enter starts muted. */
+function PowerKeys({
+  gate,
+  onEnter,
+  onShiftEnter,
+}: {
+  gate: RefObject<HTMLElement | null>
+  onEnter: () => void
+  onShiftEnter: () => void
+}) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' || e.defaultPrevented || e.repeat || e.isComposing) return
+      if (e.metaKey || e.ctrlKey || e.altKey) return
+      // Enter on a control of this screen presses that control. Shift+Enter means
+      // nothing to a button, so there it still starts muted.
+      const target = e.target instanceof Element ? e.target : null
+      const own = e.shiftKey ? 'a, [role="combobox"]' : 'a, button'
+      if (target && gate.current?.contains(target) && target.closest(own)) return
+      e.preventDefault()
+      if (e.shiftKey) onShiftEnter()
+      else onEnter()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [gate, onEnter, onShiftEnter])
+  return null
+}
+
 /**
  * Full-screen gate shown until the engine is 'ready' - the power button and
  * a short explanation are the only things on screen, everything else (grid,
@@ -54,7 +84,8 @@ export function PowerGate({
   onPowerOn,
 }: PowerGateProps) {
   const auth = useTone3000Auth()
-  const io = useIOStore()
+  // Once the engine runs there is no gate to draw, so it stops following the store.
+  const io = useIOStore((s) => (status === 'ready' ? null : s)) ?? useIOStore.getState()
   // Three shells, not two (issue #300 E1). The desktop shell picks devices
   // through the native bridge; the browser picks them through MediaDevices;
   // a plugin picks nothing at all, because the DAW already chose the device,
@@ -69,6 +100,7 @@ export function PowerGate({
   // Same backdrop as the landing hero: the logo knob sets the frequency of
   // the cymatics plate behind the gate (src/visuals/hero). Unmounts, and
   // frees its GPU renderer, when the gate closes.
+  const gateRef = useRef<HTMLDivElement | null>(null)
   const [backdropLive, setBackdropLive] = useState(false)
   const backdropOpacity = useSyncExternalStore(
     heroStore.subscribe,
@@ -117,15 +149,23 @@ export function PowerGate({
   const tone3000Text =
     auth.status === 'connected'
       ? `TONE3000 - Connected${auth.user ? ` as ${auth.user.username}` : ''}`
-      : 'TONE3000 - Not connected'
+      : 'Connect TONE3000'
   return (
     <div
+      ref={gateRef}
       className={styles.overlay}
       role="dialog"
       aria-modal="true"
       aria-label="Power on"
       style={{ ['--backdrop-opacity' as string]: String(backdropOpacity) }}
     >
+      {!isPluginShell && !starting && (
+        <PowerKeys
+          gate={gateRef}
+          onEnter={powerOnMuted ? startMuted : startLive}
+          onShiftEnter={startMuted}
+        />
+      )}
       {!isPluginShell && (
         <CymaticsBackdrop
           className={`${styles.backdrop} ${backdropLive ? styles.backdropLive : ''}`}
@@ -148,18 +188,16 @@ export function PowerGate({
 
         {status === 'error' && error && <p className={styles.error}>{error}</p>}
 
-        <Panel>
-          <p className="label">{tone3000Text}</p>
-          {auth.status === 'connected' ? (
-            <HardwareButton variant="danger" label="Disconnect" onClick={() => auth.disconnect()} />
-          ) : (
+        <div>
+          {auth.status === 'anonymous' && (
             <HardwareButton
-              label={auth.pendingFlow ? 'Connecting' : 'Connect'}
+              size="large"
+              label={auth.pendingFlow ? 'Connecting' : tone3000Text}
               disabled={auth.pendingFlow}
               onClick={() => void auth.connect()}
             />
           )}
-        </Panel>
+        </div>
         {auth.status === 'error' && auth.error && (
           <p className={styles.tone3000Hint}>
             Couldn't connect to Tone3000 ({auth.error}) - you can still power on and browse the
@@ -260,6 +298,7 @@ export function PowerGate({
         )}
 
         {!hostOwnsTransport && <MicFeedbackNotice variant="gate" />}
+        {!hostOwnsTransport && <BluetoothLatencyNotice />}
 
         {isPluginShell ? (
           <HardwareButton
@@ -280,16 +319,19 @@ export function PowerGate({
               onClick={powerOnMuted ? startMuted : startLive}
               disabled={starting}
               size="large"
-              {...(powerOnMuted
-                ? { title: 'Power on muted (Settings → General)' }
-                : feedbackPair
-                  ? { title: 'Power on with the built-in mic live' }
-                  : {})}
+              title={
+                powerOnMuted
+                  ? 'Power on muted (Settings → General) (Enter)'
+                  : feedbackPair
+                    ? 'Power on with the built-in mic live (Enter)'
+                    : 'Power on (Enter)'
+              }
             />
             <HardwareButton
               size="small"
               label={powerOnMuted ? 'Start live' : 'Start muted'}
               ariaLabel={powerOnMuted ? 'Start live' : 'Start muted'}
+              title={powerOnMuted ? 'Start live' : 'Start muted (Shift+Enter)'}
               onClick={powerOnMuted ? startLive : startMuted}
               disabled={starting}
             />

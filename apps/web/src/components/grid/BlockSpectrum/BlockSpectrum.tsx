@@ -64,6 +64,8 @@ interface Props {
   source: SpectrumSource | null
   /** Fills the plot, on top of the spectrum (e.g. the EQ curve and its handles). */
   overlay?: ReactNode
+  /** Stands to the right of the plot, as high as it is (e.g. a level meter). */
+  meter?: ReactNode
 }
 
 const FFT_SIZE = 4096
@@ -79,7 +81,7 @@ const cssVar = (el: Element, name: string, fallback: string) =>
  * (line), from the core's analysis tap. The tap is switched on only while this
  * is mounted, so a block nobody is looking at costs the audio thread nothing.
  */
-export function BlockSpectrum({ source, overlay }: Props) {
+export function BlockSpectrum({ source, overlay, meter }: Props) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const [frozen, setFrozen] = useState(false)
   const [tilt, setTilt] = useState(true)
@@ -209,19 +211,22 @@ export function BlockSpectrum({ source, overlay }: Props) {
 
   return (
     <div className={styles.wrap}>
-      <div className={`${styles.plot} ${overlay ? styles.plotTall : ''}`}>
-        <canvas
-          ref={canvasRef}
-          className={styles.canvas}
-          role="img"
-          aria-label="Real-time spectrum: block input (filled) and output (line)"
-        />
-        {!hasSignal && (
-          <span className={styles.empty}>
-            {source ? 'Waiting for signal' : 'Start the audio engine to see the spectrum.'}
-          </span>
-        )}
-        {overlay}
+      <div className={styles.plotRow}>
+        <div className={`${styles.plot} ${overlay ? styles.plotTall : ''}`}>
+          <canvas
+            ref={canvasRef}
+            className={styles.canvas}
+            role="img"
+            aria-label="Real-time spectrum: block input (filled) and output (line)"
+          />
+          {!hasSignal && (
+            <span className={styles.empty}>
+              {source ? 'Waiting for signal' : 'Start the audio engine to see the spectrum.'}
+            </span>
+          )}
+          {overlay}
+        </div>
+        {meter}
       </div>
       <div className={styles.controls}>
         <HardwareButton

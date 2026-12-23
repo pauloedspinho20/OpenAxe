@@ -1,0 +1,82 @@
+.bar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.scenes {
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--sp-1);
+}
+
+.current {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--led-on);
+  font-family: var(--font-display);
+  font-size: 14px;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.fields {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  /* Room for the knob's lines, which are drawn outside it. */
+  padding-right: var(--sp-2);
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Touch makes buttons 44px wide, which here would leave no room for the name. */
+@media (min-width: 901px) and (max-width: 1200px) {
+  .bar .scenes .scene:not(:disabled) {
+    min-inline-size: 28px;
+  }
+}
+
+@media (max-width: 768px) {
+  /* See RigBar.module.css. */
+  .bar {
+    display: contents;
+  }
+
+  .current {
+    grid-area: scene;
+    text-align: right;
+  }
+
+  .scenes,
+  .edit {
+    grid-area: scene-buttons;
+  }
+
+  /* All eight in one row, sharing what EDIT leaves. */
+  .scenes {
+    margin-right: 60px;
+  }
+
+  .bar .scenes .scene:not(:disabled) {
+    flex: 1 1 0;
+    min-inline-size: 0;
+    padding-inline: 0;
+  }
+
+  .edit {
+    justify-self: end;
+    width: 52px;
+  }
+}

@@ -1,6 +1,6 @@
 import { memo, useId } from 'react'
 import styles from './HardwareKnob.module.css'
-import { HARDWARE_KNOB_SIZES, valueToAngle, type HardwareKnobSize } from './geometry'
+import { HARDWARE_KNOB_SIZES, KNOB_TICKS, valueToAngle, type HardwareKnobSize } from './geometry'
 import { useRotaryControl } from './useRotaryControl'
 import {
   resolveVariant,
@@ -35,7 +35,35 @@ export interface HardwareKnobProps {
    * MIDI learn. Purely presentational.
    */
   highlighted?: boolean | undefined
+  /** Lines round the knob, from its min position to its max. On by default. */
+  ticks?: boolean | undefined
 }
+
+/** Distance from the knob's edge to the lines: past the 3px recess round it. */
+const TICK_GAP = 4
+
+/** Drawn in CSS pixels, so the lines stay crisp and equally thick at every knob size. */
+const Ticks = memo(function Ticks({ size }: { size: number }) {
+  const inner = size / 2 + TICK_GAP
+  const major = Math.max(4, size * 0.1)
+  return (
+    <svg
+      className={styles.ticks}
+      viewBox={`${-size / 2} ${-size / 2} ${size} ${size}`}
+      aria-hidden="true"
+    >
+      {KNOB_TICKS.map((tick) => (
+        <line
+          key={tick.angle}
+          className={tick.major ? styles.tickMajor : undefined}
+          y1={-inner}
+          y2={-inner - (tick.major ? major : major * 0.6)}
+          transform={`rotate(${tick.angle})`}
+        />
+      ))}
+    </svg>
+  )
+})
 
 /**
  * Vector SVG + CSS hardware rotary knob. Co-exists with `Knob` and supports
@@ -58,6 +86,7 @@ export const HardwareKnob = memo(function HardwareKnob({
   variantMap,
   onContextMenu,
   highlighted = false,
+  ticks = true,
 }: HardwareKnobProps) {
   const id = useId()
   const descId = useId()
@@ -97,9 +126,10 @@ export const HardwareKnob = memo(function HardwareKnob({
         data-variant={variant}
         data-size={typeof size === 'string' ? size : undefined}
         style={{ width: displaySize, height: displaySize }}
-        className={`${styles.viewport} ${showLatheRings ? styles.latheRings : ''} ${dragging ? styles.dragging : ''} ${pointerFocus ? styles.pointerFocus : ''} ${disabled ? styles.disabled : ''} ${highlighted ? styles.highlighted : ''}`}
+        className={`${styles.viewport} ${ticks ? styles.withTicks : ''} ${showLatheRings ? styles.latheRings : ''} ${dragging ? styles.dragging : ''} ${pointerFocus ? styles.pointerFocus : ''} ${disabled ? styles.disabled : ''} ${highlighted ? styles.highlighted : ''}`}
         {...sliderProps}
       >
+        {ticks && <Ticks size={displaySize} />}
         {renderVariant({ id, angle })}
       </div>
       <span id={id} className={`label ${styles.label}`}>

@@ -36,9 +36,9 @@ function buildWelcomeSteps(ctx: TourRuntimeContext): TourStepSpec[] {
   steps.push(
     {
       element: T('scene-bar'),
-      title: 'Scenes & Preset Slots',
+      title: 'Presets & Scenes',
       description:
-        'Each scene holds 8 live preset slots you can switch from the bar, with keys 1–8, or via MIDI. Hit SAVE whenever you tweak your rig.',
+        'A preset is one rig with 8 scenes: 8 sounds you can switch with the numbers on the right, with keys 1–8, or via MIDI. Hit SAVE to keep your changes in all 8.',
       side: 'bottom',
       beforeEnter: (h) => h.ensureView('rig'),
     },
@@ -74,10 +74,10 @@ function buildWelcomeSteps(ctx: TourRuntimeContext): TourStepSpec[] {
 
   steps.push({
     element: T('rail-output'),
-    title: 'Output Rail & Master',
+    title: 'Output Rail & Preset Level',
     description: ctx.isPluginShell
-      ? 'Check stereo output metering, control Master level, or hit MUTE before your signal returns to the DAW.'
-      : 'Check stereo output metering, set Master volume or MUTE, and choose your output device.',
+      ? 'Check stereo output metering, set the Preset level, or hit MUTE before your signal returns to the DAW.'
+      : 'Check stereo output metering, set the Preset level or MUTE the rig, and choose your output device.',
     side: 'left',
     beforeEnter: (h) => h.ensureView('rig'),
   })
@@ -91,7 +91,7 @@ function buildWelcomeSteps(ctx: TourRuntimeContext): TourStepSpec[] {
           'Right-click the metronome for BPM, tap tempo, and time signature. Undo/Redo, MIDI Learn, and Audio Settings live right beside it.',
         side: 'bottom',
       },
-      ...(ctx.isPluginShell ? [] : [cameraStep()]),
+      ...(ctx.isPluginShell ? [] : [cameraStep(), mixerStep()]),
       {
         element: T('header-help'),
         title: 'Contextual Help Anytime',
@@ -117,6 +117,17 @@ function buildWelcomeSteps(ctx: TourRuntimeContext): TourStepSpec[] {
   return steps
 }
 
+function mixerStep(): TourStepSpec {
+  return {
+    element: T('header-mixer'),
+    title: 'Global Mixer',
+    description:
+      'Balance your rig against the metronome, backing tracks, and tabs, or mute everything at once. Click here or press M.',
+    side: 'bottom',
+    skipIfMissing: true,
+  }
+}
+
 /** Skipped where there is no camera button. */
 function cameraStep(): TourStepSpec {
   return {
@@ -133,9 +144,9 @@ function buildRigSteps(ctx: TourRuntimeContext): TourStepSpec[] {
   const steps: TourStepSpec[] = [
     {
       element: T('scene-bar'),
-      title: 'Scenes & 8 Preset Slots',
+      title: 'Presets & 8 Scenes',
       description:
-        'Click SCENES to jump across scenes, tap slots 1–8 (or press keys 1–8) to switch presets, and use SAVE to store changes.',
+        'Click PRESETS for the full list or step with the arrows, tap scenes 1–8 (or press keys 1–8) to change sound, and use SAVE to store changes.',
       side: 'bottom',
       beforeEnter: (h) => h.ensureView('rig'),
     },
@@ -190,9 +201,9 @@ function buildRigSteps(ctx: TourRuntimeContext): TourStepSpec[] {
 
   steps.push({
     element: T('rail-output'),
-    title: 'Output & Master Bus',
+    title: 'Output & Preset Level',
     description:
-      'Watch stereo output clipping on the meter, adjust Master level, or hit MUTE instantly.',
+      'Watch stereo output clipping on the meter, adjust the Preset level, or hit MUTE instantly.',
     side: 'left',
     beforeEnter: (h) => h.ensureView('rig'),
   })
@@ -266,9 +277,9 @@ function buildGridRoutingSteps(ctx: TourRuntimeContext): TourStepSpec[] {
 
   steps.push({
     element: T('rail-output'),
-    title: '7. Output & Master Mute',
+    title: '7. Output & Mute',
     description:
-      'Set your final Master gain and monitor stereo output meters before audio reaches your speakers or DAW.',
+      'Set the Preset level and monitor stereo output meters before audio reaches your speakers or DAW.',
     side: 'left',
     beforeEnter: (h) => h.ensureView('rig'),
   })
@@ -277,29 +288,43 @@ function buildGridRoutingSteps(ctx: TourRuntimeContext): TourStepSpec[] {
 }
 
 function buildScenesPresetsSteps(): TourStepSpec[] {
+  // The tour can start from the PRESETS dialog, which covers the rig.
+  const showRig: TourStepSpec['beforeEnter'] = async (h) => {
+    await h.closeDialog('presets')
+    await h.ensureView('rig')
+  }
   return [
     {
       element: T('scene-slots'),
-      title: '8 Live Preset Slots',
+      title: '8 Scenes per Preset',
       description:
-        'Each scene holds 8 preset slots. Click a slot or press keys 1–8 to switch tones instantaneously.',
+        'Scenes share the preset’s blocks and cables. Each has its own bypasses and effect settings, and picks a channel on every amp and cab. Click one or press keys 1–8 to switch without a gap. EDIT names, copies and levels it.',
       side: 'bottom',
-      beforeEnter: (h) => h.ensureView('rig'),
+      beforeEnter: showRig,
+    },
+    {
+      element: T('channel-selector'),
+      fallbackElement: T('signal-grid'),
+      title: 'Channels A to D',
+      description:
+        'Select an amp, pedal or cab: it holds 4 models or IRs, each with its own knobs. The letter you pick is for this scene. Knobs belong to the channel, so a change is heard in every scene that uses it.',
+      side: 'bottom',
+      beforeEnter: showRig,
     },
     {
       element: T('scene-save'),
       title: 'Save & Browse Presets',
       description:
-        'SAVE turns active whenever your grid differs from the loaded preset. Click PRESETS to manage your full bank.',
+        'SAVE turns active whenever something differs from the saved preset, and stores all 8 scenes. REVERT goes back to the last save. Click PRESETS for the full list.',
       side: 'bottom',
-      beforeEnter: (h) => h.ensureView('rig'),
+      beforeEnter: showRig,
     },
     {
       element: T('presets-io'),
       fallbackElement: T('presets-list'),
       title: 'Preset Library & JSON Export',
       description:
-        'Save snapshots of your entire rig (blocks, cables, and parameters), or import and export individual presets as JSON.',
+        'Save snapshots of your entire rig (blocks, cables, and all 8 scenes), or import and export individual presets as JSON.',
       side: 'bottom',
       waitForSelector: T('presets-list'),
       beforeEnter: async (h) => {
@@ -322,26 +347,14 @@ function buildScenesPresetsSteps(): TourStepSpec[] {
     },
     {
       element: T('presets-list'),
-      title: 'Bank Slots & Unplaced Presets',
+      title: '512 Preset Places',
       description:
-        'Assign presets into bank slots or load unplaced presets directly onto the grid.',
+        'Every preset has a number that MIDI can call. Tag presets, or MOVE one to swap places with another.',
       side: 'top',
       waitForSelector: T('presets-list'),
       beforeEnter: async (h) => {
         await h.ensureView('rig')
         await h.ensureDialog('presets')
-      },
-    },
-    {
-      element: T('scenes-list'),
-      title: 'Scene Manager',
-      description:
-        'Name your scenes (e.g., setlist songs or amp families) and jump between them in one click.',
-      side: 'top',
-      waitForSelector: T('scenes-list'),
-      beforeEnter: async (h) => {
-        await h.ensureView('rig')
-        await h.ensureDialog('scenes')
       },
     },
   ]
@@ -406,7 +419,7 @@ function buildMidiSteps(): TourStepSpec[] {
       fallbackElement: T('midi-status'),
       title: 'Footswitch & Parameter Bindings',
       description:
-        'Map Note On, CC, or Program Change messages to preset slots 1–8, scene navigation, or any effect knob.',
+        'Map Note On, CC, or Program Change messages to scenes 1–8, presets, or any effect knob.',
       side: 'top',
       waitForSelector: T('midi-status'),
       beforeEnter: (h) => h.ensureDialog('midi'),
@@ -614,7 +627,7 @@ function buildTabsSteps(): TourStepSpec[] {
       fallbackElement: T('media-stage'),
       title: 'ToneLink Auto-Switching',
       description:
-        'Link a scene and per-section preset slots to a tab so OpenAxe switches from clean to lead automatically as it plays.',
+        'Give each section of a tab a preset and scene, so OpenAxe switches from clean to lead automatically as it plays.',
       side: 'bottom',
       skipIfMissing: true,
       beforeEnter: (h) => h.ensureView('tabs'),
@@ -709,18 +722,10 @@ function buildPlayerSteps(): TourStepSpec[] {
       fallbackElement: T('media-stage'),
       title: 'ToneLink Auto-Switching',
       description:
-        'Link a scene and per-marker preset slots to a track so OpenAxe switches from clean to lead automatically as it plays.',
+        'Give each marker of a track a preset and scene, so OpenAxe switches from clean to lead automatically as it plays.',
       side: 'bottom',
       skipIfMissing: true,
       beforeEnter: (h) => h.ensureView('player'),
-    },
-    {
-      element: T('media-dock'),
-      title: 'Mini-Player Dock',
-      description:
-        'Keep playing while you tweak your rig — the compact dock stays visible across views so you can play, pause, or jump back anytime.',
-      side: 'top',
-      skipIfMissing: true,
     },
   ]
 }
@@ -790,10 +795,26 @@ function buildAudioIoSteps(ctx: TourRuntimeContext): TourStepSpec[] {
       skipIfMissing: true,
     },
     {
-      element: T('output-dialog'),
-      title: 'Output Device, Master Mute & Live Spectrum',
+      element: T('input-ports'),
+      title: 'Up to 4 Inputs',
       description:
-        'Select your output device, mute output while keeping the real-time master spectrum visible, and verify tonal balance.',
+        'Press + Add Input to run a second instrument, then cable its numbered jack on the grid. Each input has its own channel, trim, and mute. With two or more, Tuner / DI Target picks which one the tuner and DI samples use.',
+      side: 'bottom',
+      skipIfMissing: true,
+    },
+    {
+      element: T('output-dialog'),
+      title: 'Output Device, Mute & Live Spectrum',
+      description:
+        'Select your output device, mute the rig while keeping its real-time spectrum visible, and verify tonal balance.',
+      side: 'bottom',
+      skipIfMissing: true,
+    },
+    {
+      element: T('output-ports'),
+      title: 'Up to 4 Outputs',
+      description:
+        'Press + Add Output to feed a second amp, or to keep the click in your headphones. Cable blocks to its numbered jack, or pick it for the metronome, PLAYER, or TABS in the Global Mixer.',
       side: 'bottom',
       skipIfMissing: true,
     },
@@ -802,17 +823,72 @@ function buildAudioIoSteps(ctx: TourRuntimeContext): TourStepSpec[] {
       title: 'Input Rail & Trim',
       description: ctx.isPluginShell
         ? 'Click INPUT to adjust channel routing or play DI loops, dial Input Trim, and tap the Tuner display anytime.'
-        : 'Click INPUT to pick your audio device, channel mode, or DI audition loops, adjust Trim, and tap the Tuner display anytime.',
+        : 'Click INPUT to pick your audio device, add up to 4 inputs, or play DI audition loops. Adjust Trim, and tap the Tuner display anytime.',
       side: 'right',
       beforeEnter: (h) => h.ensureView('rig'),
     },
     {
       element: T('rail-output'),
-      title: 'Output Rail & Master Bus',
-      description:
-        'Click OUTPUT for device selection and the live master spectrum, adjust Master volume, or hit MUTE instantly.',
+      title: 'Output Rail & Preset Level',
+      description: ctx.isPluginShell
+        ? 'Click OUTPUT for the live spectrum, adjust the Preset level, or hit MUTE instantly.'
+        : 'Click OUTPUT to pick your device, add up to 4 outputs, and see the live spectrum. Adjust the Preset level, or hit MUTE to silence the rig.',
       side: 'left',
       beforeEnter: (h) => h.ensureView('rig'),
+    },
+  ]
+}
+
+function buildGlobalMixerSteps(): TourStepSpec[] {
+  const inMixer = {
+    waitForSelector: T('global-mixer-dialog'),
+    beforeEnter: (h: TourHelpers) => h.ensureDialog('global-mixer'),
+  }
+  return [
+    {
+      element: T('mixer-strips'),
+      fallbackElement: T('global-mixer-dialog'),
+      title: 'One Strip per Source',
+      description:
+        'Balance your rig, the metronome, PLAYER, and TABS. These settings stay put when you change preset, while the Preset knob on the output rail is saved with each preset.',
+      side: 'top',
+      ...inMixer,
+    },
+    {
+      element: T('mixer-rig'),
+      fallbackElement: T('global-mixer-dialog'),
+      title: 'Pan, Mute, Solo & Level',
+      description:
+        'Every source has the same controls: pan, M to mute, S to solo, and a fader with a live meter. Solo as many strips as you like.',
+      side: 'right',
+      ...inMixer,
+    },
+    {
+      element: T('mixer-metronome'),
+      fallbackElement: T('global-mixer-dialog'),
+      title: 'Metronome & Separate Outputs',
+      description:
+        'Start and stop the click here. Once you add a second output in the OUTPUT dialog, the metronome, PLAYER, and TABS strips get a menu to choose where they play, so you can keep the click in your headphones.',
+      side: 'right',
+      ...inMixer,
+    },
+    {
+      element: T('mixer-player'),
+      fallbackElement: T('global-mixer-dialog'),
+      title: 'PLAYER, YouTube & Spotify',
+      description:
+        'Backing tracks play through this strip. YouTube follows its level, mute, and solo, but has no meter, pan, or output choice. Spotify keeps its own volume.',
+      side: 'left',
+      ...inMixer,
+    },
+    {
+      element: T('mixer-master'),
+      fallbackElement: T('global-mixer-dialog'),
+      title: 'Master Level & Mute',
+      description:
+        'Sets the level of everything on every output. MUTE silences it all at once, while MUTE on the output rail only silences the rig.',
+      side: 'left',
+      ...inMixer,
     },
   ]
 }
@@ -839,7 +915,7 @@ function buildBlockDetailsSteps(): TourStepSpec[] {
       element: T('nam-model-details'),
       title: 'NAM Model Details & Variants',
       description:
-        'Inspect Tone3000 capture metadata, switch between tone variants, tweak amp/cab parameters, or load local .nam and .wav IR files.',
+        'See channels A to D with their models and the scenes that use them, inspect Tone3000 capture metadata, or switch between tone variants.',
       side: 'top',
       skipIfMissing: true,
     },
@@ -908,6 +984,56 @@ function buildSynthSteps(): TourStepSpec[] {
       description:
         'Dial Filter and Loudness envelopes, route Osc 3/Noise modulation to pitch or cutoff, and balance dry/synth blend with live block metering.',
       side: 'top',
+    },
+  ]
+}
+
+function buildLooperSteps(ctx: TourRuntimeContext): TourStepSpec[] {
+  return [
+    {
+      element: T('looper-controls'),
+      fallbackElement: ctx.isMobile ? T('signal-grid') : T('block-palette'),
+      title: '1. Record a Loop',
+      description:
+        'Add a Looper from Effects and select it. Press Record, play, then press Play to repeat it or Overdub to add a layer straight away. Undo takes the last layer off.',
+      side: 'bottom',
+      beforeEnter: (h) => h.ensureView('rig'),
+    },
+    {
+      element: T('signal-grid'),
+      title: '2. Place It in the Chain',
+      description:
+        'The Looper records what reaches it. After the amp and cab, the loop keeps its sound while you change scenes. Before the amp, it changes with your tone. One fits in a rig.',
+      side: 'bottom',
+      beforeEnter: (h) => h.ensureView('rig'),
+    },
+    {
+      element: T('looper-controls'),
+      fallbackElement: ctx.isMobile ? T('signal-grid') : T('header-tempo'),
+      title: '3. Play in Time',
+      description: ctx.isPluginShell
+        ? 'Turn on Sync to start and end loops on your DAW’s bars. When the DAW is stopped, Count-in clicks before recording.'
+        : 'Turn on Sync to start and end loops on the bar, at the metronome’s tempo, with a Count-in before recording.',
+      side: 'bottom',
+      beforeEnter: (h) => h.ensureView('rig'),
+    },
+    {
+      element: T('looper-library'),
+      fallbackElement: ctx.isMobile ? T('signal-grid') : T('block-inspector'),
+      title: '4. Keep a Loop',
+      description:
+        'A loop is lost when you change the preset. Open Looper Details to save it, export it as a WAV, or have it open with a preset.',
+      side: 'top',
+    },
+    {
+      element: T('midi-looper'),
+      fallbackElement: T('midi-status'),
+      title: '5. Play It with Your Feet',
+      description:
+        'Learn a footswitch for each action, or use Cycle to run the whole Looper from one switch: press to record, play and overdub, press twice to stop, hold to clear.',
+      side: 'top',
+      waitForSelector: T('midi-status'),
+      beforeEnter: (h) => h.ensureDialog('midi'),
     },
   ]
 }
@@ -1199,9 +1325,17 @@ export const TOUR_CATALOG: readonly TourDefinition[] = [
     id: 'audio-io',
     title: 'Audio I/O & Tuner',
     description:
-      'Input/output devices, channel routing, DI guitar audition, spectrum, and silent tuner',
+      'Input/output devices, up to 4 inputs and outputs, DI guitar audition, spectrum, and silent tuner',
     category: 'topic',
     buildSteps: buildAudioIoSteps,
+  },
+  {
+    id: 'global-mixer',
+    title: 'Global Mixer',
+    description: 'Rig, metronome, PLAYER, and TABS levels, separate outputs, and master mute',
+    category: 'dialog',
+    available: (ctx) => !ctx.isPluginShell,
+    buildSteps: buildGlobalMixerSteps,
   },
   {
     id: 'block-details',
@@ -1218,6 +1352,13 @@ export const TOUR_CATALOG: readonly TourDefinition[] = [
     buildSteps: buildSynthSteps,
   },
   {
+    id: 'looper',
+    title: 'Looper',
+    description: 'Record, overdub, tempo sync, saved loops, and footswitch control',
+    category: 'topic',
+    buildSteps: buildLooperSteps,
+  },
+  {
     id: 'camera-control',
     title: 'Camera & Motion Control',
     description: 'On-device head, mouth & hand tracking for knobs, VISUALS, and THEORY',
@@ -1227,8 +1368,9 @@ export const TOUR_CATALOG: readonly TourDefinition[] = [
   },
   {
     id: 'scenes-presets',
-    title: 'Scenes & Presets',
-    description: '8-slot scenes, live switching, bank management, and JSON export',
+    title: 'Presets & Scenes',
+    description:
+      '8 scenes per preset, channels A to D, live switching, the preset list, and JSON export',
     category: 'dialog',
     buildSteps: buildScenesPresetsSteps,
   },
@@ -1242,7 +1384,7 @@ export const TOUR_CATALOG: readonly TourDefinition[] = [
   {
     id: 'midi',
     title: 'MIDI Control',
-    description: 'Footswitch slots, scene jumps, and MIDI Learn knob bindings',
+    description: 'Footswitch scenes, preset changes, and MIDI Learn knob bindings',
     category: 'dialog',
     buildSteps: buildMidiSteps,
   },

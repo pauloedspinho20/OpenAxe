@@ -241,11 +241,17 @@ async function main() {
 
     if (want('scenes-switch')) {
       await recordClip(browser, tmpDir, 'scenes-switch', async (page, nowSec) => {
+        // The starter preset's Delay is off, a slapback or a longer echo, so its knobs
+        // and the bypassed blocks show what each scene changes.
+        await page
+          .getByRole('button', { name: 'Delay block - click or Enter to edit, arrow keys to move' })
+          .click()
+        await page.evaluate(() => document.activeElement?.blur())
         const startSec = nowSec()
-        await page.waitForTimeout(400)
-        for (const slot of ['2', '3', '4', '1']) {
-          await page.keyboard.press(slot)
-          await page.waitForTimeout(950)
+        await page.waitForTimeout(500)
+        for (const scene of ['3', '4', '5', '6', '1']) {
+          await page.keyboard.press(scene)
+          await page.waitForTimeout(1000)
         }
         return { startSec, endSec: nowSec() }
       })
@@ -253,6 +259,9 @@ async function main() {
 
     if (want('grid-place-block')) {
       await recordClip(browser, tmpDir, 'grid-place-block', async (page, nowSec) => {
+        // The second starter preset leaves room on the grid.
+        await page.getByRole('button', { name: 'Next preset', exact: true }).click()
+        await page.getByRole('button', { name: '1 Flat', exact: true }).waitFor()
         const startSec = nowSec()
         await page.waitForTimeout(300)
         for (const [row, col, name] of [
@@ -267,6 +276,35 @@ async function main() {
           await page.getByRole('menuitem', { name, exact: true }).click()
           await page.waitForTimeout(700)
         }
+        return { startSec, endSec: nowSec() }
+      })
+    }
+
+    if (want('looper-live')) {
+      await recordClip(browser, tmpDir, 'looper-live', async (page, nowSec) => {
+        await page
+          .getByRole('button', { name: 'Add a block at row 1, column 7', exact: true })
+          .click()
+        await page.getByRole('menuitem', { name: 'Looper', exact: true }).click()
+        await page.getByRole('button', { name: /^Looper block/ }).click()
+        const press = (name) =>
+          page
+            .getByRole('group', { name: 'Looper' })
+            .getByRole('button', { name, exact: true })
+            .click()
+        await page.waitForTimeout(300)
+        const startSec = nowSec()
+        await page.waitForTimeout(500)
+        await press('Record')
+        await page.waitForTimeout(2500)
+        await press('Overdub')
+        await page.waitForTimeout(2500)
+        await press('Overdub')
+        await page.waitForTimeout(1500)
+        await press('Undo')
+        await page.waitForTimeout(1500)
+        await press('Stop')
+        await page.waitForTimeout(700)
         return { startSec, endSec: nowSec() }
       })
     }

@@ -2,6 +2,8 @@
 
 #include <string>
 
+#include "platform.h"  // WriteLog
+
 namespace openaxe_desktop {
 
 // Debug helpers for the desktop shell.
@@ -22,8 +24,5 @@ bool DebugEnabled();
 // that write a backtrace to stderr + the log, then re-raise. No-op where
 // unsupported (Windows: returns without installing a handler).
 void InstallDebugLogging(const std::string& exe_dir);
-
-// Writes a line to stderr and the log file (if open). Thread-safe-ish.
-void WriteLog(const std::string& line);
 
 }  // namespace openaxe_desktop

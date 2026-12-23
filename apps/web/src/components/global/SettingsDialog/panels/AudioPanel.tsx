@@ -11,6 +11,7 @@ import {
 } from '../../../../state/channelRouting'
 import { getOpenAxe, getShellKind, shellOwnsAudioDevice } from '../../../../native/openaxe'
 import { MicFeedbackNotice } from '../../MicFeedbackNotice/MicFeedbackNotice'
+import { BluetoothLatencyNotice } from '../../BluetoothLatencyNotice/BluetoothLatencyNotice'
 import { HardwareButton, Select } from '@openaxe/ui'
 import { PanelMessages } from './PanelMessages'
 import styles from '../SettingsDialog.module.css'
@@ -141,7 +142,7 @@ export function AudioPanel({
   const outputChannelOptions = buildOutputChannelOptions(activeOutputChannels)
 
   // Desktop opens input and output as independent devices - the C++ core
-  // takes separate createDevice(output, input) names (apps/desktop/src/audio.cpp).
+  // takes separate createDevice(output, input) names (packages/shared/audio/audio.cpp).
   // The web can pick an output only where the browser supports setSinkId.
   const showOutputDevice = ownsAudioDevice || outputSelectionSupported
 
@@ -268,6 +269,7 @@ export function AudioPanel({
               )}
               {outputChannelSelect}
             </div>
+            <BluetoothLatencyNotice />
           </section>
         </>
       )}

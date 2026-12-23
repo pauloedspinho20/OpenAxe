@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useGraphStore, type BlockInstance, type EdgeInstance } from './graphStore'
 import { jack } from '../engine/gridConfig'
 
@@ -425,5 +425,37 @@ describe('graphStore', () => {
     } finally {
       unsub()
     }
+  })
+})
+
+describe('scenes and relays (issue #712)', () => {
+  beforeEach(() => {
+    useGraphStore.getState().loadGraph([], [], 1, false)
+  })
+  afterEach(() => {
+    useGraphStore.getState().loadGraph([], [], 1, false)
+  })
+
+  it('keeps a new hardware input muted in every scene, and its channel shared', () => {
+    const g = () => useGraphStore.getState()
+    const id = g().addBlock('return', 0, 0)
+    g().setRelayHardware(id, 1)
+    g().selectScene(4)
+    expect(g().blocks[0]!.params).toMatchObject({ relayHardware: 1, relayMuted: 1 })
+    // Unmuting is a choice for one scene.
+    g().setRelayMuted(id, false)
+    g().selectScene(0)
+    expect(g().blocks[0]!.params).toMatchObject({ relayHardware: 1, relayMuted: 1 })
+  })
+
+  it('adds an effect bypassed in the other scenes, and an amp on in all of them', () => {
+    const g = () => useGraphStore.getState()
+    const effect = g().addBlock('chorus', 0, 0)
+    const amp = g().addBlock('amp', 0, 1)
+    g().selectScene(1)
+    const bypass = (id: string) => g().blocks.find((b) => b.id === id)!.bypass ?? false
+    expect([bypass(effect), bypass(amp)]).toEqual([true, false])
+    g().removeBlock(effect)
+    expect(g().scenes!.every((s) => !(effect in s.blocks))).toBe(true)
   })
 })

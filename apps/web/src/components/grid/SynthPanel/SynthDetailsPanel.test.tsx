@@ -27,6 +27,7 @@ describe('SynthDetailsPanel (#596)', () => {
         setParam={setParam}
         learningKey={undefined}
         onOpenMidiMenu={() => () => {}}
+        onOpenKnobMidiMenu={() => {}}
       />,
     )
 

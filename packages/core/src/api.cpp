@@ -12,6 +12,8 @@
 #include "openaxe/dsp/fingerprint.h"
 #include "openaxe/dsp/note_utils.h"
 #include "openaxe/dsp/pitch_detect.h"
+#include "openaxe/dsp/looper.h"
+#include "openaxe/metronome.h"
 #include "openaxe/dsp/synth_block.h"
 #include "openaxe/engine.h"
 #include "openaxe/generated/enabled_blocks.h"
@@ -74,6 +76,8 @@ openaxe::graph::BlockKind ToBlockKind(OpenAxeBlockKind kind) {
       return BlockKind::kReturn;
     case OPENAXE_BLOCK_SYNTH:
       return BlockKind::kSynth;
+    case OPENAXE_BLOCK_LOOPER:
+      return BlockKind::kLooper;
   }
   return BlockKind::kCab;  // unreachable for a valid enum value
 }
@@ -126,6 +130,7 @@ struct OpenAxeGraph {
   // The missing-asset list (#120) from the most recent load_state, kept for
   // the query ABI below. Control-thread data like everything else here.
   std::vector<std::string> missing_assets;
+  int32_t changed_scenes = 0;
   // Likewise the unsupported-kind list (#313) - kinds the document named that
   // this build cannot place.
   std::vector<std::string> unsupported_blocks;
@@ -152,6 +157,16 @@ openaxe::engine::AudioEngine* LiveEngine(OpenAxeGraph* graph) {
   return graph->switch_->Current();
 }
 
+static openaxe::dsp::Delay::Model ToDelayModel(OpenAxeDelayModel model) {
+  using openaxe::dsp::Delay;
+  switch (model) {
+    case OPENAXE_DELAY_DIGITAL: return Delay::Model::kDigital;
+    case OPENAXE_DELAY_ANALOG: return Delay::Model::kAnalog;
+    case OPENAXE_DELAY_TAPE: return Delay::Model::kTape;
+  }
+  return Delay::Model::kDigital;
+}
+
 extern "C" {
 
 OpenAxeGraph* openaxe_graph_create(void) {
@@ -172,7 +187,8 @@ void openaxe_graph_destroy(OpenAxeGraph* graph) { delete graph; }
 //
 // Returns the new block's id, which is never reused - or -1 if this build has
 // no DSP for `kind` (effects.config.json's compiled:false; ask
-// openaxe_block_kind_compiled first, or just don't offer the kind).
+// openaxe_block_kind_compiled first, or just don't offer the kind), or if the
+// rig already has its one Looper.
 int32_t openaxe_add_block(OpenAxeGraph* graph, OpenAxeBlockKind kind, int32_t row, int32_t col) {
   return LiveEngine(graph)->AddBlock(ToBlockKind(kind), row, col);
 }
@@ -430,14 +446,7 @@ void openaxe_set_reverb_control(OpenAxeGraph* graph, int32_t block_id,
 
 void openaxe_set_delay_model(OpenAxeGraph* graph, int32_t block_id,
                                  OpenAxeDelayModel model) {
-  using openaxe::dsp::Delay;
-  Delay::Model m = Delay::Model::kDigital;
-  switch (model) {
-    case OPENAXE_DELAY_DIGITAL: m = Delay::Model::kDigital; break;
-    case OPENAXE_DELAY_ANALOG:  m = Delay::Model::kAnalog; break;
-    case OPENAXE_DELAY_TAPE:    m = Delay::Model::kTape; break;
-  }
-  LiveEngine(graph)->SetDelayModel(block_id, m);
+  LiveEngine(graph)->SetDelayModel(block_id, ToDelayModel(model));
 }
 
 static_assert(OPENAXE_SYNTH_CONFIG_FIELD_COUNT == openaxe::dsp::kSynthConfigFieldCount);
@@ -475,6 +484,58 @@ void openaxe_synth_block_all_notes_off(OpenAxeGraph* graph) { LiveEngine(graph)-
 int32_t openaxe_synth_block_midi_dropped(OpenAxeGraph* graph) {
   const uint64_t dropped = LiveEngine(graph)->SynthMidiDropped();
   return dropped > 0x7FFFFFFFu ? 0x7FFFFFFF : static_cast<int32_t>(dropped);
+}
+
+static_assert(OPENAXE_LOOPER_COMMAND_COUNT == openaxe::dsp::kLooperCommandCount);
+static_assert(OPENAXE_LOOPER_CYCLE_RELEASE == static_cast<int>(openaxe::dsp::LooperCommand::kCycleRelease));
+static_assert(OPENAXE_LOOPER_ARMED == static_cast<int>(openaxe::dsp::LooperState::kArmed));
+static_assert(OPENAXE_LOOPER_STOPPED == static_cast<int>(openaxe::dsp::LooperState::kStopped));
+static_assert(OPENAXE_LOOPER_STATUS_FIELD_COUNT == openaxe::engine::kLooperStatusFieldCount);
+static_assert(OPENAXE_LOOP_TRANSFER_COUNT == openaxe::dsp::kLoopTransferCount);
+static_assert(OPENAXE_LOOP_LOAD_CANCEL == static_cast<int>(openaxe::dsp::LoopTransfer::kLoadCancel));
+static_assert(OPENAXE_LOOP_BUSY == openaxe::dsp::kLoopTransferBusy);
+
+void openaxe_set_bar_clock(OpenAxeGraph* graph, OpenAxeMetronome* metronome) {
+  LiveEngine(graph)->SetBarClock(metronome ? &openaxe::core::ClockOf(*metronome) : nullptr);
+}
+
+void openaxe_looper_command(OpenAxeGraph* graph, int32_t command, int32_t sample_offset) {
+  if (command < 0 || command >= OPENAXE_LOOPER_COMMAND_COUNT) return;
+  LiveEngine(graph)->PushLooperCommand(static_cast<openaxe::dsp::LooperCommand>(command), sample_offset);
+}
+
+void openaxe_looper_pedal(OpenAxeGraph* graph, int32_t command, int32_t pressed, int32_t has_release,
+                          int32_t sample_offset) {
+  if (command < 0 || command > OPENAXE_LOOPER_CYCLE_PRESS) return;
+  const auto looper = static_cast<openaxe::dsp::LooperCommand>(command);
+  if (pressed) {
+    LiveEngine(graph)->PressLooperPedal(looper, has_release != 0, sample_offset);
+  } else if (has_release) {
+    LiveEngine(graph)->ReleaseLooperPedal(looper, sample_offset);
+  }
+}
+
+int32_t openaxe_looper_status(OpenAxeGraph* graph, int32_t* out, int32_t count) {
+  return LiveEngine(graph)->GetLooperStatus(out, count) ? 1 : 0;
+}
+
+int32_t openaxe_looper_transfer(OpenAxeGraph* graph, int32_t op, int32_t offset, float* audio, int32_t frames) {
+  if (op < 0 || op >= OPENAXE_LOOP_TRANSFER_COUNT) return 0;
+  return LiveEngine(graph)->TransferLoop(static_cast<openaxe::dsp::LoopTransfer>(op), offset, audio, frames);
+}
+
+int32_t openaxe_looper_transfer_wait(OpenAxeGraph* graph, int32_t op, int32_t offset, float* audio, int32_t frames,
+                                     int32_t timeout_ms) {
+  if (op < 0 || op >= OPENAXE_LOOP_TRANSFER_COUNT) return 0;
+  int result = 0;
+  const bool ran = LiveEngine(graph)->TransferLoopWhileProcessing(static_cast<openaxe::dsp::LoopTransfer>(op), offset,
+                                                                  audio, frames, timeout_ms, &result);
+  return ran ? result : OPENAXE_LOOP_NOT_RUN;
+}
+
+void openaxe_loop_resample(const float* audio, int32_t frames, int32_t out_frames, int32_t from, float* out,
+                           int32_t count) {
+  openaxe::dsp::ResampleLoop(audio, frames, out_frames, from, out, count);
 }
 
 // Metadata of the block's loaded capture; every out-param is optional. See
@@ -573,6 +634,51 @@ int32_t openaxe_is_tuner_muted(OpenAxeGraph* graph) {
   return LiveEngine(graph)->IsTunerMuted() ? 1 : 0;
 }
 
+// ── Multi-I/O rail ports (issue #697) ───────────────────────────────────
+void openaxe_set_rail_input_config(OpenAxeGraph* graph, int32_t port, int32_t hw_code, float trim,
+                                   int32_t muted) {
+  LiveEngine(graph)->SetRailInputConfig(port, hw_code, trim, muted != 0);
+}
+
+void openaxe_set_rail_output_config(OpenAxeGraph* graph, int32_t port, int32_t hw_code, float level,
+                                    int32_t muted) {
+  LiveEngine(graph)->SetRailOutputConfig(port, hw_code, level, muted != 0);
+}
+
+int32_t openaxe_get_rail_input_hw_code(OpenAxeGraph* graph, int32_t port) {
+  return LiveEngine(graph)->GetRailInputHwCode(port);
+}
+
+int32_t openaxe_get_rail_output_hw_code(OpenAxeGraph* graph, int32_t port) {
+  return LiveEngine(graph)->GetRailOutputHwCode(port);
+}
+
+float openaxe_get_rail_input_meter(OpenAxeGraph* graph, int32_t port) {
+  return LiveEngine(graph)->GetRailInputMeter(port);
+}
+
+float openaxe_get_rail_output_meter(OpenAxeGraph* graph, int32_t port) {
+  return LiveEngine(graph)->GetRailOutputMeter(port);
+}
+
+void openaxe_set_rail_aux_hw_bypass(OpenAxeGraph* graph, int32_t bypass) {
+  LiveEngine(graph)->SetRailAuxHwBypass(bypass != 0);
+}
+
+void openaxe_copy_rail_output(OpenAxeGraph* graph, int32_t port, float* out_l, float* out_r,
+                              int32_t num_frames) {
+  LiveEngine(graph)->CopyRailOutput(port, out_l, out_r, num_frames);
+}
+
+void openaxe_copy_rail_input(OpenAxeGraph* graph, int32_t port, float* out_l, float* out_r,
+                             int32_t num_frames) {
+  LiveEngine(graph)->CopyRailInput(port, out_l, out_r, num_frames);
+}
+
+void openaxe_set_rail_live_state(OpenAxeGraph* graph, int32_t audition_port, int32_t live_muted) {
+  LiveEngine(graph)->SetRailLiveState(audition_port, live_muted != 0);
+}
+
 // ── Metering ────────────────────────────────────────────────────────────
 // Recent peak |sample| of the block's output, 0 for unknown ids.
 float openaxe_get_meter(OpenAxeGraph* graph, int32_t block_id) {
@@ -644,6 +750,9 @@ openaxe::midi::ActionKind ToMidiActionKind(OpenAxeMidiActionKind k) {
     case OPENAXE_MIDI_ACTION_SCENE: return openaxe::midi::ActionKind::kScene;
     case OPENAXE_MIDI_ACTION_NEXT_SCENE: return openaxe::midi::ActionKind::kNextScene;
     case OPENAXE_MIDI_ACTION_PREV_SCENE: return openaxe::midi::ActionKind::kPrevScene;
+    case OPENAXE_MIDI_ACTION_NEXT_SLOT: return openaxe::midi::ActionKind::kNextSlot;
+    case OPENAXE_MIDI_ACTION_PREV_SLOT: return openaxe::midi::ActionKind::kPrevSlot;
+    case OPENAXE_MIDI_ACTION_LOOPER: return openaxe::midi::ActionKind::kLooper;
   }
   return openaxe::midi::ActionKind::kSlot;
 }
@@ -653,8 +762,24 @@ OpenAxeMidiActionKind FromMidiActionKind(openaxe::midi::ActionKind k) {
     case openaxe::midi::ActionKind::kScene: return OPENAXE_MIDI_ACTION_SCENE;
     case openaxe::midi::ActionKind::kNextScene: return OPENAXE_MIDI_ACTION_NEXT_SCENE;
     case openaxe::midi::ActionKind::kPrevScene: return OPENAXE_MIDI_ACTION_PREV_SCENE;
+    case openaxe::midi::ActionKind::kNextSlot: return OPENAXE_MIDI_ACTION_NEXT_SLOT;
+    case openaxe::midi::ActionKind::kPrevSlot: return OPENAXE_MIDI_ACTION_PREV_SLOT;
+    case openaxe::midi::ActionKind::kLooper: return OPENAXE_MIDI_ACTION_LOOPER;
   }
   return OPENAXE_MIDI_ACTION_SLOT;
+}
+
+// A Looper action travels in the ABI's `slot`.
+openaxe::midi::MidiAction ToMidiAction(OpenAxeMidiActionKind kind, int32_t slot, int32_t scene) {
+  openaxe::midi::MidiAction action;
+  action.kind = ToMidiActionKind(kind);
+  action.slot = slot;
+  action.scene = scene;
+  action.looper = slot;
+  return action;
+}
+int32_t SlotOf(const openaxe::midi::MidiAction& action) {
+  return action.kind == openaxe::midi::ActionKind::kLooper ? action.looper : action.slot;
 }
 
 }  // namespace
@@ -674,7 +799,7 @@ int32_t openaxe_midi_get_mapping(OpenAxeGraph* graph, int32_t index,
   if (out_channel) *out_channel = m->match.channel;
   if (out_number) *out_number = m->match.number;
   if (out_kind) *out_kind = FromMidiActionKind(m->action.kind);
-  if (out_slot) *out_slot = m->action.slot;
+  if (out_slot) *out_slot = SlotOf(m->action);
   if (out_scene) *out_scene = m->action.scene;
   return 1;
 }
@@ -685,11 +810,15 @@ int32_t openaxe_midi_add_mapping(OpenAxeGraph* graph,
                                     OpenAxeMidiActionKind kind,
                                     int32_t slot, int32_t scene) {
   openaxe::midi::MidiMatch match{ToMidiMessageType(type), channel, number};
-  openaxe::midi::MidiAction action;
-  action.kind = ToMidiActionKind(kind);
-  action.slot = slot;
-  action.scene = scene;
-  return LiveEngine(graph)->AddMidiMapping(match, action) ? 1 : 0;
+  return LiveEngine(graph)->AddMidiMapping(match, ToMidiAction(kind, slot, scene)) ? 1 : 0;
+}
+
+int32_t openaxe_midi_add_looper_mapping(OpenAxeGraph* graph, OpenAxeMidiMessageType type,
+                                        int32_t channel, int32_t number, int32_t command,
+                                        int32_t has_release) {
+  const openaxe::midi::MidiMatch match{ToMidiMessageType(type), channel, number};
+  return LiveEngine(graph)->AddMidiMapping(match, ToMidiAction(OPENAXE_MIDI_ACTION_LOOPER, command, 0),
+                                           has_release != 0) ? 1 : 0;
 }
 
 int32_t openaxe_midi_remove_mapping(OpenAxeGraph* graph, int32_t index) {
@@ -700,11 +829,7 @@ void openaxe_midi_clear_mappings(OpenAxeGraph* graph) { LiveEngine(graph)->Clear
 
 int32_t openaxe_midi_arm_learn(OpenAxeGraph* graph, OpenAxeMidiActionKind kind,
                                   int32_t slot, int32_t scene) {
-  openaxe::midi::MidiAction action;
-  action.kind = ToMidiActionKind(kind);
-  action.slot = slot;
-  action.scene = scene;
-  return LiveEngine(graph)->ArmMidiLearn(action) ? 1 : 0;
+  return LiveEngine(graph)->ArmMidiLearn(ToMidiAction(kind, slot, scene)) ? 1 : 0;
 }
 
 void openaxe_midi_cancel_learn(OpenAxeGraph* graph) { LiveEngine(graph)->CancelMidiLearn(); }
@@ -719,7 +844,7 @@ int32_t openaxe_midi_get_learn_target(OpenAxeGraph* graph,
   const auto target = LiveEngine(graph)->MidiLearnTarget();
   if (!target) return 0;
   if (out_kind) *out_kind = FromMidiActionKind(target->kind);
-  if (out_slot) *out_slot = target->slot;
+  if (out_slot) *out_slot = SlotOf(*target);
   if (out_scene) *out_scene = target->scene;
   return 1;
 }
@@ -766,7 +891,7 @@ int32_t openaxe_midi_handle_message(OpenAxeGraph* graph,
   if (result.kind == openaxe::engine::AudioEngine::MidiHandleResult::kNone) return 0;
   if (result.action) {
     if (out_kind) *out_kind = FromMidiActionKind(result.action->kind);
-    if (out_slot) *out_slot = result.action->slot;
+    if (out_slot) *out_slot = SlotOf(*result.action);
     if (out_scene) *out_scene = result.action->scene;
   }
   if (result.match) {
@@ -776,6 +901,8 @@ int32_t openaxe_midi_handle_message(OpenAxeGraph* graph,
   }
   return result.kind == openaxe::engine::AudioEngine::MidiHandleResult::kDispatched ? 1 : 2;
 }
+
+int32_t openaxe_midi_scene_changes(OpenAxeGraph* graph) { return LiveEngine(graph)->MidiSceneChanges(); }
 
 // ── Automation slot map (issue #121) ────────────────────────────────────
 // Thin forwarders onto AudioEngine's slot machinery - see api.h for the
@@ -822,10 +949,178 @@ float openaxe_get_automation_param_normalized(OpenAxeGraph* graph, int32_t slot,
   return LiveEngine(graph)->GetAutomationParamNormalized(slot, entry);
 }
 
+// ── Scenes (issue #711) ─────────────────────────────────────────────────
+
+static_assert(OPENAXE_SCENE_COUNT == openaxe::engine::kSceneCount);
+
+void openaxe_enable_scenes(OpenAxeGraph* graph) { LiveEngine(graph)->EnableScenes(); }
+
+int32_t openaxe_scenes_enabled(OpenAxeGraph* graph) { return LiveEngine(graph)->ScenesEnabled() ? 1 : 0; }
+
+int32_t openaxe_recall_scene(OpenAxeGraph* graph, int32_t scene) {
+  return LiveEngine(graph)->RecallScene(scene) ? 1 : 0;
+}
+
+int32_t openaxe_current_scene(OpenAxeGraph* graph) { return LiveEngine(graph)->CurrentScene(); }
+
+void openaxe_set_scene_level(OpenAxeGraph* graph, int32_t scene, float level) {
+  LiveEngine(graph)->SetSceneLevel(scene, level);
+}
+
+float openaxe_get_scene_level(OpenAxeGraph* graph, int32_t scene) {
+  return LiveEngine(graph)->GetSceneLevel(scene);
+}
+
+int32_t openaxe_begin_scene_edit(OpenAxeGraph* graph, int32_t scene) {
+  return LiveEngine(graph)->BeginSceneEdit(scene) ? 1 : 0;
+}
+
+void openaxe_end_scene_edit(OpenAxeGraph* graph) { LiveEngine(graph)->EndSceneEdit(); }
+
+void openaxe_set_scene_label(OpenAxeGraph* graph, int32_t scene, const char* name) {
+  LiveEngine(graph)->SetSceneLabel(scene, name ? name : "");
+}
+
+// ── Channels (issue #727) ───────────────────────────────────────────────
+
+static_assert(OPENAXE_CHANNEL_COUNT == openaxe::engine::kChannelCount);
+
+int32_t openaxe_enable_channels(OpenAxeGraph* graph) { return LiveEngine(graph)->EnableChannels() ? 1 : 0; }
+
+int32_t openaxe_disable_channels(OpenAxeGraph* graph) {
+  LiveEngine(graph)->DisableChannels();
+  return LiveEngine(graph)->ChannelsEnabled() ? 0 : 1;
+}
+
+int32_t openaxe_channels_enabled(OpenAxeGraph* graph) { return LiveEngine(graph)->ChannelsEnabled() ? 1 : 0; }
+
+int32_t openaxe_select_channel(OpenAxeGraph* graph, int32_t block_id, int32_t channel) {
+  return LiveEngine(graph)->SelectChannel(block_id, channel) ? 1 : 0;
+}
+
+int32_t openaxe_get_channel(OpenAxeGraph* graph, int32_t block_id) {
+  return LiveEngine(graph)->GetChannel(block_id);
+}
+
+int32_t openaxe_channel_used(OpenAxeGraph* graph, int32_t block_id, int32_t channel) {
+  return LiveEngine(graph)->ChannelUsed(block_id, channel) ? 1 : 0;
+}
+
+int32_t openaxe_begin_channel_edit(OpenAxeGraph* graph, int32_t block_id, int32_t channel) {
+  return LiveEngine(graph)->BeginChannelEdit(block_id, channel) ? 1 : 0;
+}
+
+void openaxe_end_channel_edit(OpenAxeGraph* graph) { LiveEngine(graph)->EndChannelEdit(); }
+
+int32_t openaxe_select_reverb_algorithm(OpenAxeGraph* graph, int32_t block_id,
+                                        OpenAxeReverbAlgorithm algorithm) {
+  auto* engine = LiveEngine(graph);
+  if (engine->KindOf(block_id) != openaxe::graph::BlockKind::kReverb) return 0;
+  return engine->SetBlockType(block_id, static_cast<int>(ToReverbAlgorithm(algorithm))) ? 1 : 0;
+}
+
+int32_t openaxe_select_delay_model(OpenAxeGraph* graph, int32_t block_id, OpenAxeDelayModel model) {
+  auto* engine = LiveEngine(graph);
+  if (engine->KindOf(block_id) != openaxe::graph::BlockKind::kDelay) return 0;
+  return engine->SetBlockType(block_id, static_cast<int>(ToDelayModel(model))) ? 1 : 0;
+}
+
+OpenAxeReverbAlgorithm openaxe_get_reverb_algorithm(OpenAxeGraph* graph, int32_t block_id) {
+  using openaxe::engine::ReverbAlgorithm;
+  switch (LiveEngine(graph)->GetReverbAlgorithm(block_id)) {
+    case ReverbAlgorithm::kHall: return OPENAXE_REVERB_HALL;
+    case ReverbAlgorithm::kRoom: return OPENAXE_REVERB_ROOM;
+    case ReverbAlgorithm::kPlate: return OPENAXE_REVERB_PLATE;
+    case ReverbAlgorithm::kEarlyReflections: return OPENAXE_REVERB_EARLY_REFLECTIONS;
+    case ReverbAlgorithm::kSpring: return OPENAXE_REVERB_SPRING;
+  }
+  return OPENAXE_REVERB_HALL;
+}
+
+OpenAxeDelayModel openaxe_get_delay_model(OpenAxeGraph* graph, int32_t block_id) {
+  using openaxe::dsp::Delay;
+  switch (LiveEngine(graph)->GetDelayModel(block_id)) {
+    case Delay::Model::kDigital: return OPENAXE_DELAY_DIGITAL;
+    case Delay::Model::kAnalog: return OPENAXE_DELAY_ANALOG;
+    case Delay::Model::kTape: return OPENAXE_DELAY_TAPE;
+  }
+  return OPENAXE_DELAY_DIGITAL;
+}
+
+void openaxe_release_unused_types(OpenAxeGraph* graph) { LiveEngine(graph)->ReleaseUnusedTypes(); }
+
 // ── Rig state (de)serialization (issue #119) ────────────────────────────
 // Thin forwarders onto openaxe::state, keeping the JSON machinery out of
 // this file entirely. Both are control-thread calls - see api.h for the
 // contracts and packages/core/README.md for the wire format.
+
+// ── Loading without a pause (issue #730) ─────────────────────────────────
+struct OpenAxeAsset {
+  std::unique_ptr<openaxe::engine::AudioEngine::PreparedAsset> asset;
+};
+
+namespace {
+OpenAxeAsset* WrapAsset(std::unique_ptr<openaxe::engine::AudioEngine::PreparedAsset> asset) {
+  return asset ? new OpenAxeAsset{std::move(asset)} : nullptr;
+}
+int32_t AssetStatus(openaxe::engine::AudioEngine::PreparedAsset::Status status) {
+  using Status = openaxe::engine::AudioEngine::PreparedAsset::Status;
+  return status == Status::kReady ? 1 : status == Status::kFailed ? -1 : 0;
+}
+}  // namespace
+
+OpenAxeAsset* openaxe_asset_begin_model(const char* json, int32_t size, double sample_rate, int32_t max_block_size,
+                                        double slim_size) {
+  if (size < 0 || (size > 0 && !json)) return nullptr;
+  return WrapAsset(openaxe::engine::AudioEngine::PreparedAsset::Model(
+      size > 0 ? std::string(json, static_cast<size_t>(size)) : std::string(), sample_rate, max_block_size,
+      slim_size));
+}
+
+OpenAxeAsset* openaxe_asset_begin_ir_wav(const uint8_t* bytes, int32_t size, double sample_rate,
+                                         int32_t max_block_size) {
+  if (size < 0 || (size > 0 && !bytes)) return nullptr;
+  return WrapAsset(openaxe::engine::AudioEngine::PreparedAsset::IrWav(std::vector<uint8_t>(bytes, bytes + size),
+                                                                      sample_rate, max_block_size));
+}
+
+OpenAxeAsset* openaxe_asset_begin_ir(const float* samples, int32_t length, double sample_rate,
+                                     int32_t max_block_size) {
+  if (length < 0 || (length > 0 && !samples)) return nullptr;
+  return WrapAsset(openaxe::engine::AudioEngine::PreparedAsset::Ir(std::vector<float>(samples, samples + length),
+                                                                   sample_rate, max_block_size));
+}
+
+void openaxe_asset_set_source(OpenAxeAsset* asset, const char* name, const char* path) {
+  if (!asset || !asset->asset) return;
+  asset->asset->name = name ? name : "";
+  asset->asset->path = path ? path : "";
+}
+
+int32_t openaxe_asset_step(OpenAxeAsset* asset) {
+  return asset && asset->asset ? AssetStatus(asset->asset->Step()) : -1;
+}
+
+int32_t openaxe_asset_finish(OpenAxeAsset* asset) {
+  return asset && asset->asset ? AssetStatus(asset->asset->Finish()) : -1;
+}
+
+void openaxe_asset_destroy(OpenAxeAsset* asset) { delete asset; }
+
+OpenAxeCommitResult openaxe_asset_commit(OpenAxeGraph* graph, int32_t block_id, int32_t channel, OpenAxeAsset* asset,
+                                         int32_t suspended) {
+  if (!graph || !asset) return OPENAXE_COMMIT_REJECTED;
+  return static_cast<OpenAxeCommitResult>(
+      LiveEngine(graph)->CommitAsset(block_id, channel, asset->asset, suspended != 0));
+}
+
+int32_t openaxe_set_channel_loading(OpenAxeGraph* graph, int32_t block_id, int32_t channel, int32_t loading) {
+  return LiveEngine(graph)->SetChannelLoading(block_id, channel, loading != 0) ? 1 : 0;
+}
+
+int32_t openaxe_clear_channel(OpenAxeGraph* graph, int32_t block_id, int32_t channel) {
+  return LiveEngine(graph)->ClearChannel(block_id, channel) ? 1 : 0;
+}
 
 int32_t openaxe_serialize_state(OpenAxeGraph* graph, char* out_json, int32_t capacity) {
   return openaxe_serialize_state_ex(graph, 0, out_json, capacity);
@@ -850,6 +1145,7 @@ OpenAxeLoadStateResult openaxe_load_state(OpenAxeGraph* graph, const char* json)
   // wholesale on every load, hard failures included (they restore nothing).
   graph->missing_assets = std::move(outcome.missing_assets);
   graph->unsupported_blocks = std::move(outcome.unsupported_blocks);
+  graph->changed_scenes = static_cast<int32_t>(outcome.changed_scenes);
   switch (outcome.error) {
     case openaxe::state::LoadError::kNone: return OPENAXE_LOAD_STATE_OK;
     case openaxe::state::LoadError::kParseError: return OPENAXE_LOAD_STATE_PARSE_ERROR;
@@ -926,10 +1222,12 @@ const char* openaxe_state_unsupported_block(OpenAxeGraph* graph, int32_t index) 
   return graph->unsupported_blocks[static_cast<size_t>(index)].c_str();
 }
 
+int32_t openaxe_state_changed_scenes(OpenAxeGraph* graph) { return graph->changed_scenes; }
+
 // Graph-free: it answers a property of the build, not of a rig, so a front end
 // can ask before it has created one.
 int32_t openaxe_block_kind_compiled(OpenAxeBlockKind kind) {
-  if (kind < 0 || kind > OPENAXE_BLOCK_SYNTH) return 0;
+  if (kind < 0 || kind > OPENAXE_BLOCK_LOOPER) return 0;
   return openaxe::blocks::IsCompiled(ToBlockKind(kind)) ? 1 : 0;
 }
 
@@ -966,6 +1264,7 @@ constexpr BlockKindName kBlockKindNames[] = {
     {"send", OPENAXE_BLOCK_SEND},
     {"return", OPENAXE_BLOCK_RETURN},
     {"synth", OPENAXE_BLOCK_SYNTH},
+    {"looper", OPENAXE_BLOCK_LOOPER},
 };
 }  // namespace
 

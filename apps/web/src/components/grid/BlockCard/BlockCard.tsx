@@ -6,21 +6,25 @@ import {
   type ContextMenuAnchor,
   type ContextMenuItem,
 } from '@openaxe/ui'
+import { sceneUi } from '../../../state/sceneUi'
 import { useGraphStore, type BlockInstance } from '../../../state/graphStore'
 import { useEngineVersion } from '../../../state/engineVersion'
 import { useSelection } from '../../../state/selection'
+import { copyToScenesLabel, useCopyToScenes } from '../CopyToScenesDialog/CopyToScenesDialog'
+import { removeBlockFromPreset } from '../sceneBlockMessages'
 import { canMoveTo } from '../../../engine/graphValidation'
 import type { GraphRig } from '../../../engine/GraphRig'
 import { GRID_ROWS, GRID_COLS, jack } from '../../../engine/gridConfig'
 import { resolveGridCell } from '../gridGeometry'
 import type { BlockKind } from '../../../engine/blocks/Block'
-import { EFFECT_KINDS, NAM_MODEL_KINDS } from '../../../engine/blocks/blockRegistry'
 import { MIXER_INPUT_COUNT } from '@/engine/blocks/MixerBlock'
 import { blockInstanceLabel } from '../blockOptions'
 import { DotsHorizontalIcon } from '@openaxe/ui'
 import { blockColorVar } from '../blockColors'
+import { useLooperDescription } from '../../looper/LooperReadout'
 import { JackDisconnect } from '../JackDisconnect/JackDisconnect'
 import { jackElementId } from '../jackId'
+import { cardLetter } from '../ChannelSelector/channelText'
 import styles from './BlockCard.module.css'
 
 export interface BlockCardProps {
@@ -97,8 +101,7 @@ function BlockCardImpl({
   // nothing else would trigger this component to look again.
   useEngineVersion((s) => s.version)
   const block = rig?.getBlock(instance.id) ?? null
-  const isEffect = EFFECT_KINDS.has(instance.kind)
-  const hasBypass = isEffect || NAM_MODEL_KINDS.has(instance.kind)
+  const hasBypass = !['mixer', 'send', 'return'].includes(instance.kind)
   // A string selector: the card re-renders only when its own name changes
   // (a second Send placed elsewhere turns this one into "Send 1"), never on
   // another block's knob drag.
@@ -106,6 +109,8 @@ function BlockCardImpl({
     blockInstanceLabel(s.blocks.find((b) => b.id === instance.id) ?? instance, s.blocks),
   )
   const isSelected = selectedBlockId === instance.id
+  const isLooper = instance.kind === 'looper'
+  const looperState = useLooperDescription(isLooper ? rig : null)
 
   const handleCardPointerDown = (e: React.PointerEvent) => {
     // Right/middle mouse presses must not start a drag or arm the mobile
@@ -238,6 +243,7 @@ function BlockCardImpl({
   }
 
   const bypassed = instance.bypass ?? false
+  const channel = sceneUi.visible ? cardLetter(instance) : null
 
   /**
    * Right-click (Ctrl-click on macOS trackpads) opens the block's context
@@ -270,6 +276,15 @@ function BlockCardImpl({
           } satisfies ContextMenuItem,
         ]
       : []),
+    ...(sceneUi.visible
+      ? [
+          {
+            id: 'copy-to-scenes',
+            label: copyToScenesLabel(instance),
+            onSelect: () => useCopyToScenes.setState({ blockId: instance.id }),
+          } satisfies ContextMenuItem,
+        ]
+      : []),
     {
       id: 'disconnect',
       label: 'Disconnect all cables',
@@ -296,7 +311,7 @@ function BlockCardImpl({
       label: 'Remove block',
       danger: true,
       onSelect: () => {
-        useGraphStore.getState().removeBlock(instance.id)
+        removeBlockFromPreset(instance.id)
         useSelection.getState().clear()
       },
     },
@@ -356,7 +371,7 @@ function BlockCardImpl({
       role="button"
       title={label}
       aria-pressed={isSelected}
-      aria-label={`${label} block - click or Enter to edit, arrow keys to move`}
+      aria-label={`${label} block${channel ? `, channel ${channel}` : ''}${looperState && `, ${looperState}`} - click or Enter to edit, arrow keys to move`}
       onPointerDown={handleCardPointerDown}
       onPointerMove={handleCardPointerMove}
       onPointerUp={handleCardPointerUp}
@@ -366,10 +381,9 @@ function BlockCardImpl({
     >
       <div className={styles.header}>
         <div className={styles.headerActions}>
-          {!['mixer', 'send', 'return'].includes(instance.kind) ? (
+          {hasBypass ? (
             <button
               type="button"
-              disabled={!hasBypass}
               className={`${styles.bypassBtn} ${bypassed ? '' : styles.bypassBtnOn}`}
               onClick={() => {
                 useGraphStore.getState().setBlockBypass(instance.id, !bypassed)
@@ -382,6 +396,12 @@ function BlockCardImpl({
             </button>
           ) : (
             <div />
+          )}
+
+          {channel && (
+            <span className={styles.channel} title={`Channel ${channel}`} aria-hidden="true">
+              {channel}
+            </span>
           )}
 
           <button

@@ -8,6 +8,7 @@
 #include <sstream>
 
 #include "openaxe/api.h"
+#include "openaxe/live_load.h"
 
 #ifdef OPENAXE_HAS_PFD
 #include "portable-file-dialogs.h"
@@ -129,7 +130,8 @@ bool BlockExists(OpenAxeGraph* g, int32_t id) {
 }  // namespace
 
 LoadResult LoadNamModelFromJson(OpenAxeGraph* graph, int32_t block_id,
-                                const std::string& json, std::string* error) {
+                                const std::string& json, std::string* error,
+                                const openaxe::LiveGraph* live) {
   if (!graph || block_id < 0 || !BlockExists(graph, block_id)) {
     if (error) *error = "unknown block";
     return LoadResult::UnknownBlock;
@@ -138,10 +140,8 @@ LoadResult LoadNamModelFromJson(OpenAxeGraph* graph, int32_t block_id,
     if (error) *error = "loadModel: file too large (max 32 MB)";
     return LoadResult::TooLarge;
   }
-  if (!openaxe_block_has_model(graph, block_id) && openaxe_block_param_count(graph, block_id) == 0) {
-    // Cheap check: block kind without DSP still has param table? But for non-amp kinds the load is no-op; let core decide.
-  }
-  const auto r = openaxe_load_nam_model_json(graph, block_id, json.c_str());
+  const auto r = live ? openaxe::LoadModelLive(*live, block_id, -1, json)
+                      : openaxe_load_nam_model_json(graph, block_id, json.c_str());
   if (r != OPENAXE_LOAD_OK) {
     if (error) *error = std::string("loadModel: ") + ToString(MapNamResult(r));
     return MapNamResult(r);
@@ -150,7 +150,8 @@ LoadResult LoadNamModelFromJson(OpenAxeGraph* graph, int32_t block_id,
 }
 
 LoadResult LoadNamModelFromPath(OpenAxeGraph* graph, int32_t block_id,
-                                const std::string& file_path, std::string* error) {
+                                const std::string& file_path, std::string* error,
+                                const openaxe::LiveGraph* live) {
   if (!graph || block_id < 0 || !BlockExists(graph, block_id)) {
     if (error) *error = "unknown block";
     return LoadResult::UnknownBlock;
@@ -166,7 +167,7 @@ LoadResult LoadNamModelFromPath(OpenAxeGraph* graph, int32_t block_id,
     return pre;
   }
   // Prefer JSON entry (no temp file) — mirrors desktop's move after #47
-  auto r = LoadNamModelFromJson(graph, block_id, json, error);
+  auto r = LoadNamModelFromJson(graph, block_id, json, error, live);
   if (r == LoadResult::Ok) {
     SetLastNamDirectory(std::filesystem::path(file_path).parent_path().string());
   }
@@ -175,7 +176,8 @@ LoadResult LoadNamModelFromPath(OpenAxeGraph* graph, int32_t block_id,
 
 LoadResult LoadIrWavFromBytes(OpenAxeGraph* graph, int32_t block_id,
                               const uint8_t* wav_bytes, size_t wav_size,
-                              std::string* error) {
+                              std::string* error, const openaxe::LiveGraph* live,
+                              int32_t channel, const openaxe::AssetSource& source) {
   if (!graph || block_id < 0 || !BlockExists(graph, block_id)) {
     if (error) *error = "unknown block";
     return LoadResult::UnknownBlock;
@@ -188,7 +190,8 @@ LoadResult LoadIrWavFromBytes(OpenAxeGraph* graph, int32_t block_id,
     if (error) *error = "loadIrWav: not a WAV file";
     return LoadResult::NotWav;
   }
-  const int32_t n = openaxe_load_ir_wav(graph, block_id, wav_bytes, static_cast<int32_t>(wav_size));
+  const int32_t n = live ? openaxe::LoadIrLive(*live, block_id, channel, wav_bytes, wav_size, source)
+                         : openaxe_load_ir_wav(graph, block_id, wav_bytes, static_cast<int32_t>(wav_size));
   if (n == 0) {
     if (error) *error = "loadIrWav: the core could not decode this file";
     return LoadResult::InvalidFormat;
@@ -197,7 +200,8 @@ LoadResult LoadIrWavFromBytes(OpenAxeGraph* graph, int32_t block_id,
 }
 
 LoadResult LoadIrWavFromPath(OpenAxeGraph* graph, int32_t block_id,
-                             const std::string& file_path, std::string* error) {
+                             const std::string& file_path, std::string* error,
+                                const openaxe::LiveGraph* live) {
   if (!graph || block_id < 0 || !BlockExists(graph, block_id)) {
     if (error) *error = "unknown block";
     return LoadResult::UnknownBlock;
@@ -212,7 +216,7 @@ LoadResult LoadIrWavFromPath(OpenAxeGraph* graph, int32_t block_id,
     }
     return pre;
   }
-  auto r = LoadIrWavFromBytes(graph, block_id, bytes.data(), bytes.size(), error);
+  auto r = LoadIrWavFromBytes(graph, block_id, bytes.data(), bytes.size(), error, live);
   if (r == LoadResult::Ok) SetLastIrDirectory(std::filesystem::path(file_path).parent_path().string());
   return r;
 }

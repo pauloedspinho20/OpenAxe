@@ -21,8 +21,8 @@ Native desktop shell (macOS, Windows, Linux) for OpenAxe (issue #15).
   ABI — same process as the audio, no IPC.
 - **Audio I/O:** [miniaudio](https://github.com/mackron/miniaudio) 0.11.25
   (public domain / MIT-0, single header vendored at
-  `third_party/miniaudio/miniaudio.h`, issue #374) — CoreAudio / WASAPI-shared /
-  ALSA + PulseAudio + JACK (see `src/audio.*`). The real-time callback calls
+  `packages/shared/audio/third_party/miniaudio/miniaudio.h`, issue #374) — CoreAudio / WASAPI-shared /
+  ALSA + PulseAudio + JACK (see `packages/shared/audio/`). The real-time callback calls
   `openaxe_process` directly: same process, zero IPC, no Web Audio.
 - **Tests:** `cmake -S apps/desktop -B build -DOPENAXE_DESKTOP_BUILD_TESTS=ON` builds `audio_io_test`
   (`ctest --test-dir build`). The callback wiring is tested with fake buffers
@@ -130,11 +130,11 @@ server) instead of the bundled copy.
 
 - [x] M0 — shell scaffold: window + webview + core link + `namVersion` JS
       bridge demo (placeholder HTML).
-- [x] M1 — miniaudio duplex I/O (`AudioIO` in `src/audio.*`, issue #374;
+- [x] M1 — miniaudio duplex I/O (`AudioIO` in `packages/shared/audio/audio.*`, issue #374;
       formerly JUCE `audio_devices`, before that RtAudio), device
       enumeration, buffer/sample-rate control, DSP driven from the callback.
 - [x] M2 — full `window.openAxe.*` JS↔C++ bridge (`StudioBridge` in
-      `src/bridge.*`): devices, stream control, graph topology, params,
+      `packages/shared/bridge/bridge.*`): devices, stream control, graph topology, params,
       NAM model loading via native file dialog, meters/CPU. Threading:
       control-thread executor serializes mutations under an audio suspend
       handshake; lock-free params run on the UI thread.
@@ -188,6 +188,9 @@ a control thread. Rail jacks are the numbers `-1` (IN) / `-2` (OUT).
   family's `input_level`/`output_level` params, which hold the loaded model's
   dBu calibration)
 - `meters()`, `cpuLoad()`
+- `setRailInputConfig()` / `setRailOutputConfig()` (per-port interface channel,
+  trim or level, mute), `setRailLiveState()` (mic guard and DI mute for IN 2-4)
+- `metronome()`, `globalMixer()` (each takes an `op`)
 
 ## Native engine caveats (M3)
 
@@ -226,7 +229,7 @@ deferred because the C++ core doesn't implement them yet (see `NativeBlock`):
 ## Licensing
 
 The desktop shell's audio I/O is [miniaudio](https://github.com/mackron/miniaudio)
-0.11.25 (vendored at `third_party/miniaudio/miniaudio.h`), released into the
+0.11.25 (vendored at `packages/shared/audio/third_party/miniaudio/miniaudio.h`), released into the
 public domain / MIT-0 — no copyleft, no paid licence tier for closed-source
 use. It replaced JUCE's `juce_audio_devices` (AGPLv3-or-commercial, issue
 #374) and, before that, the RtAudio backend the early issues/README text

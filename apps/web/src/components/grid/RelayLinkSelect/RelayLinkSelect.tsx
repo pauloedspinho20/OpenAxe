@@ -1,3 +1,4 @@
+import { AllScenesLabel } from '../../scenes/AllScenesLabel/AllScenesLabel'
 import { Select } from '@openaxe/ui'
 import { useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
@@ -12,7 +13,7 @@ import {
   type RelayHardwareContext,
 } from '../../../engine/blocks/relays'
 import { isWebKitEngine } from '../../../hooks/destinationChannels'
-import { getShellKind } from '../../../native/openaxe'
+import { getShellKind, shellOwnsAudioDevice } from '../../../native/openaxe'
 import { useGraphStore } from '../../../state/graphStore'
 import { useIOStore } from '../../../state/ioStore'
 import styles from './RelayLinkSelect.module.css'
@@ -35,19 +36,23 @@ function useRelayHardware(send: boolean): RelayHardwareContext | undefined {
   const shell = getShellKind()
   const channels = useIOStore((s) => {
     const known = send ? s.maxOutputChannels : s.maxInputChannels
-    if (shell !== 'desktop') return known
-    // Desktop knows the open device's real channel counts up front.
+    if (!shellOwnsAudioDevice()) return known
+    // The shell knows the open device's real channel counts up front.
     const id = send ? s.outputDeviceId : s.inputDeviceId
     const list = send ? s.outputDevices : s.inputDevices
     const device = id ? list.find((d) => d.deviceId === id) : list[0]
     const reported = send ? device?.outputChannels : device?.inputChannels
     return Math.max(known, reported ?? 0)
   })
-  const mode = useIOStore((s) => (send ? s.outputChannel : s.inputChannel))
-  return useMemo(
-    () => (shell === 'plugin' ? undefined : { channels, used: channelsUsedBy(mode) }),
-    [shell, channels, mode],
-  )
+  const ports = useIOStore((s) => (send ? s.railOutputs : s.railInputs))
+  return useMemo(() => {
+    if (shell === 'plugin') return undefined
+    const used = new Set<number>()
+    for (const p of ports) {
+      for (const ch of channelsUsedBy(p.channel)) used.add(ch)
+    }
+    return { channels, used }
+  }, [shell, channels, ports])
 }
 
 /**
@@ -93,6 +98,7 @@ export function RelayLinkSelect({ blockId }: { blockId: string }) {
           </option>
         ))}
       </Select>
+      <AllScenesLabel />
       {hint && <p className={styles.hint}>{hint}</p>}
     </div>
   )

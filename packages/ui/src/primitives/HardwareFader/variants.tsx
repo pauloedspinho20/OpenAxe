@@ -575,7 +575,17 @@ const MetallicFaderCapSvg = memo(function MetallicFaderCapSvg({
   )
 })
 
-function renderMetallicDefault(props: HardwareFaderVariantRenderProps): ReactNode {
+/**
+ * The cap's lighting changes by a few percent over the whole travel, so step it.
+ * Between steps the memoized SVG is reused, and a fast drag only moves the cap.
+ */
+const LIGHT_STEPS = 16
+function stepLight(props: HardwareFaderVariantRenderProps): HardwareFaderVariantRenderProps {
+  return { ...props, normalized: Math.round(props.normalized * LIGHT_STEPS) / LIGHT_STEPS }
+}
+
+function renderMetallicDefault(raw: HardwareFaderVariantRenderProps): ReactNode {
+  const props = stepLight(raw)
   return props.size === 'large' ? (
     <TallConsoleFaderCapSvg {...props} palette={METALLIC_PALETTE} />
   ) : (
@@ -583,7 +593,8 @@ function renderMetallicDefault(props: HardwareFaderVariantRenderProps): ReactNod
   )
 }
 
-function renderDarkAnodized(props: HardwareFaderVariantRenderProps): ReactNode {
+function renderDarkAnodized(raw: HardwareFaderVariantRenderProps): ReactNode {
+  const props = stepLight(raw)
   return props.size === 'large' ? (
     <TallConsoleFaderCapSvg {...props} palette={DARK_PALETTE} />
   ) : (

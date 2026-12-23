@@ -6,13 +6,10 @@
  * after the user reviews the full list and clicks Download (see
  * factory/factoryDownload.ts), with creator/source/url attribution recorded.
  *
- * Curation: add tone ids + model references to `FACTORY_PACK.models`, define
- * presets that use them, and list which bank slots each scene references.
+ * Curation: add tone ids + model references to `FACTORY_PACK.models`. The presets
+ * that use them are in factoryRigs.ts.
  */
-import { IN_RAIL, OUT_RAIL } from '../engine/gridConfig'
-import type { NamModelBlockKind } from '../engine/blocks/AmpBlock'
 import type { Gear, Tone3000Slot } from '../tone3000/types'
-import type { Preset, PresetBlockData, PresetEdgeData } from '../presets/types'
 
 function m(
   toneId: number,
@@ -42,35 +39,8 @@ export interface FactoryPackModel {
   license: string
 }
 
-export interface FactoryPackBlock {
-  /** Index into FACTORY_PACK.models. */
-  modelRef: number
-  /** NAM model kinds all load a .nam capture; pick the closest to the captured gear. */
-  kind: NamModelBlockKind
-}
-
-export interface FactoryPackPreset {
-  id: string
-  name: string
-  /** Preset-bank slot (0-511) to place this preset into. */
-  bankSlot: number
-  /** Amp/NAM blocks in signal order (e.g. a pedal first, then the amp), each referencing a pack model. */
-  blocks: FactoryPackBlock[]
-  /** Optional cab block - an index into FACTORY_PACK.models whose slot === 'ir'. */
-  irRef?: number
-}
-
-export interface FactoryPackScene {
-  name: string
-  /** Preset-bank slots this scene's slots reference, in order (max SLOTS_PER_SCENE entries). */
-  slots: number[]
-}
-
 export interface FactoryPack {
   models: FactoryPackModel[]
-  presets: FactoryPackPreset[]
-  /** Scenes 1..n of the scene bank, wired in order. */
-  scenes: FactoryPackScene[]
 }
 
 /**
@@ -99,143 +69,10 @@ export const FACTORY_PACK: FactoryPack = {
     /* 9 */ m(84863, 'ir', 'Mesa Oversized 4x12 V30', 'jpisoutoftune', 'cab'),
     /* 10 */ m(31267, 'model', 'VOX AC30 CH [Hyper Accuracy+]', 'slamminmofo', 'amp'),
   ],
-  presets: [
-    { id: 'factory-clean', name: 'Clean', bankSlot: 0, blocks: [{ modelRef: 0, kind: 'amp-cab' }] },
-    {
-      id: 'factory-deluxe-clean',
-      name: 'Deluxe Clean',
-      bankSlot: 1,
-      blocks: [{ modelRef: 1, kind: 'amp-cab' }],
-    },
-    {
-      id: 'factory-crunch',
-      name: 'Crunch',
-      bankSlot: 2,
-      blocks: [{ modelRef: 2, kind: 'amp-cab' }],
-    },
-    {
-      id: 'factory-crunch-boost',
-      name: 'Crunch Boost',
-      bankSlot: 3,
-      blocks: [
-        { modelRef: 3, kind: 'pedal' },
-        { modelRef: 2, kind: 'amp-cab' },
-      ],
-    },
-    {
-      id: 'factory-lead',
-      name: 'Lead',
-      bankSlot: 4,
-      blocks: [{ modelRef: 4, kind: 'amp' }],
-      irRef: 5,
-    },
-    { id: 'factory-metal', name: 'Metal', bankSlot: 5, blocks: [{ modelRef: 6, kind: 'amp-cab' }] },
-    {
-      id: 'factory-metal-boost',
-      name: 'Metal Boost',
-      bankSlot: 6,
-      blocks: [
-        { modelRef: 7, kind: 'pedal' },
-        { modelRef: 8, kind: 'amp' },
-      ],
-      irRef: 9,
-    },
-    {
-      id: 'factory-chime',
-      name: 'Chime',
-      bankSlot: 7,
-      blocks: [{ modelRef: 10, kind: 'amp' }],
-      irRef: 5,
-    },
-  ],
-  scenes: [
-    { name: 'Clean & Crunch', slots: [0, 1, 2, 3] },
-    { name: 'Heavy', slots: [4, 5, 6, 7] },
-  ],
 }
 
 /** A pack model that resolved to a downloadable/cached library asset. */
 export interface ResolvedPackModel {
   assetId: string
   name: string
-}
-
-/**
- * Builds a Preset from a pack definition, wiring IN -> amp (and optional cab)
- * -> OUT. Returns null if any referenced model failed to download - the
- * preset can't be "ready to use" without its asset, so it's skipped.
- */
-export function buildPackPreset(
-  def: FactoryPackPreset,
-  resolved: ReadonlyMap<number, ResolvedPackModel>,
-): Preset | null {
-  const blocks: PresetBlockData[] = []
-  const edges: PresetEdgeData[] = []
-  let nextId = 0
-  const genId = (prefix: string) => `${prefix}${++nextId}`
-
-  let previousId: string = IN_RAIL
-  let col = 0
-  for (const block of def.blocks) {
-    const model = resolved.get(block.modelRef)
-    if (!model) return null
-    const blockId = genId('b')
-    blocks.push({
-      id: blockId,
-      kind: block.kind,
-      row: 0,
-      col,
-      params: {},
-      modelId: model.assetId,
-      modelName: model.name,
-    })
-    edges.push({
-      id: genId('e'),
-      from: { blockId: previousId, port: 0 },
-      to: { blockId, port: 0 },
-    })
-    previousId = blockId
-    col += 1
-  }
-
-  if (def.irRef != null) {
-    const ir = resolved.get(def.irRef)
-    if (!ir) return null
-    const cabId = genId('b')
-    blocks.push({
-      id: cabId,
-      kind: 'cab',
-      row: 0,
-      col,
-      params: {},
-      irId: ir.assetId,
-      irName: ir.name,
-    })
-    edges.push({
-      id: genId('e'),
-      from: { blockId: previousId, port: 0 },
-      to: { blockId: cabId, port: 0 },
-    })
-    previousId = cabId
-    col += 1
-  }
-
-  edges.push({
-    id: genId('e'),
-    from: { blockId: previousId, port: 0 },
-    to: { blockId: OUT_RAIL, port: 0 },
-  })
-
-  return {
-    id: def.id,
-    name: def.name,
-    tags: ['factory'],
-    favorite: false,
-    createdAt: Date.now(),
-    updatedAt: Date.now(),
-    blocks,
-    edges,
-    masterLevel: 1,
-    masterMuted: false,
-  }
 }

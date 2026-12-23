@@ -1,8 +1,8 @@
 /**
- * Song -> rig tone (issue #205): which scene a song uses and which of its
- * slots each section plays. Pure helpers; the follower and UI build on them.
+ * Song -> rig tone (issue #205): the preset and scene each section of
+ * a song plays. Pure helpers; the follower and UI build on them.
  */
-import type { SongTone } from './mediaDb'
+import type { RigTone, SongTone } from './mediaDb'
 
 export interface ToneSection {
   /** "start", "bar:<index>" for tabs, or a marker id for backing tracks. */
@@ -14,38 +14,45 @@ export interface ToneSection {
 
 export const START_KEY = 'start'
 
+/** How many sections of the song have a preset. */
+export function linkCount(tone: SongTone | null | undefined): number {
+  return Object.keys(tone?.rig ?? {}).length
+}
+
 /**
- * The slot to play at `at` (same unit as the sections): the slot of the last
- * section starting at or before it that has one, else the start slot.
+ * The preset and scene to play at `at` (same unit as the sections): those of the last
+ * section starting at or before it that has them, else the start's.
  */
-export function slotAt(
+export function rigAt(
   tone: SongTone | null | undefined,
   sections: ToneSection[],
   at: number,
-): number | null {
-  if (!tone || tone.scene === null) return null
-  let slot: number | null = tone.sections[START_KEY] ?? null
-  let best = -Infinity
-  for (const s of sections) {
-    if (s.key === START_KEY) continue
-    const assigned = tone.sections[s.key]
-    if (assigned === undefined) continue
-    if (s.at <= at && s.at >= best) {
-      best = s.at
-      slot = assigned
-    }
-  }
-  return slot
+): RigTone | null {
+  return tone?.rig ? assignedAt(tone.rig, sections, at) : null
 }
 
-export function withSection(
+function assignedAt<T>(assigned: Record<string, T>, sections: ToneSection[], at: number): T | null {
+  let found = assigned[START_KEY] ?? null
+  let best = -Infinity
+  for (const s of sections) {
+    const value = assigned[s.key]
+    if (s.key === START_KEY || value === undefined) continue
+    if (s.at <= at && s.at >= best) {
+      best = s.at
+      found = value
+    }
+  }
+  return found
+}
+
+export function withRig(
   tone: SongTone | null | undefined,
   key: string,
-  slot: number | null,
+  value: RigTone | null,
 ): SongTone {
-  const base: SongTone = tone ?? { scene: null, sections: {}, follow: true }
-  const sections = { ...base.sections }
-  if (slot === null) delete sections[key]
-  else sections[key] = slot
-  return { ...base, sections }
+  const base: SongTone = tone ?? { follow: true }
+  const rig = { ...base.rig }
+  if (value === null) delete rig[key]
+  else rig[key] = value
+  return { ...base, rig }
 }

@@ -3,7 +3,8 @@ import { orderedParamEntries } from '../effects/paramOrder'
 import { mapStringParam } from '../effects/stringParamMaps'
 import { isSynthConfigKey, synthConfigCode } from '../effects/synthConfig'
 import type { BlockKind } from '../engine/blocks/Block'
-import type { PresetBlock } from '../presets/types'
+import { BlockAssets } from '../engine/BlockAssets'
+import type { BlockSnapshot, PresetBlock } from '../presets/types'
 import { isNativeAudioBuffer } from './NativeAudioContext'
 import type { OpenAxeBridge } from './openaxe'
 
@@ -73,8 +74,7 @@ export class NativeBlock implements PresetBlock {
   private readonly id: string
   private params: EffectParams = {}
   private bypassed = false
-  private loadedModel: { id: string; name: string } | null = null
-  private loadedIr: { id: string; name: string } | null = null
+  assets = new BlockAssets()
   private readonly unmappedParamsWarned = new Set<string>()
 
   constructor(bridge: OpenAxeBridge, id: string, kind: BlockKind) {
@@ -125,11 +125,12 @@ export class NativeBlock implements PresetBlock {
       })
     }
 
-    // Switching the reverb algorithm resets its params in the core, so values
-    // that did not change here still have to be sent again.
+    // Switching the reverb algorithm or the delay model resets the params in the
+    // core, so values that did not change here still have to be sent again.
+    const switched = (key: string, initial: string) =>
+      rest[key] !== undefined && rest[key] !== (prev[key] ?? initial)
     const reseeded =
-      rest.reverbAlgorithm !== undefined &&
-      rest.reverbAlgorithm !== (prev.reverbAlgorithm ?? 'hall')
+      switched('reverbAlgorithm', 'hall') || (this.kind === 'delay' && switched('model', 'digital'))
 
     for (const [key, value] of orderedParamEntries(rest)) {
       if (key === 'input_level' || key === 'output_level') continue
@@ -228,40 +229,53 @@ export class NativeBlock implements PresetBlock {
   }
 
   getLoadedModel(): { id: string; name: string } | null {
-    return this.loadedModel
+    return this.kind === 'cab' ? null : this.assets.loaded()
   }
 
-  loadModel(
+  /** What a load or unload says besides the block: the channel, and how to refer to the asset. */
+  private address(channel: number, info?: { id: string; name: string }) {
+    const target = this.assets.target(channel)
+    return {
+      ...(target !== undefined && { channel: target }),
+      ...(info && { name: info.name, path: info.id }),
+    }
+  }
+
+  async loadModel(
     json: string,
     slimSize: number | undefined,
     info: { id: string; name: string },
+    channel = this.assets.channel,
   ): Promise<void> {
-    return this.doLoadModel(json, slimSize, info)
-  }
-
-  private async doLoadModel(
-    json: string,
-    slimSize: number | undefined,
-    info: { id: string; name: string },
-  ): Promise<void> {
-    const result = await this.bridge.loadModelJson({ blockId: this.id, json })
+    const result = await this.bridge.loadModelJson({
+      blockId: this.id,
+      json,
+      ...this.address(channel, info),
+    })
     if (!result.ok) {
       throw new Error(result.error ?? `loadModel failed (result ${result.result})`)
     }
-    this.loadedModel = info
+    this.assets.set(info ? { ...info, state: 'loaded' } : null, channel)
     if (slimSize !== undefined) {
       // Best-effort quality setting; ignored if the model isn't slimmable.
       void this.bridge.setParam({ blockId: this.id, key: 'slim_size', value: slimSize })
     }
   }
 
-  async unloadModel(): Promise<void> {
-    await this.bridge.unloadModel({ blockId: this.id })
-    this.loadedModel = null
+  /** Re-slim the loaded model. The bridge pauses audio for it, so not without one. */
+  async setModelSlimSize(slimSize: number): Promise<void> {
+    if (!this.getLoadedModel()) return
+    // Refused if the model isn't slimmable, which is fine.
+    await this.bridge.setParam({ blockId: this.id, key: 'slim_size', value: slimSize })
+  }
+
+  async unloadModel(channel = this.assets.channel): Promise<void> {
+    await this.bridge.unloadModel({ blockId: this.id, ...this.address(channel) })
+    this.assets.set(null, channel)
   }
 
   getLoadedIr(): { id: string; name: string } | null {
-    return this.loadedIr
+    return this.kind === 'cab' ? this.assets.loaded() : null
   }
 
   /**
@@ -269,30 +283,38 @@ export class NativeBlock implements PresetBlock {
    * samples (see NativeAudioBuffer) because nothing on this path can decode
    * audio - the core does it, along with resampling to the stream's rate.
    */
-  loadIR(buffer: AudioBuffer, mix?: number, info?: { id: string; name: string }): void {
+  async loadIR(
+    buffer: AudioBuffer,
+    mix?: number,
+    info?: { id: string; name: string },
+    channel = this.assets.channel,
+  ): Promise<boolean> {
     if (!isNativeAudioBuffer(buffer)) {
       console.warn('[native] loadIR was given a decoded AudioBuffer with no file bytes; ignoring')
-      return
+      return false
     }
-    this.loadedIr = info ?? null
+    const asset = info ? ({ ...info, state: 'loaded' } as const) : null
+    this.assets.set(asset, channel)
     if (typeof mix === 'number') {
       this.params = { ...this.params, irMix: mix }
       void this.bridge.setParam({ blockId: this.id, key: 'irMix', value: mix })
     }
-    void this.bridge
-      .loadIrWav({ blockId: this.id, wavBase64: toBase64(buffer.nativeFileBytes) })
-      .then((result) => {
-        if (result.ok) return
-        this.loadedIr = null
-        console.warn(
-          `[native] the core could not load this impulse response${result.error ? `: ${result.error}` : ''}`,
-        )
-      })
+    const result = await this.bridge.loadIrWav({
+      blockId: this.id,
+      wavBase64: toBase64(buffer.nativeFileBytes),
+      ...this.address(channel, info),
+    })
+    if (result.ok) return true
+    if (this.assets.get(channel) === asset) this.assets.set(null, channel)
+    console.warn(
+      `[native] the core could not load this impulse response${result.error ? `: ${result.error}` : ''}`,
+    )
+    return false
   }
 
-  clearIR(): void {
-    this.loadedIr = null
-    void this.bridge.unloadIr({ blockId: this.id })
+  clearIR(channel = this.assets.channel): void {
+    this.assets.set(null, channel)
+    void this.bridge.unloadIr({ blockId: this.id, ...this.address(channel) })
   }
 
   /**
@@ -300,29 +322,13 @@ export class NativeBlock implements PresetBlock {
    * carries the already-live values, restore replays them onto a fresh live
    * facade WITHOUT touching the bridge (the commit already made them live).
    */
-  snapshotBlockState(): {
-    params: EffectParams
-    bypassed: boolean
-    loadedModel: { id: string; name: string } | null
-    loadedIr: { id: string; name: string } | null
-  } {
-    return {
-      params: { ...this.params },
-      bypassed: this.bypassed,
-      loadedModel: this.loadedModel ? { ...this.loadedModel } : null,
-      loadedIr: this.loadedIr ? { ...this.loadedIr } : null,
-    }
+  snapshotBlockState(): BlockSnapshot {
+    return { params: { ...this.params }, bypassed: this.bypassed, assets: this.assets.clone() }
   }
 
-  restoreBlockState(snapshot: {
-    params: EffectParams
-    bypassed: boolean
-    loadedModel: { id: string; name: string } | null
-    loadedIr: { id: string; name: string } | null
-  }): void {
+  restoreBlockState(snapshot: BlockSnapshot): void {
     this.params = { ...snapshot.params }
     this.bypassed = snapshot.bypassed
-    this.loadedModel = snapshot.loadedModel ? { ...snapshot.loadedModel } : null
-    this.loadedIr = snapshot.loadedIr ? { ...snapshot.loadedIr } : null
+    this.assets = snapshot.assets.clone()
   }
 }

@@ -1,0 +1,87 @@
+.readout {
+  --state-color: var(--ink-2);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+  color: var(--ink-1);
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+
+.readout[data-state='recording'] {
+  --state-color: var(--led-hot);
+}
+.readout[data-state='overdubbing'],
+.readout[data-state='armed'] {
+  --state-color: var(--accent);
+}
+.readout[data-state='playing'] {
+  --state-color: var(--led-on);
+}
+.readout[data-muted='true'] {
+  --state-color: var(--ink-3);
+  color: var(--ink-3);
+}
+
+.state {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.shape {
+  flex-shrink: 0;
+  width: 1em;
+  height: 1em;
+  fill: var(--state-color);
+}
+
+.outline {
+  fill: none;
+  stroke: var(--state-color);
+  stroke-width: 2;
+}
+
+/* Takes the room that is left: it never adds a row, nor makes the panel wider. */
+.message {
+  contain: inline-size;
+  overflow: hidden;
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.time {
+  font-size: 12px;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.track {
+  grid-column: 1 / -1;
+  height: 8px;
+  overflow: hidden;
+  background: var(--panel);
+  border: 1px solid var(--ink-3);
+}
+
+.fill {
+  display: block;
+  height: 100%;
+  background: var(--state-color);
+  transform-origin: left;
+}
+
+.noMemory {
+  margin: 0;
+  color: var(--led-hot);
+  font-size: 13px;
+}

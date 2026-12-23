@@ -34,6 +34,11 @@ export function reloadThemeForTest(): void {
   useThemeStore.setState({ theme: readStoredTheme() })
 }
 
+/** Switch to the other finish. Works outside React: the mounted useTheme applies it. */
+export function toggleTheme(): void {
+  useThemeStore.setState((s) => ({ theme: s.theme === 'dark' ? 'light' : 'dark' }))
+}
+
 /**
  * Two hardware finishes ("Carbon"/dark, "Aluminum"/light), not a website's
  * light/dark mode - persisted explicitly rather than following
@@ -58,9 +63,6 @@ export function useTheme() {
   }, [theme])
 
   const setTheme = useCallback((next: Theme) => useThemeStore.setState({ theme: next }), [])
-  const toggleTheme = useCallback(() => {
-    useThemeStore.setState((s) => ({ theme: s.theme === 'dark' ? 'light' : 'dark' }))
-  }, [])
 
   return { theme, setTheme, toggleTheme }
 }

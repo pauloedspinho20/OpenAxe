@@ -74,9 +74,8 @@ export function Tone3000Panel({ jobs }: { jobs: Tone3000Jobs }) {
           <div className={styles.confirmBox}>
             <FactoryPackDisclosure />
             <p className={styles.confirmText}>
-              This writes the pack&rsquo;s presets into their preset-bank slots, replacing whatever
-              is in those slots now. Your other slots, scenes and saved presets are left alone, and
-              nothing already downloaded is fetched again.
+              This puts the pack&rsquo;s presets in the first empty places of your preset list. Your
+              own presets are left alone, and nothing already downloaded is fetched again.
             </p>
             <div className={styles.actions}>
               <HardwareButton

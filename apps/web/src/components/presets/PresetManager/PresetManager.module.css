@@ -90,6 +90,10 @@
   white-space: nowrap;
 }
 
+.loadedName {
+  color: var(--led-on);
+}
+
 .rowMeta {
   color: var(--ink-3);
   font-family: var(--font-display);
@@ -121,7 +125,7 @@
   min-width: 0;
   font: inherit;
   font-family: var(--font-display);
-  font-size: 16px;
+  font-size: 12px;
   color: var(--ink-1);
   background: var(--panel-raised);
   border: 1px solid var(--seam-strong);
@@ -171,6 +175,10 @@
     gap: var(--sp-2);
     padding: var(--sp-2) var(--sp-3);
     min-height: var(--target-min);
+  }
+
+  .filterInput {
+    font-size: 16px;
   }
 
   .confirmRow {

@@ -35,6 +35,8 @@ interface KnobField {
   description?: string
   /** If set, the knob renders disabled - used by the Mixer for inputs with no block connected (issue #428). */
   disabled?: boolean
+  /** The knob stays in place, but renders disabled unless this returns true for the current values. */
+  enabled?: (values: EffectParams) => boolean
   /** Non-linear knob travel (see effects/knobTaper.ts); the stored value stays in the param's unit. */
   taper?: KnobTaper
   /** The knob steps through exactly these values instead of sweeping min..max. */
@@ -92,7 +94,7 @@ export interface ToggleField {
 export type ParamFieldSchema = KnobField | SelectField | ToggleField
 
 /** Knob diameter used when neither the field nor its kind sets one. */
-export const DEFAULT_KNOB_SIZE = 50
+export const DEFAULT_KNOB_SIZE = 54
 
 /**
  * Per-kind knob diameter (px). Kinds listed here are also laid out tighter
@@ -2066,6 +2068,42 @@ const SYNTH_FIELDS: ParamFieldSchema[] = [
 
 export const BLOCK_PARAM_SCHEMAS: Partial<Record<BlockKind, ParamFieldSchema[]>> = {
   synth: SYNTH_FIELDS,
+  looper: [
+    {
+      key: 'level',
+      label: 'Loop Level',
+      control: 'knob',
+      ...range('looper', 'level'),
+      step: 0.01,
+      defaultValue: 1,
+      formatValue: trimDb,
+      description: 'How loud the loop plays. Your live signal is not changed.',
+    },
+    {
+      key: 'count_in',
+      label: 'Count-in',
+      control: 'knob',
+      ...range('looper', 'count_in'),
+      step: 1,
+      detents: [0, 1, 2],
+      defaultValue: 1,
+      formatValue: (v) => (v < 0.5 ? 'Off' : v < 1.5 ? '1 bar' : '2 bars'),
+      enabled: (values) => Number(values.sync ?? 0) >= 0.5,
+      description:
+        'With Sync on, the bars counted before a recording starts. While your DAW plays there is no count-in: the recording starts at its next bar.',
+    },
+    {
+      key: 'sync',
+      label: 'Sync',
+      control: 'toggle',
+      buttonLabel: 'Sync',
+      ariaLabel: 'Sync the loop to the tempo',
+      ...range('looper', 'sync'),
+      defaultValue: 0,
+      description:
+        'Starts and ends the loop on the bar, at the tempo and time signature of the metronome. In a plugin, those of your DAW.',
+    },
+  ],
   // Send/Return relays (issue #566): their only knobs are the block I/O
   // trims - a Send's level into its Returns / the interface, a Return's trim
   // on what comes back.
@@ -2122,7 +2160,9 @@ export const BLOCK_PARAM_SCHEMAS: Partial<Record<BlockKind, ParamFieldSchema[]>>
       formatValue: hz,
       description: 'Low-pass on the IR output. Trims fizz and harsh highs.',
     },
-    ...IN_OUT_LEVEL_FIELDS,
+    IN_OUT_LEVEL_FIELDS[0]!,
+    // -6 dB, matching the core's kCabDefaultOutputTrim.
+    { ...IN_OUT_LEVEL_FIELDS[1]!, defaultValue: 0.5 },
   ],
   mixer: [
     ...Array.from({ length: MIXER_INPUT_COUNT }, (_, i) => mixerInputFields(i)).flat(),
@@ -2234,6 +2274,18 @@ const REVERB_SCHEMAS: ReadonlyMap<string, ParamFieldSchema[]> = new Map(
     ],
   ),
 )
+
+/** The fields to render for these values, with `visible` and `enabled` applied. */
+export function shownFields(
+  schema: readonly ParamFieldSchema[],
+  values: EffectParams,
+): ParamFieldSchema[] {
+  return schema
+    .filter((f) => !f.visible || f.visible(values))
+    .map((f) =>
+      f.control === 'knob' && f.enabled?.(values) === false ? { ...f, disabled: true } : f,
+    )
+}
 
 /**
  * Looks up the field schema for any grid block kind - the 11 effect kinds plus the 4 new ones.

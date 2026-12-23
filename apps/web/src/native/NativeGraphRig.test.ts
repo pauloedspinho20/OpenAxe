@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { IN_RAIL, OUT_RAIL, jack } from '../engine/gridConfig'
+import type { NativeBlock } from './NativeBlock'
 import { NativeGraphRig } from './NativeGraphRig'
 import type { OpenAxeBridge, OpenAxeIdResult } from './openaxe'
 
@@ -103,12 +104,12 @@ describe('NativeGraphRig', () => {
     const { bridge } = makeBridge()
     const rig = new NativeGraphRig(bridge)
     await rig.addBlock('cab', 0, 1, 'c1')
-    const block = rig.getBlock('c1') as unknown as { loadedIr: unknown }
+    const block = rig.getBlock('c1') as unknown as NativeBlock
 
     expect(rig.countActiveHeavyBlocks()).toBe(0)
-    block.loadedIr = { id: 'ir1', name: 'IR' }
+    block.assets.set({ id: 'ir1', name: 'IR', state: 'loaded' })
     expect(rig.countActiveHeavyBlocks()).toBe(1)
-    block.loadedIr = null
+    block.assets.set(null)
     expect(rig.countActiveHeavyBlocks()).toBe(0)
   })
 
@@ -147,6 +148,18 @@ describe('NativeGraphRig', () => {
     expect(rig.listBlockIds()).toHaveLength(0)
     expect(rig.listEdgeIds()).toHaveLength(0)
     expect(calls.removeBlock).toHaveBeenCalledWith({ blockId: 'm1' })
+  })
+
+  it('fades the loop out before it removes the Looper (#716)', async () => {
+    const { calls, bridge } = makeBridge()
+    const looperPedal = vi.fn(async () => ({ ok: true }))
+    const rig = new NativeGraphRig(Object.assign(bridge, { looperPedal }))
+    await rig.addBlock('looper', 0, 0, 'l')
+    const removed = rig.removeBlock('l')
+    expect(looperPedal).toHaveBeenCalledWith({ command: 5, pressed: true, hasRelease: false })
+    expect(calls.removeBlock).not.toHaveBeenCalled()
+    await removed
+    expect(calls.removeBlock).toHaveBeenCalledWith({ blockId: 'l' })
   })
 
   it('moveBlock validates against cable ordering before mirroring', async () => {
@@ -352,5 +365,165 @@ describe('NativeGraphRig', () => {
 
     rig.setTunerMuted(true)
     expect(calls.setTunerMuted).toHaveBeenCalledWith({ muted: true })
+  })
+})
+
+describe('preset scenes (issue #712)', () => {
+  function fakeShell() {
+    const calls: Record<string, unknown>[] = []
+    const ok = (extra = {}) => Promise.resolve({ ok: true, ...extra })
+    const bridge = new Proxy({} as OpenAxeBridge, {
+      get:
+        (_target, method: string) =>
+        (args: Record<string, unknown> = {}) => {
+          calls.push({ call: method, ...args })
+          return ok(method === 'scenes' ? { current: 0, levels: Array(8).fill(1) } : {})
+        },
+    })
+    return { bridge, calls }
+  }
+
+  it('writes a silent scene in one message, and none of what scenes share', async () => {
+    const { bridge, calls } = fakeShell()
+    const rig = new NativeGraphRig(bridge)
+    await rig.enableScenes()
+    calls.length = 0
+    rig.scenes!.writeBlock(3, 'd', 'delay', {
+      params: { model: 'tape', feedback: 0.25, input_level: 0.5 },
+      bypass: true,
+    })
+    rig.scenes!.writeBlock(3, 'r', 'return', { params: { relayMuted: 1, relayLink: 2 } })
+    expect(calls.map((c) => [c.call, c.op, c.scene])).toEqual([
+      ['scenes', 'write', 3],
+      ['scenes', 'write', 3],
+    ])
+    expect(calls[0]!.writes).toEqual([
+      { method: 'setBlockTrim', blockId: 'd', input: 0.5 },
+      { method: 'setDelayModel', blockId: 'd', model: 'tape' },
+      { method: 'setParam', blockId: 'd', key: 'feedback', value: 0.25 },
+      { method: 'setBypass', blockId: 'd', bypassed: true },
+    ])
+    expect(calls[1]!.writes).toEqual([
+      { method: 'setRelayMuted', blockId: 'r', muted: true },
+      { method: 'setBypass', blockId: 'r', bypassed: false },
+    ])
+  })
+
+  it('stays without scenes when the shell is too old', async () => {
+    const old = new NativeGraphRig({
+      scenes: () => Promise.reject(new Error('missing')),
+    } as unknown as OpenAxeBridge)
+    await old.enableScenes()
+    expect(old.scenes).toBeNull()
+  })
+
+  it("adopts a DAW project's scenes, and does not write them back", async () => {
+    const { bridge, calls } = fakeShell()
+    const scene = (feedback: number) => ({ bypass: false, params: { feedback } })
+    const state = {
+      schemaVersion: 2,
+      activeScene: 4,
+      scenes: Array.from({ length: 8 }, (_, i) => (i === 4 ? { name: 'Solo' } : {})),
+      blocks: [
+        {
+          id: '0',
+          kind: 'delay',
+          row: 0,
+          col: 0,
+          params: {},
+          scenes: Array.from({ length: 8 }, (_, i) => scene(i / 10)),
+        },
+      ],
+      edges: [],
+    }
+    const rig = new NativeGraphRig(
+      new Proxy(bridge, {
+        get: (target, method: string) =>
+          method === 'getState'
+            ? () => Promise.resolve({ ok: true, state })
+            : Reflect.get(target, method),
+      }),
+    )
+    const adopted = (await rig.adoptFromCore())!
+    expect(adopted.blocks[0]!.params.feedback).toBe(0.4)
+    expect(adopted.scenes!.activeScene).toBe(4)
+    expect(adopted.scenes!.scenes[4]).toMatchObject({ name: 'Solo' })
+    await rig.enableScenes(adopted.scenes!.scenes)
+    calls.length = 0
+    adopted.scenes!.scenes.forEach((s, i) =>
+      rig.scenes!.writeBlock(i, '0', 'delay', s.blocks['0']!),
+    )
+    expect(calls).toEqual([])
+  })
+
+  it("adopts a DAW project's channels with what each has loaded (#730)", async () => {
+    const { bridge, calls } = fakeShell()
+    const channel = (inputTrim: number, id: string) => ({
+      inputTrim,
+      outputTrim: 1,
+      params: {},
+      model: { name: `Name of ${id}`, path: id, hash: id },
+    })
+    const state = {
+      schemaVersion: 3,
+      activeScene: 1,
+      scenes: Array.from({ length: 8 }, () => ({})),
+      blocks: [
+        {
+          id: '0',
+          kind: 'amp',
+          row: 0,
+          col: 0,
+          channels: [channel(0.5, 'one'), channel(0.25, 'two'), null, null],
+          scenes: Array.from({ length: 8 }, (_, i) => ({
+            channel: i === 1 ? 'B' : 'A',
+            bypass: false,
+          })),
+        },
+      ],
+      edges: [],
+    }
+    const rig = new NativeGraphRig(
+      new Proxy(bridge, {
+        get: (target, method: string) =>
+          method === 'getState'
+            ? () => Promise.resolve({ ok: true, state, changedScenes: [4, 5] })
+            : method === 'scenes'
+              ? (args: { op: string }) => {
+                  calls.push({ call: 'scenes', ...args })
+                  return Promise.resolve({ ok: true, current: 1, levels: [], channels: true })
+                }
+              : Reflect.get(target, method),
+      }),
+    )
+    const adopted = (await rig.adoptFromCore())!
+    expect(adopted.hasChannels).toBe(true)
+    expect(adopted.changedScenes).toEqual([4, 5])
+    const block = adopted.blocks[0]!
+    expect(block).toMatchObject({ channel: 1, params: { input_level: 0.25 } })
+    expect(block.channels!.map((c) => c?.params.input_level)).toEqual([
+      0.5,
+      0.25,
+      undefined,
+      undefined,
+    ])
+    expect(adopted.scenes!.scenes.map((s) => s.blocks['0']!.channel)).toEqual([
+      0, 1, 0, 0, 0, 0, 0, 0,
+    ])
+    const live = rig.getBlock('0') as unknown as NativeBlock
+    expect(live.getLoadedModel()).toEqual({ id: 'two', name: 'Name of two' })
+    expect(live.assets.get(0)?.id).toBe('one')
+
+    await rig.enableScenes(adopted.scenes!.scenes, true, adopted.blocks)
+    calls.length = 0
+    adopted.scenes!.scenes.forEach((s, i) => rig.scenes!.writeBlock(i, '0', 'amp', s.blocks['0']!))
+    block.channels!.forEach((c, i) => c && rig.scenes!.writeChannel('0', 'amp', i, c.params))
+    expect(calls).toEqual([])
+    rig.scenes!.selectChannel('0', 0)
+    rig.scenes!.writeChannel('0', 'amp', 0, { ...block.channels![0]!.params, input_level: 0.75 })
+    expect(calls).toMatchObject([
+      { op: 'selectChannel', blockId: '0', channel: 0 },
+      { op: 'writeChannel', blockId: '0', channel: 0 },
+    ])
   })
 })

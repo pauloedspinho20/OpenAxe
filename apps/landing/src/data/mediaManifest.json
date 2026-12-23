@@ -8,12 +8,24 @@
       "scope": "page",
       "view": "rig",
       "group": "rig",
-      "alt": "The RIG view: scene bar, input rail, signal grid, inspector and output rail",
+      "alt": "The RIG view: preset and scene bar, input rail, signal grid, inspector and output rail",
       "spots": [
-        { "file": "apps/landing/src/components/home/Hero.astro", "kind": "astro-import" },
-        { "file": "apps/landing/src/data/rooms.ts", "kind": "data" },
-        { "file": "apps/landing/src/content/docs/rig/index.md", "kind": "markdown" },
-        { "file": "apps/landing/src/content/features/amps-and-cabs.md", "kind": "frontmatter" },
+        {
+          "file": "apps/landing/src/components/home/Hero.astro",
+          "kind": "astro-import"
+        },
+        {
+          "file": "apps/landing/src/data/rooms.ts",
+          "kind": "data"
+        },
+        {
+          "file": "apps/landing/src/content/docs/rig/index.md",
+          "kind": "markdown"
+        },
+        {
+          "file": "apps/landing/src/content/features/amps-and-cabs.md",
+          "kind": "frontmatter"
+        },
         {
           "file": "apps/landing/src/content/blog/2026-12-19-meet-openaxe.md",
           "kind": "frontmatter"
@@ -29,8 +41,14 @@
       "group": "rig",
       "alt": "Two parallel paths on the grid, merged by a Mixer",
       "spots": [
-        { "file": "apps/landing/src/content/docs/rig/grid-and-cabling.md", "kind": "markdown" },
-        { "file": "apps/landing/src/content/features/rig.md", "kind": "frontmatter" }
+        {
+          "file": "apps/landing/src/content/docs/rig/grid-and-cabling.md",
+          "kind": "markdown"
+        },
+        {
+          "file": "apps/landing/src/content/features/rig.md",
+          "kind": "frontmatter"
+        }
       ]
     },
     {
@@ -43,8 +61,14 @@
       "selector": "[role=\"dialog\"][aria-label=\"PRESETS\"]",
       "alt": "The presets dialog with a saved rig preset",
       "spots": [
-        { "file": "apps/landing/src/content/docs/presets-and-scenes.md", "kind": "markdown" },
-        { "file": "apps/landing/src/content/features/control.md", "kind": "markdown" }
+        {
+          "file": "apps/landing/src/content/docs/presets-and-scenes.md",
+          "kind": "markdown"
+        },
+        {
+          "file": "apps/landing/src/content/features/control.md",
+          "kind": "markdown"
+        }
       ]
     },
     {
@@ -57,8 +81,14 @@
       "selector": "[role=\"dialog\"][aria-label=\"Tuner\"]",
       "alt": "The chromatic tuner showing a note in tune",
       "spots": [
-        { "file": "apps/landing/src/content/docs/control/tuner.md", "kind": "markdown" },
-        { "file": "apps/landing/src/content/features/control.md", "kind": "markdown" }
+        {
+          "file": "apps/landing/src/content/docs/control/tuner.md",
+          "kind": "markdown"
+        },
+        {
+          "file": "apps/landing/src/content/features/control.md",
+          "kind": "markdown"
+        }
       ]
     },
     {
@@ -71,8 +101,14 @@
       "selector": "[role=\"dialog\"][aria-label=\"MIDI CONTROL\"]",
       "alt": "MIDI CONTROL dialog with hardware controller and Learn mappings",
       "spots": [
-        { "file": "apps/landing/src/content/docs/control/midi.md", "kind": "markdown" },
-        { "file": "apps/landing/src/content/features/control.md", "kind": "frontmatter" }
+        {
+          "file": "apps/landing/src/content/docs/control/midi.md",
+          "kind": "markdown"
+        },
+        {
+          "file": "apps/landing/src/content/features/control.md",
+          "kind": "frontmatter"
+        }
       ]
     },
     {
@@ -85,8 +121,14 @@
       "selector": "[role=\"dialog\"][aria-label=\"EQ Details\"]",
       "alt": "EQ Details console with live spectrum and interactive curve",
       "spots": [
-        { "file": "apps/landing/src/content/features/effects.md", "kind": "frontmatter" },
-        { "file": "apps/landing/src/content/docs/effects/index.mdx", "kind": "markdown" }
+        {
+          "file": "apps/landing/src/content/features/effects.md",
+          "kind": "frontmatter"
+        },
+        {
+          "file": "apps/landing/src/content/docs/effects/index.mdx",
+          "kind": "markdown"
+        }
       ]
     },
     {
@@ -99,8 +141,14 @@
       "selector": "[role=\"dialog\"][aria-label=\"Synth Details\"]",
       "alt": "The Synth block's console: pitch tracking, oscillators, mixer, ladder filter, contours and output",
       "spots": [
-        { "file": "apps/landing/src/content/docs/synth.md", "kind": "markdown" },
-        { "file": "apps/landing/src/content/features/synth.md", "kind": "frontmatter" }
+        {
+          "file": "apps/landing/src/content/docs/synth.md",
+          "kind": "markdown"
+        },
+        {
+          "file": "apps/landing/src/content/features/synth.md",
+          "kind": "frontmatter"
+        }
       ]
     },
     {
@@ -112,9 +160,18 @@
       "group": "media",
       "alt": "THEORY showing a scale on the guitar neck",
       "spots": [
-        { "file": "apps/landing/src/data/rooms.ts", "kind": "data" },
-        { "file": "apps/landing/src/content/docs/practice/theory.md", "kind": "markdown" },
-        { "file": "apps/landing/src/content/features/theory.md", "kind": "frontmatter" }
+        {
+          "file": "apps/landing/src/data/rooms.ts",
+          "kind": "data"
+        },
+        {
+          "file": "apps/landing/src/content/docs/practice/theory.md",
+          "kind": "markdown"
+        },
+        {
+          "file": "apps/landing/src/content/features/theory.md",
+          "kind": "frontmatter"
+        }
       ]
     },
     {
@@ -126,9 +183,18 @@
       "group": "media",
       "alt": "TABS playing a score with the fretboard below",
       "spots": [
-        { "file": "apps/landing/src/data/rooms.ts", "kind": "data" },
-        { "file": "apps/landing/src/content/docs/practice/tabs.md", "kind": "markdown" },
-        { "file": "apps/landing/src/content/features/tabs.md", "kind": "frontmatter" }
+        {
+          "file": "apps/landing/src/data/rooms.ts",
+          "kind": "data"
+        },
+        {
+          "file": "apps/landing/src/content/docs/practice/tabs.md",
+          "kind": "markdown"
+        },
+        {
+          "file": "apps/landing/src/content/features/tabs.md",
+          "kind": "frontmatter"
+        }
       ]
     },
     {
@@ -140,9 +206,18 @@
       "group": "media",
       "alt": "PLAYER with a backing track's waveform, a loop and markers",
       "spots": [
-        { "file": "apps/landing/src/data/rooms.ts", "kind": "data" },
-        { "file": "apps/landing/src/content/docs/practice/player.md", "kind": "markdown" },
-        { "file": "apps/landing/src/content/features/player.md", "kind": "frontmatter" }
+        {
+          "file": "apps/landing/src/data/rooms.ts",
+          "kind": "data"
+        },
+        {
+          "file": "apps/landing/src/content/docs/practice/player.md",
+          "kind": "markdown"
+        },
+        {
+          "file": "apps/landing/src/content/features/player.md",
+          "kind": "frontmatter"
+        }
       ]
     },
     {
@@ -154,10 +229,22 @@
       "group": "capture",
       "alt": "CAPTURE training a model, with alignment diagnostics and error curve",
       "spots": [
-        { "file": "apps/landing/src/components/home/CaptureSteps.astro", "kind": "astro-import" },
-        { "file": "apps/landing/src/data/rooms.ts", "kind": "data" },
-        { "file": "apps/landing/src/content/docs/capture.md", "kind": "markdown" },
-        { "file": "apps/landing/src/content/features/capture.md", "kind": "frontmatter" },
+        {
+          "file": "apps/landing/src/components/home/CaptureSteps.astro",
+          "kind": "astro-import"
+        },
+        {
+          "file": "apps/landing/src/data/rooms.ts",
+          "kind": "data"
+        },
+        {
+          "file": "apps/landing/src/content/docs/capture.md",
+          "kind": "markdown"
+        },
+        {
+          "file": "apps/landing/src/content/features/capture.md",
+          "kind": "frontmatter"
+        },
         {
           "file": "apps/landing/src/content/blog/2026-12-19-train-your-own-nam-capture.md",
           "kind": "frontmatter"
@@ -173,9 +260,18 @@
       "group": "visuals",
       "alt": "The Distilled Cube scene in VISUALS",
       "spots": [
-        { "file": "apps/landing/src/data/rooms.ts", "kind": "data" },
-        { "file": "apps/landing/src/content/docs/visuals.md", "kind": "markdown" },
-        { "file": "apps/landing/src/content/features/visuals.md", "kind": "frontmatter" }
+        {
+          "file": "apps/landing/src/data/rooms.ts",
+          "kind": "data"
+        },
+        {
+          "file": "apps/landing/src/content/docs/visuals.md",
+          "kind": "markdown"
+        },
+        {
+          "file": "apps/landing/src/content/features/visuals.md",
+          "kind": "frontmatter"
+        }
       ]
     },
     {
@@ -189,7 +285,10 @@
       "padding": 16,
       "alt": "The block inspector with knobs, input/output meters, bypass and preset menu",
       "spots": [
-        { "file": "apps/landing/src/content/docs/rig/block-details.md", "kind": "markdown" }
+        {
+          "file": "apps/landing/src/content/docs/rig/block-details.md",
+          "kind": "markdown"
+        }
       ]
     },
     {
@@ -203,7 +302,10 @@
       "padding": 16,
       "alt": "The Mixer Details console with per-input channel strips, pan, phase, mute, solo and faders",
       "spots": [
-        { "file": "apps/landing/src/content/docs/rig/block-details.md", "kind": "markdown" }
+        {
+          "file": "apps/landing/src/content/docs/rig/block-details.md",
+          "kind": "markdown"
+        }
       ]
     },
     {
@@ -233,7 +335,7 @@
       "group": "docs",
       "selector": "[data-tour=\"rail-output\"]",
       "padding": 12,
-      "alt": "The output rail with stereo L/R meters, master level, mute and output selector",
+      "alt": "The output rail with stereo L/R meters, preset level, mute and output selector",
       "spots": [
         {
           "file": "apps/landing/src/content/docs/rig/index.md",
@@ -251,7 +353,7 @@
       "group": "docs",
       "selector": "[data-tour=\"scene-bar\"]",
       "padding": 12,
-      "alt": "The scene bar with eight preset slots, scene selector, and SAVE/PRESETS controls",
+      "alt": "The preset bar with the preset's name, REVERT and SAVE, and its eight scenes on the right",
       "spots": [
         {
           "file": "apps/landing/src/content/docs/presets-and-scenes.md",
@@ -270,7 +372,12 @@
       "selector": "[data-tour=\"rail-input\"]",
       "padding": 12,
       "alt": "The input rail with the always-on mini tuner readout, trim knob and input meter",
-      "spots": [{ "file": "apps/landing/src/content/docs/control/tuner.md", "kind": "markdown" }]
+      "spots": [
+        {
+          "file": "apps/landing/src/content/docs/control/tuner.md",
+          "kind": "markdown"
+        }
+      ]
     },
     {
       "id": "doc-input-dialog",
@@ -292,6 +399,23 @@
           "file": "apps/landing/src/content/docs/getting-started/first-sound.md",
           "kind": "markdown",
           "section": "## 3. Check your input"
+        }
+      ]
+    },
+    {
+      "id": "doc-global-mixer",
+      "file": "apps/landing/src/assets/screenshots/doc-global-mixer.webp",
+      "mediaType": "image",
+      "scope": "modal",
+      "view": "rig",
+      "group": "docs",
+      "selector": "[role=\"dialog\"][aria-label=\"GLOBAL MIXER\"]",
+      "padding": 16,
+      "alt": "The Global Mixer with RIG, METRONOME, PLAYER, TABS and MASTER strips",
+      "spots": [
+        {
+          "file": "apps/landing/src/content/docs/rig/global-mixer.md",
+          "kind": "markdown"
         }
       ]
     },
@@ -376,13 +500,33 @@
       "group": "docs",
       "selector": "[data-tour=\"block-inspector\"]",
       "padding": 16,
-      "alt": "An Amp block selected in the inspector showing model loader, input/output levels and tone stack",
+      "alt": "An Amp block selected in the inspector showing its knobs, channels A to D, model loader and levels",
       "spots": [
-        { "file": "apps/landing/src/content/docs/amps-and-cabs/index.md", "kind": "markdown" },
+        {
+          "file": "apps/landing/src/content/docs/amps-and-cabs/index.md",
+          "kind": "markdown"
+        },
         {
           "file": "apps/landing/src/content/docs/getting-started/first-sound.md",
           "kind": "markdown",
           "section": "## 4. Add an amp"
+        }
+      ]
+    },
+    {
+      "id": "doc-amp-channels",
+      "file": "apps/landing/src/assets/screenshots/doc-amp-channels.webp",
+      "mediaType": "image",
+      "scope": "component",
+      "view": "rig",
+      "group": "docs",
+      "selector": "[data-tour=\"channel-list\"]",
+      "padding": 16,
+      "alt": "The channels of an Amp block in Model Details, each with its model and the scenes that use it",
+      "spots": [
+        {
+          "file": "apps/landing/src/content/docs/amps-and-cabs/index.md",
+          "kind": "markdown"
         }
       ]
     },
@@ -474,7 +618,10 @@
       "padding": 16,
       "alt": "Settings → Camera panel with tracking preview, framing hints, RIG control and gesture mappings",
       "spots": [
-        { "file": "apps/landing/src/content/docs/control/camera.md", "kind": "markdown" },
+        {
+          "file": "apps/landing/src/content/docs/control/camera.md",
+          "kind": "markdown"
+        },
         {
           "file": "apps/landing/src/content/docs/settings.md",
           "kind": "markdown",
@@ -529,7 +676,10 @@
       "padding": 16,
       "alt": "Settings → Storage panel for model/IR cache management and full backup export/import",
       "spots": [
-        { "file": "apps/landing/src/content/docs/your-data.md", "kind": "markdown" },
+        {
+          "file": "apps/landing/src/content/docs/your-data.md",
+          "kind": "markdown"
+        },
         {
           "file": "apps/landing/src/content/docs/settings.md",
           "kind": "markdown",
@@ -664,7 +814,7 @@
       "group": "media",
       "selector": "[data-tour=\"media-setlists\"]",
       "padding": 12,
-      "alt": "Set lists panel in PLAYER for organizing songs and ToneLink scenes",
+      "alt": "Set lists panel in PLAYER for organizing songs and their tones",
       "spots": [
         {
           "file": "apps/landing/src/content/docs/practice/player.md",
@@ -735,7 +885,12 @@
       "selector": "[role=\"dialog\"][aria-label=\"Chorus Details\"]",
       "padding": 16,
       "alt": "Chorus Details console showing modulation controls",
-      "spots": [{ "file": "apps/landing/src/content/docs/effects/chorus.mdx", "kind": "markdown" }]
+      "spots": [
+        {
+          "file": "apps/landing/src/content/docs/effects/chorus.mdx",
+          "kind": "markdown"
+        }
+      ]
     },
     {
       "id": "effect-compressor",
@@ -748,7 +903,10 @@
       "padding": 16,
       "alt": "Compressor Details console with gain reduction meter and dynamics controls",
       "spots": [
-        { "file": "apps/landing/src/content/docs/effects/compressor.mdx", "kind": "markdown" }
+        {
+          "file": "apps/landing/src/content/docs/effects/compressor.mdx",
+          "kind": "markdown"
+        }
       ]
     },
     {
@@ -761,7 +919,12 @@
       "selector": "[role=\"dialog\"][aria-label=\"Delay Details\"]",
       "padding": 16,
       "alt": "Delay Details console with Digital, Analog and Tape models and tempo sync",
-      "spots": [{ "file": "apps/landing/src/content/docs/effects/delay.mdx", "kind": "markdown" }]
+      "spots": [
+        {
+          "file": "apps/landing/src/content/docs/effects/delay.mdx",
+          "kind": "markdown"
+        }
+      ]
     },
     {
       "id": "effect-eq",
@@ -773,7 +936,12 @@
       "selector": "[role=\"dialog\"][aria-label=\"EQ Details\"]",
       "padding": 16,
       "alt": "EQ Details console with live spectrum analyzer and parametric curve",
-      "spots": [{ "file": "apps/landing/src/content/docs/effects/eq.mdx", "kind": "markdown" }]
+      "spots": [
+        {
+          "file": "apps/landing/src/content/docs/effects/eq.mdx",
+          "kind": "markdown"
+        }
+      ]
     },
     {
       "id": "effect-filter",
@@ -785,7 +953,12 @@
       "selector": "[role=\"dialog\"][aria-label=\"Filter Details\"]",
       "padding": 16,
       "alt": "Filter Details console for wah, envelope filter and resonant sweeps",
-      "spots": [{ "file": "apps/landing/src/content/docs/effects/filter.mdx", "kind": "markdown" }]
+      "spots": [
+        {
+          "file": "apps/landing/src/content/docs/effects/filter.mdx",
+          "kind": "markdown"
+        }
+      ]
     },
     {
       "id": "effect-flanger",
@@ -797,7 +970,12 @@
       "selector": "[role=\"dialog\"][aria-label=\"Flanger Details\"]",
       "padding": 16,
       "alt": "Flanger Details console showing rate, depth, feedback and manual controls",
-      "spots": [{ "file": "apps/landing/src/content/docs/effects/flanger.mdx", "kind": "markdown" }]
+      "spots": [
+        {
+          "file": "apps/landing/src/content/docs/effects/flanger.mdx",
+          "kind": "markdown"
+        }
+      ]
     },
     {
       "id": "effect-noise-gate",
@@ -810,7 +988,10 @@
       "padding": 16,
       "alt": "Noise Gate Details console with threshold, attack, hold, release and reduction meter",
       "spots": [
-        { "file": "apps/landing/src/content/docs/effects/noise-gate.mdx", "kind": "markdown" }
+        {
+          "file": "apps/landing/src/content/docs/effects/noise-gate.mdx",
+          "kind": "markdown"
+        }
       ]
     },
     {
@@ -823,7 +1004,12 @@
       "selector": "[role=\"dialog\"][aria-label=\"Phaser Details\"]",
       "padding": 16,
       "alt": "Phaser Details console showing stages, rate, depth and feedback controls",
-      "spots": [{ "file": "apps/landing/src/content/docs/effects/phaser.mdx", "kind": "markdown" }]
+      "spots": [
+        {
+          "file": "apps/landing/src/content/docs/effects/phaser.mdx",
+          "kind": "markdown"
+        }
+      ]
     },
     {
       "id": "effect-pitch-shifter",
@@ -836,7 +1022,10 @@
       "padding": 16,
       "alt": "Pitch Shifter Details console showing semitones, detune and mix controls",
       "spots": [
-        { "file": "apps/landing/src/content/docs/effects/pitch-shifter.mdx", "kind": "markdown" }
+        {
+          "file": "apps/landing/src/content/docs/effects/pitch-shifter.mdx",
+          "kind": "markdown"
+        }
       ]
     },
     {
@@ -849,7 +1038,12 @@
       "selector": "[role=\"dialog\"][aria-label=\"Reverb Details\"]",
       "padding": 16,
       "alt": "Reverb Details console showing algorithm selector, decay, pre-delay and expert controls",
-      "spots": [{ "file": "apps/landing/src/content/docs/effects/reverb.mdx", "kind": "markdown" }]
+      "spots": [
+        {
+          "file": "apps/landing/src/content/docs/effects/reverb.mdx",
+          "kind": "markdown"
+        }
+      ]
     },
     {
       "id": "effect-rotary",
@@ -861,7 +1055,12 @@
       "selector": "[role=\"dialog\"][aria-label=\"Rotary Details\"]",
       "padding": 16,
       "alt": "Rotary Details console showing horn/drum speed, ramp and stereo spread",
-      "spots": [{ "file": "apps/landing/src/content/docs/effects/rotary.mdx", "kind": "markdown" }]
+      "spots": [
+        {
+          "file": "apps/landing/src/content/docs/effects/rotary.mdx",
+          "kind": "markdown"
+        }
+      ]
     },
     {
       "id": "effect-tremolo",
@@ -873,7 +1072,12 @@
       "selector": "[role=\"dialog\"][aria-label=\"Tremolo Details\"]",
       "padding": 16,
       "alt": "Tremolo Details console showing waveform, rate, depth and stereo pan",
-      "spots": [{ "file": "apps/landing/src/content/docs/effects/tremolo.mdx", "kind": "markdown" }]
+      "spots": [
+        {
+          "file": "apps/landing/src/content/docs/effects/tremolo.mdx",
+          "kind": "markdown"
+        }
+      ]
     },
     {
       "id": "rig-block-preset-menu",
@@ -926,6 +1130,57 @@
           "file": "apps/landing/src/content/docs/rig/grid-and-cabling.md",
           "kind": "markdown",
           "section": "## Send and Return"
+        }
+      ]
+    },
+    {
+      "id": "feature-looper",
+      "file": "apps/landing/src/assets/screenshots/feature-looper.webp",
+      "mediaType": "image",
+      "scope": "page",
+      "view": "rig",
+      "group": "docs",
+      "alt": "The Looper playing a loop, with its transport buttons, Loop Level, Sync and Count-in",
+      "spots": [
+        {
+          "file": "apps/landing/src/content/docs/looper.mdx",
+          "kind": "markdown"
+        }
+      ]
+    },
+    {
+      "id": "looper-library",
+      "file": "apps/landing/src/assets/screenshots/looper-library.webp",
+      "mediaType": "image",
+      "scope": "modal",
+      "view": "rig",
+      "group": "docs",
+      "selector": "[role=\"dialog\"][aria-label=\"Looper Details\"]",
+      "padding": 16,
+      "alt": "Looper Details with saved loops, their length and tempo, and the loop that opens with the preset",
+      "spots": [
+        {
+          "file": "apps/landing/src/content/docs/looper.mdx",
+          "kind": "markdown",
+          "section": "## Keep a loop"
+        }
+      ]
+    },
+    {
+      "id": "looper-midi",
+      "file": "apps/landing/src/assets/screenshots/looper-midi.webp",
+      "mediaType": "image",
+      "scope": "component",
+      "view": "rig",
+      "group": "docs",
+      "selector": "[data-tour=\"midi-looper\"]",
+      "padding": 12,
+      "alt": "The Looper actions in MIDI CONTROL, each with a Learn button",
+      "spots": [
+        {
+          "file": "apps/landing/src/content/docs/looper.mdx",
+          "kind": "markdown",
+          "section": "## Set up your footswitches"
         }
       ]
     },
@@ -1022,30 +1277,12 @@
       "view": "player",
       "group": "media",
       "padding": 16,
-      "alt": "ToneLink popover in PLAYER linking a song and its section markers to a rig scene",
+      "alt": "ToneLink popover in PLAYER linking the sections of a song to presets and scenes",
       "spots": [
         {
           "file": "apps/landing/src/content/docs/practice/player.md",
           "kind": "markdown",
           "section": "## ToneLink"
-        }
-      ]
-    },
-    {
-      "id": "player-media-dock",
-      "file": "apps/landing/src/assets/screenshots/player-media-dock.webp",
-      "mediaType": "image",
-      "scope": "component",
-      "view": "rig",
-      "group": "media",
-      "selector": "[data-tour=\"media-dock\"]",
-      "padding": 12,
-      "alt": "The mini player dock pinned to the bottom of the RIG view while a backing track plays",
-      "spots": [
-        {
-          "file": "apps/landing/src/content/docs/practice/player.md",
-          "kind": "markdown",
-          "section": "## The mini player"
         }
       ]
     },

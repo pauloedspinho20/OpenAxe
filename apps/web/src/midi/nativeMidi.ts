@@ -1,7 +1,7 @@
 /**
  * MIDI on the desktop shell (issue #594). The system webviews it runs in have
  * no Web MIDI, so the shell reads the ports itself (libremidi, see
- * apps/desktop/src/midi_input.h) and this module dresses its bridge calls up
+ * packages/shared/bridge/midi_input.h) and this module dresses its bridge calls up
  * as the small slice of MIDIAccess that midiAccess.ts uses: an `inputs` map
  * whose entries get `onmidimessage`, plus `onstatechange` for hot-plug. The
  * mapping, learn and listener logic in midiAccess.ts then runs unchanged.

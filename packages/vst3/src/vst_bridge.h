@@ -6,12 +6,14 @@
 #include <mutex>
 #include <string>
 
+#include "openaxe/loop_files.h"
+
 struct OpenAxeGraph;
 class OpenAxePlugin;
 
 namespace openaxe_vst3 {
 
-// VST bridge — mirrors apps/desktop/src/bridge.h but for the plugin's
+// VST bridge — mirrors packages/shared/bridge/bridge.h but for the plugin's
 // OpenAxeGraph that the host's ProcessBlock also drives. Exposes the same
 // window.openAxe.* surface the React app expects (NativeGraphRig, etc.).
 // Each handler takes the raw JSON string the webview posted and returns a JSON
@@ -41,6 +43,9 @@ class VstBridge {
   // mode instead of its own browser storage. Assets are not embedded — this is
   // read on editor open, not a save.
   std::string GetStateJson() const;
+
+  // The page is going: end what it was doing, as nobody will finish it.
+  void WindowClosed();
 
   // Dispatch a message from the webview: expects JSON like
   // {"method":"openAxe.addBlock","args":{...},"id":123}
@@ -77,6 +82,8 @@ class VstBridge {
   std::string HandleSetDelayModel(const std::string& argsJson);
   std::string HandleSetSynthConfig(const std::string& argsJson);
   std::string HandleSynthTracking(const std::string& argsJson);
+  std::string HandleLooperPedal(const std::string& argsJson);
+  std::string HandleLooperStatus();
   std::string HandleSetRelayLink(const std::string& argsJson);
   std::string HandleSetRelayHardware(const std::string& argsJson);
   std::string HandleSetRelayMuted(const std::string& argsJson);
@@ -88,10 +95,15 @@ class VstBridge {
   std::string HandleSecureDelete(const std::string& argsJson);
   std::string HandleTakeStreamError(const std::string& argsJson);
   std::string HandleGetState(const std::string& argsJson);
+  // Preset scenes (issue #712); the same ops as the desktop bridge's.
+  std::string HandleScenes(const std::string& argsJson);
+  std::string HandleHostMidi(const std::string& argsJson);
   std::string HandleGetTap(const std::string& argsJson);
+  std::unique_lock<std::recursive_mutex> LockGraph() const;
 
   OpenAxePlugin* plugin_ = nullptr;
   OpenAxeGraph* graph_ = nullptr;
+  openaxe::LoopFiles loop_files_;
 
   std::mutex mutex_;
   // jsId -> core
@@ -119,6 +131,8 @@ class VstBridge {
   // (issue #300 D3).
   int nextBlockId_ = 0;
   int nextEdgeId_ = 0;
+  // Writing to a scene that is not playing: not news for the host. UI thread only.
+  bool writingScene_ = false;
 };
 
 }  // namespace openaxe_vst3

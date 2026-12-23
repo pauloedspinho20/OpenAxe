@@ -18,9 +18,9 @@
  * Threading: AudioWorklet delivers port messages and process() on the same
  * audio thread, never concurrently, so graph mutations are serialised against
  * process() by construction - no suspend handshake is needed on the web path
- * (contrast the desktop bridge, which suspends RtAudio around mutations). The
- * one cost is that parsing a multi-megabyte NAM model or IR on the port handler
- * briefly blocks rendering, exactly as the old per-effect worklets did.
+ * (contrast the desktop bridge, which suspends RtAudio around mutations). Models
+ * and IRs take many buffers' time to load, so while audio runs process() does it
+ * one small step per buffer (issue #730, see stepLoads).
  *
  * Every operation that must return a result (connect rejection reasons, model
  * info) is a request-reply: the message carries an `id` and the worklet posts a
@@ -88,11 +88,23 @@ const HW_CHANNELS = 16
 // Longest synth MIDI message forwarded (#593): channel messages are 3 bytes;
 // the main thread never forwards SysEx.
 const MIDI_BYTES = 16
+// OPENAXE_LOOPER_STATUS_FIELD_COUNT in openaxe/api.h.
+const LOOPER_FIELDS = 15
+// OPENAXE_LOOP_READ and OPENAXE_LOOP_LOAD_WRITE.
+const LOOP_READ = 1
+const LOOP_LOAD_WRITE = 4
 
 // The single render-quantum scratch: one pair of stereo in/out buffers shared
 // across the whole graph, sized for FRAMES. The graph's internal stereo pair is
 // what openaxe_process reads/writes.
 const MAX_BLOCKS = 64
+
+// packages/core/include/openaxe/api.h OpenAxeCommitResult.
+const COMMIT_DONE = 0
+const COMMIT_BUSY = 2
+const COMMIT_NEEDS_SUSPEND = 3
+// A fade takes 50 ms; never hold a load up for longer than about a second.
+const MAX_BUSY_QUANTA = 400
 
 class OpenAxeRigProcessor extends AudioWorkletProcessor {
   constructor(options) {
@@ -114,6 +126,11 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
     this.stagedBlockByJs = new Map()
     this.stagedKindByJs = new Map()
     this.stagedEdgeByJs = new Map()
+    // Loads waiting for process() to do them, in order (issue #730), and how many
+    // buffers it has rendered.
+    this.loads = []
+    this.quanta = 0
+    this.lastNudge = null
     // Last reported peak per js block id, read by the meter poll.
     this.meters = new Map()
     // The graph's block count is bounded by the store, but we keep it under a
@@ -159,6 +176,7 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
       this.midiBytes = module._malloc(MIDI_BYTES)
       // Out-params of openaxe_get_synth_block_tracking (#595): hz, confidence, gate.
       this.trackingPtr = module._malloc(12)
+      this.looperPtr = module._malloc(LOOPER_FIELDS * 4)
       module.HEAPU32.set([this.inL, this.inR], this.inPtrs >> 2)
       module.HEAPU32.set([this.outL, this.outR], this.outPtrs >> 2)
       // Audio-interface channels for hardware Send/Return relays (issue #566).
@@ -178,6 +196,8 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
       // after the rig into the same output buffers. Optional so an older
       // WASM artifact without the symbols still runs the rig.
       this.player = null
+      // Mixer channel of the loaded track: rendered tabs share this player.
+      this.playerOnTabs = false
       if (typeof module._openaxe_player_create === 'function') {
         // Never let the player take the rig down with it.
         try {
@@ -199,6 +219,60 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
         } catch (error) {
           this.synth = null
           console.error('[rig] midi synth unavailable:', error)
+        }
+      }
+
+      // Core Metronome & Global Mixer (issues #700, #697).
+      this.metronome = null
+      this.globalMixer = null
+      if (
+        typeof module._openaxe_metronome_create === 'function' &&
+        typeof module._openaxe_global_mixer_create === 'function'
+      ) {
+        try {
+          this.metronome = module._openaxe_metronome_create()
+          module._openaxe_metronome_reset(this.metronome, sampleRate)
+          this.globalMixer = module._openaxe_global_mixer_create()
+          module._openaxe_global_mixer_reset(this.globalMixer, sampleRate)
+          if (typeof module._openaxe_set_rail_aux_hw_bypass === 'function') {
+            module._openaxe_set_rail_aux_hw_bypass(this.graph, 1)
+          }
+          // The Looper's Sync follows the metronome's bar (#718).
+          module._openaxe_set_bar_clock?.(this.graph, this.metronome)
+          this.metL = module._malloc(FRAMES * BYTES_PER_FLOAT)
+          this.metR = module._malloc(FRAMES * BYTES_PER_FLOAT)
+          this.plrL = module._malloc(FRAMES * BYTES_PER_FLOAT)
+          this.plrR = module._malloc(FRAMES * BYTES_PER_FLOAT)
+          this.tabL = module._malloc(FRAMES * BYTES_PER_FLOAT)
+          this.tabR = module._malloc(FRAMES * BYTES_PER_FLOAT)
+          this.plrPtrs = module._malloc(8)
+          this.tabPtrs = module._malloc(8)
+          module.HEAPU32.set([this.plrL, this.plrR], this.plrPtrs >> 2)
+          module.HEAPU32.set([this.tabL, this.tabR], this.tabPtrs >> 2)
+
+          this.railPorts = 4
+          this.rigPortL = []
+          this.rigPortR = []
+          this.mixOutL = []
+          this.mixOutR = []
+          this.rigPortLPtrs = module._malloc(this.railPorts * 4)
+          this.rigPortRPtrs = module._malloc(this.railPorts * 4)
+          this.mixOutLPtrs = module._malloc(this.railPorts * 4)
+          this.mixOutRPtrs = module._malloc(this.railPorts * 4)
+          for (let p = 0; p < this.railPorts; p++) {
+            this.rigPortL.push(module._malloc(FRAMES * BYTES_PER_FLOAT))
+            this.rigPortR.push(module._malloc(FRAMES * BYTES_PER_FLOAT))
+            this.mixOutL.push(module._malloc(FRAMES * BYTES_PER_FLOAT))
+            this.mixOutR.push(module._malloc(FRAMES * BYTES_PER_FLOAT))
+          }
+          module.HEAPU32.set(this.rigPortL, this.rigPortLPtrs >> 2)
+          module.HEAPU32.set(this.rigPortR, this.rigPortRPtrs >> 2)
+          module.HEAPU32.set(this.mixOutL, this.mixOutLPtrs >> 2)
+          module.HEAPU32.set(this.mixOutR, this.mixOutRPtrs >> 2)
+        } catch (error) {
+          this.metronome = null
+          this.globalMixer = null
+          console.error('[rig] global mixer / metronome unavailable:', error)
         }
       }
     })
@@ -303,6 +377,12 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
       return
     }
 
+    this.dispatch(module, message, reply)
+    if (reply?.later) return // the load answers when it is done
+    if (reply) this.port.postMessage(reply, reply.loop?.audio ? [reply.loop.audio.buffer] : [])
+  }
+
+  dispatch(module, message, reply) {
     try {
       switch (message.type) {
         case 'addBlock': {
@@ -399,6 +479,14 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
             if (reverbControl !== undefined && ctx.kinds.get(message.block) === this.reverbKind) {
               module._openaxe_set_reverb_control(ctx.graph, coreBlock, reverbControl, message.value)
             } else {
+              // With scenes on, a model this scene has not used yet has to be prepared.
+              if (message.key === 'model' && this.scenesOn(module, ctx.graph)) {
+                const model = Math.round(message.value)
+                if (module._openaxe_select_delay_model(ctx.graph, coreBlock, model) === 1) {
+                  if (reply) reply.ok = true
+                  break
+                }
+              }
               const index = this.paramIndex(module, ctx.graph, coreBlock, message.key)
               if (index >= 0) module._openaxe_set_param(ctx.graph, coreBlock, index, message.value)
             }
@@ -413,7 +501,12 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
           if (coreBlock !== null && coreBlock >= 0) {
             const algo = REVERB_ALGORITHM[message.algorithm]
             if (algo !== undefined && ctx.kinds.get(message.block) === this.reverbKind) {
-              module._openaxe_set_reverb_algorithm(ctx.graph, coreBlock, algo)
+              // With scenes on, the old algorithm rings out instead of being cut.
+              if (this.scenesOn(module, ctx.graph)) {
+                module._openaxe_select_reverb_algorithm(ctx.graph, coreBlock, algo)
+              } else {
+                module._openaxe_set_reverb_algorithm(ctx.graph, coreBlock, algo)
+              }
             }
           }
           if (reply) reply.ok = true
@@ -542,6 +635,45 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
           }
           break
         }
+        case 'looperPedal': {
+          // The rig's Looper (#716). `frame` is when it takes effect, on this
+          // context's clock (src/engine/pressClock.ts); without one, now.
+          const offset = Number.isFinite(message.frame) ? message.frame - this.nextFrame : 0
+          module._openaxe_looper_pedal(
+            this.graph,
+            message.command | 0,
+            message.pressed ? 1 : 0,
+            message.hasRelease ? 1 : 0,
+            Math.max(0, offset) | 0,
+          )
+          break
+        }
+        case 'looperStatus': {
+          if (!reply) break
+          const p = this.looperPtr
+          reply.looperStatus = module._openaxe_looper_status(this.graph, p, LOOPER_FIELDS)
+            ? Array.from(module.HEAP32.subarray(p >> 2, (p >> 2) + LOOPER_FIELDS))
+            : null
+          reply.ok = true
+          break
+        }
+        case 'loopTransfer': {
+          // A piece of a loop on its way to or from the library (#717).
+          if (!reply) break
+          const { op, offset, frames, audio } = message
+          const samples = op === LOOP_READ || op === LOOP_LOAD_WRITE ? frames * 2 : 0
+          const ptr = samples > 0 ? module._malloc(samples * BYTES_PER_FLOAT) : 0
+          if (samples > 0 && !ptr) break
+          if (op === LOOP_LOAD_WRITE) module.HEAPF32.set(audio.subarray(0, samples), ptr >> 2)
+          const result = module._openaxe_looper_transfer(this.graph, op, offset, ptr, frames)
+          reply.loop = { result }
+          if (op === LOOP_READ && result > 0) {
+            reply.loop.audio = module.HEAPF32.slice(ptr >> 2, (ptr >> 2) + result * 2)
+          }
+          if (ptr) module._free(ptr)
+          reply.ok = true
+          break
+        }
         case 'setSynthConfig': {
           // A synth block's config field (#592), as OpenAxeSynthConfigField.
           const ctx = this.graphContext(message, reply)
@@ -609,9 +741,158 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
           module._openaxe_set_tuner_muted(this.graph, message.tunerMuted ? 1 : 0)
           if (reply) reply.ok = true
           break
+        case 'setRailInputConfig':
+          if (typeof module._openaxe_set_rail_input_config === 'function') {
+            module._openaxe_set_rail_input_config(
+              this.graph,
+              message.port | 0,
+              message.hwCode | 0,
+              +message.trim,
+              message.muted ? 1 : 0,
+            )
+          }
+          if (reply) reply.ok = true
+          break
+        case 'setRailOutputConfig':
+          if (typeof module._openaxe_set_rail_output_config === 'function') {
+            module._openaxe_set_rail_output_config(
+              this.graph,
+              message.port | 0,
+              message.hwCode | 0,
+              +message.level,
+              message.muted ? 1 : 0,
+            )
+          }
+          if (reply) reply.ok = true
+          break
+        case 'setRailLiveState':
+          if (typeof module._openaxe_set_rail_live_state === 'function') {
+            module._openaxe_set_rail_live_state(
+              this.graph,
+              message.auditionPort | 0,
+              message.liveMuted ? 1 : 0,
+            )
+          }
+          if (reply) reply.ok = true
+          break
+        case 'metronome': {
+          if (!this.metronome) {
+            if (reply) reply.ok = false
+            break
+          }
+          switch (message.op) {
+            case 'setEnabled':
+              module._openaxe_metronome_set_enabled(this.metronome, message.enabled ? 1 : 0)
+              if (reply) reply.ok = true
+              break
+            case 'setBpm':
+              module._openaxe_metronome_set_bpm(this.metronome, +message.bpm || 120)
+              if (reply) reply.ok = true
+              break
+            case 'setTimeSignature':
+              module._openaxe_metronome_set_time_signature(
+                this.metronome,
+                message.numerator | 0,
+                message.denominator | 0,
+              )
+              if (reply) reply.ok = true
+              break
+            case 'setVolume':
+              module._openaxe_metronome_set_volume(this.metronome, +message.volume)
+              if (reply) reply.ok = true
+              break
+            case 'status':
+              if (reply) {
+                reply.ok = true
+                reply.enabled = module._openaxe_metronome_is_enabled(this.metronome) !== 0
+                reply.meter = module._openaxe_metronome_get_meter(this.metronome)
+              }
+              break
+            default:
+              if (reply) reply.ok = false
+          }
+          break
+        }
+        case 'globalMixer': {
+          if (!this.globalMixer) {
+            if (reply) reply.ok = false
+            break
+          }
+          switch (message.op) {
+            case 'setChannelLevel':
+              module._openaxe_global_mixer_set_channel_level(
+                this.globalMixer,
+                message.channel | 0,
+                +message.level,
+              )
+              if (reply) reply.ok = true
+              break
+            case 'setChannelPan':
+              module._openaxe_global_mixer_set_channel_pan(
+                this.globalMixer,
+                message.channel | 0,
+                +message.pan,
+              )
+              if (reply) reply.ok = true
+              break
+            case 'setChannelMute':
+              module._openaxe_global_mixer_set_channel_mute(
+                this.globalMixer,
+                message.channel | 0,
+                message.muted ? 1 : 0,
+              )
+              if (reply) reply.ok = true
+              break
+            case 'setChannelSolo':
+              module._openaxe_global_mixer_set_channel_solo(
+                this.globalMixer,
+                message.channel | 0,
+                message.solo ? 1 : 0,
+              )
+              if (reply) reply.ok = true
+              break
+            case 'setChannelOutputPort':
+              module._openaxe_global_mixer_set_channel_output_port(
+                this.globalMixer,
+                message.channel | 0,
+                message.port | 0,
+              )
+              if (reply) reply.ok = true
+              break
+            case 'setMasterLevel':
+              module._openaxe_global_mixer_set_master_level(this.globalMixer, +message.level)
+              if (reply) reply.ok = true
+              break
+            case 'setMasterMute':
+              module._openaxe_global_mixer_set_master_mute(this.globalMixer, message.muted ? 1 : 0)
+              if (reply) reply.ok = true
+              break
+            case 'reset':
+              module._openaxe_global_mixer_reset_params(this.globalMixer)
+              if (reply) reply.ok = true
+              break
+            case 'meters':
+              if (reply) {
+                reply.ok = true
+                const mixer = this.globalMixer
+                reply.channels = [0, 1, 2, 3].map((c) => [
+                  module._openaxe_global_mixer_get_channel_meter(mixer, c, 0),
+                  module._openaxe_global_mixer_get_channel_meter(mixer, c, 1),
+                ])
+                reply.master = [
+                  module._openaxe_global_mixer_get_master_meter(mixer, 0),
+                  module._openaxe_global_mixer_get_master_meter(mixer, 1),
+                ]
+              }
+              break
+            default:
+              if (reply) reply.ok = false
+          }
+          break
+        }
         case 'loadModel': {
           const ctx = this.graphContext(message, reply)
-          if (!ctx) break
+          if (!ctx || this.queueLoad(module, ctx, message, reply)) break
           const coreBlock = this.toCoreBlock(message.block, ctx.blocks)
           if (coreBlock === null || coreBlock < 0) {
             reply.error = 'unknown block'
@@ -633,7 +914,7 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
         }
         case 'unloadModel': {
           const ctx = this.graphContext(message, reply)
-          if (!ctx) break
+          if (!ctx || this.queueLoad(module, ctx, message, reply)) break
           const coreBlock = this.toCoreBlock(message.block, ctx.blocks)
           if (coreBlock !== null && coreBlock >= 0) {
             module._openaxe_unload_nam_model(ctx.graph, coreBlock)
@@ -654,7 +935,7 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
         }
         case 'loadIr': {
           const ctx = this.graphContext(message, reply)
-          if (!ctx) break
+          if (!ctx || this.queueLoad(module, ctx, message, reply)) break
           const coreBlock = this.toCoreBlock(message.block, ctx.blocks)
           if (coreBlock === null || coreBlock < 0) {
             reply.error = 'unknown block'
@@ -682,12 +963,26 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
         }
         case 'unloadIr': {
           const ctx = this.graphContext(message, reply)
-          if (!ctx) break
+          if (!ctx || this.queueLoad(module, ctx, message, reply)) break
           const coreBlock = this.toCoreBlock(message.block, ctx.blocks)
           if (coreBlock !== null && coreBlock >= 0) {
             module._openaxe_unload_ir(ctx.graph, coreBlock)
           }
           reply.ok = true
+          break
+        }
+        case 'finishLoads': {
+          this.finishLoads(module)
+          break
+        }
+        // Sent now and then while a load is out. If nothing was rendered since
+        // the last one, audio has stopped: load here, as nobody hears it.
+        case 'nudgeLoads': {
+          const last = this.lastNudge
+          const now = Date.now()
+          if (last && now - last.at < 200) break
+          this.lastNudge = { at: now, quanta: this.quanta }
+          if (last?.quanta === this.quanta) this.finishLoads(module)
           break
         }
         // Which block kinds this WASM was built with (issue #313). The core
@@ -845,6 +1140,7 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
             reply.error = 'staged switching unsupported by this WASM build'
             break
           }
+          this.dropLoads(module, this.stagedBlockByJs)
           if (this.staged !== null) module._openaxe_graph_destroy(this.staged)
           this.staged = module._openaxe_staged_graph_create(this.graph)
           this.stagedBlockByJs = new Map()
@@ -859,15 +1155,31 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
             reply.error = 'no staged graph - call stageBegin first'
             break
           }
+          // Loads go first, into the rigs they were meant for.
+          if (this.loads.length > 0) {
+            if (message.idle !== true) {
+              this.loads.push({ message, reply })
+              reply.later = true
+              break
+            }
+            this.finishLoads(module)
+          }
+          // With no audio running, process() is not there to pick the new rig
+          // up. The core would stay on the old one: later edits would go to
+          // it, and every later commit would be busy. Finish the switch here
+          // instead - there is nothing to crossfade.
+          const idle = message.idle === true
+          if (idle) this.finishSwitch(module)
           // 1 committed, 0 rejected, -1 busy (a previous switch still
           // fading/draining) - see openaxe_staged_graph_commit.
           const rc = module._openaxe_staged_graph_commit(
             this.graph,
             this.staged,
-            message.fadeMs ?? 25,
-            message.drainMs ?? 500,
+            idle ? 1 : (message.fadeMs ?? 25),
+            idle ? 0 : (message.drainMs ?? 500),
           )
           if (rc === 1) {
+            if (idle) this.finishSwitch(module)
             // Adopt the staged id maps: the live graph IS the staged engine
             // now (same js ids, new core ids). The commit consumed the staged
             // handle, so just drop our reference to it.
@@ -889,6 +1201,7 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
           break
         }
         case 'stageDiscard': {
+          this.dropLoads(module, this.stagedBlockByJs)
           if (this.staged !== null) {
             module._openaxe_graph_destroy(this.staged)
             this.staged = null
@@ -896,6 +1209,80 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
             this.stagedKindByJs = new Map()
             this.stagedEdgeByJs = new Map()
           }
+          reply.ok = true
+          break
+        }
+        // Scenes (issue #712): eight sets of settings held by the core.
+        case 'enableScenes': {
+          const ctx = this.graphContext(message, reply)
+          if (!ctx) break
+          if (typeof module._openaxe_enable_scenes !== 'function') {
+            reply.error = 'scenes unsupported by this WASM build'
+            break
+          }
+          module._openaxe_enable_scenes(ctx.graph)
+          reply.ok = true
+          break
+        }
+        // Channels (issue #730): four models or IRs per block, each with its own knobs.
+        case 'enableChannels': {
+          const ctx = this.graphContext(message, reply)
+          if (!ctx) break
+          reply.ok =
+            typeof module._openaxe_enable_channels === 'function' &&
+            module._openaxe_enable_channels(ctx.graph) === 1
+          break
+        }
+        case 'selectChannel':
+        case 'setChannelLoading':
+        case 'clearChannel':
+        case 'writeChannel': {
+          const ctx = this.graphContext(message, reply)
+          if (!ctx) break
+          const block = this.toCoreBlock(message.block, ctx.blocks) ?? -1
+          const { channel, type } = message
+          if (type === 'selectChannel') {
+            reply.ok = module._openaxe_select_channel(ctx.graph, block, channel) === 1
+          } else if (type === 'setChannelLoading') {
+            const loading = message.loading ? 1 : 0
+            reply.ok = module._openaxe_set_channel_loading(ctx.graph, block, channel, loading) === 1
+          } else if (type === 'clearChannel') {
+            reply.ok = module._openaxe_clear_channel(ctx.graph, block, channel) === 1
+          } else if (module._openaxe_begin_channel_edit(ctx.graph, block, channel) === 1) {
+            for (const write of message.writes) {
+              this.dispatch(module, { ...write, stage: message.stage }, { ok: false })
+            }
+            module._openaxe_end_channel_edit(ctx.graph)
+            reply.ok = true
+          }
+          if (!reply.ok) reply.error = `no channel ${channel}`
+          break
+        }
+        case 'recallScene': {
+          const ctx = this.graphContext(message, reply)
+          if (!ctx) break
+          reply.ok = module._openaxe_recall_scene(ctx.graph, message.scene) === 1
+          break
+        }
+        case 'setSceneLevel': {
+          const ctx = this.graphContext(message, reply)
+          if (!ctx) break
+          module._openaxe_set_scene_level(ctx.graph, message.scene, message.level)
+          reply.ok = true
+          break
+        }
+        case 'writeScene': {
+          const ctx = this.graphContext(message, reply)
+          if (!ctx) break
+          // The scene that is playing never changes.
+          if (module._openaxe_begin_scene_edit(ctx.graph, message.scene) !== 1) {
+            reply.error = `no scene ${message.scene}`
+            break
+          }
+          for (const write of message.writes) {
+            this.dispatch(module, { ...write, stage: message.stage }, { ok: false })
+          }
+          module._openaxe_end_scene_edit(ctx.graph)
           reply.ok = true
           break
         }
@@ -911,6 +1298,7 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
           break
         }
         case 'dispose': {
+          this.dropLoads(module)
           if (this.player) {
             module._openaxe_player_destroy(this.player)
             this.player = null
@@ -933,9 +1321,148 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
           reply.error = `unknown message type "${message.type}"`
       }
     } catch (error) {
-      reply.error = String(error)
+      if (reply) reply.error = String(error)
     }
-    if (reply) this.port.postMessage(reply)
+  }
+
+  // ── Loading without a pause (issue #730) ──────────────────────────────
+
+  /**
+   * Leave a load or unload to process(), if the message says audio is running.
+   * False when it should be done right here.
+   */
+  queueLoad(module, ctx, message, reply) {
+    if (message.live !== true || !reply) return false
+    if (typeof module._openaxe_asset_begin_model !== 'function') return false
+    if (message.type === 'loadIr' && !message.samples?.length) return false
+    if ((this.toCoreBlock(message.block, ctx.blocks) ?? -1) < 0) return false
+    this.loads.push({ message, reply, graph: ctx.graph, blocks: ctx.blocks, asset: 0, waited: 0 })
+    reply.later = true
+    return true
+  }
+
+  /** Hand the core the bytes of a queued load, for it to work through. */
+  beginLoad(module, message) {
+    const ir = message.type === 'loadIr' || message.type === 'unloadIr'
+    const data = message.bytes
+      ? new Uint8Array(message.bytes, 0, message.byteLength)
+      : (message.samples ?? new Uint8Array(0))
+    const ptr = module._malloc(Math.max(4, data.byteLength))
+    try {
+      if (ir) {
+        if (data.length > 0) module.HEAPF32.set(data, ptr >> 2)
+        return module._openaxe_asset_begin_ir(ptr, data.length, sampleRate, FRAMES)
+      }
+      module.HEAPU8.set(data, ptr)
+      const slim = typeof message.slimSize === 'number' ? message.slimSize : -1
+      return module._openaxe_asset_begin_model(ptr, data.length, sampleRate, FRAMES, slim)
+    } finally {
+      module._free(ptr)
+    }
+  }
+
+  /** Do one small step of the oldest load. `idle`: no audio is running. */
+  stepLoads(module, idle = false) {
+    const load = this.loads[0]
+    if (!load) return
+    const { message, reply } = load
+    const done = (error) => {
+      this.loads.shift()
+      if (load.asset) module._openaxe_asset_destroy(load.asset)
+      if (error) reply.error = error
+      else reply.ok = true
+      delete reply.later
+      this.port.postMessage(reply)
+    }
+    try {
+      if (load.graph === undefined) {
+        // A commit that waited for the loads before it.
+        this.loads.shift()
+        delete reply.later
+        this.dispatch(module, message, reply)
+        this.port.postMessage(reply)
+        return
+      }
+      if (!load.asset) {
+        load.asset = this.beginLoad(module, message)
+        if (!load.asset) done('the core rejected this file')
+        return
+      }
+      const status = module._openaxe_asset_step(load.asset)
+      if (status === 0) return
+      if (status < 0) {
+        done('the core rejected this model file')
+        return
+      }
+      const block = this.toCoreBlock(message.block, load.blocks)
+      if (block === null || block < 0) {
+        done('unknown block')
+        return
+      }
+      const channel = message.channel ?? -1
+      // Messages and process() share a thread, so the core may always be told that
+      // it is suspended. It crossfades only when it is not, so that goes first.
+      // A rig still being built plays nothing.
+      const silent = idle || load.graph !== this.graph
+      let result = silent
+        ? COMMIT_NEEDS_SUSPEND
+        : module._openaxe_asset_commit(load.graph, block, channel, load.asset, 0)
+      if (result === COMMIT_BUSY && ++load.waited < MAX_BUSY_QUANTA) return
+      if (result === COMMIT_BUSY || result === COMMIT_NEEDS_SUSPEND) {
+        result = module._openaxe_asset_commit(load.graph, block, channel, load.asset, 1)
+      }
+      if (result !== COMMIT_DONE) {
+        done('the core rejected this file for this block')
+        return
+      }
+      if (message.type === 'loadModel') {
+        const other =
+          channel >= 0 && module._openaxe_begin_channel_edit(load.graph, block, channel) === 1
+        reply.info = this.readModelInfo(module, load.graph, block)
+        if (other) module._openaxe_end_channel_edit(load.graph)
+      }
+      done()
+    } catch (error) {
+      if (this.loads[0] === load) done(String(error))
+    }
+  }
+
+  finishLoads(module) {
+    while (this.loads.length > 0) this.stepLoads(module, true)
+  }
+
+  /** Forget the loads into one rig, or all of them. */
+  dropLoads(module, blocks) {
+    const dropped = this.loads.filter((load) => !blocks || load.blocks === blocks)
+    this.loads = this.loads.filter((load) => !dropped.includes(load))
+    for (const { asset, reply } of dropped) {
+      if (asset) module._openaxe_asset_destroy(asset)
+      delete reply.later
+      this.port.postMessage({ ...reply, error: 'the rig it was for is gone' })
+    }
+  }
+
+  /**
+   * Run the rig on silence until no switch is pending or in flight. Only for
+   * when audio is not running; messages and process() share one thread, so the
+   * scratch buffers are free here.
+   */
+  finishSwitch(module) {
+    if (typeof module._openaxe_switch_active !== 'function') return
+    module.HEAPF32.set(this.silence, this.inL >> 2)
+    module.HEAPF32.set(this.silence, this.inR >> 2)
+    // The bound covers the core's longest fade and drain (5.5 s) at 192 kHz.
+    for (let i = 0; i < 8250; i++) {
+      module._openaxe_process(this.graph, this.inPtrs, 2, this.outPtrs, 2, FRAMES)
+      if (module._openaxe_switch_active(this.graph) !== 1) return
+    }
+  }
+
+  scenesOn(module, graph) {
+    return (
+      typeof module._openaxe_scenes_enabled === 'function' &&
+      module._openaxe_scenes_enabled(graph) === 1
+    )
   }
 
   /**
@@ -968,6 +1495,7 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
           if (reply) reply.error = 'track too long or unsupported format'
           return
         }
+        this.playerOnTabs = message.bus === 'tabs'
         break
       case 'loadWrite': {
         const data = message.data
@@ -1322,6 +1850,9 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
   process(inputs, outputs) {
     if (!this.module || this.disposed) return !this.disposed
     const module = this.module
+    this.nextFrame = currentFrame + FRAMES
+    this.quanta++
+    this.stepLoads(module)
 
     const input = inputs[0] ?? []
     module.HEAPF32.set(input[0] ?? this.silence, this.inL >> 2)
@@ -1331,10 +1862,10 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
     // sees none; output 1 is overwritten every quantum either way.
     const hwInput = inputs[1] ?? []
     const hwOutput = outputs[1] ?? []
+    const hwOutCh = this.hasProcessIo ? Math.min(hwOutput.length, HW_CHANNELS) : 0
     if (this.hasProcessIo) {
       const hwInCh = Math.min(hwInput.length, HW_CHANNELS)
       for (let c = 0; c < hwInCh; c++) module.HEAPF32.set(hwInput[c], this.hwIn[c] >> 2)
-      const hwOutCh = Math.min(hwOutput.length, HW_CHANNELS)
       module._openaxe_process_io(
         this.graph,
         this.inPtrs,
@@ -1347,11 +1878,121 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
         hwOutCh,
         FRAMES,
       )
+    } else {
+      module._openaxe_process(this.graph, this.inPtrs, 2, this.outPtrs, 2, FRAMES)
+    }
+
+    if (this.globalMixer) {
+      if (this.metronome) {
+        module._openaxe_metronome_render(this.metronome, this.metL, this.metR, FRAMES)
+      } else {
+        module.HEAPF32.fill(0, this.metL >> 2, (this.metL >> 2) + FRAMES)
+        module.HEAPF32.fill(0, this.metR >> 2, (this.metR >> 2) + FRAMES)
+      }
+      module.HEAPF32.fill(0, this.plrL >> 2, (this.plrL >> 2) + FRAMES)
+      module.HEAPF32.fill(0, this.plrR >> 2, (this.plrR >> 2) + FRAMES)
+      module.HEAPF32.fill(0, this.tabL >> 2, (this.tabL >> 2) + FRAMES)
+      module.HEAPF32.fill(0, this.tabR >> 2, (this.tabR >> 2) + FRAMES)
+      if (this.player) {
+        try {
+          const ptrs = this.playerOnTabs ? this.tabPtrs : this.plrPtrs
+          module._openaxe_player_render(this.player, ptrs, 2, FRAMES)
+        } catch (error) {
+          console.error('[rig] backing-track player render failed:', error)
+          this.player = null
+        }
+      }
+      if (this.synth) {
+        try {
+          module._openaxe_synth_render(this.synth, this.tabPtrs, 2, FRAMES)
+        } catch (error) {
+          console.error('[rig] midi synth render failed:', error)
+          this.synth = null
+        }
+      }
+      for (let p = 0; p < this.railPorts; p++) {
+        module._openaxe_copy_rail_output(this.graph, p, this.rigPortL[p], this.rigPortR[p], FRAMES)
+      }
+      module._openaxe_global_mixer_process_multi(
+        this.globalMixer,
+        this.rigPortLPtrs,
+        this.rigPortRPtrs,
+        this.metL,
+        this.metR,
+        this.plrL,
+        this.plrR,
+        this.tabL,
+        this.tabR,
+        this.mixOutLPtrs,
+        this.mixOutRPtrs,
+        FRAMES,
+      )
+      const output = outputs[0] ?? []
+      const mainOutL = module.HEAPF32.subarray(
+        this.mixOutL[0] >> 2,
+        (this.mixOutL[0] >> 2) + FRAMES,
+      )
+      const mainOutR = module.HEAPF32.subarray(
+        this.mixOutR[0] >> 2,
+        (this.mixOutR[0] >> 2) + FRAMES,
+      )
+      output[0]?.set(mainOutL)
+      output[1]?.set(mainOutR)
+
+      if (hwOutCh > 0) {
+        for (let p = 1; p < this.railPorts; p++) {
+          const code = module._openaxe_get_rail_output_hw_code(this.graph, p)
+          let left = -1
+          let right = -1
+          if (code >= 1 && code <= HW_CHANNELS) {
+            left = right = code - 1
+          } else if (code > 100 && code - 100 < HW_CHANNELS) {
+            left = code - 100 - 1
+            right = left + 1
+          }
+          if (left < 0 || left >= hwOutCh || right >= hwOutCh) continue
+          const srcL = module.HEAPF32.subarray(
+            this.mixOutL[p] >> 2,
+            (this.mixOutL[p] >> 2) + FRAMES,
+          )
+          const srcR = module.HEAPF32.subarray(
+            this.mixOutR[p] >> 2,
+            (this.mixOutR[p] >> 2) + FRAMES,
+          )
+          if (left === right) {
+            const dst = module.HEAPF32.subarray(
+              this.hwOut[left] >> 2,
+              (this.hwOut[left] >> 2) + FRAMES,
+            )
+            for (let i = 0; i < FRAMES; i++) dst[i] += 0.5 * (srcL[i] + srcR[i])
+          } else {
+            const dstL = module.HEAPF32.subarray(
+              this.hwOut[left] >> 2,
+              (this.hwOut[left] >> 2) + FRAMES,
+            )
+            const dstR = module.HEAPF32.subarray(
+              this.hwOut[right] >> 2,
+              (this.hwOut[right] >> 2) + FRAMES,
+            )
+            for (let i = 0; i < FRAMES; i++) {
+              dstL[i] += srcL[i]
+              dstR[i] += srcR[i]
+            }
+          }
+        }
+        for (let c = 0; c < hwOutCh; c++) {
+          hwOutput[c].set(
+            module.HEAPF32.subarray(this.hwOut[c] >> 2, (this.hwOut[c] >> 2) + FRAMES),
+          )
+        }
+      }
+      return true
+    }
+
+    if (hwOutCh > 0) {
       for (let c = 0; c < hwOutCh; c++) {
         hwOutput[c].set(module.HEAPF32.subarray(this.hwOut[c] >> 2, (this.hwOut[c] >> 2) + FRAMES))
       }
-    } else {
-      module._openaxe_process(this.graph, this.inPtrs, 2, this.outPtrs, 2, FRAMES)
     }
     if (this.player) {
       try {

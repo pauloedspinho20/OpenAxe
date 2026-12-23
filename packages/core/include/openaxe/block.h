@@ -45,6 +45,9 @@ enum class BlockKind {
   // Mono Synth (epic #588): a Minimoog-style monosynth played by MIDI or by
   // the pitch of the block's input (audio-to-MIDI). One input, one output.
   kSynth,
+  // Looper (epic #710): records, repeats and layers what passes through it. At
+  // most one per rig, so that a footswitch can mean "the Looper".
+  kLooper,
 };
 
 inline constexpr int kMixerInputCount = 4;

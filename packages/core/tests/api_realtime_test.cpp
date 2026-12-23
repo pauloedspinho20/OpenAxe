@@ -71,6 +71,7 @@ void TestUnwrappedKindPassesAudioThrough() {
   OpenAxeGraph* graph = openaxe_graph_create();
 
   const int32_t cab = openaxe_add_block(graph, OPENAXE_BLOCK_CAB, 0, 0);
+  openaxe_set_block_output_trim(graph, cab, 1.0f);
   // Three params (the IR wet/dry blend plus post-IR low/high cuts, issue
   // #373); with no IR loaded the block still passes audio straight through,
   // which is what the rest of this test checks.
@@ -268,6 +269,7 @@ void TestSlimBreakpointsOverAbi() {
 void TestCabIrConvolutionOverAbi() {
   OpenAxeGraph* graph = openaxe_graph_create();
   const int32_t cab = openaxe_add_block(graph, OPENAXE_BLOCK_CAB, 0, 0);
+  openaxe_set_block_output_trim(graph, cab, 1.0f);
   OPENAXE_EXPECT(openaxe_connect(graph, OPENAXE_IN_RAIL, 0, cab, 0) >= 0);
   OPENAXE_EXPECT(openaxe_connect(graph, cab, 0, OPENAXE_OUT_RAIL, 0) >= 0);
   openaxe_reset(graph, 48000.0, 128);

@@ -240,6 +240,9 @@ struct SynthBlock::Impl {
   // MIDI performance controls (#593). Mod wheel, breath (CC2) and channel
   // pressure all drive the modulation amount - the strongest wins.
   float wheel = 0.0f, breath = 0.0f, pressure = 0.0f;
+  // The channel each held key came in on, 0 = up. Its key-up must be heard even
+  // when a scene has moved the block to another channel since.
+  std::array<uint8_t, 128> key_channel{};
   // Expression (CC11) scales the block's output like a volume pedal,
   // de-zippered and placed at the message's sample offset.
   static constexpr int kMaxExpressionEvents = 32;
@@ -388,12 +391,19 @@ void SynthBlock::SetConfig(const SynthConfig& config) {
   SynthConfig c = config;
   SanitizeSynthConfig(c);
   const bool source_changed = c.source != impl_->config.source;
+  const bool channel_changed = c.midi_channel != impl_->config.midi_channel;
   impl_->config = c;
   impl_->dirty = true;
   if (source_changed) {
     // Whatever the old source was holding is released.
     impl_->synth.AllNotesOff(0);
     impl_->tracked_gate = false;
+    impl_->key_channel.fill(0);
+  }
+  if (source_changed || channel_changed) {
+    // The block may never hear the pedal or the bend wheel let go.
+    impl_->synth.Sustain(0, false);
+    impl_->synth.PitchBend(0, 0.0f);
   }
 }
 
@@ -413,9 +423,15 @@ void SynthBlock::Midi(int offset, uint8_t status, uint8_t data1, uint8_t data2) 
   }
   if (status < 0x80 || status >= 0xF0) return;
   const int channel = (status & 0x0F) + 1;
-  if (m.config.midi_channel != 0 && m.config.midi_channel != channel) return;
   const int note = data1 & 0x7F;
   const int value = data2 & 0x7F;
+  const int type = status & 0xF0;
+  uint8_t& key = m.key_channel[static_cast<size_t>(note)];
+  const bool key_up = type == 0x80 || (type == 0x90 && value == 0);
+  const bool ours = m.config.midi_channel == 0 || m.config.midi_channel == channel;
+  if (!ours && !(key_up && key == channel)) return;
+  if (key_up) key = 0;
+  if (type == 0x90 && value > 0) key = static_cast<uint8_t>(channel);
   switch (status & 0xF0) {
     case 0x90:
       if (value > 0) {

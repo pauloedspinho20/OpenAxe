@@ -91,6 +91,7 @@ const blockKinds: BlockKind[] = [
   'granular-delay',
   'rotary',
   'synth',
+  'looper',
 ]
 
 const gridStyle = {

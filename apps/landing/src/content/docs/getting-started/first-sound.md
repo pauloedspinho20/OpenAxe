@@ -9,7 +9,7 @@ You'll need OpenAxe running: in the [browser](/docs/getting-started/browser), th
 
 ![The Power On start screen for launching the audio engine](../../../assets/screenshots/doc-power-gate.webp)
 
-In the browser and the desktop app, a start screen shows your **Input** and **Output**. Pick your audio interface and press **POWER ON**. (The plugin starts by itself.)
+In the browser and the desktop app, a start screen shows your **Input** and **Output**. Pick your audio interface and press **POWER ON** or <kbd>Enter</kbd> (<kbd>Shift</kbd>+<kbd>Enter</kbd> starts muted). (The plugin starts by itself.)
 
 ## 2. Choose a starting point
 
@@ -17,7 +17,7 @@ In the browser and the desktop app, a start screen shows your **Input** and **Ou
 
 The first time, OpenAxe asks how you want to start:
 
-- **Starter rig** downloads 11 free amp and pedal captures from [TONE3000](https://www.tone3000.com) and sets up 8 presets in two scenes, **Clean & Crunch** and **Heavy**. It's the quickest way to a real amp sound, and needs a free TONE3000 account (**Connect TONE3000 to download**).
+- **Starter rig** downloads 11 free amp and pedal captures from [TONE3000](https://www.tone3000.com) and sets up 3 presets with 14 scenes: **Clean & Crunch**, **Heavy** and **Chime**. It's the quickest way to a real amp sound, and needs a free TONE3000 account (**Connect TONE3000 to download**).
 - **Start empty** gives you a blank grid. No account needed.
 - **Import session** restores a backup you exported before.
 
@@ -48,13 +48,13 @@ An **Amp/Cab** capture includes the speaker cabinet. A plain **Amp** capture sou
 
 ## 5. Set the level
 
-The output rail is on the right. Turn up **Master**, and check **MUTE** isn't lit. If you chose **Start muted**, press **MUTE** to hear the rig.
+The output rail is on the right. Turn up **Preset**, and check **MUTE** isn't lit. If you chose **Start muted**, press **MUTE** to hear the rig.
 
 That's it: you should hear your amp.
 
 ## Where next
 
 - Click **?** in the app for a guided tour of whatever view you're in. The welcome tour starts by itself the first time.
-- Save what you made in a preset slot with **SAVE**. Keys **1** to **8** switch slots.
+- Save what you made as a preset with **SAVE**. Keys **1** to **8** switch its [scenes](/docs/presets-and-scenes).
 - [Audio setup](/docs/audio-setup) if the sound is late, crackly or missing.
 - The [feature pages](/features) for everything else OpenAxe does.

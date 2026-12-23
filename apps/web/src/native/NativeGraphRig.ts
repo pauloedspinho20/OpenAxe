@@ -1,4 +1,4 @@
-import type { SynthTracking } from '../engine/RigWorkletNode'
+import type { GlobalMixerPeaks, SynthTracking } from '../engine/RigWorkletNode'
 import type { GraphRigControls } from '../engine/bindGraphRig'
 import type { Block, BlockKind, EffectParams } from '../engine/blocks/Block'
 import { IN_RAIL, OUT_RAIL, jack, type Jack } from '../engine/gridConfig'
@@ -9,7 +9,16 @@ import {
   type ValidatableBlock,
 } from '../engine/graphValidation'
 import type { PresetRig, StageCapableRig, StagedPresetRig } from '../presets/types'
-import type { StagedBlockSnapshot, StagedEdgeSnapshot } from '../presets/types'
+import type { PresetScene, StagedBlockSnapshot, StagedEdgeSnapshot } from '../presets/types'
+import type { SceneWriter } from '../engine/SceneWriter'
+import type { BlockInstance } from '../state/graphStore'
+import {
+  liveSceneWriter,
+  openNativeScenes,
+  scenesFromCore,
+  assetsFromCore,
+  channelsFromCore,
+} from './nativeScenes'
 import { NativeAnalyser, peakSineSource } from './NativeAnalyser'
 import { NativeBlock } from './NativeBlock'
 import { type OpenAxeBridge, stagedBridgeView } from './openaxe'
@@ -19,8 +28,18 @@ import {
   RELAY_LINK_KEY,
   RELAY_MUTED_KEY,
 } from '../engine/blocks/relays'
+import {
+  fadeOutLooper,
+  LOOPER_ACTIONS,
+  parseLooperStatus,
+  type LooperPedal,
+  type LooperRig,
+  type LooperStatus,
+} from '../engine/looper'
+import { setLooperRig } from '../midi/looperPedal'
 import { STAGE_COMMIT_DRAIN_MS, STAGE_COMMIT_FADE_MS } from '../engine/StagedRig'
 import { relayPingStateName, type RelayPingStatus } from '../engine/relayPing'
+import { NativeLoopFiles, type LoopFiles } from '../looper/loopFiles'
 
 export type ConnectResult = { ok: true; id: string } | { ok: false; reason: string }
 
@@ -41,7 +60,7 @@ export type ConnectResult = { ok: true; id: string } | { ok: false; reason: stri
  * `NativeAnalyser` (fed a sine scaled to the block's real native meter peak by
  * the native engine, so the existing meter widgets animate from true levels).
  */
-export class NativeGraphRig implements GraphRigControls, PresetRig, StageCapableRig {
+export class NativeGraphRig implements LooperRig, GraphRigControls, PresetRig, StageCapableRig {
   private readonly bridge: OpenAxeBridge
   private readonly blocks = new Map<string, { block: NativeBlock; row: number; col: number }>()
   private readonly edges = new Map<string, { from: Jack; to: Jack }>()
@@ -54,11 +73,36 @@ export class NativeGraphRig implements GraphRigControls, PresetRig, StageCapable
   private readonly mixerInputAnalysers = new Map<string, NativeAnalyser>()
   private readonly gainReductions = new Map<string, number>()
   private readonly gateGains = new Map<string, number>()
+  /** The engine's scenes (issue #712); null when they are off. */
+  scenes: SceneWriter | null = null
   private disposed = false
   private nextId = 0
+  private readonly unregisterLooper: () => void
 
   constructor(bridge: OpenAxeBridge) {
     this.bridge = bridge
+    this.unregisterLooper = setLooperRig(this)
+  }
+
+  /**
+   * Turn on the engine's scenes. `known` is what they were
+   * just read to hold, so that it is not all written back. `channels`: whether the
+   * rig it will hold has them; one the engine holds already keeps what it is.
+   */
+  async enableScenes(
+    known?: readonly PresetScene[],
+    channels = false,
+    blocks: readonly BlockInstance[] = [],
+  ): Promise<void> {
+    this.scenes = await openNativeScenes(this.bridge, channels)
+    for (const block of blocks) {
+      block.channels?.forEach((c, i) => {
+        if (c) this.scenes?.noteChannel(block.id, i, c.params)
+      })
+    }
+    known?.forEach((scene, i) => {
+      for (const [id, settings] of Object.entries(scene.blocks)) this.scenes?.note(i, id, settings)
+    })
   }
 
   private genId(prefix: string): string {
@@ -78,7 +122,9 @@ export class NativeGraphRig implements GraphRigControls, PresetRig, StageCapable
     const jsId = id ?? this.genId('block')
     const result = await this.bridge.addBlock({ kind, row, col, id: jsId })
     if (!result.ok) throw new Error(result.error ?? 'addBlock failed')
-    this.blocks.set(jsId, { block: new NativeBlock(this.bridge, jsId, kind), row, col })
+    const block = new NativeBlock(this.bridge, jsId, kind)
+    block.assets.addressed = this.scenes?.hasChannels(kind) ?? false
+    this.blocks.set(jsId, { block, row, col })
     return jsId
   }
 
@@ -96,17 +142,13 @@ export class NativeGraphRig implements GraphRigControls, PresetRig, StageCapable
    * block. Returns the blocks and edges in the shape graphStore.loadGraph wants.
    */
   async adoptFromCore(): Promise<{
-    blocks: {
-      id: string
-      kind: BlockKind
-      row: number
-      col: number
-      bypass?: boolean
-      params: EffectParams
-    }[]
+    blocks: BlockInstance[]
     edges: { id: string; from: Jack; to: Jack }[]
     masterLevel: number
     masterMuted: boolean
+    scenes?: { scenes: PresetScene[]; activeScene: number }
+    hasChannels: boolean
+    changedScenes: number[]
   } | null> {
     const result = await this.bridge.getState()
     if (!result.ok || !result.state) return null
@@ -122,13 +164,19 @@ export class NativeGraphRig implements GraphRigControls, PresetRig, StageCapable
     this.gainReductions.clear()
     this.gateGains.clear()
 
+    const scenes = scenesFromCore(result.state)
     const blocks = result.state.blocks.map((b) => {
       const kind = b.kind as BlockKind
-      this.blocks.set(b.id, {
-        block: new NativeBlock(this.bridge, b.id, kind),
-        row: b.row,
-        col: b.col,
-      })
+      // With scenes, a block's own fields hold only what all of them share.
+      const own = scenes?.scenes[scenes.activeScene]?.blocks[b.id]
+      const bypass = own ? own.bypass : b.bypass
+      const block = new NativeBlock(this.bridge, b.id, kind)
+      const saved = channelsFromCore(b)
+      if (saved.channels) saved.channel = own?.channel ?? saved.channel ?? 0
+      const shown = saved.channels?.[saved.channel ?? 0]
+      assetsFromCore(b, block.assets)
+      block.assets.channel = saved.channel ?? 0
+      this.blocks.set(b.id, { block, row: b.row, col: b.col })
       // The core reports params by symbol with real (not normalised) values,
       // which is the same shape the store holds.
       // exactOptionalPropertyTypes: omit `bypass` entirely when the core did
@@ -138,11 +186,12 @@ export class NativeGraphRig implements GraphRigControls, PresetRig, StageCapable
         kind,
         row: b.row,
         col: b.col,
-        ...(b.bypass === undefined ? {} : { bypass: b.bypass }),
+        ...(bypass === undefined ? {} : { bypass }),
+        ...saved,
         // A relay's link rides as a block field in the core document; the
         // store keeps it as the `relayLink` param (issue #566).
         params: {
-          ...b.params,
+          ...(shown ?? own ?? b).params,
           ...(b.relayLink === undefined ? {} : { [RELAY_LINK_KEY]: b.relayLink }),
           ...(b.relayHardware === undefined ? {} : { [RELAY_HARDWARE_KEY]: b.relayHardware }),
           ...(b.relayMuted === undefined ? {} : { [RELAY_MUTED_KEY]: b.relayMuted ? 1 : 0 }),
@@ -172,6 +221,9 @@ export class NativeGraphRig implements GraphRigControls, PresetRig, StageCapable
       edges,
       masterLevel: result.state.masterLevel ?? 1,
       masterMuted: result.state.masterMuted ?? false,
+      ...(scenes && { scenes }),
+      hasChannels: result.state.schemaVersion >= 3,
+      changedScenes: result.changedScenes ?? [],
     }
   }
 
@@ -192,6 +244,8 @@ export class NativeGraphRig implements GraphRigControls, PresetRig, StageCapable
     }
     this.gateGains.delete(id)
     this.blocks.delete(id)
+    this.scenes?.forget(id)
+    if (entry.block.kind === 'looper') await fadeOutLooper(this)
     await this.bridge.removeBlock({ blockId: id })
   }
 
@@ -303,6 +357,78 @@ export class NativeGraphRig implements GraphRigControls, PresetRig, StageCapable
 
   setTunerMuted(muted: boolean): void {
     void this.bridge.setTunerMuted({ muted })
+  }
+
+  // ── Multi-I/O rail ports (#697), Core Metronome & Global Mixer (#700) ──
+
+  setRailInputConfig(port: number, hwCode: number, trim: number, muted: boolean): void {
+    void this.bridge.setRailInputConfig({ port, hwCode, trim, muted })
+  }
+
+  setRailOutputConfig(port: number, hwCode: number, level: number, muted: boolean): void {
+    void this.bridge.setRailOutputConfig({ port, hwCode, level, muted })
+  }
+
+  setRailLiveState(auditionPort: number, liveMuted: boolean, tunerPort: number): void {
+    void this.bridge.setRailLiveState({ auditionPort, liveMuted, tunerPort })
+  }
+
+  setMetronomeEnabled(enabled: boolean): void {
+    void this.bridge.metronome({ op: 'setEnabled', enabled })
+  }
+
+  setMetronomeBpm(bpm: number): void {
+    void this.bridge.metronome({ op: 'setBpm', bpm })
+  }
+
+  setMetronomeTimeSignature(numerator: number, denominator: number): void {
+    void this.bridge.metronome({ op: 'setTimeSignature', numerator, denominator })
+  }
+
+  setMetronomeVolume(volume: number): void {
+    void this.bridge.metronome({ op: 'setVolume', volume })
+  }
+
+  setGlobalMixerChannelLevel(channel: number, level: number): void {
+    void this.bridge.globalMixer({ op: 'setChannelLevel', channel, level })
+  }
+
+  setGlobalMixerChannelPan(channel: number, pan: number): void {
+    void this.bridge.globalMixer({ op: 'setChannelPan', channel, pan })
+  }
+
+  setGlobalMixerChannelMute(channel: number, muted: boolean): void {
+    void this.bridge.globalMixer({ op: 'setChannelMute', channel, muted })
+  }
+
+  setGlobalMixerChannelSolo(channel: number, solo: boolean): void {
+    void this.bridge.globalMixer({ op: 'setChannelSolo', channel, solo })
+  }
+
+  setGlobalMixerChannelOutputPort(channel: number, port: number): void {
+    void this.bridge.globalMixer({ op: 'setChannelOutputPort', channel, port })
+  }
+
+  setGlobalMixerMasterLevel(level: number): void {
+    void this.bridge.globalMixer({ op: 'setMasterLevel', level })
+  }
+
+  setGlobalMixerMasterMute(muted: boolean): void {
+    void this.bridge.globalMixer({ op: 'setMasterMute', muted })
+  }
+
+  resetGlobalMixer(): void {
+    void this.bridge.globalMixer({ op: 'reset' })
+  }
+
+  async getGlobalMixerMeters(): Promise<GlobalMixerPeaks | null> {
+    try {
+      const reply = await this.bridge.globalMixer({ op: 'meters' })
+      if (!reply.ok || !Array.isArray(reply.channels)) return null
+      return { channels: reply.channels, master: reply.master ?? [0, 0] }
+    } catch {
+      return null
+    }
   }
 
   // ── Facade meters ───────────────────────────────────────────────────────
@@ -419,6 +545,22 @@ export class NativeGraphRig implements GraphRigControls, PresetRig, StageCapable
     }
   }
 
+  /** The shell reads the pedals itself (midi_input.h, plugin.cpp); this is for what it cannot hear. */
+  looperPedal({ action, pressed, hasRelease }: LooperPedal): void {
+    const command = LOOPER_ACTIONS.indexOf(action)
+    void this.bridge.looperPedal({ command, pressed, hasRelease }).catch(() => {})
+  }
+
+  async getLooperStatus(): Promise<LooperStatus | null> {
+    const reply = await this.bridge.looperStatus().catch(() => null)
+    return parseLooperStatus(reply?.status, this.sampleRate)
+  }
+
+  /** Saving and loading the loop (#717); the shell does it. */
+  get loopFiles(): LoopFiles {
+    return new NativeLoopFiles(this.bridge)
+  }
+
   getGainReduction(id: string): number {
     return this.gainReductions.get(id) ?? 0
   }
@@ -462,6 +604,8 @@ export class NativeGraphRig implements GraphRigControls, PresetRig, StageCapable
    */
   adoptStage(staged: StagedPresetRig): void {
     const { blocks, edges } = staged.takeEntries()
+    // The live graph is the staged one now, with or without scenes.
+    const scenes = staged.scenes ?? null
     const seen = new Set<string>()
     for (const [id, entry] of blocks) {
       seen.add(id)
@@ -485,6 +629,7 @@ export class NativeGraphRig implements GraphRigControls, PresetRig, StageCapable
     for (const [id, edge] of edges) {
       this.edges.set(id, { from: edge.from, to: edge.to })
     }
+    this.scenes = scenes && liveSceneWriter(this.bridge, scenes)
   }
 
   // ── Teardown ────────────────────────────────────────────────────────────
@@ -492,6 +637,7 @@ export class NativeGraphRig implements GraphRigControls, PresetRig, StageCapable
   async dispose(): Promise<void> {
     if (this.disposed) return
     this.disposed = true
+    this.unregisterLooper()
     // Tear down the C++ graph before clearing the JS mirrors. The next power-on
     // replays the same graphStore ids through bindGraphRig, so if the core's
     // blocks/edges survive here its HandleAddBlock returns "block id already
@@ -538,16 +684,25 @@ class NativeStagedRig implements StagedPresetRig {
   >()
   private readonly edges = new Map<string, { from: Jack; to: Jack }>()
   private settled = false
+  scenes: SceneWriter | null = null
 
   constructor(bridge: OpenAxeBridge) {
     this.staged = stagedBridgeView(bridge)
+  }
+
+  async enableScenes(channels = false): Promise<SceneWriter | null> {
+    this.assertOpen()
+    this.scenes = await openNativeScenes(this.staged, channels)
+    return this.scenes
   }
 
   async addBlock(kind: BlockKind, row: number, col: number, id: string): Promise<string> {
     this.assertOpen()
     const result = await this.staged.addBlock({ kind, row, col, id })
     if (!result.ok) throw new Error(result.error ?? 'addBlock (staged) failed')
-    this.blocks.set(id, { block: new NativeBlock(this.staged, id, kind), kind, row, col })
+    const block = new NativeBlock(this.staged, id, kind)
+    block.assets.addressed = this.scenes?.hasChannels(kind) ?? false
+    this.blocks.set(id, { block, kind, row, col })
     return id
   }
 

@@ -4,10 +4,11 @@ import { GraphRig } from '../engine/GraphRig'
 import { bindGraphRig } from '../engine/bindGraphRig'
 import { useGraphStore } from '../state/graphStore'
 import { usesRelayHardware } from '../engine/blocks/relays'
-import { useIOStore } from '../state/ioStore'
-import { liveInputGain } from '../audio/micFeedbackGuard'
+import { diInputGain, useIOStore } from '../state/ioStore'
+import { isMicFeedbackMuted, liveInputGain } from '../audio/micFeedbackGuard'
 import { refreshAudioDevices } from './useAudioIO'
 import {
+  channelModeUsedChannels,
   clampChannelMode,
   minRequiredChannels,
   parseChannelSelection,
@@ -62,6 +63,12 @@ export interface AudioEngineActions {
   /** Stop DI playback and restore live mic. */
   stopDI: () => void
 }
+
+/**
+ * The rail meters read once per animation frame, so their window has to be longer than a
+ * frame (17 ms) at any sample rate: a shorter one misses most metronome clicks.
+ */
+const METER_FFT_SIZE = 2048
 
 const IDLE_STATE: AudioEngineState = {
   status: 'off',
@@ -124,12 +131,73 @@ export function useWebAudioEngine() {
   // each (re)connect fans the fresh trim/gain node into the tuner splitter.
   const tunerSplitterRef = useRef<ChannelSplitterNode | null>(null)
   const outputSplitterRef = useRef<ChannelSplitterNode | null>(null)
+  // Nodes that tap IN 2-4 for the tuner, and the mic source feeding the first.
+  const tunerRouteRef = useRef<{ source: AudioNode; nodes: AudioNode[] } | null>(null)
   const connectingRef = useRef(false)
   // ── DI audition ───────────────────────────────────────────────────────
   const diSourceRef = useRef<AudioBufferSourceNode | null>(null)
   const diGainRef = useRef<GainNode | null>(null)
   const diBufferCache = useRef<Map<string, AudioBuffer>>(new Map())
   const diPlayingRef = useRef(false)
+
+  /** Point the tuner at the playing DI take, or at the chosen live input. */
+  const routeTuner = useCallback(() => {
+    const ctx = contextRef.current
+    const tuner = tunerAnalyserRef.current
+    const drop = (from: AudioNode | null | undefined, to: AudioNode | null | undefined) => {
+      try {
+        if (from && to) from.disconnect(to)
+      } catch {
+        // Not connected - fine.
+      }
+    }
+    const route = tunerRouteRef.current
+    if (route) {
+      drop(route.source, route.nodes[0])
+      for (const node of route.nodes) node.disconnect()
+      tunerRouteRef.current = null
+    }
+    if (!ctx || !tuner) return
+    drop(trimRef.current, tuner)
+    drop(diGainRef.current, tuner)
+    if (diPlayingRef.current) {
+      diGainRef.current?.connect(tuner)
+      return
+    }
+    const io = useIOStore.getState()
+    const port = io.railInputs.find((p) => p.port === io.tunerInputPort)
+    const source = sourceRef.current
+    if (!port || port.port === 0 || !source) {
+      trimRef.current?.connect(tuner)
+      return
+    }
+    const channels = io.maxInputChannels
+    if (channelModeUsedChannels(port.channel).some((ch) => ch > channels)) return
+    const nodes: AudioNode[] = []
+    const out = buildChannelRouter(ctx, source, port.channel, channels, nodes)
+    const gain = new GainNode(ctx, {
+      gain: port.muted || isMicFeedbackMuted(io) ? 0 : port.trim,
+    })
+    nodes.push(gain)
+    out.connect(gain)
+    gain.connect(tuner)
+    tunerRouteRef.current = { source, nodes }
+  }, [])
+
+  useEffect(
+    () =>
+      useIOStore.subscribe((state, prev) => {
+        if (
+          state.tunerInputPort !== prev.tunerInputPort ||
+          (state.tunerInputPort > 0 &&
+            (state.railInputs !== prev.railInputs ||
+              isMicFeedbackMuted(state) !== isMicFeedbackMuted(prev)))
+        ) {
+          routeTuner()
+        }
+      }),
+    [routeTuner],
+  )
 
   // Sync input gain to the trim node when it changes while the engine is running.
   // The live trim follows liveInputGain: zero while the built-in mic + speakers
@@ -144,11 +212,12 @@ export function useWebAudioEngine() {
       }
     }
     const initial = useIOStore.getState()
-    applyGain(liveInputGain(initial), initial.inputGain)
+    applyGain(liveInputGain(initial), diInputGain(initial))
     return useIOStore.subscribe((state, prev) => {
       const live = liveInputGain(state)
-      if (!Object.is(state.inputGain, prev.inputGain) || !Object.is(live, liveInputGain(prev))) {
-        applyGain(live, state.inputGain)
+      const di = diInputGain(state)
+      if (!Object.is(di, diInputGain(prev)) || !Object.is(live, liveInputGain(prev))) {
+        applyGain(live, di)
       }
     })
   }, [])
@@ -194,8 +263,10 @@ export function useWebAudioEngine() {
   // reach the rig only while one is on the grid, so a plain rig never touches
   // the destination's channel layout (see the WebKitGTK note on
   // applyWebOutputRouting).
-  const hardwareIn = useGraphStore((s) => usesRelayHardware(s.blocks, 'in'))
-  const hardwareOut = useGraphStore((s) => usesRelayHardware(s.blocks, 'out'))
+  const multiRailIn = useIOStore((s) => s.railInputs.length > 1)
+  const multiRailOut = useIOStore((s) => s.railOutputs.length > 1)
+  const hardwareIn = useGraphStore((s) => usesRelayHardware(s.blocks, 'in')) || multiRailIn
+  const hardwareOut = useGraphStore((s) => usesRelayHardware(s.blocks, 'out')) || multiRailOut
   hardwareInRef.current = hardwareIn
 
   useEffect(() => {
@@ -322,7 +393,7 @@ export function useWebAudioEngine() {
       // Tap the same trimmed signal for the tuner - a second fan-out from
       // `trim`, entirely separate from the graph it feeds into, so tuning
       // never touches (or is touched by) whatever's on the grid.
-      if (tunerAnalyserRef.current) trim.connect(tunerAnalyserRef.current)
+      routeTuner()
       // Per-channel fan-out for the stereo input meter (issue #385).
       if (tunerSplitterRef.current) trim.connect(tunerSplitterRef.current)
 
@@ -343,7 +414,7 @@ export function useWebAudioEngine() {
     } finally {
       connectingRef.current = false
     }
-  }, [])
+  }, [routeTuner])
 
   // ── DI audition (loops through the rig, muting live mic) ───────────────
 
@@ -379,11 +450,7 @@ export function useWebAudioEngine() {
       try {
         rig.connectInput(trimRef.current)
       } catch {}
-      if (tunerAnalyserRef.current) {
-        try {
-          trimRef.current.connect(tunerAnalyserRef.current)
-        } catch {}
-      }
+      routeTuner()
       if (tunerSplitterRef.current) {
         try {
           trimRef.current.connect(tunerSplitterRef.current)
@@ -391,7 +458,7 @@ export function useWebAudioEngine() {
       }
     }
     setState((s) => (s.diPlaying ? { ...s, diPlaying: false } : s))
-  }, [])
+  }, [routeTuner])
 
   const playDI = useCallback(
     async (sampleId: string) => {
@@ -433,7 +500,7 @@ export function useWebAudioEngine() {
           } catch {}
         }
 
-        const gain = new GainNode(ctx, { gain: useIOStore.getState().inputGain })
+        const gain = new GainNode(ctx, { gain: diInputGain(useIOStore.getState()) })
         const source = ctx.createBufferSource()
         source.buffer = buffer
         source.loop = true
@@ -444,12 +511,12 @@ export function useWebAudioEngine() {
           rig.disconnectInput()
         } catch {}
         rig.connectInput(gain)
-        if (tunerAnalyserRef.current) gain.connect(tunerAnalyserRef.current)
         if (tunerSplitterRef.current) gain.connect(tunerSplitterRef.current)
 
         diSourceRef.current = source
         diGainRef.current = gain
         diPlayingRef.current = true
+        routeTuner()
         setState((s) => ({ ...s, diPlaying: true, diSampleId: sampleId, diError: null }))
 
         source.start()
@@ -465,11 +532,7 @@ export function useWebAudioEngine() {
           try {
             rig.connectInput(trimRef.current)
           } catch {}
-          if (tunerAnalyserRef.current) {
-            try {
-              trimRef.current.connect(tunerAnalyserRef.current)
-            } catch {}
-          }
+          routeTuner()
           if (tunerSplitterRef.current) {
             try {
               trimRef.current.connect(tunerSplitterRef.current)
@@ -479,7 +542,7 @@ export function useWebAudioEngine() {
         console.warn('[useAudioEngine] DI playback failed:', msg)
       }
     },
-    [state.status, stopDI],
+    [state.status, stopDI, routeTuner],
   )
 
   // Auto-stop DI when the live input device/channel changes (all-triggers rule).
@@ -566,7 +629,7 @@ export function useWebAudioEngine() {
         }
         // No NAM engine to attach any more: amp blocks run packages/core's own
         // inference in their own worklet (see NamAmpNode), same as every effect.
-        const rig = await GraphRig.create(context)
+        const rig = await GraphRig.create(context, useGraphStore.getState().hasChannels)
         contextRef.current = context
         rigRef.current = rig
 
@@ -588,8 +651,8 @@ export function useWebAudioEngine() {
         // its real channel instead of a mono mix.
         const outputSplitter = new ChannelSplitterNode(context, { numberOfOutputs: 2 })
         rig.outputNode.connect(outputSplitter)
-        const analyserL = new AnalyserNode(context, { fftSize: 256, smoothingTimeConstant: 0.6 })
-        const analyserR = new AnalyserNode(context, { fftSize: 256, smoothingTimeConstant: 0.6 })
+        const analyserL = new AnalyserNode(context, { fftSize: METER_FFT_SIZE })
+        const analyserR = new AnalyserNode(context, { fftSize: METER_FFT_SIZE })
         outputSplitter.connect(analyserL, 0)
         outputSplitter.connect(analyserR, 1)
         outputSplitterRef.current = outputSplitter
@@ -604,14 +667,8 @@ export function useWebAudioEngine() {
         // trim/gain node fans into this splitter on every (re)connect, so the
         // pair reads post-trim L/R exactly like the mono tuner tap does.
         const tunerSplitter = new ChannelSplitterNode(context, { numberOfOutputs: 2 })
-        const tunerAnalyserL = new AnalyserNode(context, {
-          fftSize: 256,
-          smoothingTimeConstant: 0.6,
-        })
-        const tunerAnalyserR = new AnalyserNode(context, {
-          fftSize: 256,
-          smoothingTimeConstant: 0.6,
-        })
+        const tunerAnalyserL = new AnalyserNode(context, { fftSize: METER_FFT_SIZE })
+        const tunerAnalyserR = new AnalyserNode(context, { fftSize: METER_FFT_SIZE })
         tunerSplitter.connect(tunerAnalyserL, 0)
         tunerSplitter.connect(tunerAnalyserR, 1)
         tunerSplitterRef.current = tunerSplitter

@@ -11,7 +11,7 @@ The plugin puts the OpenAxe rig in your DAW, with the same interface as the app.
 | Windows | VST3, CLAP                                                                                                                         |
 | Linux   | Not in the current releases. Use the [desktop app](/docs/getting-started/desktop) or the [web app](/docs/getting-started/browser). |
 
-The plugin has the **RIG**, **VISUALS** and **CAPTURE** views (Capture imports a WAV pair; it can't re-amp through your DAW). THEORY, TABS and PLAYER are in the app only. Your DAW owns the audio devices, sample rate and buffer size, so the plugin has no settings for them.
+The plugin has the **RIG**, **VISUALS** and **CAPTURE** views (Capture imports a WAV pair; it can't re-amp through your DAW). THEORY, TABS, PLAYER and the [Global Mixer](/docs/rig/global-mixer) are in the app only, and the plugin has one input and one output. Your DAW owns the audio devices, sample rate and buffer size, so the plugin has no settings for them.
 
 ## Install
 
@@ -48,7 +48,7 @@ Get the plugin from the **[download page](/download)**: pick your operating syst
 
 OpenAxe is an **audio effect** (an amp), not an instrument. Put it on the track your guitar or bass is recorded on, and turn on input monitoring to play through it.
 
-To play the synth or control OpenAxe from a MIDI keyboard or controller, send MIDI to the plugin. Each DAW does this differently:
+To play the synth, or to control OpenAxe and its [Looper](/docs/looper) from a MIDI keyboard or controller, send MIDI to the plugin. Each DAW does this differently:
 
 - **REAPER**: insert OpenAxe on the guitar track. Arm a MIDI input on that track, or drag a **Route** from a MIDI track to it.
 - **Ableton Live**: put OpenAxe on the audio track. On a MIDI track, set **MIDI To** to that audio track, then **OpenAxe**.
@@ -56,9 +56,15 @@ To play the synth or control OpenAxe from a MIDI keyboard or controller, send MI
 
 Factory presets appear in your DAW's preset menu, and your DAW can automate OpenAxe's master level and mute.
 
+## Presets and scenes in the plugin
+
+Your DAW project stores the whole rig with its 8 [scenes](/docs/presets-and-scenes) and the [channels](/docs/amps-and-cabs#channels-a-to-d) of its amps and cabs, and reopens on the scene that was active.
+
+To change scene from the timeline or a footswitch, send the plugin MIDI and [map it](/docs/control/midi#map-a-footswitch-to-a-scene-or-preset). Scenes change with the plugin's window closed too, and so do the channels they use. There is no separate MIDI or automation control for channels. Presets need the window open, and take a moment because another rig loads.
+
 ## Your data in the plugin
 
-The plugin and the desktop app share one data folder, so presets, scenes and models you make in one are in the other. Small preferences, like the theme, are kept separately by each. See [Your data](/docs/your-data).
+The plugin and the desktop app share one data folder, so presets, scenes and models you make in one are in the other. Update both at the same time: an older one can't open presets saved by a newer one. Small preferences, like the theme, are kept separately by each. See [Your data](/docs/your-data).
 
 ## Next
 

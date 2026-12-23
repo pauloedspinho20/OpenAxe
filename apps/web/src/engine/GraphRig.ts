@@ -7,13 +7,25 @@ import {
   type ValidatableBlock,
 } from './graphValidation'
 import type { GraphRigControls } from './bindGraphRig'
-import { RigWorkletNode, type SynthTracking } from './RigWorkletNode'
+import { RigWorkletNode, type GlobalMixerPeaks, type SynthTracking } from './RigWorkletNode'
 import { messageAgeMs, scheduleOffsetFrames, setSynthMidiSink } from '../midi/synthMidi'
 import { RigBlock } from './RigBlock'
+import {
+  fadeOutLooper,
+  LOOPER_ACTIONS,
+  parseLooperStatus,
+  type LooperPedal,
+  type LooperRig,
+  type LooperStatus,
+} from './looper'
+import { PressClock } from './pressClock'
+import { setLooperRig } from '../midi/looperPedal'
 import { StagedRig } from './StagedRig'
+import { openWorkletScenes, SceneWriter, WorkletScenes } from './SceneWriter'
 import { NativeAnalyser, peakSineSource } from '../native/NativeAnalyser'
 import type { PresetRig, StageCapableRig, StagedPresetRig } from '../presets/types'
 import type { RelayPingStatus } from './relayPing'
+import { LOOP_TRANSFER, WebLoopFiles, type LoopFiles } from '../looper/loopFiles'
 
 export { GRID_ROWS, GRID_COLS, IN_RAIL, OUT_RAIL, jack, type Jack } from './gridConfig'
 
@@ -50,7 +62,7 @@ export type ConnectResult = { ok: true; id: string } | { ok: false; reason: stri
  * presented through a Web-Audio-free `NativeAnalyser` facade fed a sine scaled
  * to each block's real peak - identical to the desktop path.
  */
-export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig {
+export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig, LooperRig {
   private readonly worklet: RigWorkletNode
   private readonly context: AudioContext
   private readonly blocks = new Map<string, { block: RigBlock; row: number; col: number }>()
@@ -66,25 +78,33 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig {
   private inputSource: AudioNode | null = null
   private hardwareInput: AudioNode | null = null
   private hardwareOutput: AudioNode | null = null
+  /** The engine's scenes (issue #712); null when they are off. */
+  scenes: SceneWriter | null = null
   private disposed = false
   private nextId = 0
   private pollTimer: ReturnType<typeof setInterval> | null = null
   /** Undoes this rig's registration as the synth MIDI sink (#593). */
   private unregisterSynthMidi: () => void = () => {}
+  private unregisterLooper: () => void = () => {}
+  private readonly pressClock: PressClock
 
   private constructor(context: AudioContext, worklet: RigWorkletNode) {
     this.context = context
     this.worklet = worklet
+    this.pressClock = new PressClock(context)
   }
 
-  static async create(context: AudioContext): Promise<GraphRig> {
+  /** `channels`: whether the rig it will hold has them (issue #730). */
+  static async create(context: AudioContext, channels = false): Promise<GraphRig> {
     const worklet = await RigWorkletNode.create(context)
     const rig = new GraphRig(context, worklet)
+    rig.scenes = await openWorkletScenes(worklet, false, channels)
     rig.startMeterPolling()
     rig.unregisterSynthMidi = setSynthMidiSink((data, timeStamp) => {
       const age = messageAgeMs(timeStamp, performance.now())
       worklet.synthMidi(data, scheduleOffsetFrames(age, context.sampleRate))
     })
+    rig.unregisterLooper = setLooperRig(rig)
     return rig
   }
 
@@ -157,7 +177,9 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig {
   async addBlock(kind: BlockKind, row: number, col: number, id?: string): Promise<string> {
     const blockId = id ?? this.genId('block')
     await this.worklet.addBlock(blockId, kind, row, col)
-    this.blocks.set(blockId, { block: new RigBlock(this.worklet, blockId, kind), row, col })
+    const block = new RigBlock(this.worklet, blockId, kind)
+    block.assets.addressed = this.scenes?.hasChannels(kind) ?? false
+    this.blocks.set(blockId, { block, row, col })
     return blockId
   }
 
@@ -165,6 +187,25 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig {
   getSynthTracking(id: string): Promise<SynthTracking | null> {
     if (this.blocks.get(id)?.block.kind !== 'synth') return Promise.resolve(null)
     return this.worklet.synthTracking(id)
+  }
+
+  looperPedal({ action, pressed, hasRelease, timeStamp }: LooperPedal): void {
+    const frame = timeStamp === undefined ? undefined : this.pressClock.frameOf(timeStamp)
+    this.worklet.looperPedal(LOOPER_ACTIONS.indexOf(action), pressed, hasRelease, frame)
+  }
+
+  async getLooperStatus(): Promise<LooperStatus | null> {
+    this.pressClock.sample()
+    return parseLooperStatus(await this.worklet.looperStatus(), this.context.sampleRate)
+  }
+
+  /** Saving and loading the loop (#717). */
+  get loopFiles(): LoopFiles {
+    return new WebLoopFiles({
+      sampleRate: this.context.sampleRate,
+      transfer: (op, offset = 0, frames = 0, audio) =>
+        this.worklet.loopTransfer(LOOP_TRANSFER[op], offset, frames, audio),
+    })
   }
 
   /** A synth block's config field (#592; see RigWorkletNode.setSynthConfig). */
@@ -190,6 +231,8 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig {
     }
     this.gateGains.delete(id)
     this.blocks.delete(id)
+    this.scenes?.forget(id)
+    if (entry.block.kind === 'looper') await fadeOutLooper(this)
     await this.worklet.removeBlock(id)
   }
 
@@ -475,6 +518,72 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig {
     this.worklet.setTunerMuted(muted)
   }
 
+  // ── Multi-I/O rail ports (#697), Core Metronome & Global Mixer (#700) ──
+
+  setRailInputConfig(port: number, hwCode: number, trim: number, muted: boolean): void {
+    this.worklet.setRailInputConfig(port, hwCode, trim, muted)
+  }
+
+  setRailOutputConfig(port: number, hwCode: number, level: number, muted: boolean): void {
+    this.worklet.setRailOutputConfig(port, hwCode, level, muted)
+  }
+
+  setRailLiveState(auditionPort: number, liveMuted: boolean): void {
+    this.worklet.setRailLiveState(auditionPort, liveMuted)
+  }
+
+  setMetronomeEnabled(enabled: boolean): void {
+    this.worklet.metronomeSend('setEnabled', { enabled })
+  }
+
+  setMetronomeBpm(bpm: number): void {
+    this.worklet.metronomeSend('setBpm', { bpm })
+  }
+
+  setMetronomeTimeSignature(numerator: number, denominator: number): void {
+    this.worklet.metronomeSend('setTimeSignature', { numerator, denominator })
+  }
+
+  setMetronomeVolume(volume: number): void {
+    this.worklet.metronomeSend('setVolume', { volume })
+  }
+
+  setGlobalMixerChannelLevel(channel: number, level: number): void {
+    this.worklet.globalMixerSend('setChannelLevel', { channel, level })
+  }
+
+  setGlobalMixerChannelPan(channel: number, pan: number): void {
+    this.worklet.globalMixerSend('setChannelPan', { channel, pan })
+  }
+
+  setGlobalMixerChannelMute(channel: number, muted: boolean): void {
+    this.worklet.globalMixerSend('setChannelMute', { channel, muted })
+  }
+
+  setGlobalMixerChannelSolo(channel: number, solo: boolean): void {
+    this.worklet.globalMixerSend('setChannelSolo', { channel, solo })
+  }
+
+  setGlobalMixerChannelOutputPort(channel: number, port: number): void {
+    this.worklet.globalMixerSend('setChannelOutputPort', { channel, port })
+  }
+
+  setGlobalMixerMasterLevel(level: number): void {
+    this.worklet.globalMixerSend('setMasterLevel', { level })
+  }
+
+  setGlobalMixerMasterMute(muted: boolean): void {
+    this.worklet.globalMixerSend('setMasterMute', { muted })
+  }
+
+  resetGlobalMixer(): void {
+    this.worklet.globalMixerSend('reset')
+  }
+
+  getGlobalMixerMeters(): Promise<GlobalMixerPeaks | null> {
+    return this.worklet.globalMixerMeters()
+  }
+
   // ── Gapless staged switching (issue #367) ───────────────────────────
 
   /**
@@ -496,6 +605,12 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig {
    */
   adoptStage(staged: StagedPresetRig): void {
     const { blocks, edges } = staged.takeEntries()
+    // The live graph is the staged one now, with or without scenes.
+    this.scenes = null
+    if (staged.scenes) {
+      this.scenes = new SceneWriter(new WorkletScenes(this.worklet, false))
+      this.scenes.adopt(staged.scenes)
+    }
     const seen = new Set<string>()
     for (const [id, entry] of blocks) {
       seen.add(id)
@@ -525,6 +640,7 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig {
     if (this.disposed) return
     this.disposed = true
     this.unregisterSynthMidi()
+    this.unregisterLooper()
     if (this.pollTimer !== null) clearInterval(this.pollTimer)
     this.pollTimer = null
     this.disconnectInput()

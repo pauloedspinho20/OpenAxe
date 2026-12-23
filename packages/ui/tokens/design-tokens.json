@@ -10,6 +10,11 @@
       "seam": "rgb(255 255 255 / 6%)",
       "seamStrong": "rgb(255 255 255 / 12%)",
       "highlight": "rgb(255 255 255 / 4%)",
+      "ledOn": "#5fdc7a",
+      "ledWarn": "#ffb020",
+      "ledHot": "#ff3b30",
+      "ledHotBright": "#ff6a57",
+      "ledOff": "#2a2a28",
       "ink1": "#eeece6",
       "ink2": "#8f8d86",
       "ink3": "#57564f",
@@ -32,6 +37,11 @@
       "seam": "rgb(0 0 0 / 8%)",
       "seamStrong": "rgb(0 0 0 / 16%)",
       "highlight": "rgb(255 255 255 / 60%)",
+      "ledOn": "#27b546",
+      "ledWarn": "#ffb020",
+      "ledHot": "#ff3b30",
+      "ledHotBright": "#ff6a57",
+      "ledOff": "#2a2a28",
       "ink1": "#201f1a",
       "ink2": "#6b6a62",
       "ink3": "#a6a297",
@@ -44,7 +54,7 @@
       "stateSelected": "#ffffff",
       "stateSelectedBorder": "rgb(0 0 0 / 32%)",
       "stateHover": "#faf7f0",
-      "brandGold": "#806b46"
+      "brandGold": "#d2bc96"
     },
     "shared": {
       "screenBg": "#06070a",
@@ -58,11 +68,6 @@
       "noticeBorder": "rgb(255 90 31 / 30%)",
       "dangerSurface": "rgb(255 59 48 / 12%)",
       "dangerBorder": "rgb(255 59 48 / 40%)",
-      "ledOn": "#5fdc7a",
-      "ledWarn": "#ffb020",
-      "ledHot": "#ff3b30",
-      "ledHotBright": "#ff6a57",
-      "ledOff": "#2a2a28",
       "stateOn": "#5fdc7a",
       "stateOnDim": "rgb(95 220 122 / 16%)",
       "stateOnBorder": "rgb(95 220 122 / 45%)",
@@ -155,8 +160,8 @@
     "baseLineHeight": "1.4"
   },
   "shadow": {
-    "panel": "0 1px 0 var(--chassis) inset, 2px 2px 3px 1px var(--shadow-ambient)",
-    "recessed": "inset 0 2px 5px var(--shadow-deep), inset 0 -1px 0 var(--highlight)",
-    "control": "1px 2px 4px var(--shadow-soft), inset 0 1px 1px var(--highlight)"
+    "panel": "1px 2px 1px var(--highlight) inset, 2px 2px 3px 1px var(--shadow-ambient)",
+    "recessed": "inset 1px 2px 5px var(--shadow-deep), inset 0 -1px 0 var(--highlight)",
+    "control": "1px 2px 3px var(--shadow-soft)"
   }
 }

@@ -65,7 +65,7 @@ export function MixerPanel({ blockId, rig, values, setParam, learningKey, onOpen
           step={field.step}
           defaultValue={field.defaultValue}
           formatValue={formatPan}
-          size={40}
+          size={56}
           description={field.description}
           disabled={field.disabled ?? false}
           highlighted={highlighted}

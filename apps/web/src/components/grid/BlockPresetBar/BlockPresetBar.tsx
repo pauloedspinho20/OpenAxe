@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { HardwareButton, Select, toast } from '@openaxe/ui'
+import { HardwareButton, InputField, Select, toast } from '@openaxe/ui'
 import {
   blockParamsEqual,
   defaultBlockParams,
@@ -170,7 +170,7 @@ export function BlockPresetBar({ kind, blockId, values, variant = 'full' }: Bloc
           <span className={styles.prefixLabel}>
             {editing.mode === 'new' ? 'New Preset' : 'Rename Preset'}
           </span>
-          <input
+          <InputField
             className={styles.nameInput}
             type="text"
             name="blockPresetName"
@@ -192,17 +192,11 @@ export function BlockPresetBar({ kind, blockId, values, variant = 'full' }: Bloc
           />
           <HardwareButton
             type="submit"
-            size="small"
             variant="accent"
             label={editing.mode === 'new' ? 'Save' : 'Rename'}
             disabled={!editing.name.trim()}
           />
-          <HardwareButton
-            type="button"
-            size="small"
-            label="Cancel"
-            onClick={() => setEditing(null)}
-          />
+          <HardwareButton type="button" label="Cancel" onClick={() => setEditing(null)} />
         </form>
       </div>
     )
@@ -214,7 +208,6 @@ export function BlockPresetBar({ kind, blockId, values, variant = 'full' }: Bloc
         <span className={styles.confirmPrompt}>Delete “{activePreset.name}”?</span>
         <HardwareButton
           type="button"
-          size="small"
           variant="danger"
           label="Confirm Delete"
           onClick={() => {
@@ -225,12 +218,7 @@ export function BlockPresetBar({ kind, blockId, values, variant = 'full' }: Bloc
             setConfirmingDelete(false)
           }}
         />
-        <HardwareButton
-          type="button"
-          size="small"
-          label="Cancel"
-          onClick={() => setConfirmingDelete(false)}
-        />
+        <HardwareButton type="button" label="Cancel" onClick={() => setConfirmingDelete(false)} />
       </div>
     )
   }
@@ -249,7 +237,6 @@ export function BlockPresetBar({ kind, blockId, values, variant = 'full' }: Bloc
         {activePreset && !activePreset.factory && isDirty && (
           <HardwareButton
             type="button"
-            size="small"
             variant="accent"
             label="Save"
             title={`Overwrite “${activePreset.name}” with current controls`}
@@ -270,7 +257,6 @@ export function BlockPresetBar({ kind, blockId, values, variant = 'full' }: Bloc
         {activePreset && isDirty && (
           <HardwareButton
             type="button"
-            size="small"
             label="Revert"
             title={`Restore “${activePreset.name}”`}
             onClick={() => applyPreset(blockId, activePreset)}
@@ -278,7 +264,6 @@ export function BlockPresetBar({ kind, blockId, values, variant = 'full' }: Bloc
         )}
         <HardwareButton
           type="button"
-          size="small"
           label="Save as"
           title="Save current block settings as a reusable user preset"
           onClick={() =>
@@ -293,13 +278,11 @@ export function BlockPresetBar({ kind, blockId, values, variant = 'full' }: Bloc
           <>
             <HardwareButton
               type="button"
-              size="small"
               label="Rename"
               onClick={() => setEditing({ mode: 'rename', name: activePreset.name })}
             />
             <HardwareButton
               type="button"
-              size="small"
               variant="danger"
               label="Delete"
               onClick={() => setConfirmingDelete(true)}
@@ -308,7 +291,6 @@ export function BlockPresetBar({ kind, blockId, values, variant = 'full' }: Bloc
         )}
         <HardwareButton
           type="button"
-          size="small"
           label="Reset"
           title="Reset all controls on this block to their defaults"
           disabled={isAtDefaults && !activePreset}

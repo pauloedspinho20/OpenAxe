@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import coreSchema from '../../../../packages/core/param_schema.json'
-import { BLOCK_PARAM_SCHEMAS, EFFECT_PARAM_SCHEMAS, getParamSchema } from './paramSchema'
+import {
+  BLOCK_PARAM_SCHEMAS,
+  EFFECT_PARAM_SCHEMAS,
+  getParamSchema,
+  shownFields,
+} from './paramSchema'
 import type { EffectKind } from './Effect'
 
 /**
@@ -67,7 +72,8 @@ function webFieldsFor(kind: EffectKind): Map<string, { min?: number; max?: numbe
 // - `mixer`, which is a grid block kind, not an effect, so it lives in
 //   BLOCK_PARAM_SCHEMAS. Covered by its own case below.
 // 'synth' (#592) has no UI param schema until its panel lands (#595).
-const EXCLUDED_KINDS = ['amp', 'reverb', 'cab', 'mixer', 'synth']
+// - `looper` (#715), a grid block kind like the mixer. Covered by its own case.
+const EXCLUDED_KINDS = ['amp', 'reverb', 'cab', 'mixer', 'synth', 'looper']
 const SYMBOL_KINDS = Object.keys(coreEffects).filter(
   (kind): kind is EffectKind => !EXCLUDED_KINDS.includes(kind) && kind in EFFECT_PARAM_SCHEMAS,
 )
@@ -87,6 +93,18 @@ const REVERB_CONTROLS = [
 ]
 
 describe('paramSchema vs packages/core/param_schema.json', () => {
+  it("the looper's settings are the core's, and Count-in needs Sync", () => {
+    const core = coreParamsFor('looper')
+    const fields = BLOCK_PARAM_SCHEMAS.looper!
+    expect(fields.map((field) => field.key)).toEqual(['level', 'count_in', 'sync'])
+    for (const field of fields) {
+      const { min, max } = core.get(field.key)!
+      expect(field).toMatchObject({ min, max })
+    }
+    expect(shownFields(fields, {})[1]).toMatchObject({ key: 'count_in', disabled: true })
+    expect(shownFields(fields, { sync: 1 })[1]).not.toHaveProperty('disabled')
+  })
+
   it("the amp's tone stack matches the core's own ToneStack params", () => {
     const core = coreParamsFor('amp')
     const web = new Map(

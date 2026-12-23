@@ -6,9 +6,9 @@ import {
   syncPopoverHardwareButtons,
   unmountPopoverButtons,
 } from './driverPopoverButtons'
+import { useGlobalMixerStore } from '../state/globalMixerStore'
 import { useMidiManager } from '../state/midiManager'
 import { usePresetManager } from '../state/presetManager'
-import { useSceneManager } from '../state/sceneManager'
 import { useSettingsStore } from '../state/settingsStore'
 import { useTone3000Browser } from '../tone3000/browserStore'
 import { getTourDefinition } from './tourCatalog'
@@ -107,27 +107,29 @@ function nextFrame(): Promise<void> {
   return new Promise((resolve) => requestAnimationFrame(() => resolve()))
 }
 
-function closeTrackedDialogs(): void {
-  for (const dialog of openedDialogs) {
-    switch (dialog) {
-      case 'tone3000':
-        useTone3000Browser.getState().closeBrowser()
-        break
-      case 'presets':
-        usePresetManager.getState().closeManager()
-        break
-      case 'scenes':
-        useSceneManager.getState().closeManager()
-        break
-      case 'midi':
-        useMidiManager.getState().closeManager()
-        break
-      case 'settings':
-        useSettingsStore.getState().closeSettings()
-        break
-    }
+function closeDialog(dialog: TourDialogKind): void {
+  switch (dialog) {
+    case 'tone3000':
+      useTone3000Browser.getState().closeBrowser()
+      break
+    case 'presets':
+      usePresetManager.getState().closeManager()
+      break
+    case 'midi':
+      useMidiManager.getState().closeManager()
+      break
+    case 'settings':
+      useSettingsStore.getState().closeSettings()
+      break
+    case 'global-mixer':
+      useGlobalMixerStore.getState().close()
+      break
   }
-  openedDialogs.clear()
+  openedDialogs.delete(dialog)
+}
+
+function closeTrackedDialogs(): void {
+  for (const dialog of openedDialogs) closeDialog(dialog)
 }
 
 function removeEscapeGuard(): void {
@@ -219,14 +221,6 @@ export async function startTour(
           }
           break
         }
-        case 'scenes': {
-          const state = useSceneManager.getState()
-          if (!state.open) {
-            state.openManager()
-            openedDialogs.add('scenes')
-          }
-          break
-        }
         case 'midi': {
           const state = useMidiManager.getState()
           if (!state.open) {
@@ -243,7 +237,19 @@ export async function startTour(
           }
           break
         }
+        case 'global-mixer': {
+          const state = useGlobalMixerStore.getState()
+          if (!state.isOpen) {
+            state.open()
+            openedDialogs.add('global-mixer')
+          }
+          break
+        }
       }
+      await nextFrame()
+    },
+    closeDialog: async (dialog: TourDialogKind) => {
+      closeDialog(dialog)
       await nextFrame()
     },
     waitForElement,

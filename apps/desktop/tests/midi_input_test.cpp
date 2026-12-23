@@ -199,6 +199,77 @@ void TestCallbackToCore() {
   std::printf("  fake port -> core synth (scheduled onset %d, unplug releases): ok\n", at);
 }
 
+// Footswitches mapped to the Looper, through the router onto the audio clock.
+void TestLooperPedals() {
+  constexpr int kFrames = 256;
+  OpenAxeGraph* g = openaxe_graph_create();
+  const int32_t looper = openaxe_add_block(g, OPENAXE_BLOCK_LOOPER, 0, 0);
+  openaxe_connect(g, OPENAXE_IN_RAIL, 0, looper, 0);
+  openaxe_connect(g, looper, 0, OPENAXE_OUT_RAIL, 0);
+  openaxe_reset(g, 48000.0, kFrames);
+  AudioCallbackClock clock{};
+  std::vector<std::pair<int, bool>> seen;
+  MidiRouter router{{nullptr, nullptr, [&](const LooperPedal& pedal, bool pressed, int64_t ns) {
+                       seen.emplace_back(pedal.command, pressed);
+                       openaxe_looper_pedal(g, pedal.command, pressed, pedal.has_release, ScheduleMidiOffset(ns, clock));
+                     }}};
+  const std::string a = router.AddPort("Board", 1), b = router.AddPort("Keys", 2);
+  router.SetLooperPedals({{"", OPENAXE_MIDI_CC, 0, 20, OPENAXE_LOOPER_RECORD, false},
+                          {b, OPENAXE_MIDI_CC, 0, 20, -1, false},
+                          {"", OPENAXE_MIDI_CC, 0, 21, OPENAXE_LOOPER_CLEAR, false},
+                          {a, OPENAXE_MIDI_NOTEON, 0, 22, OPENAXE_LOOPER_CYCLE_PRESS, true}});
+  std::vector<float> l(kFrames), r(kFrames);
+  int64_t t = 1'000 * kMs;
+  const int64_t period = kFrames * 1'000'000'000LL / 48000;
+  const auto send = [&](const std::string& port, uint8_t status, uint8_t number, uint8_t value, int64_t ns) {
+    const uint8_t bytes[3] = {status, number, value};
+    router.OnMessage(port, bytes, 3, ns);
+  };
+  // Runs the audio up to `until`, each callback a little early or late.
+  int wobble = 0;
+  const auto run = [&](int64_t until) {
+    for (; t + period <= until; t += period) {
+      clock = {t + period + (wobble++ * 7919 % 400) * 1'000, kFrames, 48000};
+      const float* in[2] = {l.data(), r.data()};
+      float* out[2] = {l.data(), r.data()};
+      openaxe_process(g, in, 2, out, 2, kFrames);
+    }
+  };
+  int32_t status[OPENAXE_LOOPER_STATUS_FIELD_COUNT] = {};
+  std::vector<double> off_by_ms;
+  for (int i = 0; i < 100; ++i) {
+    const int64_t start = t + (3 + i * 37 % 11) * kMs;
+    const int64_t length = (200 + i * 53 % 400) * kMs + i * 13'000;
+    run(start);
+    send(a, 0xB0, 20, 127, start);
+    run(start + length);
+    send(a, 0xB0, 20, 127, start + length);
+    run(start + length + 60 * kMs);
+    openaxe_looper_status(g, status, OPENAXE_LOOPER_STATUS_FIELD_COUNT);
+    CHECK(status[OPENAXE_LOOPER_STATUS_STATE] == OPENAXE_LOOPER_PLAYING);
+    off_by_ms.push_back(std::fabs(status[OPENAXE_LOOPER_STATUS_LENGTH] / 48.0 - static_cast<double>(length) / kMs));
+    send(a, 0xB0, 21, 127, t);
+    run(t + 60 * kMs);
+  }
+  std::sort(off_by_ms.begin(), off_by_ms.end());
+  CHECK(off_by_ms[94] < 2.0);
+  std::printf("  looper pedal timing: p95 %.2f ms off\n", off_by_ms[94]);
+
+  seen.clear();
+  send(b, 0xB0, 20, 127, t);  // this port's switch does something else
+  send(a, 0xB0, 20, 0, t);
+  send(b, 0x90, 22, 100, t);
+  send(a, 0x90, 22, 100, t);
+  send(a, 0x80, 22, 0, t);
+  CHECK((seen == std::vector<std::pair<int, bool>>{{OPENAXE_LOOPER_RECORD, false},
+                                                   {OPENAXE_LOOPER_CYCLE_PRESS, true},
+                                                   {OPENAXE_LOOPER_CYCLE_PRESS, false}}));
+  router.SetDeviceRules(true, {{a, MidiPortRouting{true, -1, true, false}}});  // synth only
+  send(a, 0xB0, 20, 127, t);
+  CHECK(seen.size() == 3);
+  openaxe_graph_destroy(g);
+}
+
 json Call(const std::string& reply) { return json::parse(reply); }
 
 void TestBridgeMethods() {
@@ -225,6 +296,14 @@ void TestBridgeMethods() {
   CHECK(r.value("version", uint64_t{0}) > v1);
   std::printf("  bridge midiInputs (backend \"%s\", %zu port(s)): ok\n",
               r.value("backend", std::string()).c_str(), r["inputs"].size());
+
+  // The Looper's pedals, buttons and readout.
+  CHECK(Call(bridge.HandleLooperStatus("[]"))["status"].is_null());
+  CHECK(Call(bridge.HandleAddBlock(R"([{"kind":"looper","row":0,"col":0,"id":"l"}])"))["ok"] == true);
+  CHECK(Call(bridge.HandleLooperStatus("[]"))["status"].size() == OPENAXE_LOOPER_STATUS_FIELD_COUNT);
+  CHECK(Call(bridge.HandleLooperPedal(R"([{"command":0,"pressed":true,"hasRelease":false}])"))["ok"] == true);
+  CHECK(Call(bridge.HandleMidiSetDevices(
+      R"([{"defaultEnabled":true,"devices":[],"looper":[{"type":"cc","channel":0,"number":9,"command":0}]}])"))["ok"] == true);
 
   // midiPoll hands the UI each message with its bytes and age.
   const uint8_t cc[3] = {0xB0, 1, 64};
@@ -375,6 +454,7 @@ int main() {
   TestRouterPortsAndSelection();
   TestMultiDeviceRules();
   TestCallbackToCore();
+  TestLooperPedals();
   TestBridgeMethods();
   TestRealBackendVirtualPort();
   if (g_failures > 0) {

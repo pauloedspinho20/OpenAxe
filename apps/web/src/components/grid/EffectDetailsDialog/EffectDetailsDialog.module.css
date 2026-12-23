@@ -79,6 +79,7 @@
   padding: var(--sp-3) var(--sp-4);
   background: var(--panel-recessed);
   border-radius: var(--r-md);
+  box-shadow: var(--shadow-recessed);
 }
 
 .groupTitle {

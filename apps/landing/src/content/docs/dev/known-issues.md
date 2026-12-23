@@ -193,6 +193,22 @@ not found` when a scene compiles. A `Fn().setLayout()` function becomes one
   are loaded with a dynamic `import()` and kept by the engine.
 - **Workaround:** reload the page after editing a scene.
 
+## Web Audio
+
+### WebKit's `getOutputTimestamp()` gives a wrong `contextTime`
+
+- **Symptom:** in Safari and WebKitGTK, `contextTime` is divided by the sample
+  rate once too often: 0.0000127 after 0.6 s. It is not zero, so it looks like
+  a valid reading. Looper presses then missed their frame, and loops came out up
+  to 25 ms wrong on macOS and about 100 ms on Linux.
+- **Workaround:** `apps/web/src/engine/pressClock.ts` ignores a timestamp that is
+  not near `currentTime`, and reads the render time instead (`pressClock.test.ts`).
+  That time moves a whole audio burst at a time, so it takes more readings (`RENDERED`).
+  Keep those settings away from the other browsers: they let in Firefox's odd readings.
+  In headless Linux CI, Playwright's WebKitGTK GStreamer dummy sink still cannot hold a
+  2 ms loop-length budget, so `e2e/looper.spec.ts` skips that timing assertion on Linux
+  WebKit while keeping it enforced on Chromium, Firefox, and macOS WebKit.
+
 ## MediaPipe Tasks Vision (`@mediapipe/tasks-vision`, camera control)
 
 All worked around in `apps/web/src/motion/visionWorker.ts`.

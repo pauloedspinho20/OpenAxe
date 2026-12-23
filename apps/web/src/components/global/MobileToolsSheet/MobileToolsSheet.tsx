@@ -4,6 +4,7 @@ import {
   HardwareSwitch,
   HelpIcon,
   MidiIcon,
+  MixerIcon,
   SettingsIcon,
 } from '@openaxe/ui'
 import type { Theme } from '../../../hooks/useTheme'
@@ -20,6 +21,8 @@ export interface MobileToolsSheetProps {
   midiStatusTitle: string
   onOpenSettings: () => void
   onOpenMidi: () => void
+  onOpenMixer?: (() => void) | undefined
+  mixerAlert?: boolean
   onOpenHelp: () => void
   onOpenAbout: () => void
 }
@@ -38,6 +41,8 @@ export function MobileToolsSheet({
   midiStatusTitle,
   onOpenSettings,
   onOpenMidi,
+  onOpenMixer,
+  mixerAlert = false,
   onOpenHelp,
   onOpenAbout,
 }: MobileToolsSheetProps) {
@@ -58,6 +63,20 @@ export function MobileToolsSheet({
       <section className={styles.section}>
         <span className={`label ${styles.sectionLabel}`}>Quick Actions</span>
         <div className={styles.actionGrid}>
+          {onOpenMixer && (
+            <HardwareButton
+              label="Global Mixer"
+              icon={<MixerIcon size={16} />}
+              active={mixerAlert}
+              tone="on"
+              fullWidth
+              onClick={() => {
+                onClose()
+                onOpenMixer()
+              }}
+              title="Open Global Mixer (M)"
+            />
+          )}
           <HardwareButton
             label="Settings"
             icon={<SettingsIcon size={16} />}

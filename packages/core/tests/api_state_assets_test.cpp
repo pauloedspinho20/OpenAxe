@@ -182,6 +182,7 @@ int main() {
   OPENAXE_EXPECT(!model_json.empty());
 
   OpenAxeGraph* source = openaxe_graph_create();
+  openaxe_enable_channels(source);  // as every loaded rig has them (#732)
   BuildRig(source);  // amp=0, cab=1
   const auto ir_wav = MakeIrWav();
   LoadAssets(source, model_json.c_str(), /*from_path=*/false, ir_wav);
@@ -201,7 +202,7 @@ int main() {
   const std::string embedded_doc = Serialize(source, 1);
   OPENAXE_EXPECT(embedded_doc.find("\"model\"") != std::string::npos);
   OPENAXE_EXPECT(embedded_doc.find("\"ir\"") != std::string::npos);
-  OPENAXE_EXPECT(embedded_doc.find("\"payload\"") != std::string::npos);
+  OPENAXE_EXPECT(embedded_doc.find("\"assets\"") != std::string::npos);
   OPENAXE_EXPECT(embedded_doc.find("\"hash\"") != std::string::npos);
 
   // ── Destroy the source; restore into a fresh graph ──────────────────────
@@ -238,6 +239,7 @@ int main() {
 
     // References are always written; the payload is not.
     OPENAXE_EXPECT(lean_doc.find("\"payload\"") == std::string::npos);
+    OPENAXE_EXPECT(lean_doc.find("\"assets\"") == std::string::npos);
     OPENAXE_EXPECT(lean_doc.find("\"hash\"") != std::string::npos);
 
     // Neither reference can resolve here: the model was loaded from JSON (no

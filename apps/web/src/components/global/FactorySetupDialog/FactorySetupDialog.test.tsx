@@ -18,7 +18,6 @@ vi.mock('../../../settings/dataBundle', () => ({
   readDataBundleFromFile: vi.fn(),
 }))
 vi.mock('../../../state/presetBankStore', () => ({ flushPresetBank: vi.fn() }))
-vi.mock('../../../state/sceneStore', () => ({ flushSceneBank: vi.fn() }))
 vi.mock('../../../state/midiStore', () => ({
   useMidiStore: Object.assign(vi.fn(), {
     setState: vi.fn(),
@@ -77,7 +76,7 @@ describe('FactorySetupDialog', () => {
       downloaded: FACTORY_PACK.models.length,
       skipped: 0,
       failed: [],
-      placedPresets: FACTORY_PACK.presets.length,
+      placedPresets: 1,
     })
     const onDone = vi.fn()
     render(<FactorySetupDialog open onDone={onDone} />)

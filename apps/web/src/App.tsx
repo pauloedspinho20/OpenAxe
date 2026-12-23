@@ -6,8 +6,7 @@ import { CameraWindow } from './components/motion/CameraWindow'
 import { GestureIndicator } from './components/motion/GestureIndicator'
 import { CameraParamModal } from './components/motion/CameraParamModal'
 import { PresetManager } from './components/presets/PresetManager/PresetManager'
-import { SceneBar } from './components/scenes/SceneBar/SceneBar'
-import { SceneManager } from './components/scenes/SceneManager/SceneManager'
+import { RigBar } from './components/presets/RigBar/RigBar'
 import { Tone3000Browser } from './components/Tone3000Browser/Tone3000Browser'
 import { PowerGate } from './components/global/PowerGate/PowerGate'
 import { HelpMenu, HelpSheet } from './components/global/HelpMenu/HelpMenu'
@@ -17,12 +16,14 @@ import { SettingsDialog } from './components/global/SettingsDialog/SettingsDialo
 import { TempoControl } from './components/global/TempoControl/TempoControl'
 import { FactorySetupDialog } from './components/global/FactorySetupDialog/FactorySetupDialog'
 import { AboutDialog } from './components/global/AboutDialog/AboutDialog'
+import { GlobalMixerDialog } from './components/global/GlobalMixerDialog/GlobalMixerDialog'
 import {
   ButtonGroup,
   CaptureIcon,
   DotsHorizontalIcon,
   HardwareButton,
   MidiIcon,
+  MixerIcon,
   PlayerIcon,
   PowerIcon,
   RedoIcon,
@@ -43,6 +44,7 @@ import { useSceneEngine } from './hooks/useSceneEngine'
 import { useSceneHotkeys } from './hooks/useSceneHotkeys'
 import { useUnsavedChangesUnloadGuard } from './hooks/useUnsavedChangesUnloadGuard'
 import { useUndoRedoHotkeys } from './hooks/useUndoRedoHotkeys'
+import { useAppShortcuts } from './shortcuts/useAppShortcuts'
 import { useRegisterViewHistory } from './hooks/useRegisterViewHistory'
 import { useTheme } from './hooks/useTheme'
 import { setHistoryTarget, useHistoryStore } from './state/historyStore'
@@ -59,6 +61,8 @@ import { useMidiStore } from './state/midiStore'
 import { useEngineVersion } from './state/engineVersion'
 import { useTempoSync } from './hooks/useTempoSync'
 import { useMetronome } from './hooks/useMetronome'
+import { useGlobalMixerSync } from './hooks/useGlobalMixerSync'
+import { hasGlobalMixerAlert, useGlobalMixerStore } from './state/globalMixerStore'
 import { useIsMobile } from './hooks/useViewport'
 import { isEditableTarget } from './hooks/useSceneHotkeys'
 import { useUpdateCheck } from './hooks/useUpdateCheck'
@@ -70,12 +74,11 @@ import { getShellKind } from '@/native/openaxe'
 import { APP_VIEWS, type AppViewId } from './appViews'
 import styles from './App.module.css'
 import { MediaCenter } from './media/MediaCenter'
-import { MediaDock } from './media/MediaDock'
 import { useMediaShortcuts } from './media/useMediaShortcuts'
 import { useMediaTransport } from './media/useMediaTransport'
 import { useMediaStore, type AnalyserLike } from './media/mediaStore'
 import { useCaptureStore } from './capture/captureStore'
-import { isMediaView, mediaViewForKind, type MediaViewId } from './media/mediaViews'
+import { isMediaView, type MediaViewId } from './media/mediaViews'
 import { takeSharedTheory } from './media/theory/shareLink'
 
 // three.js + the scenes load only once VISUALS is first opened.
@@ -131,7 +134,11 @@ function App() {
   // graphStore doesn't track that, see engineVersion.ts.
   const engineVersion = useEngineVersion((s) => s.version)
   useTempoSync()
-  useMetronome()
+  useMetronome(engine.rig)
+  useGlobalMixerSync(engine.rig, engine.diPlaying)
+  const globalMixerOpen = useGlobalMixerStore((s) => s.isOpen)
+  const toggleGlobalMixer = useGlobalMixerStore((s) => s.toggle)
+  const globalMixerAlert = useGlobalMixerStore(hasGlobalMixerAlert)
   const isMobile = useIsMobile()
   const [mobileToolsOpen, setMobileToolsOpen] = useState(false)
   const [mobileHelpOpen, setMobileHelpOpen] = useState(false)
@@ -256,6 +263,13 @@ function App() {
   )
   useSceneHotkeys(activeView === 'rig' && !isTourRunning)
   useUndoRedoHotkeys(!isTourRunning)
+  useAppShortcuts({
+    activeView,
+    views: availableViews.map((v) => v.id),
+    selectView,
+    isPluginShell,
+    enabled: !isTourRunning,
+  })
   useUnsavedChangesUnloadGuard(engine.rig)
   useMidiEngine()
 
@@ -309,11 +323,6 @@ function App() {
 
   const tone3000Target = useTone3000Target(engine.rig, browser.target, engineVersion)
   const hasMobileTabBar = isMobile && availableViews.length > 1
-  const hasActiveMedia = useMediaStore(
-    (s) => s.activeId !== null && s.items.some((i) => i.id === s.activeId),
-  )
-  const mediaDockVisible =
-    showMedia && activeView !== 'tabs' && activeView !== 'player' && hasActiveMedia
   const mediaMounted =
     mountedViews.has('theory') || mountedViews.has('tabs') || mountedViews.has('player')
 
@@ -329,22 +338,15 @@ function App() {
       '--bottom-chrome-offset',
       hasMobileTabBar ? 'calc(var(--mobile-tabbar-h) + env(safe-area-inset-bottom, 0px))' : '0px',
     )
-    if (isMobile && mediaDockVisible) {
-      root.style.setProperty('--toast-bottom-offset', 'calc(var(--bottom-chrome-offset) + 54px)')
-    } else {
-      root.style.removeProperty('--toast-bottom-offset')
-    }
     return () => {
       root.style.setProperty('--bottom-chrome-offset', '0px')
-      root.style.removeProperty('--toast-bottom-offset')
     }
-  }, [hasMobileTabBar, isMobile, mediaDockVisible])
+  }, [hasMobileTabBar])
 
   const chassisClassName = [
     styles.chassis,
     isFullWidthView ? styles.chassisFull : '',
     hasMobileTabBar ? styles.chassisWithTabBar : '',
-    isMobile && mediaDockVisible ? styles.chassisWithMediaDock : '',
   ]
     .filter(Boolean)
     .join(' ')
@@ -471,12 +473,25 @@ function App() {
                 <TempoControl isMobile={isMobile} />
               </span>
               <CameraControl />
+              {!isPluginShell && (
+                <span data-tour="header-mixer" style={{ display: 'inline-flex' }}>
+                  <HardwareButton
+                    label="Global Mixer"
+                    icon={<MixerIcon size={17} />}
+                    iconOnly
+                    active={globalMixerOpen || globalMixerAlert}
+                    tone="on"
+                    onClick={toggleGlobalMixer}
+                    title="Global Mixer (M)"
+                  />
+                </span>
+              )}
               <HardwareButton
                 label="Settings"
                 icon={<SettingsIcon size={17} />}
                 iconOnly
                 onClick={() => openSettings()}
-                title="Open app settings"
+                title="Open app settings (S)"
               />
               <HardwareButton
                 label="MIDI"
@@ -485,7 +500,7 @@ function App() {
                 active={midiConnected}
                 tone="on"
                 onClick={openMidiManager}
-                title={midiStatusTitle}
+                title={`${midiStatusTitle} (I)`}
               />
               <HelpMenu
                 activeView={activeView}
@@ -546,7 +561,7 @@ function App() {
           aria-hidden={activeView !== 'rig' || undefined}
           inert={activeView !== 'rig' ? true : undefined}
         >
-          <SceneBar rig={engine.rig} context={engine.context} />
+          <RigBar rig={engine.rig} />
 
           <main className={styles.main}>
             <GridEditor
@@ -628,7 +643,6 @@ function App() {
 
       <Tone3000Browser target={tone3000Target} context={engine.context} rig={engine.rig} />
       <PresetManager rig={engine.rig} context={engine.context} />
-      <SceneManager />
       <MidiManager />
       <SettingsDialog
         open={settingsOpen}
@@ -653,9 +667,7 @@ function App() {
         onDone={() => setSetupStatus('done')}
       />
       <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} />
-      {showMedia && activeView !== 'tabs' && activeView !== 'player' && (
-        <MediaDock onOpen={(kind) => selectView(mediaViewForKind(kind))} />
-      )}
+      {!isPluginShell && <GlobalMixerDialog rig={engine.rig} />}
       {hasMobileTabBar && (
         <MobileTabBar
           value={activeView}
@@ -685,6 +697,8 @@ function App() {
             midiStatusTitle={midiStatusTitle}
             onOpenSettings={() => openSettings()}
             onOpenMidi={openMidiManager}
+            onOpenMixer={isPluginShell ? undefined : toggleGlobalMixer}
+            mixerAlert={globalMixerAlert}
             onOpenHelp={() => setMobileHelpOpen(true)}
             onOpenAbout={() => setAboutOpen(true)}
           />

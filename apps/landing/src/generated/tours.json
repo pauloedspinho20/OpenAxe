@@ -48,7 +48,12 @@
   {
     "id": "audio-io",
     "title": "Audio I/O & Tuner",
-    "description": "Input/output devices, channel routing, DI guitar audition, spectrum, and silent tuner"
+    "description": "Input/output devices, up to 4 inputs and outputs, DI guitar audition, spectrum, and silent tuner"
+  },
+  {
+    "id": "global-mixer",
+    "title": "Global Mixer",
+    "description": "Rig, metronome, PLAYER, and TABS levels, separate outputs, and master mute"
   },
   {
     "id": "block-details",
@@ -61,14 +66,19 @@
     "description": "Guitar pitch tracking, 3 VCOs, 24 dB Ladder Filter, envelopes, and modulation"
   },
   {
+    "id": "looper",
+    "title": "Looper",
+    "description": "Record, overdub, tempo sync, saved loops, and footswitch control"
+  },
+  {
     "id": "camera-control",
     "title": "Camera & Motion Control",
     "description": "On-device head, mouth & hand tracking for knobs, VISUALS, and THEORY"
   },
   {
     "id": "scenes-presets",
-    "title": "Scenes & Presets",
-    "description": "8-slot scenes, live switching, bank management, and JSON export"
+    "title": "Presets & Scenes",
+    "description": "8 scenes per preset, channels A to D, live switching, the preset list, and JSON export"
   },
   {
     "id": "tone3000",
@@ -78,7 +88,7 @@
   {
     "id": "midi",
     "title": "MIDI Control",
-    "description": "Footswitch slots, scene jumps, and MIDI Learn knob bindings"
+    "description": "Footswitch scenes, preset changes, and MIDI Learn knob bindings"
   },
   {
     "id": "settings",

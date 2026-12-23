@@ -8,10 +8,25 @@
 import { toast } from '@openaxe/ui'
 import { actionKey, actionLabel } from './actions'
 import { executeMidiAction, executeMidiParamAction } from './dispatch'
-import { formatMidiMatch, isTriggerEdge, messageMatches, parseMidiMessage } from './message'
+import {
+  findMapping,
+  formatMidiMatch,
+  isTriggerEdge,
+  matchKey,
+  parseMidiMessage,
+  parseMidiRelease,
+} from './message'
+import { sendLooperPedal } from './looperPedal'
+import { LOOPER_ACTIONS } from '../engine/looper'
+import { doneByEngine, openHostMidi, type HostMidiHold } from './hostMidi'
 import { openNativeMidi } from './nativeMidi'
 import { forwardSynthMidi } from './synthMidi'
-import { getOpenAxe, getShellKind, type OpenAxeMidiDeviceRules } from '../native/openaxe'
+import {
+  getOpenAxe,
+  getShellKind,
+  type OpenAxeLooperPedal,
+  type OpenAxeMidiDeviceRules,
+} from '../native/openaxe'
 import { useMidiManager } from '../state/midiManager'
 import { getDeviceDisplayName, useMidiStore } from '../state/midiStore'
 import type { MidiAction } from './actions'
@@ -21,7 +36,12 @@ import type {
   MidiMessageLike,
   NativeMidiSession,
 } from './nativeMidi'
-import { CAMERA_MIDI_DEVICE_ID, type MidiDeviceConfig, type MidiMessage } from './types'
+import {
+  CAMERA_MIDI_DEVICE_ID,
+  type MidiDeviceConfig,
+  type MidiMatch,
+  type MidiMessage,
+} from './types'
 
 const LEARN_TIMEOUT_MS = 15000
 
@@ -32,10 +52,14 @@ let nativeSession: NativeMidiSession | null = null
 const boundInputs = new Set<MidiInputLike>()
 const learnTimeouts = new Map<string, ReturnType<typeof setTimeout>>()
 
-/** The desktop shell reads MIDI natively (its webview has no Web MIDI). The
- * plugin doesn't: its MIDI arrives on the host's event bus instead. */
+/** The plugin's MIDI comes from the DAW (issue #712). */
+function usesHostMidi(): boolean {
+  return getShellKind() === 'plugin'
+}
+
+/** Every shell reads MIDI natively (their webviews have no Web MIDI). */
 function usesNativeMidi(): boolean {
-  return getShellKind() === 'desktop'
+  return getShellKind() !== 'web'
 }
 
 export function isMidiSupported(): boolean {
@@ -97,7 +121,9 @@ async function connectNativeMidi(): Promise<void> {
   if (!bridge) return
   if (nativeSession) return
   try {
-    nativeSession = await openNativeMidi(bridge)
+    nativeSession = await (usesHostMidi()
+      ? openHostMidi(bridge, hostMidiHold)
+      : openNativeMidi(bridge))
     access = nativeSession.access
     access.onstatechange = refreshInputs
     refreshInputs()
@@ -130,6 +156,16 @@ function isHardwareDeviceEnabled(
   return autoEnableNewDevices
 }
 
+/** Mappings are being edited or learned. */
+function editingMappings(): boolean {
+  return useMidiStore.getState().learning !== null || useMidiManager.getState().open
+}
+
+function hostMidiHold(): HostMidiHold {
+  if (editingMappings()) return 'all'
+  return noteListeners.size > 0 ? 'notes' : 'none'
+}
+
 function buildNativeRules(): OpenAxeMidiDeviceRules {
   const state = useMidiStore.getState()
   return {
@@ -142,7 +178,43 @@ function buildNativeRules(): OpenAxeMidiDeviceRules {
         channel: d.channel,
         role: d.role,
       })),
+    looper: looperPedals(),
   }
+}
+
+/**
+ * The footswitches the desktop shell acts on by itself, so that a loop is timed by the
+ * presses (issue #716). None while mappings are being edited or learned, as on the web.
+ */
+function looperPedals(): OpenAxeLooperPedal[] {
+  const { mappings } = useMidiStore.getState()
+  if (editingMappings()) return []
+  const bare = (m: MidiMatch) => matchKey({ ...m, deviceId: null })
+  const looper = new Set(
+    mappings.filter((m) => m.action.kind === 'looper').map((m) => bare(m.match)),
+  )
+  return mappings.flatMap(({ match, action, hasRelease }) => {
+    const command = action.kind === 'looper' ? LOOPER_ACTIONS.indexOf(action.command) : -1
+    // One input's own mapping of the same switch hides a Looper one for any input.
+    if (command < 0 && !(match.deviceId && looper.has(bare(match)))) return []
+    // The tab editor and THEORY are taking the notes.
+    if (match.type === 'noteon' && noteListeners.size > 0) return []
+    const { type, channel, number, deviceId } = match
+    return [
+      {
+        type,
+        channel,
+        number,
+        command,
+        hasRelease: hasRelease ?? false,
+        ...(deviceId && { input: deviceId }),
+      },
+    ]
+  })
+}
+
+function sendNativeRules(): void {
+  nativeSession?.setDevices(buildNativeRules())
 }
 
 function refreshInputs(): void {
@@ -162,7 +234,7 @@ function bindInputs(): void {
   boundInputs.clear()
 
   const state = useMidiStore.getState()
-  nativeSession?.setDevices(buildNativeRules())
+  sendNativeRules()
 
   for (const input of access.inputs.values()) {
     if (!isHardwareDeviceEnabled(input.id, state.devices, state.autoEnableNewDevices)) continue
@@ -180,7 +252,12 @@ useMidiStore.subscribe((state, prev) => {
     state.autoEnableNewDevices !== prev.autoEnableNewDevices
   ) {
     bindInputs()
+  } else if (state.mappings !== prev.mappings || state.learning !== prev.learning) {
+    sendNativeRules()
   }
+})
+useMidiManager.subscribe((state, prev) => {
+  if (state.open !== prev.open) sendNativeRules()
 })
 
 /** Returns true when it consumed the note (no rig mapping fires for it). */
@@ -193,7 +270,11 @@ const noteListeners = new Set<NoteListener>()
  */
 export function onMidiNote(listener: NoteListener): () => void {
   noteListeners.add(listener)
-  return () => noteListeners.delete(listener)
+  sendNativeRules()
+  return () => {
+    noteListeners.delete(listener)
+    sendNativeRules()
+  }
 }
 
 /** Returns true when it consumed the CC (no rig mapping fires for it). */
@@ -246,6 +327,11 @@ function handleHardwareMessage(inputId: string, inputName: string, event: MidiMe
     forwardSynthMidi(event.data, event.timeStamp)
   }
 
+  const released = parseMidiRelease(event.data)
+  if (released && allowsRig(cfg) && passesChannelFilter(released.channel, cfg)) {
+    handleRelease({ ...released, deviceId: inputId }, event.timeStamp)
+  }
+
   const parsed = parseMidiMessage(event.data)
   if (!parsed) return
   if (!passesChannelFilter(parsed.channel, cfg)) return
@@ -256,8 +342,35 @@ function handleHardwareMessage(inputId: string, inputName: string, event: MidiMe
     deviceId: inputId,
     deviceName,
     timestamp: Date.now(),
+    eventTime: event.timeStamp,
   }
   dispatchDecodedMessage(message, cfg)
+}
+
+/** Whether the shell has already done this, straight from its own MIDI thread. */
+function doneByShell(deviceId: string | undefined, action: MidiAction): boolean {
+  if (doneByEngine(deviceId, action)) return true
+  return (
+    action.kind === 'looper' &&
+    usesNativeMidi() &&
+    !usesHostMidi() &&
+    deviceId !== CAMERA_MIDI_DEVICE_ID
+  )
+}
+
+/**
+ * A mapped Looper switch was let go. The first time shows that it is one that can be
+ * held; from then on the Looper hears about it. Sent even while mappings are being
+ * edited, or a switch pressed just before would count as held.
+ */
+function handleRelease(released: MidiMatch & { deviceId: string }, timeStamp: number): void {
+  const hit = findMapping(useMidiStore.getState().mappings, released)
+  if (hit?.action.kind !== 'looper') return
+  if (!hit.hasRelease) {
+    useMidiStore.getState().noteRelease(hit.id)
+  } else if (!doneByShell(released.deviceId, hit.action)) {
+    sendLooperPedal({ action: hit.action.command, pressed: false, hasRelease: true, timeStamp })
+  }
 }
 
 /**
@@ -302,6 +415,11 @@ export function emitVirtualMidiMessage(input: {
     deviceId: CAMERA_MIDI_DEVICE_ID,
     deviceName: getDeviceDisplayName(state.devices, state.inputs, CAMERA_MIDI_DEVICE_ID),
     timestamp: Date.now(),
+    eventTime: performance.now(),
+  }
+  if (message.value < 64) {
+    const { type, channel, number } = message
+    handleRelease({ type, channel, number, deviceId: CAMERA_MIDI_DEVICE_ID }, performance.now())
   }
   dispatchDecodedMessage(message, cfg, input.rigAllowed)
 }
@@ -383,10 +501,7 @@ function dispatchDecodedMessage(
   if (!rigAllowed) return
 
   const mappings = useMidiStore.getState().mappings
-  // Prefer device-specific mappings over wildcard ("any hardware") mappings.
-  const hit =
-    mappings.find((m) => Boolean(m.match.deviceId) && messageMatches(message, m.match)) ??
-    mappings.find((m) => !m.match.deviceId && messageMatches(message, m.match))
+  const hit = findMapping(mappings, message)
   if (!hit) return
   if (hit.action.kind === 'param') {
     // Continuous: every CC value moves the knob, not just the trigger edge.
@@ -403,8 +518,8 @@ function dispatchDecodedMessage(
     }
     return
   }
-  if (!isTriggerEdge(message)) return
-  executeMidiAction(hit.action)
+  if (!isTriggerEdge(message) || doneByShell(message.deviceId, hit.action)) return
+  executeMidiAction(hit.action, { hasRelease: hit.hasRelease, timeStamp: message.eventTime })
 }
 
 /** Releases any stuck synth notes across web and desktop (PRD §6.2 I6). */

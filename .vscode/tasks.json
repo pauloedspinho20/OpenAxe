@@ -569,6 +569,140 @@
       "problemMatcher": []
     },
     {
+      "label": "Shared: Build & test (C++ bridge)",
+      "type": "shell",
+      "command": "cmake -S packages/shared -B packages/shared/build && cmake --build packages/shared/build -j && ctest --test-dir packages/shared/build --output-on-failure",
+      "detail": "Builds and runs packages/shared's headless bridge CTest suite (issue #560)",
+      "group": "test",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      },
+      "problemMatcher": ["$gcc"]
+    },
+    {
+      "label": "Android: Build debug APK",
+      "type": "shell",
+      "command": "for d in \"$ANDROID_HOME\" \"$HOME/Library/Android/sdk\" \"$HOME/Android/Sdk\" /opt/homebrew/share/android-commandlinetools; do [ -n \"$d\" ] && [ -d \"$d\" ] && export ANDROID_HOME=\"$d\" && break; done; [ -n \"$JAVA_HOME\" ] || { [ -d /opt/homebrew/opt/openjdk/libexec/openjdk.jdk/Contents/Home ] && export JAVA_HOME=/opt/homebrew/opt/openjdk/libexec/openjdk.jdk/Contents/Home; }; cd apps/android && ./gradlew :app:assembleDebug",
+      "detail": "Builds the web UI, compiles packages/core + JNI for arm64-v8a/x86_64, and assembles apps/android/app/build/outputs/apk/debug/app-debug.apk",
+      "group": "build",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      },
+      "problemMatcher": ["$gcc"],
+      "dependsOn": ["Build"],
+      "dependsOrder": "sequence"
+    },
+    {
+      "label": "Android: Install & launch (Debug)",
+      "type": "shell",
+      "command": "for d in \"$ANDROID_HOME\" \"$HOME/Library/Android/sdk\" \"$HOME/Android/Sdk\" /opt/homebrew/share/android-commandlinetools; do [ -n \"$d\" ] && [ -d \"$d\" ] && export ANDROID_HOME=\"$d\" && break; done; [ -n \"$JAVA_HOME\" ] || { [ -d /opt/homebrew/opt/openjdk/libexec/openjdk.jdk/Contents/Home ] && export JAVA_HOME=/opt/homebrew/opt/openjdk/libexec/openjdk.jdk/Contents/Home; }; adb=\"$(command -v adb || echo \"$ANDROID_HOME/platform-tools/adb\")\"; (cd apps/android && ./gradlew :app:installDebug) && \"$adb\" shell am start -n com.openaxe.android/.MainActivity",
+      "detail": "Builds the web UI + debug APK, installs it onto the connected Android device over adb, and launches OpenAxe",
+      "group": "build",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      },
+      "problemMatcher": ["$gcc"],
+      "dependsOn": ["Build"],
+      "dependsOrder": "sequence"
+    },
+    {
+      "label": "Android: Install & launch (fast — skip UI rebuild)",
+      "type": "shell",
+      "command": "for d in \"$ANDROID_HOME\" \"$HOME/Library/Android/sdk\" \"$HOME/Android/Sdk\" /opt/homebrew/share/android-commandlinetools; do [ -n \"$d\" ] && [ -d \"$d\" ] && export ANDROID_HOME=\"$d\" && break; done; [ -n \"$JAVA_HOME\" ] || { [ -d /opt/homebrew/opt/openjdk/libexec/openjdk.jdk/Contents/Home ] && export JAVA_HOME=/opt/homebrew/opt/openjdk/libexec/openjdk.jdk/Contents/Home; }; adb=\"$(command -v adb || echo \"$ANDROID_HOME/platform-tools/adb\")\"; (cd apps/android && ./gradlew :app:installDebug) && \"$adb\" shell am start -n com.openaxe.android/.MainActivity",
+      "detail": "Installs and launches the debug APK reusing the existing apps/web/dist — for Kotlin/JNI/C++-only changes",
+      "group": "build",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      },
+      "problemMatcher": ["$gcc"]
+    },
+    {
+      "label": "Android: Logcat (OpenAxe)",
+      "type": "shell",
+      "command": "for d in \"$ANDROID_HOME\" \"$HOME/Library/Android/sdk\" \"$HOME/Android/Sdk\" /opt/homebrew/share/android-commandlinetools; do [ -n \"$d\" ] && [ -d \"$d\" ] && export ANDROID_HOME=\"$d\" && break; done; adb=\"$(command -v adb || echo \"$ANDROID_HOME/platform-tools/adb\")\"; \"$adb\" logcat -s OpenAxe",
+      "detail": "Streams native engine and shell logs (OpenAxe tag) from the connected Android device",
+      "isBackground": true,
+      "group": "none",
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Android: Core C++ build (NDK, no device)",
+      "type": "shell",
+      "command": "bash scripts/android-core-test.sh --build-only",
+      "detail": "Cross-compiles packages/core and its CTest suite with the Android NDK without needing a connected device",
+      "group": "build",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      },
+      "problemMatcher": ["$gcc"]
+    },
+    {
+      "label": "Android: Core C++ tests (on device)",
+      "type": "shell",
+      "command": "bash scripts/android-core-test.sh",
+      "detail": "Builds packages/core with the Android NDK, pushes stripped test binaries over adb, and runs the full CTest suite on the connected device (issue #559)",
+      "group": "test",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      },
+      "problemMatcher": ["$gcc"]
+    },
+    {
+      "label": "Android: Core C++ test (filter)",
+      "type": "shell",
+      "command": "bash scripts/android-core-test.sh ${input:androidCoreTestFilter}",
+      "detail": "Runs only the on-device Android core CTests matching the entered substring (e.g. channel_convert_test, nam_amp, api_)",
+      "group": "test",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      },
+      "problemMatcher": ["$gcc"]
+    },
+    {
+      "label": "Android: Core NAM CPU benchmark (on device)",
+      "type": "shell",
+      "command": "bash scripts/android-core-test.sh --bench",
+      "detail": "Runs nam_bench on the connected Android device and prints median/p99 microseconds and % real-time per buffer",
+      "group": "test",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Android: Clean Gradle build",
+      "type": "shell",
+      "command": "for d in \"$ANDROID_HOME\" \"$HOME/Library/Android/sdk\" \"$HOME/Android/Sdk\" /opt/homebrew/share/android-commandlinetools; do [ -n \"$d\" ] && [ -d \"$d\" ] && export ANDROID_HOME=\"$d\" && break; done; [ -n \"$JAVA_HOME\" ] || { [ -d /opt/homebrew/opt/openjdk/libexec/openjdk.jdk/Contents/Home ] && export JAVA_HOME=/opt/homebrew/opt/openjdk/libexec/openjdk.jdk/Contents/Home; }; cd apps/android && ./gradlew clean",
+      "detail": "Cleans Gradle and externalNativeBuild outputs under apps/android",
+      "group": "none",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      },
+      "problemMatcher": []
+    },
+    {
       "label": "VST: Configure (Release)",
       "type": "shell",
       "command": "cmake -S packages/vst3 -B packages/vst3/build -DCMAKE_BUILD_TYPE=Release",
@@ -1082,6 +1216,12 @@
       "type": "promptString",
       "description": "Comma-separated shot IDs from apps/landing/src/data/mediaManifest.json (e.g. hero-rig,effect-delay)",
       "default": "hero-rig"
+    },
+    {
+      "id": "androidCoreTestFilter",
+      "type": "promptString",
+      "description": "Substring filter for Android core CTest names (e.g. nam_amp, channel_convert_test, api_)",
+      "default": "nam_amp"
     }
   ]
 }
