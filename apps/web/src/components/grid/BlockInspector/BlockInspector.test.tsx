@@ -212,7 +212,7 @@ describe('BlockInspector', () => {
     ).toBeTruthy()
   })
 
-  it('shows the tone title and the loaded model image left of the knobs and opens the model details from it', () => {
+  it('shows the tone title and the loaded model image left of the knobs and opens the model details from it', async () => {
     const ampBlock: BlockInstance = { id: 'amp-1', kind: 'amp', row: 0, col: 0, params: {} }
     useGraphStore.getState().loadGraph([ampBlock], [], 1, false)
     const entry: Tone3000LibraryEntry = {
@@ -262,7 +262,7 @@ describe('BlockInspector', () => {
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     fireEvent.click(thumbnail)
-    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
     useTone3000Library.setState({ entries: [] })
   })
 

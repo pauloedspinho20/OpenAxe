@@ -1,11 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest'
-import {
-  getAvailableTours,
-  getContextualTourForView,
-  getTourDefinition,
-  TOUR_CATALOG,
-} from './tourCatalog'
+import { getAvailableTours, getContextualTourForView, TOUR_CATALOG } from './tourCatalog'
+import { TOUR_STEPS } from './tourSteps'
 import type { TourHelpers, TourRuntimeContext } from './types'
 import { useSettingsStore } from '../state/settingsStore'
 
@@ -66,7 +62,7 @@ describe('onboarding/tourCatalog', () => {
     const ctx = makeCtx({ isPluginShell: true, showMedia: false })
     const text = getAvailableTours(ctx)
       .filter((t) => t.id === 'welcome' || t.id === 'audio-io')
-      .flatMap((t) => t.buildSteps(ctx))
+      .flatMap((t) => TOUR_STEPS[t.id](ctx))
       .filter((s) => !s.skipIfMissing)
       .map((s) => `${s.title} ${s.description}`)
       .join(' ')
@@ -74,8 +70,8 @@ describe('onboarding/tourCatalog', () => {
   })
 
   it('adapts welcome and rig steps for mobile vs desktop', () => {
-    const desktopWelcome = getTourDefinition('welcome')!.buildSteps(makeCtx({ isMobile: false }))
-    const mobileWelcome = getTourDefinition('welcome')!.buildSteps(makeCtx({ isMobile: true }))
+    const desktopWelcome = TOUR_STEPS.welcome(makeCtx({ isMobile: false }))
+    const mobileWelcome = TOUR_STEPS.welcome(makeCtx({ isMobile: true }))
 
     expect(desktopWelcome.some((s) => s.element === '[data-tour="block-palette"]')).toBe(true)
     expect(desktopWelcome.some((s) => s.element === '[data-tour="nav-views"]')).toBe(true)
@@ -87,7 +83,7 @@ describe('onboarding/tourCatalog', () => {
   it('provides non-empty titles and descriptions for every step of every tour', () => {
     const ctx = makeCtx()
     for (const def of TOUR_CATALOG) {
-      const steps = def.buildSteps(ctx)
+      const steps = TOUR_STEPS[def.id](ctx)
       expect(steps.length).toBeGreaterThan(0)
       for (const step of steps) {
         expect(step.title.trim().length).toBeGreaterThan(0)
@@ -97,7 +93,7 @@ describe('onboarding/tourCatalog', () => {
   })
 
   it('opens Settings on the tab each Settings tour step points at', async () => {
-    const steps = getTourDefinition('settings')!.buildSteps(makeCtx())
+    const steps = TOUR_STEPS.settings(makeCtx())
     const helpers: TourHelpers = {
       ensureView: vi.fn().mockResolvedValue(undefined),
       ensureDialog: vi.fn().mockResolvedValue(undefined),

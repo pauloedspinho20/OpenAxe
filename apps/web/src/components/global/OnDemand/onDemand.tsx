@@ -1,5 +1,5 @@
 import { useEffect, useReducer, useState, type ComponentType } from 'react'
-import { toast } from '@openaxe/ui'
+import { canPreload, reportLoadFailure } from './loadFailure'
 
 export interface OnDemandProps {
   /** Whether it is wanted now. It loads the first time, then stays mounted. */
@@ -15,7 +15,7 @@ export type OnDemandComponent<P> = ComponentType<P & OnDemandProps> & {
 
 /**
  * A part of the app whose code loads when it is first opened, to keep it out of startup.
- * Unlike `React.lazy`, a failed download shows a message and can be tried again, instead
+ * Unlike `React.lazy`, a failed download shows a message, instead
  * of replacing the whole app (and a playing rig) with the error screen.
  */
 export function onDemand<P extends object>(
@@ -51,11 +51,8 @@ export function onDemand<P extends object>(
           if (current) rerender()
         },
         (error: unknown) => {
-          console.warn(`[onDemand] ${name} did not load`, error)
           if (!current) return
-          toast.error(`${name} could not be loaded`, {
-            description: 'Check your connection and open it again.',
-          })
+          reportLoadFailure(name, error)
           onLoadError()
         },
       )
@@ -71,5 +68,9 @@ export function onDemand<P extends object>(
   }
 
   OnDemand.displayName = `OnDemand(${name})`
-  return Object.assign(OnDemand, { preload: () => void start().catch(() => {}) })
+  return Object.assign(OnDemand, {
+    preload: () => {
+      if (canPreload()) void start().catch(() => {})
+    },
+  })
 }

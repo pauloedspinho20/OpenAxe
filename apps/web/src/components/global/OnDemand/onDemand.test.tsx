@@ -22,6 +22,16 @@ it('loads when first wanted, then stays mounted', async () => {
   expect(load).toHaveBeenCalledOnce()
 })
 
+it('does not preload without a connection', () => {
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValueOnce(false)
+  const load = vi.fn(async () => Panel)
+  const Lazy = onDemand('Panel', load)
+  Lazy.preload()
+  expect(load).not.toHaveBeenCalled()
+  Lazy.preload()
+  expect(load).toHaveBeenCalledOnce()
+})
+
 it('shows at once when it was preloaded', async () => {
   const Lazy = onDemand('Panel', async () => Panel)
   Lazy.preload()
@@ -30,7 +40,7 @@ it('shows at once when it was preloaded', async () => {
   expect(screen.getByText('ready')).toBeInTheDocument()
 })
 
-it('reports a failed load and tries again on the next opening', async () => {
+it('reports a failed load, and offers to reload the app', async () => {
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   const error = vi.spyOn(toast, 'error')
   const load = vi.fn(async () => Panel).mockRejectedValueOnce(new Error('offline'))
@@ -39,6 +49,7 @@ it('reports a failed load and tries again on the next opening', async () => {
   const view = render(<Lazy when onLoadError={onLoadError} text="hello" />)
   await settle()
   expect(error).toHaveBeenCalledOnce()
+  expect(error.mock.calls[0]![1]).toMatchObject({ action: { label: 'Reload' } })
   expect(onLoadError).toHaveBeenCalledOnce()
 
   view.rerender(<Lazy when={false} onLoadError={onLoadError} text="hello" />)

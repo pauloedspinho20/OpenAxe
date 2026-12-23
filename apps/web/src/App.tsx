@@ -8,12 +8,10 @@ import { RigBar } from './components/presets/RigBar/RigBar'
 import { onDemand } from './components/global/OnDemand/onDemand'
 import { PowerGate } from './components/global/PowerGate/PowerGate'
 import { HelpMenu, HelpSheet } from './components/global/HelpMenu/HelpMenu'
+import { preloadTours } from './onboarding/tourRunner'
 import { useOnboardingController } from './onboarding/useOnboardingController'
 import { useTourStore } from './onboarding/tourStore'
 import { TempoControl } from './components/global/TempoControl/TempoControl'
-import { FactorySetupDialog } from './components/global/FactorySetupDialog/FactorySetupDialog'
-import { AboutDialog } from './components/global/AboutDialog/AboutDialog'
-import { GlobalMixerDialog } from './components/global/GlobalMixerDialog/GlobalMixerDialog'
 import {
   ButtonGroup,
   CaptureIcon,
@@ -75,7 +73,7 @@ import styles from './App.module.css'
 import { useMediaShortcuts } from './media/useMediaShortcuts'
 import { useMediaTransport } from './media/useMediaTransport'
 import { useMediaStore, type AnalyserLike } from './media/mediaStore'
-import { useCaptureStore } from './capture/captureStore'
+import { useCaptureActivity } from './capture/captureActivity'
 import { isMediaView, type MediaViewId } from './media/mediaViews'
 import { takeSharedTheory } from './media/theory/shareLink'
 
@@ -93,6 +91,19 @@ const MidiManager = onDemand('The MIDI manager', () =>
 )
 const SettingsDialog = onDemand('Settings', () =>
   import('./components/global/SettingsDialog/SettingsDialog').then((m) => m.SettingsDialog),
+)
+const GlobalMixerDialog = onDemand('The Global Mixer', () =>
+  import('./components/global/GlobalMixerDialog/GlobalMixerDialog').then(
+    (m) => m.GlobalMixerDialog,
+  ),
+)
+const FactorySetupDialog = onDemand('The first-run setup', () =>
+  import('./components/global/FactorySetupDialog/FactorySetupDialog').then(
+    (m) => m.FactorySetupDialog,
+  ),
+)
+const AboutDialog = onDemand('About', () =>
+  import('./components/global/AboutDialog/AboutDialog').then((m) => m.AboutDialog),
 )
 /** How long after power-on the dialogs' code is fetched, so that they then open at once. */
 const DIALOG_PRELOAD_MS = 2000
@@ -154,6 +165,7 @@ function App() {
   useGlobalMixerSync(engine.rig, engine.diPlaying)
   const globalMixerOpen = useGlobalMixerStore((s) => s.isOpen)
   const toggleGlobalMixer = useGlobalMixerStore((s) => s.toggle)
+  const closeGlobalMixer = useGlobalMixerStore((s) => s.close)
   const globalMixerAlert = useGlobalMixerStore(hasGlobalMixerAlert)
   const isMobile = useIsMobile()
   const [mobileToolsOpen, setMobileToolsOpen] = useState(false)
@@ -189,7 +201,7 @@ function App() {
     return s.playing ? item.kind : null
   })
   const theoryPlaying = useMediaStore((s) => s.theoryPlaying)
-  const captureTraining = useCaptureStore((s) => s.trainingStatus === 'training')
+  const captureTraining = useCaptureActivity((s) => s.training)
   const [visualsRecording, setVisualsRecording] = useState(false)
   const viewStatusActive = (id: AppViewId) =>
     (id === 'rig' && activeView === 'rig') ||
@@ -213,11 +225,24 @@ function App() {
   useEffect(() => {
     if (!isReady) return
     const timer = window.setTimeout(() => {
-      for (const dialog of [PresetManager, Tone3000Browser, SettingsDialog, MidiManager])
+      for (const dialog of [
+        PresetManager,
+        Tone3000Browser,
+        SettingsDialog,
+        MidiManager,
+        GlobalMixerDialog,
+        AboutDialog,
+      ])
         dialog.preload()
+      preloadTours()
     }, DIALOG_PRELOAD_MS)
     return () => window.clearTimeout(timer)
   }, [isReady])
+
+  // Shown as soon as the power is on, so fetched while the user is still at the power dialog.
+  useEffect(() => {
+    if (setupStatus === 'pending') FactorySetupDialog.preload()
+  }, [setupStatus])
 
   useSceneEngine(engine.rig, engine.context, engine.status)
   // Views (RIG | THEORY | TABS | PLAYER | VISUALS | CAPTURE): shared header, independent view containers.
@@ -709,11 +734,21 @@ function App() {
         onPowerOn={(opts) => void engine.powerOn(opts)}
       />
       <FactorySetupDialog
+        when={setupStatus === 'pending' && isReady}
+        // Not marked as done, so it is offered again at the next start.
+        onLoadError={() => setSetupStatus('done')}
         open={setupStatus === 'pending' && isReady}
         onDone={() => setSetupStatus('done')}
       />
-      <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} />
-      {!isPluginShell && <GlobalMixerDialog rig={engine.rig} />}
+      <AboutDialog
+        when={aboutOpen}
+        onLoadError={() => setAboutOpen(false)}
+        open={aboutOpen}
+        onClose={() => setAboutOpen(false)}
+      />
+      {!isPluginShell && (
+        <GlobalMixerDialog when={globalMixerOpen} onLoadError={closeGlobalMixer} rig={engine.rig} />
+      )}
       {hasMobileTabBar && (
         <MobileTabBar
           value={activeView}

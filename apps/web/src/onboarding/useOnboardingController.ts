@@ -2,7 +2,8 @@ import { useEffect, useRef } from 'react'
 import { toast } from '@openaxe/ui'
 import type { AppViewId } from '../appViews'
 import { getShellKind } from '../native/openaxe'
-import { setTourRuntimeContext, startTour, stopActiveTour } from './tourRunner'
+import { setTourRuntimeContext } from './tourContext'
+import { startTour, stopActiveTour } from './tourRunner'
 import { useTourStore } from './tourStore'
 
 export interface UseOnboardingControllerOptions {
@@ -77,7 +78,7 @@ export function useOnboardingController({
 
   useEffect(() => {
     return () => {
-      stopActiveTour('api')
+      stopActiveTour()
       setTourRuntimeContext(null)
     }
   }, [])
