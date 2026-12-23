@@ -73,11 +73,12 @@ export class PressClock {
     const stamp = this.context.getOutputTimestamp?.()
     const at = stamp?.performanceTime
     const heard = stamp?.contextTime
+    const nowS = this.now() / 1000
+    const audioS = this.context.currentTime
     // Without the browser's own pair of times, or a wrong one: the render time, read now.
-    const rendered = this.context.currentTime - this.now() / 1000
+    const rendered = audioS - nowS
     const stamped = at && heard ? heard - at / 1000 : rendered
-    const plausible =
-      this.context.currentTime < 0.05 || (heard ?? 0) > this.context.currentTime * 0.1
+    const plausible = audioS < 0.05 || (heard ?? 0) > audioS * 0.1
     const usable =
       Boolean(at && heard) && plausible && Math.abs(stamped - rendered) < MAX_STAMP_OFF_S
     const offset = usable ? stamped : rendered
@@ -89,7 +90,7 @@ export class PressClock {
     }
     this.offsets.push(offset)
     this.offsets = this.offsets.slice(-this.reading.count)
-    const ahead = this.context.currentTime - (this.now() / 1000 + this.offset())
+    const ahead = audioS - (nowS + this.offset())
     this.ahead = Math.min(MAX_AHEAD_S, Math.max(this.ahead, ahead))
   }
 

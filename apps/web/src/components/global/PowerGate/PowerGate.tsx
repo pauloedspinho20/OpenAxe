@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore } from 'react'
-import { HardwareButton, Panel, PowerIcon, Select, Wordmark } from '@openaxe/ui'
+import { HardwareButton, PowerIcon, Select, Wordmark } from '@openaxe/ui'
 import pkg from '../../../../package.json'
 import type { AudioEnginePowerOnOptions, EngineStatus } from '@/hooks/useAudioEngine'
 import { useIOStore, type LatencyHint } from '@/state/ioStore'
@@ -118,7 +118,7 @@ export function PowerGate({
   const tone3000Text =
     auth.status === 'connected'
       ? `TONE3000 - Connected${auth.user ? ` as ${auth.user.username}` : ''}`
-      : 'TONE3000 - Not connected'
+      : 'Connect TONE3000'
   return (
     <div
       className={styles.overlay}
@@ -149,18 +149,16 @@ export function PowerGate({
 
         {status === 'error' && error && <p className={styles.error}>{error}</p>}
 
-        <Panel>
-          <p className="label">{tone3000Text}</p>
-          {auth.status === 'connected' ? (
-            <HardwareButton variant="danger" label="Disconnect" onClick={() => auth.disconnect()} />
-          ) : (
+        <div>
+          {auth.status === 'anonymous' && (
             <HardwareButton
-              label={auth.pendingFlow ? 'Connecting' : 'Connect'}
+              size="large"
+              label={auth.pendingFlow ? 'Connecting' : tone3000Text}
               disabled={auth.pendingFlow}
               onClick={() => void auth.connect()}
             />
           )}
-        </Panel>
+        </div>
         {auth.status === 'error' && auth.error && (
           <p className={styles.tone3000Hint}>
             Couldn't connect to Tone3000 ({auth.error}) - you can still power on and browse the

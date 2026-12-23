@@ -362,11 +362,11 @@ describe('PresetManager', () => {
 
     it('asks first, and loads nothing until the user discards', async () => {
       await renderWithUnsavedRig()
-      const prompt = await screen.findByRole('dialog', { name: 'UNSAVED CHANGES' })
-      expect(prompt).toHaveTextContent('Loading "Clean" will lose them.')
+      const prompt = await screen.findByRole('dialog', { name: 'Unsaved changes' })
+      expect(prompt).toHaveTextContent('Switching presets will lose them.')
       expect(applyPresetMock).not.toHaveBeenCalled()
 
-      fireEvent.click(within(prompt).getByRole('button', { name: 'Discard & Load' }))
+      fireEvent.click(within(prompt).getByRole('button', { name: 'DISCARD' }))
       await waitFor(() => expect(applyPresetMock).toHaveBeenCalledTimes(1))
       // Without "Don't ask again" the warning stays on.
       expect(useSettingsStore.getState().warnUnsavedPreset).toBe(true)
@@ -374,25 +374,37 @@ describe('PresetManager', () => {
 
     it('Cancel keeps the current rig', async () => {
       await renderWithUnsavedRig()
-      const prompt = await screen.findByRole('dialog', { name: 'UNSAVED CHANGES' })
-      fireEvent.click(within(prompt).getByRole('button', { name: 'Cancel' }))
+      const prompt = await screen.findByRole('dialog', { name: 'Unsaved changes' })
+      fireEvent.click(within(prompt).getByRole('button', { name: 'CANCEL' }))
       expect(applyPresetMock).not.toHaveBeenCalled()
     })
 
-    it('"Don\'t ask again" with Discard & Load turns the warning off', async () => {
+    it('"Don\'t ask again" with DISCARD turns the warning off', async () => {
       await renderWithUnsavedRig()
-      const prompt = await screen.findByRole('dialog', { name: 'UNSAVED CHANGES' })
+      const prompt = await screen.findByRole('dialog', { name: 'Unsaved changes' })
       fireEvent.click(within(prompt).getByRole('switch', { name: "Don't ask again" }))
-      fireEvent.click(within(prompt).getByRole('button', { name: 'Discard & Load' }))
+      fireEvent.click(within(prompt).getByRole('button', { name: 'DISCARD' }))
       await waitFor(() => expect(applyPresetMock).toHaveBeenCalledTimes(1))
       expect(useSettingsStore.getState().warnUnsavedPreset).toBe(false)
+    })
+
+    it('SAVE & SWITCH saves the edited preset before loading the target', async () => {
+      const heavy = makePreset('p2', 'Heavy')
+      await savePreset(heavy)
+      useCurrentPresetStore.getState().setSaved(heavy)
+      await renderWithUnsavedRig()
+      const prompt = await screen.findByRole('dialog', { name: 'Unsaved changes' })
+      expect(prompt).toHaveTextContent('"Heavy" has changes that haven\'t been saved.')
+
+      fireEvent.click(within(prompt).getByRole('button', { name: 'SAVE & SWITCH' }))
+      await waitFor(() => expect(applyPresetMock).toHaveBeenCalledTimes(1))
     })
 
     it('loads straight away when the warning is off', async () => {
       useSettingsStore.setState({ warnUnsavedPreset: false })
       await renderWithUnsavedRig()
       await waitFor(() => expect(applyPresetMock).toHaveBeenCalledTimes(1))
-      expect(screen.queryByRole('dialog', { name: 'UNSAVED CHANGES' })).toBeNull()
+      expect(screen.queryByRole('dialog', { name: 'Unsaved changes' })).toBeNull()
     })
   })
 })

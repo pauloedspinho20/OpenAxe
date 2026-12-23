@@ -375,16 +375,15 @@ export function FactorySetupDialog({ open, onDone }: FactorySetupDialogProps) {
                   disabled={busy || packEmpty}
                 />
               )}
-              <OutlineButton
+              <HardwareButton
+                label="Back"
                 onClick={() => {
                   setStep('choose')
                   setError(null)
                   setNeedsConnect(false)
                 }}
                 disabled={busy}
-              >
-                Back
-              </OutlineButton>
+              />
             </div>
             {progress && (
               <p className={styles.hint} role="status" aria-live="polite">

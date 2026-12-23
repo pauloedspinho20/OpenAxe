@@ -195,6 +195,9 @@ not found` when a scene compiles. A `Fn().setLayout()` function becomes one
   not near `currentTime`, and reads the render time instead (`pressClock.test.ts`).
   That time moves a whole audio burst at a time, so it takes more readings (`RENDERED`).
   Keep those settings away from the other browsers: they let in Firefox's odd readings.
+  In headless Linux CI, Playwright's WebKitGTK GStreamer dummy sink still cannot hold a
+  2 ms loop-length budget, so `e2e/looper.spec.ts` skips that timing assertion on Linux
+  WebKit while keeping it enforced on Chromium, Firefox, and macOS WebKit.
 
 ## MediaPipe Tasks Vision (`@mediapipe/tasks-vision`, camera control)
 
