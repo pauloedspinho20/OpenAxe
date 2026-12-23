@@ -5,10 +5,12 @@ if(ANDROID)
   set(OPENAXE_TEST_DATA_DIR "/data/local/tmp/openaxe-core-test/data")
   set(OPENAXE_TEST_MODELS_DIR "${OPENAXE_TEST_DATA_DIR}/example_models")
   set(OPENAXE_TEST_GOLDEN_DIR "${OPENAXE_TEST_DATA_DIR}/golden")
+  set(OPENAXE_TEST_FIXTURES_DIR "${OPENAXE_TEST_DATA_DIR}/data")
   set(OPENAXE_TEST_PARAM_SCHEMA "${OPENAXE_TEST_DATA_DIR}/param_schema.json")
 else()
   set(OPENAXE_TEST_MODELS_DIR "${NAM_CORE_DIR}/example_models")
   set(OPENAXE_TEST_GOLDEN_DIR "${CMAKE_CURRENT_SOURCE_DIR}/golden")
+  set(OPENAXE_TEST_FIXTURES_DIR "${CMAKE_CURRENT_SOURCE_DIR}/data")
   set(OPENAXE_TEST_PARAM_SCHEMA "${CMAKE_CURRENT_SOURCE_DIR}/../param_schema.json")
 endif()
 
@@ -240,8 +242,8 @@ if(OPENAXE_HAS_NAM_CORE AND OPENAXE_HAS_REVERB_ALGOS AND OPENAXE_HAS_DSPARK)
   add_executable(channel_convert_test channel_convert_test.cpp)
   target_link_libraries(channel_convert_test PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,openaxe_core>")
   target_include_directories(channel_convert_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src/serialization)
-  target_compile_definitions(channel_convert_test PRIVATE NAM_CORE_EXAMPLE_MODELS_DIR="${NAM_CORE_DIR}/example_models"
-                             CORE_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
+  target_compile_definitions(channel_convert_test PRIVATE NAM_CORE_EXAMPLE_MODELS_DIR="${OPENAXE_TEST_MODELS_DIR}"
+                             CORE_TEST_DATA_DIR="${OPENAXE_TEST_FIXTURES_DIR}")
   add_test(NAME channel_convert_test COMMAND channel_convert_test)
 
   # Models and IRs loaded in steps while audio plays (issue #730).
