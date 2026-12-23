@@ -72,8 +72,8 @@
   min-height: 82px;
 }
 
-/* Keeps the knobs on one row beside the model image on small desktop windows. */
-@media (max-width: var(--mw-xl)) {
+/* Keeps the knobs on one row beside the model image on small desktop windows (--mw-xl). */
+@media (max-width: 1200px) {
   .meterAndParams {
     gap: var(--sp-3);
   }
@@ -84,8 +84,8 @@
 }
 
 /* The details button does the same, and the channels need the room to keep the knobs on
-   one row (issue #731). Touch screens run out sooner, as their buttons are larger. */
-@media (max-width: 1023px), (pointer: coarse) and (max-width: 1099px) {
+   one row (issue #731). */
+@media (max-width: 1099px) {
   .thumbnail {
     display: none;
   }

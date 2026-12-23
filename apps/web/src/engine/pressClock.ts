@@ -38,8 +38,10 @@ const STAMPED: Reading = { count: 64, nearTop: 0.9, up: 0.05, down: 0.05 }
 /**
  * With the render time only, which moves a whole burst at a time: about 0.1 s in WebKit
  * on Linux. It takes more readings, and ones nearer the top, to find the end of a burst.
+ * Both `up` and `down` must clear a full burst so a reading late in a burst followed by
+ * the next burst does not wipe the window.
  */
-const RENDERED: Reading = { count: 128, nearTop: 0.97, up: 0.05, down: 0.2 }
+const RENDERED: Reading = { count: 128, nearTop: 0.99, up: 0.2, down: 0.2 }
 
 /**
  * WebKit divides contextTime by the sample rate once too often, so it hardly moves. A
@@ -74,7 +76,10 @@ export class PressClock {
     // Without the browser's own pair of times, or a wrong one: the render time, read now.
     const rendered = this.context.currentTime - this.now() / 1000
     const stamped = at && heard ? heard - at / 1000 : rendered
-    const usable = Boolean(at && heard) && Math.abs(stamped - rendered) < MAX_STAMP_OFF_S
+    const plausible =
+      this.context.currentTime < 0.05 || (heard ?? 0) > this.context.currentTime * 0.1
+    const usable =
+      Boolean(at && heard) && plausible && Math.abs(stamped - rendered) < MAX_STAMP_OFF_S
     const offset = usable ? stamped : rendered
     this.reading = usable ? STAMPED : RENDERED
     const step = this.offsets.length > 0 ? offset - this.offset() : 0

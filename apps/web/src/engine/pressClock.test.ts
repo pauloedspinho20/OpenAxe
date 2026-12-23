@@ -105,6 +105,33 @@ describe('PressClock', () => {
     expect(delayOf() - before).toBeLessThan(0.03 * RATE)
   })
 
+  it('handles a fresh WebKit context starting mid-burst on 100 ms bursts', () => {
+    const { state, clock, context } = device(4800, undefined, false, true)
+    // Fresh AudioContext: currentTime starts at 0, first reading lands 80 ms into a 100 ms burst.
+    state.started = 1000
+    state.now = 1080
+    const press = (at: number) => {
+      state.now = at + 1 + Math.random() * 20
+      const frame = clock.frameOf(at)
+      return Math.max(frame, context.currentTime * RATE)
+    }
+    for (let i = 0; i < 20; i++) {
+      state.now += 50
+      clock.sample()
+    }
+    const off: number[] = []
+    for (let i = 0; i < 40; i++) {
+      const start = state.now + 30
+      const length = 200 + Math.random() * 200
+      const a = press(start)
+      const b = press(start + length)
+      off.push(Math.abs((b - a) / (RATE / 1000) - length))
+      state.now += 360
+    }
+    off.sort((a, b) => a - b)
+    expect(off[37]).toBeLessThan(2)
+  })
+
   it('works without output timestamps', () => {
     const state = { now: 1000 }
     const context = { sampleRate: RATE, currentTime: 2 }

@@ -203,7 +203,7 @@ test('picks, copies, swaps and clears channels by keyboard', async ({ page }) =>
     expect((await box(quick)).x + (await box(quick)).width).toBeLessThanOrEqual(models.x)
     expect((await box(quick)).height).toBeLessThanOrEqual((await box(panel)).height)
     const { height } = await box(panel)
-    expect(height).toBeLessThanOrEqual(121)
+    expect(height, `panel height at width ${width}`).toBeLessThanOrEqual(121)
     await panel
       .locator('[data-tour="channel-selector"]')
       .evaluate((e: HTMLElement) => (e.style.display = 'none'))
