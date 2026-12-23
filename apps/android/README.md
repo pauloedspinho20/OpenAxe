@@ -69,3 +69,26 @@ Not checked yet: the app on a real phone, and WebView performance on a low-end o
   link drops them, so every model load fails.
 - `OpenAxe/res/` holds the launcher icons. `scripts/gen-brand-icons.mjs` writes
   them; don't edit them by hand.
+
+## CI, signing & Play Console (#565)
+
+- **PR / push CI:** `.github/workflows/android.yml` builds the web UI, runs
+  `:app:testDebugUnitTest`, and builds `:app:assembleRelease` on `ubuntu-24.04`.
+- **Versioning:** `app/build.gradle.kts` reads the root `VERSION` file directly
+  (`versionName = x.y.z`, `versionCode = major * 1_000_000 + minor * 1_000 + patch`),
+  guarded by `node scripts/sync-version.mjs --check`.
+- **Release signing & distribution (`.github/workflows/release.yml`):**
+  Set these repository secrets to enable signed builds and Play internal-track
+  uploads (without them, release builds still produce an unsigned sideload APK):
+  - `ANDROID_KEYSTORE_BASE64` — base64-encoded release `.jks` keystore
+  - `ANDROID_KEYSTORE_PASSWORD`
+  - `ANDROID_KEY_ALIAS`
+  - `ANDROID_KEY_PASSWORD`
+  - `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` — Play Developer API service account JSON
+    for `track: internal` uploads
+- **Play Console policy declarations:**
+  - **Microphone (`RECORD_AUDIO`):** real-time guitar/instrument audio input for
+    amp & effects processing; requested only when the user taps POWER ON.
+  - **Foreground service (`mediaPlayback` | `microphone`):** keeps low-latency
+    guitar audio processing alive while the screen is off during live play or
+    practice, with a persistent notification and a one-tap **Stop** button.
