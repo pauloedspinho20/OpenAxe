@@ -34,6 +34,7 @@ import java.util.concurrent.Executors
 class MainActivity : Activity() {
     private var webView: WebView? = null
     private var audioDevices: AndroidAudioDevices? = null
+    private var midiInput: AndroidMidiInput? = null
     private val oauthServer = OAuthLoopbackServer()
     private var pendingFileCallback: ValueCallback<Array<Uri>>? = null
     @Volatile
@@ -71,6 +72,7 @@ class MainActivity : Activity() {
 
         NativeBridge.setDirs(filesDir.path, cacheDir.path)
         audioDevices = AndroidAudioDevices(this).also { it.start() }
+        midiInput = AndroidMidiInput(this).also { it.start() }
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
         webView = WebView(this).also {
             root.addView(it, MATCH_PARENT, MATCH_PARENT)
@@ -270,6 +272,8 @@ class MainActivity : Activity() {
         oauthServer.stop()
         pendingFileCallback?.onReceiveValue(null)
         pendingFileCallback = null
+        midiInput?.stop()
+        midiInput = null
         audioDevices?.stop()
         audioDevices = null
         pendingMicPermission?.complete(false)
