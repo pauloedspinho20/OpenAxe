@@ -727,14 +727,6 @@ function buildPlayerSteps(): TourStepSpec[] {
       skipIfMissing: true,
       beforeEnter: (h) => h.ensureView('player'),
     },
-    {
-      element: T('media-dock'),
-      title: 'Mini-Player Dock',
-      description:
-        'Keep playing while you tweak your rig — the compact dock stays visible across views so you can play, pause, or jump back anytime.',
-      side: 'top',
-      skipIfMissing: true,
-    },
   ]
 }
 

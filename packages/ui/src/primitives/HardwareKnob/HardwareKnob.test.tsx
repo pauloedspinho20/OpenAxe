@@ -51,6 +51,22 @@ describe('HardwareKnob', () => {
     expect(pointerLayer.style.transform).toBe('rotate(135deg)')
   })
 
+  it('draws lines from exactly where the knob points at min to where it points at max', () => {
+    const { container, rerender } = render(
+      <HardwareKnob label="Pan" value={0} min={-1} max={1} onChange={() => {}} />,
+    )
+    const angles = Array.from(container.querySelectorAll('line'), (line) =>
+      Number(/rotate\((.+)\)/.exec(line.getAttribute('transform') ?? '')?.[1]),
+    )
+    expect(angles).toHaveLength(11)
+    expect(angles[0]).toBe(valueToAngle(-1, -1, 1))
+    expect(angles[5]).toBe(valueToAngle(0, -1, 1))
+    expect(angles[10]).toBe(valueToAngle(1, -1, 1))
+
+    rerender(<HardwareKnob label="Pan" value={0} ticks={false} onChange={() => {}} />)
+    expect(container.querySelector('line')).toBeNull()
+  })
+
   it('varies size presets and built-in variants independently', () => {
     const { container, rerender } = render(
       <HardwareKnob label="Gain" value={0.5} size="small" variant="default" onChange={() => {}} />,

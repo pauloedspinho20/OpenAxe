@@ -109,5 +109,5 @@ const LOGO_VARIANTS = { cap: renderCap, knob: renderKnob }
  * `value` / `onChange` and can drive anything, including a visual scene.
  */
 export function LogoKnob({ variant = 'cap', ...props }: LogoKnobProps) {
-  return <HardwareKnob {...props} variant={variant} variantMap={LOGO_VARIANTS} />
+  return <HardwareKnob ticks={false} {...props} variant={variant} variantMap={LOGO_VARIANTS} />
 }

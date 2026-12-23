@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { HardwareButton, PowerIcon, Select, Wordmark } from '@openaxe/ui'
 import pkg from '../../../../package.json'
 import type { AudioEnginePowerOnOptions, EngineStatus } from '@/hooks/useAudioEngine'
@@ -36,6 +36,35 @@ const LATENCY_OPTIONS: Array<{ value: LatencyHint; label: string }> = [
   { value: 'playback', label: 'Safe' },
 ]
 
+/** Enter powers on, as the big button does; Shift+Enter starts muted. */
+function PowerKeys({
+  gate,
+  onEnter,
+  onShiftEnter,
+}: {
+  gate: RefObject<HTMLElement | null>
+  onEnter: () => void
+  onShiftEnter: () => void
+}) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' || e.defaultPrevented || e.repeat || e.isComposing) return
+      if (e.metaKey || e.ctrlKey || e.altKey) return
+      // Enter on a control of this screen presses that control. Shift+Enter means
+      // nothing to a button, so there it still starts muted.
+      const target = e.target instanceof Element ? e.target : null
+      const own = e.shiftKey ? 'a, [role="combobox"]' : 'a, button'
+      if (target && gate.current?.contains(target) && target.closest(own)) return
+      e.preventDefault()
+      if (e.shiftKey) onShiftEnter()
+      else onEnter()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [gate, onEnter, onShiftEnter])
+  return null
+}
+
 /**
  * Full-screen gate shown until the engine is 'ready' - the power button and
  * a short explanation are the only things on screen, everything else (grid,
@@ -70,6 +99,7 @@ export function PowerGate({
   // Same backdrop as the landing hero: the logo knob sets the frequency of
   // the cymatics plate behind the gate (src/visuals/hero). Unmounts, and
   // frees its GPU renderer, when the gate closes.
+  const gateRef = useRef<HTMLDivElement | null>(null)
   const [backdropLive, setBackdropLive] = useState(false)
   const backdropOpacity = useSyncExternalStore(
     heroStore.subscribe,
@@ -121,12 +151,20 @@ export function PowerGate({
       : 'Connect TONE3000'
   return (
     <div
+      ref={gateRef}
       className={styles.overlay}
       role="dialog"
       aria-modal="true"
       aria-label="Power on"
       style={{ ['--backdrop-opacity' as string]: String(backdropOpacity) }}
     >
+      {!isPluginShell && !starting && (
+        <PowerKeys
+          gate={gateRef}
+          onEnter={powerOnMuted ? startMuted : startLive}
+          onShiftEnter={startMuted}
+        />
+      )}
       {!isPluginShell && (
         <CymaticsBackdrop
           className={`${styles.backdrop} ${backdropLive ? styles.backdropLive : ''}`}
@@ -280,16 +318,19 @@ export function PowerGate({
               onClick={powerOnMuted ? startMuted : startLive}
               disabled={starting}
               size="large"
-              {...(powerOnMuted
-                ? { title: 'Power on muted (Settings → General)' }
-                : feedbackPair
-                  ? { title: 'Power on with the built-in mic live' }
-                  : {})}
+              title={
+                powerOnMuted
+                  ? 'Power on muted (Settings → General) (Enter)'
+                  : feedbackPair
+                    ? 'Power on with the built-in mic live (Enter)'
+                    : 'Power on (Enter)'
+              }
             />
             <HardwareButton
               size="small"
               label={powerOnMuted ? 'Start live' : 'Start muted'}
               ariaLabel={powerOnMuted ? 'Start live' : 'Start muted'}
+              title={powerOnMuted ? 'Start live' : 'Start muted (Shift+Enter)'}
               onClick={powerOnMuted ? startLive : startMuted}
               disabled={starting}
             />

@@ -16,7 +16,7 @@ highlights:
   - title: Camera control
     text: Your head, face, body and hands can move any knob. Try the mouth wah or head-tilt volume, or switch scenes with a gesture.
   - title: Keyboard shortcuts
-    text: Undo, scene switching, moving blocks, and transport keys for the player and tabs. Press ? for the list.
+    text: Scenes, presets, views, metronome, mixer, tuner and looper, plus transport keys for the player and tabs. Press ? for the list.
 related: [rig, synth, visuals]
 ---
 

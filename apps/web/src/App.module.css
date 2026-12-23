@@ -15,10 +15,6 @@
   padding-bottom: calc(var(--mobile-tabbar-h) + env(safe-area-inset-bottom, 0px));
 }
 
-.chassisWithMediaDock {
-  padding-bottom: calc(var(--mobile-tabbar-h) + 54px + env(safe-area-inset-bottom, 0px));
-}
-
 .header.mobileHeader {
   position: sticky;
   top: 0;
@@ -48,6 +44,8 @@
   padding: var(--sp-2) var(--sp-4);
   background: var(--chassis);
   flex-shrink: 0;
+  max-width: 1200px;
+  margin: 0 auto;
 }
 
 /*

@@ -3,7 +3,7 @@ title: Keyboard shortcuts
 description: Every keyboard shortcut in OpenAxe, by view.
 ---
 
-In the app, open **Help** (**?**) → **Keyboard Shortcuts** for this list. On a Mac, <kbd>⌘</kbd> replaces <kbd>Ctrl</kbd>. Shortcuts don't fire while you're typing in a text field or during a guided tour.
+In the app, open **Help** (**?**) → **Keyboard Shortcuts** for this list. On a Mac, <kbd>⌘</kbd> replaces <kbd>Ctrl</kbd>. Shortcuts don't fire while you're typing in a text field or during a guided tour. With a dialog open, a key can close that dialog but not open another one.
 
 ## Everywhere
 
@@ -13,16 +13,30 @@ In the app, open **Help** (**?**) → **Keyboard Shortcuts** for this list. On a
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> or <kbd>Ctrl</kbd>+<kbd>Y</kbd> | Redo                                               |
 | <kbd>?</kbd>                                                                  | Open or close the Help & Tours menu                |
 | <kbd>M</kbd>                                                                  | Open or close the Global Mixer (not in the plugin) |
+| <kbd>C</kbd>                                                                  | Metronome on or off                                |
+| <kbd>Shift</kbd>+<kbd>C</kbd>                                                 | Tap tempo                                          |
+| <kbd>O</kbd>                                                                  | Mute or unmute the output                          |
+| <kbd>V</kbd>                                                                  | Camera on or off (not in the plugin)               |
+| <kbd>S</kbd>                                                                  | Open or close Settings                             |
+| <kbd>I</kbd>                                                                  | Open or close the MIDI manager                     |
+| <kbd>Shift</kbd>+<kbd>1</kbd> to <kbd>6</kbd>                                 | Switch view, in the order of the header            |
+| <kbd>Enter</kbd>                                                              | Power on, from the start screen                    |
+| <kbd>Shift</kbd>+<kbd>Enter</kbd>                                             | Power on muted, from the start screen              |
 | <kbd>Esc</kbd>                                                                | Close the open dialog or tour                      |
 | <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>X</kbd>                                  | Stop camera control of the rig (while it's armed)  |
 
 ## RIG
 
-| Keys                                 | Action                                       |
-| ------------------------------------ | -------------------------------------------- |
-| <kbd>1</kbd> to <kbd>8</kbd>         | Switch to scene 1–8 of the current preset    |
-| Arrow keys                           | Move the focused block to the next free cell |
-| <kbd>Enter</kbd> or <kbd>Space</kbd> | Select the focused block                     |
+| Keys                                 | Action                                                |
+| ------------------------------------ | ----------------------------------------------------- |
+| <kbd>1</kbd> to <kbd>8</kbd>         | Switch to scene 1–8 of the current preset             |
+| <kbd>[</kbd> / <kbd>]</kbd>          | Previous / next preset                                |
+| <kbd>P</kbd>                         | Open or close the preset library                      |
+| <kbd>T</kbd>                         | Open or close the tuner (mutes the output while open) |
+| <kbd>B</kbd>                         | Bypass or enable the selected block                   |
+| <kbd>R</kbd>                         | Looper: record, play, overdub (needs a Looper block)  |
+| Arrow keys                           | Move the focused block to the next free cell          |
+| <kbd>Enter</kbd> or <kbd>Space</kbd> | Select the focused block                              |
 
 On an EQ curve, the arrow keys and <kbd>Page Up</kbd> / <kbd>Page Down</kbd> move the focused band, and <kbd>Delete</kbd> resets it.
 

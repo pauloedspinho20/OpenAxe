@@ -1,4 +1,7 @@
 import { Dialog, HardwareButton } from '@openaxe/ui'
+import { APP_VIEWS } from '../../../appViews'
+import { getShellKind } from '../../../native/openaxe'
+import { SHORTCUTS, shortcutKeys, type Shortcut } from '../../../shortcuts/shortcuts'
 import styles from './KeyboardShortcutsDialog.module.css'
 
 export interface KeyboardShortcutsDialogProps {
@@ -12,24 +15,41 @@ interface ShortcutRow {
   description: string
 }
 
+function rowsFor(scope: Shortcut['scope']): ShortcutRow[] {
+  const isPlugin = getShellKind() === 'plugin'
+  return SHORTCUTS.filter((s) => s.scope === scope && !(isPlugin && s.notInPlugin)).map((s) => ({
+    keys: shortcutKeys(s),
+    description: s.description,
+  }))
+}
+
 export function KeyboardShortcutsDialog({
   open,
   onClose,
   showMedia,
 }: KeyboardShortcutsDialogProps) {
   const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/.test(navigator.platform)
+  const viewCount = APP_VIEWS.filter((v) => v.available()).length
   const mod = isMac ? '⌘' : 'Ctrl'
 
   const globalRows: ShortcutRow[] = [
     { keys: [`${mod}Z`], description: 'Undo active view change' },
     { keys: [isMac ? '⇧⌘Z' : 'Ctrl+Shift+Z', 'Ctrl+Y'], description: 'Redo active view change' },
-    ...(showMedia ? [{ keys: ['M'], description: 'Toggle Global Mixer' }] : []),
+    ...rowsFor('global'),
+    { keys: ['Shift', '1', '–', String(viewCount)], description: 'Switch view' },
+    ...(getShellKind() === 'plugin'
+      ? []
+      : [
+          { keys: ['Enter'], description: 'Start screen: power on' },
+          { keys: ['Shift', 'Enter'], description: 'Start screen: power on muted' },
+        ]),
     { keys: ['?'], description: 'Open Help & Tours menu' },
     { keys: ['Esc'], description: 'Close active tour or dialog' },
   ]
 
   const rigRows: ShortcutRow[] = [
     { keys: ['1', '–', '8'], description: 'Switch scene of the current preset' },
+    ...rowsFor('rig'),
     { keys: ['Arrow keys'], description: 'Move selected block across grid cells' },
   ]
 

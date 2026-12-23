@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { HelpMenu, HelpSheet } from './HelpMenu'
 import { useTourStore } from '../../../onboarding/tourStore'
+import { SHORTCUTS } from '../../../shortcuts/shortcuts'
 import * as tourRunner from '../../../onboarding/tourRunner'
 
 describe('HelpMenu & HelpSheet', () => {
@@ -58,6 +59,9 @@ describe('HelpMenu & HelpSheet', () => {
 
     expect(screen.getByRole('dialog', { name: 'KEYBOARD SHORTCUTS' })).toBeInTheDocument()
     expect(screen.getByText(/Switch scene of the current preset/i)).toBeInTheDocument()
+    for (const { description } of SHORTCUTS) {
+      expect(screen.getByText(description)).toBeInTheDocument()
+    }
   })
 
   it('renders mobile HelpSheet with contextual tour and shortcuts actions', () => {

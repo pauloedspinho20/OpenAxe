@@ -45,6 +45,7 @@ import { useSceneEngine } from './hooks/useSceneEngine'
 import { useSceneHotkeys } from './hooks/useSceneHotkeys'
 import { useUnsavedChangesUnloadGuard } from './hooks/useUnsavedChangesUnloadGuard'
 import { useUndoRedoHotkeys } from './hooks/useUndoRedoHotkeys'
+import { useAppShortcuts } from './shortcuts/useAppShortcuts'
 import { useRegisterViewHistory } from './hooks/useRegisterViewHistory'
 import { useTheme } from './hooks/useTheme'
 import { setHistoryTarget, useHistoryStore } from './state/historyStore'
@@ -74,12 +75,11 @@ import { getShellKind } from '@/native/openaxe'
 import { APP_VIEWS, type AppViewId } from './appViews'
 import styles from './App.module.css'
 import { MediaCenter } from './media/MediaCenter'
-import { MediaDock } from './media/MediaDock'
 import { useMediaShortcuts } from './media/useMediaShortcuts'
 import { useMediaTransport } from './media/useMediaTransport'
 import { useMediaStore, type AnalyserLike } from './media/mediaStore'
 import { useCaptureStore } from './capture/captureStore'
-import { isMediaView, mediaViewForKind, type MediaViewId } from './media/mediaViews'
+import { isMediaView, type MediaViewId } from './media/mediaViews'
 import { takeSharedTheory } from './media/theory/shareLink'
 
 // three.js + the scenes load only once VISUALS is first opened.
@@ -264,6 +264,13 @@ function App() {
   )
   useSceneHotkeys(activeView === 'rig' && !isTourRunning)
   useUndoRedoHotkeys(!isTourRunning)
+  useAppShortcuts({
+    activeView,
+    views: availableViews.map((v) => v.id),
+    selectView,
+    isPluginShell,
+    enabled: !isTourRunning,
+  })
   useUnsavedChangesUnloadGuard(engine.rig)
   useMidiEngine()
 
@@ -281,22 +288,6 @@ function App() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [isMobile, isTourRunning])
-
-  // Global keyboard shortcut: M toggles Global Mixer (#700). Hidden in plugins.
-  useEffect(() => {
-    if (isPluginShell) return
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.key !== 'm' && e.key !== 'M') || e.metaKey || e.ctrlKey || e.altKey) return
-      if (e.repeat || e.isComposing || isTourRunning) return
-      if (isEditableTarget(e.target) || isEditableTarget(document.activeElement)) return
-      const targetEl = e.target as HTMLElement | null
-      if (targetEl?.closest?.('[data-tab-editor]')) return
-      e.preventDefault()
-      useGlobalMixerStore.getState().toggle()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [isPluginShell, isTourRunning])
 
   // Post-power-on update toast — PowerGate already shows the banner pre-power-on
   useEffect(() => {
@@ -333,11 +324,6 @@ function App() {
 
   const tone3000Target = useTone3000Target(engine.rig, browser.target, engineVersion)
   const hasMobileTabBar = isMobile && availableViews.length > 1
-  const hasActiveMedia = useMediaStore(
-    (s) => s.activeId !== null && s.items.some((i) => i.id === s.activeId),
-  )
-  const mediaDockVisible =
-    showMedia && activeView !== 'tabs' && activeView !== 'player' && hasActiveMedia
   const mediaMounted =
     mountedViews.has('theory') || mountedViews.has('tabs') || mountedViews.has('player')
 
@@ -353,22 +339,15 @@ function App() {
       '--bottom-chrome-offset',
       hasMobileTabBar ? 'calc(var(--mobile-tabbar-h) + env(safe-area-inset-bottom, 0px))' : '0px',
     )
-    if (isMobile && mediaDockVisible) {
-      root.style.setProperty('--toast-bottom-offset', 'calc(var(--bottom-chrome-offset) + 54px)')
-    } else {
-      root.style.removeProperty('--toast-bottom-offset')
-    }
     return () => {
       root.style.setProperty('--bottom-chrome-offset', '0px')
-      root.style.removeProperty('--toast-bottom-offset')
     }
-  }, [hasMobileTabBar, isMobile, mediaDockVisible])
+  }, [hasMobileTabBar])
 
   const chassisClassName = [
     styles.chassis,
     isFullWidthView ? styles.chassisFull : '',
     hasMobileTabBar ? styles.chassisWithTabBar : '',
-    isMobile && mediaDockVisible ? styles.chassisWithMediaDock : '',
   ]
     .filter(Boolean)
     .join(' ')
@@ -513,7 +492,7 @@ function App() {
                 icon={<SettingsIcon size={17} />}
                 iconOnly
                 onClick={() => openSettings()}
-                title="Open app settings"
+                title="Open app settings (S)"
               />
               <HardwareButton
                 label="MIDI"
@@ -522,7 +501,7 @@ function App() {
                 active={midiConnected}
                 tone="on"
                 onClick={openMidiManager}
-                title={midiStatusTitle}
+                title={`${midiStatusTitle} (I)`}
               />
               <HelpMenu
                 activeView={activeView}
@@ -691,9 +670,6 @@ function App() {
       />
       <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} />
       {!isPluginShell && <GlobalMixerDialog rig={engine.rig} />}
-      {showMedia && activeView !== 'tabs' && activeView !== 'player' && (
-        <MediaDock onOpen={(kind) => selectView(mediaViewForKind(kind))} />
-      )}
       {hasMobileTabBar && (
         <MobileTabBar
           value={activeView}

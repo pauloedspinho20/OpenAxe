@@ -21,6 +21,7 @@ import { useMediaStore } from '../../../media/mediaStore'
 import { useIOStore } from '../../../state/ioStore'
 import { useTempoStore } from '../../../state/tempoStore'
 import { startTour } from '../../../onboarding/tourRunner'
+import { createMeterBallistics, type MeterReading } from '../LiveMeter/meterBallistics'
 import styles from './GlobalMixerDialog.module.css'
 
 export interface GlobalMixerMeterRig {
@@ -38,10 +39,13 @@ const CHANNEL_LABELS: Record<GlobalMixerChannelKey, string> = {
   tabs: 'TABS',
 }
 
-const ZERO_METERS = { channels: [0, 0, 0, 0], master: 0 }
+const SILENT: MeterReading = { level: 0, held: 0 }
+const SILENT_METERS = { channels: GLOBAL_MIXER_CHANNELS.map(() => SILENT), master: SILENT }
 
-// Polled at 20 Hz, so only the meters themselves subscribe to it.
-const useMixerMeters = create<{ channels: number[]; master: number }>()(() => ZERO_METERS)
+// Updated on every frame, so only the meters themselves subscribe to it.
+const useMixerMeters = create<{ channels: MeterReading[]; master: MeterReading }>()(
+  () => SILENT_METERS,
+)
 
 function formatPan(value: number): string {
   const percent = Math.round(Math.abs(value) * 100)
@@ -50,7 +54,9 @@ function formatPan(value: number): string {
 }
 
 function ChannelMeter({ index, label }: { index: number | 'master'; label: string }) {
-  const level = useMixerMeters((s) => (index === 'master' ? s.master : (s.channels[index] ?? 0)))
+  const { level, held } = useMixerMeters((s) =>
+    index === 'master' ? s.master : (s.channels[index] ?? SILENT),
+  )
   const clamped = Math.min(1, Math.max(0, level))
   return (
     <div
@@ -60,7 +66,7 @@ function ChannelMeter({ index, label }: { index: number | 'master'; label: strin
       aria-valuemax={100}
       aria-valuenow={Math.round(clamped * 100)}
     >
-      <Meter level={clamped} valueLabel={levelToPeakDb(clamped)} />
+      <Meter level={clamped} valueLabel={levelToPeakDb(Math.min(1, held))} />
     </div>
   )
 }
@@ -108,7 +114,7 @@ const ChannelStrip = memo(function ChannelStrip({
         step={0.01}
         defaultValue={0}
         formatValue={formatPan}
-        size={40}
+        size={56}
         onChange={setPan}
       />
 
@@ -242,19 +248,33 @@ export function GlobalMixerDialog({ rig }: GlobalMixerDialogProps) {
 
   useEffect(() => {
     if (!isOpen || !rig?.getGlobalMixerMeters) {
-      useMixerMeters.setState(ZERO_METERS)
+      useMixerMeters.setState(SILENT_METERS)
       return
     }
     let cancelled = false
+    // The engine is asked 20 times a second; the bars move on every frame in between.
+    let peaks = { channels: [0, 0, 0, 0], master: 0 }
     const poll = async () => {
       const m = await rig.getGlobalMixerMeters?.()
-      if (!cancelled && m) useMixerMeters.setState(m)
+      if (!cancelled && m) peaks = m
     }
     void poll()
     const id = window.setInterval(() => void poll(), 50)
+    const nextChannels = GLOBAL_MIXER_CHANNELS.map(() => createMeterBallistics())
+    const nextMaster = createMeterBallistics()
+    const draw = () => {
+      const now = performance.now()
+      useMixerMeters.setState({
+        channels: nextChannels.map((next, i) => next(peaks.channels[i] ?? 0, now)),
+        master: nextMaster(peaks.master, now),
+      })
+      frame = requestAnimationFrame(draw)
+    }
+    let frame = requestAnimationFrame(draw)
     return () => {
       cancelled = true
       window.clearInterval(id)
+      cancelAnimationFrame(frame)
     }
   }, [isOpen, rig])
 

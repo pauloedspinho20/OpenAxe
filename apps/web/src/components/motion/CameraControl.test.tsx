@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { cameraController } from '../../motion/cameraController'
 import { useMotionStore } from '../../state/motionStore'
 import { useSettingsStore } from '../../state/settingsStore'
+import { useAppShortcuts } from '../../shortcuts/useAppShortcuts'
 import { CameraControl } from './CameraControl'
 
 vi.mock('../../motion/cameraController', () => ({
@@ -33,6 +34,25 @@ describe('header camera button', () => {
     useMotionStore.setState({ status: 'running' })
     rerender(<CameraControl />)
     fireEvent.click(button())
+    expect(cameraController.stop).toHaveBeenCalledTimes(1)
+  })
+
+  it('turns on and off with the V key', () => {
+    function App() {
+      useAppShortcuts({
+        activeView: 'visuals',
+        views: ['rig', 'visuals'],
+        selectView: () => {},
+        isPluginShell: false,
+        enabled: true,
+      })
+      return <CameraControl />
+    }
+    render(<App />)
+    fireEvent.keyDown(window, { key: 'v' })
+    expect(cameraController.start).toHaveBeenCalledTimes(1)
+    act(() => useMotionStore.setState({ status: 'running' }))
+    fireEvent.keyDown(window, { key: 'v' })
     expect(cameraController.stop).toHaveBeenCalledTimes(1)
   })
 

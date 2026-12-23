@@ -1287,24 +1287,6 @@
       ]
     },
     {
-      "id": "player-media-dock",
-      "file": "apps/landing/src/assets/screenshots/player-media-dock.webp",
-      "mediaType": "image",
-      "scope": "component",
-      "view": "rig",
-      "group": "media",
-      "selector": "[data-tour=\"media-dock\"]",
-      "padding": 12,
-      "alt": "The mini player dock pinned to the bottom of the RIG view while a backing track plays",
-      "spots": [
-        {
-          "file": "apps/landing/src/content/docs/practice/player.md",
-          "kind": "markdown",
-          "section": "## The mini player"
-        }
-      ]
-    },
-    {
       "id": "visuals-record",
       "file": "apps/landing/src/assets/screenshots/visuals-record.webp",
       "mediaType": "image",

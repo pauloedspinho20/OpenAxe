@@ -27,6 +27,7 @@ import { blockInstanceLabel } from '../blockOptions'
 import { BlockActionSheet } from '../BlockActionSheet/BlockActionSheet'
 import { CopyToScenesDialog } from '../CopyToScenesDialog/CopyToScenesDialog'
 import { useSelection } from '../../../state/selection'
+import { useShortcutAction } from '../../../shortcuts/useAppShortcuts'
 import { useIsMobile } from '../../../hooks/useViewport'
 
 import styles from './GridEditor.module.css'
@@ -122,6 +123,7 @@ export function GridEditor({
   const isPluginShell = getShellKind() === 'plugin'
   const draggingJackRef = useRef<string | null>(null)
   const [tunerOpen, setTunerOpen] = useState(false)
+  useShortcutAction('tuner', { run: () => setTunerOpen((open) => !open), isOpen: () => tunerOpen })
   const isMobile = useIsMobile()
   const selectedBlockId = useSelection((s) => s.selectedBlockId)
   const selectionSource = useSelection((s) => s.selectionSource)
