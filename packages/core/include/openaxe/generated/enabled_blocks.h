@@ -99,7 +99,7 @@ inline constexpr bool IsInPalette(graph::BlockKind kind) {
     case graph::BlockKind::kSend: return true;
     case graph::BlockKind::kReturn: return true;
     case graph::BlockKind::kSynth: return true;
-    case graph::BlockKind::kLooper: return false;
+    case graph::BlockKind::kLooper: return true;
   }
   return false;
 }

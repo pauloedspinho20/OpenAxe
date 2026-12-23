@@ -40,6 +40,7 @@ add_library(openaxe_core STATIC
   src/api.cpp
   src/rig_switch.cpp
   src/serialization/json.cpp
+  src/serialization/channel_convert.cpp
   src/serialization/rig_state.cpp
   src/serialization/sha256.cpp
   src/serialization/base64.cpp

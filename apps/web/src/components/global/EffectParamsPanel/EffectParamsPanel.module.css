@@ -23,19 +23,35 @@
 .fields {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--sp-4);
+  gap: var(--fields-gap, var(--sp-5));
   align-items: flex-end;
 }
 
-@media (max-width: var(--mw-xl)) {
-  .fields {
+/* --mw-xl (1200px): CSS media queries do not expand custom properties. */
+@media (max-width: 1200px) {
+  .panel {
     gap: var(--sp-3);
+  }
+
+  .fields {
+    gap: var(--fields-gap, var(--sp-3));
+  }
+}
+
+/* Touch buttons in the inspector are wider, so tighten the knob gap on narrow tablets. */
+@media (pointer: coarse) and (max-width: 1023px) {
+  .panel {
+    gap: var(--sp-2);
+  }
+
+  .fields {
+    gap: var(--fields-gap, var(--sp-2));
   }
 }
 
 @media (max-width: var(--mw-lg)) {
   .fields {
-    gap: var(--sp-3);
+    gap: var(--fields-gap, var(--sp-3));
     justify-content: flex-start;
   }
 }

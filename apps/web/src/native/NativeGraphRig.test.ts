@@ -487,7 +487,7 @@ describe('preset scenes (issue #712)', () => {
       new Proxy(bridge, {
         get: (target, method: string) =>
           method === 'getState'
-            ? () => Promise.resolve({ ok: true, state })
+            ? () => Promise.resolve({ ok: true, state, changedScenes: [4, 5] })
             : method === 'scenes'
               ? (args: { op: string }) => {
                   calls.push({ call: 'scenes', ...args })
@@ -498,6 +498,7 @@ describe('preset scenes (issue #712)', () => {
     )
     const adopted = (await rig.adoptFromCore())!
     expect(adopted.hasChannels).toBe(true)
+    expect(adopted.changedScenes).toEqual([4, 5])
     const block = adopted.blocks[0]!
     expect(block).toMatchObject({ channel: 1, params: { input_level: 0.25 } })
     expect(block.channels!.map((c) => c?.params.input_level)).toEqual([

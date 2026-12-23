@@ -4,16 +4,8 @@ The part of issue #716 that no automated test covers: a real footswitch, a real 
 interface and your ears. Run it on the **web app** (Chrome or Edge), the **desktop app**
 and the **plugin** in a DAW. It takes about five minutes on each.
 
-Until the Looper is in the palette (issue #719), add it to the rig first. In a local web
-build (`pnpm dev`), run this in the browser console:
-
-```js
-const { useGraphStore } = await import('/src/state/graphStore.ts')
-useGraphStore.getState().addBlock('looper', 1, 6)
-```
-
-Then save the preset. For the desktop app, point it at that dev server
-(`pnpm dev:desktop:attach`). For the plugin, load the same preset from the shared library.
+Add a **Looper** from **Effects** after your amp and cab, and save the preset. The
+[user guide](https://openaxe-site.pages.dev/docs/looper) explains the block.
 
 ## Set up
 

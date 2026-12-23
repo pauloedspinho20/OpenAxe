@@ -12,6 +12,7 @@ import type { GraphRig } from '../../../engine/GraphRig'
 import type { BlockKind } from '../../../engine/blocks/Block'
 import {
   getParamSchema,
+  shownFields,
   getReverbRawSchemas,
   type ParamFieldSchema,
 } from '../../../effects/paramSchema'
@@ -25,6 +26,7 @@ import { BlockPresetBar } from '../BlockPresetBar/BlockPresetBar'
 import { EqCurve } from '../EqCurve/EqCurve'
 import { EqGraphicPanel } from '../EqGraphicPanel/EqGraphicPanel'
 import { SynthDetailsPanel } from '../SynthPanel/SynthDetailsPanel'
+import { LooperControls } from '../../looper/LooperControls'
 import { LooperLibrary } from '../../looper/LooperLibrary'
 import { knobMapping } from '../../../effects/knobTaper'
 import { ParamToggle } from '../../global/ParamToggle/ParamToggle'
@@ -168,6 +170,7 @@ function EffectDetailsDialogBody({
 }: Props & { label: string }) {
   const isReverb = kind === 'reverb'
   const block = blockId && rig ? rig.getBlock(blockId) : null
+  const bypassed = useGraphStore((s) => s.blocks.find((b) => b.id === blockId)?.bypass ?? false)
   const { values, setParam } = useBlockParamValues(blockId, block)
 
   const reverbAlgorithm = useGraphStore((s) =>
@@ -188,7 +191,7 @@ function EffectDetailsDialogBody({
     [open, kind, rig, blockId],
   )
   const isEqGraphic = kind === 'eq' && values.mode === 'graphic'
-  const visibleSchema = getParamSchema(kind, values).filter((f) => !f.visible || f.visible(values))
+  const visibleSchema = shownFields(getParamSchema(kind, values), values)
   const graphicFields = isEqGraphic ? visibleSchema.filter((f) => 'fader' in f && f.fader) : []
   const schema = visibleSchema.filter((f) => !graphicFields.includes(f))
 
@@ -238,7 +241,7 @@ function EffectDetailsDialogBody({
   // The knob armed for MIDI learn glows accent (see HardwareKnob's `highlighted`).
   const learningKey = useMidiStore((s) => s.learning?.actionKey)
 
-  const renderField = (field: ParamFieldSchema, size = 52, mappable = true) => {
+  const renderField = (field: ParamFieldSchema, size = 66, mappable = true) => {
     const description =
       field.description ??
       RAW_DESCRIPTION_OVERRIDES[reverbAlgorithm]?.[field.key] ??
@@ -297,6 +300,7 @@ function EffectDetailsDialogBody({
           formatValue={m.formatValue}
           size={size}
           description={description}
+          {...(field.disabled ? { disabled: true } : {})}
           onChange={(v) => setParam(field.key, m.fromKnob(v))}
           highlighted={
             mappable &&
@@ -374,6 +378,13 @@ function EffectDetailsDialogBody({
                 </div>
               )}
             </div>
+
+            {open && kind === 'looper' && rig && (
+              <div className={styles.section}>
+                <span className={styles.sectionTitle}>Loop</span>
+                <LooperControls rig={rig} muted={bypassed} />
+              </div>
+            )}
 
             {schema.length === 0 && rawSchemas.length === 0 ? (
               <p className={styles.empty}>This block has no editable parameters.</p>

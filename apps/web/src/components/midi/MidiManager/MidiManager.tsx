@@ -12,7 +12,7 @@ import { PRESET_SCENE_COUNT } from '../../../presets/scenes'
 import { getParamSchema } from '../../../effects/paramSchema'
 import { useGraphStore, type BlockInstance } from '../../../state/graphStore'
 import { LOOPER_ACTIONS } from '../../../engine/looper'
-import { BLOCK_OPTIONS, blockInstanceLabel } from '../../grid/blockOptions'
+import { blockInstanceLabel } from '../../grid/blockOptions'
 import { Dialog, HardwareButton, HelpIcon, Select } from '@openaxe/ui'
 import { startTour } from '../../../onboarding/tourRunner'
 import styles from './MidiManager.module.css'
@@ -162,11 +162,6 @@ function MidiManagerBody() {
     .flatMap((m) => (m.action.kind === 'scene' ? [{ ...m, scene: m.action.scene }] : []))
     .sort((a, b) => a.scene - b.scene)
   const paramMappings = mappings.filter((m) => m.action.kind === 'param')
-  // Until the Looper is in the palette (issue #719), only for a rig that has one.
-  const showLooper =
-    BLOCK_OPTIONS.some((o) => o.kind === 'looper') ||
-    blocks.some((b) => b.kind === 'looper') ||
-    mappings.some((m) => m.action.kind === 'looper')
 
   const handleOpenDeviceSettings = () => {
     closeManager()
@@ -241,15 +236,13 @@ function MidiManagerBody() {
             <MappingRow action={{ kind: 'prevSlot' }} />
           </div>
 
-          {showLooper && (
-            <div className={styles.section}>
-              <span className={styles.sectionTitle}>Looper</span>
-              {LOOPER_ACTIONS.map((command) => (
-                <MappingRow key={command} action={{ kind: 'looper', command }} />
-              ))}
-              <HoldNote />
-            </div>
-          )}
+          <div className={styles.section} data-tour="midi-looper">
+            <span className={styles.sectionTitle}>Looper</span>
+            {LOOPER_ACTIONS.map((command) => (
+              <MappingRow key={command} action={{ kind: 'looper', command }} />
+            ))}
+            <HoldNote />
+          </div>
 
           <div className={styles.section} data-tour="midi-learn">
             <span className={styles.sectionTitle}>Preset Triggers</span>

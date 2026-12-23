@@ -48,7 +48,7 @@ Get the plugin from the **[download page](/download)**: pick your operating syst
 
 OpenAxe is an **audio effect** (an amp), not an instrument. Put it on the track your guitar or bass is recorded on, and turn on input monitoring to play through it.
 
-To play the synth or control OpenAxe from a MIDI keyboard or controller, send MIDI to the plugin. Each DAW does this differently:
+To play the synth, or to control OpenAxe and its [Looper](/docs/looper) from a MIDI keyboard or controller, send MIDI to the plugin. Each DAW does this differently:
 
 - **REAPER**: insert OpenAxe on the guitar track. Arm a MIDI input on that track, or drag a **Route** from a MIDI track to it.
 - **Ableton Live**: put OpenAxe on the audio track. On a MIDI track, set **MIDI To** to that audio track, then **OpenAxe**.
@@ -58,9 +58,9 @@ Factory presets appear in your DAW's preset menu, and your DAW can automate Open
 
 ## Presets and scenes in the plugin
 
-Your DAW project stores the whole rig with its 8 [scenes](/docs/presets-and-scenes), and reopens on the scene that was active.
+Your DAW project stores the whole rig with its 8 [scenes](/docs/presets-and-scenes) and the [channels](/docs/amps-and-cabs#channels-a-to-d) of its amps and cabs, and reopens on the scene that was active.
 
-To change scene from the timeline or a footswitch, send the plugin MIDI and [map it](/docs/control/midi#map-a-footswitch-to-a-scene-or-preset). Scenes change with the plugin's window closed too. Presets need the window open, and take a moment because another rig loads.
+To change scene from the timeline or a footswitch, send the plugin MIDI and [map it](/docs/control/midi#map-a-footswitch-to-a-scene-or-preset). Scenes change with the plugin's window closed too, and so do the channels they use. There is no separate MIDI or automation control for channels. Presets need the window open, and take a moment because another rig loads.
 
 ## Your data in the plugin
 

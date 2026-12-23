@@ -9,6 +9,8 @@ playwright-report
 blob-report
 # CMake/CPack build trees (gitignored, same reason as above).
 packages/core/build
+# Git submodules: vendor code, never reformatted (it leaves them all "modified").
+packages/core/third_party
 apps/desktop/build
 packages/shared/build
 apps/android/build

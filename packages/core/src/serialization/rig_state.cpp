@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "base64.h"
+#include "channel_convert.h"
 #include "json.h"
 #include "openaxe/block.h"
 #include "openaxe/generated/enabled_blocks.h"
@@ -1081,14 +1082,23 @@ LoadOutcome LoadState(AudioEngine& engine, const char* json_text) {
     return outcome;
   }
 
+  // A document from before channels (#732): with scenes, their settings become channels.
+  // Without, a block's one setting is channel A, which it loads into anyway.
+  if (version == 2) {
+    if (const Value* scenes = root.Find("scenes"); scenes != nullptr && scenes->IsArray()) {
+      outcome.changed_scenes = ConvertToChannels(root);
+      blocks_doc = root.Find("blocks");
+      edges_doc = root.Find("edges");
+    }
+  }
+
   // ── Rebuild: clear first, exactly like applyPreset (#64) ────────────────
   engine.ClearTopology();
   engine.ClearMidiMappings();
   engine.DisableScenes();
   engine.DisableChannels();
-  const bool channels = version >= 3;
-  if (channels) engine.EnableChannels();
-  const Value* const assets = channels ? root.Find("assets") : nullptr;
+  engine.EnableChannels();
+  const Value* const assets = root.Find("assets");
 
   // Pass 1 - place every well-formed block, recording doc-id -> new id so
   // edges can reference blocks regardless of how ids renumber.

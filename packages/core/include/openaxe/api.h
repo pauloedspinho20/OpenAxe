@@ -811,7 +811,8 @@ void openaxe_release_unused_types(OpenAxeGraph* graph);
 // channel. Model, IR, param and trim calls work on the current scene's channel.
 //
 // openaxe_serialize_state stores all channels, as schemaVersion 3. openaxe_load_state
-// turns channels on for such a document and off for an older one.
+// turns channels on. The settings an older document has for each scene become channels,
+// with a second copy of a block that needs more than four (issue #732).
 #define OPENAXE_CHANNEL_COUNT 4
 
 // Tier 2: suspend audio around it. Before openaxe_enable_scenes: returns 0, with
@@ -944,6 +945,11 @@ const char* openaxe_state_missing_asset(OpenAxeGraph* graph, int32_t index);
 // list: valid until the next load on this graph.
 int32_t openaxe_state_unsupported_block_count(OpenAxeGraph* graph);
 const char* openaxe_state_unsupported_block(OpenAxeGraph* graph, int32_t index);
+
+// The scenes that sound different after the most recent openaxe_load_state, bit s for
+// scene s, because a document from before channels had more than four settings for a
+// block and its grid was full. 0 for any other document. A UI should name them.
+int32_t openaxe_state_changed_scenes(OpenAxeGraph* graph);
 
 // Whether this build contains the DSP for `kind` - the runtime view of
 // effects.config.json. A front end asserts its own generated block list

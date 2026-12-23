@@ -11,7 +11,7 @@ OpenAxe has no accounts and no server. Your presets, scenes, MIDI mappings, mode
 
 ### In the browser
 
-Everything is kept in that browser's site storage for `openaxe.pages.dev`: presets, scenes, MIDI mappings, set lists, your model library, and the downloaded models, impulse responses and media files themselves.
+Everything is kept in that browser's site storage for `openaxe.pages.dev`: presets, scenes, MIDI mappings, set lists, your model library, and saved loops, and the downloaded models, impulse responses and media files themselves.
 
 This means:
 
@@ -46,7 +46,7 @@ If you connect TONE3000, OpenAxe keeps a sign-in token so you stay connected:
 
 Open **Settings → Storage → User Data**.
 
-- **Export** saves everything to one file, `openaxe-backup-<date>.json`: presets with their scenes, the preset list, MIDI mappings, your TONE3000 library, the downloaded models and impulse responses, and your preferences. Media files (backing tracks, tabs) and your TONE3000 sign-in aren't included.
+- **Export** saves everything to one file, `openaxe-backup-<date>.json`: presets with their scenes, the preset list, MIDI mappings, your TONE3000 library, the downloaded models and impulse responses, and your preferences. Media files (backing tracks, tabs), saved loops and your TONE3000 sign-in aren't included. [Export the loops](/docs/looper#keep-a-loop) you want to keep.
 - **Import** loads a backup and **replaces everything** currently in the app, after you confirm with **Yes, Import & Replace Everything**. The app reloads when it's done.
 
 Use this to move to another browser or computer, or between the web app and the desktop app.

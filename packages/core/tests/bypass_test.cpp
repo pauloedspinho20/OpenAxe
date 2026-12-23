@@ -72,6 +72,8 @@ struct Rig {
 
   explicit Rig(const Case& c) {
     block = engine.AddBlock(c.kind, 0, 0);
+    // The checks compare against the input, so no level change.
+    engine.SetOutputTrim(block, 1.0f);
     OPENAXE_EXPECT(engine.Connect(kInRailId, 0, block, 0).ok);
     OPENAXE_EXPECT(engine.Connect(block, 0, kOutRailId, 0).ok);
     engine.Reset(kRate, kFrames);

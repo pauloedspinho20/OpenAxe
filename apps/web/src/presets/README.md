@@ -98,7 +98,7 @@ version-conflict errors.
 `presetIO.ts` covers sharing, since there's no cloud sync: `presetToJson`/`presetFromJson` (with
 real validation - malformed/hand-edited preset files fail with a specific message about which field
 is wrong, not a generic parse error) for the portable format, plus thin browser-only
-`downloadPresetAsFile`/`readPresetFromFile` helpers the UI/UX epic wires to buttons.
+`downloadPresetAsFile`/`readPresetsFromFile` helpers the UI/UX epic wires to buttons.
 
 ## Starter presets
 
@@ -118,6 +118,20 @@ start from the old `presets`, `presetBank`, `scenes` and `midi` stores:
   an older desktop app or plugin on the same disk keeps using them without touching the new ones.
 - Old backup files go through the same rules. Song links are added next to the old ones, in
   `SongTone.rig`.
+
+## Giving old presets channels (`toChannels.ts`, `move/planChannels.ts`)
+
+A preset without `hasChannels` is converted once (issue #732): on start by `addChannelsOnce()`, and when a
+backup or a preset file is imported.
+
+- `toChannels.ts` holds the rules for one preset. Up to 4 different settings of a block become its channels.
+  More need a copy of the block in series, and without room for that the preset splits in two. A bypassed
+  block still applies its input and output level, so those count and its other knobs do not.
+- `packages/core/src/serialization/channel_convert.cpp` has the same rules for DAW projects. Both run the
+  examples in `packages/core/tests/data/channel_conversion.json`: change the three together.
+- `planChannels.ts` moves the list, MIDI mappings and song links along. It is pure.
+- The presets, list and mappings from before are kept as `before-channels` in `rig-list`. That copy is written
+  first and stays `pending` until the last write, so an interrupted conversion starts again from it.
 
 ## Undo/redo and autosave (`src/state/undoStack.ts`, `autosave.ts`)
 

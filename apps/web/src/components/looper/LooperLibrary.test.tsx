@@ -11,7 +11,6 @@ import { kvClear } from '../../storage/kv'
 import { useGraphStore } from '../../state/graphStore'
 import { LooperControls } from './LooperControls'
 import { LooperLibrary } from './LooperLibrary'
-import { LiveLooperReadout } from './LooperReadout'
 
 const riff = { id: 'r', name: 'Riff', createdAt: 1, frames: 96_000, sampleRate: 48_000 }
 
@@ -151,24 +150,17 @@ describe('LooperLibrary', () => {
     expect((await screen.findAllByText('Solo (not on this device)')).length).toBeGreaterThan(0)
   })
 
-  it('says on the block when the linked loop is loading or missing', async () => {
+  it('says in the inspector when the linked loop is loading or missing', async () => {
     const rig = fakeRig({ state: 'empty' })
     let fail = () => {}
     rig.loopFiles.load.mockImplementation(
       () => new Promise((_, reject) => (fail = () => reject(new LoopFileError('missing')))),
     )
-    render(
-      <>
-        <LiveLooperReadout rig={rig} />
-        <LooperControls rig={rig} muted={false} />
-      </>,
-    )
+    render(<LooperControls rig={rig} muted={false} />)
     openLinkedLoop(rig, riff)
-    expect(await screen.findByText('Loading')).toBeInTheDocument()
-    expect(screen.getByText(/Loading “Riff”/)).toBeInTheDocument()
+    expect(await screen.findByText(/Loading “Riff”/)).toBeInTheDocument()
     await waitFor(() => expect(rig.loopFiles.load).toHaveBeenCalled())
     fail()
-    expect(await screen.findByText('Loop missing')).toBeInTheDocument()
-    expect(screen.getByText(/“Riff”, is not on this device/)).toBeInTheDocument()
+    expect(await screen.findByText(/“Riff”, is not on this device/)).toBeInTheDocument()
   })
 })

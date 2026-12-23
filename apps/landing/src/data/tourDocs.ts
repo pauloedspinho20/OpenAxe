@@ -14,6 +14,7 @@ export const TOUR_DOCS: Readonly<Record<string, string>> = {
   tone3000: '/docs/amps-and-cabs/tone3000',
   'scenes-presets': '/docs/presets-and-scenes',
   synth: '/docs/synth',
+  looper: '/docs/looper',
   midi: '/docs/control/midi',
   'camera-control': '/docs/control/camera',
   theory: '/docs/practice/theory',

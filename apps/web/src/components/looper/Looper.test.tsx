@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { parseLooperStatus, type LooperStatus } from '../../engine/looper'
 import type { GraphRig } from '../../engine/GraphRig'
+import { useGraphStore } from '../../state/graphStore'
 import { BlockCard } from '../grid/BlockCard/BlockCard'
 import { LooperControls } from './LooperControls'
 import { LooperReadout } from './LooperReadout'
@@ -91,16 +92,15 @@ describe('Looper readout and controls', () => {
     rerender(<LooperReadout status={status({ position: 61, length: 75 })} />)
     expect(screen.getByText('1:01 / 1:15')).toBeInTheDocument()
     rerender(<LooperReadout status={status()} muted />)
-    expect(screen.getByText('Muted')).toBeInTheDocument()
+    expect(screen.getByText('Muted · 1.5 / 4.0 s')).toBeInTheDocument()
   })
 
-  it('shows the state on the card, and names it for a screen reader', async () => {
+  it('names the state of the card for a screen reader', async () => {
     const rig = fakeRig(status({ state: 'recording', length: 0 }))
     const instance = { id: 'l', kind: 'looper' as const, row: 0, col: 0, params: {} }
     const { unmount } = render(<BlockCard instance={instance} rig={rig as unknown as GraphRig} />)
     await tick()
     expect(screen.getByRole('button', { name: /^Looper block, recording - / })).toBeInTheDocument()
-    expect(screen.getByText('2:00 left')).toBeInTheDocument()
     rig.status = status({ state: 'stopped' })
     await tick()
     expect(screen.getByRole('button', { name: /^Looper block, stopped - / })).toBeInTheDocument()
@@ -111,18 +111,35 @@ describe('Looper readout and controls', () => {
     expect(rig.getLooperStatus.mock.calls.length).toBeLessThanOrEqual(1)
   })
 
-  it('counts down to the bar, and says when a loop is off tempo or not saved', () => {
+  it('can be bypassed on the grid', () => {
+    const id = useGraphStore.getState().addBlock('looper', 0, 0)
+    const block = () => useGraphStore.getState().blocks.find((b) => b.id === id)!
+    render(<BlockCard instance={block()} rig={null} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Bypass Looper' }))
+    expect(block().bypass).toBe(true)
+  })
+
+  it('counts down to the bar', () => {
     const { rerender } = render(<LooperReadout status={status({ state: 'armed', beatsLeft: 3 })} />)
     expect(screen.getByText('In 3')).toBeInTheDocument()
-    rerender(<LooperReadout status={status({ state: 'recording', beatsLeft: 2, unsaved: true })} />)
+    rerender(<LooperReadout status={status({ state: 'recording', beatsLeft: 2 })} />)
     expect(screen.getByText('Ends in 2')).toBeInTheDocument()
+  })
+
+  it('says everything in the row of the state and the time', async () => {
+    const rig = fakeRig(status({ state: 'recording', unsaved: true }))
+    render(<LooperControls rig={rig} muted={false} />)
+    await tick()
     expect(screen.queryByText('Not saved')).toBeNull()
-    rerender(<LooperReadout status={status({ unsaved: true })} />)
-    expect(screen.getByText('Not saved')).toBeInTheDocument()
-    rerender(<LooperReadout status={status({ unsaved: true, offGrid: true })} />)
-    expect(screen.getByText('Off tempo')).toBeInTheDocument()
-    rerender(<LooperReadout status={status({ unsaved: true, offGrid: true })} size="panel" />)
-    expect(screen.getByText('Off tempo · Not saved')).toBeInTheDocument()
+    rig.status = status({ unsaved: true })
+    await tick()
+    const message = screen.getByText('Not saved')
+    expect(message.previousElementSibling).toBe(screen.getByRole('status'))
+    expect(message.nextElementSibling).toHaveTextContent('1.5 / 4.0 s')
+    rig.status = status({ unsaved: true, offGrid: true, halfSpeed: true })
+    await tick()
+    expect(message).toHaveTextContent('Turn off Half Speed to overdub · Off tempo · Not saved')
+    expect(message.title).toMatch(/^Turn off Half Speed to overdub\. The tempo is different now/)
   })
 
   it('can be cancelled while it waits for the bar', async () => {
@@ -140,7 +157,8 @@ describe('Looper readout and controls', () => {
     rig.status = status({ offGrid: true, meter: { bars: 2, numerator: 4, denominator: 4 } })
     await tick()
     // Two bars of 4/4 in 4 seconds.
-    expect(screen.getByText(/^This loop is 120 BPM in 4\/4\./)).toBeInTheDocument()
+    const message = screen.getByText('Off tempo: loop is 120 BPM in 4/4')
+    expect(message.title).toMatch(/^This loop is 120 BPM in 4\/4\. The tempo is different now/)
   })
 
   it('has a button for each action, and says why one is unavailable', async () => {
@@ -168,7 +186,7 @@ describe('Looper readout and controls', () => {
     rig.status = status({ halfSpeed: true, canRedo: true })
     await tick()
     expect(press('Overdub. Turn off Half Speed to overdub.')).toBeUndefined()
-    expect(screen.getByText('Turn off Half Speed to overdub.')).toBeInTheDocument()
+    expect(screen.getByText('Turn off Half Speed to overdub')).toBeInTheDocument()
     expect(press('Redo')).toMatchObject({ action: 'undo' })
 
     rig.status = status({ state: 'empty', length: 0 })

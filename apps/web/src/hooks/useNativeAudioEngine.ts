@@ -57,6 +57,17 @@ const IDLE: NativeAudioEngineState = {
   diError: null,
 }
 
+/** A project from before channels cannot become two, as a preset can (issue #732). */
+function warnChangedScenes(scenes: readonly number[]): void {
+  if (scenes.length === 0) return
+  const list = scenes.map((s) => s + 1).join(', ')
+  toast.error(`Check ${scenes.length === 1 ? 'scene' : 'scenes'} ${list}`, {
+    description:
+      'A block in this project had more than 4 settings, and there was no room for a second one. These scenes now use channel A of it.',
+    duration: 60_000,
+  })
+}
+
 const LATENCY_BUFFER: Record<string, number> = { interactive: 128, balanced: 256, playback: 512 }
 const TAP_FRAMES = 4096
 const SAMPLE_RATE = 48000
@@ -444,6 +455,7 @@ export function useNativeAudioEngine() {
                 hasChannels: adopted.hasChannels,
               })
             known = adopted.scenes?.scenes
+            warnChangedScenes(adopted.changedScenes)
           }
         }
         const { hasChannels, blocks } = useGraphStore.getState()

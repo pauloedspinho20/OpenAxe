@@ -107,27 +107,29 @@ function nextFrame(): Promise<void> {
   return new Promise((resolve) => requestAnimationFrame(() => resolve()))
 }
 
-function closeTrackedDialogs(): void {
-  for (const dialog of openedDialogs) {
-    switch (dialog) {
-      case 'tone3000':
-        useTone3000Browser.getState().closeBrowser()
-        break
-      case 'presets':
-        usePresetManager.getState().closeManager()
-        break
-      case 'midi':
-        useMidiManager.getState().closeManager()
-        break
-      case 'settings':
-        useSettingsStore.getState().closeSettings()
-        break
-      case 'global-mixer':
-        useGlobalMixerStore.getState().close()
-        break
-    }
+function closeDialog(dialog: TourDialogKind): void {
+  switch (dialog) {
+    case 'tone3000':
+      useTone3000Browser.getState().closeBrowser()
+      break
+    case 'presets':
+      usePresetManager.getState().closeManager()
+      break
+    case 'midi':
+      useMidiManager.getState().closeManager()
+      break
+    case 'settings':
+      useSettingsStore.getState().closeSettings()
+      break
+    case 'global-mixer':
+      useGlobalMixerStore.getState().close()
+      break
   }
-  openedDialogs.clear()
+  openedDialogs.delete(dialog)
+}
+
+function closeTrackedDialogs(): void {
+  for (const dialog of openedDialogs) closeDialog(dialog)
 }
 
 function removeEscapeGuard(): void {
@@ -244,6 +246,10 @@ export async function startTour(
           break
         }
       }
+      await nextFrame()
+    },
+    closeDialog: async (dialog: TourDialogKind) => {
+      closeDialog(dialog)
       await nextFrame()
     },
     waitForElement,

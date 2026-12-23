@@ -1,9 +1,9 @@
 ---
 title: Amps & cabs
-description: Load Neural Amp Modeler captures of amps, pedals and outboard gear, and impulse responses for cabinets.
+description: Load Neural Amp Modeler captures of amps, pedals and outboard gear, and impulse responses for cabinets, with 4 channels in every block.
 ---
 
-![An Amp block selected in the inspector showing model loader, input/output levels and tone stack](../../../assets/screenshots/doc-amp-inspector.webp)
+![An Amp block selected in the inspector showing its knobs, channels A to D, model loader and levels](../../../assets/screenshots/doc-amp-inspector.webp)
 
 OpenAxe's amps aren't simulations designed by hand. They're **captures**: Neural Amp Modeler models trained on real gear, played back by the open-source Neural Amp Modeler engine. Cabinets are **impulse responses** (IRs) of real speaker cabinets.
 
@@ -46,6 +46,33 @@ The model's own calibration is applied automatically.
 - **Input** and **Output** levels.
 
 To save processing on big models, lower **Settings → Sound → Neural Amp Modeler Quality**. It only affects models captured as "slimmable", such as most TONE3000 A2 captures.
+
+## Channels A to D
+
+Each of these blocks has 4 channels, **A** to **D**. A channel has its own model or IR and its own knobs, so one **Amp** block can hold your clean, crunch and lead amps.
+
+![The channels of an Amp block in Model Details, each with its model and the scenes that use it](../../../assets/screenshots/doc-amp-channels.webp)
+
+- **Pick a channel** with the letters in the inspector. The [scene](/docs/presets-and-scenes) you're on now uses it; the other scenes keep theirs.
+- **A channel you haven't used** has a dashed outline. It starts as a copy of the one you were on.
+- **Changing scene** changes the channel with no gap in the sound.
+
+When a block uses more than one channel, its letter shows on the grid.
+
+:::caution[A knob change is heard in every scene on that channel]
+The knobs belong to the channel, not to the scene. If scenes 1, 3 and 4 use channel A, turning up the bass on A changes all three. Point at a letter to see its scenes, or open **Model Details**. To change one scene only, put it on another channel first. Bypass always belongs to the scene.
+:::
+
+### Copy, swap and clear
+
+**Model Details** (**IR Details** on a cab) lists the 4 channels with their models and scenes. Press the button at the end of a row, or right-click a letter in the inspector:
+
+- **Use A in scenes** puts other scenes on the channel you're on.
+- **Copy** and **Paste** copy the model and knobs to another channel of the same block.
+- **Swap with** exchanges two channels. Scenes keep their letter, so they change sound.
+- **Clear** empties a channel that no scene uses.
+
+Channels you don't hear use memory, but no processing power. During a change, the old and new channel both run for a moment. On a slow computer or phone, a scene that changes two or more amps at once can crackle.
 
 ## Model details
 
