@@ -85,23 +85,14 @@ Before a gig:
 
 ## Coming from an older version
 
-Before version 0.24, a scene was a list of 8 preset slots, and every slot loaded a whole preset. Now the 8 scenes are inside the preset. OpenAxe moves your presets the first time you open the new version, and they sound the same:
+Before version 0.24, a scene was a list of 8 preset slots, and every slot loaded a whole preset. Now the 8 scenes are inside the preset, and version 0.24 starts fresh:
 
-- **An old scene whose presets had the same blocks** is now one preset. Its slots are the scenes, and different amps, models or IRs become [channels](/docs/amps-and-cabs#channels-a-to-d) of one block, up to 4.
-- **More than 4 settings of the same amp or cab** need a second copy of the block next to the first. Each scene switches on one of the two.
-- **An old scene that mixed different rigs**, or more than 4 models in one block, is split into several presets, one for each rig.
+- **Presets, scenes and MIDI mappings from older versions aren't carried over.** You start with the starter presets.
+- **Backups and preset files from older versions don't import.** OpenAxe tells you so and changes nothing.
+- **Your captures, IRs and media stay** in your library.
 
-A report shows where everything went.
+Backups from the new version don't open in older ones, so update the desktop app and the plugin together.
 
 :::caution[Check your footswitches]
-A switch that chose slots 1 to 8 now chooses scenes 1 to 8 of the current preset. Where an old scene was split, some of its sounds are in another preset, so the same switch can give a different sound. Look up those scenes in the report before you play live, and map a switch to **Next Preset** or to the preset's number.
+Map your switches again before you play live. A switch for slots 1 to 8 now chooses scenes 1 to 8 of the current preset. To change preset, map one to **Next Preset** or to a preset's number.
 :::
-
-Your old presets, scenes and MIDI mappings are kept. In **Settings → Storage → Presets from before 8 scenes** you can:
-
-- **What Moved** shows the report again.
-- **Export Old Copy** saves a file that older versions can import.
-- **Restore** converts the old copy again. This replaces the presets you have now.
-- **Delete Old Copy** removes it for good.
-
-Old backups and preset files still import. Backups from the new version don't open in older ones, so update the desktop app and the plugin together.

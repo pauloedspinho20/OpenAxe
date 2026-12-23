@@ -122,7 +122,7 @@ describe('components/GridEditor', () => {
   describe('the IN/OUT rail meters (issue #385)', () => {
     it('always shows the output rail as a stereo L/R pair', () => {
       render(<GridEditor {...baseProps} />)
-      expect(screen.getByText('Output')).toBeInTheDocument()
+      expect(screen.getAllByText('Output')).toHaveLength(2) // the knob and the meter
       // One stereo pair on the output rail only (input is mono 'l' here).
       expect(screen.getAllByText('L')).toHaveLength(1)
       expect(screen.getAllByText('R')).toHaveLength(1)
@@ -139,7 +139,7 @@ describe('components/GridEditor', () => {
       useIOStore.setState({ inputChannel: 'stereo' })
       render(<GridEditor {...baseProps} />)
       expect(screen.getByText('Input')).toBeInTheDocument()
-      expect(screen.getByText('Output')).toBeInTheDocument()
+      expect(screen.getAllByText('Output')).toHaveLength(2) // the knob and the meter
       // Input pair + output pair.
       expect(screen.getAllByText('L')).toHaveLength(2)
       expect(screen.getAllByText('R')).toHaveLength(2)
@@ -184,7 +184,7 @@ describe('components/GridEditor', () => {
         expect(container.querySelectorAll('[class*="mediumWrap"]')).toHaveLength(1)
         expect(container.querySelectorAll('[class*="stereoMediumBar"]')).toHaveLength(2)
         expect(screen.getByText('Input')).toBeInTheDocument()
-        expect(screen.getByText('Output')).toBeInTheDocument()
+        expect(screen.getAllByText('Output')).toHaveLength(2) // the knob and the meter
         expect(screen.getByText('L')).toBeInTheDocument()
         expect(screen.getByText('R')).toBeInTheDocument()
       } finally {

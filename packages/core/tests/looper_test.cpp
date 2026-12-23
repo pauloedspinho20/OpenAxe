@@ -1736,7 +1736,21 @@ void TestEngineScenes() {
 
 }  // namespace
 
+// A stopped transport is told to the clock before every buffer, also while the metronome
+// drives it: it must not stop it.
+static void TestStoppedHostLeavesTheMetronome() {
+  openaxe::core::BarClock clock;
+  clock.Reset(48000.0);
+  clock.EndBuffer(true);
+  clock.SetHost(false, 0.0);
+  OPENAXE_EXPECT(clock.Running());
+  clock.EndBuffer(false);
+  clock.SetHost(false, 0.0);
+  OPENAXE_EXPECT(!clock.Running());
+}
+
 int main() {
+  TestStoppedHostLeavesTheMetronome();
   TestStateTable();
   TestRecordTiming();
   TestLongestLoop();

@@ -24,6 +24,7 @@ namespace {
 // The most one poll moves: about 20 ms of waiting for the audio thread at 48 kHz.
 constexpr int32_t kStepFrames = 65536;
 constexpr int kAudioTimeoutMs = 250;
+constexpr int kIdleTimeoutMs = 10;
 constexpr int kReadTries = 3;
 // Polls that find a fade still running before the old loop is cut off, or a save given up.
 constexpr int kFadeTries = 50;
@@ -264,12 +265,12 @@ void LoopFiles::Cancel() {
 }
 
 int LoopFiles::Transfer(int op, int offset, float* audio, int frames) {
-  if (!idle_audio_) {
-    const int result = openaxe_looper_transfer_wait(host_.graph(), op, offset, audio, frames, kAudioTimeoutMs);
-    if (result != OPENAXE_LOOP_NOT_RUN) return result;
-    idle_audio_ = true;
-  }
-  int result = 0;
+  // Asked again each time, but only briefly once nothing was processing audio: it may
+  // have started since.
+  const int timeout = idle_audio_ ? kIdleTimeoutMs : kAudioTimeoutMs;
+  int result = openaxe_looper_transfer_wait(host_.graph(), op, offset, audio, frames, timeout);
+  idle_audio_ = result == OPENAXE_LOOP_NOT_RUN;
+  if (!idle_audio_) return result;
   // Without audio no fade ever ends, so a load does not wait for one.
   if (op == OPENAXE_LOOP_LOAD_BEGIN) offset = 1;
   host_.suspended([&] { result = openaxe_looper_transfer(host_.graph(), op, offset, audio, frames); });

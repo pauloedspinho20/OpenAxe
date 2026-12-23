@@ -4,7 +4,7 @@
   gap: var(--sp-2);
   padding: var(--sp-2);
   margin: 0 var(--sp-4);
-  border: 1px solid var(--seam-strong);
+  border: 0;
   border-radius: var(--r-lg);
   background: var(--panel);
   box-shadow: var(--shadow-panel);

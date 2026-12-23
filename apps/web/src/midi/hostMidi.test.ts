@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useGraphStore } from '../state/graphStore'
+import { useMidiManager } from '../state/midiManager'
 import { useMidiStore } from '../state/midiStore'
 
 const { hostMidi, nextPreset } = vi.hoisted(() => ({ hostMidi: vi.fn(), nextPreset: vi.fn() }))
@@ -11,7 +12,8 @@ vi.mock('../native/openaxe', async (original) => ({
 }))
 
 const { SceneNavigator } = await import('../scenes/sceneNavigator')
-const { armLearn, autoConnectIfPermitted, disconnectMidi } = await import('./midiAccess')
+const { armLearn, autoConnectIfPermitted, disconnectMidi, onMidiNote } =
+  await import('./midiAccess')
 
 let events: number[][] = []
 let engine = { sceneChanges: 4, scene: 0 }
@@ -69,6 +71,22 @@ describe('MIDI from the DAW', () => {
       [0xb0, 30, 0],
     ]
     await vi.waitFor(() => expect(sentMaps().at(-1)).toEqual([{ ...pedal, hasRelease: true }]))
+  })
+
+  it('keeps the engine off the pedals while mappings are edited, and off notes others take', () => {
+    const held = () =>
+      hostMidi.mock.calls.flatMap(([args]) => (args.op === 'hold' ? [args.what] : []))
+    const maps = sentMaps().length
+    expect(held()).toEqual(['none'])
+    useMidiManager.setState({ open: true })
+    useMidiManager.setState({ open: false })
+    const stop = onMidiNote(() => true)
+    armLearn({ kind: 'slot', slot: 7 })
+    useMidiStore.getState().cancelLearn()
+    stop()
+    expect(held()).toEqual(['none', 'all', 'none', 'notes', 'all', 'notes', 'none'])
+    // The DAW saves the mappings with the project, so they stay as they are.
+    expect(sentMaps()).toHaveLength(maps)
   })
 
   it('follows the scene the engine changed to, without changing it a second time', async () => {

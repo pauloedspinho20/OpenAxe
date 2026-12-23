@@ -80,7 +80,7 @@ class LoopFiles {
   int32_t at_ = 0;       // frames moved so far
   int tries_ = 0;
   int waits_ = 0;
-  bool idle_audio_ = false;  // nothing was processing audio during this task
+  bool idle_audio_ = false;  // nothing was processing audio at the last transfer
 };
 
 }  // namespace openaxe

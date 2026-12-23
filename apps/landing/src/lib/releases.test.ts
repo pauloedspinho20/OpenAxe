@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  androidApk,
   assetArtifact,
   assetDescription,
   assetOs,
@@ -89,6 +90,18 @@ describe('downloadMatrix', () => {
     expect(m.linux.desktop[0]!.size).toBe('17.6 MB')
     expect(m.linux.plugin).toEqual([])
     expect(m.win).toEqual({ desktop: [], plugin: [] })
+  })
+})
+
+describe('androidApk', () => {
+  it('finds the APK, which belongs to no desktop OS', () => {
+    const r = release('v0.24.0', ['openaxe-desktop-0.24.0.dmg', 'openaxe-android-0.24.0.apk'])
+    expect(androidApk(r)).toMatchObject({ format: '.apk', description: 'Android app' })
+    expect(downloadMatrix(r).linux).toEqual({ desktop: [], plugin: [] })
+  })
+
+  it('is null in a release without one', () => {
+    expect(androidApk(release('v0.19.0', ['a.dmg']))).toBeNull()
   })
 })
 

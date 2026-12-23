@@ -3,8 +3,8 @@
   align-items: center;
   gap: var(--sp-2);
   padding: var(--sp-2);
-  margin: var(--sp-2) var(--sp-4) 0;
-  border: 1px solid var(--seam-strong);
+  margin: var(--sp-4) var(--sp-4) 0;
+  border: 0;
   border-radius: var(--r-lg);
   background: var(--panel);
   box-shadow: var(--shadow-panel);

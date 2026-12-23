@@ -63,9 +63,9 @@ To share or keep one preset, open the **Preset Manager** and use **Export**. You
 
 A model you train in CAPTURE can be **Saved to Library** (kept with your other models), **Loaded into Rig**, or saved as a file with **Download .nam**.
 
-### Presets from before 8 scenes
+### Older versions
 
-When version 0.24 moved your presets into the new format, it kept the old ones. **Settings → Storage → Presets from before 8 scenes** can export, restore or delete that copy. See [Coming from an older version](/docs/presets-and-scenes#coming-from-an-older-version).
+Version 0.24 changed what a preset is and starts fresh. Presets, backups and preset files from older versions can't be opened in it. See [Coming from an older version](/docs/presets-and-scenes#coming-from-an-older-version).
 
 ## Free up space or start over
 

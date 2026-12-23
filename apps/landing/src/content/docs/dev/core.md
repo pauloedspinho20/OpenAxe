@@ -274,9 +274,8 @@ Field notes:
   block's one setting is channel A, and the different settings its scenes use
   become A to D. More than four need a second copy of the block next to it; when
   the grid has no room, the first four stay and `openaxe_state_changed_scenes`
-  names the scenes that lost theirs. The rules are in `channel_convert.cpp`, and
-  the web's `toChannels.ts` is tested with the same examples
-  (`tests/data/channel_conversion.json`).
+  names the scenes that lost theirs. The rules are in `channel_convert.cpp`,
+  with examples in `tests/data/channel_conversion.json`.
 - **`automationSlots`** (issue #121, optional) maps automation slots to the
   blocks they are bound to: `{"3": {"blockId": "0"}, "11": {"blockId": "1"}}`.
   Slot 0 is permanently the master bus and never appears; values don't ride

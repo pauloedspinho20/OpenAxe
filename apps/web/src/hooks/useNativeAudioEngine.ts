@@ -647,6 +647,14 @@ export function useNativeAudioEngine() {
     setState(IDLE)
   }, [runExclusive])
 
+  // Android's notification has a Stop button, which stops the engine without the page.
+  useEffect(() => {
+    if (state.status !== 'ready') return
+    const onStopped = () => void powerOff()
+    window.addEventListener('openaxe-audio-stopped', onStopped)
+    return () => window.removeEventListener('openaxe-audio-stopped', onStopped)
+  }, [state.status, powerOff])
+
   // The shared UI (App/GridEditor) reads the stereo rail meters as
   // analyserL/analyserR (issue #385) - the same names the web engine provides.
   // This hook's historic singular `analyser` predates the stereo meters and

@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { getOpenAxe } from '../native/openaxe'
 
-import { STORE_PRESETS, STORE_ASSETS } from './db'
+import { STORE_RIGS, STORE_ASSETS } from './db'
 import { kvClear, kvDelete, kvGet, kvGetAll, kvGetAllKeys, kvPut } from './kv'
 
 vi.mock('../native/openaxe', () => ({
@@ -69,24 +69,24 @@ describe('kv storage', () => {
 
   afterEach(async () => {
     vi.mocked(getOpenAxe).mockReturnValue(null)
-    await kvClear(STORE_PRESETS)
+    await kvClear(STORE_RIGS)
     await kvClear(STORE_ASSETS)
   })
 
   describe('the web build, which must keep working exactly as before', () => {
     it('round-trips through IndexedDB', async () => {
-      await kvPut(STORE_PRESETS, { id: 'p1', name: 'Crunch' })
-      expect(await kvGet(STORE_PRESETS, 'p1')).toEqual({ id: 'p1', name: 'Crunch' })
+      await kvPut(STORE_RIGS, { id: 'p1', name: 'Crunch' })
+      expect(await kvGet(STORE_RIGS, 'p1')).toEqual({ id: 'p1', name: 'Crunch' })
 
-      await kvPut(STORE_PRESETS, { id: 'p2', name: 'Clean' })
-      expect(await kvGetAllKeys(STORE_PRESETS)).toEqual(expect.arrayContaining(['p1', 'p2']))
-      expect(await kvGetAll(STORE_PRESETS)).toHaveLength(2)
+      await kvPut(STORE_RIGS, { id: 'p2', name: 'Clean' })
+      expect(await kvGetAllKeys(STORE_RIGS)).toEqual(expect.arrayContaining(['p1', 'p2']))
+      expect(await kvGetAll(STORE_RIGS)).toHaveLength(2)
 
-      await kvDelete(STORE_PRESETS, 'p1')
-      expect(await kvGet(STORE_PRESETS, 'p1')).toBeUndefined()
+      await kvDelete(STORE_RIGS, 'p1')
+      expect(await kvGet(STORE_RIGS, 'p1')).toBeUndefined()
 
-      await kvClear(STORE_PRESETS)
-      expect(await kvGetAll(STORE_PRESETS)).toHaveLength(0)
+      await kvClear(STORE_RIGS)
+      expect(await kvGetAll(STORE_RIGS)).toHaveLength(0)
     })
 
     it('stores out-of-line values under the key it is given', async () => {
@@ -98,7 +98,7 @@ describe('kv storage', () => {
     })
 
     it('really writes to IndexedDB, not just to something kv can read back', async () => {
-      await kvPut(STORE_PRESETS, { id: 'p3', name: 'Lead' })
+      await kvPut(STORE_RIGS, { id: 'p3', name: 'Lead' })
 
       // Read it straight out of IndexedDB, bypassing kv entirely — otherwise
       // this suite would pass just as happily against an in-memory map, and
@@ -108,10 +108,7 @@ describe('kv storage', () => {
         open.onerror = () => reject(open.error)
         open.onsuccess = () => {
           const db = open.result
-          const request = db
-            .transaction(STORE_PRESETS, 'readonly')
-            .objectStore(STORE_PRESETS)
-            .get('p3')
+          const request = db.transaction(STORE_RIGS, 'readonly').objectStore(STORE_RIGS).get('p3')
           request.onerror = () => reject(request.error)
           request.onsuccess = () => {
             resolve(request.result)
@@ -128,26 +125,26 @@ describe('kv storage', () => {
       const bridge = makeFakeBridge()
       vi.mocked(getOpenAxe).mockReturnValue(bridge as never)
 
-      await kvPut(STORE_PRESETS, { id: 'p1', name: 'Crunch' })
+      await kvPut(STORE_RIGS, { id: 'p1', name: 'Crunch' })
       expect(bridge.storagePut).toHaveBeenCalledWith({
-        store: 'presets',
+        store: 'rigs',
         key: 'p1',
         value: JSON.stringify({ id: 'p1', name: 'Crunch' }),
       })
-      expect(await kvGet(STORE_PRESETS, 'p1')).toEqual({ id: 'p1', name: 'Crunch' })
+      expect(await kvGet(STORE_RIGS, 'p1')).toEqual({ id: 'p1', name: 'Crunch' })
 
-      await kvDelete(STORE_PRESETS, 'p1')
-      expect(await kvGet(STORE_PRESETS, 'p1')).toBeUndefined()
+      await kvDelete(STORE_RIGS, 'p1')
+      expect(await kvGet(STORE_RIGS, 'p1')).toBeUndefined()
     })
 
     it('writes nothing to IndexedDB, so the two backends cannot drift', async () => {
       const bridge = makeFakeBridge()
       vi.mocked(getOpenAxe).mockReturnValue(bridge as never)
-      await kvPut(STORE_PRESETS, { id: 'native-only', name: 'X' })
+      await kvPut(STORE_RIGS, { id: 'native-only', name: 'X' })
 
       // Same read, but back on the web path: IndexedDB must not have it.
       vi.mocked(getOpenAxe).mockReturnValue(null)
-      expect(await kvGet(STORE_PRESETS, 'native-only')).toBeUndefined()
+      expect(await kvGet(STORE_RIGS, 'native-only')).toBeUndefined()
     })
 
     it('renames presetBank, whose camelCase the native store cannot hold', async () => {
@@ -172,17 +169,17 @@ describe('kv storage', () => {
       })
       // A preset written by a newer build, or a file truncated by a crash,
       // costs that row and not the whole list.
-      expect(await kvGetAll(STORE_PRESETS)).toEqual([{ id: 'good' }, { id: 'also-good' }])
+      expect(await kvGetAll(STORE_RIGS)).toEqual([{ id: 'good' }, { id: 'also-good' }])
     })
 
     it('throws when the native bridge reports a write or clear failure', async () => {
       const bridge = makeFakeBridge()
       vi.mocked(getOpenAxe).mockReturnValue(bridge as never)
       bridge.storagePut.mockResolvedValueOnce({ ok: false, error: 'disk full' } as never)
-      await expect(kvPut(STORE_PRESETS, { id: 'p1', name: 'Crunch' })).rejects.toThrow('disk full')
+      await expect(kvPut(STORE_RIGS, { id: 'p1', name: 'Crunch' })).rejects.toThrow('disk full')
 
       bridge.storageClear.mockResolvedValueOnce({ ok: false, error: 'permission denied' } as never)
-      await expect(kvClear(STORE_PRESETS)).rejects.toThrow('permission denied')
+      await expect(kvClear(STORE_RIGS)).rejects.toThrow('permission denied')
     })
   })
 })

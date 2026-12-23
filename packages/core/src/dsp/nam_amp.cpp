@@ -217,6 +217,7 @@ void NamAmp::Prepare(double sample_rate, int max_buffer_size, bool settle) {
   if (!needs_converter) {
     dsp_->Reset(sample_rate, max_buffer_size);
     processing_sample_rate_ = sample_rate;
+    model_max_block_ = max_buffer_size;
     return;
   }
 
@@ -233,6 +234,7 @@ void NamAmp::Prepare(double sample_rate, int max_buffer_size, bool settle) {
   dsp_->Reset(model_rate, model_max_block);
   resampler_ = std::move(resampler);
   processing_sample_rate_ = model_rate;
+  model_max_block_ = model_max_block;
 }
 
 int NamAmp::UsualLatency(double sample_rate, int max_buffer_size) {
@@ -513,7 +515,9 @@ struct NamModelLoader::State {
       into.SetSlimSize(slim_size);
     }
     into.Prepare(sample_rate, max_buffer_size, false);
-    const int buffer = std::max(1, std::min(max_buffer_size, kSettleFramesPerStep));
+    // Not max_buffer_size: a model behind a converter is prepared for its own rate's
+    // blocks, which are shorter when the engine runs faster.
+    const int buffer = std::max(1, std::min(into.model_max_block_, kSettleFramesPerStep));
     silence.assign(static_cast<size_t>(buffer), 0.0f);
     out.assign(silence.size() * static_cast<size_t>(std::max(1, into.dsp_->NumOutputChannels())), 0.0f);
     frames_left = std::max(into.dsp_->GetPrewarmSamples(), kMinTimedFrames);

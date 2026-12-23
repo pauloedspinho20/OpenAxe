@@ -90,17 +90,12 @@ export interface MediaItem {
 export type LearnStatus = 'wishlist' | 'learning' | 'learned'
 
 /**
- * Song -> rig tone link. `scene` is a scene index (0-63); `sections` maps a
- * section key - "start", a tab's section bar ("bar:12") or a backing track's
- * marker id - to a slot (0-7) of that scene.
+ * Song -> rig tone link (issue #712). `rig` maps a section key - "start", a tab's
+ * section bar ("bar:12") or a backing track's marker id - to a preset and scene.
  */
 export interface SongTone {
-  /** From before presets held scenes; kept, but only read by the move (presets/move/). */
-  scene: number | null
-  sections: Record<string, number>
-  /** Switch slots automatically at sections during playback. */
+  /** Switch presets and scenes automatically at sections during playback. */
   follow: boolean
-  /** The preset and scene of each section, by the same keys (issue #712). */
   rig?: Record<string, RigTone>
 }
 

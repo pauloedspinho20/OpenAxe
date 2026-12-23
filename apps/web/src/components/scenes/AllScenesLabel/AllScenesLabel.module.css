@@ -7,9 +7,3 @@
   text-align: center;
   white-space: nowrap;
 }
-
-/* Two lines, for the rail: one would run into its connector. */
-.stacked {
-  width: min-content;
-  white-space: normal;
-}

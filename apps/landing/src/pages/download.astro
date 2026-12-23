@@ -5,6 +5,7 @@ import { WEB_APP_URL } from '../data/site'
 import DownloadPicker from '../islands/DownloadPicker'
 import Base from '../layouts/Base.astro'
 import {
+  androidApk,
   checksumsUrl,
   downloadMatrix,
   formatDate,
@@ -29,7 +30,9 @@ const history = RELEASES.map((release) => ({
   url: release.html_url,
   checksums: checksumsUrl(release),
   matrix: downloadMatrix(release),
+  apk: androidApk(release),
 }))
+const apk = LATEST ? androidApk(LATEST) : null
 ---
 
 <Base
@@ -91,6 +94,20 @@ const history = RELEASES.map((release) => ({
               <a href="/docs/getting-started/plugin">Plugin install guide</a>
             </p>
           </Callout>
+          {apk && (
+            <Callout title="Android">
+              <p>
+                <a href={apk.url} download>
+                  Download the Android app
+                </a>{' '}
+                ({apk.format}, {apk.size}). It is an early version for Android 10 and newer.
+              </p>
+              <p>
+                Open the file on your phone, and allow your browser to install apps when Android
+                asks. For an update, download the new file and install it over the old one.
+              </p>
+            </Callout>
+          )}
           <Callout variant="tip" title="Check a download">
             <p>
               Compare the file with the release's SHA-256 checksums: <code>shasum -a 256</code> on
@@ -120,6 +137,14 @@ const history = RELEASES.map((release) => ({
                         </span>
                       </a>
                     )),
+                  )}
+                  {release.apk && (
+                    <a href={release.apk.url} download>
+                      {release.apk.description}{' '}
+                      <span>
+                        ({release.apk.format}, {release.apk.size})
+                      </span>
+                    </a>
                   )}
                   <p class="links">
                     <a href={release.checksums}>Checksums</a> ·{' '}

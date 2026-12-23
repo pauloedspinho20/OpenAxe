@@ -4207,7 +4207,7 @@ void AudioEngine::ImportSessionStateFrom(const AudioEngine& other) {
 
   ClearMidiMappings();
   for (const auto& mapping : other.ListMidiMappings()) {
-    AddMidiMapping(mapping.match, mapping.action);
+    AddMidiMapping(mapping.match, mapping.action, mapping.has_release);
   }
   if (const auto target = other.MidiLearnTarget()) {
     ArmMidiLearn(*target);
@@ -4952,6 +4952,8 @@ void AudioEngine::DropUnusedVoices(BlockState& state) {
     }
     state.lanes[LaneIndex(slot)].store(nullptr, std::memory_order_release);
     owner.reset();
+    // The slot is free now, so nothing may free what it holds next.
+    std::erase_if(state.retired, [&](const BlockState::Retired& old) { return old.slot == slot; });
   }
 }
 

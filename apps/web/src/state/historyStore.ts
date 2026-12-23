@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { UndoStack } from './undoStack'
 import { useGraphStore, type GraphState } from './graphStore'
 import { applyPreset, toInstance } from '../presets/apply'
+import { applyEdit } from '../presets/applyEdit'
 import type { Preset, PresetBlockData, PresetEdgeData, PresetRig } from '../presets/types'
 import type { PresetScene } from '../presets/types'
 import { currentScenes } from '../presets/scenes'
@@ -305,6 +306,11 @@ async function restoreSnapshot(snapshot: GraphSnapshot): Promise<void> {
       activeScene: snapshot.activeScene ?? 0,
     }),
     ...(snapshot.hasChannels && { hasChannels: true }),
+  }
+  try {
+    if (await applyEdit(t.context, preset, t.rig, useGraphStore)) return
+  } catch (err) {
+    console.warn('[history] could not change the rig in place, building it anew:', err)
   }
   await applyPreset(t.context, preset, t.rig, useGraphStore)
 }

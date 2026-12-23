@@ -1,4 +1,3 @@
-import { AllScenesLabel } from '../../scenes/AllScenesLabel/AllScenesLabel'
 import { useCallback, useMemo, useRef, useState } from 'react'
 
 import type { AudioEngineActions, AudioEngineState } from '@/hooks/useAudioEngine'
@@ -71,8 +70,8 @@ function RailMasterKnob() {
   const setMasterLevel = useGraphStore((s) => s.setMasterLevel)
   return (
     <HardwareKnob
-      label="Preset"
-      description="Current preset output level (saved per preset)"
+      label="Output"
+      description="Changing this changes it in all 8 scenes of the preset"
       value={masterLevel}
       max={1.5}
       defaultValue={1}
@@ -588,7 +587,6 @@ export function GridEditor({
             />
 
             <RailMasterKnob />
-            <AllScenesLabel stacked />
 
             <LiveStereoMeter
               label="Output"

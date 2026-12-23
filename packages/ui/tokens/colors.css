@@ -16,6 +16,13 @@
   --seam-strong: rgb(255 255 255 / 12%);
   --highlight: rgb(255 255 255 / 4%);
 
+  /* Status LEDs */
+  --led-on: #5fdc7a;
+  --led-warn: #ffb020;
+  --led-hot: #ff3b30;
+  --led-hot-bright: #ff6a57;
+  --led-off: #2a2a28;
+
   /* Text */
   --ink-1: #eeece6;
   --ink-2: #8f8d86;
@@ -50,6 +57,13 @@
   --seam-strong: rgb(0 0 0 / 16%);
   --highlight: rgb(255 255 255 / 60%);
 
+  /* Status LEDs */
+  --led-on: #27b546;
+  --led-warn: #ffb020;
+  --led-hot: #ff3b30;
+  --led-hot-bright: #ff6a57;
+  --led-off: #2a2a28;
+
   --ink-1: #201f1a;
   --ink-2: #6b6a62;
   --ink-3: #a6a297;
@@ -68,7 +82,7 @@
   --state-hover: #faf7f0;
 
   /* Brand: the logo cap's gold (wordmark accent) */
-  --brand-gold: #806b46;
+  --brand-gold: #d2bc96;
 }
 
 :root {
@@ -94,13 +108,6 @@
   /* Danger / error */
   --danger-surface: rgb(255 59 48 / 12%);
   --danger-border: rgb(255 59 48 / 40%);
-
-  /* Status LEDs */
-  --led-on: #5fdc7a;
-  --led-warn: #ffb020;
-  --led-hot: #ff3b30;
-  --led-hot-bright: #ff6a57;
-  --led-off: #2a2a28;
 
   /* Semantic state aliases */
   --state-on: var(--led-on);

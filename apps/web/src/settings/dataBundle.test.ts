@@ -5,6 +5,7 @@ import { Tone3000Library, useTone3000Library } from '../tone3000/library'
 import { clearTokens, setTokens } from '../tone3000/client'
 import {
   clearStore,
+  LEGACY_STORES,
   STORE_ASSETS,
   STORE_LIBRARY,
   STORE_LOOPS,
@@ -138,7 +139,6 @@ describe('dataBundle', () => {
       expect(bundle.version).toBe(3)
       expect(bundle.presets).toHaveLength(1)
       expect(bundle.presets[0]!.name).toBe('Clean')
-      expect(bundle.sceneBank).toBeNull()
       expect(bundle.presetBank?.slots[0]).toBe('p1')
       expect(bundle.midiConfig.selectedInputId).toBe('input-1')
       expect(bundle.library).toHaveLength(1)
@@ -186,11 +186,15 @@ describe('dataBundle', () => {
       await expect(readDataBundleFromFile(file)).rejects.toThrow(/version/)
     })
 
+    it.each([1, 2])('refuses a backup from before channels (version %i)', async (version) => {
+      const file = new File([JSON.stringify({ version, presets: [] })], 'old.json')
+      await expect(readDataBundleFromFile(file)).rejects.toThrow(/older version of OpenAxe/)
+    })
+
     it('fills defaults for optional fields', async () => {
-      const file = new File([JSON.stringify({ version: 1 })], 'min.json')
+      const file = new File([JSON.stringify({ version: 3 })], 'min.json')
       const parsed = await readDataBundleFromFile(file)
       expect(parsed.presets).toEqual([])
-      expect(parsed.sceneBank).toBeNull()
       expect(parsed.presetBank).toBeNull()
       expect(parsed.midiConfig).toEqual(DEFAULT_MIDI_CONFIG)
       expect(parsed.library).toEqual([])
@@ -213,7 +217,7 @@ describe('dataBundle', () => {
       const file = new File(
         [
           JSON.stringify({
-            version: 1,
+            version: 3,
             sound: {
               midiEngine: 'core',
               activeSoundFontId: 'gone',
@@ -242,7 +246,7 @@ describe('dataBundle', () => {
 
     it('coerces onboardingDismissed to a boolean and preserves a string theme', async () => {
       const file = new File(
-        [JSON.stringify({ version: 1, onboardingDismissed: 'yes', theme: 'light' })],
+        [JSON.stringify({ version: 3, onboardingDismissed: 'yes', theme: 'light' })],
         'min.json',
       )
       const parsed = await readDataBundleFromFile(file)
@@ -253,10 +257,9 @@ describe('dataBundle', () => {
 
   function minimalBundle(): DataBundle {
     return {
-      version: 1,
+      version: 3,
       exportedAt: Date.now(),
       presets: [],
-      sceneBank: null,
       presetBank: null,
       midiConfig: { ...DEFAULT_MIDI_CONFIG },
       library: [],
@@ -324,6 +327,11 @@ describe('dataBundle', () => {
       expect(useIOStore.getState().inputChannel).toBe('stereo')
       expect(useIOStore.getState().latencyHint).toBe('balanced')
       expect(useSettingsStore.getState().namQuality).toBe(0.75)
+    })
+
+    it('writes an empty preset list, so that no starters are added on the next start', async () => {
+      await importDataBundle(minimalBundle())
+      expect((await loadPresetBank())?.slots.every((slot) => slot === null)).toBe(true)
     })
 
     it('round-trips the General tab, sound engine, output channel, tempo and VISUALS', async () => {
@@ -495,9 +503,11 @@ describe('dataBundle', () => {
           seenViewHints: { learn: true },
         }),
       )
+      for (const store of LEGACY_STORES) await kvPut(store, { id: 'old' })
       await deleteAllData({ signOutTone3000: false })
 
       expect(await listPresets()).toEqual([])
+      for (const store of LEGACY_STORES) expect(await kvGetAll(store)).toEqual([])
       expect(await getAssetCacheStats()).toEqual({ count: 0, bytes: 0 })
       expect(await loadPresetBank()).toBeNull()
       expect(localStorage.getItem(THEME_KEY)).toBeNull()

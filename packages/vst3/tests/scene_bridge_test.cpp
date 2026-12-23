@@ -29,6 +29,9 @@ OpenAxePlugin::OpenAxePlugin(const iplug::InstanceInfo&) {
 OpenAxePlugin::~OpenAxePlugin() = default;
 bool OpenAxePlugin::BeginSuspend() const { ++g_suspends; return true; }
 void OpenAxePlugin::EndSuspend() const {}
+#ifdef OPENAXE_HAS_WEBVIEW
+void OpenAxePlugin::OnUIClose() {}
+#endif
 bool OpenAxePlugin::NotifyHostParamChangedFromUI(int32_t, int32_t, float) { ++g_host_notices; return true; }
 void OpenAxePlugin::SetInputChannelModeName(const std::string&) {}
 std::string OpenAxePlugin::InputChannelModeNameValue() const { return "stereo"; }
@@ -215,6 +218,20 @@ int main() {
   CHECK(queue.Drain().empty());
   queue.Push(0x90, 60, 100);
   CHECK(queue.Drain().size() == 1);
+
+  // Learning a pedal or playing notes into the editor leaves the rig alone (#712), but a
+  // switch let go always counts. Closing the window ends it.
+  using openaxe_vst3::IsHeldBack;
+  using openaxe_vst3::MidiHold;
+  CHECK(!IsHeldBack(MidiHold::kNone, 0xB0, 127) && !IsHeldBack(MidiHold::kNone, 0x90, 100));
+  CHECK(IsHeldBack(MidiHold::kNotes, 0x93, 100) && !IsHeldBack(MidiHold::kNotes, 0xB0, 127));
+  CHECK(IsHeldBack(MidiHold::kAll, 0xB2, 127) && IsHeldBack(MidiHold::kAll, 0xC0, 0));
+  CHECK(!IsHeldBack(MidiHold::kAll, 0xB2, 0) && !IsHeldBack(MidiHold::kAll, 0x90, 0) &&
+        !IsHeldBack(MidiHold::kAll, 0x80, 64));
+  CHECK(call("hostMidi", {{"op", "hold"}, {"what", "all"}})["ok"] == true);
+  CHECK(plugin.HeldMidi() == MidiHold::kAll);
+  bridge.WindowClosed();
+  CHECK(plugin.HeldMidi() == MidiHold::kNone);
 
   // What the DAW saves, opened in another instance.
   OpenAxeGraph* opened = openaxe_graph_create();

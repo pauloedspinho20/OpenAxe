@@ -50,7 +50,7 @@ export function withRig(
   key: string,
   value: RigTone | null,
 ): SongTone {
-  const base: SongTone = tone ?? { scene: null, sections: {}, follow: true }
+  const base: SongTone = tone ?? { follow: true }
   const rig = { ...base.rig }
   if (value === null) delete rig[key]
   else rig[key] = value

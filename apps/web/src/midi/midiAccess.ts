@@ -18,7 +18,7 @@ import {
 } from './message'
 import { sendLooperPedal } from './looperPedal'
 import { LOOPER_ACTIONS } from '../engine/looper'
-import { doneByEngine, openHostMidi } from './hostMidi'
+import { doneByEngine, openHostMidi, type HostMidiHold } from './hostMidi'
 import { openNativeMidi } from './nativeMidi'
 import { forwardSynthMidi } from './synthMidi'
 import {
@@ -121,7 +121,9 @@ async function connectNativeMidi(): Promise<void> {
   if (!bridge) return
   if (nativeSession) return
   try {
-    nativeSession = await (usesHostMidi() ? openHostMidi(bridge) : openNativeMidi(bridge))
+    nativeSession = await (usesHostMidi()
+      ? openHostMidi(bridge, hostMidiHold)
+      : openNativeMidi(bridge))
     access = nativeSession.access
     access.onstatechange = refreshInputs
     refreshInputs()
@@ -154,6 +156,16 @@ function isHardwareDeviceEnabled(
   return autoEnableNewDevices
 }
 
+/** Mappings are being edited or learned. */
+function editingMappings(): boolean {
+  return useMidiStore.getState().learning !== null || useMidiManager.getState().open
+}
+
+function hostMidiHold(): HostMidiHold {
+  if (editingMappings()) return 'all'
+  return noteListeners.size > 0 ? 'notes' : 'none'
+}
+
 function buildNativeRules(): OpenAxeMidiDeviceRules {
   const state = useMidiStore.getState()
   return {
@@ -175,8 +187,8 @@ function buildNativeRules(): OpenAxeMidiDeviceRules {
  * presses (issue #716). None while mappings are being edited or learned, as on the web.
  */
 function looperPedals(): OpenAxeLooperPedal[] {
-  const { mappings, learning } = useMidiStore.getState()
-  if (learning || useMidiManager.getState().open) return []
+  const { mappings } = useMidiStore.getState()
+  if (editingMappings()) return []
   const bare = (m: MidiMatch) => matchKey({ ...m, deviceId: null })
   const looper = new Set(
     mappings.filter((m) => m.action.kind === 'looper').map((m) => bare(m.match)),

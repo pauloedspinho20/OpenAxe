@@ -427,6 +427,8 @@ export interface OpenAxeBridge {
    */
   hostMidi(args: { op: 'poll' }): Promise<OpenAxeHostMidi>
   hostMidi(args: { op: 'map'; mappings: OpenAxeSceneMapping[] }): Promise<OpenAxeOk>
+  /** Presses the engine leaves alone, until told otherwise or the window closes. */
+  hostMidi(args: { op: 'hold'; what: 'none' | 'notes' | 'all' }): Promise<OpenAxeOk>
 
   /** Small secret store (issue #146) backed by the OS keychain (macOS/
    * Windows) or a permission-restricted file (Linux, until Secret Service
@@ -862,7 +864,10 @@ class NativeBridge implements OpenAxeBridge {
     return this.call<OpenAxeMidiPoll>('midiPoll')
   }
   hostMidi(
-    args: { op: 'poll' } | { op: 'map'; mappings: OpenAxeSceneMapping[] },
+    args:
+      | { op: 'poll' }
+      | { op: 'map'; mappings: OpenAxeSceneMapping[] }
+      | { op: 'hold'; what: 'none' | 'notes' | 'all' },
   ): Promise<OpenAxeHostMidi> {
     return this.call<OpenAxeHostMidi>('hostMidi', args)
   }

@@ -96,7 +96,8 @@ float Tail(const Rig& a, const Rig& b, int buffers) {
 // ── The same as an ordinary load ────────────────────────────────────────
 
 void TestSameAsALoad() {
-  for (const double rate : {48000.0, 44100.0}) {
+  // Above 48 kHz a model gets shorter blocks than the engine's.
+  for (const double rate : {48000.0, 44100.0, 88200.0, 96000.0, 192000.0}) {
     for (const char* name : kModels) {
       Rig whole(BlockKind::kAmp, rate, false), parts(BlockKind::kAmp, rate, false);
       OPENAXE_EXPECT(!whole.e.LoadNamModelJson(whole.block, Json(name)));

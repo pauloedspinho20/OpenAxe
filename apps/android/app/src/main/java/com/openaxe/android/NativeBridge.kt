@@ -1,10 +1,16 @@
 package com.openaxe.android
 
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+
 /** The C++ engine and bridge (src/main/cpp/jni_bridge.cpp). Strings only; audio never comes through here. */
 object NativeBridge {
     init {
         System.loadLibrary("openaxe_android")
     }
+
+    /** One thread for every [call], so they reach the engine one at a time and in order. */
+    val thread: ExecutorService = Executors.newSingleThreadExecutor { Thread(it, "openaxe-bridge") }
 
     /** Sets where the C++ side keeps its files. Call once, before [call]. */
     external fun setDirs(filesDir: String, cacheDir: String)

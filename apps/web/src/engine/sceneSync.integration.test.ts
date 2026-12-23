@@ -266,44 +266,116 @@ describe('scenes, from the store to the engine', () => {
     expectEngineMatchesStore()
   })
 
-  it('stays in step through random edits', async () => {
-    let seed = 12345
-    const pick = (n: number) => {
-      seed = (seed * 1103515245 + 12345) % 2147483648
-      return Math.floor((seed / 2147483648) * n)
-    }
+  it('keeps the loop in the Looper through undo and redo', async () => {
     const g = () => store.getState()
-    for (let step = 0; step < 250; step++) {
-      const block = g().blocks[pick(Math.max(1, g().blocks.length))]
-      const action = pick(12)
-      if (action === 0 && g().blocks.length < 6) {
-        const kind = (['compressor', 'delay', 'chorus', 'reverb'] as const)[pick(4)]!
-        g().addBlock(kind, pick(4), g().blocks.length)
-      } else if (action === 1 && block && pick(3) === 0) g().removeBlock(block.id)
-      else if (action === 2) g().swapScenes(pick(8), pick(8))
-      else if (action === 3 && g().scenes) {
-        g().pasteScene(pick(8), currentScenes({ ...g(), scenes: g().scenes! })[pick(8)]!)
-      } else if (action === 4) g().updateScene(pick(8), { level: pick(20) / 10 })
-      else if (action <= 7) g().selectScene(pick(8))
-      else if (block && action === 8) g().setBlockBypass(block.id, pick(2) === 1)
-      else if (block?.kind === 'compressor') g().setBlockParams(block.id, { threshold: -pick(50) })
-      else if (block?.kind === 'chorus')
-        g().setBlockParams(block.id, { input_level: pick(15) / 10 })
-      else if (block?.kind === 'delay') {
-        g().setBlockParams(block.id, {
-          model: ['digital', 'analog', 'tape'][pick(3)]!,
-          time: 50 + pick(400),
-        })
-      } else if (block) {
-        g().setBlockParams(block.id, { reverbAlgorithm: ['hall', 'plate', 'spring'][pick(3)]! })
-      }
-      if (pick(3) === 0) await settle()
-      if (step % 10 === 9) {
-        await settle()
-        expectEngineMatchesStore()
-      }
+    const looper = g().addBlock('looper', 0, 0)
+    const chorus = g().addBlock('chorus', 0, 1)
+    await settle()
+    const press = (action: 'record' | 'play') =>
+      rig.looperPedal({ action, pressed: true, hasRelease: false })
+    press('record')
+    await settle()
+    play(400)
+    press('play')
+    await settle()
+    play(20)
+    const loop = async () => {
+      const status = rig.getLooperStatus()
+      await settle()
+      play(1)
+      return status
     }
-  }, 30_000)
+    const { length } = (await loop())!
+    expect(length).toBeGreaterThan(1)
+
+    const live = rig.getBlock(looper)
+    g().setBlockParams(chorus, { mix: 0.9 })
+    flushHistoryForTests()
+    g().removeBlock(chorus)
+    await settle()
+    for (const step of ['undo', 'undo', 'redo', 'redo'] as const) {
+      await useHistoryStore.getState()[step]()
+      await settle()
+      expect(rig.getBlock(looper)).toBe(live)
+      expect(await loop()).toMatchObject({ state: 'playing', length })
+      expectEngineMatchesStore()
+    }
+    await useHistoryStore.getState().undo()
+    await useHistoryStore.getState().undo()
+    await settle()
+    // Back at the default, which the store says nothing about.
+    const mix = engineState().blocks.find((b: any) => b.kind === 'chorus').scenes[0].params.mix
+    expect(g().blocks.find((b) => b.id === chorus)!.params.mix).toBeUndefined()
+    expect(mix).toBeCloseTo(
+      Number(getParamSchema('chorus', {}).find((f) => f.key === 'mix')!.defaultValue),
+    )
+  })
+
+  it.each([
+    [false, 12345],
+    [true, 12345],
+    [true, 777],
+    [true, 1],
+    [true, 2],
+    [true, 3],
+    [true, 4],
+    [false, 4],
+  ])(
+    'stays in step through random edits (undo with a Looper: %s, %i)',
+    async (undo, start) => {
+      let seed = start
+      if (undo) store.getState().addBlock('looper', 3, 7)
+      const looper = store.getState().blocks[0]?.id
+      await settle()
+      const live = looper && rig.getBlock(looper)
+      const pick = (n: number) => {
+        seed = (seed * 1103515245 + 12345) % 2147483648
+        return Math.floor((seed / 2147483648) * n)
+      }
+      const g = () => store.getState()
+      for (let step = 0; step < 250; step++) {
+        if (undo && pick(5) === 0) {
+          flushHistoryForTests()
+          const { undo: back, redo: forth, canUndo } = useHistoryStore.getState()
+          if (g().blocks.length > 1 || !canUndo) await (pick(3) === 0 ? forth() : back())
+          await settle()
+          if (g().blocks.some((b) => b.id === looper)) expect(rig.getBlock(looper!)).toBe(live)
+          else return
+        }
+        const effects = g().blocks.filter((b) => b.kind !== 'looper')
+        const block = effects[pick(Math.max(1, effects.length))]
+        const action = pick(12)
+        if (action === 0 && effects.length < 6) {
+          const kind = (['compressor', 'delay', 'chorus', 'reverb'] as const)[pick(4)]!
+          g().addBlock(kind, pick(4), effects.length)
+        } else if (action === 1 && block && pick(3) === 0) g().removeBlock(block.id)
+        else if (action === 2) g().swapScenes(pick(8), pick(8))
+        else if (action === 3 && g().scenes) {
+          g().pasteScene(pick(8), currentScenes({ ...g(), scenes: g().scenes! })[pick(8)]!)
+        } else if (action === 4) g().updateScene(pick(8), { level: pick(20) / 10 })
+        else if (action <= 7) g().selectScene(pick(8))
+        else if (block && action === 8) g().setBlockBypass(block.id, pick(2) === 1)
+        else if (block?.kind === 'compressor')
+          g().setBlockParams(block.id, { threshold: -pick(50) })
+        else if (block?.kind === 'chorus')
+          g().setBlockParams(block.id, { input_level: pick(15) / 10 })
+        else if (block?.kind === 'delay') {
+          g().setBlockParams(block.id, {
+            model: ['digital', 'analog', 'tape'][pick(3)]!,
+            time: 50 + pick(400),
+          })
+        } else if (block) {
+          g().setBlockParams(block.id, { reverbAlgorithm: ['hall', 'plate', 'spring'][pick(3)]! })
+        }
+        if (pick(3) === 0) await settle()
+        if (step % 10 === 9) {
+          await settle()
+          expectEngineMatchesStore()
+        }
+      }
+    },
+    30_000,
+  )
 
   it("copies a block's settings over ones the target scenes changed", async () => {
     const id = store.getState().addBlock('compressor', 0, 0)

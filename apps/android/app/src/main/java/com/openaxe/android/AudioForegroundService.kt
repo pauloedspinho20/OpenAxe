@@ -12,6 +12,7 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -25,7 +26,8 @@ class AudioForegroundService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
-            Thread { NativeBridge.call("openAxe.stop", "[]".toByteArray()) }.start()
+            NativeBridge.thread.execute { NativeBridge.call("openAxe.stop", "[]".toByteArray()) }
+            onStopped?.invoke()
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
@@ -46,12 +48,24 @@ class AudioForegroundService : Service() {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
         }
 
-        try {
-            ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, serviceType)
-        } catch (_: SecurityException) {
+        // Refused with the microphone when the app has just left the screen, for one; what
+        // is playing can still go on.
+        if (!goForeground(notification, serviceType) &&
+            !goForeground(notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+        ) {
             stopSelf()
         }
-        return START_STICKY
+        // Android restarting it alone would show "active" with no engine behind it.
+        return START_NOT_STICKY
+    }
+
+    /** Android refuses with a different exception for each reason, and newer versions add more. */
+    private fun goForeground(notification: Notification, type: Int): Boolean = try {
+        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type)
+        true
+    } catch (e: RuntimeException) {
+        Log.w("OpenAxe", "startForeground refused", e)
+        false
     }
 
     private fun ensureChannel() {
@@ -103,6 +117,10 @@ class AudioForegroundService : Service() {
         private const val CHANNEL_ID = "openaxe_audio"
         private const val NOTIFICATION_ID = 1001
         private const val ACTION_STOP = "com.openaxe.android.action.STOP_AUDIO"
+
+        /** Called on the main thread when the Stop button in the notification is used. */
+        @Volatile
+        var onStopped: (() -> Unit)? = null
 
         fun start(context: Context) {
             val intent = Intent(context, AudioForegroundService::class.java)

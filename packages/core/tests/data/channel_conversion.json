@@ -1,6 +1,6 @@
 {
   "about": [
-    "Presets from before channels and what they become (issue #732). Tests packages/core/src/serialization/channel_convert.cpp (channel_convert_test.cpp) and apps/web/src/presets/toChannels.ts (toChannels.test.ts).",
+    "Presets from before channels and what they become (issue #732). Tests packages/core/src/serialization/channel_convert.cpp (channel_convert_test.cpp).",
     "blocks: id, kind, row, col, and for a model or cab block the number of its setting in each scene; negative when it is bypassed there. \"3@0.5\" is setting 3 with an output level of 0.5.",
     "presets: id, row, col, the settings in channels A to D, and the channel in each scene, with a minus when bypassed. presetOf: which preset has each scene, when there are two.",
     "document: what a rig document becomes when that differs, as it cannot split, and the scenes that change."

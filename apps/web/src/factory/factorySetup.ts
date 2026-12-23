@@ -7,8 +7,6 @@
  * "Fresh browser" is defined as "no preset list exists yet" - once one
  * is written the app treats itself as having an established session.
  */
-import { toast } from '@openaxe/ui'
-import { addChannelsOnce, movePresetsOnce } from '../presets/move/movePresets'
 import { loadPresetBank } from '../presets/presetBankStore'
 import { hydratePresetBankStore } from '../state/presetBankStore'
 import { buildRig, placeRigs, STARTER_RIGS } from './factoryRigs'
@@ -55,18 +53,6 @@ export async function installOfflineFactorySetup(): Promise<void> {
  *   ever required.
  */
 export async function bootstrapFactorySetup(): Promise<'pending' | 'done'> {
-  try {
-    await movePresetsOnce()
-    await addChannelsOnce()
-  } catch (err) {
-    // The store stays unhydrated: an empty list saved now would count as moved.
-    console.error('[presets] move failed:', err)
-    toast.error('Your presets could not be moved to the new format', {
-      description: 'Nothing was deleted. Reload to try again.',
-      duration: 24 * 60 * 60 * 1000,
-    })
-    return 'done'
-  }
   if (await hasExistingSession()) {
     await hydratePresetBankStore()
     return 'done'

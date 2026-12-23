@@ -1,4 +1,5 @@
 import type { SceneWrite } from './SceneWriter'
+import { reseeds } from '../effects/paramOrder'
 import { engineCompileError } from './wasmSimd'
 import { COMPILED_BLOCK_KINDS } from '../effects/generatedBlockConfig'
 import type { BlockKind } from './blocks/Block'
@@ -436,7 +437,10 @@ export class RigWorkletNode {
 
   private flushParams(): void {
     if (this.paramBuffer.size === 0) return
-    for (const { blockId, key, value } of this.paramBuffer.values()) {
+    // A delay's model first: the engine resets its other params with it.
+    const changes = [...this.paramBuffer.values()]
+    changes.sort((a, b) => Number(reseeds(b.key)) - Number(reseeds(a.key)))
+    for (const { blockId, key, value } of changes) {
       this.send({ type: 'setParam', block: blockId, key, value })
     }
     this.paramBuffer.clear()

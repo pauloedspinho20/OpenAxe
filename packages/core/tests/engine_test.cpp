@@ -2004,7 +2004,23 @@ void TestFilterReportsAndAlignsLatency() {
 }
 #endif
 
+// A rig switch keeps what is known of each footswitch: without it a held one counts as
+// let go at once.
+static void TestSessionStateKeepsHasRelease() {
+  using namespace openaxe::midi;
+  openaxe::engine::AudioEngine live, next;
+  MidiAction cycle;
+  cycle.kind = ActionKind::kLooper;
+  cycle.looper = kLooperActionCount - 1;
+  live.AddMidiMapping({MessageType::kCc, 0, 30}, cycle, true);
+  live.AddMidiMapping({MessageType::kCc, 0, 31}, {}, false);
+  next.ImportSessionStateFrom(live);
+  const auto mappings = next.ListMidiMappings();
+  OPENAXE_EXPECT(mappings.size() == 2 && mappings[0].has_release && !mappings[1].has_release);
+}
+
 int main() {
+  TestSessionStateKeepsHasRelease();
 #if OPENAXE_BLOCK_FILTER_COMPILED
   TestFilterReportsAndAlignsLatency();
 #endif
