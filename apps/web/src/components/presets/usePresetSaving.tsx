@@ -16,6 +16,8 @@ export interface PresetSavingOptions {
   /** The slot a new preset should take if it is free; otherwise it takes the first free one. */
   preferredSlot?: number
   onSaved?: () => void | Promise<void>
+  /** Stacking order for the prompt dialogs when opened over another dialog. */
+  zIndex?: number
 }
 
 export interface PresetSaving {
@@ -36,7 +38,7 @@ export interface PresetSaving {
 /** Saving the current preset, and asking about unsaved edits before leaving it. */
 export function usePresetSaving(
   rig: GraphRig | null,
-  { place, preferredSlot, onSaved }: PresetSavingOptions,
+  { place, preferredSlot, onSaved, zIndex }: PresetSavingOptions,
 ): PresetSaving {
   const saved = useCurrentPresetStore((s) => s.saved)
   const switching = useCurrentPresetStore((s) => s.switching)
@@ -156,6 +158,7 @@ export function usePresetSaving(
         open={confirmOpen}
         onClose={cancelPending}
         title="Unsaved changes"
+        zIndex={zIndex}
         mobilePresentation="sheet"
       >
         <p>
@@ -206,6 +209,7 @@ export function usePresetSaving(
           pendingRef.current = null
         }}
         title="Save preset"
+        zIndex={zIndex}
         mobilePresentation="sheet"
       >
         <form

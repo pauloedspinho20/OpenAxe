@@ -145,17 +145,14 @@ describe('PowerGate', () => {
   it('connects to Tone3000 when not connected', () => {
     const connect = vi.spyOn(useTone3000Auth.getState(), 'connect')
     render(<PowerGate {...baseProps} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Connect' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Connect TONE3000' }))
     expect(connect).toHaveBeenCalled()
   })
 
-  it('disconnects when already connected', () => {
-    vi.spyOn(useTone3000Auth.getState(), 'disconnect')
+  it('hides the Tone3000 connect button when already connected', () => {
     useTone3000Auth.setState({ status: 'connected', user: { username: 'bob' } as never })
     render(<PowerGate {...baseProps} />)
-    expect(screen.getByText('TONE3000 - Connected as bob')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }))
-    expect(useTone3000Auth.getState().disconnect).toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: 'Connect TONE3000' })).not.toBeInTheDocument()
   })
 
   it('shows an auth error hint', () => {

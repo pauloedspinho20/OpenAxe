@@ -18,11 +18,9 @@ import {
   HelpIcon,
   InputField,
   OutlineButton,
-  HardwareSwitch,
   toast,
 } from '@openaxe/ui'
-import { shouldWarnBeforeDiscarding } from '../../../presets/unsavedChanges'
-import { useSettingsStore } from '../../../state/settingsStore'
+import { usePresetSaving } from '../usePresetSaving'
 import { startTour } from '../../../onboarding/tourRunner'
 import styles from './PresetManager.module.css'
 import { StarIcon, StarOutlineIcon } from '../../../../../../packages/ui/src/icons/GeneraIcons'
@@ -41,8 +39,6 @@ function refreshCurrent(preset: Preset): void {
 type ConfirmState =
   | { kind: 'delete'; slot: number | null; presetId: string; name: string }
   | { kind: 'overwrite'; slot: number; name: string }
-  /** Loading `preset` would replace a rig with unsaved edits (`name` is the edited preset, if any). */
-  | { kind: 'discard'; preset: Preset; name: string | null }
 
 /**
  * The preset bank surface: a fixed 512-slot grid (see presets/presetBank.ts)
@@ -74,7 +70,6 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
     setLastConfirm(confirm)
   }
   const displayConfirm = confirm ?? lastConfirm
-  const [dontAskAgain, setDontAskAgain] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [missingAssetsNote, setMissingAssetsNote] = useState<string | null>(null)
@@ -151,6 +146,12 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
         preset.tags.some((t) => t.toLowerCase().includes(normalizedQuery)),
     )
   }, [normalizedQuery, unplaced])
+
+  const { guardUnsaved, dialogs: savingDialogs } = usePresetSaving(rig, {
+    zIndex: 400,
+    place: (slot) => `Placed in preset slot ${slot + 1}`,
+    onSaved: refresh,
+  })
 
   if (!open) return null
 
@@ -276,24 +277,12 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
    * when that would throw away unsaved edits (unless the user turned the
    * warning off in Settings → General).
    */
-  const handleLoad = async (preset: Preset) => {
-    if (rig && context && shouldWarnBeforeDiscarding(rig)) {
-      setDontAskAgain(false)
-      setConfirm({
-        kind: 'discard',
-        preset,
-        name: useCurrentPresetStore.getState().saved?.name ?? null,
-      })
+  const handleLoad = (preset: Preset) => {
+    if (!rig || !context) {
+      setError('Power on before loading a preset.')
       return
     }
-    await loadPreset(preset)
-  }
-
-  /** DISCARD & LOAD from the unsaved-changes prompt. */
-  const confirmDiscardAndLoad = (preset: Preset) => {
-    if (dontAskAgain) useSettingsStore.getState().setWarnUnsavedPreset(false)
-    setConfirm(null)
-    void loadPreset(preset)
+    guardUnsaved(() => void loadPreset(preset))
   }
 
   const loadPreset = async (preset: Preset) => {
@@ -868,72 +857,37 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
         </BottomSheet>
       )}
 
+      {savingDialogs}
+
       {displayConfirm && (
         <Dialog
           open={confirm !== null}
-          title={
-            displayConfirm.kind === 'delete'
-              ? 'DELETE PRESET'
-              : displayConfirm.kind === 'discard'
-                ? 'UNSAVED CHANGES'
-                : 'OVERWRITE PRESET'
-          }
+          title={displayConfirm.kind === 'delete' ? 'DELETE PRESET' : 'OVERWRITE PRESET'}
           onClose={() => setConfirm(null)}
           width="min(380px, 90vw)"
           zIndex={400}
           mobilePresentation="sheet"
         >
-          {displayConfirm.kind === 'discard' ? (
-            <>
-              <p className={styles.hint}>
-                {displayConfirm.name
-                  ? `"${displayConfirm.name}" has changes that haven't been saved.`
-                  : 'The current rig has not been saved as a preset.'}{' '}
-                Loading "{displayConfirm.preset.name}" will lose them.
-              </p>
-              {/* Only DISCARD honours this, as in the preset bar's prompt. */}
-              <HardwareSwitch
-                labelPosition="left"
-                label="Don't ask again"
-                checked={dontAskAgain}
-                onChange={setDontAskAgain}
-              />
-              <div className={styles.confirmRow}>
-                <OutlineButton onClick={() => setConfirm(null)} disabled={busy}>
-                  Cancel
-                </OutlineButton>
-                <HardwareButton
-                  label="Discard & Load"
-                  variant="danger"
-                  onClick={() => confirmDiscardAndLoad(displayConfirm.preset)}
-                  disabled={busy}
-                />
-              </div>
-            </>
-          ) : (
-            <>
-              <p className={styles.hint}>
-                {displayConfirm.kind === 'delete'
-                  ? `Delete "${displayConfirm.name}"` +
-                    (displayConfirm.slot != null
-                      ? ` from preset slot ${displayConfirm.slot + 1}`
-                      : '') +
-                    '? This cannot be undone.'
-                  : `Preset slot ${displayConfirm.slot + 1} already holds "${displayConfirm.name}". Replace it with the current rig?`}
-              </p>
-              <div className={styles.confirmRow}>
-                <OutlineButton onClick={() => setConfirm(null)} disabled={busy}>
-                  Cancel
-                </OutlineButton>
-                <HardwareButton
-                  label={displayConfirm.kind === 'delete' ? 'Delete' : 'Overwrite'}
-                  variant="danger"
-                  onClick={() => void handleConfirm()}
-                  disabled={busy}
-                />
-              </div>
-            </>
-          )}
+          <p className={styles.hint}>
+            {displayConfirm.kind === 'delete'
+              ? `Delete "${displayConfirm.name}"` +
+                (displayConfirm.slot != null
+                  ? ` from preset slot ${displayConfirm.slot + 1}`
+                  : '') +
+                '? This cannot be undone.'
+              : `Preset slot ${displayConfirm.slot + 1} already holds "${displayConfirm.name}". Replace it with the current rig?`}
+          </p>
+          <div className={styles.confirmRow}>
+            <OutlineButton onClick={() => setConfirm(null)} disabled={busy}>
+              Cancel
+            </OutlineButton>
+            <HardwareButton
+              label={displayConfirm.kind === 'delete' ? 'Delete' : 'Overwrite'}
+              variant="danger"
+              onClick={() => void handleConfirm()}
+              disabled={busy}
+            />
+          </div>
         </Dialog>
       )}
     </>
