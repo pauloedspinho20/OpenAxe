@@ -62,6 +62,8 @@ export class PressClock {
   /** How far ahead of the speakers the audio is rendered, at most. */
   private ahead = 0
   private late = MIN_LATE_S
+  private lastAudio = -1
+  private lastWall = -1
 
   constructor(context: Clock, now: () => number = () => performance.now()) {
     this.context = context
@@ -73,11 +75,12 @@ export class PressClock {
     const stamp = this.context.getOutputTimestamp?.()
     const at = stamp?.performanceTime
     const heard = stamp?.contextTime
+    const nowS = this.now() / 1000
+    const audioS = this.context.currentTime
     // Without the browser's own pair of times, or a wrong one: the render time, read now.
-    const rendered = this.context.currentTime - this.now() / 1000
+    const rendered = audioS - nowS
     const stamped = at && heard ? heard - at / 1000 : rendered
-    const plausible =
-      this.context.currentTime < 0.05 || (heard ?? 0) > this.context.currentTime * 0.1
+    const plausible = audioS < 0.05 || (heard ?? 0) > audioS * 0.1
     const usable =
       Boolean(at && heard) && plausible && Math.abs(stamped - rendered) < MAX_STAMP_OFF_S
     const offset = usable ? stamped : rendered
@@ -86,10 +89,22 @@ export class PressClock {
     if (step > this.reading.up || step < -this.reading.down) {
       this.offsets = []
       this.ahead = 0
+      this.lastAudio = -1
     }
     this.offsets.push(offset)
     this.offsets = this.offsets.slice(-this.reading.count)
-    const ahead = this.context.currentTime - (this.now() / 1000 + this.offset())
+    // On a burst-rendered clock without output timestamps (WebKit on Linux), a burst
+    // advances currentTime by more than the elapsed wall time; `ahead` must cover that
+    // burst so scheduled presses do not arrive behind the worklet's current frame.
+    let burst = 0
+    if (this.reading === RENDERED && this.lastAudio >= 0) {
+      const dAudio = audioS - this.lastAudio
+      const dWall = nowS - this.lastWall
+      if (dAudio > dWall + 0.01 && dAudio <= MAX_AHEAD_S) burst = dAudio
+    }
+    this.lastAudio = audioS
+    this.lastWall = nowS
+    const ahead = Math.max(audioS - (nowS + this.offset()), burst)
     this.ahead = Math.min(MAX_AHEAD_S, Math.max(this.ahead, ahead))
   }
 
