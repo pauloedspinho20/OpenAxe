@@ -107,7 +107,6 @@ function shared(block: PresetBlockData): PresetBlockData {
 function sameScene(a: PresetScene, b: PresetScene, blocks: PresetBlockData[]): boolean {
   return (
     a.name === b.name &&
-    a.color === b.color &&
     sameValue(a.level, b.level) &&
     blocks.every(({ id, kind }) => {
       const [x, y] = [a.blocks[id], b.blocks[id]]

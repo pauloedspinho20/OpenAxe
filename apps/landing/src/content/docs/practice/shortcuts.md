@@ -3,7 +3,7 @@ title: Keyboard shortcuts
 description: Every keyboard shortcut in OpenAxe, by view.
 ---
 
-In the app, open **Help** (**?**) → **Keyboard Shortcuts** for this list. On a Mac, <kbd>⌘</kbd> replaces <kbd>Ctrl</kbd>. Shortcuts don't fire while you're typing in a text field or during a guided tour. With a dialog open, a key can close that dialog but not open another one.
+In the app, open **Help** (**?**) → **Keyboard Shortcuts** for this list, and search it by action or key. On a Mac, <kbd>⌘</kbd> replaces <kbd>Ctrl</kbd>. Shortcuts don't fire while you're typing in a text field or during a guided tour. With a dialog open, a key can close that dialog but not open another one.
 
 ## Everywhere
 
@@ -19,6 +19,7 @@ In the app, open **Help** (**?**) → **Keyboard Shortcuts** for this list. On a
 | <kbd>V</kbd>                                                                  | Camera on or off (not in the plugin)               |
 | <kbd>S</kbd>                                                                  | Open or close Settings                             |
 | <kbd>I</kbd>                                                                  | Open or close the MIDI manager                     |
+| <kbd>Shift</kbd>+<kbd>T</kbd>                                                 | Switch between the dark and light theme            |
 | <kbd>Shift</kbd>+<kbd>1</kbd> to <kbd>6</kbd>                                 | Switch view, in the order of the header            |
 | <kbd>Enter</kbd>                                                              | Power on, from the start screen                    |
 | <kbd>Shift</kbd>+<kbd>Enter</kbd>                                             | Power on muted, from the start screen              |

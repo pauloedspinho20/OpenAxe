@@ -14,6 +14,10 @@
  * numbers -1 (IN) / -2 (OUT).
  */
 
+import type { GlobalMixerPeaks } from '../engine/RigWorkletNode'
+
+export type OpenAxeGlobalMixerReply = OpenAxeOk & Partial<GlobalMixerPeaks>
+
 export interface OpenAxeDevice {
   id: number
   name: string
@@ -89,7 +93,7 @@ export interface OpenAxeCoreState {
   masterMuted?: boolean
   /** With scenes (issue #712): each block's settings are in its own `scenes` instead. */
   activeScene?: number
-  scenes?: { level?: number; name?: string; color?: string }[]
+  scenes?: { level?: number; name?: string }[]
 }
 
 /** A model or IR in the core's document. `path` is the asset cache's id, if the app loaded it. */
@@ -382,9 +386,7 @@ export interface OpenAxeBridge {
     args: { op: string } & Record<string, unknown>,
   ): Promise<OpenAxeOk & { enabled?: boolean; meter?: number }>
   /** Global Mixer (issues #700, #697). Desktop standalone only. */
-  globalMixer(
-    args: { op: string } & Record<string, unknown>,
-  ): Promise<OpenAxeOk & { channels?: number[]; master?: number }>
+  globalMixer(args: { op: string } & Record<string, unknown>): Promise<OpenAxeGlobalMixerReply>
   /** DI audition (issue #273) — wavBase64 is a RIFF/WAVE file, loop always true. */
   loadDIWav(args: { wavBase64: string }): Promise<OpenAxeOk & { frames?: number }>
   playDI(args: { loop?: boolean }): Promise<OpenAxeOk>
@@ -815,7 +817,7 @@ class NativeBridge implements OpenAxeBridge {
     return this.call<OpenAxeOk & { enabled?: boolean; meter?: number }>('metronome', args)
   }
   globalMixer(args: { op: string } & Record<string, unknown>) {
-    return this.call<OpenAxeOk & { channels?: number[]; master?: number }>('globalMixer', args)
+    return this.call<OpenAxeGlobalMixerReply>('globalMixer', args)
   }
   loadDIWav(args: { wavBase64: string }) {
     return this.call<OpenAxeOk & { frames?: number }>('loadDIWav', args)

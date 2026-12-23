@@ -204,15 +204,15 @@ test('RIG view uses vertical pedalboard, two-row scene bar, and docked inspector
   await inspector.getByRole('button', { name: 'Close' }).click()
   await expect(inspector).not.toBeVisible()
 
-  // The eight scenes are two rows of four, and the scene's actions open from EDIT
+  // The eight scenes are one row, and the scene's actions open from EDIT
   const sceneBar = page.getByRole('group', { name: 'Preset scenes' })
   const tops = await sceneBar
     .getByRole('button', { name: /^[1-8] / })
     .evaluateAll((all) => all.map((b) => Math.round(b.getBoundingClientRect().top)))
   expect(tops).toHaveLength(8)
-  expect(new Set(tops).size).toBe(2)
+  expect(new Set(tops).size).toBe(1)
   await sceneBar.getByRole('button', { name: /^Edit / }).tap()
-  const rename = page.getByRole('menuitem', { name: 'Name, colour and level' })
+  const rename = page.getByRole('menuitem', { name: 'Name and level' })
   await expect(rename).toBeVisible()
   await rename.tap()
   const sceneSheet = page.getByRole('dialog', { name: 'Scene 1' })

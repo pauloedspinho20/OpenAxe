@@ -7,7 +7,7 @@ import {
   type ValidatableBlock,
 } from './graphValidation'
 import type { GraphRigControls } from './bindGraphRig'
-import { RigWorkletNode, type SynthTracking } from './RigWorkletNode'
+import { RigWorkletNode, type GlobalMixerPeaks, type SynthTracking } from './RigWorkletNode'
 import { messageAgeMs, scheduleOffsetFrames, setSynthMidiSink } from '../midi/synthMidi'
 import { RigBlock } from './RigBlock'
 import {
@@ -580,7 +580,7 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig, L
     this.worklet.globalMixerSend('reset')
   }
 
-  getGlobalMixerMeters(): Promise<{ channels: number[]; master: number } | null> {
+  getGlobalMixerMeters(): Promise<GlobalMixerPeaks | null> {
     return this.worklet.globalMixerMeters()
   }
 

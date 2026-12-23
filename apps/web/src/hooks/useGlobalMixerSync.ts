@@ -31,43 +31,54 @@ export interface GlobalMixerAndRailTarget {
  */
 export function useGlobalMixerSync(rig: GlobalMixerAndRailTarget | null, diPlaying = false): void {
   const isPluginShell = getShellKind() === 'plugin'
-  const railInputs = useIOStore((s) => s.railInputs)
-  const railOutputs = useIOStore((s) => s.railOutputs)
   const tunerInputPort = useIOStore((s) => s.tunerInputPort)
   const micMuted = useIOStore(isMicFeedbackMuted)
 
-  // Push logical rail I/O configs (ports 0..3) to core.
+  // Push logical rail I/O configs (ports 0..3) to core. Like the mixer below, this
+  // subscribes to the store and sends only what changed: IN 1's trim is part of
+  // railInputs, so the Trim knob changes them on every tick of a drag.
   useEffect(() => {
     if (!rig || isPluginShell) return
-    if (rig.setRailInputConfig) {
-      const byPort = new Map(railInputs.map((p) => [p.port, p]))
+    const sent = new Map<string, string>()
+    const send = (
+      set: GlobalMixerAndRailTarget['setRailInputConfig'],
+      name: string,
+      port: number,
+      config: [hwCode: number, gain: number, muted: boolean],
+    ) => {
+      const key = `${name}${port}`
+      const value = config.join()
+      if (!set || sent.get(key) === value) return
+      sent.set(key, value)
+      set.call(rig, port, ...config)
+    }
+    const push = ({ railInputs, railOutputs }: ReturnType<typeof useIOStore.getState>) => {
       for (let port = 0; port < MAX_RAIL_INPUTS; port++) {
-        const cfg = byPort.get(port)
-        if (!cfg) {
-          rig.setRailInputConfig(port, 0, 1, false)
-        } else {
-          // Port 0 uses the shell's primary input routing (hwCode 0) so
-          // browser/desktop inputGain + inputChannel stay authoritative on IN 1
-          // while extra ports IN 2..4 read directly from hardware.in.
-          const hwCode = port === 0 ? 0 : channelModeToHwCode(cfg.channel)
-          const trim = port === 0 ? 1 : cfg.trim
-          rig.setRailInputConfig(port, hwCode, trim, cfg.muted)
-        }
+        const cfg = railInputs.find((p) => p.port === port)
+        // Port 0 uses the shell's primary input routing (hwCode 0) so
+        // browser/desktop inputGain + inputChannel stay authoritative on IN 1
+        // while extra ports IN 2..4 read directly from hardware.in.
+        const primary = !cfg || port === 0
+        send(rig.setRailInputConfig, 'in', port, [
+          primary ? 0 : channelModeToHwCode(cfg.channel),
+          primary ? 1 : cfg.trim,
+          cfg?.muted ?? false,
+        ])
       }
-    }
-    if (rig.setRailOutputConfig) {
-      const byPort = new Map(railOutputs.map((p) => [p.port, p]))
       for (let port = 0; port < MAX_RAIL_OUTPUTS; port++) {
-        const cfg = byPort.get(port)
-        if (!cfg) {
-          rig.setRailOutputConfig(port, 0, 1, false)
-        } else {
-          const hwCode = port === 0 ? 0 : channelModeToHwCode(cfg.channel)
-          rig.setRailOutputConfig(port, hwCode, cfg.level, cfg.muted)
-        }
+        const cfg = railOutputs.find((p) => p.port === port)
+        send(rig.setRailOutputConfig, 'out', port, [
+          !cfg || port === 0 ? 0 : channelModeToHwCode(cfg.channel),
+          cfg?.level ?? 1,
+          cfg?.muted ?? false,
+        ])
       }
     }
-  }, [rig, isPluginShell, railInputs, railOutputs])
+    push(useIOStore.getState())
+    return useIOStore.subscribe((s, prev) => {
+      if (s.railInputs !== prev.railInputs || s.railOutputs !== prev.railOutputs) push(s)
+    })
+  }, [rig, isPluginShell])
 
   // DI takes and the built-in mic guard. IN 2-4 read the interface directly, past
   // the input trim that mutes IN 1, so the core has to silence them itself.

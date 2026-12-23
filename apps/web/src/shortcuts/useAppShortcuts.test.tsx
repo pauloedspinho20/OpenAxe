@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { fireEvent, render, renderHook } from '@testing-library/react'
+import { act, fireEvent, render, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AppViewId } from '../appViews'
+import { reloadThemeForTest, useTheme } from '../hooks/useTheme'
 import { useGlobalMixerStore } from '../state/globalMixerStore'
 import { useGraphStore } from '../state/graphStore'
 import { useMidiManager } from '../state/midiManager'
@@ -76,6 +77,20 @@ describe('useAppShortcuts', () => {
     now.mockRestore()
     expect(useTempoStore.getState().bpm).toBe(100)
     expect(metronomeOn()).toBe(false)
+  })
+
+  it('Shift+T switches the theme, also over a dialog, and T alone does not', () => {
+    localStorage.removeItem('openaxe:theme')
+    reloadThemeForTest()
+    setup()
+    const { result } = renderHook(() => useTheme())
+    render(<div role="dialog" />)
+    act(() => void press('t'))
+    expect(result.current.theme).toBe('dark')
+    act(() => void press('T', { shiftKey: true }))
+    expect(result.current.theme).toBe('light')
+    act(() => void press('T', { shiftKey: true }))
+    expect(result.current.theme).toBe('dark')
   })
 
   it('B bypasses the selected block, but not one without a bypass', () => {

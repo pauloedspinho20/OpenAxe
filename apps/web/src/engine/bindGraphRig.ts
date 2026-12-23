@@ -132,7 +132,7 @@ function syncScenes(
   }
   scenes.forEach((scene, i) => {
     engine.setLevel(i, scene.level)
-    engine.setLabel(i, scene.name, scene.color ?? '')
+    engine.setLabel(i, scene.name)
   })
   if (!leaving && moved.size === 0) return false
 

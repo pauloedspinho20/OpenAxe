@@ -926,22 +926,35 @@ struct AudioEngine::BlockState {
     if (channels) {
       const int other = channel_edit->ForThisThread(this);
       if (other >= 0) return ViewOf(scene, other);
+      // ClearChannel may empty the channel between our two reads. It only does once no
+      // scene is on it, so then the scene has another type by now.
+      while (true) {
+        const int type = scene.type.load(std::memory_order_acquire);
+        if (Lane* const own = LaneFor(type)) return ViewOf(scene, type, *own);
+      }
     }
     return ViewOf(scene, scene.type.load(std::memory_order_acquire));
   }
-  EditView ViewOf(SceneSettings& scene, int type) const {
+  EditView ViewOf(SceneSettings& scene, int type) const { return ViewOf(scene, type, *LaneFor(type)); }
+  EditView ViewOf(SceneSettings& scene, int type, Lane& own) const {
     if (channels) {
       ChannelSettings& channel = (*channels)[static_cast<size_t>(type)];
-      return {scene, type, *LaneFor(type), channel.values, channel.input_trim, channel.output_trim, channel};
+      return {scene, type, own, channel.values, channel.input_trim, channel.output_trim, channel};
     }
-    return {scene, type, *LaneFor(type), scene.values[static_cast<size_t>(type)],
+    return {scene, type, own, scene.values[static_cast<size_t>(type)],
             scene.input_trim, scene.output_trim, *block_model};
   }
   // The lane a type, or a used channel, plays through; null for an unused channel.
   Lane* LaneFor(int type) const {
-    const int slot = channels ? (*channels)[static_cast<size_t>(type)].voice.load(std::memory_order_acquire) : type;
-    if (slot < 0) return nullptr;
-    return lanes[LaneIndex(slot)].load(std::memory_order_acquire);
+    if (!channels) return lanes[LaneIndex(type)].load(std::memory_order_acquire);
+    const std::atomic<int>& voice = (*channels)[static_cast<size_t>(type)].voice;
+    // CommitAsset may move the channel to another slot and RetireLanes empty this one
+    // between our two reads. The voice changes first, so look again.
+    while (true) {
+      const int slot = voice.load(std::memory_order_acquire);
+      if (slot < 0) return nullptr;
+      if (Lane* const own = lanes[LaneIndex(slot)].load(std::memory_order_acquire)) return own;
+    }
   }
   // Put a new lane in place, where there is none.
   Lane& Install(size_t index, std::unique_ptr<Lane> fresh) {
@@ -3499,33 +3512,34 @@ std::optional<ParamDescriptor> AudioEngine::ParamInfoOf(const BlockState& state,
   if (NeedsEngineLevel(state.kind) && index == EngineLevelIndexFor(state.kind)) {
     return kEngineLevelDescriptor;
   }
+  // By kind where that is enough: RetireLanes may be emptying the lane of a block with
+  // channels right now, so its `dsp` must not be read.
+  if (IsAmpFamily(state.kind)) {
+    // Approximate/normalized ranges - NamAmp's own calibration units
+    // are dBu/x, not a fixed hardware surface with published bounds.
+    // Generated from packages/core/param_schema.json (issue #51) - run
+    // scripts/gen-param-schema.mjs after editing the schema.
+    static constexpr ParamDescriptor kAmpParams[kAmpParamCount] = {
+#include "dsp/generated/engine_amp_params.inc"
+    };
+    return kAmpParams[index];
+  }
+  if (state.kind == graph::BlockKind::kCab) {
+    static constexpr ParamDescriptor kCabParams[kCabParamCount] = {
+#include "dsp/generated/engine_cab_params.inc"
+    };
+    return kCabParams[index];
+  }
+  if (state.kind == graph::BlockKind::kMixer) {
+    static constexpr ParamDescriptor kMixerParams[kMixerParamCount] = {
+#include "dsp/generated/engine_mixer_params.inc"
+    };
+    return kMixerParams[index];
+  }
   return std::visit(
       [&](const auto& d) -> std::optional<ParamDescriptor> {
         using T = std::decay_t<decltype(d)>;
-        if constexpr (std::is_same_v<T, dsp::NamAmp>) {
-          // Approximate/normalized ranges - NamAmp's own calibration units
-          // are dBu/x, not a fixed hardware surface with published bounds.
-          // Generated from packages/core/param_schema.json (issue #51) - run
-          // scripts/gen-param-schema.mjs after editing the schema.
-          static constexpr ParamDescriptor kAmpParams[kAmpParamCount] = {
-#include "dsp/generated/engine_amp_params.inc"
-          };
-          return kAmpParams[index];
-        } else if constexpr (std::is_same_v<T, std::monostate>) {
-          if (state.kind == graph::BlockKind::kCab) {
-            // Generated from packages/core/param_schema.json (issue #51) - run
-            // scripts/gen-param-schema.mjs after editing the schema.
-            static constexpr ParamDescriptor kCabParams[kCabParamCount] = {
-#include "dsp/generated/engine_cab_params.inc"
-            };
-            return kCabParams[index];
-          }
-          if (state.kind == graph::BlockKind::kMixer) {
-            static constexpr ParamDescriptor kMixerParams[kMixerParamCount] = {
-#include "dsp/generated/engine_mixer_params.inc"
-            };
-            return kMixerParams[index];
-          }
+        if constexpr (std::is_same_v<T, dsp::NamAmp> || std::is_same_v<T, std::monostate>) {
           return std::nullopt;
         } else {
           const auto& info = T::GetParamInfo(index);
@@ -4619,13 +4633,13 @@ void AudioEngine::EndSceneEdit() {
   }
 }
 
-void AudioEngine::SetSceneLabel(int scene, std::string name, std::string color) {
+void AudioEngine::SetSceneLabel(int scene, std::string name) {
   if (scene < 0 || scene >= kSceneCount || !ScenesEnabled()) return;
   std::lock_guard<std::mutex> lock(scene_labels_mutex_);
-  scene_labels_[static_cast<size_t>(scene)] = {std::move(name), std::move(color)};
+  scene_labels_[static_cast<size_t>(scene)] = std::move(name);
 }
 
-std::pair<std::string, std::string> AudioEngine::GetSceneLabel(int scene) const {
+std::string AudioEngine::GetSceneLabel(int scene) const {
   if (scene < 0 || scene >= kSceneCount) return {};
   std::lock_guard<std::mutex> lock(scene_labels_mutex_);
   return scene_labels_[static_cast<size_t>(scene)];

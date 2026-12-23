@@ -426,7 +426,7 @@ std::string VstBridge::HandleScenes(const std::string& req) {
     } else if (op == "setLevel") {
       openaxe_set_scene_level(graph_, scene, o.value("level", 1.0f));
     } else if (op == "setLabel") {
-      openaxe_set_scene_label(graph_, scene, o.value("name", "").c_str(), o.value("color", "").c_str());
+      openaxe_set_scene_label(graph_, scene, o.value("name", "").c_str());
     } else if (op == "write") {
       if (!openaxe_begin_scene_edit(graph_, scene)) return JsonError("scenes: another scene is being written");
       runWrites(o.value("writes", json::array()));

@@ -874,13 +874,15 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
             case 'meters':
               if (reply) {
                 reply.ok = true
-                reply.channels = [
-                  module._openaxe_global_mixer_get_channel_meter(this.globalMixer, 0),
-                  module._openaxe_global_mixer_get_channel_meter(this.globalMixer, 1),
-                  module._openaxe_global_mixer_get_channel_meter(this.globalMixer, 2),
-                  module._openaxe_global_mixer_get_channel_meter(this.globalMixer, 3),
+                const mixer = this.globalMixer
+                reply.channels = [0, 1, 2, 3].map((c) => [
+                  module._openaxe_global_mixer_get_channel_meter(mixer, c, 0),
+                  module._openaxe_global_mixer_get_channel_meter(mixer, c, 1),
+                ])
+                reply.master = [
+                  module._openaxe_global_mixer_get_master_meter(mixer, 0),
+                  module._openaxe_global_mixer_get_master_meter(mixer, 1),
                 ]
-                reply.master = module._openaxe_global_mixer_get_master_meter(this.globalMixer)
               }
               break
             default:

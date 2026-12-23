@@ -359,4 +359,22 @@ describe('HardwareKnob', () => {
       )
     },
   )
+
+  it('relights the same skirt faces as it turns, as if drawn at the new angle', () => {
+    const knob = (value: number) => <HardwareKnob label="Drive" value={value} onChange={() => {}} />
+    const faces = (root: HTMLElement) =>
+      Array.from(root.querySelectorAll('[data-facet]'), (path) => ({
+        opacity: path.getAttribute('opacity'),
+        // An unlit face keeps its last colour.
+        stroke: path.getAttribute('opacity') === '0' ? null : path.getAttribute('stroke'),
+      }))
+    const turned = render(knob(0))
+    const before = faces(turned.container)
+    const first = turned.container.querySelector('[data-facet]')
+    turned.rerender(knob(0.37))
+    const drawn = render(knob(0.37))
+    expect(faces(turned.container)).toEqual(faces(drawn.container))
+    expect(faces(turned.container)).not.toEqual(before)
+    expect(turned.container.querySelector('[data-facet]')).toBe(first)
+  })
 })

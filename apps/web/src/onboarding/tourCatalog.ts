@@ -38,7 +38,7 @@ function buildWelcomeSteps(ctx: TourRuntimeContext): TourStepSpec[] {
       element: T('scene-bar'),
       title: 'Presets & Scenes',
       description:
-        'A preset is one rig with 8 scenes: 8 sounds you can switch from the bar below, with keys 1–8, or via MIDI. Hit SAVE to keep your changes in all 8.',
+        'A preset is one rig with 8 scenes: 8 sounds you can switch with the numbers on the right, with keys 1–8, or via MIDI. Hit SAVE to keep your changes in all 8.',
       side: 'bottom',
       beforeEnter: (h) => h.ensureView('rig'),
     },
@@ -298,7 +298,7 @@ function buildScenesPresetsSteps(): TourStepSpec[] {
       element: T('scene-slots'),
       title: '8 Scenes per Preset',
       description:
-        'Scenes share the preset’s blocks and cables. Each has its own bypasses and effect settings, and picks a channel on every amp and cab. Click one or press keys 1–8 to switch without a gap. EDIT names, colours, copies and levels it.',
+        'Scenes share the preset’s blocks and cables. Each has its own bypasses and effect settings, and picks a channel on every amp and cab. Click one or press keys 1–8 to switch without a gap. EDIT names, copies and levels it.',
       side: 'bottom',
       beforeEnter: showRig,
     },

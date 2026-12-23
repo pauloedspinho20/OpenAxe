@@ -72,7 +72,7 @@ const rigs: FactoryRig[] = [
     id: 'factory-deluxe',
     name: 'Deluxe Lead',
     blocks: { amp: { kind: 'amp', modelRefs: [0] } },
-    scenes: [{ name: 'Lead', color: 'blue', on: ['amp'] }],
+    scenes: [{ name: 'Lead', on: ['amp'] }],
   },
 ]
 
@@ -174,8 +174,8 @@ describe('downloadFactoryPack', () => {
           name: 'Rig',
           blocks: { a: { kind: 'amp', modelRefs: [0] }, b: { kind: 'amp', modelRefs: [1] } },
           scenes: [
-            { name: 'A', color: 'red', on: ['a'] },
-            { name: 'B', color: 'blue', on: ['b'] },
+            { name: 'A', on: ['a'] },
+            { name: 'B', on: ['b'] },
           ],
         },
       ] as const

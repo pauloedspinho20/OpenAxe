@@ -4,8 +4,15 @@
   gap: var(--sp-2);
 }
 
+.plotRow {
+  display: flex;
+  gap: var(--sp-2);
+}
+
 .plot {
   position: relative;
+  flex: 1;
+  min-width: 0;
   height: 160px;
   background: var(--panel-recessed);
   border-radius: var(--r-sm);

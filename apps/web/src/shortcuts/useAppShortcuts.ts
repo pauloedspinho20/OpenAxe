@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import type { AppViewId } from '../appViews'
 import { isRelayKind } from '../engine/blocks/relays'
 import { isEditableTarget } from '../hooks/useSceneHotkeys'
+import { toggleTheme } from '../hooks/useTheme'
 import { sendLooperPedal } from '../midi/looperPedal'
 import { useGlobalMixerStore } from '../state/globalMixerStore'
 import { useGraphStore } from '../state/graphStore'
@@ -83,6 +84,7 @@ const STORE_ACTIONS: Record<Exclude<ShortcutId, ComponentShortcutId>, ShortcutAc
     },
     isOpen: () => useMidiManager.getState().open,
   },
+  theme: { run: toggleTheme },
   presets: {
     run: () => {
       const { open, openManager, closeManager } = usePresetManager.getState()

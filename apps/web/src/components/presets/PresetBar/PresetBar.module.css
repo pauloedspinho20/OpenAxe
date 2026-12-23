@@ -2,12 +2,14 @@
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-  padding: var(--sp-2);
-  margin: 0 var(--sp-4);
-  border: 0;
-  border-radius: var(--r-lg);
-  background: var(--panel);
-  box-shadow: var(--shadow-panel);
+  min-width: 0;
+}
+
+.browse,
+.actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--sp-2);
 }
 
 .name {
@@ -30,13 +32,10 @@
 }
 
 .hint {
-  flex-shrink: 0;
-}
-
-.actions {
-  display: flex;
-  flex-shrink: 0;
-  gap: var(--sp-2);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .confirm {
@@ -45,21 +44,25 @@
 }
 
 @media (max-width: 768px) {
+  /* See RigBar.module.css. */
   .bar {
-    flex-wrap: wrap;
-    margin: 0 var(--sp-2);
+    display: contents;
   }
 
   .name {
-    order: -1;
-    flex-basis: 100%;
+    grid-area: preset;
+  }
+
+  .browse,
+  .actions {
+    grid-area: preset-buttons;
+  }
+
+  .actions {
+    justify-self: end;
   }
 
   .hint {
     display: none;
-  }
-
-  .actions {
-    margin-left: auto;
   }
 }

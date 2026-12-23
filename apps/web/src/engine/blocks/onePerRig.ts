@@ -7,9 +7,9 @@ import type { Preset } from '../../presets/types'
  */
 export const isOnePerRig = (kind: BlockKind): boolean => kind === 'looper'
 
-/** Why `kind` cannot be added next to `blocks`, or null when it can. */
-export function whyNotAdd(kind: BlockKind, blocks: readonly { kind: BlockKind }[]): string | null {
-  return isOnePerRig(kind) && blocks.some((b) => b.kind === kind)
+/** Why `kind` cannot be added to a rig with blocks of these `kinds`, or null when it can. */
+export function whyNotAdd(kind: BlockKind, kinds: readonly BlockKind[]): string | null {
+  return isOnePerRig(kind) && kinds.includes(kind)
     ? 'This rig already has a Looper. A rig can hold one.'
     : null
 }

@@ -183,7 +183,7 @@ class StudioBridge {
   std::string HandleSwitchActive(const std::string& req);
 
   // Preset scenes (issue #712), dispatched on "op": enable / recall {scene} /
-  // setLevel {scene, level} / setLabel {scene, name, color} / write {scene,
+  // setLevel {scene, level} / setLabel {scene, name} / write {scene,
   // writes: [{method, ...that handler's args}]}, which leaves the playing scene
   // alone. All take "stage".
   std::string HandleScenes(const std::string& req);

@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react'
-import { MediumMeter, Meter, MiniMeter, StereoMeter } from './Meter'
+import { MediumMeter, Meter, MiniMeter, StereoMeter, UltraLargeMeter } from './Meter'
 
 const meta = {
   title: 'Primitives/Meter',
@@ -106,4 +106,20 @@ export const StereoUnbalanced: StoryObj<typeof StereoMeter> = {
 export const StereoClipping: StoryObj<typeof StereoMeter> = {
   render: (args) => <StereoMeter {...args} />,
   args: { levelL: 0.95, levelR: 0.95, valueLabelL: '0.0', valueLabelR: '0.0', label: 'OUTPUT' },
+}
+
+export const UltraLarge: StoryObj<typeof UltraLargeMeter> = {
+  render: () => (
+    <div style={{ display: 'flex', gap: 24, height: 267 }}>
+      <UltraLargeMeter level={0.6} valueLabel="−4.4" />
+      <UltraLargeMeter level={0.95} levelR={0.4} valueLabel="−0.4" />
+    </div>
+  ),
+  parameters: {
+    docs: {
+      description: {
+        story: 'Takes the height of its row. Give it `levelR` and it splits into left and right.',
+      },
+    },
+  },
 }

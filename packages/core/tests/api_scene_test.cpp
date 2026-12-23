@@ -202,7 +202,7 @@ void TestRoundTrip() {
     Randomize(original, ids, 100u + static_cast<unsigned>(s));
     openaxe_set_scene_level(original, s, 0.5f + 0.1f * static_cast<float>(s));
   }
-  openaxe_set_scene_label(original, 6, "Solo \"é\"", "blue");
+  openaxe_set_scene_label(original, 6, "Solo \"é\"");
   for (const int active : {0, 6}) {
     openaxe_recall_scene(original, active);
     const std::string saved = Save(original);
@@ -218,7 +218,7 @@ void TestRoundTrip() {
     Graph reopened;
     openaxe_load_state(reopened, again.c_str());
     OPENAXE_EXPECT(Save(reopened) == again);
-    OPENAXE_EXPECT(Has(saved, "Solo \\\"é\\\"") && Has(saved, "\"blue\""));
+    OPENAXE_EXPECT(Has(saved, "Solo \\\"é\\\""));
     for (int s = 0; s < OPENAXE_SCENE_COUNT; ++s) {
       openaxe_recall_scene(original, s);
       openaxe_recall_scene(loaded, s);

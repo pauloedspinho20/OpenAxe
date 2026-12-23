@@ -84,7 +84,8 @@ export function PowerGate({
   onPowerOn,
 }: PowerGateProps) {
   const auth = useTone3000Auth()
-  const io = useIOStore()
+  // Once the engine runs there is no gate to draw, so it stops following the store.
+  const io = useIOStore((s) => (status === 'ready' ? null : s)) ?? useIOStore.getState()
   // Three shells, not two (issue #300 E1). The desktop shell picks devices
   // through the native bridge; the browser picks them through MediaDevices;
   // a plugin picks nothing at all, because the DAW already chose the device,

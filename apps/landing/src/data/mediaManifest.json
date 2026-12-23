@@ -353,7 +353,7 @@
       "group": "docs",
       "selector": "[data-tour=\"scene-bar\"]",
       "padding": 12,
-      "alt": "The preset bar with the preset's name, REVERT and SAVE, above its eight scenes",
+      "alt": "The preset bar with the preset's name, REVERT and SAVE, and its eight scenes on the right",
       "spots": [
         {
           "file": "apps/landing/src/content/docs/presets-and-scenes.md",

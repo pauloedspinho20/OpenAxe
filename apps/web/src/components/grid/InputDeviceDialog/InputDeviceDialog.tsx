@@ -28,7 +28,8 @@ export interface InputDeviceDialogProps {
 }
 
 export function InputDeviceDialog({ open, onClose, engine }: InputDeviceDialogProps) {
-  const io = useIOStore()
+  // Closed, it doesn't follow the store: a Trim or level drag must not re-render it.
+  const io = useIOStore((s) => (open ? s : null)) ?? useIOStore.getState()
   const edges = useGraphStore((s) => s.edges)
   const { selectedId, setSelectedId } = useDIAuditionStore()
   const diPlaying = engine.diPlaying ?? false

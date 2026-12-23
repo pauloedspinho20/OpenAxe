@@ -20,7 +20,26 @@ void EqualPowerBalance(float pan, float& gain_l, float& gain_r) {
   gain_r = std::min(1.0f, std::sin(angle) * kInvCenter);
 }
 
+void RaisePeak(float& peak, float sample) { peak = std::max(peak, std::abs(sample)); }
+
 }  // namespace
+
+void GlobalMixer::PeakHold::Reset() {
+  value.store(0.0f, std::memory_order_relaxed);
+  held_frames = 0;
+}
+
+void GlobalMixer::PeakHold::Update(float peak, int num_frames, int window) {
+  // The margin keeps both sides of a mono signal in step when their gains differ by a
+  // rounding error, so they never read as stereo.
+  constexpr float kSamePeak = 0.9999f;
+  if (peak >= value.load(std::memory_order_relaxed) * kSamePeak || held_frames >= window) {
+    value.store(peak, std::memory_order_relaxed);
+    held_frames = 0;
+  } else {
+    held_frames += num_frames;
+  }
+}
 
 GlobalMixer::GlobalMixer() { Reset(48000.0); }
 
@@ -43,15 +62,13 @@ void GlobalMixer::Reset(double sample_rate) {
     EqualPowerBalance(ch.pan.load(std::memory_order_relaxed), gl, gr);
     ch_state_[static_cast<size_t>(c)].smooth_l = level * gl;
     ch_state_[static_cast<size_t>(c)].smooth_r = level * gr;
-    ch_state_[static_cast<size_t>(c)].meter_hold = 0;
-    channels_[static_cast<size_t>(c)].meter.store(0.0f, std::memory_order_relaxed);
+    for (auto& side : channels_[static_cast<size_t>(c)].meter) side.Reset();
   }
 
   const bool m_mute = master_mute_.load(std::memory_order_relaxed);
   smooth_master_ = m_mute ? 0.0f : master_level_.load(std::memory_order_relaxed);
   smooth_master_unmuted_ = m_mute ? 0.0f : 1.0f;
-  master_meter_hold_ = 0;
-  master_meter_.store(0.0f, std::memory_order_relaxed);
+  for (auto& side : master_meter_) side.Reset();
 }
 
 void GlobalMixer::ResetParams() {
@@ -106,13 +123,15 @@ void GlobalMixer::SetMasterMute(bool muted) {
   master_mute_.store(muted, std::memory_order_relaxed);
 }
 
-float GlobalMixer::GetChannelMeter(int channel) const {
-  if (channel < 0 || channel >= kChannelCount) return 0.0f;
-  return channels_[static_cast<size_t>(channel)].meter.load(std::memory_order_relaxed);
+float GlobalMixer::GetChannelMeter(int channel, int side) const {
+  if (channel < 0 || channel >= kChannelCount || side < 0 || side > 1) return 0.0f;
+  return channels_[static_cast<size_t>(channel)].meter[static_cast<size_t>(side)].value.load(
+      std::memory_order_relaxed);
 }
 
-float GlobalMixer::GetMasterMeter() const {
-  return master_meter_.load(std::memory_order_relaxed);
+float GlobalMixer::GetMasterMeter(int side) const {
+  if (side < 0 || side > 1) return 0.0f;
+  return master_meter_[static_cast<size_t>(side)].value.load(std::memory_order_relaxed);
 }
 
 void GlobalMixer::Process(const float* rig_l, const float* rig_r,
@@ -165,8 +184,8 @@ void GlobalMixer::ProcessMulti(const float* const rig_l_ports[graph::kMaxRailOut
   const float target_unmuted = m_mute ? 0.0f : 1.0f;
   const float coeff = smooth_coeff_;
 
-  std::array<float, kChannelCount> ch_peak{};
-  float master_peak = 0.0f;
+  std::array<std::array<float, 2>, kChannelCount> ch_peak{};
+  std::array<float, 2> master_peak{};
 
   for (int i = 0; i < num_frames; ++i) {
     for (int c = 0; c < kChannelCount; ++c) {
@@ -189,8 +208,8 @@ void GlobalMixer::ProcessMulti(const float* const rig_l_ports[graph::kMaxRailOut
       sum_l[static_cast<size_t>(p)] += rl;
       sum_r[static_cast<size_t>(p)] += rr;
       if (p == 0) {
-        const float m = std::max(std::abs(rl), std::abs(rr));
-        if (m > ch_peak[kChannelRig]) ch_peak[kChannelRig] = m;
+        RaisePeak(ch_peak[kChannelRig][0], rl);
+        RaisePeak(ch_peak[kChannelRig][1], rr);
       }
     }
 
@@ -201,8 +220,8 @@ void GlobalMixer::ProcessMulti(const float* const rig_l_ports[graph::kMaxRailOut
       const int dp = dest_port[kChannelMetronome];
       sum_l[static_cast<size_t>(dp)] += ml;
       sum_r[static_cast<size_t>(dp)] += mr;
-      const float m = std::max(std::abs(ml), std::abs(mr));
-      if (m > ch_peak[kChannelMetronome]) ch_peak[kChannelMetronome] = m;
+      RaisePeak(ch_peak[kChannelMetronome][0], ml);
+      RaisePeak(ch_peak[kChannelMetronome][1], mr);
     }
 
     // Channel 2: Player (routed to dest_port[kChannelPlayer]).
@@ -212,8 +231,8 @@ void GlobalMixer::ProcessMulti(const float* const rig_l_ports[graph::kMaxRailOut
       const int dp = dest_port[kChannelPlayer];
       sum_l[static_cast<size_t>(dp)] += pl;
       sum_r[static_cast<size_t>(dp)] += pr;
-      const float m = std::max(std::abs(pl), std::abs(pr));
-      if (m > ch_peak[kChannelPlayer]) ch_peak[kChannelPlayer] = m;
+      RaisePeak(ch_peak[kChannelPlayer][0], pl);
+      RaisePeak(ch_peak[kChannelPlayer][1], pr);
     }
 
     // Channel 3: Tabs (routed to dest_port[kChannelTabs]).
@@ -223,8 +242,8 @@ void GlobalMixer::ProcessMulti(const float* const rig_l_ports[graph::kMaxRailOut
       const int dp = dest_port[kChannelTabs];
       sum_l[static_cast<size_t>(dp)] += tl;
       sum_r[static_cast<size_t>(dp)] += tr;
-      const float m = std::max(std::abs(tl), std::abs(tr));
-      if (m > ch_peak[kChannelTabs]) ch_peak[kChannelTabs] = m;
+      RaisePeak(ch_peak[kChannelTabs][0], tl);
+      RaisePeak(ch_peak[kChannelTabs][1], tr);
     }
 
     // Output port 0 (Main OUT 1): scaled by Master level & mute.
@@ -233,8 +252,8 @@ void GlobalMixer::ProcessMulti(const float* const rig_l_ports[graph::kMaxRailOut
       const float or_ = sum_r[0] * smooth_master_;
       if (out_l_ports && out_l_ports[0]) out_l_ports[0][i] = ol;
       if (out_r_ports && out_r_ports[0]) out_r_ports[0][i] = or_;
-      const float m = std::max(std::abs(ol), std::abs(or_));
-      if (m > master_peak) master_peak = m;
+      RaisePeak(master_peak[0], ol);
+      RaisePeak(master_peak[1], or_);
     }
 
     // Output ports 1..3 (Aux / Cue OUT 2..4): scaled by Master mute (panic).
@@ -247,24 +266,11 @@ void GlobalMixer::ProcessMulti(const float* const rig_l_ports[graph::kMaxRailOut
   }
 
   const int meter_window = static_cast<int>(kMeterHoldSeconds * sample_rate_);
-  for (int c = 0; c < kChannelCount; ++c) {
-    auto& ch = channels_[static_cast<size_t>(c)];
-    auto& st = ch_state_[static_cast<size_t>(c)];
-    const float held = ch.meter.load(std::memory_order_relaxed);
-    if (ch_peak[static_cast<size_t>(c)] >= held || st.meter_hold >= meter_window) {
-      ch.meter.store(ch_peak[static_cast<size_t>(c)], std::memory_order_relaxed);
-      st.meter_hold = 0;
-    } else {
-      st.meter_hold += num_frames;
+  for (size_t side = 0; side < 2; ++side) {
+    for (size_t c = 0; c < static_cast<size_t>(kChannelCount); ++c) {
+      channels_[c].meter[side].Update(ch_peak[c][side], num_frames, meter_window);
     }
-  }
-
-  const float held_m = master_meter_.load(std::memory_order_relaxed);
-  if (master_peak >= held_m || master_meter_hold_ >= meter_window) {
-    master_meter_.store(master_peak, std::memory_order_relaxed);
-    master_meter_hold_ = 0;
-  } else {
-    master_meter_hold_ += num_frames;
+    master_meter_[side].Update(master_peak[side], num_frames, meter_window);
   }
 }
 

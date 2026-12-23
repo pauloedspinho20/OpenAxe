@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { levelToPeakDb, MediumMeter, Meter, MiniMeter, StereoMeter } from './Meter'
+import { levelToPeakDb, MediumMeter, Meter, MiniMeter, StereoMeter, UltraLargeMeter } from './Meter'
 import styles from './Meter.module.css'
 
 describe('levelToPeakDb', () => {
@@ -205,5 +205,30 @@ describe('StereoMeter', () => {
     expect(screen.getByText('−6.0')).toBeInTheDocument()
     expect(screen.getByText('−12.0')).toBeInTheDocument()
     expect(screen.getByText('Output')).toBeInTheDocument()
+  })
+})
+
+describe('UltraLargeMeter', () => {
+  const litPerColumn = (container: HTMLElement) =>
+    Array.from(
+      container.querySelectorAll(`.${styles.ultraColumn}`),
+      (column) => column.querySelectorAll(`.${styles.lit}`).length,
+    )
+
+  it('is one column for a mono level', () => {
+    const { container } = render(<UltraLargeMeter level={0.5} valueLabel="−6.0" />)
+    expect(litPerColumn(container)).toEqual([14])
+    expect(container.querySelectorAll(`.${styles.ultraSegment}`)).toHaveLength(28)
+    expect(screen.getByText('−6.0')).toBeInTheDocument()
+  })
+
+  it('is two columns, left then right, for a stereo level', () => {
+    const { container } = render(<UltraLargeMeter level={1} levelR={0} />)
+    expect(litPerColumn(container)).toEqual([28, 0])
+  })
+
+  it('takes a segment count for shorter meters and clamps the levels', () => {
+    const { container } = render(<UltraLargeMeter level={2} levelR={-1} segments={18} />)
+    expect(litPerColumn(container)).toEqual([18, 0])
   })
 })

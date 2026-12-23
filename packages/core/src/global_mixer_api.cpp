@@ -105,12 +105,13 @@ void openaxe_global_mixer_set_master_mute(OpenAxeGlobalMixer* mixer, int32_t mut
   if (mixer) mixer->impl.SetMasterMute(muted != 0);
 }
 
-float openaxe_global_mixer_get_channel_meter(OpenAxeGlobalMixer* mixer, int32_t channel) {
-  return mixer ? mixer->impl.GetChannelMeter(channel) : 0.0f;
+float openaxe_global_mixer_get_channel_meter(OpenAxeGlobalMixer* mixer, int32_t channel,
+                                             int32_t side) {
+  return mixer ? mixer->impl.GetChannelMeter(channel, side) : 0.0f;
 }
 
-float openaxe_global_mixer_get_master_meter(OpenAxeGlobalMixer* mixer) {
-  return mixer ? mixer->impl.GetMasterMeter() : 0.0f;
+float openaxe_global_mixer_get_master_meter(OpenAxeGlobalMixer* mixer, int32_t side) {
+  return mixer ? mixer->impl.GetMasterMeter(side) : 0.0f;
 }
 
 void openaxe_global_mixer_process(OpenAxeGlobalMixer* mixer,

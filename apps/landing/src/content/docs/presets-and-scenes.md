@@ -3,17 +3,17 @@ title: Presets & scenes
 description: Save your rig as a preset, give it eight scenes with their own settings, and switch between them live without a gap.
 ---
 
-A **preset** is your whole rig: blocks, cables, models and 8 scenes. A **scene** is one sound of that rig. All 8 scenes share the blocks and cables, and each has its own bypasses, effect settings, name, colour and level, and picks one of 4 [channels](/docs/amps-and-cabs#channels-a-to-d) on every amp and cab. There is room for 512 presets.
+A **preset** is your whole rig: blocks, cables, models and 8 scenes. A **scene** is one sound of that rig. All 8 scenes share the blocks and cables, and each has its own bypasses, effect settings, name and level, and picks one of 4 [channels](/docs/amps-and-cabs#channels-a-to-d) on every amp and cab. There is room for 512 presets.
 
 Use scenes for the sounds of one song, such as clean, crunch and solo. Use another preset when you need a different layout, or more than 4 amps in one block.
 
 ## Switch
 
-![The preset bar with the preset's name, REVERT and SAVE, above its eight scenes](../../assets/screenshots/rig-scene-bar.webp)
+![The preset bar with the preset's name, REVERT and SAVE, and its eight scenes on the right](../../assets/screenshots/rig-scene-bar.webp)
 
 <video src="/media/scenes-switch.webm" autoplay muted loop controls playsinline style="width: 100%; border-radius: 8px;"></video>
 
-- **Scenes**: click **1** to **8** under the preset's name, or press the keys <kbd>1</kbd> to <kbd>8</kbd>.
+- **Scenes**: click **1** to **8** on the right of the preset bar, or press the keys <kbd>1</kbd> to <kbd>8</kbd>.
 - **Presets**: click the arrows, or open **PRESETS** for the full list.
 - **Hands-free**: [map scenes and presets to a footswitch](/docs/control/midi#map-a-footswitch-to-a-scene-or-preset), or switch with a [hand gesture](/docs/control/camera#gestures).
 
@@ -32,7 +32,7 @@ So to give a scene its own amp sound, first pick another channel, then turn the 
 
 **Edit**, or a right-click on a scene, opens its menu:
 
-- **Name, colour and level** also sets the scene's output level, for example to lift a solo.
+- **Name and level** also sets the scene's output level, for example to lift a solo.
 - **Copy scene** and **Paste scene** copy every setting to another scene of the preset.
 - **Revert scene** goes back to its last saved version.
 - **Swap with** exchanges the scene you're on and the one you right-clicked.

@@ -15,6 +15,7 @@
   padding: var(--sp-4) var(--sp-3);
   background: var(--panel-recessed);
   border-radius: var(--r-md);
+  box-shadow: var(--shadow-recessed);
 }
 
 .header {
@@ -48,7 +49,7 @@
 
 .levels {
   display: flex;
-  align-items: flex-end;
+  align-items: stretch;
   justify-content: center;
   gap: var(--sp-2);
   margin-top: auto;
@@ -58,6 +59,10 @@
   display: flex;
   justify-content: center;
   width: 52px;
+}
+
+.meter {
+  display: flex;
 }
 
 .output {

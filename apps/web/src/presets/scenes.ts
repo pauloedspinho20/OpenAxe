@@ -28,19 +28,6 @@ import type { Preset, PresetBlockChannel, PresetScene, SceneBlockSettings } from
 
 export const PRESET_SCENE_COUNT = 8
 
-/** Scene colours by id; the id is what a preset stores. */
-export const SCENE_COLORS = {
-  red: '#ff5a4f',
-  orange: '#ff9f43',
-  yellow: '#ffd93b',
-  green: '#5fdc7a',
-  teal: '#3fd0c9',
-  blue: '#4f9dff',
-  purple: '#a884ff',
-  pink: '#ff7ac6',
-} as const
-export type SceneColor = keyof typeof SCENE_COLORS
-
 /** +12 dB, the most the engine allows a scene. */
 export const MAX_SCENE_LEVEL = 10 ** (12 / 20)
 
@@ -123,7 +110,6 @@ function settingsById(blocks: readonly SceneBlock[]): Record<string, SceneBlockS
 export function createScenes(blocks: readonly SceneBlock[]): PresetScene[] {
   return Array.from({ length: PRESET_SCENE_COUNT }, () => ({
     name: '',
-    color: null,
     level: 1,
     blocks: settingsById(blocks),
   }))
@@ -283,10 +269,6 @@ export function readScenes(
     const level = typeof raw.level === 'number' && Number.isFinite(raw.level) ? raw.level : 1
     return {
       name: typeof raw.name === 'string' ? raw.name : '',
-      color:
-        typeof raw.color === 'string' && Object.hasOwn(SCENE_COLORS, raw.color)
-          ? (raw.color as SceneColor)
-          : null,
       level: Math.min(MAX_SCENE_LEVEL, Math.max(0, level)),
       blocks: Object.fromEntries(
         blocks.map((b) => {

@@ -10,6 +10,7 @@ import { MAX_RAIL_OUTPUTS, OUT_RAIL } from '../../../engine/gridConfig'
 import { getShellKind } from '../../../native/openaxe'
 import styles from './OutputDeviceDialog.module.css'
 import { Dialog, HardwareButton, HelpIcon, InputField, Select, SelectField } from '@openaxe/ui'
+import { LiveStereoMeter, type MeterAnalyser } from '../../global/LiveMeter/LiveMeter'
 import { startTour } from '../../../onboarding/tourRunner'
 import {
   BlockSpectrum,
@@ -17,16 +18,29 @@ import {
   type MasterSpectrumRig,
 } from '../BlockSpectrum/BlockSpectrum'
 
+/** Fills the spectrum's 160px with segments as tall as the other meters'. */
+const METER_SEGMENTS = 18
+
 export interface OutputDeviceDialogProps {
   open: boolean
   onClose: () => void
   outputSelectionSupported: boolean
   /** The rig whose master bus feeds the spectrum; omit and the spectrum is hidden. */
   rig?: MasterSpectrumRig | null
+  /** Left and right output taps, for the meter beside the spectrum. */
+  analyserL?: MeterAnalyser | null
+  analyserR?: MeterAnalyser | null
 }
 
-export function OutputDeviceDialog({ open, onClose, rig }: OutputDeviceDialogProps) {
-  const io = useIOStore()
+export function OutputDeviceDialog({
+  open,
+  onClose,
+  rig,
+  analyserL = null,
+  analyserR = null,
+}: OutputDeviceDialogProps) {
+  // Closed, it doesn't follow the store: a Trim or level drag must not re-render it.
+  const io = useIOStore((s) => (open ? s : null)) ?? useIOStore.getState()
   const edges = useGraphStore((s) => s.edges)
   const masterMuted = useGraphStore((s) => s.masterMuted)
   const setMasterMuted = useGraphStore((s) => s.setMasterMuted)
@@ -207,7 +221,20 @@ export function OutputDeviceDialog({ open, onClose, rig }: OutputDeviceDialogPro
         </div>
       )}
 
-      {rig && <BlockSpectrum source={source} />}
+      {rig && (
+        <BlockSpectrum
+          source={source}
+          meter={
+            <LiveStereoMeter
+              label="Output level, left and right"
+              variant="ultraLarge"
+              segments={METER_SEGMENTS}
+              analyserL={open ? analyserL : null}
+              analyserR={open ? analyserR : null}
+            />
+          }
+        />
+      )}
     </Dialog>
   )
 }

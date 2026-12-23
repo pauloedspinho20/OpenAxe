@@ -959,12 +959,7 @@ async function captureRigShots(page) {
   }
   if (want('rig-scene-bar')) {
     await setFinish(page, 'dark')
-    // The preset bar and, right under it, its scenes.
-    await page.waitForTimeout(180)
-    const top = await page.locator('[data-tour="scene-bar"]').boundingBox()
-    const scenes = await page.locator('[data-tour="scene-slots"]').boundingBox()
-    const clip = { x: 0, y: top.y, width: VIEWPORT.width, height: scenes.y + scenes.height - top.y }
-    await writeWebp(await page.screenshot({ type: 'png', clip }), 'rig-scene-bar')
+    await captureElementShot(page, 'rig-scene-bar', '[data-tour="scene-bar"]', 8, 180)
   }
   if (want('tuner-mini-rail')) {
     await setFinish(page, 'dark')

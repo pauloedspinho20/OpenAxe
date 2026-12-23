@@ -262,6 +262,42 @@ void TestGlobalMixerAndCueRouting() {
   openaxe_global_mixer_destroy(mix);
 }
 
+void TestGlobalMixerMetersEachSide() {
+  OpenAxeGlobalMixer* mix = openaxe_global_mixer_create();
+  openaxe_global_mixer_reset(mix, 48000.0);
+
+  constexpr int N = 4096;
+  const std::vector<float> loud(N, 0.5f), quiet(N, 0.1f);
+  std::vector<float> out_l(N), out_r(N);
+  const auto run = [&] {
+    openaxe_global_mixer_process(mix, loud.data(), loud.data(), loud.data(), loud.data(),
+                                 loud.data(), quiet.data(), nullptr, nullptr, out_l.data(),
+                                 out_r.data(), N);
+  };
+  const auto channel = [&](int c, int side) {
+    return openaxe_global_mixer_get_channel_meter(mix, c, side);
+  };
+
+  run();
+  Check(Near(channel(OPENAXE_GMIX_RIG, 0), 0.5f, 0.001f), "Rig meter reads the left side");
+  Check(Near(channel(OPENAXE_GMIX_RIG, 1), channel(OPENAXE_GMIX_RIG, 0), 0.001f),
+        "A mono channel meters the same on both sides");
+  Check(Near(channel(OPENAXE_GMIX_PLAYER, 0), 0.5f, 0.001f), "Player meter reads the left side");
+  Check(Near(channel(OPENAXE_GMIX_PLAYER, 1), 0.1f, 0.001f), "Player meter reads the right side");
+  Check(channel(OPENAXE_GMIX_TABS, 0) == 0.0f, "A silent channel meters nothing");
+  Check(Near(openaxe_global_mixer_get_master_meter(mix, 0), 1.5f, 0.01f), "Master left");
+  Check(Near(openaxe_global_mixer_get_master_meter(mix, 1), 1.1f, 0.01f), "Master right");
+  Check(channel(OPENAXE_GMIX_RIG, 2) == 0.0f, "There is no third side");
+
+  // Panned right: the left side falls once the peak hold runs out.
+  openaxe_global_mixer_set_channel_pan(mix, OPENAXE_GMIX_METRONOME, 1.0f);
+  for (int i = 0; i < 8; ++i) run();
+  Check(channel(OPENAXE_GMIX_METRONOME, 0) < 0.001f, "Panned right: the left meter is silent");
+  Check(Near(channel(OPENAXE_GMIX_METRONOME, 1), 0.5f, 0.001f), "Panned right: right meter");
+
+  openaxe_global_mixer_destroy(mix);
+}
+
 }  // namespace
 
 int main() {
@@ -270,6 +306,7 @@ int main() {
   TestRailLiveState();
   TestCoreMetronome();
   TestGlobalMixerAndCueRouting();
+  TestGlobalMixerMetersEachSide();
   if (g_failures > 0) {
     std::fprintf(stderr, "%d failure(s)\n", g_failures);
     return 1;

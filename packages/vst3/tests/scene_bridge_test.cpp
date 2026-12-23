@@ -165,7 +165,7 @@ int main() {
   CHECK(g_host_notices == 1);
 
   CHECK(call("scenes", {{"op", "setLevel"}, {"scene", 4}, {"level", 0.5}})["ok"] == true);
-  CHECK(call("scenes", {{"op", "setLabel"}, {"scene", 4}, {"name", "Solo"}, {"color", "blue"}})["ok"] == true);
+  CHECK(call("scenes", {{"op", "setLabel"}, {"scene", 4}, {"name", "Solo"}})["ok"] == true);
   CHECK(call("scenes", {{"op", "recall"}, {"scene", 4}})["ok"] == true);
   CHECK(feedback() == 0.125f);
   CHECK(call("scenes", {{"op", "recall"}, {"scene", 8}})["ok"] == false);
@@ -240,7 +240,7 @@ int main() {
   openaxe_vst3::VstBridge second(&plugin, opened);
   const json state = json::parse(second.HandleMessage(R"({"method":"openAxe.getState","args":{},"id":1})"))["state"];
   CHECK(state["activeScene"] == 4);
-  CHECK(state["scenes"][4]["name"] == "Solo" && state["scenes"][4]["color"] == "blue");
+  CHECK(state["scenes"][4]["name"] == "Solo");
   CHECK(state["scenes"][4]["level"] == 0.5);
   for (const json& block : state["blocks"]) {
     if (block["kind"] != "delay") continue;

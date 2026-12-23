@@ -1,0 +1,47 @@
+.bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  padding: var(--sp-2);
+  margin: 0 var(--sp-4);
+  border: 0;
+  border-radius: var(--r-lg);
+  background: var(--panel);
+  box-shadow: var(--shadow-panel);
+}
+
+/* The line between the halves. */
+.bar > :last-child:not(:first-child) {
+  margin-left: var(--sp-3);
+  padding-left: var(--sp-3);
+  border-left: 1px solid var(--seam);
+}
+
+/* Small tablets: too narrow for both names beside the buttons, so the halves stack. */
+@media (max-width: 900px) {
+  .bar {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--sp-2);
+  }
+
+  .bar > :last-child:not(:first-child) {
+    margin-left: 0;
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+
+/*
+ * Phones: both names on one line, then the preset's buttons, then the scenes'.
+ * The halves are `display: contents` here, and their children place themselves.
+ */
+@media (max-width: 768px) {
+  .bar {
+    grid-template-columns: minmax(0, 1fr) minmax(0, max-content);
+    grid-template-areas:
+      'preset scene'
+      'preset-buttons preset-buttons'
+      'scene-buttons scene-buttons';
+    margin: 0 var(--sp-2);
+  }
+}

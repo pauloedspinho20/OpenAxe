@@ -110,7 +110,12 @@ export function GridEditor({
   // The output rail is always stereo; the input rail only when a stereo
   // input channel feeds the rig (issue #385).
   const isStereoInput = useIOStore((s) => s.inputChannel) === 'stereo'
-  const railInputs = useIOStore((s) => s.railInputs)
+  // Without the trims, which the grid doesn't show: a Trim drag must not re-render it.
+  const railInputsKey = useIOStore((s) =>
+    s.railInputs.map((p) => [p.port, p.channel, p.muted, p.label].join()).join(';'),
+  )
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const railInputs = useMemo(() => useIOStore.getState().railInputs, [railInputsKey])
   const railOutputs = useIOStore((s) => s.railOutputs)
   const maxInputChannels = useIOStore((s) => s.maxInputChannels)
   const maxOutputChannels = useIOStore((s) => s.maxOutputChannels)
@@ -711,6 +716,8 @@ export function GridEditor({
           onClose={() => setOutputDialogOpen(false)}
           outputSelectionSupported={outputSelectionSupported}
           rig={rig}
+          analyserL={analyserL}
+          analyserR={analyserR}
         />
       )}
       <TunerDialog open={tunerOpen} onClose={() => setTunerOpen(false)} analyser={tunerAnalyser} />

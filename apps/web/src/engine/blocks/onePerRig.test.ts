@@ -24,8 +24,8 @@ describe('one Looper per rig', () => {
 
   it('says why a second cannot be added, and only for the Looper', () => {
     expect(whyNotAdd('looper', [])).toBeNull()
-    expect(whyNotAdd('looper', [{ kind: 'looper' }])).toMatch(/can hold one/)
-    expect(whyNotAdd('delay', [{ kind: 'delay' }])).toBeNull()
+    expect(whyNotAdd('looper', ['looper'])).toMatch(/can hold one/)
+    expect(whyNotAdd('delay', ['delay'])).toBeNull()
   })
 
   it('an imported preset with two keeps the first, and its signal path', () => {

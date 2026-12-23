@@ -1,5 +1,12 @@
 import { useEffect, useState } from 'react'
-import { Meter, MiniMeter, MediumMeter, StereoMeter, levelToPeakDb } from '@openaxe/ui'
+import {
+  Meter,
+  MiniMeter,
+  MediumMeter,
+  StereoMeter,
+  UltraLargeMeter,
+  levelToPeakDb,
+} from '@openaxe/ui'
 import { createMeterBallistics } from './meterBallistics'
 
 /**
@@ -94,8 +101,13 @@ export interface LiveStereoMeterProps {
   analyserL: MeterAnalyser | null
   /** Right-channel tap; null reads as silence. */
   analyserR: MeterAnalyser | null
-  /** 'segments' (default) renders slim 12-segment columns; 'medium' renders compact single-bar meters. */
-  variant?: 'segments' | 'medium'
+  /**
+   * 'segments' (default) renders slim 12-segment columns; 'medium' renders compact single-bar
+   * meters; 'ultraLarge' takes the height of its row and shows no text.
+   */
+  variant?: 'segments' | 'medium' | 'ultraLarge'
+  /** Segments per side, for 'ultraLarge'. */
+  segments?: number
 }
 
 /**
@@ -109,6 +121,7 @@ export function LiveStereoMeter({
   analyserL,
   analyserR,
   variant = 'segments',
+  segments,
 }: LiveStereoMeterProps) {
   const [levelL, setLevelL] = useState(0)
   const [levelR, setLevelR] = useState(0)
@@ -146,6 +159,9 @@ export function LiveStereoMeter({
     return () => cancelAnimationFrame(frame)
   }, [analyserL, analyserR])
 
+  if (variant === 'ultraLarge') {
+    return <UltraLargeMeter level={levelL} levelR={levelR} segments={segments} title={label} />
+  }
   return (
     <StereoMeter
       levelL={levelL}

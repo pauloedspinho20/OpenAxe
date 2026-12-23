@@ -11,7 +11,7 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 
 - **Preset:** your whole rig (blocks, cables and models), with 8 scenes inside. There is room for 512.
 - **Scene:** one sound of that rig. The 8 scenes share the blocks and cables, and each has its own bypasses,
-  effect settings, name, colour and output level. Changing scene has no gap, and delays and reverbs ring on.
+  effect settings, name and output level. Changing scene has no gap, and delays and reverbs ring on.
 - **Channel:** amp, amp/cab, pedal, outboard and cab blocks have 4, A to D. Each has its own model or IR and
   its own knobs, and each scene picks one, so one block can be your clean and your lead amp.
 - **What was a scene before** was a list of 8 preset slots. Those lists are gone.
@@ -33,6 +33,8 @@ Backups from this version don't open in older ones, so update the desktop app an
 - Importing a backup restores the input gain and the input and output channels.
 - A delay's time and other knobs survive a change of its model, and loading a preset.
 - Loading a WaveNet model at 88.2, 96 or 192 kHz could write past a buffer and crash.
+- Moving a knob or DAW automation at the moment a model or IR finished loading could crash.
+- Knobs no longer lag while you turn them.
 - Desktop and plugin: "Use slim models" and the quality knob in Settings change the loaded models.
 - Plugin: a loop saves and loads without a long pause while the DAW is not processing audio, closing the
   window during a load no longer blocks the Looper, and learning a pedal or playing notes into the tab editor

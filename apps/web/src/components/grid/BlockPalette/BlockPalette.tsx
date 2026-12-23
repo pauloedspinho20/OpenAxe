@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { BlockIcon } from '@openaxe/ui'
+import { useShallow } from 'zustand/react/shallow'
 import type { BlockKind } from '../../../engine/blocks/Block'
 import { whyNotAdd } from '../../../engine/blocks/onePerRig'
 import { useGraphStore } from '../../../state/graphStore'
@@ -50,7 +51,8 @@ export interface BlockPaletteProps {
  * target grid cell size while dragging onto the grid.
  */
 export function BlockPalette({ tunerAnalyser, onDragChange }: BlockPaletteProps) {
-  const blocks = useGraphStore((s) => s.blocks)
+  // The kinds alone, so that knob moves don't re-render this.
+  const kinds = useGraphStore(useShallow((s) => s.blocks.map((b) => b.kind)))
   const [drag, setDrag] = useState<DragState | null>(null)
   const [tunerOpen, setTunerOpen] = useState(false)
   const dragRef = useRef<DragState | null>(null)
@@ -152,7 +154,7 @@ export function BlockPalette({ tunerAnalyser, onDragChange }: BlockPaletteProps)
           <span className={`label ${styles.groupLabel}`}>{group}</span>
           <div className={styles.chips}>
             {items.map((option) => {
-              const taken = whyNotAdd(option.kind, blocks)
+              const taken = whyNotAdd(option.kind, kinds)
               const disabled = option.disabled || taken !== null
               return (
                 <BlockChip

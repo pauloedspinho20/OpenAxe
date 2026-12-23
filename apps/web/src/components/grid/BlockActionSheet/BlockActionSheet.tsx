@@ -114,7 +114,12 @@ export function BlockActionSheet({ open, label, blockId, onClose }: BlockActionS
               <div className={styles.options}>
                 {BLOCK_OPTIONS.filter((o) => o.group === group).map((option) => {
                   const isCurrent = option.kind === displayInstance.kind
-                  const taken = isCurrent ? null : whyNotAdd(option.kind, blocks)
+                  const taken = isCurrent
+                    ? null
+                    : whyNotAdd(
+                        option.kind,
+                        blocks.map((b) => b.kind),
+                      )
                   const disabled = option.disabled || taken !== null
                   return (
                     <BlockChip

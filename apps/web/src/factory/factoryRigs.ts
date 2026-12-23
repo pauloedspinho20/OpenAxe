@@ -14,7 +14,7 @@ import type { EffectKind } from '../effects/Effect'
 import { CHANNEL_COUNT } from '../presets/channels'
 import { createEmptyPresetBank, loadPresetBank, savePresetBank } from '../presets/presetBankStore'
 import { getPreset, savePreset } from '../presets/presetStore'
-import { createScenes, expandPreset, type SceneColor } from '../presets/scenes'
+import { createScenes, expandPreset } from '../presets/scenes'
 import type { Preset, PresetBlockChannel, PresetBlockData } from '../presets/types'
 import type { ResolvedPackModel } from './factoryPack'
 
@@ -26,7 +26,6 @@ type RigPart =
 
 interface RigScene {
   name: string
-  color: SceneColor
   /** Linear; 1.4 is +3 dB. */
   level?: number
   /** The blocks that are on. */
@@ -79,13 +78,13 @@ export const STARTER_RIGS: readonly FactoryRig[] = [
       reverb: REVERB,
     },
     scenes: [
-      { name: 'Clean', color: 'blue', on: ['comp', 'eq'] },
-      { name: 'Chorus', color: 'teal', on: ['comp', 'chorus'] },
-      { name: 'Slapback', color: 'yellow', on: ['comp', 'delay'], params: { delay: SLAPBACK } },
-      { name: 'Hall', color: 'purple', on: ['reverb'], params: { reverb: LONG_HALL } },
-      { name: 'Ambient', color: 'pink', on: ['chorus', 'delay', 'reverb'] },
-      { name: 'Lead', color: 'red', level: 1.4, on: ['comp', 'eq', 'delay', 'reverb'] },
-      { name: 'Dry', color: 'green', on: [] },
+      { name: 'Clean', on: ['comp', 'eq'] },
+      { name: 'Chorus', on: ['comp', 'chorus'] },
+      { name: 'Slapback', on: ['comp', 'delay'], params: { delay: SLAPBACK } },
+      { name: 'Hall', on: ['reverb'], params: { reverb: LONG_HALL } },
+      { name: 'Ambient', on: ['chorus', 'delay', 'reverb'] },
+      { name: 'Lead', level: 1.4, on: ['comp', 'eq', 'delay', 'reverb'] },
+      { name: 'Dry', on: [] },
     ],
   },
   {
@@ -93,22 +92,19 @@ export const STARTER_RIGS: readonly FactoryRig[] = [
     name: 'Tone Shaper',
     blocks: { comp: COMP, eq: { kind: 'eq', params: { bandCount: 4 } } },
     scenes: [
-      { name: 'Flat', color: 'green', on: ['comp'] },
+      { name: 'Flat', on: ['comp'] },
       {
         name: 'Bright',
-        color: 'yellow',
         on: ['comp', 'eq'],
         params: { eq: { bandCount: 4, band3_gain: 5 } },
       },
       {
         name: 'Warm',
-        color: 'orange',
         on: ['comp', 'eq'],
         params: { eq: { bandCount: 4, band0_gain: 3, band3_gain: -4 } },
       },
       {
         name: 'Mid Boost',
-        color: 'red',
         level: 1.4,
         on: ['comp', 'eq'],
         params: { eq: { bandCount: 4, band1_frequency: 800, band1_gain: 5 } },
@@ -130,19 +126,17 @@ export const FACTORY_RIGS: readonly FactoryRig[] = [
       reverb: REVERB,
     },
     scenes: [
-      { name: 'Clean', color: 'blue', on: ['amp'] },
-      { name: 'Deluxe Clean', color: 'teal', on: ['amp'], channels: { amp: 'B' } },
-      { name: 'Crunch', color: 'orange', on: ['amp'], channels: { amp: 'C' } },
-      { name: 'Crunch Boost', color: 'red', on: ['boost', 'amp'], channels: { amp: 'C' } },
+      { name: 'Clean', on: ['amp'] },
+      { name: 'Deluxe Clean', on: ['amp'], channels: { amp: 'B' } },
+      { name: 'Crunch', on: ['amp'], channels: { amp: 'C' } },
+      { name: 'Crunch Boost', on: ['boost', 'amp'], channels: { amp: 'C' } },
       {
         name: 'Ambient',
-        color: 'purple',
         on: ['amp', 'delay', 'reverb'],
         channels: { amp: 'B' },
       },
       {
         name: 'Solo',
-        color: 'yellow',
         level: 1.4,
         on: ['boost', 'amp', 'delay', 'reverb'],
         channels: { amp: 'C' },
@@ -162,12 +156,11 @@ export const FACTORY_RIGS: readonly FactoryRig[] = [
       reverb: REVERB,
     },
     scenes: [
-      { name: 'Rhythm', color: 'red', on: ['peavey'] },
-      { name: 'Tight Rhythm', color: 'orange', on: ['boost', 'amp', 'cab'] },
-      { name: 'Lead', color: 'yellow', on: ['amp', 'cab'], channels: { amp: 'B', cab: 'B' } },
+      { name: 'Rhythm', on: ['peavey'] },
+      { name: 'Tight Rhythm', on: ['boost', 'amp', 'cab'] },
+      { name: 'Lead', on: ['amp', 'cab'], channels: { amp: 'B', cab: 'B' } },
       {
         name: 'Solo',
-        color: 'pink',
         level: 1.4,
         on: ['boost', 'amp', 'cab', 'delay', 'reverb'],
         channels: { amp: 'B', cab: 'B' },
@@ -185,12 +178,11 @@ export const FACTORY_RIGS: readonly FactoryRig[] = [
       reverb: REVERB,
     },
     scenes: [
-      { name: 'Chime', color: 'yellow', on: ['ac30', 'cab'] },
-      { name: 'Chorus', color: 'teal', on: ['ac30', 'cab', 'chorus'] },
-      { name: 'Echo', color: 'orange', on: ['ac30', 'cab', 'delay'] },
+      { name: 'Chime', on: ['ac30', 'cab'] },
+      { name: 'Chorus', on: ['ac30', 'cab', 'chorus'] },
+      { name: 'Echo', on: ['ac30', 'cab', 'delay'] },
       {
         name: 'Ambient',
-        color: 'purple',
         on: ['ac30', 'cab', 'chorus', 'delay', 'reverb'],
         params: { reverb: LONG_HALL },
       },
@@ -266,7 +258,7 @@ export function buildRig(
     const scene = playable[i] ?? playable[0]!
     return {
       ...empty,
-      ...(i < playable.length && { name: scene.name, color: scene.color }),
+      ...(i < playable.length && { name: scene.name }),
       level: scene.level ?? 1,
       blocks: Object.fromEntries(
         blocks.map((b) => [

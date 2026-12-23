@@ -82,6 +82,13 @@ export type RigConnectResult = { ok: true } | { ok: false; reason: string }
  * and sharing the buffer would collide live/staged writes for the same
  * block id.
  */
+/** Global Mixer levels: the post-fader peak of each side, [left, right]. */
+export interface GlobalMixerPeaks {
+  /** RIG, METRONOME, PLAYER, TABS. */
+  channels: Array<[number, number]>
+  master: [number, number]
+}
+
 /** What a synth block's pitch tracker hears (#595): Hz (0 = nothing confident), 0..1, note on. */
 export interface SynthTracking {
   hz: number
@@ -568,15 +575,15 @@ export class RigWorkletNode {
     this.send({ type: 'globalMixer', op, ...payload })
   }
 
-  async globalMixerMeters(): Promise<{ channels: number[]; master: number } | null> {
+  async globalMixerMeters(): Promise<GlobalMixerPeaks | null> {
     try {
       const reply = (await this.request({ type: 'globalMixer', op: 'meters' })) as {
         ok?: boolean
-        channels?: number[]
-        master?: number
+        channels?: GlobalMixerPeaks['channels']
+        master?: GlobalMixerPeaks['master']
       }
       if (!reply.ok || !Array.isArray(reply.channels)) return null
-      return { channels: reply.channels, master: reply.master ?? 0 }
+      return { channels: reply.channels, master: reply.master ?? [0, 0] }
     } catch {
       return null
     }

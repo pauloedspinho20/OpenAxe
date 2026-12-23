@@ -57,7 +57,7 @@ export interface SceneTarget {
   recall(scene: number): void
   setLevel(scene: number, level: number): void
   /** Only where the engine's own document is what gets saved (native shells). */
-  setLabel?(scene: number, name: string, color: string): void
+  setLabel?(scene: number, name: string): void
   /** Write to a scene that is not playing, unheard. Null params are left alone. */
   writeBlock(
     scene: number,
@@ -176,11 +176,10 @@ export class SceneWriter {
     this.target.setLevel(scene, level)
   }
 
-  setLabel(scene: number, name: string, color: string): void {
-    const label = `${color}:${name}`
-    if (!this.target.setLabel || this.labels[scene] === label) return
-    this.labels[scene] = label
-    this.target.setLabel(scene, name, color)
+  setLabel(scene: number, name: string): void {
+    if (!this.target.setLabel || this.labels[scene] === name) return
+    this.labels[scene] = name
+    this.target.setLabel(scene, name)
   }
 
   /** Record settings that reached a scene through ordinary block writes. */

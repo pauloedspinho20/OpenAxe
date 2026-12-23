@@ -280,8 +280,8 @@
   left: 50%;
   top: 20.4%;
   width: 3.3%;
-  min-width: 1.75px;
-  height: 22.8%;
+  min-width: 3px;
+  height: 27.8%;
   transform: translateX(-50%);
   border-radius: 999px;
   z-index: 3;

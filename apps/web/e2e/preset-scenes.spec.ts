@@ -47,9 +47,8 @@ test('keeps, names and saves settings per scene', async ({ page }) => {
   await bar(page).getByRole('button', { name: '2 Bright' }).click()
   await expect(mix).not.toHaveAttribute('aria-valuenow', inFirst!)
   await bar(page).getByRole('button', { name: '2 Bright' }).click({ button: 'right' })
-  await page.getByRole('menuitem', { name: 'Name, colour and level' }).click()
+  await page.getByRole('menuitem', { name: 'Name and level' }).click()
   await page.getByRole('textbox', { name: 'Scene name' }).fill('Lead')
-  await page.getByRole('button', { name: 'blue', exact: true }).click()
   await page.getByRole('button', { name: 'Done' }).click()
 
   await bar(page).getByRole('button', { name: '1 Flat' }).click()

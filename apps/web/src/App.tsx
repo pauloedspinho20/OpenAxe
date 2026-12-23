@@ -6,8 +6,7 @@ import { CameraWindow } from './components/motion/CameraWindow'
 import { GestureIndicator } from './components/motion/GestureIndicator'
 import { CameraParamModal } from './components/motion/CameraParamModal'
 import { PresetManager } from './components/presets/PresetManager/PresetManager'
-import { PresetBar } from './components/presets/PresetBar/PresetBar'
-import { PresetSceneBar } from './components/scenes/PresetSceneBar/PresetSceneBar'
+import { RigBar } from './components/presets/RigBar/RigBar'
 import { Tone3000Browser } from './components/Tone3000Browser/Tone3000Browser'
 import { PowerGate } from './components/global/PowerGate/PowerGate'
 import { HelpMenu, HelpSheet } from './components/global/HelpMenu/HelpMenu'
@@ -562,8 +561,7 @@ function App() {
           aria-hidden={activeView !== 'rig' || undefined}
           inert={activeView !== 'rig' ? true : undefined}
         >
-          <PresetBar rig={engine.rig} />
-          <PresetSceneBar />
+          <RigBar rig={engine.rig} />
 
           <main className={styles.main}>
             <GridEditor

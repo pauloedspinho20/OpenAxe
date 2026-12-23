@@ -11,6 +11,7 @@ export type ShortcutId =
   | 'camera'
   | 'settings'
   | 'midi'
+  | 'theme'
   | 'prevPreset'
   | 'nextPreset'
   | 'presets'
@@ -72,6 +73,14 @@ export const SHORTCUTS: readonly Shortcut[] = [
   },
   { id: 'settings', key: 's', description: 'Open / close Settings', scope: 'global' },
   { id: 'midi', key: 'i', description: 'Open / close the MIDI manager', scope: 'global' },
+  {
+    id: 'theme',
+    key: 't',
+    shift: true,
+    description: 'Switch theme: dark / light',
+    scope: 'global',
+    inDialogs: true,
+  },
   { id: 'prevPreset', key: '[', description: 'Previous preset', scope: 'rig' },
   { id: 'nextPreset', key: ']', description: 'Next preset', scope: 'rig' },
   { id: 'presets', key: 'p', description: 'Open / close the preset library', scope: 'rig' },

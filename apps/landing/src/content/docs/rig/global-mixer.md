@@ -23,7 +23,7 @@ Each source has:
 
 - **Pan**, left to right.
 - **M** (mute) and **S** (solo). You can solo more than one strip at a time.
-- A **fader** up to +3.5 dB, with a meter next to it.
+- A **fader** up to +3.5 dB, with a meter next to it. The meter splits into left and right when the source is stereo or panned.
 
 **Reset** puts every strip back to its starting settings.
 
