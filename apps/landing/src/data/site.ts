@@ -21,9 +21,8 @@ export const SUPPORT_PATH = '/support'
 export const VERSION: string = pkg.version
 
 export const SITE_NAME = 'OpenAxe'
+/** The home page's sharing card. */
 export const DEFAULT_OG_IMAGE = '/og-image.png'
-export const DEFAULT_OG_IMAGE_ALT =
-  'The OpenAxe modular guitar rig with amps, cabs and effects on a 4×10 grid'
 
 export interface NavItem {
   readonly label: string

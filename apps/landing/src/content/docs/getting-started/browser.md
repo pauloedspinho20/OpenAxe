@@ -29,6 +29,18 @@ The start screen comes back each time you load the page. Browsers don't let a pa
 
 If you denied the microphone by mistake, the app says **Mic access denied — check browser permissions to enable audio input.** Allow it in your browser's site settings (the icon left of the address bar) and reload.
 
+## On a phone or tablet
+
+The web app also runs in the browser on phones and tablets, with nothing to install. Open [openaxe.pages.dev](https://openaxe.pages.dev) and press **POWER ON** as you would on a computer.
+
+![OpenAxe in the browser on a phone, with the preset and scene buttons above the grid](../../../assets/screenshots/device-iphone-rig.webp)
+
+- **Hold a phone upright.** The views are laid out for that; sideways there is too little height. A tablet works both ways.
+- On a phone, the six views are along the bottom and the grid runs top to bottom. Tap **+ ADD** to place a block.
+- Use headphones or an audio interface, so the speaker doesn't feed back into the microphone.
+
+There is no iPhone, iPad or Play Store app yet. They are on the [roadmap](/roadmap).
+
 ## What differs between browsers
 
 | Feature                  | Chrome, Edge (Chromium) | Firefox                     | Safari                      |

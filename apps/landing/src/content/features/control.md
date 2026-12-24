@@ -1,6 +1,6 @@
 ---
 name: Control
-title: Control your rig with MIDI, presets, scenes and the camera
+title: Control your rig with MIDI, scenes and the camera
 description: Map any MIDI controller with MIDI Learn, switch between eight scenes per preset without a gap, tune up, and change your tone with your head or hands.
 view: rig
 order: 10

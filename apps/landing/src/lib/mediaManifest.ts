@@ -21,6 +21,8 @@ export interface MediaShotEntry {
   selector?: string
   padding?: number
   alt: string
+  /** For a mockup: the frames, back to front, and the app screen in each. */
+  device?: { frame: 'mac' | 'ipad' | 'iphone'; screen: string }[]
   spots: MediaSpotRef[]
 }
 

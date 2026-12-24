@@ -1,3 +1,5 @@
+import { armillary } from './scenes/armillary/definition'
+import { auraSmoke } from './scenes/auraSmoke/definition'
 import { cinematicDof } from './scenes/cinematicDof/definition'
 import { cloudLab } from './scenes/cloudLab/definition'
 import { cymatics } from './scenes/cymatics/definition'
@@ -6,7 +8,12 @@ import { distilledCube } from './scenes/distilledCube/definition'
 import { fluidSim } from './scenes/fluidSim/definition'
 import { ferrofluid } from './scenes/ferrofluid/definition'
 import { fractalStudio } from './scenes/fractalStudio/definition'
+import { glassFractal } from './scenes/glassFractal/definition'
+import { holoFish } from './scenes/holoFish/definition'
 import { holoGrid } from './scenes/holoGrid/definition'
+import { kifsFractal } from './scenes/kifsFractal/definition'
+import { layeredMatter } from './scenes/layeredMatter/definition'
+import { liquidBlobs } from './scenes/liquidBlobs/definition'
 import { neonKaleidoscope } from './scenes/neonKaleidoscope/definition'
 import { neuralBrain } from './scenes/neuralBrain/definition'
 import { phaseTransition } from './scenes/phaseTransition/definition'
@@ -42,6 +49,13 @@ export const SCENES: readonly SceneDefinition[] = [
   cloudLab,
   cinematicDof,
   phaseTransition,
+  auraSmoke,
+  layeredMatter,
+  holoFish,
+  liquidBlobs,
+  armillary,
+  glassFractal,
+  kifsFractal,
   playerOutlineScene,
 ]
 

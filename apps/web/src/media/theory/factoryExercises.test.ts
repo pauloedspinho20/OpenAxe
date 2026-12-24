@@ -6,8 +6,8 @@ import type { MediaItem } from '../mediaDb'
 import { FACTORY_TAG, THEORY_TAG } from '../mediaViews'
 import { sortItems } from '../library'
 import { scaleById, scaleNotes } from './scales'
+import { buildFactoryExerciseTex } from './factoryExerciseTex'
 import {
-  buildFactoryExerciseTex,
   clearFactoryTheorySeedState,
   FACTORY_THEORY_EXERCISES,
   FACTORY_THEORY_EXERCISES_KEY,
@@ -103,5 +103,19 @@ describe('factory theory exercises', () => {
     const third = await seedFactoryTheoryExercises([])
     expect(third).toHaveLength(2)
     expect(saveMediaMock).toHaveBeenCalledTimes(4)
+  })
+  it('keeps the library working when the generator does not load, and adds them next time', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.resetModules()
+    vi.doMock('./factoryExerciseTex', () => {
+      throw new Error('offline')
+    })
+    const offline = await import('./factoryExercises')
+    await expect(offline.seedFactoryTheoryExercises([])).resolves.toEqual([])
+
+    vi.doUnmock('./factoryExerciseTex')
+    vi.resetModules()
+    const online = await import('./factoryExercises')
+    await expect(online.seedFactoryTheoryExercises([])).resolves.toHaveLength(2)
   })
 })

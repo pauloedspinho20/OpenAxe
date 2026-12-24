@@ -8,6 +8,7 @@ import { CAPABILITIES, LATENCY, PLATFORMS } from '../../data/platforms'
 import { STATS } from '../../data/stats'
 import BrandList from '../brand/BrandList.astro'
 import { BrandIcon } from '../brand/BrandIcon'
+import DeviceShot from '../DeviceShot.astro'
 import CymaticsBand from './CymaticsBand.astro'
 
 const COLUMNS = PLATFORMS.filter(
@@ -65,6 +66,25 @@ const TELEMETRY: { value: string; count?: number; label: string; fill: number }[
         </li>
       ))}
     </ul>
+
+    <div class="phone" data-reveal="fade">
+      <DeviceShot
+        id="device-iphone-rig"
+        widths={[260, 520, 800]}
+        sizes="(max-width: 780px) 220px, 260px"
+      />
+      <div>
+        <h3>Works on phones and tablets, in the browser</h3>
+        <p>
+          Open the web app on a phone and the grid runs top to bottom, with the blocks' controls in
+          a sheet below it. Nothing to install: the iOS and Android apps are still planned.
+        </p>
+        <HardwareButton
+          label="Play on a phone or tablet"
+          href="/docs/getting-started/browser#on-a-phone-or-tablet"
+        />
+      </div>
+    </div>
 
     <details class="matrix-drawer" data-reveal="fade">
       <summary>
@@ -243,6 +263,37 @@ const TELEMETRY: { value: string; count?: number; label: string; fill: number }[
 
   .platforms > li > :global(*) {
     flex: 1;
+  }
+
+  .phone {
+    display: grid;
+    grid-template-columns: 260px minmax(0, 46ch);
+    gap: clamp(24px, 5vw, 64px);
+    align-items: center;
+    justify-content: center;
+    margin-block: clamp(32px, 5vw, 56px);
+  }
+
+  .phone h3 {
+    margin: 0 0 var(--sp-3);
+    font-size: clamp(20px, 2.4vw, 26px);
+  }
+
+  .phone p {
+    margin: 0 0 var(--sp-5);
+    color: var(--ink-2);
+  }
+
+  @media (max-width: 780px) {
+    .phone {
+      grid-template-columns: minmax(0, 1fr);
+      justify-items: center;
+      text-align: center;
+    }
+
+    .phone > :global(figure) {
+      width: 220px;
+    }
   }
 
   .matrix-drawer {

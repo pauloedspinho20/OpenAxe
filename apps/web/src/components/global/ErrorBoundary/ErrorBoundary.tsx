@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 import { HardwareButton } from '@openaxe/ui'
+import { reloadApp } from '../OnDemand/loadFailure'
 import styles from './ErrorBoundary.module.css'
 
 interface ErrorBoundaryProps {
@@ -37,7 +38,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
         <div className={styles.panel}>
           <h1 className={styles.title}>Something went wrong</h1>
           <p className={styles.message}>{error.message}</p>
-          <HardwareButton label="RELOAD" onClick={() => window.location.reload()} />
+          <HardwareButton label="RELOAD" onClick={() => void reloadApp()} />
         </div>
       </div>
     )

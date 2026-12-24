@@ -1,13 +1,22 @@
 // @vitest-environment jsdom
-import { act, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
+import { useMediaStore } from './media/mediaStore'
 import { resetViewHistoryForTests, useViewHistoryStore } from './state/viewHistoryStore'
 
 describe('App', () => {
   const originalMatchMedia = window.matchMedia
 
+  // The app loads the media views when one is first opened. Transforming them can
+  // take longer than a test may on a busy CI machine, so load them beforehand.
+  beforeAll(async () => {
+    await import('./media/MediaCenter')
+  }, 60_000)
+
   beforeEach(() => {
+    // An unread library keeps the empty screens: a loaded one opens a song by itself.
+    useMediaStore.setState({ loadLibrary: async () => {} })
     resetViewHistoryForTests()
   })
 
@@ -30,7 +39,7 @@ describe('App', () => {
     expect(screen.getByText('OUTPUT')).toBeInTheDocument()
   })
 
-  it('switches between RIG and TABS/THEORY/PLAYER views via the shared header without a dialog wrapper', () => {
+  it('switches between RIG and TABS/THEORY/PLAYER views via the shared header without a dialog wrapper', async () => {
     render(<App />)
     const nav = screen.getByRole('navigation', { name: 'Views' })
     const rigBtn = screen.getByRole('button', { name: 'RIG' })
@@ -51,7 +60,11 @@ describe('App', () => {
 
     expect(tabsBtn).toHaveAttribute('aria-current', 'page')
     expect(rigBtn).not.toHaveAttribute('aria-current')
-    expect(screen.getByText('Practice with interactive tabs')).toBeInTheDocument()
+    // The media views load when one is first opened.
+    await waitFor(
+      () => expect(screen.getByText('Practice with interactive tabs')).toBeInTheDocument(),
+      { timeout: 8000 },
+    )
     expect(screen.queryByRole('dialog', { name: 'Media Center' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Redo' })).toBeDisabled()

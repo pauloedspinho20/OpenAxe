@@ -36,7 +36,39 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="theme-color" content="#101010" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>OpenAxe</title>
+    <!--
+      Search and link previews. Link crawlers don't run the app, so these must
+      be in this file, with absolute addresses. The image is the landing site's:
+      anything in public/ also ships inside the desktop app and the plugin.
+      Checked by scripts/check-page-meta.mjs.
+    -->
+    <title>OpenAxe: Play Guitar &amp; Bass in Your Browser</title>
+    <meta
+      name="description"
+      content="Plug in and play through Neural Amp Modeler amps, cabs and effects in your browser. Free and open source, with no account and nothing to install."
+    />
+    <link rel="canonical" href="https://openaxe.pages.dev/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="OpenAxe" />
+    <meta property="og:title" content="OpenAxe: Play Guitar &amp; Bass in Your Browser" />
+    <meta
+      property="og:description"
+      content="Plug in and play through Neural Amp Modeler amps, cabs and effects in your browser. Free and open source, with no account and nothing to install."
+    />
+    <meta property="og:url" content="https://openaxe.pages.dev/" />
+    <meta property="og:image" content="https://openaxe-site.pages.dev/og/app.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="Play in your browser: the OpenAxe rig on a laptop and a phone"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content="https://openaxe-site.pages.dev/og/app.png" />
+    <meta
+      name="twitter:image:alt"
+      content="Play in your browser: the OpenAxe rig on a laptop and a phone"
+    />
   </head>
   <body>
     <div id="root"></div>

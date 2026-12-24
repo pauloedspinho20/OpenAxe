@@ -33,7 +33,7 @@ import { LazyUndoStack } from '../../state/undoStack'
 import styles from '../MediaCenter.module.css'
 import { keyName } from '../library'
 import { loadMediaFile, saveMedia, saveMediaFile, type MediaItem } from '../mediaDb'
-import { useMediaStore } from '../mediaStore'
+import { onPosition, useMediaStore } from '../mediaStore'
 import { PracticeControls, TransportButtons } from '../TransportBar'
 import { useNarrowViewport } from '../useMediaQuery'
 import { DrumLane } from './DrumLane'
@@ -446,7 +446,6 @@ export default function TabWorkspace({
   /** The in-flight render was started by Play (directly, or a live swap carrying its intent). */
   const renderForPlayRef = useRef(false)
 
-  const position = useMediaStore((s) => s.position)
   const loaded = useMediaStore((s) => s.loaded)
   const playing = useMediaStore((s) => s.playing)
 
@@ -653,8 +652,10 @@ export default function TabWorkspace({
   }, [playing, loaded, item.id, status])
 
   useEffect(() => {
-    const output = apiRef.current?.player?.output as synth.IExternalMediaSynthOutput | undefined
-    if (output && loaded?.itemId === item.id) {
+    if (loaded?.itemId !== item.id) return
+    const follow = (position: number) => {
+      const output = apiRef.current?.player?.output as synth.IExternalMediaSynthOutput | undefined
+      if (!output) return
       lastScorePos.current = fromPlayer(position)
       // A paired recording can outlast the score (outro): alphaTab would treat
       // the overshoot as the end of the song and stop + rewind.
@@ -665,7 +666,8 @@ export default function TabWorkspace({
       }
       output.updatePosition(lastScorePos.current * 1000)
     }
-  }, [position, loaded, item.id])
+    return onPosition(follow)
+  }, [loaded, item.id])
 
   // Display settings.
   useEffect(() => {
@@ -1850,7 +1852,12 @@ export default function TabWorkspace({
   }
 
   // Count-in follows the score: tempo and beats of the bar playback starts in.
-  const hintBar = loaded?.itemId === item.id ? barAtTime(fromPlayer(position)) : cursor.bar
+  // Selected as a bar, so that this large component renders when the bar changes
+  // rather than on every position update (20 a second).
+  const playingBar = useMediaStore((s) =>
+    s.loaded?.itemId === item.id ? barAtTime(fromPlayer(s.position)) : null,
+  )
+  const hintBar = playingBar ?? cursor.bar
   useEffect(() => {
     if (!score) return
     const mb = score.masterBars[Math.min(hintBar, score.masterBars.length - 1)]
@@ -2296,7 +2303,9 @@ export default function TabWorkspace({
   // Look a little ahead so the preset is in place on the section's downbeat.
   const speedNow = useMediaStore((st) => st.practice.speed)
   const toneBar =
-    loaded?.itemId === item.id ? barAtTime(fromPlayer(position) + 0.15 * speedNow) : cursor.bar
+    useMediaStore((s) =>
+      s.loaded?.itemId === item.id ? barAtTime(fromPlayer(s.position) + 0.15 * speedNow) : null,
+    ) ?? cursor.bar
   useToneFollower(liveItem.tone, toneSections, toneBar, playing && loaded?.itemId === item.id)
 
   // Cache score section markers + times on the library item so synced audio
@@ -2316,7 +2325,7 @@ export default function TabWorkspace({
 
   // Practice view: only the current system and the next one are shown; the
   // rest of the sheet is veiled and the view turns the page a system at a time.
-  const readingBar = loaded?.itemId === item.id ? barAtTime(fromPlayer(position)) : cursor.bar
+  const readingBar = playingBar ?? cursor.bar
   const leadSheet = useMemo(
     () => (chart && score ? buildLeadSheet(score, trackIndex) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2527,19 +2536,24 @@ export default function TabWorkspace({
   fretTrackRef.current = cursor.track
   // The beat playing now, from alphaTab's tick position (it follows our player).
   useEffect(() => {
-    const api = apiRef.current
-    const found =
-      fretOpen && playing && api
-        ? api.tickCache?.findBeat(new Set([fretTrackRef.current]), api.tickPosition)
-        : null
-    const next = beatPositions(found?.beat ?? null)
-    setPlayingNotes((prev) =>
-      prev.length === next.length &&
-      prev.every((p, i) => p.string === next[i]!.string && p.fret === next[i]!.fret)
-        ? prev
-        : next,
-    )
-  }, [fretOpen, playing, position])
+    const show = () => {
+      const api = apiRef.current
+      const found =
+        fretOpen && playing && api
+          ? api.tickCache?.findBeat(new Set([fretTrackRef.current]), api.tickPosition)
+          : null
+      const next = beatPositions(found?.beat ?? null)
+      setPlayingNotes((prev) =>
+        prev.length === next.length &&
+        prev.every((p, i) => p.string === next[i]!.string && p.fret === next[i]!.fret)
+          ? prev
+          : next,
+      )
+    }
+    if (fretOpen && playing) return onPosition(show)
+    show()
+    // `loaded`: subscribed again with the effect that moves alphaTab, to stay after it.
+  }, [fretOpen, playing, loaded])
   const fretCapo = score?.tracks[cursor.track]?.staves[cursor.staff]?.capo ?? 0
   const cursorNotes = score ? beatPositions(edit.beatAt(score, cursor)) : []
   /** Fretboard click: add the note to the cursor's beat, or remove it if it's there. */

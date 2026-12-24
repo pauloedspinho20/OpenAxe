@@ -17,6 +17,8 @@ RIG is where your sound lives. Your guitar comes in on the left, runs through th
 
 On a phone, the grid turns on its side so the signal runs top to bottom, and the inspector opens as a sheet from the bottom.
 
+![The RIG view in a phone browser, with the signal running from top to bottom](../../../assets/screenshots/device-iphone-rig.webp)
+
 ## Blocks
 
 ![The block palette shelf grouped by Neural Amp Modeler, Core, and Effects](../../../assets/screenshots/rig-palette.webp)

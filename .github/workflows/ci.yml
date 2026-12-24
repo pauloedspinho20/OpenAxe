@@ -154,6 +154,11 @@ jobs:
       - name: Typecheck & build
         run: pnpm build
 
+      # Reads the landing and web builds above. Landing-only PRs skip this
+      # workflow, so pages.yml runs the landing half too (issue #770).
+      - name: Page tags check
+        run: node scripts/check-page-meta.mjs
+
       # Built once here, downloaded by e2e below instead of a second
       # `pnpm build` (issue #379, plan option C). Artifacts can't cross
       # workflows, so the native workflows (desktop.yml / plugin.yml) still

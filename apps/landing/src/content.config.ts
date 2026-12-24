@@ -44,6 +44,10 @@ const features = defineCollection({
       order: z.number().int(),
       screenshot: image(),
       screenshotAlt: z.string(),
+      /** A device mockup for the page body and the sharing card, where one exists. */
+      mockup: image().optional(),
+      mockupAlt: z.string().optional(),
+      mockupCaption: z.string().optional(),
       /** Optional demo video under /media/ shown instead of the static screenshot. */
       video: z.string().optional(),
       /** The "what you can do" blocks: three to six. */

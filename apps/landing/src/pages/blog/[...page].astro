@@ -6,7 +6,6 @@ import Breadcrumbs from '../../components/Breadcrumbs.astro'
 import PostList from '../../components/PostList.astro'
 import TagList from '../../components/TagList.astro'
 import { BLOG_INDEX, getPosts, type Post } from '../../data/blog'
-import { ogImagePath } from '../../data/features'
 import Base from '../../layouts/Base.astro'
 import { POSTS_PER_PAGE, postPath, tagCounts } from '../../lib/blog'
 import { breadcrumbList, type Crumb } from '../../lib/breadcrumbs'
@@ -49,8 +48,6 @@ const blog = {
 <Base
   title={first ? 'Blog — OpenAxe' : `Blog, page ${page.currentPage} — OpenAxe`}
   description={BLOG_INDEX.description}
-  image={ogImagePath('/blog')}
-  imageAlt="The OpenAxe Blog"
   jsonLd={[blog, breadcrumbList(crumbs, site)]}
 >
   <link

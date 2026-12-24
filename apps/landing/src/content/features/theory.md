@@ -6,6 +6,9 @@ view: theory
 order: 6
 screenshot: ../../assets/screenshots/feature-theory.webp
 screenshotAlt: The THEORY view with a scale laid out on the fretboard
+mockup: ../../assets/screenshots/device-iphone-theory.webp
+mockupAlt: 'The THEORY view in a phone browser: a scale on the fretboard'
+mockupCaption: Theory on an iPhone, in the browser.
 highlights:
   - title: Scales on the neck
     text: 46 scales in 8 groups, with CAGED and three-notes-per-string positions.

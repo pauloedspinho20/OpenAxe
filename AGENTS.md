@@ -120,6 +120,10 @@ will catch it:
   `docs/{ci-github-actions,known-issues,capture-training,synth-guide}.md` and the
   core, desktop, plugin and VISUALS READMEs in `apps/landing/src/content/docs/dev/`
   (#677). Editing any of those means re-running it and committing the copy
+- `node scripts/check-page-meta.mjs [landing|web]` — run after `pnpm build`:
+  every built page has one title, description, canonical and sharing image, and
+  the canonical, `og:url` and sitemap agree on its address (issue #770). It has
+  no fix mode. The web app's tags are written by hand in `apps/web/index.html`
 - `node scripts/sync-version.mjs --check` — every `package.json`'s
   `"version"` matches the root `VERSION` file (issue #54)
 - `node packages/ui/scripts/generate-tokens.mjs --check` — `packages/ui/tokens/design-tokens.json` → `packages/ui/tokens/{colors,spacing,typography,shadows}.css` and optionally `packages/vst3/generated/tokens.h` (`--target=cpp`; issue #131)
@@ -144,7 +148,8 @@ edit the outputs.
 Landing and docs screenshots are tracked in `apps/landing/src/data/mediaManifest.json` (validated by `apps/landing/src/lib/mediaManifest.test.ts`). **Update them whenever you make a visible UI change in `apps/web` or `packages/ui`, add a new effect/dialog/view, or add a user-facing docs/landing page.**
 
 - **Check coverage**: `pnpm --filter @openaxe/landing media:audit` (runs `apps/landing/scripts/scan-media-spots.mjs`) reports missing manifest shots, existing videos, and unillustrated docs pages.
-- **Automated capture (Playwright + `sharp`)**: `pnpm --filter @openaxe/landing capture:screenshots` captures both full pages and cropped components/modals (`[data-tour]` / dialog locators) into `apps/landing/src/assets/screenshots/*.webp` plus `public/og-image.png`. Use `--only=<id1,id2>`, `--group=rig|effects|docs|media|visuals|capture`, `--missing`, or `--dry-run` to avoid recapturing everything. Add new shots to `mediaManifest.json` and `capture-screenshots.mjs` when adding a new effect or doc page.
+- **Automated capture (Playwright + `sharp`)**: `pnpm --filter @openaxe/landing capture:screenshots` captures both full pages and cropped components/modals (`[data-tour]` / dialog locators) into `apps/landing/src/assets/screenshots/*.webp`, and the app at Mac, iPad and iPhone sizes into `src/assets/devices/`, framed as `device-*.webp` (`--group=devices`; `build:mockups` reframes them without a new capture). Use `--only=<id1,id2>`, `--group=rig|effects|docs|media|visuals|capture|devices`, `--missing`, or `--dry-run` to avoid recapturing everything. Add new shots to `mediaManifest.json` and `capture-screenshots.mjs` when adding a new effect or doc page.
+- **Sharing cards**: the landing build draws one per page (`apps/landing/src/lib/og.ts`). A new page outside the docs, blog and features needs an entry in `src/lib/ogCards.ts`. See them all at `/og-preview` on the landing dev server.
 - **Local dev-only In-App Media Studio (`pnpm dev`)**: press `Alt+Shift+M`, click the bottom-right **MEDIA** pill, or open `apps/web` with `?media-studio=1` (tree-shaken out of all production/desktop/plugin builds). Use it to:
   - Target the full viewport, an active dialog, a `[data-tour]` component, or click-pick any DOM element (with adjustable padding).
   - Capture a **screenshot** or record a **video** (WebM/MP4, muted or with live audio) directly from live GPU-composited pixels.

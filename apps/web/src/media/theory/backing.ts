@@ -5,9 +5,8 @@
  * the shared transport, so speed, transpose, loop, count-in and per-track mute
  * all work as for any song. Pure.
  */
-import { model } from '@coderline/alphatab'
-
 import { openPitches, placePitch } from '../tabs/fretboard'
+import { tuningName } from '../tabs/tuningName'
 import { chordBeats, transposeChart, type ChartBar, type ChartChord } from './chart'
 
 export type StyleId =
@@ -702,7 +701,7 @@ export function backingTex(o: BackingOptions): string {
   }
 
   const comp = COMP_INSTRUMENTS.find((c) => c.id === o.comp) ?? COMP_INSTRUMENTS[0]!
-  const bassNames = bassTunings.map((p) => model.Tuning.getTextForTuning(p, true))
+  const bassNames = bassTunings.map((p) => tuningName(p, true))
   const open = openPitches(bassTunings)
   const bassNote = (notes: number[]) => {
     const pos = placePitch(bassTunings, notes[0]!, 1, 14)

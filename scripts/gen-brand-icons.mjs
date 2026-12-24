@@ -10,8 +10,8 @@
  * the same geometry from its generated logoGeometry.ts. The
  * SVG sources land in brand/; PNG/ICO/ICNS files are rendered from them with
  * the Playwright Chromium that apps/web installs. Never edit the outputs by
- * hand: change the geometry here and re-run. The landing's og-image.png is
- * separate: `node apps/landing/scripts/capture-screenshots.mjs --only=og`.
+ * hand: change the geometry here and re-run. The landing's sharing
+ * cards are separate: its build draws them (apps/landing/src/lib/og.ts).
  */
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -162,23 +162,59 @@ function stopsAt(stops, angle) {
   return v0 + (v1 - v0) * ((angle - a0) / (a1 - a0))
 }
 
+/** The brass under the streak: colour stops of a radial gradient. */
+const BRASS_STOPS = [
+  [0, '#e4cfa7'],
+  [0.45, '#c4ae86'],
+  [0.85, '#9c8660'],
+  [1, '#8a7550'],
+]
+
+const mix = (from, to, amount) =>
+  `#${[1, 3, 5]
+    .map((i) => {
+      const [a, b] = [from, to].map((color) => parseInt(color.slice(i, i + 2), 16))
+      return Math.round(a + (b - a) * amount)
+        .toString(16)
+        .padStart(2, '0')
+    })
+    .join('')}`
+
+const brassGradient = (id, tint = (color) => color) =>
+  `<radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="${round(64 - 0.28 * CAP_RADIUS)}" cy="${round(64 - 0.4 * CAP_RADIUS)}" r="${round(1.897 * CAP_RADIUS)}">${BRASS_STOPS.map(([at, color]) => `<stop offset="${at}" stop-color="${tint(color)}"/>`).join('')}</radialGradient>`
+
 /**
- * SVG has no conic gradient. Opaque grey wedges make a luminance mask for it
- * (overlapping, so no seams), and a flat colour shows through the mask.
+ * SVG has no conic gradient, so the streak is opaque wedges (overlapping, so no
+ * seams) of brass with that angle's light and shadow mixed in. Not a mask over the
+ * brass: Safari can draw an SVG image with its masks missing, which painted the
+ * whole cap brown (docs/known-issues.md).
  */
-function streakMask(id, stops, count = 180) {
+function capStreak(count = 180) {
   const step = 360 / count
+  const gradients = new Map()
+  let before = 0
   const wedges = Array.from({ length: count }, (_, i) => {
-    const grey = Math.round(stopsAt(stops, (i + 0.5) * step) * 255)
+    const light = stopsAt(CAP_STREAK_LIGHT, (i + 0.5) * step)
+    const shade = stopsAt(CAP_STREAK_SHADE, (i + 0.5) * step)
+    const strength = light + shade
+    const previous = before
+    before = strength
+    // Bare brass already lies underneath; one such wedge ends the lobe before it.
+    if (strength === 0 && previous === 0) return ''
+    const key = `${light.toFixed(3)}|${shade.toFixed(3)}`
+    if (strength > 0 && !gradients.has(key)) {
+      const id = `brass-${gradients.size}`
+      const tint = (color) => mix(mix(color, '#fff8e2', light), '#30220e', shade)
+      gradients.set(key, { id, def: brassGradient(id, tint) })
+    }
     const from = polar((CAP_STREAK_FROM + i * step) * DEG, CAP_RADIUS + 1)
     const to = polar((CAP_STREAK_FROM + (i + 2) * step) * DEG, CAP_RADIUS + 1)
-    return `<path d="M64 64L${from}L${to}Z" fill="rgb(${grey},${grey},${grey})"/>`
+    return `<path d="M64 64L${from}L${to}Z" fill="url(#${gradients.get(key)?.id ?? 'brass'})"/>`
   })
-  return `<mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="128" height="128"><rect width="128" height="128"/>${wedges.join('')}</mask>`
+  return { defs: [...gradients.values()].map(({ def }) => def).join(''), body: wedges.join('') }
 }
 
-const capStreak = () =>
-  `<circle cx="64" cy="64" r="${CAP_RADIUS}" fill="#fff8e2" mask="url(#streak-light)"/><circle cx="64" cy="64" r="${CAP_RADIUS}" fill="#30220e" mask="url(#streak-shade)"/>`
+const CAP_STREAK = capStreak()
 
 /**
  * Lathe rings at 1.5% each way. The live cap spaces them 3px apart, so a
@@ -229,12 +265,11 @@ const DEFS = `<defs>
 <radialGradient id="skirt" gradientUnits="userSpaceOnUse" cx="47" cy="42" r="84"><stop stop-color="#3d3936"/><stop offset=".55" stop-color="#272321"/><stop offset="1" stop-color="#161413"/></radialGradient>
 <linearGradient id="badge" gradientUnits="userSpaceOnUse" x1="${BADGE_GRADIENT.x1}" y1="${BADGE_GRADIENT.y1}" x2="${BADGE_GRADIENT.x2}" y2="${BADGE_GRADIENT.y2}">${BADGE_GRADIENT.stops.map((color, i, all) => `<stop offset="${round(i / (all.length - 1))}" stop-color="${color}"/>`).join('')}</linearGradient>
 <linearGradient id="tile" x2="0" y2="1"><stop stop-color="#2b2b2b"/><stop offset="1" stop-color="#101010"/></linearGradient>
-<radialGradient id="brass" gradientUnits="userSpaceOnUse" cx="${round(64 - 0.28 * CAP_RADIUS)}" cy="${round(64 - 0.4 * CAP_RADIUS)}" r="${round(1.897 * CAP_RADIUS)}"><stop stop-color="#e4cfa7"/><stop offset=".45" stop-color="#c4ae86"/><stop offset=".85" stop-color="#9c8660"/><stop offset="1" stop-color="#8a7550"/></radialGradient>
+${brassGradient('brass')}
 <filter id="blur-bevel" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation=".6"/></filter>
 <filter id="blur-bevel-dark" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1"/></filter>
 <filter id="blur-drop" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1"/></filter>
-${streakMask('streak-light', CAP_STREAK_LIGHT)}
-${streakMask('streak-shade', CAP_STREAK_SHADE)}
+${CAP_STREAK.defs}
 <clipPath id="cap"><circle cx="64" cy="64" r="${CAP_RADIUS}"/></clipPath>
 <path id="axe" d="${AXE}"/>
 </defs>`
@@ -250,7 +285,7 @@ const CAP = `<circle cx="64" cy="65" r="${CAP_RADIUS}" fill="#000" fill-opacity=
 <circle cx="64" cy="64" r="${CAP_RADIUS + 1.5}" fill="#181411" fill-opacity=".8"/>
 <g clip-path="url(#cap)">
 <circle cx="64" cy="64" r="${CAP_RADIUS}" fill="url(#brass)"/>
-${capStreak()}
+${CAP_STREAK.body}
 ${capRings()}
 ${capInset(1.2, 1.6, 'blur-bevel', '#fff9e4', 0.55)}
 ${capInset(-1.2, -1.8, 'blur-bevel-dark', '#2a1e0c', 0.55)}

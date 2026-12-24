@@ -20,6 +20,8 @@
   color: var(--led-on);
   font-family: var(--font-display);
   font-size: 14px;
+  text-align: right;
+  margin-right: var(--sp-1);
 }
 
 .form {

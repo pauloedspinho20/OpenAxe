@@ -204,7 +204,7 @@ export function FactorySetupDialog({ open, onDone }: FactorySetupDialogProps) {
       open
       title={step === 'review' ? 'REVIEW STARTER RIG' : 'GET STARTED'}
       onClose={() => {}}
-      width="min(560px, 94vw)"
+      width={step === 'choose' ? 'min(860px, 94vw)' : 'min(560px, 94vw)'}
       zIndex={120}
       mobilePresentation="sheet"
     >
@@ -216,52 +216,54 @@ export function FactorySetupDialog({ open, onDone }: FactorySetupDialogProps) {
               everything later.
             </p>
 
-            <div className={styles.option}>
-              <h3 className={styles.optionTitle}>Starter rig</h3>
-              <p className={styles.hint}>
-                {starterRigContents()} (clean to heavy), ready to play and built from{' '}
-                {FACTORY_PACK.models.length} community captures. You review the full list before
-                anything downloads. Needs a TONE3000 account.
-              </p>
-              <HardwareButton
-                label="Review starter rig"
-                onClick={() => setStep('review')}
-                disabled={busy || packEmpty}
-              />
-            </div>
+            <div className={styles.options}>
+              <div className={styles.option}>
+                <h3 className={styles.optionTitle}>Starter rig</h3>
+                <p className={styles.hint}>
+                  {starterRigContents()} (clean to heavy), ready to play and built from{' '}
+                  {FACTORY_PACK.models.length} community captures. You review the full list before
+                  anything downloads. Needs a TONE3000 account.
+                </p>
+                <HardwareButton
+                  label="Review starter rig"
+                  onClick={() => setStep('review')}
+                  disabled={busy || packEmpty}
+                />
+              </div>
 
-            <div className={styles.option}>
-              <h3 className={styles.optionTitle}>Start empty</h3>
-              <p className={styles.hint}>
-                A clean slate: no presets and no downloads. No TONE3000 account needed.
-              </p>
-              <HardwareButton
-                label="Start empty"
-                onClick={() => void handleStartEmpty()}
-                disabled={busy}
-              />
-            </div>
+              <div className={styles.option}>
+                <h3 className={styles.optionTitle}>Start empty</h3>
+                <p className={styles.hint}>
+                  A clean slate: no presets and no downloads. No TONE3000 account needed.
+                </p>
+                <HardwareButton
+                  label="Start empty"
+                  onClick={() => void handleStartEmpty()}
+                  disabled={busy}
+                />
+              </div>
 
-            <div className={styles.option}>
-              <h3 className={styles.optionTitle}>Import session</h3>
-              <p className={styles.hint}>Restore a backup file exported from OpenAxe.</p>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="application/json"
-                className="srOnly"
-                aria-label="Session backup file"
-                onChange={(e) => {
-                  const file = e.target.files?.[0]
-                  if (file) void handleImportFile(file)
-                  e.target.value = ''
-                }}
-              />
-              <HardwareButton
-                label="Import session"
-                onClick={() => fileInputRef.current?.click()}
-                disabled={busy}
-              />
+              <div className={styles.option}>
+                <h3 className={styles.optionTitle}>Import session</h3>
+                <p className={styles.hint}>Restore a backup file exported from OpenAxe.</p>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="application/json"
+                  className="srOnly"
+                  aria-label="Session backup file"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0]
+                    if (file) void handleImportFile(file)
+                    e.target.value = ''
+                  }}
+                />
+                <HardwareButton
+                  label="Import session"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={busy}
+                />
+              </div>
             </div>
 
             <details className={styles.more}>

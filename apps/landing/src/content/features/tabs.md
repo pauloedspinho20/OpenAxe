@@ -6,6 +6,9 @@ view: tabs
 order: 7
 screenshot: ../../assets/screenshots/feature-tabs.webp
 screenshotAlt: The TABS view with a song in standard notation and tablature
+mockup: ../../assets/screenshots/device-ipad-tabs.webp
+mockupAlt: 'The TABS view in a tablet browser: a score with tablature and the transport'
+mockupCaption: Tabs on an iPad, in the browser.
 highlights:
   - title: The files you have
     text: Guitar Pro 3 to 7 and GPX, MusicXML, MIDI, AlphaTex and Capella files.

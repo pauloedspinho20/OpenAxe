@@ -20,7 +20,6 @@
   height: 6px;
   border-radius: 2px;
   background: var(--meter-off);
-  transition: background-color 0.05s linear;
 }
 
 .peakLabels {
@@ -84,7 +83,6 @@
   height: 6px;
   border-radius: 2px;
   background: var(--meter-off);
-  transition: background-color 0.05s linear;
 }
 
 /* The tallest meter: as high as the row it is in, one or two columns in the same width. */
@@ -132,7 +130,6 @@
   min-height: 1px;
   border-radius: 2px;
   background: var(--meter-off);
-  transition: background-color 0.05s linear;
 }
 
 /* Per-side caption (L/R) below each slim column. */
@@ -167,7 +164,7 @@
 
 /* Single-bar meters: the fill spans the whole track with a fixed
  * green→amber→red gradient (or a solid red for gainReduction), and the level
- * reveals it by clipping away the unlit portion - a low level shows green,
+ * reveals it by sliding the unlit portion out of view - a low level shows green,
  * a hot level shows all three colours. This is the classic VU look, as opposed
  * to recolouring the whole bar at the amber/red thresholds. */
 .miniWrap,
@@ -183,19 +180,37 @@
   display: block;
   width: 100%;
   height: 100%;
-  transition: clip-path 0.05s linear;
+  overflow: hidden;
+  transform: translateY(calc(var(--unlit) * 100%));
+  transition: transform 0.05s linear;
 }
 
-.miniFill.gradient {
-  background: linear-gradient(to right, var(--led-on) 0%, var(--led-warn) 75%, var(--led-hot) 92%);
+.miniFill {
+  transform: translateX(calc(var(--unlit) * -100%));
 }
 
-.mediumFill.gradient {
+.gradient,
+.gainReduction {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform: translateY(calc(var(--unlit) * -100%));
+  transition: transform 0.05s linear;
+}
+
+.miniFill > * {
+  transform: translateX(calc(var(--unlit) * 100%));
+}
+
+.gradient {
   background: linear-gradient(to top, var(--led-on) 0%, var(--led-warn) 75%, var(--led-hot) 92%);
 }
 
-.miniFill.gainReduction,
-.mediumFill.gainReduction {
+.miniFill > .gradient {
+  background: linear-gradient(to right, var(--led-on) 0%, var(--led-warn) 75%, var(--led-hot) 92%);
+}
+
+.gainReduction {
   background: var(--led-hot);
 }
 
