@@ -7,6 +7,30 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-24
+### Added
+- feat(landing): sharing cards for every page and device mockups (#769) (cd09acc)
+- feat(visuals): add seven scenes by Sabo Sugi (33bed52)
+- feat(web): lay out the Get Started choices side by side (41a37c3)
+
+### Fixed
+- fix(ui): right-align the scene name and soften the knob cap shading (f26c5ec)
+- fix(web): do not set the setup state after the app has closed (2e39a9d)
+- fix(brand): draw the logo without masks, for Safari (b582152)
+- fix(web): play the DI sample shown in the Input dialog (0fa15d0)
+- fix(web, landing): preview tags for the app and one address per docs page (#770) (9b80ff3)
+- fix(web): recover in Safari after a failed download (#767) (7688d40)
+- perf(web): keep tours, dialogs and generators out of startup (#767) (020284b)
+- perf(web): render only the playhead as PLAYER plays (#767) (78cee65)
+- perf(ui): draw level meters without repainting the page (#767) (f40e590)
+- perf(web): faster startup, idle meters and TABS playback (#767) (d5431d0)
+
+### Changed
+- test(web): load the media views before the App tests start (4f51487)
+- chore(landing): retake the device mockups after merging dev (dd25311)
+
+
+
 ## [0.24.0] - 2026-12-23
 ### Added
 - feat: one preset and scene bar, stereo mixer meters, faster knobs and a crash fix (04b066f)
