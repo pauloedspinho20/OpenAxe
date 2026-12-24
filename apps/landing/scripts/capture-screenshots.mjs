@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 /**
  * Captures high-DPI screenshots of apps/web in the dark theme (full pages and
- * cropped components/modals), driven by src/data/mediaManifest.json, plus
- * generates the 1200x630 og-image.png.
+ * cropped components/modals), driven by src/data/mediaManifest.json. Mockups
+ * (group "devices") are taken at iPhone, iPad and Mac sizes into
+ * src/assets/devices/, then framed by build-device-mockups.mjs. The sharing
+ * cards are not made here: the site draws them at build time (src/lib/og.ts).
  *
  * Uses Playwright from apps/web, sharp from apps/landing, and runs apps/web's
  * Vite dev server locally.
@@ -11,9 +13,10 @@
  *   node scripts/capture-screenshots.mjs --only=hero-rig,effect-eq # specific IDs
  *   node scripts/capture-screenshots.mjs --group=effects,docs      # by manifest group
  *   node scripts/capture-screenshots.mjs --missing                 # only missing files
+ *   node scripts/capture-screenshots.mjs --group=devices           # device mockups
  *   node scripts/capture-screenshots.mjs --dry-run                 # print plan only
  *
- * Legacy short aliases (--only=hero,effects,synth,theory,tabs,player,capture,visuals,og)
+ * Legacy short aliases (--only=hero,effects,synth,theory,tabs,player,capture,visuals)
  * are also supported.
  */
 import { spawn } from 'node:child_process'
@@ -22,17 +25,15 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import sharp from 'sharp'
+import { buildMockups, screenFile } from './build-device-mockups.mjs'
+import { DEVICES } from './device-frames.mjs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const landingDir = path.resolve(__dirname, '..')
 const repoRoot = path.resolve(landingDir, '../..')
 const manifestPath = path.resolve(landingDir, 'src/data/mediaManifest.json')
 const outDir = path.resolve(landingDir, 'src/assets/screenshots')
-const ogOutPath = path.resolve(landingDir, 'public/og-image.png')
-const iconPath = path.resolve(landingDir, 'public/favicon.svg')
-const wordmarkPath = path.resolve(repoRoot, 'brand/openaxe-wordmark-on-dark.svg')
 const exampleModelsDir = path.resolve(repoRoot, 'packages/core/third_party/nam-core/example_models')
-const pkgPath = path.resolve(landingDir, 'package.json')
 
 const LEGACY_ALIASES = {
   hero: 'hero-rig',
@@ -71,20 +72,14 @@ const GROUPS = (() => {
 
 function computeWantedIds() {
   const wanted = new Set()
-  const allIds = [...manifest.shots.map((s) => s.id), 'og']
+  const allIds = manifest.shots.map((s) => s.id)
   for (const id of allIds) {
     if (ONLY_RAW && !ONLY_RAW.has(id)) continue
     if (GROUPS) {
-      if (id === 'og') {
-        if (!GROUPS.has('rig') && !GROUPS.has('og')) continue
-      } else {
-        const entry = manifestById.get(id)
-        if (!entry || !GROUPS.has(entry.group)) continue
-      }
+      if (!GROUPS.has(manifestById.get(id).group)) continue
     }
     if (MISSING_ONLY) {
-      const target = id === 'og' ? ogOutPath : path.join(repoRoot, manifestById.get(id).file)
-      if (existsSync(target)) continue
+      if (existsSync(path.join(repoRoot, manifestById.get(id).file))) continue
     }
     wanted.add(id)
   }
@@ -93,6 +88,12 @@ function computeWantedIds() {
 
 const WANTED = computeWantedIds()
 const want = (id) => WANTED.has(id)
+
+/** The app screens that the wanted mockups are made from, e.g. "iphone-rig". */
+const WANTED_SCREENS = new Set(
+  [...WANTED].flatMap((id) => (manifestById.get(id).device ?? []).map((d) => d.screen)),
+)
+const wantScreen = (screen) => WANTED_SCREENS.has(screen)
 
 const EFFECT_SHOTS = [
   { id: 'effect-chorus', label: 'Chorus', row: 2, col: 6, alreadyPlaced: true },
@@ -146,7 +147,6 @@ const RIG_PHASE_IDS = [
   'doc-settings-general',
   'doc-settings-tone3000',
   'doc-settings-storage',
-  'og',
   ...EFFECT_SHOTS.map((e) => e.id),
 ]
 
@@ -167,6 +167,12 @@ const VISUALS_PHASE_IDS = [
   'visuals-scene-cymatics',
   'visuals-record',
 ]
+
+const RIG_SCREENS = ['mac-rig', 'iphone-rig']
+const THEORY_SCREENS = ['iphone-theory']
+const TABS_SCREENS = ['ipad-tabs']
+const VISUALS_SCREENS = ['ipad-visuals']
+const needs = (ids, screens) => ids.some(want) || screens.some(wantScreen)
 
 // A short demo song for the TABS workspace: sections, chords and a riff.
 const DEMO_SONG_ATEX = [
@@ -283,12 +289,13 @@ async function addBlockAt(page, row, col, menuName) {
     .getByRole('button', { name: `Add a block at row ${row}, column ${col}`, exact: true })
     .click()
   await page.getByRole('menuitem', { name: menuName, exact: true }).click()
-  // Amp/Cab auto-open Tone3000 catalog when newly placed
+  // Placing a block that loads a model opens the TONE3000 catalog. The dialog is
+  // loaded on demand, so wait for it: checking at once would miss it.
+  if (!['Pedal', 'Amp', 'Amp/Cab', 'Cab'].includes(menuName)) return
   const catalog = page.getByRole('dialog', { name: 'Tone3000 catalog' })
-  if (await catalog.isVisible().catch(() => false)) {
-    await catalog.getByRole('button', { name: 'Close', exact: true }).click()
-    await catalog.waitFor({ state: 'hidden' })
-  }
+  await catalog.waitFor({ state: 'visible', timeout: 10_000 })
+  await catalog.getByRole('button', { name: 'Close', exact: true }).click()
+  await catalog.waitFor({ state: 'hidden' })
 }
 
 async function waitForMiniTunerSignal(page) {
@@ -429,170 +436,68 @@ function demoBackingTrackWav(seconds = 24, rate = 44100) {
   return data
 }
 
-async function buildOgImage(browser, version) {
-  const page = await browser.newPage({
-    viewport: { width: 1200, height: 630 },
-    deviceScaleFactor: 1,
-  })
-  try {
-    const iconBytes = await readFile(iconPath)
-    const iconDataUrl = `data:image/svg+xml;base64,${iconBytes.toString('base64')}`
-    const wordmarkBytes = await readFile(wordmarkPath)
-    const wordmarkDataUrl = `data:image/svg+xml;base64,${wordmarkBytes.toString('base64')}`
-    const heroWebpBytes = await readFile(path.join(outDir, 'hero-rig.webp'))
-    const heroDataUrl = `data:image/webp;base64,${heroWebpBytes.toString('base64')}`
-
-    await page.setContent(
-      `<!doctype html>
-      <html>
-        <head>
-          <meta charset="utf-8" />
-          <style>
-            * { box-sizing: border-box; margin: 0; padding: 0; }
-            html, body {
-              width: 1200px;
-              height: 630px;
-              overflow: hidden;
-              background: #101010;
-              color: #eeece6;
-              font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-              -webkit-font-smoothing: antialiased;
-            }
-            .canvas {
-              position: relative;
-              width: 1200px;
-              height: 630px;
-              padding: 48px 52px;
-              display: grid;
-              grid-template-columns: 490px 1fr;
-              gap: 36px;
-              align-items: center;
-              background:
-                radial-gradient(640px 440px at 82% 45%, rgba(255, 90, 31, 0.14), transparent 70%),
-                linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
-                linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
-                #101010;
-              background-size: 100% 100%, 40px 40px, 40px 40px, 100% 100%;
-            }
-            .brand {
-              display: flex;
-              align-items: center;
-              gap: 14px;
-              margin-bottom: 26px;
-            }
-            .brand img { width: 44px; height: 44px; }
-            .brand .wordmark { width: auto; height: 20px; }
-            .badge {
-              font-family: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, monospace;
-              font-size: 11px;
-              font-weight: 800;
-              letter-spacing: 0.08em;
-              padding: 4px 10px;
-              border-radius: 999px;
-              color: #ff5a1f;
-              background: rgba(255, 90, 31, 0.16);
-              border: 1px solid #ff5a1f;
-            }
-            .eyebrow {
-              display: inline-flex;
-              align-items: center;
-              gap: 8px;
-              font-family: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, monospace;
-              font-size: 12px;
-              letter-spacing: 0.12em;
-              text-transform: uppercase;
-              color: #5fdc7a;
-              margin-bottom: 14px;
-            }
-            .led {
-              width: 8px;
-              height: 8px;
-              border-radius: 50%;
-              background: #5fdc7a;
-              box-shadow: 0 0 8px rgba(95, 220, 122, 0.7);
-            }
-            h1 {
-              font-family: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, monospace;
-              font-size: 40px;
-              line-height: 1.08;
-              letter-spacing: -0.02em;
-              font-weight: 800;
-              margin-bottom: 16px;
-            }
-            h1 em { font-style: normal; color: #ff5a1f; }
-            .lead { font-size: 18px; line-height: 1.45; color: #8f8d86; margin-bottom: 26px; }
-            .specs { display: flex; gap: 10px; flex-wrap: wrap; }
-            .spec {
-              background: #1a1a1a;
-              border: 1px solid rgba(255, 255, 255, 0.1);
-              border-radius: 6px;
-              padding: 8px 12px;
-              font-family: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, monospace;
-              font-size: 12px;
-              color: #eeece6;
-            }
-            .spec b { color: #ff5a1f; }
-            .frame {
-              background: #1a1a1a;
-              border: 1px solid rgba(255, 255, 255, 0.14);
-              border-radius: 10px;
-              overflow: hidden;
-              box-shadow: 0 24px 60px rgba(0, 0, 0, 0.85), 0 1px 0 rgba(255,255,255,0.08) inset;
-            }
-            .frame-bar {
-              height: 30px;
-              background: #212121;
-              border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-              display: flex;
-              align-items: center;
-              justify-content: space-between;
-              padding: 0 14px;
-              font-family: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, monospace;
-              font-size: 10px;
-              letter-spacing: 0.08em;
-              color: #8f8d86;
-              text-transform: uppercase;
-            }
-            .frame-bar .status { display: inline-flex; align-items: center; gap: 6px; color: #5fdc7a; }
-            .frame img { display: block; width: 100%; height: auto; }
-          </style>
-        </head>
-        <body>
-          <div class="canvas">
-            <div>
-              <div class="brand">
-                <img src="${iconDataUrl}" alt="" />
-                <img class="wordmark" src="${wordmarkDataUrl}" alt="" />
-                <div class="badge">v${version} BETA</div>
-              </div>
-              <div class="eyebrow"><span class="led"></span> Free · open source · GPLv3</div>
-              <h1>One modular rig. <em>Everywhere</em> you play.</h1>
-              <p class="lead">
-                Neural Amp Modeler captures, zero-latency cab IRs, guitar/MIDI Synth &amp; C++ effects on a 4×10 grid.
-              </p>
-              <div class="specs">
-                <div class="spec"><b>WEB</b> AudioWorklet</div>
-                <div class="spec"><b>DESKTOP</b> macOS · Win · Linux</div>
-                <div class="spec"><b>DAW</b> VST3 · CLAP · AU</div>
-              </div>
-            </div>
-            <div class="frame">
-              <div class="frame-bar">
-                <span class="status"><span class="led"></span> RIG VIEW</span>
-                <span>4×10 GRAPHRIG · 48 kHz</span>
-              </div>
-              <img src="${heroDataUrl}" alt="" />
-            </div>
-          </div>
-        </body>
-      </html>`,
-      { waitUntil: 'load' },
+/**
+ * The current view as `device` shows it, for a mockup. The page keeps its state
+ * (rig, song, scene) and is only resized: device metrics, touch and the safe
+ * areas are emulated, so the app leaves room for the camera cutout and the
+ * home indicator that the frame draws.
+ */
+async function captureDeviceScreen(page, screen, settleMs = 900, prepare = null) {
+  const device = DEVICES[screen.split('-')[0]]
+  const { width, height, scale, touch, insets } = device.viewport
+  await setFinish(page, 'dark')
+  // The version would date the picture at the next release.
+  const showVersion = (visible) =>
+    page.evaluate(
+      (visibility) => {
+        for (const el of document.querySelectorAll('header *'))
+          if (!el.children.length && /^v\d+\.\d+\.\d+$/.test(el.textContent ?? ''))
+            el.style.visibility = visibility
+      },
+      visible ? '' : 'hidden',
     )
-    await page.screenshot({ path: ogOutPath, type: 'png' })
-    console.log(`[capture] wrote ${path.relative(repoRoot, ogOutPath)} (1200x630)`)
-  } finally {
-    await page.close()
-  }
+  const cdp = await page.context().newCDPSession(page)
+  await page.setViewportSize({ width, height })
+  await cdp.send('Emulation.setDeviceMetricsOverride', {
+    width,
+    height,
+    deviceScaleFactor: scale,
+    mobile: touch,
+  })
+  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: touch, maxTouchPoints: 5 })
+  await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets })
+  await page.mouse.move(0, 0)
+  await page.waitForTimeout(settleMs)
+  const undo = await prepare?.()
+  await page.waitForTimeout(500)
+  await showVersion(false)
+  // Page.captureScreenshot rather than page.screenshot(), which resets the scale.
+  const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' })
+  const png = Buffer.from(data, 'base64')
+  const meta = await sharp(png).metadata()
+  if (meta.width !== width * scale || meta.height !== height * scale)
+    throw new Error(
+      `${screen} is ${meta.width}x${meta.height}, expected ${width * scale}x${height * scale}`,
+    )
+  const target = screenFile(screen)
+  await mkdir(path.dirname(target), { recursive: true })
+  await writeFile(target, await encodePngToWebp(png, 92))
+  console.log(`[capture] wrote ${path.relative(repoRoot, target)}`)
+
+  await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: {} })
+  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false })
+  await cdp.send('Emulation.clearDeviceMetricsOverride')
+  await cdp.detach()
+  await page.setViewportSize(VIEWPORT)
+  await showVersion(true)
+  await undo?.()
+  await page.waitForTimeout(500)
+}
+
+/** Captures the wanted screens of one view. */
+async function captureScreens(page, screens, settleMs, prepare) {
+  for (const screen of screens.filter(wantScreen))
+    await captureDeviceScreen(page, screen, settleMs, prepare)
 }
 
 async function main() {
@@ -605,16 +510,13 @@ async function main() {
     console.log(`[capture] Dry run — ${WANTED.size} shot(s) planned:`)
     for (const id of WANTED) {
       const entry = manifestById.get(id)
-      const desc = entry
-        ? `${entry.scope.padEnd(9)} [${entry.group}] -> ${entry.file}`
-        : `og        [og] -> apps/landing/public/og-image.png`
+      const desc = `${entry.scope.padEnd(9)} [${entry.group}] -> ${entry.file}`
       console.log(`  - ${id.padEnd(22)} ${desc}`)
     }
     return
   }
 
   await mkdir(outDir, { recursive: true })
-  const pkg = JSON.parse(await readFile(pkgPath, 'utf8'))
   const chromium = await loadPlaywright()
   const stopServer = await startWebServer()
   let browser
@@ -763,17 +665,19 @@ async function main() {
     await inputDialog.getByRole('button', { name: 'Close', exact: true }).click()
     await inputDialog.waitFor({ state: 'hidden' })
 
-    if (RIG_PHASE_IDS.some(want)) await captureRigShots(page)
-    if (want('og')) await buildOgImage(browser, pkg.version)
-    if (THEORY_PHASE_IDS.some(want)) await captureTheory(page)
-    if (TABS_PHASE_IDS.some(want)) await captureTabs(page)
+    if (needs(RIG_PHASE_IDS, RIG_SCREENS)) await captureRigShots(page)
+    if (needs(THEORY_PHASE_IDS, THEORY_SCREENS)) await captureTheory(page)
+    if (needs(TABS_PHASE_IDS, TABS_SCREENS)) await captureTabs(page)
     if (PLAYER_PHASE_IDS.some(want)) await capturePlayer(page)
     if (CAPTURE_PHASE_IDS.some(want)) await captureCapture(page)
-    if (VISUALS_PHASE_IDS.some(want)) await captureVisuals(page)
+    if (needs(VISUALS_PHASE_IDS, VISUALS_SCREENS)) await captureVisuals(page)
   } finally {
     if (browser) await browser.close()
     stopServer()
   }
+
+  const mockups = manifest.shots.filter((shot) => shot.device && want(shot.id))
+  if (mockups.length > 0) await buildMockups(mockups)
 }
 
 /** The RIG view shots (hero, workflow, docs components, settings, and all 12 effects). */
@@ -889,7 +793,8 @@ async function captureRigShots(page) {
   await page.waitForTimeout(250)
 
   // 1. Hero captures (full studio rig + Delay inspector + live meters)
-  if (want('hero-rig') || want('og')) await capturePageShot(page, 'hero-rig', 250)
+  if (want('hero-rig')) await capturePageShot(page, 'hero-rig', 250)
+  await captureScreens(page, RIG_SCREENS)
 
   // Cropped BlockInspector & RIG chrome component shots
   if (want('rig-inspector')) {
@@ -1239,6 +1144,14 @@ async function captureTabs(page) {
     .catch(() => {})
   await page.waitForTimeout(1500)
   if (want('feature-tabs')) await capturePageShot(page, 'feature-tabs', 400)
+  // The score scrolls to the first bar, which cuts its title off.
+  await captureScreens(page, TABS_SCREENS, 2000, () =>
+    page.evaluate(() => {
+      let el = document.querySelector('.at-surface')
+      while (el && el.scrollTop === 0) el = el.parentElement
+      el?.scrollTo({ top: 0, behavior: 'instant' })
+    }),
+  )
   if (want('tabs-fretboard')) {
     const showFret = page.getByRole('button', { name: 'Show fretboard / keypad', exact: true })
     if (await showFret.isVisible().catch(() => false)) {
@@ -1276,6 +1189,13 @@ async function captureTheory(page) {
   await page.locator('[data-tour="theory-stage"]').waitFor({ state: 'visible', timeout: 15000 })
   await page.waitForTimeout(1200)
   if (want('feature-theory')) await capturePageShot(page, 'feature-theory', 400)
+  // On a phone the library covers the view, so close it for the shot.
+  await captureScreens(page, THEORY_SCREENS, 900, async () => {
+    const close = page.getByRole('button', { name: /^Close( library)?$/i }).first()
+    if (!(await close.isVisible().catch(() => false))) return undefined
+    await close.click()
+    return () => page.getByRole('button', { name: 'Show library', exact: true }).first().click()
+  })
 
   const modeShots = [
     ['theory-chords', 'Chords'],
@@ -1365,7 +1285,8 @@ async function captureVisuals(page) {
   for (const [name, base] of scenes) {
     const needMod = base === 'feature-visuals-cube' && want('visuals-modulation')
     const needRec = base === 'feature-visuals-cube' && want('visuals-record')
-    if (!want(base) && !needMod && !needRec) continue
+    const screens = base === 'feature-visuals-cube' ? VISUALS_SCREENS : []
+    if (!want(base) && !needMod && !needRec && !screens.some(wantScreen)) continue
     await page.getByRole('button', { name, exact: true }).click()
     await page.waitForTimeout(600)
     await page
@@ -1379,6 +1300,7 @@ async function captureVisuals(page) {
       .locator('[data-tour="visuals-audio-source"]')
       .evaluate((el) => el.scrollIntoView({ block: 'end' }))
     if (want(base)) await capturePageShot(page, base, 400)
+    await captureScreens(page, screens, 2500)
     if (needMod) {
       // The section is below the fold of the scrolling panel: bring it up, and
       // clip to the panel so the player dock under it stays out of the shot.

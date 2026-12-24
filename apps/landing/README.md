@@ -22,6 +22,7 @@ Node ≥ 22.23.4; `.node-version` pins 24.
 | `pnpm --filter @openaxe/landing fetch:github`        | Refreshes `src/generated/github.json` (stars, contributors, epics; keeps committed data offline).    |
 | `pnpm --filter @openaxe/landing media:audit`         | Audits manifest screenshots, landing spots, demo videos, and unillustrated docs pages.               |
 | `pnpm --filter @openaxe/landing capture:screenshots` | Captures full-page and `[data-tour]` component screenshots via Playwright + `sharp`.                 |
+| `pnpm --filter @openaxe/landing build:mockups`       | Rebuilds the device mockups from the app screens already taken.                                      |
 | `pnpm --filter @openaxe/landing capture:videos`      | Records automated demo videos into `public/media/`.                                                  |
 
 A build rewrites `src/generated/releases*.json` from GitHub. Don't commit
@@ -46,9 +47,15 @@ those changes unless you mean to update the snapshot.
   (schema in `src/content.config.ts`). `src/pages/features/[slug].astro` renders
   them through `src/layouts/Feature.astro`; the effects page adds a table of
   every control, generated from the app's param schema (`src/lib/params.ts`).
-- `src/pages/og/`: link-preview images, one PNG per page that asks for one,
-  drawn at build time by `src/lib/og.ts` (satori + sharp, JetBrains Mono from
-  `@fontsource`).
+- `src/pages/og/`: sharing cards, one PNG per page (the home page's is
+  `/og-image.png`), drawn at build time by `src/lib/og.ts` (satori + sharp,
+  JetBrains Mono from `@fontsource`). `src/lib/ogCards.ts` decides what each card
+  says and shows: features, docs and posts come from their content, and **a new
+  page of any other kind needs an entry in its `PAGES`**, or the build fails. Open
+  `/og-preview` on the dev server to see them all. The build also writes
+  1080×1080 and 1080×1920 versions of the home and feature cards for social posts
+  (`/og/social/<name>-square.png`, `-tall.png`) and `/og/github.png`, which a
+  maintainer uploads under **Settings → Social preview** on GitHub.
 - `src/content/docs/`: the user guide, served by
   [Starlight](https://starlight.astro.build) at `/docs` (`help.md` →
   `/docs/help`; `src/lib/docs.ts` adds the prefix). A new page needs an entry
@@ -101,6 +108,12 @@ those changes unless you mean to update the snapshot.
   `astro:assets`. `scripts/capture-screenshots.mjs` writes them here; the
   **Landing — screenshots** workflow runs it on macOS and opens a PR with the
   result.
+- `src/assets/devices/`: the app at Mac, iPad and iPhone sizes, taken by
+  `capture-screenshots.mjs --group=devices`. `scripts/build-device-mockups.mjs`
+  puts them in the frames drawn in `scripts/device-frames.mjs` and writes the
+  transparent `src/assets/screenshots/device-*.webp`. Show them with
+  `DeviceShot.astro`, never inside a `ScreenshotFrame`, and say "in the browser"
+  beside a phone or tablet: the iOS and Android apps are still planned.
 - `public/`: copied as is, including `_redirects` and `public/media/` (recorded
   demo videos rendered with `src/components/DemoVideo.astro`).
 

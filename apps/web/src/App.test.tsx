@@ -1,12 +1,18 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import { useMediaStore } from './media/mediaStore'
 import { resetViewHistoryForTests, useViewHistoryStore } from './state/viewHistoryStore'
 
 describe('App', () => {
   const originalMatchMedia = window.matchMedia
+
+  // The app loads the media views when one is first opened. Transforming them can
+  // take longer than a test may on a busy CI machine, so load them beforehand.
+  beforeAll(async () => {
+    await import('./media/MediaCenter')
+  }, 60_000)
 
   beforeEach(() => {
     // An unread library keeps the empty screens: a loaded one opens a song by itself.

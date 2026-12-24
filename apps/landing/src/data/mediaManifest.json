@@ -1303,6 +1303,188 @@
           "section": "## Record a video"
         }
       ]
+    },
+    {
+      "id": "device-trio",
+      "file": "apps/landing/src/assets/screenshots/device-trio.webp",
+      "mediaType": "image",
+      "scope": "page",
+      "view": "rig",
+      "group": "devices",
+      "device": [
+        {
+          "frame": "mac",
+          "screen": "mac-rig"
+        },
+        {
+          "frame": "ipad",
+          "screen": "ipad-tabs"
+        },
+        {
+          "frame": "iphone",
+          "screen": "iphone-rig"
+        }
+      ],
+      "alt": "OpenAxe on a laptop, and in the browser on a tablet and a phone: the rig, a tab and the rig",
+      "spots": [
+        {
+          "file": "apps/landing/src/components/home/Hero.astro",
+          "kind": "data"
+        },
+        {
+          "file": "apps/landing/src/pages/press.astro",
+          "kind": "data"
+        }
+      ]
+    },
+    {
+      "id": "device-mac-rig",
+      "file": "apps/landing/src/assets/screenshots/device-mac-rig.webp",
+      "mediaType": "image",
+      "scope": "page",
+      "view": "rig",
+      "group": "devices",
+      "device": [
+        {
+          "frame": "mac",
+          "screen": "mac-rig"
+        }
+      ],
+      "alt": "The RIG view on a laptop: a preset with its scenes, the Delay controls and blocks cabled on the grid",
+      "spots": [
+        {
+          "file": "apps/landing/src/pages/download.astro",
+          "kind": "data"
+        },
+        {
+          "file": "apps/landing/src/content/docs/getting-started/desktop.md",
+          "kind": "markdown"
+        },
+        {
+          "file": "apps/landing/src/pages/press.astro",
+          "kind": "data"
+        }
+      ]
+    },
+    {
+      "id": "device-ipad-tabs",
+      "file": "apps/landing/src/assets/screenshots/device-ipad-tabs.webp",
+      "mediaType": "image",
+      "scope": "page",
+      "view": "tabs",
+      "group": "devices",
+      "device": [
+        {
+          "frame": "ipad",
+          "screen": "ipad-tabs"
+        }
+      ],
+      "alt": "The TABS view in a tablet browser: a score with tablature and the transport",
+      "spots": [
+        {
+          "file": "apps/landing/src/content/features/tabs.md",
+          "kind": "frontmatter"
+        },
+        {
+          "file": "apps/landing/src/content/docs/practice/tabs.md",
+          "kind": "markdown"
+        },
+        {
+          "file": "apps/landing/src/pages/press.astro",
+          "kind": "data"
+        }
+      ]
+    },
+    {
+      "id": "device-ipad-visuals",
+      "file": "apps/landing/src/assets/screenshots/device-ipad-visuals.webp",
+      "mediaType": "image",
+      "scope": "page",
+      "view": "visuals",
+      "group": "devices",
+      "device": [
+        {
+          "frame": "ipad",
+          "screen": "ipad-visuals"
+        }
+      ],
+      "alt": "The VISUALS view in a tablet browser: a glowing cube with the scene list and audio meters",
+      "spots": [
+        {
+          "file": "apps/landing/src/content/features/visuals.md",
+          "kind": "frontmatter"
+        },
+        {
+          "file": "apps/landing/src/pages/press.astro",
+          "kind": "data"
+        }
+      ]
+    },
+    {
+      "id": "device-iphone-rig",
+      "file": "apps/landing/src/assets/screenshots/device-iphone-rig.webp",
+      "mediaType": "image",
+      "scope": "page",
+      "view": "rig",
+      "group": "devices",
+      "device": [
+        {
+          "frame": "iphone",
+          "screen": "iphone-rig"
+        }
+      ],
+      "alt": "The RIG view in a phone browser: the preset and scene buttons above a grid that runs top to bottom",
+      "spots": [
+        {
+          "file": "apps/landing/src/components/home/Hero.astro",
+          "kind": "data"
+        },
+        {
+          "file": "apps/landing/src/components/home/PlatformMatrix.astro",
+          "kind": "data"
+        },
+        {
+          "file": "apps/landing/src/content/docs/getting-started/browser.md",
+          "kind": "markdown"
+        },
+        {
+          "file": "apps/landing/src/content/docs/rig/index.md",
+          "kind": "markdown"
+        },
+        {
+          "file": "apps/landing/src/pages/press.astro",
+          "kind": "data"
+        }
+      ]
+    },
+    {
+      "id": "device-iphone-theory",
+      "file": "apps/landing/src/assets/screenshots/device-iphone-theory.webp",
+      "mediaType": "image",
+      "scope": "page",
+      "view": "theory",
+      "group": "devices",
+      "device": [
+        {
+          "frame": "iphone",
+          "screen": "iphone-theory"
+        }
+      ],
+      "alt": "The THEORY view in a phone browser: a scale on the fretboard",
+      "spots": [
+        {
+          "file": "apps/landing/src/content/features/theory.md",
+          "kind": "frontmatter"
+        },
+        {
+          "file": "apps/landing/src/content/docs/practice/theory.md",
+          "kind": "markdown"
+        },
+        {
+          "file": "apps/landing/src/pages/press.astro",
+          "kind": "data"
+        }
+      ]
     }
   ]
 }

@@ -3,7 +3,7 @@ import { Picture } from 'astro:assets'
 import { getCollection } from 'astro:content'
 import { HardwareButton, RackCard } from '@openaxe/ui'
 import Breadcrumbs from '../../components/Breadcrumbs.astro'
-import { FEATURES_INDEX, ogImagePath } from '../../data/features'
+import { FEATURES_INDEX } from '../../data/features'
 import { WEB_APP_URL } from '../../data/site'
 import Base from '../../layouts/Base.astro'
 import { breadcrumbList, type Crumb } from '../../lib/breadcrumbs'
@@ -31,8 +31,6 @@ const itemList = {
 <Base
   title={`${FEATURES_INDEX.title} — OpenAxe Features`}
   description={FEATURES_INDEX.description}
-  image={ogImagePath('/features')}
-  imageAlt={`${FEATURES_INDEX.title}: OpenAxe`}
   jsonLd={[itemList, breadcrumbList(crumbs, site)]}
   renderBlockingId="features-head"
 >

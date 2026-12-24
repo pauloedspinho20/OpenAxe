@@ -10,7 +10,7 @@ import { HardwareButton } from '@openaxe/ui'
 import Breadcrumbs from '../components/Breadcrumbs.astro'
 import TagList from '../components/TagList.astro'
 import type { Post } from '../data/blog'
-import { ogImagePath } from '../data/features'
+import { ogImageFor } from '../lib/ogCards'
 import { SITE_NAME } from '../data/site'
 import { formatDate, isoDay, postPath, readingMinutes } from '../lib/blog'
 import { breadcrumbList, type Crumb } from '../lib/breadcrumbs'
@@ -28,7 +28,7 @@ const { data } = post
 const { Content } = await render(post)
 const site = Astro.site!
 const path = postPath(post.id)
-const image = ogImagePath(path)
+const { image } = await ogImageFor(path)
 
 const crumbs: Crumb[] = [
   { name: 'Home', path: '/' },
@@ -57,8 +57,6 @@ const blogPosting = {
   title={`${data.title} — OpenAxe Blog`}
   description={data.description}
   ogTitle={data.title}
-  image={image}
-  imageAlt={`${data.title}: OpenAxe Blog`}
   type="article"
   jsonLd={[blogPosting, breadcrumbList(crumbs, site)]}
   noindex={data.draft}
