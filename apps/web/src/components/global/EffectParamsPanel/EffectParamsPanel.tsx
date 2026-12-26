@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { HardwareFader, ParamGroup, Select, type ContextMenuAnchor } from '@openaxe/ui'
 import type { Block } from '@/engine/blocks/Block'
 import {
@@ -21,6 +21,8 @@ import styles from './EffectParamsPanel.module.css'
 export interface EffectParamsPanelProps {
   blockId: string
   block: Block
+  /** Goes after the last control: beside it if the row has room, else on a row of its own. */
+  trailing?: ReactNode
 }
 
 function groupFields(schema: ParamFieldSchema[]): Array<[string, ParamFieldSchema[]]> {
@@ -59,7 +61,7 @@ function sortFaderGroupsFirst(
   return [...groups].sort((a, b) => Number(hasFader(b)) - Number(hasFader(a)))
 }
 
-export function EffectParamsPanel({ blockId, block }: EffectParamsPanelProps) {
+export function EffectParamsPanel({ blockId, block, trailing }: EffectParamsPanelProps) {
   // Shared with EffectDetailsDialog - see useBlockParamValues for why local
   // state, rather than block.getParams(), drives what is displayed.
   const { values, setParam } = useBlockParamValues(blockId, block)
@@ -193,9 +195,13 @@ export function EffectParamsPanel({ blockId, block }: EffectParamsPanelProps) {
       />
     )
   }
+  const groups = sortFaderGroupsFirst(groupFields(schema))
+  // Among the knobs themselves when they are one group, so that it can end their last row.
+  const inFields = trailing != null && groups.length === 1 && !groups[0]![0]
+  const trailingNode = trailing != null && <div className={styles.trailing}>{trailing}</div>
   return (
     <div className={`${styles.panel} ${kindKnobSize ? styles.compact : ''}`}>
-      {sortFaderGroupsFirst(groupFields(schema)).map(([groupName, fields]) => {
+      {groups.map(([groupName, fields]) => {
         // Selects always sit at the right end of the panel, after every knob/fader,
         // never between knobs.
         const selectors = fields.filter((f) => f.control === 'select')
@@ -206,6 +212,7 @@ export function EffectParamsPanel({ blockId, block }: EffectParamsPanelProps) {
           >
             {mainFields.map(renderField)}
             {selectors.map(renderField)}
+            {inFields && trailingNode}
           </div>
         )
         if (groupPanels && groupName) {
@@ -222,11 +229,15 @@ export function EffectParamsPanel({ blockId, block }: EffectParamsPanelProps) {
           )
         }
         return (
-          <div key={groupName || '_'} className={styles.group}>
+          <div
+            key={groupName || '_'}
+            className={`${styles.group} ${inFields ? styles.groupFull : ''}`}
+          >
             {controls}
           </div>
         )
       })}
+      {!inFields && trailingNode}
       {/* If the schema was grouped (e.g. EQ bands), the DynamicsMeter was added to the first group above;
           for the flat compressor/gate schema (no groups), it is already in that sole group. */}
       <ParamMidiMenu

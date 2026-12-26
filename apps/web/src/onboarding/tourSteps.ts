@@ -192,7 +192,7 @@ function buildRigSteps(ctx: TourRuntimeContext): TourStepSpec[] {
       fallbackElement: T('signal-grid'),
       title: 'Tap Blocks & Cables',
       description:
-        'Tap + Add or an empty cell to place a block, tap any block to inspect its knobs, or toggle Wire mode to connect jacks.',
+        'Tap an empty cell to add a block, and a block to edit it. Its light switches it on and off. Hold a block, then drag to move or remove it, or let go for more, such as Edit cables.',
       side: 'bottom',
       beforeEnter: (h) => h.ensureView('rig'),
     })
@@ -312,6 +312,8 @@ function buildScenesPresetsSteps(): TourStepSpec[] {
     },
     {
       element: T('scene-save'),
+      // Phones show SAVE only when there is something to save.
+      fallbackElement: T('scene-bar'),
       title: 'Save & Browse Presets',
       description:
         'SAVE turns active whenever something differs from the saved preset, and stores all 8 scenes. REVERT goes back to the last save. Click PRESETS for the full list.',

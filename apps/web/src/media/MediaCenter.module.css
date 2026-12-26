@@ -778,6 +778,7 @@
   .markers {
     flex-wrap: nowrap;
     overflow-x: auto;
+    overflow-y: hidden;
     scrollbar-width: none;
     max-width: 100%;
   }

@@ -4,6 +4,7 @@ import { useShallow } from 'zustand/react/shallow'
 import {
   BlockIcon,
   BottomSheet,
+  DotsHorizontalIcon,
   HardwareButton,
   MixerIcon,
   Panel,
@@ -63,6 +64,10 @@ export interface BlockInspectorProps {
   context: AudioContext | null
   mobileOpen?: boolean
   onMobileClose?: () => void
+  /** How much of the screen the sheet takes, so that the grid can stay in view above it. */
+  onMobileDetentChange?: (detent: BottomSheetDetent) => void
+  /** On phones, where cards have no ⋯ button of their own, the header has it. */
+  onOpenMenu?: ((blockId: string) => void) | undefined
 }
 
 /** Anything with an optional bypass toggle - the 11 effect kinds and the 5 NAM model kinds have one. */
@@ -82,6 +87,8 @@ export function BlockInspector({
   context,
   mobileOpen = false,
   onMobileClose,
+  onMobileDetentChange,
+  onOpenMenu,
 }: BlockInspectorProps) {
   // Re-render once async block creation finishes - see BlockCard for why.
   useEngineVersion((s) => s.version)
@@ -113,6 +120,11 @@ export function BlockInspector({
   const openBrowser = useTone3000Browser((s) => s.openBrowser)
   const isMobile = useIsMobile()
   const [detent, setDetent] = useState<BottomSheetDetent>('half')
+
+  const changeDetent = (next: BottomSheetDetent) => {
+    setDetent(next)
+    onMobileDetentChange?.(next)
+  }
 
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -379,6 +391,25 @@ export function BlockInspector({
             ariaLabel={bypassed ? `Enable ${label}` : `Bypass ${label}`}
           />
         )}
+        {onOpenMenu && (
+          <HardwareButton
+            size="small"
+            iconOnly
+            icon={<DotsHorizontalIcon size={15} />}
+            label={`Actions for ${label}`}
+            onClick={() => onOpenMenu(blockId)}
+          />
+        )}
+      </div>
+    )
+
+    const mobileMeters = block && (analyser || inputAnalyser) && (
+      <div className={styles.mobileMeters} role="group" aria-label="Levels">
+        <LiveMeter variant="horizontal" showText label="IN" analyser={inputAnalyser} />
+        {showDynamicsMeter && (
+          <DynamicsMeter rig={rig} blockId={blockId} kind={block.kind} horizontal />
+        )}
+        <LiveMeter variant="horizontal" showText label="OUT" analyser={analyser} />
       </div>
     )
 
@@ -386,10 +417,11 @@ export function BlockInspector({
       <>
         <BottomSheet
           open={mobileOpen}
+          className={onOpenMenu && detent === 'half' ? styles.phoneSheet : undefined}
           modal={false}
           detent={detent}
           detents={['peek', 'half', 'full']}
-          onDetentChange={setDetent}
+          onDetentChange={changeDetent}
           onClose={() => onMobileClose?.()}
           title={label}
           {...(assetSublabel !== undefined && { subtitle: assetSublabel })}
@@ -428,14 +460,6 @@ export function BlockInspector({
             <LooperControls rig={rig} muted={bypassed} />
           )}
 
-          {block && (analyser || inputAnalyser) && (
-            <div className={styles.mobileMeters}>
-              {showDynamicsMeter && <DynamicsMeter rig={rig} blockId={blockId} kind={block.kind} />}
-              <LiveMeter variant="medium" label="IN" analyser={inputAnalyser} />
-              <LiveMeter variant="medium" label="OUT" analyser={analyser} />
-            </div>
-          )}
-
           {block && isRelay && (
             <div className={`${styles.mobileParams} ${styles.relayControlsStacked}`}>
               <RelayLinkSelect blockId={instance.id} />
@@ -444,16 +468,24 @@ export function BlockInspector({
           )}
 
           {block && schema.length > 0 && (
-            <div className={styles.mobileParams}>
-              <LiveBlockPresetBar
-                kind={instance.kind}
+            <LiveBlockPresetBar
+              kind={instance.kind}
+              blockId={instance.id}
+              block={block}
+              variant="compact"
+            />
+          )}
+          {block &&
+            (schema.length > 0 ? (
+              <EffectParamsPanel
+                key={instance.id}
                 blockId={instance.id}
                 block={block}
-                variant="compact"
+                trailing={mobileMeters}
               />
-              <EffectParamsPanel key={instance.id} blockId={instance.id} block={block} />
-            </div>
-          )}
+            ) : (
+              mobileMeters
+            ))}
 
           {block && schema.length === 0 && !isAssetKind && !isRelay && (
             <p className={styles.empty}>This block has no editable parameters.</p>

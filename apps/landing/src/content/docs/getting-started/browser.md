@@ -36,7 +36,7 @@ The web app also runs in the browser on phones and tablets, with nothing to inst
 ![OpenAxe in the browser on a phone, with the preset and scene buttons above the grid](../../../assets/screenshots/device-iphone-rig.webp)
 
 - **Hold a phone upright.** The views are laid out for that; sideways there is too little height. A tablet works both ways.
-- On a phone, the six views are along the bottom and the grid runs top to bottom. Tap **+ ADD** to place a block.
+- On a phone, the six views are along the bottom and the grid runs top to bottom. Tap an empty **+** cell to place a block, tap a block to edit it, or hold one to move it. See [Grid & cabling](/docs/rig/grid-and-cabling).
 - Use headphones or an audio interface, so the speaker doesn't feed back into the microphone.
 
 There is no iPhone, iPad or Play Store app yet. They are on the [roadmap](/roadmap).

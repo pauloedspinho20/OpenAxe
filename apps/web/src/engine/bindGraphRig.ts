@@ -192,14 +192,38 @@ async function reconcile(
 
   const sceneChanged = rig.scenes ? syncScenes(rig, rig.scenes, state, positions) : false
 
+  // Cables that go first: one that is gone from the store must not stop a block from
+  // moving past what it was wired to (a swap, or a drag to another place in the chain).
+  const storeEdgeIds = new Set(state.edges.map((e) => e.id))
+  for (const id of rig.listEdgeIds()) {
+    if (!storeEdgeIds.has(id)) {
+      rig.disconnect(id)
+      structural = true
+    }
+  }
+
+  // The rig refuses a move that turns a cable round, even when the next move would put
+  // it right (blocks that all shift one column), so those wait for the others.
+  let waiting = state.blocks.filter((block) => {
+    const prev = positions.get(block.id)
+    return !prev || prev.row !== block.row || prev.col !== block.col
+  })
+  while (waiting.length > 0) {
+    const refused = waiting.filter((block) => {
+      const moved = rig.moveBlock(block.id, block.row, block.col)
+      return !moved.ok
+    })
+    if (refused.length === waiting.length) break
+    waiting = refused
+  }
+
   for (const block of state.blocks) {
     const prev = positions.get(block.id)
-    // Only move when the grid cell actually changed. The web path tolerates
+    // Blocks move only when the grid cell actually changed. The web path tolerates
     // unconditional moves, but on the native path each moveBlock suspends and
     // resets the whole audio engine (issue #62) - so a single param change
     // that reconciles every block must not move blocks that never moved.
     if (!prev || prev.row !== block.row || prev.col !== block.col) {
-      rig.moveBlock(block.id, block.row, block.col)
       structural = true
       // Keep what was applied (params/bypass/instance): a move changes only
       // the cell, and dropping it would re-apply and spuriously bump below.
@@ -227,14 +251,6 @@ async function reconcile(
   }
 
   const liveEdgeIds = new Set(rig.listEdgeIds())
-  const storeEdgeIds = new Set(state.edges.map((e) => e.id))
-
-  for (const id of liveEdgeIds) {
-    if (!storeEdgeIds.has(id)) {
-      rig.disconnect(id)
-      structural = true
-    }
-  }
   for (const edge of state.edges) {
     if (!liveEdgeIds.has(edge.id)) {
       rig.connect(edge.from, edge.to, edge.id)

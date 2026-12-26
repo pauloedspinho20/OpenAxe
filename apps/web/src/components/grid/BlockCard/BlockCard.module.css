@@ -386,3 +386,141 @@
 :global([data-wire-mode='true']) .jack {
   border-color: var(--accent);
 }
+
+/*
+ * The phone grid's card, half as tall as it is wide: icon over name, and the on/off
+ * light, whose button is the card's whole right side.
+ */
+.card.compact {
+  display: flex;
+  align-items: stretch;
+  padding: 0;
+  border-radius: var(--r-md);
+  touch-action: pan-y;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.compactName {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 1px;
+  padding-inline: 7px 2px;
+}
+
+.compact .blockIcon {
+  width: 20px;
+  height: 20px;
+}
+
+/* Long names run on below the light. */
+.compact .blockLabel {
+  display: block;
+  height: auto;
+  font-family: var(--font-body);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  text-align: left;
+  text-transform: none;
+}
+
+.compactOpen {
+  position: absolute;
+  inset: 0 43px 0 0;
+}
+
+.compactPower {
+  position: absolute;
+  inset: -1px -1px -1px auto;
+  width: 44px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 6px 0 0;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.compactPower:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -3px;
+  border-radius: var(--r-md);
+}
+
+/* The bezel shows where the light is when it is off. */
+.compactLight {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--ink-3);
+  border-radius: 50%;
+}
+
+.compactLight > * {
+  scale: 1.7;
+}
+
+.compactChannel {
+  position: absolute;
+  top: 7px;
+  left: 32px;
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--led-on);
+}
+
+.compact.bypassed:not(.cardSelected) {
+  border-style: dashed;
+}
+
+.compact.bypassed .blockLabel {
+  color: var(--ink-2);
+}
+
+/* The jacks are where cables end; on a phone they are connected in cable mode instead. */
+.compact .jacks {
+  inset: 0;
+}
+
+.compact .jackWrap {
+  width: 1px;
+  height: 1px;
+}
+
+.compact .jack {
+  width: 1px;
+  height: 1px;
+  border: 0;
+  background: none;
+  pointer-events: none;
+}
+
+.dragged {
+  box-shadow: var(--shadow-panel);
+  opacity: 0.95;
+}
+
+.cableTarget,
+.dropValid {
+  outline: 2px solid var(--led-on);
+}
+
+.cableBlocked {
+  opacity: 0.4;
+}
+
+.dropInvalid {
+  outline: 2px solid var(--led-hot);
+}

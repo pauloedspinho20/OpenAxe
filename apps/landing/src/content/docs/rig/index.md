@@ -15,7 +15,7 @@ RIG is where your sound lives. Your guitar comes in on the left, runs through th
 | **Inspector**           | The knobs, meters and presets of the selected block. See [Block details](/docs/rig/block-details).                                    |
 | **Output rail** (right) | The preset's level (**Preset**) and **MUTE**.                                                                                         |
 
-On a phone, the grid turns on its side so the signal runs top to bottom, and the inspector opens as a sheet from the bottom.
+On a phone, the grid turns on its side so the signal runs top to bottom. The input rail sits above it and the output rail below, each with a horizontal level meter. Tap a block to open its inspector as a sheet from the bottom; the grid stays in view above it.
 
 ![The RIG view in a phone browser, with the signal running from top to bottom](../../../assets/screenshots/device-iphone-rig.webp)
 

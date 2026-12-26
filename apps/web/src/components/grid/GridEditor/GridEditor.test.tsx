@@ -177,15 +177,11 @@ describe('components/GridEditor', () => {
         expect(cell.style.gridRow).toBe('4')
         expect(cell.style.gridColumn).toBe('2')
 
-        // Mobile rails use the compact medium meter variant rather than 12-segment bars
+        // Mobile rails use meters that lie down: one bar for the input, two for the output
         expect(container.querySelectorAll('[class*="slimSegment"]')).toHaveLength(0)
-        expect(container.querySelectorAll('[class*="segment"]')).toHaveLength(0)
-        expect(container.querySelectorAll('[class*="mediumWrap"]')).toHaveLength(1)
-        expect(container.querySelectorAll('[class*="stereoMediumBar"]')).toHaveLength(2)
-        expect(screen.getByText('Input')).toBeInTheDocument()
-        expect(screen.getAllByText('Output')).toHaveLength(2) // the knob and the meter
-        expect(screen.getByText('L')).toBeInTheDocument()
-        expect(screen.getByText('R')).toBeInTheDocument()
+        expect(container.querySelectorAll('[class*="mediumWrap"]')).toHaveLength(0)
+        expect(container.querySelectorAll('[class*="horizontalBars"]')).toHaveLength(2)
+        expect(container.querySelectorAll('[class*="horizontalBar_"]')).toHaveLength(3)
       } finally {
         Object.defineProperty(window, 'matchMedia', {
           configurable: true,

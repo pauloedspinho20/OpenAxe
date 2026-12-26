@@ -70,6 +70,10 @@
   box-shadow: var(--shadow-recessed);
 }
 
+.railMeter {
+  display: contents;
+}
+
 .railJackWrap {
   position: absolute;
   top: 50%;
@@ -123,6 +127,13 @@
     gap: var(--sp-2);
     justify-content: space-between;
     align-items: center;
+  }
+
+  /* Half the rail, or what the controls beside it leave. */
+  .railMeter {
+    display: block;
+    flex: 0 1 50%;
+    min-width: 0;
   }
 
   .railJackWrap {
@@ -369,4 +380,150 @@
     flex-direction: column;
     align-items: stretch;
   }
+}
+
+/*
+ * Phones: the whole 4 x 10 grid on one screen, between an input and an output rail one
+ * button high. Rows share the height there is; when that is less than a touch target
+ * each, the grid scrolls between the rails.
+ */
+.phone {
+  flex: 1;
+  min-height: 0;
+  gap: 0;
+}
+
+.phone .wrap {
+  flex: 1;
+  display: block;
+  min-height: 0;
+  height: auto;
+  padding: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+}
+
+.phone .boardInner {
+  min-height: 100%;
+  gap: 0;
+}
+
+.phone .tunerLive {
+  height: 36px;
+  overflow: hidden;
+}
+
+.phone .rail {
+  position: sticky;
+  z-index: 3;
+  box-sizing: border-box;
+  height: 48px;
+  gap: var(--sp-3);
+  padding: 4px var(--sp-2);
+  border-radius: 0;
+}
+
+.phone .railIn {
+  top: 0;
+  border-radius: var(--r-lg) var(--r-lg) 0 0;
+}
+
+.phone .railOut {
+  bottom: 0;
+  border-radius: 0 0 var(--r-lg) var(--r-lg);
+}
+
+.phone .grid {
+  box-sizing: border-box;
+  flex: 1;
+  width: 100%;
+  grid-template-rows: repeat(10, minmax(44px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  padding: 5px 4px;
+}
+
+.phone .addCell {
+  border-radius: var(--r-md);
+  border-color: var(--seam-strong);
+}
+
+/* The held block goes over the rail it can be dropped on. */
+.phone .grid:has([data-held]) {
+  z-index: 4;
+}
+
+.phone [data-held] {
+  position: relative;
+  z-index: 4;
+}
+
+/* The jack is where the cable meets the rail; it is connected in cable mode. */
+.phone .railJackWrap,
+.phone .railJackWrap > * {
+  width: 1px;
+  height: 1px;
+  border: 0;
+  pointer-events: none;
+}
+
+.phone .railJackWrap > button,
+.phone .railJackBadge,
+.phone .railJackBadgeOut {
+  display: none;
+}
+
+.phone .railIn .railJackWrap {
+  bottom: 0;
+}
+
+.phone .railOut .railJackWrap {
+  top: 0;
+}
+
+/* While a block is edited the rails scroll away with the grid, which ends at its sheet. */
+.phone[data-editing='half'] {
+  padding-bottom: 52dvh;
+}
+
+.phone[data-editing='peek'] {
+  padding-bottom: 152px;
+}
+
+.phone[data-editing] .rail {
+  position: relative;
+}
+
+.cableBar,
+.removeTarget {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 0 var(--sp-2);
+  background: var(--panel-raised);
+}
+
+.cableText {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.2;
+  color: var(--ink-1);
+}
+
+.removeTarget {
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--led-hot);
+  background: var(--panel-raised);
+  box-shadow: inset 0 0 0 2px var(--led-hot);
+}
+
+.removeTargetOver {
+  /* Over an opaque colour: the rail is still underneath. */
+  background: linear-gradient(var(--danger-surface), var(--danger-surface)), var(--panel-raised);
 }
