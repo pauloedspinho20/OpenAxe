@@ -137,7 +137,7 @@ describe('NativeAnalyser', () => {
   // TypeError at runtime - on desktop only, where no type checks it (the props
   // are typed `AnalyserNode`). Scan what those components actually call instead
   // of trusting the class comment, so the next member someone reaches for
-  // fails here rather than in a p5 draw loop on a user's machine.
+  // fails here rather than in a draw loop on a user's machine.
   it('implements every analyser member the shared components call', () => {
     const componentsDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'components')
 
@@ -165,9 +165,9 @@ describe('NativeAnalyser', () => {
         if (member) used.set(member, file)
       }
     }
-    // The three known consumers between them touch at least fftSize,
-    // frequencyBinCount, context and the three read methods.
-    expect(used.size).toBeGreaterThanOrEqual(6)
+    // The two known consumers (Tuner, LiveMeter) between them touch at least
+    // fftSize, context and the two time-domain read methods.
+    expect(used.size).toBeGreaterThanOrEqual(4)
 
     const analyser = new NativeAnalyser({
       fftSize: 256,
