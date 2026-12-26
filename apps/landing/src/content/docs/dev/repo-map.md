@@ -227,7 +227,7 @@ Landing and docs screenshots are tracked in `apps/landing/src/data/mediaManifest
   pre-existing unmet peer elsewhere in the tree that a fresh resolution just
   surfaced, not something wrong with your change — check `pnpm-lock.yaml`'s
   current pin for the named peer before assuming your change broke it, and
-  consider a `pnpm.overrides` pin (see the current `valibot` override in root
+  consider a `pnpm.overrides` pin (see the current `@astrojs/mdx` override in root
   `package.json` for precedent) rather than loosening the strict setting.
 - **Root `VERSION` file is the one version source of truth** — every
   `package.json` and both `apps/desktop`'s and `packages/core`'s CMake

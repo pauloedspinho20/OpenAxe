@@ -400,7 +400,6 @@ All added as git submodules under `third_party/`:
 | ---------- | --------------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------ |
 | `nam-core` | [`sdatkinson/NeuralAmpModelerCore`](https://github.com/sdatkinson/NeuralAmpModelerCore) | MIT     | **Yes** — see `nam_amp.cpp` above                                  |
 | `dspark`   | [`CristianMoresi/DSPark`](https://github.com/CristianMoresi/DSPark)                     | MIT     | **Yes** — Compressor/Equalizer/NoiseGate/Tremolo/Phaser, see above |
-| `daisysp`  | [`electro-smith/DaisySP`](https://github.com/electro-smith/DaisySP)                     | MIT     | **No** — unused since the native Chorus (issue #622)               |
 
 The reverb algorithms (hall/room/plate/early-reflections/spring) are
 hand-written and vendor nothing, so the Pro link set contains no GPL/LGPL

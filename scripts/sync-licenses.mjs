@@ -53,7 +53,6 @@ const SOURCES = [
     prepend: 'packages/core/third_party/nam-core/Dependencies/eigen/COPYING.README',
   },
   { name: 'DSPark', file: 'DSPark.txt', from: 'packages/core/third_party/dspark/LICENSE' },
-  { name: 'DaisySP', file: 'DaisySP.txt', from: 'packages/core/third_party/daisysp/LICENSE' },
   // Backing-track player time-stretch (issue #205).
   {
     name: 'Signalsmith Stretch',
