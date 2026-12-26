@@ -1,10 +1,11 @@
 #include "openaxe/dsp/tremolo.h"
 
 // Studio-grade Tremolo DSP (issue #625):
-//   - Symmetric 4th-order Linkwitz-Riley (LR4, 24 dB/oct) crossover for
-//     Harmonic mode: flat 0.000 dB allpass sum across the entire audio band
-//     with clean, symmetric low/high band separation (eliminates the old
-//     6 dB/oct high-band bleed and +1.76 dB bump at 800 Hz).
+//   - First-order crossover for Harmonic mode, with matching 6 dB/oct slopes and
+//     no bump in the high band. Its bands add up to the input itself, so the
+//     block's Mix and a dry path beside it stay in phase. A Linkwitz-Riley pair
+//     is steeper but adds up to an all-pass, 180 degrees out at the crossover:
+//     at 50% Mix it cut 800 Hz to silence (#723).
 //   - Fixed time-constant (4 ms) cosine-smoothed square-wave edges: punchy at
 //     slow rates, click-free at 20 Hz.
 //   - Constructor initializes filters at 48 kHz so Harmonic mode works
@@ -14,7 +15,6 @@
 #include <algorithm>
 #include <cmath>
 
-#include "internal/biquad.h"
 
 namespace openaxe::dsp {
 
@@ -28,7 +28,6 @@ constexpr int kModeParam = 4;
 constexpr int kParamCount = 5;
 
 constexpr float kCrossoverHz = 800.0f;
-constexpr float kButterworthQ = 0.70710678f;
 constexpr float kSquareEdgeSec = 0.004f;  // 4 ms click-free edge
 constexpr float kPi = 3.14159265359f;
 constexpr float kTwoPi = 6.28318530718f;
@@ -72,23 +71,24 @@ struct Tremolo::Impl {
   float sr = 48000.0f;
   float phase = 0.0f;
 
-  // Symmetric 4th-order Linkwitz-Riley (LR4) crossover: two cascaded
-  // Butterworth 2nd-order sections per band per channel. At fc, LP4 and HP4
-  // are both -6 dB and IN PHASE, summing to an exact flat allpass.
-  internal::Biquad lp1[2], lp2[2];
-  internal::Biquad hp1[2], hp2[2];
+  // Harmonic mode's low band, one first-order lowpass per channel. The high band
+  // is the input minus this, which for a first-order filter is exactly the
+  // matching highpass.
+  float lp_coeff = 0.0f;
+  float lp_state[2] = {0.0f, 0.0f};
 
   void ResetFilters() {
-    for (int ch = 0; ch < 2; ++ch) {
-      lp1[ch].Reset();
-      lp2[ch].Reset();
-      hp1[ch].Reset();
-      hp2[ch].Reset();
-      lp1[ch].SetLowpass(kCrossoverHz, kButterworthQ, sr);
-      lp2[ch].SetLowpass(kCrossoverHz, kButterworthQ, sr);
-      hp1[ch].SetHighpass(kCrossoverHz, kButterworthQ, sr);
-      hp2[ch].SetHighpass(kCrossoverHz, kButterworthQ, sr);
-    }
+    const float k = std::tan(kPi * kCrossoverHz / sr);
+    lp_coeff = k / (1.0f + k);
+    lp_state[0] = lp_state[1] = 0.0f;
+  }
+
+  float LowBand(int ch, float x) {
+    const float step = (x - lp_state[ch]) * lp_coeff;
+    const float low = lp_state[ch] + step;
+    lp_state[ch] = low + step;
+    if (std::fabs(lp_state[ch]) < 1e-20f) lp_state[ch] = 0.0f;  // no denormals in the tail
+    return low;
   }
 };
 
@@ -133,10 +133,10 @@ void Tremolo::Process(const float* const* input, float* const* output, int num_f
       output[0][i] = inL * gainL;
       output[1][i] = inR * gainR;
     } else {
-      const float lowL = impl_->lp2[0].Process(impl_->lp1[0].Process(inL));
-      const float lowR = impl_->lp2[1].Process(impl_->lp1[1].Process(inR));
-      const float highL = impl_->hp2[0].Process(impl_->hp1[0].Process(inL));
-      const float highR = impl_->hp2[1].Process(impl_->hp1[1].Process(inR));
+      const float lowL = impl_->LowBand(0, inL);
+      const float lowR = impl_->LowBand(1, inR);
+      const float highL = inL - lowL;
+      const float highR = inR - lowR;
       const float invGainL = 1.0f - depth * (1.0f + modL) * 0.5f;
       const float invGainR = 1.0f - depth * (1.0f + modR) * 0.5f;
       output[0][i] = lowL * gainL + highL * invGainL;

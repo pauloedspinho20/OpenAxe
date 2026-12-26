@@ -484,6 +484,13 @@ too. Both figures are re-checked against deliberately injected regressions.
 
 Re-blessing is documented in [`CONTRIBUTING.md`](/docs/dev/contributing#changing-how-an-effect-sounds).
 
+`tests/dsp_quality_test.cpp` (helpers in `tests/dsp_quality.h`) covers what the
+fingerprint cannot: noise on quiet signals, a Mix below 100%, a block that has run
+and then settled, a param crossing the value that switches a stage in, DC, and
+aliasing. Add a row when you change an effect. A row that names an issue is a known
+fault: it has to keep failing until the fix lands, and then the test asks for the
+marker to be removed.
+
 ## Non-goals (not yet — tracked for follow-up work)
 
 - ~~Preset/JSON (de)serialization~~ — done (see "Rig state wire format" above);
