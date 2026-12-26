@@ -10,6 +10,7 @@ export interface ButtonGroupItem<T extends string = string> {
   icon?: ReactNode
   trailingIcon?: ReactNode
   badge?: string | number | undefined
+  className?: string | undefined
   ariaLabel?: string | undefined
   title?: string | undefined
   disabled?: boolean | undefined
@@ -34,6 +35,7 @@ export interface ButtonGroupProps<T extends string = string> {
   focusableWhenDisabled?: boolean | undefined
   title?: string | undefined
   className?: string | undefined
+  uppercase?: boolean
 }
 
 /**
@@ -54,6 +56,7 @@ export function ButtonGroup<T extends string = string>({
   focusableWhenDisabled = false,
   title,
   className,
+  uppercase = false,
 }: ButtonGroupProps<T>) {
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([])
   const useRovingSelection = (mode === 'radiogroup' || mode === 'tablist') && Boolean(items?.length)
@@ -145,6 +148,7 @@ export function ButtonGroup<T extends string = string>({
             icon={item.icon}
             trailingIcon={item.trailingIcon}
             badge={item.badge}
+            className={item.className}
             ariaLabel={item.ariaLabel}
             title={item.title}
             disabled={item.disabled}
@@ -158,6 +162,7 @@ export function ButtonGroup<T extends string = string>({
             ariaCurrent={mode === 'nav' ? (isSelected ? 'page' : false) : undefined}
             tabIndex={useRovingSelection ? (idx === rovingFocusIndex ? 0 : -1) : undefined}
             onClick={() => onChange?.(item.value)}
+            uppercase={uppercase}
           />
         )
       })

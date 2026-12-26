@@ -20,7 +20,7 @@ This project ships under **GPLv3**. That means:
 
 - Code you write yourself, or MIT/BSD/public-domain sources (e.g. Tuna.js, Airwindows, Freeverb),
   can always be included.
-- GPLv2/v3-licensed sources (e.g. Dragonfly Reverb, ChowDSP, Guitarix/Rakarrack) can be ported in,
+- GPLv2/v3-licensed sources (e.g. ChowDSP, Guitarix/Rakarrack) can be ported in,
   but you must note the original project, license, and version in a comment near the port and in
   the PR description. Also add it to [`THIRD_PARTY_NOTICES.md`](./THIRD_PARTY_NOTICES.md). Verify the _specific module_ you're borrowing from is actually GPL (some of
   these projects mix licenses per file).

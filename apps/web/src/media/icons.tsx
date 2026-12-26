@@ -63,22 +63,6 @@ export const TabGlyph = ({ size = 16 }: P) => (
     </text>
   </svg>
 )
-export const MediaGlyph = ({ size = 16 }: P) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.5"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden="true"
-  >
-    <rect x="3" y="4" width="18" height="16" rx="2" />
-    <path d="M10 9v6l5-3z" fill="currentColor" />
-  </svg>
-)
 export const LinkGlyph = ({ size = 16 }: P) => (
   <svg
     width={size}

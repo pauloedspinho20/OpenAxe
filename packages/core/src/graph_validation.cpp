@@ -31,7 +31,7 @@ int ColumnOf(const BlockMap& blocks, const std::string& block_id) {
 
 int MaxPortFor(const BlockMap& blocks, const std::string& block_id, Side side) {
   if (side == Side::kTo) {
-    if (block_id == kOutRail) return 0;
+    if (block_id == kOutRail) return kMaxRailOutputs - 1;
     auto it = blocks.find(block_id);
     if (it != blocks.end()) {
       if (IsReturnKind(it->second.kind)) return -1;  // no input jack
@@ -39,7 +39,7 @@ int MaxPortFor(const BlockMap& blocks, const std::string& block_id, Side side) {
     }
     return 0;
   }
-  if (block_id == kInRail) return 0;
+  if (block_id == kInRail) return kMaxRailInputs - 1;
   auto it = blocks.find(block_id);
   if (it != blocks.end()) {
     if (IsSendKind(it->second.kind)) return -1;  // no output jack

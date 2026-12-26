@@ -1,0 +1,153 @@
+.layout {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.previewWrap {
+  position: relative;
+  width: 100%;
+  /* Leaves the controls in view under it. */
+  max-width: 480px;
+  margin-inline: auto;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--r-sm);
+  overflow: hidden;
+  border: 1px solid var(--seam);
+  background: var(--panel-recessed);
+}
+
+.previewVideo,
+.previewCanvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Fullscreen: fill the window and letterbox the picture. Video and canvas
+   share the picture's shape, so the points stay on it. */
+.previewFill {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #000;
+}
+
+.previewContain {
+  object-fit: contain;
+}
+
+.mirrored {
+  transform: scaleX(-1);
+}
+
+.previewPlaceholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 16px;
+  text-align: center;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+.overlayBadge {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  padding: 2px 8px;
+  border-radius: var(--r-sm);
+  background: rgba(0, 0, 0, 0.65);
+  color: #fff;
+  font-size: 11px;
+  font-family: var(--font-display);
+}
+
+.controlsGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+  align-items: end;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.metersGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px;
+}
+
+.meterItem {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--seam);
+  background: var(--panel-recessed);
+}
+
+.meterLabel {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--ink-2);
+}
+
+.meterTrack {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--panel);
+  overflow: hidden;
+}
+
+.meterFill {
+  height: 100%;
+  background: var(--accent);
+  transition: width 80ms linear;
+}
+
+.privacyNote {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--seam);
+  background: var(--panel-recessed);
+  font-size: 11px;
+  color: var(--ink-2);
+  line-height: 1.45;
+}
+
+.errorText {
+  margin: 0;
+  font-size: 11px;
+  color: var(--state-danger);
+}
+
+.hintText {
+  margin: 0;
+  font-size: 11px;
+  color: var(--ink-2);
+}
+
+.framingHint {
+  margin: 0;
+  padding: 6px 10px;
+  border-left: 3px solid var(--led-warn);
+  background: var(--panel-recessed);
+  font-size: 12px;
+  color: var(--ink-1);
+}

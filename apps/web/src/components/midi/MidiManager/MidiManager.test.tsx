@@ -43,6 +43,34 @@ describe('MidiManager', () => {
     expect(screen.queryByText('MIDI CONTROL')).toBeNull()
   })
 
+  it('has the Looper actions, and says when hold will not work', () => {
+    openManager()
+    render(<MidiManager />)
+    expect(screen.queryByText(/Hold is not available/)).toBeNull()
+    const learnCycle = (type: 'cc' | 'pc', hasRelease = false) =>
+      act(() =>
+        useMidiStore.setState({
+          mappings: [
+            {
+              id: 'l',
+              match: { type, channel: 0, number: 1 },
+              action: { kind: 'looper', command: 'cycle' },
+              hasRelease,
+            },
+          ],
+        }),
+      )
+    learnCycle('pc')
+    for (const label of ['Record', 'Undo / Redo', 'Half Speed', 'Cycle']) {
+      expect(screen.getByText(`Looper ${label}`)).toBeInTheDocument()
+    }
+    expect(screen.getByText(/a Program Change has no release message/)).toBeInTheDocument()
+    learnCycle('cc')
+    expect(screen.getByText(/has not sent a release message/)).toBeInTheDocument()
+    learnCycle('cc', true)
+    expect(screen.queryByText(/Hold is not available/)).toBeNull()
+  })
+
   it('prompts to use a supported browser when Web MIDI is unsupported', () => {
     openManager({ supported: false })
     render(<MidiManager />)
@@ -56,16 +84,23 @@ describe('MidiManager', () => {
     expect(midiAccess.requestMidiAccess).toHaveBeenCalled()
   })
 
-  it('lists connected devices and renders mapping rows when connected', () => {
+  it('shows enabled device summary, Settings link, and renders mapping rows when connected', () => {
     openManager()
     render(<MidiManager />)
-    expect(screen.getByText('1 device connected')).toBeInTheDocument()
-    const inputSelect = screen.getByRole('combobox', { name: 'MIDI input' })
-    expect(inputSelect).toHaveTextContent('Device 1')
-    fireEvent.click(inputSelect)
-    expect(screen.getByRole('option', { name: 'Device 1' })).toBeInTheDocument()
+    expect(screen.getByText('1 of 1 hardware device enabled')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'MIDI Device Settings' })).toBeInTheDocument()
     // Slot 0 trigger row is present.
-    expect(screen.getByRole('button', { name: 'Clear Slot 1' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Clear Scene 1' })).toBeInTheDocument()
+  })
+
+  it('cancels active learn when closed (#396)', () => {
+    openManager({
+      learning: { actionKey: 'slot:0', action: { kind: 'slot', slot: 0 } },
+    })
+    const { unmount } = render(<MidiManager />)
+    expect(useMidiStore.getState().learning).not.toBeNull()
+    unmount()
+    expect(useMidiStore.getState().learning).toBeNull()
   })
 
   it('arms learn when a mapping row Learn button is clicked', () => {
@@ -89,7 +124,7 @@ describe('MidiManager', () => {
     render(<MidiManager />)
     // formatMidiMatch renders 'CC 10 (ch 1)' for the slot 0 binding.
     expect(screen.getByText('CC 10 (ch 1)')).toBeInTheDocument()
-    const clear = screen.getByRole('button', { name: 'Clear Slot 1' })
+    const clear = screen.getByRole('button', { name: 'Clear Scene 1' })
     expect(clear).toBeEnabled()
     fireEvent.click(clear)
     expect(clearSpy).toHaveBeenCalled()
@@ -101,7 +136,7 @@ describe('MidiManager', () => {
       learning: { actionKey: 'slot:0', action: { kind: 'slot', slot: 0 } },
     })
     render(<MidiManager />)
-    fireEvent.click(screen.getByRole('button', { name: 'Listening…' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Listening' }))
     expect(cancelSpy).toHaveBeenCalled()
   })
 

@@ -1,15 +1,31 @@
 import { useEffect, useRef } from 'react'
 import { Metronome } from '../audio/metronome'
+import { getShellKind } from '../native/openaxe'
 import { useTempoStore } from '../state/tempoStore'
 
+export interface CoreMetronomeTarget {
+  setMetronomeEnabled?: (enabled: boolean) => void
+  setMetronomeBpm?: (bpm: number) => void
+  setMetronomeTimeSignature?: (numerator: number, denominator: number) => void
+  setMetronomeVolume?: (volume: number) => void
+}
+
 /**
- * Owns the shared `Metronome` audio scheduler at app root so opening or
- * closing transient tempo controls (e.g. inside the mobile tools sheet) never
- * interrupts an active click track.
+ * Drives the core C++ OpenAxeMetronome when an audio rig is active (Web WASM
+ * worklet or Desktop miniaudio) so clicks route through OpenAxeGlobalMixer
+ * with cue routing and true master metering (#700). Falls back to the
+ * lightweight Web Audio click scheduler while the engine is not yet powered on,
+ * and in VST3/CLAP/AU plugin shells, which have no core metronome or mixer.
  */
-export function useMetronome(): void {
+export function useMetronome(rig?: CoreMetronomeTarget | null): void {
+  const isPluginShell = getShellKind() === 'plugin'
   const metronomeOn = useTempoStore((s) => s.metronomeOn)
-  const metronomeRef = useRef<Metronome | null>(null)
+  const bpm = useTempoStore((s) => s.bpm)
+  const numerator = useTempoStore((s) => s.timeSignatureNumerator)
+  const denominator = useTempoStore((s) => s.timeSignatureDenominator)
+  const fallbackRef = useRef<Metronome | null>(null)
+
+  const hasCoreMetronome = Boolean(!isPluginShell && rig?.setMetronomeEnabled)
 
   useEffect(() => {
     const metronome = new Metronome({
@@ -18,17 +34,28 @@ export function useMetronome(): void {
       getBeatsPerBar: () => useTempoStore.getState().timeSignatureNumerator,
       getBeatUnit: () => useTempoStore.getState().timeSignatureDenominator,
     })
-    metronomeRef.current = metronome
+    fallbackRef.current = metronome
     return () => {
       metronome.dispose()
-      metronomeRef.current = null
+      fallbackRef.current = null
     }
   }, [])
 
+  // Sync to core metronome when available, else drive Web Audio fallback.
   useEffect(() => {
-    const metronome = metronomeRef.current
-    if (!metronome) return
-    if (metronomeOn) metronome.start()
-    else metronome.stop()
-  }, [metronomeOn])
+    if (hasCoreMetronome && rig) {
+      fallbackRef.current?.stop()
+      rig.setMetronomeBpm?.(bpm)
+      rig.setMetronomeTimeSignature?.(numerator, denominator)
+      // Global Mixer owns the Metronome bus level when core metronome is active,
+      // avoiding two competing volume sliders (#700).
+      rig.setMetronomeVolume?.(1)
+      rig.setMetronomeEnabled?.(metronomeOn)
+      return
+    }
+    const fallback = fallbackRef.current
+    if (!fallback) return
+    if (metronomeOn) fallback.start()
+    else fallback.stop()
+  }, [hasCoreMetronome, rig, metronomeOn, bpm, numerator, denominator])
 }

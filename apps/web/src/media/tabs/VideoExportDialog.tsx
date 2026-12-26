@@ -2,7 +2,8 @@
  * Video export options and progress (issue #459): size and format, frame
  * rate, colours, zoom, layout, tracks, title card and audio - then record.
  */
-import { Dialog, HardwareButton, Select } from '@openaxe/ui'
+import { Dialog, HardwareButton, HelpIcon, Select } from '@openaxe/ui'
+import { startTour } from '../../onboarding/tourRunner'
 import { useEffect, useRef, useState } from 'react'
 
 import styles from '../MediaCenter.module.css'
@@ -145,8 +146,18 @@ export function VideoExportDialog(p: VideoExportDialogProps) {
       title="Export video"
       width="min(760px, 94vw)"
       mobilePresentation="fullscreen"
+      headerActions={
+        <HardwareButton
+          size="small"
+          icon={<HelpIcon size={14} />}
+          iconOnly
+          label="Tour this dialog"
+          title="Tour TABS View"
+          onClick={() => void startTour('tabs')}
+        />
+      }
     >
-      <span className={styles.dim}>
+      <span className={styles.dim} data-tour="tab-video-export">
         {caps.offline
           ? `Renders offline (faster than real time) as ${caps.mp4 && caps.webm ? 'MP4 or WebM' : caps.mp4 ? 'MP4' : 'WebM'}.`
           : caps.realtime

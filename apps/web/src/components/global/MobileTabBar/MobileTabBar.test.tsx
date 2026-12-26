@@ -35,4 +35,23 @@ describe('MobileTabBar', () => {
     fireEvent.click(screen.getByRole('button', { name: 'VISUALS' }))
     expect(onChange).toHaveBeenCalledWith('visuals')
   })
+
+  it('marks a tab button as status-active when statusActive is true', () => {
+    const items: MobileTabBarItem[] = [
+      { value: 'rig', label: 'RIG', icon: <span>R</span>, statusActive: true },
+      { value: 'tabs', label: 'TABS', icon: <span>T</span>, statusActive: true },
+      { value: 'player', label: 'PLAYER', icon: <span>P</span>, statusActive: false },
+    ]
+    render(<MobileTabBar items={items} value="rig" onChange={vi.fn()} />)
+
+    expect(screen.getByRole('button', { name: 'RIG' })).toHaveAttribute(
+      'data-status-active',
+      'true',
+    )
+    expect(screen.getByRole('button', { name: 'TABS' })).toHaveAttribute(
+      'data-status-active',
+      'true',
+    )
+    expect(screen.getByRole('button', { name: 'PLAYER' })).not.toHaveAttribute('data-status-active')
+  })
 })

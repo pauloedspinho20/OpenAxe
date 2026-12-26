@@ -101,7 +101,7 @@ export function useTone3000Jobs(onCacheChanged: () => void): Tone3000Jobs {
         setAccountStatus('No tones found for that scope in your Tone3000 account.')
       } else if (result.failed > 0) {
         setAccountError(
-          `Import: ${result.ok} downloaded, ${result.skipped} already cached, ${result.failed} failed. ${result.errors.slice(0, 3).join('; ')}${result.errors.length > 3 ? '…' : ''}`,
+          `Import: ${result.ok} downloaded, ${result.skipped} already cached, ${result.failed} failed. ${result.errors.slice(0, 3).join('; ')}${result.errors.length > 3 ? '' : ''}`,
         )
       } else {
         setAccountStatus(

@@ -464,7 +464,7 @@ function(openaxe_link_sockets target)
   endif()
 endfunction()
 
-set(PLUGIN_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/../shared/src/secure_storage.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../shared/src/app_storage.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../shared/src/storage_bridge.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../shared/src/ui_url.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../shared/src/monitor_tap.cpp src/plugin.cpp src/automation_params.cpp src/plugin_state.cpp src/presets.cpp src/asset_loading.cpp src/editor.cpp src/primitives.cpp src/grid_bridge.cpp src/input_routing.cpp src/http_server.cpp src/vst_bridge.cpp src/ui_root.cpp src/bridge_polyfill.cpp)
+set(PLUGIN_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/../shared/src/secure_storage.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../shared/src/app_storage.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../shared/src/storage_bridge.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../shared/src/loop_files.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../shared/src/ui_url.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../shared/src/monitor_tap.cpp src/plugin.cpp src/automation_params.cpp src/plugin_state.cpp src/presets.cpp src/asset_loading.cpp src/editor.cpp src/primitives.cpp src/grid_bridge.cpp src/input_routing.cpp src/http_server.cpp src/vst_bridge.cpp src/ui_root.cpp src/bridge_polyfill.cpp)
 # Shared webview plumbing for both editor shells (IWebViewControl on macOS/
 # Windows, WebViewEditorDelegate on Linux) - only built with an editor, as it
 # includes iPlug2's IPlugWebView.h.
@@ -583,7 +583,7 @@ if(IPLUG2_AVAILABLE AND VST3_SDK_AVAILABLE)
     endif()
   endif()
 
-  add_executable(openaxe_standalone src/plugin.cpp src/automation_params.cpp src/plugin_state.cpp src/presets.cpp src/asset_loading.cpp src/editor.cpp src/primitives.cpp src/grid_bridge.cpp src/input_routing.cpp src/http_server.cpp src/vst_bridge.cpp src/ui_root.cpp src/bridge_polyfill.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../shared/src/secure_storage.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../shared/src/app_storage.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../shared/src/storage_bridge.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../shared/src/ui_url.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../shared/src/monitor_tap.cpp)
+  add_executable(openaxe_standalone src/plugin.cpp src/automation_params.cpp src/plugin_state.cpp src/presets.cpp src/asset_loading.cpp src/editor.cpp src/primitives.cpp src/grid_bridge.cpp src/input_routing.cpp src/http_server.cpp src/vst_bridge.cpp src/ui_root.cpp src/bridge_polyfill.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../shared/src/secure_storage.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../shared/src/app_storage.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../shared/src/storage_bridge.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../shared/src/loop_files.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../shared/src/ui_url.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../shared/src/monitor_tap.cpp)
   if(OPENAXE_ENABLE_WEBVIEW)
     target_sources(openaxe_standalone PRIVATE src/webview_session.cpp)
   endif()
@@ -624,7 +624,9 @@ if(IPLUG2_AVAILABLE AND VST3_SDK_AVAILABLE)
     target_link_libraries(openaxe_standalone PRIVATE iPlug2)
   endif()
   target_compile_definitions(openaxe_standalone PRIVATE APP_API=1 STANDALONE_APP=1)
-  set_target_properties(openaxe_standalone PROPERTIES EXCLUDE_FROM_ALL TRUE)
+  set_target_properties(openaxe_standalone PROPERTIES
+    EXCLUDE_FROM_ALL TRUE
+    OUTPUT_NAME "${OPENAXE_PLUG_NAME}")
   if(APPLE)
     # A real .app bundle, not a bare executable. SWELL brings up the host
     # window through NSApplication, which macOS only wires up properly for a
@@ -632,7 +634,6 @@ if(IPLUG2_AVAILABLE AND VST3_SDK_AVAILABLE)
     # window, which is exactly what it did.
     set_target_properties(openaxe_standalone PROPERTIES
       MACOSX_BUNDLE TRUE
-      OUTPUT_NAME "${OPENAXE_PLUG_NAME}"
       MACOSX_BUNDLE_INFO_PLIST "${OPENAXE_APP_PLIST}")
     openaxe_write_pkginfo(openaxe_standalone)
 

@@ -7,6 +7,8 @@ export interface MobileTabBarItem {
   label: string
   icon: ReactNode
   title?: string
+  /** Tint the tab icon and label green when this view has active status (playing, training, etc.). */
+  statusActive?: boolean
 }
 
 export interface MobileTabBarProps {
@@ -33,8 +35,9 @@ export function MobileTabBar({ items, value, onChange }: MobileTabBarProps) {
           <button
             key={item.value}
             type="button"
-            className={`${styles.tab} ${isActive ? styles.tabActive : ''}`}
+            className={`${styles.tab} ${isActive ? styles.tabActive : ''} ${item.statusActive ? styles.tabStatusActive : ''}`}
             aria-current={isActive ? 'page' : undefined}
+            data-status-active={item.statusActive ? 'true' : undefined}
             title={item.title}
             onClick={() => onChange(item.value)}
           >

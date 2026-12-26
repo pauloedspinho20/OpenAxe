@@ -75,6 +75,18 @@ if (saved) {
 only; it doesn't fetch from Tone3000 when an asset is missing locally. Wiring that fallback in is
 the Tone3000 Integration epic's job.
 
+## Channels (`channels.ts`)
+
+A preset with `hasChannels` gives each amp, cab and other model block four channels, A to D. Each has
+its own knobs and its own model or IR, in the block's `channels` list; `null` is a channel nobody has
+used, which starts as a copy of the current one. A scene stores only which channel a block is on and
+whether it is bypassed. A rig without the flag keeps its knobs per scene; preset files without it are refused.
+
+The channel a block is on also shows in its own `params`, `modelId` and `irId`, so code that knows
+nothing about channels reads the right values. `applyPreset` returns once the current scene's channels
+are loaded; `loadWaitingChannels` loads the rest while the preset plays. A model that is not on this
+device keeps its reference, so saving again does not lose it.
+
 ## Storage (`presetStore.ts`) and sharing (`presetIO.ts`)
 
 `presetStore.ts` is plain CRUD (`savePreset`/`getPreset`/`deletePreset`/`listPresets`) against a
@@ -88,13 +100,17 @@ real validation - malformed/hand-edited preset files fail with a specific messag
 is wrong, not a generic parse error) for the portable format, plus thin browser-only
 `downloadPresetAsFile`/`readPresetFromFile` helpers the UI/UX epic wires to buttons.
 
-## Factory presets (`factoryPresets.ts`)
+## Starter presets
 
-Three bundled starter presets (Clean Boost, Bedroom Overdrive, Ambient Swell) - FX-chain-only, no
-`modelId`/`irId`. Same reasoning as the effects suite's licensing note, applied to sample content
-instead of code: we don't bundle any third-party `.nam`/IR files, so a factory pack that also
-recommends a specific amp model isn't possible yet. `installFactoryPresets()` seeds whichever ones
-aren't already saved (by id), and never overwrites one a user has customized.
+The app's starters are in `src/factory/factoryRigs.ts`: two effects-only presets that work offline, and three
+that use the curated Tone3000 pack. `factoryPresets.ts` only builds the rig embedded in the landing page.
+
+## Presets with eight scenes
+
+Presets, their 512 places and the MIDI mappings live in the `rigs`, `rig-list` and `rig-midi` stores
+(issue #713). The `presets`, `presetBank`, `scenes` and `midi` stores from before are not read: this
+format started fresh. Only deleting all data clears them. Backups and preset files from before channels
+are refused with a message.
 
 ## Undo/redo and autosave (`src/state/undoStack.ts`, `autosave.ts`)
 

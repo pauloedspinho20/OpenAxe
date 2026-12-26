@@ -224,4 +224,16 @@ describe('historyStore', () => {
       expect(top?.modelId).toBe('old')
     })
   })
+
+  it('linking a loop is a step of its own to undo and redo (#717)', async () => {
+    const id = useGraphStore.getState().addBlock('looper', 0, 0)
+    resetHistoryForTests()
+    const loop = () => useGraphStore.getState().blocks[0]?.loop
+    useGraphStore.getState().setBlockLoop(id, { id: 'x', name: 'Riff' })
+    expect(useHistoryStore.getState().canUndo).toBe(true)
+    await useHistoryStore.getState().undo()
+    expect(loop()).toBeUndefined()
+    await useHistoryStore.getState().redo()
+    expect(loop()).toEqual({ id: 'x', name: 'Riff' })
+  })
 })

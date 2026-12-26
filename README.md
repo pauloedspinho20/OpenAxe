@@ -1,4 +1,9 @@
-# <img src="./apps/desktop/packaging/openaxe-256.png" width="28" valign="middle" alt="OpenAxe logo" /> OpenAxe
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./brand/openaxe-lockup-on-dark.svg" />
+    <img src="./brand/openaxe-lockup-on-light.svg" width="360" alt="OpenAxe" />
+  </picture>
+</h1>
 
 A free, open-source guitar/bass amp, cabinet, and effects suite — in the spirit of Amplitube / Guitar Rig — built on [Neural Amp Modeler](https://github.com/sdatkinson/NeuralAmpModelerCore) (NAM). Runs as a **web app** (live), **desktop app** (live, C++ + webview.h + miniaudio), **VST3/CLAP/AU plugin** (live, iPlug2 — beta) — **mobile** (iOS + Android) planned — all sharing the same C++ DSP engine and design system.
 
@@ -13,7 +18,7 @@ per-target status of that split, the migration order, and the latency budget).
 | Area             | Decision                                                                                                                                                                                 |
 | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Distribution     | Free & open source, licensed [GPLv3](./LICENSE)                                                                                                                                          |
-| Stack            | Vite + React + TypeScript SPA (web) / C++ + webview.h + miniaudio (desktop) / iPlug2 (VST3) / native (mobile)                                                                            |
+| Stack            | Vite + React + TypeScript SPA (web) / C++ + webview.h + miniaudio (desktop) / iPlug2 (VST3) / webview shells + miniaudio (mobile, planned)                                               |
 | Signal graph     | **Modular grid (GraphRig)** — blocks placed on a 4×10 grid, cabled left-to-right                                                                                                         |
 | Audio (web)      | AudioWorklet + WASM — the same C++ core as native, compiled via Emscripten (#22 shipped)                                                                                                 |
 | Audio (native)   | C++ DSP core → direct call (no FFI, no language bridge)                                                                                                                                  |
@@ -25,42 +30,42 @@ per-target status of that split, the migration order, and the latency budget).
 
 ## Platform targets
 
-| Target            | Status  | Tech                                                                                                                     | Latency Target          | Issue                                                       |
-| ----------------- | ------- | ------------------------------------------------------------------------------------------------------------------------ | ----------------------- | ----------------------------------------------------------- |
-| **Web**           | Live    | Vite + React + AudioWorklet running the C++ core as WASM (one `RigWorkletNode` owns the whole graph)                     | ~15ms round-trip        | [#22](https://github.com/pauloedspinho20/OpenAxe/issues/22) |
-| **Desktop**       | Live    | C++ + webview.h + miniaudio + React UI (webview)                                                                         | <5ms round-trip         | [#15](https://github.com/pauloedspinho20/OpenAxe/issues/15) |
-| **VST3/CLAP/AU**  | Beta    | iPlug2 (C++) + webview (React) + `packages/core` — same React UI as web/desktop, loopback HTTP + `window.openAxe` bridge | <5ms (DAW audio thread) | [#16](https://github.com/pauloedspinho20/OpenAxe/issues/16) |
-| **iOS**           | Planned | SwiftUI + CoreAudio + C++ via ObjC++ bridge                                                                              | 5-8ms round-trip        | [#17](https://github.com/pauloedspinho20/OpenAxe/issues/17) |
-| **Android**       | Planned | Jetpack Compose + AAudio/Oboe + C++ via JNI                                                                              | ~20ms round-trip        | [#17](https://github.com/pauloedspinho20/OpenAxe/issues/17) |
-| **Shared DSP**    | Live    | C++ library with extern "C" API (`packages/core`) — drives web (WASM), desktop and plugin                                | —                       | [#14](https://github.com/pauloedspinho20/OpenAxe/issues/14) |
-| **Design System** | Live    | Storybook + `packages/ui/` + token pipeline (`design-tokens.json` → CSS + `packages/vst3/generated/tokens.h`)            | —                       | [#21](https://github.com/pauloedspinho20/OpenAxe/issues/21) |
+| Target            | Status         | Tech                                                                                                                     | Latency Target          | Issue                                                         |
+| ----------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------ | ----------------------- | ------------------------------------------------------------- |
+| **Web**           | Live           | Vite + React + AudioWorklet running the C++ core as WASM (one `RigWorkletNode` owns the whole graph)                     | ~15ms round-trip        | [#22](https://github.com/pauloedspinho20/OpenAxe/issues/22)   |
+| **Desktop**       | Live           | C++ + webview.h + miniaudio + React UI (webview)                                                                         | <5ms round-trip         | [#15](https://github.com/pauloedspinho20/OpenAxe/issues/15)   |
+| **VST3/CLAP/AU**  | Beta           | iPlug2 (C++) + webview (React) + `packages/core` — same React UI as web/desktop, loopback HTTP + `window.openAxe` bridge | <5ms (DAW audio thread) | [#16](https://github.com/pauloedspinho20/OpenAxe/issues/16)   |
+| **iOS**           | Planned        | Swift + WKWebView (same React UI) + miniaudio (CoreAudio) + `packages/core`; after Android                               | 5-8ms round-trip        | [#208](https://github.com/pauloedspinho20/OpenAxe/issues/208) |
+| **Android**       | In development | Kotlin + WebView (same React UI) + miniaudio (AAudio, OpenSL ES fallback) + `packages/core` via JNI                      | ~20ms round-trip        | [#17](https://github.com/pauloedspinho20/OpenAxe/issues/17)   |
+| **Shared DSP**    | Live           | C++ library with extern "C" API (`packages/core`) — drives web (WASM), desktop and plugin                                | —                       | [#14](https://github.com/pauloedspinho20/OpenAxe/issues/14)   |
+| **Design System** | Live           | Storybook + `packages/ui/` + token pipeline (`design-tokens.json` → CSS + `packages/vst3/generated/tokens.h`)            | —                       | [#21](https://github.com/pauloedspinho20/OpenAxe/issues/21)   |
 
 ### Why these choices
 
 - **C++ for DSP core** — All vendored DSP libraries are C++ (DSPark, NAMCore, DaisySP). Wrapping them in Rust requires FFI layers for no algorithmic benefit. C++ compiles natively everywhere — desktop, VST3, iOS, Android, and WASM (via Emscripten). One language, no bridges between DSP and platform APIs.
 - **Desktop: C++ + webview.h** — React UI runs in a native system webview, same process as audio engine. Zero IPC overhead for parameter changes. 5-10MB binary vs 150MB+. miniaudio after the RtAudio CoreAudio crash and the JUCE AGPL removal (issue #374; see `apps/desktop/CMakeLists.txt`). webview.h ships no menu bar, so `src/mac_menu.mm` installs the standard App/Edit/Window menus — without an Edit menu macOS gives you no ⌘C/⌘V in text fields (#300 H1).
 - **VST3: iPlug2 (C++, zlib-style), not JUCE** — Direct C++ DSP integration. Its permissive license avoids JUCE's proprietary/AGPL restrictions. Supports VST3, CLAP, AU, AAX Native. Editor is the same React SPA as web/desktop via `IWebViewControl` + loopback HTTP + `window.openAxe` bridge (no IGraphics fork).
-- **Mobile: Native shells** — C++ DSP runs directly on the device's audio hardware via JNI (Android) and ObjC++ bridge (iOS). No WASM runtime, no webview, no JS bridge in the audio path.
+- **Mobile: webview shells, like desktop** (planned, Android first) — the same React UI runs in a WebView (Android) or WKWebView (iOS) and controls the engine over `window.openAxe`. The C++ DSP runs in a native miniaudio callback, so the audio thread never touches the webview, JNI, the JVM or Swift.
 
 ### What every platform shares
 
 - **C++ DSP core** (`packages/core/`) — NAM inference, 14 effects, audio graph logic, capture alignment. Exposed via `extern "C"` API for maximum portability. Wraps best-in-class C++ libraries.
 - **Design tokens** — Single source of truth (`packages/ui/tokens/design-tokens.json`) generating CSS custom properties (web/desktop) and `packages/vst3/generated/tokens.h` (C++ `IColor`/`constexpr float`) via `node packages/ui/scripts/generate-tokens.mjs [--target=css|cpp]`.
-- **React components** — Shared between web, desktop _and_ VST3 plugin (all via webview). Mobile reimplements primitives natively (Compose/SwiftUI) consuming the same design tokens.
+- **React components** — Shared between web, desktop _and_ VST3 plugin (native shells host them in a webview). The planned mobile apps reuse the same UI.
 
 ## App views
 
 The app has six views, switched from the header (`apps/web/src/appViews.ts`).
 They share the engine, so the rig keeps running whichever one is open.
 
-| View        | What it is                                                                                               | Where           |
-| ----------- | -------------------------------------------------------------------------------------------------------- | --------------- |
-| **RIG**     | The 4×10 block grid, scenes, presets, tuner, metronome, MIDI and the Tone3000 model library              | every front end |
-| **THEORY**  | Scales, chords, circle of fifths, chord progressions with backing tracks, printable sheets, ear training | web, desktop    |
-| **TABS**    | Guitar Pro / MusicXML / MIDI / AlphaTex viewer and editor with practice tools, played through the rig    | web, desktop    |
-| **PLAYER**  | Backing tracks with speed, pitch and A-B loops, YouTube/Spotify embeds and a 3D turntable                | web, desktop    |
-| **VISUALS** | Audio-reactive WebGPU scenes driven by your playing, with presets and recording                          | every front end |
-| **CAPTURE** | Record your own amp, pedal or outboard gear and train a `.nam` model locally                             | every front end |
+| View        | What it is                                                                                                           | Where           |
+| ----------- | -------------------------------------------------------------------------------------------------------------------- | --------------- |
+| **RIG**     | The 4×10 block grid, up to 4 inputs and 4 outputs, presets with 8 scenes, tuner, MIDI and the Tone3000 model library | every front end |
+| **THEORY**  | Scales, chords, circle of fifths, chord progressions with backing tracks, printable sheets, ear training             | web, desktop    |
+| **TABS**    | Guitar Pro / MusicXML / MIDI / AlphaTex viewer and editor with practice tools, played through the rig                | web, desktop    |
+| **PLAYER**  | Backing tracks with speed, pitch and A-B loops, YouTube/Spotify embeds and a 3D turntable                            | web, desktop    |
+| **VISUALS** | Audio-reactive WebGPU scenes driven by your playing, with presets and recording                                      | every front end |
+| **CAPTURE** | Record your own amp, pedal or outboard gear and train a `.nam` model locally                                         | every front end |
 
 THEORY, TABS and PLAYER are the Media Center: one library and transport,
 three views. The plugin doesn't offer them: in a DAW, the host is the
@@ -72,8 +77,9 @@ Code: `apps/web/src/media/` (library, transport, waveform, embeds,
 turntable), `apps/web/src/media/tabs/` (the tab workspace) and
 `apps/web/src/media/theory/` (see its [README](./apps/web/src/media/theory/README.md)).
 Audio goes through the core `BackingPlayer` (`openaxe_player_*`), rendered
-after the rig into the same output, so a backing track plays on the rig's
-device. Issues #205, #206, #459, #519.
+after the rig and mixed in the Global Mixer (`openaxe_global_mixer_*`), which
+also carries the metronome and can send each source to its own output. Issues
+#205, #206, #459, #519, #697, #700.
 
 - **Library:** import audio, Guitar Pro (GP3–8, GPX), MusicXML, MIDI or
   AlphaTex by picker or drag-and-drop, or add a YouTube or Spotify link.
@@ -94,7 +100,7 @@ device. Issues #205, #206, #459, #519.
   SoundFonts) through the core player, with per-track mute/solo and a
   metronome. Practice: wait mode, count-in, scored runs with a bar heat-map
   and a progress chart, recordings paired to the tab by tapping bar starts,
-  and song-to-scene tone switching that changes the rig section by section.
+  and a preset and scene per section, so the rig changes with the song.
   Export: `.gp`/`.atex`/`.mid`, print (PDF via the browser) and video of the
   scrolling tab (`tabs/videoExport.ts`).
 - **PLAYER:** pitch-preserving speed 0.25–2× (Signalsmith Stretch), ±12
@@ -119,16 +125,45 @@ when the view is opened, and each scene is its own chunk.
 - **Scenes** declare their params, default audio routes and credit as data;
   the control panel, persistence, presets and MIDI learn are generic. Each
   route maps a feature to a param with an amount, curve and smoothing.
-- **Control panel:** editable routes, live feature meters, per-scene saved
-  presets, MIDI CC learn, fullscreen, and live recording at preset sizes with
-  the monitor mix (MediaRecorder).
-- **Scenes shipped (14):** Digital Core, Distilled Cube, Holographic Cube
-  Grid, Inside Quantum Core, Neon Kaleidoscope and Neural Brain by
+- **Control panel:** editable audio and camera-motion routes (with tuned opt-in
+  `motionPresets.ts`), live feature meters, per-scene saved presets, MIDI CC
+  learn, fullscreen, and live recording at preset sizes with the monitor mix
+  (MediaRecorder).
+- **Scenes shipped (25):** Armillary, Aura Smoke, Digital Core, Distilled
+  Cube, Folded Glass Fractal, Glass Cube Fractal, Holo Fish, Holographic Cube
+  Grid, Inside Quantum Core, Layered Matter, Liquid Blobs, Neon Kaleidoscope
+  and Neural Brain by
   [Sabo Sugi](https://codepen.io/sabosugi); Cymatics (Sidmaz666);
-  Ferrofluid (Robert Leitl); Fluid Simulation (Pavel Dobryakov); Fractal
-  Studio (Bianca Dogareci); Physarum (Domenicobrz); Plasma Globe (Adam
-  Chernick); Procedural Fire (Leon Lin); Singularity (MisterPrada). Each is
-  ported to TSL and credited in its `definition.ts`.
+  Ferrofluid and Phase Transition (Robert Leitl); Fluid Simulation (Pavel
+  Dobryakov); Fractal Studio (Bianca Dogareci); Physarum (Domenicobrz);
+  Plasma Globe (Adam Chernick); Procedural Fire (Leon Lin); Singularity
+  (MisterPrada); Cloud Lab (Lovis Odin); Cinematic DoF (kajukabla); and
+  Player Outline (built-in camera-landmark silhouette, no camera pixels).
+  Ported scenes are adapted to TSL, or run their original GLSL through
+  `engine/glslStage.ts`, and are credited in their `definition.ts`.
+
+### Camera control
+
+Code: `apps/web/src/motion/` (design: [docs/plans/camera-control.md](./docs/plans/camera-control.md)).
+A webcam becomes a controller on web and desktop; the plugin doesn't have it.
+The camera button in the header turns it on and opens a small camera window
+over the app: drag its title bar to move it, its corner to resize it, or make
+it fullscreen. Right-click the button for its options, where **Show camera
+window** turns the window off. Everything else is in **Settings → Camera**.
+
+- **Movements:** head, mouth, eyebrows, body lean, strumming and hand position
+  become signals. Right-click a knob to control it with one, or pick one as a
+  VISUALS route.
+- **Gestures:** open palm, fist, point, nod and raised hand. Hold one and a
+  ring fills before it acts. It can switch presets and scenes, move through
+  THEORY, or change the visual. The screen you are on gets a gesture first, so
+  one movement never does two things.
+- **THEORY on a real neck:** mark the neck in the preview to see your fingers
+  on the on-screen fretboard. Mark it again if the guitar moves.
+- **Safety:** it can't change your sound until you turn on **Control the rig**,
+  which is off at every start. `Alt+Shift+X` stops it at once.
+- **Privacy:** MediaPipe runs on your device from files served with the app.
+  The picture is never saved, recorded or sent.
 
 ### CAPTURE (`.nam` training)
 
@@ -189,13 +224,14 @@ cab IR are the exceptions — they wrap vendored libraries.
 | Phaser         | `phaser.h`                                                                                                                                                                                                                  |
 | Tremolo        | `tremolo.h` — stereo + harmonic modes (#268)                                                                                                                                                                                |
 | Ring Mod       | `ring_mod.h` — sine carrier, diode/transformer saturation (#268)                                                                                                                                                            |
-| Filter         | `filter.h` — Wah / Envelope / 4-pole Moog-style ladder (#268)                                                                                                                                                               |
+| Filter         | `filter.h` — Wah (4 voices) / Envelope / 4-pole Moog-style ladder (12/18/24 dB), with envelope and LFO modulation (#268, #619)                                                                                              |
 | Pitch Shifter  | `pitch_shifter.h` — Whammy (±12 st) + Detune (#268)                                                                                                                                                                         |
 | Granular Delay | `granular_delay.h` — 2 Hann grains, freeze/hold, per-grain ±12 st (#268)                                                                                                                                                    |
 | Rotary         | `rotary.h` — mda/Faust Leslie: horn/drum, mic distance, drive (#268)                                                                                                                                                        |
 | Delay          | `delay.h` — digital / analog / tape models, each stereo or ping-pong (#314)                                                                                                                                                 |
 | Reverb         | Permissive clean-room DSP (#372) — hall / room / plate / early reflections + spring tank                                                                                                                                    |
 | Synth          | `synth_block.h` / `mono_synth.h` / `pitch_tracker.h` — 3-VCO + 24 dB ladder monosynth played by guitar/bass audio-to-MIDI pitch tracking or MIDI, with 14 factory block presets ([user guide](./docs/synth-guide.md), #588) |
+| Looper         | `looper.h` / `bar_clock.h` — one stereo loop of up to 2 minutes with overdubs and undo, sample-timed presses, bar sync to the metronome or DAW, and a saved loop library ([plan](./docs/plans/looper-block.md), #710)       |
 
 Vendored libraries and their licences: [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md).
 
@@ -209,11 +245,20 @@ Vendored libraries and their licences: [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NO
 
 ### Design system
 
-Two hardware finishes: **Carbon** (dark, TX-6-style) and **Aluminum** (light, OP-1-style). 9 primitives in `packages/ui/src/primitives/` (Knob, Fader, HardwareButton, IconButton, Led, Meter, Toggle, Panel, Chip) + 8 in `packages/ui/src/shared/` (Dialog, FormField, OutlineButton, Pagination, Select, StatusText, Toaster, Wordmark). Tokens in `packages/ui/tokens/design-tokens.json` → `packages/ui/tokens/{colors,spacing,typography,shadows}.css` and `packages/vst3/generated/tokens.h` via `node packages/ui/scripts/generate-tokens.mjs`.
+Two hardware finishes: **Carbon** (dark, TX-6-style) and **Aluminum** (light, OP-1-style). Shared components live in `packages/ui/src/primitives/` (`ButtonGroup`, `Chip`, `ContextMenu`, `Fader`, `HardwareButton`, `HardwareKnob`, `IconButton`, `Kbd`, `Knob`, `Led`, `LogoKnob`, `Meter`, `Panel`, `ParamGroup`, `StatusLed`, `Stepper`, `Toggle`) and `packages/ui/src/shared/` (`Badge`, `BottomSheet`, `Button`, `Callout`, `Card`, `Dialog`, `Drawer`, `FormField`, `OutlineButton`, `Pagination`, `RackCard`, `ScreenshotFrame`, `Select`, `StatusText`, `Toaster`, `Wordmark`). Tokens in `packages/ui/tokens/design-tokens.json` generate CSS custom properties and `packages/vst3/generated/tokens.h` via `node packages/ui/scripts/generate-tokens.mjs`; brand artwork, favicons, desktop/mobile icons, and `LogoKnob`/`Wordmark` geometry are generated from `scripts/gen-brand-icons.mjs`.
+
+### Landing site, docs & Media Studio (`apps/landing`)
+
+Static [Astro](https://astro.build) + [Starlight](https://starlight.astro.build) site at [openaxe-site.pages.dev](https://openaxe-site.pages.dev) styled directly with `@openaxe/ui` tokens and components (see [apps/landing/README.md](./apps/landing/README.md)):
+
+- **Home & feature pages:** interactive `SignalRack` preview, 6-room `RoomsShowcase`, Capture steps, platform matrix, per-feature pages with param tables generated from the app's schema, and build-time OG images.
+- **Documentation (`/docs`):** Starlight user guide (one page per effect and guided tour, verified in CI) alongside a synced developer guide copied from repo docs (`scripts/sync-landing-docs.mjs`), with Pagefind search.
+- **Blog, changelog & downloads:** `/blog` (with tags and RSS), `/changelog` built from `CHANGELOG.md`, and `/download` driven by the release manifest.
+- **Automated media & dev Media Capture Studio:** Playwright screenshot/video pipelines (`capture:screenshots`, `capture:videos`, `media:audit`) plus a dev-only in-app Media Studio (`Alt+Shift+M` or `?media-studio=1` during `pnpm dev`, tree-shaken out of production builds) for capturing screenshots/videos and updating homepage sections, feature pages, blog covers, and docs pages directly.
 
 ## Project structure
 
-pnpm + Turborepo monorepo (#13). `apps/ios` and `apps/android` are placeholders (README + issue #17). Everything else is live/built.
+pnpm + Turborepo monorepo (#13). `apps/ios` is a placeholder (README + icons), and `apps/android` builds but has no release yet (issue #17). Everything else is live/built.
 
 ```
 OpenAxe/
@@ -223,42 +268,46 @@ OpenAxe/
 │   │   │   ├── audio/            # Metronome, mic feedback guard
 │   │   │   ├── capture/          # CAPTURE view: WAV pair / hardware re-amp, alignment UI, trainer/ (WebGPU + CPU WaveNet)
 │   │   │   ├── components/       # App-specific React UI (grid, global, scenes, midi, presets...)
+│   │   │   ├── dev/              # Dev-only in-app Media Capture Studio + Vite middleware (tree-shaken in prod)
 │   │   │   ├── effects/          # Effect param schema, generated block config, tempo sync
 │   │   │   ├── engine/           # Audio engine (GraphRig, AudioContext lifecycle)
 │   │   │   ├── hooks/            # React hooks
 │   │   │   ├── factory/          # Factory content pack download and setup
 │   │   │   ├── media/            # THEORY / TABS / PLAYER: library, transport, theory/, tabs/, turntable/
 │   │   │   ├── midi/             # MIDI message handling
+│   │   │   ├── motion/           # Camera control: MediaPipe hands/face/pose tracking, gestures, neck overlay
 │   │   │   ├── native/           # Desktop/plugin bridge facades (window.openAxe)
 │   │   │   ├── onboarding/       # Guided tours
-│   │   │   ├── presets/          # Preset capture, storage, sharing
-│   │   │   ├── scenes/           # Scene bank
+│   │   │   ├── presets/          # Presets and their 8 scenes: capture, storage, sharing, the move from old data
+│   │   │   ├── scenes/           # Switching presets and scenes; reading the old scene bank
 │   │   │   ├── settings/         # App settings
 │   │   │   ├── state/            # Zustand stores
 │   │   │   ├── storage/          # IndexedDB
 │   │   │   ├── test/             # Vitest setup
 │   │   │   ├── tone3000/         # Tone3000 API
 │   │   │   ├── tuner/            # Pitch detection
-│   │   │   └── visuals/          # VISUALS view: audio features, scene host, scenes/ (three.js TSL)
+│   │   │   └── visuals/          # VISUALS view: audio features, scene host, 25 scenes/ (three.js TSL and GLSL)
 │   │   └── e2e/                  # Playwright E2E tests
-│   ├── landing/               # Marketing site (Vite); scripts/capture-screenshots.mjs regenerates its app screenshots
+│   ├── landing/               # Marketing site & docs (Astro + Starlight), see apps/landing/README.md
 │   ├── desktop/               # Native desktop shell — C++ + webview.h + miniaudio + React UI (#15), see apps/desktop/README.md
-│   ├── ios/                   # Placeholder — SwiftUI + C++ via ObjC++ bridge (#17)
-│   └── android/               # Placeholder — Jetpack Compose + C++ via JNI (#17)
+│   ├── ios/                   # Placeholder — WKWebView shell + C++ core, after Android (#208)
+│   └── android/               # In development — Kotlin WebView shell + C++ core via JNI (#17), see apps/android/README.md
 ├── packages/
 │   ├── core/                  # C++ DSP library — graph engine, NAM, permissive reverb done (#14, #372)
 │   │   ├── include/openaxe/    # Graph engine, dsp/ wrappers, extern "C" lifecycle API
 │   │   ├── src/                   # Implementation + tests/ (CTest, all passing)
 │   │   └── third_party/           # NeuralAmpModelerCore, DSPark, DaisySP, Signalsmith Stretch/Linear, TinySoundFont
+│   ├── shared/                 # C++ shared by desktop + plugin: app_storage, secure_storage, monitor tap, UI URL rules
 │   ├── vst3/                   # VST3 + standalone plugin (iPlug2 + packages/core, WHOLE_ARCHIVE) — live/beta (#16), see packages/vst3/README.md
 │   ├── defaults/               # Factory presets/scenes shared by every front end
 │   └── ui/                     # Shared React component library + design tokens
-│       ├── src/primitives/         # ButtonGroup, Chip, ContextMenu, Fader, HardwareButton, HardwareKnob, IconButton, Knob, Led, Meter, Panel, Stepper, Toggle
-│       ├── src/shared/              # Badge, BottomSheet, Button, Card, Dialog, Drawer, FormField, OutlineButton, Pagination, Select, StatusText, Toaster, Wordmark
+│       ├── src/primitives/         # ButtonGroup, Chip, ContextMenu, Fader, HardwareButton, HardwareKnob, IconButton, Kbd, Knob, Led, LogoKnob, Meter, Panel, ParamGroup, StatusLed, Stepper, Toggle
+│       ├── src/shared/              # Badge, BottomSheet, Button, Callout, Card, Dialog, Drawer, FormField, OutlineButton, Pagination, RackCard, ScreenshotFrame, Select, StatusText, Toaster, Wordmark
 │       └── tokens/                  # CSS custom properties + design-tokens.json → generated/tokens.h
+├── brand/                     # Generated brand SVGs (logo, cap, lockups, wordmarks) from scripts/gen-brand-icons.mjs
 ├── .storybook/                # Storybook, scans packages/ui stories
-├── .github/workflows/         # ci, desktop, plugin, release, auto-release, release-pr-changelog, pages, labeler, stale
-├── scripts/                   # setup.mjs, drift guards, sync-version, auto-bump, build-core-wasm.sh
+├── .github/workflows/         # ci, desktop, plugin, release, auto-release, release-pr-changelog, pages, landing-screenshots, labeler, stale
+├── scripts/                   # setup.mjs, drift guards, gen-brand-icons, sync-landing-docs, sync-licenses, sync-version, auto-bump, build-core-wasm.sh
 ├── .vscode/tasks.json         # 71 tasks — mirrors every command below (⇧⌘B)
 ├── pnpm-workspace.yaml
 └── turbo.json
@@ -323,15 +372,19 @@ See [`.vscode/tasks.json`](./.vscode/tasks.json) for the full list and `AGENTS.m
 
 ### Drift guards (run if you touch duplicated values)
 
-| Check                                         | Command                                                                                                                        | Fix                                                                     | When                                                                                            |
-| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| Param schema (web ↔ core + plugin automation) | `node scripts/gen-param-schema.mjs --check` (+ `--target=automation-map` for `packages/vst3/generated/automation_param_map.h`) | remove `--check`                                                        | Edit `packages/core/param_schema.json` / `apps/web/src/effects/paramSchema.ts` / `api.h` ranges |
-| Grid dims (TS ↔ C++ `4×10`)                   | `node scripts/check-grid-dims.mjs --check`                                                                                     | `--fix`                                                                 | Edit `apps/web/src/engine/gridConfig.ts` or `packages/core/include/openaxe/grid_config.h`       |
-| WASM exports                                  | `node scripts/check-wasm-exports.mjs --check`                                                                                  | `--fix` rewrites `EXPORTED_FUNCTIONS` in `packages/core/CMakeLists.txt` | Add `_openaxe_*` symbol called from JS                                                          |
-| Version sync                                  | `node scripts/sync-version.mjs --check`                                                                                        | run without flag (syncs `VERSION` → 5 `package.json` + CMake)           | Bump version (don't edit `package.json` manually)                                               |
-| Design tokens                                 | `node packages/ui/scripts/generate-tokens.mjs --check` (`--target=css`/`cpp`)                                                  | run without flag                                                        | Edit `packages/ui/tokens/design-tokens.json`                                                    |
+| Check                                         | Command                                                                                       | Fix                                                                     | When                                                                                      |
+| --------------------------------------------- | --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Param schema (web ↔ core + plugin automation) | `node scripts/gen-param-schema.mjs --check` (+ `--target=automation-map`, `--target=effects`) | remove `--check`                                                        | Edit `packages/core/param_schema.json`, `effects.config.json`, or `api.h` ranges          |
+| Third-party licenses                          | `node scripts/sync-licenses.mjs --check`                                                      | remove `--check`                                                        | Bump or add a vendored or npm dependency                                                  |
+| Grid dims (TS ↔ C++ `4×10`)                   | `node scripts/check-grid-dims.mjs --check`                                                    | `--fix`                                                                 | Edit `apps/web/src/engine/gridConfig.ts` or `packages/core/include/openaxe/grid_config.h` |
+| Channel modes (TS ↔ desktop C++)              | `node scripts/check-channel-modes.mjs`                                                        | update matching constant                                                | Edit channel-routing modes or capture send masks                                          |
+| Landing docs & tours                          | `node scripts/sync-landing-docs.mjs --check`                                                  | remove `--check`                                                        | Edit `tourCatalog.ts` or any repo doc synced into `apps/landing/src/content/docs/dev/`    |
+| WASM exports                                  | `node scripts/check-wasm-exports.mjs --check`                                                 | `--fix` rewrites `EXPORTED_FUNCTIONS` in `packages/core/CMakeLists.txt` | Add `_openaxe_*` symbol called from JS                                                    |
+| Version sync                                  | `node scripts/sync-version.mjs --check`                                                       | run without flag (syncs `VERSION` → 5 `package.json` + CMake)           | Bump version (don't edit `package.json` manually)                                         |
+| Design tokens                                 | `node packages/ui/scripts/generate-tokens.mjs --check` (`--target=css`/`cpp`)                 | run without flag                                                        | Edit `packages/ui/tokens/design-tokens.json`                                              |
+| Accent & LED semantics                        | `node scripts/check-accent-usage.mjs`                                                         | fix CSS selector                                                        | Edit component CSS in `packages/ui`                                                       |
 
-CI runs all five on every push/PR (`ci.yml`). Locally run the `Drift: * --check` tasks or the commands above.
+CI runs all of these on every push/PR (`ci.yml`). Locally run the `Drift: * --check` tasks or the commands above.
 
 ### C++ DSP core (`packages/core`)
 
@@ -449,10 +502,15 @@ pnpm test:e2e           # needs: pnpm --filter @openaxe/web exec playwright inst
 pnpm build-storybook
 node scripts/gen-param-schema.mjs --check
 node scripts/gen-param-schema.mjs --check --target=automation-map
+node scripts/gen-param-schema.mjs --check --target=effects
+node scripts/sync-licenses.mjs --check
 node scripts/check-grid-dims.mjs --check
+node scripts/check-channel-modes.mjs
+node scripts/sync-landing-docs.mjs --check
 node scripts/check-wasm-exports.mjs --check
 node scripts/sync-version.mjs --check
 node packages/ui/scripts/generate-tokens.mjs --check
+node scripts/check-accent-usage.mjs
 ```
 
 Or **Run Task** `Full check (lint + format + build + test + e2e)` + `C++: Test` + `Desktop: Full check` + `VST: Full check`. Branch protection requires all green on `main`/`dev` PRs.
@@ -463,28 +521,28 @@ Or **Run Task** `Full check (lint + format + build + test + e2e)` + `C++: Test` 
 
 ## Roadmap
 
-| #   | Epic                                                | Status   |
-| --- | --------------------------------------------------- | -------- |
-| 1   | Project scaffolding, tooling & licensing            | ✓ Closed |
-| 2   | Audio engine core — NAM WASM integration            | ✓ Closed |
-| 3   | Dual signal-chain / stereo architecture             | ✓ Closed |
-| 4   | Effects suite                                       | ✓ Closed |
-| 5   | Preset management (local-first)                     | ✓ Closed |
-| 6   | Tone3000 integration                                | ✓ Closed |
-| 7   | Guitar/bass tuner                                   | ✓ Closed |
-| 8   | UI/UX & design system                               | ✓ Closed |
-| 9   | Audio I/O management                                | ✓ Closed |
-| 10  | Offline / PWA support                               | ✓ Closed |
-| 11  | Testing, performance & QA                           | Open     |
-| 12  | Deployment & release                                | Open     |
-| 13  | Monorepo scaffold                                   | ✓ Closed |
-| 14  | Shared C++ DSP core + best-in-class DSP libraries   | ✓ Closed |
-| 15  | Desktop app (C++ + webview.h + miniaudio)           | Live     |
-| 16  | VST3/CLAP/AU/AAX Plugin (iPlug2, C++)               | Beta     |
-| 17  | Mobile apps (native Kotlin/Swift + C++ shared core) | Open     |
-| 18  | CI/CD cross-platform build pipeline                 | Live     |
-| 21  | Design system: Storybook + CSS deduplication        | ✓ Closed |
-| 22  | Web: WASM DSP migration (C++ Emscripten + SAB)      | ✓ Closed |
+| #   | Epic                                              | Status   |
+| --- | ------------------------------------------------- | -------- |
+| 1   | Project scaffolding, tooling & licensing          | ✓ Closed |
+| 2   | Audio engine core — NAM WASM integration          | ✓ Closed |
+| 3   | Dual signal-chain / stereo architecture           | ✓ Closed |
+| 4   | Effects suite                                     | ✓ Closed |
+| 5   | Preset management (local-first)                   | ✓ Closed |
+| 6   | Tone3000 integration                              | ✓ Closed |
+| 7   | Guitar/bass tuner                                 | ✓ Closed |
+| 8   | UI/UX & design system                             | ✓ Closed |
+| 9   | Audio I/O management                              | ✓ Closed |
+| 10  | Offline / PWA support                             | ✓ Closed |
+| 11  | Testing, performance & QA                         | Open     |
+| 12  | Deployment & release                              | Open     |
+| 13  | Monorepo scaffold                                 | ✓ Closed |
+| 14  | Shared C++ DSP core + best-in-class DSP libraries | ✓ Closed |
+| 15  | Desktop app (C++ + webview.h + miniaudio)         | Live     |
+| 16  | VST3/CLAP/AU/AAX Plugin (iPlug2, C++)             | Beta     |
+| 17  | Mobile apps (webview shells + C++ shared core)    | Open     |
+| 18  | CI/CD cross-platform build pipeline               | Live     |
+| 21  | Design system: Storybook + CSS deduplication      | ✓ Closed |
+| 22  | Web: WASM DSP migration (C++ Emscripten + SAB)    | ✓ Closed |
 
 ## License
 

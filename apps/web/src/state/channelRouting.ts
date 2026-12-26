@@ -120,6 +120,26 @@ export function highestMaskChannel(mask: number): number {
   return hi
 }
 
+const HW_PAIR_BASE = 100
+
+/**
+ * Convert a UI channel mode string into the core's relay/rail hardware code
+ * (1..16 = mono 1-based channel, 100+N = stereo pair N,N+1, 0 = default).
+ */
+export function channelModeToHwCode(mode: string): number {
+  const parsed = parseChannelSelection(mode)
+  if (parsed.kind === 'mono') return parsed.ch + 1
+  if (parsed.chR === parsed.chL + 1) return HW_PAIR_BASE + (parsed.chL + 1)
+  return parsed.chL + 1
+}
+
+/** 1-based physical channel numbers claimed by a channel mode string. */
+export function channelModeUsedChannels(mode: string): number[] {
+  const parsed = parseChannelSelection(mode)
+  if (parsed.kind === 'mono') return [parsed.ch + 1]
+  return parsed.chL === parsed.chR ? [parsed.chL + 1] : [parsed.chL + 1, parsed.chR + 1]
+}
+
 /** Legacy capture send codes (0..5) -> output channel bitmask. */
 export function legacySendMask(code: number): number {
   return [0x1, 0x2, 0x3, 0x4, 0x8, 0xc][code] ?? 0x1

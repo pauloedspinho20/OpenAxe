@@ -2,8 +2,10 @@
 
 Placeholder — no code lives here yet.
 
-SwiftUI app calling `packages/core`'s C++ DSP engine via an ObjC++ bridge.
-Built out in issue #17.
+Planned as a Swift + WKWebView shell hosting the shared React UI, with
+`packages/core` built as an XCFramework and miniaudio's CoreAudio backend for
+sound. It starts after Android ships and reuses the shared bridge and audio layer
+(#560). Tracked in issue #208, under epic #17.
 
 `OpenAxe/Assets.xcassets` already carries the AppIcon.appiconset (1024px
 marketing icon generated from the brand mark in `packages/ui/assets/brand/`,

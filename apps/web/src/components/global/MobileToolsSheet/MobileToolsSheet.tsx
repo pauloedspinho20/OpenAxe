@@ -1,4 +1,12 @@
-import { BottomSheet, HardwareButton, HelpIcon, MidiIcon, SettingsIcon, Toggle } from '@openaxe/ui'
+import {
+  BottomSheet,
+  HardwareButton,
+  HardwareSwitch,
+  HelpIcon,
+  MidiIcon,
+  MixerIcon,
+  SettingsIcon,
+} from '@openaxe/ui'
 import type { Theme } from '../../../hooks/useTheme'
 import { HeaderPerfWidget } from '../HeaderPerfWidget/HeaderPerfWidget'
 import styles from './MobileToolsSheet.module.css'
@@ -13,6 +21,8 @@ export interface MobileToolsSheetProps {
   midiStatusTitle: string
   onOpenSettings: () => void
   onOpenMidi: () => void
+  onOpenMixer?: (() => void) | undefined
+  mixerAlert?: boolean
   onOpenHelp: () => void
   onOpenAbout: () => void
 }
@@ -31,6 +41,8 @@ export function MobileToolsSheet({
   midiStatusTitle,
   onOpenSettings,
   onOpenMidi,
+  onOpenMixer,
+  mixerAlert = false,
   onOpenHelp,
   onOpenAbout,
 }: MobileToolsSheetProps) {
@@ -40,7 +52,7 @@ export function MobileToolsSheet({
         <span className={`label ${styles.sectionLabel}`}>Appearance</span>
         <div className={styles.row}>
           <span className={styles.rowLabel}>Chassis finish</span>
-          <Toggle
+          <HardwareSwitch
             label="Theme"
             checked={theme === 'light'}
             onChange={(checked) => onThemeChange(checked ? 'light' : 'dark')}
@@ -51,6 +63,20 @@ export function MobileToolsSheet({
       <section className={styles.section}>
         <span className={`label ${styles.sectionLabel}`}>Quick Actions</span>
         <div className={styles.actionGrid}>
+          {onOpenMixer && (
+            <HardwareButton
+              label="Global Mixer"
+              icon={<MixerIcon size={16} />}
+              active={mixerAlert}
+              tone="on"
+              fullWidth
+              onClick={() => {
+                onClose()
+                onOpenMixer()
+              }}
+              title="Open Global Mixer (M)"
+            />
+          )}
           <HardwareButton
             label="Settings"
             icon={<SettingsIcon size={16} />}

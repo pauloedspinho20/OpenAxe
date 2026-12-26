@@ -1,0 +1,9 @@
+.label {
+  align-self: center;
+  font-family: var(--font-display);
+  font-size: 10px;
+  line-height: 1.2;
+  color: var(--ink-2);
+  text-align: center;
+  white-space: nowrap;
+}

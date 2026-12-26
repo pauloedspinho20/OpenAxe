@@ -52,10 +52,10 @@
 
 .title {
   composes: label from global;
-  font-size: 16px !important;
-  color: var(--ink-1) !important;
+  font-size: 18px !important;
+  color: var(--accent) !important;
   margin: 0;
-  font-weight: 600;
+  font-weight: 700 !important;
 }
 
 .body {

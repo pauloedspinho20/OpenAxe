@@ -1,0 +1,235 @@
+---
+/**
+ * Which DAWs load the plugin, in which format per system, and what the docs
+ * say about each (data/daws.ts). Statuses come from the docs only.
+ */
+import { StatusLed } from '@openaxe/ui'
+import { DAW_STATUS_LABEL, DAW_STATUS_LED, DAWS, FORMAT_LABEL } from '../data/daws'
+import { ISSUES_URL } from '../data/site'
+import { OS_LABEL, OS_ORDER, type Os } from '../lib/releases'
+import { BrandIcon } from './brand/BrandIcon'
+
+const OS_BRAND = { mac: 'apple', win: 'windows', linux: 'linux' } as const
+
+function cell(daw: (typeof DAWS)[number], os: Os): { text: string; muted: boolean } {
+  if (!daw.hostOs.includes(os)) return { text: '–', muted: true }
+  const formats = daw.formats[os] ?? []
+  if (formats.length === 0) return { text: 'No plugin build yet', muted: true }
+  return { text: formats.map((f) => FORMAT_LABEL[f]).join(' · '), muted: false }
+}
+---
+
+<div class="daws">
+  <div class="table-wrap" tabindex="0" role="region" aria-labelledby="daw-caption">
+    <table>
+      <caption id="daw-caption">The plugin in your DAW: what to load, per system</caption>
+      <thead>
+        <tr>
+          <th scope="col">DAW</th>
+          {OS_ORDER.map((os) => (
+            <th scope="col">
+              <span class="os">
+                <BrandIcon id={OS_BRAND[os]} size={13} />
+                {OS_LABEL[os]}
+              </span>
+            </th>
+          ))}
+          <th scope="col">Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {DAWS.map((daw) => (
+          <tr>
+            <th scope="row">
+              <span class="host brand-hover">
+                {daw.brand && <BrandIcon id={daw.brand} size={16} colorOnHover />}
+                {daw.name}
+              </span>
+            </th>
+            {OS_ORDER.map((os) => {
+              const c = cell(daw, os)
+              return (
+                <td class:list={{ muted: c.muted }}>
+                  {c.text === '–' ? (
+                    <>
+                      <span aria-hidden="true">–</span>
+                      <span class="visually-hidden">Not on {OS_LABEL[os]}</span>
+                    </>
+                  ) : (
+                    c.text
+                  )}
+                </td>
+              )
+            })}
+            <td class="status">
+              <StatusLed
+                status={DAW_STATUS_LED[daw.status]}
+                label={DAW_STATUS_LABEL[daw.status]}
+                statusText=""
+              />
+              {daw.note && <p class="note">{daw.note}</p>}
+              {daw.source && (
+                <a class="source" href={daw.source.href}>
+                  Read the {daw.source.label.toLowerCase()}
+                </a>
+              )}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+
+  <dl class="legend">
+    <div>
+      <dt>
+        <StatusLed status="live" label="Tested" statusText="" />
+      </dt>
+      <dd>The docs record a test in this DAW. None do yet.</dd>
+    </div>
+    <div>
+      <dt>
+        <StatusLed status="beta" label="Known issue" statusText="" />
+      </dt>
+      <dd>It loads, but the docs describe a quirk and the way around it.</dd>
+    </div>
+    <div>
+      <dt>
+        <StatusLed status="planned" label="Should work" statusText="" />
+      </dt>
+      <dd>The DAW loads a format OpenAxe ships, but nobody has reported on it yet.</dd>
+    </div>
+  </dl>
+
+  <p class="fine">
+    These statuses come from OpenAxe's docs, not from a test lab. The plugin is in beta, and there's
+    no Linux plugin in the current releases. Used OpenAxe in one of these, or in another DAW?{' '}
+    <a href={ISSUES_URL}>Tell us on GitHub</a>, good or bad, and this table gets better.
+  </p>
+</div>
+
+<style>
+  .daws {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-5);
+  }
+
+  .table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--seam-strong);
+    border-radius: var(--r-lg);
+    background: var(--panel);
+    box-shadow: var(--shadow-panel);
+  }
+
+  .table-wrap:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  table {
+    width: 100%;
+    min-width: 720px;
+    border-collapse: collapse;
+    font-size: 14px;
+  }
+
+  caption {
+    padding: var(--sp-4) var(--sp-5) 0;
+    font-family: var(--font-display);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-align: left;
+    text-transform: uppercase;
+    color: var(--ink-3);
+  }
+
+  th,
+  td {
+    padding: var(--sp-3) var(--sp-4);
+    border-bottom: 1px solid var(--seam);
+    text-align: left;
+    vertical-align: top;
+  }
+
+  tbody tr:last-child > * {
+    border-bottom: 0;
+  }
+
+  thead th {
+    font-family: var(--font-display);
+    font-size: 12px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ink-2);
+  }
+
+  .os,
+  .host {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-2);
+  }
+
+  tbody th {
+    font-family: var(--font-display);
+    color: var(--ink-1);
+    white-space: nowrap;
+  }
+
+  td {
+    color: var(--ink-1);
+    font-family: var(--font-display);
+  }
+
+  td:not(.status, .muted) {
+    white-space: nowrap;
+  }
+
+  td.muted {
+    color: var(--ink-3);
+  }
+
+  td.status {
+    min-width: 240px;
+    font-family: inherit;
+  }
+
+  .note {
+    margin: var(--sp-2) 0 0;
+    color: var(--ink-2);
+    font-size: 13px;
+  }
+
+  .source {
+    display: inline-block;
+    margin-top: var(--sp-1);
+    font-size: 13px;
+  }
+
+  .legend {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+    gap: var(--sp-3) var(--sp-5);
+    margin: 0;
+  }
+
+  .legend dt {
+    margin-bottom: var(--sp-1);
+  }
+
+  .legend dd {
+    margin: 0;
+    color: var(--ink-2);
+    font-size: 14px;
+  }
+
+  .fine {
+    margin: 0;
+    max-width: 72ch;
+    color: var(--ink-2);
+    font-size: 14px;
+  }
+</style>

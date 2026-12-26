@@ -1,0 +1,32 @@
+---
+import type { GetStaticPaths } from 'astro'
+import { getCollection, render, type CollectionEntry } from 'astro:content'
+import EffectsReference from '../../components/EffectsReference.astro'
+import Feature from '../../layouts/Feature.astro'
+
+export const getStaticPaths = (async () => {
+  const features = (await getCollection('features')).sort((a, b) => a.data.order - b.data.order)
+  const byId = new Map(features.map((entry) => [entry.id, entry]))
+  return features.map((entry) => {
+    const related = entry.data.related.map((id) => {
+      const other = byId.get(id)
+      if (!other) throw new Error(`features/${entry.id}.md: related "${id}" is not a feature`)
+      return other
+    })
+    return { params: { slug: entry.id }, props: { entry, related } }
+  })
+}) satisfies GetStaticPaths
+
+interface Props {
+  entry: CollectionEntry<'features'>
+  related: CollectionEntry<'features'>[]
+}
+
+const { entry, related } = Astro.props
+const { Content } = await render(entry)
+---
+
+<Feature entry={entry} related={related}>
+  <Content />
+  {entry.id === 'effects' && <EffectsReference slot="after" />}
+</Feature>

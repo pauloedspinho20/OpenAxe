@@ -402,7 +402,7 @@ the file, for example to upload to Tone3000.
 | Step 2: alignment UI, drift correction | `AlignmentPanel.tsx`, `captureWasm.ts` (`applyCaptureAlignment`, `autoDelaySamples`) |
 | Analysis and reference generator (C++) | `packages/core/src/dsp/capture_align.cpp`, `include/openaxe/dsp/capture_align.h`     |
 | C ABI                                  | `openaxe_capture_*` in `packages/core/include/openaxe/api.h`                         |
-| Desktop bridge (capture, CLI)          | `apps/desktop/src/bridge.cpp`                                                        |
+| Desktop bridge (capture, CLI)          | `packages/shared/bridge/bridge.cpp`                                                  |
 | Step 3: UI, job runner, worker         | `TrainingPanel.tsx`, `trainer/trainerClient.ts`, `trainer/trainerWorker.ts`          |
 | Architectures                          | `trainer/wavenetConfig.ts`                                                           |
 | Split                                  | `trainer/dataSplit.ts`                                                               |

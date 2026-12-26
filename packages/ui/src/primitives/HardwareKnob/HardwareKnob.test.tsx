@@ -51,6 +51,22 @@ describe('HardwareKnob', () => {
     expect(pointerLayer.style.transform).toBe('rotate(135deg)')
   })
 
+  it('draws lines from exactly where the knob points at min to where it points at max', () => {
+    const { container, rerender } = render(
+      <HardwareKnob label="Pan" value={0} min={-1} max={1} onChange={() => {}} />,
+    )
+    const angles = Array.from(container.querySelectorAll('line'), (line) =>
+      Number(/rotate\((.+)\)/.exec(line.getAttribute('transform') ?? '')?.[1]),
+    )
+    expect(angles).toHaveLength(11)
+    expect(angles[0]).toBe(valueToAngle(-1, -1, 1))
+    expect(angles[5]).toBe(valueToAngle(0, -1, 1))
+    expect(angles[10]).toBe(valueToAngle(1, -1, 1))
+
+    rerender(<HardwareKnob label="Pan" value={0} ticks={false} onChange={() => {}} />)
+    expect(container.querySelector('line')).toBeNull()
+  })
+
   it('varies size presets and built-in variants independently', () => {
     const { container, rerender } = render(
       <HardwareKnob label="Gain" value={0.5} size="small" variant="default" onChange={() => {}} />,
@@ -73,6 +89,23 @@ describe('HardwareKnob', () => {
     rerender(<HardwareKnob label="Gain" value={0.5} size={46} onChange={() => {}} />)
     expect(slider.style.width).toBe('46px')
     expect(slider.style.height).toBe('46px')
+  })
+
+  it('omits cap lathe rings on small and medium sizes and enables them on big and larger sizes', () => {
+    const { rerender } = render(
+      <HardwareKnob label="Time" value={0.5} size="small" onChange={() => {}} />,
+    )
+    const slider = screen.getByRole('slider', { name: 'Time' })
+    expect(slider.getAttribute('class')).not.toMatch(/latheRings/)
+
+    rerender(<HardwareKnob label="Time" value={0.5} size="medium" onChange={() => {}} />)
+    expect(slider.getAttribute('class')).not.toMatch(/latheRings/)
+
+    rerender(<HardwareKnob label="Time" value={0.5} size="big" onChange={() => {}} />)
+    expect(slider.getAttribute('class')).toMatch(/latheRings/)
+
+    rerender(<HardwareKnob label="Time" value={0.5} size={120} onChange={() => {}} />)
+    expect(slider.getAttribute('class')).toMatch(/latheRings/)
   })
 
   it('supports extensible variantMap renderers and warns in dev on unknown variants', () => {
@@ -326,4 +359,37 @@ describe('HardwareKnob', () => {
       )
     },
   )
+
+  it('relights the same skirt faces as it turns, as if drawn at the new angle', () => {
+    const knob = (value: number) => <HardwareKnob label="Drive" value={value} onChange={() => {}} />
+    const faces = (root: HTMLElement) =>
+      Array.from(root.querySelectorAll('[data-facet]'), (path) => ({
+        opacity: path.getAttribute('opacity'),
+        // An unlit face keeps its last colour.
+        stroke: path.getAttribute('opacity') === '0' ? null : path.getAttribute('stroke'),
+      }))
+    const turned = render(knob(0))
+    const before = faces(turned.container)
+    const first = turned.container.querySelector('[data-facet]')
+    turned.rerender(knob(0.37))
+    const drawn = render(knob(0.37))
+    expect(faces(turned.container)).toEqual(faces(drawn.container))
+    expect(faces(turned.container)).not.toEqual(before)
+    expect(turned.container.querySelector('[data-facet]')).toBe(first)
+  })
+
+  it('can put its label and value beside it, with the same accessible name', () => {
+    const { container } = render(
+      <HardwareKnob
+        label="Trim"
+        value={1}
+        labelPlacement="side"
+        formatValue={(v) => `${v * 100}%`}
+        onChange={() => {}}
+      />,
+    )
+    expect(screen.getByRole('slider', { name: 'Trim' })).toBeInTheDocument()
+    expect(screen.getByText('100%')).toBeInTheDocument()
+    expect((container.firstChild as HTMLElement).className).toContain('side')
+  })
 })

@@ -216,9 +216,9 @@ export class AmpBlock implements Block {
    * block's full params on every store change (see its doc comment), so this
    * runs far more often than the user actually touches a slim-size control.
    * Uses NamAmpNode.setSlimSize (a lightweight re-slim), not loadModel, which
-   * reparses the whole model and pauses rendering for ~100-300ms - calling
-   * that on every reconcile pass was audible as the output cutting out
-   * whenever *any* block's params changed, not just this one's.
+   * reparses the whole model, over some 200 ms - calling that on every
+   * reconcile pass was audible whenever *any* block's params changed, not just
+   * this one's.
    */
   async setModelSlimSize(slimSize: number): Promise<void> {
     if (!this.modelJson || !this.slimmable) return

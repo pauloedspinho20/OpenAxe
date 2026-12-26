@@ -3,6 +3,7 @@
  * and signal diagnostics (issue #503), with pure-TS fallbacks for headless tests.
  */
 
+import { loadCoreModule } from '../engine/coreModule'
 import { generateProbeTone } from './hardwareCapture'
 
 export interface CaptureAnalysisResult {
@@ -68,70 +69,9 @@ interface CaptureWasmModule {
 let modulePromise: Promise<CaptureWasmModule | null> | null = null
 let cachedModule: CaptureWasmModule | null = null
 
-/** Past this, a load that hasn't settled is treated as failed (TS fallback). */
-export const CAPTURE_WASM_LOAD_TIMEOUT_MS = 20000
-
-type EmscriptenFactory<M> = (opts: Record<string, unknown>) => Promise<M>
-
-/**
- * Runs an Emscripten module factory with our own wasm bytes. The factory's
- * promise never settles if instantiation fails (the failure only reaches the
- * instantiateWasm callback), so this rejects on that failure, or after
- * `timeoutMs`, instead of leaving every caller waiting forever.
- */
-export async function instantiateGuarded<M>(
-  factory: EmscriptenFactory<M>,
-  wasmBytes: ArrayBuffer,
-  timeoutMs: number,
-): Promise<M> {
-  let failInstantiate: (e: unknown) => void = () => {}
-  const instantiateFailed = new Promise<never>((_, reject) => {
-    failInstantiate = reject
-  })
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const timedOut = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error('capture WASM load timed out')), timeoutMs)
-  })
-  try {
-    return await Promise.race([
-      factory({
-        instantiateWasm(
-          imports: WebAssembly.Imports,
-          success: (instance: WebAssembly.Instance) => void,
-        ) {
-          WebAssembly.instantiate(wasmBytes, imports).then(
-            (r) => success(r.instance),
-            (e) => failInstantiate(e),
-          )
-          return {}
-        },
-      }),
-      instantiateFailed,
-      timedOut,
-    ])
-  } finally {
-    clearTimeout(timer)
-  }
-}
-
 async function loadCaptureWasmModule(): Promise<CaptureWasmModule | null> {
-  if (typeof window === 'undefined' || typeof fetch !== 'function') return null
-  try {
-    const wasmBytes = await fetch('/wasm-core/openaxe_core.wasm').then((r) =>
-      r.ok ? r.arrayBuffer() : Promise.reject(new Error(`wasm fetch ${r.status}`)),
-    )
-    const wasmJsUrl = '/wasm-core/' + 'openaxe_core.js'
-    type GlueModule = { default: (opts: Record<string, unknown>) => Promise<CaptureWasmModule> }
-    // @ts-ignore - wasm-core is a generated Emscripten output, not a TS module
-    const glue: GlueModule = await (import.meta.env.DEV
-      ? Function('u', 'return import(u)')(wasmJsUrl)
-      : import(/* @vite-ignore */ wasmJsUrl))
-    const mod = await instantiateGuarded(glue.default, wasmBytes, CAPTURE_WASM_LOAD_TIMEOUT_MS)
-    return typeof mod._openaxe_capture_analyze === 'function' ? mod : null
-  } catch (e) {
-    console.warn('[captureWasm] load failed, using TS fallback', e)
-    return null
-  }
+  const mod = await loadCoreModule<CaptureWasmModule>()
+  return typeof mod?._openaxe_capture_analyze === 'function' ? mod : null
 }
 
 export function ensureCaptureWasm(): Promise<CaptureWasmModule | null> {

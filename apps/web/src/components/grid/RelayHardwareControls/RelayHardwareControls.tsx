@@ -72,7 +72,7 @@ export function RelayHardwareControls({
   // One short status line; the long explanations live in the tooltips, so
   // the controls fit the inspector row beside the select and the knob.
   const status = pinging
-    ? 'Measuring…'
+    ? 'Measuring'
     : failed
       ? 'No echo came back: check the cables and the gear’s levels.'
       : !source
@@ -82,7 +82,7 @@ export function RelayHardwareControls({
           : 'Round trip not measured yet.'
 
   return (
-    <div className={styles.root}>
+    <div className={styles.root} data-tour="relay-controls">
       <div className={styles.buttons}>
         <HardwareButton
           size="small"

@@ -88,7 +88,7 @@ export function ChartBuilder({ rootName, say = (n) => n, chart, onChange, onHear
         <HardwareButton
           size="small"
           label={`Section ${nextSection(chart)}`}
-          title="Start a new section (A, B…) at the next bar"
+          title="Start a new section (A, B, C) at the next bar"
           onClick={() => mark('section')}
         />
         <HardwareButton

@@ -7,6 +7,7 @@
 import { exporter, importer, model, type Settings } from '@coderline/alphatab'
 
 import { autoFinger, type FingeringOptions } from './fingering'
+import type { InstrumentPreset } from './instruments'
 import { refreshBeatLetRing, unlinkHammerPull, unlinkSlide, unlinkTie } from './noteLinks'
 import {
   beatAt,
@@ -20,6 +21,7 @@ import {
   voiceAt,
   type EditCursor,
 } from './scoreEdit'
+import { tuningName } from './tuningName'
 
 type Score = model.Score
 type Beat = model.Beat
@@ -242,46 +244,7 @@ export function setSongInfo(score: Score, info: Partial<SongInfo>, settings: Set
   refresh(score, settings)
 }
 
-export interface InstrumentPreset {
-  id: string
-  label: string
-  program: number
-  /** MIDI pitches, highest string first (alphaTab order); empty for drums. */
-  tunings: number[]
-  percussion?: boolean
-}
-
-export const INSTRUMENTS: InstrumentPreset[] = [
-  {
-    id: 'guitar-dist',
-    label: 'Electric guitar (distortion)',
-    program: 30,
-    tunings: [64, 59, 55, 50, 45, 40],
-  },
-  {
-    id: 'guitar-over',
-    label: 'Electric guitar (overdrive)',
-    program: 29,
-    tunings: [64, 59, 55, 50, 45, 40],
-  },
-  {
-    id: 'guitar-clean',
-    label: 'Electric guitar (clean)',
-    program: 27,
-    tunings: [64, 59, 55, 50, 45, 40],
-  },
-  {
-    id: 'guitar-ac',
-    label: 'Acoustic guitar (steel)',
-    program: 25,
-    tunings: [64, 59, 55, 50, 45, 40],
-  },
-  { id: 'guitar-7', label: '7-string guitar', program: 30, tunings: [64, 59, 55, 50, 45, 40, 35] },
-  { id: 'bass-4', label: 'Bass (4 strings)', program: 33, tunings: [43, 38, 33, 28] },
-  { id: 'bass-5', label: 'Bass (5 strings)', program: 33, tunings: [43, 38, 33, 28, 23] },
-  { id: 'drums', label: 'Drums', program: 0, tunings: [], percussion: true },
-  { id: 'piano', label: 'Piano', program: 0, tunings: [] },
-]
+export { INSTRUMENTS, type InstrumentPreset } from './instruments'
 
 /** Common GM programs for the instrument picker. */
 export const PROGRAMS: { program: number; label: string }[] = [
@@ -492,7 +455,7 @@ export function setProgram(
 
 export function tuningLabel(tunings: number[]): string {
   return tunings
-    .map((p) => model.Tuning.getTextForTuning(p, false))
+    .map((p) => tuningName(p, false))
     .reverse()
     .join(' ')
 }
@@ -526,7 +489,7 @@ export function newSongTex(o: NewSongOptions): string {
   if (o.instrument.percussion) {
     lines.push('\\staff {score}', '\\instrument percussion')
   } else if (o.instrument.tunings.length) {
-    const names = o.instrument.tunings.map((p) => model.Tuning.getTextForTuning(p, true))
+    const names = o.instrument.tunings.map((p) => tuningName(p, true))
     lines.push('\\staff {score tabs}', `\\tuning (${names.join(' ')})`)
   } else {
     lines.push('\\staff {score}')

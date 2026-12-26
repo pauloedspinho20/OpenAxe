@@ -1,8 +1,10 @@
+import { ChannelSelector } from '../ChannelSelector/ChannelSelector'
 import { useEffect, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import {
   BlockIcon,
   BottomSheet,
+  DotsHorizontalIcon,
   HardwareButton,
   MixerIcon,
   Panel,
@@ -28,10 +30,13 @@ import type { AmpBlock } from '../../../engine/blocks/AmpBlock'
 import type { CabBlock } from '../../../engine/blocks/CabBlock'
 import { EffectParamsPanel } from '@/components/global/EffectParamsPanel/EffectParamsPanel'
 import { LiveMeter } from '@/components/global/LiveMeter/LiveMeter'
-import { NamModelDetails } from '../NamModelDetails/NamModelDetails'
-import { EffectDetailsDialog } from '../EffectDetailsDialog/EffectDetailsDialog'
+import { onDemand } from '../../global/OnDemand/onDemand'
 import { LiveBlockPresetBar } from '../BlockPresetBar/BlockPresetBar'
-import { EFFECT_PARAM_SCHEMAS, getParamSchema } from '../../../effects/paramSchema'
+import {
+  EFFECT_PARAM_SCHEMAS,
+  GROUP_PANEL_KINDS,
+  getParamSchema,
+} from '../../../effects/paramSchema'
 import { AddBlockMenu } from '../AddBlockMenu/AddBlockMenu'
 import { openCatalogForNewBlock } from '../openCatalogForNewBlock'
 import type { BlockKind } from '../../../engine/blocks/Block'
@@ -40,16 +45,29 @@ import { blockInstanceLabel } from '../blockOptions'
 import { RelayLinkSelect } from '../RelayLinkSelect/RelayLinkSelect'
 import { RelayHardwareControls } from '../RelayHardwareControls/RelayHardwareControls'
 import { isRelayKind } from '../../../engine/blocks/relays'
+import { LooperControls } from '../../looper/LooperControls'
+import { ModelThumbnail } from './ModelThumbnail'
 import styles from './BlockInspector.module.css'
 import { useTone3000Browser } from '@/tone3000/browserStore'
 import type { Gear } from '@/tone3000/types'
 import { DynamicsMeter } from '@/components/global/DynamicsMeter/DynamicsMeter'
+
+const NamModelDetails = onDemand('Model details', () =>
+  import('../NamModelDetails/NamModelDetails').then((m) => m.NamModelDetails),
+)
+const EffectDetailsDialog = onDemand('Block details', () =>
+  import('../EffectDetailsDialog/EffectDetailsDialog').then((m) => m.EffectDetailsDialog),
+)
 
 export interface BlockInspectorProps {
   rig: GraphRig | null
   context: AudioContext | null
   mobileOpen?: boolean
   onMobileClose?: () => void
+  /** How much of the screen the sheet takes, so that the grid can stay in view above it. */
+  onMobileDetentChange?: (detent: BottomSheetDetent) => void
+  /** On phones, where cards have no ⋯ button of their own, the header has it. */
+  onOpenMenu?: ((blockId: string) => void) | undefined
 }
 
 /** Anything with an optional bypass toggle - the 11 effect kinds and the 5 NAM model kinds have one. */
@@ -69,6 +87,8 @@ export function BlockInspector({
   context,
   mobileOpen = false,
   onMobileClose,
+  onMobileDetentChange,
+  onOpenMenu,
 }: BlockInspectorProps) {
   // Re-render once async block creation finishes - see BlockCard for why.
   useEngineVersion((s) => s.version)
@@ -88,10 +108,23 @@ export function BlockInspector({
   })
   const [detailsOpen, setDetailsOpen] = useState(false)
   const [addOpen, setAddOpen] = useState(false)
+  // Phase, mute and solo are set in the Mixer's dialog, so its button says when one
+  // is on. Just the text, so knob moves don't re-render this.
+  const mixerBadge = useGraphStore((s) => {
+    const mixer = s.blocks.find((b) => b.id === instance?.id && b.kind === 'mixer')
+    const on = (name: string) =>
+      Object.entries(mixer?.params ?? {}).some(([k, v]) => k.endsWith(name) && Number(v) >= 0.5)
+    return `${on('_invert') ? 'Ø' : ''}${on('_mute') ? 'M' : ''}${on('_solo') ? 'S' : ''}`
+  })
   const [effectDetailsOpen, setEffectDetailsOpen] = useState(false)
   const openBrowser = useTone3000Browser((s) => s.openBrowser)
   const isMobile = useIsMobile()
   const [detent, setDetent] = useState<BottomSheetDetent>('half')
+
+  const changeDetent = (next: BottomSheetDetent) => {
+    setDetent(next)
+    onMobileDetentChange?.(next)
+  }
 
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -109,6 +142,14 @@ export function BlockInspector({
       setEffectDetailsOpen(false)
     }
   }, [instance?.id])
+
+  // A selected block shows its Details button: have the dialog ready for it.
+  const kind = instance?.kind
+  useEffect(() => {
+    if (!kind) return
+    if (NAM_MODEL_KINDS.has(kind) || kind === 'cab') NamModelDetails.preload()
+    else EffectDetailsDialog.preload()
+  }, [kind])
 
   /** Places the new block in the first free cell (row-major), i.e. the top-left of an empty grid. */
   const addToFirstCell = (kind: BlockKind) => {
@@ -165,7 +206,18 @@ export function BlockInspector({
   const isNamCore = NAM_MODEL_KINDS.has(instance.kind)
   // The Synth's schema lives with the block kinds, but it has a details
   // dialog like any effect (#595): most of its controls live only there.
-  const isEffectBlock = instance.kind in EFFECT_PARAM_SCHEMAS || instance.kind === 'synth'
+  // The Mixer's channel strips live there too (#644), and the Looper's saved loops (#717).
+  const isMixer = instance.kind === 'mixer'
+  const isEffectBlock =
+    instance.kind in EFFECT_PARAM_SCHEMAS ||
+    instance.kind === 'synth' ||
+    instance.kind === 'looper' ||
+    isMixer
+  const effectDetailsLabel = isMixer
+    ? 'Mixer Details'
+    : instance.kind === 'looper'
+      ? 'Looper Details'
+      : 'Effect Details'
   const loaded = isNamCore
     ? ((block as AmpBlock | null)?.getLoadedModel?.() ?? null)
     : isIr
@@ -175,6 +227,9 @@ export function BlockInspector({
   const emptyText = isIr ? 'NO IR LOADED' : 'NO MODEL LOADED'
 
   const assetSublabel = isAssetKind ? (loaded?.name ?? undefined) : undefined
+  // The tone's own title; a tone holds several captures, and `loaded.name` is just one of them.
+  const toneTitle = libraryEntry?.tone?.title ?? libraryEntry?.toneTitle ?? undefined
+  const assetTitle = toneTitle !== assetSublabel ? toneTitle : undefined
 
   const showDynamicsMeter =
     block != null && rig != null && (block.kind === 'compressor' || block.kind === 'noise-gate')
@@ -235,8 +290,19 @@ export function BlockInspector({
     </>
   )
 
+  const channelLetters = (
+    <ChannelSelector
+      blockId={blockId}
+      rig={rig}
+      context={context}
+      variant={isMobile ? 'letters' : 'column'}
+    />
+  )
+
   const modelDetailsNode = isAssetKind && (
     <NamModelDetails
+      when={detailsOpen}
+      onLoadError={() => setDetailsOpen(false)}
       open={detailsOpen}
       onClose={() => setDetailsOpen(false)}
       kindLabel={label}
@@ -278,6 +344,8 @@ export function BlockInspector({
 
   const effectDetailsNode = !isNamCore && isEffectBlock && (
     <EffectDetailsDialog
+      when={effectDetailsOpen}
+      onLoadError={() => setEffectDetailsOpen(false)}
       open={effectDetailsOpen}
       onClose={() => setEffectDetailsOpen(false)}
       kind={instance.kind}
@@ -301,7 +369,8 @@ export function BlockInspector({
         {!isNamCore && isEffectBlock && (
           <HardwareButton
             size="small"
-            label="Effect Details"
+            label={effectDetailsLabel}
+            badge={mixerBadge || undefined}
             icon={<MixerIcon size={15} />}
             onClick={() => setEffectDetailsOpen(true)}
             iconOnly
@@ -322,6 +391,25 @@ export function BlockInspector({
             ariaLabel={bypassed ? `Enable ${label}` : `Bypass ${label}`}
           />
         )}
+        {onOpenMenu && (
+          <HardwareButton
+            size="small"
+            iconOnly
+            icon={<DotsHorizontalIcon size={15} />}
+            label={`Actions for ${label}`}
+            onClick={() => onOpenMenu(blockId)}
+          />
+        )}
+      </div>
+    )
+
+    const mobileMeters = block && (analyser || inputAnalyser) && (
+      <div className={styles.mobileMeters} role="group" aria-label="Levels">
+        <LiveMeter variant="horizontal" showText label="IN" analyser={inputAnalyser} />
+        {showDynamicsMeter && (
+          <DynamicsMeter rig={rig} blockId={blockId} kind={block.kind} horizontal />
+        )}
+        <LiveMeter variant="horizontal" showText label="OUT" analyser={analyser} />
       </div>
     )
 
@@ -329,10 +417,11 @@ export function BlockInspector({
       <>
         <BottomSheet
           open={mobileOpen}
+          className={onOpenMenu && detent === 'half' ? styles.phoneSheet : undefined}
           modal={false}
           detent={detent}
           detents={['peek', 'half', 'full']}
-          onDetentChange={setDetent}
+          onDetentChange={changeDetent}
           onClose={() => onMobileClose?.()}
           title={label}
           {...(assetSublabel !== undefined && { subtitle: assetSublabel })}
@@ -363,15 +452,12 @@ export function BlockInspector({
               />
             </div>
           )}
+          {isAssetKind && channelLetters}
 
           {!block && <p className={styles.empty}>Power on to edit this block.</p>}
 
-          {block && (analyser || inputAnalyser) && (
-            <div className={styles.mobileMeters}>
-              {showDynamicsMeter && <DynamicsMeter rig={rig} blockId={blockId} kind={block.kind} />}
-              <LiveMeter variant="medium" label="IN" analyser={inputAnalyser} />
-              <LiveMeter variant="medium" label="OUT" analyser={analyser} />
-            </div>
+          {block && rig && instance.kind === 'looper' && (
+            <LooperControls rig={rig} muted={bypassed} />
           )}
 
           {block && isRelay && (
@@ -382,16 +468,24 @@ export function BlockInspector({
           )}
 
           {block && schema.length > 0 && (
-            <div className={styles.mobileParams}>
-              <LiveBlockPresetBar
-                kind={instance.kind}
+            <LiveBlockPresetBar
+              kind={instance.kind}
+              blockId={instance.id}
+              block={block}
+              variant="compact"
+            />
+          )}
+          {block &&
+            (schema.length > 0 ? (
+              <EffectParamsPanel
+                key={instance.id}
                 blockId={instance.id}
                 block={block}
-                variant="compact"
+                trailing={mobileMeters}
               />
-              <EffectParamsPanel key={instance.id} blockId={instance.id} block={block} />
-            </div>
-          )}
+            ) : (
+              mobileMeters
+            ))}
 
           {block && schema.length === 0 && !isAssetKind && !isRelay && (
             <p className={styles.empty}>This block has no editable parameters.</p>
@@ -426,6 +520,7 @@ export function BlockInspector({
         className={styles.panel}
         icon={<BlockIcon kind={instance.kind} size={32} />}
         label={label}
+        subtitle={assetTitle}
         {...(assetSublabel !== undefined && { sublabel: assetSublabel })}
       >
         <div className={styles.inspectorLayout}>
@@ -433,6 +528,7 @@ export function BlockInspector({
             {!block && (
               <div className={styles.meterAndParams}>
                 <p className={styles.empty}>Power on to edit this block.</p>
+                {isAssetKind && channelLetters}
                 {desktopAssetButtons}
               </div>
             )}
@@ -448,13 +544,34 @@ export function BlockInspector({
                     <RelayHardwareControls blockId={instance.id} rig={rig} />
                   </>
                 )}
-                <EffectParamsPanel key={instance.id} blockId={instance.id} block={block} />
+                {loaded && (
+                  <span className={styles.thumbnail}>
+                    <ModelThumbnail
+                      kind={instance.kind}
+                      name={loaded.name}
+                      imageUrl={libraryEntry?.tone?.images?.[0] ?? libraryEntry?.imageUrl ?? null}
+                      onClick={() => setDetailsOpen(true)}
+                    />
+                  </span>
+                )}
+                {rig && instance.kind === 'looper' && <LooperControls rig={rig} muted={bypassed} />}
+                {/* The Mixer already puts each channel in an inner panel of its own. */}
+                <div
+                  className={
+                    GROUP_PANEL_KINDS.has(instance.kind)
+                      ? undefined
+                      : `${styles.params} ${instance.kind === 'looper' ? styles.looperParams : ''}`
+                  }
+                >
+                  <EffectParamsPanel key={instance.id} blockId={instance.id} block={block} />
+                </div>
                 <LiveBlockPresetBar
                   kind={instance.kind}
                   blockId={instance.id}
                   block={block}
                   variant="compact"
                 />
+                {isAssetKind && channelLetters}
                 {desktopAssetButtons}
                 <div className={styles.buttons}>
                   {isAssetKind && (
@@ -467,7 +584,8 @@ export function BlockInspector({
                   )}
                   {!isNamCore && isEffectBlock && (
                     <HardwareButton
-                      label="Effect Details"
+                      label={effectDetailsLabel}
+                      badge={mixerBadge || undefined}
                       icon={<MixerIcon size={15} />}
                       onClick={() => setEffectDetailsOpen(true)}
                       iconOnly

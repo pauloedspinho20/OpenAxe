@@ -6,7 +6,7 @@
 // apps/web/src/components/grid/*; the plugin reuses them — no native
 // grid/cable rendering, no third copy of validation rules.
 //
-// Contract (mirrors apps/desktop/src/bridge.cpp and the web
+// Contract (mirrors packages/shared/bridge/bridge.cpp and the web
 // engine's GraphRig, but via the plugin's suspend handshake):
 //  - Grid dims are read from packages/core/include/openaxe/grid_config.h
 //    (scripts/check-grid-dims.mjs), never hardcoded.

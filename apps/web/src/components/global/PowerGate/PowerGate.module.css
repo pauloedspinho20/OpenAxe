@@ -14,7 +14,41 @@
   background: var(--chassis);
 }
 
+/* Cymatics backdrop (src/visuals/hero): fixed behind the gate, faded in
+   once it renders, with a soft pool of chassis behind the controls. */
+.backdrop {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 1.2s ease;
+}
+
+.backdrop::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    ellipse 520px 70% at 50% 55%,
+    color-mix(in srgb, var(--chassis) 85%, transparent) 0%,
+    color-mix(in srgb, var(--chassis) 55%, transparent) 55%,
+    transparent 100%
+  );
+}
+
+.backdropLive {
+  opacity: var(--backdrop-opacity, 1);
+}
+
+/* Room for the knob's frequency readout above the lettering. */
+.logoKnob {
+  width: 200px;
+  margin-bottom: var(--sp-5);
+}
+
 .heroWrapper {
+  position: relative;
+  z-index: 1;
   width: min(440px, 100%);
   margin: auto 0;
   display: flex;

@@ -70,6 +70,7 @@ struct RigSwitch::Impl {
   std::vector<float> old_l_;
   std::vector<float> old_r_;
   std::vector<float> positions_;
+  std::vector<float> in_gain_;
   std::vector<float> zeros_;
   int scratch_frames_ = 0;
 
@@ -135,6 +136,9 @@ struct RigSwitch::Impl {
     old_ = std::move(live_);
     live_.reset(staged);
     current_.store(staged, std::memory_order_release);
+    // The loop belongs to the preset being left: it fades out inside the crossfade
+    // instead of playing on through the drain, which is for tails.
+    old_->PushLooperCommand(dsp::LooperCommand::kClear, 0);
     fade_pos_ = 0;
     drain_pos_ = 0;
     active_.store(true, std::memory_order_release);
@@ -194,6 +198,7 @@ bool RigSwitch::Commit(std::unique_ptr<engine::AudioEngine>& staged, double samp
   s.old_l_.assign(frames, 0.0f);
   s.old_r_.assign(frames, 0.0f);
   s.positions_.assign(frames, 0.0f);
+  s.in_gain_.assign(frames, 0.0f);
   s.zeros_.assign(frames, 0.0f);
   s.scratch_frames_ = max_block_size;
 
@@ -244,10 +249,28 @@ void RigSwitch::Process(const float* const* input, int input_channels,
       s.in_l_[static_cast<size_t>(i)] = l * in_gain;
       s.in_r_[static_cast<size_t>(i)] = (mono_in ? l : (in_r ? in_r[i] : 0.0f)) * in_gain;
       s.positions_[static_cast<size_t>(i)] = t;
+      s.in_gain_[static_cast<size_t>(i)] = in_gain;
     }
     const float* old_in[2] = {s.in_l_.data(), s.in_r_.data()};
     float* old_out[2] = {s.old_l_.data(), s.old_r_.data()};
-    s.old_->Process(old_in, 2, old_out, 2, n);
+    // IN 2..4 read the interface themselves, so they need the same fade-out.
+    engine::HardwareIo old_hardware;
+    old_hardware.in = hardware.in;
+    old_hardware.in_channels = hardware.in_channels;
+    old_hardware.rails_only = true;
+    old_hardware.rail_gain = s.in_gain_.data();
+    s.old_->Process(old_in, 2, old_out, 2, n, old_hardware);
+    // Blend the rail port buffers too: a front end that owns the final mix
+    // (OpenAxeGlobalMixer) reads those instead of `output`.
+    for (int p = 0; p < graph::kMaxRailOutputs; ++p) {
+      float *old_l, *old_r, *new_l, *new_r;
+      if (!s.old_->RailOutputBuffers(p, n, old_l, old_r) ||
+          !s.live_->RailOutputBuffers(p, n, new_l, new_r)) {
+        continue;
+      }
+      s.xfade_l_.processAutomated(old_l, new_l, s.positions_.data(), new_l, n);
+      s.xfade_r_.processAutomated(old_r, new_r, s.positions_.data(), new_r, n);
+    }
     if (output && output_channels >= 1 && output[0]) {
       if (!mono_out && output_channels >= 2 && output[1]) {
         s.xfade_l_.processAutomated(s.old_l_.data(), output[0], s.positions_.data(), output[0], n);
@@ -277,6 +300,18 @@ void RigSwitch::Process(const float* const* input, int input_channels,
     const float* silence[2] = {s.zeros_.data(), s.zeros_.data()};
     float* old_out[2] = {s.old_l_.data(), s.old_r_.data()};
     s.old_->Process(silence, 2, old_out, 2, n);
+    for (int p = 0; p < graph::kMaxRailOutputs; ++p) {
+      float *old_l, *old_r, *new_l, *new_r;
+      if (!s.old_->RailOutputBuffers(p, n, old_l, old_r) ||
+          !s.live_->RailOutputBuffers(p, n, new_l, new_r)) {
+        continue;
+      }
+      for (int i = 0; i < n; ++i) {
+        const float e = s.DrainEnvelope(s.drain_pos_ + i);
+        new_l[i] += old_l[i] * e;
+        new_r[i] += old_r[i] * e;
+      }
+    }
     if (output && output_channels >= 1 && output[0]) {
       if (!mono_out && output_channels >= 2 && output[1]) {
         for (int i = 0; i < n; ++i) {
@@ -320,6 +355,10 @@ std::unique_ptr<engine::AudioEngine> RigSwitch::TakeStagedEngine() {
     // id AND kind, so stale ids degrade to unbound-with-memory, never to a
     // wrong binding. Control thread, engine not processed - Tier-2 safe.
     engine->ClearTopology();
+    // Nor may it start on its last rig's scene, or with channels nobody asked for:
+    // each rig turns these on for itself, and channels have to come first (#730).
+    engine->DisableScenes();
+    engine->DisableChannels();
     return engine;
   }
   return std::make_unique<engine::AudioEngine>();
@@ -352,6 +391,7 @@ void RigSwitch::Clear() {
   s.old_l_.clear();
   s.old_r_.clear();
   s.positions_.clear();
+  s.in_gain_.clear();
   s.zeros_.clear();
   s.scratch_frames_ = 0;
   s.ReclaimInternal();

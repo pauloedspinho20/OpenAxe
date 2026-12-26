@@ -24,6 +24,9 @@ packages/core/build/
 
 # VST3 build tree (repopulated on every build)
 packages/vst3/build/
+
+# packages/shared test build (packages/shared/CMakeLists.txt)
+packages/shared/build/
 packages/vst3/build-tsan/
 
 # Native desktop build tree (apps/desktop/CMakeLists.txt + FetchContent deps)
@@ -75,3 +78,9 @@ dist-release/
 # public/ on every dev/build start (Media Center tab viewer, issue #205).
 apps/web/public/font/
 apps/web/public/soundfont/
+
+# Self-hosted MediaPipe vision .task models downloaded via scripts/fetch-mediapipe-models.mjs (#663).
+apps/web/public/mediapipe/models/
+
+# Astro generated types (apps/landing)
+.astro/

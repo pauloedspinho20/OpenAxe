@@ -7,7 +7,7 @@
  *   Text tabs and collapse toggle so the sheet keeps the screen.
  */
 import { model, type Settings } from '@coderline/alphatab'
-import { ButtonGroup, HardwareButton, type IconProps, Select } from '@openaxe/ui'
+import { ButtonGroup, HardwareButton, type IconProps, InputField, Select } from '@openaxe/ui'
 import { useRef, useState, type ComponentType, type ReactNode } from 'react'
 
 import { ChordLibrary } from './ChordLibrary'
@@ -346,7 +346,7 @@ function TextField({
   return (
     <label className={t.textField} title={label}>
       <Icon size={16} />
-      <input
+      <InputField
         value={draft ?? value}
         placeholder={placeholder}
         aria-label={label}
@@ -1054,7 +1054,7 @@ export function TabToolbox(p: ToolboxProps) {
 
   if (layout === 'dock') {
     return (
-      <section className={t.editDock} aria-label="Edit dock">
+      <section className={t.editDock} aria-label="Edit dock" data-tour="tab-toolbox">
         <div
           ref={railRef}
           className={t.editDockBar}
@@ -1098,7 +1098,11 @@ export function TabToolbox(p: ToolboxProps) {
   }
 
   return (
-    <aside className={`${t.toolbox} ${activeGroup ? t.toolboxOpen : ''}`} aria-label="Edit tools">
+    <aside
+      className={`${t.toolbox} ${activeGroup ? t.toolboxOpen : ''}`}
+      aria-label="Edit tools"
+      data-tour="tab-toolbox"
+    >
       <div
         ref={railRef}
         className={t.rail}

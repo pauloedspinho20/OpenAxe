@@ -167,7 +167,7 @@ export function RecordingPanel(p: RecordingPanelProps) {
   )
   if (p.bare) return body
   return (
-    <details className={t.sideSection} open={!!p.sync}>
+    <details className={t.sideSection} open={!!p.sync} data-tour="tab-recording">
       <summary>
         <I.SyncIcon size={14} /> Recording sync
         {p.sync && <span className={t.sideBadge}>{points.length} pts</span>}

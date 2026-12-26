@@ -122,4 +122,47 @@ describe('HardwareButton', () => {
     expect(button).toHaveClass(styles.accent)
     expect(button).toHaveClass('customCls')
   })
+
+  it('renders a link with the button look when href is set', () => {
+    render(
+      <HardwareButton
+        label="Docs"
+        href="/docs"
+        variant="accent"
+        ariaCurrent="page"
+        className="navCls"
+      />,
+    )
+    const link = screen.getByRole('link', { name: 'Docs' })
+    expect(link.tagName).toBe('A')
+    expect(link).toHaveAttribute('href', '/docs')
+    expect(link).toHaveAttribute('aria-current', 'page')
+    expect(link).toHaveClass(styles.button, styles.accent, styles.active, 'navCls')
+    expect(link).not.toHaveAttribute('type')
+    expect(link).not.toHaveAttribute('aria-pressed')
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+
+  it('adds safe rel for new-tab links, keeps an explicit rel, and supports download', () => {
+    const { rerender } = render(
+      <HardwareButton label="GitHub" href="https://github.com" target="_blank" />,
+    )
+    const link = screen.getByRole('link', { name: 'GitHub' })
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+
+    rerender(<HardwareButton label="GitHub" href="https://github.com" target="_blank" rel="me" />)
+    expect(link).toHaveAttribute('rel', 'me')
+
+    rerender(<HardwareButton label="Get it" href="/app.dmg" download="openaxe.dmg" />)
+    expect(screen.getByRole('link', { name: 'Get it' })).toHaveAttribute('download', 'openaxe.dmg')
+  })
+
+  it('renders a disabled link without href', () => {
+    render(<HardwareButton label="Soon" href="/later" disabled />)
+    const el = screen.getByText('Soon').closest('a')
+    expect(el).not.toBeNull()
+    expect(el).not.toHaveAttribute('href')
+    expect(el).toHaveAttribute('aria-disabled', 'true')
+  })
 })

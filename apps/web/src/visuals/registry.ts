@@ -1,14 +1,25 @@
+import { armillary } from './scenes/armillary/definition'
+import { auraSmoke } from './scenes/auraSmoke/definition'
+import { cinematicDof } from './scenes/cinematicDof/definition'
+import { cloudLab } from './scenes/cloudLab/definition'
 import { cymatics } from './scenes/cymatics/definition'
 import { digitalCore } from './scenes/digitalCore/definition'
 import { distilledCube } from './scenes/distilledCube/definition'
 import { fluidSim } from './scenes/fluidSim/definition'
 import { ferrofluid } from './scenes/ferrofluid/definition'
 import { fractalStudio } from './scenes/fractalStudio/definition'
+import { glassFractal } from './scenes/glassFractal/definition'
+import { holoFish } from './scenes/holoFish/definition'
 import { holoGrid } from './scenes/holoGrid/definition'
+import { kifsFractal } from './scenes/kifsFractal/definition'
+import { layeredMatter } from './scenes/layeredMatter/definition'
+import { liquidBlobs } from './scenes/liquidBlobs/definition'
 import { neonKaleidoscope } from './scenes/neonKaleidoscope/definition'
 import { neuralBrain } from './scenes/neuralBrain/definition'
+import { phaseTransition } from './scenes/phaseTransition/definition'
 import { physarum } from './scenes/physarum/definition'
 import { plasmaGlobe } from './scenes/plasmaGlobe/definition'
+import { playerOutlineScene } from './scenes/playerOutline/definition'
 import { proceduralFire } from './scenes/proceduralFire/definition'
 import { quantumCore } from './scenes/quantumCore/definition'
 import { singularity } from './scenes/singularity/definition'
@@ -35,6 +46,17 @@ export const SCENES: readonly SceneDefinition[] = [
   physarum,
   ferrofluid,
   singularity,
+  cloudLab,
+  cinematicDof,
+  phaseTransition,
+  auraSmoke,
+  layeredMatter,
+  holoFish,
+  liquidBlobs,
+  armillary,
+  glassFractal,
+  kifsFractal,
+  playerOutlineScene,
 ]
 
 export function findScene(id: string | null | undefined): SceneDefinition {

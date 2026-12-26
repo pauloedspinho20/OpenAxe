@@ -5,18 +5,22 @@ fallback), one global control panel, presets, MIDI learn and recording.
 
 ## Layout
 
-| Path                      | What it does                                                                |
-| ------------------------- | --------------------------------------------------------------------------- |
-| `audio/FeatureEngine.ts`  | Turns analyser taps into 0..1 features each frame (volume, pitch, timbre)   |
-| `audio/features.ts`       | The feature ids, labels and descriptions every scene can use                |
-| `modulation.ts`           | Applies audio routes (feature → param, amount, curve, smoothing) to params  |
-| `engine/VisualsEngine.ts` | Owns the renderer and the frame loop, loads scenes, catches shader errors   |
-| `engine/recorder.ts`      | Live recording of the canvas plus the monitor mix (MediaRecorder)           |
-| `types.ts`                | The scene contract                                                          |
-| `registry.ts`             | The list of scenes shown in the view                                        |
-| `visualsStore.ts`         | Persisted state: per-scene params and routes, presets, audio settings, MIDI |
-| `VisualsView.tsx`, `ui/`  | The view and the generic control panel                                      |
-| `scenes/<name>/`          | One folder per scene: `definition.ts` (data) and `scene.ts` (three.js code) |
+| Path                      | What it does                                                                          |
+| ------------------------- | ------------------------------------------------------------------------------------- |
+| `audio/FeatureEngine.ts`  | Turns analyser taps into 0..1 features each frame (volume, pitch, timbre)             |
+| `audio/features.ts`       | The feature ids, labels and descriptions every scene can use                          |
+| `modulation.ts`           | Applies audio and motion routes (feature → param, amount, curve, smoothing) to params |
+| `motionPresets.ts`        | Tuned opt-in starting motion routes for flagship scenes (PRD §6.3 V4)                 |
+| `engine/VisualsEngine.ts` | Owns the renderer and the frame loop, loads scenes, catches shader errors             |
+| `engine/recorder.ts`      | Live recording of the canvas plus the monitor mix (MediaRecorder)                     |
+| `engine/glslStage.ts`     | Runs scenes written in plain GLSL and copies their frame to the host canvas           |
+| `engine/dragSpin.ts`      | Turns an object by dragging, with inertia                                             |
+| `types.ts`                | The scene contract                                                                    |
+| `sceneParams.ts`          | Short builders for `definition.ts`, and a typed reader for the values                 |
+| `registry.ts`             | The list of scenes shown in the view                                                  |
+| `visualsStore.ts`         | Persisted state: per-scene params and routes, presets, audio settings, MIDI           |
+| `VisualsView.tsx`, `ui/`  | The view and the generic control panel                                                |
+| `scenes/<name>/`          | One folder per scene: `definition.ts` (data) and `scene.ts` (three.js code)           |
 
 ## Adding a scene
 
@@ -33,7 +37,9 @@ fallback), one global control panel, presets, MIDI learn and recording.
 2. Create `scenes/<name>/scene.ts` exporting `createScene(ctx)`. The scene
    owns everything it renders and calls `renderer.render` (or its own
    `PostProcessing`) inside `update(frame)`. `frame.params` holds the
-   modulated values; `frame.audio` the raw features. Integrate speeds over
+   modulated values; `frame.audio` the raw features; `frame.motion` the optional
+   smoothed motion features and privacy-safe landmarks (never camera pixels)
+   when camera control is active. Integrate speeds over
    time (`phase += dt * speed`) so a modulated speed never makes motion jump
    backwards. Restore any renderer state you change, and free everything in
    `dispose()`.
@@ -43,6 +49,16 @@ fallback), one global control panel, presets, MIDI learn and recording.
    [docs/known-issues.md](../../../../docs/known-issues.md) first: most
    shader mistakes only show up when WebGPU compiles the WGSL, and the view
    shows that error over the stage.
+
+### Scenes in plain GLSL
+
+`WebGPURenderer` can't run GLSL shaders. Prefer TSL; for a scene that is mostly
+large hand-written GLSL (ray marchers, fluid solvers), use `GlslStage`. It draws
+with a private WebGL2 renderer and `present()` copies the frame to the host
+canvas, so sizing, recording and the frame loop work as usual. Hand every GPU
+resource to `stage.own()`, call `stage.assertShaders()` after the first frame so
+a broken shader reaches the view, and never read the pointer or window size
+directly. `scenes/liquidBlobs/` is a small example.
 
 Scenes ported from someone else's work keep the author's credit and licence
 in `credit`, and the PR notes the source.

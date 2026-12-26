@@ -3,7 +3,8 @@
  * the staves, scale, bars per row and margins - then alphaTab's print view
  * (the browser's print dialog also saves a PDF).
  */
-import { Dialog, HardwareButton, Select } from '@openaxe/ui'
+import { Dialog, HardwareButton, HelpIcon, Select } from '@openaxe/ui'
+import { startTour } from '../../onboarding/tourRunner'
 import { useState } from 'react'
 
 import styles from '../MediaCenter.module.css'
@@ -67,8 +68,18 @@ export function PrintOptions({ tracks, shown, profile, onPrint, onClose }: Print
       ariaLabel="Print options"
       width="min(720px, 94vw)"
       mobilePresentation="sheet"
+      headerActions={
+        <HardwareButton
+          size="small"
+          icon={<HelpIcon size={14} />}
+          iconOnly
+          label="Tour this dialog"
+          title="Tour TABS View"
+          onClick={() => void startTour('tabs')}
+        />
+      }
     >
-      <span className={styles.dim}>
+      <span className={styles.dim} data-tour="tab-print-options">
         Choose what goes on the page; “Save as PDF” is in the print dialog.
       </span>
       <div className={t.printGrid}>

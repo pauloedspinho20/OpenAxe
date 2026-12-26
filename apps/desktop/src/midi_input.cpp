@@ -1,5 +1,7 @@
 #include "midi_input.h"
 
+#include "openaxe/midi.h"
+
 #include <libremidi/libremidi.hpp>
 
 #include <algorithm>
@@ -36,112 +38,6 @@ int64_t ArrivalNs(int64_t stamp) {
 }
 
 }  // namespace
-
-int32_t ScheduleMidiOffset(int64_t msg_ns, const AudioCallbackClock& clock) {
-  if (clock.start_ns <= 0 || clock.frames == 0 || clock.rate == 0) return 0;
-  const int64_t since = msg_ns - clock.start_ns;
-  if (since <= 0) return 0;
-  const double period_ns = static_cast<double>(clock.frames) * 1e9 / clock.rate;
-  if (static_cast<double>(since) > 4.0 * period_ns) return 0;
-  const auto frames = static_cast<int64_t>(std::llround(static_cast<double>(since) * clock.rate / 1e9));
-  return static_cast<int32_t>(std::min<int64_t>(frames, 2 * static_cast<int64_t>(clock.frames)));
-}
-
-// ── MidiRouter ─────────────────────────────────────────────────────────────
-
-MidiRouter::MidiRouter(Sinks sinks) : sinks_(std::move(sinks)) {}
-
-std::string MidiRouter::AddPort(const std::string& name, uint64_t handle) {
-  std::lock_guard<std::mutex> lock(mutex_);
-  const std::string base = name.empty() ? std::string("MIDI input") : name;
-  std::string id = base;
-  for (int n = 2;; ++n) {
-    const bool taken = std::any_of(ports_.begin(), ports_.end(),
-                                   [&](const Port& p) { return p.info.id == id; });
-    if (!taken) break;
-    id = base + " #" + std::to_string(n);
-  }
-  ports_.push_back({{id, id}, handle});
-  version_.fetch_add(1, std::memory_order_release);
-  return id;
-}
-
-void MidiRouter::RemovePort(const std::string& name, uint64_t handle) {
-  std::unique_lock<std::mutex> lock(mutex_);
-  const std::string base = name.empty() ? std::string("MIDI input") : name;
-  auto it = std::find_if(ports_.begin(), ports_.end(), [&](const Port& p) {
-    return p.handle == handle && (p.info.id == base || p.info.id.rfind(base + " #", 0) == 0);
-  });
-  if (it == ports_.end()) {
-    it = std::find_if(ports_.begin(), ports_.end(), [&](const Port& p) { return p.info.id == base; });
-  }
-  if (it == ports_.end()) return;
-  const bool was_routed = RoutesLocked(it->info.id);
-  ports_.erase(it);
-  version_.fetch_add(1, std::memory_order_release);
-  // Notes the unplugged device was holding would otherwise sustain forever.
-  if (was_routed && sinks_.all_notes_off) sinks_.all_notes_off();
-}
-
-bool MidiRouter::RoutesLocked(const std::string& id) const {
-  return selected_.empty() || selected_ == id;
-}
-
-void MidiRouter::OnMessage(const std::string& id, const uint8_t* data, size_t size, int64_t ns) {
-  if (!data || size == 0) return;
-  std::lock_guard<std::mutex> lock(mutex_);
-  if (!RoutesLocked(id)) return;
-  // Under the lock: the core's MIDI queue takes one producer at a time, and
-  // each port's messages arrive on its own backend thread.
-  if (sinks_.synth) sinks_.synth(data, static_cast<int>(size), ns);
-  if (events_.size() >= kMaxUiEvents) {
-    events_.pop_front();
-    ++dropped_;
-  }
-  events_.push_back({id, std::vector<uint8_t>(data, data + size), ns});
-}
-
-std::vector<MidiPortInfo> MidiRouter::Ports() const {
-  std::lock_guard<std::mutex> lock(mutex_);
-  std::vector<MidiPortInfo> out;
-  out.reserve(ports_.size());
-  for (const Port& p : ports_) out.push_back(p.info);
-  return out;
-}
-
-uint64_t MidiRouter::PortsVersion() const { return version_.load(std::memory_order_acquire); }
-
-void MidiRouter::Select(const std::string& id) {
-  std::lock_guard<std::mutex> lock(mutex_);
-  if (id == selected_) return;
-  // Any port that fed the synth under the old selection and won't under the
-  // new one may be holding notes: release them.
-  bool loses_a_feed = false;
-  for (const Port& p : ports_) {
-    if (RoutesLocked(p.info.id) && !(id.empty() || id == p.info.id)) loses_a_feed = true;
-  }
-  selected_ = id;
-  if (loses_a_feed && sinks_.all_notes_off) sinks_.all_notes_off();
-}
-
-std::string MidiRouter::Selected() const {
-  std::lock_guard<std::mutex> lock(mutex_);
-  return selected_;
-}
-
-std::vector<MidiUiEvent> MidiRouter::TakeEvents(size_t max) {
-  std::lock_guard<std::mutex> lock(mutex_);
-  const size_t n = std::min(max, events_.size());
-  std::vector<MidiUiEvent> out(std::make_move_iterator(events_.begin()),
-                               std::make_move_iterator(events_.begin() + static_cast<std::ptrdiff_t>(n)));
-  events_.erase(events_.begin(), events_.begin() + static_cast<std::ptrdiff_t>(n));
-  return out;
-}
-
-uint64_t MidiRouter::DroppedUiEvents() const {
-  std::lock_guard<std::mutex> lock(mutex_);
-  return dropped_;
-}
 
 // ── MidiInput (libremidi) ──────────────────────────────────────────────────
 

@@ -61,7 +61,7 @@ function renderDialog(over: Record<string, unknown> = {}) {
 describe('components/SettingsDialog', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    // Explicit, not just clearAllMocks: these are vi.fn(() => …) from the
+    // Explicit, not just clearAllMocks: these are vi.fn(() => ) from the
     // module factory, so a return value set by one test survives into the
     // next one and quietly changes which branch renders.
     vi.mocked(getShellKind).mockReturnValue('web')
@@ -87,6 +87,19 @@ describe('components/SettingsDialog', () => {
       expect(screen.getByRole('button', { name: 'Clear Cache' })).toBeInTheDocument()
       expect(screen.queryByLabelText('Input device')).not.toBeVisible()
       expect(useSettingsStore.getState().settingsTab).toBe('storage')
+    })
+
+    it('has a Camera tab, except in a plugin', () => {
+      useSettingsStore.setState({ settingsTab: 'camera' })
+      const { unmount } = renderDialog()
+      expect(screen.getByRole('tabpanel', { name: 'Camera' })).toBeVisible()
+      expect(screen.getByRole('button', { name: 'Start Camera' })).toBeInTheDocument()
+      unmount()
+
+      vi.mocked(getShellKind).mockReturnValue('plugin')
+      renderDialog()
+      expect(screen.queryByRole('tab', { name: 'Camera' })).toBeNull()
+      expect(screen.getByRole('tabpanel', { name: 'Audio' })).toBeVisible()
     })
 
     it('moves between tabs with the arrow keys', () => {
@@ -239,15 +252,12 @@ describe('components/SettingsDialog', () => {
       expect(container.textContent).toContain('Connect your Tone3000 account above to download')
     })
 
-    it('confirms before overwriting bank slots rather than doing it on one click', async () => {
-      // seedFactoryPack assigns the pack's bank slots unconditionally, so from
-      // Settings — unlike first run, where the banks are empty — this can
-      // replace slots the user has customised. Say so, and make them confirm.
+    it('says where the presets go and asks before downloading', async () => {
       connect()
       renderDialog()
       fireEvent.click(screen.getByRole('button', { name: 'Download Factory Pack' }))
 
-      expect(screen.getByText(/replacing whatever is in those slots/i)).toBeInTheDocument()
+      expect(screen.getByText(/first empty places of your preset list/i)).toBeInTheDocument()
       expect(downloadFactoryPack).not.toHaveBeenCalled()
     })
 
@@ -337,7 +347,7 @@ describe('components/SettingsDialog', () => {
 
       rerender(<SettingsDialog {...props} open={false} />)
       rerender(<SettingsDialog {...props} open />)
-      expect(screen.getByRole('button', { name: 'Downloading 2/9…' })).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Downloading 2/9' })).toBeDisabled()
 
       await act(async () => {
         finish({ downloaded: 9, skipped: 0, failed: [], placedPresets: 3 })
@@ -457,6 +467,19 @@ describe('components/SettingsDialog', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Reset guided tours' }))
       expect(reset).toHaveBeenCalledTimes(1)
       expect(screen.getByText(/Guided tours reset/)).toBeInTheDocument()
+    })
+  })
+
+  describe('header', () => {
+    it('renders the performance widget in the dialog header next to the help button', () => {
+      const { container } = renderDialog()
+      const perf = container.querySelector('[data-tour="header-perf"]')
+      const helpBtn = screen.getByRole('button', { name: 'Tour this dialog' })
+      expect(perf).toBeInTheDocument()
+      expect(perf?.parentElement).toBe(helpBtn.parentElement)
+      expect(perf).toHaveTextContent('CPU')
+      expect(perf).toHaveTextContent('MEM')
+      expect(perf).toHaveTextContent('LAT')
     })
   })
 })

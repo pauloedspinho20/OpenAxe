@@ -1,0 +1,92 @@
+# Android CI build (issue #565, epic #17): builds the React UI, cross-compiles
+# packages/core + packages/shared with the Android NDK (arm64-v8a + x86_64),
+# runs Gradle unit tests, and assembles the release APK.
+name: Android Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, dev]
+    paths:
+      - 'apps/android/**'
+      - 'apps/web/**'
+      - 'packages/core/**'
+      - 'packages/shared/**'
+      - 'packages/ui/**'
+      - 'VERSION'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - '.github/workflows/android.yml'
+  pull_request:
+    branches: [main, dev]
+    paths:
+      - 'apps/android/**'
+      - 'apps/web/**'
+      - 'packages/core/**'
+      - 'packages/shared/**'
+      - 'packages/ui/**'
+      - 'VERSION'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - '.github/workflows/android.yml'
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    if: github.event.pull_request.draft != true
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install ninja
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build cmake
+
+      - name: Install Android SDK & NDK packages
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-36" \
+            "build-tools;36.0.0" \
+            "ndk;30.0.16248370"
+
+      - name: Cache Gradle
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-android-${{ hashFiles('apps/android/**/*.gradle*', 'apps/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-android-
+
+      - uses: ./.github/actions/setup-js
+
+      - name: Build web UI
+        env:
+          OPENAXE_SKIP_VISION_MODELS: '1'
+        run: pnpm --filter @openaxe/web build
+
+      - name: Gradle unit tests & release APK
+        working-directory: apps/android
+        run: ./gradlew :app:testDebugUnitTest :app:assembleRelease
+
+      - name: Upload unsigned APK (push / dispatch)
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          name: openaxe-android-unsigned-apk
+          path: apps/android/app/build/outputs/apk/release/*.apk
+          retention-days: 7

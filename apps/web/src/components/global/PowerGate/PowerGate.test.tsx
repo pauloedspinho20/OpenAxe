@@ -16,6 +16,9 @@ vi.mock('@/native/openaxe', () => ({
   shellOwnsAudioDevice: vi.fn(() => false),
 }))
 
+// The cymatics backdrop needs WebGPU/WebGL2, which jsdom has neither of.
+vi.mock('@/visuals/hero/CymaticsBackdrop', () => ({ CymaticsBackdrop: () => null }))
+
 vi.mock('@/hooks/useUpdateCheck', () => ({
   useUpdateCheck: vi.fn(() => ({
     latest: null,
@@ -82,6 +85,59 @@ describe('PowerGate', () => {
     clearStartMuted()
   })
 
+  describe('Enter', () => {
+    beforeEach(() => useGraphStore.getState().setMasterMuted(false))
+    afterEach(() => {
+      clearStartMuted()
+      useGraphStore.getState().setMasterMuted(false)
+    })
+    const muted = () => useGraphStore.getState().masterMuted
+
+    it('powers on, and with Shift starts muted', () => {
+      const onPowerOn = vi.fn()
+      render(<PowerGate {...baseProps} onPowerOn={onPowerOn} />)
+      fireEvent.keyDown(document.body, { key: 'Enter' })
+      expect(onPowerOn).toHaveBeenCalledTimes(1)
+      expect(muted()).toBe(false)
+      fireEvent.keyDown(document.body, { key: 'Enter', shiftKey: true })
+      expect(onPowerOn).toHaveBeenCalledTimes(2)
+      expect(muted()).toBe(true)
+      expect(isStartMuted()).toBe(true)
+    })
+
+    it('follows the "Power on muted" setting', () => {
+      useSettingsStore.setState({ powerOnMuted: true })
+      render(<PowerGate {...baseProps} />)
+      fireEvent.keyDown(document.body, { key: 'Enter' })
+      expect(muted()).toBe(true)
+    })
+
+    it('leaves Enter to a focused control, and Shift+Enter on POWER ON starts muted', () => {
+      const onPowerOn = vi.fn()
+      render(<PowerGate {...baseProps} onPowerOn={onPowerOn} />)
+      fireEvent.keyDown(screen.getByRole('button', { name: 'Connect TONE3000' }), { key: 'Enter' })
+      fireEvent.keyDown(screen.getByRole('combobox', { name: 'Input device' }), { key: 'Enter' })
+      expect(onPowerOn).not.toHaveBeenCalled()
+      fireEvent.keyDown(screen.getByRole('button', { name: 'POWER ON' }), {
+        key: 'Enter',
+        shiftKey: true,
+      })
+      expect(onPowerOn).toHaveBeenCalledTimes(1)
+      expect(muted()).toBe(true)
+    })
+
+    it('does nothing while starting, once ready, or when held down', () => {
+      const onPowerOn = vi.fn()
+      const { rerender } = render(<PowerGate {...baseProps} onPowerOn={onPowerOn} />)
+      fireEvent.keyDown(document.body, { key: 'Enter', repeat: true })
+      rerender(<PowerGate {...baseProps} status="starting" onPowerOn={onPowerOn} />)
+      fireEvent.keyDown(document.body, { key: 'Enter' })
+      rerender(<PowerGate {...baseProps} status="ready" onPowerOn={onPowerOn} />)
+      fireEvent.keyDown(document.body, { key: 'Enter' })
+      expect(onPowerOn).not.toHaveBeenCalled()
+    })
+  })
+
   describe('built-in mic + speakers (issue #422)', () => {
     const builtIn = () =>
       useIOStore.setState({
@@ -128,7 +184,7 @@ describe('PowerGate', () => {
 
   it('disables the power buttons while starting', () => {
     render(<PowerGate {...baseProps} status="starting" />)
-    expect(screen.getByRole('button', { name: 'Starting…' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Starting' })).toBeDisabled()
   })
 
   it('reports a latency change', () => {
@@ -142,17 +198,14 @@ describe('PowerGate', () => {
   it('connects to Tone3000 when not connected', () => {
     const connect = vi.spyOn(useTone3000Auth.getState(), 'connect')
     render(<PowerGate {...baseProps} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Connect' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Connect TONE3000' }))
     expect(connect).toHaveBeenCalled()
   })
 
-  it('disconnects when already connected', () => {
-    vi.spyOn(useTone3000Auth.getState(), 'disconnect')
+  it('hides the Tone3000 connect button when already connected', () => {
     useTone3000Auth.setState({ status: 'connected', user: { username: 'bob' } as never })
     render(<PowerGate {...baseProps} />)
-    expect(screen.getByText('TONE3000 - Connected as bob')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }))
-    expect(useTone3000Auth.getState().disconnect).toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: 'Connect TONE3000' })).not.toBeInTheDocument()
   })
 
   it('shows an auth error hint', () => {
@@ -281,5 +334,20 @@ describe('PowerGate', () => {
       expect(isStartMuted()).toBe(false)
       expect(onPowerOn).toHaveBeenCalledTimes(1)
     })
+  })
+
+  it('puts the turnable logo knob in the hero', () => {
+    render(<PowerGate {...baseProps} />)
+    const knob = screen.getByRole('slider', { name: 'Plate frequency' })
+    const before = Number(knob.getAttribute('aria-valuenow'))
+    fireEvent.keyDown(knob, { key: 'Home' })
+    expect(Number(knob.getAttribute('aria-valuenow'))).toBe(0)
+    expect(before).not.toBe(0)
+  })
+
+  it('keeps the static logo in the plugin, which has no backdrop', () => {
+    vi.mocked(getShellKind).mockReturnValue('plugin')
+    render(<PowerGate {...baseProps} status="error" error="boom" />)
+    expect(screen.queryByRole('slider', { name: 'Plate frequency' })).toBeNull()
   })
 })

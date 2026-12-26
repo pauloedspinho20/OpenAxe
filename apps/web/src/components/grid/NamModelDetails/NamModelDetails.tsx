@@ -3,13 +3,16 @@ import type { Tone3000LibraryEntry } from '../../../tone3000/library'
 import { Tone3000Library, useTone3000Library } from '../../../tone3000/library'
 import { apiListModels } from '../../../tone3000/client'
 import { bulkDownloadToneModels } from '../../../tone3000/bulkDownload'
-import type { Tone3000Model, Tone3000Slot } from '../../../tone3000/types'
-import { Dialog, HardwareButton, OutlineButton } from '@openaxe/ui'
+import { useTone3000Browser } from '../../../tone3000/browserStore'
+import type { Gear, Tone3000Model, Tone3000Slot } from '../../../tone3000/types'
+import { Dialog, HardwareButton, HelpIcon, OutlineButton } from '@openaxe/ui'
+import { startTour } from '../../../onboarding/tourRunner'
 import { EffectParamsPanel } from '../../global/EffectParamsPanel/EffectParamsPanel'
 import type { Block } from '../../../engine/blocks/Block'
 import type { GraphRig } from '../../../engine/GraphRig'
 import { BlockMonitorControls } from '../BlockMonitorControls/BlockMonitorControls'
 import { LiveBlockPresetBar } from '../BlockPresetBar/BlockPresetBar'
+import { ChannelSelector } from '../ChannelSelector/ChannelSelector'
 import styles from './NamModelDetails.module.css'
 
 export interface NamModelDetailsProps {
@@ -85,6 +88,8 @@ export function NamModelDetails({
   const uploadedOn = formatDate(tone?.created_at ?? null)
   const resolvedSlot: Tone3000Slot = slot ?? entry?.kind ?? 'model'
 
+  const openBrowser = useTone3000Browser((s) => s.openBrowser)
+  const catalogOpen = useTone3000Browser((s) => s.open)
   const libraryEntries = useTone3000Library((s) => s.entries)
   const [liveModels, setLiveModels] = useState<Tone3000Model[] | null>(null)
   const [modelsLoading, setModelsLoading] = useState(false)
@@ -256,7 +261,7 @@ export function NamModelDetails({
   }
 
   const missingCount = displayModels ? displayModels.filter((m) => !isCached(m.id)).length : 0
-  const VARIANT_LIMIT = 6
+  const VARIANT_LIMIT = 12
   const [showAllVariants, setShowAllVariants] = useState(false)
 
   useEffect(() => {
@@ -278,23 +283,62 @@ export function NamModelDetails({
       open={open}
       onClose={onClose}
       title="Model Details"
+      // Set here, not inherited: opened from the catalog, this dialog renders inside the
+      // catalog's and would pick up its wider --dialog-w.
+      width="min(760px, 100%)"
       mobilePresentation="sheet"
+      data-tour="nam-model-details"
       zIndex={zIndex}
+      headerActions={
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+          {/* Only for a block in the rig, and not when this dialog sits on the catalog already. */}
+          {block && blockId && !catalogOpen && (
+            <HardwareButton
+              size="small"
+              label="Models"
+              title="Browse the Tone3000 catalog"
+              onClick={() => {
+                // The catalog layers below this dialog, so it has to close first.
+                onClose()
+                openBrowser({ blockId, slot: resolvedSlot, gear: block.kind as Gear })
+              }}
+            />
+          )}
+          <HardwareButton
+            size="small"
+            icon={<HelpIcon size={14} />}
+            iconOnly
+            label="Tour this dialog"
+            title="Tour Block Details & Presets"
+            onClick={() => void startTour('block-details')}
+          />
+        </div>
+      }
     >
       {open && block && blockId && (
         <>
-          <LiveBlockPresetBar kind={block.kind} blockId={blockId} block={block} variant="full" />
+          <ChannelSelector
+            blockId={blockId}
+            rig={rig ?? null}
+            context={audioContext ?? null}
+            variant="list"
+          />
+          <div data-tour="block-preset-bar">
+            <LiveBlockPresetBar kind={block.kind} blockId={blockId} block={block} variant="full" />
+          </div>
           <div className={styles.controlsRow}>
             <div className={styles.controls}>
               <EffectParamsPanel key={blockId} blockId={blockId} block={block} />
             </div>
-            <BlockMonitorControls
-              active={open}
-              blockId={blockId}
-              block={block}
-              rig={rig}
-              label={kindLabel}
-            />
+            <div className={styles.group} data-tour="block-monitor">
+              <BlockMonitorControls
+                active={open}
+                blockId={blockId}
+                block={block}
+                rig={rig}
+                label={kindLabel}
+              />
+            </div>
           </div>
         </>
       )}
@@ -313,12 +357,12 @@ export function NamModelDetails({
                     disabled={bulkDownloading}
                     onClick={() => void handleDownloadMissing()}
                   >
-                    {bulkDownloading ? 'Downloading…' : `Download all (${missingCount})`}
+                    {bulkDownloading ? 'Downloading' : `Download all (${missingCount})`}
                   </OutlineButton>
                 )}
               </div>
               {bulkSummary && <p className={`label ${styles.bulkSummary}`}>{bulkSummary}</p>}
-              {modelsLoading && <p className={styles.note}>Loading variants</p>}
+
               {modelsError && <p className={styles.error}>{modelsError}</p>}
               {visibleModels && visibleModels.length > 0 && (
                 <ul className={styles.variantList}>
@@ -336,14 +380,15 @@ export function NamModelDetails({
                           {!cached ? (
                             <HardwareButton
                               size="small"
-                              label={downloadingId === String(m.id) ? 'Downloading…' : 'Download'}
+                              label={downloadingId === String(m.id) ? 'Downloading' : 'Download'}
                               disabled={downloadingId === String(m.id) || !m.model_url}
                               onClick={() => void handleDownloadOne(m)}
                             ></HardwareButton>
                           ) : (
                             <HardwareButton
                               size="small"
-                              label="Load"
+                              variant={entry?.model?.id === m.id ? 'accent' : 'default'}
+                              label={entry?.model?.id === m.id ? 'Loaded' : 'Load'}
                               disabled={!blockId || !loadTarget}
                               onClick={() => void handleLoad(m)}
                             ></HardwareButton>
