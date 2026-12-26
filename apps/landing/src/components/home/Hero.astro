@@ -3,13 +3,14 @@
  * Headline, the two ways in (browser now, or download), availability lights,
  * the #662 knob over the Cymatics scene, and the rig rising into the fold.
  */
-import { Picture } from 'astro:assets'
-import { HardwareButton, ScreenshotFrame, StatusLed } from '@openaxe/ui'
+import { HardwareButton, StatusLed } from '@openaxe/ui'
 import rig from '../../assets/screenshots/hero-rig.webp'
 import { PLATFORMS } from '../../data/platforms'
 import { WEB_APP_URL } from '../../data/site'
+import { STATS } from '../../data/stats'
 import BrandList from '../brand/BrandList.astro'
 import DemoVideo from '../DemoVideo.astro'
+import DeviceShot from '../DeviceShot.astro'
 import HeroVisual from '../../heroVisual/HeroVisual'
 
 const SECTION_VIDEO: string | undefined = undefined
@@ -27,8 +28,9 @@ const planned = PLATFORMS.filter((p) => p.status === 'planned')
           Free your <em>chains</em>
         </h1>
         <p class="sub enter" style="--enter-i: 1">
-          Neural Amp Modeler, IRs, 20+ effects, synthesizer, tabs, music theory, media player and
-          reactive visuals. Free and open source, in your browser, on your desktop or in your DAW.
+          Neural Amp Modeler, IRs, {STATS.effects} effects, synthesizer, tabs, music theory, media
+          player and reactive visuals. Free and open source, in your browser, on your desktop or in
+          your DAW.
         </p>
 
         <div class="actions enter" style="--enter-i: 2">
@@ -79,16 +81,25 @@ const planned = PLATFORMS.filter((p) => p.status === 'planned')
         {SECTION_VIDEO ? (
           <DemoVideo src={SECTION_VIDEO} poster={rig.src} label="Rig" />
         ) : (
-          <ScreenshotFrame label="Rig">
-            <Picture
-              src={rig}
-              alt="The RIG view: a full signal chain of amp, cab and effect blocks on the grid"
-              widths={[640, 960, 1440, 2000]}
-              sizes="(max-width: 1264px) calc(100vw - 2 * var(--gutter)), 1200px"
-              formats={['avif', 'webp']}
-              fallbackFormat="webp"
-            />
-          </ScreenshotFrame>
+          <>
+            {/* Three devices are too small to read on a phone: show one there. */}
+            <div class="shot-wide">
+              <DeviceShot
+                id="device-trio"
+                caption="OpenAxe on a computer, and in the browser on a tablet and a phone."
+                widths={[640, 960, 1440, 2000]}
+                sizes="(max-width: 1264px) calc(100vw - 2 * var(--gutter)), 1200px"
+              />
+            </div>
+            <div class="shot-narrow">
+              <DeviceShot
+                id="device-iphone-rig"
+                caption="OpenAxe in the browser on a phone."
+                widths={[300, 600, 800]}
+                sizes="300px"
+              />
+            </div>
+          </>
         )}
       </div>
     </div>
@@ -248,6 +259,22 @@ const planned = PLATFORMS.filter((p) => p.status === 'planned')
 
   .shot {
     padding-block: clamp(40px, 7vw, 80px);
+  }
+
+  .shot-narrow {
+    display: none;
+    max-width: 300px;
+    margin-inline: auto;
+  }
+
+  @media (max-width: 640px) {
+    .shot-wide {
+      display: none;
+    }
+
+    .shot-narrow {
+      display: block;
+    }
   }
 
   @media (max-width: 860px) {

@@ -254,3 +254,9 @@ site-search dialog {
 #starlight__search mark {
   color: var(--ink-1);
 }
+
+/* Phone mockups are tall: show them at about the size of a phone. */
+.sl-markdown-content img[src*='/device-iphone'] {
+  width: 288px;
+  margin-inline: auto;
+}

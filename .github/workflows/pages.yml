@@ -13,12 +13,14 @@ on:
     paths:
       - 'apps/landing/**'
       - 'packages/ui/**'
+      - 'scripts/check-page-meta.mjs'
       - '.github/workflows/pages.yml'
   pull_request:
     branches: [main, dev]
     paths:
       - 'apps/landing/**'
       - 'packages/ui/**'
+      - 'scripts/check-page-meta.mjs'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 
@@ -45,6 +47,9 @@ jobs:
 
       - name: Build landing
         run: pnpm --filter @openaxe/landing build
+
+      - name: Page tags check
+        run: node scripts/check-page-meta.mjs landing
 
       # PR preview as plain artifact (not Pages)
       - name: Upload preview artifact (PR only)

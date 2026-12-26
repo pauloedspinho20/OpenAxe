@@ -56,6 +56,18 @@ const mediaVarReplace = {
   },
 }
 
+/** /og-preview, a page with every sharing card, on the dev server only. */
+const ogPreview = {
+  name: 'og-preview',
+  hooks: {
+    /** @param {{ command: string, injectRoute: (route: { pattern: string, entrypoint: string }) => void }} options */
+    'astro:config:setup': ({ command, injectRoute }) => {
+      if (command === 'dev')
+        injectRoute({ pattern: '/og-preview', entrypoint: './src/dev/OgPreview.astro' })
+    },
+  },
+}
+
 // The playable rig on the home page is the web app's own RIG view
 // (apps/web/src/embed/RigEmbed.tsx). Its engine loads the WASM core and the
 // DI loops from fixed root paths, so the site serves the app's copies at the
@@ -107,6 +119,7 @@ export default defineConfig({
   outDir: 'dist',
   publicDir: 'public',
   integrations: [
+    ogPreview,
     // The user guide at /docs (src/content/docs/), re-skinned through the
     // overrides in src/starlight/ and the token mapping in styles/docs.css.
     // Pinned to a minor in package.json: overrides can break across minors.
@@ -130,7 +143,6 @@ export default defineConfig({
       head: [
         { tag: 'meta', attrs: { name: 'color-scheme', content: 'dark light' } },
         { tag: 'meta', attrs: { name: 'theme-color', content: '#101010' } },
-        { tag: 'meta', attrs: { property: 'og:image', content: `${SITE}/og-image.png` } },
         { tag: 'link', attrs: { rel: 'apple-touch-icon', href: '/icons/openaxe-180.png' } },
       ],
       components: {

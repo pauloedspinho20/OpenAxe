@@ -1,7 +1,7 @@
 {
   "name": "@openaxe/landing",
   "private": true,
-  "version": "0.24.0",
+  "version": "0.25.0",
   "description": "OpenAxe landing site — Astro (static) + @openaxe/ui, Cloudflare Pages",
   "type": "module",
   "scripts": {
@@ -12,6 +12,7 @@
     "format:check": "prettier --ignore-path ../../.prettierignore --check .",
     "fetch:releases": "node scripts/fetch-releases.mjs",
     "fetch:github": "node scripts/fetch-github.mjs",
+    "build:mockups": "node scripts/build-device-mockups.mjs",
     "capture:screenshots": "node scripts/capture-screenshots.mjs",
     "capture:videos": "node scripts/capture-demo-videos.mjs",
     "media:audit": "node scripts/scan-media-spots.mjs",

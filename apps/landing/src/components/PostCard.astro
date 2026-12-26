@@ -7,7 +7,7 @@
 import { Picture } from 'astro:assets'
 import { RackCard } from '@openaxe/ui'
 import type { Post } from '../data/blog'
-import { ogImagePath } from '../data/features'
+import { ogImageFor } from '../lib/ogCards'
 import { formatDate, isoDay, postPath, readingMinutes } from '../lib/blog'
 
 interface Props {
@@ -19,6 +19,7 @@ interface Props {
 
 const { post, headingLevel = 2, eager = false } = Astro.props
 const { data } = post
+const cardImage = data.cover ? '' : (await ogImageFor(postPath(post.id))).image
 ---
 
 <RackCard
@@ -41,7 +42,7 @@ const { data } = post
   ) : (
     <img
       slot="media"
-      src={ogImagePath(postPath(post.id))}
+      src={cardImage}
       alt=""
       width="1200"
       height="630"

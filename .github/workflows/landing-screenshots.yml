@@ -60,7 +60,7 @@ jobs:
           BASE: ${{ inputs.base }}
           ONLY: ${{ inputs.only }}
         run: |
-          paths="apps/landing/src/assets/screenshots apps/landing/public/og-image.png"
+          paths="apps/landing/src/assets/screenshots apps/landing/src/assets/devices"
           if [ -z "$(git status --porcelain -- $paths)" ]; then
             echo "The screenshots haven't changed; nothing to open."
             exit 0

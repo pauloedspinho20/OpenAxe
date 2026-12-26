@@ -3,7 +3,8 @@
  * Everything a page tells search engines and link previews. Every URL is built
  * from `site` in astro.config.mjs, so no host is written anywhere else.
  */
-import { cleanPath, DEFAULT_OG_IMAGE, DEFAULT_OG_IMAGE_ALT, SITE_NAME } from '../data/site'
+import { cleanPath, SITE_NAME } from '../data/site'
+import { ogImageFor } from '../lib/ogCards'
 
 export interface Props {
   /** Full page title, as it should appear in the tab and search results. */
@@ -12,8 +13,6 @@ export interface Props {
   /** Shorter title/description for link previews; default to the above. */
   ogTitle?: string
   ogDescription?: string
-  image?: string
-  imageAlt?: string
   type?: 'website' | 'article'
   /** Structured data objects, each emitted as its own JSON-LD script. */
   jsonLd?: readonly object[]
@@ -25,14 +24,14 @@ const {
   description,
   ogTitle = title,
   ogDescription = description,
-  image = DEFAULT_OG_IMAGE,
-  imageAlt = DEFAULT_OG_IMAGE_ALT,
   type = 'website',
   jsonLd = [],
   noindex = false,
 } = Astro.props
 
 const canonical = new URL(cleanPath(Astro.url.pathname), Astro.site).href
+// Every page's card is listed in lib/ogCards.ts; one without a card fails the build.
+const { image, alt: imageAlt } = await ogImageFor(cleanPath(Astro.url.pathname))
 const imageUrl = new URL(image, Astro.site).href
 ---
 
@@ -59,6 +58,7 @@ const imageUrl = new URL(image, Astro.site).href
 <meta name="twitter:title" content={ogTitle} />
 <meta name="twitter:description" content={ogDescription} />
 <meta name="twitter:image" content={imageUrl} />
+<meta name="twitter:image:alt" content={imageAlt} />
 
 {jsonLd.map((data) => (
   <script type="application/ld+json" set:html={JSON.stringify(data)} />

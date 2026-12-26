@@ -5,6 +5,8 @@ description: The desktop app runs OpenAxe in its own window, with your audio int
 
 The desktop app is the same app as the web version, with the audio engine running natively instead of in a browser. That gives you a real buffer-size setting and lower latency.
 
+![The desktop app on a laptop, showing the RIG view](../../../assets/screenshots/device-mac-rig.webp)
+
 Get it from the **[download page](/download)**: pick your operating system and **Desktop app**.
 
 :::note[Beta builds are unsigned]
