@@ -336,21 +336,40 @@
   }
 }
 
+/*
+ * Touch: a little higher than with a mouse, and an unseen area above and below makes up
+ * the rest of a finger's target. It is the button's own, so it must not be cut off. No
+ * specificity, for buttons that a page places itself.
+ */
 @media (pointer: coarse) {
-  .button.small {
-    min-block-size: var(--target-min);
+  :where(.button) {
+    position: relative;
   }
 
-  .button.small:not(.fullWidth) {
-    min-inline-size: var(--target-min);
+  .button.small,
+  .button.medium {
+    overflow: visible;
+  }
+
+  .button.small {
+    min-block-size: 32px;
   }
 
   .button.medium {
-    min-block-size: var(--target-min);
+    min-block-size: 36px;
   }
 
+  .button.small:not(.fullWidth),
   .button.medium:not(.fullWidth) {
     min-inline-size: var(--target-min);
+  }
+
+  .button.small::after,
+  .button.medium::after {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    inset-block: min(0px, (100% - var(--target-min)) / 2);
   }
 }
 

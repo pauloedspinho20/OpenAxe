@@ -102,6 +102,13 @@ export interface GraphState {
   addBlock: (kind: BlockKind, row: number, col: number, id?: string) => string
   removeBlock: (id: string) => void
   moveBlock: (id: string, row: number, col: number) => ConnectResult
+  /**
+   * Move a block anywhere on the grid, as a phone drag does: to a free cell, out of
+   * its place in the chain if it has to be, or onto another block to swap the two.
+   */
+  relocateBlock: (id: string, row: number, col: number) => ConnectResult
+  /** Put a new block right after another, between it and all that it feeds. */
+  insertBlockAfter: (afterId: string, kind: BlockKind) => GraphConnectResult
   setBlockParams: (id: string, params: EffectParams) => void
   /** The saved loop that opens with the preset, or null for none. */
   setBlockLoop: (id: string, loop: LoopLink | null) => void
@@ -263,6 +270,116 @@ function autoWireEdges(
 }
 
 /**
+ * The cables once block `id` is gone, with the chain joined back together. `blocks`
+ * is without it. Every outgoing cable is re-anchored to an incoming source, validated
+ * like any hand-drawn cable. Single-in/single-out is the common case (one new cable);
+ * a fan-out (one in, many out) re-anchors each branch to the same source; many-in (a
+ * Mixer) can only feed a single-input target once, so the first valid source wins and
+ * the rest are dropped. A side with no cables (chain end, Send/Return half-jack) joins
+ * nothing.
+ */
+function joinAround(blocks: BlockInstance[], edges: EdgeInstance[], id: string): EdgeInstance[] {
+  const incoming = edges.filter((e) => e.to.blockId === id)
+  const outgoing = edges.filter((e) => e.from.blockId === id)
+  const next = edges.filter((e) => e.from.blockId !== id && e.to.blockId !== id)
+  const validatable = toValidatable(blocks)
+  for (const out of outgoing) {
+    const source = incoming.find((e) => canConnect(validatable, next, e.from, out.to).ok)
+    if (source) next.push({ id: newEdgeId(), from: source.from, to: out.to })
+  }
+  return next
+}
+
+type RelocationPlan =
+  { ok: true; blocks: BlockInstance[]; edges: EdgeInstance[] } | { ok: false; reason: string }
+
+/** What relocateBlock would do, so a drag can show whether a cell takes the block. */
+export function planRelocation(
+  { blocks, edges }: Pick<GraphState, 'blocks' | 'edges'>,
+  id: string,
+  row: number,
+  col: number,
+): RelocationPlan {
+  const block = blocks.find((b) => b.id === id)
+  if (!block) return { ok: false, reason: 'Unknown block' }
+  const other = blocks.find((b) => b.id !== id && b.row === row && b.col === col)
+  if (other) return planSwap(blocks, edges, block, other)
+
+  const moved = blocks.map((b) => (b.id === id ? { ...b, row, col } : b))
+  const move = canMoveTo(toValidatable(blocks), edges, id, col)
+  if (move.ok) return { ok: true, blocks: moved, edges }
+  if (SEND_RETURN_KINDS.has(block.kind)) return move
+  if (
+    edges.filter((e) => e.to.blockId === id).length > 1 ||
+    edges.filter((e) => e.from.blockId === id).length > 1
+  ) {
+    return {
+      ok: false,
+      reason: 'This block joins several cables, so it stays between the blocks it is wired to',
+    }
+  }
+  // Out of its place in the chain, and into the one at the new cell.
+  const others = blocks.filter((b) => b.id !== id)
+  const joined = joinAround(others, edges, id)
+  return { ok: true, blocks: moved, edges: autoWireEdges(others, moved, joined, id, row, col) }
+}
+
+/** Two blocks trade cells, and each takes over the other's cables. */
+function planSwap(
+  blocks: BlockInstance[],
+  edges: EdgeInstance[],
+  a: BlockInstance,
+  b: BlockInstance,
+): RelocationPlan {
+  const swapped = blocks.map((x) =>
+    x.id === a.id
+      ? { ...x, row: b.row, col: b.col }
+      : x.id === b.id
+        ? { ...x, row: a.row, col: a.col }
+        : x,
+  )
+  const trade = (j: Jack): Jack =>
+    j.blockId === a.id ? { ...j, blockId: b.id } : j.blockId === b.id ? { ...j, blockId: a.id } : j
+  const validatable = toValidatable(swapped)
+  const next: EdgeInstance[] = []
+  for (const edge of edges) {
+    const from = trade(edge.from)
+    const to = trade(edge.to)
+    if (!canConnect(validatable, next, from, to).ok) {
+      return { ok: false, reason: 'These two blocks have different jacks, so they cannot swap' }
+    }
+    next.push(from === edge.from && to === edge.to ? edge : { id: newEdgeId(), from, to })
+  }
+  return { ok: true, blocks: swapped, edges: next }
+}
+
+/** A new block and what it is in the scenes, which addBlock and insertBlockAfter share. */
+function createBlock(
+  state: GraphState,
+  kind: BlockKind,
+  row: number,
+  col: number,
+  id: string,
+): { block: BlockInstance; scenes: PresetScene[] } {
+  // A new Send takes the next bus; a new Return links to the newest Send no
+  // Return reads yet (issue #566). Every other kind starts with no params.
+  const plain: BlockInstance = {
+    id,
+    kind,
+    row,
+    col,
+    params: initialRelayParams(kind, state.blocks),
+  }
+  const block = state.hasChannels ? startChannels(plain) : plain
+  const elsewhere = {
+    ...settingsOf(block),
+    ...(!startsOnInEveryScene(kind) && { bypass: true }),
+  }
+  const scenes = state.scenes.map((s) => ({ ...s, blocks: { ...s.blocks, [id]: elsewhere } }))
+  return { block, scenes }
+}
+
+/**
  * Plain, serializable graph state: blocks placed on the grid and the cables
  * between them. Runs the same connection rules as the live GraphRig (see
  * graphValidation.ts) so a rejected connect/move here can never silently
@@ -351,16 +468,7 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
     const only = isOnePerRig(kind) && state.blocks.find((b) => b.kind === kind)
     if (only) return only.id
     notePlaced(id)
-    // A new Send takes the next bus; a new Return links to the newest Send no
-    // Return reads yet (issue #566). Every other kind starts with no params.
-    const plain: BlockInstance = {
-      id,
-      kind,
-      row,
-      col,
-      params: initialRelayParams(kind, state.blocks),
-    }
-    const block = state.hasChannels ? startChannels(plain) : plain
+    const { block, scenes } = createBlock(state, kind, row, col, id)
     const blocks = [...state.blocks, block]
     // Send/Return relays skip semi-auto wiring: a Send has no output jack and
     // a Return has no input jack, so the generic IN->block->OUT/anchor/splice
@@ -369,11 +477,6 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
     const edges = SEND_RETURN_KINDS.has(kind)
       ? state.edges
       : autoWireEdges(state.blocks, blocks, state.edges, id, row, col)
-    const elsewhere = {
-      ...settingsOf(block),
-      ...(!startsOnInEveryScene(kind) && { bypass: true }),
-    }
-    const scenes = state.scenes.map((s) => ({ ...s, blocks: { ...s.blocks, [id]: elsewhere } }))
     set({ blocks, edges, scenes })
     return id
   },
@@ -381,15 +484,6 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
   removeBlock: (id) => {
     const state = get()
     if (!state.blocks.some((b) => b.id === id)) return
-    // Splice the chain back together: every outgoing cable (deleted -> next)
-    // is re-anchored to an incoming source (prev -> deleted), validated like
-    // any hand-drawn cable. Single-in/single-out is the common case (one new
-    // cable); a fan-out (one in, many out) re-anchors each branch to the same
-    // source; many-in (a Mixer) can only feed a single-input target once, so
-    // the first valid source wins and the rest are dropped. A side with no
-    // cables (chain end, Send/Return half-jack) splices nothing.
-    const incoming = state.edges.filter((e) => e.to.blockId === id)
-    const outgoing = state.edges.filter((e) => e.from.blockId === id)
     // Removing a Send unlinks the Returns that read it, so a later Send that
     // takes the same bus never silently re-attaches them (the core does the
     // same on its side - issue #566).
@@ -398,23 +492,12 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
     const blocks = state.blocks
       .filter((b) => b.id !== id)
       .map((b) => (orphans.has(b.id) ? { ...b, params: { ...b.params, [RELAY_LINK_KEY]: 0 } } : b))
-    const remaining = state.edges.filter((e) => e.from.blockId !== id && e.to.blockId !== id)
-    const validatable = toValidatable(blocks)
-    const next: EdgeInstance[] = [...remaining]
-    for (const out of outgoing) {
-      for (const inn of incoming) {
-        if (canConnect(validatable, next, inn.from, out.to).ok) {
-          next.push({ id: newEdgeId(), from: inn.from, to: out.to })
-          break
-        }
-      }
-    }
     const scenes = state.scenes.map((s) => {
       const { [id]: _removed, ...kept } = s.blocks
       void _removed
       return { ...s, blocks: kept }
     })
-    set({ blocks, edges: next, scenes })
+    set({ blocks, edges: joinAround(blocks, state.edges, id), scenes })
   },
 
   moveBlock: (id, row, col) => {
@@ -427,6 +510,54 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
       blocks: state.blocks.map((b) => (b.id === id ? { ...b, row, col } : b)),
     })
     return { ok: true }
+  },
+
+  relocateBlock: (id, row, col) => {
+    const plan = planRelocation(get(), id, row, col)
+    if (!plan.ok) return plan
+    set({ blocks: plan.blocks, edges: plan.edges })
+    return { ok: true }
+  },
+
+  insertBlockAfter: (afterId, kind) => {
+    const state = get()
+    const after = state.blocks.find((b) => b.id === afterId)
+    if (!after) return { ok: false, reason: 'Unknown block' }
+    const only = isOnePerRig(kind) && state.blocks.find((b) => b.kind === kind)
+    if (only) return { ok: true, id: only.id }
+
+    const { row } = after
+    const col = after.col + 1
+    const outgoing = state.edges.filter((e) => e.from.blockId === afterId)
+    const inTheWay = state.blocks.some(
+      (b) => b.col === col && (b.row === row || outgoing.some((e) => e.to.blockId === b.id)),
+    )
+    const full = inTheWay && state.blocks.some((b) => b.col === GRID_COLS - 1)
+    if (col >= GRID_COLS || full) {
+      return { ok: false, reason: 'The chain reaches the end of the grid. Move a block first.' }
+    }
+
+    const id = crypto.randomUUID()
+    notePlaced(id)
+    const { block, scenes } = createBlock(state, kind, row, col, id)
+    const made = inTheWay
+      ? state.blocks.map((b) => (b.col >= col ? { ...b, col: b.col + 1 } : b))
+      : state.blocks
+    let edges = state.edges
+    if (SEND_RETURN_KINDS.has(kind)) {
+      // A Send taps the block before it; a Return waits for its own cable, as in addBlock.
+      if (kind === 'send') {
+        edges = [...edges, { id: newEdgeId(), from: blockTo(afterId), to: blockTo(id) }]
+      }
+    } else {
+      edges = [
+        ...edges.filter((e) => e.from.blockId !== afterId),
+        { id: newEdgeId(), from: blockTo(afterId), to: blockTo(id) },
+        ...outgoing.map((e) => ({ id: newEdgeId(), from: blockTo(id), to: e.to })),
+      ]
+    }
+    set({ blocks: [...made, block], edges, scenes })
+    return { ok: true, id }
   },
 
   setBlockParams: (id, params) => {

@@ -1,13 +1,14 @@
-import { memo, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import {
   BlockIcon,
   ContextMenu,
+  Led,
   toast,
   type ContextMenuAnchor,
   type ContextMenuItem,
 } from '@openaxe/ui'
 import { sceneUi } from '../../../state/sceneUi'
-import { useGraphStore, type BlockInstance } from '../../../state/graphStore'
+import { planRelocation, useGraphStore, type BlockInstance } from '../../../state/graphStore'
 import { useEngineVersion } from '../../../state/engineVersion'
 import { useSelection } from '../../../state/selection'
 import { copyToScenesLabel, useCopyToScenes } from '../CopyToScenesDialog/CopyToScenesDialog'
@@ -15,7 +16,7 @@ import { removeBlockFromPreset } from '../sceneBlockMessages'
 import { canMoveTo } from '../../../engine/graphValidation'
 import type { GraphRig } from '../../../engine/GraphRig'
 import { GRID_ROWS, GRID_COLS, jack } from '../../../engine/gridConfig'
-import { resolveGridCell } from '../gridGeometry'
+import { isPointOverGrid, resolveGridCell } from '../gridGeometry'
 import type { BlockKind } from '../../../engine/blocks/Block'
 import { MIXER_INPUT_COUNT } from '@/engine/blocks/MixerBlock'
 import { blockInstanceLabel } from '../blockOptions'
@@ -42,6 +43,14 @@ export interface BlockCardProps {
   onOpenMenu?: (blockId: string) => void
   /** Invoked when the user taps/activates the card to inspect it. */
   onSelectBlock?: () => void
+  /** The phone grid's flat card: icon and name on the left, the on/off light on the right. */
+  compact?: boolean
+  /** While cables are being edited: the block they start from, or whether one can end here. */
+  cableRole?: 'source' | 'target' | 'blocked' | undefined
+  /** A tap while cables are being edited. */
+  onCableTap?: (blockId: string) => void
+  /** Another block is held over this one, and whether the two can swap. */
+  dropState?: 'valid' | 'invalid' | undefined
 }
 
 export interface BlockDragInfo {
@@ -49,7 +58,18 @@ export interface BlockDragInfo {
   cell: { row: number; col: number } | null
   offset: { x: number; y: number }
   valid: boolean
+  /** Picked up by touch, so it can be dropped anywhere, the output rail included. */
+  held?: boolean
+  overRemove?: boolean
 }
+
+/** Marks what a held block can be dropped on to remove it. */
+export const REMOVE_TARGET_ATTR = 'data-remove-target'
+
+/** How long a touch rests on a card before it is picked up. */
+const HOLD_MS = 300
+/** Held this close to a rail of a scrolling grid, the grid moves along. */
+const EDGE_PX = 36
 
 /** A click barely moves the pointer; anything past this is a drag, not a select. */
 const CLICK_VS_DRAG_THRESHOLD_PX = 4
@@ -86,8 +106,21 @@ function BlockCardImpl({
   armedJackId,
   onOpenMenu,
   onSelectBlock,
+  compact = false,
+  cableRole,
+  onCableTap,
+  dropState,
 }: BlockCardProps) {
-  const dragState = useRef<{ startX: number; startY: number; isTouch: boolean } | null>(null)
+  const cardRef = useRef<HTMLDivElement>(null)
+  const dragState = useRef<{
+    startX: number
+    startY: number
+    isTouch: boolean
+    held?: boolean
+    scroller?: Element | null
+    startScroll?: number
+  } | null>(null)
+  const wasHeld = useRef(false)
   const longPressTimer = useRef<number | null>(null)
   const longPressFired = useRef(false)
   const [dragOffset, setDragOffset] = useState<{ x: number; y: number } | null>(null)
@@ -112,6 +145,88 @@ function BlockCardImpl({
   const isLooper = instance.kind === 'looper'
   const looperState = useLooperDescription(isLooper ? rig : null)
 
+  // Once a card is picked up, the finger moves it instead of scrolling the page. Only a
+  // listener that is not passive can say so, which React's are.
+  useEffect(() => {
+    const card = cardRef.current
+    if (!card) return
+    const keepScrollStill = (e: TouchEvent) => {
+      if (dragState.current?.held && e.cancelable) e.preventDefault()
+    }
+    // Letting go is not a tap as well: that would land on the menu it just opened.
+    const dropClick = (e: TouchEvent) => {
+      if (wasHeld.current && e.cancelable) e.preventDefault()
+      wasHeld.current = false
+    }
+    card.addEventListener('touchmove', keepScrollStill, { passive: false })
+    card.addEventListener('touchend', dropClick, { passive: false })
+    return () => {
+      card.removeEventListener('touchmove', keepScrollStill)
+      card.removeEventListener('touchend', dropClick)
+    }
+  }, [])
+
+  const pickUp = (card: Element) => {
+    const drag = dragState.current
+    if (!drag) return
+    drag.held = true
+    wasHeld.current = true
+    drag.scroller = card.closest('[data-grid-scroller]')
+    drag.startScroll = drag.scroller?.scrollTop ?? 0
+    navigator.vibrate?.(10)
+    const offset = { x: 0, y: 0 }
+    setDragOffset(offset)
+    onDragChange?.({ id: instance.id, cell: null, offset, valid: false, held: true })
+  }
+
+  /** Where a held card is: its cell, or the output rail, where dropping it removes it. */
+  const holdOver = (card: Element, x: number, y: number) => {
+    const target = document.querySelector(`[${REMOVE_TARGET_ATTR}]`)?.getBoundingClientRect()
+    const overRemove = target !== undefined && target.height > 0 && y >= target.top
+    const gridEl = card.closest('[data-grid-bounds]') as HTMLElement | null
+    const cell =
+      !overRemove && gridEl && isPointOverGrid(gridEl, x, y) ? resolveGridCell(gridEl, x, y) : null
+    return { cell, overRemove }
+  }
+
+  const moveHeld = (e: React.PointerEvent) => {
+    const { startX, startY, scroller, startScroll = 0 } = dragState.current!
+    if (scroller) {
+      const box = scroller.getBoundingClientRect()
+      const removeTop =
+        document.querySelector(`[${REMOVE_TARGET_ATTR}]`)?.getBoundingClientRect().top ?? box.bottom
+      const rail = box.bottom - removeTop
+      if (e.clientY < box.top + rail + EDGE_PX) scroller.scrollTop -= 8
+      else if (e.clientY > removeTop - EDGE_PX && e.clientY < removeTop) scroller.scrollTop += 8
+    }
+    const scrolled = (scroller?.scrollTop ?? 0) - startScroll
+    const offset = { x: e.clientX - startX, y: e.clientY - startY + scrolled }
+    setDragOffset(offset)
+    const { cell, overRemove } = holdOver(e.currentTarget, e.clientX, e.clientY)
+    const valid =
+      cell !== null && planRelocation(useGraphStore.getState(), instance.id, cell.row, cell.col).ok
+    onDragChange?.({ id: instance.id, cell, offset, valid, held: true, overRemove })
+  }
+
+  const dropHeld = (e: React.PointerEvent) => {
+    const { startX, startY } = dragState.current!
+    if (Math.hypot(e.clientX - startX, e.clientY - startY) <= 8) {
+      // Held and let go in place.
+      if (onOpenMenu) onOpenMenu(instance.id)
+      else useSelection.getState().select(instance.id)
+      return
+    }
+    const { cell, overRemove } = holdOver(e.currentTarget, e.clientX, e.clientY)
+    if (overRemove) {
+      removeBlockFromPreset(instance.id, { offerUndo: true })
+      if (useSelection.getState().selectedBlockId === instance.id) useSelection.getState().clear()
+      return
+    }
+    if (!cell || (cell.row === instance.row && cell.col === instance.col)) return
+    const result = useGraphStore.getState().relocateBlock(instance.id, cell.row, cell.col)
+    if (!result.ok) toast.error("Can't move there", { description: result.reason })
+  }
+
   const handleCardPointerDown = (e: React.PointerEvent) => {
     // Right/middle mouse presses must not start a drag or arm the mobile
     // long-press sheet - onContextMenu owns those presses. (Touch contacts
@@ -121,7 +236,14 @@ function BlockCardImpl({
     const isTouch = e.pointerType === 'touch'
     // Long-press for mobile action sheet (500ms) — also accessible via ⋯ button.
     longPressFired.current = false
+    wasHeld.current = false
     if (longPressTimer.current) window.clearTimeout(longPressTimer.current)
+    const card = e.currentTarget
+    if (isTouch) {
+      if (!cableRole) longPressTimer.current = window.setTimeout(() => pickUp(card), HOLD_MS)
+      dragState.current = { startX: e.clientX, startY: e.clientY, isTouch }
+      return
+    }
     longPressTimer.current = window.setTimeout(() => {
       longPressFired.current = true
       if (onOpenMenu) onOpenMenu(instance.id)
@@ -131,7 +253,7 @@ function BlockCardImpl({
       onDragChange?.(null)
     }, 500)
     dragState.current = { startX: e.clientX, startY: e.clientY, isTouch }
-    if (isTouch) return
+    if (cableRole) return
     try {
       e.currentTarget.setPointerCapture(e.pointerId)
     } catch {
@@ -145,6 +267,7 @@ function BlockCardImpl({
 
   const handleCardPointerMove = (e: React.PointerEvent) => {
     if (!dragState.current) return
+    if (dragState.current.held) return moveHeld(e)
     const dx = e.clientX - dragState.current.startX
     const dy = e.clientY - dragState.current.startY
     // Cancel long-press if pointer moved
@@ -156,6 +279,7 @@ function BlockCardImpl({
       if (Math.hypot(dx, dy) > 8) dragState.current = null
       return
     }
+    if (cableRole) return
     const offset = { x: dx, y: dy }
     setDragOffset(offset)
     const gridEl = (e.currentTarget as Element).closest('[data-grid-bounds]') as HTMLElement | null
@@ -193,6 +317,13 @@ function BlockCardImpl({
       return
     }
     if (!dragState.current) return
+    if (dragState.current.held) {
+      dropHeld(e)
+      dragState.current = null
+      setDragOffset(null)
+      onDragChange?.(null)
+      return
+    }
     const { startX, startY, isTouch } = dragState.current
     if (!isTouch) {
       try {
@@ -204,7 +335,9 @@ function BlockCardImpl({
     const distance = Math.hypot(e.clientX - startX, e.clientY - startY)
     const tapThreshold = isTouch ? 8 : CLICK_VS_DRAG_THRESHOLD_PX
 
-    if (distance <= tapThreshold) {
+    if (cableRole) {
+      if (distance <= tapThreshold) onCableTap?.(instance.id)
+    } else if (distance <= tapThreshold) {
       useSelection.getState().select(instance.id)
       onSelectBlock?.()
     } else if (!isTouch) {
@@ -254,6 +387,8 @@ function BlockCardImpl({
   const handleCardContextMenu = (e: React.MouseEvent) => {
     e.preventDefault()
     e.stopPropagation()
+    // Android sends this for a held touch too, which has picked the card up.
+    if (cableRole || dragState.current?.isTouch) return
     useSelection.getState().select(instance.id)
     setMenuAnchor({ x: e.clientX, y: e.clientY })
   }
@@ -269,10 +404,7 @@ function BlockCardImpl({
           {
             id: 'bypass',
             label: bypassed ? 'Enable block' : 'Bypass block',
-            onSelect: () => {
-              useGraphStore.getState().setBlockBypass(instance.id, !bypassed)
-              ;(block as MaybeBypassable | null)?.setBypass?.(!bypassed)
-            },
+            onSelect: () => toggleBypass(),
           } satisfies ContextMenuItem,
         ]
       : []),
@@ -320,10 +452,12 @@ function BlockCardImpl({
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault()
+      if (cableRole) return onCableTap?.(instance.id)
       useSelection.getState().select(instance.id)
       onSelectBlock?.()
       return
     }
+    if (cableRole) return
     let row = instance.row
     let col = instance.col
     switch (e.key) {
@@ -352,10 +486,37 @@ function BlockCardImpl({
     }
   }
 
+  const toggleBypass = () => {
+    useGraphStore.getState().setBlockBypass(instance.id, !bypassed)
+    ;(block as MaybeBypassable | null)?.setBypass?.(!bypassed)
+  }
+
+  const cardClass = [
+    styles.card,
+    compact ? styles.compact : '',
+    (cableRole ? cableRole === 'source' : isSelected) ? styles.cardSelected : '',
+    bypassed ? styles.bypassed : '',
+    cableRole === 'target' ? styles.cableTarget : '',
+    cableRole === 'blocked' ? styles.cableBlocked : '',
+    dropState === 'valid' ? styles.dropValid : '',
+    dropState === 'invalid' ? styles.dropInvalid : '',
+    dragOffset ? styles.dragged : '',
+  ]
+    .filter(Boolean)
+    .join(' ')
+
+  const action = cableRole
+    ? cableRole === 'source'
+      ? 'tap to finish its cables'
+      : 'tap to connect or disconnect'
+    : 'click or Enter to edit, arrow keys to move'
+
   return (
     <div
+      ref={cardRef}
       data-tour="block-card"
-      className={`${styles.card} ${isSelected ? styles.cardSelected : ''} ${bypassed ? styles.bypassed : ''}`}
+      data-block-id={instance.id}
+      className={cardClass}
       style={
         {
           ...(dragOffset
@@ -371,7 +532,7 @@ function BlockCardImpl({
       role="button"
       title={label}
       aria-pressed={isSelected}
-      aria-label={`${label} block${channel ? `, channel ${channel}` : ''}${looperState && `, ${looperState}`} - click or Enter to edit, arrow keys to move`}
+      aria-label={`${label} block${channel ? `, channel ${channel}` : ''}${looperState && `, ${looperState}`} - ${action}`}
       onPointerDown={handleCardPointerDown}
       onPointerMove={handleCardPointerMove}
       onPointerUp={handleCardPointerUp}
@@ -379,56 +540,85 @@ function BlockCardImpl({
       onContextMenu={handleCardContextMenu}
       onKeyDown={handleKeyDown}
     >
-      <div className={styles.header}>
-        <div className={styles.headerActions}>
-          {hasBypass ? (
-            <button
-              type="button"
-              className={`${styles.bypassBtn} ${bypassed ? '' : styles.bypassBtnOn}`}
-              onClick={() => {
-                useGraphStore.getState().setBlockBypass(instance.id, !bypassed)
-                ;(block as MaybeBypassable | null)?.setBypass?.(!bypassed)
-              }}
-              title={bypassed ? 'Bypassed - click to enable' : 'Click to bypass'}
-              aria-label={bypassed ? `Enable ${label}` : `Bypass ${label}`}
-            >
-              ●
-            </button>
-          ) : (
-            <div />
-          )}
-
+      {compact ? (
+        <>
+          <span className={styles.compactName}>
+            <BlockIcon kind={instance.kind} size={20} className={styles.blockIcon} />
+            <span className={styles.blockLabel}>{label}</span>
+          </span>
+          {/* Phone browsers snap a tap to the nearest thing with a click handler, which
+              without this one is the on/off button, even from well outside it. */}
+          <span className={styles.compactOpen} onClick={() => {}} aria-hidden="true" />
           {channel && (
-            <span className={styles.channel} title={`Channel ${channel}`} aria-hidden="true">
+            <span className={styles.compactChannel} title={`Channel ${channel}`} aria-hidden="true">
               {channel}
             </span>
           )}
-
-          <button
-            type="button"
-            className={styles.menuBtn}
-            onClick={(e) => {
-              e.stopPropagation()
-              if (onOpenMenu) onOpenMenu(instance.id)
-              else useSelection.getState().select(instance.id)
-            }}
-            aria-label={`Actions for ${label}`}
-            title="More actions — move, remove, disconnect"
-          >
-            <DotsHorizontalIcon />
-          </button>
-        </div>
-      </div>
-
-      {!bypassed ? (
-        <div className={styles.blockIconWrapper}>
-          <BlockIcon kind={instance.kind} size={32} className={styles.blockIcon} />
-        </div>
+          {hasBypass && !cableRole && (
+            <button
+              type="button"
+              className={styles.compactPower}
+              onClick={toggleBypass}
+              aria-pressed={!bypassed}
+              aria-label={bypassed ? `Enable ${label}` : `Bypass ${label}`}
+            >
+              <span className={styles.compactLight}>
+                <Led on={!bypassed} />
+              </span>
+            </button>
+          )}
+        </>
       ) : (
-        <div className={styles.blockBypassedLine} />
-      )}
+        <>
+          <div className={styles.header}>
+            <div className={styles.headerActions}>
+              {hasBypass ? (
+                <button
+                  type="button"
+                  className={`${styles.bypassBtn} ${bypassed ? '' : styles.bypassBtnOn}`}
+                  onClick={toggleBypass}
+                  title={bypassed ? 'Bypassed - click to enable' : 'Click to bypass'}
+                  aria-label={bypassed ? `Enable ${label}` : `Bypass ${label}`}
+                >
+                  ●
+                </button>
+              ) : (
+                <div />
+              )}
 
-      <span className={styles.blockLabel}>{label}</span>
+              {channel && (
+                <span className={styles.channel} title={`Channel ${channel}`} aria-hidden="true">
+                  {channel}
+                </span>
+              )}
+
+              <button
+                type="button"
+                className={styles.menuBtn}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  if (onOpenMenu) onOpenMenu(instance.id)
+                  else useSelection.getState().select(instance.id)
+                }}
+                aria-label={`Actions for ${label}`}
+                title="More actions — move, remove, disconnect"
+              >
+                <DotsHorizontalIcon />
+              </button>
+            </div>
+          </div>
+
+          {!bypassed ? (
+            <div className={styles.blockIconWrapper}>
+              <BlockIcon kind={instance.kind} size={32} className={styles.blockIcon} />
+            </div>
+          ) : (
+            <div className={styles.blockBypassedLine} />
+          )}
+
+          <span className={styles.blockLabel}>{label}</span>
+        </>
+      )}
 
       <div className={styles.jacks}>
         <div className={styles.jacksIn}>
@@ -450,7 +640,7 @@ function BlockCardImpl({
                         : 'Input'
                   }
                 />
-                {occupied && (
+                {occupied && !compact && (
                   <JackDisconnect
                     label={`Disconnect input ${port + 1}`}
                     onDisconnect={() =>

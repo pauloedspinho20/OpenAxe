@@ -70,7 +70,7 @@ function keepsLooper(before: GraphState, after: Preset, rig: PresetRig): boolean
   const looper = after.blocks.find((b) => b.kind === 'looper')
   if (!looper || rig.getBlock(looper.id)?.kind !== 'looper') return false
   if (before.hasChannels !== (after.hasChannels ?? false)) return false
-  // bindGraphRig moves blocks before it changes cables, which can be in the way.
+  // Moved blocks with other cables are another chain, which a rebuild gets right for sure.
   const cells = new Map(before.blocks.map((b) => [b.id, b]))
   const moved = after.blocks.some((b) => {
     const was = cells.get(b.id)

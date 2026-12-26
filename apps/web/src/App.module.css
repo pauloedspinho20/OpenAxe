@@ -219,6 +219,33 @@
   }
 }
 
+/* A phone's RIG is one screen: its grid takes the height that is left, and scrolls if it must. */
+.chassisPhoneRig {
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.chassisPhoneRig .rigPane {
+  padding-top: 0;
+}
+
+.chassisPhoneRig .main {
+  min-height: 0;
+  padding: var(--sp-1) var(--sp-2);
+}
+
+@media (max-width: 380px) {
+  .mobileHeaderActions {
+    gap: var(--sp-1);
+  }
+}
+
+.chassisPhoneRig .updateBanner {
+  flex-wrap: nowrap;
+  margin: 0 var(--sp-2) var(--sp-1);
+  padding: 0 var(--sp-1) 0 var(--sp-3);
+}
+
 @media (max-width: var(--mw-xs)) {
   .header {
     padding: var(--sp-2) var(--sp-3);

@@ -56,6 +56,18 @@
   }
 }
 
+/* What follows the controls takes the rest of their row, or a whole one. */
+.groupFull {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+.trailing {
+  flex: 1 1 116px;
+  align-self: center;
+  min-width: 0;
+}
+
 /* Primary (model/character) selectors, rendered in their own row above the
    knob cluster. */
 

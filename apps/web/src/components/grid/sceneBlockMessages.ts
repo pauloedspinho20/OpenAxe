@@ -2,20 +2,39 @@ import { toast } from '@openaxe/ui'
 import type { BlockKind } from '../../engine/blocks/Block'
 import { otherScenesUsing } from '../../presets/scenes'
 import { useGraphStore } from '../../state/graphStore'
+import { useHistoryStore } from '../../state/historyStore'
 import { sceneUi } from '../../state/sceneUi'
 import { blockInstanceLabel } from './blockOptions'
 
-/** Removes a block, naming the other scenes that lose it (issue #712). */
-export function removeBlockFromPreset(id: string): void {
+/** Undoes a removal from its message, unless the rig has changed since. */
+function undoRemoval(after: readonly unknown[]): void {
+  if (useGraphStore.getState().blocks === after) void useHistoryStore.getState().undo()
+  else toast.info('The rig has changed since', { description: 'Use Undo to go back step by step.' })
+}
+
+/**
+ * Removes a block, naming the other scenes that lose it (issue #712). `offerUndo` is for
+ * a removal by gesture, which is easier to do by accident than a menu item.
+ */
+export function removeBlockFromPreset(id: string, { offerUndo = false } = {}): void {
   const { blocks, scenes, activeScene, removeBlock } = useGraphStore.getState()
   const block = blocks.find((b) => b.id === id)
   removeBlock(id)
-  if (!block || !sceneUi.visible) return
-  const names = otherScenesUsing({ blocks, scenes, activeScene }, id).map(
-    (i) => scenes[i]!.name || `Scene ${i + 1}`,
-  )
-  if (names.length === 0) return
-  toast.info(`Removed ${blockInstanceLabel(block, blocks)} from all scenes`, {
+  if (!block) return
+  const after = useGraphStore.getState().blocks
+  const undo = offerUndo && { action: { label: 'Undo', onClick: () => undoRemoval(after) } }
+  const label = blockInstanceLabel(block, blocks)
+  const names = !sceneUi.visible
+    ? []
+    : otherScenesUsing({ blocks, scenes, activeScene }, id).map(
+        (i) => scenes[i]!.name || `Scene ${i + 1}`,
+      )
+  if (names.length === 0) {
+    if (undo) toast.info(`Removed ${label}`, undo)
+    return
+  }
+  toast.info(`Removed ${label} from all scenes`, {
+    ...undo,
     description: `It was also on in ${new Intl.ListFormat('en').format(names)}.`,
     duration: 8000,
   })

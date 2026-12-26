@@ -223,7 +223,7 @@ describe('BottomSheet', () => {
     expect(screen.getByRole('dialog', { name: 'Tools' })).toBeInTheDocument()
   })
 
-  it('renders an optional titleIcon above the title', () => {
+  it('renders an optional titleIcon beside the title', () => {
     render(
       <BottomSheet
         open

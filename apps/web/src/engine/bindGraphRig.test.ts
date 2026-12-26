@@ -77,6 +77,59 @@ describe('bindGraphRig', () => {
     })
   })
 
+  it('drops old cables, then moves blocks in an order the rig takes, then connects', async () => {
+    loadGraph(
+      [block('a', 'eq', 0, 0), block('b', 'eq', 0, 1), block('c', 'eq', 0, 2)],
+      [
+        { id: 'ab', from: jack('a'), to: jack('b') },
+        { id: 'bc', from: jack('b'), to: jack('c') },
+      ],
+    )
+    const rig = createMockRig()
+    // As the engine does: a move may not leave a cable running backwards.
+    const cols = new Map([
+      ['a', 0],
+      ['b', 1],
+      ['c', 2],
+    ])
+    const cables = new Map([
+      ['ab', ['a', 'b']],
+      ['bc', ['b', 'c']],
+    ])
+    rig.listBlockIds.mockImplementation(() => [...cols.keys()])
+    rig.listEdgeIds.mockImplementation(() => [...cables.keys()])
+    rig.disconnect.mockImplementation((id) => void cables.delete(id))
+    rig.connect.mockImplementation((from, to, id) => {
+      cables.set(id!, [from.blockId, to.blockId])
+      return { ok: true, id: id! }
+    })
+    rig.moveBlock.mockImplementation((id, _row, col) => {
+      const at = (x: string) => (x === id ? col : cols.get(x)!)
+      if ([...cables.values()].some(([f, t]) => at(f!) >= at(t!))) {
+        return { ok: false, reason: 'backwards' }
+      }
+      cols.set(id, col)
+      return { ok: true }
+    })
+    bind(rig)
+    await flush()
+
+    // Everything after a shifts one column: c has to go first.
+    useGraphStore.setState((s) => ({
+      blocks: s.blocks.map((b) => (b.id === 'a' ? b : { ...b, col: b.col + 1 })),
+    }))
+    await flush()
+    expect(Object.fromEntries(cols)).toEqual({ a: 0, b: 2, c: 3 })
+
+    expect(useGraphStore.getState().relocateBlock('a', 0, 3).ok).toBe(true)
+    await flush()
+    expect(Object.fromEntries(cols)).toEqual({ a: 3, b: 2, c: 0 })
+    expect([...cables.values()]).toEqual([
+      ['c', 'b'],
+      ['b', 'a'],
+    ])
+  })
+
   it('does not bump the engine version on a param-only change', async () => {
     const rig = createMockRig()
     const id = addBlock('compressor', 0, 1)

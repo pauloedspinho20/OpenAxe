@@ -81,6 +81,7 @@ export {
   MediumMeter,
   StereoMeter,
   UltraLargeMeter,
+  HorizontalMeter,
   levelToPeakDb,
 } from './Meter/Meter'
 export type {
@@ -89,4 +90,5 @@ export type {
   MeterVariant,
   StereoMeterProps,
   UltraLargeMeterProps,
+  HorizontalMeterProps,
 } from './Meter/Meter'

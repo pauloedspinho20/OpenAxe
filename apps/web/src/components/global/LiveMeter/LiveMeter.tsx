@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import {
+  HorizontalMeter,
   Meter,
   MiniMeter,
   MediumMeter,
@@ -25,8 +26,13 @@ export interface MeterAnalyser {
 export interface LiveMeterProps {
   label?: string
   analyser: MeterAnalyser | null
-  /** 'segments' (default) is the full VU-style meter; 'mini' is a single bar for tight spaces. */
-  variant?: 'segments' | 'medium' | 'mini'
+  /**
+   * 'segments' (default) is the full VU-style meter; 'mini' is a single bar for tight
+   * spaces; 'horizontal' takes the width of its row.
+   */
+  variant?: 'segments' | 'medium' | 'mini' | 'horizontal'
+  /** With 'horizontal': also show the label and the peak, before and after the bar. */
+  showText?: boolean
 }
 
 /**
@@ -56,7 +62,12 @@ const shown = (level: number): number => Math.round(level * 200) / 200
  * peak in dB above it come from createMeterBallistics; the presentational
  * Meter/MediumMeter stay passive.
  */
-export function LiveMeter({ label, analyser, variant = 'segments' }: LiveMeterProps) {
+export function LiveMeter({
+  label,
+  analyser,
+  variant = 'segments',
+  showText = false,
+}: LiveMeterProps) {
   const [level, setLevel] = useState(0)
   const [valueLabel, setValueLabel] = useState<string | undefined>(undefined)
   const active = useViewActive()
@@ -77,6 +88,15 @@ export function LiveMeter({ label, analyser, variant = 'segments' }: LiveMeterPr
     })
   }, [analyser, active])
 
+  if (variant === 'horizontal') {
+    return (
+      <HorizontalMeter
+        level={level}
+        title={label}
+        {...(showText && { label, valueLabel: valueLabel ?? levelToPeakDb(0) })}
+      />
+    )
+  }
   if (variant === 'mini') return <MiniMeter level={level} title={label} />
   if (variant === 'medium') {
     return (
@@ -105,9 +125,10 @@ export interface LiveStereoMeterProps {
   analyserR: MeterAnalyser | null
   /**
    * 'segments' (default) renders slim 12-segment columns; 'medium' renders compact single-bar
-   * meters; 'ultraLarge' takes the height of its row and shows no text.
+   * meters; 'ultraLarge' takes the height of its row and 'horizontal' its width, both
+   * without text.
    */
-  variant?: 'segments' | 'medium' | 'ultraLarge'
+  variant?: 'segments' | 'medium' | 'ultraLarge' | 'horizontal'
   /** Segments per side, for 'ultraLarge'. */
   segments?: number
 }
@@ -156,6 +177,9 @@ export function LiveStereoMeter({
     })
   }, [analyserL, analyserR, active])
 
+  if (variant === 'horizontal') {
+    return <HorizontalMeter level={levelL} levelR={levelR} title={label} />
+  }
   if (variant === 'ultraLarge') {
     return <UltraLargeMeter level={levelL} levelR={levelR} segments={segments} title={label} />
   }

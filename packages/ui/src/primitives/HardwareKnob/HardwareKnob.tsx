@@ -37,6 +37,8 @@ export interface HardwareKnobProps {
   highlighted?: boolean | undefined
   /** Lines round the knob, from its min position to its max. On by default. */
   ticks?: boolean | undefined
+  /** `side` puts the label and value to the right of the knob, for a row too low to stack them. */
+  labelPlacement?: 'below' | 'side' | undefined
 }
 
 /** Distance from the knob's edge to the lines: past the 3px recess round it. */
@@ -87,6 +89,7 @@ export const HardwareKnob = memo(function HardwareKnob({
   onContextMenu,
   highlighted = false,
   ticks = true,
+  labelPlacement = 'below',
 }: HardwareKnobProps) {
   const id = useId()
   const descId = useId()
@@ -107,8 +110,8 @@ export const HardwareKnob = memo(function HardwareKnob({
 
   return (
     <div
-      className={styles.wrap}
-      style={{ width: displaySize }}
+      className={`${styles.wrap} ${labelPlacement === 'side' ? styles.side : ''}`}
+      style={labelPlacement === 'side' ? undefined : { width: displaySize }}
       title={description}
       onContextMenu={onContextMenu}
     >

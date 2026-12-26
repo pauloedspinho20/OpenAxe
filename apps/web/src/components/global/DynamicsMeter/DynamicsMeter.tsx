@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { MediumMeter } from '@openaxe/ui'
+import { HorizontalMeter, MediumMeter } from '@openaxe/ui'
 import { onFrame } from '@/hooks/frameLoop'
 import { useViewActive } from '@/hooks/viewActive'
 import type { GraphRig } from '@/engine/GraphRig'
@@ -26,6 +26,8 @@ export interface DynamicsMeterProps {
   rig: Rig | null
   blockId: string
   kind: string
+  /** Lies down, to go with a horizontal LiveMeter. */
+  horizontal?: boolean
 }
 
 /**
@@ -40,7 +42,7 @@ export interface DynamicsMeterProps {
  * Driven by the core's metering (openaxe_get_gain_reduction /
  * openaxe_get_gate_gain) polled via the rig's own meter polling.
  */
-export function DynamicsMeter({ rig, blockId, kind }: DynamicsMeterProps) {
+export function DynamicsMeter({ rig, blockId, kind, horizontal = false }: DynamicsMeterProps) {
   const [level, setLevel] = useState(0)
   const [title, setTitle] = useState<string | undefined>(undefined)
   const [valueLabel, setValueLabel] = useState<string | undefined>(undefined)
@@ -102,6 +104,17 @@ export function DynamicsMeter({ rig, blockId, kind }: DynamicsMeterProps) {
   // Always red for dynamics. The value label above the bar carries the peak
   // reading over the last 2 s (gain reduction dB for the compressor,
   // attenuation dB for the gate).
+  if (horizontal) {
+    return (
+      <HorizontalMeter
+        level={level}
+        variant="gainReduction"
+        label="GR"
+        title={title}
+        valueLabel={(valueLabel ?? dbLabel(0)).replace(' dB', '')}
+      />
+    )
+  }
   return (
     <MediumMeter
       level={level}

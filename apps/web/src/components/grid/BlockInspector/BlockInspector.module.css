@@ -211,13 +211,8 @@
 
 .mobileMeters {
   display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: var(--sp-4);
-  padding: var(--sp-2) var(--sp-3);
-  background: var(--panel-recessed);
-  border: 1px solid var(--seam);
-  border-radius: var(--r-md);
+  flex-direction: column;
+  gap: 6px;
 }
 
 .mobileParams {
@@ -246,4 +241,9 @@
   font-size: 10px;
   color: var(--led-hot);
   margin: 0;
+}
+
+/* A steady height, so that the grid above it does not jump from block to block. */
+.phoneSheet {
+  height: 52dvh;
 }

@@ -28,7 +28,17 @@ async function openToneShaper(page: Page) {
 const bar = (page: Page) => page.getByRole('group', { name: 'Preset scenes' })
 const chorus = (page: Page) => page.getByRole('button', { name: /^Chorus block/ })
 
-test('keeps, names and saves settings per scene', async ({ page }) => {
+/** SAVE and REVERT are off, or on a phone, away: the preset arrows have their place. */
+async function expectNothingToSave(page: Page, isMobile: boolean) {
+  const preset = page.getByRole('group', { name: 'Preset', exact: true })
+  for (const name of ['SAVE', 'REVERT']) {
+    const button = preset.getByRole('button', { name, exact: true })
+    if (isMobile) await expect(button).toBeHidden()
+    else await expect(button).toBeDisabled()
+  }
+}
+
+test('keeps, names and saves settings per scene', async ({ page, isMobile }) => {
   const problems: string[] = []
   page.on('console', (m) => {
     if (/\[rig\]|\[bindGraphRig\]|staged apply failed/.test(m.text())) problems.push(m.text())
@@ -64,7 +74,7 @@ test('keeps, names and saves settings per scene', async ({ page }) => {
   await bar(page).getByRole('button', { name: '2 Lead' }).click()
   await expect(mix).not.toHaveAttribute('aria-valuenow', inFirst!)
   // A scene change alone is nothing to save.
-  await expect(page.getByRole('button', { name: 'SAVE', exact: true })).toBeDisabled()
+  await expectNothingToSave(page, isMobile)
   expect(problems).toEqual([])
 
   if (process.env.SCENE_SHOTS) {
@@ -123,7 +133,7 @@ test('steps through the preset list, saves into it and reverts', async ({ page, 
     await naming.getByRole('textbox', { name: 'Preset name' }).fill('First')
     await naming.getByRole('button', { name: 'SAVE' }).click()
   }
-  await expect(preset.getByRole('button', { name: 'SAVE', exact: true })).toBeDisabled()
+  await expectNothingToSave(page, isMobile)
 
   // Revert goes back to the saved version and stays on the scene.
   await bar(page).getByRole('button', { name: '4 Mid Boost' }).click()
@@ -134,7 +144,7 @@ test('steps through the preset list, saves into it and reverts', async ({ page, 
   await expect(mix).not.toHaveAttribute('aria-valuenow', before!)
   await preset.getByRole('button', { name: 'REVERT', exact: true }).click()
   await page.getByRole('button', { name: 'REVERT PRESET' }).click()
-  await expect(preset.getByRole('button', { name: 'REVERT', exact: true })).toBeDisabled()
+  await expectNothingToSave(page, isMobile)
   await expect(bar(page).getByRole('button', { name: '4 Mid Boost' })).toHaveAttribute(
     'aria-pressed',
     'true',
@@ -147,7 +157,7 @@ test('steps through the preset list, saves into it and reverts', async ({ page, 
   await bar(page).getByRole('button', { name: '4 Mid Boost' }).click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Revert scene' }).click()
   await expect(mix).toHaveAttribute('aria-valuenow', before!)
-  await expect(preset.getByRole('button', { name: 'SAVE', exact: true })).toBeDisabled()
+  await expectNothingToSave(page, isMobile)
 
   if (process.env.SCENE_SHOTS) {
     await page.screenshot({ path: `${process.env.SCENE_SHOTS}/preset-bar.png` })
@@ -188,13 +198,10 @@ test('steps through the preset list, saves into it and reverts', async ({ page, 
   // A setting that all scenes share says so: a Send's link.
   await expect(page.getByText('All scenes', { exact: true })).toHaveCount(0)
   if (isMobile) {
-    // With a block selected, tapping an empty cell on a phone moves the block there.
     const sheet = page.getByRole('dialog', { name: 'Chorus inspector' })
     await sheet.getByRole('button', { name: 'Close', exact: true }).click()
-    await page.getByRole('button', { name: '+ Add', exact: true }).click()
-  } else {
-    await page.getByRole('button', { name: 'Add a block at row 2, column 5' }).click()
   }
+  await page.getByRole('button', { name: 'Add a block at row 2, column 5' }).click()
   await page.getByRole('menuitem', { name: /^Send/ }).first().click({ timeout: 5000 })
   await expect(page.getByText('All scenes', { exact: true })).toHaveCount(1)
   if (process.env.SCENE_SHOTS) {

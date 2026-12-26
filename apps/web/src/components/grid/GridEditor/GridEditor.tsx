@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import type { AudioEngineActions, AudioEngineState } from '@/hooks/useAudioEngine'
 import { useGraphStore } from '../../../state/graphStore'
@@ -6,9 +6,17 @@ import { cardLetter } from '../ChannelSelector/channelText'
 import { useIOStore } from '../../../state/ioStore'
 import { minRequiredChannels } from '../../../state/channelRouting'
 import type { GraphRig } from '../../../engine/GraphRig'
-import { GRID_ROWS, GRID_COLS, IN_RAIL, OUT_RAIL, jack, jackKey } from '../../../engine/gridConfig'
+import {
+  GRID_ROWS,
+  GRID_COLS,
+  IN_RAIL,
+  OUT_RAIL,
+  jack,
+  jackKey,
+  type Jack,
+} from '../../../engine/gridConfig'
 import type { BlockKind } from '../../../engine/blocks/Block'
-import { BlockCard, type BlockDragInfo } from '../BlockCard/BlockCard'
+import { BlockCard, REMOVE_TARGET_ATTR, type BlockDragInfo } from '../BlockCard/BlockCard'
 import { BlockPalette, type PaletteDragInfo } from '../BlockPalette/BlockPalette'
 import { CableLayer, type DragPreview } from '../CableLayer/CableLayer'
 import { AddBlockMenu } from '../AddBlockMenu/AddBlockMenu'
@@ -18,7 +26,7 @@ import { getShellKind } from '../../../native/openaxe'
 import { JackDisconnect } from '../JackDisconnect/JackDisconnect'
 import { openCatalogForNewBlock } from '../openCatalogForNewBlock'
 import { jackElementId, parseJackElementId } from '../jackId'
-import { HardwareButton, HardwareKnob, toast } from '@openaxe/ui'
+import { HardwareButton, HardwareKnob, toast, type BottomSheetDetent } from '@openaxe/ui'
 import { LiveMeter, LiveStereoMeter } from '@/components/global/LiveMeter/LiveMeter'
 import { BlockInspector } from '../BlockInspector/BlockInspector'
 import { TunerDialog } from '../TunerDialog/TunerDialog'
@@ -28,8 +36,10 @@ import { BlockActionSheet } from '../BlockActionSheet/BlockActionSheet'
 import { CopyToScenesDialog } from '../CopyToScenesDialog/CopyToScenesDialog'
 import { useSelection } from '../../../state/selection'
 import { useShortcutAction } from '../../../shortcuts/useAppShortcuts'
-import { useIsMobile } from '../../../hooks/useViewport'
+import { useIsMobile, useIsPhone } from '../../../hooks/useViewport'
 
+import { canCableTo, toggleCable } from '../toggleCable'
+import { CableOutputBar, CableSourceBar } from './CableBar'
 import styles from './GridEditor.module.css'
 
 export interface GridEditorProps {
@@ -49,7 +59,15 @@ export interface GridEditorProps {
 const formatTrimValue = (v: number) => `${Math.round(v * 100)}%`
 const formatMasterValue = (v: number) => v.toFixed(2)
 
-function RailTrimKnob() {
+/** A phone's rails are one button high. */
+const PHONE_KNOB = 30
+const PHONE_RAIL_PX = 48
+
+/** The middle of a column of the phone grid, from its 4px padding and gaps. */
+const phoneLane = (row: number) =>
+  `calc(${4 + row * 4}px + (100% - 20px) * ${(row + 0.5) / GRID_ROWS})`
+
+function RailTrimKnob({ phone }: { phone: boolean }) {
   const inputGain = useIOStore((s) => s.inputGain)
   const setInputGain = useIOStore((s) => s.setInputGain)
   return (
@@ -61,12 +79,13 @@ function RailTrimKnob() {
       defaultValue={1}
       onChange={setInputGain}
       formatValue={formatTrimValue}
-      size={46}
+      size={phone ? PHONE_KNOB : 46}
+      labelPlacement={phone ? 'side' : 'below'}
     />
   )
 }
 
-function RailMasterKnob() {
+function RailMasterKnob({ phone }: { phone: boolean }) {
   const masterLevel = useGraphStore((s) => s.masterLevel)
   const setMasterLevel = useGraphStore((s) => s.setMasterLevel)
   return (
@@ -78,7 +97,8 @@ function RailMasterKnob() {
       defaultValue={1}
       onChange={setMasterLevel}
       formatValue={formatMasterValue}
-      size={46}
+      size={phone ? PHONE_KNOB : 46}
+      labelPlacement={phone ? 'side' : 'below'}
     />
   )
 }
@@ -120,6 +140,7 @@ export function GridEditor({
   const maxInputChannels = useIOStore((s) => s.maxInputChannels)
   const maxOutputChannels = useIOStore((s) => s.maxOutputChannels)
   const [addMenuCell, setAddMenuCell] = useState<{ row: number; col: number } | null>(null)
+  const [addAfterId, setAddAfterId] = useState<string | null>(null)
   const [dragPreview, setDragPreview] = useState<DragPreview | null>(null)
   const [blockDrag, setBlockDrag] = useState<BlockDragInfo | null>(null)
   const [paletteDrag, setPaletteDrag] = useState<PaletteDragInfo | null>(null)
@@ -130,8 +151,8 @@ export function GridEditor({
   const [tunerOpen, setTunerOpen] = useState(false)
   useShortcutAction('tuner', { run: () => setTunerOpen((open) => !open), isOpen: () => tunerOpen })
   const isMobile = useIsMobile()
+  const isPhone = useIsPhone()
   const selectedBlockId = useSelection((s) => s.selectedBlockId)
-  const selectionSource = useSelection((s) => s.selectionSource)
 
   // Two-tap + confirm cabling (mobile)
   const [pendingJackId, setPendingJackId] = useState<string | null>(null)
@@ -139,6 +160,10 @@ export function GridEditor({
   const [actionSheetBlockId, setActionSheetBlockId] = useState<string | null>(null)
   const [wireMode, setWireMode] = useState(false)
   const [inspectorOpen, setInspectorOpen] = useState(false)
+  const [detent, setDetent] = useState<BottomSheetDetent>('half')
+  // Phones: where the cables being edited start, or null.
+  const [cableSource, setCableSource] = useState<Jack | null>(null)
+  const scrollerRef = useRef<HTMLDivElement>(null)
 
   const outHasCable = edges.some((e) => e.to.blockId === OUT_RAIL)
 
@@ -257,25 +282,9 @@ export function GridEditor({
     clearPending()
   }
 
-  // Tap empty cell to move selected block (mobile alternative to drag).
-  // Only an explicit user selection arms the move — a preset-open default
-  // must leave empty-cell taps opening the add menu, or placing blocks on
-  // mobile becomes unreachable.
+  // Always the add menu, whatever is selected: blocks are moved by holding and dragging.
   const handleEmptyCellClick = (row: number, col: number) => {
-    const latestBlocks = useGraphStore.getState().blocks
-    if (isMobile && selectedBlockId && selectionSource === 'user') {
-      const selected = latestBlocks.find((b) => b.id === selectedBlockId)
-      if (selected && (selected.row !== row || selected.col !== col)) {
-        const occupied = latestBlocks.some(
-          (b) => b.id !== selectedBlockId && b.row === row && b.col === col,
-        )
-        if (occupied) return setAddMenuCell({ row, col })
-        const result = useGraphStore.getState().moveBlock(selectedBlockId, row, col)
-        if (!result.ok) toast.error("Can't move there", { description: result.reason })
-        return
-      }
-    }
-    setAddMenuCell({ row, col })
+    if (!cableSource) setAddMenuCell({ row, col })
   }
 
   const handleAddQuick = () => {
@@ -294,6 +303,12 @@ export function GridEditor({
   const handleSelectBlock = useCallback(() => {
     if (isMobile) setInspectorOpen(true)
   }, [isMobile])
+
+  const handleCableTap = (blockId: string) => {
+    if (!cableSource) return
+    if (blockId === cableSource.blockId) setCableSource(null)
+    else toggleCable(cableSource, jack(blockId))
+  }
 
   const handleDisconnect = useCallback((edgeId: string) => {
     useGraphStore.getState().disconnect(edgeId)
@@ -327,7 +342,22 @@ export function GridEditor({
   const multiOut = !isPluginShell && visibleOutPorts.length > 1
   const cableRecomputeKey = `${blocksLayoutKey}|${blockDrag?.id ?? ''}|${blockDrag?.offset.x ?? ''},${blockDrag?.offset.y ?? ''}|${isMobile ? 1 : 0}|in:${visibleInPorts.join(',')}|out:${visibleOutPorts.join(',')}`
 
+  // A phone's one input or output jack is over the column of the block it is wired to.
+  const railLane = (rail: 'from' | 'to') => {
+    const edge = edges.find((e) => e[rail].blockId === (rail === 'from' ? IN_RAIL : OUT_RAIL))
+    const wired = edge?.[rail === 'from' ? 'to' : 'from'].blockId
+    const row = blocks.find((b) => b.id === wired)?.row ?? 0
+    return isPhone ? { left: phoneLane(row) } : undefined
+  }
+
   const activeDrag = blockDrag ?? paletteDrag
+  // A block can go while its cables are being edited (undo, another preset).
+  const cabling =
+    isPhone &&
+    cableSource !== null &&
+    (cableSource.blockId === IN_RAIL || blocks.some((b) => b.id === cableSource.blockId))
+      ? cableSource
+      : null
 
   const cells = []
   for (let row = 0; row < GRID_ROWS; row++) {
@@ -347,6 +377,7 @@ export function GridEditor({
           key={`${row}-${col}`}
           className={styles.cell}
           style={{ gridRow: visualRow, gridColumn: visualCol }}
+          data-held={(block && blockDrag?.held && blockDrag.id === block.id) || undefined}
         >
           {block ? (
             <BlockCard
@@ -356,6 +387,24 @@ export function GridEditor({
               armedJackId={pendingJackId}
               onOpenMenu={setActionSheetBlockId}
               onSelectBlock={handleSelectBlock}
+              compact={isPhone}
+              cableRole={
+                cabling
+                  ? block.id === cabling.blockId
+                    ? 'source'
+                    : canCableTo({ blocks, edges }, cabling, block.id)
+                      ? 'target'
+                      : 'blocked'
+                  : undefined
+              }
+              onCableTap={handleCableTap}
+              dropState={
+                isDragTarget && blockDrag?.held && blockDrag.id !== block.id
+                  ? blockDrag.valid
+                    ? 'valid'
+                    : 'invalid'
+                  : undefined
+              }
             />
           ) : (
             <button
@@ -404,11 +453,31 @@ export function GridEditor({
     ? (blocks.find((b) => b.id === selectedBlockId) ?? null)
     : null
   const mobileInspectorOpen = isMobile && inspectorOpen && selectedBlock !== null
+  const editing = isPhone && mobileInspectorOpen
+  const addAfter = blocks.find((b) => b.id === addAfterId)
+
+  // The block being edited stays in view above its sheet, and the one being cabled
+  // between the rails.
+  const inViewId = editing ? selectedBlockId : (cabling?.blockId ?? null)
+  useLayoutEffect(() => {
+    const scroller = scrollerRef.current
+    if (!scroller || !inViewId) return
+    const card = scroller.querySelector(`[data-block-id="${CSS.escape(inViewId)}"]`)
+    if (!card) return
+    const box = scroller.getBoundingClientRect()
+    const at = card.getBoundingClientRect()
+    const rail = editing ? 0 : PHONE_RAIL_PX
+    if (at.top >= box.top + rail && at.bottom <= box.bottom - rail) return
+    scroller.scrollTop += at.top - box.top - (box.height - at.height) / 2
+  }, [editing, inViewId, detent])
 
   return (
-    <div className={styles.editor}>
+    <div
+      className={`${styles.editor} ${isPhone ? styles.phone : ''}`}
+      data-editing={editing ? detent : undefined}
+    >
       {!isMobile && <BlockInspector rig={rig} context={context} />}
-      {isMobile && (
+      {isMobile && !isPhone && (
         <div className={styles.mobileToolbar} role="toolbar" aria-label="Pedalboard actions">
           <HardwareButton size="small" label="+ Add" onClick={handleAddQuick} />
           <HardwareButton
@@ -450,7 +519,9 @@ export function GridEditor({
         </div>
       )}
       <div
+        ref={scrollerRef}
         className={styles.wrap}
+        data-grid-scroller={isPhone || undefined}
         data-wire-mode={isMobile && wireMode ? 'true' : 'false'}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
@@ -468,10 +539,19 @@ export function GridEditor({
                 : null
             }
             vertical={isMobile}
+            compact={isPhone}
             onDisconnect={handleDisconnect}
           />
 
           <div className={`${styles.rail} ${styles.railIn}`} data-tour="rail-input">
+            {cabling && (
+              <CableSourceBar
+                source={cabling}
+                inPorts={isPluginShell ? [0] : visibleInPorts}
+                onSource={setCableSource}
+                onDone={() => setCableSource(null)}
+              />
+            )}
             <HardwareButton
               fullWidth={!isMobile}
               size="small"
@@ -501,28 +581,34 @@ export function GridEditor({
               </div>
             </button>
 
-            <RailTrimKnob />
-            {isStereoInput ? (
-              <LiveStereoMeter
-                label="Input"
-                analyserL={tunerAnalyserL}
-                analyserR={tunerAnalyserR}
-                variant={isMobile ? 'medium' : 'segments'}
-              />
-            ) : (
-              <LiveMeter
-                label="Input"
-                analyser={tunerAnalyser}
-                variant={isMobile ? 'medium' : 'segments'}
-              />
-            )}
+            <RailTrimKnob phone={isPhone} />
+            <div className={styles.railMeter}>
+              {isStereoInput ? (
+                <LiveStereoMeter
+                  label="Input"
+                  analyserL={tunerAnalyserL}
+                  analyserR={tunerAnalyserR}
+                  variant={isMobile ? 'horizontal' : 'segments'}
+                />
+              ) : (
+                <LiveMeter
+                  label="Input"
+                  analyser={tunerAnalyser}
+                  variant={isMobile ? 'horizontal' : 'segments'}
+                />
+              )}
+            </div>
             {multiIn ? (
               visibleInPorts.map((port) => {
                 const cfg = railInputs.find((p) => p.port === port)
                 const unavailable = !cfg || minRequiredChannels(cfg.channel) > maxInputChannels
                 const muted = cfg?.muted ?? false
                 const pct = `${((port + 0.5) / GRID_ROWS) * 100}%`
-                const posStyle = isMobile ? { left: pct } : { top: pct }
+                const posStyle = isPhone
+                  ? { left: phoneLane(port) }
+                  : isMobile
+                    ? { left: pct }
+                    : { top: pct }
                 const portTitle = cfg?.label
                   ? `IN ${port + 1} (${cfg.label}) — tap then tap input, or drag`
                   : `IN ${port + 1} — tap then tap input, or drag`
@@ -552,7 +638,10 @@ export function GridEditor({
                 )
               })
             ) : (
-              <span className={`${styles.railJackWrap} ${styles.railJackWrapRight}`}>
+              <span
+                className={`${styles.railJackWrap} ${styles.railJackWrapRight}`}
+                style={railLane('from')}
+              >
                 <span
                   className={`${styles.railJack} ${pendingJackId === jackElementId(IN_RAIL, 'out', 0) ? styles.railJackArmed : ''}`}
                   data-jack-id={jackElementId(IN_RAIL, 'out', 0)}
@@ -573,6 +662,21 @@ export function GridEditor({
           </div>
 
           <div className={`${styles.rail} ${styles.railOut}`} data-tour="rail-output">
+            {cabling && (
+              <CableOutputBar
+                source={cabling}
+                outPorts={isPluginShell ? [0] : visibleOutPorts}
+                onToggle={(to) => toggleCable(cabling, to)}
+              />
+            )}
+            {isPhone && blockDrag?.held && (
+              <div
+                className={`${styles.removeTarget} ${blockDrag.overRemove ? styles.removeTargetOver : ''}`}
+                {...{ [REMOVE_TARGET_ATTR]: '' }}
+              >
+                Drop here to remove
+              </div>
+            )}
             <HardwareButton
               fullWidth={!isMobile}
               size="small"
@@ -593,14 +697,16 @@ export function GridEditor({
               onClick={() => setMasterMuted(!masterMuted)}
             />
 
-            <RailMasterKnob />
+            <RailMasterKnob phone={isPhone} />
 
-            <LiveStereoMeter
-              label="Output"
-              analyserL={analyserL}
-              analyserR={analyserR}
-              variant={isMobile ? 'medium' : 'segments'}
-            />
+            <div className={styles.railMeter}>
+              <LiveStereoMeter
+                label="Output"
+                analyserL={analyserL}
+                analyserR={analyserR}
+                variant={isMobile ? 'horizontal' : 'segments'}
+              />
+            </div>
 
             {multiOut ? (
               visibleOutPorts.map((port) => {
@@ -611,7 +717,11 @@ export function GridEditor({
                   (e) => e.to.blockId === OUT_RAIL && e.to.port === port,
                 )
                 const pct = `${((port + 0.5) / GRID_ROWS) * 100}%`
-                const posStyle = isMobile ? { left: pct } : { top: pct }
+                const posStyle = isPhone
+                  ? { left: phoneLane(port) }
+                  : isMobile
+                    ? { left: pct }
+                    : { top: pct }
                 const portTitle = cfg?.label ? `OUT ${port + 1} (${cfg.label})` : `OUT ${port + 1}`
                 return (
                   <span
@@ -645,7 +755,10 @@ export function GridEditor({
                 )
               })
             ) : (
-              <span className={`${styles.railJackWrap} ${styles.railJackWrapLeft}`}>
+              <span
+                className={`${styles.railJackWrap} ${styles.railJackWrapLeft}`}
+                style={railLane('to')}
+              >
                 <span
                   className={`${styles.railJack} ${pendingTargetId === jackElementId(OUT_RAIL, 'in', 0) ? styles.railJackArmed : ''}`}
                   data-jack-id={jackElementId(OUT_RAIL, 'in', 0)}
@@ -671,15 +784,30 @@ export function GridEditor({
       </div>
 
       <AddBlockMenu
-        open={!!addMenuCell}
+        open={!!addMenuCell || !!addAfter}
         onPick={(kind: BlockKind) => {
-          if (!addMenuCell) return
-          const id = useGraphStore.getState().addBlock(kind, addMenuCell.row, addMenuCell.col)
+          let id: string
+          if (addAfter) {
+            const added = useGraphStore.getState().insertBlockAfter(addAfter.id, kind)
+            setAddAfterId(null)
+            if (!added.ok) {
+              toast.error("Can't add a block here", { description: added.reason })
+              return
+            }
+            id = added.id
+          } else if (addMenuCell) {
+            id = useGraphStore.getState().addBlock(kind, addMenuCell.row, addMenuCell.col)
+          } else {
+            return
+          }
           openCatalogForNewBlock(id, kind)
           if (isMobile) setInspectorOpen(true)
           setAddMenuCell(null)
         }}
-        onClose={() => setAddMenuCell(null)}
+        onClose={() => {
+          setAddMenuCell(null)
+          setAddAfterId(null)
+        }}
       />
 
       {!isMobile && <BlockPalette tunerAnalyser={tunerAnalyser} onDragChange={setPaletteDrag} />}
@@ -690,6 +818,8 @@ export function GridEditor({
           context={context}
           mobileOpen={mobileInspectorOpen}
           onMobileClose={() => setInspectorOpen(false)}
+          onMobileDetentChange={setDetent}
+          onOpenMenu={isPhone ? setActionSheetBlockId : undefined}
         />
       )}
 
@@ -701,6 +831,15 @@ export function GridEditor({
           label={displayActionSheet.label}
           blockId={displayActionSheet.id}
           onClose={() => setActionSheetBlockId(null)}
+          onAddAfter={isPhone ? () => setAddAfterId(displayActionSheet.id) : undefined}
+          onEditCables={
+            isPhone
+              ? () => {
+                  setInspectorOpen(false)
+                  setCableSource(jack(displayActionSheet.id))
+                }
+              : undefined
+          }
         />
       )}
 

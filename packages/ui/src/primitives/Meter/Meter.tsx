@@ -231,27 +231,82 @@ export function UltraLargeMeter({
   )
 }
 
+export interface HorizontalMeterProps {
+  /** Signal level in [0, 1], 1 = clipping. The left side when `levelR` is given. */
+  level: number
+  /** Right level. Given, the meter splits into two bars, left over right. */
+  levelR?: number | undefined
+  /** Caption before the bar (e.g. "IN"). */
+  label?: string | undefined
+  /** Value after the bar (e.g. a peak in dB). */
+  valueLabel?: string | undefined
+  /** Segments per bar. */
+  segments?: number | undefined
+  /** When 'gainReduction', every lit segment is red. */
+  variant?: MeterVariant | undefined
+  title?: string | undefined
+}
+
+/**
+ * A segmented meter that lies down, for rows too low for the others. It takes the width
+ * it is given, and one bar is as high as two, so nothing moves when a channel turns stereo.
+ */
+export function HorizontalMeter({
+  level,
+  levelR,
+  label,
+  valueLabel,
+  segments = 24,
+  variant = 'level',
+  title,
+}: HorizontalMeterProps) {
+  return (
+    <div className={styles.horizontalWrap} title={title}>
+      {label !== undefined && <span className={styles.horizontalLabel}>{label}</span>}
+      <div className={styles.horizontalBars}>
+        {(levelR === undefined ? [level] : [level, levelR]).map((l, side) => (
+          <div key={side} className={styles.horizontalBar}>
+            <Segments
+              litCount={litSegments(l, segments)}
+              count={segments}
+              className={styles.horizontalSegment}
+              variant={variant}
+            />
+          </div>
+        ))}
+      </div>
+      {valueLabel !== undefined && <span className={styles.horizontalValue}>{valueLabel}</span>}
+    </div>
+  )
+}
+
 /** How many VU segments a level in [0, 1] lights. */
 function litSegments(level: number, count = SEGMENT_COUNT): number {
   return Math.round(Math.min(1, Math.max(0, level)) * count)
 }
 
-/** A column of VU segments. Memoized on the lit count: meters poll far faster than it changes. */
+/** The VU segments of one bar, highest first. Memoized on the lit count: meters poll far faster than it changes. */
 const Segments = memo(function Segments({
   litCount,
   count = SEGMENT_COUNT,
   className = styles.segment,
+  variant = 'level',
 }: {
   litCount: number
   count?: number
   className?: string | undefined
+  variant?: MeterVariant
 }) {
   return Array.from({ length: count }, (_, i) => {
     const index = count - 1 - i
     const threshold = (index + 1) / count
     const lit = index < litCount
     const color =
-      threshold > RED_FROM ? 'statusRed' : threshold > AMBER_FROM ? 'statusAmber' : 'statusGreen'
+      variant === 'gainReduction' || threshold > RED_FROM
+        ? 'statusRed'
+        : threshold > AMBER_FROM
+          ? 'statusAmber'
+          : 'statusGreen'
     return <span key={index} className={`${className} ${lit ? styles.lit : ''} ${styles[color]}`} />
   })
 })
