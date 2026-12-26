@@ -34,6 +34,11 @@ export function useIsMobile(breakpoint: number = MOBILE_BREAKPOINT): boolean {
   return useMediaQuery(`(max-width: ${breakpoint}px)`)
 }
 
+/** True on phones, where RIG fits the whole grid between its rails instead of scrolling the page. */
+export function useIsPhone(): boolean {
+  return useIsMobile(BREAKPOINTS.sm)
+}
+
 /** True when the primary input device is a coarse pointer (touchscreen). */
 export function useIsCoarsePointer(): boolean {
   return useMediaQuery('(pointer: coarse)')

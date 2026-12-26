@@ -132,6 +132,77 @@
   background: var(--meter-off);
 }
 
+/* The meter that lies down: as wide as the row lets it be. */
+.horizontalWrap {
+  container-type: inline-size;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  min-width: 0;
+}
+
+.horizontalBars {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  box-sizing: border-box;
+  height: 25px;
+  min-width: 0;
+  padding: 5px 6px;
+  background: var(--panel-recessed);
+  border-radius: var(--r-sm);
+  box-shadow: var(--shadow-recessed);
+}
+
+/* Reversed: the segments come highest first. */
+.horizontalBar {
+  display: flex;
+  flex: 1;
+  flex-direction: row-reverse;
+  gap: 2px;
+}
+
+.horizontalSegment {
+  flex: 1;
+  min-width: 1px;
+  border-radius: 1px;
+  background: var(--meter-off);
+}
+
+.horizontalLabel,
+.horizontalValue {
+  flex-shrink: 0;
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.horizontalLabel {
+  width: 3ch;
+}
+
+/* Room for the longest, so the bar keeps its length as the value changes. */
+.horizontalValue {
+  width: 5ch;
+  text-align: right;
+}
+
+/* Short ones are all bar. */
+@container (max-width: 160px) {
+  .horizontalValue {
+    display: none;
+  }
+
+  .horizontalBar {
+    gap: 1px;
+  }
+}
+
 /* Per-side caption (L/R) below each slim column. */
 .slimCaption {
   font-size: 8px;
@@ -145,18 +216,21 @@
 
 .segment.lit.statusGreen,
 .ultraSegment.lit.statusGreen,
+.horizontalSegment.lit.statusGreen,
 .slimSegment.lit.statusGreen {
   background: var(--led-on);
   box-shadow: 0 0 4px var(--meter-glow-green);
 }
 .segment.lit.statusAmber,
 .ultraSegment.lit.statusAmber,
+.horizontalSegment.lit.statusAmber,
 .slimSegment.lit.statusAmber {
   background: var(--led-warn);
   box-shadow: 0 0 4px var(--meter-glow-amber);
 }
 .segment.lit.statusRed,
 .ultraSegment.lit.statusRed,
+.horizontalSegment.lit.statusRed,
 .slimSegment.lit.statusRed {
   background: var(--led-hot);
   box-shadow: 0 0 4px var(--meter-glow-red);

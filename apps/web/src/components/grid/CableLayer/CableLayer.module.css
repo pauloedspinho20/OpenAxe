@@ -52,3 +52,9 @@
     stroke-width: 3;
   }
 }
+
+/* Below the empty cells' borders and thin enough for the gaps of the phone grid. */
+.compact .cable {
+  stroke-width: 3;
+  pointer-events: none;
+}

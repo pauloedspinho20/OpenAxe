@@ -377,4 +377,19 @@ describe('HardwareKnob', () => {
     expect(faces(turned.container)).not.toEqual(before)
     expect(turned.container.querySelector('[data-facet]')).toBe(first)
   })
+
+  it('can put its label and value beside it, with the same accessible name', () => {
+    const { container } = render(
+      <HardwareKnob
+        label="Trim"
+        value={1}
+        labelPlacement="side"
+        formatValue={(v) => `${v * 100}%`}
+        onChange={() => {}}
+      />,
+    )
+    expect(screen.getByRole('slider', { name: 'Trim' })).toBeInTheDocument()
+    expect(screen.getByText('100%')).toBeInTheDocument()
+    expect((container.firstChild as HTMLElement).className).toContain('side')
+  })
 })

@@ -50,7 +50,12 @@ export function PresetBar({ rig }: { rig: GraphRig | null }) {
   }
 
   return (
-    <div className={styles.bar} role="group" aria-label="Preset">
+    <div
+      className={styles.bar}
+      role="group"
+      aria-label="Preset"
+      data-unsaved={isDirty || undefined}
+    >
       <div className={styles.browse}>
         <HardwareButton
           size="small"

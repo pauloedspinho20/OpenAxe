@@ -93,6 +93,42 @@ describe('BlockCard', () => {
     expect(spy).toHaveBeenCalledWith('b1')
   })
 
+  it('by touch, holding a card and letting go in place opens its actions', () => {
+    vi.useFakeTimers()
+    try {
+      const onOpenMenu = vi.fn()
+      render(<BlockCard instance={inst({})} rig={null} compact onOpenMenu={onOpenMenu} />)
+      const card = screen.getByRole('button', { name: /Reverb block/ })
+      const at = { clientX: 10, clientY: 10, pointerType: 'touch' }
+      fireEvent.pointerDown(card, at)
+      vi.advanceTimersByTime(350)
+      fireEvent.pointerUp(card, at)
+      expect(onOpenMenu).toHaveBeenCalledWith('b1')
+      expect(useSelection.getState().selectedBlockId).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('while cables are edited, a tap goes to them instead of selecting the block', () => {
+    const onCableTap = vi.fn()
+    render(
+      <BlockCard
+        instance={inst({})}
+        rig={null}
+        compact
+        cableRole="target"
+        onCableTap={onCableTap}
+      />,
+    )
+    const card = screen.getByRole('button', { name: /Reverb block/ })
+    fireEvent.pointerDown(card, { clientX: 10, clientY: 10, button: 0 })
+    fireEvent.pointerUp(card, { clientX: 10, clientY: 10, button: 0 })
+    expect(onCableTap).toHaveBeenCalledWith('b1')
+    expect(useSelection.getState().selectedBlockId).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Bypass Reverb' })).not.toBeInTheDocument()
+  })
+
   it('opens a context menu on right-click with bypass and remove entries', () => {
     render(<BlockCard instance={inst({ kind: 'reverb' })} rig={null} />)
     fireEvent.contextMenu(screen.getByRole('button', { name: /Reverb block/ }), {

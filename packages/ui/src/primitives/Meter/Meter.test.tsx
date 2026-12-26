@@ -1,6 +1,14 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { levelToPeakDb, MediumMeter, Meter, MiniMeter, StereoMeter, UltraLargeMeter } from './Meter'
+import {
+  HorizontalMeter,
+  levelToPeakDb,
+  MediumMeter,
+  Meter,
+  MiniMeter,
+  StereoMeter,
+  UltraLargeMeter,
+} from './Meter'
 import styles from './Meter.module.css'
 
 /** The part of a single-bar meter that is out of view, 0..1. */
@@ -233,5 +241,32 @@ describe('UltraLargeMeter', () => {
   it('takes a segment count for shorter meters and clamps the levels', () => {
     const { container } = render(<UltraLargeMeter level={2} levelR={-1} segments={18} />)
     expect(litPerColumn(container)).toEqual([18, 0])
+  })
+})
+
+describe('HorizontalMeter', () => {
+  const lit = (container: HTMLElement) =>
+    Array.from(
+      container.querySelectorAll(`.${styles.horizontalBar}`),
+      (bar) => bar.querySelectorAll(`.${styles.lit}`).length,
+    )
+
+  it('has one bar for a mono level and two for a stereo one, clamped', () => {
+    expect(lit(render(<HorizontalMeter level={0.5} />).container)).toEqual([12])
+    expect(lit(render(<HorizontalMeter level={2} levelR={-1} segments={10} />).container)).toEqual([
+      10, 0,
+    ])
+  })
+
+  it('shows its caption and value when given', () => {
+    render(<HorizontalMeter level={0.5} label="IN" valueLabel="−6.0" />)
+    expect(screen.getByText('IN')).toBeInTheDocument()
+    expect(screen.getByText('−6.0')).toBeInTheDocument()
+  })
+
+  it('lights only red for gain reduction', () => {
+    const { container } = render(<HorizontalMeter level={0.2} variant="gainReduction" />)
+    expect(container.querySelectorAll(`.${styles.statusGreen}`)).toHaveLength(0)
+    expect(container.querySelectorAll(`.${styles.lit}.${styles.statusRed}`)).toHaveLength(5)
   })
 })

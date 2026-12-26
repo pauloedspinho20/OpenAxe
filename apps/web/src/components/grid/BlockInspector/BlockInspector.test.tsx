@@ -144,7 +144,7 @@ describe('BlockInspector', () => {
     const sheet = screen.getByRole('dialog', { name: 'Delay inspector' })
     expect(sheet).toBeInTheDocument()
     const sheetTitle = screen.getByText('Delay')
-    const sheetIconSvg = sheetTitle.parentElement?.querySelector('svg')
+    const sheetIconSvg = sheetTitle.parentElement?.parentElement?.querySelector('svg')
     expect(sheetIconSvg).toBeInTheDocument()
     expect(
       sheetIconSvg!.compareDocumentPosition(sheetTitle) & Node.DOCUMENT_POSITION_FOLLOWING,

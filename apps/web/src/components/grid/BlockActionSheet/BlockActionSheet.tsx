@@ -19,9 +19,19 @@ export interface BlockActionSheetProps {
   label: string
   blockId: string | null
   onClose: () => void
+  /** Phones: put a block right after this one, and edit its cables by tapping. */
+  onAddAfter?: (() => void) | undefined
+  onEditCables?: (() => void) | undefined
 }
 
-export function BlockActionSheet({ open, label, blockId, onClose }: BlockActionSheetProps) {
+export function BlockActionSheet({
+  open,
+  label,
+  blockId,
+  onClose,
+  onAddAfter,
+  onEditCables,
+}: BlockActionSheetProps) {
   const blocks = useGraphStore((s) => s.blocks)
   const edges = useGraphStore((s) => s.edges)
   const instance = blockId ? (blocks.find((b) => b.id === blockId) ?? null) : null
@@ -104,6 +114,31 @@ export function BlockActionSheet({ open, label, blockId, onClose }: BlockActionS
   return (
     <Dialog open={open} onClose={onClose} title={`${label} — actions`} mobilePresentation="sheet">
       <div className={styles.sheet}>
+        {(onAddAfter || onEditCables) && displayInstance.kind !== 'send' && (
+          <div className={styles.footerActions}>
+            {onAddAfter && (
+              <HardwareButton
+                label="Add after"
+                ariaLabel="Add a block after this"
+                fullWidth
+                onClick={() => {
+                  onClose()
+                  onAddAfter()
+                }}
+              />
+            )}
+            {onEditCables && (
+              <HardwareButton
+                label="Edit cables"
+                fullWidth
+                onClick={() => {
+                  onClose()
+                  onEditCables()
+                }}
+              />
+            )}
+          </div>
+        )}
         {/* Change block type — same list as Add a block */}
         <div className={styles.section}>
           <p className={styles.sectionTitle}>Change block type</p>
@@ -177,8 +212,9 @@ export function BlockActionSheet({ open, label, blockId, onClose }: BlockActionS
           <p className={styles.sectionTitle}>Cables</p>
           {incoming.length === 0 && outgoing.length === 0 ? (
             <p className={styles.empty}>
-              No cables. On mobile: tap an output jack then an input, then Confirm — or drag on
-              desktop.
+              {onEditCables
+                ? 'No cables yet.'
+                : 'No cables. On mobile: tap an output jack then an input, then Confirm — or drag on desktop.'}
             </p>
           ) : (
             <div

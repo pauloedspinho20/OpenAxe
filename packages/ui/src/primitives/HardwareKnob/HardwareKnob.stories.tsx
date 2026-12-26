@@ -124,6 +124,18 @@ export const WithValue: Story = {
     />
   ),
 }
+export const LabelAtSide: Story = {
+  render: (args) => (
+    <InteractiveKnob
+      {...args}
+      label="TRIM"
+      size={30}
+      value={0.65}
+      labelPlacement="side"
+      formatValue={(v) => `${Math.round(v * 100)}%`}
+    />
+  ),
+}
 export const Highlighted: Story = {
   args: { value: 0.5, label: 'GAIN', highlighted: true },
 }

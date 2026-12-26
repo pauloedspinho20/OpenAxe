@@ -66,3 +66,25 @@
     display: none;
   }
 }
+
+/* The arrows ask about unsaved changes anyway, so until those are dealt with REVERT and SAVE have their place. */
+@media (max-width: 640px) {
+  .name {
+    align-self: end;
+    line-height: 20px;
+  }
+
+  .browse,
+  .actions {
+    align-self: center;
+  }
+
+  .browse {
+    grid-area: browse;
+  }
+
+  .bar:not([data-unsaved]) .actions,
+  .bar[data-unsaved] .browse > :not(:first-child) {
+    display: none;
+  }
+}
