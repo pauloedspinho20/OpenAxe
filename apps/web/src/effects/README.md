@@ -8,13 +8,12 @@ audio graph - see [../engine/README.md](../engine/README.md) for how a chain fit
 
 > **Update (issue #22):** the DSP has since migrated to a shared C++ core
 > (`packages/core`), compiled to WASM and running in an `AudioWorkletNode`.
-> The reverb is Dragonfly Reverb, and NoiseGate/Compressor/EQ/Tremolo are
-> DSPark - each with its own permissive (MIT/ISC/BSD) license audited in
-> `packages/core/README.md`. The section below describes the _original_ v1
+> The reverbs are hand-written there, and NoiseGate/Compressor/EQ/Tremolo are
+> DSPark (MIT) - see `packages/core/README.md`. The section below describes the _original_ v1
 > effects-suite decision and why the native-node implementations existed; it
 > is kept for that history, not as a description of what runs today.
 
-The epic's initial candidate list (Airwindows, Dragonfly Reverb, ChowDSP, Guitarix/Rakarrack) was
+The epic's initial candidate list (Airwindows, ChowDSP, Guitarix/Rakarrack) was
 research-stage, not a commitment. Every effect below is instead built from **native Web Audio
 nodes** (`BiquadFilterNode`, `DelayNode`, `WaveShaperNode`, `DynamicsCompressorNode`, `GainNode`,
 `OscillatorNode`) plus one small **self-authored** `AudioWorkletProcessor` for the noise gate,
@@ -28,14 +27,14 @@ Practical reasons this was the right call for v1, not a shortcut:
   epic's "license audit checklist per effect" task has nothing to check - there's no borrowed code
   to clear. This also means every effect here is safe under commercial terms too, if that ever
   changes (see the scaffolding epic's license note).
-- **No WASM porting risk.** Porting Dragonfly Reverb or ChowDSP means extracting DSP out of a
-  DPF/JUCE plugin wrapper and building an Emscripten pipeline for it - real work, disproportionate
+- **No WASM porting risk.** Porting ChowDSP means extracting DSP out of a
+  JUCE plugin wrapper and building an Emscripten pipeline for it - real work, disproportionate
   to a first version, and still wouldn't need to happen just to have "a reverb."
 - Native nodes are genuinely good here: `DynamicsCompressorNode` and `BiquadFilterNode` are
   full-featured, hardware-accelerated implementations already tuned by browser vendors.
 
-This isn't a closed door - a specific ported effect (e.g. an actual Dragonfly Reverb WASM build,
-for people who want that exact character) is a reasonable future addition **alongside** these, not
+This isn't a closed door - a specific ported effect (for people who want one
+project's exact character) is a reasonable future addition **alongside** these, not
 a replacement for them. If that happens, apply the license audit process then, scoped to that one
 addition.
 
@@ -51,7 +50,7 @@ parallel-processing techniques (e.g. blending a compressor or drive in at 40% we
 Mix/Level are deliberately **not** exposed as effect params (no `baseParams`/`applyBaseParams`
 round-trip into presets) - the shared dry/wet crossfade and output trim stay internal plumbing for
 bypass. Where an effect's DSP has its own native control it is surfaced instead: Compressor's Mix
-(`setWetMix`/`getWetMix` → DSPark `setMix`), Reverb's Dry (`setDryLevel`/`getDryLevel` → Dragonfly
+(`setWetMix`/`getWetMix` → DSPark `setMix`), Reverb's Dry (`setDryLevel`/`getDryLevel` → the core's
 `dry_level`).
 
 ## `EffectsChain`
@@ -73,26 +72,6 @@ it belongs to the UI/UX epic, which will call `move()`. Fully unit tested agains
 | `Phaser`            | Modulation | Compiled to WASM from `packages/core/src/dsp/phaser.cpp` (`phaserWorklet.js`): cascaded allpass stages swept by one shared LFO, with feedback for resonance. Migrated from the `BiquadFilterNode` chain.                                                                                                                                                                |
 | `Tremolo`           | Modulation | DSPark stereo tremolo compiled to WASM (packages/core/src/dsp/tremolo.cpp): rate/depth/shape (Sine/Triangle/Square), right-channel LFO 180°-offset. Migrated from the LFO-modulated `GainNode` (issue #22).                                                                                                                                                             |
 | `Delay`             | Delay      | Compiled to WASM from `packages/core/src/dsp/delay.cpp` (`delayWorklet.js`): feedback delay with a tone filter in the loop and three models (Digital/Tape/Analog) selected through the core's `set_delay_model` ABI. Migrated from the `DelayNode` + `WaveShaperNode` loop.                                                                                             |
-
-```ts
-import { EffectsChain } from '@/effects/EffectsChain'
-import { NoiseGate } from '@/effects/NoiseGate'
-import { DragonflyReverb } from '@/effects/DragonflyReverb'
-
-const chain = new EffectsChain(context)
-const gate = await NoiseGate.create(context) // every effect is async now (WASM-backed)
-const reverb = await DragonflyReverb.create(context)
-
-chain.insert(gate)
-chain.insert(reverb)
-reverb.setRoomSize(0.7)
-
-someSource.connect(chain.inputNode)
-chain.outputNode.connect(destination)
-
-drive.setBypass(true) // A/B without removing it from the chain
-chain.move(2, 0) // reverb to the front
-```
 
 ## Verified manually
 

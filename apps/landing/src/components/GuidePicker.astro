@@ -1,0 +1,120 @@
+---
+/**
+ * The two guides side by side, at the top of each guide's overview: who each
+ * is for, with the current one marked and the other one a link.
+ */
+import { Led } from '@openaxe/ui'
+import { type Guide } from '../lib/docs'
+
+interface Props {
+  current: Guide
+}
+
+const { current } = Astro.props
+
+const guides = [
+  {
+    key: 'user',
+    href: '/docs',
+    title: 'User guide',
+    audience: 'For players',
+    text: 'Install OpenAxe, get your instrument into it, build a rig and practise.',
+  },
+  {
+    key: 'dev',
+    href: '/docs/dev',
+    title: 'Developer guide',
+    audience: 'For contributors',
+    text: 'Build it from source, learn how the code fits together, and land a change.',
+  },
+] as const
+---
+
+<nav class="guide-picker not-content" aria-label="Choose a guide">
+  {guides.map((guide) => {
+    const here = guide.key === current
+    return (
+      <a
+        class:list={['guide', { here }]}
+        href={guide.href}
+        aria-current={here ? 'page' : undefined}
+      >
+        <span class="top">
+          <span class="led" aria-hidden="true">
+            <Led on={here} color="statusGreen" />
+          </span>
+          <span class="audience">{guide.audience}</span>
+          <span class="state">{here ? 'You are here' : 'Open →'}</span>
+        </span>
+        <span class="title">{guide.title}</span>
+        <span class="text">{guide.text}</span>
+      </a>
+    )
+  })}
+</nav>
+
+<style>
+  .guide-picker {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+    gap: var(--sp-3);
+    margin: var(--sp-5) 0 var(--sp-6);
+  }
+
+  .guide {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+    padding: var(--sp-4);
+    border: 1px solid var(--seam);
+    border-radius: 8px;
+    background: var(--panel-raised);
+    color: var(--ink-1);
+    text-decoration: none;
+  }
+
+  .guide:not(.here):hover {
+    border-color: var(--ink-3);
+  }
+
+  .guide:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .here {
+    border-color: var(--ink-2);
+    box-shadow: inset 0 0 0 1px var(--ink-2);
+  }
+
+  .top {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    font-family: var(--font-display);
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--ink-2);
+  }
+
+  .led {
+    display: inline-flex;
+  }
+
+  .state {
+    margin-left: auto;
+  }
+
+  .title {
+    font-family: var(--font-display);
+    font-size: 20px;
+    font-weight: 700;
+  }
+
+  .text {
+    color: var(--ink-2);
+    font-size: 14px;
+    line-height: 1.55;
+  }
+</style>

@@ -9,19 +9,13 @@
 import { apiGetTone, apiListModels } from '../tone3000/client'
 import { Tone3000Library } from '../tone3000/library'
 import type { Tone, Tone3000Model } from '../tone3000/types'
-import { createEmptyPresetBank, loadPresetBank, savePresetBank } from '../presets/presetBankStore'
-import { PRESET_SLOT_COUNT } from '../presets/presetBank'
-import { savePreset } from '../presets/presetStore'
-import { createEmptyBank, loadSceneBank, saveSceneBank } from '../scenes/sceneBankStore'
-import { DEFAULT_SCENE_NAME } from '../scenes/factoryScenes'
-import { SLOTS_PER_SCENE } from '../scenes/types'
 import {
-  buildPackPreset,
   FACTORY_PACK,
   type FactoryPack,
   type FactoryPackModel,
   type ResolvedPackModel,
 } from './factoryPack'
+import { buildRig, FACTORY_RIGS, placeRigs, type FactoryRig } from './factoryRigs'
 
 export interface FactoryDownloadProgress {
   done: number
@@ -99,45 +93,11 @@ async function importResolved(resolved: ResolvedModel): Promise<void> {
   })
 }
 
-/** Build + place the pack's presets into the bank and wire the pack's scenes. Returns how many landed. */
-async function seedFactoryPack(
-  pack: FactoryPack,
-  resolved: ReadonlyMap<number, ResolvedPackModel>,
-): Promise<number> {
-  const presetBank = (await loadPresetBank()) ?? createEmptyPresetBank()
-  let wrotePresetBank = false
-  let placed = 0
-
-  for (const def of pack.presets) {
-    const preset = buildPackPreset(def, resolved)
-    if (!preset) continue
-    await savePreset(preset)
-    if (def.bankSlot >= 0 && def.bankSlot < PRESET_SLOT_COUNT) {
-      presetBank.slots[def.bankSlot] = preset.id
-      wrotePresetBank = true
-      placed += 1
-    }
-  }
-  if (wrotePresetBank) await savePresetBank(presetBank)
-
-  const sceneBank = (await loadSceneBank()) ?? createEmptyBank()
-  pack.scenes.forEach((def, sceneIndex) => {
-    const scene = sceneBank.scenes[sceneIndex]
-    if (!scene) return
-    def.slots.forEach((bankSlot, i) => {
-      if (i < SLOTS_PER_SCENE && scene.slots[i] == null) scene.slots[i] = bankSlot
-    })
-    if (scene.name === '') scene.name = def.name || DEFAULT_SCENE_NAME
-  })
-  await saveSceneBank(sceneBank)
-
-  return placed
-}
-
 /** Downloads the whole curated pack, then seeds presets. Never throws for individual model failures. */
 export async function downloadFactoryPack(
   onProgress?: (progress: FactoryDownloadProgress) => void,
   pack: FactoryPack = FACTORY_PACK,
+  rigs: readonly FactoryRig[] = FACTORY_RIGS,
 ): Promise<FactoryDownloadSummary> {
   const summary: FactoryDownloadSummary = {
     downloaded: 0,
@@ -171,6 +131,6 @@ export async function downloadFactoryPack(
     onProgress?.({ done, total, name: ref.name })
   }
 
-  summary.placedPresets = await seedFactoryPack(pack, resolved)
+  summary.placedPresets = await placeRigs(rigs.flatMap((rig) => buildRig(rig, resolved) ?? []))
   return summary
 }

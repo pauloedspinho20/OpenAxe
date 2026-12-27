@@ -3,11 +3,12 @@
  * length and the first instrument, turned into AlphaTex and imported through
  * the normal library path.
  */
-import { HardwareButton, Select } from '@openaxe/ui'
+import { HardwareButton, InputField, Select } from '@openaxe/ui'
 import { useState } from 'react'
 
 import { useMediaStore } from '../mediaStore'
-import { INSTRUMENTS, newSongTex } from './scoreOps'
+import { createSong } from './newSong'
+import { INSTRUMENTS } from './instruments'
 import tabStyles from './TabWorkspace.module.css'
 
 export function NewSongForm({ onDone }: { onDone: (created?: boolean) => void }) {
@@ -23,7 +24,7 @@ export function NewSongForm({ onDone }: { onDone: (created?: boolean) => void })
   const create = async () => {
     setBusy(true)
     try {
-      const tex = newSongTex({
+      const added = await createSong({
         title,
         artist,
         tempo,
@@ -32,11 +33,7 @@ export function NewSongForm({ onDone }: { onDone: (created?: boolean) => void })
         bars,
         instrument: INSTRUMENTS.find((i) => i.id === instrument)!,
       })
-      const name = `${artist ? `${artist} - ` : ''}${title || 'Untitled'}.atex`
-      const added = await useMediaStore
-        .getState()
-        .importFiles([new File([tex], name, { type: 'text/plain' })])
-      if (added[0]) await useMediaStore.getState().open(added[0].id)
+      if (added) await useMediaStore.getState().open(added.id)
       onDone(true)
     } finally {
       setBusy(false)
@@ -46,20 +43,20 @@ export function NewSongForm({ onDone }: { onDone: (created?: boolean) => void })
   return (
     <form
       className={tabStyles.songPanel}
+      data-tour="tab-new-song"
       onSubmit={(e) => {
         e.preventDefault()
         void create()
       }}
       aria-label="New song"
     >
-      <label className={tabStyles.field}>
-        <span>Title</span>
-        <input value={title} onChange={(e) => setTitle(e.target.value)} autoFocus />
-      </label>
-      <label className={tabStyles.field}>
-        <span>Artist</span>
-        <input value={artist} onChange={(e) => setArtist(e.target.value)} />
-      </label>
+      <InputField
+        label="Title"
+        value={title}
+        onChange={(e) => setTitle(e.target.value)}
+        autoFocus
+      />
+      <InputField label="Artist" value={artist} onChange={(e) => setArtist(e.target.value)} />
       <div className={tabStyles.songInfo}>
         <label className={tabStyles.field}>
           <span>Tempo (BPM)</span>
@@ -122,7 +119,7 @@ export function NewSongForm({ onDone }: { onDone: (created?: boolean) => void })
         <HardwareButton
           type="submit"
           variant="accent"
-          label={busy ? 'Creating…' : 'Create'}
+          label={busy ? 'Creating' : 'Create'}
           disabled={busy}
         />
         <HardwareButton label="Cancel" onClick={() => onDone(false)} />

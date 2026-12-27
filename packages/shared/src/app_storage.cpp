@@ -181,8 +181,10 @@ bool Put(const std::string& store, const std::string& key, const std::string& va
     }
     ofs << EncodeKey(key) << '\n';
     ofs.write(value.data(), static_cast<std::streamsize>(value.size()));
+    ofs.close();  // the last of it goes to the disk here, which may be full
     if (!ofs) {
       if (error) *error = "failed while writing " + tmp.string();
+      fs::remove(tmp, ec);
       return false;
     }
   }

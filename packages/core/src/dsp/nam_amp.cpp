@@ -21,11 +21,17 @@
 // ever one nlohmann in the translation unit.
 #include "json.hpp"
 
+#include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <mutex>
+#include <optional>
+#include <string_view>
 
+#include "NAM/container.h"
 #include "NAM/dsp.h"
 #include "NAM/get_dsp.h"
+#include "NAM/model_config.h"
 #include "NAM/slimmable.h"
 
 // AudioDSPTools' resampling headers read `iplug::PI` and `DEFAULT_BLOCK_SIZE`,
@@ -195,10 +201,13 @@ bool NamAmp::HasModel() const { return dsp_ != nullptr; }
 // kind that adapt themselves (SupportsArbitrarySampleRate), so those get the
 // engine rate directly; everything else runs at its own rate behind a
 // converter. Allocates; not real-time safe. No-op without a model.
-void NamAmp::Reset(double sample_rate, int max_buffer_size) {
+void NamAmp::Reset(double sample_rate, int max_buffer_size) { Prepare(sample_rate, max_buffer_size, true); }
+
+void NamAmp::Prepare(double sample_rate, int max_buffer_size, bool settle) {
   resampler_.reset();
   processing_sample_rate_ = 0.0;
   if (!dsp_) return;
+  dsp_->SetPrewarmOnReset(settle);
 
   const double model_rate =
       info_.sample_rate > 0.0 ? info_.sample_rate : kNamAssumedSampleRate;
@@ -208,6 +217,7 @@ void NamAmp::Reset(double sample_rate, int max_buffer_size) {
   if (!needs_converter) {
     dsp_->Reset(sample_rate, max_buffer_size);
     processing_sample_rate_ = sample_rate;
+    model_max_block_ = max_buffer_size;
     return;
   }
 
@@ -224,6 +234,18 @@ void NamAmp::Reset(double sample_rate, int max_buffer_size) {
   dsp_->Reset(model_rate, model_max_block);
   resampler_ = std::move(resampler);
   processing_sample_rate_ = model_rate;
+  model_max_block_ = model_max_block;
+}
+
+int NamAmp::UsualLatency(double sample_rate, int max_buffer_size) {
+  if (!(sample_rate > 0.0) || max_buffer_size <= 0 ||
+      std::abs(kNamAssumedSampleRate - sample_rate) < kSameRateTolerance) {
+    return 0;
+  }
+  const auto resampler = std::make_unique<NamResampler>(kNamAssumedSampleRate);
+  std::lock_guard<std::mutex> lock(ResamplerConstructionMutex());
+  resampler->container.Reset(sample_rate, max_buffer_size);
+  return resampler->container.GetLatency();
 }
 
 int NamAmp::ResamplingLatency() const {
@@ -269,7 +291,7 @@ void NamAmp::SetSlimSize(double value) {
 // Override the capture's input calibration, in dBu. Note NAMCore flips its own
 // "has input level" flag as a side effect, which is why the engine only forwards
 // this when the value is genuinely the model's or was explicitly set - see
-// BlockState::amp_input_level_active. This is calibration, not a volume knob.
+// ChannelSettings::input_level_active. This is calibration, not a volume knob.
 void NamAmp::SetInputLevel(double dbu) {
   if (!dsp_) return;
   dsp_->SetInputLevel(dbu);
@@ -284,6 +306,287 @@ void NamAmp::SetOutputLevel(double dbu) {
   dsp_->SetOutputLevel(dbu);
   info_.has_output_level = true;
   info_.output_level_dbu = dbu;
+}
+
+// ── Loading in steps (issue #730) ───────────────────────────────────────
+//
+// Nearly all of a .nam file is its "weights", and most of the time goes into reading
+// those numbers and into running silence through the model until it settles. Both are
+// cut up here. The numbers are parsed a few at a time and left out of the text, which
+// then parses at once. They go to NAMCore as floats: as JSON it would copy them over
+// and over. A container's models are built one at a time.
+
+namespace {
+constexpr size_t kNumbersPerStep = 512;
+constexpr size_t kCharsPerStep = 1 << 16;
+constexpr int kSettleFramesPerStep = 128;
+constexpr int kMinTimedFrames = 2048;  // to tell the cost of a model that settles sooner
+constexpr std::string_view kWeightsMark = "@openaxe-weights:";
+
+bool IsSpace(char c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r'; }
+}  // namespace
+
+struct NamModelLoader::State {
+  enum class Stage { kText, kParse, kBuild, kPrepare, kSettle, kDone, kFailed };
+
+  NamAmp& into;
+  std::string text;
+  double sample_rate;
+  int max_buffer_size;
+  double slim_size;
+
+  Stage stage = Stage::kText;
+  size_t at = 0;              // how far `text` has been read
+  std::string outline;        // it, with a mark for each list of weights
+  size_t token = 0;           // where in `outline` the latest string starts
+  bool in_string = false;
+  bool after_weights_key = false;
+  bool in_weights = false;
+  std::vector<std::vector<float>> weights;
+
+  nlohmann::json document;
+  std::vector<nam::container::Submodel> parts;  // of a container, as far as built
+
+  std::vector<float> silence, out;
+  int frames_left = 0, frames_run = 0;
+  double seconds = 0.0;
+
+  // Some other "weights", in the file's notes, may list anything.
+  bool NumbersAhead() const {
+    size_t next = at;
+    while (next < text.size() && IsSpace(text[next])) ++next;
+    return next < text.size() && (text[next] == ']' || text[next] == '-' || (text[next] >= '0' && text[next] <= '9'));
+  }
+
+  // Reads on until enough is done. False for a list that is not plain numbers.
+  bool ReadText() {
+    const size_t stop = std::min(text.size(), at + kCharsPerStep);
+    while (at < stop) {
+      if (in_weights) return ReadNumbers();
+      const char c = text[at++];
+      if (in_string) {
+        outline += c;
+        if (c == '\\' && at < text.size()) {
+          outline += text[at++];
+        } else if (c == '"') {
+          in_string = false;
+          after_weights_key = std::string_view(outline).substr(token) == "\"weights\"";
+        }
+        continue;
+      }
+      if (c == '[' && after_weights_key && NumbersAhead()) {
+        after_weights_key = false;
+        in_weights = true;
+        outline += '"';
+        outline += kWeightsMark;
+        outline += std::to_string(weights.size()) + '"';
+        weights.emplace_back();
+        return true;
+      }
+      if (c == '"') {
+        in_string = true;
+        token = outline.size();
+      }
+      if (c != ':' && !IsSpace(c)) after_weights_key = false;
+      outline += c;
+    }
+    return true;
+  }
+
+  bool ReadNumbers() {
+    size_t end = at;
+    size_t count = 0;
+    for (; end < text.size() && text[end] != ']'; ++end) {
+      const char c = text[end];
+      if (c == ',' && ++count == kNumbersPerStep) break;
+      if (c != ',' && !IsSpace(c) && !(c >= '0' && c <= '9') && c != '-' && c != '+' && c != '.' && c != 'e' &&
+          c != 'E') {
+        return false;
+      }
+    }
+    if (end >= text.size()) return false;
+    auto& list = weights.back();
+    std::string part = "[" + text.substr(at, end - at) + "]";
+    // Only the very first part may be empty: "[]", but not "[1,]".
+    if (part.find_first_not_of(" \t\n\r", 1) == part.size() - 1 && (!list.empty() || text[end] == ',')) return false;
+    nlohmann::json numbers = nlohmann::json::parse(part, nullptr, false);
+    if (!numbers.is_array()) return false;
+    for (const auto& number : numbers) list.push_back(number.get<float>());
+    in_weights = text[end] != ']';
+    // A comma that ends the list, "[1,2,]", leaves an empty last part: refused above.
+    at = end + 1;
+    if (in_weights && at >= text.size()) return false;
+    return true;
+  }
+
+  // The list a mark stands for, or null.
+  std::vector<float>* Marked(const nlohmann::json& value) {
+    if (!value.is_string()) return nullptr;
+    const auto& mark = value.get_ref<const std::string&>();
+    if (mark.rfind(kWeightsMark, 0) != 0) return nullptr;
+    const size_t index = std::strtoul(mark.c_str() + kWeightsMark.size(), nullptr, 10);
+    return index < weights.size() ? &weights[index] : nullptr;
+  }
+
+  // For models inside a model's own config, which only NAMCore knows how to read.
+  void PutBack(nlohmann::json& value) {
+    if (const auto* list = Marked(value)) {
+      value = *list;
+    } else if (value.is_structured()) {
+      for (auto& child : value) PutBack(child);
+    }
+  }
+
+  // Its fields, as nam::get_dsp would read them, but for a container's models.
+  bool Read(nlohmann::json& model, nam::dspData& data) {
+    if (!model.is_object()) return false;
+    for (const char* key : {"version", "architecture", "config", "weights"}) {
+      if (model.find(key) == model.end()) return false;
+    }
+    data.version = model["version"].get<std::string>();
+    data.architecture = model["architecture"].get<std::string>();
+    data.metadata = model.value("metadata", nlohmann::json());
+    data.expected_sample_rate = nam::get_sample_rate_from_nam_file(model);
+    auto* const list = Marked(model["weights"]);
+    if (!list) return false;
+    data.weights = std::move(*list);
+    return true;
+  }
+
+  std::unique_ptr<nam::DSP> BuildOne(nlohmann::json& model) {
+    nam::dspData data;
+    if (!Read(model, data)) return nullptr;
+    PutBack(model["config"]);
+    data.config = std::move(model["config"]);
+    return nam::get_dsp(data, nam::DspLoadOptions{.prewarm = false});
+  }
+
+  // A container of the models already built.
+  struct Built : nam::ModelConfig {
+    std::vector<nam::container::Submodel> parts;
+    std::unique_ptr<nam::DSP> create(std::vector<float>, double sample_rate) override {
+      return std::make_unique<nam::container::ContainerModel>(std::move(parts), sample_rate);
+    }
+  };
+
+  // One model. True once the whole is built and adopted.
+  bool Build() {
+    if (!document.is_object()) throw std::runtime_error("not a model");
+    std::unique_ptr<nam::DSP> loaded;
+    nam::dspData data;
+    if (document.value("architecture", nlohmann::json()) == "SlimmableContainer") {
+      auto& models = document.at("config").at("submodels");
+      if (!models.is_array() || models.empty()) throw std::runtime_error("an empty container");
+      if (parts.size() < models.size()) {
+        auto& entry = models[parts.size()];
+        auto part = BuildOne(entry.at("model"));
+        if (!part) throw std::runtime_error("not a model");
+        parts.push_back({entry.at("max_value").get<double>(), std::move(part)});
+        return false;
+      }
+      if (!Read(document, data)) throw std::runtime_error("not a model");
+      nam::verify_config_version(data.version);
+      const auto level = [&](const char* key) -> std::optional<double> {
+        if (!data.metadata.is_object() || !data.metadata.contains(key) || data.metadata[key].is_null()) return {};
+        return data.metadata[key].get<double>();
+      };
+      nam::ModelMetadata metadata;
+      metadata.version = data.version;
+      metadata.sample_rate = data.expected_sample_rate;
+      metadata.loudness = level("loudness");
+      metadata.input_level = level("input_level_dbu");
+      metadata.output_level = level("output_level_dbu");
+      auto built = std::make_unique<Built>();
+      built->parts = std::move(parts);
+      loaded = nam::create_dsp(std::move(built), {}, metadata);
+    } else {
+      data.version = document.value("version", "");
+      loaded = BuildOne(document);
+    }
+    if (!loaded) throw std::runtime_error("not a model");
+    into.AdoptModel(std::move(loaded), data);
+    document = nullptr;
+    return true;
+  }
+
+  void PrepareModel() {
+    if (slim_size >= 0.0 && into.info_.is_slimmable) {
+      into.dsp_->SetPrewarmOnReset(false);
+      into.SetSlimSize(slim_size);
+    }
+    into.Prepare(sample_rate, max_buffer_size, false);
+    // Not max_buffer_size: a model behind a converter is prepared for its own rate's
+    // blocks, which are shorter when the engine runs faster.
+    const int buffer = std::max(1, std::min(into.model_max_block_, kSettleFramesPerStep));
+    silence.assign(static_cast<size_t>(buffer), 0.0f);
+    out.assign(silence.size() * static_cast<size_t>(std::max(1, into.dsp_->NumOutputChannels())), 0.0f);
+    frames_left = std::max(into.dsp_->GetPrewarmSamples(), kMinTimedFrames);
+  }
+
+  void Settle() {
+    const auto start = std::chrono::steady_clock::now();
+    const int buffer = static_cast<int>(silence.size());
+    for (int done = 0; done < kSettleFramesPerStep && frames_left > 0; done += buffer) {
+      float* in_ptrs[1] = {silence.data()};
+      float* out_ptrs[1] = {out.data()};
+      into.dsp_->process(in_ptrs, out_ptrs, buffer);
+      frames_left -= buffer;
+      frames_run += buffer;
+    }
+    seconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+  }
+};
+
+NamModelLoader::NamModelLoader(NamAmp& into, std::string json_text, double sample_rate, int max_buffer_size,
+                               double slim_size)
+    : state_(new State{into, std::move(json_text), sample_rate, max_buffer_size, slim_size}) {}
+NamModelLoader::~NamModelLoader() = default;
+
+NamModelLoader::Status NamModelLoader::Step() {
+  using Stage = State::Stage;
+  State& s = *state_;
+  try {
+    switch (s.stage) {
+      case Stage::kText:
+        if (!s.ReadText()) {
+          s.stage = Stage::kFailed;
+        } else if (s.at >= s.text.size()) {
+          s.stage = s.in_weights || s.in_string ? Stage::kFailed : Stage::kParse;
+        }
+        break;
+      case Stage::kParse:
+        s.document = nlohmann::json::parse(s.outline);
+        std::string().swap(s.outline);
+        s.stage = Stage::kBuild;
+        break;
+      case Stage::kBuild:
+        if (s.Build()) s.stage = Stage::kPrepare;
+        break;
+      case Stage::kPrepare:
+        s.PrepareModel();
+        s.stage = Stage::kSettle;
+        break;
+      case Stage::kSettle:
+        s.Settle();
+        if (s.frames_left > 0) break;
+        s.into.dsp_->SetPrewarmOnReset(true);
+        s.into.source_json_ = std::move(s.text);
+        s.stage = Stage::kDone;
+        break;
+      case Stage::kDone:
+      case Stage::kFailed: break;
+    }
+  } catch (const std::exception&) {
+    s.stage = Stage::kFailed;
+  }
+  if (s.stage == Stage::kFailed) return Status::kFailed;
+  return s.stage == Stage::kDone ? Status::kReady : Status::kMore;
+}
+
+float NamModelLoader::Cost() const {
+  const State& s = *state_;
+  if (s.frames_run == 0 || !(s.into.processing_sample_rate_ > 0.0)) return 0.0f;
+  return static_cast<float>(s.seconds * s.into.processing_sample_rate_ / s.frames_run);
 }
 
 }  // namespace openaxe::dsp

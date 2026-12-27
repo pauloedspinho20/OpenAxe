@@ -20,7 +20,7 @@ This project ships under **GPLv3**. That means:
 
 - Code you write yourself, or MIT/BSD/public-domain sources (e.g. Tuna.js, Airwindows, Freeverb),
   can always be included.
-- GPLv2/v3-licensed sources (e.g. Dragonfly Reverb, ChowDSP, Guitarix/Rakarrack) can be ported in,
+- GPLv2/v3-licensed sources (e.g. ChowDSP, Guitarix/Rakarrack) can be ported in,
   but you must note the original project, license, and version in a comment near the port and in
   the PR description. Also add it to [`THIRD_PARTY_NOTICES.md`](./THIRD_PARTY_NOTICES.md). Verify the _specific module_ you're borrowing from is actually GPL (some of
   these projects mix licenses per file).
@@ -47,13 +47,13 @@ pnpm dev:all                        # both, parallel
 pnpm install
 # C++ submodules (selective, fast — not full --recursive):
 git submodule update --init --recursive -- packages/core/third_party/nam-core
-git submodule update --init -- packages/core/third_party/dspark packages/core/third_party/daisysp
+git submodule update --init -- packages/core/third_party/dspark
 # Optional Emscripten: bash scripts/build-core-wasm.sh (needs emsdk on PATH)
 ```
 
 **Requirements:** Node 22 + pnpm 10.16.1 (`corepack enable`, `.nvmrc` pins 22), CMake 3.22+ C++20 (Clang/GCC/MSVC), Git. Linux desktop/plugin: `libwebkit2gtk-4.1-dev libgtk-3-dev libasound2-dev libpulse-dev`. Playwright: `pnpm --filter @openaxe/web exec playwright install --with-deps chromium firefox webkit` (once).
 
-> `.npmrc` `strict-peer-dependencies=true` — a genuinely unmet peer fails `pnpm install` outright. If install fails on a peer you didn't touch, check `pnpm-lock.yaml`'s pin and prefer a `pnpm.overrides` pin (see root `package.json` `valibot`) over loosening the strict setting. Rosetta `darwin-x64` pnpm installs wrong-arch `rolldown`/`lightningcss`/`oxlint` — fix with `node scripts/setup.mjs`.
+> `.npmrc` `strict-peer-dependencies=true` — a genuinely unmet peer fails `pnpm install` outright. If install fails on a peer you didn't touch, check `pnpm-lock.yaml`'s pin and prefer a `pnpm.overrides` pin (see root `package.json` `@astrojs/mdx`) over loosening the strict setting. Rosetta `darwin-x64` pnpm installs wrong-arch `rolldown`/`lightningcss`/`oxlint` — fix with `node scripts/setup.mjs`.
 
 **Useful scripts** (run at repo root; Turborepo fans out):
 

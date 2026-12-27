@@ -1,5 +1,5 @@
 /**
- * Saving a generated file (the Sheet's HTML page) as dependably as the
+ * Saving a generated file (the Sheet's HTML page, a loop) as dependably as the
  * browser allows (issue #522):
  *
  * - Chromium offers a real Save dialog (`showSaveFilePicker`), so the user
@@ -25,14 +25,19 @@ interface PickerWindow {
   }>
 }
 
-export async function saveFile(blob: Blob, name: string, w: Window = window): Promise<SaveResult> {
+export async function saveFile(
+  blob: Blob,
+  name: string,
+  w: Window = window,
+  kind = 'Page',
+): Promise<SaveResult> {
   const picker = (w as unknown as PickerWindow).showSaveFilePicker
   if (picker) {
     const ext = name.slice(name.lastIndexOf('.'))
     try {
       const handle = await picker.call(w, {
         suggestedName: name,
-        types: [{ description: 'Page', accept: { [blob.type || 'text/html']: [ext] } }],
+        types: [{ description: kind, accept: { [blob.type || 'text/html']: [ext] } }],
       })
       const out = await handle.createWritable()
       await out.write(blob)

@@ -87,6 +87,13 @@ const ALL_BLOCK_OPTIONS: BlockOption[] = [
     vendor: 'packages/core (C++ WASM)',
     vendorUrl: 'https://github.com/pauloedspinho20/OpenAxe/tree/main/packages/core',
   },
+  {
+    kind: 'looper',
+    label: 'Looper',
+    group: 'Effects',
+    vendor: 'packages/core (C++ WASM)',
+    vendorUrl: 'https://github.com/pauloedspinho20/OpenAxe/tree/main/packages/core',
+  },
   { kind: 'send', label: 'Send', group: 'Core', vendor: 'Native routing (no DSP)' },
   { kind: 'return', label: 'Return', group: 'Core', vendor: 'Native routing (no DSP)' },
   {

@@ -58,7 +58,7 @@ namespace {
 //
 // This is not a guess. The first CI run of this harness on Linux/GCC, against
 // references blessed on macOS/clang, drifted in exactly one case out of 25 -
-// reverb/room - and only in bands at -47dB to -63dB, by up to 3.7dB. Dragonfly's
+// reverb/room - and only in bands at -47dB to -63dB, by up to 3.7dB. The
 // reverbs are recursive feedback-delay networks, so a libm difference in one
 // coefficient compounds over 24000 samples; the level and correlation metrics
 // for the same case did not move at all.
@@ -183,6 +183,8 @@ std::vector<Case> BuildCases() {
   add("reverb/room", BlockKind::kReverb, {}, ReverbAlgorithm::kRoom);
   add("reverb/plate", BlockKind::kReverb, {}, ReverbAlgorithm::kPlate);
   add("reverb/early-reflections", BlockKind::kReverb, {}, ReverbAlgorithm::kEarlyReflections);
+  add("reverb/spring", BlockKind::kReverb, {{"dry_level", 0.0f}, {"drive", 0.5f}},
+      ReverbAlgorithm::kSpring);
 
   add("ring-mod/clean", BlockKind::kRingMod, {{"frequency", 500.0f}, {"drive", 0.0f}, {"mix", 1.0f}});
   add("ring-mod/driven", BlockKind::kRingMod, {{"frequency", 1500.0f}, {"drive", 0.8f}, {"mix", 1.0f}});

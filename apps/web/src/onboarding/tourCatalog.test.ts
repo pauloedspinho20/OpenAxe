@@ -1,11 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest'
-import {
-  getAvailableTours,
-  getContextualTourForView,
-  getTourDefinition,
-  TOUR_CATALOG,
-} from './tourCatalog'
+import { getAvailableTours, getContextualTourForView, TOUR_CATALOG } from './tourCatalog'
+import { TOUR_STEPS } from './tourSteps'
 import type { TourHelpers, TourRuntimeContext } from './types'
 import { useSettingsStore } from '../state/settingsStore'
 
@@ -21,7 +17,7 @@ function makeCtx(overrides: Partial<TourRuntimeContext> = {}): TourRuntimeContex
 }
 
 describe('onboarding/tourCatalog', () => {
-  it('defines all 11 tours and resolves contextual view ids', () => {
+  it('defines all 18 tours and resolves contextual view ids', () => {
     expect(TOUR_CATALOG.map((t) => t.id)).toEqual([
       'welcome',
       'rig',
@@ -29,7 +25,14 @@ describe('onboarding/tourCatalog', () => {
       'tabs',
       'player',
       'visuals',
+      'capture',
       'grid-routing',
+      'audio-io',
+      'global-mixer',
+      'block-details',
+      'synth',
+      'looper',
+      'camera-control',
       'scenes-presets',
       'tone3000',
       'midi',
@@ -40,20 +43,35 @@ describe('onboarding/tourCatalog', () => {
     expect(getContextualTourForView('tabs')).toBe('tabs')
     expect(getContextualTourForView('player')).toBe('player')
     expect(getContextualTourForView('visuals')).toBe('visuals')
+    expect(getContextualTourForView('capture')).toBe('capture')
   })
 
-  it('omits media tours when media center is unavailable (plugin shell)', () => {
+  it('omits media and camera tours when unavailable (plugin shell)', () => {
     const tours = getAvailableTours(makeCtx({ isPluginShell: true, showMedia: false }))
     expect(tours.some((t) => t.id === 'theory')).toBe(false)
     expect(tours.some((t) => t.id === 'tabs')).toBe(false)
     expect(tours.some((t) => t.id === 'player')).toBe(false)
+    expect(tours.some((t) => t.id === 'camera-control')).toBe(false)
+    expect(tours.some((t) => t.id === 'global-mixer')).toBe(false)
     expect(tours.some((t) => t.id === 'rig')).toBe(true)
     expect(tours.some((t) => t.id === 'visuals')).toBe(true)
+    expect(tours.some((t) => t.id === 'capture')).toBe(true)
+  })
+
+  it('only points the plugin at controls it has', () => {
+    const ctx = makeCtx({ isPluginShell: true, showMedia: false })
+    const text = getAvailableTours(ctx)
+      .filter((t) => t.id === 'welcome' || t.id === 'audio-io')
+      .flatMap((t) => TOUR_STEPS[t.id](ctx))
+      .filter((s) => !s.skipIfMissing)
+      .map((s) => `${s.title} ${s.description}`)
+      .join(' ')
+    expect(text).not.toMatch(/Global Mixer|4 inputs|4 outputs/)
   })
 
   it('adapts welcome and rig steps for mobile vs desktop', () => {
-    const desktopWelcome = getTourDefinition('welcome')!.buildSteps(makeCtx({ isMobile: false }))
-    const mobileWelcome = getTourDefinition('welcome')!.buildSteps(makeCtx({ isMobile: true }))
+    const desktopWelcome = TOUR_STEPS.welcome(makeCtx({ isMobile: false }))
+    const mobileWelcome = TOUR_STEPS.welcome(makeCtx({ isMobile: true }))
 
     expect(desktopWelcome.some((s) => s.element === '[data-tour="block-palette"]')).toBe(true)
     expect(desktopWelcome.some((s) => s.element === '[data-tour="nav-views"]')).toBe(true)
@@ -65,7 +83,7 @@ describe('onboarding/tourCatalog', () => {
   it('provides non-empty titles and descriptions for every step of every tour', () => {
     const ctx = makeCtx()
     for (const def of TOUR_CATALOG) {
-      const steps = def.buildSteps(ctx)
+      const steps = TOUR_STEPS[def.id](ctx)
       expect(steps.length).toBeGreaterThan(0)
       for (const step of steps) {
         expect(step.title.trim().length).toBeGreaterThan(0)
@@ -75,10 +93,11 @@ describe('onboarding/tourCatalog', () => {
   })
 
   it('opens Settings on the tab each Settings tour step points at', async () => {
-    const steps = getTourDefinition('settings')!.buildSteps(makeCtx())
+    const steps = TOUR_STEPS.settings(makeCtx())
     const helpers: TourHelpers = {
       ensureView: vi.fn().mockResolvedValue(undefined),
       ensureDialog: vi.fn().mockResolvedValue(undefined),
+      closeDialog: vi.fn().mockResolvedValue(undefined),
       waitForElement: vi.fn().mockResolvedValue(null),
     } as unknown as TourHelpers
     const tabs: string[] = []
@@ -87,7 +106,17 @@ describe('onboarding/tourCatalog', () => {
       await step.beforeEnter?.(helpers, makeCtx())
       tabs.push(useSettingsStore.getState().settingsTab)
     }
-    expect(tabs).toEqual(['audio', 'audio', 'sound', 'general', 'storage'])
+    expect(tabs).toEqual([
+      'audio',
+      'audio',
+      'audio',
+      'sound',
+      'midi',
+      'camera',
+      'general',
+      'tone3000',
+      'storage',
+    ])
     expect(helpers.ensureDialog).toHaveBeenCalledWith('settings')
   })
 })

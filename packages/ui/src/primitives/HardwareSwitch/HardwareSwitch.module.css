@@ -1,0 +1,142 @@
+.wrap {
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.wrap.labelTop {
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.wrap.labelLeft {
+  flex-direction: row;
+  gap: var(--sp-2);
+}
+
+.wrap.labelRight {
+  flex-direction: row-reverse;
+  gap: var(--sp-2);
+}
+
+.wrap.disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex-shrink: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: inherit;
+  outline: none;
+  border-radius: var(--r-md);
+}
+
+.viewport {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.led {
+  position: relative;
+  width: var(--led-size-sm);
+  height: var(--led-size-sm);
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--led-off);
+  box-shadow:
+    0 0 0 1px var(--seam-strong),
+    inset 0 1px 1.5px var(--shadow-soft);
+  transition:
+    background-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.led::after {
+  content: '';
+  position: absolute;
+  top: 1px;
+  left: 1px;
+  width: 2px;
+  height: 2px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 45%);
+  pointer-events: none;
+}
+
+.ledOn {
+  background: var(--led-on);
+  box-shadow:
+    0 0 0 1px var(--state-on-border),
+    0 0 6px 1px var(--led-on);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .led {
+    transition: none;
+  }
+}
+
+.button::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: var(--r-md);
+  pointer-events: none;
+  border: 1.5px solid transparent;
+}
+
+.button:focus-visible::after {
+  border-color: var(--accent);
+  box-shadow: 0 0 6px var(--accent-dim);
+}
+
+.highlighted::after {
+  border-color: var(--accent);
+  box-shadow: 0 0 8px var(--accent-dim);
+}
+
+.svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.label {
+  font-size: 9px;
+  line-height: 1.2;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (pointer: coarse) {
+  .wrap {
+    min-block-size: var(--target-min);
+    min-inline-size: var(--target-min);
+    justify-content: center;
+    padding-inline: var(--sp-1);
+  }
+}

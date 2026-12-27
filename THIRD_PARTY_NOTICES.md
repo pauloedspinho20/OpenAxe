@@ -19,7 +19,6 @@ require their notices to be **distributed with the binaries** — see
 | Eigen                | via NeuralAmpModelerCore `Dependencies/eigen`                | MPL-2.0¹ | https://eigen.tuxfamily.org                              |
 | nlohmann/json        | via NeuralAmpModelerCore, and CMake `FetchContent` `v3.11.3` | MIT      | https://github.com/nlohmann/json                         |
 | DSPark               | `packages/core/third_party/dspark` (submodule)               | MIT      | https://github.com/CristianMoresi/DSPark                 |
-| DaisySP              | `packages/core/third_party/daisysp` (submodule)              | MIT²     | https://github.com/electro-smith/DaisySP                 |
 | Signalsmith Stretch  | `packages/core/third_party/signalsmith-stretch` (submodule)  | MIT      | https://github.com/Signalsmith-Audio/signalsmith-stretch |
 | Signalsmith Linear   | `packages/core/third_party/signalsmith-linear` (submodule)   | MIT      | https://github.com/Signalsmith-Audio/linear              |
 | TinySoundFont        | `packages/core/third_party/tinysoundfont`                    | MIT      | https://github.com/schellingb/TinySoundFont              |
@@ -27,9 +26,6 @@ require their notices to be **distributed with the binaries** — see
 ¹ Eigen is _primarily_ MPL-2.0; some files are BSD, Apache or MINPACK-licensed.
 Its own `COPYING.README` is reproduced at the top of `licenses/Eigen.txt`. All
 are GPL-compatible, and Eigen ships unmodified.
-
-² Only the MIT portion of the DaisySP repository is compiled — the separate
-`DaisySP-LGPL` tree is deliberately **not** used (`packages/core/CMakeLists.txt`).
 
 ⁵ The engine compiles AudioDSPTools' header-only `ResamplingContainer` /
 `LanczosResampler` (NamAmp's sample-rate converter). Those two files are
@@ -39,12 +35,22 @@ They ship unmodified.
 
 ## Desktop shell
 
-| Component                     | Source                               | License                    | Upstream                                            |
-| ----------------------------- | ------------------------------------ | -------------------------- | --------------------------------------------------- |
-| miniaudio `0.11.25`           | `apps/desktop/third_party/miniaudio` | Public domain **or** MIT-0 | https://github.com/mackron/miniaudio                |
-| webview `0.12.0`              | CMake `FetchContent`                 | MIT                        | https://github.com/webview/webview                  |
-| portable-file-dialogs `0.1.0` | CMake `FetchContent`                 | WTFPL                      | https://github.com/samhocevar/portable-file-dialogs |
-| libremidi `v5.4.3`            | CMake `FetchContent`                 | BSD-2-Clause + MIT         | https://github.com/celtera/libremidi                |
+| Component                     | Source                                        | License                    | Upstream                                            |
+| ----------------------------- | --------------------------------------------- | -------------------------- | --------------------------------------------------- |
+| miniaudio `0.11.25`           | `packages/shared/audio/third_party/miniaudio` | Public domain **or** MIT-0 | https://github.com/mackron/miniaudio                |
+| webview `0.12.0`              | CMake `FetchContent`                          | MIT                        | https://github.com/webview/webview                  |
+| portable-file-dialogs `0.1.0` | CMake `FetchContent`                          | WTFPL                      | https://github.com/samhocevar/portable-file-dialogs |
+| libremidi `v5.4.3`            | CMake `FetchContent`                          | BSD-2-Clause + MIT         | https://github.com/celtera/libremidi                |
+
+## Android app
+
+Not released yet. The first APK we ship must include these notices (issue #565).
+
+| Component                                                       | Source                        | License    | Upstream                             |
+| --------------------------------------------------------------- | ----------------------------- | ---------- | ------------------------------------ |
+| AndroidX Core `1.17.0`, WebKit `1.15.0` and what they depend on | Gradle                        | Apache-2.0 | https://github.com/androidx/androidx |
+| Kotlin standard library                                         | Gradle                        | Apache-2.0 | https://github.com/JetBrains/kotlin  |
+| Gradle wrapper `9.9.4` (build only)                             | `apps/android/gradle/wrapper` | Apache-2.0 | https://github.com/gradle/gradle     |
 
 ## Plugin (VST3 / CLAP / AU)
 
@@ -92,16 +98,9 @@ The capture trainer ships NAM's standardized loudness input,
 (MIT, [`licenses/NeuralAmpModeler-trainer.txt`](./licenses/NeuralAmpModeler-trainer.txt)),
 so a trained capture's `loudness`/`gain` metadata is computed as NAM computes it.
 
-> **`p5@2.3.2` is LGPL-2.1, and is conveyed here under GPL-3.0 via LGPL-2.1 §3.**
-> It is a direct, genuinely imported production dependency, so it ships in every
-> binary. It carries no "or any later version" grant — but §3 lets any LGPL-2.1
-> copy be placed under the ordinary GPL, expressly including a version newer
-> than 2, so the "or later" question does not arise. The FSF's
-> [compatibility matrix](https://www.gnu.org/licenses/gpl-faq.html#AllCompatibility)
-> gives GPLv3 + "LGPLv2.1 only" as **"OK: Combination is under GPLv3"**, and its
-> [license list](https://www.gnu.org/licenses/license-list.html#LGPLv2.1) calls
-> LGPLv2.1 "compatible with GPLv2 and GPLv3". Details and the §3 quotation:
-> [`licenses/README.md`](./licenses/README.md#p5-is-lgpl-21--resolved-compatible-with-gplv3).
+Camera control (issue #663) uses [MediaPipe Tasks Vision](https://github.com/google-ai-edge/mediapipe)
+(`@mediapipe/tasks-vision`, **Apache-2.0**) and its self-hosted WASM runtime and
+hand/face/pose models (Apache-2.0), loaded on demand only when the user starts the camera.
 
 ## Platform notes
 

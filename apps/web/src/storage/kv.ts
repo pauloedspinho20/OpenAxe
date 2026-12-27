@@ -70,7 +70,14 @@ export async function kvPut(store: string, value: unknown, explicitKey?: string)
   const key = explicitKey ?? keyForValue(store, value)
   const native = getOpenAxe()
   if (native) {
-    await native.storagePut({ store: nativeStore(store), key, value: JSON.stringify(value) })
+    const result = await native.storagePut({
+      store: nativeStore(store),
+      key,
+      value: JSON.stringify(value),
+    })
+    if (result && result.ok === false) {
+      throw new Error(result.error ?? `storagePut failed for store '${store}'`)
+    }
     return
   }
   // Out-of-line stores take the key as a second argument; keyPath stores must
@@ -83,7 +90,10 @@ export async function kvPut(store: string, value: unknown, explicitKey?: string)
 export async function kvDelete(store: string, key: string): Promise<void> {
   const native = getOpenAxe()
   if (native) {
-    await native.storageDelete({ store: nativeStore(store), key })
+    const result = await native.storageDelete({ store: nativeStore(store), key })
+    if (result && result.ok === false) {
+      throw new Error(result.error ?? `storageDelete failed for store '${store}'`)
+    }
     return
   }
   await withStore<undefined>(store, 'readwrite', (s) => s.delete(key))
@@ -122,7 +132,10 @@ export async function kvGetAllKeys(store: string): Promise<string[]> {
 export async function kvClear(store: string): Promise<void> {
   const native = getOpenAxe()
   if (native) {
-    await native.storageClear({ store: nativeStore(store) })
+    const result = await native.storageClear({ store: nativeStore(store) })
+    if (result && result.ok === false) {
+      throw new Error(result.error ?? `storageClear failed for store '${store}'`)
+    }
     return
   }
   await clearStore(store)

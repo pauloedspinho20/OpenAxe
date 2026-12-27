@@ -1,0 +1,55 @@
+.frame {
+  margin: 0;
+}
+
+.bezel {
+  position: relative;
+  padding: var(--sp-6) var(--sp-4) var(--sp-4);
+  border: 1px solid var(--seam-strong);
+  border-radius: var(--r-lg);
+  background: var(--panel);
+  box-shadow: var(--shadow-deep);
+}
+
+.strip {
+  position: absolute;
+  top: var(--sp-2);
+  left: var(--sp-6);
+  right: var(--sp-6);
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  height: 14px;
+}
+
+.label {
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+.screen {
+  overflow: hidden;
+  border: 1px solid var(--seam);
+  border-radius: var(--r-md);
+  background: var(--screen-bg);
+  box-shadow: var(--shadow-recessed);
+  line-height: 0;
+}
+
+.screen :is(img, picture, video) {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.caption {
+  margin-top: var(--sp-3);
+  color: var(--ink-3);
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: center;
+}

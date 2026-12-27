@@ -60,6 +60,11 @@ float SampleAt(const uint8_t* p, uint16_t bits, uint16_t format) {
   }
 }
 
+// The sample rates believed from a header. Callers resample by it, so a false one
+// near zero would turn a tiny file into gigabytes of samples.
+constexpr uint32_t kMinSampleRate = 8000;
+constexpr uint32_t kMaxSampleRate = 768000;
+
 // Lanczos window half-width. 8 taps either side is well past the point where a
 // cabinet IR's own bandwidth dominates the error, and this runs once per load.
 constexpr int kLanczosA = 8;
@@ -123,7 +128,8 @@ std::optional<WavAudio> DecodeWav(const uint8_t* bytes, size_t size) {
     offset = body + chunk_size + (chunk_size & 1);
   }
 
-  if (!data || data_size == 0 || channels == 0 || sample_rate == 0) return std::nullopt;
+  if (!data || data_size == 0 || channels == 0) return std::nullopt;
+  if (sample_rate < kMinSampleRate || sample_rate > kMaxSampleRate) return std::nullopt;
   if (format != kFormatPcm && format != kFormatFloat) return std::nullopt;
   if (format == kFormatPcm && bits != 8 && bits != 16 && bits != 24 && bits != 32) {
     return std::nullopt;

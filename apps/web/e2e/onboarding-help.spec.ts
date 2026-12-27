@@ -130,6 +130,17 @@ test('opens Help menu, runs contextual RIG/TABS/VISUALS tours, shortcuts, and re
   await popover.getByRole('button', { name: 'Close' }).click()
   await expect(popover).not.toBeVisible()
 
+  // Switch to CAPTURE view -> Help menu defaults to CAPTURE tour
+  await page.getByRole('button', { name: 'CAPTURE' }).click()
+  await helpBtn.click()
+  await page.getByRole('menuitem', { name: /Tour CAPTURE View/i }).click()
+  await expect(popover).toBeVisible()
+  await expect(popover.locator('.driver-popover-title')).toContainText(
+    '4-Step .nam Capture Pipeline',
+  )
+  await popover.getByRole('button', { name: 'Close' }).click()
+  await expect(popover).not.toBeVisible()
+
   // Keyboard shortcuts modal + reset progress
   await helpBtn.click()
   await page.getByRole('menuitem', { name: /Keyboard Shortcuts/i }).click()
@@ -184,9 +195,13 @@ test('walks the whole Settings tour, opening the tab each step points at', async
   const popover = page.locator('.driver-popover.openaxe-driver-popover')
   const steps: Array<{ title: string; tab: string; target: string }> = [
     { title: 'Settings Tabs', tab: 'Audio', target: 'settings-tabs' },
+    { title: 'Performance & Latency Readout', tab: 'Audio', target: 'header-perf' },
     { title: 'Audio I/O', tab: 'Audio', target: 'settings-audio' },
     { title: 'NAM Model Quality', tab: 'Sound', target: 'settings-quality' },
+    { title: 'MIDI Hardware & Inputs', tab: 'MIDI', target: 'settings-midi' },
+    { title: 'Camera Setup', tab: 'Camera', target: 'settings-camera' },
     { title: 'General Options', tab: 'General', target: 'settings-general' },
+    { title: 'Tone3000 Account & Factory Pack', tab: 'Tone3000', target: 'settings-tone3000' },
     { title: 'Backup, Restore & Cache', tab: 'Storage', target: 'settings-backup' },
   ]
   for (const [i, step] of steps.entries()) {
@@ -226,4 +241,72 @@ test('supports mobile Help & Tours via MobileToolsSheet', async ({ page }, testI
   await expect(popover).toBeVisible()
   await popover.getByRole('button', { name: 'Close' }).click()
   await expect(popover).not.toBeVisible()
+})
+
+test('walks the Global Mixer tour from the Help menu and closes the mixer', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, 'Desktop header Help menu')
+  await resetBrowserState(page, { dismissOnboarding: true })
+  await powerOn(page)
+
+  await page.getByRole('button', { name: 'Help & interactive tours' }).click()
+  await page.getByRole('menuitem', { name: /Global Mixer/i }).click()
+
+  const mixer = page.getByRole('dialog', { name: 'GLOBAL MIXER' })
+  const popover = page.locator('.driver-popover.openaxe-driver-popover')
+  const steps = [
+    { title: 'One Strip per Source', target: 'mixer-strips' },
+    { title: 'Pan, Mute, Solo & Level', target: 'mixer-rig' },
+    { title: 'Metronome & Separate Outputs', target: 'mixer-metronome' },
+    { title: 'PLAYER, YouTube & Spotify', target: 'mixer-player' },
+    { title: 'Master Level & Mute', target: 'mixer-master' },
+  ]
+  for (const [i, step] of steps.entries()) {
+    await expect(popover.locator('.driver-popover-title')).toContainText(step.title)
+    await expect(mixer.locator(`[data-tour="${step.target}"]`)).toHaveClass(/driver-active-element/)
+    const next = popover.locator('.driver-popover-next-btn')
+    await expect(next).toHaveText(i === steps.length - 1 ? 'Done' : 'Next')
+    await next.click()
+  }
+
+  await expect(popover).not.toBeVisible()
+  // The tour opened the mixer, so it closes it again.
+  await expect(mixer).not.toBeVisible()
+})
+
+test('the scenes tour, started from the preset list, shows the channel letters', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('openaxe:factory-setup-dismissed', '1')
+    localStorage.setItem('openaxe:onboarding-dismissed', '1')
+  })
+  await page.goto('/')
+  await page
+    .getByRole('dialog', { name: 'Power on' })
+    .getByRole('button', { name: 'Power on' })
+    .click()
+  await expect(page.getByRole('button', { name: 'Power off' })).toBeVisible({ timeout: 30000 })
+  await page.evaluate(async () => {
+    const { useGraphStore } = await import('/src/state/graphStore.ts')
+    useGraphStore.getState().addBlock('amp', 3, 3)
+  })
+  await page.getByRole('button', { name: /^Amp block/ }).click()
+
+  await page.getByRole('button', { name: 'PRESETS', exact: true }).click()
+  const list = page.getByRole('dialog', { name: 'PRESETS', exact: true })
+  await list.getByRole('button', { name: 'Tour this dialog' }).click()
+  const step = page.locator('.driver-popover')
+  await expect(step).toContainText('8 Scenes per Preset')
+  // It would cover the rig.
+  await expect(list).toBeHidden()
+  await step.getByRole('button', { name: /next/i }).click()
+  await expect(step).toContainText('Channels A to D')
+  await expect(page.locator('[data-tour="channel-selector"]')).toHaveClass(/driver-active-element/)
+  await step.getByRole('button', { name: /next/i }).click()
+  await expect(step).toContainText('Save & Browse Presets')
+  await step.getByRole('button', { name: /next/i }).click()
+  await expect(list).toBeVisible()
 })

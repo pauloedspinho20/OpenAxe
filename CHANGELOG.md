@@ -7,8 +7,304 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 
 ## [Unreleased]
 
-## [0.18.0] - 2026-12-15
+## [0.25.0] - 2026-12-24
 ### Added
+- feat(landing): sharing cards for every page and device mockups (#769) (cd09acc)
+- feat(visuals): add seven scenes by Sabo Sugi (33bed52)
+- feat(web): lay out the Get Started choices side by side (41a37c3)
+
+### Fixed
+- fix(ui): right-align the scene name and soften the knob cap shading (f26c5ec)
+- fix(web): do not set the setup state after the app has closed (2e39a9d)
+- fix(brand): draw the logo without masks, for Safari (b582152)
+- fix(web): play the DI sample shown in the Input dialog (0fa15d0)
+- fix(web, landing): preview tags for the app and one address per docs page (#770) (9b80ff3)
+- fix(web): recover in Safari after a failed download (#767) (7688d40)
+- perf(web): keep tours, dialogs and generators out of startup (#767) (020284b)
+- perf(web): render only the playhead as PLAYER plays (#767) (78cee65)
+- perf(ui): draw level meters without repainting the page (#767) (f40e590)
+- perf(web): faster startup, idle meters and TABS playback (#767) (d5431d0)
+
+### Changed
+- test(web): load the media views before the App tests start (4f51487)
+- chore(landing): retake the device mockups after merging dev (dd25311)
+
+
+
+## [0.24.0] - 2026-12-23
+### Added
+- feat: one preset and scene bar, stereo mixer meters, faster knobs and a crash fix (04b066f)
+- feat(web): app-wide keyboard shortcuts, steadier meters and knob scale lines (b12b0c3)
+- feat(android): USB and BLE MIDI input via Android MidiManager (#564) (8247fd7)
+- feat(android): Tone3000 OAuth loopback/scheme, SAF file import, keep-awake, back UX (#563) (75a3f03)
+- feat(android): AAudio low-latency I/O, USB/BT routing, permissions, foreground service (#562) (fe1eadd)
+- feat(web): unify PresetManager unsaved-changes dialog and polish PowerGate/FactorySetup buttons (3985844)
+- feat: mark the loaded preset, and enlarge the details dialog controls (9e8f823)
+- feat: put every Looper message in the readout's first row (f9978ef)
+- feat: tidy the channel and Looper controls in the effect panel (e906f4e)
+- feat: give existing presets channels (#732) (4ad3ed5)
+- feat(android): add the app shell, a WebView over the C++ engine (#561) (cada74f)
+- feat: pick, copy, swap and clear channels on screen (#731) (412c8fe)
+- feat: release the Looper in the palette (#719) (c70404a)
+- feat(core): build the full engine with the Android NDK (#559) (5f0824e)
+- feat: save, load and switch presets with four channels (#730) (54bdb32)
+- feat: load models and IRs without interrupting the sound (#730) (68cacfa)
+- feat(looper): record loops in time with the bar (#718) (23f7fa5)
+- feat(core): save channels in the rig document, version 3 (#729) (181dacc)
+- feat(web): loop library, WAV export and a loop per preset (#717) (b71c9b0)
+- feat(desktop,plugin): save, load and export loops in the shell (#717) (3413f37)
+- feat(core): move a loop out of and into the Looper while it plays (#717) (92efb5b)
+- feat(core): 4 channels for cab blocks (#728) (5074b45)
+- feat(core): 4 channels for blocks that hold a NAM model (#727) (fc334b8)
+- feat(web): Looper controls, footswitch actions and visible state (#716) (55e7d24)
+- feat(desktop,plugin): route Looper pedals natively, and expose its state (#716) (1dd3742)
+- feat(core): Looper footswitches in the MIDI mapping model (#716) (8c68061)
+- feat(core): Looper engine, hidden from the palette (#715) (799920f)
+- feat(web): make 8-scene presets the only model (84ff1b2)
+- feat(web): move presets to eight scenes, and rebuild the starter presets (0094cee)
+- feat(web): label shared settings, and search, tag and move presets (772f5d7)
+- feat(web): link song sections to a preset and scene (ad9bff5)
+- feat(core,vst3): change scenes from the DAW's MIDI (dbfb58a)
+- feat(web): move through the preset list, and reach scenes from MIDI and camera (3683659)
+- feat(web): copy a block to other scenes, and say what a change does to them (3534c14)
+- feat(desktop,vst3): connect preset scenes to the native shells (122253b)
+- feat(core): edit a silent scene from one thread, and keep scene names (8cd6da9)
+- feat(web): edit, save and load eight scenes per preset, behind a switch (2b90314)
+- feat(onboarding): add Global Mixer tour and multi-I/O steps (c3d4ab4)
+- feat(core): keep the Synth's mode settings per scene (e3dd33f)
+- feat(core): hold eight scenes per rig and save them with the preset (7579424)
+- feat(mixer): remove STUDIO, fix multi-I/O and Global Mixer routing (79fd35a)
+- feat(core): switch reverb and delay types without a gap (prototype) (6d50780)
+- feat(ui): add chassis background texture (bb128fe)
+- feat(mixer): use default segmented Meter in GlobalMixerDialog (e65aa8e)
+- feat(theory): move instrument selects into 3 titled sidebar groups (94e49ef)
+- feat(ui): full-width Theory/Tabs toolbars and gate Studio behind VITE_ENABLE_STUDIO (507ce2d)
+- feat: add 4x10 multi-I/O (#697), Global Mixer + Core Metronome (#700), and STUDIO Mini-DAW (#701) (ca4c95b)
+
+### Fixed
+- fix: address the v0.24 release review and drop the old preset conversion (0cbb127)
+- fix(android): fix mobile assetCache reads and AAudio low-latency/BIG-core scheduling (#562, #563) (1c39fd0)
+- fix(e2e): skip WebKitGTK Linux 2 ms timing budget and stabilize Sync count-in test (48b8174)
+- fix(web): cover full WebKit burst width in PressClock ahead delay (58a2f96)
+- fix(core): strip Android NDK test binaries and push channel_convert_test data (#559) (3aa4832)
+- fix(web): keep amp inspector single-row at 1024/960px and stabilize WebKit PressClock (e872662)
+- fix: start a new cab at -6 dB output (cd9c604)
+- fix: keep the knob size in the details dialogs (5d9e652)
+- fix(web): keep the amp's knobs on one row on touch screens at 1024 px (44a54ab)
+- fix: keep Firefox's press timing when WebKit needs longer readings (#719) (49b78c3)
+- fix(ci): check out the NAM example models for the web tests (fc31fb5)
+- fix(desktop): switch presets while no audio stream is running (56acc9d)
+- fix(web): keep blocks added while a preset loads, and switch presets with audio stopped (10ef4c2)
+- fix(web): time Looper presses on Firefox's stepped audio clock (#716) (1c4c2ec)
+- fix(core): limit cab IR length and refuse false WAV rates (#737) (5a66623)
+- fix(core): make long cab IRs cheap to convolve (#736) (4d806ea)
+- perf(web): build the engine with WASM SIMD (a490423)
+- fix(web): notice a single knob step as an unsaved change (e2fcb07)
+
+### Changed
+- test(web): make fresh WebKit PressClock unit test deterministic (b3dc673)
+- ci(android): add Android CI workflow, release signing, R2 APK, and Play internal track (#565) (9b31f0f)
+- chore(vscode): add Android and shared C++ tasks (#561) (50cbf0f)
+- docs: explain channels, with a tour step and new media (#733) (57aa748)
+- chore: keep prettier out of the third_party submodules (5115633)
+- refactor(shared): move the desktop bridge and audio layer to packages/shared (#560) (a167e0a)
+- docs: saved loops and where exports go (#717) (13eed30)
+- docs: how Looper pedals are timed, and a hands-free test script (#716) (7a31df0)
+- test(web): build the move test's amp model instead of reading a submodule (4d0b898)
+- docs: explain presets with 8 scenes, and retake the media (97f6f97)
+- test(web): run the preset list test on phones (c08732d)
+- test(web): run the preset scene tests on phones (0afcbce)
+- docs(landing): retake all screenshots (0dccf02)
+- test(web): wait longer for the preset list on slow CI machines (ca22b91)
+- docs: document the Global Mixer and multi-input/output (d47497d)
+- style(ui): remove chassis background texture (1cc59a6)
+- style(ui): update chassis background texture tile (024fe07)
+- refactor(ui): standardize text inputs and selects on FormField (f24cbd0)
+
+
+
+### Presets now hold 8 scenes, and amps and cabs have 4 channels
+
+- **Preset:** your whole rig (blocks, cables and models), with 8 scenes inside. There is room for 512.
+- **Scene:** one sound of that rig. The 8 scenes share the blocks and cables, and each has its own bypasses,
+  effect settings, name and output level. Changing scene has no gap, and delays and reverbs ring on.
+- **Channel:** amp, amp/cab, pedal, outboard and cab blocks have 4, A to D. Each has its own model or IR and
+  its own knobs, and each scene picks one, so one block can be your clean and your lead amp.
+- **What was a scene before** was a list of 8 preset slots. Those lists are gone.
+
+**This is a fresh start.** Presets, scenes and MIDI mappings from older versions are not carried over, and
+backups and preset files from them don't import. Your captures, IRs and media stay in your library.
+
+**Knobs on amps and cabs belong to the channel.** Turning one changes every scene that uses that channel, also
+from MIDI or the camera. To change one scene only, pick another channel for it first.
+
+**Map your footswitches again before you play live.** Switches for slots 1 to 8 now choose scenes 1 to 8 of the
+current preset.
+
+Backups from this version don't open in older ones, so update the desktop app and the plugin together.
+
+### Fixed
+
+- Undo and redo keep the loop in the Looper.
+- Importing a backup restores the input gain and the input and output channels.
+- A delay's time and other knobs survive a change of its model, and loading a preset.
+- Loading a WaveNet model at 88.2, 96 or 192 kHz could write past a buffer and crash.
+- Moving a knob or DAW automation at the moment a model or IR finished loading could crash.
+- Knobs no longer lag while you turn them.
+- Desktop and plugin: "Use slim models" and the quality knob in Settings change the loaded models.
+- Plugin: a loop saves and loads without a long pause while the DAW is not processing audio, closing the
+  window during a load no longer blocks the Looper, and learning a pedal or playing notes into the tab editor
+  no longer changes scenes.
+
+## [0.23.0] - 2026-12-21
+
+### Added
+
+- feat: add factory theory/backing media, donations, nav status indicators, and dev tune panel (2ef9455)
+- feat(ui): add HardwareSwitch and HardwareFader primitives (0fcf00c)
+
+### Fixed
+
+- fix(desktop): support HTTP HEAD in loopback server so camera vision models load (73d88cf)
+- fix(storage): prevent pagehide flush from overwriting imported scenes and presets (3a4103c)
+- fix(e2e): fix CameraIcon strokeWidth prop and Settings tour step order (3a480f8)
+
+### Changed
+
+- test(e2e): use exact text match for Theory scale label (397f38d)
+- style(ui): smooth small/medium HardwareKnob caps, hover state, and recessed inspector params (4f5d135)
+- style: landing polish, accent text selection, and knob focus outline fix (c1def98)
+- chore(packaging): name desktop and standalone plugin apps OpenAxe (6656882)
+- chore(visuals): update hero cymatics backdrop settings (ad85c60)
+- chore(ui): remove Unicode ellipsis from components and add agent rule (88a527e)
+
+## [0.22.0] - 2026-12-21
+
+### Added
+
+- feat(web,ui): add Dialog data-tour prop, new visual scenes, and dialog updates (2fbf0db)
+- feat(landing): support homepage and landing sections in Media Studio (27dae78)
+- feat(landing): capture remaining docs screenshots and 6 automated demo videos (#679) (d678155)
+- feat(landing): section-aware multi-media docs and remove /for pages (#679) (e595da4)
+- feat(landing): automated component screenshots and dev media capture studio (#679) (6ec96c1)
+- feat(landing): playable rig, brand marks, motion and new pages (#679) (7ae7eb8)
+- feat(landing): add the blog and the changelog page (#678) (ee86c9b)
+- feat(landing): add the developer guide, split from the user guide (#677) (44cb0b7)
+- feat(landing): write the user guide, one page per tour and effect (#676) (296b374)
+- feat(landing): add the docs foundation with re-skinned Starlight (#675) (3800f7c)
+- feat(landing): add feature pages with OG images and an effects reference (451ab55)
+- feat(landing): redesign the home page with the design-system kit (0932683)
+- feat(landing): move the site to Astro (static) with shared layout and SEO (188d759)
+- feat(landing): match the 0.20 app and stop marketing the finishes (#681) (ab7341c)
+
+### Fixed
+
+- fix(web): hide dev Media Studio launcher pill under WebDriver automation (451a8cf)
+- fix(web): satisfy strict TypeScript checks in mediaStudioPlugin (adb0b23)
+- fix(visuals): stop inverting pointer Y in fluidSim and physarum (ab98766)
+- fix(licenses): leave the landing site out of the shipped npm notices (029a62e)
+
+### Changed
+
+- docs: update READMEs with Astro landing, Media Studio, new VISUALS scenes, and UI components (aeb6899)
+- chore(landing): polish hero/page title and refresh generated snapshots (#679) (bdd03c5)
+
+## [0.21.0] - 2026-12-18
+
+### Added
+
+- feat(web): open the last or first song in TABS and PLAYER instead of the empty screen (62d7e44)
+- feat(web): add missing help tour guides and expand tour coverage (76b3215)
+- feat(ui): lit skirt and spun-brass cap on the vintage knob and icons (d9708f6)
+- feat: logo knob hero on the landing and power gate, cropped icons (b3715ca)
+- feat(ui): flat axe badge on the logo knob (2db4545)
+- feat(web): floating camera window that moves, resizes and goes fullscreen (#663) (280cdec)
+- feat(web): match the catalog's model details to the block's when it plays that tone (1605c9f)
+- feat(web): mark the catalog LOAD button active on the loaded tone (0ca3f29)
+- feat(web): open the Tone3000 catalog from the model details dialog (737a7f8)
+- feat(web): one gesture per screen, gesture ring and camera position help (#663) (b7dcb5a)
+- feat(camera): header toggle with options menu and a Camera settings tab (#663) (aa85e04)
+- feat(web): show the model image and title in the block inspector (2988afe)
+- feat(theory,release): wire Listen fingering verdict, gesture nav, and release model fetch (aed6f1f)
+- feat(motion,theory,visuals): implement Phases 4-7 of camera control (#663) (d92e254)
+- feat(motion,midi,visuals): camera control first release (Phases 1-3) (#663) (88dc1d9)
+- feat(ui): new knob logo, Machined wordmark and LogoKnob component (54df00d)
+- feat(dsp): replace DaisySP Chorus with native Lagrange3 quadrature stereo chorus (#622) (8e04f51)
+
+### Fixed
+
+- fix(web): skip the hero backdrop on software-rendered GPUs (2dbf9aa)
+- fix(web): drop HeroKnob's unused readout leftovers (0a6b205)
+- fix(core): meter the mixer's raw input sum on its IN meter (7dba49d)
+- fix(desktop): include <initializer_list> for the loopback check (ad298de)
+- fix(camera): make tracking work and address review findings (#663) (41c9d7d)
+- fix(e2e): open mobile Tools sheet before Settings in camera-control spec (417b6be)
+- fix(core): hold chorus stereo width and address review findings (#622) (e170e5a)
+- fix(core): address delay review findings (#623) (68373fb)
+- fix(dsp): fix Delay resonant feedback Q, add HPF/DC blocker, transparent Digital, and richer Tape (#623) (813a672)
+
+### Changed
+
+- style(ui): fainter lathe rings on the knob cap (89359e4)
+- DCO Remediation Commit for Paulo Pinho <pauloedspinho20@gmail.com> (ef8655f)
+- Minor layout changes (9c1af85)
+- Add "uppercase" prop to ButtonGroup in SettingsDialog (0cedad8)
+- style(web): bigger model thumbnail, deeper panel shadow, accent scene slots (f4e36a9)
+- style(web): strengthen panel borders and recess the inner panels (2287a5b)
+- chore: drop regenerated landing release data from this branch (9deca5c)
+- DCO Remediation Commit for Paulo Pinho <pauloedspinho20@gmail.com> (40c68f8)
+
+## [0.20.0] - 2026-12-16
+
+### Added
+
+- feat(web): output volume on the mixer's main panel (#644) (31d7450)
+- feat(web,ui): give each mixer channel its own panel (#644) (dd5cb9a)
+- feat(core,web): per-input mixer delay and an Align button (#644) (7f563ad)
+- feat(core,web): EQ output level, band types and 24 dB/oct cuts (#644) (2232337)
+- feat: draw the EQ curve from the engine and drag its bands (#644) (da78751)
+- feat: add mixer channel strips with mute, solo and meters (#644) (303aa3c)
+- feat: add a phase flip to each mixer input (#644) (aed613b)
+- feat(dsp): finish the filter's controls: depth, envelope times, voices, slopes (#619) (be85d15)
+- feat(dsp): voice the filter's wah and ladder, and switch types cleanly (#619) (1fc93b5)
+- feat(ui): left-labelled toggles and consistent dialog buttons (83e235b)
+- feat(dsp): denser, steadier reverbs with ducking and a wider low cut (#618) (16dc2a3)
+- feat(dsp): upgrade hall/room/plate/ER reverbs to FDN and Dattorro plate (#618) (14444d3)
+
+### Fixed
+
+- fix(core): stop block meters missing short peaks (#644) (dc166c7)
+- fix(core): keep both sides of a stereo signal in mixer pan and amps (#644) (66db8fa)
+- fix(core): crossfade block bypass and stop it replaying old audio (#644) (9430786)
+- fix(core): stop EQ and cab cuts clicking and replaying old audio (#644) (faec351)
+- fix(dsp): align the filter's dry path and retune envelope and drive (#619) (612e5a9)
+- fix(core): let a bypassed delay ring out too (#618) (a5f4ccf)
+- fix(core): let a bypassed reverb ring out (#618) (6f7b18e)
+- fix(web): show the reverb values that are actually playing (#618) (00838cf)
+- fix(dsp): level-match the new reverbs, fix plate decay and add a Level knob (#618) (02c8dbf)
+- fix(dsp): repair TPT SVF damping, upgrade Filter Wah/Env/Ladder with 2x oversampling (#619) (f0cef1d)
+
+### Changed
+
+- test(web): follow the preset bar's renamed Save as button (b68600a)
+- style(web,ui): polish preset bar, dialogs, param labels and onboarding popover (9b34e3c)
+- revert: per-input mixer delay and the Align button (#644) (ff3f0f0)
+- test(web): stop judging synth CPU by Playwright's Firefox (#595) (3697c5e)
+- test(web): skip the mixer mute check when Firefox has no audio device (#644) (1134901)
+- docs: add the mixer and EQ plan (#644) (b270b32)
+- test(web): measure the mobile details sheet in one frame (#618) (3a98576)
+- refactor(core): drop the Dragonfly name from the reverbs (#618) (31ac0ad)
+
+## [0.19.0] - 2026-12-15
+
+### Added
+
+- feat(ui): pill-rounded HardwareButton & ButtonGroup and header icon polish (5922254)
+
+## [0.18.0] - 2026-12-15
+
+### Added
+
 - feat(web): always show confirmation popup before closing tab or browser (393b306)
 - feat(ui): tuning fork icon for the pitch shifter block, block icon polish (0a0ae1b)
 - feat(dsp): rebuild the pitch shifter on Signalsmith Stretch and enable it (#320) (1a747df)
@@ -24,6 +320,7 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 - feat(core): Mono Synth voice engine (#590) (2515b08)
 
 ### Fixed
+
 - fix(e2e): resume the synth-midi AudioContext before module imports on Firefox (5a86b0e)
 - fix(ci): React strokeWidth in block icons, update stale e2e labels (3fec3d3)
 - fix(ci): update stale UI tests, skip non-portable whammy-up impulse golden (64df5e0)
@@ -34,6 +331,7 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 - fix(core): use std::numbers::pi in the pitch tracker for MSVC (776ad02)
 
 ### Changed
+
 - chore(dco): remediate missing sign-off on 393b3060 (97b5ec9)
 - chore(dco): rename config to lowercase dco.yml and allow remediation commits (811313b)
 - test(e2e): skip the audible synth-midi test where Firefox has no running AudioContext (192ce36)
@@ -43,13 +341,11 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 - docs(synth): plan, corpus recording guide and pitch_labeler tool (#589) (bdf01d9)
 - chore(deps-dev): bump fake-indexeddb from 6.2.5 to 6.2.8 (0bf2467)
 
-
-
 ## [0.17.1] - 2026-12-15
+
 ### Changed
+
 - chore(dco): rename config to lowercase dco.yml and allow remediation commits (46c1b6e)
-
-
 
 ## [0.17.0] - 2026-12-10
 

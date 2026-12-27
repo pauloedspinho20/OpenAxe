@@ -9,9 +9,9 @@ so the editor has branding ready for JUCE/iPlug2 resource embedding on day one
 ## Prerequisites
 
 ```bash
-# Core submodules (NAM, DSPark, DaisySP) — same as packages/core/README.md
+# Core submodules (NAM, DSPark) — same as packages/core/README.md
 git submodule update --init --recursive -- packages/core/third_party/nam-core
-git submodule update --init -- packages/core/third_party/dspark packages/core/third_party/daisysp
+git submodule update --init -- packages/core/third_party/dspark
 # Or all at once:
 git submodule update --init --recursive
 ```
@@ -195,7 +195,7 @@ grid-size coupling.
 
 The issue proposed "Param 1..12" believing EQ's 12-param table was the widest.
 Validation against `param_schema.json` found the real maximum: **reverb-hall
-exposes 18 params** (room 17, plate 9). A 12-entry slot would silently leave
+exposes 20 params** (room 19, plate 11). A 12-entry slot would silently leave
 reverb tails unautomatable, and picking which 12 by hand would bake index-
 order assumptions back into the ABI. So the stride is schema-driven and set
 with headroom (32 > 26 today; it was 20 until the eq block's graphic mode took it to 26 params, a one-time id remap made while the plugin was still a scaffold); the generator

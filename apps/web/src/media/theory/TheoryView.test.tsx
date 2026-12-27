@@ -278,16 +278,20 @@ describe('TheoryView circle mode (issue #522)', () => {
 })
 
 describe('TheoryView toolbar and controls sidebar (issue #522)', () => {
-  it('holds the library toggle, modes, note names and the shared selects', () => {
+  it('holds the library toggle, modes and note names in the toolbar and shared selects in the controls sidebar', () => {
     let toggled = 0
     render(<TheoryView onStudy={() => {}} libraryOpen onToggleLibrary={() => toggled++} />)
     const bar = screen.getByRole('toolbar', { name: 'Theory toolbar' })
     fireEvent.click(within(bar).getByRole('button', { name: 'Hide library' }))
     expect(toggled).toBe(1)
     expect(within(bar).getByRole('radiogroup', { name: 'Theory mode' })).toBeTruthy()
-    expect(within(bar).getByRole('radiogroup', { name: 'Note names' })).toBeTruthy()
-    expect(within(bar).getByRole('combobox', { name: 'Instrument' })).toBeTruthy()
-    expect(within(bar).getByRole('combobox', { name: 'Tuning' })).toBeTruthy()
+    const names = within(bar).getByRole('radiogroup', { name: 'Note names' })
+    expect(within(names).getByRole('radio', { name: /By key/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Copy link' })).toBeTruthy()
+    const sidebar = screen.getByRole('complementary', { name: 'Theory controls' })
+    expect(within(sidebar).getByRole('combobox', { name: 'Instrument' })).toBeTruthy()
+    expect(within(sidebar).getByRole('combobox', { name: 'Tuning' })).toBeTruthy()
+    expect(within(sidebar).getByRole('combobox', { name: 'Frets shown' })).toBeTruthy()
   })
 
   it('shows and hides the controls sidebar, and remembers it', () => {

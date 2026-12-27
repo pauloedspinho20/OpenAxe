@@ -13,7 +13,7 @@
 
 .sectionLabel {
   color: var(--ink-1);
-  font-size: 14px;
+  font-size: 16px;
 }
 
 .sectionHint {
@@ -141,6 +141,13 @@
   height: min(680px, calc(100svh - var(--sp-7)));
 }
 
+.headerDivider {
+  width: 1px;
+  height: 22px;
+  background: var(--seam);
+  flex-shrink: 0;
+}
+
 @media (max-width: var(--mw-lg)) {
   .dialog {
     height: 100dvh;
@@ -164,9 +171,26 @@
 .tabPanel {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-4);
+  gap: var(--sp-5);
 }
 
 .tabPanel[hidden] {
   display: none;
+}
+
+/* Seven tabs don't fit a phone: scroll them instead of cutting every label. */
+@media (max-width: 600px) {
+  .tabs {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .tabs > [role='tablist'] {
+    width: max-content;
+    min-width: 100%;
+  }
+
+  .tabs [role='tab'] {
+    flex: 1 0 auto;
+  }
 }

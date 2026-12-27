@@ -1,4 +1,4 @@
-import { HardwareButton } from '@openaxe/ui'
+import { HardwareButton, InputField } from '@openaxe/ui'
 import { useState } from 'react'
 
 import { parseEmbedUrl } from './embeds'
@@ -40,6 +40,7 @@ export function AddEmbedForm({ onDone }: { onDone: (created?: boolean) => void }
   return (
     <form
       className={tabStyles.songPanel}
+      data-tour="player-embed-form"
       onSubmit={(e) => {
         e.preventDefault()
         void submit()
@@ -55,7 +56,7 @@ export function AddEmbedForm({ onDone }: { onDone: (created?: boolean) => void }
             </span>
           )}
         </span>
-        <input
+        <InputField
           type="url"
           value={url}
           onChange={(e) => {
@@ -66,22 +67,18 @@ export function AddEmbedForm({ onDone }: { onDone: (created?: boolean) => void }
           autoFocus
         />
       </label>
-      <label className={tabStyles.field}>
-        <span>Title (optional)</span>
-        <input
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="Auto-filled for YouTube, or enter a custom title"
-        />
-      </label>
-      <label className={tabStyles.field}>
-        <span>Artist / Channel (optional)</span>
-        <input
-          value={artist}
-          onChange={(e) => setArtist(e.target.value)}
-          placeholder="Optional artist or channel name"
-        />
-      </label>
+      <InputField
+        label="Title (optional)"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        placeholder="Auto-filled for YouTube, or enter a custom title"
+      />
+      <InputField
+        label="Artist / Channel (optional)"
+        value={artist}
+        onChange={(e) => setArtist(e.target.value)}
+        placeholder="Optional artist or channel name"
+      />
       {error && (
         <div className={styles.errorNotice} role="alert">
           {error}
@@ -95,7 +92,7 @@ export function AddEmbedForm({ onDone }: { onDone: (created?: boolean) => void }
         <HardwareButton
           type="submit"
           variant="accent"
-          label={busy ? 'Adding…' : 'Add to library'}
+          label={busy ? 'Adding' : 'Add to library'}
           disabled={busy}
         />
         <HardwareButton label="Cancel" onClick={() => onDone(false)} />

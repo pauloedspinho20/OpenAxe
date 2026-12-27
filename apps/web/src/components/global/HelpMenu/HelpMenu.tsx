@@ -273,7 +273,7 @@ export function HelpMenu({
         <HardwareButton
           label="Help"
           ariaLabel="Help & interactive tours"
-          icon={<HelpIcon size={22} />}
+          icon={<HelpIcon size={20} />}
           iconOnly
           active={open}
           ariaExpanded={open}

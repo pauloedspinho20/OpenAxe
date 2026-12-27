@@ -11,6 +11,17 @@ import type { BlockKind } from '../engine/blocks/Block'
 
 const STEREO_MAP: Record<string, number> = { mono: 0, stereo: 1 }
 const FILTER_TYPE_MAP: Record<string, number> = { wah: 0, envelope: 1, ladder: 2 }
+const ENV_DIRECTION_MAP: Record<string, number> = { up: 0, down: 1 }
+const WAH_VOICE_MAP: Record<string, number> = { classic: 0, vocal: 1, full: 2, bandpass: 3 }
+const SLOPE_MAP: Record<string, number> = { '12': 0, '18': 1, '24': 2 }
+// The EQ's cut slopes and mid band types (#644). Core's preset loader has the same names.
+const EQ_SLOPE_MAP: Record<string, number> = { '12': 0, '24': 1 }
+const EQ_BAND_TYPE_MAP: Record<string, number> = {
+  bell: 0,
+  'low-shelf': 1,
+  'high-shelf': 2,
+  notch: 3,
+}
 const FREEZE_MAP: Record<string, number> = { off: 0, on: 1 }
 const SPEED_MAP: Record<string, number> = { stop: 0, chorale: 1, tremolo: 2 }
 const SHAPE_MAP: Record<string, number> = { sine: 0, triangle: 1, square: 2 }
@@ -18,6 +29,8 @@ const SHAPE_MAP: Record<string, number> = { sine: 0, triangle: 1, square: 2 }
 const STEREO_MODE_MAP: Record<string, number> = { stereo: 0, 'ping-pong': 1 }
 // Phaser's Script switch (#317) - the EVH pedal's Script/Block voices.
 const SCRIPT_MAP: Record<string, number> = { script: 1, block: 0 }
+// Flanger's feedback polarity (#624). Core's preset loader has the same names.
+const POLARITY_MAP: Record<string, number> = { positive: 0, negative: 1 }
 const CHARACTER_MAP: Record<string, number> = { clean: 0, opto: 1, fet: 2, varimu: 3 }
 
 // `mode` is shared by three kinds with different enums, so it keys off kind.
@@ -28,28 +41,52 @@ const MODE_MAP: Record<string, Record<string, number>> = {
   'pitch-shifter': { detune: 0, whammy: 1 },
 }
 
-/** Map a UI string value to the core's numeric enum, or undefined if not one. */
-export function mapStringParam(kind: BlockKind, key: string, value: string): number | undefined {
+function enumFor(kind: BlockKind, key: string): Record<string, number> | undefined {
   switch (key) {
     case 'stereo':
-      return STEREO_MAP[value]
+      return STEREO_MAP
     case 'type':
-      return FILTER_TYPE_MAP[value]
+      return FILTER_TYPE_MAP
+    case 'env_direction':
+      return ENV_DIRECTION_MAP
+    case 'wah_voice':
+      return WAH_VOICE_MAP
+    case 'slope':
+      return SLOPE_MAP
+    case 'low_slope':
+    case 'high_slope':
+      return EQ_SLOPE_MAP
+    case 'band1_type':
+    case 'band2_type':
+      return EQ_BAND_TYPE_MAP
     case 'freeze':
-      return FREEZE_MAP[value]
+      return FREEZE_MAP
     case 'speed':
-      return SPEED_MAP[value]
+      return SPEED_MAP
     case 'shape':
-      return SHAPE_MAP[value]
+      return SHAPE_MAP
     case 'stereo_mode':
-      return STEREO_MODE_MAP[value]
+      return STEREO_MODE_MAP
     case 'script':
-      return SCRIPT_MAP[value]
+      return SCRIPT_MAP
+    case 'polarity':
+      return POLARITY_MAP
     case 'character':
-      return CHARACTER_MAP[value]
+      return CHARACTER_MAP
     case 'mode':
-      return MODE_MAP[kind]?.[value]
+      return MODE_MAP[kind]
     default:
       return undefined
   }
+}
+
+/** Map a UI string value to the core's numeric enum, or undefined if not one. */
+export function mapStringParam(kind: BlockKind, key: string, value: string): number | undefined {
+  return enumFor(kind, key)?.[value]
+}
+
+/** The UI string for a value read back from the core, or undefined if it has none. */
+export function unmapStringParam(kind: BlockKind, key: string, value: number): string | undefined {
+  const names = enumFor(kind, key)
+  return names && Object.keys(names).find((name) => names[name] === Math.round(value))
 }

@@ -134,11 +134,6 @@ const submodules = [
       'packages/core/third_party/nam-core',
     ],
   },
-  {
-    name: 'daisysp (chorus DSP)',
-    sentinel: 'packages/core/third_party/daisysp/Source/Effects/chorus.h',
-    args: ['submodule', 'update', '--init', '--', 'packages/core/third_party/daisysp'],
-  },
 ]
 
 heading('Git submodules')

@@ -5,6 +5,7 @@
  * actual file download/upload (the UI/UX epic wires these to buttons).
  */
 import type { PresetBlockData, PresetEdgeData, Preset } from './types'
+import { readScenes, withChannels } from './scenes'
 
 export function presetToJson(preset: Preset): string {
   return JSON.stringify(preset, null, 2)
@@ -32,6 +33,9 @@ function validatePreset(value: unknown): Preset {
       throw new Error(`Preset is missing required string field '${key}'`)
     }
   }
+  if (preset.hasChannels !== true || !Array.isArray(preset.scenes)) {
+    throw new Error('This preset is from an older version of OpenAxe and cannot be imported')
+  }
   if (typeof preset.masterLevel !== 'number') {
     throw new Error("Preset is missing required number field 'masterLevel'")
   }
@@ -51,6 +55,13 @@ function validatePreset(value: unknown): Preset {
     validateEdge(edge)
   }
 
+  const blocks = withChannels({
+    blocks: (preset.blocks as PresetBlockData[]).map(withReadableLoop),
+    hasChannels: true,
+  })
+  const scenes = readScenes(preset.scenes, blocks)
+  const active = preset.activeScene as number
+
   return {
     id: preset.id as string,
     name: preset.name as string,
@@ -58,11 +69,20 @@ function validatePreset(value: unknown): Preset {
     favorite: typeof preset.favorite === 'boolean' ? preset.favorite : false,
     createdAt: typeof preset.createdAt === 'number' ? preset.createdAt : Date.now(),
     updatedAt: typeof preset.updatedAt === 'number' ? preset.updatedAt : Date.now(),
-    blocks: preset.blocks as PresetBlockData[],
+    blocks,
     edges: preset.edges as PresetEdgeData[],
     masterLevel: preset.masterLevel as number,
     masterMuted: preset.masterMuted as boolean,
+    ...(scenes && { scenes, activeScene: scenes[active] ? active : 0 }),
+    hasChannels: true,
   }
+}
+
+function withReadableLoop(block: PresetBlockData): PresetBlockData {
+  if (!('loop' in block)) return block
+  const { loop, ...rest } = block
+  if (typeof loop?.id !== 'string' || typeof loop.name !== 'string') return rest
+  return { ...rest, loop: { id: loop.id, name: loop.name } }
 }
 
 function validateBlock(value: unknown): asserts value is PresetBlockData {

@@ -6,7 +6,7 @@
 //     FTZ/DAZ guard and openaxe_process are on the hot path.
 //   - All Tier-2 mutations (topology, model/IR loads, algorithm switches,
 //     openaxe_reset) are serialized against ProcessBlock via the suspend
-//     handshake below — ported from apps/desktop/src/audio.cpp's
+//     handshake below — ported from packages/shared/audio/audio.cpp's
 //     AudioIO::BeginSuspend/EndSuspend (fix for #43/#53/#59). ProcessBlock
 //     observes suspend_requested_ and silences + bumps suspend_ack_; the
 //     control thread waits for that ack before touching the graph.
@@ -20,6 +20,7 @@
 #include <atomic>
 #include <chrono>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <thread>
 #include <vector>
@@ -27,9 +28,11 @@
 #include "IPlug_include_in_plug_hdr.h"
 
 #include "openaxe/api.h"
+#include "openaxe/live_load.h"
 #include "openaxe/monitor_tap.h"
 
 #include "editor.h"
+#include "host_midi_queue.h"
 
 namespace openaxe_vst3 {
 class VstBridge;
@@ -56,6 +59,10 @@ class OpenAxePlugin final : public iplug::Plugin {
   // Main-thread pump. Applies Tier-2 parameter writes the audio thread parked
   // in deferred_writes_ (issue #300 C1).
   void OnIdle() override;
+#endif
+
+#ifdef OPENAXE_HAS_WEBVIEW
+  void OnUIClose() override;
 #endif
 
 #if defined(WEBVIEW_EDITOR_DELEGATE) && defined(OPENAXE_HAS_WEBVIEW)
@@ -87,7 +94,8 @@ class OpenAxePlugin final : public iplug::Plugin {
   int LoadNamModelFromPath(int32_t block_id, const std::string& path, std::string* error = nullptr);
   int LoadNamModelFromJson(int32_t block_id, const std::string& json, std::string* error = nullptr);
   int LoadIrWavFromPath(int32_t block_id, const std::string& path, std::string* error = nullptr);
-  int LoadIrWavFromBytes(int32_t block_id, const std::vector<uint8_t>& wav_bytes, std::string* error = nullptr);
+  int LoadIrWavFromBytes(int32_t block_id, const std::vector<uint8_t>& wav_bytes, std::string* error = nullptr,
+                         int32_t channel = -1, const openaxe::AssetSource& source = {});
   // Dialog → load (returns LoadResult as int; *error has readable message).
   // Empty path / cancel returns Cancelled without touching the graph.
   int PickAndLoadNamModel(int32_t block_id, std::string* error = nullptr);
@@ -126,6 +134,20 @@ class OpenAxePlugin final : public iplug::Plugin {
   // plugin's getTap used to return empty arrays, so anything fed by waveform
   // data read flat inside a DAW. Written by ProcessBlock, read by the bridge on
   // the UI thread; the seqlock inside means the audio thread never waits.
+  // The DAW's MIDI since the last call, for the plugin window.
+  std::vector<std::array<uint8_t, 3>> DrainHostMidi() { return host_midi_.Drain(); }
+
+  // What the window asked the engine not to act on; nothing once it closes.
+  void SetMidiHold(openaxe_vst3::MidiHold hold) { midi_hold_.store(hold, std::memory_order_relaxed); }
+
+  openaxe_vst3::MidiHold HeldMidi() const { return midi_hold_.load(std::memory_order_relaxed); }
+
+  // For what the bridge does to the graph while audio goes on: a host may reset it from
+  // another thread. Never held while waiting for ProcessBlock.
+  std::unique_lock<std::recursive_mutex> LockGraph() const {
+    return std::unique_lock<std::recursive_mutex>(graph_mutex_);
+  }
+
   openaxe::TapFrame ReadTap(bool input, unsigned int max_frames) const {
     return tap_.Read(input, max_frames);
   }
@@ -137,7 +159,7 @@ class OpenAxePlugin final : public iplug::Plugin {
   const openaxe_vst3::editor::Editor& GetEditor() const;
 
   // Suspend handshake — control thread only. Mirrors
-  // apps/desktop/src/audio.cpp's BeginSuspend/EndSuspend contract (see
+  // packages/shared/audio/audio.cpp's BeginSuspend/EndSuspend contract (see
   // AudioEngine's Tier 2 docs): BeginSuspend raises suspend_requested_ and
   // waits for ProcessBlock to observe it (bump suspend_ack_), guaranteeing no
   // openaxe_process is in flight before the caller mutates the graph.
@@ -153,15 +175,33 @@ class OpenAxePlugin final : public iplug::Plugin {
   void WithSuspend(Fn&& fn) const {
     const bool suspended = BeginSuspend();
     (void)suspended;
-    fn();
+    {
+      std::lock_guard<std::recursive_mutex> lock(graph_mutex_);
+      fn();
+    }
     EndSuspend();
   }
   template <typename Fn>
   void WithSuspend(Fn&& fn) {
-    const bool suspended = BeginSuspend();
-    (void)suspended;
-    fn();
-    EndSuspend();
+    static_cast<const OpenAxePlugin*>(this)->WithSuspend(std::forward<Fn>(fn));
+  }
+
+  // For loading into the graph while it plays (issue #730).
+  openaxe::LiveGraph Live() const {
+    openaxe::LiveGraph live;
+    live.format = [this](double* rate, int32_t* block) {
+      *rate = sample_rate_.load(std::memory_order_acquire);
+      *block = max_block_size_.load(std::memory_order_acquire);
+    };
+    live.run = [this](bool pause, const std::function<void(OpenAxeGraph*)>& call) {
+      if (pause) {
+        WithSuspend([&] { call(graph_); });
+      } else {
+        std::lock_guard<std::recursive_mutex> lock(graph_mutex_);
+        call(graph_);
+      }
+    };
+    return live;
   }
 
   private:
@@ -183,9 +223,15 @@ class OpenAxePlugin final : public iplug::Plugin {
    void DrainDeferredParamWrites();
 
    mutable OpenAxeGraph* graph_ = nullptr;
+   // A host may reset the graph from another thread than the one that changes it.
+   // Never taken by ProcessBlock.
+   mutable std::recursive_mutex graph_mutex_;
    // Audio thread only: the host transport's state at the last ProcessBlock,
    // to release synth notes on a stop edge (#593).
    bool transport_was_running_ = false;
+   // The host's bar, for the Looper's Sync, and the clicks of its count-in (#718).
+   OpenAxeMetronome* metronome_ = nullptr;
+   void FollowHostTransport();
    // Read by ProcessBlock on the audio thread, written by OnReset/OnActivate,
    // read by UnserializeState/LoadPortableJson on the main thread — so they
    // must be atomic rather than plain scalars (issue #300 C4).
@@ -204,18 +250,26 @@ class OpenAxePlugin final : public iplug::Plugin {
    // (openaxe/api.h), and PLUG_CHANNEL_IO is "1-1 2-2".
    static constexpr int kMaxChans = 2;
    mutable openaxe::MonitorTap tap_;
+   openaxe_vst3::HostMidiQueue host_midi_;
+   std::atomic<openaxe_vst3::MidiHold> midi_hold_{openaxe_vst3::MidiHold::kNone};
 
    mutable std::vector<float> scratch_in_;
    mutable std::vector<float> scratch_out_;
+   mutable std::vector<float> scratch_click_;
    mutable int scratch_frames_ = 0;
    void EnsureScratch(int frames) const;
 
    // Suspend handshake state — same shape as RtCallbackState::suspend +
-   // suspended_callbacks in apps/desktop/src/audio.h. Audio thread only reads
+   // suspended_callbacks in packages/shared/audio/audio.h. Audio thread only reads
    // suspend_requested_ and bumps suspend_ack_; control thread only writes
    // suspend_requested_ and waits on suspend_ack_.
    mutable std::atomic<bool> suspend_requested_{false};
    mutable std::atomic<unsigned> suspend_ack_{0};
+   // Up by one when ProcessBlock is entered and again when it returns, so odd inside it.
+   std::atomic<uint64_t> process_steps_{0};
+   // process_steps_ when a suspend last found the host not processing.
+   static constexpr uint64_t kNotIdle = ~uint64_t{0};
+   mutable std::atomic<uint64_t> idle_at_{kNotIdle};
 
    // Editor shell — owned here, borrowed graph pointer (no audio thread touch
    // on open/close). Mutable so SerializeState (const) can read editor size

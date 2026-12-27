@@ -1,0 +1,254 @@
+---
+/**
+ * /roadmap: the repo's `epic` issues, fetched from GitHub at build time
+ * (scripts/fetch-github.mjs → src/data/github.ts) and grouped into in
+ * progress, planned and shipped. Titles come from GitHub, so they are only
+ * ever rendered as text.
+ */
+import { HardwareButton, RackCard } from '@openaxe/ui'
+import Breadcrumbs from '../components/Breadcrumbs.astro'
+import { EPICS_URL, GITHUB_DATA_DATE, ROADMAP } from '../data/github'
+import Base from '../layouts/Base.astro'
+import { formatDate } from '../lib/blog'
+import { breadcrumbList, type Crumb } from '../lib/breadcrumbs'
+import { percent, type Epic } from '../lib/github'
+
+const site = Astro.site!
+const crumbs: Crumb[] = [
+  { name: 'Home', path: '/' },
+  { name: 'Roadmap', path: '/roadmap' },
+]
+const description =
+  "What's being built in OpenAxe, what's planned next and what shipped in the last year, straight from the project's GitHub epics."
+const dataDate = new Date(GITHUB_DATA_DATE)
+
+/** Labels worth showing on a card: the area, not the bookkeeping. */
+const HIDDEN_LABELS = new Set(['epic', 'enhancement', 'documentation', 'P0', 'P1', 'P2'])
+const tags = (epic: Epic) => epic.labels.filter((l) => !HIDDEN_LABELS.has(l)).slice(0, 3)
+
+const groups = [
+  {
+    id: 'in-progress',
+    title: 'In progress',
+    text: 'Open epics with part of their checklist done.',
+    status: 'beta' as const,
+    statusLabel: 'In progress',
+    epics: ROADMAP.inProgress,
+  },
+  {
+    id: 'planned',
+    title: 'Planned',
+    text: 'Open epics where nothing is ticked off yet.',
+    status: 'planned' as const,
+    statusLabel: 'Planned',
+    epics: ROADMAP.planned,
+  },
+  {
+    id: 'shipped',
+    title: 'Shipped',
+    text: 'Epics closed as done in the last 12 months.',
+    status: 'live' as const,
+    statusLabel: 'Shipped',
+    epics: ROADMAP.shipped,
+  },
+]
+---
+
+<Base title="Roadmap — OpenAxe" description={description} jsonLd={[breadcrumbList(crumbs, site)]}>
+  <main id="main" class="section">
+    <div class="container">
+      <Breadcrumbs crumbs={crumbs} />
+      <div class="section-head intro">
+        <span class="kicker">Roadmap</span>
+        <h1>Where OpenAxe is going</h1>
+        <p>{description}</p>
+        <p class="as-of">
+          Generated from GitHub at each build. This data is from
+          <time datetime={GITHUB_DATA_DATE}>{formatDate(dataDate)}</time>.
+        </p>
+        <div class="actions">
+          <HardwareButton label="All epics on GitHub" href={EPICS_URL} size="small" />
+          <HardwareButton label="What shipped: changelog" href="/changelog" size="small" />
+        </div>
+      </div>
+
+      <nav class="jump" aria-label="Roadmap sections">
+        <ul>
+          {groups.map((g) => (
+            <li>
+              <a href={`#${g.id}`}>
+                {g.title} <span>({g.epics.length})</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+
+      {groups.map((g) => (
+        <section class="group" aria-labelledby={g.id}>
+          <div class="section-head" data-reveal>
+            <h2 id={g.id}>{g.title}</h2>
+            <p>{g.text}</p>
+          </div>
+          {g.epics.length === 0 ? (
+            <p class="empty">Nothing here right now.</p>
+          ) : (
+            <ul class="cards" data-reveal-stagger>
+              {g.epics.map((epic) => {
+                const pct = percent(epic.progress)
+                return (
+                  <li>
+                    <RackCard
+                      title={epic.title}
+                      eyebrow={`#${epic.number}`}
+                      href={epic.url}
+                      status={g.status}
+                      statusLabel={g.statusLabel}
+                    >
+                      {epic.progress.total > 0 && g.status !== 'live' && (
+                        <div class="progress">
+                          <div class="bar" aria-hidden="true">
+                            <span style={`width: ${pct}%`} />
+                          </div>
+                          <p>
+                            {epic.progress.done} of {epic.progress.total} tasks done ({pct}%)
+                          </p>
+                        </div>
+                      )}
+                      {g.status === 'live' && epic.closedAt && (
+                        <p class="meta">
+                          Closed{' '}
+                          <time datetime={epic.closedAt}>
+                            {formatDate(new Date(epic.closedAt))}
+                          </time>
+                        </p>
+                      )}
+                      {tags(epic).length > 0 && (
+                        <ul class="tags" aria-label="Labels">
+                          {tags(epic).map((t) => (
+                            <li>{t}</li>
+                          ))}
+                        </ul>
+                      )}
+                    </RackCard>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </section>
+      ))}
+    </div>
+  </main>
+</Base>
+
+<style>
+  h1 {
+    margin: 0;
+    font-size: clamp(32px, 5vw, 52px);
+  }
+
+  .intro .as-of {
+    font-family: var(--font-display);
+    font-size: 13px;
+  }
+
+  .jump ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .jump a {
+    display: inline-block;
+    padding: 4px 12px;
+    border: 1px solid var(--seam);
+    border-radius: 999px;
+    font-family: var(--font-display);
+    font-size: 12px;
+    color: var(--ink-1);
+    text-decoration: none;
+  }
+
+  .jump a:hover,
+  .jump a:focus-visible {
+    border-color: var(--ink-2);
+  }
+
+  .jump span {
+    color: var(--ink-2);
+  }
+
+  .group {
+    margin-top: clamp(40px, 6vw, 72px);
+  }
+
+  .group h2 {
+    scroll-margin-top: calc(var(--header-h) + var(--sp-4));
+  }
+
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+    gap: var(--sp-4);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .cards > li {
+    display: flex;
+  }
+
+  .cards > li > :global(*) {
+    flex: 1;
+  }
+
+  .progress p,
+  .meta {
+    margin: var(--sp-2) 0 0;
+    font-family: var(--font-display);
+    font-size: 12px;
+    color: var(--ink-2);
+  }
+
+  .bar {
+    height: 6px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: var(--panel-recessed);
+    box-shadow: inset 0 1px 2px var(--shadow-ambient);
+  }
+
+  .bar span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--accent);
+  }
+
+  .tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-1);
+    margin: var(--sp-3) 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .tags li {
+    padding: 0 6px;
+    border: 1px solid var(--seam);
+    border-radius: 4px;
+    font-family: var(--font-display);
+    font-size: 11px;
+    color: var(--ink-2);
+  }
+
+  .empty {
+    color: var(--ink-2);
+  }
+</style>

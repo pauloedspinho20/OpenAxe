@@ -1,6 +1,6 @@
 /** Constants and small helpers the THEORY modes share. */
 import type { FretPos } from '../tabs/fretboard'
-import { INSTRUMENTS } from '../tabs/scoreOps'
+import { INSTRUMENTS } from '../tabs/instruments'
 import { parseRoot } from './pitch'
 
 export type Mode = 'scales' | 'chords' | 'circle' | 'progressions' | 'sheet' | 'ear'

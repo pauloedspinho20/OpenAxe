@@ -60,7 +60,7 @@ import type {
   SceneInstance,
   ScenePointerEvent,
 } from '../../types'
-import { Pass, gridSize, hexToRgb, hsvToRgb, num } from '../fluidSim/scene'
+import { Pass, gridSize, hexToRgb, hsvToRgb, num, pointerToUv } from '../fluidSim/scene'
 import { type Color3, FluidCore } from './fluidCore'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -433,12 +433,13 @@ class Physarum implements SceneInstance {
   }
 
   pointer(e: ScenePointerEvent) {
-    const w = Math.max(1, this.canvas.clientWidth)
-    const h = Math.max(1, this.canvas.clientHeight)
+    const w = this.canvas.clientWidth
+    const h = this.canvas.clientHeight
     if (e.type === 'down') {
+      const [x, y] = pointerToUv(e.x, e.y, w, h)
       this.pointers.set(e.id, {
-        x: e.x / w,
-        y: 1 - e.y / h,
+        x,
+        y,
         color: this.pickColor(),
         moved: false,
         dx: 0,
@@ -447,8 +448,7 @@ class Physarum implements SceneInstance {
     } else if (e.type === 'move') {
       const p = this.pointers.get(e.id)
       if (!p) return
-      const nx = e.x / w
-      const ny = 1 - e.y / h
+      const [nx, ny] = pointerToUv(e.x, e.y, w, h)
       p.dx = (nx - p.x) * (this.aspect < 1 ? 1 : this.aspect)
       p.dy = (ny - p.y) * (this.aspect > 1 ? 1 : 1 / this.aspect)
       p.x = nx

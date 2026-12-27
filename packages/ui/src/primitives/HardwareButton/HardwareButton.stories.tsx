@@ -70,3 +70,11 @@ export const IconOnlyOn: Story = {
 export const PowerIconOnly: Story = {
   args: { label: 'Power off', icon: <PowerIcon size={16} />, iconOnly: true, onClick: () => {} },
 }
+
+export const AsLink: Story = {
+  args: { label: 'OPEN THE APP', variant: 'accent', href: 'https://openaxe.pages.dev' },
+}
+
+export const NavLinkCurrent: Story = {
+  args: { label: 'DOCS', href: '/docs', ariaCurrent: 'page', size: 'small' },
+}

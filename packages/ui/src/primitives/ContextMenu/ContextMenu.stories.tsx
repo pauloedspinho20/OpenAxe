@@ -64,7 +64,7 @@ export const BlockActions: Story = {
           items={[
             { id: 'bypass', label: 'Bypass block', onSelect: () => {} },
             { id: 'disconnect', label: 'Disconnect all cables', onSelect: () => {} },
-            { id: 'change', label: 'Change block type…', onSelect: () => {} },
+            { id: 'change', label: 'Change block type', onSelect: () => {} },
             { id: 'remove', label: 'Remove block', danger: true, onSelect: () => {} },
           ]}
         />
@@ -84,7 +84,7 @@ export const DisabledAndDanger: Story = {
           label="Knob MIDI"
           onClose={() => {}}
           items={[
-            { id: 'learn', label: 'MIDI Learn…', onSelect: () => {} },
+            { id: 'learn', label: 'MIDI Learn', onSelect: () => {} },
             {
               id: 'enable',
               label: 'MIDI Learn (enable MIDI first)',
