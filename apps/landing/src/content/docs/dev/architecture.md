@@ -79,7 +79,8 @@ audition mute to IN 2-4.
 **Global Mixer (issue #700).** `OpenAxeMetronome` (sample-accurate click) and
 `OpenAxeGlobalMixer` are separate handles that outlive rig switches. The mixer
 takes the four OUT buses plus metronome, player and tabs, applies level, pan,
-mute, solo and a per-source OUT port, then the master, and returns four stereo
+mute, solo and a per-source OUT port, then the master and an optional true-peak
+limiter (off by default, issue #723), and returns four stereo
 buses that the shell maps to hardware channels. The player and the tab synth
 share a transport, so the shell routes a loaded track to the `player` or `tabs`
 channel by the `bus` it was loaded with. YouTube and Spotify embeds never reach

@@ -261,7 +261,7 @@ test('walks the Global Mixer tour from the Help menu and closes the mixer', asyn
     { title: 'Pan, Mute, Solo & Level', target: 'mixer-rig' },
     { title: 'Metronome & Separate Outputs', target: 'mixer-metronome' },
     { title: 'PLAYER, YouTube & Spotify', target: 'mixer-player' },
-    { title: 'Master Level & Mute', target: 'mixer-master' },
+    { title: 'Master Level, Mute & Limiter', target: 'mixer-master' },
   ]
   for (const [i, step] of steps.entries()) {
     await expect(popover.locator('.driver-popover-title')).toContainText(step.title)

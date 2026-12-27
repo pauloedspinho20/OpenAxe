@@ -219,7 +219,7 @@ const ChannelStrip = memo(function ChannelStrip({
 
 function MasterStrip() {
   const master = useGlobalMixerStore((s) => s.master)
-  const { setMasterLevel, setMasterMute } = useGlobalMixerStore.getState()
+  const { setMasterLevel, setMasterMute, setLimiter } = useGlobalMixerStore.getState()
 
   return (
     <div
@@ -243,6 +243,16 @@ function MasterStrip() {
         aria-pressed={master.mute}
         title="Mute all outputs"
         onClick={() => setMasterMute(!master.mute)}
+      />
+
+      <HardwareButton
+        size="small"
+        label="LIMITER"
+        active={master.limiter}
+        tone="on"
+        aria-pressed={master.limiter}
+        title="Keep every output below -1 dB, so that loud peaks do not clip. Adds about 1 ms of delay."
+        onClick={() => setLimiter(!master.limiter)}
       />
 
       <div className={styles.levels}>
@@ -326,7 +336,7 @@ export function GlobalMixerDialog({ rig }: GlobalMixerDialogProps) {
           <HardwareButton
             size="small"
             label="Reset"
-            title="Reset all Global Mixer faders, pans, mutes, solos, and cue outputs"
+            title="Reset all Global Mixer faders, pans, mutes, solos, cue outputs, and the limiter"
             onClick={reset}
           />
           <HardwareButton

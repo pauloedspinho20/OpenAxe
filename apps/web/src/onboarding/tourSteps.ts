@@ -885,9 +885,9 @@ function buildGlobalMixerSteps(): TourStepSpec[] {
     {
       element: T('mixer-master'),
       fallbackElement: T('global-mixer-dialog'),
-      title: 'Master Level & Mute',
+      title: 'Master Level, Mute & Limiter',
       description:
-        'Sets the level of everything on every output. MUTE silences it all at once, while MUTE on the output rail only silences the rig.',
+        'Sets the level of everything on every output. MUTE silences it all at once, while MUTE on the output rail only silences the rig. LIMITER keeps loud peaks from clipping.',
       side: 'left',
       ...inMixer,
     },

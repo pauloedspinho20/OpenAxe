@@ -90,6 +90,13 @@ void TestPlayerOps() {
   CHECK(r["length"] == 0);
 }
 
+// The limiter of the Global Mixer (issue #723), switched the way the app does it.
+void TestGlobalMixerLimiter() {
+  openaxe_desktop::StudioBridge bridge;
+  CHECK(Parse(bridge.HandleGlobalMixer(Arr(R"([{"op":"setLimiter","enabled":true}])")))["ok"] == true);
+  CHECK(Parse(bridge.HandleGlobalMixer(Arr(R"([{"op":"bogus"}])")))["ok"] == false);
+}
+
 void TestAddBlockAndInfo() {
   openaxe_desktop::StudioBridge bridge;
   // Delay has wrapped DSP, so it exposes a real param table.
@@ -1143,6 +1150,7 @@ int main() {
   TestLooperFile();
   TestVersion();
   TestPlayerOps();
+  TestGlobalMixerLimiter();
   TestAddBlockAndInfo();
   TestParamsByIndexAndSymbol();
   TestSymbolMappedParamRoundTripAllEffectKinds();

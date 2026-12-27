@@ -28,6 +28,7 @@ export interface GlobalMixerAndRailTarget {
   setGlobalMixerChannelOutputPort?: (channel: number, port: number) => void
   setGlobalMixerMasterLevel?: (level: number) => void
   setGlobalMixerMasterMute?: (muted: boolean) => void
+  setGlobalMixerLimiter?: (enabled: boolean) => void
 }
 
 /**
@@ -115,6 +116,7 @@ export function useGlobalMixerSync(rig: GlobalMixerAndRailTarget | null, diPlayi
       }
       if (s.master.level !== prev?.master.level) rig.setGlobalMixerMasterLevel?.(s.master.level)
       if (s.master.mute !== prev?.master.mute) rig.setGlobalMixerMasterMute?.(s.master.mute)
+      if (s.master.limiter !== prev?.master.limiter) rig.setGlobalMixerLimiter?.(s.master.limiter)
     }
     push(useGlobalMixerStore.getState(), null)
     return useGlobalMixerStore.subscribe(push)
