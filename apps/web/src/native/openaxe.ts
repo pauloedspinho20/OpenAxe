@@ -170,6 +170,10 @@ export interface OpenAxeMeter {
   id: string
   value: number
   input?: number
+  /** Compressor and gate: dB, 0 or below. 0 for any other block. */
+  gainReduction?: number
+  /** Gate only: how open it is, 0 to 1. 0 for any other block. */
+  gateGain?: number
   /** Mixers only: each input's peak after its own strip. */
   inputs?: number[]
 }
