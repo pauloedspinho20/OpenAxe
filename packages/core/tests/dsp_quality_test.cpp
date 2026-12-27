@@ -145,13 +145,12 @@ int main() {
 
   Aliasing(ladder);
   Aliasing(rotary, "#620");
-  Aliasing(spring_hot, "#621");
+  Aliasing(spring_hot);
 
-  for (const Subject* s : {&compressor, &delay, &ladder, &rotary}) OutputDc(*s);
-  OutputDc(spring_hot, "#621");
+  for (const Subject* s : {&compressor, &delay, &ladder, &rotary, &spring_hot}) OutputDc(*s);
 
   StageSwitch(rotary, "drive", 0.01f);
-  StageSwitch(spring, "drive", 0.01f, "#621");
+  StageSwitch(spring, "drive", 0.01f);
   RotaryStop("#620");
 
   return openaxe::test::g_failures == 0 ? 0 : 1;

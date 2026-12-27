@@ -317,6 +317,64 @@ void TestDryLevelKeepsWetAudible() {
   }
 }
 
+// Issue #621: the drive's DC went straight into the loops, which multiply it.
+void TestDriveLeavesNoDc() {
+  SpringReverb r;
+  ConfigureWet(r, 10.0f, 0.0f, 0.0f, 0.0f, 100.0f);
+  r.SetParam(kDrive, 1.0f);
+  constexpr int kFrames = 48000 * 4;
+  const auto in = Tone(kFrames, 220.0f, 0.5f);
+  std::vector<float> out_l, out_r;
+  RenderBlocks(r, in, in, out_l, out_r, 128);
+  double mean = 0.0;
+  for (int i = kFrames - 48000; i < kFrames; ++i) mean += out_l[static_cast<size_t>(i)];
+  mean /= 48000.0;
+  if (std::fabs(mean) >= 0.001) std::printf("  DC offset = %g\n", mean);
+  OPENAXE_EXPECT(std::fabs(mean) < 0.001);
+}
+
+// Everything the drive and the tank remember goes: a muted tank then plays
+// exactly like a new one.
+void TestMuteForgetsEverything() {
+  SpringReverb used, fresh;
+  for (SpringReverb* r : {&used, &fresh}) {
+    ConfigureWet(*r, 4.0f, 10.0f, 1.0f, 10.0f, 100.0f);
+    r->SetParam(kDrive, 1.0f);
+  }
+  auto loud = Tone(24000, 220.0f, 0.8f);
+  for (float& v : loud) v += 0.2f;
+  std::vector<float> l, r, fresh_l, fresh_r;
+  RenderBlocks(used, loud, loud, l, r, 128);
+  used.Mute();
+  const auto in = Tone(9600, 330.0f, 0.3f);
+  RenderBlocks(used, in, in, l, r, 128);
+  RenderBlocks(fresh, in, in, fresh_l, fresh_r, 128);
+  OPENAXE_EXPECT(l == fresh_l);
+  OPENAXE_EXPECT(r == fresh_r);
+}
+
+// Issue #621: Pre-Delay used to jump a sample as it left 0. A slightly longer
+// pre-delay must give a slightly different output, all the way down.
+void TestPredelayHasNoStep() {
+  const auto in = Tone(9600, 1000.0f, 0.5f);
+  const auto render = [&](float samples) {
+    SpringReverb r;
+    ConfigureWet(r, 1.0f, samples * 1000.0f / kSampleRate, 0.0f, 0.0f, 100.0f);
+    std::vector<float> l, rr;
+    RenderBlocks(r, in, in, l, rr, 128);
+    return l;
+  };
+  // What a real 0.02-sample delay of this tone amounts to, with room to spare.
+  const float limit = 0.02f * 6.2831853f * 1000.0f / kSampleRate * 0.5f * 3.0f;
+  for (float at : {0.0f, 0.98f, 1.0f, 1.98f, 2.0f}) {
+    const auto a = render(at), b = render(at + 0.02f);
+    float diff = 0.0f;
+    for (size_t i = 0; i < a.size(); ++i) diff = std::max(diff, std::fabs(a[i] - b[i]));
+    if (diff >= limit) std::printf("  pre-delay step at %.2f samples: %g\n", at, diff);
+    OPENAXE_EXPECT(diff < limit);
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -331,6 +389,9 @@ int main() {
   TestOutputStaysBelowUnityGain();
   TestMuteSilences();
   TestDryLevelKeepsWetAudible();
+  TestDriveLeavesNoDc();
+  TestMuteForgetsEverything();
+  TestPredelayHasNoStep();
 
   return openaxe::test::g_failures == 0 ? 0 : 1;
 }

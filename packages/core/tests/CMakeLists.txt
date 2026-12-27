@@ -360,8 +360,7 @@ else()
   message(WARNING "Skipping permissive reverb tests - reverb is compiled out (effects.config.json)")
 endif()
 
-# The hand-rolled spring tank is plain C++ (no third-party machinery), so it
-# only needs the reverb kind to be compiled.
+# The hand-rolled spring tank only needs the reverb kind to be compiled.
 if(OPENAXE_BLOCK_REVERB)
   add_executable(spring_reverb_test spring_reverb_test.cpp)
   target_link_libraries(spring_reverb_test PRIVATE openaxe_core)
