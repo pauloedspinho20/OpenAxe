@@ -243,6 +243,9 @@ inline int EngineMixIndexFor(graph::BlockKind kind) {
   // The EQ's table reserves Mix a slot, so params can follow it without moving it.
   if (kind == graph::BlockKind::kEq) return dsp::Equalizer::kMixParam;
 #endif
+#if OPENAXE_BLOCK_FLANGER_COMPILED
+  if (kind == graph::BlockKind::kFlanger) return dsp::Flanger::kMixParam;  // likewise
+#endif
   return DspParamCountFor(kind);  // mix is appended after the DSP's table
 }
 // Per-family blend law for the engine mix (issue #383): the law is a property

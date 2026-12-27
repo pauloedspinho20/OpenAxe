@@ -705,7 +705,7 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       step: 0.05,
       defaultValue: 0.3,
       formatValue: msRaw,
-      description: 'Base delay time. Sets centre of the sweep.',
+      description: 'Base delay time. Sets the bottom of the sweep.',
     },
     {
       key: 'feedback',
@@ -716,6 +716,18 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       defaultValue: 0.25,
       formatValue: percent,
       description: 'Regeneration around the effect. Adds thickness or resonance.',
+    },
+    {
+      key: 'polarity',
+      label: 'Polarity',
+      control: 'select',
+      options: [
+        { value: 'positive', label: 'Positive' },
+        { value: 'negative', label: 'Negative' },
+      ],
+      defaultValue: 'positive',
+      description:
+        'Direction of the feedback. Positive is the bright, metallic jet. Negative is hollower.',
     },
     {
       key: 'mix',

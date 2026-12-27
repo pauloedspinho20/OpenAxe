@@ -969,7 +969,7 @@
       "group": "effects",
       "selector": "[role=\"dialog\"][aria-label=\"Flanger Details\"]",
       "padding": 16,
-      "alt": "Flanger Details console showing rate, depth, feedback and manual controls",
+      "alt": "Flanger Details console showing rate, depth, delay, feedback, mix, polarity and sync controls",
       "spots": [
         {
           "file": "apps/landing/src/content/docs/effects/flanger.mdx",

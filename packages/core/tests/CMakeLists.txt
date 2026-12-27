@@ -62,6 +62,12 @@ if(OPENAXE_BLOCK_RING_MOD)
   add_test(NAME ring_mod_test COMMAND ring_mod_test)
 endif()
 
+if(OPENAXE_BLOCK_FLANGER)
+  add_executable(flanger_test flanger_test.cpp)
+  target_link_libraries(flanger_test PRIVATE openaxe_core)
+  add_test(NAME flanger_test COMMAND flanger_test)
+endif()
+
 if(OPENAXE_BLOCK_FILTER)
   add_executable(filter_test filter_test.cpp)
   target_link_libraries(filter_test PRIVATE openaxe_core)
