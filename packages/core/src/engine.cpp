@@ -4267,13 +4267,6 @@ bool AudioEngine::AddMidiMapping(const midi::MidiMatch& match, const midi::MidiA
   return true;
 }
 
-bool AudioEngine::RemoveMidiMapping(size_t index) {
-  std::unique_lock lock(midi_mutex_);
-  if (index >= midi_mappings_.size()) return false;
-  midi_mappings_.erase(midi_mappings_.begin() + static_cast<std::ptrdiff_t>(index));
-  return true;
-}
-
 void AudioEngine::ClearMidiMappings() {
   std::unique_lock lock(midi_mutex_);
   midi_mappings_.clear();
@@ -6309,24 +6302,9 @@ void AudioEngine::SetRailOutputConfig(int port, int hw_code, float level, bool m
   cfg.muted.store(muted, std::memory_order_relaxed);
 }
 
-int AudioEngine::GetRailInputHwCode(int port) const {
-  if (port < 0 || port >= graph::kMaxRailInputs) return 0;
-  return rail_in_cfg_[static_cast<size_t>(port)].hw_code.load(std::memory_order_relaxed);
-}
-
 int AudioEngine::GetRailOutputHwCode(int port) const {
   if (port < 0 || port >= graph::kMaxRailOutputs) return 0;
   return rail_out_cfg_[static_cast<size_t>(port)].hw_code.load(std::memory_order_relaxed);
-}
-
-float AudioEngine::GetRailInputMeter(int port) const {
-  if (port < 0 || port >= graph::kMaxRailInputs) return 0.0f;
-  return rail_in_cfg_[static_cast<size_t>(port)].meter.load(std::memory_order_relaxed);
-}
-
-float AudioEngine::GetRailOutputMeter(int port) const {
-  if (port < 0 || port >= graph::kMaxRailOutputs) return 0.0f;
-  return rail_out_cfg_[static_cast<size_t>(port)].meter.load(std::memory_order_relaxed);
 }
 
 void AudioEngine::SetRailAuxHwBypass(bool bypass) {

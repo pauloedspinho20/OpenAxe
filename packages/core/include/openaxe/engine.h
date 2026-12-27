@@ -835,8 +835,6 @@ class AudioEngine {
   // key, is removed first. Returns true on success (false for invalid match/action).
   bool AddMidiMapping(const midi::MidiMatch& match, const midi::MidiAction& action,
                       bool has_release = false);
-  // Removes the mapping at `index`; false if out-of-range.
-  bool RemoveMidiMapping(size_t index);
   // Removes every mapping and cancels any active learn.
   void ClearMidiMappings();
 
@@ -899,10 +897,7 @@ class AudioEngine {
   // interface channel (1-based), 100+N = stereo pair N,N+1 (1-based).
   void SetRailInputConfig(int port, int hw_code, float trim, bool muted);
   void SetRailOutputConfig(int port, int hw_code, float level, bool muted);
-  int GetRailInputHwCode(int port) const;
   int GetRailOutputHwCode(int port) const;
-  float GetRailInputMeter(int port) const;
-  float GetRailOutputMeter(int port) const;
   // When true, Process() populates rail_out_{l,r}_[0..3] without summing
   // ports 1..3 directly into hardware.out (used when OpenAxeGlobalMixer owns
   // final multi-port mixing + hardware output summing). Default false.

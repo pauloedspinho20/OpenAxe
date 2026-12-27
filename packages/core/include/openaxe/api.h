@@ -641,10 +641,7 @@ void openaxe_set_rail_input_config(OpenAxeGraph* graph, int32_t port, int32_t hw
                                    int32_t muted);
 void openaxe_set_rail_output_config(OpenAxeGraph* graph, int32_t port, int32_t hw_code, float level,
                                     int32_t muted);
-int32_t openaxe_get_rail_input_hw_code(OpenAxeGraph* graph, int32_t port);
 int32_t openaxe_get_rail_output_hw_code(OpenAxeGraph* graph, int32_t port);
-float openaxe_get_rail_input_meter(OpenAxeGraph* graph, int32_t port);
-float openaxe_get_rail_output_meter(OpenAxeGraph* graph, int32_t port);
 void openaxe_set_rail_aux_hw_bypass(OpenAxeGraph* graph, int32_t bypass);
 void openaxe_copy_rail_output(OpenAxeGraph* graph, int32_t port, float* out_l, float* out_r,
                               int32_t num_frames);
@@ -797,10 +794,9 @@ void openaxe_set_scene_label(OpenAxeGraph* graph, int32_t scene, const char* nam
 int32_t openaxe_select_reverb_algorithm(OpenAxeGraph* graph, int32_t block_id,
                                         OpenAxeReverbAlgorithm algorithm);
 int32_t openaxe_select_delay_model(OpenAxeGraph* graph, int32_t block_id, OpenAxeDelayModel model);
-// What the current scene uses, to show after a recall. Real-time safe. Hall or
-// Digital for another kind of block.
+// What the current scene uses, to show after a recall. Real-time safe. Hall for
+// another kind of block.
 OpenAxeReverbAlgorithm openaxe_get_reverb_algorithm(OpenAxeGraph* graph, int32_t block_id);
-OpenAxeDelayModel openaxe_get_delay_model(OpenAxeGraph* graph, int32_t block_id);
 // Free the types no scene uses any more. Tier 2: it cuts their tails.
 void openaxe_release_unused_types(OpenAxeGraph* graph);
 
@@ -958,14 +954,6 @@ int32_t openaxe_state_changed_scenes(OpenAxeGraph* graph);
 // out-of-range kind is 0.
 int32_t openaxe_block_kind_compiled(OpenAxeBlockKind kind);
 
-// ── Tone fingerprint (issue #288) ──────────────────────────────────────
-// Probe a NAM model JSON and return its gain (dB) + brightness (0..1).
-// Returns 1 on success, 0 if the JSON is not a valid NAM model or any
-// required out-pointer is null. Probe runs off the audio thread and is not
-// real-time safe.
-int32_t openaxe_compute_fingerprint(const char* json, float* out_gain_db,
-                                       float* out_brightness);
-
 // ── EQ response curve (issue #644) ─────────────────────────────────────
 // Pure function - no graph, no state. Allocates, so not for the audio thread.
 
@@ -1055,8 +1043,6 @@ int32_t openaxe_midi_add_mapping(OpenAxeGraph* graph,
 int32_t openaxe_midi_add_looper_mapping(OpenAxeGraph* graph, OpenAxeMidiMessageType type,
                                         int32_t channel, int32_t number, int32_t command,
                                         int32_t has_release);
-// Removes the mapping at `index`; returns 1 on success, 0 for out-of-range. Control-thread only.
-int32_t openaxe_midi_remove_mapping(OpenAxeGraph* graph, int32_t index);
 // Removes every mapping and cancels any active learn. Control-thread only.
 void openaxe_midi_clear_mappings(OpenAxeGraph* graph);
 
