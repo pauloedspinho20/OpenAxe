@@ -253,10 +253,6 @@ export function architecturesOf(family: ArchitectureFamily): ArchitectureChoice[
   return Object.values(ARCHITECTURES).filter((a) => a.family === family)
 }
 
-export function isPresetId(v: unknown): v is WaveNetPresetId {
-  return typeof v === 'string' && v in ARCHITECTURES
-}
-
 /** The largest network of a choice: it drives the chart and the A/B preview. */
 export function primaryConfig(choice: ArchitectureChoice): WaveNetConfig {
   return choice.submodels[choice.submodels.length - 1]!.config

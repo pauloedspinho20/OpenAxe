@@ -194,8 +194,7 @@
 }
 
 /* Card view: vertical stack, big image on top - toggled via viewMode. */
-.cardVertical .cardHeader,
-.cardVertical .libraryRow {
+.cardVertical .cardHeader {
   flex-direction: column;
   align-items: stretch;
   gap: var(--sp-2);
@@ -211,8 +210,7 @@
   border-radius: 0;
 }
 
-.cardVertical .cardInfo,
-.cardVertical .libraryInfo {
+.cardVertical .cardInfo {
   padding: 0 var(--sp-3);
 }
 
@@ -290,58 +288,6 @@
   gap: var(--sp-2);
   padding: var(--sp-2) var(--sp-3);
   flex-shrink: 0;
-}
-
-.iconBtn {
-  width: 28px;
-  height: 28px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 14px;
-  line-height: 1;
-  color: var(--ink-2);
-  background: var(--panel-raised);
-  border: 1px solid var(--seam-strong);
-  border-radius: var(--r-sm);
-  cursor: pointer;
-}
-
-.iconBtn:hover {
-  color: var(--ink-1);
-  border-color: var(--btn-hover-border);
-}
-
-.libraryRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-3);
-}
-
-.libraryInfo {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.pagination {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--sp-3);
-}
-
-.pageBtn:disabled {
-  opacity: 0.35;
-  cursor: default;
-}
-
-.pageInfo {
-  min-width: 56px;
-  text-align: center;
 }
 
 .footerWrapper {

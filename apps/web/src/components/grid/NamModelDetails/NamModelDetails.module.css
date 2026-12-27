@@ -1,11 +1,3 @@
-.body {
-  display: flex;
-  flex-direction: row;
-  gap: var(--sp-4);
-  padding: var(--sp-4);
-  height: 100%;
-}
-
 .hero {
   background: var(--panel-recessed);
   border-radius: var(--r-lg);
@@ -38,89 +30,6 @@
   background: var(--panel-recessed);
   border-radius: var(--r-md);
   box-shadow: var(--shadow-recessed);
-}
-
-.groupTitle {
-  font-size: 10px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--ink-2);
-}
-
-.imageWrapper {
-  height: 100%;
-  width: 100%;
-}
-
-.image {
-  background-size: contain;
-  background-position: top;
-  background-repeat: no-repeat;
-  height: 100%;
-  width: 100%;
-}
-
-.infoContainer {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  height: 100%;
-  background: linear-gradient(180deg, transparent 50%, rgba(0, 0, 0, 0.82) 88%);
-}
-
-.info {
-  font-family: var(--font-display);
-  position: relative;
-  z-index: 1;
-  min-height: 60px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: var(--sp-3);
-  background: linear-gradient(0deg, transparent 0%, rgba(0, 0, 0, 0.82) 88%);
-}
-
-.title {
-  font-family: var(--font-display);
-  text-transform: uppercase;
-  font-size: 12px;
-  color: #fff;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.creator {
-  font-size: 9px;
-  color: rgba(255, 255, 255, 0.75);
-}
-
-.empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--sp-1);
-  width: 100%;
-  height: 100%;
-  padding: var(--sp-3);
-  text-align: center;
-}
-
-.emptyName {
-  font-family: var(--font-display);
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--ink-1);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 100%;
-}
-
-.emptyHint {
-  color: var(--ink-3);
 }
 
 .toneTitle {
@@ -262,24 +171,10 @@
   border-radius: var(--r-sm);
 }
 
-.variantSelected {
-  border-color: var(--state-selected-border);
-  background: var(--state-selected);
-}
-
 .variantActions {
   display: flex;
   gap: var(--sp-1);
   flex-shrink: 0;
-}
-
-.chartWrap {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-  margin-top: var(--sp-2);
-  padding-top: var(--sp-3);
-  border-top: 1px solid var(--seam);
 }
 
 .modelRow {

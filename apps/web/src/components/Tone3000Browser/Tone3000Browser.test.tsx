@@ -44,8 +44,6 @@ vi.mock('../../tone3000/client', () => ({
   }),
   apiListCreatedTones: vi.fn().mockResolvedValue({ data: [], total: 0, page: 1, pageSize: 25 }),
   apiListFavoritedTones: vi.fn().mockResolvedValue({ data: [], total: 0, page: 1, pageSize: 25 }),
-  apiListMakes: vi.fn().mockResolvedValue({ data: [] }),
-  apiListTags: vi.fn().mockResolvedValue({ data: [] }),
   apiListModels: vi.fn().mockResolvedValue([]),
   apiDownloadModel: vi.fn(),
   apiGetTone: vi.fn(),

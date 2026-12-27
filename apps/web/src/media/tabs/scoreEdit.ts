@@ -456,21 +456,6 @@ export function toggleDot(score: Score, c: EditCursor, settings: Settings): void
   refresh(score, settings)
 }
 
-export function setTuplet(
-  score: Score,
-  c: EditCursor,
-  numerator: number,
-  denominator: number,
-  settings: Settings,
-): void {
-  const beat = beatAt(score, c)
-  if (!beat) return
-  const off = beat.tupletNumerator === numerator && beat.tupletDenominator === denominator
-  beat.tupletNumerator = off ? -1 : numerator
-  beat.tupletDenominator = off ? -1 : denominator
-  refresh(score, settings)
-}
-
 // ── Effects ──────────────────────────────────────────────────────────────
 
 export type NoteEffect =

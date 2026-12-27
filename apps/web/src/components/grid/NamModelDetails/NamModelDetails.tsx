@@ -59,13 +59,6 @@ function formatDate(iso: string | null): string | null {
   return date.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
 }
 
-export interface NamModelProps {
-  kindLabel: string
-  loadedName: string | null
-  entry: Tone3000LibraryEntry | null
-  onClick?: () => void
-}
-
 export function NamModelDetails({
   open,
   onClose,
