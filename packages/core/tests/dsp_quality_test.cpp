@@ -144,14 +144,14 @@ int main() {
   for (const Subject* s : {&tremolo, &harmonic_0, &harmonic_50, &harmonic_100, &eq, &compressor}) PartialMix(*s);
 
   Aliasing(ladder);
-  Aliasing(rotary, "#620");
+  Aliasing(rotary);
   Aliasing(spring_hot);
 
   for (const Subject* s : {&compressor, &delay, &ladder, &rotary, &spring_hot}) OutputDc(*s);
 
   StageSwitch(rotary, "drive", 0.01f);
   StageSwitch(spring, "drive", 0.01f);
-  RotaryStop("#620");
+  RotaryStop();
 
   return openaxe::test::g_failures == 0 ? 0 : 1;
 }

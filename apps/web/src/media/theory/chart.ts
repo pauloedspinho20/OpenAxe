@@ -256,8 +256,6 @@ export function chartText(names: readonly string[]): string {
   return names.join(' | ')
 }
 
-export const CHART_ROOTS = ROOT_NAMES
-
 const ascii = (s: string) => s.replace(/♭/g, 'b').replace(/♯/g, '#')
 
 /**

@@ -8,8 +8,10 @@ namespace openaxe::dsp {
 // wood cabinet + mic distance + acceleration, controls for
 // slow/fast/stop + drive + horn/drum balance + mic distance + crossover.
 //
-// Single-header vendor avoided; implementation uses stereo modulated delays
-// and crossover filtering to emulate horn/drum Doppler + cabinet color.
+// The input is driven, split at the crossover and sent to a horn and a drum rotor,
+// each with its own inertia. Two mics on opposite sides hear them through a
+// modulated delay (Doppler), a level swing and, for the horn, a moving low-pass.
+// None of that is left once a rotor stops, so at Stop the two bands add up flat.
 class Rotary {
  public:
   struct ParamInfo {

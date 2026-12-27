@@ -459,22 +459,6 @@ export function apiSearchTones(params: SearchTonesParams = {}): Promise<Paginate
   return getJson<PaginatedResponse<Tone>>(`/api/v1/tones/search?${buildSearchTonesQuery(params)}`)
 }
 
-export function apiListMakes(
-  query = '',
-): Promise<PaginatedResponse<{ id: number; name: string; tones_count: number; url: string }>> {
-  const qs = new URLSearchParams({ page: '1', page_size: '25', sort: 'name' })
-  if (query) qs.set('query', query)
-  return getJson(`/api/v1/makes?${qs}`)
-}
-
-export function apiListTags(
-  query = '',
-): Promise<PaginatedResponse<{ id: number; name: string; tones_count: number; url: string }>> {
-  const qs = new URLSearchParams({ page: '1', page_size: '25', sort: 'name' })
-  if (query) qs.set('query', query)
-  return getJson(`/api/v1/tags?${qs}`)
-}
-
 export function apiGetTone(id: number): Promise<Tone> {
   return getJson<Tone>(`/api/v1/tones/${id}`)
 }

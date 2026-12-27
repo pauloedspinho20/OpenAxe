@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import type { BlockKind, EffectParams } from '../engine/blocks/Block'
 import { useGraphStore } from '../state/graphStore'
 import { STORE_BLOCK_PRESETS } from '../storage/db'
-import { kvDelete, kvGet, kvGetAll, kvPut } from '../storage/kv'
+import { kvDelete, kvGetAll, kvPut } from '../storage/kv'
 import {
   captureBlockPresetParams,
   defaultBlockParams,
@@ -15,12 +15,6 @@ import type { BlockPreset } from './types'
 export async function saveUserBlockPreset(preset: BlockPreset): Promise<void> {
   if (preset.factory) throw new Error('Cannot overwrite a factory block preset')
   await kvPut(STORE_BLOCK_PRESETS, { ...preset, factory: false })
-}
-
-/** Read a user block preset by id, or null if absent. */
-export async function getUserBlockPreset(id: string): Promise<BlockPreset | null> {
-  const result = await kvGet<BlockPreset>(STORE_BLOCK_PRESETS, id)
-  return result ?? null
 }
 
 /** Delete a user block preset by id. */
