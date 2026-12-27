@@ -61,7 +61,14 @@ export const EQ_PARAMS = Object.freeze({
 
 export const CHORUS_PARAMS = Object.freeze({ rate: 0, depth: 1, delay: 2, feedback: 3, stereo: 4 })
 
-export const FLANGER_PARAMS = Object.freeze({ rate: 0, depth: 1, feedback: 2, delay: 3 })
+export const FLANGER_PARAMS = Object.freeze({
+  rate: 0,
+  depth: 1,
+  feedback: 2,
+  delay: 3,
+  mix: 4,
+  polarity: 5,
+})
 
 export const PHASER_PARAMS = Object.freeze({ rate: 0, script: 1 })
 
