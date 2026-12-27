@@ -14,6 +14,7 @@ export const COMPRESSOR_PARAMS = Object.freeze({
   makeup_gain: 5,
   character: 6,
   mix: 7,
+  sidechain_hpf: 8,
 })
 
 export const NOISEGATE_PARAMS = Object.freeze({
