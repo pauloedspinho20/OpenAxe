@@ -899,6 +899,7 @@ class AudioEngine {
   // interface channel (1-based), 100+N = stereo pair N,N+1 (1-based).
   void SetRailInputConfig(int port, int hw_code, float trim, bool muted);
   void SetRailOutputConfig(int port, int hw_code, float level, bool muted);
+  void SetRailOutputLowLatency(int port, bool low_latency);
   int GetRailInputHwCode(int port) const;
   int GetRailOutputHwCode(int port) const;
   float GetRailInputMeter(int port) const;
@@ -959,10 +960,41 @@ class AudioEngine {
     size_t pos = 0;
   };
   // Give every incoming edge the delay that aligns it with its block's
-  // slowest input (latency = hardware Return compensation, accumulated along
+  // slowest input, and tell each OUT port how late its path is (latency = hardware Return compensation, accumulated along
   // the topological order). Part of RecomputeRouting.
   void ComputeLatencyCompensation();
   std::vector<EdgeDelayLine> edge_lines_;
+
+  // Holds one OUT port back so that it leaves with the slowest one (#723).
+  struct PortDelay {
+    // One place the line is read from.
+    struct Tap {
+      int delay = -1;  // negative: not processed yet, start at the target
+      int ready = 0;   // frames since there was sound that far back, up to a fade's worth
+    };
+    int latency = 0;  // of the path that ends here
+    bool wired = false;
+    // Only ever grows, and keeps its sound, so an edit to the rig does not cut it off.
+    std::vector<float> l;
+    std::vector<float> r;
+    size_t pos = 0;
+    int filled = 0;
+    Tap tap;
+    Tap old;       // being faded out
+    int fade = 0;  // frames of that left
+    void Grow(size_t room);
+    void Restart() {
+      filled = 0;
+      tap = {};
+      fade = 0;
+    }
+  };
+  std::array<PortDelay, graph::kMaxRailOutputs> port_delays_;
+  // Output channels of the interface, audio thread only. A rig on its way out is not
+  // given the interface any more, but still plays: it goes by the last count.
+  int interface_outputs_ = 0;
+  // Passes a port's sound through its delay, into the port's own buffers.
+  void DelayPort(int port, int target, const float*& left, const float*& right, int num_frames, int fade_frames);
 
   // A gain on its way to a new value, audio thread only.
   struct GainGlide {
@@ -1236,6 +1268,7 @@ class AudioEngine {
     std::atomic<int> hw_code{0};
     std::atomic<float> level{1.0f};
     std::atomic<bool> muted{false};
+    std::atomic<bool> low_latency{false};
     std::atomic<float> meter{0.0f};
     int meter_hold = 0;
     GainGlide glide;  // master level, this port's level, and every mute
@@ -1244,8 +1277,8 @@ class AudioEngine {
   std::array<RailOutputConfig, graph::kMaxRailOutputs> rail_out_cfg_;
   // Fills port_gain_ while `glide` is on its way to `target`; null once it is there.
   const float* GlidePort(GainGlide& glide, float target, int num_frames, int glide_frames);
-  // The next buffer starts at its levels instead of gliding to them. Tier 2.
-  void RestartPortGlides();
+  // The next buffer starts at its levels and delays instead of moving to them. Tier 2.
+  void RestartPorts();
   std::atomic<bool> rail_aux_hw_bypass_{false};
   std::atomic<int> rail_audition_port_{-1};
   std::atomic<bool> rail_live_muted_{false};

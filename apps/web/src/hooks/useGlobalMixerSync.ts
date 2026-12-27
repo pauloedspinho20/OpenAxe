@@ -13,7 +13,13 @@ import { MAX_RAIL_INPUTS, MAX_RAIL_OUTPUTS } from '../engine/gridConfig'
 
 export interface GlobalMixerAndRailTarget {
   setRailInputConfig?: (port: number, hwCode: number, trim: number, muted: boolean) => void
-  setRailOutputConfig?: (port: number, hwCode: number, level: number, muted: boolean) => void
+  setRailOutputConfig?: (
+    port: number,
+    hwCode: number,
+    level: number,
+    muted: boolean,
+    lowLatency: boolean,
+  ) => void
   setRailLiveState?: (auditionPort: number, liveMuted: boolean, tunerPort: number) => void
   setGlobalMixerChannelLevel?: (channel: number, level: number) => void
   setGlobalMixerChannelPan?: (channel: number, pan: number) => void
@@ -40,11 +46,11 @@ export function useGlobalMixerSync(rig: GlobalMixerAndRailTarget | null, diPlayi
   useEffect(() => {
     if (!rig || isPluginShell) return
     const sent = new Map<string, string>()
-    const send = (
-      set: GlobalMixerAndRailTarget['setRailInputConfig'],
+    const send = <Config extends [hwCode: number, gain: number, ...switches: boolean[]]>(
+      set: ((port: number, ...config: Config) => void) | undefined,
       name: string,
       port: number,
-      config: [hwCode: number, gain: number, muted: boolean],
+      config: Config,
     ) => {
       const key = `${name}${port}`
       const value = config.join()
@@ -71,6 +77,7 @@ export function useGlobalMixerSync(rig: GlobalMixerAndRailTarget | null, diPlayi
           !cfg || port === 0 ? 0 : channelModeToHwCode(cfg.channel),
           cfg?.level ?? 1,
           cfg?.muted ?? false,
+          cfg?.lowLatency ?? false,
         ])
       }
     }

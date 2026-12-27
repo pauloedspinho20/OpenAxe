@@ -527,8 +527,14 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig, L
     this.worklet.setRailInputConfig(port, hwCode, trim, muted)
   }
 
-  setRailOutputConfig(port: number, hwCode: number, level: number, muted: boolean): void {
-    this.worklet.setRailOutputConfig(port, hwCode, level, muted)
+  setRailOutputConfig(
+    port: number,
+    hwCode: number,
+    level: number,
+    muted: boolean,
+    lowLatency: boolean,
+  ): void {
+    this.worklet.setRailOutputConfig(port, hwCode, level, muted, lowLatency)
   }
 
   setRailLiveState(auditionPort: number, liveMuted: boolean): void {
