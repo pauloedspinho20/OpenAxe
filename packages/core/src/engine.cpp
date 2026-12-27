@@ -29,6 +29,9 @@
 #if OPENAXE_BLOCK_COMPRESSOR_COMPILED
 #include "openaxe/dsp/compressor.h"
 #endif
+#if OPENAXE_BLOCK_MULTIBAND_COMPRESSOR_COMPILED
+#include "openaxe/dsp/multiband_compressor.h"
+#endif
 #if OPENAXE_BLOCK_DELAY_COMPILED
 #include "openaxe/dsp/delay.h"
 #endif
@@ -153,7 +156,7 @@ constexpr int kMixerParamCount = kMixerOutLevelParam + 1;
 
 // ── Engine-level wet/dry mix (hybrid dry/wet, issue #263) ─────────────────
 // The effects below are 100% wet out of their DSP; the engine owns a single
-// 0..1 mix that blends dry input with wet output post-DSP. Compressor,
+// 0..1 mix that blends dry input with wet output post-DSP. Both compressors,
 // reverb and cab keep their native mix params and are excluded. Stored as the
 // last param index for the kind, so ParamInfo/GetParam/SetParam see it as a
 // regular param and automation/presets persist it without engine-specific API.
@@ -390,6 +393,9 @@ using DspVariant = std::variant<std::monostate, dsp::NamAmp
 #if OPENAXE_BLOCK_COMPRESSOR_COMPILED
                                 , dsp::Compressor
 #endif
+#if OPENAXE_BLOCK_MULTIBAND_COMPRESSOR_COMPILED
+                                , dsp::MultibandCompressor
+#endif
 #if OPENAXE_BLOCK_EQ_COMPILED
                                 , dsp::Equalizer
 #endif
@@ -453,6 +459,11 @@ constexpr dsp::ParamSmoothing kMixerSmoothing[] = {
 #if OPENAXE_BLOCK_COMPRESSOR_COMPILED
 constexpr dsp::ParamSmoothing kCompressorSmoothing[] = {
 #include "dsp/generated/compressor_smoothing.inc"
+};
+#endif
+#if OPENAXE_BLOCK_MULTIBAND_COMPRESSOR_COMPILED
+constexpr dsp::ParamSmoothing kMultibandCompressorSmoothing[] = {
+#include "dsp/generated/multiband_compressor_smoothing.inc"
 };
 #endif
 #if OPENAXE_BLOCK_EQ_COMPILED
@@ -1385,6 +1396,12 @@ void AudioEngine::SeedSmoothing(BlockState& state) {
       count = dsp::Compressor::ParamCount();
       break;
 #endif
+#if OPENAXE_BLOCK_MULTIBAND_COMPRESSOR_COMPILED
+    case graph::BlockKind::kMultibandCompressor:
+      table = kMultibandCompressorSmoothing;
+      count = dsp::MultibandCompressor::ParamCount();
+      break;
+#endif
 #if OPENAXE_BLOCK_EQ_COMPILED
     case graph::BlockKind::kEq:
       table = kEqualizerSmoothing;
@@ -1891,6 +1908,13 @@ BlockId AudioEngine::AddBlock(graph::BlockKind kind, int row, int col) {
   else if (kind == graph::BlockKind::kCompressor) {
     state->Edit().lane.dsp.emplace<dsp::Compressor>();
     state->Edit().lane.param_count.store(dsp::Compressor::ParamCount(), std::memory_order_relaxed);
+    SeedParamsFromDsp(*state);
+  }
+#endif
+#if OPENAXE_BLOCK_MULTIBAND_COMPRESSOR_COMPILED
+  else if (kind == graph::BlockKind::kMultibandCompressor) {
+    state->Edit().lane.dsp.emplace<dsp::MultibandCompressor>();
+    state->Edit().lane.param_count.store(dsp::MultibandCompressor::ParamCount(), std::memory_order_relaxed);
     SeedParamsFromDsp(*state);
   }
 #endif
@@ -6650,12 +6674,29 @@ float AudioEngine::GetGainReduction(BlockId id) const {
 #if OPENAXE_BLOCK_COMPRESSOR_COMPILED
         if constexpr (std::is_same_v<T, dsp::Compressor>) return dsp.GetGainReductionDb();
 #endif
+#if OPENAXE_BLOCK_MULTIBAND_COMPRESSOR_COMPILED
+        if constexpr (std::is_same_v<T, dsp::MultibandCompressor>) return dsp.GetGainReductionDb();
+#endif
 #if OPENAXE_BLOCK_NOISE_GATE_COMPILED
         if constexpr (std::is_same_v<T, dsp::NoiseGate>) return dsp.GetGainReductionDb();
 #endif
         return 0.0f;
       },
       state->Edit().lane.dsp);
+}
+
+// One band's gain reduction in dB (≤0). Positive when there is no such band. Tier 1.
+float AudioEngine::GetBandGainReduction(BlockId id, int band) const {
+  constexpr float kNoSuchBand = 1.0f;
+  const BlockState* state = FindBlockThreadSafe(id);
+  if (!state) return kNoSuchBand;
+#if OPENAXE_BLOCK_MULTIBAND_COMPRESSOR_COMPILED
+  if (const auto* dsp = std::get_if<dsp::MultibandCompressor>(&state->Edit().lane.dsp)) {
+    if (band >= 0 && band < dsp::MultibandCompressor::kBandCount) return dsp->GetBandGainReductionDb(band);
+  }
+#endif
+  (void)band;
+  return kNoSuchBand;
 }
 
 // Gate openness 0..1 (1 = open), 0 if unknown or not a gate. Tier 1.

@@ -930,6 +930,7 @@ class AudioEngine {
   int GetBlockSamples(BlockId id, int tap, float* out, int count) const;
   float GetCpuLoad() const;           // fraction of real-time budget the last Process() call used
   float GetGainReduction(BlockId id) const;  // compressor GR in dB (≤0), 0 if unknown/not a compressor. Tier 1.
+  float GetBandGainReduction(BlockId id, int band) const;  // the same for one band, positive if there is none. Tier 1.
   float GetGateGain(BlockId id) const;       // gate openness 0..1 (1 = open), 0 if unknown/not a gate. Tier 1.
 
  private:

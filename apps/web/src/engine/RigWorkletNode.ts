@@ -55,6 +55,7 @@ export const KIND_TO_CORE: Record<BlockKind, number> = {
   // and this map ships with its own WASM build.
   synth: 23,
   looper: 24,
+  'multiband-compressor': 25,
 }
 
 /** What the core reports about a loaded capture (`openaxe_block_model_info`). */
@@ -133,6 +134,8 @@ export interface BlockMeters {
   mixerInputPeaks: Record<string, number[]>
   /** In dB, 0 or below (openaxe_get_gain_reduction). */
   gainReductions: Record<string, number>
+  /** The same per band, low to high, for multiband compressors only. */
+  bandReductions: Record<string, number[]>
   /** How open a gate is, 0 to 1 (openaxe_get_gate_gain). */
   gateGains: Record<string, number>
 }
@@ -146,6 +149,7 @@ interface WorkletReply {
   inputMeters?: Record<string, number>
   mixerInputMeters?: Record<string, number[]>
   gainReductions?: Record<string, number>
+  bandReductions?: Record<string, number[]>
   synthTracking?: SynthTracking
   /** The core's OpenAxeLooperStatusField values, or null without a Looper. */
   looperStatus?: number[] | null
@@ -825,6 +829,7 @@ export class RigWorkletNode {
       inputPeaks: reply.inputMeters ?? {},
       mixerInputPeaks: reply.mixerInputMeters ?? {},
       gainReductions: reply.gainReductions ?? {},
+      bandReductions: reply.bandReductions ?? {},
       gateGains: reply.gateGains ?? {},
     }
   }

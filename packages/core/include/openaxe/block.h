@@ -48,6 +48,8 @@ enum class BlockKind {
   // Looper (epic #710): records, repeats and layers what passes through it. At
   // most one per rig, so that a footswitch can mean "the Looper".
   kLooper,
+  // Three-band compressor (issue #796).
+  kMultibandCompressor,
 };
 
 inline constexpr int kMixerInputCount = 4;

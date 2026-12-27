@@ -37,6 +37,7 @@ std::string KindToString(OpenAxeBlockKind k) {
   switch (k) {
     case OPENAXE_BLOCK_NOISE_GATE: return "noise-gate";
     case OPENAXE_BLOCK_COMPRESSOR: return "compressor";
+    case OPENAXE_BLOCK_MULTIBAND_COMPRESSOR: return "multiband-compressor";
     case OPENAXE_BLOCK_EQ: return "eq";
     case OPENAXE_BLOCK_CHORUS: return "chorus";
     case OPENAXE_BLOCK_FLANGER: return "flanger";
@@ -60,6 +61,7 @@ std::optional<OpenAxeBlockKind> StringToKind(const std::string& s) {
   static const std::unordered_map<std::string, OpenAxeBlockKind> m = {
       {"noise-gate", OPENAXE_BLOCK_NOISE_GATE},
       {"compressor", OPENAXE_BLOCK_COMPRESSOR},
+      {"multiband-compressor", OPENAXE_BLOCK_MULTIBAND_COMPRESSOR},
       {"eq", OPENAXE_BLOCK_EQ},
       {"chorus", OPENAXE_BLOCK_CHORUS},
       {"flanger", OPENAXE_BLOCK_FLANGER},

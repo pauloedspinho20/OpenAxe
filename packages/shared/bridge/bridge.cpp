@@ -2237,6 +2237,12 @@ std::string StudioBridge::HandleMeters(const std::string&) {
         if (peak < 0.0f) break;
         meter["inputs"].push_back(peak);
       }
+      // A multiband compressor's reduction per band; positive for anything else.
+      for (int32_t band = 0;; ++band) {
+        const float db = openaxe_get_band_gain_reduction(graph_, rec.core_id, band);
+        if (db > 0.0f) break;
+        meter["bands"].push_back(db);
+      }
       out.push_back(std::move(meter));
     }
   });

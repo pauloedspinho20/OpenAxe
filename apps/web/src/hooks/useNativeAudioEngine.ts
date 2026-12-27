@@ -322,6 +322,7 @@ export function useNativeAudioEngine() {
             rig.updateMeter(m.id, m.value)
             if (typeof m.input === 'number') rig.updateInputMeter(m.id, m.input)
             if (m.inputs) rig.updateMixerInputMeters(m.id, m.inputs)
+            if (m.bands) rig.updateBandGainReductions(m.id, m.bands)
           }
         })
         .catch(() => {})

@@ -72,6 +72,7 @@ export class NativeGraphRig implements LooperRig, GraphRigControls, PresetRig, S
   private readonly mixerInputPeaks = new Map<string, readonly number[]>()
   private readonly mixerInputAnalysers = new Map<string, NativeAnalyser>()
   private readonly gainReductions = new Map<string, number>()
+  private readonly bandReductions = new Map<string, readonly number[]>()
   private readonly gateGains = new Map<string, number>()
   /** The engine's scenes (issue #712); null when they are off. */
   scenes: SceneWriter | null = null
@@ -162,6 +163,7 @@ export class NativeGraphRig implements LooperRig, GraphRigControls, PresetRig, S
     this.mixerInputPeaks.clear()
     this.mixerInputAnalysers.clear()
     this.gainReductions.clear()
+    this.bandReductions.clear()
     this.gateGains.clear()
 
     const scenes = scenesFromCore(result.state)
@@ -238,6 +240,7 @@ export class NativeGraphRig implements LooperRig, GraphRigControls, PresetRig, S
     this.analysers.delete(id)
     this.peaks.delete(id)
     this.gainReductions.delete(id)
+    this.bandReductions.delete(id)
     this.mixerInputPeaks.delete(id)
     for (const key of [...this.mixerInputAnalysers.keys()]) {
       if (key.startsWith(`${id}:`)) this.mixerInputAnalysers.delete(key)
@@ -569,6 +572,15 @@ export class NativeGraphRig implements LooperRig, GraphRigControls, PresetRig, S
     return new NativeLoopFiles(this.bridge)
   }
 
+  /** A multiband compressor's reduction per band, low to high, in dB (0 or below). */
+  getBandGainReductions(id: string): readonly number[] {
+    return this.bandReductions.get(id) ?? []
+  }
+  /** Also drives the block's one-bar meter, with the band that is turned down the most. */
+  updateBandGainReductions(id: string, bands: readonly number[]): void {
+    this.bandReductions.set(id, bands)
+    this.gainReductions.set(id, Math.min(0, ...bands))
+  }
   getGainReduction(id: string): number {
     return this.gainReductions.get(id) ?? 0
   }
@@ -630,6 +642,7 @@ export class NativeGraphRig implements LooperRig, GraphRigControls, PresetRig, S
         this.peaks.delete(id)
         this.inputPeaks.delete(id)
         this.gainReductions.delete(id)
+        this.bandReductions.delete(id)
         this.gateGains.delete(id)
       }
     }
@@ -668,6 +681,7 @@ export class NativeGraphRig implements LooperRig, GraphRigControls, PresetRig, S
     this.mixerInputPeaks.clear()
     this.mixerInputAnalysers.clear()
     this.gainReductions.clear()
+    this.bandReductions.clear()
     this.gateGains.clear()
     this.blocks.clear()
     this.edges.clear()

@@ -65,6 +65,7 @@ const Kind kKinds[] = {
     {"reverb", BlockKind::kReverb},      {"delay", BlockKind::kDelay},
     {"cab", BlockKind::kCab},            {"mixer", BlockKind::kMixer},
     {"amp", BlockKind::kAmp},            {"synth", BlockKind::kSynth},
+    {"multiband", BlockKind::kMultibandCompressor},
 };
 
 struct Rig {

@@ -77,6 +77,8 @@ openaxe::graph::BlockKind ToBlockKind(OpenAxeBlockKind kind) {
       return BlockKind::kSynth;
     case OPENAXE_BLOCK_LOOPER:
       return BlockKind::kLooper;
+    case OPENAXE_BLOCK_MULTIBAND_COMPRESSOR:
+      return BlockKind::kMultibandCompressor;
   }
   return BlockKind::kCab;  // unreachable for a valid enum value
 }
@@ -713,6 +715,9 @@ float openaxe_get_cpu_load(OpenAxeGraph* graph) { return LiveEngine(graph)->GetC
 float openaxe_get_gain_reduction(OpenAxeGraph* graph, int32_t block_id) {
   return LiveEngine(graph)->GetGainReduction(block_id);
 }
+float openaxe_get_band_gain_reduction(OpenAxeGraph* graph, int32_t block_id, int32_t band) {
+  return LiveEngine(graph)->GetBandGainReduction(block_id, band);
+}
 
 float openaxe_get_gate_gain(OpenAxeGraph* graph, int32_t block_id) {
   return LiveEngine(graph)->GetGateGain(block_id);
@@ -1200,7 +1205,7 @@ int32_t openaxe_state_changed_scenes(OpenAxeGraph* graph) { return graph->change
 // Graph-free: it answers a property of the build, not of a rig, so a front end
 // can ask before it has created one.
 int32_t openaxe_block_kind_compiled(OpenAxeBlockKind kind) {
-  if (kind < 0 || kind > OPENAXE_BLOCK_LOOPER) return 0;
+  if (kind < 0 || kind > OPENAXE_BLOCK_MULTIBAND_COMPRESSOR) return 0;
   return openaxe::blocks::IsCompiled(ToBlockKind(kind)) ? 1 : 0;
 }
 
@@ -1238,6 +1243,7 @@ constexpr BlockKindName kBlockKindNames[] = {
     {"return", OPENAXE_BLOCK_RETURN},
     {"synth", OPENAXE_BLOCK_SYNTH},
     {"looper", OPENAXE_BLOCK_LOOPER},
+    {"multiband-compressor", OPENAXE_BLOCK_MULTIBAND_COMPRESSOR},
 };
 }  // namespace
 

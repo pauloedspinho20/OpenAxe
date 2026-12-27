@@ -48,7 +48,7 @@ import { ModelThumbnail } from './ModelThumbnail'
 import styles from './BlockInspector.module.css'
 import { useTone3000Browser } from '@/tone3000/browserStore'
 import type { Gear } from '@/tone3000/types'
-import { DynamicsMeter } from '@/components/global/DynamicsMeter/DynamicsMeter'
+import { DynamicsMeter, hasDynamicsMeter } from '@/components/global/DynamicsMeter/DynamicsMeter'
 
 const NamModelDetails = onDemand('Model details', () =>
   import('../NamModelDetails/NamModelDetails').then((m) => m.NamModelDetails),
@@ -229,8 +229,7 @@ export function BlockInspector({
   const toneTitle = libraryEntry?.tone?.title ?? libraryEntry?.toneTitle ?? undefined
   const assetTitle = toneTitle !== assetSublabel ? toneTitle : undefined
 
-  const showDynamicsMeter =
-    block != null && rig != null && (block.kind === 'compressor' || block.kind === 'noise-gate')
+  const showDynamicsMeter = block != null && rig != null && hasDynamicsMeter(block.kind)
 
   /** Loads a local .nam / IR file into the selected block (the UPLOAD button's picker). */
   const loadFromFile = async (file: File) => {

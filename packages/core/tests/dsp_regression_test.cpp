@@ -137,6 +137,10 @@ std::vector<Case> BuildCases() {
   add("noise-gate/open", BlockKind::kNoiseGate, {{"threshold", -60.0f}, {"mix", 1.0f}});
   add("compressor/4to1", BlockKind::kCompressor,
       {{"threshold", -18.0f}, {"ratio", 4.0f}, {"attack", 5.0f}, {"release", 100.0f}});
+  add("multiband-compressor/default", BlockKind::kMultibandCompressor, {});
+  add("multiband-compressor/fet", BlockKind::kMultibandCompressor,
+      {{"low_split", 120.0f}, {"high_split", 4000.0f}, {"low_threshold", -40.0f}, {"mid_ratio", 8.0f},
+       {"high_gain", 6.0f}, {"character", 2.0f}, {"mix", 0.7f}});
   add("eq/flat", BlockKind::kEq, {{"mix", 1.0f}});
   // Every band moved, with the top bell high enough that its design matters:
   // DSPark 1.8 switched Peak bands from the bilinear bell to an

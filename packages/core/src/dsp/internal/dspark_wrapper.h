@@ -129,6 +129,9 @@ class DsparkEffect {
     }
   }
 
+  // For readings only one wrapper needs.
+  const Processor& processor() const { return impl_->proc; }
+
   // Gate openness 0..1 (1 = fully open), if the processor exposes it.
   float GetGateGain() const {
     if constexpr (requires { impl_->proc.getGateGain(); }) {

@@ -4,6 +4,7 @@ import { startTour } from '../../../onboarding/tourRunner'
 import type { GraphRig } from '../../../engine/GraphRig'
 import type { BlockKind } from '../../../engine/blocks/Block'
 import {
+  GROUP_PANEL_KINDS,
   getParamSchema,
   shownFields,
   getReverbRawSchemas,
@@ -16,6 +17,7 @@ import { useGraphStore } from '../../../state/graphStore'
 import { BlockSpectrum, blockSpectrumSource } from '../BlockSpectrum/BlockSpectrum'
 import { MixerPanel } from '../MixerPanel/MixerPanel'
 import { BlockPresetBar } from '../BlockPresetBar/BlockPresetBar'
+import { BandCurve } from '../BandCurve/BandCurve'
 import { EqCurve } from '../EqCurve/EqCurve'
 import { EqGraphicPanel } from '../EqGraphicPanel/EqGraphicPanel'
 import { SynthDetailsPanel } from '../SynthPanel/SynthDetailsPanel'
@@ -35,6 +37,9 @@ interface Props {
   blockId: string | null
   rig: GraphRig | null
 }
+
+/** Kinds whose controls are drawn over a live spectrum. */
+const SPECTRUM_KINDS: ReadonlySet<BlockKind> = new Set<BlockKind>(['eq', 'multiband-compressor'])
 
 const isSelect = (f: ParamFieldSchema) => f.control === 'select'
 
@@ -180,7 +185,8 @@ function EffectDetailsDialogBody({
   // Graphic-mode EQ: the ten band knobs are replaced by the faders-over-curve
   // panel below, so they are dropped from the generic knob grid.
   const spectrumSource = useMemo(
-    () => (open && kind === 'eq' && rig && blockId ? blockSpectrumSource(rig, blockId) : null),
+    () =>
+      open && SPECTRUM_KINDS.has(kind) && rig && blockId ? blockSpectrumSource(rig, blockId) : null,
     [open, kind, rig, blockId],
   )
   const isEqGraphic = kind === 'eq' && values.mode === 'graphic'
@@ -289,6 +295,7 @@ function EffectDetailsDialogBody({
           field={field}
           value={current}
           size={size}
+          short={GROUP_PANEL_KINDS.has(kind)}
           description={description}
           highlighted={
             mappable &&
@@ -335,7 +342,7 @@ function EffectDetailsDialogBody({
         ) : (
           <>
             <div className={styles.visuals}>
-              {/* The analyser is an EQ (and master output) feature only. */}
+              {/* Besides these, only the master output has an analyser. */}
               {open && kind === 'eq' && blockId && (
                 <div className={styles.section}>
                   <span className={styles.sectionTitle}>Curve and spectrum</span>
@@ -352,6 +359,28 @@ function EffectDetailsDialogBody({
                   <p className={styles.sectionNote}>
                     Drag a handle to move it, double-click to reset it.
                     {!isEqGraphic && ' With a mouse, scroll over a band to change its Q.'}
+                  </p>
+                </div>
+              )}
+
+              {open && kind === 'multiband-compressor' && blockId && (
+                <div className={styles.section}>
+                  <span className={styles.sectionTitle}>Bands and spectrum</span>
+                  <BlockSpectrum
+                    source={spectrumSource}
+                    overlay={
+                      <BandCurve
+                        values={values}
+                        setParam={setParam}
+                        reductions={() =>
+                          bypassed ? [] : (rig?.getBandGainReductions?.(blockId) ?? [])
+                        }
+                      />
+                    }
+                  />
+                  <p className={styles.sectionNote}>
+                    Drag a split sideways, and a threshold (T) or a gain (L, M, H) up and down.
+                    Double-click resets it. Red shows how much each band is turned down.
                   </p>
                 </div>
               )}

@@ -106,6 +106,25 @@ const EFFECT_SHOTS = [
   { id: 'effect-rotary', label: 'Rotary', row: 3, col: 3, alreadyPlaced: true },
   { id: 'effect-filter', label: 'Filter', row: 3, col: 7, alreadyPlaced: false },
   { id: 'effect-flanger', label: 'Flanger', row: 4, col: 1, alreadyPlaced: false },
+  {
+    id: 'effect-multiband-compressor',
+    label: 'Multi Comp',
+    row: 4,
+    col: 7,
+    alreadyPlaced: false,
+    // Low enough for the DI sample to show every band being turned down.
+    prepare: async (page, dialog) => {
+      for (const [band, presses] of [
+        ['Low', 5],
+        ['Mid', 3],
+        ['High', 4],
+      ]) {
+        await dialog.getByRole('slider', { name: `${band} threshold`, exact: true }).focus()
+        for (let i = 0; i < presses; i++) await page.keyboard.press('PageDown')
+      }
+      await page.evaluate(() => document.activeElement?.blur())
+    },
+  },
   { id: 'effect-pitch-shifter', label: 'Pitch', row: 4, col: 3, alreadyPlaced: false },
   { id: 'effect-tremolo', label: 'Tremolo', row: 4, col: 5, alreadyPlaced: false },
 ]
@@ -380,7 +399,7 @@ async function captureBlockDetails(
   page,
   blockLabel,
   baseName,
-  { buttonName = 'Effect Details', crop = false, settleMs = 600 } = {},
+  { buttonName = 'Effect Details', crop = false, settleMs = 600, prepare = null } = {},
 ) {
   await page
     .getByRole('button', {
@@ -394,6 +413,7 @@ async function captureBlockDetails(
     async () => {
       await page.getByRole('button', { name: buttonName, exact: true }).click()
       await dialog.waitFor({ state: 'visible' })
+      await prepare?.(page, dialog)
     },
     async () => {
       await page.keyboard.press('Escape')
@@ -998,7 +1018,8 @@ async function captureRigShots(page) {
     }
     await captureBlockDetails(page, eff.label, eff.id, {
       crop: true,
-      settleMs: eff.label === 'EQ' ? 750 : 400,
+      prepare: eff.prepare,
+      settleMs: ['EQ', 'Multi Comp'].includes(eff.label) ? 750 : 400,
     })
   }
 
