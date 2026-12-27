@@ -53,6 +53,7 @@ import { useIOStore } from './state/ioStore'
 import { useSettingsStore } from './state/settingsStore'
 import { useMidiManager } from './state/midiManager'
 import { usePresetManager } from './state/presetManager'
+import { useAiRigStore } from './ai/aiStore'
 import { useMidiStore } from './state/midiStore'
 import { useEngineVersion } from './state/engineVersion'
 import { useTempoSync } from './hooks/useTempoSync'
@@ -86,6 +87,9 @@ const Tone3000Browser = onDemand('The Tone3000 browser', () =>
 )
 const PresetManager = onDemand('The preset manager', () =>
   import('./components/presets/PresetManager/PresetManager').then((m) => m.PresetManager),
+)
+const AiRigDialog = onDemand('The AI rig builder', () =>
+  import('./components/presets/AiRigDialog/AiRigDialog').then((m) => m.AiRigDialog),
 )
 const MidiManager = onDemand('The MIDI manager', () =>
   import('./components/midi/MidiManager/MidiManager').then((m) => m.MidiManager),
@@ -180,6 +184,8 @@ function App() {
   const closeMidiManager = useMidiManager((s) => s.closeManager)
   const presetManagerOpen = usePresetManager((s) => s.open)
   const closePresetManager = usePresetManager((s) => s.closeManager)
+  const aiRigOpen = useAiRigStore((s) => s.open)
+  const closeAiRig = useAiRigStore((s) => s.closeDialog)
   const settingsOpen = useSettingsStore((s) => s.open)
   const openSettings = useSettingsStore((s) => s.openSettings)
   const closeSettings = useSettingsStore((s) => s.closeSettings)
@@ -719,6 +725,12 @@ function App() {
       <PresetManager
         when={presetManagerOpen}
         onLoadError={closePresetManager}
+        rig={engine.rig}
+        context={engine.context}
+      />
+      <AiRigDialog
+        when={aiRigOpen}
+        onLoadError={closeAiRig}
         rig={engine.rig}
         context={engine.context}
       />
