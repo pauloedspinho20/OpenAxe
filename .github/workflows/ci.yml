@@ -138,6 +138,10 @@ jobs:
       - name: Accent semantics drift check
         run: node scripts/check-accent-usage.mjs
 
+      # Files and dependencies nothing uses. Deliberate exceptions are in knip.jsonc.
+      - name: Unused files and dependencies check
+        run: pnpm check:unused
+
       - name: Lint
         run: pnpm lint
 

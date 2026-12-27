@@ -10,7 +10,7 @@
 //
 // What it covers (see .github/workflows/ci.yml, desktop.yml, plugin.yml):
 //   setup   — node scripts/setup.mjs (submodules + pnpm install + CMake configure)
-//   drift   — the 7 drift guards from ci.yml `checks`, in CI order
+//   drift   — the drift guards and unused code check from ci.yml `checks`
 //   lint    — pnpm lint + pnpm format:check
 //   build   — pnpm build (web + ui; desktop excluded, same as CI)
 //   unit    — pnpm test:run
@@ -238,7 +238,8 @@ function main() {
       run('node', ['scripts/check-wasm-exports.mjs']) &&
       run('node', ['scripts/sync-version.mjs', '--check']) &&
       run('node', ['packages/ui/scripts/generate-tokens.mjs', '--check']) &&
-      run('node', ['scripts/check-accent-usage.mjs']),
+      run('node', ['scripts/check-accent-usage.mjs']) &&
+      run('pnpm', ['check:unused']),
 
     lint: () => run('pnpm', ['lint']) && run('pnpm', ['format:check']),
 

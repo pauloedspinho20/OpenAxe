@@ -1,0 +1,39 @@
+// Finds files and dependencies nothing uses. `pnpm check:unused` fails on those two
+// only; `pnpm check:unused:exports` also lists unused exports, as a report to read.
+//
+// Knip follows imports, so list here what is reached some other way (a path in a
+// string, a command run by hand), with the reason. An exception that is no longer
+// needed fails the check too.
+{
+  "$schema": "./node_modules/knip/schema-jsonc.json",
+  "workspaces": {
+    ".": {
+      "entry": [
+        // Run by hand (AGENTS.md, CONTRIBUTING.md). Package scripts and workflows run the rest.
+        "scripts/setup.mjs",
+        "scripts/gen-brand-icons.mjs",
+      ],
+      "project": ["scripts/**/*.mjs", ".storybook/*.{ts,tsx,mdx}"],
+    },
+    "apps/web": {
+      "project": ["src/**/*.{ts,tsx,js}", "e2e/**/*.ts"],
+    },
+    "apps/landing": {
+      "entry": [
+        // astro.config.mjs adds this dev-only route by its path.
+        "src/dev/OgPreview.astro",
+      ],
+      "project": ["src/**/*.{ts,tsx,astro,mdx}", "scripts/*.mjs"],
+      // The config goes through Astro's getViteConfig, where knip can't see the test folder.
+      "vitest": { "config": [], "entry": ["src/**/*.test.ts"] },
+      // src/lib/og.ts reads the font files by path.
+      "ignoreDependencies": ["@fontsource/jetbrains-mono"],
+    },
+    "apps/desktop": {
+      "project": ["scripts/*.mjs"],
+    },
+    "packages/ui": {
+      "project": ["src/**/*.{ts,tsx}", "scripts/*.mjs"],
+    },
+  },
+}

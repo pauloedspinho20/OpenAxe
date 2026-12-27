@@ -363,6 +363,7 @@ See [`.vscode/tasks.json`](./.vscode/tasks.json) for the full list and `AGENTS.m
 | `pnpm package:desktop`                    | Desktop build + CPack installer (`.dmg` / `.zip` / `.deb`)                     |
 | `pnpm lint`                               | oxlint                                                                         |
 | `pnpm check:grid`                         | Drift: `node scripts/check-grid-dims.mjs`                                      |
+| `pnpm check:unused`                       | Files and dependencies nothing uses (knip, exceptions in `knip.jsonc`)         |
 | `pnpm format` / `pnpm format:check`       | Prettier                                                                       |
 | `pnpm test` / `pnpm test:run`             | Vitest (watch / one-shot)                                                      |
 | `pnpm test:e2e`                           | Playwright E2E (real `AudioContext` — jsdom can't)                             |
