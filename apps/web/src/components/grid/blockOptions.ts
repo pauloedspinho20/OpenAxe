@@ -16,7 +16,6 @@ export interface BlockOption {
   /**
    * The URL to the vendor's website.
    */
-  vendorUrl?: string
   /**
    * True for effect kinds still on their original hand-rolled Web Audio
    * implementation, awaiting migration to packages/core (see issue #22) -
@@ -43,21 +42,18 @@ const ALL_BLOCK_OPTIONS: BlockOption[] = [
     label: 'Pedal',
     group: 'Neural Amp Modeler',
     vendor: 'Neural Amp Modeler',
-    vendorUrl: 'https://github.com/sdatkinson/neural-amp-modeler',
   },
   {
     kind: 'amp',
     label: 'Amp',
     group: 'Neural Amp Modeler',
     vendor: 'Neural Amp Modeler',
-    vendorUrl: 'https://github.com/sdatkinson/neural-amp-modeler',
   },
   {
     kind: 'amp-cab',
     label: 'Amp/Cab',
     group: 'Neural Amp Modeler',
     vendor: 'Neural Amp Modeler',
-    vendorUrl: 'https://github.com/sdatkinson/neural-amp-modeler',
   },
   {
     kind: 'cab',
@@ -70,14 +66,12 @@ const ALL_BLOCK_OPTIONS: BlockOption[] = [
     label: 'Space',
     group: 'Neural Amp Modeler',
     vendor: 'Neural Amp Modeler',
-    vendorUrl: 'https://github.com/sdatkinson/neural-amp-modeler',
   }, */
   {
     kind: 'outboard',
     label: 'Outboard',
     group: 'Neural Amp Modeler',
     vendor: 'Neural Amp Modeler',
-    vendorUrl: 'https://github.com/sdatkinson/neural-amp-modeler',
   },
   { kind: 'mixer', label: 'Mixer', group: 'Core', vendor: 'Native routing (no DSP)' },
   {
@@ -85,14 +79,12 @@ const ALL_BLOCK_OPTIONS: BlockOption[] = [
     label: 'Synth',
     group: 'Effects',
     vendor: 'packages/core (C++ WASM)',
-    vendorUrl: 'https://github.com/pauloedspinho20/OpenAxe/tree/main/packages/core',
   },
   {
     kind: 'looper',
     label: 'Looper',
     group: 'Effects',
     vendor: 'packages/core (C++ WASM)',
-    vendorUrl: 'https://github.com/pauloedspinho20/OpenAxe/tree/main/packages/core',
   },
   { kind: 'send', label: 'Send', group: 'Core', vendor: 'Native routing (no DSP)' },
   { kind: 'return', label: 'Return', group: 'Core', vendor: 'Native routing (no DSP)' },
@@ -101,49 +93,42 @@ const ALL_BLOCK_OPTIONS: BlockOption[] = [
     label: 'Delay',
     group: 'Effects',
     vendor: 'packages/core (C++ WASM)',
-    vendorUrl: 'https://github.com/pauloedspinho20/OpenAxe/tree/main/packages/core',
   },
   {
     kind: 'reverb',
     label: 'Reverb',
     group: 'Effects',
     vendor: 'packages/core (C++ WASM)',
-    vendorUrl: 'https://github.com/pauloedspinho20/OpenAxe/tree/main/packages/core',
   },
   {
     kind: 'noise-gate',
     label: 'Gate',
     group: 'Effects',
     vendor: 'DSPark',
-    vendorUrl: 'https://github.com/CristianMoresi/DSPark',
   },
   {
     kind: 'compressor',
     label: 'Comp',
     group: 'Effects',
     vendor: 'DSPark',
-    vendorUrl: 'https://github.com/CristianMoresi/DSPark',
   },
   {
     kind: 'eq',
     label: 'EQ',
     group: 'Core',
     vendor: 'DSPark',
-    vendorUrl: 'https://github.com/CristianMoresi/DSPark',
   },
   {
     kind: 'chorus',
     label: 'Chorus',
     group: 'Effects',
     vendor: 'packages/core (C++ WASM)',
-    vendorUrl: 'https://github.com/pauloedspinho20/OpenAxe/tree/main/packages/core',
   },
   {
     kind: 'flanger',
     label: 'Flanger',
     group: 'Effects',
     vendor: 'packages/core (C++ WASM)',
-    vendorUrl: 'https://github.com/pauloedspinho20/OpenAxe/tree/main/packages/core',
   },
   {
     kind: 'phaser',
@@ -154,7 +139,6 @@ const ALL_BLOCK_OPTIONS: BlockOption[] = [
     // pedal's Script/Block feedback voices. Two knobs on purpose - the
     // fixed voicing is the sound.
     vendor: 'DSPark',
-    vendorUrl: 'https://github.com/CristianMoresi/DSPark',
   },
   {
     kind: 'tremolo',
@@ -166,28 +150,24 @@ const ALL_BLOCK_OPTIONS: BlockOption[] = [
     // the same 2% slew on the square, and no access to the LFO phase that
     // harmonic mode needs.
     vendor: 'packages/core (C++ WASM)',
-    vendorUrl: 'https://github.com/pauloedspinho20/OpenAxe/tree/main/packages/core',
   },
   {
     kind: 'ring-mod',
     label: 'Ring Mod',
     group: 'Effects',
     vendor: 'packages/core (C++ WASM)',
-    vendorUrl: 'https://github.com/pauloedspinho20/OpenAxe/tree/main/packages/core',
   },
   {
     kind: 'filter',
     label: 'Filter',
     group: 'Effects',
     vendor: 'packages/core (C++ WASM)',
-    vendorUrl: 'https://github.com/pauloedspinho20/OpenAxe/tree/main/packages/core',
   },
   {
     kind: 'pitch-shifter',
     label: 'Pitch',
     group: 'Effects',
     vendor: 'packages/core (C++ WASM)',
-    vendorUrl: 'https://github.com/pauloedspinho20/OpenAxe/tree/main/packages/core',
   },
   /*  {
     kind: 'granular-delay',
@@ -196,14 +176,12 @@ const ALL_BLOCK_OPTIONS: BlockOption[] = [
     // The grain engine is dspark::GranularProcessor; the delay line, feedback,
     // cross-feed and `character` colouring around it are packages/core.
     vendor: 'DSPark',
-    vendorUrl: 'https://github.com/CristianMoresi/DSPark',
   }, */
   {
     kind: 'rotary',
     label: 'Rotary',
     group: 'Effects',
     vendor: 'packages/core (C++ WASM)',
-    vendorUrl: 'https://github.com/pauloedspinho20/OpenAxe/tree/main/packages/core',
   },
 ]
 
@@ -235,7 +213,3 @@ export function blockInstanceLabel(block: RelayBlock, blocks: readonly RelayBloc
 export const BLOCK_KIND_VENDORS: Record<BlockKind, string> = Object.fromEntries(
   ALL_BLOCK_OPTIONS.map((o) => [o.kind, o.vendor]),
 ) as Record<BlockKind, string>
-
-export const BLOCK_KIND_VENDOR_URLS: Record<BlockKind, string | undefined> = Object.fromEntries(
-  ALL_BLOCK_OPTIONS.map((o) => [o.kind, o.vendorUrl]),
-) as Record<BlockKind, string | undefined>

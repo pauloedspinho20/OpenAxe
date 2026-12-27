@@ -89,7 +89,6 @@ export const SPLITS = 3
 // How far a branch's foot may be from its parent's, across the glass: about 20° off a trunk, 11° off a branch.
 const CAP = 0.35
 const CAP_SUB = 0.2
-export const limitFor = (tier: QualityTier) => DETAIL[tier].limit
 
 export type Contact = {
   // Where on the glass, as a direction from the middle.

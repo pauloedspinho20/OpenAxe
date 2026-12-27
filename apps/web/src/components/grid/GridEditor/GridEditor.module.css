@@ -4,25 +4,6 @@
   gap: var(--sp-4);
 }
 
-.paletteAndInspector {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--sp-4);
-}
-
-.paletteAndInspectorItem {
-  min-height: 210px;
-}
-.paletteAndInspectorItem > * {
-  height: 100%;
-}
-
-@media (max-width: var(--mw-lg)) {
-  .paletteAndInspector {
-    grid-template-columns: 1fr;
-  }
-}
-
 .wrap {
   height: 386px;
   position: relative;

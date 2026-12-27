@@ -14,8 +14,6 @@ const svg = (size: number, children: ReactNode) => (
 export const PlayGlyph = ({ size = 16 }: P) => svg(size, <path d="M7 4.5v15l13-7.5z" />)
 export const PauseGlyph = ({ size = 16 }: P) =>
   svg(size, <path d="M6 4.5h4.5v15H6zM13.5 4.5H18v15h-4.5z" />)
-export const StopGlyph = ({ size = 16 }: P) =>
-  svg(size, <rect x="5.5" y="5.5" width="13" height="13" rx="1" />)
 export const BackGlyph = ({ size = 16 }: P) =>
   svg(size, <path d="M11 6.5v11L3 12zM20 6.5v11L12 12z" />)
 export const ForwardGlyph = ({ size = 16 }: P) =>

@@ -87,7 +87,3 @@ const PALETTE_GROUP_TO_CSS_VAR: Record<PaletteGroup, string> = {
 export function blockColorVar(kind: BlockKind): string {
   return `var(${PALETTE_GROUP_TO_CSS_VAR[paletteGroupForKind(kind)]})`
 }
-
-export function blockGroupForKind(kind: BlockKind): PaletteGroup {
-  return paletteGroupForKind(kind)
-}

@@ -258,21 +258,6 @@ export const LyricIcon = mk(
     <ellipse cx="16.6" cy="19" rx="1.6" ry="1.2" fill="currentColor" />
   </>,
 )
-export const DynamicsIcon = mk(
-  <text
-    x="12"
-    y="16"
-    textAnchor="middle"
-    fontSize="12"
-    fontWeight="700"
-    fontStyle="italic"
-    fontFamily="serif"
-    fill="currentColor"
-    stroke="none"
-  >
-    mf
-  </text>,
-)
 export const VoiceIcon = mk(
   <>
     <path d="M8 15V4M16 13V3" />
@@ -362,18 +347,6 @@ export const TimeSigIcon = mk(
 )
 
 // ── Editing / selection ──────────────────────────────────────────────────
-export const UndoIcon = mk(
-  <>
-    <path d="M9 14L4 9l5-5" />
-    <path d="M4 9h10a6 6 0 0 1 0 12h-3" />
-  </>,
-)
-export const RedoIcon = mk(
-  <>
-    <path d="M15 14l5-5-5-5" />
-    <path d="M20 9H10a6 6 0 0 0 0 12h3" />
-  </>,
-)
 export const CopyIcon = mk(
   <>
     <rect x="8" y="8" width="12" height="12" rx="2" />
@@ -479,18 +452,6 @@ export const NotationIcon = mk(
     <ellipse cx="8" cy="16" rx="2.4" ry="1.8" fill="currentColor" />
     <path d="M10.3 15.5V6" />
     <path d="M3 18h18M3 21h18" opacity={0.6} />
-  </>,
-)
-export const MuteIcon = mk(
-  <>
-    <path d="M4 9h4l5-4v14l-5-4H4z" />
-    <path d="M17 9l4 6M21 9l-4 6" />
-  </>,
-)
-export const SoloIcon = mk(
-  <>
-    <circle cx="12" cy="9" r="4" />
-    <path d="M5 21c1-4 4-6 7-6s6 2 7 6" />
   </>,
 )
 export const PlusIcon = mk(<path d="M12 5v14M5 12h14" />)
@@ -682,20 +643,6 @@ export const SyncIcon = mk(
     <path d="M10 14l-2 2a3.2 3.2 0 0 1-4.5-4.5l3-3a3.2 3.2 0 0 1 4.5 0" />
     <path d="M14 10l2-2a3.2 3.2 0 0 1 4.5 4.5l-3 3a3.2 3.2 0 0 1-4.5 0" />
     <path d="M9 15l6-6" />
-  </>,
-)
-export const RhythmStemIcon = mk(
-  <>
-    <path d="M3 17.5h18M3 20.5h18" opacity={0.55} />
-    <path d="M7 14V5.5l10-1.5V14" />
-    <path d="M7 8.5l10-1.5" />
-  </>,
-)
-export const MoreIcon = mk(
-  <>
-    <Dot cx={12} cy={6} r={1.6} />
-    <Dot cx={12} cy={12} r={1.6} />
-    <Dot cx={12} cy={18} r={1.6} />
   </>,
 )
 export const CloseIcon = mk(<path d="M6 6l12 12M18 6L6 18" />)

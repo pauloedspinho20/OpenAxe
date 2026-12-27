@@ -4,7 +4,7 @@
  * `newSongTex` so the normal import path and the tabs engine take them from
  * there. Pure.
  */
-import { QUALITIES, ROOTS, voicings, type Voicing } from '../tabs/chords'
+import { ROOTS, voicings, type Voicing } from '../tabs/chords'
 import { openPitches } from '../tabs/fretboard'
 import { tuningName } from '../tabs/tuningName'
 import { texPitch } from './backing'
@@ -134,7 +134,7 @@ export type Strum = 'strum' | 'arpeggio' | 'whole'
 export interface ChordSpec {
   /** Root pitch class (0 = C) as in `ROOTS`. */
   root: number
-  /** Quality id from `QUALITIES`. */
+  /** Quality id from `QUALITIES` in `../tabs/chords`. */
   quality: string
   /** Name shown over the bar. */
   name?: string
@@ -176,9 +176,6 @@ export function chordSheetTex(o: ChordSheet): string {
   })
   return [...header(o), bars.join(' |\n') || 'r.1'].join('\n')
 }
-
-/** Quality ids, for pickers. */
-export const CHORD_QUALITIES = QUALITIES
 
 /** MIDI note for the root, kept near middle C. */
 const rootMidi = (rootPc: number) => 60 + (rootPc > 6 ? rootPc - 12 : rootPc)

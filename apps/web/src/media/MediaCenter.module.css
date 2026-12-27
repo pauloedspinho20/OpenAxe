@@ -325,7 +325,6 @@
 }
 
 @media (pointer: coarse) {
-  .filter,
   .search {
     min-height: var(--target-min);
   }
@@ -392,32 +391,6 @@
 .loading {
   margin: auto;
   color: var(--ink-3);
-}
-
-.view {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-3);
-  min-width: 0;
-}
-
-.viewHeader {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--sp-3);
-}
-
-.viewTitle {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: 18px;
-  color: var(--ink-1);
-}
-
-.viewSub {
-  color: var(--ink-3);
-  font-size: 13px;
 }
 
 /* ── Waveform ──────────────────────────────────────────────────────── */
@@ -542,14 +515,6 @@
 
 /* ── Transport ─────────────────────────────────────────────────────── */
 
-.transportRow {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--sp-3);
-  justify-content: space-between;
-}
-
 .transportButtons {
   display: flex;
   align-items: center;
@@ -589,11 +554,6 @@
   background: var(--state-on);
   color: var(--state-on-ink);
   border-color: transparent;
-}
-
-.tbtnOn {
-  color: var(--led-on);
-  border-color: var(--led-on);
 }
 
 .time {
@@ -794,7 +754,6 @@
     white-space: nowrap;
   }
 
-  .transportRow,
   .transportButtons {
     gap: 6px;
   }
@@ -844,17 +803,6 @@
 
 .audioWs {
   gap: 10px;
-}
-
-.waveArea {
-  flex: 1;
-  min-height: 140px;
-  display: flex;
-  flex-direction: column;
-}
-
-.waveArea > * {
-  flex: 1;
 }
 
 .volume {
@@ -965,11 +913,6 @@
   border: 1px solid var(--seam);
   border-radius: var(--r-sm);
   padding: 2px 4px;
-}
-
-.toneMenu {
-  width: 320px;
-  padding: 10px;
 }
 
 /* ── Set lists ─────────────────────────────────────────────────────── */

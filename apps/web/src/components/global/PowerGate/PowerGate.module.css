@@ -58,13 +58,6 @@
   text-align: center;
 }
 
-.description {
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.6;
-  color: var(--ink-2);
-}
-
 .error {
   margin: 0;
   padding: var(--sp-2) var(--sp-3);
@@ -127,45 +120,11 @@
   width: 100%;
 }
 
-.deviceLabel {
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--ink-3);
-  line-height: 1;
-}
-
 .deviceHint {
   margin: 0;
   width: 100%;
   font-size: 12px;
   line-height: 1.5;
-  color: var(--ink-3);
-}
-
-.footerLinks {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--sp-2);
-  flex-wrap: wrap;
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--ink-3);
-}
-
-.footerLinks a {
-  color: var(--ink-2);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-.footerLinks a:hover {
-  color: var(--ink-1);
-}
-
-.footerDot {
   color: var(--ink-3);
 }
 

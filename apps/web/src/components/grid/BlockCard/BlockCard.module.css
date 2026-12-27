@@ -168,20 +168,6 @@
   scale: 1.25;
 }
 
-.removeBtn {
-  background: none;
-  border: none;
-  color: var(--ink-3);
-  font-size: 16px;
-  line-height: 1;
-  cursor: pointer;
-  padding: 0 2px;
-}
-
-.removeBtn:hover {
-  color: var(--led-hot);
-}
-
 .menuBtn {
   display: inline-flex;
   align-items: center;
