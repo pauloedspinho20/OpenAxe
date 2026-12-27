@@ -99,6 +99,12 @@ export function getChromeLanguageModel(): ChromeLanguageModelGlobal | null {
  * Checks whether the current browser / webview can run local AI rig generation.
  */
 export async function detectAiCapabilities(): Promise<AiCapabilities> {
+  const testBackend = (globalThis as { __openAxeAiTestBackend?: RigAiBackend })
+    .__openAxeAiTestBackend
+  if (testBackend) {
+    return { webgpu: true, builtinAi: false }
+  }
+
   let webgpu = false
   let reason: string | undefined
 

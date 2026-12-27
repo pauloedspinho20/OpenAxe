@@ -328,15 +328,34 @@
 
 .t3kHits {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: 6px;
-  margin-left: 4px;
+  width: 100%;
+  margin-top: 4px;
+}
+
+.t3kHitCard {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid var(--border-subtle, #2a2d34);
+  background: var(--surface-elevated, #1d2027);
 }
 
 .t3kLink {
   font-size: 11px;
   color: var(--led-active, #38bdf8);
   text-decoration: underline;
+}
+
+.t3kMeta {
+  font-size: 11px;
+  color: var(--text-muted, #7f8794);
+  margin-right: auto;
 }
 
 .refineRow {

@@ -46,6 +46,9 @@ let builtinBackendInstance: RigAiBackend | null = null
 let activeAbort: AbortController | null = null
 
 function getBackendForTier(tier: AiModelTier): RigAiBackend {
+  const testBackend = (globalThis as { __openAxeAiTestBackend?: RigAiBackend })
+    .__openAxeAiTestBackend
+  if (testBackend) return testBackend
   if (tier === 'builtin') {
     builtinBackendInstance ??= new BuiltinAiRigBackend()
     return builtinBackendInstance

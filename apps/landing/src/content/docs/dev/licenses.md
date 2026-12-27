@@ -112,6 +112,13 @@ Camera control (issue #663) uses [MediaPipe Tasks Vision](https://github.com/goo
 (`@mediapipe/tasks-vision`, **Apache-2.0**) and its self-hosted WASM runtime and
 hand/face/pose models (Apache-2.0), loaded on demand only when the user starts the camera.
 
+The AI Rig Builder (issue #798) uses [WebLLM](https://github.com/mlc-ai/web-llm)
+(`@mlc-ai/web-llm`, **Apache-2.0**), loaded lazily in a Web Worker only when the
+user opens the builder. Quantized Qwen 2.5 Instruct model weights (**Apache-2.0**)
+are never bundled in the app or installers; they are downloaded on demand from
+Hugging Face only after the user starts a generation and cached locally in browser
+storage.
+
 ## Platform notes
 
 - **GPLv3 and the Apple App Store are incompatible.** Apple's terms impose

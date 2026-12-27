@@ -1,9 +1,9 @@
 import type { BlockKind } from '../engine/blocks/Block'
 import { NAM_MODEL_KINDS } from '../engine/blocks/blockRegistry'
 import { FACTORY_PACK, type FactoryPackModel } from '../factory/factoryPack'
-import { apiSearchTones } from '../tone3000/client'
-import type { Tone3000LibraryEntry } from '../tone3000/library'
-import type { Gear, Tone } from '../tone3000/types'
+import { apiListModels, apiSearchTones } from '../tone3000/client'
+import { Tone3000Library, type Tone3000LibraryEntry } from '../tone3000/library'
+import type { Gear, Tone, Tone3000Slot } from '../tone3000/types'
 
 export type AssetResolutionSource = 'local' | 'factory-pack' | 'unmatched'
 
@@ -225,4 +225,57 @@ export async function searchTone3000ForQuery(
     pageSize,
   })
   return res.data
+}
+
+/**
+ * Downloads and caches a user-chosen TONE3000 search hit into the local library,
+ * returning the cached library entry so the previewed rig block can bind to it immediately.
+ */
+export async function importTone3000Hit(
+  tone: Tone,
+  kind: BlockKind,
+): Promise<Tone3000LibraryEntry> {
+  const slot: Tone3000Slot = kind === 'cab' ? 'ir' : 'model'
+  const modelsRes = await apiListModels(tone.id, { pageSize: 5 })
+  const picked = modelsRes.data[0]
+  if (!picked) {
+    throw new Error(
+      `No downloadable ${slot === 'ir' ? 'IR' : 'model'} files found for "${tone.title}"`,
+    )
+  }
+  const assetId = `tone3000:${slot}:${picked.id}`
+  return Tone3000Library.importAsset({
+    id: assetId,
+    kind: slot,
+    name: picked.name || tone.title,
+    creator: tone.user.username,
+    sourceUrl: tone.url,
+    toneTitle: tone.title,
+    imageUrl: tone.images?.[0] ?? null,
+    modelUrl: picked.model_url,
+    tone: {
+      id: tone.id,
+      title: tone.title,
+      description: tone.description,
+      gear: tone.gear,
+      format: tone.format,
+      license: tone.license,
+      images: tone.images,
+      sizes: tone.sizes,
+      makes: tone.makes.map((m) => m.name),
+      tags: tone.tags.map((t) => t.name),
+      downloads_count: tone.downloads_count,
+      favorites_count: tone.favorites_count,
+      models_count: tone.models_count,
+      user: tone.user,
+      created_at: tone.created_at ?? null,
+      url: tone.url,
+    },
+    model: {
+      id: picked.id,
+      name: picked.name,
+      size: picked.size,
+      architecture_version: picked.architecture_version,
+    },
+  })
 }

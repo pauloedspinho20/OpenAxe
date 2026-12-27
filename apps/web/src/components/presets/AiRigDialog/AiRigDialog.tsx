@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Dialog, HardwareButton, toast } from '@openaxe/ui'
 import { AI_MODEL_OPTIONS, BUILTIN_AI_OPTION, type AiModelTier } from '../../../ai/backend'
-import { searchTone3000ForQuery } from '../../../ai/assetResolver'
+import { importTone3000Hit, searchTone3000ForQuery } from '../../../ai/assetResolver'
 import { useAiRigStore } from '../../../ai/aiStore'
+import { useCaptureActivity } from '../../../capture/captureActivity'
 import type { GraphRig } from '../../../engine/GraphRig'
 import { applyPreset } from '../../../presets/apply'
 import { savePreset } from '../../../presets/presetStore'
@@ -11,6 +12,7 @@ import { useGraphStore } from '../../../state/graphStore'
 import { usePresetBankStore } from '../../../state/presetBankStore'
 import { Tone3000Library, type Tone3000LibraryEntry } from '../../../tone3000/library'
 import type { Tone } from '../../../tone3000/types'
+import { usePresetSaving } from '../usePresetSaving'
 import styles from './AiRigDialog.module.css'
 
 export interface AiRigDialogProps {
@@ -50,6 +52,16 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
   const [library, setLibrary] = useState<Tone3000LibraryEntry[]>([])
   const [t3kResults, setT3kResults] = useState<Record<string, Tone[]>>({})
   const [t3kSearching, setT3kSearching] = useState<string | null>(null)
+  const [t3kImporting, setT3kImporting] = useState<string | null>(null)
+  const captureTraining = useCaptureActivity((s) => s.training)
+
+  const { guardUnsaved, dialogs: unsavedDialogs } = usePresetSaving(rig, {
+    place: (slot) => {
+      usePresetBankStore.getState().setActive(slot)
+      return `Placed in preset slot ${slot + 1}`
+    },
+    zIndex: 350,
+  })
 
   useEffect(() => {
     if (!open) return
@@ -79,6 +91,7 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
     modelOptions.find((m) => m.tier === tier) ?? modelOptions[0] ?? AI_MODEL_OPTIONS[0]!
 
   const busy = status === 'loading-model' || status === 'generating'
+  const blockedByCapture = captureTraining && tier !== 'builtin'
   const supported = capabilities === null || capabilities.webgpu || capabilities.builtinAi
 
   const previewScenes = useMemo(() => {
@@ -90,15 +103,24 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
   const activePreviewScene = previewScenes[previewSceneIdx] ?? previewScenes[0]
 
   const handleGenerate = () => {
-    if (!prompt.trim() || busy) return
+    if (!prompt.trim() || busy || blockedByCapture) return
     void generate(prompt)
   }
 
   const handleRefine = () => {
-    if (!refineText.trim() || busy) return
+    if (!refineText.trim() || busy || blockedByCapture) return
     const text = refineText
     setRefineText('')
     void generate(text, { refine: true })
+  }
+
+  const requestApplyToRig = (saveToBank: boolean) => {
+    if (!compiled) return
+    if (rig && context) {
+      guardUnsaved(() => void handleApplyToRig(saveToBank))
+    } else {
+      void handleApplyToRig(saveToBank)
+    }
   }
 
   const handleApplyToRig = async (saveToBank: boolean) => {
@@ -170,6 +192,32 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
     }
   }
 
+  const handleImportT3kHit = async (
+    resKey: string,
+    kind: Parameters<typeof importTone3000Hit>[1],
+    tone: Tone,
+  ) => {
+    const importKey = `${resKey}:${tone.id}`
+    setT3kImporting(importKey)
+    try {
+      const entry = await importTone3000Hit(tone, kind)
+      setLibrary(await Tone3000Library.list())
+      await setAssetOverride(resKey, {
+        id: entry.id,
+        name: entry.toneTitle ?? entry.name,
+      })
+      toast.success(`Imported "${tone.title}"`, {
+        description: `By ${tone.user.username} (${tone.license})`,
+      })
+    } catch (err) {
+      toast.error('Failed to import capture', {
+        description: err instanceof Error ? err.message : String(err),
+      })
+    } finally {
+      setT3kImporting(null)
+    }
+  }
+
   const compatibleLocalEntries = (kind: string) =>
     library.filter((entry) => {
       if (kind === 'cab') return entry.kind === 'ir'
@@ -232,6 +280,14 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
               )}
             </div>
 
+            {blockedByCapture && (
+              <div className={styles.notice} role="alert">
+                <strong>CAPTURE training is using WebGPU.</strong> Wait for training to finish (or
+                switch to Browser Built-in AI if available) before running local WebGPU rig
+                generation so GPU memory isn’t exhausted.
+              </div>
+            )}
+
             <div className={styles.promptSection}>
               <textarea
                 className={styles.textarea}
@@ -272,7 +328,7 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
                       size="small"
                       variant="accent"
                       label={compiled ? 'REGENERATE' : 'GENERATE RIG'}
-                      disabled={!prompt.trim()}
+                      disabled={!prompt.trim() || blockedByCapture}
                       onClick={handleGenerate}
                     />
                   )}
@@ -426,18 +482,31 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
                             )}
                             {hits && hits.length > 0 && (
                               <div className={styles.t3kHits}>
-                                {hits.map((tone) => (
-                                  <a
-                                    key={tone.id}
-                                    href={tone.url}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className={styles.t3kLink}
-                                    title={`By ${tone.user.username} (${tone.license})`}
-                                  >
-                                    {tone.title}
-                                  </a>
-                                ))}
+                                {hits.map((tone) => {
+                                  const importKey = `${key}:${tone.id}`
+                                  return (
+                                    <div key={tone.id} className={styles.t3kHitCard}>
+                                      <a
+                                        href={tone.url}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className={styles.t3kLink}
+                                        title={`By ${tone.user.username} (${tone.license})`}
+                                      >
+                                        {tone.title}
+                                      </a>
+                                      <span className={styles.t3kMeta}>
+                                        by {tone.user.username} · {tone.license}
+                                      </span>
+                                      <HardwareButton
+                                        size="small"
+                                        label={t3kImporting === importKey ? 'Importing…' : 'Import'}
+                                        disabled={t3kImporting !== null}
+                                        onClick={() => void handleImportT3kHit(key, res.kind, tone)}
+                                      />
+                                    </div>
+                                  )
+                                })}
                               </div>
                             )}
                           </div>
@@ -465,7 +534,7 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
                   <HardwareButton
                     size="small"
                     label="REFINE"
-                    disabled={busy || !refineText.trim()}
+                    disabled={busy || blockedByCapture || !refineText.trim()}
                     onClick={handleRefine}
                   />
                 </div>
@@ -481,14 +550,14 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
                     label="APPLY TO RIG"
                     disabled={busy || applying || !rig}
                     title={rig ? 'Load this rig into the live engine' : 'Power on audio to apply'}
-                    onClick={() => void handleApplyToRig(false)}
+                    onClick={() => requestApplyToRig(false)}
                   />
                   <HardwareButton
                     size="small"
                     variant="accent"
                     label="SAVE AS NEW PRESET"
                     disabled={busy || applying}
-                    onClick={() => void handleApplyToRig(true)}
+                    onClick={() => requestApplyToRig(true)}
                   />
                 </>
               )}
@@ -496,6 +565,7 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
           </>
         )}
       </div>
+      {unsavedDialogs}
     </Dialog>
   )
 }

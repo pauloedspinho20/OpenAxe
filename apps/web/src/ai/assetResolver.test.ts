@@ -1,0 +1,80 @@
+import { describe, expect, it } from 'vitest'
+import type { Tone3000LibraryEntry } from '../tone3000/library'
+import { resolveBlueprintAsset } from './assetResolver'
+
+function entry(
+  id: string,
+  name: string,
+  gear: 'amp' | 'amp-cab' | 'pedal' | 'cab',
+  makes: string[] = [],
+  tags: string[] = [],
+): Tone3000LibraryEntry {
+  return {
+    id,
+    kind: gear === 'cab' ? 'ir' : 'model',
+    name,
+    creator: 'creator',
+    sourceUrl: 'https://www.tone3000.com/tones/1',
+    toneTitle: name,
+    imageUrl: null,
+    importedAt: 1000,
+    tone: {
+      id: 1,
+      title: name,
+      description: null,
+      gear,
+      format: gear === 'cab' ? 'ir' : 'nam',
+      license: 't3k',
+      images: null,
+      sizes: ['standard'],
+      makes,
+      tags,
+      downloads_count: 10,
+      favorites_count: 2,
+      models_count: 1,
+      user: { id: 'u1', username: 'creator', avatar_url: null, url: '' },
+      created_at: null,
+      url: 'https://www.tone3000.com/tones/1',
+    },
+    model: null,
+  }
+}
+
+describe('resolveBlueprintAsset', () => {
+  const lib: Tone3000LibraryEntry[] = [
+    entry('ts9', 'Ibanez TS9 Tube Screamer', 'pedal', ['Ibanez'], ['overdrive']),
+    entry('5150', 'Full Rig Peavey 5150 + Mesa 4x12', 'amp-cab', ['Peavey'], ['metal']),
+    entry('v30', 'Mesa Oversized 4x12 V30', 'cab', ['Mesa'], ['v30']),
+  ]
+
+  it('matches gear synonyms in the local library', () => {
+    const ts = resolveBlueprintAsset('pedal', 'tubescreamer', lib)
+    expect(ts.source).toBe('local')
+    expect(ts.assetId).toBe('ts9')
+
+    const peavey = resolveBlueprintAsset('amp-cab', '6505', lib)
+    expect(peavey.source).toBe('local')
+    expect(peavey.assetId).toBe('5150')
+  })
+
+  it('respects gear compatibility so a cab IR is never matched for an amp block', () => {
+    const amp = resolveBlueprintAsset('amp-cab', 'Mesa Oversized 4x12 V30', [lib[2]!])
+    expect(amp.source).not.toBe('local')
+
+    const cab = resolveBlueprintAsset('cab', 'Mesa 4x12 V30', lib)
+    expect(cab.source).toBe('local')
+    expect(cab.assetId).toBe('v30')
+  })
+
+  it('falls back to Factory Pack when local library lacks the capture', () => {
+    const match = resolveBlueprintAsset('pedal', 'Boss SD-1 Super Overdrive', [])
+    expect(match.source).toBe('factory-pack')
+    expect(match.factoryModel?.toneId).toBe(87914)
+  })
+
+  it('returns unmatched placeholder for unknown gear when offline', () => {
+    const match = resolveBlueprintAsset('pedal', 'Unobtainium Boutique Overdrive XYZ', [])
+    expect(match.source).toBe('unmatched')
+    expect(match.query).toBe('Unobtainium Boutique Overdrive XYZ')
+  })
+})
