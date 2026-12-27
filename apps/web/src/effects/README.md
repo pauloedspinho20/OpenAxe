@@ -1,8 +1,7 @@
 # Effects suite
 
-Ten effects across the categories the epic asked for, plus the shared plumbing (bypass, wet/dry,
-ordering) that lets any of them slot into a chain. Placed before/after an `AmpCabChain` in the
-audio graph - see [../engine/README.md](../engine/README.md) for how a chain fits together.
+The app's side of the effects: their param schemas, ranges and string selectors. The DSP is in
+`packages/core`, and [../engine/README.md](../engine/README.md) explains how blocks reach it.
 
 ## The licensing decision: everything here is original/native, nothing is ported
 
@@ -38,29 +37,6 @@ project's exact character) is a reasonable future addition **alongside** these, 
 a replacement for them. If that happens, apply the license audit process then, scoped to that one
 addition.
 
-## `Effect` / `BaseEffect`
-
-Every effect implements `Effect` (`inputNode`, `outputNode`, `setMix`/`getMix`,
-`setBypass`/`isBypassed`, `dispose`). `BaseEffect` (in `Effect.ts`) implements the dry/wet
-crossfade and bypass logic once, generically: a subclass just builds its own "wet" processing
-subgraph and passes its first/last node to `super(context, name, wetInput, wetOutput)`. Bypass is
-"mix forced to 0, previous mix remembered" rather than rewiring the graph - simpler, and it means
-parallel-processing techniques (e.g. blending a compressor or drive in at 40% wet) work for free.
-
-Mix/Level are deliberately **not** exposed as effect params (no `baseParams`/`applyBaseParams`
-round-trip into presets) - the shared dry/wet crossfade and output trim stay internal plumbing for
-bypass. Where an effect's DSP has its own native control it is surfaced instead: Compressor's Mix
-(`setWetMix`/`getWetMix` → DSPark `setMix`), Reverb's Dry (`setDryLevel`/`getDryLevel` → the core's
-`dry_level`).
-
-## `EffectsChain`
-
-An ordered list wired `input -> effect[0] -> effect[1] -> ... -> output`. `insert(effect, index?)`,
-`remove(effect)`, and `move(from, to)` rewire the chain; each effect's own bypass/mix state is
-independent of its position. This is the reordering _capability_ only - the drag-and-drop UI for
-it belongs to the UI/UX epic, which will call `move()`. Fully unit tested against mock effects (no
-`AudioContext` needed - same pattern as `bindDualChainRig.test.ts`).
-
 ## The effects
 
 | Class               | Category   | Notes                                                                                                                                                                                                                                                                                                                                                                   |
@@ -68,19 +44,7 @@ it belongs to the UI/UX epic, which will call `move()`. Fully unit tested agains
 | `NoiseGate`         | Noise gate | DSPark gate compiled to WASM (packages/core/src/dsp/noise_gate.cpp): threshold/hysteresis/attack/hold/release/range, times in ms. Migrated from the old hand-rolled `noiseGateWorklet.js` envelope follower (issue #22).                                                                                                                                                |
 | `Compressor`        | Dynamics   | DSPark compressor compiled to WASM (packages/core/src/dsp/compressor.cpp): threshold/ratio/attack/release + knee/makeup/character models (Clean/Opto/FET/Varimu), times in ms. Migrated from the native `DynamicsCompressorNode` wrapper (issue #22).                                                                                                                   |
 | `ParametricEQ`      | EQ         | 4-band DSPark EQ compiled to WASM (packages/core/src/dsp/equalizer.cpp): low-shelf, 2 peaking mids, high-shelf, frequency/gain/Q per band, plus a global low-cut/high-cut biquad pair in series after the bands (issue #373). Migrated from the series-`BiquadFilterNode` chain (issue #22). Band count/type is fixed by the wrapper, matching the old `DEFAULT_BANDS`. |
-| `Chorus`, `Flanger` | Modulation | Compiled to WASM from `packages/core/src/dsp/chorus.cpp` / `flanger.cpp` (`chorusWorklet.js` / `flangerWorklet.js`): an LFO-modulated delay line with feedback, differing in delay/depth/feedback ranges. Migrated from the old `createModulatedDelay` Web Audio helper.                                                                                                |
-| `Phaser`            | Modulation | Compiled to WASM from `packages/core/src/dsp/phaser.cpp` (`phaserWorklet.js`): cascaded allpass stages swept by one shared LFO, with feedback for resonance. Migrated from the `BiquadFilterNode` chain.                                                                                                                                                                |
+| `Chorus`, `Flanger` | Modulation | Compiled to WASM from `packages/core/src/dsp/chorus.cpp` / `flanger.cpp`: an LFO-modulated delay line with feedback, differing in delay/depth/feedback ranges. Migrated from the old `createModulatedDelay` Web Audio helper.                                                                                                                                           |
+| `Phaser`            | Modulation | Compiled to WASM from `packages/core/src/dsp/phaser.cpp`: cascaded allpass stages swept by one shared LFO, with feedback for resonance. Migrated from the `BiquadFilterNode` chain.                                                                                                                                                                                     |
 | `Tremolo`           | Modulation | DSPark stereo tremolo compiled to WASM (packages/core/src/dsp/tremolo.cpp): rate/depth/shape (Sine/Triangle/Square), right-channel LFO 180°-offset. Migrated from the LFO-modulated `GainNode` (issue #22).                                                                                                                                                             |
-| `Delay`             | Delay      | Compiled to WASM from `packages/core/src/dsp/delay.cpp` (`delayWorklet.js`): feedback delay with a tone filter in the loop and three models (Digital/Tape/Analog) selected through the core's `set_delay_model` ABI. Migrated from the `DelayNode` + `WaveShaperNode` loop.                                                                                             |
-
-## Verified manually
-
-Built all 11 effect instances (`NoiseGate` counts as one of the ten categories, for 10 classes
-total plus the gate), chained them via `EffectsChain`, tweaked a parameter on each, played an
-oscillator through the full chain, bypassed two effects mid-playback, and reordered the chain live
-
-- no errors. Ran this **twice**: once against the Vite dev server, and once against a production
-  build served via `vite preview`, specifically because Vite inlines the noise gate's worklet file as
-  a base64 `data:` URL in production (it's under the default asset-inlining size threshold) rather
-  than emitting it as a separate file - a genuinely different code path from dev mode for
-  `audioWorklet.addModule()`, worth confirming rather than assuming it behaves the same.
+| `Delay`             | Delay      | Compiled to WASM from `packages/core/src/dsp/delay.cpp`: feedback delay with a tone filter in the loop and three models (Digital/Tape/Analog) selected through the core's `set_delay_model` ABI. Migrated from the `DelayNode` + `WaveShaperNode` loop.                                                                                                                 |

@@ -1596,7 +1596,7 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
   ],
 }
 
-/** Bass/Mid/Treble/Presence tone stack, ±12dB - shared by every NAM model block kind (see AmpBlock). */
+/** Bass/Mid/Treble/Presence tone stack, ±12dB - shared by every NAM model block kind. */
 const AMP_TONE_STACK: KnobField[] = [
   {
     key: 'bass',
@@ -1645,8 +1645,8 @@ const AMP_TONE_STACK: KnobField[] = [
 ]
 
 /**
- * Pre/post trims - shared by every NAM model block kind and Cab (see
- * AmpBlock/CabBlock's own input/output gain stages). NOT sourced from
+ * Pre/post trims - shared by every NAM model block kind and Cab (the
+ * core's block input/output trims). NOT sourced from
  * generatedParamRanges.ts: the core's amp.input_level/output_level symbols
  * exist, but mean the loaded capture's dBu calibration (-100..100), a
  * completely different scale/meaning from these UI I/O trim knobs (0..1.5) -

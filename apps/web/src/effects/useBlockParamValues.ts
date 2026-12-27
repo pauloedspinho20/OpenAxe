@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { Block, EffectParams } from '@/engine/blocks/Block'
+import type { EffectParams } from '@/engine/blocks/Block'
+import type { PresetBlock } from '@/presets/types'
 import { useGraphStore } from '@/state/graphStore'
 
 /**
@@ -20,7 +21,7 @@ import { useGraphStore } from '@/state/graphStore'
  * stale copy by the very next unrelated store change (adding some other
  * block, say).
  */
-export function useBlockParamValues(blockId: string | null, block: Block | null) {
+export function useBlockParamValues(blockId: string | null, block: PresetBlock | null) {
   const [values, setValues] = useState<EffectParams>(() => ({
     ...(block?.getParams() ?? {}),
     ...(blockId

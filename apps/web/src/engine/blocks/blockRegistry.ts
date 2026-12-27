@@ -18,7 +18,13 @@ export const EFFECT_KINDS = new Set<BlockKind>([
   'cab',
 ])
 
-/** Every gear kind that's a NAM model capture rather than an IR - see CabBlock/AmpBlock's doc comments. */
+/**
+ * Every gear kind that's a NAM model capture rather than an IR. On Tone3000 all
+ * five are model-format captures, `amp-cab` being one capture with the speaker
+ * baked in; the kind only sets the browsing filter and the label.
+ */
+export type NamModelBlockKind = 'amp' | 'amp-cab' | 'pedal' | 'outboard' | 'space'
+
 export const NAM_MODEL_KINDS = new Set<BlockKind>(['amp', 'amp-cab', 'pedal', 'outboard', 'space'])
 
 /**
