@@ -1,10 +1,10 @@
 // Windows (WebView2) and Linux (WebKitGTK) camera permission handlers (PRD §11, issue #663).
 #include "camera_permission.h"
+#include "openaxe/shared/ui_url.h"
 
 #if defined(_WIN32)
 #include <WebView2.h>
 #include <wrl.h>
-#include <initializer_list>
 #include <string>
 
 namespace openaxe_desktop {
@@ -12,17 +12,12 @@ namespace openaxe_desktop {
 namespace {
 bool IsLoopbackWideUri(const wchar_t* uri) {
   if (!uri) return false;
-  const std::wstring s(uri);
-  for (const wchar_t* origin : {L"http://127.0.0.1", L"http://localhost", L"https://127.0.0.1",
-                                L"https://localhost"}) {
-    const std::wstring prefix(origin);
-    if (s.rfind(prefix, 0) != 0) continue;
-    // The host has to end there: "http://localhost.example.com" is not loopback.
-    if (s.size() == prefix.size()) return true;
-    const wchar_t next = s[prefix.size()];
-    if (next == L':' || next == L'/') return true;
+  std::string ascii;
+  for (const wchar_t* p = uri; *p != L'\0'; ++p) {
+    if (*p > 0x7F) return false;
+    ascii.push_back(static_cast<char>(*p));
   }
-  return false;
+  return openaxe::IsTrustedUiUrl(ascii);
 }
 }  // namespace
 
@@ -65,12 +60,7 @@ namespace {
 // The host has to end there: "http://localhost.example.com" is not loopback.
 bool IsLoopbackUri(const char* uri) {
   if (!uri) return false;
-  for (const char* origin : {"http://127.0.0.1", "http://localhost"}) {
-    const size_t n = std::strlen(origin);
-    if (std::strncmp(uri, origin, n) != 0) continue;
-    if (uri[n] == '\0' || uri[n] == ':' || uri[n] == '/') return true;
-  }
-  return false;
+  return openaxe::IsTrustedUiUrl(uri);
 }
 
 gboolean OnPermissionRequest(WebKitWebView* web_view, WebKitPermissionRequest* request,

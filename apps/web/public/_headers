@@ -1,0 +1,5 @@
+/*
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://api.tone3000.com https://assets.tone3000.com; font-src 'self'; connect-src 'self' https://www.tone3000.com https://api.tone3000.com https://assets.tone3000.com https://files.tone3000.com https://api.github.com https://openaxe-site.pages.dev https://www.youtube.com https://cdn.jsdelivr.net https://raw.githubusercontent.com https://huggingface.co https://*.hf.co; frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://open.spotify.com; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'

@@ -49,9 +49,15 @@ using openaxe_vst3::RouteInput;
 #if defined(WEBVIEW_EDITOR_DELEGATE)
 #include "x11_error_trap.h"
 #endif
+#include "openaxe/app_storage.h"
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#ifndef _WIN32
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 #include <nlohmann/json.hpp>
 // Diagnostic log, opt-in via OPENAXE_DESKTOP_DEBUG=1 (issue #300 J4).
 // This used to run unconditionally on every bridge message: an open/append/
@@ -67,8 +73,31 @@ static bool VstLogEnabled() {
 }
 static void VstLog(const std::string& msg) {
   if (!VstLogEnabled()) return;
-  std::ofstream f("/tmp/openaxe_vst.log", std::ios::app);
-  if (f) f << msg << std::endl;
+  // Redact secret payloads so tokens are never written to debug logs.
+  std::string safe = msg;
+  if (safe.find("secureStore") != std::string::npos ||
+      safe.find("secureLoad") != std::string::npos) {
+    safe = "[redacted secure storage bridge message]";
+  }
+  const char* override_path = std::getenv("OPENAXE_DESKTOP_LOG");
+  std::filesystem::path log_path =
+      (override_path && *override_path)
+          ? std::filesystem::path(override_path)
+          : (std::filesystem::path(openaxe::app_storage::DataDir()) / "openaxe_vst.log");
+  std::error_code ec;
+  std::filesystem::create_directories(log_path.parent_path(), ec);
+#ifndef _WIN32
+  const int fd =
+      ::open(log_path.c_str(), O_WRONLY | O_CREAT | O_APPEND | O_NOFOLLOW, S_IRUSR | S_IWUSR);
+  if (fd >= 0) {
+    safe.push_back('\n');
+    (void)::write(fd, safe.data(), safe.size());
+    ::close(fd);
+  }
+#else
+  std::ofstream f(log_path, std::ios::app);
+  if (f) f << safe << std::endl;
+#endif
 }
 #endif
 

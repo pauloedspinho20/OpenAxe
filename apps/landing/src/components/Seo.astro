@@ -61,5 +61,5 @@ const imageUrl = new URL(image, Astro.site).href
 <meta name="twitter:image:alt" content={imageAlt} />
 
 {jsonLd.map((data) => (
-  <script type="application/ld+json" set:html={JSON.stringify(data)} />
+  <script type="application/ld+json" set:html={JSON.stringify(data).replace(/</g, '\\u003c')} />
 ))}

@@ -710,7 +710,9 @@ static int tsf_load_presets(tsf* res, struct tsf_hydra *hydra, unsigned int font
 	enum { GenInstrument = 41, GenKeyRange = 43, GenVelRange = 44, GenSampleID = 53 };
 	// Read each preset.
 	struct tsf_hydra_phdr *pphdr, *pphdrMax;
+	if (hydra->phdrNum < 1 || fontSampleCount == 0) return 0;
 	res->presetNum = hydra->phdrNum - 1;
+	if (res->presetNum == 0) { res->presets = TSF_NULL; return 1; }
 	res->presets = (struct tsf_preset*)TSF_MALLOC(res->presetNum * sizeof(struct tsf_preset));
 	if (!res->presets) return 0;
 	else { int i; for (i = 0; i != res->presetNum; i++) res->presets[i].regions = TSF_NULL; }
@@ -737,32 +739,37 @@ static int tsf_load_presets(tsf* res, struct tsf_hydra *hydra, unsigned int font
 		preset->preset = pphdr->preset;
 		preset->regionNum = 0;
 
+		if (pphdr->presetBagNdx > pphdr[1].presetBagNdx || pphdr[1].presetBagNdx >= hydra->pbagNum) continue;
+
 		//count regions covered by this preset
 		for (ppbag = hydra->pbags + pphdr->presetBagNdx, ppbagEnd = hydra->pbags + pphdr[1].presetBagNdx; ppbag != ppbagEnd; ppbag++)
 		{
 			unsigned char plokey = 0, phikey = 127, plovel = 0, phivel = 127;
 			struct tsf_hydra_pgen *ppgen, *ppgenEnd; struct tsf_hydra_inst *pinst; struct tsf_hydra_ibag *pibag, *pibagEnd; struct tsf_hydra_igen *pigen, *pigenEnd;
+			if (ppbag->genNdx > ppbag[1].genNdx || ppbag[1].genNdx > hydra->pgenNum) continue;
 			for (ppgen = hydra->pgens + ppbag->genNdx, ppgenEnd = hydra->pgens + ppbag[1].genNdx; ppgen != ppgenEnd; ppgen++)
 			{
 				if (ppgen->genOper == GenKeyRange) { plokey = ppgen->genAmount.range.lo; phikey = ppgen->genAmount.range.hi; continue; }
 				if (ppgen->genOper == GenVelRange) { plovel = ppgen->genAmount.range.lo; phivel = ppgen->genAmount.range.hi; continue; }
 				if (ppgen->genOper != GenInstrument) continue;
-				if (ppgen->genAmount.wordAmount >= hydra->instNum) continue;
+				if ((int)ppgen->genAmount.wordAmount + 1 >= hydra->instNum) continue;
 				pinst = hydra->insts + ppgen->genAmount.wordAmount;
+				if (pinst->instBagNdx > pinst[1].instBagNdx || pinst[1].instBagNdx >= hydra->ibagNum) continue;
 				for (pibag = hydra->ibags + pinst->instBagNdx, pibagEnd = hydra->ibags + pinst[1].instBagNdx; pibag != pibagEnd; pibag++)
 				{
 					unsigned char ilokey = 0, ihikey = 127, ilovel = 0, ihivel = 127;
+					if (pibag->instGenNdx > pibag[1].instGenNdx || pibag[1].instGenNdx > hydra->igenNum) continue;
 					for (pigen = hydra->igens + pibag->instGenNdx, pigenEnd = hydra->igens + pibag[1].instGenNdx; pigen != pigenEnd; pigen++)
 					{
 						if (pigen->genOper == GenKeyRange) { ilokey = pigen->genAmount.range.lo; ihikey = pigen->genAmount.range.hi; continue; }
 						if (pigen->genOper == GenVelRange) { ilovel = pigen->genAmount.range.lo; ihivel = pigen->genAmount.range.hi; continue; }
-						if (pigen->genOper == GenSampleID && ihikey >= plokey && ilokey <= phikey && ihivel >= plovel && ilovel <= phivel) preset->regionNum++;
+						if (pigen->genOper == GenSampleID && pigen->genAmount.wordAmount < hydra->shdrNum && ihikey >= plokey && ilokey <= phikey && ihivel >= plovel && ilovel <= phivel) preset->regionNum++;
 					}
 				}
 			}
 		}
 
-		preset->regions = (struct tsf_region*)TSF_MALLOC(preset->regionNum * sizeof(struct tsf_region));
+		preset->regions = (struct tsf_region*)TSF_MALLOC((preset->regionNum ? preset->regionNum : 1) * sizeof(struct tsf_region));
 		if (!preset->regions)
 		{
 			int i; for (i = 0; i != res->presetNum; i++) TSF_FREE(res->presets[i].regions);
@@ -778,6 +785,8 @@ static int tsf_load_presets(tsf* res, struct tsf_hydra *hydra, unsigned int font
 			struct tsf_region presetRegion = globalRegion;
 			int hadGenInstrument = 0;
 
+			if (ppbag->genNdx > ppbag[1].genNdx || ppbag[1].genNdx > hydra->pgenNum) continue;
+
 			// Generators.
 			for (ppgen = hydra->pgens + ppbag->genNdx, ppgenEnd = hydra->pgens + ppbag[1].genNdx; ppgen != ppgenEnd; ppgen++)
 			{
@@ -786,20 +795,24 @@ static int tsf_load_presets(tsf* res, struct tsf_hydra *hydra, unsigned int font
 				{
 					struct tsf_region instRegion;
 					tsf_u16 whichInst = ppgen->genAmount.wordAmount;
-					if (whichInst >= hydra->instNum) continue;
+					if ((int)whichInst + 1 >= hydra->instNum) continue;
 
 					tsf_region_clear(&instRegion, TSF_FALSE);
 					pinst = &hydra->insts[whichInst];
+					if (pinst->instBagNdx > pinst[1].instBagNdx || pinst[1].instBagNdx >= hydra->ibagNum) continue;
 					for (pibag = hydra->ibags + pinst->instBagNdx, pibagEnd = hydra->ibags + pinst[1].instBagNdx; pibag != pibagEnd; pibag++)
 					{
 						// Generators.
 						struct tsf_region zoneRegion = instRegion;
 						int hadSampleID = 0;
+						if (pibag->instGenNdx > pibag[1].instGenNdx || pibag[1].instGenNdx > hydra->igenNum) continue;
 						for (pigen = hydra->igens + pibag->instGenNdx, pigenEnd = hydra->igens + pibag[1].instGenNdx; pigen != pigenEnd; pigen++)
 						{
 							if (pigen->genOper == GenSampleID)
 							{
 								struct tsf_hydra_shdr* pshdr;
+								if (pigen->genAmount.wordAmount >= hydra->shdrNum) continue;
+								if (region_index >= preset->regionNum) continue;
 
 								//preset region key and vel ranges are a filter for the zone regions
 								if (zoneRegion.hikey < presetRegion.lokey || zoneRegion.lokey > presetRegion.hikey) continue;
@@ -820,19 +833,24 @@ static int tsf_load_presets(tsf* res, struct tsf_hydra *hydra, unsigned int font
 								zoneRegion.delayModLFO = (zoneRegion.delayModLFO < -11950.0f ? 0.0f : tsf_timecents2Secsf(zoneRegion.delayModLFO));
 								zoneRegion.delayVibLFO = (zoneRegion.delayVibLFO < -11950.0f ? 0.0f : tsf_timecents2Secsf(zoneRegion.delayVibLFO));
 
-								// Fixup sample positions
+								// Fixup sample positions (clamped so linear interpolation pos+1 never reads OOB)
 								pshdr = &hydra->shdrs[pigen->genAmount.wordAmount];
 								zoneRegion.offset += pshdr->start;
 								zoneRegion.end += pshdr->end;
 								zoneRegion.loop_start += pshdr->startLoop;
 								zoneRegion.loop_end += pshdr->endLoop;
 								if (pshdr->endLoop > 0) zoneRegion.loop_end -= 1;
-								if (zoneRegion.loop_end > fontSampleCount) zoneRegion.loop_end = fontSampleCount;
+								{
+									unsigned int maxSample = fontSampleCount > 1 ? fontSampleCount - 1 : 0;
+									if (zoneRegion.end && zoneRegion.end < maxSample) zoneRegion.end++;
+									else zoneRegion.end = maxSample;
+									if (zoneRegion.offset > zoneRegion.end) zoneRegion.offset = zoneRegion.end;
+									if (zoneRegion.loop_end > zoneRegion.end) zoneRegion.loop_end = zoneRegion.end;
+									if (zoneRegion.loop_start > zoneRegion.loop_end) zoneRegion.loop_start = zoneRegion.loop_end;
+								}
 								if (zoneRegion.pitch_keycenter == -1) zoneRegion.pitch_keycenter = pshdr->originalPitch;
 								zoneRegion.tune += pshdr->pitchCorrection;
 								zoneRegion.sample_rate = pshdr->sampleRate;
-								if (zoneRegion.end && zoneRegion.end < fontSampleCount) zoneRegion.end++;
-								else zoneRegion.end = fontSampleCount;
 
 								preset->regions[region_index] = zoneRegion;
 								region_index++;
@@ -993,8 +1011,11 @@ static int tsf_load_samples(void** pRawBuffer, float** pFloatBuffer, unsigned in
 	// Inline convert the samples from short to float
 	float *res, *out; const short *in;
 	(void)pRawBuffer;
+	// Cap chunk size so *pSmplCount * sizeof(float) cannot overflow 32-bit size_t
+	// (WASM32 / 32-bit ARM).
+	if (chunkSmpl->size < (unsigned int)sizeof(short) || chunkSmpl->size > 0x3FFFFFFFu) return 0;
 	*pSmplCount = chunkSmpl->size / (unsigned int)sizeof(short);
-	*pFloatBuffer = (float*)TSF_MALLOC(*pSmplCount * sizeof(float));
+	*pFloatBuffer = (float*)TSF_MALLOC((size_t)(*pSmplCount) * sizeof(float));
 	if (!*pFloatBuffer || !stream->read(stream->data, *pFloatBuffer, chunkSmpl->size)) return 0;
 	for (res = *pFloatBuffer, out = res + *pSmplCount, in = (short*)res + *pSmplCount; out != res;)
 		*(--out) = (float)(*(--in) / 32767.0);
