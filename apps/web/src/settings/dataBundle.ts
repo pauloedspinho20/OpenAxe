@@ -122,6 +122,7 @@ export interface DataBundle {
   checkForUpdates?: boolean
   /** Settings → Sound → Match new blocks. Restores as off. */
   matchNewBlocks?: boolean
+  oversampleCaptures?: boolean
   /**
    * The MIDI sound engine for tab playback. The SoundFont files themselves are
    * cached assets and already ride in `assets`; without this list they would
@@ -262,6 +263,7 @@ export async function buildDataBundle(): Promise<DataBundle> {
     powerOnMuted: settings.powerOnMuted,
     checkForUpdates: settings.checkForUpdates,
     matchNewBlocks: settings.matchNewBlocks,
+    oversampleCaptures: settings.oversampleCaptures,
     sound: {
       midiEngine: settings.midiEngine,
       activeSoundFontId: settings.activeSoundFontId,
@@ -326,6 +328,7 @@ function validateBundle(value: unknown): DataBundle {
     powerOnMuted: typeof v.powerOnMuted === 'boolean' ? v.powerOnMuted : false,
     checkForUpdates: typeof v.checkForUpdates === 'boolean' ? v.checkForUpdates : true,
     matchNewBlocks: typeof v.matchNewBlocks === 'boolean' ? v.matchNewBlocks : false,
+    oversampleCaptures: typeof v.oversampleCaptures === 'boolean' ? v.oversampleCaptures : false,
     ...optional('sound', validateSound(v.sound)),
     ...optional('tempo', validateTempo(v.tempo)),
     ...optional('visuals', validateVisuals(v.visuals)),
@@ -407,6 +410,7 @@ export async function importDataBundle(bundle: DataBundle): Promise<void> {
   settings.setPowerOnMuted(bundle.powerOnMuted ?? false)
   settings.setCheckForUpdates(bundle.checkForUpdates ?? true)
   settings.setMatchNewBlocks(bundle.matchNewBlocks ?? false)
+  settings.setOversampleCaptures(bundle.oversampleCaptures ?? false)
   if (bundle.sound) {
     useSettingsStore.setState({
       midiEngine: bundle.sound.midiEngine,

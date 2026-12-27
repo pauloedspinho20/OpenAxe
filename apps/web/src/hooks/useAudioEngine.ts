@@ -5,6 +5,7 @@ import { bindGraphRig } from '../engine/bindGraphRig'
 import { useGraphStore } from '../state/graphStore'
 import { usesRelayHardware } from '../engine/blocks/relays'
 import { diInputGain, useIOStore } from '../state/ioStore'
+import { useSettingsStore } from '../state/settingsStore'
 import { isMicFeedbackMuted, liveInputGain } from '../audio/micFeedbackGuard'
 import { refreshAudioDevices } from './useAudioIO'
 import {
@@ -614,6 +615,8 @@ export function useWebAudioEngine() {
         contextRef.current = context
         rigRef.current = rig
 
+        // Before the first capture loads, so that none has to load twice.
+        rig.setModelOversampling(useSettingsStore.getState().oversampleCaptures)
         unbindRef.current = bindGraphRig(useGraphStore, rig)
 
         const analyser = new AnalyserNode(context, { fftSize: 256, smoothingTimeConstant: 0.6 })

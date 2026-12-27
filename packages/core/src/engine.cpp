@@ -1269,6 +1269,31 @@ void AudioEngine::SetBypassKeepsTime(bool keeps_time) {
   for (auto& [id, state] : block_states_) ConfigureDryDelay(*state);
 }
 
+void AudioEngine::SetModelOversampling(bool on) {
+  if (model_oversampling_ == on) return;
+  model_oversampling_ = on;
+  const bool prepared = max_block_size_ > 0;
+  if (prepared) usual_model_latency_ = dsp::NamAmp::UsualLatency(sample_rate_, max_block_size_, on);
+  steady_load_ = -1.0f;
+  for (auto& [id, state] : block_states_) {
+    if (!IsAmpFamily(state->kind)) continue;
+    for (auto& lane : state->lane_owners) {
+      auto* const amp = lane ? std::get_if<dsp::NamAmp>(&lane->dsp) : nullptr;
+      if (!amp) continue;
+      amp->SetOversampling(on);
+      if (prepared) amp->Reset(sample_rate_, max_block_size_);
+      lane->cost = -1.0f;
+    }
+    if (!prepared) continue;
+    if (state->channels) {
+      PrepareChannelLanes(*state);
+    } else {
+      AlignModels(*state);
+    }
+  }
+  if (prepared) RecomputeRouting();
+}
+
 void AudioEngine::DelayDry(BlockState& state, int start, int len) {
   const int size = static_cast<int>(state.dry_delay_l.size());
   float* const in_l = &state.input_l[0][static_cast<size_t>(start)];
@@ -1848,7 +1873,7 @@ BlockId AudioEngine::AddBlock(graph::BlockKind kind, int row, int col) {
     state->relay_link.store(highest + 1, std::memory_order_relaxed);
   }
   if (IsAmpFamily(kind)) {
-    state->Edit().lane.dsp.emplace<dsp::NamAmp>();
+    state->Edit().lane.dsp.emplace<dsp::NamAmp>().SetOversampling(model_oversampling_);
     state->Edit().lane.param_count.store(kAmpParamCount, std::memory_order_relaxed);
   }
 #if OPENAXE_BLOCK_REVERB_COMPILED
@@ -2364,7 +2389,7 @@ void AudioEngine::ClearTopology() {
 // value changes. Allocates - not real-time safe.
 void AudioEngine::Reset(double sample_rate, int max_block_size) {
   if (sample_rate != sample_rate_ || max_block_size != max_block_size_) {
-    usual_model_latency_ = dsp::NamAmp::UsualLatency(sample_rate, max_block_size);
+    usual_model_latency_ = dsp::NamAmp::UsualLatency(sample_rate, max_block_size, model_oversampling_);
   }
   sample_rate_ = sample_rate;
   max_block_size_ = max_block_size;
@@ -4356,6 +4381,7 @@ void AudioEngine::ImportSessionStateFrom(const AudioEngine& other) {
   tuner_muted_.store(other.tuner_muted_.load(std::memory_order_relaxed), std::memory_order_relaxed);
   bar_clock_.store(other.bar_clock_.load(std::memory_order_relaxed), std::memory_order_relaxed);
   SetBypassKeepsTime(other.bypass_keeps_time_);
+  SetModelOversampling(other.model_oversampling_);
   rail_aux_hw_bypass_.store(other.rail_aux_hw_bypass_.load(std::memory_order_relaxed),
                             std::memory_order_relaxed);
   rail_audition_port_.store(other.rail_audition_port_.load(std::memory_order_relaxed),
@@ -5063,7 +5089,7 @@ std::unique_ptr<AudioEngine::Lane> AudioEngine::NewVoice(const Lane& like) const
     lane->cab = std::make_unique<CabVoice>();
     if (sample_rate_ > 0.0) lane->cab->Reset(sample_rate_);
   } else {
-    lane->dsp.emplace<dsp::NamAmp>();
+    lane->dsp.emplace<dsp::NamAmp>().SetOversampling(model_oversampling_);
     if (sample_rate_ > 0.0) lane->tone.Reset(sample_rate_);
   }
   lane->param_count.store(like.param_count.load(std::memory_order_relaxed), std::memory_order_relaxed);
@@ -5336,6 +5362,10 @@ std::unique_ptr<AudioEngine::PreparedAsset> AudioEngine::PreparedAsset::Ir(std::
   return std::unique_ptr<PreparedAsset>(new PreparedAsset(std::move(state)));
 }
 
+void AudioEngine::PreparedAsset::SetModelOversampling(bool on) {
+  if (auto* amp = std::get_if<dsp::NamAmp>(&state_->lane->dsp)) amp->SetOversampling(on);
+}
+
 AudioEngine::PreparedAsset::Status AudioEngine::PreparedAsset::Step() {
   State& s = *state_;
   if (s.status != Status::kMore) return s.status;
@@ -5408,6 +5438,12 @@ AudioEngine::CommitResult AudioEngine::CommitAsset(BlockId id, int channel, std:
   PreparedAsset::State& ready = *asset->state_;
   if (ready.is_ir ? state->kind != graph::BlockKind::kCab : !IsAmpFamily(state->kind)) return CommitResult::kRejected;
   if (ready.sample_rate != sample_rate_ || ready.max_block_size != max_block_size_) return CommitResult::kRejected;
+  if (auto* amp = std::get_if<dsp::NamAmp>(&ready.lane->dsp); amp && amp->Oversampling() != model_oversampling_) {
+    if (!suspended && amp->HasModel()) return CommitResult::kNeedsSuspend;
+    amp->SetOversampling(model_oversampling_);
+    amp->Reset(sample_rate_, max_block_size_);
+    ready.lane->cost = -1.0f;
+  }
   const auto finish = [&](ChannelSettings& settings) {
     settings.asset_name = asset->name;
     settings.asset_path = asset->path;

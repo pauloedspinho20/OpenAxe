@@ -58,6 +58,7 @@ import { useEngineVersion } from './state/engineVersion'
 import { useTempoSync } from './hooks/useTempoSync'
 import { useMetronome } from './hooks/useMetronome'
 import { useGlobalMixerSync } from './hooks/useGlobalMixerSync'
+import { useCaptureOversamplingSync } from './hooks/useCaptureOversampling'
 import { hasGlobalMixerAlert, useGlobalMixerStore } from './state/globalMixerStore'
 import { useIsMobile, useIsPhone } from './hooks/useViewport'
 import { ViewActiveContext } from './hooks/viewActive'
@@ -163,6 +164,7 @@ function App() {
   useTempoSync()
   useMetronome(engine.rig)
   useGlobalMixerSync(engine.rig, engine.diPlaying)
+  useCaptureOversamplingSync(engine.rig)
   const globalMixerOpen = useGlobalMixerStore((s) => s.isOpen)
   const toggleGlobalMixer = useGlobalMixerStore((s) => s.toggle)
   const closeGlobalMixer = useGlobalMixerStore((s) => s.close)

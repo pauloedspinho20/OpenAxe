@@ -31,6 +31,7 @@
 #include <string_view>
 
 #include "internal/k_weighting.h"
+#include "internal/model_oversampler.h"
 
 #include "NAM/container.h"
 #include "NAM/dsp.h"
@@ -116,6 +117,10 @@ double RateOf(nam::DSP& model) {
   return rate > 0.0 ? rate : kNamAssumedSampleRate;
 }
 
+int OversamplingLatency(double model_rate, double engine_rate) {
+  return static_cast<int>(std::lround(ModelOversampler::kLatency * engine_rate / model_rate));
+}
+
 }  // namespace
 
 // Mono, filter half-width 12 - the NAM plugin's own choice (A=12): about a
@@ -183,9 +188,11 @@ std::optional<NamLoadError> NamAmp::LoadModelFromJson(const std::string& json_te
   std::unique_ptr<nam::DSP> loaded;
   nam::dspData config;
   std::optional<float> level_db;
+  std::unique_ptr<nam::DSP> twin;
   try {
     loaded = nam::get_dsp(parsed, config);
     if (loaded) {
+      if (oversampling_ && !loaded->SupportsArbitrarySampleRate()) twin = nam::get_dsp(parsed);
       const auto copy = nam::get_dsp(parsed);
       copy->Reset(RateOf(*copy), kLevelFramesPerStep);
       LevelMeter meter;
@@ -201,6 +208,7 @@ std::optional<NamLoadError> NamAmp::LoadModelFromJson(const std::string& json_te
   if (!loaded) return NamLoadError::kInvalidFormat;
 
   AdoptModel(std::move(loaded), config);
+  twin_ = std::move(twin);
   level_db_ = level_db;
   // Retain only once the model is genuinely adopted - a failed load must not
   // leave a stale source behind for serialization to embed (#120).
@@ -213,6 +221,8 @@ std::optional<NamLoadError> NamAmp::LoadModelFromJson(const std::string& json_te
 // disagree about what a loaded model reports.
 void NamAmp::AdoptModel(std::unique_ptr<nam::DSP> loaded, const nam::dspData& config) {
   dsp_ = std::move(loaded);
+  twin_.reset();
+  oversampler_.reset();
   // A converter sized for the previous capture's rate is wrong for this one;
   // the caller's Reset() (required after every load) builds the right one.
   resampler_.reset();
@@ -246,12 +256,25 @@ void NamAmp::AdoptModel(std::unique_ptr<nam::DSP> loaded, const nam::dspData& co
 // passes audio through unchanged. Frees - not real-time safe.
 void NamAmp::UnloadModel() {
   dsp_.reset();
+  twin_.reset();
+  oversampler_.reset();
   resampler_.reset();
   processing_sample_rate_ = 0.0;
   info_ = NamModelInfo{};
   slim_size_ = 1.0;
   level_db_.reset();
   source_json_.clear();
+}
+
+void NamAmp::SetOversampling(bool on) {
+  if (oversampling_ == on) return;
+  oversampling_ = on;
+  twin_.reset();
+  oversampler_.reset();
+  if (!on || !dsp_ || dsp_->SupportsArbitrarySampleRate()) return;
+  // It loaded once, so it does again.
+  twin_ = nam::get_dsp(nlohmann::json::parse(source_json_));
+  if (info_.is_slimmable) SetSlimSize(slim_size_);
 }
 
 // Whether a capture is currently loaded (a block with none is a passthrough).
@@ -268,9 +291,12 @@ void NamAmp::Reset(double sample_rate, int max_buffer_size) { Prepare(sample_rat
 
 void NamAmp::Prepare(double sample_rate, int max_buffer_size, bool settle) {
   resampler_.reset();
+  oversampler_.reset();
   processing_sample_rate_ = 0.0;
   if (!dsp_) return;
   dsp_->SetPrewarmOnReset(settle);
+  if (twin_) twin_->SetPrewarmOnReset(settle);
+  engine_sample_rate_ = sample_rate;
 
   const double model_rate =
       info_.sample_rate > 0.0 ? info_.sample_rate : kNamAssumedSampleRate;
@@ -281,6 +307,7 @@ void NamAmp::Prepare(double sample_rate, int max_buffer_size, bool settle) {
     dsp_->Reset(sample_rate, max_buffer_size);
     processing_sample_rate_ = sample_rate;
     model_max_block_ = max_buffer_size;
+    PrepareTwin();
     return;
   }
 
@@ -298,21 +325,30 @@ void NamAmp::Prepare(double sample_rate, int max_buffer_size, bool settle) {
   resampler_ = std::move(resampler);
   processing_sample_rate_ = model_rate;
   model_max_block_ = model_max_block;
+  PrepareTwin();
 }
 
-int NamAmp::UsualLatency(double sample_rate, int max_buffer_size) {
-  if (!(sample_rate > 0.0) || max_buffer_size <= 0 ||
-      std::abs(kNamAssumedSampleRate - sample_rate) < kSameRateTolerance) {
-    return 0;
-  }
+void NamAmp::PrepareTwin() {
+  if (!twin_) return;
+  twin_->Reset(processing_sample_rate_, model_max_block_);
+  oversampler_ = std::make_unique<ModelOversampler>(model_max_block_);
+}
+
+int NamAmp::UsualLatency(double sample_rate, int max_buffer_size, bool oversampling) {
+  if (!(sample_rate > 0.0) || max_buffer_size <= 0) return 0;
+  const int oversampler = oversampling ? OversamplingLatency(kNamAssumedSampleRate, sample_rate) : 0;
+  if (std::abs(kNamAssumedSampleRate - sample_rate) < kSameRateTolerance) return oversampler;
   const auto resampler = std::make_unique<NamResampler>(kNamAssumedSampleRate);
   std::lock_guard<std::mutex> lock(ResamplerConstructionMutex());
   resampler->container.Reset(sample_rate, max_buffer_size);
-  return resampler->container.GetLatency();
+  return resampler->container.GetLatency() + oversampler;
 }
 
 int NamAmp::ResamplingLatency() const {
-  return resampler_ ? resampler_->container.GetLatency() : 0;
+  const int converter = resampler_ ? resampler_->container.GetLatency() : 0;
+  if (!oversampler_) return converter;
+  return converter + (resampler_ ? OversamplingLatency(processing_sample_rate_, engine_sample_rate_)
+                                 : ModelOversampler::kLatency);
 }
 
 // Run `num_frames` of mono audio through the model in place of the input.
@@ -330,13 +366,24 @@ void NamAmp::Process(const float* input, float* output, int num_frames) {
     // Up/down-convert around the model. The callback captures one pointer, so
     // the container's std::function holds it inline (no allocation), and the
     // container's buffers were all sized in Reset().
-    nam::DSP* model = dsp_.get();
     resampler_->container.ProcessBlock(
         in_ptrs, out_ptrs, num_frames,
-        [model](float** in, float** out, int n) { model->process(in, out, n); });
+        [this](float** in, float** out, int n) { Play(in[0], out[0], n); });
     return;
   }
-  dsp_->process(in_ptrs, out_ptrs, num_frames);
+  Play(in_ptrs[0], output, num_frames);
+}
+
+// At the model's own rate.
+void NamAmp::Play(float* input, float* output, int num_frames) {
+  const auto run = [](nam::DSP& model) {
+    return [&model](float* in, float* out, int n) { model.process(&in, &out, n); };
+  };
+  if (oversampler_) {
+    oversampler_->Process(input, output, num_frames, run(*dsp_), run(*twin_));
+  } else {
+    run(*dsp_)(input, output, num_frames);
+  }
 }
 
 // Pick a slimmed variant of a slimmable capture (see
@@ -349,6 +396,7 @@ void NamAmp::SetSlimSize(double value) {
     slimmable->SetSlimmableSize(value);
     slim_size_ = value;
   }
+  if (auto* slimmable = dynamic_cast<nam::SlimmableModel*>(twin_.get())) slimmable->SetSlimmableSize(value);
 }
 
 // Override the capture's input calibration, in dBu. Note NAMCore flips its own
@@ -390,7 +438,7 @@ bool IsSpace(char c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r'; }
 }  // namespace
 
 struct NamModelLoader::State {
-  enum class Stage { kText, kParse, kBuildCopy, kSettleCopy, kMeasure, kBuild, kPrepare, kSettle, kDone, kFailed };
+  enum class Stage { kText, kParse, kBuildCopy, kSettleCopy, kMeasure, kBuildTwin, kBuild, kPrepare, kSettle, kSettleTwin, kDone, kFailed };
 
   NamAmp& into;
   std::string text;
@@ -413,6 +461,7 @@ struct NamModelLoader::State {
   std::vector<float> silence, out;
   int frames_left = 0, frames_run = 0;
   std::unique_ptr<nam::DSP> copy;  // the one to measure
+  std::unique_ptr<nam::DSP> twin;  // see NamAmp::twin_
   LevelMeter meter;
   std::optional<float> level_db;
   double seconds = 0.0;
@@ -503,7 +552,7 @@ struct NamModelLoader::State {
     }
   }
 
-  bool building_copy() const { return stage == Stage::kBuildCopy; }
+  bool building_copy() const { return stage != Stage::kBuild; }
 
   // Its fields, as nam::get_dsp would read them, but for a container's models.
   bool Read(nlohmann::json& model, nam::dspData& data) {
@@ -581,6 +630,10 @@ struct NamModelLoader::State {
       loaded = BuildOne(document);
     }
     if (!loaded) throw std::runtime_error("not a model");
+    if (stage == Stage::kBuildTwin) {
+      twin = std::move(loaded);
+      return true;
+    }
     if (building_copy()) {
       copy = std::move(loaded);
       copy->SetPrewarmOnReset(false);
@@ -595,6 +648,8 @@ struct NamModelLoader::State {
   }
 
   void PrepareModel() {
+    into.twin_ = std::move(twin);
+    if (into.twin_) into.twin_->SetPrewarmOnReset(false);
     if (slim_size >= 0.0 && into.info_.is_slimmable) {
       into.dsp_->SetPrewarmOnReset(false);
       into.SetSlimSize(slim_size);
@@ -604,6 +659,12 @@ struct NamModelLoader::State {
     // blocks, which are shorter when the engine runs faster.
     UseBuffer(*into.dsp_, std::max(1, std::min(into.model_max_block_, kSettleFramesPerStep)));
     frames_left = std::max(into.dsp_->GetPrewarmSamples(), kMinTimedFrames);
+  }
+
+  void Finish() {
+    into.level_db_ = level_db;
+    into.source_json_ = std::move(text);
+    stage = Stage::kDone;
   }
 
   void UseBuffer(nam::DSP& model, int frames) {
@@ -657,10 +718,13 @@ NamModelLoader::Status NamModelLoader::Step() {
       case Stage::kMeasure:
         if (!s.meter.Step(*s.copy, kLevelFramesPerStep)) break;
         s.level_db = s.meter.LevelDb();
+        s.stage = s.into.oversampling_ && !s.copy->SupportsArbitrarySampleRate() ? Stage::kBuildTwin : Stage::kBuild;
         s.copy.reset();
         s.frames_run = 0;
         s.seconds = 0.0;
-        s.stage = Stage::kBuild;
+        break;
+      case Stage::kBuildTwin:
+        if (s.Build()) s.stage = Stage::kBuild;
         break;
       case Stage::kBuild:
         if (s.Build()) s.stage = Stage::kPrepare;
@@ -673,9 +737,19 @@ NamModelLoader::Status NamModelLoader::Step() {
         s.Settle(*s.into.dsp_);
         if (s.frames_left > 0) break;
         s.into.dsp_->SetPrewarmOnReset(true);
-        s.into.level_db_ = s.level_db;
-        s.into.source_json_ = std::move(s.text);
-        s.stage = Stage::kDone;
+        if (s.into.twin_) {
+          s.frames_left = s.frames_run;
+          s.stage = Stage::kSettleTwin;
+          break;
+        }
+        s.Finish();
+        break;
+      case Stage::kSettleTwin:
+        s.Settle(*s.into.twin_);
+        if (s.frames_left > 0) break;
+        s.into.twin_->SetPrewarmOnReset(true);
+        s.frames_run /= 2;  // both play at once, so what they cost adds up
+        s.Finish();
         break;
       case Stage::kDone:
       case Stage::kFailed: break;

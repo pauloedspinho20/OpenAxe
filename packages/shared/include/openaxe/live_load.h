@@ -38,6 +38,9 @@ LiveLoad LoadLive(const LiveGraph& live, int32_t block_id, int32_t channel, Begi
     int32_t block = 0;
     live.format(&rate, &block);
     OpenAxeAsset* const asset = begin(rate, block);
+    live.run(false, [&](OpenAxeGraph* graph) {
+      openaxe_asset_set_oversampling(asset, openaxe_get_model_oversampling(graph));
+    });
     if (openaxe_asset_finish(asset) != 1) {
       openaxe_asset_destroy(asset);
       return LiveLoad::kBadFile;

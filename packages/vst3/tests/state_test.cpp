@@ -270,7 +270,34 @@ static void TestRestoredIdsMatchGraph() {
   std::printf("  restored ids match the graph: ok\n");
 }
 
+// Whether captures are oversampled (issue #574) comes back with the project. A factory
+// preset or an older project says nothing about it, and changes nothing.
+static void TestOversamplingIsSaved() {
+  auto* g = openaxe_graph_create();
+  openaxe_reset(g, 48000, 512);
+  openaxe_add_block(g, OPENAXE_BLOCK_AMP, 0, 1);
+  const std::string plain = openaxe_vst3::state::SerializeForHost(g);
+  const std::string off = openaxe_vst3::state::WithOversampling(g, plain);
+  openaxe_set_model_oversampling(g, 1);
+  const std::string on = openaxe_vst3::state::WithOversampling(g, plain);
+  auto* h = openaxe_graph_create();
+  const auto restored = [&](const std::string& doc) {
+    openaxe_vst3::state::Restore(h, doc, 48000.0, 512);
+    return openaxe_get_model_oversampling(h);
+  };
+  CHECK(restored(plain) == 0);
+  CHECK(restored(on) == 1);
+  CHECK(openaxe_get_rig_latency(h) == 0);  // the amp is not connected
+  CHECK(restored(plain) == 1);
+  CHECK(restored("{broken") == 1);
+  CHECK(restored(off) == 0);
+  CHECK(openaxe_vst3::state::WithOversampling(g, "nope") == "nope");
+  openaxe_graph_destroy(h);
+  openaxe_graph_destroy(g);
+}
+
 int main(){
+  TestOversamplingIsSaved();
   TestRestoredIdsMatchGraph();
   TestHostChunkIsSelfContained();
   TestPortableJsonRoundTrip();

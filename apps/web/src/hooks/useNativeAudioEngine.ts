@@ -378,6 +378,10 @@ export function useNativeAudioEngine() {
           useIOStore.setState({ inputChannel: opened.inputChannel })
         }
 
+        if ('modelOversampling' in opened && typeof opened.modelOversampling === 'boolean') {
+          useSettingsStore.getState().setInstanceOversampling(opened.modelOversampling)
+        }
+
         // SAMPLE_RATE is only a last-resort fallback: the host's real rate
         // wins wherever the bridge reports one.
         const actualRate =
@@ -460,6 +464,11 @@ export function useNativeAudioEngine() {
         const { hasChannels, blocks } = useGraphStore.getState()
         await rig.enableScenes(known, hasChannels, known && blocks)
 
+        // Before the first capture loads, so that none has to load twice. A plugin
+        // instance has its own, adopted in openAndStart.
+        if (shellOwnsAudioDevice()) {
+          rig.setModelOversampling(useSettingsStore.getState().oversampleCaptures)
+        }
         unbindRef.current = bindGraphRig(useGraphStore, rig)
 
         if (opts?.noSound) {

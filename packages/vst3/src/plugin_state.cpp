@@ -4,6 +4,8 @@
 #include <fstream>
 #include <vector>
 
+#include <nlohmann/json.hpp>
+
 #include "openaxe/api.h"
 
 namespace openaxe_vst3::state {
@@ -21,11 +23,22 @@ std::string Serialize(OpenAxeGraph* graph, bool embed_assets) {
   return std::string(buf.data());
 }
 
+std::string WithOversampling(OpenAxeGraph* graph, const std::string& json) {
+  auto doc = nlohmann::json::parse(json, nullptr, /*allow_exceptions=*/false);
+  if (!graph || !doc.is_object()) return json;
+  doc["modelOversampling"] = openaxe_get_model_oversampling(graph) == 1;
+  return doc.dump();
+}
+
 int Restore(OpenAxeGraph* graph, const std::string& json, double sample_rate,
             int max_block_size) {
   if (!graph) return OPENAXE_LOAD_STATE_BAD_DOCUMENT;
   const auto result = openaxe_load_state(graph, json.c_str());
   if (result == OPENAXE_LOAD_STATE_OK) {
+    const auto doc = nlohmann::json::parse(json, nullptr, /*allow_exceptions=*/false);
+    if (const auto it = doc.find("modelOversampling"); it != doc.end() && it->is_boolean()) {
+      openaxe_set_model_oversampling(graph, it->get<bool>() ? 1 : 0);
+    }
     // Single reset after the topology has been rebuilt — not one per block
     // (#62). The caller already holds the suspend handshake, so this is safe.
     if (max_block_size <= 0) max_block_size = 512;
