@@ -7,6 +7,39 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-27
+### Added
+- feat: optional true-peak limiter on the outputs (#723) (6d8b68a)
+- feat(dsp): block DC on every output (#573) (a616046)
+- feat(plugin): tell the DAW how late the rig plays (#723) (ae482c6)
+- feat(dsp): line up OUT 1-4, with a lowest latency switch per output (#723) (b547a62)
+- feat(web): make the phone RIG feel like an app (c907036)
+
+### Fixed
+- fix(dsp): count an amp's resampler delay without channels too (#723) (b628d7c)
+- fix(dsp): glide master and port levels instead of jumping (#723) (0dfdb14)
+- fix(dsp): make the Rotary stereo, in tune and free of its midrange notch (#620) (e5e6c1b)
+- fix(dsp): clean up the Spring reverb's drive, DC and pre-delay (#621) (cf1c577)
+- fix(dsp): give the Flanger an even sweep, safe feedback and a Polarity control (#624) (9b2f580)
+- fix(dsp): keep harmonic tremolo in phase with the dry signal, add quality checks (#625) (da2b64b)
+- fix(dsp): upgrade Tremolo harmonic LR4 crossover, fixed-time square edges, and rate smoothing (#625) (8fafd60)
+- fix(dsp): upgrade Flanger with clamped bipolar feedback, exponential sweep, and feedback damping (#624) (0f537e0)
+- fix(dsp): eliminate Spring Reverb DC runaway and upgrade to ADAA1 drive + 6-stage dispersion (#621) (7253503)
+- fix(dsp): upgrade Rotary Leslie crossover, stereo Doppler, horn beaming, and 2x drive (#620) (fe0541f)
+
+### Changed
+- refactor(core): remove the unused rail peak metering (32e2172)
+- ci: fail on unused files and dependencies (7566700)
+- refactor(core): remove unused C functions and the tone fingerprint (4c806bd)
+- chore(web): remove unused exports, CSS classes and textures (d128f85)
+- refactor(web): remove the old Web Audio engine (9e27c2d)
+- chore: remove unused libraries and the DaisySP submodule (c17eca5)
+- chore(web): remove the unused grid artwork and p5 (49da3db)
+- docs(landing): show the new phone RIG in the guide and mockups (f55660f)
+- test(core): keep only the tremolo golden changes in #625 (b17e8a7)
+
+
+
 ## [0.25.0] - 2026-12-24
 ### Added
 - feat(landing): sharing cards for every page and device mockups (#769) (cd09acc)
