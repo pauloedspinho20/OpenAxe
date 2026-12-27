@@ -1262,8 +1262,6 @@ class AudioEngine {
     std::atomic<int> hw_code{0};
     std::atomic<float> trim{1.0f};
     std::atomic<bool> muted{false};
-    std::atomic<float> meter{0.0f};
-    int meter_hold = 0;
     GainGlide glide;  // trim and mute
   };
   struct RailOutputConfig {
@@ -1271,8 +1269,6 @@ class AudioEngine {
     std::atomic<float> level{1.0f};
     std::atomic<bool> muted{false};
     std::atomic<bool> low_latency{false};
-    std::atomic<float> meter{0.0f};
-    int meter_hold = 0;
     GainGlide glide;  // master level, this port's level, and every mute
   };
   std::array<RailInputConfig, graph::kMaxRailInputs> rail_in_cfg_;
