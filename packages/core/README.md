@@ -161,6 +161,14 @@ knobs. All channels of a block come out equally late, bypass included, however
 many of them run behind a resampler, and that delay counts in the routing. An amp
 in a rig without channels is just as late.
 
+`openaxe_set_model_oversampling` runs every capture at twice its rate (issue #574),
+which moves most of its aliasing out of hearing. A capture looks back a fixed number
+of samples, so it cannot be run faster: two copies of it take turns instead, one on
+the samples as they are and one on the points halfway between, with linear-phase
+half-band filters around them (`dsp/internal/model_oversampler.h`). That costs twice
+the CPU and 25 samples at the capture's rate, which the latency above includes. A
+`Linear` model makes no harmonics and is left alone.
+
 A cab starts a switch with its tails cleared. An IR longer than the 40 ms is
 therefore still filling up after the fade, as if the notes before the switch had
 not been played into it. An amp and a cab that change in the same scene change

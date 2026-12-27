@@ -620,7 +620,9 @@ bool OpenAxePlugin::SerializeState(iplug::IByteChunk& chunk) const {
   // document with embedded assets (issue #128). Suspend to get a consistent
   // snapshot; serialize allocates and reads topology.
   std::string json;
-  WithSuspend([&] { json = openaxe_vst3::state::SerializeForHost(graph_); });
+  WithSuspend([&] {
+    json = openaxe_vst3::state::WithOversampling(graph_, openaxe_vst3::state::SerializeForHost(graph_));
+  });
   if (json.empty()) return false;
   // Persist editor size (issue #132) alongside the rig — hosts that save the
   // chunk also save the window size; ignored when absent (defaults).

@@ -233,6 +233,15 @@ int main() {
   bridge.WindowClosed();
   CHECK(plugin.HeldMidi() == MidiHold::kNone);
 
+  // Oversampling (issue #574): the instance's own, so the window asks for it.
+  const auto oversampling = [&] { return call("getConfig", json::object())["modelOversampling"]; };
+  CHECK(oversampling() == false);
+  g_suspends = 0;
+  for (int twice = 0; twice < 2; ++twice) CHECK(call("setModelOversampling", {{"on", true}})["ok"] == true);
+  CHECK(g_suspends == 1);
+  CHECK(oversampling() == true);
+  CHECK(call("setModelOversampling", {{"on", false}})["ok"] == true);
+
   // What the DAW saves, opened in another instance.
   OpenAxeGraph* opened = openaxe_graph_create();
   CHECK(openaxe_vst3::state::Restore(opened, openaxe_vst3::state::SerializeForHost(graph), 48000.0, 128) ==

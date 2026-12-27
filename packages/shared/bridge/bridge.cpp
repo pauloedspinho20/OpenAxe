@@ -1751,6 +1751,21 @@ std::string StudioBridge::HandleSetRailOutputConfig(const std::string& req) {
   }
 }
 
+std::string StudioBridge::HandleSetModelOversampling(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json& o = args.empty() ? json::object() : args[0];
+    const int32_t on = o.value("on", false) ? 1 : 0;
+    Call([&] {
+      if (openaxe_get_model_oversampling(graph_) == on) return;
+      MutateOn(LiveTarget(), [&] { openaxe_set_model_oversampling(graph_, on); }, /*reset_after=*/false);
+    });
+    return (json{{"ok", true}}).dump();
+  } catch (const std::exception& e) {
+    return JsonError(std::string("setModelOversampling: ") + e.what());
+  }
+}
+
 std::string StudioBridge::HandleSetRailLiveState(const std::string& req) {
   try {
     const json args = ParseArgs(req);

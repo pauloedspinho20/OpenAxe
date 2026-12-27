@@ -126,6 +126,17 @@ void TestPlaying(bool channels) {
   CHECK(p.clean);
 }
 
+// With oversampling on (issue #574) a channel still loads without a pause.
+void TestOversampled() {
+  Player p(true);
+  openaxe_set_model_oversampling(p.graph, 1);
+  p.Start();
+  CHECK(openaxe::LoadModelLive(p.live, p.amp, 0, Model("wavenet.nam")) == OPENAXE_LOAD_OK);
+  p.Stop();
+  CHECK(p.pauses == 0);
+  CHECK(p.clean);
+}
+
 void TestRefusals() {
   Player p(true);
   p.Start();
@@ -170,6 +181,7 @@ void TestStopped() {
 int main() {
   TestPlaying(true);
   TestPlaying(false);
+  TestOversampled();
   TestRefusals();
   TestRateChange();
   TestStopped();

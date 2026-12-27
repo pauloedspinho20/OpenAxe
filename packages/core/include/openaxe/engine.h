@@ -566,6 +566,9 @@ class AudioEngine {
     enum class Status { kMore, kReady, kFailed };
     Status Step();
     Status Finish();  // all steps left
+    // Before the first step. A rig that is set otherwise changes it on commit, which
+    // then needs a suspend.
+    void SetModelOversampling(bool on);
     std::string name, path;  // kept with the asset, see SetModelSourceInfo
 
    private:
@@ -898,6 +901,10 @@ class AudioEngine {
   void SetRailInputConfig(int port, int hw_code, float trim, bool muted);
   void SetRailOutputConfig(int port, int hw_code, float level, bool muted);
   void SetRailOutputLowLatency(int port, bool low_latency);
+  // Run every capture in the rig at twice its rate, see dsp::NamAmp::SetOversampling.
+  // Loads each again, so Tier 2; carried across gapless switches.
+  void SetModelOversampling(bool on);
+  bool ModelOversampling() const { return model_oversampling_; }
   // How late OUT 1 is, its wait for other outputs included.
   int LatencySamples() const;
   // Only for tests that send a constant through a rig, or compare it bit by bit: false
@@ -1068,6 +1075,7 @@ class AudioEngine {
   // What a capture at the usual rate is late by here. Every amp is at least this late,
   // so that its first model can arrive without shifting the timing.
   int usual_model_latency_ = 0;
+  bool model_oversampling_ = false;
   std::atomic<float> channel_load_limit_{0.8f};
   // Audio thread only, as shares of real time: the rig without any second model
   // (negative = not measured), and the second models running in this buffer.

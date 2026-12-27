@@ -136,6 +136,15 @@ describe('components/SettingsDialog', () => {
     useSettingsStore.setState({ matchNewBlocks: false })
   })
 
+  it('turns oversampling on from the Sound tab', () => {
+    useSettingsStore.setState({ settingsTab: 'sound', oversampleCaptures: false })
+    renderDialog()
+    fireEvent.click(screen.getByRole('switch', { name: '2x oversampling' }))
+    expect(useSettingsStore.getState().oversampleCaptures).toBe(true)
+    expect(screen.queryByText(/Saved with your project/)).not.toBeInTheDocument()
+    useSettingsStore.setState({ oversampleCaptures: false })
+  })
+
   it('renders nothing when closed', () => {
     const { container } = renderDialog({ open: false })
     expect(container.textContent).not.toContain('Settings')
