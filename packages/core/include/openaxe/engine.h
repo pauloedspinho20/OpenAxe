@@ -979,6 +979,7 @@ class AudioEngine {
       }
     }
     bool Unity() const { return now == 1.0f && target == 1.0f; }
+    bool Settled() const { return now == target; }
     float Next() {
       if (now < target) now = now + step < target ? now + step : target;
       else if (now > target) now = now - step > target ? now - step : target;
@@ -1221,6 +1222,7 @@ class AudioEngine {
   std::array<std::vector<float>, graph::kMaxRailOutputs> rail_out_l_;
   std::array<std::vector<float>, graph::kMaxRailOutputs> rail_out_r_;
   std::vector<float> scene_gain_;  // the scene's output level, per sample
+  std::vector<float> port_gain_;   // one port's gain on its way to a new one, per sample
 
   struct RailInputConfig {
     std::atomic<int> hw_code{0};
@@ -1228,6 +1230,7 @@ class AudioEngine {
     std::atomic<bool> muted{false};
     std::atomic<float> meter{0.0f};
     int meter_hold = 0;
+    GainGlide glide;  // trim and mute
   };
   struct RailOutputConfig {
     std::atomic<int> hw_code{0};
@@ -1235,9 +1238,14 @@ class AudioEngine {
     std::atomic<bool> muted{false};
     std::atomic<float> meter{0.0f};
     int meter_hold = 0;
+    GainGlide glide;  // master level, this port's level, and every mute
   };
   std::array<RailInputConfig, graph::kMaxRailInputs> rail_in_cfg_;
   std::array<RailOutputConfig, graph::kMaxRailOutputs> rail_out_cfg_;
+  // Fills port_gain_ while `glide` is on its way to `target`; null once it is there.
+  const float* GlidePort(GainGlide& glide, float target, int num_frames, int glide_frames);
+  // The next buffer starts at its levels instead of gliding to them. Tier 2.
+  void RestartPortGlides();
   std::atomic<bool> rail_aux_hw_bypass_{false};
   std::atomic<int> rail_audition_port_{-1};
   std::atomic<bool> rail_live_muted_{false};
