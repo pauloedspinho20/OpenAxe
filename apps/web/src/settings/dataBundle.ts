@@ -113,13 +113,15 @@ export interface DataBundle {
   warnUnsavedPreset?: boolean
 
   // Everything below is optional: a backup made before it existed restores
-  // without it and leaves the current value alone (or, for the General-tab
+  // without it and leaves the current value alone (or, for the on/off
   // switches, the default).
 
   /** Settings → General → Power on muted. Restores as off. */
   powerOnMuted?: boolean
   /** Settings → General → Check for updates. Restores as on. */
   checkForUpdates?: boolean
+  /** Settings → Sound → Match new blocks. Restores as off. */
+  matchNewBlocks?: boolean
   /**
    * The MIDI sound engine for tab playback. The SoundFont files themselves are
    * cached assets and already ride in `assets`; without this list they would
@@ -259,6 +261,7 @@ export async function buildDataBundle(): Promise<DataBundle> {
     warnUnsavedPreset: settings.warnUnsavedPreset,
     powerOnMuted: settings.powerOnMuted,
     checkForUpdates: settings.checkForUpdates,
+    matchNewBlocks: settings.matchNewBlocks,
     sound: {
       midiEngine: settings.midiEngine,
       activeSoundFontId: settings.activeSoundFontId,
@@ -322,6 +325,7 @@ function validateBundle(value: unknown): DataBundle {
     warnUnsavedPreset: typeof v.warnUnsavedPreset === 'boolean' ? v.warnUnsavedPreset : true,
     powerOnMuted: typeof v.powerOnMuted === 'boolean' ? v.powerOnMuted : false,
     checkForUpdates: typeof v.checkForUpdates === 'boolean' ? v.checkForUpdates : true,
+    matchNewBlocks: typeof v.matchNewBlocks === 'boolean' ? v.matchNewBlocks : false,
     ...optional('sound', validateSound(v.sound)),
     ...optional('tempo', validateTempo(v.tempo)),
     ...optional('visuals', validateVisuals(v.visuals)),
@@ -402,6 +406,7 @@ export async function importDataBundle(bundle: DataBundle): Promise<void> {
   settings.setWarnUnsavedPreset(bundle.warnUnsavedPreset ?? true)
   settings.setPowerOnMuted(bundle.powerOnMuted ?? false)
   settings.setCheckForUpdates(bundle.checkForUpdates ?? true)
+  settings.setMatchNewBlocks(bundle.matchNewBlocks ?? false)
   if (bundle.sound) {
     useSettingsStore.setState({
       midiEngine: bundle.sound.midiEngine,

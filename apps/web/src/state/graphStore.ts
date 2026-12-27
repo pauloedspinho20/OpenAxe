@@ -1,9 +1,10 @@
 import { create } from 'zustand'
 import { useEngineVersion } from './engineVersion'
 import { notePlaced } from './placedBlocks'
+import { useSettingsStore } from './settingsStore'
 import { isOnePerRig } from '../engine/blocks/onePerRig'
 import type { BlockKind, EffectParams } from '../engine/blocks/Block'
-import { SEND_RETURN_KINDS } from '../engine/blocks/blockRegistry'
+import { NAM_MODEL_KINDS, SEND_RETURN_KINDS } from '../engine/blocks/blockRegistry'
 import {
   RELAY_COMPENSATION_KEY,
   RELAY_HARDWARE_KEY,
@@ -353,6 +354,19 @@ function planSwap(
   return { ok: true, blocks: swapped, edges: next }
 }
 
+/**
+ * A new Send takes the next bus; a new Return links to the newest Send no
+ * Return reads yet (issue #566). A block that plays a capture starts with its
+ * loudness Match on if Settings → Sound asks for it (issue #723). Every other
+ * kind starts with no params.
+ */
+function initialParams(kind: BlockKind, blocks: readonly BlockInstance[]): EffectParams {
+  if (NAM_MODEL_KINDS.has(kind) && useSettingsStore.getState().matchNewBlocks) {
+    return { match_level: 1 }
+  }
+  return initialRelayParams(kind, blocks)
+}
+
 /** A new block and what it is in the scenes, which addBlock and insertBlockAfter share. */
 function createBlock(
   state: GraphState,
@@ -361,14 +375,12 @@ function createBlock(
   col: number,
   id: string,
 ): { block: BlockInstance; scenes: PresetScene[] } {
-  // A new Send takes the next bus; a new Return links to the newest Send no
-  // Return reads yet (issue #566). Every other kind starts with no params.
   const plain: BlockInstance = {
     id,
     kind,
     row,
     col,
-    params: initialRelayParams(kind, state.blocks),
+    params: initialParams(kind, state.blocks),
   }
   const block = state.hasChannels ? startChannels(plain) : plain
   const elsewhere = {

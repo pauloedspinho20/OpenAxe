@@ -127,6 +127,15 @@ describe('components/SettingsDialog', () => {
     expect(container.textContent).toContain('Neural Amp Modeler Quality')
   })
 
+  it('turns Match on for new blocks from the Sound tab', () => {
+    useSettingsStore.setState({ settingsTab: 'sound', matchNewBlocks: false })
+    renderDialog()
+    fireEvent.click(screen.getByRole('switch', { name: 'Match new blocks' }))
+    expect(useSettingsStore.getState().matchNewBlocks).toBe(true)
+    expect(screen.getByText(/you add starts with Match on/)).toBeInTheDocument()
+    useSettingsStore.setState({ matchNewBlocks: false })
+  })
+
   it('renders nothing when closed', () => {
     const { container } = renderDialog({ open: false })
     expect(container.textContent).not.toContain('Settings')

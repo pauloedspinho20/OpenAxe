@@ -1,6 +1,9 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useGraphStore, type BlockInstance, type EdgeInstance } from './graphStore'
+import { useSettingsStore } from './settingsStore'
+import { placementMark, replaceKeepingPlaced } from './placedBlocks'
+import { NAM_MODEL_KINDS } from '../engine/blocks/blockRegistry'
 import { jack } from '../engine/gridConfig'
 
 function block(id: string, kind: string, row: number, col: number): BlockInstance {
@@ -532,5 +535,55 @@ describe('scenes and relays (issue #712)', () => {
     expect([bypass(effect), bypass(amp)]).toEqual([true, false])
     g().removeBlock(effect)
     expect(g().scenes!.every((s) => !(effect in s.blocks))).toBe(true)
+  })
+})
+
+describe('Match on new blocks (Settings → Sound, #723)', () => {
+  const g = () => useGraphStore.getState()
+  const params = (id: string) => g().blocks.find((b) => b.id === id)!.params
+
+  beforeEach(() => {
+    loadGraph([], [])
+    useSettingsStore.setState({ matchNewBlocks: true })
+  })
+  afterEach(() => useSettingsStore.setState({ matchNewBlocks: false }))
+
+  it('starts every kind that plays a capture with Match on, in every scene', () => {
+    let row = 0
+    for (const kind of NAM_MODEL_KINDS) {
+      const id = addBlock(kind, row++, 0)
+      expect(params(id), kind).toEqual({ match_level: 1 })
+      for (const scene of g().scenes) expect(scene.blocks[id]!.params).toEqual({ match_level: 1 })
+    }
+  })
+
+  it('does the same for a block inserted after another', () => {
+    const cab = addBlock('cab', 0, 0)
+    const added = g().insertBlockAfter(cab, 'amp')
+    expect(added.ok && params(added.id)).toEqual({ match_level: 1 })
+  })
+
+  it('leaves other kinds alone', () => {
+    expect(params(addBlock('cab', 0, 0))).toEqual({})
+    expect(params(addBlock('delay', 1, 0))).toEqual({})
+    expect(params(addBlock('send', 2, 0))).not.toHaveProperty('match_level')
+  })
+
+  it('does nothing while the setting is off', () => {
+    useSettingsStore.setState({ matchNewBlocks: false })
+    expect(params(addBlock('amp', 0, 0))).toEqual({})
+  })
+
+  it('leaves the blocks of a loaded preset as they were saved', () => {
+    loadGraph([block('A', 'amp', 0, 0)], [])
+    expect(params('A')).toEqual({})
+  })
+
+  it('keeps Match off on a block turned off while a preset loads', () => {
+    const mark = placementMark()
+    const id = addBlock('amp', 0, 0)
+    g().setBlockParams(id, { match_level: 0 })
+    replaceKeepingPlaced(useGraphStore, mark, () => loadGraph([], []))
+    expect(params(id)).toEqual({ match_level: 0 })
   })
 })

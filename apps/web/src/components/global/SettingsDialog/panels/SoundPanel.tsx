@@ -2,7 +2,7 @@ import type { GraphRig } from '../../../../engine/GraphRig'
 import { getShellKind } from '../../../../native/openaxe'
 import { useSettingsStore } from '../../../../state/settingsStore'
 import { MidiSoundEnginePanel } from '../../../../media/tabs/MidiSoundEnginePanel'
-import { HardwareKnob } from '@openaxe/ui'
+import { HardwareKnob, HardwareSwitch } from '@openaxe/ui'
 import styles from '../SettingsDialog.module.css'
 
 /** Applies a slim-size fraction to every currently-loaded NAM model on the rig. */
@@ -14,10 +14,12 @@ function applyQualityToLoadedModels(rig: GraphRig | null, quality: number): void
   }
 }
 
-/** NAM model quality and the synth used for tab playback. */
+/** NAM model quality, loudness matching for new blocks, and the synth used for tab playback. */
 export function SoundPanel({ rig }: { rig: GraphRig | null }) {
   const namQuality = useSettingsStore((s) => s.namQuality)
   const setNamQuality = useSettingsStore((s) => s.setNamQuality)
+  const matchNewBlocks = useSettingsStore((s) => s.matchNewBlocks)
+  const setMatchNewBlocks = useSettingsStore((s) => s.setMatchNewBlocks)
   const isPluginShell = getShellKind() === 'plugin'
 
   const handleQualityChange = (value: number) => {
@@ -51,6 +53,23 @@ export function SoundPanel({ rig }: { rig: GraphRig | null }) {
             A2 captures) - other models are unaffected.
           </p>
         </div>
+      </section>
+
+      <section className={styles.section}>
+        <span className={`label ${styles.sectionLabel}`}>Capture Loudness</span>
+        <div className={styles.row}>
+          <HardwareSwitch
+            label="Match new blocks"
+            labelPosition="left"
+            checked={matchNewBlocks}
+            onChange={setMatchNewBlocks}
+          />
+        </div>
+        <p className={styles.sectionHint}>
+          {matchNewBlocks
+            ? 'Every amp, pedal, outboard or space block you add starts with Match on, so captures play about equally loud. Blocks already on the grid and saved presets keep their own setting.'
+            : 'Blocks you add play each capture at its own level. Match on the block turns loudness matching on for that block alone.'}
+        </p>
       </section>
 
       {!isPluginShell && (

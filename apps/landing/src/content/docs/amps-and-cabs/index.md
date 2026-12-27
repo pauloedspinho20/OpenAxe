@@ -34,7 +34,7 @@ Models captured at any sample rate are converted to yours. Files you load are sa
 
 - **Input** and **Output**: how hard you drive the model, and its level to the next block.
 - **Bass**, **Mid**, **Treble** and **Presence**: a ±12 dB tone stack after the model.
-- **Match** (Loudness): plays every capture about equally loud, so you compare their tone and not their volume. It is off until you press it, and each channel has its own. An amp gets a fixed loudness; a pedal or outboard comes out as loud as what goes in. **Output** still works on top.
+- **Match** (Loudness): plays every capture about equally loud, so you compare their tone and not their volume. It is off until you press it, and each channel has its own. To have it on in every block you add, turn on **Match new blocks** in [Settings → Sound](/docs/settings). An amp gets a fixed loudness; a pedal or outboard comes out as loud as what goes in. **Output** still works on top.
 
 The model's own calibration is applied automatically.
 

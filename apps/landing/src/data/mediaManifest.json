@@ -575,7 +575,7 @@
       "group": "docs",
       "selector": "[role=\"dialog\"][aria-label=\"Settings\"]",
       "padding": 16,
-      "alt": "Settings → Sound tab with Neural Amp Modeler quality and Tab MIDI SoundFont selector",
+      "alt": "Settings → Sound tab with Neural Amp Modeler quality, the Match new blocks switch and the Tab MIDI SoundFont selector",
       "spots": [
         {
           "file": "apps/landing/src/content/docs/settings.md",
