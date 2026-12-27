@@ -3,6 +3,7 @@ import type { BlockKind } from './Block'
 export const EFFECT_KINDS = new Set<BlockKind>([
   'noise-gate',
   'compressor',
+  'multiband-compressor',
   'eq',
   'chorus',
   'flanger',

@@ -202,3 +202,46 @@ export function encodeWavF32(samples: Float32Array, sampleRate: number): Blob {
 
   return new Blob([buffer], { type: 'audio/wav' })
 }
+
+/**
+ * Encodes mono Float32 samples into a 24-bit signed little-endian PCM RIFF/WAVE Blob.
+ * Used by Tone3000 Tone2Vec audio uploads (mono, 48 kHz, 24-bit PCM WAV).
+ */
+export function encodeWavPcm24(samples: Float32Array, sampleRate: number): Blob {
+  const sr = Math.max(1, Math.round(sampleRate))
+  const bytesPerSample = 3
+  const dataBytes = samples.length * bytesPerSample
+  const buffer = new ArrayBuffer(44 + dataBytes)
+  const view = new DataView(buffer)
+
+  const writeStr = (off: number, s: string) => {
+    for (let i = 0; i < 4; i++) view.setUint8(off + i, s.charCodeAt(i))
+  }
+
+  writeStr(0, 'RIFF')
+  view.setUint32(4, 36 + dataBytes, true)
+  writeStr(8, 'WAVE')
+  writeStr(12, 'fmt ')
+  view.setUint32(16, 16, true)
+  view.setUint16(20, FORMAT_PCM, true)
+  view.setUint16(22, 1, true)
+  view.setUint32(24, sr, true)
+  view.setUint32(28, sr * bytesPerSample, true)
+  view.setUint16(32, bytesPerSample, true)
+  view.setUint16(34, 24, true)
+  writeStr(36, 'data')
+  view.setUint32(40, dataBytes, true)
+
+  const bytes = new Uint8Array(buffer, 44, dataBytes)
+  for (let i = 0; i < samples.length; i++) {
+    const clamped = Math.max(-1, Math.min(1, samples[i]!))
+    const scaled = clamped < 0 ? Math.round(clamped * 8388608) : Math.round(clamped * 8388607)
+    const int24 = Math.max(-8388608, Math.min(8388607, scaled))
+    const off = i * 3
+    bytes[off] = int24 & 0xff
+    bytes[off + 1] = (int24 >> 8) & 0xff
+    bytes[off + 2] = (int24 >> 16) & 0xff
+  }
+
+  return new Blob([buffer], { type: 'audio/wav' })
+}

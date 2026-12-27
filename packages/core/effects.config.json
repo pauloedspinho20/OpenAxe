@@ -13,6 +13,12 @@
       "inPalette": true,
       "cppFile": "compressor.cpp"
     },
+    "multiband-compressor": {
+      "enumName": "kMultibandCompressor",
+      "compiled": true,
+      "inPalette": true,
+      "cppFile": "multiband_compressor.cpp"
+    },
     "eq": {
       "enumName": "kEq",
       "compiled": true,

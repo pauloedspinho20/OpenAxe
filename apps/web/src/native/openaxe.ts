@@ -172,6 +172,8 @@ export interface OpenAxeMeter {
   input?: number
   /** Mixers only: each input's peak after its own strip. */
   inputs?: number[]
+  /** Multiband compressors only: gain reduction per band, low to high, in dB. */
+  bands?: number[]
 }
 
 export interface OpenAxeOk {
