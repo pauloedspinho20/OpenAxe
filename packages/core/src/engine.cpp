@@ -2365,12 +2365,10 @@ void AudioEngine::Reset(double sample_rate, int max_block_size) {
   for (int p = 0; p < graph::kMaxRailInputs; ++p) {
     rail_in_l_[static_cast<size_t>(p)].assign(static_cast<size_t>(max_block_size), 0.0f);
     rail_in_r_[static_cast<size_t>(p)].assign(static_cast<size_t>(max_block_size), 0.0f);
-    rail_in_cfg_[static_cast<size_t>(p)].meter_hold = 0;
   }
   for (int p = 0; p < graph::kMaxRailOutputs; ++p) {
     rail_out_l_[static_cast<size_t>(p)].assign(static_cast<size_t>(max_block_size), 0.0f);
     rail_out_r_[static_cast<size_t>(p)].assign(static_cast<size_t>(max_block_size), 0.0f);
-    rail_out_cfg_[static_cast<size_t>(p)].meter_hold = 0;
   }
   scene_gain_.assign(static_cast<size_t>(max_block_size), 1.0f);
   port_gain_.assign(static_cast<size_t>(max_block_size), 1.0f);
@@ -3053,7 +3051,6 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
                         right < rail_hw_channels && hardware.in[left] && hardware.in[right];
     const bool use_primary = audition_port < 0 ? p == 0 : p == audition_port;
 
-    float peak = 0.0f;
     for (int i = 0; i < num_frames; ++i) {
       float l = 0.0f;
       float r = 0.0f;
@@ -3072,16 +3069,6 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
       }
       dst_l[static_cast<size_t>(i)] = l;
       dst_r[static_cast<size_t>(i)] = r;
-      const float m = std::max(std::abs(l), std::abs(r));
-      if (m > peak) peak = m;
-    }
-
-    const float held = cfg.meter.load(std::memory_order_relaxed);
-    if (peak >= held || cfg.meter_hold >= meter_window) {
-      cfg.meter.store(peak, std::memory_order_relaxed);
-      cfg.meter_hold = 0;
-    } else {
-      cfg.meter_hold += num_frames;
     }
   }
   switch_load_ = 0.0f;
@@ -3543,7 +3530,6 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
     const float* src_l = final_l[static_cast<size_t>(p)];
     const float* src_r = final_r[static_cast<size_t>(p)];
 
-    float peak = 0.0f;
     for (int i = 0; i < num_frames; ++i) {
       const float port_gain = gliding ? gliding[i] : gain;
       const float g = scene_gain ? port_gain * scene_gain[i] : port_gain;
@@ -3551,16 +3537,6 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
       const float r = (src_r ? src_r[i] : 0.0f) * g;
       dst_l[static_cast<size_t>(i)] = l;
       dst_r[static_cast<size_t>(i)] = r;
-      const float m = std::max(std::abs(l), std::abs(r));
-      if (m > peak) peak = m;
-    }
-
-    const float held = cfg.meter.load(std::memory_order_relaxed);
-    if (peak >= held || cfg.meter_hold >= meter_window) {
-      cfg.meter.store(peak, std::memory_order_relaxed);
-      cfg.meter_hold = 0;
-    } else {
-      cfg.meter_hold += num_frames;
     }
 
     if (p == 0) {
