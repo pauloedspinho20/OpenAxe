@@ -39,6 +39,10 @@ jobs:
 
       - uses: ./.github/actions/setup-js
 
+      # Landing-only PRs skip ci.yml, which runs this for everything else.
+      - name: Unused files and dependencies check
+        run: pnpm check:unused
+
       - name: Fetch releases (best-effort)
         run: pnpm --filter @openaxe/landing fetch:releases
         env:
