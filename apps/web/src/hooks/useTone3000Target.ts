@@ -2,8 +2,6 @@ import { useMemo } from 'react'
 import type { GraphRig } from '../engine/GraphRig'
 import type { BrowserTarget } from '../tone3000/browserStore'
 import type { BlockLoadTarget } from '../tone3000/importService'
-import type { AmpBlock } from '../engine/blocks/AmpBlock'
-import type { CabBlock } from '../engine/blocks/CabBlock'
 import { useSettingsStore } from '../state/settingsStore'
 import { bumpAfterLoad } from '../state/engineVersion'
 
@@ -35,23 +33,25 @@ export function useTone3000Target(
     if (!block) return null
     if (browserTarget.slot === 'model') {
       return {
-        loadModel: (json: string, info: { id: string; name: string }) =>
-          bumpAfterLoad(
-            (block as AmpBlock).loadModel(json, useSettingsStore.getState().namQuality, info),
-          ),
+        loadModel: (json: string, info: { id: string; name: string }) => {
+          if (!block.loadModel) throw new Error('This block is not an Amp block')
+          return bumpAfterLoad(block.loadModel(json, useSettingsStore.getState().namQuality, info))
+        },
         loadIR: () => {
           throw new Error('This block is not a Cab block')
         },
-        getLoaded: () => (block as AmpBlock).getLoadedModel?.() ?? null,
+        getLoaded: () => block.getLoadedModel?.() ?? null,
       }
     }
     return {
       loadModel: () => {
         throw new Error('This block is not an Amp block')
       },
-      loadIR: (buffer: AudioBuffer, info: { id: string; name: string }) =>
-        bumpAfterLoad((block as CabBlock).loadIR(buffer, 1, info)),
-      getLoaded: () => (block as CabBlock).getLoadedIr?.() ?? null,
+      loadIR: (buffer: AudioBuffer, info: { id: string; name: string }) => {
+        if (!block.loadIR) throw new Error('This block is not a Cab block')
+        return bumpAfterLoad(block.loadIR(buffer, 1, info))
+      },
+      getLoaded: () => block.getLoadedIr?.() ?? null,
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rig, browserTarget, engineVersion])

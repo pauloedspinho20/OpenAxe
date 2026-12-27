@@ -1,23 +1,21 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { EffectDetailsDialog } from './EffectDetailsDialog'
 import { useGraphStore, type BlockInstance } from '../../../state/graphStore'
 import type { GraphRig } from '../../../engine/GraphRig'
-import type { Block, EffectParams } from '../../../engine/blocks/Block'
+import type { EffectParams } from '../../../engine/blocks/Block'
+import type { PresetBlock } from '../../../presets/types'
 
-interface FakeBlock extends Block {
-  setBypass: ReturnType<typeof vi.fn>
+interface FakeBlock extends PresetBlock {
+  setBypass: Mock<(bypassed: boolean) => void>
 }
 
 function fakeBlock(kind: BlockInstance['kind'], params: EffectParams = {}): FakeBlock {
   return {
     kind,
-    inputNode: {} as AudioNode,
-    outputNode: {} as AudioNode,
     getParams: () => params,
     setParams: () => {},
     setBypass: vi.fn(),
-    dispose: () => {},
   }
 }
 
@@ -25,7 +23,7 @@ function stubAnalyser(): AnalyserNode {
   return { fftSize: 8, getByteTimeDomainData: vi.fn() } as unknown as AnalyserNode
 }
 
-function createRig(blockId: string, block: Block): GraphRig {
+function createRig(blockId: string, block: PresetBlock): GraphRig {
   const outAnalyser = stubAnalyser()
   const inAnalyser = stubAnalyser()
   return {

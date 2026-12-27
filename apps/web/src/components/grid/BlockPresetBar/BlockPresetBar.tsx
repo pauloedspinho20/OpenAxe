@@ -8,7 +8,8 @@ import {
   useBlockPresetStore,
   type BlockPreset,
 } from '../../../blockPresets'
-import type { Block, BlockKind, EffectParams } from '../../../engine/blocks/Block'
+import type { BlockKind, EffectParams } from '../../../engine/blocks/Block'
+import type { PresetBlock } from '../../../presets/types'
 import { useBlockParamValues } from '../../../effects/useBlockParamValues'
 import styles from './BlockPresetBar.module.css'
 
@@ -313,7 +314,7 @@ export function LiveBlockPresetBar({
 }: {
   kind: BlockKind
   blockId: string
-  block: Block | null
+  block: PresetBlock | null
   variant?: 'full' | 'compact'
 }) {
   const { values } = useBlockParamValues(blockId, block)

@@ -3,13 +3,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { EffectDetailsDialog } from '../EffectDetailsDialog/EffectDetailsDialog'
 import { useGraphStore } from '../../../state/graphStore'
 import type { GraphRig } from '../../../engine/GraphRig'
-import type { Block } from '../../../engine/blocks/Block'
+import type { PresetBlock } from '../../../presets/types'
 
 const analyser = { fftSize: 8, getByteTimeDomainData: () => {} } as unknown as AnalyserNode
 
 function openDialog() {
   const getMixerInputAnalyser = vi.fn(() => analyser)
-  const block = { kind: 'mixer', getParams: () => ({}), setParams: () => {} } as unknown as Block
+  const block = {
+    kind: 'mixer',
+    getParams: () => ({}),
+    setParams: () => {},
+  } as unknown as PresetBlock
   const rig = {
     getBlock: () => block,
     getBlockAnalyser: () => analyser,

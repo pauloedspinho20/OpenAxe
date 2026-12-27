@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import { ButtonGroup, HardwareButton, InputField, Select, toast } from '@openaxe/ui'
 
 import { putCachedAsset } from '../engine/assetCache'
-import type { AmpBlock } from '../engine/blocks/AmpBlock'
 import type { GraphRig } from '../engine/GraphRig'
 import { bumpAfterLoad } from '../state/engineVersion'
 import { useGraphStore } from '../state/graphStore'
@@ -199,7 +198,7 @@ export function AuditionSavePanel({ rig, context, onSwitchToRig }: AuditionSaveP
       return
     }
     const liveBlock = rig.getBlock(targetBlock.id)
-    if (!liveBlock) {
+    if (!liveBlock?.loadModel) {
       toast.error('Target rig block is not ready yet')
       return
     }
@@ -207,7 +206,7 @@ export function AuditionSavePanel({ rig, context, onSwitchToRig }: AuditionSaveP
     const name = metadata.name.trim() || 'OpenAxe Capture'
     try {
       await bumpAfterLoad(
-        (liveBlock as AmpBlock).loadModel(namJson, useSettingsStore.getState().namQuality, {
+        liveBlock.loadModel(namJson, useSettingsStore.getState().namQuality, {
           id,
           name,
         }),

@@ -36,10 +36,7 @@ function toNumber(v: number | string | boolean): number {
  * A block facade the native engine exposes to the UI. Satisfies the
  * `PresetBlock` slice (capture/apply, model/IR methods) and `BlockLoadTarget`
  * (Tone3000/asset import) without any AudioNode - the real DSP lives in the
- * C++ core, driven through `window.openAxe`. It intentionally does NOT
- * satisfy `Block` (which requires input/output AudioNodes); consumers use the
- * `PresetBlock`/`BlockLoadTarget` surface via duck-typing, so a cast at the
- * rig boundary is the only concession needed.
+ * C++ core, driven through `window.openAxe`.
  *
  * The per-block Input/Output knobs are routed to the core's own I/O trims
  * (`setBlockTrim`), not to params - see setParams.

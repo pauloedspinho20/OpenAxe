@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { HardwareFader, ParamGroup, Select, type ContextMenuAnchor } from '@openaxe/ui'
-import type { Block } from '@/engine/blocks/Block'
+import type { PresetBlock } from '@/presets/types'
 import {
   DEFAULT_KNOB_SIZE,
   GROUP_PANEL_KINDS,
@@ -20,7 +20,7 @@ import styles from './EffectParamsPanel.module.css'
 
 export interface EffectParamsPanelProps {
   blockId: string
-  block: Block
+  block: PresetBlock
   /** Goes after the last control: beside it if the row has room, else on a row of its own. */
   trailing?: ReactNode
 }
@@ -46,9 +46,7 @@ function groupFields(schema: ParamFieldSchema[]): Array<[string, ParamFieldSchem
  * stale, not-yet-settled number and make the knobs visually stutter.
  *
  * Changes go through graphStore, not straight to the live block: bindGraphRig
- * re-applies every block's stored params on every reconcile pass (same
- * "always re-apply, cheap and idempotent" philosophy as the old
- * bindDualChainRig), so if a knob wrote directly to the engine instead, the
+ * re-applies every block's stored params on every reconcile pass, so if a knob wrote directly to the engine instead, the
  * very next unrelated store change (adding some other block, say) would
  * silently revert it back to the store's stale copy.
  */

@@ -1,9 +1,9 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { NamModelDetails } from './NamModelDetails'
 import { useGraphStore, type BlockInstance } from '../../../state/graphStore'
 import type { GraphRig } from '../../../engine/GraphRig'
-import type { Block } from '../../../engine/blocks/Block'
+import type { PresetBlock } from '../../../presets/types'
 import { useTone3000Browser } from '../../../tone3000/browserStore'
 import * as t3kClient from '../../../tone3000/client'
 import { Tone3000Library, useTone3000Library } from '../../../tone3000/library'
@@ -12,19 +12,16 @@ vi.mock('../../../tone3000/client', () => ({
   apiListModels: vi.fn().mockResolvedValue({ data: [] }),
 }))
 
-interface FakeAmpBlock extends Block {
-  setBypass: ReturnType<typeof vi.fn>
+interface FakeAmpBlock extends PresetBlock {
+  setBypass: Mock<(bypassed: boolean) => void>
 }
 
 function fakeAmpBlock(): FakeAmpBlock {
   return {
     kind: 'amp',
-    inputNode: {} as AudioNode,
-    outputNode: {} as AudioNode,
     getParams: () => ({}),
     setParams: () => {},
     setBypass: vi.fn(),
-    dispose: () => {},
   }
 }
 
