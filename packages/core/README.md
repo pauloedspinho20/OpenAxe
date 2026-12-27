@@ -400,7 +400,6 @@ All added as git submodules under `third_party/`:
 | ---------- | --------------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------ |
 | `nam-core` | [`sdatkinson/NeuralAmpModelerCore`](https://github.com/sdatkinson/NeuralAmpModelerCore) | MIT     | **Yes** — see `nam_amp.cpp` above                                  |
 | `dspark`   | [`CristianMoresi/DSPark`](https://github.com/CristianMoresi/DSPark)                     | MIT     | **Yes** — Compressor/Equalizer/NoiseGate/Tremolo/Phaser, see above |
-| `daisysp`  | [`electro-smith/DaisySP`](https://github.com/electro-smith/DaisySP)                     | MIT     | **No** — unused since the native Chorus (issue #622)               |
 
 The reverb algorithms (hall/room/plate/early-reflections/spring) are
 hand-written and vendor nothing, so the Pro link set contains no GPL/LGPL
@@ -473,6 +472,13 @@ because a change big enough to hear moves the loud bands and the level metrics
 too. Both figures are re-checked against deliberately injected regressions.
 
 Re-blessing is documented in [`CONTRIBUTING.md`](../../CONTRIBUTING.md#changing-how-an-effect-sounds).
+
+`tests/dsp_quality_test.cpp` (helpers in `tests/dsp_quality.h`) covers what the
+fingerprint cannot: noise on quiet signals, a Mix below 100%, a block that has run
+and then settled, a param crossing the value that switches a stage in, DC, and
+aliasing. Add a row when you change an effect. A row that names an issue is a known
+fault: it has to keep failing until the fix lands, and then the test asks for the
+marker to be removed.
 
 ## Non-goals (not yet — tracked for follow-up work)
 

@@ -42,7 +42,7 @@ per-target status of that split, the migration order, and the latency budget).
 
 ### Why these choices
 
-- **C++ for DSP core** — All vendored DSP libraries are C++ (DSPark, NAMCore, DaisySP). Wrapping them in Rust requires FFI layers for no algorithmic benefit. C++ compiles natively everywhere — desktop, VST3, iOS, Android, and WASM (via Emscripten). One language, no bridges between DSP and platform APIs.
+- **C++ for DSP core** — All vendored DSP libraries are C++ (DSPark, NAMCore, Signalsmith). Wrapping them in Rust requires FFI layers for no algorithmic benefit. C++ compiles natively everywhere — desktop, VST3, iOS, Android, and WASM (via Emscripten). One language, no bridges between DSP and platform APIs.
 - **Desktop: C++ + webview.h** — React UI runs in a native system webview, same process as audio engine. Zero IPC overhead for parameter changes. 5-10MB binary vs 150MB+. miniaudio after the RtAudio CoreAudio crash and the JUCE AGPL removal (issue #374; see `apps/desktop/CMakeLists.txt`). webview.h ships no menu bar, so `src/mac_menu.mm` installs the standard App/Edit/Window menus — without an Edit menu macOS gives you no ⌘C/⌘V in text fields (#300 H1).
 - **VST3: iPlug2 (C++, zlib-style), not JUCE** — Direct C++ DSP integration. Its permissive license avoids JUCE's proprietary/AGPL restrictions. Supports VST3, CLAP, AU, AAX Native. Editor is the same React SPA as web/desktop via `IWebViewControl` + loopback HTTP + `window.openAxe` bridge (no IGraphics fork).
 - **Mobile: webview shells, like desktop** (planned, Android first) — the same React UI runs in a WebView (Android) or WKWebView (iOS) and controls the engine over `window.openAxe`. The C++ DSP runs in a native miniaudio callback, so the audio thread never touches the webview, JNI, the JVM or Swift.
@@ -296,7 +296,7 @@ OpenAxe/
 │   ├── core/                  # C++ DSP library — graph engine, NAM, permissive reverb done (#14, #372)
 │   │   ├── include/openaxe/    # Graph engine, dsp/ wrappers, extern "C" lifecycle API
 │   │   ├── src/                   # Implementation + tests/ (CTest, all passing)
-│   │   └── third_party/           # NeuralAmpModelerCore, DSPark, DaisySP, Signalsmith Stretch/Linear, TinySoundFont
+│   │   └── third_party/           # NeuralAmpModelerCore, DSPark, Signalsmith Stretch/Linear, TinySoundFont
 │   ├── shared/                 # C++ shared by desktop + plugin: app_storage, secure_storage, monitor tap, UI URL rules
 │   ├── vst3/                   # VST3 + standalone plugin (iPlug2 + packages/core, WHOLE_ARCHIVE) — live/beta (#16), see packages/vst3/README.md
 │   ├── defaults/               # Factory presets/scenes shared by every front end
@@ -395,7 +395,7 @@ Not part of pnpm/Turborepo — CMake/CTest:
 node scripts/setup.mjs --submodules-only
 # or manually:
 git submodule update --init --recursive -- packages/core/third_party/nam-core
-git submodule update --init -- packages/core/third_party/dspark packages/core/third_party/daisysp
+git submodule update --init -- packages/core/third_party/dspark
 
 cmake -S packages/core -B packages/core/build -DOPENAXE_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Debug
 cmake --build packages/core/build

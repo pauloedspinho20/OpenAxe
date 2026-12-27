@@ -47,13 +47,13 @@ pnpm dev:all                        # both, parallel
 pnpm install
 # C++ submodules (selective, fast — not full --recursive):
 git submodule update --init --recursive -- packages/core/third_party/nam-core
-git submodule update --init -- packages/core/third_party/dspark packages/core/third_party/daisysp
+git submodule update --init -- packages/core/third_party/dspark
 # Optional Emscripten: bash scripts/build-core-wasm.sh (needs emsdk on PATH)
 ```
 
 **Requirements:** Node 22 + pnpm 10.16.1 (`corepack enable`, `.nvmrc` pins 22), CMake 3.22+ C++20 (Clang/GCC/MSVC), Git. Linux desktop/plugin: `libwebkit2gtk-4.1-dev libgtk-3-dev libasound2-dev libpulse-dev`. Playwright: `pnpm --filter @openaxe/web exec playwright install --with-deps chromium firefox webkit` (once).
 
-> `.npmrc` `strict-peer-dependencies=true` — a genuinely unmet peer fails `pnpm install` outright. If install fails on a peer you didn't touch, check `pnpm-lock.yaml`'s pin and prefer a `pnpm.overrides` pin (see root `package.json` `valibot`) over loosening the strict setting. Rosetta `darwin-x64` pnpm installs wrong-arch `rolldown`/`lightningcss`/`oxlint` — fix with `node scripts/setup.mjs`.
+> `.npmrc` `strict-peer-dependencies=true` — a genuinely unmet peer fails `pnpm install` outright. If install fails on a peer you didn't touch, check `pnpm-lock.yaml`'s pin and prefer a `pnpm.overrides` pin (see root `package.json` `@astrojs/mdx`) over loosening the strict setting. Rosetta `darwin-x64` pnpm installs wrong-arch `rolldown`/`lightningcss`/`oxlint` — fix with `node scripts/setup.mjs`.
 
 **Useful scripts** (run at repo root; Turborepo fans out):
 

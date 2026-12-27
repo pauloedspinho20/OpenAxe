@@ -296,6 +296,12 @@ if(OPENAXE_HAS_NAM_CORE AND OPENAXE_HAS_REVERB_ALGOS AND OPENAXE_HAS_DSPARK)
     OPENAXE_GOLDEN_DIR="${OPENAXE_TEST_GOLDEN_DIR}")
   add_test(NAME dsp_regression_test COMMAND dsp_regression_test)
 
+  # Faults the golden fingerprint can't show: quiet noise, partial Mix, a settled
+  # block, stage switches (issue #723).
+  add_executable(dsp_quality_test dsp_quality_test.cpp)
+  target_link_libraries(dsp_quality_test PRIVATE $<LINK_LIBRARY:WHOLE_ARCHIVE,openaxe_core>)
+  add_test(NAME dsp_quality_test COMMAND dsp_quality_test)
+
   add_executable(smoothing_test smoothing_test.cpp)
   target_link_libraries(smoothing_test PRIVATE openaxe_core)
   add_test(NAME smoothing_test COMMAND smoothing_test)
