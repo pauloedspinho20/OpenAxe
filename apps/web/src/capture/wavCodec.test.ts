@@ -5,7 +5,7 @@ import {
   applyCaptureAlignment,
   generateReferenceSweepFallback,
 } from './captureWasm'
-import { decodeWavFile, encodeWavF32, resampleMono } from './wavCodec'
+import { decodeWavFile, encodeWavF32, encodeWavPcm24, resampleMono } from './wavCodec'
 
 function buildPcm16Wav(samples: number[][], sampleRate: number): ArrayBuffer {
   const channels = samples.length
@@ -54,6 +54,27 @@ describe('wavCodec & capture alignment fallback', () => {
     for (let i = 0; i < src.length; i++) {
       expect(decoded.samples[i]).toBeCloseTo(src[i]!, 5)
     }
+  })
+
+  it('round-trips 24-bit PCM WAV encoding and decoding', async () => {
+    const src = new Float32Array([0, 0.25, -0.5, 0.875, -1, 1, 1.5, -1.5])
+    const blob = encodeWavPcm24(src, 48000)
+    const buf = await blob.arrayBuffer()
+    expect(buf.byteLength).toBe(44 + src.length * 3)
+    const decoded = decodeWavFile(buf)
+
+    expect(decoded.sampleRate).toBe(48000)
+    expect(decoded.sourceChannels).toBe(1)
+    expect(decoded.samples.length).toBe(src.length)
+    expect(decoded.samples[0]).toBeCloseTo(0, 5)
+    expect(decoded.samples[1]).toBeCloseTo(0.25, 5)
+    expect(decoded.samples[2]).toBeCloseTo(-0.5, 5)
+    expect(decoded.samples[3]).toBeCloseTo(0.875, 5)
+    expect(decoded.samples[4]).toBeCloseTo(-1, 5)
+    expect(decoded.samples[5]).toBeCloseTo(1, 5)
+    // Out-of-range inputs clamp cleanly to [-1, 1]
+    expect(decoded.samples[6]).toBeCloseTo(1, 5)
+    expect(decoded.samples[7]).toBeCloseTo(-1, 5)
   })
 
   it('decodes stereo PCM16 and folds to mono', () => {
