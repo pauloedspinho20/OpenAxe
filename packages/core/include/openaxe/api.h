@@ -645,6 +645,15 @@ void openaxe_set_rail_output_config(OpenAxeGraph* graph, int32_t port, int32_t h
 // path. 1 takes this port out of that, so it plays as early as it can and no other
 // waits for it. OUT 2..4 are in use when the interface has their hw_code. Default 0.
 void openaxe_set_rail_output_low_latency(OpenAxeGraph* graph, int32_t port, int32_t low_latency);
+// How many samples after the input the rig plays on OUT 1, waiting for other outputs
+// included. Changes with the rig, the sample rate and the settings above; a plugin tells
+// its host. From any thread, but not while the rig is being edited.
+int32_t openaxe_get_rig_latency(OpenAxeGraph* graph);
+// 1: a bypassed block with latency still plays that much later, so that the figure above
+// holds whatever is bypassed. For plugins, whose host lines tracks up by it. 0, the
+// default: it plays at once, which feels better live. Also in the rigs that replace this
+// one. Not together with processing.
+void openaxe_set_bypass_keeps_time(OpenAxeGraph* graph, int32_t keeps_time);
 int32_t openaxe_get_rail_output_hw_code(OpenAxeGraph* graph, int32_t port);
 void openaxe_set_rail_aux_hw_bypass(OpenAxeGraph* graph, int32_t bypass);
 void openaxe_copy_rail_output(OpenAxeGraph* graph, int32_t port, float* out_l, float* out_r,

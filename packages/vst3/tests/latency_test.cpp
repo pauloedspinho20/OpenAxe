@@ -1,5 +1,5 @@
 // CTest mirroring apps/desktop/tests/latency_test.cpp for the VST3 plugin (issue #126).
-// Proves the DSP path adds zero latency, handles reverb tails without denormal
+// Proves a passthrough rig adds zero latency, that the host is told what a rig does add, handles reverb tails without denormal
 // blowup, and — critically for the plugin — that the chunking path (host block
 // > max_block_size) is sample-identical to a single large reset. No host or
 // iPlug2 SDK needed: it drives OpenAxeGraph directly, exactly like the
@@ -15,6 +15,7 @@
 
 #include "openaxe/api.h"
 #include "../config.h"
+#include "../src/latency_report.h"
 
 static int g_failures = 0;
 
@@ -76,6 +77,25 @@ void TestZeroLatencyPassthrough() {
   CHECK(ms < 5.0);
   CHECK(PLUG_LATENCY == 0);
   std::printf("  passthrough added latency: %d frames (%.3f ms), PLUG_LATENCY=%d\n", added, ms, PLUG_LATENCY);
+}
+
+// Loading a preset passes through rigs that nobody plays; the host hears of the last.
+void TestHostIsToldOnceItSettles() {
+  constexpr int kTicks = openaxe_vst3::LatencyReport::kSettleTicks;
+  openaxe_vst3::LatencyReport report;
+  const auto told = [&](int latency, int ticks) {
+    int count = 0;
+    for (int i = 0; i < ticks; ++i) count += report.Due(latency) ? 1 : 0;
+    return count;
+  };
+  CHECK(told(0, 100) == 0);  // what it starts from
+  CHECK(told(1920, kTicks - 1) == 0);
+  CHECK(told(1920, 100) == 1);
+  CHECK(told(0, kTicks - 1) == 0);  // on the way from one preset to the next
+  CHECK(told(1920, 100) == 0);
+  CHECK(told(0, kTicks - 1) == 0);
+  CHECK(told(3840, kTicks - 1) == 0);  // each figure has to hold by itself
+  CHECK(told(0, 100) == 1);
 }
 
 void TestNoNaNOrDenormalBlowup() {
@@ -193,6 +213,7 @@ void TestBusArrangements() {
 
 int main() {
   TestZeroLatencyPassthrough();
+  TestHostIsToldOnceItSettles();
   TestNoNaNOrDenormalBlowup();
   TestChunkingVsLargeReset();
   TestBusArrangements();

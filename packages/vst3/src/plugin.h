@@ -13,8 +13,9 @@
 //   - Host block sizes larger than the last openaxe_reset's max_block_size
 //     are handled by chunking inside ProcessBlock (never by re-resetting on
 //     the audio thread — that would allocate).
-//   - Zero reported latency (PLUG_LATENCY 0; latency_test proves the DSP path
-//     adds none) and bus arrangements 1-1 2-2 (core folds mono/stereo itself).
+//   - Reported latency is the rig's own (openaxe_get_rig_latency), 0 for most rigs
+//     and as built (PLUG_LATENCY). The host is told from OnIdle.
+//   - Bus arrangements 1-1 2-2 (core folds mono/stereo itself).
 
 #include <array>
 #include <atomic>
@@ -33,6 +34,7 @@
 
 #include "editor.h"
 #include "host_midi_queue.h"
+#include "latency_report.h"
 
 namespace openaxe_vst3 {
 class VstBridge;
@@ -221,6 +223,12 @@ class OpenAxePlugin final : public iplug::Plugin {
    std::array<DeferredWrite, kDeferredWriteSlots> deferred_writes_{};
    void QueueDeferredParamWrite(int host_id, float normalized);
    void DrainDeferredParamWrites();
+
+   // The rig's latency (issue #723). StoreLatency is what the host reads when it asks;
+   // call it with graph_mutex_ held. ReportLatency tells it to ask again.
+   openaxe_vst3::LatencyReport latency_report_;
+   void StoreLatency();
+   void ReportLatency();
 
    mutable OpenAxeGraph* graph_ = nullptr;
    // A host may reset the graph from another thread than the one that changes it.

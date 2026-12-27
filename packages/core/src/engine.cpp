@@ -1237,6 +1237,21 @@ void AudioEngine::ConfigureDryDelay(BlockState& state) {
   state.dry_delay_pos = 0;
   state.dry_delay_l.assign(static_cast<size_t>(latency), 0.0f);
   state.dry_delay_r.assign(static_cast<size_t>(latency), 0.0f);
+  if (state.channels) return;  // PrepareChannelLanes sizes the one around those
+#if OPENAXE_BLOCK_SYNTH_COMPILED
+  if (const auto* synth = std::get_if<dsp::SynthBlock>(&state.Edit().lane.dsp)) latency = synth->LatencySamples();
+#endif
+  if (!bypass_keeps_time_) latency = 0;
+  state.channel_dry_pos = 0;
+  state.channel_dry_l.assign(static_cast<size_t>(latency), 0.0f);
+  state.channel_dry_r.assign(static_cast<size_t>(latency), 0.0f);
+}
+
+void AudioEngine::SetBypassKeepsTime(bool keeps_time) {
+  if (bypass_keeps_time_ == keeps_time) return;
+  bypass_keeps_time_ = keeps_time;
+  if (max_block_size_ <= 0) return;  // Reset() will
+  for (auto& [id, state] : block_states_) ConfigureDryDelay(*state);
 }
 
 void AudioEngine::DelayDry(BlockState& state, int start, int len) {
@@ -1558,17 +1573,44 @@ void AudioEngine::ComputeLatencyCompensation() {
   // Which port waits for which is up to Process(), since that follows settings that
   // change while it runs. Here each only gets room for the longest wait there could be.
   int slowest_port = 0;
-  for (auto& port : port_delays_) port.wired = false;
+  std::array<int, graph::kMaxRailOutputs> latency;
+  latency.fill(-1);  // no cable
   for (const RoutingEdge& edge : routing_) {
     if (edge.to != kOutRailId) continue;
-    auto& port = port_delays_[static_cast<size_t>(std::clamp(edge.to_port, 0, graph::kMaxRailOutputs - 1))];
-    port.wired = true;
-    port.latency = latency_of(edge.from);
-    slowest_port = std::max(slowest_port, port.latency);
+    int& port = latency[static_cast<size_t>(std::clamp(edge.to_port, 0, graph::kMaxRailOutputs - 1))];
+    port = latency_of(edge.from);
+    slowest_port = std::max(slowest_port, port);
   }
-  for (auto& port : port_delays_) {
-    if (port.wired && slowest_port > port.latency) port.Grow(static_cast<size_t>(slowest_port - port.latency) + 1);
+  for (size_t p = 0; p < port_delays_.size(); ++p) {
+    PortDelay& port = port_delays_[p];
+    const bool wired = latency[p] >= 0;
+    port.wired.store(wired, std::memory_order_relaxed);
+    port.latency.store(std::max(latency[p], 0), std::memory_order_relaxed);
+    if (wired && slowest_port > latency[p]) port.Grow(static_cast<size_t>(slowest_port - latency[p]) + 1);
   }
+}
+
+// Each output waits for the slowest of those that are heard and have not asked for the
+// lowest latency (#723).
+std::array<int, graph::kMaxRailOutputs> AudioEngine::PortWaits() const {
+  const int interface_outputs = interface_outputs_.load(std::memory_order_relaxed);
+  std::array<int, graph::kMaxRailOutputs> waits{};
+  std::array<bool, graph::kMaxRailOutputs> lined_up{};
+  int slowest = 0;
+  for (size_t p = 0; p < port_delays_.size(); ++p) {
+    const auto& cfg = rail_out_cfg_[p];
+    int left = 0;
+    int right = 0;
+    const bool heard = p == 0 || (DecodeRelayHardware(cfg.hw_code.load(std::memory_order_relaxed), left, right) &&
+                                  left < interface_outputs && right < interface_outputs);
+    lined_up[p] = heard && port_delays_[p].wired.load(std::memory_order_relaxed) &&
+                  !cfg.low_latency.load(std::memory_order_relaxed);
+    if (lined_up[p]) slowest = std::max(slowest, port_delays_[p].latency.load(std::memory_order_relaxed));
+  }
+  for (size_t p = 0; p < port_delays_.size(); ++p) {
+    if (lined_up[p]) waits[p] = slowest - port_delays_[p].latency.load(std::memory_order_relaxed);
+  }
+  return waits;
 }
 
 void AudioEngine::PortDelay::Grow(size_t room) {
@@ -3448,23 +3490,11 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
     }
   }
 
-  // Line the outputs up (#723): each waits for the slowest of those that are heard and
-  // have not asked for the lowest latency.
-  if (hw_out_channels > 0) interface_outputs_ = hw_out_channels;
-  std::array<bool, graph::kMaxRailOutputs> waits{};
-  int slowest = 0;
-  for (size_t p = 0; p < port_delays_.size(); ++p) {
-    const auto& cfg = rail_out_cfg_[p];
-    int left = 0;
-    int right = 0;
-    const bool heard = p == 0 || (DecodeRelayHardware(cfg.hw_code.load(std::memory_order_relaxed), left, right) &&
-                                  left < interface_outputs_ && right < interface_outputs_);
-    waits[p] = heard && port_delays_[p].wired && !cfg.low_latency.load(std::memory_order_relaxed);
-    if (waits[p]) slowest = std::max(slowest, port_delays_[p].latency);
-  }
-  for (size_t p = 0; p < port_delays_.size(); ++p) {
-    DelayPort(static_cast<int>(p), waits[p] ? slowest - port_delays_[p].latency : 0, final_l[p], final_r[p],
-              num_frames, glide_frames);
+  // Line the outputs up (#723).
+  if (hw_out_channels > 0) interface_outputs_.store(hw_out_channels, std::memory_order_relaxed);
+  const auto waits = PortWaits();
+  for (size_t p = 0; p < waits.size(); ++p) {
+    DelayPort(static_cast<int>(p), waits[p], final_l[p], final_r[p], num_frames, glide_frames);
   }
 
   // The scene's own output level (#711), the same on every output port.
@@ -4288,6 +4318,7 @@ void AudioEngine::ImportSessionStateFrom(const AudioEngine& other) {
   master_muted_.store(other.master_muted_.load(std::memory_order_relaxed), std::memory_order_relaxed);
   tuner_muted_.store(other.tuner_muted_.load(std::memory_order_relaxed), std::memory_order_relaxed);
   bar_clock_.store(other.bar_clock_.load(std::memory_order_relaxed), std::memory_order_relaxed);
+  SetBypassKeepsTime(other.bypass_keeps_time_);
   rail_aux_hw_bypass_.store(other.rail_aux_hw_bypass_.load(std::memory_order_relaxed),
                             std::memory_order_relaxed);
   rail_audition_port_.store(other.rail_audition_port_.load(std::memory_order_relaxed),
@@ -6422,6 +6453,10 @@ void AudioEngine::SetRailOutputConfig(int port, int hw_code, float level, bool m
   cfg.hw_code.store(valid_code, std::memory_order_relaxed);
   cfg.level.store(std::clamp(level, 0.0f, 2.0f), std::memory_order_relaxed);
   cfg.muted.store(muted, std::memory_order_relaxed);
+}
+
+int AudioEngine::LatencySamples() const {
+  return port_delays_[0].latency.load(std::memory_order_relaxed) + PortWaits()[0];
 }
 
 void AudioEngine::SetRailOutputLowLatency(int port, bool low_latency) {

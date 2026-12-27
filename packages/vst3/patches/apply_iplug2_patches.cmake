@@ -75,3 +75,46 @@ if(EXISTS "${_handler}")
     message(STATUS "packages/vst3: patched iPlug2 script message handler (null IWebView guard)")
   endif()
 endif()
+
+# Third edit (issue #723): the delay line that keeps a bypassed plugin in time is
+# resized by SetLatency on the main thread while the audio thread may be reading it.
+# Our latency follows the rig, so that would be a use-after-free in the host.
+# Guard it with a flag the audio thread only ever tries: a block that finds it taken
+# is silent.
+set(_delay "${IPLUG2_SRC}/IPlug/Extras/NChanDelay.h")
+if(NOT EXISTS "${_delay}")
+  message(FATAL_ERROR
+    "packages/vst3: expected ${_delay} to exist. If iPlug2 moved its bypass "
+    "delay, update patches/apply_iplug2_patches.cmake (issue #723).")
+endif()
+file(READ "${_delay}" _d)
+if(NOT _d MATCHES "OpenAxe patch")
+  set(_edits 0)
+  macro(_openaxe_edit_delay _from _to)
+    string(FIND "${_d}" "${_from}" _at)
+    if(NOT _at EQUAL -1)
+      math(EXPR _edits "${_edits} + 1")
+    endif()
+    string(REPLACE "${_from}" "${_to}" _d "${_d}")
+  endmacro()
+  _openaxe_edit_delay("BEGIN_IPLUG_NAMESPACE\n"
+    "#include <atomic>\n#include <thread>\n\nBEGIN_IPLUG_NAMESPACE\n")
+  _openaxe_edit_delay("    mDTSamples = delayTimeSamples;\n"
+    "    // OpenAxe patch (#723): the audio thread may be in ProcessBlock.\n    while (mBusy.test_and_set(std::memory_order_acquire)) std::this_thread::yield();\n    mDTSamples = delayTimeSamples;\n")
+  _openaxe_edit_delay("    mWriteAddress = 0;\n    ClearBuffer();\n"
+    "    mWriteAddress = 0;\n    ClearBuffer();\n    mBusy.clear(std::memory_order_release);\n")
+  _openaxe_edit_delay("    T* buffer = mBuffer.Get();\n"
+    "    const bool resizing = mBusy.test_and_set(std::memory_order_acquire);\n    if (resizing || mDTSamples == 0)\n    {\n      for (uint32_t c = 0; c < mNInChans && c < mNOutChans; c++)\n        for (auto s = 0; s < nFrames; ++s) outputs[c][s] = resizing ? T(0) : inputs[c][s];\n      if (!resizing) mBusy.clear(std::memory_order_release);\n      return;\n    }\n    T* buffer = mBuffer.Get();\n")
+  _openaxe_edit_delay("      mWriteAddress %= mDTSamples;\n    }\n"
+    "      mWriteAddress %= mDTSamples;\n    }\n    mBusy.clear(std::memory_order_release);\n")
+  _openaxe_edit_delay("  WDL_TypedBuf<T> mBuffer;\n"
+    "  std::atomic_flag mBusy = ATOMIC_FLAG_INIT;\n  WDL_TypedBuf<T> mBuffer;\n")
+  if(NOT _edits EQUAL 6)
+    message(FATAL_ERROR
+      "packages/vst3: could not patch iPlug2 NChanDelay.h — ${_edits} of 6 edits "
+      "found their text. Without it, a latency change while bypassed can crash "
+      "the host (issue #723).")
+  endif()
+  file(WRITE "${_delay}" "${_d}")
+  message(STATUS "packages/vst3: patched iPlug2 NChanDelayLine (resize while bypassed)")
+endif()

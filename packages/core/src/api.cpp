@@ -644,6 +644,12 @@ void openaxe_set_rail_output_config(OpenAxeGraph* graph, int32_t port, int32_t h
   LiveEngine(graph)->SetRailOutputConfig(port, hw_code, level, muted != 0);
 }
 
+int32_t openaxe_get_rig_latency(OpenAxeGraph* graph) { return LiveEngine(graph)->LatencySamples(); }
+
+void openaxe_set_bypass_keeps_time(OpenAxeGraph* graph, int32_t keeps_time) {
+  LiveEngine(graph)->SetBypassKeepsTime(keeps_time != 0);
+}
+
 void openaxe_set_rail_output_low_latency(OpenAxeGraph* graph, int32_t port, int32_t low_latency) {
   LiveEngine(graph)->SetRailOutputLowLatency(port, low_latency != 0);
 }

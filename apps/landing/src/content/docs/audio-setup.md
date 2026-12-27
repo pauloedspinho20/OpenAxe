@@ -87,7 +87,7 @@ Latency is the delay between hitting a string and hearing it. Lower feels tighte
 
 Then press **Restart Audio Engine**: the change takes effect after a restart.
 
-**Plugin.** Set the buffer size in your DAW's audio settings.
+**Plugin.** Set the buffer size in your DAW's audio settings. If a rig adds a delay of its own, such as a pitch shifter's 40 ms, the plugin tells your DAW, which lines the track up with the others when it plays back or exports. In the plugin the delay stays while the block is switched off, so nothing moves in the mix; remove the block to play without it.
 
 ### See your latency
 
