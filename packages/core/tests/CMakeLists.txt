@@ -184,6 +184,10 @@ add_executable(rail_align_test rail_align_test.cpp)
 target_link_libraries(rail_align_test PRIVATE openaxe_core)
 add_test(NAME rail_align_test COMMAND rail_align_test)
 
+add_executable(key_input_test key_input_test.cpp)
+target_link_libraries(key_input_test PRIVATE openaxe_core)
+add_test(NAME key_input_test COMMAND key_input_test)
+
 if(OPENAXE_HAS_NAM_CORE)
   add_executable(nam_amp_test nam_amp_test.cpp)
   # WHOLE_ARCHIVE: NAMCore's architecture parsers (LSTM, WaveNet, ConvNet,

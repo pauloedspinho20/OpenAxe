@@ -14,6 +14,8 @@ import { actionKey } from '../../../midi/actions'
 import { useMidiStore } from '../../../state/midiStore'
 import { useGraphStore } from '../../../state/graphStore'
 import { BlockSpectrum, blockSpectrumSource } from '../BlockSpectrum/BlockSpectrum'
+import { hasKeyInput } from '../../../engine/blocks/relays'
+import { KeySelect } from '../KeySelect/KeySelect'
 import { MixerPanel } from '../MixerPanel/MixerPanel'
 import { BlockPresetBar } from '../BlockPresetBar/BlockPresetBar'
 import { EqCurve } from '../EqCurve/EqCurve'
@@ -398,6 +400,12 @@ function EffectDetailsDialogBody({
                           </div>
                         </div>
                       ))}
+
+                      {blockId && hasKeyInput(kind) && (
+                        <div className={styles.group}>
+                          <KeySelect blockId={blockId} />
+                        </div>
+                      )}
 
                       <div className={styles.group} data-tour="block-monitor">
                         <BlockMonitorControls

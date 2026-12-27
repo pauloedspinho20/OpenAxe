@@ -95,7 +95,11 @@ class DsparkEffect {
   // AudioBufferView: copy input into the output buffers, then process them in
   // place, in kDsparkMaxBlock-sized slices. Real-time safe - no allocation, and
   // the copy is the price of DSPark's in-place-only block interface.
-  void Process(const float* const* input, float* const* output, int num_frames) {
+  //
+  // With `key`, the detector listens to that instead of the input (processors
+  // with a sidechain input only).
+  void Process(const float* const* input, float* const* output, int num_frames,
+               const float* const* key = nullptr) {
     if (num_frames <= 0) return;
     int offset = 0;
     while (offset < num_frames) {
@@ -104,6 +108,16 @@ class DsparkEffect {
       std::copy_n(input[0] + offset, n, out_ptr[0]);
       std::copy_n(input[1] + offset, n, out_ptr[1]);
       dspark::AudioBufferView<float> view(out_ptr, kDsparkChannels, n);
+      if constexpr (requires { impl_->proc.processBlock(view, view); }) {
+        if (key) {
+          // DSPark only reads the key, but takes it as a view of non-const samples.
+          float* key_ptr[kDsparkChannels] = {const_cast<float*>(key[0]) + offset,
+                                             const_cast<float*>(key[1]) + offset};
+          impl_->proc.processBlock(view, dspark::AudioBufferView<float>(key_ptr, kDsparkChannels, n));
+          offset += n;
+          continue;
+        }
+      }
       impl_->proc.processBlock(view);
       offset += n;
     }

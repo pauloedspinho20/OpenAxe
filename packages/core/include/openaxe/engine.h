@@ -423,10 +423,13 @@ class AudioEngine {
 
   // Send/Return relay links (issue #566). A Send's link is its bus number
   // (>= 1, unique among Sends - AddBlock assigns max+1); a Return's is the bus
-  // it reads, 0 = unlinked. Several Returns may read one Send. A Send taking a
-  // bus another Send owns swaps buses with it. Returns false for an unknown
-  // id, a non-relay kind, a Send bus <= 0 or a negative Return link. Tier 2: it rebuilds the routing
-  // tables, so it must not run concurrently with Process().
+  // it reads, 0 = unlinked. A gate's or compressor's is the bus it listens to
+  // instead of its own input (its key, issue #723), 0 = its own input. Several
+  // blocks may read one Send. A Send taking a bus another Send owns swaps buses
+  // with it. A key its own block feeds is kept, but the block listens to its own
+  // input while that lasts. Returns false for an unknown id, any other kind, a
+  // Send bus <= 0 or a negative link. Tier 2: it rebuilds the routing tables, so
+  // it must not run concurrently with Process().
   bool SetRelayLink(BlockId id, int link);
   // Hardware I/O of a relay (issue #566): a Send's interface output, or the
   // interface input a Return reads, as a RelayHardware code (0 = none). A
@@ -463,7 +466,7 @@ class AudioEngine {
   bool StartRelayPing(int out_code, int in_code);
   // Not real-time safe (runs the analysis once the recording is complete).
   RelayPingResult PollRelayPing();
-  // 0 for an unknown id, an unlinked Return, or a non-relay kind.
+  // 0 for an unknown id, an unlinked Return, a block without a key, or any other kind.
   int GetRelayLink(BlockId id) const;
 
   // Only meaningful for kDelay blocks; no-op otherwise. Tier 2: it rewrites
@@ -1238,6 +1241,8 @@ class AudioEngine {
   // contain an implicit link, which RebuildExecOrder drops and retries.
   std::vector<BlockId> TopologicalOrder() const;
   void RebuildExecOrder();
+  // Whether routing_ leads from one block to the other.
+  bool Reaches(BlockId from, BlockId to) const;
 
   graph::GraphRig rig_;
   std::unordered_map<BlockId, std::unique_ptr<BlockState>> block_states_;  // Guards block_states_ against AddBlock/RemoveBlock (control thread, write)

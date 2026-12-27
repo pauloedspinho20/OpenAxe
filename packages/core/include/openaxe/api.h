@@ -304,13 +304,16 @@ void openaxe_set_reverb_algorithm(OpenAxeGraph* graph, int32_t block_id,
 // (silent). Several Returns may read one Send. Setting a Send's bus to a
 // number another Send owns swaps the two Sends' buses; a Send's bus cannot be
 // 0.
-// Removing a Send unlinks every Return that read it. Returns 1 on success, 0
-// for an unknown block, a block that is neither relay, or a refused value.
+// Removing a Send unlinks every block that read it. A noise gate or compressor
+// may name a bus too: it then listens to that Send instead of its own input (its
+// key, issue #723), which 0 gives back. If the block itself feeds the Send, it
+// listens to its own input. Returns 1 on success, 0 for an unknown block, any
+// other kind, or a refused value.
 // Tier 2 - it rebuilds the routing tables, so it must not run concurrently
 // with openaxe_process; suspend audio around it like any topology change.
 int32_t openaxe_set_relay_link(OpenAxeGraph* graph, int32_t block_id, int32_t link);
-// The block's relay link (a Send's bus, a Return's source bus), 0 for an
-// unlinked Return, an unknown block or any other kind.
+// The block's relay link (a Send's bus, the bus a Return or a key reads), 0 for
+// an unlinked Return, no key, an unknown block or any other kind.
 int32_t openaxe_get_relay_link(OpenAxeGraph* graph, int32_t block_id);
 
 // Hardware I/O of a relay (issue #566), as a code: 0 = none,
