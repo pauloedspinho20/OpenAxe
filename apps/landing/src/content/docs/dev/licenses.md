@@ -29,7 +29,6 @@ require their notices to be **distributed with the binaries** — see
 | Eigen                | via NeuralAmpModelerCore `Dependencies/eigen`                | MPL-2.0¹ | https://eigen.tuxfamily.org                              |
 | nlohmann/json        | via NeuralAmpModelerCore, and CMake `FetchContent` `v3.11.3` | MIT      | https://github.com/nlohmann/json                         |
 | DSPark               | `packages/core/third_party/dspark` (submodule)               | MIT      | https://github.com/CristianMoresi/DSPark                 |
-| DaisySP              | `packages/core/third_party/daisysp` (submodule)              | MIT²     | https://github.com/electro-smith/DaisySP                 |
 | Signalsmith Stretch  | `packages/core/third_party/signalsmith-stretch` (submodule)  | MIT      | https://github.com/Signalsmith-Audio/signalsmith-stretch |
 | Signalsmith Linear   | `packages/core/third_party/signalsmith-linear` (submodule)   | MIT      | https://github.com/Signalsmith-Audio/linear              |
 | TinySoundFont        | `packages/core/third_party/tinysoundfont`                    | MIT      | https://github.com/schellingb/TinySoundFont              |
@@ -37,9 +36,6 @@ require their notices to be **distributed with the binaries** — see
 ¹ Eigen is _primarily_ MPL-2.0; some files are BSD, Apache or MINPACK-licensed.
 Its own `COPYING.README` is reproduced at the top of `licenses/Eigen.txt`. All
 are GPL-compatible, and Eigen ships unmodified.
-
-² Only the MIT portion of the DaisySP repository is compiled — the separate
-`DaisySP-LGPL` tree is deliberately **not** used (`packages/core/CMakeLists.txt`).
 
 ⁵ The engine compiles AudioDSPTools' header-only `ResamplingContainer` /
 `LanczosResampler` (NamAmp's sample-rate converter). Those two files are

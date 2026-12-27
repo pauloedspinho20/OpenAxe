@@ -9,9 +9,9 @@ so the editor has branding ready for JUCE/iPlug2 resource embedding on day one
 ## Prerequisites
 
 ```bash
-# Core submodules (NAM, DSPark, DaisySP) — same as packages/core/README.md
+# Core submodules (NAM, DSPark) — same as packages/core/README.md
 git submodule update --init --recursive -- packages/core/third_party/nam-core
-git submodule update --init -- packages/core/third_party/dspark packages/core/third_party/daisysp
+git submodule update --init -- packages/core/third_party/dspark
 # Or all at once:
 git submodule update --init --recursive
 ```
