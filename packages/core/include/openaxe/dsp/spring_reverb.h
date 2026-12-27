@@ -18,24 +18,22 @@ namespace openaxe::dsp {
 // springs) of incommensurate lengths per channel, each with:
 //   - a one-pole damping lowpass in the feedback path (springs are lossy,
 //     high frequencies die out faster), and
-//   - an allpass dispersion stage (a spring is dispersive - the round-trip
+//   - a chain of six detuned allpass dispersion stages (a spring is dispersive - the round-trip
 //     time depends on frequency, which is what smears a transient into the
 //     characteristic metallic "boing" rather than a clean echo).
 // Each spring's input is scaled by sqrt(1 - feedback^2), so lengthening the
-// decay does not also raise the level. Since issue #372 each spring carries
-// *two* cascaded detuned allpass stages (tension rises with dwell, so long
-// tanks chirp harder) and the drive stage is asymmetric for the transducer
-// "crunch" - the premium upgrade over the original single-allpass tank.
+// decay does not also raise the level. Dispersion rises with the decay.
 //
 // The two channels run separate tanks - the right one's springs stretched by
-// ~3% and its modulation LFO a quarter cycle behind - and tap them with
+// ~3% and its modulation LFO a quarter cycle away - and tap them with
 // complementary even/odd weights set by `width`. That asymmetry, not a
 // cross-feed, is what gives a mono source a stereo image. An input-drive
-// saturation stage adds the "crunch" a real transducer/spring-tank has at
-// high levels.
+// saturation stage, asymmetric and run at 4x, adds the "crunch" a real
+// transducer/spring-tank has at high levels. An 85 Hz high-pass after it stands in
+// for the transducer's low end and keeps DC out of the loops.
 //
-// Process() is frame-outer: the pre-delay lines (one per channel) and the LFO
-// advance exactly once per frame, so the output is bit-identical whatever
+// The pre-delay lines (one per channel), the drive and the LFO advance exactly
+// once per frame, so the output is bit-identical whatever
 // block size the host renders in.
 //
 // Parameter surface mirrors the engine's ReverbControl abstraction where it
