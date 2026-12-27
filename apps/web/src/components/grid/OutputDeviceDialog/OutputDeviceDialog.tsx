@@ -195,6 +195,19 @@ export function OutputDeviceDialog({
                       aria-label={`Mute OUT ${outCfg.port + 1}`}
                       onClick={() => io.updateRailOutput(outCfg.port, { muted: !outCfg.muted })}
                     />
+                    {io.railOutputs.length > 1 && (
+                      <HardwareButton
+                        size="small"
+                        label="Lowest latency"
+                        active={outCfg.lowLatency}
+                        tone="on"
+                        ariaLabel={`Lowest latency on OUT ${outCfg.port + 1}`}
+                        title="Off: this output waits so that all outputs play in time. On: it plays as early as it can, and no other output waits for it."
+                        onClick={() =>
+                          io.updateRailOutput(outCfg.port, { lowLatency: !outCfg.lowLatency })
+                        }
+                      />
+                    )}
                     {outCfg.port > 0 && (
                       <HardwareButton
                         size="small"

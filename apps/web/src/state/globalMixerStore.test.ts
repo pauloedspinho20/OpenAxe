@@ -105,7 +105,9 @@ describe('multi-I/O rail ports & validation (#697, 4x10)', () => {
       outputChannel: 'stereo',
       inputGain: 1,
       railInputs: [{ port: 0, channel: 'l', label: '', trim: 1, muted: false }],
-      railOutputs: [{ port: 0, channel: 'stereo', label: '', level: 1, muted: false }],
+      railOutputs: [
+        { port: 0, channel: 'stereo', label: '', level: 1, muted: false, lowLatency: false },
+      ],
       tunerInputPort: 0,
       maxInputChannels: 4,
       maxOutputChannels: 4,

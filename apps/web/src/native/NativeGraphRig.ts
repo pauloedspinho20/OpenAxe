@@ -363,8 +363,14 @@ export class NativeGraphRig implements LooperRig, GraphRigControls, PresetRig, S
     void this.bridge.setRailInputConfig({ port, hwCode, trim, muted })
   }
 
-  setRailOutputConfig(port: number, hwCode: number, level: number, muted: boolean): void {
-    void this.bridge.setRailOutputConfig({ port, hwCode, level, muted })
+  setRailOutputConfig(
+    port: number,
+    hwCode: number,
+    level: number,
+    muted: boolean,
+    lowLatency: boolean,
+  ): void {
+    void this.bridge.setRailOutputConfig({ port, hwCode, level, muted, lowLatency })
   }
 
   setRailLiveState(auditionPort: number, liveMuted: boolean, tunerPort: number): void {

@@ -39,6 +39,8 @@ export interface RailOutputPort {
   label: string
   level: number
   muted: boolean
+  /** Plays as early as it can, instead of waiting to leave in time with the other outputs. */
+  lowLatency: boolean
 }
 
 const DEFAULT_RAIL_INPUTS: RailInputPort[] = [
@@ -46,7 +48,7 @@ const DEFAULT_RAIL_INPUTS: RailInputPort[] = [
 ]
 
 const DEFAULT_RAIL_OUTPUTS: RailOutputPort[] = [
-  { port: 0, channel: 'stereo', label: '', level: 1, muted: false },
+  { port: 0, channel: 'stereo', label: '', level: 1, muted: false, lowLatency: false },
 ]
 
 function nextDefaultInputChannel(
@@ -218,6 +220,7 @@ function normalizeRailOutputs(
         label: typeof item.label === 'string' ? item.label : '',
         level: typeof item.level === 'number' && Number.isFinite(item.level) ? item.level : 1,
         muted: Boolean(item.muted),
+        lowLatency: Boolean(item.lowLatency),
       })
     }
   }
@@ -228,6 +231,7 @@ function normalizeRailOutputs(
       label: '',
       level: 1,
       muted: false,
+      lowLatency: false,
     })
   }
   return [...byPort.values()].sort((a, b) => a.port - b.port)
@@ -309,6 +313,7 @@ export const useIOStore = create<IOStore>()(
             label: '',
             level: 1,
             muted: false,
+            lowLatency: false,
           }
           return {
             railOutputs: [...state.railOutputs, next].sort((a, b) => a.port - b.port),

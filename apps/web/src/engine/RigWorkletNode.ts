@@ -533,8 +533,14 @@ export class RigWorkletNode {
     this.send({ type: 'setRailInputConfig', port, hwCode, trim, muted })
   }
 
-  setRailOutputConfig(port: number, hwCode: number, level: number, muted: boolean): void {
-    this.send({ type: 'setRailOutputConfig', port, hwCode, level, muted })
+  setRailOutputConfig(
+    port: number,
+    hwCode: number,
+    level: number,
+    muted: boolean,
+    lowLatency: boolean,
+  ): void {
+    this.send({ type: 'setRailOutputConfig', port, hwCode, level, muted, lowLatency })
   }
 
   /** The tuner port stays in Web Audio (useAudioEngine), so it is not sent. */

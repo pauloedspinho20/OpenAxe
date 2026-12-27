@@ -763,6 +763,13 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
               message.muted ? 1 : 0,
             )
           }
+          if (typeof module._openaxe_set_rail_output_low_latency === 'function') {
+            module._openaxe_set_rail_output_low_latency(
+              this.graph,
+              message.port | 0,
+              message.lowLatency ? 1 : 0,
+            )
+          }
           if (reply) reply.ok = true
           break
         case 'setRailLiveState':

@@ -644,6 +644,10 @@ void openaxe_set_rail_output_config(OpenAxeGraph* graph, int32_t port, int32_t h
   LiveEngine(graph)->SetRailOutputConfig(port, hw_code, level, muted != 0);
 }
 
+void openaxe_set_rail_output_low_latency(OpenAxeGraph* graph, int32_t port, int32_t low_latency) {
+  LiveEngine(graph)->SetRailOutputLowLatency(port, low_latency != 0);
+}
+
 int32_t openaxe_get_rail_output_hw_code(OpenAxeGraph* graph, int32_t port) {
   return LiveEngine(graph)->GetRailOutputHwCode(port);
 }
