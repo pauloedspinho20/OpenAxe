@@ -1055,8 +1055,8 @@ class AudioEngine {
   std::atomic<bool> channels_enabled_{false};
   // Odd while Process() runs; tells the control thread when a lane is out of use.
   std::atomic<uint64_t> process_count_{0};
-  // What a capture at the usual rate is late by here. Every block with channels is at
-  // least this late, so that its first model can arrive without shifting the timing.
+  // What a capture at the usual rate is late by here. Every amp is at least this late,
+  // so that its first model can arrive without shifting the timing.
   int usual_model_latency_ = 0;
   std::atomic<float> channel_load_limit_{0.8f};
   // Audio thread only, as shares of real time: the rig without any second model
@@ -1133,6 +1133,7 @@ class AudioEngine {
   void SetSlimSize(BlockState& state, float value);
   static void DropUnusedVoices(BlockState& state);
   void PrepareChannelLanes(BlockState& state);
+  void AlignModels(BlockState& state);
   void TakeChannel(BlockState& state, int scene, int num_frames);
   void SwitchChannels(BlockState& state, int num_frames);
   static void DelayBypassed(BlockState& state, float gain, int num_frames);
