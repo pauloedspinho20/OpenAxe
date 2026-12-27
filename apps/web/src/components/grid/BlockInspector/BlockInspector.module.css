@@ -72,6 +72,46 @@
   min-height: 82px;
 }
 
+/* Keeps the knobs on one row beside the model image on small desktop windows (--mw-xl). */
+@media (max-width: 1200px) {
+  .meterAndParams {
+    gap: var(--sp-3);
+  }
+}
+
+.thumbnail {
+  display: contents;
+}
+
+/* The details button does the same, and the channels need the room to keep the knobs on
+   one row (issue #731). */
+@media (max-width: 1099px) {
+  .thumbnail {
+    display: none;
+  }
+}
+
+/* The knobs' recessed inner panel, matching the Mixer's channels (ParamGroup). */
+.params {
+  min-width: 0;
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--panel-recessed);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-recessed);
+}
+
+/* Always one row: the buttons beside it wrap instead. Its long labels need the wider gap. */
+.looperParams {
+  flex-shrink: 0;
+  --fields-gap: var(--sp-5);
+}
+
+@media (max-width: 1099px) {
+  .looperParams {
+    --fields-gap: var(--sp-4);
+  }
+}
+
 /* The inspector's per-block IN/OUT meter pair - two medium bars side by side. */
 .meters {
   display: flex;
@@ -171,13 +211,8 @@
 
 .mobileMeters {
   display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: var(--sp-4);
-  padding: var(--sp-2) var(--sp-3);
-  background: var(--panel-recessed);
-  border: 1px solid var(--seam);
-  border-radius: var(--r-md);
+  flex-direction: column;
+  gap: 6px;
 }
 
 .mobileParams {
@@ -206,4 +241,9 @@
   font-size: 10px;
   color: var(--led-hot);
   margin: 0;
+}
+
+/* A steady height, so that the grid above it does not jump from block to block. */
+.phoneSheet {
+  height: 52dvh;
 }

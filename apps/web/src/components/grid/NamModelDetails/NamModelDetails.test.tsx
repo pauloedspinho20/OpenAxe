@@ -4,6 +4,7 @@ import { NamModelDetails } from './NamModelDetails'
 import { useGraphStore, type BlockInstance } from '../../../state/graphStore'
 import type { GraphRig } from '../../../engine/GraphRig'
 import type { Block } from '../../../engine/blocks/Block'
+import { useTone3000Browser } from '../../../tone3000/browserStore'
 import * as t3kClient from '../../../tone3000/client'
 import { Tone3000Library, useTone3000Library } from '../../../tone3000/library'
 
@@ -87,12 +88,61 @@ describe('NamModelDetails', () => {
     expect(enableBtn).toHaveAttribute('aria-pressed', 'false')
   })
 
+  it('Models closes the dialog and opens the Tone3000 catalog for the block', () => {
+    const onClose = vi.fn()
+    render(
+      <NamModelDetails
+        open
+        onClose={onClose}
+        kindLabel="Amp"
+        loadedName="Test Amp"
+        entry={null}
+        slot="model"
+        blockId="amp-1"
+        block={fakeAmpBlock()}
+      />,
+    )
+
+    const models = screen.getByRole('button', { name: 'Models' })
+    expect(
+      models.compareDocumentPosition(screen.getByRole('button', { name: 'Close' })) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+
+    fireEvent.click(models)
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(useTone3000Browser.getState()).toMatchObject({
+      open: true,
+      target: { blockId: 'amp-1', slot: 'model', gear: 'amp' },
+    })
+    useTone3000Browser.getState().closeBrowser()
+  })
+
+  it('hides Models when the dialog already sits on the open catalog', () => {
+    useTone3000Browser.getState().openBrowser({ blockId: 'amp-1', slot: 'model', gear: 'amp' })
+    render(
+      <NamModelDetails
+        open
+        onClose={vi.fn()}
+        kindLabel="Amp"
+        loadedName="Test Amp"
+        entry={null}
+        slot="model"
+        blockId="amp-1"
+        block={fakeAmpBlock()}
+      />,
+    )
+    expect(screen.queryByRole('button', { name: 'Models' })).not.toBeInTheDocument()
+    useTone3000Browser.getState().closeBrowser()
+  })
+
   it('does not render bypass button or meters in catalog preview without a live block', () => {
     render(
       <NamModelDetails open onClose={vi.fn()} kindLabel="Amp" loadedName={null} entry={null} />,
     )
 
     expect(screen.queryByRole('button', { name: /Bypass|Enable/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Models' })).not.toBeInTheDocument()
     expect(screen.queryByText('IN')).not.toBeInTheDocument()
     expect(screen.queryByText('OUT')).not.toBeInTheDocument()
   })

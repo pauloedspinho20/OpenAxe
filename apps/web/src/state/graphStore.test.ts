@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useGraphStore, type BlockInstance, type EdgeInstance } from './graphStore'
 import { jack } from '../engine/gridConfig'
 
@@ -425,5 +425,112 @@ describe('graphStore', () => {
     } finally {
       unsub()
     }
+  })
+})
+
+describe('phone grid edits', () => {
+  const chain = () =>
+    loadGraph(
+      [block('A', 'compressor', 0, 0), block('B', 'eq', 0, 1), block('C', 'delay', 0, 2)],
+      [edge('1', 'IN', 'A'), edge('2', 'A', 'B'), edge('3', 'B', 'C'), edge('4', 'C', 'OUT')],
+    )
+  const cell = (id: string) => {
+    const b = useGraphStore.getState().blocks.find((x) => x.id === id)!
+    return [b.row, b.col]
+  }
+
+  it('relocateBlock keeps the cables when they allow the move', () => {
+    chain()
+    const before = useGraphStore.getState().edges
+    expect(useGraphStore.getState().relocateBlock('C', 2, 5).ok).toBe(true)
+    expect(cell('C')).toEqual([2, 5])
+    expect(useGraphStore.getState().edges).toBe(before)
+  })
+
+  it('relocateBlock takes a block out of the chain and joins it at the new place', () => {
+    chain()
+    expect(useGraphStore.getState().relocateBlock('A', 0, 5).ok).toBe(true)
+    expectEdges('IN->B', 'B->C', 'C->A', 'A->OUT')
+  })
+
+  it('relocateBlock onto another block swaps the two and their cables', () => {
+    chain()
+    expect(useGraphStore.getState().relocateBlock('A', 0, 2).ok).toBe(true)
+    expect(cell('A')).toEqual([0, 2])
+    expect(cell('C')).toEqual([0, 0])
+    expectEdges('IN->C', 'C->B', 'B->A', 'A->OUT')
+  })
+
+  it('relocateBlock refuses, and changes nothing, when a block joins several cables', () => {
+    loadGraph(
+      [
+        block('A', 'eq', 0, 0),
+        block('B', 'eq', 1, 0),
+        block('M', 'mixer', 0, 2),
+        block('Z', 'delay', 0, 3),
+      ],
+      [edge('1', 'A', 'M', 0), edge('2', 'B', 'M', 1), edge('3', 'M', 'Z')],
+    )
+    const before = useGraphStore.getState()
+    expect(before.relocateBlock('M', 0, 6).ok).toBe(false)
+    expect(before.relocateBlock('M', 0, 0).ok).toBe(false)
+    expect(useGraphStore.getState().blocks).toBe(before.blocks)
+    expect(useGraphStore.getState().edges).toBe(before.edges)
+  })
+
+  it('insertBlockAfter moves the rest along and joins the new block in one change', () => {
+    chain()
+    let changes = 0
+    const stop = useGraphStore.subscribe(() => changes++)
+    const added = useGraphStore.getState().insertBlockAfter('A', 'reverb')
+    stop()
+    if (!added.ok) throw new Error(added.reason)
+    expect(changes).toBe(1)
+    expect([cell('A'), cell(added.id), cell('B'), cell('C')]).toEqual([
+      [0, 0],
+      [0, 1],
+      [0, 2],
+      [0, 3],
+    ])
+    expectEdges('IN->A', `A->${added.id}`, `${added.id}->B`, 'B->C', 'C->OUT')
+  })
+
+  it('insertBlockAfter refuses when the grid is full to its end', () => {
+    loadGraph([block('A', 'eq', 0, 0), block('B', 'eq', 0, 1), block('Z', 'eq', 0, 9)], [])
+    expect(useGraphStore.getState().insertBlockAfter('A', 'reverb').ok).toBe(false)
+    expect(useGraphStore.getState().insertBlockAfter('Z', 'reverb').ok).toBe(false)
+    expect(useGraphStore.getState().blocks).toHaveLength(3)
+  })
+})
+
+describe('scenes and relays (issue #712)', () => {
+  beforeEach(() => {
+    useGraphStore.getState().loadGraph([], [], 1, false)
+  })
+  afterEach(() => {
+    useGraphStore.getState().loadGraph([], [], 1, false)
+  })
+
+  it('keeps a new hardware input muted in every scene, and its channel shared', () => {
+    const g = () => useGraphStore.getState()
+    const id = g().addBlock('return', 0, 0)
+    g().setRelayHardware(id, 1)
+    g().selectScene(4)
+    expect(g().blocks[0]!.params).toMatchObject({ relayHardware: 1, relayMuted: 1 })
+    // Unmuting is a choice for one scene.
+    g().setRelayMuted(id, false)
+    g().selectScene(0)
+    expect(g().blocks[0]!.params).toMatchObject({ relayHardware: 1, relayMuted: 1 })
+  })
+
+  it('adds an effect bypassed in the other scenes, and an amp on in all of them', () => {
+    const g = () => useGraphStore.getState()
+    const effect = g().addBlock('chorus', 0, 0)
+    const amp = g().addBlock('amp', 0, 1)
+    g().selectScene(1)
+    const bypass = (id: string) => g().blocks.find((b) => b.id === id)!.bypass ?? false
+    expect([bypass(effect), bypass(amp)]).toEqual([true, false])
+    g().removeBlock(effect)
+    expect(g().scenes!.every((s) => !(effect in s.blocks))).toBe(true)
   })
 })

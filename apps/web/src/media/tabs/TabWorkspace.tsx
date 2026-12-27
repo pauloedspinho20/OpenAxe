@@ -25,7 +25,7 @@ import {
   type synth,
 } from '@coderline/alphatab'
 import { ButtonGroup, Dialog, HardwareButton, Select, Stepper } from '@openaxe/ui'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 
 import { useRegisterViewHistory } from '../../hooks/useRegisterViewHistory'
 import { useIsMobile } from '../../hooks/useViewport'
@@ -33,7 +33,7 @@ import { LazyUndoStack } from '../../state/undoStack'
 import styles from '../MediaCenter.module.css'
 import { keyName } from '../library'
 import { loadMediaFile, saveMedia, saveMediaFile, type MediaItem } from '../mediaDb'
-import { useMediaStore } from '../mediaStore'
+import { onPosition, useMediaStore } from '../mediaStore'
 import { PracticeControls, TransportButtons } from '../TransportBar'
 import { useNarrowViewport } from '../useMediaQuery'
 import { DrumLane } from './DrumLane'
@@ -55,7 +55,7 @@ import { appendRun, barHeat, ListenTracker, RunScorer, type ListenBeat } from '.
 import { PracticePanel } from './PracticePanel'
 import { routineSections, sectionDone, type RoutineSection } from './routine'
 import { ToneLink, useToneFollower } from '../ToneLink'
-import { START_KEY, type ToneSection } from '../tone'
+import { linkCount, START_KEY, type ToneSection } from '../tone'
 import type { PracticeRun } from '../mediaDb'
 import { audioToScore, extractScoreSections, mixGuide, scoreToAudio, upsertPoint } from './sync'
 import { RecordingPanel } from './RecordingPanel'
@@ -155,14 +155,20 @@ function applySheetColors(settings: Settings, dark: boolean): void {
     r[key] = dark ? (model.Color.fromJson(INK[key]) ?? paper[key]!) : paper[key]!
 }
 
-type WorkspaceMode = 'play' | 'edit'
+export type WorkspaceMode = 'play' | 'edit'
 
 export interface TabWorkspaceProps {
   item: MediaItem
   libraryOpen?: boolean
   onToggleLibrary?: () => void
+  /** Optional library sidebar node rendered below the full-width top toolbar. */
+  librarySidebar?: ReactNode
+  /** Whether the library sidebar is docked as a left card (vs overlay drawer). */
+  libraryDocked?: boolean
   /** Whether the parent Media Center view is active (gates window Escape listeners). */
   viewActive?: boolean | undefined
+  /** Open straight into edit mode (a blank song made for an empty library). */
+  initialMode?: WorkspaceMode | undefined
 }
 
 /**
@@ -203,7 +209,10 @@ export default function TabWorkspace({
   item,
   libraryOpen,
   onToggleLibrary,
+  librarySidebar,
+  libraryDocked,
   viewActive = true,
+  initialMode,
 }: TabWorkspaceProps) {
   const viewportRef = useRef<HTMLDivElement | null>(null)
   const hostRef = useRef<HTMLDivElement | null>(null)
@@ -437,7 +446,6 @@ export default function TabWorkspace({
   /** The in-flight render was started by Play (directly, or a live swap carrying its intent). */
   const renderForPlayRef = useRef(false)
 
-  const position = useMediaStore((s) => s.position)
   const loaded = useMediaStore((s) => s.loaded)
   const playing = useMediaStore((s) => s.playing)
 
@@ -644,8 +652,10 @@ export default function TabWorkspace({
   }, [playing, loaded, item.id, status])
 
   useEffect(() => {
-    const output = apiRef.current?.player?.output as synth.IExternalMediaSynthOutput | undefined
-    if (output && loaded?.itemId === item.id) {
+    if (loaded?.itemId !== item.id) return
+    const follow = (position: number) => {
+      const output = apiRef.current?.player?.output as synth.IExternalMediaSynthOutput | undefined
+      if (!output) return
       lastScorePos.current = fromPlayer(position)
       // A paired recording can outlast the score (outro): alphaTab would treat
       // the overshoot as the end of the song and stop + rewind.
@@ -656,7 +666,8 @@ export default function TabWorkspace({
       }
       output.updatePosition(lastScorePos.current * 1000)
     }
-  }, [position, loaded, item.id])
+    return onPosition(follow)
+  }, [loaded, item.id])
 
   // Display settings.
   useEffect(() => {
@@ -1841,7 +1852,12 @@ export default function TabWorkspace({
   }
 
   // Count-in follows the score: tempo and beats of the bar playback starts in.
-  const hintBar = loaded?.itemId === item.id ? barAtTime(fromPlayer(position)) : cursor.bar
+  // Selected as a bar, so that this large component renders when the bar changes
+  // rather than on every position update (20 a second).
+  const playingBar = useMediaStore((s) =>
+    s.loaded?.itemId === item.id ? barAtTime(fromPlayer(s.position)) : null,
+  )
+  const hintBar = playingBar ?? cursor.bar
   useEffect(() => {
     if (!score) return
     const mb = score.masterBars[Math.min(hintBar, score.masterBars.length - 1)]
@@ -2270,7 +2286,7 @@ export default function TabWorkspace({
     remapTracks((x) => x, at)
   }
 
-  // ── Song tone (rig scene + slot per section) ──────────────────────────
+  // ── Song tone (preset + scene per section) ──────────────────────────
   const toneSections = useMemo<ToneSection[]>(() => {
     const out: ToneSection[] = [{ key: START_KEY, label: 'Start', at: 0 }]
     score?.masterBars.forEach((mb, i) => {
@@ -2287,7 +2303,9 @@ export default function TabWorkspace({
   // Look a little ahead so the preset is in place on the section's downbeat.
   const speedNow = useMediaStore((st) => st.practice.speed)
   const toneBar =
-    loaded?.itemId === item.id ? barAtTime(fromPlayer(position) + 0.15 * speedNow) : cursor.bar
+    useMediaStore((s) =>
+      s.loaded?.itemId === item.id ? barAtTime(fromPlayer(s.position) + 0.15 * speedNow) : null,
+    ) ?? cursor.bar
   useToneFollower(liveItem.tone, toneSections, toneBar, playing && loaded?.itemId === item.id)
 
   // Cache score section markers + times on the library item so synced audio
@@ -2307,7 +2325,7 @@ export default function TabWorkspace({
 
   // Practice view: only the current system and the next one are shown; the
   // rest of the sheet is veiled and the view turns the page a system at a time.
-  const readingBar = loaded?.itemId === item.id ? barAtTime(fromPlayer(position)) : cursor.bar
+  const readingBar = playingBar ?? cursor.bar
   const leadSheet = useMemo(
     () => (chart && score ? buildLeadSheet(score, trackIndex) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2518,19 +2536,24 @@ export default function TabWorkspace({
   fretTrackRef.current = cursor.track
   // The beat playing now, from alphaTab's tick position (it follows our player).
   useEffect(() => {
-    const api = apiRef.current
-    const found =
-      fretOpen && playing && api
-        ? api.tickCache?.findBeat(new Set([fretTrackRef.current]), api.tickPosition)
-        : null
-    const next = beatPositions(found?.beat ?? null)
-    setPlayingNotes((prev) =>
-      prev.length === next.length &&
-      prev.every((p, i) => p.string === next[i]!.string && p.fret === next[i]!.fret)
-        ? prev
-        : next,
-    )
-  }, [fretOpen, playing, position])
+    const show = () => {
+      const api = apiRef.current
+      const found =
+        fretOpen && playing && api
+          ? api.tickCache?.findBeat(new Set([fretTrackRef.current]), api.tickPosition)
+          : null
+      const next = beatPositions(found?.beat ?? null)
+      setPlayingNotes((prev) =>
+        prev.length === next.length &&
+        prev.every((p, i) => p.string === next[i]!.string && p.fret === next[i]!.fret)
+          ? prev
+          : next,
+      )
+    }
+    if (fretOpen && playing) return onPosition(show)
+    show()
+    // `loaded`: subscribed again with the effect that moves alphaTab, to stay after it.
+  }, [fretOpen, playing, loaded])
   const fretCapo = score?.tracks[cursor.track]?.staves[cursor.staff]?.capo ?? 0
   const cursorNotes = score ? beatPositions(edit.beatAt(score, cursor)) : []
   /** Fretboard click: add the note to the cursor's beat, or remove it if it's there. */
@@ -2717,6 +2740,12 @@ export default function TabWorkspace({
     setMode(next)
     setTimeout(() => viewportRef.current?.focus(), 0)
   }
+
+  // A blank song starts in edit mode, with the same tool setup as the Edit button.
+  const initialModeRef = useRef(initialMode)
+  useEffect(() => {
+    if (initialModeRef.current === 'edit') selectMode('edit')
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const enterFretFromPad = (fret: number) => {
     const s = settings()
@@ -3054,7 +3083,7 @@ export default function TabWorkspace({
                     setVideoOpen(true)
                   }}
                 >
-                  <I.DownloadIcon size={14} /> Export Video…
+                  <I.DownloadIcon size={14} /> Export Video
                 </button>
                 <button
                   type="button"
@@ -3063,7 +3092,7 @@ export default function TabWorkspace({
                     exportAs('print')
                   }}
                 >
-                  <I.PageLayoutIcon size={14} /> Print / PDF…
+                  <I.PageLayoutIcon size={14} /> Print / PDF
                 </button>
                 <hr className={tabStyles.popDivider} />
                 <button
@@ -3073,7 +3102,7 @@ export default function TabWorkspace({
                     openTex()
                   }}
                 >
-                  <I.CodeIcon size={14} /> Edit as AlphaTex…
+                  <I.CodeIcon size={14} /> Edit as AlphaTex
                 </button>
                 <button
                   type="button"
@@ -3143,8 +3172,18 @@ export default function TabWorkspace({
         </div>
       )}
 
-      {/* ── Body: toolbox rail (desktop) · sheet · inspector ── */}
+      {/* ── Body: library (desktop) · toolbox rail (desktop) · sheet · inspector ── */}
       <div className={tabStyles.body}>
+        {librarySidebar &&
+          (libraryDocked ? (
+            <div className={tabStyles.libraryDock} data-tour="media-library">
+              {librarySidebar}
+            </div>
+          ) : (
+            <div data-tour="media-library" style={{ display: 'contents' }}>
+              {librarySidebar}
+            </div>
+          ))}
         {editing && !reading && score && !isNarrow && (
           <TabToolbox
             layout="rail"
@@ -3357,7 +3396,7 @@ export default function TabWorkspace({
                   : undefined
             }
             syncBadge={sync ? `${sync.points.length}` : undefined}
-            toneBadge={liveItem.tone?.scene != null ? `S${liveItem.tone.scene + 1}` : undefined}
+            toneBadge={linkCount(liveItem.tone) || undefined}
             practiceTab={
               <PracticePanel
                 bare
@@ -3676,7 +3715,7 @@ export default function TabWorkspace({
 
         {renderProgress !== null && (
           <span className={tabStyles.footerNote}>
-            Rendering… {Math.round(renderProgress * 100)}%
+            Rendering {Math.round(renderProgress * 100)}%
           </span>
         )}
 

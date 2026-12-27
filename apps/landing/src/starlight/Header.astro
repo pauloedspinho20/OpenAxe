@@ -1,0 +1,25 @@
+---
+/** The site header in docs mode, with Starlight's Pagefind search in it. */
+import Search from '@astrojs/starlight/components/Search.astro'
+import SiteHeader from '../components/SiteHeader.astro'
+---
+
+<SiteHeader docs>
+  <Search slot="search" />
+</SiteHeader>
+
+<script>
+  // Pages build to `help.html` (build.format 'file') but are served at
+  // `/docs/help`, and Pagefind links to the files. Rewrite result links to the
+  // public URLs so they're canonical and skip Cloudflare's redirect.
+  const root = document.getElementById('starlight__search')
+  if (root) {
+    const clean = () => {
+      for (const link of root.querySelectorAll<HTMLAnchorElement>('a[href*=".html"]')) {
+        const href = link.getAttribute('href') ?? ''
+        link.setAttribute('href', href.replace(/\.html(?=#|$)/, ''))
+      }
+    }
+    new MutationObserver(clean).observe(root, { childList: true, subtree: true })
+  }
+</script>

@@ -170,6 +170,51 @@ void TestMidiSource() {
   OPENAXE_EXPECT(std::fabs(12.0 * std::log2(f / 220.0)) < 0.5);
 }
 
+// A key, pedal or bend held while a scene moves the block to another MIDI channel
+// or source must not stay on for ever.
+void TestNothingSticksWhenTheConfigChanges() {
+  const std::vector<float> silence(kFs / 2, 0.0f);
+  const auto sounds = [&](SynthBlock& block) {
+    std::vector<float> l(kBlock), r(kBlock);
+    const float* in[2] = {silence.data(), silence.data()};
+    float* out[2] = {l.data(), r.data()};
+    float peak = 0.0f;
+    for (int i = 0; i < 400; ++i) {
+      block.Process(in, out, kBlock);
+      if (i < 380) continue;
+      for (const float v : l) peak = std::max(peak, std::fabs(v));
+    }
+    return peak > 1e-4f;
+  };
+  for (const bool pedal : {false, true}) {
+    for (const bool change_source : {false, true}) {
+      SynthBlock block;
+      block.Reset(kFs, kBlock);
+      SynthConfig one;
+      one.source = SynthSource::kMidi;
+      one.midi_channel = 1;
+      SynthConfig two = one;
+      if (change_source) two.source = SynthSource::kPitch;
+      else two.midi_channel = 2;
+      block.SetConfig(one);
+      block.Midi(0, 0x90, 60, 100);
+      if (pedal) block.Midi(0, 0xB0, 64, 127);
+      OPENAXE_EXPECT(sounds(block));
+      block.SetConfig(two);
+      OPENAXE_EXPECT(sounds(block) == !change_source);  // a held key plays on
+      block.Midi(0, 0x82, 60, 0);  // another channel's key-up is not ours
+      OPENAXE_EXPECT(sounds(block) == !change_source);
+      block.Midi(0, 0x80, 60, 0);
+      OPENAXE_EXPECT(!sounds(block));
+      block.SetConfig(one);
+      OPENAXE_EXPECT(!sounds(block));
+      block.Midi(0, 0x90, 62, 100);
+      block.Midi(0, 0x80, 62, 0);
+      OPENAXE_EXPECT(!sounds(block));  // the pedal is up
+    }
+  }
+}
+
 void TestTrackedSource() {
   SynthBlock block;
   block.Reset(kFs, kBlock);
@@ -270,6 +315,7 @@ int main() {
   TestParams();
   TestConfigSanitize();
   TestMidiSource();
+  TestNothingSticksWhenTheConfigChanges();
   TestTrackedSource();
   TestNoAllocation();
   TestCpuBudget();

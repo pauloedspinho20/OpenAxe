@@ -1,0 +1,95 @@
+---
+title: Build it
+description: 'Set up a machine and build every OpenAxe target from source: the web app, the C++ core and its WASM build, the desktop app and the plugin.'
+---
+
+The repo is a pnpm and Turborepo workspace for the JavaScript side, with separate CMake projects for the C++ side. You only need the C++ toolchain if you work on the engine, the desktop app or the plugin.
+
+## Requirements
+
+- [Node.js](https://nodejs.org) 22 or later (`.nvmrc` pins 22) and pnpm 10.16.1. Run `corepack enable` to get the right pnpm.
+- Git. The vendored DSP libraries in `packages/core/third_party/` are submodules.
+- For C++: [CMake](https://cmake.org) 3.22 or later and a C++20 compiler (Clang, GCC or MSVC). The desktop app needs CMake 3.24.
+- On Linux, for the desktop app and plugin: `libwebkit2gtk-4.1-dev libgtk-3-dev libasound2-dev libpulse-dev`.
+- Optional: the [Emscripten SDK](https://emscripten.org), only to rebuild the engine's WASM.
+
+## Set up
+
+```bash
+git clone https://github.com/pauloedspinho20/OpenAxe.git
+cd OpenAxe
+node scripts/setup.mjs            # submodules, pnpm install, CMake configure
+node scripts/setup.mjs --web-only # or: just the JavaScript side
+```
+
+`setup.mjs` is safe to run again. In VS Code, **Run Task → Setup: everything** does the same, and the other tasks in `.vscode/tasks.json` mirror every command on this page.
+
+:::caution[pnpm under Rosetta]
+If pnpm was installed as an Intel binary on an Apple-silicon Mac, `pnpm install` works but the build fails on native bindings (`rolldown`, `lightningcss`, `oxlint`). Run `node scripts/setup.mjs` again, or `npm exec pnpm@10.16.1 -- install`.
+:::
+
+## The web app
+
+```bash
+pnpm dev     # Vite dev server for apps/web
+pnpm build   # typecheck and production build of apps/web and packages/ui
+```
+
+The web app runs the engine as WASM in an AudioWorklet. The WASM files are committed in `apps/web/public/wasm-core/`, so web work never needs the C++ toolchain.
+
+## The C++ core
+
+```bash
+cmake -S packages/core -B packages/core/build -DOPENAXE_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Debug
+cmake --build packages/core/build
+ctest --test-dir packages/core/build --output-on-failure
+```
+
+### Rebuild the WASM
+
+After changing the engine's public interface (`packages/core/include/openaxe/api.h`) or anything the web app calls:
+
+```bash
+bash scripts/build-core-wasm.sh   # needs emsdk on PATH
+```
+
+It overwrites `apps/web/public/wasm-core/`. Commit the new files with your change. See [Core ABI](/docs/dev/core-abi).
+
+More in [The C++ core](/docs/dev/core).
+
+## The desktop app
+
+```bash
+pnpm dev:desktop        # debug build, bundle the UI, launch
+pnpm build:desktop      # release build
+pnpm package:desktop    # release build and installer (.dmg, .zip or .deb)
+```
+
+To work on the UI with hot reload inside the desktop app, run `pnpm dev:web` in one terminal and `pnpm dev:desktop:attach` in another.
+
+More, including debugging, in [The desktop app](/docs/dev/desktop).
+
+## The plugin
+
+The plugin hosts the same web UI, so build that first:
+
+```bash
+pnpm build
+cmake -S packages/vst3 -B packages/vst3/build -DCMAKE_BUILD_TYPE=Release
+cmake --build packages/vst3/build --config Release -j                              # VST3
+cmake --build packages/vst3/build --target openaxe_clap --config Release           # CLAP
+cmake --build packages/vst3/build --target openaxe_au --config Release             # AU (macOS)
+cmake --build packages/vst3/build --target openaxe_standalone && open packages/vst3/build/OpenAxe.app  # no DAW
+ctest --test-dir packages/vst3/build --output-on-failure
+```
+
+On Linux, fetch the VST3 and CLAP SDKs before the first build. On macOS, the VS Code task **VST: Export (all-in-one)** builds the UI and all three formats, tests them and installs them. Details in [The plugin](/docs/dev/plugin).
+
+## The landing site
+
+```bash
+pnpm --filter @openaxe/landing dev      # this site
+pnpm --filter @openaxe/landing build
+```
+
+See `apps/landing/README.md`.

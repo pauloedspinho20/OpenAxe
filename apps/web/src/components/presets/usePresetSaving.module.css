@@ -1,0 +1,30 @@
+.renameInput {
+  width: 100%;
+  font: inherit;
+  font-family: var(--font-display);
+  font-size: 11px;
+  text-align: center;
+  color: var(--ink-1);
+  border: 1px solid var(--accent);
+  border-radius: var(--r-sm);
+  padding: var(--sp-2) var(--sp-1);
+}
+
+.nameForm {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.nameForm .renameInput {
+  text-align: left;
+  flex: 1;
+  min-width: 0;
+}
+
+.confirmHint {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: 12px;
+  line-height: 1.5;
+}

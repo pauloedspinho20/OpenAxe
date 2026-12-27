@@ -1,0 +1,111 @@
+// Real end-to-end test: constructs the 16-line FDN room
+// reverb (issue #618), sweeps every exposed parameter, and verifies stereo
+// decorrelation. Decay time, loudness and click checks for every algorithm live
+// in reverb_quality_test.cpp.
+#include "openaxe/dsp/room_reverb.h"
+
+#include <cmath>
+#include <string>
+#include <vector>
+
+#include "test_harness.h"
+
+using openaxe::dsp::RoomReverb;
+
+namespace {
+
+float MeasureCorrelation(const std::vector<float>& l, const std::vector<float>& r, int start) {
+  double sum_ll = 0.0, sum_rr = 0.0, sum_lr = 0.0;
+  for (size_t i = static_cast<size_t>(start); i < l.size(); ++i) {
+    sum_ll += static_cast<double>(l[i]) * l[i];
+    sum_rr += static_cast<double>(r[i]) * r[i];
+    sum_lr += static_cast<double>(l[i]) * r[i];
+  }
+  const double denom = std::sqrt(sum_ll * sum_rr);
+  return denom > 1e-12 ? static_cast<float>(sum_lr / denom) : 1.0f;
+}
+
+void TestParamCountAndInfo() {
+  OPENAXE_EXPECT(RoomReverb::ParamCount() == 19);
+  const auto& dry = RoomReverb::GetParamInfo(0);
+  OPENAXE_EXPECT(std::string(dry.symbol) == "dry_level");
+  const auto& low_cut = RoomReverb::GetParamInfo(16);
+  OPENAXE_EXPECT(std::string(low_cut.symbol) == "in_low_cut");
+}
+
+void TestGetSetEveryParam() {
+  RoomReverb reverb;
+  for (int i = 0; i < RoomReverb::ParamCount(); ++i) {
+    const auto& info = RoomReverb::GetParamInfo(i);
+    reverb.SetParam(i, info.min_value);
+    OPENAXE_EXPECT(reverb.GetParam(i) == info.min_value);
+    reverb.SetParam(i, info.max_value);
+    OPENAXE_EXPECT(reverb.GetParam(i) == info.max_value);
+  }
+}
+
+void TestProcessProducesFiniteReverbTail() {
+  RoomReverb reverb;
+  reverb.Reset(48000.0);
+
+  reverb.SetParam(0 /* dry_level */, 0.0f);
+  reverb.SetParam(1 /* early_level */, 100.0f);
+  reverb.SetParam(3 /* late_level */, 100.0f);
+
+  constexpr int kFrames = 4096;
+  std::vector<float> left(kFrames, 0.0f);
+  std::vector<float> right(kFrames, 0.0f);
+  left[0] = 1.0f;
+  right[0] = 1.0f;
+
+  std::vector<float> out_left(kFrames, 0.0f);
+  std::vector<float> out_right(kFrames, 0.0f);
+
+  const float* input[2] = {left.data(), right.data()};
+  float* output[2] = {out_left.data(), out_right.data()};
+  reverb.Process(input, output, kFrames);
+
+  bool all_finite = true;
+  bool has_nonzero_tail = false;
+  for (int i = 100; i < kFrames; ++i) {
+    if (!std::isfinite(out_left[i]) || !std::isfinite(out_right[i])) all_finite = false;
+    if (out_left[i] != 0.0f || out_right[i] != 0.0f) has_nonzero_tail = true;
+  }
+  OPENAXE_EXPECT(all_finite);
+  OPENAXE_EXPECT(has_nonzero_tail);
+
+  reverb.Mute();
+}
+
+void TestMonoInputProducesDecorrelatedStereoEvenAtZeroSpin() {
+  RoomReverb reverb;
+  reverb.Reset(48000.0);
+  reverb.SetParam(0 /* dry_level */, 0.0f);
+  reverb.SetParam(1 /* early_level */, 60.0f);
+  reverb.SetParam(3 /* late_level */, 100.0f);
+  reverb.SetParam(5 /* width */, 100.0f);
+  reverb.SetParam(9 /* spin */, 0.0f);
+  reverb.SetParam(10 /* wander */, 0.0f);
+
+  constexpr int kFrames = 16384;
+  std::vector<float> in(kFrames, 0.0f);
+  in[0] = 1.0f;
+  std::vector<float> out_l(kFrames, 0.0f), out_r(kFrames, 0.0f);
+  const float* input[2] = {in.data(), in.data()};
+  float* output[2] = {out_l.data(), out_r.data()};
+  reverb.Process(input, output, kFrames);
+
+  const float corr = std::fabs(MeasureCorrelation(out_l, out_r, 256));
+  OPENAXE_EXPECT(corr < 0.5f);
+}
+
+}  // namespace
+
+int main() {
+  TestParamCountAndInfo();
+  TestGetSetEveryParam();
+  TestProcessProducesFiniteReverbTail();
+  TestMonoInputProducesDecorrelatedStereoEvenAtZeroSpin();
+
+  return openaxe::test::g_failures == 0 ? 0 : 1;
+}

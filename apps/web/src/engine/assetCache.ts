@@ -17,7 +17,7 @@
  * such server - running the shell against a Vite dev server via
  * OPENAXE_UI_URL, where the page's origin is Vite and knows no such route.
  */
-import { getOpenAxe } from '../native/openaxe'
+import { getOpenAxe, getShellKind } from '../native/openaxe'
 import { STORE_ASSETS } from '../storage/db'
 import { base64ToBlob, blobToBase64 } from '../storage/base64'
 import { kvClear, kvDelete, kvGet, kvGetAll, kvGetAllKeys, kvPut } from '../storage/kv'
@@ -26,18 +26,23 @@ import { kvClear, kvDelete, kvGet, kvGetAll, kvGetAllKeys, kvPut } from '../stor
 export async function getCachedAsset(id: string): Promise<Blob | null> {
   const native = getOpenAxe()
   if (native) {
-    try {
-      const response = await fetch(`/__asset/${encodeURIComponent(id)}`)
-      // Against a Vite dev server (OPENAXE_UI_URL) the route doesn't exist and
-      // the SPA fallback answers 200 with index.html - that is "no asset
-      // server", not the asset, so fall through to the bridge.
-      const html = (response.headers.get('content-type') ?? '').startsWith('text/html')
-      if (response.ok && !html) return await response.blob()
-      // A 404 is a genuine cache miss; anything else falls through to the
-      // bridge rather than being reported as "not cached".
-      if (response.status === 404) return null
-    } catch {
-      // No loopback server (dev-server mode) - use the bridge below.
+    // Desktop and plugin shells serve /__asset/<id> from their loopback HTTP
+    // server. Android serves the UI from APK assets via WebViewAssetLoader
+    // (no /__asset/ route, so fetch returns 404) — read straight via the bridge.
+    if (getShellKind() !== 'mobile') {
+      try {
+        const response = await fetch(`/__asset/${encodeURIComponent(id)}`)
+        // Against a Vite dev server (OPENAXE_UI_URL) the route doesn't exist and
+        // the SPA fallback answers 200 with index.html - that is "no asset
+        // server", not the asset, so fall through to the bridge.
+        const html = (response.headers.get('content-type') ?? '').startsWith('text/html')
+        if (response.ok && !html) return await response.blob()
+        // A 404 is a genuine cache miss; anything else falls through to the
+        // bridge rather than being reported as "not cached".
+        if (response.status === 404) return null
+      } catch {
+        // No loopback server (dev-server mode) - use the bridge below.
+      }
     }
     const result = await native.assetGet({ key: id })
     if (!result.base64) return null

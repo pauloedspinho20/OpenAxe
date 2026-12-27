@@ -34,6 +34,8 @@ endif()
 
 if(_stale)
   file(REMOVE_RECURSE "${DST}")
-  file(COPY "${SRC}/" DESTINATION "${DST}")
+  # The plugin has no camera control (issue #663), so it leaves out ~32 MB of
+  # vision models and runtime.
+  file(COPY "${SRC}/" DESTINATION "${DST}" PATTERN "mediapipe" EXCLUDE)
   message(STATUS "${TARGET}: bundled UI from ${SRC}")
 endif()

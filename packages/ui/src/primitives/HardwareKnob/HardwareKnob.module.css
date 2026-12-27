@@ -4,6 +4,7 @@
   align-items: center;
   gap: var(--sp-1);
   user-select: none;
+  z-index: 3;
 }
 
 @media (max-width: var(--mw-lg)) {
@@ -22,6 +23,29 @@
   user-select: none;
 }
 
+.viewport::before {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  z-index: 1;
+  border-radius: 50%;
+  pointer-events: none;
+  border: 1px solid transparent;
+  background-color: var(--panel-recessed);
+}
+
+:root[data-theme='dark'] .viewport::before {
+  box-shadow:
+    inset -1.4px -1.6px 2.5px rgba(255, 251, 236, 0.05),
+    inset 1.2px 1.8px 2px rgb(0, 0, 0);
+}
+
+:root[data-theme='light'] .viewport::before {
+  box-shadow:
+    inset -1.4px -1.6px 2.5px rgba(255, 251, 236, 0.75),
+    inset 1.2px 1.8px 2px rgba(42, 30, 12, 0.3);
+}
+
 .viewport::after {
   content: '';
   position: absolute;
@@ -32,9 +56,52 @@
   z-index: 3;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .viewport::after,
+  .skirtLayer,
+  .cap,
+  .darkCap,
+  .value {
+    transition:
+      filter 0.12s ease,
+      box-shadow 0.12s ease,
+      color 0.12s ease;
+  }
+}
+
+@media (hover: hover) {
+  .viewport:not(.disabled):hover .skirtLayer,
+  .viewport.dragging:not(.disabled) .skirtLayer {
+    filter: brightness(1.14);
+  }
+
+  .viewport:not(.disabled):hover .cap,
+  .viewport.dragging:not(.disabled) .cap {
+    filter: brightness(1.07);
+    box-shadow:
+      0 0 0 1.5px rgba(24, 20, 17, 0.8),
+      0 1px 3px rgba(0, 0, 0, 0.5),
+      inset 1.2px 1.6px 1.5px rgba(255, 251, 236, 0.72),
+      inset -1.2px -1.8px 2px rgba(42, 30, 12, 0.5);
+  }
+
+  .viewport:not(.disabled):hover .darkCap,
+  .viewport.dragging:not(.disabled) .darkCap {
+    filter: brightness(1.62);
+  }
+
+  .wrap:has(.viewport:not(.disabled):hover) .value,
+  .wrap:has(.viewport.dragging:not(.disabled)) .value {
+    color: var(--ink-1);
+  }
+}
+
 .viewport:focus-visible:not(.pointerFocus):not(.dragging)::after {
-  border-color: var(--accent);
   box-shadow: 0 0 6px var(--accent-dim);
+}
+
+.viewport:focus-visible {
+  outline: none;
 }
 
 .pointerFocus {
@@ -42,8 +109,30 @@
 }
 
 .highlighted::after {
-  border-color: var(--accent);
   box-shadow: 0 0 8px var(--accent-dim);
+}
+
+/* Room for the line at the top, below the value readout. */
+.withTicks {
+  margin-top: 8px;
+}
+
+.ticks {
+  position: absolute;
+  inset: 0;
+  /* Above the knob's drop shadow, which would dim the lines at its lower right. */
+  z-index: 3;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  stroke: var(--ink-3);
+  stroke-width: 1;
+}
+
+.tickMajor {
+  stroke: var(--ink-2);
+  stroke-width: 1;
 }
 
 .dragging {
@@ -63,10 +152,14 @@
   pointer-events: none;
 }
 
-.skirtShadow {
-  box-shadow: 2px 3px 6px 3px rgba(0, 0, 0, 0.35);
+:root[data-theme='dark'] .skirtShadow {
+  z-index: 2;
+  box-shadow: 5px 8px 4px 5px rgba(7, 7, 7, 0.85);
 }
-
+:root[data-theme='light'] .skirtShadow {
+  z-index: 2;
+  box-shadow: 5px 8px 5px 5px rgba(7, 7, 7, 0.45);
+}
 .darkSkirtShadow {
   box-shadow: 2px 3px 6px 3px rgba(0, 0, 0, 0.8);
 }
@@ -74,6 +167,7 @@
 .skirtLayer {
   position: absolute;
   inset: 0;
+  z-index: 3;
   pointer-events: none;
   will-change: transform;
 }
@@ -87,9 +181,12 @@
 }
 
 /*
- * Default variant: fixed screen-space brushed brass / gold center cap
- * (74 / 128 = 57.8125%). Conic reflection stays stationary as the skirt
- * and pointer rotate.
+ * Default variant: spun-brass centre cap (74 / 128 = 57.8125%), fixed in
+ * screen space so its reflections hold still while the skirt and pointer turn
+ * under them. Lit from the top-left like the skirt: the conic's 0deg is turned
+ * to -37.7deg, the direction of the skirt's light (47, 42) from the centre
+ * (64, 64). The inset shadows bevel the edge: bright on the lit side, dark
+ * opposite.
  */
 .cap {
   position: absolute;
@@ -100,24 +197,43 @@
   transform: translate(-50%, -50%);
   border-radius: 50%;
   pointer-events: none;
-  z-index: 1;
-  background: conic-gradient(
-    from 0deg,
-    #ebd8b2 0deg,
-    #d2bc96 30deg,
-    #a8936b 72deg,
-    #bea980 120deg,
-    #e2cca6 162deg,
-    #c0ab83 205deg,
-    #a18c64 252deg,
-    #c7b28c 298deg,
-    #f3e1bc 332deg,
-    #ebd8b2 360deg
-  );
+  z-index: 3;
+  background:
+    /* bow-tie highlight along the light axis, brighter on the near side */
+    conic-gradient(
+      from -37.7deg,
+      rgba(255, 248, 226, 0.8) 0deg,
+      rgba(255, 248, 226, 0) 26deg,
+      rgba(48, 34, 14, 0.28) 90deg,
+      rgba(255, 248, 226, 0) 154deg,
+      rgba(255, 248, 226, 0.5) 180deg,
+      rgba(255, 248, 226, 0) 206deg,
+      rgba(48, 34, 14, 0.28) 270deg,
+      rgba(255, 248, 226, 0) 334deg,
+      rgba(255, 248, 226, 0.8) 360deg
+    ),
+    /* the brass itself, lit from top-left */
+    radial-gradient(circle at 36% 30%, #e4cfa7 0%, #c4ae86 45%, #9c8660 85%, #8a7550 100%);
   box-shadow:
-    0 0 0 1.5px rgba(24, 20, 17, 0.78),
-    inset 0 1px 1.5px rgba(255, 248, 224, 0.35),
-    inset 0 -1px 2px rgba(40, 32, 20, 0.38);
+    0 0 0 1.5px rgba(24, 20, 17, 0.8),
+    0 1px 2px rgba(0, 0, 0, 0.45),
+    inset 1.2px 1.6px 1.2px rgba(255, 249, 228, 0.55),
+    inset -1.2px -1.8px 2px rgba(42, 30, 12, 0.25);
+}
+
+/* Lathe rings only on big/large knobs — small and medium caps stay smooth. */
+.latheRings .cap::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 3;
+  background: repeating-radial-gradient(
+    circle closest-side,
+    rgba(255, 246, 222, 0.025) 0 1.5px,
+    rgba(60, 44, 22, 0.025) 1.5px 3px
+  );
 }
 
 /*
@@ -132,7 +248,7 @@
   transform: translate(-50%, -50%);
   border-radius: 50%;
   pointer-events: none;
-  z-index: 1;
+  z-index: 3;
   background: conic-gradient(
     from 0deg,
     #454a54 0deg,
@@ -155,7 +271,7 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  z-index: 2;
+  z-index: 3;
   will-change: transform;
 }
 
@@ -164,10 +280,11 @@
   left: 50%;
   top: 20.4%;
   width: 3.3%;
-  min-width: 1.75px;
-  height: 22.8%;
+  min-width: 3px;
+  height: 27.8%;
   transform: translateX(-50%);
   border-radius: 999px;
+  z-index: 3;
   background: #232017;
   box-shadow:
     0.5px 0 0 rgba(242, 223, 184, 0.38),
@@ -181,6 +298,7 @@
   width: 3.4%;
   min-width: 1.75px;
   height: 21.5%;
+  z-index: 3;
   transform: translateX(-50%);
   border-radius: 999px;
   background: #f5ba52;
@@ -219,4 +337,34 @@
   clip-path: inset(50%);
   white-space: nowrap;
   border: 0;
+}
+
+/* The label over the value, right of the knob and clear of its lines. */
+.side {
+  display: grid;
+  grid-template-columns: max-content max-content;
+  column-gap: var(--sp-3);
+  row-gap: 0;
+  scale: none;
+}
+
+.side .viewport {
+  grid-row: 1 / 3;
+  grid-column: 1;
+  margin: 0;
+}
+
+.side .label {
+  grid-row: 1;
+  grid-column: 2;
+  align-self: end;
+  justify-self: start;
+}
+
+.side .value {
+  grid-row: 2;
+  grid-column: 2;
+  align-self: start;
+  justify-self: start;
+  font-size: 11px;
 }

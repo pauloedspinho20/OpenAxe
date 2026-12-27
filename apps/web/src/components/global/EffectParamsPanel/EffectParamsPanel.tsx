@@ -1,24 +1,28 @@
-import { memo, useCallback, useMemo, useState } from 'react'
-import { Fader, HardwareKnob, Select, type ContextMenuAnchor } from '@openaxe/ui'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { HardwareFader, ParamGroup, Select, type ContextMenuAnchor } from '@openaxe/ui'
 import type { Block } from '@/engine/blocks/Block'
 import {
   DEFAULT_KNOB_SIZE,
+  GROUP_PANEL_KINDS,
   KNOB_SIZE_BY_KIND,
-  getMixerParamSchema,
   getParamSchema,
+  shownFields,
   type ParamFieldSchema,
 } from '@/effects/paramSchema'
+import { ParamKnobField } from '@/components/global/ParamKnobField/ParamKnobField'
+import { ParamToggle } from '@/components/global/ParamToggle/ParamToggle'
 import { ParamMidiMenu } from '@/components/midi/ParamMidiMenu/ParamMidiMenu'
 import { actionKey } from '@/midi/actions'
 import { useMidiStore } from '@/state/midiStore'
-import { useGraphStore } from '@/state/graphStore'
+import { useMixerSchema } from '@/effects/useMixerSchema'
 import { useBlockParamValues } from '@/effects/useBlockParamValues'
-import { knobMapping } from '@/effects/knobTaper'
 import styles from './EffectParamsPanel.module.css'
 
 export interface EffectParamsPanelProps {
   blockId: string
   block: Block
+  /** Goes after the last control: beside it if the row has room, else on a row of its own. */
+  trailing?: ReactNode
 }
 
 function groupFields(schema: ParamFieldSchema[]): Array<[string, ParamFieldSchema[]]> {
@@ -57,94 +61,29 @@ function sortFaderGroupsFirst(
   return [...groups].sort((a, b) => Number(hasFader(b)) - Number(hasFader(a)))
 }
 
-type KnobField = Extract<ParamFieldSchema, { control: 'knob' }>
-
-interface ParamKnobFieldProps {
-  field: KnobField
-  value: number
-  size: number
-  highlighted: boolean
-  setParam: (key: string, value: number | string) => void
-  onOpenMidiMenu: (field: KnobField, anchor: ContextMenuAnchor) => void
-}
-
-const ParamKnobField = memo(function ParamKnobField({
-  field,
-  value,
-  size,
-  highlighted,
-  setParam,
-  onOpenMidiMenu,
-}: ParamKnobFieldProps) {
-  // Tapered / detented knobs travel over a position, not the param's unit.
-  const mapping = useMemo(() => knobMapping(field), [field])
-  const handleChange = useCallback(
-    (next: number) => setParam(field.key, mapping.fromKnob(next)),
-    [setParam, field.key, mapping],
-  )
-  const handleContextMenu = useCallback(
-    (e: React.MouseEvent<HTMLDivElement>) => {
-      e.preventDefault()
-      if (field.disabled) return
-      onOpenMidiMenu(field, { x: e.clientX, y: e.clientY })
-    },
-    [field, onOpenMidiMenu],
-  )
-
-  return (
-    <HardwareKnob
-      label={field.label}
-      value={mapping.toKnob(value)}
-      min={mapping.min}
-      max={mapping.max}
-      step={mapping.step}
-      defaultValue={mapping.defaultValue}
-      formatValue={mapping.formatValue}
-      size={size}
-      description={field.description}
-      {...(field.disabled !== undefined ? { disabled: field.disabled } : {})}
-      onChange={handleChange}
-      highlighted={highlighted}
-      onContextMenu={handleContextMenu}
-    />
-  )
-})
-
-export function EffectParamsPanel({ blockId, block }: EffectParamsPanelProps) {
+export function EffectParamsPanel({ blockId, block, trailing }: EffectParamsPanelProps) {
   // Shared with EffectDetailsDialog - see useBlockParamValues for why local
   // state, rather than block.getParams(), drives what is displayed.
   const { values, setParam } = useBlockParamValues(blockId, block)
   const kindKnobSize = KNOB_SIZE_BY_KIND[block.kind]
-  // The Mixer's knobs are labelled by (and enabled for) whatever is wired into
-  // each input (issue #428), so its schema is resolved against the live graph
-  // topology (without subscribing to param-only edits).
   const isMixer = block.kind === 'mixer'
-  const mixerTopologyKey = useGraphStore((s) => {
-    if (!isMixer) return ''
-    return s.edges
-      .filter((e) => e.to.blockId === blockId)
-      .map((e) => {
-        const srcKind = s.blocks.find((b) => b.id === e.from.blockId)?.kind ?? ''
-        return `${e.to.port}:${e.from.blockId}:${srcKind}`
-      })
-      .sort()
-      .join('|')
-  })
-  const baseSchema = useMemo(() => {
-    if (!isMixer) return getParamSchema(block.kind)
-    const { blocks, edges } = useGraphStore.getState()
-    return getMixerParamSchema(blockId, blocks, edges)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isMixer, block.kind, blockId, mixerTopologyKey])
+  const groupPanels = GROUP_PANEL_KINDS.has(block.kind)
+  const mixer = useMixerSchema(isMixer ? blockId : null)
+  // A reverb's defaults depend on its algorithm.
+  const reverbAlgorithm = values.reverbAlgorithm ?? 'hall'
+  const baseSchema = useMemo(
+    () => mixer?.schema ?? getParamSchema(block.kind, { reverbAlgorithm }),
+    [mixer, block.kind, reverbAlgorithm],
+  )
   // Fields marked detailsOnly live in the block's details dialog instead.
-  const schema = baseSchema.filter((f) => !f.detailsOnly && (!f.visible || f.visible(values)))
+  const schema = shownFields(baseSchema, values).filter((f) => !f.detailsOnly)
   // Right-click MIDI menu target - one menu per panel, retargeted per knob.
   const [midiMenu, setMidiMenu] = useState<{
     anchor: ContextMenuAnchor
     paramKey: string
     paramLabel: string
   } | null>(null)
-  const handleOpenMidiMenu = useCallback((field: KnobField, anchor: ContextMenuAnchor) => {
+  const handleOpenMidiMenu = useCallback((field: ParamFieldSchema, anchor: ContextMenuAnchor) => {
     setMidiMenu({
       anchor,
       paramKey: field.key,
@@ -155,6 +94,16 @@ export function EffectParamsPanel({ blockId, block }: EffectParamsPanelProps) {
   // `highlighted`) - subscribing to just the key keeps every other knob
   // from re-rendering while learn is armed elsewhere.
   const learningKey = useMidiStore((s) => s.learning?.actionKey)
+
+  // Issue #396: cancel active param learn if this block panel unmounts or switches blocks.
+  useEffect(() => {
+    return () => {
+      const learning = useMidiStore.getState().learning
+      if (learning?.action.kind === 'param' && learning.action.blockId === blockId) {
+        useMidiStore.getState().cancelLearn(learning.actionKey)
+      }
+    }
+  }, [blockId])
 
   const renderField = (field: ParamFieldSchema) => {
     if (field.control === 'select') {
@@ -185,6 +134,21 @@ export function EffectParamsPanel({ blockId, block }: EffectParamsPanelProps) {
 
     const current =
       typeof values[field.key] === 'number' ? (values[field.key] as number) : field.defaultValue
+    if (field.control === 'toggle') {
+      return (
+        <ParamToggle
+          key={field.key}
+          field={field}
+          value={current}
+          highlighted={
+            !field.disabled &&
+            learningKey === actionKey({ kind: 'param', blockId, paramKey: field.key })
+          }
+          onChange={(value) => setParam(field.key, value)}
+          onContextMenu={(e) => handleOpenMidiMenu(field, { x: e.clientX, y: e.clientY })}
+        />
+      )
+    }
     if (field.fader) {
       return (
         <div
@@ -200,7 +164,7 @@ export function EffectParamsPanel({ blockId, block }: EffectParamsPanelProps) {
             })
           }}
         >
-          <Fader
+          <HardwareFader
             label={field.label}
             value={current}
             min={field.min}
@@ -221,6 +185,7 @@ export function EffectParamsPanel({ blockId, block }: EffectParamsPanelProps) {
         field={field}
         value={current}
         size={field.size ?? kindKnobSize ?? DEFAULT_KNOB_SIZE}
+        short={groupPanels}
         highlighted={
           !field.disabled &&
           learningKey === actionKey({ kind: 'param', blockId, paramKey: field.key })
@@ -230,28 +195,49 @@ export function EffectParamsPanel({ blockId, block }: EffectParamsPanelProps) {
       />
     )
   }
+  const groups = sortFaderGroupsFirst(groupFields(schema))
+  // Among the knobs themselves when they are one group, so that it can end their last row.
+  const inFields = trailing != null && groups.length === 1 && !groups[0]![0]
+  const trailingNode = trailing != null && <div className={styles.trailing}>{trailing}</div>
   return (
     <div className={`${styles.panel} ${kindKnobSize ? styles.compact : ''}`}>
-      {sortFaderGroupsFirst(groupFields(schema)).map(([groupName, fields]) => {
+      {groups.map(([groupName, fields]) => {
         // Selects always sit at the right end of the panel, after every knob/fader,
         // never between knobs.
         const selectors = fields.filter((f) => f.control === 'select')
         const mainFields = fields.filter((f) => f.control !== 'select')
-        return (
-          <div key={groupName || '_'} className={styles.group}>
-            {/*      {groupName && <span className={`label ${styles.groupLabel}`}>{groupName}</span>} */}
-            {/*  {selectors.length > 0 && (
-              <div className={styles.selectRow}>{selectors.map(renderField)}</div>
-            )} */}
-            <div
-              className={`${styles.fields} ${fields.some((f) => f.control === 'knob' && f.fader) ? styles.fieldsWithFaders : ''} ${isMixer ? styles.mixerFields : ''}`}
+        const controls = (
+          <div
+            className={`${styles.fields} ${fields.some((f) => f.control === 'knob' && f.fader) ? styles.fieldsWithFaders : ''}`}
+          >
+            {mainFields.map(renderField)}
+            {selectors.map(renderField)}
+            {inFields && trailingNode}
+          </div>
+        )
+        if (groupPanels && groupName) {
+          const titled = fields.find((f) => f.control === 'knob' && f.groupLabel)
+          return (
+            <ParamGroup
+              key={groupName}
+              label={(titled?.control === 'knob' && titled.groupLabel) || groupName}
+              disabled={fields.every((f) => f.control !== 'select' && f.disabled)}
+              className={styles.groupPanel}
             >
-              {mainFields.map(renderField)}
-              {selectors.map(renderField)}
-            </div>
+              {controls}
+            </ParamGroup>
+          )
+        }
+        return (
+          <div
+            key={groupName || '_'}
+            className={`${styles.group} ${inFields ? styles.groupFull : ''}`}
+          >
+            {controls}
           </div>
         )
       })}
+      {!inFields && trailingNode}
       {/* If the schema was grouped (e.g. EQ bands), the DynamicsMeter was added to the first group above;
           for the flat compressor/gate schema (no groups), it is already in that sole group. */}
       <ParamMidiMenu

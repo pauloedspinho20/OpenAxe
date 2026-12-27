@@ -3,6 +3,7 @@ import type { BlockKind } from '../../engine/blocks/Block'
 import type { Gear } from '../../tone3000/types'
 import { useSelection } from '../../state/selection'
 import { useTone3000Browser } from '../../tone3000/browserStore'
+import { offerBypassInOtherScenes } from './sceneBlockMessages'
 
 /**
  * A freshly placed block never has a model/IR loaded yet, so its Tone3000
@@ -16,6 +17,7 @@ import { useTone3000Browser } from '../../tone3000/browserStore'
  */
 export function openCatalogForNewBlock(blockId: string, kind: BlockKind): void {
   useSelection.getState().selectNew(blockId)
+  offerBypassInOtherScenes(blockId, kind)
   if (kind === 'cab') {
     useTone3000Browser.getState().openBrowser({ blockId, slot: 'ir', gear: 'cab' })
     return

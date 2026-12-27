@@ -38,6 +38,7 @@ void BuildRig(OpenAxeGraph* g) {
   const int32_t comp = openaxe_add_block(g, OPENAXE_BLOCK_COMPRESSOR, 2, 0);
   const int32_t amp = openaxe_add_block(g, OPENAXE_BLOCK_AMP, 0, 1);
   const int32_t cab = openaxe_add_block(g, OPENAXE_BLOCK_CAB, 0, 3);
+  openaxe_set_block_output_trim(g, cab, 1.0f);
   const int32_t reverb = openaxe_add_block(g, OPENAXE_BLOCK_REVERB, 1, 3);
   const int32_t delay = openaxe_add_block(g, OPENAXE_BLOCK_DELAY, 2, 3);
   // A second Delay, put into ping-pong mode below - the standalone
@@ -167,6 +168,7 @@ void ExpectParamMatches(OpenAxeGraph* a, OpenAxeGraph* b, int32_t block,
 
 int main() {
   OpenAxeGraph* source = openaxe_graph_create();
+  openaxe_enable_channels(source);  // as every loaded rig has them (#732)
   BuildRig(source);
 
   // ── Two-call sizing pattern ────────────────────────────────────────────
@@ -183,7 +185,7 @@ int main() {
   const std::string document(buffer.data());
 
   // The document carries the schema stamp and symbol-keyed params.
-  OPENAXE_EXPECT(document.find("\"schemaVersion\": 1") != std::string::npos);
+  OPENAXE_EXPECT(document.find("\"schemaVersion\": 3") != std::string::npos);
   // The ping-pong block is a Delay carrying stereo_mode = 1 now (#314).
   OPENAXE_EXPECT(document.find("\"stereo_mode\": 1") != std::string::npos);
   OPENAXE_EXPECT(document.find("\"time\": 333") != std::string::npos);
@@ -412,7 +414,10 @@ int main() {
               "params": { "reverbAlgorithm": "plate", "roomSize": 0.6,
                           "damping": 0.25, "width": 130, "dryLevel": 20 } },
             { "id": "dly1", "kind": "delay", "row": 1, "col": 3,
-              "params": { "model": "tape", "time": 380, "feedback": 0.45 } }
+              "params": { "model": "tape", "time": 380, "feedback": 0.45 } },
+            { "id": "eq1", "kind": "eq", "row": 2, "col": 3,
+              "params": { "mode": "graphic", "graphic5_gain": 6, "low_slope": "24",
+                          "band1_type": "notch", "band2_type": "high-shelf", "out_level": -3 } }
           ],
           "edges": [
             { "from": { "blockId": "IN", "port": 0 }, "to": { "blockId": "amp1", "port": 0 } },
@@ -458,6 +463,15 @@ int main() {
     // delay = block 2: 'tape' resolved from the string select.
     OPENAXE_EXPECT(GetParamBySymbol(legacy, 2, "model") == 2.0f);
     OPENAXE_EXPECT(GetParamBySymbol(legacy, 2, "time") == 380.0f);
+
+    // eq = block 3: the mode is stored by name on the web.
+    OPENAXE_EXPECT(GetParamBySymbol(legacy, 3, "mode") == 1.0f);
+    OPENAXE_EXPECT(GetParamBySymbol(legacy, 3, "graphic5_gain") == 6.0f);
+    OPENAXE_EXPECT(GetParamBySymbol(legacy, 3, "low_slope") == 1.0f);
+    OPENAXE_EXPECT(GetParamBySymbol(legacy, 3, "high_slope") == 0.0f);  // absent: as before
+    OPENAXE_EXPECT(GetParamBySymbol(legacy, 3, "band1_type") == 3.0f);
+    OPENAXE_EXPECT(GetParamBySymbol(legacy, 3, "band2_type") == 2.0f);
+    OPENAXE_EXPECT(GetParamBySymbol(legacy, 3, "out_level") == -3.0f);
 
     // Rails wired through their grid names.
     OPENAXE_EXPECT(openaxe_is_master_muted(legacy) == 0);
@@ -696,10 +710,12 @@ int main() {
   {
     OpenAxeGraph* g = openaxe_graph_create();
     const int32_t src = openaxe_add_block(g, OPENAXE_BLOCK_CAB, 0, 0);
+    openaxe_set_block_output_trim(g, src, 1.0f);
     const int32_t decoy = openaxe_add_block(g, OPENAXE_BLOCK_SEND, 1, 1);  // bus 1
     const int32_t send = openaxe_add_block(g, OPENAXE_BLOCK_SEND, 0, 1);   // bus 2
     const int32_t ret = openaxe_add_block(g, OPENAXE_BLOCK_RETURN, 0, 4);
     const int32_t sink = openaxe_add_block(g, OPENAXE_BLOCK_CAB, 0, 5);
+    openaxe_set_block_output_trim(g, sink, 1.0f);
     // Swap the buses so the saved numbers are not creation order.
     OPENAXE_EXPECT(openaxe_set_relay_link(g, decoy, 9) == 1);
     OPENAXE_EXPECT(openaxe_set_relay_link(g, send, 1) == 1);
@@ -816,7 +832,7 @@ int main() {
   // ── Spring reverb survives save/load round-trips (issue #392) ─────────
   // GetReverbAlgorithm + the rig_state string table each missed the Spring
   // case, so a Spring block saved as Hall and reloaded as Hall. The "drive"
-  // symbol exists only on the spring tank (hall has 18 params, no drive),
+  // symbol exists only on the spring tank (hall has no drive),
   // so its presence on the reloaded block proves the algorithm survived.
   {
     OpenAxeGraph* g = openaxe_graph_create();
@@ -832,7 +848,7 @@ int main() {
 
     OpenAxeGraph* r = openaxe_graph_create();
     OPENAXE_EXPECT(openaxe_load_state(r, buf.data()) == OPENAXE_LOAD_STATE_OK);
-    // Spring tank surface restored, not Hall's: drive present, 8 params.
+    // Spring tank surface restored, not Hall's: drive present.
     OPENAXE_EXPECT(!std::isnan(GetParamBySymbol(r, 0, "drive")));
     OPENAXE_EXPECT(openaxe_block_param_count(r, 0) ==
                    openaxe_block_param_count(g, verb));

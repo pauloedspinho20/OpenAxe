@@ -1,0 +1,87 @@
+---
+title: Add an effect block
+description: Every file a new effect touches, in order, from the DSP class in the C++ core to the palette, the tests and this site.
+---
+
+An effect is DSP in the C++ core, a parameter schema that's generated into each front end, and a palette entry in the UI. Use an existing effect as a template: `tremolo` is a small, complete one, and `grep -rn tremolo` finds every place on this page.
+
+:::tip[Ship it hidden first]
+Add the kind with `"compiled": true, "inPalette": false` in `effects.config.json`. It builds and can be tested, but players can't add it until its UI is ready.
+:::
+
+Before you port code from another project, read the [licensing rules](/docs/dev/contributing#licensing-rules-for-contributed-code): OpenAxe is GPLv3, and every vendored source needs its notice.
+
+## 1. The DSP class
+
+Add `packages/core/include/openaxe/dsp/<name>.h` and `packages/core/src/dsp/<name>.cpp`. Follow the tremolo pattern: a static `ParamCount()` and `GetParamInfo(i)`, with the parameter table filled by `#include "generated/<name>_params.inc"`.
+
+## 2. The kind
+
+Add the new kind in each place that lists them:
+
+- `graph::BlockKind` in `packages/core/include/openaxe/block.h`.
+- The C enum in `packages/core/include/openaxe/api.h`. Append it; never reorder.
+- `ToBlockKind` and `kBlockKindNames` (its wire name) in `packages/core/src/api.cpp`.
+- The wire string in `packages/core/src/serialization/rig_state.cpp`.
+
+## 3. Config and parameters
+
+- Add the kind to `packages/core/effects.config.json`: `enumName`, `compiled`, `inPalette` and `cppFile`. A kind that isn't compiled can't be in the palette.
+- Add its parameters to `packages/core/param_schema.json` under `effects.<kind>`. See [Param schema](/docs/dev/param-schema).
+- Generate:
+
+  ```bash
+  node scripts/gen-param-schema.mjs
+  ```
+
+  This writes the parameter tables, the web ranges, the plugin automation map, and the compiled-kinds lists. The CMake source list comes from `effects.config.json`, so `CMakeLists.txt` needs no edit.
+
+## 4. Register it in the engine
+
+In `packages/core/src/engine.cpp`, each place is wrapped in `#if OPENAXE_BLOCK_<NAME>_COMPILED`. Add the kind to:
+
+- the header includes;
+- `NeedsEngineMix`, if the engine should add a Mix knob;
+- the parameter count switch;
+- the list of DSP types, the smoothing table and its switch;
+- the branch that constructs the block.
+
+## 5. The web app
+
+- Add the kind to `EffectKind` in `apps/web/src/effects/Effect.ts`, and to `EFFECT_KINDS` in `apps/web/src/engine/blocks/blockRegistry.ts`.
+- Map it to the C enum's value in `KIND_TO_CORE` in `apps/web/src/engine/RigWorkletNode.ts`. It must match `api.h`.
+- Add a palette entry (kind, label, group, vendor) to `ALL_BLOCK_OPTIONS` in `apps/web/src/components/grid/blockOptions.ts`.
+- Describe its controls in `EFFECT_PARAM_SCHEMAS` in `apps/web/src/effects/paramSchema.ts`: labels, defaults, formats and the descriptions players read.
+- Existing effects also have a colour, an icon and artwork: look for the tremolo entries in `blockColors.ts`, `packages/ui/src/icons/BlockIcons.tsx` and the audio-art sketches. If a parameter can follow the tempo, add it to `tempoSync.ts`.
+
+Then rebuild the WASM and commit it:
+
+```bash
+bash scripts/build-core-wasm.sh
+```
+
+## 6. Tests
+
+- Add `packages/core/tests/<name>_test.cpp`, and register it in `packages/core/tests/CMakeLists.txt` behind `if(OPENAXE_BLOCK_<NAME>)`.
+- Add the kind to `kAllKinds` in `packages/core/tests/effects_config_test.cpp`.
+- Add cases to `packages/core/tests/dsp_regression_test.cpp`, then bless their references:
+
+  ```bash
+  cmake --build packages/core/build --target dsp_regression_test
+  ./packages/core/build/tests/dsp_regression_test --bless
+  ```
+
+  Commit the updated `packages/core/tests/golden/dsp_metrics.json`. See [Testing](/docs/dev/testing#dsp-regression).
+
+## 7. This site
+
+When the effect is in the palette, the landing site's tests require:
+
+- a one-line summary in `EFFECT_SUMMARIES` in `apps/landing/src/data/effects.ts`;
+- a page at `apps/landing/src/content/docs/effects/<kind>.mdx`, with `<EffectParams kind="<kind>" />` for its controls table and some tips on using it.
+
+The effect counts on the site are computed, so there's nothing else to update.
+
+## 8. The plugin
+
+The plugin's grid bridge, `packages/vst3/src/grid_bridge.cpp`, has its own kind-to-name table (`KindToString` and `StringToKind`). Add the kind there too.

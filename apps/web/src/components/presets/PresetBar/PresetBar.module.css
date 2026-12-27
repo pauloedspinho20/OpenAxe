@@ -1,0 +1,90 @@
+.bar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.browse,
+.actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--sp-2);
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--led-on);
+  font-family: var(--font-display);
+  font-size: 14px;
+}
+
+.number {
+  color: var(--ink-3);
+}
+
+.loading {
+  opacity: 0.6;
+}
+
+.hint {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.confirm {
+  display: flex;
+  gap: var(--sp-2);
+}
+
+@media (max-width: 768px) {
+  /* See RigBar.module.css. */
+  .bar {
+    display: contents;
+  }
+
+  .name {
+    grid-area: preset;
+  }
+
+  .browse,
+  .actions {
+    grid-area: preset-buttons;
+  }
+
+  .actions {
+    justify-self: end;
+  }
+
+  .hint {
+    display: none;
+  }
+}
+
+/* The arrows ask about unsaved changes anyway, so until those are dealt with REVERT and SAVE have their place. */
+@media (max-width: 640px) {
+  .name {
+    align-self: end;
+    line-height: 20px;
+  }
+
+  .browse,
+  .actions {
+    align-self: center;
+  }
+
+  .browse {
+    grid-area: browse;
+  }
+
+  .bar:not([data-unsaved]) .actions,
+  .bar[data-unsaved] .browse > :not(:first-child) {
+    display: none;
+  }
+}

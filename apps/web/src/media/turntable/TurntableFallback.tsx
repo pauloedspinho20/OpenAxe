@@ -14,8 +14,6 @@ const FALLBACK_GROOVE_RADII = [75, 69, 63, 57, 51, 45, 39, 34]
 
 export function TurntableFallback({ title, artist, peaks, viewActive }: TurntableFallbackProps) {
   const playing = useMediaStore((s) => s.playing)
-  const position = useMediaStore((s) => s.position)
-  const duration = useMediaStore((s) => s.duration)
   const speed = useMediaStore((s) => s.practice.speed)
   const semitones = useMediaStore((s) => s.practice.semitones)
   const loopActive = useMediaStore(
@@ -43,8 +41,11 @@ export function TurntableFallback({ title, artist, peaks, viewActive }: Turntabl
     })
   }, [peaks])
 
-  const progress = duration > 0 ? Math.min(1, Math.max(0, position / duration)) : 0
-  const armDeg = playing || position > 0 ? 18 + progress * 22 : 0
+  // In tenths of a degree: over a whole song the arm moves too little to render more often.
+  const armDeg = useMediaStore((s) => {
+    const progress = s.duration > 0 ? Math.min(1, Math.max(0, s.position / s.duration)) : 0
+    return (s.playing || s.position > 0 ? 18 + progress * 22 : 0).toFixed(1)
+  })
   const spinSec = (60 / 33.333 / Math.max(0.25, speed)).toFixed(2)
   const animState = playing && viewActive ? 'running' : 'paused'
 
@@ -178,7 +179,7 @@ export function TurntableFallback({ title, artist, peaks, viewActive }: Turntabl
         <g
           style={{
             transformOrigin: '274px 48px',
-            transform: `rotate(${armDeg.toFixed(1)}deg)`,
+            transform: `rotate(${armDeg}deg)`,
             transition: 'transform 180ms ease-out',
           }}
         >

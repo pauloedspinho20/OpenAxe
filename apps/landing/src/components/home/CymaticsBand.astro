@@ -1,0 +1,94 @@
+---
+/**
+ * A full-bleed band with its own independent Cymatics scene playing behind its
+ * content (heroVisual/CymaticsBand.tsx). Each band starts lazily near the
+ * viewport and pauses itself off screen.
+ */
+import type { BandScoreId } from '../../heroVisual/bandScores'
+import CymaticsBandVisual from '../../heroVisual/CymaticsBand'
+
+interface Props {
+  id: string
+  /** Id of the band's heading. */
+  labelledby: string
+  score: BandScoreId
+  /** Where the content sits; the fade behind it follows. */
+  align?: 'center' | 'start' | 'full'
+  class?: string
+}
+
+const { id, labelledby, score, align = 'center', class: className } = Astro.props
+---
+
+<section
+  id={id}
+  class:list={['band', `band--${align}`, className]}
+  aria-labelledby={labelledby}
+  data-cymatics-band
+>
+  <CymaticsBandVisual client:visible score={score} />
+  <div class="container band-body">
+    <slot />
+  </div>
+</section>
+
+<style>
+  .band {
+    position: relative;
+    isolation: isolate;
+    overflow: clip;
+    padding-block: clamp(56px, 9vw, 112px);
+    border-block: 1px solid var(--seam);
+    background:
+      radial-gradient(
+        600px 420px at 50% 50%,
+        color-mix(in srgb, var(--accent) 10%, transparent),
+        transparent 70%
+      ),
+      radial-gradient(circle at 50% 50%, var(--seam) 1px, transparent 1.5px), var(--chassis);
+    background-size:
+      100% 100%,
+      28px 28px,
+      100% 100%;
+  }
+
+  .band--center {
+    min-height: clamp(380px, 56vh, 580px);
+    display: grid;
+    align-items: center;
+  }
+
+  .band.is-live {
+    background: var(--chassis);
+  }
+
+  .band :global(.cymatics-band-visual) {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    opacity: 0;
+    transition: opacity 1.2s ease;
+    pointer-events: none;
+  }
+
+  .band.is-live :global(.cymatics-band-visual) {
+    opacity: 0.85;
+  }
+
+  .band-body {
+    position: relative;
+  }
+
+  .band--center .band-body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .band :global(.cymatics-band-visual) {
+      transition: none;
+    }
+  }
+</style>

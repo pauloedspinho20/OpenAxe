@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { clearStore, STORE_PRESET_BANK } from '../storage/db'
+import { clearStore, STORE_RIG_LIST } from '../storage/db'
 import {
   createEmptyPresetBank,
   loadPresetBank,
@@ -9,7 +9,7 @@ import {
 import { PRESET_SLOT_COUNT } from './presetBank'
 
 beforeEach(async () => {
-  await clearStore(STORE_PRESET_BANK)
+  await clearStore(STORE_RIG_LIST)
 })
 
 describe('presetBankStore', () => {

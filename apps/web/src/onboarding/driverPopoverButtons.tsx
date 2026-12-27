@@ -73,7 +73,6 @@ function renderFromMirror(binding: PopoverButtonBinding): void {
       <>
         {showPrev && (
           <HardwareButton
-            size="small"
             label={prevLabel}
             disabled={prevDisabled}
             className="driver-popover-prev-btn"
@@ -81,7 +80,6 @@ function renderFromMirror(binding: PopoverButtonBinding): void {
         )}
         {showNext && (
           <HardwareButton
-            size="small"
             variant="accent"
             label={nextLabel}
             disabled={nextDisabled}

@@ -39,12 +39,22 @@ They ship unmodified.
 
 ## Desktop shell
 
-| Component                     | Source                               | License                    | Upstream                                            |
-| ----------------------------- | ------------------------------------ | -------------------------- | --------------------------------------------------- |
-| miniaudio `0.11.25`           | `apps/desktop/third_party/miniaudio` | Public domain **or** MIT-0 | https://github.com/mackron/miniaudio                |
-| webview `0.12.0`              | CMake `FetchContent`                 | MIT                        | https://github.com/webview/webview                  |
-| portable-file-dialogs `0.1.0` | CMake `FetchContent`                 | WTFPL                      | https://github.com/samhocevar/portable-file-dialogs |
-| libremidi `v5.4.3`            | CMake `FetchContent`                 | BSD-2-Clause + MIT         | https://github.com/celtera/libremidi                |
+| Component                     | Source                                        | License                    | Upstream                                            |
+| ----------------------------- | --------------------------------------------- | -------------------------- | --------------------------------------------------- |
+| miniaudio `0.11.25`           | `packages/shared/audio/third_party/miniaudio` | Public domain **or** MIT-0 | https://github.com/mackron/miniaudio                |
+| webview `0.12.0`              | CMake `FetchContent`                          | MIT                        | https://github.com/webview/webview                  |
+| portable-file-dialogs `0.1.0` | CMake `FetchContent`                          | WTFPL                      | https://github.com/samhocevar/portable-file-dialogs |
+| libremidi `v5.4.3`            | CMake `FetchContent`                          | BSD-2-Clause + MIT         | https://github.com/celtera/libremidi                |
+
+## Android app
+
+Not released yet. The first APK we ship must include these notices (issue #565).
+
+| Component                                                       | Source                        | License    | Upstream                             |
+| --------------------------------------------------------------- | ----------------------------- | ---------- | ------------------------------------ |
+| AndroidX Core `1.17.0`, WebKit `1.15.0` and what they depend on | Gradle                        | Apache-2.0 | https://github.com/androidx/androidx |
+| Kotlin standard library                                         | Gradle                        | Apache-2.0 | https://github.com/JetBrains/kotlin  |
+| Gradle wrapper `9.9.4` (build only)                             | `apps/android/gradle/wrapper` | Apache-2.0 | https://github.com/gradle/gradle     |
 
 ## Plugin (VST3 / CLAP / AU)
 
@@ -91,6 +101,10 @@ The capture trainer ships NAM's standardized loudness input,
 [neural-amp-modeler](https://github.com/sdatkinson/neural-amp-modeler) v0.13.0
 (MIT, [`licenses/NeuralAmpModeler-trainer.txt`](./licenses/NeuralAmpModeler-trainer.txt)),
 so a trained capture's `loudness`/`gain` metadata is computed as NAM computes it.
+
+Camera control (issue #663) uses [MediaPipe Tasks Vision](https://github.com/google-ai-edge/mediapipe)
+(`@mediapipe/tasks-vision`, **Apache-2.0**) and its self-hosted WASM runtime and
+hand/face/pose models (Apache-2.0), loaded on demand only when the user starts the camera.
 
 > **`p5@2.3.2` is LGPL-2.1, and is conveyed here under GPL-3.0 via LGPL-2.1 §3.**
 > It is a direct, genuinely imported production dependency, so it ships in every

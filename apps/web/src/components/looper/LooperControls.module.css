@@ -1,0 +1,20 @@
+.looper {
+  flex: 0 1 auto;
+  max-width: 100%;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-3);
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+@media (max-width: 1099px) and (pointer: fine) {
+  .buttons {
+    gap: var(--sp-1);
+  }
+}

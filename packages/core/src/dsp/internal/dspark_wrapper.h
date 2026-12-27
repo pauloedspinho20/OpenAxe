@@ -83,6 +83,10 @@ class DsparkEffect {
     impl_->proc.prepare(dspark::AudioSpec{impl_->sample_rate, kDsparkMaxBlock, kDsparkChannels});
   }
 
+  // Drop the processor's audio memory, keeping its params. Real-time safe. Only
+  // for processors with a noexcept reset().
+  void ClearMemory() { impl_->proc.reset(); }
+
   // Bridge the engine's planar float buffers to DSPark's in-place
   // AudioBufferView: copy input into the output buffers, then process them in
   // place, in kDsparkMaxBlock-sized slices. Real-time safe - no allocation, and

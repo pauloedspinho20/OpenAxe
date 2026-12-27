@@ -1,0 +1,41 @@
+---
+title: Param schema
+description: How an effect's parameters are defined once in the engine and reach the web UI and the plugin's automation.
+---
+
+Every effect parameter is defined in one place, `packages/core/param_schema.json`, and generated into the places that need it.
+
+## The source of truth
+
+`param_schema.json` holds, for each effect kind, its parameters in order: a `symbol` (snake_case), a `label`, `min`, `max`, `unit`, an optional `default`, and how changes are smoothed (`none`, `linear` or `exponential`, with a time constant). Reverb-style kinds with several algorithms list `variants` instead. `pluginAutomation` describes the plugin's fixed automation slots.
+
+A parameter's position in the list is its index in the engine, so treat the order as part of the interface.
+
+## What the generator writes
+
+```bash
+node scripts/gen-param-schema.mjs            # write everything
+node scripts/gen-param-schema.mjs --check    # write nothing; exit 1 if a file is stale
+```
+
+| Output                                                                                                                                                    | Used by                                                                                                    |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `packages/core/src/dsp/generated/<kind>_params.inc`, `<kind>_smoothing.inc`                                                                               | The DSP class's parameter table and smoothing                                                              |
+| `apps/web/src/effects/generatedParamRanges.ts`                                                                                                            | The web UI's ranges                                                                                        |
+| `apps/web/public/wasm-core/generatedParams.js`                                                                                                            | Symbol-to-index maps                                                                                       |
+| `packages/vst3/generated/automation_param_map.h`                                                                                                          | The plugin's automation slots (`--target=automation-map`)                                                  |
+| `packages/core/include/openaxe/generated/enabled_blocks.h`, `packages/core/generated/block_sources.cmake`, `apps/web/src/effects/generatedBlockConfig.ts` | Which kinds are compiled and in the palette, from `packages/core/effects.config.json` (`--target=effects`) |
+
+`--target=base`, `automation-map` or `effects` (comma-separated) limits a run; the default is all three. CI runs `--check` for each.
+
+The generator also validates the schema: no kind may have more parameters than a plugin automation slot holds (32, including the Mix and Level the engine adds).
+
+## The web side is hand-written
+
+`apps/web/src/effects/paramSchema.ts` is **not** generated. It takes each parameter's range from `generatedParamRanges.ts`, and adds everything about how it looks: the label shown, step, default, display format, description, when it's visible, and the options of a select. These descriptions are also what this site shows in each effect's controls table.
+
+`paramSchema.coreDrift.test.ts` (Vitest) checks that it agrees with `param_schema.json`; `gen-param-schema.mjs --check` doesn't read it.
+
+## Plugin automation
+
+The plugin exposes a fixed set of host parameters: a master slot (level and mute) and 15 block slots of 32 parameters each. A slot takes on the names and ranges of the block bound to it. `automation_param_map.h` pins the layout with `static_assert`s against `engine.h`, so a change on one side and not the other fails to compile. See [The plugin](/docs/dev/plugin).

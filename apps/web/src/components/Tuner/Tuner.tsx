@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useViewActive } from '../../hooks/viewActive'
 import { detectPitch } from '../../tuner/pitchDetect'
 import { frequencyToNote, type DetectedNote } from '../../tuner/noteUtils'
 import styles from './Tuner.module.css'
@@ -27,6 +28,7 @@ const IN_TUNE_CENTS = 5
 export function Tuner({ analyser, size = 'compact' }: TunerProps) {
   const [reading, setReading] = useState<{ frequency: number; note: DetectedNote } | null>(null)
   const [referenceA4, setReferenceA4] = useState(440)
+  const active = useViewActive()
   const bufferRef = useRef<Float32Array<ArrayBuffer> | null>(null)
 
   useEffect(() => {
@@ -34,6 +36,7 @@ export function Tuner({ analyser, size = 'compact' }: TunerProps) {
       setReading(null)
       return
     }
+    if (!active) return
     bufferRef.current ??= new Float32Array(analyser.fftSize) as Float32Array<ArrayBuffer>
 
     const tick = () => {
@@ -48,7 +51,7 @@ export function Tuner({ analyser, size = 'compact' }: TunerProps) {
     }
     const interval = window.setInterval(tick, DETECT_INTERVAL_MS)
     return () => window.clearInterval(interval)
-  }, [analyser, referenceA4])
+  }, [analyser, referenceA4, active])
 
   const cents = reading?.note.cents ?? 0
   const inTune = reading !== null && Math.abs(cents) <= IN_TUNE_CENTS

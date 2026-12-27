@@ -11,6 +11,8 @@ export interface AutosaveScheduler<T> {
   cancel(): void
   /** Cancel any pending save and save `value` immediately. */
   flush(value: T): void
+  /** True while a debounced save is waiting to fire. */
+  hasPending(): boolean
 }
 
 export function createAutosaveScheduler<T>(
@@ -38,6 +40,9 @@ export function createAutosaveScheduler<T>(
     flush(value) {
       cancel()
       void save(value)
+    },
+    hasPending() {
+      return timeoutId !== null
     },
   }
 }

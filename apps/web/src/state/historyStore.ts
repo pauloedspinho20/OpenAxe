@@ -1,15 +1,21 @@
 import { create } from 'zustand'
 import { UndoStack } from './undoStack'
 import { useGraphStore, type GraphState } from './graphStore'
-import { applyPreset } from '../presets/apply'
+import { applyPreset, toInstance } from '../presets/apply'
+import { applyEdit } from '../presets/applyEdit'
 import type { Preset, PresetBlockData, PresetEdgeData, PresetRig } from '../presets/types'
-import type { PresetBlock } from '../presets/types'
+import type { PresetScene } from '../presets/types'
+import { currentScenes } from '../presets/scenes'
+import { captureAssets, captureBlock } from '../presets/capture'
 
 export interface GraphSnapshot {
   blocks: PresetBlockData[]
   edges: PresetEdgeData[]
   masterLevel: number
   masterMuted: boolean
+  scenes?: PresetScene[]
+  activeScene?: number
+  hasChannels?: boolean
 }
 
 export interface HistoryTarget {
@@ -33,68 +39,30 @@ let pendingSnapshot: GraphSnapshot | null = null
  * in the store, so they are captured at change time (cheap lookups) - reading
  * them at flush time would fold a model loaded mid-debounce into this step.
  */
-let deferred: { state: GraphState; assets: AssetMap | null } | null = null
+let deferred: { state: GraphState; assets: AssetMap } | null = null
 
-type AssetMap = Map<
-  string,
-  { modelId: string | null; modelName: string | null; irId: string | null; irName: string | null }
->
+type AssetMap = Map<string, ReturnType<typeof captureAssets>>
 
-function captureAssets(g: GraphState): AssetMap | null {
+function assetsOf(g: GraphState): AssetMap {
   const rig = target?.rig ?? null
-  if (!rig) return null
-  const assets: AssetMap = new Map()
-  for (const b of g.blocks) {
-    const block = rig.getBlock(b.id) as PresetBlock | null
-    const model = block?.getLoadedModel?.() ?? null
-    const ir = block?.getLoadedIr?.() ?? null
-    assets.set(b.id, {
-      modelId: model?.id ?? null,
-      modelName: model?.name ?? null,
-      irId: ir?.id ?? null,
-      irName: ir?.name ?? null,
-    })
-  }
-  return assets
+  return new Map(g.blocks.map((b) => [b.id, captureAssets(rig, b)]))
 }
 
 function getSnapshotFromGraph(
   g: GraphState = useGraphStore.getState(),
-  assets: AssetMap | null = captureAssets(g),
+  assets: AssetMap = assetsOf(g),
 ): GraphSnapshot {
+  const { scenes, activeScene, hasChannels } = g
   return {
-    blocks: g.blocks.map((b) => {
-      if (!assets) {
-        return {
-          id: b.id,
-          kind: b.kind,
-          row: b.row,
-          col: b.col,
-          ...(b.bypass !== undefined ? { bypass: b.bypass } : {}),
-          params: { ...b.params },
-          modelId: null,
-          modelName: null,
-          irId: null,
-          irName: null,
-        } satisfies PresetBlockData
-      }
-      const asset = assets.get(b.id)
-      return {
-        id: b.id,
-        kind: b.kind,
-        row: b.row,
-        col: b.col,
-        ...(b.bypass !== undefined ? { bypass: b.bypass } : {}),
-        params: { ...b.params },
-        modelId: asset?.modelId ?? null,
-        modelName: asset?.modelName ?? null,
-        irId: asset?.irId ?? null,
-        irName: asset?.irName ?? null,
-      } satisfies PresetBlockData
-    }),
+    blocks: g.blocks.map((b) => captureBlock(b, assets.get(b.id) ?? [])),
     edges: g.edges.map((e) => ({ id: e.id, from: { ...e.from }, to: { ...e.to } })),
     masterLevel: g.masterLevel,
     masterMuted: g.masterMuted,
+    ...(scenes && {
+      scenes: currentScenes({ blocks: g.blocks, scenes, activeScene }),
+      activeScene,
+    }),
+    ...(hasChannels && { hasChannels }),
   }
 }
 
@@ -112,7 +80,8 @@ function isParamOnlyChange(prev: GraphSnapshot, next: GraphSnapshot): boolean {
     const pb = prevById.get(nb.id)
     if (!pb) return false
     if (pb.kind !== nb.kind || pb.row !== nb.row || pb.col !== nb.col) return false
-    if (pb.bypass !== nb.bypass) return false
+    if (pb.bypass !== nb.bypass || pb.loop?.id !== nb.loop?.id) return false
+    if (pb.channel !== nb.channel) return false
     if (pb.modelId !== nb.modelId || pb.irId !== nb.irId) return false
     if (pb.modelName !== nb.modelName || pb.irName !== nb.irName) return false
   }
@@ -157,7 +126,9 @@ function isParamOnlyStoreChange(next: GraphState, prev: GraphState): boolean {
       o.kind === b.kind &&
       o.row === b.row &&
       o.col === b.col &&
-      o.bypass === b.bypass
+      o.bypass === b.bypass &&
+      o.channel === b.channel &&
+      o.loop === b.loop
     )
   })
 }
@@ -223,10 +194,17 @@ function ensureSubscription(): void {
   if (unsubscribeGraph) return
   unsubscribeGraph = useGraphStore.subscribe((state, prevState) => {
     if (isRestoring) return
+    // Changing scene is not an edit (issue #712). Undo then returns to the scene
+    // the undone edit was made in.
+    if (state.activeScene !== prevState.activeScene && state.edges === prevState.edges) {
+      flushPending()
+      stack.replace(getSnapshotFromGraph())
+      return
+    }
     if (isParamOnlyStoreChange(state, prevState)) {
       // Cheap path for knob drags: remember the state, build the snapshot once
       // when the burst settles (see `deferred`).
-      deferred = { state, assets: captureAssets(state) }
+      deferred = { state, assets: assetsOf(state) }
       if (debounceTimer) clearTimeout(debounceTimer)
       debounceTimer = setTimeout(() => {
         debounceTimer = null
@@ -300,17 +278,15 @@ async function restoreSnapshot(snapshot: GraphSnapshot): Promise<void> {
   const t = target
   if (!t) {
     useGraphStore.getState().loadGraph(
-      snapshot.blocks.map((b) => ({
-        id: b.id,
-        kind: b.kind,
-        row: b.row,
-        col: b.col,
-        ...(b.bypass !== undefined ? { bypass: b.bypass } : {}),
-        params: { ...b.params },
-      })),
+      snapshot.blocks.map(toInstance),
       snapshot.edges.map((e) => ({ id: e.id, from: e.from, to: e.to })),
       snapshot.masterLevel,
       snapshot.masterMuted,
+      snapshot.scenes && {
+        scenes: snapshot.scenes,
+        activeScene: snapshot.activeScene ?? 0,
+        hasChannels: snapshot.hasChannels,
+      },
     )
     return
   }
@@ -325,6 +301,16 @@ async function restoreSnapshot(snapshot: GraphSnapshot): Promise<void> {
     edges: snapshot.edges,
     masterLevel: snapshot.masterLevel,
     masterMuted: snapshot.masterMuted,
+    ...(snapshot.scenes && {
+      scenes: snapshot.scenes,
+      activeScene: snapshot.activeScene ?? 0,
+    }),
+    ...(snapshot.hasChannels && { hasChannels: true }),
+  }
+  try {
+    if (await applyEdit(t.context, preset, t.rig, useGraphStore)) return
+  } catch (err) {
+    console.warn('[history] could not change the rig in place, building it anew:', err)
   }
   await applyPreset(t.context, preset, t.rig, useGraphStore)
 }

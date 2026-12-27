@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, act } from '@testing-library/react'
+import { ViewActiveContext } from '../../../hooks/viewActive'
 import { LiveMeter, LiveStereoMeter } from './LiveMeter'
 
 function makeAnalyser(fftSize = 8): AnalyserNode {
@@ -58,6 +59,20 @@ describe('LiveMeter', () => {
   it('renders the medium caption below the bar for the medium variant', () => {
     render(<LiveMeter analyser={null} variant="medium" label="IN" />)
     expect(screen.getByText('IN')).toBeInTheDocument()
+  })
+
+  it('rests while its view is hidden', () => {
+    const analyser = makeAnalyser()
+    const inView = (active: boolean) => (
+      <ViewActiveContext value={active}>
+        <LiveMeter analyser={analyser} />
+      </ViewActiveContext>
+    )
+    const { rerender } = render(inView(false))
+    expect(rafCb).toBeNull()
+    rerender(inView(true))
+    act(() => rafCb!(0))
+    expect(analyser.getByteTimeDomainData).toHaveBeenCalled()
   })
 
   it('does not schedule a frame when there is no analyser', () => {

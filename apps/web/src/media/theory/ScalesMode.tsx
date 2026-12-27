@@ -32,6 +32,7 @@ import { useTheory } from './theoryContext'
 import { FRETS, keysRoot, plain, posId, type StudyPlan } from './theoryShared'
 import styles from './TheoryView.module.css'
 import { useStored } from './useStored'
+import { useTheoryCameraNav } from './useTheoryCameraNav'
 
 /**
  * The major key a scale belongs to, for naming CAGED shapes: the key itself
@@ -97,6 +98,13 @@ export function ScalesMode() {
   const position = pos.key === boxKey && pos.n <= boxes.length ? pos.n : 0
   const setPosition = (n: number) => setPos({ key: boxKey, n })
   const chosenBox = position > 0 ? boxes[position - 1] : undefined
+
+  // Phase 5 (T5): opt-in hands-free gesture navigation in THEORY Scales.
+  useTheoryCameraNav({
+    onNext: () => setPosition((position + 1) % (boxes.length + 1)),
+    onPrev: () => setPosition((position + boxes.length) % (boxes.length + 1)),
+    onTempoDelta: (delta) => setTempo((cur) => Math.max(40, Math.min(240, cur + delta))),
+  })
 
   /** Pitch class -> what to print on a scale tone. */
   const scaleText = useMemo(

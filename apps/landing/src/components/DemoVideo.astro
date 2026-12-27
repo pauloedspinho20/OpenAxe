@@ -1,0 +1,84 @@
+---
+/**
+ * Framed demo video for docs and landing pages.
+ * Stores videos under apps/landing/public/media/ and respects prefers-reduced-motion
+ * by disabling autoplay when reduced motion is requested.
+ */
+import { ScreenshotFrame } from '@openaxe/ui'
+
+interface Props {
+  src: string
+  mp4Src?: string
+  poster?: string
+  label?: string
+  caption?: string
+  autoplay?: boolean
+  muted?: boolean
+  loop?: boolean
+  controls?: boolean
+}
+
+const {
+  src,
+  mp4Src,
+  poster,
+  label = 'Demo',
+  caption,
+  autoplay = true,
+  muted = true,
+  loop = true,
+  controls = true,
+} = Astro.props
+---
+
+<figure class="demo-video">
+  <ScreenshotFrame label={label}>
+    <video
+      class="demo-video__player"
+      data-demo-video
+      data-autoplay={autoplay ? 'true' : 'false'}
+      poster={poster}
+      muted={muted}
+      loop={loop}
+      controls={controls}
+      playsinline
+      preload="metadata"
+    >
+      {src.endsWith('.webm') && <source src={src} type="video/webm" />}
+      {mp4Src && <source src={mp4Src} type="video/mp4" />}
+      {!src.endsWith('.webm') && <source src={src} type="video/mp4" />}
+    </video>
+  </ScreenshotFrame>
+  {caption && <figcaption class="demo-video__caption">{caption}</figcaption>}
+</figure>
+
+<script>
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  if (!reducedMotion) {
+    for (const el of document.querySelectorAll<HTMLVideoElement>('video[data-demo-video]')) {
+      if (el.dataset.autoplay === 'true' && el.muted) {
+        void el.play().catch(() => {})
+      }
+    }
+  }
+</script>
+
+<style>
+  .demo-video {
+    margin: var(--sp-5, 24px) 0;
+  }
+
+  .demo-video__player {
+    display: block;
+    width: 100%;
+    height: auto;
+    background: var(--chassis, #101010);
+  }
+
+  .demo-video__caption {
+    margin-top: var(--sp-2, 8px);
+    font-size: 0.875rem;
+    color: var(--ink-2, #9b9992);
+    text-align: center;
+  }
+</style>

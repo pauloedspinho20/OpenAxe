@@ -59,6 +59,13 @@ void TestHostChunkIsSelfContained() {
   const float* inP[1]={in}; float* outG[1]={out_g}; float* outH[1]={out_h};
   // Use mono->mono via the same topology — but need to reset after restore already done
   // Process both with same input (note amp without model is passthrough-like but still processes)
+  // Silence first: the knobs of a rig without channels, as this source is, ease in from
+  // their defaults, and the restored one has channels (#732).
+  const float quiet[128]={}; const float* quietP[1]={quiet};
+  for (int b = 0; b < 400; ++b) {
+    openaxe_process(g, quietP,1,outG,1,128);
+    openaxe_process(h, quietP,1,outH,1,128);
+  }
   openaxe_process(g, inP,1,outG,1,128);
   openaxe_process(h, inP,1,outH,1,128);
   float maxdiff=0; for(int i=0;i<128;++i) maxdiff = std::max(maxdiff, std::fabs(out_g[i]-out_h[i]));

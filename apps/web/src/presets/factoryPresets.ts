@@ -1,16 +1,11 @@
 /**
- * Bundled starter presets. FX-only (no modelId/irId) - we don't bundle any
- * third-party .nam/IR files (see the effects suite's licensing note for the
- * same reasoning applied to sample audio content instead of code), so a
- * factory pack that recommends specific amp models isn't possible yet. Once
- * Tone3000 integration exists, presets that also reference a specific model
- * become a reasonable addition alongside these.
+ * Builds a preset out of the built-in effects, for the rig embedded in the landing
+ * page. We don't bundle any third-party .nam/IR files, so it has no amp. The app's
+ * own starter presets are in factory/factoryRigs.ts.
  *
- * Each preset lays out N parallel effect chains (one per row), all fed from
- * IN, merged through a Mixer before OUT - the flat-graph equivalent of the
- * old fixed dual-chain rig's two independently-processed sides.
+ * A preset lays out N parallel effect chains (one per row), all fed from IN,
+ * merged through a Mixer before OUT.
  */
-import { getPreset, savePreset } from './presetStore'
 import { IN_RAIL, OUT_RAIL } from '../engine/gridConfig'
 import type { EffectKind } from '../effects/Effect'
 import type { EffectParams } from '../engine/blocks/Block'
@@ -128,27 +123,5 @@ export function buildFactoryPreset(id: string, name: string, rows: RowEffect[][]
     edges,
     masterLevel: 1,
     masterMuted: false,
-  }
-}
-
-export const FACTORY_PRESETS: readonly Preset[] = [
-  buildFactoryPreset('factory-clean-boost', 'Clean Boost', [
-    [compressor(), eq()],
-    [compressor(), eq()],
-  ]),
-  buildFactoryPreset('factory-ambient-swell', 'Ambient Swell', [
-    [chorus(), reverb(0.7)],
-    [tapeDelay(), reverb(0.7)],
-  ]),
-]
-
-/**
- * Save every factory preset that isn't already saved (by id) - never
- * overwrites a user's edits to a factory preset they've customized.
- */
-export async function installFactoryPresets(): Promise<void> {
-  for (const preset of FACTORY_PRESETS) {
-    const existing = await getPreset(preset.id)
-    if (!existing) await savePreset(preset)
   }
 }
