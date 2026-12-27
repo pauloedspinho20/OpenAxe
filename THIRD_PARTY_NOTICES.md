@@ -106,17 +106,6 @@ Camera control (issue #663) uses [MediaPipe Tasks Vision](https://github.com/goo
 (`@mediapipe/tasks-vision`, **Apache-2.0**) and its self-hosted WASM runtime and
 hand/face/pose models (Apache-2.0), loaded on demand only when the user starts the camera.
 
-> **`p5@2.3.2` is LGPL-2.1, and is conveyed here under GPL-3.0 via LGPL-2.1 §3.**
-> It is a direct, genuinely imported production dependency, so it ships in every
-> binary. It carries no "or any later version" grant — but §3 lets any LGPL-2.1
-> copy be placed under the ordinary GPL, expressly including a version newer
-> than 2, so the "or later" question does not arise. The FSF's
-> [compatibility matrix](https://www.gnu.org/licenses/gpl-faq.html#AllCompatibility)
-> gives GPLv3 + "LGPLv2.1 only" as **"OK: Combination is under GPLv3"**, and its
-> [license list](https://www.gnu.org/licenses/license-list.html#LGPLv2.1) calls
-> LGPLv2.1 "compatible with GPLv2 and GPLv3". Details and the §3 quotation:
-> [`licenses/README.md`](./licenses/README.md#p5-is-lgpl-21--resolved-compatible-with-gplv3).
-
 ## Platform notes
 
 - **GPLv3 and the Apple App Store are incompatible.** Apple's terms impose

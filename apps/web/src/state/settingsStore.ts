@@ -2,7 +2,7 @@
  * Settings dialog open state, plus the settings no other store owns: the
  * General tab's options, the MIDI sound engine, and NAM model quality (a
  * slim-size fraction applied as the default for newly-loaded models - see
- * AssetScreenButton.tsx and useTone3000Target.ts - and live to already-loaded
+ * useTone3000Target.ts - and live to already-loaded
  * ones from the dialog). Device/channel/latency settings stay in ioStore;
  * this store only adds what that one doesn't already cover.
  */
