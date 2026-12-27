@@ -1,3 +1,4 @@
+import { memo, type CSSProperties } from 'react'
 import styles from './Meter.module.css'
 
 const SEGMENT_COUNT = 12
@@ -33,16 +34,33 @@ export interface MiniMeterProps {
   label?: string
 }
 
+/**
+ * The bar itself: a window over a fixed gradient. The window slides by the unlit part and
+ * the gradient slides back by as much, so only the edge between them moves. Transforms,
+ * because the browser can animate those without repainting the page.
+ */
+function BarFill({
+  className,
+  level,
+  variant = 'level',
+}: {
+  className: string | undefined
+  level: number
+  variant?: MeterVariant
+}) {
+  const unlit = 1 - Math.min(1, Math.max(0, level))
+  return (
+    <span className={className} style={{ '--unlit': unlit } as CSSProperties}>
+      <span className={variant === 'gainReduction' ? styles.gainReduction : styles.gradient} />
+    </span>
+  )
+}
+
 /** A single-bar meter for tight spaces (e.g. a grid block card). The bar shows a fixed green→amber→red gradient, revealed by the level. */
 export function MiniMeter({ level, title, variant = 'level' }: MiniMeterProps) {
-  const clamped = Math.min(1, Math.max(0, level))
-  const gainReduction = variant === 'gainReduction'
   return (
     <span className={styles.miniWrap} title={title}>
-      <span
-        className={`${styles.miniFill} ${gainReduction ? styles.gainReduction : styles.gradient}`}
-        style={{ clipPath: `inset(0 ${(1 - clamped) * 100}% 0 0)` }}
-      />
+      <BarFill className={styles.miniFill} level={level} variant={variant} />
     </span>
   )
 }
@@ -55,16 +73,11 @@ export function MediumMeter({
   valueLabel,
   label,
 }: MiniMeterProps) {
-  const clamped = Math.min(1, Math.max(0, level))
-  const gainReduction = variant === 'gainReduction'
   return (
     <span className={styles.mediumGroup} title={title}>
       {valueLabel !== undefined && <span className={styles.peakLabel}>{valueLabel}</span>}
       <span className={styles.mediumWrap}>
-        <span
-          className={`${styles.mediumFill} ${gainReduction ? styles.gainReduction : styles.gradient}`}
-          style={{ clipPath: `inset(${(1 - clamped) * 100}% 0 0 0)` }}
-        />
+        <BarFill className={styles.mediumFill} level={level} variant={variant} />
       </span>
       {label !== undefined && <span className={styles.meterLabel}>{label}</span>}
     </span>
@@ -84,7 +97,9 @@ export function Meter({ label, level, valueLabel }: MeterProps) {
   return (
     <div className={styles.wrap}>
       {valueLabel !== undefined && <span className={styles.peakLabel}>{valueLabel}</span>}
-      <div className={styles.segments}>{renderSegments(level)}</div>
+      <div className={styles.segments}>
+        <Segments litCount={litSegments(level)} />
+      </div>
       {label && <span className="label">{label}</span>}
     </div>
   )
@@ -121,8 +136,6 @@ export function StereoMeter({
   variant = 'segments',
 }: StereoMeterProps) {
   if (variant === 'medium') {
-    const clampedL = Math.min(1, Math.max(0, levelL))
-    const clampedR = Math.min(1, Math.max(0, levelR))
     return (
       <div className={styles.stereoWrap} title={title}>
         {(valueLabelL !== undefined || valueLabelR !== undefined) && (
@@ -134,19 +147,13 @@ export function StereoMeter({
         <div className={styles.stereoMediumPair}>
           <div className={styles.slimCol}>
             <span className={styles.stereoMediumBar}>
-              <span
-                className={`${styles.mediumFill} ${styles.gradient}`}
-                style={{ clipPath: `inset(${(1 - clampedL) * 100}% 0 0 0)` }}
-              />
+              <BarFill className={styles.mediumFill} level={levelL} />
             </span>
             <span className={styles.slimCaption}>L</span>
           </div>
           <div className={styles.slimCol}>
             <span className={styles.stereoMediumBar}>
-              <span
-                className={`${styles.mediumFill} ${styles.gradient}`}
-                style={{ clipPath: `inset(${(1 - clampedR) * 100}% 0 0 0)` }}
-              />
+              <BarFill className={styles.mediumFill} level={levelR} />
             </span>
             <span className={styles.slimCaption}>R</span>
           </div>
@@ -164,11 +171,15 @@ export function StereoMeter({
       </div>
       <div className={styles.stereoPair}>
         <div className={styles.slimCol}>
-          <div className={styles.slimSegments}>{renderSegments(levelL, true)}</div>
+          <div className={styles.slimSegments}>
+            <Segments litCount={litSegments(levelL)} className={styles.slimSegment} />
+          </div>
           <span className={styles.slimCaption}>L</span>
         </div>
         <div className={styles.slimCol}>
-          <div className={styles.slimSegments}>{renderSegments(levelR, true)}</div>
+          <div className={styles.slimSegments}>
+            <Segments litCount={litSegments(levelR)} className={styles.slimSegment} />
+          </div>
           <span className={styles.slimCaption}>R</span>
         </div>
       </div>
@@ -177,21 +188,125 @@ export function StereoMeter({
   )
 }
 
-/** The 12 VU segments for a level in [0, 1]; slim renders the narrow stereo-column style. */
-function renderSegments(level: number, slim = false) {
-  const clamped = Math.min(1, Math.max(0, level))
-  const litCount = Math.round(clamped * SEGMENT_COUNT)
-  return Array.from({ length: SEGMENT_COUNT }, (_, i) => {
-    const index = SEGMENT_COUNT - 1 - i
-    const threshold = (index + 1) / SEGMENT_COUNT
+export interface UltraLargeMeterProps {
+  /** Signal level in [0, 1], 1 = clipping. The left side when `levelR` is given. */
+  level: number
+  /** Right level. Given, the meter splits into two columns, left and right. */
+  levelR?: number | undefined
+  /** Optional value readout (e.g. a peak in dB) rendered above the segments. */
+  valueLabel?: string | undefined
+  /** Segments per column. 28 suits the large fader's height; use fewer for a shorter meter. */
+  segments?: number | undefined
+  title?: string | undefined
+}
+
+/**
+ * The tallest segmented meter, to stand beside a large `HardwareFader` or a plot. It has
+ * no height of its own: put it in a flex row that stretches its items, and it takes the
+ * row's height. One and two columns are equally wide, so nothing moves when a channel
+ * turns stereo.
+ */
+export function UltraLargeMeter({
+  level,
+  levelR,
+  valueLabel,
+  segments = 28,
+  title,
+}: UltraLargeMeterProps) {
+  return (
+    <div className={styles.ultraWrap} title={title}>
+      {valueLabel !== undefined && <span className={styles.ultraValue}>{valueLabel}</span>}
+      <div className={styles.ultraColumns}>
+        {(levelR === undefined ? [level] : [level, levelR]).map((l, side) => (
+          <div key={side} className={styles.ultraColumn}>
+            <Segments
+              litCount={litSegments(l, segments)}
+              count={segments}
+              className={styles.ultraSegment}
+            />
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+export interface HorizontalMeterProps {
+  /** Signal level in [0, 1], 1 = clipping. The left side when `levelR` is given. */
+  level: number
+  /** Right level. Given, the meter splits into two bars, left over right. */
+  levelR?: number | undefined
+  /** Caption before the bar (e.g. "IN"). */
+  label?: string | undefined
+  /** Value after the bar (e.g. a peak in dB). */
+  valueLabel?: string | undefined
+  /** Segments per bar. */
+  segments?: number | undefined
+  /** When 'gainReduction', every lit segment is red. */
+  variant?: MeterVariant | undefined
+  title?: string | undefined
+}
+
+/**
+ * A segmented meter that lies down, for rows too low for the others. It takes the width
+ * it is given, and one bar is as high as two, so nothing moves when a channel turns stereo.
+ */
+export function HorizontalMeter({
+  level,
+  levelR,
+  label,
+  valueLabel,
+  segments = 24,
+  variant = 'level',
+  title,
+}: HorizontalMeterProps) {
+  return (
+    <div className={styles.horizontalWrap} title={title}>
+      {label !== undefined && <span className={styles.horizontalLabel}>{label}</span>}
+      <div className={styles.horizontalBars}>
+        {(levelR === undefined ? [level] : [level, levelR]).map((l, side) => (
+          <div key={side} className={styles.horizontalBar}>
+            <Segments
+              litCount={litSegments(l, segments)}
+              count={segments}
+              className={styles.horizontalSegment}
+              variant={variant}
+            />
+          </div>
+        ))}
+      </div>
+      {valueLabel !== undefined && <span className={styles.horizontalValue}>{valueLabel}</span>}
+    </div>
+  )
+}
+
+/** How many VU segments a level in [0, 1] lights. */
+function litSegments(level: number, count = SEGMENT_COUNT): number {
+  return Math.round(Math.min(1, Math.max(0, level)) * count)
+}
+
+/** The VU segments of one bar, highest first. Memoized on the lit count: meters poll far faster than it changes. */
+const Segments = memo(function Segments({
+  litCount,
+  count = SEGMENT_COUNT,
+  className = styles.segment,
+  variant = 'level',
+}: {
+  litCount: number
+  count?: number
+  className?: string | undefined
+  variant?: MeterVariant
+}) {
+  return Array.from({ length: count }, (_, i) => {
+    const index = count - 1 - i
+    const threshold = (index + 1) / count
     const lit = index < litCount
     const color =
-      threshold > RED_FROM ? 'statusRed' : threshold > AMBER_FROM ? 'statusAmber' : 'statusGreen'
-    return (
-      <span
-        key={index}
-        className={`${slim ? styles.slimSegment : styles.segment} ${lit ? styles.lit : ''} ${styles[color]}`}
-      />
-    )
+      variant === 'gainReduction' || threshold > RED_FROM
+        ? 'statusRed'
+        : threshold > AMBER_FROM
+          ? 'statusAmber'
+          : 'statusGreen'
+    return <span key={index} className={`${className} ${lit ? styles.lit : ''} ${styles[color]}`} />
   })
-}
+})

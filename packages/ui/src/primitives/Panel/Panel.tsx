@@ -4,6 +4,8 @@ import styles from './Panel.module.css'
 export interface PanelProps {
   icon?: ReactNode | undefined
   label?: string | undefined
+  /** Emphasized line above `sublabel`, e.g. a model's title above its capture name. */
+  subtitle?: string | undefined
   sublabel?: string | undefined
   url?: string | undefined
   labelUrl?: string | undefined
@@ -16,6 +18,7 @@ export interface PanelProps {
 export function Panel({
   icon,
   label,
+  subtitle,
   sublabel,
   labelUrl,
   url,
@@ -25,8 +28,10 @@ export function Panel({
 }: PanelProps) {
   return (
     <section className={`${styles.panel} ${className ?? ''}`}>
-      {(icon || label || sublabel || corner) && (
-        <div className={`${styles.header} ${icon ? styles.headerWithIcon : ''}`}>
+      {(icon || label || subtitle || sublabel || corner) && (
+        <div
+          className={`${styles.header} ${icon ? styles.headerWithIcon : ''} ${subtitle || sublabel ? styles.headerWithCaptions : ''}`}
+        >
           <div className={`${styles.labelContainer} ${icon ? styles.labelContainerWithIcon : ''}`}>
             {icon && (
               <span className={styles.icon} aria-hidden="true">
@@ -44,10 +49,19 @@ export function Panel({
               </span>
             )}
           </div>
-          {sublabel && (
-            <span className={styles.sublabel} title={sublabel}>
-              {sublabel}
-            </span>
+          {(subtitle || sublabel) && (
+            <div className={styles.captions}>
+              {subtitle && (
+                <span className={styles.subtitle} title={subtitle}>
+                  {subtitle}
+                </span>
+              )}
+              {sublabel && (
+                <span className={styles.sublabel} title={sublabel}>
+                  {sublabel}
+                </span>
+              )}
+            </div>
           )}
           {corner}
         </div>

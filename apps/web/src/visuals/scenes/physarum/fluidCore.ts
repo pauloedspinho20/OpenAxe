@@ -117,7 +117,7 @@ export class FluidCore {
     r.setRenderTarget(prev)
   }
 
-  /** A gaussian splat of force (dx, dy) and dye colour at (x, y), 0..1, y up. */
+  /** A gaussian splat of force (dx, dy) and dye colour at (x, y), 0..1, top-down (QuadMesh UV). */
   splat(x: number, y: number, dx: number, dy: number, color: Color3, radiusParam: number) {
     const r = this.renderer
     let radius = radiusParam / 100

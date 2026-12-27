@@ -83,13 +83,14 @@ pipelines were portable in the first place:
 
 Set under **Settings → Secrets and variables → Actions**:
 
-| Secret                 | Used by                                                                                |
-| ---------------------- | -------------------------------------------------------------------------------------- |
-| `R2_ACCESS_KEY`        | `release.yml` build + publish                                                          |
-| `R2_SECRET_KEY`        | `release.yml` build + publish                                                          |
-| `R2_ACCOUNT_ID`        | `release.yml` build + publish, and as the Cloudflare account id for the landing deploy |
-| `CLOUDFLARE_API_TOKEN` | `release.yml` landing deploy (Account → Cloudflare Pages → Edit)                       |
-| `RELEASE_PAT`          | `auto-release.yml` — pushes the release commit and tag past branch protection          |
+| Secret                                                                                              | Used by                                                                                    |
+| --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `R2_ACCESS_KEY`                                                                                     | `release.yml` build + publish                                                              |
+| `R2_SECRET_KEY`                                                                                     | `release.yml` build + publish                                                              |
+| `R2_ACCOUNT_ID`                                                                                     | `release.yml` build + publish, and as the Cloudflare account id for the landing deploy     |
+| `CLOUDFLARE_API_TOKEN`                                                                              | `release.yml` landing deploy (Account → Cloudflare Pages → Edit)                           |
+| `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` | `release.yml` Android APK, left out of the release without them (`apps/android/README.md`) |
+| `RELEASE_PAT`                                                                                       | `auto-release.yml` — pushes the release commit and tag past branch protection              |
 
 `R2_PUBLIC_URL` is **not** a secret; it is the public download host and lives in
 the workflow's `env:`.

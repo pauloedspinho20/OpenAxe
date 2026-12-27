@@ -12,12 +12,15 @@ namespace openaxe::dsp {
 // through untouched. Having it here means the same convolution runs on web,
 // desktop and in a plugin.
 //
-// Algorithm: partitioned convolution in the standard two-part form. The first
-// kPartitionFrames taps run as a plain time-domain FIR; everything beyond them is
-// cut into kPartitionFrames-sample partitions, transformed once at load time, and
-// convolved by FFT through a frequency-domain delay line. That costs O(log N) per
-// sample rather than the O(N) of a direct FIR - a 2048-tap cab IR is roughly 40x
-// cheaper this way - while the direct head keeps latency at zero.
+// Algorithm: non-uniform partitioned convolution. The first kPartitionFrames taps
+// run as a plain time-domain FIR; the rest is cut into partitions, transformed
+// once at load time, and convolved by FFT through a frequency-domain delay line.
+// Partitions start at kPartitionFrames samples and grow further into the IR (512,
+// then 4096), so a long room IR costs little more than a short cab IR. With one
+// small size throughout, cost would grow in proportion to the IR's length.
+//
+// Load: the work for a large partition is spread evenly over the time until its
+// output is needed, so no single buffer pays for a large FFT.
 //
 // Latency: always zero, for any block size, including sizes that aren't a
 // multiple of kPartitionFrames. The head is why: the newest output sample depends
@@ -29,8 +32,8 @@ namespace openaxe::dsp {
 // its usual suspend handshake).
 class Convolver {
  public:
-  // Length of the direct-FIR head and of each FFT partition. 64 keeps the head
-  // cheap (64 multiply-adds per sample) while still amortising the FFT well.
+  // Length of the direct-FIR head and of the smallest FFT partitions. 64 keeps the
+  // head cheap (64 multiply-adds per sample) while still amortising the FFT well.
   static constexpr int kPartitionFrames = 64;
 
   Convolver();
@@ -43,6 +46,10 @@ class Convolver {
   // 48kHz graph should resample first). Passing length <= 0 or nullptr clears
   // it, which makes Process a passthrough. Not real-time safe.
   void SetImpulseResponse(const float* samples, int length);
+  // The same in small parts (issue #730): call LoadStep until it returns true, and
+  // only then Process.
+  void BeginImpulseResponse(const float* samples, int length);
+  bool LoadStep();
 
   // True once an IR is installed.
   bool HasImpulseResponse() const;
@@ -54,7 +61,8 @@ class Convolver {
   void Clear();
 
   // Clear the tail without touching the IR - used when the graph is rewired
-  // underneath the block so a previous route's tail can't bleed through.
+  // underneath the block so a previous route's tail can't bleed through. Real-time
+  // safe, and quick whatever the IR's length.
   void ResetState();
 
   // Convolve num_frames samples in place. Passthrough (untouched buffer) while

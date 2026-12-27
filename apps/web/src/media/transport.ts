@@ -55,9 +55,16 @@ export interface CoreSynthTransport {
   status(): Promise<PlayerStatus>
 }
 
+/** Global Mixer channel a loaded track plays on. */
+export type PlayerBus = 'player' | 'tabs'
+
 export interface BackingTransport {
   /** Streams a decoded track into the core; resolves once it is playable. */
-  load(track: DecodedTrack, onProgress?: (fraction: number) => void): Promise<PlayerStatus>
+  load(
+    track: DecodedTrack,
+    onProgress?: (fraction: number) => void,
+    bus?: PlayerBus,
+  ): Promise<PlayerStatus>
   unload(): Promise<void>
   play(): Promise<PlayerStatus>
   pause(): Promise<PlayerStatus>
@@ -222,9 +229,14 @@ function makeTransport(
   transfer: boolean,
 ): BackingTransport {
   return {
-    async load(track, onProgress) {
+    async load(track, onProgress, bus = 'player') {
       const channels = track.channels.length
-      await call('loadBegin', { frames: track.frames, channels, sampleRate: track.sampleRate })
+      await call('loadBegin', {
+        frames: track.frames,
+        channels,
+        sampleRate: track.sampleRate,
+        bus,
+      })
       for (let offset = 0; offset < track.frames; offset += LOAD_CHUNK_FRAMES) {
         const n = Math.min(LOAD_CHUNK_FRAMES, track.frames - offset)
         const chunk = interleave(track.channels, offset, n)

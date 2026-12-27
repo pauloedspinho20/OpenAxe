@@ -1,0 +1,114 @@
+.window {
+  position: fixed;
+  /* Over the views and the gesture ring's layer below menus and dialogs. */
+  z-index: 110;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border: 1px solid var(--seam-strong);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-panel);
+  overflow: hidden;
+  touch-action: none;
+}
+
+.full {
+  inset: 0;
+  z-index: 300;
+  border: none;
+  border-radius: 0;
+  background: #000;
+}
+
+.header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding-inline: var(--sp-2) var(--sp-1);
+  border-bottom: 1px solid var(--seam);
+  cursor: grab;
+  user-select: none;
+}
+
+.header:active {
+  cursor: grabbing;
+}
+
+.full .header {
+  cursor: default;
+  background: var(--panel);
+}
+
+.grip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  min-width: 0;
+  overflow: hidden;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: inherit;
+}
+
+.grip:focus-visible,
+.resize:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.title {
+  color: var(--ink-1);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.fps {
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.actions {
+  display: inline-flex;
+  gap: var(--sp-1);
+}
+
+.body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+/* The settings preview's frame, without its width cap and border. */
+.preview {
+  max-width: none;
+  border: none;
+  border-radius: 0;
+}
+
+.resize {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  background:
+    linear-gradient(135deg, transparent 50%, var(--ink-2) 50%, var(--ink-2) 58%, transparent 58%),
+    linear-gradient(135deg, transparent 70%, var(--ink-2) 70%, var(--ink-2) 78%, transparent 78%);
+  opacity: 0.8;
+  cursor: nwse-resize;
+  touch-action: none;
+}
+
+.resize:hover {
+  opacity: 1;
+}

@@ -46,6 +46,8 @@ class GranularDelay {
 
   static int ParamCount();
   static const ParamInfo& GetParamInfo(int index);
+  // Holding its texture (the last `freeze` applied), so it will never go quiet.
+  bool IsFrozen() const;
   float GetParam(int index) const;
   void SetParam(int index, float value);
 

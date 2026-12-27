@@ -1,7 +1,7 @@
 /**
  * MIDI on the desktop shell (issue #594). The system webviews it runs in have
  * no Web MIDI, so the shell reads the ports itself (libremidi, see
- * apps/desktop/src/midi_input.h) and this module dresses its bridge calls up
+ * packages/shared/bridge/midi_input.h) and this module dresses its bridge calls up
  * as the small slice of MIDIAccess that midiAccess.ts uses: an `inputs` map
  * whose entries get `onmidimessage`, plus `onstatechange` for hot-plug. The
  * mapping, learn and listener logic in midiAccess.ts then runs unchanged.
@@ -10,7 +10,7 @@
  * before this module ever sees them; what arrives here is for the UI (rig
  * mappings, learn, the tab editor's step entry), so a poll is fast enough.
  */
-import type { OpenAxeBridge } from '../native/openaxe'
+import type { OpenAxeBridge, OpenAxeMidiDeviceRules } from '../native/openaxe'
 
 /** How often the UI drains the shell's MIDI queue. */
 export const NATIVE_MIDI_POLL_MS = 15
@@ -36,10 +36,15 @@ export interface NativeMidiSession {
   access: MidiAccessLike
   /** Tell the shell which input feeds the synth (null = all), mirroring the UI's binding. */
   select(id: string | null): void
+  /** Push per-device routing rules (enabled set, channel filter, rig/synth role) to the shell. */
+  setDevices(rules: OpenAxeMidiDeviceRules): void
+  /** Release any stuck synth notes natively. */
+  allNotesOff(): void
   close(): void
 }
 
-type MidiBridge = Pick<OpenAxeBridge, 'midiInputs' | 'midiSelectInput' | 'midiPoll'>
+type MidiBridge = Pick<OpenAxeBridge, 'midiInputs' | 'midiSelectInput' | 'midiPoll'> &
+  Partial<Pick<OpenAxeBridge, 'midiSetDevices' | 'midiAllNotesOff'>>
 
 /**
  * Starts the shell's MIDI backend and returns a MIDIAccess look-alike, or
@@ -106,6 +111,20 @@ export async function openNativeMidi(
     access,
     select(id) {
       void bridge.midiSelectInput({ id }).catch(() => {})
+    },
+    setDevices(rules) {
+      if (bridge.midiSetDevices) {
+        void bridge.midiSetDevices(rules).catch(() => {})
+      } else {
+        const enabled = rules.devices.filter((d) => d.enabled)
+        const id = !rules.defaultEnabled && enabled.length === 1 ? enabled[0]!.id : null
+        void bridge.midiSelectInput({ id }).catch(() => {})
+      }
+    },
+    allNotesOff() {
+      if (bridge.midiAllNotesOff) {
+        void bridge.midiAllNotesOff().catch(() => {})
+      }
     },
     close() {
       closed = true

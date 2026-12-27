@@ -183,6 +183,47 @@ not found` when a scene compiles. A `Fn().setLayout()` function becomes one
   are loaded with a dynamic `import()` and kept by the engine.
 - **Workaround:** reload the page after editing a scene.
 
+## Web Audio
+
+### WebKit's `getOutputTimestamp()` gives a wrong `contextTime`
+
+- **Symptom:** in Safari and WebKitGTK, `contextTime` is divided by the sample
+  rate once too often: 0.0000127 after 0.6 s. It is not zero, so it looks like
+  a valid reading. Looper presses then missed their frame, and loops came out up
+  to 25 ms wrong on macOS and about 100 ms on Linux.
+- **Workaround:** `apps/web/src/engine/pressClock.ts` ignores a timestamp that is
+  not near `currentTime`, and reads the render time instead (`pressClock.test.ts`).
+  That time moves a whole audio burst at a time, so it takes more readings (`RENDERED`).
+  Keep those settings away from the other browsers: they let in Firefox's odd readings.
+  In headless Linux CI, Playwright's WebKitGTK GStreamer dummy sink still cannot hold a
+  2 ms loop-length budget, so `e2e/looper.spec.ts` skips that timing assertion on Linux
+  WebKit while keeping it enforced on Chromium, Firefox, and macOS WebKit.
+
+## MediaPipe Tasks Vision (`@mediapipe/tasks-vision`, camera control)
+
+All worked around in `apps/web/src/motion/visionWorker.ts`.
+
+### The classic runtime build fails in a module worker
+
+`FilesetResolver.forVisionTasks(base)` loads its runtime with
+`importScripts()`, which module workers don't have. Every model then fails to
+load. Pass `true` as the second argument to get the `vision_wasm_module_*`
+build (the only one `vite.config.ts` copies).
+
+### The second model fails with "ModuleFactory not set"
+
+MediaPipe reads `self.ModuleFactory` and clears it after each model, counting
+on the loader script to set it again. An ES module only runs once, so the first
+model loads and the rest don't. We import the factory ourselves and set it again
+before each model.
+
+### Usage metrics are sent to Google, past the page's CSP
+
+The library posts usage metrics to `odml.pa.googleapis.com`. A `<meta>` CSP
+doesn't apply inside a worker loaded from a URL, so it can't stop them.
+`networkGuard.ts` refuses every cross-origin request in the worker and has to be
+installed before the library is imported.
+
 ## Neural Amp Modeler core (`NeuralAmpModelerCore` 0.6)
 
 ### Captures aren't resampled to the host rate
@@ -304,6 +345,19 @@ remove_shared_mem`, then `Trace/breakpoint trap`) as soon as GTK draws.
 
 ## Browsers
 
+### A failed dynamic `import()` stays failed until the page reloads
+
+- **Symptom:** a part of the app that loads on demand (a dialog, a media view, the
+  tours) fails to download once, for example during a short loss of connection. Opening
+  it again with the connection back fails at once, without a new request for the script:
+  Chromium, Firefox and WebKit all keep the failed module. WebKit keeps it even after a
+  reload or a new navigation.
+- **Workaround:** the message offers a **Reload** button instead of asking the user to
+  try again. It fetches the on-demand files with `cache: 'reload'` before it reloads,
+  which is what makes WebKit recover. Nothing is fetched ahead of time while
+  `navigator.onLine` is false
+  (`apps/web/src/components/global/OnDemand/loadFailure.ts`).
+
 ### `std::random_device` aborts inside an AudioWorklet (Emscripten / WASM)
 
 - **Symptom:** the rig worklet died as soon as the backing player was
@@ -326,6 +380,16 @@ remove_shared_mem`, then `Trace/breakpoint trap`) as soon as GTK draws.
   ±15 first (`tanh(15)` is already 1.0 in f32), in
   `apps/web/src/capture/trainer/wgslShaders.ts`. `wgslShaders.test.ts`
   checks every `tanh()` call in the shaders is clamped.
+
+### Safari can draw an SVG image without its masks
+
+- **Symptom:** the header logo's gold cap turns flat brown in Safari. A colour layer
+  that should show only through a `<mask>` covers everything. It comes and goes, and was
+  not reproduced in Playwright's WebKit or a `WKWebView`; removing the masks from the SVG
+  gives the same picture.
+- **Workaround:** the logo has no masks. `scripts/gen-brand-icons.mjs` draws the cap's
+  streak as opaque wedges (`capStreak`). Its blurred bevels are still filters, which only
+  cost a little shading if they go missing.
 
 ### WebKit refuses to store a Blob/File in IndexedDB
 
@@ -482,6 +546,20 @@ remove_shared_mem`, then `Trace/breakpoint trap`) as soon as GTK draws.
 - **Workaround:** the test reads the rendered sheet through the iframe's
   same-origin `contentDocument` with `locator.evaluate` from the parent page,
   so Playwright never has to track the frame itself.
+
+### Playwright's Firefox runs WASM without its optimising compiler
+
+- **Symptom:** the synth CPU test in `e2e/synth-midi.spec.ts` read 9 to 20 times
+  higher on Firefox than on Chromium (46% against 2.3% on an Apple Silicon Mac, 29-62%
+  against 3-4% on CI runners) and failed its 60% limit on some runs.
+- **Cause:** in the bundled build (Firefox 153, `firefox-1538`) a plain arithmetic
+  loop takes 4 times longer in WASM than in JavaScript. With
+  `javascript.options.wasm_baselinejit` off, WebAssembly fails with
+  `no WebAssembly compiler available`. It is the same with the browser started by hand, so the automation is not
+  the cause, and no pref we tried turns the optimiser on. Why is unknown. We have not
+  measured a release Firefox.
+- **Workaround:** never read WASM speed from Playwright's Firefox. The test only asks
+  it to keep up with real time; Chromium and WebKit hold the real budget.
 
 ### CI flakes
 

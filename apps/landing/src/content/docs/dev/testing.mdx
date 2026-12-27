@@ -1,0 +1,69 @@
+---
+title: Testing
+description: Where each package's tests live, how to run them, and what the DSP regression harness checks.
+---
+
+## JavaScript and TypeScript
+
+Run from the repo root; Turborepo runs the script in every package that has it. A new package only needs a `test` or `test:run` script to be included.
+
+```bash
+pnpm test        # Vitest, watching
+pnpm test:run    # Vitest, once
+pnpm test:e2e    # Playwright
+```
+
+| Package        | Runner         | Where the tests are                                                                                    |
+| -------------- | -------------- | ------------------------------------------------------------------------------------------------------ |
+| `apps/web`     | Vitest (jsdom) | Next to the code, as `*.test.ts(x)`                                                                    |
+| `apps/web`     | Playwright     | `apps/web/e2e/*.spec.ts`, against the Vite dev server in Chromium, Firefox, WebKit and mobile Chromium |
+| `packages/ui`  | Vitest (jsdom) | Next to the components                                                                                 |
+| `apps/landing` | Vitest (node)  | `src/**/*.test.ts`                                                                                     |
+
+jsdom has no `AudioContext`, WebGPU or Web MIDI. Test anything that needs a real one with Playwright, or in a browser.
+
+Before the first end-to-end run, install the browsers:
+
+```bash
+pnpm --filter @openaxe/web exec playwright install --with-deps chromium firefox webkit
+```
+
+## C++
+
+The engine, the desktop app and the plugin each have a CTest suite, one executable per test.
+
+```bash
+# Engine
+cmake -S packages/core -B packages/core/build -DOPENAXE_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Debug
+cmake --build packages/core/build
+ctest --test-dir packages/core/build --output-on-failure
+
+# Desktop app
+cmake -S apps/desktop -B apps/desktop/build -DOPENAXE_DESKTOP_BUILD_TESTS=ON
+cmake --build apps/desktop/build
+ctest --test-dir apps/desktop/build --output-on-failure
+
+# Plugin (validators are skipped when the tool isn't installed)
+cmake -S packages/vst3 -B packages/vst3/build -DCMAKE_BUILD_TYPE=Release
+cmake --build packages/vst3/build
+ctest --test-dir packages/vst3/build --output-on-failure
+```
+
+Engine tests live in `packages/core/tests/`, desktop tests in `apps/desktop/tests/`, and plugin tests in `packages/vst3/tests/`. The plugin can also be built with ThreadSanitizer (`-DOPENAXE_VST3_ENABLE_TSAN=ON`) or RealtimeSanitizer (`-DOPENAXE_VST3_ENABLE_RTSAN=ON`, Clang 18 or later).
+
+## DSP regression
+
+`packages/core/tests/dsp_regression_test.cpp` plays fixed test signals through every compiled effect and compares a fingerprint of each result (levels, onsets, stereo correlation and a ten-band spectrum) with `packages/core/tests/golden/dsp_metrics.json`. It compares measurements rather than raw audio because floating-point output differs slightly between the platforms CI runs on.
+
+If you change how an effect sounds on purpose, re-bless the references and say why in the pull request:
+
+```bash
+cmake --build packages/core/build --target dsp_regression_test
+./packages/core/build/tests/dsp_regression_test --bless
+```
+
+A new effect, or a new case, needs a bless too: a case with no reference fails. See [Changing how an effect sounds](/docs/dev/contributing#changing-how-an-effect-sounds).
+
+## What CI requires
+
+Pull requests into `dev` and `main` need `ci.yml`'s required checks to pass: `core-tests`, `checks` (lint, format, drift guards), `unit` and `e2e`. See [CI and releases](/docs/dev/ci-and-releases).

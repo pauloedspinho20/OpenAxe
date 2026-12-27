@@ -1,5 +1,5 @@
 /**
- * Main-thread WASM bridge for the tuner (issue #123).
+ * Main-thread WASM bridge for the tuner (issue #123) and the EQ curve (issue #644).
  *
  * The core's pitch detection and note mapping are pure functions compiled
  * into the same openaxe_core module the AudioWorklets use. This module
@@ -15,6 +15,8 @@
  * implementations in pitchDetect.ts / noteUtils.ts.
  */
 
+import { loadCoreWasm } from '../engine/coreWasm'
+
 export interface WasmPitchResult {
   frequency: number
   clarity: number
@@ -26,7 +28,7 @@ export interface WasmDetectedNote {
 }
 
 // Emscripten module shape we actually use.
-interface OpenAxeModule {
+export interface OpenAxeModule {
   _openaxe_detect_pitch: (ptr: number, count: number, sampleRate: number) => number
   _openaxe_frequency_to_note: (
     freq: number,
@@ -34,6 +36,15 @@ interface OpenAxeModule {
     outName: number,
     outOctave: number,
     outCents: number,
+  ) => number
+  /** Absent from an older binary. */
+  _openaxe_eq_response?: (
+    params: number,
+    numParams: number,
+    sampleRate: number,
+    frequencies: number,
+    outDb: number,
+    count: number,
   ) => number
   _malloc: (size: number) => number
   _free: (ptr: number) => void
@@ -51,10 +62,8 @@ async function loadModule(): Promise<OpenAxeModule | null> {
   // module resolution — gracefully degrade to the TS fallback.
   if (typeof window === 'undefined' || typeof fetch !== 'function') return null
   try {
-    // Fetch the wasm bytes ourselves so Emscripten doesn't need locateFile.
-    const wasmBytes = await fetch('/wasm-core/openaxe_core.wasm').then((r) =>
-      r.ok ? r.arrayBuffer() : Promise.reject(new Error(`wasm fetch ${r.status}`)),
-    )
+    // Load the wasm ourselves so Emscripten doesn't need locateFile.
+    const wasm = await loadCoreWasm()
     // Dynamic import of the Emscripten glue — it is an ES module (EXPORT_ES6=1).
     // `public/wasm-core/*` is copied verbatim and never processed by Vite, so a
     // literal `import('/wasm-core/...')` is rejected by Vite's import-analysis
@@ -81,12 +90,9 @@ async function loadModule(): Promise<OpenAxeModule | null> {
         imports: WebAssembly.Imports,
         success: (instance: WebAssembly.Instance) => void,
       ) {
-        WebAssembly.instantiate(wasmBytes, imports).then(
-          (r) => success(r.instance),
-          (e) => {
-            console.warn('[openAxeWasm] instantiate failed', e)
-          },
-        )
+        WebAssembly.instantiate(wasm, imports).then(success, (e) => {
+          console.warn('[openAxeWasm] instantiate failed', e)
+        })
         return {}
       },
     })

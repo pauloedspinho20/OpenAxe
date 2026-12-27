@@ -143,6 +143,26 @@ void TestHarmonicModeOpposesItsBands() {
   OPENAXE_EXPECT(low + high > 0.9f);
 }
 
+// Issue #625: constructor must initialize harmonic crossover filters at 48 kHz
+// so Harmonic mode works immediately without requiring a prior Reset().
+void TestHarmonicModeWorksImmediatelyAfterConstruction() {
+  Tremolo trem;
+  trem.SetParam(0, 4.0f);
+  trem.SetParam(1, 1.0f);
+  trem.SetParam(4, 1.0f);  // harmonic
+  constexpr int kFrames = 12000;
+  std::vector<float> in(kFrames), out_l(kFrames), out_r(kFrames);
+  for (int i = 0; i < kFrames; ++i)
+    in[i] = 0.5f * static_cast<float>(std::sin(6.283185307 * 4000.0 * i / 48000.0));
+  const float* ip[2] = {in.data(), in.data()};
+  float* op[2] = {out_l.data(), out_r.data()};
+  trem.Process(ip, op, kFrames);
+  double sq = 0.0;
+  for (int i = 6000; i < kFrames; ++i) sq += static_cast<double>(out_l[i]) * out_l[i];
+  const double rms = std::sqrt(sq / 6000.0);
+  OPENAXE_EXPECT(std::isfinite(rms) && rms > 0.1);
+}
+
 }  // namespace
 
 int main() {
@@ -152,6 +172,7 @@ int main() {
   TestZeroDepthIsPassthrough();
   TestHarmonicModeIsTransparentAtZeroDepth();
   TestHarmonicModeOpposesItsBands();
+  TestHarmonicModeWorksImmediatelyAfterConstruction();
 
   return openaxe::test::g_failures == 0 ? 0 : 1;
 }

@@ -14,13 +14,14 @@
  * credential, not app data.
  */
 import {
+  LEGACY_STORES,
   STORE_LIBRARY,
+  STORE_LOOPS,
   STORE_MEDIA,
+  STORE_RIG_LIST,
+  STORE_RIG_MIDI,
+  STORE_RIGS,
   STORE_SETLISTS,
-  STORE_MIDI,
-  STORE_PRESETS,
-  STORE_PRESET_BANK,
-  STORE_SCENES,
 } from '../storage/db'
 import {
   clearCachedAssets,
@@ -30,27 +31,40 @@ import {
   listCachedAssetIds,
   putCachedAsset,
 } from '../engine/assetCache'
+import { isLoopAssetId } from '../looper/loopLibrary'
 import { isMediaAssetId } from '../media/mediaDb'
 import { isSoundFontAssetId } from '../media/tabs/soundfonts'
 import { base64ToBlob, blobToBase64 } from '../storage/base64'
 import { kvClear, kvPut } from '../storage/kv'
 import { listPresets, savePreset } from '../presets/presetStore'
 import type { Preset } from '../presets/types'
-import { loadPresetBank, savePresetBank } from '../presets/presetBankStore'
+import {
+  createEmptyPresetBank,
+  loadPresetBank,
+  normalizePresetBank,
+  savePresetBank,
+} from '../presets/presetBankStore'
 import type { PresetBank } from '../presets/presetBank'
-import { loadSceneBank, saveSceneBank } from '../scenes/sceneBankStore'
-import type { SceneBank } from '../scenes/types'
-import { DEFAULT_MIDI_CONFIG, loadMidiConfig, saveMidiConfig } from '../midi/midiConfigStore'
+import {
+  loadMidiConfig,
+  migrateMidiConfig,
+  saveMidiConfig,
+  type StoredMidiConfig,
+} from '../midi/midiConfigStore'
 import type { MidiConfig } from '../midi/midiConfigStore'
 import { Tone3000Library } from '../tone3000/library'
 import type { Tone3000LibraryEntry } from '../tone3000/library'
 import { FACTORY_SETUP_KEY } from '../factory/factorySetup'
+import { clearFactoryMediaSeedState } from '../media/factoryMedia'
+import { clearFactorySetsSeedState } from '../media/factorySets'
+import { clearFactoryTheorySeedState } from '../media/theory/factoryExercises'
 import {
   useIOStore,
   type InputChannelMode,
   type LatencyHint,
   type OutputChannelMode,
 } from '../state/ioStore'
+import { usePresetBankStore } from '../state/presetBankStore'
 import { useSettingsStore, type MidiEngineId, type StoredSoundFont } from '../state/settingsStore'
 import { useTempoStore } from '../state/tempoStore'
 import {
@@ -63,7 +77,8 @@ import {
 } from '../onboarding/progress'
 import type { OnboardingProgress } from '../onboarding/types'
 
-const BUNDLE_VERSION = 1
+/** 3 = presets hold eight scenes, and their model and cab blocks have channels. Older ones are refused. */
+const BUNDLE_VERSION = 3
 const THEME_KEY = 'openaxe:theme'
 /** The VISUALS view's persisted state (zustand `persist` entry, version included). */
 const VISUALS_KEY = 'openaxe-visuals'
@@ -79,8 +94,6 @@ export interface DataBundle {
   version: number
   exportedAt: number
   presets: Preset[]
-  sceneBank: SceneBank | null
-  /** Scene slots reference preset-bank slots, so the bank must ride along or a restore breaks scenes. */
   presetBank: PresetBank | null
   midiConfig: MidiConfig
   library: Tone3000LibraryEntry[]
@@ -197,9 +210,8 @@ function validateVisuals(v: unknown): DataBundle['visuals'] {
 
 /** Gathers every store into one in-memory bundle, ready to serialize. */
 export async function buildDataBundle(): Promise<DataBundle> {
-  const [presets, sceneBank, presetBank, midiConfig, library, assetIds] = await Promise.all([
+  const [presets, presetBank, midiConfig, library, assetIds] = await Promise.all([
     listPresets(),
-    loadSceneBank(),
     loadPresetBank(),
     loadMidiConfig(),
     Tone3000Library.list(),
@@ -209,7 +221,7 @@ export async function buildDataBundle(): Promise<DataBundle> {
   const assets: DataBundleAsset[] = []
   // Media-center files (backing tracks, scores) are user files of their own,
   // often hundreds of MB - they stay out of the settings backup.
-  for (const id of assetIds.filter((a) => !isMediaAssetId(a))) {
+  for (const id of assetIds.filter((a) => !isMediaAssetId(a) && !isLoopAssetId(a))) {
     const blob = await getCachedAsset(id)
     if (!blob) continue
     assets.push({
@@ -229,7 +241,6 @@ export async function buildDataBundle(): Promise<DataBundle> {
     version: BUNDLE_VERSION,
     exportedAt: Date.now(),
     presets,
-    sceneBank,
     presetBank,
     midiConfig,
     library,
@@ -287,13 +298,18 @@ function validateBundle(value: unknown): DataBundle {
   if (typeof v.version !== 'number') {
     throw new Error("Backup file is missing a required number field 'version'")
   }
+  if (v.version < BUNDLE_VERSION) {
+    throw new Error('This backup is from an older version of OpenAxe and cannot be imported.')
+  }
+  if (v.version > BUNDLE_VERSION) {
+    throw new Error('This backup is from a newer version of OpenAxe. Update the app to import it.')
+  }
   return {
     version: v.version,
     exportedAt: typeof v.exportedAt === 'number' ? v.exportedAt : Date.now(),
     presets: Array.isArray(v.presets) ? (v.presets as Preset[]) : [],
-    sceneBank: (v.sceneBank as SceneBank | null | undefined) ?? null,
     presetBank: (v.presetBank as PresetBank | null | undefined) ?? null,
-    midiConfig: (v.midiConfig as MidiConfig | undefined) ?? DEFAULT_MIDI_CONFIG,
+    midiConfig: migrateMidiConfig(v.midiConfig as StoredMidiConfig | undefined),
     library: Array.isArray(v.library) ? (v.library as Tone3000LibraryEntry[]) : [],
     assets: Array.isArray(v.assets) ? (v.assets as DataBundleAsset[]) : [],
     theme: typeof v.theme === 'string' ? v.theme : null,
@@ -328,6 +344,10 @@ export async function readDataBundleFromFile(file: File): Promise<DataBundle> {
   return validateBundle(parsed)
 }
 
+async function clearRigStores(): Promise<void> {
+  for (const store of [STORE_RIG_LIST, STORE_RIGS, STORE_RIG_MIDI]) await kvClear(store)
+}
+
 /**
  * Replaces every store with the bundle's contents - clears each store first,
  * so this is a full restore, not a merge. Callers should reload the page
@@ -335,23 +355,25 @@ export async function readDataBundleFromFile(file: File): Promise<DataBundle> {
  * boot; there's no live re-hydration path for an external bulk write).
  */
 export async function importDataBundle(bundle: DataBundle): Promise<void> {
-  // Clear everything but the media library (see buildDataBundle).
+  // Cancel any pending debounced saves and mark the in-memory banks unhydrated
+  // so neither a timer firing mid-import nor the `pagehide` event on reload
+  // can overwrite the imported banks with stale pre-import state.
+  usePresetBankStore.getState().reset()
+
+  // Clear everything but the media and loop libraries (see buildDataBundle).
   for (const id of await listCachedAssetIds()) {
-    if (!isMediaAssetId(id)) await deleteCachedAsset(id)
+    if (!isMediaAssetId(id) && !isLoopAssetId(id)) await deleteCachedAsset(id)
   }
-  await kvClear(STORE_PRESETS)
   await kvClear(STORE_LIBRARY)
-  await kvClear(STORE_SCENES)
-  await kvClear(STORE_MIDI)
-  await kvClear(STORE_PRESET_BANK)
+  await clearRigStores()
 
   for (const asset of bundle.assets) {
     await putCachedAsset(asset.id, base64ToBlob(asset.base64, asset.type))
   }
   for (const preset of bundle.presets) await savePreset(preset)
-  if (bundle.sceneBank) await saveSceneBank(bundle.sceneBank)
-  if (bundle.presetBank) await savePresetBank(bundle.presetBank)
   await saveMidiConfig(bundle.midiConfig)
+  // Always writes a list: without one the next start would add the starter presets.
+  await savePresetBank(normalizePresetBank(bundle.presetBank) ?? createEmptyPresetBank())
   for (const entry of bundle.library) {
     await kvPut(STORE_LIBRARY, entry)
   }
@@ -365,15 +387,15 @@ export async function importDataBundle(bundle: DataBundle): Promise<void> {
     localStorage.setItem(ONBOARDING_KEY, '1')
   }
   if (bundle.io) {
-    const { outputChannel } = bundle.io
-    useIOStore.setState({
-      inputGain: bundle.io.inputGain,
-      inputChannel: bundle.io.inputChannel,
-      latencyHint: bundle.io.latencyHint,
-      ...(typeof outputChannel === 'string' && OUTPUT_CHANNEL_RE.test(outputChannel)
-        ? { outputChannel }
-        : {}),
-    })
+    // The setters also update the first rail, which the reload reads these back from.
+    const { inputGain, inputChannel, latencyHint, outputChannel } = bundle.io
+    const io = useIOStore.getState()
+    io.setInputGain(inputGain)
+    io.setInputChannel(inputChannel)
+    useIOStore.setState({ latencyHint })
+    if (typeof outputChannel === 'string' && OUTPUT_CHANNEL_RE.test(outputChannel)) {
+      io.setOutputChannel(outputChannel)
+    }
   }
   const settings = useSettingsStore.getState()
   settings.setNamQuality(bundle.namQuality)
@@ -413,11 +435,13 @@ export async function getAssetCacheStats(): Promise<{ count: number; bytes: numb
 
 /** Clears only the downloaded model/IR cache - library metadata/presets/scenes are untouched. */
 export async function clearAssetCache(): Promise<void> {
-  // The media library's files are the user's own, not a re-downloadable cache.
+  // Media files and saved loops are the user's own, not a re-downloadable cache.
   for (const id of await listCachedAssetIds()) {
     // SoundFonts are listed in the settings store (and imports can't be re-downloaded):
     // wiping their bytes would leave them shown as installed but unloadable.
-    if (!isMediaAssetId(id) && !isSoundFontAssetId(id)) await deleteCachedAsset(id)
+    if (!isMediaAssetId(id) && !isLoopAssetId(id) && !isSoundFontAssetId(id)) {
+      await deleteCachedAsset(id)
+    }
   }
 }
 
@@ -427,18 +451,23 @@ const SETTINGS_STORAGE_KEY = 'openaxe-settings'
 
 /** Wipes every store and every localStorage key this app owns - a full factory reset. */
 export async function deleteAllData(options: { signOutTone3000: boolean }): Promise<void> {
+  // Prevent pending autosaves or `pagehide` on reload from re-writing deleted banks.
+  usePresetBankStore.getState().reset()
+
   await clearCachedAssets()
   await kvClear(STORE_MEDIA)
+  await kvClear(STORE_LOOPS)
   await kvClear(STORE_SETLISTS)
-  await kvClear(STORE_PRESETS)
   await kvClear(STORE_LIBRARY)
-  await kvClear(STORE_SCENES)
-  await kvClear(STORE_MIDI)
-  await kvClear(STORE_PRESET_BANK)
+  for (const store of LEGACY_STORES) await kvClear(store)
+  await clearRigStores()
 
   localStorage.removeItem(THEME_KEY)
   clearOnboardingProgress()
   localStorage.removeItem(FACTORY_SETUP_KEY)
+  clearFactoryTheorySeedState()
+  clearFactoryMediaSeedState()
+  clearFactorySetsSeedState()
   localStorage.removeItem(IO_STORAGE_KEY)
   localStorage.removeItem(SETTINGS_STORAGE_KEY)
   if (options.signOutTone3000) {

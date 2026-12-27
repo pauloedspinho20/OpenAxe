@@ -1,0 +1,49 @@
+---
+/**
+ * /og-preview on the dev server: every sharing card, at its real size and at
+ * the size a chat app shows it. astro.config.mjs adds the route in dev only.
+ */
+import { ogImageFor, getOgCards } from '../lib/ogCards'
+
+const cards = await Promise.all(
+  [...(await getOgCards()).keys()].map(async (slug) => ({
+    slug: `/${slug}`,
+    ...(await ogImageFor(slug)),
+  })),
+)
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sharing cards</title>
+  </head>
+  <body>
+    <h1>Sharing cards ({cards.length})</h1>
+    {cards.map((card) => (
+      <section>
+        <h2>{card.slug}</h2>
+        <p>{card.alt}</p>
+        <img src={card.image} alt="" width="800" height="420" loading="lazy" />
+        <img src={card.image} alt="" width="300" height="158" loading="lazy" />
+      </section>
+    ))}
+  </body>
+</html>
+
+<style>
+  body {
+    margin: 24px;
+    background: #2b2b2b;
+    color: #eeece6;
+    font-family: system-ui, sans-serif;
+  }
+
+  img {
+    margin-right: 16px;
+    border-radius: 8px;
+    vertical-align: top;
+  }
+</style>

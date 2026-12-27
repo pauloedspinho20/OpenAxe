@@ -1,7 +1,18 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { levelToPeakDb, MediumMeter, Meter, MiniMeter, StereoMeter } from './Meter'
+import {
+  HorizontalMeter,
+  levelToPeakDb,
+  MediumMeter,
+  Meter,
+  MiniMeter,
+  StereoMeter,
+  UltraLargeMeter,
+} from './Meter'
 import styles from './Meter.module.css'
+
+/** The part of a single-bar meter that is out of view, 0..1. */
+const unlit = (fill: Element) => Number((fill as HTMLElement).style.getPropertyValue('--unlit'))
 
 describe('levelToPeakDb', () => {
   it('formats a level as dBFS, floored at −60', () => {
@@ -18,17 +29,17 @@ describe('levelToPeakDb', () => {
 })
 
 describe('MiniMeter', () => {
-  it('clips the gradient fill to the level width', () => {
+  it('hides the unlit part of the gradient', () => {
     const { container } = render(<MiniMeter level={0.5} />)
     const fill = container.querySelector(`.${styles.miniFill}`) as HTMLElement
-    expect(fill).toHaveClass(styles.gradient)
-    expect(fill.style.clipPath).toBe('inset(0 50% 0 0)')
+    expect(fill.firstElementChild).toHaveClass(styles.gradient)
+    expect(unlit(fill)).toBe(0.5)
   })
 
   it('clamps level to [0, 1]', () => {
     const { container } = render(<MiniMeter level={2} />)
     const fill = container.querySelector(`.${styles.miniFill}`) as HTMLElement
-    expect(fill.style.clipPath).toBe('inset(0 0% 0 0)')
+    expect(unlit(fill)).toBe(0)
   })
 
   it('forwards title for a tooltip', () => {
@@ -40,8 +51,8 @@ describe('MiniMeter', () => {
     for (const level of [0.1, 0.5, 0.95]) {
       const { container } = render(<MiniMeter level={level} variant="gainReduction" />)
       const fill = container.querySelector(`.${styles.miniFill}`) as HTMLElement
-      expect(fill).toHaveClass(styles.gainReduction)
-      expect(fill).not.toHaveClass(styles.gradient)
+      expect(fill.firstElementChild).toHaveClass(styles.gainReduction)
+      expect(fill.firstElementChild).not.toHaveClass(styles.gradient)
     }
   })
 
@@ -52,25 +63,25 @@ describe('MiniMeter', () => {
 })
 
 describe('MediumMeter', () => {
-  it('clips the gradient fill to the level height', () => {
+  it('hides the unlit part of the gradient', () => {
     const { container } = render(<MediumMeter level={0.5} />)
     const fill = container.querySelector(`.${styles.mediumFill}`) as HTMLElement
-    expect(fill).toHaveClass(styles.gradient)
-    expect(fill.style.clipPath).toBe('inset(50% 0 0 0)')
+    expect(fill.firstElementChild).toHaveClass(styles.gradient)
+    expect(unlit(fill)).toBe(0.5)
   })
 
   it('clamps level to [0, 1]', () => {
     const { container } = render(<MediumMeter level={2} />)
     const fill = container.querySelector(`.${styles.mediumFill}`) as HTMLElement
-    expect(fill.style.clipPath).toBe('inset(0% 0 0 0)')
+    expect(unlit(fill)).toBe(0)
   })
 
   it('gainReduction variant always shows solid red regardless of level', () => {
     for (const level of [0.1, 0.5, 0.95]) {
       const { container } = render(<MediumMeter level={level} variant="gainReduction" />)
       const fill = container.querySelector(`.${styles.mediumFill}`) as HTMLElement
-      expect(fill).toHaveClass(styles.gainReduction)
-      expect(fill).not.toHaveClass(styles.gradient)
+      expect(fill.firstElementChild).toHaveClass(styles.gainReduction)
+      expect(fill.firstElementChild).not.toHaveClass(styles.gradient)
     }
   })
 
@@ -198,12 +209,64 @@ describe('StereoMeter', () => {
     expect(container.querySelectorAll(`.${styles.slimSegment}`)).toHaveLength(0)
     const bars = container.querySelectorAll(`.${styles.stereoMediumBar} .${styles.mediumFill}`)
     expect(bars).toHaveLength(2)
-    expect((bars[0] as HTMLElement).style.clipPath).toBe('inset(50% 0 0 0)')
-    expect((bars[1] as HTMLElement).style.clipPath).toBe('inset(75% 0 0 0)')
+    expect(unlit(bars[0]!)).toBe(0.5)
+    expect(unlit(bars[1]!)).toBe(0.75)
     expect(screen.getByText('L')).toBeInTheDocument()
     expect(screen.getByText('R')).toBeInTheDocument()
     expect(screen.getByText('−6.0')).toBeInTheDocument()
     expect(screen.getByText('−12.0')).toBeInTheDocument()
     expect(screen.getByText('Output')).toBeInTheDocument()
+  })
+})
+
+describe('UltraLargeMeter', () => {
+  const litPerColumn = (container: HTMLElement) =>
+    Array.from(
+      container.querySelectorAll(`.${styles.ultraColumn}`),
+      (column) => column.querySelectorAll(`.${styles.lit}`).length,
+    )
+
+  it('is one column for a mono level', () => {
+    const { container } = render(<UltraLargeMeter level={0.5} valueLabel="−6.0" />)
+    expect(litPerColumn(container)).toEqual([14])
+    expect(container.querySelectorAll(`.${styles.ultraSegment}`)).toHaveLength(28)
+    expect(screen.getByText('−6.0')).toBeInTheDocument()
+  })
+
+  it('is two columns, left then right, for a stereo level', () => {
+    const { container } = render(<UltraLargeMeter level={1} levelR={0} />)
+    expect(litPerColumn(container)).toEqual([28, 0])
+  })
+
+  it('takes a segment count for shorter meters and clamps the levels', () => {
+    const { container } = render(<UltraLargeMeter level={2} levelR={-1} segments={18} />)
+    expect(litPerColumn(container)).toEqual([18, 0])
+  })
+})
+
+describe('HorizontalMeter', () => {
+  const lit = (container: HTMLElement) =>
+    Array.from(
+      container.querySelectorAll(`.${styles.horizontalBar}`),
+      (bar) => bar.querySelectorAll(`.${styles.lit}`).length,
+    )
+
+  it('has one bar for a mono level and two for a stereo one, clamped', () => {
+    expect(lit(render(<HorizontalMeter level={0.5} />).container)).toEqual([12])
+    expect(lit(render(<HorizontalMeter level={2} levelR={-1} segments={10} />).container)).toEqual([
+      10, 0,
+    ])
+  })
+
+  it('shows its caption and value when given', () => {
+    render(<HorizontalMeter level={0.5} label="IN" valueLabel="−6.0" />)
+    expect(screen.getByText('IN')).toBeInTheDocument()
+    expect(screen.getByText('−6.0')).toBeInTheDocument()
+  })
+
+  it('lights only red for gain reduction', () => {
+    const { container } = render(<HorizontalMeter level={0.2} variant="gainReduction" />)
+    expect(container.querySelectorAll(`.${styles.statusGreen}`)).toHaveLength(0)
+    expect(container.querySelectorAll(`.${styles.lit}.${styles.statusRed}`)).toHaveLength(5)
   })
 })

@@ -1,10 +1,7 @@
-// End-to-end test for the Chorus wrapper (kChorus, issue #359). The DSP is
-// the MIT-licensed chorus from DaisySP (packages/core/third_party/daisysp) -
-// see src/dsp/chorus.cpp for how the wrapper maps the engine's params onto it
-// and strips its internal equal wet/dry mix. These tests pin the wrapper
-// contract that the engine depends on: the 5-DSP-param surface, wet-only
-// output (the engine owns the dry/wet mix), unity tap level, and the
-// mono/stereo behaviour of the `stereo` toggle.
+// End-to-end test for the native Chorus (kChorus, issue #622). These tests pin
+// the contract the engine depends on: the 5-DSP-param surface, wet-only output
+// (the engine owns the dry/wet mix), unity tap level, and the mono/stereo
+// behaviour of the `stereo` toggle.
 #include "openaxe/dsp/chorus.h"
 
 #include <algorithm>
@@ -60,12 +57,11 @@ void RunChorus(Chorus& chorus, const std::vector<float>& in_l,
   chorus.Process(in_ptrs, out_ptrs, frames);
 }
 
-// The wrapper must be wet-only: it must not leak the dry input through, or
-// the engine's own `mix` knob (which blends dry + wet post-DSP) would double
-// the dry. Discriminator: a unit impulse at sample 0 must NOT appear in the
-// output until the delay line has delivered its tap (~delay_ms later), and
-// that tap must come back at roughly unity level (the wrapper strips
-// DaisySP's (in + tap) * 0.5 / pan / gain_frac scaling).
+// The chorus must be wet-only: it must not leak the dry input through, or the
+// engine's own `mix` knob (which blends dry + wet post-DSP) would double the
+// dry. Discriminator: a unit impulse at sample 0 must NOT appear in the output
+// until the delay line has delivered its tap (~delay_ms later), and that tap
+// must come back at roughly unity level.
 void TestWetOnlyAndUnityTap() {
   Chorus chorus;
   chorus.Reset(kSr);
@@ -73,7 +69,7 @@ void TestWetOnlyAndUnityTap() {
   chorus.SetParam(1 /* depth */, 2.0f);
   chorus.SetParam(2 /* delay */, 10.0f);
   chorus.SetParam(3 /* feedback */, 0.0f);
-  chorus.SetParam(4 /* stereo */, 0.0f);  // mono: both engines identical
+  chorus.SetParam(4 /* stereo */, 0.0f);  // mono: both channels identical
 
   std::vector<float> in(static_cast<size_t>(kFrames), 0.0f);
   in[0] = 1.0f;
@@ -91,12 +87,9 @@ void TestWetOnlyAndUnityTap() {
   }
 
   // The tap must arrive near the configured 10 ms delay (480 samples) and at
-  // unity level. DaisySP's delay line interpolates, so a single-sample
-  // impulse is smeared across two taps by the fractional part of the LFO
-  // sweep - the peak is not the right probe. Linear interpolation preserves
-  // the signal's sum, so the summed wet output of a unit impulse is 1.0
-  // exactly when the wrapper's dry-strip/×4 gain is right (it measures ~0.25
-  // if the compensation is missing).
+  // unity level. The interpolated read smears a single-sample impulse across
+  // several samples, so the peak is not the right probe; interpolation
+  // preserves the signal's sum, so the summed wet output is 1.0 at unity gain.
   float peak = 0.0f;
   int peak_at = 0;
   double sum = 0.0;
@@ -114,11 +107,8 @@ void TestWetOnlyAndUnityTap() {
 }
 
 // `stereo` off must collapse to a mono chorus: both channels run identical
-// engines on identical inputs, so their outputs are bit-identical. `stereo`
-// on sweeps the right channel at a slightly different LFO rate (the
-// drift-based widening), so over a long-enough render the two channels
-// diverge. The drift accumulates per sample, so this renders 4096 samples
-// (~85 ms at 48 kHz) rather than one block.
+// taps on identical inputs, so their outputs are bit-identical. `stereo` on
+// offsets the right channel's LFO, so the two channels differ.
 void TestStereoToggle() {
   constexpr int kLong = 4096;
   // Common rig for both halves of this test.
@@ -190,8 +180,7 @@ void TestSmokeFullRange() {
   }
 }
 
-// Reset must be repeatable and re-seed every param (DaisySP's Init() resets
-// its own defaults, so the mirror has to be reapplied) - a chorus used on a
+// Reset must be repeatable and keep every param - a chorus used on a
 // rig whose sample rate changed must not silently revert to defaults.
 void TestResetReappliesParams() {
   Chorus chorus;
@@ -213,6 +202,125 @@ void TestResetReappliesParams() {
   OPENAXE_EXPECT(chorus.GetParam(2) == 15.0f);
 }
 
+// Issue #622: at the default slow rate (0.2 Hz) with stereo on, L and R must
+// produce immediate stereo width within the first 85 ms (previously took ~10 min).
+void TestImmediateStereoAtDefaultSlowRate() {
+  constexpr int kLong = 4096;
+  std::vector<float> in(static_cast<size_t>(kLong), 0.0f);
+  for (int i = 0; i < kLong; ++i) {
+    in[static_cast<size_t>(i)] =
+        0.5f * static_cast<float>(std::sin(6.283185307 * 440.0 * i / kSr));
+  }
+  Chorus chorus;
+  chorus.Reset(kSr);
+  chorus.SetParam(0 /* rate */, 0.2f);
+  chorus.SetParam(1 /* depth */, 2.0f);
+  chorus.SetParam(2 /* delay */, 10.0f);
+  chorus.SetParam(3 /* feedback */, 0.15f);
+  chorus.SetParam(4 /* stereo */, 1.0f);
+
+  std::vector<float> out_l, out_r;
+  RunChorus(chorus, in, in, out_l, out_r);
+  float max_diff = 0.0f;
+  for (int i = 1024; i < kLong; ++i) {
+    max_diff = std::max(max_diff, std::fabs(out_l[static_cast<size_t>(i)] -
+                                            out_r[static_cast<size_t>(i)]));
+  }
+  OPENAXE_EXPECT(max_diff > 0.1f);
+}
+
+// Issue #622: 96 kHz at max delay (30 ms) + max depth (10 ms) must work cleanly
+// without overflowing a 2400-sample buffer cap.
+void TestHighSampleRate96kHzMaxDelay() {
+  Chorus chorus;
+  chorus.Reset(96000.0);
+  chorus.SetParam(0, 0.5f);
+  chorus.SetParam(1, 10.0f);
+  chorus.SetParam(2, 30.0f);
+  chorus.SetParam(3, 0.0f);
+  chorus.SetParam(4, 0.0f);
+
+  constexpr int kN = 4096;
+  std::vector<float> in(static_cast<size_t>(kN), 0.0f);
+  in[0] = 1.0f;
+  std::vector<float> out_l, out_r;
+  RunChorus(chorus, in, in, out_l, out_r);
+  // Impulse at 30 ms * 96 kHz = 2880 samples (must not wrap earlier than 2000).
+  for (int i = 0; i < 1800; ++i) {
+    OPENAXE_EXPECT(out_l[static_cast<size_t>(i)] == 0.0f);
+  }
+  float peak = 0.0f;
+  for (int i = 1800; i < kN; ++i) peak = std::max(peak, std::fabs(out_l[static_cast<size_t>(i)]));
+  OPENAXE_EXPECT(std::isfinite(peak) && peak > 0.5f);
+}
+
+// The stereo image must hold its width: an L/R rate spread would walk the LFO
+// offset through zero and collapse the image to mono every few seconds. Compares
+// side/mid energy over whole LFO cycles across 20 s.
+void TestStereoWidthHoldsOverTime() {
+  constexpr int kCycle = 12000;  // one 4 Hz LFO cycle at 48 kHz
+  Chorus chorus;
+  chorus.Reset(kSr);
+  chorus.SetParam(0 /* rate */, 4.0f);
+  chorus.SetParam(1 /* depth */, 2.0f);
+  chorus.SetParam(2 /* delay */, 10.0f);
+  chorus.SetParam(3 /* feedback */, 0.0f);
+  chorus.SetParam(4 /* stereo */, 1.0f);
+
+  std::vector<float> in(static_cast<size_t>(kCycle)), out_l, out_r;
+  // 440 Hz completes whole periods in kCycle samples, so the block repeats.
+  for (int i = 0; i < kCycle; ++i) {
+    in[static_cast<size_t>(i)] =
+        0.5f * static_cast<float>(std::sin(6.283185307179586 * 440.0 * i / kSr));
+  }
+  double first = 0.0;
+  for (int cycle = 0; cycle < 80; ++cycle) {
+    RunChorus(chorus, in, in, out_l, out_r);
+    double side = 0.0, mid = 0.0;
+    for (size_t i = 0; i < out_l.size(); ++i) {
+      side += std::pow(out_l[i] - out_r[i], 2.0);
+      mid += std::pow(out_l[i] + out_r[i], 2.0);
+    }
+    const double width = std::sqrt(side / mid);
+    if (cycle == 1) first = width;  // cycle 0 includes the delay filling up
+    if (cycle > 1) OPENAXE_EXPECT(std::fabs(width - first) < 0.05 * first);
+  }
+  OPENAXE_EXPECT(first > 0.3);
+}
+
+// Toggling `stereo` mid-signal must not click: no sample-to-sample step may
+// stand out from the sine's own slope, and the change must still take effect.
+void TestStereoToggleDoesNotClick() {
+  constexpr int kBlock = 128;
+  for (float from : {0.0f, 1.0f}) {
+    Chorus chorus;
+    chorus.Reset(kSr);
+    chorus.SetParam(0 /* rate */, 0.2f);
+    chorus.SetParam(1 /* depth */, 3.0f);
+    chorus.SetParam(2 /* delay */, 10.0f);
+    chorus.SetParam(3 /* feedback */, 0.0f);
+    chorus.SetParam(4 /* stereo */, from);
+
+    std::vector<float> in(static_cast<size_t>(kBlock)), out_l, out_r;
+    float prev = 0.0f, max_step = 0.0f, tail_diff = 0.0f;
+    int n = 0;
+    for (int block = 0; block < 200; ++block) {
+      if (block == 100) chorus.SetParam(4, 1.0f - from);
+      for (float& x : in) {
+        x = 0.5f * static_cast<float>(std::sin(6.283185307179586 * 220.0 * n++ / kSr));
+      }
+      RunChorus(chorus, in, in, out_l, out_r);
+      for (size_t i = 0; i < out_r.size(); ++i) {
+        if (block > 10) max_step = std::max(max_step, std::fabs(out_r[i] - prev));
+        prev = out_r[i];
+        if (block > 150) tail_diff = std::max(tail_diff, std::fabs(out_l[i] - out_r[i]));
+      }
+    }
+    OPENAXE_EXPECT(max_step < 0.03f);
+    OPENAXE_EXPECT(from == 1.0f ? tail_diff < 1e-5f : tail_diff > 0.1f);
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -222,6 +330,10 @@ int main() {
   TestStereoToggle();
   TestSmokeFullRange();
   TestResetReappliesParams();
+  TestImmediateStereoAtDefaultSlowRate();
+  TestHighSampleRate96kHzMaxDelay();
+  TestStereoWidthHoldsOverTime();
+  TestStereoToggleDoesNotClick();
 
   return openaxe::test::g_failures == 0 ? 0 : 1;
 }

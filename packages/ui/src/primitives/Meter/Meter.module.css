@@ -20,7 +20,6 @@
   height: 6px;
   border-radius: 2px;
   background: var(--meter-off);
-  transition: background-color 0.05s linear;
 }
 
 .peakLabels {
@@ -84,7 +83,124 @@
   height: 6px;
   border-radius: 2px;
   background: var(--meter-off);
-  transition: background-color 0.05s linear;
+}
+
+/* The tallest meter: as high as the row it is in, one or two columns in the same width. */
+.ultraWrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  align-self: stretch;
+  gap: var(--sp-2);
+  width: 36px;
+  flex-shrink: 0;
+}
+
+/* The same text as a HardwareFader's value, so the two line up side by side. */
+.ultraValue {
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.ultraColumns {
+  display: flex;
+  flex: 1;
+  gap: 2px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 0;
+  padding: var(--sp-2) 6px;
+  background: var(--panel-recessed);
+  border-radius: var(--r-sm);
+  box-shadow: var(--shadow-recessed);
+}
+
+.ultraColumn {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ultraSegment {
+  flex: 1;
+  min-height: 1px;
+  border-radius: 2px;
+  background: var(--meter-off);
+}
+
+/* The meter that lies down: as wide as the row lets it be. */
+.horizontalWrap {
+  container-type: inline-size;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  min-width: 0;
+}
+
+.horizontalBars {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  box-sizing: border-box;
+  height: 25px;
+  min-width: 0;
+  padding: 5px 6px;
+  background: var(--panel-recessed);
+  border-radius: var(--r-sm);
+  box-shadow: var(--shadow-recessed);
+}
+
+/* Reversed: the segments come highest first. */
+.horizontalBar {
+  display: flex;
+  flex: 1;
+  flex-direction: row-reverse;
+  gap: 2px;
+}
+
+.horizontalSegment {
+  flex: 1;
+  min-width: 1px;
+  border-radius: 1px;
+  background: var(--meter-off);
+}
+
+.horizontalLabel,
+.horizontalValue {
+  flex-shrink: 0;
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.horizontalLabel {
+  width: 3ch;
+}
+
+/* Room for the longest, so the bar keeps its length as the value changes. */
+.horizontalValue {
+  width: 5ch;
+  text-align: right;
+}
+
+/* Short ones are all bar. */
+@container (max-width: 160px) {
+  .horizontalValue {
+    display: none;
+  }
+
+  .horizontalBar {
+    gap: 1px;
+  }
 }
 
 /* Per-side caption (L/R) below each slim column. */
@@ -99,16 +215,22 @@
 }
 
 .segment.lit.statusGreen,
+.ultraSegment.lit.statusGreen,
+.horizontalSegment.lit.statusGreen,
 .slimSegment.lit.statusGreen {
   background: var(--led-on);
   box-shadow: 0 0 4px var(--meter-glow-green);
 }
 .segment.lit.statusAmber,
+.ultraSegment.lit.statusAmber,
+.horizontalSegment.lit.statusAmber,
 .slimSegment.lit.statusAmber {
   background: var(--led-warn);
   box-shadow: 0 0 4px var(--meter-glow-amber);
 }
 .segment.lit.statusRed,
+.ultraSegment.lit.statusRed,
+.horizontalSegment.lit.statusRed,
 .slimSegment.lit.statusRed {
   background: var(--led-hot);
   box-shadow: 0 0 4px var(--meter-glow-red);
@@ -116,7 +238,7 @@
 
 /* Single-bar meters: the fill spans the whole track with a fixed
  * green→amber→red gradient (or a solid red for gainReduction), and the level
- * reveals it by clipping away the unlit portion - a low level shows green,
+ * reveals it by sliding the unlit portion out of view - a low level shows green,
  * a hot level shows all three colours. This is the classic VU look, as opposed
  * to recolouring the whole bar at the amber/red thresholds. */
 .miniWrap,
@@ -132,19 +254,37 @@
   display: block;
   width: 100%;
   height: 100%;
-  transition: clip-path 0.05s linear;
+  overflow: hidden;
+  transform: translateY(calc(var(--unlit) * 100%));
+  transition: transform 0.05s linear;
 }
 
-.miniFill.gradient {
-  background: linear-gradient(to right, var(--led-on) 0%, var(--led-warn) 75%, var(--led-hot) 92%);
+.miniFill {
+  transform: translateX(calc(var(--unlit) * -100%));
 }
 
-.mediumFill.gradient {
+.gradient,
+.gainReduction {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform: translateY(calc(var(--unlit) * -100%));
+  transition: transform 0.05s linear;
+}
+
+.miniFill > * {
+  transform: translateX(calc(var(--unlit) * 100%));
+}
+
+.gradient {
   background: linear-gradient(to top, var(--led-on) 0%, var(--led-warn) 75%, var(--led-hot) 92%);
 }
 
-.miniFill.gainReduction,
-.mediumFill.gainReduction {
+.miniFill > .gradient {
+  background: linear-gradient(to right, var(--led-on) 0%, var(--led-warn) 75%, var(--led-hot) 92%);
+}
+
+.gainReduction {
   background: var(--led-hot);
 }
 
@@ -156,8 +296,9 @@
 
 .mediumWrap {
   height: 72px;
-  width: 12px;
+  width: 14px;
   border-radius: var(--r-sm);
+  border: 1px solid var(--seam);
 }
 
 .mediumGroup {
@@ -185,7 +326,7 @@
 /* Caption below a vertical meter (e.g. the inspector's IN/OUT pair). */
 .meterLabel {
   position: absolute;
-  bottom: -12px;
+  bottom: -14px;
   font-size: 8px;
   font-weight: 600;
   letter-spacing: 0.08em;

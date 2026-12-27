@@ -6,3 +6,5 @@
     {"Depth", "depth", 0.1f, 5.0f, "ms"},
     {"Feedback", "feedback", 0.0f, 0.9f, "%"},
     {"Delay", "delay", 0.1f, 3.0f, "ms"},
+    {"Mix", "mix", 0.0f, 1.0f, "x"},
+    {"Polarity", "polarity", 0.0f, 1.0f, ""},

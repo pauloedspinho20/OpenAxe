@@ -32,7 +32,10 @@ import {
   type PracticeSettings,
 } from './mediaDb'
 import type { CoreSynthSong } from './tabs/scoreMidi'
-import type { BackingTransport, DecodedTrack, PlayerStatus } from './transport'
+import { seedFactoryBackingTracks } from './factoryMedia'
+import { seedFactorySets } from './factorySets'
+import { seedFactoryTheoryExercises } from './theory/factoryExercises'
+import type { PlayerBus, BackingTransport, DecodedTrack, PlayerStatus } from './transport'
 
 export type LoadState = 'idle' | 'loading' | 'ready' | 'error'
 
@@ -95,6 +98,10 @@ interface MediaState {
   position: number
   duration: number
   playing: boolean
+  /** True while an embedded YouTube/Spotify player reports active playback. */
+  embedPlaying: boolean
+  /** True while THEORY audition is playing a scale, chord, or ear prompt. */
+  theoryPlaying: boolean
   meter: number
   /** High-resolution min/max peaks of the loaded audio track, for the zoomed waveform. */
   detail: DetailPeaks | null
@@ -198,6 +205,8 @@ interface MediaActions {
   play(opts?: { countIn?: boolean }): Promise<void>
   pause(): Promise<void>
   toggle(): Promise<void>
+  setEmbedPlaying(playing: boolean): void
+  setTheoryPlaying(playing: boolean): void
   seek(seconds: number): Promise<void>
   skip(deltaSeconds: number): Promise<void>
   setSpeed(speed: number): void
@@ -304,6 +313,7 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
     itemId: string,
     track: DecodedTrack,
     revision: number,
+    bus: PlayerBus,
     opts?: LoadDecodedOptions,
   ) => {
     const transport = get().transport
@@ -322,9 +332,13 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
       error: null,
       ...(isHotSwap ? {} : { playing: false }),
     })
-    const status = await transport.load(track, (p) => {
-      if (token === loadToken) set({ loadProgress: p })
-    })
+    const status = await transport.load(
+      track,
+      (p) => {
+        if (token === loadToken) set({ loadProgress: p })
+      },
+      bus,
+    )
     if (stale()) return
     trackRate = track.sampleRate
     const duration = track.frames / track.sampleRate
@@ -377,6 +391,8 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
     position: 0,
     duration: 0,
     playing: false,
+    embedPlaying: false,
+    theoryPlaying: false,
     meter: 0,
     practice: { ...DEFAULT_PRACTICE },
     trainer: { enabled: false, clean: false, step: 0.05, every: 2, target: 1 },
@@ -536,10 +552,32 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
 
     async loadLibrary() {
       try {
-        void listSetLists()
-          .then((setLists) => set({ setLists }))
-          .catch(report)
-        set({ items: await listMedia(), libraryLoaded: true })
+        let [stored, storedSets] = await Promise.all([
+          listMedia(),
+          listSetLists().catch((err) => {
+            report(err)
+            return [] as SetList[]
+          }),
+        ])
+        const [seededTheory, seededBacking] = await Promise.all([
+          seedFactoryTheoryExercises(stored),
+          seedFactoryBackingTracks(stored),
+        ])
+        if (seededTheory.length > 0 || seededBacking.length > 0) {
+          stored = [...seededTheory, ...seededBacking, ...stored]
+        }
+        const seededSets = await seedFactorySets(storedSets, stored)
+        if (seededSets.length > 0) {
+          storedSets = [...seededSets, ...storedSets].sort((a, b) => b.createdAt - a.createdAt)
+        }
+        // Keep anything imported while the read was in flight (a blank song made
+        // for an empty TABS view, or a second overlapping load) instead of dropping it.
+        const ids = new Set(stored.map((i) => i.id))
+        set({
+          items: [...get().items.filter((i) => !ids.has(i.id)), ...stored],
+          setLists: storedSets,
+          libraryLoaded: true,
+        })
       } catch (err) {
         set({ libraryLoaded: true })
         report(err)
@@ -649,9 +687,12 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
     },
 
     async removeItem(id) {
-      if (get().activeId === id) await get().close()
-      await deleteMedia(id)
+      const wasActive = get().activeId === id
+      // Out of the library before it closes: the media views reopen something as
+      // soon as nothing is open, and must not pick the item being deleted.
       set({ items: get().items.filter((i) => i.id !== id) })
+      if (wasActive) await get().close()
+      await deleteMedia(id)
     },
 
     async updateItem(id, patch) {
@@ -689,7 +730,7 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
       if (persistTimer) clearTimeout(persistTimer)
       persistTimer = null
       loadToken++
-      set({ activeId: id, practice: { ...item.practice }, error: null })
+      set({ activeId: id, practice: { ...item.practice }, error: null, embedPlaying: false })
       if (item.kind !== 'audio') {
         set({ detail: null })
         // Scores load once rendered (tabs/useScorePlayback).
@@ -727,7 +768,7 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
         const track = await decodeAudio(await blob.arrayBuffer(), get().engineRate)
         set({ detail: computeDetailPeaks(track) })
         if (get().activeId !== id) return
-        await loadIntoPlayer(id, track, 0)
+        await loadIntoPlayer(id, track, 0, 'player')
         // Pick up where this track was left.
         const resume = get().items.find((i) => i.id === id)?.resume ?? 0
         if (resume > 0 && resume < track.frames / track.sampleRate - 1) await get().seek(resume)
@@ -739,7 +780,8 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
 
     async loadDecoded(itemId, track, revision, opts) {
       try {
-        await loadIntoPlayer(itemId, track, revision, opts)
+        // Only TABS decodes its own audio: a rendered score or a synced recording.
+        await loadIntoPlayer(itemId, track, revision, 'tabs', opts)
       } catch (err) {
         set({ loadState: 'error', playing: false })
         report(err)
@@ -845,6 +887,7 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
         playbackBackend: 'player',
         loadState: 'idle',
         playing: false,
+        embedPlaying: false,
         position: 0,
         duration: 0,
       })
@@ -852,6 +895,14 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
         await transport.unload().catch(() => {})
         await transport.synth?.unloadSong().catch(() => {})
       }
+    },
+
+    setEmbedPlaying(playing) {
+      if (get().embedPlaying !== playing) set({ embedPlaying: playing })
+    },
+
+    setTheoryPlaying(playing) {
+      if (get().theoryPlaying !== playing) set({ theoryPlaying: playing })
     },
 
     async play(opts) {
@@ -1060,6 +1111,17 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
     },
   }
 })
+
+/**
+ * Calls `run` with the playback position now and each time it moves (20 times a second),
+ * without rendering anything. Returns the function that stops it.
+ */
+export function onPosition(run: (position: number) => void): () => void {
+  run(useMediaStore.getState().position)
+  return useMediaStore.subscribe((state, prev) => {
+    if (state.position !== prev.position) run(state.position)
+  })
+}
 
 /** Practice presets for the speed trainer. */
 export const SPEED_PRESETS = [0.5, 0.6, 0.7, 0.75, 0.8, 0.9, 1, 1.1, 1.25]

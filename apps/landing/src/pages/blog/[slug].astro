@@ -1,0 +1,24 @@
+---
+/** /blog/<slug>: one post, with links to the posts either side of it. */
+import type { GetStaticPaths } from 'astro'
+import { getPosts, type Post } from '../../data/blog'
+import PostLayout from '../../layouts/Post.astro'
+
+export const getStaticPaths = (async () => {
+  const posts = await getPosts()
+  return posts.map((post, i) => ({
+    params: { slug: post.id },
+    props: { post, newer: posts[i - 1], older: posts[i + 1] },
+  }))
+}) satisfies GetStaticPaths
+
+interface Props {
+  post: Post
+  newer?: Post
+  older?: Post
+}
+
+const { post, newer, older } = Astro.props
+---
+
+<PostLayout post={post} newer={newer} older={older} />

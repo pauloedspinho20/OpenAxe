@@ -19,6 +19,7 @@ on:
       - 'apps/desktop/**'
       - 'apps/web/**'
       - 'packages/core/**'
+      - 'packages/shared/**'
       - 'packages/ui/**'
       - 'package.json'
       - 'pnpm-lock.yaml'
@@ -29,6 +30,7 @@ on:
       - 'apps/desktop/**'
       - 'apps/web/**'
       - 'packages/core/**'
+      - 'packages/shared/**'
       - 'packages/ui/**'
       - 'package.json'
       - 'pnpm-lock.yaml'
@@ -75,7 +77,7 @@ jobs:
             ~/.cache/ccache
             ~/Library/Caches/ccache
             C:/ccache
-          key: ccache-desktop-${{ matrix.os }}-${{ hashFiles('packages/core/CMakeLists.txt', 'apps/desktop/CMakeLists.txt', 'packages/core/src/**', 'apps/desktop/src/**') }}
+          key: ccache-desktop-${{ matrix.os }}-${{ hashFiles('packages/core/CMakeLists.txt', 'apps/desktop/CMakeLists.txt', 'packages/core/src/**', 'apps/desktop/src/**', 'packages/shared/**') }}
           restore-keys: |
             ccache-desktop-${{ matrix.os }}-
 

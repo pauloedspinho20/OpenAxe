@@ -9,7 +9,7 @@ import {
   readDataBundleFromFile,
   type DataBundle,
 } from '../../../../settings/dataBundle'
-import { HardwareButton, Toggle } from '@openaxe/ui'
+import { HardwareButton, HardwareSwitch } from '@openaxe/ui'
 import { PanelMessages } from './PanelMessages'
 import styles from '../SettingsDialog.module.css'
 
@@ -124,7 +124,7 @@ export function StoragePanel({ cacheVersion }: { cacheVersion: number }) {
           <p className={styles.sectionHint}>
             {cacheStats
               ? `${cacheStats.count} file(s), ${formatBytes(cacheStats.bytes)} cached locally.`
-              : 'Loading…'}
+              : 'Loading'}
           </p>
           <HardwareButton
             label="Clear Cache"
@@ -140,7 +140,9 @@ export function StoragePanel({ cacheVersion }: { cacheVersion: number }) {
         <span className={`label ${styles.sectionLabel}`}>User Data</span>
         <p className={styles.sectionHint}>
           Presets, scenes, MIDI mappings, your Tone3000 library, and cached model/IR files -
-          everything this app stores on this device.
+          everything this app stores on this device. Saved loops and media files are not in the
+          exported backup; export the loops you want to keep from the Looper. Importing a backup
+          leaves both as they are.
         </p>
 
         <div className={styles.actions}>
@@ -202,10 +204,11 @@ export function StoragePanel({ cacheVersion }: { cacheVersion: number }) {
         {deleteConfirming && (
           <div className={styles.confirmBox}>
             <p className={styles.confirmText}>
-              This permanently deletes every preset, scene, MIDI mapping, library entry, and cached
-              file on this device, then reloads the app. This cannot be undone.
+              This permanently deletes every preset, scene, MIDI mapping, library entry, saved loop,
+              media file and cached file on this device, then reloads the app. This cannot be
+              undone.
             </p>
-            <Toggle
+            <HardwareSwitch
               label="Also sign out of Tone3000"
               checked={signOutOnDelete}
               onChange={setSignOutOnDelete}

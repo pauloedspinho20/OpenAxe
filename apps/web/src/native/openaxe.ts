@@ -9,10 +9,14 @@
  * (where the shell injects it). NativeGraphRig and the native useAudioEngine
  * build on this.
  *
- * Method/argument names mirror the C++ handlers in apps/desktop/src/bridge.cpp
+ * Method/argument names mirror the C++ handlers in packages/shared/bridge/bridge.cpp
  * exactly. Block/edge ids are the web app's strings; rail jacks are the
  * numbers -1 (IN) / -2 (OUT).
  */
+
+import type { GlobalMixerPeaks } from '../engine/RigWorkletNode'
+
+export type OpenAxeGlobalMixerReply = OpenAxeOk & Partial<GlobalMixerPeaks>
 
 export interface OpenAxeDevice {
   id: number
@@ -72,6 +76,13 @@ export interface OpenAxeCoreState {
     relayMuted?: boolean
     /** A hardware Return's delay compensation, ms (issue #566). */
     relayCompensationMs?: number
+    scenes?: OpenAxeCoreScene[]
+    /** With channels (issue #730, schemaVersion 3): A to D, null where never used. */
+    channels?: (OpenAxeCoreChannel | null)[]
+    /** Its letter, for a rig without scenes. */
+    channel?: string
+    model?: OpenAxeCoreAsset
+    ir?: OpenAxeCoreAsset
   }[]
   edges: {
     id: string
@@ -80,6 +91,36 @@ export interface OpenAxeCoreState {
   }[]
   masterLevel?: number
   masterMuted?: boolean
+  /** With scenes (issue #712): each block's settings are in its own `scenes` instead. */
+  activeScene?: number
+  scenes?: { level?: number; name?: string }[]
+}
+
+/** A model or IR in the core's document. `path` is the asset cache's id, if the app loaded it. */
+export interface OpenAxeCoreAsset {
+  name?: string
+  path?: string
+}
+
+export interface OpenAxeCoreChannel {
+  inputTrim?: number
+  outputTrim?: number
+  params?: Record<string, number>
+  model?: OpenAxeCoreAsset
+  ir?: OpenAxeCoreAsset
+}
+
+/** One of a block's eight scenes in the core's document. */
+export interface OpenAxeCoreScene {
+  channel?: string
+  bypass?: boolean
+  inputTrim?: number
+  outputTrim?: number
+  reverbAlgorithm?: string
+  delayModel?: string
+  synthConfig?: Record<string, unknown>
+  relayMuted?: boolean
+  params?: Record<string, number>
 }
 
 export interface OpenAxeBlockParam {
@@ -120,6 +161,15 @@ export interface OpenAxeEdgeRecord {
   id: string
   from: OpenAxeJack
   to: OpenAxeJack
+}
+
+/** One block's peaks over the last buffer. */
+export interface OpenAxeMeter {
+  id: string
+  value: number
+  input?: number
+  /** Mixers only: each input's peak after its own strip. */
+  inputs?: number[]
 }
 
 export interface OpenAxeOk {
@@ -211,12 +261,16 @@ export interface OpenAxeBridge {
   listEdges(): Promise<OpenAxeEdgeRecord[]>
 
   loadModel(args: { blockId: string; stage?: boolean }): Promise<OpenAxeLoadModelResult>
+  /** `name` and `path` (here the asset cache's id) are how a saved rig refers to it. */
   loadModelJson(args: {
     blockId: string
     json: string
     stage?: boolean
+    channel?: number
+    name?: string
+    path?: string
   }): Promise<OpenAxeLoadModelResult>
-  unloadModel(args: { blockId: string; stage?: boolean }): Promise<OpenAxeOk>
+  unloadModel(args: { blockId: string; stage?: boolean; channel?: number }): Promise<OpenAxeOk>
   setReverbAlgorithm(args: {
     blockId: string
     algorithm: string
@@ -232,6 +286,15 @@ export interface OpenAxeBridge {
   }): Promise<OpenAxeOk>
   /** The synth's pitch-tracking readout (#595); live graph only. */
   synthTracking(args: { blockId: string }): Promise<OpenAxeSynthTracking>
+  /** A press on the rig's Looper, or its release (issue #716); `command` as in engine/looper.ts. */
+  looperPedal(args: { command: number; pressed: boolean; hasRelease: boolean }): Promise<OpenAxeOk>
+  /** The core's OpenAxeLooperStatusField values, or null without a Looper. */
+  looperStatus(): Promise<OpenAxeOk & { status: number[] | null }>
+  /**
+   * Saving, loading and exporting a loop (issue #717): `start` one, then `poll` until
+   * it is done. The audio stays in the shell; see packages/shared's loop_files.h.
+   */
+  looperFile(args: OpenAxeLoopFileArgs): Promise<OpenAxeLoopFileReply>
   /** Send/Return relay link (issue #566): a Send's bus, or the bus a Return reads (0 = unlinked). */
   setRelayLink(args: { blockId: string; link: number; stage?: boolean }): Promise<OpenAxeOk>
   /** Hardware I/O of a relay (issue #566): 0 = none, 1..16 mono channel, 100 + N pair N/N+1. */
@@ -268,8 +331,11 @@ export interface OpenAxeBridge {
     blockId: string
     wavBase64: string
     stage?: boolean
+    channel?: number
+    name?: string
+    path?: string
   }): Promise<OpenAxeOk & { frames?: number }>
-  unloadIr(args: { blockId: string; stage?: boolean }): Promise<OpenAxeOk>
+  unloadIr(args: { blockId: string; stage?: boolean; channel?: number }): Promise<OpenAxeOk>
   /**
    * Gapless staged switching (issue #367). stageBegin opens a second core
    * graph (built with the same calls plus `stage: true`); stageCommit
@@ -287,6 +353,40 @@ export interface OpenAxeBridge {
   setMasterLevel(args: { level: number }): Promise<OpenAxeOk>
   setMasterMuted(args: { muted: boolean }): Promise<OpenAxeOk>
   setTunerMuted(args: { muted: boolean }): Promise<OpenAxeOk>
+  /** Multi-I/O rail port config (issue #697). Desktop only in Phase 1. */
+  setRailInputConfig(args: {
+    port: number
+    hwCode: number
+    trim: number
+    muted: boolean
+  }): Promise<OpenAxeOk>
+  setRailOutputConfig(args: {
+    port: number
+    hwCode: number
+    level: number
+    muted: boolean
+  }): Promise<OpenAxeOk>
+  /** `auditionPort` 0..3 plays a DI take into that input alone (-1 = live);
+   * `liveMuted` silences IN 2-4; `tunerPort` is the input the tuner tap follows. */
+  setRailLiveState(args: {
+    auditionPort: number
+    liveMuted: boolean
+    tunerPort: number
+  }): Promise<OpenAxeOk>
+  /**
+   * Scenes (issue #712), by `op`: `enable` answers with the current scene and the
+   * levels, `recall`, `setLevel` and `setLabel` take a `scene`, and `write` applies
+   * block calls (`writes`, each with its `method`) to a scene that is not playing.
+   */
+  scenes(
+    args: { op: string; stage?: boolean } & Record<string, unknown>,
+  ): Promise<OpenAxeOk & { current?: number; levels?: number[]; channels?: boolean }>
+  /** Core metronome (issues #700). Desktop standalone only. */
+  metronome(
+    args: { op: string } & Record<string, unknown>,
+  ): Promise<OpenAxeOk & { enabled?: boolean; meter?: number }>
+  /** Global Mixer (issues #700, #697). Desktop standalone only. */
+  globalMixer(args: { op: string } & Record<string, unknown>): Promise<OpenAxeGlobalMixerReply>
   /** DI audition (issue #273) — wavBase64 is a RIFF/WAVE file, loop always true. */
   loadDIWav(args: { wavBase64: string }): Promise<OpenAxeOk & { frames?: number }>
   playDI(args: { loop?: boolean }): Promise<OpenAxeOk>
@@ -297,14 +397,16 @@ export interface OpenAxeBridge {
   /** Hardware duplex capture & optional local `nam` CLI bridge (issue #503). Desktop only. */
   capture(args: { op: string } & Record<string, unknown>): Promise<OpenAxeCaptureReply>
 
-  meters(): Promise<Array<{ id: string; value: number; input?: number }>>
+  meters(): Promise<OpenAxeMeter[]>
   cpuLoad(): Promise<number>
-  getTap(args: { side: 'in' | 'out'; frames?: number }): Promise<OpenAxeTap>
+  getTap(args: { side: 'in' | 'out' | 'tuner'; frames?: number }): Promise<OpenAxeTap>
   /** Reports (and clears) a pending RtAudio stream-level error - e.g. a
    * second process forcing a mid-stream reconfiguration on a shared device.
    * `error` is null when nothing is pending. */
   takeStreamError(): Promise<{ error: string | null }>
-  getState(): Promise<OpenAxeOk & { state?: OpenAxeCoreState }>
+  /** `changedScenes` (plugin only) are the scenes, from 0, that sound different because a
+   * project from before channels had more settings for a block than there was room for. */
+  getState(): Promise<OpenAxeOk & { state?: OpenAxeCoreState; changedScenes?: number[] }>
 
   /** Native MIDI input (issue #594, desktop only - the plugin's MIDI comes
    * from the host's bus). Starts the OS MIDI backend on first call and lists
@@ -313,9 +415,22 @@ export interface OpenAxeBridge {
   midiInputs(): Promise<OpenAxeMidiInputs>
   /** The one input that feeds the synth and the UI; null = every input. */
   midiSelectInput(args: { id: string | null }): Promise<OpenAxeOk>
+  /** Multi-device MIDI routing rules (PRD §6.2 I1/I2, desktop only). */
+  midiSetDevices(args: OpenAxeMidiDeviceRules): Promise<OpenAxeOk>
+  /** Releases any stuck synth notes on desktop MIDI outputs/synths (PRD §6.2 I6). */
+  midiAllNotesOff(): Promise<OpenAxeOk>
   /** Messages received since the last poll, oldest first. Notes have already
    * reached the synth blocks natively; these are for the UI's mappings. */
   midiPoll(): Promise<OpenAxeMidiPoll>
+  /**
+   * The DAW's MIDI in the plugin (issue #712). `poll`: what arrived since the last
+   * call, and the scene the engine last changed to because of it (`sceneChanges`
+   * counts those). `map`: the pedals that change scene, also with the window closed.
+   */
+  hostMidi(args: { op: 'poll' }): Promise<OpenAxeHostMidi>
+  hostMidi(args: { op: 'map'; mappings: OpenAxeSceneMapping[] }): Promise<OpenAxeOk>
+  /** Presses the engine leaves alone, until told otherwise or the window closes. */
+  hostMidi(args: { op: 'hold'; what: 'none' | 'notes' | 'all' }): Promise<OpenAxeOk>
 
   /** Small secret store (issue #146) backed by the OS keychain (macOS/
    * Windows) or a permission-restricted file (Linux, until Secret Service
@@ -331,7 +446,7 @@ export interface OpenAxeBridge {
   /** No-op success if there was nothing stored under `key`. */
   /** Route the host's input channels into the rig. Honored by the plugin
    * and desktop shells, a no-op elsewhere. Mirrors the web's channel modes
-   * — see input_routing.h (plugin) and apps/desktop/src/audio.h (desktop). */
+   * — see input_routing.h (plugin) and packages/shared/audio/audio.h (desktop). */
   setInputChannel(args: { mode: string }): Promise<OpenAxeOk>
   /** Route the rig's stereo output onto physical device output channels (desktop only). */
   setOutputChannel(args: { mode: string }): Promise<OpenAxeOk>
@@ -377,11 +492,79 @@ export interface OpenAxeMidiInputs extends OpenAxeOk {
 }
 
 /** openAxe.synthTracking (#595): Hz (0 = nothing confident), confidence 0..1, note on. */
+export type OpenAxeLoopFileArgs =
+  | {
+      op: 'start'
+      task: 'save' | 'load' | 'export'
+      key?: string
+      name?: string
+      /** For a load: what the loop holds, where that is known (issue #718). */
+      bars?: number
+      numerator?: number
+      denominator?: number
+    }
+  | { op: 'poll' | 'cancel' }
+
+export interface OpenAxeLoopFileReply {
+  ok: boolean
+  done?: boolean
+  progress?: number
+  frames?: number
+  sampleRate?: number
+  /** Where an export went. */
+  path?: string
+  reason?: string
+  error?: string
+}
+
 export interface OpenAxeSynthTracking {
   ok: true
   hz: number
   confidence: number
   gate: boolean
+}
+
+export interface OpenAxeMidiDeviceRule {
+  id: string
+  enabled: boolean
+  /** 0..15 channel filter, or null for all channels. */
+  channel: number | null
+  role: 'both' | 'rig' | 'synth'
+}
+
+export interface OpenAxeMidiDeviceRules {
+  defaultEnabled: boolean
+  devices: OpenAxeMidiDeviceRule[]
+  looper: OpenAxeLooperPedal[]
+}
+
+/** A footswitch mapped to the Looper, which the shell acts on by itself (issue #716). */
+export interface OpenAxeLooperPedal {
+  type: 'noteon' | 'cc' | 'pc'
+  channel: number
+  number: number
+  /** A position in engine/looper.ts's LOOPER_ACTIONS; -1 when this input's switch does something else. */
+  command: number
+  hasRelease: boolean
+  /** One input only; any when left out. */
+  input?: string
+}
+
+export interface OpenAxeHostMidi extends OpenAxeOk {
+  events: number[][]
+  sceneChanges: number
+  scene: number
+}
+
+export interface OpenAxeSceneMapping {
+  type: 'noteon' | 'cc' | 'pc'
+  channel: number
+  number: number
+  action: 'slot' | 'nextSlot' | 'prevSlot' | 'looper'
+  slot?: number
+  /** For 'looper': see OpenAxeLooperPedal. */
+  command?: number
+  hasRelease?: boolean
 }
 
 export interface OpenAxeMidiPoll extends OpenAxeOk {
@@ -528,10 +711,10 @@ class NativeBridge implements OpenAxeBridge {
   loadModel(args: { blockId: string; stage?: boolean }) {
     return this.call<OpenAxeLoadModelResult>('loadModel', args)
   }
-  loadModelJson(args: { blockId: string; json: string; stage?: boolean }) {
+  loadModelJson(args: Parameters<OpenAxeBridge['loadModelJson']>[0]) {
     return this.call<OpenAxeLoadModelResult>('loadModelJson', args)
   }
-  unloadModel(args: { blockId: string; stage?: boolean }) {
+  unloadModel(args: { blockId: string; stage?: boolean; channel?: number }) {
     return this.call<OpenAxeOk>('unloadModel', args)
   }
   setReverbAlgorithm(args: { blockId: string; algorithm: string; stage?: boolean }) {
@@ -545,6 +728,15 @@ class NativeBridge implements OpenAxeBridge {
   }
   synthTracking(args: { blockId: string }) {
     return this.call<OpenAxeSynthTracking>('synthTracking', args)
+  }
+  looperPedal(args: { command: number; pressed: boolean; hasRelease: boolean }) {
+    return this.call<OpenAxeOk>('looperPedal', args)
+  }
+  looperStatus() {
+    return this.call<OpenAxeOk & { status: number[] | null }>('looperStatus')
+  }
+  looperFile(args: OpenAxeLoopFileArgs) {
+    return this.call<OpenAxeLoopFileReply>('looperFile', args)
   }
   setRelayLink(args: { blockId: string; link: number; stage?: boolean }) {
     return this.call<OpenAxeOk>('setRelayLink', args)
@@ -576,10 +768,10 @@ class NativeBridge implements OpenAxeBridge {
   setBlockTrim(args: { blockId: string; input?: number; output?: number; stage?: boolean }) {
     return this.call<OpenAxeOk>('setBlockTrim', args)
   }
-  loadIrWav(args: { blockId: string; wavBase64: string; stage?: boolean }) {
+  loadIrWav(args: Parameters<OpenAxeBridge['loadIrWav']>[0]) {
     return this.call<OpenAxeOk & { frames?: number }>('loadIrWav', args)
   }
-  unloadIr(args: { blockId: string; stage?: boolean }) {
+  unloadIr(args: { blockId: string; stage?: boolean; channel?: number }) {
     return this.call<OpenAxeOk>('unloadIr', args)
   }
   stageBegin() {
@@ -606,6 +798,27 @@ class NativeBridge implements OpenAxeBridge {
   setTunerMuted(args: { muted: boolean }) {
     return this.call<OpenAxeOk>('setTunerMuted', args)
   }
+  setRailInputConfig(args: { port: number; hwCode: number; trim: number; muted: boolean }) {
+    return this.call<OpenAxeOk>('setRailInputConfig', args)
+  }
+  setRailOutputConfig(args: { port: number; hwCode: number; level: number; muted: boolean }) {
+    return this.call<OpenAxeOk>('setRailOutputConfig', args)
+  }
+  setRailLiveState(args: { auditionPort: number; liveMuted: boolean; tunerPort: number }) {
+    return this.call<OpenAxeOk>('setRailLiveState', args)
+  }
+  scenes(args: { op: string; stage?: boolean } & Record<string, unknown>) {
+    return this.call<OpenAxeOk & { current?: number; levels?: number[]; channels?: boolean }>(
+      'scenes',
+      args,
+    )
+  }
+  metronome(args: { op: string } & Record<string, unknown>) {
+    return this.call<OpenAxeOk & { enabled?: boolean; meter?: number }>('metronome', args)
+  }
+  globalMixer(args: { op: string } & Record<string, unknown>) {
+    return this.call<OpenAxeGlobalMixerReply>('globalMixer', args)
+  }
   loadDIWav(args: { wavBase64: string }) {
     return this.call<OpenAxeOk & { frames?: number }>('loadDIWav', args)
   }
@@ -622,12 +835,12 @@ class NativeBridge implements OpenAxeBridge {
     return this.call<OpenAxeCaptureReply>('capture', args)
   }
   meters() {
-    return this.call<Array<{ id: string; value: number }>>('meters')
+    return this.call<OpenAxeMeter[]>('meters')
   }
   cpuLoad() {
     return this.call<number>('cpuLoad')
   }
-  getTap(args: { side: 'in' | 'out'; frames?: number }) {
+  getTap(args: { side: 'in' | 'out' | 'tuner'; frames?: number }) {
     return this.call<OpenAxeTap>('getTap', args)
   }
   takeStreamError() {
@@ -639,14 +852,32 @@ class NativeBridge implements OpenAxeBridge {
   midiSelectInput(args: { id: string | null }) {
     return this.call<OpenAxeOk>('midiSelectInput', args)
   }
+  midiSetDevices(args: OpenAxeMidiDeviceRules) {
+    return this.call<OpenAxeOk>('midiSetDevices', {
+      defaultEnabled: args.defaultEnabled,
+      devices: args.devices,
+      looper: args.looper,
+    })
+  }
+  midiAllNotesOff() {
+    return this.call<OpenAxeOk>('midiAllNotesOff')
+  }
   midiPoll() {
     return this.call<OpenAxeMidiPoll>('midiPoll')
+  }
+  hostMidi(
+    args:
+      | { op: 'poll' }
+      | { op: 'map'; mappings: OpenAxeSceneMapping[] }
+      | { op: 'hold'; what: 'none' | 'notes' | 'all' },
+  ): Promise<OpenAxeHostMidi> {
+    return this.call<OpenAxeHostMidi>('hostMidi', args)
   }
   /** The core's current rig. Only the plugin implements this today — the
    * desktop shell's own state lives in the same graph but the app there
    * restores from its stores as before. */
   getState() {
-    return this.call<OpenAxeOk & { state?: OpenAxeCoreState }>('getState')
+    return this.call<OpenAxeOk & { state?: OpenAxeCoreState; changedScenes?: number[] }>('getState')
   }
   secureStore(args: { key: string; value: string }) {
     return this.call<OpenAxeOk>('secureStore', args)
@@ -738,16 +969,18 @@ export function stagedBridgeView(bridge: OpenAxeBridge): OpenAxeBridge {
  *
  * The plugin publishes `window.openAxe.shell` from its injected bridge
  * polyfill, so this resolves synchronously at module scope, the same way
- * `isNativeShell` does - no awaiting getConfig() before the first render. The
- * desktop shell binds its handlers natively and injects no polyfill, so an
- * absent tag means desktop.
+ * `isNativeShell` does - no awaiting getConfig() before the first render. So
+ * does the Android app ('mobile', issue #561), which owns its audio device like
+ * desktop. The desktop shell binds its handlers natively and injects no
+ * polyfill, so an absent tag means desktop.
  */
-export type ShellKind = 'web' | 'desktop' | 'plugin'
+export type ShellKind = 'web' | 'desktop' | 'plugin' | 'mobile'
 
 export function getShellKind(): ShellKind {
   if (getOpenAxe() === null) return 'web'
   const w = window as unknown as { openAxe?: { shell?: unknown } }
-  return w.openAxe?.shell === 'plugin' ? 'plugin' : 'desktop'
+  const shell = w.openAxe?.shell
+  return shell === 'plugin' || shell === 'mobile' ? shell : 'desktop'
 }
 
 /**
@@ -758,7 +991,8 @@ export function getShellKind(): ShellKind {
  * This - not "is there a bridge?" - is what audio-device UI should branch on.
  */
 export function shellOwnsAudioDevice(): boolean {
-  return getShellKind() === 'desktop'
+  const shell = getShellKind()
+  return shell === 'desktop' || shell === 'mobile'
 }
 
 export function getOpenAxe(): OpenAxeBridge | null {

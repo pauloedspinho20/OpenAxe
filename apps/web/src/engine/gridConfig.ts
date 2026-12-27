@@ -2,6 +2,10 @@
 export const GRID_ROWS = 4
 export const GRID_COLS = 10
 
+/** Logical multi-I/O port counts on the fixed IN / OUT rails (issue #697). */
+export const MAX_RAIL_INPUTS = 4
+export const MAX_RAIL_OUTPUTS = 4
+
 /** The fixed rail sentinels - not real blocks, never occupy a grid cell. */
 export const IN_RAIL = 'IN'
 export const OUT_RAIL = 'OUT'

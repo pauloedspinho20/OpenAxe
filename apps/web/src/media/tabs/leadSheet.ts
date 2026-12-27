@@ -49,7 +49,7 @@ export function buildLeadSheet(score: model.Score, prefer = 0): ChartSection[] {
   let current: ChartSection | null = null
   score.masterBars.forEach((mb, i) => {
     if (mb.section || !current) {
-      current = { label: mb.section?.text || (i === 0 ? '' : '…'), bars: [] }
+      current = { label: mb.section?.text || (i === 0 ? '' : ''), bars: [] }
       sections.push(current)
     }
     const chords: ChartChord[] = []

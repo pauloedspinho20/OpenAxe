@@ -17,7 +17,7 @@
 // That also means a full refresh needs a configured desktop + plugin build.
 
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -53,7 +53,6 @@ const SOURCES = [
     prepend: 'packages/core/third_party/nam-core/Dependencies/eigen/COPYING.README',
   },
   { name: 'DSPark', file: 'DSPark.txt', from: 'packages/core/third_party/dspark/LICENSE' },
-  { name: 'DaisySP', file: 'DaisySP.txt', from: 'packages/core/third_party/daisysp/LICENSE' },
   // Backing-track player time-stretch (issue #205).
   {
     name: 'Signalsmith Stretch',
@@ -95,7 +94,7 @@ const SOURCES = [
     name: 'miniaudio',
     file: 'miniaudio.txt',
     header: {
-      file: 'apps/desktop/third_party/miniaudio/miniaudio.h',
+      file: 'packages/shared/audio/third_party/miniaudio/miniaudio.h',
       marker: 'This software is available as a choice of the following licenses.',
     },
   },
@@ -200,6 +199,11 @@ const LICENSE_FILENAMES = [
 // also reachable another way stays.
 const BUILD_ONLY_PEERS = new Set(['@coderline/alphatab-vite'])
 
+// Workspace packages that are deployed, not redistributed in any binary: the
+// landing site goes to Cloudflare Pages, so its dependencies (Astro, Starlight,
+// Pagefind, …) owe no notices in the app.
+const NOT_SHIPPED = new Set(['@openaxe/landing'])
+
 /** name@version of every production package reachable without a BUILD_ONLY_PEERS hop. */
 function shippedPackages() {
   let raw
@@ -223,7 +227,9 @@ function shippedPackages() {
       walk(info.dependencies)
     }
   }
-  for (const project of JSON.parse(raw)) walk(project.dependencies)
+  for (const project of JSON.parse(raw)) {
+    if (!NOT_SHIPPED.has(project.name)) walk(project.dependencies)
+  }
   return seen
 }
 
@@ -274,7 +280,8 @@ function npmLicenses() {
     if (dir) {
       for (const name of LICENSE_FILENAMES) {
         const candidate = join(dir, name)
-        if (existsSync(candidate)) {
+        // Some packages ship a LICENSE *folder* (pagefind does), not a file.
+        if (existsSync(candidate) && statSync(candidate).isFile()) {
           body = readFileSync(candidate, 'utf8').trimEnd()
           break
         }

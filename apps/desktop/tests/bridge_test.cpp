@@ -96,7 +96,8 @@ void TestAddBlockAndInfo() {
   CHECK(r["ok"] == true && r["id"] == "d1");
 
   // Mixer stays a monostate (no wrapped DSP) but still exposes real params:
-  // level + pan for each of its 4 input ports - see kMixerParamCount in
+  // level, pan, invert, mute and solo for each of its 4 input ports, plus an
+  // output level - see kMixerParamCount in
   // engine.cpp.
   r = Parse(bridge.HandleAddBlock(Arr(R"([{"kind":"mixer","row":1,"col":1,"id":"m1"}])")));
   CHECK(r["ok"] == true && r["id"] == "m1");
@@ -113,15 +114,25 @@ void TestAddBlockAndInfo() {
   }
 
   auto mixer = Parse(bridge.HandleBlockInfo(Arr(R"([{"blockId":"m1"}])")));
-  // 4 inputs x 2 params each (level, pan), interleaved in{p}_level/in{p}_pan -
-  // unity level (1.0) and centre pan (0.0) by default.
-  CHECK(mixer["paramCount"] == 8);
+  // 4 inputs x (level, pan), interleaved in{p}_level/in{p}_pan, then the 4
+  // in{p}_invert, in{p}_mute and in{p}_solo, then out_level - unity levels (1.0),
+  // everything else 0.0 by default.
+  CHECK(mixer["paramCount"] == 21);
   CHECK(mixer["params"].is_array());
-  CHECK(mixer["params"].size() == 8);
+  CHECK(mixer["params"].size() == 21);
   for (size_t i = 0; i < mixer["params"].size(); ++i) {
     const double value = mixer["params"][i]["value"].get<double>();
-    const bool is_pan = (i % 2) == 1;
-    CHECK(std::abs(value - (is_pan ? 0.0 : 1.0)) < 1e-6);
+    const bool is_level = i == 20 || (i < 8 && (i % 2) == 0);
+    CHECK(std::abs(value - (is_level ? 1.0 : 0.0)) < 1e-6);
+  }
+
+  // Only a mixer reports a peak per input.
+  for (const auto& meter : Parse(bridge.HandleMeters("[]"))) {
+    if (meter["id"] == "m1") {
+      CHECK(meter["inputs"].size() == 4);
+    } else {
+      CHECK(!meter.contains("inputs"));
+    }
   }
 }
 
@@ -184,7 +195,8 @@ void TestSymbolMappedParamRoundTripAllEffectKinds() {
       {"tremolo", {"rate", "depth", "shape"}},
       {"ring-mod", {"frequency", "drive", "mix"}},
       {"filter",
-       {"type", "frequency", "q", "drive", "sensitivity", "mode", "lfo_rate", "mix"}},
+       {"type", "frequency", "q", "drive", "sensitivity", "mode", "lfo_rate", "depth", "env_attack",
+        "env_release", "env_direction", "wah_voice", "slope", "mix"}},
       {"pitch-shifter", {"mode", "pitch", "detune_cents", "mix"}},
       {"granular-delay",
        {"time", "grain_size", "density", "pitch", "jitter", "feedback", "spread",
@@ -772,7 +784,7 @@ void TestReverbControlKeys() {
   Parse(bridge.HandleAddBlock(Arr(R"([{"kind":"reverb","row":0,"col":0,"id":"r1"}])")));
 
   for (const char* key : {"roomSize", "damping", "width", "predelay", "spin", "wander",
-                          "earlySend", "dryLevel"}) {
+                          "earlySend", "dryLevel", "wetLevel", "duck"}) {
     const std::string req = std::string(R"([{"blockId":"r1","key":")") + key + R"(","value":0.5}])";
     auto r = Parse(bridge.HandleSetParam(Arr(req.c_str())));
     CHECK(r["ok"] == true);
@@ -915,6 +927,69 @@ void TestLoadIrWav() {
   CHECK(r["ok"] == false);
 }
 
+// Into the live rig and into one being built (issue #730).
+void TestLoadModelJson() {
+  std::ifstream file(std::string(NAM_CORE_EXAMPLE_MODELS_DIR) + "/wavenet.nam", std::ios::binary);
+  const std::string model((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+  openaxe_desktop::StudioBridge bridge;
+  for (const bool stage : {false, true}) {
+    if (stage) CHECK(Parse(bridge.HandleStageBegin("[{}]"))["ok"] == true);
+    const auto args = [&](nlohmann::json more) {
+      more["stage"] = stage;
+      more["blockId"] = more.value("blockId", "m1");
+      return nlohmann::json::array({more}).dump();
+    };
+    CHECK(Parse(bridge.HandleAddBlock(args({{"kind", "amp"}, {"row", 0}, {"col", 0}, {"id", "m1"}})))["ok"] == true);
+    CHECK(Parse(bridge.HandleAddBlock(args({{"kind", "cab"}, {"row", 0}, {"col", 1}, {"id", "c1"}})))["ok"] == true);
+    CHECK(Parse(bridge.HandleLoadModelJson(args({{"json", model}})))["ok"] == true);
+    CHECK(Parse(bridge.HandleLoadModelJson(args({{"json", "{}"}})))["result"] == 2);
+    CHECK(Parse(bridge.HandleLoadModelJson(args({{"json", model}, {"blockId", "c1"}})))["ok"] == false);
+    CHECK(Parse(bridge.HandleLoadModelJson(args({{"json", model}, {"blockId", "x"}})))["ok"] == false);
+    CHECK(Parse(bridge.HandleUnloadModel(args({})))["ok"] == true);
+  }
+}
+
+// Channels (issue #730) in the live rig and in one being built.
+void TestChannels() {
+  std::ifstream file(std::string(NAM_CORE_EXAMPLE_MODELS_DIR) + "/wavenet.nam", std::ios::binary);
+  const std::string model((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+  openaxe_desktop::StudioBridge bridge;
+  for (const bool stage : {false, true}) {
+    if (stage) CHECK(Parse(bridge.HandleStageBegin("[{}]"))["ok"] == true);
+    const auto args = [&](nlohmann::json more) {
+      more["stage"] = stage;
+      if (!more.contains("blockId")) more["blockId"] = "m1";
+      return nlohmann::json::array({more}).dump();
+    };
+    // An empty rig takes the kind asked for, whatever it was; one with blocks keeps its own.
+    for (const bool channels : {false, true, false, true}) {
+      const auto on = Parse(bridge.HandleScenes(args({{"op", "enable"}, {"channels", channels}})));
+      CHECK(on["ok"] == true && on["channels"] == channels);
+    }
+    CHECK(Parse(bridge.HandleAddBlock(args({{"kind", "amp"}, {"row", 0}, {"col", 0}, {"id", "m1"}})))["ok"] == true);
+    CHECK(Parse(bridge.HandleScenes(args({{"op", "enable"}, {"channels", false}})))["channels"] == true);
+    CHECK(Parse(bridge.HandleScenes(args({{"op", "writeChannel"}, {"channel", 2}, {"writes", nlohmann::json::array({
+        {{"method", "setBlockTrim"}, {"blockId", "m1"}, {"input", 0.25}}})}})))["ok"] == true);
+    CHECK(Parse(bridge.HandleScenes(args({{"op", "setChannelLoading"}, {"channel", 2}, {"loading", true}})))["ok"] == true);
+    CHECK(Parse(bridge.HandleLoadModelJson(args({{"json", model}, {"channel", 2}, {"name", "Lead"}, {"path", "id-2"}})))["ok"] == true);
+    CHECK(Parse(bridge.HandleScenes(args({{"op", "write"}, {"scene", 5}, {"channels", nlohmann::json::array({
+        {{"blockId", "m1"}, {"channel", 2}}})}})))["ok"] == true);
+    CHECK(Parse(bridge.HandleScenes(args({{"op", "selectChannel"}, {"channel", 4}})))["ok"] == false);
+    CHECK(Parse(bridge.HandleScenes(args({{"op", "selectChannel"}, {"channel", 1}, {"blockId", "x"}})))["ok"] == false);
+    // The model went to C alone, which scene 6 is on; A is what the others play.
+    const auto has_model = [&] { return Parse(bridge.HandleBlockInfo(args({})))["hasModel"].get<bool>(); };
+    CHECK(!has_model());
+    CHECK(Parse(bridge.HandleScenes(args({{"op", "recall"}, {"scene", 5}})))["ok"] == true);
+    CHECK(has_model());
+    CHECK(Parse(bridge.HandleScenes(args({{"op", "selectChannel"}, {"channel", 0}})))["ok"] == true);
+    CHECK(!has_model());
+    // No scene is on C now, so it can be cleared, once. A is in use.
+    CHECK(Parse(bridge.HandleScenes(args({{"op", "clearChannel"}, {"channel", 0}})))["ok"] == false);
+    CHECK(Parse(bridge.HandleScenes(args({{"op", "clearChannel"}, {"channel", 2}})))["ok"] == true);
+    CHECK(Parse(bridge.HandleScenes(args({{"op", "clearChannel"}, {"channel", 2}})))["ok"] == false);
+  }
+}
+
 // issue #69: a cab IR payload larger than the cap must be rejected before the
 // core tries to decode it (TestLoadIrWav already covers a valid small IR and a
 // garbage-but-small one).
@@ -1051,9 +1126,19 @@ void TestSecureStorageRoundTrip() {
   CHECK(bad["ok"] == false);
 }
 
+// The Looper's files (#717) reach the graph with no audio running. What they do is
+// tested in packages/vst3/tests/loop_files_test.cpp.
+void TestLooperFile() {
+  openaxe_desktop::StudioBridge bridge;
+  CHECK(Parse(bridge.HandleAddBlock(Arr(R"([{"kind":"looper","row":0,"col":0,"id":"l"}])")))["ok"] == true);
+  CHECK(Parse(bridge.HandleLooperFile(Arr(R"([{"op":"start","task":"export","name":"x"}])")))["ok"] == true);
+  CHECK(Parse(bridge.HandleLooperFile(Arr(R"([{"op":"poll"}])")))["reason"] == "empty");
+}
+
 }  // namespace
 
 int main() {
+  TestLooperFile();
   TestVersion();
   TestPlayerOps();
   TestAddBlockAndInfo();
@@ -1071,6 +1156,8 @@ int main() {
   TestReverbControlKeys();
   TestAmpToneStackAndSlimSizeKeys();
   TestLoadIrWav();
+  TestLoadModelJson();
+  TestChannels();
   TestConcurrentMutationsWhileStreamRunning();
   TestSlimSizeMutationsWhileStreamRunning();
   TestReopenWhileStreamRunning();

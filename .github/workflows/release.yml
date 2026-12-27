@@ -9,7 +9,7 @@
 #
 # Flow:
 #   dev → main → auto-release.yml bumps VERSION + tags vX.Y.Z
-#              → THIS workflow: guard → build ×3 → R2 → publish → landing
+#              → THIS workflow: guard → build ×3 (+ Android APK) → R2 → publish → landing
 #
 # All the real work lives in plain Node under scripts/, exactly as it did for
 # Woodpecker, so the pipelines stayed interchangeable and this file is mostly a
@@ -43,6 +43,8 @@ jobs:
   # version the installers don't carry. Cheap, and fails before any build.
   guard:
     runs-on: ubuntu-latest
+    outputs:
+      android: ${{ steps.android.outputs.signed }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -56,6 +58,19 @@ jobs:
             exit 1
           fi
           echo "tag $RELEASE_TAG matches VERSION $version"
+      # An `if:` cannot read secrets. Android installs no unsigned APK, so without the
+      # signing key there is nothing to release.
+      - name: Is there an Android signing key
+        id: android
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::ANDROID_KEYSTORE_BASE64 is not set, so this release has no Android APK"
+          fi
 
   build:
     needs: guard
@@ -95,7 +110,7 @@ jobs:
             ~/.cache/ccache
             ~/Library/Caches/ccache
             C:/ccache
-          key: ccache-release-${{ matrix.os }}-${{ hashFiles('packages/core/CMakeLists.txt', 'apps/desktop/CMakeLists.txt', 'packages/core/src/**', 'apps/desktop/src/**') }}
+          key: ccache-release-${{ matrix.os }}-${{ hashFiles('packages/core/CMakeLists.txt', 'apps/desktop/CMakeLists.txt', 'packages/core/src/**', 'apps/desktop/src/**', 'packages/shared/**') }}
           restore-keys: |
             ccache-release-${{ matrix.os }}-
             ccache-desktop-${{ matrix.os }}-
@@ -199,11 +214,83 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
+  # Android (issue #565): a signed APK to download, next to the desktop files on R2 and
+  # the GitHub Release. It is not in the Play Store. Skipped without a signing key, and
+  # neither that nor a failure here holds back the desktop release.
+  android:
+    needs: guard
+    if: needs.guard.outputs.android == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+          submodules: recursive
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build cmake rclone
+
+      - name: Install Android SDK & NDK packages
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-36" \
+            "build-tools;36.0.0" \
+            "ndk;30.0.16248370"
+
+      - uses: ./.github/actions/setup-js
+
+      - name: Build web UI
+        run: pnpm --filter @openaxe/web build
+
+      - name: Build signed APK
+        working-directory: apps/android
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          OPENAXE_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          OPENAXE_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          OPENAXE_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          export OPENAXE_KEYSTORE_PATH="$RUNNER_TEMP/openaxe-release.jks"
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$OPENAXE_KEYSTORE_PATH"
+          ./gradlew :app:assembleRelease
+          rm "$OPENAXE_KEYSTORE_PATH"
+          # Fails unless the APK is signed.
+          apk=app/build/outputs/apk/release/app-release.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$apk"
+          mkdir -p build/release
+          cp "$apk" "build/release/openaxe-android-${RELEASE_TAG#v}.apk"
+
+      - name: Upload APK to R2
+        env:
+          R2_ACCESS_KEY: ${{ secrets.R2_ACCESS_KEY }}
+          R2_SECRET_KEY: ${{ secrets.R2_SECRET_KEY }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+        run: node scripts/r2-upload.mjs --tag="$RELEASE_TAG" "apps/android/build/release/openaxe-android-*.apk"
+
+      - name: Stash APK for the GitHub Release
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-android
+          path: apps/android/build/release/openaxe-android-*.apk
+          if-no-files-found: error
+          retention-days: 7
+
   # Polls R2 until every leg has landed, writes sha256sums.txt and the root
   # manifest.json the landing (and the in-app update check) read, then mirrors
   # the same artifacts onto a GitHub Release.
   publish:
-    needs: build
+    needs: [build, android]
+    # Without this, a skipped or failed android job would skip the release.
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -226,7 +313,7 @@ jobs:
           R2_ACCESS_KEY: ${{ secrets.R2_ACCESS_KEY }}
           R2_SECRET_KEY: ${{ secrets.R2_SECRET_KEY }}
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
-        run: node scripts/r2-publish.mjs --tag="$RELEASE_TAG" --expect=macos,linux,windows
+        run: node scripts/r2-publish.mjs --tag="$RELEASE_TAG" --expect="macos,linux,windows${{ needs.android.result == 'success' && ',android' || '' }}"
 
       - name: Download built artifacts
         uses: actions/download-artifact@v8
@@ -269,6 +356,8 @@ jobs:
   # so the releases page and the app's update check see the new version.
   landing:
     needs: publish
+    # Likewise: the jobs before publish count too.
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

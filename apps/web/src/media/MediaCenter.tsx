@@ -1,5 +1,13 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { ButtonGroup, Drawer, HardwareButton, PlusIcon, Select, Stepper } from '@openaxe/ui'
+import {
+  ButtonGroup,
+  Drawer,
+  HardwareButton,
+  InputField,
+  PlusIcon,
+  Select,
+  Stepper,
+} from '@openaxe/ui'
 
 import { AUDIO_ACCEPT, formatTime } from './decode'
 import { LinkGlyph, NoteGlyph, SpotifyGlyph, TabGlyph, YouTubeGlyph } from './icons'
@@ -9,16 +17,25 @@ import { allTags, isImportable, matches, parseTags, sortItems, STATUSES } from '
 import styles from './MediaCenter.module.css'
 import { newMediaId, SCORE_EXTENSIONS, type LearnStatus, type MediaItem } from './mediaDb'
 import { useMediaStore } from './mediaStore'
-import { kindForMediaView, mediaViewForKind, THEORY_TAG, type MediaViewId } from './mediaViews'
+import {
+  kindForMediaView,
+  mediaViewForKind,
+  pickResumeItem,
+  readLastOpened,
+  THEORY_TAG,
+  writeLastOpened,
+  type MediaViewId,
+} from './mediaViews'
 import { PACK_EXTENSION } from './practicePack'
 import { SetBar, SetListsPanel } from './SetListsPanel'
 import { PracticeControls, TransportButtons } from './TransportBar'
 import { useNarrowViewport } from './useMediaQuery'
 import { useIsMobile } from '../hooks/useViewport'
 import { NewSongForm } from './tabs/NewSongForm'
+import { createBlankSong } from './tabs/newSong'
 import { syncedScoreSections } from './tabs/sync'
 import { ToneLink, tonePresetNames, useToneFollower } from './ToneLink'
-import { START_KEY, type ToneSection } from './tone'
+import { linkCount, START_KEY, type ToneSection } from './tone'
 import { WorkspacePopover, useRovingToolbar } from './tabs/WorkspaceControls'
 import * as I from './tabs/tabIcons'
 import tabStyles from './tabs/TabWorkspace.module.css'
@@ -44,7 +61,7 @@ export function MediaCenter({
   view = 'tabs',
   active: viewActive = true,
   onSelectView,
-}: MediaCenterProps = {}) {
+}: MediaCenterProps) {
   const items = useMediaStore((s) => s.items)
   const activeId = useMediaStore((s) => s.activeId)
   const playing = useMediaStore((s) => s.playing)
@@ -66,6 +83,10 @@ export function MediaCenter({
   const fileRef = useRef<HTMLInputElement | null>(null)
   const folderRef = useRef<HTMLInputElement | null>(null)
   const notice = useMediaStore((s) => s.notice)
+  const libraryLoaded = useMediaStore((s) => s.libraryLoaded)
+  // A blank song made for an empty TABS library opens in edit mode.
+  const [editOnOpen, setEditOnOpen] = useState<string | null>(null)
+  const creatingBlank = useRef(false)
 
   const visible = useMemo(
     () =>
@@ -132,6 +153,44 @@ export function MediaCenter({
     }
   }, [activeId, active, viewActive, view, onSelectView])
 
+  // Remember the last item of each kind across reloads.
+  useEffect(() => {
+    if (active) writeLastOpened(active.kind, active.id)
+  }, [active])
+
+  // TABS and PLAYER never sit on their empty screen when there's something to show:
+  // resume the last item opened (this session, then a previous one), else the first
+  // in the library. An empty TABS library gets a blank song, opened in edit mode.
+  useEffect(() => {
+    if (!viewActive || !libraryLoaded || view === 'theory' || newOpen || addUrlOpen) return
+    const s = useMediaStore.getState()
+    // While a blank song is being made, its import lands in `items` first: leave
+    // opening it (in edit mode) to the creation below.
+    if (s.activeId || creatingBlank.current) return
+    const kind = kindForMediaView(view)
+    const pick = pickResumeItem(sortItems(s.items), kind, [
+      lastItems.current[view],
+      readLastOpened(kind),
+    ])
+    if (pick) {
+      lastItems.current[view] = pick.id
+      void s.open(pick.id)
+      return
+    }
+    if (view !== 'tabs') return
+    creatingBlank.current = true
+    void createBlankSong()
+      .then((item) => {
+        if (!item || useMediaStore.getState().activeId) return
+        lastItems.current.tabs = item.id
+        setEditOnOpen(item.id)
+        return useMediaStore.getState().open(item.id)
+      })
+      .finally(() => {
+        creatingBlank.current = false
+      })
+  }, [view, viewActive, libraryLoaded, items, activeId, newOpen, addUrlOpen])
+
   const isNarrow = useNarrowViewport('(max-width: 920px)')
   const isMobile = useIsMobile()
   const focusMode = view !== 'theory' && active !== null && active.kind === kindForMediaView(view)
@@ -163,6 +222,8 @@ export function MediaCenter({
         : !(isNarrow && (newOpen || addUrlOpen))
   const libraryAsDrawer = (view === 'theory' || focusMode) && isNarrow && showLibrary
   const closeLibrary = () => (view === 'theory' ? setTheoryLibrary(false) : setLibraryOpen(false))
+  const tabHandlesLibrary = view === 'tabs' && active?.kind === 'score' && !newOpen
+  const childHandlesLibrary = view === 'theory' || tabHandlesLibrary
 
   const importFiles = async (files: FileList | File[]) => {
     if (!files.length) return
@@ -209,7 +270,7 @@ export function MediaCenter({
         <div className={styles.sideActions} data-tour="media-import">
           <HardwareButton
             size="small"
-            label={busy ? 'Importing…' : 'Import'}
+            label={busy ? 'Importing' : 'Import'}
             disabled={busy}
             onClick={() => fileRef.current?.click()}
           />
@@ -289,21 +350,19 @@ export function MediaCenter({
           />
         </div>
       )}
-      <ButtonGroup
-        mode="tablist"
-        label="Library filter"
-        stretch
-        value={setsOpen && view !== 'theory' ? 'sets' : 'songs'}
-        onChange={(v) => setSetsOpen(v === 'sets')}
-        items={
-          view === 'theory'
-            ? [{ value: 'songs', label: 'Generated' }]
-            : [
-                { value: 'songs', label: view === 'player' ? 'Backing' : 'Tabs' },
-                { value: 'sets', label: 'Sets' },
-              ]
-        }
-      />
+      {view !== 'theory' && (
+        <ButtonGroup
+          mode="tablist"
+          label="Library filter"
+          stretch
+          value={setsOpen ? 'sets' : 'songs'}
+          onChange={(v) => setSetsOpen(v === 'sets')}
+          items={[
+            { value: 'songs', label: view === 'player' ? 'Backing' : 'Tabs' },
+            { value: 'sets', label: 'Sets' },
+          ]}
+        />
+      )}
       {setsOpen && view !== 'theory' ? (
         <SetListsPanel />
       ) : (
@@ -347,7 +406,7 @@ export function MediaCenter({
               </Select>
             )}
           </div>
-          <input
+          <InputField
             className={styles.search}
             type="search"
             placeholder="Search · 120 bpm · key:Am"
@@ -362,7 +421,7 @@ export function MediaCenter({
                   <div className={styles.mobileEmptyCard}>
                     <p>
                       {view === 'player'
-                        ? 'Import backing tracks (mp3, wav, flac…) to play along with speed, pitch, and A-B loops.'
+                        ? 'Import backing tracks (mp3, wav, flac) to play along with speed, pitch, and A-B loops.'
                         : 'Import tabs (Guitar Pro, MusicXML, AlphaTex, MIDI) or create one from scratch.'}
                     </p>
                     <div className={styles.mobileEmptyActions}>
@@ -433,7 +492,7 @@ export function MediaCenter({
 
   return (
     <div
-      className={`${styles.shell} ${styles.center} ${focusMode ? styles.centerScore : ''} ${showLibrary && !libraryAsDrawer ? '' : styles.centerNoLib} ${dragOver ? styles.dragOver : ''} ${view === 'theory' ? styles.centerTheory : ''}`}
+      className={`${styles.shell} ${styles.center} ${focusMode ? styles.centerScore : ''} ${!childHandlesLibrary && showLibrary && !libraryAsDrawer ? '' : styles.centerNoLib} ${dragOver ? styles.dragOver : ''} ${view === 'theory' ? styles.centerTheory : ''}`}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes('Files')) {
           e.preventDefault()
@@ -447,7 +506,7 @@ export function MediaCenter({
         void importFiles(e.dataTransfer.files)
       }}
     >
-      {showLibrary && (
+      {!childHandlesLibrary && showLibrary && (
         <div data-tour="media-library" style={{ display: 'contents' }}>
           {sidebarNode}
         </div>
@@ -501,6 +560,8 @@ export function MediaCenter({
           <TheoryView
             libraryOpen={theoryLibrary}
             onToggleLibrary={() => setTheoryLibrary((v) => !v)}
+            librarySidebar={showLibrary ? sidebarNode : null}
+            libraryDocked={showLibrary && !libraryAsDrawer}
             onStudy={(id) => {
               lastItems.current.tabs = id
               if (isNarrow) setLibraryOpen(false)
@@ -540,7 +601,10 @@ export function MediaCenter({
               item={active}
               libraryOpen={libraryOpen}
               onToggleLibrary={() => setLibraryOpen((v) => !v)}
+              librarySidebar={tabHandlesLibrary && showLibrary ? sidebarNode : null}
+              libraryDocked={tabHandlesLibrary && showLibrary && !libraryAsDrawer}
               viewActive={viewActive}
+              initialMode={active.id === editOnOpen ? 'edit' : undefined}
             />
           </Suspense>
         )}
@@ -602,7 +666,7 @@ function LibraryRow({
             )}
           </span>
           {editing ? (
-            <input
+            <InputField
               className={styles.renameInput}
               value={name}
               autoFocus
@@ -681,7 +745,7 @@ function LibraryRow({
               </option>
             ))}
           </Select>
-          <input
+          <InputField
             value={tagText}
             placeholder="Tags: rock, easy, set 1"
             onChange={(e) => setTagText(e.target.value)}
@@ -794,7 +858,6 @@ function AudioView({
   onToggleLibrary: () => void
   viewActive: boolean
 }) {
-  const position = useMediaStore((st) => st.position)
   const duration = useMediaStore((st) => st.duration)
   const practice = useMediaStore((st) => st.practice)
   const loadState = useMediaStore((st) => st.loadState)
@@ -821,11 +884,18 @@ function AudioView({
     { key: START_KEY, label: 'Start', at: 0 },
     ...item.markers.map((m) => ({ key: m.id, label: `Marker ${m.label}`, at: m.time })),
   ]
-  useToneFollower(live.tone, toneSections, position + 0.15 * practice.speed, playing)
+  // Selected as the section that has started (looking a little ahead), so that this large
+  // component renders when the section changes rather than on every position update.
+  const toneAt = useMediaStore((st) => {
+    const now = st.position + 0.15 * st.practice.speed
+    return Math.max(0, ...item.markers.map((m) => m.time).filter((time) => time <= now))
+  })
+  useToneFollower(live.tone, toneSections, toneAt, playing)
 
   const addMarker = () => {
     const label = String.fromCharCode(65 + (item.markers.length % 26))
-    const markers = [...item.markers, { id: newMediaId(), label, time: position }].sort(
+    const time = useMediaStore.getState().position
+    const markers = [...item.markers, { id: newMediaId(), label, time }].sort(
       (a, b) => a.time - b.time,
     )
     void s.updateItem(item.id, { markers })
@@ -856,7 +926,7 @@ function AudioView({
             {item.artist && <span>{item.artist}</span>}
           </div>
           {loadState === 'loading' && (
-            <span className={tabStyles.footerNote}>Loading… {Math.round(progress * 100)}%</span>
+            <span className={tabStyles.footerNote}>Loading {Math.round(progress * 100)}%</span>
           )}
         </div>
         <div className={tabStyles.topRight}>
@@ -879,13 +949,13 @@ function AudioView({
           <span data-tour="media-tonelink" style={{ display: 'inline-flex' }}>
             <WorkspacePopover
               label="Tone"
-              triggerText={live.tone?.scene != null ? `Tone · S${live.tone.scene + 1}` : 'Tone'}
+              triggerText="Tone"
               icon={<I.ToneIcon size={15} />}
-              active={live.tone?.scene != null}
+              active={linkCount(live.tone) > 0}
               tone="on"
               width="tone"
               sheetOnMobile
-              title="Rig tone for this song: a scene, and a slot per marker"
+              title="Rig tone for this song: a preset and scene per marker"
             >
               <ToneLink
                 tone={live.tone ?? null}
@@ -970,7 +1040,6 @@ function AudioView({
           <Waveform
             peaks={item.peaks}
             duration={total}
-            position={position}
             loopStart={practice.loopStart}
             loopEnd={practice.loopEnd}
             loopEnabled={practice.loopEnabled}
@@ -1028,14 +1097,14 @@ function AudioView({
               focusableWhenDisabled
               label="A"
               ariaLabel="Set loop start here ([)"
-              onClick={() => s.setLoopPoint('start', position)}
+              onClick={() => s.setLoopPoint('start', useMediaStore.getState().position)}
             />
             <HardwareButton
               size="small"
               focusableWhenDisabled
               label="B"
               ariaLabel="Set loop end here (])"
-              onClick={() => s.setLoopPoint('end', position)}
+              onClick={() => s.setLoopPoint('end', useMediaStore.getState().position)}
             />
           </ButtonGroup>
         )}

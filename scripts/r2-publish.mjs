@@ -11,6 +11,7 @@
 //   linux:   openaxe-desktop-<v>.deb only — the Linux plugin builds headless
 //            (no IGraphics backend, VST3/CLAP SDKs not fetched), so no Linux
 //            GUI bundles are produced yet
+//   android: openaxe-android-<v>.apk
 //   windows: openaxe-desktop-<v>.zip + openaxe-plugin-bundles-windows-<tag>.zip
 //
 // Steps: poll r2://<bucket>/<tag>/ until all expected files exist → download
@@ -72,6 +73,8 @@ const LEG_ARTIFACTS = {
   macos: (v, tag) => [`openaxe-desktop-${v}.dmg`, `openaxe-plugin-bundles-macos-${tag}.zip`],
   // Linux plugin bundles don't exist yet (headless build) — deb only.
   linux: (v) => [`openaxe-desktop-${v}.deb`],
+  // Only with a signing key (release.yml).
+  android: (v) => [`openaxe-android-${v}.apk`],
   windows: (v, tag) => [`openaxe-desktop-${v}.zip`, `openaxe-plugin-bundles-windows-${tag}.zip`],
 }
 
@@ -117,6 +120,7 @@ function listTag(bucket, tag, renv) {
 function contentType(name) {
   if (name.endsWith('.dmg')) return 'application/x-apple-diskimage'
   if (name.endsWith('.deb')) return 'application/x-debian-package'
+  if (name.endsWith('.apk')) return 'application/vnd.android.package-archive'
   if (name.endsWith('.zip')) return 'application/zip'
   if (name.endsWith('.txt')) return 'text/plain'
   if (name.endsWith('.json')) return 'application/json'

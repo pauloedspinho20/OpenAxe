@@ -1,0 +1,220 @@
+---
+/**
+ * /accessibility: what the site and the app do for accessibility today, what
+ * is known not to work, and how to report a barrier. Keep it honest: claim
+ * only what the repo shows, and update the date when the content changes.
+ */
+import { Callout, HardwareButton } from '@openaxe/ui'
+import Breadcrumbs from '../components/Breadcrumbs.astro'
+import { ISSUES_URL } from '../data/site'
+import Base from '../layouts/Base.astro'
+import { formatDate } from '../lib/blog'
+import { breadcrumbList, type Crumb } from '../lib/breadcrumbs'
+
+const site = Astro.site!
+const crumbs: Crumb[] = [
+  { name: 'Home', path: '/' },
+  { name: 'Accessibility', path: '/accessibility' },
+]
+const description =
+  'How accessible the OpenAxe site and app are today, what we know does not work yet, and how to tell us about a barrier.'
+const STATEMENT_DATE = '2026-12-19'
+const reportUrl = `${ISSUES_URL}/new?title=${encodeURIComponent('Accessibility: ')}&labels=ui-ux`
+---
+
+<Base
+  title="Accessibility — OpenAxe"
+  description={description}
+  jsonLd={[breadcrumbList(crumbs, site)]}
+>
+  <main id="main" class="section">
+    <div class="container narrow">
+      <Breadcrumbs crumbs={crumbs} />
+      <div class="section-head intro">
+        <span class="kicker">Accessibility</span>
+        <h1>Accessibility statement</h1>
+        <p>{description}</p>
+        <p class="as-of">
+          Last updated <time datetime={STATEMENT_DATE}>{formatDate(new Date(STATEMENT_DATE))}</time>
+        </p>
+      </div>
+
+      <section aria-labelledby="goal-title">
+        <h2 id="goal-title">Our goal</h2>
+        <p>
+          We aim for <a href="https://www.w3.org/TR/WCAG22/">WCAG 2.2</a> level AA on this site and
+          in the app. We haven't audited either against it yet, so we don't claim conformance. This
+          page says what we have done and what we know is missing.
+        </p>
+      </section>
+
+      <section aria-labelledby="done-title">
+        <h2 id="done-title">What works today</h2>
+        <h3>This site</h3>
+        <ul>
+          <li>
+            A “Skip to content” link is the first thing you reach with the keyboard on every page.
+          </li>
+          <li>
+            Links and controls show a visible focus ring when you move to them with the keyboard.
+          </li>
+          <li>
+            With reduced motion set in your system, scroll-in animations, counters and smooth
+            scrolling are switched off.
+          </li>
+          <li>
+            There is a dark and a light theme; the switch in the header remembers your choice. The
+            site doesn't follow your system's light or dark setting yet.
+          </li>
+          <li>
+            In the docs, wide tables can be scrolled with the keyboard, and checklist boxes are
+            announced as “Done” or “Not done”.
+          </li>
+          <li>
+            Pages use landmarks, a heading outline, breadcrumbs and text alternatives for images.
+          </li>
+        </ul>
+        <h3>The app</h3>
+        <ul>
+          <li>
+            Buttons, selects, dialogs and drawers come from one shared design system with built-in
+            focus styles.
+          </li>
+          <li>
+            Knobs are exposed as sliders to assistive technology, with their label, minimum, maximum
+            and current value. Arrow keys step them, Page Up and Page Down make bigger jumps, and
+            Home and End go to the limits.
+          </li>
+          <li>
+            Keyboard shortcuts cover undo and redo, preset slots, moving the selected block on the
+            grid with the arrow keys, and media playback. Press <kbd>?</kbd> in the app for the full
+            list.
+          </li>
+          <li>The EQ curve's bands announce their frequency, gain and Q as text.</li>
+          <li>
+            Guided tours walk through each view, can be closed with <kbd>Esc</kbd>, and are always
+            available again from the Help menu.
+          </li>
+        </ul>
+      </section>
+
+      <section aria-labelledby="gaps-title">
+        <h2 id="gaps-title">Known barriers</h2>
+        <ul>
+          <li>
+            <strong>3D visuals and cymatics.</strong> The animated scenes on this site and in the
+            VISUALS view are drawn on a canvas. On the site they are decorative and hidden from
+            screen readers; in the app, VISUALS is visual only. We haven't checked that every scene
+            stops moving when reduced motion is set.
+          </li>
+          <li>
+            <strong>Tab and notation rendering.</strong> The TABS view draws notation as graphics,
+            so screen readers can't read the music itself.
+          </li>
+          <li>
+            <strong>Knob values.</strong> Knobs announce their raw number, without the unit or the
+            formatted value you see on screen.
+          </li>
+          <li>
+            <strong>Pointer-first editing.</strong> Parts of the app were designed for mouse and
+            touch first and haven't been tested with the keyboard alone or with a screen reader.
+          </li>
+          <li>
+            <strong>Camera control</strong> needs a camera and body movement. It's an optional way
+            to control things that also have regular controls.
+          </li>
+        </ul>
+      </section>
+
+      <section aria-labelledby="checks-title">
+        <h2 id="checks-title">Planned checks</h2>
+        <p>
+          Automated axe and Lighthouse checks on every pull request are planned in{' '}
+          <a href={`${ISSUES_URL}/679`}>issue #679</a>. They aren't running yet. Automated tools
+          catch only part of the problems, so reports from people who use assistive technology
+          matter most.
+        </p>
+      </section>
+
+      <section aria-labelledby="report-title">
+        <h2 id="report-title">Report a barrier</h2>
+        <p>
+          If something on the site or in the app is hard or impossible to use, please tell us in a
+          GitHub issue. Start the title with “Accessibility:” and say what you were trying to do,
+          the page or view, your browser or app version, and any assistive technology you use.
+        </p>
+        <div class="actions">
+          <HardwareButton label="Report a barrier" href={reportUrl} variant="accent" size="small" />
+          <HardwareButton label="How to report a bug" href="/docs/help/report-a-bug" size="small" />
+        </div>
+        <Callout title="No GitHub account?">
+          <p>
+            Reporting needs a free GitHub account. If that's a barrier in itself, ask someone to
+            file it for you and mention this page.
+          </p>
+        </Callout>
+      </section>
+    </div>
+  </main>
+</Base>
+
+<style>
+  .narrow {
+    max-width: calc(860px + var(--gutter) * 2);
+  }
+
+  h1 {
+    margin: 0;
+    font-size: clamp(32px, 5vw, 52px);
+  }
+
+  .as-of {
+    font-family: var(--font-display);
+    font-size: 13px;
+  }
+
+  section {
+    margin-top: clamp(32px, 5vw, 56px);
+  }
+
+  h2 {
+    margin: 0 0 var(--sp-3);
+    font-size: clamp(22px, 3vw, 30px);
+  }
+
+  h3 {
+    margin: var(--sp-5) 0 var(--sp-2);
+    font-size: 13px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+
+  p,
+  li {
+    color: var(--ink-2);
+    line-height: 1.7;
+  }
+
+  ul {
+    margin: 0;
+    padding-left: 1.2em;
+  }
+
+  li + li {
+    margin-top: var(--sp-2);
+  }
+
+  strong {
+    color: var(--ink-1);
+  }
+
+  a {
+    color: var(--ink-1);
+    text-decoration-color: var(--accent);
+  }
+
+  .actions {
+    margin: var(--sp-4) 0;
+  }
+</style>

@@ -54,7 +54,7 @@ struct MetronomeClick {
   int32_t accent = 0;
 };
 
-class FxChain;  // pimpl around optional DragonflyRoomReverb + Chorus
+class FxChain;  // pimpl around optional RoomReverb + Chorus
 
 class MidiSynth {
  public:

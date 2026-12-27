@@ -5,13 +5,29 @@
 #include "openaxe/dsp/convolver.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
+#include <new>
 #include <vector>
 
 #include "test_harness.h"
 
 using openaxe::dsp::Convolver;
+
+namespace {
+// Counts heap allocations, to check that Process makes none.
+std::atomic<int> g_allocations{0};
+}  // namespace
+
+void* operator new(std::size_t size) {
+  g_allocations.fetch_add(1, std::memory_order_relaxed);
+  if (void* p = std::malloc(size > 0 ? size : 1)) return p;
+  throw std::bad_alloc();
+}
+void operator delete(void* p) noexcept { std::free(p); }
+void operator delete(void* p, std::size_t) noexcept { std::free(p); }
 
 namespace {
 
@@ -210,6 +226,119 @@ void TestResetStateDropsTailKeepsIr() {
   for (float sample : silence) OPENAXE_EXPECT(std::fabs(sample) < 1e-5f);
 }
 
+// A decaying noise IR scaled to unit energy, which is how the engine installs one.
+std::vector<float> MakeLongIr(int length, Lcg& rng) {
+  std::vector<float> ir(static_cast<size_t>(length));
+  double energy = 0.0;
+  for (size_t i = 0; i < ir.size(); ++i) {
+    ir[i] = rng.Next() * std::exp(-3.0f * static_cast<float>(i) / static_cast<float>(length));
+    energy += static_cast<double>(ir[i]) * ir[i];
+  }
+  const float scale = static_cast<float>(1.0 / std::sqrt(energy));
+  for (float& sample : ir) sample *= scale;
+  return ir;
+}
+
+// Run `input` in blocks whose size changes on every call, 1 to 700 samples.
+std::vector<float> RunVaryingBlocks(Convolver& conv, const std::vector<float>& input, Lcg rng) {
+  std::vector<float> out = input;
+  size_t offset = 0;
+  while (offset < out.size()) {
+    const size_t wanted = 1 + static_cast<size_t>((rng.Next() + 1.0f) * 349.5f);
+    const size_t n = std::min(wanted, out.size() - offset);
+    conv.Process(out.data() + offset, static_cast<int>(n));
+    offset += n;
+  }
+  return out;
+}
+
+double WorstDifference(const std::vector<float>& a, const std::vector<float>& b) {
+  double worst = 0.0;
+  for (size_t i = 0; i < a.size(); ++i) {
+    worst = std::max(worst, std::fabs(static_cast<double>(a[i]) - b[i]));
+  }
+  return worst;
+}
+
+// Long IRs use larger partitions further in. Lengths on both sides of each point
+// where a new size comes in, plus half a second and two seconds at 48 kHz.
+void TestLongIrs() {
+  Lcg rng{777};
+  for (const int length : {3071, 3072, 3073, 24000, 24575, 24576, 24577, 96000}) {
+    const std::vector<float> ir = MakeLongIr(length, rng);
+    Convolver conv;
+    conv.SetImpulseResponse(ir.data(), length);
+    OPENAXE_EXPECT(conv.ImpulseResponseLength() == length);
+
+    // An impulse that is not on a partition boundary returns every tap in place,
+    // then silence.
+    const size_t at = 1000;
+    std::vector<float> impulse(at + ir.size() + 10000, 0.0f);
+    impulse[at] = 1.0f;
+    std::vector<float> expected(impulse.size(), 0.0f);
+    std::copy(ir.begin(), ir.end(), expected.begin() + static_cast<std::ptrdiff_t>(at));
+    const double impulse_error = WorstDifference(RunVaryingBlocks(conv, impulse, rng), expected);
+    OPENAXE_EXPECT(impulse_error < 1e-6);
+
+    // Continuous noise, so every partition has input at once. Summing directly for
+    // every output would take minutes; 211 shares no factor with a partition size,
+    // so the outputs checked fall everywhere within one.
+    std::vector<float> noise(ir.size() + 14000);
+    for (float& sample : noise) sample = rng.Next();
+    conv.ResetState();
+    const std::vector<float> actual = RunVaryingBlocks(conv, noise, rng);
+    double noise_error = 0.0;
+    for (size_t n = 0; n < noise.size(); n += 211) {
+      double sum = 0.0;
+      const size_t taps = std::min(ir.size(), n + 1);
+      for (size_t k = 0; k < taps; ++k) sum += static_cast<double>(noise[n - k]) * ir[k];
+      noise_error = std::max(noise_error, std::fabs(actual[n] - sum));
+    }
+    OPENAXE_EXPECT(noise_error < 1e-5);
+
+    // The caller's block size must not change the result.
+    for (const int block : {64, 128, 441, 8192}) {
+      conv.ResetState();
+      OPENAXE_EXPECT(WorstDifference(RunBlocked(conv, noise, block), actual) < 1e-6);
+    }
+    std::printf("  %d-tap IR: worst error %.1e (impulse), %.1e (noise)\n", length, impulse_error,
+                noise_error);
+  }
+}
+
+// A reset can land while a large partition's work is part-way through. Nothing of
+// it may surface later: the convolver must behave like a new one.
+void TestResetMidwayThroughLongIr() {
+  Lcg rng{31};
+  const std::vector<float> ir = MakeLongIr(40000, rng);
+  std::vector<float> noise(50000);
+  for (float& sample : noise) sample = rng.Next();
+
+  Convolver fresh;
+  fresh.SetImpulseResponse(ir.data(), static_cast<int>(ir.size()));
+  const std::vector<float> expected = RunBlocked(fresh, noise, 128);
+
+  for (const size_t before : {4096u + 30u, 8192u + 2000u, 30001u}) {
+    Convolver conv;
+    conv.SetImpulseResponse(ir.data(), static_cast<int>(ir.size()));
+    RunBlocked(conv, std::vector<float>(noise.begin(), noise.begin() + static_cast<std::ptrdiff_t>(before)), 128);
+    conv.ResetState();
+    OPENAXE_EXPECT(WorstDifference(RunBlocked(conv, noise, 128), expected) == 0.0);
+  }
+}
+
+// Process runs on the audio thread, where an allocation can block.
+void TestProcessDoesNotAllocate() {
+  Lcg rng{8};
+  const std::vector<float> ir = MakeLongIr(40000, rng);
+  Convolver conv;
+  conv.SetImpulseResponse(ir.data(), static_cast<int>(ir.size()));
+  std::vector<float> buffer(100, 0.1f);
+  const int before = g_allocations.load();
+  for (int i = 0; i < 600; ++i) conv.Process(buffer.data(), 100);
+  OPENAXE_EXPECT(g_allocations.load() == before);
+}
+
 // Degenerate inputs must not crash or produce NaN.
 void TestEdgeCases() {
   Convolver conv;
@@ -236,6 +365,9 @@ int main() {
   TestUnalignedBlockSizesAreExactAndUndelayed();
   TestPassthroughWithoutIr();
   TestResetStateDropsTailKeepsIr();
+  TestLongIrs();
+  TestResetMidwayThroughLongIr();
+  TestProcessDoesNotAllocate();
   TestEdgeCases();
 
   return openaxe::test::g_failures == 0 ? 0 : 1;

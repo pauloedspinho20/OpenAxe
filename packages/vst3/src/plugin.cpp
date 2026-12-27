@@ -195,6 +195,16 @@ class OpenAxeWebViewControl : public iplug::igraphics::IWebViewControl {
 OpenAxePlugin::OpenAxePlugin(const iplug::InstanceInfo& info)
     : iplug::Plugin(info, iplug::MakeConfig(openaxe_vst3::params::HostParamCount(), kNumPresets)) {
   graph_ = openaxe_graph_create();
+  metronome_ = openaxe_metronome_create();
+  openaxe_set_bar_clock(graph_, metronome_);
+#ifdef VST3_API
+  // iPlug2 asks for nothing, and since VST 3.7 a host may then leave these out.
+  processContextRequirements.needTransportState()
+      .needTempo()
+      .needTimeSignature()
+      .needProjectTimeMusic()
+      .needBarPositionMusic();
+#endif
   editor_ = std::make_unique<openaxe_vst3::editor::Editor>(graph_);
 #ifdef OPENAXE_HAS_WEBVIEW
   bridge_ = std::make_unique<openaxe_vst3::VstBridge>(this, graph_);
@@ -301,7 +311,15 @@ OpenAxePlugin::~OpenAxePlugin() {
   bridge_.reset();
 #endif
   openaxe_graph_destroy(graph_);
+  openaxe_metronome_destroy(metronome_);
 }
+
+#ifdef OPENAXE_HAS_WEBVIEW
+// Every editor shell ends up here, before its page is gone.
+void OpenAxePlugin::OnUIClose() {
+  if (bridge_) bridge_->WindowClosed();
+}
+#endif
 
 #if defined(WEBVIEW_EDITOR_DELEGATE) && defined(OPENAXE_HAS_WEBVIEW)
 // The editor runs inside a GDK X-error trap for its whole lifetime - see
@@ -336,6 +354,7 @@ void* OpenAxePlugin::OpenWindow(void* pParent) {
 
 void OpenAxePlugin::CloseWindow() {
   VstLog("CloseWindow (delegate)");
+  OnUIClose();
   {
     openaxe_vst3::ScopedX11ErrorTrap trap;
     iplug::WebViewEditorDelegate::CloseWindow();
@@ -397,7 +416,9 @@ void OpenAxePlugin::OnReset() {
   // touches the heap or a large stack frame (issue #300 C2).
   EnsureScratch(bs);
   tap_.Clear();  // the retained window is from the previous configuration
+  std::lock_guard<std::recursive_mutex> lock(graph_mutex_);
   openaxe_reset(graph_, sr, bs);
+  openaxe_metronome_reset(metronome_, sr);
 }
 
 void OpenAxePlugin::EnsureScratch(int frames) const {
@@ -405,6 +426,7 @@ void OpenAxePlugin::EnsureScratch(int frames) const {
   if (frames <= scratch_frames_) return;
   scratch_frames_ = frames;
   scratch_in_.assign(static_cast<size_t>(kMaxChans) * static_cast<size_t>(frames), 0.0f);
+  scratch_click_.assign(static_cast<size_t>(frames), 0.0f);
   scratch_out_.assign(static_cast<size_t>(kMaxChans) * static_cast<size_t>(frames), 0.0f);
 }
 
@@ -425,7 +447,17 @@ void OpenAxePlugin::OnActivate(bool enable) {
   sample_rate_.store(sr, std::memory_order_release);
   max_block_size_.store(effective_bs, std::memory_order_release);
   EnsureScratch(effective_bs);
+  std::lock_guard<std::recursive_mutex> lock(graph_mutex_);
   openaxe_reset(graph_, sr, effective_bs);
+  openaxe_metronome_reset(metronome_, sr);
+}
+
+void OpenAxePlugin::FollowHostTransport() {
+  const iplug::ITimeInfo& time = mTimeInfo;
+  // iPlug2 leaves -1 where the host said nothing; bars then count from the song's start.
+  const bool placed = time.mPPQPos != -1.0 || time.mLastBar != -1.0;
+  openaxe_metronome_set_host(metronome_, time.mTransportIsRunning && placed, time.mTempo, time.mNumerator,
+                             time.mDenominator, time.mPPQPos, time.mLastBar == -1.0 ? 0.0 : time.mLastBar);
 }
 
 void OpenAxePlugin::SetInputChannelModeName(const std::string& name) {
@@ -439,11 +471,16 @@ std::string OpenAxePlugin::InputChannelModeNameValue() const {
 }
 
 void OpenAxePlugin::ProcessBlock(iplug::sample** inputs, iplug::sample** outputs, int nFrames) {
+  struct Inside {
+    std::atomic<uint64_t>& steps;
+    explicit Inside(std::atomic<uint64_t>& s) : steps(s) { steps.fetch_add(1); }
+    ~Inside() { steps.fetch_add(1); }
+  } const inside(process_steps_);
   // Suspend handshake: control thread raised suspend_requested_ before
   // mutating the graph. Acknowledge and silence this block so no
   // openaxe_process runs concurrently with that mutation (port of
-  // RtProcessCallback's suspend branch in apps/desktop/src/audio.cpp).
-  if (suspend_requested_.load(std::memory_order_acquire)) {
+  // RtProcessCallback's suspend branch in packages/shared/audio/audio.cpp).
+  if (suspend_requested_.load()) {
     suspend_ack_.fetch_add(1, std::memory_order_release);
     ZeroOutputs(outputs, NOutChansConnected(), nFrames);
     return;
@@ -477,6 +514,7 @@ void OpenAxePlugin::ProcessBlock(iplug::sample** inputs, iplug::sample** outputs
     if (outputs[c]) std::memset(outputs[c], 0, static_cast<size_t>(nFrames) * sizeof(iplug::sample));
   }
   ScopedDenormalDisable denormalGuard;
+  FollowHostTransport();
 
   // iplug::sample is double on macOS, core expects float. Convert through the
   // preallocated scratch — the per-chunk ceiling is min(host block size,
@@ -515,6 +553,12 @@ void OpenAxePlugin::ProcessBlock(iplug::sample** inputs, iplug::sample** outputs
     }
 
     openaxe_process(graph_, inPtrs, coreChansIn, outPtrs, nChansOut, frames);
+    // The Looper's count-in; silent at any other time, as the metronome itself is off.
+    openaxe_metronome_render(metronome_, scratch_click_.data(), nullptr, frames);
+    for (int c = 0; c < nChansOut; ++c) {
+      if (!outPtrs[c]) continue;
+      for (int i = 0; i < frames; ++i) outPtrs[c][i] += scratch_click_[static_cast<size_t>(i)];
+    }
 
     // Capture the window the UI's meters/scope/tuner read (issue #300 E4c).
     // Both sides come from the float scratch, so this is a straight copy into a
@@ -544,8 +588,13 @@ bool OpenAxePlugin::BeginSuspend() const {
   // idle (host stopped), we'll time out — mutation is still safe because
   // no process() is running anyway. Timeout mirrors desktop's 2s window.
   const unsigned before = suspend_ack_.load(std::memory_order_acquire);
-  suspend_requested_.store(true, std::memory_order_release);
-  for (int i = 0; i < 2000; ++i) {
+  suspend_requested_.store(true);
+  // A host found idle before that has not called since: do not sit out the whole
+  // timeout for every change. If it starts now, ProcessBlock sees the flag; this and
+  // its counter are sequentially consistent, so one of the two always notices.
+  const uint64_t steps = process_steps_.load();
+  const int tries = steps == idle_at_.load() ? 25 : 2000;
+  for (int i = 0; i < tries; ++i) {
     if (suspend_ack_.load(std::memory_order_acquire) > before) return true;
     // First few spins are cheap (hosts call ProcessBlock every few ms); yield
     // before sleeping so sub-ms handoffs don't burn 1ms each.
@@ -556,6 +605,8 @@ bool OpenAxePlugin::BeginSuspend() const {
   // (desktop's fallback stops the stream first; there's no stream to stop
   // here, but the guarantee "no process() in flight" holds as long as the
   // host honourably doesn't call ProcessBlock while suspended).
+  const uint64_t now = process_steps_.load();
+  idle_at_.store(now == steps && now % 2 == 0 ? now : kNotIdle);
   return false;
 }
 
@@ -652,27 +703,24 @@ std::vector<std::string> OpenAxePlugin::GetMissingAssets() const {
   return openaxe_vst3::state::MissingAssets(graph_);
 }
 
+// The loaders pause audio themselves, and only if they must (issue #730).
 int OpenAxePlugin::LoadNamModelFromPath(int32_t block_id, const std::string& path, std::string* error) {
-  int res = static_cast<int>(openaxe_vst3::assets::LoadResult::UnknownBlock);
-  WithSuspend([&] { res = static_cast<int>(openaxe_vst3::assets::LoadNamModelFromPath(graph_, block_id, path, error)); });
-  return res;
+  const auto live = Live();
+  return static_cast<int>(openaxe_vst3::assets::LoadNamModelFromPath(graph_, block_id, path, error, &live));
 }
 int OpenAxePlugin::LoadNamModelFromJson(int32_t block_id, const std::string& json, std::string* error) {
-  int res = static_cast<int>(openaxe_vst3::assets::LoadResult::UnknownBlock);
-  WithSuspend([&] { res = static_cast<int>(openaxe_vst3::assets::LoadNamModelFromJson(graph_, block_id, json, error)); });
-  return res;
+  const auto live = Live();
+  return static_cast<int>(openaxe_vst3::assets::LoadNamModelFromJson(graph_, block_id, json, error, &live));
 }
 int OpenAxePlugin::LoadIrWavFromPath(int32_t block_id, const std::string& path, std::string* error) {
-  int res = static_cast<int>(openaxe_vst3::assets::LoadResult::UnknownBlock);
-  WithSuspend([&] { res = static_cast<int>(openaxe_vst3::assets::LoadIrWavFromPath(graph_, block_id, path, error)); });
-  return res;
+  const auto live = Live();
+  return static_cast<int>(openaxe_vst3::assets::LoadIrWavFromPath(graph_, block_id, path, error, &live));
 }
-int OpenAxePlugin::LoadIrWavFromBytes(int32_t block_id, const std::vector<uint8_t>& wav_bytes, std::string* error) {
-  int res = static_cast<int>(openaxe_vst3::assets::LoadResult::UnknownBlock);
-  WithSuspend([&] {
-    res = static_cast<int>(openaxe_vst3::assets::LoadIrWavFromBytes(graph_, block_id, wav_bytes.data(), wav_bytes.size(), error));
-  });
-  return res;
+int OpenAxePlugin::LoadIrWavFromBytes(int32_t block_id, const std::vector<uint8_t>& wav_bytes, std::string* error,
+                                      int32_t channel, const openaxe::AssetSource& source) {
+  const auto live = Live();
+  return static_cast<int>(openaxe_vst3::assets::LoadIrWavFromBytes(graph_, block_id, wav_bytes.data(),
+                                                                   wav_bytes.size(), error, &live, channel, source));
 }
 int OpenAxePlugin::PickAndLoadNamModel(int32_t block_id, std::string* error) {
   auto path = openaxe_vst3::assets::PickNamFile();
@@ -844,9 +892,13 @@ void OpenAxePlugin::ProcessMidiMsg(const iplug::IMidiMsg& msg) {
   int size = 3;
   // PC has only 2 bytes; the third is unused but core's parser tolerates it.
   if ((msg.mStatus & 0xF0) == 0xC0) size = 2;
-  // Core returns 0 = not a trigger / no binding, 1 = dispatched, 2 = learn
-  // completed — we don't need to act on it here (the core already applied).
-  openaxe_midi_handle_message(graph_, data, size, msg.mOffset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
+  // Core changes scene by itself (issue #712), so a pedal works with the window
+  // closed. What it cannot do, such as loading a preset, the window does with
+  // the copy it gets here.
+  if (msg.mStatus >= 0x80 && msg.mStatus < 0xF0) host_midi_.Push(msg.mStatus, msg.mData1, msg.mData2);
+  if (!openaxe_vst3::IsHeldBack(HeldMidi(), msg.mStatus, msg.mData2)) {
+    openaxe_midi_handle_message(graph_, data, size, msg.mOffset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
+  }
   // The note path into synth blocks (#593), alongside the mapping path. The
   // exact byte count matters here (it parses with running status):
   // program change and channel pressure carry one data byte, system

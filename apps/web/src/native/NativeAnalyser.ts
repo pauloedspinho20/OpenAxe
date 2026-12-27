@@ -49,8 +49,8 @@ function bitReversalTable(n: number): Uint32Array | null {
 
 /**
  * A Web Audio-free stand-in for the `AnalyserNode` the shared UI components
- * consume. Implements exactly the narrow surface LiveMeter / Tuner / BlockCard /
- * BlockHighlight / audioArt use (`fftSize`, `frequencyBinCount`,
+ * consume. Implements exactly the narrow surface an analyser consumer
+ * such as LiveMeter or Tuner needs (`fftSize`, `frequencyBinCount`,
  * `context.sampleRate`, `getFloatTimeDomainData`, `getByteTimeDomainData`,
  * `getByteFrequencyData`), fed by a synchronous sample source - the C++ side's
  * monitor taps for the real output/input, or a synthetic sine scaled to a
@@ -59,8 +59,8 @@ function bitReversalTable(n: number): Uint32Array | null {
  * That surface is no longer a claim in a comment: NativeAnalyser.test.ts scans
  * the shared components for every `…analyser.<member>` access and fails if one
  * is missing here. The guard exists because the first version of this class
- * covered only the time domain, so `AudioReactiveArt`'s getByteFrequencyData
- * call threw on the first p5 frame after power-on and left every audio-reactive
+ * covered only the time domain, so a component's getByteFrequencyData
+ * call threw on its first frame after power-on and left every audio-reactive
  * visual in the desktop shell frozen for the rest of the session (issue #114).
  *
  * No AudioContext, no AudioNode, no Web Audio anywhere in the desktop path.
@@ -73,7 +73,7 @@ export class NativeAnalyser {
   readonly smoothingTimeConstant: number
   private readonly read: () => Float32Array
   // Frequency-domain scratch, allocated once: getByteFrequencyData runs inside
-  // a 45fps p5 draw loop and must not allocate per frame.
+  // a component's draw loop and must not allocate per frame.
   private readonly window: Float32Array
   private readonly reverse: Uint32Array | null
   private readonly re: Float32Array

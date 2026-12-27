@@ -25,8 +25,8 @@ struct WavAudio {
 //
 // Supported: RIFF/WAVE with 8/16/24/32-bit integer PCM or 32/64-bit IEEE float
 // data, any channel count, including WAVE_FORMAT_EXTENSIBLE. Unknown chunks are
-// skipped. Anything else - a truncated file, a compressed codec, no data chunk -
-// returns nullopt rather than throwing or guessing.
+// skipped. Anything else - a truncated file, a compressed codec, no data chunk, a
+// sample rate outside 8 to 768 kHz - returns nullopt rather than throwing or guessing.
 //
 // Multi-channel input is averaged down to mono (rather than dropping channels) as
 // IR convolution here is mono; `source_channels` reports what the file held.

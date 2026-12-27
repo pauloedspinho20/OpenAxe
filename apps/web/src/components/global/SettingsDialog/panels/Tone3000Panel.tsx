@@ -25,7 +25,7 @@ export function Tone3000Panel({ jobs }: { jobs: Tone3000Jobs }) {
 
   return (
     <>
-      <section className={styles.section}>
+      <section className={styles.section} data-tour="settings-tone3000">
         <span className={`label ${styles.sectionLabel}`}>Tone3000 Account</span>
         <div className={styles.row}>
           <p className={styles.sectionHint}>
@@ -56,7 +56,7 @@ export function Tone3000Panel({ jobs }: { jobs: Tone3000Jobs }) {
           <HardwareButton
             label={
               factoryProgress
-                ? `Downloading ${factoryProgress.done}/${factoryProgress.total}…`
+                ? `Downloading ${factoryProgress.done}/${factoryProgress.total}`
                 : 'Download Factory Pack'
             }
             disabled={
@@ -74,9 +74,8 @@ export function Tone3000Panel({ jobs }: { jobs: Tone3000Jobs }) {
           <div className={styles.confirmBox}>
             <FactoryPackDisclosure />
             <p className={styles.confirmText}>
-              This writes the pack&rsquo;s presets into their preset-bank slots, replacing whatever
-              is in those slots now. Your other slots, scenes and saved presets are left alone, and
-              nothing already downloaded is fetched again.
+              This puts the pack&rsquo;s presets in the first empty places of your preset list. Your
+              own presets are left alone, and nothing already downloaded is fetched again.
             </p>
             <div className={styles.actions}>
               <HardwareButton
@@ -104,7 +103,7 @@ export function Tone3000Panel({ jobs }: { jobs: Tone3000Jobs }) {
               .slice(0, 3)
               .map((f) => `${f.name}: ${f.error}`)
               .join('; ')}
-            {factorySummary.failed.length > 3 ? '…' : ''}
+            {factorySummary.failed.length > 3 ? '' : ''}
           </p>
         )}
         {factoryError && <p className={styles.errorText}>{factoryError}</p>}
@@ -150,9 +149,9 @@ export function Tone3000Panel({ jobs }: { jobs: Tone3000Jobs }) {
         {accountProgress && (
           <p className={styles.sectionHint}>
             {accountProgress.status === 'fetching_models'
-              ? `Fetching models for ${accountProgress.toneTitle}…`
+              ? `Fetching models for ${accountProgress.toneTitle}`
               : accountProgress.status === 'downloading'
-                ? `Downloading ${accountProgress.toneTitle}…`
+                ? `Downloading ${accountProgress.toneTitle}`
                 : `${accountProgress.toneTitle} — ${accountProgress.status}`}{' '}
             {accountProgress.currentTone}/{accountProgress.totalTones} tones
           </p>
@@ -167,7 +166,7 @@ export function Tone3000Panel({ jobs }: { jobs: Tone3000Jobs }) {
         {accountSummary && accountSummary.errors.length > 0 && (
           <p className={styles.errorText}>
             {accountSummary.errors.slice(0, 3).join('; ')}
-            {accountSummary.errors.length > 3 ? '…' : ''}
+            {accountSummary.errors.length > 3 ? '' : ''}
           </p>
         )}
         <PanelMessages status={jobs.accountStatus} error={jobs.accountError} />

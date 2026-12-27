@@ -4,6 +4,20 @@
   gap: var(--sp-4);
 }
 
+/* Stays in reach while the list scrolls under it, and covers the dialog's top padding. */
+.search {
+  position: sticky;
+  top: calc(-1 * var(--sp-4));
+  z-index: 1;
+  margin: calc(-1 * var(--sp-4)) 0 calc(-1 * var(--sp-2));
+  padding: var(--sp-4) 0 var(--sp-2);
+  background: var(--panel);
+}
+
+.search input {
+  width: 100%;
+}
+
 .group {
   display: flex;
   flex-direction: column;

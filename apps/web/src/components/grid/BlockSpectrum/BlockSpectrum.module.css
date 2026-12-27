@@ -4,13 +4,31 @@
   gap: var(--sp-2);
 }
 
+.plotRow {
+  display: flex;
+  gap: var(--sp-2);
+}
+
 .plot {
   position: relative;
+  flex: 1;
+  min-width: 0;
   height: 160px;
   background: var(--panel-recessed);
   border-radius: var(--r-sm);
   box-shadow: var(--shadow-recessed);
   overflow: hidden;
+}
+
+.plotTall {
+  height: 220px;
+  /* Unlike hidden, cannot be scrolled when a handle at the edge takes focus. */
+  overflow: clip;
+}
+
+/* The middle of the plot belongs to the curve. */
+.plotTall .empty {
+  inset: auto 0 18px;
 }
 
 .canvas {
@@ -63,6 +81,5 @@
   color: var(--accent);
 }
 .keyCurve {
-  border-top-style: dashed;
-  border-top-width: 1px;
+  color: var(--ink-1);
 }

@@ -20,27 +20,24 @@ APIs (web via Emscripten/WASM, desktop, VST3/CLAP/AU/AAX, iOS, Android).
   model loading, sample-rate-aware reset, real-time process, input/output
   level calibration (dBu), loudness, and slim-size quality control as a
   clean C++ class (`openaxe::dsp::NamAmp`).
-- **All four algorithmic reverbs** (`include/openaxe/dsp/dragonfly_{hall,room,plate,early_reflections}_reverb.h`
-  - matching `src/dsp/*.cpp`) — permissive-licensed clean-room DSP (issue
-    #372 replaced the former Dragonfly Reverb/GPLv3 wrappers, keeping the
-    same class names and parameter surfaces): `DragonflyHallReverb`
-    (18 params: dry/early/late levels, size, width, predelay, diffuse,
+- **All four algorithmic reverbs** (`include/openaxe/dsp/{hall_reverb,room_reverb,plate_reverb,early_reflections}.h`
+  - matching `src/dsp/*.cpp`) — hand-written, permissively licensed DSP
+    (issues #372 and #618): `HallReverb`
+    (20 params: dry/early/late levels, size, width, predelay, diffuse,
     low/high cut+crossover+multiplier, spin, wander, decay, early send,
-    modulation), `DragonflyRoomReverb` (17 params, its own
-    size/damping/boost controls), `DragonflyPlateReverb` (9 params, including
+    modulation, overall wet level, ducking), `RoomReverb` (19 params, its own
+    size/damping/boost controls), `PlateReverb` (11 params, including
     an algorithm voicing switch), and
-    `DragonflyEarlyReflections` (7 params, no late-reverb tail — just the
-    discrete early-reflection cluster). Stereo. The file/class names keep
-    their `dragonfly_*` spelling for param-schema/preset stability, but no
-    Dragonfly/DPF/freeverb3 code remains — the Pro link set contains no
-    GPL/LGPL translation unit.
+    `EarlyReflections` (9 params, no late-reverb tail — just the
+    discrete early-reflection cluster). Stereo. They use no third-party
+    code — the Pro link set contains no GPL/LGPL translation unit.
 - **Real-time audio engine + full `extern "C"` API** (issue #14's follow-up
   PR): `include/openaxe/engine.h` + `src/engine.cpp` add
   `openaxe::engine::AudioEngine`, a layer on top of `GraphRig` that gives
   each block a live DSP object (NAM for the 5 amp-family kinds, one of the
   4 permissive reverb algorithms for `kReverb`, one of the 5 DSPark effects for
-  `kCompressor`/`kEq`/`kNoiseGate`/`kTremolo`/`kPhaser`, hand-written wrappers for
-  `kFlanger`/`kDelay`, DaisySP's chorus for `kChorus`, and passthrough
+  `kCompressor`/`kEq`/`kNoiseGate`/`kTremolo`/`kPhaser`, hand-written DSP for
+  `kChorus`/`kFlanger`/`kDelay`, and passthrough
   for `kCab`/`kMixer`, which aren't DSP effect kinds), pre-allocated
   buffers, and real column-ordered signal routing.
   `include/openaxe/api.h` + `src/api.cpp`
@@ -49,7 +46,7 @@ APIs (web via Emscripten/WASM, desktop, VST3/CLAP/AU/AAX, iOS, Android).
   get/set/info, NAM model management, reverb algorithm choice, and metering.
 - **Compressor, EQ, Noise Gate, Tremolo** (`include/openaxe/dsp/{compressor,equalizer,noise_gate,tremolo}.h`
   - matching `src/dsp/*.cpp`) — four DSPark processors wrapped behind the same
-    thin-class interface as the Dragonfly reverbs, via a generic adapter
+    thin-class interface as the reverbs, via a generic adapter
     (`src/dsp/internal/dspark_wrapper.h`) that any future DSPark effect plugs
     into with just a param table. `Compressor` (7 params: threshold/ratio/
     attack/release/knee/makeup_gain/character — Clean/Opto/FET/Varimu),
@@ -61,14 +58,11 @@ APIs (web via Emscripten/WASM, desktop, VST3/CLAP/AU/AAX, iOS, Android).
     native Web Audio nodes — wired to the web app via `apps/web/public/
 wasm-core/{compressor,eq,noiseGate,tremolo}Worklet.js` and the matching
     TS classes.
-- **Chorus** (`include/openaxe/dsp/chorus.h` + `src/dsp/chorus.cpp`) — wraps
-  the MIT-licensed chorus from [`electro-smith/DaisySP`](https://github.com/electro-smith/DaisySP)
-  (`third_party/daisysp`, its `Source/Effects/chorus.{h,cpp}`) behind the same
-  thin-class interface, replacing a hand-rolled single-voice implementation
-  (issue #359). 5 params: rate/depth/delay/feedback/stereo. DaisySP's internal
-  equal wet/dry mix and pan/gain scaling are stripped in the wrapper so the
-  engine's own `mix` knob owns the blend; `stereo` sweeps the right channel's
-  LFO at a slightly higher rate for drift-based width, or collapses to mono.
+- **Chorus** (`include/openaxe/dsp/chorus.h` + `src/dsp/chorus.cpp`) — native
+  modulated delay built on `internal::VariableDelay` (issue #622), replacing
+  the earlier DaisySP wrapper. 5 params: rate/depth/delay/feedback/stereo.
+  Output is wet-only, so the engine's own `mix` knob owns the blend; `stereo`
+  holds the right channel's LFO 90° ahead of the left, or collapses to mono.
 - **Phaser** (`include/openaxe/dsp/phaser.h` + `src/dsp/phaser.cpp`) — wraps
   `dspark::Phaser` through the same `DsparkEffect` adapter as the Compressor,
   voiced as an MXR Phase 90 (issue #317): the EVH pedal's circuit with its
@@ -123,19 +117,56 @@ obvious failure.
 `tone_stack_test` measures the stack's actual frequency response - each band
 boosting and cutting its own region while leaving the others alone, holding at
 96kHz, and staying bit-exact while flat.
-`dragonfly_{hall,room,plate,early_reflections}_reverb_test` each sweep every
+`{hall_reverb,room_reverb,plate_reverb,early_reflections}_test` each sweep every
 one of that algorithm's parameters to their min/max and process a real
 stereo impulse through it, asserting a genuine non-silent, finite reverb
-tail comes out. `dragonfly_all_algorithms_test` constructs and processes
-audio through all four algorithms in one executable (retained from the old
-symbol-isolation regression test — each algorithm is now its own clean-room
-TU, so the duplicate-symbol hazard it guarded no longer exists). `compressor_test`/`equalizer_test`/`noise_gate_test`/
+tail comes out. `reverb_all_algorithms_test` constructs and processes
+audio through all four algorithms in one executable. `compressor_test`/`equalizer_test`/`noise_gate_test`/
 `tremolo_test` do the same parameter-sweep + real-audio pattern for the four
 DSPark wrappers (a loud sine comes out measurably compressed/gated/modulated,
 a band boost measurably louder than a cut, silence measurably crushed), and
 `engine_test`'s DSPark case + `api_realtime_test`'s `TestEndToEndDsparkRig`
 run all four kinds in a chain through the engine and the full `extern "C"`
 surface.
+
+## Channels (issues #727, #728)
+
+After `openaxe_enable_channels`, every amp, amp+cab, pedal, outboard, space and
+cab block holds four channels, each with its own model or IR, params, calibration
+and I/O trims. A scene keeps only the block's channel and bypass, so an edit is heard in
+every scene on that channel. A channel never used before starts as a copy and
+shares the loaded model or IR until it gets another.
+
+A switch is over within 50 ms, counted from the buffer that sees it: the new
+model listens unheard for 40 ms, because an idle one still holds old audio, then
+fades in over 10 ms. Only then do two models run at once. If that would take
+more than 80% of the time available, as measured, the block fades out and back
+in over the same 50 ms instead. Channels that share a model only move their
+knobs. All channels of a block come out equally late, bypass included, however
+many of them run behind a resampler, and that delay counts in the routing.
+
+A cab starts a switch with its tails cleared. An IR longer than the 40 ms is
+therefore still filling up after the fade, as if the notes before the switch had
+not been played into it. An amp and a cab that change in the same scene change
+fade over the same samples.
+
+The rig document stores all four as version 3, see below.
+
+### Loading while it plays (issue #730)
+
+`openaxe_asset_begin_model` / `_ir_wav` / `_ir` make a model or IR ready away from the
+rig, in small steps: `openaxe_asset_step` never takes much of a 128-frame buffer in
+the web build (0.7 ms at most on an M-series Mac, for A1, A2 and a 10 second IR).
+`openaxe_asset_commit` then puts it in a channel, without a suspend, and a channel that
+plays crossfades to it. It asks for a suspend only where channels are off, or where the
+block would come out later than before. `openaxe_set_channel_loading` marks a channel
+whose asset is on its way: choosing it keeps the old sound until the commit.
+`openaxe_clear_channel` empties one that no scene is on.
+
+- **Web:** the worklet does one step per buffer while audio runs, so a model takes 170 to
+  240 ms instead of stopping the sound for 30 to 50.
+- **Desktop and plugin:** `packages/shared/include/openaxe/live_load.h` does the steps on
+  the calling thread. A rig without channels still pauses, for the commit alone.
 
 ## Rig state wire format (issues #119, #120)
 
@@ -208,11 +239,40 @@ Field notes:
   params carry its loaded model's dBu calibration. They are serialized only
   while actually set (model-defined or user-written); restoring them cannot
   fabricate an override over whatever model gets loaded later.
+- **Scenes** (issue #711) make it `"schemaVersion": 2`; a rig without them is
+  still written as 1, and both load. The root gains `"activeScene": 0..7` and
+  `"scenes"`, eight `{"level": 1.0}` objects, with a `"name"` when the UI gave them one. Each block gains `"scenes"` too:
+  eight objects with that scene's `bypass`, `inputTrim`, `outputTrim`,
+  `relayMuted`, `reverbAlgorithm` / `delayModel`, `synthConfig` and `params`,
+  which then no longer appear on the block itself. What all scenes share stays
+  there: the asset, relay link and an amp's `input_level`, `output_level` and
+  `slim_size`. On load the block's own fields apply to every scene first, so a
+  missing or damaged entry falls back to them. Builds from before scenes refuse
+  version 2 rather than load it wrongly.
+- **Channels** (issue #729) make it `"schemaVersion": 3`; a rig without them is
+  still written as 1 or 2, and all three load. Each block that has channels gains
+  `"channels"`, four entries for A to D with that channel's `inputTrim`,
+  `outputTrim`, `model` or `ir`, and all its `params`, calibration and slim size
+  included. An entry is `null` for a channel never used. Its `"scenes"` then hold
+  only `"channel": "A".."D"` and `bypass`; in a rig without scenes, those two are
+  on the block. Embedded assets move to the root's `"assets"`, base64 by SHA-256:
+  `{"<hash>": "<payload>"}`, once for every channel and block whose `hash` names
+  it. A letter the document has no channel for plays A, and an asset that cannot be
+  found leaves only its own channel empty. Builds from before channels refuse
+  version 3. Version 1 and 2 documents open with channels too (issue #732): a
+  block's one setting is channel A, and the different settings its scenes use
+  become A to D. More than four need a second copy of the block next to it; when
+  the grid has no room, the first four stay and `openaxe_state_changed_scenes`
+  names the scenes that lost theirs. The rules are in `channel_convert.cpp`,
+  with examples in `tests/data/channel_conversion.json`.
 - **`automationSlots`** (issue #121, optional) maps automation slots to the
   blocks they are bound to: `{"3": {"blockId": "0"}, "11": {"blockId": "1"}}`.
   Slot 0 is permanently the master bus and never appears; values don't ride
   here (they live in each block's own symbol-keyed params). Restored after
-  blocks exist; dangling or malformed entries skip with a count. See
+  blocks exist; dangling or malformed entries skip with a count. With scenes, a
+  reverb's entry also names the `reverbAlgorithm` whose knobs the slot moves:
+  they reach the same knobs of whichever algorithm a scene uses, by symbol, and
+  do nothing where it has none. See
   packages/vst3/README.md's design note for the slot model itself.
 
 ### Embedded assets (issue #120)
@@ -266,6 +326,10 @@ they hit the issue #69 size ceilings on load, now enforced inside the core
 WAV) rather than only in each front end. The decoder checks the decoded size
 before allocating.
 
+A small WAV can still describe a long IR, so its length is bounded too. A cab IR is
+cut at `kMaxIrSeconds` (10 s) with a short fade, however it arrives, and `DecodeWav`
+refuses header sample rates outside 8 to 768 kHz.
+
 Cost: every amp-family block retains its capture's full source JSON and every
 cab block its WAV bytes - a few MB per block. That is the price of a saved rig
 that restores self-contained on a machine that has never seen the files, and
@@ -294,7 +358,7 @@ a `schemaVersion` get exactly the interpretation `RigBlock.ts` +
   family's calibration params (which canonical documents carry under those
   same names only when genuinely calibration).
 - Reverb blocks' UI abstractions (`roomSize`, `damping`, `width`, `predelay`,
-  `spin`, `wander`, `earlySend`, `dryLevel`) route through the core's
+  `spin`, `wander`, `earlySend`, `dryLevel`, `wetLevel`, `duck`) route through the core's
   `ReverbControl` mapping; the algorithm select arrives as
   `params.reverbAlgorithm`.
 - Delay blocks' `params.model` may be the select string
@@ -330,19 +394,16 @@ binding documents.
 
 ## Vendored third-party DSP libraries
 
-All added as git submodules under `third_party/`, and all wired into the
-build — every one backs a real effect kind:
+All added as git submodules under `third_party/`:
 
 | Path       | Upstream                                                                                | License | Wired into the build?                                              |
 | ---------- | --------------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------ |
 | `nam-core` | [`sdatkinson/NeuralAmpModelerCore`](https://github.com/sdatkinson/NeuralAmpModelerCore) | MIT     | **Yes** — see `nam_amp.cpp` above                                  |
 | `dspark`   | [`CristianMoresi/DSPark`](https://github.com/CristianMoresi/DSPark)                     | MIT     | **Yes** — Compressor/Equalizer/NoiseGate/Tremolo/Phaser, see above |
-| `daisysp`  | [`electro-smith/DaisySP`](https://github.com/electro-smith/DaisySP)                     | MIT     | **Yes** — Chorus (its `Source/Effects/chorus.{h,cpp}`), see above  |
 
 The reverb algorithms (hall/room/plate/early-reflections/spring) are
-hand-written and vendor nothing (issue #372 removed the former
-`dragonfly-reverb` GPLv3 submodule and its nested `dpf`, so the Pro link
-set contains no GPL/LGPL translation unit).
+hand-written and vendor nothing, so the Pro link set contains no GPL/LGPL
+translation unit.
 
 Only one of these libraries vendors its own nested submodules —
 after cloning this repo, run:
@@ -403,7 +464,7 @@ differ everywhere and could only ever be noise.
 
 The band tolerance is level-dependent for the same reason, and the figures come
 from a measurement rather than a guess: the harness' first Linux/GCC run against
-macOS/clang references drifted in one case of 25 — Dragonfly's room reverb,
+macOS/clang references drifted in one case of 25 — the room reverb,
 whose recursive feedback network compounds a libm difference over the render —
 and only in bands 47–63 dB down. Bands carrying real energy are held to 1 dB;
 bands below −45 dB relative get 6 dB, which costs no sensitivity that matters
@@ -411,6 +472,13 @@ because a change big enough to hear moves the loud bands and the level metrics
 too. Both figures are re-checked against deliberately injected regressions.
 
 Re-blessing is documented in [`CONTRIBUTING.md`](../../CONTRIBUTING.md#changing-how-an-effect-sounds).
+
+`tests/dsp_quality_test.cpp` (helpers in `tests/dsp_quality.h`) covers what the
+fingerprint cannot: noise on quiet signals, a Mix below 100%, a block that has run
+and then settled, a param crossing the value that switches a stage in, DC, and
+aliasing. Add a row when you change an effect. A row that names an issue is a known
+fault: it has to keep failing until the fix lands, and then the test asks for the
+marker to be removed.
 
 ## Non-goals (not yet — tracked for follow-up work)
 
@@ -421,13 +489,8 @@ Re-blessing is documented in [`CONTRIBUTING.md`](../../CONTRIBUTING.md#changing-
   (add/remove/connect/disconnect) and NAM model loading are not claimed safe
   to call concurrently with `Process()` — no real host drives this from an
   audio thread yet (native tests + two browser AudioWorklets, see below).
-- WASM/browser UI wiring beyond Reverb — NAM model loading, metering, and
-  reverb algorithm switching aren't wired into the web app yet
-  (`apps/web/public/wasm-core/dragonflyReverbWorklet.js`, built on the
-  shared `openAxeEffectBase.js`, only calls
-  `create`/`add_block`/`connect`/`reset`/`process`/`set_param`).
-- iOS/Android: still unverified, those toolchains aren't installed in this
-  environment.
+- iOS is still unverified. Android builds but hasn't run on a device yet (issue
+  #559).
 
 ## Build verification status
 
@@ -449,15 +512,28 @@ target (empty `src/wasm_entry.cpp`, no `main()` needed for the
 `MODULARIZE=1` factory-function pattern) links it and gets the actual
 Emscripten treatment. `scripts/build-core-wasm.sh` builds it and copies the
 output into `apps/web/public/wasm-core/`, where
-`dragonflyReverbWorklet.js` (a real `AudioWorkletProcessor`) calls into it.
-Only 7 of the 20 `extern "C"` functions are exported so far (see
-`CMakeLists.txt`'s `EXPORTED_FUNCTIONS` list) — enough for one graph with
-one Reverb block; extend that list as more of the ABI gets used from the
-browser.
+`openAxeRigWorklet.js` (a real `AudioWorkletProcessor`) calls into it.
+The exported functions are `CMakeLists.txt`'s `EXPORTED_FUNCTIONS` list;
+extend it as more of the ABI gets used from the browser.
 
-**iOS/Android: still unverified** — those toolchains aren't installed in
-this environment. The iOS/Android branches in `CMakeLists.txt` are unchanged
-from #13's scaffold and remain authored-but-untested.
+**Android: builds, not yet run on a device (issue #559).** NDK r30 compiles the
+full engine and every test for `arm64-v8a` and `x86_64`, and the archive links
+into a shared library the way the app's JNI library will. With a phone or an
+emulator connected through `adb`:
+
+```bash
+bash scripts/android-core-test.sh              # build, push, run every test
+bash scripts/android-core-test.sh nam_amp api_ # only the tests matching a name
+bash scripts/android-core-test.sh --bench      # CPU time of NAM models per buffer
+bash scripts/android-core-test.sh --build-only # no device needed
+```
+
+The Android build sets `-fsigned-char`: `char` is unsigned by default on ARM
+Android, unlike every other target, and NAM's resampler refuses to compile that
+way.
+
+**iOS: still unverified.** The iOS branch in `CMakeLists.txt` is unchanged from
+#13's scaffold.
 
 ### A gotcha worth knowing if you extend this
 
@@ -473,17 +549,7 @@ semantics, e.g. `$<LINK_LIBRARY:WHOLE_ARCHIVE,openaxe_core>` (CMake
 3.24+, portable across GNU/Apple/MSVC linkers) — see `tests/CMakeLists.txt`
 for the pattern `nam_amp_test` uses.
 
-**Reverb history (issue #372): builds before it wrapped Dragonfly Reverb
-(GPLv3/freeverb3), which needed four build fixes — a C++14 override per
-algorithm (dynamic exception specifications), `-DLIBFV3_FLOAT`, an explicit
-17-file source list per algorithm (no glob: the rest needs FFTW), and one
-anonymous namespace per wrapper (all four algorithms defined an
-identically-named `DragonflyReverbDSP` class). #372 replaced all four with
-hand-written permissive DSP behind the same class names and parameter
-surfaces, deleted the submodule, and kept `dragonfly_all_algorithms_test`
-as the joint smoke test.**
-
-## Build targets (native verified; others authored, not yet buildable here)
+## Build targets
 
 ```bash
 # Native desktop (macOS, Windows, Linux) - the one verified above
@@ -495,13 +561,12 @@ cmake --build build/native
 # apps/web/public/wasm-core/
 emcmake cmake -B build/wasm -DCMAKE_BUILD_TYPE=Release
 cmake --build build/wasm --target openaxe_core_wasm
+# Built with WASM SIMD (-msimd128 -msse4.1, #726): needs Chrome 91, Firefox 89 or Safari 16.4
 
 # iOS - unverified
 cmake -B build/ios -G Xcode -DCMAKE_SYSTEM_NAME=iOS
 cmake --build build/ios
 
-# Android (via NDK) - unverified
-cmake -B build/android -DCMAKE_TOOLCHAIN_FILE=$NDK/build/cmake/android.toolchain.cmake \
-      -DANDROID_ABI=arm64-v8a
-cmake --build build/android
+# Android (via NDK) - see "Build verification status"
+ABI=arm64-v8a bash ../../scripts/android-core-test.sh --build-only
 ```

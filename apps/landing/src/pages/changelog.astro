@@ -1,0 +1,207 @@
+---
+/**
+ * /changelog: every release, from the repo's CHANGELOG.md, read at build time
+ * (see lib/changelog.ts). Each version has an anchor: /changelog#v0.20.0.
+ */
+import { readFile } from 'node:fs/promises'
+import path from 'node:path'
+import { HardwareButton } from '@openaxe/ui'
+import Breadcrumbs from '../components/Breadcrumbs.astro'
+import { GITHUB_URL } from '../data/site'
+import Base from '../layouts/Base.astro'
+import { formatDate } from '../lib/blog'
+import { breadcrumbList, type Crumb } from '../lib/breadcrumbs'
+import { parseChangelog, versionId } from '../lib/changelog'
+import { LANDING_DIR } from '../lib/og'
+
+const markdown = await readFile(path.join(LANDING_DIR, '../../CHANGELOG.md'), 'utf8')
+const versions = parseChangelog(markdown, GITHUB_URL)
+const site = Astro.site!
+const crumbs: Crumb[] = [
+  { name: 'Home', path: '/' },
+  { name: 'Changelog', path: '/changelog' },
+]
+const description =
+  'What changed in every OpenAxe release: new features, fixes and other changes, newest first.'
+---
+
+<Base title="Changelog — OpenAxe" description={description} jsonLd={[breadcrumbList(crumbs, site)]}>
+  <main id="main" class="section">
+    <div class="container">
+      <Breadcrumbs crumbs={crumbs} />
+      <div class="section-head intro">
+        <span class="kicker">Changelog</span>
+        <h1>What’s new in OpenAxe</h1>
+        <p>{description}</p>
+        <div class="actions">
+          <HardwareButton
+            label="Download the latest"
+            href="/download"
+            variant="accent"
+            size="small"
+          />
+          <HardwareButton
+            label="All releases on GitHub"
+            href={`${GITHUB_URL}/releases`}
+            size="small"
+          />
+        </div>
+      </div>
+
+      <nav class="versions" aria-label="Versions">
+        <ul>
+          {versions.map((v) => (
+            <li>
+              <a href={`#${versionId(v.version)}`}>{v.version}</a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+
+      {versions.map((v) => (
+        <section class="release" aria-labelledby={versionId(v.version)}>
+          <header>
+            <h2 id={versionId(v.version)}>
+              <a href={`#${versionId(v.version)}`}>{v.version}</a>
+            </h2>
+            {v.date && <time datetime={v.date}>{formatDate(new Date(v.date))}</time>}
+          </header>
+          {v.note && <p class="note" set:html={v.note} />}
+          {v.sections.map((section) => (
+            <>
+              <h3>{section.title}</h3>
+              <ul class="entries">
+                {section.entries.map((entry) => (
+                  <li set:html={entry} />
+                ))}
+              </ul>
+            </>
+          ))}
+        </section>
+      ))}
+    </div>
+  </main>
+</Base>
+
+<style>
+  h1 {
+    margin: 0;
+    font-size: clamp(32px, 5vw, 52px);
+  }
+
+  .versions ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .versions a {
+    display: inline-block;
+    padding: 4px 10px;
+    border: 1px solid var(--seam);
+    border-radius: 999px;
+    font-family: var(--font-display);
+    font-size: 12px;
+    color: var(--ink-1);
+    text-decoration: none;
+  }
+
+  .versions a:hover {
+    border-color: var(--ink-2);
+  }
+
+  .release {
+    max-width: 860px;
+    margin-top: clamp(40px, 6vw, 64px);
+    padding-top: var(--sp-5);
+    border-top: 1px solid var(--seam);
+    scroll-margin-top: calc(var(--header-h) + var(--sp-4));
+  }
+
+  .release header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--sp-3);
+  }
+
+  h2 {
+    margin: 0;
+    font-size: clamp(24px, 3vw, 32px);
+    scroll-margin-top: calc(var(--header-h) + var(--sp-4));
+  }
+
+  h2 a {
+    color: var(--ink-1);
+    text-decoration: none;
+  }
+
+  h2 a:hover {
+    text-decoration: underline;
+    text-decoration-color: var(--accent);
+  }
+
+  time {
+    font-family: var(--font-display);
+    font-size: 13px;
+    color: var(--ink-2);
+  }
+
+  h3 {
+    margin: var(--sp-5) 0 var(--sp-2);
+    font-size: 13px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+
+  .entries {
+    margin: 0;
+    padding-left: 1.2em;
+    color: var(--ink-2);
+    line-height: 1.6;
+  }
+
+  .entries li + li {
+    margin-top: 0.3em;
+  }
+
+  .note {
+    margin: var(--sp-3) 0 0;
+    color: var(--ink-2);
+  }
+
+  .note :global(a),
+  .entries :global(a) {
+    color: var(--ink-1);
+    text-decoration-color: var(--accent);
+  }
+
+  .entries :global(.scope) {
+    display: inline-block;
+    padding: 0 6px;
+    border: 1px solid var(--seam);
+    border-radius: 4px;
+    font-family: var(--font-display);
+    font-size: 11px;
+    color: var(--ink-1);
+    vertical-align: 1px;
+  }
+
+  .entries :global(.commit) {
+    font-family: var(--font-display);
+    font-size: 12px;
+    color: var(--ink-2);
+  }
+
+  .entries :global(code) {
+    padding: 0.1em 0.35em;
+    border-radius: 4px;
+    background: var(--panel-recessed);
+    color: var(--ink-1);
+    font-size: 0.9em;
+  }
+</style>
