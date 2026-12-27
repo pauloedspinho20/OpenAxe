@@ -20,7 +20,6 @@ const STORES = ['assets', 'presets', 'library', 'scenes', 'midi', 'presetBank'] 
 const MIGRATION_FLAG = 'openaxe:migrated'
 
 let migrationPromise: Promise<string> | null = null
-let effectiveDbName: string = NEW_DB_NAME
 
 function log(...args: unknown[]) {
   // eslint-disable-next-line no-console
@@ -154,7 +153,6 @@ async function migrateIndexedDB(): Promise<string> {
   // Fast path: flag already set
   try {
     if (typeof localStorage !== 'undefined' && localStorage.getItem(MIGRATION_FLAG) === '1') {
-      effectiveDbName = NEW_DB_NAME
       return NEW_DB_NAME
     }
   } catch {
@@ -179,7 +177,6 @@ async function migrateIndexedDB(): Promise<string> {
       try {
         localStorage.setItem(MIGRATION_FLAG, '1')
       } catch {}
-      effectiveDbName = NEW_DB_NAME
       return NEW_DB_NAME
     }
 
@@ -196,7 +193,6 @@ async function migrateIndexedDB(): Promise<string> {
       try {
         await deleteDb(OLD_DB_NAME)
       } catch {}
-      effectiveDbName = NEW_DB_NAME
       return NEW_DB_NAME
     }
 
@@ -238,7 +234,6 @@ async function migrateIndexedDB(): Promise<string> {
       } catch {}
       oldDb.close()
       newDb.close()
-      effectiveDbName = NEW_DB_NAME
       return NEW_DB_NAME
     }
 
@@ -267,7 +262,6 @@ async function migrateIndexedDB(): Promise<string> {
       log('IndexedDB migration verification failed, aborting delete, falling back to old DB')
       oldDb.close()
       newDb.close()
-      effectiveDbName = OLD_DB_NAME
       return OLD_DB_NAME
     }
 
@@ -278,7 +272,6 @@ async function migrateIndexedDB(): Promise<string> {
       log(`total count mismatch: old ${oldTotal}, new ${finalNewTotal}`)
       oldDb.close()
       newDb.close()
-      effectiveDbName = OLD_DB_NAME
       return OLD_DB_NAME
     }
 
@@ -292,7 +285,6 @@ async function migrateIndexedDB(): Promise<string> {
       localStorage.setItem(MIGRATION_FLAG, '1')
     } catch {}
     log(`migrated IndexedDB ${OLD_DB_NAME} -> ${NEW_DB_NAME}: ${oldTotal} records`)
-    effectiveDbName = NEW_DB_NAME
     return NEW_DB_NAME
   } catch (e) {
     log('IndexedDB migration failed, falling back to old DB', e)
@@ -302,7 +294,6 @@ async function migrateIndexedDB(): Promise<string> {
     try {
       newDb?.close()
     } catch {}
-    effectiveDbName = OLD_DB_NAME
     return OLD_DB_NAME
   }
 }
@@ -312,16 +303,4 @@ export function ensureMigrated(): Promise<string> {
   // localStorage migration is synchronous but we call it inside async flow
   migrationPromise = migrateIndexedDB()
   return migrationPromise
-}
-
-export function getEffectiveDbName(): string {
-  return effectiveDbName
-}
-
-// Also export for testing
-export const _private = {
-  OLD_DB_NAME,
-  NEW_DB_NAME,
-  MIGRATION_FLAG,
-  STORES,
 }

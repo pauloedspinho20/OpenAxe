@@ -17,9 +17,6 @@ export const LANDING_URL = (
  */
 export const LANDING_DOWNLOAD_URL = `${LANDING_URL}/download`
 
-/** Landing's full releases archive page (`/releases.html` before #672; it 301s here). */
-export const LANDING_RELEASES_URL = `${LANDING_URL}/download`
-
 export const LANDING_DOCS_URL = `${LANDING_URL}/docs`
 export const LANDING_CHANGELOG_URL = `${LANDING_URL}/changelog`
 export const LANDING_ROADMAP_URL = `${LANDING_URL}/roadmap`

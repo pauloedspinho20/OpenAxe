@@ -25,41 +25,11 @@
   justify-content: flex-end;
 }
 
-.squareColumn {
-  width: 100%;
-  height: 100%;
-  max-width: 300px;
-  max-height: 250px;
-  display: flex;
-  gap: var(--sp-2);
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  /* The NamModelSquare inside is always 1:1 via its own aspect-ratio, so this
-     column's height is fully determined by that square — no extra sizing needed. */
-}
-
-.mainContent {
-  padding: var(--sp-2) 0;
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-3);
-  height: 100%;
-  z-index: 1;
-}
-
 @media (max-width: var(--mw-lg)) {
   .inspectorLayout {
     flex-direction: column;
     justify-content: flex-end;
     align-items: inherit;
-  }
-  .squareColumn {
-    flex: 0 0 auto;
-    width: 100%;
-    max-width: 200px;
   }
 }
 
@@ -144,14 +114,6 @@
   margin: 0;
 }
 
-.vendor {
-  color: var(--ink-3);
-  font-size: 11px;
-  font-family: var(--font-display);
-  letter-spacing: 0.02em;
-  margin: 0;
-}
-
 .buttons {
   display: flex;
   flex-direction: column;
@@ -159,32 +121,6 @@
   align-items: center;
   justify-content: space-between;
   height: 100%;
-}
-
-.bypassBtn {
-  background: none;
-  border: 1px solid var(--ink-2);
-  border-radius: 999px;
-  background-color: var(--ink-3);
-  height: 15px;
-  width: 15px;
-  cursor: pointer;
-  padding: 0;
-  outline: none;
-}
-
-.bypassBtnOn {
-  background-color: var(--led-on);
-}
-
-.screenBlock {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-  position: absolute;
-  top: var(--sp-3);
-  right: var(--sp-3);
-  z-index: 1;
 }
 
 .screenRow {

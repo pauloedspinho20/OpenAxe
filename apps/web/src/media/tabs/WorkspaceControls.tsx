@@ -19,20 +19,6 @@ import { ChevronDownIcon, CloseIcon } from './tabIcons'
 import t from './TabWorkspace.module.css'
 import { MOBILE_BREAKPOINT } from '../../hooks/useViewport'
 
-export function ToolbarSeparator({
-  orientation = 'vertical',
-}: {
-  orientation?: 'vertical' | 'horizontal'
-}) {
-  return (
-    <span
-      role="separator"
-      aria-orientation={orientation}
-      className={orientation === 'vertical' ? t.tbSepV : t.tbSepH}
-    />
-  )
-}
-
 /**
  * Enables native `focusgroup` roving focus on `role="toolbar"` containers and
  * installs a fallback roving-tabindex + arrow-key navigation handler only when

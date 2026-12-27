@@ -85,13 +85,6 @@
   font-weight: 500;
 }
 
-.selectRow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-4);
-  align-items: flex-end;
-}
-
 .selectField {
   min-width: 96px;
 }

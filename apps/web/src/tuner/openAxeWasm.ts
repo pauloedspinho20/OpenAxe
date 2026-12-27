@@ -169,9 +169,3 @@ export function frequencyToNoteWasm(
     mod._free(centsPtr)
   }
 }
-
-// For tests: reset the singleton.
-export function __resetWasmForTests() {
-  modulePromise = null
-  cached = null
-}

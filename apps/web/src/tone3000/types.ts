@@ -29,20 +29,6 @@ export interface User extends EmbeddedUser {
   updated_at: string
 }
 
-export interface PublicMake {
-  id: number
-  name: string
-  tones_count: number
-  url: string
-}
-
-export interface PublicTag {
-  id: number
-  name: string
-  tones_count: number
-  url: string
-}
-
 export interface Make {
   id?: number
   name: string

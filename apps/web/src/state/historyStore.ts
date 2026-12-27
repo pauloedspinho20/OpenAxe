@@ -249,10 +249,6 @@ export function setHistoryTarget(next: HistoryTarget | null): void {
   target = next
 }
 
-export function getHistoryTarget(): HistoryTarget | null {
-  return target
-}
-
 export function getHistoryStack(): UndoStack<GraphSnapshot> {
   return stack
 }

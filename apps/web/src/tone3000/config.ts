@@ -35,7 +35,3 @@ export const DESKTOP_OAUTH_REDIRECT_PORT = 54010
 
 /** Registered redirect URI for the desktop build's OAuth callback. */
 export const DESKTOP_REDIRECT_URI = `http://127.0.0.1:${DESKTOP_OAUTH_REDIRECT_PORT}/callback`
-
-/** True once the app has enough config to show the Tone3000 catalog. */
-export const isTone3000Configured = (): boolean =>
-  Boolean(PUBLISHABLE_KEY && REDIRECT_URI && navigator.onLine)
