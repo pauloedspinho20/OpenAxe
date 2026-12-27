@@ -16,7 +16,7 @@ import { relayPingStateName, type RelayPingStatus } from './relayPing'
  *
  * Composition rather than subclassing AudioWorkletNode (the class body must not
  * evaluate AudioWorkletNode at import time, which the jsdom unit tests don't
- * provide - same reasoning as NamAmpNode). Operations that must return a result
+ * provide). Operations that must return a result
  * (connect rejection, model info, meters) are request-reply; param/trim/bypass/
  * master writes are fire-and-forget.
  */

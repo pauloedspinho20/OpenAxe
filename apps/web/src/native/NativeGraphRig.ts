@@ -1,6 +1,6 @@
 import type { GlobalMixerPeaks, SynthTracking } from '../engine/RigWorkletNode'
 import type { GraphRigControls } from '../engine/bindGraphRig'
-import type { Block, BlockKind, EffectParams } from '../engine/blocks/Block'
+import type { BlockKind, EffectParams } from '../engine/blocks/Block'
 import { IN_RAIL, OUT_RAIL, jack, type Jack } from '../engine/gridConfig'
 import {
   canConnect,
@@ -8,7 +8,7 @@ import {
   type ConnectResult as ValidatableConnectResult,
   type ValidatableBlock,
 } from '../engine/graphValidation'
-import type { PresetRig, StageCapableRig, StagedPresetRig } from '../presets/types'
+import type { PresetBlock, PresetRig, StageCapableRig, StagedPresetRig } from '../presets/types'
 import type { PresetScene, StagedBlockSnapshot, StagedEdgeSnapshot } from '../presets/types'
 import type { SceneWriter } from '../engine/SceneWriter'
 import type { BlockInstance } from '../state/graphStore'
@@ -260,10 +260,8 @@ export class NativeGraphRig implements LooperRig, GraphRigControls, PresetRig, S
     return { ok: true }
   }
 
-  getBlock(id: string): Block | null {
-    // Consumers duck-type the PresetBlock/BlockLoadTarget surface NativeBlock
-    // actually implements; the AudioNode members of `Block` are never touched.
-    return (this.blocks.get(id)?.block ?? null) as unknown as Block | null
+  getBlock(id: string): PresetBlock | null {
+    return this.blocks.get(id)?.block ?? null
   }
 
   getBlockPosition(id: string): { row: number; col: number } | null {

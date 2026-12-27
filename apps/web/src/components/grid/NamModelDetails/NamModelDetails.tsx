@@ -8,7 +8,7 @@ import type { Gear, Tone3000Model, Tone3000Slot } from '../../../tone3000/types'
 import { Dialog, HardwareButton, HelpIcon, OutlineButton } from '@openaxe/ui'
 import { startTour } from '../../../onboarding/tourRunner'
 import { EffectParamsPanel } from '../../global/EffectParamsPanel/EffectParamsPanel'
-import type { Block } from '../../../engine/blocks/Block'
+import type { PresetBlock } from '../../../presets/types'
 import type { GraphRig } from '../../../engine/GraphRig'
 import { BlockMonitorControls } from '../BlockMonitorControls/BlockMonitorControls'
 import { LiveBlockPresetBar } from '../BlockPresetBar/BlockPresetBar'
@@ -24,7 +24,7 @@ export interface NamModelDetailsProps {
   slot?: Tone3000Slot
   blockId?: string | null
   /** The live block; when given, its parameter controls appear at the top of the dialog. */
-  block?: Block | null
+  block?: PresetBlock | null
   /** Optional rig used to wire live IN/OUT meters for the block. */
   rig?: GraphRig | null
   loadTarget?: {

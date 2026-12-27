@@ -26,8 +26,6 @@ import {
 } from '../../../engine/assetLimits'
 import type { GraphRig } from '../../../engine/GraphRig'
 import { NAM_MODEL_KINDS } from '../../../engine/blocks/blockRegistry'
-import type { AmpBlock } from '../../../engine/blocks/AmpBlock'
-import type { CabBlock } from '../../../engine/blocks/CabBlock'
 import { EffectParamsPanel } from '@/components/global/EffectParamsPanel/EffectParamsPanel'
 import { LiveMeter } from '@/components/global/LiveMeter/LiveMeter'
 import { onDemand } from '../../global/OnDemand/onDemand'
@@ -219,9 +217,9 @@ export function BlockInspector({
       ? 'Looper Details'
       : 'Effect Details'
   const loaded = isNamCore
-    ? ((block as AmpBlock | null)?.getLoadedModel?.() ?? null)
+    ? (block?.getLoadedModel?.() ?? null)
     : isIr
-      ? ((block as CabBlock | null)?.getLoadedIr?.() ?? null)
+      ? (block?.getLoadedIr?.() ?? null)
       : null
   const libraryEntry = loaded ? (libraryEntries.find((e) => e.id === loaded.id) ?? null) : null
   const emptyText = isIr ? 'NO IR LOADED' : 'NO MODEL LOADED'
@@ -244,19 +242,18 @@ export function BlockInspector({
         const buf = await file.arrayBuffer()
         assertIrBytes(buf)
         const audioBuffer = await context.decodeAudioData(buf)
-        const cab = block as CabBlock | null
-        if (!cab) throw new Error('Power on to load an IR.')
+        if (!block?.loadIR) throw new Error('Power on to load an IR.')
         const id = newLocalAssetId('ir')
-        cab.loadIR(audioBuffer, cab.getIrMix(), { id, name: file.name })
+        const loaded = await block.loadIR(audioBuffer, undefined, { id, name: file.name })
+        if (loaded === false) throw new Error('This IR could not be loaded.')
         await saveLocalAsset({ id, kind: 'ir', name: file.name, blob: file })
       } else {
         assertModelFile(file)
         const json = await file.text()
         assertModelText(json)
-        const amp = block as AmpBlock | null
-        if (!amp) throw new Error('Power on to load a model.')
+        if (!block?.loadModel) throw new Error('Power on to load a model.')
         const id = newLocalAssetId('model')
-        await amp.loadModel(json, useSettingsStore.getState().namQuality, { id, name: file.name })
+        await block.loadModel(json, useSettingsStore.getState().namQuality, { id, name: file.name })
         await saveLocalAsset({
           id,
           kind: 'model',
@@ -315,26 +312,14 @@ export function BlockInspector({
       loadTarget={
         block
           ? {
-              loadModel: (json: string, info: { id: string; name: string }) =>
-                bumpAfterLoad(
-                  (
-                    block as unknown as {
-                      loadModel: (
-                        j: string,
-                        s: unknown,
-                        i: { id: string; name: string },
-                      ) => Promise<unknown>
-                    }
-                  ).loadModel(json, 1, info),
-                ),
-              loadIR: (buffer: AudioBuffer, info: { id: string; name: string }) =>
-                bumpAfterLoad(
-                  (
-                    block as unknown as {
-                      loadIR: (b: AudioBuffer, m: number, i: { id: string; name: string }) => void
-                    }
-                  ).loadIR(buffer, 1, info),
-                ),
+              loadModel: (json: string, info: { id: string; name: string }) => {
+                if (!block.loadModel) throw new Error('This block is not an Amp block')
+                return bumpAfterLoad(block.loadModel(json, 1, info))
+              },
+              loadIR: (buffer: AudioBuffer, info: { id: string; name: string }) => {
+                if (!block.loadIR) throw new Error('This block is not a Cab block')
+                return bumpAfterLoad(block.loadIR(buffer, 1, info))
+              },
             }
           : null
       }

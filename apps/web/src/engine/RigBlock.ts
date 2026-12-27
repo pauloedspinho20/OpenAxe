@@ -11,11 +11,8 @@ import type { RigBlockPort, RigModelInfo } from './RigWorkletNode'
  * A block facade the web rig exposes to the UI. Mirrors NativeBlock exactly
  * (the desktop path's facade) but drives the single rig worklet instead of the
  * desktop bridge - so web and desktop present the same PresetBlock/BlockLoadTarget
- * surface over the same core. It intentionally does NOT satisfy `Block` (which
- * requires input/output AudioNodes): the real DSP lives in the one core graph
- * inside the rig worklet, and consumers use the PresetBlock/BlockLoadTarget
- * surface via duck-typing, so a cast at the rig boundary is the only concession
- * (the same one NativeGraphRig makes).
+ * surface over the same core. The real DSP lives in the one core graph inside
+ * the rig worklet, so a block has no AudioNodes of its own.
  *
  * The per-block Input/Output knobs route to the core's own I/O trims
  * (openaxe_set_block_{input,output}_trim), not to params - see setParams.
@@ -165,7 +162,7 @@ export class RigBlock implements PresetBlock {
     this.assets.set(null, channel)
   }
 
-  /** Re-slim the currently loaded model (see AmpBlock.setModelSlimSize). */
+  /** Re-slim the currently loaded model. */
   async setModelSlimSize(slimSize: number): Promise<void> {
     await this.worklet.setSlimSize(this.id, slimSize)
   }
@@ -225,7 +222,7 @@ function toNumber(v: number | string | boolean): number {
   return Number.isFinite(n) ? n : 0
 }
 
-/** Fold an IR down to the mono buffer the core takes (see CabIrNode). */
+/** Fold an IR down to the mono buffer the core takes. */
 function toMonoSamples(buffer: AudioBuffer): Float32Array {
   if (buffer.numberOfChannels === 1) return buffer.getChannelData(0).slice()
   const mono = new Float32Array(buffer.length)
