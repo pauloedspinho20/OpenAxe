@@ -78,7 +78,9 @@ void TestMultiIoValidationAndRouting() {
 
   // Master/Preset Mute silences ALL outputs.
   openaxe_set_master_muted(g, 1);
-  openaxe_process_io(g, main_in, 2, main_out, 2, hw_in, 4, hw_out, 4, N);
+  for (int frames = 0; frames <= 480; frames += N) {  // the mute glides for 10 ms (#723)
+    openaxe_process_io(g, main_in, 2, main_out, 2, hw_in, 4, hw_out, 4, N);
+  }
   openaxe_copy_rail_output(g, 3, copy_l.data(), copy_r.data(), N);
   Check(Near(main_out_l[N - 1], 0.0f), "Master mute silences OUT 1");
   Check(Near(copy_l[N - 1], 0.0f), "Master mute silences OUT 4");
