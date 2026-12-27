@@ -41,7 +41,7 @@ export function ParamToggle({
         active={on}
         variant={variant}
         tone="on"
-        size={compact ? 'small' : 'medium'}
+        size={compact || field.small ? 'small' : 'medium'}
         disabled={field.disabled}
         onClick={() => onChange(on ? 0 : 1)}
         className={highlighted ? styles.highlighted : undefined}

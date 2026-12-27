@@ -76,6 +76,8 @@ export interface ToggleField {
   key: string
   label: string
   control: 'toggle'
+  /** A small button, where a row of knobs leaves little room. */
+  small?: boolean
   /** Text on the button itself, e.g. "Ø". */
   buttonLabel: string
   /** Accessible name - the button text alone rarely says what it switches. */
@@ -1693,7 +1695,22 @@ const IN_OUT_LEVEL_FIELDS: KnobField[] = [
  * global quality in SettingsDialog remains the single place to trade
  * fidelity for CPU if needed, but per-block Slim knobs are hidden.
  */
-const AMP_CONTROLS: ParamFieldSchema[] = [...AMP_TONE_STACK, ...IN_OUT_LEVEL_FIELDS]
+const AMP_CONTROLS: ParamFieldSchema[] = [
+  ...AMP_TONE_STACK,
+  ...IN_OUT_LEVEL_FIELDS,
+  {
+    key: 'match_level',
+    label: 'Loudness',
+    control: 'toggle',
+    buttonLabel: 'Match',
+    ariaLabel: 'Match the loudness of captures',
+    small: true,
+    ...range('amp', 'match_level'),
+    defaultValue: 0,
+    description:
+      'Plays every capture about equally loud, so you compare their tone and not their volume. Output still works on top.',
+  },
+]
 
 // ── Mono Synth (#595) ─────────────────────────────────────────────────────
 // 31 knobs and 16 selectors: the main panel keeps only what you reach for

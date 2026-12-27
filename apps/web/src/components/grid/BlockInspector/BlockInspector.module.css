@@ -82,6 +82,29 @@
   }
 }
 
+/* Six knobs and a switch, on one row. */
+.modelParams {
+  --fields-gap: var(--sp-2);
+}
+
+@media (max-width: 1200px), (pointer: coarse) {
+  .modelParams {
+    --fields-gap: var(--sp-1);
+  }
+}
+
+/* Touch buttons are wider, so everything beside them moves up. */
+@media (pointer: coarse) and (max-width: 1200px) {
+  .meterAndParams:has(.modelParams) {
+    gap: var(--sp-2);
+  }
+
+  .modelParams {
+    --fields-gap: 2px;
+    padding-inline: var(--sp-2);
+  }
+}
+
 /* The inspector's per-block IN/OUT meter pair - two medium bars side by side. */
 .meters {
   display: flex;

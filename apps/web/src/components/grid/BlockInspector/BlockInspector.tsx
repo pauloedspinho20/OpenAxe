@@ -545,7 +545,7 @@ export function BlockInspector({
                   className={
                     GROUP_PANEL_KINDS.has(instance.kind)
                       ? undefined
-                      : `${styles.params} ${instance.kind === 'looper' ? styles.looperParams : ''}`
+                      : `${styles.params} ${instance.kind === 'looper' ? styles.looperParams : isAssetKind && !isIr ? styles.modelParams : ''}`
                   }
                 >
                   <EffectParamsPanel key={instance.id} blockId={instance.id} block={block} />

@@ -71,7 +71,7 @@ void BuildRig(OpenAxeGraph* g) {
       {gate, "threshold", 0.42f},  {gate, "range", 0.9f},
       {comp, "threshold", -18.5f}, {comp, "ratio", 7.5f},
       {comp, "character", 3.0f},   {amp, "bass", 2.5f},
-      {amp, "presence", -4.0f},    {cab, "ir_mix", 1.0f},
+      {amp, "presence", -4.0f},    {amp, "match_level", 1.0f},    {cab, "ir_mix", 1.0f},
       {delay, "time", 420.0f},     {delay, "feedback", 0.55f},
       {delay, "tone", 3000.0f},    {delay, "model", 1.0f},
       {delay, "wow_depth", 2.5f},  {delay, "wow_rate", 0.9f},

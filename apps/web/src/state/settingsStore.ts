@@ -51,6 +51,8 @@ export interface SettingsState {
   checkForUpdates: boolean
   /** Slim-size fraction in [0.01, 1] - 1 is full quality/fidelity. */
   namQuality: number
+  /** A capture block added to the rig starts with its loudness Match on (#723). */
+  matchNewBlocks: boolean
   midiEngine: MidiEngineId
   activeSoundFontId: string | null
   soundFonts: StoredSoundFont[]
@@ -64,6 +66,7 @@ export interface SettingsState {
   setPowerOnMuted: (muted: boolean) => void
   setCheckForUpdates: (check: boolean) => void
   setNamQuality: (quality: number) => void
+  setMatchNewBlocks: (match: boolean) => void
   setMidiEngine: (engine: MidiEngineId) => void
   setActiveSoundFontId: (id: string | null) => void
   addSoundFont: (sf: StoredSoundFont) => void
@@ -83,6 +86,7 @@ export const useSettingsStore = create<SettingsState>()(
       powerOnMuted: false,
       checkForUpdates: true,
       namQuality: 1,
+      matchNewBlocks: false,
       midiEngine: 'builtin',
       activeSoundFontId: null,
       soundFonts: [],
@@ -96,6 +100,7 @@ export const useSettingsStore = create<SettingsState>()(
       setPowerOnMuted: (powerOnMuted) => set({ powerOnMuted }),
       setCheckForUpdates: (checkForUpdates) => set({ checkForUpdates }),
       setNamQuality: (quality) => set({ namQuality: Math.min(1, Math.max(0.01, quality)) }),
+      setMatchNewBlocks: (matchNewBlocks) => set({ matchNewBlocks }),
       setMidiEngine: (midiEngine) => set({ midiEngine }),
       setActiveSoundFontId: (activeSoundFontId) => set({ activeSoundFontId }),
       addSoundFont: (sf) =>
@@ -126,6 +131,7 @@ export const useSettingsStore = create<SettingsState>()(
         powerOnMuted: state.powerOnMuted,
         checkForUpdates: state.checkForUpdates,
         namQuality: state.namQuality,
+        matchNewBlocks: state.matchNewBlocks,
         midiEngine: state.midiEngine,
         activeSoundFontId: state.activeSoundFontId,
         soundFonts: state.soundFonts,
@@ -148,6 +154,8 @@ export const useSettingsStore = create<SettingsState>()(
             typeof p?.powerOnMuted === 'boolean' ? p.powerOnMuted : current.powerOnMuted,
           checkForUpdates:
             typeof p?.checkForUpdates === 'boolean' ? p.checkForUpdates : current.checkForUpdates,
+          matchNewBlocks:
+            typeof p?.matchNewBlocks === 'boolean' ? p.matchNewBlocks : current.matchNewBlocks,
           midiEngine:
             p?.midiEngine === 'core' ? 'soundfont' : (p?.midiEngine ?? current.midiEngine),
         }
