@@ -95,6 +95,10 @@ struct Rig {
       OPENAXE_EXPECT(std::fabs(*peak - 1.0f) < 1e-4f);
       at[p] = static_cast<int>(peak - out[p].begin());
     }
+    // What a plugin tells its host has to be what OUT 1 does.
+    const int told = openaxe_get_rig_latency(graph);
+    if (told != at[0]) std::printf("  OUT 1 at %d, but the rig says %d\n", at[0], told);
+    OPENAXE_EXPECT(told == at[0]);
   }
 };
 
@@ -165,6 +169,65 @@ void TestRigWithoutLatencyIsUntouched() {
   ExpectClick(rig, 0, 0, "no latency");
 }
 
+// A host asks before any audio has run, and again after a change of sample rate.
+void TestLatencyIsKnownWithoutAudio() {
+  OpenAxeGraph* graph = openaxe_graph_create();
+  openaxe_reset(graph, kSr, kMaxBlock);
+  OPENAXE_EXPECT(openaxe_get_rig_latency(graph) == 0);
+  const int32_t pitch = openaxe_add_block(graph, OPENAXE_BLOCK_PITCH_SHIFTER, 0, 0);
+  openaxe_connect(graph, OPENAXE_IN_RAIL, 0, pitch, 0);
+  OPENAXE_EXPECT(openaxe_get_rig_latency(graph) == 0);  // nothing reaches OUT 1 yet
+  openaxe_connect(graph, pitch, 0, OPENAXE_OUT_RAIL, kOut1);
+  OPENAXE_EXPECT(openaxe_get_rig_latency(graph) == 1920);
+  openaxe_set_bypass(graph, pitch, 1);
+  OPENAXE_EXPECT(openaxe_get_rig_latency(graph) == 1920);
+  openaxe_reset(graph, 96000.0, kMaxBlock);
+  OPENAXE_EXPECT(openaxe_get_rig_latency(graph) == openaxe_get_block_latency(graph, pitch));
+  OPENAXE_EXPECT(openaxe_get_rig_latency(graph) > 1920);
+  openaxe_remove_block(graph, pitch);
+  OPENAXE_EXPECT(openaxe_get_rig_latency(graph) == 0);
+  openaxe_graph_destroy(graph);
+}
+
+// In a plugin, what the host is told holds with a block bypassed as well. The apps play a
+// bypassed block at once.
+void TestBypassedBlockKeepsTimeInAPlugin() {
+  for (const auto kind : {OPENAXE_BLOCK_PITCH_SHIFTER, OPENAXE_BLOCK_FILTER, OPENAXE_BLOCK_SYNTH}) {
+    for (const bool plugin : {false, true}) {
+      for (const bool switched : {false, true}) {  // to another rig
+        OpenAxeGraph* graph = openaxe_graph_create();
+        openaxe_set_bypass_keeps_time(graph, plugin);
+        openaxe_reset(graph, kSr, kMaxBlock);
+        OpenAxeGraph* rig = switched ? openaxe_staged_graph_create(graph) : graph;
+        const int32_t block = openaxe_add_block(rig, kind, 0, 0);
+        openaxe_connect(rig, OPENAXE_IN_RAIL, 0, block, 0);
+        openaxe_connect(rig, block, 0, OPENAXE_OUT_RAIL, kOut1);
+        openaxe_set_bypass(rig, block, 1);
+        if (switched) {
+          openaxe_reset(rig, kSr, kMaxBlock);
+          OPENAXE_EXPECT(openaxe_staged_graph_commit(graph, rig, 10, 0) == 1);
+        }
+        std::vector<float> in(kMaxBlock), left(kMaxBlock), right(kMaxBlock);
+        const float* ins[2] = {in.data(), in.data()};
+        float* outs[2] = {left.data(), right.data()};
+        int at = -1;
+        for (int b = 0; b < 40 && at < 0; ++b) {
+          in[0] = b == 20 ? 1.0f : 0.0f;
+          openaxe_process(graph, ins, 2, outs, 2, kMaxBlock);
+          for (int i = 0; b >= 20 && i < kMaxBlock && at < 0; ++i)
+            if (std::fabs(left[static_cast<size_t>(i)]) > 0.5f) at = (b - 20) * kMaxBlock + i;
+        }
+        const int latency = openaxe_get_rig_latency(graph);
+        OPENAXE_EXPECT(latency > 0);
+        if (at != (plugin ? latency : 0))
+          std::printf("  block kind %d, plugin %d, switched %d: at %d of %d\n", kind, plugin, switched, at, latency);
+        OPENAXE_EXPECT(at == (plugin ? latency : 0));
+        openaxe_graph_destroy(graph);
+      }
+    }
+  }
+}
+
 float LargestStep(const std::vector<float>& x) {
   float step = 0.0f;
   for (size_t i = 1; i < x.size(); ++i) step = std::max(step, std::fabs(x[i] - x[i - 1]));
@@ -173,6 +236,20 @@ float LargestStep(const std::vector<float>& x) {
 
 // What the tone itself moves by, and a 10 ms fade of all of it on top.
 constexpr float kSmoothStep = kTone * (6.2831853f * 220.0f / 48000.0f + 2.0f / 480.0f) * 1.05f;
+
+void TestBypassInAPluginIsSmooth() {
+  Rig rig;
+  openaxe_set_bypass_keeps_time(rig.graph, 1);
+  rig.RunTone(8192);
+  for (auto& out : rig.out) out.clear();
+  for (const int bypass : {1, 0, 1, 0}) {
+    openaxe_set_bypass(rig.graph, rig.pitch, bypass);
+    rig.RunTone(bypass ? 8192 : 4096);
+  }
+  const float step = LargestStep(rig.out[0]);
+  if (step >= kSmoothStep) std::printf("  largest step %.4f, allowed %.4f\n", step, kSmoothStep);
+  OPENAXE_EXPECT(step < kSmoothStep);
+}
 
 // Nothing clicks when the switch moves, when a rig starts, or when an edit changes how
 // long an output has to wait.
@@ -239,6 +316,9 @@ int main() {
   TestLowestLatencyOptsOut();
   TestUnheardOutputHoldsNobodyBack();
   TestOutgoingRigStaysInTime();
+  TestLatencyIsKnownWithoutAudio();
+  TestBypassedBlockKeepsTimeInAPlugin();
+  TestBypassInAPluginIsSmooth();
   TestRigWithoutLatencyIsUntouched();
   TestChangesAreSmooth();
   TestUnrelatedEditKeepsSound();

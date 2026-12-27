@@ -900,6 +900,10 @@ class AudioEngine {
   void SetRailInputConfig(int port, int hw_code, float trim, bool muted);
   void SetRailOutputConfig(int port, int hw_code, float level, bool muted);
   void SetRailOutputLowLatency(int port, bool low_latency);
+  // How late OUT 1 is, its wait for other outputs included.
+  int LatencySamples() const;
+  // Delay what goes around a bypassed block by the latency of the block. Tier 2.
+  void SetBypassKeepsTime(bool keeps_time);
   int GetRailInputHwCode(int port) const;
   int GetRailOutputHwCode(int port) const;
   float GetRailInputMeter(int port) const;
@@ -972,8 +976,8 @@ class AudioEngine {
       int delay = -1;  // negative: not processed yet, start at the target
       int ready = 0;   // frames since there was sound that far back, up to a fade's worth
     };
-    int latency = 0;  // of the path that ends here
-    bool wired = false;
+    std::atomic<int> latency{0};  // of the path that ends here
+    std::atomic<bool> wired{false};
     // Only ever grows, and keeps its sound, so an edit to the rig does not cut it off.
     std::vector<float> l;
     std::vector<float> r;
@@ -992,7 +996,9 @@ class AudioEngine {
   std::array<PortDelay, graph::kMaxRailOutputs> port_delays_;
   // Output channels of the interface, audio thread only. A rig on its way out is not
   // given the interface any more, but still plays: it goes by the last count.
-  int interface_outputs_ = 0;
+  std::atomic<int> interface_outputs_{0};
+  // How many samples each OUT port waits for a slower one. Any thread.
+  std::array<int, graph::kMaxRailOutputs> PortWaits() const;
   // Passes a port's sound through its delay, into the port's own buffers.
   void DelayPort(int port, int target, const float*& left, const float*& right, int num_frames, int fade_frames);
 
@@ -1305,6 +1311,7 @@ class AudioEngine {
   std::atomic<uint32_t> looper_read_{0};
   std::atomic<bool> has_looper_{false};
   std::atomic<core::BarClock*> bar_clock_{nullptr};
+  bool bypass_keeps_time_ = false;
   std::array<std::atomic<int32_t>, kLooperStatusFieldCount> looper_status_{};
   void DrainLooperCommands(dsp::Looper* looper);
   void PublishLooper(const dsp::Looper& looper);

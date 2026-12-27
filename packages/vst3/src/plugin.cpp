@@ -197,6 +197,7 @@ OpenAxePlugin::OpenAxePlugin(const iplug::InstanceInfo& info)
   graph_ = openaxe_graph_create();
   metronome_ = openaxe_metronome_create();
   openaxe_set_bar_clock(graph_, metronome_);
+  openaxe_set_bypass_keeps_time(graph_, 1);
 #ifdef VST3_API
   // iPlug2 asks for nothing, and since VST 3.7 a host may then leave these out.
   processContextRequirements.needTransportState()
@@ -418,6 +419,7 @@ void OpenAxePlugin::OnReset() {
   tap_.Clear();  // the retained window is from the previous configuration
   std::lock_guard<std::recursive_mutex> lock(graph_mutex_);
   openaxe_reset(graph_, sr, bs);
+  StoreLatency();
   openaxe_metronome_reset(metronome_, sr);
 }
 
@@ -449,6 +451,7 @@ void OpenAxePlugin::OnActivate(bool enable) {
   EnsureScratch(effective_bs);
   std::lock_guard<std::recursive_mutex> lock(graph_mutex_);
   openaxe_reset(graph_, sr, effective_bs);
+  StoreLatency();
   openaxe_metronome_reset(metronome_, sr);
 }
 
@@ -656,6 +659,7 @@ int OpenAxePlugin::UnserializeState(const iplug::IByteChunk& chunk, int startPos
     (void)openaxe_vst3::state::Restore(graph_, json.Get(),
                                       sample_rate_.load(std::memory_order_acquire),
                                       max_block_size_.load(std::memory_order_acquire));
+    StoreLatency();
   });
 #ifdef OPENAXE_HAS_WEBVIEW
   // The graph was just replaced and the core reassigned block ids, so the
@@ -690,6 +694,7 @@ int OpenAxePlugin::LoadPortableJson(const std::string& path) {
     result = openaxe_vst3::state::LoadPortableJson(graph_, path,
                                                   sample_rate_.load(std::memory_order_acquire),
                                                   max_block_size_.load(std::memory_order_acquire));
+    StoreLatency();
   });
 #ifdef OPENAXE_HAS_WEBVIEW
   if (bridge_) bridge_->SyncFromCore();  // same reason as UnserializeState
@@ -877,6 +882,24 @@ void OpenAxePlugin::OnIdle() {
   // Called by iPlug2 on the main thread. This is where Tier-2 work parked by
   // the audio thread actually happens (issue #300 C1).
   DrainDeferredParamWrites();
+  ReportLatency();
+}
+
+void OpenAxePlugin::StoreLatency() {
+  const int latency = openaxe_get_rig_latency(graph_);
+  if (latency != GetLatency()) iplug::IPlugProcessor::SetLatency(latency);
+}
+
+void OpenAxePlugin::ReportLatency() {
+  if (GetRenderingOffline()) return;  // no restart in the middle of a bounce
+  {
+    std::unique_lock<std::recursive_mutex> lock(graph_mutex_, std::try_to_lock);
+    if (!lock || !latency_report_.Due(openaxe_get_rig_latency(graph_))) return;
+    // Before the host is told: the AU asks for it at once.
+    StoreLatency();
+  }
+  // Without the lock: a host may answer with a reset from another thread.
+  SetLatency(GetLatency());
 }
 
 void OpenAxePlugin::ProcessMidiMsg(const iplug::IMidiMsg& msg) {
