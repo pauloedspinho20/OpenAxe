@@ -146,6 +146,7 @@ export const PARAM_RANGES = Object.freeze({
     mid: { min: -12, max: 12 },
     treble: { min: -12, max: 12 },
     presence: { min: -12, max: 12 },
+    match_level: { min: 0, max: 1 },
   }),
   reverb: Object.freeze({
     hall: Object.freeze({

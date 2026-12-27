@@ -9,3 +9,4 @@
     {"Mid", "mid", -12.0f, 12.0f, "dB"},
     {"Treble", "treble", -12.0f, 12.0f, "dB"},
     {"Presence", "presence", -12.0f, 12.0f, "dB"},
+    {"Match", "match_level", 0.0f, 1.0f, ""},

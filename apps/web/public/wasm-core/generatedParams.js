@@ -135,6 +135,7 @@ export const AMP_PARAMS = Object.freeze({
   mid: 4,
   treble: 5,
   presence: 6,
+  match_level: 7,
 })
 
 export const REVERB_PARAMS = Object.freeze({

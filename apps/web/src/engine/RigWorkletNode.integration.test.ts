@@ -391,6 +391,27 @@ describe('loading while audio runs (issue #730)', () => {
     expect(Math.max(...a.map(Math.abs))).toBeGreaterThan(1e-3)
   })
 
+  it('matches the loudness of captures, however they were loaded', async () => {
+    const level = async (name: string, live: boolean, match: number) => {
+      const rig = await makeRig()
+      await rig.proc.handleMessage(load(10, name, { live }))
+      if (live) untilReply(rig, 10)
+      expect(reply(rig, 10)).toMatchObject({ ok: true })
+      await rig.proc.handleMessage({
+        ...{ type: 'setParam', block: 'amp', key: 'match_level', value: match },
+      })
+      rig.run(200)
+      const out = rig.run(50)
+      return 10 * Math.log10(out.reduce((sum, v) => sum + v * v, 0) / out.length)
+    }
+    const names = ['lstm.nam', 'slimmable_container.nam']
+    for (const name of names) {
+      const matched = await level(name, true, 1)
+      expect(Math.abs(matched - (await level(name, false, 1)))).toBeLessThan(0.01)
+      expect(Math.abs(matched - (await level(name, true, 0)))).toBeGreaterThan(0.5)
+    }
+  })
+
   it('leaves the sound alone until the new model fades in', async () => {
     const rig = await makeRig()
     const still = await makeRig()

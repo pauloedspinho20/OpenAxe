@@ -103,11 +103,19 @@ constexpr int kAmpSlimSizeParam = 2;
 // Process() can loop them (see ApplyRealtimeParams).
 constexpr int kAmpBassParam = 3;
 constexpr int kAmpToneBandCount = 4;
-// Every amp-family block exposes the same 7: two calibration values, slim size,
-// and the four tone bands. Fixed rather than growing with the loaded model -
+// Brings the capture to about the loudness of any other (issue #723), by how loud it
+// played a piece of guitar when it was loaded (NamAmp::LevelDb): an amp to a fixed one,
+// anything else to that of the signal going in, as it may feed an amp.
+constexpr int kAmpMatchParam = 7;
+// From the guitar to a matched amp: about as loud as captures are on average, with room
+// for the peaks of a clean one.
+constexpr double kMatchedAmpDb = 8.0;
+constexpr double kMaxMatchBoostDb = 24.0;  // a very quiet capture is mostly noise
+// Every amp-family block exposes the same 8: two calibration values, slim size,
+// the four tone bands and the match switch. Fixed rather than growing with the loaded model -
 // whether slim size does anything is a property of the capture
 // (openaxe_block_model_info reports it), not of the param surface.
-constexpr int kAmpParamCount = 7;
+constexpr int kAmpParamCount = 8;
 
 // Cab blocks: a wet/dry blend over the convolved signal, plus post-IR
 // low-cut (HPF) and high-cut (LPF) biquads shaping the wet signal (issue
@@ -851,6 +859,7 @@ struct AudioEngine::Lane {
   double silence_s = 0.0;
   // Cut short by a scene that needs this lane: its output fades to nothing.
   bool giving_up = false;
+  float match_gain = 1.0f;  // an amp's, as of the last sub-block
   float gain = 1.0f;
   float peak = 0.0f;  // how loud it rings
   bool dormant = true;
@@ -2719,6 +2728,20 @@ void AudioEngine::RunDsp(BlockState& state, int start, int num_frames) {
               std::swap(state.output_l[static_cast<size_t>(i)], lane.pad[lane.pad_pos]);
               if (++lane.pad_pos == lane.pad.size()) lane.pad_pos = 0;
             }
+          }
+          double match = 1.0;
+          if (const auto level = d.LevelDb(); level && state.lane->smoothed[kAmpMatchParam] > 0.0) {
+            const bool amp = state.kind == graph::BlockKind::kAmp || state.kind == graph::BlockKind::kAmpCab;
+            const double boost = std::min((amp ? kMatchedAmpDb : 0.0) - *level, kMaxMatchBoostDb);
+            match = std::pow(10.0, std::min(state.lane->smoothed[kAmpMatchParam], 1.0) * boost / 20.0);
+          }
+          if (float& gain = state.lane->match_gain; gain != 1.0f || match != 1.0) {
+            const float step = (static_cast<float>(match) - gain) / static_cast<float>(num_frames);
+            for (int i = start; i < start + num_frames; ++i) {
+              gain += step;
+              state.output_l[static_cast<size_t>(i)] *= gain;
+            }
+            gain = static_cast<float>(match);
           }
           state.lane->tone.Process(&state.output_l[static_cast<size_t>(start)], num_frames);
           std::copy_n(&state.output_l[static_cast<size_t>(start)], num_frames,

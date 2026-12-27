@@ -517,8 +517,8 @@ void TestAmpToneStackAndPassthroughWithoutModel() {
   OPENAXE_EXPECT(engine.Connect(amp, 0, kOutRailId, 0).ok);
   engine.Reset(48000.0, kFrames);
 
-  // Fixed 7-param surface: two calibration values, slim size, four tone bands.
-  OPENAXE_EXPECT(engine.ParamCount(amp) == 7);
+  // Fixed 8-param surface: two calibration values, slim size, four tone bands, match.
+  OPENAXE_EXPECT(engine.ParamCount(amp) == 8);
   const auto symbolAt = [&](int index) {
     const auto info = engine.ParamInfo(amp, index);
     return info && info->symbol ? std::string(info->symbol) : std::string();
@@ -527,6 +527,7 @@ void TestAmpToneStackAndPassthroughWithoutModel() {
   OPENAXE_EXPECT(symbolAt(4) == "mid");
   OPENAXE_EXPECT(symbolAt(5) == "treble");
   OPENAXE_EXPECT(symbolAt(6) == "presence");
+  OPENAXE_EXPECT(symbolAt(7) == "match_level");
 
   // No model loaded: the block passes audio through rather than repeating its
   // previous output buffer (which is what an untouched output buffer meant).

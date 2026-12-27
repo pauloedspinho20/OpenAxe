@@ -12,6 +12,8 @@
 
 #include "openaxe/dsp/nam_amp.h"
 
+#include <array>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -27,6 +29,8 @@
 #include <mutex>
 #include <optional>
 #include <string_view>
+
+#include "internal/k_weighting.h"
 
 #include "NAM/container.h"
 #include "NAM/dsp.h"
@@ -63,6 +67,53 @@ constexpr double kSameRateTolerance = 0.5;
 std::mutex& ResamplerConstructionMutex() {
   static std::mutex mutex;
   return mutex;
+}
+
+// Tells how loud a model plays (see NamAmp::LevelDb). The clip was chosen by trying
+// pieces of four guitar recordings on nine captures of real amps: 0.2 s of this one tells
+// how loud each plays all four to 1.4 dB (standard deviation), and longer ones no better.
+class LevelMeter {
+ public:
+  // Plays the next `frames`. True once done. Allocates.
+  bool Step(nam::DSP& model, int frames) {
+    frames = std::min(frames, static_cast<int>(kClip.size()) - at_);
+    in_.resize(static_cast<size_t>(frames));
+    for (int i = 0; i < frames; ++i) in_[static_cast<size_t>(i)] = Sample(at_ + i);
+    out_.resize(static_cast<size_t>(frames) * static_cast<size_t>(std::max(1, model.NumOutputChannels())));
+    float* in_ptrs[1] = {in_.data()};
+    float* out_ptrs[1] = {out_.data()};
+    model.process(in_ptrs, out_ptrs, frames);
+    played_.insert(played_.end(), out_.begin(), out_.begin() + frames);
+    at_ += frames;
+    return at_ == static_cast<int>(kClip.size());
+  }
+
+  std::optional<float> LevelDb() const {
+    const float played = Loudness(played_);
+    if (!std::isfinite(played) || played < kSilentDb) return std::nullopt;
+    std::vector<float> clip(kClip.size());
+    for (size_t i = 0; i < clip.size(); ++i) clip[i] = Sample(static_cast<int>(i));
+    return played - Loudness(clip);
+  }
+
+ private:
+  static constexpr float kSilentDb = -100.0f;
+  static constexpr auto kClip = std::to_array<int16_t>({
+#include "internal/level_clip.inc"
+  });
+  static float Sample(int i) { return static_cast<float>(kClip[static_cast<size_t>(i)]) / 32768.0f; }
+  static float Loudness(const std::vector<float>& x) {
+    return ComputeKWeightedLoudness(x.data(), static_cast<int32_t>(x.size()), kNamAssumedSampleRate);
+  }
+
+  int at_ = 0;
+  std::vector<float> in_, out_, played_;
+};
+constexpr int kLevelFramesPerStep = 128;
+
+double RateOf(nam::DSP& model) {
+  const double rate = model.GetExpectedSampleRate();
+  return rate > 0.0 ? rate : kNamAssumedSampleRate;
 }
 
 }  // namespace
@@ -131,8 +182,17 @@ std::optional<NamLoadError> NamAmp::LoadModelFromJson(const std::string& json_te
 
   std::unique_ptr<nam::DSP> loaded;
   nam::dspData config;
+  std::optional<float> level_db;
   try {
     loaded = nam::get_dsp(parsed, config);
+    if (loaded) {
+      const auto copy = nam::get_dsp(parsed);
+      copy->Reset(RateOf(*copy), kLevelFramesPerStep);
+      LevelMeter meter;
+      while (!meter.Step(*copy, kLevelFramesPerStep)) {
+      }
+      level_db = meter.LevelDb();
+    }
   } catch (const std::exception&) {
     // Well-formed JSON that isn't a NAM model, or whose architecture has no
     // registered parser (see the whole-archive note on LoadModel).
@@ -141,6 +201,7 @@ std::optional<NamLoadError> NamAmp::LoadModelFromJson(const std::string& json_te
   if (!loaded) return NamLoadError::kInvalidFormat;
 
   AdoptModel(std::move(loaded), config);
+  level_db_ = level_db;
   // Retain only once the model is genuinely adopted - a failed load must not
   // leave a stale source behind for serialization to embed (#120).
   source_json_ = json_text;
@@ -157,6 +218,7 @@ void NamAmp::AdoptModel(std::unique_ptr<nam::DSP> loaded, const nam::dspData& co
   resampler_.reset();
   processing_sample_rate_ = 0.0;
   slim_size_ = 1.0;
+  level_db_.reset();
 
   // Snapshot the model's own metadata. `input_level`/`output_level` are the
   // capture's dBu calibration figures, not user gain: the engine seeds its amp
@@ -188,6 +250,7 @@ void NamAmp::UnloadModel() {
   processing_sample_rate_ = 0.0;
   info_ = NamModelInfo{};
   slim_size_ = 1.0;
+  level_db_.reset();
   source_json_.clear();
 }
 
@@ -327,7 +390,7 @@ bool IsSpace(char c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r'; }
 }  // namespace
 
 struct NamModelLoader::State {
-  enum class Stage { kText, kParse, kBuild, kPrepare, kSettle, kDone, kFailed };
+  enum class Stage { kText, kParse, kBuildCopy, kSettleCopy, kMeasure, kBuild, kPrepare, kSettle, kDone, kFailed };
 
   NamAmp& into;
   std::string text;
@@ -349,6 +412,9 @@ struct NamModelLoader::State {
 
   std::vector<float> silence, out;
   int frames_left = 0, frames_run = 0;
+  std::unique_ptr<nam::DSP> copy;  // the one to measure
+  LevelMeter meter;
+  std::optional<float> level_db;
   double seconds = 0.0;
 
   // Some other "weights", in the file's notes, may list anything.
@@ -437,6 +503,8 @@ struct NamModelLoader::State {
     }
   }
 
+  bool building_copy() const { return stage == Stage::kBuildCopy; }
+
   // Its fields, as nam::get_dsp would read them, but for a container's models.
   bool Read(nlohmann::json& model, nam::dspData& data) {
     if (!model.is_object()) return false;
@@ -449,15 +517,23 @@ struct NamModelLoader::State {
     data.expected_sample_rate = nam::get_sample_rate_from_nam_file(model);
     auto* const list = Marked(model["weights"]);
     if (!list) return false;
-    data.weights = std::move(*list);
+    if (building_copy()) {
+      data.weights = *list;
+    } else {
+      data.weights = std::move(*list);
+    }
     return true;
   }
 
   std::unique_ptr<nam::DSP> BuildOne(nlohmann::json& model) {
     nam::dspData data;
     if (!Read(model, data)) return nullptr;
-    PutBack(model["config"]);
-    data.config = std::move(model["config"]);
+    if (building_copy()) {
+      data.config = model["config"];
+    } else {
+      data.config = std::move(model["config"]);
+    }
+    PutBack(data.config);
     return nam::get_dsp(data, nam::DspLoadOptions{.prewarm = false});
   }
 
@@ -469,7 +545,7 @@ struct NamModelLoader::State {
     }
   };
 
-  // One model. True once the whole is built and adopted.
+  // One model. True once the whole is built and adopted, or is `copy`.
   bool Build() {
     if (!document.is_object()) throw std::runtime_error("not a model");
     std::unique_ptr<nam::DSP> loaded;
@@ -498,12 +574,21 @@ struct NamModelLoader::State {
       metadata.output_level = level("output_level_dbu");
       auto built = std::make_unique<Built>();
       built->parts = std::move(parts);
+      parts.clear();
       loaded = nam::create_dsp(std::move(built), {}, metadata);
     } else {
       data.version = document.value("version", "");
       loaded = BuildOne(document);
     }
     if (!loaded) throw std::runtime_error("not a model");
+    if (building_copy()) {
+      copy = std::move(loaded);
+      copy->SetPrewarmOnReset(false);
+      copy->Reset(RateOf(*copy), kLevelFramesPerStep);
+      UseBuffer(*copy, kLevelFramesPerStep);
+      frames_left = copy->GetPrewarmSamples();
+      return true;
+    }
     into.AdoptModel(std::move(loaded), data);
     document = nullptr;
     return true;
@@ -517,19 +602,22 @@ struct NamModelLoader::State {
     into.Prepare(sample_rate, max_buffer_size, false);
     // Not max_buffer_size: a model behind a converter is prepared for its own rate's
     // blocks, which are shorter when the engine runs faster.
-    const int buffer = std::max(1, std::min(into.model_max_block_, kSettleFramesPerStep));
-    silence.assign(static_cast<size_t>(buffer), 0.0f);
-    out.assign(silence.size() * static_cast<size_t>(std::max(1, into.dsp_->NumOutputChannels())), 0.0f);
+    UseBuffer(*into.dsp_, std::max(1, std::min(into.model_max_block_, kSettleFramesPerStep)));
     frames_left = std::max(into.dsp_->GetPrewarmSamples(), kMinTimedFrames);
   }
 
-  void Settle() {
+  void UseBuffer(nam::DSP& model, int frames) {
+    silence.assign(static_cast<size_t>(frames), 0.0f);
+    out.assign(silence.size() * static_cast<size_t>(std::max(1, model.NumOutputChannels())), 0.0f);
+  }
+
+  void Settle(nam::DSP& model) {
     const auto start = std::chrono::steady_clock::now();
     const int buffer = static_cast<int>(silence.size());
     for (int done = 0; done < kSettleFramesPerStep && frames_left > 0; done += buffer) {
       float* in_ptrs[1] = {silence.data()};
       float* out_ptrs[1] = {out.data()};
-      into.dsp_->process(in_ptrs, out_ptrs, buffer);
+      model.process(in_ptrs, out_ptrs, buffer);
       frames_left -= buffer;
       frames_run += buffer;
     }
@@ -557,6 +645,21 @@ NamModelLoader::Status NamModelLoader::Step() {
       case Stage::kParse:
         s.document = nlohmann::json::parse(s.outline);
         std::string().swap(s.outline);
+        s.stage = Stage::kBuildCopy;
+        break;
+      case Stage::kBuildCopy:
+        if (s.Build()) s.stage = Stage::kSettleCopy;
+        break;
+      case Stage::kSettleCopy:
+        s.Settle(*s.copy);
+        if (s.frames_left <= 0) s.stage = Stage::kMeasure;
+        break;
+      case Stage::kMeasure:
+        if (!s.meter.Step(*s.copy, kLevelFramesPerStep)) break;
+        s.level_db = s.meter.LevelDb();
+        s.copy.reset();
+        s.frames_run = 0;
+        s.seconds = 0.0;
         s.stage = Stage::kBuild;
         break;
       case Stage::kBuild:
@@ -567,9 +670,10 @@ NamModelLoader::Status NamModelLoader::Step() {
         s.stage = Stage::kSettle;
         break;
       case Stage::kSettle:
-        s.Settle();
+        s.Settle(*s.into.dsp_);
         if (s.frames_left > 0) break;
         s.into.dsp_->SetPrewarmOnReset(true);
+        s.into.level_db_ = s.level_db;
         s.into.source_json_ = std::move(s.text);
         s.stage = Stage::kDone;
         break;

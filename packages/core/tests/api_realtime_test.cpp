@@ -257,10 +257,10 @@ void TestSlimBreakpointsOverAbi() {
 
   // A smaller buffer is truncated, not overrun.
   OPENAXE_EXPECT(openaxe_block_model_slim_breakpoints(graph, amp, values.data(), 1) == 1);
-  // The amp param surface is fixed at 7 (two calibration values, slim size, and
-  // the four tone-stack bands) whether or not the capture is slimmable -
+  // The amp param surface is fixed at 8 (two calibration values, slim size, the
+  // four tone-stack bands and the match switch) whether or not the capture is slimmable -
   // "is this slimmable?" is model metadata, not a param-count change.
-  OPENAXE_EXPECT(openaxe_block_param_count(graph, amp) == 7);
+  OPENAXE_EXPECT(openaxe_block_param_count(graph, amp) == 8);
 
   openaxe_graph_destroy(graph);
 }

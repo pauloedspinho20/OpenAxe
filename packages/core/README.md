@@ -95,6 +95,12 @@ wasm-core/{compressor,eq,noiseGate,tremolo}Worklet.js` and the matching
   chain the web app used to own privately, so moving it here didn't change how
   the web app sounds - and the desktop app, which had no tone controls at all,
   now matches it. Flat is bit-exact passthrough, so an un-EQ'd amp costs nothing.
+- **Matched loudness** (issue #723) — every load also plays 0.2 s of guitar through
+  a copy of the model and keeps how loud it came out (`NamAmp::LevelDb`). With an
+  amp-family block's `match_level` at 1, the engine brings the model's output to a
+  fixed level for amps, and to the level of its input for the other kinds. The
+  `.nam` file's own `loudness` is not used: it is often missing, and it is measured
+  with a signal so hot that a clean amp looks as loud as a driven one.
 - `include/openaxe/core.h` + `src/core.cpp` — the pre-existing #13
   placeholder (`openaxe::core::version()`), unchanged.
 

@@ -119,6 +119,13 @@ class NamAmp {
   void SetSlimSize(double value);
   double SlimSize() const { return slim_size_; }
 
+  // How much louder (dB, K-weighted) the model plays a short piece of guitar than it
+  // went in. Measured by every load, on a copy, so that the model itself stays as new.
+  // For matching captures (issue #723): the file's own loudness figure is often
+  // missing, and is measured with a much hotter signal than a guitar, which hides how
+  // quiet a clean amp is. Empty without a model, or if it plays next to nothing.
+  std::optional<float> LevelDb() const { return level_db_; }
+
   // Calibration overrides (dBu) - independent of whether the model itself
   // defines these (see ModelInfo().has_input_level / has_output_level).
   void SetInputLevel(double dbu);
@@ -134,6 +141,7 @@ class NamAmp {
   void AdoptModel(std::unique_ptr<nam::DSP> loaded, const nam::dspData& config);
 
   std::unique_ptr<nam::DSP> dsp_;
+  std::optional<float> level_db_;
   // Non-null only while the engine rate differs from the capture's (see Reset).
   std::unique_ptr<NamResampler> resampler_;
   double processing_sample_rate_ = 0.0;
