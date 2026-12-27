@@ -971,7 +971,7 @@ struct AudioEngine::BlockState {
   std::unique_ptr<std::array<ChannelSettings, kChannelCount>> channels;
   std::unique_ptr<ChannelSettings> block_model = std::make_unique<ChannelSettings>();
   const ChannelEdit* channel_edit = nullptr;  // the engine's channel_edit_
-  int channel_latency = 0;  // samples, the same for every channel
+  int channel_latency = 0;  // samples: an amp's, the same for every channel
   // Lanes a CommitAsset replaced. Out of their slot once the audio thread is done with
   // them, and emptied; the shells stay until a Tier-2 call, as other threads may be
   // looking up a param.
@@ -1238,6 +1238,10 @@ void AudioEngine::ConfigureDryDelay(BlockState& state) {
   state.dry_delay_l.assign(static_cast<size_t>(latency), 0.0f);
   state.dry_delay_r.assign(static_cast<size_t>(latency), 0.0f);
   if (state.channels) return;  // PrepareChannelLanes sizes the one around those
+  if (IsAmpFamily(state.kind)) {
+    AlignModels(state);
+    return;
+  }
 #if OPENAXE_BLOCK_SYNTH_COMPILED
   if (const auto* synth = std::get_if<dsp::SynthBlock>(&state.Edit().lane.dsp)) latency = synth->LatencySamples();
 #endif
@@ -1566,7 +1570,7 @@ void AudioEngine::ComputeLatencyCompensation() {
       own += filter->LatencySamples();
     }
 #endif
-    own += state.channel_latency;  // an amp's resampler, once it has channels (#727)
+    own += state.channel_latency;  // an amp's resampler (#727)
     state.latency.store(slowest + own, std::memory_order_relaxed);
   }
 
@@ -3839,8 +3843,10 @@ void AudioEngine::AdoptLoadedModel(BlockState& state, dsp::NamAmp& amp) {
     state.Edit().lane.cost = -1.0f;
     ShareVoice(state);
     PrepareChannelLanes(state);
-    RecomputeRouting();  // its latency may have changed
+  } else if (max_block_size_ > 0) {
+    AlignModels(state);
   }
+  RecomputeRouting();  // its latency may have changed
 }
 
 // The params that describe the model, from its own metadata. Without a model, unset.
@@ -3881,8 +3887,10 @@ void AudioEngine::UnloadNamModel(BlockId id) {
   model.asset_path.clear();
   if (state->channels) {
     PrepareChannelLanes(*state);
-    RecomputeRouting();
+  } else if (max_block_size_ > 0) {
+    AlignModels(*state);
   }
+  RecomputeRouting();
 }
 
 // Whether an amp-family block currently has a capture loaded. False for every
@@ -5107,18 +5115,9 @@ void AudioEngine::DropUnusedVoices(BlockState& state) {
   }
 }
 
-// After any change of models: free the unused ones, make all equally late, and
-// time the new ones. Tier 2; the next buffer starts on its channel without a fade.
-void AudioEngine::PrepareChannelLanes(BlockState& state) {
-  state.retired.clear();
-  state.shells.clear();
-  DropUnusedVoices(state);
-  if (state.lane) state.tails->resume = state.lane;
-  state.lane = nullptr;
-  state.tails->from_lane = nullptr;
-  state.tails->phase = TailMix::Switch::kNone;
-  if (max_block_size_ <= 0) return;
-
+// Make every model of a block as late as the latest of them, or as one at the usual rate,
+// and its bypass too. The block then has one latency, whatever plays in it. Tier 2.
+void AudioEngine::AlignModels(BlockState& state) {
   const auto latency_of = [](const Lane& lane) {
     return lane.cab ? 0 : std::get<dsp::NamAmp>(lane.dsp).ResamplingLatency();
   };
@@ -5134,10 +5133,27 @@ void AudioEngine::PrepareChannelLanes(BlockState& state) {
   };
   size(state.channel_dry_l, latest, state.channel_dry_pos);
   size(state.channel_dry_r, latest, state.channel_dry_pos);
+  for (auto& lane : state.lane_owners) {
+    if (lane) size(lane->pad, latest - latency_of(*lane), lane->pad_pos);
+  }
+}
+
+// After any change of models: free the unused ones, make all equally late, and
+// time the new ones. Tier 2; the next buffer starts on its channel without a fade.
+void AudioEngine::PrepareChannelLanes(BlockState& state) {
+  state.retired.clear();
+  state.shells.clear();
+  DropUnusedVoices(state);
+  if (state.lane) state.tails->resume = state.lane;
+  state.lane = nullptr;
+  state.tails->from_lane = nullptr;
+  state.tails->phase = TailMix::Switch::kNone;
+  if (max_block_size_ <= 0) return;
+
+  AlignModels(state);
   std::vector<float> in, out;
   for (auto& lane : state.lane_owners) {
     if (!lane) continue;
-    size(lane->pad, latest - latency_of(*lane), lane->pad_pos);
     if (lane->cost >= 0.0f) continue;
     auto* const amp = std::get_if<dsp::NamAmp>(&lane->dsp);
     if (amp ? !amp->HasModel() : !lane->cab->ir[0].HasImpulseResponse()) {
@@ -5382,7 +5398,11 @@ AudioEngine::CommitResult AudioEngine::CommitAsset(BlockId id, int channel, std:
     take_table(state->Edit().lane);
     Lane& lane = state->Install(LaneIndex(slot), std::move(ready.lane));
     state->lane = nullptr;
-    if (!ready.is_ir) SeedModelParams(*state, std::get<dsp::NamAmp>(lane.dsp));
+    if (!ready.is_ir) {
+      SeedModelParams(*state, std::get<dsp::NamAmp>(lane.dsp));
+      AlignModels(*state);
+      RecomputeRouting();
+    }
     SeedSmoothing(*state);
     return finish(state->Edit().model);
   }

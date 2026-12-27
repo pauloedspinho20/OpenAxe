@@ -143,7 +143,8 @@ fades in over 10 ms. Only then do two models run at once. If that would take
 more than 80% of the time available, as measured, the block fades out and back
 in over the same 50 ms instead. Channels that share a model only move their
 knobs. All channels of a block come out equally late, bypass included, however
-many of them run behind a resampler, and that delay counts in the routing.
+many of them run behind a resampler, and that delay counts in the routing. An amp
+in a rig without channels is just as late.
 
 A cab starts a switch with its tails cleared. An IR longer than the 40 ms is
 therefore still filling up after the fade, as if the notes before the switch had
