@@ -9,7 +9,6 @@
 
 #include "openaxe/dsp/capture_align.h"
 #include "openaxe/dsp/equalizer.h"
-#include "openaxe/dsp/fingerprint.h"
 #include "openaxe/dsp/note_utils.h"
 #include "openaxe/dsp/pitch_detect.h"
 #include "openaxe/dsp/looper.h"
@@ -655,20 +654,8 @@ void openaxe_set_rail_output_low_latency(OpenAxeGraph* graph, int32_t port, int3
   LiveEngine(graph)->SetRailOutputLowLatency(port, low_latency != 0);
 }
 
-int32_t openaxe_get_rail_input_hw_code(OpenAxeGraph* graph, int32_t port) {
-  return LiveEngine(graph)->GetRailInputHwCode(port);
-}
-
 int32_t openaxe_get_rail_output_hw_code(OpenAxeGraph* graph, int32_t port) {
   return LiveEngine(graph)->GetRailOutputHwCode(port);
-}
-
-float openaxe_get_rail_input_meter(OpenAxeGraph* graph, int32_t port) {
-  return LiveEngine(graph)->GetRailInputMeter(port);
-}
-
-float openaxe_get_rail_output_meter(OpenAxeGraph* graph, int32_t port) {
-  return LiveEngine(graph)->GetRailOutputMeter(port);
 }
 
 void openaxe_set_rail_aux_hw_bypass(OpenAxeGraph* graph, int32_t bypass) {
@@ -829,10 +816,6 @@ int32_t openaxe_midi_add_looper_mapping(OpenAxeGraph* graph, OpenAxeMidiMessageT
   const openaxe::midi::MidiMatch match{ToMidiMessageType(type), channel, number};
   return LiveEngine(graph)->AddMidiMapping(match, ToMidiAction(OPENAXE_MIDI_ACTION_LOOPER, command, 0),
                                            has_release != 0) ? 1 : 0;
-}
-
-int32_t openaxe_midi_remove_mapping(OpenAxeGraph* graph, int32_t index) {
-  return LiveEngine(graph)->RemoveMidiMapping(static_cast<size_t>(index)) ? 1 : 0;
 }
 
 void openaxe_midi_clear_mappings(OpenAxeGraph* graph) { LiveEngine(graph)->ClearMidiMappings(); }
@@ -1047,16 +1030,6 @@ OpenAxeReverbAlgorithm openaxe_get_reverb_algorithm(OpenAxeGraph* graph, int32_t
   return OPENAXE_REVERB_HALL;
 }
 
-OpenAxeDelayModel openaxe_get_delay_model(OpenAxeGraph* graph, int32_t block_id) {
-  using openaxe::dsp::Delay;
-  switch (LiveEngine(graph)->GetDelayModel(block_id)) {
-    case Delay::Model::kDigital: return OPENAXE_DELAY_DIGITAL;
-    case Delay::Model::kAnalog: return OPENAXE_DELAY_ANALOG;
-    case Delay::Model::kTape: return OPENAXE_DELAY_TAPE;
-  }
-  return OPENAXE_DELAY_DIGITAL;
-}
-
 void openaxe_release_unused_types(OpenAxeGraph* graph) { LiveEngine(graph)->ReleaseUnusedTypes(); }
 
 // ── Rig state (de)serialization (issue #119) ────────────────────────────
@@ -1199,16 +1172,6 @@ int32_t openaxe_frequency_to_note(float frequency, double reference_a4,
   *out_name = note.name;
   *out_octave = note.octave;
   *out_cents = note.cents;
-  return 1;
-}
-
-int32_t openaxe_compute_fingerprint(const char* json, float* out_gain_db,
-                                       float* out_brightness) {
-  if (!json || !out_gain_db || !out_brightness) return 0;
-  auto fp = openaxe::dsp::ComputeFingerprint(json);
-  if (!fp) return 0;
-  *out_gain_db = fp->gain_db;
-  *out_brightness = fp->brightness;
   return 1;
 }
 

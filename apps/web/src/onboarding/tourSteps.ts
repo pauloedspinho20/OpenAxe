@@ -396,7 +396,7 @@ function buildTone3000Steps(): TourStepSpec[] {
       fallbackElement: T('t3k-filters'),
       title: 'Inspect & Load Captures',
       description:
-        'Open any capture to view its Tone Fingerprint and files, download it to your local cache, or load it into an Amp/Cab block.',
+        'Open any capture to view its details and files, download it to your local cache, or load it into an Amp/Cab block.',
       side: 'top',
       waitForSelector: T('t3k-filters'),
       beforeEnter: (h) => h.ensureDialog('tone3000'),
