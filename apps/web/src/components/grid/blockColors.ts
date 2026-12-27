@@ -58,6 +58,7 @@ function paletteGroupForKind(kind: BlockKind): PaletteGroup {
     case 'rotary':
       return 'modulation'
     case 'compressor':
+    case 'multiband-compressor':
       return 'dynamics'
     case 'noise-gate':
       return 'dynamics'

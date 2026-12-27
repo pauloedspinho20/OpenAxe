@@ -94,6 +94,264 @@
         }
       ]
     },
+    "multiband-compressor": {
+      "cppFile": "multiband_compressor.cpp",
+      "params": [
+        {
+          "symbol": "low_split",
+          "label": "Low Split",
+          "min": 60,
+          "max": 800,
+          "unit": "Hz",
+          "smoothing": {
+            "mode": "exponential",
+            "timeConstant": 0.05
+          }
+        },
+        {
+          "symbol": "high_split",
+          "label": "High Split",
+          "min": 1000,
+          "max": 8000,
+          "unit": "Hz",
+          "smoothing": {
+            "mode": "exponential",
+            "timeConstant": 0.05
+          }
+        },
+        {
+          "symbol": "low_threshold",
+          "label": "Low Threshold",
+          "min": -60,
+          "max": 0,
+          "unit": "dB",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "low_ratio",
+          "label": "Low Ratio",
+          "min": 1,
+          "max": 20,
+          "unit": ":1",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "low_attack",
+          "label": "Low Attack",
+          "min": 0.1,
+          "max": 100,
+          "unit": "ms",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "low_release",
+          "label": "Low Release",
+          "min": 1,
+          "max": 2000,
+          "unit": "ms",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "low_gain",
+          "label": "Low Gain",
+          "min": -12,
+          "max": 12,
+          "unit": "dB",
+          "smoothing": {
+            "mode": "exponential",
+            "timeConstant": 0.03
+          }
+        },
+        {
+          "symbol": "low_on",
+          "label": "Low On",
+          "min": 0,
+          "max": 1,
+          "unit": "",
+          "smoothing": {
+            "mode": "exponential",
+            "timeConstant": 0.03
+          }
+        },
+        {
+          "symbol": "mid_threshold",
+          "label": "Mid Threshold",
+          "min": -60,
+          "max": 0,
+          "unit": "dB",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "mid_ratio",
+          "label": "Mid Ratio",
+          "min": 1,
+          "max": 20,
+          "unit": ":1",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "mid_attack",
+          "label": "Mid Attack",
+          "min": 0.1,
+          "max": 100,
+          "unit": "ms",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "mid_release",
+          "label": "Mid Release",
+          "min": 1,
+          "max": 2000,
+          "unit": "ms",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "mid_gain",
+          "label": "Mid Gain",
+          "min": -12,
+          "max": 12,
+          "unit": "dB",
+          "smoothing": {
+            "mode": "exponential",
+            "timeConstant": 0.03
+          }
+        },
+        {
+          "symbol": "mid_on",
+          "label": "Mid On",
+          "min": 0,
+          "max": 1,
+          "unit": "",
+          "smoothing": {
+            "mode": "exponential",
+            "timeConstant": 0.03
+          }
+        },
+        {
+          "symbol": "high_threshold",
+          "label": "High Threshold",
+          "min": -60,
+          "max": 0,
+          "unit": "dB",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "high_ratio",
+          "label": "High Ratio",
+          "min": 1,
+          "max": 20,
+          "unit": ":1",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "high_attack",
+          "label": "High Attack",
+          "min": 0.1,
+          "max": 100,
+          "unit": "ms",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "high_release",
+          "label": "High Release",
+          "min": 1,
+          "max": 2000,
+          "unit": "ms",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "high_gain",
+          "label": "High Gain",
+          "min": -12,
+          "max": 12,
+          "unit": "dB",
+          "smoothing": {
+            "mode": "exponential",
+            "timeConstant": 0.03
+          }
+        },
+        {
+          "symbol": "high_on",
+          "label": "High On",
+          "min": 0,
+          "max": 1,
+          "unit": "",
+          "smoothing": {
+            "mode": "exponential",
+            "timeConstant": 0.03
+          }
+        },
+        {
+          "symbol": "knee",
+          "label": "Knee",
+          "min": 0,
+          "max": 20,
+          "unit": "dB",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "character",
+          "label": "Character",
+          "min": 0,
+          "max": 3,
+          "unit": "x",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "mix",
+          "label": "Mix",
+          "min": 0,
+          "max": 1,
+          "unit": "x",
+          "smoothing": {
+            "mode": "exponential",
+            "timeConstant": 0.03
+          }
+        }
+      ]
+    },
     "noise-gate": {
       "cppFile": "noise_gate.cpp",
       "params": [

@@ -45,6 +45,6 @@ describe('mediaManifest', () => {
 
   it('exposes lookup helpers', () => {
     expect(findShotById('hero-rig')?.view).toBe('rig')
-    expect(shotsByGroup('effects').length).toBe(12)
+    expect(shotsByGroup('effects').length).toBe(13)
   })
 })

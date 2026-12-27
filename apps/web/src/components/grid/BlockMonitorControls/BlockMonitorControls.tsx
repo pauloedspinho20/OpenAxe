@@ -2,7 +2,7 @@ import { HardwareButton, PowerIcon } from '@openaxe/ui'
 import type { GraphRig } from '../../../engine/GraphRig'
 import type { PresetBlock } from '../../../presets/types'
 import { useGraphStore } from '../../../state/graphStore'
-import { DynamicsMeter } from '../../global/DynamicsMeter/DynamicsMeter'
+import { DynamicsMeter, hasDynamicsMeter } from '../../global/DynamicsMeter/DynamicsMeter'
 import { LiveMeter } from '../../global/LiveMeter/LiveMeter'
 import styles from './BlockMonitorControls.module.css'
 
@@ -46,11 +46,7 @@ export function BlockMonitorControls({
   const analyser = active && blockId ? (rig?.getBlockAnalyser(blockId) ?? null) : null
   const inputAnalyser = active && blockId ? (rig?.getBlockInputAnalyser?.(blockId) ?? null) : null
   const showDynamicsMeter =
-    active &&
-    block != null &&
-    rig != null &&
-    blockId != null &&
-    (block.kind === 'compressor' || block.kind === 'noise-gate')
+    active && block != null && rig != null && blockId != null && hasDynamicsMeter(block.kind)
   const showLevelMeters =
     active && block != null && blockId != null && Boolean(analyser || inputAnalyser)
   const showMeters = showDynamicsMeter || showLevelMeters

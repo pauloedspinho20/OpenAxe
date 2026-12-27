@@ -113,7 +113,7 @@ constexpr const char* kPlaceholderHtml = R"(<!doctype html>
     <h2>Graph</h2>
     <div>
       <select id="kind">
-        <option>noise-gate</option><option>compressor</option><option>eq</option>
+        <option>noise-gate</option><option>compressor</option><option>multiband-compressor</option><option>eq</option>
         <option>chorus</option><option>flanger</option><option>phaser</option>
         <option>tremolo</option><option>ring-mod</option><option>filter</option>
         <option>pitch-shifter</option><option>granular-delay</option><option>rotary</option>
