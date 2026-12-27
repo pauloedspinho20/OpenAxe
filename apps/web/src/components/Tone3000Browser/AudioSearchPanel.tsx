@@ -11,6 +11,7 @@ import {
   prepareTone2VecWav,
   type DecodedMonoAudio,
 } from '../../tone3000/audioPrep'
+import type { SeedAudioClip } from '../../tone3000/browserStore'
 import type { Gear, SimilarModelMatch } from '../../tone3000/types'
 import styles from './AudioSearchPanel.module.css'
 
@@ -28,6 +29,8 @@ export interface AudioSearchResult {
 interface Props {
   gear: Gear
   context: AudioContext | null
+  /** Optional pre-decoded clip seeded from Looper or CAPTURE. */
+  seedClip?: SeedAudioClip | null | undefined
   onResults: (result: AudioSearchResult) => void
   onNeedsConnect: () => void
   onClose: () => void
@@ -49,7 +52,14 @@ function formatTime(sec: number): string {
   return m > 0 ? `${m}:${s.toFixed(1).padStart(4, '0')}` : `${s.toFixed(1)}s`
 }
 
-export function AudioSearchPanel({ gear, context, onResults, onNeedsConnect, onClose }: Props) {
+export function AudioSearchPanel({
+  gear,
+  context,
+  seedClip = null,
+  onResults,
+  onNeedsConnect,
+  onClose,
+}: Props) {
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const abortRef = useRef<AbortController | null>(null)
   const playbackRef = useRef<{
@@ -59,14 +69,43 @@ export function AudioSearchPanel({ gear, context, onResults, onNeedsConnect, onC
   const embeddingCacheRef = useRef<Map<string, number[]>>(new Map())
 
   const [dragging, setDragging] = useState(false)
-  const [filename, setFilename] = useState<string | null>(null)
-  const [fileKey, setFileKey] = useState<string>('')
-  const [decoded, setDecoded] = useState<DecodedMonoAudio | null>(null)
-  const [startSec, setStartSec] = useState(0)
-  const [endSec, setEndSec] = useState(0)
+  const [filename, setFilename] = useState<string | null>(seedClip?.name ?? null)
+  const [fileKey, setFileKey] = useState<string>(
+    seedClip ? `seed:${seedClip.name}:${seedClip.audio.samples.length}` : '',
+  )
+  const [decoded, setDecoded] = useState<DecodedMonoAudio | null>(seedClip?.audio ?? null)
+  const [diDecoded, setDiDecoded] = useState<DecodedMonoAudio | null>(seedClip?.di ?? null)
+  const initialRange = seedClip
+    ? defaultTrimRange(seedClip.audio.durationSec)
+    : { startSec: 0, endSec: 0 }
+  const [startSec, setStartSec] = useState(initialRange.startSec)
+  const [endSec, setEndSec] = useState(initialRange.endSec)
   const [playing, setPlaying] = useState(false)
   const [stage, setStage] = useState<BusyStage>(null)
   const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!seedClip) return
+    if (seedClip.audio.durationSec < TONE2VEC_MIN_SECONDS) {
+      setDecoded(null)
+      setDiDecoded(null)
+      setFilename(null)
+      setError(
+        `Audio clip is too short (${seedClip.audio.durationSec.toFixed(1)} s). Tone2Vec needs at least ${TONE2VEC_MIN_SECONDS} seconds.`,
+      )
+      return
+    }
+    const range = defaultTrimRange(seedClip.audio.durationSec)
+    setDecoded(seedClip.audio)
+    setDiDecoded(seedClip.di ?? null)
+    setFilename(seedClip.name)
+    setFileKey(
+      `seed:${seedClip.name}:${seedClip.audio.samples.length}:${seedClip.di ? 'di' : 'wet'}`,
+    )
+    setStartSec(range.startSec)
+    setEndSec(range.endSec)
+    setError(null)
+  }, [seedClip])
 
   const peaks = useMemo(() => (decoded ? computeWaveformPeaks(decoded.samples, 96) : []), [decoded])
 
@@ -108,6 +147,7 @@ export function AudioSearchPanel({ gear, context, onResults, onNeedsConnect, onC
       }
       const range = defaultTrimRange(audio.durationSec)
       setDecoded(audio)
+      setDiDecoded(null)
       setFilename(file.name)
       setFileKey(`${file.name}:${file.size}:${file.lastModified}`)
       setStartSec(range.startSec)
@@ -196,7 +236,12 @@ export function AudioSearchPanel({ gear, context, onResults, onNeedsConnect, onC
       if (!embedding) {
         setStage('preparing')
         const prepared = prepareTone2VecWav(decoded, { startSec, endSec })
+        const preparedDi =
+          diDecoded && diDecoded.durationSec >= endSec
+            ? prepareTone2VecWav(diDecoded, { startSec, endSec })
+            : null
         embedding = await embedAudioWav(prepared.blob, filename, {
+          diWavBlob: preparedDi?.blob,
           signal: controller.signal,
           onStage: (s) => setStage(s),
         })
@@ -311,6 +356,7 @@ export function AudioSearchPanel({ gear, context, onResults, onNeedsConnect, onC
             </span>
             <span className={styles.clipMeta}>
               Selected {formatTime(selectionSec)} of {formatTime(decoded.durationSec)}
+              {diDecoded ? ' · DI track attached' : ''}
             </span>
           </div>
 

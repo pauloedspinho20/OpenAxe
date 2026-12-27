@@ -393,4 +393,24 @@ describe('components/Tone3000Browser', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Clear audio search' }))
     expect(await screen.findByText(/Picked by OpenAxe/)).toBeInTheDocument()
   })
+
+  it('opens Search by Audio pre-seeded with a clip and optional DI track', async () => {
+    const samples = new Float32Array(48000 * 3)
+    for (let i = 0; i < samples.length; i++) {
+      samples[i] = 0.3 * Math.sin((2 * Math.PI * 330 * i) / 48000)
+    }
+    useTone3000Browser.getState().openAudioSearch(
+      {
+        name: 'my-capture.wav',
+        audio: { samples, sampleRate: 48000, durationSec: 3 },
+        di: { samples, sampleRate: 48000, durationSec: 3 },
+      },
+      'amp',
+    )
+
+    render(<Tone3000Browser target={null} context={null} />)
+    expect(await screen.findByText('my-capture.wav')).toBeInTheDocument()
+    expect(screen.getByText(/DI track attached/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Find matching tones/i })).toBeInTheDocument()
+  })
 })

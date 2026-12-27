@@ -145,6 +145,14 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
     if (auth.status === 'connected') setNeedsConnect(false)
   }, [auth.status])
 
+  // When opened via Looper or CAPTURE with a pre-decoded clip, open Search by Audio immediately.
+  useEffect(() => {
+    if (browser.open && browser.seedAudio) {
+      setScope('browse')
+      setAudioSearchOpen(true)
+    }
+  }, [browser.open, browser.seedAudio])
+
   // The search itself, keyed on the settled filters. Re-runs after connect
   // (auth.status in deps) for the lazy-auth flow. Browse, Favorites, and
   // Created share this effect - all three are paginated Tone lists, just
@@ -617,6 +625,7 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
             <AudioSearchPanel
               gear={gear}
               context={context}
+              seedClip={browser.seedAudio}
               onResults={(result) => {
                 setAudioResult(result)
                 setAudioSearchOpen(false)
@@ -624,7 +633,10 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
                 setError(null)
               }}
               onNeedsConnect={() => setNeedsConnect(true)}
-              onClose={() => setAudioSearchOpen(false)}
+              onClose={() => {
+                setAudioSearchOpen(false)
+                browser.clearSeedAudio()
+              }}
             />
           )}
 

@@ -620,8 +620,9 @@ export async function embedAudioWav(
   wavBlob: Blob,
   filename: string,
   options: {
-    signal?: AbortSignal
-    onStage?: (stage: AudioEmbedStage) => void
+    diWavBlob?: Blob | undefined
+    signal?: AbortSignal | undefined
+    onStage?: ((stage: AudioEmbedStage) => void) | undefined
   } = {},
 ): Promise<number[]> {
   const safeName = filename.toLowerCase().endsWith('.wav') ? filename : `${filename}.wav`
@@ -631,9 +632,24 @@ export async function embedAudioWav(
     options.signal,
   )
   await uploadToPresignedUrl(slot, wavBlob, options.signal)
+
+  let diUploadId: string | undefined
+  if (options.diWavBlob) {
+    const diName = safeName.replace(/\.wav$/i, '-di.wav')
+    const diSlot = await apiCreateUpload(
+      { kind: 'audio', filename: diName, size_bytes: options.diWavBlob.size },
+      options.signal,
+    )
+    await uploadToPresignedUrl(diSlot, options.diWavBlob, options.signal)
+    diUploadId = diSlot.upload_id
+  }
+
   options.onStage?.('analyzing')
   const { embedding } = await apiCreateEmbedding(
-    { audio: { upload_id: slot.upload_id } },
+    {
+      audio: { upload_id: slot.upload_id },
+      ...(diUploadId ? { di: { upload_id: diUploadId } } : {}),
+    },
     options.signal,
   )
   return embedding

@@ -385,6 +385,43 @@ describe('tone3000 Tone2Vec endpoints', () => {
     expect(JSON.parse(embedInit.body)).toEqual({ audio: { upload_id: 'up-42' } })
   })
 
+  it('embedAudioWav uploads optional DI track and includes di.upload_id', async () => {
+    const embedding = Array.from({ length: 128 }, () => 0.25)
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ upload_id: 'up-wet', url: 'https://r2.example/wet.wav' }),
+      })
+      .mockResolvedValueOnce({ ok: true, status: 200 })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ upload_id: 'up-di', url: 'https://r2.example/di.wav' }),
+      })
+      .mockResolvedValueOnce({ ok: true, status: 200 })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ embedding }),
+      })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const wet = new Blob([new Uint8Array(64)], { type: 'audio/wav' })
+    const di = new Blob([new Uint8Array(64)], { type: 'audio/wav' })
+    const result = await embedAudioWav(wet, 'capture.wav', { diWavBlob: di })
+
+    expect(result).toEqual(embedding)
+    expect(fetchMock).toHaveBeenCalledTimes(5)
+    const [embedUrl, embedInit] = fetchMock.mock.calls[4]!
+    expect(embedUrl).toMatch(/\/api\/v1\/embeddings$/)
+    expect(JSON.parse(embedInit.body)).toEqual({
+      audio: { upload_id: 'up-wet' },
+      di: { upload_id: 'up-di' },
+    })
+  })
+
   it('apiGetModelEmbedding returns null on 404 (non-A2 or pending model)', async () => {
     vi.stubGlobal(
       'fetch',
